@@ -134,14 +134,23 @@ def _terminal(session):
     acknowledged_key(session, "ret")
 
 
-def observe_failed_edit(qemu, iso, ovmf, disk, folder, phase, **backend):
+def verify_silent_failure(output, submitted):
+    verify_failed_write(output, submitted)
+    if any(marker in output[submitted:] for marker in (
+        FLUSH_ERROR, WRITE_ERROR, DESCRIPTOR_SYNC, POSITIONED_COMMIT,
+    )):
+        raise AssertionError("silent fault was misidentified as ATA EIO or acknowledged")
+
+
+def observe_failed_edit(qemu, iso, ovmf, disk, folder, phase, *, silent=False, **backend):
     process, sock, session = spawn(qemu, iso, ovmf, disk, folder, phase, **backend)
     try:
         _terminal(session)
         type_named_command(session, "patch readme 0=x")
         submitted = acknowledged_key(session, "ret")
-        marker = fault_marker(phase)
-        session.until(marker.decode(), 20, since=submitted)
+        if not silent:
+            marker = fault_marker(phase)
+            session.until(marker.decode(), 20, since=submitted)
         verify_text_pixels(session.shot(folder / f"{phase}-error.ppm"), "terminal", "IO ERROR")
         type_named_command(session, "cat readme")
         acknowledged_key(session, "ret")
@@ -149,7 +158,10 @@ def observe_failed_edit(qemu, iso, ovmf, disk, folder, phase, **backend):
         acknowledged_key(session, "tab")
         acknowledged_key(session, "q", "desktop shutdown refused: selected volume sync failed")
         session.drain_serial(0.1)
-        verify_fault_receipt(bytes(session.output), submitted, phase)
+        if silent:
+            verify_silent_failure(bytes(session.output), submitted)
+        else:
+            verify_fault_receipt(bytes(session.output), submitted, phase)
     finally:
         close(process, sock, session, folder / f"{phase}.serial.log")
 

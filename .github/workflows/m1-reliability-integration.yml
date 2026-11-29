@@ -400,6 +400,7 @@ jobs:
           test -s "$nbdkit/include/nbdkit-plugin.h"
           cc -std=c11 -Wall -Wextra -Werror -shared -fPIC -I"$nbdkit/include" \
             tools/g6_torn_nbdkit.c -o build/normal-desktop-logs/g6-torn-fixture.so
+          echo "nbdkit=$nbdkit" >> "$GITHUB_OUTPUT"
           python3 -m unittest discover -s tests -p test_g6_torn_acceptance.py -v
           python3 tools/test_g6_torn_qemu.py --nbdkit "$nbdkit/bin/nbdkit" \
             --plugin build/normal-desktop-logs/g6-torn-fixture.so \
@@ -407,8 +408,25 @@ jobs:
             --ovmf "$NORMAL_DESKTOP_OVMF" --artifact-dir build/normal-desktop-artifacts/g6-torn \
             2>&1 | tee build/normal-desktop-logs/g6-torn.log
       - name: Verify G6 partial torn-sector recovery evidence
+        id: g6_torn_verified
         if: steps.g6_torn_receipts.outcome == 'success'
         run: python3 tools/test_g6_torn_qemu.py --verify --artifact-dir build/normal-desktop-artifacts/g6-torn
+      - name: Collect G6 silent ATA write-loss and stale-read evidence
+        if: steps.g6_torn_verified.outcome == 'success'
+        env:
+          G6_NBDKIT: ${{ steps.g6_torn_receipts.outputs.nbdkit }}
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -p test_g6_silent_acceptance.py -v
+          python3 tools/test_g6_silent_qemu.py --nbdkit "$G6_NBDKIT/bin/nbdkit" \
+            --plugin build/normal-desktop-logs/g6-torn-fixture.so \
+            --iso build/normal-desktop/indianos.iso --disk build/normal-desktop-fixture/volume.raw \
+            --reference-dir build/normal-desktop-artifacts/g6-torn \
+            --ovmf "$NORMAL_DESKTOP_OVMF" --artifact-dir build/normal-desktop-artifacts/g6-silent \
+            2>&1 | tee build/normal-desktop-logs/g6-silent.log
+      - name: Verify G6 partial silent ATA write-loss and stale-read evidence
+        if: steps.g6_torn_verified.outcome == 'success'
+        run: python3 tools/test_g6_silent_qemu.py --verify --artifact-dir build/normal-desktop-artifacts/g6-silent
       - name: Retain real screenshots and serial evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4

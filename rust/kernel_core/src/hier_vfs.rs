@@ -482,11 +482,20 @@ impl<D:BlockDevice> HierVfs<D>{
  /// Offset-based append or in-place overwrite. Do not allow sparse holes.
  pub fn write_at(&mut self,path:&str,offset:u64,
                  data:&[u8])->Result<usize,FsError>{
+  self.write_at_with_publication(path,offset,data,false)
+ }
+ pub fn write_at_durable(&mut self,path:&str,offset:u64,
+                         data:&[u8])->Result<usize,FsError>{
+  self.write_at_with_publication(path,offset,data,true)
+ }
+ fn write_at_with_publication(&mut self,path:&str,offset:u64,data:&[u8],
+                              durable:bool)->Result<usize,FsError>{
   if data.is_empty()||data.len()>MAX_TRANSFER{return Err(FsError::TooLarge);}
   let p=checked(path,Kind::File)?;
   self.parents(&p)?;
   if self.contradictory_alias(&p){return Err(FsError::InvalidVolume);}
-  self.fs.write_range_path(p.name(),offset,data)
+  if durable{self.fs.write_range_durable_path(p.name(),offset,data)}
+  else{self.fs.write_range_path(p.name(),offset,data)}
  }
  /// Return the length only after verifying the complete file payload.
  pub fn file_len(&mut self,path:&str)->Result<usize,FsError>{
@@ -1068,19 +1077,79 @@ mod tests{
   let mut v=HierVfs::mount(v.into_device()).unwrap();
   assert_eq!(v.file_len("/shared/note"),Ok(0));
  }
+ // Serialized test borrows let two independent mount snapshots observe
+ // one device. This models ordered competing commits, not simultaneous I/O.
+ struct SharedDisk(std::rc::Rc<std::cell::RefCell<Disk>>);
+ impl BlockDevice for SharedDisk{
+  fn sector_count(&self)->u64{self.0.borrow().sector_count()}
+  fn read_sector(&mut self,lba:u64,out:&mut[u8;SECTOR_BYTES])->Result<(),BlockError>{self.0.borrow_mut().read_sector(lba,out)}
+  fn write_sector(&mut self,lba:u64,input:&[u8;SECTOR_BYTES])->Result<(),BlockError>{self.0.borrow_mut().write_sector(lba,input)}
+ }
+
+ #[test]fn g6_scoped_distinct_credential_writers_reopen_after_conflicting_checkpoint(){
+  let root=Credentials::kernel(0,0);
+  let alice=Credentials::kernel(100,77);
+  let bob=Credentials::kernel(200,88);
+  let same_group=Credentials::kernel(300,77);
+  let denied_member=Credentials::kernel(400,77);
+  let unrelated=Credentials::kernel(500,88);
+  let actors=[alice,bob];
+  let patches=[*b"AA",*b"BB"];
+  let offsets=[1,2];
+  let old="/mix/item";let new="/mix/final";
+  for first in [0,1]{
+   let mut fs=fresh();fs.mkdir_as(root,"/mix",0o777).unwrap();
+   fs.create_as(alice,old,b"abcdef",0o660).unwrap();
+   fs.set_named_user_as(alice,old,bob.uid(),Some(6)).unwrap();
+   fs.set_named_user_as(alice,old,denied_member.uid(),Some(0)).unwrap();
+   let generation=fs.generation();
+   let shared=std::rc::Rc::new(std::cell::RefCell::new(fs.into_device()));
+   let mut winner=HierVfs::mount(SharedDisk(shared.clone())).unwrap();
+   let mut contender=HierVfs::mount(SharedDisk(shared.clone())).unwrap();
+   let second=1-first;
+   for (mount,who) in [(&mut winner,actors[first]),(&mut contender,actors[second])]{
+    assert_eq!(mount.generation(),generation);
+    let mut out=[0;6];
+    assert_eq!(mount.read_as(who,old,&mut out),Ok(6));assert_eq!(&out,b"abcdef");
+   }
+   assert_eq!(winner.write_at_as(actors[first],old,offsets[first],&patches[first]),Ok(2));
+   let writes=shared.borrow().writes;
+   assert_eq!(contender.write_at_as(actors[second],old,offsets[second],&patches[second]),
+    Err(FsError::InvalidVolume));
+   assert_eq!(shared.borrow().writes,writes);
+   let mut out=[0;6];
+   assert_eq!(winner.read_as(actors[first],old,&mut out),Ok(6));
+   assert_eq!(&out,if first==0{b"aAAdef"}else{b"abBBef"});
+
+   let mut retry=HierVfs::mount_consistent_recovery(SharedDisk(shared.clone())).unwrap();
+   assert_eq!(retry.write_at_as(actors[second],old,offsets[second],&patches[second]),Ok(2));
+   assert_eq!(retry.generation(),generation+2);
+   retry.rename_file_as(alice,old,new).unwrap();
+   let mut cold=HierVfs::mount_consistent_recovery(SharedDisk(shared.clone())).unwrap();
+   assert_eq!(cold.generation(),generation+3);
+   assert_eq!(cold.permissions(new),Ok(Permissions{owner:100,group:77,mode:0o660}));
+   assert_eq!(cold.read_as(alice,old,&mut out),Err(FsError::NotFound));
+   for reader in [alice,bob,same_group]{
+    assert_eq!(cold.authorize_access(reader,new,READ|WRITE),Ok(()));
+    assert_eq!(cold.read_as(reader,new,&mut out),Ok(6));
+    assert_eq!(&out,if first==0{b"aABBef"}else{b"aAABef"});
+   }
+   let writes=shared.borrow().writes;
+   for reader in [denied_member,unrelated]{
+    out.fill(0xa5);
+    assert_eq!(cold.read_as(reader,new,&mut out),Err(FsError::InvalidName));
+    assert_eq!(out,[0xa5;6]);
+    assert_eq!(cold.write_at_as(reader,new,0,b"x"),Err(FsError::InvalidName));
+   }
+   assert_eq!(shared.borrow().writes,writes);
+  }
+ }
  #[test]fn m1_truncate_corrupt_payload_rejects_stat_and_same_length_without_writes(){
   let mut v=fresh();v.create("/note",b"verified").unwrap();
   let disk=v.into_device();
   // Locate the payload in the scratch image, without depending on a COW bank.
   let payload=disk.blocks.iter().position(|b|&b[..8]==b"verified").unwrap();
   let mut v=HierVfs::mount(disk.clone()).unwrap();
-  // Mutate the mounted device through a shared, test-only device wrapper.
-  struct SharedDisk(std::rc::Rc<std::cell::RefCell<Disk>>);
-  impl BlockDevice for SharedDisk{
-   fn sector_count(&self)->u64{self.0.borrow().sector_count()}
-   fn read_sector(&mut self,lba:u64,out:&mut[u8;SECTOR_BYTES])->Result<(),BlockError>{self.0.borrow_mut().read_sector(lba,out)}
-   fn write_sector(&mut self,lba:u64,input:&[u8;SECTOR_BYTES])->Result<(),BlockError>{self.0.borrow_mut().write_sector(lba,input)}
-  }
   assert_eq!(v.file_len("/note"),Ok(8));
   let shared=std::rc::Rc::new(std::cell::RefCell::new(v.into_device()));
   let mut v=HierVfs::mount(SharedDisk(shared.clone())).unwrap();

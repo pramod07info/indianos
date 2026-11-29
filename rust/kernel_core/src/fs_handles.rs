@@ -1159,7 +1159,13 @@ impl FileHandles{
         if self.write_guard.preflight(h.pathname(),input.len()).is_err(){
             return Err(FsError::InvalidName);
         }
-        let count=match fs.write_at(h.pathname(),offset,input){
+        // The selected mount cannot rely on per-sector ATA flushes:
+        // verify the entire staged bank after an explicit barrier and
+        // before publishing its head. The legacy unselected ABI is unchanged.
+        let write=if self.selected_volume.is_some(){
+            fs.write_at_durable(h.pathname(),offset,input)
+        }else{fs.write_at(h.pathname(),offset,input)};
+        let count=match write{
             Ok(n)=>n,
             Err(error)=>{
                 if matches!(error,FsError::Io|FsError::InvalidVolume){
@@ -1741,7 +1747,7 @@ pub fn selected_path_operation_on_device<D:BlockDevice>(
         8=>volume.list_dir_as(credentials,path,&mut scratch[..buffer.len()]),
         9=>volume.rename_dir_as(credentials,path,target).map(|_|0),
         10=>volume.read_at(path,offset,&mut scratch[..buffer.len()]),
-        11=>volume.write_at(path,offset,&scratch[..used]),
+        11=>volume.write_at_durable(path,offset,&scratch[..used]),
         _=>volume.dispatch(action,path,target,&mut scratch[..buffer.len()],used),
     };
     match outcome{
@@ -3275,6 +3281,7 @@ mod r106_checked_partition_authenticated_file_api_tests{
    *self.sectors.get_mut(l as usize).ok_or(BlockError::OutOfRange)?=*buf;
    self.writes+=1;Ok(())
   }
+  fn sync(&mut self)->Result<(),BlockError>{Ok(())}
  }
 
  #[test]fn unselected_authenticated_preflight_preserves_legacy_mutation_semantics(){
@@ -3349,6 +3356,64 @@ mod r106_checked_partition_authenticated_file_api_tests{
    assert_eq!(&out,if first==0{b"pXYYisted"}else{b"pXXYisted"});
    assert_eq!(crate::m1_partition::mount_partition_receipt_healthy(&mut disk,receipt)
       .unwrap().generation(),initial+2);
+  }
+ }
+
+ #[test]fn selected_positioned_writes_verify_lost_data_before_publishing_a_head(){
+  // Exercise both selected entrypoints, not just DurableFs in isolation.
+  struct LostOnBarrier<'a>{disk:&'a mut Disk,writes:std::vec::Vec<u64>,syncs:usize}
+  impl BlockDevice for LostOnBarrier<'_>{
+   fn sector_count(&self)->u64{self.disk.sector_count()}
+   fn read_sector(&mut self,l:u64,out:&mut[u8;SECTOR_BYTES])->Result<(),BlockError>{
+    self.disk.read_sector(l,out)
+   }
+   fn write_sector(&mut self,l:u64,buf:&[u8;SECTOR_BYTES])->Result<(),BlockError>{
+    self.disk.write_sector(l,buf)?;
+    self.writes.push(l);
+    Ok(())
+   }
+   fn sync(&mut self)->Result<(),BlockError>{
+    self.syncs+=1;
+    // The data passed immediate readback; the device now falsely reports
+    // a successful barrier while losing a byte in the new bank.
+    let first=*self.writes.first().expect("staged bank");
+    self.disk.sectors[first as usize][0]^=0xa5;
+    Ok(())
+   }
+  }
+  for descriptor in [false,true]{
+   let (mut disk,receipt)=disk();let mut table=FileHandles::new();
+   prepare_selected_volume_kernel(&mut table,&mut disk,receipt).unwrap();
+   let owner=table.bind_process(1).unwrap();
+   let token=operation_on_selected_volume(&mut table,1,owner,0,WRITE,
+     "/shared/note",&mut[],&mut disk,receipt).unwrap();
+   let before=table.security_statistics();
+   let start=receipt.partition.start as usize;
+   let heads=[disk.sectors[start],disk.sectors[start+1]];
+   let mut device=LostOnBarrier{disk:&mut disk,writes:std::vec::Vec::new(),syncs:0};
+   let mut input=[b'X'];
+   if descriptor {
+    assert_eq!(operation_on_selected_volume(&mut table,26,owner,token,0,"",
+      &mut input,&mut device,receipt),Err(FsError::InvalidVolume));
+   }else{
+    // A path operation and a descriptor operation use different selected
+    // entrypoints; close the unrelated setup handle for this case.
+    operation_on_selected_volume(&mut table,5,owner,token,0,"",
+      &mut [],&mut device,receipt).unwrap();
+    assert_eq!(selected_path_operation_on_device(&mut table,owner,11,"/shared/note",
+      "",0,&mut input,1,&mut device),Err(FsError::InvalidVolume));
+   }
+   assert_eq!(device.syncs,1);
+   assert_eq!(device.writes.len(),4);
+   assert!((0..4).all(|i|device.writes[i]==device.writes[0]+i as u64));
+   assert_eq!([device.disk.sectors[start],device.disk.sectors[start+1]],heads);
+   assert_eq!(table.security_statistics(),before);
+   assert!(table.selected_quarantined);
+   assert_eq!(table.entries,[Handle::EMPTY;SLOTS]);
+   let mut volume=crate::m1_partition::mount_partition_receipt_healthy(&mut disk,receipt).unwrap();
+   let mut content=[0;9];
+   assert_eq!(volume.read("/shared/note",&mut content),Ok(9));
+   assert_eq!(&content,b"persisted");
   }
  }
 
@@ -3767,6 +3832,54 @@ mod r106_checked_partition_authenticated_file_api_tests{
   let reader=operation_on_selected_volume(&mut table,1,guest,0,READ,"/shared/note",&mut[],&mut device,receipt).unwrap();
   let mut bytes=[0;9];assert_eq!(operation_on_selected_volume(&mut table,2,guest,reader,0,"",&mut bytes,&mut device,receipt),Ok(9));
   assert_eq!(&bytes,b"persisted");
+ }
+ #[test]fn selected_named_user_decisions_survive_pid2_incarnation_rotation(){
+  let (mut disk,receipt)=disk();let mut table=FileHandles::new();
+  prepare_selected_volume_kernel(&mut table,&mut disk,receipt).unwrap();
+  let admin=table.bind_process(1).unwrap();
+  let old=table.bind_process(2).unwrap();
+  let mut device=OwnershipDisk{disk:&mut disk,flushes:0,fail_flush:false};
+  let mut denied=*b"other";
+  selected_path_operation_on_device(&mut table,admin,3,"/shared/denied","",0,
+    &mut denied,5,&mut device).unwrap();
+  // UID 1000 must see the two ACL outcomes, each opposite to mode alone.
+  for (path,mode,rights) in [("/shared/note",0o640,4u64),("/shared/denied",0o644,0)]{
+   for (action,arg) in [(38,mode),(41,1000|(rights<<16))]{
+    let fd=operation_on_selected_volume(&mut table,1,admin,0,READ,path,
+     &mut[],&mut device,receipt).unwrap();
+    assert_eq!(operation_on_selected_volume(&mut table,action,admin,fd,arg,"",
+     &mut[],&mut device,receipt),Ok(0));
+   }
+  }
+  let writes=device.disk.writes;let flushes=device.flushes;let stats=table.security_statistics();
+  let mut verify_acl_read=|table:&mut FileHandles,who:Identity|{
+   assert_eq!(operation_on_selected_volume(table,1,who,0,READ,"/shared/denied",
+    &mut[],&mut device,receipt),Err(FsError::InvalidName));
+   let fd=operation_on_selected_volume(table,1,who,0,READ,"/shared/note",
+    &mut[],&mut device,receipt).unwrap();
+   let mut out=[0;9];
+   assert_eq!(operation_on_selected_volume(table,25,who,fd,0,"",
+    &mut out,&mut device,receipt),Ok(9));
+   assert_eq!(&out,b"persisted");
+   fd
+  };
+  let stale_fd=verify_acl_read(&mut table,old);
+  assert!(table.retire_process(old));
+  let fresh=table.bind_process(2).unwrap();
+  assert_ne!(old.generation,fresh.generation);
+  let fresh_fd=verify_acl_read(&mut table,fresh);
+  assert_ne!(stale_fd,fresh_fd);
+  assert!(!table.retire_process(old));
+  for (who,fd) in [(old,stale_fd),(old,fresh_fd),(fresh,stale_fd)]{
+   let mut untouched=[0xa5;9];
+   assert_eq!(operation_on_selected_volume(&mut table,25,who,fd,0,"",
+    &mut untouched,&mut OfflineDescriptorDevice,receipt),Err(FsError::InvalidName));
+   assert_eq!(untouched,[0xa5;9]);
+  }
+  assert!(table.owns(fresh)&&table.index(fresh,fresh_fd).is_ok());
+  assert!(!table.selected_quarantined);
+  assert_eq!(device.disk.writes,writes);assert_eq!(device.flushes,flushes);
+  assert_eq!(table.security_statistics(),stats);
  }
  #[test]fn selected_named_user_malformed_requests_precede_io_and_failed_flush_retires(){
   let (mut disk,receipt)=disk();let mut table=FileHandles::new();
