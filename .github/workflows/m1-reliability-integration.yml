@@ -427,6 +427,18 @@ jobs:
       - name: Verify G6 partial silent ATA write-loss and stale-read evidence
         if: steps.g6_torn_verified.outcome == 'success'
         run: python3 tools/test_g6_silent_qemu.py --verify --artifact-dir build/normal-desktop-artifacts/g6-silent
+      - name: Collect G8 primary IDE admission and cold restart evidence
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -p test_g8_ata_admission_acceptance.py -v
+          python3 tools/test_g8_ata_admission_qemu.py --iso build/normal-desktop/indianos.iso \
+            --disk build/normal-desktop-fixture/volume.raw --ovmf "$NORMAL_DESKTOP_OVMF" \
+            --artifact-dir build/normal-desktop-artifacts/g8-ata-admission \
+            2>&1 | tee build/normal-desktop-logs/g8-ata-admission.log
+      - name: Verify G8 partial native IDE admission evidence
+        run: |
+          python3 tools/test_g8_ata_admission_qemu.py --verify \
+            --artifact-dir build/normal-desktop-artifacts/g8-ata-admission
       - name: Retain real screenshots and serial evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4

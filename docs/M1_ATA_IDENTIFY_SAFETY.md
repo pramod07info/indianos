@@ -42,3 +42,20 @@ Validation performed with locked, offline Cargo and the session Rust toolchain:
 - `cargo check --locked --offline --manifest-path rust/kernel_core/Cargo.toml --no-default-features --target x86_64-unknown-none --features test-r031-vfs`: passed (existing warnings).
 - A standalone test of the base commit's extracted, unchanged `capacity()` with
   the 4Kn response above failed as expected: actual `Some(1024)`, expected `None`.
+
+## Live emulator admission
+
+The optional G8 receipt boots the normal desktop image without an opt-in guest feature on QEMU's
+primary IDE bus. The expected ATA master admits the selected GPT and Files
+reads its existing fixture. Then an ATAPI master and an empty master both
+return their own native probe receipt and enter read-only recovery. In both
+negative cases the genuine, matching GPT remains attached as the ATA slave,
+so the test would fail if admission scanned a different device. A fresh QEMU
+boot with the same disk returned to master must read it again. Full images
+before and after each run are compared byte-for-byte.
+
+This adds partial G8 evidence for actual port-I/O admission and no fallback.
+It does not prove a 4Kn device, corrupted IDENTIFY response or an ATA timeout
+against live hardware; unsupported IDENTIFY payload shapes have host parser
+coverage. It does not establish real-device ACPI/firmware compatibility,
+guarded-fault qualification, or actual hardware power-off/restart.
