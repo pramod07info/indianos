@@ -13,6 +13,7 @@ on:
       - "userland/rust/**"
       - "tools/rust/**"
       - "tools/test_*.py"
+      - "tools/g6_torn_nbdkit.c"
       - "tests/test_*.py"
       - "Makefile"
       - "tools/ci/install-qemu-deps.sh"
@@ -29,6 +30,7 @@ on:
       - "userland/rust/**"
       - "tools/rust/**"
       - "tools/test_*.py"
+      - "tools/g6_torn_nbdkit.c"
       - "tests/test_*.py"
       - "Makefile"
       - "tools/ci/install-qemu-deps.sh"
@@ -384,6 +386,25 @@ jobs:
             test -s "$logs/$phase-cold.ppm"
             grep -Fx "G6 actual ATA $phase publication error: no commit acknowledgement; exact cold readback PASS" build/normal-desktop-logs/g6-order.log
           done
+      - name: Collect G6 torn ATA data and metadata sectors
+        id: g6_torn_receipts
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          nbdkit="$(nix build --no-link --print-out-paths github:NixOS/nixpkgs/ac588ef1c914865dad517b337ea0eb9694a4021c#nbdkit)"
+          test -x "$nbdkit/bin/nbdkit"
+          test -s "$nbdkit/include/nbdkit-plugin.h"
+          cc -std=c11 -Wall -Wextra -Werror -shared -fPIC -I"$nbdkit/include" \
+            tools/g6_torn_nbdkit.c -o build/normal-desktop-logs/g6-torn-fixture.so
+          python3 -m unittest discover -s tests -p test_g6_torn_acceptance.py -v
+          python3 tools/test_g6_torn_qemu.py --nbdkit "$nbdkit/bin/nbdkit" \
+            --plugin build/normal-desktop-logs/g6-torn-fixture.so \
+            --iso build/normal-desktop/indianos.iso --disk build/normal-desktop-fixture/volume.raw \
+            --ovmf "$NORMAL_DESKTOP_OVMF" --artifact-dir build/normal-desktop-artifacts/g6-torn \
+            2>&1 | tee build/normal-desktop-logs/g6-torn.log
+      - name: Verify G6 partial torn-sector recovery evidence
+        if: steps.g6_torn_receipts.outcome == 'success'
+        run: python3 tools/test_g6_torn_qemu.py --verify --artifact-dir build/normal-desktop-artifacts/g6-torn
       - name: Retain real screenshots and serial evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4

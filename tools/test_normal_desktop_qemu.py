@@ -561,14 +561,17 @@ def verify_uart_ignored(before: tuple[int, int, bytes], after: tuple[int, int, b
 
 
 def spawn(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, name: str,
-          debugger: bool = False, *, write_fault: Path | None = None):
+          debugger: bool = False, *, write_fault: Path | None = None,
+          disk_backend: str | None = None):
+    if write_fault is not None and disk_backend is not None:
+        raise ValueError("choose one fault backend")
     # AF_UNIX paths include the whole checkout/artifact prefix. GitHub's
     # longer prefix made partition-protective-overflow.sock exceed 108 bytes.
     # Keep both sockets private and short, independent of artifact names.
     socket_directory = tempfile.TemporaryDirectory(prefix="indianos-qemu-", dir="/tmp")
     monitor = Path(socket_directory.name) / "monitor.sock"
     debugger_path = Path(socket_directory.name) / "gdb.sock"
-    image = f"blkdebug:{write_fault}:{disk}" if write_fault is not None else str(disk)
+    image = disk_backend or (f"blkdebug:{write_fault}:{disk}" if write_fault is not None else str(disk))
     command = [qemu, "-machine", "pc", "-m", "256M", "-smp", "1",
                "-display", "none", "-vga", "std", "-serial", "stdio",
                "-monitor", f"unix:{monitor},server=on,wait=off", "-no-reboot",

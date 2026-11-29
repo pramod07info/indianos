@@ -60,6 +60,18 @@ no durable acknowledgement, and exact cold readback of the old file with
 no writes during recovery. This is an I/O error model, not an in-sector torn
 write or physical cache-loss qualification.
 
+The **G6 partial torn-sector recovery** diagnostic keeps the standard
+guest ATA controller and uses a private NBD backing device for a disposable
+image. It persists a prefix of one actual 512-byte guest write before
+returning EIO. The resulting sector must be an exact mixture of old and full
+write bytes and differ from both controls. A tear in a replacement data bank
+leaves the old file visible in a fresh desktop boot. A checksum-invalid
+inactive metadata head instead requires read-only recovery without desktop
+startup, writes, or implicit repair; the surviving checkpoint and its data
+checksum independently identify the exact old bytes on disk. This is an
+emulated device fault, not a real power interruption or physical cache
+qualification.
+
 The separate **G6 partial live scoped writer and reader lease** test uses an
 opt-in four-service image and real native ring-3 syscalls. PID1 opens two
 overlapping write handles. An independently authenticated PID2 read lease

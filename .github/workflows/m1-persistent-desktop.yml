@@ -16,6 +16,9 @@ on:
       - "tests/test_g7_native_files_acceptance.py"
       - "tools/test_g6_flush_qemu.py"
       - "tests/test_g6_flush_acceptance.py"
+      - "tools/test_g6_torn_qemu.py"
+      - "tools/g6_torn_nbdkit.c"
+      - "tests/test_g6_torn_acceptance.py"
       - 'rust/kernel_core/src/m1_*.rs'
       - 'rust/kernel_core/src/block.rs'
       - 'rust/kernel_core/src/durablefs.rs'
@@ -49,6 +52,9 @@ on:
       - "tests/test_g7_native_files_acceptance.py"
       - "tools/test_g6_flush_qemu.py"
       - "tests/test_g6_flush_acceptance.py"
+      - "tools/test_g6_torn_qemu.py"
+      - "tools/g6_torn_nbdkit.c"
+      - "tests/test_g6_torn_acceptance.py"
       - 'rust/kernel_core/src/m1_*.rs'
       - 'rust/kernel_core/src/block.rs'
       - 'rust/kernel_core/src/durablefs.rs'
