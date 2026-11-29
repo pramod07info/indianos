@@ -49,7 +49,20 @@ filesystem-level barrier. The selected-volume host test also exercises
 overlapping write snapshots under the single authorized writer: a stale
 request cannot publish a second generation, and a fresh retry can commit
 without losing the first update. This is not independent live multi-writer
-or SMP qualification. Neither test changes G6's blocked status.
+or SMP qualification.
+
+The separate **G6 partial live scoped writer and reader lease** test uses an
+opt-in four-service image and real native ring-3 syscalls. PID1 opens two
+overlapping write handles. An independently authenticated PID2 read lease
+temporarily blocks mutation and preserves the original bytes; PID2 cannot
+open a writable handle. After lease release, the two arbitration orders
+prove that a stale handle cannot publish or overwrite the winning bytes.
+A newly opened handle commits and syncs the second update. Both actors
+verify exact final data on a new QEMU boot of the same selected disk, and
+the cold verification must leave the image byte-for-byte unchanged. This
+extends the scoped test from host to live QEMU without granting additional
+writer privileges. It does not prove independent multi-writer/SMP
+operation or physical cache loss, and does not change G6's blocked status.
 
 G6 and G8 already use this policy but are deliberately reported as BLOCKED
 until their dedicated receipts are implemented: do not replace their missing evidence with a generic

@@ -123,8 +123,94 @@ pub(super) fn verify(){
  }
 }
 
+// Use the same native syscall ABI as G7, but run on a separate opt-in image
+// so a G6 diagnostic failure cannot affect the existing G7 receipt.
+#[cfg(all(feature="test-g6-writer",any(feature="desktop-init",feature="desktop-files")))]
+fn writer_overlap(){
+ const PATH:&[u8]=b"/shared/g6-overlap";
+ const INITIAL:&[u8]=b"abcdef";
+ const FINAL:&[u8]=b"aZZWef";
+ const BAD:u64=u64::MAX;
+ fn demand(ok:bool){if !ok{exit(125);}}
+ fn open(mode:u64)->u64{
+  let fd=handle(1,PATH,0,mode);demand(fd!=0&&fd!=BAD);fd
+ }
+ fn read(fd:u64,out:&mut[u8;256]){
+  demand(super::file_handle_call(25,b"",fd,0,out,64)==INITIAL.len() as u64);
+ }
+ fn exact(bytes:&[u8]){
+  let fd=open(1);
+  let mut data=[0;256];
+  read(fd,&mut data);
+  demand(&data[..INITIAL.len()]==bytes&&handle(5,b"",fd,0)==0);
+ }
+ #[cfg(feature="desktop-init")]
+ {
+  fn write_at(fd:u64,offset:u64,patch:&[u8;2])->u64{
+   let mut data=[0;256];data[..2].copy_from_slice(patch);
+   super::file_handle_call(26,b"",fd,offset,&mut data,2)
+  }
+  let mut data=[0;256];
+  if super::vfs_call(4,PATH,b"",&mut data,0)==BAD{
+   data[..INITIAL.len()].copy_from_slice(INITIAL);
+   demand(super::vfs_call(3,PATH,b"",&mut data,INITIAL.len())==0);
+   for round in 0..2{
+    let fds=[open(3),open(3)];
+    demand(fds[0]!=fds[1]);
+    let offsets=[1,2];
+    let (patches,winner_bytes,round_bytes):([&[u8;2];2],&[u8],&[u8])=
+     if round==0{([b"XX",b"YY"],b"aXXdef",b"aXYYef")}else{([b"ZZ",b"WW"],b"aXWWef",FINAL)};
+    let stale=1-round;
+    if round==0{
+     send(2,b"G6 read");receive(2,b"G6 held");
+     demand(write_at(fds[round],offsets[round],patches[round])==BAD);
+     write(b"G6 PID1 write refused while PID2 held exact read lease");
+     send(2,b"G6 release");receive(2,b"G6 released");
+    }
+    demand(write_at(fds[round],offsets[round],patches[round])==2);
+    demand(write_at(fds[stale],offsets[stale],patches[stale])==BAD);
+    exact(winner_bytes);
+    demand(handle(5,b"",fds[stale],0)==0&&handle(5,b"",fds[round],0)==0);
+    let retry=open(3);
+    demand(write_at(retry,offsets[stale],patches[stale])==2);
+    demand(handle(27,b"",retry,0)!=BAD&&handle(5,b"",retry,0)==0);
+    exact(round_bytes);
+    if round==0{write(b"G6 PID1 earlier handle won; stale rejected; reopened write synced");}
+    else{write(b"G6 PID1 later handle won; stale rejected; reopened write synced");}
+   }
+   send(2,b"G6 final");receive(2,b"G6 verified");
+  }else{
+   exact(FINAL);
+   write(b"G6 PID1 cold exact overlap bytes");
+   send(2,b"G6 read");receive(2,b"G6 verified");
+  }
+ }
+ #[cfg(feature="desktop-files")]
+ {
+  receive(1,b"G6 read");
+  demand(handle(1,PATH,0,3)==BAD);
+  let fd=open(1);
+  let mut data=[0;256];read(fd,&mut data);
+  if &data[..INITIAL.len()]==INITIAL{
+   send(1,b"G6 held");receive(1,b"G6 release");
+   read(fd,&mut data);demand(&data[..INITIAL.len()]==INITIAL);
+   demand(handle(5,b"",fd,0)==0);
+   write(b"G6 PID2 leased bytes intact; writable open denied");
+   send(1,b"G6 released");receive(1,b"G6 final");
+   exact(FINAL);
+   write(b"G6 PID2 independent exact overlap bytes");
+  }else{
+   demand(&data[..INITIAL.len()]==FINAL&&handle(5,b"",fd,0)==0);
+   write(b"G6 PID2 cold exact overlap bytes; writable open denied");
+  }
+  send(1,b"G6 verified");
+ }
+}
+
 #[cfg(feature="test-g7-native-files")]
 pub(super) fn verify_native_files(){
+ #[cfg(all(feature="test-g6-writer",any(feature="desktop-init",feature="desktop-files")))]
+ writer_overlap();
  // IPC only orders the independently authenticated syscall steps. No
  // path request, data, or handle crosses IPC to a more privileged actor.
  #[cfg(any(feature="desktop-init",feature="desktop-files"))]
