@@ -975,6 +975,18 @@ impl<D:BlockDevice> DurableFs<D>{
     /// new image is staged in an unused COW bank and atomically published once.
     pub fn write_range_path(&mut self,path:&str,offset:u64,
                             bytes:&[u8])->Result<usize,FsError>{
+        self.write_range_with_publication(path,offset,bytes,false)
+    }
+
+    /// Positioned update using the existing data-before-head and final
+    /// verification barriers. Selected-volume writes require a real sync.
+    pub fn write_range_durable_path(&mut self,path:&str,offset:u64,
+                                    bytes:&[u8])->Result<usize,FsError>{
+        self.write_range_with_publication(path,offset,bytes,true)
+    }
+
+    fn write_range_with_publication(&mut self,path:&str,offset:u64,
+                                     bytes:&[u8],durable:bool)->Result<usize,FsError>{
         if bytes.is_empty()||offset>MAX_FILE_BYTES as u64{
             return Err(FsError::TooLarge);
         }
@@ -985,7 +997,9 @@ impl<D:BlockDevice> DurableFs<D>{
         let len=self.read_path(path,&mut snapshot)?;
         if start>len{return Err(FsError::TooLarge);}
         snapshot[start..end].copy_from_slice(bytes);
-        self.overwrite_path(path,&snapshot[..len.max(end)])?;
+        let staged=&snapshot[..len.max(end)];
+        if durable{self.overwrite_durable_path(path,staged)?;}
+        else{self.overwrite_path(path,staged)?;}
         Ok(bytes.len())
     }
 

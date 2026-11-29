@@ -1,4 +1,4 @@
-/* Test-only backend: persist part of one exact ATA write, then signal EIO. */
+/* Test-only ATA backing faults on one fixed sequence of disposable sectors. */
 #define _GNU_SOURCE
 #define NBDKIT_API_VERSION 2
 #include <nbdkit-plugin.h>
@@ -16,7 +16,11 @@
 enum { SECTOR = 512, TOTAL = 256, START = 40, END = 140 };
 
 static char *image_path;
+enum fault_mode { TORN, DROP, STALE, VOLATILE };
+static enum fault_mode mode;
 static unsigned lbas[5], count, split, wrote;
+static bool mode_seen, stale_pending, barrier_pending, barrier_lost;
+static uint8_t stale_sector[SECTOR];
 static int fd = -1;
 static bool opened;
 
@@ -32,6 +36,18 @@ static int config(const char *key, const char *value)
     if (!strcmp(key, "image") && !image_path) {
         image_path = nbdkit_absolute_path(value);
         return image_path ? 0 : -1;
+    }
+    if (!strcmp(key, "mode") && !mode_seen) {
+        if (!strcmp(value, "drop"))
+            mode = DROP;
+        else if (!strcmp(value, "stale"))
+            mode = STALE;
+        else if (!strcmp(value, "volatile"))
+            mode = VOLATILE;
+        else
+            return bad("unknown fault mode");
+        mode_seen = true;
+        return 0;
     }
     if (!strcmp(key, "split") && !split) {
         unsigned parsed;
@@ -65,7 +81,9 @@ static int config(const char *key, const char *value)
 
 static int config_complete(void)
 {
-    if (!image_path || !split || (count != 1 && count != 5))
+    if (!image_path || (mode == TORN && (!split || (count != 1 && count != 5)))
+        || (mode != TORN && (split || !count))
+        || (mode == STALE && count != 5) || (mode == VOLATILE && count != 4))
         return bad("incomplete fixture parameters");
     const char *base = strrchr(image_path, '/');
     if (!base || strcmp(base, "/selected.raw"))
@@ -107,6 +125,19 @@ static int read_image(void *handle, void *buf, uint32_t bytes, uint64_t offset,
     (void) handle; (void) flags;
     if (pread(fd, buf, bytes, offset) != bytes)
         return bad("short fixture read");
+    const uint64_t target = lbas[count-1] * (uint64_t) SECTOR;
+    if (stale_pending && offset <= target && target + SECTOR <= offset + bytes) {
+        memcpy((uint8_t *)buf + (target - offset), stale_sector, SECTOR);
+        stale_pending = false;
+        nbdkit_debug("G6_STALE_READ lba=%u size=%u", lbas[count-1], SECTOR);
+    }
+    // The last immediate post-PIO read must still see the new bank.
+    // Only the following flush is permitted to lose the earlier sector.
+    if (mode == VOLATILE && wrote == count && !barrier_pending && !barrier_lost
+        && offset <= target && target + SECTOR <= offset + bytes) {
+        barrier_pending = true;
+        nbdkit_debug("G6_BEFORE_BARRIER_READ lba=%u size=%u", lbas[count-1], SECTOR);
+    }
     return 0;
 }
 
@@ -116,12 +147,30 @@ static int write_image(void *handle, const void *buf, uint32_t bytes,
     (void) handle; (void) flags;
     if (bytes != SECTOR || wrote >= count || offset != lbas[wrote] * (uint64_t) SECTOR)
         return bad("unexpected write outside the exact publication sequence");
-    const bool tear = ++wrote == count;
+    if (mode == VOLATILE && !wrote
+        && (pread(fd, stale_sector, SECTOR, offset) != SECTOR
+            || !memcmp(stale_sector, buf, SECTOR)))
+        return bad("volatile write needs a distinct old data sector");
+    const bool fault_now = ++wrote == count;
+    if (fault_now && mode == DROP) {
+        nbdkit_debug("G6_DROPPED_WRITE lba=%u size=%u", lbas[wrote-1], bytes);
+        return 0;
+    }
+    if (fault_now && mode == STALE) {
+        if (pread(fd, stale_sector, SECTOR, offset) != SECTOR
+            || !memcmp(stale_sector, buf, SECTOR))
+            return bad("stale readback needs a distinct old sector");
+        stale_pending = true;
+    }
+    const bool tear = fault_now && mode == TORN;
     const uint32_t persisted = tear ? split : bytes;
     if (pwrite(fd, buf, persisted, offset) != persisted)
         return bad("short fixture write");
-    if (!tear)
+    if (!tear) {
+        if (mode != TORN)
+            nbdkit_debug("G6_PERSISTED_WRITE lba=%u size=%u", lbas[wrote-1], bytes);
         return 0;
+    }
     if (fsync(fd))
         return bad("failed to persist torn prefix");
     nbdkit_debug("G6_TORN_WRITE lba=%u size=%u prefix=%u", lbas[wrote-1], bytes, split);
@@ -131,6 +180,16 @@ static int write_image(void *handle, const void *buf, uint32_t bytes,
 static int flush_image(void *handle, uint32_t flags)
 {
     (void) handle; (void) flags;
+    if (mode == VOLATILE && barrier_pending) {
+        const uint64_t offset = lbas[0] * (uint64_t) SECTOR;
+        if (pwrite(fd, stale_sector, SECTOR, offset) != SECTOR || fsync(fd))
+            return bad("failed to discard one previously readable data sector");
+        barrier_pending = false;
+        barrier_lost = true;
+        // Record the loss while acknowledging the actual flush request.
+        nbdkit_debug("G6_LOST_ON_FLUSH lba=%u size=%u", lbas[0], SECTOR);
+        return 0;
+    }
     return fsync(fd) ? bad("fixture flush failed") : 0;
 }
 

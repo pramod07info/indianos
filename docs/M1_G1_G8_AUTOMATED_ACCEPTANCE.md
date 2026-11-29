@@ -72,6 +72,17 @@ checksum independently identify the exact old bytes on disk. This is an
 emulated device fault, not a real power interruption or physical cache
 qualification.
 
+Selected-volume positioned writes use the existing strict COW publication
+routine. It explicitly flushes the staged data, rereads the complete bank
+before publishing a new head, and flushes and revalidates the published
+checkpoint before acknowledging the write. The unselected write contract
+is unchanged. The **G6 partial silent storage-fault** test drives the native
+ATA path with a disposable backend that acknowledges a lost data or head
+write, serves a stale head after a complete write, or loses staged data
+while reporting the data flush successful. It checks failed acknowledgement,
+retirement, exact recovery and untouched sectors. This fault model does not
+qualify every storage operation or real controller cache loss.
+
 The separate **G6 partial live scoped writer and reader lease** test uses an
 opt-in four-service image and real native ring-3 syscalls. PID1 opens two
 overlapping write handles. An independently authenticated PID2 read lease
@@ -85,6 +96,15 @@ extends the scoped test from host to live QEMU without granting additional
 writer privileges. It does not prove independent multi-writer/SMP
 operation or physical cache loss, and does not change G6's blocked status.
 
+The host COW regression also covers two independently authorized VFS
+credentials on ordered snapshots of one in-memory block device. In either
+write order, a stale overlapping write changes no sectors; a newly mounted snapshot
+can replay that write and retain both successful changes. After rename
+and remount, the test checks exact content, the non-root owner and group,
+named-user and group reads, and explicit denial without media writes.
+This is serialized credential-bearing VFS coverage, not a second native
+writer in the production desktop, which still grants writes only to PID1.
+
 The same opt-in image verifies **G6 partial live per-user ACL persistence**.
 PID2 first proves the mode-only outcomes, then a named read grant and an
 explicit denial reverse them without granting any write authority. PID1
@@ -92,6 +112,21 @@ edits the granted file and renames both files. A cold boot verifies the
 same native read decisions, exact payloads and removal of the old paths.
 The retained raw disk snapshots also verify owner, mode, ACL and unchanged
 media across the cold boot. This is selected-volume QEMU evidence only.
+The selected-volume host regression separately retires and rebinds PID2.
+The new process generation gets the same name-based allow and deny results
+and exact bytes; the old generation and descriptor stay invalid before
+storage access. No policy changes or writes are needed after the setup.
+
+For **G6 physical cache-loss qualification**, use only a dedicated test
+machine and disposable selected media that the production driver actually
+identifies through primary-master ATA PIO, LBA28, and 512-byte logical
+sectors. A successful UEFI boot does not establish that the kernel can
+access that device. Retain the exact build revision, device and firmware
+identity, cache configuration, observed cut boundary and whether a durable
+acknowledgement reached the caller. After each cut, verify the exact old or
+new valid state, with acknowledged writes retained and the rest of the disk
+unchanged. Do not generate a physical acceptance result from emulator logs,
+an ordinary restart, or a procedure that has not been run.
 
 G6 and G8 already use this policy but are deliberately reported as BLOCKED
 until their dedicated receipts are implemented: do not replace their missing evidence with a generic

@@ -28,12 +28,12 @@ def endpoint(root):
 
 
 @contextmanager
-def tear_backend(nbdkit, plugin, disk, sequence, split, log):
+def tear_backend(nbdkit, plugin, disk, sequence, split, log, *, mode=None):
     with tempfile.TemporaryDirectory(prefix="indianos-nbd-", dir="/tmp") as root, log.open("wb") as out:
         args, uri, listening = endpoint(Path(root))
         process = subprocess.Popen(
             [nbdkit, "-f", "-v", "--exit-with-parent", "--tls=off", *args,
-             str(plugin), f"image={disk}", f"split={split}",
+             str(plugin), f"image={disk}", f"mode={mode}" if mode else f"split={split}",
              "lbas=" + ",".join(map(str, sequence))],
             stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
         )
