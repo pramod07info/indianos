@@ -11,7 +11,7 @@ use core::arch::asm;
 use core::panic::PanicInfo;
 #[cfg(feature="test-fpu-context")]
 mod desktop_fpu_probe;
-#[cfg(feature="test-blocking-lock")]
+#[cfg(any(feature="test-blocking-lock",feature="test-g7-native-files"))]
 mod desktop_lock_probe;
 #[cfg(feature="normal-init")]
 mod bootstrap;
@@ -2183,7 +2183,8 @@ fn r031_terminal()->!{
 // R031.3-R031.5: bounded VFS, five real QEMU boots and persistent range I/O.
 // reuse the exact same scratch disk; step 3 deliberately corrupts its newest
 // metadata copy, and step 4 verifies recovery from the older valid generation.
-#[cfg(any(feature="r031-vfs-init",any(feature="r031-files-shell",feature="desktop-init")))]
+#[cfg(any(feature="r031-vfs-init",feature="r031-files-shell",feature="desktop-init",
+          all(feature="test-g7-native-files",feature="desktop-files")))]
 fn vfs_call(action:u64,path:&[u8],target:&[u8],data:&mut [u8;256],used:usize)->u64{
     if path.is_empty()||path.len()>23||target.len()>23||used>data.len(){exit(230);}
     let mut descriptor=[0u8;64];
@@ -2453,6 +2454,8 @@ fn native_child_wait(){
 pub extern "C" fn _start()->!{
     #[cfg(feature="test-blocking-lock")]
     desktop_lock_probe::verify();
+    #[cfg(feature="test-g7-native-files")]
+    desktop_lock_probe::verify_native_files();
     #[cfg(feature="test-fpu-context")]
     desktop_fpu_probe::verify();
     #[cfg(feature="desktop-compositor")]

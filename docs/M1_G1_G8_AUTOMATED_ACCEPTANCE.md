@@ -15,8 +15,8 @@ The [read-only GitHub Actions evidence report](https://github.com/pramod07info/i
 checks trusted exact-main evidence, including required job and step results
 and the same-job retained QEMU artifact. Missing, failed, skipped, stale
 or expired mandatory evidence cannot establish a new pass. Pull-request
-results are candidate evidence only. G2–G5 additionally require their
-named gate-specific receipt checks; the existing QEMU assertions still run. A failure in an added gate receipt or the standalone G3 repeat prevents that gate from counting, without negating a valid result for the other gate. The existing shared regression remains mandatory for both.
+results are candidate evidence only. G2–G5 and G7 additionally require their
+named gate-specific receipt checks; the existing QEMU assertions still run. A failure in an added gate receipt or the standalone G3 repeat prevents the affected gate from counting. G7 also requires G2–G5 receipts and M2 non-regression at the same revision. The existing shared regressions remain mandatory.
 The report must be read for individual outcomes: a successful evaluation
 job alone is not a gate pass.
 
@@ -36,10 +36,10 @@ manually set acceptance checkbox is required.
 | G4 | Existing full-frame QEMU and PID4-only recovery in PR #816 | Require the G4 retained-evidence step and exact-revision M2 non-regression on top of the common workflows. The same QEMU job must retain four distinct process roots, PID1/PID4 authority-denial receipts, guarded app surfaces, complete frames, fresh client-preserving recovery and all three strict fallback cases. |
 | G5 | Existing PS/2 keyboard, pointer, focus/capture and physical-input desktop oracles | Require the separate G5 live PS/2 verification step: normal keyboard/mouse IRQ ingress, physical focus and capture, recovery from an emulated i8042 AUX overflow and keyboard overrun, quarantine of stale input, and fresh visible Files and Terminal effects. UART injection and host tests alone cannot count. No physical machine is required for this gate. |
 | G6 | Existing COW publication cuts, identity checks, live leases and file-lock regressions | Block until scoped concurrent-writer, per-user and flush-order qualification is complete and the required physical cache-loss evidence is available. Ordinary reboot or a simulated publication cut cannot substitute for required physical proof. |
-| G7 | Existing native descriptor and read-lease tests plus process-specific denials | Block until the full native independent-process create/read/edit/rename and denial matrix proves the expected bytes survive same-disk reboot. Broker-only or host-only paths cannot count. |
+| G7 | Existing native descriptor and read-lease tests plus process-specific denials | Require the named G7 native-file receipt: PID1 directly creates, edits, fsyncs and renames; independent PID2 directly reads exact bytes and is denied write, create, rename and private-file access. A second cold QEMU boot of the same selected GPT image proves exact readback and absence of the old path. Broker-only or host-only paths cannot count. PID2 remains read-only; this does not qualify multiple writers or SMP. |
 | G8 | Existing emulator driver, shutdown, recovery and negative security coverage | Block until exact-revision selected physical device and firmware qualification, safe shutdown/restart and remaining negative test exits are demonstrated. Emulator drivers do not prove physical devices. |
 
-G6–G8 already use this policy but are deliberately reported as BLOCKED
+G6 and G8 already use this policy but are deliberately reported as BLOCKED
 until their dedicated receipts are implemented: do not replace their missing evidence with a generic
 green workflow or a sign-off. Integrate each completed gate's automated
 receipt into the existing report, without creating a second ledger or
@@ -56,3 +56,5 @@ Verified before enabling G4: G1–G3 accepted at
 A new verified G4 acceptance makes M1 9/13 (69.23%).
 
 Verified G5 acceptance with G1–G4 retained makes M1 10/13 (76.92%).
+
+A verified G7 pass with preceding receipts makes M1 11/13 (84.62%); a PR run alone does not count.

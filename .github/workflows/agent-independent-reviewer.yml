@@ -186,14 +186,14 @@ jobs:
             // Each unresolved later gate has a distinct fail-closed exit.
             const gateHold={
               G6:"Complete full concurrent-writer, per-user and flush-order qualification, plus required physical cache-loss evidence; emulated publication cuts alone are insufficient.",
-              G7:"Complete the native independent-process create/read/edit/rename, denied-access and exact same-disk reboot matrix; broker-only paths or host models are insufficient.",
               G8:"Supply exact-revision selected physical-device/firmware and safe shutdown/restart evidence alongside QEMU recovery and negative security tests."
             };
             const gateSteps={
               G2:"Verify G2 retained partition recovery and reboot receipts",
               G3:"Verify G3 retained normal boot and repeated unready recovery receipts",
               G4:"Verify G4 retained ring-3 compositor and recovery evidence",
-              G5:"Verify G5 retained live PS/2 input and loss recovery"
+              G5:"Verify G5 retained live PS/2 input and loss recovery",
+              G7:"Verify G7 retained native file matrix and cold reboot"
             };
             function decideGates(subject, ready, proof) {
               const rows=[];
@@ -203,9 +203,11 @@ jobs:
                 ["G2","Defensive MBR/GPT selection, mirror/CRC/identity negatives, ATA write failure, unchanged-media recovery and reboot/remount."],
                 ["G3","Normal isolated four-service boot, invalid/unready service/media and shutdown exhaustion, plus two strict unready-compositor boots with retained diagnostics on failure."],
                 ["G4","Distinct ring-3 PID1 broker and PID4 compositor, guarded per-app surfaces, full-frame publication, stale authority denied, client-preserving replacement and strict fallback; requires retained exact-revision QEMU and M2 regression evidence."],
-                ["G5","Live production PS/2 keyboard and mouse IRQ delivery, focus and capture, independent keyboard overrun and AUX overflow recovery, and visible Files and Terminal responses."]
+                ["G5","Live production PS/2 keyboard and mouse IRQ delivery, focus and capture, independent keyboard overrun and AUX overflow recovery, and visible Files and Terminal responses."],
+                ["G7","Native PID1 create/edit/rename, independent native PID2 byte reads and write/private-access denials, and identical-media cold reboot with exact readback."]
               ]) {
-                const complete=ready && (gate==="G1" || proof[gate]===true && (gate!=="G4" || proof.M2===true));
+                const g7Prior=gate!=="G7" || ["G2","G3","G4","G5","M2"].every(required=>proof[required]===true);
+                const complete=ready && g7Prior && (gate==="G1" || proof[gate]===true && (gate!=="G4" || proof.M2===true));
                 rows.push([gate,complete?(countable?"ACCEPTED":"CANDIDATE PASS"):"NOT VERIFIED",detail]);
               }
               for(const [gate,detail] of Object.entries(gateHold))
@@ -227,6 +229,20 @@ jobs:
               assert.match(decideGates({},true,g4ready).summary,/9\/13 .*69\.23%/);
               const g5ready={...g4ready,G5:true};
               assert.match(decideGates({},true,g5ready).summary,/10\/13 .*76\.92%/);
+              const g7ready={...g5ready,G7:true};
+              assert.match(decideGates({},true,g7ready).summary,/11\/13 .*84\.62%/);
+              for(const [subject,common,proof,expected] of [
+                [{},true,g5ready,"NOT VERIFIED"],
+                [{},true,{...g7ready,G7:false},"NOT VERIFIED"],
+                [{},true,{...g7ready,G5:false},"NOT VERIFIED"],
+                [{},true,{...g7ready,M2:false},"NOT VERIFIED"],
+                [{},false,g7ready,"NOT VERIFIED"],
+                [{number:1},true,g7ready,"CANDIDATE PASS"]
+              ]){
+                const decision=decideGates(subject,common,proof);
+                assert.equal(decision.rows.find(r=>r[0]==="G7")[1],expected);
+                assert.doesNotMatch(decision.summary,/11\/13/);
+              }
               for(const [subject,common,proof,expected] of [
                 [{},true,{...g4ready,G5:false},"NOT VERIFIED"],
                 [{},false,g5ready,"NOT VERIFIED"],
@@ -249,7 +265,7 @@ jobs:
                 const decision=decideGates(subject,ready,{G2:true,G3:true});
                 assert.equal(decision.rows.length,8);
                 assert.ok(decision.rows.every(r=>r[1]!=="ACCEPTED"));
-                assert.deepEqual(decision.rows.filter(r=>r[1]==="BLOCKED").map(r=>r[0]),["G6","G7","G8"]);
+                assert.deepEqual(decision.rows.filter(r=>r[1]==="BLOCKED").map(r=>r[0]),["G6","G8"]);
                 assert.equal(decision.rows.find(r=>r[0]==="G5")[1],"NOT VERIFIED");
               }
               const sha="a".repeat(40),full="owner/repo",path=".github/workflows/test.yml";

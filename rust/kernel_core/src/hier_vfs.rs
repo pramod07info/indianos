@@ -714,24 +714,42 @@ mod tests{
   let mut out=[0;5];assert_eq!(fs.read_as(owner,"/n",&mut out),Ok(5));assert_eq!(&out,b"saved");
  }
  #[test]fn named_user_directory_search_leaf_mask_and_revocation_survive_remount(){
-  let root=Credentials::kernel(0,0);let guest=Credentials::kernel(200,9);
+  let root=Credentials::kernel(0,0);let owner=Credentials::kernel(100,7);
+  let guest=Credentials::kernel(200,9);let outsider=Credentials::kernel(300,9);
   let mut fs=fresh();fs.mkdir_as(root,"/private",0o710).unwrap();
-  fs.create_as(root,"/private/n",b"saved",0o640).unwrap();
-  fs.set_named_user_as(root,"/private/n",200,Some(4)).unwrap();
+  fs.chown_as(root,"/private",owner.uid()).unwrap();
+  fs.create_as(owner,"/private/n",b"saved",0o640).unwrap();
+  fs.set_named_user_as(owner,"/private/n",guest.uid(),Some(4)).unwrap();
   let mut out=[0xa5;5];
   assert_eq!(fs.read_as(guest,"/private/n",&mut out),Err(FsError::InvalidName));
-  assert_eq!(out,[0xa5;5]);fs.set_named_user_as(root,"/private",200,Some(1)).unwrap();
+  assert_eq!(out,[0xa5;5]);fs.set_named_user_as(owner,"/private",guest.uid(),Some(1)).unwrap();
+
+  // The owner's data and metadata updates must preserve isolation and ACLs.
+  assert_eq!(fs.write_at_as(owner,"/private/n",0,b"edited"),Ok(6));
+  fs.rename_file_as(owner,"/private/n","/private/m").unwrap();
   let mut fs=HierVfs::mount_consistent_recovery(fs.into_device()).unwrap();
-  assert_eq!(fs.read_as(guest,"/private/n",&mut out),Ok(5));assert_eq!(&out,b"saved");
-  assert_eq!(fs.write_at_as(guest,"/private/n",0,b"x"),Err(FsError::InvalidName));
-  assert_eq!(fs.set_named_user_as(guest,"/private/n",201,Some(4)),Err(FsError::InvalidName));
-  fs.set_named_user_as(root,"/private/n",200,Some(0)).unwrap();
+  assert_eq!(fs.permissions("/private/m"),Permissions::new(100,7,0o640).ok_or(FsError::InvalidName));
+  let mut out=[0xa5;6];
+  assert_eq!(fs.read_as(owner,"/private/n",&mut out),Err(FsError::NotFound));
+  assert_eq!(fs.read_as(outsider,"/private/m",&mut out),Err(FsError::InvalidName));
+  assert_eq!(out,[0xa5;6]);
+  assert_eq!(fs.read_as(owner,"/private/m",&mut out),Ok(6));assert_eq!(&out,b"edited");
+  assert_eq!(fs.read_as(guest,"/private/m",&mut out),Ok(6));assert_eq!(&out,b"edited");
+  let generation=fs.generation();
+  assert_eq!(fs.write_at_as(guest,"/private/m",0,b"x"),Err(FsError::InvalidName));
+  assert_eq!(fs.rename_file_as(guest,"/private/m","/private/y"),Err(FsError::InvalidName));
+  assert_eq!(fs.set_named_user_as(guest,"/private/m",201,Some(4)),Err(FsError::InvalidName));
+  assert_eq!(fs.generation(),generation);
+
+  fs.set_named_user_as(owner,"/private/m",guest.uid(),Some(0)).unwrap();
   // Explicit deny must not fall back to group/other permissions.
-  fs.chmod_as(root,"/private/n",0o644).unwrap();
+  fs.chmod_as(owner,"/private/m",0o644).unwrap();
   let mut fs=HierVfs::mount_consistent_recovery(fs.into_device()).unwrap();
-  assert_eq!(fs.read_as(guest,"/private/n",&mut out),Err(FsError::InvalidName));
-  fs.set_named_user_as(root,"/private/n",200,None).unwrap();
-  assert_eq!(fs.read_as(guest,"/private/n",&mut out),Ok(5));
+  out.fill(0xa5);
+  assert_eq!(fs.read_as(guest,"/private/m",&mut out),Err(FsError::InvalidName));
+  assert_eq!(out,[0xa5;6]);
+  fs.set_named_user_as(owner,"/private/m",guest.uid(),None).unwrap();
+  assert_eq!(fs.read_as(guest,"/private/m",&mut out),Ok(6));assert_eq!(&out,b"edited");
  }
  #[test]fn torn_named_user_publication_recovers_old_access_without_data_rewrite(){
   let root=Credentials::kernel(0,0);let guest=Credentials::kernel(200,9);
