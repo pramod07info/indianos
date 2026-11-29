@@ -85,6 +85,14 @@ extends the scoped test from host to live QEMU without granting additional
 writer privileges. It does not prove independent multi-writer/SMP
 operation or physical cache loss, and does not change G6's blocked status.
 
+The same opt-in image verifies **G6 partial live per-user ACL persistence**.
+PID2 first proves the mode-only outcomes, then a named read grant and an
+explicit denial reverse them without granting any write authority. PID1
+edits the granted file and renames both files. A cold boot verifies the
+same native read decisions, exact payloads and removal of the old paths.
+The retained raw disk snapshots also verify owner, mode, ACL and unchanged
+media across the cold boot. This is selected-volume QEMU evidence only.
+
 G6 and G8 already use this policy but are deliberately reported as BLOCKED
 until their dedicated receipts are implemented: do not replace their missing evidence with a generic
 green workflow or a sign-off. Integrate each completed gate's automated

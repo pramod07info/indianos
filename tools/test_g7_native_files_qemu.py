@@ -5,8 +5,12 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import struct
 import tempfile
+import zlib
 
+from test_blocking_locks_qemu import metadata_head
+from test_g6_flush_qemu import bank_start
 from test_normal_desktop_qemu import READY, close, spawn, verify_guard
 from test_r029_desktop_qemu import parse_ppm
 
@@ -46,6 +50,48 @@ G6_COLD = tuple(G6_PREFIX + line for line in (
 ))
 
 
+ACL_MUTATION = tuple(G6_PREFIX + b"ACL " + line for line in (
+    b"PID2 mode-only negative and positive controls",
+    b"PID1 edited and renamed exact payloads; old paths absent",
+    b"PID2 named read, explicit deny and old paths absent",
+    b"PID1 volume sync",
+))
+ACL_COLD = tuple(G6_PREFIX + b"ACL " + line for line in (
+    b"PID1 cold exact payloads and old paths absent",
+    b"PID2 cold named read, explicit deny and old paths absent",
+))
+ACL_FILES = {
+    b"~fshared~acl-grant": (0o640, 4, b"acl-new"),
+    b"~fshared~acl-deny": (0o644, 0, b"acl-deny-data"),
+}
+ACL_OLD = {b"~fshared~acl-g-old", b"~fshared~acl-d-old"}
+
+
+def verify_acl_media(image, populated):
+    heads = [metadata_head(image, i) for i in (0, 1)]
+    _, entries, _ = max(heads, key=lambda head: head[0])
+    files = [(slot, e[0][:24].split(b"\0", 1)[0], e)
+             for slot, e in enumerate(entries) if e]
+    if any(name in ACL_OLD for _, name, _ in files):
+        raise AssertionError("obsolete ACL file path still present in the active catalog")
+    selected = [(slot, name, e) for slot, name, e in files if name in ACL_FILES]
+    if not populated:
+        if selected:
+            raise AssertionError("ACL test paths were already present on the original disk")
+        return
+    if sorted(name for _, name, _ in selected) != sorted(ACL_FILES):
+        raise AssertionError("missing or duplicated ACL file in the active catalog")
+    for slot, name, (entry, permissions, acl) in selected:
+        mode, rights, payload = ACL_FILES[name]
+        if permissions != (0, 0, mode) or acl != ((1000, rights), (0, 0)):
+            raise AssertionError(f"wrong persisted owner, mode or UID 1000 ACL for {name!r}")
+        length, checksum = struct.unpack_from("<II", entry, 24)
+        at = bank_start(slot, entry[32]) * 512
+        if (length, checksum, image[at:at+2048]) != (
+                len(payload), zlib.crc32(payload), payload.ljust(2048, b"\0")):
+            raise AssertionError(f"wrong persisted payload, length or checksum for {name!r}")
+
+
 def verify_boot(output, expected, prefix=receipt(b"")):
     lines = output.replace(b"\r", b"").split(b"\n")[:-1]
     actual = tuple(line for line in lines if line.startswith(prefix))
@@ -58,7 +104,8 @@ def verify_boot(output, expected, prefix=receipt(b"")):
 def verify_phase(output, phase, expected, writer_overlap):
     verify_boot(output, expected)
     if writer_overlap:
-        verify_boot(output, G6_MUTATION if phase == "mutate" else G6_COLD, G6_PREFIX)
+        expected_g6 = G6_MUTATION + ACL_MUTATION if phase == "mutate" else G6_COLD + ACL_COLD
+        verify_boot(output, expected_g6, G6_PREFIX)
 
 
 def verify_retained(folder, writer_overlap=False):
@@ -75,7 +122,18 @@ def verify_retained(folder, writer_overlap=False):
         raise AssertionError("mutation must change media; the cold verification must not")
     print("PASS: independent PID1/PID2 native role matrix and same-media cold reboot")
     if writer_overlap:
+        previous = None
+        for key in ("original", "after_mutation", "after_cold_readback"):
+            image = (folder / (key + ".raw")).read_bytes()
+            if hashlib.sha256(image).hexdigest() != data[key]:
+                raise AssertionError(f"raw ACL snapshot digest mismatch: {key}")
+            verify_acl_media(image, populated=key != "original")
+            if previous is None:
+                previous = image
+            else:
+                verify_guard(previous, image)
         print("PASS: selected-volume PID1 overlapping handles, PID2 read lease and cold exact bytes")
+        print("PASS: live per-user named grant and explicit deny persisted across cold selected-media boot")
 
 
 def collect(args):
@@ -86,6 +144,9 @@ def collect(args):
         shutil.copyfile(args.disk, disk)
         original = disk.read_bytes()
         digests = {"original": hashlib.sha256(original).hexdigest()}
+        if args.writer_overlap:
+            verify_acl_media(original, populated=False)
+            (folder / "original.raw").write_bytes(original)
         after_mutation = None
         for phase, markers, key in (("mutate", MUTATION, "after_mutation"),
                                     ("cold", COLD, "after_cold_readback")):
@@ -105,6 +166,9 @@ def collect(args):
                 after_mutation = media
             elif media != after_mutation:
                 raise AssertionError("cold readback changed media instead of verifying the same commit")
+            if args.writer_overlap:
+                verify_acl_media(media, populated=True)
+                (folder / (key + ".raw")).write_bytes(media)
             digests[key] = hashlib.sha256(media).hexdigest()
     (folder / "media.json").write_text(json.dumps(digests, indent=2) + "\n")
 

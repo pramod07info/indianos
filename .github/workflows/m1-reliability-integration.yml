@@ -361,11 +361,15 @@ jobs:
             --disk build/normal-desktop-fixture/volume.raw --ovmf "$NORMAL_DESKTOP_OVMF" \
             --artifact-dir build/normal-desktop-artifacts/g6-writer-overlap 2>&1 | tee build/normal-desktop-logs/g6-writer-qemu.log
       - name: Verify G6 partial live scoped writer and reader lease evidence
+        id: g6_writer_verified
         if: steps.g6_writer_receipts.outcome == 'success'
         run: |
           set -euo pipefail
           python3 tools/test_g7_native_files_qemu.py --writer-overlap --verify \
             --artifact-dir build/normal-desktop-artifacts/g6-writer-overlap
+      - name: Verify G6 live per-user ACL persistence across cold reboot
+        if: steps.g6_writer_verified.outcome == 'success'
+        run: echo "G6 partial per-user ACL evidence present"
       - name: Collect G6 late data flush and metadata write failures
         id: g6_order_receipts
         continue-on-error: true
