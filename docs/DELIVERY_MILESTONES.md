@@ -55,8 +55,11 @@ Files and Terminal, and integration/QA.
   and exact-revision non-regressions pass on main.
 - [ ] Implement keyboard, pointer and graphical Terminal/Files actions from
       physical/simulated devices, not serial control.
-- [ ] Production persistent VFS with power-loss-safe file writes, fsync,
-      directory traversal, file locks and user isolation.
+- **G6 (position 11), scoped automated acceptance:** Selected-volume persistent
+  VFS under the one-writer desktop policy. Count only as accepted with
+  deferrals after the [G6 exact-main evidence](M1_G1_G8_AUTOMATED_ACCEPTANCE.md)
+  passes. Independent live writers (#853) and physical power-loss recovery
+  (#851) remain open and do not count as fully qualified.
 - [ ] Independent processes can create/read/edit files through live syscall
       ABI; filesystem data survives real emulator reboot.
 - [ ] Essential QEMU and selected real-hardware driver support,
