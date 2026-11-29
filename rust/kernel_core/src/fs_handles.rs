@@ -3293,6 +3293,65 @@ mod r106_checked_partition_authenticated_file_api_tests{
     &mut[0;9],&mut volume),Err(FsError::InvalidName));
  }
 
+ #[test]fn g6_overlapping_selected_writer_snapshots_reject_stale_commit_and_allow_fresh_retry(){
+  // The production service admits one PID1 writer. Independently opened
+  // write handles can coexist, but stale snapshots may not silently replace
+  // bytes from the other request, regardless of arbitration order.
+  for first in [0,1]{
+   let (mut disk,receipt)=disk();let mut table=FileHandles::new();
+   prepare_selected_volume_kernel(&mut table,&mut disk,receipt).unwrap();
+   let owner=table.bind_process(1).unwrap();
+   let mut tokens=[0;2];
+   for token in &mut tokens{
+    *token=operation_on_selected_volume(&mut table,1,owner,0,WRITE,
+     "/shared/note",&mut[],&mut disk,receipt).unwrap();
+   }
+   assert_ne!(tokens[0],tokens[1]);
+   let stale=1-first;
+   let offsets=[1,2];let patches=[*b"XX",*b"YY"];
+   let initial=crate::m1_partition::mount_partition_receipt_healthy(&mut disk,receipt)
+     .unwrap().generation();
+   let stats=table.security_statistics();
+   assert_eq!(operation_on_selected_volume(&mut table,26,owner,tokens[first],offsets[first],"",
+    &mut patches[first].clone(),&mut disk,receipt),Ok(2));
+   let committed=disk.sectors;let writes=disk.writes;
+   let cursor=table.entries[table.index(owner,tokens[stale]).unwrap()].offset;
+   assert_eq!(operation_on_selected_volume(&mut table,26,owner,tokens[stale],offsets[stale],"",
+    &mut patches[stale].clone(),&mut disk,receipt),Err(FsError::InvalidName));
+   assert_eq!((disk.sectors,disk.writes),(committed,writes));
+   assert!(!table.selected_quarantined);
+   assert_eq!(table.entries[table.index(owner,tokens[stale]).unwrap()].offset,cursor);
+   assert_eq!(table.security_statistics().completed_writes,stats.completed_writes+1);
+   assert_eq!(table.security_statistics().changed_bytes,stats.changed_bytes+2);
+   {
+    let mut volume=crate::m1_partition::mount_partition_receipt_healthy(&mut disk,receipt).unwrap();
+    assert_eq!(volume.generation(),initial+1);
+    let mut out=[0u8;9];
+    assert_eq!(volume.read("/shared/note",&mut out),Ok(9));
+    assert_eq!(&out,if first==0{b"pXXsisted"}else{b"peYYisted"});
+   }
+   operation_on_selected_volume(&mut table,5,owner,tokens[stale],0,"",&mut[],&mut disk,receipt).unwrap();
+   let retry=operation_on_selected_volume(&mut table,1,owner,0,WRITE,
+    "/shared/note",&mut[],&mut disk,receipt).unwrap();
+   assert_eq!(operation_on_selected_volume(&mut table,26,owner,retry,offsets[stale],"",
+    &mut patches[stale].clone(),&mut disk,receipt),Ok(2));
+   assert_eq!(table.security_statistics().completed_writes,stats.completed_writes+2);
+   assert_eq!(table.security_statistics().changed_bytes,stats.changed_bytes+4);
+   // Fresh partition mount and a separately authenticated read-only actor.
+   let mut reboot=FileHandles::new();
+   prepare_selected_volume_kernel(&mut reboot,&mut disk,receipt).unwrap();
+   let peer=reboot.bind_process(2).unwrap();
+   let fd=operation_on_selected_volume(&mut reboot,1,peer,0,READ,
+    "/shared/note",&mut[],&mut disk,receipt).unwrap();
+   let mut out=[0u8;9];
+   assert_eq!(operation_on_selected_volume(&mut reboot,2,peer,fd,0,"",
+    &mut out,&mut disk,receipt),Ok(9));
+   assert_eq!(&out,if first==0{b"pXYYisted"}else{b"pXXYisted"});
+   assert_eq!(crate::m1_partition::mount_partition_receipt_healthy(&mut disk,receipt)
+      .unwrap().generation(),initial+2);
+  }
+ }
+
  #[test]fn selected_cached_seek_and_close_release_foreign_lease_without_media(){
   let (mut disk,receipt)=disk();let mut table=FileHandles::new();
   prepare_selected_volume_kernel(&mut table,&mut disk,receipt).unwrap();

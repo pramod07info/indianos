@@ -329,6 +329,25 @@ jobs:
       - name: Verify G7 retained native file matrix and cold reboot
         if: steps.g7_receipts.outcome == 'success'
         run: echo "G7 evidence present"
+      - name: Collect G6 live data and metadata sector flush-failure evidence
+        id: g6_flush_receipts
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -p test_g6_flush_acceptance.py -v
+          python3 tools/test_g6_flush_qemu.py --iso build/normal-desktop/indianos.iso \
+            --disk build/normal-desktop-fixture/volume.raw --ovmf "$NORMAL_DESKTOP_OVMF" \
+            --artifact-dir build/normal-desktop-artifacts/g6-ata-flush 2>&1 | tee build/normal-desktop-logs/g6-flush.log
+      - name: Verify G6 partial ATA flush-failure evidence
+        if: steps.g6_flush_receipts.outcome == 'success'
+        run: |
+          set -euo pipefail
+          logs=build/normal-desktop-artifacts/g6-ata-flush
+          for phase in data metadata; do
+            test -s "$logs/$phase.serial.log"
+            test -s "$logs/$phase-cold.serial.log"
+            test -s "$logs/$phase-cold.ppm"
+          done
       - name: Retain real screenshots and serial evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4
