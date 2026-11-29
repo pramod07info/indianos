@@ -40,10 +40,14 @@ def fault_config(phase):
                      'errno = "5"\nonce = "on"\n')
 
 
+def fault_marker(phase):
+    return WRITE_ERROR if phase in ("metadata-write", "tear-data", "tear-head") else FLUSH_ERROR
+
+
 def verify_fault_receipt(output, since, phase="data"):
     verify_failed_write(output, since)
     tail = output[since:].replace(b"\r", b"")
-    marker = WRITE_ERROR if phase == "metadata-write" else FLUSH_ERROR
+    marker = fault_marker(phase)
     lines = [line for line in tail.split(b"\n") if line.startswith((FLUSH_ERROR, WRITE_ERROR))]
     if len(lines) != 1 or not lines[0].startswith(marker):
         raise AssertionError("missing unique phase-specific native ATA completion error")
@@ -130,16 +134,13 @@ def _terminal(session):
     acknowledged_key(session, "ret")
 
 
-def run_phase(qemu, iso, ovmf, disk, folder, phase):
-    before = disk.read_bytes()
-    path = folder / f"{phase}.blkdebug.ini"
-    path.write_text(fault_config(phase))
-    process, sock, session = spawn(qemu, iso, ovmf, disk, folder, phase, write_fault=path)
+def observe_failed_edit(qemu, iso, ovmf, disk, folder, phase, **backend):
+    process, sock, session = spawn(qemu, iso, ovmf, disk, folder, phase, **backend)
     try:
         _terminal(session)
         type_named_command(session, "patch readme 0=x")
         submitted = acknowledged_key(session, "ret")
-        marker = WRITE_ERROR if phase == "metadata-write" else FLUSH_ERROR
+        marker = fault_marker(phase)
         session.until(marker.decode(), 20, since=submitted)
         verify_text_pixels(session.shot(folder / f"{phase}-error.ppm"), "terminal", "IO ERROR")
         type_named_command(session, "cat readme")
@@ -152,8 +153,9 @@ def run_phase(qemu, iso, ovmf, disk, folder, phase):
     finally:
         close(process, sock, session, folder / f"{phase}.serial.log")
 
+
+def cold_readback(qemu, iso, ovmf, disk, folder, phase, expected):
     recovered = disk.read_bytes()
-    expected = verify_flush_media(before, recovered, phase).decode("ascii")
     process, sock, session = spawn(qemu, iso, ovmf, disk, folder, phase+"-cold")
     try:
         _terminal(session)
@@ -168,6 +170,15 @@ def run_phase(qemu, iso, ovmf, disk, folder, phase):
         close(process, sock, session, folder / f"{phase}-cold.serial.log")
     if disk.read_bytes() != recovered:
         raise AssertionError("cold readback changed the faulted media")
+
+
+def run_phase(qemu, iso, ovmf, disk, folder, phase):
+    before = disk.read_bytes()
+    path = folder / f"{phase}.blkdebug.ini"
+    path.write_text(fault_config(phase))
+    observe_failed_edit(qemu, iso, ovmf, disk, folder, phase, write_fault=path)
+    expected = verify_flush_media(before, disk.read_bytes(), phase).decode("ascii")
+    cold_readback(qemu, iso, ovmf, disk, folder, phase, expected)
     print(f"G6 actual ATA {phase} publication error: no commit acknowledgement; exact cold readback PASS")
 
 
