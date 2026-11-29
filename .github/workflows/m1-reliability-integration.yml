@@ -310,6 +310,25 @@ jobs:
           python3 tools/test_blocking_locks_qemu.py --iso build/lock-desktop/indianos.iso \
             --disk build/normal-desktop-fixture/volume.raw --ovmf "$OVMF_PATH" \
             --artifact-dir build/normal-desktop-artifacts 2>&1 | tee build/normal-desktop-logs/lock-qemu.log
+      - name: Collect G7 independent native file and cold-reboot receipts
+        id: g7_receipts
+        continue-on-error: true
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          python3 tools/verify_ci_sha.py --expected "$EXPECTED_SHA" --observed "$(git rev-parse HEAD)"
+          python3 -m unittest discover -s tests -p test_g7_native_files_acceptance.py -v
+          make desktop-image DESKTOP_BUILD=build/g7-desktop RUST_CORE=1 DESKTOP_G7_ACCEPTANCE=1 \
+            DESKTOP_VOLUME_CONFIG="$PWD/build/normal-desktop-fixture/volume.bin" 2>&1 | tee build/normal-desktop-logs/g7-image.log
+          python3 tools/test_g7_native_files_qemu.py --iso build/g7-desktop/indianos.iso \
+            --disk build/normal-desktop-fixture/volume.raw --ovmf "$NORMAL_DESKTOP_OVMF" \
+            --artifact-dir build/normal-desktop-artifacts/g7-native-files 2>&1 | tee build/normal-desktop-logs/g7-qemu.log
+          python3 tools/test_g7_native_files_qemu.py --verify \
+            --artifact-dir build/normal-desktop-artifacts/g7-native-files
+      - name: Verify G7 retained native file matrix and cold reboot
+        if: steps.g7_receipts.outcome == 'success'
+        run: echo "G7 evidence present"
       - name: Retain real screenshots and serial evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4

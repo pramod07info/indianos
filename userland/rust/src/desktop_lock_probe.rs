@@ -1,4 +1,4 @@
-//! Opt-in ownership/revocation and blocking-lock acceptance; absent from product images.
+//! Opt-in native file and lock acceptance; absent from product images.
 use super::{call,exit,write};
 fn send(pid:u32,payload:&[u8]){
  let mut packet=[0u8;68];packet[..4].copy_from_slice(&pid.to_le_bytes());
@@ -15,17 +15,19 @@ fn receive(sender:u32,expected:&[u8]){
  }
  exit(122);
 }
+#[cfg(any(feature="test-blocking-lock",feature="desktop-init",feature="desktop-files"))]
 fn handle(operation:u64,path:&[u8],token:u64,argument:u64)->u64{
  let mut descriptor=[0u8;64];descriptor[..path.len()].copy_from_slice(path);
  descriptor[24..32].copy_from_slice(&token.to_le_bytes());descriptor[32..40].copy_from_slice(&argument.to_le_bytes());
  call(33,operation,descriptor.as_ptr() as u64)
 }
+#[cfg(feature="test-blocking-lock")]
 fn lock(operation:u64,token:u64,rounds:u64)->u64{
  let mut descriptor=[0u8;64];descriptor[..4].copy_from_slice(&[1,0,64,0]);
  descriptor[8..16].copy_from_slice(&token.to_le_bytes());descriptor[24..32].copy_from_slice(&rounds.to_le_bytes());
  call(41,operation,descriptor.as_ptr() as u64)
 }
-#[cfg(any(feature="desktop-init",feature="desktop-files"))]
+#[cfg(all(feature="test-blocking-lock",any(feature="desktop-init",feature="desktop-files")))]
 fn owner_probe(pid:u64){
  // The explicitly generated GPT fixture starts with legacy root:root/0777.
  // No other process may retain a descriptor while PID1 changes metadata.
@@ -87,6 +89,7 @@ fn owner_probe(pid:u64){
   write(b"desktop ownership probe removed named user grant denied");send(1,b"ACLREMOVED");
  }
 }
+#[cfg(feature="test-blocking-lock")]
 pub(super) fn verify(){
  let pid=call(4,0,0);
  #[cfg(any(feature="desktop-init",feature="desktop-files"))]
@@ -118,4 +121,113 @@ pub(super) fn verify(){
   },
   3|4=>receive(1,b"LOCKNORMAL"),_=>exit(122),
  }
+}
+
+#[cfg(feature="test-g7-native-files")]
+pub(super) fn verify_native_files(){
+ // IPC only orders the independently authenticated syscall steps. No
+ // path request, data, or handle crosses IPC to a more privileged actor.
+ #[cfg(any(feature="desktop-init",feature="desktop-files"))]
+ {
+  const SOURCE:&[u8]=b"/shared/g7-source";
+  const TARGET:&[u8]=b"/shared/g7-target";
+  const PRIVATE:&[u8]=b"/shared/g7-private";
+  const FORBIDDEN:&[u8]=b"/shared/g7-forbidden";
+  const FIRST:&[u8]=b"g7-before-edit";
+  const FINAL:&[u8]=b"g7-final-bytes";
+  const SECRET:&[u8]=b"g7-private-bytes";
+  const BAD:u64=u64::MAX;
+
+  fn demand(ok:bool){if !ok{exit(124);}}
+  fn exact(path:&[u8],expected:&[u8]){
+   let mut data=[0u8;256];
+   let token=handle(1,path,0,1);
+   demand(token!=0&&token!=BAD);
+   let n=super::file_handle_call(2,b"",token,0,&mut data,64);
+   demand(n==expected.len() as u64&&&data[..expected.len()]==expected);
+   demand(handle(5,b"",token,0)==0);
+  }
+
+  #[cfg(feature="desktop-init")]
+  {
+   let mut data=[0u8;256];
+   let n=super::vfs_call(4,TARGET,b"",&mut data,0);
+   demand(super::vfs_call(4,SOURCE,b"",&mut data,0)==BAD);
+   if n==BAD{
+    demand(super::vfs_call(4,PRIVATE,b"",&mut data,0)==BAD);
+    data[..FIRST.len()].copy_from_slice(FIRST);
+    demand(super::vfs_call(3,SOURCE,b"",&mut data,FIRST.len())==0);
+    write(b"G7 PID1 direct create");
+    send(2,b"G7 CREATED");receive(2,b"G7 INITIAL READ");
+
+    let token=handle(1,SOURCE,0,3);
+    demand(token!=0&&token!=BAD);
+    data[..FINAL.len()].copy_from_slice(FINAL);
+    demand(super::file_handle_call(26,b"",token,0,&mut data,FINAL.len())==FINAL.len() as u64);
+    demand(handle(27,b"",token,0)!=BAD&&handle(5,b"",token,0)==0);
+    exact(SOURCE,FINAL);
+    write(b"G7 PID1 direct edit and descriptor fsync");
+
+    demand(super::vfs_call(7,SOURCE,TARGET,&mut data,0)==0);
+    demand(super::vfs_call(4,SOURCE,b"",&mut data,0)==BAD);
+    exact(TARGET,FINAL);
+    write(b"G7 PID1 direct rename and exact target read");
+
+    data[..SECRET.len()].copy_from_slice(SECRET);
+    demand(super::vfs_call(3,PRIVATE,b"",&mut data,SECRET.len())==0);
+    let token=handle(1,PRIVATE,0,1);
+    demand(token!=0&&token!=BAD);
+    demand(handle(38,b"",token,0o600)==0);
+    // Changing ownership metadata revokes cached descriptors.
+    demand(handle(5,b"",token,0)==BAD);
+    exact(PRIVATE,SECRET);
+
+    send(2,b"G7 RENAMED");receive(2,b"G7 DENIALS OK");
+    demand(super::vfs_call(4,FORBIDDEN,b"",&mut data,0)==BAD);
+    demand(super::vfs_call(12,b"/",b"",&mut data,0)==0);
+    write(b"G7 PID1 final volume sync");
+   }else{
+    // Fresh process after a new QEMU invocation: the only state carried
+    // across boots is the selected raw disk.
+    exact(TARGET,FINAL);exact(PRIVATE,SECRET);
+    demand(super::vfs_call(4,FORBIDDEN,b"",&mut data,0)==BAD);
+    write(b"G7 PID1 cold exact read and source absent");
+    send(2,b"G7 COLD");receive(2,b"G7 DENIALS OK");
+   }
+   for pid in [2,3,4]{send(pid,b"G7 READY");}
+  }
+  #[cfg(feature="desktop-files")]
+  {
+   let cold=handle(1,TARGET,0,1);
+   if cold==BAD{
+    receive(1,b"G7 CREATED");
+    exact(SOURCE,FIRST);
+    write(b"G7 PID2 independent read after create");
+    send(1,b"G7 INITIAL READ");receive(1,b"G7 RENAMED");
+    exact(TARGET,FINAL);
+    write(b"G7 PID2 independent read after rename");
+   }else{
+    demand(handle(5,b"",cold,0)==0);
+    receive(1,b"G7 COLD");
+    exact(TARGET,FINAL);
+    write(b"G7 PID2 cold independent exact read");
+   }
+   // Valid read-only descriptor rejects write; a writable open, direct
+   // create/rename, and open of an existing private file also reject.
+   demand(handle(1,SOURCE,0,1)==BAD&&handle(1,PRIVATE,0,1)==BAD);
+   demand(handle(1,TARGET,0,3)==BAD);
+   let token=handle(1,TARGET,0,1);
+   demand(token!=0&&token!=BAD);
+   let mut denied=[0xa5;256];
+   demand(super::file_handle_call(3,b"",token,0,&mut denied,1)==BAD);
+   demand(handle(5,b"",token,0)==0);
+   demand(super::vfs_call(3,FORBIDDEN,b"",&mut denied,1)==BAD);
+   demand(super::vfs_call(7,TARGET,FORBIDDEN,&mut denied,0)==BAD);
+   exact(TARGET,FINAL);
+   write(b"G7 PID2 write/create/rename/private-read denied; exact bytes intact");
+   send(1,b"G7 DENIALS OK");receive(1,b"G7 READY");
+  }
+ }
+ #[cfg(any(feature="desktop-terminal",feature="desktop-compositor"))]
+ receive(1,b"G7 READY");
 }

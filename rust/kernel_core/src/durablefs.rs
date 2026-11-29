@@ -1769,6 +1769,7 @@ mod tests{
             }
             fn sync(&mut self)->Result<(),BlockError>{
                 self.syncs+=1;
+                if self.stage==4&&self.syncs==1{return Err(BlockError::Io);}
                 if self.syncs==2{
                     if let Some(target)=self.target{
                         match self.stage{
@@ -1782,14 +1783,20 @@ mod tests{
                 Ok(())
             }
         }
-        for stage in 0..4{
+        for stage in 0..5{
             let device=FaultDisk{disk:blank(),target:None,stage,syncs:0};
             let mut fs=DurableFs::format_blank(device).unwrap();
             fs.create_path("/note",b"previous").unwrap();
             let bank=fs.available_bank(0).unwrap();
             fs.disk.target=Some(block_start(0,bank));
+            let before_heads=fs.heads;
             let expected=if stage<2{FsError::InvalidVolume}else{FsError::Io};
             assert_eq!(fs.overwrite_durable_path("/note",b"replacement"),Err(expected));
+            if stage==4{
+                // A failed data barrier must never even write the inactive head.
+                assert_eq!(fs.disk.syncs,1);
+                assert_eq!([fs.disk.disk.sectors[0],fs.disk.disk.sectors[1]],before_heads);
+            }
             let writes=fs.disk.disk.writes;
             let mut out=[0xa5;16];
             assert_eq!(fs.read_path("/note",&mut out),Err(FsError::InvalidVolume));
@@ -1800,7 +1807,7 @@ mod tests{
             disk.fail_read_lba=None;
             let mut recovery=DurableFs::mount(disk).unwrap();
             let recovered=get(&mut recovery,"/note");
-            if stage<2{assert_eq!(recovered,b"previous");}
+            if stage<2||stage==4{assert_eq!(recovered,b"previous");}
             else{assert_eq!(recovered,b"replacement");}
         }
     }
@@ -1847,26 +1854,40 @@ mod tests{
         assert_eq!(&out[..6],b"stable");
     }
     #[test]fn r102_strict_durable_create_and_overwrite_require_two_ordered_barriers(){
-        use std::cell::Cell;
-        use std::rc::Rc;
-        struct FlushDisk{disk:Disk,barriers:Rc<Cell<u32>>}
+        #[derive(Debug,PartialEq,Eq)]
+        enum Event{Write(u64),Barrier}
+        struct FlushDisk{disk:Disk,trace:std::vec::Vec<Event>}
         impl BlockDevice for FlushDisk{
             fn sector_count(&self)->u64{self.disk.sector_count()}
             fn read_sector(&mut self,l:u64,out:&mut[u8;SECTOR_BYTES])
              ->Result<(),BlockError>{self.disk.read_sector(l,out)}
             fn write_sector(&mut self,l:u64,buf:&[u8;SECTOR_BYTES])
-             ->Result<(),BlockError>{self.disk.write_sector(l,buf)}
+             ->Result<(),BlockError>{
+                self.disk.write_sector(l,buf)?;
+                self.trace.push(Event::Write(l));
+                Ok(())
+            }
             fn sync(&mut self)->Result<(),BlockError>{
-                self.barriers.set(self.barriers.get()+1);Ok(())
+                self.trace.push(Event::Barrier);
+                Ok(())
             }
         }
-        let flushes=Rc::new(Cell::new(0));
-        let d=FlushDisk{disk:blank(),barriers:flushes.clone()};
+        let d=FlushDisk{disk:blank(),trace:std::vec::Vec::new()};
         let mut fs=DurableFs::format_blank(d).unwrap();
-        fs.create_durable_path("/note",b"old").unwrap();
-        assert_eq!(flushes.get(),2);
-        fs.overwrite_durable_path("/note",b"new").unwrap();
-        assert_eq!(flushes.get(),4);
+        for (replace,data) in [(false,b"old"),(true,b"new")]{
+            let head=1-fs.active;
+            let bank=block_start(0,fs.available_bank(0).unwrap());
+            fs.disk.trace.clear();
+            if replace{fs.overwrite_durable_path("/note",data).unwrap();}
+            else{fs.create_durable_path("/note",data).unwrap();}
+            // Count alone would also accept metadata published before the
+            // data is made durable, or both barriers after publication.
+            let expected:std::vec::Vec<_>=(0..SECTORS_PER_BANK)
+                .map(|i|Event::Write(bank+i as u64))
+                .chain([Event::Barrier,Event::Write(head),Event::Barrier])
+                .collect();
+            assert_eq!(fs.disk.trace,expected);
+        }
         let mut fs=DurableFs::mount(fs.into_device()).unwrap();
         let mut out=[0u8;8];
         assert_eq!(fs.read_path("/note",&mut out),Ok(3));
