@@ -335,7 +335,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m unittest discover -s tests -p test_g6_flush_acceptance.py -v
-          python3 tools/test_g6_flush_qemu.py --iso build/normal-desktop/indianos.iso \
+          python3 tools/test_g6_flush_qemu.py --phase data --phase metadata --iso build/normal-desktop/indianos.iso \
             --disk build/normal-desktop-fixture/volume.raw --ovmf "$NORMAL_DESKTOP_OVMF" \
             --artifact-dir build/normal-desktop-artifacts/g6-ata-flush 2>&1 | tee build/normal-desktop-logs/g6-flush.log
       - name: Verify G6 partial ATA flush-failure evidence
@@ -364,6 +364,26 @@ jobs:
           set -euo pipefail
           python3 tools/test_g7_native_files_qemu.py --writer-overlap --verify \
             --artifact-dir build/normal-desktop-artifacts/g6-writer-overlap
+      - name: Collect G6 late data flush and metadata write failures
+        id: g6_order_receipts
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          python3 tools/test_g6_flush_qemu.py --phase data-tail --phase metadata-write \
+            --iso build/normal-desktop/indianos.iso --disk build/normal-desktop-fixture/volume.raw \
+            --ovmf "$NORMAL_DESKTOP_OVMF" --artifact-dir build/normal-desktop-artifacts/g6-publication-order \
+            2>&1 | tee build/normal-desktop-logs/g6-order.log
+      - name: Verify G6 partial publication-order failure evidence
+        if: steps.g6_order_receipts.outcome == 'success'
+        run: |
+          set -euo pipefail
+          logs=build/normal-desktop-artifacts/g6-publication-order
+          for phase in data-tail metadata-write; do
+            test -s "$logs/$phase.serial.log"
+            test -s "$logs/$phase-cold.serial.log"
+            test -s "$logs/$phase-cold.ppm"
+            grep -Fx "G6 actual ATA $phase publication error: no commit acknowledgement; exact cold readback PASS" build/normal-desktop-logs/g6-order.log
+          done
       - name: Retain real screenshots and serial evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4

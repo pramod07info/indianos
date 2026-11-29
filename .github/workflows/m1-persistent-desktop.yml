@@ -10,6 +10,12 @@ on:
       - ".github/workflows/agent-independent-reviewer.yml"
       - "tools/test_normal_desktop_qemu.py"
       - "tests/test_normal_desktop_acceptance.py"
+      # Exact-revision acceptance also needs this run for storage fixture changes.
+      - "userland/rust/src/desktop_lock_probe.rs"
+      - "tools/test_g7_native_files_qemu.py"
+      - "tests/test_g7_native_files_acceptance.py"
+      - "tools/test_g6_flush_qemu.py"
+      - "tests/test_g6_flush_acceptance.py"
       - 'rust/kernel_core/src/m1_*.rs'
       - 'rust/kernel_core/src/block.rs'
       - 'rust/kernel_core/src/durablefs.rs'
@@ -37,6 +43,12 @@ on:
       - ".github/workflows/agent-independent-reviewer.yml"
       - "tools/test_normal_desktop_qemu.py"
       - "tests/test_normal_desktop_acceptance.py"
+      # Exact-revision acceptance also needs this run for storage fixture changes.
+      - "userland/rust/src/desktop_lock_probe.rs"
+      - "tools/test_g7_native_files_qemu.py"
+      - "tests/test_g7_native_files_acceptance.py"
+      - "tools/test_g6_flush_qemu.py"
+      - "tests/test_g6_flush_acceptance.py"
       - 'rust/kernel_core/src/m1_*.rs'
       - 'rust/kernel_core/src/block.rs'
       - 'rust/kernel_core/src/durablefs.rs'

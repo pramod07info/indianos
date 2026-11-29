@@ -51,6 +51,15 @@ request cannot publish a second generation, and a fresh retry can commit
 without losing the first update. This is not independent live multi-writer
 or SMP qualification.
 
+The **G6 partial publication-order failure** test also refuses either the
+flush after the fourth data-sector write or the following metadata write
+itself. It places canaries only in unreferenced data banks of the disposable
+fixture, so even the three zero-padding writes must be observed on media.
+It requires a phase-specific native ATA error, both old heads unchanged,
+no durable acknowledgement, and exact cold readback of the old file with
+no writes during recovery. This is an I/O error model, not an in-sector torn
+write or physical cache-loss qualification.
+
 The separate **G6 partial live scoped writer and reader lease** test uses an
 opt-in four-service image and real native ring-3 syscalls. PID1 opens two
 overlapping write handles. An independently authenticated PID2 read lease
