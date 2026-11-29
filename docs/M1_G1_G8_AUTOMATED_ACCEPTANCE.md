@@ -39,6 +39,18 @@ manually set acceptance checkbox is required.
 | G7 | Existing native descriptor and read-lease tests plus process-specific denials | Require the named G7 native-file receipt: PID1 directly creates, edits, fsyncs and renames; independent PID2 directly reads exact bytes and is denied write, create, rename and private-file access. A second cold QEMU boot of the same selected GPT image proves exact readback and absence of the old path. Broker-only or host-only paths cannot count. PID2 remains read-only; this does not qualify multiple writers or SMP. |
 | G8 | Existing emulator driver, shutdown, recovery and negative security coverage | Block until exact-revision selected physical device and firmware qualification, safe shutdown/restart and remaining negative test exits are demonstrated. Emulator drivers do not prove physical devices. |
 
+The separate **G6 partial ATA flush-failure** diagnostic uses the production
+guest and a disposable GPT image. It injects a reported controller flush error
+after the first data-sector write and after the inactive metadata-head write,
+respectively. It requires the native flush failure, a refused durable reply,
+the expected changed sectors, and exact readback after a new boot. These are
+sector-cache flush faults, not evidence of physical cache loss or every
+filesystem-level barrier. The selected-volume host test also exercises
+overlapping write snapshots under the single authorized writer: a stale
+request cannot publish a second generation, and a fresh retry can commit
+without losing the first update. This is not independent live multi-writer
+or SMP qualification. Neither test changes G6's blocked status.
+
 G6 and G8 already use this policy but are deliberately reported as BLOCKED
 until their dedicated receipts are implemented: do not replace their missing evidence with a generic
 green workflow or a sign-off. Integrate each completed gate's automated
