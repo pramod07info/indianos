@@ -348,6 +348,22 @@ jobs:
             test -s "$logs/$phase-cold.serial.log"
             test -s "$logs/$phase-cold.ppm"
           done
+      - name: Collect G6 live scoped writer and reader lease receipts
+        id: g6_writer_receipts
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          make desktop-image DESKTOP_BUILD=build/g6-writer-desktop RUST_CORE=1 DESKTOP_G6_WRITER_ACCEPTANCE=1 \
+            DESKTOP_VOLUME_CONFIG="$PWD/build/normal-desktop-fixture/volume.bin" 2>&1 | tee build/normal-desktop-logs/g6-writer-image.log
+          python3 tools/test_g7_native_files_qemu.py --writer-overlap --iso build/g6-writer-desktop/indianos.iso \
+            --disk build/normal-desktop-fixture/volume.raw --ovmf "$NORMAL_DESKTOP_OVMF" \
+            --artifact-dir build/normal-desktop-artifacts/g6-writer-overlap 2>&1 | tee build/normal-desktop-logs/g6-writer-qemu.log
+      - name: Verify G6 partial live scoped writer and reader lease evidence
+        if: steps.g6_writer_receipts.outcome == 'success'
+        run: |
+          set -euo pipefail
+          python3 tools/test_g7_native_files_qemu.py --writer-overlap --verify \
+            --artifact-dir build/normal-desktop-artifacts/g6-writer-overlap
       - name: Retain real screenshots and serial evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4

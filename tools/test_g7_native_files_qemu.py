@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""G7 role-scoped native file ABI on two cold boots of one selected GPT image."""
+"""Native file ABI on two cold boots of one selected GPT image (G7 and optional G6)."""
 import argparse
 import hashlib
 import json
@@ -8,6 +8,7 @@ import shutil
 import tempfile
 
 from test_normal_desktop_qemu import READY, close, spawn, verify_guard
+from test_r029_desktop_qemu import parse_ppm
 
 
 def receipt(message):
@@ -31,18 +32,40 @@ COLD = (
 )
 
 
-def verify_boot(output, expected):
+G6_PREFIX = b"IndianOS user: G6 "
+G6_MUTATION = tuple(G6_PREFIX + line for line in (
+    b"PID1 write refused while PID2 held exact read lease",
+    b"PID2 leased bytes intact; writable open denied",
+    b"PID1 earlier handle won; stale rejected; reopened write synced",
+    b"PID1 later handle won; stale rejected; reopened write synced",
+    b"PID2 independent exact overlap bytes",
+))
+G6_COLD = tuple(G6_PREFIX + line for line in (
+    b"PID1 cold exact overlap bytes",
+    b"PID2 cold exact overlap bytes; writable open denied",
+))
+
+
+def verify_boot(output, expected, prefix=receipt(b"")):
     lines = output.replace(b"\r", b"").split(b"\n")[:-1]
-    actual = tuple(line for line in lines if line.startswith(receipt(b"")))
+    actual = tuple(line for line in lines if line.startswith(prefix))
     if actual != expected or lines.count(READY.encode()) != 1:
-        raise AssertionError("missing, duplicated or out-of-order exact G7 actor receipts")
+        raise AssertionError(f"missing, duplicated or out-of-order {prefix!r} actor receipts")
     if lines.index(READY.encode()) <= lines.index(expected[-1]) or b"IndianOS: FATAL" in output:
-        raise AssertionError("G7 receipts did not precede a healthy desktop startup")
+        raise AssertionError(f"{prefix!r} receipts did not precede a healthy desktop startup")
 
 
-def verify_retained(folder):
-    verify_boot((folder / "mutate.serial.log").read_bytes(), MUTATION)
-    verify_boot((folder / "cold.serial.log").read_bytes(), COLD)
+def verify_phase(output, phase, expected, writer_overlap):
+    verify_boot(output, expected)
+    if writer_overlap:
+        verify_boot(output, G6_MUTATION if phase == "mutate" else G6_COLD, G6_PREFIX)
+
+
+def verify_retained(folder, writer_overlap=False):
+    for phase, expected in (("mutate", MUTATION), ("cold", COLD)):
+        verify_phase((folder / (phase + ".serial.log")).read_bytes(), phase, expected, writer_overlap)
+        if writer_overlap:
+            parse_ppm(folder / (phase + "-ready.ppm"))
     data = json.loads((folder / "media.json").read_text())
     original, mutation, cold = (data[key] for key in ("original", "after_mutation", "after_cold_readback"))
     if any(len(value) != 64 or any(char not in "0123456789abcdef" for char in value)
@@ -51,6 +74,8 @@ def verify_retained(folder):
     if original == mutation or mutation != cold:
         raise AssertionError("mutation must change media; the cold verification must not")
     print("PASS: independent PID1/PID2 native role matrix and same-media cold reboot")
+    if writer_overlap:
+        print("PASS: selected-volume PID1 overlapping handles, PID2 read lease and cold exact bytes")
 
 
 def collect(args):
@@ -71,7 +96,7 @@ def collect(args):
                 session.shot(folder / (phase + "-ready.ppm"))
             finally:
                 close(process, sock, session, folder / (phase + ".serial.log"))
-            verify_boot(bytes(session.output), markers)
+            verify_phase(bytes(session.output), phase, markers, args.writer_overlap)
             media = disk.read_bytes()
             verify_guard(original, media)
             if phase == "mutate":
@@ -88,12 +113,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--artifact-dir", type=Path, required=True)
     parser.add_argument("--verify", action="store_true")
+    parser.add_argument("--writer-overlap", action="store_true",
+                        help="also require the separate G6 opt-in userland receipts")
     for name in ("iso", "disk", "ovmf"):
         parser.add_argument("--" + name, type=Path)
     parser.add_argument("--qemu", default="qemu-system-x86_64")
     args = parser.parse_args()
     if args.verify:
-        verify_retained(args.artifact_dir)
+        verify_retained(args.artifact_dir, args.writer_overlap)
         return
     if not (args.iso and args.disk and args.ovmf):
         parser.error("--iso, --disk and --ovmf are required to collect evidence")
