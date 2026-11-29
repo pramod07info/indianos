@@ -126,7 +126,7 @@ pub(super) fn verify(){
 // Use the same native syscall ABI as G7, but run on a separate opt-in image
 // so a G6 diagnostic failure cannot affect the existing G7 receipt.
 #[cfg(all(feature="test-g6-writer",any(feature="desktop-init",feature="desktop-files")))]
-fn writer_overlap(){
+fn writer_overlap()->bool{
  const PATH:&[u8]=b"/shared/g6-overlap";
  const INITIAL:&[u8]=b"abcdef";
  const FINAL:&[u8]=b"aZZWef";
@@ -151,7 +151,8 @@ fn writer_overlap(){
    super::file_handle_call(26,b"",fd,offset,&mut data,2)
   }
   let mut data=[0;256];
-  if super::vfs_call(4,PATH,b"",&mut data,0)==BAD{
+  let cold=super::vfs_call(4,PATH,b"",&mut data,0)!=BAD;
+  if !cold{
    data[..INITIAL.len()].copy_from_slice(INITIAL);
    demand(super::vfs_call(3,PATH,b"",&mut data,INITIAL.len())==0);
    for round in 0..2{
@@ -184,6 +185,7 @@ fn writer_overlap(){
    write(b"G6 PID1 cold exact overlap bytes");
    send(2,b"G6 read");receive(2,b"G6 verified");
   }
+  cold
  }
  #[cfg(feature="desktop-files")]
  {
@@ -191,7 +193,8 @@ fn writer_overlap(){
   demand(handle(1,PATH,0,3)==BAD);
   let fd=open(1);
   let mut data=[0;256];read(fd,&mut data);
-  if &data[..INITIAL.len()]==INITIAL{
+  let cold=&data[..INITIAL.len()]!=INITIAL;
+  if !cold{
    send(1,b"G6 held");receive(1,b"G6 release");
    read(fd,&mut data);demand(&data[..INITIAL.len()]==INITIAL);
    demand(handle(5,b"",fd,0)==0);
@@ -204,13 +207,86 @@ fn writer_overlap(){
    write(b"G6 PID2 cold exact overlap bytes; writable open denied");
   }
   send(1,b"G6 verified");
+  cold
+ }
+}
+
+// An ACL grant and an explicitly denied UID must beat opposite mode-bit
+// decisions; the separate Files process never gains any write authority.
+#[cfg(all(feature="test-g6-writer",any(feature="desktop-init",feature="desktop-files")))]
+fn acl_persistence(cold:bool){
+ const GRANT_SOURCE:&[u8]=b"/shared/acl-g-old";
+ const DENY_SOURCE:&[u8]=b"/shared/acl-d-old";
+ const GRANT:&[u8]=b"/shared/acl-grant";
+ const DENY:&[u8]=b"/shared/acl-deny";
+ const INITIAL:&[u8]=b"acl-old";
+ const FINAL:&[u8]=b"acl-new";
+ const SECRET:&[u8]=b"acl-deny-data";
+ const BAD:u64=u64::MAX;
+ fn demand(ok:bool){if !ok{exit(126);}}
+ fn exact(path:&[u8],expected:&[u8]){
+  let fd=handle(1,path,0,1);demand(fd!=0&&fd!=BAD);
+  let mut out=[0;256];
+  demand(super::file_handle_call(2,b"",fd,0,&mut out,64)==expected.len() as u64);
+  demand(&out[..expected.len()]==expected&&handle(5,b"",fd,0)==0);
+ }
+ #[cfg(feature="desktop-init")]
+ {
+  fn change(path:&[u8],op:u64,arg:u64){
+   let fd=handle(1,path,0,1);demand(fd!=0&&fd!=BAD);
+   demand(handle(op,b"",fd,arg)==0&&handle(5,b"",fd,0)==BAD);
+  }
+  let mut data=[0;256];
+  if !cold{
+   for (path,contents,mode) in [(GRANT_SOURCE,INITIAL,0o640),(DENY_SOURCE,SECRET,0o644)]{
+    data[..contents.len()].copy_from_slice(contents);
+    demand(super::vfs_call(3,path,b"",&mut data,contents.len())==0);
+    change(path,38,mode);
+   }
+   send(2,b"G6 ACL controls");receive(2,b"G6 ACL modes");
+   change(GRANT_SOURCE,41,1000|(4<<16));change(DENY_SOURCE,41,1000);
+   let fd=handle(1,GRANT_SOURCE,0,3);demand(fd!=0&&fd!=BAD);
+   data[..FINAL.len()].copy_from_slice(FINAL);
+   demand(super::file_handle_call(26,b"",fd,0,&mut data,FINAL.len())==FINAL.len() as u64);
+   demand(handle(27,b"",fd,0)!=BAD&&handle(5,b"",fd,0)==0);
+   demand(super::vfs_call(7,GRANT_SOURCE,GRANT,&mut data,0)==0);
+   demand(super::vfs_call(7,DENY_SOURCE,DENY,&mut data,0)==0);
+  }
+  exact(GRANT,FINAL);exact(DENY,SECRET);
+  for path in [GRANT_SOURCE,DENY_SOURCE]{
+   demand(super::vfs_call(4,path,b"",&mut data,0)==BAD);
+  }
+  if cold{write(b"G6 ACL PID1 cold exact payloads and old paths absent");}
+  else{write(b"G6 ACL PID1 edited and renamed exact payloads; old paths absent");}
+  send(2,b"G6 ACL verify");receive(2,b"G6 ACL checked");
+  if !cold{
+   demand(super::vfs_call(12,b"/",b"",&mut data,0)==0);
+   write(b"G6 ACL PID1 volume sync");
+  }
+ }
+ #[cfg(feature="desktop-files")]
+ {
+  if !cold{
+   receive(1,b"G6 ACL controls");
+   demand(handle(1,GRANT_SOURCE,0,1)==BAD);
+   exact(DENY_SOURCE,SECRET);
+   write(b"G6 ACL PID2 mode-only negative and positive controls");
+   send(1,b"G6 ACL modes");
+  }
+  receive(1,b"G6 ACL verify");
+  exact(GRANT,FINAL);
+  demand(handle(1,DENY,0,1)==BAD);
+  for path in [GRANT_SOURCE,DENY_SOURCE]{demand(handle(1,path,0,1)==BAD);}
+  if cold{write(b"G6 ACL PID2 cold named read, explicit deny and old paths absent");}
+  else{write(b"G6 ACL PID2 named read, explicit deny and old paths absent");}
+  send(1,b"G6 ACL checked");
  }
 }
 
 #[cfg(feature="test-g7-native-files")]
 pub(super) fn verify_native_files(){
  #[cfg(all(feature="test-g6-writer",any(feature="desktop-init",feature="desktop-files")))]
- writer_overlap();
+ acl_persistence(writer_overlap());
  // IPC only orders the independently authenticated syscall steps. No
  // path request, data, or handle crosses IPC to a more privileged actor.
  #[cfg(any(feature="desktop-init",feature="desktop-files"))]
