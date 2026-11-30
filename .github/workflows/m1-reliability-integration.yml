@@ -440,6 +440,38 @@ jobs:
         run: |
           python3 tools/test_g8_ata_admission_qemu.py --verify \
             --artifact-dir build/normal-desktop-artifacts/g8-ata-admission
+      - name: Collect G8 native desktop service recovery evidence
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          python3 tools/verify_ci_sha.py --expected "$EXPECTED_SHA" --observed "$(git rev-parse HEAD)"
+          python3 -m unittest discover -s tests -p test_g8_service_recovery_acceptance.py -v
+          python3 tools/test_g8_service_recovery_qemu.py --revision "$EXPECTED_SHA" \
+            --iso build/normal-desktop/indianos.iso --disk build/normal-desktop-fixture/volume.raw \
+            --ovmf "$NORMAL_DESKTOP_OVMF" --artifact-dir build/normal-desktop-artifacts/g8-native-service-recovery
+      - name: Verify G8 native desktop service recovery evidence
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 tools/test_g8_service_recovery_qemu.py --verify --revision "$EXPECTED_SHA" \
+            --artifact-dir build/normal-desktop-artifacts/g8-native-service-recovery
+      - name: Collect G8 guest firmware restart and power-off evidence
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          python3 tools/verify_ci_sha.py --expected "$EXPECTED_SHA" --observed "$(git rev-parse HEAD)"
+          python3 -m unittest discover -s tests -p test_g8_power_acceptance.py -v
+          python3 tools/test_g8_power_qemu.py --revision "$EXPECTED_SHA" \
+            --iso build/normal-desktop/indianos.iso --disk build/normal-desktop-fixture/volume.raw \
+            --ovmf "$NORMAL_DESKTOP_OVMF" --artifact-dir build/normal-desktop-artifacts/g8-power
+      - name: Verify G8 guest firmware restart and power-off evidence
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 tools/test_g8_power_qemu.py --verify --revision "$EXPECTED_SHA" \
+            --artifact-dir build/normal-desktop-artifacts/g8-power
       - name: Retain real screenshots and serial evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4

@@ -1939,14 +1939,17 @@ fn r031_shell()->!{
                 write(b"R031.9 desktop requested Files reload from persistent volume");
                 if desktop_present(1)!=0{exit(212);}
             }
-            b'q'=> {
+            key @ (b'q'|b'R'|b'S') if key==b'q'||cfg!(feature="desktop-init")=> {
                 if !cfg!(feature="desktop-init") && (!saw_pointer||count<6){exit(182);}
                 #[cfg(feature="desktop-init")]
                 {
                     // Only a successful kernel-owned barrier can permit
                     // clean service exits; userland cannot forge the flag.
-                    if call(38,1,0)!=0{
-                        write(b"desktop shutdown refused: selected volume sync failed");continue;
+                    let action=match key{b'R'=>1,b'S'=>2,_=>0};
+                    if call(38,1,action)!=0{
+                        if action==0{write(b"desktop shutdown refused: selected volume sync failed");}
+                        else{write(b"desktop power request refused: unavailable or selected volume sync failed");}
+                        continue;
                     }
                     write(b"desktop selected volume synchronized");
                 }
@@ -1988,7 +1991,8 @@ fn r031_files()->!{
         if call(37,0,state.as_mut_ptr() as u64)!=u64::MAX||
            call(37,1,state.as_ptr() as u64)!=u64::MAX||
            call(6,core::ptr::addr_of_mut!(byte) as u64,1)!=u64::MAX||
-           call(38,0,0)!=u64::MAX||call(38,1,0)!=u64::MAX||!compositor_read_denied(){exit(253);}
+           call(38,0,0)!=u64::MAX||call(38,1,0)!=u64::MAX||
+           call(38,1,1)!=u64::MAX||call(38,1,2)!=u64::MAX||!compositor_read_denied(){exit(253);}
         write(b"desktop app denied compositor and physical input authority");
     }
     let foreign=r029_command(2,1,20,80,200,32,0x00ff0000,&[]);

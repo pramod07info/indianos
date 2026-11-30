@@ -64,6 +64,22 @@ static mut HHDM:Request=Request{
     id:[COMMON[0],COMMON[1],0x48dcf1cb8ad2b852,0x63984e959a98244b],
     revision:0,response:ptr::null(),
 };
+// Base revision 6 returns the RSDP address already in the higher-half direct map.
+#[cfg(feature="normal-desktop")]
+#[used]
+#[link_section=".limine_requests"]
+static mut RSDP:Request=Request{
+    id:[COMMON[0],COMMON[1],0xc5e77b6b397e7b43,0x27637845accdcf3c],
+    revision:0,response:ptr::null(),
+};
+#[cfg(feature="normal-desktop")]
+pub(crate) fn rsdp_response()->*const c_void{
+    unsafe{
+        if ptr::read_volatile(ptr::addr_of!(BASE_REVISION[1]))!=6 ||
+           ptr::read_volatile(ptr::addr_of!(BASE_REVISION[2]))!=0{return ptr::null();}
+        ptr::read_volatile(ptr::addr_of!(RSDP.response))
+    }
+}
 #[used]
 #[link_section=".limine_requests"]
 static mut FRAMEBUFFER:Request=Request{

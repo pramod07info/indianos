@@ -2397,7 +2397,8 @@ def shutdown_exhaustion_boot(qemu: str, iso: Path, ovmf: Path, disk: Path,
 
 
 def bad_service_images(iso: Path, folder: Path, xorriso: str,
-                       shutdown_fixture: Path | None = None, *, only: str | None = None):
+                       shutdown_fixture: Path | None = None, *, only: str | None = None,
+                       startup_client_faults: bool = False):
     tree = folder / "fault-iso-tree"
     checked_run([xorriso, "-osirrox", "on", "-indev", str(iso), "-extract", "/", str(tree)])
     for directory in [tree, *(p for p in tree.rglob("*") if p.is_dir())]:
@@ -2426,6 +2427,14 @@ def bad_service_images(iso: Path, folder: Path, xorriso: str,
     if shutdown_fixture is not None:
         cases.append(("shutdown-exhaustion", b"/bin/compositor",
                       shutdown_fixture.read_bytes(), "desktop-session-failed"))
+    if startup_client_faults:
+        # Separately retained G8 regression; leave the original desktop
+        # matrix and its existing PID4 fixture unchanged.
+        cases = []
+        for role in ("init", "files", "terminal"):
+            target = f"/bin/{role}".encode()
+            cases.append((f"crashed-{role}", target, faulting_service(original, target),
+                          "desktop-session-failed"))
     for name, target, payload, reason in cases:
         if only is not None and name != only:
             continue

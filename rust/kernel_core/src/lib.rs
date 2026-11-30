@@ -311,6 +311,8 @@ pub mod desktop;
 pub mod gui_protocol;
 pub mod pixel_protocol;
 #[cfg(feature="normal-desktop")]
+mod desktop_firmware;
+#[cfg(feature="normal-desktop")]
 mod compositor_pixels;
 #[cfg(feature="normal-desktop")]
 mod kernel_buffer;

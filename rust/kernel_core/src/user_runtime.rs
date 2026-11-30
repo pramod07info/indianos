@@ -135,6 +135,7 @@ pub(crate) static mut DESKTOP_CLIENT_INCARNATIONS:[(u64,u64,u64);3]=[(0,0,0);3];
 #[derive(Clone,Copy)]
 struct DesktopLifecycle{
  ready:bool,shutdown_armed:bool,startup_dispatches:u32,shutdown_dispatches:u32,
+ power_action:crate::desktop_firmware::PowerAction,
  compositor_epoch:u64,compositor_restarts:u8,compositor_pending:bool,
  compositor_dispatches:u32,
 }
@@ -142,6 +143,7 @@ struct DesktopLifecycle{
 impl DesktopLifecycle{
  const fn new()->Self{
   Self{ready:false,shutdown_armed:false,startup_dispatches:0,shutdown_dispatches:0,
+   power_action:crate::desktop_firmware::PowerAction::SessionOnly,
    compositor_epoch:0,compositor_restarts:0,compositor_pending:false,compositor_dispatches:0}
  }
  fn dispatch(&mut self)->bool{
@@ -218,6 +220,12 @@ impl DesktopLifecycle{
 }
 #[cfg(feature="normal-desktop")]
 static mut DESKTOP_LIFECYCLE:DesktopLifecycle=DesktopLifecycle::new();
+#[cfg(feature="normal-desktop")]
+pub(crate) fn take_desktop_power_action()->crate::desktop_firmware::PowerAction{
+ // Sole caller is the BSP after the scheduler returns a clean session.
+ let lifecycle=unsafe{&mut *ptr::addr_of_mut!(DESKTOP_LIFECYCLE)};
+ core::mem::replace(&mut lifecycle.power_action,crate::desktop_firmware::PowerAction::SessionOnly)
+}
 #[cfg(feature="normal-desktop")]
 fn desktop_services_live()->bool{
  for slot in 0..TASKS{
@@ -775,10 +783,12 @@ pub unsafe extern "C" fn x86_64_user_syscall_dispatch(regs:*const u64)->u64{
     if !lifecycle.ready(true){return BAD;}
     log(b"IndianOS normal desktop: lifecycle READY verified\n\0");0
    }else{
-    if !lifecycle.may_arm(){return BAD;}
+    let Some(action)=crate::desktop_firmware::PowerAction::from_selector(request.arg1)else{return BAD;};
+    if !lifecycle.may_arm()||!crate::desktop_firmware::available(action){return BAD;}
     let synced=crate::fs_handles::selected_sync_authenticated(
         unsafe{&mut *ptr::addr_of_mut!(R031_HANDLES)},owner).is_ok();
     if !lifecycle.complete_sync(synced){return BAD;}
+    lifecycle.power_action=action;
     log(b"IndianOS normal desktop: durable shutdown armed\n\0");0
    }
   },
