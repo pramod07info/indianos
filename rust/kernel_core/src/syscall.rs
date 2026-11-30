@@ -197,6 +197,8 @@ pub unsafe extern "C" fn indianos_syscall_validate(
         #[cfg(any(feature="test-r031-vfs",feature="normal-desktop"))]
         41 => matches!(request.arg0,34|35) && user_range(plan,request.arg1,64,false), // bounded range lock wait
         #[cfg(feature="normal-desktop")]
+        42 => request.arg0<=1 && user_range(plan,request.arg1,64,false), // scoped edit snapshot/commit
+        #[cfg(feature="normal-desktop")]
         37 => match request.arg0 {
             0 | 1 => user_range(plan, request.arg1, 64, request.arg0 == 0),
             crate::compositor_pixels::OPERATION => user_range(

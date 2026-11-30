@@ -390,7 +390,7 @@ $(BOOT_PROFILE): force-boot-profile
 	    $(call profile_quote,init=$(RUST_INIT_FEATURE)) \
 	    $(call profile_quote,files=$(RUST_WORKER_FEATURE)) \
 	    $(call profile_quote,terminal=$(RUST_THIRD_FEATURE)) \
-	    $(call profile_quote,g6-writer-acceptance=$(DESKTOP_G6_WRITER_ACCEPTANCE)) \
+	    $(call profile_quote,g6-writer-acceptance=$(DESKTOP_G6_WRITER_ACCEPTANCE) g6-two-writers=$(DESKTOP_G6_TWO_WRITERS)) \
 	    $(call profile_quote,cflags=$(CFLAGS)) \
 	    $(call profile_quote,ldflags=$(LDFLAGS)) > "$@.tmp"
 	@cmp -s "$@.tmp" "$@" || mv "$@.tmp" "$@"
@@ -910,7 +910,8 @@ DESKTOP_FPU_FEATURE = $(if $(filter 11,$(DESKTOP_SESSION)$(DESKTOP_FPU_ACCEPTANC
 DESKTOP_LOCK_ACCEPTANCE ?= 0
 DESKTOP_G7_ACCEPTANCE ?= 0
 DESKTOP_G6_WRITER_ACCEPTANCE ?= 0
-DESKTOP_LOCK_FEATURE = $(if $(filter 11,$(DESKTOP_SESSION)$(DESKTOP_LOCK_ACCEPTANCE)),--features test-blocking-lock) $(if $(filter 11,$(DESKTOP_SESSION)$(DESKTOP_G7_ACCEPTANCE)),--features test-g7-native-files) $(if $(filter 11,$(DESKTOP_SESSION)$(DESKTOP_G6_WRITER_ACCEPTANCE)),--features test-g6-writer)
+DESKTOP_G6_TWO_WRITERS ?= 0
+DESKTOP_LOCK_FEATURE = $(if $(filter 11,$(DESKTOP_SESSION)$(DESKTOP_LOCK_ACCEPTANCE)),--features test-blocking-lock) $(if $(filter 11,$(DESKTOP_SESSION)$(DESKTOP_G7_ACCEPTANCE)),--features test-g7-native-files) $(if $(filter 11,$(DESKTOP_SESSION)$(DESKTOP_G6_WRITER_ACCEPTANCE)),--features test-g6-writer) $(if $(filter 11,$(DESKTOP_SESSION)$(DESKTOP_G6_TWO_WRITERS)),--features test-g6-two-writers)
 $(USER_ELF): $(wildcard userland/rust/src/*.rs) userland/rust/Cargo.toml userland/rust/Cargo.lock userland/demo/linker.ld Makefile
 	@mkdir -p $(@D)
 	CARGO_TARGET_DIR=$(BUILD)/rust-user-init-target \

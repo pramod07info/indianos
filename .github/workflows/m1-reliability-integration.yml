@@ -472,6 +472,60 @@ jobs:
         run: |
           python3 tools/test_g8_power_qemu.py --verify --revision "$EXPECTED_SHA" \
             --artifact-dir build/normal-desktop-artifacts/g8-power
+      - name: Collect G6 independent live writer evidence
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          python3 tools/verify_ci_sha.py --expected "$EXPECTED_SHA" --observed "$(git rev-parse HEAD)"
+          python3 -m unittest discover -s tests -p test_g6_two_writers_acceptance.py -v
+          rustc --edition=2021 --test userland/rust/tests/terminal_line.rs -o build/normal-desktop-logs/terminal-line-tests
+          build/normal-desktop-logs/terminal-line-tests
+          make desktop-image DESKTOP_BUILD=build/g6-two-writers RUST_CORE=1 DESKTOP_G6_TWO_WRITERS=1 \
+            DESKTOP_VOLUME_CONFIG="$PWD/build/normal-desktop-fixture/volume.bin" \
+            2>&1 | tee build/normal-desktop-logs/g6-two-writers-image.log
+          python3 tools/test_g6_two_writers_qemu.py --revision "$EXPECTED_SHA" \
+            --iso build/g6-two-writers/indianos.iso --disk build/normal-desktop-fixture/volume.raw \
+            --ovmf "$NORMAL_DESKTOP_OVMF" --artifact-dir build/normal-desktop-artifacts/g6-two-writers
+      - name: Verify G6 independent live writer evidence
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 tools/test_g6_two_writers_qemu.py --verify --revision "$EXPECTED_SHA" \
+            --artifact-dir build/normal-desktop-artifacts/g6-two-writers
+      - name: Collect G8 mixed PS/2 and ATA workload evidence
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          python3 tools/verify_ci_sha.py --expected "$EXPECTED_SHA" --observed "$(git rev-parse HEAD)"
+          python3 -m unittest discover -s tests -p test_g8_driver_stress_acceptance.py -v
+          python3 tools/test_g8_driver_stress_qemu.py --revision "$EXPECTED_SHA" \
+            --iso build/normal-desktop/indianos.iso --disk build/normal-desktop-fixture/volume.raw \
+            --ovmf "$NORMAL_DESKTOP_OVMF" --artifact-dir build/normal-desktop-artifacts/g8-driver-stress
+      - name: Verify G8 mixed PS/2 and ATA workload evidence
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 tools/test_g8_driver_stress_qemu.py --verify --revision "$EXPECTED_SHA" \
+            --artifact-dir build/normal-desktop-artifacts/g8-driver-stress
+      - name: Collect G8 sampled PID1 ATA trap-stack headroom
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          python3 tools/verify_ci_sha.py --expected "$EXPECTED_SHA" --observed "$(git rev-parse HEAD)"
+          python3 -m unittest discover -s tests -p test_g8_trap_stack_acceptance.py -v
+          python3 tools/test_g8_trap_stack_qemu.py --revision "$EXPECTED_SHA" \
+            --iso build/normal-desktop/indianos.iso --kernel build/normal-desktop/indianos.elf \
+            --disk build/normal-desktop-fixture/volume.raw --ovmf "$NORMAL_DESKTOP_OVMF" \
+            --artifact-dir build/normal-desktop-artifacts/g8-trap-stack
+      - name: Verify G8 sampled PID1 ATA trap-stack headroom
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 tools/test_g8_trap_stack_qemu.py --verify --revision "$EXPECTED_SHA" \
+            --artifact-dir build/normal-desktop-artifacts/g8-trap-stack
       - name: Retain real screenshots and serial evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4

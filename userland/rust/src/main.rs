@@ -11,7 +11,7 @@ use core::arch::asm;
 use core::panic::PanicInfo;
 #[cfg(feature="test-fpu-context")]
 mod desktop_fpu_probe;
-#[cfg(any(feature="test-blocking-lock",feature="test-g7-native-files"))]
+#[cfg(any(feature="test-blocking-lock",feature="test-g7-native-files",feature="test-g6-two-writers"))]
 mod desktop_lock_probe;
 #[cfg(feature="normal-init")]
 mod bootstrap;
@@ -1246,6 +1246,19 @@ fn terminal_exchange(byte:u8,begin:bool)->bool{
 fn terminal_field(text:&[u8]){
     r029_draw(&r029_command(2,3,24,181,270,14,0x00ffffff,text));
 }
+#[cfg(any(feature="desktop-terminal",feature="test-g6-two-writers"))]
+fn terminal_edit_call(path:&[u8],ticket:u64,offset:u64,input:&[u8])->u64{
+    let mut wire=[0u8;64];
+    if path.len()>=24{return u64::MAX;}
+    wire[..path.len()].copy_from_slice(path);
+    wire[24..32].copy_from_slice(&ticket.to_le_bytes());
+    wire[32..40].copy_from_slice(&offset.to_le_bytes());
+    if !input.is_empty(){
+        wire[40..48].copy_from_slice(&(input.as_ptr() as u64).to_le_bytes());
+        wire[48..56].copy_from_slice(&(input.len() as u64).to_le_bytes());
+    }
+    call(42,u64::from(ticket!=0),wire.as_ptr() as u64)
+}
 #[cfg(any(feature="r031-files-terminal",feature="desktop-terminal"))]
 fn terminal_service(){
     use terminal_line::{Action,Line};
@@ -1257,6 +1270,8 @@ fn terminal_service(){
         let len=terminal_receive(1,&mut response);
         match &response[8..8+len]{
             b"EXIT"=>break,
+            #[cfg(all(feature="desktop-terminal",feature="test-g6-two-writers"))]
+            b"DUAL"=>desktop_lock_probe::verify_independent_writers(false),
             b"B"=>{
                 #[cfg(feature="desktop-terminal")]
                 if !admission_probed{
@@ -1297,6 +1312,28 @@ fn terminal_service(){
                                 }
                                 #[cfg(not(feature="desktop-terminal"))]
                                 {let _=command;terminal_field(b"INVALID COMMAND");suite_send(1,b"A");continue;}
+                            },
+                            Action::Delegated(terminal_fs::Command::Patch{name,offset,bytes,len})=>{
+                                #[cfg(feature="desktop-terminal")]
+                                {
+                                    let mut path=[0u8;24];let prefix=b"/shared/terminal/";
+                                    let end=prefix.len()+name.as_bytes().len();
+                                    let Some(leaf)=path.get_mut(prefix.len()..end)
+                                        .filter(|_|name.as_bytes().len()<=terminal_line::DELEGATED_NAME_MAX)
+                                    else{
+                                        terminal_field(b"INVALID COMMAND");suite_send(1,b"A");continue;
+                                    };
+                                    leaf.copy_from_slice(name.as_bytes());
+                                    path[..prefix.len()].copy_from_slice(prefix);
+                                    let ticket=terminal_edit_call(&path[..end],0,0,&[]);
+                                    if ticket!=u64::MAX&&terminal_edit_call(&path[..end],ticket,u64::from(offset),&bytes[..usize::from(len)])==0{
+                                        terminal_field(b"SAVED");
+                                        write(b"desktop Terminal committed direct scoped edit");
+                                    }else{terminal_field(b"IO ERROR");}
+                                }
+                                #[cfg(not(feature="desktop-terminal"))]
+                                {let _=(name,offset,bytes,len);terminal_field(b"INVALID COMMAND");}
+                                suite_send(1,b"A");continue;
                             },
                             Action::Write{bytes,len}=>{
                                 let mut request=[0u8;21];request[0]=b'W';
@@ -1766,6 +1803,8 @@ fn r031_shell()->!{
            call(38,2,0)!=u64::MAX{exit(254);}
         write(b"desktop PID1 denied premature and malformed lifecycle requests");
     }
+    #[cfg(all(feature="desktop-init",feature="test-g6-two-writers"))]
+    let writer_fixture=desktop_lock_probe::prepare_independent_writers();
     write(b"R031.1 init launching GUI services without test-driver keystrokes");
     yield_now();
     #[cfg(not(feature="desktop-init"))]
@@ -1909,6 +1948,8 @@ fn r031_shell()->!{
                 front=2;
                 write(b"R031.1 user switched to Terminal app");
             }
+            #[cfg(all(feature="desktop-init",feature="test-g6-two-writers"))]
+            b'w'=>desktop_lock_probe::verify_independent_writers(writer_fixture),
             b'h'=>{
                 if desktop_key(b'h')!=0{exit(179);}
                 write(b"R031.1 Files window moved");
@@ -2047,6 +2088,8 @@ fn r031_files()->!{
             let len=u32::from_le_bytes(response[4..8].try_into().unwrap()) as usize;
             if n!=len as u64+8 {exit(214);}
             match &response[8..8+len]{
+                #[cfg(all(feature="desktop-files",feature="test-g6-two-writers"))]
+                b"DUAL"=>desktop_lock_probe::verify_independent_writers(false),
                 b"REFRESH"=>{
                     #[cfg(feature="desktop-files")]
                     if !files_verify_read_lease(){

@@ -63,19 +63,7 @@ pub fn parse(line: &[u8]) -> Option<Command> {
         });
     }
     if let Some(tail) = line.strip_prefix(b"patch ") {
-        let space = tail.iter().position(|b| *b == b' ')?;
-        let name = Name::parse(&tail[..space])?;
-        let argument = &tail[space + 1..];
-        let equal = argument.iter().position(|b| *b == b'=')?;
-        let digits = &argument[..equal];
-        if digits.is_empty() || digits.len() > 2 || digits.iter().any(|b| !b.is_ascii_digit())
-            || (digits.len() > 1 && digits[0] == b'0') { return None; }
-        let offset = digits.iter().fold(0u16, |n, b| n * 10 + (b - b'0') as u16);
-        let payload = &argument[equal + 1..];
-        if payload.is_empty() || offset as usize + payload.len() > MAX_DATA
-            || payload.iter().any(|b| !(0x20..=0x7e).contains(b)) { return None; }
-        let mut bytes = [0; MAX_DATA]; bytes[..payload.len()].copy_from_slice(payload);
-        return Some(Command::Patch { name, offset, bytes, len: payload.len() as u8 });
+        return parse_patch(tail);
     }
     if let Some(tail) = line.strip_prefix(b"put ") {
         let separator = tail.iter().position(|b| *b == b'=')?;
@@ -91,6 +79,22 @@ pub fn parse(line: &[u8]) -> Option<Command> {
         return Some(Command::Put { name, bytes, len: payload.len() as u8 });
     }
     None
+}
+
+pub fn parse_patch(tail: &[u8]) -> Option<Command> {
+    let space = tail.iter().position(|b| *b == b' ')?;
+    let name = Name::parse(&tail[..space])?;
+    let argument = &tail[space + 1..];
+    let equal = argument.iter().position(|b| *b == b'=')?;
+    let digits = &argument[..equal];
+    if digits.is_empty() || digits.len() > 2 || digits.iter().any(|b| !b.is_ascii_digit())
+        || (digits.len() > 1 && digits[0] == b'0') { return None; }
+    let offset = digits.iter().fold(0u16, |n, b| n * 10 + (b - b'0') as u16);
+    let payload = &argument[equal + 1..];
+    if payload.is_empty() || offset as usize + payload.len() > MAX_DATA
+        || payload.iter().any(|b| !(0x20..=0x7e).contains(b)) { return None; }
+    let mut bytes = [0; MAX_DATA]; bytes[..payload.len()].copy_from_slice(payload);
+    Some(Command::Patch { name, offset, bytes, len: payload.len() as u8 })
 }
 
 /// Canonical fixed-size IPC: F, opcode, name/target/data lengths, reserved;

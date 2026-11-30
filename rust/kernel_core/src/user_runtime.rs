@@ -51,6 +51,8 @@ struct Task{
  frame:[u64;WORDS],saved:bool,attached:bool,timer_preemptions:u32,
  authority_live:bool,
  #[cfg(feature="normal-desktop")]
+ terminal_edit_ticket:Option<(u64,u64,u64,[u8;24])>,
+ #[cfg(feature="normal-desktop")]
  pixel_scratch:[u64;3],
  #[cfg(feature="normal-desktop")]
  pixel_guard_frames:[u64;2],
@@ -69,6 +71,8 @@ struct Task{
 }
 #[cfg(any(feature="test-r029-desktop-suite",feature="normal-desktop"))]
 static mut THIRD_ELF:(*const u8,usize)=(ptr::null(),0);
+#[cfg(feature="normal-desktop")]
+static mut TERMINAL_EDIT_NEXT:u64=1;
 #[cfg(feature="normal-desktop")]
 static mut COMPOSITOR_ELF:(*const u8,usize)=(ptr::null(),0);
 /// Debugger-only ownership ledger: (owning CR3, lower guard, payload, upper).
@@ -189,6 +193,7 @@ impl DesktopLifecycle{
   !self.shutdown_armed||fault!=0||status!=0
  }
  fn allows_storage_request(&self,number:u64,operation:u64)->bool{
+  if number==42{return self.may_arm()&&operation<=1;}
   if !self.shutdown_armed{return true;}
   match number{
    // Read/list/range-read and an additional flush cannot dirty the volume.
@@ -387,6 +392,46 @@ pub(crate) fn consume_pid1_lifecycle_receipt(
     }
     let queue=unsafe{&mut *ptr::addr_of_mut!(R114_FILE_EVENTS)};
     queue.acknowledge_receipt(expected).ok_or(())
+}
+
+#[cfg(feature="normal-desktop")]
+fn native_terminal_edit(img:*mut UserImage,action:u64,descriptor:u64)->u64{
+ const BAD:u64=u64::MAX;
+ let Some(pid @ (1|3))=authenticated_gui_pid()else{return BAD;};
+ let Ok(_permit)=r120_enter()else{return BAD;};
+ let task=active_task();
+ if !unsafe{(*task).authority_live&&(*task).attached&&(*task).image.ready}{return BAD;}
+ let mut wire=[0u8;64];
+ if !unsafe{indianos_user_copy_readonly(img,descriptor,wire.as_mut_ptr().cast(),wire.len())}{return BAD;}
+ let Some(n)=wire[..24].iter().position(|&b|b==0)else{return BAD;};
+ if wire[n..24].iter().any(|&b|b!=0)||wire[56..].iter().any(|&b|b!=0){return BAD;}
+ let Ok(path)=core::str::from_utf8(&wire[..n])else{return BAD;};
+ if !crate::fs_handles::terminal_edit_path_valid(path){return BAD;}
+ let field=|at|u64::from_le_bytes(wire[at..at+8].try_into().unwrap());
+ let (ticket,offset,address,length)=(field(24),field(32),field(40),field(48));
+ let path_bytes=wire[..24].try_into().unwrap();
+ let handles=unsafe{&mut *ptr::addr_of_mut!(R031_HANDLES)};
+ let Some(revision)=crate::fs_handles::terminal_selected_revision(handles)else{return BAD;};
+ match action{
+  0 if ticket==0&&offset==0&&address==0&&length==0=>{
+   unsafe{(*task).terminal_edit_ticket=None;}
+   let Ok(generation)=crate::fs_handles::terminal_edit_authenticated(handles,pid,path,0,0,&[])else{return BAD;};
+   let next=unsafe{TERMINAL_EDIT_NEXT};
+   let Some(increment)=next.checked_add(1)else{return BAD;};
+   unsafe{TERMINAL_EDIT_NEXT=increment;}
+   unsafe{(*task).terminal_edit_ticket=Some((next,generation,revision,path_bytes));}
+   next
+  },
+  1 if ticket!=0&&length>0&&length<=crate::hier_vfs::MAX_TRANSFER as u64=>{
+   let Some((valid,generation,mount_revision,prior_path))=(unsafe{(*task).terminal_edit_ticket.take()})else{return BAD;};
+   if ticket!=valid||mount_revision!=revision||path_bytes!=prior_path{return BAD;}
+   let mut data=[0;crate::hier_vfs::MAX_TRANSFER];
+   let n=length as usize;
+   if !unsafe{indianos_user_copy_readonly(img,address,data.as_mut_ptr().cast(),n)}{return BAD;}
+   crate::fs_handles::terminal_edit_authenticated(handles,pid,path,generation,offset,&data[..n]).map_or(BAD,|_|0)
+  },
+  _=>BAD,
+ }
 }
 
 #[cfg(any(feature="test-r031-vfs",feature="normal-desktop"))]
@@ -1217,6 +1262,8 @@ pub unsafe extern "C" fn x86_64_user_syscall_dispatch(regs:*const u64)->u64{
   40=>native_process_wait(img,request.arg0,request.arg1,regs),
   #[cfg(any(feature="test-r031-vfs",feature="normal-desktop"))]
   41=>native_file_lock_wait(img,request.arg0,request.arg1,regs),
+  #[cfg(feature="normal-desktop")]
+  42=>native_terminal_edit(img,request.arg0,request.arg1),
   #[cfg(any(feature="test-r031-vfs",feature="normal-desktop"))]
   32=>{
    if !authenticated_r026_init(){return BAD;}
@@ -2134,6 +2181,8 @@ fn prepare(t:*mut Task,p:*mut Process,elf:*const u8,size:usize,original:u64,
  let task=unsafe{&mut *t};
  if p.is_null(){return false;}
  task.pcb=p;task.authority_live=true;
+ #[cfg(feature="normal-desktop")]
+ {task.terminal_edit_ticket=None;}
  #[cfg(any(feature="test-r031-vfs",feature="normal-desktop"))]
  {task.supervision=crate::process_wait::OwnerState::new();task.file_wait=crate::lock_wait::Wait::empty();}
  #[cfg(any(feature="normal-desktop",all(feature="preempt",feature="cpu-entry")))]
@@ -2716,6 +2765,8 @@ fn revoke_task_authority_with_kind(
  task.ipc_wait.cancel();
  if !task.authority_live{return;}
  task.authority_live=false;
+ #[cfg(feature="normal-desktop")]
+ {task.terminal_edit_ticket=None;}
  if let Some(process)=unsafe{task.pcb.as_ref()}{
   let pid=process.pid;
   cleanup_quantum_jobs(pid);
@@ -3612,12 +3663,22 @@ fn native_file_payload_size(action:u64,offset:u64,length:u64)->Option<usize>{
  #[cfg(feature="normal-desktop")]
  #[test]fn desktop_durable_shutdown_fences_all_storage_mutations(){
   let mut state=DesktopLifecycle::new();
+  assert!(!state.allows_storage_request(42,0));
+  assert!(!state.allows_storage_request(42,1));
   for number in [32,33]{
    for operation in 0..=46{assert!(state.allows_storage_request(number,operation));}
   }
   assert!(state.compositor_ready(1));
   assert!(state.ready(true));
   assert!(!state.complete_sync(false));
+  assert!(state.allows_storage_request(42,0));
+  assert!(state.allows_storage_request(42,1));
+  assert!(!state.allows_storage_request(42,2));
+  assert!(state.replace_compositor(2));
+  assert!(!state.allows_storage_request(42,0));
+  assert!(!state.allows_storage_request(42,1));
+  assert!(state.compositor_ready(2));
+  assert!(state.allows_storage_request(42,1));
   assert!(state.allows_storage_request(32,11));
   assert!(state.allows_storage_request(33,3));
   assert!(state.allows_storage_request(41,35));
@@ -3626,6 +3687,7 @@ fn native_file_payload_size(action:u64,offset:u64,length:u64)->Option<usize>{
    assert_eq!(state.allows_storage_request(32,operation),matches!(operation,4|8|10|12));
    assert_eq!(state.allows_storage_request(33,operation),matches!(operation,2|4|5|25|27|36|37|45|46));
    assert!(!state.allows_storage_request(41,operation));
+   assert!(!state.allows_storage_request(42,operation));
   }
   assert!(!state.allows_storage_request(32,u64::MAX));
   assert!(!state.allows_storage_request(33,u64::MAX));

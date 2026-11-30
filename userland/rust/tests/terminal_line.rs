@@ -246,3 +246,15 @@ fn enter(line:&mut Line,bytes:&[u8])->Action{
   old[5]=1;assert_eq!(terminal_fs::decode(&old),None);
  }
 }
+
+#[test]fn direct_edit_is_a_separate_bounded_non_broker_action(){
+ use terminal_fs::Command;
+ let mut line=Line::new();
+ let Action::Delegated(Command::Patch{name,offset,bytes,len})=enter(&mut line,b"edit note 1=x")
+  else{panic!("valid direct edit not recognized")};
+ assert_eq!((name.as_bytes(),offset,&bytes[..usize::from(len)]),(b"note".as_slice(),1,b"x".as_slice()));
+ for text in [b"edit ../n 0=x".as_slice(),b"edit a/b 1=x",b"edit longer 1=x",b"edit n 01=x",b"edit n 0="]{
+  assert_eq!(enter(&mut line,text),Action::Invalid);
+ }
+ assert!(matches!(enter(&mut line,b"patch note 1=x"),Action::Filesystem(Command::Patch{..})));
+}

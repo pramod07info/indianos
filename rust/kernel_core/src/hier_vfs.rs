@@ -197,6 +197,17 @@ impl<D:BlockDevice> HierVfs<D>{
   }
   Err(FsError::NotFound)
  }
+ /// Check an explicitly named delegation on an existing regular file,
+ /// including ancestor traversal and the effective mode mask.
+ pub(crate) fn authorize_delegated_file(&mut self,owner:Credentials,path:&str)
+  ->Result<(),FsError>{
+  self.authorize_access(owner,path,READ|WRITE)?;
+  let file=checked(path,Kind::File)?;
+  if !self.fs.explicitly_granted_path(file.name(),owner,READ|WRITE)?{
+   return Err(FsError::InvalidName);
+  }
+  Ok(())
+ }
  pub fn create_as(&mut self,credentials:Credentials,path:&str,data:&[u8],mode:u16)
   ->Result<(),FsError>{
   self.create_as_with_limit(credentials,path,data,mode,MAX_FILE_BYTES)
