@@ -99,7 +99,11 @@ static mut R031_HANDLES:crate::fs_handles::FileHandles=
 #[cfg(feature="normal-desktop")]
 pub(crate) fn runtime_prepare_selected_volume(expected:crate::m1_partition::GptSelection)->bool{
  if !active_image().is_null()||unsafe{SESSION_DIRTY}{return false;}
- let Ok(mut disk)=(unsafe{crate::ata_pio::AtaPio::probe()})else{return false;};
+ let mut disk=match unsafe{crate::ata_pio::AtaPio::probe_with_reason()}{
+  Ok(disk)=>disk,
+  Err(failure)=>{log(failure.selected_boot_receipt());return false;},
+ };
+ log(b"IndianOS selected ATA: primary master IDENTIFY accepted\n\0");
  let Ok(receipt)=crate::m1_partition::inspect_partition_receipt(&mut disk,expected.partition.index)
   else{return false;};
  if receipt.gpt!=Some(expected){return false;}

@@ -169,12 +169,34 @@ fn capacity(words:&[u16;256])->Option<u64>{
     if sectors==0||sectors>MAX_LBA28{return None;}
     Some(sectors)
 }
+/// Why bounded primary-master IDENTIFY failed before exposing a disk.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(crate) enum ProbeFailure{NoResponse,Atapi,NonAtaSignature,IdentifyData,Incomplete,UnsupportedIdentity}
+impl ProbeFailure{
+    #[cfg(feature="normal-desktop")]
+    pub(crate) fn selected_boot_receipt(self)->&'static [u8]{
+        match self{
+            Self::NoResponse=>b"IndianOS selected ATA: primary master rejected: no response\n\0",
+            Self::Atapi=>b"IndianOS selected ATA: primary master rejected: ATAPI signature\n\0",
+            Self::NonAtaSignature=>b"IndianOS selected ATA: primary master rejected: non-ATA signature\n\0",
+            Self::IdentifyData=>b"IndianOS selected ATA: primary master rejected: IDENTIFY data unavailable\n\0",
+            Self::Incomplete=>b"IndianOS selected ATA: primary master rejected: incomplete IDENTIFY\n\0",
+            Self::UnsupportedIdentity=>b"IndianOS selected ATA: primary master rejected: unsupported identity\n\0",
+        }
+    }
+}
+
 pub struct AtaPio { sectors:u64, last_stage:AtaStage, retired:bool }
 impl AtaPio {
     /// # Safety
     /// Only call on a single-core x86-64 guest with QEMU IDE primary master.
     /// The caller owns the ATA I/O ports and must exclude concurrent access.
     pub unsafe fn probe()->Result<Self,BlockError>{
+        unsafe{Self::probe_with_reason()}.map_err(|_|BlockError::Io)
+    }
+    /// Same safety contract and bounded I/O as probe(). Boot admission
+    /// reports this result rather than retrying or selecting another drive.
+    pub(crate) unsafe fn probe_with_reason()->Result<Self,ProbeFailure>{
         unsafe{outb(CONTROL,0x02);outb(DRIVE,0xa0);}
         settle();
         unsafe{
@@ -182,14 +204,18 @@ impl AtaPio {
             outb(STATUS,0xec);
         }
         let first=unsafe{inb(STATUS)};
-        if first==0 || first==0xff{return Err(BlockError::Io);}
+        if first==0 || first==0xff{return Err(ProbeFailure::NoResponse);}
         // ATAPI signatures are not ATA disks; never consume their payload.
-        if unsafe{inb(LBA1)}!=0 || unsafe{inb(LBA2)}!=0{return Err(BlockError::Io);}
-        ready()?;
+        match (unsafe{inb(LBA1)},unsafe{inb(LBA2)}){
+            (0,0)=>{},
+            (0x14,0xeb)=>return Err(ProbeFailure::Atapi),
+            _=>return Err(ProbeFailure::NonAtaSignature),
+        }
+        ready().map_err(|_|ProbeFailure::IdentifyData)?;
         let mut words=[0u16;256];
         for word in &mut words{*word=unsafe{inw(DATA)};}
-        complete()?;
-        let sectors=capacity(&words).ok_or(BlockError::Io)?;
+        complete().map_err(|_|ProbeFailure::Incomplete)?;
+        let sectors=capacity(&words).ok_or(ProbeFailure::UnsupportedIdentity)?;
         Ok(Self{sectors,last_stage:AtaStage::Idle,retired:false})
     }
     /// A failed transfer may have consumed data or partially changed media.
