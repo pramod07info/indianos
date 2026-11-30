@@ -5,15 +5,19 @@ fn send(pid:u32,payload:&[u8]){
  packet[4..4+payload.len()].copy_from_slice(payload);
  if call(8,packet.as_ptr() as u64,(4+payload.len()) as u64)!=0{exit(122);}
 }
-fn receive(sender:u32,expected:&[u8]){
+fn wait_from(sender:u32)->([u8;72],usize){
  let mut packet=[0u8;72];
  for _ in 0..16{
   let n=call(35,packet.as_mut_ptr() as u64,32);if n==0{continue;}
-  if n!=expected.len() as u64+8||packet[..4]!=sender.to_le_bytes()||
-     packet[4..8]!=(expected.len() as u32).to_le_bytes()||&packet[8..8+expected.len()]!=expected{exit(122);}
-  return;
+  if !(8..=72).contains(&n)||packet[..4]!=sender.to_le_bytes()||
+     packet[4..8]!=((n as u32)-8).to_le_bytes(){exit(122);}
+  return (packet,n as usize);
  }
  exit(122);
+}
+fn receive(sender:u32,expected:&[u8]){
+ let (packet,n)=wait_from(sender);
+ if &packet[8..n]!=expected{exit(122);}
 }
 #[cfg(any(feature="test-blocking-lock",feature="desktop-init",feature="desktop-files"))]
 fn handle(operation:u64,path:&[u8],token:u64,argument:u64)->u64{
@@ -392,4 +396,116 @@ pub(super) fn verify_native_files(){
  }
  #[cfg(any(feature="desktop-terminal",feature="desktop-compositor"))]
  receive(1,b"G7 READY");
+}
+
+
+#[cfg(feature="test-g6-two-writers")]
+const WRITER_PATH:&[u8]=b"/shared/terminal/n";
+#[cfg(feature="test-g6-two-writers")]
+const WRITER_NO_ACL:&[u8]=b"/shared/terminal/no";
+#[cfg(feature="test-g6-two-writers")]
+fn writer_demand(ok:bool){if !ok{exit(127);}}
+
+#[cfg(all(feature="test-g6-two-writers",feature="desktop-init"))]
+pub(super) fn prepare_independent_writers()->bool{
+ use writer_demand as demand;
+ const BAD:u64=u64::MAX;
+ fn set(path:&[u8],op:u64,arg:u64){
+  let fd=handle(1,path,0,1);demand(fd!=0&&fd!=BAD);
+  demand(handle(op,b"",fd,arg)==0&&handle(5,b"",fd,0)==BAD);
+ }
+ let mut out=[0;256];
+ let cold=super::vfs_call(4,WRITER_PATH,b"",&mut out,0)!=BAD;
+ if !cold{
+  demand(super::vfs_call(1,b"/shared/terminal",b"",&mut out,0)==0);
+  for path in [WRITER_PATH,WRITER_NO_ACL]{
+   out[..6].copy_from_slice(b"abcdef");
+   demand(super::vfs_call(3,path,b"",&mut out,6)==0);
+   set(path,38,0o666);
+  }
+  set(WRITER_PATH,41,1001|(6<<16));
+ }
+ demand(super::terminal_edit_call(WRITER_PATH,0,0,&[])==BAD);
+ cold
+}
+
+#[cfg(all(feature="test-g6-two-writers",any(feature="desktop-init",feature="desktop-files",feature="desktop-terminal")))]
+pub(super) fn verify_independent_writers(_cold:bool){
+ use super::terminal_edit_call as edit;
+ use writer_demand as demand;
+ const PATH:&[u8]=WRITER_PATH;
+ const NO_ACL:&[u8]=WRITER_NO_ACL;
+ const BAD:u64=u64::MAX;
+ fn snapshot()->u64{
+  let ticket=edit(PATH,0,0,&[]);demand(ticket!=0&&ticket!=BAD);ticket
+ }
+
+ #[cfg(feature="desktop-init")]
+ {
+  fn exact(expected:&[u8]){
+   let mut out=[0;256];
+   demand(super::vfs_call(4,PATH,b"",&mut out,0)==expected.len() as u64&&
+      &out[..expected.len()]==expected);
+  }
+  if !_cold{
+   send(2,b"DUAL");
+   send(2,b"WRITER DENY");receive(2,b"WRITER DENIED");
+   send(3,b"DUAL");send(3,b"WRITER MUTATE");receive(3,b"WRITER SCOPE");
+   let t=snapshot();
+   send(3,b"WRITER SNAP");receive(3,b"WRITER TAKEN");
+   demand(edit(PATH,t,1,b"XX")==0&&edit(PATH,t,1,b"RR")==BAD);
+   exact(b"aXXdef");write(b"G6 dual PID1 first commit and replay denied");
+   send(3,b"WRITER STALE");receive(3,b"WRITER RETRIED");
+   exact(b"aXYYef");
+
+   let t=snapshot();
+   send(3,b"WRITER FIRST");receive(3,b"WRITER WON");
+   demand(edit(PATH,t,1,b"RR")==BAD);exact(b"aXWWef");
+   demand(edit(PATH,snapshot(),1,b"ZZ")==0);exact(b"aZZWef");
+   write(b"G6 dual PID1 stale denied then fresh retry durable");
+  }else{
+   exact(b"qZZWef");
+   write(b"G6 dual PID1 cold exact bytes after direct Terminal UI edit");
+   send(3,b"DUAL");send(3,b"WRITER COLD");receive(3,b"WRITER COLD OK");
+  }
+ }
+ #[cfg(feature="desktop-terminal")]
+ {
+  let (packet,n)=wait_from(1);
+  match &packet[8..n]{
+   b"WRITER MUTATE"=>{
+    demand(edit(NO_ACL,0,0,&[])==BAD);
+    demand(edit(b"/shared/readme",0,0,&[])==BAD);
+    demand(edit(b"/shared/terminal/../n",0,0,&[])==BAD);
+    demand(edit(PATH,snapshot(),6,b"x")==BAD);
+    write(b"G6 dual PID3 named ACL scope and extent enforced");
+    send(1,b"WRITER SCOPE");
+    receive(1,b"WRITER SNAP");let t=snapshot();send(1,b"WRITER TAKEN");
+    receive(1,b"WRITER STALE");
+    demand(edit(PATH,t,2,b"RR")==BAD);
+    demand(edit(PATH,snapshot(),2,b"YY")==0);
+    write(b"G6 dual PID3 stale denied then fresh retry durable");
+    send(1,b"WRITER RETRIED");
+    receive(1,b"WRITER FIRST");
+    demand(edit(PATH,snapshot(),2,b"WW")==0);
+    write(b"G6 dual PID3 first commit durable");
+    send(1,b"WRITER WON");
+   },
+   b"WRITER COLD"=>{
+    demand(snapshot()!=BAD&&edit(NO_ACL,0,0,&[])==BAD);
+    write(b"G6 dual PID3 retained named write authorization verified cold");
+    send(1,b"WRITER COLD OK");
+   },
+   _=>exit(127),
+  }
+ }
+ #[cfg(feature="desktop-files")]
+ {
+  let (packet,n)=wait_from(1);
+  if &packet[8..n]==b"WRITER DENY"{
+   demand(edit(PATH,0,0,&[])==BAD&&handle(1,PATH,0,3)==BAD);
+   write(b"G6 dual PID2 remains read-only");
+   send(1,b"WRITER DENIED");
+  }else{exit(127);}
+ }
 }

@@ -1793,6 +1793,89 @@ pub fn selected_path_operation_authenticated(
     selected_path_operation_on_device(table,owner,action,path,target,offset,buffer,used,&mut disk)
 }
 
+/// Deliberately narrow root for the production Terminal delegated editor.
+#[cfg(any(test,feature="normal-desktop"))]
+pub(crate) fn terminal_edit_path_valid(path:&str)->bool{
+    let mut canonical=[0;24];
+    path.len()<=21 && path.starts_with("/shared/terminal/") &&
+        normalize_absolute(path,&mut canonical[..23])==Ok(path.len()) &&
+        canonical[..path.len()]==*path.as_bytes() &&
+        WriteGuard::allow_path(path).is_ok()
+}
+
+#[cfg(any(test,feature="normal-desktop"))]
+pub(crate) fn terminal_edit_on_device<D:BlockDevice>(
+    table:&mut FileHandles,pid:u32,path:&str,expected:u64,offset:u64,input:&[u8],disk:&mut D
+)->Result<u64,FsError>{
+    use crate::fs_permissions::Credentials;
+    if !matches!(pid,1|3)||!terminal_edit_path_valid(path)||table.selected_quarantined ||
+       (expected==0&&(!input.is_empty()||offset!=0))||
+       (expected!=0&&(input.is_empty()||input.len()>crate::hier_vfs::MAX_TRANSFER||
+        offset.checked_add(input.len() as u64).is_none_or(|end|end>MAX_FILE_BYTES as u64))){
+        return Err(FsError::InvalidName);
+    }
+    let receipt=table.selected_volume.ok_or(FsError::InvalidVolume)?;
+    // No exclusive descriptor is converted into a transaction. Keep the
+    // existing leases, and fail closed on any handle for the touched file.
+    if expected!=0&&table.entries.iter().any(|h|h.token!=0&&
+        (h.mode!=READ||h.pathname()==path)){
+        return Err(FsError::InvalidName);
+    }
+    // PID1 and PID3 both use this one-shot route without owning descriptors.
+    // Treat all extant FileHandles entries as foreign to the transaction.
+    let transaction=Identity{pid:0,generation:0};
+    let prior=table.entries;
+    let namespaces=selected_foreign_namespaces(table,transaction,&prior);
+    let result=(||{
+        let mut volume=crate::m1_partition::mount_partition_receipt_healthy(disk,receipt)
+            .map_err(|_|FsError::InvalidVolume)?;
+        // Even the broker must select an explicitly shared target here;
+        // its existing full-authority legacy ABI is unaffected.
+        volume.authorize_delegated_file(Credentials::kernel(1001,1001),path)?;
+        let generation=volume.generation();
+        if expected==0{return Ok(generation);}
+        if generation!=expected||
+           !selected_foreign_leases_current(table,transaction,&prior,&namespaces,generation)||
+           table.write_guard.preflight(path,input.len()).is_err(){
+            return Err(FsError::InvalidName);
+        }
+        let end=offset.checked_add(input.len() as u64).ok_or(FsError::TooLarge)?;
+        if end>volume.file_len(path)? as u64{return Err(FsError::TooLarge);}
+        let written=volume.write_at_durable(path,offset,input)?;
+        if written!=input.len()||
+           !selected_foreign_leases_current(table,transaction,&prior,&namespaces,generation){
+            return Err(FsError::InvalidVolume);
+        }
+        table.write_guard.completed(written);
+        let committed=volume.generation();
+        for h in &mut table.entries{
+            if h.token!=0{h.filesystem_generation=committed;}
+        }
+        Ok(committed)
+    })();
+    if matches!(result,Err(FsError::Io|FsError::InvalidVolume)){
+        table.selected_quarantined=true;table.entries.fill(Handle::EMPTY);
+    }
+    result
+}
+
+#[cfg(feature="normal-desktop")]
+pub(crate) fn terminal_selected_revision(table:&FileHandles)->Option<u64>{
+    (table.selected_volume.is_some()&&!table.selected_quarantined).then_some(table.volume_revision)
+}
+
+#[cfg(feature="normal-desktop")]
+pub(crate) fn terminal_edit_authenticated(
+    table:&mut FileHandles,pid:u32,path:&str,expected:u64,offset:u64,input:&[u8]
+)->Result<u64,FsError>{
+    if !matches!(pid,1|3)||!terminal_edit_path_valid(path)||table.selected_quarantined ||
+       table.selected_volume.is_none(){
+        return Err(FsError::InvalidName);
+    }
+    let mut disk=probe_selected_ata(table)?;
+    terminal_edit_on_device(table,pid,path,expected,offset,input,&mut disk)
+}
+
 pub fn selected_sync_on_device<D:BlockDevice>(table:&mut FileHandles,
     owner:Identity,disk:&mut D)->Result<(),FsError>{
     let guard=table.selected_operation_guard(owner)?;
@@ -3833,6 +3916,51 @@ mod r106_checked_partition_authenticated_file_api_tests{
   let mut bytes=[0;9];assert_eq!(operation_on_selected_volume(&mut table,2,guest,reader,0,"",&mut bytes,&mut device,receipt),Ok(9));
   assert_eq!(&bytes,b"persisted");
  }
+ #[test]fn scoped_terminal_edits_preserve_acl_quota_and_existing_leases(){
+  use crate::fs_permissions::Credentials;
+  const P:&str="/shared/terminal/n";
+  let (mut disk,receipt)=disk();
+  let mut table=FileHandles::new();
+  prepare_selected_volume_kernel(&mut table,&mut disk,receipt).unwrap();
+  let reader=table.bind_process(2).unwrap();
+  let mut device=OwnershipDisk{disk:&mut disk,flushes:0,fail_flush:false};
+  {
+   let mut volume=crate::m1_partition::mount_partition_receipt_healthy(&mut device,receipt).unwrap();
+   let root=Credentials::kernel(0,0);
+   volume.mkdir_as(root,"/shared/terminal",0o755).unwrap();
+   volume.create_as(root,P,b"abcdef",0o666).unwrap();
+  }
+  let before=(device.disk.writes,device.flushes);
+  assert_eq!(terminal_edit_on_device(&mut table,3,P,0,0,&[],&mut device),Err(FsError::InvalidName));
+  for (pid,path) in [(2,P),(4,P),(3,"/shared/readme"),(3,"/shared/terminal//n"),
+     (3,"/shared/terminal/../n"),(3,"/shared/terminal/.") ]{
+   assert_eq!(terminal_edit_on_device(&mut table,pid,path,0,0,&[],&mut OfflineDescriptorDevice),Err(FsError::InvalidName));
+  }
+  assert_eq!((device.disk.writes,device.flushes),before);
+  {
+   let mut volume=crate::m1_partition::mount_partition_receipt_healthy(&mut device,receipt).unwrap();
+   volume.set_named_user_as(Credentials::kernel(0,0),P,1001,Some(6)).unwrap();
+  }
+  let lease=operation_on_selected_volume(&mut table,1,reader,0,READ,P,&mut[],&mut device,receipt).unwrap();
+  let generation=terminal_edit_on_device(&mut table,3,P,0,0,&[],&mut device).unwrap();
+  let before=(device.disk.writes,device.flushes);
+  assert_eq!(terminal_edit_on_device(&mut table,3,P,generation,0,b"x",&mut device),Err(FsError::InvalidName));
+  assert_eq!((device.disk.writes,device.flushes),before);
+  assert_eq!(operation_on_selected_volume(&mut table,5,reader,lease,0,"",&mut[],&mut OfflineDescriptorDevice,receipt),Ok(0));
+  let unrelated=operation_on_selected_volume(&mut table,1,reader,0,READ,"/shared/note",&mut[],&mut device,receipt).unwrap();
+  assert_eq!(terminal_edit_on_device(&mut table,3,P,generation,1,b"ZZ",&mut device),Ok(generation+1));
+  let after=(device.disk.writes,device.flushes);
+  assert_eq!(after.1,before.1+2);
+  assert_eq!(terminal_edit_on_device(&mut table,1,P,generation,0,b"x",&mut device),Err(FsError::InvalidName));
+  assert_eq!(terminal_edit_on_device(&mut table,3,P,generation+1,6,b"x",&mut device),Err(FsError::TooLarge));
+  assert_eq!((device.disk.writes,device.flushes),after);
+  let mut out=[0;9];
+  assert_eq!(operation_on_selected_volume(&mut table,25,reader,unrelated,0,"",&mut out,&mut device,receipt),Ok(9));
+  assert_eq!(&out,b"persisted");
+  let mut volume=crate::m1_partition::mount_partition_receipt_healthy(&mut device,receipt).unwrap();
+  assert_eq!(volume.read(P,&mut out),Ok(6));assert_eq!(&out[..6],b"aZZdef");
+ }
+
  #[test]fn selected_named_user_decisions_survive_pid2_incarnation_rotation(){
   let (mut disk,receipt)=disk();let mut table=FileHandles::new();
   prepare_selected_volume_kernel(&mut table,&mut disk,receipt).unwrap();

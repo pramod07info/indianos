@@ -93,3 +93,22 @@ recovery, unchanged selected media, and a healthy fresh boot reading it
 back. These complement the established PID4 and ATA checks, but do not
 establish arbitrary overflow/stress coverage, ACPI on other chipsets,
 physical device qualification, or full G8 acceptance.
+
+### Bounded QEMU workload checks
+
+The mixed-device workload uses the normal production boot and an isolated
+QEMU PC with no NIC. It repeatedly switches Files and Terminal via PS/2
+mouse input, drives keyboard-delivered positioned ATA saves, verifies the
+committed generations and exact file bytes, then independently verifies
+a clean cold readback. The disposable GPT and unrelated records must not
+change.
+
+The trap-stack check takes read-only debugger observations during three
+ordinary Terminal saves in a fresh VM. It requires real ATA read and write
+entry points in supervisor mode on PID1's owned trap stack. Each sample
+must show at least 8 KiB of stack use and 16 KiB remaining, with guard
+pages absent; the original permissions and guard configuration are not
+modified. The same writes must commit and the final value must survive a
+cold boot. These are path-specific stack samples, not worst-case peak or
+kernel overflow containment results. Neither test changes full G8
+acceptance or substitutes for physical device or firmware qualification.

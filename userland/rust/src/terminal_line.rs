@@ -3,6 +3,8 @@
 //! validates every resulting request before its existing file syscall.
 pub const CAPACITY:usize=32;
 pub const MAX_NOTE:usize=20;
+// The native HierVfs path limit is 21 bytes including the leading slash.
+pub const DELEGATED_NAME_MAX:usize=21-b"/shared/terminal/".len();
 /// PID1 must apply current compositor focus even when an editor session is
 /// suspended. Keeping a line open grants no authority over another window's
 /// physical keyboard input. Enter starts editing only in the Terminal.
@@ -11,7 +13,7 @@ pub fn accepts_input(front:u32,editing:bool,key:u8)->bool{
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum Action{Changed,Read,List,Stat,Write{bytes:[u8;MAX_NOTE],len:usize},
- Filesystem(crate::terminal_fs::Command),Invalid,Leave}
+ Filesystem(crate::terminal_fs::Command),Delegated(crate::terminal_fs::Command),Invalid,Leave}
 pub struct Line{bytes:[u8;CAPACITY],len:usize,overflow:bool}
 impl Line{
  pub const fn new()->Self{Self{bytes:[0;CAPACITY],len:0,overflow:false}}
@@ -36,6 +38,11 @@ impl Line{
       if data.is_empty()||data.len()>MAX_NOTE{Action::Invalid}else{
        let mut bytes=[0;MAX_NOTE];bytes[..data.len()].copy_from_slice(data);
        Action::Write{bytes,len:data.len()}
+      }
+     }else if let Some(tail)=self.bytes[..self.len].strip_prefix(b"edit "){
+      match crate::terminal_fs::parse_patch(tail){
+       Some(command @ crate::terminal_fs::Command::Patch{name,..}) if name.as_bytes().len()<=DELEGATED_NAME_MAX=>Action::Delegated(command),
+       _=>Action::Invalid,
       }
      }else if let Some(command)=crate::terminal_fs::parse(&self.bytes[..self.len]){
       Action::Filesystem(command)

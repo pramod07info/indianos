@@ -147,6 +147,22 @@ describe it as full G6 acceptance or as release hardware qualification.
 G8 remains blocked until its own evidence is present; this decision does
 not change its scope or the [parent tracker](https://github.com/pramod07info/indianos/issues/616).
 
+### Additional G6 software evidence: two independent desktop writers
+
+The earlier scoped decision and its six mandatory verifiers are unchanged.
+For the independent-writer follow-up, verify the named G6 independent live
+writer collect/verify steps and their same-job exact-revision artifact on
+merged main. The bounded QEMU fixture uses the production storage service,
+normal PID1/PID3 identities and the same narrow Terminal editor as the
+unflagged desktop. The fixture coordinates both conflict orders via
+userspace and does not add kernel write permissions. Require stale ticket
+denial, fresh retry, denial of unstaged paths, unchanged PID2 read authority,
+and exact durable cold readback. The Terminal can edit only an existing
+file with an explicit named grant under `/shared/terminal/`. This demonstrates
+two independently authorized processes through the serialized single-CPU
+service, not simultaneous SMP writes or physical power-loss recovery.
+It cannot by itself change the M1 gate count.
+
 Prior verified baseline under PR #827: G1 accepted at
 `42dc173421fd5e1d2ab0fbd1c2f3b0f77c262d44` (6/13, 46.15%),
 [normal desktop QEMU](https://github.com/pramod07info/indianos/actions/runs/46151671023/job/140999439531).

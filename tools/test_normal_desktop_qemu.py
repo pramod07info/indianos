@@ -562,7 +562,7 @@ def verify_uart_ignored(before: tuple[int, int, bytes], after: tuple[int, int, b
 
 def spawn(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, name: str,
           debugger: bool = False, *, write_fault: Path | None = None,
-          disk_backend: str | None = None):
+          disk_backend: str | None = None, no_network: bool = False):
     if write_fault is not None and disk_backend is not None:
         raise ValueError("choose one fault backend")
     # AF_UNIX paths include the whole checkout/artifact prefix. GitHub's
@@ -579,6 +579,8 @@ def spawn(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, name: str,
                "-drive", f"if=pflash,format=raw,readonly=on,file={ovmf}",
                "-cdrom", str(iso),
                "-drive", f"if=ide,index=0,media=disk,format=raw,file={image}"]
+    if no_network:
+        command.extend(["-nic", "none"])
     if debugger:
         command.extend(["-gdb", f"unix:{debugger_path},server=on,wait=off"])
     process = None

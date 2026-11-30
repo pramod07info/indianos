@@ -534,6 +534,16 @@ impl<D:BlockDevice> DurableFs<D>{
         let entry=self.meta.entries[self.find(name).ok_or(FsError::NotFound)?];
         Ok(entry.named_users.allows(entry.permissions,credentials,access))
     }
+    /// A delegated writer requires an actual named record, not mode fallback.
+    pub(crate) fn explicitly_granted_path(&mut self,path:&str,credentials:Credentials,access:u16)
+        ->Result<bool,FsError>{
+        self.check_heads()?;
+        let name=canonical_path(path)?;
+        let entry=self.meta.entries[self.find(name).ok_or(FsError::NotFound)?];
+        Ok(credentials.uid()!=0 && credentials.uid()!=entry.permissions.owner &&
+           entry.named_users.entries().iter().any(|(uid,_)|*uid==credentials.uid()) &&
+           entry.named_users.allows(entry.permissions,credentials,access))
+    }
     pub(crate) fn set_named_user_path(&mut self,path:&str,credentials:Credentials,
         uid:u16,rights:Option<u16>)->Result<(),FsError>{
         self.check_heads()?;let name=canonical_path(path)?;
