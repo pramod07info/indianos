@@ -63,3 +63,33 @@ and lengths that must fail before hardware or queue consumption.
 These tests were added without local execution at the user's request. Passing
 host tests alone would not establish working boot, flush durability, page-fault
 containment or hardware support; GitHub/QEMU acceptance remains required.
+
+## G8: guest power operations on the supported QEMU profile
+
+On the normal desktop, **Shift+R** requests a machine restart and **Shift+S**
+requests power-off when a Terminal editor is not consuming the keyboard.
+The old **q** session stop remains unchanged and enters read-only recovery.
+Syscall 38 operation 1 uses selectors 0 (session only), 1 (restart), or
+2 (power-off). PID1 authentication, readiness, selected-volume sync, the mutation
+fence, and clean retirement/reclamation still precede every actual transition.
+Unqualified platforms refuse the two new operations without arming shutdown.
+If the transition returns, the stopped session does not regain write access.
+
+Early in boot, revision-6 Limine supplies an already-virtual RSDP. Firmware
+discovery validates full table ranges in ACPI-specific memory, reuses the
+checksummed ACPI decoders, and keeps no firmware pointers. We admit the
+bounded QEMU TCG pc/i440FX/PIIX4 profile only. Restart uses validated reset
+information or the known PIIX legacy i8042 pulse; power-off uses the verified
+static S5 package and the fixed PM1 control port. This is not a general AML
+interpreter, MMIO power implementation, or physical platform qualification.
+
+The normal desktop job retains serial and QMP evidence for a guest RESET,
+a fresh boot and exact file readback from the same disposable disk, and a
+guest SHUTDOWN after clean retirement. Host reset, reset-to-shutdown
+conversion, panic and a bare STOP cannot count. Separate retained QEMU
+fixtures use the existing deliberate service-fault mechanism for PID1,
+PID2 and PID3 before readiness; each verifies one bounded retry, read-only
+recovery, unchanged selected media, and a healthy fresh boot reading it
+back. These complement the established PID4 and ATA checks, but do not
+establish arbitrary overflow/stress coverage, ACPI on other chipsets,
+physical device qualification, or full G8 acceptance.

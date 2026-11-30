@@ -177,6 +177,19 @@ pub extern "C" fn kmain()->!{
     }
     need(unsafe{boot_validate()},b"IndianOS: FATAL boot information invalid\n\0");
     log(b"IndianOS: boot information validated\n\0");
+    #[cfg(feature="normal-desktop")]
+    let desktop_firmware=crate::boot::discover_desktop_firmware();
+    #[cfg(feature="normal-desktop")]
+    log(if desktop_firmware.is_some(){
+        b"IndianOS G8: ACPI firmware tables validated\n\0"
+    }else{
+        b"IndianOS G8: ACPI firmware unavailable; power control disabled\n\0"
+    });
+
+    #[cfg(all(feature="normal-desktop",target_arch="x86_64",target_os="none"))]
+    let desktop_power=crate::desktop_firmware::enable(desktop_firmware);
+    #[cfg(all(feature="normal-desktop",target_arch="x86_64",target_os="none"))]
+    if desktop_power.is_some(){log(b"IndianOS G8: bounded QEMU power control available\n\0");}
     #[cfg(all(feature="limine-requests",target_arch="x86_64",target_os="none"))]
     {
         // R125 real bootloader MP handoff. The second QEMU virtual CPU is
@@ -804,6 +817,24 @@ pub extern "C" fn kmain()->!{
             log(b"IndianOS normal desktop: restarting retired service session\n\0");
         }
         log(b"IndianOS normal desktop: services stopped and resources reclaimed\n\0");
+        #[cfg(all(target_arch="x86_64",target_os="none"))]
+        if let Some(firmware)=desktop_power{
+            use crate::desktop_firmware::PowerAction;
+            let action=crate::user_runtime::take_desktop_power_action();
+            if action!=PowerAction::SessionOnly{
+                log(match action{
+                    PowerAction::Restart=>b"IndianOS G8: guest firmware restart requested\n\0",
+                    PowerAction::PowerOff=>b"IndianOS G8: guest firmware power-off requested\n\0",
+                    PowerAction::SessionOnly=>unreachable!(),
+                });
+                crate::desktop_firmware::transition(firmware,action);
+                // An I/O instruction can retire just before the emulator
+                // handles its queued transition; avoid a spurious fallback.
+                for _ in 0..65536{core::hint::spin_loop();}
+                log(b"IndianOS G8: firmware returned; entering read-only recovery\n\0");
+            }
+        }
+
         recover_init(b"IndianOS recovery: reason=desktop-session-stopped\n\0")
     }
 

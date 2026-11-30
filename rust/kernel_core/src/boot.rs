@@ -161,6 +161,51 @@ pub(crate) fn direct_map_frame(offset:u64,physical:u64)->Option<*mut u8>{
     Some(address as *mut u8)
 }
 
+#[cfg(feature="normal-desktop")]
+#[repr(C)]
+struct RsdpResponse { revision:u64, address:u64 }
+
+/// ACPI tables may live in reclaimable, NVS, or mapped reserved memory.
+/// Require the whole object in one eligible region. Do not admit generic
+/// usable/bootloader memory or relax the runtime physical-frame policy.
+#[cfg(feature="normal-desktop")]
+fn acpi_span_in_map(map:&MemoryMap,count:u64,start:u64,len:u64)->bool{
+    let Some(end)=start.checked_add(len)else{return false;};
+    if start==0||len==0{return false;}
+    let mut owner=false;
+    for i in 0..count{
+        let Some(r)=validated_region_at(map,i)else{return false;};
+        let Some(limit)=r.base.checked_add(r.length)else{return false;};
+        if start<limit&&r.base<end{
+            if owner||start<r.base||end>limit||!matches!(r.kind,2|3|8){return false;}
+            owner=true;
+        }
+    }
+    owner
+}
+
+#[cfg(feature="normal-desktop")]
+pub(crate) fn discover_desktop_firmware()->Option<crate::desktop_firmware::Firmware>{
+    // Only kmain calls this while the original boot map still owns these
+    // ranges. The mapper never returns borrowed firmware data to runtime.
+    let rsdp=unsafe{limine_response(crate::limine_requests::rsdp_response().cast::<RsdpResponse>())}?;
+    if rsdp.revision!=0{return None;}
+    let map=unsafe{memory_map()}?;
+    let count=validated_map_count(map)?;
+    let offset=unsafe{limine_response(boot_limine_hhdm())}?.offset;
+    if !hhdm_offset_sane(offset){return None;}
+    let physical=rsdp.address.checked_sub(offset)?;
+    crate::desktop_firmware::discover(physical,|start,len|{
+        if !acpi_span_in_map(map,count,start,len as u64){return None;}
+        let virtual_address=start.checked_add(offset)?;
+        let base=usize::try_from(virtual_address).ok()?;
+        if !buffer_span_ok(base,len as u64,1){return None;}
+        // Limine revision 6 guarantees the immutable pre-reclamation
+        // firmware region is mapped in the HHDM; the checks bound the slice.
+        Some(unsafe{core::slice::from_raw_parts(base as *const u8,len)})
+    })
+}
+
 /// Every usable physical span must fit within the chosen direct-map
 /// high-half range. This is an arithmetic preflight, not proof of PTE mapping.
 fn usable_ram_page_aligned(region:&Region)->bool {

@@ -69,8 +69,8 @@ def command(qemu, iso, ovmf, disk, optical, case):
     return run
 
 
-def boot(run, log, outcome):
-    end_marker = READY.encode() if outcome == ATA else READ_ONLY
+def capture_serial(run, log, end_marker):
+    """Retain an actual QEMU boot's bounded serial evidence without a monitor."""
     output = bytearray()
     proc = subprocess.Popen(run, stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0)
@@ -100,7 +100,12 @@ def boot(run, log, outcome):
             tail, _ = proc.communicate(timeout=5)
         output.extend(tail)
         log.write_bytes(output)
-    verify_serial(bytes(output), outcome)
+    return bytes(output)
+
+
+def boot(run, log, outcome):
+    outcome_marker = READY.encode() if outcome == ATA else READ_ONLY
+    verify_serial(capture_serial(run, log, outcome_marker), outcome)
 
 
 def digest(raw):

@@ -184,7 +184,12 @@ pub unsafe extern "C" fn indianos_syscall_validate(
         #[cfg(all(feature="test-r029-frame-server",not(feature="normal-desktop")))]
         23 => (1..=2).contains(&request.arg0) && request.arg1==0, // FRAME_PRESENT
         #[cfg(feature="normal-desktop")]
-        38 => (request.arg0<=1 && request.arg1==0)||(request.arg0==2&&request.arg1!=0), // PID1 lifecycle; authority checked at trap
+        38 => match request.arg0 {
+            0 => request.arg1==0,
+            1 => crate::desktop_firmware::PowerAction::from_selector(request.arg1).is_some(),
+            2 => request.arg1!=0,
+            _ => false,
+        }, // lifecycle; authority checked at trap
         #[cfg(feature="normal-desktop")]
         39 => request.arg1==64 && user_range(plan,request.arg0,64,false), // app pixel transaction
         #[cfg(any(feature="test-r031-vfs",feature="normal-desktop"))]
@@ -367,6 +372,9 @@ mod tests {
         assert!(!check(37,1,plan.guard_begin));
         assert!(check(38,0,0));
         assert!(check(38,1,0));
+        assert!(check(38,1,1));
+        assert!(check(38,1,2));
+        assert!(!check(38,1,3));
         assert!(!check(38,2,0));
         assert!(!check(38,0,1));
         assert!(!check(38,1,u64::MAX));
