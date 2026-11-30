@@ -183,11 +183,14 @@ jobs:
             
             // Common evidence includes the exact-revision normal Desktop
             // QEMU job and same-job artifact, not a generic green workflow.
-            // Each unresolved later gate has a distinct fail-closed exit.
-            const gateHold={
-              G6:"Complete full concurrent-writer, per-user and flush-order qualification, plus required physical cache-loss evidence; emulated publication cuts alone are insufficient.",
-              G8:"Supply exact-revision selected physical-device/firmware and safe shutdown/restart evidence alongside QEMU recovery and negative security tests."
-            };
+            const g6Steps=[
+              "Verify G6 partial ATA flush-failure evidence",
+              "Verify G6 partial live scoped writer and reader lease evidence",
+              "Verify G6 live per-user ACL persistence across cold reboot",
+              "Verify G6 partial publication-order failure evidence",
+              "Verify G6 partial torn-sector recovery evidence",
+              "Verify G6 partial silent ATA write-loss and stale-read evidence"
+            ];
             const gateSteps={
               G2:"Verify G2 retained partition recovery and reboot receipts",
               G3:"Verify G3 retained normal boot and repeated unready recovery receipts",
@@ -210,12 +213,19 @@ jobs:
                 const complete=ready && g7Prior && (gate==="G1" || proof[gate]===true && (gate!=="G4" || proof.M2===true));
                 rows.push([gate,complete?(countable?"ACCEPTED":"CANDIDATE PASS"):"NOT VERIFIED",detail]);
               }
-              for(const [gate,detail] of Object.entries(gateHold))
-                rows.push([gate,"BLOCKED",detail]);
-              const count=5+rows.filter(row=>row[1]==="ACCEPTED").length;
-              const summary=countable
-                ? "M1 verified at this revision: "+count+"/13 ("+(count*100/13).toFixed(2)+"%)."
-                : "No new M1 acceptance decision for this revision. This is not a rollback of a prior verified milestone.";
+              const g6Ready=ready && ["G2","G3","G4","G5","G7","M2","G6"].every(gate=>proof[gate]===true);
+              const g6Deferred=countable && g6Ready;
+              rows.push(["G6",g6Ready?(countable?"ACCEPTED WITH DEFERRALS":"CANDIDATE PASS WITH DEFERRALS"):"NOT VERIFIED",
+                "Selected one-writer desktop storage, live per-user ACLs, ordering, and simulated ATA fault evidence only. Deferred and unverified: physical power-loss recovery (#851) and independent live writers (#853)."]);
+              rows.push(["G8","BLOCKED","Supply exact-revision selected physical-device/firmware and safe shutdown/restart evidence alongside QEMU recovery and negative security tests."]);
+              const fullyQualified=5+rows.filter(row=>row[1]==="ACCEPTED").length;
+              const scopedCount=fullyQualified+Number(g6Deferred);
+              const fraction=n=>n+"/13 ("+(n*100/13).toFixed(2)+"%)";
+              const summary=!countable
+                ? "No new M1 acceptance decision for this revision. This is not a rollback of a prior verified milestone."
+                : g6Deferred
+                  ? "M1 scoped acceptance: "+fraction(scopedCount)+" including G6 with deferrals. Fully qualified: "+fraction(fullyQualified)+"."
+                  : "M1 verified at this revision: "+fraction(fullyQualified)+".";
               return {rows,summary};
             }
 
@@ -231,6 +241,25 @@ jobs:
               assert.match(decideGates({},true,g5ready).summary,/10\/13 .*76\.92%/);
               const g7ready={...g5ready,G7:true};
               assert.match(decideGates({},true,g7ready).summary,/11\/13 .*84\.62%/);
+              const g6ready={...g7ready,G6:true};
+              const g6Result=(subject,ready,proof)=>decideGates(subject,ready,proof).rows.find(r=>r[0]==="G6")[1];
+              assert.match(decideGates({},true,g6ready).summary,/12\/13 \(92\.31%\).*Fully qualified: 11\/13 \(84\.62%\)/);
+              assert.equal(g6Result({},true,g6ready),"ACCEPTED WITH DEFERRALS");
+              assert.equal(g6Result({number:1},true,g6ready),"CANDIDATE PASS WITH DEFERRALS");
+              assert.doesNotMatch(decideGates({number:1},true,g6ready).summary,/12\/13/);
+              assert.equal(g6Result({},false,g6ready),"NOT VERIFIED");
+              for(const gate of ["G2","G3","G4","G5","G7","M2","G6"])
+                assert.equal(g6Result({},true,{...g6ready,[gate]:false}),"NOT VERIFIED");
+              const g6Job={name:"normal-desktop-qemu",status:"completed",conclusion:"success",
+                steps:g6Steps.map(name=>({name,status:"completed",conclusion:"success"}))};
+              assert.equal(verifyJob([g6Job],g6Job.name,g6Steps),true);
+              for(const step of g6Steps){
+                assert.equal(verifyJob([{...g6Job,steps:g6Job.steps.filter(s=>s.name!==step)}],g6Job.name,g6Steps),false);
+                for(const conclusion of ["skipped","failure"]){
+                  const bad=g6Job.steps.map(s=>s.name===step?{...s,conclusion}:s);
+                  assert.equal(verifyJob([{...g6Job,steps:bad}],g6Job.name,g6Steps),false);
+                }
+              }
               for(const [subject,common,proof,expected] of [
                 [{},true,g5ready,"NOT VERIFIED"],
                 [{},true,{...g7ready,G7:false},"NOT VERIFIED"],
@@ -265,7 +294,7 @@ jobs:
                 const decision=decideGates(subject,ready,{G2:true,G3:true});
                 assert.equal(decision.rows.length,8);
                 assert.ok(decision.rows.every(r=>r[1]!=="ACCEPTED"));
-                assert.deepEqual(decision.rows.filter(r=>r[1]==="BLOCKED").map(r=>r[0]),["G6","G8"]);
+                assert.deepEqual(decision.rows.filter(r=>r[1]==="BLOCKED").map(r=>r[0]),["G8"]);
                 assert.equal(decision.rows.find(r=>r[0]==="G5")[1],"NOT VERIFIED");
               }
               const sha="a".repeat(40),full="owner/repo",path=".github/workflows/test.yml";
@@ -382,7 +411,7 @@ jobs:
                 if(!files.some(f=>/^(docs\/M1_(TASK_REGISTRY|GATES_6_7|GATES_8_10|G1_G8_AUTOMATED_ACCEPTANCE)|rust\/kernel_core\/src\/(m1_|user_runtime|user_image|hier_vfs|fs_handles|durablefs|ata_pio|block)|userland\/rust\/|tools\/test_normal_desktop_qemu\.py|tests\/test_normal_desktop_acceptance\.py)/.test(f.filename)))continue;
                 subjects.push({label:"PR #"+pr.number,sha:pr.head.sha,branch:pr.head.ref,events:["pull_request","workflow_dispatch"],number:pr.number});
               }
-              await core.summary.addHeading("M1 G1–G8 automated acceptance").addRaw("Each gate requires its own automated evidence on main. PR results are candidates only. Missing required coverage stays blocked; this report does not change GitHub merge rules or edit the milestone ledger.").write();
+              await core.summary.addHeading("M1 G1–G8 automated acceptance").addRaw("Each gate requires its own automated evidence on main. PR results are candidates only. G6 deferrals are not verified coverage; this report does not change GitHub merge rules or edit the milestone ledger.").write();
               for(const s of subjects){
                 const runs=await github.paginate(github.rest.actions.listWorkflowRunsForRepo,{owner,repo,head_sha:s.sha,per_page:100});
                 const rows=[[{data:"Required evidence",header:true},{data:"Result",header:true}]];
@@ -405,6 +434,7 @@ jobs:
                         detail+="; artifact "+artifact.id;
                         for(const [gate,step] of Object.entries(gateSteps))
                           proof[gate]=verifyJob(jobs,"normal-desktop-qemu",[step]);
+                        proof.G6=verifyJob(jobs,"normal-desktop-qemu",g6Steps);
                       }
                     }
                   }

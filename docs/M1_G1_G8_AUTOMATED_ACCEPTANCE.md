@@ -5,8 +5,9 @@ This is the active milestone-acceptance procedure for issue #616 positions
 decision method, not the behavior required for each gate. Older packets,
 checklists and registry notes are historical where they prescribe a separate
 gate reviewer, recording session, manual checkbox or sign-off. The five
-foundation gates, all substantive requirements, GitHub branch protection
-and required pull-request checks are unchanged. No physical disk is written
+foundation gates, GitHub branch protection and required pull-request checks
+are unchanged. The G6 scoped exception below does not remove either deferred
+requirement from full qualification. No physical disk is written
 for this test-based policy.
 
 ## Decision and reporting
@@ -35,7 +36,7 @@ manually set acceptance checkbox is required.
 | G3 | Production four-service desktop, per-role negatives, missing/invalid media, live restart, bounded retirement and shutdown exhaustion | Require two independent unready-compositor boots with the unchanged deadlines, plus the named G3 receipt step. A failure in either boot prevents G3 acceptance, and existing diagnostics are retained. The second boot is a separate CI assessment, not a retry-to-green. This qualifies the case but does not assert a root cause for the historical timing failure. |
 | G4 | Existing full-frame QEMU and PID4-only recovery in PR #816 | Require the G4 retained-evidence step and exact-revision M2 non-regression on top of the common workflows. The same QEMU job must retain four distinct process roots, PID1/PID4 authority-denial receipts, guarded app surfaces, complete frames, fresh client-preserving recovery and all three strict fallback cases. |
 | G5 | Existing PS/2 keyboard, pointer, focus/capture and physical-input desktop oracles | Require the separate G5 live PS/2 verification step: normal keyboard/mouse IRQ ingress, physical focus and capture, recovery from an emulated i8042 AUX overflow and keyboard overrun, quarantine of stale input, and fresh visible Files and Terminal effects. UART injection and host tests alone cannot count. No physical machine is required for this gate. |
-| G6 | Existing COW publication cuts, identity checks, live leases and file-lock regressions | Block until scoped concurrent-writer, per-user and flush-order qualification is complete and the required physical cache-loss evidence is available. Ordinary reboot or a simulated publication cut cannot substitute for required physical proof. |
+| G6 | Selected-volume one-writer durable COW, live ACLs, file locks and storage-fault oracles | For scoped M1 acceptance, require all six named G6 verifiers, existing exact-main checks, G2–G5/G7, M2 and the same-job artifact. Physical loss and independent live writers remain unverified follow-ups. |
 | G7 | Existing native descriptor and read-lease tests plus process-specific denials | Require the named G7 native-file receipt: PID1 directly creates, edits, fsyncs and renames; independent PID2 directly reads exact bytes and is denied write, create, rename and private-file access. A second cold QEMU boot of the same selected GPT image proves exact readback and absence of the old path. Broker-only or host-only paths cannot count. PID2 remains read-only; this does not qualify multiple writers or SMP. |
 | G8 | Existing emulator driver, shutdown, recovery and negative security coverage | Block until exact-revision selected physical device and firmware qualification, safe shutdown/restart and remaining negative test exits are demonstrated. Emulator drivers do not prove physical devices. |
 
@@ -94,7 +95,7 @@ verify exact final data on a new QEMU boot of the same selected disk, and
 the cold verification must leave the image byte-for-byte unchanged. This
 extends the scoped test from host to live QEMU without granting additional
 writer privileges. It does not prove independent multi-writer/SMP
-operation or physical cache loss, and does not change G6's blocked status.
+operation or physical cache loss; neither is established by scoped acceptance.
 
 The host COW regression also covers two independently authorized VFS
 credentials on ordered snapshots of one in-memory block device. In either
@@ -128,11 +129,23 @@ new valid state, with acknowledged writes retained and the rest of the disk
 unchanged. Do not generate a physical acceptance result from emulator logs,
 an ordinary restart, or a procedure that has not been run.
 
-G6 and G8 already use this policy but are deliberately reported as BLOCKED
-until their dedicated receipts are implemented: do not replace their missing evidence with a generic
-green workflow or a sign-off. Integrate each completed gate's automated
-receipt into the existing report, without creating a second ledger or
-weakening the original [gate scope](https://github.com/pramod07info/indianos/issues/616).
+### G6 scoped M1 acceptance decision (29 Nov 2026)
+
+G6 may count as **accepted with deferrals** only on merged main when the
+existing prerequisites and all six dedicated verifier steps pass in the same
+exact-revision normal-desktop QEMU evidence job: ATA flush failures, live
+writer/read lease, live ACL cold persistence, publication ordering, torn
+sectors, and silent write loss/stale reads. Required common evidence, G2–G5,
+G7 and M2 must pass on that revision; PR-head evidence is a candidate only.
+
+This decision qualifies the shipped one-writer scope. It does not qualify
+[physical power-loss recovery](https://github.com/pramod07info/indianos/issues/851)
+or [independent live desktop writers](https://github.com/pramod07info/indianos/issues/853).
+Keep both follow-ups open. Report **12/13 (92.31%) scoped** and
+**11/13 (84.62%) fully qualified** when this scoped revision passes. Do not
+describe it as full G6 acceptance or as release hardware qualification.
+G8 remains blocked until its own evidence is present; this decision does
+not change its scope or the [parent tracker](https://github.com/pramod07info/indianos/issues/616).
 
 Prior verified baseline under PR #827: G1 accepted at
 `42dc173421fd5e1d2ab0fbd1c2f3b0f77c262d44` (6/13, 46.15%),

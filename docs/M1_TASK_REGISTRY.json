@@ -307,8 +307,9 @@
     {
       "id": "G6",
       "title": "Crash-safe persistent VFS and isolation",
-      "status": "audit_required",
-      "acceptance_mode": "test-based; mandatory evidence incomplete; see gate policy and exact-main report",
+      "status": "automated_acceptance",
+      "acceptance_mode": "scoped test-based; count only as accepted with deferrals after exact-main evidence passes",
+      "deferred_issues": [851, 853],
       "source_paths": [
         "rust/kernel_core/src/hier_vfs.rs",
         "rust/kernel_core/src/durablefs.rs"
