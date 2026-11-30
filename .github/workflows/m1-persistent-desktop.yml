@@ -8,6 +8,7 @@ on:
       - "docs/M1_GATES_6_7_ACCEPTANCE.md"
       - "docs/M1_GATES_8_10_ACCEPTANCE.md"
       - ".github/workflows/agent-independent-reviewer.yml"
+      - ".github/workflows/m1-reliability-integration.yml"
       - "tools/test_normal_desktop_qemu.py"
       - "tests/test_normal_desktop_acceptance.py"
       # Exact-revision acceptance also needs this run for storage fixture changes.
@@ -46,6 +47,7 @@ on:
       - "docs/M1_GATES_6_7_ACCEPTANCE.md"
       - "docs/M1_GATES_8_10_ACCEPTANCE.md"
       - ".github/workflows/agent-independent-reviewer.yml"
+      - ".github/workflows/m1-reliability-integration.yml"
       - "tools/test_normal_desktop_qemu.py"
       - "tests/test_normal_desktop_acceptance.py"
       # Exact-revision acceptance also needs this run for storage fixture changes.
