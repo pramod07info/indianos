@@ -142,17 +142,27 @@ impl Manager{
      masks.iter().any(|m|*m==0||(*m>>m.trailing_zeros())!=255)||
      masks[0]&masks[1]!=0||masks[0]&masks[2]!=0||masks[1]&masks[2]!=0{return None;}
   let color=|r:u32,g:u32,b:u32|(masks[0]/255)*r|(masks[1]/255)*g|(masks[2]/255)*b;
-  let bg=color(16,28,55);let top=color(12,20,43);let bar=color(22,41,75);
-  let title=color(15,110,136);let unfocused=color(75,88,117);
-  let light=color(236,245,248);let dark=color(31,50,73);let panel=color(205,223,231);
+  // Crystal Light: opaque pearl chrome over a cool lavender wash.
+  // Interpolate once per scanline, with no blur or framebuffer reads.
+  let blend=|a:u32,b:u32|{
+   let span=u32::from(height.saturating_sub(1).max(1));
+   (a*(span-u32::from(y))+b*u32::from(y))/span
+  };
+  let bg=color(blend(219,246),blend(231,233),blend(252,248));
+  let pearl=color(247,249,255);let dock=color(236,241,253);
+  let title=color(215,224,255);let unfocused=color(232,237,248);
+  let line=color(155,171,204);let shadow=color(176,186,218);
+  let ink=color(38,53,80);let violet=color(83,65,145);
+  let light=color(247,250,255);let dark=color(31,50,73);let panel=color(228,236,251);
   let white=color(255,255,255);let accent=color(247,159,60);
   pixels.fill(bg);
   let h=i32::from(height);
   {
    let mut r=SceneRow{y:i32::from(y),pixels};
-   r.fill(0,0,i32::from(width),48,top);r.text(20,18,b"INDIANOS DESKTOP",white);
-   r.fill(0,h-42,i32::from(width),42,bar);r.fill(20,h-34,90,25,title);
-   r.text(30,h-29,b"APPS",white);
+   r.fill(0,0,i32::from(width),48,pearl);r.fill(0,47,i32::from(width),1,line);
+   r.text(20,18,b"INDIANOS DESKTOP",ink);
+   r.fill(0,h-42,i32::from(width),42,dock);r.fill(0,h-42,i32::from(width),1,line);
+   r.fill(20,h-34,90,25,violet);r.text(30,h-29,b"APPS",white);
   }
   let front=usize::from(self.frame.front-1);
   for slot in [1-front,front]{
@@ -160,10 +170,13 @@ impl Manager{
    let (x,wy,ww,wh)=(i32::from(w.x),i32::from(w.y),i32::from(w.width),i32::from(w.height));
    {
     let mut r=SceneRow{y:i32::from(y),pixels};
-    r.fill(x-2,wy-2,ww+4,wh+4,dark);r.fill(x,wy,ww,wh,light);
+    r.fill(x,wy,ww,wh,light);
     r.fill(x,wy,ww,35,if slot==front{title}else{unfocused});
-    r.fill(x+ww-30,wy+8,18,18,accent);
-    r.text(x+18,wy+11,if slot==0{b"FILES"}else{b"TERMINAL"},white);
+    r.fill(x,wy,ww,2,white);r.fill(x,wy+34,ww,1,line);
+    // Keep depth cues inside the window bounds; client occlusion is unchanged.
+    r.fill(x,wy+wh-2,ww,2,shadow);
+    r.fill(x+ww-30,wy+8,18,18,if slot==front{violet}else{line});
+    r.text(x+18,wy+11,if slot==0{b"FILES"}else{b"TERMINAL"},ink);
     if slot==0{
      r.fill(x+10,wy+48,ww-20,32,panel);r.text(x+18,wy+57,b"HOME / FILES",dark);
      for (row,label) in [b"DOCUMENTS".as_slice(),b"DOWNLOADS",b"INDIANOS"].iter().enumerate(){
@@ -179,12 +192,13 @@ impl Manager{
   }
   let mut r=SceneRow{y:i32::from(y),pixels};
   if self.frame.launcher{
-   r.fill(20,h-225,340,183,top);r.fill(26,h-215,328,30,title);
-   r.text(36,h-207,b"APPLICATIONS",white);r.text(42,h-168,b"1  FILE MANAGER",white);
-   r.text(42,h-132,b"2  TERMINAL",white);r.text(42,h-95,b"FOCUS  MOVE  MINIMIZE",white);
+   r.fill(20,h-225,340,183,line);r.fill(21,h-224,338,181,pearl);
+   r.fill(26,h-215,328,30,title);
+   r.text(36,h-207,b"APPLICATIONS",ink);r.text(42,h-168,b"1  FILE MANAGER",ink);
+   r.text(42,h-132,b"2  TERMINAL",ink);r.text(42,h-95,b"FOCUS  MOVE  MINIMIZE",ink);
   }
   let (px,py)=(i32::from(self.frame.pointer_x),i32::from(self.frame.pointer_y));
-  r.fill(px-1,py-10,3,21,accent);r.fill(px-10,py-1,21,3,accent);r.fill(px-1,py-1,3,3,white);
+  r.fill(px-1,py-10,3,21,violet);r.fill(px-10,py-1,21,3,accent);r.fill(px-1,py-1,3,3,white);
   Some(())
  }
 }

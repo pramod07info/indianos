@@ -18,6 +18,21 @@ finally:
 
 
 class NormalDesktopControls(unittest.TestCase):
+    def test_crystal_light_chrome_rejects_stale_or_wrong_pixels(self):
+        width, height = 80, 60
+        pixels = bytearray(width * height * 3)
+        for y, rgb in ((4, b"\xf7\xf9\xff"), (47, b"\x9b\xab\xcc"), (52, b"\xec\xf1\xfd")):
+            offset = (y * width + width - 6) * 3
+            pixels[offset:offset + 3] = rgb
+        harness.verify_crystal_light((width, height, bytes(pixels)))
+        for y in (4, 47, 52):
+            wrong = pixels.copy()
+            wrong[(y * width + width - 6) * 3] ^= 1
+            with self.subTest(row=y), self.assertRaises(AssertionError):
+                harness.verify_crystal_light((width, height, bytes(wrong)))
+        with self.assertRaises(AssertionError):
+            harness.verify_crystal_light((4, 2, bytes(24)))
+
     def test_g5_i8042_status_is_a_unique_byte_read(self):
         self.assertEqual(harness.i8042_status("echo\r\nportb[0x0064] = 0x21\r\n(qemu) "), 0x21)
         for malformed in ("", "portb[0x0060] = 0x21\n", "portb[0x0064] = 0x221\n",

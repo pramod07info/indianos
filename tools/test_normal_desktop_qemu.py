@@ -21,7 +21,7 @@ import tempfile
 import time
 import zlib
 
-from test_r029_desktop_qemu import QemuSession, open_monitor, check_two_windows, differences
+from test_r029_desktop_qemu import QemuSession, open_monitor, check_two_windows, color_at, differences
 from test_boot_recovery_qemu import checked_run
 from test_r031_files_gui_qemu import physical_key, PHYSICAL
 from test_m1_terminal_persistence_qemu import (
@@ -632,6 +632,18 @@ def close(process, sock, session: QemuSession, output: Path) -> None:
         session.socket_directory.cleanup()
 
 
+def verify_crystal_light(frame: tuple[int, int, bytes]) -> None:
+    if frame[0] < 6 or frame[1] < 56:
+        raise AssertionError("desktop screenshot too small for Crystal Light verification")
+    # Read representative non-text pixels from the actual PID4 desktop.
+    width, height, _ = frame
+    for y, rgb in ((4, (247, 249, 255)), (47, (155, 171, 204)),
+                   (height - 8, (236, 241, 253))):
+        actual = color_at(frame, width - 6, y)
+        if actual != bytes(rgb):
+            raise AssertionError(f"Crystal Light chrome mismatch at row {y}: {actual!r}")
+
+
 def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int) -> None:
     process, sock, session = spawn(qemu, iso, ovmf, disk, folder, f"desktop-{index}")
     try:
@@ -643,6 +655,7 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
         session.until("R031.9 real file and directory contents rendered into Files window", 20)
         frame = session.shot(folder / f"desktop-{index}-initial.ppm")
         check_two_windows(frame)
+        verify_crystal_light(frame)
         retain_frame_cost(session, folder / f"desktop-{index}-startup-cost.json", frame[:2])
         verify_text_pixels(frame, "files-directory",
                            "f:readme " if index == 0 else "f:readme f:a d:docs ")
