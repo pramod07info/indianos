@@ -20,7 +20,11 @@ from test_normal_desktop_qemu import (
 )
 from test_r029_desktop_qemu import parse_ppm
 
-WORDS = ("alpha", "bravo", "delta", "omega")
+# One sustained boot exercises repeated reuse of the checkpoint and data banks.
+WORDS = (
+    "alpha", "bravo", "delta", "omega", "eagle", "frost",
+    "grape", "honey", "ivory", "jewel", "lemon", "maple",
+)
 ORIGINAL = "HELLO INDIANOS"
 FOCUS = "IndianOS user: desktop physical focus: "
 READ = "IndianOS user: R051 Terminal readback: "
@@ -202,7 +206,7 @@ def verify_retained(directory, revision):
         verify_text_pixels(parse_ppm(directory / "cold.ppm"), field, content(WORDS[-1]))
     if any((directory / (name + ".raw")).read_bytes() != latest for name in ("mixed", "cold")):
         raise AssertionError("clean stop or cold readback altered the final durable checkpoint")
-    print("G8 mixed PS/2 and selected ATA: four distinct commits, clean stop, exact cold readback PASS")
+    print(f"G8 mixed PS/2 and selected ATA: {len(WORDS)} distinct commits, clean stop, exact cold readback PASS")
 
 
 def main():

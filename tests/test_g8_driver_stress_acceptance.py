@@ -1,13 +1,15 @@
 """Negative controls for mixed-driver publication and scope evidence."""
+import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from test_g6_flush_acceptance import head
 from test_g8_driver_stress_qemu import (
-    DESCRIPTOR_SYNC, FOCUS, NAMED_COMMIT, POSITIONED_WRITE, READ, START, TOTAL,
-    content, verify_payload, verify_round,
+    DESCRIPTOR_SYNC, FOCUS, NAMED_COMMIT, POSITIONED_WRITE, READ, START, TOTAL, WORDS,
+    content, verify_payload, verify_retained, verify_round,
 )
 
 
@@ -29,6 +31,19 @@ def verify(parts):
 
 
 class G8DriverStressAcceptance(unittest.TestCase):
+    def test_sustained_profile_rejects_previous_four_round_receipt(self):
+        self.assertEqual(len(WORDS), 12)
+        self.assertEqual(len(set(WORDS)), len(WORDS))
+        self.assertTrue(all(len(word) == 5 and word.isascii() and word.islower() for word in WORDS))
+        revision = "a" * 40
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            (folder / "receipt.json").write_text(json.dumps({
+                "revision": revision, "rounds": [None] * 4,
+            }))
+            with self.assertRaisesRegex(AssertionError, "incomplete driver workload"):
+                verify_retained(folder, revision)
+
     def test_round_requires_exact_fresh_focus_sync_commit_read_order(self):
         parts = work()
         verify(parts)
