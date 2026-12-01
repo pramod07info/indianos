@@ -286,6 +286,7 @@ jobs:
         run: |
           set -euo pipefail
           make desktop-image DESKTOP_BUILD=build/fpu-desktop RUST_CORE=1 DESKTOP_FPU_ACCEPTANCE=1 \
+            LIMINE_TARBALL="$PWD/build/normal-desktop/third_party/limine-binary.tar.gz" \
             DESKTOP_VOLUME_CONFIG="$PWD/build/normal-desktop-fixture/volume.bin" 2>&1 | tee build/normal-desktop-logs/fpu-image.log
       - name: Verify four real user x87 SSE contexts across scheduling yields
         run: |
@@ -304,6 +305,7 @@ jobs:
           set -euo pipefail
           python3 -m unittest discover -s tests -p test_blocking_lock_acceptance.py -v
           make desktop-image DESKTOP_BUILD=build/lock-desktop RUST_CORE=1 DESKTOP_LOCK_ACCEPTANCE=1 \
+            LIMINE_TARBALL="$PWD/build/normal-desktop/third_party/limine-binary.tar.gz" \
             DESKTOP_VOLUME_CONFIG="$PWD/build/normal-desktop-fixture/volume.bin" 2>&1 | tee build/normal-desktop-logs/lock-image.log
           OVMF_PATH=""
           for path in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/ovmf/OVMF_CODE_4M.fd /usr/share/edk2/ovmf/OVMF_CODE.fd; do
@@ -323,6 +325,7 @@ jobs:
           python3 tools/verify_ci_sha.py --expected "$EXPECTED_SHA" --observed "$(git rev-parse HEAD)"
           python3 -m unittest discover -s tests -p test_g7_native_files_acceptance.py -v
           make desktop-image DESKTOP_BUILD=build/g7-desktop RUST_CORE=1 DESKTOP_G7_ACCEPTANCE=1 \
+            LIMINE_TARBALL="$PWD/build/normal-desktop/third_party/limine-binary.tar.gz" \
             DESKTOP_VOLUME_CONFIG="$PWD/build/normal-desktop-fixture/volume.bin" 2>&1 | tee build/normal-desktop-logs/g7-image.log
           python3 tools/test_g7_native_files_qemu.py --iso build/g7-desktop/indianos.iso \
             --disk build/normal-desktop-fixture/volume.raw --ovmf "$NORMAL_DESKTOP_OVMF" \
@@ -357,6 +360,7 @@ jobs:
         run: |
           set -euo pipefail
           make desktop-image DESKTOP_BUILD=build/g6-writer-desktop RUST_CORE=1 DESKTOP_G6_WRITER_ACCEPTANCE=1 \
+            LIMINE_TARBALL="$PWD/build/normal-desktop/third_party/limine-binary.tar.gz" \
             DESKTOP_VOLUME_CONFIG="$PWD/build/normal-desktop-fixture/volume.bin" 2>&1 | tee build/normal-desktop-logs/g6-writer-image.log
           python3 tools/test_g7_native_files_qemu.py --writer-overlap --iso build/g6-writer-desktop/indianos.iso \
             --disk build/normal-desktop-fixture/volume.raw --ovmf "$NORMAL_DESKTOP_OVMF" \
@@ -482,6 +486,7 @@ jobs:
           rustc --edition=2021 --test userland/rust/tests/terminal_line.rs -o build/normal-desktop-logs/terminal-line-tests
           build/normal-desktop-logs/terminal-line-tests
           make desktop-image DESKTOP_BUILD=build/g6-two-writers RUST_CORE=1 DESKTOP_G6_TWO_WRITERS=1 \
+            LIMINE_TARBALL="$PWD/build/normal-desktop/third_party/limine-binary.tar.gz" \
             DESKTOP_VOLUME_CONFIG="$PWD/build/normal-desktop-fixture/volume.bin" \
             2>&1 | tee build/normal-desktop-logs/g6-two-writers-image.log
           python3 tools/test_g6_two_writers_qemu.py --revision "$EXPECTED_SHA" \
