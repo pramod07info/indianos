@@ -95,6 +95,10 @@ jobs:
   qemu-uefi:
     name: Build ELF + ISO and verify serial boot
     runs-on: ubuntu-24.04
+    env:
+      # Each fixture builds in a separate directory, but uses the same pinned,
+      # checksum-verified Limine archive. Keep that archive for this job only.
+      MAKEFLAGS: LIMINE_TARBALL=${{ github.workspace }}/build/ci-limine/limine-binary.tar.gz
     # Full Rust migration + R024-R029 QEMU checks exceeded the previous
     # 30-minute job limit on 2026-10-23 (run 39942078879), despite all
     # mandatory test steps passing. Allow the complete suite to finish.

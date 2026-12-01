@@ -98,9 +98,10 @@ physical device qualification, or full G8 acceptance.
 
 The mixed-device workload uses the normal production boot and an isolated
 QEMU PC with no NIC. It repeatedly switches Files and Terminal via PS/2
-mouse input, drives keyboard-delivered positioned ATA saves, verifies the
-committed generations and exact file bytes, then independently verifies
-a clean cold readback. The disposable GPT and unrelated records must not
+mouse input and drives twelve distinct keyboard-delivered positioned ATA
+saves in one boot. Each save verifies its committed generation, exact file
+bytes and graphical readback; the final value is verified again after a
+clean cold boot. The disposable GPT and unrelated records must not
 change.
 
 The trap-stack check takes read-only debugger observations during three
