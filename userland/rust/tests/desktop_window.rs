@@ -388,3 +388,22 @@ fn launcher_keyboard_focus_wraps_and_uses_the_existing_actions(){
  m.control(&pointer(90,505,true)).unwrap();
  assert!(!has_focus(&m,&mut row,203,496));
 }
+
+#[test]
+fn launcher_backdrop_dismisses_without_focus_or_drag(){
+ let mut m=Manager::new(&initial()).unwrap();
+ m.control(b"K2").unwrap();
+ m.control(b"Ka").unwrap();
+ m.control(b"K\t").unwrap();
+ let windows=m.wire();
+ assert_eq!(m.control(&pointer(100,90,true)),Some(2));
+ assert!(!m.launcher_open());
+ assert_eq!(m.control(&pointer(140,110,true)),Some(2));
+ assert_eq!(m.control(&pointer(140,110,false)),Some(2));
+ assert_eq!(&m.wire()[16..48],&windows[16..48]);
+ m.control(b"Ka").unwrap();
+ assert_eq!(m.control(b"K\n"),Some(2),"dismissal clears old keyboard focus");
+ assert!(m.launcher_open());
+ m.control(b"Ka").unwrap();
+ assert_eq!(m.control(&pointer(140,110,true)),Some(1),"a new press can focus Files");
+}

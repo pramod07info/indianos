@@ -794,6 +794,32 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
     verify_text_pixels(files, "files-note", "HELLO INDIANOS")
 
 
+def exercise_launcher_backdrop(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+    width, height = size
+    center = (width // 2, height // 2)
+    title, displaced = (100, 90), (140, 110)
+    probe = (25, height - 222)
+    acknowledged_key(session, "2", "R031.1 user switched to Terminal app")
+    move_pointer(session, center, displaced)
+    before = session.shot(folder / "desktop-0-apps-backdrop-baseline.ppm")
+    move_pointer(session, displaced, title)
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    opened = session.shot(folder / "desktop-0-apps-backdrop-open.ppm")
+    if color_at(opened, *probe) == color_at(before, *probe):
+        raise AssertionError("Apps was not visible before the outside press")
+    since = len(session.output)
+    pointer_button(session, title, 1)
+    move_pointer(session, title, displaced, 1)
+    pointer_button(session, displaced, 0)
+    dismissed = session.shot(folder / "desktop-0-apps-backdrop-dismissed.ppm")
+    if dismissed != before:
+        raise AssertionError("Outside press did not dismiss Apps without changing the windows")
+    if b"desktop physical focus: Files" in session.output[since:]:
+        raise AssertionError("Dismissal leaked focus to the Files title bar")
+    physical_focus(session, displaced, displaced, "Files")
+    move_pointer(session, displaced, center)
+
+
 def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int) -> None:
     process, sock, session = spawn(qemu, iso, ovmf, disk, folder, f"desktop-{index}")
     try:
@@ -841,6 +867,7 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
             exercise_appearance_preview(session, folder)
             exercise_launcher_app_rows(session, folder, frame[:2])
             exercise_launcher_keyboard(session, folder, frame[:2])
+            exercise_launcher_backdrop(session, folder, frame[:2])
         frame = session.shot(folder / f"desktop-{index}-files-focus.ppm")
         frame = physical_key(session, "2", "R031.1 user switched to Terminal app",
                              folder, index, 8, frame, False)
