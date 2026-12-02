@@ -149,6 +149,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 45 + 9 + 18, 75 + 44 + 190, 240
     elif field == "files-lock":
         x, y, count = 45 + 9 + 18, 75 + 44 + 211, 240
+    elif field in ("appearance-light", "appearance-dark"):
+        x, y, count = (42 if field == "appearance-light" else 205), height - 95, 120
     else:
         raise AssertionError("unknown graphical text field")
     if x < 0 or y < 0 or x + count > width or y + 14 > height:
@@ -174,7 +176,8 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     if any(char not in GLYPHS for char in text):
         raise AssertionError("unsupported graphical glyph expectation")
     width, _, pixels = image
-    foreground = bytes((255, 255, 255) if field == "terminal" else (36, 55, 84))
+    white_ink = field in ("terminal", "appearance-light", "appearance-dark")
+    foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
     files_canvas = bytes((247, 250, 255))
     for row in range(14):
         for column in range(count):
@@ -765,6 +768,7 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
     acknowledged_key(session, "ret", enter)
     dark = session.shot(folder / "desktop-0-apps-keyboard-dark.ppm")
     verify_crystal_dark(dark)
+    verify_text_pixels(dark, "appearance-dark", "DARK ON")
     if color_at(dark, 203, height - 104) != amber:
         raise AssertionError("Activating Dark erased the independent focus marker")
     # Wrap from Dark to Files, then back to Light without using the mouse.
@@ -772,7 +776,9 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
         acknowledged_key(session, "tab", tab)
         session.drain_serial(0.1)  # Allow the 80 ms sendkey hold to release.
     acknowledged_key(session, "ret", enter)
-    verify_crystal_light(session.shot(folder / "desktop-0-apps-keyboard-light.ppm"))
+    light = session.shot(folder / "desktop-0-apps-keyboard-light.ppm")
+    verify_crystal_light(light)
+    verify_text_pixels(light, "appearance-light", "LIGHT ON")
     for _ in range(3):
         acknowledged_key(session, "tab", tab)
         session.drain_serial(0.1)  # Allow the 80 ms sendkey hold to release.
@@ -792,6 +798,32 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
     if color_at(files, *probe) != color_at(baseline, *probe):
         raise AssertionError("Keyboard Files selection did not close Apps")
     verify_text_pixels(files, "files-note", "HELLO INDIANOS")
+
+
+def exercise_launcher_backdrop(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+    width, height = size
+    center = (width // 2, height // 2)
+    title, displaced = (100, 90), (140, 110)
+    probe = (25, height - 222)
+    acknowledged_key(session, "2", "R031.1 user switched to Terminal app")
+    move_pointer(session, center, displaced)
+    before = session.shot(folder / "desktop-0-apps-backdrop-baseline.ppm")
+    move_pointer(session, displaced, title)
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    opened = session.shot(folder / "desktop-0-apps-backdrop-open.ppm")
+    if color_at(opened, *probe) == color_at(before, *probe):
+        raise AssertionError("Apps was not visible before the outside press")
+    since = len(session.output)
+    pointer_button(session, title, 1)
+    move_pointer(session, title, displaced, 1)
+    pointer_button(session, displaced, 0)
+    dismissed = session.shot(folder / "desktop-0-apps-backdrop-dismissed.ppm")
+    if dismissed != before:
+        raise AssertionError("Outside press did not dismiss Apps without changing the windows")
+    if b"desktop physical focus: Files" in session.output[since:]:
+        raise AssertionError("Dismissal leaked focus to the Files title bar")
+    physical_focus(session, displaced, displaced, "Files")
+    move_pointer(session, displaced, center)
 
 
 def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int) -> None:
@@ -841,6 +873,7 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
             exercise_appearance_preview(session, folder)
             exercise_launcher_app_rows(session, folder, frame[:2])
             exercise_launcher_keyboard(session, folder, frame[:2])
+            exercise_launcher_backdrop(session, folder, frame[:2])
         frame = session.shot(folder / f"desktop-{index}-files-focus.ppm")
         frame = physical_key(session, "2", "R031.1 user switched to Terminal app",
                              folder, index, 8, frame, False)

@@ -20,8 +20,8 @@ const APP_ROWS: [(LauncherRect, &[u8]); 2] = [
  ((32, 141, 316, 32), b"2  TERMINAL"),
 ];
 const APPEARANCE_CHOICES: [(LauncherRect, bool, &[u8], &[u8]); 2] = [
- ((32, 104, 153, 32), false, b"LIGHT", b"LIGHT *"),
- ((195, 104, 153, 32), true, b"DARK", b"DARK *"),
+ ((32, 104, 153, 32), false, b"LIGHT", b"LIGHT ON"),
+ ((195, 104, 153, 32), true, b"DARK", b"DARK ON"),
 ];
 
 fn launcher_hit(rect:LauncherRect,x:u16,y:u16,height:u16)->bool{
@@ -123,16 +123,15 @@ impl Manager{
   self.frame.front=1;
   self.drag=None;
  }
- fn toggle_launcher(&mut self){
-  self.frame.launcher=!self.frame.launcher;
+ fn set_launcher(&mut self,open:bool){
+  self.frame.launcher=open;
   self.launcher_focus=None;
  }
  fn activate_launcher_choice(&mut self,choice:usize){
   if choice<APP_ROWS.len(){
    self.frame.windows[choice].minimized=false;
    self.frame.front=choice as u8+1;
-   self.frame.launcher=false;
-   self.launcher_focus=None;
+   self.set_launcher(false);
   }else if let Some((_,dark,_,_))=APPEARANCE_CHOICES.get(choice-APP_ROWS.len()){
    self.dark_preview=*dark;
   }
@@ -142,7 +141,7 @@ impl Manager{
   match request{
    [b'P',front @ (1|2)]=>{next.frame.windows[*front as usize-1].minimized=false;next.frame.front=*front;},
    [b'K',key]=>match key{
-    b'a'=>next.toggle_launcher(),
+    b'a'=>next.set_launcher(!next.frame.launcher),
     b'\t' if next.frame.launcher=>{
      next.launcher_focus=Some(next.launcher_focus.map_or(0,|i|(i+1)%(APP_ROWS.len()+APPEARANCE_CHOICES.len())));
     },
@@ -164,7 +163,7 @@ impl Manager{
     if down&&!next.down&&!next.recovery_release{
      next.drag=None;
      match dock_action(x,y,next.frame.height){
-      Some(DockAction::Launcher)=>next.toggle_launcher(),
+      Some(DockAction::Launcher)=>next.set_launcher(!next.frame.launcher),
       Some(DockAction::Focus(front))=>{
        next.frame.windows[usize::from(front-1)].minimized=false;
        next.frame.front=front;
@@ -179,6 +178,9 @@ impl Manager{
        }
        // Empty launcher space never passes a press to an underlying window.
       },
+      // Dismiss on the backdrop without focusing or capturing a window.
+      // The existing left-button latch consumes the hold until release.
+      None if next.frame.launcher=>next.set_launcher(false),
       None=>{
        let front=next.frame.front as usize-1;
        for index in [front,1-front]{
