@@ -33,6 +33,8 @@ and window chrome, not the Files or Terminal app-surface colors. It resets
 to Crystal Light when the compositor restarts or the system reboots. This
 is a step toward #582, not a Settings gallery or a saved theme preference.
 The normal QEMU scenario records actual dark and restored-light frames.
+Click **File Manager** or **Terminal** in Apps to focus it and close the
+launcher. Selecting Terminal there also restores its minimized window.
 
 ## Desktop dock
 

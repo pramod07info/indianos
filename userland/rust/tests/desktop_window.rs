@@ -327,3 +327,29 @@ fn appearance_row_click_uses_open_launcher_and_a_fresh_press() {
  m.control(&pointer(105,512,true)).unwrap();
  assert_eq!(shell(&m,&mut row),light);
 }
+
+#[test]
+fn launcher_rows_focus_restore_and_dismiss_without_clicking_through() {
+ let mut frame=initial();
+ frame[18..20].copy_from_slice(&300u16.to_le_bytes());
+ let mut m=Manager::new(&frame).unwrap();
+ m.control(b"K2").unwrap();
+ m.control(b"Ka").unwrap();
+ let geometry=m.wire();
+ // The Applications header covers the back Files window here.
+ m.control(&pointer(100,395,true)).unwrap();
+ assert_eq!(m.front(),2);
+ assert_eq!(m.wire()[13],1);
+ m.control(&pointer(105,433,true)).unwrap();
+ assert_eq!(&m.wire()[16..48],&geometry[16..48]);
+ assert_eq!(m.front(),2);
+ m.control(&pointer(105,433,false)).unwrap();
+ assert_eq!(m.control(&pointer(105,433,true)),Some(1));
+ assert_eq!(m.wire()[13],0);
+ m.control(&pointer(105,433,false)).unwrap();
+ m.control(b"Km").unwrap();
+ m.control(b"Ka").unwrap();
+ assert_eq!(m.control(&pointer(105,470,true)),Some(2));
+ assert_eq!(m.wire()[40],1);
+ assert_eq!(m.wire()[13],0);
+}

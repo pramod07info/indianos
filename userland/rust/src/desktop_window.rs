@@ -12,11 +12,17 @@ const DOCK_HEIGHT: i32 = 25;
 const DOCK_LAUNCHER: (i32, i32) = (20, 90);
 const DOCK_APPS: [(i32, i32, &[u8]); 2] = [(120, 122, b"1 FILES"), (252, 150, b"2 TERMINAL")];
 
-// Appearance uses the same bounds for drawing and pointer input.
-const APPEARANCE_ROW: (i32, i32, i32, i32) = (32, 104, 316, 32);
+// Launcher bounds are shared by the pointer hit map and renderer.
+type LauncherRect = (i32, i32, i32, i32);
+const LAUNCHER_PANEL: LauncherRect = (20, 225, 340, 183);
+const APP_ROWS: [(LauncherRect, &[u8]); 2] = [
+ ((32, 177, 316, 32), b"1  FILE MANAGER"),
+ ((32, 141, 316, 32), b"2  TERMINAL"),
+];
+const APPEARANCE_ROW: LauncherRect = (32, 104, 316, 32);
 
-fn appearance_hit(x:u16,y:u16,height:u16)->bool{
- let (left,bottom,width,rows)=APPEARANCE_ROW;
+fn launcher_hit(rect:LauncherRect,x:u16,y:u16,height:u16)->bool{
+ let (left,bottom,width,rows)=rect;
  let top=i32::from(height)-bottom;
  (left..left+width).contains(&i32::from(x))&&(top..top+rows).contains(&i32::from(y))
 }
@@ -41,6 +47,7 @@ impl Manager{
  pub fn quarantine_pointer(&mut self){self.drag=None;self.down=true;self.recovery_release=true;}
  pub fn wire(&self)->[u8;64]{self.frame.wire()}
  pub fn front(&self)->u8{self.frame.front}
+ pub fn launcher_open(&self)->bool{self.frame.launcher}
  pub fn client_origin(&self, slot: usize) -> Option<(u16, u16)> {
   let window = self.frame.windows.get(slot)?;
   if window.minimized { return None; }
@@ -139,8 +146,15 @@ impl Manager{
        next.frame.windows[usize::from(front-1)].minimized=false;
        next.frame.front=front;
       },
-      None if next.frame.launcher && appearance_hit(x,y,next.frame.height)=>{
-       next.dark_preview=!next.dark_preview;
+      None if next.frame.launcher && launcher_hit(LAUNCHER_PANEL,x,y,next.frame.height)=>{
+       if let Some(slot)=APP_ROWS.iter().position(|&(rect,_)|launcher_hit(rect,x,y,next.frame.height)){
+        next.frame.windows[slot].minimized=false;
+        next.frame.front=slot as u8+1;
+        next.frame.launcher=false;
+       }else if launcher_hit(APPEARANCE_ROW,x,y,next.frame.height){
+        next.dark_preview=!next.dark_preview;
+       }
+       // Empty launcher space never passes a press to an underlying window.
       },
       None=>{
        let front=next.frame.front as usize-1;
@@ -273,10 +287,15 @@ impl Manager{
   }
   let mut r=SceneRow{y:i32::from(y),pixels};
   if self.frame.launcher{
-   r.fill(20,h-225,340,183,line);r.fill(21,h-224,338,181,shell);
+   let (left,bottom,width,rows)=LAUNCHER_PANEL;
+   r.fill(left,h-bottom,width,rows,line);
+   r.fill(left+1,h-bottom+1,width-2,rows-2,shell);
    r.fill(26,h-215,328,30,title);
-   r.text(36,h-207,b"APPLICATIONS",ink);r.text(42,h-168,b"1  FILE MANAGER",ink);
-   r.text(42,h-132,b"2  TERMINAL",ink);
+   r.text(36,h-207,b"APPLICATIONS",ink);
+   for ((left,bottom,width,rows),label) in APP_ROWS{
+    r.fill(left,h-bottom,width,rows,title);
+    r.text(left+10,h-bottom+9,label,ink);
+   }
    let (left,bottom,width,rows)=APPEARANCE_ROW;
    r.fill(left,h-bottom,width,rows,title);
    r.text(left+10,h-bottom+9,if self.dark_preview{b"T  CRYSTAL LIGHT"}else{b"T  CRYSTAL DARK"},ink);

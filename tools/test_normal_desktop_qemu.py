@@ -722,6 +722,23 @@ def exercise_appearance_preview(session: QemuSession, folder: Path) -> None:
     move_pointer(session, option, center)
 
 
+def exercise_launcher_app_rows(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+    width, height = size
+    center = (width // 2, height // 2)
+    probe = (25, height - 222)
+    original = session.shot(folder / "desktop-0-launcher-rows-baseline.ppm")
+    expected = color_at(original, *probe)
+    previous = center
+    for app, offset in (("Terminal", 132), ("Files", 168)):
+        acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+        previous = physical_focus(session, previous, (100, height - offset), app)
+        frame = session.shot(folder / f"desktop-0-launcher-{app.lower()}-click.ppm")
+        if color_at(frame, *probe) != expected:
+            raise AssertionError(f"launcher did not dismiss after selecting {app}")
+        verify_text_pixels(frame, "files-note", "HELLO INDIANOS")
+    move_pointer(session, previous, center)
+
+
 def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int) -> None:
     process, sock, session = spawn(qemu, iso, ovmf, disk, folder, f"desktop-{index}")
     try:
@@ -767,6 +784,7 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
         # Preserve the one-time first physical keyboard ingress proof above.
         if index == 0:
             exercise_appearance_preview(session, folder)
+            exercise_launcher_app_rows(session, folder, frame[:2])
         frame = session.shot(folder / f"desktop-{index}-files-focus.ppm")
         frame = physical_key(session, "2", "R031.1 user switched to Terminal app",
                              folder, index, 8, frame, False)
