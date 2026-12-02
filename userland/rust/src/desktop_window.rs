@@ -15,8 +15,12 @@ const DOCK_APPS: [(i32, i32, &[u8]); 2] = [(120, 122, b"1 FILES"), (252, 150, b"
 // Launcher bounds are shared by the pointer hit map and renderer.
 type LauncherRect = (i32, i32, i32, i32);
 const LAUNCHER_PANEL: LauncherRect = (20, 225, 340, 183);
+#[derive(Clone,Copy,PartialEq,Eq)]
+enum ShellTheme{CrystalLight,CrystalDark,MinimalPearl}
+use self::ShellTheme::{CrystalLight,CrystalDark,MinimalPearl};
+
 #[derive(Clone,Copy)]
-enum LauncherAction{Focus(u8),Appearance,Theme(bool),Back}
+enum LauncherAction{Focus(u8),Appearance,Theme(ShellTheme),Back}
 use self::LauncherAction::{Focus,Appearance,Theme,Back};
 
 type LauncherChoice = (LauncherRect, LauncherAction, &'static [u8], &'static [u8]);
@@ -25,10 +29,11 @@ const APPS_VIEW: [LauncherChoice;3] = [
  ((32, 141, 316, 32), Focus(2), b"2  TERMINAL", b""),
  ((32, 104, 316, 32), Appearance, b"APPEARANCE", b""),
 ];
-const APPEARANCE_VIEW: [LauncherChoice;3] = [
+const APPEARANCE_VIEW: [LauncherChoice;4] = [
  ((32, 177, 316, 32), Back, b"BACK TO APPS", b""),
- ((32, 104, 153, 32), Theme(false), b"LIGHT", b"LIGHT ON"),
- ((195, 104, 153, 32), Theme(true), b"DARK", b"DARK ON"),
+ ((32, 141, 316, 32), Theme(MinimalPearl), b"MINIMAL PEARL", b"MINIMAL PEARL ON"),
+ ((32, 104, 153, 32), Theme(CrystalLight), b"LIGHT", b"LIGHT ON"),
+ ((195, 104, 153, 32), Theme(CrystalDark), b"DARK", b"DARK ON"),
 ];
 
 fn launcher_hit(rect:LauncherRect,x:u16,y:u16,height:u16)->bool{
@@ -49,9 +54,9 @@ fn dock_action(x: u16, y: u16, height: u16) -> Option<DockAction> {
   .map(|slot| DockAction::Focus(slot as u8 + 1))
 }
 #[derive(Clone)]
-pub struct Manager{frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,dark_preview:bool,appearance_view:bool,launcher_focus:Option<usize>}
+pub struct Manager{frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_view:bool,launcher_focus:Option<usize>}
 impl Manager{
- pub fn new(bytes:&[u8;64])->Option<Self>{Some(Self{frame:DesktopFrame::parse(bytes)?,drag:None,down:false,recovery_release:false,dark_preview:false,appearance_view:false,launcher_focus:None})}
+ pub fn new(bytes:&[u8;64])->Option<Self>{Some(Self{frame:DesktopFrame::parse(bytes)?,drag:None,down:false,recovery_release:false,theme:CrystalLight,appearance_view:false,launcher_focus:None})}
  pub fn dimensions(&self)->(u16,u16){(self.frame.width,self.frame.height)}
  /// Replacement policy cannot inherit a drag or reinterpret a held button.
  pub fn quarantine_pointer(&mut self){self.drag=None;self.down=true;self.recovery_release=true;}
@@ -147,7 +152,7 @@ impl Manager{
     self.set_launcher(false);
    },
    Appearance=>{self.appearance_view=true;self.launcher_focus=None;},
-   Theme(dark)=>self.dark_preview=dark,
+   Theme(theme)=>self.theme=theme,
    Back=>{
     self.appearance_view=false;
     self.launcher_focus=APPS_VIEW.iter().position(|&(_,action,_,_)|matches!(action,Appearance));
@@ -174,7 +179,9 @@ impl Manager{
     b'\n' if next.frame.launcher=>{
      if let Some(choice)=next.launcher_focus{next.activate_launcher_choice(choice);}
     },
-    b't' if next.frame.launcher=>next.dark_preview=!next.dark_preview,
+    b't' if next.frame.launcher=>{
+     next.theme=if next.theme==CrystalLight{CrystalDark}else{CrystalLight};
+    },
     b'1'|b'2'=>{let front=key-b'0';next.frame.windows[front as usize-1].minimized=false;next.frame.front=front;},
     b'h'=>{let w=&mut next.frame.windows[0];w.x=(w.x as u32+20).min((next.frame.width-w.width) as u32) as u16;},
     b'm'=>next.minimize_terminal(),
@@ -268,14 +275,16 @@ impl Manager{
   };
   // Only shell chrome changes; existing app surfaces keep their contrast.
   let (top,bottom,[shell,dock,title,unfocused,line,shadow,ink,button,highlight])=
-   if self.dark_preview{
-    ((13,21,42),(27,38,68),[
+   match self.theme{
+    CrystalDark=>((13,21,42),(27,38,68),[
      (20,30,52),(28,39,66),(47,62,100),(35,47,75),(88,111,151),
-     (83,101,141),(236,246,255),(57,80,153),(82,105,153)])
-   }else{
-    ((219,231,252),(246,233,248),[
+     (83,101,141),(236,246,255),(57,80,153),(82,105,153)]),
+    CrystalLight=>((219,231,252),(246,233,248),[
      (247,249,255),(236,241,253),(215,224,255),(232,237,248),(155,171,204),
-     (176,186,218),(38,53,80),(83,65,145),(255,255,255)])
+     (176,186,218),(38,53,80),(83,65,145),(255,255,255)]),
+    MinimalPearl=>((244,240,230),(226,218,203),[
+     (255,253,247),(246,241,230),(238,229,210),(245,239,225),(167,151,122),
+     (199,183,150),(61,49,32),(106,77,44),(255,255,255)]),
    };
   let rgb=|(r,g,b)|color(r,g,b);
   let [shell,dock,title,unfocused,line,shadow,ink,button,highlight]=
@@ -342,10 +351,10 @@ impl Manager{
    r.fill(26,h-215,328,30,title);
    r.text(36,h-207,if self.appearance_view{b"APPEARANCE"}else{b"APPLICATIONS"},ink);
    if self.appearance_view{
-    r.text(42,h-132,b"PREVIEW UNTIL RESTART",ink);
+    r.text(248,h-207,b"PREVIEW",ink);
    }
    for (slot,&((left,bottom,width,rows),action,label,selected)) in self.launcher_choices().iter().enumerate(){
-    let active=matches!(action,Theme(dark) if self.dark_preview==dark);
+    let active=matches!(action,Theme(theme) if self.theme==theme);
     r.fill(left,h-bottom,width,rows,if active{button}else{title});
     r.text(left+10,h-bottom+9,if active{selected}else{label},if active{white}else{ink});
     if self.launcher_focus==Some(slot){r.fill(left,h-bottom,width,3,accent);}

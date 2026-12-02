@@ -26,9 +26,10 @@ the same boot test checks the exact glyph and background pixels.
 ## Appearance preview
 
 Open the native launcher with **A** or click **Apps**, then choose
-**Appearance**. Select **Light** or **Dark** to preview that Crystal theme, or
-choose **Back to Apps** to return without resetting the preview. The active preview is
-marked with **ON** and a filled button. **T** switches previews. **A** closes
+**Appearance**. Select **Light**, **Dark**, or the warmer **Minimal Pearl**
+palette. Choose **Back to Apps** to return without resetting the preview. The active preview is
+marked with **ON** and a filled button. **T** switches between the Crystal
+palettes, returning to Crystal Light first if Minimal Pearl is active. **A** closes
 the launcher without changing the preview. The preview changes the shell
 and window chrome, not the Files or Terminal app-surface colors. It resets
 to Crystal Light when the compositor restarts or the system reboots. This
