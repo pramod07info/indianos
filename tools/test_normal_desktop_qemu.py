@@ -649,6 +649,33 @@ def verify_crystal_light(frame: tuple[int, int, bytes]) -> None:
             raise AssertionError(f"Crystal Light chrome mismatch at row {y}: {actual!r}")
 
 
+def verify_crystal_dark(frame: tuple[int, int, bytes]) -> None:
+    width, height, _ = frame
+    if width < 6 or height < 56:
+        raise AssertionError("desktop screenshot too small for Crystal Dark verification")
+    for y, rgb in ((4, (20, 30, 52)), (47, (88, 111, 151)),
+                   (height - 8, (28, 39, 66))):
+        if color_at(frame, width - 6, y) != bytes(rgb):
+            raise AssertionError(f"Crystal Dark chrome mismatch at row {y}")
+
+
+def exercise_appearance_preview(session: QemuSession, folder: Path) -> None:
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    acknowledged_key(session, "t", "desktop physical appearance preview acknowledged")
+    acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
+    dark = session.shot(folder / "desktop-0-crystal-dark.ppm")
+    verify_crystal_dark(dark)
+    verify_text_pixels(dark, "files-note", "HELLO INDIANOS",
+                       require_clear_files_canvas=True)
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    acknowledged_key(session, "t", "desktop physical appearance preview acknowledged")
+    acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
+    light = session.shot(folder / "desktop-0-crystal-light-restored.ppm")
+    verify_crystal_light(light)
+    verify_text_pixels(light, "files-note", "HELLO INDIANOS",
+                       require_clear_files_canvas=True)
+
+
 def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int) -> None:
     process, sock, session = spawn(qemu, iso, ovmf, disk, folder, f"desktop-{index}")
     try:
@@ -677,6 +704,8 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
         serial_frame = session.shot(folder / f"desktop-{index}-uart-negative.ppm")
         verify_uart_ignored(frame, serial_frame, bytes(session.output), serial_at)
         input_at = len(session.output)
+        if index == 0:
+            exercise_appearance_preview(session, folder)
         pointer_window_acceptance(session, folder, index, frame)
         # The window lifecycle scenario leaves Terminal active. Restore Files
         # so each existing keyboard transition has an observable focus change.

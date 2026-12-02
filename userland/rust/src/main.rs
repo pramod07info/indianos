@@ -1937,6 +1937,11 @@ fn r031_shell()->!{
                 if desktop_present(1)!=0{exit(216);}
                 write(b"desktop Files read lease control acknowledged");
             }
+            #[cfg(feature="desktop-init")]
+            b't' if launcher&&!terminal_edit=>{
+                if desktop_key(b't')!=0{exit(176);}
+                write(b"desktop physical appearance preview acknowledged");
+            }
             b'a'=>{
                 if desktop_key(b'a')!=0{exit(176);}
                 launcher=!launcher;

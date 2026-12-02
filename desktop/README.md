@@ -22,3 +22,13 @@ and #583. The normal Desktop QEMU run saves `desktop-0-initial.ppm` and verifies
 the header, divider and dock colors from that running build. Files draws its
 live directory, note and lock state in dark ink on an uncluttered pale canvas;
 the same boot test checks the exact glyph and background pixels.
+
+## Appearance preview
+
+Open the native launcher with **A**, then press **T** to alternate between
+Crystal Light (the default) and the Crystal Dark shell preview. **A** closes
+the launcher without changing the preview. The preview changes the shell
+and window chrome, not the Files or Terminal app-surface colors. It resets
+to Crystal Light when the compositor restarts or the system reboots. This
+is a step toward #582, not a Settings gallery or a saved theme preference.
+The normal QEMU scenario records actual dark and restored-light frames.

@@ -3,9 +3,9 @@
 mod wire;
 use wire::DesktopFrame;
 #[derive(Clone)]
-pub struct Manager{frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool}
+pub struct Manager{frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,dark_preview:bool}
 impl Manager{
- pub fn new(bytes:&[u8;64])->Option<Self>{Some(Self{frame:DesktopFrame::parse(bytes)?,drag:None,down:false,recovery_release:false})}
+ pub fn new(bytes:&[u8;64])->Option<Self>{Some(Self{frame:DesktopFrame::parse(bytes)?,drag:None,down:false,recovery_release:false,dark_preview:false})}
  pub fn dimensions(&self)->(u16,u16){(self.frame.width,self.frame.height)}
  /// Replacement policy cannot inherit a drag or reinterpret a held button.
  pub fn quarantine_pointer(&mut self){self.drag=None;self.down=true;self.recovery_release=true;}
@@ -83,6 +83,7 @@ impl Manager{
    [b'P',front @ (1|2)]=>{next.frame.windows[*front as usize-1].minimized=false;next.frame.front=*front;},
    [b'K',key]=>match key{
     b'a'=>next.frame.launcher=!next.frame.launcher,
+    b't' if next.frame.launcher=>next.dark_preview=!next.dark_preview,
     b'1'|b'2'=>{let front=key-b'0';next.frame.windows[front as usize-1].minimized=false;next.frame.front=front;},
     b'h'=>{let w=&mut next.frame.windows[0];w.x=(w.x as u32+20).min((next.frame.width-w.width) as u32) as u16;},
     b'm'=>{next.frame.windows[1].minimized=true;next.frame.windows[0].minimized=false;next.frame.front=1;next.drag=None;},
@@ -142,27 +143,36 @@ impl Manager{
      masks.iter().any(|m|*m==0||(*m>>m.trailing_zeros())!=255)||
      masks[0]&masks[1]!=0||masks[0]&masks[2]!=0||masks[1]&masks[2]!=0{return None;}
   let color=|r:u32,g:u32,b:u32|(masks[0]/255)*r|(masks[1]/255)*g|(masks[2]/255)*b;
-  // Crystal Light: opaque pearl chrome over a cool lavender wash.
   // Interpolate once per scanline, with no blur or framebuffer reads.
   let blend=|a:u32,b:u32|{
    let span=u32::from(height.saturating_sub(1).max(1));
    (a*(span-u32::from(y))+b*u32::from(y))/span
   };
-  let bg=color(blend(219,246),blend(231,233),blend(252,248));
-  let pearl=color(247,249,255);let dock=color(236,241,253);
-  let title=color(215,224,255);let unfocused=color(232,237,248);
-  let line=color(155,171,204);let shadow=color(176,186,218);
-  let ink=color(38,53,80);let violet=color(83,65,145);
+  // Only shell chrome changes; existing app surfaces keep their contrast.
+  let (top,bottom,[shell,dock,title,unfocused,line,shadow,ink,button,highlight])=
+   if self.dark_preview{
+    ((13,21,42),(27,38,68),[
+     (20,30,52),(28,39,66),(47,62,100),(35,47,75),(88,111,151),
+     (83,101,141),(236,246,255),(57,80,153),(82,105,153)])
+   }else{
+    ((219,231,252),(246,233,248),[
+     (247,249,255),(236,241,253),(215,224,255),(232,237,248),(155,171,204),
+     (176,186,218),(38,53,80),(83,65,145),(255,255,255)])
+   };
+  let rgb=|(r,g,b)|color(r,g,b);
+  let [shell,dock,title,unfocused,line,shadow,ink,button,highlight]=
+   [shell,dock,title,unfocused,line,shadow,ink,button,highlight].map(rgb);
+  let bg=color(blend(top.0,bottom.0),blend(top.1,bottom.1),blend(top.2,bottom.2));
   let light=color(247,250,255);let dark=color(31,50,73);let panel=color(228,236,251);
   let white=color(255,255,255);let accent=color(247,159,60);
   pixels.fill(bg);
   let h=i32::from(height);
   {
    let mut r=SceneRow{y:i32::from(y),pixels};
-   r.fill(0,0,i32::from(width),48,pearl);r.fill(0,47,i32::from(width),1,line);
+   r.fill(0,0,i32::from(width),48,shell);r.fill(0,47,i32::from(width),1,line);
    r.text(20,18,b"INDIANOS DESKTOP",ink);
    r.fill(0,h-42,i32::from(width),42,dock);r.fill(0,h-42,i32::from(width),1,line);
-   r.fill(20,h-34,90,25,violet);r.text(30,h-29,b"APPS",white);
+   r.fill(20,h-34,90,25,button);r.text(30,h-29,b"APPS",white);
   }
   let front=usize::from(self.frame.front-1);
   for slot in [1-front,front]{
@@ -172,10 +182,10 @@ impl Manager{
     let mut r=SceneRow{y:i32::from(y),pixels};
     r.fill(x,wy,ww,wh,light);
     r.fill(x,wy,ww,35,if slot==front{title}else{unfocused});
-    r.fill(x,wy,ww,2,white);r.fill(x,wy+34,ww,1,line);
+    r.fill(x,wy,ww,2,highlight);r.fill(x,wy+34,ww,1,line);
     // Keep depth cues inside the window bounds; client occlusion is unchanged.
     r.fill(x,wy+wh-2,ww,2,shadow);
-    r.fill(x+ww-30,wy+8,18,18,if slot==front{violet}else{line});
+    r.fill(x+ww-30,wy+8,18,18,if slot==front{button}else{line});
     r.text(x+18,wy+11,if slot==0{b"FILES"}else{b"TERMINAL"},ink);
     if slot==0{
      r.fill(x+10,wy+48,ww-20,32,panel);r.text(x+18,wy+57,b"HOME / FILES",dark);
@@ -191,13 +201,13 @@ impl Manager{
   }
   let mut r=SceneRow{y:i32::from(y),pixels};
   if self.frame.launcher{
-   r.fill(20,h-225,340,183,line);r.fill(21,h-224,338,181,pearl);
+   r.fill(20,h-225,340,183,line);r.fill(21,h-224,338,181,shell);
    r.fill(26,h-215,328,30,title);
    r.text(36,h-207,b"APPLICATIONS",ink);r.text(42,h-168,b"1  FILE MANAGER",ink);
-   r.text(42,h-132,b"2  TERMINAL",ink);r.text(42,h-95,b"FOCUS  MOVE  MINIMIZE",ink);
+   r.text(42,h-132,b"2  TERMINAL",ink);r.text(42,h-95,if self.dark_preview{b"T  CRYSTAL LIGHT"}else{b"T  CRYSTAL DARK"},ink);
   }
   let (px,py)=(i32::from(self.frame.pointer_x),i32::from(self.frame.pointer_y));
-  r.fill(px-1,py-10,3,21,violet);r.fill(px-10,py-1,21,3,accent);r.fill(px-1,py-1,3,3,white);
+  r.fill(px-1,py-10,3,21,button);r.fill(px-10,py-1,21,3,accent);r.fill(px-1,py-1,3,3,white);
   Some(())
  }
 }
