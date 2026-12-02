@@ -747,6 +747,53 @@ def exercise_launcher_app_rows(session: QemuSession, folder: Path, size: tuple[i
     move_pointer(session, previous, center)
 
 
+def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+    _, height = size
+    tab = "desktop Apps keyboard focus advanced"
+    enter = "desktop Apps keyboard selection acknowledged"
+    open_menu = "R031.1 application launcher OPEN"
+    amber = bytes((247, 159, 60))
+    probe = (25, height - 222)
+    baseline = session.shot(folder / "desktop-0-apps-keyboard-baseline.ppm")
+    acknowledged_key(session, "a", open_menu)
+    for _ in range(4):
+        acknowledged_key(session, "tab", tab)
+        session.drain_serial(0.1)  # Allow the 80 ms sendkey hold to release.
+    focused = session.shot(folder / "desktop-0-apps-keyboard-focus.ppm")
+    if color_at(focused, 203, height - 104) != amber:
+        raise AssertionError("Apps does not show the keyboard focus on Dark")
+    acknowledged_key(session, "ret", enter)
+    dark = session.shot(folder / "desktop-0-apps-keyboard-dark.ppm")
+    verify_crystal_dark(dark)
+    if color_at(dark, 203, height - 104) != amber:
+        raise AssertionError("Activating Dark erased the independent focus marker")
+    # Wrap from Dark to Files, then back to Light without using the mouse.
+    for _ in range(3):
+        acknowledged_key(session, "tab", tab)
+        session.drain_serial(0.1)  # Allow the 80 ms sendkey hold to release.
+    acknowledged_key(session, "ret", enter)
+    verify_crystal_light(session.shot(folder / "desktop-0-apps-keyboard-light.ppm"))
+    for _ in range(3):
+        acknowledged_key(session, "tab", tab)
+        session.drain_serial(0.1)  # Allow the 80 ms sendkey hold to release.
+    acknowledged_key(session, "ret", enter)
+    terminal = session.shot(folder / "desktop-0-apps-keyboard-terminal.ppm")
+    if color_at(terminal, *probe) != color_at(baseline, *probe):
+        raise AssertionError("Keyboard selection did not close Apps")
+    # Reopen Apps over Terminal: Enter with no selection must not start its editor.
+    acknowledged_key(session, "a", open_menu)
+    since = acknowledged_key(session, "ret", enter)
+    if b"R051 Terminal physical input acknowledged" in session.output[since:]:
+        raise AssertionError("Launcher Enter leaked into Terminal")
+    acknowledged_key(session, "tab", tab)
+    acknowledged_key(session, "ret", enter)
+    files = session.shot(folder / "desktop-0-apps-keyboard-files.ppm")
+    changed(terminal, files, "keyboard application focus")
+    if color_at(files, *probe) != color_at(baseline, *probe):
+        raise AssertionError("Keyboard Files selection did not close Apps")
+    verify_text_pixels(files, "files-note", "HELLO INDIANOS")
+
+
 def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int) -> None:
     process, sock, session = spawn(qemu, iso, ovmf, disk, folder, f"desktop-{index}")
     try:
@@ -793,6 +840,7 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
         if index == 0:
             exercise_appearance_preview(session, folder)
             exercise_launcher_app_rows(session, folder, frame[:2])
+            exercise_launcher_keyboard(session, folder, frame[:2])
         frame = session.shot(folder / f"desktop-{index}-files-focus.ppm")
         frame = physical_key(session, "2", "R031.1 user switched to Terminal app",
                              folder, index, 8, frame, False)
