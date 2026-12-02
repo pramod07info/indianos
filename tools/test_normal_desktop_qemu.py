@@ -151,6 +151,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 45 + 9 + 18, 75 + 44 + 211, 240
     elif field in ("appearance-light", "appearance-dark"):
         x, y, count = (42 if field == "appearance-light" else 205), height - 95, 120
+    elif field == "appearance-pearl":
+        x, y, count = 42, height - 132, 228
     elif field == "launcher-title":
         x, y, count = 36, height - 207, 168
     else:
@@ -178,7 +180,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     if any(char not in GLYPHS for char in text):
         raise AssertionError("unsupported graphical glyph expectation")
     width, _, pixels = image
-    white_ink = field in ("terminal", "appearance-light", "appearance-dark")
+    white_ink = field in ("terminal", "appearance-light", "appearance-dark", "appearance-pearl")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
     if field == "launcher-title":
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
@@ -780,7 +782,7 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
     acknowledged_key(session, "ret", enter)
     view = session.shot(folder / "desktop-0-appearance-keyboard-open.ppm")
     verify_text_pixels(view, "launcher-title", "APPEARANCE")
-    for _ in range(3):
+    for _ in range(4):
         acknowledged_key(session, "tab", tab)
         session.drain_serial(0.1)  # Allow the 80 ms sendkey hold to release.
     focused = session.shot(folder / "desktop-0-apps-keyboard-focus.ppm")
@@ -792,8 +794,8 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
     verify_text_pixels(dark, "appearance-dark", "DARK ON")
     if color_at(dark, 203, height - 104) != amber:
         raise AssertionError("Activating Dark erased the independent focus marker")
-    # Wrap from Dark to Back, then advance to Light without the mouse.
-    for _ in range(2):
+    # Wrap from Dark through Back and Pearl to Light without the mouse.
+    for _ in range(3):
         acknowledged_key(session, "tab", tab)
         session.drain_serial(0.1)  # Allow the 80 ms sendkey hold to release.
     acknowledged_key(session, "ret", enter)
@@ -850,6 +852,36 @@ def exercise_launcher_arrows(session: QemuSession, folder: Path, size: tuple[int
     verify_text_pixels(dark, "appearance-dark", "DARK ON")
     acknowledged_key(session, "t", "desktop physical appearance preview acknowledged")
     acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
+
+
+def exercise_minimal_pearl(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+    width, height = size
+    center = (width // 2, height // 2)
+    pearl = (100, height - 126)
+    focus = "desktop Apps keyboard focus advanced"
+    enter = "desktop Apps keyboard selection acknowledged"
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    acknowledged_key(session, "up", focus)
+    acknowledged_key(session, "ret", enter)
+    move_pointer(session, center, pearl)
+    pointer_button(session, pearl, 1)
+    pointer_button(session, pearl, 0)
+    move_pointer(session, pearl, center)
+    selected = session.shot(folder / "desktop-0-appearance-pearl-selected.ppm")
+    verify_text_pixels(selected, "appearance-pearl", "MINIMAL PEARL ON")
+    for y, rgb in ((4, (255, 253, 247)), (47, (167, 151, 122)),
+                   (height - 8, (246, 241, 230))):
+        if color_at(selected, width - 6, y) != bytes(rgb):
+            raise AssertionError("Minimal Pearl did not paint the expected shell chrome")
+    verify_text_pixels(selected, "files-note", "HELLO INDIANOS", require_clear_files_canvas=True)
+    acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
+    closed = session.shot(folder / "desktop-0-appearance-pearl-closed.ppm")
+    if color_at(closed, width - 6, 4) != bytes((255, 253, 247)):
+        raise AssertionError("Minimal Pearl preview vanished after closing Apps")
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    acknowledged_key(session, "t", "desktop physical appearance preview acknowledged")
+    acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
+    verify_crystal_light(session.shot(folder / "desktop-0-appearance-pearl-reset.ppm"))
 
 
 def exercise_launcher_backdrop(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
@@ -927,6 +959,7 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
             exercise_launcher_keyboard(session, folder, frame[:2])
             exercise_launcher_backdrop(session, folder, frame[:2])
             exercise_launcher_arrows(session, folder, frame[:2])
+            exercise_minimal_pearl(session, folder, frame[:2])
         frame = session.shot(folder / f"desktop-{index}-files-focus.ppm")
         frame = physical_key(session, "2", "R031.1 user switched to Terminal app",
                              folder, index, 8, frame, False)

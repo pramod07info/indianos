@@ -386,7 +386,7 @@ fn launcher_keyboard_focus_wraps_and_uses_the_existing_actions(){
  assert!(!has_focus(&m,&mut row,40,423));
  for _ in 0..3{m.control(b"K\t").unwrap();}
  m.control(b"K\n").unwrap(); // Appearance
- for _ in 0..3{m.control(b"K\t").unwrap();}
+ for _ in 0..4{m.control(b"K\t").unwrap();}
  m.control(b"K\n").unwrap(); // Dark
  assert!(m.launcher_open());
  assert!(has_focus(&m,&mut row,203,496));
@@ -434,4 +434,27 @@ fn launcher_arrows_move_in_both_directions_and_wrap(){
   assert_eq!(m.control(&[b'K',key]),Some(1));
   assert!(focused(&m,&mut row,x,y));
  }
+}
+
+#[test]
+fn minimal_pearl_is_selectable_until_restart(){
+ let mut m=Manager::new(&initial()).unwrap();
+ let mut row=[0u32;800];
+ let header=|m:&Manager,row:&mut[u32]|{
+  m.render_row(4,row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+  row[794]
+ };
+ assert_eq!(header(&m,&mut row),0xf7f9ff);
+ m.control(b"Ka").unwrap();
+ m.control(&pointer(100,510,true)).unwrap();
+ m.control(&pointer(100,510,false)).unwrap();
+ m.control(&pointer(100,470,true)).unwrap();
+ assert_eq!(header(&m,&mut row),0xfffdf7);
+ m.control(b"Ka").unwrap();
+ assert_eq!(header(&m,&mut row),0xfffdf7);
+ let restarted=Manager::new(&m.wire()).unwrap();
+ assert_eq!(header(&restarted,&mut row),0xf7f9ff);
+ m.control(b"Ka").unwrap();
+ m.control(b"Kt").unwrap();
+ assert_eq!(header(&m,&mut row),0xf7f9ff);
 }
