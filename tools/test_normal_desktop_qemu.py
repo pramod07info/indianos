@@ -151,6 +151,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 45 + 9 + 18, 75 + 44 + 211, 240
     elif field in ("appearance-light", "appearance-dark"):
         x, y, count = (42 if field == "appearance-light" else 205), height - 95, 120
+    elif field == "launcher-title":
+        x, y, count = 36, height - 207, 168
     else:
         raise AssertionError("unknown graphical text field")
     if x < 0 or y < 0 or x + count > width or y + 14 > height:
@@ -178,6 +180,8 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     width, _, pixels = image
     white_ink = field in ("terminal", "appearance-light", "appearance-dark")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
+    if field == "launcher-title":
+        foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
     files_canvas = bytes((247, 250, 255))
     for row in range(14):
         for column in range(count):
@@ -713,7 +717,12 @@ def exercise_appearance_preview(session: QemuSession, folder: Path) -> None:
     dark_option = (250, height - 89)
     light_option = (100, height - 89)
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-    move_pointer(session, center, dark_option)
+    move_pointer(session, center, light_option)
+    pointer_button(session, light_option, 1)
+    pointer_button(session, light_option, 0)
+    view = session.shot(folder / "desktop-0-appearance-mouse-open.ppm")
+    verify_text_pixels(view, "launcher-title", "APPEARANCE")
+    move_pointer(session, light_option, dark_option)
     pointer_button(session, dark_option, 1)
     pointer_button(session, dark_option, 0)
     mouse_dark = session.shot(folder / "desktop-0-crystal-dark-click.ppm")
@@ -729,8 +738,14 @@ def exercise_appearance_preview(session: QemuSession, folder: Path) -> None:
     if (color_at(mouse_light, 38, height - 100) != bytes((83, 65, 145)) or
             color_at(mouse_light, 201, height - 100) != bytes((215, 224, 255))):
         raise AssertionError("Light preview does not mark exactly the Light choice active")
+    back = (100, height - 168)
+    move_pointer(session, light_option, back)
+    pointer_button(session, back, 1)
+    pointer_button(session, back, 0)
+    returned = session.shot(folder / "desktop-0-appearance-mouse-back.ppm")
+    verify_text_pixels(returned, "launcher-title", "APPLICATIONS")
     acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
-    move_pointer(session, light_option, center)
+    move_pointer(session, back, center)
 
 
 def exercise_launcher_app_rows(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
@@ -759,7 +774,13 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
     probe = (25, height - 222)
     baseline = session.shot(folder / "desktop-0-apps-keyboard-baseline.ppm")
     acknowledged_key(session, "a", open_menu)
-    for _ in range(4):
+    for _ in range(3):
+        acknowledged_key(session, "tab", tab)
+        session.drain_serial(0.1)
+    acknowledged_key(session, "ret", enter)
+    view = session.shot(folder / "desktop-0-appearance-keyboard-open.ppm")
+    verify_text_pixels(view, "launcher-title", "APPEARANCE")
+    for _ in range(3):
         acknowledged_key(session, "tab", tab)
         session.drain_serial(0.1)  # Allow the 80 ms sendkey hold to release.
     focused = session.shot(folder / "desktop-0-apps-keyboard-focus.ppm")
@@ -771,15 +792,23 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
     verify_text_pixels(dark, "appearance-dark", "DARK ON")
     if color_at(dark, 203, height - 104) != amber:
         raise AssertionError("Activating Dark erased the independent focus marker")
-    # Wrap from Dark to Files, then back to Light without using the mouse.
-    for _ in range(3):
+    # Wrap from Dark to Back, then advance to Light without the mouse.
+    for _ in range(2):
         acknowledged_key(session, "tab", tab)
         session.drain_serial(0.1)  # Allow the 80 ms sendkey hold to release.
     acknowledged_key(session, "ret", enter)
     light = session.shot(folder / "desktop-0-apps-keyboard-light.ppm")
     verify_crystal_light(light)
     verify_text_pixels(light, "appearance-light", "LIGHT ON")
-    for _ in range(3):
+    for _ in range(2):
+        acknowledged_key(session, "tab", tab)
+        session.drain_serial(0.1)
+    acknowledged_key(session, "ret", enter)
+    returned = session.shot(folder / "desktop-0-appearance-keyboard-back.ppm")
+    verify_text_pixels(returned, "launcher-title", "APPLICATIONS")
+    if color_at(returned, 40, height - 104) != amber:
+        raise AssertionError("Back did not restore focus to the Appearance row")
+    for _ in range(2):
         acknowledged_key(session, "tab", tab)
         session.drain_serial(0.1)  # Allow the 80 ms sendkey hold to release.
     acknowledged_key(session, "ret", enter)
@@ -805,7 +834,10 @@ def exercise_launcher_arrows(session: QemuSession, folder: Path, size: tuple[int
     focus = "desktop Apps keyboard focus advanced"
     amber = bytes((247, 159, 60))
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-    for key, x, bottom, name in (("up", 203, 104, "dark"), ("down", 40, 177, "files"),
+    acknowledged_key(session, "up", focus)
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    session.drain_serial(0.1)
+    for key, x, bottom, name in (("up", 203, 104, "dark"), ("down", 40, 177, "back"),
                                  ("up", 203, 104, "wrapped")):
         acknowledged_key(session, key, focus)
         session.drain_serial(0.1)  # Let the physical sendkey hold release.

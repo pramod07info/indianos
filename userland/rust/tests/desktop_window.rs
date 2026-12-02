@@ -317,6 +317,9 @@ fn appearance_choices_require_an_open_launcher_and_select_without_toggling() {
  m.control(&pointer(250,510,true)).unwrap();
  assert_eq!(shell(&m,&mut row),light);
  m.control(&pointer(250,510,false)).unwrap();
+ m.control(&pointer(105,510,true)).unwrap(); // Open Appearance, not a theme change.
+ m.control(&pointer(105,510,false)).unwrap();
+ assert_eq!(shell(&m,&mut row),light);
  assert_eq!(m.control(&pointer(250,510,true)),Some(1));
  let dark=shell(&m,&mut row);
  assert_ne!(dark,light);
@@ -371,7 +374,7 @@ fn launcher_keyboard_focus_wraps_and_uses_the_existing_actions(){
  m.control(b"Km").unwrap();
  m.control(b"Ka").unwrap();
  assert_eq!(m.control(b"K\n"),Some(1));
- for (x,y) in [(40,423),(40,459),(40,496),(203,496),(40,423)]{
+ for (x,y) in [(40,423),(40,459),(40,496),(40,423)]{
   assert_eq!(m.control(b"K\t"),Some(1));
   assert!(has_focus(&m,&mut row,x,y));
  }
@@ -381,12 +384,18 @@ fn launcher_keyboard_focus_wraps_and_uses_the_existing_actions(){
  assert_eq!(m.wire()[40],1);
  m.control(b"Ka").unwrap();
  assert!(!has_focus(&m,&mut row,40,423));
- for _ in 0..4{m.control(b"K\t").unwrap();}
- m.control(b"K\n").unwrap();
+ for _ in 0..3{m.control(b"K\t").unwrap();}
+ m.control(b"K\n").unwrap(); // Appearance
+ for _ in 0..3{m.control(b"K\t").unwrap();}
+ m.control(b"K\n").unwrap(); // Dark
  assert!(m.launcher_open());
  assert!(has_focus(&m,&mut row,203,496));
  m.control(&pointer(90,505,true)).unwrap();
  assert!(!has_focus(&m,&mut row,203,496));
+ m.control(&pointer(90,505,false)).unwrap();
+ m.control(&pointer(90,436,true)).unwrap(); // Back
+ assert!(has_focus(&m,&mut row,40,496));
+ assert!(m.launcher_open());
 }
 
 #[test]
@@ -418,6 +427,9 @@ fn launcher_arrows_move_in_both_directions_and_wrap(){
  };
  assert_eq!(m.control(&[b'K',0x10]),None);
  m.control(b"Ka").unwrap();
+ m.control(&[b'K',0x10]).unwrap();
+ assert!(focused(&m,&mut row,40,496));
+ m.control(b"K\n").unwrap(); // Appearance
  for (key,x,y) in [(0x10,203,496),(0x0e,40,423),(0x10,203,496),(0x10,40,496)]{
   assert_eq!(m.control(&[b'K',key]),Some(1));
   assert!(focused(&m,&mut row,x,y));
