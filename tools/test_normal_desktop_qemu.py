@@ -704,8 +704,6 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
         serial_frame = session.shot(folder / f"desktop-{index}-uart-negative.ppm")
         verify_uart_ignored(frame, serial_frame, bytes(session.output), serial_at)
         input_at = len(session.output)
-        if index == 0:
-            exercise_appearance_preview(session, folder)
         pointer_window_acceptance(session, folder, index, frame)
         # The window lifecycle scenario leaves Terminal active. Restore Files
         # so each existing keyboard transition has an observable focus change.
@@ -720,6 +718,9 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
             frame = physical_key(session, key, marker, folder, index, step, frame, False)
         verify_irq_ingress(bytes(session.output), input_at)
         acknowledged_key(session, "1", "R031.1 user switched to Files app")
+        # Preserve the one-time first physical keyboard ingress proof above.
+        if index == 0:
+            exercise_appearance_preview(session, folder)
         frame = session.shot(folder / f"desktop-{index}-files-focus.ppm")
         frame = physical_key(session, "2", "R031.1 user switched to Terminal app",
                              folder, index, 8, frame, False)
