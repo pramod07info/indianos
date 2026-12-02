@@ -1043,6 +1043,31 @@ class NormalDesktopControls(unittest.TestCase):
         with self.assertRaises(AssertionError):
             harness.verify_transient_restart(trace[:since] + harness.STOPPED.encode() + trace[since:], since)
 
+    def test_launcher_close_fence_drains_complete_followup_frame(self):
+        close = b"IndianOS user: R031.1 application launcher CLOSED"
+        frame = b"\n".join((harness.FRAME_PRESENTED, self.frame_cost(), harness.FRAME_PUBLISHED)) + b"\n"
+
+        class Session:
+            def __init__(self, chunks):
+                self.output = bytearray()
+                self.chunks = iter(chunks)
+
+            def until(self, marker, _timeout, since=0):
+                while marker.encode() not in self.output[since:]:
+                    self.output.extend(next(self.chunks))
+
+        initial = frame + close
+        chunks = [initial, b"\n" + harness.FRAME_PRESENTED + b"\n",
+                  self.frame_cost()[:20], self.frame_cost()[20:] + b"\n",
+                  harness.FRAME_PUBLISHED, b"\n"]
+        session = Session(chunks)
+        harness.await_launcher_close_redraw(session, len(frame))
+        self.assertEqual(bytes(session.output), initial + b"\n" + frame)
+        for bad in (frame.replace(harness.FRAME_PRESENTED + b"\n", b""),
+                    frame.replace(self.frame_cost(), b"prefix " + self.frame_cost())):
+            with self.subTest(bad=bad), self.assertRaises(AssertionError):
+                harness.await_launcher_close_redraw(Session([initial + b"\n", bad]), len(frame))
+
     def test_pointer_ack_requires_fresh_complete_target_state_after_presented_frame(self):
         frame = b"\n".join((harness.FRAME_PRESENTED, self.frame_cost(), harness.FRAME_PUBLISHED)) + b"\n"
         marker = b"IndianOS user: desktop physical pointer x=0x00000064 y=0x0000005a buttons=0x00000001"
