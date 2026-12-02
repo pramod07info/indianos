@@ -502,7 +502,18 @@ def pointer_window_acceptance(session: QemuSession, folder: Path, index: int,
     acknowledged_key(session, "r", "R031.1 Terminal restored")
     restored = session.shot(folder / f"desktop-{index}-restored.ppm")
     verify_minimize_restore(visible, minimized, restored)
-    move_pointer(session, displaced, center)
+    if index == 0:
+        files_tile = (145, height - 25)
+        terminal_tile = (280, height - 25)
+        physical_focus(session, displaced, files_tile, "Files")
+        acknowledged_key(session, "m", "R031.1 Terminal minimized")
+        dock_minimized = session.shot(folder / "desktop-0-dock-minimized.ppm")
+        physical_focus(session, files_tile, terminal_tile, "Terminal")
+        dock_restored = session.shot(folder / "desktop-0-dock-restored.ppm")
+        verify_minimize_restore(visible, dock_minimized, dock_restored)
+        move_pointer(session, terminal_tile, center)
+    else:
+        move_pointer(session, displaced, center)
 
 
 def pointer_focus_acceptance(session: QemuSession, folder: Path, index: int,

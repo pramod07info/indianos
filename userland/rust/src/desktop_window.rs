@@ -2,6 +2,17 @@
 #[path="../../../rust/kernel_core/src/gui_protocol.rs"]
 mod wire;
 use wire::DesktopFrame;
+
+const DOCK_TOP: i32 = 34;
+const DOCK_HEIGHT: i32 = 25;
+const DOCK_APPS: [(i32, i32, &[u8]); 2] = [(120, 122, b"1 FILES"), (252, 150, b"2 TERMINAL")];
+
+fn dock_app(x: u16, y: u16, height: u16) -> Option<u8> {
+ let top = i32::from(height) - DOCK_TOP;
+ if !(top..top + DOCK_HEIGHT).contains(&i32::from(y)) { return None; }
+ DOCK_APPS.iter().position(|&(left, width, _)| (left..left + width).contains(&i32::from(x)))
+  .map(|slot| slot as u8 + 1)
+}
 #[derive(Clone)]
 pub struct Manager{frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,dark_preview:bool}
 impl Manager{
@@ -97,14 +108,19 @@ impl Manager{
     if next.recovery_release{next.drag=None;if !down{next.recovery_release=false;}}
     if down&&!next.down&&!next.recovery_release{
      next.drag=None;
-     let front=next.frame.front as usize-1;
-     for index in [front,1-front]{
-      let w=next.frame.windows[index];
-      if !w.minimized&&x>=w.x&&y>=w.y&&(x as u32)<w.x as u32+w.width as u32&&
-         (y as u32)<w.y as u32+w.height as u32{
-       next.frame.front=index as u8+1;
-       if y<w.y+35{next.drag=Some((index,x as i32-w.x as i32,y as i32-w.y as i32));}
-       break;
+     if let Some(front)=dock_app(x,y,next.frame.height){
+      next.frame.windows[usize::from(front-1)].minimized=false;
+      next.frame.front=front;
+     }else{
+      let front=next.frame.front as usize-1;
+      for index in [front,1-front]{
+       let w=next.frame.windows[index];
+       if !w.minimized&&x>=w.x&&y>=w.y&&(x as u32)<w.x as u32+w.width as u32&&
+          (y as u32)<w.y as u32+w.height as u32{
+        next.frame.front=index as u8+1;
+        if y<w.y+35{next.drag=Some((index,x as i32-w.x as i32,y as i32-w.y as i32));}
+        break;
+       }
       }
      }
     }
@@ -173,13 +189,11 @@ impl Manager{
    r.text(20,18,b"INDIANOS DESKTOP",ink);
    r.fill(0,h-42,i32::from(width),42,dock);r.fill(0,h-42,i32::from(width),1,line);
    r.fill(20,h-34,90,25,button);r.text(30,h-29,b"A APPS",white);
-   // Reflect the actual compositor state; these are existing key shortcuts,
-   // not clickable controls or a second source of focus/visibility state.
-   for (slot,x,w,label) in [(0,120,122,b"1 FILES".as_slice()),
-                            (1,252,150,b"2 TERMINAL".as_slice())]{
+   // Use the same app tile bounds for drawing and physical hit testing.
+   for (slot,(x,w,label)) in DOCK_APPS.into_iter().enumerate(){
     let minimized=self.frame.windows[slot].minimized;
     let focused=!minimized&&usize::from(self.frame.front)==slot+1;
-    r.fill(x,h-34,w,25,if focused{button}else{shell});
+    r.fill(x,h-DOCK_TOP,w,DOCK_HEIGHT,if focused{button}else{shell});
     if focused{r.fill(x,h-11,w,2,highlight);}
     r.text(x+9,h-29,if minimized{b"2 RESTORE"}else{label},
            if focused{white}else{ink});
