@@ -20,8 +20,8 @@ const APP_ROWS: [(LauncherRect, &[u8]); 2] = [
  ((32, 141, 316, 32), b"2  TERMINAL"),
 ];
 const APPEARANCE_CHOICES: [(LauncherRect, bool, &[u8], &[u8]); 2] = [
- ((32, 104, 153, 32), false, b"LIGHT", b"LIGHT *"),
- ((195, 104, 153, 32), true, b"DARK", b"DARK *"),
+ ((32, 104, 153, 32), false, b"LIGHT", b"LIGHT ON"),
+ ((195, 104, 153, 32), true, b"DARK", b"DARK ON"),
 ];
 
 fn launcher_hit(rect:LauncherRect,x:u16,y:u16,height:u16)->bool{
