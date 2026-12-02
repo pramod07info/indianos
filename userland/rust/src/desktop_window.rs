@@ -47,6 +47,7 @@ impl Manager{
  pub fn quarantine_pointer(&mut self){self.drag=None;self.down=true;self.recovery_release=true;}
  pub fn wire(&self)->[u8;64]{self.frame.wire()}
  pub fn front(&self)->u8{self.frame.front}
+ pub fn launcher_open(&self)->bool{self.frame.launcher}
  pub fn client_origin(&self, slot: usize) -> Option<(u16, u16)> {
   let window = self.frame.windows.get(slot)?;
   if window.minimized { return None; }

@@ -1452,7 +1452,7 @@ fn desktop_pointer_ack(pointer:u64){
 #[cfg(feature="desktop-init")]
 static mut DESKTOP_REQUEST_SEQUENCE:u64=0;
 #[cfg(feature="desktop-init")]
-fn desktop_control(request:&[u8])->u32{
+fn desktop_control(request:&[u8])->(u32,bool){
     if request.len()>6{exit(246);}
     let sequence=unsafe{
         let Some(next)=DESKTOP_REQUEST_SEQUENCE.checked_add(1)else{exit(246);};
@@ -1463,17 +1463,17 @@ fn desktop_control(request:&[u8])->u32{
     let mut replayed=false;
     for _ in 0..16{
         let mut reply=[0u8;72];let n=desktop_receive(4,&mut reply);let message=&reply[8..8+n];
-        if n==19&&&message[..10]==b"COMPOSITOR"{
+        if n==20&&&message[..10]==b"COMPOSITOR"{
             let committed=u64::from_le_bytes(message[10..18].try_into().unwrap());
-            if committed>sequence||!matches!(message[18],1|2)||replayed{exit(246);}
+            if committed>sequence||!matches!(message[18],1|2)||message[19]>1||replayed{exit(246);}
             replayed=true;
-            if committed==sequence{return message[18] as u32;}
+            if committed==sequence{return (message[18] as u32,message[19]==1);}
             if committed.checked_add(1)!=Some(sequence){exit(246);}
             suite_send(4,&command[..9+request.len()]);continue;
         }
-        if n!=10||message[0]!=b'A'||!matches!(message[9],1|2){exit(246);}
+        if n!=11||message[0]!=b'A'||!matches!(message[9],1|2)||message[10]>1{exit(246);}
         let acknowledged=u64::from_le_bytes(message[1..9].try_into().unwrap());
-        if acknowledged==sequence{return message[9] as u32;}
+        if acknowledged==sequence{return (message[9] as u32,message[10]==1);}
         if acknowledged>sequence{exit(246);}
     }
     exit(246)
@@ -1746,8 +1746,9 @@ fn desktop_compositor()->!{
         write(b"desktop PID4 composed a private row from committed client snapshots");
         if !present_desktop_frame(&manager,epoch,sequence,masks)||call(38,2,epoch)!=0{exit(251);}
         ready=true;
-        let mut hello=[0u8;19];hello[..10].copy_from_slice(b"COMPOSITOR");
-        hello[10..18].copy_from_slice(&sequence.to_le_bytes());hello[18]=manager.front();suite_send(1,&hello);
+        let mut hello=[0u8;20];hello[..10].copy_from_slice(b"COMPOSITOR");
+        hello[10..18].copy_from_slice(&sequence.to_le_bytes());hello[18]=manager.front();
+        hello[19]=u8::from(manager.launcher_open());suite_send(1,&hello);
     }else{suite_send(1,b"COMPOSITOR");}
     let mut order=desktop_window::FrameOrder::new(sequence);
     loop{
@@ -1772,7 +1773,8 @@ fn desktop_compositor()->!{
             manager=desired;
             if !ready{if call(38,2,epoch)!=0{exit(251);}ready=true;}
         }
-        let mut ack=[0u8;10];ack[0]=b'A';ack[1..9].copy_from_slice(&next.to_le_bytes());ack[9]=manager.front();
+        let mut ack=[0u8;11];ack[0]=b'A';ack[1..9].copy_from_slice(&next.to_le_bytes());ack[9]=manager.front();
+        ack[10]=u8::from(manager.launcher_open());
         suite_send(1,&ack);
     }
 }
@@ -1871,7 +1873,9 @@ fn r031_shell()->!{
         #[cfg(feature="desktop-init")]
         if pointer&(1u64<<33)!=0{
             let previous=front;
-            front=desktop_control(&[b'M',pointer as u8,(pointer>>8) as u8,
+            // Track the compositor's committed state, including mouse-driven
+            // launcher dismissal. A local keyboard-only toggle goes stale.
+            (front,launcher)=desktop_control(&[b'M',pointer as u8,(pointer>>8) as u8,
                 (pointer>>16) as u8,(pointer>>24) as u8,(pointer>>32) as u8]);
             desktop_pointer_ack(pointer);
             if front!=previous{
@@ -1943,8 +1947,13 @@ fn r031_shell()->!{
                 write(b"desktop physical appearance preview acknowledged");
             }
             b'a'=>{
-                if desktop_key(b'a')!=0{exit(176);}
-                launcher=!launcher;
+                #[cfg(feature="desktop-init")]
+                { (front,launcher)=desktop_control(b"Ka"); }
+                #[cfg(not(feature="desktop-init"))]
+                {
+                    if desktop_key(b'a')!=0{exit(176);}
+                    launcher=!launcher;
+                }
                 write(if launcher{b"R031.1 application launcher OPEN"}
                       else{b"R031.1 application launcher CLOSED"});
             }
