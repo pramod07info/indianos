@@ -40,8 +40,8 @@ The normal QEMU scenario records actual dark and restored-light frames.
 Click **File Manager** or **Terminal** in Apps to focus it and close the
 launcher. Selecting Terminal there also restores its minimized window.
 With Apps open, **Tab** or **Down** moves forward through the current screen,
-and **Up** moves backward. Both directions wrap around. An amber
-line shows keyboard focus independently of the selected theme. **Enter**
+and **Up** moves backward. Both directions wrap around. A two-tone
+amber and dark marker shows keyboard focus independently of the selected theme. **Enter**
 activates the focused choice; **A** closes the launcher. Clicking outside Apps
 also dismisses it without focusing or dragging the window below the pointer.
 The dock buttons keep their normal shortcuts.
