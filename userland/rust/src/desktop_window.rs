@@ -311,7 +311,8 @@ impl Manager{
    r.fill(0,h-42,i32::from(width),42,dock);r.fill(0,h-42,i32::from(width),1,line);
    let (apps_x,apps_width)=DOCK_LAUNCHER;
    r.fill(apps_x,h-DOCK_TOP,apps_width,DOCK_HEIGHT,button);
-   r.text(apps_x+10,h-29,b"A APPS",white);
+   if self.frame.launcher{r.fill(apps_x,h-11,apps_width,2,highlight);}
+   r.text(apps_x+10,h-29,if self.frame.launcher{b"CLOSE"}else{b"A APPS"},white);
    // Use the same app tile bounds for drawing and physical hit testing.
    for (slot,(x,w,label)) in DOCK_APPS.into_iter().enumerate(){
     let minimized=self.frame.windows[slot].minimized;
