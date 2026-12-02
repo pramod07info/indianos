@@ -782,7 +782,7 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
     acknowledged_key(session, "ret", enter)
     view = session.shot(folder / "desktop-0-appearance-keyboard-open.ppm")
     verify_text_pixels(view, "launcher-title", "APPEARANCE")
-    for _ in range(4):
+    for _ in range(5):
         acknowledged_key(session, "tab", tab)
         session.drain_serial(0.1)  # Allow the 80 ms sendkey hold to release.
     focused = session.shot(folder / "desktop-0-apps-keyboard-focus.ppm")
@@ -794,10 +794,23 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
     verify_text_pixels(dark, "appearance-dark", "DARK ON")
     if color_at(dark, 203, height - 104) != amber:
         raise AssertionError("Activating Dark erased the independent focus marker")
-    # Wrap from Dark through Back and Pearl to Light without the mouse.
-    for _ in range(3):
+    # Wrap from Dark through Back to Revert without the mouse.
+    for _ in range(2):
         acknowledged_key(session, "tab", tab)
-        session.drain_serial(0.1)  # Allow the 80 ms sendkey hold to release.
+        session.drain_serial(0.1)
+    acknowledged_key(session, "ret", enter)
+    reverted = session.shot(folder / "desktop-0-appearance-keyboard-revert.ppm")
+    verify_crystal_light(reverted)
+    verify_text_pixels(reverted, "launcher-title", "APPEARANCE")
+    verify_text_pixels(reverted, "appearance-light", "LIGHT ON")
+    if color_at(reverted, 203, height - 177) != amber:
+        raise AssertionError("Revert erased the independent keyboard focus")
+    # Check direct selection separately by previewing Pearl, then Light.
+    acknowledged_key(session, "tab", tab)
+    acknowledged_key(session, "ret", enter)
+    keyboard_pearl = session.shot(folder / "desktop-0-appearance-keyboard-pearl.ppm")
+    verify_text_pixels(keyboard_pearl, "appearance-pearl", "MINIMAL PEARL ON")
+    acknowledged_key(session, "tab", tab)
     acknowledged_key(session, "ret", enter)
     light = session.shot(folder / "desktop-0-apps-keyboard-light.ppm")
     verify_crystal_light(light)
@@ -874,6 +887,25 @@ def exercise_minimal_pearl(session: QemuSession, folder: Path, size: tuple[int, 
         if color_at(selected, width - 6, y) != bytes(rgb):
             raise AssertionError("Minimal Pearl did not paint the expected shell chrome")
     verify_text_pixels(selected, "files-note", "HELLO INDIANOS", require_clear_files_canvas=True)
+    # Reenter with Pearl selected, preview Dark, then restore Pearl by mouse.
+    # Separate Back and Revert hit regions must keep the pointer interaction
+    # inside Appearance, with the selected palette and Files content intact.
+    back, appearance = (100, height - 168), (100, height - 89)
+    dark, revert = (250, height - 89), (250, height - 168)
+    previous = center
+    for target in (back, appearance, dark, revert):
+        move_pointer(session, previous, target)
+        pointer_button(session, target, 1)
+        pointer_button(session, target, 0)
+        if target == dark:
+            verify_crystal_dark(session.shot(folder / "desktop-0-appearance-before-revert.ppm"))
+        previous = target
+    move_pointer(session, previous, center)
+    reverted = session.shot(folder / "desktop-0-appearance-mouse-revert.ppm")
+    verify_text_pixels(reverted, "appearance-pearl", "MINIMAL PEARL ON")
+    if color_at(reverted, width - 6, 4) != bytes((255, 253, 247)):
+        raise AssertionError("Revert did not restore the non-default entry theme")
+    verify_text_pixels(reverted, "files-note", "HELLO INDIANOS", require_clear_files_canvas=True)
     acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
     closed = session.shot(folder / "desktop-0-appearance-pearl-closed.ppm")
     if color_at(closed, width - 6, 4) != bytes((255, 253, 247)):

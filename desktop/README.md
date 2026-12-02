@@ -27,7 +27,9 @@ the same boot test checks the exact glyph and background pixels.
 
 Open the native launcher with **A** or click **Apps**, then choose
 **Appearance**. Select **Light**, **Dark**, or the warmer **Minimal Pearl**
-palette. Choose **Back to Apps** to return without resetting the preview. The active preview is
+palette. **Revert** restores the palette that was active when you opened
+Appearance, without closing the screen. **Back to Apps** returns to the
+launcher and keeps the preview for this session. The active preview is
 marked with **ON** and a filled button. **T** switches between the Crystal
 palettes, returning to Crystal Light first if Minimal Pearl is active. **A** closes
 the launcher without changing the preview. The preview changes the shell
