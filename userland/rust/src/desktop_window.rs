@@ -12,6 +12,15 @@ const DOCK_HEIGHT: i32 = 25;
 const DOCK_LAUNCHER: (i32, i32) = (20, 90);
 const DOCK_APPS: [(i32, i32, &[u8]); 2] = [(120, 122, b"1 FILES"), (252, 150, b"2 TERMINAL")];
 
+// Appearance uses the same bounds for drawing and pointer input.
+const APPEARANCE_ROW: (i32, i32, i32, i32) = (32, 104, 316, 32);
+
+fn appearance_hit(x:u16,y:u16,height:u16)->bool{
+ let (left,bottom,width,rows)=APPEARANCE_ROW;
+ let top=i32::from(height)-bottom;
+ (left..left+width).contains(&i32::from(x))&&(top..top+rows).contains(&i32::from(y))
+}
+
 enum DockAction { Launcher, Focus(u8) }
 
 fn dock_action(x: u16, y: u16, height: u16) -> Option<DockAction> {
@@ -129,6 +138,9 @@ impl Manager{
       Some(DockAction::Focus(front))=>{
        next.frame.windows[usize::from(front-1)].minimized=false;
        next.frame.front=front;
+      },
+      None if next.frame.launcher && appearance_hit(x,y,next.frame.height)=>{
+       next.dark_preview=!next.dark_preview;
       },
       None=>{
        let front=next.frame.front as usize-1;
@@ -264,7 +276,10 @@ impl Manager{
    r.fill(20,h-225,340,183,line);r.fill(21,h-224,338,181,shell);
    r.fill(26,h-215,328,30,title);
    r.text(36,h-207,b"APPLICATIONS",ink);r.text(42,h-168,b"1  FILE MANAGER",ink);
-   r.text(42,h-132,b"2  TERMINAL",ink);r.text(42,h-95,if self.dark_preview{b"T  CRYSTAL LIGHT"}else{b"T  CRYSTAL DARK"},ink);
+   r.text(42,h-132,b"2  TERMINAL",ink);
+   let (left,bottom,width,rows)=APPEARANCE_ROW;
+   r.fill(left,h-bottom,width,rows,title);
+   r.text(left+10,h-bottom+9,if self.dark_preview{b"T  CRYSTAL LIGHT"}else{b"T  CRYSTAL DARK"},ink);
   }
   let (px,py)=(i32::from(self.frame.pointer_x),i32::from(self.frame.pointer_y));
   r.fill(px-1,py-10,3,21,button);r.fill(px-10,py-1,21,3,accent);r.fill(px-1,py-1,3,3,white);

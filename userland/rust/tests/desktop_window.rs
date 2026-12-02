@@ -298,3 +298,32 @@ fn apps_dock_click_toggles_once_without_switching_focus_or_starting_a_drag() {
  m.control(b"Ka").unwrap();
  assert_eq!(m.wire()[13],0,"keyboard and mouse control the same launcher");
 }
+
+#[test]
+fn appearance_row_click_uses_open_launcher_and_a_fresh_press() {
+ let mut m=Manager::new(&initial()).unwrap();
+ let masks=[0xff0000,0xff00,0xff];
+ let mut row=[0u32;800];
+ let shell=|m:&Manager,row:&mut[u32]|{
+  m.render_row(4,row,masks,|_,_,_|Some(())).unwrap();
+  row[790]
+ };
+ let light=shell(&m,&mut row);
+ m.control(&pointer(100,510,true)).unwrap();
+ m.control(&pointer(100,510,false)).unwrap();
+ assert_eq!(shell(&m,&mut row),light);
+ m.control(b"Ka").unwrap();
+ m.control(&pointer(31,510,true)).unwrap();
+ m.control(&pointer(100,510,true)).unwrap();
+ assert_eq!(shell(&m,&mut row),light);
+ m.control(&pointer(100,510,false)).unwrap();
+ assert_eq!(m.control(&pointer(100,510,true)),Some(1));
+ let dark=shell(&m,&mut row);
+ assert_ne!(dark,light);
+ assert_eq!(m.wire()[13],1);
+ m.control(&pointer(105,512,true)).unwrap();
+ assert_eq!(shell(&m,&mut row),dark);
+ m.control(&pointer(105,512,false)).unwrap();
+ m.control(&pointer(105,512,true)).unwrap();
+ assert_eq!(shell(&m,&mut row),light);
+}
