@@ -767,12 +767,16 @@ def exercise_launcher_app_rows(session: QemuSession, folder: Path, size: tuple[i
     move_pointer(session, previous, center)
 
 
+def launcher_has_focus(frame: tuple[int, int, bytes], x: int, y: int) -> bool:
+    return (color_at(frame, x, y) == bytes((247, 159, 60)) and
+            color_at(frame, x, y + 3) == bytes((16, 19, 28)))
+
+
 def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     _, height = size
     tab = "desktop Apps keyboard focus advanced"
     enter = "desktop Apps keyboard selection acknowledged"
     open_menu = "R031.1 application launcher OPEN"
-    amber = bytes((247, 159, 60))
     probe = (25, height - 222)
     baseline = session.shot(folder / "desktop-0-apps-keyboard-baseline.ppm")
     acknowledged_key(session, "a", open_menu)
@@ -786,13 +790,13 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
         acknowledged_key(session, "tab", tab)
         session.drain_serial(0.1)  # Allow the 80 ms sendkey hold to release.
     focused = session.shot(folder / "desktop-0-apps-keyboard-focus.ppm")
-    if color_at(focused, 203, height - 104) != amber:
+    if not launcher_has_focus(focused, 203, height - 104):
         raise AssertionError("Apps does not show the keyboard focus on Dark")
     acknowledged_key(session, "ret", enter)
     dark = session.shot(folder / "desktop-0-apps-keyboard-dark.ppm")
     verify_crystal_dark(dark)
     verify_text_pixels(dark, "appearance-dark", "DARK ON")
-    if color_at(dark, 203, height - 104) != amber:
+    if not launcher_has_focus(dark, 203, height - 104):
         raise AssertionError("Activating Dark erased the independent focus marker")
     # Wrap from Dark through Back to Revert without the mouse.
     for _ in range(2):
@@ -803,13 +807,17 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
     verify_crystal_light(reverted)
     verify_text_pixels(reverted, "launcher-title", "APPEARANCE")
     verify_text_pixels(reverted, "appearance-light", "LIGHT ON")
-    if color_at(reverted, 203, height - 177) != amber:
+    if not launcher_has_focus(reverted, 203, height - 177):
         raise AssertionError("Revert erased the independent keyboard focus")
     # Check direct selection separately by previewing Pearl, then Light.
     acknowledged_key(session, "tab", tab)
     acknowledged_key(session, "ret", enter)
     keyboard_pearl = session.shot(folder / "desktop-0-appearance-keyboard-pearl.ppm")
     verify_text_pixels(keyboard_pearl, "appearance-pearl", "MINIMAL PEARL ON")
+    if not launcher_has_focus(keyboard_pearl, 40, height - 141):
+        raise AssertionError("Keyboard focus is not visible with Minimal Pearl active")
+    if launcher_has_focus(keyboard_pearl, 203, height - 177):
+        raise AssertionError("The previous Revert button kept a keyboard focus marker")
     acknowledged_key(session, "tab", tab)
     acknowledged_key(session, "ret", enter)
     light = session.shot(folder / "desktop-0-apps-keyboard-light.ppm")
@@ -821,7 +829,7 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
     acknowledged_key(session, "ret", enter)
     returned = session.shot(folder / "desktop-0-appearance-keyboard-back.ppm")
     verify_text_pixels(returned, "launcher-title", "APPLICATIONS")
-    if color_at(returned, 40, height - 104) != amber:
+    if not launcher_has_focus(returned, 40, height - 104):
         raise AssertionError("Back did not restore focus to the Appearance row")
     for _ in range(2):
         acknowledged_key(session, "tab", tab)
@@ -847,7 +855,6 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
 def exercise_launcher_arrows(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     _, height = size
     focus = "desktop Apps keyboard focus advanced"
-    amber = bytes((247, 159, 60))
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
     acknowledged_key(session, "up", focus)
     acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
@@ -857,7 +864,7 @@ def exercise_launcher_arrows(session: QemuSession, folder: Path, size: tuple[int
         acknowledged_key(session, key, focus)
         session.drain_serial(0.1)  # Let the physical sendkey hold release.
         frame = session.shot(folder / f"desktop-0-apps-arrows-{name}.ppm")
-        if color_at(frame, x, height - bottom) != amber:
+        if not launcher_has_focus(frame, x, height - bottom):
             raise AssertionError(f"Apps did not move keyboard focus to {name}")
     acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
     dark = session.shot(folder / "desktop-0-apps-arrows-dark-selected.ppm")

@@ -366,7 +366,9 @@ fn launcher_keyboard_focus_wraps_and_uses_the_existing_actions(){
  let mut row=[0u32;800];
  let has_focus=|m:&Manager,row:&mut[u32],x:usize,y:u16|{
   m.render_row(y,row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
-  row[x]==0xf79f3c
+  let bright=row[x]==0xf79f3c;
+  m.render_row(y+3,row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+  bright && row[x]==0x10131c
  };
  assert_eq!(m.control(b"K\t"),None);
  assert_eq!(m.control(b"K\n"),None);
@@ -423,7 +425,9 @@ fn launcher_arrows_move_in_both_directions_and_wrap(){
  let mut row=[0u32;800];
  let focused=|m:&Manager,row:&mut[u32],x:usize,y:u16|{
   m.render_row(y,row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
-  row[x]==0xf79f3c
+  let bright=row[x]==0xf79f3c;
+  m.render_row(y+3,row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+  bright && row[x]==0x10131c
  };
  assert_eq!(m.control(&[b'K',0x10]),None);
  m.control(b"Ka").unwrap();
