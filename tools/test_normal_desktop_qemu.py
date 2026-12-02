@@ -2881,6 +2881,26 @@ def verify_g5_keyboard_rearm(output: bytes, stale: int, delimiter: int) -> None:
         raise AssertionError("stale keyboard input leaked or Enter failed to rearm input")
 
 
+def await_launcher_close_redraw(session: QemuSession, since: int) -> None:
+    # Init first acknowledges the launcher key, then submits its normal
+    # presentation before reading the next input. Drain that complete frame
+    # before taking the byte offset for a new physical pointer receipt.
+    closed = b"IndianOS user: R031.1 application launcher CLOSED"
+    session.until(closed.decode(), 20, since=since)
+    start = session.output.index(closed, since)
+    session.until("\n", 20, since=start + len(closed))
+    end = session.output.index(b"\n", start + len(closed))
+    line_start = session.output.rfind(b"\n", 0, start) + 1
+    if bytes(session.output[line_start:end]).rstrip(b"\r") != closed:
+        raise AssertionError("launcher close receipt is not an exact serial line")
+    boundary = end + 1
+    session.until(FRAME_PUBLISHED.decode(), 20, since=boundary)
+    publication = session.output.index(FRAME_PUBLISHED, boundary)
+    session.until("\n", 20, since=publication + len(FRAME_PUBLISHED))
+    end = session.output.index(b"\n", publication + len(FRAME_PUBLISHED)) + 1
+    verify_frame_publication(bytes(session.output[:end]), boundary)
+
+
 def g5_irq_recovery_boot(qemu: str, iso: Path, ovmf: Path, disk: Path,
                          folder: Path, revision: str) -> None:
     name = "g5-irq-recovery"
@@ -2921,7 +2941,8 @@ def g5_irq_recovery_boot(qemu: str, iso: Path, ovmf: Path, disk: Path,
             session.drain_serial(0.2)
             wait_i8042_idle(session)
         acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-        acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
+        closed = acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
+        await_launcher_close_redraw(session, closed)
         ignored = settled_frame(session, folder / "g5-mouse-quarantined.ppm")
         verify_g5_suppression(bytes(session.output), quarantine, len(session.output),
                               (b"desktop physical pointer",))
