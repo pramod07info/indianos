@@ -800,6 +800,26 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
     verify_text_pixels(files, "files-note", "HELLO INDIANOS")
 
 
+def exercise_launcher_arrows(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+    _, height = size
+    focus = "desktop Apps keyboard focus advanced"
+    amber = bytes((247, 159, 60))
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    for key, x, bottom, name in (("up", 203, 104, "dark"), ("down", 40, 177, "files"),
+                                 ("up", 203, 104, "wrapped")):
+        acknowledged_key(session, key, focus)
+        session.drain_serial(0.1)  # Let the physical sendkey hold release.
+        frame = session.shot(folder / f"desktop-0-apps-arrows-{name}.ppm")
+        if color_at(frame, x, height - bottom) != amber:
+            raise AssertionError(f"Apps did not move keyboard focus to {name}")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    dark = session.shot(folder / "desktop-0-apps-arrows-dark-selected.ppm")
+    verify_crystal_dark(dark)
+    verify_text_pixels(dark, "appearance-dark", "DARK ON")
+    acknowledged_key(session, "t", "desktop physical appearance preview acknowledged")
+    acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
+
+
 def exercise_launcher_backdrop(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
     center = (width // 2, height // 2)
@@ -874,6 +894,7 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
             exercise_launcher_app_rows(session, folder, frame[:2])
             exercise_launcher_keyboard(session, folder, frame[:2])
             exercise_launcher_backdrop(session, folder, frame[:2])
+            exercise_launcher_arrows(session, folder, frame[:2])
         frame = session.shot(folder / f"desktop-{index}-files-focus.ppm")
         frame = physical_key(session, "2", "R031.1 user switched to Terminal app",
                              folder, index, 8, frame, False)
