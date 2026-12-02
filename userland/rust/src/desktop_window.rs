@@ -42,9 +42,9 @@ fn dock_action(x: u16, y: u16, height: u16) -> Option<DockAction> {
   .map(|slot| DockAction::Focus(slot as u8 + 1))
 }
 #[derive(Clone)]
-pub struct Manager{frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,dark_preview:bool}
+pub struct Manager{frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,dark_preview:bool,launcher_focus:Option<usize>}
 impl Manager{
- pub fn new(bytes:&[u8;64])->Option<Self>{Some(Self{frame:DesktopFrame::parse(bytes)?,drag:None,down:false,recovery_release:false,dark_preview:false})}
+ pub fn new(bytes:&[u8;64])->Option<Self>{Some(Self{frame:DesktopFrame::parse(bytes)?,drag:None,down:false,recovery_release:false,dark_preview:false,launcher_focus:None})}
  pub fn dimensions(&self)->(u16,u16){(self.frame.width,self.frame.height)}
  /// Replacement policy cannot inherit a drag or reinterpret a held button.
  pub fn quarantine_pointer(&mut self){self.drag=None;self.down=true;self.recovery_release=true;}
@@ -123,12 +123,32 @@ impl Manager{
   self.frame.front=1;
   self.drag=None;
  }
+ fn toggle_launcher(&mut self){
+  self.frame.launcher=!self.frame.launcher;
+  self.launcher_focus=None;
+ }
+ fn activate_launcher_choice(&mut self,choice:usize){
+  if choice<APP_ROWS.len(){
+   self.frame.windows[choice].minimized=false;
+   self.frame.front=choice as u8+1;
+   self.frame.launcher=false;
+   self.launcher_focus=None;
+  }else if let Some((_,dark,_,_))=APPEARANCE_CHOICES.get(choice-APP_ROWS.len()){
+   self.dark_preview=*dark;
+  }
+ }
  pub fn control(&mut self,request:&[u8])->Option<u8>{
   let mut next=self.clone();
   match request{
    [b'P',front @ (1|2)]=>{next.frame.windows[*front as usize-1].minimized=false;next.frame.front=*front;},
    [b'K',key]=>match key{
-    b'a'=>next.frame.launcher=!next.frame.launcher,
+    b'a'=>next.toggle_launcher(),
+    b'\t' if next.frame.launcher=>{
+     next.launcher_focus=Some(next.launcher_focus.map_or(0,|i|(i+1)%(APP_ROWS.len()+APPEARANCE_CHOICES.len())));
+    },
+    b'\n' if next.frame.launcher=>{
+     if let Some(choice)=next.launcher_focus{next.activate_launcher_choice(choice);}
+    },
     b't' if next.frame.launcher=>next.dark_preview=!next.dark_preview,
     b'1'|b'2'=>{let front=key-b'0';next.frame.windows[front as usize-1].minimized=false;next.frame.front=front;},
     b'h'=>{let w=&mut next.frame.windows[0];w.x=(w.x as u32+20).min((next.frame.width-w.width) as u32) as u16;},
@@ -144,19 +164,18 @@ impl Manager{
     if down&&!next.down&&!next.recovery_release{
      next.drag=None;
      match dock_action(x,y,next.frame.height){
-      Some(DockAction::Launcher)=>next.frame.launcher=!next.frame.launcher,
+      Some(DockAction::Launcher)=>next.toggle_launcher(),
       Some(DockAction::Focus(front))=>{
        next.frame.windows[usize::from(front-1)].minimized=false;
        next.frame.front=front;
       },
       None if next.frame.launcher && launcher_hit(LAUNCHER_PANEL,x,y,next.frame.height)=>{
+       next.launcher_focus=None;
        if let Some(slot)=APP_ROWS.iter().position(|&(rect,_)|launcher_hit(rect,x,y,next.frame.height)){
-        next.frame.windows[slot].minimized=false;
-        next.frame.front=slot as u8+1;
-        next.frame.launcher=false;
-       }else if let Some((_,dark,_,_))=APPEARANCE_CHOICES.iter()
-         .find(|&&(rect,_,_,_)|launcher_hit(rect,x,y,next.frame.height)){
-        next.dark_preview=*dark;
+        next.activate_launcher_choice(slot);
+       }else if let Some(slot)=APPEARANCE_CHOICES.iter()
+         .position(|&(rect,_,_,_)|launcher_hit(rect,x,y,next.frame.height)){
+        next.activate_launcher_choice(APP_ROWS.len()+slot);
        }
        // Empty launcher space never passes a press to an underlying window.
       },
@@ -296,16 +315,18 @@ impl Manager{
    r.fill(left+1,h-bottom+1,width-2,rows-2,shell);
    r.fill(26,h-215,328,30,title);
    r.text(36,h-207,b"APPLICATIONS",ink);
-   for ((left,bottom,width,rows),label) in APP_ROWS{
+   for (slot,((left,bottom,width,rows),label)) in APP_ROWS.into_iter().enumerate(){
     r.fill(left,h-bottom,width,rows,title);
     r.text(left+10,h-bottom+9,label,ink);
+    if self.launcher_focus==Some(slot){r.fill(left,h-bottom,width,3,accent);}
    }
-   for ((left,bottom,width,rows),dark,label,selected) in APPEARANCE_CHOICES{
+   for (slot,((left,bottom,width,rows),dark,label,selected)) in APPEARANCE_CHOICES.into_iter().enumerate(){
     let active=self.dark_preview==dark;
     r.fill(left,h-bottom,width,rows,if active{button}else{title});
     r.text(left+10,h-bottom+9,if active{selected}else{label},if active{white}else{ink});
+    if self.launcher_focus==Some(APP_ROWS.len()+slot){r.fill(left,h-bottom,width,3,accent);}
    }
-   r.text(42,h-65,b"T  SWITCH PREVIEW",ink);
+   r.text(42,h-65,b"T THEME TAB NEXT ENTER GO",ink);
   }
   let (px,py)=(i32::from(self.frame.pointer_x),i32::from(self.frame.pointer_y));
   r.fill(px-1,py-10,3,21,button);r.fill(px-10,py-1,21,3,accent);r.fill(px-1,py-1,3,3,white);
@@ -382,3 +403,4 @@ pub fn compose_client_row(terminal_front: bool, spans: [ClientSpan<'_>; 2], row:
         }
     }
 }
+
