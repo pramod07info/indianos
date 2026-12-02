@@ -3,6 +3,10 @@
 mod wire;
 use wire::DesktopFrame;
 
+const TITLE_ACTION_RIGHT: i32 = 30;
+const TITLE_ACTION_TOP: i32 = 8;
+const TITLE_ACTION_SIZE: i32 = 18;
+
 const DOCK_TOP: i32 = 34;
 const DOCK_HEIGHT: i32 = 25;
 const DOCK_APPS: [(i32, i32, &[u8]); 2] = [(120, 122, b"1 FILES"), (252, 150, b"2 TERMINAL")];
@@ -88,6 +92,12 @@ impl Manager{
    ClientSpan { x: destinations[1], pixels: &layers[1] },
   ], strip);
  }
+ fn minimize_terminal(&mut self) {
+  self.frame.windows[1].minimized=true;
+  self.frame.windows[0].minimized=false;
+  self.frame.front=1;
+  self.drag=None;
+ }
  pub fn control(&mut self,request:&[u8])->Option<u8>{
   let mut next=self.clone();
   match request{
@@ -97,7 +107,7 @@ impl Manager{
     b't' if next.frame.launcher=>next.dark_preview=!next.dark_preview,
     b'1'|b'2'=>{let front=key-b'0';next.frame.windows[front as usize-1].minimized=false;next.frame.front=front;},
     b'h'=>{let w=&mut next.frame.windows[0];w.x=(w.x as u32+20).min((next.frame.width-w.width) as u32) as u16;},
-    b'm'=>{next.frame.windows[1].minimized=true;next.frame.windows[0].minimized=false;next.frame.front=1;next.drag=None;},
+    b'm'=>next.minimize_terminal(),
     b'r'=>{next.frame.windows[1].minimized=false;next.frame.front=2;},
     _=>return None,
    },
@@ -117,8 +127,15 @@ impl Manager{
        let w=next.frame.windows[index];
        if !w.minimized&&x>=w.x&&y>=w.y&&(x as u32)<w.x as u32+w.width as u32&&
           (y as u32)<w.y as u32+w.height as u32{
-        next.frame.front=index as u8+1;
-        if y<w.y+35{next.drag=Some((index,x as i32-w.x as i32,y as i32-w.y as i32));}
+        let left=i32::from(w.x)+i32::from(w.width)-TITLE_ACTION_RIGHT;
+        let top=i32::from(w.y)+TITLE_ACTION_TOP;
+        if index==1 && (left..left+TITLE_ACTION_SIZE).contains(&i32::from(x)) &&
+           (top..top+TITLE_ACTION_SIZE).contains(&i32::from(y)){
+         next.minimize_terminal();
+        }else{
+         next.frame.front=index as u8+1;
+         if y<w.y+35{next.drag=Some((index,x as i32-w.x as i32,y as i32-w.y as i32));}
+        }
         break;
        }
       }
@@ -210,7 +227,13 @@ impl Manager{
     r.fill(x,wy,ww,2,highlight);r.fill(x,wy+34,ww,1,line);
     // Keep depth cues inside the window bounds; client occlusion is unchanged.
     r.fill(x,wy+wh-2,ww,2,shadow);
-    r.fill(x+ww-30,wy+8,18,18,if slot==front{button}else{line});
+    let action_x=x+ww-TITLE_ACTION_RIGHT;
+    let action_y=wy+TITLE_ACTION_TOP;
+    r.fill(action_x,action_y,TITLE_ACTION_SIZE,TITLE_ACTION_SIZE,
+           if slot==front{button}else{line});
+    if slot==1 {
+     r.fill(action_x+5,action_y+8,8,2,if slot==front{white}else{ink});
+    }
     r.text(x+18,wy+11,if slot==0{b"FILES"}else{b"TERMINAL"},ink);
     if slot==0{
      r.fill(x+10,wy+48,ww-20,32,panel);r.text(x+18,wy+57,b"HOME / FILES",dark);

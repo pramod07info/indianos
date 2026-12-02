@@ -41,3 +41,7 @@ an underline and a filled tile in both shell palettes. When Terminal is
 minimized, its tile shows **2 RESTORE**. Click either app tile to focus it;
 clicking the Terminal tile also restores it if minimized. **A** remains
 the keyboard shortcut for opening Apps.
+
+Click **−** on the Terminal title bar to minimize it without closing it.
+The dock restores the existing window and its content; **M** still works
+as a keyboard shortcut.
