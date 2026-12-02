@@ -142,8 +142,16 @@ impl Manager{
    [b'P',front @ (1|2)]=>{next.frame.windows[*front as usize-1].minimized=false;next.frame.front=*front;},
    [b'K',key]=>match key{
     b'a'=>next.set_launcher(!next.frame.launcher),
-    b'\t' if next.frame.launcher=>{
-     next.launcher_focus=Some(next.launcher_focus.map_or(0,|i|(i+1)%(APP_ROWS.len()+APPEARANCE_CHOICES.len())));
+    b'\t'|0x0e|0x10 if next.frame.launcher=>{
+     // Set-1 extended Down/Up arrive as the existing 0x0e/0x10 controls.
+     let count=APP_ROWS.len()+APPEARANCE_CHOICES.len();
+     let back=*key==0x10;
+     next.launcher_focus=Some(match next.launcher_focus{
+      None if back=>count-1,
+      None=>0,
+      Some(i) if back=>(i+count-1)%count,
+      Some(i)=>(i+1)%count,
+     });
     },
     b'\n' if next.frame.launcher=>{
      if let Some(choice)=next.launcher_focus{next.activate_launcher_choice(choice);}
@@ -328,7 +336,7 @@ impl Manager{
     r.text(left+10,h-bottom+9,if active{selected}else{label},if active{white}else{ink});
     if self.launcher_focus==Some(APP_ROWS.len()+slot){r.fill(left,h-bottom,width,3,accent);}
    }
-   r.text(42,h-65,b"T THEME TAB NEXT ENTER GO",ink);
+   r.text(42,h-65,b"TAB ARROWS  ENTER SELECT",ink);
   }
   let (px,py)=(i32::from(self.frame.pointer_x),i32::from(self.frame.pointer_y));
   r.fill(px-1,py-10,3,21,button);r.fill(px-10,py-1,21,3,accent);r.fill(px-1,py-1,3,3,white);

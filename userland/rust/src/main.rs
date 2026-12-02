@@ -1914,10 +1914,10 @@ fn r031_shell()->!{
             continue;
         }
         #[cfg(feature="desktop-init")]
-        if launcher&&matches!(byte[0],b'\t'|b'\n'){
+        if launcher&&matches!(byte[0],b'\t'|b'\n'|0x0e|0x10){
             (front,launcher)=desktop_control(&[b'K',byte[0]]);
-            write(if byte[0]==b'\t'{b"desktop Apps keyboard focus advanced"}
-                  else{b"desktop Apps keyboard selection acknowledged"});
+            write(if byte[0]==b'\n'{b"desktop Apps keyboard selection acknowledged"}
+                  else{b"desktop Apps keyboard focus advanced"});
             continue;
         }
         #[cfg(feature="desktop-init")]

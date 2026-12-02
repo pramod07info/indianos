@@ -407,3 +407,19 @@ fn launcher_backdrop_dismisses_without_focus_or_drag(){
  m.control(b"Ka").unwrap();
  assert_eq!(m.control(&pointer(140,110,true)),Some(1),"a new press can focus Files");
 }
+
+#[test]
+fn launcher_arrows_move_in_both_directions_and_wrap(){
+ let mut m=Manager::new(&initial()).unwrap();
+ let mut row=[0u32;800];
+ let focused=|m:&Manager,row:&mut[u32],x:usize,y:u16|{
+  m.render_row(y,row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+  row[x]==0xf79f3c
+ };
+ assert_eq!(m.control(&[b'K',0x10]),None);
+ m.control(b"Ka").unwrap();
+ for (key,x,y) in [(0x10,203,496),(0x0e,40,423),(0x10,203,496),(0x10,40,496)]{
+  assert_eq!(m.control(&[b'K',key]),Some(1));
+  assert!(focused(&m,&mut row,x,y));
+ }
+}

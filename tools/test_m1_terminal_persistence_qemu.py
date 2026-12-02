@@ -29,7 +29,7 @@ READBACK = "IndianOS user: R051 Terminal readback: " + PAYLOAD
 def acknowledged_key(session: QemuSession, key: str, marker: str = ACK) -> int:
     """Require a new guest response for this single physical key transition."""
     if not (len(key) == 1 and key in "abcdefghijklmnopqrstuvwxyz12") and key not in (
-        "spc", "ret", "tab", "backspace"
+        "spc", "ret", "tab", "backspace", "up", "down"
     ):
         raise AssertionError("unapproved physical Terminal key")
     start = len(session.output)
