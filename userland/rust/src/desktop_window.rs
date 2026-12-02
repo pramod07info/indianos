@@ -19,7 +19,10 @@ const APP_ROWS: [(LauncherRect, &[u8]); 2] = [
  ((32, 177, 316, 32), b"1  FILE MANAGER"),
  ((32, 141, 316, 32), b"2  TERMINAL"),
 ];
-const APPEARANCE_ROW: LauncherRect = (32, 104, 316, 32);
+const APPEARANCE_CHOICES: [(LauncherRect, bool, &[u8], &[u8]); 2] = [
+ ((32, 104, 153, 32), false, b"LIGHT", b"LIGHT *"),
+ ((195, 104, 153, 32), true, b"DARK", b"DARK *"),
+];
 
 fn launcher_hit(rect:LauncherRect,x:u16,y:u16,height:u16)->bool{
  let (left,bottom,width,rows)=rect;
@@ -151,8 +154,9 @@ impl Manager{
         next.frame.windows[slot].minimized=false;
         next.frame.front=slot as u8+1;
         next.frame.launcher=false;
-       }else if launcher_hit(APPEARANCE_ROW,x,y,next.frame.height){
-        next.dark_preview=!next.dark_preview;
+       }else if let Some((_,dark,_,_))=APPEARANCE_CHOICES.iter()
+         .find(|&&(rect,_,_,_)|launcher_hit(rect,x,y,next.frame.height)){
+        next.dark_preview=*dark;
        }
        // Empty launcher space never passes a press to an underlying window.
       },
@@ -296,9 +300,12 @@ impl Manager{
     r.fill(left,h-bottom,width,rows,title);
     r.text(left+10,h-bottom+9,label,ink);
    }
-   let (left,bottom,width,rows)=APPEARANCE_ROW;
-   r.fill(left,h-bottom,width,rows,title);
-   r.text(left+10,h-bottom+9,if self.dark_preview{b"T  CRYSTAL LIGHT"}else{b"T  CRYSTAL DARK"},ink);
+   for ((left,bottom,width,rows),dark,label,selected) in APPEARANCE_CHOICES{
+    let active=self.dark_preview==dark;
+    r.fill(left,h-bottom,width,rows,if active{button}else{title});
+    r.text(left+10,h-bottom+9,if active{selected}else{label},if active{white}else{ink});
+   }
+   r.text(42,h-65,b"T  SWITCH PREVIEW",ink);
   }
   let (px,py)=(i32::from(self.frame.pointer_x),i32::from(self.frame.pointer_y));
   r.fill(px-1,py-10,3,21,button);r.fill(px-10,py-1,21,3,accent);r.fill(px-1,py-1,3,3,white);
