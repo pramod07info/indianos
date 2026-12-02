@@ -707,19 +707,27 @@ def exercise_appearance_preview(session: QemuSession, folder: Path) -> None:
     # keyboard flow above as an independent check of its existing shortcut.
     width, height = light[:2]
     center = (width // 2, height // 2)
-    option = (100, height - 89)
+    dark_option = (250, height - 89)
+    light_option = (100, height - 89)
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-    move_pointer(session, center, option)
-    pointer_button(session, option, 1)
-    pointer_button(session, option, 0)
+    move_pointer(session, center, dark_option)
+    pointer_button(session, dark_option, 1)
+    pointer_button(session, dark_option, 0)
     mouse_dark = session.shot(folder / "desktop-0-crystal-dark-click.ppm")
     verify_crystal_dark(mouse_dark)
-    pointer_button(session, option, 1)
-    pointer_button(session, option, 0)
+    if (color_at(mouse_dark, 201, height - 100) != bytes((57, 80, 153)) or
+            color_at(mouse_dark, 38, height - 100) != bytes((47, 62, 100))):
+        raise AssertionError("Dark preview does not mark exactly the Dark choice active")
+    move_pointer(session, dark_option, light_option)
+    pointer_button(session, light_option, 1)
+    pointer_button(session, light_option, 0)
     mouse_light = session.shot(folder / "desktop-0-crystal-light-click.ppm")
     verify_crystal_light(mouse_light)
+    if (color_at(mouse_light, 38, height - 100) != bytes((83, 65, 145)) or
+            color_at(mouse_light, 201, height - 100) != bytes((215, 224, 255))):
+        raise AssertionError("Light preview does not mark exactly the Light choice active")
     acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
-    move_pointer(session, option, center)
+    move_pointer(session, light_option, center)
 
 
 def exercise_launcher_app_rows(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
