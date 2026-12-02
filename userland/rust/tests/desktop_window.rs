@@ -386,7 +386,7 @@ fn launcher_keyboard_focus_wraps_and_uses_the_existing_actions(){
  assert!(!has_focus(&m,&mut row,40,423));
  for _ in 0..3{m.control(b"K\t").unwrap();}
  m.control(b"K\n").unwrap(); // Appearance
- for _ in 0..4{m.control(b"K\t").unwrap();}
+ for _ in 0..5{m.control(b"K\t").unwrap();}
  m.control(b"K\n").unwrap(); // Dark
  assert!(m.launcher_open());
  assert!(has_focus(&m,&mut row,203,496));
@@ -457,4 +457,41 @@ fn minimal_pearl_is_selectable_until_restart(){
  m.control(b"Ka").unwrap();
  m.control(b"Kt").unwrap();
  assert_eq!(header(&m,&mut row),0xf7f9ff);
+}
+
+#[test]
+fn appearance_revert_restores_entry_theme_without_closing_the_view(){
+ let mut m=Manager::new(&initial()).unwrap();
+ let mut row=[0u32;800];
+ let header=|m:&Manager,row:&mut[u32]|{
+  m.render_row(4,row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+  row[794]
+ };
+ let click=|m:&mut Manager,x,y|{
+  m.control(&pointer(x,y,true)).unwrap();
+  m.control(&pointer(x,y,false)).unwrap();
+ };
+ m.control(b"Ka").unwrap();
+ m.control(b"Kt").unwrap(); // Start with a non-default entry theme.
+ let dark=header(&m,&mut row);
+ assert_ne!(dark,0xf7f9ff);
+ click(&mut m,100,510); // Enter Appearance.
+ click(&mut m,100,510); // Light.
+ assert_eq!(header(&m,&mut row),0xf7f9ff);
+ click(&mut m,100,470); // Pearl.
+ assert_eq!(header(&m,&mut row),0xfffdf7);
+ click(&mut m,250,435); // Revert.
+ assert_eq!(header(&m,&mut row),dark);
+ assert!(m.launcher_open());
+ click(&mut m,100,470); // Another preview in the same visit.
+ m.control(b"K\t").unwrap(); // Back.
+ m.control(b"K\t").unwrap(); // Revert.
+ m.control(b"K\n").unwrap();
+ assert_eq!(header(&m,&mut row),dark);
+ click(&mut m,100,470);
+ click(&mut m,100,435); // Back keeps the preview for this session.
+ click(&mut m,100,510); // Reentry captures Pearl, not the old Dark snapshot.
+ click(&mut m,100,510); // Light.
+ click(&mut m,250,435);
+ assert_eq!(header(&m,&mut row),0xfffdf7);
 }

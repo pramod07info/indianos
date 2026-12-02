@@ -20,8 +20,8 @@ enum ShellTheme{CrystalLight,CrystalDark,MinimalPearl}
 use self::ShellTheme::{CrystalLight,CrystalDark,MinimalPearl};
 
 #[derive(Clone,Copy)]
-enum LauncherAction{Focus(u8),Appearance,Theme(ShellTheme),Back}
-use self::LauncherAction::{Focus,Appearance,Theme,Back};
+enum LauncherAction{Focus(u8),Appearance,Theme(ShellTheme),Back,Revert}
+use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert};
 
 type LauncherChoice = (LauncherRect, LauncherAction, &'static [u8], &'static [u8]);
 const APPS_VIEW: [LauncherChoice;3] = [
@@ -29,8 +29,9 @@ const APPS_VIEW: [LauncherChoice;3] = [
  ((32, 141, 316, 32), Focus(2), b"2  TERMINAL", b""),
  ((32, 104, 316, 32), Appearance, b"APPEARANCE", b""),
 ];
-const APPEARANCE_VIEW: [LauncherChoice;4] = [
- ((32, 177, 316, 32), Back, b"BACK TO APPS", b""),
+const APPEARANCE_VIEW: [LauncherChoice;5] = [
+ ((32, 177, 153, 32), Back, b"BACK TO APPS", b""),
+ ((195, 177, 153, 32), Revert, b"REVERT", b""),
  ((32, 141, 316, 32), Theme(MinimalPearl), b"MINIMAL PEARL", b"MINIMAL PEARL ON"),
  ((32, 104, 153, 32), Theme(CrystalLight), b"LIGHT", b"LIGHT ON"),
  ((195, 104, 153, 32), Theme(CrystalDark), b"DARK", b"DARK ON"),
@@ -54,9 +55,9 @@ fn dock_action(x: u16, y: u16, height: u16) -> Option<DockAction> {
   .map(|slot| DockAction::Focus(slot as u8 + 1))
 }
 #[derive(Clone)]
-pub struct Manager{frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_view:bool,launcher_focus:Option<usize>}
+pub struct Manager{frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>}
 impl Manager{
- pub fn new(bytes:&[u8;64])->Option<Self>{Some(Self{frame:DesktopFrame::parse(bytes)?,drag:None,down:false,recovery_release:false,theme:CrystalLight,appearance_view:false,launcher_focus:None})}
+ pub fn new(bytes:&[u8;64])->Option<Self>{Some(Self{frame:DesktopFrame::parse(bytes)?,drag:None,down:false,recovery_release:false,theme:CrystalLight,appearance_entry_theme:None,launcher_focus:None})}
  pub fn dimensions(&self)->(u16,u16){(self.frame.width,self.frame.height)}
  /// Replacement policy cannot inherit a drag or reinterpret a held button.
  pub fn quarantine_pointer(&mut self){self.drag=None;self.down=true;self.recovery_release=true;}
@@ -137,11 +138,11 @@ impl Manager{
  }
  fn set_launcher(&mut self,open:bool){
   self.frame.launcher=open;
-  self.appearance_view=false;
+  self.appearance_entry_theme=None;
   self.launcher_focus=None;
  }
  fn launcher_choices(&self)->&'static [LauncherChoice]{
-  if self.appearance_view{&APPEARANCE_VIEW}else{&APPS_VIEW}
+  if self.appearance_entry_theme.is_some(){&APPEARANCE_VIEW}else{&APPS_VIEW}
  }
  fn activate_launcher_choice(&mut self,choice:usize){
   let Some(&(_,action,_,_))=self.launcher_choices().get(choice)else{return;};
@@ -151,10 +152,11 @@ impl Manager{
     self.frame.front=front;
     self.set_launcher(false);
    },
-   Appearance=>{self.appearance_view=true;self.launcher_focus=None;},
+   Appearance=>{self.appearance_entry_theme=Some(self.theme);self.launcher_focus=None;},
+   Revert=>{if let Some(theme)=self.appearance_entry_theme{self.theme=theme;}},
    Theme(theme)=>self.theme=theme,
    Back=>{
-    self.appearance_view=false;
+    self.appearance_entry_theme=None;
     self.launcher_focus=APPS_VIEW.iter().position(|&(_,action,_,_)|matches!(action,Appearance));
    },
   }
@@ -349,8 +351,8 @@ impl Manager{
    r.fill(left,h-bottom,width,rows,line);
    r.fill(left+1,h-bottom+1,width-2,rows-2,shell);
    r.fill(26,h-215,328,30,title);
-   r.text(36,h-207,if self.appearance_view{b"APPEARANCE"}else{b"APPLICATIONS"},ink);
-   if self.appearance_view{
+   r.text(36,h-207,if self.appearance_entry_theme.is_some(){b"APPEARANCE"}else{b"APPLICATIONS"},ink);
+   if self.appearance_entry_theme.is_some(){
     r.text(248,h-207,b"PREVIEW",ink);
    }
    for (slot,&((left,bottom,width,rows),action,label,selected)) in self.launcher_choices().iter().enumerate(){
