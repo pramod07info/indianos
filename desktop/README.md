@@ -19,4 +19,6 @@ clear focus accent. The Terminal stays dark for legibility. Panels are opaque;
 this preview does not add compositor blur, new window controls, a theme picker,
 or saved preferences. Theme Gallery and Theme Creator remain tracked by #582
 and #583. The normal Desktop QEMU run saves `desktop-0-initial.ppm` and verifies
-the header, divider and dock colors from that running build.
+the header, divider and dock colors from that running build. Files draws its
+live directory, note and lock state in dark ink on an uncluttered pale canvas;
+the same boot test checks the exact glyph and background pixels.

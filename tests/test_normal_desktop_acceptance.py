@@ -760,7 +760,8 @@ class NormalDesktopControls(unittest.TestCase):
 
     def graphical_field(self, text="A", field="terminal", offset=(0, 0)):
         width, height = 1024, 768
-        pixels = bytearray([31, 50, 73]) * (width * height)
+        pixels = bytearray([31, 50, 73] if field == "terminal" else [247, 250, 255]) * (width * height)
+        ink = b"\xff\xff\xff" if field == "terminal" else bytes((36, 55, 84))
         frame = (width, height, pixels)
         x, y, _ = harness.text_field_bounds(frame, field)
         x, y = x + offset[0], y + offset[1]
@@ -780,8 +781,21 @@ class NormalDesktopControls(unittest.TestCase):
                         for dy in range(2):
                             for dx in range(2):
                                 offset = ((y + row * 2 + dy) * width + x + index * 12 + column * 2 + dx) * 3
-                                pixels[offset:offset + 3] = b"\xff\xff\xff"
+                                pixels[offset:offset + 3] = ink
         return width, height, bytes(pixels)
+
+    def test_crystal_light_files_rejects_white_ink_and_stray_chrome(self):
+        for field in ("files-directory", "files-note", "files-lock"):
+            image = self.graphical_field("A", field)
+            harness.verify_text_pixels(image, field, "A", require_clear_files_canvas=True)
+            x, y, _ = harness.text_field_bounds(image, field)
+            for dx, color in ((2, b"\xff\xff\xff"), (0, bytes((247, 159, 60)))):
+                corrupt = bytearray(image[2])
+                at = (y * image[0] + x + dx) * 3
+                corrupt[at:at + 3] = color
+                with self.subTest(field=field, dx=dx), self.assertRaises(AssertionError):
+                    harness.verify_text_pixels((image[0], image[1], bytes(corrupt)), field, "A",
+                                               require_clear_files_canvas=True)
 
     def test_drag_requires_exact_glyph_translation_not_cursor_or_stale_content(self):
         moved = self.graphical_field("A", "files-note", (40, 20))

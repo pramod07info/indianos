@@ -179,9 +179,8 @@ impl Manager{
     r.text(x+18,wy+11,if slot==0{b"FILES"}else{b"TERMINAL"},ink);
     if slot==0{
      r.fill(x+10,wy+48,ww-20,32,panel);r.text(x+18,wy+57,b"HOME / FILES",dark);
-     for (row,label) in [b"DOCUMENTS".as_slice(),b"DOWNLOADS",b"INDIANOS"].iter().enumerate(){
-      let sy=wy+94+row as i32*46;r.fill(x+23,sy,26,23,accent);r.text(x+66,sy+5,label,dark);
-     }
+     // PID2 supplies the real directory, note and lock state below the header.
+     // Keep the canvas clear so placeholder labels cannot overlap its glyphs.
     }else{
      r.fill(x+9,wy+44,ww-18,wh-54,dark);
      for (dy,text,c) in [(64,b"INDIANOS TERMINAL".as_slice(),accent),(92,b"$ HELP",white),
