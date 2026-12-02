@@ -18,6 +18,20 @@ finally:
 
 
 class NormalDesktopControls(unittest.TestCase):
+    def test_crystal_dark_chrome_cannot_accept_stale_light_or_wrong_dock(self):
+        width, height = 20, 60
+        pixels = bytearray(width * height * 3)
+        for y, rgb in ((4, (20, 30, 52)), (47, (88, 111, 151)), (52, (28, 39, 66))):
+            offset = (y * width + width - 6) * 3
+            pixels[offset:offset + 3] = bytes(rgb)
+        harness.verify_crystal_dark((width, height, bytes(pixels)))
+        for y, rgb in ((4, (247, 249, 255)), (52, (236, 241, 253))):
+            wrong = bytearray(pixels)
+            offset = (y * width + width - 6) * 3
+            wrong[offset:offset + 3] = bytes(rgb)
+            with self.subTest(y=y), self.assertRaises(AssertionError):
+                harness.verify_crystal_dark((width, height, bytes(wrong)))
+
     def test_crystal_light_chrome_rejects_stale_or_wrong_pixels(self):
         width, height = 80, 60
         pixels = bytearray(width * height * 3)

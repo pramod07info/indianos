@@ -183,3 +183,26 @@ fn crystal_light_distinguishes_focused_chrome_and_respects_channel_masks() {
  manager.render_row(592,&mut row,masks,|_,_,_|Some(())).unwrap();
  assert_eq!(row[794],0xecf1fd);
 }
+
+#[test]
+fn appearance_preview_is_launcher_only_reversible_and_not_in_the_wire_state() {
+ let bytes=initial();let mut m=Manager::new(&bytes).unwrap();
+ let mut row=[0;800];let masks=[0xff0000,0xff00,0xff];
+ let header=|m:&Manager,row:&mut[u32]|{
+  m.render_row(4,row,masks,|_,_,_|Some(())).unwrap();row[799]
+ };
+ assert_eq!(header(&m,&mut row),0xf7f9ff);
+ assert_eq!(m.control(b"Kt"),None);
+ m.control(b"Ka").unwrap();
+ let launcher_wire=m.wire();
+ m.control(b"Kt").unwrap();
+ assert_eq!(m.wire(),launcher_wire);
+ assert_eq!(header(&m,&mut row),0x141e34);
+ m.control(b"Ka").unwrap();
+ assert_eq!(header(&m,&mut row),0x141e34);
+ let fallback=Manager::new(&m.wire()).unwrap();
+ assert_eq!(header(&fallback,&mut row),0xf7f9ff);
+ m.control(b"Ka").unwrap();
+ m.control(b"Kt").unwrap();
+ assert_eq!(header(&m,&mut row),0xf7f9ff);
+}
