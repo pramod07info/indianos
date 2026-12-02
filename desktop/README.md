@@ -37,7 +37,9 @@ Click **File Manager** or **Terminal** in Apps to focus it and close the
 launcher. Selecting Terminal there also restores its minimized window.
 With Apps open, **Tab** cycles through the two apps and two themes. An amber
 line shows keyboard focus independently of the selected theme. **Enter**
-activates the focused choice; **A** closes the launcher.
+activates the focused choice; **A** closes the launcher. Clicking outside Apps
+also dismisses it without focusing or dragging the window below the pointer.
+The dock buttons keep their normal shortcuts.
 
 ## Desktop dock
 
