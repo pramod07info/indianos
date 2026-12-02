@@ -15,13 +15,20 @@ const DOCK_APPS: [(i32, i32, &[u8]); 2] = [(120, 122, b"1 FILES"), (252, 150, b"
 // Launcher bounds are shared by the pointer hit map and renderer.
 type LauncherRect = (i32, i32, i32, i32);
 const LAUNCHER_PANEL: LauncherRect = (20, 225, 340, 183);
-const APP_ROWS: [(LauncherRect, &[u8]); 2] = [
- ((32, 177, 316, 32), b"1  FILE MANAGER"),
- ((32, 141, 316, 32), b"2  TERMINAL"),
+#[derive(Clone,Copy)]
+enum LauncherAction{Focus(u8),Appearance,Theme(bool),Back}
+use self::LauncherAction::{Focus,Appearance,Theme,Back};
+
+type LauncherChoice = (LauncherRect, LauncherAction, &'static [u8], &'static [u8]);
+const APPS_VIEW: [LauncherChoice;3] = [
+ ((32, 177, 316, 32), Focus(1), b"1  FILE MANAGER", b""),
+ ((32, 141, 316, 32), Focus(2), b"2  TERMINAL", b""),
+ ((32, 104, 316, 32), Appearance, b"APPEARANCE", b""),
 ];
-const APPEARANCE_CHOICES: [(LauncherRect, bool, &[u8], &[u8]); 2] = [
- ((32, 104, 153, 32), false, b"LIGHT", b"LIGHT ON"),
- ((195, 104, 153, 32), true, b"DARK", b"DARK ON"),
+const APPEARANCE_VIEW: [LauncherChoice;3] = [
+ ((32, 177, 316, 32), Back, b"BACK TO APPS", b""),
+ ((32, 104, 153, 32), Theme(false), b"LIGHT", b"LIGHT ON"),
+ ((195, 104, 153, 32), Theme(true), b"DARK", b"DARK ON"),
 ];
 
 fn launcher_hit(rect:LauncherRect,x:u16,y:u16,height:u16)->bool{
@@ -42,9 +49,9 @@ fn dock_action(x: u16, y: u16, height: u16) -> Option<DockAction> {
   .map(|slot| DockAction::Focus(slot as u8 + 1))
 }
 #[derive(Clone)]
-pub struct Manager{frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,dark_preview:bool,launcher_focus:Option<usize>}
+pub struct Manager{frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,dark_preview:bool,appearance_view:bool,launcher_focus:Option<usize>}
 impl Manager{
- pub fn new(bytes:&[u8;64])->Option<Self>{Some(Self{frame:DesktopFrame::parse(bytes)?,drag:None,down:false,recovery_release:false,dark_preview:false,launcher_focus:None})}
+ pub fn new(bytes:&[u8;64])->Option<Self>{Some(Self{frame:DesktopFrame::parse(bytes)?,drag:None,down:false,recovery_release:false,dark_preview:false,appearance_view:false,launcher_focus:None})}
  pub fn dimensions(&self)->(u16,u16){(self.frame.width,self.frame.height)}
  /// Replacement policy cannot inherit a drag or reinterpret a held button.
  pub fn quarantine_pointer(&mut self){self.drag=None;self.down=true;self.recovery_release=true;}
@@ -125,15 +132,26 @@ impl Manager{
  }
  fn set_launcher(&mut self,open:bool){
   self.frame.launcher=open;
+  self.appearance_view=false;
   self.launcher_focus=None;
  }
+ fn launcher_choices(&self)->&'static [LauncherChoice]{
+  if self.appearance_view{&APPEARANCE_VIEW}else{&APPS_VIEW}
+ }
  fn activate_launcher_choice(&mut self,choice:usize){
-  if choice<APP_ROWS.len(){
-   self.frame.windows[choice].minimized=false;
-   self.frame.front=choice as u8+1;
-   self.set_launcher(false);
-  }else if let Some((_,dark,_,_))=APPEARANCE_CHOICES.get(choice-APP_ROWS.len()){
-   self.dark_preview=*dark;
+  let Some(&(_,action,_,_))=self.launcher_choices().get(choice)else{return;};
+  match action{
+   Focus(front)=>{
+    self.frame.windows[usize::from(front-1)].minimized=false;
+    self.frame.front=front;
+    self.set_launcher(false);
+   },
+   Appearance=>{self.appearance_view=true;self.launcher_focus=None;},
+   Theme(dark)=>self.dark_preview=dark,
+   Back=>{
+    self.appearance_view=false;
+    self.launcher_focus=APPS_VIEW.iter().position(|&(_,action,_,_)|matches!(action,Appearance));
+   },
   }
  }
  pub fn control(&mut self,request:&[u8])->Option<u8>{
@@ -144,7 +162,7 @@ impl Manager{
     b'a'=>next.set_launcher(!next.frame.launcher),
     b'\t'|0x0e|0x10 if next.frame.launcher=>{
      // Set-1 extended Down/Up arrive as the existing 0x0e/0x10 controls.
-     let count=APP_ROWS.len()+APPEARANCE_CHOICES.len();
+     let count=next.launcher_choices().len();
      let back=*key==0x10;
      next.launcher_focus=Some(match next.launcher_focus{
       None if back=>count-1,
@@ -178,11 +196,9 @@ impl Manager{
       },
       None if next.frame.launcher && launcher_hit(LAUNCHER_PANEL,x,y,next.frame.height)=>{
        next.launcher_focus=None;
-       if let Some(slot)=APP_ROWS.iter().position(|&(rect,_)|launcher_hit(rect,x,y,next.frame.height)){
-        next.activate_launcher_choice(slot);
-       }else if let Some(slot)=APPEARANCE_CHOICES.iter()
+       if let Some(slot)=next.launcher_choices().iter()
          .position(|&(rect,_,_,_)|launcher_hit(rect,x,y,next.frame.height)){
-        next.activate_launcher_choice(APP_ROWS.len()+slot);
+        next.activate_launcher_choice(slot);
        }
        // Empty launcher space never passes a press to an underlying window.
       },
@@ -324,17 +340,15 @@ impl Manager{
    r.fill(left,h-bottom,width,rows,line);
    r.fill(left+1,h-bottom+1,width-2,rows-2,shell);
    r.fill(26,h-215,328,30,title);
-   r.text(36,h-207,b"APPLICATIONS",ink);
-   for (slot,((left,bottom,width,rows),label)) in APP_ROWS.into_iter().enumerate(){
-    r.fill(left,h-bottom,width,rows,title);
-    r.text(left+10,h-bottom+9,label,ink);
-    if self.launcher_focus==Some(slot){r.fill(left,h-bottom,width,3,accent);}
+   r.text(36,h-207,if self.appearance_view{b"APPEARANCE"}else{b"APPLICATIONS"},ink);
+   if self.appearance_view{
+    r.text(42,h-132,b"PREVIEW UNTIL RESTART",ink);
    }
-   for (slot,((left,bottom,width,rows),dark,label,selected)) in APPEARANCE_CHOICES.into_iter().enumerate(){
-    let active=self.dark_preview==dark;
+   for (slot,&((left,bottom,width,rows),action,label,selected)) in self.launcher_choices().iter().enumerate(){
+    let active=matches!(action,Theme(dark) if self.dark_preview==dark);
     r.fill(left,h-bottom,width,rows,if active{button}else{title});
     r.text(left+10,h-bottom+9,if active{selected}else{label},if active{white}else{ink});
-    if self.launcher_focus==Some(APP_ROWS.len()+slot){r.fill(left,h-bottom,width,3,accent);}
+    if self.launcher_focus==Some(slot){r.fill(left,h-bottom,width,3,accent);}
    }
    r.text(42,h-65,b"TAB ARROWS  ENTER SELECT",ink);
   }
