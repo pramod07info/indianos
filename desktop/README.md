@@ -25,8 +25,9 @@ the same boot test checks the exact glyph and background pixels.
 
 ## Appearance preview
 
-Open the native launcher with **A** or click **Apps**, then click the Crystal
-**Light** or **Dark** to preview that Crystal theme. The active preview is
+Open the native launcher with **A** or click **Apps**, then choose
+**Appearance**. Select **Light** or **Dark** to preview that Crystal theme, or
+choose **Back to Apps** to return without resetting the preview. The active preview is
 marked with **ON** and a filled button. **T** switches previews. **A** closes
 the launcher without changing the preview. The preview changes the shell
 and window chrome, not the Files or Terminal app-surface colors. It resets
@@ -35,8 +36,8 @@ is a step toward #582, not a Settings gallery or a saved theme preference.
 The normal QEMU scenario records actual dark and restored-light frames.
 Click **File Manager** or **Terminal** in Apps to focus it and close the
 launcher. Selecting Terminal there also restores its minimized window.
-With Apps open, **Tab** or **Down** moves forward through the two apps and two
-themes, and **Up** moves backward. Both directions wrap around. An amber
+With Apps open, **Tab** or **Down** moves forward through the current screen,
+and **Up** moves backward. Both directions wrap around. An amber
 line shows keyboard focus independently of the selected theme. **Enter**
 activates the focused choice; **A** closes the launcher. Clicking outside Apps
 also dismisses it without focusing or dragging the window below the pointer.
