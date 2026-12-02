@@ -270,3 +270,31 @@ fn terminal_title_control_minimizes_without_drag_and_can_be_restored() {
  assert_eq!(m.control(&pointer(280,575,true)),Some(2));
  assert_eq!(m.wire()[40],1);
 }
+
+#[test]
+fn apps_dock_click_toggles_once_without_switching_focus_or_starting_a_drag() {
+ let mut m=Manager::new(&initial()).unwrap();
+ m.control(b"K2").unwrap();
+ let windows=m.wire();
+ m.control(&pointer(110,570,true)).unwrap();
+ m.control(&pointer(65,570,true)).unwrap();
+ assert_eq!(m.wire()[13],0,"a held press entering the tile does not open Apps");
+ m.control(&pointer(65,570,false)).unwrap();
+ assert_eq!(m.control(&pointer(65,570,true)),Some(2));
+ assert_eq!(m.wire()[13],1);
+ m.control(&pointer(380,270,true)).unwrap();
+ assert_eq!(m.wire()[13],1);
+ assert_eq!(&m.wire()[16..48],&windows[16..48]);
+ m.control(&pointer(65,570,false)).unwrap();
+ assert_eq!(m.control(&pointer(65,570,true)),Some(2));
+ assert_eq!(m.wire()[13],0);
+ m.quarantine_pointer();
+ m.control(&pointer(65,570,true)).unwrap();
+ assert_eq!(m.wire()[13],0);
+ m.control(&pointer(65,570,false)).unwrap();
+ m.control(&pointer(65,570,true)).unwrap();
+ assert_eq!(m.wire()[13],1);
+ m.control(&pointer(65,570,false)).unwrap();
+ m.control(b"Ka").unwrap();
+ assert_eq!(m.wire()[13],0,"keyboard and mouse control the same launcher");
+}

@@ -35,6 +35,7 @@ The normal QEMU scenario records actual dark and restored-light frames.
 
 ## Desktop dock
 
+Click **Apps** to open or close the launcher without changing the focused app.
 The dock shows the existing keyboard shortcuts: **A** opens Apps, **1**
 focuses Files, and **2** focuses or restores Terminal. The active app gets
 an underline and a filled tile in both shell palettes. When Terminal is

@@ -514,7 +514,21 @@ def pointer_window_acceptance(session: QemuSession, folder: Path, index: int,
         physical_focus(session, minimize, terminal_tile, "Terminal")
         dock_restored = session.shot(folder / "desktop-0-dock-restored.ppm")
         verify_minimize_restore(visible, dock_minimized, dock_restored)
-        move_pointer(session, terminal_tile, center)
+        apps_tile = (65, height - 25)
+        move_pointer(session, terminal_tile, apps_tile)
+        probe = (25, height - 222)
+        closed_color = color_at(dock_restored, *probe)
+        pointer_button(session, apps_tile, 1)
+        pointer_button(session, apps_tile, 0)
+        apps_open = session.shot(folder / "desktop-0-apps-click-open.ppm")
+        if color_at(apps_open, *probe) != bytes((247, 249, 255)) or color_at(apps_open, *probe) == closed_color:
+            raise AssertionError("dock Apps click did not render the launcher panel")
+        pointer_button(session, apps_tile, 1)
+        pointer_button(session, apps_tile, 0)
+        apps_closed = session.shot(folder / "desktop-0-apps-click-closed.ppm")
+        if color_at(apps_closed, *probe) != closed_color:
+            raise AssertionError("second dock Apps click did not dismiss the launcher panel")
+        move_pointer(session, apps_tile, center)
     else:
         move_pointer(session, displaced, center)
 

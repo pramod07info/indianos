@@ -9,13 +9,19 @@ const TITLE_ACTION_SIZE: i32 = 18;
 
 const DOCK_TOP: i32 = 34;
 const DOCK_HEIGHT: i32 = 25;
+const DOCK_LAUNCHER: (i32, i32) = (20, 90);
 const DOCK_APPS: [(i32, i32, &[u8]); 2] = [(120, 122, b"1 FILES"), (252, 150, b"2 TERMINAL")];
 
-fn dock_app(x: u16, y: u16, height: u16) -> Option<u8> {
+enum DockAction { Launcher, Focus(u8) }
+
+fn dock_action(x: u16, y: u16, height: u16) -> Option<DockAction> {
  let top = i32::from(height) - DOCK_TOP;
  if !(top..top + DOCK_HEIGHT).contains(&i32::from(y)) { return None; }
- DOCK_APPS.iter().position(|&(left, width, _)| (left..left + width).contains(&i32::from(x)))
-  .map(|slot| slot as u8 + 1)
+ let x = i32::from(x);
+ let (left, width) = DOCK_LAUNCHER;
+ if (left..left + width).contains(&x) { return Some(DockAction::Launcher); }
+ DOCK_APPS.iter().position(|&(left, width, _)| (left..left + width).contains(&x))
+  .map(|slot| DockAction::Focus(slot as u8 + 1))
 }
 #[derive(Clone)]
 pub struct Manager{frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,dark_preview:bool}
@@ -118,25 +124,29 @@ impl Manager{
     if next.recovery_release{next.drag=None;if !down{next.recovery_release=false;}}
     if down&&!next.down&&!next.recovery_release{
      next.drag=None;
-     if let Some(front)=dock_app(x,y,next.frame.height){
-      next.frame.windows[usize::from(front-1)].minimized=false;
-      next.frame.front=front;
-     }else{
-      let front=next.frame.front as usize-1;
-      for index in [front,1-front]{
-       let w=next.frame.windows[index];
-       if !w.minimized&&x>=w.x&&y>=w.y&&(x as u32)<w.x as u32+w.width as u32&&
-          (y as u32)<w.y as u32+w.height as u32{
-        let left=i32::from(w.x)+i32::from(w.width)-TITLE_ACTION_RIGHT;
-        let top=i32::from(w.y)+TITLE_ACTION_TOP;
-        if index==1 && (left..left+TITLE_ACTION_SIZE).contains(&i32::from(x)) &&
-           (top..top+TITLE_ACTION_SIZE).contains(&i32::from(y)){
-         next.minimize_terminal();
-        }else{
-         next.frame.front=index as u8+1;
-         if y<w.y+35{next.drag=Some((index,x as i32-w.x as i32,y as i32-w.y as i32));}
+     match dock_action(x,y,next.frame.height){
+      Some(DockAction::Launcher)=>next.frame.launcher=!next.frame.launcher,
+      Some(DockAction::Focus(front))=>{
+       next.frame.windows[usize::from(front-1)].minimized=false;
+       next.frame.front=front;
+      },
+      None=>{
+       let front=next.frame.front as usize-1;
+       for index in [front,1-front]{
+        let w=next.frame.windows[index];
+        if !w.minimized&&x>=w.x&&y>=w.y&&(x as u32)<w.x as u32+w.width as u32&&
+           (y as u32)<w.y as u32+w.height as u32{
+         let left=i32::from(w.x)+i32::from(w.width)-TITLE_ACTION_RIGHT;
+         let top=i32::from(w.y)+TITLE_ACTION_TOP;
+         if index==1 && (left..left+TITLE_ACTION_SIZE).contains(&i32::from(x)) &&
+            (top..top+TITLE_ACTION_SIZE).contains(&i32::from(y)){
+          next.minimize_terminal();
+         }else{
+          next.frame.front=index as u8+1;
+          if y<w.y+35{next.drag=Some((index,x as i32-w.x as i32,y as i32-w.y as i32));}
+         }
+         break;
         }
-        break;
        }
       }
      }
@@ -205,7 +215,9 @@ impl Manager{
    r.fill(0,0,i32::from(width),48,shell);r.fill(0,47,i32::from(width),1,line);
    r.text(20,18,b"INDIANOS DESKTOP",ink);
    r.fill(0,h-42,i32::from(width),42,dock);r.fill(0,h-42,i32::from(width),1,line);
-   r.fill(20,h-34,90,25,button);r.text(30,h-29,b"A APPS",white);
+   let (apps_x,apps_width)=DOCK_LAUNCHER;
+   r.fill(apps_x,h-DOCK_TOP,apps_width,DOCK_HEIGHT,button);
+   r.text(apps_x+10,h-29,b"A APPS",white);
    // Use the same app tile bounds for drawing and physical hit testing.
    for (slot,(x,w,label)) in DOCK_APPS.into_iter().enumerate(){
     let minimized=self.frame.windows[slot].minimized;
