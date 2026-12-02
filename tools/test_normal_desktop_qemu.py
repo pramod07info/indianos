@@ -764,10 +764,12 @@ def exercise_appearance_preview(session: QemuSession, folder: Path) -> None:
     move_pointer(session, center, back)
     pointer_button(session, back, 1)
     pointer_button(session, back, 0)
+    # The old Back position now overlaps the title after returning to Apps.
+    # Move the physical pointer away before checking the exact title glyphs.
+    move_pointer(session, back, center)
     returned = session.shot(folder / "desktop-0-appearance-mouse-back.ppm")
     verify_text_pixels(returned, "launcher-title", "APPLICATIONS")
     acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
-    move_pointer(session, back, center)
 
 
 def exercise_launcher_app_rows(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
