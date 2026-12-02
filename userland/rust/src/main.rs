@@ -1914,6 +1914,13 @@ fn r031_shell()->!{
             continue;
         }
         #[cfg(feature="desktop-init")]
+        if launcher&&matches!(byte[0],b'\t'|b'\n'){
+            (front,launcher)=desktop_control(&[b'K',byte[0]]);
+            write(if byte[0]==b'\t'{b"desktop Apps keyboard focus advanced"}
+                  else{b"desktop Apps keyboard selection acknowledged"});
+            continue;
+        }
+        #[cfg(feature="desktop-init")]
         if terminal_edit&&front!=2{
             write(b"desktop Terminal editor suspended outside keyboard focus");
         }

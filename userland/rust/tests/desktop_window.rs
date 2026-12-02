@@ -356,3 +356,35 @@ fn launcher_rows_focus_restore_and_dismiss_without_clicking_through() {
  assert_eq!(m.wire()[40],1);
  assert_eq!(m.wire()[13],0);
 }
+
+#[test]
+fn launcher_keyboard_focus_wraps_and_uses_the_existing_actions(){
+ let mut m=Manager::new(&initial()).unwrap();
+ let mut row=[0u32;800];
+ let has_focus=|m:&Manager,row:&mut[u32],x:usize,y:u16|{
+  m.render_row(y,row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+  row[x]==0xf79f3c
+ };
+ assert_eq!(m.control(b"K\t"),None);
+ assert_eq!(m.control(b"K\n"),None);
+ m.control(b"K2").unwrap();
+ m.control(b"Km").unwrap();
+ m.control(b"Ka").unwrap();
+ assert_eq!(m.control(b"K\n"),Some(1));
+ for (x,y) in [(40,423),(40,459),(40,496),(203,496),(40,423)]{
+  assert_eq!(m.control(b"K\t"),Some(1));
+  assert!(has_focus(&m,&mut row,x,y));
+ }
+ m.control(b"K\t").unwrap();
+ assert_eq!(m.control(b"K\n"),Some(2));
+ assert!(!m.launcher_open());
+ assert_eq!(m.wire()[40],1);
+ m.control(b"Ka").unwrap();
+ assert!(!has_focus(&m,&mut row,40,423));
+ for _ in 0..4{m.control(b"K\t").unwrap();}
+ m.control(b"K\n").unwrap();
+ assert!(m.launcher_open());
+ assert!(has_focus(&m,&mut row,203,496));
+ m.control(&pointer(90,505,true)).unwrap();
+ assert!(!has_focus(&m,&mut row,203,496));
+}
