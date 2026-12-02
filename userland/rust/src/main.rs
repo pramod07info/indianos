@@ -942,12 +942,17 @@ fn files_shared_content(data:&mut [u8;256])->usize{
     }else{b"R051 Files rendered persisted Terminal content"});
     count as usize
 }
+// Match the normal desktop's pale Files canvas; the legacy demo keeps white ink.
+#[cfg(feature="desktop-files")]
+const FILES_INK:u32=0x00243754;
+#[cfg(all(feature="r031-files-app",not(feature="desktop-files")))]
+const FILES_INK:u32=0x00ffffff;
 #[cfg(feature="desktop-files")]
 static mut FILES_READ_LEASE:files_read_lease::ReadLease=files_read_lease::ReadLease::new();
 #[cfg(feature="desktop-files")]
 fn files_read_lease_status(operation:u32){
     let lease=unsafe{FILES_READ_LEASE};let held=lease.held();
-    r029_draw(&r029_command(1,operation,18,211,240,14,0x00ffffff,
+    r029_draw(&r029_command(1,operation,18,211,240,14,FILES_INK,
         if held{b"READ LOCKED"}else{b"UNLOCKED"}));
 }
 #[cfg(feature="desktop-files")]
@@ -1021,20 +1026,20 @@ fn files_directory_field(data:&[u8],operation:u32){
         for (out,byte) in text[..len].iter_mut().zip(data){*out=if *byte==b'\n'{b' '}else{*byte};}
         if data.len()>22{text[19..22].copy_from_slice(b"...");}len
     };
-    r029_draw(&r029_command(1,operation,18,163,264,14,0x00ffffff,&text[..len]));
+    r029_draw(&r029_command(1,operation,18,163,264,14,FILES_INK,&text[..len]));
 }
 #[cfg(any(feature="r031-files-app",feature="desktop-files"))]
 fn files_gui_initial(){
     let mut data=[0u8;256];
     let listing=files_shared_listing(&mut data);
-    r029_draw(&r029_command(1,2,18,140,204,14,0x00ffffff,b"/shared"));
+    r029_draw(&r029_command(1,2,18,140,204,14,FILES_INK,b"/shared"));
     #[cfg(not(feature="desktop-files"))]
     r029_draw(&r029_command(1,2,18,163,156,14,0x00ffffff,b"f:readme"));
     #[cfg(feature="desktop-files")]
     files_directory_field(&data[..listing],2);
     #[cfg(not(feature="desktop-files"))]let _=listing;
     let len=files_shared_content(&mut data);
-    r029_draw(&r029_command(1,2,18,190,240,14,0x00ffffff,&data[..len]));
+    r029_draw(&r029_command(1,2,18,190,240,14,FILES_INK,&data[..len]));
     #[cfg(feature="desktop-files")]
     files_read_lease_status(2);
     write(b"R031.9 real file and directory contents rendered into Files window");
@@ -1047,7 +1052,7 @@ fn files_gui_refresh(){
     #[cfg(not(feature="desktop-files"))]let _=listing;
     let len=files_shared_content(&mut data);
     // Replace the existing field; repeated saves do not consume new slots.
-    r029_draw(&r029_command(1,3,18,190,240,14,0x00ffffff,&data[..len]));
+    r029_draw(&r029_command(1,3,18,190,240,14,FILES_INK,&data[..len]));
     write(b"R031.9 Files refreshed on-disk content after desktop IPC");
 }
 #[cfg(any(feature="r031-files-shell",feature="desktop-init"))]

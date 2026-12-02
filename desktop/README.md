@@ -10,3 +10,15 @@ planned home for ring-3 compositor, launcher, settings and app surfaces.
 
 See [R029 QEMU graphics evidence](../docs/R029_GRAPHICAL_DESKTOP.md)
 and [desktop design](../docs/DESKTOP.md).
+
+## Crystal Light preview
+
+The native Desktop uses a light, crystal-inspired first-party palette in the
+existing ring-3 compositor: pearl chrome, a lavender background wash and a
+clear focus accent. The Terminal stays dark for legibility. Panels are opaque;
+this preview does not add compositor blur, new window controls, a theme picker,
+or saved preferences. Theme Gallery and Theme Creator remain tracked by #582
+and #583. The normal Desktop QEMU run saves `desktop-0-initial.ppm` and verifies
+the header, divider and dock colors from that running build. Files draws its
+live directory, note and lock state in dark ink on an uncluttered pale canvas;
+the same boot test checks the exact glyph and background pixels.

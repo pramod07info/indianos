@@ -153,7 +153,7 @@ fn wide_row_commits_only_after_all_chunks_succeed() {
  }
  m.control(&pointer(0,0,false)).unwrap();
  m.render_row(0,&mut row,masks,|_,_,_|Some(())).unwrap();assert_eq!(row[0],0xffffff);
- assert_eq!(row[799],0x0c142b);
+ assert_eq!(row[799],0xf7f9ff);
 }
 #[test]fn replayed_controls_do_not_advance_or_apply_before_frame_commit(){
  use policy::{FrameOrder,Delivery};
@@ -166,4 +166,20 @@ fn wide_row_commits_only_after_all_chunks_succeed() {
  assert!(order.publish(9));assert_eq!(order.classify(9),Some(Delivery::Duplicate));
  assert!(!order.publish(9));assert_eq!(order.classify(8),None);
  let full=FrameOrder::new(u64::MAX);assert_eq!(full.classify(1),None);
+}
+
+#[test]
+fn crystal_light_distinguishes_focused_chrome_and_respects_channel_masks() {
+ let mut manager=Manager::new(&initial()).unwrap();
+ let mut row=[0u32;800];
+ let masks=[0xff0000,0xff00,0xff];
+ manager.render_row(80,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!(row[110],0xd7e0ff);
+ assert_eq!(manager.control(b"K2"),Some(2));
+ manager.render_row(80,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!(row[110],0xe8edf8);
+ manager.render_row(265,&mut row,[0xff,0xff00,0xff0000],|_,_,_|Some(())).unwrap();
+ assert_eq!(row[435],0xffe0d7);
+ manager.render_row(592,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!(row[794],0xecf1fd);
 }

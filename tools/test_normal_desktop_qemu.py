@@ -21,7 +21,7 @@ import tempfile
 import time
 import zlib
 
-from test_r029_desktop_qemu import QemuSession, open_monitor, check_two_windows, differences
+from test_r029_desktop_qemu import QemuSession, open_monitor, check_two_windows, color_at, differences
 from test_boot_recovery_qemu import checked_run
 from test_r031_files_gui_qemu import physical_key, PHYSICAL
 from test_m1_terminal_persistence_qemu import (
@@ -157,7 +157,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
 
 
 def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
-                       offset: tuple[int, int] = (0, 0)) -> None:
+                       offset: tuple[int, int] = (0, 0), *,
+                       require_clear_files_canvas: bool = False) -> None:
     """Require exact glyph pixels and cleared trailing cells in a fresh shot.
 
     Callers acquire the shot only after a fresh physical-key acknowledgement.
@@ -173,15 +174,19 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     if any(char not in GLYPHS for char in text):
         raise AssertionError("unsupported graphical glyph expectation")
     width, _, pixels = image
+    foreground = bytes((255, 255, 255) if field == "terminal" else (36, 55, 84))
+    files_canvas = bytes((247, 250, 255))
     for row in range(14):
         for column in range(count):
             character, inside = divmod(column, 12)
             ink = (character < len(text) and inside < 10 and
                    GLYPHS[text[character]][row // 2] & (1 << (4 - inside // 2)) != 0)
             offset = ((y + row) * width + x + column) * 3
-            white = pixels[offset:offset + 3] == b"\xff\xff\xff"
-            if white != ink:
+            pixel = pixels[offset:offset + 3]
+            if (pixel == foreground) != ink:
                 raise AssertionError(f"{field} pixels do not display exact {expected!r}")
+            if require_clear_files_canvas and field != "terminal" and not ink and pixel != files_canvas:
+                raise AssertionError(f"{field} has a stray pixel on the Crystal Light canvas")
 
 
 def type_named_command(session: QemuSession, command: str) -> None:
@@ -632,6 +637,18 @@ def close(process, sock, session: QemuSession, output: Path) -> None:
         session.socket_directory.cleanup()
 
 
+def verify_crystal_light(frame: tuple[int, int, bytes]) -> None:
+    if frame[0] < 6 or frame[1] < 56:
+        raise AssertionError("desktop screenshot too small for Crystal Light verification")
+    # Read representative non-text pixels from the actual PID4 desktop.
+    width, height, _ = frame
+    for y, rgb in ((4, (247, 249, 255)), (47, (155, 171, 204)),
+                   (height - 8, (236, 241, 253))):
+        actual = color_at(frame, width - 6, y)
+        if actual != bytes(rgb):
+            raise AssertionError(f"Crystal Light chrome mismatch at row {y}: {actual!r}")
+
+
 def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int) -> None:
     process, sock, session = spawn(qemu, iso, ovmf, disk, folder, f"desktop-{index}")
     try:
@@ -643,10 +660,14 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
         session.until("R031.9 real file and directory contents rendered into Files window", 20)
         frame = session.shot(folder / f"desktop-{index}-initial.ppm")
         check_two_windows(frame)
+        verify_crystal_light(frame)
         retain_frame_cost(session, folder / f"desktop-{index}-startup-cost.json", frame[:2])
         verify_text_pixels(frame, "files-directory",
-                           "f:readme " if index == 0 else "f:readme f:a d:docs ")
-        verify_text_pixels(frame, "files-note", "HELLO INDIANOS" if index == 0 else PAYLOAD)
+                           "f:readme " if index == 0 else "f:readme f:a d:docs ",
+                           require_clear_files_canvas=True)
+        verify_text_pixels(frame, "files-note", "HELLO INDIANOS" if index == 0 else PAYLOAD,
+                           require_clear_files_canvas=True)
+        verify_text_pixels(frame, "files-lock", "UNLOCKED", require_clear_files_canvas=True)
         if PHYSICAL.encode() in session.output:
             raise AssertionError("physical-origin evidence appeared before physical input")
         # Real UART bytes must not be accepted as physical desktop commands.
