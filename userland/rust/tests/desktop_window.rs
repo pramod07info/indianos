@@ -230,3 +230,43 @@ fn dock_tracks_keyboard_focus_minimize_and_restore_in_both_palettes() {
  m.control(b"Ka").unwrap();m.control(b"Kt").unwrap();m.control(b"Ka").unwrap();
  assert_eq!(dock(&m,&mut row),[0x141e34,0x395099,0x395099]);
 }
+
+#[test]
+fn dock_click_restores_terminal_and_requires_a_fresh_press_inside_a_tile() {
+ let mut m=Manager::new(&initial()).unwrap();
+ m.control(b"Km").unwrap();
+ // Just outside Terminal, then move onto it without releasing.
+ assert_eq!(m.control(&pointer(251,570,true)),Some(1));
+ assert_eq!(m.control(&pointer(252,570,true)),Some(1));
+ assert_eq!(m.control(&pointer(252,570,false)),Some(1));
+ // A held button during restart is not a fresh click.
+ m.quarantine_pointer();
+ assert_eq!(m.control(&pointer(252,570,true)),Some(1));
+ assert_eq!(m.control(&pointer(252,570,false)),Some(1));
+ let before=m.wire();
+ assert_eq!(m.control(&pointer(252,570,true)),Some(2));
+ let after=m.wire();
+ assert_eq!(&before[32..40],&after[32..40]);
+ assert_ne!(before[40],after[40]);
+ assert_eq!(m.control(&pointer(125,570,true)),Some(2));
+ assert_eq!(m.control(&pointer(125,570,false)),Some(2));
+ assert_eq!(m.control(&pointer(125,570,true)),Some(1));
+}
+
+#[test]
+fn terminal_title_control_minimizes_without_drag_and_can_be_restored() {
+ let mut m=Manager::new(&initial()).unwrap();
+ m.control(b"K2").unwrap();
+ let mut row=[0;800];
+ m.render_row(276,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+ assert_eq!(row[655],0xffffff);
+ assert_eq!(m.control(&pointer(655,276,true)),Some(1));
+ assert_eq!(m.wire()[40],2);
+ let bounds=m.wire()[32..40].to_vec();
+ // Holding the control press into the dock does not restore or drag.
+ assert_eq!(m.control(&pointer(280,575,true)),Some(1));
+ assert_eq!(&m.wire()[32..40],bounds.as_slice());
+ assert_eq!(m.control(&pointer(280,575,false)),Some(1));
+ assert_eq!(m.control(&pointer(280,575,true)),Some(2));
+ assert_eq!(m.wire()[40],1);
+}
