@@ -25,7 +25,8 @@ the same boot test checks the exact glyph and background pixels.
 
 ## Appearance preview
 
-Open the native launcher with **A**, then press **T** to alternate between
+Open the native launcher with **A** or click **Apps**, then click the Crystal
+preview option or press **T** to alternate between
 Crystal Light (the default) and the Crystal Dark shell preview. **A** closes
 the launcher without changing the preview. The preview changes the shell
 and window chrome, not the Files or Terminal app-surface colors. It resets

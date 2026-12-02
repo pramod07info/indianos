@@ -703,6 +703,24 @@ def exercise_appearance_preview(session: QemuSession, folder: Path) -> None:
     verify_text_pixels(light, "files-note", "HELLO INDIANOS",
                        require_clear_files_canvas=True)
 
+    # Repeat with a real PS/2 click on the visible preview option. Keep the
+    # keyboard flow above as an independent check of its existing shortcut.
+    width, height = light[:2]
+    center = (width // 2, height // 2)
+    option = (100, height - 89)
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    move_pointer(session, center, option)
+    pointer_button(session, option, 1)
+    pointer_button(session, option, 0)
+    mouse_dark = session.shot(folder / "desktop-0-crystal-dark-click.ppm")
+    verify_crystal_dark(mouse_dark)
+    pointer_button(session, option, 1)
+    pointer_button(session, option, 0)
+    mouse_light = session.shot(folder / "desktop-0-crystal-light-click.ppm")
+    verify_crystal_light(mouse_light)
+    acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
+    move_pointer(session, option, center)
+
 
 def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int) -> None:
     process, sock, session = spawn(qemu, iso, ovmf, disk, folder, f"desktop-{index}")
