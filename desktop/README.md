@@ -26,12 +26,12 @@ the same boot test checks the exact glyph and background pixels.
 ## Appearance preview
 
 Open the native launcher with **A** or click **Apps**, then choose
-**Appearance**. Select **Light**, **Dark**, or the warmer **Minimal Pearl**
-palette. **Revert** restores the palette that was active when you opened
+**Appearance**. Select **Light**, **Dark**, the warmer **Minimal Pearl**, or
+**Aurora Nature** for pale mint chrome and a soft sunrise gradient. **Revert** restores the palette that was active when you opened
 Appearance, without closing the screen. **Back to Apps** returns to the
 launcher and keeps the preview for this session. The active preview is
 marked with **ON** and a filled button. **T** switches between the Crystal
-palettes, returning to Crystal Light first if Minimal Pearl is active. **A** closes
+palettes, returning to Crystal Light first if Minimal Pearl or Aurora Nature is active. **A** closes
 the launcher without changing the preview. The preview changes the shell
 and window chrome, not the Files or Terminal app-surface colors. It resets
 to Crystal Light when the compositor restarts or the system reboots. This

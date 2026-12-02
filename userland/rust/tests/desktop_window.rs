@@ -388,14 +388,14 @@ fn launcher_keyboard_focus_wraps_and_uses_the_existing_actions(){
  assert!(!has_focus(&m,&mut row,40,423));
  for _ in 0..3{m.control(b"K\t").unwrap();}
  m.control(b"K\n").unwrap(); // Appearance
- for _ in 0..5{m.control(b"K\t").unwrap();}
+ for _ in 0..6{m.control(b"K\t").unwrap();}
  m.control(b"K\n").unwrap(); // Dark
  assert!(m.launcher_open());
  assert!(has_focus(&m,&mut row,203,496));
  m.control(&pointer(90,505,true)).unwrap();
  assert!(!has_focus(&m,&mut row,203,496));
  m.control(&pointer(90,505,false)).unwrap();
- m.control(&pointer(90,436,true)).unwrap(); // Back
+ m.control(&pointer(90,399,true)).unwrap(); // Back
  assert!(has_focus(&m,&mut row,40,496));
  assert!(m.launcher_open());
 }
@@ -434,7 +434,7 @@ fn launcher_arrows_move_in_both_directions_and_wrap(){
  m.control(&[b'K',0x10]).unwrap();
  assert!(focused(&m,&mut row,40,496));
  m.control(b"K\n").unwrap(); // Appearance
- for (key,x,y) in [(0x10,203,496),(0x0e,40,423),(0x10,203,496),(0x10,40,496)]{
+ for (key,x,y) in [(0x10,203,496),(0x0e,40,386),(0x10,203,496),(0x10,40,496)]{
   assert_eq!(m.control(&[b'K',key]),Some(1));
   assert!(focused(&m,&mut row,x,y));
  }
@@ -484,7 +484,7 @@ fn appearance_revert_restores_entry_theme_without_closing_the_view(){
  assert_eq!(header(&m,&mut row),0xf7f9ff);
  click(&mut m,100,470); // Pearl.
  assert_eq!(header(&m,&mut row),0xfffdf7);
- click(&mut m,250,435); // Revert.
+ click(&mut m,250,398); // Revert.
  assert_eq!(header(&m,&mut row),dark);
  assert!(m.launcher_open());
  click(&mut m,100,470); // Another preview in the same visit.
@@ -493,9 +493,38 @@ fn appearance_revert_restores_entry_theme_without_closing_the_view(){
  m.control(b"K\n").unwrap();
  assert_eq!(header(&m,&mut row),dark);
  click(&mut m,100,470);
- click(&mut m,100,435); // Back keeps the preview for this session.
+ click(&mut m,100,398); // Back keeps the preview for this session.
  click(&mut m,100,510); // Reentry captures Pearl, not the old Dark snapshot.
  click(&mut m,100,510); // Light.
- click(&mut m,250,435);
+ click(&mut m,250,398);
  assert_eq!(header(&m,&mut row),0xfffdf7);
+}
+
+#[test]
+fn aurora_preview_supports_the_extended_appearance_panel(){
+ let mut m=Manager::new(&initial()).unwrap();
+ let mut row=[0u32;800];
+ let header=|m:&Manager,row:&mut[u32]|{
+  m.render_row(4,row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+  row[794]
+ };
+ m.control(b"Ka").unwrap();
+ m.control(&pointer(100,510,true)).unwrap();
+ m.control(&pointer(100,510,false)).unwrap();
+ for _ in 0..3{m.control(b"K\t").unwrap();} // Back, Revert, Aurora.
+ m.control(b"K\n").unwrap();
+ assert_eq!(header(&m,&mut row),0xedfcf3);
+ m.control(&pointer(250,398,true)).unwrap(); // Revert in the extended hit map.
+ m.control(&pointer(250,398,false)).unwrap();
+ assert_eq!(header(&m,&mut row),0xf7f9ff);
+ m.control(&pointer(100,438,true)).unwrap(); // Aurora by mouse.
+ m.control(&pointer(100,438,false)).unwrap();
+ assert!(m.launcher_open());
+ assert_eq!(header(&m,&mut row),0xedfcf3);
+ m.control(b"Ka").unwrap();
+ assert_eq!(header(&m,&mut row),0xedfcf3);
+ assert_eq!(header(&Manager::new(&m.wire()).unwrap(),&mut row),0xf7f9ff);
+ m.control(b"Ka").unwrap();
+ m.control(b"Kt").unwrap();
+ assert_eq!(header(&m,&mut row),0xf7f9ff);
 }

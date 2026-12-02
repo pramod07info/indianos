@@ -153,8 +153,10 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = (42 if field == "appearance-light" else 205), height - 95, 120
     elif field == "appearance-pearl":
         x, y, count = 42, height - 132, 228
-    elif field == "launcher-title":
-        x, y, count = 36, height - 207, 168
+    elif field == "appearance-aurora":
+        x, y, count = 42, height - 168, 228
+    elif field in ("launcher-title", "appearance-title"):
+        x, y, count = 36, height - (244 if field == "appearance-title" else 207), 168
     else:
         raise AssertionError("unknown graphical text field")
     if x < 0 or y < 0 or x + count > width or y + 14 > height:
@@ -180,9 +182,9 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     if any(char not in GLYPHS for char in text):
         raise AssertionError("unsupported graphical glyph expectation")
     width, _, pixels = image
-    white_ink = field in ("terminal", "appearance-light", "appearance-dark", "appearance-pearl")
+    white_ink = field in ("terminal", "appearance-light", "appearance-dark", "appearance-pearl", "appearance-aurora")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field == "launcher-title":
+    if field in ("launcher-title", "appearance-title"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
     files_canvas = bytes((247, 250, 255))
     for row in range(14):
@@ -696,6 +698,16 @@ def verify_crystal_dark(frame: tuple[int, int, bytes]) -> None:
             raise AssertionError(f"Crystal Dark chrome mismatch at row {y}")
 
 
+def verify_aurora(frame: tuple[int, int, bytes]) -> None:
+    width, height = frame[:2]
+    for y, expected in ((4, (237, 252, 243)), (47, (102, 150, 132)),
+                        (height - 8, (226, 245, 233))):
+        if color_at(frame, width - 6, y) != bytes(expected):
+            raise AssertionError("Aurora Nature did not paint the expected shell chrome")
+    verify_text_pixels(frame, "appearance-aurora", "AURORA NATURE ON")
+    verify_text_pixels(frame, "files-note", "HELLO INDIANOS", require_clear_files_canvas=True)
+
+
 def exercise_appearance_preview(session: QemuSession, folder: Path) -> None:
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
     acknowledged_key(session, "t", "desktop physical appearance preview acknowledged")
@@ -723,7 +735,7 @@ def exercise_appearance_preview(session: QemuSession, folder: Path) -> None:
     pointer_button(session, light_option, 1)
     pointer_button(session, light_option, 0)
     view = session.shot(folder / "desktop-0-appearance-mouse-open.ppm")
-    verify_text_pixels(view, "launcher-title", "APPEARANCE")
+    verify_text_pixels(view, "appearance-title", "APPEARANCE")
     move_pointer(session, light_option, dark_option)
     pointer_button(session, dark_option, 1)
     pointer_button(session, dark_option, 0)
@@ -740,14 +752,24 @@ def exercise_appearance_preview(session: QemuSession, folder: Path) -> None:
     if (color_at(mouse_light, 38, height - 100) != bytes((83, 65, 145)) or
             color_at(mouse_light, 201, height - 100) != bytes((215, 224, 255))):
         raise AssertionError("Light preview does not mark exactly the Light choice active")
-    back = (100, height - 168)
-    move_pointer(session, light_option, back)
+    aurora = (100, height - 163)
+    move_pointer(session, light_option, aurora)
+    pointer_button(session, aurora, 1)
+    pointer_button(session, aurora, 0)
+    move_pointer(session, aurora, center)
+    verify_aurora(session.shot(folder / "desktop-0-appearance-aurora-click.ppm"))
+    acknowledged_key(session, "t", "desktop physical appearance preview acknowledged")
+    verify_crystal_light(session.shot(folder / "desktop-0-appearance-aurora-reset.ppm"))
+    back = (100, height - 205)
+    move_pointer(session, center, back)
     pointer_button(session, back, 1)
     pointer_button(session, back, 0)
+    # The old Back position now overlaps the title after returning to Apps.
+    # Move the physical pointer away before checking the exact title glyphs.
+    move_pointer(session, back, center)
     returned = session.shot(folder / "desktop-0-appearance-mouse-back.ppm")
     verify_text_pixels(returned, "launcher-title", "APPLICATIONS")
     acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
-    move_pointer(session, back, center)
 
 
 def exercise_launcher_app_rows(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
@@ -785,8 +807,8 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
         session.drain_serial(0.1)
     acknowledged_key(session, "ret", enter)
     view = session.shot(folder / "desktop-0-appearance-keyboard-open.ppm")
-    verify_text_pixels(view, "launcher-title", "APPEARANCE")
-    for _ in range(5):
+    verify_text_pixels(view, "appearance-title", "APPEARANCE")
+    for _ in range(6):
         acknowledged_key(session, "tab", tab)
         session.drain_serial(0.1)  # Allow the 80 ms sendkey hold to release.
     focused = session.shot(folder / "desktop-0-apps-keyboard-focus.ppm")
@@ -805,18 +827,24 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
     acknowledged_key(session, "ret", enter)
     reverted = session.shot(folder / "desktop-0-appearance-keyboard-revert.ppm")
     verify_crystal_light(reverted)
-    verify_text_pixels(reverted, "launcher-title", "APPEARANCE")
+    verify_text_pixels(reverted, "appearance-title", "APPEARANCE")
     verify_text_pixels(reverted, "appearance-light", "LIGHT ON")
-    if not launcher_has_focus(reverted, 203, height - 177):
+    if not launcher_has_focus(reverted, 203, height - 214):
         raise AssertionError("Revert erased the independent keyboard focus")
-    # Check direct selection separately by previewing Pearl, then Light.
+    # Check the new row by keyboard before reaching the existing choices.
+    acknowledged_key(session, "tab", tab)
+    acknowledged_key(session, "ret", enter)
+    aurora = session.shot(folder / "desktop-0-appearance-aurora-keyboard.ppm")
+    verify_aurora(aurora)
+    if not launcher_has_focus(aurora, 40, height - 177):
+        raise AssertionError("Keyboard focus did not follow the Aurora option")
     acknowledged_key(session, "tab", tab)
     acknowledged_key(session, "ret", enter)
     keyboard_pearl = session.shot(folder / "desktop-0-appearance-keyboard-pearl.ppm")
     verify_text_pixels(keyboard_pearl, "appearance-pearl", "MINIMAL PEARL ON")
     if not launcher_has_focus(keyboard_pearl, 40, height - 141):
         raise AssertionError("Keyboard focus is not visible with Minimal Pearl active")
-    if launcher_has_focus(keyboard_pearl, 203, height - 177):
+    if launcher_has_focus(keyboard_pearl, 203, height - 214):
         raise AssertionError("The previous Revert button kept a keyboard focus marker")
     acknowledged_key(session, "tab", tab)
     acknowledged_key(session, "ret", enter)
@@ -859,7 +887,7 @@ def exercise_launcher_arrows(session: QemuSession, folder: Path, size: tuple[int
     acknowledged_key(session, "up", focus)
     acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
     session.drain_serial(0.1)
-    for key, x, bottom, name in (("up", 203, 104, "dark"), ("down", 40, 177, "back"),
+    for key, x, bottom, name in (("up", 203, 104, "dark"), ("down", 40, 214, "back"),
                                  ("up", 203, 104, "wrapped")):
         acknowledged_key(session, key, focus)
         session.drain_serial(0.1)  # Let the physical sendkey hold release.
@@ -897,8 +925,8 @@ def exercise_minimal_pearl(session: QemuSession, folder: Path, size: tuple[int, 
     # Reenter with Pearl selected, preview Dark, then restore Pearl by mouse.
     # Separate Back and Revert hit regions must keep the pointer interaction
     # inside Appearance, with the selected palette and Files content intact.
-    back, appearance = (100, height - 168), (100, height - 89)
-    dark, revert = (250, height - 89), (250, height - 168)
+    back, appearance = (100, height - 205), (100, height - 89)
+    dark, revert = (250, height - 89), (250, height - 205)
     previous = center
     for target in (back, appearance, dark, revert):
         move_pointer(session, previous, target)

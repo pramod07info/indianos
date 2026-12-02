@@ -15,9 +15,10 @@ const DOCK_APPS: [(i32, i32, &[u8]); 2] = [(120, 122, b"1 FILES"), (252, 150, b"
 // Launcher bounds are shared by the pointer hit map and renderer.
 type LauncherRect = (i32, i32, i32, i32);
 const LAUNCHER_PANEL: LauncherRect = (20, 225, 340, 183);
+const APPEARANCE_PANEL: LauncherRect = (20, 262, 340, 220);
 #[derive(Clone,Copy,PartialEq,Eq)]
-enum ShellTheme{CrystalLight,CrystalDark,MinimalPearl}
-use self::ShellTheme::{CrystalLight,CrystalDark,MinimalPearl};
+enum ShellTheme{CrystalLight,CrystalDark,MinimalPearl,AuroraNature}
+use self::ShellTheme::{CrystalLight,CrystalDark,MinimalPearl,AuroraNature};
 
 #[derive(Clone,Copy)]
 enum LauncherAction{Focus(u8),Appearance,Theme(ShellTheme),Back,Revert}
@@ -29,9 +30,10 @@ const APPS_VIEW: [LauncherChoice;3] = [
  ((32, 141, 316, 32), Focus(2), b"2  TERMINAL", b""),
  ((32, 104, 316, 32), Appearance, b"APPEARANCE", b""),
 ];
-const APPEARANCE_VIEW: [LauncherChoice;5] = [
- ((32, 177, 153, 32), Back, b"BACK TO APPS", b""),
- ((195, 177, 153, 32), Revert, b"REVERT", b""),
+const APPEARANCE_VIEW: [LauncherChoice;6] = [
+ ((32, 214, 153, 32), Back, b"BACK TO APPS", b""),
+ ((195, 214, 153, 32), Revert, b"REVERT", b""),
+ ((32, 177, 316, 32), Theme(AuroraNature), b"AURORA NATURE", b"AURORA NATURE ON"),
  ((32, 141, 316, 32), Theme(MinimalPearl), b"MINIMAL PEARL", b"MINIMAL PEARL ON"),
  ((32, 104, 153, 32), Theme(CrystalLight), b"LIGHT", b"LIGHT ON"),
  ((195, 104, 153, 32), Theme(CrystalDark), b"DARK", b"DARK ON"),
@@ -141,6 +143,9 @@ impl Manager{
   self.appearance_entry_theme=None;
   self.launcher_focus=None;
  }
+ fn launcher_panel(&self)->LauncherRect{
+  if self.appearance_entry_theme.is_some(){APPEARANCE_PANEL}else{LAUNCHER_PANEL}
+ }
  fn launcher_choices(&self)->&'static [LauncherChoice]{
   if self.appearance_entry_theme.is_some(){&APPEARANCE_VIEW}else{&APPS_VIEW}
  }
@@ -203,7 +208,7 @@ impl Manager{
        next.frame.windows[usize::from(front-1)].minimized=false;
        next.frame.front=front;
       },
-      None if next.frame.launcher && launcher_hit(LAUNCHER_PANEL,x,y,next.frame.height)=>{
+      None if next.frame.launcher && launcher_hit(next.launcher_panel(),x,y,next.frame.height)=>{
        next.launcher_focus=None;
        if let Some(slot)=next.launcher_choices().iter()
          .position(|&(rect,_,_,_)|launcher_hit(rect,x,y,next.frame.height)){
@@ -284,6 +289,9 @@ impl Manager{
     CrystalLight=>((219,231,252),(246,233,248),[
      (247,249,255),(236,241,253),(215,224,255),(232,237,248),(155,171,204),
      (176,186,218),(38,53,80),(83,65,145),(255,255,255)]),
+    AuroraNature=>((207,237,223),(249,228,188),[
+     (237,252,243),(226,245,233),(208,236,223),(232,243,227),(102,150,132),
+     (132,171,153),(23,57,46),(36,102,80),(255,255,255)]),
     MinimalPearl=>((244,240,230),(226,218,203),[
      (255,253,247),(246,241,230),(238,229,210),(245,239,225),(167,151,122),
      (199,183,150),(61,49,32),(106,77,44),(255,255,255)]),
@@ -347,13 +355,13 @@ impl Manager{
   }
   let mut r=SceneRow{y:i32::from(y),pixels};
   if self.frame.launcher{
-   let (left,bottom,width,rows)=LAUNCHER_PANEL;
+   let (left,bottom,width,rows)=self.launcher_panel();
    r.fill(left,h-bottom,width,rows,line);
    r.fill(left+1,h-bottom+1,width-2,rows-2,shell);
-   r.fill(26,h-215,328,30,title);
-   r.text(36,h-207,if self.appearance_entry_theme.is_some(){b"APPEARANCE"}else{b"APPLICATIONS"},ink);
+   r.fill(26,h-bottom+10,328,30,title);
+   r.text(36,h-bottom+18,if self.appearance_entry_theme.is_some(){b"APPEARANCE"}else{b"APPLICATIONS"},ink);
    if self.appearance_entry_theme.is_some(){
-    r.text(248,h-207,b"PREVIEW",ink);
+    r.text(248,h-bottom+18,b"PREVIEW",ink);
    }
    for (slot,&((left,bottom,width,rows),action,label,selected)) in self.launcher_choices().iter().enumerate(){
     let active=matches!(action,Theme(theme) if self.theme==theme);
