@@ -153,6 +153,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = (42 if field == "appearance-light" else 205), height - 95, 120
     elif field == "appearance-pearl":
         x, y, count = 42, height - 132, 228
+    elif field == "dock-apps":
+        x, y, count = 30, height - 29, 72
     elif field == "appearance-aurora":
         x, y, count = 42, height - 168, 228
     elif field in ("launcher-title", "appearance-title"):
@@ -182,7 +184,8 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     if any(char not in GLYPHS for char in text):
         raise AssertionError("unsupported graphical glyph expectation")
     width, _, pixels = image
-    white_ink = field in ("terminal", "appearance-light", "appearance-dark", "appearance-pearl", "appearance-aurora")
+    white_ink = field in ("terminal", "dock-apps", "appearance-light", "appearance-dark",
+                          "appearance-pearl", "appearance-aurora")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
     if field in ("launcher-title", "appearance-title"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
@@ -531,15 +534,24 @@ def pointer_window_acceptance(session: QemuSession, folder: Path, index: int,
         closed_color = color_at(dock_restored, *probe)
         pointer_button(session, apps_tile, 1)
         pointer_button(session, apps_tile, 0)
+        move_pointer(session, apps_tile, center)
         apps_open = session.shot(folder / "desktop-0-apps-click-open.ppm")
         if color_at(apps_open, *probe) != bytes((247, 249, 255)) or color_at(apps_open, *probe) == closed_color:
             raise AssertionError("dock Apps click did not render the launcher panel")
+        verify_text_pixels(apps_open, "dock-apps", "CLOSE")
+        marker = (23, height - 11)
+        if color_at(apps_open, *marker) != bytes((255, 255, 255)):
+            raise AssertionError("Open launcher is not marked on the dock")
+        move_pointer(session, center, apps_tile)
         pointer_button(session, apps_tile, 1)
         pointer_button(session, apps_tile, 0)
+        move_pointer(session, apps_tile, center)
         apps_closed = session.shot(folder / "desktop-0-apps-click-closed.ppm")
         if color_at(apps_closed, *probe) != closed_color:
             raise AssertionError("second dock Apps click did not dismiss the launcher panel")
-        move_pointer(session, apps_tile, center)
+        verify_text_pixels(apps_closed, "dock-apps", "A APPS")
+        if color_at(apps_closed, *marker) != bytes((83, 65, 145)):
+            raise AssertionError("Dismissed launcher kept a dock marker")
     else:
         move_pointer(session, displaced, center)
 
