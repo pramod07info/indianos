@@ -359,7 +359,11 @@ impl Manager{
     let active=matches!(action,Theme(theme) if self.theme==theme);
     r.fill(left,h-bottom,width,rows,if active{button}else{title});
     r.text(left+10,h-bottom+9,if active{selected}else{label},if active{white}else{ink});
-    if self.launcher_focus==Some(slot){r.fill(left,h-bottom,width,3,accent);}
+    if self.launcher_focus==Some(slot){
+     // Paired light and dark bands keep focus visible on both light and dark choices.
+     r.fill(left,h-bottom,width,3,accent);
+     r.fill(left,h-bottom+3,width,2,color(16,19,28));
+    }
    }
    r.text(42,h-65,b"TAB ARROWS  ENTER SELECT",ink);
   }
