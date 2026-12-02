@@ -32,3 +32,11 @@ and window chrome, not the Files or Terminal app-surface colors. It resets
 to Crystal Light when the compositor restarts or the system reboots. This
 is a step toward #582, not a Settings gallery or a saved theme preference.
 The normal QEMU scenario records actual dark and restored-light frames.
+
+## Desktop dock
+
+The dock shows the existing keyboard shortcuts: **A** opens Apps, **1**
+focuses Files, and **2** focuses or restores Terminal. The active app gets
+an underline and a filled tile in both shell palettes. When Terminal is
+minimized, its tile shows **2 RESTORE**. These are keyboard hints, not mouse
+buttons; no new input behavior is required.

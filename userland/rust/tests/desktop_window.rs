@@ -206,3 +206,27 @@ fn appearance_preview_is_launcher_only_reversible_and_not_in_the_wire_state() {
  m.control(b"Kt").unwrap();
  assert_eq!(header(&m,&mut row),0xf7f9ff);
 }
+
+#[test]
+fn dock_tracks_keyboard_focus_minimize_and_restore_in_both_palettes() {
+ let mut m=Manager::new(&initial()).unwrap();
+ let masks=[0xff0000,0xff00,0xff];let mut row=[0;800];
+ let dock=|m:&Manager,row:&mut[u32]|{
+  m.render_row(568,row,masks,|_,_,_|Some(())).unwrap();
+  [row[125],row[257],row[40]]
+ };
+ assert_eq!(dock(&m,&mut row),[0x534191,0xf7f9ff,0x534191]);
+ m.control(b"K2").unwrap();
+ assert_eq!(dock(&m,&mut row),[0xf7f9ff,0x534191,0x534191]);
+ m.control(b"Km").unwrap();
+ assert_eq!(dock(&m,&mut row),[0x534191,0xf7f9ff,0x534191]);
+ // The last column of the first glyph row of R is blank; T fills it.
+ m.render_row(571,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!(row[293],0xf7f9ff);
+ m.control(b"Kr").unwrap();
+ m.render_row(571,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!(row[293],0xffffff);
+ assert_eq!(dock(&m,&mut row),[0xf7f9ff,0x534191,0x534191]);
+ m.control(b"Ka").unwrap();m.control(b"Kt").unwrap();m.control(b"Ka").unwrap();
+ assert_eq!(dock(&m,&mut row),[0x141e34,0x395099,0x395099]);
+}

@@ -172,7 +172,18 @@ impl Manager{
    r.fill(0,0,i32::from(width),48,shell);r.fill(0,47,i32::from(width),1,line);
    r.text(20,18,b"INDIANOS DESKTOP",ink);
    r.fill(0,h-42,i32::from(width),42,dock);r.fill(0,h-42,i32::from(width),1,line);
-   r.fill(20,h-34,90,25,button);r.text(30,h-29,b"APPS",white);
+   r.fill(20,h-34,90,25,button);r.text(30,h-29,b"A APPS",white);
+   // Reflect the actual compositor state; these are existing key shortcuts,
+   // not clickable controls or a second source of focus/visibility state.
+   for (slot,x,w,label) in [(0,120,122,b"1 FILES".as_slice()),
+                            (1,252,150,b"2 TERMINAL".as_slice())]{
+    let minimized=self.frame.windows[slot].minimized;
+    let focused=!minimized&&usize::from(self.frame.front)==slot+1;
+    r.fill(x,h-34,w,25,if focused{button}else{shell});
+    if focused{r.fill(x,h-11,w,2,highlight);}
+    r.text(x+9,h-29,if minimized{b"2 RESTORE"}else{label},
+           if focused{white}else{ink});
+   }
   }
   let front=usize::from(self.frame.front-1);
   for slot in [1-front,front]{
