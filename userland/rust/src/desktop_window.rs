@@ -2,6 +2,9 @@
 #[path="../../../rust/kernel_core/src/gui_protocol.rs"]
 mod wire;
 use wire::{DesktopFrame,WindowFrame};
+#[path="desktop_status_tray.rs"]
+mod desktop_status_tray;
+use self::desktop_status_tray::{Tray as StatusTray,Snapshot as StatusSnapshot,Action as StatusAction};
 
 const TITLE_ACTION_RIGHT: i32 = 30;
 const TITLE_ACTION_TOP: i32 = 8;
@@ -390,7 +393,7 @@ fn dock_action(x: u16, y: u16, height: u16) -> Option<DockAction> {
   .map(|slot| DockAction::Focus(slot as u8 + 1))
 }
 #[derive(Clone)]
-pub struct Manager{dock_quick:Option<dock_quick::Menu>,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer}
+pub struct Manager{dock_quick:Option<dock_quick::Menu>,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray}
 impl Manager{
  pub fn new(bytes:&[u8;64])->Option<Self>{
   let frame=DesktopFrame::parse(bytes)?;
@@ -407,7 +410,7 @@ impl Manager{
     LayoutSnapshot{windows:tile,front:frame.front}
    });
   Some(Self{dock_quick:None,frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
-   appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default()})
+   appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default(),status_tray:StatusTray::default()})
  }
  pub fn dimensions(&self)->(u16,u16){(self.frame.width,self.frame.height)}
  /// Replacement policy cannot inherit a drag or reinterpret a held button.
@@ -418,7 +421,7 @@ impl Manager{
  /// Authenticated PID1/PID4 ACK mode; the host DesktopFrame still uses a bool.
  pub fn launcher_mode(&self)->u8{
   if !self.frame.launcher{0}else if self.app_search.is_some(){2}
-  else if self.settings.is_some()||self.dock_quick.is_some()||self.organizer.page.is_some(){4}
+  else if self.settings.is_some()||self.dock_quick.is_some()||self.organizer.page.is_some()||self.status_tray.is_open(){4}
   else if self.appearance_entry_theme.is_some(){3}else{1}
  }
  pub fn client_origin(&self, slot: usize) -> Option<(u16, u16)> {
@@ -521,6 +524,7 @@ impl Manager{
   self.dock_quick=None;
   self.access_tools.close();
   self.organizer.page=None;
+  self.status_tray.close();
  }
  fn open_organizer(&mut self,from_settings:bool){
   self.set_launcher(true);
@@ -529,6 +533,22 @@ impl Manager{
   self.organizer.target=usize::from(self.frame.front-1);
   self.organizer.from_settings=from_settings;
   self.organizer.message=b"";
+ }
+ fn status_snapshot(&self)->StatusSnapshot{
+  StatusSnapshot{
+   width:self.frame.width,height:self.frame.height,front:self.frame.front,windows:self.frame.windows,
+   tiled:self.floating.is_some(),pointer:(self.frame.pointer_x,self.frame.pointer_y),primary:self.down,
+   large_pointer:self.access&WIDE_POINTER!=0||self.access_tools.extra_size()>0,mono_pointer:self.access&MONO_POINTER!=0,
+   contrast:self.access&HIGH_CONTRAST!=0,
+   palette:match self.studio.map_or(self.theme,|s|s.shown_theme(self.theme)){
+    CrystalLight=>b"CRYSTAL LIGHT",CrystalDark=>b"CRYSTAL DARK",MinimalPearl=>b"MINIMAL PEARL",
+    AuroraNature=>b"AURORA NATURE",PrismNight=>b"PRISM NIGHT",WorkgridFocus=>b"WORKGRID FOCUS",
+   },
+  }
+ }
+ fn status_action(&mut self,action:StatusAction){
+  if action==StatusAction::Close{self.set_launcher(false);}
+  else{let snapshot=self.status_snapshot();self.status_tray.apply(action,snapshot);}
  }
  fn open_settings(&mut self){
   self.set_launcher(true);
@@ -838,6 +858,11 @@ impl Manager{
     b'a'=>next.set_launcher(!next.frame.launcher),
     b's' if next.launcher_mode()==1=>next.start_app_search(),
     b'g' if next.launcher_mode()==1=>next.open_settings(),
+    // Status uses the existing authenticated modal keys, not a new protocol.
+    b'\t'|0x0e|0x10 if next.status_tray.is_open()=>next.status_tray.advance(*key==0x10),
+    b'\n' if next.status_tray.is_open()=>{
+     if let Some(action)=next.status_tray.focused(){next.status_action(action);}
+    },
     // Set-1 extended Down/Up arrive as the existing 0x0e/0x10 controls.
     b'\t'|0x0e|0x10 if next.dock_quick.is_some()=>{
      let mut menu=next.dock_quick?;
@@ -877,7 +902,11 @@ impl Manager{
     if next.recovery_release{next.drag=None;if !down{next.recovery_release=false;}}
     if down&&!next.down&&!next.recovery_release{
      next.drag=None;
-     if launcher_hit(DOCK_MORE,x,y,next.frame.height){
+     if StatusTray::bar_hit(next.frame.width,x,y)&&(!next.frame.launcher||next.status_tray.is_open()){
+      let open=!next.status_tray.is_open();
+      next.set_launcher(open);
+      if open{next.status_tray.open();}
+     }else if launcher_hit(DOCK_MORE,x,y,next.frame.height){
       next.open_quick_dock();
      }else if launcher_hit(ORGANIZER_DOCK,x,y,next.frame.height){
       if next.organizer.page.is_some(){next.set_launcher(false);}else{next.open_organizer(false);}
@@ -892,6 +921,11 @@ impl Manager{
        next.frame.windows[usize::from(front-1)].minimized=false;
        next.frame.front=front;
        if next.frame.launcher{next.set_launcher(false);}
+      },
+      None if next.status_tray.is_open()=>{
+       if StatusTray::panel_hit(next.frame.width,x,y){
+        if let Some(action)=next.status_tray.click(next.frame.width,x,y){next.status_action(action);}
+       }else{next.set_launcher(false);}
       },
       None if next.launcher_mode()==1 && launcher_hit(SETTINGS_ENTRY,x,y,next.frame.height)=>next.open_settings(),
       None if next.launcher_mode()==2 && next.command_palette().is_none() &&
@@ -994,14 +1028,17 @@ impl Manager{
   let white=color(255,255,255);let accent=if self.access&HIGH_CONTRAST!=0{color(247,159,60)}else{rgb(style.accent())};
   pixels.fill(bg);
   let h=i32::from(height);
+  let current_status=self.status_snapshot();
   {
    let mut r=SceneRow{y:i32::from(y),pixels};
    r.fill(0,0,i32::from(width),48,shell);r.fill(0,47,i32::from(width),1,line);
    r.text(20,18,b"INDIANOS DESKTOP",ink);
    let (resolution,length)=resolution_label(width,height);
    r.text((i32::from(width)-12*length as i32)/2,18,&resolution[..length],ink);
-   let status:&[u8]=if self.frame.front==1{b"FILES ACTIVE"}else{b"TERMINAL ACTIVE"};
-   r.text(i32::from(width)-205,18,status,ink);
+   let status=self.status_tray.readout(current_status);
+   let bar_x=i32::from(width)-desktop_status_tray::BAR_READOUT_WIDTH;
+   if self.status_tray.is_open(){r.fill(bar_x-4,9,199,32,title);}
+   r.text(bar_x,18,status.bytes(),ink);
    r.fill(0,h-42,i32::from(width),42,dock);r.fill(0,h-42,i32::from(width),1,line);
    let (apps_x,apps_width)=DOCK_LAUNCHER;
    r.fill(apps_x,h-DOCK_TOP,apps_width,DOCK_HEIGHT,button);
@@ -1088,7 +1125,9 @@ impl Manager{
    client(slot,(0,y),pixels)?;
   }
   let mut r=SceneRow{y:i32::from(y),pixels};
-  if self.frame.launcher&&self.dock_quick.is_none(){
+  if self.status_tray.is_open(){
+   self.status_tray.render(&mut r,current_status,[shell,line,title,ink,button,white,accent,color(16,19,28)]);
+  }else if self.frame.launcher&&self.dock_quick.is_none(){
    let (left,bottom,width,rows)=self.launcher_panel();
    r.fill(left,h-bottom,width,rows,line);
    r.fill(left+1,h-bottom+1,width-2,rows-2,shell);

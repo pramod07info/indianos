@@ -1788,6 +1788,88 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
 
 
+def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+    width, height = size
+    center = (width // 2, height // 2)
+    pointer = center
+    panel = width - 434
+    status = (width - 90, 22)
+
+    def click(target: tuple[int, int]) -> None:
+        nonlocal pointer
+        move_pointer(session, pointer, target)
+        pointer_button(session, target, 1)
+        pointer_button(session, target, 0)
+        pointer = target
+
+    def move(target: tuple[int, int]) -> None:
+        nonlocal pointer
+        move_pointer(session, pointer, target)
+        pointer = target
+
+    def shot(label: str) -> tuple[int, int, bytes]:
+        return session.shot(folder / f"desktop-0-status-tray-{label}.ppm")
+
+    def line(frame: tuple[int, int, bytes], x: int, y: int, label: str, count: int = 336) -> None:
+        if y == 73 and x == panel + 16:
+            count = 300  # exclude the independent LIVE/HELD marker
+        if count < len(label) * 12:
+            raise AssertionError("status proof text exceeds its field")
+        ink = bytes((38, 53, 80))
+        for dy in range(14):
+            for dx in range(count):
+                i, local = divmod(dx, 12)
+                lit = i < len(label) and local < 10 and GLYPHS[label[i]][dy // 2] & (1 << (4 - local // 2))
+                if (color_at(frame, x + dx, y + dy) == ink) != bool(lit):
+                    raise AssertionError(f"status tray did not display exact {label!r}")
+
+    baseline = shot("baseline")
+    click(status)
+    overview = shot("overview")
+    line(overview, panel + 16, 73, "DESKTOP STATUS")
+    line(overview, panel + 16, 110, "ACTIVE APP  FILES")
+    line(overview, panel + 16, 133, "VISIBLE WINDOWS  2")
+    line(overview, panel + 16, 156, "LAYOUT  FLOATING")
+    click((panel + 78, 226))  # real window details
+    windows = shot("windows")
+    line(windows, panel + 16, 73, "WINDOW DETAILS")
+    line(windows, panel + 16, 110, "FILES  ACTIVE")
+    click((panel + 78, 226))  # back
+    click((panel + 247, 226))
+    display = shot("display")
+    line(display, panel + 16, 73, "DISPLAY STATUS")
+    line(display, panel + 16, 110, f"FRAMEBUFFER  {width} X {height}")
+    line(display, panel + 16, 133, f"WORK AREA  {width} X {height - 90}")
+    click((panel + 78, 226))  # back
+    click((panel + 78, 262))
+    inputs = shot("input")
+    line(inputs, panel + 16, 73, "INPUT STATUS")
+    line(inputs, panel + 16, 133, "PRIMARY BUTTON  RELEASED")
+    hold = (panel + 244, 226)
+    click(hold)
+    move(center)
+    held = shot("held")
+    line(held, panel + 326, 73, "HELD", 58)
+    line(held, panel + 16, 110, f"POINTER XY  {hold[0]} {hold[1]}")
+    click(hold)
+    move(center)
+    live = shot("resumed")
+    line(live, panel + 326, 73, "LIVE", 58)
+    line(live, panel + 16, 110, f"POINTER XY  {center[0]} {center[1]}")
+
+    click((panel + 78, 226))  # back
+    click((panel + 240, 262))  # pin menu
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    verify_text_pixels(shot("layout-pin"), "desktop-active-app", "FLOATING LAYOUT")
+    click((panel + 78, 302))  # reset pin
+    verify_text_pixels(shot("reset-pin"), "desktop-active-app", "FILES ACTIVE")
+    click(status)
+    move(center)
+    if shot("closed") != baseline:
+        raise AssertionError("status tray changed the normal desktop after closing and resetting the pin")
+
+
 def exercise_launcher_backdrop(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
     center = (width // 2, height // 2)
@@ -1858,6 +1940,7 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
         acknowledged_key(session, "1", "R031.1 user switched to Files app")
         # Preserve the one-time first physical keyboard ingress proof above.
         if index == 0:
+            exercise_desktop_status_tray(session, folder, frame[:2])
             exercise_appearance_preview(session, folder)
             exercise_launcher_app_rows(session, folder, frame[:2])
             exercise_launcher_keyboard(session, folder, frame[:2])
