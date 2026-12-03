@@ -150,15 +150,30 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
     elif field == "files-lock":
         x, y, count = 45 + 9 + 18, 75 + 44 + 211, 240
     elif field in ("appearance-light", "appearance-dark"):
-        x, y, count = (42 if field == "appearance-light" else 205), height - 95, 120
+        x, y, count = (42 if field == "appearance-light" else 205), height - 95, 104
+    elif field in ("appearance-prism", "appearance-workgrid"):
+        x, y, count = (42 if field == "appearance-prism" else 205), height - 205, 104
     elif field == "appearance-pearl":
         x, y, count = 42, height - 132, 228
+    elif field == "desktop-resolution":
+        count = 12 * len(f"{width} X {height}")
+        x, y = (width - count) // 2, 18
+    elif field == "desktop-active-app":
+        x, y, count = width - 205, 18, 192
     elif field == "dock-apps":
         x, y, count = 30, height - 29, 72
     elif field == "appearance-aurora":
         x, y, count = 42, height - 168, 228
-    elif field in ("launcher-title", "appearance-title"):
-        x, y, count = 36, height - (244 if field == "appearance-title" else 207), 168
+    elif field == "appearance-session":
+        x, y, count = 198, height - 281, 144
+    elif field in ("search-query", "search-files", "search-terminal"):
+        search_y = {"search-query": 168, "search-files": 132, "search-terminal": 95}[field]
+        x, y, count = 42, height - search_y, 192
+    elif field in ("launcher-title", "appearance-title", "search-title"):
+        if field == "appearance-title":
+            x, y, count = 36, height - 281, 156
+        else:
+            x, y, count = 36, height - (207 if field == "launcher-title" else 244), 168
     else:
         raise AssertionError("unknown graphical text field")
     if x < 0 or y < 0 or x + count > width or y + 14 > height:
@@ -185,9 +200,10 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
         raise AssertionError("unsupported graphical glyph expectation")
     width, _, pixels = image
     white_ink = field in ("terminal", "dock-apps", "appearance-light", "appearance-dark",
-                          "appearance-pearl", "appearance-aurora")
+                          "appearance-pearl", "appearance-aurora", "appearance-prism", "appearance-workgrid")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field in ("launcher-title", "appearance-title"):
+    if field in ("launcher-title", "appearance-title", "appearance-session", "desktop-active-app",
+                 "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
     files_canvas = bytes((247, 250, 255))
     for row in range(14):
@@ -560,8 +576,62 @@ def pointer_window_acceptance(session: QemuSession, folder: Path, index: int,
             if color_at(focused, *probe) != closed_color:
                 raise AssertionError(f"Dock selection of {app} left the Apps panel open")
             verify_text_pixels(focused, "dock-apps", "A APPS")
+            verify_text_pixels(focused, "desktop-active-app", f"{app.upper()} ACTIVE")
+            verify_text_pixels(focused, "desktop-resolution", f"{width} X {height}")
+            px, py = center
+            if (color_at(focused, px, py) != bytes((255, 255, 255)) or
+                    color_at(focused, px + 8, py) != bytes((247, 159, 60)) or
+                    color_at(focused, px + 8, py + 3) != bytes((16, 19, 28))):
+                raise AssertionError("Desktop pointer lost its visible outline or hit point")
+        if width >= 720:
+            exercise_tiled_windows(session, folder, center, expected, focused, terminal_height)
     else:
         move_pointer(session, displaced, center)
+
+
+def exercise_tiled_windows(session: QemuSession, folder: Path, center: tuple[int, int],
+                           note: str, baseline: tuple[int, int, bytes], terminal_height: int) -> None:
+    width, height = baseline[:2]
+    floating_w = min(max(width * 49 // 100, 338), 786, width - 80)
+    terminal_x, terminal_y = width - floating_w - 36, height - terminal_height - 65
+    files_button = (45 + floating_w - 21, 91)
+    left_x = (width - 2 * floating_w - 12) // 2
+    right_x = left_x + floating_w + 12
+    terminal_restore = (right_x + floating_w - 45, 76)
+    terminal_client = frame_region(baseline, (terminal_x + 90, terminal_y + 70,
+                                              terminal_x + 150, terminal_y + 98))
+
+    # One physical round trip covers both title controls. The reciprocal
+    # Terminal-to-tile / Files-to-restore path is also exercised by Rust tests.
+    move_pointer(session, center, files_button)
+    since = len(session.output)
+    pointer_button(session, files_button, 1)
+    # Move while holding the original title control. Neither new window
+    # may drift or be toggled a second time from the held button.
+    move_pointer(session, files_button, center, 1)
+    pointer_button(session, center, 0)
+    tiled = session.shot(folder / "desktop-0-files-tile.ppm")
+    if b"PID 4 EXITED" in session.output[since:]:
+        raise AssertionError("Tile caused the compositor to restart")
+    verify_text_pixels(tiled, "files-note", note, (left_x - 45, -15))
+    if terminal_client != frame_region(tiled, (right_x + 90, 130, right_x + 150, 158)):
+        raise AssertionError("Tiling changed Terminal's native client pixels")
+    if color_at(tiled, left_x, 61) != bytes((255, 255, 255)):
+        raise AssertionError("Files did not use the bounded left tile")
+    if color_at(tiled, right_x, 61) != bytes((255, 255, 255)):
+        raise AssertionError("Terminal did not use the bounded right tile")
+    if color_at(tiled, right_x - 1, 61) == bytes((255, 255, 255)):
+        raise AssertionError("The tiled title bars overlap their reserved gap")
+    move_pointer(session, center, terminal_restore)
+    pointer_button(session, terminal_restore, 1)
+    pointer_button(session, terminal_restore, 0)
+    move_pointer(session, terminal_restore, center)
+    restored = session.shot(folder / "desktop-0-terminal-tile-restored.ppm")
+    verify_text_pixels(restored, "files-note", note, require_clear_files_canvas=True)
+    for bounds in ((45, 75, 45 + floating_w, 110),
+                   (terminal_x, terminal_y, terminal_x + floating_w, terminal_y + 35)):
+        if frame_region(restored, bounds) != frame_region(baseline, bounds):
+            raise AssertionError("Restoring tile layout did not recover the exact title bounds")
 
 
 def pointer_focus_acceptance(session: QemuSession, folder: Path, index: int,
@@ -718,6 +788,22 @@ def verify_crystal_dark(frame: tuple[int, int, bytes]) -> None:
             raise AssertionError(f"Crystal Dark chrome mismatch at row {y}")
 
 
+def verify_appearance_swatches(frame: tuple[int, int, bytes]) -> None:
+    height = frame[1]
+    for x, bottom, expected in (
+        (151, 214, ((33, 24, 63), (30, 24, 48), (102, 65, 157))),
+        (314, 214, ((38, 49, 54), (25, 34, 38), (32, 101, 104))),
+        (314, 177, ((207, 237, 223), (237, 252, 243), (36, 102, 80))),
+        (314, 141, ((244, 240, 230), (255, 253, 247), (106, 77, 44))),
+        (151, 104, ((219, 231, 252), (247, 249, 255), (83, 65, 145))),
+        (314, 104, ((13, 21, 42), (20, 30, 52), (57, 80, 153))),
+    ):
+        actual = tuple(color_at(frame, x + 10 * i, height - bottom + 14)
+                       for i in range(3))
+        if actual != tuple(bytes(rgb) for rgb in expected):
+            raise AssertionError(f"Appearance card at {x},{bottom} shows the wrong swatches")
+
+
 def verify_aurora(frame: tuple[int, int, bytes]) -> None:
     width, height = frame[:2]
     for y, expected in ((4, (237, 252, 243)), (47, (102, 150, 132)),
@@ -726,6 +812,18 @@ def verify_aurora(frame: tuple[int, int, bytes]) -> None:
             raise AssertionError("Aurora Nature did not paint the expected shell chrome")
     verify_text_pixels(frame, "appearance-aurora", "AURORA NATURE ON")
     verify_text_pixels(frame, "files-note", "HELLO INDIANOS", require_clear_files_canvas=True)
+
+
+def verify_compact_preview(frame: tuple[int, int, bytes], name: str) -> None:
+    width, height = frame[:2]
+    expected, label = {
+        "prism": (((30, 24, 48), (113, 95, 159), (39, 30, 61)), "PRISM ON"),
+        "workgrid": (((25, 34, 38), (97, 125, 132), (31, 42, 46)), "FOCUS ON"),
+    }[name]
+    if tuple(color_at(frame, width - 6, y) for y in (4, 47, height - 8)) != tuple(bytes(c) for c in expected):
+        raise AssertionError(f"{name} preview did not render its palette")
+    verify_text_pixels(frame, f"appearance-{name}", label)
+    verify_appearance_swatches(frame)
 
 
 def exercise_appearance_preview(session: QemuSession, folder: Path) -> None:
@@ -780,12 +878,19 @@ def exercise_appearance_preview(session: QemuSession, folder: Path) -> None:
     verify_aurora(session.shot(folder / "desktop-0-appearance-aurora-click.ppm"))
     acknowledged_key(session, "t", "desktop physical appearance preview acknowledged")
     verify_crystal_light(session.shot(folder / "desktop-0-appearance-aurora-reset.ppm"))
-    back = (100, height - 205)
+    for name, option in (("prism", (100, height - 199)), ("workgrid", (250, height - 199))):
+        move_pointer(session, center, option)
+        pointer_button(session, option, 1)
+        pointer_button(session, option, 0)
+        move_pointer(session, option, center)
+        verify_compact_preview(session.shot(folder / f"desktop-0-appearance-{name}-click.ppm"), name)
+    acknowledged_key(session, "t", "desktop physical appearance preview acknowledged")
+    verify_crystal_light(session.shot(folder / "desktop-0-appearance-compact-reset.ppm"))
+    back = (100, height - 242)
     move_pointer(session, center, back)
     pointer_button(session, back, 1)
     pointer_button(session, back, 0)
-    # The old Back position now overlaps the title after returning to Apps.
-    # Move the physical pointer away before checking the exact title glyphs.
+    # Use the same pointer-neutral sample as the keyboard Apps view.
     move_pointer(session, back, center)
     returned = session.shot(folder / "desktop-0-appearance-mouse-back.ppm")
     verify_text_pixels(returned, "launcher-title", "APPLICATIONS")
@@ -828,11 +933,13 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
     acknowledged_key(session, "ret", enter)
     view = session.shot(folder / "desktop-0-appearance-keyboard-open.ppm")
     verify_text_pixels(view, "appearance-title", "APPEARANCE")
+    verify_appearance_swatches(view)
+    verify_text_pixels(view, "appearance-session", "SESSION ONLY")
     verify_text_pixels(view, "dock-apps", "CLOSE")
     dock_marker = (23, height - 11)
     if color_at(view, *dock_marker) != bytes((255, 255, 255)):
         raise AssertionError("Keyboard-open launcher is not marked on the dock")
-    for _ in range(6):
+    for _ in range(9):
         acknowledged_key(session, "tab", tab)
         session.drain_serial(0.1)  # Allow the 80 ms sendkey hold to release.
     focused = session.shot(folder / "desktop-0-apps-keyboard-focus.ppm")
@@ -856,13 +963,25 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
     verify_crystal_light(reverted)
     verify_text_pixels(reverted, "appearance-title", "APPEARANCE")
     verify_text_pixels(reverted, "appearance-light", "LIGHT ON")
-    if not launcher_has_focus(reverted, 203, height - 214):
+    if not launcher_has_focus(reverted, 148, height - 251):
         raise AssertionError("Revert erased the independent keyboard focus")
-    # Check the new row by keyboard before reaching the existing choices.
+    # Default and both compact presets must be reachable before Aurora.
+    acknowledged_key(session, "tab", tab)
+    default = session.shot(folder / "desktop-0-appearance-keyboard-default-focus.ppm")
+    if not launcher_has_focus(default, 256, height - 251):
+        raise AssertionError("Default is not reachable by keyboard")
+    for name, x in (("prism", 40), ("workgrid", 203)):
+        acknowledged_key(session, "tab", tab)
+        acknowledged_key(session, "ret", enter)
+        selected = session.shot(folder / f"desktop-0-appearance-{name}-keyboard.ppm")
+        verify_compact_preview(selected, name)
+        if not launcher_has_focus(selected, x, height - 214):
+            raise AssertionError(f"{name} selection lost its keyboard focus marker")
     acknowledged_key(session, "tab", tab)
     acknowledged_key(session, "ret", enter)
     aurora = session.shot(folder / "desktop-0-appearance-aurora-keyboard.ppm")
     verify_aurora(aurora)
+    verify_appearance_swatches(aurora)
     if not launcher_has_focus(aurora, 40, height - 177):
         raise AssertionError("Keyboard focus did not follow the Aurora option")
     acknowledged_key(session, "tab", tab)
@@ -871,7 +990,7 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
     verify_text_pixels(keyboard_pearl, "appearance-pearl", "MINIMAL PEARL ON")
     if not launcher_has_focus(keyboard_pearl, 40, height - 141):
         raise AssertionError("Keyboard focus is not visible with Minimal Pearl active")
-    if launcher_has_focus(keyboard_pearl, 203, height - 214):
+    if launcher_has_focus(keyboard_pearl, 148, height - 251):
         raise AssertionError("The previous Revert button kept a keyboard focus marker")
     acknowledged_key(session, "tab", tab)
     acknowledged_key(session, "ret", enter)
@@ -917,7 +1036,7 @@ def exercise_launcher_arrows(session: QemuSession, folder: Path, size: tuple[int
     acknowledged_key(session, "up", focus)
     acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
     session.drain_serial(0.1)
-    for key, x, bottom, name in (("up", 203, 104, "dark"), ("down", 40, 214, "back"),
+    for key, x, bottom, name in (("up", 203, 104, "dark"), ("down", 40, 251, "back"),
                                  ("up", 203, 104, "wrapped")):
         acknowledged_key(session, key, focus)
         session.drain_serial(0.1)  # Let the physical sendkey hold release.
@@ -955,15 +1074,17 @@ def exercise_minimal_pearl(session: QemuSession, folder: Path, size: tuple[int, 
     # Reenter with Pearl selected, preview Dark, then restore Pearl by mouse.
     # Separate Back and Revert hit regions must keep the pointer interaction
     # inside Appearance, with the selected palette and Files content intact.
-    back, appearance = (100, height - 205), (100, height - 89)
-    dark, revert = (250, height - 89), (250, height - 205)
+    back, appearance = (100, height - 242), (100, height - 89)
+    dark, revert, default = (250, height - 89), (180, height - 242), (280, height - 242)
     previous = center
-    for target in (back, appearance, dark, revert):
+    for target in (back, appearance, dark, default, revert):
         move_pointer(session, previous, target)
         pointer_button(session, target, 1)
         pointer_button(session, target, 0)
         if target == dark:
             verify_crystal_dark(session.shot(folder / "desktop-0-appearance-before-revert.ppm"))
+        if target == default:
+            verify_crystal_light(session.shot(folder / "desktop-0-appearance-default.ppm"))
         previous = target
     move_pointer(session, previous, center)
     reverted = session.shot(folder / "desktop-0-appearance-mouse-revert.ppm")
@@ -979,6 +1100,71 @@ def exercise_minimal_pearl(session: QemuSession, folder: Path, size: tuple[int, 
     acknowledged_key(session, "t", "desktop physical appearance preview acknowledged")
     acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
     verify_crystal_light(session.shot(folder / "desktop-0-appearance-pearl-reset.ppm"))
+
+
+
+def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+    width, height = size
+    center = (width // 2, height // 2)
+    query = "desktop Apps search query acknowledged"
+    open_apps = "R031.1 application launcher OPEN"
+    acknowledged_key(session, "a", open_apps)
+    acknowledged_key(session, "s", "desktop Apps search opened")
+    opened = session.shot(folder / "desktop-0-app-search-open.ppm")
+    verify_text_pixels(opened, "search-title", "APP SEARCH")
+    verify_text_pixels(opened, "search-query", "TYPE TO FILTER")
+    verify_text_pixels(opened, "search-files", "FILE MANAGER")
+    verify_text_pixels(opened, "search-terminal", "TERMINAL")
+    cut = acknowledged_key(session, "q", query)
+    empty = session.shot(folder / "desktop-0-app-search-no-match.ppm")
+    verify_text_pixels(empty, "search-query", "Q")
+    verify_text_pixels(empty, "search-files", "NO MATCH")
+    if SHUTDOWN.encode() in session.output[cut:]:
+        raise AssertionError("Search key escaped into the desktop shutdown path")
+    acknowledged_key(session, "backspace", query)
+    reset = session.shot(folder / "desktop-0-app-search-backspace.ppm")
+    verify_text_pixels(reset, "search-query", "TYPE TO FILTER")
+    # MI is a partial match unique to Terminal; ER matches both apps.
+    acknowledged_key(session, "m", query)
+    acknowledged_key(session, "i", query)
+    match = session.shot(folder / "desktop-0-app-search-terminal-match.ppm")
+    verify_text_pixels(match, "search-query", "MI")
+    verify_text_pixels(match, "search-terminal", "TERMINAL")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    terminal = session.shot(folder / "desktop-0-app-search-keyboard-selected.ppm")
+    verify_text_pixels(terminal, "dock-apps", "A APPS")
+    if color_at(terminal, 280, height - 32) != bytes((83, 65, 145)):
+        raise AssertionError("Selecting the unique result did not focus Terminal")
+
+    # Start an editor, then open Search by pointer while the editor is pending.
+    session.drain_serial(0.1)  # Release the preceding physical Enter before resending it.
+    first_edit_at = acknowledged_key(session, "ret")
+    # This scenario is the first editor activation on the initial desktop boot.
+    verify_editor_authority(bytes(session.output), first_edit_at)
+    acknowledged_key(session, "c")
+    dock, header, files = (60, height - 25), (280, height - 200), (100, height - 126)
+    move_pointer(session, center, dock)
+    pointer_button(session, dock, 1)
+    pointer_button(session, dock, 0)
+    move_pointer(session, dock, header)
+    pointer_button(session, header, 1)
+    pointer_button(session, header, 0)
+    move_pointer(session, header, center)
+    cut = acknowledged_key(session, "f", query)
+    acknowledged_key(session, "i", query)
+    filtered = session.shot(folder / "desktop-0-app-search-files-match.ppm")
+    verify_text_pixels(filtered, "search-query", "FI")
+    verify_text_pixels(filtered, "search-files", "FILE MANAGER")
+    if ACK.encode() in session.output[cut:]:
+        raise AssertionError("Search text leaked into the pending Terminal editor")
+    physical_focus(session, center, files, "Files")
+    move_pointer(session, files, center)
+    closed = session.shot(folder / "desktop-0-app-search-mouse-selected.ppm")
+    verify_text_pixels(closed, "dock-apps", "A APPS")
+    verify_text_pixels(closed, "files-note", "HELLO INDIANOS")
+    acknowledged_key(session, "2", "R031.1 user switched to Terminal app")
+    acknowledged_key(session, "tab")  # Discard the unsubmitted editor line.
+    acknowledged_key(session, "1", "R031.1 user switched to Files app")
 
 
 def exercise_launcher_backdrop(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
@@ -1057,11 +1243,13 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
             exercise_launcher_backdrop(session, folder, frame[:2])
             exercise_launcher_arrows(session, folder, frame[:2])
             exercise_minimal_pearl(session, folder, frame[:2])
+            exercise_app_search(session, folder, frame[:2])
         frame = session.shot(folder / f"desktop-{index}-files-focus.ppm")
         frame = physical_key(session, "2", "R031.1 user switched to Terminal app",
                              folder, index, 8, frame, False)
         editing_at = acknowledged_key(session, "ret")
-        verify_editor_authority(bytes(session.output), editing_at)
+        if index != 0:  # Initial boot already verified its first edit during Apps Search.
+            verify_editor_authority(bytes(session.output), editing_at)
         editing = session.shot(folder / f"desktop-{index}-editor.ppm")
         changed(frame, editing, "normal Terminal activation")
         pointer_focus_acceptance(session, folder, index, editing)

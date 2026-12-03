@@ -388,14 +388,14 @@ fn launcher_keyboard_focus_wraps_and_uses_the_existing_actions(){
  assert!(!has_focus(&m,&mut row,40,423));
  for _ in 0..3{m.control(b"K\t").unwrap();}
  m.control(b"K\n").unwrap(); // Appearance
- for _ in 0..6{m.control(b"K\t").unwrap();}
+ for _ in 0..9{m.control(b"K\t").unwrap();}
  m.control(b"K\n").unwrap(); // Dark
  assert!(m.launcher_open());
  assert!(has_focus(&m,&mut row,203,496));
  m.control(&pointer(90,505,true)).unwrap();
  assert!(!has_focus(&m,&mut row,203,496));
  m.control(&pointer(90,505,false)).unwrap();
- m.control(&pointer(90,399,true)).unwrap(); // Back
+ m.control(&pointer(90,362,true)).unwrap(); // Back
  assert!(has_focus(&m,&mut row,40,496));
  assert!(m.launcher_open());
 }
@@ -434,7 +434,7 @@ fn launcher_arrows_move_in_both_directions_and_wrap(){
  m.control(&[b'K',0x10]).unwrap();
  assert!(focused(&m,&mut row,40,496));
  m.control(b"K\n").unwrap(); // Appearance
- for (key,x,y) in [(0x10,203,496),(0x0e,40,386),(0x10,203,496),(0x10,40,496)]{
+ for (key,x,y) in [(0x10,203,496),(0x0e,40,349),(0x10,203,496),(0x10,40,496)]{
   assert_eq!(m.control(&[b'K',key]),Some(1));
   assert!(focused(&m,&mut row,x,y));
  }
@@ -480,11 +480,15 @@ fn appearance_revert_restores_entry_theme_without_closing_the_view(){
  let dark=header(&m,&mut row);
  assert_ne!(dark,0xf7f9ff);
  click(&mut m,100,510); // Enter Appearance.
+ click(&mut m,280,361); // Default, regardless of the entry palette.
+ assert_eq!(header(&m,&mut row),0xf7f9ff);
+ click(&mut m,180,361); // Revert still restores the original Dark.
+ assert_eq!(header(&m,&mut row),dark);
  click(&mut m,100,510); // Light.
  assert_eq!(header(&m,&mut row),0xf7f9ff);
  click(&mut m,100,470); // Pearl.
  assert_eq!(header(&m,&mut row),0xfffdf7);
- click(&mut m,250,398); // Revert.
+ click(&mut m,180,361); // Revert.
  assert_eq!(header(&m,&mut row),dark);
  assert!(m.launcher_open());
  click(&mut m,100,470); // Another preview in the same visit.
@@ -493,10 +497,10 @@ fn appearance_revert_restores_entry_theme_without_closing_the_view(){
  m.control(b"K\n").unwrap();
  assert_eq!(header(&m,&mut row),dark);
  click(&mut m,100,470);
- click(&mut m,100,398); // Back keeps the preview for this session.
+ click(&mut m,100,361); // Back keeps the preview for this session.
  click(&mut m,100,510); // Reentry captures Pearl, not the old Dark snapshot.
  click(&mut m,100,510); // Light.
- click(&mut m,250,398);
+ click(&mut m,180,361);
  assert_eq!(header(&m,&mut row),0xfffdf7);
 }
 
@@ -511,11 +515,11 @@ fn aurora_preview_supports_the_extended_appearance_panel(){
  m.control(b"Ka").unwrap();
  m.control(&pointer(100,510,true)).unwrap();
  m.control(&pointer(100,510,false)).unwrap();
- for _ in 0..3{m.control(b"K\t").unwrap();} // Back, Revert, Aurora.
+ for _ in 0..6{m.control(b"K\t").unwrap();} // Back, Revert, Default, Prism, Focus, Aurora.
  m.control(b"K\n").unwrap();
  assert_eq!(header(&m,&mut row),0xedfcf3);
- m.control(&pointer(250,398,true)).unwrap(); // Revert in the extended hit map.
- m.control(&pointer(250,398,false)).unwrap();
+ m.control(&pointer(180,361,true)).unwrap(); // Revert in the extended hit map.
+ m.control(&pointer(180,361,false)).unwrap();
  assert_eq!(header(&m,&mut row),0xf7f9ff);
  m.control(&pointer(100,438,true)).unwrap(); // Aurora by mouse.
  m.control(&pointer(100,438,false)).unwrap();
@@ -571,4 +575,234 @@ fn dock_app_selection_dismisses_apps_and_appearance(){
  m.control(&pointer(280,575,true)).unwrap();
  assert!(!m.launcher_open());
  assert_eq!(&m.wire()[16..48],&before[16..48]);
+}
+
+#[test]
+fn appearance_cards_show_candidate_palette_even_when_another_is_active(){
+ let mut m=Manager::new(&initial()).unwrap();
+ let mut row=[0u32;800];
+ let samples=|m:&Manager,row:&mut[u32],y|{
+  m.render_row(y,row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+  [row[314],row[324],row[334]]
+ };
+ m.control(b"Ka").unwrap();
+ m.control(&pointer(100,510,true)).unwrap();
+ m.control(&pointer(100,510,false)).unwrap();
+ assert_eq!(samples(&m,&mut row,437),[0xcfeddf,0xedfcf3,0x246650]);
+ assert_eq!(samples(&m,&mut row,510),[0x0d152a,0x141e34,0x395099]);
+ m.control(&pointer(250,510,true)).unwrap(); // Select Dark.
+ m.control(&pointer(250,510,false)).unwrap();
+ assert_eq!(samples(&m,&mut row,437),[0xcfeddf,0xedfcf3,0x246650]);
+ assert_eq!(samples(&m,&mut row,510),[0x0d152a,0x141e34,0x395099]);
+}
+
+#[test]
+fn six_palettes_fit_the_minimum_desktop_and_new_choices_keep_existing_controls(){
+ let mut b=initial();
+ b[8..10].copy_from_slice(&640u16.to_le_bytes());
+ b[10..12].copy_from_slice(&480u16.to_le_bytes());
+ b[32..34].copy_from_slice(&310u16.to_le_bytes());
+ b[34..36].copy_from_slice(&180u16.to_le_bytes());
+ let mut m=Manager::new(&b).unwrap();
+ let mut row=[0u32;640];
+ let masks=[0xff0000,0xff00,0xff];
+ assert_eq!(m.dimensions(),(640,480));
+ m.control(b"Ka").unwrap();
+ m.control(&pointer(100,389,true)).unwrap(); // Enter Appearance via the Apps row.
+ m.control(&pointer(100,389,false)).unwrap();
+ m.render_row(280,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!([row[151],row[161],row[171]],[0x21183f,0x1e1830,0x66419d]);
+ assert_eq!([row[314],row[324],row[334]],[0x263136,0x192226,0x206568]);
+ m.control(&pointer(100,282,true)).unwrap(); // Prism.
+ m.control(&pointer(100,282,false)).unwrap();
+ m.render_row(4,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!(row[634],0x1e1830);
+ // Both left/right swatches still show the candidate tokens when Prism is active.
+ m.render_row(280,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!([row[151],row[161],row[171]],[0x21183f,0x1e1830,0x66419d]);
+ assert_eq!([row[314],row[324],row[334]],[0x263136,0x192226,0x206568]);
+ for _ in 0..5{m.control(b"K\t").unwrap();}
+ m.control(b"K\n").unwrap(); // Workgrid Focus by keyboard.
+ m.render_row(4,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!(row[634],0x192226);
+ m.control(&pointer(280,240,true)).unwrap(); // Default.
+ m.control(&pointer(280,240,false)).unwrap();
+ m.render_row(4,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!(row[634],0xf7f9ff);
+ assert!(m.launcher_open());
+ // Every card, not just the new row, remains reachable without paging.
+ for (x,y,header) in [
+  (100,318,0xedfcf3),(100,354,0xfffdf7),
+  (100,391,0xf7f9ff),(250,391,0x141e34),
+  (100,282,0x1e1830),(250,282,0x192226),
+ ]{
+  m.control(&pointer(x,y,true)).unwrap();
+  m.control(&pointer(x,y,false)).unwrap();
+  m.render_row(4,&mut row,masks,|_,_,_|Some(())).unwrap();
+  assert_eq!(row[634],header,"wrong palette at minimum viewport hit {x},{y}");
+  assert!(m.launcher_open());
+ }
+}
+
+#[test]
+fn outlined_pointer_preserves_center_and_clips_safely_at_the_edge(){
+ let mut m=Manager::new(&initial()).unwrap();
+ let mut row=[0u32;800];
+ let masks=[0xff0000,0xff00,0xff];
+ m.control(&pointer(560,100,false)).unwrap();
+ m.render_row(100,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!([row[560],row[568]],[0xffffff,0xf79f3c]);
+ m.render_row(103,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!(row[568],0x10131c);
+ m.control(&pointer(0,0,false)).unwrap();
+ m.render_row(0,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!([row[0],row[8]],[0xffffff,0xf79f3c]);
+}
+
+fn window_geometry(bytes:&[u8;64],index:usize)->[u16;4]{
+ let at=16+16*index;
+ [0,2,4,6].map(|offset|u16::from_le_bytes([bytes[at+offset],bytes[at+offset+1]]))
+}
+
+#[test]
+fn either_title_control_tiles_both_apps_and_restores_exact_geometry(){
+ let mut m=Manager::new(&initial()).unwrap();
+ m.control(b"Kh").unwrap(); // Exact restore must recover a non-default position.
+ m.control(b"K2").unwrap();
+ let before=m.wire();
+ assert_eq!(m.control(&pointer(363,91,true)),Some(2)); // Files tile control.
+ assert_eq!(window_geometry(&m.wire(),0),[74,60,320,240]);
+ assert_eq!(window_geometry(&m.wire(),1),[406,60,320,240]);
+ let tiled=m.wire();
+ assert!(m.control(&pointer(700,300,true)).is_some()); // Held press cannot drag.
+ assert_eq!(&m.wire()[16..48],&tiled[16..48]);
+ m.control(&pointer(700,300,false)).unwrap();
+ m.control(&pointer(100,76,true)).unwrap(); // Even a fresh title press cannot drag.
+ m.control(&pointer(150,96,true)).unwrap();
+ m.control(&pointer(150,96,false)).unwrap();
+ assert_eq!(&m.wire()[16..48],&tiled[16..48]);
+ assert_eq!(m.front(),1);
+ m.control(b"Kh").unwrap(); // Preserve non-overlap under the existing move shortcut.
+ assert_eq!(&m.wire()[16..48],&tiled[16..48]);
+ assert_eq!(m.control(&pointer(681,76,true)),Some(2)); // Terminal restores.
+ assert_eq!(&m.wire()[12..48],&before[12..48]);
+}
+
+#[test]
+fn tiling_reveals_both_windows_and_restore_recovers_minimized_state(){
+ let mut m=Manager::new(&initial()).unwrap();
+ m.control(b"Km").unwrap();
+ let before=m.wire();
+ assert_eq!(before[40],2);
+ m.control(&pointer(344,91,true)).unwrap();
+ assert_eq!(m.wire()[40],1);
+ m.control(&pointer(344,91,false)).unwrap();
+ m.control(&pointer(373,76,true)).unwrap();
+ assert_eq!(&m.wire()[12..48],&before[12..48]);
+ m.control(&pointer(373,76,false)).unwrap();
+ m.control(&pointer(344,91,true)).unwrap();
+ m.control(b"Km").unwrap();
+ assert_eq!(&m.wire()[12..48],&before[12..48]);
+}
+
+#[test]
+fn replacement_keeps_tiled_frames_and_can_restore_safe_floating_bounds(){
+ let mut first=Manager::new(&initial()).unwrap();
+ first.control(&pointer(344,91,true)).unwrap();
+ let tiled=first.wire();
+ let mut recovered=Manager::new(&tiled).unwrap();
+ assert_eq!(recovered.wire(),tiled);
+ recovered.control(&pointer(373,76,true)).unwrap();
+ assert_eq!(window_geometry(&recovered.wire(),0),[80,70,320,240]);
+ assert_eq!(window_geometry(&recovered.wire(),1),[400,70,320,240]);
+ assert!(Manager::new(&recovered.wire()).is_some());
+}
+
+#[test]
+fn tile_control_is_not_drawn_at_a_viewport_too_narrow_for_both_clients(){
+ let mut bytes=initial();
+ bytes[8..10].copy_from_slice(&680u16.to_le_bytes());
+ let mut m=Manager::new(&bytes).unwrap();
+ let mut row=[0u32;680];
+ m.render_row(87,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+ assert_eq!(row[342],0xd7e0ff);
+ m.control(&pointer(344,91,true)).unwrap();
+ m.control(&pointer(344,91,false)).unwrap();
+ assert_eq!(&m.wire()[16..48],&bytes[16..48]);
+}
+
+#[test]
+fn terminal_title_control_tiles_and_files_title_control_restores(){
+ let mut m=Manager::new(&initial()).unwrap();
+ m.control(b"K2").unwrap();
+ let before=m.wire();
+ m.control(&pointer(635,276,true)).unwrap();
+ assert_eq!(window_geometry(&m.wire(),0),[74,60,320,240]);
+ assert_eq!(window_geometry(&m.wire(),1),[406,60,320,240]);
+ m.control(&pointer(635,276,false)).unwrap();
+ m.control(&pointer(373,76,true)).unwrap();
+ assert_eq!(&m.wire()[12..48],&before[12..48]);
+}
+
+#[test]
+fn tile_keeps_both_immutable_client_extents_and_rejects_overlap(){
+ let mut bytes=initial();
+ bytes[36..38].copy_from_slice(&360u16.to_le_bytes());
+ bytes[38..40].copy_from_slice(&288u16.to_le_bytes());
+ let mut m=Manager::new(&bytes).unwrap();
+ m.control(&pointer(344,91,true)).unwrap();
+ assert_eq!(window_geometry(&m.wire(),0),[54,60,320,240]);
+ assert_eq!(window_geometry(&m.wire(),1),[386,60,360,288]);
+
+ bytes[36..38].copy_from_slice(&428u16.to_le_bytes());
+ bytes[20..22].copy_from_slice(&380u16.to_le_bytes());
+ let mut m=Manager::new(&bytes).unwrap();
+ m.control(&pointer(404,91,true)).unwrap();
+ assert_eq!(&m.wire()[16..48],&bytes[16..48]);
+}
+
+#[test]
+fn search_typing_never_toggles_apps_and_enter_opens_unique_result(){
+ let mut m=Manager::new(&initial()).unwrap();
+ m.control(b"Ka").unwrap();m.control(b"Ks").unwrap();
+ assert_eq!(m.launcher_mode(),2);
+ m.control(b"Qa").unwrap();m.control(b"Qs").unwrap();m.control(b"Qq").unwrap();
+ m.control(b"K\n").unwrap(); // No matching application.
+ assert_eq!((m.front(),m.launcher_mode()),(1,2));
+ m.control(&[b'Q',0]).unwrap();
+ m.control(b"Qe").unwrap();m.control(b"Qr").unwrap();
+ m.control(b"K\n").unwrap(); // Both FILE MANAGER and TERMINAL contain ER.
+ assert_eq!((m.front(),m.launcher_mode()),(1,2));
+ m.control(&[b'Q',0]).unwrap();
+ m.control(b"Qm").unwrap();m.control(b"Qi").unwrap();
+ assert_eq!(m.control(b"K\n"),Some(2)); // MI uniquely matches TERMINAL.
+ assert_eq!(m.launcher_mode(),0);
+}
+
+#[test]
+fn search_mouse_and_keyboard_respect_filtered_rows_and_clear(){
+ let mut m=Manager::new(&initial()).unwrap();
+ m.control(b"K2").unwrap();m.control(b"Ka").unwrap();
+ let click=|m:&mut Manager,x,y|{
+  m.control(&pointer(x,y,true)).unwrap();
+  m.control(&pointer(x,y,false)).unwrap();
+ };
+ click(&mut m,280,400); // Header shortcut and mouse route.
+ assert_eq!(m.launcher_mode(),2);
+ m.control(b"Qf").unwrap();m.control(b"Qi").unwrap();
+ click(&mut m,100,510); // Hidden Terminal result does not close or switch.
+ assert_eq!((m.front(),m.launcher_mode()),(2,2));
+ m.control(&[b'K',0x10]).unwrap(); // Up skips hidden Terminal.
+ assert_eq!(m.control(b"K\n"),Some(1));
+ assert_eq!(m.launcher_mode(),0);
+ m.control(b"Ka").unwrap();m.control(b"Ks").unwrap();
+ m.control(b"Qz").unwrap();
+ click(&mut m,250,398); // Clear restores both choices.
+ click(&mut m,100,510);
+ assert_eq!((m.front(),m.launcher_mode()),(2,0));
+ m.control(b"Ka").unwrap();m.control(b"Ks").unwrap();
+ click(&mut m,100,398); // Back restores the ordinary launcher.
+ assert_eq!(m.launcher_mode(),1);
+ m.control(b"Ka").unwrap();
+ assert_eq!(m.launcher_mode(),0);
 }
