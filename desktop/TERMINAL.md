@@ -1,0 +1,19 @@
+# Home Canvas Terminal: session tools
+
+Focus Terminal with its dock button or **2**, then press **Enter** to start editing. **Tab** leaves the editor. This is IndianOS's native, bounded Terminal, not a POSIX shell.
+
+## Recall read commands
+
+- **Up** recalls an older submitted read command. **Down** goes toward newer ones and then restores any unsent draft.
+- Start typing before pressing Up to recall only commands that begin with that exact prefix. You can edit a recalled command before submitting it.
+- The list contains up to six recent distinct consecutive submissions of `cat`, `cat NAME`, `ls`, or `stat`. It is session-only; writes, edit data, and local helpers are not recorded. Recall itself never runs a command.
+- `history` reports the count, `history last` shows the latest read command without running it, and `history clear` clears the list.
+
+## Discover and check commands
+
+- `help` shows the main guide. Try `help keys`, `help read`, `help files`, `help write`, `help edit`, `help history`, `help review`, `help limits`, or `help local`.
+- `review COMMAND` classifies a supported command's syntax without running it. It checks only the syntax, not whether a file exists, a path is allowed, or a later operation would succeed.
+- `pwd` shows the fixed shared-volume scope (`/shared`). `echo TEXT` displays up to 20 printable bytes locally. `clear` clears only the displayed output field. Empty Enter returns to the prompt without doing I/O.
+- The editor takes at most 32 bytes, including the `review ` prefix. Invalid, interrupted, or overflowed input cannot be turned into a request by history recall.
+
+No new command is added to the filesystem broker. Desktop focus, loss handling, read/write authorization, and fixture-based verification remain in force.

@@ -1,0 +1,170 @@
+//! Transactional, memory-only Appearance previews for the native shell.
+use super::{LauncherAction,LauncherChoice,SceneRow,ShellPalette,ShellTheme,Rgb};
+use super::ShellTheme::*;
+
+#[derive(Clone,Copy,PartialEq,Eq,Debug)]
+pub(super) enum Page { Compare, Style }
+#[derive(Clone,Copy,PartialEq,Eq)]
+pub(super) enum Action {
+ Open, Previous, Next, Inspect, ShowBaseline, Pin, Swap, ApplyTheme, ResetTheme, Back, Style,
+ AccentBack, AccentNext, Wallpaper, Chrome, Dock, ResetStyle, ApplyStyle, CancelStyle,
+}
+use self::Action::*;
+
+#[derive(Clone,Copy,Default,PartialEq,Eq)]
+pub(super) struct StyleSpec { accent:u8, wallpaper:u8, crisp:bool, quiet_dock:bool }
+impl StyleSpec {
+ pub(super) fn palette(self,palette:&mut ShellPalette){
+  match self.wallpaper{
+   1=>core::mem::swap(&mut palette.top,&mut palette.bottom),
+   2=>palette.bottom=palette.top,
+   _=>(),
+  }
+  if self.crisp{palette.unfocused=palette.title;}
+  if self.quiet_dock{palette.dock=palette.shell;}
+ }
+ pub(super) fn accent(self)->Rgb{
+  match self.accent{1=>(105,215,193),2=>(234,127,183),3=>(148,188,253),_=>(247,159,60)}
+ }
+}
+const THEMES:[ShellTheme;6]=[CrystalLight,CrystalDark,MinimalPearl,AuroraNature,PrismNight,WorkgridFocus];
+fn turn(theme:ShellTheme,back:bool)->ShellTheme{
+ let index=THEMES.iter().position(|&t|t==theme).unwrap_or(0);
+ THEMES[(index+if back{5}else{1})%6]
+}
+pub(super) fn theme_name(theme:ShellTheme)->&'static [u8]{
+ match theme{CrystalLight=>b"LIGHT",CrystalDark=>b"DARK",MinimalPearl=>b"PEARL",AuroraNature=>b"AURORA",PrismNight=>b"PRISM",WorkgridFocus=>b"FOCUS"}
+}
+
+#[derive(Clone,Copy)]
+pub(super) struct Studio{
+ pub(super) page:Page, baseline:ShellTheme, candidate:ShellTheme, inspect:bool, baseline_on:bool, draft:StyleSpec,
+}
+impl Studio{
+ pub(super) fn new(theme:ShellTheme,style:StyleSpec)->Self{
+  Self{page:Page::Compare,baseline:theme,candidate:turn(theme,false),inspect:false,baseline_on:false,draft:style}
+ }
+ pub(super) fn shown_theme(self,applied:ShellTheme)->ShellTheme{
+  if self.page==Page::Compare&&self.inspect{self.candidate}
+  else if self.page==Page::Compare&&self.baseline_on{self.baseline}else{applied}
+ }
+ pub(super) fn shown_style(self,applied:StyleSpec)->StyleSpec{
+  if self.page==Page::Style{self.draft}else{applied}
+ }
+ pub(super) fn action(&mut self,action:Action,theme:&mut ShellTheme,applied:&mut StyleSpec){
+  match action{
+   Previous=>self.candidate=turn(self.candidate,true),
+   Next=>self.candidate=turn(self.candidate,false),
+   Inspect=>{self.inspect=!self.inspect;self.baseline_on=false;},
+   ShowBaseline=>{self.baseline_on=!self.baseline_on;self.inspect=false;},
+   Pin=>self.baseline=self.candidate,
+   Swap=>core::mem::swap(&mut self.baseline,&mut self.candidate),
+   ApplyTheme=>{*theme=self.candidate;self.baseline=self.candidate;self.inspect=false;self.baseline_on=false;},
+   ResetTheme=>{self.baseline=*theme;self.candidate=turn(*theme,false);self.inspect=false;self.baseline_on=false;},
+   Style=>{self.page=Page::Style;self.inspect=false;self.baseline_on=false;self.draft=*applied;},
+   AccentBack=>self.draft.accent=(self.draft.accent+3)%4,
+   AccentNext=>self.draft.accent=(self.draft.accent+1)%4,
+   Wallpaper=>self.draft.wallpaper=(self.draft.wallpaper+1)%3,
+   Chrome=>self.draft.crisp=!self.draft.crisp,
+   Dock=>self.draft.quiet_dock=!self.draft.quiet_dock,
+   ResetStyle=>self.draft=StyleSpec::default(),
+   ApplyStyle=>{*applied=self.draft;self.page=Page::Compare;},
+   CancelStyle=>{self.draft=*applied;self.page=Page::Compare;},
+   Open|Back=>(),
+  }
+ }
+ pub(super) fn choices(self)->&'static [LauncherChoice]{
+  if self.page==Page::Compare{&COMPARE}else{&STYLE}
+ }
+ pub(super) fn render(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32){
+  if self.page==Page::Compare{
+   for (x,theme,label) in [(42,self.baseline,b"BASELINE".as_slice()),(205,self.candidate,b"CANDIDATE".as_slice())]{
+    row.text(x,h-249,label,ink);
+    row.text(x,h-231,theme_name(theme),ink);
+    let p=theme.palette();
+    for (i,c) in [p.top,p.shell,p.button].into_iter().enumerate(){
+     row.fill(x+i as i32*23,h-213,20,9,ink);
+     row.fill(x+1+i as i32*23,h-212,18,7,rgb(c));
+    }
+   }
+   let status:&[u8]=if self.inspect{b"CANDIDATE ON SCREEN"}
+    else if self.baseline_on{b"BASELINE ON SCREEN"}else{b"APPLIED THEME SHOWN"};
+   row.text(42,h-57,status,ink);
+  }else{
+   let name:&[u8]=match self.draft.accent{1=>b"MINT",2=>b"ROSE",3=>b"SKY",_=>b"AMBER"};
+   row.text(42,h-249,b"FOCUS ACCENT",ink);
+   row.fill(42,h-231,16,14,rgb(self.draft.accent()));
+   row.text(65,h-231,name,ink);
+   row.text(205,h-249,b"WALLPAPER",ink);
+   let wall:&[u8]=match self.draft.wallpaper{1=>b"REVERSE",2=>b"FLAT",_=>b"GRADIENT"};
+   row.text(205,h-231,wall,ink);
+   row.text(42,h-57,b"LIVE PREVIEW ONLY",ink);
+  }
+ }
+ pub(super) fn selected(self,action:Action)->bool{
+  match action{Inspect=>self.inspect,ShowBaseline=>self.baseline_on,Chrome=>self.draft.crisp,Dock=>self.draft.quiet_dock,_=>false}
+ }
+}
+
+const fn c(x:i32,y:i32,a:Action,label:&'static [u8],selected:&'static [u8])->LauncherChoice{
+ ((x,y,153,24),LauncherAction::Studio(a),label,selected)
+}
+const COMPARE:[LauncherChoice;10]=[
+ c(32,195,Previous,b"PREVIOUS",b""),c(195,195,Next,b"NEXT",b""),
+ c(32,168,Inspect,b"PREVIEW",b"PREVIEW ON"),c(195,168,Pin,b"PIN BASE",b""),
+ c(32,141,Swap,b"SWAP",b""),c(195,141,ApplyTheme,b"APPLY THEME",b""),
+ c(32,114,ResetTheme,b"RESET PAIR",b""),c(195,114,Style,b"STYLE",b""),
+ c(32,87,Back,b"BACK",b""),c(195,87,ShowBaseline,b"BASE LIVE",b"BASE ON"),
+];
+const STYLE:[LauncherChoice;8]=[
+ c(32,195,AccentBack,b"PREV ACCENT",b""),c(195,195,AccentNext,b"NEXT ACCENT",b""),
+ c(32,168,Wallpaper,b"WALLPAPER",b""),c(195,168,Chrome,b"CHROME",b"CRISP ON"),
+ c(32,141,Dock,b"QUIET DOCK",b"QUIET ON"),c(195,141,ResetStyle,b"RESET STYLE",b""),
+ c(32,114,CancelStyle,b"CANCEL",b""),c(195,114,ApplyStyle,b"APPLY STYLE",b""),
+];
+
+#[cfg(test)]
+mod tests{
+ use super::*;
+ #[test]
+ fn preview_pin_swap_and_apply_are_independent(){
+  let mut theme=CrystalLight;
+  let mut style=StyleSpec::default();
+  let mut s=Studio::new(theme,style);
+  s.action(Inspect,&mut theme,&mut style);
+  assert!(s.shown_theme(theme)==CrystalDark&&theme==CrystalLight);
+  s.action(Pin,&mut theme,&mut style);
+  s.action(ShowBaseline,&mut theme,&mut style);
+  assert!(s.shown_theme(theme)==CrystalDark&&theme==CrystalLight);
+  s.action(Inspect,&mut theme,&mut style);
+  s.action(Next,&mut theme,&mut style);
+  s.action(Swap,&mut theme,&mut style);
+  assert!(s.shown_theme(theme)==CrystalDark);
+  s.action(ApplyTheme,&mut theme,&mut style);
+  assert!(theme==CrystalDark&&!s.inspect);
+  s.action(ResetTheme,&mut theme,&mut style);
+  assert!(s.candidate==MinimalPearl);
+ }
+ #[test]
+ fn draft_effects_are_independent_and_cancel_is_non_destructive(){
+  let mut theme=CrystalLight;
+  let mut style=StyleSpec::default();
+  let mut s=Studio::new(theme,style);
+  for a in [Style,AccentBack,Wallpaper,Chrome,Dock]{s.action(a,&mut theme,&mut style);}
+  let mut palette=theme.palette();
+  let top=palette.top;
+  let bottom=palette.bottom;
+  s.shown_style(style).palette(&mut palette);
+  assert_eq!((palette.top,palette.bottom),(bottom,top));
+  assert_eq!(palette.dock,palette.shell);
+  assert_eq!(palette.unfocused,palette.title);
+  assert_eq!(s.shown_style(style).accent(),(148,188,253));
+  assert!(!style.crisp);
+  s.action(CancelStyle,&mut theme,&mut style);
+  assert_eq!(s.shown_style(style).accent(),(247,159,60));
+  for a in [Style,AccentNext,ApplyStyle]{s.action(a,&mut theme,&mut style);}
+  assert_eq!(style.accent(),(105,215,193));
+  for a in [Style,ResetStyle,ApplyStyle]{s.action(a,&mut theme,&mut style);}
+  assert_eq!(style.accent(),(247,159,60));
+ }
+}

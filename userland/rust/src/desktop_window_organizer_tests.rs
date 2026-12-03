@@ -111,3 +111,22 @@ fn organizer_exposes_existing_keyboard_navigation_and_swallows_backdrop_press(){
  assert_eq!(positions(&m)[1],baseline[1]);
  assert_eq!(m.front(),1);
 }
+
+#[test]
+fn organizer_and_more_use_distinct_dock_targets_at_minimum_width(){
+ let mut m=Manager::new(&fixture(640,480).wire()).unwrap();
+ let baseline=positions(&m);
+ click(&mut m,553,455);
+ assert!(m.dock_quick.is_some());
+ assert_eq!(m.organizer.page,None);
+ click(&mut m,602,455);
+ assert_eq!(m.organizer.page,Some(OrganizerPage::Home));
+ assert!(m.dock_quick.is_none());
+ click(&mut m,553,455);
+ assert!(m.dock_quick.is_some());
+ assert_eq!(m.organizer.page,None);
+ m.control(b"Ka").unwrap();
+ assert_eq!(m.launcher_mode(),0);
+ assert_eq!(m.front(),1);
+ assert_eq!(positions(&m),baseline);
+}
