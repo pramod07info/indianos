@@ -132,6 +132,7 @@ GLYPHS = {
     "6": (6,8,16,30,17,17,14), "7": (31,1,2,4,8,8,8),
     "8": (14,17,17,14,17,17,14), "9": (14,17,17,15,1,2,12),
     " ": (0,0,0,0,0,0,0), ":": (0,4,4,0,4,4,0),
+    ">": (16,8,4,2,4,8,16), "/": (1,1,2,4,8,16,16),
 }
 
 
@@ -147,6 +148,9 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 45 + 9 + 18, 75 + 44 + 163, 264
     elif field == "files-note":
         x, y, count = 45 + 9 + 18, 75 + 44 + 190, 240
+    elif field in tuple(f"files-browser-{i}" for i in range(7)):
+        row = int(field[-1])
+        x, y, count = 45 + 9 + 18, 75 + 44 + 2 + 14 * row, 264
     elif field == "files-lock":
         x, y, count = 45 + 9 + 18, 75 + 44 + 211, 240
     elif field in ("appearance-light", "appearance-dark"):
@@ -671,6 +675,47 @@ def pointer_focus_acceptance(session: QemuSession, folder: Path, index: int,
     return result
 
 
+
+def exercise_terminal_local_tools(session: QemuSession, folder: Path) -> None:
+    prefix = "desktop-0-terminal-local-"
+    def shot(label: str) -> tuple[int, int, bytes]:
+        return session.shot(folder / (prefix + label + ".ppm"))
+
+    def submit(command: str, label: str, expected: str) -> None:
+        type_named_command(session, command)
+        acknowledged_key(session, "ret")
+        verify_text_pixels(shot(label), "terminal", expected)
+
+    # The preceding real Files/Terminal focus scenario submitted one CAT.
+    # Prefix recall and Down must round-trip the unsent draft, pixel-for-pixel.
+    type_named_command(session, "ca")
+    draft = shot("draft")
+    acknowledged_key(session, "up")
+    recalled = shot("recall")
+    verify_text_pixels(recalled, "terminal", "CAT", (24, 0))
+    acknowledged_key(session, "down")
+    restored = shot("restore")
+    if restored != draft:
+        raise AssertionError("Terminal history failed to restore the unsent draft")
+    acknowledged_key(session, "backspace")
+    session.drain_serial(0.1)
+    acknowledged_key(session, "backspace")
+
+    start = len(session.output)
+    submit("help keys", "help-keys", "UP DOWN HIST TAB EXIT")
+    submit("review write sketch", "review", "SYNTAX OK: WRITE")
+    submit("history", "history-count", "READ HISTORY: 1")
+    submit("history last", "history-last", "CAT")
+    submit("echo local", "echo", "LOCAL")
+    submit("history clear", "history-cleared", "HISTORY CLEARED")
+    acknowledged_key(session, "up")
+    final = shot("history-empty")
+    verify_text_pixels(final, "terminal", "NO READ HISTORY")
+    verify_text_pixels(final, "files-note", "HELLO INDIANOS")
+    if any(marker.encode() in session.output[start:] for marker in (COMMITTED, NAMED_COMMIT, READBACK, SHUTDOWN)):
+        raise AssertionError("A local Terminal helper dispatched work to the filesystem or desktop")
+
+
 def settled_frame(session: QemuSession, path: Path) -> tuple[int, int, bytes]:
     """Capture identical consecutive real frames before a strict identity check.
 
@@ -1175,6 +1220,77 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
 
 
+def exercise_files_browser(session: QemuSession, folder: Path) -> None:
+    """Prove browsing the real GPT-backed /shared through physical input."""
+    opened = "desktop Files browser opened"
+    action = "desktop Files browser action acknowledged"
+    closed = "desktop Files browser closed"
+
+    def shot(label: str) -> tuple[int, int, bytes]:
+        return session.shot(folder / f"desktop-0-files-browser-{label}.ppm")
+
+    def expect(frame: tuple[int, int, bytes], row: int, text: str) -> None:
+        verify_text_pixels(frame, f"files-browser-{row}", text)
+
+    acknowledged_key(session, "1", "R031.1 user switched to Files app")
+    baseline = shot("baseline")
+    before = acknowledged_key(session, "v", opened)
+    disk_order = shot("open")
+    expect(disk_order, 0, "SHARED FILES")
+    expect(disk_order, 1, "DISK ORDER  1/3")
+    expect(disk_order, 2, "> FILE README")
+    expect(disk_order, 3, "  FILE A")
+    expect(disk_order, 4, "  DIR DOCS")
+
+    acknowledged_key(session, "s", action)
+    ascending = shot("ascending")
+    expect(ascending, 1, "NAME A TO Z 1/3")
+    expect(ascending, 2, "  FILE A")
+    expect(ascending, 3, "  DIR DOCS")
+    expect(ascending, 4, "> FILE README")
+
+    acknowledged_key(session, "f", action)
+    acknowledged_key(session, "q", action)
+    no_match = shot("no-match")
+    expect(no_match, 1, "FIND Q")
+    expect(no_match, 2, "NO MATCH")
+    expect(no_match, 3, " ")
+    expect(no_match, 4, " ")
+    acknowledged_key(session, "backspace", action)
+    expect(shot("backspace"), 1, "FIND ")
+    for key in ("r", "e", "a", "d"):
+        acknowledged_key(session, key, action)
+    filtered = shot("filtered")
+    expect(filtered, 1, "FIND READ")
+    expect(filtered, 2, "> FILE README")
+    expect(filtered, 3, " ")
+    expect(filtered, 4, " ")
+
+    acknowledged_key(session, "tab", action)
+    acknowledged_key(session, "ret", action)
+    preview = shot("preview")
+    expect(preview, 5, PAYLOAD)
+    verify_text_pixels(preview, "files-note", PAYLOAD)
+    acknowledged_key(session, "c", action)
+    expect(shot("clear"), 1, "NAME A TO Z 1/3")
+    acknowledged_key(session, "up", action)
+    expect(shot("move"), 3, "> DIR DOCS")
+    acknowledged_key(session, "r", action)
+    refreshed = shot("refreshed")
+    expect(refreshed, 2, "  FILE A")
+    expect(refreshed, 3, "> DIR DOCS")
+    expect(refreshed, 4, "  FILE README")
+    acknowledged_key(session, "v", closed)
+    restored = shot("closed")
+    if frame_region(restored, (63, 119, 345, 221)) != frame_region(baseline, (63, 119, 345, 221)):
+        raise AssertionError("Closing Files browsing did not restore the original client view")
+    verify_text_pixels(restored, "files-directory", "f:readme f:a d:docs ")
+    verify_text_pixels(restored, "files-note", PAYLOAD)
+    tail = session.output[before:]
+    if any(marker.encode() in tail for marker in (ACK, SHUTDOWN, NAMED_COMMIT, COMMITTED, PERSISTED)):
+        raise AssertionError("Read-only browsing leaked input or committed a mutation")
+
+
 def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
     center = (width // 2, height // 2)
@@ -1405,6 +1521,8 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
         editing = session.shot(folder / f"desktop-{index}-editor.ppm")
         changed(frame, editing, "normal Terminal activation")
         pointer_focus_acceptance(session, folder, index, editing)
+        if index == 0:
+            exercise_terminal_local_tools(session, folder)
         type_command(session, "write " + PAYLOAD if index == 0 else "cat")
         typed = session.shot(folder / f"desktop-{index}-typed.ppm")
         changed(editing, typed, "physical normal Terminal command", 1)
@@ -1466,6 +1584,10 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
         verify_text_pixels(result, "terminal", G1_PAYLOAD)
         verify_text_pixels(result, "files-directory", "f:readme f:a d:docs ")
         acknowledged_key(session, "tab")
+        if index == 0:
+            exercise_files_browser(session, folder)
+            acknowledged_key(session, "2", "R031.1 user switched to Terminal app")
+            result = session.shot(folder / "desktop-0-files-browser-shutdown-baseline.ppm")
         shutdown_at = len(session.output)
         physical_key(session, "q", SHUTDOWN, folder, index, 9, result, False)
         session.until(STOPPED, 30, since=shutdown_at)

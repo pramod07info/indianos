@@ -258,3 +258,95 @@ fn enter(line:&mut Line,bytes:&[u8])->Action{
  }
  assert!(matches!(enter(&mut line,b"patch note 1=x"),Action::Filesystem(Command::Patch{..})));
 }
+
+fn desk_enter(editor:&mut terminal_line::DeskEditor,text:&[u8])->Action{
+ for &key in text{editor.feed(key);}editor.feed(b'\n')
+}
+fn response(editor:&mut terminal_line::DeskEditor,text:&[u8],expected:&[u8]){
+ let Action::Local(reply)=desk_enter(editor,text)else{panic!("expected local reply")};
+ assert_eq!(reply.bytes(),expected);
+}
+fn desk_display(editor:&terminal_line::DeskEditor,expected:&[u8]){
+ let mut out=[0;22];
+ let n=editor.display(&mut out);assert_eq!(&out[..n],expected);
+}
+
+#[test]
+fn desktop_history_recall_filters_by_draft_without_dispatching_and_restores_it(){
+ let mut e=terminal_line::DeskEditor::new();
+ assert_eq!(desk_enter(&mut e,b"cat"),Action::Read);
+ assert_eq!(desk_enter(&mut e,b"ls"),Action::List);
+ assert!(matches!(desk_enter(&mut e,b"cat readme"),Action::Filesystem(terminal_fs::Command::Read(_))));
+ for &b in b"ca"{e.feed(b);}
+ assert_eq!(e.feed(0x10),Action::Changed);desk_display(&e,b"> cat readme");
+ assert_eq!(e.feed(0x10),Action::Changed);desk_display(&e,b"> cat");
+ assert_eq!(e.feed(0x0e),Action::Changed);desk_display(&e,b"> cat readme");
+ assert_eq!(e.feed(0x0e),Action::Changed);desk_display(&e,b"> ca");
+ e.clear();e.feed(0x10);e.feed(8);e.feed(0x0e);desk_display(&e,b"> cat readm");
+ assert_eq!(e.feed(b'\t'),Action::Leave);desk_display(&e,b"> ");
+ response(&mut e,b"history last",b"cat readme");
+}
+
+#[test]
+fn desktop_history_is_session_only_bounded_and_never_retains_write_payloads(){
+ let mut e=terminal_line::DeskEditor::new();
+ response(&mut e,b"history",b"READ HISTORY: 0");
+ assert!(matches!(desk_enter(&mut e,b"write private"),Action::Write{..}));
+ assert!(matches!(desk_enter(&mut e,b"put n=secret"),Action::Filesystem(terminal_fs::Command::Put{..})));
+ assert!(matches!(desk_enter(&mut e,b"edit n 0=x"),Action::Delegated(_)));
+ response(&mut e,b"history last",b"NO READ HISTORY");
+ for &letter in b"abcdefg"{
+  let input=[b'c',b'a',b't',b' ',letter];
+  assert!(matches!(desk_enter(&mut e,&input),Action::Filesystem(terminal_fs::Command::Read(_))));
+ }
+ desk_enter(&mut e,b"cat g");
+ response(&mut e,b"history",b"READ HISTORY: 6");
+ for _ in 0..9{e.feed(0x10);}
+ desk_display(&e,b"> cat b");
+ e.clear();
+ response(&mut e,b"history clear",b"HISTORY CLEARED");
+ response(&mut e,b"history last",b"NO READ HISTORY");
+ let Action::Local(reply)=e.feed(0x10)else{panic!("empty history")};
+ assert_eq!(reply.bytes(),b"NO READ HISTORY");
+}
+
+#[test]
+fn desktop_review_local_tools_and_help_cannot_dispatch_storage_operations(){
+ let mut e=terminal_line::DeskEditor::new();
+ for (input,expected) in [
+  (b"review cat".as_slice(),b"SYNTAX OK: READ".as_slice()),
+  (b"review write safe",b"SYNTAX OK: WRITE"),
+  (b"review put test=x",b"SYNTAX OK: WRITE"),
+  (b"review rm test",b"SYNTAX OK: CHANGE PATH"),
+  (b"review mkdir test",b"SYNTAX OK: CREATE"),
+  (b"review edit n 0=x",b"SYNTAX OK: SCOPED EDIT"),
+  (b"review cat ../etc",b"INVALID SYNTAX"),
+  (b"help",b"HELP KEYS READ FILES"),
+  (b"help keys",b"UP DOWN HIST TAB EXIT"),
+  (b"help read",b"CAT LS STAT CAT NAME"),
+  (b"help files",b"TOUCH MKDIR MV RM"),
+  (b"help write",b"WRITE TEXT PUT NAME=X"),
+  (b"help edit",b"PATCH OR EDIT N 0=X"),
+  (b"help history",b"HISTORY LAST CLEAR"),
+  (b"help review",b"REVIEW CMD NO IO"),
+  (b"help limits",b"32 INPUT 20 NOTE BYTES"),
+  (b"help local",b"PWD ECHO CLEAR"),
+  (b"pwd",b"/SHARED"),(b"echo hello  ",b"hello  "),
+  (b"echo 123456789012345678901",b"ECHO LIMIT 20 BYTES"),
+  (b"clear",b" "),(b"",b"> "),(b"history",b"READ HISTORY: 0"),
+ ]{response(&mut e,input,expected);}
+}
+
+#[test]
+fn desktop_history_does_not_recover_lost_or_overflowed_input(){
+ let mut e=terminal_line::DeskEditor::new();
+ assert_eq!(desk_enter(&mut e,b"cat"),Action::Read);
+ assert_eq!(e.feed(0),Action::Invalid);
+ assert_eq!(e.feed(0x10),Action::Invalid);
+ assert_eq!(desk_enter(&mut e,b"write ignored"),Action::Invalid);
+ for _ in 0..33{e.feed(b'x');}
+ assert_eq!(e.feed(0x10),Action::Invalid);
+ assert_eq!(e.feed(b'\n'),Action::Invalid);
+ assert_eq!(e.feed(0x10),Action::Changed);
+ desk_display(&e,b"> cat");
+}
