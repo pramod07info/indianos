@@ -130,8 +130,9 @@ jobs:
 
   normal-desktop-qemu:
     runs-on: ubuntu-24.04
-    # Cold builds and sequential gate verifiers can exceed 45 minutes on main.
-    timeout-minutes: 90
+    # Cold builds and the full native desktop and sequential gate matrix need
+    # headroom beyond 90 minutes on slower runners. Guest test deadlines remain unchanged.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
