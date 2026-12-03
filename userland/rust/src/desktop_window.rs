@@ -207,6 +207,7 @@ impl Manager{
       Some(DockAction::Focus(front))=>{
        next.frame.windows[usize::from(front-1)].minimized=false;
        next.frame.front=front;
+       if next.frame.launcher{next.set_launcher(false);}
       },
       None if next.frame.launcher && launcher_hit(next.launcher_panel(),x,y,next.frame.height)=>{
        next.launcher_focus=None;
