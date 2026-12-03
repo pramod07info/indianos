@@ -106,6 +106,26 @@ availability is computed from the live window sizes. Centering is disabled
 while tiled; neither command resizes client surfaces. **Shortcuts** explains
 the keyboard controls for Apps, Settings, search, focus, and app switching.
 
+## Read-only Files browser
+
+With Files focused and the launcher closed, press **V** to open the
+`/shared` browser. Use **Up/Down** to select entries and **N/P** to move a
+page at a time. The current row is marked with **>**; **DIR** and **FILE**
+distinguish folders from files. **S** cycles disk order, name ascending,
+name descending, and folders first. **R** refreshes the real directory
+listing and preserves the selected entry when it still exists.
+
+Press **F** to filter names without regard to letter case. Type the name or
+part of it, use **Backspace** to edit, and press **Tab** to finish editing.
+**C** clears a filter. **Empty directory** and **No match** are separate
+states. While editing, letters stay in the filter rather than triggering
+desktop shortcuts.
+
+Press **Enter** to preview a selected text file. A preview uses the existing
+read-only Files permissions; it does not edit, execute, or descend into
+directories. Press **V** again to return to the original Files view. Sorting,
+filtering, and selection do not change what is stored on disk.
+
 ### Theme and Style Studio
 
 From **Apps → Appearance**, open **Theme Studio** by pointer or cycle to it with Tab or the arrow keys. Compare the real baseline and candidate swatches, navigate the palette list in either direction, pin or swap the comparison, and preview either side on the desktop. **Apply Theme** changes the session's live palette; dismissing an uncommitted preview leaves it unchanged. **Reset Pair** resets only the comparison and **Back** returns focus to Theme Studio in Appearance.
