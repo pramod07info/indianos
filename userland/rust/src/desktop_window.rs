@@ -740,7 +740,7 @@ impl Manager{
     let active=matches!(action,Theme(theme) if self.theme==theme)
         ||matches!(action,Setting(flag) if self.access&flag!=0)
         ||matches!(action,WindowLayout)&&self.floating.is_some();
-    let label=if active{selected}else if !enabled{
+    let label:&[u8]=if active{selected}else if !enabled{
      match action{WindowLayout=>b"TILE UNAVAILABLE",CenterWindow=>b"RESTORE BEFORE CENTERING",_=>label}
     }else{label};
     r.fill(left,h-bottom,width,rows,if active{button}else if !enabled{shell}else{title});
