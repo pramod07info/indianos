@@ -1281,8 +1281,12 @@ fn terminal_edit_call(path:&[u8],ticket:u64,offset:u64,input:&[u8])->u64{
 }
 #[cfg(any(feature="r031-files-terminal",feature="desktop-terminal"))]
 fn terminal_service(){
-    use terminal_line::{Action,Line};
-    let mut line=Line::new();let mut editing=false;
+    use terminal_line::Action;
+    #[cfg(feature="desktop-terminal")]
+    let mut line=terminal_line::DeskEditor::new();
+    #[cfg(not(feature="desktop-terminal"))]
+    let mut line=terminal_line::Line::new();
+    let mut editing=false;
     #[cfg(feature="desktop-terminal")]
     let mut admission_probed=false;
     let mut response=[0u8;72];
@@ -1314,6 +1318,9 @@ fn terminal_service(){
                     },
                     Action::Leave=>{
                         editing=false;terminal_field(b"TERMINAL READY");suite_send(1,b"C");
+                    },
+                    Action::Local(reply)=>{
+                        terminal_field(reply.bytes());suite_send(1,b"A");
                     },
                     Action::Invalid=>{
                         terminal_field(b"INVALID COMMAND");suite_send(1,b"A");
