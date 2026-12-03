@@ -70,6 +70,9 @@ const SETTINGS_PANEL: LauncherRect = (20, 299, 340, 257);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SettingsPage { Home, Accessibility, Display, Shortcuts, Guide(help::Page) }
+#[path="desktop_accessibility_extra.rs"]
+mod desktop_accessibility_extra;
+use self::desktop_accessibility_extra::{AccessTools,ENTER as ACCESS_TOOLS};
 
 #[path="desktop_shortcuts_help.rs"]
 mod help;
@@ -165,7 +168,7 @@ const SETTINGS_HOME: [LauncherChoice;5] = [
  ((32,141,316,32),Appearance,b"APPEARANCE",b""),
  ((32,104,316,32),SettingsClose,b"CLOSE SETTINGS",b""),
 ];
-const SETTINGS_ACCESS: [LauncherChoice;7] = [
+const SETTINGS_ACCESS: [LauncherChoice;8] = [
  ((32,251,316,32),Setting(WIDE_POINTER),b"LARGE POINTER",b"LARGE POINTER ON"),
  ((32,214,316,32),Setting(MONO_POINTER),b"MONO POINTER",b"MONO POINTER ON"),
  ((32,177,316,32),Setting(HIGH_CONTRAST),b"HIGH CONTRAST",b"HIGH CONTRAST ON"),
@@ -173,6 +176,7 @@ const SETTINGS_ACCESS: [LauncherChoice;7] = [
  ((32,104,316,32),Setting(FLAT_WALLPAPER),b"FLAT WALLPAPER",b"FLAT WALLPAPER ON"),
  ((32,69,153,24),SettingsBack,b"BACK",b""),
  ((195,69,153,24),ResetAccess,b"RESET",b""),
+ ((224,285,124,22),Setting(ACCESS_TOOLS),b"ADVANCED",b""),
 ];
 const SETTINGS_DISPLAY: [LauncherChoice;4] = [
  ((32,214,316,32),WindowLayout,b"TILE WINDOWS",b"RESTORE WINDOW POSITIONS"),
@@ -260,7 +264,7 @@ fn dock_action(x: u16, y: u16, height: u16) -> Option<DockAction> {
   .map(|slot| DockAction::Focus(slot as u8 + 1))
 }
 #[derive(Clone)]
-pub struct Manager{dock_quick:Option<dock_quick::Menu>,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,access:u8,studio:Option<Studio>,style:StyleSpec}
+pub struct Manager{dock_quick:Option<dock_quick::Menu>,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools}
 impl Manager{
  pub fn new(bytes:&[u8;64])->Option<Self>{
   let frame=DesktopFrame::parse(bytes)?;
@@ -277,7 +281,7 @@ impl Manager{
     LayoutSnapshot{windows:tile,front:frame.front}
    });
   Some(Self{dock_quick:None,frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
-   appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,access:0,studio:None,style:StyleSpec::default()})
+   appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new()})
  }
  pub fn dimensions(&self)->(u16,u16){(self.frame.width,self.frame.height)}
  /// Replacement policy cannot inherit a drag or reinterpret a held button.
@@ -389,6 +393,7 @@ impl Manager{
   self.app_search=None;
   self.settings=None;
   self.dock_quick=None;
+  self.access_tools.close();
  }
  fn open_settings(&mut self){
   self.set_launcher(true);
@@ -442,7 +447,7 @@ impl Manager{
   else if self.appearance_entry_theme.is_some(){&APPEARANCE_VIEW}
   else{match self.settings{
    Some(SettingsPage::Home)=>&SETTINGS_HOME,
-   Some(SettingsPage::Accessibility)=>&SETTINGS_ACCESS,
+   Some(SettingsPage::Accessibility)=>self.access_tools.choices().unwrap_or(&SETTINGS_ACCESS),
    Some(SettingsPage::Display)=>&SETTINGS_DISPLAY,
    Some(SettingsPage::Shortcuts)=>&help::TOPICS,
    Some(SettingsPage::Guide(page))=>help::choices(page),
@@ -460,6 +465,7 @@ impl Manager{
   match action{
    WindowLayout=>self.floating.is_some()||tile_layout(&self.frame).is_some(),
    CenterWindow=>self.floating.is_none(),
+   Setting(code) if code>=ACCESS_TOOLS=>self.access_tools.enabled(code),
    LauncherAction::CommandPage(forward)=>self.command_palette().is_some_and(|p|p.can_page(forward)),
    _=>true,
   }
@@ -565,8 +571,9 @@ impl Manager{
     self.settings=Some(SettingsPage::Home);
    },
    SettingsClose=>self.set_launcher(false),
+   Setting(flag) if flag>=ACCESS_TOOLS=>self.access_tools.apply(flag,&mut self.launcher_focus),
    Setting(flag)=>self.access^=flag,
-   ResetAccess=>self.access=0,
+   ResetAccess=>{self.access=0;self.access_tools=AccessTools::new();},
    WindowLayout=>self.toggle_tile_layout(),
    CenterWindow=>{
     let slot=usize::from(self.frame.front-1);
@@ -847,6 +854,10 @@ impl Manager{
     let focused=!minimized&&usize::from(self.frame.front)==slot+1;
     r.fill(x,h-DOCK_TOP,w,DOCK_HEIGHT,if focused{button}else{shell});
     if focused{r.fill(x,h-11,w,2,highlight);}
+    if focused&&self.access_tools.dock_focus(){
+     r.fill(x,h-DOCK_TOP,5,DOCK_HEIGHT,color(16,19,28));
+     r.fill(x+1,h-DOCK_TOP,2,DOCK_HEIGHT,color(105,216,255));
+    }
     r.text(x+9,h-29,if minimized{b"2 RESTORE"}else{label},
            if focused{white}else{ink});
    }
@@ -862,6 +873,12 @@ impl Manager{
     r.fill(x,wy,ww,2,highlight);r.fill(x,wy+34,ww,1,line);
     // Keep depth cues inside the window bounds; client occlusion is unchanged.
     r.fill(x,wy+wh-2,ww,2,shadow);
+    if slot==front&&self.access_tools.window_focus(){
+     r.fill(x,wy,ww,4,color(16,19,28));
+     r.fill(x+2,wy+1,ww-4,2,color(105,216,255));
+     r.fill(x,wy+5,4,30,color(16,19,28));
+     r.fill(x+1,wy+6,2,27,color(105,216,255));
+    }
     let action_fill=if slot==front{button}else{line};
     let action_ink=if slot==front{white}else{ink};
     if slot==1{
@@ -911,7 +928,7 @@ impl Manager{
     2 if self.command_palette().is_some()=>b"COMMAND PALETTE",
     2=>b"APP SEARCH",3=>b"APPEARANCE",
     4=>if self.appearance_entry_theme.is_some(){b"APPEARANCE"}else{match self.settings{
-     Some(SettingsPage::Accessibility)=>b"ACCESSIBILITY",Some(SettingsPage::Display)=>b"DISPLAY AND WINDOWS",
+     Some(SettingsPage::Accessibility)=>self.access_tools.title(),Some(SettingsPage::Display)=>b"DISPLAY AND WINDOWS",
      Some(SettingsPage::Shortcuts)=>b"SHORTCUTS",
      Some(SettingsPage::Guide(page))=>help::heading(page),_=>b"SETTINGS",
     }},
@@ -949,6 +966,14 @@ impl Manager{
    }
    if self.appearance_entry_theme.is_none(){
     match self.settings{
+     Some(SettingsPage::Accessibility) if self.access_tools.tools_page()=>{
+      let count=self.access_tools.count() as u8;
+      let caption=[b'A',b'I',b'D',b'S',b' ',b'O',b'N',b' ',b'0'+count/10,b'0'+count%10];
+      r.text(42,h-132,&caption,ink);
+     },
+     Some(SettingsPage::Accessibility) if self.access_tools.pointer_page()=>{
+      self.access_tools.preview(&mut r,321,h-bottom+25,color(16,19,28),white,accent);
+     },
      Some(SettingsPage::Display)=>{
       let (resolution,n)=resolution_label(self.frame.width,self.frame.height);
       r.text(42,h-242,&resolution[..n],ink);
@@ -970,7 +995,8 @@ impl Manager{
     if !self.launcher_choice_visible(action){continue;}
     let enabled=self.launcher_choice_enabled(action);
     let active=matches!(action,Theme(theme) if self.theme==theme)
-        ||matches!(action,Setting(flag) if self.access&flag!=0)
+        ||matches!(action,Setting(flag) if flag<ACCESS_TOOLS&&self.access&flag!=0)
+        ||matches!(action,Setting(flag) if flag>=ACCESS_TOOLS&&self.access_tools.active(flag))
         ||matches!(action,WindowLayout)&&self.floating.is_some()
         ||matches!(action,LauncherAction::Studio(a) if self.studio.is_some_and(|studio|studio.selected(a)));
     let indexed=match action{
@@ -979,10 +1005,18 @@ impl Manager{
     };
     let label:&[u8]=if let Some(command)=indexed{command.label}
     else if active{selected}else if !enabled{
-     match action{WindowLayout=>b"TILE UNAVAILABLE",CenterWindow=>b"RESTORE BEFORE CENTERING",_=>label}
+     match action{WindowLayout=>b"TILE UNAVAILABLE",CenterWindow=>b"RESTORE BEFORE CENTERING",
+      Setting(code) if code>=ACCESS_TOOLS=>b"NO PRESET TO UNDO",_=>label}
     }else{label};
-    r.fill(left,h-bottom,width,rows,if active{button}else if !enabled{shell}else{title});
-    r.text(left+10,h-bottom+if rows>=30{9}else{5},label,if active{white}else{ink});
+    let foreground_button=active||matches!(action,Setting(ACCESS_TOOLS));
+    r.fill(left,h-bottom,width,rows,if foreground_button{button}else if !enabled{shell}else{title});
+    let label_ink=if foreground_button{white}else{ink};
+    // Dedicated swatches, Studio samples, and command categories reserve their own glyph areas.
+    if self.access_tools.large_labels()&&self.studio.is_none()&&indexed.is_none()&&!matches!(action,Theme(_)){
+     desktop_accessibility_extra::label(&mut r,left+10,h-bottom+(rows-21)/2,width-20,label,label_ink);
+    }else{
+     r.text(left+10,h-bottom+if rows>=30{9}else{if rows==22{4}else{5}},label,label_ink);
+    }
     if let Some(command)=indexed{
      r.text(left+width-62,h-bottom+5,command.category,ink);
     }
@@ -996,9 +1030,22 @@ impl Manager{
     }
     if self.launcher_focus==Some(slot){
      // Paired light and dark bands keep focus visible on both light and dark choices.
-     let band=if self.access&STRONG_FOCUS!=0{5}else{3};
-     r.fill(left,h-bottom,width,band,accent);
-     r.fill(left,h-bottom+band,width,2,color(16,19,28));
+     let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
+     if self.access_tools.outline_focus(){
+      let top=h-bottom;
+      r.fill(left,top,width,1,cue);
+      r.fill(left,top+rows-2,width,2,cue);
+      r.fill(left,top+1,2,rows-3,color(16,19,28));
+      r.fill(left+1,top+1,1,rows-3,cue);
+      r.fill(left+width-2,top+1,2,rows-3,color(16,19,28));
+      r.fill(left+width-1,top+1,1,rows-3,cue);
+     }else if self.access_tools.large_labels()&&self.studio.is_none()&&indexed.is_none()&&!matches!(action,Theme(_)){
+      r.fill(left,h-bottom+rows-2,width,2,cue);
+     }else{
+      let band=if self.access&STRONG_FOCUS!=0{5}else{3};
+      r.fill(left,h-bottom,width,band,cue);
+      r.fill(left,h-bottom+band,width,2,color(16,19,28));
+     }
     }
    }
    let hint:&[u8]=match mode{2=>b"TYPE TAB ENTER BACKSPACE",4=>b"TAB  ENTER  A TO CLOSE",_=>b"TAB ARROWS  ENTER SELECT"};
@@ -1040,16 +1087,23 @@ impl Manager{
   // A light/dark outline remains readable on both app content and dark chrome.
   // Clipping belongs to the same scanline writer; the pointer hit point is unchanged.
   let outline=color(16,19,28);
-  let pointer_extra=if self.access&WIDE_POINTER!=0{5}else{0};
-  r.fill(px-3,py-10-pointer_extra,7,21+2*pointer_extra,outline);
-  r.fill(px-10-pointer_extra,py-3,21+2*pointer_extra,7,outline);
-  r.fill(px-2,py-9-pointer_extra,5,19+2*pointer_extra,white);
-  r.fill(px-9-pointer_extra,py-2,19+2*pointer_extra,5,white);
-  if self.access&MONO_POINTER==0{
-   r.fill(px-1,py-8-pointer_extra,3,17+2*pointer_extra,button);
-   r.fill(px-8-pointer_extra,py-1,17+2*pointer_extra,3,accent);
+  let mono=self.access&MONO_POINTER!=0;
+  let large=self.access&WIDE_POINTER!=0;
+  let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
+  self.access_tools.pointer_aids(&mut r,px,py,h,outline,if mono{white}else{cue});
+  if !self.access_tools.pointer_shape(&mut r,px,py,outline,white,cue,large,mono){
+   let extra=self.access_tools.extra_size().max(if large{5}else{0});
+   r.fill(px-3,py-10-extra,7,21+2*extra,outline);
+   r.fill(px-10-extra,py-3,21+2*extra,7,outline);
+   r.fill(px-2,py-9-extra,5,19+2*extra,white);
+   r.fill(px-9-extra,py-2,19+2*extra,5,white);
+   if !mono{
+    r.fill(px-1,py-8-extra,3,17+2*extra,button);
+    r.fill(px-8-extra,py-1,17+2*extra,3,cue);
+   }
+   r.fill(px-1,py-1,3,3,white);
   }
-  r.fill(px-1,py-1,3,3,white);
+  self.access_tools.pinpoint(&mut r,px,py,white,outline);
   Some(())
  }
 }
