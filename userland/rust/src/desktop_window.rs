@@ -58,6 +58,11 @@ type LauncherRect = (i32, i32, i32, i32);
 const LAUNCHER_PANEL: LauncherRect = (20, 225, 340, 183);
 const APPEARANCE_PANEL: LauncherRect = (20, 299, 340, 257);
 const SEARCH_PANEL: LauncherRect = (20, 262, 340, 220);
+const COMMAND_PANEL: LauncherRect = (20, 334, 340, 292);
+const COMMAND_ENTRY: LauncherRect = (226, 252, 122, 27);
+#[path="shell_action_index.rs"]
+mod shell_action_index;
+use self::shell_action_index::{Command as IndexedCommand,Palette as ActionPalette,Target as CommandTarget};
 const SEARCH_ENTRY: LauncherRect = (226, 214, 122, 27);
 const SETTINGS_ENTRY: LauncherRect = (181, 214, 41, 27);
 const SETTINGS_DOCK: LauncherRect = (412, DOCK_TOP, 110, DOCK_HEIGHT);
@@ -118,7 +123,8 @@ impl ShellTheme{
 
 #[derive(Clone,Copy)]
 enum LauncherAction{Focus(u8),Appearance,Theme(ShellTheme),Back,Revert,Reset,SearchBack,SearchClear,Settings(SettingsPage),SettingsBack,SettingsClose,
- Setting(u8),ResetAccess,WindowLayout,CenterWindow,ShowTerminal,Help(help::Action)}
+ Setting(u8),ResetAccess,WindowLayout,CenterWindow,ShowTerminal,Help(help::Action),
+ CommandSlot(usize),CommandPage(bool)}
 use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert,Reset,SearchBack,SearchClear};
 
 type LauncherChoice = (LauncherRect, LauncherAction, &'static [u8], &'static [u8]);
@@ -176,13 +182,25 @@ const SETTINGS_DISPLAY: [LauncherChoice;4] = [
  ((32, 104, 316, 32), Focus(2), b"TERMINAL", b""),
 ];
 
+const COMMAND_VIEW:[LauncherChoice;8]=[
+ ((32,286,153,26),SearchBack,b"APP SEARCH",b""),
+ ((195,286,153,26),SearchClear,b"CLEAR",b""),
+ ((32,222,316,28),LauncherAction::CommandSlot(0),b"",b""),
+ ((32,190,316,28),LauncherAction::CommandSlot(1),b"",b""),
+ ((32,158,316,28),LauncherAction::CommandSlot(2),b"",b""),
+ ((32,126,316,28),LauncherAction::CommandSlot(3),b"",b""),
+ ((32,92,153,24),LauncherAction::CommandPage(false),b"PREVIOUS",b""),
+ ((195,92,153,24),LauncherAction::CommandPage(true),b"NEXT",b""),
+];
+
 const SEARCH_CAPACITY:usize=16;
 #[derive(Clone, Default)]
-struct AppSearch { bytes:[u8;SEARCH_CAPACITY], len:usize }
+struct AppSearch { bytes:[u8;SEARCH_CAPACITY], len:usize, commands:Option<ActionPalette> }
 impl AppSearch{
  fn key(&mut self,key:u8){
+  if key==0{*self=Self::default();return;}
+  if let Some(palette)=&mut self.commands{palette.key(key);return;}
   match key{
-   0=>*self=Self::default(),
    8|127 if self.len>0=>{self.len-=1;self.bytes[self.len]=0;},
    k if self.len<SEARCH_CAPACITY && (k.is_ascii_alphanumeric()||k==b' ')=>{
     self.bytes[self.len]=k.to_ascii_uppercase();self.len+=1;
@@ -374,13 +392,46 @@ impl Manager{
   self.app_search=Some(AppSearch::default());
   self.launcher_focus=None;
  }
+ fn command_palette(&self)->Option<&ActionPalette>{
+  self.app_search.as_ref().and_then(|search|search.commands.as_ref())
+ }
+ fn open_command_palette(&mut self,typed_shortcut:bool){
+  if let Some(search)=&mut self.app_search{
+   if typed_shortcut{search.bytes.fill(0);search.len=0;}
+   search.commands=Some(ActionPalette::new());
+   self.launcher_focus=None;
+  }
+ }
+ fn launch_indexed_command(&mut self,command:IndexedCommand){
+  match command.target{
+   CommandTarget::Files|CommandTarget::Terminal=>{
+    let app=if command.target==CommandTarget::Files{1}else{2};
+    self.frame.windows[usize::from(app-1)].minimized=false;
+    self.frame.front=app;
+    self.set_launcher(false);
+   },
+   target=>{
+    self.open_settings();
+    self.settings=Some(match target{
+     CommandTarget::Accessibility=>SettingsPage::Accessibility,
+     CommandTarget::Display=>SettingsPage::Display,
+     // Keep the new entry connected to the native Guided Help topic hub.
+     CommandTarget::Shortcuts=>SettingsPage::Shortcuts,
+     _=>SettingsPage::Home,
+    });
+    if target==CommandTarget::Appearance{self.appearance_entry_theme=Some(self.theme);}
+   },
+  }
+ }
  fn launcher_panel(&self)->LauncherRect{
-  if self.app_search.is_some(){SEARCH_PANEL}
+  if self.command_palette().is_some(){COMMAND_PANEL}
+  else if self.app_search.is_some(){SEARCH_PANEL}
   else if self.appearance_entry_theme.is_some(){APPEARANCE_PANEL}
   else if self.settings.is_some(){SETTINGS_PANEL}else{LAUNCHER_PANEL}
  }
  fn launcher_choices(&self)->&'static [LauncherChoice]{
-  if self.app_search.is_some(){&SEARCH_VIEW}
+  if self.command_palette().is_some(){&COMMAND_VIEW}
+  else if self.app_search.is_some(){&SEARCH_VIEW}
   else if self.appearance_entry_theme.is_some(){&APPEARANCE_VIEW}
   else{match self.settings{
    Some(SettingsPage::Home)=>&SETTINGS_HOME,
@@ -392,13 +443,17 @@ impl Manager{
   }}
  }
  fn launcher_choice_visible(&self,action:LauncherAction)->bool{
-  if let (Some(search),Focus(app))=(&self.app_search,action){search.shows(app)}
-  else{true}
+  match (&self.app_search,action){
+   (Some(search),Focus(app))=>search.shows(app),
+   (_,LauncherAction::CommandSlot(slot))=>self.command_palette().and_then(|p|p.item(slot)).is_some(),
+   _=>true,
+  }
  }
  fn launcher_choice_enabled(&self,action:LauncherAction)->bool{
   match action{
    WindowLayout=>self.floating.is_some()||tile_layout(&self.frame).is_some(),
    CenterWindow=>self.floating.is_none(),
+   LauncherAction::CommandPage(forward)=>self.command_palette().is_some_and(|p|p.can_page(forward)),
    _=>true,
   }
  }
@@ -418,6 +473,11 @@ impl Manager{
  }
  fn activate_only_search_match(&mut self){
   let Some(search)=&self.app_search else{return;};
+  if let Some(palette)=&search.commands{
+   if let Some(command)=palette.single(){self.launch_indexed_command(command);}
+   return;
+  }
+  if search.query()==b"COMMANDS"{self.open_command_palette(true);return;}
   let (files,terminal)=(search.shows(1),search.shows(2));
   if files!=terminal{self.activate_launcher_choice(if files{2}else{3});}
  }
@@ -434,8 +494,29 @@ impl Manager{
    Revert=>{if let Some(theme)=self.appearance_entry_theme{self.theme=theme;}},
    Theme(theme)=>self.theme=theme,
    Reset=>self.theme=CrystalLight,
-   SearchBack=>{self.app_search=None;self.launcher_focus=None;},
-   SearchClear=>{self.app_search=Some(AppSearch::default());self.launcher_focus=None;},
+   SearchBack=>{
+    if let Some(search)=&mut self.app_search{
+     if search.commands.take().is_none(){self.app_search=None;}
+    }
+    self.launcher_focus=None;
+   },
+   SearchClear=>{
+    if let Some(search)=&mut self.app_search{
+     if let Some(palette)=&mut search.commands{palette.key(0);}
+     else{*search=AppSearch::default();}
+    }
+    self.launcher_focus=None;
+   },
+   LauncherAction::CommandSlot(slot)=>{
+    if let Some(command)=self.command_palette().and_then(|p|p.item(slot)){
+     self.launch_indexed_command(command);
+    }
+   },
+   LauncherAction::CommandPage(forward)=>{
+    if let Some(palette)=self.app_search.as_mut().and_then(|s|s.commands.as_mut()){
+     if palette.move_page(forward){self.launcher_focus=None;}
+    }
+   },
    Settings(page)=>{self.settings=Some(page);self.launcher_focus=None;},
    LauncherAction::Help(action)=>match action{
     help::Action::Open(page)=>{
@@ -621,6 +702,8 @@ impl Manager{
        if next.frame.launcher{next.set_launcher(false);}
       },
       None if next.launcher_mode()==1 && launcher_hit(SETTINGS_ENTRY,x,y,next.frame.height)=>next.open_settings(),
+      None if next.launcher_mode()==2 && next.command_palette().is_none() &&
+           launcher_hit(COMMAND_ENTRY,x,y,next.frame.height)=>next.open_command_palette(false),
       None if next.launcher_mode()==1 && launcher_hit(SEARCH_ENTRY,x,y,next.frame.height)=>{
        next.start_app_search();
       },
@@ -802,6 +885,7 @@ impl Manager{
    r.fill(26,h-bottom+10,328,30,title);
    let mode=self.launcher_mode();
    let heading:&[u8]=match mode{
+    2 if self.command_palette().is_some()=>b"COMMAND PALETTE",
     2=>b"APP SEARCH",3=>b"APPEARANCE",
     4=>if self.appearance_entry_theme.is_some(){b"APPEARANCE"}else{match self.settings{
      Some(SettingsPage::Accessibility)=>b"ACCESSIBILITY",Some(SettingsPage::Display)=>b"DISPLAY AND WINDOWS",
@@ -822,10 +906,19 @@ impl Manager{
     r.text(sx+9,h-offset+7,b"S SEARCH",white);
    }
    if let Some(search)=&self.app_search{
-    r.fill(32,h-177,316,32,title);
-    r.text(42,h-168,if search.len==0{b"TYPE TO FILTER"}else{search.query()},ink);
-    if !search.shows(1)&&!search.shows(2){
-     r.text(42,h-132,b"NO MATCH",ink);
+    if let Some(palette)=&search.commands{
+     r.fill(32,h-255,316,27,title);
+     let query=palette.query();
+     r.text(42,h-249,if query.is_empty(){b"TYPE COMMAND OR KEYWORD"}else{query},ink);
+     if palette.count()==0{r.text(42,h-212,b"NO COMMAND MATCH",ink);}
+    }else{
+     let (cx,offset,cw,ch)=COMMAND_ENTRY;
+     r.fill(cx,h-offset,cw,ch,button);
+     r.text(cx+9,h-offset+7,b"COMMANDS",white);
+     r.fill(32,h-177,316,32,title);
+     r.text(42,h-168,if search.len==0{b"TYPE TO FILTER"}else{search.query()},ink);
+     if search.query()==b"COMMANDS"{r.text(42,h-132,b"ENTER TO OPEN",ink);}
+     else if !search.shows(1)&&!search.shows(2){r.text(42,h-132,b"NO MATCH",ink);}
     }
    }
    if self.appearance_entry_theme.is_none(){
@@ -852,11 +945,19 @@ impl Manager{
     let active=matches!(action,Theme(theme) if self.theme==theme)
         ||matches!(action,Setting(flag) if self.access&flag!=0)
         ||matches!(action,WindowLayout)&&self.floating.is_some();
-    let label:&[u8]=if active{selected}else if !enabled{
+    let indexed=match action{
+     LauncherAction::CommandSlot(i)=>self.command_palette().and_then(|p|p.item(i)),
+     _=>None,
+    };
+    let label:&[u8]=if let Some(command)=indexed{command.label}
+    else if active{selected}else if !enabled{
      match action{WindowLayout=>b"TILE UNAVAILABLE",CenterWindow=>b"RESTORE BEFORE CENTERING",_=>label}
     }else{label};
     r.fill(left,h-bottom,width,rows,if active{button}else if !enabled{shell}else{title});
     r.text(left+10,h-bottom+if rows>=30{9}else{5},label,if active{white}else{ink});
+    if let Some(command)=indexed{
+     r.text(left+width-62,h-bottom+5,command.category,ink);
+    }
     if let Theme(theme)=action{
      let palette=theme.palette();
      for (index,sample) in [palette.top,palette.shell,palette.button].into_iter().enumerate(){
@@ -874,7 +975,9 @@ impl Manager{
    }
    let hint:&[u8]=match mode{2=>b"TYPE TAB ENTER BACKSPACE",4=>b"TAB  ENTER  A TO CLOSE",_=>b"TAB ARROWS  ENTER SELECT"};
    let access_page=self.appearance_entry_theme.is_none()&&self.settings==Some(SettingsPage::Accessibility);
-   if !access_page{r.text(42,h-65,hint,ink);}
+   if let Some(palette)=self.command_palette(){
+    r.text(42,h-62,&palette.page_status(),ink);
+   }else if !access_page{r.text(42,h-65,hint,ink);}
   }
   if let Some(menu)=self.dock_quick{
    let p=dock_quick::panel(width,height);
@@ -1014,3 +1117,7 @@ mod app_search_tests{
   assert!(!q.shows(1)&&q.shows(2));
  }
 }
+
+#[cfg(test)]
+#[path="shell_action_palette_tests.rs"]
+mod shell_action_palette_tests;
