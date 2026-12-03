@@ -595,28 +595,33 @@ def exercise_tiled_windows(session: QemuSession, folder: Path, center: tuple[int
     floating_w = min(max(width * 49 // 100, 338), 786, width - 80)
     terminal_x, terminal_y = width - floating_w - 36, height - terminal_height - 65
     files_button = (45 + floating_w - 21, 91)
-    left_w = (width - 36) // 2
-    right_x = 24 + left_w
-    terminal_restore = (width - 57, 76)
+    left_x = (width - 2 * floating_w - 12) // 2
+    right_x = left_x + floating_w + 12
+    terminal_restore = (right_x + floating_w - 45, 76)
     terminal_client = frame_region(baseline, (terminal_x + 90, terminal_y + 70,
                                               terminal_x + 150, terminal_y + 98))
 
     # One physical round trip covers both title controls. The reciprocal
     # Terminal-to-tile / Files-to-restore path is also exercised by Rust tests.
     move_pointer(session, center, files_button)
+    since = len(session.output)
     pointer_button(session, files_button, 1)
     # Move while holding the original title control. Neither new window
     # may drift or be toggled a second time from the held button.
     move_pointer(session, files_button, center, 1)
     pointer_button(session, center, 0)
     tiled = session.shot(folder / "desktop-0-files-tile.ppm")
-    verify_text_pixels(tiled, "files-note", note, (-33, -15))
+    if b"PID 4 EXITED" in session.output[since:]:
+        raise AssertionError("Tile caused the compositor to restart")
+    verify_text_pixels(tiled, "files-note", note, (left_x - 45, -15))
     if terminal_client != frame_region(tiled, (right_x + 90, 130, right_x + 150, 158)):
         raise AssertionError("Tiling changed Terminal's native client pixels")
-    if color_at(tiled, 12, 61) != bytes((255, 255, 255)):
+    if color_at(tiled, left_x, 61) != bytes((255, 255, 255)):
         raise AssertionError("Files did not use the bounded left tile")
     if color_at(tiled, right_x, 61) != bytes((255, 255, 255)):
         raise AssertionError("Terminal did not use the bounded right tile")
+    if color_at(tiled, right_x - 1, 61) == bytes((255, 255, 255)):
+        raise AssertionError("The tiled title bars overlap their reserved gap")
     move_pointer(session, center, terminal_restore)
     pointer_button(session, terminal_restore, 1)
     pointer_button(session, terminal_restore, 0)

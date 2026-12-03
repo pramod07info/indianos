@@ -24,15 +24,18 @@ fn tile_action_right(slot:usize)->i32{
  if slot==0{TITLE_ACTION_RIGHT}else{TERMINAL_TILE_RIGHT}
 }
 
-fn tile_layout(width:u16,height:u16)->Option<[WindowFrame;2]>{
- if width<TILE_MIN_WIDTH||height<480{return None;}
- let available=width-3*TILE_GAP;
- let left=available/2;
+fn tile_layout(frame:&DesktopFrame)->Option<[WindowFrame;2]>{
+ if frame.width<TILE_MIN_WIDTH{return None;}
+ let [files,terminal]=frame.windows;
+ // The broker pins each app's client extents. Tiling only repositions
+ // existing windows; changing size would invalidate their live surfaces.
+ let group=files.width.checked_add(terminal.width)?.checked_add(TILE_GAP)?;
+ let left=frame.width.checked_sub(group)?/2;
  let y=48+TILE_GAP;
- let window_height=height-y-42-TILE_GAP;
+ if files.height.max(terminal.height)>frame.height.checked_sub(y+42)?{return None;}
  Some([
-  WindowFrame{x:TILE_GAP,y,width:left,height:window_height,minimized:false},
-  WindowFrame{x:2*TILE_GAP+left,y,width:available-left,height:window_height,minimized:false},
+  WindowFrame{x:left,y,minimized:false,..files},
+  WindowFrame{x:left+files.width+TILE_GAP,y,minimized:false,..terminal},
  ])
 }
 
@@ -200,11 +203,14 @@ impl Manager{
   // The committed frame survives PID4 replacement, but its floating history
   // does not. Recognize the canonical tile geometry and offer a safe inset
   // restore rather than serializing new metadata in reserved wire bytes.
-  let floating=tile_layout(frame.width,frame.height)
+  let floating=tile_layout(&frame)
    .filter(|tile|*tile==frame.windows)
-   .map(|tile|LayoutSnapshot{
-    windows:tile.map(|w|WindowFrame{x:w.x+6,y:w.y+10,width:w.width-12,height:w.height-20,..w}),
-    front:frame.front,
+   .map(|mut tile|{
+    // Move inward without changing app-registered client extents.
+    tile[0].x+=TILE_GAP/2;
+    tile[1].x-=TILE_GAP/2;
+    for w in &mut tile{w.y=(w.y+10).min(frame.height-42-w.height);}
+    LayoutSnapshot{windows:tile,front:frame.front}
    });
   Some(Self{frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
    appearance_entry_theme:None,launcher_focus:None,floating,app_search:None})
@@ -295,13 +301,13 @@ impl Manager{
  }
  fn toggle_tile_layout(&mut self){
   if self.floating.is_some(){self.restore_layout();return;}
-  let Some(tile)=tile_layout(self.frame.width,self.frame.height)else{return;};
+  let Some(tile)=tile_layout(&self.frame)else{return;};
   self.floating=Some(LayoutSnapshot{windows:self.frame.windows,front:self.frame.front});
   self.frame.windows=tile;
   self.drag=None;
  }
  fn tile_action_available(&self, window:WindowFrame)->bool{
-  self.frame.width>=TILE_MIN_WIDTH&&window.width>=160
+  window.width>=160&&(self.floating.is_some()||tile_layout(&self.frame).is_some())
  }
  fn minimize_terminal(&mut self) {
   self.restore_layout();

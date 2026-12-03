@@ -671,8 +671,8 @@ fn either_title_control_tiles_both_apps_and_restores_exact_geometry(){
  m.control(b"K2").unwrap();
  let before=m.wire();
  assert_eq!(m.control(&pointer(363,91,true)),Some(2)); // Files tile control.
- assert_eq!(window_geometry(&m.wire(),0),[12,60,382,486]);
- assert_eq!(window_geometry(&m.wire(),1),[406,60,382,486]);
+ assert_eq!(window_geometry(&m.wire(),0),[74,60,320,240]);
+ assert_eq!(window_geometry(&m.wire(),1),[406,60,320,240]);
  let tiled=m.wire();
  assert!(m.control(&pointer(700,300,true)).is_some()); // Held press cannot drag.
  assert_eq!(&m.wire()[16..48],&tiled[16..48]);
@@ -684,7 +684,7 @@ fn either_title_control_tiles_both_apps_and_restores_exact_geometry(){
  assert_eq!(m.front(),1);
  m.control(b"Kh").unwrap(); // Preserve non-overlap under the existing move shortcut.
  assert_eq!(&m.wire()[16..48],&tiled[16..48]);
- assert_eq!(m.control(&pointer(742,76,true)),Some(2)); // Terminal restores.
+ assert_eq!(m.control(&pointer(681,76,true)),Some(2)); // Terminal restores.
  assert_eq!(&m.wire()[12..48],&before[12..48]);
 }
 
@@ -713,8 +713,8 @@ fn replacement_keeps_tiled_frames_and_can_restore_safe_floating_bounds(){
  let mut recovered=Manager::new(&tiled).unwrap();
  assert_eq!(recovered.wire(),tiled);
  recovered.control(&pointer(373,76,true)).unwrap();
- assert_eq!(window_geometry(&recovered.wire(),0),[18,70,370,466]);
- assert_eq!(window_geometry(&recovered.wire(),1),[412,70,370,466]);
+ assert_eq!(window_geometry(&recovered.wire(),0),[80,70,320,240]);
+ assert_eq!(window_geometry(&recovered.wire(),1),[400,70,320,240]);
  assert!(Manager::new(&recovered.wire()).is_some());
 }
 
@@ -737,11 +737,28 @@ fn terminal_title_control_tiles_and_files_title_control_restores(){
  m.control(b"K2").unwrap();
  let before=m.wire();
  m.control(&pointer(635,276,true)).unwrap();
- assert_eq!(window_geometry(&m.wire(),0),[12,60,382,486]);
- assert_eq!(window_geometry(&m.wire(),1),[406,60,382,486]);
+ assert_eq!(window_geometry(&m.wire(),0),[74,60,320,240]);
+ assert_eq!(window_geometry(&m.wire(),1),[406,60,320,240]);
  m.control(&pointer(635,276,false)).unwrap();
  m.control(&pointer(373,76,true)).unwrap();
  assert_eq!(&m.wire()[12..48],&before[12..48]);
+}
+
+#[test]
+fn tile_keeps_both_immutable_client_extents_and_rejects_overlap(){
+ let mut bytes=initial();
+ bytes[36..38].copy_from_slice(&360u16.to_le_bytes());
+ bytes[38..40].copy_from_slice(&288u16.to_le_bytes());
+ let mut m=Manager::new(&bytes).unwrap();
+ m.control(&pointer(344,91,true)).unwrap();
+ assert_eq!(window_geometry(&m.wire(),0),[54,60,320,240]);
+ assert_eq!(window_geometry(&m.wire(),1),[386,60,360,288]);
+
+ bytes[36..38].copy_from_slice(&428u16.to_le_bytes());
+ bytes[20..22].copy_from_slice(&380u16.to_le_bytes());
+ let mut m=Manager::new(&bytes).unwrap();
+ m.control(&pointer(404,91,true)).unwrap();
+ assert_eq!(&m.wire()[16..48],&bytes[16..48]);
 }
 
 #[test]
