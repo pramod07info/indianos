@@ -62,7 +62,7 @@ const SETTINGS_PANEL: LauncherRect = (20, 299, 340, 257);
 const ORGANIZER_DOCK: LauncherRect = (582, DOCK_TOP, 50, DOCK_HEIGHT);
 const ORGANIZER_PANEL: LauncherRect = (20, 316, 604, 274);
 
-#[derive(Clone,Copy,PartialEq,Eq)]
+#[derive(Clone,Copy,PartialEq,Eq, Debug)]
 enum OrganizerPage { Home, Placement, Memory }
 #[derive(Clone,Copy)]
 enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swap,
