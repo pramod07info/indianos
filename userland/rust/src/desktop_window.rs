@@ -59,6 +59,100 @@ const SEARCH_ENTRY: LauncherRect = (226, 214, 122, 27);
 const SETTINGS_ENTRY: LauncherRect = (181, 214, 41, 27);
 const SETTINGS_DOCK: LauncherRect = (412, DOCK_TOP, 110, DOCK_HEIGHT);
 const SETTINGS_PANEL: LauncherRect = (20, 299, 340, 257);
+const ORGANIZER_DOCK: LauncherRect = (582, DOCK_TOP, 50, DOCK_HEIGHT);
+const ORGANIZER_PANEL: LauncherRect = (20, 316, 604, 274);
+
+#[derive(Clone,Copy,PartialEq,Eq)]
+enum OrganizerPage { Home, Placement, Memory }
+#[derive(Clone,Copy)]
+enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swap,
+ Reveal, Save, Apply, Forget, Undo, Redo, Close, Return }
+type Positions = [(u16,u16);2];
+
+/// Organizer history covers positions only; app focus, visibility and extents
+/// stay owned by the existing desktop protocol and are never replayed.
+#[derive(Clone,Default)]
+struct WindowOrganizer {
+ page: Option<OrganizerPage>,
+ target: usize,
+ from_settings: bool,
+ observed: Option<Positions>,
+ undo: Option<Positions>,
+ redo: Option<Positions>,
+ saved: Option<Positions>,
+ message: &'static [u8],
+}
+
+impl WindowOrganizer {
+ fn positions(frame:&DesktopFrame)->Positions{frame.windows.map(|w|(w.x,w.y))}
+ fn synchronize(&mut self,frame:&DesktopFrame){
+  let now=Self::positions(frame);
+  if self.observed!=Some(now){
+   self.undo=None;self.redo=None;self.observed=Some(now);
+  }
+ }
+ fn apply_positions(frame:&mut DesktopFrame,positions:Positions){
+  for (w,(x,y)) in frame.windows.iter_mut().zip(positions){
+   w.x=x.min(frame.width-w.width);
+   w.y=y.clamp(48,frame.height-42-w.height);
+  }
+ }
+ fn replace(&mut self,frame:&mut DesktopFrame,positions:Positions){
+  let before=Self::positions(frame);
+  Self::apply_positions(frame,positions);
+  let after=Self::positions(frame);
+  if before!=after{
+   self.undo=Some(before);self.redo=None;self.observed=Some(after);
+   self.message=b"WINDOW POSITIONS UPDATED";
+  }else{self.message=b"ALREADY IN POSITION";}
+ }
+ fn enabled(&self,op:Organize,frame:&DesktopFrame,tiled:bool)->bool{
+  match op{
+   Organize::Target(_)|Organize::Page(_)|Organize::Close=>true,
+   Organize::Return=>self.from_settings||self.page!=Some(OrganizerPage::Home),
+   Organize::Reveal=>!tiled&&frame.windows.iter().any(|w|w.minimized),
+   Organize::Place(..)|Organize::Cascade|Organize::Swap|Organize::Save=>!tiled,
+   Organize::Apply=>!tiled&&self.saved.is_some(),
+   Organize::Forget=>self.saved.is_some(),
+   Organize::Undo=>!tiled&&self.undo.is_some()&&self.observed==Some(Self::positions(frame)),
+   Organize::Redo=>!tiled&&self.redo.is_some()&&self.observed==Some(Self::positions(frame)),
+  }
+ }
+ fn act(&mut self,op:Organize,frame:&mut DesktopFrame){
+  use self::Organize::*;
+  self.synchronize(frame);
+  let before=Self::positions(frame);
+  match op{
+   Target(slot)=>{self.target=slot;self.message=b"";},
+   Place(horizontal,vertical)=>{
+    let w=frame.windows[self.target];
+    let x=((u32::from(frame.width-w.width)*u32::from(horizontal))/2) as u16;
+    let y=48+((u32::from(frame.height-90-w.height)*u32::from(vertical))/2) as u16;
+    let mut next=before;next[self.target]=(x,y);
+    self.replace(frame,next);
+   },
+   Cascade=>{
+    let x=(frame.width-frame.windows[0].width)/4;
+    let y=48+(frame.height-90-frame.windows[0].height)/4;
+    self.replace(frame,[(x,y),(x+32,y+32)]);
+   },
+   Swap=>self.replace(frame,[before[1],before[0]]),
+   Reveal=>{for w in &mut frame.windows{w.minimized=false;}self.message=b"BOTH WINDOWS VISIBLE";},
+   Save=>{self.saved=Some(before);self.message=b"POSITIONS SAVED FOR SESSION";},
+   Apply=>{if let Some(saved)=self.saved{self.replace(frame,saved);}},
+   Forget=>{self.saved=None;self.message=b"SAVED POSITIONS CLEARED";},
+   Undo=>{if let Some(previous)=self.undo.take(){
+    Self::apply_positions(frame,previous);self.redo=Some(before);
+    self.observed=Some(Self::positions(frame));self.message=b"PREVIOUS POSITIONS RESTORED";
+   }},
+   Redo=>{if let Some(next)=self.redo.take(){
+    Self::apply_positions(frame,next);self.undo=Some(before);
+    self.observed=Some(Self::positions(frame));self.message=b"WINDOW POSITIONS REAPPLIED";
+   }},
+   Page(_)|Close|Return=>{},
+  }
+ }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SettingsPage { Home, Accessibility, Display, Shortcuts }
@@ -112,10 +206,42 @@ impl ShellTheme{
 
 #[derive(Clone,Copy)]
 enum LauncherAction{Focus(u8),Appearance,Theme(ShellTheme),Back,Revert,Reset,SearchBack,SearchClear,Settings(SettingsPage),SettingsBack,SettingsClose,
- Setting(u8),ResetAccess,WindowLayout,CenterWindow,ShowTerminal}
+ Setting(u8),ResetAccess,WindowLayout,CenterWindow,ShowTerminal,
+ OpenOrganizer, OrganizerAction(Organize)}
 use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert,Reset,SearchBack,SearchClear};
 
 type LauncherChoice = (LauncherRect, LauncherAction, &'static [u8], &'static [u8]);
+use self::LauncherAction::{OpenOrganizer,OrganizerAction};
+const ORGANIZER_HOME:[LauncherChoice;9]=[
+ ((32,270,180,32),OrganizerAction(Organize::Target(0)),b"TARGET FILES",b"FILES SELECTED"),
+ ((224,270,180,32),OrganizerAction(Organize::Target(1)),b"TARGET TERMINAL",b"TERM SELECTED"),
+ ((416,270,196,32),OrganizerAction(Organize::Page(OrganizerPage::Placement)),b"PLACE WINDOW",b""),
+ ((32,233,180,32),OrganizerAction(Organize::Swap),b"SWAP POSITIONS",b""),
+ ((224,233,180,32),OrganizerAction(Organize::Cascade),b"CASCADE",b""),
+ ((416,233,196,32),OrganizerAction(Organize::Page(OrganizerPage::Memory)),b"LAYOUT MEMORY",b""),
+ ((32,196,180,32),OrganizerAction(Organize::Reveal),b"SHOW BOTH",b""),
+ ((224,196,180,32),OrganizerAction(Organize::Close),b"CLOSE",b""),
+ ((416,196,196,32),OrganizerAction(Organize::Return),b"BACK TO SETTINGS",b""),
+];
+const ORGANIZER_PLACE:[LauncherChoice;9]=[
+ ((32,270,180,32),OrganizerAction(Organize::Place(0,0)),b"TOP LEFT",b""),
+ ((224,270,180,32),OrganizerAction(Organize::Place(1,0)),b"TOP EDGE",b""),
+ ((416,270,196,32),OrganizerAction(Organize::Place(2,0)),b"TOP RIGHT",b""),
+ ((32,233,180,32),OrganizerAction(Organize::Place(0,1)),b"LEFT EDGE",b""),
+ ((224,233,180,32),OrganizerAction(Organize::Return),b"BACK",b""),
+ ((416,233,196,32),OrganizerAction(Organize::Place(2,1)),b"RIGHT EDGE",b""),
+ ((32,196,180,32),OrganizerAction(Organize::Place(0,2)),b"BOTTOM LEFT",b""),
+ ((224,196,180,32),OrganizerAction(Organize::Place(1,2)),b"BOTTOM EDGE",b""),
+ ((416,196,196,32),OrganizerAction(Organize::Place(2,2)),b"BOTTOM RIGHT",b""),
+];
+const ORGANIZER_MEMORY:[LauncherChoice;6]=[
+ ((32,270,180,32),OrganizerAction(Organize::Save),b"SAVE POSITIONS",b""),
+ ((224,270,180,32),OrganizerAction(Organize::Apply),b"APPLY SAVED",b""),
+ ((416,270,196,32),OrganizerAction(Organize::Forget),b"FORGET SAVED",b""),
+ ((32,233,180,32),OrganizerAction(Organize::Undo),b"UNDO MOVE",b""),
+ ((224,233,180,32),OrganizerAction(Organize::Redo),b"REDO MOVE",b""),
+ ((416,233,196,32),OrganizerAction(Organize::Return),b"BACK",b""),
+];
 const APPS_VIEW: [LauncherChoice;3] = [
  ((32, 177, 316, 32), Focus(1), b"1  FILE MANAGER", b""),
  ((32, 141, 316, 32), Focus(2), b"2  TERMINAL", b""),
@@ -141,12 +267,13 @@ const MONO_POINTER:u8=2;
 const HIGH_CONTRAST:u8=4;
 const STRONG_FOCUS:u8=8;
 const FLAT_WALLPAPER:u8=16;
-const SETTINGS_HOME: [LauncherChoice;5] = [
+const SETTINGS_HOME: [LauncherChoice;6] = [
  ((32,251,316,32),Settings(SettingsPage::Accessibility),b"ACCESSIBILITY",b""),
  ((32,214,316,32),Settings(SettingsPage::Display),b"DISPLAY AND WINDOWS",b""),
  ((32,177,316,32),Settings(SettingsPage::Shortcuts),b"SHORTCUTS",b""),
  ((32,141,316,32),Appearance,b"APPEARANCE",b""),
- ((32,104,316,32),SettingsClose,b"CLOSE SETTINGS",b""),
+ ((32,104,153,32),OpenOrganizer,b"ORGANIZE",b""),
+ ((195,104,153,32),SettingsClose,b"CLOSE",b""),
 ];
 const SETTINGS_ACCESS: [LauncherChoice;7] = [
  ((32,251,316,32),Setting(WIDE_POINTER),b"LARGE POINTER",b"LARGE POINTER ON"),
@@ -235,7 +362,7 @@ fn dock_action(x: u16, y: u16, height: u16) -> Option<DockAction> {
   .map(|slot| DockAction::Focus(slot as u8 + 1))
 }
 #[derive(Clone)]
-pub struct Manager{frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,access:u8}
+pub struct Manager{frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,access:u8,organizer:WindowOrganizer}
 impl Manager{
  pub fn new(bytes:&[u8;64])->Option<Self>{
   let frame=DesktopFrame::parse(bytes)?;
@@ -252,7 +379,7 @@ impl Manager{
     LayoutSnapshot{windows:tile,front:frame.front}
    });
   Some(Self{frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
-   appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,access:0})
+   appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,access:0,organizer:WindowOrganizer::default()})
  }
  pub fn dimensions(&self)->(u16,u16){(self.frame.width,self.frame.height)}
  /// Replacement policy cannot inherit a drag or reinterpret a held button.
@@ -263,7 +390,7 @@ impl Manager{
  /// Authenticated PID1/PID4 ACK mode; the host DesktopFrame still uses a bool.
  pub fn launcher_mode(&self)->u8{
   if !self.frame.launcher{0}else if self.app_search.is_some(){2}
-  else if self.settings.is_some(){4}
+  else if self.settings.is_some()||self.organizer.page.is_some(){4}
   else if self.appearance_entry_theme.is_some(){3}else{1}
  }
  pub fn client_origin(&self, slot: usize) -> Option<(u16, u16)> {
@@ -362,6 +489,15 @@ impl Manager{
   self.launcher_focus=None;
   self.app_search=None;
   self.settings=None;
+  self.organizer.page=None;
+ }
+ fn open_organizer(&mut self,from_settings:bool){
+  self.set_launcher(true);
+  self.organizer.synchronize(&self.frame);
+  self.organizer.page=Some(OrganizerPage::Home);
+  self.organizer.target=usize::from(self.frame.front-1);
+  self.organizer.from_settings=from_settings;
+  self.organizer.message=b"";
  }
  fn open_settings(&mut self){
   self.set_launcher(true);
@@ -372,11 +508,17 @@ impl Manager{
   self.launcher_focus=None;
  }
  fn launcher_panel(&self)->LauncherRect{
-  if self.app_search.is_some(){SEARCH_PANEL}
+  if self.organizer.page.is_some(){ORGANIZER_PANEL}
+  else if self.app_search.is_some(){SEARCH_PANEL}
   else if self.appearance_entry_theme.is_some(){APPEARANCE_PANEL}
   else if self.settings.is_some(){SETTINGS_PANEL}else{LAUNCHER_PANEL}
  }
  fn launcher_choices(&self)->&'static [LauncherChoice]{
+  if let Some(page)=self.organizer.page{return match page{
+   OrganizerPage::Home=>&ORGANIZER_HOME,
+   OrganizerPage::Placement=>&ORGANIZER_PLACE,
+   OrganizerPage::Memory=>&ORGANIZER_MEMORY,
+  };}
   if self.app_search.is_some(){&SEARCH_VIEW}
   else if self.appearance_entry_theme.is_some(){&APPEARANCE_VIEW}
   else{match self.settings{
@@ -389,12 +531,15 @@ impl Manager{
  }
  fn launcher_choice_visible(&self,action:LauncherAction)->bool{
   if let (Some(search),Focus(app))=(&self.app_search,action){search.shows(app)}
-  else{true}
+  else if matches!(action,OrganizerAction(Organize::Return))&&self.organizer.page==Some(OrganizerPage::Home){
+   self.organizer.from_settings
+  }else{true}
  }
  fn launcher_choice_enabled(&self,action:LauncherAction)->bool{
   match action{
    WindowLayout=>self.floating.is_some()||tile_layout(&self.frame).is_some(),
    CenterWindow=>self.floating.is_none(),
+   OrganizerAction(op)=>self.organizer.enabled(op,&self.frame,self.floating.is_some()),
    _=>true,
   }
  }
@@ -441,6 +586,26 @@ impl Manager{
     self.settings=Some(SettingsPage::Home);
    },
    SettingsClose=>self.set_launcher(false),
+   OpenOrganizer=>self.open_organizer(true),
+   OrganizerAction(op)=>match op{
+    Organize::Close=>self.set_launcher(false),
+    Organize::Page(page)=>{
+     self.organizer.page=Some(page);self.launcher_focus=None;self.organizer.message=b"";
+    },
+    Organize::Return=>{
+     if self.organizer.page==Some(OrganizerPage::Home){
+      self.open_settings();
+      self.launcher_focus=SETTINGS_HOME.iter().position(|&(_,a,_,_)|matches!(a,OpenOrganizer));
+     }else{
+      let previous=self.organizer.page;
+      self.organizer.page=Some(OrganizerPage::Home);self.organizer.message=b"";
+      self.launcher_focus=ORGANIZER_HOME.iter().position(|&(_,a,_,_)|match a{
+       OrganizerAction(Organize::Page(page))=>Some(page)==previous,_=>false,
+      });
+     }
+    },
+    _=>self.organizer.act(op,&mut self.frame),
+   },
    Setting(flag)=>self.access^=flag,
    ResetAccess=>self.access=0,
    WindowLayout=>self.toggle_tile_layout(),
@@ -501,7 +666,9 @@ impl Manager{
     if next.recovery_release{next.drag=None;if !down{next.recovery_release=false;}}
     if down&&!next.down&&!next.recovery_release{
      next.drag=None;
-     if launcher_hit(SETTINGS_DOCK,x,y,next.frame.height){
+     if launcher_hit(ORGANIZER_DOCK,x,y,next.frame.height){
+      if next.organizer.page.is_some(){next.set_launcher(false);}else{next.open_organizer(false);}
+     }else if launcher_hit(SETTINGS_DOCK,x,y,next.frame.height){
       if next.settings.is_some(){next.set_launcher(false);}else{next.open_settings();}
      }else{
      match dock_action(x,y,next.frame.height){
@@ -622,6 +789,11 @@ impl Manager{
    let (sx,sy,sw,sh)=SETTINGS_DOCK;
    r.fill(sx,h-sy,sw,sh,if self.settings.is_some(){button}else{shell});
    r.text(sx+7,h-29,b"SETTINGS",if self.settings.is_some(){white}else{ink});
+   let (ox,oy,ow,oh)=ORGANIZER_DOCK;
+   let organized=self.organizer.page.is_some();
+   r.fill(ox,h-oy,ow,oh,if organized{button}else{shell});
+   r.text(ox+2,h-29,b"WINS",if organized{white}else{ink});
+   if organized{r.fill(ox,h-11,ow,2,highlight);}
    // Use the same app tile bounds for drawing and physical hit testing.
    for (slot,(x,w,label)) in DOCK_APPS.into_iter().enumerate(){
     let minimized=self.frame.windows[slot].minimized;
@@ -686,18 +858,37 @@ impl Manager{
    let (left,bottom,width,rows)=self.launcher_panel();
    r.fill(left,h-bottom,width,rows,line);
    r.fill(left+1,h-bottom+1,width-2,rows-2,shell);
-   r.fill(26,h-bottom+10,328,30,title);
+   r.fill(left+6,h-bottom+10,width-12,30,title);
    let mode=self.launcher_mode();
    let heading:&[u8]=match mode{
     2=>b"APP SEARCH",3=>b"APPEARANCE",
-    4=>if self.appearance_entry_theme.is_some(){b"APPEARANCE"}else{match self.settings{
+    4=>if let Some(page)=self.organizer.page{match page{
+     OrganizerPage::Home=>b"WINDOW ORGANIZER",
+     OrganizerPage::Placement=>b"PLACE WINDOW",
+     OrganizerPage::Memory=>b"LAYOUT MEMORY",
+    }}else if self.appearance_entry_theme.is_some(){b"APPEARANCE"}else{match self.settings{
      Some(SettingsPage::Accessibility)=>b"ACCESSIBILITY",Some(SettingsPage::Display)=>b"DISPLAY AND WINDOWS",
      Some(SettingsPage::Shortcuts)=>b"SHORTCUTS",_=>b"SETTINGS",
     }},
     _=>b"APPLICATIONS",
    };
    r.text(36,h-bottom+18,heading,ink);
-   if self.appearance_entry_theme.is_some(){
+   if let Some(page)=self.organizer.page{
+    if page==OrganizerPage::Memory{r.text(442,h-bottom+18,b"SESSION ONLY",ink);}
+    for (slot,x) in [(0,42),(1,312)]{
+     let name:&[u8]=if slot==0{b"FILES"}else{b"TERMINAL"};
+     let w=self.frame.windows[slot];
+     let state:&[u8]=if w.minimized{b"MINIMIZED"}else if self.frame.front as usize==slot+1{b"ACTIVE"}else{b"VISIBLE"};
+     r.text(x,h-149,name,ink);r.text(x+108,h-149,state,ink);
+    }
+    let target=b"TARGET FILES";let other=b"TARGET TERMINAL";
+    r.text(42,h-127,if self.organizer.target==0{target.as_slice()}else{other.as_slice()},ink);
+    let status=if self.floating.is_some(){b"RESTORE FLOATING TO MOVE".as_slice()}
+     else if self.organizer.message.is_empty(){b"POSITIONS ONLY".as_slice()}else{self.organizer.message};
+    r.text(270,h-127,status,ink);
+    let saved:&[u8]=if self.organizer.saved.is_some(){b"SAVED POSITIONS AVAILABLE"}else{b"NO SAVED POSITIONS"};
+    if page==OrganizerPage::Memory{r.text(42,h-104,saved,ink);}
+   }else if self.appearance_entry_theme.is_some(){
     r.text(198,h-bottom+18,b"SESSION ONLY",ink);
    }else if mode==1{
     let (gx,gy,gw,gh)=SETTINGS_ENTRY;
@@ -739,7 +930,8 @@ impl Manager{
     let enabled=self.launcher_choice_enabled(action);
     let active=matches!(action,Theme(theme) if self.theme==theme)
         ||matches!(action,Setting(flag) if self.access&flag!=0)
-        ||matches!(action,WindowLayout)&&self.floating.is_some();
+        ||matches!(action,WindowLayout)&&self.floating.is_some()
+        ||matches!(action,OrganizerAction(Organize::Target(slot)) if self.organizer.target==slot);
     let label:&[u8]=if active{selected}else if !enabled{
      match action{WindowLayout=>b"TILE UNAVAILABLE",CenterWindow=>b"RESTORE BEFORE CENTERING",_=>label}
     }else{label};
@@ -873,3 +1065,7 @@ mod app_search_tests{
   assert!(!q.shows(1)&&q.shows(2));
  }
 }
+
+#[cfg(test)]
+#[path="desktop_window_organizer_tests.rs"]
+mod organizer_tests;
