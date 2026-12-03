@@ -806,3 +806,48 @@ fn search_mouse_and_keyboard_respect_filtered_rows_and_clear(){
  m.control(b"Ka").unwrap();
  assert_eq!(m.launcher_mode(),0);
 }
+
+#[test]
+fn settings_routes_from_apps_to_appearance_and_restores_category_focus(){
+ let mut manager=Manager::new(&initial()).unwrap();
+ manager.control(b"K2").unwrap();
+ manager.control(b"Ka").unwrap();
+ manager.control(b"Kg").unwrap();
+ assert_eq!((manager.front(),manager.launcher_mode()),(2,4));
+ for _ in 0..4{manager.control(b"K\t").unwrap();}
+ manager.control(b"K\n").unwrap(); // Appearance.
+ manager.control(b"K\t").unwrap();
+ manager.control(b"K\n").unwrap(); // Back to highlighted Appearance on Settings home.
+ manager.control(b"K\n").unwrap(); // The same action is immediately available.
+ let mut row=[0u32;800];
+ manager.render_row(308,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+ assert_eq!(row[25],0xf7f9ff);
+ manager.control(b"Ka").unwrap();
+ assert_eq!((manager.front(),manager.launcher_mode()),(2,0));
+}
+
+#[test]
+fn pointer_accessibility_toggles_change_pixels_and_reset_without_moving_origin(){
+ let mut manager=Manager::new(&initial()).unwrap();
+ let press=|m:&mut Manager,x,y|{
+  m.control(&pointer(x,y,true)).unwrap();
+  m.control(&pointer(x,y,false)).unwrap();
+ };
+ press(&mut manager,440,575); // Settings dock.
+ press(&mut manager,80,360);  // Accessibility.
+ press(&mut manager,80,360);  // Large pointer.
+ press(&mut manager,80,398);  // Mono pointer.
+ manager.control(b"Ka").unwrap();
+ manager.control(&pointer(560,100,false)).unwrap();
+ let mut row=[0u32;800];
+ let masks=[0xff0000,0xff00,0xff];
+ manager.render_row(100,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!([row[560],row[573]],[0xffffff,0xffffff]);
+ press(&mut manager,440,575);
+ press(&mut manager,80,360);
+ press(&mut manager,240,542);
+ manager.control(b"Ka").unwrap();
+ manager.control(&pointer(560,100,false)).unwrap();
+ manager.render_row(100,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!([row[560],row[568]],[0xffffff,0xf79f3c]);
+}

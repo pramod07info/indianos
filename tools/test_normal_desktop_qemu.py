@@ -164,6 +164,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 30, height - 29, 72
     elif field == "appearance-aurora":
         x, y, count = 42, height - 168, 228
+    elif field == "settings-title":
+        x, y, count = 36, height - 281, 252
     elif field == "appearance-session":
         x, y, count = 198, height - 281, 144
     elif field in ("search-query", "search-files", "search-terminal"):
@@ -203,7 +205,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "appearance-pearl", "appearance-aurora", "appearance-prism", "appearance-workgrid")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
     if field in ("launcher-title", "appearance-title", "appearance-session", "desktop-active-app",
-                 "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal"):
+                 "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "settings-title"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
     files_canvas = bytes((247, 250, 255))
     for row in range(14):
@@ -1167,6 +1169,119 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
 
 
+def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+    width, height = size
+    center = (width // 2, height // 2)
+    pointer = center
+
+    def click(target: tuple[int, int]) -> None:
+        nonlocal pointer
+        move_pointer(session, pointer, target)
+        pointer_button(session, target, 1)
+        pointer_button(session, target, 0)
+        pointer = target
+
+    def shot(label: str) -> tuple[int, int, bytes]:
+        return session.shot(folder / f"desktop-0-settings-{label}.ppm")
+
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    acknowledged_key(session, "g", "desktop Settings opened")
+    home = shot("home")
+    verify_text_pixels(home, "settings-title", "SETTINGS")
+    since = len(session.output)
+    session.hmp("sendkey q 80")
+    session.drain_serial(0.15)
+    if shot("input-isolated") != home or any(marker.encode() in session.output[since:]
+                                            for marker in (ACK, SHUTDOWN)):
+        raise AssertionError("Settings allowed a key through to the shell or Terminal")
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    verify_text_pixels(shot("accessibility"), "settings-title", "ACCESSIBILITY")
+
+    click((115, height - 237))  # Larger pointer, without moving its hotspot.
+    move_pointer(session, pointer, center)
+    pointer = center
+    expanded = shot("large-pointer")
+    if (color_at(expanded, center[0] + 12, center[1]) != bytes((247, 159, 60)) or
+            color_at(expanded, *center) != bytes((255, 255, 255))):
+        raise AssertionError("The accessibility cursor lost its size or hotspot")
+    click((115, height - 200))  # Monochrome pointer.
+    move_pointer(session, pointer, center)
+    pointer = center
+    if color_at(shot("mono-pointer"), center[0] + 12, center[1]) != bytes((255, 255, 255)):
+        raise AssertionError("Monochrome pointer did not remove the accent color")
+    click((115, height - 163))  # High contrast shell.
+    if color_at(shot("high-contrast"), width - 6, 4) != bytes((10, 12, 18)):
+        raise AssertionError("High contrast did not alter the shell")
+    click((115, height - 127))  # Strong focus bands.
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    strong = shot("strong-focus")
+    if (color_at(strong, 120, height - 247) != bytes((247, 159, 60)) or
+            color_at(strong, 120, height - 246) != bytes((16, 19, 28))):
+        raise AssertionError("Strong focus bands did not mark the keyboard choice")
+    click((115, height - 91))   # Flat wallpaper.
+    flat = shot("flat-wallpaper")
+    if color_at(flat, width - 5, 55) != color_at(flat, width - 5, height - 55):
+        raise AssertionError("Flat wallpaper retained a gradient")
+    click((240, height - 57))   # Reset accessibility options independently.
+    reset = shot("reset")
+    if (color_at(reset, width - 6, 4) != bytes((247, 249, 255)) or
+            color_at(reset, width - 5, 55) == color_at(reset, width - 5, height - 55)):
+        raise AssertionError("Reset did not restore ordinary chrome and wallpaper")
+    click((70, height - 57))
+    verify_text_pixels(shot("access-back"), "settings-title", "SETTINGS")
+
+    click((115, height - 200))  # Display and windows.
+    verify_text_pixels(shot("display"), "settings-title", "DISPLAY AND WINDOWS")
+    click((115, height - 200))  # Tile without resizing either live surface.
+    floating_width = min(max(width * 49 // 100, 338), 786, width - 80)
+    left = (width - 2 * floating_width - 12) // 2
+    if color_at(shot("display-tile"), left, 61) != bytes((255, 255, 255)):
+        raise AssertionError("Settings did not tile the existing windows")
+    click((115, height - 200))
+    restored = shot("display-restore")
+    if color_at(restored, 45, 76) != bytes((255, 255, 255)):
+        raise AssertionError("Settings did not restore the original Files window")
+    click((115, height - 163))  # Center the current floating window.
+    floating_height = min(max(height * 50 // 100, 294), 822, height - 110)
+    centered = ((width - floating_width) // 2, (height - 90 - floating_height) // 2 + 49)
+    if color_at(shot("display-center"), *centered) != bytes((255, 255, 255)):
+        raise AssertionError("Settings did not center the active floating window")
+    click((115, height - 127))  # Show Terminal.
+    verify_text_pixels(shot("display-terminal"), "desktop-active-app", "TERMINAL ACTIVE")
+    click((115, height - 91))
+    click((115, height - 163))  # Shortcut help.
+    verify_text_pixels(shot("shortcuts"), "settings-title", "SHORTCUTS")
+    click((115, height - 91))
+    click((115, height - 127))  # Appearance opened from Settings.
+    verify_text_pixels(shot("appearance"), "appearance-title", "APPEARANCE")
+    click((65, height - 237))
+    verify_text_pixels(shot("appearance-return"), "settings-title", "SETTINGS")
+    acknowledged_key(session, "a", "desktop Settings closed")
+    session.drain_serial(0.1)  # Separate identical physical key presses.
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    click((200, height - 200))
+    verify_text_pixels(shot("apps-link"), "settings-title", "SETTINGS")
+    acknowledged_key(session, "a", "desktop Settings closed")
+    click((460, height - 25))
+    verify_text_pixels(shot("dock-open"), "settings-title", "SETTINGS")
+    click((460, height - 25))
+    move_pointer(session, pointer, center)
+    verify_text_pixels(shot("dock-closed"), "dock-apps", "A APPS")
+    # Center moved Files; return its title to the normal test's exact fixture bounds.
+    files_x = (width - floating_width) // 2
+    files_height = min(max(height * 50 // 100, 294), 822, height - 110)
+    files_y = 48 + (height - 90 - files_height) // 2
+    title = (files_x + 55, files_y + 16)
+    destination = (100, 91)
+    move_pointer(session, center, title)
+    pointer_button(session, title, 1)
+    move_pointer(session, title, destination, 1)
+    pointer_button(session, destination, 0)
+    move_pointer(session, destination, center)
+    acknowledged_key(session, "1", "R031.1 user switched to Files app")
+
+
 def exercise_launcher_backdrop(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
     center = (width // 2, height // 2)
@@ -1244,6 +1359,7 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
             exercise_launcher_arrows(session, folder, frame[:2])
             exercise_minimal_pearl(session, folder, frame[:2])
             exercise_app_search(session, folder, frame[:2])
+            exercise_desktop_settings(session, folder, frame[:2])
         frame = session.shot(folder / f"desktop-{index}-files-focus.ppm")
         frame = physical_key(session, "2", "R031.1 user switched to Terminal app",
                              folder, index, 8, frame, False)
