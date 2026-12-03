@@ -83,3 +83,25 @@ restore the original positions, focus, and visibility for the session.
 If the compositor restarts while tiled, the tiles stay visible; the
 restore control uses a safe inset layout rather than claiming to recover
 a lost snapshot.
+
+### Desktop Settings
+
+Click **Settings** on the dock or **Set** in Apps. **G** opens Settings
+when Apps is already visible. Use Tab or the arrows and Enter to navigate;
+**A** closes Settings without typing into Terminal. Settings keeps the
+focused app unless you explicitly choose **Show Terminal**. **Back** from a
+category returns focus to that category. Opening **Appearance** from Settings
+returns there when you select Back.
+
+**Accessibility** offers a larger pointer with the same click hotspot, a
+monochrome pointer, high-contrast shell chrome, stronger focus markers,
+and a solid background in place of the theme gradient. These options are
+independent of the palette; Reset clears only accessibility settings. The
+current session owns these settings. No preference is written to disk.
+
+**Display and Windows** shows the actual framebuffer resolution and current
+palette. It can tile or restore the native windows, center the active
+floating window, or show Terminal without resetting its editor. Tiling
+availability is computed from the live window sizes. Centering is disabled
+while tiled; neither command resizes client surfaces. **Shortcuts** explains
+the keyboard controls for Apps, Settings, search, focus, and app switching.

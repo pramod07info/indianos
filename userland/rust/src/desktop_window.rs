@@ -56,6 +56,12 @@ const LAUNCHER_PANEL: LauncherRect = (20, 225, 340, 183);
 const APPEARANCE_PANEL: LauncherRect = (20, 299, 340, 257);
 const SEARCH_PANEL: LauncherRect = (20, 262, 340, 220);
 const SEARCH_ENTRY: LauncherRect = (226, 214, 122, 27);
+const SETTINGS_ENTRY: LauncherRect = (181, 214, 41, 27);
+const SETTINGS_DOCK: LauncherRect = (412, DOCK_TOP, 110, DOCK_HEIGHT);
+const SETTINGS_PANEL: LauncherRect = (20, 299, 340, 257);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SettingsPage { Home, Accessibility, Display, Shortcuts }
 #[derive(Clone,Copy,PartialEq,Eq)]
 enum ShellTheme{CrystalLight,CrystalDark,MinimalPearl,AuroraNature,PrismNight,WorkgridFocus}
 use self::ShellTheme::{CrystalLight,CrystalDark,MinimalPearl,AuroraNature,PrismNight,WorkgridFocus};
@@ -105,7 +111,8 @@ impl ShellTheme{
 
 
 #[derive(Clone,Copy)]
-enum LauncherAction{Focus(u8),Appearance,Theme(ShellTheme),Back,Revert,Reset,SearchBack,SearchClear}
+enum LauncherAction{Focus(u8),Appearance,Theme(ShellTheme),Back,Revert,Reset,SearchBack,SearchClear,Settings(SettingsPage),SettingsBack,SettingsClose,
+ Setting(u8),ResetAccess,WindowLayout,CenterWindow,ShowTerminal}
 use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert,Reset,SearchBack,SearchClear};
 
 type LauncherChoice = (LauncherRect, LauncherAction, &'static [u8], &'static [u8]);
@@ -126,6 +133,38 @@ const APPEARANCE_VIEW: [LauncherChoice;9] = [
  ((32, 141, 316, 32), Theme(MinimalPearl), b"MINIMAL PEARL", b"MINIMAL PEARL ON"),
  ((32, 104, 153, 32), Theme(CrystalLight), b"LIGHT", b"LIGHT ON"),
  ((195, 104, 153, 32), Theme(CrystalDark), b"DARK", b"DARK ON"),
+];
+
+use self::LauncherAction::{Settings,SettingsBack,SettingsClose,Setting,ResetAccess,WindowLayout,CenterWindow,ShowTerminal};
+const WIDE_POINTER:u8=1;
+const MONO_POINTER:u8=2;
+const HIGH_CONTRAST:u8=4;
+const STRONG_FOCUS:u8=8;
+const FLAT_WALLPAPER:u8=16;
+const SETTINGS_HOME: [LauncherChoice;5] = [
+ ((32,251,316,32),Settings(SettingsPage::Accessibility),b"ACCESSIBILITY",b""),
+ ((32,214,316,32),Settings(SettingsPage::Display),b"DISPLAY AND WINDOWS",b""),
+ ((32,177,316,32),Settings(SettingsPage::Shortcuts),b"SHORTCUTS",b""),
+ ((32,141,316,32),Appearance,b"APPEARANCE",b""),
+ ((32,104,316,32),SettingsClose,b"CLOSE SETTINGS",b""),
+];
+const SETTINGS_ACCESS: [LauncherChoice;7] = [
+ ((32,251,316,32),Setting(WIDE_POINTER),b"LARGE POINTER",b"LARGE POINTER ON"),
+ ((32,214,316,32),Setting(MONO_POINTER),b"MONO POINTER",b"MONO POINTER ON"),
+ ((32,177,316,32),Setting(HIGH_CONTRAST),b"HIGH CONTRAST",b"HIGH CONTRAST ON"),
+ ((32,141,316,32),Setting(STRONG_FOCUS),b"STRONG FOCUS",b"STRONG FOCUS ON"),
+ ((32,104,316,32),Setting(FLAT_WALLPAPER),b"FLAT WALLPAPER",b"FLAT WALLPAPER ON"),
+ ((32,69,153,24),SettingsBack,b"BACK",b""),
+ ((195,69,153,24),ResetAccess,b"RESET",b""),
+];
+const SETTINGS_DISPLAY: [LauncherChoice;4] = [
+ ((32,214,316,32),WindowLayout,b"TILE WINDOWS",b"RESTORE WINDOW POSITIONS"),
+ ((32,177,316,32),CenterWindow,b"CENTER ACTIVE WINDOW",b""),
+ ((32,141,316,32),ShowTerminal,b"SHOW TERMINAL",b""),
+ ((32,104,316,32),SettingsBack,b"BACK TO SETTINGS",b""),
+];
+const SETTINGS_BACK: [LauncherChoice;1] = [
+ ((32,104,316,32),SettingsBack,b"BACK TO SETTINGS",b""),
 ];
 
 const SEARCH_VIEW: [LauncherChoice;4] = [
@@ -196,7 +235,7 @@ fn dock_action(x: u16, y: u16, height: u16) -> Option<DockAction> {
   .map(|slot| DockAction::Focus(slot as u8 + 1))
 }
 #[derive(Clone)]
-pub struct Manager{frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>}
+pub struct Manager{frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,access:u8}
 impl Manager{
  pub fn new(bytes:&[u8;64])->Option<Self>{
   let frame=DesktopFrame::parse(bytes)?;
@@ -213,7 +252,7 @@ impl Manager{
     LayoutSnapshot{windows:tile,front:frame.front}
    });
   Some(Self{frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
-   appearance_entry_theme:None,launcher_focus:None,floating,app_search:None})
+   appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,access:0})
  }
  pub fn dimensions(&self)->(u16,u16){(self.frame.width,self.frame.height)}
  /// Replacement policy cannot inherit a drag or reinterpret a held button.
@@ -224,6 +263,7 @@ impl Manager{
  /// Authenticated PID1/PID4 ACK mode; the host DesktopFrame still uses a bool.
  pub fn launcher_mode(&self)->u8{
   if !self.frame.launcher{0}else if self.app_search.is_some(){2}
+  else if self.settings.is_some(){4}
   else if self.appearance_entry_theme.is_some(){3}else{1}
  }
  pub fn client_origin(&self, slot: usize) -> Option<(u16, u16)> {
@@ -321,6 +361,11 @@ impl Manager{
   self.appearance_entry_theme=None;
   self.launcher_focus=None;
   self.app_search=None;
+  self.settings=None;
+ }
+ fn open_settings(&mut self){
+  self.set_launcher(true);
+  self.settings=Some(SettingsPage::Home);
  }
  fn start_app_search(&mut self){
   self.app_search=Some(AppSearch::default());
@@ -328,15 +373,30 @@ impl Manager{
  }
  fn launcher_panel(&self)->LauncherRect{
   if self.app_search.is_some(){SEARCH_PANEL}
-  else if self.appearance_entry_theme.is_some(){APPEARANCE_PANEL}else{LAUNCHER_PANEL}
+  else if self.appearance_entry_theme.is_some(){APPEARANCE_PANEL}
+  else if self.settings.is_some(){SETTINGS_PANEL}else{LAUNCHER_PANEL}
  }
  fn launcher_choices(&self)->&'static [LauncherChoice]{
   if self.app_search.is_some(){&SEARCH_VIEW}
-  else if self.appearance_entry_theme.is_some(){&APPEARANCE_VIEW}else{&APPS_VIEW}
+  else if self.appearance_entry_theme.is_some(){&APPEARANCE_VIEW}
+  else{match self.settings{
+   Some(SettingsPage::Home)=>&SETTINGS_HOME,
+   Some(SettingsPage::Accessibility)=>&SETTINGS_ACCESS,
+   Some(SettingsPage::Display)=>&SETTINGS_DISPLAY,
+   Some(SettingsPage::Shortcuts)=>&SETTINGS_BACK,
+   None=>&APPS_VIEW,
+  }}
  }
  fn launcher_choice_visible(&self,action:LauncherAction)->bool{
   if let (Some(search),Focus(app))=(&self.app_search,action){search.shows(app)}
   else{true}
+ }
+ fn launcher_choice_enabled(&self,action:LauncherAction)->bool{
+  match action{
+   WindowLayout=>self.floating.is_some()||tile_layout(&self.frame).is_some(),
+   CenterWindow=>self.floating.is_none(),
+   _=>true,
+  }
  }
  fn advance_launcher_focus(&mut self,back:bool){
   let choices=self.launcher_choices();let count=choices.len();
@@ -347,7 +407,7 @@ impl Manager{
    Some(i)=>(i+1)%count,
   };
   for _ in 0..count{
-   if self.launcher_choice_visible(choices[next].1){self.launcher_focus=Some(next);return;}
+   if self.launcher_choice_visible(choices[next].1)&&self.launcher_choice_enabled(choices[next].1){self.launcher_focus=Some(next);return;}
    next=if back{(next+count-1)%count}else{(next+1)%count};
   }
   self.launcher_focus=None;
@@ -359,7 +419,7 @@ impl Manager{
  }
  fn activate_launcher_choice(&mut self,choice:usize){
   let Some(&(_,action,_,_))=self.launcher_choices().get(choice)else{return;};
-  if !self.launcher_choice_visible(action){return;}
+  if !self.launcher_choice_visible(action)||!self.launcher_choice_enabled(action){return;}
   match action{
    Focus(front)=>{
     self.frame.windows[usize::from(front-1)].minimized=false;
@@ -372,9 +432,32 @@ impl Manager{
    Reset=>self.theme=CrystalLight,
    SearchBack=>{self.app_search=None;self.launcher_focus=None;},
    SearchClear=>{self.app_search=Some(AppSearch::default());self.launcher_focus=None;},
+   Settings(page)=>{self.settings=Some(page);self.launcher_focus=None;},
+   SettingsBack=>{
+    self.launcher_focus=match self.settings{
+     Some(SettingsPage::Accessibility)=>Some(0),Some(SettingsPage::Display)=>Some(1),
+     Some(SettingsPage::Shortcuts)=>Some(2),_=>None,
+    };
+    self.settings=Some(SettingsPage::Home);
+   },
+   SettingsClose=>self.set_launcher(false),
+   Setting(flag)=>self.access^=flag,
+   ResetAccess=>self.access=0,
+   WindowLayout=>self.toggle_tile_layout(),
+   CenterWindow=>{
+    let slot=usize::from(self.frame.front-1);
+    let w=&mut self.frame.windows[slot];
+    w.x=(self.frame.width-w.width)/2;
+    w.y=48+(self.frame.height-90-w.height)/2;
+   },
+   ShowTerminal=>{
+    self.frame.windows[1].minimized=false;
+    self.frame.front=2;
+   },
    Back=>{
     self.appearance_entry_theme=None;
-    self.launcher_focus=APPS_VIEW.iter().position(|&(_,action,_,_)|matches!(action,Appearance));
+    let menu=if self.settings==Some(SettingsPage::Home){&SETTINGS_HOME[..]}else{&APPS_VIEW[..]};
+    self.launcher_focus=menu.iter().position(|&(_,action,_,_)|matches!(action,Appearance));
    },
   }
  }
@@ -393,6 +476,7 @@ impl Manager{
    [b'K',key]=>match key{
     b'a'=>next.set_launcher(!next.frame.launcher),
     b's' if next.launcher_mode()==1=>next.start_app_search(),
+    b'g' if next.launcher_mode()==1=>next.open_settings(),
     // Set-1 extended Down/Up arrive as the existing 0x0e/0x10 controls.
     b'\t'|0x0e|0x10 if next.frame.launcher=>next.advance_launcher_focus(*key==0x10),
     b'\n' if next.frame.launcher=>{
@@ -417,6 +501,9 @@ impl Manager{
     if next.recovery_release{next.drag=None;if !down{next.recovery_release=false;}}
     if down&&!next.down&&!next.recovery_release{
      next.drag=None;
+     if launcher_hit(SETTINGS_DOCK,x,y,next.frame.height){
+      if next.settings.is_some(){next.set_launcher(false);}else{next.open_settings();}
+     }else{
      match dock_action(x,y,next.frame.height){
       Some(DockAction::Launcher)=>next.set_launcher(!next.frame.launcher),
       Some(DockAction::Focus(front))=>{
@@ -424,6 +511,7 @@ impl Manager{
        next.frame.front=front;
        if next.frame.launcher{next.set_launcher(false);}
       },
+      None if next.launcher_mode()==1 && launcher_hit(SETTINGS_ENTRY,x,y,next.frame.height)=>next.open_settings(),
       None if next.launcher_mode()==1 && launcher_hit(SEARCH_ENTRY,x,y,next.frame.height)=>{
        next.start_app_search();
       },
@@ -459,6 +547,7 @@ impl Manager{
        }
       }
      }
+    }
     }
     if down{
      if let Some((index,dx,dy))=next.drag{
@@ -501,12 +590,18 @@ impl Manager{
    (a*(span-u32::from(y))+b*u32::from(y))/span
   };
   // Only shell chrome changes; existing app surfaces keep their contrast.
-  let ShellPalette{top,bottom,shell,dock,title,unfocused,line,shadow,ink,button,highlight}=
-   self.theme.palette();
+  let mut palette=self.theme.palette();
+  if self.access&HIGH_CONTRAST!=0{
+   palette.shell=(10,12,18);palette.dock=(18,22,29);
+   palette.title=(22,28,36);palette.unfocused=(34,41,50);palette.ink=(255,255,255);
+   palette.line=(180,195,218);palette.button=(26,50,96);palette.highlight=(246,223,85);
+  }
+  let ShellPalette{top,bottom,shell,dock,title,unfocused,line,shadow,ink,button,highlight}=palette;
   let rgb=|(r,g,b)|color(r,g,b);
   let [shell,dock,title,unfocused,line,shadow,ink,button,highlight]=
    [shell,dock,title,unfocused,line,shadow,ink,button,highlight].map(rgb);
-  let bg=color(blend(top.0,bottom.0),blend(top.1,bottom.1),blend(top.2,bottom.2));
+  let bg=if self.access&FLAT_WALLPAPER!=0{rgb(top)}
+  else{color(blend(top.0,bottom.0),blend(top.1,bottom.1),blend(top.2,bottom.2))};
   let light=color(247,250,255);let dark=color(31,50,73);let panel=color(228,236,251);
   let white=color(255,255,255);let accent=color(247,159,60);
   pixels.fill(bg);
@@ -524,6 +619,9 @@ impl Manager{
    r.fill(apps_x,h-DOCK_TOP,apps_width,DOCK_HEIGHT,button);
    if self.frame.launcher{r.fill(apps_x,h-11,apps_width,2,highlight);}
    r.text(apps_x+10,h-29,if self.frame.launcher{b"CLOSE"}else{b"A APPS"},white);
+   let (sx,sy,sw,sh)=SETTINGS_DOCK;
+   r.fill(sx,h-sy,sw,sh,if self.settings.is_some(){button}else{shell});
+   r.text(sx+7,h-29,b"SETTINGS",if self.settings.is_some(){white}else{ink});
    // Use the same app tile bounds for drawing and physical hit testing.
    for (slot,(x,w,label)) in DOCK_APPS.into_iter().enumerate(){
     let minimized=self.frame.windows[slot].minimized;
@@ -590,11 +688,21 @@ impl Manager{
    r.fill(left+1,h-bottom+1,width-2,rows-2,shell);
    r.fill(26,h-bottom+10,328,30,title);
    let mode=self.launcher_mode();
-   let heading:&[u8]=match mode{2=>b"APP SEARCH",3=>b"APPEARANCE",_=>b"APPLICATIONS"};
+   let heading:&[u8]=match mode{
+    2=>b"APP SEARCH",3=>b"APPEARANCE",
+    4=>if self.appearance_entry_theme.is_some(){b"APPEARANCE"}else{match self.settings{
+     Some(SettingsPage::Accessibility)=>b"ACCESSIBILITY",Some(SettingsPage::Display)=>b"DISPLAY AND WINDOWS",
+     Some(SettingsPage::Shortcuts)=>b"SHORTCUTS",_=>b"SETTINGS",
+    }},
+    _=>b"APPLICATIONS",
+   };
    r.text(36,h-bottom+18,heading,ink);
-   if mode==3{
+   if self.appearance_entry_theme.is_some(){
     r.text(198,h-bottom+18,b"SESSION ONLY",ink);
    }else if mode==1{
+    let (gx,gy,gw,gh)=SETTINGS_ENTRY;
+    r.fill(gx,h-gy,gw,gh,button);
+    r.text(gx+2,h-gy+7,b"SET",white);
     let (sx,offset,sw,sh)=SEARCH_ENTRY;
     r.fill(sx,h-offset,sw,sh,button);
     r.text(sx+9,h-offset+7,b"S SEARCH",white);
@@ -606,11 +714,37 @@ impl Manager{
      r.text(42,h-132,b"NO MATCH",ink);
     }
    }
+   if self.appearance_entry_theme.is_none(){
+    match self.settings{
+     Some(SettingsPage::Display)=>{
+      let (resolution,n)=resolution_label(self.frame.width,self.frame.height);
+      r.text(42,h-242,&resolution[..n],ink);
+      let theme:&[u8]=match self.theme{
+       CrystalLight=>b"CRYSTAL LIGHT",CrystalDark=>b"CRYSTAL DARK",MinimalPearl=>b"MINIMAL PEARL",
+       AuroraNature=>b"AURORA NATURE",PrismNight=>b"PRISM NIGHT",WorkgridFocus=>b"WORKGRID FOCUS",
+      };
+      r.text(42,h-225,theme,ink);
+     },
+     Some(SettingsPage::Shortcuts)=>{
+      for (offset,label) in [(240,b"A  OPEN OR CLOSE APPS".as_slice()),(212,b"G  SETTINGS FROM APPS"),
+       (184,b"S  SEARCH FROM APPS"),(156,b"1  FILES   2  TERMINAL"),(128,b"TAB ARROWS ENTER")]{
+       r.text(42,h-offset,label,ink);
+      }
+     },
+     _=>{},
+    }
+   }
    for (slot,&((left,bottom,width,rows),action,label,selected)) in self.launcher_choices().iter().enumerate(){
     if !self.launcher_choice_visible(action){continue;}
-    let active=matches!(action,Theme(theme) if self.theme==theme);
-    r.fill(left,h-bottom,width,rows,if active{button}else{title});
-    r.text(left+10,h-bottom+9,if active{selected}else{label},if active{white}else{ink});
+    let enabled=self.launcher_choice_enabled(action);
+    let active=matches!(action,Theme(theme) if self.theme==theme)
+        ||matches!(action,Setting(flag) if self.access&flag!=0)
+        ||matches!(action,WindowLayout)&&self.floating.is_some();
+    let label:&[u8]=if active{selected}else if !enabled{
+     match action{WindowLayout=>b"TILE UNAVAILABLE",CenterWindow=>b"RESTORE BEFORE CENTERING",_=>label}
+    }else{label};
+    r.fill(left,h-bottom,width,rows,if active{button}else if !enabled{shell}else{title});
+    r.text(left+10,h-bottom+if rows>=30{9}else{5},label,if active{white}else{ink});
     if let Theme(theme)=action{
      let palette=theme.palette();
      for (index,sample) in [palette.top,palette.shell,palette.button].into_iter().enumerate(){
@@ -621,20 +755,28 @@ impl Manager{
     }
     if self.launcher_focus==Some(slot){
      // Paired light and dark bands keep focus visible on both light and dark choices.
-     r.fill(left,h-bottom,width,3,accent);
-     r.fill(left,h-bottom+3,width,2,color(16,19,28));
+     let band=if self.access&STRONG_FOCUS!=0{5}else{3};
+     r.fill(left,h-bottom,width,band,accent);
+     r.fill(left,h-bottom+band,width,2,color(16,19,28));
     }
    }
-   let hint:&[u8]=if mode==2{b"TYPE TAB ENTER BACKSPACE"}else{b"TAB ARROWS  ENTER SELECT"};
-   r.text(42,h-65,hint,ink);
+   let hint:&[u8]=match mode{2=>b"TYPE TAB ENTER BACKSPACE",4=>b"TAB  ENTER  A TO CLOSE",_=>b"TAB ARROWS  ENTER SELECT"};
+   let access_page=self.appearance_entry_theme.is_none()&&self.settings==Some(SettingsPage::Accessibility);
+   if !access_page{r.text(42,h-65,hint,ink);}
   }
   let (px,py)=(i32::from(self.frame.pointer_x),i32::from(self.frame.pointer_y));
   // A light/dark outline remains readable on both app content and dark chrome.
   // Clipping belongs to the same scanline writer; the pointer hit point is unchanged.
   let outline=color(16,19,28);
-  r.fill(px-3,py-10,7,21,outline);r.fill(px-10,py-3,21,7,outline);
-  r.fill(px-2,py-9,5,19,white);r.fill(px-9,py-2,19,5,white);
-  r.fill(px-1,py-8,3,17,button);r.fill(px-8,py-1,17,3,accent);
+  let pointer_extra=if self.access&WIDE_POINTER!=0{5}else{0};
+  r.fill(px-3,py-10-pointer_extra,7,21+2*pointer_extra,outline);
+  r.fill(px-10-pointer_extra,py-3,21+2*pointer_extra,7,outline);
+  r.fill(px-2,py-9-pointer_extra,5,19+2*pointer_extra,white);
+  r.fill(px-9-pointer_extra,py-2,19+2*pointer_extra,5,white);
+  if self.access&MONO_POINTER==0{
+   r.fill(px-1,py-8-pointer_extra,3,17+2*pointer_extra,button);
+   r.fill(px-8-pointer_extra,py-1,17+2*pointer_extra,3,accent);
+  }
   r.fill(px-1,py-1,3,3,white);
   Some(())
  }
