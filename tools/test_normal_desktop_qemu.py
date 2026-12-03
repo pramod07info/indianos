@@ -1273,6 +1273,10 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(shot("help-reset"), "help-feedback", "TRY KEYS AND TARGET BELOW")
     click((115, height - 78))  # Back to help topics.
     click((115, height - 148))  # Live desktop diagnostics.
+    # Park the real pointer before testing glyphs: its vertical arm reaches
+    # into the layout text from the topic click position.
+    move_pointer(session, pointer, center)
+    pointer = center
     overview = shot("help-status")
     verify_text_pixels(overview, "settings-title", "DESKTOP STATUS")
     verify_text_pixels(overview, "help-front", "TERMINAL ACTIVE")
