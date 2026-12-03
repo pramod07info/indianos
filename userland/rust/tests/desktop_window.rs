@@ -434,7 +434,7 @@ fn launcher_arrows_move_in_both_directions_and_wrap(){
  m.control(&[b'K',0x10]).unwrap();
  assert!(focused(&m,&mut row,40,496));
  m.control(b"K\n").unwrap(); // Appearance
- for (key,x,y) in [(0x10,203,496),(0x0e,40,349),(0x10,203,496),(0x10,40,496)]{
+ for (key,x,y) in [(0x10,40,531),(0x10,203,496),(0x0e,40,531),(0x0e,40,349),(0x10,40,531),(0x10,203,496),(0x10,40,496)]{
   assert_eq!(m.control(&[b'K',key]),Some(1));
   assert!(focused(&m,&mut row,x,y));
  }

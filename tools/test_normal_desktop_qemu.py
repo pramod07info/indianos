@@ -1007,8 +1007,8 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
         raise AssertionError("Dark Appearance preview lost its dock marker")
     if not launcher_has_focus(dark, 203, height - 104):
         raise AssertionError("Activating Dark erased the independent focus marker")
-    # Wrap from Dark through Back to Revert without the mouse.
-    for _ in range(2):
+    # Wrap from Dark through Theme Studio and Back to Revert without the mouse.
+    for _ in range(3):
         acknowledged_key(session, "tab", tab)
         session.drain_serial(0.1)
     acknowledged_key(session, "ret", enter)
@@ -1050,7 +1050,7 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
     light = session.shot(folder / "desktop-0-apps-keyboard-light.ppm")
     verify_crystal_light(light)
     verify_text_pixels(light, "appearance-light", "LIGHT ON")
-    for _ in range(2):
+    for _ in range(3):
         acknowledged_key(session, "tab", tab)
         session.drain_serial(0.1)
     acknowledged_key(session, "ret", enter)
@@ -1089,8 +1089,9 @@ def exercise_launcher_arrows(session: QemuSession, folder: Path, size: tuple[int
     acknowledged_key(session, "up", focus)
     acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
     session.drain_serial(0.1)
-    for key, x, bottom, name in (("up", 203, 104, "dark"), ("down", 40, 251, "back"),
-                                 ("up", 203, 104, "wrapped")):
+    for key, x, bottom, name in (("up", 40, 69, "studio"), ("up", 203, 104, "dark"),
+                                 ("down", 40, 69, "studio-forward"), ("down", 40, 251, "back"),
+                                 ("up", 40, 69, "studio-wrapped"), ("up", 203, 104, "wrapped")):
         acknowledged_key(session, key, focus)
         session.drain_serial(0.1)  # Let the physical sendkey hold release.
         frame = session.shot(folder / f"desktop-0-apps-arrows-{name}.ppm")
@@ -1102,6 +1103,74 @@ def exercise_launcher_arrows(session: QemuSession, folder: Path, size: tuple[int
     verify_text_pixels(dark, "appearance-dark", "DARK ON")
     acknowledged_key(session, "t", "desktop physical appearance preview acknowledged")
     acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
+
+
+def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+    width, height = size
+    focus = "desktop Apps keyboard focus advanced"
+    enter = "desktop Apps keyboard selection acknowledged"
+
+    def move(key: str, n: int = 1) -> None:
+        for _ in range(n):
+            acknowledged_key(session, key, focus)
+            session.drain_serial(0.1)
+
+    def choose() -> None:
+        acknowledged_key(session, "ret", enter)
+        session.drain_serial(0.1)
+
+    def screen(name: str):
+        return session.shot(folder / f"desktop-0-theme-studio-{name}.ppm")
+
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    move("up")
+    choose()  # Appearance.
+    move("up")
+    choose()  # Theme Studio, while the Gallery's original theme remains applied.
+    compare = screen("compare")
+    if color_at(compare, 43, height - 211) != bytes((219, 231, 252)):
+        raise AssertionError("Theme Studio did not sample the live Crystal Light baseline")
+    if color_at(compare, 206, height - 211) != bytes((13, 21, 42)):
+        raise AssertionError("Theme Studio did not sample the actual Crystal Dark candidate")
+    move("tab", 3)
+    choose()  # Inspect the candidate on the real desktop.
+    preview = screen("candidate-preview")
+    if color_at(preview, width - 6, 4) != bytes((20, 30, 52)):
+        raise AssertionError("Candidate preview did not change the live desktop chrome")
+    acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
+    verify_crystal_light(screen("discarded-preview"))
+
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    move("up")
+    choose()
+    move("up")
+    choose()
+    move("up", 3)
+    choose()  # Dedicated Style page.
+    move("tab", 2)
+    choose()  # Next Accent, from amber to mint.
+    styled = screen("mint-focus")
+    if color_at(styled, 203, height - 195) != bytes((105, 215, 193)):
+        raise AssertionError("Live Style preview changed its sample rather than its real keyboard focus")
+    move("up", 2)
+    choose()  # Apply Style and return to comparison.
+    acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    move("up")
+    retained = screen("mint-retained")
+    if color_at(retained, 42, height - 104) != bytes((105, 215, 193)):
+        raise AssertionError("Applied accent was not retained outside the Studio")
+    choose()  # Appearance.
+    move("up")
+    choose()  # Theme Studio.
+    move("up", 3)
+    choose()  # Style.
+    move("up", 3)
+    choose()  # Reset the draft only.
+    move("down", 2)
+    choose()  # Apply the reset.
+    acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
+    verify_crystal_light(screen("reset"))
 
 
 def exercise_minimal_pearl(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
@@ -1657,6 +1726,7 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
             exercise_launcher_keyboard(session, folder, frame[:2])
             exercise_launcher_backdrop(session, folder, frame[:2])
             exercise_launcher_arrows(session, folder, frame[:2])
+            exercise_theme_studio(session, folder, frame[:2])
             exercise_minimal_pearl(session, folder, frame[:2])
             exercise_app_search(session, folder, frame[:2])
             exercise_app_command_palette(session, folder, frame[:2])

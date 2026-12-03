@@ -124,8 +124,12 @@ impl ShellTheme{
 #[derive(Clone,Copy)]
 enum LauncherAction{Focus(u8),Appearance,Theme(ShellTheme),Back,Revert,Reset,SearchBack,SearchClear,Settings(SettingsPage),SettingsBack,SettingsClose,
  Setting(u8),ResetAccess,WindowLayout,CenterWindow,ShowTerminal,Help(help::Action),
- CommandSlot(usize),CommandPage(bool)}
+ CommandSlot(usize),CommandPage(bool),Studio(StudioAction)}
 use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert,Reset,SearchBack,SearchClear};
+
+#[path="desktop_appearance_studio.rs"]
+mod appearance_studio;
+use self::appearance_studio::{Action as StudioAction,Page as StudioPage,Studio,StyleSpec};
 
 type LauncherChoice = (LauncherRect, LauncherAction, &'static [u8], &'static [u8]);
 const APPS_VIEW: [LauncherChoice;3] = [
@@ -133,7 +137,7 @@ const APPS_VIEW: [LauncherChoice;3] = [
  ((32, 141, 316, 32), Focus(2), b"2  TERMINAL", b""),
  ((32, 104, 316, 32), Appearance, b"APPEARANCE", b""),
 ];
-const APPEARANCE_VIEW: [LauncherChoice;9] = [
+const APPEARANCE_VIEW: [LauncherChoice;10] = [
  ((32, 251, 100, 32), Back, b"BACK", b""),
  ((140, 251, 100, 32), Revert, b"REVERT", b""),
  ((248, 251, 100, 32), Reset, b"DEFAULT", b""),
@@ -145,6 +149,7 @@ const APPEARANCE_VIEW: [LauncherChoice;9] = [
  ((32, 141, 316, 32), Theme(MinimalPearl), b"MINIMAL PEARL", b"MINIMAL PEARL ON"),
  ((32, 104, 153, 32), Theme(CrystalLight), b"LIGHT", b"LIGHT ON"),
  ((195, 104, 153, 32), Theme(CrystalDark), b"DARK", b"DARK ON"),
+ ((32, 69, 316, 25), LauncherAction::Studio(StudioAction::Open), b"THEME STUDIO", b""),
 ];
 
 use self::LauncherAction::{Settings,SettingsBack,SettingsClose,Setting,ResetAccess,WindowLayout,CenterWindow,ShowTerminal};
@@ -255,7 +260,7 @@ fn dock_action(x: u16, y: u16, height: u16) -> Option<DockAction> {
   .map(|slot| DockAction::Focus(slot as u8 + 1))
 }
 #[derive(Clone)]
-pub struct Manager{dock_quick:Option<dock_quick::Menu>,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,access:u8}
+pub struct Manager{dock_quick:Option<dock_quick::Menu>,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,access:u8,studio:Option<Studio>,style:StyleSpec}
 impl Manager{
  pub fn new(bytes:&[u8;64])->Option<Self>{
   let frame=DesktopFrame::parse(bytes)?;
@@ -272,7 +277,7 @@ impl Manager{
     LayoutSnapshot{windows:tile,front:frame.front}
    });
   Some(Self{dock_quick:None,frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
-   appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,access:0})
+   appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,access:0,studio:None,style:StyleSpec::default()})
  }
  pub fn dimensions(&self)->(u16,u16){(self.frame.width,self.frame.height)}
  /// Replacement policy cannot inherit a drag or reinterpret a held button.
@@ -379,6 +384,7 @@ impl Manager{
  fn set_launcher(&mut self,open:bool){
   self.frame.launcher=open;
   self.appearance_entry_theme=None;
+  self.studio=None;
   self.launcher_focus=None;
   self.app_search=None;
   self.settings=None;
@@ -432,6 +438,7 @@ impl Manager{
  fn launcher_choices(&self)->&'static [LauncherChoice]{
   if self.command_palette().is_some(){&COMMAND_VIEW}
   else if self.app_search.is_some(){&SEARCH_VIEW}
+  else if let Some(studio)=self.studio{studio.choices()}
   else if self.appearance_entry_theme.is_some(){&APPEARANCE_VIEW}
   else{match self.settings{
    Some(SettingsPage::Home)=>&SETTINGS_HOME,
@@ -491,6 +498,19 @@ impl Manager{
     self.set_launcher(false);
    },
    Appearance=>{self.appearance_entry_theme=Some(self.theme);self.launcher_focus=None;},
+   LauncherAction::Studio(StudioAction::Open)=>{
+    self.studio=Some(Studio::new(self.theme,self.style));self.launcher_focus=None;
+   },
+   LauncherAction::Studio(StudioAction::Back)=>{
+    self.studio=None;self.launcher_focus=Some(APPEARANCE_VIEW.len()-1);
+   },
+   LauncherAction::Studio(action)=>{
+    if let Some(studio)=&mut self.studio{
+     let previous=studio.page;
+     studio.action(action,&mut self.theme,&mut self.style);
+     if previous!=studio.page{self.launcher_focus=None;}
+    }
+   },
    Revert=>{if let Some(theme)=self.appearance_entry_theme{self.theme=theme;}},
    Theme(theme)=>self.theme=theme,
    Reset=>self.theme=CrystalLight,
@@ -783,7 +803,10 @@ impl Manager{
    (a*(span-u32::from(y))+b*u32::from(y))/span
   };
   // Only shell chrome changes; existing app surfaces keep their contrast.
-  let mut palette=self.theme.palette();
+  let shown_theme=self.studio.map_or(self.theme,|studio|studio.shown_theme(self.theme));
+  let style=self.studio.map_or(self.style,|studio|studio.shown_style(self.style));
+  let mut palette=shown_theme.palette();
+  style.palette(&mut palette);
   if self.access&HIGH_CONTRAST!=0{
    palette.shell=(10,12,18);palette.dock=(18,22,29);
    palette.title=(22,28,36);palette.unfocused=(34,41,50);palette.ink=(255,255,255);
@@ -796,7 +819,7 @@ impl Manager{
   let bg=if self.access&FLAT_WALLPAPER!=0{rgb(top)}
   else{color(blend(top.0,bottom.0),blend(top.1,bottom.1),blend(top.2,bottom.2))};
   let light=color(247,250,255);let dark=color(31,50,73);let panel=color(228,236,251);
-  let white=color(255,255,255);let accent=color(247,159,60);
+  let white=color(255,255,255);let accent=if self.access&HIGH_CONTRAST!=0{color(247,159,60)}else{rgb(style.accent())};
   pixels.fill(bg);
   let h=i32::from(height);
   {
@@ -894,6 +917,9 @@ impl Manager{
     }},
     _=>b"APPLICATIONS",
    };
+   let heading:&[u8]=match self.studio.map(|s|s.page){
+    Some(StudioPage::Compare)=>b"THEME STUDIO",Some(StudioPage::Style)=>b"STYLE STUDIO",None=>heading,
+   };
    r.text(36,h-bottom+18,heading,ink);
    if self.appearance_entry_theme.is_some(){
     r.text(198,h-bottom+18,b"SESSION ONLY",ink);
@@ -939,12 +965,14 @@ impl Manager{
      _=>{},
     }
    }
+   if let Some(studio)=self.studio{studio.render(&mut r,h,ink,rgb);}
    for (slot,&((left,bottom,width,rows),action,label,selected)) in self.launcher_choices().iter().enumerate(){
     if !self.launcher_choice_visible(action){continue;}
     let enabled=self.launcher_choice_enabled(action);
     let active=matches!(action,Theme(theme) if self.theme==theme)
         ||matches!(action,Setting(flag) if self.access&flag!=0)
-        ||matches!(action,WindowLayout)&&self.floating.is_some();
+        ||matches!(action,WindowLayout)&&self.floating.is_some()
+        ||matches!(action,LauncherAction::Studio(a) if self.studio.is_some_and(|studio|studio.selected(a)));
     let indexed=match action{
      LauncherAction::CommandSlot(i)=>self.command_palette().and_then(|p|p.item(i)),
      _=>None,
@@ -977,7 +1005,7 @@ impl Manager{
    let access_page=self.appearance_entry_theme.is_none()&&self.settings==Some(SettingsPage::Accessibility);
    if let Some(palette)=self.command_palette(){
     r.text(42,h-62,&palette.page_status(),ink);
-   }else if !access_page{r.text(42,h-65,hint,ink);}
+   }else if !access_page&&self.appearance_entry_theme.is_none(){r.text(42,h-65,hint,ink);}
   }
   if let Some(menu)=self.dock_quick{
    let p=dock_quick::panel(width,height);

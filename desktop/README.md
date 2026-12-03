@@ -125,3 +125,9 @@ Press **Enter** to preview a selected text file. A preview uses the existing
 read-only Files permissions; it does not edit, execute, or descend into
 directories. Press **V** again to return to the original Files view. Sorting,
 filtering, and selection do not change what is stored on disk.
+
+### Theme and Style Studio
+
+From **Apps → Appearance**, open **Theme Studio** by pointer or cycle to it with Tab or the arrow keys. Compare the real baseline and candidate swatches, navigate the palette list in either direction, pin or swap the comparison, and preview either side on the desktop. **Apply Theme** changes the session's live palette; dismissing an uncommitted preview leaves it unchanged. **Reset Pair** resets only the comparison and **Back** returns focus to Theme Studio in Appearance.
+
+Open **Style** in Theme Studio to preview focus accent, wallpaper direction or flat background, uniform title chrome, and a quiet dock. **Reset Style** clears the draft; **Cancel** discards it, and **Apply Style** keeps it for this session. Existing accessibility contrast and flat-wallpaper overrides retain priority. Neither Studio writes files or changes app clients.
