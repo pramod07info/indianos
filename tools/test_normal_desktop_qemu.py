@@ -170,6 +170,11 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 42, height - 168, 228
     elif field == "settings-title":
         x, y, count = 36, height - 281, 252
+    elif field.startswith("help-"):
+        offset, count = {"help-feedback": (245, 300), "help-front": (205, 264),
+                         "help-terminal": (185, 264), "help-window-layout": (165, 264),
+                         "help-pointer-access": (245, 264)}[field]
+        x, y = 42, height - offset
     elif field == "appearance-session":
         x, y, count = 198, height - 281, 144
     elif field in ("search-query", "search-files", "search-terminal"):
@@ -208,8 +213,9 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     white_ink = field in ("terminal", "dock-apps", "appearance-light", "appearance-dark",
                           "appearance-pearl", "appearance-aurora", "appearance-prism", "appearance-workgrid")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field in ("launcher-title", "appearance-title", "appearance-session", "desktop-active-app",
-                 "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "settings-title"):
+    if field.startswith("help-") or field in (
+            "launcher-title", "appearance-title", "appearance-session", "desktop-active-app",
+            "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "settings-title"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
     files_canvas = bytes((247, 250, 255))
     for row in range(14):
@@ -1368,6 +1374,36 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((115, height - 91))
     click((115, height - 163))  # Shortcut help.
     verify_text_pixels(shot("shortcuts"), "settings-title", "SHORTCUTS")
+    click((115, height - 180))  # Open the input practice topic.
+    practice = shot("help-practice")
+    verify_text_pixels(practice, "settings-title", "INPUT PRACTICE")
+    verify_text_pixels(practice, "help-feedback", "TRY KEYS AND TARGET BELOW")
+    focus = "desktop Apps keyboard focus advanced"
+    acknowledged_key(session, "tab", focus)  # Target.
+    acknowledged_key(session, "up", focus)   # Wraps to Back.
+    acknowledged_key(session, "down", focus) # Wraps back to the target.
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    click((115, height - 140))
+    verify_text_pixels(shot("help-complete"), "help-feedback", "PRACTICE COMPLETE")
+    click((115, height - 108))
+    verify_text_pixels(shot("help-reset"), "help-feedback", "TRY KEYS AND TARGET BELOW")
+    click((115, height - 78))  # Back to help topics.
+    click((115, height - 148))  # Live desktop diagnostics.
+    # Park the real pointer before testing glyphs: its vertical arm reaches
+    # into the layout text from the topic click position.
+    move_pointer(session, pointer, center)
+    pointer = center
+    overview = shot("help-status")
+    verify_text_pixels(overview, "settings-title", "DESKTOP STATUS")
+    verify_text_pixels(overview, "help-front", "TERMINAL ACTIVE")
+    verify_text_pixels(overview, "help-terminal", "TERMINAL VISIBLE")
+    verify_text_pixels(overview, "help-window-layout", "WINDOWS FLOATING")
+    click((115, height - 78))
+    click((115, height - 114))  # Live access preferences.
+    access_status = shot("help-access")
+    verify_text_pixels(access_status, "settings-title", "ACCESSIBILITY STATUS")
+    verify_text_pixels(access_status, "help-pointer-access", "LARGE POINTER OFF")
+    click((115, height - 78))
     click((115, height - 91))
     click((115, height - 127))  # Appearance opened from Settings.
     verify_text_pixels(shot("appearance"), "appearance-title", "APPEARANCE")
