@@ -23,7 +23,7 @@ const TERMINAL:&[(&[u8],A)]=&[
 ];
 const SETTINGS:&[(&[u8],A)]=&[
  (b"SETTINGS HOME",A::Settings),(b"ACCESSIBILITY",A::Access),
- (b"DISPLAY AND WINDOWS",A::Display),(b"KEYBOARD SHORTCUTS",A::Help),
+ (b"DISPLAY AND WINDOWS",A::Display),(b"GUIDED HELP",A::Help),
 ];
 pub(super) const TABS:[(&[u8],C);4]=[(b"APPS",C::Apps),(b"FILES",C::Files),(b"TERM",C::Terminal),(b"SET",C::Settings)];
 impl Category {
