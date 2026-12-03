@@ -1,0 +1,114 @@
+use super::*;
+fn manager()->Manager{
+ let mut bytes=[0u8;64];
+ bytes[..4].copy_from_slice(b"IWM1");
+ bytes[4..8].copy_from_slice(&1u32.to_le_bytes());
+ bytes[8..10].copy_from_slice(&800u16.to_le_bytes());
+ bytes[10..12].copy_from_slice(&600u16.to_le_bytes());
+ bytes[12]=1;
+ for (at,x,y) in [(16,45u16,75u16),(32,360,260)]{
+  for (i,v) in [(0,x),(2,y),(4,320),(6,240)]{bytes[at+i..at+i+2].copy_from_slice(&v.to_le_bytes());}
+  bytes[at+8]=1;
+ }
+ bytes[48..50].copy_from_slice(&400u16.to_le_bytes());
+ bytes[50..52].copy_from_slice(&300u16.to_le_bytes());
+ Manager::new(&bytes).unwrap()
+}
+fn type_bytes(m:&mut Manager,q:&[u8]){
+ for &b in q{m.control(&[b'Q',b]).unwrap();}
+}
+fn click(m:&mut Manager,x:u16,y:u16){
+ for buttons in [1,0]{
+  m.control(&[b'M',x as u8,(x>>8) as u8,y as u8,(y>>8) as u8,buttons]).unwrap();
+ }
+}
+fn app_search(m:&mut Manager){
+ m.control(b"Ka").unwrap();m.control(b"Ks").unwrap();
+}
+
+#[test]
+fn palette_ranks_exact_titles_and_combined_keywords_and_bounds_pages(){
+ let mut p=ActionPalette::new();
+ assert_eq!(p.count(),7);
+ assert_eq!(p.item(0).unwrap().target,CommandTarget::Files);
+ assert!(p.item(4).is_none());
+ assert_eq!(&p.page_status(),b"7 RESULTS  1/2 ");
+ assert!(!p.move_page(false));
+ assert!(p.move_page(true));
+ assert_eq!(&p.page_status(),b"7 RESULTS  2/2 ");
+ assert_eq!(p.item(0).unwrap().target,CommandTarget::Accessibility);
+ assert!(!p.move_page(true));
+ for &b in b"view contrast"{p.key(b);}
+ assert_eq!(&p.page_status(),b"1 RESULTS  1/1 ");
+ assert_eq!(p.single().unwrap().target,CommandTarget::Accessibility);
+ p.key(0);
+ for &b in b"open term"{p.key(b);}
+ assert_eq!(p.single().unwrap().target,CommandTarget::Terminal);
+ for _ in 0..32{p.key(b'x');}
+ assert_eq!(p.query().len(),16);
+ assert_eq!(p.count(),0);
+ assert_eq!(&p.page_status(),b"0 RESULTS  0/0 ");
+ p.key(8);
+ assert_eq!(p.query().len(),15);
+}
+
+#[test]
+fn command_palette_preserves_app_query_on_back_and_safe_clear(){
+ let mut m=manager();
+ app_search(&mut m);
+ type_bytes(&mut m,b"fi");
+ click(&mut m,260,360); // Command entry in the app search title.
+ assert_eq!(m.command_palette().unwrap().count(),7);
+ type_bytes(&mut m,b"q");
+ assert_eq!(m.command_palette().unwrap().count(),0);
+ click(&mut m,230,327); // Clear command filter, not the saved app query.
+ assert_eq!(m.command_palette().unwrap().count(),7);
+ click(&mut m,100,327); // Back to app search.
+ assert!(m.command_palette().is_none());
+ assert_eq!(m.app_search.as_ref().unwrap().query(),b"FI");
+ m.control(b"K\n").unwrap();
+ assert_eq!(m.launcher_mode(),0);
+ assert_eq!(m.front(),1);
+}
+
+#[test]
+fn typed_mode_unique_keyboard_action_and_disabled_choices_do_not_activate_an_app(){
+ let mut m=manager();
+ app_search(&mut m);
+ type_bytes(&mut m,b"commands");
+ m.control(b"K\n").unwrap();
+ assert_eq!(m.command_palette().unwrap().count(),7);
+ m.control(b"K\n").unwrap(); // Ambiguous, no selection.
+ assert_eq!(m.front(),1);
+ assert_eq!(m.launcher_mode(),2);
+ click(&mut m,240,520); // Next page.
+ assert_eq!(m.command_palette().unwrap().item(0).unwrap().target,CommandTarget::Accessibility);
+ type_bytes(&mut m,b"layout");
+ assert_eq!(m.command_palette().unwrap().single().unwrap().target,CommandTarget::Display);
+ m.control(b"K\n").unwrap();
+ assert_eq!(m.launcher_mode(),4);
+ assert_eq!(m.front(),1);
+ assert!(m.settings==Some(SettingsPage::Display));
+}
+
+#[test]
+fn command_click_uses_existing_terminal_restore_and_loss_forgets_modal_input(){
+ let mut m=manager();
+ m.control(b"K2").unwrap();m.control(b"Km").unwrap(); // Minimize Terminal.
+ app_search(&mut m);
+ click(&mut m,260,360);
+ type_bytes(&mut m,b"console");
+ click(&mut m,100,390);
+ assert_eq!(m.front(),2);
+ assert_eq!(m.launcher_mode(),0);
+ assert_eq!(m.wire()[40],1);
+ app_search(&mut m);
+ type_bytes(&mut m,b"commands");
+ m.control(b"K\n").unwrap();
+ type_bytes(&mut m,b"layout");
+ m.control(&[b'Q',0]).unwrap();
+ assert_eq!(m.launcher_mode(),2);
+ assert!(m.command_palette().is_none());
+ assert!(m.app_search.as_ref().unwrap().query().is_empty());
+ assert_eq!(m.front(),2);
+}

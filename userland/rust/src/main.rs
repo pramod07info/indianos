@@ -19,8 +19,14 @@ mod bootstrap;
 mod shell;
 #[cfg(any(any(feature="r031-files-shell",feature="desktop-init"),any(feature="r031-files-terminal",feature="desktop-terminal")))]
 mod terminal_line;
-#[cfg(any(feature="r031-files-shell",feature="desktop-init",feature="r031-files-terminal",feature="desktop-terminal"))]
+#[cfg(any(feature="r031-files-shell",feature="desktop-init",feature="r031-files-terminal",feature="desktop-terminal",feature="desktop-files"))]
 mod terminal_fs;
+#[cfg(feature="desktop-files")]
+mod files_browser;
+#[cfg(feature="desktop-files")]
+mod files_browser_view;
+#[cfg(feature="desktop-files")]
+mod files_browser_runtime;
 #[cfg(feature="desktop-init")]
 mod terminal_broker;
 #[cfg(feature="desktop-compositor")]
@@ -1087,6 +1093,15 @@ fn terminal_receive(sender:u32,out:&mut[u8;72])->usize{
     }
 }
 #[cfg(feature="desktop-init")]
+fn desktop_files_browser(key:u8,front:u32)->bool{
+    suite_send(2,&[b'V',key]);
+    let mut reply=[0u8;72];
+    let n=terminal_receive(2,&mut reply);
+    let open=match &reply[8..8+n]{b"VIEWOPEN"=>true,b"VIEWCLOSED"=>false,_=>exit(216)};
+    if desktop_present(front)!=0{exit(216);}
+    open
+}
+#[cfg(feature="desktop-init")]
 fn desktop_child_kind(name:&terminal_fs::Name)->Option<u8>{
     let mut data=[0u8;256];let n=vfs_call(8,b"/shared",b"",&mut data,0);
     if n>64{return None;}
@@ -1266,8 +1281,12 @@ fn terminal_edit_call(path:&[u8],ticket:u64,offset:u64,input:&[u8])->u64{
 }
 #[cfg(any(feature="r031-files-terminal",feature="desktop-terminal"))]
 fn terminal_service(){
-    use terminal_line::{Action,Line};
-    let mut line=Line::new();let mut editing=false;
+    use terminal_line::Action;
+    #[cfg(feature="desktop-terminal")]
+    let mut line=terminal_line::DeskEditor::new();
+    #[cfg(not(feature="desktop-terminal"))]
+    let mut line=terminal_line::Line::new();
+    let mut editing=false;
     #[cfg(feature="desktop-terminal")]
     let mut admission_probed=false;
     let mut response=[0u8;72];
@@ -1299,6 +1318,9 @@ fn terminal_service(){
                     },
                     Action::Leave=>{
                         editing=false;terminal_field(b"TERMINAL READY");suite_send(1,b"C");
+                    },
+                    Action::Local(reply)=>{
+                        terminal_field(reply.bytes());suite_send(1,b"A");
                     },
                     Action::Invalid=>{
                         terminal_field(b"INVALID COMMAND");suite_send(1,b"A");
@@ -1863,6 +1885,8 @@ fn r031_shell()->!{
     #[cfg(feature="desktop-init")]
     let mut launcher_mode=0u8;
     #[cfg(feature="desktop-init")]
+    let mut files_browser_open=false;
+    #[cfg(feature="desktop-init")]
     let mut session_input_guard=false;
     let mut saw_pointer=false;
     let mut count=0u32;
@@ -1921,6 +1945,9 @@ fn r031_shell()->!{
             }
             // Integrity loss invalidates a suspended editor too, without
             // granting it focus or forwarding any remaining key suffix.
+            if files_browser_open{
+                files_browser_open=desktop_files_browser(0,front);
+            }
             if terminal_edit{
                 terminal_edit=terminal_exchange(0,false);
                 if desktop_present(front)!=0{exit(216);}
@@ -2015,6 +2042,33 @@ fn r031_shell()->!{
             continue;
         }
         #[cfg(feature="desktop-init")]
+        if session_input_guard&&!session_power_confirmed{
+            // A held power shortcut from the closed panel cannot escape to
+            // the legacy UI. A subsequent ordinary key restores that path.
+            if matches!(byte[0],b'q'|b'R'|b'S'){
+                write(b"desktop Session trailing power key ignored");
+                continue;
+            }
+            if byte[0]!=b'a'{session_input_guard=false;}
+        }
+        #[cfg(feature="desktop-init")]
+        if !session_power_confirmed&&!launcher&&front==1&&(files_browser_open||byte[0]==b'v'){
+            // The Files pane receives only input from the foreground native shell.
+            // Filter keystrokes never reach shutdown, Terminal, or lease shortcuts.
+            let key=byte[0];
+            if !key.is_ascii_alphanumeric()&&!matches!(key,b'\t'|b'\n'|8|127|0x0e|0x10|b'.'|b'_'|b'-'){
+                continue;
+            }
+            let was_open=files_browser_open;
+            files_browser_open=desktop_files_browser(key,front);
+            write(match (was_open,files_browser_open){
+                (false,true)=>b"desktop Files browser opened".as_slice(),
+                (true,false)=>b"desktop Files browser closed".as_slice(),
+                _=>b"desktop Files browser action acknowledged".as_slice(),
+            });
+            continue;
+        }
+        #[cfg(feature="desktop-init")]
         if terminal_edit&&front!=2{
             write(b"desktop Terminal editor suspended outside keyboard focus");
         }
@@ -2027,16 +2081,6 @@ fn r031_shell()->!{
             if desktop_present(2)!=0{exit(216);}
             write(b"R051 Terminal physical input acknowledged");
             continue;
-        }
-        #[cfg(feature="desktop-init")]
-        if session_input_guard&&!session_power_confirmed{
-            // A held power shortcut from the closed panel cannot escape to
-            // the legacy UI. A subsequent ordinary key restores that path.
-            if matches!(byte[0],b'q'|b'R'|b'S'){
-                write(b"desktop Session trailing power key ignored");
-                continue;
-            }
-            if byte[0]!=b'a'{session_input_guard=false;}
         }
         match byte[0]{
             #[cfg(feature="desktop-init")]
@@ -2208,6 +2252,8 @@ fn r031_files()->!{
     suite_receive(1,b"EXIT");
     #[cfg(any(feature="r031-files-app",feature="desktop-files"))]
     {
+        #[cfg(feature="desktop-files")]
+        let mut browse=files_browser_runtime::Pane::new();
         loop {
             let mut response=[0u8;72];
             let n=call(35,response.as_mut_ptr() as u64,32);
@@ -2226,7 +2272,18 @@ fn r031_files()->!{
                         suite_send(1,b"LEASELOST");continue;
                     }
                     files_gui_refresh();
+                    #[cfg(feature="desktop-files")]
+                    if browse.active{
+                        browse.refresh();
+                        if !browse.publish(){exit(91);}
+                    }
                     suite_send(1,b"UPDATED");
+                }
+                #[cfg(feature="desktop-files")]
+                [b'V',key]=>{
+                    browse.key(*key);
+                    if !browse.publish(){exit(91);}
+                    suite_send(1,if browse.active{b"VIEWOPEN"}else{b"VIEWCLOSED"});
                 }
                 #[cfg(feature="desktop-files")]
                 b"HOLD"=>{
