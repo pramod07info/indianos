@@ -1138,7 +1138,9 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
 
     # Start an editor, then open Search by pointer while the editor is pending.
     session.drain_serial(0.1)  # Release the preceding physical Enter before resending it.
-    acknowledged_key(session, "ret")
+    first_edit_at = acknowledged_key(session, "ret")
+    # This scenario is the first editor activation on the initial desktop boot.
+    verify_editor_authority(bytes(session.output), first_edit_at)
     acknowledged_key(session, "c")
     dock, header, files = (60, height - 25), (280, height - 200), (100, height - 126)
     move_pointer(session, center, dock)
@@ -1246,7 +1248,8 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
         frame = physical_key(session, "2", "R031.1 user switched to Terminal app",
                              folder, index, 8, frame, False)
         editing_at = acknowledged_key(session, "ret")
-        verify_editor_authority(bytes(session.output), editing_at)
+        if index != 0:  # Initial boot already verified its first edit during Apps Search.
+            verify_editor_authority(bytes(session.output), editing_at)
         editing = session.shot(folder / f"desktop-{index}-editor.ppm")
         changed(frame, editing, "normal Terminal activation")
         pointer_focus_acceptance(session, folder, index, editing)
