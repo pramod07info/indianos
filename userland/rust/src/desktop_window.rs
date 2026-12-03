@@ -61,7 +61,10 @@ const SETTINGS_DOCK: LauncherRect = (412, DOCK_TOP, 110, DOCK_HEIGHT);
 const SETTINGS_PANEL: LauncherRect = (20, 299, 340, 257);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum SettingsPage { Home, Accessibility, Display, Shortcuts }
+enum SettingsPage { Home, Accessibility, Display, Shortcuts, Guide(help::Page) }
+
+#[path="desktop_shortcuts_help.rs"]
+mod help;
 #[derive(Clone,Copy,PartialEq,Eq)]
 enum ShellTheme{CrystalLight,CrystalDark,MinimalPearl,AuroraNature,PrismNight,WorkgridFocus}
 use self::ShellTheme::{CrystalLight,CrystalDark,MinimalPearl,AuroraNature,PrismNight,WorkgridFocus};
@@ -112,7 +115,7 @@ impl ShellTheme{
 
 #[derive(Clone,Copy)]
 enum LauncherAction{Focus(u8),Appearance,Theme(ShellTheme),Back,Revert,Reset,SearchBack,SearchClear,Settings(SettingsPage),SettingsBack,SettingsClose,
- Setting(u8),ResetAccess,WindowLayout,CenterWindow,ShowTerminal}
+ Setting(u8),ResetAccess,WindowLayout,CenterWindow,ShowTerminal,Help(help::Action)}
 use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert,Reset,SearchBack,SearchClear};
 
 type LauncherChoice = (LauncherRect, LauncherAction, &'static [u8], &'static [u8]);
@@ -163,11 +166,7 @@ const SETTINGS_DISPLAY: [LauncherChoice;4] = [
  ((32,141,316,32),ShowTerminal,b"SHOW TERMINAL",b""),
  ((32,104,316,32),SettingsBack,b"BACK TO SETTINGS",b""),
 ];
-const SETTINGS_BACK: [LauncherChoice;1] = [
- ((32,104,316,32),SettingsBack,b"BACK TO SETTINGS",b""),
-];
-
-const SEARCH_VIEW: [LauncherChoice;4] = [
+ const SEARCH_VIEW: [LauncherChoice;4] = [
  ((32, 214, 153, 32), SearchBack, b"BACK", b""),
  ((195, 214, 153, 32), SearchClear, b"CLEAR", b""),
  ((32, 141, 316, 32), Focus(1), b"FILE MANAGER", b""),
@@ -383,7 +382,8 @@ impl Manager{
    Some(SettingsPage::Home)=>&SETTINGS_HOME,
    Some(SettingsPage::Accessibility)=>&SETTINGS_ACCESS,
    Some(SettingsPage::Display)=>&SETTINGS_DISPLAY,
-   Some(SettingsPage::Shortcuts)=>&SETTINGS_BACK,
+   Some(SettingsPage::Shortcuts)=>&help::TOPICS,
+   Some(SettingsPage::Guide(page))=>help::choices(page),
    None=>&APPS_VIEW,
   }}
  }
@@ -433,6 +433,25 @@ impl Manager{
    SearchBack=>{self.app_search=None;self.launcher_focus=None;},
    SearchClear=>{self.app_search=Some(AppSearch::default());self.launcher_focus=None;},
    Settings(page)=>{self.settings=Some(page);self.launcher_focus=None;},
+   LauncherAction::Help(action)=>match action{
+    help::Action::Open(page)=>{
+     self.settings=Some(SettingsPage::Guide(page));
+     self.launcher_focus=None;
+    },
+    help::Action::Home=>{
+     self.launcher_focus=self.settings.and_then(|state|match state{
+      SettingsPage::Guide(page)=>Some(help::topic_index(page)),_=>None,
+     });
+     self.settings=Some(SettingsPage::Shortcuts);
+    },
+    help::Action::Apps=>self.set_launcher(true),
+    help::Action::Search=>{self.set_launcher(true);self.start_app_search();},
+    help::Action::Target=>{},
+    help::Action::Restart=>{
+     self.settings=Some(SettingsPage::Guide(help::Page::Practice(0)));
+     self.launcher_focus=Some(0);
+    },
+   },
    SettingsBack=>{
     self.launcher_focus=match self.settings{
      Some(SettingsPage::Accessibility)=>Some(0),Some(SettingsPage::Display)=>Some(1),
@@ -461,6 +480,15 @@ impl Manager{
    },
   }
  }
+ fn note_help_input(&mut self,flags:u8){
+  if let Some(SettingsPage::Guide(help::Page::Practice(current)))=self.settings{
+   self.settings=Some(SettingsPage::Guide(help::Page::Practice(current|flags)));
+  }
+ }
+ fn help_activation_target(&self,slot:usize)->bool{
+  matches!(self.launcher_choices().get(slot),
+           Some((_,LauncherAction::Help(help::Action::Target),_,_)))
+ }
  pub fn control(&mut self,request:&[u8])->Option<u8>{
   let mut next=self.clone();
   match request{
@@ -478,10 +506,15 @@ impl Manager{
     b's' if next.launcher_mode()==1=>next.start_app_search(),
     b'g' if next.launcher_mode()==1=>next.open_settings(),
     // Set-1 extended Down/Up arrive as the existing 0x0e/0x10 controls.
-    b'\t'|0x0e|0x10 if next.frame.launcher=>next.advance_launcher_focus(*key==0x10),
+    b'\t'|0x0e|0x10 if next.frame.launcher=>{
+     next.note_help_input(help::keyboard_bit(*key));
+     next.advance_launcher_focus(*key==0x10);
+    },
     b'\n' if next.frame.launcher=>{
-     if let Some(choice)=next.launcher_focus{next.activate_launcher_choice(choice);}
-     else{next.activate_only_search_match();}
+     if let Some(choice)=next.launcher_focus{
+      if next.help_activation_target(choice){next.note_help_input(help::ENTER);}
+      next.activate_launcher_choice(choice);
+     }else{next.activate_only_search_match();}
     },
     b't' if next.frame.launcher=>{
      next.theme=if next.theme==CrystalLight{CrystalDark}else{CrystalLight};
@@ -497,6 +530,10 @@ impl Manager{
    [b'M',xl,xh,yl,yh,buttons]=>{
     let x=u16::from_le_bytes([*xl,*xh]);let y=u16::from_le_bytes([*yl,*yh]);
     if x>=next.frame.width||y>=next.frame.height||buttons&!3!=0{return None;}
+    if (x,y)!=(next.frame.pointer_x,next.frame.pointer_y)&&
+       launcher_hit(SETTINGS_PANEL,x,y,next.frame.height){
+     next.note_help_input(help::MOVE);
+    }
     let down=buttons&1!=0;next.frame.pointer_x=x;next.frame.pointer_y=y;
     if next.recovery_release{next.drag=None;if !down{next.recovery_release=false;}}
     if down&&!next.down&&!next.recovery_release{
@@ -519,6 +556,7 @@ impl Manager{
        next.launcher_focus=None;
        if let Some(slot)=next.launcher_choices().iter()
          .position(|&(rect,action,_,_)|next.launcher_choice_visible(action)&&launcher_hit(rect,x,y,next.frame.height)){
+        if next.help_activation_target(slot){next.note_help_input(help::CLICK);}
         next.activate_launcher_choice(slot);
        }
        // Empty launcher space never passes a press to an underlying window.
@@ -692,7 +730,8 @@ impl Manager{
     2=>b"APP SEARCH",3=>b"APPEARANCE",
     4=>if self.appearance_entry_theme.is_some(){b"APPEARANCE"}else{match self.settings{
      Some(SettingsPage::Accessibility)=>b"ACCESSIBILITY",Some(SettingsPage::Display)=>b"DISPLAY AND WINDOWS",
-     Some(SettingsPage::Shortcuts)=>b"SHORTCUTS",_=>b"SETTINGS",
+     Some(SettingsPage::Shortcuts)=>b"SHORTCUTS",
+     Some(SettingsPage::Guide(page))=>help::heading(page),_=>b"SETTINGS",
     }},
     _=>b"APPLICATIONS",
    };
@@ -726,11 +765,9 @@ impl Manager{
       r.text(42,h-225,theme,ink);
      },
      Some(SettingsPage::Shortcuts)=>{
-      for (offset,label) in [(240,b"A  OPEN OR CLOSE APPS".as_slice()),(212,b"G  SETTINGS FROM APPS"),
-       (184,b"S  SEARCH FROM APPS"),(156,b"1  FILES   2  TERMINAL"),(128,b"TAB ARROWS ENTER")]{
-       r.text(42,h-offset,label,ink);
-      }
+      r.text(42,h-249,b"A CLOSES THIS PANEL",ink);
      },
+     Some(SettingsPage::Guide(page))=>help::draw(&mut r,h,self,page,ink),
      _=>{},
     }
    }
