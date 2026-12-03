@@ -1452,7 +1452,7 @@ fn desktop_pointer_ack(pointer:u64){
 #[cfg(feature="desktop-init")]
 static mut DESKTOP_REQUEST_SEQUENCE:u64=0;
 #[cfg(feature="desktop-init")]
-fn desktop_control(request:&[u8])->(u32,bool){
+fn desktop_control(request:&[u8])->(u32,u8){
     if request.len()>6{exit(246);}
     let sequence=unsafe{
         let Some(next)=DESKTOP_REQUEST_SEQUENCE.checked_add(1)else{exit(246);};
@@ -1465,15 +1465,15 @@ fn desktop_control(request:&[u8])->(u32,bool){
         let mut reply=[0u8;72];let n=desktop_receive(4,&mut reply);let message=&reply[8..8+n];
         if n==20&&&message[..10]==b"COMPOSITOR"{
             let committed=u64::from_le_bytes(message[10..18].try_into().unwrap());
-            if committed>sequence||!matches!(message[18],1|2)||message[19]>1||replayed{exit(246);}
+            if committed>sequence||!matches!(message[18],1|2)||message[19]>3||replayed{exit(246);}
             replayed=true;
-            if committed==sequence{return (message[18] as u32,message[19]==1);}
+            if committed==sequence{return (message[18] as u32,message[19]);}
             if committed.checked_add(1)!=Some(sequence){exit(246);}
             suite_send(4,&command[..9+request.len()]);continue;
         }
-        if n!=11||message[0]!=b'A'||!matches!(message[9],1|2)||message[10]>1{exit(246);}
+        if n!=11||message[0]!=b'A'||!matches!(message[9],1|2)||message[10]>3{exit(246);}
         let acknowledged=u64::from_le_bytes(message[1..9].try_into().unwrap());
-        if acknowledged==sequence{return (message[9] as u32,message[10]==1);}
+        if acknowledged==sequence{return (message[9] as u32,message[10]);}
         if acknowledged>sequence{exit(246);}
     }
     exit(246)
@@ -1748,7 +1748,7 @@ fn desktop_compositor()->!{
         ready=true;
         let mut hello=[0u8;20];hello[..10].copy_from_slice(b"COMPOSITOR");
         hello[10..18].copy_from_slice(&sequence.to_le_bytes());hello[18]=manager.front();
-        hello[19]=u8::from(manager.launcher_open());suite_send(1,&hello);
+        hello[19]=manager.launcher_mode();suite_send(1,&hello);
     }else{suite_send(1,b"COMPOSITOR");}
     let mut order=desktop_window::FrameOrder::new(sequence);
     loop{
@@ -1774,7 +1774,7 @@ fn desktop_compositor()->!{
             if !ready{if call(38,2,epoch)!=0{exit(251);}ready=true;}
         }
         let mut ack=[0u8;11];ack[0]=b'A';ack[1..9].copy_from_slice(&next.to_le_bytes());ack[9]=manager.front();
-        ack[10]=u8::from(manager.launcher_open());
+        ack[10]=manager.launcher_mode();
         suite_send(1,&ack);
     }
 }
@@ -1860,6 +1860,8 @@ fn r031_shell()->!{
     write(b"R031.1 AUTOMATIC DESKTOP READY: PID1 shell PID2 Files PID3 Terminal");
     let mut front=1u32;
     let mut launcher=false;
+    #[cfg(feature="desktop-init")]
+    let mut launcher_mode=0u8;
     let mut saw_pointer=false;
     let mut count=0u32;
     #[cfg(any(feature="r031-files-shell",feature="desktop-init"))]
@@ -1875,8 +1877,9 @@ fn r031_shell()->!{
             let previous=front;
             // Track the compositor's committed state, including mouse-driven
             // launcher dismissal. A local keyboard-only toggle goes stale.
-            (front,launcher)=desktop_control(&[b'M',pointer as u8,(pointer>>8) as u8,
+            (front,launcher_mode)=desktop_control(&[b'M',pointer as u8,(pointer>>8) as u8,
                 (pointer>>16) as u8,(pointer>>24) as u8,(pointer>>32) as u8]);
+            launcher=launcher_mode!=0;
             desktop_pointer_ack(pointer);
             if front!=previous{
                 write(if front==1{b"desktop physical focus: Files"}
@@ -1904,6 +1907,10 @@ fn r031_shell()->!{
         }
         #[cfg(feature="desktop-init")]
         if byte[0]==0{
+            if launcher_mode==2{
+                (front,launcher_mode)=desktop_control(&[b'Q',0]);
+                launcher=launcher_mode!=0;
+            }
             // Integrity loss invalidates a suspended editor too, without
             // granting it focus or forwarding any remaining key suffix.
             if terminal_edit{
@@ -1915,9 +1922,28 @@ fn r031_shell()->!{
         }
         #[cfg(feature="desktop-init")]
         if launcher&&matches!(byte[0],b'\t'|b'\n'|0x0e|0x10){
-            (front,launcher)=desktop_control(&[b'K',byte[0]]);
+            (front,launcher_mode)=desktop_control(&[b'K',byte[0]]);
+            launcher=launcher_mode!=0;
             write(if byte[0]==b'\n'{b"desktop Apps keyboard selection acknowledged"}
                   else{b"desktop Apps keyboard focus advanced"});
+            continue;
+        }
+        #[cfg(feature="desktop-init")]
+        if launcher_mode==1&&byte[0]==b's'{
+            (front,launcher_mode)=desktop_control(b"Ks");
+            launcher=launcher_mode!=0;
+            write(b"desktop Apps search opened");
+            continue;
+        }
+        #[cfg(feature="desktop-init")]
+        if launcher_mode==2{
+            // A modal search owns its physical input. In particular Q, R, S
+            // and printable text never reach power shortcuts or Terminal.
+            if byte[0].is_ascii_alphanumeric()||matches!(byte[0],b' '|8|127){
+                (front,launcher_mode)=desktop_control(&[b'Q',byte[0]]);
+                launcher=launcher_mode!=0;
+                write(b"desktop Apps search query acknowledged");
+            }
             continue;
         }
         #[cfg(feature="desktop-init")]
@@ -1955,7 +1981,7 @@ fn r031_shell()->!{
             }
             b'a'=>{
                 #[cfg(feature="desktop-init")]
-                { (front,launcher)=desktop_control(b"Ka"); }
+                { (front,launcher_mode)=desktop_control(b"Ka"); launcher=launcher_mode!=0; }
                 #[cfg(not(feature="desktop-init"))]
                 {
                     if desktop_key(b'a')!=0{exit(176);}

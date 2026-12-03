@@ -16,8 +16,7 @@ and [desktop design](../docs/DESKTOP.md).
 The native Desktop uses a light, crystal-inspired first-party palette in the
 existing ring-3 compositor: pearl chrome, a lavender background wash and a
 clear focus accent. The Terminal stays dark for legibility. Panels are opaque;
-this preview does not add compositor blur, new window controls, a theme picker,
-or saved preferences. Theme Gallery and Theme Creator remain tracked by #582
+The desktop does not yet offer compositor blur or saved preferences. Theme Gallery and Theme Creator remain tracked by #582
 and #583. The normal Desktop QEMU run saves `desktop-0-initial.ppm` and verifies
 the header, divider and dock colors from that running build. Files draws its
 live directory, note and lock state in dark ink on an uncluttered pale canvas;
@@ -42,6 +41,13 @@ is a step toward #582, not a Settings gallery or a saved theme preference.
 The normal QEMU scenario records actual dark and restored-light frames.
 Click **File Manager** or **Terminal** in Apps to focus it and close the
 launcher. Selecting Terminal there also restores its minimized window.
+With Apps open, click **S Search** or press **S** to filter the installed
+Files and Terminal entries. Type part of a title, press **Backspace** to
+correct the query, or choose **Clear** to show both entries again. Use
+**Back** to return to Apps, click a result, or press **Enter** on a result
+(or when exactly one match remains). Search input stays in Search, even
+if Terminal has an unfinished command.
+
 With Apps open, **Tab** or **Down** moves forward through the current screen,
 and **Up** moves backward. Both directions wrap around. A two-tone
 amber and dark marker shows keyboard focus independently of the selected theme. **Enter**
@@ -64,3 +70,16 @@ the keyboard shortcut for opening Apps.
 Click **−** on the Terminal title bar to minimize it without closing it.
 The dock restores the existing window and its content; **M** still works
 as a keyboard shortcut.
+
+## Desktop workspace
+
+The top bar shows the actual framebuffer resolution and focused app. The
+pointer uses both a dark edge and a light edge for visibility over either
+kind of surface.
+
+On a desktop at least 720 pixels wide, click the two-pane icon in either
+window title to show Files and Terminal side by side. Click it again to
+restore the original positions, focus, and visibility for the session.
+If the compositor restarts while tiled, the tiles stay visible; the
+restore control uses a safe inset layout rather than claiming to recover
+a lost snapshot.

@@ -1,11 +1,46 @@
 //! Window policy owned by the isolated ring-3 compositor, never by an app.
 #[path="../../../rust/kernel_core/src/gui_protocol.rs"]
 mod wire;
-use wire::DesktopFrame;
+use wire::{DesktopFrame,WindowFrame};
 
 const TITLE_ACTION_RIGHT: i32 = 30;
 const TITLE_ACTION_TOP: i32 = 8;
 const TITLE_ACTION_SIZE: i32 = 18;
+const TERMINAL_TILE_RIGHT: i32 = 54;
+const TILE_MIN_WIDTH: u16 = 720;
+const TILE_GAP: u16 = 12;
+
+fn title_action(window:WindowFrame,right:i32)->(i32,i32){
+ (i32::from(window.x)+i32::from(window.width)-right,i32::from(window.y)+TITLE_ACTION_TOP)
+}
+
+fn title_action_hit(window:WindowFrame,right:i32,x:u16,y:u16)->bool{
+ let (left,top)=title_action(window,right);
+ (left..left+TITLE_ACTION_SIZE).contains(&i32::from(x))&&
+ (top..top+TITLE_ACTION_SIZE).contains(&i32::from(y))
+}
+
+fn tile_action_right(slot:usize)->i32{
+ if slot==0{TITLE_ACTION_RIGHT}else{TERMINAL_TILE_RIGHT}
+}
+
+fn tile_layout(width:u16,height:u16)->Option<[WindowFrame;2]>{
+ if width<TILE_MIN_WIDTH||height<480{return None;}
+ let available=width-3*TILE_GAP;
+ let left=available/2;
+ let y=48+TILE_GAP;
+ let window_height=height-y-42-TILE_GAP;
+ Some([
+  WindowFrame{x:TILE_GAP,y,width:left,height:window_height,minimized:false},
+  WindowFrame{x:2*TILE_GAP+left,y,width:available-left,height:window_height,minimized:false},
+ ])
+}
+
+#[derive(Clone,Copy)]
+struct LayoutSnapshot{
+ windows:[WindowFrame;2],
+ front:u8,
+}
 
 const DOCK_TOP: i32 = 34;
 const DOCK_HEIGHT: i32 = 25;
@@ -16,6 +51,8 @@ const DOCK_APPS: [(i32, i32, &[u8]); 2] = [(120, 122, b"1 FILES"), (252, 150, b"
 type LauncherRect = (i32, i32, i32, i32);
 const LAUNCHER_PANEL: LauncherRect = (20, 225, 340, 183);
 const APPEARANCE_PANEL: LauncherRect = (20, 299, 340, 257);
+const SEARCH_PANEL: LauncherRect = (20, 262, 340, 220);
+const SEARCH_ENTRY: LauncherRect = (226, 214, 122, 27);
 #[derive(Clone,Copy,PartialEq,Eq)]
 enum ShellTheme{CrystalLight,CrystalDark,MinimalPearl,AuroraNature,PrismNight,WorkgridFocus}
 use self::ShellTheme::{CrystalLight,CrystalDark,MinimalPearl,AuroraNature,PrismNight,WorkgridFocus};
@@ -65,8 +102,8 @@ impl ShellTheme{
 
 
 #[derive(Clone,Copy)]
-enum LauncherAction{Focus(u8),Appearance,Theme(ShellTheme),Back,Revert,Reset}
-use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert,Reset};
+enum LauncherAction{Focus(u8),Appearance,Theme(ShellTheme),Back,Revert,Reset,SearchBack,SearchClear}
+use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert,Reset,SearchBack,SearchClear};
 
 type LauncherChoice = (LauncherRect, LauncherAction, &'static [u8], &'static [u8]);
 const APPS_VIEW: [LauncherChoice;3] = [
@@ -88,10 +125,60 @@ const APPEARANCE_VIEW: [LauncherChoice;9] = [
  ((195, 104, 153, 32), Theme(CrystalDark), b"DARK", b"DARK ON"),
 ];
 
+const SEARCH_VIEW: [LauncherChoice;4] = [
+ ((32, 214, 153, 32), SearchBack, b"BACK", b""),
+ ((195, 214, 153, 32), SearchClear, b"CLEAR", b""),
+ ((32, 141, 316, 32), Focus(1), b"FILE MANAGER", b""),
+ ((32, 104, 316, 32), Focus(2), b"TERMINAL", b""),
+];
+
+const SEARCH_CAPACITY:usize=16;
+#[derive(Clone, Default)]
+struct AppSearch { bytes:[u8;SEARCH_CAPACITY], len:usize }
+impl AppSearch{
+ fn key(&mut self,key:u8){
+  match key{
+   0=>*self=Self::default(),
+   8|127 if self.len>0=>{self.len-=1;self.bytes[self.len]=0;},
+   k if self.len<SEARCH_CAPACITY && (k.is_ascii_alphanumeric()||k==b' ')=>{
+    self.bytes[self.len]=k.to_ascii_uppercase();self.len+=1;
+   },
+   _=>{},
+  }
+ }
+ fn query(&self)->&[u8]{&self.bytes[..self.len]}
+ fn matches(&self,title:&[u8])->bool{
+  self.len==0||title.windows(self.len).any(|part|part==self.query())
+ }
+ fn shows(&self,app:u8)->bool{
+  match app{1=>self.matches(b"FILE MANAGER")||self.matches(b"FILES"),
+            2=>self.matches(b"TERMINAL"), _=>false}
+ }
+}
+
 fn launcher_hit(rect:LauncherRect,x:u16,y:u16,height:u16)->bool{
  let (left,bottom,width,rows)=rect;
  let top=i32::from(height)-bottom;
  (left..left+width).contains(&i32::from(x))&&(top..top+rows).contains(&i32::from(y))
+}
+
+// Bounded decimal output for the actual framebuffer dimensions, with no allocation.
+fn bare_decimal(mut value:u16,out:&mut [u8])->usize{
+ let mut reversed=[0u8;5];let mut n=0;
+ loop{
+  reversed[n]=b'0'+(value%10) as u8;n+=1;value/=10;
+  if value==0{break;}
+ }
+ for i in 0..n{out[i]=reversed[n-i-1];}
+ n
+}
+
+fn resolution_label(width:u16,height:u16)->([u8;13],usize){
+ let mut label=[b' ';13];
+ let mut n=bare_decimal(width,&mut label);
+ label[n+1]=b'X';n+=3;
+ n+=bare_decimal(height,&mut label[n..]);
+ (label,n)
 }
 
 enum DockAction { Launcher, Focus(u8) }
@@ -106,15 +193,33 @@ fn dock_action(x: u16, y: u16, height: u16) -> Option<DockAction> {
   .map(|slot| DockAction::Focus(slot as u8 + 1))
 }
 #[derive(Clone)]
-pub struct Manager{frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>}
+pub struct Manager{frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>}
 impl Manager{
- pub fn new(bytes:&[u8;64])->Option<Self>{Some(Self{frame:DesktopFrame::parse(bytes)?,drag:None,down:false,recovery_release:false,theme:CrystalLight,appearance_entry_theme:None,launcher_focus:None})}
+ pub fn new(bytes:&[u8;64])->Option<Self>{
+  let frame=DesktopFrame::parse(bytes)?;
+  // The committed frame survives PID4 replacement, but its floating history
+  // does not. Recognize the canonical tile geometry and offer a safe inset
+  // restore rather than serializing new metadata in reserved wire bytes.
+  let floating=tile_layout(frame.width,frame.height)
+   .filter(|tile|*tile==frame.windows)
+   .map(|tile|LayoutSnapshot{
+    windows:tile.map(|w|WindowFrame{x:w.x+6,y:w.y+10,width:w.width-12,height:w.height-20,..w}),
+    front:frame.front,
+   });
+  Some(Self{frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
+   appearance_entry_theme:None,launcher_focus:None,floating,app_search:None})
+ }
  pub fn dimensions(&self)->(u16,u16){(self.frame.width,self.frame.height)}
  /// Replacement policy cannot inherit a drag or reinterpret a held button.
  pub fn quarantine_pointer(&mut self){self.drag=None;self.down=true;self.recovery_release=true;}
  pub fn wire(&self)->[u8;64]{self.frame.wire()}
  pub fn front(&self)->u8{self.frame.front}
  pub fn launcher_open(&self)->bool{self.frame.launcher}
+ /// Authenticated PID1/PID4 ACK mode; the host DesktopFrame still uses a bool.
+ pub fn launcher_mode(&self)->u8{
+  if !self.frame.launcher{0}else if self.app_search.is_some(){2}
+  else if self.appearance_entry_theme.is_some(){3}else{1}
+ }
  pub fn client_origin(&self, slot: usize) -> Option<(u16, u16)> {
   let window = self.frame.windows.get(slot)?;
   if window.minimized { return None; }
@@ -181,7 +286,25 @@ impl Manager{
    ClientSpan { x: destinations[1], pixels: &layers[1] },
   ], strip);
  }
+ fn restore_layout(&mut self){
+  if let Some(floating)=self.floating.take(){
+   self.frame.windows=floating.windows;
+   self.frame.front=floating.front;
+   self.drag=None;
+  }
+ }
+ fn toggle_tile_layout(&mut self){
+  if self.floating.is_some(){self.restore_layout();return;}
+  let Some(tile)=tile_layout(self.frame.width,self.frame.height)else{return;};
+  self.floating=Some(LayoutSnapshot{windows:self.frame.windows,front:self.frame.front});
+  self.frame.windows=tile;
+  self.drag=None;
+ }
+ fn tile_action_available(&self, window:WindowFrame)->bool{
+  self.frame.width>=TILE_MIN_WIDTH&&window.width>=160
+ }
  fn minimize_terminal(&mut self) {
+  self.restore_layout();
   self.frame.windows[1].minimized=true;
   self.frame.windows[0].minimized=false;
   self.frame.front=1;
@@ -191,15 +314,46 @@ impl Manager{
   self.frame.launcher=open;
   self.appearance_entry_theme=None;
   self.launcher_focus=None;
+  self.app_search=None;
+ }
+ fn start_app_search(&mut self){
+  self.app_search=Some(AppSearch::default());
+  self.launcher_focus=None;
  }
  fn launcher_panel(&self)->LauncherRect{
-  if self.appearance_entry_theme.is_some(){APPEARANCE_PANEL}else{LAUNCHER_PANEL}
+  if self.app_search.is_some(){SEARCH_PANEL}
+  else if self.appearance_entry_theme.is_some(){APPEARANCE_PANEL}else{LAUNCHER_PANEL}
  }
  fn launcher_choices(&self)->&'static [LauncherChoice]{
-  if self.appearance_entry_theme.is_some(){&APPEARANCE_VIEW}else{&APPS_VIEW}
+  if self.app_search.is_some(){&SEARCH_VIEW}
+  else if self.appearance_entry_theme.is_some(){&APPEARANCE_VIEW}else{&APPS_VIEW}
+ }
+ fn launcher_choice_visible(&self,action:LauncherAction)->bool{
+  if let (Some(search),Focus(app))=(&self.app_search,action){search.shows(app)}
+  else{true}
+ }
+ fn advance_launcher_focus(&mut self,back:bool){
+  let choices=self.launcher_choices();let count=choices.len();
+  let mut next=match self.launcher_focus{
+   None if back=>count-1,
+   None=>0,
+   Some(i) if back=>(i+count-1)%count,
+   Some(i)=>(i+1)%count,
+  };
+  for _ in 0..count{
+   if self.launcher_choice_visible(choices[next].1){self.launcher_focus=Some(next);return;}
+   next=if back{(next+count-1)%count}else{(next+1)%count};
+  }
+  self.launcher_focus=None;
+ }
+ fn activate_only_search_match(&mut self){
+  let Some(search)=&self.app_search else{return;};
+  let (files,terminal)=(search.shows(1),search.shows(2));
+  if files!=terminal{self.activate_launcher_choice(if files{2}else{3});}
  }
  fn activate_launcher_choice(&mut self,choice:usize){
   let Some(&(_,action,_,_))=self.launcher_choices().get(choice)else{return;};
+  if !self.launcher_choice_visible(action){return;}
   match action{
    Focus(front)=>{
     self.frame.windows[usize::from(front-1)].minimized=false;
@@ -210,6 +364,8 @@ impl Manager{
    Revert=>{if let Some(theme)=self.appearance_entry_theme{self.theme=theme;}},
    Theme(theme)=>self.theme=theme,
    Reset=>self.theme=CrystalLight,
+   SearchBack=>{self.app_search=None;self.launcher_focus=None;},
+   SearchClear=>{self.app_search=Some(AppSearch::default());self.launcher_focus=None;},
    Back=>{
     self.appearance_entry_theme=None;
     self.launcher_focus=APPS_VIEW.iter().position(|&(_,action,_,_)|matches!(action,Appearance));
@@ -220,27 +376,30 @@ impl Manager{
   let mut next=self.clone();
   match request{
    [b'P',front @ (1|2)]=>{next.frame.windows[*front as usize-1].minimized=false;next.frame.front=*front;},
+   [b'Q',key]=>{
+    if let Some(search)=&mut next.app_search{
+     search.key(*key);
+     next.launcher_focus=None;
+    }
+    // A replacement compositor intentionally drops the ephemeral search.
+    // A replay of its last query is a harmless no-op, not an app key.
+   },
    [b'K',key]=>match key{
     b'a'=>next.set_launcher(!next.frame.launcher),
-    b'\t'|0x0e|0x10 if next.frame.launcher=>{
-     // Set-1 extended Down/Up arrive as the existing 0x0e/0x10 controls.
-     let count=next.launcher_choices().len();
-     let back=*key==0x10;
-     next.launcher_focus=Some(match next.launcher_focus{
-      None if back=>count-1,
-      None=>0,
-      Some(i) if back=>(i+count-1)%count,
-      Some(i)=>(i+1)%count,
-     });
-    },
+    b's' if next.launcher_mode()==1=>next.start_app_search(),
+    // Set-1 extended Down/Up arrive as the existing 0x0e/0x10 controls.
+    b'\t'|0x0e|0x10 if next.frame.launcher=>next.advance_launcher_focus(*key==0x10),
     b'\n' if next.frame.launcher=>{
      if let Some(choice)=next.launcher_focus{next.activate_launcher_choice(choice);}
+     else{next.activate_only_search_match();}
     },
     b't' if next.frame.launcher=>{
      next.theme=if next.theme==CrystalLight{CrystalDark}else{CrystalLight};
     },
     b'1'|b'2'=>{let front=key-b'0';next.frame.windows[front as usize-1].minimized=false;next.frame.front=front;},
-    b'h'=>{let w=&mut next.frame.windows[0];w.x=(w.x as u32+20).min((next.frame.width-w.width) as u32) as u16;},
+    b'h'=>{if next.floating.is_none(){
+     let w=&mut next.frame.windows[0];w.x=(w.x as u32+20).min((next.frame.width-w.width) as u32) as u16;
+    }},
     b'm'=>next.minimize_terminal(),
     b'r'=>{next.frame.windows[1].minimized=false;next.frame.front=2;},
     _=>return None,
@@ -259,10 +418,13 @@ impl Manager{
        next.frame.front=front;
        if next.frame.launcher{next.set_launcher(false);}
       },
+      None if next.launcher_mode()==1 && launcher_hit(SEARCH_ENTRY,x,y,next.frame.height)=>{
+       next.start_app_search();
+      },
       None if next.frame.launcher && launcher_hit(next.launcher_panel(),x,y,next.frame.height)=>{
        next.launcher_focus=None;
        if let Some(slot)=next.launcher_choices().iter()
-         .position(|&(rect,_,_,_)|launcher_hit(rect,x,y,next.frame.height)){
+         .position(|&(rect,action,_,_)|next.launcher_choice_visible(action)&&launcher_hit(rect,x,y,next.frame.height)){
         next.activate_launcher_choice(slot);
        }
        // Empty launcher space never passes a press to an underlying window.
@@ -276,14 +438,15 @@ impl Manager{
         let w=next.frame.windows[index];
         if !w.minimized&&x>=w.x&&y>=w.y&&(x as u32)<w.x as u32+w.width as u32&&
            (y as u32)<w.y as u32+w.height as u32{
-         let left=i32::from(w.x)+i32::from(w.width)-TITLE_ACTION_RIGHT;
-         let top=i32::from(w.y)+TITLE_ACTION_TOP;
-         if index==1 && (left..left+TITLE_ACTION_SIZE).contains(&i32::from(x)) &&
-            (top..top+TITLE_ACTION_SIZE).contains(&i32::from(y)){
+         if index==1 && title_action_hit(w,TITLE_ACTION_RIGHT,x,y){
           next.minimize_terminal();
+         }else if next.tile_action_available(w)&&title_action_hit(w,tile_action_right(index),x,y){
+          next.toggle_tile_layout();
          }else{
           next.frame.front=index as u8+1;
-          if y<w.y+35{next.drag=Some((index,x as i32-w.x as i32,y as i32-w.y as i32));}
+          if next.floating.is_none()&&y<w.y+35{
+           next.drag=Some((index,x as i32-w.x as i32,y as i32-w.y as i32));
+          }
          }
          break;
         }
@@ -346,6 +509,10 @@ impl Manager{
    let mut r=SceneRow{y:i32::from(y),pixels};
    r.fill(0,0,i32::from(width),48,shell);r.fill(0,47,i32::from(width),1,line);
    r.text(20,18,b"INDIANOS DESKTOP",ink);
+   let (resolution,length)=resolution_label(width,height);
+   r.text((i32::from(width)-12*length as i32)/2,18,&resolution[..length],ink);
+   let status:&[u8]=if self.frame.front==1{b"FILES ACTIVE"}else{b"TERMINAL ACTIVE"};
+   r.text(i32::from(width)-205,18,status,ink);
    r.fill(0,h-42,i32::from(width),42,dock);r.fill(0,h-42,i32::from(width),1,line);
    let (apps_x,apps_width)=DOCK_LAUNCHER;
    r.fill(apps_x,h-DOCK_TOP,apps_width,DOCK_HEIGHT,button);
@@ -372,12 +539,30 @@ impl Manager{
     r.fill(x,wy,ww,2,highlight);r.fill(x,wy+34,ww,1,line);
     // Keep depth cues inside the window bounds; client occlusion is unchanged.
     r.fill(x,wy+wh-2,ww,2,shadow);
-    let action_x=x+ww-TITLE_ACTION_RIGHT;
-    let action_y=wy+TITLE_ACTION_TOP;
-    r.fill(action_x,action_y,TITLE_ACTION_SIZE,TITLE_ACTION_SIZE,
-           if slot==front{button}else{line});
-    if slot==1 {
-     r.fill(action_x+5,action_y+8,8,2,if slot==front{white}else{ink});
+    let action_fill=if slot==front{button}else{line};
+    let action_ink=if slot==front{white}else{ink};
+    if slot==1{
+     let (left,top)=title_action(w,TITLE_ACTION_RIGHT);
+     r.fill(left,top,TITLE_ACTION_SIZE,TITLE_ACTION_SIZE,action_fill);
+     r.fill(left+5,top+8,8,2,action_ink);
+    }
+    if self.tile_action_available(w){
+     let (left,top)=title_action(w,tile_action_right(slot));
+     r.fill(left,top,TITLE_ACTION_SIZE,TITLE_ACTION_SIZE,action_fill);
+     if self.floating.is_some(){
+      // Overlapping window glyph restores the previous floating layout.
+      r.fill(left+7,top+4,8,2,action_ink);
+      r.fill(left+13,top+6,2,6,action_ink);
+      r.fill(left+4,top+7,8,2,action_ink);
+      r.fill(left+4,top+9,2,4,action_ink);
+      r.fill(left+10,top+9,2,4,action_ink);
+      r.fill(left+4,top+13,8,2,action_ink);
+     }else{
+      // The divided rectangle indicates a reversible side-by-side layout.
+      r.fill(left+3,top+5,12,2,action_ink);
+      r.fill(left+3,top+11,12,2,action_ink);
+      for dx in [3,8,13]{r.fill(left+dx,top+7,2,4,action_ink);}
+     }
     }
     r.text(x+18,wy+11,if slot==0{b"FILES"}else{b"TERMINAL"},ink);
     if slot==0{
@@ -398,11 +583,25 @@ impl Manager{
    r.fill(left,h-bottom,width,rows,line);
    r.fill(left+1,h-bottom+1,width-2,rows-2,shell);
    r.fill(26,h-bottom+10,328,30,title);
-   r.text(36,h-bottom+18,if self.appearance_entry_theme.is_some(){b"APPEARANCE"}else{b"APPLICATIONS"},ink);
-   if self.appearance_entry_theme.is_some(){
+   let mode=self.launcher_mode();
+   let heading:&[u8]=match mode{2=>b"APP SEARCH",3=>b"APPEARANCE",_=>b"APPLICATIONS"};
+   r.text(36,h-bottom+18,heading,ink);
+   if mode==3{
     r.text(198,h-bottom+18,b"SESSION ONLY",ink);
+   }else if mode==1{
+    let (sx,offset,sw,sh)=SEARCH_ENTRY;
+    r.fill(sx,h-offset,sw,sh,button);
+    r.text(sx+9,h-offset+7,b"S SEARCH",white);
+   }
+   if let Some(search)=&self.app_search{
+    r.fill(32,h-177,316,32,title);
+    r.text(42,h-168,if search.len==0{b"TYPE TO FILTER"}else{search.query()},ink);
+    if !search.shows(1)&&!search.shows(2){
+     r.text(42,h-132,b"NO MATCH",ink);
+    }
    }
    for (slot,&((left,bottom,width,rows),action,label,selected)) in self.launcher_choices().iter().enumerate(){
+    if !self.launcher_choice_visible(action){continue;}
     let active=matches!(action,Theme(theme) if self.theme==theme);
     r.fill(left,h-bottom,width,rows,if active{button}else{title});
     r.text(left+10,h-bottom+9,if active{selected}else{label},if active{white}else{ink});
@@ -420,10 +619,17 @@ impl Manager{
      r.fill(left,h-bottom+3,width,2,color(16,19,28));
     }
    }
-   r.text(42,h-65,b"TAB ARROWS  ENTER SELECT",ink);
+   let hint:&[u8]=if mode==2{b"TYPE TAB ENTER BACKSPACE"}else{b"TAB ARROWS  ENTER SELECT"};
+   r.text(42,h-65,hint,ink);
   }
   let (px,py)=(i32::from(self.frame.pointer_x),i32::from(self.frame.pointer_y));
-  r.fill(px-1,py-10,3,21,button);r.fill(px-10,py-1,21,3,accent);r.fill(px-1,py-1,3,3,white);
+  // A light/dark outline remains readable on both app content and dark chrome.
+  // Clipping belongs to the same scanline writer; the pointer hit point is unchanged.
+  let outline=color(16,19,28);
+  r.fill(px-3,py-10,7,21,outline);r.fill(px-10,py-3,21,7,outline);
+  r.fill(px-2,py-9,5,19,white);r.fill(px-9,py-2,19,5,white);
+  r.fill(px-1,py-8,3,17,button);r.fill(px-8,py-1,17,3,accent);
+  r.fill(px-1,py-1,3,3,white);
   Some(())
  }
 }
@@ -498,3 +704,24 @@ pub fn compose_client_row(terminal_front: bool, spans: [ClientSpan<'_>; 2], row:
     }
 }
 
+
+#[cfg(test)]
+mod app_search_tests{
+ use super::{AppSearch,SEARCH_CAPACITY};
+ #[test]
+ fn search_is_case_insensitive_partial_bounded_and_clearable(){
+  let mut q=AppSearch::default();
+  assert!(q.shows(1)&&q.shows(2));
+  for key in b"fIlEs"{q.key(*key);}
+  assert!(q.shows(1)&&!q.shows(2));
+  q.key(b'X');
+  assert!(!q.shows(1)&&!q.shows(2));
+  q.key(8);assert!(q.shows(1));
+  q.key(0);
+  for _ in 0..SEARCH_CAPACITY+5{q.key(b'z');}
+  assert_eq!(q.query(),&[b'Z';SEARCH_CAPACITY]);
+  q.key(0x1b);assert_eq!(q.query().len(),SEARCH_CAPACITY);
+  q.key(0);for key in b"miNa"{q.key(*key);}
+  assert!(!q.shows(1)&&q.shows(2));
+ }
+}

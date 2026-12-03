@@ -643,3 +643,145 @@ fn six_palettes_fit_the_minimum_desktop_and_new_choices_keep_existing_controls()
   assert!(m.launcher_open());
  }
 }
+
+#[test]
+fn outlined_pointer_preserves_center_and_clips_safely_at_the_edge(){
+ let mut m=Manager::new(&initial()).unwrap();
+ let mut row=[0u32;800];
+ let masks=[0xff0000,0xff00,0xff];
+ m.control(&pointer(560,100,false)).unwrap();
+ m.render_row(100,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!([row[560],row[568]],[0xffffff,0xf79f3c]);
+ m.render_row(103,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!(row[568],0x10131c);
+ m.control(&pointer(0,0,false)).unwrap();
+ m.render_row(0,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!([row[0],row[8]],[0xffffff,0xf79f3c]);
+}
+
+fn window_geometry(bytes:&[u8;64],index:usize)->[u16;4]{
+ let at=16+16*index;
+ [0,2,4,6].map(|offset|u16::from_le_bytes([bytes[at+offset],bytes[at+offset+1]]))
+}
+
+#[test]
+fn either_title_control_tiles_both_apps_and_restores_exact_geometry(){
+ let mut m=Manager::new(&initial()).unwrap();
+ m.control(b"Kh").unwrap(); // Exact restore must recover a non-default position.
+ m.control(b"K2").unwrap();
+ let before=m.wire();
+ assert_eq!(m.control(&pointer(363,91,true)),Some(2)); // Files tile control.
+ assert_eq!(window_geometry(&m.wire(),0),[12,60,382,486]);
+ assert_eq!(window_geometry(&m.wire(),1),[406,60,382,486]);
+ let tiled=m.wire();
+ assert!(m.control(&pointer(700,300,true)).is_some()); // Held press cannot drag.
+ assert_eq!(&m.wire()[16..48],&tiled[16..48]);
+ m.control(&pointer(700,300,false)).unwrap();
+ m.control(&pointer(100,76,true)).unwrap(); // Even a fresh title press cannot drag.
+ m.control(&pointer(150,96,true)).unwrap();
+ m.control(&pointer(150,96,false)).unwrap();
+ assert_eq!(&m.wire()[16..48],&tiled[16..48]);
+ assert_eq!(m.front(),1);
+ m.control(b"Kh").unwrap(); // Preserve non-overlap under the existing move shortcut.
+ assert_eq!(&m.wire()[16..48],&tiled[16..48]);
+ assert_eq!(m.control(&pointer(742,76,true)),Some(2)); // Terminal restores.
+ assert_eq!(&m.wire()[12..48],&before[12..48]);
+}
+
+#[test]
+fn tiling_reveals_both_windows_and_restore_recovers_minimized_state(){
+ let mut m=Manager::new(&initial()).unwrap();
+ m.control(b"Km").unwrap();
+ let before=m.wire();
+ assert_eq!(before[40],2);
+ m.control(&pointer(344,91,true)).unwrap();
+ assert_eq!(m.wire()[40],1);
+ m.control(&pointer(344,91,false)).unwrap();
+ m.control(&pointer(373,76,true)).unwrap();
+ assert_eq!(&m.wire()[12..48],&before[12..48]);
+ m.control(&pointer(373,76,false)).unwrap();
+ m.control(&pointer(344,91,true)).unwrap();
+ m.control(b"Km").unwrap();
+ assert_eq!(&m.wire()[12..48],&before[12..48]);
+}
+
+#[test]
+fn replacement_keeps_tiled_frames_and_can_restore_safe_floating_bounds(){
+ let mut first=Manager::new(&initial()).unwrap();
+ first.control(&pointer(344,91,true)).unwrap();
+ let tiled=first.wire();
+ let mut recovered=Manager::new(&tiled).unwrap();
+ assert_eq!(recovered.wire(),tiled);
+ recovered.control(&pointer(373,76,true)).unwrap();
+ assert_eq!(window_geometry(&recovered.wire(),0),[18,70,370,466]);
+ assert_eq!(window_geometry(&recovered.wire(),1),[412,70,370,466]);
+ assert!(Manager::new(&recovered.wire()).is_some());
+}
+
+#[test]
+fn tile_control_is_not_drawn_at_a_viewport_too_narrow_for_both_clients(){
+ let mut bytes=initial();
+ bytes[8..10].copy_from_slice(&680u16.to_le_bytes());
+ let mut m=Manager::new(&bytes).unwrap();
+ let mut row=[0u32;680];
+ m.render_row(87,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+ assert_eq!(row[342],0xd7e0ff);
+ m.control(&pointer(344,91,true)).unwrap();
+ m.control(&pointer(344,91,false)).unwrap();
+ assert_eq!(&m.wire()[16..48],&bytes[16..48]);
+}
+
+#[test]
+fn terminal_title_control_tiles_and_files_title_control_restores(){
+ let mut m=Manager::new(&initial()).unwrap();
+ m.control(b"K2").unwrap();
+ let before=m.wire();
+ m.control(&pointer(635,276,true)).unwrap();
+ assert_eq!(window_geometry(&m.wire(),0),[12,60,382,486]);
+ assert_eq!(window_geometry(&m.wire(),1),[406,60,382,486]);
+ m.control(&pointer(635,276,false)).unwrap();
+ m.control(&pointer(373,76,true)).unwrap();
+ assert_eq!(&m.wire()[12..48],&before[12..48]);
+}
+
+#[test]
+fn search_typing_never_toggles_apps_and_enter_opens_unique_result(){
+ let mut m=Manager::new(&initial()).unwrap();
+ m.control(b"Ka").unwrap();m.control(b"Ks").unwrap();
+ assert_eq!(m.launcher_mode(),2);
+ m.control(b"Qa").unwrap();m.control(b"Qs").unwrap();m.control(b"Qq").unwrap();
+ m.control(b"K\n").unwrap(); // No matching application.
+ assert_eq!((m.front(),m.launcher_mode()),(1,2));
+ m.control(&[b'Q',0]).unwrap();
+ m.control(b"Qe").unwrap();m.control(b"Qr").unwrap();
+ assert_eq!(m.control(b"K\n"),Some(2)); // Substring of TERMINAL.
+ assert_eq!(m.launcher_mode(),0);
+}
+
+#[test]
+fn search_mouse_and_keyboard_respect_filtered_rows_and_clear(){
+ let mut m=Manager::new(&initial()).unwrap();
+ m.control(b"K2").unwrap();m.control(b"Ka").unwrap();
+ let click=|m:&mut Manager,x,y|{
+  m.control(&pointer(x,y,true)).unwrap();
+  m.control(&pointer(x,y,false)).unwrap();
+ };
+ click(&mut m,280,400); // Header shortcut and mouse route.
+ assert_eq!(m.launcher_mode(),2);
+ m.control(b"Qf").unwrap();m.control(b"Qi").unwrap();
+ click(&mut m,100,510); // Hidden Terminal result does not close or switch.
+ assert_eq!((m.front(),m.launcher_mode()),(2,2));
+ m.control(&[b'K',0x10]).unwrap(); // Up skips hidden Terminal.
+ assert_eq!(m.control(b"K\n"),Some(1));
+ assert_eq!(m.launcher_mode(),0);
+ m.control(b"Ka").unwrap();m.control(b"Ks").unwrap();
+ m.control(b"Qz").unwrap();
+ click(&mut m,250,398); // Clear restores both choices.
+ click(&mut m,100,510);
+ assert_eq!((m.front(),m.launcher_mode()),(2,0));
+ m.control(b"Ka").unwrap();m.control(b"Ks").unwrap();
+ click(&mut m,100,398); // Back restores the ordinary launcher.
+ assert_eq!(m.launcher_mode(),1);
+ m.control(b"Ka").unwrap();
+ assert_eq!(m.launcher_mode(),0);
+}
