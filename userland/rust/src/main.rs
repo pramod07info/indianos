@@ -1487,13 +1487,13 @@ fn desktop_control(request:&[u8])->(u32,u8){
         let mut reply=[0u8;72];let n=desktop_receive(4,&mut reply);let message=&reply[8..8+n];
         if n==20&&&message[..10]==b"COMPOSITOR"{
             let committed=u64::from_le_bytes(message[10..18].try_into().unwrap());
-            if committed>sequence||!matches!(message[18],1|2)||message[19]>4||replayed{exit(246);}
+            if committed>sequence||!matches!(message[18],1|2)||message[19]>11||replayed{exit(246);}
             replayed=true;
             if committed==sequence{return (message[18] as u32,message[19]);}
             if committed.checked_add(1)!=Some(sequence){exit(246);}
             suite_send(4,&command[..9+request.len()]);continue;
         }
-        if n!=11||message[0]!=b'A'||!matches!(message[9],1|2)||message[10]>4{exit(246);}
+        if n!=11||message[0]!=b'A'||!matches!(message[9],1|2)||message[10]>14||message[10]>=12&&request!=b"Vp"{exit(246);}
         let acknowledged=u64::from_le_bytes(message[1..9].try_into().unwrap());
         if acknowledged==sequence{return (message[9] as u32,message[10]);}
         if acknowledged>sequence{exit(246);}
@@ -1886,6 +1886,8 @@ fn r031_shell()->!{
     let mut launcher_mode=0u8;
     #[cfg(feature="desktop-init")]
     let mut files_browser_open=false;
+    #[cfg(feature="desktop-init")]
+    let mut session_input_guard=false;
     let mut saw_pointer=false;
     let mut count=0u32;
     #[cfg(any(feature="r031-files-shell",feature="desktop-init"))]
@@ -1904,6 +1906,7 @@ fn r031_shell()->!{
             (front,launcher_mode)=desktop_control(&[b'M',pointer as u8,(pointer>>8) as u8,
                 (pointer>>16) as u8,(pointer>>24) as u8,(pointer>>32) as u8]);
             launcher=launcher_mode!=0;
+            if (5..=11).contains(&launcher_mode){session_input_guard=true;}
             desktop_pointer_ack(pointer);
             if front!=previous{
                 write(if front==1{b"desktop physical focus: Files"}
@@ -1935,6 +1938,11 @@ fn r031_shell()->!{
                 (front,launcher_mode)=desktop_control(&[b'Q',0]);
                 launcher=launcher_mode!=0;
             }
+            if (5..=11).contains(&launcher_mode){
+                (front,launcher_mode)=desktop_control(b"Ka");
+                launcher=launcher_mode!=0;
+                write(b"desktop Session canceled on input loss");
+            }
             // Integrity loss invalidates a suspended editor too, without
             // granting it focus or forwarding any remaining key suffix.
             if files_browser_open{
@@ -1946,6 +1954,49 @@ fn r031_shell()->!{
             }
             write(b"desktop input loss invalidated pending Terminal command");
             continue;
+        }
+        #[cfg(feature="desktop-init")]
+        let mut session_power_confirmed=false;
+        #[cfg(not(feature="desktop-init"))]
+        let session_power_confirmed=false;
+        #[cfg(feature="desktop-init")]
+        if launcher_mode==1&&byte[0]==b'j'{
+            (front,launcher_mode)=desktop_control(b"Vj");
+            launcher=launcher_mode!=0;
+            session_input_guard=true;
+            write(b"desktop Session controls opened");
+            continue;
+        }
+        #[cfg(feature="desktop-init")]
+        if (5..=11).contains(&launcher_mode){
+            // The modal owns every queued printable byte while it is open.
+            // In particular the legacy q/R/S and Terminal shortcuts are not forwarded.
+            let input=byte[0];
+            let before=launcher_mode;
+            let key=match input{b'a'|b'\t'|b'\n'|0x0e|0x10|8|127|b'y'|b'p'=>Some(input),_=>None};
+            if let Some(key)=key{
+                let namespace=if matches!(key,b'y'|b'p'|8|127){b'V'}else{b'K'};
+                (front,launcher_mode)=desktop_control(&[namespace,key]);
+                launcher=launcher_mode!=0;
+            }
+            if input==b'p'&&(9..=11).contains(&before)&&launcher_mode==before+3{
+                // PID1 alone can invoke the existing power selector. An authenticated
+                // response for this exact physical P must agree with the armed action.
+                // Compositor recovery discards both the staged consent and this event.
+                (front,launcher_mode)=desktop_control(b"Ka");
+                if launcher_mode!=0{
+                    launcher=true;
+                    write(b"desktop Session approval canceled");
+                    continue;
+                }
+                launcher=false;
+                byte[0]=match before{9=>b'q',10=>b'R',_=>b'S'};
+                session_power_confirmed=true;
+                write(b"desktop Session action explicitly approved");
+            }else{
+                write(b"desktop Session controls input acknowledged");
+                continue;
+            }
         }
         #[cfg(feature="desktop-init")]
         if launcher&&matches!(byte[0],b'\t'|b'\n'|0x0e|0x10){
@@ -1991,7 +2042,17 @@ fn r031_shell()->!{
             continue;
         }
         #[cfg(feature="desktop-init")]
-        if !launcher&&front==1&&(files_browser_open||byte[0]==b'v'){
+        if session_input_guard&&!session_power_confirmed{
+            // A held power shortcut from the closed panel cannot escape to
+            // the legacy UI. A subsequent ordinary key restores that path.
+            if matches!(byte[0],b'q'|b'R'|b'S'){
+                write(b"desktop Session trailing power key ignored");
+                continue;
+            }
+            if byte[0]!=b'a'{session_input_guard=false;}
+        }
+        #[cfg(feature="desktop-init")]
+        if !session_power_confirmed&&!launcher&&front==1&&(files_browser_open||byte[0]==b'v'){
             // The Files pane receives only input from the foreground native shell.
             // Filter keystrokes never reach shutdown, Terminal, or lease shortcuts.
             let key=byte[0];
@@ -2012,9 +2073,9 @@ fn r031_shell()->!{
             write(b"desktop Terminal editor suspended outside keyboard focus");
         }
         #[cfg(any(feature="r031-files-shell",feature="desktop-init"))]
-        if if cfg!(feature="desktop-init"){
+        if !session_power_confirmed&&(if cfg!(feature="desktop-init"){
             terminal_line::accepts_input(front,terminal_edit,byte[0])
-        }else{terminal_edit || (front==2&&byte[0]==b'\n')}{
+        }else{terminal_edit || (front==2&&byte[0]==b'\n')}){
             let begin=!terminal_edit;
             terminal_edit=terminal_exchange(byte[0],begin);
             if desktop_present(2)!=0{exit(216);}

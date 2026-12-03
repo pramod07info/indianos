@@ -72,6 +72,11 @@ const SETTINGS_DOCK: LauncherRect = (412, DOCK_TOP, 110, DOCK_HEIGHT);
 const SETTINGS_PANEL: LauncherRect = (20, 299, 340, 257);
 const ORGANIZER_DOCK: LauncherRect = (582, DOCK_TOP, 50, DOCK_HEIGHT);
 const ORGANIZER_PANEL: LauncherRect = (20, 316, 604, 274);
+const SESSION_ENTRY: LauncherRect = (32, 69, 316, 24);
+const SESSION_PANEL: LauncherRect = (20, 310, 340, 268);
+#[path="desktop_session_panel.rs"]
+mod session_panel;
+use self::session_panel::{Action as SessionAction,Page as SessionPage};
 
 #[derive(Clone,Copy,PartialEq,Eq, Debug)]
 enum OrganizerPage { Home, Placement, Memory }
@@ -224,7 +229,7 @@ impl ShellTheme{
 #[derive(Clone,Copy)]
 enum LauncherAction{Focus(u8),Appearance,Theme(ShellTheme),Back,Revert,Reset,SearchBack,SearchClear,Settings(SettingsPage),SettingsBack,SettingsClose,
  Setting(u8),ResetAccess,WindowLayout,CenterWindow,ShowTerminal,Help(help::Action),
- CommandSlot(usize),CommandPage(bool),Studio(StudioAction),OpenOrganizer,OrganizerAction(Organize)}
+ CommandSlot(usize),CommandPage(bool),Studio(StudioAction),OpenOrganizer,OrganizerAction(Organize),Session(SessionAction)}
 use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert,Reset,SearchBack,SearchClear};
 
 #[path="desktop_appearance_studio.rs"]
@@ -393,7 +398,7 @@ fn dock_action(x: u16, y: u16, height: u16) -> Option<DockAction> {
   .map(|slot| DockAction::Focus(slot as u8 + 1))
 }
 #[derive(Clone)]
-pub struct Manager{dock_quick:Option<dock_quick::Menu>,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray}
+pub struct Manager{dock_quick:Option<dock_quick::Menu>,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>}
 impl Manager{
  pub fn new(bytes:&[u8;64])->Option<Self>{
   let frame=DesktopFrame::parse(bytes)?;
@@ -410,7 +415,7 @@ impl Manager{
     LayoutSnapshot{windows:tile,front:frame.front}
    });
   Some(Self{dock_quick:None,frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
-   appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default(),status_tray:StatusTray::default()})
+   appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default(),status_tray:StatusTray::default(),session:None})
  }
  pub fn dimensions(&self)->(u16,u16){(self.frame.width,self.frame.height)}
  /// Replacement policy cannot inherit a drag or reinterpret a held button.
@@ -421,6 +426,7 @@ impl Manager{
  /// Authenticated PID1/PID4 ACK mode; the host DesktopFrame still uses a bool.
  pub fn launcher_mode(&self)->u8{
   if !self.frame.launcher{0}else if self.app_search.is_some(){2}
+  else if let Some(session)=self.session{session.mode()}
   else if self.settings.is_some()||self.dock_quick.is_some()||self.organizer.page.is_some()||self.status_tray.is_open(){4}
   else if self.appearance_entry_theme.is_some(){3}else{1}
  }
@@ -525,6 +531,7 @@ impl Manager{
   self.access_tools.close();
   self.organizer.page=None;
   self.status_tray.close();
+  self.session=None;
  }
  fn open_organizer(&mut self,from_settings:bool){
   self.set_launcher(true);
@@ -549,6 +556,10 @@ impl Manager{
  fn status_action(&mut self,action:StatusAction){
   if action==StatusAction::Close{self.set_launcher(false);}
   else{let snapshot=self.status_snapshot();self.status_tray.apply(action,snapshot);}
+ }
+ fn open_session(&mut self){
+  self.set_launcher(true);
+  self.session=Some(SessionPage::Menu);
  }
  fn open_settings(&mut self){
   self.set_launcher(true);
@@ -590,13 +601,15 @@ impl Manager{
   }
  }
  fn launcher_panel(&self)->LauncherRect{
-  if self.organizer.page.is_some(){ORGANIZER_PANEL}
+  if self.session.is_some(){SESSION_PANEL}
+  else if self.organizer.page.is_some(){ORGANIZER_PANEL}
   else if self.command_palette().is_some(){COMMAND_PANEL}
   else if self.app_search.is_some(){SEARCH_PANEL}
   else if self.appearance_entry_theme.is_some(){APPEARANCE_PANEL}
   else if self.settings.is_some(){SETTINGS_PANEL}else{LAUNCHER_PANEL}
  }
  fn launcher_choices(&self)->&'static [LauncherChoice]{
+  if let Some(session)=self.session{return session.choices();}
   if let Some(page)=self.organizer.page{return match page{
    OrganizerPage::Home=>&ORGANIZER_HOME,
    OrganizerPage::Placement=>&ORGANIZER_PLACE,
@@ -755,6 +768,16 @@ impl Manager{
     },
     _=>self.organizer.act(op,&mut self.frame),
    },
+   LauncherAction::Session(SessionAction::Back)=>{
+    self.session=None;self.launcher_focus=None;
+   },
+   LauncherAction::Session(action)=>{
+    if let Some(before)=self.session{
+     let after=before.select(action);
+     self.session=Some(after);
+     if after!=before{self.launcher_focus=Some(0);}
+    }
+   },
    Setting(flag)=>self.access^=flag,
    ResetAccess=>{self.access=0;self.access_tools=AccessTools::new();},
    WindowLayout=>self.toggle_tile_layout(),
@@ -854,6 +877,17 @@ impl Manager{
     // A replacement compositor intentionally drops the ephemeral search.
     // A replay of its last query is a harmless no-op, not an app key.
    },
+   [b'V',key]=>{
+    // Replay of Session input into a replacement compositor is a harmless no-op.
+    if *key==b'j'&&next.launcher_mode()==1{next.open_session();}
+    else if matches!((next.session,*key),(Some(SessionPage::Menu),8|127)){
+     next.session=None;next.launcher_focus=None;
+    }else if let Some(before)=next.session{
+     let after=before.advance(*key);
+     next.session=Some(after);
+     if after!=before{next.launcher_focus=Some(0);}
+    }
+   },
    [b'K',key]=>match key{
     b'a'=>next.set_launcher(!next.frame.launcher),
     b's' if next.launcher_mode()==1=>next.start_app_search(),
@@ -927,6 +961,7 @@ impl Manager{
         if let Some(action)=next.status_tray.click(next.frame.width,x,y){next.status_action(action);}
        }else{next.set_launcher(false);}
       },
+      None if next.launcher_mode()==1 && launcher_hit(SESSION_ENTRY,x,y,next.frame.height)=>next.open_session(),
       None if next.launcher_mode()==1 && launcher_hit(SETTINGS_ENTRY,x,y,next.frame.height)=>next.open_settings(),
       None if next.launcher_mode()==2 && next.command_palette().is_none() &&
            launcher_hit(COMMAND_ENTRY,x,y,next.frame.height)=>next.open_command_palette(false),
@@ -1150,8 +1185,28 @@ impl Manager{
    let heading:&[u8]=match self.studio.map(|s|s.page){
     Some(StudioPage::Compare)=>b"THEME STUDIO",Some(StudioPage::Style)=>b"STYLE STUDIO",None=>heading,
    };
+   let heading:&[u8]=if self.session.is_some(){b"SESSION CONTROLS"}else{heading};
    r.text(36,h-bottom+18,heading,ink);
-   if let Some(page)=self.organizer.page{
+   if let Some(page)=self.session{
+    if let Some(action)=page.selected_power(){
+     r.text(42,h-260,action.label(),ink);
+     r.text(42,h-240,b"DISK SYNC REQUIRED",ink);
+     let message:&[u8]=match page{
+      SessionPage::Confirm(_)=>b"Y OR ARM ACTION",
+      SessionPage::Armed(_)=>b"P TO CONFIRM",
+      SessionPage::Approved(_)=>b"APPROVAL SENT",
+      SessionPage::Menu=>b"",
+     };
+     r.text(42,h-214,message,ink);
+     let effect:&[u8]=if action==session_panel::Power::End{b"APPS WILL CLOSE"}
+      else{b"FIRMWARE MUST BE READY"};
+     r.text(42,h-194,effect,ink);
+    }else{
+     let app:&[u8]=if self.front()==1{b"FILES ACTIVE"}else{b"TERMINAL ACTIVE"};
+     r.text(42,h-252,app,ink);
+     r.text(42,h-232,b"CHOOSE A SESSION ACTION",ink);
+    }
+   }else if let Some(page)=self.organizer.page{
     if page==OrganizerPage::Memory{r.text(442,h-bottom+18,b"SESSION ONLY",ink);}
     for (slot,x) in [(0,42),(1,312)]{
      let name:&[u8]=if slot==0{b"FILES"}else{b"TERMINAL"};
@@ -1277,9 +1332,14 @@ impl Manager{
      }
     }
    }
-   let hint:&[u8]=match mode{2=>b"TYPE TAB ENTER BACKSPACE",4=>b"TAB  ENTER  A TO CLOSE",_=>b"TAB ARROWS  ENTER SELECT"};
+   let hint:&[u8]=match mode{1=>b"J SESSION  TAB  ENTER",2=>b"TYPE TAB ENTER BACKSPACE",4=>b"TAB  ENTER  A TO CLOSE",_=>b"TAB ARROWS  ENTER SELECT"};
    let access_page=self.appearance_entry_theme.is_none()&&self.settings==Some(SettingsPage::Accessibility);
-   if let Some(palette)=self.command_palette(){
+   if self.session.is_some(){r.text(42,h-65,b"A CLOSE  BS BACK",ink);}
+   else if mode==1{
+    let (x,y,w,rows)=SESSION_ENTRY;
+    r.fill(x,h-y,w,rows,title);
+    r.text(x+10,h-y+5,b"J SESSION CONTROLS",ink);
+   }else if let Some(palette)=self.command_palette(){
     r.text(42,h-62,&palette.page_status(),ink);
    }else if !access_page&&self.appearance_entry_theme.is_none(){r.text(42,h-65,hint,ink);}
   }

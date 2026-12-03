@@ -907,3 +907,47 @@ fn advanced_accessibility_arrow_clips_at_the_minimum_desktop_edge(){
  m.render_row(479,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
  assert_eq!(row[639],0xffffff);
 }
+
+#[test]
+fn session_panel_requires_distinct_confirmation_and_drops_replayed_input(){
+ let mut m=Manager::new(&initial()).unwrap();
+ let before=m.wire();
+ m.control(b"Ka").unwrap();
+ m.control(b"Vj").unwrap();
+ assert_eq!(m.launcher_mode(),5);
+ m.control(b"K\t").unwrap();
+ m.control(b"K\t").unwrap();
+ m.control(b"K\n").unwrap();
+ assert_eq!(m.launcher_mode(),6);
+ m.control(b"Vp").unwrap();
+ assert_eq!(m.launcher_mode(),6);
+ m.control(b"Vy").unwrap();
+ assert_eq!(m.launcher_mode(),9);
+ m.control(b"K\n").unwrap();
+ assert_eq!(m.launcher_mode(),5);
+ m.control(b"Ka").unwrap();
+ assert_eq!(m.launcher_mode(),0);
+ m.control(b"Vp").unwrap();
+ assert_eq!(m.launcher_mode(),0);
+ assert_eq!(&m.wire()[16..48],&before[16..48]);
+}
+
+#[test]
+fn session_mouse_choice_and_arm_require_separate_p_and_cancel_on_dismiss(){
+ let mut m=Manager::new(&initial()).unwrap();
+ let click=|m:&mut Manager,x,y|{
+  m.control(&pointer(x,y,true)).unwrap();m.control(&pointer(x,y,false)).unwrap();
+ };
+ m.control(b"Ka").unwrap();
+ click(&mut m,100,542); // Session button in Apps.
+ click(&mut m,80,480);  // Restart.
+ assert_eq!(m.launcher_mode(),7);
+ click(&mut m,80,480);  // Arm on the new page, never approve via click.
+ assert_eq!(m.launcher_mode(),10);
+ click(&mut m,80,480);  // Held/repeated pointer click does not submit.
+ assert_eq!(m.launcher_mode(),10);
+ click(&mut m,500,150); // Backdrop.
+ assert_eq!(m.launcher_mode(),0);
+ m.control(b"Vp").unwrap();
+ assert_eq!(m.launcher_mode(),0);
+}

@@ -131,3 +131,9 @@ filtering, and selection do not change what is stored on disk.
 From **Apps → Appearance**, open **Theme Studio** by pointer or cycle to it with Tab or the arrow keys. Compare the real baseline and candidate swatches, navigate the palette list in either direction, pin or swap the comparison, and preview either side on the desktop. **Apply Theme** changes the session's live palette; dismissing an uncommitted preview leaves it unchanged. **Reset Pair** resets only the comparison and **Back** returns focus to Theme Studio in Appearance.
 
 Open **Style** in Theme Studio to preview focus accent, wallpaper direction or flat background, uniform title chrome, and a quiet dock. **Reset Style** clears the draft; **Cancel** discards it, and **Apply Style** keeps it for this session. Existing accessibility contrast and flat-wallpaper overrides retain priority. Neither Studio writes files or changes app clients.
+
+### Session controls
+
+In Apps, click **Session Controls** or press **J**. The panel reports the active app and offers **End Session**, **Restart**, and **Power Off**. End Session stops the desktop services; firmware actions require an available platform transition. PID1 still requires a successful selected-volume disk sync before any of these actions can run.
+
+Selecting an action opens a confirmation with **Cancel** focused. Press **Y** or click **Arm Action**, then press **P** deliberately to submit. Enter alone never submits power. Use **Cancel**, Backspace, **A**, or click outside to abandon the request. The panel does not forward its input to Terminal or the legacy power shortcuts. Input loss and compositor replacement discard pending consent. The original non-modal **q**, **Shift+R** and **Shift+S** paths remain available; a trailing power key when leaving Session is ignored until a regular desktop key.
