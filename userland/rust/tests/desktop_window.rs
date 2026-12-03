@@ -851,3 +851,53 @@ fn pointer_accessibility_toggles_change_pixels_and_reset_without_moving_origin()
  manager.render_row(100,&mut row,masks,|_,_,_|Some(())).unwrap();
  assert_eq!([row[560],row[568]],[0xffffff,0xf79f3c]);
 }
+
+#[test]
+fn advanced_accessibility_pointer_is_painted_and_does_not_move_click_geometry(){
+ let mut m=Manager::new(&initial()).unwrap();
+ let click=|m:&mut Manager,x,y|{
+  m.control(&pointer(x,y,true)).unwrap();
+  m.control(&pointer(x,y,false)).unwrap();
+ };
+ let masks=[0xff0000,0xff00,0xff];
+ click(&mut m,440,575); // Settings.
+ click(&mut m,100,360); // Accessibility.
+ click(&mut m,275,326); // Advanced, same modal.
+ assert_eq!(m.launcher_mode(),4);
+ click(&mut m,100,360); // Pointer aids.
+ click(&mut m,100,359); // Locator.
+ m.control(b"Ka").unwrap();
+ let mut row=[0;800];
+ m.control(&pointer(560,120,false)).unwrap();
+ m.render_row(98,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!(row[539],0xf79f3c);
+ m.render_row(120,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!(row[560],0xffffff);
+ // Nothing about the larger overlay changes the current app hit target.
+ click(&mut m,410,300);
+ assert_eq!(m.front(),2);
+}
+
+#[test]
+fn advanced_accessibility_arrow_clips_at_the_minimum_desktop_edge(){
+ let mut frame=initial();
+ frame[8..10].copy_from_slice(&640u16.to_le_bytes());
+ frame[10..12].copy_from_slice(&480u16.to_le_bytes());
+ frame[32..34].copy_from_slice(&300u16.to_le_bytes());
+ frame[34..36].copy_from_slice(&160u16.to_le_bytes());
+ let mut m=Manager::new(&frame).unwrap();
+ let click=|m:&mut Manager,x,y|{
+  m.control(&pointer(x,y,true)).unwrap();
+  m.control(&pointer(x,y,false)).unwrap();
+ };
+ click(&mut m,440,455);
+ click(&mut m,110,243);
+ click(&mut m,275,206);
+ click(&mut m,110,243);
+ click(&mut m,110,302);
+ m.control(b"Ka").unwrap();
+ m.control(&pointer(639,479,false)).unwrap();
+ let mut row=[0;640];
+ m.render_row(479,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+ assert_eq!(row[639],0xffffff);
+}

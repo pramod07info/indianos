@@ -1228,6 +1228,47 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     if (color_at(reset, width - 6, 4) != bytes((247, 249, 255)) or
             color_at(reset, width - 5, 55) == color_at(reset, width - 5, height - 55)):
         raise AssertionError("Reset did not restore ordinary chrome and wallpaper")
+    # Access Tools preserve the same live compositor and pointer hotspot.
+    click((275, height - 274))
+    verify_text_pixels(shot("access-tools"), "settings-title", "ACCESS TOOLS")
+    click((110, height - 237))
+    verify_text_pixels(shot("pointer-aids"), "settings-title", "POINTER AIDS")
+    click((110, height - 242))  # Locator on.
+    target = (width - 100, height // 2 - 25)
+    move_pointer(session, pointer, target)
+    pointer = target
+    locator = shot("locator")
+    if (color_at(locator, target[0] - 21, target[1] - 22) != bytes((247, 159, 60)) or
+            color_at(locator, *target) != bytes((255, 255, 255))):
+        raise AssertionError("Cursor locator did not follow the real pointer hotspot")
+    click((220, height - 55))  # Reset only pointer aids.
+    move_pointer(session, pointer, target)
+    pointer = target
+    if color_at(shot("locator-reset"), target[0] - 21, target[1] - 22) == bytes((247, 159, 60)):
+        raise AssertionError("Pointer-only reset left the previous locator visible")
+    click((72, height - 55))
+    click((110, height - 200))
+    verify_text_pixels(shot("focus-and-labels"), "settings-title", "FOCUS AND LABELS")
+    click((110, height - 242))  # Focus outline.
+    click((110, height - 118))  # Cool accent.
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    focus = shot("cool-focus-outline")
+    if (color_at(focus, 120, height - 253) != bytes((105, 216, 255)) or
+            color_at(focus, 120, height - 230) != bytes((105, 216, 255))):
+        raise AssertionError("Keyboard focus outline did not show both edges")
+    click((72, height - 55))
+    click((110, height - 163))
+    verify_text_pixels(shot("session-presets"), "settings-title", "SESSION PRESETS")
+    click((110, height - 237))  # Pointer visibility preset.
+    move_pointer(session, pointer, target)
+    pointer = target
+    preset = shot("pointer-visibility-preset")
+    if color_at(preset, target[0] - 27, target[1] - 28) != bytes((247, 159, 60)):
+        raise AssertionError("Pointer preset did not apply its larger locator")
+    click((110, height - 127))  # Undo restores the previous cool focus flags.
+    click((110, height - 91))   # Back to Access Tools.
+    click((110, height - 91))   # Back to Accessibility.
+    click((240, height - 57))   # Leave no session aids for the later scenarios.
     click((70, height - 57))
     verify_text_pixels(shot("access-back"), "settings-title", "SETTINGS")
 
