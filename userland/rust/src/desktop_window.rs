@@ -55,8 +55,8 @@ impl ShellTheme{
 
 
 #[derive(Clone,Copy)]
-enum LauncherAction{Focus(u8),Appearance,Theme(ShellTheme),Back,Revert}
-use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert};
+enum LauncherAction{Focus(u8),Appearance,Theme(ShellTheme),Back,Revert,Reset}
+use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert,Reset};
 
 type LauncherChoice = (LauncherRect, LauncherAction, &'static [u8], &'static [u8]);
 const APPS_VIEW: [LauncherChoice;3] = [
@@ -64,9 +64,10 @@ const APPS_VIEW: [LauncherChoice;3] = [
  ((32, 141, 316, 32), Focus(2), b"2  TERMINAL", b""),
  ((32, 104, 316, 32), Appearance, b"APPEARANCE", b""),
 ];
-const APPEARANCE_VIEW: [LauncherChoice;6] = [
- ((32, 214, 153, 32), Back, b"BACK TO APPS", b""),
- ((195, 214, 153, 32), Revert, b"REVERT", b""),
+const APPEARANCE_VIEW: [LauncherChoice;7] = [
+ ((32, 214, 100, 32), Back, b"BACK", b""),
+ ((140, 214, 100, 32), Revert, b"REVERT", b""),
+ ((248, 214, 100, 32), Reset, b"DEFAULT", b""),
  ((32, 177, 316, 32), Theme(AuroraNature), b"AURORA NATURE", b"AURORA NATURE ON"),
  ((32, 141, 316, 32), Theme(MinimalPearl), b"MINIMAL PEARL", b"MINIMAL PEARL ON"),
  ((32, 104, 153, 32), Theme(CrystalLight), b"LIGHT", b"LIGHT ON"),
@@ -194,6 +195,7 @@ impl Manager{
    Appearance=>{self.appearance_entry_theme=Some(self.theme);self.launcher_focus=None;},
    Revert=>{if let Some(theme)=self.appearance_entry_theme{self.theme=theme;}},
    Theme(theme)=>self.theme=theme,
+   Reset=>self.theme=CrystalLight,
    Back=>{
     self.appearance_entry_theme=None;
     self.launcher_focus=APPS_VIEW.iter().position(|&(_,action,_,_)|matches!(action,Appearance));
@@ -384,7 +386,7 @@ impl Manager{
    r.fill(26,h-bottom+10,328,30,title);
    r.text(36,h-bottom+18,if self.appearance_entry_theme.is_some(){b"APPEARANCE"}else{b"APPLICATIONS"},ink);
    if self.appearance_entry_theme.is_some(){
-    r.text(248,h-bottom+18,b"PREVIEW",ink);
+    r.text(198,h-bottom+18,b"SESSION ONLY",ink);
    }
    for (slot,&((left,bottom,width,rows),action,label,selected)) in self.launcher_choices().iter().enumerate(){
     let active=matches!(action,Theme(theme) if self.theme==theme);

@@ -388,7 +388,7 @@ fn launcher_keyboard_focus_wraps_and_uses_the_existing_actions(){
  assert!(!has_focus(&m,&mut row,40,423));
  for _ in 0..3{m.control(b"K\t").unwrap();}
  m.control(b"K\n").unwrap(); // Appearance
- for _ in 0..6{m.control(b"K\t").unwrap();}
+ for _ in 0..7{m.control(b"K\t").unwrap();}
  m.control(b"K\n").unwrap(); // Dark
  assert!(m.launcher_open());
  assert!(has_focus(&m,&mut row,203,496));
@@ -480,11 +480,15 @@ fn appearance_revert_restores_entry_theme_without_closing_the_view(){
  let dark=header(&m,&mut row);
  assert_ne!(dark,0xf7f9ff);
  click(&mut m,100,510); // Enter Appearance.
+ click(&mut m,280,398); // Default, regardless of the entry palette.
+ assert_eq!(header(&m,&mut row),0xf7f9ff);
+ click(&mut m,180,398); // Revert still restores the original Dark.
+ assert_eq!(header(&m,&mut row),dark);
  click(&mut m,100,510); // Light.
  assert_eq!(header(&m,&mut row),0xf7f9ff);
  click(&mut m,100,470); // Pearl.
  assert_eq!(header(&m,&mut row),0xfffdf7);
- click(&mut m,250,398); // Revert.
+ click(&mut m,180,398); // Revert.
  assert_eq!(header(&m,&mut row),dark);
  assert!(m.launcher_open());
  click(&mut m,100,470); // Another preview in the same visit.
@@ -496,7 +500,7 @@ fn appearance_revert_restores_entry_theme_without_closing_the_view(){
  click(&mut m,100,398); // Back keeps the preview for this session.
  click(&mut m,100,510); // Reentry captures Pearl, not the old Dark snapshot.
  click(&mut m,100,510); // Light.
- click(&mut m,250,398);
+ click(&mut m,180,398);
  assert_eq!(header(&m,&mut row),0xfffdf7);
 }
 
@@ -511,11 +515,11 @@ fn aurora_preview_supports_the_extended_appearance_panel(){
  m.control(b"Ka").unwrap();
  m.control(&pointer(100,510,true)).unwrap();
  m.control(&pointer(100,510,false)).unwrap();
- for _ in 0..3{m.control(b"K\t").unwrap();} // Back, Revert, Aurora.
+ for _ in 0..4{m.control(b"K\t").unwrap();} // Back, Revert, Default, Aurora.
  m.control(b"K\n").unwrap();
  assert_eq!(header(&m,&mut row),0xedfcf3);
- m.control(&pointer(250,398,true)).unwrap(); // Revert in the extended hit map.
- m.control(&pointer(250,398,false)).unwrap();
+ m.control(&pointer(180,398,true)).unwrap(); // Revert in the extended hit map.
+ m.control(&pointer(180,398,false)).unwrap();
  assert_eq!(header(&m,&mut row),0xf7f9ff);
  m.control(&pointer(100,438,true)).unwrap(); // Aurora by mouse.
  m.control(&pointer(100,438,false)).unwrap();
