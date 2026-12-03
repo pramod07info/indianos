@@ -59,6 +59,11 @@ const SEARCH_ENTRY: LauncherRect = (226, 214, 122, 27);
 const SETTINGS_ENTRY: LauncherRect = (181, 214, 41, 27);
 const SETTINGS_DOCK: LauncherRect = (412, DOCK_TOP, 110, DOCK_HEIGHT);
 const SETTINGS_PANEL: LauncherRect = (20, 299, 340, 257);
+const SESSION_DOCK: LauncherRect = (532, DOCK_TOP, 102, DOCK_HEIGHT);
+const SESSION_PANEL: LauncherRect = (20, 310, 340, 268);
+#[path="desktop_session_panel.rs"]
+mod session_panel;
+use self::session_panel::{Action as SessionAction,Page as SessionPage};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SettingsPage { Home, Accessibility, Display, Shortcuts }
@@ -112,7 +117,7 @@ impl ShellTheme{
 
 #[derive(Clone,Copy)]
 enum LauncherAction{Focus(u8),Appearance,Theme(ShellTheme),Back,Revert,Reset,SearchBack,SearchClear,Settings(SettingsPage),SettingsBack,SettingsClose,
- Setting(u8),ResetAccess,WindowLayout,CenterWindow,ShowTerminal}
+ Setting(u8),ResetAccess,WindowLayout,CenterWindow,ShowTerminal,Session(SessionAction)}
 use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert,Reset,SearchBack,SearchClear};
 
 type LauncherChoice = (LauncherRect, LauncherAction, &'static [u8], &'static [u8]);
@@ -235,7 +240,7 @@ fn dock_action(x: u16, y: u16, height: u16) -> Option<DockAction> {
   .map(|slot| DockAction::Focus(slot as u8 + 1))
 }
 #[derive(Clone)]
-pub struct Manager{frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,access:u8}
+pub struct Manager{frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,access:u8,session:Option<SessionPage>}
 impl Manager{
  pub fn new(bytes:&[u8;64])->Option<Self>{
   let frame=DesktopFrame::parse(bytes)?;
@@ -252,7 +257,7 @@ impl Manager{
     LayoutSnapshot{windows:tile,front:frame.front}
    });
   Some(Self{frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
-   appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,access:0})
+   appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,access:0,session:None})
  }
  pub fn dimensions(&self)->(u16,u16){(self.frame.width,self.frame.height)}
  /// Replacement policy cannot inherit a drag or reinterpret a held button.
@@ -263,6 +268,7 @@ impl Manager{
  /// Authenticated PID1/PID4 ACK mode; the host DesktopFrame still uses a bool.
  pub fn launcher_mode(&self)->u8{
   if !self.frame.launcher{0}else if self.app_search.is_some(){2}
+  else if let Some(session)=self.session{session.mode()}
   else if self.settings.is_some(){4}
   else if self.appearance_entry_theme.is_some(){3}else{1}
  }
@@ -362,6 +368,11 @@ impl Manager{
   self.launcher_focus=None;
   self.app_search=None;
   self.settings=None;
+  self.session=None;
+ }
+ fn open_session(&mut self){
+  self.set_launcher(true);
+  self.session=Some(SessionPage::Menu);
  }
  fn open_settings(&mut self){
   self.set_launcher(true);
@@ -372,12 +383,14 @@ impl Manager{
   self.launcher_focus=None;
  }
  fn launcher_panel(&self)->LauncherRect{
-  if self.app_search.is_some(){SEARCH_PANEL}
+  if self.session.is_some(){SESSION_PANEL}
+  else if self.app_search.is_some(){SEARCH_PANEL}
   else if self.appearance_entry_theme.is_some(){APPEARANCE_PANEL}
   else if self.settings.is_some(){SETTINGS_PANEL}else{LAUNCHER_PANEL}
  }
  fn launcher_choices(&self)->&'static [LauncherChoice]{
-  if self.app_search.is_some(){&SEARCH_VIEW}
+  if let Some(session)=self.session{session.choices()}
+  else if self.app_search.is_some(){&SEARCH_VIEW}
   else if self.appearance_entry_theme.is_some(){&APPEARANCE_VIEW}
   else{match self.settings{
    Some(SettingsPage::Home)=>&SETTINGS_HOME,
@@ -441,6 +454,16 @@ impl Manager{
     self.settings=Some(SettingsPage::Home);
    },
    SettingsClose=>self.set_launcher(false),
+   LauncherAction::Session(SessionAction::Back)=>{
+    self.session=None;self.launcher_focus=None;
+   },
+   LauncherAction::Session(action)=>{
+    if let Some(before)=self.session{
+     let after=before.select(action);
+     self.session=Some(after);
+     if after!=before{self.launcher_focus=Some(0);}
+    }
+   },
    Setting(flag)=>self.access^=flag,
    ResetAccess=>self.access=0,
    WindowLayout=>self.toggle_tile_layout(),
@@ -473,6 +496,17 @@ impl Manager{
     // A replacement compositor intentionally drops the ephemeral search.
     // A replay of its last query is a harmless no-op, not an app key.
    },
+   [b'V',key]=>{
+    // Replay of Session input into a replacement compositor is a harmless no-op.
+    if *key==b'j'&&next.launcher_mode()==1{next.open_session();}
+    else if matches!((next.session,*key),(Some(SessionPage::Menu),8|127)){
+     next.session=None;next.launcher_focus=None;
+    }else if let Some(before)=next.session{
+     let after=before.advance(*key);
+     next.session=Some(after);
+     if after!=before{next.launcher_focus=Some(0);}
+    }
+   },
    [b'K',key]=>match key{
     b'a'=>next.set_launcher(!next.frame.launcher),
     b's' if next.launcher_mode()==1=>next.start_app_search(),
@@ -501,7 +535,9 @@ impl Manager{
     if next.recovery_release{next.drag=None;if !down{next.recovery_release=false;}}
     if down&&!next.down&&!next.recovery_release{
      next.drag=None;
-     if launcher_hit(SETTINGS_DOCK,x,y,next.frame.height){
+     if launcher_hit(SESSION_DOCK,x,y,next.frame.height){
+      if next.session.is_some(){next.set_launcher(false);}else{next.open_session();}
+     }else if launcher_hit(SETTINGS_DOCK,x,y,next.frame.height){
       if next.settings.is_some(){next.set_launcher(false);}else{next.open_settings();}
      }else{
      match dock_action(x,y,next.frame.height){
@@ -622,6 +658,9 @@ impl Manager{
    let (sx,sy,sw,sh)=SETTINGS_DOCK;
    r.fill(sx,h-sy,sw,sh,if self.settings.is_some(){button}else{shell});
    r.text(sx+7,h-29,b"SETTINGS",if self.settings.is_some(){white}else{ink});
+   let (jx,jy,jw,jh)=SESSION_DOCK;
+   r.fill(jx,h-jy,jw,jh,if self.session.is_some(){button}else{shell});
+   r.text(jx+5,h-29,b"SESSION",if self.session.is_some(){white}else{ink});
    // Use the same app tile bounds for drawing and physical hit testing.
    for (slot,(x,w,label)) in DOCK_APPS.into_iter().enumerate(){
     let minimized=self.frame.windows[slot].minimized;
@@ -696,7 +735,28 @@ impl Manager{
     }},
     _=>b"APPLICATIONS",
    };
+   let heading:&[u8]=if self.session.is_some(){b"SESSION CONTROLS"}else{heading};
    r.text(36,h-bottom+18,heading,ink);
+   if let Some(page)=self.session{
+    if let Some(action)=page.selected_power(){
+     r.text(42,h-260,action.label(),ink);
+     r.text(42,h-240,b"DISK SYNC REQUIRED",ink);
+     let message:&[u8]=match page{
+      SessionPage::Confirm(_)=>b"Y OR ARM ACTION",
+      SessionPage::Armed(_)=>b"P TO CONFIRM",
+      SessionPage::Approved(_)=>b"APPROVAL SENT",
+      SessionPage::Menu=>b"",
+     };
+     r.text(42,h-214,message,ink);
+     let effect:&[u8]=if action==session_panel::Power::End{b"APPS WILL CLOSE"}
+      else{b"FIRMWARE MUST BE READY"};
+     r.text(42,h-194,effect,ink);
+    }else{
+     let app:&[u8]=if self.front()==1{b"FILES ACTIVE"}else{b"TERMINAL ACTIVE"};
+     r.text(42,h-252,app,ink);
+     r.text(42,h-232,b"CHOOSE A SESSION ACTION",ink);
+    }
+   }
    if self.appearance_entry_theme.is_some(){
     r.text(198,h-bottom+18,b"SESSION ONLY",ink);
    }else if mode==1{
@@ -760,9 +820,10 @@ impl Manager{
      r.fill(left,h-bottom+band,width,2,color(16,19,28));
     }
    }
-   let hint:&[u8]=match mode{2=>b"TYPE TAB ENTER BACKSPACE",4=>b"TAB  ENTER  A TO CLOSE",_=>b"TAB ARROWS  ENTER SELECT"};
+   let hint:&[u8]=match mode{1=>b"J SESSION  TAB  ENTER",2=>b"TYPE TAB ENTER BACKSPACE",4=>b"TAB  ENTER  A TO CLOSE",_=>b"TAB ARROWS  ENTER SELECT"};
    let access_page=self.appearance_entry_theme.is_none()&&self.settings==Some(SettingsPage::Accessibility);
-   if !access_page{r.text(42,h-65,hint,ink);}
+   if self.session.is_some(){r.text(42,h-65,b"A CLOSE  BS BACK",ink);}
+   else if !access_page{r.text(42,h-65,hint,ink);}
   }
   let (px,py)=(i32::from(self.frame.pointer_x),i32::from(self.frame.pointer_y));
   // A light/dark outline remains readable on both app content and dark chrome.
