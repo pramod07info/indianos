@@ -1169,6 +1169,65 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
 
 
+
+def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+    width, height = size
+    center = (width // 2, height // 2)
+    query_ack = "desktop Apps search query acknowledged"
+    selected = "desktop Apps keyboard selection acknowledged"
+
+    def shot(label: str) -> tuple[int, int, bytes]:
+        return session.shot(folder / f"desktop-0-command-palette-{label}.ppm")
+
+    def click(source: tuple[int, int], target: tuple[int, int]) -> None:
+        move_pointer(session, source, target)
+        pointer_button(session, target, 1)
+        pointer_button(session, target, 0)
+        move_pointer(session, target, source)
+
+    def search() -> None:
+        acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+        acknowledged_key(session, "s", "desktop Apps search opened")
+
+    search()
+    for char in "fi":
+        acknowledged_key(session, char, query_ack)
+    click(center, (260, height - 240))
+    opened = shot("pointer-open")
+    verify_text_pixels(opened, "settings-title", "COMMAND PALETTE", (0, -35))
+    verify_text_pixels(opened, "search-files", "OPEN FILES", (0, -85))
+    click(center, (250, height - 80))
+    second = shot("next-page")
+    verify_text_pixels(second, "search-files", "ACCESSIBILITY", (0, -85))
+    click(center, (90, height - 273))
+    returned = shot("query-restored")
+    verify_text_pixels(returned, "search-title", "APP SEARCH")
+    verify_text_pixels(returned, "search-query", "FI")
+    verify_text_pixels(returned, "search-files", "FILE MANAGER")
+
+    click(center, (260, height - 202))  # Clear the ordinary query (top right of Search).
+    previous = None
+    for char in "commands":
+        if char == previous:
+            session.drain_serial(0.1)
+        acknowledged_key(session, char, query_ack)
+        previous = char
+    acknowledged_key(session, "ret", selected)
+    keyboard = shot("keyboard-open")
+    verify_text_pixels(keyboard, "settings-title", "COMMAND PALETTE", (0, -35))
+    acknowledged_key(session, "q", query_ack)
+    verify_text_pixels(shot("no-match"), "search-files", "NO COMMAND MATCH", (0, -80))
+    acknowledged_key(session, "backspace", query_ack)
+    for char in "resolution":
+        acknowledged_key(session, char, query_ack)
+    alias = shot("alias")
+    verify_text_pixels(alias, "search-query", "RESOLUTION", (0, -81))
+    verify_text_pixels(alias, "search-files", "DISPLAY WINDOWS", (0, -85))
+    acknowledged_key(session, "ret", selected)
+    verify_text_pixels(shot("display-view"), "settings-title", "DISPLAY AND WINDOWS")
+    acknowledged_key(session, "a", "desktop Settings closed")
+
+
 def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
     center = (width // 2, height // 2)
@@ -1359,6 +1418,7 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
             exercise_launcher_arrows(session, folder, frame[:2])
             exercise_minimal_pearl(session, folder, frame[:2])
             exercise_app_search(session, folder, frame[:2])
+            exercise_app_command_palette(session, folder, frame[:2])
             exercise_desktop_settings(session, folder, frame[:2])
         frame = session.shot(folder / f"desktop-{index}-files-focus.ppm")
         frame = physical_key(session, "2", "R031.1 user switched to Terminal app",
