@@ -754,7 +754,11 @@ fn search_typing_never_toggles_apps_and_enter_opens_unique_result(){
  assert_eq!((m.front(),m.launcher_mode()),(1,2));
  m.control(&[b'Q',0]).unwrap();
  m.control(b"Qe").unwrap();m.control(b"Qr").unwrap();
- assert_eq!(m.control(b"K\n"),Some(2)); // Substring of TERMINAL.
+ m.control(b"K\n").unwrap(); // Both FILE MANAGER and TERMINAL contain ER.
+ assert_eq!((m.front(),m.launcher_mode()),(1,2));
+ m.control(&[b'Q',0]).unwrap();
+ m.control(b"Qm").unwrap();m.control(b"Qi").unwrap();
+ assert_eq!(m.control(b"K\n"),Some(2)); // MI uniquely matches TERMINAL.
  assert_eq!(m.launcher_mode(),0);
 }
 
