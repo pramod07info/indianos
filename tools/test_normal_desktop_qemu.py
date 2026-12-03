@@ -1434,6 +1434,73 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
 
 
+def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+    width, height = size
+    center = (width // 2, height // 2)
+    pointer = center
+    more = (547, height - 25)
+    offset = (width - 353, 40)
+    panel_x = width - 326
+
+    def click(target: tuple[int, int]) -> None:
+        nonlocal pointer
+        move_pointer(session, pointer, target)
+        pointer_button(session, target, 1)
+        pointer_button(session, target, 0)
+        pointer = target
+
+    def shot(label: str) -> tuple[int, int, bytes]:
+        return session.shot(folder / f"desktop-0-dock-quick-{label}.ppm")
+
+    click(more)
+    verify_text_pixels(shot("open"), "settings-title", "DOCK QUICK ACTIONS", offset)
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    # Tab from the first Apps action selects Find an App.
+    verify_text_pixels(shot("search"), "search-title", "APP SEARCH")
+    click(center)  # Click-away closes the search without switching apps.
+
+    click(more)
+    click((panel_x + 172, height - 206))  # Terminal tab.
+    click((panel_x + 120, height - 153))  # Minimize Terminal.
+    verify_text_pixels(shot("terminal-minimized"), "desktop-active-app", "FILES ACTIVE")
+    click(more)
+    click((panel_x + 172, height - 206))
+    click((panel_x + 120, height - 179))  # Focus and restore Terminal.
+    verify_text_pixels(shot("terminal-restored"), "desktop-active-app", "TERMINAL ACTIVE")
+
+    click(more)
+    click((panel_x + 244, height - 206))  # Settings tab.
+    click((panel_x + 120, height - 153))  # Accessibility.
+    verify_text_pixels(shot("accessibility"), "settings-title", "ACCESSIBILITY")
+    acknowledged_key(session, "a", "desktop Settings closed")
+
+    click(more)
+    click((panel_x + 244, height - 206))  # Settings tab.
+    focus = "desktop Apps keyboard focus advanced"
+    activate = "desktop Apps keyboard selection acknowledged"
+    for _ in range(3):
+        acknowledged_key(session, "down", focus)
+    acknowledged_key(session, "ret", activate)  # Guided Help topic hub.
+    verify_text_pixels(shot("help"), "settings-title", "SHORTCUTS")
+    click((115, height - 180))  # Enter the actual Guided Help practice page.
+    move_pointer(session, pointer, center)
+    pointer = center
+    practice = shot("help-practice")
+    verify_text_pixels(practice, "settings-title", "INPUT PRACTICE")
+    verify_text_pixels(practice, "help-feedback", "TRY KEYS AND TARGET BELOW")
+    acknowledged_key(session, "up", focus)  # Back is the last practice action.
+    acknowledged_key(session, "ret", activate)
+    verify_text_pixels(shot("help-back"), "settings-title", "SHORTCUTS")
+    for _ in range(3):  # Back restored keyboard focus to the Practice topic.
+        acknowledged_key(session, "down", focus)
+    acknowledged_key(session, "ret", activate)
+    verify_text_pixels(shot("help-settings-back"), "settings-title", "SETTINGS")
+    acknowledged_key(session, "a", "desktop Settings closed")
+    move_pointer(session, pointer, center)
+    acknowledged_key(session, "1", "R031.1 user switched to Files app")
+
+
 def exercise_launcher_backdrop(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
     center = (width // 2, height // 2)
@@ -1512,6 +1579,7 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
             exercise_minimal_pearl(session, folder, frame[:2])
             exercise_app_search(session, folder, frame[:2])
             exercise_desktop_settings(session, folder, frame[:2])
+            exercise_dock_quick_actions(session, folder, frame[:2])
         frame = session.shot(folder / f"desktop-{index}-files-focus.ppm")
         frame = physical_key(session, "2", "R031.1 user switched to Terminal app",
                              folder, index, 8, frame, False)
