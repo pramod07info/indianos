@@ -59,7 +59,7 @@ const SEARCH_ENTRY: LauncherRect = (226, 214, 122, 27);
 const SETTINGS_ENTRY: LauncherRect = (181, 214, 41, 27);
 const SETTINGS_DOCK: LauncherRect = (412, DOCK_TOP, 110, DOCK_HEIGHT);
 const SETTINGS_PANEL: LauncherRect = (20, 299, 340, 257);
-const SESSION_DOCK: LauncherRect = (532, DOCK_TOP, 102, DOCK_HEIGHT);
+const SESSION_ENTRY: LauncherRect = (32, 69, 316, 24);
 const SESSION_PANEL: LauncherRect = (20, 310, 340, 268);
 #[path="desktop_session_panel.rs"]
 mod session_panel;
@@ -535,9 +535,7 @@ impl Manager{
     if next.recovery_release{next.drag=None;if !down{next.recovery_release=false;}}
     if down&&!next.down&&!next.recovery_release{
      next.drag=None;
-     if launcher_hit(SESSION_DOCK,x,y,next.frame.height){
-      if next.session.is_some(){next.set_launcher(false);}else{next.open_session();}
-     }else if launcher_hit(SETTINGS_DOCK,x,y,next.frame.height){
+     if launcher_hit(SETTINGS_DOCK,x,y,next.frame.height){
       if next.settings.is_some(){next.set_launcher(false);}else{next.open_settings();}
      }else{
      match dock_action(x,y,next.frame.height){
@@ -547,6 +545,7 @@ impl Manager{
        next.frame.front=front;
        if next.frame.launcher{next.set_launcher(false);}
       },
+      None if next.launcher_mode()==1 && launcher_hit(SESSION_ENTRY,x,y,next.frame.height)=>next.open_session(),
       None if next.launcher_mode()==1 && launcher_hit(SETTINGS_ENTRY,x,y,next.frame.height)=>next.open_settings(),
       None if next.launcher_mode()==1 && launcher_hit(SEARCH_ENTRY,x,y,next.frame.height)=>{
        next.start_app_search();
@@ -658,9 +657,6 @@ impl Manager{
    let (sx,sy,sw,sh)=SETTINGS_DOCK;
    r.fill(sx,h-sy,sw,sh,if self.settings.is_some(){button}else{shell});
    r.text(sx+7,h-29,b"SETTINGS",if self.settings.is_some(){white}else{ink});
-   let (jx,jy,jw,jh)=SESSION_DOCK;
-   r.fill(jx,h-jy,jw,jh,if self.session.is_some(){button}else{shell});
-   r.text(jx+5,h-29,b"SESSION",if self.session.is_some(){white}else{ink});
    // Use the same app tile bounds for drawing and physical hit testing.
    for (slot,(x,w,label)) in DOCK_APPS.into_iter().enumerate(){
     let minimized=self.frame.windows[slot].minimized;
@@ -823,7 +819,11 @@ impl Manager{
    let hint:&[u8]=match mode{1=>b"J SESSION  TAB  ENTER",2=>b"TYPE TAB ENTER BACKSPACE",4=>b"TAB  ENTER  A TO CLOSE",_=>b"TAB ARROWS  ENTER SELECT"};
    let access_page=self.appearance_entry_theme.is_none()&&self.settings==Some(SettingsPage::Accessibility);
    if self.session.is_some(){r.text(42,h-65,b"A CLOSE  BS BACK",ink);}
-   else if !access_page{r.text(42,h-65,hint,ink);}
+   else if mode==1{
+    let (x,y,w,rows)=SESSION_ENTRY;
+    r.fill(x,h-y,w,rows,title);
+    r.text(x+10,h-y+5,b"J SESSION CONTROLS",ink);
+   }else if !access_page{r.text(42,h-65,hint,ink);}
   }
   let (px,py)=(i32::from(self.frame.pointer_x),i32::from(self.frame.pointer_y));
   // A light/dark outline remains readable on both app content and dark chrome.

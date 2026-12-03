@@ -882,7 +882,8 @@ fn session_mouse_choice_and_arm_require_separate_p_and_cancel_on_dismiss(){
  let click=|m:&mut Manager,x,y|{
   m.control(&pointer(x,y,true)).unwrap();m.control(&pointer(x,y,false)).unwrap();
  };
- click(&mut m,585,575); // Session dock.
+ m.control(b"Ka").unwrap();
+ click(&mut m,100,542); // Session button in Apps.
  click(&mut m,80,480);  // Restart.
  assert_eq!(m.launcher_mode(),7);
  click(&mut m,80,480);  // Arm on the new page, never approve via click.
