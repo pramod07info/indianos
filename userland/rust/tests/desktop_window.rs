@@ -572,3 +572,22 @@ fn dock_app_selection_dismisses_apps_and_appearance(){
  assert!(!m.launcher_open());
  assert_eq!(&m.wire()[16..48],&before[16..48]);
 }
+
+#[test]
+fn appearance_cards_show_candidate_palette_even_when_another_is_active(){
+ let mut m=Manager::new(&initial()).unwrap();
+ let mut row=[0u32;800];
+ let samples=|m:&Manager,row:&mut[u32],y|{
+  m.render_row(y,row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+  [row[314],row[324],row[334]]
+ };
+ m.control(b"Ka").unwrap();
+ m.control(&pointer(100,510,true)).unwrap();
+ m.control(&pointer(100,510,false)).unwrap();
+ assert_eq!(samples(&m,&mut row,437),[0xcfeddf,0xedfcf3,0x246650]);
+ assert_eq!(samples(&m,&mut row,510),[0x0d152a,0x141e34,0x395099]);
+ m.control(&pointer(250,510,true)).unwrap(); // Select Dark.
+ m.control(&pointer(250,510,false)).unwrap();
+ assert_eq!(samples(&m,&mut row,437),[0xcfeddf,0xedfcf3,0x246650]);
+ assert_eq!(samples(&m,&mut row,510),[0x0d152a,0x141e34,0x395099]);
+}

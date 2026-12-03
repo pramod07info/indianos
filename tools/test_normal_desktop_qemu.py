@@ -150,7 +150,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
     elif field == "files-lock":
         x, y, count = 45 + 9 + 18, 75 + 44 + 211, 240
     elif field in ("appearance-light", "appearance-dark"):
-        x, y, count = (42 if field == "appearance-light" else 205), height - 95, 120
+        x, y, count = (42 if field == "appearance-light" else 205), height - 95, 104
     elif field == "appearance-pearl":
         x, y, count = 42, height - 132, 228
     elif field == "dock-apps":
@@ -718,6 +718,20 @@ def verify_crystal_dark(frame: tuple[int, int, bytes]) -> None:
             raise AssertionError(f"Crystal Dark chrome mismatch at row {y}")
 
 
+def verify_appearance_swatches(frame: tuple[int, int, bytes]) -> None:
+    height = frame[1]
+    for x, bottom, expected in (
+        (314, 177, ((207, 237, 223), (237, 252, 243), (36, 102, 80))),
+        (314, 141, ((244, 240, 230), (255, 253, 247), (106, 77, 44))),
+        (151, 104, ((219, 231, 252), (247, 249, 255), (83, 65, 145))),
+        (314, 104, ((13, 21, 42), (20, 30, 52), (57, 80, 153))),
+    ):
+        actual = tuple(color_at(frame, x + 10 * i, height - bottom + 14)
+                       for i in range(3))
+        if actual != tuple(bytes(rgb) for rgb in expected):
+            raise AssertionError(f"Appearance card at {x},{bottom} shows the wrong swatches")
+
+
 def verify_aurora(frame: tuple[int, int, bytes]) -> None:
     width, height = frame[:2]
     for y, expected in ((4, (237, 252, 243)), (47, (102, 150, 132)),
@@ -828,6 +842,7 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
     acknowledged_key(session, "ret", enter)
     view = session.shot(folder / "desktop-0-appearance-keyboard-open.ppm")
     verify_text_pixels(view, "appearance-title", "APPEARANCE")
+    verify_appearance_swatches(view)
     verify_text_pixels(view, "dock-apps", "CLOSE")
     dock_marker = (23, height - 11)
     if color_at(view, *dock_marker) != bytes((255, 255, 255)):
@@ -863,6 +878,7 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
     acknowledged_key(session, "ret", enter)
     aurora = session.shot(folder / "desktop-0-appearance-aurora-keyboard.ppm")
     verify_aurora(aurora)
+    verify_appearance_swatches(aurora)
     if not launcher_has_focus(aurora, 40, height - 177):
         raise AssertionError("Keyboard focus did not follow the Aurora option")
     acknowledged_key(session, "tab", tab)

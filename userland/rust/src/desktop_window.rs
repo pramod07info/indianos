@@ -20,6 +20,40 @@ const APPEARANCE_PANEL: LauncherRect = (20, 262, 340, 220);
 enum ShellTheme{CrystalLight,CrystalDark,MinimalPearl,AuroraNature}
 use self::ShellTheme::{CrystalLight,CrystalDark,MinimalPearl,AuroraNature};
 
+type Rgb = (u32,u32,u32);
+struct ShellPalette{
+ top:Rgb,bottom:Rgb,shell:Rgb,dock:Rgb,title:Rgb,unfocused:Rgb,line:Rgb,
+ shadow:Rgb,ink:Rgb,button:Rgb,highlight:Rgb,
+}
+
+impl ShellTheme{
+ fn palette(self)->ShellPalette{
+  match self{
+   CrystalDark=>ShellPalette{
+    top:(13,21,42),bottom:(27,38,68),shell:(20,30,52),dock:(28,39,66),title:(47,62,100),
+    unfocused:(35,47,75),line:(88,111,151),shadow:(83,101,141),ink:(236,246,255),
+    button:(57,80,153),highlight:(82,105,153),
+   },
+   CrystalLight=>ShellPalette{
+    top:(219,231,252),bottom:(246,233,248),shell:(247,249,255),dock:(236,241,253),title:(215,224,255),
+    unfocused:(232,237,248),line:(155,171,204),shadow:(176,186,218),ink:(38,53,80),
+    button:(83,65,145),highlight:(255,255,255),
+   },
+   AuroraNature=>ShellPalette{
+    top:(207,237,223),bottom:(249,228,188),shell:(237,252,243),dock:(226,245,233),title:(208,236,223),
+    unfocused:(232,243,227),line:(102,150,132),shadow:(132,171,153),ink:(23,57,46),
+    button:(36,102,80),highlight:(255,255,255),
+   },
+   MinimalPearl=>ShellPalette{
+    top:(244,240,230),bottom:(226,218,203),shell:(255,253,247),dock:(246,241,230),title:(238,229,210),
+    unfocused:(245,239,225),line:(167,151,122),shadow:(199,183,150),ink:(61,49,32),
+    button:(106,77,44),highlight:(255,255,255),
+   },
+  }
+ }
+}
+
+
 #[derive(Clone,Copy)]
 enum LauncherAction{Focus(u8),Appearance,Theme(ShellTheme),Back,Revert}
 use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert};
@@ -282,21 +316,8 @@ impl Manager{
    (a*(span-u32::from(y))+b*u32::from(y))/span
   };
   // Only shell chrome changes; existing app surfaces keep their contrast.
-  let (top,bottom,[shell,dock,title,unfocused,line,shadow,ink,button,highlight])=
-   match self.theme{
-    CrystalDark=>((13,21,42),(27,38,68),[
-     (20,30,52),(28,39,66),(47,62,100),(35,47,75),(88,111,151),
-     (83,101,141),(236,246,255),(57,80,153),(82,105,153)]),
-    CrystalLight=>((219,231,252),(246,233,248),[
-     (247,249,255),(236,241,253),(215,224,255),(232,237,248),(155,171,204),
-     (176,186,218),(38,53,80),(83,65,145),(255,255,255)]),
-    AuroraNature=>((207,237,223),(249,228,188),[
-     (237,252,243),(226,245,233),(208,236,223),(232,243,227),(102,150,132),
-     (132,171,153),(23,57,46),(36,102,80),(255,255,255)]),
-    MinimalPearl=>((244,240,230),(226,218,203),[
-     (255,253,247),(246,241,230),(238,229,210),(245,239,225),(167,151,122),
-     (199,183,150),(61,49,32),(106,77,44),(255,255,255)]),
-   };
+  let ShellPalette{top,bottom,shell,dock,title,unfocused,line,shadow,ink,button,highlight}=
+   self.theme.palette();
   let rgb=|(r,g,b)|color(r,g,b);
   let [shell,dock,title,unfocused,line,shadow,ink,button,highlight]=
    [shell,dock,title,unfocused,line,shadow,ink,button,highlight].map(rgb);
@@ -369,6 +390,14 @@ impl Manager{
     let active=matches!(action,Theme(theme) if self.theme==theme);
     r.fill(left,h-bottom,width,rows,if active{button}else{title});
     r.text(left+10,h-bottom+9,if active{selected}else{label},if active{white}else{ink});
+    if let Theme(theme)=action{
+     let palette=theme.palette();
+     for (index,sample) in [palette.top,palette.shell,palette.button].into_iter().enumerate(){
+      let x=left+width-36+10*index as i32;
+      r.fill(x,h-bottom+11,8,10,if active{white}else{ink});
+      r.fill(x+1,h-bottom+12,6,8,rgb(sample));
+     }
+    }
     if self.launcher_focus==Some(slot){
      // Paired light and dark bands keep focus visible on both light and dark choices.
      r.fill(left,h-bottom,width,3,accent);
