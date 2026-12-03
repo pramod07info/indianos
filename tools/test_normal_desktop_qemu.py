@@ -665,6 +665,47 @@ def pointer_focus_acceptance(session: QemuSession, folder: Path, index: int,
     return result
 
 
+
+def exercise_terminal_local_tools(session: QemuSession, folder: Path) -> None:
+    prefix = "desktop-0-terminal-local-"
+    def shot(label: str) -> tuple[int, int, bytes]:
+        return session.shot(folder / (prefix + label + ".ppm"))
+
+    def submit(command: str, label: str, expected: str) -> None:
+        type_named_command(session, command)
+        acknowledged_key(session, "ret")
+        verify_text_pixels(shot(label), "terminal", expected)
+
+    # The preceding real Files/Terminal focus scenario submitted one CAT.
+    # Prefix recall and Down must round-trip the unsent draft, pixel-for-pixel.
+    type_named_command(session, "ca")
+    draft = shot("draft")
+    acknowledged_key(session, "up")
+    recalled = shot("recall")
+    verify_text_pixels(recalled, "terminal", "CAT", (24, 0))
+    acknowledged_key(session, "down")
+    restored = shot("restore")
+    if restored != draft:
+        raise AssertionError("Terminal history failed to restore the unsent draft")
+    acknowledged_key(session, "backspace")
+    session.drain_serial(0.1)
+    acknowledged_key(session, "backspace")
+
+    start = len(session.output)
+    submit("help keys", "help-keys", "UP DOWN HIST TAB EXIT")
+    submit("review write sketch", "review", "SYNTAX OK: WRITE")
+    submit("history", "history-count", "READ HISTORY: 1")
+    submit("history last", "history-last", "CAT")
+    submit("echo local", "echo", "LOCAL")
+    submit("history clear", "history-cleared", "HISTORY CLEARED")
+    acknowledged_key(session, "up")
+    final = shot("history-empty")
+    verify_text_pixels(final, "terminal", "NO READ HISTORY")
+    verify_text_pixels(final, "files-note", "HELLO INDIANOS")
+    if any(marker.encode() in session.output[start:] for marker in (COMMITTED, NAMED_COMMIT, READBACK, SHUTDOWN)):
+        raise AssertionError("A local Terminal helper dispatched work to the filesystem or desktop")
+
+
 def settled_frame(session: QemuSession, path: Path) -> tuple[int, int, bytes]:
     """Capture identical consecutive real frames before a strict identity check.
 
@@ -1369,6 +1410,8 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
         editing = session.shot(folder / f"desktop-{index}-editor.ppm")
         changed(frame, editing, "normal Terminal activation")
         pointer_focus_acceptance(session, folder, index, editing)
+        if index == 0:
+            exercise_terminal_local_tools(session, folder)
         type_command(session, "write " + PAYLOAD if index == 0 else "cat")
         typed = session.shot(folder / f"desktop-{index}-typed.ppm")
         changed(editing, typed, "physical normal Terminal command", 1)
