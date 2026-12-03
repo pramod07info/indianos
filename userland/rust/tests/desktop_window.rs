@@ -549,3 +549,26 @@ fn apps_dock_marker_tracks_actual_launcher_state(){
  m.control(b"Ka").unwrap();
  assert_eq!(marker(&m,&mut row),0x534191);
 }
+
+#[test]
+fn dock_app_selection_dismisses_apps_and_appearance(){
+ let mut m=Manager::new(&initial()).unwrap();
+ m.control(b"Ka").unwrap();
+ assert_eq!(m.control(&pointer(145,575,true)),Some(1)); // Same app still dismisses.
+ assert!(!m.launcher_open());
+ m.control(&pointer(145,575,false)).unwrap();
+ m.control(b"Ka").unwrap();
+ m.control(&pointer(100,510,true)).unwrap(); // Appearance.
+ m.control(&pointer(100,510,false)).unwrap();
+ assert_eq!(m.control(&pointer(280,575,true)),Some(2));
+ assert!(!m.launcher_open());
+ assert_eq!(m.wire()[40],1);
+ m.control(&pointer(65,575,true)).unwrap(); // Held selection cannot reopen Apps.
+ assert!(!m.launcher_open());
+ m.control(&pointer(65,575,false)).unwrap();
+ m.control(b"Ka").unwrap();
+ let before=m.wire();
+ m.control(&pointer(280,575,true)).unwrap();
+ assert!(!m.launcher_open());
+ assert_eq!(&m.wire()[16..48],&before[16..48]);
+}

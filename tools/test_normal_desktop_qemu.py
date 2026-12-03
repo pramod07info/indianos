@@ -552,6 +552,14 @@ def pointer_window_acceptance(session: QemuSession, folder: Path, index: int,
         verify_text_pixels(apps_closed, "dock-apps", "A APPS")
         if color_at(apps_closed, *marker) != bytes((83, 65, 145)):
             raise AssertionError("Dismissed launcher kept a dock marker")
+        for app, tile in (("Files", files_tile), ("Terminal", terminal_tile)):
+            acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+            physical_focus(session, center, tile, app)
+            move_pointer(session, tile, center)
+            focused = session.shot(folder / f"desktop-0-apps-dock-{app.lower()}-dismiss.ppm")
+            if color_at(focused, *probe) != closed_color:
+                raise AssertionError(f"Dock selection of {app} left the Apps panel open")
+            verify_text_pixels(focused, "dock-apps", "A APPS")
     else:
         move_pointer(session, displaced, center)
 
