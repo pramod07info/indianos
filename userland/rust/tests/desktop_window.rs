@@ -528,3 +528,24 @@ fn aurora_preview_supports_the_extended_appearance_panel(){
  m.control(b"Kt").unwrap();
  assert_eq!(header(&m,&mut row),0xf7f9ff);
 }
+
+#[test]
+fn apps_dock_marker_tracks_actual_launcher_state(){
+ let mut m=Manager::new(&initial()).unwrap();
+ let mut row=[0u32;800];
+ let marker=|m:&Manager,row:&mut[u32]|{
+  m.render_row(589,row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+  row[25]
+ };
+ assert_eq!(marker(&m,&mut row),0x534191);
+ m.control(b"Ka").unwrap();
+ assert_eq!(marker(&m,&mut row),0xffffff);
+ m.control(&pointer(65,570,true)).unwrap();
+ m.control(&pointer(65,570,false)).unwrap();
+ assert_eq!(marker(&m,&mut row),0x534191);
+ m.control(&pointer(65,570,true)).unwrap();
+ m.control(&pointer(65,570,false)).unwrap();
+ assert_eq!(marker(&m,&mut row),0xffffff);
+ m.control(b"Ka").unwrap();
+ assert_eq!(marker(&m,&mut row),0x534191);
+}

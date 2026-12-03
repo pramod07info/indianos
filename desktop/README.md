@@ -48,7 +48,9 @@ The dock buttons keep their normal shortcuts.
 
 ## Desktop dock
 
-Click **Apps** to open or close the launcher without changing the focused app.
+Click **Apps** to open the launcher without changing the focused app. While
+it is open, the dock button is underlined and labeled **Close**; click it
+again to dismiss the launcher.
 The dock shows the existing keyboard shortcuts: **A** opens Apps, **1**
 focuses Files, and **2** focuses or restores Terminal. The active app gets
 an underline and a filled tile in both shell palettes. When Terminal is

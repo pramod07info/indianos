@@ -153,6 +153,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = (42 if field == "appearance-light" else 205), height - 95, 120
     elif field == "appearance-pearl":
         x, y, count = 42, height - 132, 228
+    elif field == "dock-apps":
+        x, y, count = 30, height - 29, 72
     elif field == "appearance-aurora":
         x, y, count = 42, height - 168, 228
     elif field in ("launcher-title", "appearance-title"):
@@ -182,7 +184,8 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     if any(char not in GLYPHS for char in text):
         raise AssertionError("unsupported graphical glyph expectation")
     width, _, pixels = image
-    white_ink = field in ("terminal", "appearance-light", "appearance-dark", "appearance-pearl", "appearance-aurora")
+    white_ink = field in ("terminal", "dock-apps", "appearance-light", "appearance-dark",
+                          "appearance-pearl", "appearance-aurora")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
     if field in ("launcher-title", "appearance-title"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
@@ -531,15 +534,24 @@ def pointer_window_acceptance(session: QemuSession, folder: Path, index: int,
         closed_color = color_at(dock_restored, *probe)
         pointer_button(session, apps_tile, 1)
         pointer_button(session, apps_tile, 0)
+        move_pointer(session, apps_tile, center)
         apps_open = session.shot(folder / "desktop-0-apps-click-open.ppm")
         if color_at(apps_open, *probe) != bytes((247, 249, 255)) or color_at(apps_open, *probe) == closed_color:
             raise AssertionError("dock Apps click did not render the launcher panel")
+        verify_text_pixels(apps_open, "dock-apps", "CLOSE")
+        marker = (23, height - 11)
+        if color_at(apps_open, *marker) != bytes((255, 255, 255)):
+            raise AssertionError("Open launcher is not marked on the dock")
+        move_pointer(session, center, apps_tile)
         pointer_button(session, apps_tile, 1)
         pointer_button(session, apps_tile, 0)
+        move_pointer(session, apps_tile, center)
         apps_closed = session.shot(folder / "desktop-0-apps-click-closed.ppm")
         if color_at(apps_closed, *probe) != closed_color:
             raise AssertionError("second dock Apps click did not dismiss the launcher panel")
-        move_pointer(session, apps_tile, center)
+        verify_text_pixels(apps_closed, "dock-apps", "A APPS")
+        if color_at(apps_closed, *marker) != bytes((83, 65, 145)):
+            raise AssertionError("Dismissed launcher kept a dock marker")
     else:
         move_pointer(session, displaced, center)
 
@@ -808,6 +820,10 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
     acknowledged_key(session, "ret", enter)
     view = session.shot(folder / "desktop-0-appearance-keyboard-open.ppm")
     verify_text_pixels(view, "appearance-title", "APPEARANCE")
+    verify_text_pixels(view, "dock-apps", "CLOSE")
+    dock_marker = (23, height - 11)
+    if color_at(view, *dock_marker) != bytes((255, 255, 255)):
+        raise AssertionError("Keyboard-open launcher is not marked on the dock")
     for _ in range(6):
         acknowledged_key(session, "tab", tab)
         session.drain_serial(0.1)  # Allow the 80 ms sendkey hold to release.
@@ -818,6 +834,9 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
     dark = session.shot(folder / "desktop-0-apps-keyboard-dark.ppm")
     verify_crystal_dark(dark)
     verify_text_pixels(dark, "appearance-dark", "DARK ON")
+    verify_text_pixels(dark, "dock-apps", "CLOSE")
+    if color_at(dark, *dock_marker) != bytes((82, 105, 153)):
+        raise AssertionError("Dark Appearance preview lost its dock marker")
     if not launcher_has_focus(dark, 203, height - 104):
         raise AssertionError("Activating Dark erased the independent focus marker")
     # Wrap from Dark through Back to Revert without the mouse.
@@ -864,6 +883,9 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
         session.drain_serial(0.1)  # Allow the 80 ms sendkey hold to release.
     acknowledged_key(session, "ret", enter)
     terminal = session.shot(folder / "desktop-0-apps-keyboard-terminal.ppm")
+    verify_text_pixels(terminal, "dock-apps", "A APPS")
+    if color_at(terminal, *dock_marker) != bytes((83, 65, 145)):
+        raise AssertionError("Keyboard app selection left a stale dock marker")
     if color_at(terminal, *probe) != color_at(baseline, *probe):
         raise AssertionError("Keyboard selection did not close Apps")
     # Reopen Apps over Terminal: Enter with no selection must not start its editor.
