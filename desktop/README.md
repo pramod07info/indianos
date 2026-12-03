@@ -105,3 +105,9 @@ floating window, or show Terminal without resetting its editor. Tiling
 availability is computed from the live window sizes. Centering is disabled
 while tiled; neither command resizes client surfaces. **Shortcuts** explains
 the keyboard controls for Apps, Settings, search, focus, and app switching.
+
+### Session controls
+
+Click **Session** on the dock or press **J** while Apps is open. The panel reports the active app and offers **End Session**, **Restart**, and **Power Off**. End Session stops the desktop services; firmware actions require an available platform transition. PID1 still requires a successful selected-volume disk sync before any of these actions can run.
+
+Selecting an action opens a confirmation with **Cancel** focused. Press **Y** or click **Arm Action**, then press **P** deliberately to submit. Enter alone never submits power. Use **Cancel**, Backspace, **A**, or click outside to abandon the request. The panel does not forward its input to Terminal or the legacy power shortcuts. Input loss and compositor replacement discard pending consent. The original non-modal **q**, **Shift+R** and **Shift+S** paths remain available; a trailing power key when leaving Session is ignored until a regular desktop key.

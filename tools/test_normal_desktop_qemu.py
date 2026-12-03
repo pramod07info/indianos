@@ -1169,6 +1169,64 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
 
 
+def exercise_session_controls(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+    _, height = size
+    opened = "desktop Session controls opened"
+    routed = "desktop Session controls input acknowledged"
+
+    def key(name: str) -> None:
+        if name in ("shift-r", "shift-s"):
+            start = len(session.output)
+            session.hmp(f"sendkey {name} 80")
+            session.until(routed, 20, since=start)
+        else:
+            acknowledged_key(session, name, routed)
+        session.drain_serial(0.1)
+
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    acknowledged_key(session, "j", opened)
+    session.shot(folder / "desktop-0-session-menu.ppm")
+    key("tab")
+    key("tab")
+    key("ret")  # End Session prompt.
+    prompt = session.shot(folder / "desktop-0-session-default-cancel.ppm")
+    if not launcher_has_focus(prompt, 40, height - 164):
+        raise AssertionError("The native confirmation did not focus Cancel by default")
+    no_power = len(session.output)
+    for name in ("p", "q", "shift-r", "shift-s"):
+        key(name)  # P before Y, and pre-existing legacy power keys, stay inert in the panel.
+    if SHUTDOWN.encode() in session.output[no_power:]:
+        raise AssertionError("Direct or unarmed power input escaped the session panel")
+    if session.shot(folder / "desktop-0-session-unarmed.ppm") != prompt:
+        raise AssertionError("An unarmed power key changed the confirmation state")
+    key("y")
+    key("y")
+    armed = session.shot(folder / "desktop-0-session-armed.ppm")
+    if armed == prompt:
+        raise AssertionError("Arming the separate approval did not update the native prompt")
+    key("ret")  # A repeated Enter still cancels; it never submits the approval.
+    canceled = session.shot(folder / "desktop-0-session-canceled.ppm")
+    if canceled == armed or SHUTDOWN.encode() in session.output[no_power:]:
+        raise AssertionError("Cancel did not leave the armed prompt safely")
+    key("a")
+    acknowledged_key(session, "q", "desktop Session trailing power key ignored")
+    acknowledgment = "R031.1 user switched to Files app"
+    acknowledged_key(session, "1", acknowledgment)  # Restore the legacy path.
+    verify_crystal_light(session.shot(folder / "desktop-0-session-returned.ppm"))
+
+
+def end_session_with_confirmation(session: QemuSession) -> int:
+    routed = "desktop Session controls input acknowledged"
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    acknowledged_key(session, "j", "desktop Session controls opened")
+    for name in ("tab", "tab", "ret", "y"):
+        acknowledged_key(session, name, routed)
+        session.drain_serial(0.1)
+    start = acknowledged_key(session, "p", SHUTDOWN)
+    session.until("desktop Session action explicitly approved", 20, since=start)
+    return start
+
+
 def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
     center = (width // 2, height // 2)
@@ -1360,6 +1418,7 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
             exercise_minimal_pearl(session, folder, frame[:2])
             exercise_app_search(session, folder, frame[:2])
             exercise_desktop_settings(session, folder, frame[:2])
+            exercise_session_controls(session, folder, frame[:2])
         frame = session.shot(folder / f"desktop-{index}-files-focus.ppm")
         frame = physical_key(session, "2", "R031.1 user switched to Terminal app",
                              folder, index, 8, frame, False)
@@ -1598,7 +1657,7 @@ def shared_read_lease_boots(qemu: str, iso: Path, ovmf: Path, disk: Path, folder
             exact_terminal_line(bytes(session.output), submitted, marker)
             verify_text_pixels(session.shot(folder / f"lease-reboot-{name}.ppm"), "terminal", value)
         acknowledged_key(session, "tab")
-        shutdown_at = acknowledged_key(session, "q", SHUTDOWN)
+        shutdown_at = end_session_with_confirmation(session)
         session.until(STOPPED, 20, since=shutdown_at)
         session.drain_serial(0.1)
         verify_runtime(bytes(session.output), shutdown_at)
