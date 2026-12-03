@@ -15,10 +15,10 @@ const DOCK_APPS: [(i32, i32, &[u8]); 2] = [(120, 122, b"1 FILES"), (252, 150, b"
 // Launcher bounds are shared by the pointer hit map and renderer.
 type LauncherRect = (i32, i32, i32, i32);
 const LAUNCHER_PANEL: LauncherRect = (20, 225, 340, 183);
-const APPEARANCE_PANEL: LauncherRect = (20, 262, 340, 220);
+const APPEARANCE_PANEL: LauncherRect = (20, 299, 340, 257);
 #[derive(Clone,Copy,PartialEq,Eq)]
-enum ShellTheme{CrystalLight,CrystalDark,MinimalPearl,AuroraNature}
-use self::ShellTheme::{CrystalLight,CrystalDark,MinimalPearl,AuroraNature};
+enum ShellTheme{CrystalLight,CrystalDark,MinimalPearl,AuroraNature,PrismNight,WorkgridFocus}
+use self::ShellTheme::{CrystalLight,CrystalDark,MinimalPearl,AuroraNature,PrismNight,WorkgridFocus};
 
 type Rgb = (u32,u32,u32);
 struct ShellPalette{
@@ -44,6 +44,16 @@ impl ShellTheme{
     unfocused:(232,243,227),line:(102,150,132),shadow:(132,171,153),ink:(23,57,46),
     button:(36,102,80),highlight:(255,255,255),
    },
+   PrismNight=>ShellPalette{
+    top:(33,24,63),bottom:(60,30,110),shell:(30,24,48),dock:(39,30,61),title:(54,43,87),
+    unfocused:(44,36,67),line:(113,95,159),shadow:(92,75,130),ink:(249,242,255),
+    button:(102,65,157),highlight:(224,201,255),
+   },
+   WorkgridFocus=>ShellPalette{
+    top:(38,49,54),bottom:(53,66,70),shell:(25,34,38),dock:(31,42,46),title:(46,62,68),
+    unfocused:(38,49,54),line:(97,125,132),shadow:(75,99,107),ink:(242,249,248),
+    button:(32,101,104),highlight:(175,239,225),
+   },
    MinimalPearl=>ShellPalette{
     top:(244,240,230),bottom:(226,218,203),shell:(255,253,247),dock:(246,241,230),title:(238,229,210),
     unfocused:(245,239,225),line:(167,151,122),shadow:(199,183,150),ink:(61,49,32),
@@ -64,10 +74,14 @@ const APPS_VIEW: [LauncherChoice;3] = [
  ((32, 141, 316, 32), Focus(2), b"2  TERMINAL", b""),
  ((32, 104, 316, 32), Appearance, b"APPEARANCE", b""),
 ];
-const APPEARANCE_VIEW: [LauncherChoice;7] = [
- ((32, 214, 100, 32), Back, b"BACK", b""),
- ((140, 214, 100, 32), Revert, b"REVERT", b""),
- ((248, 214, 100, 32), Reset, b"DEFAULT", b""),
+const APPEARANCE_VIEW: [LauncherChoice;9] = [
+ ((32, 251, 100, 32), Back, b"BACK", b""),
+ ((140, 251, 100, 32), Revert, b"REVERT", b""),
+ ((248, 251, 100, 32), Reset, b"DEFAULT", b""),
+ // Keep all six options on one screen, including a 640x480 desktop.
+ // The two compact labels leave room for the same swatches as every card.
+ ((32, 214, 153, 32), Theme(PrismNight), b"PRISM", b"PRISM ON"),
+ ((195, 214, 153, 32), Theme(WorkgridFocus), b"FOCUS", b"FOCUS ON"),
  ((32, 177, 316, 32), Theme(AuroraNature), b"AURORA NATURE", b"AURORA NATURE ON"),
  ((32, 141, 316, 32), Theme(MinimalPearl), b"MINIMAL PEARL", b"MINIMAL PEARL ON"),
  ((32, 104, 153, 32), Theme(CrystalLight), b"LIGHT", b"LIGHT ON"),

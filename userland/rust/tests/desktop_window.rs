@@ -388,14 +388,14 @@ fn launcher_keyboard_focus_wraps_and_uses_the_existing_actions(){
  assert!(!has_focus(&m,&mut row,40,423));
  for _ in 0..3{m.control(b"K\t").unwrap();}
  m.control(b"K\n").unwrap(); // Appearance
- for _ in 0..7{m.control(b"K\t").unwrap();}
+ for _ in 0..9{m.control(b"K\t").unwrap();}
  m.control(b"K\n").unwrap(); // Dark
  assert!(m.launcher_open());
  assert!(has_focus(&m,&mut row,203,496));
  m.control(&pointer(90,505,true)).unwrap();
  assert!(!has_focus(&m,&mut row,203,496));
  m.control(&pointer(90,505,false)).unwrap();
- m.control(&pointer(90,399,true)).unwrap(); // Back
+ m.control(&pointer(90,362,true)).unwrap(); // Back
  assert!(has_focus(&m,&mut row,40,496));
  assert!(m.launcher_open());
 }
@@ -434,7 +434,7 @@ fn launcher_arrows_move_in_both_directions_and_wrap(){
  m.control(&[b'K',0x10]).unwrap();
  assert!(focused(&m,&mut row,40,496));
  m.control(b"K\n").unwrap(); // Appearance
- for (key,x,y) in [(0x10,203,496),(0x0e,40,386),(0x10,203,496),(0x10,40,496)]{
+ for (key,x,y) in [(0x10,203,496),(0x0e,40,349),(0x10,203,496),(0x10,40,496)]{
   assert_eq!(m.control(&[b'K',key]),Some(1));
   assert!(focused(&m,&mut row,x,y));
  }
@@ -480,15 +480,15 @@ fn appearance_revert_restores_entry_theme_without_closing_the_view(){
  let dark=header(&m,&mut row);
  assert_ne!(dark,0xf7f9ff);
  click(&mut m,100,510); // Enter Appearance.
- click(&mut m,280,398); // Default, regardless of the entry palette.
+ click(&mut m,280,361); // Default, regardless of the entry palette.
  assert_eq!(header(&m,&mut row),0xf7f9ff);
- click(&mut m,180,398); // Revert still restores the original Dark.
+ click(&mut m,180,361); // Revert still restores the original Dark.
  assert_eq!(header(&m,&mut row),dark);
  click(&mut m,100,510); // Light.
  assert_eq!(header(&m,&mut row),0xf7f9ff);
  click(&mut m,100,470); // Pearl.
  assert_eq!(header(&m,&mut row),0xfffdf7);
- click(&mut m,180,398); // Revert.
+ click(&mut m,180,361); // Revert.
  assert_eq!(header(&m,&mut row),dark);
  assert!(m.launcher_open());
  click(&mut m,100,470); // Another preview in the same visit.
@@ -497,10 +497,10 @@ fn appearance_revert_restores_entry_theme_without_closing_the_view(){
  m.control(b"K\n").unwrap();
  assert_eq!(header(&m,&mut row),dark);
  click(&mut m,100,470);
- click(&mut m,100,398); // Back keeps the preview for this session.
+ click(&mut m,100,361); // Back keeps the preview for this session.
  click(&mut m,100,510); // Reentry captures Pearl, not the old Dark snapshot.
  click(&mut m,100,510); // Light.
- click(&mut m,180,398);
+ click(&mut m,180,361);
  assert_eq!(header(&m,&mut row),0xfffdf7);
 }
 
@@ -515,11 +515,11 @@ fn aurora_preview_supports_the_extended_appearance_panel(){
  m.control(b"Ka").unwrap();
  m.control(&pointer(100,510,true)).unwrap();
  m.control(&pointer(100,510,false)).unwrap();
- for _ in 0..4{m.control(b"K\t").unwrap();} // Back, Revert, Default, Aurora.
+ for _ in 0..6{m.control(b"K\t").unwrap();} // Back, Revert, Default, Prism, Focus, Aurora.
  m.control(b"K\n").unwrap();
  assert_eq!(header(&m,&mut row),0xedfcf3);
- m.control(&pointer(180,398,true)).unwrap(); // Revert in the extended hit map.
- m.control(&pointer(180,398,false)).unwrap();
+ m.control(&pointer(180,361,true)).unwrap(); // Revert in the extended hit map.
+ m.control(&pointer(180,361,false)).unwrap();
  assert_eq!(header(&m,&mut row),0xf7f9ff);
  m.control(&pointer(100,438,true)).unwrap(); // Aurora by mouse.
  m.control(&pointer(100,438,false)).unwrap();
@@ -594,4 +594,52 @@ fn appearance_cards_show_candidate_palette_even_when_another_is_active(){
  m.control(&pointer(250,510,false)).unwrap();
  assert_eq!(samples(&m,&mut row,437),[0xcfeddf,0xedfcf3,0x246650]);
  assert_eq!(samples(&m,&mut row,510),[0x0d152a,0x141e34,0x395099]);
+}
+
+#[test]
+fn six_palettes_fit_the_minimum_desktop_and_new_choices_keep_existing_controls(){
+ let mut b=initial();
+ b[8..10].copy_from_slice(&640u16.to_le_bytes());
+ b[10..12].copy_from_slice(&480u16.to_le_bytes());
+ b[32..34].copy_from_slice(&310u16.to_le_bytes());
+ b[34..36].copy_from_slice(&180u16.to_le_bytes());
+ let mut m=Manager::new(&b).unwrap();
+ let mut row=[0u32;640];
+ let masks=[0xff0000,0xff00,0xff];
+ assert_eq!(m.dimensions(),(640,480));
+ m.control(b"Ka").unwrap();
+ m.control(&pointer(100,389,true)).unwrap(); // Enter Appearance via the Apps row.
+ m.control(&pointer(100,389,false)).unwrap();
+ m.render_row(280,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!([row[151],row[161],row[171]],[0x21183f,0x1e1830,0x66419d]);
+ assert_eq!([row[314],row[324],row[334]],[0x263136,0x192226,0x206568]);
+ m.control(&pointer(100,282,true)).unwrap(); // Prism.
+ m.control(&pointer(100,282,false)).unwrap();
+ m.render_row(4,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!(row[634],0x1e1830);
+ // Both left/right swatches still show the candidate tokens when Prism is active.
+ m.render_row(280,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!([row[151],row[161],row[171]],[0x21183f,0x1e1830,0x66419d]);
+ assert_eq!([row[314],row[324],row[334]],[0x263136,0x192226,0x206568]);
+ for _ in 0..5{m.control(b"K\t").unwrap();}
+ m.control(b"K\n").unwrap(); // Workgrid Focus by keyboard.
+ m.render_row(4,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!(row[634],0x192226);
+ m.control(&pointer(280,240,true)).unwrap(); // Default.
+ m.control(&pointer(280,240,false)).unwrap();
+ m.render_row(4,&mut row,masks,|_,_,_|Some(())).unwrap();
+ assert_eq!(row[634],0xf7f9ff);
+ assert!(m.launcher_open());
+ // Every card, not just the new row, remains reachable without paging.
+ for (x,y,header) in [
+  (100,318,0xedfcf3),(100,354,0xfffdf7),
+  (100,391,0xf7f9ff),(250,391,0x141e34),
+  (100,282,0x1e1830),(250,282,0x192226),
+ ]{
+  m.control(&pointer(x,y,true)).unwrap();
+  m.control(&pointer(x,y,false)).unwrap();
+  m.render_row(4,&mut row,masks,|_,_,_|Some(())).unwrap();
+  assert_eq!(row[634],header,"wrong palette at minimum viewport hit {x},{y}");
+  assert!(m.launcher_open());
+ }
 }
