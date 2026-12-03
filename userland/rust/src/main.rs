@@ -1465,13 +1465,13 @@ fn desktop_control(request:&[u8])->(u32,u8){
         let mut reply=[0u8;72];let n=desktop_receive(4,&mut reply);let message=&reply[8..8+n];
         if n==20&&&message[..10]==b"COMPOSITOR"{
             let committed=u64::from_le_bytes(message[10..18].try_into().unwrap());
-            if committed>sequence||!matches!(message[18],1|2)||message[19]>3||replayed{exit(246);}
+            if committed>sequence||!matches!(message[18],1|2)||message[19]>4||replayed{exit(246);}
             replayed=true;
             if committed==sequence{return (message[18] as u32,message[19]);}
             if committed.checked_add(1)!=Some(sequence){exit(246);}
             suite_send(4,&command[..9+request.len()]);continue;
         }
-        if n!=11||message[0]!=b'A'||!matches!(message[9],1|2)||message[10]>3{exit(246);}
+        if n!=11||message[0]!=b'A'||!matches!(message[9],1|2)||message[10]>4{exit(246);}
         let acknowledged=u64::from_le_bytes(message[1..9].try_into().unwrap());
         if acknowledged==sequence{return (message[9] as u32,message[10]);}
         if acknowledged>sequence{exit(246);}
@@ -1926,6 +1926,23 @@ fn r031_shell()->!{
             launcher=launcher_mode!=0;
             write(if byte[0]==b'\n'{b"desktop Apps keyboard selection acknowledged"}
                   else{b"desktop Apps keyboard focus advanced"});
+            continue;
+        }
+        #[cfg(feature="desktop-init")]
+        if launcher_mode==1&&byte[0]==b'g'{
+            (front,launcher_mode)=desktop_control(b"Kg");
+            launcher=launcher_mode!=0;
+            write(b"desktop Settings opened");
+            continue;
+        }
+        #[cfg(feature="desktop-init")]
+        if launcher_mode==4{
+            // Modal Settings must not send typing to an editor or to power actions.
+            if byte[0]==b'a'{
+                (front,launcher_mode)=desktop_control(b"Ka");
+                launcher=launcher_mode!=0;
+                write(b"desktop Settings closed");
+            }
             continue;
         }
         #[cfg(feature="desktop-init")]
