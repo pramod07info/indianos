@@ -434,7 +434,7 @@ fn launcher_arrows_move_in_both_directions_and_wrap(){
  m.control(&[b'K',0x10]).unwrap();
  assert!(focused(&m,&mut row,40,496));
  m.control(b"K\n").unwrap(); // Appearance
- for (key,x,y) in [(0x10,203,496),(0x0e,40,349),(0x10,203,496),(0x10,40,496)]{
+ for (key,x,y) in [(0x10,40,531),(0x10,203,496),(0x0e,40,531),(0x0e,40,349),(0x10,40,531),(0x10,203,496),(0x10,40,496)]{
   assert_eq!(m.control(&[b'K',key]),Some(1));
   assert!(focused(&m,&mut row,x,y));
  }
@@ -851,6 +851,12 @@ fn pointer_accessibility_toggles_change_pixels_and_reset_without_moving_origin()
  manager.render_row(100,&mut row,masks,|_,_,_|Some(())).unwrap();
  assert_eq!([row[560],row[568]],[0xffffff,0xf79f3c]);
 }
+
+#[path = "desktop_dock_quick_cases.rs"] mod dock_quick_cases;
+
+#[path = "../src/terminal_fs.rs"] mod terminal_fs;
+#[path = "../src/files_browser.rs"] mod files_browser;
+#[path = "files_browser_test_cases.rs"] mod files_browser_test_cases;
 
 #[test]
 fn advanced_accessibility_pointer_is_painted_and_does_not_move_click_geometry(){
