@@ -132,6 +132,7 @@ GLYPHS = {
     "6": (6,8,16,30,17,17,14), "7": (31,1,2,4,8,8,8),
     "8": (14,17,17,14,17,17,14), "9": (14,17,17,15,1,2,12),
     " ": (0,0,0,0,0,0,0), ":": (0,4,4,0,4,4,0),
+    ">": (16,8,4,2,4,8,16), "/": (1,1,2,4,8,16,16),
 }
 
 
@@ -147,6 +148,9 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 45 + 9 + 18, 75 + 44 + 163, 264
     elif field == "files-note":
         x, y, count = 45 + 9 + 18, 75 + 44 + 190, 240
+    elif field in tuple(f"files-browser-{i}" for i in range(7)):
+        row = int(field[-1])
+        x, y, count = 45 + 9 + 18, 75 + 44 + 2 + 14 * row, 264
     elif field == "files-lock":
         x, y, count = 45 + 9 + 18, 75 + 44 + 211, 240
     elif field in ("appearance-light", "appearance-dark"):
@@ -166,6 +170,15 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 42, height - 168, 228
     elif field == "settings-title":
         x, y, count = 36, height - 281, 252
+    elif field.startswith("help-"):
+        offset, count = {"help-feedback": (245, 300), "help-front": (205, 264),
+                         "help-terminal": (185, 264), "help-window-layout": (165, 264),
+                         "help-pointer-access": (245, 264)}[field]
+        x, y = 42, height - offset
+    elif field == "organizer-title":
+        x, y, count = 36, height - 298, 252
+    elif field == "organizer-memory":
+        x, y, count = 42, height - 104, 320
     elif field == "appearance-session":
         x, y, count = 198, height - 281, 144
     elif field in ("search-query", "search-files", "search-terminal"):
@@ -204,8 +217,10 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     white_ink = field in ("terminal", "dock-apps", "appearance-light", "appearance-dark",
                           "appearance-pearl", "appearance-aurora", "appearance-prism", "appearance-workgrid")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field in ("launcher-title", "appearance-title", "appearance-session", "desktop-active-app",
-                 "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "settings-title"):
+    if field.startswith("help-") or field in (
+            "launcher-title", "appearance-title", "appearance-session", "desktop-active-app",
+            "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "settings-title",
+            "organizer-title", "organizer-memory"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
     files_canvas = bytes((247, 250, 255))
     for row in range(14):
@@ -665,6 +680,47 @@ def pointer_focus_acceptance(session: QemuSession, folder: Path, index: int,
     return result
 
 
+
+def exercise_terminal_local_tools(session: QemuSession, folder: Path) -> None:
+    prefix = "desktop-0-terminal-local-"
+    def shot(label: str) -> tuple[int, int, bytes]:
+        return session.shot(folder / (prefix + label + ".ppm"))
+
+    def submit(command: str, label: str, expected: str) -> None:
+        type_named_command(session, command)
+        acknowledged_key(session, "ret")
+        verify_text_pixels(shot(label), "terminal", expected)
+
+    # The preceding real Files/Terminal focus scenario submitted one CAT.
+    # Prefix recall and Down must round-trip the unsent draft, pixel-for-pixel.
+    type_named_command(session, "ca")
+    draft = shot("draft")
+    acknowledged_key(session, "up")
+    recalled = shot("recall")
+    verify_text_pixels(recalled, "terminal", "CAT", (24, 0))
+    acknowledged_key(session, "down")
+    restored = shot("restore")
+    if restored != draft:
+        raise AssertionError("Terminal history failed to restore the unsent draft")
+    acknowledged_key(session, "backspace")
+    session.drain_serial(0.1)
+    acknowledged_key(session, "backspace")
+
+    start = len(session.output)
+    submit("help keys", "help-keys", "UP DOWN HIST TAB EXIT")
+    submit("review write sketch", "review", "SYNTAX OK: WRITE")
+    submit("history", "history-count", "READ HISTORY: 1")
+    submit("history last", "history-last", "CAT")
+    submit("echo local", "echo", "LOCAL")
+    submit("history clear", "history-cleared", "HISTORY CLEARED")
+    acknowledged_key(session, "up")
+    final = shot("history-empty")
+    verify_text_pixels(final, "terminal", "NO READ HISTORY")
+    verify_text_pixels(final, "files-note", "HELLO INDIANOS")
+    if any(marker.encode() in session.output[start:] for marker in (COMMITTED, NAMED_COMMIT, READBACK, SHUTDOWN)):
+        raise AssertionError("A local Terminal helper dispatched work to the filesystem or desktop")
+
+
 def settled_frame(session: QemuSession, path: Path) -> tuple[int, int, bytes]:
     """Capture identical consecutive real frames before a strict identity check.
 
@@ -956,8 +1012,8 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
         raise AssertionError("Dark Appearance preview lost its dock marker")
     if not launcher_has_focus(dark, 203, height - 104):
         raise AssertionError("Activating Dark erased the independent focus marker")
-    # Wrap from Dark through Back to Revert without the mouse.
-    for _ in range(2):
+    # Wrap from Dark through Theme Studio and Back to Revert without the mouse.
+    for _ in range(3):
         acknowledged_key(session, "tab", tab)
         session.drain_serial(0.1)
     acknowledged_key(session, "ret", enter)
@@ -999,7 +1055,7 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
     light = session.shot(folder / "desktop-0-apps-keyboard-light.ppm")
     verify_crystal_light(light)
     verify_text_pixels(light, "appearance-light", "LIGHT ON")
-    for _ in range(2):
+    for _ in range(3):
         acknowledged_key(session, "tab", tab)
         session.drain_serial(0.1)
     acknowledged_key(session, "ret", enter)
@@ -1038,8 +1094,9 @@ def exercise_launcher_arrows(session: QemuSession, folder: Path, size: tuple[int
     acknowledged_key(session, "up", focus)
     acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
     session.drain_serial(0.1)
-    for key, x, bottom, name in (("up", 203, 104, "dark"), ("down", 40, 251, "back"),
-                                 ("up", 203, 104, "wrapped")):
+    for key, x, bottom, name in (("up", 40, 69, "studio"), ("up", 203, 104, "dark"),
+                                 ("down", 40, 69, "studio-forward"), ("down", 40, 251, "back"),
+                                 ("up", 40, 69, "studio-wrapped"), ("up", 203, 104, "wrapped")):
         acknowledged_key(session, key, focus)
         session.drain_serial(0.1)  # Let the physical sendkey hold release.
         frame = session.shot(folder / f"desktop-0-apps-arrows-{name}.ppm")
@@ -1051,6 +1108,74 @@ def exercise_launcher_arrows(session: QemuSession, folder: Path, size: tuple[int
     verify_text_pixels(dark, "appearance-dark", "DARK ON")
     acknowledged_key(session, "t", "desktop physical appearance preview acknowledged")
     acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
+
+
+def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+    width, height = size
+    focus = "desktop Apps keyboard focus advanced"
+    enter = "desktop Apps keyboard selection acknowledged"
+
+    def move(key: str, n: int = 1) -> None:
+        for _ in range(n):
+            acknowledged_key(session, key, focus)
+            session.drain_serial(0.1)
+
+    def choose() -> None:
+        acknowledged_key(session, "ret", enter)
+        session.drain_serial(0.1)
+
+    def screen(name: str):
+        return session.shot(folder / f"desktop-0-theme-studio-{name}.ppm")
+
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    move("up")
+    choose()  # Appearance.
+    move("up")
+    choose()  # Theme Studio, while the Gallery's original theme remains applied.
+    compare = screen("compare")
+    if color_at(compare, 43, height - 211) != bytes((219, 231, 252)):
+        raise AssertionError("Theme Studio did not sample the live Crystal Light baseline")
+    if color_at(compare, 206, height - 211) != bytes((13, 21, 42)):
+        raise AssertionError("Theme Studio did not sample the actual Crystal Dark candidate")
+    move("tab", 3)
+    choose()  # Inspect the candidate on the real desktop.
+    preview = screen("candidate-preview")
+    if color_at(preview, width - 6, 4) != bytes((20, 30, 52)):
+        raise AssertionError("Candidate preview did not change the live desktop chrome")
+    acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
+    verify_crystal_light(screen("discarded-preview"))
+
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    move("up")
+    choose()
+    move("up")
+    choose()
+    move("up", 3)
+    choose()  # Dedicated Style page.
+    move("tab", 2)
+    choose()  # Next Accent, from amber to mint.
+    styled = screen("mint-focus")
+    if color_at(styled, 203, height - 195) != bytes((105, 215, 193)):
+        raise AssertionError("Live Style preview changed its sample rather than its real keyboard focus")
+    move("up", 2)
+    choose()  # Apply Style and return to comparison.
+    acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    move("up")
+    retained = screen("mint-retained")
+    if color_at(retained, 42, height - 104) != bytes((105, 215, 193)):
+        raise AssertionError("Applied accent was not retained outside the Studio")
+    choose()  # Appearance.
+    move("up")
+    choose()  # Theme Studio.
+    move("up", 3)
+    choose()  # Style.
+    move("up", 3)
+    choose()  # Reset the draft only.
+    move("down", 2)
+    choose()  # Apply the reset.
+    acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
+    verify_crystal_light(screen("reset"))
 
 
 def exercise_minimal_pearl(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
@@ -1169,6 +1294,220 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
 
 
+def exercise_files_browser(session: QemuSession, folder: Path) -> None:
+    """Prove browsing the real GPT-backed /shared through physical input."""
+    opened = "desktop Files browser opened"
+    action = "desktop Files browser action acknowledged"
+    closed = "desktop Files browser closed"
+
+    def shot(label: str) -> tuple[int, int, bytes]:
+        return session.shot(folder / f"desktop-0-files-browser-{label}.ppm")
+
+    def expect(frame: tuple[int, int, bytes], row: int, text: str) -> None:
+        verify_text_pixels(frame, f"files-browser-{row}", text)
+
+    acknowledged_key(session, "1", "R031.1 user switched to Files app")
+    baseline = shot("baseline")
+    before = acknowledged_key(session, "v", opened)
+    disk_order = shot("open")
+    expect(disk_order, 0, "SHARED FILES")
+    expect(disk_order, 1, "DISK ORDER  1/3")
+    expect(disk_order, 2, "> FILE README")
+    expect(disk_order, 3, "  FILE A")
+    expect(disk_order, 4, "  DIR DOCS")
+
+    acknowledged_key(session, "s", action)
+    ascending = shot("ascending")
+    expect(ascending, 1, "NAME A TO Z 1/3")
+    expect(ascending, 2, "  FILE A")
+    expect(ascending, 3, "  DIR DOCS")
+    expect(ascending, 4, "> FILE README")
+
+    acknowledged_key(session, "f", action)
+    acknowledged_key(session, "q", action)
+    no_match = shot("no-match")
+    expect(no_match, 1, "FIND Q")
+    expect(no_match, 2, "NO MATCH")
+    expect(no_match, 3, " ")
+    expect(no_match, 4, " ")
+    acknowledged_key(session, "backspace", action)
+    expect(shot("backspace"), 1, "FIND ")
+    for key in ("r", "e", "a", "d"):
+        acknowledged_key(session, key, action)
+    filtered = shot("filtered")
+    expect(filtered, 1, "FIND READ")
+    expect(filtered, 2, "> FILE README")
+    expect(filtered, 3, " ")
+    expect(filtered, 4, " ")
+
+    acknowledged_key(session, "tab", action)
+    acknowledged_key(session, "ret", action)
+    preview = shot("preview")
+    expect(preview, 5, PAYLOAD)
+    verify_text_pixels(preview, "files-note", PAYLOAD)
+    acknowledged_key(session, "c", action)
+    expect(shot("clear"), 1, "NAME A TO Z 1/3")
+    acknowledged_key(session, "up", action)
+    expect(shot("move"), 3, "> DIR DOCS")
+    acknowledged_key(session, "r", action)
+    refreshed = shot("refreshed")
+    expect(refreshed, 2, "  FILE A")
+    expect(refreshed, 3, "> DIR DOCS")
+    expect(refreshed, 4, "  FILE README")
+    acknowledged_key(session, "v", closed)
+    restored = shot("closed")
+    if frame_region(restored, (63, 119, 345, 221)) != frame_region(baseline, (63, 119, 345, 221)):
+        raise AssertionError("Closing Files browsing did not restore the original client view")
+    verify_text_pixels(restored, "files-directory", "f:readme f:a d:docs ")
+    verify_text_pixels(restored, "files-note", PAYLOAD)
+    tail = session.output[before:]
+    if any(marker.encode() in tail for marker in (ACK, SHUTDOWN, NAMED_COMMIT, COMMITTED, PERSISTED)):
+        raise AssertionError("Read-only browsing leaked input or committed a mutation")
+
+
+def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+    width, height = size
+    center = (width // 2, height // 2)
+    query_ack = "desktop Apps search query acknowledged"
+    selected = "desktop Apps keyboard selection acknowledged"
+
+    def shot(label: str) -> tuple[int, int, bytes]:
+        return session.shot(folder / f"desktop-0-command-palette-{label}.ppm")
+
+    def click(source: tuple[int, int], target: tuple[int, int]) -> None:
+        move_pointer(session, source, target)
+        pointer_button(session, target, 1)
+        pointer_button(session, target, 0)
+        move_pointer(session, target, source)
+
+    def search() -> None:
+        acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+        acknowledged_key(session, "s", "desktop Apps search opened")
+
+    search()
+    for char in "fi":
+        acknowledged_key(session, char, query_ack)
+    click(center, (260, height - 240))
+    opened = shot("pointer-open")
+    verify_text_pixels(opened, "settings-title", "COMMAND PALETTE", (0, -35))
+    verify_text_pixels(opened, "search-files", "OPEN FILES", (0, -85))
+    click(center, (250, height - 80))
+    second = shot("next-page")
+    verify_text_pixels(second, "search-files", "ACCESSIBILITY", (0, -85))
+    click(center, (90, height - 273))
+    returned = shot("query-restored")
+    verify_text_pixels(returned, "search-title", "APP SEARCH")
+    verify_text_pixels(returned, "search-query", "FI")
+    verify_text_pixels(returned, "search-files", "FILE MANAGER")
+
+    click(center, (260, height - 202))  # Clear the ordinary query (top right of Search).
+    previous = None
+    for char in "commands":
+        if char == previous:
+            session.drain_serial(0.1)
+        acknowledged_key(session, char, query_ack)
+        previous = char
+    acknowledged_key(session, "ret", selected)
+    keyboard = shot("keyboard-open")
+    verify_text_pixels(keyboard, "settings-title", "COMMAND PALETTE", (0, -35))
+    acknowledged_key(session, "q", query_ack)
+    verify_text_pixels(shot("no-match"), "search-files", "NO COMMAND MATCH", (0, -80))
+    acknowledged_key(session, "backspace", query_ack)
+    for char in "resolution":
+        acknowledged_key(session, char, query_ack)
+    alias = shot("alias")
+    verify_text_pixels(alias, "search-query", "RESOLUTION", (0, -81))
+    verify_text_pixels(alias, "search-files", "DISPLAY WINDOWS", (0, -85))
+    acknowledged_key(session, "ret", selected)
+    verify_text_pixels(shot("display-view"), "settings-title", "DISPLAY AND WINDOWS")
+    acknowledged_key(session, "a", "desktop Settings closed")
+
+    session.drain_serial(0.1)  # Do not treat repeated physical A as a held key.
+    search()
+    click(center, (260, height - 240))
+    for char in "help":
+        acknowledged_key(session, char, query_ack)
+    verify_text_pixels(shot("help-match"), "search-files", "SHORTCUTS", (0, -85))
+    acknowledged_key(session, "ret", selected)
+    verify_text_pixels(shot("help-topics"), "settings-title", "SHORTCUTS")
+
+    click(center, (115, height - 180))  # Open the actual Guided Help practice topic.
+    practice = shot("help-practice")
+    verify_text_pixels(practice, "settings-title", "INPUT PRACTICE")
+    verify_text_pixels(practice, "help-feedback", "TRY KEYS AND TARGET BELOW")
+    focus_ack = "desktop Apps keyboard focus advanced"
+    acknowledged_key(session, "up", focus_ack)  # From no focus, wrap to Back.
+    acknowledged_key(session, "ret", selected)
+    verify_text_pixels(shot("help-back"), "settings-title", "SHORTCUTS")
+    for _ in range(3):  # Back restores focus on the practice topic.
+        acknowledged_key(session, "down", focus_ack)
+    acknowledged_key(session, "ret", selected)
+    verify_text_pixels(shot("help-settings-back"), "settings-title", "SETTINGS")
+    acknowledged_key(session, "a", "desktop Settings closed")
+
+
+def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+    width, height = size
+    center = width // 2, height // 2
+    pointer = center
+
+    def click(x: int, bottom: int) -> None:
+        nonlocal pointer
+        target = x, height - bottom
+        move_pointer(session, pointer, target)
+        pointer_button(session, target, 1)
+        pointer_button(session, target, 0)
+        pointer = target
+
+    def shot(label: str) -> tuple[int, int, bytes]:
+        return session.shot(folder / f"desktop-0-window-organizer-{label}.ppm")
+
+    baseline = shot("baseline")
+    if color_at(baseline, 49, 76) != bytes((255, 255, 255)):
+        raise AssertionError("organizer fixture is missing the initial Files title border")
+
+    click(602, 24)
+    verify_text_pixels(shot("home"), "organizer-title", "WINDOW ORGANIZER")
+    click(467, 218)
+    verify_text_pixels(shot("memory"), "organizer-title", "LAYOUT MEMORY")
+    verify_text_pixels(shot("memory-empty"), "organizer-memory", "NO SAVED POSITIONS")
+    click(85, 255)  # save the actual foreground and background window positions
+    verify_text_pixels(shot("saved"), "organizer-memory", "SAVED POSITIONS AVAILABLE")
+    click(470, 218)  # back to organizer, with the originating control restored
+    click(471, 255)
+    verify_text_pixels(shot("placement"), "organizer-title", "PLACE WINDOW")
+    click(475, 181)  # dock-relative lower/right reaches the bottom-right preset
+    moved = shot("placed")
+    win_w = min(max(width * 49 // 100, 338), 786, width - 80)
+    win_h = min(max(height * 50 // 100, 294), 822, height - 110)
+    positioned_x = width - win_w + 4
+    positioned_y = height - 42 - win_h + 1
+    if color_at(moved, positioned_x, positioned_y) != bytes((255, 255, 255)):
+        raise AssertionError("Files did not move to the actual bottom-right work-area edge")
+    if color_at(moved, 49, 76) == bytes((255, 255, 255)):
+        raise AssertionError("the original Files title border was not vacated")
+    verify_text_pixels(moved, "desktop-active-app", "FILES ACTIVE")
+
+    click(272, 218)
+    click(466, 218)
+    click(85, 218)
+    if color_at(shot("undo"), 49, 76) != bytes((255, 255, 255)):
+        raise AssertionError("Undo did not restore the Files origin")
+    click(272, 218)
+    if color_at(shot("redo"), positioned_x, positioned_y) != bytes((255, 255, 255)):
+        raise AssertionError("Redo did not reapply the arranged Files origin")
+    click(276, 254)
+    if color_at(shot("apply"), 49, 76) != bytes((255, 255, 255)):
+        raise AssertionError("Apply Saved did not recover the original position")
+    click(465, 254)
+    verify_text_pixels(shot("forgotten"), "organizer-memory", "NO SAVED POSITIONS")
+    click(602, 24)
+    move_pointer(session, pointer, center)
+    closed = shot("closed")
+    if baseline != closed:
+        raise AssertionError("Organizer left changes after returning to the original desktop")
+
+
 def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
     center = (width // 2, height // 2)
@@ -1228,6 +1567,76 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     if (color_at(reset, width - 6, 4) != bytes((247, 249, 255)) or
             color_at(reset, width - 5, 55) == color_at(reset, width - 5, height - 55)):
         raise AssertionError("Reset did not restore ordinary chrome and wallpaper")
+    # Access Tools preserve the same live compositor and pointer hotspot.
+    click((275, height - 274))
+    verify_text_pixels(shot("access-tools"), "settings-title", "ACCESS TOOLS")
+    click((110, height - 237))
+    verify_text_pixels(shot("pointer-aids"), "settings-title", "POINTER AIDS")
+    click((110, height - 242))  # Locator on.
+    target = (width - 100, height // 2 - 25)
+    move_pointer(session, pointer, target)
+    pointer = target
+    locator = shot("locator")
+    if (color_at(locator, target[0] - 21, target[1] - 22) != bytes((247, 159, 60)) or
+            color_at(locator, *target) != bytes((255, 255, 255))):
+        raise AssertionError("Cursor locator did not follow the real pointer hotspot")
+    click((220, height - 55))  # Reset only pointer aids.
+    move_pointer(session, pointer, target)
+    pointer = target
+    if color_at(shot("locator-reset"), target[0] - 21, target[1] - 22) == bytes((247, 159, 60)):
+        raise AssertionError("Pointer-only reset left the previous locator visible")
+    click((72, height - 55))
+    click((110, height - 200))
+    verify_text_pixels(shot("focus-and-labels"), "settings-title", "FOCUS AND LABELS")
+    click((110, height - 242))  # Focus outline.
+    click((110, height - 118))  # Cool accent.
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    focus = shot("cool-focus-outline")
+    if (color_at(focus, 120, height - 253) != bytes((105, 216, 255)) or
+            color_at(focus, 120, height - 230) != bytes((105, 216, 255))):
+        raise AssertionError("Keyboard focus outline did not show both edges")
+    click((72, height - 55))
+    click((110, height - 163))
+    verify_text_pixels(shot("session-presets"), "settings-title", "SESSION PRESETS")
+    click((110, height - 237))  # Pointer visibility preset.
+    move_pointer(session, pointer, target)
+    pointer = target
+    preset = shot("pointer-visibility-preset")
+    if color_at(preset, target[0] - 27, target[1] - 28) != bytes((247, 159, 60)):
+        raise AssertionError("Pointer preset did not apply its larger locator")
+    # A Studio preview is private to the modal: dismissing it must discard
+    # only the theme draft, not the real, separately selected Access Tools.
+    acknowledged_key(session, "a", "desktop Settings closed")
+    session.drain_serial(0.1)
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    for _ in range(2):
+        acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")
+        acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    for _ in range(3):
+        acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+        session.drain_serial(0.1)
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    mixed_preview = shot("studio-preview-with-accessibility")
+    locator_sample = (target[0] - 27, target[1] - 28)
+    if (color_at(mixed_preview, width - 6, 4) != bytes((20, 30, 52)) or
+            color_at(mixed_preview, *locator_sample) != bytes((247, 159, 60)) or
+            color_at(mixed_preview, *target) != bytes((255, 255, 255))):
+        raise AssertionError("Theme Studio preview hid the active locator or changed its hotspot")
+    acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
+    mixed_closed = shot("studio-dismissed-keeps-accessibility")
+    verify_crystal_light(mixed_closed)
+    if (color_at(mixed_closed, *locator_sample) != bytes((247, 159, 60)) or
+            color_at(mixed_closed, *target) != bytes((255, 255, 255))):
+        raise AssertionError("Dismissing Theme Studio reset the previously selected pointer preset")
+    click((460, height - 25))  # Reopen Settings without moving app focus.
+    click((115, height - 237))
+    click((275, height - 274))
+    click((110, height - 163))
+    verify_text_pixels(shot("accessibility-restored-after-studio"), "settings-title", "SESSION PRESETS")
+    click((110, height - 127))  # Undo restores the previous cool focus flags.
+    click((110, height - 91))   # Back to Access Tools.
+    click((110, height - 91))   # Back to Accessibility.
+    click((240, height - 57))   # Leave no session aids for the later scenarios.
     click((70, height - 57))
     verify_text_pixels(shot("access-back"), "settings-title", "SETTINGS")
 
@@ -1252,6 +1661,36 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((115, height - 91))
     click((115, height - 163))  # Shortcut help.
     verify_text_pixels(shot("shortcuts"), "settings-title", "SHORTCUTS")
+    click((115, height - 180))  # Open the input practice topic.
+    practice = shot("help-practice")
+    verify_text_pixels(practice, "settings-title", "INPUT PRACTICE")
+    verify_text_pixels(practice, "help-feedback", "TRY KEYS AND TARGET BELOW")
+    focus = "desktop Apps keyboard focus advanced"
+    acknowledged_key(session, "tab", focus)  # Target.
+    acknowledged_key(session, "up", focus)   # Wraps to Back.
+    acknowledged_key(session, "down", focus) # Wraps back to the target.
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    click((115, height - 140))
+    verify_text_pixels(shot("help-complete"), "help-feedback", "PRACTICE COMPLETE")
+    click((115, height - 108))
+    verify_text_pixels(shot("help-reset"), "help-feedback", "TRY KEYS AND TARGET BELOW")
+    click((115, height - 78))  # Back to help topics.
+    click((115, height - 148))  # Live desktop diagnostics.
+    # Park the real pointer before testing glyphs: its vertical arm reaches
+    # into the layout text from the topic click position.
+    move_pointer(session, pointer, center)
+    pointer = center
+    overview = shot("help-status")
+    verify_text_pixels(overview, "settings-title", "DESKTOP STATUS")
+    verify_text_pixels(overview, "help-front", "TERMINAL ACTIVE")
+    verify_text_pixels(overview, "help-terminal", "TERMINAL VISIBLE")
+    verify_text_pixels(overview, "help-window-layout", "WINDOWS FLOATING")
+    click((115, height - 78))
+    click((115, height - 114))  # Live access preferences.
+    access_status = shot("help-access")
+    verify_text_pixels(access_status, "settings-title", "ACCESSIBILITY STATUS")
+    verify_text_pixels(access_status, "help-pointer-access", "LARGE POINTER OFF")
+    click((115, height - 78))
     click((115, height - 91))
     click((115, height - 127))  # Appearance opened from Settings.
     verify_text_pixels(shot("appearance"), "appearance-title", "APPEARANCE")
@@ -1279,6 +1718,73 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     move_pointer(session, title, destination, 1)
     pointer_button(session, destination, 0)
     move_pointer(session, destination, center)
+    acknowledged_key(session, "1", "R031.1 user switched to Files app")
+
+
+def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+    width, height = size
+    center = (width // 2, height // 2)
+    pointer = center
+    more = (547, height - 25)
+    offset = (width - 353, 40)
+    panel_x = width - 326
+
+    def click(target: tuple[int, int]) -> None:
+        nonlocal pointer
+        move_pointer(session, pointer, target)
+        pointer_button(session, target, 1)
+        pointer_button(session, target, 0)
+        pointer = target
+
+    def shot(label: str) -> tuple[int, int, bytes]:
+        return session.shot(folder / f"desktop-0-dock-quick-{label}.ppm")
+
+    click(more)
+    verify_text_pixels(shot("open"), "settings-title", "DOCK QUICK ACTIONS", offset)
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    # Tab from the first Apps action selects Find an App.
+    verify_text_pixels(shot("search"), "search-title", "APP SEARCH")
+    click(center)  # Click-away closes the search without switching apps.
+
+    click(more)
+    click((panel_x + 172, height - 206))  # Terminal tab.
+    click((panel_x + 120, height - 153))  # Minimize Terminal.
+    verify_text_pixels(shot("terminal-minimized"), "desktop-active-app", "FILES ACTIVE")
+    click(more)
+    click((panel_x + 172, height - 206))
+    click((panel_x + 120, height - 179))  # Focus and restore Terminal.
+    verify_text_pixels(shot("terminal-restored"), "desktop-active-app", "TERMINAL ACTIVE")
+
+    click(more)
+    click((panel_x + 244, height - 206))  # Settings tab.
+    click((panel_x + 120, height - 153))  # Accessibility.
+    verify_text_pixels(shot("accessibility"), "settings-title", "ACCESSIBILITY")
+    acknowledged_key(session, "a", "desktop Settings closed")
+
+    click(more)
+    click((panel_x + 244, height - 206))  # Settings tab.
+    focus = "desktop Apps keyboard focus advanced"
+    activate = "desktop Apps keyboard selection acknowledged"
+    for _ in range(3):
+        acknowledged_key(session, "down", focus)
+    acknowledged_key(session, "ret", activate)  # Guided Help topic hub.
+    verify_text_pixels(shot("help"), "settings-title", "SHORTCUTS")
+    click((115, height - 180))  # Enter the actual Guided Help practice page.
+    move_pointer(session, pointer, center)
+    pointer = center
+    practice = shot("help-practice")
+    verify_text_pixels(practice, "settings-title", "INPUT PRACTICE")
+    verify_text_pixels(practice, "help-feedback", "TRY KEYS AND TARGET BELOW")
+    acknowledged_key(session, "up", focus)  # Back is the last practice action.
+    acknowledged_key(session, "ret", activate)
+    verify_text_pixels(shot("help-back"), "settings-title", "SHORTCUTS")
+    for _ in range(3):  # Back restored keyboard focus to the Practice topic.
+        acknowledged_key(session, "down", focus)
+    acknowledged_key(session, "ret", activate)
+    verify_text_pixels(shot("help-settings-back"), "settings-title", "SETTINGS")
+    acknowledged_key(session, "a", "desktop Settings closed")
+    move_pointer(session, pointer, center)
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
 
 
@@ -1440,9 +1946,13 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
             exercise_launcher_keyboard(session, folder, frame[:2])
             exercise_launcher_backdrop(session, folder, frame[:2])
             exercise_launcher_arrows(session, folder, frame[:2])
+            exercise_theme_studio(session, folder, frame[:2])
             exercise_minimal_pearl(session, folder, frame[:2])
             exercise_app_search(session, folder, frame[:2])
+            exercise_app_command_palette(session, folder, frame[:2])
             exercise_desktop_settings(session, folder, frame[:2])
+            exercise_dock_quick_actions(session, folder, frame[:2])
+            exercise_window_organizer(session, folder, frame[:2])
         frame = session.shot(folder / f"desktop-{index}-files-focus.ppm")
         frame = physical_key(session, "2", "R031.1 user switched to Terminal app",
                              folder, index, 8, frame, False)
@@ -1452,6 +1962,8 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
         editing = session.shot(folder / f"desktop-{index}-editor.ppm")
         changed(frame, editing, "normal Terminal activation")
         pointer_focus_acceptance(session, folder, index, editing)
+        if index == 0:
+            exercise_terminal_local_tools(session, folder)
         type_command(session, "write " + PAYLOAD if index == 0 else "cat")
         typed = session.shot(folder / f"desktop-{index}-typed.ppm")
         changed(editing, typed, "physical normal Terminal command", 1)
@@ -1513,6 +2025,10 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
         verify_text_pixels(result, "terminal", G1_PAYLOAD)
         verify_text_pixels(result, "files-directory", "f:readme f:a d:docs ")
         acknowledged_key(session, "tab")
+        if index == 0:
+            exercise_files_browser(session, folder)
+            acknowledged_key(session, "2", "R031.1 user switched to Terminal app")
+            result = session.shot(folder / "desktop-0-files-browser-shutdown-baseline.ppm")
         shutdown_at = len(session.output)
         physical_key(session, "q", SHUTDOWN, folder, index, 9, result, False)
         session.until(STOPPED, 30, since=shutdown_at)

@@ -272,4 +272,28 @@ mod tests {
   assert_eq!(&m.wire()[12..48],&wire[12..48]);
  }
 
+ #[test]fn top_bar_tray_and_organizer_do_not_share_modal_state(){
+  use super::super::{DesktopFrame,Manager,OrganizerPage};
+  let s=snapshot();
+  let wire=DesktopFrame{width:s.width,height:s.height,front:s.front,launcher:false,
+   windows:s.windows,pointer_x:10,pointer_y:20}.wire();
+  let mut m=Manager::new(&wire).unwrap();
+  let pointer=|m:&mut Manager,x:u16,y:u16,b:u8|{
+   let [xl,xh]=x.to_le_bytes();let [yl,yh]=y.to_le_bytes();
+   assert!(m.control(&[b'M',xl,xh,yl,yh,b]).is_some());
+  };
+  pointer(&mut m,540,18,1);pointer(&mut m,540,18,0);
+  assert!(m.status_tray.is_open());assert_eq!(m.organizer.page,None);
+  pointer(&mut m,602,455,1);pointer(&mut m,602,455,0);
+  assert!(!m.status_tray.is_open());assert_eq!(m.organizer.page,Some(OrganizerPage::Home));
+  pointer(&mut m,540,18,1); // Dismiss Organizer without opening a different modal.
+  pointer(&mut m,541,18,1); // A held press must not reopen anything.
+  assert_eq!(m.launcher_mode(),0);
+  assert_eq!(m.organizer.page,None);
+  pointer(&mut m,541,18,0);pointer(&mut m,541,18,1);pointer(&mut m,541,18,0);
+  assert!(m.status_tray.is_open());assert_eq!(m.organizer.page,None);
+  m.control(b"Ka").unwrap();
+  assert_eq!(&m.wire()[12..48],&wire[12..48]);
+ }
+
 }
