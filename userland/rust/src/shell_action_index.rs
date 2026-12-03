@@ -17,7 +17,7 @@ const INDEX:[Command;7]=[
  Command{target:Target::Appearance,label:b"APPEARANCE",category:b"VIEW",keywords:b"THEME COLOR PALETTE"},
  Command{target:Target::Accessibility,label:b"ACCESSIBILITY",category:b"VIEW",keywords:b"CONTRAST POINTER FOCUS"},
  Command{target:Target::Display,label:b"DISPLAY WINDOWS",category:b"VIEW",keywords:b"RESOLUTION TILE LAYOUT"},
- Command{target:Target::Shortcuts,label:b"SHORTCUTS",category:b"VIEW",keywords:b"KEYBOARD KEYS GUIDE"},
+ Command{target:Target::Shortcuts,label:b"SHORTCUTS",category:b"VIEW",keywords:b"KEYBOARD KEYS GUIDE HELP"},
 ];
 fn trim_spaces(q:&[u8])->&[u8]{
  let first=q.iter().position(|&b|b!=b' ').unwrap_or(q.len());

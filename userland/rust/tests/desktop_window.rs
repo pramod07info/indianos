@@ -851,3 +851,9 @@ fn pointer_accessibility_toggles_change_pixels_and_reset_without_moving_origin()
  manager.render_row(100,&mut row,masks,|_,_,_|Some(())).unwrap();
  assert_eq!([row[560],row[568]],[0xffffff,0xf79f3c]);
 }
+
+#[path = "desktop_dock_quick_cases.rs"] mod dock_quick_cases;
+
+#[path = "../src/terminal_fs.rs"] mod terminal_fs;
+#[path = "../src/files_browser.rs"] mod files_browser;
+#[path = "files_browser_test_cases.rs"] mod files_browser_test_cases;

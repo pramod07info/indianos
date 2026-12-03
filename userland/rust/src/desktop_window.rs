@@ -45,6 +45,9 @@ struct LayoutSnapshot{
  front:u8,
 }
 
+#[path="desktop_dock_quick.rs"]
+mod dock_quick;
+const DOCK_MORE: LauncherRect = (528, DOCK_TOP, 50, DOCK_HEIGHT);
 const DOCK_TOP: i32 = 34;
 const DOCK_HEIGHT: i32 = 25;
 const DOCK_LAUNCHER: (i32, i32) = (20, 90);
@@ -66,7 +69,10 @@ const SETTINGS_DOCK: LauncherRect = (412, DOCK_TOP, 110, DOCK_HEIGHT);
 const SETTINGS_PANEL: LauncherRect = (20, 299, 340, 257);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum SettingsPage { Home, Accessibility, Display, Shortcuts }
+enum SettingsPage { Home, Accessibility, Display, Shortcuts, Guide(help::Page) }
+
+#[path="desktop_shortcuts_help.rs"]
+mod help;
 #[derive(Clone,Copy,PartialEq,Eq)]
 enum ShellTheme{CrystalLight,CrystalDark,MinimalPearl,AuroraNature,PrismNight,WorkgridFocus}
 use self::ShellTheme::{CrystalLight,CrystalDark,MinimalPearl,AuroraNature,PrismNight,WorkgridFocus};
@@ -117,7 +123,7 @@ impl ShellTheme{
 
 #[derive(Clone,Copy)]
 enum LauncherAction{Focus(u8),Appearance,Theme(ShellTheme),Back,Revert,Reset,SearchBack,SearchClear,Settings(SettingsPage),SettingsBack,SettingsClose,
- Setting(u8),ResetAccess,WindowLayout,CenterWindow,ShowTerminal,
+ Setting(u8),ResetAccess,WindowLayout,CenterWindow,ShowTerminal,Help(help::Action),
  CommandSlot(usize),CommandPage(bool)}
 use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert,Reset,SearchBack,SearchClear};
 
@@ -169,11 +175,7 @@ const SETTINGS_DISPLAY: [LauncherChoice;4] = [
  ((32,141,316,32),ShowTerminal,b"SHOW TERMINAL",b""),
  ((32,104,316,32),SettingsBack,b"BACK TO SETTINGS",b""),
 ];
-const SETTINGS_BACK: [LauncherChoice;1] = [
- ((32,104,316,32),SettingsBack,b"BACK TO SETTINGS",b""),
-];
-
-const SEARCH_VIEW: [LauncherChoice;4] = [
+ const SEARCH_VIEW: [LauncherChoice;4] = [
  ((32, 214, 153, 32), SearchBack, b"BACK", b""),
  ((195, 214, 153, 32), SearchClear, b"CLEAR", b""),
  ((32, 141, 316, 32), Focus(1), b"FILE MANAGER", b""),
@@ -253,7 +255,7 @@ fn dock_action(x: u16, y: u16, height: u16) -> Option<DockAction> {
   .map(|slot| DockAction::Focus(slot as u8 + 1))
 }
 #[derive(Clone)]
-pub struct Manager{frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,access:u8}
+pub struct Manager{dock_quick:Option<dock_quick::Menu>,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,access:u8}
 impl Manager{
  pub fn new(bytes:&[u8;64])->Option<Self>{
   let frame=DesktopFrame::parse(bytes)?;
@@ -269,7 +271,7 @@ impl Manager{
     for w in &mut tile{w.y=(w.y+10).min(frame.height-42-w.height);}
     LayoutSnapshot{windows:tile,front:frame.front}
    });
-  Some(Self{frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
+  Some(Self{dock_quick:None,frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
    appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,access:0})
  }
  pub fn dimensions(&self)->(u16,u16){(self.frame.width,self.frame.height)}
@@ -281,7 +283,7 @@ impl Manager{
  /// Authenticated PID1/PID4 ACK mode; the host DesktopFrame still uses a bool.
  pub fn launcher_mode(&self)->u8{
   if !self.frame.launcher{0}else if self.app_search.is_some(){2}
-  else if self.settings.is_some(){4}
+  else if self.settings.is_some()||self.dock_quick.is_some(){4}
   else if self.appearance_entry_theme.is_some(){3}else{1}
  }
  pub fn client_origin(&self, slot: usize) -> Option<(u16, u16)> {
@@ -380,6 +382,7 @@ impl Manager{
   self.launcher_focus=None;
   self.app_search=None;
   self.settings=None;
+  self.dock_quick=None;
  }
  fn open_settings(&mut self){
   self.set_launcher(true);
@@ -412,6 +415,7 @@ impl Manager{
     self.settings=Some(match target{
      CommandTarget::Accessibility=>SettingsPage::Accessibility,
      CommandTarget::Display=>SettingsPage::Display,
+     // Keep the new entry connected to the native Guided Help topic hub.
      CommandTarget::Shortcuts=>SettingsPage::Shortcuts,
      _=>SettingsPage::Home,
     });
@@ -433,7 +437,8 @@ impl Manager{
    Some(SettingsPage::Home)=>&SETTINGS_HOME,
    Some(SettingsPage::Accessibility)=>&SETTINGS_ACCESS,
    Some(SettingsPage::Display)=>&SETTINGS_DISPLAY,
-   Some(SettingsPage::Shortcuts)=>&SETTINGS_BACK,
+   Some(SettingsPage::Shortcuts)=>&help::TOPICS,
+   Some(SettingsPage::Guide(page))=>help::choices(page),
    None=>&APPS_VIEW,
   }}
  }
@@ -513,6 +518,25 @@ impl Manager{
     }
    },
    Settings(page)=>{self.settings=Some(page);self.launcher_focus=None;},
+   LauncherAction::Help(action)=>match action{
+    help::Action::Open(page)=>{
+     self.settings=Some(SettingsPage::Guide(page));
+     self.launcher_focus=None;
+    },
+    help::Action::Home=>{
+     self.launcher_focus=self.settings.and_then(|state|match state{
+      SettingsPage::Guide(page)=>Some(help::topic_index(page)),_=>None,
+     });
+     self.settings=Some(SettingsPage::Shortcuts);
+    },
+    help::Action::Apps=>self.set_launcher(true),
+    help::Action::Search=>{self.set_launcher(true);self.start_app_search();},
+    help::Action::Target=>{},
+    help::Action::Restart=>{
+     self.settings=Some(SettingsPage::Guide(help::Page::Practice(0)));
+     self.launcher_focus=Some(0);
+    },
+   },
    SettingsBack=>{
     self.launcher_focus=match self.settings{
      Some(SettingsPage::Accessibility)=>Some(0),Some(SettingsPage::Display)=>Some(1),
@@ -541,6 +565,73 @@ impl Manager{
    },
   }
  }
+ fn note_help_input(&mut self,flags:u8){
+  if let Some(SettingsPage::Guide(help::Page::Practice(current)))=self.settings{
+   self.settings=Some(SettingsPage::Guide(help::Page::Practice(current|flags)));
+  }
+ }
+ fn help_activation_target(&self,slot:usize)->bool{
+  matches!(self.launcher_choices().get(slot),
+           Some((_,LauncherAction::Help(help::Action::Target),_,_)))
+ }
+ fn open_quick_dock(&mut self){
+  if self.dock_quick.is_some(){self.set_launcher(false);return;}
+  self.set_launcher(true);
+  self.dock_quick=Some(dock_quick::Menu::new(dock_quick::Category::Apps));
+ }
+ fn quick_enabled(&self,action:dock_quick::Action)->bool{
+  use dock_quick::Action;
+  match action{
+   Action::Place(..)=>self.floating.is_none(),
+   Action::Tile=>self.floating.is_some()||tile_layout(&self.frame).is_some(),
+   Action::Minimize=>!self.frame.windows[1].minimized,
+   _=>true,
+  }
+ }
+ fn quick_dock_cell(&mut self,index:usize){
+  use dock_quick::{Action,Menu,Position,TABS};
+  let Some(menu)=self.dock_quick else{return;};
+  if let Some(&(_,tab))=TABS.get(index){self.dock_quick=Some(Menu::new(tab));return;}
+  let Some(&(_,action))=menu.category.items().get(index-TABS.len()) else{return;};
+  if !self.quick_enabled(action){return;}
+  self.set_launcher(false);
+  match action{
+   Action::Apps=>self.set_launcher(true),
+   Action::Search=>{self.set_launcher(true);self.start_app_search();},
+   Action::Appearance=>{self.set_launcher(true);self.appearance_entry_theme=Some(self.theme);},
+   Action::Focus(front)=>{
+    self.frame.windows[usize::from(front-1)].minimized=false;
+    self.frame.front=front;
+   },
+   Action::Place(front,position)=>{
+    let w=&mut self.frame.windows[usize::from(front-1)];
+    let right=self.frame.width-w.width;
+    let bottom=self.frame.height-42-w.height;
+    w.x=match position{Position::Center=>right/2,_ if front==1=>0,_=>right};
+    w.y=match position{Position::Center=>48+(bottom-48)/2,Position::Top=>48,Position::Bottom=>bottom};
+    w.minimized=false;
+    self.frame.front=front;
+   },
+   Action::Tile=>self.toggle_tile_layout(),
+   Action::Minimize=>self.minimize_terminal(),
+   Action::Settings|Action::Access|Action::Display|Action::Help=>{
+    self.open_settings();
+    self.settings=Some(match action{
+     Action::Access=>SettingsPage::Accessibility,Action::Display=>SettingsPage::Display,
+     // The Shortcuts page owns the Guided Help topic hub.
+     Action::Help=>SettingsPage::Shortcuts,_=>SettingsPage::Home,
+    });
+   }
+  }
+ }
+ fn quick_dock_press(&mut self,x:u16,y:u16){
+  let Some(menu)=self.dock_quick else{return;};
+  let p=dock_quick::panel(self.frame.width,self.frame.height);
+  if !p.hit(x,y){self.set_launcher(false);return;}
+  for i in 0..dock_quick::TABS.len()+menu.category.items().len(){
+   if dock_quick::cell(p,i).hit(x,y){self.quick_dock_cell(i);break;}
+  }
+ }
  pub fn control(&mut self,request:&[u8])->Option<u8>{
   let mut next=self.clone();
   match request{
@@ -558,10 +649,21 @@ impl Manager{
     b's' if next.launcher_mode()==1=>next.start_app_search(),
     b'g' if next.launcher_mode()==1=>next.open_settings(),
     // Set-1 extended Down/Up arrive as the existing 0x0e/0x10 controls.
-    b'\t'|0x0e|0x10 if next.frame.launcher=>next.advance_launcher_focus(*key==0x10),
+    b'\t'|0x0e|0x10 if next.dock_quick.is_some()=>{
+     let mut menu=next.dock_quick?;
+     menu.focus=menu.next(*key==0x10,|action|next.quick_enabled(action));
+     next.dock_quick=Some(menu);
+    },
+    b'\n' if next.dock_quick.is_some()=>next.quick_dock_cell(next.dock_quick?.focus),
+    b'\t'|0x0e|0x10 if next.frame.launcher=>{
+     next.note_help_input(help::keyboard_bit(*key));
+     next.advance_launcher_focus(*key==0x10);
+    },
     b'\n' if next.frame.launcher=>{
-     if let Some(choice)=next.launcher_focus{next.activate_launcher_choice(choice);}
-     else{next.activate_only_search_match();}
+     if let Some(choice)=next.launcher_focus{
+      if next.help_activation_target(choice){next.note_help_input(help::ENTER);}
+      next.activate_launcher_choice(choice);
+     }else{next.activate_only_search_match();}
     },
     b't' if next.frame.launcher=>{
      next.theme=if next.theme==CrystalLight{CrystalDark}else{CrystalLight};
@@ -577,11 +679,19 @@ impl Manager{
    [b'M',xl,xh,yl,yh,buttons]=>{
     let x=u16::from_le_bytes([*xl,*xh]);let y=u16::from_le_bytes([*yl,*yh]);
     if x>=next.frame.width||y>=next.frame.height||buttons&!3!=0{return None;}
+    if (x,y)!=(next.frame.pointer_x,next.frame.pointer_y)&&
+       launcher_hit(SETTINGS_PANEL,x,y,next.frame.height){
+     next.note_help_input(help::MOVE);
+    }
     let down=buttons&1!=0;next.frame.pointer_x=x;next.frame.pointer_y=y;
     if next.recovery_release{next.drag=None;if !down{next.recovery_release=false;}}
     if down&&!next.down&&!next.recovery_release{
      next.drag=None;
-     if launcher_hit(SETTINGS_DOCK,x,y,next.frame.height){
+     if launcher_hit(DOCK_MORE,x,y,next.frame.height){
+      next.open_quick_dock();
+     }else if next.dock_quick.is_some(){
+      next.quick_dock_press(x,y);
+     }else if launcher_hit(SETTINGS_DOCK,x,y,next.frame.height){
       if next.settings.is_some(){next.set_launcher(false);}else{next.open_settings();}
      }else{
      match dock_action(x,y,next.frame.height){
@@ -601,6 +711,7 @@ impl Manager{
        next.launcher_focus=None;
        if let Some(slot)=next.launcher_choices().iter()
          .position(|&(rect,action,_,_)|next.launcher_choice_visible(action)&&launcher_hit(rect,x,y,next.frame.height)){
+        if next.help_activation_target(slot){next.note_help_input(help::CLICK);}
         next.activate_launcher_choice(slot);
        }
        // Empty launcher space never passes a press to an underlying window.
@@ -705,6 +816,9 @@ impl Manager{
    r.fill(sx,h-sy,sw,sh,if self.settings.is_some(){button}else{shell});
    r.text(sx+7,h-29,b"SETTINGS",if self.settings.is_some(){white}else{ink});
    // Use the same app tile bounds for drawing and physical hit testing.
+   let (more_x,more_y,more_w,more_h)=DOCK_MORE;
+   r.fill(more_x,h-more_y,more_w,more_h,if self.dock_quick.is_some(){button}else{shell});
+   r.text(more_x+1,h-29,b"MORE",if self.dock_quick.is_some(){white}else{ink});
    for (slot,(x,w,label)) in DOCK_APPS.into_iter().enumerate(){
     let minimized=self.frame.windows[slot].minimized;
     let focused=!minimized&&usize::from(self.frame.front)==slot+1;
@@ -764,7 +878,7 @@ impl Manager{
    client(slot,(0,y),pixels)?;
   }
   let mut r=SceneRow{y:i32::from(y),pixels};
-  if self.frame.launcher{
+  if self.frame.launcher&&self.dock_quick.is_none(){
    let (left,bottom,width,rows)=self.launcher_panel();
    r.fill(left,h-bottom,width,rows,line);
    r.fill(left+1,h-bottom+1,width-2,rows-2,shell);
@@ -775,7 +889,8 @@ impl Manager{
     2=>b"APP SEARCH",3=>b"APPEARANCE",
     4=>if self.appearance_entry_theme.is_some(){b"APPEARANCE"}else{match self.settings{
      Some(SettingsPage::Accessibility)=>b"ACCESSIBILITY",Some(SettingsPage::Display)=>b"DISPLAY AND WINDOWS",
-     Some(SettingsPage::Shortcuts)=>b"SHORTCUTS",_=>b"SETTINGS",
+     Some(SettingsPage::Shortcuts)=>b"SHORTCUTS",
+     Some(SettingsPage::Guide(page))=>help::heading(page),_=>b"SETTINGS",
     }},
     _=>b"APPLICATIONS",
    };
@@ -818,11 +933,9 @@ impl Manager{
       r.text(42,h-225,theme,ink);
      },
      Some(SettingsPage::Shortcuts)=>{
-      for (offset,label) in [(240,b"A  OPEN OR CLOSE APPS".as_slice()),(212,b"G  SETTINGS FROM APPS"),
-       (184,b"S  SEARCH FROM APPS"),(156,b"1  FILES   2  TERMINAL"),(128,b"TAB ARROWS ENTER")]{
-       r.text(42,h-offset,label,ink);
-      }
+      r.text(42,h-249,b"A CLOSES THIS PANEL",ink);
      },
+     Some(SettingsPage::Guide(page))=>help::draw(&mut r,h,self,page,ink),
      _=>{},
     }
    }
@@ -865,6 +978,35 @@ impl Manager{
    if let Some(palette)=self.command_palette(){
     r.text(42,h-62,&palette.page_status(),ink);
    }else if !access_page{r.text(42,h-65,hint,ink);}
+  }
+  if let Some(menu)=self.dock_quick{
+   let p=dock_quick::panel(width,height);
+   r.fill(p.x,p.y,p.w,p.h,line);
+   r.fill(p.x+1,p.y+1,p.w-2,p.h-2,shell);
+   r.text(p.x+9,p.y+6,b"DOCK QUICK ACTIONS",ink);
+   for (i,&(label,tab)) in dock_quick::TABS.iter().enumerate(){
+    let q=dock_quick::cell(p,i);let active=tab==menu.category;
+    r.fill(q.x,q.y,q.w,q.h,if active{button}else{title});
+    r.text(q.x+3,q.y+5,label,if active{white}else{ink});
+    if i==menu.focus{r.fill(q.x,q.y,q.w,3,accent);}
+   }
+   for (slot,&(label,action)) in menu.category.items().iter().enumerate(){
+    let i=slot+dock_quick::TABS.len();
+    let q=dock_quick::cell(p,i);
+    let enabled=self.quick_enabled(action);
+    let hover=q.hit(self.frame.pointer_x,self.frame.pointer_y);
+    let label:&[u8]=match action{
+     dock_quick::Action::Tile if self.floating.is_some()=>b"RESTORE POSITIONS",
+     dock_quick::Action::Tile if !enabled=>b"TILING UNAVAILABLE",
+     dock_quick::Action::Place(..) if !enabled=>b"RESTORE BEFORE MOVING",
+     dock_quick::Action::Minimize if !enabled=>b"TERMINAL IS MINIMIZED",
+     dock_quick::Action::Focus(2) if self.frame.windows[1].minimized=>b"RESTORE TERMINAL",
+     _=>label,
+    };
+    r.fill(q.x,q.y,q.w,q.h,if !enabled{shell}else if hover{button}else{title});
+    r.text(q.x+6,q.y+5,label,if hover&&enabled{white}else{ink});
+    if i==menu.focus&&enabled{r.fill(q.x,q.y,q.w,3,accent);}
+   }
   }
   let (px,py)=(i32::from(self.frame.pointer_x),i32::from(self.frame.pointer_y));
   // A light/dark outline remains readable on both app content and dark chrome.

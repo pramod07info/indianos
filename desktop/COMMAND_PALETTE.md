@@ -9,3 +9,5 @@ Search is case-insensitive. Use more than one word to narrow the results, for ex
 - Use Backspace to edit the query or **Clear** to reset the command results without leaving the palette.
 - The palette displays up to four commands per page and shows how many were found. Use **Previous** and **Next** to change pages. Editing a query goes back to page one.
 - Click a result, or press Tab or an arrow to give it focus and then Enter. Enter without a highlighted result runs only a unique match. The focused app remains underneath a Settings view; choosing Files or Terminal switches focus and closes the palette.
+
+Search for `HELP` to open the native Shortcuts topic hub in Guided Help; Back from an individual topic restores the topic's keyboard focus.
