@@ -175,6 +175,10 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                          "help-terminal": (185, 264), "help-window-layout": (165, 264),
                          "help-pointer-access": (245, 264)}[field]
         x, y = 42, height - offset
+    elif field == "organizer-title":
+        x, y, count = 36, height - 298, 252
+    elif field == "organizer-memory":
+        x, y, count = 42, height - 104, 320
     elif field == "appearance-session":
         x, y, count = 198, height - 281, 144
     elif field in ("search-query", "search-files", "search-terminal"):
@@ -215,7 +219,8 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
     if field.startswith("help-") or field in (
             "launcher-title", "appearance-title", "appearance-session", "desktop-active-app",
-            "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "settings-title"):
+            "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "settings-title",
+            "organizer-title", "organizer-memory"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
     files_canvas = bytes((247, 250, 255))
     for row in range(14):
@@ -1441,6 +1446,68 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     acknowledged_key(session, "a", "desktop Settings closed")
 
 
+def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+    width, height = size
+    center = width // 2, height // 2
+    pointer = center
+
+    def click(x: int, bottom: int) -> None:
+        nonlocal pointer
+        target = x, height - bottom
+        move_pointer(session, pointer, target)
+        pointer_button(session, target, 1)
+        pointer_button(session, target, 0)
+        pointer = target
+
+    def shot(label: str) -> tuple[int, int, bytes]:
+        return session.shot(folder / f"desktop-0-window-organizer-{label}.ppm")
+
+    baseline = shot("baseline")
+    if color_at(baseline, 49, 76) != bytes((255, 255, 255)):
+        raise AssertionError("organizer fixture is missing the initial Files title border")
+
+    click(602, 24)
+    verify_text_pixels(shot("home"), "organizer-title", "WINDOW ORGANIZER")
+    click(467, 218)
+    verify_text_pixels(shot("memory"), "organizer-title", "LAYOUT MEMORY")
+    verify_text_pixels(shot("memory-empty"), "organizer-memory", "NO SAVED POSITIONS")
+    click(85, 255)  # save the actual foreground and background window positions
+    verify_text_pixels(shot("saved"), "organizer-memory", "SAVED POSITIONS AVAILABLE")
+    click(470, 218)  # back to organizer, with the originating control restored
+    click(471, 255)
+    verify_text_pixels(shot("placement"), "organizer-title", "PLACE WINDOW")
+    click(475, 181)  # dock-relative lower/right reaches the bottom-right preset
+    moved = shot("placed")
+    win_w = min(max(width * 49 // 100, 338), 786, width - 80)
+    win_h = min(max(height * 50 // 100, 294), 822, height - 110)
+    positioned_x = width - win_w + 4
+    positioned_y = height - 42 - win_h + 1
+    if color_at(moved, positioned_x, positioned_y) != bytes((255, 255, 255)):
+        raise AssertionError("Files did not move to the actual bottom-right work-area edge")
+    if color_at(moved, 49, 76) == bytes((255, 255, 255)):
+        raise AssertionError("the original Files title border was not vacated")
+    verify_text_pixels(moved, "desktop-active-app", "FILES ACTIVE")
+
+    click(272, 218)
+    click(466, 218)
+    click(85, 218)
+    if color_at(shot("undo"), 49, 76) != bytes((255, 255, 255)):
+        raise AssertionError("Undo did not restore the Files origin")
+    click(272, 218)
+    if color_at(shot("redo"), positioned_x, positioned_y) != bytes((255, 255, 255)):
+        raise AssertionError("Redo did not reapply the arranged Files origin")
+    click(276, 254)
+    if color_at(shot("apply"), 49, 76) != bytes((255, 255, 255)):
+        raise AssertionError("Apply Saved did not recover the original position")
+    click(465, 254)
+    verify_text_pixels(shot("forgotten"), "organizer-memory", "NO SAVED POSITIONS")
+    click(602, 24)
+    move_pointer(session, pointer, center)
+    closed = shot("closed")
+    if baseline != closed:
+        raise AssertionError("Organizer left changes after returning to the original desktop")
+
+
 def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
     center = (width // 2, height // 2)
@@ -1802,6 +1869,7 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
             exercise_app_command_palette(session, folder, frame[:2])
             exercise_desktop_settings(session, folder, frame[:2])
             exercise_dock_quick_actions(session, folder, frame[:2])
+            exercise_window_organizer(session, folder, frame[:2])
         frame = session.shot(folder / f"desktop-{index}-files-focus.ppm")
         frame = physical_key(session, "2", "R031.1 user switched to Terminal app",
                              folder, index, 8, frame, False)
