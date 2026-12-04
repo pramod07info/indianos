@@ -1134,6 +1134,63 @@ def exercise_launcher_arrows(session: QemuSession, folder: Path, size: tuple[int
     acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
 
 
+def exercise_theme_workshop(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+    width, height = size
+    center = (width // 2, height // 2)
+    pointer = center
+
+    def click(x: int, bottom: int) -> None:
+        nonlocal pointer
+        target = (x, height - bottom)
+        move_pointer(session, pointer, target)
+        pointer_button(session, target, 1)
+        pointer_button(session, target, 0)
+        pointer = target
+
+    def shot(label: str):
+        nonlocal pointer
+        move_pointer(session, pointer, center)
+        pointer = center
+        return session.shot(folder / f"desktop-0-theme-workshop-{label}.ppm")
+
+    focus = "desktop Apps keyboard focus advanced"
+    select = "desktop Apps keyboard selection acknowledged"
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    for _ in range(2):
+        acknowledged_key(session, "up", focus)
+        acknowledged_key(session, "ret", select)
+    click(245, 102)  # Style Studio.
+    click(86, 76)    # Recipes.
+    frame = shot("recipes-empty")
+    verify_text_pixels(frame, "appearance-title", "THEME RECIPES")
+    verify_text_pixels(frame, "appearance-session", "SESSION ONLY")
+    click(86, 157)   # Save the running Light look to A.
+    click(245, 184)  # Select B.
+    click(245, 157)  # Save candidate Dark plus current style draft to B.
+    click(86, 130)   # Preview B.
+    if color_at(shot("recipe-preview"), width - 6, 4) != bytes((20, 30, 52)):
+        raise AssertionError("Saved Dark recipe did not actually repaint the desktop")
+    click(245, 130)  # Stop preview without applying.
+    if color_at(shot("recipe-preview-stopped"), width - 6, 4) != bytes((247, 249, 255)):
+        raise AssertionError("Recipe preview wrote the applied theme")
+    click(86, 210)   # Back to Style Studio.
+    click(245, 76)   # Gallery.
+    frame = shot("gallery-light")
+    verify_text_pixels(frame, "appearance-title", "THEME GALLERY")
+    verify_text_pixels(frame, "appearance-session", "SESSION ONLY")
+    click(245, 157)  # Dark family.
+    click(245, 184)  # Prism.
+    click(86, 130)   # Preview Prism.
+    if color_at(shot("gallery-prism"), width - 6, 4) != bytes((30, 24, 48)):
+        raise AssertionError("Gallery preview did not show selected Prism shell chrome")
+    click(245, 130)  # Set candidate, not applied theme.
+    frame = shot("gallery-candidate")
+    verify_text_pixels(frame, "appearance-title", "THEME STUDIO")
+    verify_text_pixels(frame, "appearance-session", "SESSION ONLY")
+    acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
+    verify_crystal_light(shot("closed"))
+
+
 def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
     focus = "desktop Apps keyboard focus advanced"
@@ -2281,6 +2338,7 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
             exercise_launcher_backdrop(session, folder, frame[:2])
             exercise_launcher_arrows(session, folder, frame[:2])
             exercise_theme_studio(session, folder, frame[:2])
+            exercise_theme_workshop(session, folder, frame[:2])
             exercise_minimal_pearl(session, folder, frame[:2])
             exercise_app_search(session, folder, frame[:2])
             exercise_app_command_palette(session, folder, frame[:2])

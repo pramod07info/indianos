@@ -658,6 +658,7 @@ impl Manager{
    LauncherAction::CommandPage(forward)=>self.command_palette().is_some_and(|p|p.can_page(forward)),
    LauncherAction::CommandRefine(a)=>self.command_palette().is_some_and(|p|p.enabled(a)),
    OrganizerAction(op)=>self.organizer.enabled(op,&self.frame,self.floating.is_some()),
+   LauncherAction::Studio(a)=>self.studio.map_or(true,|s|s.enabled(a)),
    _=>true,
   }
  }
@@ -1308,7 +1309,8 @@ impl Manager{
     _=>b"APPLICATIONS",
    };
    let heading:&[u8]=match self.studio.map(|s|s.page){
-    Some(StudioPage::Compare)=>b"THEME STUDIO",Some(StudioPage::Style)=>b"STYLE STUDIO",None=>heading,
+    Some(StudioPage::Compare)=>b"THEME STUDIO",Some(StudioPage::Style)=>b"STYLE STUDIO",
+    Some(StudioPage::Recipes)=>b"THEME RECIPES",Some(StudioPage::Gallery)=>b"THEME GALLERY",None=>heading,
    };
    let heading:&[u8]=match self.session{
     Some(SessionPage::Guide)=>b"SESSION POWER GUIDE",
