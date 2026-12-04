@@ -299,3 +299,59 @@ fn comparison_baseline_is_retained_only_on_reload_and_only_current_bytes_are_jum
     r.load(b"different file", false);
     assert_eq!(r.comparison.baseline_len(), None);
 }
+
+#[test]
+fn byte_inspector_reports_frequency_class_order_and_first_last_offsets() {
+    use crate::files_browser::reader::inspect::{classify, Class, Inspector, Order};
+    let bytes = b"quiet note";
+    let mut i = Inspector::new();
+    i.reconcile(bytes);
+    assert_eq!(i.page(bytes).2, 8);
+    let top = i.most_frequent(bytes).unwrap();
+    assert_eq!((top.value, top.count), (b'e', 2));
+    assert_eq!(i.occurrence(bytes, false), Some(3));
+    assert_eq!(i.occurrence(bytes, true), Some(9));
+    i.advance_order();
+    assert_eq!(i.order, Order::Ascending);
+    i.edge(bytes, false);
+    assert_eq!(i.selected, b' ');
+    i.advance_order();
+    i.edge(bytes, false);
+    assert_eq!(i.selected, b'u');
+    i.class = Class::Digit;
+    i.reconcile(bytes);
+    assert_eq!(i.page(bytes).2, 0);
+    assert_eq!(classify(b'2'), Class::Digit);
+    assert_eq!(classify(b'Z'), Class::Letter);
+    assert_eq!(classify(b'!'), Class::Punctuation);
+    assert_eq!(classify(0x01), Class::Binary);
+    assert_eq!(classify(b'\n'), Class::Whitespace);
+}
+
+#[test]
+fn byte_inspector_scopes_to_real_page_and_range_with_absolute_occurrence_jumps() {
+    use crate::files_browser::reader::{inspect::{Class, Scope}, JumpUnit, Reader};
+    let mut r = Reader::new();
+    r.load(b"aa \x01!\n2Z", false);
+    assert!(!r.set_inspection_scope(Scope::Range));
+    assert!(r.set_inspection_scope(Scope::Page));
+    assert_eq!(r.inspection(), (b"aa \x01!\n2Z".as_slice(), 0));
+    r.choose_jump(JumpUnit::Byte);
+    r.digit(b'2');
+    assert!(r.submit_jump());
+    assert!(r.mark_range(false));
+    r.choose_jump(JumpUnit::Byte);
+    r.digit(b'6');
+    assert!(r.submit_jump());
+    assert!(r.mark_range(true));
+    assert!(r.set_inspection_scope(Scope::Range));
+    assert_eq!(r.inspection(), (b" \x01!\n2".as_slice(), 2));
+    r.with_inspector(|i, bytes| { i.class = Class::Whitespace; i.reconcile(bytes); });
+    assert!(r.jump_occurrence(false));
+    assert_eq!(r.location(), 5); // newline is the first value in the tie.
+    r.with_inspector(|i, bytes| i.move_by(bytes, 1));
+    assert!(r.jump_occurrence(true));
+    assert_eq!(r.location(), 2);
+    assert!(r.set_inspection_scope(Scope::Snapshot));
+    assert_eq!(r.inspection().1, 0);
+}

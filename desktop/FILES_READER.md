@@ -61,3 +61,22 @@ go to the next/previous contiguous difference region in the selected
 filter. O jumps back to a selected offset only if it still has a byte
 in the current snapshot. I shows old/new lengths and category totals and
 flags when either snapshot is clipped. H opens comparison shortcuts.
+
+## Byte Inspector
+
+S opens Byte Inspector. S, Y, and R select the captured snapshot, the
+current visible page, or the current closed byte range. Inspection never
+reads from disk or changes the snapshot; the details show absolute byte
+offsets. The snapshot is still capped at 128 bytes.
+
+O cycles frequency (highest first, low byte wins ties), ascending byte
+value, and descending byte value. The overview lists distinct byte values
+and the most frequent byte under the active filter. F chooses all bytes
+(A), letters (L), digits (D), whitespace (W), punctuation (P), or binary
+(B). Here binary means a nonprinting, nonwhitespace byte.
+
+Up/Down select a bucket; N/P change page and G/E reach the first or last
+bucket. I shows the byte's hex and printable form, class, count, whole
+percentage of the active byte interval, and first/last absolute offset.
+From that detail page, G/L jump back to its first/last occurrence;
+Tab backs out through Inspector to Reader.
