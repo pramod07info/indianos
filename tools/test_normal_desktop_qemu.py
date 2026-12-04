@@ -1137,7 +1137,9 @@ def exercise_theme_workshop(session: QemuSession, folder: Path, size: tuple[int,
         acknowledged_key(session, "ret", select)
     click(245, 102)  # Style Studio.
     click(86, 76)    # Recipes.
-    verify_text_pixels(shot("recipes-empty"), "settings-title", "THEME RECIPES")
+    frame = shot("recipes-empty")
+    verify_text_pixels(frame, "appearance-title", "THEME RECIPES")
+    verify_text_pixels(frame, "appearance-session", "SESSION ONLY")
     click(86, 157)   # Save the running Light look to A.
     click(245, 184)  # Select B.
     click(245, 157)  # Save candidate Dark plus current style draft to B.
@@ -1149,14 +1151,18 @@ def exercise_theme_workshop(session: QemuSession, folder: Path, size: tuple[int,
         raise AssertionError("Recipe preview wrote the applied theme")
     click(86, 210)   # Back to Style Studio.
     click(245, 76)   # Gallery.
-    verify_text_pixels(shot("gallery-light"), "settings-title", "PALETTE GALLERY")
+    frame = shot("gallery-light")
+    verify_text_pixels(frame, "appearance-title", "THEME GALLERY")
+    verify_text_pixels(frame, "appearance-session", "SESSION ONLY")
     click(245, 157)  # Dark family.
     click(245, 184)  # Prism.
     click(86, 130)   # Preview Prism.
     if color_at(shot("gallery-prism"), width - 6, 4) != bytes((30, 24, 48)):
         raise AssertionError("Gallery preview did not show selected Prism shell chrome")
     click(245, 130)  # Set candidate, not applied theme.
-    verify_text_pixels(shot("gallery-candidate"), "settings-title", "THEME STUDIO")
+    frame = shot("gallery-candidate")
+    verify_text_pixels(frame, "appearance-title", "THEME STUDIO")
+    verify_text_pixels(frame, "appearance-session", "SESSION ONLY")
     acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
     verify_crystal_light(shot("closed"))
 
