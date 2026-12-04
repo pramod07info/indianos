@@ -17,3 +17,20 @@ Focus Terminal with its dock button or **2**, then press **Enter** to start edit
 - The editor takes at most 32 bytes, including the `review ` prefix. Invalid, interrupted, or overflowed input cannot be turned into a request by history recall.
 
 No new command is added to the filesystem broker. Desktop focus, loss handling, read/write authorization, and fixture-based verification remain in force.
+
+### Read history and the session scratch draft
+
+`history first` shows the oldest retained read command. `history 1` through
+`history 6` look up entries in oldest-first order. `history find TEXT` finds
+the newest case-insensitive substring match, `history next` looks farther
+back, and `history matches` counts the saved query. None executes the entry.
+`history drop` removes only the most recent entry. Up/Down prefix selection
+is case-insensitive but preserves the command's actual bytes.
+
+`draft save TEXT` explicitly saves up to 20 bytes for this session. Use
+`draft show`, `draft size`, `draft append TEXT`, `draft trim`,
+`draft upper`, or `draft lower` to inspect or edit it. Use `draft undo`
+or `draft redo` for the last change. `draft check` checks normal Terminal
+syntax without dispatching. `draft load` restores the contents as unsent
+editor text; a separate Enter is needed to submit. `draft clear` clears the
+scratch text, and `help draft` is a quick reminder. Nothing is persisted.
