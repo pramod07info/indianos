@@ -1644,6 +1644,53 @@ def exercise_session_controls(session: QemuSession, folder: Path, size: tuple[in
     canceled = session.shot(folder / "desktop-0-session-canceled.ppm")
     if canceled == armed or SHUTDOWN.encode() in session.output[no_power:]:
         raise AssertionError("Cancel did not leave the armed prompt safely")
+
+    pointer = center
+    def click(target: tuple[int, int]) -> None:
+        nonlocal pointer
+        move_pointer(session, pointer, target)
+        pointer_button(session, target, 1)
+        pointer_button(session, target, 0)
+        pointer = target
+
+    def guide_frame(name: str, title: str) -> tuple[int, int, bytes]:
+        f = session.shot(folder / f"desktop-0-session-guide-{name}.ppm")
+        x, y, span = 36, height - 292, 12 * len(title)
+        ink = bytes((38, 53, 80))
+        for dy in range(14):
+            for dx in range(span):
+                i, local = divmod(dx, 12)
+                lit = local < 10 and GLYPHS[title[i]][dy // 2] & (1 << (4 - local // 2))
+                if (color_at(f, x + dx, y + dy) == ink) != bool(lit):
+                    raise AssertionError(f"session guide did not show {title!r}")
+        return f
+
+    click((270, height - 190))
+    guide_frame("home", "SESSION POWER GUIDE")
+    click((180, height - 175))
+    guide_frame("end", "END SESSION GUIDE")
+    key("backspace")
+    guide_frame("back", "SESSION POWER GUIDE")
+    click((180, height - 75))
+    info = guide_frame("input", "INPUT SAFETY")
+    key("y")
+    key("p")  # Reading guidance must not arm or approve anything.
+    if guide_frame("input-no-submit", "INPUT SAFETY") != info:
+        raise AssertionError("Guide input changed the panel or leaked into an app")
+    key("backspace")
+    key("backspace")
+    click((180, height - 155))  # End Session
+    key("y")
+    click((180, height - 82))  # Disarm is deliberately away from the old Arm hit.
+    move_pointer(session, pointer, center)
+    pointer = center
+    disarmed = session.shot(folder / "desktop-0-session-explicitly-disarmed.ppm")
+    if not launcher_has_focus(disarmed, 40, height - 164):
+        raise AssertionError("Disarming did not restore Cancel focus")
+    key("p")
+    if session.shot(folder / "desktop-0-session-disarmed-blocks-submit.ppm") != disarmed:
+        raise AssertionError("P did not remain inert after Disarm")
+    key("ret")
     key("a")
     acknowledged_key(session, "q", "desktop Session trailing power key ignored")
     if ACK.encode() in session.output[isolated:]:
