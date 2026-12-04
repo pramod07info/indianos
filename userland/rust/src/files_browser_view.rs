@@ -1,6 +1,6 @@
 //! Text fields for the existing PID2-owned client surface.
 //! These fields avoid the note, directory summary and lease evidence rows.
-use crate::files_browser::{Browser, Order};
+use crate::files_browser::{Browser, Order, Scope};
 
 const WIDTH: usize = 22;
 pub const FIELD_ROWS: [u16; 7] = [2, 16, 30, 44, 58, 72, 86];
@@ -45,7 +45,8 @@ pub fn fields(browser: &Browser, filtering: bool, preview: &[u8]) -> [Field; FIE
         lines[1].number(total);
     }
     if total == 0 {
-        lines[2].push(if browser.query().is_empty() { b"EMPTY DIRECTORY" } else { b"NO MATCH" });
+        lines[2].push(if browser.stats().2 == 0 { b"EMPTY DIRECTORY" }
+            else if browser.scope() != Scope::All { b"NO MATCH IN THIS VIEW" } else { b"NO MATCH" });
     }
     for (i, entry) in rows.iter().enumerate() {
         if let Some(entry) = entry {
@@ -58,4 +59,60 @@ pub fn fields(browser: &Browser, filtering: bool, preview: &[u8]) -> [Field; FIE
     lines[5].push(preview);
     lines[6].push(if filtering { b"TAB DONE  BS DELETE" } else { b"F FIND S SORT V CLOSE" });
     lines
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Page { Listing, Details, Help, HelpKeys }
+
+pub mod extra_fields {
+    use super::{Browser, Field, Page, FIELD_ROWS};
+    use crate::files_browser::{Match, Scope};
+
+    pub fn match_label(mode: Match) -> &'static [u8] {
+        match mode {
+            Match::Contains => b"MATCH CONTAINS",
+            Match::Prefix => b"MATCH PREFIX",
+            Match::Suffix => b"MATCH SUFFIX",
+            Match::Exact => b"MATCH EXACT",
+        }
+    }
+    pub fn render(browser: &Browser, page: Page) -> [Field; FIELD_ROWS.len()] {
+        let mut rows = [Field::new(); FIELD_ROWS.len()];
+        if page == Page::Details {
+            let (position, count, total) = browser.stats();
+            rows[0].push(b"ENTRY DETAILS");
+            if let Some(entry) = browser.selected() {
+                let name = entry.name.as_bytes();
+                rows[1].push(name);
+                rows[2].push(if entry.directory { b"TYPE FOLDER" } else { b"TYPE FILE" });
+                let extension = if entry.directory { None } else {
+                    name.iter().rposition(|b| *b == b'.').filter(|i| *i > 0 && i + 1 < name.len()).map(|i| &name[i + 1..])
+                };
+                rows[3].push(b"EXT ");
+                rows[3].push(extension.unwrap_or(b"NONE"));
+            } else { rows[1].push(b"NO SELECTED ENTRY"); }
+            rows[4].push(b"ROW ");
+            rows[4].number(position);
+            rows[4].push(b"/");
+            rows[4].number(count);
+            rows[4].push(b"  TOTAL ");
+            rows[4].number(total);
+            rows[5].push(match browser.scope() {
+                Scope::All => b"SCOPE ALL",
+                Scope::Files => b"SCOPE FILES",
+                Scope::Folders => b"SCOPE FOLDERS",
+            });
+            rows[6].push(b"TAB BACK");
+            return rows;
+        }
+        let labels: [&[u8]; 7] = if page == Page::HelpKeys {
+            [b"FILES HELP 2/2", b"B MARK J JUMP U CLEAR", b"G FIRST E LAST", b"N NEXT P PREV PAGE",
+             b"I ENTRY DETAILS", b"ENTER PREVIEW", b"H PAGE 1 TAB BACK"]
+        } else {
+            [b"FILES HELP 1/2", b"1 ALL 2 FILES 3 DIRS", b"F FIND K MATCH MODE", b"X RESET FILTERS",
+             b"UP CANCELS FIND EDIT", b"S SORT R REFRESH", b"H PAGE 2 TAB BACK"]
+        };
+        for (row, label) in rows.iter_mut().zip(labels) { row.push(label); }
+        rows
+    }
 }

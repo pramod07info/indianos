@@ -15,6 +15,12 @@ pub enum ListingError { TooLong, Malformed, Duplicate }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Order { Source, NamesAscending, NamesDescending, DirectoriesFirst }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scope { All, Files, Folders }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Match { Contains, Prefix, Suffix, Exact }
+
 #[derive(Clone)]
 pub struct Browser {
     entries: [Option<Entry>; CAPACITY],
@@ -22,6 +28,9 @@ pub struct Browser {
     query: [u8; MAX_NAME],
     query_len: usize,
     selected: Option<Entry>,
+    scope: Scope,
+    matching: Match,
+    mark: Option<Entry>,
 }
 
 impl Browser {
@@ -29,6 +38,7 @@ impl Browser {
         Self {
             entries: [None; CAPACITY], order: Order::Source,
             query: [0; MAX_NAME], query_len: 0, selected: None,
+            scope: Scope::All, matching: Match::Contains, mark: None,
         }
     }
 
@@ -63,6 +73,61 @@ impl Browser {
     pub fn selected(&self) -> Option<Entry> { self.selected }
     pub fn order(&self) -> Order { self.order }
 
+    pub fn scope(&self) -> Scope { self.scope }
+    pub fn matching(&self) -> Match { self.matching }
+    pub fn set_scope(&mut self, scope: Scope) {
+        self.scope = scope;
+        self.revalidate_selection();
+    }
+    pub fn cycle_matching(&mut self) {
+        self.matching = match self.matching {
+            Match::Contains => Match::Prefix,
+            Match::Prefix => Match::Suffix,
+            Match::Suffix => Match::Exact,
+            Match::Exact => Match::Contains,
+        };
+        self.revalidate_selection();
+    }
+    pub fn reset_filter(&mut self) {
+        self.scope = Scope::All;
+        self.matching = Match::Contains;
+        self.filter_key(0);
+    }
+    pub fn remember(&mut self) -> bool {
+        if self.selected.is_none() { return false; }
+        self.mark = self.selected;
+        true
+    }
+    pub fn clear_mark(&mut self) -> bool { self.mark.take().is_some() }
+    pub fn jump_mark(&mut self) -> &'static [u8] {
+        let Some(mark) = self.mark else { return b"NO BOOKMARK"; };
+        if !self.entries.contains(&Some(mark)) {
+            return b"BOOKMARK NOT PRESENT";
+        }
+        if !self.ordered_matches().0.contains(&Some(mark)) {
+            return b"BOOKMARK FILTERED";
+        }
+        self.selected = Some(mark);
+        b"BOOKMARK SELECTED"
+    }
+    pub fn at_edge(&mut self, last: bool) {
+        let (ordered, count) = self.ordered_matches();
+        self.selected = if last && count > 0 { ordered[count - 1] } else { ordered[0] };
+    }
+    pub fn stats(&self) -> (usize, usize, usize) {
+        let (ordered, count) = self.ordered_matches();
+        (self.index(&ordered).map_or(0, |i| i + 1), count, self.entries.iter().flatten().count())
+    }
+    pub fn snapshot(&self) -> ([u8; MAX_NAME], usize, Option<Entry>) {
+        (self.query, self.query_len, self.selected)
+    }
+    pub fn restore(&mut self, saved: ([u8; MAX_NAME], usize, Option<Entry>)) {
+        self.query = saved.0;
+        self.query_len = saved.1;
+        self.selected = saved.2;
+        self.revalidate_selection();
+    }
+
     pub fn cycle_order(&mut self) {
         self.order = match self.order {
             Order::Source => Order::NamesAscending,
@@ -91,7 +156,15 @@ impl Browser {
         let mut count = 0;
         for entry in self.entries.iter().flatten().copied() {
             let name = entry.name.as_bytes();
-            if self.query_len == 0 || name.windows(self.query_len).any(|n| n.eq_ignore_ascii_case(self.query())) {
+            if matches!((self.scope, entry.directory), (Scope::Files, true) | (Scope::Folders, false)) { continue; }
+            let query = self.query();
+            let matched = query.is_empty() || match self.matching {
+                Match::Contains => name.windows(query.len()).any(|n| n.eq_ignore_ascii_case(query)),
+                Match::Prefix => name.get(..query.len()).is_some_and(|n| n.eq_ignore_ascii_case(query)),
+                Match::Suffix => name.len().checked_sub(query.len()).is_some_and(|start| name[start..].eq_ignore_ascii_case(query)),
+                Match::Exact => name.eq_ignore_ascii_case(query),
+            };
+            if matched {
                 ranked[count] = Some(entry);
                 count += 1;
             }
