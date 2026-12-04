@@ -71,3 +71,287 @@ fn scoped_search_details_bookmark_and_filter_rollback_remain_read_only() {
     b.reset_filter();
     assert_eq!(b.stats(), (1,1,1));
 }
+
+#[test]
+fn reader_derives_safe_text_rows_and_hex_offsets_from_bounded_bytes() {
+    use crate::files_browser::reader::{Mode, Reader};
+    let mut r = Reader::new();
+    r.load(b"0123456789012345678901\r\n\nfoo\tbar\n", false);
+    assert_eq!(r.mode(), Mode::Text);
+    let (rows, count) = r.spans();
+    assert_eq!(count, 4);
+    assert_eq!(&r.bytes()[rows[0].range()], b"01234567890123456789");
+    assert_eq!(&r.bytes()[rows[1].range()], b"01");
+    assert!(rows[2].range().is_empty());
+    assert_eq!(&r.bytes()[rows[3].range()], b"foo\tbar");
+    r.jump_edge(true);
+    let offset = r.selected_offset();
+    assert!(r.toggle_mode());
+    assert_eq!(r.mode(), Mode::Hex);
+    assert!(r.spans().0[r.selected()].range().contains(&offset));
+    assert!(r.toggle_mode());
+    assert_eq!(r.selected_offset(), offset);
+    r.load(&[0xFE; 129], false);
+    assert_eq!(r.bytes().len(), 128);
+    assert!(r.clipped());
+    assert_eq!(r.mode(), Mode::Hex);
+    assert!(!r.toggle_mode());
+    assert_eq!(r.spans().1, 32);
+    r.load(&[b'\n'; 128], false);
+    assert_eq!(r.spans().1, 128);
+    r.jump_edge(true);
+    r.move_by(12);
+    assert_eq!(r.selected_offset(), 127);
+    r.load(b"", false);
+    assert!(!r.set_bookmark());
+    assert_eq!(r.spans().1, 0);
+}
+
+#[test]
+fn reader_search_wrap_and_bookmark_are_offset_based_and_session_local() {
+    use crate::files_browser::reader::Reader;
+    let mut r = Reader::new();
+    r.load(b"first needle\nplain\nlast NEEDLE", false);
+    r.begin_query();
+    for &b in b"Needle" { r.query_key(b); }
+    r.finish_query();
+    assert_eq!(r.matches(), 2);
+    assert!(r.seek_match(false));
+    assert_eq!(r.hit(), Some(6));
+    assert!(r.set_bookmark());
+    assert!(r.seek_match(false));
+    assert_eq!(r.hit(), Some(24));
+    assert!(r.seek_match(false));
+    assert_eq!(r.hit(), Some(6));
+    assert!(r.seek_match(true));
+    assert_eq!(r.hit(), Some(24));
+    assert!(r.select_bookmark());
+    assert_eq!(r.selected(), 0);
+    assert!(r.clear_bookmark());
+    assert!(!r.select_bookmark());
+    r.load(b"changed", true);
+    assert_eq!(r.query(), b"Needle");
+    assert_eq!(r.matches(), 0);
+    r.clear_query();
+    assert!(!r.seek_match(false));
+}
+
+#[test]
+fn reader_descriptor_chunks_respect_the_72_byte_abi_and_drop_partial_errors() {
+    use crate::files_browser::reader::collect_snapshot;
+    let mut out = [0; 129];
+    let mut position = 0;
+    let mut sizes = [0; 2];
+    let mut reads = 0;
+    let source = [b'x'; 200];
+    assert_eq!(collect_snapshot(&mut out, |chunk, want| {
+        sizes[reads] = want;
+        reads += 1;
+        chunk[..want].copy_from_slice(&source[position..position + want]);
+        position += want;
+        Some(want)
+    }), Some(129));
+    assert_eq!(sizes, [72, 57]);
+    assert_eq!(out, [b'x'; 129]);
+
+    position = 0;
+    assert_eq!(collect_snapshot(&mut out, |chunk, want| {
+        position += 1;
+        if position == 2 { return None; }
+        chunk[..want].fill(b'z');
+        Some(want)
+    }), None);
+    assert_eq!(out, [0; 129]);
+
+    position = 0;
+    assert_eq!(collect_snapshot(&mut out, |chunk, want| {
+        position += 1;
+        assert_eq!(want, 72);
+        chunk[..10].fill(b'y');
+        Some(10)
+    }), Some(10));
+    assert_eq!(position, 1);
+    assert_eq!(&out[..10], b"yyyyyyyyyy");
+}
+
+#[test]
+fn reader_jump_units_range_and_bounded_location_history() {
+    use crate::files_browser::reader::{JumpUnit, Reader};
+    let mut r = Reader::new();
+    r.load(b"abcde\nFG\nlast", false);
+    r.digit(b'1');
+    r.digit(b'2');
+    r.digit(8);
+    assert!(r.submit_jump());
+    assert_eq!(r.location(), 1);
+    assert!(r.mark_range(false));
+    r.choose_jump(JumpUnit::Row);
+    r.digit(b'2');
+    assert!(r.submit_jump());
+    assert_eq!(r.location(), 6);
+    assert!(r.mark_range(true));
+    assert_eq!(r.selected_range(), b"bcde\nF");
+    assert!(r.swap_range());
+    assert_eq!(r.tools.anchor, Some(6));
+    assert!(r.jump_range(true));
+    assert_eq!(r.location(), 1);
+    assert!(r.travel(false));
+    assert_eq!(r.location(), 6);
+    assert!(r.travel(true));
+    assert_eq!(r.location(), 1);
+    r.choose_jump(JumpUnit::Percent);
+    for &b in b"100" { r.digit(b); }
+    assert!(r.submit_jump());
+    assert_eq!(r.location(), r.bytes().len() - 1);
+    r.choose_jump(JumpUnit::Byte);
+    for &b in b"999" { r.digit(b); }
+    assert!(!r.submit_jump());
+    assert_eq!(r.location(), r.bytes().len() - 1);
+    r.clear_range();
+    r.clear_travel();
+    assert_eq!(r.selected_range(), b"");
+    assert!(!r.travel(false));
+}
+
+#[test]
+fn reader_search_policy_filters_by_boundary_case_and_actual_page_bytes() {
+    use crate::files_browser::reader::{MatchRule, Reader};
+    let mut r = Reader::new();
+    r.load(b"cat catalog bobcat CAT\nshelf\ncat\nlast", false);
+    r.begin_query();
+    for &b in b"cat" { r.query_key(b); }
+    r.finish_query();
+    assert_eq!(r.matches(), 5);
+    r.toggle_case();
+    assert_eq!(r.matches(), 4);
+    r.toggle_case();
+    for (rule, count) in [(MatchRule::Word, 3), (MatchRule::Prefix, 4), (MatchRule::Suffix, 4)] {
+        r.change_rule(rule);
+        assert_eq!(r.matches(), count);
+    }
+    r.change_rule(MatchRule::Word);
+    r.set_page_scope(true);
+    assert_eq!(r.matches(), 2);
+    assert!(r.seek_match(false));
+    assert_eq!(r.hit(), Some(0));
+    assert!(r.seek_match(false));
+    assert_eq!(r.hit(), Some(19));
+    assert!(r.seek_match(false));
+    assert_eq!(r.hit(), Some(0));
+    r.set_page_scope(false);
+    assert_eq!(r.matches(), 3);
+}
+
+#[test]
+fn reader_comparison_groups_real_changes_and_reports_each_kind() {
+    use crate::files_browser::reader::compare::{Compare, Filter, Format, Kind, Totals};
+    let mut c = Compare::new();
+    assert!(c.capture(b"abcdefghi", false, false));
+    assert!(!c.capture(b"wrong", false, false));
+    let current = b"aXcdYZghI!";
+    assert_eq!(c.totals(current), Totals { changed: 4, added: 1, removed: 0, equal: 5 });
+    c.set_filter(Filter::Differences, current);
+    assert_eq!(c.selected_offset(current), Some(1));
+    assert!(c.region(current, false));
+    assert_eq!(c.selected_offset(current), Some(4));
+    assert!(c.region(current, false));
+    assert_eq!(c.selected_offset(current), Some(8));
+    assert!(!c.region(current, false));
+    assert!(c.region(current, true));
+    assert_eq!(c.selected_offset(current), Some(4));
+    c.set_filter(Filter::Added, current);
+    let added = c.page(current).0[0].unwrap();
+    assert_eq!((added.offset, added.kind, added.before, added.after), (9, Kind::Added, None, Some(b'!')));
+    c.set_filter(Filter::Removed, b"abcd");
+    assert_eq!(c.page(b"abcd").2, 5);
+    c.edge(b"abcd", false);
+    assert_eq!(c.selected_offset(b"abcd"), Some(4));
+    c.move_by(b"abcd", 3);
+    assert_eq!(c.selected_offset(b"abcd"), Some(7));
+    c.advance_format();
+    assert_eq!(c.format, Format::Before);
+    c.set_filter(Filter::Equal, b"abcd");
+    c.edge(b"abcd", true);
+    assert_eq!(c.selected_offset(b"abcd"), Some(3));
+    assert!(!c.region(b"abcd", true));
+    assert!(c.capture(b"wxyz", true, true));
+    assert!(c.baseline_clipped());
+    assert!(c.clear());
+    assert_eq!(c.baseline_len(), None);
+    assert_eq!(c.selected_offset(b"abcd"), None);
+}
+
+#[test]
+fn comparison_baseline_is_retained_only_on_reload_and_only_current_bytes_are_jumpable() {
+    use crate::files_browser::reader::{compare::Filter, Reader};
+    let mut r = Reader::new();
+    r.load(b"abc", false);
+    assert!(r.with_comparison(|c, current, clipped| c.capture(current, clipped, false)));
+    r.load(b"aZ", true);
+    assert_eq!(r.comparison.baseline_len(), Some(3));
+    assert_eq!(r.comparison.totals(r.bytes()).changed, 1);
+    assert_eq!(r.comparison.totals(r.bytes()).removed, 1);
+    r.with_comparison(|c, current, _| c.set_filter(Filter::Removed, current));
+    assert!(!r.comparison_jump());
+    r.with_comparison(|c, current, _| c.set_filter(Filter::Changed, current));
+    assert!(r.comparison_jump());
+    assert_eq!(r.location(), 1);
+    r.load(b"different file", false);
+    assert_eq!(r.comparison.baseline_len(), None);
+}
+
+#[test]
+fn byte_inspector_reports_frequency_class_order_and_first_last_offsets() {
+    use crate::files_browser::reader::inspect::{classify, Class, Inspector, Order};
+    let bytes = b"quiet note";
+    let mut i = Inspector::new();
+    i.reconcile(bytes);
+    assert_eq!(i.page(bytes).2, 8);
+    let top = i.most_frequent(bytes).unwrap();
+    assert_eq!((top.value, top.count), (b'e', 2));
+    assert_eq!(i.occurrence(bytes, false), Some(3));
+    assert_eq!(i.occurrence(bytes, true), Some(9));
+    i.advance_order();
+    assert_eq!(i.order, Order::Ascending);
+    i.edge(bytes, false);
+    assert_eq!(i.selected, b' ');
+    i.advance_order();
+    i.edge(bytes, false);
+    assert_eq!(i.selected, b'u');
+    i.class = Class::Digit;
+    i.reconcile(bytes);
+    assert_eq!(i.page(bytes).2, 0);
+    assert_eq!(classify(b'2'), Class::Digit);
+    assert_eq!(classify(b'Z'), Class::Letter);
+    assert_eq!(classify(b'!'), Class::Punctuation);
+    assert_eq!(classify(0x01), Class::Binary);
+    assert_eq!(classify(b'\n'), Class::Whitespace);
+}
+
+#[test]
+fn byte_inspector_scopes_to_real_page_and_range_with_absolute_occurrence_jumps() {
+    use crate::files_browser::reader::{inspect::{Class, Scope}, JumpUnit, Reader};
+    let mut r = Reader::new();
+    r.load(b"aa \x01!\n2Z", false);
+    assert!(!r.set_inspection_scope(Scope::Range));
+    assert!(r.set_inspection_scope(Scope::Page));
+    assert_eq!(r.inspection(), (b"aa \x01!\n2Z".as_slice(), 0));
+    r.choose_jump(JumpUnit::Byte);
+    r.digit(b'2');
+    assert!(r.submit_jump());
+    assert!(r.mark_range(false));
+    r.choose_jump(JumpUnit::Byte);
+    r.digit(b'6');
+    assert!(r.submit_jump());
+    assert!(r.mark_range(true));
+    assert!(r.set_inspection_scope(Scope::Range));
+    assert_eq!(r.inspection(), (b" \x01!\n2".as_slice(), 2));
+    r.with_inspector(|i, bytes| { i.class = Class::Whitespace; i.reconcile(bytes); });
+    assert!(r.jump_occurrence(false));
+    assert_eq!(r.location(), 5); // newline is the first value in the tie.
+    r.with_inspector(|i, bytes| i.move_by(bytes, 1));
+    assert!(r.jump_occurrence(true));
+    assert_eq!(r.location(), 2);
+    assert!(r.set_inspection_scope(Scope::Snapshot));
+    assert_eq!(r.inspection().1, 0);
+}

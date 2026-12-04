@@ -1,0 +1,82 @@
+# Files Reader
+
+Focus Files and open browsing with V. Select a file and press O for the Reader,
+or keep using Enter for the existing inline preview. The Reader shows only the
+first 128 bytes; a bound notice distinguishes a truncated snapshot. Files
+uses its existing read-only handle and shared lease for each snapshot and
+releases both before you start browsing. Folders cannot be opened in Reader.
+
+Up/Down select a row. N/P move three rows; G/E go to the first/last row.
+X changes between text and hexadecimal inspection when text is available.
+Text wraps at 20 display cells, accepts LF and CRLF, displays empty lines with
+a marker, and represents tabs as single spaces. Hex rows show byte offsets
+and up to four bytes. Non-text snapshots stay in hex.
+
+F edits an ASCII query (at most 12 letters, digits or filename punctuation).
+Enter or Tab leaves editing. J/K jump to the next/previous case-insensitive
+byte match; C clears the query. B records a byte bookmark, M returns to it,
+and U clears it. I shows the inspected byte count and bookmark position.
+R reacquires the current file, retaining the query and a bounded nearest
+byte position but invalidating the old bookmark. If Files refreshes, return
+to the listing and reopen the Reader to obtain a new snapshot.
+H opens contextual help. Tab returns to Files. V closes the entire pane.
+Bookmarks and search are not persisted.
+
+## Jump, search options, and byte ranges
+
+L opens Go To. Choose B for zero-based byte offsets, R for one-based display
+rows, or P for a whole percentage from 0 through 100. Enter applies the
+target; Backspace edits it. An invalid target leaves the current position
+alone. While reading, Y and Z travel backward and forward between recorded
+jumps. Go To's C clears that short history.
+
+W opens search options. X toggles case sensitivity. A selects anywhere,
+W whole words, P word starts, and S word ends. Y limits matches to the
+byte interval of the current display page; U restores the full captured
+snapshot. This affects both the count and J/K navigation.
+
+D opens byte range tools. S records the current starting byte; E records
+the current ending byte after moving to a second location. Tab returns
+to reading between steps. Range Info shows inclusive bytes, ASCII
+printable bytes, line breaks, and the first/last byte in hex. X swaps
+the recorded endpoints. G/L jump to the marked start/end, and C clears
+the selection. History, page scope and ranges reset on snapshot reload.
+
+## Compare two snapshots
+
+T opens Snapshot Compare. B explicitly saves the current snapshot as a
+baseline; X replaces it and U clears it. Tab returns to Reader. A reload
+of the same entry keeps your baseline, filter, format and nearest selected
+offset. Closing or reopening the Reader, or a service refresh that
+invalidates the pane, drops the baseline.
+
+D shows every difference, C changes, A additions, R removals, E identical
+bytes and S all aligned bytes. Comparison aligns by byte offset, not text
+lines; inserting a byte can shift many later comparisons. C/A/R/E in each
+row explains the category. F cycles paired hex, before hex, after hex,
+XOR hex (when both bytes exist), and paired printable characters.
+
+Up/Down move one result, N/P move a page, G/L go to list edges, and J/K
+go to the next/previous contiguous difference region in the selected
+filter. O jumps back to a selected offset only if it still has a byte
+in the current snapshot. I shows old/new lengths and category totals and
+flags when either snapshot is clipped. H opens comparison shortcuts.
+
+## Byte Inspector
+
+S opens Byte Inspector. S, Y, and R select the captured snapshot, the
+current visible page, or the current closed byte range. Inspection never
+reads from disk or changes the snapshot; the details show absolute byte
+offsets. The snapshot is still capped at 128 bytes.
+
+O cycles frequency (highest first, low byte wins ties), ascending byte
+value, and descending byte value. The overview lists distinct byte values
+and the most frequent byte under the active filter. F chooses all bytes
+(A), letters (L), digits (D), whitespace (W), punctuation (P), or binary
+(B). Here binary means a nonprinting, nonwhitespace byte.
+
+Up/Down select a bucket; N/P change page and G/E reach the first or last
+bucket. I shows the byte's hex and printable form, class, count, whole
+percentage of the active byte interval, and first/last absolute offset.
+From that detail page, G/L jump back to its first/last occurrence;
+Tab backs out through Inspector to Reader.

@@ -1,0 +1,108 @@
+//! Read-only frequency and occurrence inspector for bounded reader snapshots.
+use super::PAGE_ROWS;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Scope { Snapshot, Page, Range }
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Order { Frequency, Ascending, Descending }
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Class { All, Letter, Digit, Whitespace, Punctuation, Binary }
+
+pub fn classify(b: u8) -> Class {
+    if b.is_ascii_alphabetic() { Class::Letter }
+    else if b.is_ascii_digit() { Class::Digit }
+    else if b.is_ascii_whitespace() { Class::Whitespace }
+    else if b.is_ascii_graphic() { Class::Punctuation }
+    else { Class::Binary }
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Bucket { pub value: u8, pub count: u8 }
+pub struct Inspector {
+    pub scope: Scope,
+    pub order: Order,
+    pub class: Class,
+    pub selected: u8,
+}
+impl Inspector {
+    pub const fn new() -> Self {
+        Self { scope: Scope::Snapshot, order: Order::Frequency, class: Class::All, selected: 0 }
+    }
+    fn counts(bytes: &[u8]) -> [u8; 256] {
+        let mut counts = [0u8; 256];
+        for &b in bytes { counts[usize::from(b)] = counts[usize::from(b)].saturating_add(1); }
+        counts
+    }
+    fn values(&self, bytes: &[u8]) -> ([u8; 256], [u8; 256], usize) {
+        let counts = Self::counts(bytes);
+        let mut values = [0; 256];
+        let mut n = 0;
+        for (i, &count) in counts.iter().enumerate() {
+            let b = i as u8;
+            if count != 0 && (self.class == Class::All || self.class == classify(b)) {
+                values[n] = b;
+                n += 1;
+            }
+        }
+        match self.order {
+            Order::Frequency => values[..n].sort_unstable_by(|&a, &b| {
+                counts[usize::from(b)].cmp(&counts[usize::from(a)]).then_with(|| a.cmp(&b))
+            }),
+            Order::Ascending => {}
+            Order::Descending => values[..n].reverse(),
+        }
+        (values, counts, n)
+    }
+    pub fn reconcile(&mut self, bytes: &[u8]) {
+        let (list, _, n) = self.values(bytes);
+        if !list[..n].contains(&self.selected) {
+            self.selected = list[0];
+        }
+    }
+    pub fn advance_order(&mut self) {
+        self.order = match self.order {
+            Order::Frequency => Order::Ascending, Order::Ascending => Order::Descending, Order::Descending => Order::Frequency,
+        };
+    }
+    pub fn move_by(&mut self, bytes: &[u8], delta: i32) {
+        let (list, _, n) = self.values(bytes);
+        if n == 0 { return; }
+        let index = list[..n].iter().position(|&b| b == self.selected).unwrap_or(0) as i32;
+        self.selected = list[index.saturating_add(delta).clamp(0, n as i32 - 1) as usize];
+    }
+    pub fn edge(&mut self, bytes: &[u8], last: bool) {
+        let (list, _, n) = self.values(bytes);
+        if n > 0 { self.selected = list[if last { n - 1 } else { 0 }]; }
+    }
+    pub fn page(&self, bytes: &[u8]) -> ([Option<Bucket>; PAGE_ROWS], usize, usize) {
+        let (list, counts, n) = self.values(bytes);
+        let i = list[..n].iter().position(|&b| b == self.selected).unwrap_or(0);
+        let start = i / PAGE_ROWS * PAGE_ROWS;
+        let mut rows = [None; PAGE_ROWS];
+        for (row, &value) in rows.iter_mut().zip(list[start..n].iter()) {
+            *row = Some(Bucket { value, count: counts[usize::from(value)] });
+        }
+        (rows, if n > 0 { i + 1 } else { 0 }, n)
+    }
+    pub fn most_frequent(&self, bytes: &[u8]) -> Option<Bucket> {
+        let counts = Self::counts(bytes);
+        let mut best = None;
+        for (i, &count) in counts.iter().enumerate() {
+            let value = i as u8;
+            if count == 0 || (self.class != Class::All && self.class != classify(value)) { continue; }
+            if best.is_none_or(|old: Bucket| old.count < count) {
+                best = Some(Bucket { value, count });
+            }
+        }
+        best
+    }
+    pub fn selected(&self, bytes: &[u8]) -> Option<Bucket> {
+        let n = bytes.iter().filter(|&&b| b == self.selected).count();
+        if n == 0 || (self.class != Class::All && self.class != classify(self.selected)) { return None; }
+        Some(Bucket { value: self.selected, count: n as u8 })
+    }
+    pub fn occurrence(&self, bytes: &[u8], last: bool) -> Option<usize> {
+        let s = self.selected(bytes)?;
+        if last { bytes.iter().rposition(|&b| b == s.value) }
+        else { bytes.iter().position(|&b| b == s.value) }
+    }
+}

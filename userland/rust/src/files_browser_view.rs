@@ -1,6 +1,6 @@
 //! Text fields for the existing PID2-owned client surface.
 //! These fields avoid the note, directory summary and lease evidence rows.
-use crate::files_browser::{Browser, Order, Scope};
+use crate::files_browser::{Browser, Entry, Order, Scope, reader::{JumpUnit, MatchRule, Reader, Mode, PAGE_ROWS, compare::{Filter, Format, Kind}, inspect::{classify, Class, Order as InspectOrder, Scope as InspectScope}}};
 
 const WIDTH: usize = 22;
 pub const FIELD_ROWS: [u16; 7] = [2, 16, 30, 44, 58, 72, 86];
@@ -17,7 +17,7 @@ impl Field {
         self.len += len;
     }
     fn number(&mut self, n: usize) {
-        // The native listing budget bounds the maximum count at 18.
+        if n >= 100 { self.push(&[b'0' + ((n / 100) % 10) as u8]); }
         if n >= 10 { self.push(&[b'0' + ((n / 10) % 10) as u8]); }
         self.push(&[b'0' + (n % 10) as u8]);
     }
@@ -62,7 +62,21 @@ pub fn fields(browser: &Browser, filtering: bool, preview: &[u8]) -> [Field; FIE
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Details, Help, HelpKeys }
+pub enum Page { Listing, Details, Help, HelpKeys, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
+impl Page {
+    pub fn is_reader(self) -> bool {
+        matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
+    }
+    pub fn is_reader_inspect(self) -> bool {
+        matches!(self, Self::ReaderInspect | Self::ReaderInspectDetail | Self::ReaderInspectFilter | Self::ReaderInspectHelp)
+    }
+    pub fn is_reader_compare(self) -> bool {
+        matches!(self, Self::ReaderCompare | Self::ReaderCompareInfo | Self::ReaderCompareHelp | Self::ReaderCompareMore)
+    }
+    pub fn is_reader_tool(self) -> bool {
+        matches!(self, Self::ReaderJump | Self::ReaderSearch | Self::ReaderRange)
+    }
+}
 
 pub mod extra_fields {
     use super::{Browser, Field, Page, FIELD_ROWS};
@@ -107,7 +121,7 @@ pub mod extra_fields {
         }
         let labels: [&[u8]; 7] = if page == Page::HelpKeys {
             [b"FILES HELP 2/2", b"B MARK J JUMP U CLEAR", b"G FIRST E LAST", b"N NEXT P PREV PAGE",
-             b"I ENTRY DETAILS", b"ENTER PREVIEW", b"H PAGE 1 TAB BACK"]
+             b"I ENTRY DETAILS", b"O READER  ENTER INLINE", b"H PAGE 1 TAB BACK"]
         } else {
             [b"FILES HELP 1/2", b"1 ALL 2 FILES 3 DIRS", b"F FIND K MATCH MODE", b"X RESET FILTERS",
              b"UP CANCELS FIND EDIT", b"S SORT R REFRESH", b"H PAGE 2 TAB BACK"]
@@ -115,4 +129,342 @@ pub mod extra_fields {
         for (row, label) in rows.iter_mut().zip(labels) { row.push(label); }
         rows
     }
+}
+
+pub fn reader_fields(reader: &Reader, page: Page, entry: Option<Entry>, status: &[u8])
+    -> [Field; FIELD_ROWS.len()] {
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    if page.is_reader_inspect() { return inspector_fields(reader, page, status); }
+    if page.is_reader_compare() { return comparison_fields(reader, page, status); }
+    if page.is_reader_tool() { return tool_fields(reader, page, status); }
+    if matches!(page, Page::ReaderHelp | Page::ReaderMore) {
+        let labels: [&[u8]; 7] = if page == Page::ReaderHelp {
+            [b"READER HELP 1/2", b"UP DOWN SELECT ROW", b"N NEXT P PREV PAGE", b"G FIRST E LAST",
+             b"X HEX S INSPECTOR", b"I INFO R RELOAD", b"H MORE  TAB BACK"]
+        } else {
+            [b"READER HELP 2/2", b"F FIND C CLEAR QUERY", b"J NEXT K PREV MATCH",
+             b"B MARK M JUMP U CLEAR", b"Y/Z TRAIL T COMPARE", b"L JUMP W FIND D RANGE",
+             b"H FIRST  TAB BACK"]
+        };
+        for (row, label) in rows.iter_mut().zip(labels) { row.push(label); }
+        return rows;
+    }
+    let (spans, count) = reader.spans();
+    if page == Page::ReaderInfo {
+        rows[0].push(b"READER INFO");
+        if let Some(f) = entry { rows[1].push(f.name.as_bytes()); }
+        rows[2].push(if reader.clipped() { b"FIRST " } else { b"SIZE " });
+        rows[2].number(reader.bytes().len());
+        rows[2].push(if reader.clipped() { b" BYTES ONLY" } else { b" BYTES" });
+        rows[3].push(if reader.text_available() { b"TEXT AND HEX" } else { b"BINARY HEX ONLY" });
+        rows[4].push(b"ROW ");
+        rows[4].number(if count > 0 { reader.selected() + 1 } else { 0 });
+        rows[4].push(b"/");
+        rows[4].number(count);
+        rows[5].push(b"BOOKMARK ");
+        if let Some(offset) = reader.bookmark() { rows[5].push(b"BYTE "); rows[5].number(offset); }
+        else { rows[5].push(b"NONE"); }
+        rows[6].push(b"TAB BACK");
+        return rows;
+    }
+    rows[0].push(if reader.mode() == Mode::Text { b"READER TEXT" } else { b"READER HEX" });
+    if reader.clipped() { rows[0].push(b" 128 MAX"); }
+    if let Some(f) = entry { rows[1].push(f.name.as_bytes()); }
+    if count == 0 { rows[2].push(b"EMPTY FILE"); }
+    let start = reader.selected() / PAGE_ROWS * PAGE_ROWS;
+    for (i, span) in spans[..count].iter().copied().enumerate().skip(start).take(PAGE_ROWS) {
+        let row = &mut rows[i - start + 2];
+        row.push(if i == reader.selected() { b"> " } else { b"  " });
+        let content = &reader.bytes()[span.range()];
+        if reader.mode() == Mode::Hex {
+            row.number(span.start());
+            row.push(b": ");
+            const HEX: &[u8; 16] = b"0123456789ABCDEF";
+            for (n, &b) in content.iter().enumerate() {
+                if n > 0 { row.push(b" "); }
+                row.push(&[HEX[(b >> 4) as usize], HEX[(b & 0x0f) as usize]]);
+            }
+        } else if content.is_empty() { row.push(b"(BLANK LINE)"); }
+        else {
+            for &b in content { row.push(&[if b == b'\t' { b' ' } else { b }]); }
+        }
+    }
+    if reader.editing() {
+        rows[5].push(b"FIND ");
+        rows[5].push(reader.query());
+        rows[6].push(b"ENTER OK  BS DELETE");
+    } else {
+        if status != b" " { rows[5].push(status); }
+        else if !reader.query().is_empty() {
+            rows[5].push(b"MATCHES ");
+            rows[5].number(reader.matches());
+            if let Some(hit) = reader.hit() {
+                rows[5].push(b" AT BYTE ");
+                rows[5].number(hit);
+            }
+        } else if count > 0 {
+            rows[5].push(b"ROW ");
+            rows[5].number(reader.selected() + 1);
+            rows[5].push(b"/");
+            rows[5].number(count);
+        }
+        rows[6].push(b"H HELP  TAB FILES");
+    }
+    rows
+}
+
+fn put_hex(row: &mut Field, b: u8) {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    row.push(&[HEX[(b >> 4) as usize], HEX[(b & 15) as usize]]);
+}
+
+fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS.len()] {
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    let t = &reader.tools;
+    match page {
+        Page::ReaderJump => {
+            rows[0].push(b"READER GO TO");
+            rows[1].push(match t.jump_unit {
+                JumpUnit::Byte => b"BYTE > ",
+                JumpUnit::Row => b"ROW > ",
+                JumpUnit::Percent => b"PERCENT > ",
+            });
+            rows[1].push(&t.jump[..t.jump_len]);
+            rows[2].push(b"B BYTE R ROW P PERCENT");
+            rows[3].push(b"CURRENT BYTE ");
+            rows[3].number(reader.location());
+            rows[4].push(b"HISTORY ");
+            let (position, total) = t.visit_position();
+            rows[4].number(position);
+            rows[4].push(b"/");
+            rows[4].number(total);
+            rows[5].push(if status != b" " { status } else { b"C CLEAR HISTORY" });
+            rows[6].push(b"ENTER GO  TAB BACK");
+        }
+        Page::ReaderSearch => {
+            rows[0].push(b"READER SEARCH OPTIONS");
+            rows[1].push(if t.exact_case { b"X CASE EXACT" } else { b"X CASE FOLDED" });
+            rows[2].push(match t.rule {
+                MatchRule::Anywhere => b"MODE ANYWHERE",
+                MatchRule::Word => b"MODE WHOLE WORD",
+                MatchRule::Prefix => b"MODE WORD START",
+                MatchRule::Suffix => b"MODE WORD END",
+            });
+            rows[3].push(if t.page_scope.is_some() { b"SCOPE THIS PAGE" } else { b"SCOPE SNAPSHOT" });
+            rows[4].push(b"MATCHES ");
+            rows[4].number(reader.matches());
+            rows[5].push(b"A ANY W WORD P/S EDGE");
+            rows[6].push(b"Y PAGE U ALL TAB BACK");
+        }
+        Page::ReaderRange => {
+            rows[0].push(b"READER BYTE RANGE");
+            rows[1].push(b"START ");
+            if let Some(offset) = t.anchor { rows[1].number(offset); } else { rows[1].push(b"NONE"); }
+            rows[1].push(b" END ");
+            if let Some(offset) = t.end { rows[1].number(offset); } else { rows[1].push(b"NONE"); }
+            let range = reader.selected_range();
+            rows[2].push(b"BYTES ");
+            rows[2].number(range.len());
+            rows[2].push(b" PRINTABLE ");
+            rows[2].number(range.iter().filter(|&&b| (32..=126).contains(&b)).count());
+            rows[3].push(b"LINE BREAKS ");
+            rows[3].number(range.iter().filter(|&&b| b == b'\n').count());
+            if let (Some(&first), Some(&last)) = (range.first(), range.last()) {
+                rows[3].push(b"  ");
+                put_hex(&mut rows[3], first);
+                rows[3].push(b" ");
+                put_hex(&mut rows[3], last);
+            }
+            rows[4].push(if status == b" " { b"S/E SET X SWAP C CLEAR" } else { status });
+            rows[5].push(b"G GO START L GO END");
+            rows[6].push(b"TAB BACK");
+        }
+        _ => {}
+    }
+    rows
+}
+
+fn optional_hex(row: &mut Field, byte: Option<u8>) {
+    if let Some(byte) = byte { put_hex(row, byte); }
+    else { row.push(b"--"); }
+}
+
+fn comparison_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS.len()] {
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    let model = &reader.comparison;
+    let current = reader.bytes();
+    if matches!(page, Page::ReaderCompareHelp | Page::ReaderCompareMore) {
+        let labels: [&[u8]; 7] = if page == Page::ReaderCompareHelp {
+            [b"COMPARE KEYS 1/2", b"B SAVE X REPLACE",
+             b"U CLEAR   F FORMAT", b"D DIFF C CHANGE",
+             b"A ADDED R REMOVED", b"S ALL E EQUAL", b"H MORE TAB BACK"]
+        } else {
+            [b"COMPARE KEYS 2/2", b"UP DOWN SELECT",
+             b"N NEXT P PREV PAGE", b"G FIRST L LAST", b"J/K NEXT/PREV REGION",
+             b"O JUMP I INFO", b"H FIRST TAB BACK"]
+        };
+        for (row, label) in rows.iter_mut().zip(labels) { row.push(label); }
+        return rows;
+    }
+    if page == Page::ReaderCompareInfo {
+        rows[0].push(b"COMPARISON SUMMARY");
+        rows[1].push(b"OLD ");
+        if let Some(n) = model.baseline_len() { rows[1].number(n); }
+        else { rows[1].push(b"NONE"); }
+        rows[1].push(b" NEW ");
+        rows[1].number(current.len());
+        if model.baseline_len().is_some() {
+            let totals = model.totals(current);
+            rows[2].push(b"CHANGE ");
+            rows[2].number(totals.changed);
+            rows[2].push(b" EQUAL ");
+            rows[2].number(totals.equal);
+            rows[3].push(b"ADD ");
+            rows[3].number(totals.added);
+            rows[3].push(b" REMOVE ");
+            rows[3].number(totals.removed);
+        } else {
+            rows[2].push(b"NO BASELINE");
+        }
+        rows[4].push(if reader.clipped() || model.baseline_clipped() { b"FIRST 128 ONLY" } else { b"COMPLETE SNAPSHOTS" });
+        rows[5].push(b"MATCH BY BYTE OFFSET");
+        rows[6].push(b"TAB BACK");
+        return rows;
+    }
+    rows[0].push(b"SNAPSHOT COMPARE");
+    rows[1].push(match model.filter {
+        Filter::Differences => b"DIFF", Filter::Changed => b"CHANGED", Filter::Added => b"ADDED",
+        Filter::Removed => b"REMOVED", Filter::All => b"ALL", Filter::Equal => b"EQUAL",
+    });
+    rows[1].push(b"  ");
+    rows[1].push(match model.format {
+        Format::Pair => b"HEX PAIR", Format::Before => b"BEFORE HEX", Format::After => b"AFTER HEX",
+        Format::Xor => b"XOR HEX", Format::Text => b"TEXT PAIR",
+    });
+    let (data, index, total) = model.page(current);
+    if total == 0 {
+        rows[2].push(if model.baseline_len().is_none() { b"NO BASELINE B SAVE" }
+            else if model.filter == Filter::Differences { b"NO DIFFERENCES" } else { b"NO BYTES IN FILTER" });
+    }
+    for (i, delta) in data.iter().enumerate() {
+        let Some(delta) = delta else { continue; };
+        let row = &mut rows[i + 2];
+        row.push(if delta.offset == model.selected { b"> " } else { b"  " });
+        row.number(delta.offset);
+        row.push(match delta.kind {
+            Kind::Changed => b" C ", Kind::Added => b" A ", Kind::Removed => b" R ", Kind::Equal => b" E ",
+        });
+        match model.format {
+            Format::Pair => {
+                optional_hex(row, delta.before);
+                row.push(b"/");
+                optional_hex(row, delta.after);
+            }
+            Format::Before => optional_hex(row, delta.before),
+            Format::After => optional_hex(row, delta.after),
+            Format::Xor => optional_hex(row, delta.before.zip(delta.after).map(|(a, b)| a ^ b)),
+            Format::Text => {
+                let glyph = |b: Option<u8>| match b { None => b'-', Some(32..=126) => b.unwrap(), Some(_) => b'.' };
+                row.push(&[glyph(delta.before), b'/', glyph(delta.after)]);
+            }
+        }
+    }
+    if status != b" " { rows[5].push(status); }
+    else if total > 0 {
+        rows[5].push(b"ROW ");
+        rows[5].number(index);
+        rows[5].push(b"/");
+        rows[5].number(total);
+    } else if reader.clipped() || model.baseline_clipped() { rows[5].push(b"FIRST 128 ONLY"); }
+    rows[6].push(b"H KEYS I INFO TAB BACK");
+    rows
+}
+
+fn class_name(class: Class) -> &'static [u8] {
+    match class {
+        Class::All => b"ALL", Class::Letter => b"LETTER", Class::Digit => b"DIGIT",
+        Class::Whitespace => b"SPACE", Class::Punctuation => b"PUNCT", Class::Binary => b"BINARY",
+    }
+}
+fn write_span(row: &mut Field, start: usize, len: usize) {
+    row.push(b"SPAN ");
+    if len == 0 { row.push(b"EMPTY"); return; }
+    row.number(start);
+    row.push(b" TO ");
+    row.number(start + len - 1);
+}
+
+fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS.len()] {
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    let model = &reader.inspector;
+    let (bytes, start) = reader.inspection();
+    if matches!(page, Page::ReaderInspectFilter | Page::ReaderInspectHelp) {
+        let labels: [&[u8]; 7] = if page == Page::ReaderInspectFilter {
+            [b"BYTE CLASS FILTER", b"A ALL L LETTERS", b"D DIGITS W WHITESPACE",
+             b"P PUNCTUATION B BINARY", b"ACTIVE ", b"", b"TAB BACK"]
+        } else {
+            [b"INSPECTOR KEYS", b"S FULL Y PAGE R RANGE", b"O SORT F FILTER",
+             b"UP DOWN N/P PAGE", b"G FIRST E LAST", b"I BYTE DETAIL", b"TAB BACK"]
+        };
+        for (row, label) in rows.iter_mut().zip(labels) { row.push(label); }
+        if page == Page::ReaderInspectFilter {
+            rows[4].push(class_name(model.class));
+            write_span(&mut rows[5], start, bytes.len());
+        }
+        return rows;
+    }
+    if page == Page::ReaderInspectDetail {
+        rows[0].push(b"BYTE DETAIL");
+        if let Some(bucket) = model.selected(bytes) {
+            rows[1].push(b"BYTE ");
+            put_hex(&mut rows[1], bucket.value);
+            rows[1].push(b" CHAR ");
+            if bucket.value == b' ' { rows[1].push(b"SPACE"); }
+            else if bucket.value.is_ascii_graphic() { rows[1].push(&[bucket.value]); }
+            else { rows[1].push(b"NONE"); }
+            rows[2].push(b"COUNT ");
+            rows[2].number(usize::from(bucket.count));
+            rows[2].push(b" PCT ");
+            rows[2].number(usize::from(bucket.count) * 100 / bytes.len());
+            rows[3].push(b"CLASS ");
+            rows[3].push(class_name(classify(bucket.value)));
+            rows[4].push(b"FIRST ");
+            rows[4].number(start + model.occurrence(bytes, false).unwrap_or(0));
+            rows[4].push(b" LAST ");
+            rows[4].number(start + model.occurrence(bytes, true).unwrap_or(0));
+        } else { rows[1].push(b"NO MATCHING BYTE"); }
+        rows[5].push(if status == b" " { b"G FIRST L LAST TAB" } else { status });
+        write_span(&mut rows[6], start, bytes.len());
+        return rows;
+    }
+    rows[0].push(b"BYTE INSPECTOR");
+    rows[1].push(match model.scope { InspectScope::Snapshot => b"SNAP ", InspectScope::Page => b"PAGE ", InspectScope::Range => b"RANGE " });
+    rows[1].push(match model.order {
+        InspectOrder::Frequency => b"FREQ ", InspectOrder::Ascending => b"ASC ", InspectOrder::Descending => b"DESC ",
+    });
+    rows[1].push(class_name(model.class));
+    let (data, _, count) = model.page(bytes);
+    if count == 0 {
+        rows[2].push(if bytes.is_empty() { b"EMPTY INSPECTION" } else { b"NO BYTES IN CLASS" });
+    }
+    for (i, entry) in data.iter().enumerate() {
+        let Some(bucket) = entry else { continue; };
+        let row = &mut rows[i + 2];
+        row.push(if bucket.value == model.selected { b"> " } else { b"  " });
+        put_hex(row, bucket.value);
+        row.push(b" X");
+        row.number(usize::from(bucket.count));
+    }
+    if status != b" " { rows[5].push(status); } else {
+        rows[5].push(b"UNIQUE ");
+        rows[5].number(count);
+        if let Some(top) = model.most_frequent(bytes) {
+            rows[5].push(b" TOP ");
+            put_hex(&mut rows[5], top.value);
+            rows[5].push(b" X");
+            rows[5].number(usize::from(top.count));
+        }
+    }
+    rows[6].push(b"I DETAIL H KEYS TAB");
+    rows
 }
