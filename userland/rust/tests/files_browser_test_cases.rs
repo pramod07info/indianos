@@ -37,3 +37,37 @@ fn files_filter_paging_sort_and_refresh_keep_a_valid_selection() {
     browser.filter_key(0);
     assert_eq!(browser.page().2, 2);
 }
+
+#[test]
+fn scoped_search_details_bookmark_and_filter_rollback_remain_read_only() {
+    use crate::files_browser::Scope;
+    let mut b = Browser::new();
+    b.refresh(b"f:readme\nf:notice.txt\nd:docs\n").unwrap();
+    assert_eq!(b.stats(), (1,3,3));
+    assert!(b.remember());
+    b.set_scope(Scope::Folders);
+    assert_eq!(b.stats(), (1,1,3));
+    assert_eq!(b.jump_mark(), b"BOOKMARK FILTERED");
+    b.set_scope(Scope::Files);
+    b.at_edge(true);
+    assert_eq!(b.selected().unwrap().name.as_bytes(), b"notice.txt");
+    assert_eq!(b.jump_mark(), b"BOOKMARK SELECTED");
+    assert!(b.clear_mark());
+    assert_eq!(b.jump_mark(), b"NO BOOKMARK");
+    b.at_edge(true);
+    assert!(b.remember());
+    let before = b.snapshot();
+    for &k in b"txt" { b.filter_key(k); }
+    b.cycle_matching(); // Prefix: TXT is not the start of notice.txt.
+    assert_eq!(b.stats(), (0,0,3));
+    b.cycle_matching(); // Suffix.
+    assert_eq!(b.stats(), (1,1,3));
+    b.cycle_matching(); // Whole name.
+    assert_eq!(b.stats(), (0,0,3));
+    b.restore(before);
+    assert_eq!(b.selected().unwrap().name.as_bytes(), b"notice.txt");
+    b.refresh(b"f:readme\n").unwrap();
+    assert_eq!(b.jump_mark(), b"BOOKMARK NOT PRESENT");
+    b.reset_filter();
+    assert_eq!(b.stats(), (1,1,1));
+}
