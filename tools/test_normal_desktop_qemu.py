@@ -1363,7 +1363,10 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     expect(shot("last-match"), 3, "> FILE README")
     acknowledged_key(session, "b", action)
     expect(shot("marked"), 5, "BOOKMARK SET")
-    acknowledged_key(session, "3", action)
+    # The shared Terminal key helper intentionally excludes digit 3.
+    start_scope = len(session.output)
+    session.hmp("sendkey 3 80")
+    session.until(action, 20, since=start_scope)
     expect(shot("scope-folders"), 2, "> DIR DOCS")
     acknowledged_key(session, "j", action)
     expect(shot("hidden-bookmark"), 5, "BOOKMARK FILTERED")
