@@ -79,10 +79,11 @@ mod session_panel;
 use self::session_panel::{Action as SessionAction,Page as SessionPage};
 
 #[derive(Clone,Copy,PartialEq,Eq, Debug)]
-enum OrganizerPage { Home, Placement, Memory }
+enum OrganizerPage { Home, Placement, Memory, Precision, Alignment }
 #[derive(Clone,Copy)]
 enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swap,
- Reveal, Save, Apply, Forget, Undo, Redo, Close, Return }
+ Reveal, Save, Apply, Forget, Undo, Redo, Close, Return,
+ Nudge(i16,i16), Step(u16), Align(u8), Center(bool) }
 type Positions = [(u16,u16);2];
 
 /// Organizer history covers positions only; app focus, visibility and extents
@@ -96,6 +97,7 @@ struct WindowOrganizer {
  undo: Option<Positions>,
  redo: Option<Positions>,
  saved: Option<Positions>,
+ precision_step:u16,
  message: &'static [u8],
 }
 
@@ -122,9 +124,31 @@ impl WindowOrganizer {
    self.message=b"WINDOW POSITIONS UPDATED";
   }else{self.message=b"ALREADY IN POSITION";}
  }
+ fn step(&self)->u16{if self.precision_step==0{8}else{self.precision_step}}
+ fn precision_position(&self,op:Organize,frame:&DesktopFrame)->Option<(u16,u16)>{
+  let w=frame.windows[self.target];
+  let other=frame.windows[1-self.target];
+  let (x,y)=(i32::from(w.x),i32::from(w.y));
+  let (ox,oy)=(i32::from(other.x),i32::from(other.y));
+  let (dw,dh)=(i32::from(other.width)-i32::from(w.width),i32::from(other.height)-i32::from(w.height));
+  let step=i32::from(self.step());
+  let max_x=i32::from(frame.width-w.width);
+  let max_y=i32::from(frame.height-42-w.height);
+  let (new_x,new_y)=match op{
+   Organize::Nudge(dx,dy)=>(x+i32::from(dx)*step,y+i32::from(dy)*step),
+   Organize::Center(horizontal)=>if horizontal{(max_x/2,y)}else{(x,48+(max_y-48)/2)},
+   Organize::Align(mode)=>match mode{
+    0=>(ox,y),1=>(ox+dw,y),2=>(x,oy),3=>(x,oy+dh),
+    4=>(ox+dw/2,y),5=>(x,oy+dh/2),_=>return None,
+   },
+   _=>return None,
+  };
+  Some((new_x.clamp(0,max_x) as u16,new_y.clamp(48,max_y) as u16))
+ }
  fn enabled(&self,op:Organize,frame:&DesktopFrame,tiled:bool)->bool{
   match op{
-   Organize::Target(_)|Organize::Page(_)|Organize::Close=>true,
+   Organize::Target(_)|Organize::Page(_)|Organize::Step(_)|Organize::Close=>true,
+   Organize::Nudge(..)|Organize::Align(_)|Organize::Center(_)=>!tiled&&self.precision_position(op,frame).is_some_and(|p|p!=Self::positions(frame)[self.target]),
    Organize::Return=>self.from_settings||self.page!=Some(OrganizerPage::Home),
    Organize::Reveal=>!tiled&&frame.windows.iter().any(|w|w.minimized),
    Organize::Place(..)|Organize::Cascade|Organize::Swap|Organize::Save=>!tiled,
@@ -165,6 +189,8 @@ impl WindowOrganizer {
     Self::apply_positions(frame,next);self.undo=Some(before);
     self.observed=Some(Self::positions(frame));self.message=b"WINDOW POSITIONS REAPPLIED";
    }},
+   Step(step)=>if matches!(step,1|8|24){self.precision_step=step;self.message=b"PRECISION STEP UPDATED";},
+   Nudge(..)|Center(_)|Align(_)=>if let Some(position)=self.precision_position(op,frame){let mut next=before;next[self.target]=position;self.replace(frame,next);},
    Page(_)|Close|Return=>{},
   }
  }
@@ -238,7 +264,7 @@ use self::appearance_studio::{Action as StudioAction,Page as StudioPage,Studio,S
 
 type LauncherChoice = (LauncherRect, LauncherAction, &'static [u8], &'static [u8]);
 use self::LauncherAction::{OpenOrganizer,OrganizerAction};
-const ORGANIZER_HOME:[LauncherChoice;9]=[
+const ORGANIZER_HOME:[LauncherChoice;11]=[
  ((32,270,180,32),OrganizerAction(Organize::Target(0)),b"TARGET FILES",b"FILES SELECTED"),
  ((224,270,180,32),OrganizerAction(Organize::Target(1)),b"TARGET TERMINAL",b"TERM SELECTED"),
  ((416,270,196,32),OrganizerAction(Organize::Page(OrganizerPage::Placement)),b"PLACE WINDOW",b""),
@@ -248,6 +274,32 @@ const ORGANIZER_HOME:[LauncherChoice;9]=[
  ((32,196,180,32),OrganizerAction(Organize::Reveal),b"SHOW BOTH",b""),
  ((224,196,180,32),OrganizerAction(Organize::Close),b"CLOSE",b""),
  ((416,196,196,32),OrganizerAction(Organize::Return),b"BACK TO SETTINGS",b""),
+ ((32,172,180,22),OrganizerAction(Organize::Page(OrganizerPage::Precision)),b"PRECISION MOVE",b""),
+ ((224,172,180,22),OrganizerAction(Organize::Page(OrganizerPage::Alignment)),b"PEER ALIGNMENT",b""),
+];
+const fn precision_choice(x:i32,y:i32,op:Organize,label:&'static [u8],selected:&'static [u8])->LauncherChoice{
+ ((x,y,180,32),OrganizerAction(op),label,selected)
+}
+const ORGANIZER_PRECISION:[LauncherChoice;10]=[
+ precision_choice(32,270,Organize::Nudge(-1,0),b"MOVE LEFT",b""),
+ precision_choice(224,270,Organize::Nudge(1,0),b"MOVE RIGHT",b""),
+ precision_choice(416,270,Organize::Step(1),b"STEP 1 PX",b"STEP 1 PX ON"),
+ precision_choice(32,233,Organize::Nudge(0,-1),b"MOVE UP",b""),
+ precision_choice(224,233,Organize::Nudge(0,1),b"MOVE DOWN",b""),
+ precision_choice(416,233,Organize::Step(8),b"STEP 8 PX",b"STEP 8 PX ON"),
+ precision_choice(32,196,Organize::Center(true),b"CENTER X",b""),
+ precision_choice(224,196,Organize::Center(false),b"CENTER Y",b""),
+ precision_choice(416,196,Organize::Step(24),b"STEP 24 PX",b"STEP 24 PX ON"),
+ ((32,172,180,22),OrganizerAction(Organize::Return),b"BACK",b""),
+];
+const ORGANIZER_ALIGNMENT:[LauncherChoice;7]=[
+ precision_choice(32,270,Organize::Align(0),b"ALIGN LEFT",b""),
+ precision_choice(224,270,Organize::Align(1),b"ALIGN RIGHT",b""),
+ precision_choice(416,270,Organize::Align(2),b"ALIGN TOP",b""),
+ precision_choice(32,233,Organize::Align(3),b"ALIGN BOTTOM",b""),
+ precision_choice(224,233,Organize::Align(4),b"MATCH CENTER X",b""),
+ precision_choice(416,233,Organize::Align(5),b"MATCH CENTER Y",b""),
+ precision_choice(32,196,Organize::Return,b"BACK",b""),
 ];
 const ORGANIZER_PLACE:[LauncherChoice;9]=[
  ((32,270,180,32),OrganizerAction(Organize::Place(0,0)),b"TOP LEFT",b""),
@@ -614,6 +666,8 @@ impl Manager{
    OrganizerPage::Home=>&ORGANIZER_HOME,
    OrganizerPage::Placement=>&ORGANIZER_PLACE,
    OrganizerPage::Memory=>&ORGANIZER_MEMORY,
+   OrganizerPage::Precision=>&ORGANIZER_PRECISION,
+   OrganizerPage::Alignment=>&ORGANIZER_ALIGNMENT,
   };}
   if self.command_palette().is_some(){&COMMAND_VIEW}
   else if self.app_search.is_some(){&SEARCH_VIEW}
@@ -1175,6 +1229,8 @@ impl Manager{
      OrganizerPage::Home=>b"WINDOW ORGANIZER",
      OrganizerPage::Placement=>b"PLACE WINDOW",
      OrganizerPage::Memory=>b"LAYOUT MEMORY",
+     OrganizerPage::Precision=>b"PRECISION MOVE",
+     OrganizerPage::Alignment=>b"PEER ALIGNMENT",
     }}else if self.appearance_entry_theme.is_some(){b"APPEARANCE"}else{match self.settings{
      Some(SettingsPage::Accessibility)=>self.access_tools.title(),Some(SettingsPage::Display)=>b"DISPLAY AND WINDOWS",
      Some(SettingsPage::Shortcuts)=>b"SHORTCUTS",
@@ -1221,6 +1277,13 @@ impl Manager{
     r.text(270,h-127,status,ink);
     let saved:&[u8]=if self.organizer.saved.is_some(){b"SAVED POSITIONS AVAILABLE"}else{b"NO SAVED POSITIONS"};
     if page==OrganizerPage::Memory{r.text(42,h-104,saved,ink);}
+    if matches!(page,OrganizerPage::Precision|OrganizerPage::Alignment){
+     let w=self.frame.windows[self.organizer.target];
+     let (pos,n)=resolution_label(w.x,w.y);
+     let (limits,m)=resolution_label(self.frame.width-w.width,self.frame.height-42-w.height);
+     r.text(42,h-103,b"POSITION",ink);r.text(152,h-103,&pos[..n],ink);
+     r.text(312,h-103,b"MAX X Y",ink);r.text(430,h-103,&limits[..m],ink);
+    }
    }else if self.appearance_entry_theme.is_some(){
     r.text(198,h-bottom+18,b"SESSION ONLY",ink);
    }else if mode==1{
@@ -1282,7 +1345,8 @@ impl Manager{
         ||matches!(action,Setting(flag) if flag>=ACCESS_TOOLS&&self.access_tools.active(flag))
         ||matches!(action,WindowLayout)&&self.floating.is_some()
         ||matches!(action,LauncherAction::Studio(a) if self.studio.is_some_and(|studio|studio.selected(a)))
-        ||matches!(action,OrganizerAction(Organize::Target(slot)) if self.organizer.target==slot);
+        ||matches!(action,OrganizerAction(Organize::Target(slot)) if self.organizer.target==slot)
+        ||matches!(action,OrganizerAction(Organize::Step(n)) if self.organizer.step()==n);
     let indexed=match action{
      LauncherAction::CommandSlot(i)=>self.command_palette().and_then(|p|p.item(i)),
      _=>None,

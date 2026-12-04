@@ -130,3 +130,33 @@ fn organizer_and_more_use_distinct_dock_targets_at_minimum_width(){
  assert_eq!(m.front(),1);
  assert_eq!(positions(&m),baseline);
 }
+
+#[test]
+fn precision_and_peer_alignment_keep_target_geometry_and_existing_focus(){
+ let mut m=Manager::new(&fixture(640,480).wire()).unwrap();
+ click(&mut m,602,455);
+ click(&mut m,260,225); // Target Terminal; Files remains active.
+ click(&mut m,70,317); // Precision Move.
+ assert_eq!(m.organizer.page,Some(OrganizerPage::Precision));
+ assert_eq!(m.organizer.step(),8);
+ click(&mut m,470,225); // 1px.
+ click(&mut m,70,225); // Left.
+ assert_eq!(positions(&m),[(45,75),(239,145)]);
+ click(&mut m,470,296); // 24px.
+ click(&mut m,260,263); // Down.
+ assert_eq!(positions(&m)[1],(239,169));
+ click(&mut m,70,296); // Center only X.
+ assert_eq!(positions(&m)[1],(150,169));
+ click(&mut m,70,317); // Back.
+ click(&mut m,255,317); // Alignment.
+ assert_eq!(m.organizer.page,Some(OrganizerPage::Alignment));
+ click(&mut m,70,225); // Match left.
+ assert_eq!(positions(&m)[1],(45,169));
+ click(&mut m,470,225); // Match top.
+ assert_eq!(positions(&m)[1],(45,75));
+ click(&mut m,260,225); // Match right, respecting unequal width.
+ assert_eq!(positions(&m)[1],(5,75));
+ assert_eq!(state(&m).windows[1].width,340);
+ assert_eq!(m.front(),1);
+ assert!(!m.organizer.enabled(Organize::Nudge(1,0),&m.frame,true));
+}
