@@ -79,15 +79,15 @@ const MENU:[LauncherChoice;5]=[
  ((200,202,148,30),LauncherAction::Session(Action::Guide),b"POWER GUIDE",b""),
 ];
 const GUIDE:[LauncherChoice;5]=[
- item(222,Return,b"BACK TO SESSION"),
- item(188,Read(Topic::End),b"ABOUT END SESSION"),
- item(154,Read(Topic::Restart),b"ABOUT RESTART"),
- item(120,Read(Topic::Off),b"ABOUT POWER OFF"),
- item(86,Read(Topic::Input),b"INPUT SAFETY"),
+ item(230,Return,b"BACK TO SESSION"),
+ item(196,Read(Topic::End),b"ABOUT END SESSION"),
+ item(162,Read(Topic::Restart),b"ABOUT RESTART"),
+ item(128,Read(Topic::Off),b"ABOUT POWER OFF"),
+ item(94,Read(Topic::Input),b"INPUT SAFETY"),
 ];
 const TOPIC:[LauncherChoice;1]=[item(144,Return,b"BACK TO GUIDE")];
 const CONFIRM:[LauncherChoice;2]=[item(164,Cancel,b"CANCEL"),item(128,Arm,b"ARM ACTION")];
-const ARMED:[LauncherChoice;2]=[item(164,Cancel,b"CANCEL"),item(128,Disarm,b"DISARM")];
+const ARMED:[LauncherChoice;2]=[item(164,Cancel,b"CANCEL"),item(96,Disarm,b"DISARM")];
 
 #[cfg(test)]
 mod tests{

@@ -1594,7 +1594,7 @@ def exercise_session_controls(session: QemuSession, folder: Path, size: tuple[in
     key("backspace")
     click((180, height - 155))  # End Session
     key("y")
-    click((180, height - 110))  # Disarm (instead of executing).
+    click((180, height - 82))  # Disarm is deliberately away from the old Arm hit.
     move_pointer(session, pointer, center)
     pointer = center
     disarmed = session.shot(folder / "desktop-0-session-explicitly-disarmed.ppm")
