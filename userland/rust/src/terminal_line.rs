@@ -196,14 +196,14 @@ impl DeskEditor{
   !query.is_empty()&&entry.text().windows(query.len()).any(|part|part.eq_ignore_ascii_case(query))
  }
  fn local_tools(&mut self,text:&[u8])->Option<Action>{
-  let reply=match text{
+  let reply: &[u8]=match text{
    b"history first"=>{
     if self.count==0{b"NO READ HISTORY".as_slice()}else{return Some(Self::local(self.history[0].text()));}
    },
    b"history next"=>return Some(self.history_search(true)),
    b"history matches"=>{
     let q=self.history_query.text();
-    if q.is_empty(){b"NO HISTORY QUERY"}else{
+    if q.is_empty(){b"NO HISTORY QUERY".as_slice()}else{
      let count=self.history[..self.count].iter().filter(|&&entry|Self::history_contains(entry,q)).count();
      let mut label=*b"HISTORY MATCHES 0";label[16]+=count as u8;return Some(Self::local(&label));
     }
@@ -229,13 +229,13 @@ impl DeskEditor{
     if self.scratch.value.len==0{b"NO SAVED DRAFT"}else{Self::inspect(self.scratch.value.text())}
    },
    b"draft clear"=>{
-    if self.scratch.replace(Draft::EMPTY){b"DRAFT CLEARED"}else{b"NO SAVED DRAFT"}
+    if self.scratch.replace(Draft::EMPTY){b"DRAFT CLEARED".as_slice()}else{b"NO SAVED DRAFT"}
    },
    b"draft undo"=>{
-    if self.scratch.step(false){b"DRAFT CHANGE UNDONE"}else{b"NO DRAFT UNDO"}
+    if self.scratch.step(false){b"DRAFT CHANGE UNDONE".as_slice()}else{b"NO DRAFT UNDO"}
    },
    b"draft redo"=>{
-    if self.scratch.step(true){b"DRAFT CHANGE REDONE"}else{b"NO DRAFT REDO"}
+    if self.scratch.step(true){b"DRAFT CHANGE REDONE".as_slice()}else{b"NO DRAFT REDO"}
    },
    b"draft upper"|b"draft lower"|b"draft trim"=>{
     let current=self.scratch.value;let mut next=current;
@@ -246,7 +246,7 @@ impl DeskEditor{
      next=Draft::from_text(&current.text()[first..end]);
     }else if text==b"draft upper"{next.bytes[..next.len].make_ascii_uppercase();}
     else{next.bytes[..next.len].make_ascii_lowercase();}
-    if self.scratch.replace(next){b"DRAFT UPDATED"}else{b"DRAFT UNCHANGED"}
+    if self.scratch.replace(next){b"DRAFT UPDATED".as_slice()}else{b"DRAFT UNCHANGED"}
    },
    _=>{
     if let Some(query)=text.strip_prefix(b"history find "){
@@ -261,11 +261,11 @@ impl DeskEditor{
      }
     }
     if let Some(saved)=text.strip_prefix(b"draft save "){
-     if saved.is_empty()||saved.len()>MAX_NOTE{b"DRAFT LIMIT 20 BYTES"}
-     else if self.scratch.replace(Draft::from_text(saved)){b"DRAFT SAVED"}else{b"DRAFT UNCHANGED"}
+     if saved.is_empty()||saved.len()>MAX_NOTE{b"DRAFT LIMIT 20 BYTES".as_slice()}
+     else if self.scratch.replace(Draft::from_text(saved)){b"DRAFT SAVED".as_slice()}else{b"DRAFT UNCHANGED"}
     }else if let Some(tail)=text.strip_prefix(b"draft append "){
      let mut next=self.scratch.value;
-     if tail.is_empty()||next.len+tail.len()>MAX_NOTE{b"DRAFT LIMIT 20 BYTES"}else{
+     if tail.is_empty()||next.len+tail.len()>MAX_NOTE{b"DRAFT LIMIT 20 BYTES".as_slice()}else{
       next.bytes[next.len..next.len+tail.len()].copy_from_slice(tail);next.len+=tail.len();
       self.scratch.replace(next);b"DRAFT APPENDED"
      }
