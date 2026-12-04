@@ -82,3 +82,106 @@ mod tests {
   assert_eq!(m.next(true,|a|!matches!(a,A::Tile)),7);
  }
 }
+
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+pub(super) enum Pin { Empty, Files, Terminal, Search, Appearance, Help, Settings }
+impl Pin {
+ const ALL:[Self;7]=[Self::Empty,Self::Files,Self::Terminal,Self::Search,Self::Appearance,Self::Help,Self::Settings];
+ pub(super) fn label(self)->&'static [u8]{
+  match self{Self::Empty=>b"EMPTY",Self::Files=>b"FILES",Self::Terminal=>b"TERMINAL",Self::Search=>b"APP SEARCH",
+   Self::Appearance=>b"APPEARANCE",Self::Help=>b"GUIDED HELP",Self::Settings=>b"SETTINGS"}
+ }
+ pub(super) fn action(self)->Option<Action>{
+  Some(match self{Self::Empty=>return None,Self::Files=>A::Focus(1),Self::Terminal=>A::Focus(2),
+   Self::Search=>A::Search,Self::Appearance=>A::Appearance,Self::Help=>A::Help,Self::Settings=>A::Settings})
+ }
+ fn cycle(self,back:bool)->Self{
+  let i=Self::ALL.iter().position(|&p|p==self).unwrap_or(0);
+  Self::ALL[(i+if back{Self::ALL.len()-1}else{1})%Self::ALL.len()]
+ }
+}
+pub(super) const PIN_ENTRY:usize=16;
+pub(super) fn pin_entry(p:Rect)->Rect{Rect{x:p.x+235,y:p.y+2,w:64,h:23}}
+#[derive(Clone,Copy)]
+pub(super) struct Pins{
+ pub(super) values:[Pin;2],undo:Option<[Pin;2]>,
+ pub(super) open:bool,pub(super) focus:usize,pub(super) editor:Option<usize>
+}
+#[derive(Clone,Copy)]
+pub(super) enum PinNav{Stay,Back,Launch(Action)}
+impl Pins{
+ pub(super) fn new()->Self{Self{values:[Pin::Files,Pin::Terminal],undo:None,open:false,focus:0,editor:None}}
+ pub(super) fn close(&mut self){self.open=false;self.editor=None;self.focus=0;}
+ pub(super) fn show(&mut self){self.open=true;self.focus=0;self.editor=None;}
+ fn change(&mut self,values:[Pin;2]){
+  if self.values!=values{self.undo=Some(self.values);self.values=values;}
+ }
+ pub(super) fn count(self)->usize{if self.editor.is_some(){4}else{8}}
+ pub(super) fn enabled(self,i:usize)->bool{
+  if i>=self.count(){return false;}
+  if self.editor.is_some(){return true;}
+  match i{0|1=>self.values[i]!=Pin::Empty,6=>self.undo.is_some(),_=>true}
+ }
+ pub(super) fn label(self,i:usize)->&'static [u8]{
+  if self.editor.is_some(){return [b"PREVIOUS".as_slice(),b"NEXT",b"UNPIN THIS SLOT",b"DONE"].get(i).copied().unwrap_or(b"");}
+  match i{0|1=>self.values[i].label(),2=>b"EDIT LEFT",3=>b"EDIT RIGHT",4=>b"WORK PRESET",
+   5=>b"START PRESET",6=>b"UNDO CHANGE",7=>b"BACK QUICK",_=>b""}
+ }
+ pub(super) fn next(self,back:bool)->usize{
+  let n=self.count();let mut i=self.focus;
+  for _ in 0..n{i=(i+if back{n-1}else{1})%n;if self.enabled(i){return i;}}
+  self.focus
+ }
+ pub(super) fn activate(&mut self,i:usize)->PinNav{
+  if !self.enabled(i){return PinNav::Stay;}
+  if let Some(slot)=self.editor{
+   if i==3{self.editor=None;self.focus=slot+2;return PinNav::Stay;}
+   let mut v=self.values;
+   v[slot]=if i==2{Pin::Empty}else{v[slot].cycle(i==0)};
+   self.change(v);
+   return PinNav::Stay;
+  }
+  match i{
+   0|1=>{if let Some(a)=self.values[i].action(){return PinNav::Launch(a);}},
+   2|3=>{self.editor=Some(i-2);self.focus=0;},
+   4=>self.change([Pin::Files,Pin::Terminal]),
+   5=>self.change([Pin::Help,Pin::Settings]),
+   6=>if let Some(v)=self.undo.take(){self.values=v;},
+   7=>return PinNav::Back,
+   _=>{},
+  }
+  PinNav::Stay
+ }
+}
+pub(super) fn pin_cell(p:Rect,i:usize,editor:bool)->Rect{
+ if editor{return Rect{x:p.x+9,y:p.y+56+27*i as i32,w:p.w-18,h:24};}
+ let col=i%2;let row=i/2;
+ Rect{x:p.x+9+145*col as i32,y:p.y+48+34*row as i32,w:139,h:27}
+}
+
+#[cfg(test)]
+mod pin_tests{
+ use super::*;
+ #[test]
+ fn pin_settings_are_independent_and_live_only_for_session(){
+  let mut p=Pins::new();p.show();p.activate(2);p.activate(2);p.activate(3);
+  assert_eq!(p.values,[Pin::Empty,Pin::Terminal]);
+  assert!(!p.enabled(0));assert!(matches!(p.activate(0),PinNav::Stay));
+  p.close();p.show();assert_eq!(p.values[0],Pin::Empty);
+  p.activate(6);assert_eq!(p.values,[Pin::Files,Pin::Terminal]);
+  p.activate(5);assert!(matches!(p.activate(0),PinNav::Launch(A::Help)));
+  assert!(matches!(p.activate(1),PinNav::Launch(A::Settings)));
+  p.activate(4);assert!(matches!(p.activate(1),PinNav::Launch(A::Focus(2))));
+  assert_eq!(Pins::new().values,[Pin::Files,Pin::Terminal]);
+ }
+ #[test]
+ fn pin_controls_fit_narrow_desktop(){
+  let q=panel(640,480);
+  for editor in [true,false]{
+   for i in 0..(if editor{4}else{8}){
+    let r=pin_cell(q,i,editor);
+    assert!(q.hit(r.x as u16,r.y as u16)&&q.hit((r.x+r.w-1) as u16,(r.y+r.h-1) as u16));
+   }
+  }
+ }
+}

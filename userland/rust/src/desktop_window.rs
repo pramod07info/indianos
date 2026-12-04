@@ -408,7 +408,7 @@ fn dock_action(x: u16, y: u16, height: u16) -> Option<DockAction> {
   .map(|slot| DockAction::Focus(slot as u8 + 1))
 }
 #[derive(Clone)]
-pub struct Manager{dock_quick:Option<dock_quick::Menu>,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,help_course:help::Course,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>}
+pub struct Manager{dock_quick:Option<dock_quick::Menu>,dock_pins:dock_quick::Pins,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,help_course:help::Course,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>}
 impl Manager{
  pub fn new(bytes:&[u8;64])->Option<Self>{
   let frame=DesktopFrame::parse(bytes)?;
@@ -424,7 +424,7 @@ impl Manager{
     for w in &mut tile{w.y=(w.y+10).min(frame.height-42-w.height);}
     LayoutSnapshot{windows:tile,front:frame.front}
    });
-  Some(Self{dock_quick:None,frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
+  Some(Self{dock_quick:None,dock_pins:dock_quick::Pins::new(),frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
    appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,help_course:help::Course::new(),access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default(),status_tray:StatusTray::default(),session:None})
  }
  pub fn dimensions(&self)->(u16,u16){(self.frame.width,self.frame.height)}
@@ -538,6 +538,7 @@ impl Manager{
   self.app_search=None;
   self.settings=None;
   self.dock_quick=None;
+  self.dock_pins.close();
   self.access_tools.close();
   self.organizer.page=None;
   self.status_tray.close();
@@ -860,10 +861,26 @@ impl Manager{
   }
  }
  fn quick_dock_cell(&mut self,index:usize){
-  use dock_quick::{Action,Menu,Position,TABS};
+  use dock_quick::{Menu,TABS};
   let Some(menu)=self.dock_quick else{return;};
+  if self.dock_pins.open{
+   match self.dock_pins.activate(index){
+    dock_quick::PinNav::Stay=>{},
+    dock_quick::PinNav::Back=>{
+     self.dock_pins.close();
+     if let Some(menu)=&mut self.dock_quick{menu.focus=dock_quick::PIN_ENTRY;}
+    },
+    dock_quick::PinNav::Launch(a)=>self.run_quick_action(a),
+   }
+   return;
+  }
+  if index==dock_quick::PIN_ENTRY{self.dock_pins.show();return;}
   if let Some(&(_,tab))=TABS.get(index){self.dock_quick=Some(Menu::new(tab));return;}
   let Some(&(_,action))=menu.category.items().get(index-TABS.len()) else{return;};
+  self.run_quick_action(action);
+ }
+ fn run_quick_action(&mut self,action:dock_quick::Action){
+  use dock_quick::{Action,Position};
   if !self.quick_enabled(action){return;}
   self.set_launcher(false);
   match action{
@@ -899,6 +916,17 @@ impl Manager{
   let Some(menu)=self.dock_quick else{return;};
   let p=dock_quick::panel(self.frame.width,self.frame.height);
   if !p.hit(x,y){self.set_launcher(false);return;}
+  if self.dock_pins.open{
+   let editor=self.dock_pins.editor.is_some();
+   for i in 0..self.dock_pins.count(){
+    if dock_quick::pin_cell(p,i,editor).hit(x,y){
+     if self.dock_pins.enabled(i){self.dock_pins.focus=i;}
+     self.quick_dock_cell(i);return;
+    }
+   }
+   return;
+  }
+  if dock_quick::pin_entry(p).hit(x,y){self.quick_dock_cell(dock_quick::PIN_ENTRY);return;}
   for i in 0..dock_quick::TABS.len()+menu.category.items().len(){
    if dock_quick::cell(p,i).hit(x,y){self.quick_dock_cell(i);break;}
   }
@@ -937,11 +965,24 @@ impl Manager{
     },
     // Set-1 extended Down/Up arrive as the existing 0x0e/0x10 controls.
     b'\t'|0x0e|0x10 if next.dock_quick.is_some()=>{
-     let mut menu=next.dock_quick?;
-     menu.focus=menu.next(*key==0x10,|action|next.quick_enabled(action));
-     next.dock_quick=Some(menu);
+     let back=*key==0x10;
+     if next.dock_pins.open{next.dock_pins.focus=next.dock_pins.next(back);}
+     else{
+      let mut menu=next.dock_quick?;
+      if menu.focus==dock_quick::PIN_ENTRY{
+       menu.focus=0;
+       if back{menu.focus=menu.next(true,|a|next.quick_enabled(a));}
+      }else{
+       let following=menu.next(back,|a|next.quick_enabled(a));
+       menu.focus=if (back&&following>menu.focus)||(!back&&following<menu.focus){dock_quick::PIN_ENTRY}else{following};
+      }
+      next.dock_quick=Some(menu);
+     }
     },
-    b'\n' if next.dock_quick.is_some()=>next.quick_dock_cell(next.dock_quick?.focus),
+    b'\n' if next.dock_quick.is_some()=>{
+     let choice=if next.dock_pins.open{next.dock_pins.focus}else{next.dock_quick?.focus};
+     next.quick_dock_cell(choice);
+    },
     b'\t'|0x0e|0x10 if next.frame.launcher=>{
      next.note_help_input(help::keyboard_bit(*key));
      next.advance_launcher_focus(*key==0x10);
@@ -1444,7 +1485,29 @@ impl Manager{
    let p=dock_quick::panel(width,height);
    r.fill(p.x,p.y,p.w,p.h,line);
    r.fill(p.x+1,p.y+1,p.w-2,p.h-2,shell);
+   if self.dock_pins.open{
+    let pins=self.dock_pins;
+    let heading:&[u8]=match pins.editor{Some(0)=>b"EDIT LEFT PIN",Some(_)=>b"EDIT RIGHT PIN",None=>b"DOCK PINS"};
+    r.text(p.x+9,p.y+6,heading,ink);
+    if let Some(i)=pins.editor{
+     r.text(p.x+9,p.y+32,pins.values[i].label(),ink);
+    }else{
+     r.text(p.x+9,p.y+28,b"SESSION ONLY",ink);
+    }
+    for i in 0..pins.count(){
+     let q=dock_quick::pin_cell(p,i,pins.editor.is_some());
+     let enabled=pins.enabled(i);
+     let hovered=q.hit(self.frame.pointer_x,self.frame.pointer_y);
+     r.fill(q.x,q.y,q.w,q.h,if !enabled{shell}else if hovered{button}else{title});
+     r.text(q.x+4,q.y+5,pins.label(i),if enabled&&hovered{white}else{ink});
+     if i==pins.focus&&enabled{r.fill(q.x,q.y+q.h-2,q.w,2,accent);}
+    }
+   }else{
    r.text(p.x+9,p.y+6,b"DOCK QUICK ACTIONS",ink);
+   let entry=dock_quick::pin_entry(p);
+   r.fill(entry.x,entry.y,entry.w,entry.h,button);
+   r.text(entry.x+5,entry.y+4,b"PINS",white);
+   if menu.focus==dock_quick::PIN_ENTRY{r.fill(entry.x,entry.y+entry.h-2,entry.w,2,accent);}
    for (i,&(label,tab)) in dock_quick::TABS.iter().enumerate(){
     let q=dock_quick::cell(p,i);let active=tab==menu.category;
     r.fill(q.x,q.y,q.w,q.h,if active{button}else{title});
@@ -1467,6 +1530,7 @@ impl Manager{
     r.fill(q.x,q.y,q.w,q.h,if !enabled{shell}else if hover{button}else{title});
     r.text(q.x+6,q.y+5,label,if hover&&enabled{white}else{ink});
     if i==menu.focus&&enabled{r.fill(q.x,q.y,q.w,3,accent);}
+   }
    }
   }
   let (px,py)=(i32::from(self.frame.pointer_x),i32::from(self.frame.pointer_y));

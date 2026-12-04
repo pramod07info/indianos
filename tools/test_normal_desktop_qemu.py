@@ -1999,6 +1999,60 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     move_pointer(session, pointer, center)
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
 
+    def park() -> None:
+        nonlocal pointer
+        move_pointer(session, pointer, center)
+        pointer = center
+
+    def pin_label(frame: tuple[int, int, bytes], right: bool, label: str) -> None:
+        x, y = panel_x + (158 if right else 13), height - 194
+        for dy in range(14):
+            for dx in range(132):
+                index, local = divmod(dx, 12)
+                lit = index < len(label) and local < 10 and GLYPHS[label[index]][dy // 2] & (1 << (4 - local // 2))
+                if (color_at(frame, x + dx, y + dy) == bytes((38, 53, 80))) != bool(lit):
+                    raise AssertionError(f"dock pin text does not display {label!r}")
+
+    def open_pins() -> None:
+        click(more)
+        click((panel_x + 265, height - 230))
+        park()
+
+    open_pins()
+    pins = shot("pins")
+    verify_text_pixels(pins, "settings-title", "DOCK PINS", offset)
+    pin_label(pins, False, "FILES")
+    pin_label(pins, True, "TERMINAL")
+    click((panel_x + 65, height - 152))  # Edit Left
+    for _ in range(2):
+        click((panel_x + 100, height - 153))  # Next destination, to App Search
+    click((panel_x + 100, height - 100))  # Done
+    park()
+    edited = shot("pins-edited")
+    pin_label(edited, False, "APP SEARCH")
+    pin_label(edited, True, "TERMINAL")
+    click((panel_x + 65, height - 185))
+    verify_text_pixels(shot("pins-search"), "search-title", "APP SEARCH")
+    click(center)  # Close Search without changing application focus.
+    open_pins()
+    pin_label(shot("pins-reopened"), False, "APP SEARCH")
+    click((panel_x + 210, height - 115))  # Start preset
+    park()
+    preset = shot("pins-start-preset")
+    pin_label(preset, False, "GUIDED HELP")
+    pin_label(preset, True, "SETTINGS")
+    click((panel_x + 65, height - 185))
+    verify_text_pixels(shot("pins-help"), "settings-title", "SHORTCUTS")
+    acknowledged_key(session, "a", "desktop Settings closed")
+    open_pins()
+    click((panel_x + 65, height - 85))  # Undo preset restores both prior pins.
+    park()
+    restored = shot("pins-undo")
+    pin_label(restored, False, "APP SEARCH")
+    pin_label(restored, True, "TERMINAL")
+    click(more)
+    park()
+
 
 def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
