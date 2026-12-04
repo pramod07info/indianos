@@ -1360,7 +1360,7 @@ impl Manager{
     r.text(x+10,h-y+5,b"J SESSION CONTROLS",ink);
    }else if let Some(palette)=self.command_palette(){
     r.text(42,h-62,&palette.page_status(),ink);
-   }else if !access_page&&self.appearance_entry_theme.is_none(){r.text(42,h-65,hint,ink);}
+   }else if !access_page&&self.appearance_entry_theme.is_none()&&self.settings!=Some(SettingsPage::Guide(help::Page::Course)){r.text(42,h-65,hint,ink);}
   }
   if let Some(menu)=self.dock_quick{
    let p=dock_quick::panel(width,height);
