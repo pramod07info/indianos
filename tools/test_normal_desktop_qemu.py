@@ -170,6 +170,10 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 42, height - 168, 228
     elif field == "settings-title":
         x, y, count = 36, height - 281, 252
+    elif field.startswith("help-tour-"):
+        offset = {"help-tour-title": 250, "help-tour-detail": 212,
+                  "help-tour-progress": 64}[field]
+        x, y, count = 42, height - offset, 300
     elif field.startswith("help-"):
         offset, count = {"help-feedback": (245, 300), "help-front": (205, 264),
                          "help-terminal": (185, 264), "help-window-layout": (165, 264),
@@ -714,6 +718,24 @@ def exercise_terminal_local_tools(session: QemuSession, folder: Path) -> None:
     submit("history", "history-count", "READ HISTORY: 1")
     submit("history last", "history-last", "CAT")
     submit("echo local", "echo", "LOCAL")
+    submit("history first", "history-first", "CAT")
+    submit("history 1", "history-indexed", "CAT")
+    submit("history find at", "history-find", "CAT")
+    submit("history matches", "history-matches", "HISTORY MATCHES 1")
+    submit("history next", "history-no-older", "NO OLDER MATCH")
+    submit("draft save cat", "draft-saved", "DRAFT SAVED")
+    submit("draft append  readme", "draft-appended", "DRAFT APPENDED")
+    submit("draft show", "draft-shown", "CAT README")
+    submit("draft undo", "draft-undo", "DRAFT CHANGE UNDONE")
+    submit("draft check", "draft-syntax", "SYNTAX OK: READ")
+    submit("draft redo", "draft-redo", "DRAFT CHANGE REDONE")
+    type_named_command(session, "draft load")
+    acknowledged_key(session, "ret")
+    verify_text_pixels(shot("draft-loaded"), "terminal", "CAT README", (24, 0))
+    # Erase it without submitting a read: loading is preparation, not execution.
+    for _ in "cat readme":
+        acknowledged_key(session, "backspace")
+    submit("draft clear", "draft-cleared", "DRAFT CLEARED")
     submit("history clear", "history-cleared", "HISTORY CLEARED")
     acknowledged_key(session, "up")
     final = shot("history-empty")
@@ -1356,6 +1378,45 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     expect(refreshed, 2, "  FILE A")
     expect(refreshed, 3, "> DIR DOCS")
     expect(refreshed, 4, "  FILE README")
+    acknowledged_key(session, "2", action)
+    files_only = shot("scope-files")
+    expect(files_only, 3, "  FILE README")
+    expect(files_only, 4, " ")
+    expect(files_only, 5, "FILES ONLY")
+    acknowledged_key(session, "e", action)
+    expect(shot("last-match"), 3, "> FILE README")
+    acknowledged_key(session, "b", action)
+    expect(shot("marked"), 5, "BOOKMARK SET")
+    # The shared Terminal key helper intentionally excludes digit 3.
+    start_scope = len(session.output)
+    session.hmp("sendkey 3 80")
+    session.until(action, 20, since=start_scope)
+    expect(shot("scope-folders"), 2, "> DIR DOCS")
+    acknowledged_key(session, "j", action)
+    expect(shot("hidden-bookmark"), 5, "BOOKMARK FILTERED")
+    acknowledged_key(session, "1", action)
+    acknowledged_key(session, "j", action)
+    expect(shot("jump-bookmark"), 4, "> FILE README")
+    acknowledged_key(session, "i", action)
+    details = shot("details")
+    expect(details, 0, "ENTRY DETAILS")
+    expect(details, 1, "README")
+    expect(details, 3, "EXT NONE")
+    expect(details, 4, "ROW 3/3  TOTAL 3")
+    acknowledged_key(session, "tab", action)
+    acknowledged_key(session, "f", action)
+    acknowledged_key(session, "q", action)
+    acknowledged_key(session, "up", action)
+    expect(shot("rolled-back-filter"), 4, "> FILE README")
+    acknowledged_key(session, "k", action)
+    expect(shot("prefix-mode"), 5, "MATCH PREFIX")
+    acknowledged_key(session, "x", action)
+    expect(shot("reset-mode"), 1, "NAME A TO Z 1/3")
+    acknowledged_key(session, "h", action)
+    expect(shot("help-find"), 0, "FILES HELP 1/2")
+    acknowledged_key(session, "h", action)
+    expect(shot("help-navigation"), 0, "FILES HELP 2/2")
+    acknowledged_key(session, "tab", action)
     acknowledged_key(session, "v", closed)
     restored = shot("closed")
     if frame_region(restored, (63, 119, 345, 221)) != frame_region(baseline, (63, 119, 345, 221)):
@@ -1673,6 +1734,27 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     # Access Tools preserve the same live compositor and pointer hotspot.
     click((275, height - 274))
     verify_text_pixels(shot("access-tools"), "settings-title", "ACCESS TOOLS")
+    click((110, height - 124))  # Reading Aids on Access Tools.
+    verify_text_pixels(shot("reading-aids"), "settings-title", "READING AIDS")
+    click((110, height - 242))
+    verify_text_pixels(shot("desktop-readability"), "settings-title", "DESKTOP READABILITY")
+    click((110, height - 211))  # Contrast only for the top bar.
+    if color_at(shot("reading-top-contrast"), width - 6, 4) != bytes((10, 12, 18)):
+        raise AssertionError("Reading aids did not change the real top-bar color")
+    click((110, height - 55))   # Back to Reading Aids.
+    click((272, height - 87))   # Undo just the reading aid.
+    if color_at(shot("reading-undo"), width - 6, 4) != bytes((247, 249, 255)):
+        raise AssertionError("Reading undo did not restore the previous exact top color")
+    click((110, height - 213))  # Window Elements.
+    verify_text_pixels(shot("window-readability"), "settings-title", "WINDOW READABILITY")
+    click((110, height - 116))  # Files breadcrumb contrast.
+    if color_at(shot("reading-files-breadcrumb"), 60, 125) != bytes((12, 22, 35)):
+        raise AssertionError("Files breadcrumb did not switch to the readable palette")
+    click((110, height - 55))
+    click((110, height - 55))   # Reset only reading aids.
+    if color_at(shot("reading-reset"), 60, 125) != bytes((228, 236, 251)):
+        raise AssertionError("Reading reset did not restore the Files breadcrumb")
+    click((104, height - 87))   # Back to Access Tools.
     click((110, height - 237))
     verify_text_pixels(shot("pointer-aids"), "settings-title", "POINTER AIDS")
     click((110, height - 242))  # Locator on.
@@ -1764,6 +1846,33 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((115, height - 91))
     click((115, height - 163))  # Shortcut help.
     verify_text_pixels(shot("shortcuts"), "settings-title", "SHORTCUTS")
+    click((115, height - 216))  # Getting Started is the existing entry.
+    click((249, height - 81))   # Open Desktop Tour.
+    move_pointer(session, pointer, center)
+    pointer = center
+    tour = shot("tour-start")
+    verify_text_pixels(tour, "settings-title", "DESKTOP TOUR")
+    verify_text_pixels(tour, "help-tour-title", "APPLICATION LAUNCHER")
+    verify_text_pixels(tour, "help-tour-progress", "1/6  0 READ")
+    click((110, height - 150))  # Mark the lesson read.
+    click((269, height - 150))  # Advance to next unread lesson.
+    click((105, height - 115))  # Open details.
+    move_pointer(session, pointer, center)
+    pointer = center
+    tour = shot("tour-search-details")
+    verify_text_pixels(tour, "help-tour-title", "APP SEARCH")
+    verify_text_pixels(tour, "help-tour-detail", "TYPE FILE OR TERMINAL")
+    click((112, height - 86))  # Back to Getting Started.
+    click((249, height - 81))
+    move_pointer(session, pointer, center)
+    pointer = center
+    verify_text_pixels(shot("tour-resumed"), "help-tour-title", "APP SEARCH")
+    click((269, height - 86))  # Explicit reset.
+    move_pointer(session, pointer, center)
+    pointer = center
+    verify_text_pixels(shot("tour-reset"), "help-tour-title", "APPLICATION LAUNCHER")
+    click((112, height - 86))
+    click((110, height - 81))  # Return to shortcuts.
     click((115, height - 180))  # Open the input practice topic.
     practice = shot("help-practice")
     verify_text_pixels(practice, "settings-title", "INPUT PRACTICE")
@@ -1967,6 +2076,27 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(shot("layout-pin"), "desktop-active-app", "FLOATING LAYOUT")
     click((panel + 78, 302))  # reset pin
     verify_text_pixels(shot("reset-pin"), "desktop-active-app", "FILES ACTIVE")
+    click((panel + 247, 339))  # pin actual resolution
+    verify_text_pixels(shot("resolution-pin"), "desktop-active-app", f"{width} X {height}")
+    click((panel + 78, 339))  # pin actual palette
+    verify_text_pixels(shot("palette-pin"), "desktop-active-app", "CRYSTAL LIGHT")
+    click((panel + 78, 302))  # reset before leaving
+    click((panel + 247, 302))  # back from pins
+    click((panel + 78, 339))
+    line(shot("diagnostics"), panel + 16, 73, "STATUS DIAGNOSTICS")
+    click((panel + 247, 226))
+    edges = shot("display-edges")
+    line(edges, panel + 16, 73, "DISPLAY EDGES")
+    line(edges, panel + 16, 110, f"FRAME LAST PIXEL  {width-1} {height-1}")
+    line(edges, panel + 16, 156, f"WORK BOTTOM  {height-43}")
+    click((panel + 78, 226))  # the Diagnostics entry retains focus
+    click((panel + 78, 262))
+    visual = shot("visual-aids")
+    line(visual, panel + 16, 73, "VISUAL AIDS")
+    line(visual, panel + 16, 110, "ADVANCED AIDS  0")
+    click((panel + 78, 226))
+    click((panel + 247, 262))
+    line(shot("window-edges"), panel + 16, 73, "WINDOW EDGES")
     click(status)
     move(center)
     if shot("closed") != baseline:
