@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, Entry, Scope, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, Page, FIELD_ROWS, FIELD_WIDTH, FIELD_X},
+    files_browser::{Browser, Entry, Scope, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, Page, FIELD_ROWS, FIELD_WIDTH, FIELD_X},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -138,6 +138,7 @@ impl Pane {
             return;
         }
         if key == b'v' { *self = Self::new(); return; }
+        if self.page.is_reader_compare() { self.comparison_key(key); return; }
         if self.page.is_reader_tool() { self.reader_tool_key(key); return; }
         if self.page != Page::Reader {
             if matches!(key, b'\t' | b'\n') { self.page = Page::Reader; }
@@ -183,6 +184,10 @@ impl Pane {
             b'l' => { self.reader.choose_jump(JumpUnit::Byte); self.page = Page::ReaderJump; }
             b'w' => self.page = Page::ReaderSearch,
             b'd' => self.page = Page::ReaderRange,
+            b't' => {
+                self.reader.with_comparison(|model, bytes, _| model.reconcile(bytes));
+                self.page = Page::ReaderCompare;
+            }
             b'y' | b'z' => {
                 let ok = self.reader.travel(key == b'z');
                 self.set_preview(if ok { b"LOCATION RESTORED" } else { b"NO FURTHER LOCATION" });
@@ -191,6 +196,58 @@ impl Pane {
             b'h' => self.page = Page::ReaderHelp,
             _ => {}
         }
+    }
+
+    fn comparison_key(&mut self, key: u8) {
+        self.preview_len = 0;
+        if key == b'\t' {
+            self.page = if self.page == Page::ReaderCompare { Page::Reader } else { Page::ReaderCompare };
+            return;
+        }
+        if key == b'h' {
+            self.page = if self.page == Page::ReaderCompareHelp { Page::ReaderCompareMore }
+                else { Page::ReaderCompareHelp };
+            return;
+        }
+        if self.page != Page::ReaderCompare { return; }
+        if key == b'i' { self.page = Page::ReaderCompareInfo; return; }
+        if key == b'o' {
+            if self.reader.comparison_jump() {
+                self.page = Page::Reader;
+                self.set_preview(b"COMPARISON LOCATION");
+            } else { self.set_preview(b"NO CURRENT BYTE HERE"); }
+            return;
+        }
+        let status = self.reader.with_comparison(|model, bytes, clipped| -> &'static [u8] {
+            match key {
+                b'b' => {
+                    return if model.capture(bytes, clipped, false) { b"BASELINE SAVED" } else { b"BASELINE EXISTS" };
+                }
+                b'x' => {
+                    return if model.capture(bytes, clipped, true) { b"BASELINE REPLACED" } else { b"SAVE BASELINE FIRST" };
+                }
+                b'u' => return if model.clear() { b"BASELINE CLEARED" } else { b"NO BASELINE" },
+                b'd' => model.set_filter(Filter::Differences, bytes),
+                b'c' => model.set_filter(Filter::Changed, bytes),
+                b'a' => model.set_filter(Filter::Added, bytes),
+                b'r' => model.set_filter(Filter::Removed, bytes),
+                b's' => model.set_filter(Filter::All, bytes),
+                b'e' => model.set_filter(Filter::Equal, bytes),
+                b'f' => model.advance_format(),
+                0x10 => model.move_by(bytes, -1),
+                0x0e => model.move_by(bytes, 1),
+                b'n' => model.move_by(bytes, PAGE_ROWS as i32),
+                b'p' => model.move_by(bytes, -(PAGE_ROWS as i32)),
+                b'g' => model.edge(bytes, false),
+                b'l' => model.edge(bytes, true),
+                b'j' | b'k' => {
+                    if !model.region(bytes, key == b'k') { return b"NO FURTHER DIFF REGION"; }
+                }
+                _ => {}
+            }
+            b""
+        });
+        self.set_preview(status);
     }
 
     fn reader_tool_key(&mut self, key: u8) {

@@ -1,4 +1,6 @@
 //! Bounded, session-only reader over a snapshot acquired by the existing Files service.
+#[path = "files_reader_compare.rs"]
+pub mod compare;
 pub const LIMIT: usize = 128;
 pub const SEARCH_LIMIT: usize = 12;
 pub const TEXT_WIDTH: usize = 20;
@@ -72,13 +74,14 @@ pub struct Reader {
     mode_anchor: Option<usize>,
     mark: Option<usize>,
     pub tools: Tools,
+    pub comparison: compare::Compare,
 }
 
 impl Reader {
     pub const fn new() -> Self {
         Self { bytes: [0; LIMIT], len: 0, clipped: false, text: true, mode: Mode::Text,
             current: 0, query: [0; SEARCH_LIMIT], query_len: 0, editing: false,
-            hit: None, mode_anchor: None, mark: None, tools: Tools::new() }
+            hit: None, mode_anchor: None, mark: None, tools: Tools::new(), comparison: compare::Compare::new() }
     }
 
     pub fn load(&mut self, input: &[u8], reload: bool) {
@@ -87,7 +90,11 @@ impl Reader {
         let query = if reload { (self.query, self.query_len) } else { ([0; SEARCH_LIMIT], 0) };
         let old_case = self.tools.exact_case;
         let old_rule = self.tools.rule;
+        let comparison = if reload {
+            core::mem::replace(&mut self.comparison, compare::Compare::new())
+        } else { compare::Compare::new() };
         *self = Self::new();
+        self.comparison = comparison;
         if reload { self.tools.exact_case = old_case; self.tools.rule = old_rule; }
         self.len = input.len().min(LIMIT);
         self.clipped = input.len() > LIMIT;
@@ -101,6 +108,7 @@ impl Reader {
         self.mode = if !self.text || (reload && old_mode == Mode::Hex) { Mode::Hex } else { Mode::Text };
         (self.query, self.query_len) = query;
         if reload { self.seek_offset(offset); }
+        self.with_comparison(|model, bytes, _| model.reconcile(bytes));
     }
 
     pub fn bytes(&self) -> &[u8] { &self.bytes[..self.len] }
@@ -259,6 +267,16 @@ impl Reader {
         true
     }
     pub fn clear_bookmark(&mut self) -> bool { self.mark.take().is_some() }
+
+    pub fn with_comparison<T>(&mut self, action: impl FnOnce(&mut compare::Compare, &[u8], bool) -> T) -> T {
+        action(&mut self.comparison, &self.bytes[..self.len], self.clipped)
+    }
+    pub fn comparison_jump(&mut self) -> bool {
+        let Some(offset) = self.comparison.selected_offset(self.bytes()) else { return false; };
+        if offset >= self.len { return false; }
+        self.go_to(offset);
+        true
+    }
 
     pub fn location(&self) -> usize {
         self.hit.or(self.mode_anchor).unwrap_or_else(|| self.selected_offset())

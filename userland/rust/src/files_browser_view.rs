@@ -1,6 +1,6 @@
 //! Text fields for the existing PID2-owned client surface.
 //! These fields avoid the note, directory summary and lease evidence rows.
-use crate::files_browser::{Browser, Entry, Order, Scope, reader::{JumpUnit, MatchRule, Reader, Mode, PAGE_ROWS}};
+use crate::files_browser::{Browser, Entry, Order, Scope, reader::{JumpUnit, MatchRule, Reader, Mode, PAGE_ROWS, compare::{Filter, Format, Kind}}};
 
 const WIDTH: usize = 22;
 pub const FIELD_ROWS: [u16; 7] = [2, 16, 30, 44, 58, 72, 86];
@@ -62,10 +62,13 @@ pub fn fields(browser: &Browser, filtering: bool, preview: &[u8]) -> [Field; FIE
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Details, Help, HelpKeys, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange }
+pub enum Page { Listing, Details, Help, HelpKeys, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore }
 impl Page {
     pub fn is_reader(self) -> bool {
-        matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool()
+        matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare()
+    }
+    pub fn is_reader_compare(self) -> bool {
+        matches!(self, Self::ReaderCompare | Self::ReaderCompareInfo | Self::ReaderCompareHelp | Self::ReaderCompareMore)
     }
     pub fn is_reader_tool(self) -> bool {
         matches!(self, Self::ReaderJump | Self::ReaderSearch | Self::ReaderRange)
@@ -128,6 +131,7 @@ pub mod extra_fields {
 pub fn reader_fields(reader: &Reader, page: Page, entry: Option<Entry>, status: &[u8])
     -> [Field; FIELD_ROWS.len()] {
     let mut rows = [Field::new(); FIELD_ROWS.len()];
+    if page.is_reader_compare() { return comparison_fields(reader, page, status); }
     if page.is_reader_tool() { return tool_fields(reader, page, status); }
     if matches!(page, Page::ReaderHelp | Page::ReaderMore) {
         let labels: [&[u8]; 7] = if page == Page::ReaderHelp {
@@ -135,7 +139,7 @@ pub fn reader_fields(reader: &Reader, page: Page, entry: Option<Entry>, status: 
              b"X TEXT OR HEX", b"I INFO R RELOAD", b"H MORE  TAB BACK"]
         } else {
             [b"READER HELP 2/2", b"F FIND C CLEAR QUERY", b"J NEXT K PREV MATCH",
-             b"B MARK M JUMP U CLEAR", b"Y BACK Z FORWARD", b"L JUMP W FIND D RANGE",
+             b"B MARK M JUMP U CLEAR", b"Y/Z TRAIL T COMPARE", b"L JUMP W FIND D RANGE",
              b"H FIRST  TAB BACK"]
         };
         for (row, label) in rows.iter_mut().zip(labels) { row.push(label); }
@@ -273,5 +277,101 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
         }
         _ => {}
     }
+    rows
+}
+
+fn optional_hex(row: &mut Field, byte: Option<u8>) {
+    if let Some(byte) = byte { put_hex(row, byte); }
+    else { row.push(b"--"); }
+}
+
+fn comparison_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS.len()] {
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    let model = &reader.comparison;
+    let current = reader.bytes();
+    if matches!(page, Page::ReaderCompareHelp | Page::ReaderCompareMore) {
+        let labels: [&[u8]; 7] = if page == Page::ReaderCompareHelp {
+            [b"COMPARE KEYS 1/2", b"B SAVE X REPLACE",
+             b"U CLEAR   F FORMAT", b"D DIFF C CHANGE",
+             b"A ADDED R REMOVED", b"S ALL E EQUAL", b"H MORE TAB BACK"]
+        } else {
+            [b"COMPARE KEYS 2/2", b"UP DOWN SELECT",
+             b"N NEXT P PREV PAGE", b"G FIRST L LAST", b"J/K NEXT/PREV REGION",
+             b"O JUMP I INFO", b"H FIRST TAB BACK"]
+        };
+        for (row, label) in rows.iter_mut().zip(labels) { row.push(label); }
+        return rows;
+    }
+    if page == Page::ReaderCompareInfo {
+        rows[0].push(b"COMPARISON SUMMARY");
+        rows[1].push(b"OLD ");
+        if let Some(n) = model.baseline_len() { rows[1].number(n); }
+        else { rows[1].push(b"NONE"); }
+        rows[1].push(b" NEW ");
+        rows[1].number(current.len());
+        if model.baseline_len().is_some() {
+            let totals = model.totals(current);
+            rows[2].push(b"CHANGE ");
+            rows[2].number(totals.changed);
+            rows[2].push(b" EQUAL ");
+            rows[2].number(totals.equal);
+            rows[3].push(b"ADD ");
+            rows[3].number(totals.added);
+            rows[3].push(b" REMOVE ");
+            rows[3].number(totals.removed);
+        } else {
+            rows[2].push(b"NO BASELINE");
+        }
+        rows[4].push(if reader.clipped() || model.baseline_clipped() { b"FIRST 128 ONLY" } else { b"COMPLETE SNAPSHOTS" });
+        rows[5].push(b"MATCH BY BYTE OFFSET");
+        rows[6].push(b"TAB BACK");
+        return rows;
+    }
+    rows[0].push(b"SNAPSHOT COMPARE");
+    rows[1].push(match model.filter {
+        Filter::Differences => b"DIFF", Filter::Changed => b"CHANGED", Filter::Added => b"ADDED",
+        Filter::Removed => b"REMOVED", Filter::All => b"ALL", Filter::Equal => b"EQUAL",
+    });
+    rows[1].push(b"  ");
+    rows[1].push(match model.format {
+        Format::Pair => b"HEX PAIR", Format::Before => b"BEFORE HEX", Format::After => b"AFTER HEX",
+        Format::Xor => b"XOR HEX", Format::Text => b"TEXT PAIR",
+    });
+    let (data, index, total) = model.page(current);
+    if total == 0 {
+        rows[2].push(if model.baseline_len().is_none() { b"NO BASELINE B SAVE" }
+            else if model.filter == Filter::Differences { b"NO DIFFERENCES" } else { b"NO BYTES IN FILTER" });
+    }
+    for (i, delta) in data.iter().enumerate() {
+        let Some(delta) = delta else { continue; };
+        let row = &mut rows[i + 2];
+        row.push(if delta.offset == model.selected { b"> " } else { b"  " });
+        row.number(delta.offset);
+        row.push(match delta.kind {
+            Kind::Changed => b" C ", Kind::Added => b" A ", Kind::Removed => b" R ", Kind::Equal => b" E ",
+        });
+        match model.format {
+            Format::Pair => {
+                optional_hex(row, delta.before);
+                row.push(b"/");
+                optional_hex(row, delta.after);
+            }
+            Format::Before => optional_hex(row, delta.before),
+            Format::After => optional_hex(row, delta.after),
+            Format::Xor => optional_hex(row, delta.before.zip(delta.after).map(|(a, b)| a ^ b)),
+            Format::Text => {
+                let glyph = |b: Option<u8>| match b { None => b'-', Some(32..=126) => b.unwrap(), Some(_) => b'.' };
+                row.push(&[glyph(delta.before), b'/', glyph(delta.after)]);
+            }
+        }
+    }
+    if status != b" " { rows[5].push(status); }
+    else if total > 0 {
+        rows[5].push(b"ROW ");
+        rows[5].number(index);
+        rows[5].push(b"/");
+        rows[5].number(total);
+    } else if reader.clipped() || model.baseline_clipped() { rows[5].push(b"FIRST 128 ONLY"); }
+    rows[6].push(b"H KEYS I INFO TAB BACK");
     rows
 }
