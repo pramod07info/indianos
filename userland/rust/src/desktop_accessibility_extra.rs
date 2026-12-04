@@ -28,6 +28,28 @@ const WINDOW_FOCUS: u8 = 147;
 const LARGE_LABELS: u8 = 148;
 const COOL_ACCENT: u8 = 149;
 const AUTO_FOCUS: u8 = 150;
+const READING_TOOLS:u8=151;
+const READING_DESKTOP:u8=152;
+const READING_WINDOWS:u8=153;
+const RESET_READING:u8=154;
+pub(super) const UNDO_READING:u8=155;
+const PRESET_CHROME:u8=156;
+const PRESET_WINDOWS:u8=157;
+const PRESET_CALM:u8=158;
+const READING_FLAGS:u8=160;
+pub(super) const BACKDROP:u16=1<<0;
+pub(super) const TOP_BAR:u16=1<<1;
+pub(super) const DOCK_DIVIDER:u16=1<<2;
+pub(super) const DOCK_KEYS:u16=1<<3;
+pub(super) const SEPARATE_ROWS:u16=1<<4;
+pub(super) const TITLE_CONTRAST:u16=1<<5;
+pub(super) const TITLE_WEIGHT:u16=1<<6;
+pub(super) const CONTROL_BORDERS:u16=1<<7;
+pub(super) const FRAME_DIVIDER:u16=1<<8;
+pub(super) const FILES_PATH:u16=1<<9;
+const CHROME:u16=TOP_BAR|DOCK_DIVIDER|DOCK_KEYS|SEPARATE_ROWS;
+const WINDOWS:u16=TITLE_CONTRAST|TITLE_WEIGHT|CONTROL_BORDERS|FRAME_DIVIDER|FILES_PATH;
+const CALM:u16=BACKDROP|TITLE_CONTRAST|SEPARATE_ROWS;
 
 const POINTER_MASK: u16 = 0b00_0000_0011_1111;
 const FOCUS_MASK: u16 = 0b111111000000;
@@ -36,10 +58,11 @@ const LOCATE: u16 = flag(LOCATOR) | flag(ARROW) | flag(XL) | flag(HOTSPOT);
 const KEYBOARD: u16 = flag(OUTLINE_FOCUS) | flag(DOCK_FOCUS) | flag(WINDOW_FOCUS) | flag(AUTO_FOCUS);
 const READING: u16 = flag(LARGE_LABELS) | flag(COOL_ACCENT) | flag(OUTLINE_FOCUS);
 
-const GROUPS: [LauncherChoice; 4] = [
+const GROUPS: [LauncherChoice; 5] = [
     ((32, 251, 316, 32), Setting(POINTER), b"POINTER AIDS", b""),
     ((32, 214, 316, 32), Setting(FOCUS), b"FOCUS AND LABELS", b""),
     ((32, 177, 316, 32), Setting(PROFILES), b"SESSION PRESETS", b""),
+    ((32, 140, 316, 32), Setting(READING_TOOLS), b"READING AIDS", b""),
     ((32, 104, 316, 32), Setting(BACK), b"BACK TO ACCESSIBILITY", b""),
 ];
 
@@ -74,13 +97,13 @@ const PRESETS: [LauncherChoice; 5] = [
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Page { Base, Tools, Pointer, Focus, Presets }
+enum Page { Base, Tools, Pointer, Focus, Presets, Reading, ReadingDesktop, ReadingWindows }
 
 #[derive(Clone, Copy, Debug)]
-pub(super) struct AccessTools { page: Page, flags: u16, undo: Option<u16> }
+pub(super) struct AccessTools { page: Page, flags: u16, undo: Option<u16>, reading:u16, reading_undo:Option<u16> }
 
 impl AccessTools {
-    pub(super) const fn new() -> Self { Self { page: Page::Base, flags: 0, undo: None } }
+    pub(super) const fn new() -> Self { Self { page: Page::Base, flags: 0, undo: None, reading:0, reading_undo:None } }
     pub(super) fn close(&mut self) { self.page = Page::Base; }
     pub(super) fn choices(self) -> Option<&'static [LauncherChoice]> {
         Some(match self.page {
@@ -89,6 +112,8 @@ impl AccessTools {
             Page::Pointer => &POINTERS[..],
             Page::Focus => &FOCUSES[..],
             Page::Presets => &PRESETS[..],
+            Page::Reading=>&READING_HOME[..],Page::ReadingDesktop=>&READING_DESKTOP_ROWS[..],
+            Page::ReadingWindows=>&READING_WINDOW_ROWS[..],
         })
     }
     pub(super) const fn title(self) -> &'static [u8] {
@@ -98,6 +123,8 @@ impl AccessTools {
             Page::Pointer => b"POINTER AIDS",
             Page::Focus => b"FOCUS AND LABELS",
             Page::Presets => b"SESSION PRESETS",
+            Page::Reading=>b"READING AIDS",Page::ReadingDesktop=>b"DESKTOP READABILITY",
+            Page::ReadingWindows=>b"WINDOW READABILITY",
         }
     }
     pub(super) fn pointer_page(self) -> bool { self.page == Page::Pointer }
@@ -108,13 +135,23 @@ impl AccessTools {
     pub(super) fn window_focus(self) -> bool { self.active(WINDOW_FOCUS) }
     pub(super) fn large_labels(self) -> bool { self.active(LARGE_LABELS) }
     pub(super) fn outline_focus(self) -> bool { self.active(OUTLINE_FOCUS) }
-    pub(super) fn enabled(self, code: u8) -> bool { code != UNDO || self.undo.is_some() }
+    pub(super) fn enabled(self, code: u8) -> bool {
+        match code { UNDO=>self.undo.is_some(),UNDO_READING=>self.reading_undo.is_some(),_=>true }
+    }
+    pub(super) fn reading_home(self)->bool{self.page==Page::Reading}
+    pub(super) fn reading_count(self)->u8{self.reading.count_ones() as u8}
+    pub(super) fn reading_on(self,flag:u16)->bool{self.reading&flag!=0}
+    fn apply_reading(&mut self,next:u16){
+        if next!=self.reading{self.reading_undo=Some(self.reading);self.reading=next;}
+    }
     pub(super) fn active(self, code: u8) -> bool {
         match code {
             LOCATOR..=AUTO_FOCUS => self.flags & flag(code) != 0,
             LOCATE_PROFILE => self.flags == LOCATE,
             KEYBOARD_PROFILE => self.flags == KEYBOARD,
             READING_PROFILE => self.flags == READING,
+            160..=169=>self.reading_on(1<<(code-READING_FLAGS)),
+            PRESET_CHROME=>self.reading==CHROME,PRESET_WINDOWS=>self.reading==WINDOWS,PRESET_CALM=>self.reading==CALM,
             _ => false,
         }
     }
@@ -135,10 +172,23 @@ impl AccessTools {
                     Page::Presets => (Page::Tools, Some(2)),
                     Page::Tools => (Page::Base, Some(7)),
                     Page::Base => (Page::Base, None),
+                    Page::Reading => (Page::Tools, Some(3)),
+                    Page::ReadingDesktop => (Page::Reading, Some(0)),
+                    Page::ReadingWindows => (Page::Reading, Some(1)),
                 };
                 self.page = page;
                 *focus = cursor;
             }
+            READING_TOOLS|READING_DESKTOP|READING_WINDOWS=>{
+                self.page=match code{READING_TOOLS=>Page::Reading,READING_DESKTOP=>Page::ReadingDesktop,_=>Page::ReadingWindows};
+                *focus=self.first();
+            }
+            RESET_READING=>self.apply_reading(0),
+            UNDO_READING=>{if let Some(prior)=self.reading_undo.take(){self.reading=prior;}}
+            PRESET_CHROME=>self.apply_reading(CHROME),
+            PRESET_WINDOWS=>self.apply_reading(WINDOWS),
+            PRESET_CALM=>self.apply_reading(CALM),
+            160..=169=>self.apply_reading(self.reading^(1<<(code-READING_FLAGS))),
             RESET_POINTER | RESET_FOCUS => {
                 self.flags &= !if code == RESET_POINTER { POINTER_MASK } else { FOCUS_MASK };
                 self.undo = None;
@@ -302,4 +352,60 @@ mod tests {
         assert_eq!(model.page,Page::Base);
         assert_eq!(focus,Some(7));
     }
+}
+
+const fn aid(y:i32,code:u8,off:&'static [u8],on:&'static [u8])->LauncherChoice{
+ ((32,y,316,24),Setting(code),off,on)
+}
+const READING_HOME:[LauncherChoice;8]=[
+ aid(253,READING_DESKTOP,b"DESKTOP ELEMENTS",b""),
+ aid(222,READING_WINDOWS,b"WINDOW ELEMENTS",b""),
+ aid(191,PRESET_CHROME,b"SHELL CLARITY",b"SHELL CLARITY ON"),
+ aid(160,PRESET_WINDOWS,b"WINDOW CLARITY",b"WINDOW CLARITY ON"),
+ aid(129,PRESET_CALM,b"CALM SURROUND",b"CALM SURROUND ON"),
+ ((32,98,154,24),Setting(BACK),b"BACK",b""),
+ ((194,98,154,24),Setting(UNDO_READING),b"UNDO AIDS",b""),
+ ((32,67,154,24),Setting(RESET_READING),b"RESET AIDS",b""),
+];
+const READING_DESKTOP_ROWS:[LauncherChoice;6]=[
+ aid(253,160,b"DIM WALLPAPER OFF",b"DIM WALLPAPER ON"),
+ aid(222,161,b"TOP BAR CONTRAST OFF",b"TOP BAR CONTRAST ON"),
+ aid(191,162,b"DOCK DIVIDER OFF",b"DOCK DIVIDER ON"),
+ aid(160,163,b"OUTLINE DOCK KEYS OFF",b"OUTLINE DOCK KEYS ON"),
+ aid(129,164,b"ALTERNATE MENU ROWS OFF",b"ALTERNATE MENU ROWS ON"),
+ aid(67,BACK,b"BACK",b""),
+];
+const READING_WINDOW_ROWS:[LauncherChoice;6]=[
+ aid(253,165,b"TITLE CONTRAST OFF",b"TITLE CONTRAST ON"),
+ aid(222,166,b"BOLD TITLES OFF",b"BOLD TITLES ON"),
+ aid(191,167,b"TITLE BUTTON EDGE OFF",b"TITLE BUTTON EDGE ON"),
+ aid(160,168,b"WINDOW EDGE OFF",b"WINDOW EDGE ON"),
+ aid(129,169,b"FILES PATH CONTRAST OFF",b"FILES PATH CONTRAST ON"),
+ aid(67,BACK,b"BACK",b""),
+];
+#[cfg(test)]
+mod reading_aid_tests{
+ use super::*;
+ #[test]fn presets_manual_reset_and_undo_do_not_reset_pointer_aids(){
+  let mut model=AccessTools::new();let mut focus=None;
+  model.apply(LOCATOR,&mut focus);
+  model.apply(READING_TOOLS,&mut focus);
+  model.apply(READING_DESKTOP,&mut focus);
+  model.apply(161,&mut focus);
+  assert_eq!(model.reading_count(),1);assert!(model.reading_on(TOP_BAR));
+  model.apply(BACK,&mut focus);assert_eq!(focus,Some(0));
+  model.apply(PRESET_WINDOWS,&mut focus);assert_eq!(model.reading_count(),5);
+  assert!(model.reading_on(TITLE_WEIGHT)&&!model.reading_on(TOP_BAR));
+  model.apply(UNDO_READING,&mut focus);assert!(model.reading_on(TOP_BAR)&&model.active(LOCATOR));
+  assert!(!model.enabled(UNDO_READING));
+  model.apply(RESET_READING,&mut focus);assert_eq!(model.reading_count(),0);
+  assert!(model.active(LOCATOR));
+  model.apply(BACK,&mut focus);assert_eq!(focus,Some(3));
+  for rows in [&READING_HOME[..],&READING_DESKTOP_ROWS[..],&READING_WINDOW_ROWS[..]] {
+   for &((x,bottom,width,height),_,off,on) in rows{
+    assert!(x>=20&&x+width<=360&&bottom<=255&&bottom-height>=42);
+    assert!((off.len().max(on.len())*12) as i32<=width-20);
+   }
+  }
+ }
 }
