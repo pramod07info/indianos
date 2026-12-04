@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, Entry}, files_browser_view::{fields, FIELD_ROWS, FIELD_WIDTH, FIELD_X},
+    files_browser::{Browser, Entry, Scope}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, Page, FIELD_ROWS, FIELD_WIDTH, FIELD_X},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -12,14 +12,15 @@ const SPACE: &[u8] = b" ";
 pub struct Pane {
     model: Browser,
     pub active: bool,
-    filtering: bool,
+    filter_draft: Option<([u8; MAX_NAME], usize, Option<Entry>)>,
+    page: Page,
     preview: [u8; 22],
     preview_len: usize,
 }
 
 impl Pane {
     pub const fn new() -> Self {
-        Self { model: Browser::new(), active: false, filtering: false, preview: [b' '; 22], preview_len: 0 }
+        Self { model: Browser::new(), active: false, filter_draft: None, page: Page::Listing, preview: [b' '; 22], preview_len: 0 }
     }
 
     fn set_preview(&mut self, text: &[u8]) {
@@ -49,15 +50,64 @@ impl Pane {
         }
         if key == 0 {
             *self = Self::new();
-        } else if self.filtering {
+        } else if let Some(before) = self.filter_draft {
             match key {
-                b'\t' | b'\n' => self.filtering = false,
+                b'\t' | b'\n' => self.filter_draft = None,
+                0x10 => {
+                    self.model.restore(before);
+                    self.filter_draft = None;
+                    self.set_preview(b"FILTER EDIT CANCELED");
+                }
                 k => { self.model.filter_key(k); self.preview_len = 0; }
+            }
+        } else if self.page != Page::Listing {
+            match key {
+                b'v' => *self = Self::new(),
+                b'\t' | b'\n' => self.page = Page::Listing,
+                b'h' if self.page == Page::Help => self.page = Page::HelpKeys,
+                b'h' => self.page = Page::Help,
+                b'i' => self.page = Page::Details,
+                _ => {}
             }
         } else {
             match key {
                 b'v' => *self = Self::new(),
-                b'f' => { self.filtering = true; self.preview_len = 0; },
+                b'f' => { self.filter_draft = Some(self.model.snapshot()); self.preview_len = 0; },
+                b'1' | b'2' | b'3' => {
+                    let (scope, label): (Scope, &[u8]) = match key {
+                        b'1' => (Scope::All, b"ALL ENTRIES"),
+                        b'2' => (Scope::Files, b"FILES ONLY"),
+                        _ => (Scope::Folders, b"FOLDERS ONLY"),
+                    };
+                    self.model.set_scope(scope);
+                    self.set_preview(label);
+                }
+                b'k' => {
+                    self.model.cycle_matching();
+                    self.set_preview(extra_fields::match_label(self.model.matching()));
+                }
+                b'x' => {
+                    self.model.reset_filter();
+                    self.set_preview(b"VIEW FILTERS RESET");
+                }
+                b'g' | b'e' => {
+                    self.model.at_edge(key == b'e');
+                    self.preview_len = 0;
+                }
+                b'b' => {
+                    let ok = self.model.remember();
+                    self.set_preview(if ok { b"BOOKMARK SET" } else { b"NO SELECTED ENTRY" });
+                }
+                b'j' => {
+                    let status = self.model.jump_mark();
+                    self.set_preview(status);
+                }
+                b'u' => {
+                    let ok = self.model.clear_mark();
+                    self.set_preview(if ok { b"BOOKMARK CLEARED" } else { b"NO BOOKMARK" });
+                }
+                b'h' => self.page = Page::Help,
+                b'i' => self.page = Page::Details,
                 b'c' => { self.model.filter_key(0); self.preview_len = 0; },
                 b's' => { self.model.cycle_order(); self.preview_len = 0; },
                 b'r' => self.refresh(),
@@ -97,7 +147,10 @@ impl Pane {
             let Ok(base) = Command::parse(&fill) else { return false; };
             commands[0] = base;
             let preview = if self.preview_len == 0 { SPACE } else { &self.preview[..self.preview_len] };
-            for (i, (y, field)) in FIELD_ROWS.iter().copied().zip(fields(&self.model,self.filtering,preview)).enumerate() {
+            for (i, (y, field)) in FIELD_ROWS.iter().copied().zip(match self.page {
+                Page::Listing => fields(&self.model, self.filter_draft.is_some(), preview),
+                page => extra_fields::render(&self.model, page),
+            }).enumerate() {
                 let packet = r029_command(1,2,FIELD_X,y,FIELD_WIDTH,14,FILES_INK,field.bytes());
                 let Ok(draw) = Command::parse(&packet) else { return false; };
                 commands[i+1] = draw;

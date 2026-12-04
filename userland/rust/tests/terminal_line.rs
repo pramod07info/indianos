@@ -350,3 +350,50 @@ fn desktop_history_does_not_recover_lost_or_overflowed_input(){
  assert_eq!(e.feed(0x10),Action::Changed);
  desk_display(&e,b"> cat");
 }
+
+#[test]
+fn desktop_read_history_queries_page_without_reexecuting_and_drop_only_latest(){
+ let mut e=terminal_line::DeskEditor::new();
+ assert_eq!(desk_enter(&mut e,b"cat"),Action::Read);
+ assert_eq!(desk_enter(&mut e,b"stat"),Action::Stat);
+ assert_eq!(desk_enter(&mut e,b"ls"),Action::List);
+ response(&mut e,b"history first",b"cat");
+ response(&mut e,b"history 2",b"stat");
+ response(&mut e,b"history 6",b"NO SUCH HISTORY ENTRY");
+ response(&mut e,b"history find AT",b"stat");
+ response(&mut e,b"history matches",b"HISTORY MATCHES 2");
+ response(&mut e,b"history next",b"cat");
+ response(&mut e,b"history next",b"NO OLDER MATCH");
+ response(&mut e,b"history drop",b"LATEST ENTRY REMOVED");
+ response(&mut e,b"history last",b"stat");
+ e.feed(b'C');e.feed(b'A');assert_eq!(e.feed(0x10),Action::Changed);desk_display(&e,b"> cat");
+ e.clear();
+ response(&mut e,b"history clear",b"HISTORY CLEARED");
+ response(&mut e,b"history matches",b"NO HISTORY QUERY");
+}
+
+#[test]
+fn desktop_drafts_are_explicit_bounded_local_and_load_without_dispatch(){
+ let mut e=terminal_line::DeskEditor::new();
+ response(&mut e,b"help draft",b"DRAFT SAVE SHOW LOAD");
+ response(&mut e,b"draft save  cat ",b"DRAFT SAVED");
+ response(&mut e,b"draft size",b"DRAFT BYTES 05");
+ response(&mut e,b"draft trim",b"DRAFT UPDATED");
+ response(&mut e,b"draft check",b"SYNTAX OK: READ");
+ response(&mut e,b"draft upper",b"DRAFT UPDATED");
+ response(&mut e,b"draft show",b"CAT");
+ response(&mut e,b"draft lower",b"DRAFT UPDATED");
+ response(&mut e,b"draft append  readme",b"DRAFT APPENDED");
+ response(&mut e,b"draft show",b"cat readme");
+ response(&mut e,b"draft undo",b"DRAFT CHANGE UNDONE");
+ response(&mut e,b"draft show",b"cat");
+ response(&mut e,b"draft redo",b"DRAFT CHANGE REDONE");
+ assert_eq!(desk_enter(&mut e,b"draft load"),Action::Changed);
+ desk_display(&e,b"> cat readme");
+ e.clear();
+ response(&mut e,b"draft append  012345678901",b"DRAFT LIMIT 20 BYTES");
+ response(&mut e,b"draft show",b"cat readme");
+ response(&mut e,b"draft clear",b"DRAFT CLEARED");
+ response(&mut e,b"draft show",b"NO SAVED DRAFT");
+ response(&mut e,b"history",b"READ HISTORY: 0");
+}
