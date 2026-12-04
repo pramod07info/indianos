@@ -1941,6 +1941,27 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(shot("layout-pin"), "desktop-active-app", "FLOATING LAYOUT")
     click((panel + 78, 302))  # reset pin
     verify_text_pixels(shot("reset-pin"), "desktop-active-app", "FILES ACTIVE")
+    click((panel + 247, 339))  # pin actual resolution
+    verify_text_pixels(shot("resolution-pin"), "desktop-active-app", f"{width} X {height}")
+    click((panel + 78, 339))  # pin actual palette
+    verify_text_pixels(shot("palette-pin"), "desktop-active-app", "CRYSTAL LIGHT")
+    click((panel + 78, 302))  # reset before leaving
+    click((panel + 247, 302))  # back from pins
+    click((panel + 78, 339))
+    line(shot("diagnostics"), panel + 16, 73, "STATUS DIAGNOSTICS")
+    click((panel + 247, 226))
+    edges = shot("display-edges")
+    line(edges, panel + 16, 73, "DISPLAY EDGES")
+    line(edges, panel + 16, 110, f"FRAME LAST PIXEL  {width-1} {height-1}")
+    line(edges, panel + 16, 156, f"WORK BOTTOM  {height-43}")
+    click((panel + 78, 226))  # the Diagnostics entry retains focus
+    click((panel + 78, 262))
+    visual = shot("visual-aids")
+    line(visual, panel + 16, 73, "VISUAL AIDS")
+    line(visual, panel + 16, 110, "ADVANCED AIDS  0")
+    click((panel + 78, 226))
+    click((panel + 247, 262))
+    line(shot("window-edges"), panel + 16, 73, "WINDOW EDGES")
     click(status)
     move(center)
     if shot("closed") != baseline:
