@@ -71,3 +71,67 @@ fn scoped_search_details_bookmark_and_filter_rollback_remain_read_only() {
     b.reset_filter();
     assert_eq!(b.stats(), (1,1,1));
 }
+
+#[test]
+fn reader_derives_safe_text_rows_and_hex_offsets_from_bounded_bytes() {
+    use crate::files_browser::reader::{Mode, Reader};
+    let mut r = Reader::new();
+    r.load(b"0123456789012345678901\r\n\nfoo\tbar\n", false);
+    assert_eq!(r.mode(), Mode::Text);
+    let (rows, count) = r.spans();
+    assert_eq!(count, 4);
+    assert_eq!(&r.bytes()[rows[0].range()], b"01234567890123456789");
+    assert_eq!(&r.bytes()[rows[1].range()], b"01");
+    assert!(rows[2].range().is_empty());
+    assert_eq!(&r.bytes()[rows[3].range()], b"foo\tbar");
+    r.jump_edge(true);
+    let offset = r.selected_offset();
+    assert!(r.toggle_mode());
+    assert_eq!(r.mode(), Mode::Hex);
+    assert!(r.spans().0[r.selected()].range().contains(&offset));
+    assert!(r.toggle_mode());
+    assert_eq!(r.selected_offset(), offset);
+    r.load(&[0xFE; 129], false);
+    assert_eq!(r.bytes().len(), 128);
+    assert!(r.clipped());
+    assert_eq!(r.mode(), Mode::Hex);
+    assert!(!r.toggle_mode());
+    assert_eq!(r.spans().1, 32);
+    r.load(&[b'\n'; 128], false);
+    assert_eq!(r.spans().1, 128);
+    r.jump_edge(true);
+    r.move_by(12);
+    assert_eq!(r.selected_offset(), 127);
+    r.load(b"", false);
+    assert!(!r.set_bookmark());
+    assert_eq!(r.spans().1, 0);
+}
+
+#[test]
+fn reader_search_wrap_and_bookmark_are_offset_based_and_session_local() {
+    use crate::files_browser::reader::Reader;
+    let mut r = Reader::new();
+    r.load(b"first needle\nplain\nlast NEEDLE", false);
+    r.begin_query();
+    for &b in b"Needle" { r.query_key(b); }
+    r.finish_query();
+    assert_eq!(r.matches(), 2);
+    assert!(r.seek_match(false));
+    assert_eq!(r.hit(), Some(6));
+    assert!(r.set_bookmark());
+    assert!(r.seek_match(false));
+    assert_eq!(r.hit(), Some(24));
+    assert!(r.seek_match(false));
+    assert_eq!(r.hit(), Some(6));
+    assert!(r.seek_match(true));
+    assert_eq!(r.hit(), Some(24));
+    assert!(r.select_bookmark());
+    assert_eq!(r.selected(), 0);
+    assert!(r.clear_bookmark());
+    assert!(!r.select_bookmark());
+    r.load(b"changed", true);
+    assert_eq!(r.query(), b"Needle");
+    assert_eq!(r.matches(), 0);
+    r.clear_query();
+    assert!(!r.seek_match(false));
+}
