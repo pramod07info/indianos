@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, Entry, Scope}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, Page, FIELD_ROWS, FIELD_WIDTH, FIELD_X},
+    files_browser::{Browser, Entry, Scope, reader::{Reader, LIMIT, PAGE_ROWS}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, Page, FIELD_ROWS, FIELD_WIDTH, FIELD_X},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -14,13 +14,14 @@ pub struct Pane {
     pub active: bool,
     filter_draft: Option<([u8; MAX_NAME], usize, Option<Entry>)>,
     page: Page,
+    reader: Reader,
     preview: [u8; 22],
     preview_len: usize,
 }
 
 impl Pane {
     pub const fn new() -> Self {
-        Self { model: Browser::new(), active: false, filter_draft: None, page: Page::Listing, preview: [b' '; 22], preview_len: 0 }
+        Self { model: Browser::new(), active: false, filter_draft: None, page: Page::Listing, reader: Reader::new(), preview: [b' '; 22], preview_len: 0 }
     }
 
     fn set_preview(&mut self, text: &[u8]) {
@@ -31,6 +32,12 @@ impl Pane {
     /// Clear stale preview data even when the selection survives.
     pub fn refresh(&mut self) {
         self.preview_len = 0;
+        // A service refresh invalidates the reader's snapshot.
+        if self.page.is_reader() {
+            self.reader = Reader::new();
+            self.page = Page::Listing;
+            self.set_preview(b"READER NEEDS REOPEN");
+        }
         let mut listing = [0u8; 256];
         let len = files_shared_listing(&mut listing);
         if self.model.refresh(&listing[..len]).is_err() {
@@ -60,6 +67,8 @@ impl Pane {
                 }
                 k => { self.model.filter_key(k); self.preview_len = 0; }
             }
+        } else if self.page.is_reader() {
+            self.reader_key(key);
         } else if self.page != Page::Listing {
             match key {
                 b'v' => *self = Self::new(),
@@ -108,6 +117,7 @@ impl Pane {
                 }
                 b'h' => self.page = Page::Help,
                 b'i' => self.page = Page::Details,
+                b'o' => self.open_reader(false),
                 b'c' => { self.model.filter_key(0); self.preview_len = 0; },
                 b's' => { self.model.cycle_order(); self.preview_len = 0; },
                 b'r' => self.refresh(),
@@ -121,13 +131,85 @@ impl Pane {
         }
     }
 
+    fn reader_key(&mut self, key: u8) {
+        if self.reader.editing() {
+            if matches!(key, b'\t' | b'\n') { self.reader.finish_query(); }
+            else { self.reader.query_key(key); }
+            return;
+        }
+        if key == b'v' { *self = Self::new(); return; }
+        if self.page != Page::Reader {
+            if matches!(key, b'\t' | b'\n') { self.page = Page::Reader; }
+            else if key == b'h' {
+                self.page = if self.page == Page::ReaderHelp { Page::ReaderMore } else { Page::ReaderHelp };
+            }
+            return;
+        }
+        self.preview_len = 0;
+        match key {
+            b'\t' => {
+                self.reader = Reader::new();
+                self.page = Page::Listing;
+            }
+            0x10 => self.reader.move_by(-1),
+            0x0e => self.reader.move_by(1),
+            b'n' => self.reader.move_by(PAGE_ROWS as i32),
+            b'p' => self.reader.move_by(-(PAGE_ROWS as i32)),
+            b'g' | b'e' => self.reader.jump_edge(key == b'e'),
+            b'f' => self.reader.begin_query(),
+            b'c' => self.reader.clear_query(),
+            b'j' | b'k' => {
+                if !self.reader.seek_match(key == b'k') {
+                    self.set_preview(if self.reader.query().is_empty() { b"NO SEARCH QUERY" } else { b"NO MATCH" });
+                }
+            }
+            b'x' => {
+                if !self.reader.toggle_mode() { self.set_preview(b"BINARY HEX ONLY"); }
+            }
+            b'b' => {
+                let ok = self.reader.set_bookmark();
+                self.set_preview(if ok { b"READER MARK SET" } else { b"NO READER ROW" });
+            }
+            b'm' => {
+                let ok = self.reader.select_bookmark();
+                self.set_preview(if ok { b"READER MARK SELECTED" } else { b"NO READER MARK" });
+            }
+            b'u' => {
+                let ok = self.reader.clear_bookmark();
+                self.set_preview(if ok { b"READER MARK CLEARED" } else { b"NO READER MARK" });
+            }
+            b'r' => self.open_reader(true),
+            b'i' => self.page = Page::ReaderInfo,
+            b'h' => self.page = Page::ReaderHelp,
+            _ => {}
+        }
+    }
+
+    fn open_reader(&mut self, reload: bool) {
+        let Some(entry) = self.model.selected() else { self.set_preview(b"NO SELECTED FILE"); return; };
+        if entry.directory { self.set_preview(b"FOLDER NO TEXT PREVIEW"); return; }
+        let mut path = [0; 24];
+        let n = entry.name.path(&mut path);
+        let mut bytes = [0; 256];
+        let Some(count) = read_preview(entry, &path[..n], &mut bytes, LIMIT + 1) else {
+            self.reader = Reader::new();
+            self.page = Page::Listing;
+            self.set_preview(b"READER UNAVAILABLE");
+            return;
+        };
+        self.reader.load(&bytes[..count], reload);
+        self.page = Page::Reader;
+        self.preview_len = 0;
+        if reload { self.set_preview(b"READER RELOADED"); }
+    }
+
     fn open_preview(&mut self) {
         let Some(entry) = self.model.selected() else { self.set_preview(b"NO SELECTED FILE"); return; };
         if entry.directory { self.set_preview(b"FOLDER NO TEXT PREVIEW"); return; }
         let mut path = [0; 24];
         let n = entry.name.path(&mut path);
         let mut bytes = [0; 256];
-        match read_preview(entry, &path[..n], &mut bytes) {
+        match read_preview(entry, &path[..n], &mut bytes, 21) {
             Some(0) => self.set_preview(b"EMPTY FILE"),
             Some(n @ 1..=20) if bytes[..n].iter().all(|&b| (32..=126).contains(&b)) =>
                 self.set_preview(&bytes[..n]),
@@ -149,6 +231,7 @@ impl Pane {
             let preview = if self.preview_len == 0 { SPACE } else { &self.preview[..self.preview_len] };
             for (i, (y, field)) in FIELD_ROWS.iter().copied().zip(match self.page {
                 Page::Listing => fields(&self.model, self.filter_draft.is_some(), preview),
+                page if page.is_reader() => reader_fields(&self.reader, page, self.model.selected(), preview),
                 page => extra_fields::render(&self.model, page),
             }).enumerate() {
                 let packet = r029_command(1,2,FIELD_X,y,FIELD_WIDTH,14,FILES_INK,field.bytes());
@@ -168,13 +251,13 @@ impl Pane {
     }
 }
 
-fn read_preview(entry: Entry, path: &[u8], bytes: &mut [u8; 256]) -> Option<usize> {
+fn read_preview(entry: Entry, path: &[u8], bytes: &mut [u8; 256], limit: usize) -> Option<usize> {
     if entry.directory { return None; }
     let fd = file_handle_call(1,path,0,1,bytes,0);
     if fd == 0 || fd == u64::MAX { return None; }
     let got_lease = file_handle_call(34,b"",fd,0,bytes,0) == 0;
-    let count = if got_lease { file_handle_call(2,b"",fd,0,bytes,21) } else { u64::MAX };
+    let count = if got_lease { file_handle_call(2,b"",fd,0,bytes,limit) } else { u64::MAX };
     let released = !got_lease || file_handle_call(36,b"",fd,0,bytes,0) == 0;
     let closed = file_handle_call(5,b"",fd,0,bytes,0) == 0;
-    (released && closed && count <= 21).then_some(count as usize)
+    (released && closed && count <= limit as u64).then_some(count as usize)
 }

@@ -1,6 +1,6 @@
 //! Text fields for the existing PID2-owned client surface.
 //! These fields avoid the note, directory summary and lease evidence rows.
-use crate::files_browser::{Browser, Order, Scope};
+use crate::files_browser::{Browser, Entry, Order, Scope, reader::{Reader, Mode, PAGE_ROWS}};
 
 const WIDTH: usize = 22;
 pub const FIELD_ROWS: [u16; 7] = [2, 16, 30, 44, 58, 72, 86];
@@ -17,7 +17,7 @@ impl Field {
         self.len += len;
     }
     fn number(&mut self, n: usize) {
-        // The native listing budget bounds the maximum count at 18.
+        if n >= 100 { self.push(&[b'0' + ((n / 100) % 10) as u8]); }
         if n >= 10 { self.push(&[b'0' + ((n / 10) % 10) as u8]); }
         self.push(&[b'0' + (n % 10) as u8]);
     }
@@ -62,7 +62,12 @@ pub fn fields(browser: &Browser, filtering: bool, preview: &[u8]) -> [Field; FIE
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Details, Help, HelpKeys }
+pub enum Page { Listing, Details, Help, HelpKeys, Reader, ReaderInfo, ReaderHelp, ReaderMore }
+impl Page {
+    pub fn is_reader(self) -> bool {
+        matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore)
+    }
+}
 
 pub mod extra_fields {
     use super::{Browser, Field, Page, FIELD_ROWS};
@@ -107,7 +112,7 @@ pub mod extra_fields {
         }
         let labels: [&[u8]; 7] = if page == Page::HelpKeys {
             [b"FILES HELP 2/2", b"B MARK J JUMP U CLEAR", b"G FIRST E LAST", b"N NEXT P PREV PAGE",
-             b"I ENTRY DETAILS", b"ENTER PREVIEW", b"H PAGE 1 TAB BACK"]
+             b"I ENTRY DETAILS", b"O READER  ENTER INLINE", b"H PAGE 1 TAB BACK"]
         } else {
             [b"FILES HELP 1/2", b"1 ALL 2 FILES 3 DIRS", b"F FIND K MATCH MODE", b"X RESET FILTERS",
              b"UP CANCELS FIND EDIT", b"S SORT R REFRESH", b"H PAGE 2 TAB BACK"]
@@ -115,4 +120,83 @@ pub mod extra_fields {
         for (row, label) in rows.iter_mut().zip(labels) { row.push(label); }
         rows
     }
+}
+
+pub fn reader_fields(reader: &Reader, page: Page, entry: Option<Entry>, status: &[u8])
+    -> [Field; FIELD_ROWS.len()] {
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    if matches!(page, Page::ReaderHelp | Page::ReaderMore) {
+        let labels: [&[u8]; 7] = if page == Page::ReaderHelp {
+            [b"READER HELP 1/2", b"UP DOWN SELECT ROW", b"N NEXT P PREV PAGE", b"G FIRST E LAST",
+             b"X TEXT OR HEX", b"I INFO R RELOAD", b"H MORE  TAB BACK"]
+        } else {
+            [b"READER HELP 2/2", b"F FIND C CLEAR QUERY", b"J NEXT K PREV MATCH",
+             b"B MARK M JUMP U CLEAR", b"TAB BACK TO FILES", b"V CLOSE FILES",
+             b"H FIRST  TAB BACK"]
+        };
+        for (row, label) in rows.iter_mut().zip(labels) { row.push(label); }
+        return rows;
+    }
+    let (spans, count) = reader.spans();
+    if page == Page::ReaderInfo {
+        rows[0].push(b"READER INFO");
+        if let Some(f) = entry { rows[1].push(f.name.as_bytes()); }
+        rows[2].push(if reader.clipped() { b"FIRST " } else { b"SIZE " });
+        rows[2].number(reader.bytes().len());
+        rows[2].push(if reader.clipped() { b" BYTES ONLY" } else { b" BYTES" });
+        rows[3].push(if reader.text_available() { b"TEXT AND HEX" } else { b"BINARY HEX ONLY" });
+        rows[4].push(b"ROW ");
+        rows[4].number(if count > 0 { reader.selected() + 1 } else { 0 });
+        rows[4].push(b"/");
+        rows[4].number(count);
+        rows[5].push(b"BOOKMARK ");
+        if let Some(offset) = reader.bookmark() { rows[5].push(b"BYTE "); rows[5].number(offset); }
+        else { rows[5].push(b"NONE"); }
+        rows[6].push(b"TAB BACK");
+        return rows;
+    }
+    rows[0].push(if reader.mode() == Mode::Text { b"READER TEXT" } else { b"READER HEX" });
+    if reader.clipped() { rows[0].push(b" 128 MAX"); }
+    if let Some(f) = entry { rows[1].push(f.name.as_bytes()); }
+    if count == 0 { rows[2].push(b"EMPTY FILE"); }
+    let start = reader.selected() / PAGE_ROWS * PAGE_ROWS;
+    for (i, span) in spans[..count].iter().copied().enumerate().skip(start).take(PAGE_ROWS) {
+        let row = &mut rows[i - start + 2];
+        row.push(if i == reader.selected() { b"> " } else { b"  " });
+        let content = &reader.bytes()[span.range()];
+        if reader.mode() == Mode::Hex {
+            row.number(span.start());
+            row.push(b": ");
+            const HEX: &[u8; 16] = b"0123456789ABCDEF";
+            for (n, &b) in content.iter().enumerate() {
+                if n > 0 { row.push(b" "); }
+                row.push(&[HEX[(b >> 4) as usize], HEX[(b & 0x0f) as usize]]);
+            }
+        } else if content.is_empty() { row.push(b"(BLANK LINE)"); }
+        else {
+            for &b in content { row.push(&[if b == b'\t' { b' ' } else { b }]); }
+        }
+    }
+    if reader.editing() {
+        rows[5].push(b"FIND ");
+        rows[5].push(reader.query());
+        rows[6].push(b"ENTER OK  BS DELETE");
+    } else {
+        if status != b" " { rows[5].push(status); }
+        else if !reader.query().is_empty() {
+            rows[5].push(b"MATCHES ");
+            rows[5].number(reader.matches());
+            if let Some(hit) = reader.hit() {
+                rows[5].push(b" AT BYTE ");
+                rows[5].number(hit);
+            }
+        } else if count > 0 {
+            rows[5].push(b"ROW ");
+            rows[5].number(reader.selected() + 1);
+            rows[5].push(b"/");
+            rows[5].number(count);
+        }
+        rows[6].push(b"H HELP  TAB FILES");
+    }
+    rows
 }

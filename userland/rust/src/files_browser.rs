@@ -1,6 +1,8 @@
 //! Read-only exploration of an existing bounded /shared directory snapshot.
 //! This module cannot open files, change permissions, or initiate disk I/O.
 use crate::terminal_fs::{Name, MAX_NAME};
+#[path = "files_reader.rs"]
+pub mod reader;
 
 pub const LISTING_CAPACITY: usize = 72;
 const CAPACITY: usize = LISTING_CAPACITY / 4; // Shortest record: f:x\n.
