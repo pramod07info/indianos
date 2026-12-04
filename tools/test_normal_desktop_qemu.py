@@ -1590,6 +1590,56 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     click(center, (60, height - 24))  # Close via the Apps dock without forwarding a key.
 
 
+def exercise_precision_layout(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+    width, height = size
+    center = (width // 2, height // 2)
+    pointer = center
+
+    def click(x: int, bottom: int) -> None:
+        nonlocal pointer
+        target = (x, height - bottom)
+        move_pointer(session, pointer, target)
+        pointer_button(session, target, 1)
+        pointer_button(session, target, 0)
+        pointer = target
+
+    def shot(label: str):
+        return session.shot(folder / f"desktop-0-precision-layout-{label}.ppm")
+
+    before = shot("baseline")
+    white = bytes((255, 255, 255))
+    if color_at(before, 45, 76) != white:
+        raise AssertionError("Files origin missing before precision layout test")
+    click(602, 24)
+    click(475, 218)  # Save current layout via existing memory path.
+    click(85, 255)
+    click(470, 218)
+    click(100, 161)  # Precision Move.
+    verify_text_pixels(shot("move"), "organizer-title", "PRECISION MOVE")
+    click(475, 255)  # One pixel.
+    click(260, 255)  # Move the live window precisely one pixel right.
+    moved = shot("one-pixel-right")
+    if color_at(moved, 45, 76) == white or color_at(moved, 46, 76) != white:
+        raise AssertionError("Precision Move did not alter the real Files border by exactly 1px")
+    click(85, 161)   # Back.
+    click(275, 161)  # Peer Alignment.
+    verify_text_pixels(shot("alignment"), "organizer-title", "PEER ALIGNMENT")
+    click(475, 255)  # Align top to the other window.
+    term_h = min(max(height * 50 // 100, 294), 822, height - 110)
+    aligned = shot("peer-top")
+    if color_at(aligned, 46, height - term_h - 64) != white:
+        raise AssertionError("Peer Top did not align the visible File window to the Terminal title")
+    verify_text_pixels(aligned, "desktop-active-app", "FILES ACTIVE")
+    click(85, 181)   # Back from Alignment.
+    click(475, 218)  # Memory.
+    click(275, 255)  # Apply saved coordinates.
+    click(475, 255)  # Leave memory empty just as on entry.
+    click(602, 24)
+    move_pointer(session, pointer, center)
+    if shot("restored") != before:
+        raise AssertionError("Precision layout test did not restore the starting desktop")
+
+
 def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
     center = width // 2, height // 2
@@ -2345,6 +2395,7 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
             exercise_desktop_settings(session, folder, frame[:2])
             exercise_dock_quick_actions(session, folder, frame[:2])
             exercise_window_organizer(session, folder, frame[:2])
+            exercise_precision_layout(session, folder, frame[:2])
             exercise_session_controls(session, folder, frame[:2])
         frame = session.shot(folder / f"desktop-{index}-files-focus.ppm")
         frame = physical_key(session, "2", "R031.1 user switched to Terminal app",
