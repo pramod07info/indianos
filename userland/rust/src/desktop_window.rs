@@ -643,6 +643,7 @@ impl Manager{
    Setting(code) if code>=ACCESS_TOOLS=>self.access_tools.enabled(code),
    LauncherAction::CommandPage(forward)=>self.command_palette().is_some_and(|p|p.can_page(forward)),
    OrganizerAction(op)=>self.organizer.enabled(op,&self.frame,self.floating.is_some()),
+   LauncherAction::Studio(a)=>self.studio.map_or(true,|s|s.enabled(a)),
    _=>true,
   }
  }
@@ -1183,7 +1184,8 @@ impl Manager{
     _=>b"APPLICATIONS",
    };
    let heading:&[u8]=match self.studio.map(|s|s.page){
-    Some(StudioPage::Compare)=>b"THEME STUDIO",Some(StudioPage::Style)=>b"STYLE STUDIO",None=>heading,
+    Some(StudioPage::Compare)=>b"THEME STUDIO",Some(StudioPage::Style)=>b"STYLE STUDIO",
+    Some(StudioPage::Recipes)=>b"THEME RECIPES",Some(StudioPage::Gallery)=>b"PALETTE GALLERY",None=>heading,
    };
    let heading:&[u8]=if self.session.is_some(){b"SESSION CONTROLS"}else{heading};
    r.text(36,h-bottom+18,heading,ink);

@@ -3,11 +3,12 @@ use super::{LauncherAction,LauncherChoice,SceneRow,ShellPalette,ShellTheme,Rgb};
 use super::ShellTheme::*;
 
 #[derive(Clone,Copy,PartialEq,Eq,Debug)]
-pub(super) enum Page { Compare, Style }
+pub(super) enum Page { Compare, Style, Recipes, Gallery }
 #[derive(Clone,Copy,PartialEq,Eq)]
 pub(super) enum Action {
  Open, Previous, Next, Inspect, ShowBaseline, Pin, Swap, ApplyTheme, ResetTheme, Back, Style,
  AccentBack, AccentNext, Wallpaper, Chrome, Dock, ResetStyle, ApplyStyle, CancelStyle,
+ Recipes, Gallery, WorkshopBack, Slot(usize), CaptureApplied, CaptureDraft, PreviewRecipe, ApplyRecipe, ClearRecipe, SwapRecipes, EditRecipe, StopRecipe, Group, GalleryTheme(usize), PreviewGallery, UseCandidate,
 }
 use self::Action::*;
 
@@ -37,22 +38,54 @@ pub(super) fn theme_name(theme:ShellTheme)->&'static [u8]{
 }
 
 #[derive(Clone,Copy)]
+struct Recipe { theme:ShellTheme, style:StyleSpec }
+const LIGHT:[ShellTheme;3]=[CrystalLight,MinimalPearl,AuroraNature];
+const DARK:[ShellTheme;3]=[CrystalDark,PrismNight,WorkgridFocus];
+#[derive(Clone,Copy)]
 pub(super) struct Studio{
  pub(super) page:Page, baseline:ShellTheme, candidate:ShellTheme, inspect:bool, baseline_on:bool, draft:StyleSpec,
+ recipes:[Option<Recipe>;2], slot:usize, preview:Option<Recipe>, dark:bool, selection:usize, gallery_preview:bool,
 }
 impl Studio{
  pub(super) fn new(theme:ShellTheme,style:StyleSpec)->Self{
-  Self{page:Page::Compare,baseline:theme,candidate:turn(theme,false),inspect:false,baseline_on:false,draft:style}
+  Self{page:Page::Compare,baseline:theme,candidate:turn(theme,false),inspect:false,baseline_on:false,draft:style,recipes:[None;2],slot:0,preview:None,dark:false,selection:0,gallery_preview:false}
  }
  pub(super) fn shown_theme(self,applied:ShellTheme)->ShellTheme{
-  if self.page==Page::Compare&&self.inspect{self.candidate}
+  if self.page==Page::Recipes{self.preview.map_or(applied,|r|r.theme)}
+  else if self.page==Page::Gallery&&self.gallery_preview{self.gallery_theme()}
+  else if self.page==Page::Compare&&self.inspect{self.candidate}
   else if self.page==Page::Compare&&self.baseline_on{self.baseline}else{applied}
  }
  pub(super) fn shown_style(self,applied:StyleSpec)->StyleSpec{
-  if self.page==Page::Style{self.draft}else{applied}
+  if self.page==Page::Recipes{self.preview.map_or(applied,|r|r.style)}else if self.page==Page::Style{self.draft}else{applied}
+ }
+ fn gallery_theme(self)->ShellTheme{(if self.dark{DARK}else{LIGHT})[self.selection]}
+ pub(super) fn enabled(self,a:Action)->bool{
+  match a{
+   PreviewRecipe|ApplyRecipe|ClearRecipe|EditRecipe=>self.recipes[self.slot].is_some(),
+   SwapRecipes=>self.recipes.iter().any(Option::is_some),StopRecipe=>self.preview.is_some(),
+   _=>true,
+  }
  }
  pub(super) fn action(&mut self,action:Action,theme:&mut ShellTheme,applied:&mut StyleSpec){
+  if !self.enabled(action){return;}
   match action{
+   Recipes=>{self.page=Page::Recipes;self.preview=None;},
+   Gallery=>{self.page=Page::Gallery;self.gallery_preview=false;},
+   WorkshopBack=>{self.preview=None;self.gallery_preview=false;self.page=Page::Style;},
+   Slot(slot)=>{self.slot=slot.min(1);self.preview=None;},
+   CaptureApplied=>{self.recipes[self.slot]=Some(Recipe{theme:*theme,style:*applied});self.preview=None;},
+   CaptureDraft=>{self.recipes[self.slot]=Some(Recipe{theme:self.candidate,style:self.draft});self.preview=None;},
+   PreviewRecipe=>self.preview=self.recipes[self.slot],
+   StopRecipe=>self.preview=None,
+   ApplyRecipe=>{if let Some(recipe)=self.recipes[self.slot]{*theme=recipe.theme;*applied=recipe.style;self.draft=recipe.style;self.baseline=recipe.theme;self.candidate=recipe.theme;self.preview=None;}},
+   ClearRecipe=>{self.recipes[self.slot]=None;self.preview=None;},
+   SwapRecipes=>{self.recipes.swap(0,1);self.preview=None;},
+   EditRecipe=>{if let Some(recipe)=self.recipes[self.slot]{self.draft=recipe.style;self.candidate=recipe.theme;self.preview=None;self.page=Page::Style;}},
+   Group=>{self.dark=!self.dark;self.selection=0;self.gallery_preview=false;},
+   GalleryTheme(slot)=>self.selection=slot.min(2),
+   PreviewGallery=>self.gallery_preview=!self.gallery_preview,
+   UseCandidate=>{self.candidate=self.gallery_theme();self.gallery_preview=false;self.page=Page::Compare;},
    Previous=>self.candidate=turn(self.candidate,true),
    Next=>self.candidate=turn(self.candidate,false),
    Inspect=>{self.inspect=!self.inspect;self.baseline_on=false;},
@@ -74,7 +107,7 @@ impl Studio{
   }
  }
  pub(super) fn choices(self)->&'static [LauncherChoice]{
-  if self.page==Page::Compare{&COMPARE}else{&STYLE}
+  match self.page{Page::Compare=>&COMPARE,Page::Style=>&STYLE,Page::Recipes=>&RECIPES,Page::Gallery=>if self.dark{&GALLERY_DARK}else{&GALLERY_LIGHT}}
  }
  pub(super) fn render(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32){
   if self.page==Page::Compare{
@@ -90,6 +123,22 @@ impl Studio{
    let status:&[u8]=if self.inspect{b"CANDIDATE ON SCREEN"}
     else if self.baseline_on{b"BASELINE ON SCREEN"}else{b"APPLIED THEME SHOWN"};
    row.text(42,h-57,status,ink);
+  }else if self.page==Page::Recipes{
+   for (x,slot,title) in [(42,0,b"SLOT A".as_slice()),(205,1,b"SLOT B".as_slice())]{
+    row.text(x,h-249,title,ink);
+    let recipe=self.recipes[slot];
+    row.text(x,h-231,recipe.map_or(b"EMPTY".as_slice(),|r|theme_name(r.theme)),ink);
+    if let Some(r)=recipe{row.fill(x+74,h-230,18,7,rgb(r.style.accent()));}
+   }
+   row.text(42,h-57,if self.preview.is_some(){b"RECIPE PREVIEW"}else{b"RECIPES ARE TEMPORARY"},ink);
+  }else if self.page==Page::Gallery{
+   let t=self.gallery_theme();let p=t.palette();
+   row.text(42,h-249,if self.dark{b"DARK FAMILY"}else{b"LIGHT FAMILY"},ink);
+   row.text(42,h-231,theme_name(t),ink);
+   for (i,color) in [p.top,p.bottom,p.shell,p.button,p.ink].into_iter().enumerate(){
+    row.fill(42+i as i32*28,h-212,22,9,rgb(color));
+   }
+   row.text(42,h-57,if self.gallery_preview{b"GALLERY PREVIEW"}else{b"APPLIED THEME SHOWN"},ink);
   }else{
    let name:&[u8]=match self.draft.accent{1=>b"MINT",2=>b"ROSE",3=>b"SKY",_=>b"AMBER"};
    row.text(42,h-249,b"FOCUS ACCENT",ink);
@@ -102,7 +151,7 @@ impl Studio{
   }
  }
  pub(super) fn selected(self,action:Action)->bool{
-  match action{Inspect=>self.inspect,ShowBaseline=>self.baseline_on,Chrome=>self.draft.crisp,Dock=>self.draft.quiet_dock,_=>false}
+  match action{Slot(i)=>self.slot==i,GalleryTheme(i)=>self.selection==i,PreviewGallery=>self.gallery_preview,PreviewRecipe=>self.preview.is_some(),Inspect=>self.inspect,ShowBaseline=>self.baseline_on,Chrome=>self.draft.crisp,Dock=>self.draft.quiet_dock,_=>false}
  }
 }
 
@@ -116,11 +165,33 @@ const COMPARE:[LauncherChoice;10]=[
  c(32,114,ResetTheme,b"RESET PAIR",b""),c(195,114,Style,b"STYLE",b""),
  c(32,87,Back,b"BACK",b""),c(195,87,ShowBaseline,b"BASE LIVE",b"BASE ON"),
 ];
-const STYLE:[LauncherChoice;8]=[
+const STYLE:[LauncherChoice;10]=[
  c(32,195,AccentBack,b"PREV ACCENT",b""),c(195,195,AccentNext,b"NEXT ACCENT",b""),
  c(32,168,Wallpaper,b"WALLPAPER",b""),c(195,168,Chrome,b"CHROME",b"CRISP ON"),
+ c(32,87,Recipes,b"RECIPES",b""),c(195,87,Gallery,b"THEME BROWSE",b""),
  c(32,141,Dock,b"QUIET DOCK",b"QUIET ON"),c(195,141,ResetStyle,b"RESET STYLE",b""),
  c(32,114,CancelStyle,b"CANCEL",b""),c(195,114,ApplyStyle,b"APPLY STYLE",b""),
+];
+
+const RECIPES:[LauncherChoice;11]=[
+ c(32,195,Slot(0),b"SLOT A",b"A SELECTED"),c(195,195,Slot(1),b"SLOT B",b"B SELECTED"),
+ c(32,168,CaptureApplied,b"SAVE APPLIED",b""),c(195,168,CaptureDraft,b"SAVE DRAFT",b""),
+ c(32,141,PreviewRecipe,b"PREVIEW",b"PREVIEW ON"),c(195,141,StopRecipe,b"STOP PREVIEW",b""),
+ c(32,114,EditRecipe,b"EDIT RECIPE",b""),c(195,114,ApplyRecipe,b"APPLY RECIPE",b""),
+ c(32,87,ClearRecipe,b"CLEAR SLOT",b""),c(195,87,SwapRecipes,b"SWAP SLOTS",b""),
+ c(32,221,WorkshopBack,b"BACK",b""),
+];
+const GALLERY_LIGHT:[LauncherChoice;7]=[
+ c(32,195,GalleryTheme(0),b"LIGHT",b"LIGHT ON"),c(195,195,GalleryTheme(1),b"PEARL",b"PEARL ON"),
+ c(32,168,GalleryTheme(2),b"AURORA",b"AURORA ON"),c(195,168,Group,b"DARK THEMES",b""),
+ c(32,141,PreviewGallery,b"PREVIEW",b"PREVIEW ON"),c(195,141,UseCandidate,b"USE IN STUDIO",b""),
+ c(32,114,WorkshopBack,b"BACK",b""),
+];
+const GALLERY_DARK:[LauncherChoice;7]=[
+ c(32,195,GalleryTheme(0),b"DARK",b"DARK ON"),c(195,195,GalleryTheme(1),b"PRISM",b"PRISM ON"),
+ c(32,168,GalleryTheme(2),b"FOCUS",b"FOCUS ON"),c(195,168,Group,b"LIGHT THEMES",b""),
+ c(32,141,PreviewGallery,b"PREVIEW",b"PREVIEW ON"),c(195,141,UseCandidate,b"USE IN STUDIO",b""),
+ c(32,114,WorkshopBack,b"BACK",b""),
 ];
 
 #[cfg(test)]
@@ -144,6 +215,22 @@ mod tests{
   assert!(theme==CrystalDark&&!s.inspect);
   s.action(ResetTheme,&mut theme,&mut style);
   assert!(s.candidate==MinimalPearl);
+ }
+ #[test]
+ fn workshop_transactions_separate_applied_and_preview(){
+  let mut theme=CrystalLight;let mut style=StyleSpec::default();let mut s=Studio::new(theme,style);
+  for a in [Style,AccentNext,Recipes,CaptureApplied,Slot(1),CaptureDraft,PreviewRecipe]{s.action(a,&mut theme,&mut style);}
+  assert!(s.shown_theme(theme)==CrystalDark);
+  assert_eq!(s.shown_style(style).accent(),(105,215,193));
+  s.action(StopRecipe,&mut theme,&mut style);assert!(s.shown_theme(theme)==CrystalLight);
+  for a in [SwapRecipes,Slot(0),EditRecipe]{s.action(a,&mut theme,&mut style);}
+  assert_eq!(s.page,Page::Style);
+  for a in [Recipes,ApplyRecipe]{s.action(a,&mut theme,&mut style);}
+  assert!(theme==CrystalDark);assert_eq!(style.accent(),(105,215,193));
+  s.action(ClearRecipe,&mut theme,&mut style);assert!(!s.enabled(ApplyRecipe));
+  for a in [WorkshopBack,Gallery,Group,GalleryTheme(1),PreviewGallery]{s.action(a,&mut theme,&mut style);}
+  assert!(s.shown_theme(theme)==PrismNight&&theme==CrystalDark);
+  s.action(UseCandidate,&mut theme,&mut style);assert!(s.candidate==PrismNight&&theme==CrystalDark);
  }
  #[test]
  fn draft_effects_are_independent_and_cancel_is_non_destructive(){
