@@ -27,31 +27,36 @@ fn trim_spaces(q:&[u8])->&[u8]{
 fn contains(hay:&[u8],needle:&[u8])->bool{
  needle.is_empty()||hay.windows(needle.len()).any(|bytes|bytes==needle)
 }
-fn score(row:Command,query:&[u8])->u8{
+fn score(row:Command,query:&[u8],matching:u8,aliases:bool)->u8{
  let q=trim_spaces(query);
  if q.is_empty(){return 1;}
+ if matching==1{return if row.label.starts_with(q){3}else{0};}
+ if matching==2{return if row.label==q{4}else{0};}
  if !q.split(|&b|b==b' ').filter(|w|!w.is_empty()).all(|w|
-     contains(row.label,w)||contains(row.keywords,w)||contains(row.category,w)){return 0;}
+     contains(row.label,w)||(aliases&&(contains(row.keywords,w)||contains(row.category,w)))){return 0;}
  if row.label==q{4}
  else if row.label.starts_with(q){3}
  else if contains(row.label,q){2}
  else{1}
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Refine { Scope, Match, Sort, Alias, Word, Reset, First, Last, UndoClear }
 #[derive(Clone)]
 pub(crate) struct Palette{
  bytes:[u8;QUERY_LIMIT],len:usize,ranked:[Option<Command>;INDEX.len()],count:usize,page:usize,
+ scope:u8, matching:u8, sort:u8, aliases:bool, before_clear:Option<([u8;QUERY_LIMIT],usize)>,
 }
 impl Palette{
  pub(crate) fn new()->Self{
-  let mut p=Self{bytes:[0;QUERY_LIMIT],len:0,ranked:[None;INDEX.len()],count:0,page:0};
+  let mut p=Self{bytes:[0;QUERY_LIMIT],len:0,ranked:[None;INDEX.len()],count:0,page:0,scope:0,matching:0,sort:0,aliases:true,before_clear:None};
   p.refresh();p
  }
  pub(crate) fn query(&self)->&[u8]{&self.bytes[..self.len]}
  pub(crate) fn count(&self)->usize{self.count}
  pub(crate) fn key(&mut self,key:u8){
   match key{
-   0=>{self.bytes.fill(0);self.len=0;},
+   0=>{if self.len>0{self.before_clear=Some((self.bytes,self.len));}self.bytes.fill(0);self.len=0;},
    8|127 if self.len>0=>{self.len-=1;self.bytes[self.len]=0;},
    b if self.len<QUERY_LIMIT&&(b.is_ascii_alphanumeric()||b==b' ')=>{
     self.bytes[self.len]=b.to_ascii_uppercase();self.len+=1;
@@ -65,12 +70,63 @@ impl Palette{
   self.ranked.fill(None);self.count=0;
   for weight in (1..=4).rev(){
    for entry in INDEX{
-    if score(entry,self.query())==weight{
+    let app=entry.category==b"APP";
+    if ((self.scope==1&&!app)||(self.scope==2&&app)){continue;}
+    if score(entry,self.query(),self.matching,self.aliases)==weight{
      self.ranked[self.count]=Some(entry);
      self.count+=1;
     }
    }
   }
+  if self.sort!=0{
+   let asc=self.sort==1;
+   // Stable insertion sort on seven fixed entries, no allocation.
+   for i in 1..self.count{
+    let mut j=i;
+    while j>0{
+     let (Some(a),Some(b))=(self.ranked[j-1],self.ranked[j]) else{break;};
+     if (asc&&a.label<=b.label)||(!asc&&a.label>=b.label){break;}
+     self.ranked.swap(j-1,j);j-=1;
+    }
+   }
+  }
+ }
+ pub(crate) fn refined(&self)->bool{self.scope!=0||self.matching!=0||self.sort!=0||!self.aliases}
+ pub(crate) fn full(&self)->bool{self.len==QUERY_LIMIT}
+ pub(crate) fn label(&self,a:Refine)->&'static [u8]{
+  match a{
+   Refine::Scope=>[b"SCOPE ALL".as_slice(),b"SCOPE APPS",b"SCOPE VIEWS"][self.scope as usize],
+   Refine::Match=>[b"MATCH SMART".as_slice(),b"MATCH PREFIX",b"MATCH EXACT"][self.matching as usize],
+   Refine::Sort=>[b"ORDER BEST".as_slice(),b"ORDER A TO Z",b"ORDER Z TO A"][self.sort as usize],
+   Refine::Alias=>if self.aliases{b"ALIASES ON"}else{b"ALIASES OFF"},
+   Refine::Word=>b"DELETE WORD",Refine::Reset=>b"RESET FILTER",
+   Refine::First=>b"FIRST PAGE",Refine::Last=>b"LAST PAGE",Refine::UndoClear=>b"UNDO CLEAR",
+  }
+ }
+ pub(crate) fn enabled(&self,a:Refine)->bool{
+  match a{Refine::Word=>self.len>0,Refine::Reset=>self.refined(),
+   Refine::First=>self.can_page(false),Refine::Last=>self.can_page(true),
+   Refine::UndoClear=>self.before_clear.is_some(),_=>true}
+ }
+ pub(crate) fn refine(&mut self,a:Refine){
+  if !self.enabled(a){return;}
+  match a{
+   Refine::Scope=>self.scope=(self.scope+1)%3,
+   Refine::Match=>self.matching=(self.matching+1)%3,
+   Refine::Sort=>self.sort=(self.sort+1)%3,
+   Refine::Alias=>self.aliases=!self.aliases,
+   Refine::Word=>{
+    while self.len>0&&self.bytes[self.len-1]==b' '{self.len-=1;}
+    while self.len>0&&self.bytes[self.len-1]!=b' '{self.len-=1;}
+    while self.len>0&&self.bytes[self.len-1]==b' '{self.len-=1;}
+    self.bytes[self.len..].fill(0);
+   },
+   Refine::Reset=>{self.scope=0;self.matching=0;self.sort=0;self.aliases=true;},
+   Refine::First=>{self.page=0;return;},
+   Refine::Last=>{self.page=self.count.div_ceil(PAGE_SIZE).saturating_sub(1);return;},
+   Refine::UndoClear=>{if let Some((bytes,len))=self.before_clear.take(){self.bytes=bytes;self.len=len;}},
+  }
+  self.page=0;self.refresh();
  }
  pub(crate) fn item(&self,slot:usize)->Option<Command>{
   if slot>=PAGE_SIZE{return None;}
@@ -96,5 +152,48 @@ impl Palette{
    display[13]+=self.count.div_ceil(PAGE_SIZE) as u8;
   }
   display
+ }
+}
+
+#[cfg(test)]
+mod refinements {
+ use super::*;
+ fn typed(p:&mut Palette,q:&[u8]){for &b in q{p.key(b);}}
+ #[test]
+ fn scope_and_order_do_not_duplicate_commands(){
+  let mut p=Palette::new();p.refine(Refine::Scope);
+  assert_eq!(p.count(),2);
+  assert_eq!(p.item(0).unwrap().target,Target::Files);
+  p.refine(Refine::Scope);
+  assert_eq!(p.count(),5);
+  p.refine(Refine::Sort);
+  assert_eq!(p.item(0).unwrap().target,Target::Accessibility);
+  p.refine(Refine::Sort);
+  assert_eq!(p.item(0).unwrap().target,Target::Shortcuts);
+  p.refine(Refine::Last);assert!(p.can_page(false));assert!(p.item(1).is_none());
+  p.refine(Refine::First);assert!(!p.can_page(false));
+ }
+ #[test]
+ fn matching_modes_aliases_and_word_delete_keep_scope(){
+  let mut p=Palette::new();typed(&mut p,b"help");
+  assert_eq!(p.single().unwrap().target,Target::Shortcuts);
+  p.refine(Refine::Alias);assert_eq!(p.count(),0);
+  p.refine(Refine::Reset);assert_eq!(p.count(),1);assert_eq!(p.query(),b"HELP");
+  p.key(0);typed(&mut p,b"open file");
+  p.refine(Refine::Match);assert_eq!(p.single().unwrap().target,Target::Files);
+  p.refine(Refine::Match);assert_eq!(p.count(),0);
+  p.refine(Refine::Word);assert_eq!(p.query(),b"OPEN");assert_eq!(p.count(),0);
+  p.refine(Refine::Match);assert_eq!(p.count(),3);
+ }
+ #[test]
+ fn clear_can_be_undone_without_resetting_filters(){
+  let mut p=Palette::new();p.refine(Refine::Scope);
+  typed(&mut p,b"open terminal");p.key(0);
+  assert_eq!(p.count(),2);
+  p.refine(Refine::UndoClear);
+  assert_eq!(p.single().unwrap().target,Target::Terminal);
+  assert!(!p.enabled(Refine::UndoClear));
+  p.key(0);typed(&mut p,b"12345678901234567");assert!(p.full());
+  assert_eq!(p.query(),b"1234567890123456");
  }
 }

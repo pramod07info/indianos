@@ -62,10 +62,11 @@ const LAUNCHER_PANEL: LauncherRect = (20, 225, 340, 183);
 const APPEARANCE_PANEL: LauncherRect = (20, 299, 340, 257);
 const SEARCH_PANEL: LauncherRect = (20, 262, 340, 220);
 const COMMAND_PANEL: LauncherRect = (20, 334, 340, 292);
+const COMMAND_REFINE_PANEL: LauncherRect = (20, 434, 340, 100);
 const COMMAND_ENTRY: LauncherRect = (226, 252, 122, 27);
 #[path="shell_action_index.rs"]
 mod shell_action_index;
-use self::shell_action_index::{Command as IndexedCommand,Palette as ActionPalette,Target as CommandTarget};
+use self::shell_action_index::{Command as IndexedCommand,Palette as ActionPalette,Target as CommandTarget,Refine as CommandRefine};
 const SEARCH_ENTRY: LauncherRect = (226, 214, 122, 27);
 const SETTINGS_ENTRY: LauncherRect = (181, 214, 41, 27);
 const SETTINGS_DOCK: LauncherRect = (412, DOCK_TOP, 110, DOCK_HEIGHT);
@@ -229,7 +230,7 @@ impl ShellTheme{
 #[derive(Clone,Copy)]
 enum LauncherAction{Focus(u8),Appearance,Theme(ShellTheme),Back,Revert,Reset,SearchBack,SearchClear,Settings(SettingsPage),SettingsBack,SettingsClose,
  Setting(u8),ResetAccess,WindowLayout,CenterWindow,ShowTerminal,Help(help::Action),
- CommandSlot(usize),CommandPage(bool),Studio(StudioAction),OpenOrganizer,OrganizerAction(Organize),Session(SessionAction)}
+ CommandSlot(usize),CommandPage(bool), CommandRefine(CommandRefine),Studio(StudioAction),OpenOrganizer,OrganizerAction(Organize),Session(SessionAction)}
 use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert,Reset,SearchBack,SearchClear};
 
 #[path="desktop_appearance_studio.rs"]
@@ -325,7 +326,7 @@ const SETTINGS_DISPLAY: [LauncherChoice;4] = [
  ((32, 104, 316, 32), Focus(2), b"TERMINAL", b""),
 ];
 
-const COMMAND_VIEW:[LauncherChoice;8]=[
+const COMMAND_VIEW:[LauncherChoice;17]=[
  ((32,286,153,26),SearchBack,b"APP SEARCH",b""),
  ((195,286,153,26),SearchClear,b"CLEAR",b""),
  ((32,222,316,28),LauncherAction::CommandSlot(0),b"",b""),
@@ -334,6 +335,15 @@ const COMMAND_VIEW:[LauncherChoice;8]=[
  ((32,126,316,28),LauncherAction::CommandSlot(3),b"",b""),
  ((32,92,153,24),LauncherAction::CommandPage(false),b"PREVIOUS",b""),
  ((195,92,153,24),LauncherAction::CommandPage(true),b"NEXT",b""),
+ ((32,430,153,18),LauncherAction::CommandRefine(CommandRefine::Scope),b"",b""),
+ ((195,430,153,18),LauncherAction::CommandRefine(CommandRefine::Match),b"",b""),
+ ((32,410,153,18),LauncherAction::CommandRefine(CommandRefine::Sort),b"",b""),
+ ((195,410,153,18),LauncherAction::CommandRefine(CommandRefine::Alias),b"",b""),
+ ((32,390,153,18),LauncherAction::CommandRefine(CommandRefine::Word),b"",b""),
+ ((195,390,153,18),LauncherAction::CommandRefine(CommandRefine::Reset),b"",b""),
+ ((32,370,153,18),LauncherAction::CommandRefine(CommandRefine::First),b"",b""),
+ ((195,370,153,18),LauncherAction::CommandRefine(CommandRefine::Last),b"",b""),
+ ((32,350,153,16),LauncherAction::CommandRefine(CommandRefine::UndoClear),b"",b""),
 ];
 
 const SEARCH_CAPACITY:usize=16;
@@ -645,6 +655,7 @@ impl Manager{
    LauncherAction::Help(action)=>self.help_course.enabled(action),
    Setting(code) if code>=ACCESS_TOOLS=>self.access_tools.enabled(code),
    LauncherAction::CommandPage(forward)=>self.command_palette().is_some_and(|p|p.can_page(forward)),
+   LauncherAction::CommandRefine(a)=>self.command_palette().is_some_and(|p|p.enabled(a)),
    OrganizerAction(op)=>self.organizer.enabled(op,&self.frame,self.floating.is_some()),
    _=>true,
   }
@@ -720,6 +731,12 @@ impl Manager{
    LauncherAction::CommandPage(forward)=>{
     if let Some(palette)=self.app_search.as_mut().and_then(|s|s.commands.as_mut()){
      if palette.move_page(forward){self.launcher_focus=None;}
+    }
+   },
+   LauncherAction::CommandRefine(a)=>{
+    if let Some(p)=self.app_search.as_mut().and_then(|s|s.commands.as_mut()){
+     p.refine(a);
+     self.launcher_focus=if p.enabled(a){Some(choice)}else{None};
     }
    },
    Settings(page)=>{self.settings=Some(page);self.launcher_focus=None;},
@@ -989,7 +1006,8 @@ impl Manager{
       None if next.launcher_mode()==1 && launcher_hit(SEARCH_ENTRY,x,y,next.frame.height)=>{
        next.start_app_search();
       },
-      None if next.frame.launcher && launcher_hit(next.launcher_panel(),x,y,next.frame.height)=>{
+      None if next.frame.launcher && (launcher_hit(next.launcher_panel(),x,y,next.frame.height)||
+          (next.command_palette().is_some()&&launcher_hit(COMMAND_REFINE_PANEL,x,y,next.frame.height)))=>{
        next.launcher_focus=None;
        if let Some(slot)=next.launcher_choices().iter()
          .position(|&(rect,action,_,_)|next.launcher_choice_visible(action)&&launcher_hit(rect,x,y,next.frame.height)){
@@ -1228,6 +1246,11 @@ impl Manager{
    r.fill(left,h-bottom,width,rows,line);
    r.fill(left+1,h-bottom+1,width-2,rows-2,shell);
    r.fill(left+6,h-bottom+10,width-12,30,title);
+   if self.command_palette().is_some(){
+    let (x,y,w,rows)=COMMAND_REFINE_PANEL;
+    r.fill(x,h-y,w,rows,line);
+    r.fill(x+1,h-y+1,w-2,rows-1,shell);
+   }
    let mode=self.launcher_mode();
    let heading:&[u8]=match mode{
     2 if self.command_palette().is_some()=>b"COMMAND PALETTE",
@@ -1297,7 +1320,11 @@ impl Manager{
      r.fill(32,h-255,316,27,title);
      let query=palette.query();
      r.text(42,h-249,if query.is_empty(){b"TYPE COMMAND OR KEYWORD"}else{query},ink);
-     if palette.count()==0{r.text(42,h-212,b"NO COMMAND MATCH",ink);}
+     if palette.count()==0{
+      r.text(42,h-212,b"NO COMMAND MATCH",ink);
+      if palette.refined(){r.text(42,h-193,b"CHECK QUERY OR FILTERS",ink);}
+     }
+     if palette.full(){r.text(240,h-249,b"MAX 16",ink);}
     }else{
      let (cx,offset,cw,ch)=COMMAND_ENTRY;
      r.fill(cx,h-offset,cw,ch,button);
@@ -1354,6 +1381,7 @@ impl Manager{
      _=>None,
     };
     let label:&[u8]=if let Some(command)=indexed{command.label}
+    else if let LauncherAction::CommandRefine(a)=action{self.command_palette().map_or(label,|p|p.label(a))}
     else if active{selected}else if !enabled{
      match action{WindowLayout=>b"TILE UNAVAILABLE",CenterWindow=>b"RESTORE BEFORE CENTERING",
       Setting(aids::UNDO_READING)=>b"NO UNDO",
@@ -1363,10 +1391,10 @@ impl Manager{
     r.fill(left,h-bottom,width,rows,if foreground_button{button}else if !enabled{shell}else if aid(aids::SEPARATE_ROWS)&&slot%2==1{unfocused}else{title});
     let label_ink=if foreground_button{white}else{ink};
     // Dedicated swatches, Studio samples, and command categories reserve their own glyph areas.
-    if self.access_tools.large_labels()&&self.studio.is_none()&&indexed.is_none()&&!matches!(action,Theme(_)){
+    if self.access_tools.large_labels()&&self.studio.is_none()&&indexed.is_none()&&!matches!(action,Theme(_)|LauncherAction::CommandRefine(_)){
      desktop_accessibility_extra::label(&mut r,left+10,h-bottom+(rows-21)/2,width-20,label,label_ink);
     }else{
-     r.text(left+10,h-bottom+if rows>=30{9}else{if rows==22{4}else{5}},label,label_ink);
+     r.text(left+10,h-bottom+if rows>=30{9}else{if rows<=18{1}else if rows==22{4}else{5}},label,label_ink);
     }
     if let Some(command)=indexed{
      r.text(left+width-62,h-bottom+5,command.category,ink);
@@ -1382,7 +1410,9 @@ impl Manager{
     if self.launcher_focus==Some(slot){
      // Paired light and dark bands keep focus visible on both light and dark choices.
      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
-     if self.access_tools.outline_focus(){
+     if matches!(action,LauncherAction::CommandRefine(_)){
+      r.fill(left,h-bottom+rows-2,width,2,cue);
+     }else if self.access_tools.outline_focus(){
       let top=h-bottom;
       r.fill(left,top,width,1,cue);
       r.fill(left,top+rows-2,width,2,cue);
@@ -1390,7 +1420,7 @@ impl Manager{
       r.fill(left+1,top+1,1,rows-3,cue);
       r.fill(left+width-2,top+1,2,rows-3,color(16,19,28));
       r.fill(left+width-1,top+1,1,rows-3,cue);
-     }else if self.access_tools.large_labels()&&self.studio.is_none()&&indexed.is_none()&&!matches!(action,Theme(_)){
+     }else if self.access_tools.large_labels()&&self.studio.is_none()&&indexed.is_none()&&!matches!(action,Theme(_)|LauncherAction::CommandRefine(_)){
       r.fill(left,h-bottom+rows-2,width,2,cue);
      }else{
       let band=if self.access&STRONG_FOCUS!=0{5}else{3};

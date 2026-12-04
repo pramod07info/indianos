@@ -185,6 +185,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 42, height - 104, 320
     elif field == "appearance-session":
         x, y, count = 198, height - 281, 144
+    elif field in ("palette-refine-left", "palette-refine-right"):
+        return (42 if field.endswith("left") else 205), height - 429, 144
     elif field in ("search-query", "search-files", "search-terminal"):
         search_y = {"search-query": 168, "search-files": 132, "search-terminal": 95}[field]
         x, y, count = 42, height - search_y, 192
@@ -221,7 +223,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     white_ink = field in ("terminal", "dock-apps", "appearance-light", "appearance-dark",
                           "appearance-pearl", "appearance-aurora", "appearance-prism", "appearance-workgrid")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith("help-") or field in (
+    if field.startswith(("help-", "palette-refine-")) or field in (
             "launcher-title", "appearance-title", "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "settings-title",
             "organizer-title", "organizer-memory"):
@@ -1505,6 +1507,30 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     acknowledged_key(session, "ret", selected)
     verify_text_pixels(shot("help-settings-back"), "settings-title", "SETTINGS")
     acknowledged_key(session, "a", "desktop Settings closed")
+
+    session.drain_serial(0.1)
+    search()
+    click(center, (260, height - 240))
+    click(center, (90, height - 423))
+    apps = shot("scope-apps")
+    verify_text_pixels(apps, "palette-refine-left", "SCOPE APPS")
+    verify_text_pixels(apps, "search-files", "OPEN FILES", (0, -85))
+    click(center, (90, height - 423))
+    views = shot("scope-views")
+    verify_text_pixels(views, "palette-refine-left", "SCOPE VIEWS")
+    verify_text_pixels(views, "search-files", "OPEN SETTINGS", (0, -85))
+    for char in "help":
+        acknowledged_key(session, char, query_ack)
+    click(center, (250, height - 403))  # Disable aliases without erasing query.
+    no_alias = shot("aliases-off")
+    verify_text_pixels(no_alias, "search-query", "HELP", (0, -81))
+    verify_text_pixels(no_alias, "search-files", "NO COMMAND MATCH", (0, -80))
+    click(center, (250, height - 383))  # Reset refinements without erasing query.
+    verify_text_pixels(shot("refinements-reset"), "search-files", "SHORTCUTS", (0, -85))
+    click(center, (250, height - 273))  # Clear query, then undo.
+    click(center, (90, height - 343))
+    verify_text_pixels(shot("query-clear-undo"), "search-query", "HELP", (0, -81))
+    click(center, (60, height - 24))  # Close via the Apps dock without forwarding a key.
 
 
 def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
