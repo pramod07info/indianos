@@ -1,6 +1,6 @@
 //! Text fields for the existing PID2-owned client surface.
 //! These fields avoid the note, directory summary and lease evidence rows.
-use crate::files_browser::{Browser, Entry, Order, Scope, reader::{JumpUnit, MatchRule, Reader, Mode, PAGE_ROWS, compare::{Filter, Format, Kind}}};
+use crate::files_browser::{Browser, Entry, Order, Scope, reader::{JumpUnit, MatchRule, Reader, Mode, PAGE_ROWS, compare::{Filter, Format, Kind}, inspect::{classify, Class, Order as InspectOrder, Scope as InspectScope}}};
 
 const WIDTH: usize = 22;
 pub const FIELD_ROWS: [u16; 7] = [2, 16, 30, 44, 58, 72, 86];
@@ -62,10 +62,13 @@ pub fn fields(browser: &Browser, filtering: bool, preview: &[u8]) -> [Field; FIE
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Details, Help, HelpKeys, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore }
+pub enum Page { Listing, Details, Help, HelpKeys, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
-        matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare()
+        matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
+    }
+    pub fn is_reader_inspect(self) -> bool {
+        matches!(self, Self::ReaderInspect | Self::ReaderInspectDetail | Self::ReaderInspectFilter | Self::ReaderInspectHelp)
     }
     pub fn is_reader_compare(self) -> bool {
         matches!(self, Self::ReaderCompare | Self::ReaderCompareInfo | Self::ReaderCompareHelp | Self::ReaderCompareMore)
@@ -131,12 +134,13 @@ pub mod extra_fields {
 pub fn reader_fields(reader: &Reader, page: Page, entry: Option<Entry>, status: &[u8])
     -> [Field; FIELD_ROWS.len()] {
     let mut rows = [Field::new(); FIELD_ROWS.len()];
+    if page.is_reader_inspect() { return inspector_fields(reader, page, status); }
     if page.is_reader_compare() { return comparison_fields(reader, page, status); }
     if page.is_reader_tool() { return tool_fields(reader, page, status); }
     if matches!(page, Page::ReaderHelp | Page::ReaderMore) {
         let labels: [&[u8]; 7] = if page == Page::ReaderHelp {
             [b"READER HELP 1/2", b"UP DOWN SELECT ROW", b"N NEXT P PREV PAGE", b"G FIRST E LAST",
-             b"X TEXT OR HEX", b"I INFO R RELOAD", b"H MORE  TAB BACK"]
+             b"X HEX S INSPECTOR", b"I INFO R RELOAD", b"H MORE  TAB BACK"]
         } else {
             [b"READER HELP 2/2", b"F FIND C CLEAR QUERY", b"J NEXT K PREV MATCH",
              b"B MARK M JUMP U CLEAR", b"Y/Z TRAIL T COMPARE", b"L JUMP W FIND D RANGE",
@@ -373,5 +377,94 @@ fn comparison_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIEL
         rows[5].number(total);
     } else if reader.clipped() || model.baseline_clipped() { rows[5].push(b"FIRST 128 ONLY"); }
     rows[6].push(b"H KEYS I INFO TAB BACK");
+    rows
+}
+
+fn class_name(class: Class) -> &'static [u8] {
+    match class {
+        Class::All => b"ALL", Class::Letter => b"LETTER", Class::Digit => b"DIGIT",
+        Class::Whitespace => b"SPACE", Class::Punctuation => b"PUNCT", Class::Binary => b"BINARY",
+    }
+}
+fn write_span(row: &mut Field, start: usize, len: usize) {
+    row.push(b"SPAN ");
+    if len == 0 { row.push(b"EMPTY"); return; }
+    row.number(start);
+    row.push(b" TO ");
+    row.number(start + len - 1);
+}
+
+fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS.len()] {
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    let model = &reader.inspector;
+    let (bytes, start) = reader.inspection();
+    if matches!(page, Page::ReaderInspectFilter | Page::ReaderInspectHelp) {
+        let labels: [&[u8]; 7] = if page == Page::ReaderInspectFilter {
+            [b"BYTE CLASS FILTER", b"A ALL L LETTERS", b"D DIGITS W WHITESPACE",
+             b"P PUNCTUATION B BINARY", b"ACTIVE ", b"", b"TAB BACK"]
+        } else {
+            [b"INSPECTOR KEYS", b"S FULL Y PAGE R RANGE", b"O SORT F FILTER",
+             b"UP DOWN N/P PAGE", b"G FIRST E LAST", b"I BYTE DETAIL", b"TAB BACK"]
+        };
+        for (row, label) in rows.iter_mut().zip(labels) { row.push(label); }
+        if page == Page::ReaderInspectFilter {
+            rows[4].push(class_name(model.class));
+            write_span(&mut rows[5], start, bytes.len());
+        }
+        return rows;
+    }
+    if page == Page::ReaderInspectDetail {
+        rows[0].push(b"BYTE DETAIL");
+        if let Some(bucket) = model.selected(bytes) {
+            rows[1].push(b"BYTE ");
+            put_hex(&mut rows[1], bucket.value);
+            rows[1].push(b" CHAR ");
+            if bucket.value == b' ' { rows[1].push(b"SPACE"); }
+            else if bucket.value.is_ascii_graphic() { rows[1].push(&[bucket.value]); }
+            else { rows[1].push(b"NONE"); }
+            rows[2].push(b"COUNT ");
+            rows[2].number(usize::from(bucket.count));
+            rows[2].push(b" PCT ");
+            rows[2].number(usize::from(bucket.count) * 100 / bytes.len());
+            rows[3].push(b"CLASS ");
+            rows[3].push(class_name(classify(bucket.value)));
+            rows[4].push(b"FIRST ");
+            rows[4].number(start + model.occurrence(bytes, false).unwrap_or(0));
+            rows[4].push(b" LAST ");
+            rows[4].number(start + model.occurrence(bytes, true).unwrap_or(0));
+        } else { rows[1].push(b"NO MATCHING BYTE"); }
+        rows[5].push(if status == b" " { b"G FIRST L LAST TAB" } else { status });
+        write_span(&mut rows[6], start, bytes.len());
+        return rows;
+    }
+    rows[0].push(b"BYTE INSPECTOR");
+    rows[1].push(match model.scope { InspectScope::Snapshot => b"SNAP ", InspectScope::Page => b"PAGE ", InspectScope::Range => b"RANGE " });
+    rows[1].push(match model.order {
+        InspectOrder::Frequency => b"FREQ ", InspectOrder::Ascending => b"ASC ", InspectOrder::Descending => b"DESC ",
+    });
+    rows[1].push(class_name(model.class));
+    let (data, _, count) = model.page(bytes);
+    if count == 0 {
+        rows[2].push(if bytes.is_empty() { b"EMPTY INSPECTION" } else { b"NO BYTES IN CLASS" });
+    }
+    for (i, entry) in data.iter().enumerate() {
+        let Some(bucket) = entry else { continue; };
+        let row = &mut rows[i + 2];
+        row.push(if bucket.value == model.selected { b"> " } else { b"  " });
+        put_hex(row, bucket.value);
+        row.push(b" X");
+        row.number(usize::from(bucket.count));
+    }
+    if status != b" " { rows[5].push(status); } else {
+        rows[5].push(b"UNIQUE ");
+        rows[5].number(count);
+        if let Some(top) = model.most_frequent(bytes) {
+            rows[5].push(b" TOP ");
+            put_hex(&mut rows[5], top.value);
+            rows[5].push(b" X");
+            rows[5].number(usize::from(top.count));
+        }
+    }
+    rows[6].push(b"I DETAIL H KEYS TAB");
     rows
 }

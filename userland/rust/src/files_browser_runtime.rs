@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, Entry, Scope, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, Page, FIELD_ROWS, FIELD_WIDTH, FIELD_X},
+    files_browser::{Browser, Entry, Scope, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, Page, FIELD_ROWS, FIELD_WIDTH, FIELD_X},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -138,6 +138,7 @@ impl Pane {
             return;
         }
         if key == b'v' { *self = Self::new(); return; }
+        if self.page.is_reader_inspect() { self.inspector_key(key); return; }
         if self.page.is_reader_compare() { self.comparison_key(key); return; }
         if self.page.is_reader_tool() { self.reader_tool_key(key); return; }
         if self.page != Page::Reader {
@@ -184,6 +185,10 @@ impl Pane {
             b'l' => { self.reader.choose_jump(JumpUnit::Byte); self.page = Page::ReaderJump; }
             b'w' => self.page = Page::ReaderSearch,
             b'd' => self.page = Page::ReaderRange,
+            b's' => {
+                self.reader.with_inspector(|model, bytes| model.reconcile(bytes));
+                self.page = Page::ReaderInspect;
+            }
             b't' => {
                 self.reader.with_comparison(|model, bytes, _| model.reconcile(bytes));
                 self.page = Page::ReaderCompare;
@@ -195,6 +200,51 @@ impl Pane {
             b'i' => self.page = Page::ReaderInfo,
             b'h' => self.page = Page::ReaderHelp,
             _ => {}
+        }
+    }
+
+    fn inspector_key(&mut self, key: u8) {
+        self.preview_len = 0;
+        if key == b'\t' {
+            self.page = if self.page == Page::ReaderInspect { Page::Reader } else { Page::ReaderInspect };
+            return;
+        }
+        if self.page == Page::ReaderInspectDetail {
+            if matches!(key, b'g' | b'l') {
+                if self.reader.jump_occurrence(key == b'l') {
+                    self.page = Page::Reader;
+                    self.set_preview(b"OCCURRENCE SELECTED");
+                } else { self.set_preview(b"NO MATCHING BYTE"); }
+            }
+            return;
+        }
+        if self.page == Page::ReaderInspectFilter {
+            let class = match key {
+                b'a' => Class::All, b'l' => Class::Letter, b'd' => Class::Digit,
+                b'w' => Class::Whitespace, b'p' => Class::Punctuation, b'b' => Class::Binary,
+                _ => return,
+            };
+            self.reader.with_inspector(|model, bytes| { model.class = class; model.reconcile(bytes); });
+            return;
+        }
+        if self.page != Page::ReaderInspect { return; }
+        match key {
+            b'f' => self.page = Page::ReaderInspectFilter,
+            b'i' => self.page = Page::ReaderInspectDetail,
+            b'h' => self.page = Page::ReaderInspectHelp,
+            b's' | b'y' | b'r' => {
+                let scope = match key { b's' => InspectScope::Snapshot, b'y' => InspectScope::Page, _ => InspectScope::Range };
+                if !self.reader.set_inspection_scope(scope) { self.set_preview(b"SET RANGE ENDPOINTS"); }
+            }
+            _ => self.reader.with_inspector(|model, bytes| match key {
+                b'o' => model.advance_order(),
+                0x10 => model.move_by(bytes, -1),
+                0x0e => model.move_by(bytes, 1),
+                b'n' => model.move_by(bytes, PAGE_ROWS as i32),
+                b'p' => model.move_by(bytes, -(PAGE_ROWS as i32)),
+                b'g' | b'e' => model.edge(bytes, key == b'e'),
+                _ => {}
+            }),
         }
     }
 

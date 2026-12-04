@@ -1,6 +1,8 @@
 //! Bounded, session-only reader over a snapshot acquired by the existing Files service.
 #[path = "files_reader_compare.rs"]
 pub mod compare;
+#[path = "files_reader_inspect.rs"]
+pub mod inspect;
 pub const LIMIT: usize = 128;
 pub const SEARCH_LIMIT: usize = 12;
 pub const TEXT_WIDTH: usize = 20;
@@ -75,13 +77,14 @@ pub struct Reader {
     mark: Option<usize>,
     pub tools: Tools,
     pub comparison: compare::Compare,
+    pub inspector: inspect::Inspector,
 }
 
 impl Reader {
     pub const fn new() -> Self {
         Self { bytes: [0; LIMIT], len: 0, clipped: false, text: true, mode: Mode::Text,
             current: 0, query: [0; SEARCH_LIMIT], query_len: 0, editing: false,
-            hit: None, mode_anchor: None, mark: None, tools: Tools::new(), comparison: compare::Compare::new() }
+            hit: None, mode_anchor: None, mark: None, tools: Tools::new(), comparison: compare::Compare::new(), inspector: inspect::Inspector::new() }
     }
 
     pub fn load(&mut self, input: &[u8], reload: bool) {
@@ -218,12 +221,46 @@ impl Reader {
     pub fn set_page_scope(&mut self, use_page: bool) {
         self.hit = None;
         if !use_page { self.tools.page_scope = None; return; }
+        self.tools.page_scope = Some(self.visible_page_span());
+    }
+    fn visible_page_span(&self) -> Span {
         let (rows, count) = self.spans();
         let start = self.current / PAGE_ROWS * PAGE_ROWS;
-        self.tools.page_scope = if count == 0 { Some(Span::default()) } else {
-            Some(Span { start: rows[start].start, end: rows[(start + PAGE_ROWS).min(count) - 1].end })
-        };
+        if count == 0 { Span::default() } else {
+            Span { start: rows[start].start, end: rows[(start + PAGE_ROWS).min(count) - 1].end }
+        }
     }
+    fn inspection_range(&self) -> core::ops::Range<usize> {
+        match self.inspector.scope {
+            inspect::Scope::Snapshot => 0..self.len,
+            inspect::Scope::Page => self.visible_page_span().range(),
+            inspect::Scope::Range => {
+                let (Some(a), Some(b)) = (self.tools.anchor, self.tools.end) else { return 0..0; };
+                a.min(b)..a.max(b) + 1
+            }
+        }
+    }
+    pub fn inspection(&self) -> (&[u8], usize) {
+        let range = self.inspection_range();
+        (&self.bytes[range.clone()], range.start)
+    }
+    pub fn with_inspector<T>(&mut self, f: impl FnOnce(&mut inspect::Inspector, &[u8]) -> T) -> T {
+        let range = self.inspection_range();
+        f(&mut self.inspector, &self.bytes[range])
+    }
+    pub fn set_inspection_scope(&mut self, scope: inspect::Scope) -> bool {
+        if scope == inspect::Scope::Range && self.selected_range().is_empty() { return false; }
+        self.inspector.scope = scope;
+        self.with_inspector(|model, bytes| model.reconcile(bytes));
+        true
+    }
+    pub fn jump_occurrence(&mut self, last: bool) -> bool {
+        let (bytes, start) = self.inspection();
+        let Some(local) = self.inspector.occurrence(bytes, last) else { return false; };
+        self.go_to(local + start);
+        true
+    }
+
     pub fn change_rule(&mut self, rule: MatchRule) {
         self.tools.rule = rule;
         self.hit = None;
