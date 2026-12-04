@@ -1185,7 +1185,11 @@ impl Manager{
    let heading:&[u8]=match self.studio.map(|s|s.page){
     Some(StudioPage::Compare)=>b"THEME STUDIO",Some(StudioPage::Style)=>b"STYLE STUDIO",None=>heading,
    };
-   let heading:&[u8]=if self.session.is_some(){b"SESSION CONTROLS"}else{heading};
+   let heading:&[u8]=match self.session{
+    Some(SessionPage::Guide)=>b"SESSION POWER GUIDE",
+    Some(SessionPage::Topic(topic))=>topic.heading(),
+    Some(_)=>b"SESSION CONTROLS",None=>heading,
+   };
    r.text(36,h-bottom+18,heading,ink);
    if let Some(page)=self.session{
     if let Some(action)=page.selected_power(){
@@ -1195,12 +1199,16 @@ impl Manager{
       SessionPage::Confirm(_)=>b"Y OR ARM ACTION",
       SessionPage::Armed(_)=>b"P TO CONFIRM",
       SessionPage::Approved(_)=>b"APPROVAL SENT",
-      SessionPage::Menu=>b"",
+      SessionPage::Menu|SessionPage::Guide|SessionPage::Topic(_)=>b"",
      };
      r.text(42,h-214,message,ink);
      let effect:&[u8]=if action==session_panel::Power::End{b"APPS WILL CLOSE"}
       else{b"FIRMWARE MUST BE READY"};
      r.text(42,h-194,effect,ink);
+    }else if let SessionPage::Topic(topic)=page{
+     for (i,note) in topic.notes().iter().enumerate(){r.text(42,h-252+i as i32*20,note,ink);}
+    }else if page==SessionPage::Guide{
+     r.text(42,h-252,b"GUIDE ONLY  NO ACTION",ink);
     }else{
      let app:&[u8]=if self.front()==1{b"FILES ACTIVE"}else{b"TERMINAL ACTIVE"};
      r.text(42,h-252,app,ink);
