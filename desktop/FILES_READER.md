@@ -41,3 +41,23 @@ to reading between steps. Range Info shows inclusive bytes, ASCII
 printable bytes, line breaks, and the first/last byte in hex. X swaps
 the recorded endpoints. G/L jump to the marked start/end, and C clears
 the selection. History, page scope and ranges reset on snapshot reload.
+
+## Compare two snapshots
+
+T opens Snapshot Compare. B explicitly saves the current snapshot as a
+baseline; X replaces it and U clears it. Tab returns to Reader. A reload
+of the same entry keeps your baseline, filter, format and nearest selected
+offset. Closing or reopening the Reader, or a service refresh that
+invalidates the pane, drops the baseline.
+
+D shows every difference, C changes, A additions, R removals, E identical
+bytes and S all aligned bytes. Comparison aligns by byte offset, not text
+lines; inserting a byte can shift many later comparisons. C/A/R/E in each
+row explains the category. F cycles paired hex, before hex, after hex,
+XOR hex (when both bytes exist), and paired printable characters.
+
+Up/Down move one result, N/P move a page, G/L go to list edges, and J/K
+go to the next/previous contiguous difference region in the selected
+filter. O jumps back to a selected offset only if it still has a byte
+in the current snapshot. I shows old/new lengths and category totals and
+flags when either snapshot is clipped. H opens comparison shortcuts.

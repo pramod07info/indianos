@@ -241,3 +241,61 @@ fn reader_search_policy_filters_by_boundary_case_and_actual_page_bytes() {
     r.set_page_scope(false);
     assert_eq!(r.matches(), 3);
 }
+
+#[test]
+fn reader_comparison_groups_real_changes_and_reports_each_kind() {
+    use crate::files_browser::reader::compare::{Compare, Filter, Format, Kind, Totals};
+    let mut c = Compare::new();
+    assert!(c.capture(b"abcdefghi", false, false));
+    assert!(!c.capture(b"wrong", false, false));
+    let current = b"aXcdYZghI!";
+    assert_eq!(c.totals(current), Totals { changed: 4, added: 1, removed: 0, equal: 5 });
+    c.set_filter(Filter::Differences, current);
+    assert_eq!(c.selected_offset(current), Some(1));
+    assert!(c.region(current, false));
+    assert_eq!(c.selected_offset(current), Some(4));
+    assert!(c.region(current, false));
+    assert_eq!(c.selected_offset(current), Some(8));
+    assert!(!c.region(current, false));
+    assert!(c.region(current, true));
+    assert_eq!(c.selected_offset(current), Some(4));
+    c.set_filter(Filter::Added, current);
+    let added = c.page(current).0[0].unwrap();
+    assert_eq!((added.offset, added.kind, added.before, added.after), (9, Kind::Added, None, Some(b'!')));
+    c.set_filter(Filter::Removed, b"abcd");
+    assert_eq!(c.page(b"abcd").2, 5);
+    c.edge(b"abcd", false);
+    assert_eq!(c.selected_offset(b"abcd"), Some(4));
+    c.move_by(b"abcd", 3);
+    assert_eq!(c.selected_offset(b"abcd"), Some(7));
+    c.advance_format();
+    assert_eq!(c.format, Format::Before);
+    c.set_filter(Filter::Equal, b"abcd");
+    c.edge(b"abcd", true);
+    assert_eq!(c.selected_offset(b"abcd"), Some(3));
+    assert!(!c.region(b"abcd", true));
+    assert!(c.capture(b"wxyz", true, true));
+    assert!(c.baseline_clipped());
+    assert!(c.clear());
+    assert_eq!(c.baseline_len(), None);
+    assert_eq!(c.selected_offset(b"abcd"), None);
+}
+
+#[test]
+fn comparison_baseline_is_retained_only_on_reload_and_only_current_bytes_are_jumpable() {
+    use crate::files_browser::reader::{compare::Filter, Reader};
+    let mut r = Reader::new();
+    r.load(b"abc", false);
+    assert!(r.with_comparison(|c, current, clipped| c.capture(current, clipped, false)));
+    r.load(b"aZ", true);
+    assert_eq!(r.comparison.baseline_len(), Some(3));
+    assert_eq!(r.comparison.totals(r.bytes()).changed, 1);
+    assert_eq!(r.comparison.totals(r.bytes()).removed, 1);
+    r.with_comparison(|c, current, _| c.set_filter(Filter::Removed, current));
+    assert!(!r.comparison_jump());
+    r.with_comparison(|c, current, _| c.set_filter(Filter::Changed, current));
+    assert!(r.comparison_jump());
+    assert_eq!(r.location(), 1);
+    r.load(b"different file", false);
+    assert_eq!(r.comparison.baseline_len(), None);
+}
