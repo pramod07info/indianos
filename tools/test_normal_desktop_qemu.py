@@ -170,6 +170,10 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 42, height - 168, 228
     elif field == "settings-title":
         x, y, count = 36, height - 281, 252
+    elif field.startswith("help-tour-"):
+        offset = {"help-tour-title": 250, "help-tour-detail": 212,
+                  "help-tour-progress": 64}[field]
+        x, y, count = 42, height - offset, 300
     elif field.startswith("help-"):
         offset, count = {"help-feedback": (245, 300), "help-front": (205, 264),
                          "help-terminal": (185, 264), "help-window-layout": (165, 264),
@@ -1738,6 +1742,32 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((115, height - 91))
     click((115, height - 163))  # Shortcut help.
     verify_text_pixels(shot("shortcuts"), "settings-title", "SHORTCUTS")
+    click((115, height - 216))  # Getting Started is the existing entry.
+    click((249, height - 81))   # Open Desktop Tour.
+    move_pointer(session, pointer, center)
+    pointer = center
+    tour = shot("tour-start")
+    verify_text_pixels(tour, "settings-title", "DESKTOP TOUR")
+    verify_text_pixels(tour, "help-tour-title", "APPLICATION LAUNCHER")
+    click((110, height - 150))  # Mark the lesson read.
+    click((269, height - 150))  # Advance to next unread lesson.
+    click((105, height - 115))  # Open details.
+    move_pointer(session, pointer, center)
+    pointer = center
+    tour = shot("tour-search-details")
+    verify_text_pixels(tour, "help-tour-title", "APP SEARCH")
+    verify_text_pixels(tour, "help-tour-detail", "TYPE FILE OR TERMINAL")
+    click((112, height - 86))  # Back to Getting Started.
+    click((249, height - 81))
+    move_pointer(session, pointer, center)
+    pointer = center
+    verify_text_pixels(shot("tour-resumed"), "help-tour-title", "APP SEARCH")
+    click((269, height - 86))  # Explicit reset.
+    move_pointer(session, pointer, center)
+    pointer = center
+    verify_text_pixels(shot("tour-reset"), "help-tour-title", "APPLICATION LAUNCHER")
+    click((112, height - 86))
+    click((110, height - 81))  # Return to shortcuts.
     click((115, height - 180))  # Open the input practice topic.
     practice = shot("help-practice")
     verify_text_pixels(practice, "settings-title", "INPUT PRACTICE")
