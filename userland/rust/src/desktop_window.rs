@@ -547,6 +547,8 @@ impl Manager{
    tiled:self.floating.is_some(),pointer:(self.frame.pointer_x,self.frame.pointer_y),primary:self.down,
    large_pointer:self.access&WIDE_POINTER!=0||self.access_tools.extra_size()>0,mono_pointer:self.access&MONO_POINTER!=0,
    contrast:self.access&HIGH_CONTRAST!=0,
+   aids:self.access_tools.count() as u16,large_labels:self.access_tools.large_labels(),
+   focus_outline:self.access_tools.outline_focus(),cool_focus:self.access_tools.cool(),
    palette:match self.studio.map_or(self.theme,|s|s.shown_theme(self.theme)){
     CrystalLight=>b"CRYSTAL LIGHT",CrystalDark=>b"CRYSTAL DARK",MinimalPearl=>b"MINIMAL PEARL",
     AuroraNature=>b"AURORA NATURE",PrismNight=>b"PRISM NIGHT",WorkgridFocus=>b"WORKGRID FOCUS",
