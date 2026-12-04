@@ -1059,8 +1059,12 @@ impl Manager{
   let rgb=|(r,g,b)|color(r,g,b);
   let [shell,dock,title,unfocused,line,shadow,ink,button,highlight]=
    [shell,dock,title,unfocused,line,shadow,ink,button,highlight].map(rgb);
-  let bg=if self.access&FLAT_WALLPAPER!=0{rgb(top)}
-  else{color(blend(top.0,bottom.0),blend(top.1,bottom.1),blend(top.2,bottom.2))};
+  use self::desktop_accessibility_extra as aids;
+  let aid=|flag|self.access_tools.reading_on(flag);
+  let reduce=|value|if aid(aids::BACKDROP){value*2/3}else{value};
+  let (red,green,blue)=if self.access&FLAT_WALLPAPER!=0{top}
+   else{(blend(top.0,bottom.0),blend(top.1,bottom.1),blend(top.2,bottom.2))};
+  let bg=color(reduce(red),reduce(green),reduce(blue));
   let light=color(247,250,255);let dark=color(31,50,73);let panel=color(228,236,251);
   let white=color(255,255,255);let accent=if self.access&HIGH_CONTRAST!=0{color(247,159,60)}else{rgb(style.accent())};
   pixels.fill(bg);
@@ -1068,15 +1072,21 @@ impl Manager{
   let current_status=self.status_snapshot();
   {
    let mut r=SceneRow{y:i32::from(y),pixels};
-   r.fill(0,0,i32::from(width),48,shell);r.fill(0,47,i32::from(width),1,line);
-   r.text(20,18,b"INDIANOS DESKTOP",ink);
+   let top_fill=if aid(aids::TOP_BAR){color(10,12,18)}else{shell};
+   let top_ink=if aid(aids::TOP_BAR){white}else{ink};
+   r.fill(0,0,i32::from(width),48,top_fill);r.fill(0,47,i32::from(width),1,line);
+   r.text(20,18,b"INDIANOS DESKTOP",top_ink);
    let (resolution,length)=resolution_label(width,height);
-   r.text((i32::from(width)-12*length as i32)/2,18,&resolution[..length],ink);
+   r.text((i32::from(width)-12*length as i32)/2,18,&resolution[..length],top_ink);
    let status=self.status_tray.readout(current_status);
    let bar_x=i32::from(width)-desktop_status_tray::BAR_READOUT_WIDTH;
-   if self.status_tray.is_open(){r.fill(bar_x-4,9,199,32,title);}
-   r.text(bar_x,18,status.bytes(),ink);
+   if self.status_tray.is_open(){r.fill(bar_x-4,9,199,32,if aid(aids::TOP_BAR){color(25,36,50)}else{title});}
+   r.text(bar_x,18,status.bytes(),top_ink);
    r.fill(0,h-42,i32::from(width),42,dock);r.fill(0,h-42,i32::from(width),1,line);
+   if aid(aids::DOCK_DIVIDER){
+    r.fill(0,h-42,i32::from(width),2,color(16,19,28));
+    r.fill(0,h-40,i32::from(width),2,white);
+   }
    let (apps_x,apps_width)=DOCK_LAUNCHER;
    r.fill(apps_x,h-DOCK_TOP,apps_width,DOCK_HEIGHT,button);
    if self.frame.launcher{r.fill(apps_x,h-11,apps_width,2,highlight);}
@@ -1105,6 +1115,11 @@ impl Manager{
     r.text(x+9,h-29,if minimized{b"2 RESTORE"}else{label},
            if focused{white}else{ink});
    }
+   if aid(aids::DOCK_KEYS){
+    for (x,w) in [(apps_x,apps_width),(sx,sw),(ox,ow),(more_x,more_w), (DOCK_APPS[0].0,DOCK_APPS[0].1),(DOCK_APPS[1].0,DOCK_APPS[1].1)]{
+     r.fill(x,h-DOCK_TOP,w,1,white);r.fill(x,h-DOCK_TOP+DOCK_HEIGHT-1,w,1,color(16,19,28));
+    }
+   }
   }
   let front=usize::from(self.frame.front-1);
   for slot in [1-front,front]{
@@ -1113,7 +1128,11 @@ impl Manager{
    {
     let mut r=SceneRow{y:i32::from(y),pixels};
     r.fill(x,wy,ww,wh,light);
-    r.fill(x,wy,ww,35,if slot==front{title}else{unfocused});
+    let top_fill=if aid(aids::TITLE_CONTRAST){
+     if slot==front{color(21,37,62)}else{color(52,53,58)}
+    }else if slot==front{title}else{unfocused};
+    let window_ink=if aid(aids::TITLE_CONTRAST){white}else{ink};
+    r.fill(x,wy,ww,35,top_fill);
     r.fill(x,wy,ww,2,highlight);r.fill(x,wy+34,ww,1,line);
     // Keep depth cues inside the window bounds; client occlusion is unchanged.
     r.fill(x,wy+wh-2,ww,2,shadow);
@@ -1123,16 +1142,29 @@ impl Manager{
      r.fill(x,wy+5,4,30,color(16,19,28));
      r.fill(x+1,wy+6,2,27,color(105,216,255));
     }
-    let action_fill=if slot==front{button}else{line};
-    let action_ink=if slot==front{white}else{ink};
+    let control_edge=aid(aids::CONTROL_BORDERS);
+    let action_fill=if control_edge{color(12,16,22)}else if slot==front{button}else{line};
+    let action_ink=if control_edge||slot==front{white}else{ink};
     if slot==1{
      let (left,top)=title_action(w,TITLE_ACTION_RIGHT);
      r.fill(left,top,TITLE_ACTION_SIZE,TITLE_ACTION_SIZE,action_fill);
+     if control_edge{
+      r.fill(left,top,TITLE_ACTION_SIZE,1,white);
+      r.fill(left,top+TITLE_ACTION_SIZE-1,TITLE_ACTION_SIZE,1,white);
+      r.fill(left,top,1,TITLE_ACTION_SIZE,white);
+      r.fill(left+TITLE_ACTION_SIZE-1,top,1,TITLE_ACTION_SIZE,white);
+     }
      r.fill(left+5,top+8,8,2,action_ink);
     }
     if self.tile_action_available(w){
      let (left,top)=title_action(w,tile_action_right(slot));
      r.fill(left,top,TITLE_ACTION_SIZE,TITLE_ACTION_SIZE,action_fill);
+     if control_edge{
+      r.fill(left,top,TITLE_ACTION_SIZE,1,white);
+      r.fill(left,top+TITLE_ACTION_SIZE-1,TITLE_ACTION_SIZE,1,white);
+      r.fill(left,top,1,TITLE_ACTION_SIZE,white);
+      r.fill(left+TITLE_ACTION_SIZE-1,top,1,TITLE_ACTION_SIZE,white);
+     }
      if self.floating.is_some(){
       // Overlapping window glyph restores the previous floating layout.
       r.fill(left+7,top+4,8,2,action_ink);
@@ -1148,9 +1180,17 @@ impl Manager{
       for dx in [3,8,13]{r.fill(left+dx,top+7,2,4,action_ink);}
      }
     }
-    r.text(x+18,wy+11,if slot==0{b"FILES"}else{b"TERMINAL"},ink);
+    let window_title:&[u8]=if slot==0{b"FILES"}else{b"TERMINAL"};
+    r.text(x+18,wy+11,window_title,window_ink);
+    if aid(aids::TITLE_WEIGHT){r.text(x+19,wy+11,window_title,window_ink);}
+    if aid(aids::FRAME_DIVIDER){
+     r.fill(x,wy+35,2,wh-35,color(16,19,28));
+     r.fill(x+ww-2,wy+35,2,wh-35,color(16,19,28));
+     r.fill(x,wy+wh-2,ww,2,color(16,19,28));
+    }
     if slot==0{
-     r.fill(x+10,wy+48,ww-20,32,panel);r.text(x+18,wy+57,b"HOME / FILES",dark);
+     r.fill(x+10,wy+48,ww-20,32,if aid(aids::FILES_PATH){color(12,22,35)}else{panel});
+     r.text(x+18,wy+57,b"HOME / FILES",if aid(aids::FILES_PATH){white}else{dark});
      // PID2 supplies the real directory, note and lock state below the header.
      // Keep the canvas clear so placeholder labels cannot overlap its glyphs.
     }else{
@@ -1251,10 +1291,15 @@ impl Manager{
    }
    if self.appearance_entry_theme.is_none(){
     match self.settings{
+     Some(SettingsPage::Accessibility) if self.access_tools.reading_home()=>{
+      let count=self.access_tools.reading_count();
+      let caption=[b'O',b'N',b' ',b'0'+count/10,b'0'+count%10];
+      r.text(214,h-63,&caption,ink);
+     },
      Some(SettingsPage::Accessibility) if self.access_tools.tools_page()=>{
       let count=self.access_tools.count() as u8;
       let caption=[b'A',b'I',b'D',b'S',b' ',b'O',b'N',b' ',b'0'+count/10,b'0'+count%10];
-      r.text(42,h-132,&caption,ink);
+      r.text(42,h-65,&caption,ink);
      },
      Some(SettingsPage::Accessibility) if self.access_tools.pointer_page()=>{
       self.access_tools.preview(&mut r,321,h-bottom+25,color(16,19,28),white,accent);
@@ -1292,10 +1337,11 @@ impl Manager{
     let label:&[u8]=if let Some(command)=indexed{command.label}
     else if active{selected}else if !enabled{
      match action{WindowLayout=>b"TILE UNAVAILABLE",CenterWindow=>b"RESTORE BEFORE CENTERING",
+      Setting(aids::UNDO_READING)=>b"NO UNDO",
       Setting(code) if code>=ACCESS_TOOLS=>b"NO PRESET TO UNDO",_=>label}
     }else{label};
     let foreground_button=active||matches!(action,Setting(ACCESS_TOOLS));
-    r.fill(left,h-bottom,width,rows,if foreground_button{button}else if !enabled{shell}else{title});
+    r.fill(left,h-bottom,width,rows,if foreground_button{button}else if !enabled{shell}else if aid(aids::SEPARATE_ROWS)&&slot%2==1{unfocused}else{title});
     let label_ink=if foreground_button{white}else{ink};
     // Dedicated swatches, Studio samples, and command categories reserve their own glyph areas.
     if self.access_tools.large_labels()&&self.studio.is_none()&&indexed.is_none()&&!matches!(action,Theme(_)){

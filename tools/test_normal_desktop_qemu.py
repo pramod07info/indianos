@@ -1704,6 +1704,27 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     # Access Tools preserve the same live compositor and pointer hotspot.
     click((275, height - 274))
     verify_text_pixels(shot("access-tools"), "settings-title", "ACCESS TOOLS")
+    click((110, height - 124))  # Reading Aids on Access Tools.
+    verify_text_pixels(shot("reading-aids"), "settings-title", "READING AIDS")
+    click((110, height - 242))
+    verify_text_pixels(shot("desktop-readability"), "settings-title", "DESKTOP READABILITY")
+    click((110, height - 211))  # Contrast only for the top bar.
+    if color_at(shot("reading-top-contrast"), width - 6, 4) != bytes((10, 12, 18)):
+        raise AssertionError("Reading aids did not change the real top-bar color")
+    click((110, height - 55))   # Back to Reading Aids.
+    click((272, height - 87))   # Undo just the reading aid.
+    if color_at(shot("reading-undo"), width - 6, 4) != bytes((247, 249, 255)):
+        raise AssertionError("Reading undo did not restore the previous exact top color")
+    click((110, height - 213))  # Window Elements.
+    verify_text_pixels(shot("window-readability"), "settings-title", "WINDOW READABILITY")
+    click((110, height - 116))  # Files breadcrumb contrast.
+    if color_at(shot("reading-files-breadcrumb"), 60, 125) != bytes((12, 22, 35)):
+        raise AssertionError("Files breadcrumb did not switch to the readable palette")
+    click((110, height - 55))
+    click((110, height - 55))   # Reset only reading aids.
+    if color_at(shot("reading-reset"), 60, 125) != bytes((228, 236, 251)):
+        raise AssertionError("Reading reset did not restore the Files breadcrumb")
+    click((104, height - 87))   # Back to Access Tools.
     click((110, height - 237))
     verify_text_pixels(shot("pointer-aids"), "settings-title", "POINTER AIDS")
     click((110, height - 242))  # Locator on.
