@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, Entry, Scope, reader::{Reader, LIMIT, PAGE_ROWS}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, Page, FIELD_ROWS, FIELD_WIDTH, FIELD_X},
+    files_browser::{Browser, Entry, Scope, reader::{collect_snapshot, Reader, LIMIT, PAGE_ROWS}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, Page, FIELD_ROWS, FIELD_WIDTH, FIELD_X},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -256,8 +256,13 @@ fn read_preview(entry: Entry, path: &[u8], bytes: &mut [u8; 256], limit: usize) 
     let fd = file_handle_call(1,path,0,1,bytes,0);
     if fd == 0 || fd == u64::MAX { return None; }
     let got_lease = file_handle_call(34,b"",fd,0,bytes,0) == 0;
-    let count = if got_lease { file_handle_call(2,b"",fd,0,bytes,limit) } else { u64::MAX };
+    let count = if got_lease {
+        collect_snapshot(&mut bytes[..limit], |chunk, requested| {
+            let n = file_handle_call(2,b"",fd,0,chunk,requested);
+            (n <= requested as u64).then_some(n as usize)
+        })
+    } else { None };
     let released = !got_lease || file_handle_call(36,b"",fd,0,bytes,0) == 0;
     let closed = file_handle_call(5,b"",fd,0,bytes,0) == 0;
-    (released && closed && count <= limit as u64).then_some(count as usize)
+    if released && closed { count } else { None }
 }

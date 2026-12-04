@@ -135,3 +135,41 @@ fn reader_search_wrap_and_bookmark_are_offset_based_and_session_local() {
     r.clear_query();
     assert!(!r.seek_match(false));
 }
+
+#[test]
+fn reader_descriptor_chunks_respect_the_72_byte_abi_and_drop_partial_errors() {
+    use crate::files_browser::reader::collect_snapshot;
+    let mut out = [0; 129];
+    let mut position = 0;
+    let mut sizes = [0; 2];
+    let mut reads = 0;
+    let source = [b'x'; 200];
+    assert_eq!(collect_snapshot(&mut out, |chunk, want| {
+        sizes[reads] = want;
+        reads += 1;
+        chunk[..want].copy_from_slice(&source[position..position + want]);
+        position += want;
+        Some(want)
+    }), Some(129));
+    assert_eq!(sizes, [72, 57]);
+    assert_eq!(out, [b'x'; 129]);
+
+    position = 0;
+    assert_eq!(collect_snapshot(&mut out, |chunk, want| {
+        position += 1;
+        if position == 2 { return None; }
+        chunk[..want].fill(b'z');
+        Some(want)
+    }), None);
+    assert_eq!(out, [0; 129]);
+
+    position = 0;
+    assert_eq!(collect_snapshot(&mut out, |chunk, want| {
+        position += 1;
+        assert_eq!(want, 72);
+        chunk[..10].fill(b'y');
+        Some(10)
+    }), Some(10));
+    assert_eq!(position, 1);
+    assert_eq!(&out[..10], b"yyyyyyyyyy");
+}

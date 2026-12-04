@@ -179,3 +179,21 @@ impl Reader {
     }
     pub fn clear_bookmark(&mut self) -> bool { self.mark.take().is_some() }
 }
+
+// Native descriptor reads (action 2) permit a maximum of 72 bytes. Fill one
+// bounded snapshot from the same leased handle without changing authority.
+const TRANSFER_BYTES: usize = 72;
+pub fn collect_snapshot(out: &mut [u8], mut read: impl FnMut(&mut [u8; 256], usize) -> Option<usize>) -> Option<usize> {
+    let mut count = 0;
+    let mut chunk = [0; 256];
+    for dest in out.chunks_mut(TRANSFER_BYTES) {
+        let Some(n) = read(&mut chunk, dest.len()).filter(|n| *n <= dest.len()) else {
+            out.fill(0); // Do not retain a prefix assembled before a later error.
+            return None;
+        };
+        dest[..n].copy_from_slice(&chunk[..n]);
+        count += n;
+        if n < dest.len() { break; } // Existing descriptor READ returns a short count only at EOF.
+    }
+    Some(count)
+}
