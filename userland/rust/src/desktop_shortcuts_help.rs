@@ -10,10 +10,10 @@ pub(super) const MOVE:u8=32;
 pub(super) const COMPLETE:u8=TAB|UP|DOWN|ENTER|CLICK|MOVE;
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Page{Start,Practice(u8),Status,Access}
+pub(super) enum Page{Start,Practice(u8),Status,Access,Course}
 
 #[derive(Clone,Copy)]
-pub(super) enum Action{Open(Page),Home,Apps,Search,Target,Restart}
+pub(super) enum Action{Open(Page),Home,Apps,Search,Target,Restart,Course,CourseBack,Previous,Next,Read,SkipUnread,Reset,Expand,Demo}
 
 use self::Action::{Open,Home,Apps,Search,Target,Restart};
 use self::LauncherAction::{Help,Focus,Settings,SettingsBack};
@@ -28,12 +28,13 @@ pub(super) const TOPICS:[LauncherChoice;5]=[
  row(128,Help(Open(Page::Access)),b"ACCESSIBILITY STATUS"),
  row(94,SettingsBack,b"BACK TO SETTINGS"),
 ];
-const START:[LauncherChoice;5]=[
+const START:[LauncherChoice;6]=[
  row(230,Help(Apps),b"OPEN APPS"),
  row(196,Help(Search),b"FIND AN APP"),
  row(162,Focus(1),b"SHOW FILES"),
  row(128,Focus(2),b"SHOW OR RESTORE TERMINAL"),
- row(94,Help(Home),b"BACK TO SHORTCUTS"),
+ ((32,94,128,28),Help(Home),b"BACK",b""),
+ ((164,94,184,28),Help(Action::Course),b"DESKTOP TOUR",b""),
 ];
 const PRACTICE:[LauncherChoice;3]=[
  row(153,Help(Target),b"TRY ENTER OR CLICK HERE"),
@@ -49,14 +50,14 @@ const ACCESS:[LauncherChoice;2]=[
  row(87,Help(Home),b"BACK TO SHORTCUTS"),
 ];
 pub(super) fn choices(page:Page)->&'static [LauncherChoice]{match page{
- Page::Start=>&START,Page::Practice(_)=>&PRACTICE,Page::Status=>&STATUS,Page::Access=>&ACCESS,
+ Page::Start=>&START,Page::Practice(_)=>&PRACTICE,Page::Status=>&STATUS,Page::Access=>&ACCESS,Page::Course=>&COURSE,
 }}
 pub(super) fn heading(page:Page)->&'static [u8]{match page{
  Page::Start=>b"GETTING STARTED",Page::Practice(_)=>b"INPUT PRACTICE",
- Page::Status=>b"DESKTOP STATUS",Page::Access=>b"ACCESSIBILITY STATUS",
+ Page::Status=>b"DESKTOP STATUS",Page::Access=>b"ACCESSIBILITY STATUS",Page::Course=>b"DESKTOP TOUR",
 }}
 pub(super) fn topic_index(page:Page)->usize{match page{
- Page::Start=>0,Page::Practice(_)=>1,Page::Status=>2,Page::Access=>3,
+ Page::Start=>0,Page::Practice(_)=>1,Page::Status=>2,Page::Access=>3,Page::Course=>0,
 }}
 pub(super) fn keyboard_bit(key:u8)->u8{match key{
  b'\t'=>TAB,0x10=>UP,0x0e=>DOWN,_=>0,
@@ -146,6 +147,7 @@ mod tests{
 
 pub(super) fn draw(scene:&mut super::SceneRow<'_>,h:i32,manager:&super::Manager,page:Page,ink:u32){
  match page{
+  Page::Course=>manager.help_course.draw(scene,h,ink),
   Page::Start=>scene.text(42,h-248,b"A APPS  G SET  S SEARCH",ink),
   Page::Practice(pass)=>{
    scene.text(42,h-245,practice_line(pass,0),ink);
@@ -179,5 +181,82 @@ pub(super) fn draw(scene:&mut super::SceneRow<'_>,h:i32,manager:&super::Manager,
     scene.text(42,h-offset,if manager.access&flag!=0{on}else{off},ink);
    }
   },
+ }
+}
+
+const fn pair(x:i32,bottom:i32,width:i32,action:Action,label:&'static [u8])->LauncherChoice {
+ ((x,bottom,width,27),Help(action),label,b"")
+}
+const COURSE:[LauncherChoice;8]=[
+ pair(32,192,154,Action::Previous,b"PREVIOUS"),
+ pair(194,192,154,Action::Next,b"NEXT"),
+ pair(32,161,154,Action::Read,b"TOGGLE READ"),
+ pair(194,161,154,Action::SkipUnread,b"NEXT UNREAD"),
+ pair(32,130,154,Action::Expand,b"DETAILS"),
+ pair(194,130,154,Action::Demo,b"TRY IT"),
+ pair(32,99,154,Action::CourseBack,b"BACK"),
+ pair(194,99,154,Action::Reset,b"RESET TOUR"),
+];
+const LESSONS:[(&[u8],&[u8],&[u8]);6]=[
+ (b"APPLICATION LAUNCHER",b"A OPENS OR CLOSES APPS",b"TAB MOVES TO A CHOICE"),
+ (b"APP SEARCH",b"S OPENS SEARCH FROM APPS",b"TYPE FILE OR TERMINAL"),
+ (b"COMMAND PALETTE",b"COMMANDS IS IN APP SEARCH",b"TYPE HELP FOR SHORTCUTS"),
+ (b"APPEARANCE",b"TRY A SESSION THEME",b"REVERT RESTORES LAST VIEW"),
+ (b"DISPLAY AND WINDOWS",b"CHECK DISPLAY AND WINDOWS",b"TILE WHEN SPACE ALLOWS"),
+ (b"ACCESSIBILITY",b"ACCESS TOOLS HAS MORE AIDS",b"RESET KEEPS YOUR THEME"),
+];
+const ALL:u8=(1<<LESSONS.len())-1;
+#[derive(Clone,Copy,Debug)]
+pub(super) struct Course{lesson:u8,read:u8,expanded:bool}
+impl Course{
+ pub(super) const fn new()->Self{Self{lesson:0,read:0,expanded:false}}
+ pub(super) fn lesson(self)->u8{self.lesson}
+ pub(super) fn enabled(self,action:Action)->bool{
+  match action{
+   Action::Previous=>self.lesson>0,
+   Action::Next=>usize::from(self.lesson)+1<LESSONS.len(),
+   Action::SkipUnread=>self.read!=ALL,
+   Action::Reset=>self.lesson!=0||self.read!=0||self.expanded,
+   _=>true,
+  }
+ }
+ pub(super) fn apply(&mut self,action:Action){
+  if !self.enabled(action){return}
+  match action{
+   Action::Previous=>self.lesson-=1,
+   Action::Next=>self.lesson+=1,
+   Action::Read=>self.read^=1<<self.lesson,
+   Action::SkipUnread=>{
+    for delta in 1..=LESSONS.len(){
+     let slot=(usize::from(self.lesson)+delta)%LESSONS.len();
+     if self.read&(1<<slot)==0{self.lesson=slot as u8;break;}
+    }
+   },
+   Action::Reset=>*self=Self::new(),
+   Action::Expand=>self.expanded=!self.expanded,
+   _=>{},
+  }
+ }
+ fn draw(self,scene:&mut super::SceneRow<'_>,h:i32,ink:u32){
+  let (title,short,detail)=LESSONS[usize::from(self.lesson)];
+  let count=self.read.count_ones() as u8;
+  let status=[b'0'+self.lesson+1,b'/',b'0'+LESSONS.len() as u8,b' ',b' ',b'0'+count,b' ',b'R',b'E',b'A',b'D'];
+  scene.text(42,h-250,title,ink);
+  scene.text(42,h-231,short,ink);
+  scene.text(42,h-212,if self.expanded{detail}else if self.read==ALL{b"TOUR COMPLETE"}else if self.read&(1<<self.lesson)!=0{b"LESSON MARKED READ"}else{b"LESSON NOT YET READ"},ink);
+  scene.text(42,h-64,&status,ink);
+ }
+}
+#[cfg(test)]
+mod course_tests{
+ use super::*;
+ #[test]fn tour_position_review_and_reset_are_independent(){
+  let mut c=Course::new();assert!(!c.enabled(Action::Previous));
+  c.apply(Action::Read);c.apply(Action::SkipUnread);assert_eq!(c.lesson(),1);
+  c.apply(Action::Expand);c.apply(Action::Previous);assert!(c.expanded);
+  assert_eq!(c.read,1);c.apply(Action::Read);assert_eq!(c.read,0);
+  for _ in 0..10{c.apply(Action::Next);}
+  assert_eq!(c.lesson(),5);assert!(!c.enabled(Action::Next));
+  c.apply(Action::Reset);assert_eq!((c.lesson,c.read,c.expanded),(0,0,false));
  }
 }

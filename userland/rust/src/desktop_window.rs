@@ -398,7 +398,7 @@ fn dock_action(x: u16, y: u16, height: u16) -> Option<DockAction> {
   .map(|slot| DockAction::Focus(slot as u8 + 1))
 }
 #[derive(Clone)]
-pub struct Manager{dock_quick:Option<dock_quick::Menu>,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>}
+pub struct Manager{dock_quick:Option<dock_quick::Menu>,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,help_course:help::Course,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>}
 impl Manager{
  pub fn new(bytes:&[u8;64])->Option<Self>{
   let frame=DesktopFrame::parse(bytes)?;
@@ -415,7 +415,7 @@ impl Manager{
     LayoutSnapshot{windows:tile,front:frame.front}
    });
   Some(Self{dock_quick:None,frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
-   appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default(),status_tray:StatusTray::default(),session:None})
+   appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,help_course:help::Course::new(),access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default(),status_tray:StatusTray::default(),session:None})
  }
  pub fn dimensions(&self)->(u16,u16){(self.frame.width,self.frame.height)}
  /// Replacement policy cannot inherit a drag or reinterpret a held button.
@@ -642,6 +642,7 @@ impl Manager{
   match action{
    WindowLayout=>self.floating.is_some()||tile_layout(&self.frame).is_some(),
    CenterWindow=>self.floating.is_none(),
+   LauncherAction::Help(action)=>self.help_course.enabled(action),
    Setting(code) if code>=ACCESS_TOOLS=>self.access_tools.enabled(code),
    LauncherAction::CommandPage(forward)=>self.command_palette().is_some_and(|p|p.can_page(forward)),
    OrganizerAction(op)=>self.organizer.enabled(op,&self.frame,self.floating.is_some()),
@@ -736,6 +737,24 @@ impl Manager{
     help::Action::Apps=>self.set_launcher(true),
     help::Action::Search=>{self.set_launcher(true);self.start_app_search();},
     help::Action::Target=>{},
+    help::Action::Course=>{
+     self.settings=Some(SettingsPage::Guide(help::Page::Course));
+     self.launcher_focus=Some(1).filter(|_|self.help_course.enabled(help::Action::Next));
+    },
+    help::Action::CourseBack=>{
+     self.settings=Some(SettingsPage::Guide(help::Page::Start));
+     self.launcher_focus=Some(5);
+    },
+    help::Action::Demo=>match self.help_course.lesson(){
+     0=>self.set_launcher(true),
+     1=>{self.set_launcher(true);self.start_app_search();},
+     2=>{self.set_launcher(true);self.start_app_search();self.open_command_palette(false);},
+     3=>{self.set_launcher(true);self.appearance_entry_theme=Some(self.theme);},
+     4=>{self.settings=Some(SettingsPage::Display);self.launcher_focus=None;},
+     _=>{self.settings=Some(SettingsPage::Accessibility);self.launcher_focus=None;},
+    },
+    action @ (help::Action::Previous|help::Action::Next|help::Action::Read|
+      help::Action::SkipUnread|help::Action::Reset|help::Action::Expand)=>self.help_course.apply(action),
     help::Action::Restart=>{
      self.settings=Some(SettingsPage::Guide(help::Page::Practice(0)));
      self.launcher_focus=Some(0);
@@ -1389,7 +1408,7 @@ impl Manager{
     r.text(x+10,h-y+5,b"J SESSION CONTROLS",ink);
    }else if let Some(palette)=self.command_palette(){
     r.text(42,h-62,&palette.page_status(),ink);
-   }else if !access_page&&self.appearance_entry_theme.is_none(){r.text(42,h-65,hint,ink);}
+   }else if !access_page&&self.appearance_entry_theme.is_none()&&self.settings!=Some(SettingsPage::Guide(help::Page::Course)){r.text(42,h-65,hint,ink);}
   }
   if let Some(menu)=self.dock_quick{
    let p=dock_quick::panel(width,height);
