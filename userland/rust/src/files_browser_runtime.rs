@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, Entry, Scope, reader::{collect_snapshot, Reader, LIMIT, PAGE_ROWS}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, Page, FIELD_ROWS, FIELD_WIDTH, FIELD_X},
+    files_browser::{Browser, Entry, Scope, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, Page, FIELD_ROWS, FIELD_WIDTH, FIELD_X},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -138,6 +138,7 @@ impl Pane {
             return;
         }
         if key == b'v' { *self = Self::new(); return; }
+        if self.page.is_reader_tool() { self.reader_tool_key(key); return; }
         if self.page != Page::Reader {
             if matches!(key, b'\t' | b'\n') { self.page = Page::Reader; }
             else if key == b'h' {
@@ -179,8 +180,60 @@ impl Pane {
                 self.set_preview(if ok { b"READER MARK CLEARED" } else { b"NO READER MARK" });
             }
             b'r' => self.open_reader(true),
+            b'l' => { self.reader.choose_jump(JumpUnit::Byte); self.page = Page::ReaderJump; }
+            b'w' => self.page = Page::ReaderSearch,
+            b'd' => self.page = Page::ReaderRange,
+            b'y' | b'z' => {
+                let ok = self.reader.travel(key == b'z');
+                self.set_preview(if ok { b"LOCATION RESTORED" } else { b"NO FURTHER LOCATION" });
+            }
             b'i' => self.page = Page::ReaderInfo,
             b'h' => self.page = Page::ReaderHelp,
+            _ => {}
+        }
+    }
+
+    fn reader_tool_key(&mut self, key: u8) {
+        self.preview_len = 0;
+        if key == b'\t' { self.page = Page::Reader; return; }
+        match self.page {
+            Page::ReaderJump => match key {
+                b'b' => self.reader.choose_jump(JumpUnit::Byte),
+                b'r' => self.reader.choose_jump(JumpUnit::Row),
+                b'p' => self.reader.choose_jump(JumpUnit::Percent),
+                b'c' => { self.reader.clear_travel(); self.set_preview(b"LOCATIONS CLEARED"); }
+                b'\n' => {
+                    if self.reader.submit_jump() {
+                        self.page = Page::Reader;
+                        self.set_preview(b"LOCATION SELECTED");
+                    } else { self.set_preview(b"TARGET OUT OF RANGE"); }
+                }
+                k => self.reader.digit(k),
+            },
+            Page::ReaderSearch => match key {
+                b'x' => self.reader.toggle_case(),
+                b'a' => self.reader.change_rule(MatchRule::Anywhere),
+                b'w' => self.reader.change_rule(MatchRule::Word),
+                b'p' => self.reader.change_rule(MatchRule::Prefix),
+                b's' => self.reader.change_rule(MatchRule::Suffix),
+                b'y' => self.reader.set_page_scope(true),
+                b'u' => self.reader.set_page_scope(false),
+                _ => {}
+            },
+            Page::ReaderRange => {
+                let message: &[u8] = match key {
+                    b's' => if self.reader.mark_range(false) { b"RANGE START SET".as_slice() } else { b"NO BYTES" },
+                    b'e' => if self.reader.mark_range(true) { b"RANGE END SET".as_slice() } else { b"SET START FIRST" },
+                    b'c' => { self.reader.clear_range(); b"RANGE CLEARED" }
+                    b'x' => if self.reader.swap_range() { b"RANGE ENDS SWAPPED".as_slice() } else { b"SET BOTH ENDS" },
+                    b'g' | b'l' => if self.reader.jump_range(key == b'l') {
+                        self.page = Page::Reader;
+                        b"RANGE ENDPOINT".as_slice()
+                    } else { b"NO RANGE ENDPOINT" },
+                    _ => b"",
+                };
+                self.set_preview(message);
+            },
             _ => {}
         }
     }

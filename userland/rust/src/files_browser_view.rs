@@ -1,6 +1,6 @@
 //! Text fields for the existing PID2-owned client surface.
 //! These fields avoid the note, directory summary and lease evidence rows.
-use crate::files_browser::{Browser, Entry, Order, Scope, reader::{Reader, Mode, PAGE_ROWS}};
+use crate::files_browser::{Browser, Entry, Order, Scope, reader::{JumpUnit, MatchRule, Reader, Mode, PAGE_ROWS}};
 
 const WIDTH: usize = 22;
 pub const FIELD_ROWS: [u16; 7] = [2, 16, 30, 44, 58, 72, 86];
@@ -62,10 +62,13 @@ pub fn fields(browser: &Browser, filtering: bool, preview: &[u8]) -> [Field; FIE
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Details, Help, HelpKeys, Reader, ReaderInfo, ReaderHelp, ReaderMore }
+pub enum Page { Listing, Details, Help, HelpKeys, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange }
 impl Page {
     pub fn is_reader(self) -> bool {
-        matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore)
+        matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool()
+    }
+    pub fn is_reader_tool(self) -> bool {
+        matches!(self, Self::ReaderJump | Self::ReaderSearch | Self::ReaderRange)
     }
 }
 
@@ -125,13 +128,14 @@ pub mod extra_fields {
 pub fn reader_fields(reader: &Reader, page: Page, entry: Option<Entry>, status: &[u8])
     -> [Field; FIELD_ROWS.len()] {
     let mut rows = [Field::new(); FIELD_ROWS.len()];
+    if page.is_reader_tool() { return tool_fields(reader, page, status); }
     if matches!(page, Page::ReaderHelp | Page::ReaderMore) {
         let labels: [&[u8]; 7] = if page == Page::ReaderHelp {
             [b"READER HELP 1/2", b"UP DOWN SELECT ROW", b"N NEXT P PREV PAGE", b"G FIRST E LAST",
              b"X TEXT OR HEX", b"I INFO R RELOAD", b"H MORE  TAB BACK"]
         } else {
             [b"READER HELP 2/2", b"F FIND C CLEAR QUERY", b"J NEXT K PREV MATCH",
-             b"B MARK M JUMP U CLEAR", b"TAB BACK TO FILES", b"V CLOSE FILES",
+             b"B MARK M JUMP U CLEAR", b"Y BACK Z FORWARD", b"L JUMP W FIND D RANGE",
              b"H FIRST  TAB BACK"]
         };
         for (row, label) in rows.iter_mut().zip(labels) { row.push(label); }
@@ -197,6 +201,77 @@ pub fn reader_fields(reader: &Reader, page: Page, entry: Option<Entry>, status: 
             rows[5].number(count);
         }
         rows[6].push(b"H HELP  TAB FILES");
+    }
+    rows
+}
+
+fn put_hex(row: &mut Field, b: u8) {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    row.push(&[HEX[(b >> 4) as usize], HEX[(b & 15) as usize]]);
+}
+
+fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS.len()] {
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    let t = &reader.tools;
+    match page {
+        Page::ReaderJump => {
+            rows[0].push(b"READER GO TO");
+            rows[1].push(match t.jump_unit {
+                JumpUnit::Byte => b"BYTE > ",
+                JumpUnit::Row => b"ROW > ",
+                JumpUnit::Percent => b"PERCENT > ",
+            });
+            rows[1].push(&t.jump[..t.jump_len]);
+            rows[2].push(b"B BYTE R ROW P PERCENT");
+            rows[3].push(b"CURRENT BYTE ");
+            rows[3].number(reader.location());
+            rows[4].push(b"HISTORY ");
+            let (position, total) = t.visit_position();
+            rows[4].number(position);
+            rows[4].push(b"/");
+            rows[4].number(total);
+            rows[5].push(if status != b" " { status } else { b"C CLEAR HISTORY" });
+            rows[6].push(b"ENTER GO  TAB BACK");
+        }
+        Page::ReaderSearch => {
+            rows[0].push(b"READER SEARCH OPTIONS");
+            rows[1].push(if t.exact_case { b"X CASE EXACT" } else { b"X CASE FOLDED" });
+            rows[2].push(match t.rule {
+                MatchRule::Anywhere => b"MODE ANYWHERE",
+                MatchRule::Word => b"MODE WHOLE WORD",
+                MatchRule::Prefix => b"MODE WORD START",
+                MatchRule::Suffix => b"MODE WORD END",
+            });
+            rows[3].push(if t.page_scope.is_some() { b"SCOPE THIS PAGE" } else { b"SCOPE SNAPSHOT" });
+            rows[4].push(b"MATCHES ");
+            rows[4].number(reader.matches());
+            rows[5].push(b"A ANY W WORD P/S EDGE");
+            rows[6].push(b"Y PAGE U ALL TAB BACK");
+        }
+        Page::ReaderRange => {
+            rows[0].push(b"READER BYTE RANGE");
+            rows[1].push(b"START ");
+            if let Some(offset) = t.anchor { rows[1].number(offset); } else { rows[1].push(b"NONE"); }
+            rows[1].push(b" END ");
+            if let Some(offset) = t.end { rows[1].number(offset); } else { rows[1].push(b"NONE"); }
+            let range = reader.selected_range();
+            rows[2].push(b"BYTES ");
+            rows[2].number(range.len());
+            rows[2].push(b" PRINTABLE ");
+            rows[2].number(range.iter().filter(|&&b| (32..=126).contains(&b)).count());
+            rows[3].push(b"LINE BREAKS ");
+            rows[3].number(range.iter().filter(|&&b| b == b'\n').count());
+            if let (Some(&first), Some(&last)) = (range.first(), range.last()) {
+                rows[3].push(b"  ");
+                put_hex(&mut rows[3], first);
+                rows[3].push(b" ");
+                put_hex(&mut rows[3], last);
+            }
+            rows[4].push(if status == b" " { b"S/E SET X SWAP C CLEAR" } else { status });
+            rows[5].push(b"G GO START L GO END");
+            rows[6].push(b"TAB BACK");
+        }
+        _ => {}
     }
     rows
 }

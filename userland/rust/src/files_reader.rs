@@ -4,6 +4,50 @@ pub const SEARCH_LIMIT: usize = 12;
 pub const TEXT_WIDTH: usize = 20;
 pub const PAGE_ROWS: usize = 3;
 const HEX_WIDTH: usize = 4;
+const VISITS: usize = 8;
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub enum JumpUnit { Byte, Row, Percent }
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub enum MatchRule { Anywhere, Word, Prefix, Suffix }
+
+pub struct Tools {
+    pub jump_unit: JumpUnit,
+    pub jump: [u8; 3],
+    pub jump_len: usize,
+    pub exact_case: bool,
+    pub rule: MatchRule,
+    pub page_scope: Option<Span>,
+    pub anchor: Option<usize>,
+    pub end: Option<usize>,
+    visits: [usize; VISITS],
+    visit_count: usize,
+    visit_cursor: usize,
+}
+
+impl Tools {
+    const fn new() -> Self {
+        Self { jump_unit: JumpUnit::Byte, jump: [0; 3], jump_len: 0, exact_case: false,
+            rule: MatchRule::Anywhere, page_scope: None, anchor: None, end: None,
+            visits: [0; VISITS], visit_count: 0, visit_cursor: 0 }
+    }
+    fn remember(&mut self, offset: usize) {
+        if self.visit_count > 0 {
+            if self.visits[self.visit_cursor] == offset { return; }
+            self.visit_count = self.visit_cursor + 1;
+        }
+        if self.visit_count == VISITS {
+            self.visits.copy_within(1..VISITS, 0);
+            self.visit_count -= 1;
+        }
+        self.visits[self.visit_count] = offset;
+        self.visit_cursor = self.visit_count;
+        self.visit_count += 1;
+    }
+    pub fn visit_position(&self) -> (usize, usize) {
+        (if self.visit_count == 0 { 0 } else { self.visit_cursor + 1 }, self.visit_count)
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Mode { Text, Hex }
@@ -27,20 +71,24 @@ pub struct Reader {
     hit: Option<usize>,
     mode_anchor: Option<usize>,
     mark: Option<usize>,
+    pub tools: Tools,
 }
 
 impl Reader {
     pub const fn new() -> Self {
         Self { bytes: [0; LIMIT], len: 0, clipped: false, text: true, mode: Mode::Text,
             current: 0, query: [0; SEARCH_LIMIT], query_len: 0, editing: false,
-            hit: None, mode_anchor: None, mark: None }
+            hit: None, mode_anchor: None, mark: None, tools: Tools::new() }
     }
 
     pub fn load(&mut self, input: &[u8], reload: bool) {
         let old_mode = self.mode;
         let offset = self.mode_anchor.unwrap_or_else(|| self.selected_offset());
         let query = if reload { (self.query, self.query_len) } else { ([0; SEARCH_LIMIT], 0) };
+        let old_case = self.tools.exact_case;
+        let old_rule = self.tools.rule;
         *self = Self::new();
+        if reload { self.tools.exact_case = old_case; self.tools.rule = old_rule; }
         self.len = input.len().min(LIMIT);
         self.clipped = input.len() > LIMIT;
         self.bytes[..self.len].copy_from_slice(&input[..self.len]);
@@ -141,15 +189,48 @@ impl Reader {
         self.query_len = 0;
         self.hit = None;
     }
+    fn word_byte(b: u8) -> bool { b.is_ascii_alphanumeric() || b == b'_' }
+    fn query_match(&self, start: usize) -> bool {
+        let end = start + self.query_len;
+        if let Some(scope) = self.tools.page_scope {
+            if start < scope.start() || end > usize::from(scope.end) { return false; }
+        }
+        let candidate = &self.bytes()[start..end];
+        if if self.tools.exact_case { candidate != self.query() }
+            else { !candidate.eq_ignore_ascii_case(self.query()) } { return false; }
+        let begins = start == 0 || !Self::word_byte(self.bytes[start - 1]);
+        let ends = end == self.len || !Self::word_byte(self.bytes[end]);
+        match self.tools.rule {
+            MatchRule::Anywhere => true,
+            MatchRule::Word => begins && ends,
+            MatchRule::Prefix => begins,
+            MatchRule::Suffix => ends,
+        }
+    }
+    pub fn set_page_scope(&mut self, use_page: bool) {
+        self.hit = None;
+        if !use_page { self.tools.page_scope = None; return; }
+        let (rows, count) = self.spans();
+        let start = self.current / PAGE_ROWS * PAGE_ROWS;
+        self.tools.page_scope = if count == 0 { Some(Span::default()) } else {
+            Some(Span { start: rows[start].start, end: rows[(start + PAGE_ROWS).min(count) - 1].end })
+        };
+    }
+    pub fn change_rule(&mut self, rule: MatchRule) {
+        self.tools.rule = rule;
+        self.hit = None;
+    }
+    pub fn toggle_case(&mut self) { self.tools.exact_case = !self.tools.exact_case; self.hit = None; }
     pub fn matches(&self) -> usize {
         if self.query_len == 0 { return 0; }
-        self.bytes().windows(self.query_len).filter(|w| w.eq_ignore_ascii_case(self.query())).count()
+        let Some(last) = self.len.checked_sub(self.query_len) else { return 0; };
+        (0..=last).filter(|&i| self.query_match(i)).count()
     }
     pub fn seek_match(&mut self, backward: bool) -> bool {
         if self.query_len == 0 { return false; }
         let Some(last) = self.len.checked_sub(self.query_len) else { return false; };
         let offset = self.hit.unwrap_or_else(|| self.selected_offset());
-        let on_match = |i: &usize| self.bytes()[*i..*i + self.query_len].eq_ignore_ascii_case(self.query());
+        let on_match = |i: &usize| self.query_match(*i);
         let found = if backward {
             (0..=last).rev().find(|&i| i < offset && on_match(&i))
                 .or_else(|| (0..=last).rev().find(on_match))
@@ -178,6 +259,90 @@ impl Reader {
         true
     }
     pub fn clear_bookmark(&mut self) -> bool { self.mark.take().is_some() }
+
+    pub fn location(&self) -> usize {
+        self.hit.or(self.mode_anchor).unwrap_or_else(|| self.selected_offset())
+    }
+    fn go_to(&mut self, offset: usize) {
+        let previous = self.location();
+        self.tools.remember(previous);
+        self.tools.remember(offset);
+        self.present_offset(offset);
+    }
+    fn present_offset(&mut self, offset: usize) {
+        self.seek_offset(offset);
+        self.hit = None;
+        self.mode_anchor = Some(offset);
+    }
+
+    pub fn choose_jump(&mut self, unit: JumpUnit) {
+        self.tools.jump_unit = unit;
+        self.tools.jump_len = 0;
+    }
+    pub fn digit(&mut self, key: u8) {
+        match key {
+            8 | 127 => { self.tools.jump_len = self.tools.jump_len.saturating_sub(1); }
+            b'0'..=b'9' if self.tools.jump_len < self.tools.jump.len() => {
+                self.tools.jump[self.tools.jump_len] = key;
+                self.tools.jump_len += 1;
+            }
+            _ => {}
+        }
+    }
+    pub fn submit_jump(&mut self) -> bool {
+        if self.tools.jump_len == 0 || self.len == 0 { return false; }
+        let value = self.tools.jump[..self.tools.jump_len].iter()
+            .fold(0usize, |n, &digit| n * 10 + usize::from(digit - b'0'));
+        let offset = match self.tools.jump_unit {
+            JumpUnit::Byte if value < self.len => value,
+            JumpUnit::Row if value > 0 => {
+                let (rows, count) = self.spans();
+                if value > count { return false; }
+                rows[value - 1].start()
+            }
+            JumpUnit::Percent if value <= 100 => (self.len - 1) * value / 100,
+            _ => return false,
+        };
+        self.go_to(offset);
+        true
+    }
+    pub fn travel(&mut self, forward: bool) -> bool {
+        if self.tools.visit_count == 0 { return false; }
+        let cursor = self.tools.visit_cursor;
+        let target = if forward { cursor.checked_add(1).filter(|&i| i < self.tools.visit_count) }
+            else { cursor.checked_sub(1) };
+        let Some(index) = target else { return false; };
+        self.tools.visit_cursor = index;
+        self.present_offset(self.tools.visits[index]);
+        true
+    }
+    pub fn clear_travel(&mut self) {
+        self.tools.visit_count = 0;
+        self.tools.visit_cursor = 0;
+    }
+
+    pub fn mark_range(&mut self, end: bool) -> bool {
+        if self.len == 0 || (end && self.tools.anchor.is_none()) { return false; }
+        let offset = self.location();
+        if end { self.tools.end = Some(offset); }
+        else { self.tools.anchor = Some(offset); self.tools.end = None; }
+        true
+    }
+    pub fn swap_range(&mut self) -> bool {
+        if self.tools.anchor.is_none() || self.tools.end.is_none() { return false; }
+        core::mem::swap(&mut self.tools.anchor, &mut self.tools.end);
+        true
+    }
+    pub fn jump_range(&mut self, end: bool) -> bool {
+        let Some(offset) = (if end { self.tools.end } else { self.tools.anchor }) else { return false; };
+        self.go_to(offset);
+        true
+    }
+    pub fn clear_range(&mut self) { self.tools.anchor = None; self.tools.end = None; }
+    pub fn selected_range(&self) -> &[u8] {
+        let (Some(a), Some(b)) = (self.tools.anchor, self.tools.end) else { return b""; };
+        &self.bytes()[a.min(b)..=a.max(b)]
+    }
 }
 
 // Native descriptor reads (action 2) permit a maximum of 72 bytes. Fill one
