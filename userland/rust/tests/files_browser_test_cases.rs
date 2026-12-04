@@ -173,3 +173,71 @@ fn reader_descriptor_chunks_respect_the_72_byte_abi_and_drop_partial_errors() {
     assert_eq!(position, 1);
     assert_eq!(&out[..10], b"yyyyyyyyyy");
 }
+
+#[test]
+fn reader_jump_units_range_and_bounded_location_history() {
+    use crate::files_browser::reader::{JumpUnit, Reader};
+    let mut r = Reader::new();
+    r.load(b"abcde\nFG\nlast", false);
+    r.digit(b'1');
+    r.digit(b'2');
+    r.digit(8);
+    assert!(r.submit_jump());
+    assert_eq!(r.location(), 1);
+    assert!(r.mark_range(false));
+    r.choose_jump(JumpUnit::Row);
+    r.digit(b'2');
+    assert!(r.submit_jump());
+    assert_eq!(r.location(), 6);
+    assert!(r.mark_range(true));
+    assert_eq!(r.selected_range(), b"bcde\nF");
+    assert!(r.swap_range());
+    assert_eq!(r.tools.anchor, Some(6));
+    assert!(r.jump_range(true));
+    assert_eq!(r.location(), 1);
+    assert!(r.travel(false));
+    assert_eq!(r.location(), 6);
+    assert!(r.travel(true));
+    assert_eq!(r.location(), 1);
+    r.choose_jump(JumpUnit::Percent);
+    for &b in b"100" { r.digit(b); }
+    assert!(r.submit_jump());
+    assert_eq!(r.location(), r.bytes().len() - 1);
+    r.choose_jump(JumpUnit::Byte);
+    for &b in b"999" { r.digit(b); }
+    assert!(!r.submit_jump());
+    assert_eq!(r.location(), r.bytes().len() - 1);
+    r.clear_range();
+    r.clear_travel();
+    assert_eq!(r.selected_range(), b"");
+    assert!(!r.travel(false));
+}
+
+#[test]
+fn reader_search_policy_filters_by_boundary_case_and_actual_page_bytes() {
+    use crate::files_browser::reader::{MatchRule, Reader};
+    let mut r = Reader::new();
+    r.load(b"cat catalog bobcat CAT\nshelf\ncat\nlast", false);
+    r.begin_query();
+    for &b in b"cat" { r.query_key(b); }
+    r.finish_query();
+    assert_eq!(r.matches(), 5);
+    r.toggle_case();
+    assert_eq!(r.matches(), 4);
+    r.toggle_case();
+    for (rule, count) in [(MatchRule::Word, 3), (MatchRule::Prefix, 4), (MatchRule::Suffix, 4)] {
+        r.change_rule(rule);
+        assert_eq!(r.matches(), count);
+    }
+    r.change_rule(MatchRule::Word);
+    r.set_page_scope(true);
+    assert_eq!(r.matches(), 2);
+    assert!(r.seek_match(false));
+    assert_eq!(r.hit(), Some(0));
+    assert!(r.seek_match(false));
+    assert_eq!(r.hit(), Some(19));
+    assert!(r.seek_match(false));
+    assert_eq!(r.hit(), Some(0));
+    r.set_page_scope(false);
+    assert_eq!(r.matches(), 3);
+}

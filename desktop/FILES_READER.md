@@ -21,3 +21,23 @@ byte position but invalidating the old bookmark. If Files refreshes, return
 to the listing and reopen the Reader to obtain a new snapshot.
 H opens contextual help. Tab returns to Files. V closes the entire pane.
 Bookmarks and search are not persisted.
+
+## Jump, search options, and byte ranges
+
+L opens Go To. Choose B for zero-based byte offsets, R for one-based display
+rows, or P for a whole percentage from 0 through 100. Enter applies the
+target; Backspace edits it. An invalid target leaves the current position
+alone. While reading, Y and Z travel backward and forward between recorded
+jumps. Go To's C clears that short history.
+
+W opens search options. X toggles case sensitivity. A selects anywhere,
+W whole words, P word starts, and S word ends. Y limits matches to the
+byte interval of the current display page; U restores the full captured
+snapshot. This affects both the count and J/K navigation.
+
+D opens byte range tools. S records the current starting byte; E records
+the current ending byte after moving to a second location. Tab returns
+to reading between steps. Range Info shows inclusive bytes, ASCII
+printable bytes, line breaks, and the first/last byte in hex. X swaps
+the recorded endpoints. G/L jump to the marked start/end, and C clears
+the selection. History, page scope and ranges reset on snapshot reload.
