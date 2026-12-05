@@ -277,7 +277,7 @@ fn wait_output()->Option<u8>{
 // HHDM need not map reserved device memory (0xFEE00000), so directly
 // dereferencing APIC_BASE + HHDM can fault. Page-table frames themselves
 // are ordinary PMM RAM and are reachable through the HHDM.
-#[cfg(any(feature="test-irq-keyboard",feature="normal-desktop"))]
+#[cfg(all(any(feature="test-irq-keyboard",feature="normal-desktop"),not(feature="test-slint-session-clock")))]
 unsafe fn map_local_apic(physical:u64)->Option<*mut u32>{
     const MASK:u64=0x000f_ffff_ffff_f000;
     const VA:u64=0xffff_fe00_0000_0000;
@@ -335,7 +335,12 @@ pub(crate) fn enable_irq1()->bool{
         // architectural virtual-wire route instead.
         if apic_lo&(1<<11)!=0{
             let base=((apic_hi as u64)<<32)|((apic_lo as u64)&0xffff_f000);
+            #[cfg(not(feature="test-slint-session-clock"))]
             let Some(apic)=(unsafe{map_local_apic(base)})else{return false;};
+            // The optional timer and PS/2 virtual wire use the same
+            // validated UC page, never separate aliases of the APIC.
+            #[cfg(feature="test-slint-session-clock")]
+            let Some(apic)=(unsafe{crate::timer::slint_clock_input_page(base)})else{return false;};
             unsafe{
                 let svr=core::ptr::read_volatile(apic.add(0xf0/4));
                 let svr=if cfg!(feature="normal-desktop"){(svr&!0xff)|0xff}else{svr};

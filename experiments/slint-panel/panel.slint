@@ -3,6 +3,7 @@ export component Panel inherits Window {
     height: 64px;
     background: #000000;
     in-out property <bool> active: false;
+    in-out property <int> timer-phase: 0;
     callback activate();
     activate => { root.active = !root.active; }
     forward-focus: keyboard;
@@ -26,4 +27,8 @@ export component Panel inherits Window {
     }
     Rectangle { x: 64px; y: 16px; width: 32px; height: 32px; background: #00ff00; }
     Rectangle { x: 112px; y: 16px; width: 32px; height: 32px; background: #0000ff; }
+    if root.timer-phase > 0: Rectangle {
+        x: 108px; y: 49px; width: 36px; height: 6px;
+        background: root.timer-phase == 2 ? #ffffff : #ff00ff;
+    }
 }

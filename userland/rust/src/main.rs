@@ -36,6 +36,35 @@ mod desktop_startup;
 #[cfg(all(feature="desktop-init",feature="test-slint-panel-input"))]
 #[path="../../../experiments/slint-panel/src/input.rs"]
 mod slint_input;
+#[cfg(all(feature="desktop-init",feature="test-slint-panel-timers"))]
+#[path="../../../experiments/slint-panel/src/clock.rs"]
+mod slint_clock;
+#[cfg(all(feature="desktop-init",feature="test-slint-panel-timers"))]
+fn desktop_slint_timer(timer:&mut slint_clock::Pending, command:&[u8], front:u32){
+    let command_tick=call(slint_clock::SYSCALL_TICKS,0,0);
+    if command_tick==u64::MAX{exit(230);}
+    suite_send(2,command);
+    let mut response=[0u8;72];
+    let len=terminal_receive(2,&mut response);
+    let body=&response[8..8+len];
+    let label:&[u8]=if body==b"TIMERDONE"&&command==b"W"{
+        b"desktop Slint timer completed".as_slice()
+    }else if body==b"TIMERCANCEL"&&command==b"T"{
+        timer.set(None);b"desktop Slint timer canceled"
+    }else if command==b"T"{
+        let Some(due)=slint_clock::decode_deadline(body,call(slint_clock::SYSCALL_TICKS,0,0))else{exit(230);};
+        timer.set(Some(due));b"desktop Slint timer armed"
+    }else{exit(230);};
+    if desktop_present(front)!=0{exit(230);}
+    let tick=if body.starts_with(b"TIME")&&body.len()==12{command_tick}else{call(slint_clock::SYSCALL_TICKS,0,0)};
+    if tick==u64::MAX{exit(230);}
+    let mut line=*b"desktop Slint clock tick=0x0000000000000000";
+    let offset=line.len()-16;
+    for i in 0..16{line[offset+i]=b"0123456789abcdef"[((tick>>((15-i)*4))&15) as usize];}
+    write(&line);
+    write(label);
+}
+
 #[cfg(all(feature="desktop-init",feature="test-slint-panel-input"))]
 static mut SLINT_ORIGIN: Option<(u16,u16)> = None;
 #[cfg(all(feature="desktop-init",feature="test-slint-panel-input"))]
@@ -1742,6 +1771,11 @@ fn present_desktop_frame(manager:&desktop_window::Manager,epoch:u64,sequence:u64
 
 #[cfg(feature="desktop-compositor")]
 fn desktop_compositor()->!{
+    #[cfg(feature="test-slint-panel-timers")]
+    {
+        if call(43,0,0)!=u64::MAX{exit(247);}
+        write(b"desktop compositor denied Slint clock capability");
+    }
     if call(4,0,0)!=4||call(6,0,1)!=u64::MAX||call(22,0,0)!=u64::MAX||
        call(23,1,0)!=u64::MAX||call(24,1,0)!=u64::MAX||
        call(38,0,0)!=u64::MAX||call(38,1,0)!=u64::MAX{exit(247);}
@@ -1926,6 +1960,9 @@ fn r031_shell()->!{
     let mut session_input_guard=false;
     #[cfg(all(feature="desktop-init",feature="test-slint-panel-input"))]
     let mut slint_pointer=slint_input::Pointer::default();
+    #[cfg(all(feature="desktop-init",feature="test-slint-panel-timers"))]
+    let mut slint_pending=slint_clock::Pending::default();
+
     let mut saw_pointer=false;
     let mut count=0u32;
     #[cfg(any(feature="r031-files-shell",feature="desktop-init"))]
@@ -1934,6 +1971,14 @@ fn r031_shell()->!{
     loop{
         if !cfg!(feature="desktop-init") && iterations==300_000_000{exit(186);}
         iterations=iterations.saturating_add(1);
+        #[cfg(all(feature="desktop-init",feature="test-slint-panel-timers"))]
+        if slint_pending.is_armed(){
+            let now=call(slint_clock::SYSCALL_TICKS,0,0);
+            if slint_pending.take_due((now!=u64::MAX).then_some(now)){
+                desktop_slint_timer(&mut slint_pending,b"W",front);
+            }
+        }
+
         let pointer=call(25,0,0);
         if pointer==u64::MAX{exit(173);}
         #[cfg(feature="desktop-init")]
@@ -2100,6 +2145,11 @@ fn r031_shell()->!{
         }
         #[cfg(all(feature="desktop-init",feature="test-slint-panel-input"))]
         {
+            #[cfg(feature="test-slint-panel-timers")]
+            if !session_power_confirmed&&!launcher&&front==1&&byte[0]==b't'{
+                desktop_slint_timer(&mut slint_pending,b"T",front);
+                continue;
+            }
             if !session_power_confirmed&&!launcher&&front==1&&byte[0]==b'\n'{
                 desktop_slint_input(slint_input::Event::Enter);
                 continue;

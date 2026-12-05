@@ -20,6 +20,7 @@ std = []
 normal-init = ["user-runtime"]
 # Native four-service desktop; never enables a disposable-media test profile.
 normal-desktop = ["user-runtime", "kernel-main", "pmm", "limine-requests"]
+test-slint-session-clock = ["normal-desktop", "cpu-entry", "interrupts", "timer"]
 preempt = []
 cpu-entry = []
 vmm = []

@@ -19,6 +19,8 @@ mod pixel_protocol;
 use pixel_protocol::{Request, ABORT, BEGIN, COMMIT, REGISTER, SCRATCH_BYTES, TILE};
 
 mod input;
+#[cfg(feature="timed")]
+mod clock;
 use input::{Event, HEIGHT, WIDTH};
 // Reserve the existing PID4 transparent/opaque startup sample at y=102.
 const FRAME_HEIGHT: usize = 106;
@@ -59,12 +61,26 @@ static ALLOC: PanelAllocator = PanelAllocator {
     heap: UnsafeCell::new(linked_list_allocator::Heap::empty()),
 };
 
-struct ProbePlatform(Rc<MinimalSoftwareWindow>);
+struct ProbePlatform {
+    window: Rc<MinimalSoftwareWindow>,
+    #[cfg(feature="timed")]
+    last: core::cell::Cell<u64>,
+}
 impl Platform for ProbePlatform {
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
-        Ok(self.0.clone())
+        Ok(self.window.clone())
     }
-    fn duration_since_start(&self) -> Duration { Duration::ZERO }
+    fn duration_since_start(&self) -> Duration {
+        #[cfg(feature="timed")]
+        {
+            if let Some(ms) = clock::millis(call(clock::SYSCALL_TICKS, 0, 0)) {
+                self.last.set(self.last.get().max(ms));
+            }
+            Duration::from_millis(self.last.get())
+        }
+        #[cfg(not(feature="timed"))]
+        Duration::ZERO
+    }
 }
 fn call(number: u64, arg0: u64, arg1: u64) -> u64 {
     let result;
@@ -199,7 +215,8 @@ fn dispatch(window: &MinimalSoftwareWindow, event: Event) -> bool {
     pair.into_iter().all(|event| window.try_dispatch_event(event).is_ok())
 }
 fn to_broker(payload: &[u8]) -> bool {
-    let mut packet = [0u8; 12];
+    let mut packet = [0u8; 16];
+    if payload.len()>12 { return false; }
     packet[0] = 1;
     packet[4..4 + payload.len()].copy_from_slice(payload);
     call(8, packet.as_ptr() as u64, (4 + payload.len()) as u64) == 0
@@ -212,7 +229,11 @@ pub extern "C" fn _start() -> ! {
     if call(4, 0, 0) != 2 || !stage_shell() || !register() { exit(70); }
     unsafe { (&mut *ALLOC.heap.get()).init(ALLOC.arena.0.get().cast::<u8>(), HEAP) };
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    if slint::platform::set_platform(Box::new(ProbePlatform(window.clone()))).is_err() { exit(71); }
+    if slint::platform::set_platform(Box::new(ProbePlatform {
+        window: window.clone(),
+        #[cfg(feature="timed")]
+        last: core::cell::Cell::new(0),
+    })).is_err() { exit(71); }
     window.set_size(slint::PhysicalSize::new(WIDTH as u32, HEIGHT as u32));
     let Ok(panel) = Panel::new() else { exit(71); };
     use slint::ComponentHandle;
@@ -220,6 +241,8 @@ pub extern "C" fn _start() -> ! {
     message(b"Slint probe: PID2 committed native pixels to window 1");
     if !to_broker(b"FILES") { exit(72); }
     if call(3, 0, 0) != 0 { exit(73); }
+    #[cfg(feature="timed")]
+    let timer = slint::Timer::default();
     // Wait in IPC; never poll input hardware or claim file-service functionality.
     loop {
         let mut packet = [0u8; 72];
@@ -228,6 +251,11 @@ pub extern "C" fn _start() -> ! {
         let body = &packet[8..n as usize];
         if u32::from_le_bytes(packet[4..8].try_into().unwrap()) as usize != body.len() { continue; }
         if body == b"EXIT" { exit(0); }
+        #[cfg(feature="timed")]
+        if matches!(body, b"T" | b"W") {
+            panel_timer(body, &timer, &panel, &window);
+            continue;
+        }
         let Some(event) = Event::decode(body) else { continue; };
         let before = panel.get_active();
         if !dispatch(&window, event) { exit(74); }
@@ -235,5 +263,38 @@ pub extern "C" fn _start() -> ! {
         if before == after || !redraw(&window) { exit(75); }
         let ack = if after { b"SLINTON".as_slice() } else { b"SLINTOFF" };
         if !to_broker(ack) { exit(76); }
+    }
+}
+
+#[cfg(feature="timed")]
+fn panel_timer(body: &[u8], timer: &slint::Timer, panel: &Panel, window: &MinimalSoftwareWindow) {
+    use slint::ComponentHandle;
+    const WAIT: Duration = Duration::from_millis(clock::INTERVAL_TICKS * clock::MILLIS_PER_TICK);
+    if body == b"W" {
+        if panel.get_timer_phase() == 1 {
+            slint::platform::update_timers_and_animations();
+            if panel.get_timer_phase() != 2 || !redraw(window) { exit(80); }
+        } else if panel.get_timer_phase() != 2 {
+            exit(77);
+        }
+        if !to_broker(b"TIMERDONE") { exit(80); }
+    } else if panel.get_timer_phase() == 1 {
+        timer.stop();
+        panel.set_timer_phase(0);
+        if !redraw(window) || !to_broker(b"TIMERCANCEL") { exit(79); }
+    } else {
+        if clock::millis(call(clock::SYSCALL_TICKS, 0, 0)).is_none() { exit(77); }
+        let weak = panel.as_weak();
+        timer.start(slint::TimerMode::SingleShot, WAIT, move || {
+            if let Some(panel) = weak.upgrade() {
+                panel.set_timer_phase(2);
+                message(b"Slint native timer callback fired");
+            }
+        });
+        // Sample after starting the Slint timer, so even rounding cannot
+        // schedule the broker's wake before the real timer deadline.
+        let Some(due) = clock::deadline(call(clock::SYSCALL_TICKS, 0, 0)) else { exit(77); };
+        panel.set_timer_phase(1);
+        if !redraw(window) || !to_broker(&clock::encode_deadline(due)) { exit(78); }
     }
 }

@@ -41,7 +41,7 @@ global_asm!(
 
 // R019.9: APIC entry is emitted only when its Rust scheduler dispatcher
 // exists. Keeping it out of the default archive prevents unresolved links.
-#[cfg(all(feature = "preempt", feature = "user-runtime", feature = "timer"))]
+#[cfg(all(any(feature = "preempt", feature = "test-slint-session-clock"), feature = "user-runtime", feature = "timer"))]
 global_asm!(
     r#"
 .text

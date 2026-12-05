@@ -154,6 +154,8 @@ pub unsafe extern "C" fn indianos_syscall_validate(
 ) -> bool {
     let Some(plan) = (unsafe { plan.as_ref() }) else { return false; };
     match request.number {
+        #[cfg(feature="test-slint-session-clock")]
+        43 => request.arg0==0 && request.arg1==0, // experimental delivered 100 Hz ticks
         0 => request.arg0 == 0 && request.arg1 == 0, // ABI_QUERY
         1 => (1..=MAX_WRITE).contains(&request.arg1) &&
             user_range(plan, request.arg0, request.arg1, false), // WRITE
@@ -459,6 +461,20 @@ mod tests {
             for address in [0,plan.guard_begin,USER_TOP-63,u64::MAX]{assert!(!check(op,address));}
         }
         for op in [0,33,36,u64::MAX]{assert!(!check(op,plan.stack_begin));}
+    }
+
+    #[test]
+    fn slint_clock_request_is_experiment_only_and_has_no_input_arguments() {
+        let plan = ProgramPlan {
+            entry: USER_MIN, stack_begin: USER_TOP - STACK_BYTES,
+            stack_end: USER_TOP, guard_begin: USER_TOP - STACK_BYTES - PAGE_BYTES,
+            segment_count: 0, segments: [ProgramSegment::empty(); MAX_SEGMENTS],
+        };
+        let request = |arg0,arg1| unsafe{
+            indianos_syscall_validate(&plan,SyscallRequest { number:43,arg0,arg1 })
+        };
+        assert_eq!(request(0,0),cfg!(feature="test-slint-session-clock"));
+        assert!(!request(1,0) && !request(0,1) && !request(u64::MAX,u64::MAX));
     }
 
     #[test]
