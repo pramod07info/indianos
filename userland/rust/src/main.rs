@@ -1888,6 +1888,8 @@ fn r031_shell()->!{
     let mut files_browser_open=false;
     #[cfg(feature="desktop-init")]
     let mut session_input_guard=false;
+    #[cfg(feature="desktop-init")]
+    let mut switcher_open=false;
     let mut saw_pointer=false;
     let mut count=0u32;
     #[cfg(any(feature="r031-files-shell",feature="desktop-init"))]
@@ -1907,6 +1909,10 @@ fn r031_shell()->!{
                 (pointer>>16) as u8,(pointer>>24) as u8,(pointer>>32) as u8]);
             launcher=launcher_mode!=0;
             if (5..=11).contains(&launcher_mode){session_input_guard=true;}
+            if switcher_open&&launcher_mode!=4{
+                switcher_open=false;
+                write(b"desktop Window Switcher pointer closed");
+            }
             desktop_pointer_ack(pointer);
             if front!=previous{
                 write(if front==1{b"desktop physical focus: Files"}
@@ -1934,6 +1940,12 @@ fn r031_shell()->!{
         }
         #[cfg(feature="desktop-init")]
         if byte[0]==0{
+            if switcher_open{
+                (front,launcher_mode)=desktop_control(b"W\0");
+                launcher=launcher_mode!=0;
+                switcher_open=false;
+                write(b"desktop Window Switcher canceled on input loss");
+            }
             if launcher_mode==2{
                 (front,launcher_mode)=desktop_control(&[b'Q',0]);
                 launcher=launcher_mode!=0;
@@ -1954,6 +1966,30 @@ fn r031_shell()->!{
             }
             write(b"desktop input loss invalidated pending Terminal command");
             continue;
+        }
+        #[cfg(feature="desktop-init")]
+        {
+            let open=!launcher&&byte[0]==b'\t'&&!files_browser_open&&!(front==2&&terminal_edit);
+            if switcher_open||open{
+                let key=if open{Some(b'O')}else{match byte[0]{
+                    b'\t'|b'\n'|b'1'|b'2'|b'a'|0x0e|0x10=>Some(byte[0]),_=>None,
+                }};
+                if let Some(key)=key{
+                    (front,launcher_mode)=desktop_control(&[b'W',key]);
+                    launcher=launcher_mode!=0;
+                    switcher_open=launcher_mode==4;
+                    write(match (key,switcher_open){
+                        (b'O',true)=>b"desktop Window Switcher opened".as_slice(),
+                        (b'\n',false)=>b"desktop Window Switcher activated",
+                        (b'a',false)=>b"desktop Window Switcher canceled",
+                        (_,true)=>b"desktop Window Switcher selection changed",
+                        _=>b"desktop Window Switcher dismissed",
+                    });
+                }
+                // The modal does not pass keystrokes to Terminal, Files,
+                // global power shortcuts or an underlying desktop control.
+                continue;
+            }
         }
         #[cfg(feature="desktop-init")]
         let mut session_power_confirmed=false;
