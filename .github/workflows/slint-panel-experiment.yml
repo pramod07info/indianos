@@ -1,0 +1,92 @@
+name: IndianOS opt-in Slint panel QEMU
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'experiments/slint-panel/**'
+      - 'tools/test_slint_panel_qemu.py'
+      - '.github/workflows/slint-panel-experiment.yml'
+      - 'Makefile'
+  push:
+    branches: [main]
+    paths:
+      - 'experiments/slint-panel/**'
+      - 'tools/test_slint_panel_qemu.py'
+      - '.github/workflows/slint-panel-experiment.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  slint-panel-qemu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact source revision
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 tools/verify_ci_sha.py --expected "$EXPECTED_SHA" --observed "$(git rev-parse HEAD)"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.96.0
+          targets: x86_64-unknown-none
+      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b
+        with:
+          github_access_token: ${{ github.token }}
+      - name: Install QEMU, firmware and native build tools
+        run: bash tools/ci/install-qemu-deps.sh
+      - name: Prime the locked Cargo cache before offline checks
+        run: |
+          set -euo pipefail
+          manifest=experiments/slint-panel/Cargo.toml
+          cargo +1.96.0 fetch --locked --manifest-path "$manifest" --target x86_64-unknown-none
+          # Cargo tree also resolves host-side metadata on a clean runner.
+          cargo +1.96.0 tree --locked --manifest-path "$manifest" \
+            --target x86_64-unknown-none -e features,no-build > /dev/null
+      - name: Build opt-in desktop from disposable storage
+        run: |
+          set -euo pipefail
+          mkdir -p build/slint-panel-fixture build/slint-panel-evidence
+          rustc +1.96.0 -Vv > build/slint-panel-evidence/rustc.txt
+          cargo +1.96.0 tree --locked --offline --target x86_64-unknown-none \
+            --manifest-path experiments/slint-panel/Cargo.toml -e features,no-build \
+            > build/slint-panel-evidence/target-features.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          features = Path("build/slint-panel-evidence/target-features.txt").read_text()
+          if re.search(r"i-slint-(backend-(?:winit|qt|linuxkms)|renderer-(?:femtovg|skia)) v", features):
+              raise SystemExit("unexpected hosted target backend or renderer")
+          PY
+          cargo run --locked --offline --release --manifest-path tools/rust/Cargo.toml \
+            --features desktop-fixture --bin indianos-desktop-fixture -- \
+            --output "$PWD/build/slint-panel-fixture/volume.raw" \
+            --selection-output "$PWD/build/slint-panel-fixture/volume.bin"
+          make desktop-image DESKTOP_BUILD=build/slint-panel-image RUST_CORE=1 DESKTOP_SLINT_PROBE=1 \
+            DESKTOP_VOLUME_CONFIG="$PWD/build/slint-panel-fixture/volume.bin"
+          readelf -h -lW build/slint-panel-image/userland/worker.elf > build/slint-panel-evidence/elf-layout.txt
+      - name: Render through native PID4 and verify guest pixel masks
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          OVMF_PATH=""
+          for path in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/ovmf/OVMF_CODE_4M.fd /usr/share/edk2/ovmf/OVMF_CODE.fd; do
+            if test -s "$path"; then OVMF_PATH="$path"; break; fi
+          done
+          test -n "$OVMF_PATH"
+          python3 tools/test_slint_panel_qemu.py --iso build/slint-panel-image/indianos.iso \
+            --disk build/slint-panel-fixture/volume.raw --ovmf "$OVMF_PATH" \
+            --artifact-dir build/slint-panel-evidence --revision "$EXPECTED_SHA"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: slint-panel-${{ github.event.pull_request.head.sha || github.sha }}
+          path: build/slint-panel-evidence/
+          if-no-files-found: ignore
+          retention-days: 14
