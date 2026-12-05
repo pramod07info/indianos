@@ -22,6 +22,9 @@ With the standard IndianOS image and QEMU dependencies installed:
 ```sh
 rustup toolchain install 1.96.0 --profile minimal --target x86_64-unknown-none
 cargo +1.96.0 fetch --locked --manifest-path experiments/slint-panel/Cargo.toml --target x86_64-unknown-none
+# Include host-side metadata needed for the fresh-cache feature audit.
+cargo +1.96.0 tree --locked --manifest-path experiments/slint-panel/Cargo.toml \
+  --target x86_64-unknown-none -e features,no-build > /dev/null
 mkdir -p build/slint-panel-fixture
 cargo +1.96.0 run --locked --offline --release --manifest-path tools/rust/Cargo.toml \
   --features desktop-fixture --bin indianos-desktop-fixture -- \

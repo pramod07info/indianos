@@ -40,9 +40,14 @@ jobs:
           github_access_token: ${{ github.token }}
       - name: Install QEMU, firmware and native build tools
         run: bash tools/ci/install-qemu-deps.sh
-      - name: Fetch separately locked experiment dependencies
+      - name: Prime the locked Cargo cache before offline checks
         run: |
-          cargo +1.96.0 fetch --locked --manifest-path experiments/slint-panel/Cargo.toml --target x86_64-unknown-none
+          set -euo pipefail
+          manifest=experiments/slint-panel/Cargo.toml
+          cargo +1.96.0 fetch --locked --manifest-path "$manifest" --target x86_64-unknown-none
+          # Cargo tree also resolves host-side metadata on a clean runner.
+          cargo +1.96.0 tree --locked --manifest-path "$manifest" \
+            --target x86_64-unknown-none -e features,no-build > /dev/null
       - name: Build opt-in desktop from disposable storage
         run: |
           set -euo pipefail
