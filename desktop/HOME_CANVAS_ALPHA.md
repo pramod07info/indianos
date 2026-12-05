@@ -1,0 +1,50 @@
+# Home Canvas one-week QEMU alpha
+
+Target: **December 12, 2026**. This is the normal-user Home Canvas desktop
+under x86-64 QEMU/OVMF. The ordinary native compositor, Files and Terminal
+remain the baseline. This does not qualify real laptops, cover the developer
+workstation or server editions, or establish Windows/macOS app compatibility.
+
+## What must work
+
+- Cold-boot the normal image into the graphical desktop without manual app
+  startup, with genuine keyboard, mouse and visible keyboard focus.
+- Open Apps, Settings, and the existing Files Reader. Users must be able to
+  leave a modal without sending its keys to an editor or shutdown.
+- Read the bundled shared note in Files, save a synthetic note through the
+  existing scoped Terminal command and see the update in Files.
+- Shut down reliably, cold-boot the same disposable volume and read back the
+  exact note in both Files and Terminal. This is not a general writable Files
+  manager or permission expansion.
+- Verify keyboard reachability, high contrast, focus restoration and readable
+  overlays at the supported small and typical emulator viewports.
+- Verify any newly included features on the exact merged SHA. The optional
+  Slint input, timer, theme, and switcher PRs are not counted before their
+  required evidence exists. Native Settings is the fallback; upgrading every
+  screen to Slint is not part of the one-week gate.
+
+## Timeline and sequencing
+
+| Dates (IST) | Outcome |
+|---|---|
+| Dec 5–6 | Freeze the above scope. Run focused alpha user journey and accessibility checks. Keep the module PRs moving while CI runs. |
+| Dec 7–8 | Fix user-facing regressions, verify Files/Terminal durable workflow and small-screen behavior. Validate each pending module from its exact checked head. |
+| Dec 9 | Feature freeze. Defer nonessential or unverified modules; no new UI rights or hardware requirements. |
+| Dec 10–11 | Run the real two-boot user journey and mandatory desktop regressions on the integrated release candidate. Capture screenshots and compare retained source/hash receipts. |
+| Dec 12 | Report what passed on main, what is deferred, and how to reproduce the run. No untested production claim. |
+
+Develop independently while CI runs; merge normal green PRs one at a time.
+Use the dedicated alpha check for fast feedback, not as a replacement for the
+kernel, security, or normal-desktop workflows. Line count and mockups are not
+criteria. If a blocking core journey fails near the deadline, report the exact
+failure rather than calling the desktop complete.
+
+## Evidence
+
+The [alpha workflow](../.github/workflows/home-canvas-alpha.yml) builds the
+default desktop and a disposable fixture from the pinned checkout, then runs
+`tools/test_home_canvas_alpha_qemu.py`. Its receipt records the ISO, firmware
+and fixture digests, real QEMU frames and both serial logs.
+`tools/verify_home_canvas_alpha_receipt.py` rejects a wrong revision or missing,
+changed, or inconsistent artifacts. Neither a receipt nor host tests alone
+substitute for a successful live QEMU job.

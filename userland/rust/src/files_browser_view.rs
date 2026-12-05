@@ -39,7 +39,19 @@ impl Field {
     }
 }
 
-pub fn fields(browser: &Browser, filtering: bool, preview: &[u8]) -> [Field; FIELD_ROWS.len()] {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ListingStatus { Ready, Unavailable }
+
+impl ListingStatus {
+    pub fn refresh(browser: &mut Browser, listing: &[u8]) -> Self {
+        if browser.refresh(listing).is_ok() { return Self::Ready; }
+        // Fail closed after a malformed snapshot; never show or open stale rows.
+        let _ = browser.refresh(b"");
+        Self::Unavailable
+    }
+}
+
+pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview: &[u8]) -> [Field; FIELD_ROWS.len()] {
     let mut lines = [Field::new(); FIELD_ROWS.len()];
     let (rows, first, total) = browser.page();
     lines[0].push(b"SHARED FILES");
@@ -56,9 +68,14 @@ pub fn fields(browser: &Browser, filtering: bool, preview: &[u8]) -> [Field; FIE
         lines[1].push(b"/");
         lines[1].number(total);
     }
-    if total == 0 {
-        lines[2].push(if browser.stats().2 == 0 { b"EMPTY DIRECTORY" }
+    let has_entries = browser.stats().2 > 0;
+    if status == ListingStatus::Unavailable {
+        lines[2].push(b"LIST UNAVAILABLE");
+        lines[3].push(b"INVALID LISTING");
+    } else if total == 0 {
+        lines[2].push(if !has_entries { b"EMPTY DIRECTORY" }
             else if browser.scope() != Scope::All { b"NO MATCH IN THIS VIEW" } else { b"NO MATCH" });
+        if !has_entries { lines[3].push(b"SHARED IS READ ONLY"); }
     }
     for (i, entry) in rows.iter().enumerate() {
         if let Some(entry) = entry {
@@ -69,7 +86,11 @@ pub fn fields(browser: &Browser, filtering: bool, preview: &[u8]) -> [Field; FIE
         }
     }
     lines[5].push(preview);
-    lines[6].push(if filtering { b"TAB DONE  BS DELETE" } else { b"F FIND S SORT V CLOSE" });
+    lines[6].push(if filtering { b"TAB DONE  BS DELETE" }
+        else if status == ListingStatus::Unavailable { b"R RETRY V CLOSE" }
+        else if !has_entries { b"R REFRESH V CLOSE" }
+        else if total == 0 { b"X RESET FILTERS" }
+        else { b"F FIND S SORT V CLOSE" });
     lines
 }
 

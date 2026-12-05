@@ -754,6 +754,8 @@ pub unsafe extern "C" fn x86_64_user_syscall_dispatch(regs:*const u64)->u64{
  if img.is_null()||regs.is_null(){return BAD;}
  let r=unsafe{&*(regs as *const [u64; WORDS])};
  if !ring3_frame_valid(r,unsafe{&(*img).plan},USER_INTERRUPTS_ENABLED){
+  #[cfg(feature="test-slint-session-clock")]
+  if r[14]==1{log(b"IndianOS: Slint clock WRITE rejected user frame\n\0");}
   #[cfg(feature="normal-desktop")]
   if r[14]==33&&r[9]==36{
    fault_hex(b"IndianOS: Files unlock rejected CPU frame RFLAGS=0x\0",r[17]);
@@ -784,6 +786,8 @@ pub unsafe extern "C" fn x86_64_user_syscall_dispatch(regs:*const u64)->u64{
   }
  }
  if !unsafe{indianos_syscall_validate(ptr::addr_of!((*img).plan),request)}{
+  #[cfg(feature="test-slint-session-clock")]
+  if request.number==1{log(b"IndianOS: Slint clock WRITE rejected source range\n\0");}
   #[cfg(feature="normal-desktop")]
   if request.number==33&&request.arg0==36{
    log(b"IndianOS: Files unlock rejected syscall descriptor range\n\0");
@@ -1599,7 +1603,11 @@ pub unsafe extern "C" fn x86_64_user_syscall_dispatch(regs:*const u64)->u64{
    }
    let mut copied=[0u8;257];
    if !unsafe{indianos_user_copy_readonly(img,request.arg0,
-         copied.as_mut_ptr().cast(),request.arg1 as usize)}{return BAD;}
+         copied.as_mut_ptr().cast(),request.arg1 as usize)}{
+    #[cfg(feature="test-slint-session-clock")]
+    log(b"IndianOS: Slint clock WRITE failed validated source copy\n\0");
+    return BAD;
+   }
    copied[request.arg1 as usize]=0;
    log(b"IndianOS user: \0");
    unsafe{serial_write(copied.as_ptr().cast())};
