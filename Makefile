@@ -135,6 +135,7 @@ RUST_INTERRUPTS ?= $(RUST_CORE)
 RUST_TIMER ?= $(RUST_CORE)
 RUST_MAIN ?= $(RUST_CORE)
 DESKTOP_SESSION ?= 0
+DESKTOP_SLINT_PROBE ?= 0
 # Explicit trusted initramfs selection, never an implicit disk/partition pick.
 DESKTOP_VOLUME_CONFIG ?=
 # A trusted Desktop selection opts the ordinary product build into Desktop.
@@ -176,6 +177,21 @@ endif
 RESOLVED_EDITION := desktop
 else
 RESOLVED_EDITION := console
+endif
+# Probe builds replace only the Files image in a disposable desktop edition.
+ifneq ($(filter-out 0 1,$(DESKTOP_SLINT_PROBE)),)
+$(error DESKTOP_SLINT_PROBE must be 0 or 1)
+endif
+ifneq ($(words $(DESKTOP_SLINT_PROBE)),1)
+$(error DESKTOP_SLINT_PROBE must be 0 or 1)
+endif
+ifeq ($(DESKTOP_SLINT_PROBE),1)
+ifneq ($(DESKTOP_SESSION),1)
+$(error DESKTOP_SLINT_PROBE=1 requires a desktop edition and explicit storage selection)
+endif
+ifneq ($(filter 1,$(DESKTOP_FPU_ACCEPTANCE) $(DESKTOP_LOCK_ACCEPTANCE) $(DESKTOP_G7_ACCEPTANCE) $(DESKTOP_G6_WRITER_ACCEPTANCE) $(DESKTOP_G6_TWO_WRITERS)),)
+$(error DESKTOP_SLINT_PROBE=1 cannot run stock Files acceptance fixtures)
+endif
 endif
 # The dedicated product target also retains its own output tree.
 DESKTOP_BUILD ?= build/desktop-edition
@@ -389,6 +405,7 @@ $(BOOT_PROFILE): force-boot-profile
 	    $(call profile_quote,objects=$(OBJECTS)) \
 	    $(call profile_quote,init=$(RUST_INIT_FEATURE)) \
 	    $(call profile_quote,files=$(RUST_WORKER_FEATURE)) \
+	    $(call profile_quote,slint-probe=$(DESKTOP_SLINT_PROBE)) \
 	    $(call profile_quote,terminal=$(RUST_THIRD_FEATURE)) \
 	    $(call profile_quote,g6-writer-acceptance=$(DESKTOP_G6_WRITER_ACCEPTANCE) g6-two-writers=$(DESKTOP_G6_TWO_WRITERS)) \
 	    $(call profile_quote,cflags=$(CFLAGS)) \
@@ -946,6 +963,18 @@ $(FOURTH_ELF): $(wildcard userland/rust/src/*.rs) userland/rust/Cargo.toml userl
 	@readelf -h $@ | grep -q 'Type:.*EXEC'
 endif
 
+ifeq ($(DESKTOP_SLINT_PROBE),1)
+SLINT_PROBE := experiments/slint-panel
+SLINT_CARGO := cargo +1.96.0
+$(WORKER_ELF): $(wildcard $(SLINT_PROBE)/src/*.rs) $(SLINT_PROBE)/Cargo.toml $(SLINT_PROBE)/Cargo.lock $(SLINT_PROBE)/build.rs $(SLINT_PROBE)/panel.slint $(SLINT_PROBE)/check_elf.py rust/kernel_core/src/pixel_protocol.rs userland/demo/linker.ld Makefile
+	@mkdir -p $(@D)
+	CARGO_TARGET_DIR=$(BUILD)/rust-slint-panel-target \
+	    RUSTFLAGS="$(RUST_APP_FLAGS)" \
+	    $(SLINT_CARGO) build --manifest-path $(SLINT_PROBE)/Cargo.toml \
+	    --target x86_64-unknown-none --release --locked --offline
+	python3 $(SLINT_PROBE)/check_elf.py $(BUILD)/rust-slint-panel-target/x86_64-unknown-none/release/indianos-slint-panel
+	cp $(BUILD)/rust-slint-panel-target/x86_64-unknown-none/release/indianos-slint-panel $@
+else
 $(WORKER_ELF): $(wildcard userland/rust/src/*.rs) userland/rust/Cargo.toml userland/rust/Cargo.lock userland/demo/linker.ld Makefile
 	@mkdir -p $(@D)
 	CARGO_TARGET_DIR=$(BUILD)/rust-user-worker-target \
@@ -955,6 +984,7 @@ $(WORKER_ELF): $(wildcard userland/rust/src/*.rs) userland/rust/Cargo.toml userl
 	    --features $(RUST_WORKER_FEATURE) $(DESKTOP_FPU_FEATURE) $(DESKTOP_LOCK_FEATURE) $(PREEMPT_FPU_FEATURE)
 	cp $(BUILD)/rust-user-worker-target/x86_64-unknown-none/release/indianos-user $@
 	@readelf -h $@ | grep -q 'Type:.*EXEC'
+endif
 
 else
 # The normal ISO retains the inert fixture; only test-usermode replaces it
