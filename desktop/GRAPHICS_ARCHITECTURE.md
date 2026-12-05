@@ -1,0 +1,65 @@
+# IndianOS Ring 3 graphics architecture
+
+**Status:** Proposed integration architecture. The technology direction is selected; third-party runtime compatibility is unverified.  
+**Reference baseline:** IndianOS main at [`7e2bf209efe487999d2ac057325509b6176f5ef9`](https://github.com/pramod07info/indianos/commit/7e2bf209efe487999d2ac057325509b6176f5ef9).  
+**Companion:** [Implementation and evidence ledger](GRAPHICS_TASK_LEDGER.md). This document defines the architecture; the ledger does not change M1 gate acceptance.
+
+## 1. Decisions and boundaries
+
+| Layer | Direction | Adoption rule |
+|---|---|---|
+| Kernel and userspace integration | Rust | Preserve the existing Rust kernel, process model and Ring 3 desktop. |
+| Application UI | Slint | Candidate. Prove a custom platform adapter, freestanding target build and live input before adding it to normal boot. |
+| 2D | Existing renderer is the default; evaluate tiny-skia | Keep Slint's software renderer as the first client-side experiment. Compare tiny-skia only for specific missing vector drawing needs; do not add a second always-on painting stack. |
+| Composition | Existing PID4 userspace compositor | Extend the current shell/compositor. Do not introduce a second window server or give apps compositor privileges. |
+| GPU | WGSL at a later stage | WGSL is the shader language, not a driver, runtime or proof of GPU availability. Keep CPU rendering as a fallback. |
+| Design | Figma | Use prototypes and a versioned token/asset handoff; Figma is not a runtime dependency. |
+
+Home Canvas is the everyday desktop and the first integration target. Orbit can reuse the same compositor, controls and design tokens for developer workflows. Ops Plane is a headless server edition; it must not acquire a dependency on the graphical session. Windows-friendly interaction does not imply Windows app compatibility. Native app compatibility layers, a new compositor, GPU enablement and physical hardware qualification are outside the first proof.
+
+## 2. Current path and ownership
+
+The current startup contract recognizes PID2 Files, PID3 Terminal and PID4 Compositor. PID1 brokers startup and existing application/lifecycle routing. PID4 owns desktop presentation and shell policy (window position, focus, chrome and composition). The kernel remains responsible for hardware access, process isolation, ownership checks, checked copies and authorized framebuffer presentation. Existing native clients already upload bounded pixels from their own address spaces.
+
+```text
+Input device -> kernel -> existing desktop input route / focus policy
+                         -> focused, authorized Ring 3 client
+Figma -> reviewed tokens and assets -> .slint + Rust client
+                                      -> IndianOS platform adapter
+                                      -> software raster into client buffer
+                                      -> checked kernel surface upload
+                                      -> existing PID4 composition -> framebuffer
+```
+
+The [pixel protocol](../rust/kernel_core/src/pixel_protocol.rs) is the source of truth for wire format and limits. The checked canvas path currently uses 320 × 240, four bytes per pixel (307,200 bytes used before guard pages), bounded stride and page-aligned storage. The wire parser accepts window IDs 1 and 2, and the current PID mapping authorizes PID2 and PID3 respectively. **There is no evidence that a new process can simply register a third window.** See the [startup join](../userland/rust/src/desktop_startup.rs), [the current userspace manifest](../userland/rust/Cargo.toml) and [the desktop QEMU harness](../tools/test_normal_desktop_qemu.py).
+
+For the first QEMU-only proof, run an explicitly selected diagnostic build of an existing authorized graphical client slot, preferably a PID2 build variant that keeps Files identity/startup and normal Files behavior outside the diagnostic screen. Give Slint no access to Files handles, raw input, PID4 presentation or unrelated syscalls. Record the actual permissions of the process separately from narrower adapter use. Keep the normal binary/default path unchanged. If lifecycle or ownership constraints make that experiment infeasible, stop and document the exact missing contract. A general app slot, new ABI or new permission needs a separate reviewed design and is not implied by this architecture.
+
+## 3. Client adapter and frame lifecycle
+
+- **Build time:** Reproduce the current freestanding ELF build first. Compile `.slint` files and embed a redistributable minimal font/asset set at build time. Pin versions and target features in the experiment only. Inspect the target dependency graph, linker output, symbols, CPU features and licensing separately from host tooling. Do not assume Linux, libc, a window-system backend, filesystem fonts, network access, threads, or Rust `std`.
+- **Runtime:** Keep a single UI event loop in the client. Evaluate the upstream custom Slint `Platform`, software renderer and minimal window adapter. Verify allocator bounds and failure behavior, time source monotonicity, redraw/timer delivery, panic/exit behavior and the current x86 floating-point/SIMD context contract. An absent primitive is a blocker, not a reason to fake timing or broaden permissions.
+- **Input:** Translate only the existing broker-authorized events into window-local pointer coordinates, mapped key events and focus changes. Clip to the client rectangle. Preserve keyboard-only navigation; cancel a pending press/drag on focus loss or input loss. A complete pointer press/release or mapped keyboard action activates the demo button once. Check that Terminal drafts and unrelated app input stay unchanged.
+- **Presentation:** Start with one registered buffer and a complete bounded redraw; add damage tracking only after correctness. Convert software output explicitly into the existing accepted pixel representation (verify channel order, opacity and stride against source and QEMU). Clip and bounds-check before publishing. PID4 composites the accepted surface with existing focus, z-order and clipping. A rejected publication must leave the last accepted frame intact; never hand raw framebuffer access to the client.
+- **Resources:** Budget against the actual current canvas, record peak allocator use, render/publish time and input-to-visible latency on pinned QEMU settings. Use representative idle and repeated-input runs and include methodology. Baseline measurements precede promotion thresholds; no current performance target is claimed met. Use a bounded event queue or existing bounded routing and avoid an idle busy loop.
+- **Recovery:** The experiment is opt-in and can be removed without touching the normal desktop. A render or resource error should stop the experiment without taking down the compositor or other apps. Test service restart/input recovery and confirm no stale surface or focus survives where the current lifecycle clears it.
+
+## 4. Acceptance gates and rollout order
+
+| Gate | Required evidence to leave the gate |
+|---|---|
+| A0 Architecture | Source references and current limits are documented; reviewer can identify which components are existing, experimental or future. No dependencies or permissions are changed by this design. |
+| A1 Target viability | Pinned package/configuration builds a freestanding artifact with reviewed dependencies and licenses. Loader enters the real Ring 3 experiment; no weak stubs mask missing functionality. |
+| A2 Interactive software proof | Exact-head QEMU boots the normal desktop with an opt-in lab build. A Slint-generated panel appears through the **same** PID4 pipeline, then changes deterministically when operated with keyboard and pointer. Preserve genuine screenshots, serial, commands, build/run IDs and assertions; a host preview is not proof. |
+| A3 Hardening and fallback | Verify focus/input isolation, rejected or stale frame preservation, resource limits, restart/fallback, and unchanged default Files/Terminal/desktop CI. Record exact PR and main results separately. |
+| A4 Product pilot | With A1–A3 proven and packaging, accessibility and performance evidence reviewed, pick one Home Canvas surface. Keep native fallback until defined exit criteria are met. Orbit and server work stay separately scoped. |
+| A5 Optional extensions | Adopt tiny-skia only if an exact-target evaluation beats the existing path for a defined need. Design the GPU/userspace submission model separately before executing WGSL on supported hardware. Neither is a dependency of the software proof. |
+
+A gate is not accepted by a PR merge, a mockup, or a screenshot alone. Mark the toolchain/feature selection **blocked** if it cannot build or execute on the target and retain the existing renderer. Do not interpret QEMU evidence as hardware qualification. This new ledger is not an alternate M1 progress tracker.
+
+## 5. Upstream references
+
+- [Slint software renderer and window adapter](https://docs.slint.dev/latest/docs/rust/slint/platform/software_renderer/) and [custom platform / embedded guidance](https://docs.slint.dev/latest/docs/rust/slint/docs/mcu/). These APIs suggest an approach to test; they do not establish IndianOS support.
+- [Slint Cargo feature catalog](https://docs.slint.dev/latest/docs/rust/slint/docs/cargo_features/). Validate the precise release and feature set before pinning.
+- [tiny-skia feature list](https://docs.rs/crate/tiny-skia/latest/features). Evaluate the actual target dependency closure, not just the advertised features.
+- [W3C WGSL specification](https://www.w3.org/TR/WGSL/).

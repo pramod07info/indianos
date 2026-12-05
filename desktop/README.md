@@ -1,15 +1,14 @@
 # desktop/
 
-R029 now includes a real opt-in, single-BSP graphical QEMU demo implemented
-in `rust/kernel_core/src/gui.rs`, with bounded window state in `desktop.rs`
-and real PS/2 auxiliary mouse decoding in `ps2_mouse.rs`. The live QEMU test
-captures actual VGA screenshots and checks mouse/keyboard-driven pixel updates.
-The compositor is still a **privileged kernel experiment**, not yet a
-privilege-separated user-space window server. This directory remains the
-planned home for ring-3 compositor, launcher, settings and app surfaces.
+The current normal desktop uses the existing PID4 Ring 3 compositor alongside
+the native Files (PID2) and Terminal (PID3) clients. See the
+[graphics architecture](GRAPHICS_ARCHITECTURE.md) and the separate
+[implementation and evidence ledger](GRAPHICS_TASK_LEDGER.md) for the
+Rust/Slint direction. Slint and tiny-skia remain target compatibility candidates.
 
-See [R029 QEMU graphics evidence](../docs/R029_GRAPHICAL_DESKTOP.md)
-and [desktop design](../docs/DESKTOP.md).
+The earlier R029 demo was a privileged kernel experiment, distinct from the
+normal Ring 3 desktop. See its [QEMU graphics evidence](../docs/R029_GRAPHICAL_DESKTOP.md)
+and the [desktop design notes](../docs/DESKTOP.md).
 
 ## Crystal Light preview
 
