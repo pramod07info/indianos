@@ -86,9 +86,14 @@ jobs:
             if test -s "$path"; then OVMF_PATH="$path"; break; fi
           done
           test -n "$OVMF_PATH"
+          # Repeat the complete timer journey from independent cold storage.
+          cp --sparse=always build/slint-panel-fixture/volume.raw build/slint-panel-fixture/repeat-volume.raw
           python3 tools/test_slint_panel_qemu.py --iso build/slint-panel-image/indianos.iso \
             --disk build/slint-panel-fixture/volume.raw --ovmf "$OVMF_PATH" \
             --artifact-dir build/slint-panel-evidence --revision "$EXPECTED_SHA" --timed
+          python3 tools/test_slint_panel_qemu.py --iso build/slint-panel-image/indianos.iso \
+            --disk build/slint-panel-fixture/repeat-volume.raw --ovmf "$OVMF_PATH" \
+            --artifact-dir build/slint-panel-evidence/repeat-boot --revision "$EXPECTED_SHA" --timed
       - uses: actions/upload-artifact@v4
         if: always()
         with:
