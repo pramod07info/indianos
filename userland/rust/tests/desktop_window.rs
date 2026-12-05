@@ -951,3 +951,77 @@ fn session_mouse_choice_and_arm_require_separate_p_and_cancel_on_dismiss(){
  m.control(b"Vp").unwrap();
  assert_eq!(m.launcher_mode(),0);
 }
+
+#[test]
+fn switcher_navigation_is_not_focus_until_confirm_and_cancel_preserves_positions(){
+ let mut m=Manager::new(&initial()).unwrap();
+ let before=m.wire();
+ assert_eq!(m.control(b"WO"),Some(1));
+ assert_eq!(m.launcher_mode(),4);
+ assert_eq!(m.control(b"W\t"),Some(1));
+ assert_eq!(m.control(b"W2"),Some(1));
+ assert_eq!(&m.wire()[16..48],&before[16..48]);
+ assert_eq!(m.control(b"Wa"),Some(1));
+ assert_eq!(m.wire(),before);
+ assert_eq!(m.control(b"WO"),Some(1));
+ assert_eq!(m.control(b"W\n"),Some(2)); // other window is the initial selection
+ assert_eq!(m.launcher_mode(),0);
+}
+
+#[test]
+fn switcher_confirm_restores_existing_minimized_terminal_and_has_no_stale_replay(){
+ let mut m=Manager::new(&initial()).unwrap();
+ m.control(b"K2").unwrap();
+ m.control(b"Km").unwrap();
+ assert_eq!(m.wire()[40],2);
+ m.control(b"WO").unwrap();
+ assert_eq!(m.control(b"W\n"),Some(2));
+ assert_eq!(m.wire()[40],1);
+ let restored=m.wire();
+ assert_eq!(m.control(b"W\n"),Some(2));
+ assert_eq!(m.wire(),restored);
+}
+
+#[test]
+fn switcher_modal_mouse_dismissal_and_drag_out_never_click_through(){
+ let mut m=Manager::new(&initial()).unwrap();
+ let before=m.wire();
+ m.control(b"WO").unwrap();
+ // Terminal window at this outside point would normally receive focus.
+ m.control(&pointer(605,452,true)).unwrap();
+ assert_eq!(m.launcher_mode(),0);
+ assert_eq!(m.front(),1);
+ m.control(&pointer(605,452,false)).unwrap();
+ assert_eq!(&m.wire()[16..48],&before[16..48]);
+ m.control(b"WO").unwrap();
+ m.control(&pointer(245,315,true)).unwrap(); // Terminal card
+ m.control(&pointer(245,338,true)).unwrap(); // gap after the card
+ m.control(&pointer(245,315,true)).unwrap();
+ m.control(&pointer(245,315,false)).unwrap();
+ assert_eq!(m.front(),1);
+ assert_eq!(m.launcher_mode(),4);
+ m.control(&pointer(245,315,true)).unwrap();
+ m.control(&pointer(245,315,false)).unwrap();
+ assert_eq!(m.front(),2);
+ assert_eq!(m.launcher_mode(),0);
+}
+
+#[test]
+fn switcher_invalid_messages_are_atomic_and_input_loss_closes_only_this_modal(){
+ let mut m=Manager::new(&initial()).unwrap();
+ m.control(b"Ka").unwrap();
+ assert_eq!(m.launcher_mode(),1);
+ m.control(b"WO").unwrap();
+ m.control(b"W\0").unwrap();
+ assert_eq!(m.launcher_mode(),1);
+ m.control(b"Ka").unwrap();
+ m.control(b"WO").unwrap();
+ let frame=m.wire();
+ for malformed in [b"W".as_slice(),b"Wq",b"W3",b"W\n!"]{
+  assert_eq!(m.control(malformed),None);
+  assert_eq!(m.wire(),frame);
+ }
+ m.control(b"W\0").unwrap();
+ assert_eq!(m.launcher_mode(),0);
+ assert_eq!(m.front(),1);
+}

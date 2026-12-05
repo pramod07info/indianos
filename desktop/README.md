@@ -72,6 +72,19 @@ Click **−** on the Terminal title bar to minimize it without closing it.
 The dock restores the existing window and its content; **M** still works
 as a keyboard shortcut.
 
+## Window Switcher
+
+Press **Tab** when no application editor or desktop menu owns the keyboard.
+The chooser highlights the other window without changing focus. **Tab** or
+the arrow keys cycle the two rows; **1** and **2** select a row without
+activating it. **Enter** activates the selected app and restores it if it
+is minimized. **A** cancels without changing focus or window positions.
+
+You can also press and release on the same card. A press outside the chooser
+dismisses it without clicking through to another window. Dragging out of a card
+or losing input cancels any unconfirmed choice. A Files viewer or Terminal
+editor that already owns the keyboard keeps its normal Tab behavior.
+
 ## Desktop workspace
 
 The top bar shows the actual framebuffer resolution and focused app. The

@@ -1924,6 +1924,8 @@ fn r031_shell()->!{
     let mut files_browser_open=false;
     #[cfg(feature="desktop-init")]
     let mut session_input_guard=false;
+    #[cfg(feature="desktop-init")]
+    let mut switcher_open=false;
     #[cfg(all(feature="desktop-init",feature="test-slint-panel-input"))]
     let mut slint_pointer=slint_input::Pointer::default();
     let mut saw_pointer=false;
@@ -1946,8 +1948,14 @@ fn r031_shell()->!{
             launcher=launcher_mode!=0;
             if (5..=11).contains(&launcher_mode){session_input_guard=true;}
             #[cfg(feature="test-slint-panel-input")]
+            let switcher_had_pointer=switcher_open;
+            if switcher_open&&launcher_mode!=4{
+                switcher_open=false;
+                write(b"desktop Window Switcher pointer closed");
+            }
+            #[cfg(feature="test-slint-panel-input")]
             {
-                let origin=if previous==1&&front==1&&!launcher{unsafe{SLINT_ORIGIN}}else{None};
+                let origin=if previous==1&&front==1&&!launcher&&!switcher_had_pointer{unsafe{SLINT_ORIGIN}}else{None};
                 let position=(pointer as u16,(pointer>>16) as u16);
                 let down=(pointer>>32)&1!=0;
                 if let Some(event)=slint_pointer.update(position,down,origin){desktop_slint_input(event);}
@@ -1979,6 +1987,12 @@ fn r031_shell()->!{
         }
         #[cfg(feature="desktop-init")]
         if byte[0]==0{
+            if switcher_open{
+                (front,launcher_mode)=desktop_control(b"W\0");
+                launcher=launcher_mode!=0;
+                switcher_open=false;
+                write(b"desktop Window Switcher canceled on input loss");
+            }
             #[cfg(feature="test-slint-panel-input")]
             slint_pointer.cancel();
             if launcher_mode==2{
@@ -2001,6 +2015,32 @@ fn r031_shell()->!{
             }
             write(b"desktop input loss invalidated pending Terminal command");
             continue;
+        }
+        #[cfg(feature="desktop-init")]
+        {
+            let open=!launcher&&byte[0]==b'\t'&&!files_browser_open&&!(front==2&&terminal_edit);
+            if switcher_open||open{
+                #[cfg(feature="test-slint-panel-input")]
+                slint_pointer.cancel();
+                let key=if open{Some(b'O')}else{match byte[0]{
+                    b'\t'|b'\n'|b'1'|b'2'|b'a'|0x0e|0x10=>Some(byte[0]),_=>None,
+                }};
+                if let Some(key)=key{
+                    (front,launcher_mode)=desktop_control(&[b'W',key]);
+                    launcher=launcher_mode!=0;
+                    switcher_open=launcher_mode==4;
+                    write(match (key,switcher_open){
+                        (b'O',true)=>b"desktop Window Switcher opened".as_slice(),
+                        (b'\n',false)=>b"desktop Window Switcher activated",
+                        (b'a',false)=>b"desktop Window Switcher canceled",
+                        (_,true)=>b"desktop Window Switcher selection changed",
+                        _=>b"desktop Window Switcher dismissed",
+                    });
+                }
+                // The modal does not pass keystrokes to Terminal, Files,
+                // global power shortcuts or an underlying desktop control.
+                continue;
+            }
         }
         #[cfg(feature="desktop-init")]
         let mut session_power_confirmed=false;
