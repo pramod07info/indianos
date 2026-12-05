@@ -1,0 +1,87 @@
+name: IndianOS Home Canvas alpha user journey
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/home-canvas-alpha.yml'
+      - 'desktop/HOME_CANVAS_ALPHA.md'
+      - 'tools/test_home_canvas_alpha_qemu.py'
+      - 'tools/verify_home_canvas_alpha_receipt.py'
+      - 'userland/rust/tests/home_canvas_alpha_access.rs'
+      - 'userland/rust/tests/files_listing_recovery.rs'
+      - 'userland/rust/src/files_browser_runtime.rs'
+      - 'userland/rust/src/files_browser_view.rs'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/home-canvas-alpha.yml'
+      - 'desktop/HOME_CANVAS_ALPHA.md'
+      - 'tools/test_home_canvas_alpha_qemu.py'
+      - 'tools/verify_home_canvas_alpha_receipt.py'
+      - 'userland/rust/**'
+      - 'rust/kernel_core/**'
+      - 'Makefile'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  home-canvas-alpha:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact source revision
+        run: python3 tools/verify_ci_sha.py --expected "$EXPECTED_SHA" --observed "$(git rev-parse HEAD)"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-none
+      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b
+        with:
+          github_access_token: ${{ github.token }}
+      - name: Install native QEMU dependencies
+        run: bash tools/ci/install-qemu-deps.sh
+      - name: Verify small and typical viewport access
+        run: |
+          set -euo pipefail
+          mkdir -p build/home-canvas-alpha-fixture
+          rustc -O --edition=2021 --test userland/rust/tests/home_canvas_alpha_access.rs \
+            -o build/home-canvas-alpha-access
+          build/home-canvas-alpha-access
+          rustc -O --edition=2021 --test userland/rust/tests/files_listing_recovery.rs \
+            -o build/home-canvas-files-listing
+          build/home-canvas-files-listing
+      - name: Build the default desktop on a disposable selection
+        run: |
+          set -euo pipefail
+          cargo run --locked --offline --release --manifest-path tools/rust/Cargo.toml \
+            --features desktop-fixture --bin indianos-desktop-fixture -- \
+            --output "$PWD/build/home-canvas-alpha-fixture/volume.raw" \
+            --selection-output "$PWD/build/home-canvas-alpha-fixture/volume.bin"
+          make desktop-image DESKTOP_BUILD=build/home-canvas-alpha-image RUST_CORE=1 \
+            DESKTOP_VOLUME_CONFIG="$PWD/build/home-canvas-alpha-fixture/volume.bin"
+      - name: Run both real QEMU user journeys and verify receipts
+        run: |
+          set -euo pipefail
+          OVMF_PATH=""
+          for path in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/ovmf/OVMF_CODE_4M.fd /usr/share/edk2/ovmf/OVMF_CODE.fd; do
+            if test -s "$path"; then OVMF_PATH="$path"; break; fi
+          done
+          test -n "$OVMF_PATH"
+          python3 tools/test_home_canvas_alpha_qemu.py --iso build/home-canvas-alpha-image/indianos.iso \
+            --disk build/home-canvas-alpha-fixture/volume.raw --ovmf "$OVMF_PATH" \
+            --artifact-dir build/home-canvas-alpha-evidence --revision "$EXPECTED_SHA"
+          mapfile -t receipts < <(find build/home-canvas-alpha-evidence -type f -name receipt.json)
+          test "${#receipts[@]}" -eq 1
+          python3 tools/verify_home_canvas_alpha_receipt.py --receipt "${receipts[0]}" --revision "$EXPECTED_SHA"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: indianos-home-canvas-alpha-${{ env.EXPECTED_SHA }}
+          path: build/home-canvas-alpha-evidence/
+          if-no-files-found: ignore
+          retention-days: 14
