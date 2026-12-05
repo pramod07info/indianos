@@ -1,12 +1,11 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, Entry, Scope, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, Page, FIELD_ROWS, FIELD_WIDTH, FIELD_X},
+    files_browser::{Browser, Entry, Scope, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
 const PAD_X: u16 = FIELD_X - 2;
 const BROWSE_WIDTH: u16 = FIELD_WIDTH + 4;
-const BROWSE_HEIGHT: u16 = 100;
 const SPACE: &[u8] = b" ";
 
 pub struct Pane {
@@ -385,7 +384,7 @@ impl Pane {
         if call(4,0,0) != 2 || !unsafe { APP_PIXELS_REGISTERED } { return false; }
         let mut commands = [Command::EMPTY; COMMAND_LIMIT];
         let count = if self.active {
-            let fill = r029_command(1,1,PAD_X,0,BROWSE_WIDTH,BROWSE_HEIGHT,0x00f7faff,&[]);
+            let fill = r029_command(1,1,PAD_X,0,BROWSE_WIDTH,OVERLAY_HEIGHT,0x00f7faff,&[]);
             let Ok(base) = Command::parse(&fill) else { return false; };
             commands[0] = base;
             let preview = if self.preview_len == 0 { SPACE } else { &self.preview[..self.preview_len] };
@@ -394,14 +393,14 @@ impl Pane {
                 page if page.is_reader() => reader_fields(&self.reader, page, self.model.selected(), preview),
                 page => extra_fields::render(&self.model, page),
             }).enumerate() {
-                let packet = r029_command(1,2,FIELD_X,y,FIELD_WIDTH,14,FILES_INK,field.bytes());
+                let packet = r029_command(1,2,FIELD_X,y,FIELD_WIDTH,FIELD_HEIGHT,FILES_INK,field.bytes());
                 let Ok(draw) = Command::parse(&packet) else { return false; };
                 commands[i+1] = draw;
             }
             commands.len()
         } else { 0 };
         let Some(state) = State::from_commands(1,&commands[..count]) else { return false; };
-        let dirty = Dirty { x:PAD_X,y:0,width:BROWSE_WIDTH,height:BROWSE_HEIGHT };
+        let dirty = Dirty { x:PAD_X,y:0,width:BROWSE_WIDTH,height:OVERLAY_HEIGHT };
         let canvas = unsafe { &mut *core::ptr::addr_of_mut!(APP_CANVAS.pixels) };
         if !state.raster_canvas(dirty, canvas, NATIVE_CANVAS_WIDTH) { return false; }
         let mut publish = Request::new(PUBLISH_CANVAS,1);
