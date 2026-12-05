@@ -163,10 +163,14 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
     elif field == "desktop-resolution":
         count = 12 * len(f"{width} X {height}")
         x, y = (width - count) // 2, 18
+    elif field == "switcher-title":
+        x, y, count = (width - 432) // 2 + 18, (height - 176) // 2 + 13, 192
     elif field == "desktop-active-app":
         x, y, count = width - 205, 18, 192
     elif field == "dock-apps":
         x, y, count = 30, height - 29, 72
+    elif field == "dock-terminal":
+        x, y, count = 261, height - 29, 120
     elif field == "appearance-aurora":
         x, y, count = 42, height - 168, 228
     elif field == "settings-title":
@@ -221,13 +225,13 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     if any(char not in GLYPHS for char in text):
         raise AssertionError("unsupported graphical glyph expectation")
     width, _, pixels = image
-    white_ink = field in ("terminal", "dock-apps", "appearance-light", "appearance-dark",
+    white_ink = field in ("terminal", "dock-apps", "dock-terminal", "appearance-light", "appearance-dark",
                           "appearance-pearl", "appearance-aurora", "appearance-prism", "appearance-workgrid")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
     if field.startswith(("help-", "palette-refine-")) or field in (
             "launcher-title", "appearance-title", "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "settings-title",
-            "organizer-title", "organizer-memory"):
+            "organizer-title", "organizer-memory", "switcher-title"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
     files_canvas = bytes((247, 250, 255))
     for row in range(14):
@@ -2512,6 +2516,59 @@ def exercise_launcher_backdrop(session: QemuSession, folder: Path, size: tuple[i
     move_pointer(session, displaced, center)
 
 
+def exercise_window_switcher(session: QemuSession, folder: Path) -> None:
+    opened = "desktop Window Switcher opened"
+    selection = "desktop Window Switcher selection changed"
+    confirmed = "desktop Window Switcher activated"
+    canceled = "desktop Window Switcher canceled"
+
+    def shot(label: str) -> tuple[int, int, bytes]:
+        return session.shot(folder / f"desktop-0-switcher-{label}.ppm")
+
+    def selected(frame: tuple[int, int, bytes], slot: int) -> None:
+        verify_text_pixels(frame, "switcher-title", "WINDOW SWITCHER")
+        width, height, _ = frame
+        x, y = (width - 432) // 2 + 17, (height - 176) // 2 + 50
+        for row in (0, 1):
+            rgb = bytes((83, 65, 145) if row == slot else (236, 241, 253))
+            if color_at(frame, x, y + row * 42) != rgb:
+                raise AssertionError("window switcher row does not visibly match selection")
+
+    def check_minimized_card(frame: tuple[int, int, bytes]) -> None:
+        w, h, pixels = frame
+        x, y = (w - 432) // 2 + 280, (h - 176) // 2 + 100
+        for row in range(14):
+            for col in range(9 * 12):
+                ch, dx = divmod(col, 12)
+                bit = dx < 10 and GLYPHS["MINIMIZED"[ch]][row // 2] & (1 << (4 - dx // 2))
+                offset = ((y + row) * w + x + col) * 3
+                expected = b"\xff\xff\xff" if bit else bytes((83,65,145))
+                if pixels[offset:offset+3] != expected:
+                    raise AssertionError("minimized Terminal status is not visible")
+
+    acknowledged_key(session, "tab", opened)
+    active = shot("open")
+    selected(active, 1)
+    verify_text_pixels(active, "desktop-active-app", "FILES ACTIVE")
+    acknowledged_key(session, "tab", selection)
+    changed_selection = shot("selection")
+    selected(changed_selection, 0)
+    verify_text_pixels(changed_selection, "desktop-active-app", "FILES ACTIVE")
+    acknowledged_key(session, "a", canceled)
+    verify_text_pixels(shot("cancel"), "desktop-active-app", "FILES ACTIVE")
+
+    acknowledged_key(session, "m", "R031.1 Terminal minimized")
+    acknowledged_key(session, "tab", opened)
+    minimized = shot("minimized")
+    selected(minimized, 1)
+    check_minimized_card(minimized)
+    acknowledged_key(session, "ret", confirmed)
+    restored = shot("restored")
+    verify_text_pixels(restored, "desktop-active-app", "TERMINAL ACTIVE")
+    verify_text_pixels(restored, "dock-terminal", "2 TERMINAL")
+    acknowledged_key(session, "1", "R031.1 user switched to Files app")
+
+
 def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int) -> None:
     process, sock, session = spawn(qemu, iso, ovmf, disk, folder, f"desktop-{index}")
     try:
@@ -2556,6 +2613,7 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
         acknowledged_key(session, "1", "R031.1 user switched to Files app")
         # Preserve the one-time first physical keyboard ingress proof above.
         if index == 0:
+            exercise_window_switcher(session, folder)
             exercise_desktop_status_tray(session, folder, frame[:2])
             exercise_appearance_preview(session, folder)
             exercise_launcher_app_rows(session, folder, frame[:2])
