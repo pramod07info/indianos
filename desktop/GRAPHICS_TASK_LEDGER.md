@@ -48,7 +48,7 @@ For future reviews, keep task IDs stable. Use **Planned**, **In progress**, **Bl
 | F05 | A5 | Qualify GPU output on supported physical hardware | F04 | Device/driver-specific display and recovery evidence; QEMU alone insufficient | Planned |
 | R01 | Audit | Perform later evidence audit with a pinned baseline | D08 | Record actionable findings, checked revisions and blockers; no completion by merge alone | Planned |
 
-C04 initial scope is the [native software UI probe](SOFTWARE_UI_PROBE.md). The target-side integration and QEMU evidence are still pending.
+C04 starts with the [native software pixel adapter](SOFTWARE_UI_PROBE.md). The adapter module is implemented; Slint integration and real PID4/QEMU evidence are still required to verify C04.
 
 ## Evidence record template
 
