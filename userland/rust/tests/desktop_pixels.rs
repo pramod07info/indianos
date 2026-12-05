@@ -4,6 +4,8 @@ mod gui_protocol;
 mod pixel_protocol;
 #[path="../src/desktop_pixels.rs"]
 mod raster;
+#[path="../src/software_surface_probe.rs"]
+mod software_surface;
 #[path="../src/files_read_lease.rs"]
 mod files_read_lease;
 use raster::State;
@@ -63,4 +65,58 @@ fn canvas_raster_crosses_pages_preserving_padding_and_undamaged_pixels() {
  assert!(!state.raster_canvas(dirty, &mut canvas, 284));
  assert!(!state.raster_canvas(dirty, &mut canvas[..stride * 5], stride));
  assert_eq!(canvas, before);
+}
+
+#[test]
+fn software_renderer_samples_match_native_pixel_words() {
+    use software_surface::write_opaque_rgb_span;
+    use pixel_protocol::{NATIVE_CANVAS_HEIGHT as H, NATIVE_CANVAS_WIDTH as W};
+
+    let mut canvas = vec![0; W * H];
+    let colors = [[0xff, 0, 0], [0, 0xff, 0], [0, 0, 0xff], [0x12, 0x34, 0x56], [0, 0, 0]];
+    write_opaque_rgb_span(&mut canvas, 2, 12, &colors).unwrap();
+    let from = 12 * W + 2;
+    assert_eq!(&canvas[from..from + colors.len()], &[0xffff_0000, 0xff00_ff00, 0xff00_00ff, 0xff12_3456, 0xff00_0000]);
+    assert!(canvas[..from].iter().all(|&p| p == 0));
+    assert!(canvas[from + colors.len()..].iter().all(|&p| p == 0));
+    // Opaque black is represented by 0xff000000, not an uncovered zero pixel.
+    assert_ne!(canvas[from + 4], 0);
+}
+
+#[test]
+fn software_renderer_rejects_invalid_spans_before_touching_the_canvas() {
+    use software_surface::{write_opaque_rgb_span, RowError};
+    use pixel_protocol::{NATIVE_CANVAS_HEIGHT as H, NATIVE_CANVAS_WIDTH as W};
+
+    let mut canvas = vec![0xffa0_b0_c0; W * H];
+    let before = canvas.clone();
+    for (x, y, colors) in [
+        (W, 0, &[[1, 2, 3]][..]),
+        (0, H, &[[1, 2, 3]][..]),
+        (W - 1, 0, &[[1, 2, 3]; 2][..]),
+        (0, 0, &[][..]),
+        (usize::MAX, usize::MAX, &[[1, 2, 3]][..]),
+    ] {
+        assert_eq!(write_opaque_rgb_span(&mut canvas, x, y, colors), Err(RowError::OutsideCanvas));
+        assert_eq!(canvas, before);
+    }
+    assert_eq!(write_opaque_rgb_span(&mut canvas[..W * H - 1], 0, 0, &[[7, 8, 9]]), Err(RowError::WrongCanvasSize));
+    assert_eq!(canvas, before);
+    let mut oversized = vec![0; W * H + 1];
+    assert_eq!(write_opaque_rgb_span(&mut oversized, 0, 0, &[[7, 8, 9]]), Err(RowError::WrongCanvasSize));
+    assert!(oversized.iter().all(|&p| p == 0));
+}
+
+#[test]
+fn software_renderer_accepts_full_bottom_scanline_and_final_pixel() {
+    use software_surface::write_opaque_rgb_span;
+    use pixel_protocol::{NATIVE_CANVAS_HEIGHT as H, NATIVE_CANVAS_WIDTH as W};
+
+    let mut canvas = vec![0; W * H];
+    let row = [[1, 2, 3]; W];
+    write_opaque_rgb_span(&mut canvas, 0, H - 1, &row).unwrap();
+    write_opaque_rgb_span(&mut canvas, W - 1, H - 1, &[[5, 6, 7]]).unwrap();
+    assert!(canvas[..W * (H - 1)].iter().all(|&p| p == 0));
+    assert!(canvas[W * (H - 1)..W * H - 1].iter().all(|&p| p == 0xff01_0203));
+    assert_eq!(canvas[W * H - 1], 0xff05_0607);
 }

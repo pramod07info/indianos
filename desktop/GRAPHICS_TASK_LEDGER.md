@@ -21,7 +21,7 @@ For future reviews, keep task IDs stable. Use **Planned**, **In progress**, **Bl
 | C01 | A2 | Implement the minimal native Slint platform/window adapter | B08 | One bounded client window; bridge tests for initialization and redraw | Planned |
 | C02 | A2 | Wire the existing event loop to redraws and timers | C01 | Timers advance from real ticks and idle route waits/yields | Planned |
 | C03 | A2 | Render the deterministic panel and button in software | C01 | Target render test confirms expected states using embedded assets | Planned |
-| C04 | A2 | Convert client pixels to the verified native canvas format | C03 | Exact channel/opacity/stride tests and an endianness test | Planned |
+| C04 | A2 | Convert client pixels to the verified native canvas format | C03 | Exact channel/opacity/stride tests and an endianness test | In progress |
 | C05 | A2 | Publish the first frame through the existing PID4 pipeline | C04 | Frame receipt and live QEMU screenshot; no second compositor | Planned |
 | C06 | A2 | Map the broker's authorized keyboard events | C02, C05 | Tab/focus and one keyboard activation verified in QEMU | Planned |
 | C07 | A2 | Map focused pointer events and client-local coordinates | C02, C05 | One physical click changes the same visible component state | Planned |
@@ -47,6 +47,8 @@ For future reviews, keep task IDs stable. Use **Planned**, **In progress**, **Bl
 | F04 | A5 | Prototype WGSL validation and software fallback behavior | F03 | Pinned toolchain, deterministic fixtures, CPU fallback kept functional | Planned |
 | F05 | A5 | Qualify GPU output on supported physical hardware | F04 | Device/driver-specific display and recovery evidence; QEMU alone insufficient | Planned |
 | R01 | Audit | Perform later evidence audit with a pinned baseline | D08 | Record actionable findings, checked revisions and blockers; no completion by merge alone | Planned |
+
+C04 initial scope is the [native software UI probe](SOFTWARE_UI_PROBE.md). The target-side integration and QEMU evidence are still pending.
 
 ## Evidence record template
 
