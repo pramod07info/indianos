@@ -150,7 +150,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 45 + 9 + 18, 75 + 44 + 190, 240
     elif field in tuple(f"files-browser-{i}" for i in range(7)):
         row = int(field[-1])
-        x, y, count = 45 + 9 + 18, 75 + 44 + 2 + 14 * row, 264
+        # Include the two intentional gutters without changing glyph matching.
+        x, y, count = 45 + 9 + 18, 75 + 44 + (0, 16, 30, 44, 58, 72, 88)[row], 264
     elif field == "files-lock":
         x, y, count = 45 + 9 + 18, 75 + 44 + 211, 240
     elif field in ("appearance-light", "appearance-dark"):
@@ -1387,10 +1388,26 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     def expect(frame: tuple[int, int, bytes], row: int, text: str) -> None:
         verify_text_pixels(frame, f"files-browser-{row}", text)
 
+    def expect_spacing(frame: tuple[int, int, bytes], baseline: tuple[int, int, bytes]) -> None:
+        x, top, width = text_field_bounds(frame, "files-browser-0")
+        for before_row, after_row in ((0, 1), (5, 6)):
+            _, row_y, _ = text_field_bounds(frame, f"files-browser-{before_row}")
+            _, next_y, _ = text_field_bounds(frame, f"files-browser-{after_row}")
+            gutter_y = row_y + 14
+            if next_y - gutter_y != 2:
+                raise AssertionError("Files heading/footer gutter must be two pixels high")
+            gutter = frame_region(frame, (x, gutter_y, x + width, next_y))
+            if gutter != bytes((247, 250, 255)) * (width * 2):
+                raise AssertionError("Files gutter contains ink, stale pixels, or missing fill")
+        badge = (x, top + 102, x + 250, top + 134)
+        if frame_region(frame, badge) != frame_region(baseline, badge):
+            raise AssertionError("Files overlay changed the adjacent service badge")
+
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
     baseline = shot("baseline")
     before = acknowledged_key(session, "v", opened)
     disk_order = shot("open")
+    expect_spacing(disk_order, baseline)
     expect(disk_order, 0, "SHARED FILES")
     expect(disk_order, 1, "DISK ORDER  1/3")
     expect(disk_order, 2, "> FILE README")
@@ -1478,6 +1495,7 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     # Read the same actual GPT-backed /shared/readme as the inline preview.
     acknowledged_key(session, "o", action)
     reader = shot("reader-text")
+    expect_spacing(reader, baseline)
     expect(reader, 0, "READER TEXT")
     expect(reader, 1, "README")
     expect(reader, 2, "> " + PAYLOAD)
@@ -1571,7 +1589,9 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     acknowledged_key(session, "e", action)
     expect(shot("reader-compare-equal"), 2, "> 0 E 71/71")
     acknowledged_key(session, "down", action)
-    expect(shot("reader-compare-selected"), 3, "> 1 E 75/75")
+    compare_selected = shot("reader-compare-selected")
+    expect_spacing(compare_selected, baseline)
+    expect(compare_selected, 3, "> 1 E 75/75")
     acknowledged_key(session, "f", action)
     expect(shot("reader-compare-before"), 3, "> 1 E 75")
     acknowledged_key(session, "n", action)
@@ -1616,6 +1636,7 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     expect(shot("reader-byte-space"), 2, "> 20 X1")
     acknowledged_key(session, "i", action)
     byte_detail = shot("reader-byte-detail")
+    expect_spacing(byte_detail, baseline)
     expect(byte_detail, 0, "BYTE DETAIL")
     expect(byte_detail, 1, "BYTE 20 CHAR SPACE")
     expect(byte_detail, 2, "COUNT 1 PCT 10")
