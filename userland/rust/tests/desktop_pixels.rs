@@ -4,6 +4,8 @@ mod gui_protocol;
 mod pixel_protocol;
 #[path="../src/desktop_pixels.rs"]
 mod raster;
+#[path="../src/software_surface_probe.rs"]
+mod software_surface;
 #[path="../src/files_read_lease.rs"]
 mod files_read_lease;
 use raster::State;
@@ -63,4 +65,138 @@ fn canvas_raster_crosses_pages_preserving_padding_and_undamaged_pixels() {
  assert!(!state.raster_canvas(dirty, &mut canvas, 284));
  assert!(!state.raster_canvas(dirty, &mut canvas[..stride * 5], stride));
  assert_eq!(canvas, before);
+}
+
+#[test]
+fn software_renderer_samples_match_native_pixel_words() {
+    use software_surface::write_opaque_rgb_span;
+    use pixel_protocol::{NATIVE_CANVAS_HEIGHT as H, NATIVE_CANVAS_WIDTH as W};
+
+    let mut canvas = vec![0; W * H];
+    let colors = [[0xff, 0, 0], [0, 0xff, 0], [0, 0, 0xff], [0x12, 0x34, 0x56], [0, 0, 0]];
+    write_opaque_rgb_span(&mut canvas, 2, 12, &colors).unwrap();
+    let from = 12 * W + 2;
+    assert_eq!(&canvas[from..from + colors.len()], &[0xffff_0000, 0xff00_ff00, 0xff00_00ff, 0xff12_3456, 0xff00_0000]);
+    assert!(canvas[..from].iter().all(|&p| p == 0));
+    assert!(canvas[from + colors.len()..].iter().all(|&p| p == 0));
+    // Opaque black is represented by 0xff000000, not an uncovered zero pixel.
+    assert_ne!(canvas[from + 4], 0);
+}
+
+#[test]
+fn software_renderer_rejects_invalid_spans_before_touching_the_canvas() {
+    use software_surface::{write_opaque_rgb_span, RowError};
+    use pixel_protocol::{NATIVE_CANVAS_HEIGHT as H, NATIVE_CANVAS_WIDTH as W};
+
+    let mut canvas = vec![0xffa0_b0_c0; W * H];
+    let before = canvas.clone();
+    for (x, y, colors) in [
+        (W, 0, &[[1, 2, 3]][..]),
+        (0, H, &[[1, 2, 3]][..]),
+        (W - 1, 0, &[[1, 2, 3]; 2][..]),
+        (0, 0, &[][..]),
+        (usize::MAX, usize::MAX, &[[1, 2, 3]][..]),
+    ] {
+        assert_eq!(write_opaque_rgb_span(&mut canvas, x, y, colors), Err(RowError::OutsideCanvas));
+        assert_eq!(canvas, before);
+    }
+    assert_eq!(write_opaque_rgb_span(&mut canvas[..W * H - 1], 0, 0, &[[7, 8, 9]]), Err(RowError::WrongCanvasSize));
+    assert_eq!(canvas, before);
+    let mut oversized = vec![0; W * H + 1];
+    assert_eq!(write_opaque_rgb_span(&mut oversized, 0, 0, &[[7, 8, 9]]), Err(RowError::WrongCanvasSize));
+    assert!(oversized.iter().all(|&p| p == 0));
+}
+
+#[test]
+fn software_renderer_accepts_full_bottom_scanline_and_final_pixel() {
+    use software_surface::write_opaque_rgb_span;
+    use pixel_protocol::{NATIVE_CANVAS_HEIGHT as H, NATIVE_CANVAS_WIDTH as W};
+
+    let mut canvas = vec![0; W * H];
+    let row = [[1, 2, 3]; W];
+    write_opaque_rgb_span(&mut canvas, 0, H - 1, &row).unwrap();
+    write_opaque_rgb_span(&mut canvas, W - 1, H - 1, &[[5, 6, 7]]).unwrap();
+    assert!(canvas[..W * (H - 1)].iter().all(|&p| p == 0));
+    assert!(canvas[W * (H - 1)..W * H - 1].iter().all(|&p| p == 0xff01_0203));
+    assert_eq!(canvas[W * H - 1], 0xff05_0607);
+}
+
+#[test]
+fn software_renderer_decodes_rgb565_including_midtones_and_opaque_black() {
+    use software_surface::{apply_patches, Patch, Rect, Samples, Source};
+    use pixel_protocol::{NATIVE_CANVAS_HEIGHT as H, NATIVE_CANVAS_WIDTH as W};
+
+    let samples = [0xf800, 0x07e0, 0x001f, 0x8410, 0];
+    let source = Source::new(Samples::Rgb565(&samples), 5, 1, 5).unwrap();
+    let mut canvas = vec![0; W * H];
+    let patch = Patch { source, crop: Rect { x: 0, y: 0, width: 5, height: 1 }, destination: (0, 0) };
+    assert_eq!(apply_patches(&mut canvas, &[patch]), Ok(Some(patch.crop)));
+    assert_eq!(&canvas[..5], &[0xffff_0000, 0xff00_ff00, 0xff00_00ff, 0xff84_8284, 0xff00_0000]);
+}
+
+#[test]
+fn software_renderer_crops_padded_rows_without_reading_padding_or_overwriting_neighbors() {
+    use software_surface::{apply_patches, Patch, Rect, Samples, Source};
+    use pixel_protocol::{NATIVE_CANVAS_HEIGHT as H, NATIVE_CANVAS_WIDTH as W};
+
+    let samples = [
+        [1, 2, 3], [4, 5, 6], [0xff, 0, 0],
+        [7, 8, 9], [10, 11, 12],
+    ];
+    let source = Source::new(Samples::Rgb888(&samples), 2, 2, 3).unwrap();
+    let mut canvas = vec![0; W * H];
+    let patch = Patch { source, crop: Rect { x: 1, y: 0, width: 1, height: 2 }, destination: (W - 1, H - 2) };
+    assert_eq!(apply_patches(&mut canvas, &[patch]), Ok(Some(Rect { x: W - 1, y: H - 2, width: 1, height: 2 })));
+    assert_eq!(canvas[W * (H - 1) - 1], 0xff04_0506);
+    assert_eq!(canvas[W * H - 1], 0xff0a_0b0c);
+    assert_eq!(canvas.iter().filter(|&&p| p != 0).count(), 2);
+    assert_eq!(apply_patches(&mut canvas, &[patch]), Ok(None));
+    assert_eq!(apply_patches(&mut canvas, &[]), Ok(None));
+}
+
+#[test]
+fn software_renderer_rejects_truncated_or_overflowing_source_layouts() {
+    use software_surface::{RowError, Samples, Source};
+    use pixel_protocol::NATIVE_CANVAS_WIDTH as W;
+    let samples = Samples::Rgb565(&[0; 4]);
+    for (w, h, pitch) in [(0, 1, 1), (W + 1, 1, W + 1), (2, 2, 1), (2, 2, 3), (1, 2, usize::MAX)] {
+        assert!(matches!(Source::new(samples, w, h, pitch), Err(RowError::InvalidSource)));
+    }
+    assert!(Source::new(samples, 2, 2, 2).is_ok());
+}
+
+#[test]
+fn software_renderer_validates_the_entire_batch_before_writing() {
+    use software_surface::{apply_patches, Patch, Rect, RowError, Samples, Source, MAX_PATCHES};
+    use pixel_protocol::{NATIVE_CANVAS_HEIGHT as H, NATIVE_CANVAS_WIDTH as W};
+    let source = Source::new(Samples::Rgb565(&[0xffff]), 1, 1, 1).unwrap();
+    let good = Patch { source, crop: Rect { x: 0, y: 0, width: 1, height: 1 }, destination: (2, 3) };
+    let bad_target = Patch { destination: (W, 0), ..good };
+    let bad_crop = Patch { crop: Rect { x: usize::MAX, width: 2, ..good.crop }, ..good };
+    let mut canvas = vec![0xff00_0000; W * H];
+    let before = canvas.clone();
+    assert_eq!(apply_patches(&mut canvas, &[good, bad_target]), Err(RowError::OutsideCanvas));
+    assert_eq!(apply_patches(&mut canvas, &[good, bad_crop]), Err(RowError::InvalidSource));
+    assert_eq!(apply_patches(&mut canvas, &[good; MAX_PATCHES + 1]), Err(RowError::TooManyPatches));
+    assert_eq!(apply_patches(&mut canvas[..W * H - 1], &[good]), Err(RowError::WrongCanvasSize));
+    assert_eq!(canvas, before);
+}
+
+#[test]
+fn software_renderer_applies_overlaps_in_slice_order_and_tracks_changed_pixels() {
+    use software_surface::{apply_patches, Patch, Rect, Samples, Source};
+    use pixel_protocol::{NATIVE_CANVAS_HEIGHT as H, NATIVE_CANVAS_WIDTH as W};
+    let red = Source::new(Samples::Rgb565(&[0xf800]), 1, 1, 1).unwrap();
+    let green = Source::new(Samples::Rgb888(&[[0, 0xff, 0]]), 1, 1, 1).unwrap();
+    let black = Source::new(Samples::Rgb565(&[0]), 1, 1, 1).unwrap();
+    let point = Rect { x: 0, y: 0, width: 1, height: 1 };
+    let mut canvas = vec![0xff00_0000; W * H];
+    let patches = [Patch { source: red, crop: point, destination: (2, 3) },
+                   Patch { source: green, crop: point, destination: (2, 3) },
+                   Patch { source: red, crop: point, destination: (5, 7) },
+                   Patch { source: black, crop: point, destination: (30, 40) }];
+    assert_eq!(apply_patches(&mut canvas, &patches), Ok(Some(Rect { x: 2, y: 3, width: 4, height: 5 })));
+    assert_eq!(canvas[3 * W + 2], 0xff00_ff00);
+    assert_eq!(canvas[7 * W + 5], 0xffff_0000);
+    assert_eq!(canvas.iter().filter(|&&p| p != 0xff00_0000).count(), 2);
 }
