@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Exercise the Home Canvas alpha user journey in two cold QEMU boots.
+
+Run against an exact checkout with the default desktop-image and its selected
+GPT fixture. The evidence identifies the checkout and hashes the supplied
+inputs; CI must build the ISO from that checkout, not reuse a prior artifact.
+Only a private disk copy receives writes. This is not hardware qualification.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+
+from test_m1_terminal_persistence_qemu import (
+    ACK,
+    COMMITTED,
+    DISPLAYED,
+    PERSISTED,
+    SHUTDOWN,
+    acknowledged_key,
+    exact_terminal_line,
+    type_command,
+)
+from test_normal_desktop_qemu import (
+    COMPOSITOR,
+    NAMED_COMMIT,
+    READY,
+    STOPPED,
+    capture_boot_failure,
+    close,
+    end_session_with_confirmation,
+    settled_frame,
+    spawn,
+    verify_boot_stack,
+    verify_crystal_light,
+    verify_guard,
+    verify_runtime,
+    verify_text_pixels,
+)
+from test_r029_desktop_qemu import QemuSession, check_two_windows
+
+FIXTURE_NOTE = "HELLO INDIANOS"
+ALPHA_NOTE = "alpha note"
+READBACK = "IndianOS user: R051 Terminal readback: " + ALPHA_NOTE
+FILES_ACTION = "desktop Files browser action acknowledged"
+SCREENSHOTS = (
+    "01-cold-boot.ppm",
+    "02-files-reader.ppm",
+    "03-settings.ppm",
+    "04-note-saved.ppm",
+    "05-cold-files-readback.ppm",
+    "06-cold-terminal-readback.ppm",
+)
+JOURNEY = (
+    "Default four-service desktop booted from explicitly selected GPT storage",
+    "Files Reader opened the fixture readme and rendered exact contents",
+    "Apps opened Settings, then Settings closed without forwarding Q",
+    "Terminal saved the synthetic readme and Files rendered the update",
+    "Desktop synchronized storage and reclaimed services before power cycle",
+    "A separate QEMU process cold-booted and Files Reader rendered the saved note",
+    "Terminal CAT returned the exact saved note in both serial and display",
+    "Read-only second boot and shutdown did not modify selected media",
+)
+
+
+def sha256(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def picture(session: QemuSession, folder: Path, name: str) -> tuple[int, int, bytes]:
+    # Keep settling samples out of the six canonical files. Publish exactly
+    # the pixel bytes checked by the oracle, not the potentially stale first
+    # screendump requested after an input acknowledgment.
+    with tempfile.TemporaryDirectory(prefix="home-canvas-frame-") as temporary:
+        width, height, pixels = settled_frame(session, Path(temporary) / "sample.ppm")
+    (folder / name).write_bytes(f"P6\n{width} {height}\n255\n".encode() + pixels)
+    return width, height, pixels
+
+
+def verify_read_only_input(session: QemuSession, since: int) -> None:
+    if any(mark.encode() in session.output[since:]
+           for mark in (ACK, COMMITTED, PERSISTED, NAMED_COMMIT, SHUTDOWN)):
+        raise AssertionError("Files or Settings forwarded input or mutated storage")
+
+
+def files_reader(session: QemuSession, folder: Path, name: str, note: str) -> None:
+    acknowledged_key(session, "1", "R031.1 user switched to Files app")
+    since = acknowledged_key(session, "v", "desktop Files browser opened")
+    acknowledged_key(session, "o", FILES_ACTION)
+    frame = picture(session, folder, name)
+    for row, expected in enumerate(("READER TEXT", "README", "> " + note)):
+        verify_text_pixels(frame, f"files-browser-{row}", expected)
+    acknowledged_key(session, "tab", FILES_ACTION)
+    acknowledged_key(session, "v", "desktop Files browser closed")
+    verify_read_only_input(session, since)
+
+
+def settings(session: QemuSession, folder: Path) -> None:
+    since = acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    acknowledged_key(session, "g", "desktop Settings opened")
+    frame = picture(session, folder, SCREENSHOTS[2])
+    verify_text_pixels(frame, "settings-title", "SETTINGS")
+    # Settings owns its input; Q must not reach the desktop power shortcut.
+    session.hmp("sendkey q 80")
+    session.drain_serial(0.2)
+    acknowledged_key(session, "a", "desktop Settings closed")
+    verify_read_only_input(session, since)
+
+
+def boot(args: argparse.Namespace, disk: Path, folder: Path, first: bool) -> None:
+    name = "cold-boot" if first else "cold-reboot"
+    process, sock, session = spawn(args.qemu, args.iso, args.ovmf, disk, folder, name)
+    try:
+        session.until("IndianOS normal desktop: selected storage admitted", 45)
+        session.until(COMPOSITOR, 20)
+        session.until(READY, 20)
+        verify_boot_stack(bytes(session.output))
+        session.until("R031.9 real file and directory contents rendered into Files window", 20)
+        note = FIXTURE_NOTE if first else ALPHA_NOTE
+        if first:
+            frame = picture(session, folder, SCREENSHOTS[0])
+            check_two_windows(frame)
+            verify_crystal_light(frame)
+            verify_text_pixels(frame, "files-note", note, require_clear_files_canvas=True)
+        files_reader(session, folder, SCREENSHOTS[1 if first else 4], note)
+        if first:
+            settings(session, folder)
+        acknowledged_key(session, "2", "R031.1 user switched to Terminal app")
+        acknowledged_key(session, "ret")
+        type_command(session, "write " + ALPHA_NOTE if first else "cat")
+        submitted = acknowledged_key(session, "ret")
+        if first:
+            session.until(COMMITTED, 20, since=submitted)
+            session.until(PERSISTED, 20, since=submitted)
+        else:
+            session.until(DISPLAYED, 20, since=submitted)
+            session.until(READBACK, 20, since=submitted)
+        frame = picture(session, folder, SCREENSHOTS[3 if first else 5])
+        verify_text_pixels(frame, "terminal", "SAVED" if first else ALPHA_NOTE)
+        verify_text_pixels(frame, "files-note", ALPHA_NOTE)
+        if not first:
+            exact_terminal_line(bytes(session.output), submitted, READBACK)
+        acknowledged_key(session, "tab")
+        shutdown = end_session_with_confirmation(session)
+        session.until(STOPPED, 30, since=shutdown)
+        session.drain_serial(0.1)
+        verify_runtime(bytes(session.output), shutdown)
+    except Exception as error:
+        capture_boot_failure(session, folder, name, error)
+        raise
+    finally:
+        close(process, sock, session, folder / f"{name}.serial.log")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--iso", type=Path, required=True)
+    parser.add_argument("--disk", type=Path, required=True, help="golden fixture, copied read-only")
+    parser.add_argument("--ovmf", type=Path, required=True)
+    parser.add_argument("--artifact-dir", type=Path, required=True)
+    parser.add_argument("--revision", required=True, help="full SHA built by CI")
+    parser.add_argument("--qemu", default="qemu-system-x86_64")
+    args = parser.parse_args()
+    repository = Path(__file__).resolve().parent.parent
+    if not re.fullmatch(r"[0-9a-f]{40}", args.revision):
+        parser.error("--revision must be a full lowercase Git SHA")
+    try:
+        head = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=repository, text=True
+        ).strip()
+        clean = subprocess.run(
+            ["git", "diff", "--quiet", "HEAD", "--"], cwd=repository, check=False
+        ).returncode == 0
+    except (OSError, subprocess.CalledProcessError) as error:
+        parser.error(f"cannot identify exact checkout: {error}")
+    if head != args.revision or not clean:
+        parser.error("evidence requires the exact checkout revision and no tracked changes")
+
+    input_paths = {}
+    for key in ("iso", "disk", "ovmf"):
+        path = getattr(args, key).resolve()
+        if not path.is_file():
+            parser.error(f"missing {key}: {path}")
+        setattr(args, key, path)
+        input_paths[key] = path
+    executable = shutil.which(args.qemu)
+    if executable is None:
+        parser.error(f"QEMU executable not found: {args.qemu}")
+    args.qemu = executable
+    qemu_version = subprocess.check_output([executable, "--version"], text=True).splitlines()[0]
+
+    hashes = {key: sha256(path) for key, path in input_paths.items()}
+    golden = args.disk.read_bytes()
+    verify_guard(golden, golden)
+    args.artifact_dir.mkdir(parents=True, exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix="run-", dir=args.artifact_dir)).resolve()
+    print(f"Retaining Home Canvas QEMU evidence in {folder}", flush=True)
+    with tempfile.TemporaryDirectory(prefix="home-canvas-alpha-disk-") as temporary:
+        disk = Path(temporary) / "selected.raw"
+        disk.write_bytes(golden)
+        boot(args, disk, folder, first=True)
+        saved = disk.read_bytes()
+        verify_guard(golden, saved)
+        if saved == golden:
+            raise AssertionError("successful save did not modify the disposable disk")
+        boot(args, disk, folder, first=False)
+        if disk.read_bytes() != saved:
+            raise AssertionError("cold readback or synchronized shutdown modified the disposable disk")
+    if hashes != {key: sha256(path) for key, path in input_paths.items()}:
+        raise AssertionError("an input changed during the alpha run")
+
+    evidence_files = (*SCREENSHOTS, "cold-boot.serial.log", "cold-reboot.serial.log")
+    (folder / "receipt.json").write_text(json.dumps({
+        "result": "pass",
+        "revision": args.revision,
+        "profile": "default desktop-image",
+        "scope": "QEMU only; no physical hardware qualification",
+        "qemu_version": qemu_version,
+        "journey": JOURNEY,
+        "screenshots": SCREENSHOTS,
+        "inputs_sha256": hashes,
+        "sha256": {name: sha256(folder / name) for name in evidence_files},
+    }, indent=2) + "\n", encoding="utf-8")
+    print("PASS: Home Canvas alpha default desktop, Files, Settings, durable note and cold readback")
+
+
+if __name__ == "__main__":
+    main()
