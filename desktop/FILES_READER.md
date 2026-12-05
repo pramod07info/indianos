@@ -80,3 +80,10 @@ bucket. I shows the byte's hex and printable form, class, count, whole
 percentage of the active byte interval, and first/last absolute offset.
 From that detail page, G/L jump back to its first/last occurrence;
 Tab backs out through Inspector to Reader.
+
+## Readability
+
+The browser, Reader, Compare, and Byte Inspector use the same layout with
+clear space after each heading and before the final row. The read-only
+service badge, directory, note, and lease status stay outside the overlay.
+Closing the browser restores the original Files pane.
