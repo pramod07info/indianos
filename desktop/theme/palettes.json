@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "themes": {
+    "crystal-light": {
+      "wallpaper-top": "#DBE7FC",
+      "wallpaper-bottom": "#F6E9F8",
+      "shell-surface": "#F7F9FF",
+      "dock-surface": "#ECF1FD",
+      "title-active": "#D7E0FF",
+      "title-inactive": "#E8EDF8",
+      "divider": "#9BABCC",
+      "shadow": "#B0BADA",
+      "foreground": "#263550",
+      "action-fill": "#534191",
+      "highlight": "#FFFFFF",
+      "action-ink": "#FFFFFF"
+    },
+    "crystal-dark": {
+      "wallpaper-top": "#0D152A",
+      "wallpaper-bottom": "#1B2644",
+      "shell-surface": "#141E34",
+      "dock-surface": "#1C2742",
+      "title-active": "#2F3E64",
+      "title-inactive": "#232F4B",
+      "divider": "#586F97",
+      "shadow": "#53658D",
+      "foreground": "#ECF6FF",
+      "action-fill": "#395099",
+      "highlight": "#526999",
+      "action-ink": "#FFFFFF"
+    },
+    "minimal-pearl": {
+      "wallpaper-top": "#F4F0E6",
+      "wallpaper-bottom": "#E2DACB",
+      "shell-surface": "#FFFDF7",
+      "dock-surface": "#F6F1E6",
+      "title-active": "#EEE5D2",
+      "title-inactive": "#F5EFE1",
+      "divider": "#A7977A",
+      "shadow": "#C7B796",
+      "foreground": "#3D3120",
+      "action-fill": "#6A4D2C",
+      "highlight": "#FFFFFF",
+      "action-ink": "#FFFFFF"
+    },
+    "aurora-nature": {
+      "wallpaper-top": "#CFEDDF",
+      "wallpaper-bottom": "#F9E4BC",
+      "shell-surface": "#EDFCF3",
+      "dock-surface": "#E2F5E9",
+      "title-active": "#D0ECDF",
+      "title-inactive": "#E8F3E3",
+      "divider": "#669684",
+      "shadow": "#84AB99",
+      "foreground": "#17392E",
+      "action-fill": "#246650",
+      "highlight": "#FFFFFF",
+      "action-ink": "#FFFFFF"
+    },
+    "prism-night": {
+      "wallpaper-top": "#21183F",
+      "wallpaper-bottom": "#3C1E6E",
+      "shell-surface": "#1E1830",
+      "dock-surface": "#271E3D",
+      "title-active": "#362B57",
+      "title-inactive": "#2C2443",
+      "divider": "#715F9F",
+      "shadow": "#5C4B82",
+      "foreground": "#F9F2FF",
+      "action-fill": "#66419D",
+      "highlight": "#E0C9FF",
+      "action-ink": "#FFFFFF"
+    },
+    "workgrid-focus": {
+      "wallpaper-top": "#263136",
+      "wallpaper-bottom": "#354246",
+      "shell-surface": "#192226",
+      "dock-surface": "#1F2A2E",
+      "title-active": "#2E3E44",
+      "title-inactive": "#263136",
+      "divider": "#617D84",
+      "shadow": "#4B636B",
+      "foreground": "#F2F9F8",
+      "action-fill": "#206568",
+      "highlight": "#AFEFE1",
+      "action-ink": "#FFFFFF"
+    }
+  }
+}

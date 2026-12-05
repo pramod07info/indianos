@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, Entry, Scope, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
+    files_browser::{Browser, Entry, Scope, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -10,6 +10,7 @@ const SPACE: &[u8] = b" ";
 
 pub struct Pane {
     model: Browser,
+    listing_status: ListingStatus,
     pub active: bool,
     filter_draft: Option<([u8; MAX_NAME], usize, Option<Entry>)>,
     page: Page,
@@ -20,7 +21,7 @@ pub struct Pane {
 
 impl Pane {
     pub const fn new() -> Self {
-        Self { model: Browser::new(), active: false, filter_draft: None, page: Page::Listing, reader: Reader::new(), preview: [b' '; 22], preview_len: 0 }
+        Self { model: Browser::new(), listing_status: ListingStatus::Ready, active: false, filter_draft: None, page: Page::Listing, reader: Reader::new(), preview: [b' '; 22], preview_len: 0 }
     }
 
     fn set_preview(&mut self, text: &[u8]) {
@@ -39,10 +40,7 @@ impl Pane {
         }
         let mut listing = [0u8; 256];
         let len = files_shared_listing(&mut listing);
-        if self.model.refresh(&listing[..len]).is_err() {
-            let _ = self.model.refresh(b"");
-            self.set_preview(b"LIST UNAVAILABLE");
-        }
+        self.listing_status = ListingStatus::refresh(&mut self.model, &listing[..len]);
     }
 
     pub fn key(&mut self, key: u8) {
@@ -389,7 +387,7 @@ impl Pane {
             commands[0] = base;
             let preview = if self.preview_len == 0 { SPACE } else { &self.preview[..self.preview_len] };
             for (i, (y, field)) in FIELD_ROWS.iter().copied().zip(match self.page {
-                Page::Listing => fields(&self.model, self.filter_draft.is_some(), preview),
+                Page::Listing => fields(&self.model, self.listing_status, self.filter_draft.is_some(), preview),
                 page if page.is_reader() => reader_fields(&self.reader, page, self.model.selected(), preview),
                 page => extra_fields::render(&self.model, page),
             }).enumerate() {

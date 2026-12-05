@@ -923,19 +923,21 @@ RUST_APP_FLAGS := -C relocation-model=static -C link-arg=-T$(CURDIR)/userland/de
 PREEMPT_FPU_ACCEPTANCE ?= 0
 PREEMPT_FPU_FEATURE = $(if $(filter 11,$(PREEMPT_SELFTEST)$(PREEMPT_FPU_ACCEPTANCE)),--features test-preempt-fpu)
 DESKTOP_FPU_ACCEPTANCE ?= 0
+SLINT_INPUT_FEATURE = $(if $(filter 11,$(DESKTOP_SESSION)$(DESKTOP_SLINT_PROBE)),--features test-slint-panel-input)
+SLINT_INPUT_SOURCE = $(if $(SLINT_INPUT_FEATURE),experiments/slint-panel/src/input.rs)
 DESKTOP_FPU_FEATURE = $(if $(filter 11,$(DESKTOP_SESSION)$(DESKTOP_FPU_ACCEPTANCE)),--features test-fpu-context)
 DESKTOP_LOCK_ACCEPTANCE ?= 0
 DESKTOP_G7_ACCEPTANCE ?= 0
 DESKTOP_G6_WRITER_ACCEPTANCE ?= 0
 DESKTOP_G6_TWO_WRITERS ?= 0
 DESKTOP_LOCK_FEATURE = $(if $(filter 11,$(DESKTOP_SESSION)$(DESKTOP_LOCK_ACCEPTANCE)),--features test-blocking-lock) $(if $(filter 11,$(DESKTOP_SESSION)$(DESKTOP_G7_ACCEPTANCE)),--features test-g7-native-files) $(if $(filter 11,$(DESKTOP_SESSION)$(DESKTOP_G6_WRITER_ACCEPTANCE)),--features test-g6-writer) $(if $(filter 11,$(DESKTOP_SESSION)$(DESKTOP_G6_TWO_WRITERS)),--features test-g6-two-writers)
-$(USER_ELF): $(wildcard userland/rust/src/*.rs) userland/rust/Cargo.toml userland/rust/Cargo.lock userland/demo/linker.ld Makefile
+$(USER_ELF): $(SLINT_INPUT_SOURCE) $(wildcard userland/rust/src/*.rs) userland/rust/Cargo.toml userland/rust/Cargo.lock userland/demo/linker.ld Makefile
 	@mkdir -p $(@D)
 	CARGO_TARGET_DIR=$(BUILD)/rust-user-init-target \
 	    RUSTFLAGS="$(RUST_APP_FLAGS)" \
 	    $(CARGO) build --manifest-path userland/rust/Cargo.toml \
 	    --target x86_64-unknown-none --release --offline --no-default-features \
-	    $(if $(RUST_INIT_FEATURE),--features $(RUST_INIT_FEATURE),) $(DESKTOP_FPU_FEATURE) $(DESKTOP_LOCK_FEATURE) $(PREEMPT_FPU_FEATURE)
+	    $(if $(RUST_INIT_FEATURE),--features $(RUST_INIT_FEATURE),) $(SLINT_INPUT_FEATURE) $(DESKTOP_FPU_FEATURE) $(DESKTOP_LOCK_FEATURE) $(PREEMPT_FPU_FEATURE)
 	cp $(BUILD)/rust-user-init-target/x86_64-unknown-none/release/indianos-user $@
 	@readelf -h $@ | grep -q 'Type:.*EXEC'
 
@@ -958,7 +960,7 @@ $(FOURTH_ELF): $(wildcard userland/rust/src/*.rs) userland/rust/Cargo.toml userl
 	    RUSTFLAGS="$(RUST_APP_FLAGS)" \
 	    $(CARGO) build --manifest-path userland/rust/Cargo.toml \
 	    --target x86_64-unknown-none --release --offline --no-default-features \
-	    --features desktop-compositor $(DESKTOP_FPU_FEATURE) $(DESKTOP_LOCK_FEATURE)
+	    --features desktop-compositor $(SLINT_INPUT_FEATURE) $(DESKTOP_FPU_FEATURE) $(DESKTOP_LOCK_FEATURE)
 	cp $(BUILD)/rust-user-compositor-target/x86_64-unknown-none/release/indianos-user $@
 	@readelf -h $@ | grep -q 'Type:.*EXEC'
 endif

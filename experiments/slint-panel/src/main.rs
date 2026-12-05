@@ -7,20 +7,19 @@ use core::{
     alloc::{GlobalAlloc, Layout},
     arch::asm,
     cell::UnsafeCell,
-    sync::atomic::{AtomicUsize, Ordering::Relaxed},
     time::Duration,
 };
 use slint::platform::{
-    software_renderer::{LineBufferProvider, MinimalSoftwareWindow, Rgb565Pixel},
-    Platform, WindowAdapter,
+    software_renderer::{LineBufferProvider, MinimalSoftwareWindow, RepaintBufferType, Rgb565Pixel},
+    Key, Platform, PointerEventButton, WindowAdapter, WindowEvent,
 };
 slint::include_modules!();
 #[path = "../../../rust/kernel_core/src/pixel_protocol.rs"]
 mod pixel_protocol;
 use pixel_protocol::{Request, ABORT, BEGIN, COMMIT, REGISTER, SCRATCH_BYTES, TILE};
 
-const WIDTH: usize = 160;
-const HEIGHT: usize = 64;
+mod input;
+use input::{Event, HEIGHT, WIDTH};
 // Reserve the existing PID4 transparent/opaque startup sample at y=102.
 const FRAME_HEIGHT: usize = 106;
 const WINDOW: u32 = 1;
@@ -38,27 +37,27 @@ static mut UPLOAD: Upload = Upload { lower: [0; PAGE], pixels: [0; PAGE / 4], up
 const HEAP: usize = 64 * 1024;
 #[repr(align(4096))]
 struct Arena(UnsafeCell<[u8; HEAP]>);
-struct OnceAllocator(Arena, AtomicUsize);
-// Every successful allocation reserves a disjoint interval permanently.
-// One-shot probe: do not reuse it for an event loop or production.
-unsafe impl Sync for OnceAllocator {}
-unsafe impl GlobalAlloc for OnceAllocator {
+struct PanelAllocator { arena: Arena, heap: UnsafeCell<linked_list_allocator::Heap> }
+
+// PID2 is single-threaded, and no interrupt or other process enters its allocator.
+// Only _start initializes the independent writable arena.
+unsafe impl Sync for PanelAllocator {}
+unsafe impl GlobalAlloc for PanelAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        if layout.align() > 4096 { return core::ptr::null_mut(); }
-        let mut prior = self.1.load(Relaxed);
-        loop {
-            let Some(start) = prior.checked_add(layout.align() - 1).map(|x| x & !(layout.align() - 1)) else { return core::ptr::null_mut(); };
-            let Some(end) = start.checked_add(layout.size()).filter(|x| *x <= HEAP) else { return core::ptr::null_mut(); };
-            match self.1.compare_exchange_weak(prior, end, Relaxed, Relaxed) {
-                Ok(_) => return unsafe { self.0.0.get().cast::<u8>().add(start) },
-                Err(latest) => prior = latest,
-            }
+        unsafe { &mut *self.heap.get() }.allocate_first_fit(layout)
+            .map_or(core::ptr::null_mut(), |ptr| ptr.as_ptr())
+    }
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        if let Some(ptr) = core::ptr::NonNull::new(ptr) {
+            unsafe { (&mut *self.heap.get()).deallocate(ptr, layout) };
         }
     }
-    unsafe fn dealloc(&self, _: *mut u8, _: Layout) {}
 }
 #[global_allocator]
-static ALLOC: OnceAllocator = OnceAllocator(Arena(UnsafeCell::new([0; HEAP])), AtomicUsize::new(0));
+static ALLOC: PanelAllocator = PanelAllocator {
+    arena: Arena(UnsafeCell::new([0; HEAP])),
+    heap: UnsafeCell::new(linked_list_allocator::Heap::empty()),
+};
 
 struct ProbePlatform(Rc<MinimalSoftwareWindow>);
 impl Platform for ProbePlatform {
@@ -175,17 +174,35 @@ fn shell_pixel(x: usize, y: usize) -> u32 {
     }
     0
 }
-fn render_once(token: u64) -> bool {
-    let window = MinimalSoftwareWindow::new(Default::default());
-    if slint::platform::set_platform(Box::new(ProbePlatform(window.clone()))).is_err() { return false; }
-    window.set_size(slint::PhysicalSize::new(WIDTH as u32, HEIGHT as u32));
-    let Ok(panel) = Panel::new() else { return false; };
-    use slint::ComponentHandle;
-    if panel.show().is_err() { return false; }
+fn redraw(window: &MinimalSoftwareWindow) -> bool {
+    let Some(token) = begin() else { return false; };
     let mut lines = Lines { token, next: 0, valid: true };
     let drew = window.draw_if_needed(|renderer| { renderer.render_by_line(&mut lines); });
-    drew && lines.valid && lines.next == HEIGHT
+    if drew && lines.valid && lines.next == HEIGHT
         && (HEIGHT..FRAME_HEIGHT).all(|y| tile(token, y, (0..WIDTH).map(|x| shell_pixel(x, y))))
+        && finish(token, COMMIT) { return true; }
+    let _ = finish(token, ABORT);
+    false
+}
+fn dispatch(window: &MinimalSoftwareWindow, event: Event) -> bool {
+    use slint::LogicalPosition;
+    let pair = match event {
+        Event::Enter => [WindowEvent::KeyPressed { text: Key::Return.into() },
+                         WindowEvent::KeyReleased { text: Key::Return.into() }],
+        Event::Click(x, y) => {
+            let position = LogicalPosition::new(f32::from(x), f32::from(y));
+            let button = PointerEventButton::Left;
+            [WindowEvent::PointerPressed { position, button },
+             WindowEvent::PointerReleased { position, button }]
+        }
+    };
+    pair.into_iter().all(|event| window.try_dispatch_event(event).is_ok())
+}
+fn to_broker(payload: &[u8]) -> bool {
+    let mut packet = [0u8; 12];
+    packet[0] = 1;
+    packet[4..4 + payload.len()].copy_from_slice(payload);
+    call(8, packet.as_ptr() as u64, (4 + payload.len()) as u64) == 0
 }
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo<'_>) -> ! { exit(125) }
@@ -193,22 +210,30 @@ fn panic(_: &core::panic::PanicInfo<'_>) -> ! { exit(125) }
 #[no_mangle]
 pub extern "C" fn _start() -> ! {
     if call(4, 0, 0) != 2 || !stage_shell() || !register() { exit(70); }
-    let Some(token) = begin() else { exit(71); };
-    if !render_once(token) || !finish(token, COMMIT) {
-        let _ = finish(token, ABORT);
-        exit(71);
-    }
+    unsafe { (&mut *ALLOC.heap.get()).init(ALLOC.arena.0.get().cast::<u8>(), HEAP) };
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    if slint::platform::set_platform(Box::new(ProbePlatform(window.clone()))).is_err() { exit(71); }
+    window.set_size(slint::PhysicalSize::new(WIDTH as u32, HEIGHT as u32));
+    let Ok(panel) = Panel::new() else { exit(71); };
+    use slint::ComponentHandle;
+    if panel.show().is_err() || !redraw(&window) { exit(71); }
     message(b"Slint probe: PID2 committed native pixels to window 1");
-    let ready = [1, 0, 0, 0, b'F', b'I', b'L', b'E', b'S'];
-    if call(8, ready.as_ptr() as u64, ready.len() as u64) != 0 { exit(72); }
+    if !to_broker(b"FILES") { exit(72); }
     if call(3, 0, 0) != 0 { exit(73); }
-    // The experimental slot does not claim Files functionality. Wait for
-    // authenticated shutdown; do not spin or handle unrelated requests.
+    // Wait in IPC; never poll input hardware or claim file-service functionality.
     loop {
         let mut packet = [0u8; 72];
         let n = call(35, packet.as_mut_ptr() as u64, 32);
-        if n == 0 { continue; }
-        if n == 12 && &packet[..8] == [1, 0, 0, 0, 4, 0, 0, 0]
-            && &packet[8..12] == b"EXIT" { exit(0); }
+        if !(8..=72).contains(&n) || packet[..4] != [1, 0, 0, 0] { continue; }
+        let body = &packet[8..n as usize];
+        if u32::from_le_bytes(packet[4..8].try_into().unwrap()) as usize != body.len() { continue; }
+        if body == b"EXIT" { exit(0); }
+        let Some(event) = Event::decode(body) else { continue; };
+        let before = panel.get_active();
+        if !dispatch(&window, event) { exit(74); }
+        let after = panel.get_active();
+        if before == after || !redraw(&window) { exit(75); }
+        let ack = if after { b"SLINTON".as_slice() } else { b"SLINTOFF" };
+        if !to_broker(ack) { exit(76); }
     }
 }

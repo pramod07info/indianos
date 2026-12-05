@@ -1,0 +1,35 @@
+# IndianOS shared shell palette
+
+`palettes.json` is the versioned source for all six existing opaque desktop
+themes. It defines 12 semantic colors per theme, not app-content colors or
+physical framebuffer formats. The native compositor keeps its existing
+wallpaper blending, window focus, style overrides, and high-contrast mode.
+
+| Output | Consumer |
+|---|---|
+| `userland/rust/src/desktop_theme_tokens.rs` | Native compositor; typed constants |
+| `shell-palettes.slint` | Read-only Slint globals; compiled by the opt-in theme contract |
+| `design-tokens.json` | DTCG opaque sRGB export for design tooling and Figma import workflows |
+| `CONTRAST.md` | Auditable contrast ratios for five shell text roles |
+
+## Editing
+
+1. Edit `palettes.json`, keeping theme and role names stable.
+2. Run `python3 tools/generate_theme_tokens.py` at the repo root.
+3. Run `python3 tools/generate_theme_tokens.py --check` and
+   `python3 -m unittest discover -s tests -p test_theme_tokens.py`.
+4. Review the generated diff. A visual palette change should include real
+   QEMU screenshots, not just an export or a compile report.
+
+The schema rejects duplicate keys, missing or unknown roles, unexpected themes,
+translucency, and values that fall below the specified contrast threshold. The
+contrast check uses the [WCAG relative luminance and contrast formula](https://www.w3.org/TR/WCAG22/#contrast-minimum)
+for the stated opaque text/background pairs. It does not certify the whole UI.
+The design export follows the [DTCG color format](https://www.designtokens.org/tr/drafts/color/);
+this repository does not connect to or modify a Figma file automatically.
+
+For this extraction, the native test compares all six palettes and both
+high-contrast Crystal variants against exact host-rendered baseline frames at
+800×600 and 1280×800. Real QEMU desktop regression runs separately. The Slint
+contract compiles all six globals into a swatch component but that component
+does not ship or replace any UI or compositor.

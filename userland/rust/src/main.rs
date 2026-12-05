@@ -33,6 +33,22 @@ mod terminal_broker;
 mod desktop_window;
 #[cfg(feature="desktop-init")]
 mod desktop_startup;
+#[cfg(all(feature="desktop-init",feature="test-slint-panel-input"))]
+#[path="../../../experiments/slint-panel/src/input.rs"]
+mod slint_input;
+#[cfg(all(feature="desktop-init",feature="test-slint-panel-input"))]
+static mut SLINT_ORIGIN: Option<(u16,u16)> = None;
+#[cfg(all(feature="desktop-init",feature="test-slint-panel-input"))]
+fn desktop_slint_input(event:slint_input::Event){
+    let (wire,n)=event.encode();
+    suite_send(2,&wire[..n]);
+    let mut response=[0u8;72];
+    let len=terminal_receive(2,&mut response);
+    let active=match &response[8..8+len]{b"SLINTON"=>true,b"SLINTOFF"=>false,_=>exit(230)};
+    if desktop_present(1)!=0{exit(230);}
+    write(if active{b"desktop Slint action committed: active"}else{b"desktop Slint action committed: idle"});
+}
+
 #[cfg(feature="desktop-files")]
 mod files_read_lease;
 #[cfg(any(feature="desktop-files",feature="desktop-terminal"))]
@@ -1475,6 +1491,8 @@ fn desktop_pointer_ack(pointer:u64){
 static mut DESKTOP_REQUEST_SEQUENCE:u64=0;
 #[cfg(feature="desktop-init")]
 fn desktop_control(request:&[u8])->(u32,u8){
+    #[cfg(feature="test-slint-panel-input")]
+    unsafe{SLINT_ORIGIN=None;}
     if request.len()>6{exit(246);}
     let sequence=unsafe{
         let Some(next)=DESKTOP_REQUEST_SEQUENCE.checked_add(1)else{exit(246);};
@@ -1493,9 +1511,17 @@ fn desktop_control(request:&[u8])->(u32,u8){
             if committed.checked_add(1)!=Some(sequence){exit(246);}
             suite_send(4,&command[..9+request.len()]);continue;
         }
-        if n!=11||message[0]!=b'A'||!matches!(message[9],1|2)||message[10]>14||message[10]>=12&&request!=b"Vp"{exit(246);}
+        if n!=if cfg!(feature="test-slint-panel-input"){15}else{11}||message[0]!=b'A'||!matches!(message[9],1|2)||message[10]>14||message[10]>=12&&request!=b"Vp"{exit(246);}
         let acknowledged=u64::from_le_bytes(message[1..9].try_into().unwrap());
-        if acknowledged==sequence{return (message[9] as u32,message[10]);}
+        if acknowledged==sequence{
+            #[cfg(feature="test-slint-panel-input")]
+            if message[9]==1&&message[10]==0&&message[11..15]!=[255;4]{
+                let x=u16::from_le_bytes([message[11],message[12]]);
+                let y=u16::from_le_bytes([message[13],message[14]]);
+                unsafe{SLINT_ORIGIN=Some((x,y));}
+            }
+            return (message[9] as u32,message[10]);
+        }
         if acknowledged>sequence{exit(246);}
     }
     exit(246)
@@ -1795,8 +1821,18 @@ fn desktop_compositor()->!{
             manager=desired;
             if !ready{if call(38,2,epoch)!=0{exit(251);}ready=true;}
         }
-        let mut ack=[0u8;11];ack[0]=b'A';ack[1..9].copy_from_slice(&next.to_le_bytes());ack[9]=manager.front();
+        let mut ack=[0u8;if cfg!(feature="test-slint-panel-input"){15}else{11}];ack[0]=b'A';ack[1..9].copy_from_slice(&next.to_le_bytes());ack[9]=manager.front();
         ack[10]=manager.launcher_mode();
+        #[cfg(feature="test-slint-panel-input")]
+        {
+            ack[11..15].fill(255);
+            if ack[9]==1&&ack[10]==0{
+                if let Some((x,y))=manager.client_origin(0){
+                    ack[11..13].copy_from_slice(&x.to_le_bytes());
+                    ack[13..15].copy_from_slice(&y.to_le_bytes());
+                }
+            }
+        }
         suite_send(1,&ack);
     }
 }
@@ -1890,6 +1926,8 @@ fn r031_shell()->!{
     let mut session_input_guard=false;
     #[cfg(feature="desktop-init")]
     let mut switcher_open=false;
+    #[cfg(all(feature="desktop-init",feature="test-slint-panel-input"))]
+    let mut slint_pointer=slint_input::Pointer::default();
     let mut saw_pointer=false;
     let mut count=0u32;
     #[cfg(any(feature="r031-files-shell",feature="desktop-init"))]
@@ -1909,9 +1947,18 @@ fn r031_shell()->!{
                 (pointer>>16) as u8,(pointer>>24) as u8,(pointer>>32) as u8]);
             launcher=launcher_mode!=0;
             if (5..=11).contains(&launcher_mode){session_input_guard=true;}
+            #[cfg(feature="test-slint-panel-input")]
+            let switcher_had_pointer=switcher_open;
             if switcher_open&&launcher_mode!=4{
                 switcher_open=false;
                 write(b"desktop Window Switcher pointer closed");
+            }
+            #[cfg(feature="test-slint-panel-input")]
+            {
+                let origin=if previous==1&&front==1&&!launcher&&!switcher_had_pointer{unsafe{SLINT_ORIGIN}}else{None};
+                let position=(pointer as u16,(pointer>>16) as u16);
+                let down=(pointer>>32)&1!=0;
+                if let Some(event)=slint_pointer.update(position,down,origin){desktop_slint_input(event);}
             }
             desktop_pointer_ack(pointer);
             if front!=previous{
@@ -1946,6 +1993,8 @@ fn r031_shell()->!{
                 switcher_open=false;
                 write(b"desktop Window Switcher canceled on input loss");
             }
+            #[cfg(feature="test-slint-panel-input")]
+            slint_pointer.cancel();
             if launcher_mode==2{
                 (front,launcher_mode)=desktop_control(&[b'Q',0]);
                 launcher=launcher_mode!=0;
@@ -1971,6 +2020,8 @@ fn r031_shell()->!{
         {
             let open=!launcher&&byte[0]==b'\t'&&!files_browser_open&&!(front==2&&terminal_edit);
             if switcher_open||open{
+                #[cfg(feature="test-slint-panel-input")]
+                slint_pointer.cancel();
                 let key=if open{Some(b'O')}else{match byte[0]{
                     b'\t'|b'\n'|b'1'|b'2'|b'a'|0x0e|0x10=>Some(byte[0]),_=>None,
                 }};
@@ -2086,6 +2137,16 @@ fn r031_shell()->!{
                 continue;
             }
             if byte[0]!=b'a'{session_input_guard=false;}
+        }
+        #[cfg(all(feature="desktop-init",feature="test-slint-panel-input"))]
+        {
+            if !session_power_confirmed&&!launcher&&front==1&&byte[0]==b'\n'{
+                desktop_slint_input(slint_input::Event::Enter);
+                continue;
+            }
+            // The probe occupies the Files service slot but has no VFS commands.
+            if matches!(byte[0],b'f')||front==1&&matches!(byte[0],b'v'|b'l'|b'u'){continue;}
+            if matches!(byte[0],b'a'|b'1'|b'2'|b'h'|b'm'|b'r'){slint_pointer.cancel();}
         }
         #[cfg(feature="desktop-init")]
         if !session_power_confirmed&&!launcher&&front==1&&(files_browser_open||byte[0]==b'v'){

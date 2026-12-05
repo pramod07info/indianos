@@ -214,44 +214,19 @@ enum ShellTheme{CrystalLight,CrystalDark,MinimalPearl,AuroraNature,PrismNight,Wo
 use self::ShellTheme::{CrystalLight,CrystalDark,MinimalPearl,AuroraNature,PrismNight,WorkgridFocus};
 
 type Rgb = (u32,u32,u32);
-struct ShellPalette{
- top:Rgb,bottom:Rgb,shell:Rgb,dock:Rgb,title:Rgb,unfocused:Rgb,line:Rgb,
- shadow:Rgb,ink:Rgb,button:Rgb,highlight:Rgb,
-}
+#[path="desktop_theme_tokens.rs"]
+mod theme_tokens;
+use self::theme_tokens::ShellPalette;
 
-impl ShellTheme{
- fn palette(self)->ShellPalette{
-  match self{
-   CrystalDark=>ShellPalette{
-    top:(13,21,42),bottom:(27,38,68),shell:(20,30,52),dock:(28,39,66),title:(47,62,100),
-    unfocused:(35,47,75),line:(88,111,151),shadow:(83,101,141),ink:(236,246,255),
-    button:(57,80,153),highlight:(82,105,153),
-   },
-   CrystalLight=>ShellPalette{
-    top:(219,231,252),bottom:(246,233,248),shell:(247,249,255),dock:(236,241,253),title:(215,224,255),
-    unfocused:(232,237,248),line:(155,171,204),shadow:(176,186,218),ink:(38,53,80),
-    button:(83,65,145),highlight:(255,255,255),
-   },
-   AuroraNature=>ShellPalette{
-    top:(207,237,223),bottom:(249,228,188),shell:(237,252,243),dock:(226,245,233),title:(208,236,223),
-    unfocused:(232,243,227),line:(102,150,132),shadow:(132,171,153),ink:(23,57,46),
-    button:(36,102,80),highlight:(255,255,255),
-   },
-   PrismNight=>ShellPalette{
-    top:(33,24,63),bottom:(60,30,110),shell:(30,24,48),dock:(39,30,61),title:(54,43,87),
-    unfocused:(44,36,67),line:(113,95,159),shadow:(92,75,130),ink:(249,242,255),
-    button:(102,65,157),highlight:(224,201,255),
-   },
-   WorkgridFocus=>ShellPalette{
-    top:(38,49,54),bottom:(53,66,70),shell:(25,34,38),dock:(31,42,46),title:(46,62,68),
-    unfocused:(38,49,54),line:(97,125,132),shadow:(75,99,107),ink:(242,249,248),
-    button:(32,101,104),highlight:(175,239,225),
-   },
-   MinimalPearl=>ShellPalette{
-    top:(244,240,230),bottom:(226,218,203),shell:(255,253,247),dock:(246,241,230),title:(238,229,210),
-    unfocused:(245,239,225),line:(167,151,122),shadow:(199,183,150),ink:(61,49,32),
-    button:(106,77,44),highlight:(255,255,255),
-   },
+impl ShellTheme {
+ fn palette(self) -> ShellPalette {
+  match self {
+   CrystalLight => theme_tokens::CRYSTAL_LIGHT,
+   CrystalDark => theme_tokens::CRYSTAL_DARK,
+   MinimalPearl => theme_tokens::MINIMAL_PEARL,
+   AuroraNature => theme_tokens::AURORA_NATURE,
+   PrismNight => theme_tokens::PRISM_NIGHT,
+   WorkgridFocus => theme_tokens::WORKGRID_FOCUS,
   }
  }
 }
@@ -1220,9 +1195,9 @@ impl Manager{
   if self.access&HIGH_CONTRAST!=0{
    palette.shell=(10,12,18);palette.dock=(18,22,29);
    palette.title=(22,28,36);palette.unfocused=(34,41,50);palette.ink=(255,255,255);
-   palette.line=(180,195,218);palette.button=(26,50,96);palette.highlight=(246,223,85);
+   palette.line=(180,195,218);palette.button=(26,50,96);palette.action_ink=(255,255,255);palette.highlight=(246,223,85);
   }
-  let ShellPalette{top,bottom,shell,dock,title,unfocused,line,shadow,ink,button,highlight}=palette;
+  let ShellPalette{top,bottom,shell,dock,title,unfocused,line,shadow,ink,button,action_ink,highlight}=palette;
   let rgb=|(r,g,b)|color(r,g,b);
   let [shell,dock,title,unfocused,line,shadow,ink,button,highlight]=
    [shell,dock,title,unfocused,line,shadow,ink,button,highlight].map(rgb);
@@ -1233,6 +1208,7 @@ impl Manager{
    else{(blend(top.0,bottom.0),blend(top.1,bottom.1),blend(top.2,bottom.2))};
   let bg=color(reduce(red),reduce(green),reduce(blue));
   let light=color(247,250,255);let dark=color(31,50,73);let panel=color(228,236,251);
+  let action_ink=rgb(action_ink);
   let white=color(255,255,255);let accent=if self.access&HIGH_CONTRAST!=0{color(247,159,60)}else{rgb(style.accent())};
   pixels.fill(bg);
   let h=i32::from(height);
@@ -1257,19 +1233,19 @@ impl Manager{
    let (apps_x,apps_width)=DOCK_LAUNCHER;
    r.fill(apps_x,h-DOCK_TOP,apps_width,DOCK_HEIGHT,button);
    if self.frame.launcher{r.fill(apps_x,h-11,apps_width,2,highlight);}
-   r.text(apps_x+10,h-29,if self.frame.launcher{b"CLOSE"}else{b"A APPS"},white);
+   r.text(apps_x+10,h-29,if self.frame.launcher{b"CLOSE"}else{b"A APPS"},action_ink);
    let (sx,sy,sw,sh)=SETTINGS_DOCK;
    r.fill(sx,h-sy,sw,sh,if self.settings.is_some(){button}else{shell});
-   r.text(sx+7,h-29,b"SETTINGS",if self.settings.is_some(){white}else{ink});
+   r.text(sx+7,h-29,b"SETTINGS",if self.settings.is_some(){action_ink}else{ink});
    let (ox,oy,ow,oh)=ORGANIZER_DOCK;
    let organized=self.organizer.page.is_some();
    r.fill(ox,h-oy,ow,oh,if organized{button}else{shell});
-   r.text(ox+2,h-29,b"WINS",if organized{white}else{ink});
+   r.text(ox+2,h-29,b"WINS",if organized{action_ink}else{ink});
    if organized{r.fill(ox,h-11,ow,2,highlight);}
    // Use the same app tile bounds for drawing and physical hit testing.
    let (more_x,more_y,more_w,more_h)=DOCK_MORE;
    r.fill(more_x,h-more_y,more_w,more_h,if self.dock_quick.is_some(){button}else{shell});
-   r.text(more_x+1,h-29,b"MORE",if self.dock_quick.is_some(){white}else{ink});
+   r.text(more_x+1,h-29,b"MORE",if self.dock_quick.is_some(){action_ink}else{ink});
    for (slot,(x,w,label)) in DOCK_APPS.into_iter().enumerate(){
     let minimized=self.frame.windows[slot].minimized;
     let focused=!minimized&&usize::from(self.frame.front)==slot+1;
@@ -1768,3 +1744,7 @@ mod shell_action_palette_tests;
 #[cfg(test)]
 #[path="desktop_window_organizer_tests.rs"]
 mod organizer_tests;
+
+#[cfg(test)]
+#[path="desktop_theme_token_tests.rs"]
+mod desktop_theme_token_tests;
