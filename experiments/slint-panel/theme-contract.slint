@@ -1,0 +1,41 @@
+// Compile-time consumer of the shared colors; not installed into the running desktop.
+import { CrystalLight, CrystalDark, MinimalPearl, AuroraNature, PrismNight, WorkgridFocus }
+    from "../../desktop/theme/shell-palettes.slint";
+
+export component ThemeContract inherits Window {
+    width: 96px;
+    height: 96px;
+    in property <int> palette-index: 0;
+    private property <[color]> wallpaper: [
+        CrystalLight.wallpaper-top, CrystalDark.wallpaper-top, MinimalPearl.wallpaper-top,
+        AuroraNature.wallpaper-top, PrismNight.wallpaper-top, WorkgridFocus.wallpaper-top
+    ];
+    private property <[color]> shell: [
+        CrystalLight.shell-surface, CrystalDark.shell-surface, MinimalPearl.shell-surface,
+        AuroraNature.shell-surface, PrismNight.shell-surface, WorkgridFocus.shell-surface
+    ];
+    private property <[color]> foreground: [
+        CrystalLight.foreground, CrystalDark.foreground, MinimalPearl.foreground,
+        AuroraNature.foreground, PrismNight.foreground, WorkgridFocus.foreground
+    ];
+    private property <[color]> action-fill: [
+        CrystalLight.action-fill, CrystalDark.action-fill, MinimalPearl.action-fill,
+        AuroraNature.action-fill, PrismNight.action-fill, WorkgridFocus.action-fill
+    ];
+    private property <[color]> action-ink: [
+        CrystalLight.action-ink, CrystalDark.action-ink, MinimalPearl.action-ink,
+        AuroraNature.action-ink, PrismNight.action-ink, WorkgridFocus.action-ink
+    ];
+    private property <int> slot: max(0, min(5, root.palette-index));
+    background: root.wallpaper[root.slot];
+    Rectangle {
+        x: 8px; y: 8px; width: 80px; height: 80px;
+        background: root.shell[root.slot];
+        border-color: root.foreground[root.slot]; border-width: 2px;
+        Rectangle {
+            x: 16px; y: 16px; width: 48px; height: 48px;
+            background: root.action-fill[root.slot];
+            border-color: root.action-ink[root.slot]; border-width: 2px;
+        }
+    }
+}

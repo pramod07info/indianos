@@ -23,6 +23,8 @@ the same boot test checks the exact glyph and background pixels.
 
 ## Appearance preview
 
+The [shared theme contract](theme/README.md) defines the same six palettes for native rendering, Slint, and design tooling.
+
 Open the native launcher with **A** or click **Apps**, then choose
 **Appearance**. Select **Light**, **Dark**, the warmer **Minimal Pearl**,
 **Aurora Nature** (mint and sunrise), **Prism** (Prism Night, violet chrome),

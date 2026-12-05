@@ -1,0 +1,60 @@
+name: IndianOS shared desktop theme contract
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'desktop/theme/**'
+      - 'userland/rust/src/desktop_theme_token*.rs'
+      - 'userland/rust/src/desktop_window.rs'
+      - 'tools/generate_theme_tokens.py'
+      - 'tests/test_theme_tokens.py'
+      - 'experiments/slint-panel/**'
+      - '.github/workflows/desktop-theme-tokens.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'desktop/theme/**'
+      - 'userland/rust/src/desktop_theme_token*.rs'
+      - 'userland/rust/src/desktop_window.rs'
+      - 'tools/generate_theme_tokens.py'
+      - 'tests/test_theme_tokens.py'
+      - 'experiments/slint-panel/**'
+      - '.github/workflows/desktop-theme-tokens.yml'
+permissions:
+  contents: read
+jobs:
+  theme-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact source revision
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 tools/verify_ci_sha.py --expected "$EXPECTED_SHA" --observed "$(git rev-parse HEAD)"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.96.0
+          targets: x86_64-unknown-none
+      - name: Validate reproducible outputs and contrast
+        run: |
+          python3 tools/generate_theme_tokens.py --check
+          python3 -m unittest discover -s tests -p 'test_theme_tokens.py' -v
+      - name: Compare native shell rasters against the extraction baseline
+        run: |
+          rustc +1.96.0 -O --edition=2021 --test userland/rust/tests/desktop_window.rs -o /tmp/desktop-theme-tests
+          /tmp/desktop-theme-tests
+      - name: Compile the shared theme contract for the Slint guest build
+        run: |
+          set -euo pipefail
+          cargo +1.96.0 fetch --locked --manifest-path experiments/slint-panel/Cargo.toml --target x86_64-unknown-none
+          cargo +1.96.0 tree --locked --manifest-path experiments/slint-panel/Cargo.toml \
+            --target x86_64-unknown-none -e features,no-build > /dev/null
+          export RUSTFLAGS="-C relocation-model=static -C link-arg=-T$PWD/userland/demo/linker.ld -C link-arg=--no-pie -C link-arg=-z -C link-arg=max-page-size=0x1000"
+          export CARGO_TARGET_DIR="$PWD/build/theme-contract"
+          cargo +1.96.0 build --locked --offline --manifest-path experiments/slint-panel/Cargo.toml \
+            --target x86_64-unknown-none --release
+          python3 experiments/slint-panel/check_elf.py "$CARGO_TARGET_DIR/x86_64-unknown-none/release/indianos-slint-panel"
