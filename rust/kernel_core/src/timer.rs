@@ -995,6 +995,17 @@ pub unsafe extern "C" fn x86_64_xapic_install_uc_mapping()->bool{
     XAPIC_UC_OWNED.store(true,Ordering::Release);
     true
 }
+#[cfg(feature="test-slint-session-clock")]
+pub(crate) fn slint_clock_mapping_owned()->bool{
+    XAPIC_UC_OWNED.load(Ordering::Acquire)
+}
+/// Single BSP with IRQs disabled, prior to configuring the PS/2 virtual wire.
+#[cfg(feature="test-slint-session-clock")]
+pub(crate) unsafe fn slint_clock_input_page(physical:u64)->Option<*mut u32>{
+    if physical!=x86_64_timer_xapic_physical_base()||physical==0{return None;}
+    if !slint_clock_mapping_owned()&&!unsafe{x86_64_xapic_install_uc_mapping()}{return None;}
+    xapic_reg(0)
+}
 /// The QEMU test clocks APIC countdown against PIT channel 2 (speaker off),
 /// not a guessed APIC clock rate. Channel 2 does NOT deliver PIC IRQ0.
 fn xapic_pit_reference_wait()->bool{

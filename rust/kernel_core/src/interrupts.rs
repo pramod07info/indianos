@@ -128,9 +128,9 @@ unsafe extern "C" {
     fn x86_64_unexpected_interrupt();
     fn x86_64_user_interrupt();
     fn x86_64_timer_interrupt();
-    #[cfg(all(feature="preempt",feature="user-runtime",feature="timer"))]
+    #[cfg(all(any(feature="preempt",feature="test-slint-session-clock"),feature="user-runtime",feature="timer"))]
     fn x86_64_apic_timer_interrupt();
-    #[cfg(all(feature="preempt",feature="user-runtime",feature="timer"))]
+    #[cfg(all(any(feature="preempt",feature="test-slint-session-clock"),feature="user-runtime",feature="timer"))]
     fn x86_64_apic_spurious_interrupt();
     #[cfg(any(feature="test-irq-keyboard",feature="normal-desktop"))]
     fn x86_64_keyboard_interrupt();
@@ -194,13 +194,13 @@ pub unsafe extern "C" fn x86_64_exceptions_init()->bool{
         install_gate(0x21,x86_64_keyboard_interrupt as usize,0,INTERRUPT_GATE);
         #[cfg(feature="normal-desktop")]
         install_gate(0x2c,x86_64_mouse_interrupt as usize,0,INTERRUPT_GATE);
-        #[cfg(feature="normal-desktop")]
+        #[cfg(all(feature="normal-desktop",not(feature="test-slint-session-clock")))]
         install_gate(0xff,x86_64_input_spurious_interrupt as usize,0,INTERRUPT_GATE);
         #[cfg(feature="preempt")]
         install_gate(0x20,x86_64_timer_interrupt as usize,0,INTERRUPT_GATE);
-        #[cfg(all(feature="preempt",feature="user-runtime",feature="timer"))]
+        #[cfg(all(any(feature="preempt",feature="test-slint-session-clock"),feature="user-runtime",feature="timer"))]
         install_gate(0x40,x86_64_apic_timer_interrupt as usize,0,INTERRUPT_GATE);
-        #[cfg(all(feature="preempt",feature="user-runtime",feature="timer"))]
+        #[cfg(all(any(feature="preempt",feature="test-slint-session-clock"),feature="user-runtime",feature="timer"))]
         install_gate(0xff,x86_64_apic_spurious_interrupt as usize,0,INTERRUPT_GATE);
         let idtr=DescriptorPtr{
             limit:(size_of::<IdtGate>()*256-1) as u16,
