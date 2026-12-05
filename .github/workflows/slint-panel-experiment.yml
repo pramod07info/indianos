@@ -53,6 +53,9 @@ jobs:
           set -euo pipefail
           mkdir -p build/slint-panel-fixture build/slint-panel-evidence
           rustc +1.96.0 -Vv > build/slint-panel-evidence/rustc.txt
+          rustc +1.96.0 --edition=2021 --test experiments/slint-panel/src/input.rs \
+            -o build/slint-panel-fixture/input-tests
+          build/slint-panel-fixture/input-tests | tee build/slint-panel-evidence/input-tests.txt
           cargo +1.96.0 tree --locked --offline --target x86_64-unknown-none \
             --manifest-path experiments/slint-panel/Cargo.toml -e features,no-build \
             > build/slint-panel-evidence/target-features.txt
@@ -70,7 +73,7 @@ jobs:
           make desktop-image DESKTOP_BUILD=build/slint-panel-image RUST_CORE=1 DESKTOP_SLINT_PROBE=1 \
             DESKTOP_VOLUME_CONFIG="$PWD/build/slint-panel-fixture/volume.bin"
           readelf -h -lW build/slint-panel-image/userland/worker.elf > build/slint-panel-evidence/elf-layout.txt
-      - name: Render through native PID4 and verify guest pixel masks
+      - name: Verify native PID4 rendering and physical Slint interactions
         env:
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
