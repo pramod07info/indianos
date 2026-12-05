@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 
 from test_normal_desktop_qemu import (
@@ -114,12 +115,75 @@ def exercise_input(session, folder: Path, frame: tuple[int, int, bytes]) -> dict
     return hashes
 
 
+TIMER_TICK = re.compile(rb"IndianOS user: desktop Slint clock tick=0x([0-9a-f]{16})")
+TIMER_CALLBACK = b"IndianOS user: Slint native timer callback fired"
+
+
+def timer_phase(session, folder: Path, name: str, rgb: bytes, since: int,
+                marker: str) -> tuple[int, str]:
+    target = ("IndianOS user: desktop Slint timer " + marker).encode()
+    session.until(target.decode(), 50, since=since)
+    end = session.output.index(target, since) + len(target)
+    session.until("\n", 10, since=end)
+    lines = bytes(session.output[since:]).replace(b"\r", b"").splitlines()
+    i = lines.index(target)
+    tick = TIMER_TICK.fullmatch(lines[i - 1]) if i else None
+    if not tick or lines.count(target) != 1:
+        raise AssertionError("missing exact, fresh guest clock receipt")
+    verify_frame_publication(bytes(session.output), since)
+    path = folder / f"slint-timer-{name}.ppm"
+    width, _, pixels = session.shot(path)
+    for y in range(169, 173):
+        i = (y * width + 164) * 3
+        if pixels[i:i + 30 * 3] != rgb * 30:
+            raise AssertionError(f"timer frame {name} has the wrong status color")
+    return int(tick[1], 16), hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def exercise_timer(session, folder: Path) -> dict:
+    session.until("IndianOS: Slint opt-in nonpreemptive 100 Hz clock armed", 10)
+    session.until("IndianOS user: desktop compositor denied Slint clock capability", 10)
+    boundary = len(session.output)
+    hashes = {}
+
+    def phase(name: str, rgb: bytes, marker: str, key: bool) -> int:
+        start = len(session.output)
+        if key:
+            session.hmp("sendkey t 80")
+        tick, digest = timer_phase(session, folder, name, rgb, start, marker)
+        hashes[f"slint-timer-{name}.ppm"] = digest
+        return tick
+
+    armed = phase("armed", b"\xff\x00\xff", "armed", True)
+    fired = phase("complete", b"\xff\xff\xff", "completed", False)
+    if fired - armed < 250:
+        raise AssertionError("Slint timer completed before the authenticated interval")
+    phase("rearmed", b"\xff\x00\xff", "armed", True)
+    session.drain_serial(0.15)
+    phase("cancel", b"\x00\xff\xff", "canceled", True)
+    session.drain_serial(0.15)
+    rearmed = phase("after-cancel-armed", b"\xff\x00\xff", "armed", True)
+    restarted = phase("after-cancel-complete", b"\xff\xff\xff", "completed", False)
+    if restarted - rearmed < 250:
+        raise AssertionError("canceled deadline affected a later timer")
+    commits = bytes(session.output[boundary:]).replace(b"\r", b"").splitlines()
+    if commits.count(TIMER_CALLBACK) != 2:
+        raise AssertionError("timer callback duplicated or fired after cancellation")
+    shutdown = len(session.output)
+    session.hmp("sendkey q 80")
+    session.until("IndianOS: Slint opt-in clock stopped", 60, since=shutdown)
+    session.until("IndianOS normal desktop: services stopped and resources reclaimed", 45, since=shutdown)
+    return {"clock": "guest-irq-100hz", "elapsed_ticks": [fired - armed, restarted - rearmed],
+            "frame_sha256": hashes, "callbacks": 2, "clock_stopped": True}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("iso", "disk", "ovmf", "artifact-dir"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--qemu", default="qemu-system-x86_64")
     parser.add_argument("--revision", required=True)
+    parser.add_argument("--timed", action="store_true")
     args = parser.parse_args()
     folder = args.artifact_dir.resolve()
     folder.mkdir(parents=True, exist_ok=True)
@@ -128,7 +192,7 @@ def main() -> None:
     # A failed rerun must not leave a previous success or screenshot behind.
     for path in (frame_path, receipt, *folder.glob("slint-keyboard-*.ppm"),
                  *folder.glob("slint-pointer-*.ppm"), folder / "slint-canceled-gesture.ppm",
-                 folder / "slint-outside-gesture.ppm", folder / "slint-focus-loss.ppm"):
+                 folder / "slint-outside-gesture.ppm", folder / "slint-focus-loss.ppm", *folder.glob("slint-timer-*.ppm")):
         path.unlink(missing_ok=True)
     process, sock, session = spawn(args.qemu, args.iso.resolve(), args.ovmf.resolve(),
                                    args.disk.resolve(), folder, "slint-panel", no_network=True)
@@ -146,6 +210,7 @@ def main() -> None:
         if b"R031.9 real file and directory contents rendered into Files window" in session.output:
             raise AssertionError("ordinary Files payload ran in the isolated probe")
         captures = exercise_input(session, folder, frame)
+        timing = exercise_timer(session, folder) if args.timed else None
     finally:
         close(process, sock, session, folder / "slint-panel.serial.log")
     receipt.write_text(json.dumps({
@@ -153,6 +218,7 @@ def main() -> None:
         "framebuffer_sha256": hashlib.sha256(frame_path.read_bytes()).hexdigest(),
         "framebuffer_size": frame[:2],
         "interaction_frame_sha256": captures,
+        "timed_updates": timing,
     }, indent=2) + "\n")
     print(f"Verified Slint guest pixels through PID4 at {args.revision}")
 

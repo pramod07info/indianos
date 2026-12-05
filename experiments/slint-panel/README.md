@@ -17,7 +17,7 @@ dispatches normal Slint events and commits a complete redraw before replying. Co
 converted to the native opaque pixel representation. Separate, non-Slint
 shell decorations keep PID4's existing startup pixel contract intact; the
 QEMU oracle only verifies the independent Slint rectangle. The fixture does
-not wire Files operations, text entry, hover, animations, or a runtime clock. Its
+not wire Files operations, text entry, hover, general animations, or wall-clock time. Its
 bounded reclaiming arena supports repeated event-driven redraws. It cannot be shipped or used with real
 data; no binary or ISO is published by the workflow.
 
@@ -52,3 +52,25 @@ assets. Slint 1.19.1 offers different license terms for distribution, including
 an attribution condition for the royalty-free application license. A shipped
 OS shell needs an explicit license decision; this local experiment makes
 none. See [Slint license terms](https://slint.dev/terms-and-conditions).
+
+
+## Timed update Lab module
+
+Add `DESKTOP_SLINT_TIMERS=1` alongside `DESKTOP_SLINT_PROBE=1` and run the
+QEMU harness with `--timed`. This independently gated, QEMU-only profile
+shares the existing validated supervisor xAPIC mapping with the PS/2 setup
+and starts the calibrated 100 Hz source without enabling user preemption.
+Only PID1 and PID2 can read delivered monotonic ticks with the zero-argument
+experimental call. There is no clock capability in the default build.
+Startup and teardown use the verified timer arm/stop lifecycle. A clock
+tick is not calendar time or a count of scheduler dispatches.
+
+Press T in the focused panel to arm or cancel a Slint one-shot. The magenta
+strip means pending, white means complete and the cyan background means
+canceled. PID1 checks the trusted clock only while a deadline is active, and
+PID2 blocks in IPC without polling the device. The Slint timer retains its
+own deadline using the guest monotonic clock. A late wake coalesces into one
+callback and one atomic redraw, and a canceled callback cannot affect a
+subsequent interval. The dedicated QEMU harness requires two completions
+separated from their trigger by at least 250 delivered guest ticks, a canceled
+interval, all PID4 pixel states, and verified shutdown clock quiescence.

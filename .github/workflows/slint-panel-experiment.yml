@@ -1,7 +1,7 @@
 name: IndianOS opt-in Slint panel QEMU
 on:
   pull_request:
-    branches: [main]
+    branches: [main, ramlaal/slint-panel-interactions]
     paths:
       - 'experiments/slint-panel/**'
       - 'tools/test_slint_panel_qemu.py'
@@ -56,6 +56,9 @@ jobs:
           rustc +1.96.0 --edition=2021 --test experiments/slint-panel/src/input.rs \
             -o build/slint-panel-fixture/input-tests
           build/slint-panel-fixture/input-tests | tee build/slint-panel-evidence/input-tests.txt
+          rustc +1.96.0 --edition=2021 --test experiments/slint-panel/src/clock.rs \
+            -o build/slint-panel-fixture/clock-tests
+          build/slint-panel-fixture/clock-tests | tee build/slint-panel-evidence/clock-tests.txt
           cargo +1.96.0 tree --locked --offline --target x86_64-unknown-none \
             --manifest-path experiments/slint-panel/Cargo.toml -e features,no-build \
             > build/slint-panel-evidence/target-features.txt
@@ -70,7 +73,7 @@ jobs:
             --features desktop-fixture --bin indianos-desktop-fixture -- \
             --output "$PWD/build/slint-panel-fixture/volume.raw" \
             --selection-output "$PWD/build/slint-panel-fixture/volume.bin"
-          make desktop-image DESKTOP_BUILD=build/slint-panel-image RUST_CORE=1 DESKTOP_SLINT_PROBE=1 \
+          make desktop-image DESKTOP_BUILD=build/slint-panel-image RUST_CORE=1 DESKTOP_SLINT_PROBE=1 DESKTOP_SLINT_TIMERS=1 \
             DESKTOP_VOLUME_CONFIG="$PWD/build/slint-panel-fixture/volume.bin"
           readelf -h -lW build/slint-panel-image/userland/worker.elf > build/slint-panel-evidence/elf-layout.txt
       - name: Verify native PID4 rendering and physical Slint interactions
@@ -85,7 +88,7 @@ jobs:
           test -n "$OVMF_PATH"
           python3 tools/test_slint_panel_qemu.py --iso build/slint-panel-image/indianos.iso \
             --disk build/slint-panel-fixture/volume.raw --ovmf "$OVMF_PATH" \
-            --artifact-dir build/slint-panel-evidence --revision "$EXPECTED_SHA"
+            --artifact-dir build/slint-panel-evidence --revision "$EXPECTED_SHA" --timed
       - uses: actions/upload-artifact@v4
         if: always()
         with:
