@@ -355,3 +355,64 @@ fn byte_inspector_scopes_to_real_page_and_range_with_absolute_occurrence_jumps()
     assert!(r.set_inspection_scope(Scope::Snapshot));
     assert_eq!(r.inspection().1, 0);
 }
+
+
+fn shortlist_fixture() -> Browser {
+    let mut b = Browser::new();
+    b.refresh(b"f:alpha\nd:beta\nf:gamma\nf:omega\n").unwrap();
+    b
+}
+
+#[test]
+fn shortlist_adds_in_order_and_wont_evict_when_full() {
+    let mut b = shortlist_fixture();
+    b.move_by(1); assert_eq!(b.toggle_shortlist(), b"SHORTLIST ADDED");
+    b.move_by(-1); assert_eq!(b.toggle_shortlist(), b"SHORTLIST ADDED");
+    b.move_by(2); assert_eq!(b.toggle_shortlist(), b"SHORTLIST ADDED");
+    b.move_by(1); assert_eq!(b.toggle_shortlist(), b"SHORTLIST FULL");
+    let names: Vec<_> = b.shortlist().0.iter().flatten().map(|e| e.name.as_bytes()).collect();
+    assert_eq!(names, [b"beta".as_slice(), b"alpha".as_slice(), b"gamma".as_slice()]);
+}
+
+#[test]
+fn shortlist_preserves_filters_and_the_existing_bookmark() {
+    use crate::files_browser::Scope;
+    let mut b = shortlist_fixture();
+    assert!(b.remember()); b.move_by(1); b.toggle_shortlist(); b.open_shortlist();
+    assert_eq!(b.select_shortlist(), Ok(()));
+    assert_eq!(b.selected().unwrap().name.as_bytes(), b"beta");
+    b.set_scope(Scope::Files);
+    let selected = b.selected();
+    assert_eq!(b.select_shortlist(), Err(b"SHORTLIST FILTERED".as_slice()));
+    assert_eq!(b.selected(), selected);
+    assert_eq!(b.scope(), Scope::Files);
+    assert_eq!(b.jump_mark(), b"BOOKMARK SELECTED");
+    assert_eq!(b.selected().unwrap().name.as_bytes(), b"alpha");
+}
+
+#[test]
+fn shortlist_refresh_prunes_stale_or_retyped_entries() {
+    let mut b = shortlist_fixture();
+    b.toggle_shortlist(); b.move_by(1); b.toggle_shortlist();
+    b.move_by(1); b.toggle_shortlist(); b.open_shortlist();
+    assert_eq!(b.shortlist().1, 2);
+    b.refresh(b"f:beta\nf:gamma\n").unwrap();
+    assert_eq!(b.shortlist().1, 0);
+    assert_eq!(b.shortlist().2, 1);
+    assert_eq!(b.shortlist().0[0].unwrap().name.as_bytes(), b"gamma");
+}
+
+#[test]
+fn shortlist_selection_is_bounded_and_removal_preserves_other_items(){
+    let mut b = shortlist_fixture();
+    b.toggle_shortlist(); b.move_by(1); b.toggle_shortlist(); b.open_shortlist();
+    b.move_shortlist(-50); assert_eq!(b.shortlist().1,0);
+    b.move_shortlist(50); assert_eq!(b.shortlist().1,1);
+    b.move_by(-1);
+    assert_eq!(b.toggle_shortlist(), b"SHORTLIST REMOVED");
+    assert_eq!(b.shortlist().1, 0);
+    assert_eq!(b.select_shortlist(), Ok(()));
+    assert_eq!(b.selected().unwrap().name.as_bytes(), b"beta");
+    assert_eq!(b.remove_shortlist_selected(), b"SHORTLIST REMOVED");
+    assert_eq!(b.select_shortlist(), Err(b"SHORTLIST EMPTY".as_slice()));
+}
