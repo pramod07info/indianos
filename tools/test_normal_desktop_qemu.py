@@ -59,7 +59,8 @@ LEASE_DENIED = b"IndianOS user: desktop Terminal filesystem request failed"
 LEASE_CONTROL_ACK = "desktop Files read lease control acknowledged"
 NAMED_READBACK = "IndianOS user: R051 Terminal readback: saved"
 G1_PAYLOAD = "violet"  # Visually distinct from the success status SAVED.
-G1_EDITED = "violex"  # Distinguishes old text from the edit after reopening.
+G1_DRAFT = "violex"  # Visually distinct from the final text read after reboot.
+G1_READBACK = "IndianOS user: R051 Terminal readback: " + G1_PAYLOAD
 COMPOSITOR_SNAPSHOT = b"IndianOS user: desktop PID4 composed a private row from committed client snapshots"
 FRAME_ALLOCATED = b"IndianOS: kernel frame buffer allocated"
 FRAME_RELEASED = b"IndianOS: kernel frame buffer released"
@@ -712,9 +713,9 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
     if boot_index == 0:
         if NAMED_COMMIT.encode() in session.output[start:]:
             raise AssertionError("Accepting the draft name wrote a file before Save")
-        type_named_command(session, G1_PAYLOAD)
+        type_named_command(session, G1_DRAFT)
         draft = shot("unsaved")
-        verify_text_pixels(draft, "terminal", G1_PAYLOAD, (0, -38))
+        verify_text_pixels(draft, "terminal", G1_DRAFT, (0, -38))
         verify_text_pixels(draft, "files-directory", "f:readme ")
         committed = acknowledged_key(session, "ret")
         session.until(NAMED_COMMIT, 20, since=committed)
@@ -722,16 +723,25 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(saved, "terminal", "NOTE SAVED", (0, -58))
         verify_text_pixels(saved, "terminal", "SAVED")
         verify_text_pixels(saved, "files-directory", "f:readme f:tmp ")
+        # Prove an edit on the writable boot only. The cold reboot keeps
+        # the existing byte-for-byte read-only disk invariant.
+        acknowledged_key(session, "ret")  # Saved → Notes menu.
+        acknowledged_key(session, "o")
+        type_named_command(session, "tmp")
+        opened = acknowledged_key(session, "ret")
+        verify_text_pixels(shot("reopened-before-edit"), "terminal", G1_DRAFT, (0, -38))
+        if NAMED_COMMIT.encode() in session.output[opened:]:
+            raise AssertionError("Opening the initial draft made a mutation")
+        acknowledged_key(session, "backspace")
+        type_named_command(session, "t")
+        verify_text_pixels(shot("edited"), "terminal", G1_PAYLOAD, (0, -38))
+        committed = acknowledged_key(session, "ret")
+        session.until(NAMED_COMMIT, 20, since=committed)
+        verify_text_pixels(shot("edit-saved"), "terminal", "SAVED")
     else:
         verify_text_pixels(field, "terminal", G1_PAYLOAD, (0, -38))
         if NAMED_COMMIT.encode() in session.output[start:]:
             raise AssertionError("Opening a persisted note made a mutation")
-        acknowledged_key(session, "backspace")
-        type_named_command(session, "x")
-        verify_text_pixels(shot("edited"), "terminal", G1_EDITED, (0, -38))
-        committed = acknowledged_key(session, "ret")
-        session.until(NAMED_COMMIT, 20, since=committed)
-        verify_text_pixels(shot("edit-saved"), "terminal", "SAVED")
     acknowledged_key(session, "tab")
     acknowledged_key(session, "ret")
     verify_text_pixels(shot("back-to-terminal"), "terminal", "> ")
@@ -1863,6 +1873,16 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(shot("query-clear-undo"), "search-query", "HELP", (0, -81))
     click(center, (60, height - 24))  # Close via the Apps dock without forwarding a key.
 
+    session.drain_serial(0.1)
+    search()
+    click(center, (260, height - 240))
+    for key in ("s", "y", "s", "t", "e", "m", "spc", "i", "n", "f", "o"):
+        acknowledged_key(session, key, query_ack)
+    verify_text_pixels(shot("about-alias"), "search-files", "ABOUT INDIANOS", (0, -85))
+    acknowledged_key(session, "ret", selected)
+    verify_text_pixels(shot("about-opened"), "settings-title", "ABOUT INDIANOS")
+    acknowledged_key(session, "a", "desktop Settings closed")
+
 
 def exercise_precision_layout(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
@@ -2118,6 +2138,46 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
     acknowledged_key(session, "g", "desktop Settings opened")
     home = shot("home")
+    verify_text_pixels(home, "settings-title", "SETTINGS")
+
+    click((90, height - 58))  # Settings → About IndianOS.
+    move_pointer(session, pointer, center)
+    pointer = center
+    about = shot("about-indianos")
+    verify_text_pixels(about, "settings-title", "ABOUT INDIANOS")
+    verify_text_pixels(about, "settings-title", "INDIANOS HOME CANVAS", (6, 32))
+    verify_text_pixels(about, "settings-title", f"{width} X {height}", (102, 105))
+
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    scope = shot("about-release-scope")
+    verify_text_pixels(scope, "settings-title", "RELEASE SCOPE")
+    verify_text_pixels(scope, "settings-title", "LAPTOPS NOT QUALIFIED", (6, 55))
+    verify_text_pixels(scope, "settings-title", "FILES IS READ ONLY", (6, 78))
+
+    click((90, height - 58))  # Release Scope → About.
+    move_pointer(session, pointer, center)
+    pointer = center
+    verify_text_pixels(shot("about-return-overview"), "settings-title", "ABOUT INDIANOS")
+    click((90, height - 93))  # About → Desktop Help.
+    move_pointer(session, pointer, center)
+    pointer = center
+    support = shot("about-desktop-help")
+    verify_text_pixels(support, "settings-title", "DESKTOP HELP")
+    verify_text_pixels(support, "settings-title", "CHOOSE A TOPIC BELOW", (6, 57))
+    click((90, height - 92))  # Desktop Help → existing Display Settings.
+    move_pointer(session, pointer, center)
+    pointer = center
+    verify_text_pixels(shot("about-help-display"), "settings-title", "DISPLAY AND WINDOWS")
+    click((90, height - 92))  # Display's normal Back to Settings.
+    move_pointer(session, pointer, center)
+    pointer = center
+    verify_text_pixels(shot("about-return-settings"), "settings-title", "SETTINGS")
+    # Reopen before the legacy Settings keyboard test, which starts unfocused.
+    acknowledged_key(session, "a", "desktop Settings closed")
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    acknowledged_key(session, "g", "desktop Settings opened")
+    home = shot("home-after-about")
     verify_text_pixels(home, "settings-title", "SETTINGS")
     since = len(session.output)
     session.hmp("sendkey q 80")
@@ -2789,19 +2849,13 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
         type_named_command(session, "cat a")
         typed = session.shot(folder / f"desktop-{index}-named-readback-typed.ppm")
         submitted = acknowledged_key(session, "ret")
-        expected_note = G1_PAYLOAD if index == 0 else G1_EDITED
-        readback = "IndianOS user: R051 Terminal readback: " + expected_note
-        session.until(readback, 20, since=submitted)
+        session.until(G1_READBACK, 20, since=submitted)
         session.drain_serial(0.1)
-        exact_terminal_line(bytes(session.output), submitted, readback)
+        exact_terminal_line(bytes(session.output), submitted, G1_READBACK)
         result = session.shot(folder / f"desktop-{index}-named-readback.ppm")
         changed(typed, result, "named persistent-file graphical readback")
-        verify_text_pixels(result, "terminal", expected_note)
+        verify_text_pixels(result, "terminal", G1_PAYLOAD)
         verify_text_pixels(result, "files-directory", "f:readme f:a d:docs ")
-        if index == 1:
-            type_named_command(session, "put a=" + G1_PAYLOAD)
-            restored_note = acknowledged_key(session, "ret")
-            session.until(NAMED_COMMIT, 20, since=restored_note)
         acknowledged_key(session, "tab")
         if index == 0:
             exercise_files_browser(session, folder)

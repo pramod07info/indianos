@@ -29,13 +29,13 @@ fn app_search(m:&mut Manager){
 #[test]
 fn palette_ranks_exact_titles_and_combined_keywords_and_bounds_pages(){
  let mut p=ActionPalette::new();
- assert_eq!(p.count(),7);
+ assert_eq!(p.count(),8);
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Files);
  assert!(p.item(4).is_none());
- assert_eq!(&p.page_status(),b"7 RESULTS  1/2 ");
+ assert_eq!(&p.page_status(),b"8 RESULTS  1/2 ");
  assert!(!p.move_page(false));
  assert!(p.move_page(true));
- assert_eq!(&p.page_status(),b"7 RESULTS  2/2 ");
+ assert_eq!(&p.page_status(),b"8 RESULTS  2/2 ");
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Accessibility);
  assert!(!p.move_page(true));
  for &b in b"view contrast"{p.key(b);}
@@ -58,11 +58,11 @@ fn command_palette_preserves_app_query_on_back_and_safe_clear(){
  app_search(&mut m);
  type_bytes(&mut m,b"fi");
  click(&mut m,260,360); // Command entry in the app search title.
- assert_eq!(m.command_palette().unwrap().count(),7);
+ assert_eq!(m.command_palette().unwrap().count(),8);
  type_bytes(&mut m,b"q");
  assert_eq!(m.command_palette().unwrap().count(),0);
  click(&mut m,230,327); // Clear command filter, not the saved app query.
- assert_eq!(m.command_palette().unwrap().count(),7);
+ assert_eq!(m.command_palette().unwrap().count(),8);
  click(&mut m,100,327); // Back to app search.
  assert!(m.command_palette().is_none());
  assert_eq!(m.app_search.as_ref().unwrap().query(),b"FI");
@@ -77,7 +77,7 @@ fn typed_mode_unique_keyboard_action_and_disabled_choices_do_not_activate_an_app
  app_search(&mut m);
  type_bytes(&mut m,b"commands");
  m.control(b"K\n").unwrap();
- assert_eq!(m.command_palette().unwrap().count(),7);
+ assert_eq!(m.command_palette().unwrap().count(),8);
  m.control(b"K\n").unwrap(); // Ambiguous, no selection.
  assert_eq!(m.front(),1);
  assert_eq!(m.launcher_mode(),2);
@@ -110,5 +110,19 @@ fn command_click_uses_existing_terminal_restore_and_loss_forgets_modal_input(){
  assert_eq!(m.launcher_mode(),2);
  assert!(m.command_palette().is_none());
  assert!(m.app_search.as_ref().unwrap().query().is_empty());
+ assert_eq!(m.front(),2);
+}
+
+#[test]
+fn about_search_alias_opens_the_native_panel_without_changing_active_app() {
+ let mut m=manager();
+ m.control(b"K2").unwrap();
+ app_search(&mut m);
+ click(&mut m,260,360);
+ type_bytes(&mut m,b"system info");
+ assert_eq!(m.command_palette().unwrap().single().unwrap().target,CommandTarget::About);
+ m.control(b"K\n").unwrap();
+ assert!(m.command_palette().is_none());
+ assert!(m.settings==Some(SettingsPage::About));
  assert_eq!(m.front(),2);
 }

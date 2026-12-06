@@ -1025,3 +1025,101 @@ fn switcher_invalid_messages_are_atomic_and_input_loss_closes_only_this_modal(){
  assert_eq!(m.launcher_mode(),0);
  assert_eq!(m.front(),1);
 }
+
+#[path="../../../rust/kernel_core/src/font5x7.rs"]
+mod about_font;
+
+fn about_text(manager: &Manager, height: u16, offset: u16, left: usize, text: &[u8]) {
+    const INK: u32 = 0x263550;
+    let mut row = vec![0; usize::from(manager.dimensions().0)];
+    for dy in 0..14u16 {
+        manager.render_row(height - offset + dy, &mut row, [0xff0000, 0xff00, 0xff],
+                           |_, _, _| Some(())).unwrap();
+        for (column, glyph) in text.iter().enumerate() {
+            let bits = about_font::glyph(*glyph)[usize::from(dy / 2)];
+            for dx in 0..12 {
+                let ink = dx < 10 && bits & (1 << (4 - dx / 2)) != 0;
+                assert_eq!(row[left + column * 12 + dx] == INK, ink,
+                           "wrong pixel for {:?} at {column}:{dx},{dy}", text);
+            }
+        }
+    }
+}
+
+#[test]
+fn about_keyboard_journey_restores_the_parent_choice_and_active_app() {
+    let mut m = Manager::new(&initial()).unwrap();
+    for control in [b"K2", b"Ka", b"Kg"] { m.control(control).unwrap(); }
+    for _ in 0..6 { m.control(b"K\t").unwrap(); }
+    m.control(b"K\n").unwrap();
+    about_text(&m, 600, 281, 36, b"ABOUT INDIANOS");
+    about_text(&m, 600, 176, 138, b"800 X 600");
+    let before = m.wire();
+    assert_eq!(m.control(b"Kq"), None);
+    assert_eq!(m.wire(), before);
+    m.control(b"K\t").unwrap();
+    m.control(b"K\n").unwrap();
+    about_text(&m, 600, 281, 36, b"RELEASE SCOPE");
+    about_text(&m, 600, 226, 42, b"LAPTOPS NOT QUALIFIED");
+    m.control(b"K\t").unwrap();
+    m.control(b"K\n").unwrap();
+    about_text(&m, 600, 281, 36, b"ABOUT INDIANOS");
+    m.control(b"K\n").unwrap(); // Focus has returned to Release Scope.
+    about_text(&m, 600, 281, 36, b"RELEASE SCOPE");
+    for control in [b"K\t", b"K\n", b"K\t", b"K\t", b"K\n"] { m.control(control).unwrap(); }
+    about_text(&m, 600, 281, 36, b"SETTINGS");
+    m.control(b"K\n").unwrap(); // Focus has returned to About.
+    about_text(&m, 600, 281, 36, b"ABOUT INDIANOS");
+    m.control(b"Ka").unwrap();
+    assert_eq!((m.front(), m.launcher_mode()), (2, 0));
+}
+
+#[test]
+fn about_pointer_route_reports_live_compact_dimensions_and_read_only_scope() {
+    let mut frame = initial();
+    frame[8..10].copy_from_slice(&640u16.to_le_bytes());
+    frame[10..12].copy_from_slice(&480u16.to_le_bytes());
+    frame[32..34].copy_from_slice(&300u16.to_le_bytes());
+    frame[34..36].copy_from_slice(&160u16.to_le_bytes());
+    let mut m = Manager::new(&frame).unwrap();
+    let click = |m: &mut Manager, x, y| {
+        m.control(&pointer(x, y, true)).unwrap();
+        m.control(&pointer(x, y, false)).unwrap();
+    };
+    click(&mut m, 440, 455);
+    click(&mut m, 80, 422);
+    about_text(&m, 480, 249, 42, b"INDIANOS HOME CANVAS");
+    about_text(&m, 480, 176, 138, b"640 X 480");
+    click(&mut m, 80, 350);
+    about_text(&m, 480, 203, 42, b"FILES IS READ ONLY");
+    about_text(&m, 480, 157, 42, b"NOT IN THIS ALPHA");
+    click(&mut m, 80, 422);
+    about_text(&m, 480, 281, 36, b"ABOUT INDIANOS");
+    click(&mut m, 80, 422);
+    about_text(&m, 480, 281, 36, b"SETTINGS");
+}
+
+#[test]
+fn about_help_links_use_existing_settings_and_restore_the_help_button() {
+    for (click_y, dest) in [(433, &b"SHORTCUTS"[..]),
+                            (469, &b"ACCESSIBILITY"[..]),
+                            (505, &b"DISPLAY AND WINDOWS"[..])] {
+        let mut m = Manager::new(&initial()).unwrap();
+        m.control(b"K2").unwrap();
+        let click = |m: &mut Manager, x, y| {
+            m.control(&pointer(x, y, true)).unwrap();
+            m.control(&pointer(x, y, false)).unwrap();
+        };
+        click(&mut m, 440, 575);
+        click(&mut m, 90, 542);
+        click(&mut m, 90, 505);
+        about_text(&m, 600, 281, 36, b"DESKTOP HELP");
+        click(&mut m, 90, 542);
+        about_text(&m, 600, 281, 36, b"ABOUT INDIANOS");
+        m.control(b"K\n").unwrap();
+        about_text(&m, 600, 281, 36, b"DESKTOP HELP");
+        click(&mut m, 90, click_y);
+        about_text(&m, 600, 281, 36, dest);
+        assert_eq!((m.front(), m.launcher_mode()), (2, 4));
+    }
+}

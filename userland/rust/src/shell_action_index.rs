@@ -2,7 +2,7 @@
 pub(crate) const PAGE_SIZE:usize=4;
 pub(crate) const QUERY_LIMIT:usize=16;
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
-pub(crate) enum Target { Files, Terminal, Settings, Appearance, Accessibility, Display, Shortcuts }
+pub(crate) enum Target { Files, Terminal, Settings, Appearance, Accessibility, Display, Shortcuts, About }
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub(crate) struct Command {
  pub(crate) target:Target,
@@ -10,7 +10,7 @@ pub(crate) struct Command {
  pub(crate) category:&'static [u8],
  keywords:&'static [u8],
 }
-const INDEX:[Command;7]=[
+const INDEX:[Command;8]=[
  Command{target:Target::Files,label:b"OPEN FILES",category:b"APP",keywords:b"FILE MANAGER BROWSE FOLDER"},
  Command{target:Target::Terminal,label:b"OPEN TERMINAL",category:b"APP",keywords:b"CONSOLE SHELL COMMAND LINE"},
  Command{target:Target::Settings,label:b"OPEN SETTINGS",category:b"VIEW",keywords:b"PREFERENCES CONFIG"},
@@ -18,6 +18,7 @@ const INDEX:[Command;7]=[
  Command{target:Target::Accessibility,label:b"ACCESSIBILITY",category:b"VIEW",keywords:b"CONTRAST POINTER FOCUS"},
  Command{target:Target::Display,label:b"DISPLAY WINDOWS",category:b"VIEW",keywords:b"RESOLUTION TILE LAYOUT"},
  Command{target:Target::Shortcuts,label:b"SHORTCUTS",category:b"VIEW",keywords:b"KEYBOARD KEYS GUIDE HELP"},
+ Command{target:Target::About,label:b"ABOUT INDIANOS",category:b"VIEW",keywords:b"SYSTEM INFO RELEASE SCOPE"},
 ];
 fn trim_spaces(q:&[u8])->&[u8]{
  let first=q.iter().position(|&b|b!=b' ').unwrap_or(q.len());
@@ -165,12 +166,13 @@ mod refinements {
   assert_eq!(p.count(),2);
   assert_eq!(p.item(0).unwrap().target,Target::Files);
   p.refine(Refine::Scope);
-  assert_eq!(p.count(),5);
+  assert_eq!(p.count(),6);
   p.refine(Refine::Sort);
-  assert_eq!(p.item(0).unwrap().target,Target::Accessibility);
+  assert_eq!(p.item(0).unwrap().target,Target::About);
   p.refine(Refine::Sort);
   assert_eq!(p.item(0).unwrap().target,Target::Shortcuts);
-  p.refine(Refine::Last);assert!(p.can_page(false));assert!(p.item(1).is_none());
+  p.refine(Refine::Last);assert!(p.can_page(false));assert_eq!(p.item(1).unwrap().target,Target::About);
+  assert!(p.item(2).is_none());
   p.refine(Refine::First);assert!(!p.can_page(false));
  }
  #[test]
