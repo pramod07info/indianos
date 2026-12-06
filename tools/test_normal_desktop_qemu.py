@@ -746,7 +746,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         acknowledged_key(session, "2")
         verify_text_pixels(shot("workbench-cleanup"), "terminal", "UPPERCASE PREVIEW", (0, -58))
         acknowledged_key(session, "tab")
-        acknowledged_key(session, "3")
+        type_named_command(session, "3")
         verify_text_pixels(shot("workbench-counts"), "terminal", "USED 05 FREE 15", (0, -38))
         acknowledged_key(session, "down")
         verify_text_pixels(shot("workbench-composition"), "terminal", "LETTERS 05 DIGITS 00", (0, -38))
@@ -821,6 +821,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         copy_read = acknowledged_key(session, "ret")
         copy_readback = "IndianOS user: R051 Terminal readback: violez"
         session.until(copy_readback, 20, since=copy_read)
+        session.drain_serial(0.1)
         exact_terminal_line(bytes(session.output), copy_read, copy_readback)
         verify_text_pixels(shot("copy-independent-readback"), "terminal", "violez")
         type_named_command(session, "rm fork")
