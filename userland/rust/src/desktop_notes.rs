@@ -4,6 +4,45 @@ use crate::terminal_fs::{Command, Name, MAX_DATA};
 
 const NAME_LIMIT: usize = 13; // HierVfs caps /shared/<name> at 21 bytes.
 const EDIT_HINT: &[u8] = b"ENTER SAVE UP COPY";
+const MENU_HINT: &[u8] = b"N NEW O OPEN R RECENT";
+const RECENT_HINT: &[u8] = b"ENTER OPENS C CLEARS";
+const RECENT_LIMIT: usize = 4;
+
+/// Session-only exact names, never the note's text. Terminal carries this
+/// across closing and reopening the form; a new Terminal session starts empty.
+#[derive(Clone, Copy)]
+pub struct Recents {
+    entries: [Option<Name>; RECENT_LIMIT],
+    len: usize,
+}
+
+impl Recents {
+    pub const fn new() -> Self {
+        Self { entries: [None; RECENT_LIMIT], len: 0 }
+    }
+
+    fn remember(&mut self, name: Name) {
+        let displaced = self.entries[..self.len].iter().position(|entry| *entry == Some(name))
+            .unwrap_or_else(|| {
+                self.len = (self.len + 1).min(RECENT_LIMIT);
+                self.len - 1
+            });
+        self.entries.copy_within(..displaced, 1);
+        self.entries[0] = Some(name);
+    }
+
+    fn forget(&mut self, index: usize) {
+        if index < self.len {
+            self.entries.copy_within(index + 1..self.len, index);
+            self.len -= 1;
+            self.entries[self.len] = None;
+        }
+    }
+
+    fn at(&self, index: usize) -> Option<&Name> {
+        self.entries.get(index)?.as_ref()
+    }
+}
 
 fn edit_name(buf: &mut [u8; NAME_LIMIT], len: &mut usize, key: u8) -> Result<(), &'static [u8]> {
     if matches!(key, 8 | 127) {
@@ -45,6 +84,9 @@ enum Page {
     CopyWait,
     CopySaved,
     Help(usize),
+    Recent,
+    RecentWait,
+    ClearRecents,
     Saved,
     InputLost,
 }
@@ -70,19 +112,27 @@ pub struct Notes {
     copy_len: usize,
     copy_blocked: bool,
     show_saved: bool,
+    recent: Recents,
+    recent_index: usize,
 }
 
 impl Notes {
-    pub const fn new() -> Self {
+    #[cfg(test)]
+    pub const fn new() -> Self { Self::with_recents(Recents::new()) }
+
+    pub const fn with_recents(recent: Recents) -> Self {
         Self { page: Page::Menu, name: [0; NAME_LIMIT], name_len: 0,
                body: [0; MAX_DATA], body_len: 0, original: [0; MAX_DATA], original_len: 0,
-               status: b"N NEW O OPEN H HELP", blocked: false, previous_status: b"",
-               copy: [0; NAME_LIMIT], copy_len: 0, copy_blocked: false, show_saved: true }
+               status: MENU_HINT, blocked: false, previous_status: b"",
+               copy: [0; NAME_LIMIT], copy_len: 0, copy_blocked: false, show_saved: true,
+               recent, recent_index: 0 }
     }
+
+    pub fn recents(&self) -> Recents { self.recent }
 
     pub fn fields(&self) -> [&[u8]; 4] {
         let (heading, field): (&[u8], &[u8]) = match self.page {
-            Page::Menu => (b"HOME CANVAS NOTES", b"CHOOSE NEW OR OPEN"),
+            Page::Menu => (b"HOME CANVAS NOTES", b"H HELP TAB CLOSE"),
             Page::Name { new: true } => (b"NEW NOTE NAME", &self.name[..self.name_len]),
             Page::Name { new: false } => (b"OPEN NOTE NAME", &self.name[..self.name_len]),
             Page::Body { .. } | Page::Wait { opening: false, .. } => (b"NOTE TEXT", &self.body[..self.body_len]),
@@ -95,6 +145,9 @@ impl Notes {
             Page::CopyName | Page::CopyWait => (b"SAVE NOTE COPY", &self.copy[..self.copy_len]),
             Page::CopySaved => (b"NOTE COPY SAVED", &self.body[..self.body_len]),
             Page::Help(index) => (HELP[index].0, HELP[index].1),
+            Page::Recent | Page::RecentWait => (b"RECENT NOTES", self.recent.at(self.recent_index)
+                .map_or(b"NO RECENT NOTES", Name::as_bytes)),
+            Page::ClearRecents => (b"CLEAR RECENT NOTES", b"Y CLEARS HISTORY"),
             Page::Saved => (b"NOTE SAVED", &self.body[..self.body_len]),
             Page::InputLost => (b"NOTES PAUSED", b"DRAFT DISCARDED"),
         };
@@ -105,6 +158,9 @@ impl Notes {
             Page::CopyName | Page::CopyWait => b"UP RETURNS TO DRAFT",
             Page::CopySaved => &self.copy[..self.copy_len],
             Page::Help(index) => HELP[index].2,
+            Page::Recent | Page::RecentWait => b"UP DOWN D FORGET",
+            Page::ClearRecents => b"FILES ARE NOT DELETED",
+            Page::Menu => b"SESSION HISTORY ONLY",
             _ => b"TAB CLOSES NOTES",
         };
         [heading, field, target, self.status]
@@ -174,6 +230,41 @@ impl Notes {
         Action::Paint
     }
 
+    fn recent_key(&mut self, key: u8, enter: bool) -> Action {
+        match key {
+            b'\t' => { self.page = Page::Menu; self.status = MENU_HINT; }
+            0x10 => {
+                self.recent_index = self.recent_index.saturating_sub(1);
+                self.status = RECENT_HINT;
+            }
+            0x0e if self.recent.len > 0 => {
+                self.recent_index = (self.recent_index + 1).min(self.recent.len - 1);
+                self.status = RECENT_HINT;
+            }
+            b'd' | b'D' if self.recent.len > 0 => {
+                self.recent.forget(self.recent_index);
+                self.recent_index = self.recent_index.min(self.recent.len.saturating_sub(1));
+                self.status = b"REMOVED FROM HISTORY";
+            }
+            b'c' | b'C' if self.recent.len > 0 => {
+                self.page = Page::ClearRecents;
+                self.status = b"ENTER CANCELS";
+            }
+            _ if enter => {
+                if let Some(name) = self.recent.at(self.recent_index).copied() {
+                    self.forget();
+                    self.name_len = name.as_bytes().len();
+                    self.name[..self.name_len].copy_from_slice(name.as_bytes());
+                    self.page = Page::RecentWait;
+                    self.status = b"OPENING NOTE";
+                    return Action::Submit(Command::Read(name));
+                }
+            }
+            _ => {}
+        }
+        Action::Paint
+    }
+
     pub fn key(&mut self, key: u8) -> Action {
         if key == 0 {
             // A dropped stream cannot append to or save a previous draft.
@@ -183,6 +274,23 @@ impl Notes {
             return Action::Paint;
         }
         let enter = matches!(key, b'\n' | b'\r');
+        match self.page {
+            Page::Recent => return self.recent_key(key, enter),
+            Page::RecentWait => return Action::Paint,
+            Page::ClearRecents => {
+                if matches!(key, b'y' | b'Y') {
+                    self.recent = Recents::new();
+                    self.recent_index = 0;
+                    self.status = b"HISTORY CLEARED";
+                    self.page = Page::Recent;
+                } else if enter || key == b'\t' {
+                    self.page = Page::Recent;
+                    self.status = RECENT_HINT;
+                }
+                return Action::Paint;
+            }
+            _ => {}
+        }
         if self.page == Page::CopyName {
             return self.copy_key(key, enter);
         }
@@ -192,7 +300,7 @@ impl Notes {
         if let Page::Help(index) = self.page {
             if enter || key == b'\t' || matches!(key, b'h' | b'H') {
                 self.page = Page::Menu;
-                self.status = b"N NEW O OPEN H HELP";
+                self.status = MENU_HINT;
             } else if key == 0x10 {
                 self.page = Page::Help(index.saturating_sub(1));
             } else if key == 0x0e {
@@ -247,6 +355,11 @@ impl Notes {
             return Action::Paint;
         }
         match self.page {
+            Page::Menu if matches!(key, b'r' | b'R') => {
+                self.page = Page::Recent;
+                self.recent_index = 0;
+                self.status = if self.recent.len > 0 { RECENT_HINT } else { b"TAB RETURNS TO MENU" };
+            }
             Page::Menu if matches!(key, b'h' | b'H') => {
                 self.page = Page::Help(0);
                 self.status = b"ARROWS PAGE ENTER BACK";
@@ -318,18 +431,49 @@ impl Notes {
                     self.status = if new { b"ENTER SAVES NEW NOTE" } else { EDIT_HINT };
                 }
             }
-            Page::Saved | Page::CopySaved | Page::InputLost if enter => *self = Self::new(),
+            Page::Saved | Page::CopySaved | Page::InputLost if enter => *self = Self::with_recents(self.recent),
             _ => {}
         }
         Action::Paint
     }
 
+    fn opened(&mut self, reply: &[u8]) -> bool {
+        let Some(data) = reply.strip_prefix(b"D")
+            .filter(|data| data.len() <= MAX_DATA && data.iter().all(|b| (32..=126).contains(b)))
+            else { return false };
+        self.body.fill(0);
+        self.body[..data.len()].copy_from_slice(data);
+        self.body_len = data.len();
+        self.original = self.body;
+        self.original_len = self.body_len;
+        self.page = Page::Body { new: false };
+        self.status = EDIT_HINT;
+        self.remember_current();
+        true
+    }
+
+    fn remember_current(&mut self) {
+        if let Some(name) = Name::parse(&self.name[..self.name_len]) {
+            self.recent.remember(name);
+        }
+    }
+
     /// Called only on a validated reply from PID1. Never retries an operation.
     pub fn reply(&mut self, reply: &[u8]) {
+        if self.page == Page::RecentWait {
+            if !self.opened(reply) {
+                self.page = Page::Recent;
+                self.status = b"COULD NOT OPEN NOTE";
+            }
+            return;
+        }
         if self.page == Page::CopyWait {
             if reply == b"O" {
                 self.page = Page::CopySaved;
                 self.status = b"ORIGINAL NOT CHANGED";
+                if let Some(name) = Name::parse(&self.copy[..self.copy_len]) {
+                    self.recent.remember(name);
+                }
             } else {
                 self.page = Page::CopyName;
                 self.status = b"COPY NOT SAVED";
@@ -338,22 +482,14 @@ impl Notes {
         }
         let Page::Wait { new, opening } = self.page else { return };
         if opening {
-            if let Some(data) = reply.strip_prefix(b"D")
-                .filter(|data| data.len() <= MAX_DATA && data.iter().all(|b| (32..=126).contains(b))) {
-                self.body.fill(0);
-                self.body[..data.len()].copy_from_slice(data);
-                self.body_len = data.len();
-                self.original = self.body;
-                self.original_len = self.body_len;
-                self.page = Page::Body { new: false };
-                self.status = EDIT_HINT;
-            } else {
+            if !self.opened(reply) {
                 self.page = Page::Name { new: false };
                 self.status = b"COULD NOT OPEN NOTE";
             }
         } else if reply == b"O" {
             self.page = Page::Saved;
             self.status = b"SAVED";
+            self.remember_current();
         } else {
             self.page = Page::Body { new };
             self.status = b"NOT SAVED DRAFT KEPT";

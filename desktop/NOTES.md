@@ -17,6 +17,11 @@ runs in Terminal's existing window. It is keyboard-driven, not a separate app.
   the draft. Neither preview writes to disk.
 - **H** on the Notes menu opens three keyboard-help pages. Use **Up** and
   **Down** to browse, and **Enter** to return.
+- **R** on the menu opens up to four recent note names, newest first. Use
+  **Up** or **Down** and **Enter** to reopen a note through the normal read
+  permission check. **D** forgets a single entry; **C**, then **Y**, clears
+  history. Forgetting history never deletes files. Recent names last only
+  for the current Terminal session and are never written to disk.
 - The title and status distinguish a draft, a saved note, and a failed request.
   If a new name already exists, it is not replaced. The form keeps the draft.
   Press **Up** on a new note's text page to correct its name.

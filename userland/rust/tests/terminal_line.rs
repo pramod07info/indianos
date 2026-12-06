@@ -667,3 +667,63 @@ fn notes_review_and_help_navigation_never_issue_storage_requests() {
     assert_eq!(form.key(b'\n'), N::Paint);
     assert_eq!(form.fields()[0], b"HOME CANVAS NOTES");
 }
+
+fn successful_note_open(form: &mut desktop_notes::Notes, text: &[u8]) {
+    use desktop_notes::Action as N;
+    form.key(b'o');
+    for &key in text { form.key(key); }
+    let N::Submit(terminal_fs::Command::Read(name)) = form.key(b'\n') else {
+        panic!("open request expected");
+    };
+    assert_eq!(name.as_bytes(), text);
+    form.reply(b"Dbody");
+    assert_eq!(form.key(b'\t'), N::Close);
+}
+
+#[test]
+fn recent_notes_are_bounded_deduplicated_and_reopen_through_the_read_broker() {
+    use desktop_notes::{Action as N, Notes, Recents};
+    let mut cache = Recents::new();
+    for name in [b"one".as_slice(), b"two", b"three", b"four", b"five", b"three"] {
+        let mut form = Notes::with_recents(cache);
+        successful_note_open(&mut form, name);
+        cache = form.recents();
+    }
+    let mut form = Notes::with_recents(cache);
+    form.key(b'r');
+    for name in [b"three".as_slice(), b"five", b"four", b"two", b"two"] {
+        assert_eq!(form.fields()[1], name);
+        assert_eq!(form.key(0x0e), N::Paint);
+    }
+    let N::Submit(terminal_fs::Command::Read(name)) = form.key(b'\n') else {
+        panic!("recent selections must re-authorize a read through the broker");
+    };
+    assert_eq!(name.as_bytes(), b"two");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    form.reply(b"E");
+    assert_eq!(form.fields()[3], b"COULD NOT OPEN NOTE");
+    assert_eq!(form.key(b'd'), N::Paint);
+    assert_eq!(form.fields()[1], b"four");
+}
+
+#[test]
+fn clearing_recent_note_names_never_changes_files_or_survives_a_new_session() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    successful_note_open(&mut form, b"one");
+    let mut form = Notes::with_recents(form.recents());
+    form.key(b'r');
+    assert_eq!(form.key(b'c'), N::Paint);
+    assert_eq!(form.fields()[2], b"FILES ARE NOT DELETED");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.fields()[1], b"one");
+    assert_eq!(form.key(b'c'), N::Paint);
+    assert_eq!(form.key(b'y'), N::Paint);
+    assert_eq!(form.fields()[1], b"NO RECENT NOTES");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.key(b'\t'), N::Close);
+    let mut fresh = Notes::new();
+    fresh.key(b'r');
+    assert_eq!(fresh.fields()[1], b"NO RECENT NOTES");
+}

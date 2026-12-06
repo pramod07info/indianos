@@ -1357,6 +1357,8 @@ fn terminal_service(){
     let mut admission_probed=false;
     #[cfg(feature="desktop-terminal")]
     let (mut notes, mut notes_registered)=(None::<desktop_notes::Notes>,false);
+    #[cfg(feature="desktop-terminal")]
+    let mut recent_notes=desktop_notes::Recents::new();
     let mut response=[0u8;72];
     loop{
         let len=terminal_receive(1,&mut response);
@@ -1383,6 +1385,7 @@ fn terminal_service(){
                 if let Some(form)=notes.as_mut(){
                     match form.key(message[1]){
                         desktop_notes::Action::Close=>{
+                            recent_notes=form.recents();
                             notes=None;editing=false;
                             paint_notes(None,&mut notes_registered);
                             terminal_field(b"TERMINAL READY");suite_send(1,b"C");
@@ -1404,7 +1407,7 @@ fn terminal_service(){
                 match line.feed(message[1]){
                     #[cfg(feature="desktop-terminal")]
                     Action::Notes=>{
-                        notes=Some(desktop_notes::Notes::new());
+                        notes=Some(desktop_notes::Notes::with_recents(recent_notes));
                         paint_notes(notes.as_ref(),&mut notes_registered);
                         suite_send(1,b"A");
                     },
