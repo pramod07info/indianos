@@ -321,7 +321,7 @@ fn desktop_review_local_tools_and_help_cannot_dispatch_storage_operations(){
   (b"review mkdir test",b"SYNTAX OK: CREATE"),
   (b"review edit n 0=x",b"SYNTAX OK: SCOPED EDIT"),
   (b"review cat ../etc",b"INVALID SYNTAX"),
-  (b"help",b"HELP KEYS READ FILES"),
+  (b"help",b"HELP KEYS READ GUIDE"),
   (b"help keys",b"UP DOWN HIST TAB EXIT"),
   (b"help read",b"CAT LS STAT CAT NAME"),
   (b"help files",b"TOUCH MKDIR MV RM"),
@@ -396,4 +396,54 @@ fn desktop_drafts_are_explicit_bounded_local_and_load_without_dispatch(){
  response(&mut e,b"draft clear",b"DRAFT CLEARED");
  response(&mut e,b"draft show",b"NO SAVED DRAFT");
  response(&mut e,b"history",b"READ HISTORY: 0");
+}
+
+
+#[test]
+fn command_guide_search_is_bounded_and_navigation_never_dispatches(){
+ let mut e=terminal_line::DeskEditor::new();
+ for (input,expected) in [
+  (b"help guide".as_slice(),b"GUIDE ALL FIND COUNT".as_slice()),
+  (b"guide show",b"NO GUIDE MATCH"),
+  (b"guide all",b"cat"),(b"guide count",b"GUIDE MATCHES 12"),
+  (b"guide find READ",b"cat"),(b"guide count",b"GUIDE MATCHES 2"),
+  (b"guide back",b"FIRST GUIDE MATCH"),(b"guide next",b"cat readme"),
+  (b"guide next",b"LAST GUIDE MATCH"),(b"guide show",b"cat readme"),
+  (b"guide why",b"READ A NAMED FILE"),(b"guide back",b"cat"),
+  (b"guide find zzzz",b"NO GUIDE MATCH"),(b"guide count",b"GUIDE MATCHES 0"),
+  (b"guide next",b"NO GUIDE MATCH"),(b"guide why",b"NO GUIDE MATCH"),
+  (b"guide find    ",b"GUIDE FIND NEEDS TEXT"),(b"guide load",b"NO GUIDE MATCH"),
+  (b"history",b"READ HISTORY: 0"),
+ ]{response(&mut e,input,expected);}
+}
+
+#[test]
+fn command_guide_stages_reads_but_never_stages_mutations(){
+ let mut e=terminal_line::DeskEditor::new();
+ response(&mut e,b"guide find remove",b"rm note");
+ response(&mut e,b"guide load",b"READ EXAMPLES ONLY");
+ desk_display(&e,b"> ");
+ response(&mut e,b"guide find list",b"ls");
+ response(&mut e,b"guide why",b"LIST SHARED FILES");
+ assert_eq!(desk_enter(&mut e,b"guide load"),Action::Changed);
+ desk_display(&e,b"> ls");
+ assert_eq!(e.feed(b'\t'),Action::Leave);
+ response(&mut e,b"history",b"READ HISTORY: 0");
+ assert_eq!(desk_enter(&mut e,b"guide load"),Action::Changed);
+ assert_eq!(e.feed(b'\n'),Action::List);
+ response(&mut e,b"history",b"READ HISTORY: 1");
+ let mut fresh=terminal_line::DeskEditor::new();
+ response(&mut fresh,b"guide load",b"NO GUIDE MATCH");
+}
+
+#[test]
+fn command_guide_cannot_salvage_lost_or_overflowed_editor_input(){
+ let mut e=terminal_line::DeskEditor::new();
+ response(&mut e,b"guide find list",b"ls");
+ assert_eq!(e.feed(0),Action::Invalid);
+ assert_eq!(desk_enter(&mut e,b"guide load"),Action::Invalid);
+ for &byte in b"guide load123456789012345678901234567890123"{e.feed(byte);}
+ assert_eq!(e.feed(b'\n'),Action::Invalid);
+ assert_eq!(desk_enter(&mut e,b"guide load"),Action::Changed);
+ desk_display(&e,b"> ls");
 }
