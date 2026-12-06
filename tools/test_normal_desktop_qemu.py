@@ -717,6 +717,14 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         draft = shot("unsaved")
         verify_text_pixels(draft, "terminal", G1_DRAFT, (0, -38))
         verify_text_pixels(draft, "files-directory", "f:readme ")
+        before_cancel = acknowledged_key(session, "tab")
+        verify_text_pixels(shot("discard-confirm"), "terminal", "DISCARD THIS DRAFT", (0, -58))
+        acknowledged_key(session, "ret")
+        kept = shot("kept-draft")
+        verify_text_pixels(kept, "terminal", G1_DRAFT, (0, -38))
+        verify_text_pixels(kept, "files-directory", "f:readme ")
+        if NAMED_COMMIT.encode() in session.output[before_cancel:]:
+            raise AssertionError("Canceling draft discard committed the note")
         committed = acknowledged_key(session, "ret")
         session.until(NAMED_COMMIT, 20, since=committed)
         saved = shot("saved")
@@ -733,16 +741,32 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         if NAMED_COMMIT.encode() in session.output[opened:]:
             raise AssertionError("Opening the initial draft made a mutation")
         acknowledged_key(session, "backspace")
+        type_named_command(session, "z")
+        restore = acknowledged_key(session, "down")
+        verify_text_pixels(shot("restore-confirm"), "terminal", "RESTORE SAVED TEXT", (0, -58))
+        acknowledged_key(session, "r")
+        restored = shot("restored")
+        verify_text_pixels(restored, "terminal", G1_DRAFT, (0, -38))
+        verify_text_pixels(restored, "terminal", "SAVED TEXT RESTORED")
+        if NAMED_COMMIT.encode() in session.output[restore:]:
+            raise AssertionError("Restoring saved text wrote to storage")
+        acknowledged_key(session, "backspace")
         type_named_command(session, "t")
         verify_text_pixels(shot("edited"), "terminal", G1_PAYLOAD, (0, -38))
         committed = acknowledged_key(session, "ret")
         session.until(NAMED_COMMIT, 20, since=committed)
         verify_text_pixels(shot("edit-saved"), "terminal", "SAVED")
+        acknowledged_key(session, "tab")
     else:
         verify_text_pixels(field, "terminal", G1_PAYLOAD, (0, -38))
+        acknowledged_key(session, "ret")
+        verify_text_pixels(shot("unchanged"), "terminal", "NO CHANGES TO SAVE")
+        type_named_command(session, "x")
+        acknowledged_key(session, "tab")
+        verify_text_pixels(shot("discard-reboot-draft"), "terminal", "DISCARD THIS DRAFT", (0, -58))
+        acknowledged_key(session, "d")
         if NAMED_COMMIT.encode() in session.output[start:]:
-            raise AssertionError("Opening a persisted note made a mutation")
-    acknowledged_key(session, "tab")
+            raise AssertionError("The read-only Notes checks made a mutation")
     acknowledged_key(session, "ret")
     verify_text_pixels(shot("back-to-terminal"), "terminal", "> ")
 
@@ -2147,6 +2171,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(about, "settings-title", "ABOUT INDIANOS")
     verify_text_pixels(about, "settings-title", "INDIANOS HOME CANVAS", (6, 32))
     verify_text_pixels(about, "settings-title", f"{width} X {height}", (102, 105))
+    verify_text_pixels(about, "settings-title", "BACK TO SETTINGS", (6, 218))
 
     acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
     acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
@@ -2154,6 +2179,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(scope, "settings-title", "RELEASE SCOPE")
     verify_text_pixels(scope, "settings-title", "LAPTOPS NOT QUALIFIED", (6, 55))
     verify_text_pixels(scope, "settings-title", "FILES IS READ ONLY", (6, 78))
+    verify_text_pixels(scope, "settings-title", "BACK TO ABOUT", (6, 218))
 
     click((90, height - 58))  # Release Scope → About.
     move_pointer(session, pointer, center)
@@ -2165,6 +2191,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     support = shot("about-desktop-help")
     verify_text_pixels(support, "settings-title", "DESKTOP HELP")
     verify_text_pixels(support, "settings-title", "CHOOSE A TOPIC BELOW", (6, 57))
+    verify_text_pixels(support, "settings-title", "BACK TO ABOUT", (6, 218))
     click((90, height - 92))  # Desktop Help → existing Display Settings.
     move_pointer(session, pointer, center)
     pointer = center
