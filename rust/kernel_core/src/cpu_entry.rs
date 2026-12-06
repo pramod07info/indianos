@@ -41,7 +41,7 @@ global_asm!(
 
 // R019.9: APIC entry is emitted only when its Rust scheduler dispatcher
 // exists. Keeping it out of the default archive prevents unresolved links.
-#[cfg(all(feature = "preempt", feature = "user-runtime", feature = "timer"))]
+#[cfg(all(any(feature = "preempt", feature = "test-slint-session-clock"), feature = "user-runtime", feature = "timer"))]
 global_asm!(
     r#"
 .text
@@ -70,6 +70,13 @@ x86_64_apic_timer_interrupt:
     testb $3, 128(%rsp)
     jz 1f
     call indianos_fx_enter_user
+    /* A hardware IRQ can carry CPU-generated Resume Flag in the saved
+     * user frame. A non-preempting timer returns that frame directly;
+     * normalize RF just as the keyboard/mouse entry does. Supervisor
+     * frames are not modified, and user syscall validation is unchanged. */
+    .if {session_clock}
+    btrq $16, 136(%rsp)
+    .endif
 1:
     popq %r15
     popq %r14
@@ -96,5 +103,6 @@ x86_64_apic_spurious_interrupt:
     iretq
 .size x86_64_apic_spurious_interrupt, .-x86_64_apic_spurious_interrupt
 "#,
+    session_clock = const if cfg!(feature = "test-slint-session-clock") { 1 } else { 0 },
     options(att_syntax),
 );

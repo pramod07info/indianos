@@ -60,6 +60,9 @@ jobs:
           rustc +1.96.0 --edition=2021 --test experiments/slint-panel/src/input.rs \
             -o build/slint-panel-fixture/input-tests
           build/slint-panel-fixture/input-tests | tee build/slint-panel-evidence/input-tests.txt
+          rustc +1.96.0 --edition=2021 --test experiments/slint-panel/src/clock.rs \
+            -o build/slint-panel-fixture/clock-tests
+          build/slint-panel-fixture/clock-tests | tee build/slint-panel-evidence/clock-tests.txt
           cargo +1.96.0 tree --locked --offline --target x86_64-unknown-none \
             --manifest-path experiments/slint-panel/Cargo.toml -e features,no-build \
             > build/slint-panel-evidence/target-features.txt
@@ -74,7 +77,7 @@ jobs:
             --features desktop-fixture --bin indianos-desktop-fixture -- \
             --output "$PWD/build/slint-panel-fixture/volume.raw" \
             --selection-output "$PWD/build/slint-panel-fixture/volume.bin"
-          make desktop-image DESKTOP_BUILD=build/slint-panel-image RUST_CORE=1 DESKTOP_SLINT_PROBE=1 \
+          make desktop-image DESKTOP_BUILD=build/slint-panel-image RUST_CORE=1 DESKTOP_SLINT_PROBE=1 DESKTOP_SLINT_TIMERS=1 \
             DESKTOP_VOLUME_CONFIG="$PWD/build/slint-panel-fixture/volume.bin"
           readelf -h -lW build/slint-panel-image/userland/worker.elf > build/slint-panel-evidence/elf-layout.txt
       - name: Verify native PID4 rendering and physical Slint interactions
@@ -87,9 +90,14 @@ jobs:
             if test -s "$path"; then OVMF_PATH="$path"; break; fi
           done
           test -n "$OVMF_PATH"
+          # Repeat the complete timer journey from independent cold storage.
+          cp --sparse=always build/slint-panel-fixture/volume.raw build/slint-panel-fixture/repeat-volume.raw
           python3 tools/test_slint_panel_qemu.py --iso build/slint-panel-image/indianos.iso \
             --disk build/slint-panel-fixture/volume.raw --ovmf "$OVMF_PATH" \
-            --artifact-dir build/slint-panel-evidence --revision "$EXPECTED_SHA"
+            --artifact-dir build/slint-panel-evidence --revision "$EXPECTED_SHA" --timed
+          python3 tools/test_slint_panel_qemu.py --iso build/slint-panel-image/indianos.iso \
+            --disk build/slint-panel-fixture/repeat-volume.raw --ovmf "$OVMF_PATH" \
+            --artifact-dir build/slint-panel-evidence/repeat-boot --revision "$EXPECTED_SHA" --timed
       - uses: actions/upload-artifact@v4
         if: always()
         with:

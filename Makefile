@@ -136,6 +136,7 @@ RUST_TIMER ?= $(RUST_CORE)
 RUST_MAIN ?= $(RUST_CORE)
 DESKTOP_SESSION ?= 0
 DESKTOP_SLINT_PROBE ?= 0
+DESKTOP_SLINT_TIMERS ?= 0
 # Explicit trusted initramfs selection, never an implicit disk/partition pick.
 DESKTOP_VOLUME_CONFIG ?=
 # A trusted Desktop selection opts the ordinary product build into Desktop.
@@ -191,6 +192,17 @@ $(error DESKTOP_SLINT_PROBE=1 requires a desktop edition and explicit storage se
 endif
 ifneq ($(filter 1,$(DESKTOP_FPU_ACCEPTANCE) $(DESKTOP_LOCK_ACCEPTANCE) $(DESKTOP_G7_ACCEPTANCE) $(DESKTOP_G6_WRITER_ACCEPTANCE) $(DESKTOP_G6_TWO_WRITERS)),)
 $(error DESKTOP_SLINT_PROBE=1 cannot run stock Files acceptance fixtures)
+endif
+endif
+ifneq ($(words $(DESKTOP_SLINT_TIMERS)),1)
+$(error DESKTOP_SLINT_TIMERS must be 0 or 1)
+endif
+ifneq ($(filter-out 0 1,$(DESKTOP_SLINT_TIMERS)),)
+$(error DESKTOP_SLINT_TIMERS must be 0 or 1)
+endif
+ifeq ($(DESKTOP_SLINT_TIMERS),1)
+ifneq ($(DESKTOP_SLINT_PROBE),1)
+$(error DESKTOP_SLINT_TIMERS=1 requires DESKTOP_SLINT_PROBE=1)
 endif
 endif
 # The dedicated product target also retains its own output tree.
@@ -405,7 +417,7 @@ $(BOOT_PROFILE): force-boot-profile
 	    $(call profile_quote,objects=$(OBJECTS)) \
 	    $(call profile_quote,init=$(RUST_INIT_FEATURE)) \
 	    $(call profile_quote,files=$(RUST_WORKER_FEATURE)) \
-	    $(call profile_quote,slint-probe=$(DESKTOP_SLINT_PROBE)) \
+	    $(call profile_quote,slint-probe=$(DESKTOP_SLINT_PROBE) slint-timers=$(DESKTOP_SLINT_TIMERS)) \
 	    $(call profile_quote,terminal=$(RUST_THIRD_FEATURE)) \
 	    $(call profile_quote,g6-writer-acceptance=$(DESKTOP_G6_WRITER_ACCEPTANCE) g6-two-writers=$(DESKTOP_G6_TWO_WRITERS)) \
 	    $(call profile_quote,cflags=$(CFLAGS)) \
@@ -825,7 +837,7 @@ $(foreach option,$(DESKTOP_NATIVE_OPTIONS),$(if $(filter-out x1,x$($(option))),$
 ifneq ($(strip $(filter test-%,$(RUST_FEATURES))),)
 $(error DESKTOP_SESSION cannot be combined with experimental test profiles)
 endif
-RUST_FEATURES += --features normal-desktop
+RUST_FEATURES += --features normal-desktop $(if $(filter 1,$(DESKTOP_SLINT_TIMERS)),--features test-slint-session-clock)
 THIRD_ELF := $(BUILD)/userland/terminal.elf
 FOURTH_ELF := $(BUILD)/userland/compositor.elf
 INITRAMFS_EXTRA_DEPS := $(WORKER_ELF) $(THIRD_ELF) $(FOURTH_ELF) $(DESKTOP_VOLUME_CONFIG)
@@ -924,7 +936,8 @@ PREEMPT_FPU_ACCEPTANCE ?= 0
 PREEMPT_FPU_FEATURE = $(if $(filter 11,$(PREEMPT_SELFTEST)$(PREEMPT_FPU_ACCEPTANCE)),--features test-preempt-fpu)
 DESKTOP_FPU_ACCEPTANCE ?= 0
 SLINT_INPUT_FEATURE = $(if $(filter 11,$(DESKTOP_SESSION)$(DESKTOP_SLINT_PROBE)),--features test-slint-panel-input)
-SLINT_INPUT_SOURCE = $(if $(SLINT_INPUT_FEATURE),experiments/slint-panel/src/input.rs)
+SLINT_INPUT_SOURCE = $(if $(SLINT_INPUT_FEATURE),experiments/slint-panel/src/input.rs) $(if $(SLINT_TIMER_FEATURE),experiments/slint-panel/src/clock.rs)
+SLINT_TIMER_FEATURE = $(if $(filter 1,$(DESKTOP_SLINT_TIMERS)),--features test-slint-panel-timers)
 DESKTOP_FPU_FEATURE = $(if $(filter 11,$(DESKTOP_SESSION)$(DESKTOP_FPU_ACCEPTANCE)),--features test-fpu-context)
 DESKTOP_LOCK_ACCEPTANCE ?= 0
 DESKTOP_G7_ACCEPTANCE ?= 0
@@ -937,7 +950,7 @@ $(USER_ELF): $(SLINT_INPUT_SOURCE) $(wildcard userland/rust/src/*.rs) userland/r
 	    RUSTFLAGS="$(RUST_APP_FLAGS)" \
 	    $(CARGO) build --manifest-path userland/rust/Cargo.toml \
 	    --target x86_64-unknown-none --release --offline --no-default-features \
-	    $(if $(RUST_INIT_FEATURE),--features $(RUST_INIT_FEATURE),) $(SLINT_INPUT_FEATURE) $(DESKTOP_FPU_FEATURE) $(DESKTOP_LOCK_FEATURE) $(PREEMPT_FPU_FEATURE)
+	    $(if $(RUST_INIT_FEATURE),--features $(RUST_INIT_FEATURE),) $(SLINT_INPUT_FEATURE) $(SLINT_TIMER_FEATURE) $(DESKTOP_FPU_FEATURE) $(DESKTOP_LOCK_FEATURE) $(PREEMPT_FPU_FEATURE)
 	cp $(BUILD)/rust-user-init-target/x86_64-unknown-none/release/indianos-user $@
 	@readelf -h $@ | grep -q 'Type:.*EXEC'
 
@@ -960,7 +973,7 @@ $(FOURTH_ELF): $(wildcard userland/rust/src/*.rs) userland/rust/Cargo.toml userl
 	    RUSTFLAGS="$(RUST_APP_FLAGS)" \
 	    $(CARGO) build --manifest-path userland/rust/Cargo.toml \
 	    --target x86_64-unknown-none --release --offline --no-default-features \
-	    --features desktop-compositor $(SLINT_INPUT_FEATURE) $(DESKTOP_FPU_FEATURE) $(DESKTOP_LOCK_FEATURE)
+	    --features desktop-compositor $(SLINT_INPUT_FEATURE) $(SLINT_TIMER_FEATURE) $(DESKTOP_FPU_FEATURE) $(DESKTOP_LOCK_FEATURE)
 	cp $(BUILD)/rust-user-compositor-target/x86_64-unknown-none/release/indianos-user $@
 	@readelf -h $@ | grep -q 'Type:.*EXEC'
 endif
@@ -973,7 +986,7 @@ $(WORKER_ELF): $(wildcard $(SLINT_PROBE)/src/*.rs) $(SLINT_PROBE)/Cargo.toml $(S
 	CARGO_TARGET_DIR=$(BUILD)/rust-slint-panel-target \
 	    RUSTFLAGS="$(RUST_APP_FLAGS)" \
 	    $(SLINT_CARGO) build --manifest-path $(SLINT_PROBE)/Cargo.toml \
-	    --target x86_64-unknown-none --release --locked --offline
+	    --target x86_64-unknown-none --release --locked --offline $(if $(filter 1,$(DESKTOP_SLINT_TIMERS)),--features timed)
 	python3 $(SLINT_PROBE)/check_elf.py $(BUILD)/rust-slint-panel-target/x86_64-unknown-none/release/indianos-slint-panel
 	cp $(BUILD)/rust-slint-panel-target/x86_64-unknown-none/release/indianos-slint-panel $@
 else

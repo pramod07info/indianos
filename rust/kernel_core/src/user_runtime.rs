@@ -534,15 +534,15 @@ fn cleanup_quantum_jobs(pid:u32){
 }
 
 static mut SESSION_DIRTY:bool=false;
-#[cfg(feature="preempt")]
+#[cfg(any(feature="preempt",feature="test-slint-session-clock"))]
 static mut SESSION_TIMER_ARMED:bool=false;
-#[cfg(any(feature="preempt",test))]
+#[cfg(any(feature="preempt",feature="test-slint-session-clock",test))]
 fn stop_owned_timer(armed:&mut bool,stop:impl FnOnce()->bool)->bool{
  if !*armed{return true;}
  if !stop(){return false;}
  *armed=false;true
 }
-#[cfg(feature="preempt")]
+#[cfg(any(feature="preempt",feature="test-slint-session-clock"))]
 fn stop_session_timer()->bool{
  // Single-BSP scheduler entry/return only. Preserve ownership on failed stop
  // across guard destruction and later scheduler invocations.
@@ -754,6 +754,8 @@ pub unsafe extern "C" fn x86_64_user_syscall_dispatch(regs:*const u64)->u64{
  if img.is_null()||regs.is_null(){return BAD;}
  let r=unsafe{&*(regs as *const [u64; WORDS])};
  if !ring3_frame_valid(r,unsafe{&(*img).plan},USER_INTERRUPTS_ENABLED){
+  #[cfg(feature="test-slint-session-clock")]
+  if r[14]==1{log(b"IndianOS: Slint clock WRITE rejected user frame\n\0");}
   #[cfg(feature="normal-desktop")]
   if r[14]==33&&r[9]==36{
    fault_hex(b"IndianOS: Files unlock rejected CPU frame RFLAGS=0x\0",r[17]);
@@ -784,6 +786,8 @@ pub unsafe extern "C" fn x86_64_user_syscall_dispatch(regs:*const u64)->u64{
   }
  }
  if !unsafe{indianos_syscall_validate(ptr::addr_of!((*img).plan),request)}{
+  #[cfg(feature="test-slint-session-clock")]
+  if request.number==1{log(b"IndianOS: Slint clock WRITE rejected source range\n\0");}
   #[cfg(feature="normal-desktop")]
   if request.number==33&&request.arg0==36{
    log(b"IndianOS: Files unlock rejected syscall descriptor range\n\0");
@@ -806,6 +810,12 @@ pub unsafe extern "C" fn x86_64_user_syscall_dispatch(regs:*const u64)->u64{
   if !unsafe{DESKTOP_LIFECYCLE}.allows_input_request(request.number,pid){return BAD;}
  }
  match request.number{
+  #[cfg(feature="test-slint-session-clock")]
+  43=>{
+   if !matches!(authenticated_gui_pid(),Some(1|2))||
+      unsafe{DESKTOP_LIFECYCLE}.shutdown_armed{return BAD;}
+   crate::timer::kernel_monotonic_100hz().filter(|&ticks|ticks!=BAD).unwrap_or(BAD)
+  },
   #[cfg(feature="normal-desktop")]
   39=>unsafe{desktop_pixel_request(request.arg0)},
   #[cfg(feature="normal-desktop")]
@@ -1593,7 +1603,11 @@ pub unsafe extern "C" fn x86_64_user_syscall_dispatch(regs:*const u64)->u64{
    }
    let mut copied=[0u8;257];
    if !unsafe{indianos_user_copy_readonly(img,request.arg0,
-         copied.as_mut_ptr().cast(),request.arg1 as usize)}{return BAD;}
+         copied.as_mut_ptr().cast(),request.arg1 as usize)}{
+    #[cfg(feature="test-slint-session-clock")]
+    log(b"IndianOS: Slint clock WRITE failed validated source copy\n\0");
+    return BAD;
+   }
    copied[request.arg1 as usize]=0;
    log(b"IndianOS user: \0");
    unsafe{serial_write(copied.as_ptr().cast())};
@@ -3028,9 +3042,9 @@ fn cleanup_session(backend:&CloneBackend,reclaim:bool)->bool{
 struct SessionRollback{backend:CloneBackend,kernel_root:u64}
 impl Drop for SessionRollback{
  fn drop(&mut self){
-  #[cfg(feature="preempt")]
+  #[cfg(any(feature="preempt",feature="test-slint-session-clock"))]
   let timer_stopped=stop_session_timer();
-  #[cfg(not(feature="preempt"))]
+  #[cfg(not(any(feature="preempt",feature="test-slint-session-clock")))]
   let timer_stopped=true;
   if !unsafe{SESSION_DIRTY}{return;}
   let current:u64;
@@ -3084,7 +3098,7 @@ pub unsafe extern "C" fn x86_64_m009_schedule_run(
  let mut direct=DirectMap{offset};
  let vmm=vmm_backend(&mut direct);
  let backend=clone_backend(&mut direct);
- #[cfg(feature="preempt")]
+ #[cfg(any(feature="preempt",feature="test-slint-session-clock"))]
  if !stop_session_timer(){
   log(b"IndianOS: M009 prior timer stop remains uncertain\n\0");return false;
  }
@@ -3145,6 +3159,10 @@ pub unsafe extern "C" fn x86_64_m009_schedule_run(
    return false;
   }
   log(b"IndianOS: R024 xAPIC supervisor UC mapping installed\n\0");
+ }
+ #[cfg(all(feature="test-slint-session-clock",not(feature="preempt")))]
+ if !crate::timer::slint_clock_mapping_owned(){
+  log(b"IndianOS: Slint clock mapping unavailable\0");return false;
  }
  let before=unsafe{pmm_free_frames()};
  for i in 0..TASKS{
@@ -3244,6 +3262,14 @@ pub unsafe extern "C" fn x86_64_m009_schedule_run(
   APIC_REJECTED_RFLAGS.store(0,Ordering::Relaxed);
   APIC_REJECTED_CS.store(0,Ordering::Relaxed);
   log(b"IndianOS: R024 calibrated periodic xAPIC IRQ at 100 Hz\n\0");
+ }
+ #[cfg(all(feature="test-slint-session-clock",not(feature="preempt")))]
+ {
+  unsafe{SESSION_TIMER_ARMED=true;}
+  if !unsafe{crate::timer::x86_64_xapic_start_qemu_100hz()}{
+   log(b"IndianOS: Slint clock calibration failed\0");return false;
+  }
+  log(b"IndianOS: Slint opt-in nonpreemptive 100 Hz clock armed\0");
  }
  let mut ok=true;
  #[cfg(feature="normal-desktop")]
@@ -3555,9 +3581,11 @@ pub unsafe extern "C" fn x86_64_m009_schedule_run(
   log(b"IndianOS: M009 FATAL scheduler or memory ownership verification\n\0");
 
  }
- #[cfg(feature="preempt")]
+ #[cfg(all(feature="test-slint-session-clock",not(feature="preempt")))]
+ if !stop_session_timer(){ok=false;}else{log(b"IndianOS: Slint opt-in clock stopped\0");}
+ #[cfg(any(feature="preempt",feature="test-slint-session-clock"))]
  let can_reclaim=!unsafe{SESSION_TIMER_ARMED};
- #[cfg(not(feature="preempt"))]
+ #[cfg(not(any(feature="preempt",feature="test-slint-session-clock")))]
  let can_reclaim=true;
  let reclaimed=cleanup_session(&backend,can_reclaim);
  #[cfg(feature="normal-desktop")]
