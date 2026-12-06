@@ -7,8 +7,16 @@ runs in Terminal's existing window. It is keyboard-driven, not a separate app.
   Nothing is created until you press **Enter** on the text page to save it.
 - **O** opens an existing note by name from the shared folder. The form displays
   the exact saved text. Edit it and press **Enter** to save changes. Enter
-  on unchanged text never writes to disk. **Down** offers to restore the saved
-  text without writing; press **R** to restore it or **Enter** to keep editing.
+  on unchanged text never writes to disk.
+- **Up** on an opened note offers **Save Note Copy**. Choose an unused name and
+  press **Enter**. The copy contains the current draft, never overwrites an
+  existing note, and does not change the original. Use **Up** or **Tab** to
+  return to the draft without saving a copy.
+- **Down** on a changed note previews the saved text. Press **Down** again to
+  compare it with the draft. **R** restores saved text locally; **Enter** keeps
+  the draft. Neither preview writes to disk.
+- **H** on the Notes menu opens three keyboard-help pages. Use **Up** and
+  **Down** to browse, and **Enter** to return.
 - The title and status distinguish a draft, a saved note, and a failed request.
   If a new name already exists, it is not replaced. The form keeps the draft.
   Press **Up** on a new note's text page to correct its name.

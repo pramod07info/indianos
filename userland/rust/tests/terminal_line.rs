@@ -455,6 +455,10 @@ mod desktop_notes;
 fn graphical_notes_create_and_open_use_distinct_bounded_requests() {
     use desktop_notes::{Action as N, Notes};
     let mut editor = terminal_line::DeskEditor::new();
+    let Action::Local(hint) = desk_enter(&mut editor, b"help notes") else {
+        panic!("Notes help must stay in Terminal");
+    };
+    assert_eq!(hint.bytes(), b"TYPE NOTES FOR EDITOR");
     assert_eq!(desk_enter(&mut editor, b"notes"), Action::Notes);
     let mut form = Notes::new();
     assert_eq!(form.key(b'\n'), N::Paint);
@@ -549,7 +553,7 @@ fn unchanged_opened_note_and_restored_draft_never_emit_a_write() {
     assert_eq!(form.fields()[3], b"NO CHANGES TO SAVE");
     form.key(b'!');
     assert_eq!(form.key(0x0e), N::Paint);
-    assert_eq!(form.fields()[0], b"RESTORE SAVED TEXT");
+    assert_eq!(form.fields()[0], b"SAVED TEXT PREVIEW");
     assert_eq!(form.key(b'\n'), N::Paint);
     assert_eq!(form.fields()[1], b"one!");
     form.key(0x0e);
@@ -577,4 +581,89 @@ fn input_loss_cancels_both_notes_dialogs_without_submitting_or_resuming() {
         assert_eq!(form.key(b'\n'), N::Paint);
         assert_eq!(form.fields()[0], b"HOME CANVAS NOTES");
     }
+}
+
+fn open_note_for_copy() -> desktop_notes::Notes {
+    let mut form = desktop_notes::Notes::new();
+    form.key(b'o');
+    for &key in b"source" { form.key(key); }
+    assert!(matches!(form.key(b'\n'), desktop_notes::Action::Submit(terminal_fs::Command::Read(_))));
+    form.reply(b"Dfirst");
+    form
+}
+
+#[test]
+fn notes_save_copy_uses_create_only_and_preserves_draft_after_rejection() {
+    use desktop_notes::Action as N;
+    use terminal_fs::Command;
+    let mut form = open_note_for_copy();
+    form.key(b'!');
+    assert_eq!(form.key(0x10), N::Paint);
+    assert_eq!(form.fields()[0], b"SAVE NOTE COPY");
+    for &key in b"source" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.fields()[3], b"USE A DIFFERENT NAME");
+    for _ in 0..6 { form.key(8); }
+    for &key in b"copy" { assert_eq!(form.key(key), N::Paint); }
+    let N::Submit(Command::CreateNote { name, bytes, len }) = form.key(b'\n') else {
+        panic!("Copy must use create-only storage");
+    };
+    assert_eq!(name.as_bytes(), b"copy");
+    assert_eq!(&bytes[..usize::from(len)], b"first!");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    form.reply(b"E");
+    assert_eq!(form.fields()[1], b"copy");
+    assert_eq!(form.fields()[3], b"COPY NOT SAVED");
+    assert_eq!(form.key(0x10), N::Paint);
+    assert_eq!(form.fields()[1], b"first!");
+    assert_eq!(form.fields()[2], b"source");
+    form.key(0x10);
+    for &key in b"fork" { form.key(key); }
+    assert!(matches!(form.key(b'\n'), N::Submit(Command::CreateNote { .. })));
+    form.reply(b"O");
+    assert_eq!(form.fields()[0], b"NOTE COPY SAVED");
+    assert_eq!(form.fields()[2], b"fork");
+}
+
+#[test]
+fn notes_copy_name_never_silently_truncates_and_input_loss_cancels_it() {
+    use desktop_notes::Action as N;
+    let mut form = open_note_for_copy();
+    form.key(0x10);
+    for &key in b"12345678901234" { form.key(key); }
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.fields()[3], b"MAX 13 USE BACKSPACE");
+    form.key(0);
+    assert_eq!(form.fields()[0], b"NOTES PAUSED");
+    form.reply(b"O"); // An old reply cannot re-open a canceled copy.
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.fields()[0], b"HOME CANVAS NOTES");
+}
+
+#[test]
+fn notes_review_and_help_navigation_never_issue_storage_requests() {
+    use desktop_notes::Action as N;
+    let mut form = open_note_for_copy();
+    form.key(b'!');
+    for (heading, body) in [(b"SAVED TEXT PREVIEW".as_slice(), b"first".as_slice()),
+                            (b"DRAFT TEXT PREVIEW".as_slice(), b"first!".as_slice()),
+                            (b"SAVED TEXT PREVIEW".as_slice(), b"first".as_slice())] {
+        assert_eq!(form.key(0x0e), N::Paint);
+        assert_eq!(form.fields()[0], heading);
+        assert_eq!(form.fields()[1], body);
+    }
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.fields()[1], b"first!");
+    form.key(b'\t');
+    assert_eq!(form.key(b'd'), N::Close);
+
+    let mut form = desktop_notes::Notes::new();
+    form.key(b'h');
+    assert_eq!(form.fields()[0], b"NOTES HELP 1 OF 3");
+    for _ in 0..4 { assert_eq!(form.key(0x0e), N::Paint); }
+    assert_eq!(form.fields()[0], b"NOTES HELP 3 OF 3");
+    assert_eq!(form.key(0x10), N::Paint);
+    assert_eq!(form.fields()[0], b"NOTES HELP 2 OF 3");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.fields()[0], b"HOME CANVAS NOTES");
 }

@@ -197,7 +197,6 @@ impl DeskEditor{
  fn help(command:&[u8])->Option<&'static [u8]>{
   match command{
    b"help"|b"?"=>Some(b"HELP KEYS READ GUIDE"),
-   b"help notes"=>Some(b"NOTES NEW OPEN SAVE"),
    b"help keys"=>Some(b"UP DOWN HIST TAB EXIT"),
    b"help read"=>Some(b"CAT LS STAT CAT NAME"),
    b"help files"=>Some(b"TOUCH MKDIR MV RM"),
@@ -209,6 +208,7 @@ impl DeskEditor{
    b"help local"=>Some(b"PWD ECHO CLEAR"),
    b"help draft"=>Some(b"DRAFT SAVE SHOW LOAD"),
    b"help guide"=>Some(b"GUIDE ALL FIND COUNT"),
+   b"help notes"=>Some(b"TYPE NOTES FOR EDITOR"),
    _=>None,
   }
  }
