@@ -29,6 +29,8 @@ mod files_browser_view;
 mod files_browser_runtime;
 #[cfg(feature="desktop-init")]
 mod terminal_broker;
+#[cfg(feature="desktop-terminal")]
+mod desktop_notes;
 #[cfg(feature="desktop-compositor")]
 mod desktop_window;
 #[cfg(feature="desktop-init")]
@@ -1171,6 +1173,13 @@ fn desktop_named_command(command:terminal_fs::Command){
             suite_send(3,&reply[..1+n as usize]);write(b"desktop broker read named selected-volume file");return;
         },
         Command::Touch(name)=>{let len=name.path(&mut path);vfs_call(3,&path[..len],b"",&mut data,0)},
+        Command::CreateNote{name,bytes,len}=>{
+            // Create with initial bytes in one existing VFS transaction.
+            // Duplicate names are rejected by VFS; there is no replace fallback.
+            let path_len=name.path(&mut path);
+            data[..usize::from(len)].copy_from_slice(&bytes[..usize::from(len)]);
+            vfs_call(3,&path[..path_len],b"",&mut data,usize::from(len))
+        },
         Command::Mkdir(name)=>{let len=name.path(&mut path);vfs_call(1,&path[..len],b"",&mut data,0)},
         Command::Remove(name)=>{
             let Some(kind)=desktop_child_kind(&name)else{suite_send(3,b"E");return;};
@@ -1311,6 +1320,18 @@ fn terminal_exchange(byte:u8,begin:bool)->bool{
 fn terminal_field(text:&[u8]){
     r029_draw(&r029_command(2,3,24,181,270,14,0x00ffffff,text));
 }
+#[cfg(feature="desktop-terminal")]
+fn paint_notes(notes: Option<&desktop_notes::Notes>, registered: &mut bool) {
+    let fields=notes.map_or([&b" "[..];4],desktop_notes::Notes::fields);
+    let kind=if *registered {3} else {2};
+    for (i, y) in [123,143,162].into_iter().enumerate(){
+        let label=if fields[i].is_empty(){b" "}else{fields[i]};
+        r029_draw(&r029_command(2,kind,24,y,270,14,0x00ffffff,label));
+    }
+    *registered=true;
+    terminal_field(fields[3]);
+}
+
 #[cfg(any(feature="desktop-terminal",feature="test-g6-two-writers"))]
 fn terminal_edit_call(path:&[u8],ticket:u64,offset:u64,input:&[u8])->u64{
     let mut wire=[0u8;64];
@@ -1334,6 +1355,8 @@ fn terminal_service(){
     let mut editing=false;
     #[cfg(feature="desktop-terminal")]
     let mut admission_probed=false;
+    #[cfg(feature="desktop-terminal")]
+    let (mut notes, mut notes_registered)=(None::<desktop_notes::Notes>,false);
     let mut response=[0u8;72];
     loop{
         let len=terminal_receive(1,&mut response);
@@ -1356,7 +1379,35 @@ fn terminal_service(){
                 line.clear();editing=true;terminal_field(b"> ");suite_send(1,b"A");
             },
             message if message.len()==2&&message[0]==b'K'&&editing=>{
+                #[cfg(feature="desktop-terminal")]
+                if let Some(form)=notes.as_mut(){
+                    match form.key(message[1]){
+                        desktop_notes::Action::Close=>{
+                            notes=None;editing=false;
+                            paint_notes(None,&mut notes_registered);
+                            terminal_field(b"TERMINAL READY");suite_send(1,b"C");
+                            continue;
+                        },
+                        desktop_notes::Action::Submit(command)=>{
+                            let mut request=[0u8;64];
+                            let Some(n)=terminal_fs::encode(command,&mut request)else{exit(220);};
+                            suite_send(1,&request[..n]);
+                            let len=terminal_receive(1,&mut response);
+                            form.reply(&response[8..8+len]);
+                        },
+                        desktop_notes::Action::Paint=>{},
+                    }
+                    paint_notes(Some(form),&mut notes_registered);
+                    suite_send(1,b"A");
+                    continue;
+                }
                 match line.feed(message[1]){
+                    #[cfg(feature="desktop-terminal")]
+                    Action::Notes=>{
+                        notes=Some(desktop_notes::Notes::new());
+                        paint_notes(notes.as_ref(),&mut notes_registered);
+                        suite_send(1,b"A");
+                    },
                     Action::Changed=>{
                         let mut display=[0;22];let n=line.display(&mut display);
                         terminal_field(&display[..n]);suite_send(1,b"A");
