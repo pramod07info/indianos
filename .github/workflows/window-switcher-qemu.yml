@@ -1,0 +1,70 @@
+name: IndianOS native window switcher QEMU
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'userland/rust/src/desktop_window_switcher.rs'
+      - 'userland/rust/src/desktop_window.rs'
+      - 'userland/rust/src/main.rs'
+      - 'tools/test_window_switcher_qemu.py'
+      - '.github/workflows/window-switcher-qemu.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'userland/rust/src/desktop_window_switcher.rs'
+      - 'userland/rust/src/desktop_window.rs'
+      - 'tools/test_window_switcher_qemu.py'
+      - '.github/workflows/window-switcher-qemu.yml'
+permissions:
+  contents: read
+jobs:
+  native-window-switcher:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact source revision
+        run: python3 tools/verify_ci_sha.py --expected "$EXPECTED_SHA" --observed "$(git rev-parse HEAD)"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-none
+      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b
+        with:
+          github_access_token: ${{ github.token }}
+      - name: Install QEMU and firmware
+        run: bash tools/ci/install-qemu-deps.sh
+      - name: Check switcher policy and build the default desktop
+        run: |
+          set -euo pipefail
+          mkdir -p build/window-switcher-media
+          rustc --edition=2021 --test userland/rust/tests/desktop_window.rs -o build/window-switcher-tests
+          build/window-switcher-tests switcher
+          cargo run --locked --offline --release --manifest-path tools/rust/Cargo.toml \
+            --features desktop-fixture --bin indianos-desktop-fixture -- \
+            --output "$PWD/build/window-switcher-media/volume.raw" \
+            --selection-output "$PWD/build/window-switcher-media/volume.bin"
+          make desktop-image DESKTOP_BUILD=build/window-switcher-image RUST_CORE=1 \
+            DESKTOP_VOLUME_CONFIG="$PWD/build/window-switcher-media/volume.bin"
+      - name: Exercise actual keyboard and mouse; verify the display
+        run: |
+          set -euo pipefail
+          OVMF_PATH=""
+          for path in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/ovmf/OVMF_CODE_4M.fd /usr/share/edk2/ovmf/OVMF_CODE.fd; do
+            if test -s "$path"; then OVMF_PATH="$path"; break; fi
+          done
+          test -n "$OVMF_PATH"
+          python3 tools/test_window_switcher_qemu.py --iso build/window-switcher-image/indianos.iso \
+            --disk build/window-switcher-media/volume.raw --ovmf "$OVMF_PATH" \
+            --artifact-dir build/window-switcher-evidence --revision "$EXPECTED_SHA"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: window-switcher-${{ github.event.pull_request.head.sha || github.sha }}
+          path: build/window-switcher-evidence/
+          if-no-files-found: ignore
+          retention-days: 14

@@ -5,6 +5,10 @@ use wire::{DesktopFrame,WindowFrame};
 #[path="desktop_status_tray.rs"]
 mod desktop_status_tray;
 use self::desktop_status_tray::{Tray as StatusTray,Snapshot as StatusSnapshot,Action as StatusAction};
+#[path="desktop_window_switcher.rs"]
+mod window_switcher;
+use self::window_switcher::{Decision as SwitchDecision, Switcher};
+
 
 const TITLE_ACTION_RIGHT: i32 = 30;
 const TITLE_ACTION_TOP: i32 = 8;
@@ -435,7 +439,7 @@ fn dock_action(x: u16, y: u16, height: u16) -> Option<DockAction> {
   .map(|slot| DockAction::Focus(slot as u8 + 1))
 }
 #[derive(Clone)]
-pub struct Manager{dock_quick:Option<dock_quick::Menu>,dock_pins:dock_quick::Pins,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,help_course:help::Course,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>}
+pub struct Manager{dock_quick:Option<dock_quick::Menu>,dock_pins:dock_quick::Pins,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,help_course:help::Course,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>,switcher:Option<Switcher>}
 impl Manager{
  pub fn new(bytes:&[u8;64])->Option<Self>{
   let frame=DesktopFrame::parse(bytes)?;
@@ -452,7 +456,7 @@ impl Manager{
     LayoutSnapshot{windows:tile,front:frame.front}
    });
   Some(Self{dock_quick:None,dock_pins:dock_quick::Pins::new(),frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
-   appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,help_course:help::Course::new(),access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default(),status_tray:StatusTray::default(),session:None})
+   appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,help_course:help::Course::new(),access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default(),status_tray:StatusTray::default(),session:None,switcher:None})
  }
  pub fn dimensions(&self)->(u16,u16){(self.frame.width,self.frame.height)}
  /// Replacement policy cannot inherit a drag or reinterpret a held button.
@@ -464,7 +468,7 @@ impl Manager{
  pub fn launcher_mode(&self)->u8{
   if !self.frame.launcher{0}else if self.app_search.is_some(){2}
   else if let Some(session)=self.session{session.mode()}
-  else if self.settings.is_some()||self.dock_quick.is_some()||self.organizer.page.is_some()||self.status_tray.is_open(){4}
+  else if self.settings.is_some()||self.dock_quick.is_some()||self.organizer.page.is_some()||self.status_tray.is_open()||self.switcher.is_some(){4}
   else if self.appearance_entry_theme.is_some(){3}else{1}
  }
  pub fn client_origin(&self, slot: usize) -> Option<(u16, u16)> {
@@ -570,6 +574,7 @@ impl Manager{
   self.organizer.page=None;
   self.status_tray.close();
   self.session=None;
+  self.switcher=None;
  }
  fn open_organizer(&mut self,from_settings:bool){
   self.set_launcher(true);
@@ -961,10 +966,34 @@ impl Manager{
    if dock_quick::cell(p,i).hit(x,y){self.quick_dock_cell(i);break;}
   }
  }
+ fn switch_decision(&mut self, decision:SwitchDecision){
+  match decision{
+   SwitchDecision::Stay=>{},
+   SwitchDecision::Cancel=>self.set_launcher(false),
+   SwitchDecision::Activate(app)=>{
+    self.frame.windows[usize::from(app-1)].minimized=false;
+    self.frame.front=app;
+    self.set_launcher(false);
+   },
+  }
+ }
  pub fn control(&mut self,request:&[u8])->Option<u8>{
   let mut next=self.clone();
   match request{
-   [b'P',front @ (1|2)]=>{next.frame.windows[*front as usize-1].minimized=false;next.frame.front=*front;},
+   [b'P',front @ (1|2)]=>{
+    if next.switcher.is_some(){next.set_launcher(false);}
+    next.frame.windows[*front as usize-1].minimized=false;next.frame.front=*front;
+   },
+   [b'W',key] if matches!(key,b'O'|b'\t'|0x0e|0x10|b'1'|b'2'|b'\n'|b'a'|0)=>{
+    if *key==b'O'&&!next.frame.launcher{
+     next.set_launcher(true);
+     next.switcher=Some(Switcher::new(next.frame.front));
+    }else if let Some(switcher)=next.switcher.as_mut(){
+     let decision=switcher.key(*key);
+     next.switch_decision(decision);
+    }
+    // Recovery replays or input for a closed chooser are no-ops.
+   },
    [b'Q',key]=>{
     if let Some(search)=&mut next.app_search{
      search.key(*key);
@@ -1043,7 +1072,12 @@ impl Manager{
     }
     let down=buttons&1!=0;next.frame.pointer_x=x;next.frame.pointer_y=y;
     if next.recovery_release{next.drag=None;if !down{next.recovery_release=false;}}
-    if down&&!next.down&&!next.recovery_release{
+    if let Some(switcher)=next.switcher.as_mut(){
+     next.drag=None;
+     let decision=switcher.pointer((next.frame.width,next.frame.height),(x,y),
+                                  next.down,down,next.recovery_release);
+     next.switch_decision(decision);
+    }else if down&&!next.down&&!next.recovery_release{
      next.drag=None;
      if StatusTray::bar_hit(next.frame.width,x,y)&&(!next.frame.launcher||next.status_tray.is_open()){
       let open=!next.status_tray.is_open();
@@ -1311,7 +1345,10 @@ impl Manager{
    client(slot,(0,y),pixels)?;
   }
   let mut r=SceneRow{y:i32::from(y),pixels};
-  if self.status_tray.is_open(){
+  if let Some(switcher)=self.switcher{
+   switcher.render(&mut r,width,height,self.frame.front,self.frame.windows,
+                   [shell,title,line,dock,ink,button,white,accent,color(16,19,28)]);
+  }else if self.status_tray.is_open(){
    self.status_tray.render(&mut r,current_status,[shell,line,title,ink,button,white,accent,color(16,19,28)]);
   }else if self.frame.launcher&&self.dock_quick.is_none(){
    let (left,bottom,width,rows)=self.launcher_panel();

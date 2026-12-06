@@ -1,10 +1,12 @@
 name: IndianOS opt-in Slint panel QEMU
 on:
   pull_request:
-    branches: [main, ramlaal/slint-panel-interactions]
+    branches: [main]
     paths:
       - 'experiments/slint-panel/**'
       - 'tools/test_slint_panel_qemu.py'
+      - 'userland/rust/src/main.rs'
+      - 'userland/rust/src/desktop_window_switcher.rs'
       - '.github/workflows/slint-panel-experiment.yml'
       - 'Makefile'
   push:
@@ -12,6 +14,8 @@ on:
     paths:
       - 'experiments/slint-panel/**'
       - 'tools/test_slint_panel_qemu.py'
+      - 'userland/rust/src/main.rs'
+      - 'userland/rust/src/desktop_window_switcher.rs'
       - '.github/workflows/slint-panel-experiment.yml'
   workflow_dispatch:
 
