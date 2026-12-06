@@ -89,6 +89,23 @@ def picture(session: QemuSession, folder: Path, name: str) -> tuple[int, int, by
     return width, height, pixels
 
 
+def verify_boot_windows(frame: tuple[int, int, bytes]) -> None:
+    width, height = frame[:2]
+    verify_text_pixels(frame, "desktop-resolution", f"{width} X {height}")
+    if (width, height) == VIEWPORTS["640x480"]:
+        # At this viewport the centered sample positions used by the full
+        # desktop can land in one window. Require both real client swatches
+        # plus distinct chrome on the visible side of each window instead.
+        for x, y, rgb in (
+            (80, 85, (215, 224, 255)), (125, 245, (69, 150, 124)),
+            (545, 135, (232, 237, 248)), (430, 356, (62, 88, 159)),
+        ):
+            if color_at(frame, x, y) != bytes(rgb):
+                raise AssertionError(f"compact desktop window color mismatch at {x}, {y}")
+    else:
+        check_two_windows(frame)
+
+
 def verify_read_only_input(session: QemuSession, since: int) -> None:
     if any(mark.encode() in session.output[since:]
            for mark in (ACK, COMMITTED, PERSISTED, NAMED_COMMIT, SHUTDOWN)):
@@ -157,7 +174,7 @@ def boot(args: argparse.Namespace, disk: Path, folder: Path, first: bool) -> Non
         note = FIXTURE_NOTE if first else ALPHA_NOTE
         if first:
             frame = picture(session, folder, SCREENSHOTS[0])
-            check_two_windows(frame)
+            verify_boot_windows(frame)
             verify_crystal_light(frame)
             verify_text_pixels(frame, "files-note", note, require_clear_files_canvas=True)
         files_reader(session, folder, SCREENSHOTS[1 if first else 4], note)
