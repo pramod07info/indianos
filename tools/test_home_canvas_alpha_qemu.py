@@ -43,12 +43,15 @@ from test_normal_desktop_qemu import (
     verify_runtime,
     verify_text_pixels,
 )
-from test_r029_desktop_qemu import QemuSession, check_two_windows
+from test_r029_desktop_qemu import QemuSession, check_two_windows, color_at, parse_ppm
 
 FIXTURE_NOTE = "HELLO INDIANOS"
 ALPHA_NOTE = "alpha note"
 READBACK = "IndianOS user: R051 Terminal readback: " + ALPHA_NOTE
 FILES_ACTION = "desktop Files browser action acknowledged"
+FOCUS_MOVED = "desktop Apps keyboard focus advanced"
+SELECTION = "desktop Apps keyboard selection acknowledged"
+VIEWPORTS = {"1280x800": (1280, 800), "640x480": (640, 480)}
 SCREENSHOTS = (
     "01-cold-boot.ppm",
     "02-files-reader.ppm",
@@ -56,11 +59,13 @@ SCREENSHOTS = (
     "04-note-saved.ppm",
     "05-cold-files-readback.ppm",
     "06-cold-terminal-readback.ppm",
+    "07-settings-keyboard-focus.ppm",
+    "08-settings-restored-focus.ppm",
 )
 JOURNEY = (
     "Default four-service desktop booted from explicitly selected GPT storage",
     "Files Reader opened the fixture readme and rendered exact contents",
-    "Apps opened Settings, then Settings closed without forwarding Q",
+    "Keyboard opened Settings and accessibility, verified contrast and focus, then restored Terminal without forwarding Q",
     "Terminal saved the synthetic readme and Files rendered the update",
     "Desktop synchronized storage and reclaimed services before power cycle",
     "A separate QEMU process cold-booted and Files Reader rendered the saved note",
@@ -84,6 +89,23 @@ def picture(session: QemuSession, folder: Path, name: str) -> tuple[int, int, by
     return width, height, pixels
 
 
+def verify_boot_windows(frame: tuple[int, int, bytes]) -> None:
+    width, height = frame[:2]
+    verify_text_pixels(frame, "desktop-resolution", f"{width} X {height}")
+    if (width, height) == VIEWPORTS["640x480"]:
+        # At this viewport the centered sample positions used by the full
+        # desktop can land in one window. Require both real client swatches
+        # plus distinct chrome on the visible side of each window instead.
+        for x, y, rgb in (
+            (80, 85, (215, 224, 255)), (125, 245, (69, 150, 124)),
+            (545, 135, (232, 237, 248)), (430, 356, (62, 88, 159)),
+        ):
+            if color_at(frame, x, y) != bytes(rgb):
+                raise AssertionError(f"compact desktop window color mismatch at {x}, {y}")
+    else:
+        check_two_windows(frame)
+
+
 def verify_read_only_input(session: QemuSession, since: int) -> None:
     if any(mark.encode() in session.output[since:]
            for mark in (ACK, COMMITTED, PERSISTED, NAMED_COMMIT, SHUTDOWN)):
@@ -103,16 +125,42 @@ def files_reader(session: QemuSession, folder: Path, name: str, note: str) -> No
 
 
 def settings(session: QemuSession, folder: Path) -> None:
+    acknowledged_key(session, "2", "R031.1 user switched to Terminal app")
     since = acknowledged_key(session, "a", "R031.1 application launcher OPEN")
     acknowledged_key(session, "g", "desktop Settings opened")
     frame = picture(session, folder, SCREENSHOTS[2])
     verify_text_pixels(frame, "settings-title", "SETTINGS")
-    # Settings owns its input; Q must not reach the desktop power shortcut.
     session.hmp("sendkey q 80")
     session.drain_serial(0.2)
+    acknowledged_key(session, "tab", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)
+    for _ in range(3):
+        acknowledged_key(session, "tab", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)  # High Contrast
+    acknowledged_key(session, "tab", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)  # Strong Focus
+    focused = picture(session, folder, SCREENSHOTS[6])
+    width, height = focused[:2]
+    verify_text_pixels(focused, "settings-accessibility-contrast-title", "ACCESSIBILITY")
+    if color_at(focused, width - 6, 4) != bytes((10, 12, 18)):
+        raise AssertionError("keyboard High Contrast did not change the top bar")
+    for x in (32, 200, 347):
+        for dy, expected in enumerate(((10, 12, 18),) + ((247, 159, 60),) * 5
+                                      + ((16, 19, 28),) * 2):
+            if color_at(focused, x, height - 142 + dy) != bytes(expected):
+                raise AssertionError("keyboard focus is missing from the Strong Focus row")
+    # Restore the users' previous foreground window and the default colors.
+    acknowledged_key(session, "ret", SELECTION)  # Strong Focus off
+    acknowledged_key(session, "up", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)  # High Contrast off
+    for _ in range(3):
+        acknowledged_key(session, "tab", FOCUS_MOVED)  # Strong Focus, Flat Wallpaper, Back
+    acknowledged_key(session, "ret", SELECTION)
     acknowledged_key(session, "a", "desktop Settings closed")
+    restored = picture(session, folder, SCREENSHOTS[7])
+    verify_text_pixels(restored, "desktop-active-app", "TERMINAL ACTIVE")
+    verify_crystal_light(restored)
     verify_read_only_input(session, since)
-
 
 def boot(args: argparse.Namespace, disk: Path, folder: Path, first: bool) -> None:
     name = "cold-boot" if first else "cold-reboot"
@@ -126,7 +174,7 @@ def boot(args: argparse.Namespace, disk: Path, folder: Path, first: bool) -> Non
         note = FIXTURE_NOTE if first else ALPHA_NOTE
         if first:
             frame = picture(session, folder, SCREENSHOTS[0])
-            check_two_windows(frame)
+            verify_boot_windows(frame)
             verify_crystal_light(frame)
             verify_text_pixels(frame, "files-note", note, require_clear_files_canvas=True)
         files_reader(session, folder, SCREENSHOTS[1 if first else 4], note)
@@ -167,6 +215,7 @@ def main() -> None:
     parser.add_argument("--artifact-dir", type=Path, required=True)
     parser.add_argument("--revision", required=True, help="full SHA built by CI")
     parser.add_argument("--qemu", default="qemu-system-x86_64")
+    parser.add_argument("--expected-viewport", choices=VIEWPORTS, default="1280x800")
     args = parser.parse_args()
     repository = Path(__file__).resolve().parent.parent
     if not re.fullmatch(r"[0-9a-f]{40}", args.revision):
@@ -216,6 +265,11 @@ def main() -> None:
     if hashes != {key: sha256(path) for key, path in input_paths.items()}:
         raise AssertionError("an input changed during the alpha run")
 
+    viewport = VIEWPORTS[args.expected_viewport]
+    for name in SCREENSHOTS:
+        actual = parse_ppm(folder / name)[:2]
+        if actual != viewport:
+            raise AssertionError(f"{name}: expected viewport {viewport}, observed {actual}")
     evidence_files = (*SCREENSHOTS, "cold-boot.serial.log", "cold-reboot.serial.log")
     (folder / "receipt.json").write_text(json.dumps({
         "result": "pass",
@@ -223,6 +277,7 @@ def main() -> None:
         "profile": "default desktop-image",
         "scope": "QEMU only; no physical hardware qualification",
         "qemu_version": qemu_version,
+        "viewport": args.expected_viewport,
         "journey": JOURNEY,
         "screenshots": SCREENSHOTS,
         "inputs_sha256": hashes,

@@ -45,6 +45,12 @@ The [alpha workflow](../.github/workflows/home-canvas-alpha.yml) builds the
 default desktop and a disposable fixture from the pinned checkout, then runs
 `tools/test_home_canvas_alpha_qemu.py`. Its receipt records the ISO, firmware
 and fixture digests, real QEMU frames and both serial logs.
+Separate 1280×800 and 640×480 jobs each require exact screenshot dimensions.
+Both exercise the real keyboard-only Settings path, visible high contrast and
+focus indicators, and restoration of the previously active window before the
+save/reboot/shutdown journey. The compact job changes only the requested
+framebuffer mode; it keeps the ordinary native desktop services and selected
+GPT fixture.
 `tools/verify_home_canvas_alpha_receipt.py` rejects a wrong revision or missing,
 changed, or inconsistent artifacts. Neither a receipt nor host tests alone
 substitute for a successful live QEMU job.
