@@ -59,7 +59,7 @@ LEASE_DENIED = b"IndianOS user: desktop Terminal filesystem request failed"
 LEASE_CONTROL_ACK = "desktop Files read lease control acknowledged"
 NAMED_READBACK = "IndianOS user: R051 Terminal readback: saved"
 G1_PAYLOAD = "violet"  # Visually distinct from the success status SAVED.
-G1_READBACK = "IndianOS user: R051 Terminal readback: " + G1_PAYLOAD
+G1_EDITED = "violex"  # Distinguishes old text from the edit after reopening.
 COMPOSITOR_SNAPSHOT = b"IndianOS user: desktop PID4 composed a private row from committed client snapshots"
 FRAME_ALLOCATED = b"IndianOS: kernel frame buffer allocated"
 FRAME_RELEASED = b"IndianOS: kernel frame buffer released"
@@ -694,6 +694,47 @@ def pointer_focus_acceptance(session: QemuSession, folder: Path, index: int,
     verify_text_pixels(result, "files-note", expected)
     return result
 
+
+
+def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int) -> None:
+    """Create a real named note on disk, then reopen it in the form after reboot."""
+    def shot(state: str) -> tuple[int, int, bytes]:
+        return settled_frame(session, folder / f"desktop-{boot_index}-notes-{state}.ppm")
+
+    type_named_command(session, "notes")
+    acknowledged_key(session, "ret")
+    verify_text_pixels(shot("menu"), "terminal", "HOME CANVAS NOTES", (0, -58))
+    acknowledged_key(session, "n" if boot_index == 0 else "o")
+    type_named_command(session, "tmp" if boot_index == 0 else "a")
+    start = acknowledged_key(session, "ret")
+    field = shot("editor")
+    verify_text_pixels(field, "terminal", "NOTE TEXT", (0, -58))
+    if boot_index == 0:
+        if NAMED_COMMIT.encode() in session.output[start:]:
+            raise AssertionError("Accepting the draft name wrote a file before Save")
+        type_named_command(session, G1_PAYLOAD)
+        draft = shot("unsaved")
+        verify_text_pixels(draft, "terminal", G1_PAYLOAD, (0, -38))
+        verify_text_pixels(draft, "files-directory", "f:readme ")
+        committed = acknowledged_key(session, "ret")
+        session.until(NAMED_COMMIT, 20, since=committed)
+        saved = shot("saved")
+        verify_text_pixels(saved, "terminal", "NOTE SAVED", (0, -58))
+        verify_text_pixels(saved, "terminal", "SAVED")
+        verify_text_pixels(saved, "files-directory", "f:readme f:tmp ")
+    else:
+        verify_text_pixels(field, "terminal", G1_PAYLOAD, (0, -38))
+        if NAMED_COMMIT.encode() in session.output[start:]:
+            raise AssertionError("Opening a persisted note made a mutation")
+        acknowledged_key(session, "backspace")
+        type_named_command(session, "x")
+        verify_text_pixels(shot("edited"), "terminal", G1_EDITED, (0, -38))
+        committed = acknowledged_key(session, "ret")
+        session.until(NAMED_COMMIT, 20, since=committed)
+        verify_text_pixels(shot("edit-saved"), "terminal", "SAVED")
+    acknowledged_key(session, "tab")
+    acknowledged_key(session, "ret")
+    verify_text_pixels(shot("back-to-terminal"), "terminal", "> ")
 
 
 def exercise_terminal_local_tools(session: QemuSession, folder: Path) -> None:
@@ -2727,12 +2768,12 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
                 exact_terminal_line(bytes(session.output), start, expected)
             result = session.shot(folder / f"desktop-{index}-{text}-result.ppm")
             changed(typed, result, "selected-volume " + text)
+        exercise_graphical_notes(session, folder, index)
         if index == 0:
             for step, (command, listing, structural) in enumerate((
-                    ("touch tmp", "f:readme f:tmp ", True),
-                    ("put tmp=" + G1_PAYLOAD, "f:readme f:tmp ", False),
                     ("mv tmp a", "f:readme f:a ", True),
                     ("touch gone", "f:readme f:a f:gone ", True),
+                    ("put gone=" + G1_PAYLOAD, "f:readme f:a f:gone ", False),
                     ("rm gone", "f:readme f:a ", True),
                     ("mkdir docs", "f:readme f:a d:docs ", True))):
                 type_named_command(session, command)
@@ -2748,13 +2789,19 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
         type_named_command(session, "cat a")
         typed = session.shot(folder / f"desktop-{index}-named-readback-typed.ppm")
         submitted = acknowledged_key(session, "ret")
-        session.until(G1_READBACK, 20, since=submitted)
+        expected_note = G1_PAYLOAD if index == 0 else G1_EDITED
+        readback = "IndianOS user: R051 Terminal readback: " + expected_note
+        session.until(readback, 20, since=submitted)
         session.drain_serial(0.1)
-        exact_terminal_line(bytes(session.output), submitted, G1_READBACK)
+        exact_terminal_line(bytes(session.output), submitted, readback)
         result = session.shot(folder / f"desktop-{index}-named-readback.ppm")
         changed(typed, result, "named persistent-file graphical readback")
-        verify_text_pixels(result, "terminal", G1_PAYLOAD)
+        verify_text_pixels(result, "terminal", expected_note)
         verify_text_pixels(result, "files-directory", "f:readme f:a d:docs ")
+        if index == 1:
+            type_named_command(session, "put a=" + G1_PAYLOAD)
+            restored_note = acknowledged_key(session, "ret")
+            session.until(NAMED_COMMIT, 20, since=restored_note)
         acknowledged_key(session, "tab")
         if index == 0:
             exercise_files_browser(session, folder)
