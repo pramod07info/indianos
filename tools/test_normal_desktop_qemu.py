@@ -2064,6 +2064,33 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     acknowledged_key(session, "g", "desktop Settings opened")
     home = shot("home")
     verify_text_pixels(home, "settings-title", "SETTINGS")
+
+    click((90, height - 58))  # Settings → About IndianOS.
+    move_pointer(session, pointer, center)
+    pointer = center
+    about = shot("about-indianos")
+    verify_text_pixels(about, "settings-title", "ABOUT INDIANOS")
+    verify_text_pixels(about, "settings-title", "INDIANOS HOME CANVAS", (6, 32))
+    verify_text_pixels(about, "settings-title", f"{width} X {height}", (102, 105))
+
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    scope = shot("about-release-scope")
+    verify_text_pixels(scope, "settings-title", "RELEASE SCOPE")
+    verify_text_pixels(scope, "settings-title", "LAPTOPS NOT QUALIFIED", (6, 55))
+    verify_text_pixels(scope, "settings-title", "FILES IS READ ONLY", (6, 78))
+
+    for expect in ("ABOUT INDIANOS", "SETTINGS"):
+        click((90, height - 58))  # Back to About, then Back to Settings.
+        move_pointer(session, pointer, center)
+        pointer = center
+        verify_text_pixels(shot("about-return-" + expect.lower().split()[0]), "settings-title", expect)
+    # The return path focuses About; reopen the panel before legacy tests which start unfocused.
+    acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    acknowledged_key(session, "g", "desktop Settings opened")
+    home = shot("home-after-about")
+    verify_text_pixels(home, "settings-title", "SETTINGS")
     since = len(session.output)
     session.hmp("sendkey q 80")
     session.drain_serial(0.15)
