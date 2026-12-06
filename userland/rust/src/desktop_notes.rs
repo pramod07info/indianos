@@ -142,7 +142,7 @@ impl Notes {
             Page::Name { new: false } => (b"OPEN NOTE NAME", &self.name[..self.name_len]),
             Page::Body { .. } | Page::Wait { opening: false, .. } => (b"NOTE TEXT", &self.body[..self.body_len]),
             Page::Wait { opening: true, .. } => (b"OPEN NOTE NAME", &self.name[..self.name_len]),
-            Page::Confirm { revert: false, .. } => (b"DISCARD THIS DRAFT", b"D LEAVES WITHOUT SAVE"),
+            Page::Confirm { revert: false, .. } => (b"DISCARD THIS DRAFT", b"D DISCARDS DRAFT"),
             Page::Confirm { revert: true, .. } if self.show_saved =>
                 (b"SAVED TEXT PREVIEW", &self.original[..self.original_len]),
             Page::Confirm { revert: true, .. } =>
@@ -350,8 +350,10 @@ impl Notes {
             } else if revert && matches!(key, b't' | b'T') && !self.blocked {
                 return self.open_bench(false);
             } else if !revert && matches!(key, b'd' | b'D') {
-                self.forget();
-                return Action::Close;
+                // Discard is local; the input broker only permits Tab to
+                // close the Terminal editor transaction.
+                *self = Self::with_recents(self.recent);
+                self.status = b"DRAFT DISCARDED";
             } else if revert && matches!(key, b'r' | b'R') {
                 self.body = self.original;
                 self.body_len = self.original_len;

@@ -861,6 +861,10 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         acknowledged_key(session, "tab")
         verify_text_pixels(shot("discard-reboot-draft"), "terminal", "DISCARD THIS DRAFT", (0, -58))
         acknowledged_key(session, "d")
+        discarded = shot("discarded-to-menu")
+        verify_text_pixels(discarded, "terminal", "HOME CANVAS NOTES", (0, -58))
+        verify_text_pixels(discarded, "terminal", "DRAFT DISCARDED")
+        acknowledged_key(session, "tab")
         if NAMED_COMMIT.encode() in session.output[start:]:
             raise AssertionError("The read-only Notes checks made a mutation")
     acknowledged_key(session, "ret")

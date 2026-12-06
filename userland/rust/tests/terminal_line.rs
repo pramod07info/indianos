@@ -538,7 +538,10 @@ fn notes_require_explicit_discard_and_enter_never_submits_from_the_dialog() {
     assert_eq!(form.key(b'\t'), N::Paint);
     assert_eq!(form.fields()[1], b"work");
     assert_eq!(form.key(b'\t'), N::Paint);
-    assert_eq!(form.key(b'd'), N::Close);
+    assert_eq!(form.key(b'd'), N::Paint);
+    assert_eq!(form.fields()[0], b"HOME CANVAS NOTES");
+    assert_eq!(form.fields()[3], b"DRAFT DISCARDED");
+    assert_eq!(form.key(b'\t'), N::Close);
 }
 
 #[test]
@@ -655,7 +658,10 @@ fn notes_review_and_help_navigation_never_issue_storage_requests() {
     assert_eq!(form.key(b'\n'), N::Paint);
     assert_eq!(form.fields()[1], b"first!");
     form.key(b'\t');
-    assert_eq!(form.key(b'd'), N::Close);
+    assert_eq!(form.key(b'd'), N::Paint);
+    assert_eq!(form.fields()[0], b"HOME CANVAS NOTES");
+    assert_eq!(form.fields()[3], b"DRAFT DISCARDED");
+    assert_eq!(form.key(b'\t'), N::Close);
 
     let mut form = desktop_notes::Notes::new();
     form.key(b'h');
@@ -760,4 +766,24 @@ fn workbench_cannot_resume_after_input_loss_and_opens_from_existing_draft_review
     assert_eq!(form.fields()[0], b"NOTES PAUSED");
     assert_eq!(form.key(b'\n'), N::Paint);
     assert_eq!(form.fields()[0], b"HOME CANVAS NOTES");
+}
+
+#[path="../src/terminal_broker.rs"]
+mod notes_input_broker;
+
+#[test]
+fn discard_stays_in_the_edit_session_until_a_physical_tab_closes_it() {
+    use desktop_notes::{Action as NotesAction, Notes};
+    use notes_input_broker::{Decision, Exchange};
+
+    let mut form = Notes::new();
+    for &key in b"ntest\ntext\td\t" {
+        let action = form.key(key);
+        let (reply, expected): (&[u8], _) = match action {
+            NotesAction::Paint => (b"A", Decision::Complete(true)),
+            NotesAction::Close => (b"C", Decision::Complete(false)),
+            NotesAction::Submit(_) => panic!("discard cannot dispatch storage"),
+        };
+        assert_eq!(Exchange::new(key, false).observe(reply), Ok(expected));
+    }
 }

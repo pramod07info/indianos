@@ -26,8 +26,9 @@ runs in Terminal's existing window. It is keyboard-driven, not a separate app.
   If a new name already exists, it is not replaced. The form keeps the draft.
   Press **Up** on a new note's text page to correct its name.
 - **Tab** leaves a clean form. When a draft would be lost, Tab asks first:
-  press **D** to leave without saving, or **Enter** to keep editing. Nothing
-  is written on this screen. An input-loss notice discards the uncommitted
+  press **D** to discard the draft and return to the Notes menu, or **Enter**
+  to keep editing. From the menu, **Tab** closes Notes. Nothing is written
+  on the confirmation screen. An input-loss notice discards the uncommitted
   draft and requires **Enter** to start again.
 
 ## Edit Tools
