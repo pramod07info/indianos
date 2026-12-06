@@ -7,6 +7,7 @@ pub mod reader;
 pub const LISTING_CAPACITY: usize = 72;
 const CAPACITY: usize = LISTING_CAPACITY / 4; // Shortest record: f:x\n.
 const PAGE_SIZE: usize = 3;
+pub const SHORTLIST_LIMIT: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Entry { pub directory: bool, pub name: Name }
@@ -33,6 +34,8 @@ pub struct Browser {
     scope: Scope,
     matching: Match,
     mark: Option<Entry>,
+    shortlist: [Option<Entry>; SHORTLIST_LIMIT],
+    shortlist_cursor: usize,
 }
 
 impl Browser {
@@ -41,6 +44,7 @@ impl Browser {
             entries: [None; CAPACITY], order: Order::Source,
             query: [0; MAX_NAME], query_len: 0, selected: None,
             scope: Scope::All, matching: Match::Contains, mark: None,
+            shortlist: [None; SHORTLIST_LIMIT], shortlist_cursor: 0,
         }
     }
 
@@ -51,6 +55,7 @@ impl Browser {
         let mut next = [None; CAPACITY];
         if listing.is_empty() {
             self.entries = next;
+            self.reconcile_shortlist();
             self.revalidate_selection();
             return Ok(());
         }
@@ -67,6 +72,7 @@ impl Browser {
             next[i] = Some(Entry { directory, name });
         }
         self.entries = next;
+        self.reconcile_shortlist();
         self.revalidate_selection();
         Ok(())
     }
@@ -111,6 +117,64 @@ impl Browser {
         }
         self.selected = Some(mark);
         b"BOOKMARK SELECTED"
+    }
+    fn reconcile_shortlist(&mut self) {
+        let focused = self.shortlist[self.shortlist_cursor];
+        let mut kept = [None; SHORTLIST_LIMIT];
+        let mut count = 0;
+        for entry in self.shortlist.iter().flatten() {
+            if self.entries.contains(&Some(*entry)) {
+                kept[count] = Some(*entry);
+                count += 1;
+            }
+        }
+        self.shortlist = kept;
+        self.shortlist_cursor = focused
+            .and_then(|entry| kept.iter().position(|saved| *saved == Some(entry)))
+            .unwrap_or(self.shortlist_cursor.min(count.saturating_sub(1)));
+    }
+    pub fn shortlist(&self) -> (&[Option<Entry>; SHORTLIST_LIMIT], usize, usize) {
+        (&self.shortlist, self.shortlist_cursor, self.shortlist.iter().flatten().count())
+    }
+    fn remove_shortlist_at(&mut self, index: usize) {
+        for i in index..SHORTLIST_LIMIT - 1 { self.shortlist[i] = self.shortlist[i + 1]; }
+        self.shortlist[SHORTLIST_LIMIT - 1] = None;
+        self.shortlist_cursor = self.shortlist_cursor.min(self.shortlist().2.saturating_sub(1));
+    }
+    pub fn toggle_shortlist(&mut self) -> &'static [u8] {
+        let Some(entry) = self.selected else { return b"NO SELECTED ENTRY"; };
+        if let Some(i) = self.shortlist.iter().position(|show| *show == Some(entry)) {
+            if i < self.shortlist_cursor { self.shortlist_cursor -= 1; }
+            self.remove_shortlist_at(i);
+            return b"SHORTLIST REMOVED";
+        }
+        let Some(slot) = self.shortlist.iter_mut().find(|slot| slot.is_none()) else {
+            return b"SHORTLIST FULL";
+        };
+        *slot = Some(entry);
+        b"SHORTLIST ADDED"
+    }
+    pub fn open_shortlist(&mut self) {
+        self.shortlist_cursor = self.selected
+            .and_then(|entry| self.shortlist.iter().position(|saved| *saved == Some(entry)))
+            .unwrap_or(0);
+    }
+    pub fn move_shortlist(&mut self, rows: isize) {
+        self.shortlist_cursor = self.shortlist_cursor.saturating_add_signed(rows)
+            .min(self.shortlist().2.saturating_sub(1));
+    }
+    pub fn remove_shortlist_selected(&mut self) -> &'static [u8] {
+        if self.shortlist[self.shortlist_cursor].is_none() { return b"SHORTLIST EMPTY"; }
+        self.remove_shortlist_at(self.shortlist_cursor);
+        b"SHORTLIST REMOVED"
+    }
+    pub fn select_shortlist(&mut self) -> Result<(), &'static [u8]> {
+        let Some(entry) = self.shortlist[self.shortlist_cursor] else {
+            return Err(b"SHORTLIST EMPTY");
+        };
+        if !self.ordered_matches().0.contains(&Some(entry)) { return Err(b"SHORTLIST FILTERED"); }
+        self.selected = Some(entry);
+        Ok(())
     }
     pub fn at_edge(&mut self, last: bool) {
         let (ordered, count) = self.ordered_matches();
