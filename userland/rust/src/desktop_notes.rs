@@ -1,8 +1,73 @@
 //! A bounded form in Terminal's own window. Only the existing physical-Enter
 //! broker may dispatch its typed request. The form never opens a descriptor.
 use crate::terminal_fs::{Command, Name, MAX_DATA};
+#[path = "notes_workbench.rs"]
+mod workbench;
+use workbench::{Result as BenchResult, Workbench};
 
 const NAME_LIMIT: usize = 13; // HierVfs caps /shared/<name> at 21 bytes.
+const EDIT_HINT: &[u8] = b"ENTER SAVE UP COPY";
+const MENU_HINT: &[u8] = b"N NEW O OPEN R RECENT";
+const RECENT_HINT: &[u8] = b"ENTER OPENS C CLEARS";
+const RECENT_LIMIT: usize = 4;
+
+/// Session-only exact names, never the note's text. Terminal carries this
+/// across closing and reopening the form; a new Terminal session starts empty.
+#[derive(Clone, Copy)]
+pub struct Recents {
+    entries: [Option<Name>; RECENT_LIMIT],
+    len: usize,
+}
+
+impl Recents {
+    pub const fn new() -> Self {
+        Self { entries: [None; RECENT_LIMIT], len: 0 }
+    }
+
+    fn remember(&mut self, name: Name) {
+        let displaced = self.entries[..self.len].iter().position(|entry| *entry == Some(name))
+            .unwrap_or_else(|| {
+                self.len = (self.len + 1).min(RECENT_LIMIT);
+                self.len - 1
+            });
+        self.entries.copy_within(..displaced, 1);
+        self.entries[0] = Some(name);
+    }
+
+    fn forget(&mut self, index: usize) {
+        if index < self.len {
+            self.entries.copy_within(index + 1..self.len, index);
+            self.len -= 1;
+            self.entries[self.len] = None;
+        }
+    }
+
+    fn at(&self, index: usize) -> Option<&Name> {
+        self.entries.get(index)?.as_ref()
+    }
+}
+
+fn edit_name(buf: &mut [u8; NAME_LIMIT], len: &mut usize, key: u8) -> Result<(), &'static [u8]> {
+    if matches!(key, 8 | 127) {
+        *len = len.saturating_sub(1);
+        buf[*len] = 0;
+    } else if key.is_ascii_alphanumeric() || matches!(key, b'.' | b'-' | b'_') {
+        if *len == NAME_LIMIT {
+            return Err(b"MAX 13 USE BACKSPACE");
+        }
+        buf[*len] = key;
+        *len += 1;
+    } else {
+        return Err(b"INVALID USE BACKSPACE");
+    }
+    Ok(())
+}
+
+const HELP: &[(&[u8], &[u8], &[u8])] = &[
+    (b"NOTES HELP 1 OF 3", b"N NEW NOTE", b"O OPEN BY NAME"),
+    (b"NOTES HELP 2 OF 3", b"ENTER SAVES CHANGES", b"UP COPIES OPEN NOTE"),
+    (b"NOTES HELP 3 OF 3", b"DOWN REVIEWS CHANGES", b"TAB ASKS TO DISCARD"),
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -17,8 +82,23 @@ enum Page {
     Name { new: bool },
     Body { new: bool },
     Wait { new: bool, opening: bool },
+    Confirm { previous: Entry, revert: bool },
+    CopyName,
+    CopyWait,
+    CopySaved,
+    Help(usize),
+    Recent,
+    RecentWait,
+    ClearRecents,
+    Workbench { new: bool },
     Saved,
     InputLost,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Entry {
+    Name { new: bool },
+    Body { new: bool },
 }
 
 pub struct Notes {
@@ -27,52 +107,281 @@ pub struct Notes {
     name_len: usize,
     body: [u8; MAX_DATA],
     body_len: usize,
+    original: [u8; MAX_DATA],
+    original_len: usize,
     status: &'static [u8],
     blocked: bool,
+    previous_status: &'static [u8],
+    copy: [u8; NAME_LIMIT],
+    copy_len: usize,
+    copy_blocked: bool,
+    show_saved: bool,
+    recent: Recents,
+    recent_index: usize,
+    bench: Workbench,
 }
 
 impl Notes {
-    pub const fn new() -> Self {
+    #[cfg(test)]
+    pub const fn new() -> Self { Self::with_recents(Recents::new()) }
+
+    pub const fn with_recents(recent: Recents) -> Self {
         Self { page: Page::Menu, name: [0; NAME_LIMIT], name_len: 0,
-               body: [0; MAX_DATA], body_len: 0, status: b"N NEW O OPEN", blocked: false }
+               body: [0; MAX_DATA], body_len: 0, original: [0; MAX_DATA], original_len: 0,
+               status: MENU_HINT, blocked: false, previous_status: b"",
+               copy: [0; NAME_LIMIT], copy_len: 0, copy_blocked: false, show_saved: true,
+               recent, recent_index: 0, bench: Workbench::empty() }
     }
+
+    pub fn recents(&self) -> Recents { self.recent }
 
     pub fn fields(&self) -> [&[u8]; 4] {
         let (heading, field): (&[u8], &[u8]) = match self.page {
-            Page::Menu => (b"HOME CANVAS NOTES", b"CHOOSE NEW OR OPEN"),
+            Page::Menu => (b"HOME CANVAS NOTES", b"H HELP TAB CLOSE"),
             Page::Name { new: true } => (b"NEW NOTE NAME", &self.name[..self.name_len]),
             Page::Name { new: false } => (b"OPEN NOTE NAME", &self.name[..self.name_len]),
             Page::Body { .. } | Page::Wait { opening: false, .. } => (b"NOTE TEXT", &self.body[..self.body_len]),
             Page::Wait { opening: true, .. } => (b"OPEN NOTE NAME", &self.name[..self.name_len]),
+            Page::Confirm { revert: false, .. } => (b"DISCARD THIS DRAFT", b"D DISCARDS DRAFT"),
+            Page::Confirm { revert: true, .. } if self.show_saved =>
+                (b"SAVED TEXT PREVIEW", &self.original[..self.original_len]),
+            Page::Confirm { revert: true, .. } =>
+                (b"DRAFT TEXT PREVIEW", &self.body[..self.body_len]),
+            Page::CopyName | Page::CopyWait => (b"SAVE NOTE COPY", &self.copy[..self.copy_len]),
+            Page::CopySaved => (b"NOTE COPY SAVED", &self.body[..self.body_len]),
+            Page::Help(index) => (HELP[index].0, HELP[index].1),
+            Page::Recent | Page::RecentWait => (b"RECENT NOTES", self.recent.at(self.recent_index)
+                .map_or(b"NO RECENT NOTES", Name::as_bytes)),
+            Page::ClearRecents => (b"CLEAR RECENT NOTES", b"Y CLEARS HISTORY"),
             Page::Saved => (b"NOTE SAVED", &self.body[..self.body_len]),
             Page::InputLost => (b"NOTES PAUSED", b"DRAFT DISCARDED"),
+            Page::Workbench { .. } => return self.bench.fields(),
         };
         let target: &[u8] = match self.page {
-            Page::Body { .. } | Page::Saved | Page::Wait { .. } => &self.name[..self.name_len],
+            Page::Body { .. } | Page::Saved | Page::Wait { .. } | Page::Confirm { revert: false, .. } =>
+                &self.name[..self.name_len],
+            Page::Confirm { revert: true, .. } => b"R RESTORE T TOOLS",
+            Page::CopyName | Page::CopyWait => b"UP RETURNS TO DRAFT",
+            Page::CopySaved => &self.copy[..self.copy_len],
+            Page::Help(index) => HELP[index].2,
+            Page::Recent | Page::RecentWait => b"UP DOWN D FORGET",
+            Page::ClearRecents => b"FILES ARE NOT DELETED",
+            Page::Menu => b"SESSION HISTORY ONLY",
             _ => b"TAB CLOSES NOTES",
         };
         [heading, field, target, self.status]
     }
 
+    fn clear_copy(&mut self) {
+        self.copy.fill(0);
+        self.copy_len = 0;
+        self.copy_blocked = false;
+    }
+
     fn forget(&mut self) {
+        self.bench = Workbench::empty();
+        self.clear_copy();
         self.name.fill(0);
         self.body.fill(0);
         self.name_len = 0;
         self.body_len = 0;
+        self.original.fill(0);
+        self.original_len = 0;
         self.blocked = false;
     }
 
-    pub fn key(&mut self, key: u8) -> Action {
-        if key == b'\t' {
-            self.forget();
-            return Action::Close;
+    fn dirty(&self, new: bool) -> bool {
+        self.blocked || if new {
+            self.body_len != 0 || self.name_len != 0
+        } else {
+            self.body[..self.body_len] != self.original[..self.original_len]
         }
+    }
+
+    fn confirm(&mut self, previous: Entry, revert: bool) -> Action {
+        self.previous_status = self.status;
+        self.page = Page::Confirm { previous, revert };
+        self.show_saved = true;
+        self.status = if revert { b"DOWN COMPARES ENTER" } else { b"ENTER KEEPS EDITING" };
+        Action::Paint
+    }
+
+    fn copy_key(&mut self, key: u8, enter: bool) -> Action {
+        if matches!(key, b'\t' | 0x10) {
+            self.clear_copy();
+            self.page = Page::Body { new: false };
+            self.status = self.previous_status;
+        } else if self.copy_blocked {
+            if matches!(key, 8 | 127) {
+                self.copy_blocked = false;
+                self.status = b"ENTER SAVES COPY";
+            }
+        } else if enter {
+            if self.copy[..self.copy_len] == self.name[..self.name_len] {
+                self.status = b"USE A DIFFERENT NAME";
+            } else if let Some(name) = Name::parse(&self.copy[..self.copy_len]) {
+                self.page = Page::CopyWait;
+                self.status = b"SAVING COPY";
+                return Action::Submit(Command::CreateNote {
+                    name, bytes: self.body, len: self.body_len as u8,
+                });
+            } else {
+                self.status = b"ENTER A VALID NAME";
+            }
+        } else {
+            match edit_name(&mut self.copy, &mut self.copy_len, key) {
+                Ok(()) => self.status = b"ENTER SAVES COPY",
+                Err(status) => { self.copy_blocked = true; self.status = status; }
+            }
+        }
+        Action::Paint
+    }
+
+    fn recent_key(&mut self, key: u8, enter: bool) -> Action {
+        match key {
+            b'\t' => { self.page = Page::Menu; self.status = MENU_HINT; }
+            0x10 => {
+                self.recent_index = self.recent_index.saturating_sub(1);
+                self.status = RECENT_HINT;
+            }
+            0x0e if self.recent.len > 0 => {
+                self.recent_index = (self.recent_index + 1).min(self.recent.len - 1);
+                self.status = RECENT_HINT;
+            }
+            b'd' | b'D' if self.recent.len > 0 => {
+                self.recent.forget(self.recent_index);
+                self.recent_index = self.recent_index.min(self.recent.len.saturating_sub(1));
+                self.status = b"REMOVED FROM HISTORY";
+            }
+            b'c' | b'C' if self.recent.len > 0 => {
+                self.page = Page::ClearRecents;
+                self.status = b"ENTER CANCELS";
+            }
+            _ if enter => {
+                if let Some(name) = self.recent.at(self.recent_index).copied() {
+                    self.forget();
+                    self.name_len = name.as_bytes().len();
+                    self.name[..self.name_len].copy_from_slice(name.as_bytes());
+                    self.page = Page::RecentWait;
+                    self.status = b"OPENING NOTE";
+                    return Action::Submit(Command::Read(name));
+                }
+            }
+            _ => {}
+        }
+        Action::Paint
+    }
+
+    fn open_bench(&mut self, new: bool) -> Action {
+        self.bench.start(&self.body[..self.body_len]);
+        self.page = Page::Workbench { new };
+        Action::Paint
+    }
+
+    pub fn key(&mut self, key: u8) -> Action {
         if key == 0 {
             // A dropped stream cannot append to or save a previous draft.
             self.forget();
             self.page = Page::InputLost;
             self.status = b"ENTER TO RESTART";
             return Action::Paint;
+        }
+        let enter = matches!(key, b'\n' | b'\r');
+        if let Page::Workbench { new } = self.page {
+            match self.bench.key(key) {
+                BenchResult::Paint => return Action::Paint,
+                BenchResult::Use => {
+                    let edited = self.bench.text();
+                    self.body.fill(0);
+                    self.body[..edited.len()].copy_from_slice(edited);
+                    self.body_len = edited.len();
+                    self.status = b"DRAFT UPDATED";
+                }
+                BenchResult::Cancel => self.status = b"TOOLS CANCELED",
+            }
+            self.bench = Workbench::empty();
+            self.page = Page::Body { new };
+            return Action::Paint;
+        }
+        match self.page {
+            Page::Recent => return self.recent_key(key, enter),
+            Page::RecentWait => return Action::Paint,
+            Page::ClearRecents => {
+                if matches!(key, b'y' | b'Y') {
+                    self.recent = Recents::new();
+                    self.recent_index = 0;
+                    self.status = b"HISTORY CLEARED";
+                    self.page = Page::Recent;
+                } else if enter || key == b'\t' {
+                    self.page = Page::Recent;
+                    self.status = RECENT_HINT;
+                }
+                return Action::Paint;
+            }
+            _ => {}
+        }
+        if self.page == Page::CopyName {
+            return self.copy_key(key, enter);
+        }
+        if self.page == Page::CopyWait {
+            return Action::Paint;
+        }
+        if let Page::Help(index) = self.page {
+            if enter || key == b'\t' || matches!(key, b'h' | b'H') {
+                self.page = Page::Menu;
+                self.status = MENU_HINT;
+            } else if key == 0x10 {
+                self.page = Page::Help(index.saturating_sub(1));
+            } else if key == 0x0e {
+                self.page = Page::Help((index + 1).min(HELP.len() - 1));
+            }
+            return Action::Paint;
+        }
+        if let Page::Confirm { previous, revert } = self.page {
+            let resume = match previous {
+                Entry::Name { new } => Page::Name { new },
+                Entry::Body { new } => Page::Body { new },
+            };
+            if enter || key == b'\t' {
+                self.page = resume;
+                self.status = self.previous_status;
+            } else if revert && key == 0x0e {
+                self.show_saved = !self.show_saved;
+            } else if revert && matches!(key, b't' | b'T') && !self.blocked {
+                return self.open_bench(false);
+            } else if !revert && matches!(key, b'd' | b'D') {
+                // Discard is local; the input broker only permits Tab to
+                // close the Terminal editor transaction.
+                *self = Self::with_recents(self.recent);
+                self.status = b"DRAFT DISCARDED";
+            } else if revert && matches!(key, b'r' | b'R') {
+                self.body = self.original;
+                self.body_len = self.original_len;
+                self.blocked = false;
+                self.page = resume;
+                self.status = b"SAVED TEXT RESTORED";
+            }
+            return Action::Paint;
+        }
+        if key == b'\t' {
+            return match self.page {
+                Page::Body { new } if self.dirty(new) =>
+                    self.confirm(Entry::Body { new }, false),
+                Page::Name { new: true } if self.dirty(true) =>
+                    self.confirm(Entry::Name { new: true }, false),
+                Page::Wait { .. } => Action::Paint,
+                _ => { self.forget(); Action::Close }
+            };
+        }
+        if key == 0x0e {
+            if let Page::Body { new } = self.page {
+                if !new && self.dirty(false) {
+                    return self.confirm(Entry::Body { new: false }, true);
+                }
+                if !self.blocked {
+                    return self.open_bench(new);
+                }
+            }
         }
         if self.blocked {
             if matches!(key, 8 | 127) {
@@ -81,8 +390,16 @@ impl Notes {
             }
             return Action::Paint;
         }
-        let enter = matches!(key, b'\n' | b'\r');
         match self.page {
+            Page::Menu if matches!(key, b'r' | b'R') => {
+                self.page = Page::Recent;
+                self.recent_index = 0;
+                self.status = if self.recent.len > 0 { RECENT_HINT } else { b"TAB RETURNS TO MENU" };
+            }
+            Page::Menu if matches!(key, b'h' | b'H') => {
+                self.page = Page::Help(0);
+                self.status = b"ARROWS PAGE ENTER BACK";
+            }
             Page::Menu if matches!(key, b'n' | b'N' | b'o' | b'O') => {
                 self.forget();
                 self.page = Page::Name { new: matches!(key, b'n' | b'N') };
@@ -100,28 +417,30 @@ impl Notes {
                     self.status = b"ENTER A VALID NAME";
                 }
             }
-            Page::Name { .. } if matches!(key, 8 | 127) => {
-                self.name_len = self.name_len.saturating_sub(1);
-                self.name[self.name_len] = 0;
-                self.status = b"ENTER TO CONTINUE";
-            }
-            Page::Name { .. } if key.is_ascii_alphanumeric() || matches!(key, b'.' | b'-' | b'_') => {
-                if self.name_len == NAME_LIMIT {
-                    self.blocked = true;
-                    self.status = b"MAX 13 USE BACKSPACE";
-                } else {
-                    self.name[self.name_len] = key;
-                    self.name_len += 1;
-                    self.status = b"ENTER TO CONTINUE";
+            Page::Name { .. } => {
+                match edit_name(&mut self.name, &mut self.name_len, key) {
+                    Ok(()) => self.status = b"ENTER TO CONTINUE",
+                    Err(status) => { self.blocked = true; self.status = status; }
                 }
             }
-            Page::Name { .. } => { self.blocked = true; self.status = b"INVALID USE BACKSPACE"; },
             Page::Body { new: true } if key == 0x10 => {
                 self.page = Page::Name { new: true };
                 self.status = b"ENTER TO CONTINUE";
             }
-            Page::Body { new } if enter => {
+            Page::Body { new: false } if key == 0x10 => {
                 if self.body_len == 0 {
+                    self.status = b"ENTER SOME TEXT";
+                } else {
+                    self.clear_copy();
+                    self.previous_status = self.status;
+                    self.page = Page::CopyName;
+                    self.status = b"ENTER SAVES COPY";
+                }
+            }
+            Page::Body { new } if enter => {
+                if !new && !self.dirty(false) {
+                    self.status = b"NO CHANGES TO SAVE";
+                } else if self.body_len == 0 {
                     self.status = b"ENTER SOME TEXT";
                 } else if let Some(name) = Name::parse(&self.name[..self.name_len]) {
                     self.page = Page::Wait { new, opening: false };
@@ -136,7 +455,7 @@ impl Notes {
             Page::Body { new } if matches!(key, 8 | 127) => {
                 self.body_len = self.body_len.saturating_sub(1);
                 self.body[self.body_len] = 0;
-                self.status = if new { b"ENTER SAVES NEW NOTE" } else { b"ENTER SAVES CHANGES" };
+                self.status = if new { b"ENTER SAVES NEW NOTE" } else { EDIT_HINT };
             }
             Page::Body { new } if (32..=126).contains(&key) => {
                 if self.body_len == MAX_DATA {
@@ -145,33 +464,68 @@ impl Notes {
                 } else {
                     self.body[self.body_len] = key;
                     self.body_len += 1;
-                    self.status = if new { b"ENTER SAVES NEW NOTE" } else { b"ENTER SAVES CHANGES" };
+                    self.status = if new { b"ENTER SAVES NEW NOTE" } else { EDIT_HINT };
                 }
             }
-            Page::Saved | Page::InputLost if enter => *self = Self::new(),
+            Page::Saved | Page::CopySaved | Page::InputLost if enter => *self = Self::with_recents(self.recent),
             _ => {}
         }
         Action::Paint
     }
 
+    fn opened(&mut self, reply: &[u8]) -> bool {
+        let Some(data) = reply.strip_prefix(b"D")
+            .filter(|data| data.len() <= MAX_DATA && data.iter().all(|b| (32..=126).contains(b)))
+            else { return false };
+        self.body.fill(0);
+        self.body[..data.len()].copy_from_slice(data);
+        self.body_len = data.len();
+        self.original = self.body;
+        self.original_len = self.body_len;
+        self.page = Page::Body { new: false };
+        self.status = EDIT_HINT;
+        self.remember_current();
+        true
+    }
+
+    fn remember_current(&mut self) {
+        if let Some(name) = Name::parse(&self.name[..self.name_len]) {
+            self.recent.remember(name);
+        }
+    }
+
     /// Called only on a validated reply from PID1. Never retries an operation.
     pub fn reply(&mut self, reply: &[u8]) {
+        if self.page == Page::RecentWait {
+            if !self.opened(reply) {
+                self.page = Page::Recent;
+                self.status = b"COULD NOT OPEN NOTE";
+            }
+            return;
+        }
+        if self.page == Page::CopyWait {
+            if reply == b"O" {
+                self.page = Page::CopySaved;
+                self.status = b"ORIGINAL NOT CHANGED";
+                if let Some(name) = Name::parse(&self.copy[..self.copy_len]) {
+                    self.recent.remember(name);
+                }
+            } else {
+                self.page = Page::CopyName;
+                self.status = b"COPY NOT SAVED";
+            }
+            return;
+        }
         let Page::Wait { new, opening } = self.page else { return };
         if opening {
-            if let Some(data) = reply.strip_prefix(b"D")
-                .filter(|data| data.len() <= MAX_DATA && data.iter().all(|b| (32..=126).contains(b))) {
-                self.body.fill(0);
-                self.body[..data.len()].copy_from_slice(data);
-                self.body_len = data.len();
-                self.page = Page::Body { new: false };
-                self.status = b"ENTER SAVES CHANGES";
-            } else {
+            if !self.opened(reply) {
                 self.page = Page::Name { new: false };
                 self.status = b"COULD NOT OPEN NOTE";
             }
         } else if reply == b"O" {
             self.page = Page::Saved;
             self.status = b"SAVED";
+            self.remember_current();
         } else {
             self.page = Page::Body { new };
             self.status = b"NOT SAVED DRAFT KEPT";

@@ -1,0 +1,433 @@
+//! The Notes workbench transforms an in-memory draft. It has no access to
+//! filesystem commands, process identities, or the Terminal broker.
+use crate::terminal_fs::MAX_DATA;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Text {
+    bytes: [u8; MAX_DATA],
+    len: usize,
+    cursor: usize,
+}
+
+impl Text {
+    const EMPTY: Self = Self { bytes: [0; MAX_DATA], len: 0, cursor: 0 };
+
+    fn slice(&self) -> &[u8] { &self.bytes[..self.len] }
+
+    fn push(&mut self, byte: u8) {
+        if self.len < MAX_DATA {
+            self.bytes[self.len] = byte;
+            self.len += 1;
+            self.cursor = self.len;
+        }
+    }
+
+    fn remove(&mut self, at: usize) {
+        if at < self.len {
+            self.bytes.copy_within(at + 1..self.len, at);
+            self.len -= 1;
+            self.bytes[self.len] = 0;
+            self.cursor = self.cursor.min(self.len);
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Transform {
+    Upper, Lower, Title, Sentence, TrimStart, TrimEnd, Trim, Collapse, StripSpaces,
+}
+
+const TRANSFORMS: &[(Transform, &[u8])] = &[
+    (Transform::Upper, b"UPPERCASE PREVIEW"),
+    (Transform::Lower, b"LOWERCASE PREVIEW"),
+    (Transform::Title, b"TITLE CASE PREVIEW"),
+    (Transform::Sentence, b"SENTENCE CASE PREVIEW"),
+    (Transform::TrimStart, b"TRIM LEADING SPACES"),
+    (Transform::TrimEnd, b"TRIM TRAILING SPACES"),
+    (Transform::Trim, b"TRIM BOTH ENDS"),
+    (Transform::Collapse, b"COLLAPSE SPACES"),
+    (Transform::StripSpaces, b"REMOVE ALL SPACES"),
+];
+
+impl Transform {
+    fn apply(self, source: Text) -> Text {
+        let mut out = Text::EMPTY;
+        let input = source.slice();
+        let start = if matches!(self, Self::TrimStart | Self::Trim) {
+            input.iter().position(|&b| b != b' ').unwrap_or(input.len())
+        } else { 0 };
+        let end = if matches!(self, Self::TrimEnd | Self::Trim) {
+            input.iter().rposition(|&b| b != b' ').map_or(start, |i| i + 1)
+        } else { input.len() };
+        let mut capitalize = true;
+        for &byte in &input[start..end] {
+            match self {
+                Self::Upper => out.push(byte.to_ascii_uppercase()),
+                Self::Lower => out.push(byte.to_ascii_lowercase()),
+                Self::Title | Self::Sentence => {
+                    if byte.is_ascii_alphabetic() {
+                        out.push(if capitalize { byte.to_ascii_uppercase() } else { byte.to_ascii_lowercase() });
+                        capitalize = false;
+                    } else {
+                        out.push(byte);
+                        if (matches!(self, Self::Title) && byte == b' ')
+                            || (matches!(self, Self::Sentence) && matches!(byte, b'.' | b'!' | b'?')) {
+                            capitalize = true;
+                        }
+                    }
+                }
+                Self::Collapse if byte == b' ' && out.slice().last() == Some(&b' ') => {}
+                Self::StripSpaces if byte == b' ' => {}
+                _ => out.push(byte),
+            }
+        }
+        out
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Page { Edit, Insert, Cleanup, Counts, Composition, Clear, Keys(u8) }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Result { Paint, Use, Cancel }
+
+pub(super) struct Workbench {
+    page: Page,
+    text: Text,
+    entry: Text,
+    undo: Option<Text>,
+    redo: Option<Text>,
+    transform: usize,
+    preview: Text,
+    stats: [[u8; 22]; 3],
+    indicator: [u8; 22],
+    hint: &'static [u8],
+}
+
+const KEYS: &[(&[u8], &[u8], &[u8])] = &[
+    (b"EDIT KEYS 1 OF 4", b"UP LEFT DOWN RIGHT", b"H START E END"),
+    (b"EDIT KEYS 2 OF 4", b"P PREV W NEXT WORD", b"I INSERT TAB TO EDIT"),
+    (b"EDIT KEYS 3 OF 4", b"B BACKSPACE X DELETE", b"U UNDO Y REDO"),
+    (b"EDIT KEYS 4 OF 4", b"K CLEAR F RESET", b"ENTER USE Q CANCEL"),
+];
+
+fn pair<const N: usize>(label: &[u8; N], at: usize, n: usize) -> [u8; 22] {
+    let mut line = [b' '; 22];
+    line[..N].copy_from_slice(label);
+    decimal(&mut line, at, n);
+    line
+}
+
+fn decimal(line: &mut [u8], at: usize, n: usize) {
+    line[at] = b'0' + (n / 10) as u8;
+    line[at + 1] = b'0' + (n % 10) as u8;
+}
+
+impl Workbench {
+    pub(super) const fn empty() -> Self {
+        Self { page: Page::Edit, text: Text::EMPTY, entry: Text::EMPTY, undo: None,
+            redo: None, transform: 0, preview: Text::EMPTY, stats: [[b' '; 22]; 3],
+            indicator: [b' '; 22], hint: b"I TYPE 2 CLEAN 3 INFO" }
+    }
+
+    pub(super) fn start(&mut self, bytes: &[u8]) {
+        *self = Self::empty();
+        for &byte in bytes { self.text.push(byte); }
+        self.entry = self.text;
+        self.update();
+    }
+
+    pub(super) fn text(&self) -> &[u8] { self.text.slice() }
+
+    pub(super) fn fields(&self) -> [&[u8]; 4] {
+        match self.page {
+            Page::Edit => [b"NOTES EDIT TOOLS", self.text(), &self.indicator, self.hint],
+            Page::Insert => [b"INSERT AT CURSOR", self.text(), &self.indicator, self.hint],
+            Page::Cleanup => [TRANSFORMS[self.transform].1, self.preview.slice(),
+                b"UP DOWN PICK ENTER USE", self.hint],
+            Page::Counts => [b"NOTE TEXT COUNTS", &self.stats[0], &self.stats[1], self.hint],
+            Page::Composition => [b"NOTE COMPOSITION", &self.stats[0], &self.stats[1], &self.stats[2]],
+            Page::Clear => [b"CLEAR DRAFT TEXT", b"Y CLEARS TEXT", b"ENTER CANCELS", b"NO FILE IS CHANGED"],
+            Page::Keys(i) => [KEYS[i as usize].0, KEYS[i as usize].1, KEYS[i as usize].2,
+                b"ARROWS PAGE TAB BACK"],
+        }
+    }
+
+    fn update(&mut self) {
+        self.indicator = pair(b"COL 00 USED 00/20", 4, self.text.cursor + 1);
+        decimal(&mut self.indicator, 12, self.text.len);
+        if self.page == Page::Cleanup {
+            self.preview = TRANSFORMS[self.transform].0.apply(self.text);
+        } else if self.page == Page::Counts {
+            let words = self.text.slice().split(|&byte| byte == b' ')
+                .filter(|token| !token.is_empty()).count();
+            self.stats[0] = pair(b"USED 00 FREE 00", 5, self.text.len);
+            decimal(&mut self.stats[0], 13, MAX_DATA - self.text.len);
+            self.stats[1] = pair(b"WORDS 00", 6, words);
+        } else if self.page == Page::Composition {
+            let input = self.text.slice();
+            let spaces = input.iter().filter(|&&b| b == b' ').count();
+            let letters = input.iter().filter(|b| b.is_ascii_alphabetic()).count();
+            let digits = input.iter().filter(|b| b.is_ascii_digit()).count();
+            self.stats[0] = pair(b"LETTERS 00 DIGITS 00", 8, letters);
+            decimal(&mut self.stats[0], 18, digits);
+            self.stats[1] = pair(b"SPACES 00 SYMBOLS 00", 7, spaces);
+            decimal(&mut self.stats[1], 18, input.len() - spaces - letters - digits);
+            let at = self.entry.slice().iter().zip(input).position(|(a,b)| a != b)
+                .or_else(|| (self.entry.len != input.len()).then_some(self.entry.len.min(input.len())));
+            self.stats[2] = at.map_or(*b"NO DRAFT CHANGE       ", |i| {
+                pair(b"FIRST CHANGE COL 00", 17, i + 1)
+            });
+        }
+    }
+
+    fn apply(&mut self, next: Text) -> bool {
+        if self.text.slice() == next.slice() { return false; }
+        self.undo = Some(self.text);
+        self.text = next;
+        self.redo = None;
+        true
+    }
+
+    fn cursor(&mut self, key: u8) {
+        let mut i = self.text.cursor;
+        let line = self.text.slice();
+        match key {
+            0x10 => i = i.saturating_sub(1),
+            0x0e => i = (i + 1).min(line.len()),
+            b'h' => i = 0,
+            b'e' => i = line.len(),
+            b'p' => {
+                while i > 0 && line[i - 1] == b' ' { i -= 1; }
+                while i > 0 && line[i - 1] != b' ' { i -= 1; }
+            }
+            b'w' => {
+                while i < line.len() && line[i] != b' ' { i += 1; }
+                while i < line.len() && line[i] == b' ' { i += 1; }
+            }
+            _ => {}
+        }
+        self.text.cursor = i;
+    }
+
+    fn delete(&mut self, forward: bool) {
+        let mut next = self.text;
+        if forward {
+            next.remove(next.cursor);
+        } else if next.cursor > 0 {
+            next.cursor -= 1;
+            next.remove(next.cursor);
+        }
+        self.hint = if self.apply(next) { b"TEXT REMOVED" } else { b"NOTHING TO DELETE" };
+    }
+
+    pub(super) fn key(&mut self, raw: u8) -> Result {
+        let key = raw.to_ascii_lowercase();
+        let enter = matches!(key, b'\n' | b'\r');
+        match self.page {
+            Page::Insert => {
+                match raw {
+                    b'\t' | b'\n' | b'\r' => { self.page = Page::Edit; self.hint = b"ENTER USE Q CANCEL"; }
+                    0x10 | 0x0e => self.cursor(raw),
+                    8 | 127 => self.delete(false),
+                    32..=126 if self.text.len < MAX_DATA => {
+                        let mut next = self.text;
+                        next.bytes.copy_within(next.cursor..next.len, next.cursor + 1);
+                        next.bytes[next.cursor] = raw;
+                        next.cursor += 1;
+                        next.len += 1;
+                        self.apply(next);
+                        self.hint = b"TAB STOPS INSERT";
+                    }
+                    32..=126 => self.hint = b"NOTE LIMIT 20 CHARS",
+                    _ => {}
+                }
+            }
+            Page::Clear => {
+                if key == b'y' {
+                    let changed = self.apply(Text::EMPTY);
+                    self.page = Page::Edit;
+                    self.hint = if changed { b"DRAFT CLEARED" } else { b"DRAFT WAS EMPTY" };
+                } else if enter || key == b'\t' {
+                    self.page = Page::Edit;
+                    self.hint = b"CLEAR CANCELED";
+                }
+            }
+            Page::Keys(i) => {
+                if enter || key == b'\t' {
+                    self.page = Page::Edit;
+                    self.hint = b"I TYPE 2 CLEAN 3 INFO";
+                } else if key == 0x10 { self.page = Page::Keys(i.saturating_sub(1)); }
+                else if key == 0x0e { self.page = Page::Keys((i + 1).min(KEYS.len() as u8 - 1)); }
+            }
+            Page::Cleanup => {
+                match key {
+                    b'\t' => { self.page = Page::Edit; self.hint = b"ENTER USE Q CANCEL"; }
+                    0x10 => self.transform = self.transform.saturating_sub(1),
+                    0x0e => self.transform = (self.transform + 1).min(TRANSFORMS.len() - 1),
+                    _ if enter => {
+                        self.hint = if self.apply(self.preview) { b"APPLIED TO DRAFT" } else { b"DRAFT UNCHANGED" };
+                        self.page = Page::Edit;
+                    }
+                    _ => {}
+                }
+            }
+            Page::Counts | Page::Composition => match key {
+                b'\t' => { self.page = Page::Edit; self.hint = b"ENTER USE Q CANCEL"; }
+                0x10 | 0x0e => {
+                    self.page = if self.page == Page::Counts { Page::Composition } else { Page::Counts };
+                    self.hint = b"ARROWS INFO TAB BACK";
+                }
+                _ => {}
+            },
+            Page::Edit => match key {
+                _ if enter => return Result::Use,
+                b'q' | b'\t' => return Result::Cancel,
+                b'i' => { self.page = Page::Insert; self.hint = b"TAB STOPS INSERT"; }
+                b'2' => { self.page = Page::Cleanup; self.hint = b"TAB CANCELS PREVIEW"; }
+                b'3' => { self.page = Page::Counts; self.hint = b"ARROWS INFO TAB BACK"; }
+                b'4' => self.page = Page::Keys(0),
+                b'k' => self.page = Page::Clear,
+                b'f' => {
+                    self.hint = if self.apply(self.entry) { b"ENTRY TEXT RESTORED" } else { b"DRAFT UNCHANGED" };
+                }
+                b'x' => self.delete(true),
+                b'b' | 8 | 127 => self.delete(false),
+                b'u' => {
+                    if let Some(undo) = self.undo.take() {
+                        self.redo = Some(self.text);
+                        self.text = undo;
+                        self.hint = b"CHANGE UNDONE";
+                    } else { self.hint = b"NO CHANGE TO UNDO"; }
+                }
+                b'y' => {
+                    if let Some(redo) = self.redo.take() {
+                        self.undo = Some(self.text);
+                        self.text = redo;
+                        self.hint = b"CHANGE REDONE";
+                    } else { self.hint = b"NO CHANGE TO REDO"; }
+                }
+                0x10 | 0x0e | b'h' | b'e' | b'p' | b'w' => {
+                    self.cursor(key);
+                    self.hint = b"4 KEYS ENTER USE";
+                }
+                _ => {}
+            },
+        }
+        self.update();
+        Result::Paint
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bench(text: &[u8]) -> Workbench {
+        let mut bench = Workbench::empty();
+        bench.start(text);
+        bench
+    }
+
+    #[test]
+    fn cursor_motion_is_bounded_and_word_jumps_observe_space_boundaries() {
+        let mut b = bench(b"one  two");
+        for (key, expected) in [(0x0e, 8), (b'h', 0), (0x10, 0), (0x0e, 1),
+                                (0x10, 0), (b'w', 5), (b'w', 8), (b'p', 5),
+                                (b'p', 0), (b'e', 8)] {
+            assert_eq!(b.key(key), Result::Paint);
+            assert_eq!(b.text.cursor, expected);
+        }
+        assert_eq!(&b.fields()[2][..17], b"COL 09 USED 08/20");
+        assert_eq!(b.text(), b"one  two");
+    }
+
+    #[test]
+    fn insertion_and_both_deletes_use_the_cursor_and_undo_redo_preserve_it() {
+        let mut b = bench(b"abc");
+        b.key(b'h');
+        b.key(0x0e);
+        b.key(b'i');
+        b.key(b'X');
+        b.key(b'\t');
+        assert_eq!(b.text(), b"aXbc");
+        b.key(b'x');
+        assert_eq!(b.text(), b"aXc");
+        b.key(b'b');
+        assert_eq!(b.text(), b"ac");
+        b.key(b'u');
+        assert_eq!(b.text(), b"aXc");
+        assert_eq!(b.text.cursor, 2);
+        b.key(b'y');
+        assert_eq!(b.text(), b"ac");
+        assert_eq!(b.text.cursor, 1);
+        b.key(b'i');
+        b.key(b'Y');
+        b.key(b'\t');
+        b.key(b'y');
+        assert_eq!(b.text(), b"aYc");
+        assert_eq!(b.fields()[3], b"NO CHANGE TO REDO");
+    }
+
+    #[test]
+    fn capacity_rejection_is_non_mutating_and_clear_can_be_canceled_or_undone() {
+        let mut b = bench(b"12345678901234567890");
+        b.key(b'i');
+        b.key(b'!');
+        assert_eq!(b.fields()[3], b"NOTE LIMIT 20 CHARS");
+        assert_eq!(b.text(), b"12345678901234567890");
+        b.key(b'\t');
+        b.key(b'k');
+        b.key(b'\n');
+        assert_eq!(b.text(), b"12345678901234567890");
+        b.key(b'k');
+        b.key(b'y');
+        assert!(b.text().is_empty());
+        b.key(b'u');
+        assert_eq!(b.text(), b"12345678901234567890");
+        b.key(b'b');
+        b.key(b'f');
+        assert_eq!(b.text(), b"12345678901234567890");
+    }
+
+    #[test]
+    fn nine_text_cleanup_actions_preview_exact_output_before_accepting() {
+        let input = b"  aBC.  dEf  ";
+        let expected: &[&[u8]] = &[b"  ABC.  DEF  ", b"  abc.  def  ",
+            b"  Abc.  Def  ", b"  Abc.  Def  ", b"aBC.  dEf  ", b"  aBC.  dEf",
+            b"aBC.  dEf", b" aBC. dEf ", b"aBC.dEf"];
+        for (index, &output) in expected.iter().enumerate() {
+            let mut b = bench(input);
+            b.key(b'2');
+            for _ in 0..index { b.key(0x0e); }
+            assert_eq!(b.fields()[1], output);
+            assert_eq!(b.text(), input);
+            b.key(b'\n');
+            assert_eq!(b.text(), output);
+            b.key(b'u');
+            assert_eq!(b.text(), input);
+        }
+        let b = bench(b"aBC dEf. GhI");
+        assert_eq!(Transform::Title.apply(b.text).slice(), b"Abc Def. Ghi");
+        assert_eq!(Transform::Sentence.apply(b.text).slice(), b"Abc def. Ghi");
+        assert!(Transform::Trim.apply(bench(b"   ").text).slice().is_empty());
+    }
+
+    #[test]
+    fn information_distinguishes_words_characters_spaces_symbols_and_draft_changes() {
+        let mut b = bench(b"A1  b!");
+        b.key(b'3');
+        assert_eq!(&b.fields()[1][..15], b"USED 06 FREE 14");
+        assert_eq!(&b.fields()[2][..8], b"WORDS 02");
+        b.key(0x0e);
+        assert_eq!(&b.fields()[1][..20], b"LETTERS 02 DIGITS 01");
+        assert_eq!(&b.fields()[2][..20], b"SPACES 02 SYMBOLS 01");
+        assert_eq!(&b.fields()[3][..15], b"NO DRAFT CHANGE");
+        b.key(b'\t');
+        b.key(b'h');
+        b.key(b'x');
+        b.key(b'3');
+        b.key(0x0e);
+        assert_eq!(&b.fields()[3][..19], b"FIRST CHANGE COL 01");
+    }
+}
