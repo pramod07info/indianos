@@ -1123,3 +1123,27 @@ fn about_help_links_use_existing_settings_and_restore_the_help_button() {
         assert_eq!((m.front(), m.launcher_mode()), (2, 4));
     }
 }
+
+#[test]
+fn about_footers_draw_clean_back_labels_at_both_alpha_viewports() {
+    for (width, height) in [(640u16, 480u16), (1280, 800)] {
+        let mut frame = initial();
+        frame[8..10].copy_from_slice(&width.to_le_bytes());
+        frame[10..12].copy_from_slice(&height.to_le_bytes());
+        frame[32..34].copy_from_slice(&300u16.to_le_bytes());
+        frame[34..36].copy_from_slice(&160u16.to_le_bytes());
+        let mut m = Manager::new(&frame).unwrap();
+        for control in [b"Ka", b"Kg"] { m.control(control).unwrap(); }
+        for _ in 0..6 { m.control(b"K\t").unwrap(); }
+        m.control(b"K\n").unwrap();
+        about_text(&m, height, 63, 42, b"BACK TO SETTINGS        ");
+        m.control(b"K\t").unwrap(); // Release Scope.
+        m.control(b"K\n").unwrap();
+        about_text(&m, height, 63, 42, b"BACK TO ABOUT           ");
+        m.control(b"K\t").unwrap(); // Return to About.
+        m.control(b"K\n").unwrap();
+        m.control(b"K\t").unwrap(); // Desktop Help.
+        m.control(b"K\n").unwrap();
+        about_text(&m, height, 63, 42, b"BACK TO ABOUT           ");
+    }
+}
