@@ -87,6 +87,45 @@ impl Draft{
  fn load(self,line:&mut Line){line.bytes=self.bytes;line.len=self.len;}
 }
 
+// Fixed examples only: this is an editor aid, not a dispatch path.
+#[derive(Clone,Copy)]
+struct GuideEntry{example:&'static [u8],why:&'static [u8],read_only:bool}
+const GUIDE:[GuideEntry;12]=[
+ GuideEntry{example:b"cat",why:b"READ THE SHARED NOTE",read_only:true},
+ GuideEntry{example:b"cat readme",why:b"READ A NAMED FILE",read_only:true},
+ GuideEntry{example:b"ls",why:b"LIST SHARED FILES",read_only:true},
+ GuideEntry{example:b"stat",why:b"SHOW NOTE SIZE",read_only:true},
+ GuideEntry{example:b"write text",why:b"REPLACE SHARED NOTE",read_only:false},
+ GuideEntry{example:b"touch note",why:b"CREATE AN EMPTY FILE",read_only:false},
+ GuideEntry{example:b"mkdir work",why:b"CREATE A DIRECTORY",read_only:false},
+ GuideEntry{example:b"mv note copy",why:b"RENAME A FILE",read_only:false},
+ GuideEntry{example:b"rm note",why:b"REMOVE A FILE",read_only:false},
+ GuideEntry{example:b"put note=hello",why:b"SET NAMED FILE DATA",read_only:false},
+ GuideEntry{example:b"patch note 0=x",why:b"CHANGE EXISTING BYTES",read_only:false},
+ GuideEntry{example:b"edit note 0=x",why:b"EDIT A GRANTED FILE",read_only:false},
+];
+struct CommandGuide{query:Draft,picked:Option<usize>}
+impl CommandGuide{
+ const EMPTY:Self=Self{query:Draft::EMPTY,picked:None};
+ fn matches(&self,entry:&GuideEntry)->bool{
+  let query=self.query.text();
+  query.is_empty()||[entry.example,entry.why].iter().any(|text|
+   text.windows(query.len()).any(|part|part.eq_ignore_ascii_case(query)))
+ }
+ fn search(&mut self,query:&[u8]){
+  self.query=Draft::from_text(query);
+  self.picked=GUIDE.iter().position(|entry|self.matches(entry));
+ }
+ fn step(&mut self,forward:bool)->Option<&'static [u8]>{
+  let current=self.picked?;
+  let next=if forward{(current+1..GUIDE.len()).find(|&i|self.matches(&GUIDE[i]))}
+           else{(0..current).rev().find(|&i|self.matches(&GUIDE[i]))};
+  if let Some(i)=next{self.picked=Some(i);Some(GUIDE[i].example)}
+  else if forward{Some(b"LAST GUIDE MATCH")}else{Some(b"FIRST GUIDE MATCH")}
+ }
+ fn picked(&self)->Option<&'static GuideEntry>{self.picked.and_then(|i|GUIDE.get(i))}
+}
+
 #[derive(Clone,Copy)]
 struct Scratch{value:Draft,undo:Option<Draft>,redo:Option<Draft>}
 impl Scratch{
@@ -112,13 +151,13 @@ impl Scratch{
 pub struct DeskEditor{
  line:Line, history:[Draft;HISTORY], count:usize,
  selection:Option<usize>, draft:Draft,
- scratch:Scratch, history_query:Draft, history_match:Option<usize>,
+ scratch:Scratch, history_query:Draft, history_match:Option<usize>, guide:CommandGuide,
 }
 impl DeskEditor{
  pub const fn new()->Self{
   Self{line:Line::new(),history:[Draft::EMPTY;HISTORY],count:0,
        selection:None,draft:Draft::EMPTY,scratch:Scratch::EMPTY,
-       history_query:Draft::EMPTY,history_match:None}
+       history_query:Draft::EMPTY,history_match:None,guide:CommandGuide::EMPTY}
  }
  pub fn clear(&mut self){self.line.clear();self.reset_recall();}
  fn reset_recall(&mut self){self.selection=None;self.draft=Draft::EMPTY;}
@@ -157,7 +196,7 @@ impl DeskEditor{
  }
  fn help(command:&[u8])->Option<&'static [u8]>{
   match command{
-   b"help"|b"?"=>Some(b"HELP KEYS READ FILES"),
+   b"help"|b"?"=>Some(b"HELP KEYS READ GUIDE"),
    b"help keys"=>Some(b"UP DOWN HIST TAB EXIT"),
    b"help read"=>Some(b"CAT LS STAT CAT NAME"),
    b"help files"=>Some(b"TOUCH MKDIR MV RM"),
@@ -168,6 +207,7 @@ impl DeskEditor{
    b"help limits"=>Some(b"32 INPUT 20 NOTE BYTES"),
    b"help local"=>Some(b"PWD ECHO CLEAR"),
    b"help draft"=>Some(b"DRAFT SAVE SHOW LOAD"),
+   b"help guide"=>Some(b"GUIDE ALL FIND COUNT"),
    _=>None,
   }
  }
@@ -194,6 +234,39 @@ impl DeskEditor{
  }
  fn history_contains(entry:Draft,query:&[u8])->bool{
   !query.is_empty()&&entry.text().windows(query.len()).any(|part|part.eq_ignore_ascii_case(query))
+ }
+ fn guide_tools(&mut self,text:&[u8])->Option<Action>{
+  let reply:&[u8]=match text{
+   b"guide"=>b"GUIDE ALL FIND COUNT",
+   b"guide all"=>{self.guide.search(b"");self.guide.picked()?.example},
+   b"guide find"|b"guide find "=>b"GUIDE FIND NEEDS TEXT",
+   b"guide next"=>self.guide.step(true).unwrap_or(b"NO GUIDE MATCH"),
+   b"guide back"=>self.guide.step(false).unwrap_or(b"NO GUIDE MATCH"),
+   b"guide show"=>self.guide.picked().map_or(b"NO GUIDE MATCH".as_slice(),|entry|entry.example),
+   b"guide why"=>self.guide.picked().map_or(b"NO GUIDE MATCH".as_slice(),|entry|entry.why),
+   b"guide count"=>{
+    let n=GUIDE.iter().filter(|entry|self.guide.matches(entry)).count() as u8;
+    let mut label=*b"GUIDE MATCHES 00";
+    let end=if n<10{label[14]=b'0'+n;15}else{label[14]=b'0'+n/10;label[15]=b'0'+n%10;16};
+    return Some(Self::local(&label[..end]));
+   },
+   b"guide load"=>{
+    let Some(entry)=self.guide.picked()else{return Some(Self::local(b"NO GUIDE MATCH"));};
+    // Stage only. The next explicit Enter must go through normal dispatch.
+    if !entry.read_only||Self::inspect(entry.example)!=b"SYNTAX OK: READ"{
+     return Some(Self::local(b"READ EXAMPLES ONLY"));
+    }
+    self.clear();Draft::from_text(entry.example).load(&mut self.line);
+    return Some(Action::Changed);
+   },
+   _=>{
+    let query=text.strip_prefix(b"guide find ")?;
+    if query.iter().all(|&byte|byte==b' '){return Some(Self::local(b"GUIDE FIND NEEDS TEXT"));}
+    self.guide.search(query);
+    self.guide.picked().map_or(b"NO GUIDE MATCH".as_slice(),|entry|entry.example)
+   },
+  };
+  Some(Self::local(reply))
  }
  fn local_tools(&mut self,text:&[u8])->Option<Action>{
   let reply: &[u8]=match text{
@@ -284,7 +357,7 @@ impl DeskEditor{
   let submitted=Draft::of(&self.line);
   let text=submitted.text();
   if !self.line.overflow{
-   if let Some(action)=self.local_tools(text){
+   if let Some(action)=self.guide_tools(text).or_else(||self.local_tools(text)){
     if action!=Action::Changed{self.clear();}
     return action;
    }

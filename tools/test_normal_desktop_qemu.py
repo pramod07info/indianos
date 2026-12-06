@@ -744,6 +744,20 @@ def exercise_terminal_local_tools(session: QemuSession, folder: Path) -> None:
     # Erase it without submitting a read: loading is preparation, not execution.
     for _ in "cat readme":
         acknowledged_key(session, "backspace")
+    submit("help guide", "guide-help", "GUIDE ALL FIND COUNT")
+    submit("guide find list", "guide-list", "LS")
+    submit("guide why", "guide-explanation", "LIST SHARED FILES")
+    type_named_command(session, "guide load")
+    before_stage = acknowledged_key(session, "ret")
+    verify_text_pixels(settled_frame(session, folder / (prefix + "guide-staged.ppm")),
+                       "terminal", "LS", (24, 0))
+    if any(marker.encode() in session.output[before_stage:] for marker in
+           (COMMITTED, NAMED_COMMIT, READBACK, SHUTDOWN, "R055 Terminal directory: ")):
+        raise AssertionError("Staging a guide example triggered a side effect")
+    for _ in "ls":
+        acknowledged_key(session, "backspace")
+    submit("guide find remove", "guide-remove", "RM NOTE")
+    submit("guide load", "guide-read-only", "READ EXAMPLES ONLY")
     submit("draft clear", "draft-cleared", "DRAFT CLEARED")
     submit("history clear", "history-cleared", "HISTORY CLEARED")
     acknowledged_key(session, "up")
