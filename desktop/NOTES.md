@@ -6,12 +6,16 @@ runs in Terminal's existing window. It is keyboard-driven, not a separate app.
 - **N** starts a new note. Enter a name, press **Enter**, then type the note.
   Nothing is created until you press **Enter** on the text page to save it.
 - **O** opens an existing note by name from the shared folder. The form displays
-  the exact saved text. Edit it and press **Enter** to save changes.
+  the exact saved text. Edit it and press **Enter** to save changes. Enter
+  on unchanged text never writes to disk. **Down** offers to restore the saved
+  text without writing; press **R** to restore it or **Enter** to keep editing.
 - The title and status distinguish a draft, a saved note, and a failed request.
   If a new name already exists, it is not replaced. The form keeps the draft.
   Press **Up** on a new note's text page to correct its name.
-- **Tab** leaves the form without saving. An input-loss notice discards the
-  uncommitted draft and requires **Enter** to start again.
+- **Tab** leaves a clean form. When a draft would be lost, Tab asks first:
+  press **D** to leave without saving, or **Enter** to keep editing. Nothing
+  is written on this screen. An input-loss notice discards the uncommitted
+  draft and requires **Enter** to start again.
 
 This is an initial single-line editor: names are at most 13 simple characters,
 and note text is at most 20 printable characters. Both match the existing

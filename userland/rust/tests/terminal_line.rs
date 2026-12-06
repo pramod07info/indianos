@@ -517,3 +517,64 @@ fn graphical_notes_create_wire_distinguishes_create_from_replace_and_rejects_lon
     out[1] = 8; // Forged create does not inherit the Put path limit.
     assert_eq!(terminal_fs::decode(&out), None);
 }
+
+#[test]
+fn notes_require_explicit_discard_and_enter_never_submits_from_the_dialog() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    form.key(b'n');
+    for &k in b"daily" { form.key(k); }
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.fields()[0], b"DISCARD THIS DRAFT");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.fields()[1], b"daily");
+    form.key(b'\n');
+    for &k in b"work" { form.key(k); }
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.fields()[1], b"work");
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.key(b'd'), N::Close);
+}
+
+#[test]
+fn unchanged_opened_note_and_restored_draft_never_emit_a_write() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    form.key(b'o');
+    for &k in b"daily" { form.key(k); }
+    assert!(matches!(form.key(b'\n'), N::Submit(terminal_fs::Command::Read(_))));
+    form.reply(b"Done");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.fields()[3], b"NO CHANGES TO SAVE");
+    form.key(b'!');
+    assert_eq!(form.key(0x0e), N::Paint);
+    assert_eq!(form.fields()[0], b"RESTORE SAVED TEXT");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.fields()[1], b"one!");
+    form.key(0x0e);
+    assert_eq!(form.key(b'r'), N::Paint);
+    assert_eq!(form.fields()[1], b"one");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.key(b'\t'), N::Close);
+}
+
+#[test]
+fn input_loss_cancels_both_notes_dialogs_without_submitting_or_resuming() {
+    use desktop_notes::{Action as N, Notes};
+    for confirmation in [b'\t', 0x0e] {
+        let mut form = Notes::new();
+        form.key(b'o');
+        for &k in b"daily" { form.key(k); }
+        form.key(b'\n');
+        form.reply(b"Done");
+        form.key(b'!');
+        assert_eq!(form.key(confirmation), N::Paint);
+        assert_eq!(form.key(0), N::Paint);
+        assert_eq!(form.fields()[0], b"NOTES PAUSED");
+        assert_eq!(form.key(b'd'), N::Paint);
+        assert_eq!(form.key(b'r'), N::Paint);
+        assert_eq!(form.key(b'\n'), N::Paint);
+        assert_eq!(form.fields()[0], b"HOME CANVAS NOTES");
+    }
+}
