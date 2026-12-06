@@ -202,7 +202,7 @@ impl WindowOrganizer {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum SettingsPage { Home, Accessibility, Display, Shortcuts, About, AboutScope, Guide(help::Page) }
+enum SettingsPage { Home, Accessibility, Display, Shortcuts, About, AboutScope, AboutSupport, Guide(help::Page) }
 #[path="desktop_about.rs"]
 mod about;
 #[path="desktop_accessibility_extra.rs"]
@@ -642,6 +642,7 @@ impl Manager{
      CommandTarget::Display=>SettingsPage::Display,
      // Keep the new entry connected to the native Guided Help topic hub.
      CommandTarget::Shortcuts=>SettingsPage::Shortcuts,
+     CommandTarget::About=>SettingsPage::About,
      _=>SettingsPage::Home,
     });
     if target==CommandTarget::Appearance{self.appearance_entry_theme=Some(self.theme);}
@@ -676,6 +677,7 @@ impl Manager{
    Some(SettingsPage::Shortcuts)=>&help::TOPICS,
    Some(SettingsPage::About)=>about::OVERVIEW,
    Some(SettingsPage::AboutScope)=>about::SCOPE,
+   Some(SettingsPage::AboutSupport)=>about::SUPPORT,
    Some(SettingsPage::Guide(page))=>help::choices(page),
    None=>&APPS_VIEW,
   }}
@@ -1383,6 +1385,7 @@ impl Manager{
      Some(SettingsPage::Shortcuts)=>b"SHORTCUTS",
      Some(SettingsPage::About)=>b"ABOUT INDIANOS",
      Some(SettingsPage::AboutScope)=>b"RELEASE SCOPE",
+     Some(SettingsPage::AboutSupport)=>b"DESKTOP HELP",
      Some(SettingsPage::Guide(page))=>help::heading(page),_=>b"SETTINGS",
     }},
     _=>b"APPLICATIONS",
@@ -1501,6 +1504,7 @@ impl Manager{
      },
      Some(SettingsPage::About)=>about::draw_overview(&mut r,self.frame.width,self.frame.height,ink),
      Some(SettingsPage::AboutScope)=>about::draw_scope(&mut r,self.frame.height,ink),
+     Some(SettingsPage::AboutSupport)=>about::draw_support(&mut r,self.frame.height,ink),
      Some(SettingsPage::Guide(page))=>help::draw(&mut r,h,self,page,ink),
      _=>{},
     }

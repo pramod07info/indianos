@@ -1066,7 +1066,7 @@ fn about_keyboard_journey_restores_the_parent_choice_and_active_app() {
     about_text(&m, 600, 281, 36, b"ABOUT INDIANOS");
     m.control(b"K\n").unwrap(); // Focus has returned to Release Scope.
     about_text(&m, 600, 281, 36, b"RELEASE SCOPE");
-    for control in [b"K\t", b"K\n", b"K\t", b"K\n"] { m.control(control).unwrap(); }
+    for control in [b"K\t", b"K\n", b"K\t", b"K\t", b"K\n"] { m.control(control).unwrap(); }
     about_text(&m, 600, 281, 36, b"SETTINGS");
     m.control(b"K\n").unwrap(); // Focus has returned to About.
     about_text(&m, 600, 281, 36, b"ABOUT INDIANOS");
@@ -1097,4 +1097,29 @@ fn about_pointer_route_reports_live_compact_dimensions_and_read_only_scope() {
     about_text(&m, 480, 281, 36, b"ABOUT INDIANOS");
     click(&mut m, 80, 422);
     about_text(&m, 480, 281, 36, b"SETTINGS");
+}
+
+#[test]
+fn about_help_links_use_existing_settings_and_restore_the_help_button() {
+    for (click_y, dest) in [(433, &b"SHORTCUTS"[..]),
+                            (469, &b"ACCESSIBILITY"[..]),
+                            (505, &b"DISPLAY AND WINDOWS"[..])] {
+        let mut m = Manager::new(&initial()).unwrap();
+        m.control(b"K2").unwrap();
+        let click = |m: &mut Manager, x, y| {
+            m.control(&pointer(x, y, true)).unwrap();
+            m.control(&pointer(x, y, false)).unwrap();
+        };
+        click(&mut m, 440, 575);
+        click(&mut m, 90, 542);
+        click(&mut m, 90, 505);
+        about_text(&m, 600, 281, 36, b"DESKTOP HELP");
+        click(&mut m, 90, 542);
+        about_text(&m, 600, 281, 36, b"ABOUT INDIANOS");
+        m.control(b"K\n").unwrap();
+        about_text(&m, 600, 281, 36, b"DESKTOP HELP");
+        click(&mut m, 90, click_y);
+        about_text(&m, 600, 281, 36, dest);
+        assert_eq!((m.front(), m.launcher_mode()), (2, 4));
+    }
 }
