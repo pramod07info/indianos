@@ -1,6 +1,9 @@
 //! A bounded form in Terminal's own window. Only the existing physical-Enter
 //! broker may dispatch its typed request. The form never opens a descriptor.
 use crate::terminal_fs::{Command, Name, MAX_DATA};
+#[path = "notes_workbench.rs"]
+mod workbench;
+use workbench::{Result as BenchResult, Workbench};
 
 const NAME_LIMIT: usize = 13; // HierVfs caps /shared/<name> at 21 bytes.
 const EDIT_HINT: &[u8] = b"ENTER SAVE UP COPY";
@@ -87,6 +90,7 @@ enum Page {
     Recent,
     RecentWait,
     ClearRecents,
+    Workbench { new: bool },
     Saved,
     InputLost,
 }
@@ -114,6 +118,7 @@ pub struct Notes {
     show_saved: bool,
     recent: Recents,
     recent_index: usize,
+    bench: Workbench,
 }
 
 impl Notes {
@@ -125,7 +130,7 @@ impl Notes {
                body: [0; MAX_DATA], body_len: 0, original: [0; MAX_DATA], original_len: 0,
                status: MENU_HINT, blocked: false, previous_status: b"",
                copy: [0; NAME_LIMIT], copy_len: 0, copy_blocked: false, show_saved: true,
-               recent, recent_index: 0 }
+               recent, recent_index: 0, bench: Workbench::empty() }
     }
 
     pub fn recents(&self) -> Recents { self.recent }
@@ -150,11 +155,12 @@ impl Notes {
             Page::ClearRecents => (b"CLEAR RECENT NOTES", b"Y CLEARS HISTORY"),
             Page::Saved => (b"NOTE SAVED", &self.body[..self.body_len]),
             Page::InputLost => (b"NOTES PAUSED", b"DRAFT DISCARDED"),
+            Page::Workbench { .. } => return self.bench.fields(),
         };
         let target: &[u8] = match self.page {
             Page::Body { .. } | Page::Saved | Page::Wait { .. } | Page::Confirm { revert: false, .. } =>
                 &self.name[..self.name_len],
-            Page::Confirm { revert: true, .. } => b"R RESTORES SAVED TEXT",
+            Page::Confirm { revert: true, .. } => b"R RESTORE T TOOLS",
             Page::CopyName | Page::CopyWait => b"UP RETURNS TO DRAFT",
             Page::CopySaved => &self.copy[..self.copy_len],
             Page::Help(index) => HELP[index].2,
@@ -173,6 +179,7 @@ impl Notes {
     }
 
     fn forget(&mut self) {
+        self.bench = Workbench::empty();
         self.clear_copy();
         self.name.fill(0);
         self.body.fill(0);
@@ -265,6 +272,12 @@ impl Notes {
         Action::Paint
     }
 
+    fn open_bench(&mut self, new: bool) -> Action {
+        self.bench.start(&self.body[..self.body_len]);
+        self.page = Page::Workbench { new };
+        Action::Paint
+    }
+
     pub fn key(&mut self, key: u8) -> Action {
         if key == 0 {
             // A dropped stream cannot append to or save a previous draft.
@@ -274,6 +287,22 @@ impl Notes {
             return Action::Paint;
         }
         let enter = matches!(key, b'\n' | b'\r');
+        if let Page::Workbench { new } = self.page {
+            match self.bench.key(key) {
+                BenchResult::Paint => return Action::Paint,
+                BenchResult::Use => {
+                    let edited = self.bench.text();
+                    self.body.fill(0);
+                    self.body[..edited.len()].copy_from_slice(edited);
+                    self.body_len = edited.len();
+                    self.status = b"DRAFT UPDATED";
+                }
+                BenchResult::Cancel => self.status = b"TOOLS CANCELED",
+            }
+            self.bench = Workbench::empty();
+            self.page = Page::Body { new };
+            return Action::Paint;
+        }
         match self.page {
             Page::Recent => return self.recent_key(key, enter),
             Page::RecentWait => return Action::Paint,
@@ -318,6 +347,8 @@ impl Notes {
                 self.status = self.previous_status;
             } else if revert && key == 0x0e {
                 self.show_saved = !self.show_saved;
+            } else if revert && matches!(key, b't' | b'T') && !self.blocked {
+                return self.open_bench(false);
             } else if !revert && matches!(key, b'd' | b'D') {
                 self.forget();
                 return Action::Close;
@@ -340,12 +371,15 @@ impl Notes {
                 _ => { self.forget(); Action::Close }
             };
         }
-        if key == 0x0e && self.page == (Page::Body { new: false }) {
-            if self.dirty(false) {
-                return self.confirm(Entry::Body { new: false }, true);
+        if key == 0x0e {
+            if let Page::Body { new } = self.page {
+                if !new && self.dirty(false) {
+                    return self.confirm(Entry::Body { new: false }, true);
+                }
+                if !self.blocked {
+                    return self.open_bench(new);
+                }
             }
-            self.status = b"NO CHANGES TO RESTORE";
-            return Action::Paint;
         }
         if self.blocked {
             if matches!(key, 8 | 127) {

@@ -30,6 +30,26 @@ runs in Terminal's existing window. It is keyboard-driven, not a separate app.
   is written on this screen. An input-loss notice discards the uncommitted
   draft and requires **Enter** to start again.
 
+## Edit Tools
+
+On the new-note text page, press **Down**. For an opened note, press **Down**
+when unchanged, or **Down**, then **T** from the saved/draft comparison.
+**Enter** on the Edit Tools page returns the edited text to the draft, without
+saving. **Q** or **Tab** on that page cancels the tools. Press **Enter** again
+on the ordinary Notes text page to save.
+
+- **Up/Down** move left/right, **H/E** jump to start/end, and **P/W** jump to
+  the previous/next word. **I** inserts at the cursor; **Tab** stops inserting.
+- **B/X** delete before/at the cursor. **U/Y** undo/redo the last edit.
+  **K**, then **Y**, clears the workbench draft; **F** resets it to the text
+  present when the tools opened. **4** shows the keyboard help pages.
+- **2** opens cleanup previews. Use **Up/Down** to browse, **Enter** to use
+  the preview, or **Tab** to return unchanged.
+- **3** shows usage, available space and words. Use **Up/Down** to switch
+  to composition and the first changed position relative to entry.
+
+See the [30-behavior batch ledger](NOTES_WORKBENCH_TASKS.md) for exact scope.
+
 This is an initial single-line editor: names are at most 13 simple characters,
 and note text is at most 20 printable characters. Both match the existing
 bounded storage path. A new note and its initial text are committed in the

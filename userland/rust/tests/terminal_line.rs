@@ -727,3 +727,37 @@ fn clearing_recent_note_names_never_changes_files_or_survives_a_new_session() {
     fresh.key(b'r');
     assert_eq!(fresh.fields()[1], b"NO RECENT NOTES");
 }
+
+#[test]
+fn note_edit_tools_use_or_cancel_locally_and_only_form_enter_can_save() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    for &key in b"ndaily\nabc" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.key(0x0e), N::Paint);
+    assert_eq!(form.fields()[0], b"NOTES EDIT TOOLS");
+    for &key in b"hiX\tq" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[1], b"abc");
+    assert_eq!(form.key(0x0e), N::Paint);
+    for &key in b"hiX\t\n" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[1], b"Xabc");
+    let N::Submit(terminal_fs::Command::CreateNote { bytes, len, .. }) = form.key(b'\n') else {
+        panic!("save belongs to the normal Notes form");
+    };
+    assert_eq!(&bytes[..usize::from(len)], b"Xabc");
+}
+
+#[test]
+fn workbench_cannot_resume_after_input_loss_and_opens_from_existing_draft_review() {
+    use desktop_notes::Action as N;
+    let mut form = open_note_for_copy();
+    form.key(b'!');
+    form.key(0x0e);
+    assert_eq!(form.key(b't'), N::Paint);
+    assert_eq!(form.fields()[0], b"NOTES EDIT TOOLS");
+    form.key(b'i');
+    form.key(b'x');
+    assert_eq!(form.key(0), N::Paint);
+    assert_eq!(form.fields()[0], b"NOTES PAUSED");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.fields()[0], b"HOME CANVAS NOTES");
+}
