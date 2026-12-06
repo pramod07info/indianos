@@ -1822,6 +1822,16 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(shot("query-clear-undo"), "search-query", "HELP", (0, -81))
     click(center, (60, height - 24))  # Close via the Apps dock without forwarding a key.
 
+    session.drain_serial(0.1)
+    search()
+    click(center, (260, height - 240))
+    for key in ("s", "y", "s", "t", "e", "m", "spc", "i", "n", "f", "o"):
+        acknowledged_key(session, key, query_ack)
+    verify_text_pixels(shot("about-alias"), "search-files", "ABOUT INDIANOS", (0, -85))
+    acknowledged_key(session, "ret", selected)
+    verify_text_pixels(shot("about-opened"), "settings-title", "ABOUT INDIANOS")
+    acknowledged_key(session, "a", "desktop Settings closed")
+
 
 def exercise_precision_layout(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
@@ -2077,6 +2087,46 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
     acknowledged_key(session, "g", "desktop Settings opened")
     home = shot("home")
+    verify_text_pixels(home, "settings-title", "SETTINGS")
+
+    click((90, height - 58))  # Settings → About IndianOS.
+    move_pointer(session, pointer, center)
+    pointer = center
+    about = shot("about-indianos")
+    verify_text_pixels(about, "settings-title", "ABOUT INDIANOS")
+    verify_text_pixels(about, "settings-title", "INDIANOS HOME CANVAS", (6, 32))
+    verify_text_pixels(about, "settings-title", f"{width} X {height}", (102, 105))
+
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    scope = shot("about-release-scope")
+    verify_text_pixels(scope, "settings-title", "RELEASE SCOPE")
+    verify_text_pixels(scope, "settings-title", "LAPTOPS NOT QUALIFIED", (6, 55))
+    verify_text_pixels(scope, "settings-title", "FILES IS READ ONLY", (6, 78))
+
+    click((90, height - 58))  # Release Scope → About.
+    move_pointer(session, pointer, center)
+    pointer = center
+    verify_text_pixels(shot("about-return-overview"), "settings-title", "ABOUT INDIANOS")
+    click((90, height - 93))  # About → Desktop Help.
+    move_pointer(session, pointer, center)
+    pointer = center
+    support = shot("about-desktop-help")
+    verify_text_pixels(support, "settings-title", "DESKTOP HELP")
+    verify_text_pixels(support, "settings-title", "CHOOSE A TOPIC BELOW", (6, 57))
+    click((90, height - 92))  # Desktop Help → existing Display Settings.
+    move_pointer(session, pointer, center)
+    pointer = center
+    verify_text_pixels(shot("about-help-display"), "settings-title", "DISPLAY AND WINDOWS")
+    click((90, height - 92))  # Display's normal Back to Settings.
+    move_pointer(session, pointer, center)
+    pointer = center
+    verify_text_pixels(shot("about-return-settings"), "settings-title", "SETTINGS")
+    # Reopen before the legacy Settings keyboard test, which starts unfocused.
+    acknowledged_key(session, "a", "desktop Settings closed")
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    acknowledged_key(session, "g", "desktop Settings opened")
+    home = shot("home-after-about")
     verify_text_pixels(home, "settings-title", "SETTINGS")
     since = len(session.output)
     session.hmp("sendkey q 80")
