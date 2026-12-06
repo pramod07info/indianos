@@ -124,13 +124,13 @@ def settings(session: QemuSession, folder: Path) -> None:
     acknowledged_key(session, "ret", SELECTION)  # Strong Focus
     focused = picture(session, folder, SCREENSHOTS[6])
     width, height = focused[:2]
-    verify_text_pixels(focused, "settings-title", "ACCESSIBILITY")
+    verify_text_pixels(focused, "settings-accessibility-contrast-title", "ACCESSIBILITY")
     if color_at(focused, width - 6, 4) != bytes((10, 12, 18)):
         raise AssertionError("keyboard High Contrast did not change the top bar")
     for x in (32, 200, 347):
-        for dy in range(7):
-            expected = (247, 159, 60) if dy < 5 else (16, 19, 28)
-            if color_at(focused, x, height - 141 - dy) != bytes(expected):
+        for dy, expected in enumerate(((10, 12, 18),) + ((247, 159, 60),) * 5
+                                      + ((16, 19, 28),) * 2):
+            if color_at(focused, x, height - 142 + dy) != bytes(expected):
                 raise AssertionError("keyboard focus is missing from the Strong Focus row")
     # Restore the users' previous foreground window and the default colors.
     acknowledged_key(session, "ret", SELECTION)  # Strong Focus off
