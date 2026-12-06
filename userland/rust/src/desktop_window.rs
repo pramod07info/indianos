@@ -202,7 +202,9 @@ impl WindowOrganizer {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum SettingsPage { Home, Accessibility, Display, Shortcuts, Guide(help::Page) }
+enum SettingsPage { Home, Accessibility, Display, Shortcuts, About, AboutScope, Guide(help::Page) }
+#[path="desktop_about.rs"]
+mod about;
 #[path="desktop_accessibility_extra.rs"]
 mod desktop_accessibility_extra;
 use self::desktop_accessibility_extra::{AccessTools,ENTER as ACCESS_TOOLS};
@@ -326,12 +328,13 @@ const MONO_POINTER:u8=2;
 const HIGH_CONTRAST:u8=4;
 const STRONG_FOCUS:u8=8;
 const FLAT_WALLPAPER:u8=16;
-const SETTINGS_HOME: [LauncherChoice;6] = [
+const SETTINGS_HOME: [LauncherChoice;7] = [
  ((32,251,316,32),Settings(SettingsPage::Accessibility),b"ACCESSIBILITY",b""),
  ((32,214,316,32),Settings(SettingsPage::Display),b"DISPLAY AND WINDOWS",b""),
  ((32,177,316,32),Settings(SettingsPage::Shortcuts),b"SHORTCUTS",b""),
  ((32,141,316,32),Appearance,b"APPEARANCE",b""),
  ((32,104,153,32),OpenOrganizer,b"ORGANIZE",b""),
+ about::HOME_ENTRY,
  ((195,104,153,32),SettingsClose,b"CLOSE",b""),
 ];
 const SETTINGS_ACCESS: [LauncherChoice;8] = [
@@ -671,6 +674,8 @@ impl Manager{
    Some(SettingsPage::Accessibility)=>self.access_tools.choices().unwrap_or(&SETTINGS_ACCESS),
    Some(SettingsPage::Display)=>&SETTINGS_DISPLAY,
    Some(SettingsPage::Shortcuts)=>&help::TOPICS,
+   Some(SettingsPage::About)=>about::OVERVIEW,
+   Some(SettingsPage::AboutScope)=>about::SCOPE,
    Some(SettingsPage::Guide(page))=>help::choices(page),
    None=>&APPS_VIEW,
   }}
@@ -775,7 +780,10 @@ impl Manager{
      self.launcher_focus=if p.enabled(a){Some(choice)}else{None};
     }
    },
-   Settings(page)=>{self.settings=Some(page);self.launcher_focus=None;},
+   Settings(page)=>{
+    self.launcher_focus=self.settings.and_then(|from|about::return_focus(from,page));
+    self.settings=Some(page);
+   },
    LauncherAction::Help(action)=>match action{
     help::Action::Open(page)=>{
      self.settings=Some(SettingsPage::Guide(page));
@@ -1373,6 +1381,8 @@ impl Manager{
     }}else if self.appearance_entry_theme.is_some(){b"APPEARANCE"}else{match self.settings{
      Some(SettingsPage::Accessibility)=>self.access_tools.title(),Some(SettingsPage::Display)=>b"DISPLAY AND WINDOWS",
      Some(SettingsPage::Shortcuts)=>b"SHORTCUTS",
+     Some(SettingsPage::About)=>b"ABOUT INDIANOS",
+     Some(SettingsPage::AboutScope)=>b"RELEASE SCOPE",
      Some(SettingsPage::Guide(page))=>help::heading(page),_=>b"SETTINGS",
     }},
     _=>b"APPLICATIONS",
@@ -1489,6 +1499,8 @@ impl Manager{
      Some(SettingsPage::Shortcuts)=>{
       r.text(42,h-249,b"A CLOSES THIS PANEL",ink);
      },
+     Some(SettingsPage::About)=>about::draw_overview(&mut r,self.frame.width,self.frame.height,ink),
+     Some(SettingsPage::AboutScope)=>about::draw_scope(&mut r,self.frame.height,ink),
      Some(SettingsPage::Guide(page))=>help::draw(&mut r,h,self,page,ink),
      _=>{},
     }
