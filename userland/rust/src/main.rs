@@ -1649,13 +1649,17 @@ fn verify_client_snapshots(manager: &desktop_window::Manager) -> bool {
     }
     // Compose a private strip using actual app pixels arranged to exercise
     // both front-window precedence and a transparent pixel over the rear.
-    // Exercise real desktop coordinates in addition to the overlap probe.
+    // Sample each app in the foreground on a private copy. On compact
+    // displays the opaque front window can cover the rear canary row.
+    // This changes neither presented state nor the overlap check below.
     for (slot, x, y) in [(0, 15, 102), (1, 20, 175)] {
-        let Some((left, top)) = manager.client_origin(slot) else { return false; };
+        let mut foreground = manager.clone();
+        if foreground.control(&[b'P', slot as u8 + 1]).is_none() { return false; }
+        let Some((left, top)) = foreground.client_origin(slot) else { return false; };
         const PROBE_PIXELS: usize = compositor_pixels::ROW_PIXELS * 2 + 1;
         let mut row = [0; PROBE_PIXELS];
         let mut scratch = [0; PROBE_PIXELS];
-        if compose_desktop_row(manager, (left + x, top + y), &mut row, &mut scratch).is_none() ||
+        if compose_desktop_row(&foreground, (left + x, top + y), &mut row, &mut scratch).is_none() ||
            row.iter().any(|&pixel| pixel != colors[slot]) { return false; }
     }
     let terminal_front = manager.front() == 2;
