@@ -13,7 +13,7 @@ pub fn accepts_input(front:u32,editing:bool,key:u8)->bool{
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum Action{Changed,Read,List,Stat,Write{bytes:[u8;MAX_NOTE],len:usize},
- Filesystem(crate::terminal_fs::Command),Delegated(crate::terminal_fs::Command),Local(LocalReply),Invalid,Leave}
+ Filesystem(crate::terminal_fs::Command),Delegated(crate::terminal_fs::Command),Local(LocalReply),Notes,Invalid,Leave}
 pub struct Line{bytes:[u8;CAPACITY],len:usize,overflow:bool}
 impl Line{
  pub const fn new()->Self{Self{bytes:[0;CAPACITY],len:0,overflow:false}}
@@ -197,6 +197,7 @@ impl DeskEditor{
  fn help(command:&[u8])->Option<&'static [u8]>{
   match command{
    b"help"|b"?"=>Some(b"HELP KEYS READ GUIDE"),
+   b"help notes"=>Some(b"NOTES NEW OPEN SAVE"),
    b"help keys"=>Some(b"UP DOWN HIST TAB EXIT"),
    b"help read"=>Some(b"CAT LS STAT CAT NAME"),
    b"help files"=>Some(b"TOUCH MKDIR MV RM"),
@@ -364,6 +365,8 @@ impl DeskEditor{
   }
   let action=if self.line.overflow{
    self.line.feed(byte)
+  }else if text==b"notes"{
+   Action::Notes
   }else if let Some(topic)=Self::help(text){
    Self::local(topic)
   }else if text==b"history"{

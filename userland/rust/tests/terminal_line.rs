@@ -447,3 +447,73 @@ fn command_guide_cannot_salvage_lost_or_overflowed_editor_input(){
  assert_eq!(desk_enter(&mut e,b"guide load"),Action::Changed);
  desk_display(&e,b"> ls");
 }
+
+#[path="../src/desktop_notes.rs"]
+mod desktop_notes;
+
+#[test]
+fn graphical_notes_create_and_open_use_distinct_bounded_requests() {
+    use desktop_notes::{Action as N, Notes};
+    let mut editor = terminal_line::DeskEditor::new();
+    assert_eq!(desk_enter(&mut editor, b"notes"), Action::Notes);
+    let mut form = Notes::new();
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.key(b'n'), N::Paint);
+    for &k in b"daily" { assert_eq!(form.key(k), N::Paint); }
+    assert_eq!(form.key(b'\n'), N::Paint); // Moves to the body; no I/O.
+    for &k in b"hello" { assert_eq!(form.key(k), N::Paint); }
+    let N::Submit(cmd @ terminal_fs::Command::CreateNote { len: 5, .. }) = form.key(b'\n') else {
+        panic!("Save must create a new note without overwrite");
+    };
+    let mut wire = [0; terminal_fs::WIRE_BYTES];
+    assert_eq!(terminal_fs::encode(cmd, &mut wire), Some(wire.len()));
+    assert_eq!(terminal_fs::decode(&wire), Some(cmd));
+    assert_eq!(form.key(b'\n'), N::Paint); // Pending is not a second dispatch.
+    form.reply(b"E");
+    assert_eq!(form.fields()[1], b"hello");
+    assert_eq!(form.fields()[3], b"NOT SAVED DRAFT KEPT");
+    assert_eq!(form.key(b'\n'), N::Submit(cmd)); // Only an explicit new submission.
+    form.reply(b"O");
+    assert_eq!(form.fields()[3], b"SAVED");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.key(b'o'), N::Paint);
+    for &k in b"daily" { assert_eq!(form.key(k), N::Paint); }
+    assert!(matches!(form.key(b'\n'), N::Submit(terminal_fs::Command::Read(_))));
+    form.reply(b"Dhello");
+    assert_eq!(form.fields()[1], b"hello");
+    assert_eq!(form.key(b'!'), N::Paint);
+    assert!(matches!(form.key(b'\n'), N::Submit(terminal_fs::Command::Put { len: 6, .. })));
+}
+
+#[test]
+fn graphical_notes_never_truncate_names_or_save_across_input_loss() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    form.key(b'n');
+    for &k in b"first/second" { assert_eq!(form.key(k), N::Paint); }
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.fields()[0], b"NEW NOTE NAME");
+    assert_eq!(form.fields()[3], b"INVALID USE BACKSPACE");
+    form.key(8);
+    assert_eq!(form.key(b'\n'), N::Paint);
+    for _ in 0..21 { form.key(b'a'); }
+    assert_eq!(form.key(b'\n'), N::Paint); // Never save the first 20 silently.
+    assert_eq!(form.fields()[3], b"MAX 20 USE BACKSPACE");
+    assert_eq!(form.key(0), N::Paint);
+    assert_eq!(form.fields()[0], b"NOTES PAUSED");
+    assert_eq!(form.fields()[1], b"DRAFT DISCARDED");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.fields()[0], b"HOME CANVAS NOTES");
+    assert_eq!(form.key(b'\t'), N::Close);
+}
+
+#[test]
+fn graphical_notes_create_wire_distinguishes_create_from_replace_and_rejects_long_names() {
+    let name = terminal_fs::Name::parse(b"12345678901234").unwrap();
+    let mut out = [0; 64];
+    let data = [b'x'; 20];
+    assert_eq!(terminal_fs::encode(terminal_fs::Command::CreateNote { name, bytes: data, len: 1 }, &mut out), None);
+    assert_eq!(terminal_fs::encode(terminal_fs::Command::Put { name, bytes: data, len: 1 }, &mut out), Some(64));
+    out[1] = 8; // Forged create does not inherit the Put path limit.
+    assert_eq!(terminal_fs::decode(&out), None);
+}

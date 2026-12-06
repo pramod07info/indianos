@@ -39,6 +39,7 @@ pub enum Command {
     Mkdir(Name),
     Move { from: Name, to: Name },
     Put { name: Name, bytes: [u8; MAX_DATA], len: u8 },
+    CreateNote { name: Name, bytes: [u8; MAX_DATA], len: u8 },
     Patch { name: Name, offset: u16, bytes: [u8; MAX_DATA], len: u8 },
 }
 
@@ -114,11 +115,13 @@ pub fn encode(command: Command, out: &mut [u8; WIRE_BYTES]) -> Option<usize> {
             out[5..7].copy_from_slice(&offset.to_le_bytes());
             (7, *name, None, data)
         },
-        Command::Put { name, bytes, len } => {
+        Command::Put { name, bytes, len } | Command::CreateNote { name, bytes, len } => {
             if *len == 0 || *len as usize > MAX_DATA { return None; }
             let data = &bytes[..*len as usize];
             if data.iter().any(|b| !(0x20..=0x7e).contains(b)) { return None; }
-            (6, *name, None, data)
+            let op = if matches!(command, Command::CreateNote { .. }) { 8 } else { 6 };
+            if op == 8 && name.as_bytes().len() > 13 { return None; }
+            (op, *name, None, data)
         },
     };
     out[0] = b'F'; out[1] = operation; out[2] = first.len;
@@ -157,7 +160,7 @@ pub fn decode(wire: &[u8]) -> Option<Command> {
         5 if n == 0 => Some(Command::Move {
             from: name, to: Name::parse(&wire[23..23 + b])?,
         }),
-        6 | 7 if b == 0 && n != 0 && wire[38..38 + n].iter()
+        6..=8 if b == 0 && n != 0 && (wire[1] != 8 || a <= 13) && wire[38..38 + n].iter()
             .all(|byte| (0x20..=0x7e).contains(byte)) =>
         {
             let mut bytes = [0; MAX_DATA];
@@ -166,6 +169,8 @@ pub fn decode(wire: &[u8]) -> Option<Command> {
                 let offset = u16::from_le_bytes([wire[5], wire[6]]);
                 if offset as usize + n > MAX_DATA { return None; }
                 Some(Command::Patch { name, offset, bytes, len: n as u8 })
+            } else if wire[1] == 8 {
+                Some(Command::CreateNote { name, bytes, len: n as u8 })
             } else { Some(Command::Put { name, bytes, len: n as u8 }) }
         },
         _ => None,
