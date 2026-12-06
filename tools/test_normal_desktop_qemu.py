@@ -730,7 +730,29 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
     if boot_index == 0:
         if NAMED_COMMIT.encode() in session.output[start:]:
             raise AssertionError("Accepting the draft name wrote a file before Save")
-        type_named_command(session, G1_DRAFT)
+        # Exercise the new editor through real keyboard events without
+        # replacing the separate physical-Enter storage acceptance below.
+        type_named_command(session, "viole")
+        acknowledged_key(session, "down")
+        verify_text_pixels(shot("workbench"), "terminal", "NOTES EDIT TOOLS", (0, -58))
+        for key in ("h", "i", "x", "tab"):
+            acknowledged_key(session, key)
+        verify_text_pixels(shot("workbench-insert"), "terminal", "xviole", (0, -38))
+        acknowledged_key(session, "u")
+        verify_text_pixels(shot("workbench-undo"), "terminal", "viole", (0, -38))
+        acknowledged_key(session, "y")
+        verify_text_pixels(shot("workbench-redo"), "terminal", "xviole", (0, -38))
+        acknowledged_key(session, "u")
+        acknowledged_key(session, "2")
+        verify_text_pixels(shot("workbench-cleanup"), "terminal", "UPPERCASE PREVIEW", (0, -58))
+        acknowledged_key(session, "tab")
+        acknowledged_key(session, "3")
+        verify_text_pixels(shot("workbench-counts"), "terminal", "USED 05 FREE 15", (0, -38))
+        acknowledged_key(session, "down")
+        verify_text_pixels(shot("workbench-composition"), "terminal", "LETTERS 05 DIGITS 00", (0, -38))
+        acknowledged_key(session, "tab")
+        for key in ("e", "i", "x", "tab", "ret"):
+            acknowledged_key(session, key)
         draft = shot("unsaved")
         verify_text_pixels(draft, "terminal", G1_DRAFT, (0, -38))
         verify_text_pixels(draft, "files-directory", "f:readme ")
