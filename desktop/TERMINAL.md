@@ -34,3 +34,17 @@ or `draft redo` for the last change. `draft check` checks normal Terminal
 syntax without dispatching. `draft load` restores the contents as unsent
 editor text; a separate Enter is needed to submit. `draft clear` clears the
 scratch text, and `help draft` is a quick reminder. Nothing is persisted.
+
+
+### Browse the command guide
+
+`help guide` shows the starting commands. Use `guide all` to browse the
+catalog, or `guide find TEXT` to find examples by syntax or description.
+The search ignores ASCII letter case. `guide count` reports matching
+entries, `guide next` and `guide back` move through them without wrapping,
+`guide show` repeats the selection, and `guide why` explains what it does.
+
+`guide load` stages only a read-only example in the unsent prompt. Use
+Enter separately to run it, or Tab to leave without executing. Mutating
+examples are reference only and cannot be staged. The guide never submits
+any command, does not modify read history, and resets with the session.
