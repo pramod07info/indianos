@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the opt-in PID4 About card with normal Files and Terminal in a guest."""
+"""Verify both opt-in PID4 Settings cards with normal Files and Terminal in a guest."""
 from __future__ import annotations
 
 import argparse
@@ -20,7 +20,7 @@ from test_normal_desktop_qemu import (
 )
 from test_r029_desktop_qemu import color_at
 
-HEAP_EVENT = rb"desktop PID4 Slint About +(open|closed|fallback) +heap=0x([0-9a-f]{4})"
+HEAP_EVENT = rb"desktop PID4 Slint (About|Shortcuts) +(open|closed|fallback) +heap=0x([0-9a-f]{4})"
 OPENS = 8
 
 
@@ -39,17 +39,51 @@ def verify_card(frame: tuple[int, int, bytes]) -> None:
             raise AssertionError(f"Slint card pixel at {x},{dy}: {list(actual)} != {list(rgb)}")
 
 
-def verify_samples(data: bytes) -> int:
+def verify_shortcuts_card(frame: tuple[int, int, bytes]) -> None:
+    verify_text_pixels(frame, "settings-title", "SHORTCUTS")
+    for name, label in (("tab", "TAB NEXT"), ("enter", "ENTER OPEN"), ("exit", "A EXIT")):
+        verify_text_pixels(frame, "help-shortcuts-key-" + name, label)
+    # Match the software renderer's channel truncation and RGB565 expansion.
+    for x, rgb in ((39, (197, 230, 236)), (147, (208, 228, 248)),
+                   (310, (242, 233, 207))):
+        packed = tuple(channel >> loss for channel, loss in zip(rgb, (3, 2, 3)))
+        expected = bytes((n << loss) | (n >> (8 - 2 * loss))
+                         for n, loss in zip(packed, (3, 2, 3)))
+        actual = color_at(frame, x, frame[1] - 251)
+        if actual != expected:
+            raise AssertionError(f"Slint Shortcuts chip at {x}: {list(actual)} != {list(expected)}")
+
+
+def verify_samples(data: bytes) -> dict[str, int]:
     samples = re.findall(HEAP_EVENT, data)
-    if [state for state, _ in samples] != [b"open", b"closed"] * OPENS:
-        raise AssertionError(f"expected {OPENS} genuine Slint entries/exits: {samples!r}")
-    measurements = {int(value, 16) for _, value in samples}
-    if len(measurements) != 1 or not 0 < min(measurements) < 32 * 1024:
-        raise AssertionError(f"Slint About retained bytes changed or exceeded the arena: {samples!r}")
-    return next(iter(measurements))
+    cycle = lambda card: [(card, b"open"), (card, b"closed")]
+    expected = (cycle(b"About") * OPENS + cycle(b"Shortcuts") * OPENS +
+                (cycle(b"About") + cycle(b"Shortcuts")) * 2)
+    if [(card, state) for card, state, _ in samples] != expected:
+        raise AssertionError(f"unexpected real card entries/exits or fallback: {samples!r}")
+    retained = {}
+    for name in (b"About", b"Shortcuts"):
+        measurements = {int(value, 16) for card, _, value in samples if card == name}
+        if len(measurements) != 1 or not 0 < min(measurements) < 32 * 1024:
+            raise AssertionError(f"{name!r} retained bytes changed or exceeded the arena: {samples!r}")
+        retained[name.decode()] = next(iter(measurements))
+    return retained
 
 
-def run(args: argparse.Namespace, disk: Path) -> int:
+def open_settings_card(session, tabs: int) -> int:
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    acknowledged_key(session, "g", "desktop Settings opened")
+    for _ in range(tabs):
+        acknowledged_key(session, "tab", FOCUS_MOVED)
+    return acknowledged_key(session, "ret", SELECTION)
+
+
+def close_card(session, name: str) -> None:
+    left = acknowledged_key(session, "a", "desktop Settings closed")
+    session.until(f"desktop PID4 Slint {name} closed", 15, since=left)
+
+
+def run(args: argparse.Namespace, disk: Path) -> dict[str, int]:
     folder = args.artifact_dir
     process, sock, session = spawn(args.qemu, args.iso, args.ovmf, disk, folder, "slint-about")
     try:
@@ -80,6 +114,31 @@ def run(args: argparse.Namespace, disk: Path) -> int:
             session.until("desktop PID4 Slint About closed", 15, since=left)
             # About's native return-focus rules let Enter reopen the same row.
         acknowledged_key(session, "a", "desktop Settings closed")
+        for attempt in range(OPENS - 1):
+            entered = open_settings_card(session, 3)
+            session.until("desktop PID4 Slint Shortcuts open", 15, since=entered)
+            if attempt == 0:
+                verify_shortcuts_card(picture(session, folder, "06-slint-shortcuts.ppm"))
+                for _ in range(2):
+                    acknowledged_key(session, "tab", FOCUS_MOVED)
+                left = acknowledged_key(session, "ret", SELECTION)
+                session.until("desktop PID4 Slint Shortcuts closed", 15, since=left)
+                practice = picture(session, folder, "07-native-input-practice.ppm")
+                verify_text_pixels(practice, "settings-title", "INPUT PRACTICE")
+                acknowledged_key(session, "up", FOCUS_MOVED)
+                returned = acknowledged_key(session, "ret", SELECTION)
+                session.until("desktop PID4 Slint Shortcuts open", 15, since=returned)
+                verify_shortcuts_card(picture(session, folder, "08-slint-shortcuts-returned.ppm"))
+            close_card(session, "Shortcuts")
+        for index in range(2):
+            entered = open_settings_card(session, 6)
+            session.until("desktop PID4 Slint About open", 15, since=entered)
+            verify_card(picture(session, folder, f"09-switch-{index}-about.ppm"))
+            close_card(session, "About")
+            entered = open_settings_card(session, 3)
+            session.until("desktop PID4 Slint Shortcuts open", 15, since=entered)
+            verify_shortcuts_card(picture(session, folder, f"10-switch-{index}-shortcuts.ppm"))
+            close_card(session, "Shortcuts")
         acknowledged_key(session, "a", "R031.1 application launcher OPEN")
         acknowledged_key(session, "g", "desktop Settings opened")
         acknowledged_key(session, "tab", FOCUS_MOVED)
@@ -97,6 +156,13 @@ def run(args: argparse.Namespace, disk: Path) -> int:
         verify_text_pixels(fallback, "settings-about-contrast-title", "ABOUT INDIANOS")
         if color_at(fallback, 324, fallback[1] - 250) != bytes((10, 12, 18)):
             raise AssertionError("High Contrast did not retain the native About body")
+        acknowledged_key(session, "a", "desktop Settings closed")
+        open_settings_card(session, 3)
+        fallback = picture(session, folder, "11-native-shortcuts-high-contrast.ppm")
+        verify_text_pixels(fallback, "settings-about-contrast-title", "SHORTCUTS")
+        verify_text_pixels(fallback, "settings-shortcuts-contrast-hint", "A CLOSES THIS PANEL")
+        if color_at(fallback, 324, fallback[1] - 251) != bytes((10, 12, 18)):
+            raise AssertionError("High Contrast did not retain the native Shortcuts body")
         acknowledged_key(session, "a", "desktop Settings closed")
         acknowledged_key(session, "a", "R031.1 application launcher OPEN")
         acknowledged_key(session, "g", "desktop Settings opened")
@@ -143,7 +209,9 @@ def main() -> None:
                  if item.name.endswith((".ppm", ".log"))}
     (args.artifact_dir / "receipt.json").write_text(json.dumps({
         "revision": args.revision, "viewport": args.viewport, "iso_sha256": sha256(args.iso),
-        "disk_sha256": golden, "open_close_cycles": OPENS, "retained_heap_bytes": used,
+        "disk_sha256": golden,  "open_close_cycles": OPENS, "retained_heap_bytes": used["About"],
+        "shortcuts_open_close_cycles": OPENS, "card_round_trips": 2,
+        "shortcuts_retained_heap_bytes": used["Shortcuts"],
         "evidence_sha256": artifacts,
     }, indent=2) + "\n")
 

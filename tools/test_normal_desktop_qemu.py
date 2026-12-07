@@ -181,6 +181,11 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
     elif field == "settings-accessibility-contrast-title":
         # Width of the actual title, excluding the white ADVANCED action.
         x, y, count = 36, height - 281, 156
+    elif field == "settings-shortcuts-contrast-hint":
+        x, y, count = 42, height - 249, 240
+    elif field.startswith("help-shortcuts-key-"):
+        x, count = {"tab": (37, 96), "enter": (133, 120), "exit": (258, 72)}[field.rsplit("-", 1)[1]]
+        y = height - 249
     elif field.startswith("help-tour-"):
         offset = {"help-tour-title": 250, "help-tour-detail": 212,
                   "help-tour-progress": 64}[field]
@@ -233,7 +238,8 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     width, _, pixels = image
     white_ink = field in ("terminal", "dock-apps", "dock-terminal", "appearance-light", "appearance-dark",
                           "appearance-pearl", "appearance-aurora", "appearance-prism", "appearance-workgrid",
-                          "settings-accessibility-contrast-title", "settings-about-contrast-title")
+                          "settings-accessibility-contrast-title", "settings-about-contrast-title",
+                          "settings-shortcuts-contrast-hint")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
     if field.startswith(("help-", "palette-refine-")) or field in (
             "launcher-title", "appearance-title", "appearance-session", "desktop-active-app",
