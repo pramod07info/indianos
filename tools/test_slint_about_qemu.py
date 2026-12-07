@@ -108,7 +108,7 @@ def run(args: argparse.Namespace, disk: Path) -> int:
         acknowledged_key(session, "a", "desktop Settings closed")
         after = picture(session, folder, "05-native-desktop-restored.ppm")
         verify_text_pixels(after, "desktop-active-app", "TERMINAL ACTIVE")
-        verify_text_pixels(after, "files-note", "HELLO INDIANOS", require_clear_files_canvas=True)
+        # At 640×480, the focused Terminal overlaps the right edge of the Files\n        # text field. Bring Files to front before demanding an unobstructed row.\n        acknowledged_key(session, "1", "R031.1 user switched to Files app")\n        files = picture(session, folder, "06-native-files-restored.ppm")\n        verify_text_pixels(files, "desktop-active-app", "FILES ACTIVE")\n        verify_text_pixels(files, "files-note", "HELLO INDIANOS", require_clear_files_canvas=True)
         verify_read_only_input(session, since)
         used = verify_samples(bytes(session.output))
         shutdown = end_session_with_confirmation(session)
