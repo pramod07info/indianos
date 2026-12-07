@@ -72,7 +72,7 @@ jobs:
           make image BUILD=build/about-image EDITION=desktop DESKTOP_SESSION=1 RUST_CORE=1 \
             DESKTOP_SLINT_ABOUT=1 BOOT_CONFIG="$config" \
             DESKTOP_VOLUME_CONFIG="$PWD/build/about-fixture/volume.bin"
-      - name: Verify real pixels, keyboard routing and bounded heap across eight opens
+      - name: Verify both Settings cards, real keyboard routing and bounded heap across repeats and switches
         run: |
           set -euo pipefail
           ovmf=""

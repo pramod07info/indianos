@@ -1,4 +1,4 @@
-//! Ring-3 PID4-only About card. No IPC, new window, or kernel authority.
+//! Ring-3 PID4-only Settings cards. No IPC, new window, or kernel authority.
 use alloc::{boxed::Box, rc::Rc};
 use core::{alloc::{GlobalAlloc, Layout}, cell::UnsafeCell, ptr::NonNull, time::Duration};
 use slint::{
@@ -9,7 +9,16 @@ use slint::{
 slint::include_modules!();
 
 pub const WIDTH: usize = 300;
-pub const HEIGHT: usize = 73;
+const HEIGHT: usize = 73;
+pub const SHORTCUTS_HEIGHT: usize = 24;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Card { About, Shortcuts }
+impl Card { fn index(self) -> usize { match self { Self::About=>0, Self::Shortcuts=>1 } } }
+
+#[derive(Clone, Copy)]
+pub enum State { Open, Closed, Fallback }
+pub type Event = (Card, State, usize);
 const HEAP_BYTES: usize = 32 * 1024;
 
 #[repr(align(4096))]
@@ -35,8 +44,8 @@ static ALLOC: Allocator = Allocator {
     heap: UnsafeCell::new(linked_list_allocator::Heap::empty()),
 };
 
-struct AboutPlatform(Rc<MinimalSoftwareWindow>);
-impl Platform for AboutPlatform {
+struct SettingsPlatform(Rc<MinimalSoftwareWindow>);
+impl Platform for SettingsPlatform {
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
         Ok(self.0.clone())
     }
@@ -47,7 +56,8 @@ impl Platform for AboutPlatform {
 const MAX_DISTINCT_ROWS: usize = 12;
 struct CardPixels {
     rows: [[Rgb565Pixel; WIDTH]; MAX_DISTINCT_ROWS],
-    row_slot: [u8; HEIGHT],
+    row_slot: [[u8; HEIGHT]; 2],
+    kind: Card,
     distinct: usize,
     next: usize,
     valid: bool,
@@ -77,65 +87,95 @@ impl LineBufferProvider for &mut CardPixels {
                 return;
             }
         };
-        self.row_slot[y] = slot as u8;
+        self.row_slot[self.kind.index()][y] = slot as u8;
         self.next += 1;
     }
 }
 
 struct Cache {
     initialized: bool,
-    ready: bool,
-    visible: bool,
+    ready: [bool; 2],
+    requested: Option<Card>,
+    visible: Option<Card>,
     pixels: CardPixels,
 }
 static mut CARD: Cache = Cache {
-    initialized: false, ready: false, visible: false,
+    initialized: false, ready: [false; 2], requested: None, visible: None,
     pixels: CardPixels {
         rows: [[Rgb565Pixel(0); WIDTH]; MAX_DISTINCT_ROWS],
-        row_slot: [0; HEIGHT],
+        row_slot: [[0; HEIGHT]; 2],
+        kind: Card::About,
         distinct: 0,
         next: 0,
         valid: true,
     },
 };
 
-fn render_card(pixels: &mut CardPixels) -> Option<bool> {
+fn initialize_cards(cache: &mut Cache) -> Option<()> {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(AboutPlatform(window.clone()))).ok()?;
+    slint::platform::set_platform(Box::new(SettingsPlatform(window.clone()))).ok()?;
     window.set_size(PhysicalSize::new(WIDTH as u32, HEIGHT as u32));
-    let screen = AboutIdentity::new().ok()?;
+    let screen = SettingsCard::new().ok()?;
     screen.show().ok()?;
-    window.draw_if_needed(|renderer| { renderer.render_by_line(&mut *pixels); });
-    screen.hide().ok()?;
-    Some(pixels.valid && pixels.next == HEIGHT)
-}
 
-/// Prepare once on demand, then reuse identical pixels on subsequent opens.
-/// Returns an entry/exit heap sample for the QEMU oracle, not per redraw.
-pub fn prepare(visible: bool) -> Option<(&'static [u8], usize)> {
-    // Only the compositor calls this, between row passes, without re-entry.
-    let card = unsafe { &mut *core::ptr::addr_of_mut!(CARD) };
-    if visible && !card.initialized {
-        card.initialized = true;
-        unsafe { (&mut *ALLOC.heap.get()).init(ALLOC.arena.0.get().cast(), HEAP_BYTES) };
-        card.ready = matches!(render_card(&mut card.pixels), Some(true));
-        if !card.ready { return Some((b"fallback", 0)); }
+    // Render each design exactly once. The two row maps share the same
+    // deduplicated table, so opening or switching never calls into Slint.
+    let pixels = &mut cache.pixels;
+    let mut ready = [false; 2];
+    for kind in [Card::About, Card::Shortcuts] {
+        let before = pixels.distinct;
+        pixels.kind = kind;
+        pixels.next = 0;
+        pixels.valid = true;
+        screen.set_shortcuts(kind == Card::Shortcuts);
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render_by_line(&mut *pixels); });
+        if pixels.valid && pixels.next == HEIGHT {
+            ready[kind.index()] = true;
+        } else {
+            // The other card may still use any rows populated before this pass.
+            pixels.distinct = before;
+        }
     }
-    let visible = visible && card.ready;
-    if visible == card.visible { return None; }
-    card.visible = visible;
-    let used = unsafe { &*ALLOC.heap.get() }.used();
-    Some((if visible { b"open" } else { b"closed" }, used))
+    screen.hide().ok()?;
+    cache.ready = ready;
+    Some(())
 }
 
-pub fn draw_row(y: usize, target: &mut [u32], color: impl Fn(u32, u32, u32) -> u32) {
+fn retained() -> usize {
+    unsafe { &*ALLOC.heap.get() }.used()
+}
+
+/// Share one adapter, reclaiming arena, and scanline cache across both cards.
+/// Subsequent card visits only select a pre-rendered row map.
+pub fn prepare(request: Option<Card>) -> [Option<Event>; 2] {
+    // Only the compositor calls this, between row passes, without re-entry.
+    let cache = unsafe { &mut *core::ptr::addr_of_mut!(CARD) };
+    if request == cache.requested { return [None, None]; }
+    cache.requested = request;
+    let closed = cache.visible.take().map(|kind| (kind, State::Closed, retained()));
+    let Some(kind) = request else { return [closed, None]; };
+    if !cache.initialized {
+        cache.initialized = true;
+        unsafe { (&mut *ALLOC.heap.get()).init(ALLOC.arena.0.get().cast(), HEAP_BYTES) };
+        let _ = initialize_cards(cache);
+    }
+    if !cache.ready[kind.index()] {
+        return [closed, Some((kind, State::Fallback, retained()))];
+    }
+    cache.visible = Some(kind);
+    [closed, Some((kind, State::Open, retained()))]
+}
+
+pub fn draw_row(kind: Card, y: usize, target: &mut [u32], color: impl Fn(u32, u32, u32) -> u32) -> bool {
     // Render never mutates the cache while a row is being read.
     let card = unsafe { &*core::ptr::addr_of!(CARD) };
-    if !card.visible || y >= HEIGHT || target.len() != WIDTH { return; }
-    for (dst, &Rgb565Pixel(rgb)) in target.iter_mut().zip(&card.pixels.rows[usize::from(card.pixels.row_slot[y])]) {
+    if card.visible != Some(kind) || y >= HEIGHT || target.len() != WIDTH { return false; }
+    for (dst, &Rgb565Pixel(rgb)) in target.iter_mut().zip(&card.pixels.rows[usize::from(card.pixels.row_slot[kind.index()][y])]) {
         let r = u32::from(rgb >> 11);
         let g = u32::from((rgb >> 5) & 63);
         let b = u32::from(rgb & 31);
         *dst = color((r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2));
     }
+    true
 }

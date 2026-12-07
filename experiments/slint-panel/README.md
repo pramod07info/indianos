@@ -75,7 +75,7 @@ subsequent interval. The dedicated QEMU harness requires two completions
 separated from their trigger by at least 250 delivered guest ticks, a canceled
 interval, all PID4 pixel states, and verified shutdown clock quiescence.
 
-## Separate PID4 Settings → About pilot
+## Separate PID4 Settings pilot
 
 Use `DESKTOP_SLINT_ABOUT=1` with an explicitly selected desktop image instead
 of `DESKTOP_SLINT_PROBE`. This builds an alternate **PID4** executable from the
@@ -87,11 +87,19 @@ The default desktop and other palettes or accessibility overrides always use
 the native About. If Slint's setup or initial drawing returns an error, the
 native card still renders; this is not recovery from a crashed process.
 
-The pilot caches the software-rendered scanlines in a bounded row table for subsequent visits. The
+Settings → Shortcuts adds a Slint key-hint strip for Tab, Enter and closing
+the panel. The existing topic buttons, practice page, Back and focus rules
+remain native. Nondefault styles, palettes and accessibility settings retain
+the native Shortcuts hint.
+
+The same adapter and bounded row table render both cards on first use. Their
+row maps share deduplicated scanlines, so reopening or switching cards is
+allocation-free. The
 existing compositor alone presents the full frame. No additional process,
 syscall, GPU, font, or app permission is required. The compositor uses a
 32 KiB reclaiming Slint heap and the stock 128-page image+stack limit. The
 dedicated workflow verifies both viewports, physical keyboard entry/exit,
-repeated heap occupancy, exact card colors and native labels, stock Files and
+repeated heap occupancy on both cards and after switching, exact card colors
+and native labels, native Input Practice and High Contrast, stock Files and
 Terminal, and unchanged storage. The tested scope is QEMU; this flag does not
 make Slint a production toolkit or license its distribution.

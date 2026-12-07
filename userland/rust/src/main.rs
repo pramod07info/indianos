@@ -1774,7 +1774,7 @@ fn frame_metrics(cycles:u64,calls:u64,pixels:u64){
 fn present_desktop_frame(manager:&desktop_window::Manager,epoch:u64,sequence:u64,masks:[u32;3])->bool{
     use compositor_pixels::{Request,HEADER_BYTES,OPAQUE};
     #[cfg(feature="slint-about")]
-    let about_event = slint_about::prepare(manager.slint_about_visible());
+    let settings_events = slint_about::prepare(manager.slint_settings_card());
     let (width,height)=manager.dimensions();
     let Some(started)=frame_clock()else{return false;};
     let mut calls=1u64;
@@ -1829,10 +1829,18 @@ fn present_desktop_frame(manager:&desktop_window::Manager,epoch:u64,sequence:u64
             calls+=1;let Some(finished)=frame_clock()else{return false;};
             frame_metrics(finished.wrapping_sub(started),calls,u64::from(width)*u64::from(height));
             #[cfg(feature="slint-about")]
-            if let Some((state, used)) = about_event {
-                let mut line = *b"desktop PID4 Slint About          heap=0x0000";
-                line[25..25+state.len()].copy_from_slice(state);
-                for i in 0..4 { line[41+i] = b"0123456789abcdef"[(used >> (12-i*4)) & 15]; }
+            for (card, state, used) in settings_events.into_iter().flatten() {
+                use slint_about::{Card,State};
+                let (mut line, offset) = match card {
+                    Card::About=>(*b"desktop PID4 Slint About              heap=0x0000",25),
+                    Card::Shortcuts=>(*b"desktop PID4 Slint Shortcuts          heap=0x0000",29),
+                };
+                let state: &[u8] = match state {
+                    State::Open=>b"open",State::Closed=>b"closed",State::Fallback=>b"fallback",
+                };
+                line[offset..offset+state.len()].copy_from_slice(state);
+                let end=line.len();
+                for i in 0..4 { line[end-4+i] = b"0123456789abcdef"[(used >> (12-i*4)) & 15]; }
                 write(&line);
             }
             write(b"desktop PID4 full frame published");return true;
