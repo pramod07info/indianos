@@ -477,6 +477,7 @@ impl Manager{
   match self.settings{
    Some(SettingsPage::About)=>Some(Card::About),
    Some(SettingsPage::Shortcuts)=>Some(Card::Shortcuts),
+   Some(SettingsPage::Display)=>Some(Card::Display),
    _=>None,
   }
  }
@@ -1504,13 +1505,24 @@ impl Manager{
       self.access_tools.preview(&mut r,321,h-bottom+25,color(16,19,28),white,accent);
      },
      Some(SettingsPage::Display)=>{
+      #[cfg(feature="slint-about")]
+      let decorated={
+       use crate::slint_about::{self,Card};
+       let offset=r.y-(h-254);
+       (0..slint_about::DISPLAY_HEIGHT as i32).contains(&offset) &&
+        self.slint_settings_card()==Some(Card::Display) &&
+        r.pixels.get_mut(33..33+slint_about::WIDTH)
+         .is_some_and(|target|slint_about::draw_row(Card::Display,offset as usize,target,color))
+      };
+      #[cfg(not(feature="slint-about"))]
+      let decorated=false;
       let (resolution,n)=resolution_label(self.frame.width,self.frame.height);
-      r.text(42,h-242,&resolution[..n],ink);
+      r.text(42,h-if decorated{245}else{242},&resolution[..n],ink);
       let theme:&[u8]=match self.theme{
        CrystalLight=>b"CRYSTAL LIGHT",CrystalDark=>b"CRYSTAL DARK",MinimalPearl=>b"MINIMAL PEARL",
        AuroraNature=>b"AURORA NATURE",PrismNight=>b"PRISM NIGHT",WorkgridFocus=>b"WORKGRID FOCUS",
       };
-      r.text(42,h-225,theme,ink);
+      r.text(42,h-if decorated{229}else{225},theme,ink);
      },
      Some(SettingsPage::Shortcuts)=>{
       #[cfg(feature="slint-about")]
