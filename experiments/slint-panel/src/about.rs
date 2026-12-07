@@ -11,10 +11,11 @@ slint::include_modules!();
 pub const WIDTH: usize = 300;
 const HEIGHT: usize = 73;
 pub const SHORTCUTS_HEIGHT: usize = 24;
+pub const DISPLAY_HEIGHT: usize = 39;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Card { About, Shortcuts }
-impl Card { fn index(self) -> usize { match self { Self::About=>0, Self::Shortcuts=>1 } } }
+pub enum Card { About, Shortcuts, Display }
+impl Card { fn index(self) -> usize { match self { Self::About=>0, Self::Shortcuts=>1, Self::Display=>2 } } }
 
 #[derive(Clone, Copy)]
 pub enum State { Open, Closed, Fallback }
@@ -23,14 +24,17 @@ const HEAP_BYTES: usize = 32 * 1024;
 
 #[repr(align(4096))]
 struct Arena(UnsafeCell<[u8; HEAP_BYTES]>);
-struct Allocator { arena: Arena, heap: UnsafeCell<linked_list_allocator::Heap> }
+struct Allocator { arena: Arena, heap: UnsafeCell<linked_list_allocator::Heap>, peak: UnsafeCell<usize> }
 // This opt-in PID4 binary and its allocator are single-threaded. Neither
 // interrupts nor any other process can call this guest's allocator.
 unsafe impl Sync for Allocator {}
 unsafe impl GlobalAlloc for Allocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        unsafe { &mut *self.heap.get() }.allocate_first_fit(layout)
-            .map_or(core::ptr::null_mut(), NonNull::as_ptr)
+        let heap = unsafe { &mut *self.heap.get() };
+        let Ok(ptr) = heap.allocate_first_fit(layout) else { return core::ptr::null_mut(); };
+        let peak = unsafe { &mut *self.peak.get() };
+        *peak = (*peak).max(heap.used());
+        ptr.as_ptr()
     }
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         if let Some(ptr) = NonNull::new(ptr) {
@@ -42,6 +46,7 @@ unsafe impl GlobalAlloc for Allocator {
 static ALLOC: Allocator = Allocator {
     arena: Arena(UnsafeCell::new([0; HEAP_BYTES])),
     heap: UnsafeCell::new(linked_list_allocator::Heap::empty()),
+    peak: UnsafeCell::new(0),
 };
 
 struct SettingsPlatform(Rc<MinimalSoftwareWindow>);
@@ -56,7 +61,7 @@ impl Platform for SettingsPlatform {
 const MAX_DISTINCT_ROWS: usize = 12;
 struct CardPixels {
     rows: [[Rgb565Pixel; WIDTH]; MAX_DISTINCT_ROWS],
-    row_slot: [[u8; HEIGHT]; 2],
+    row_slot: [[u8; HEIGHT]; 3],
     kind: Card,
     distinct: usize,
     next: usize,
@@ -94,16 +99,16 @@ impl LineBufferProvider for &mut CardPixels {
 
 struct Cache {
     initialized: bool,
-    ready: [bool; 2],
+    ready: [bool; 3],
     requested: Option<Card>,
     visible: Option<Card>,
     pixels: CardPixels,
 }
 static mut CARD: Cache = Cache {
-    initialized: false, ready: [false; 2], requested: None, visible: None,
+    initialized: false, ready: [false; 3], requested: None, visible: None,
     pixels: CardPixels {
         rows: [[Rgb565Pixel(0); WIDTH]; MAX_DISTINCT_ROWS],
-        row_slot: [[0; HEIGHT]; 2],
+        row_slot: [[0; HEIGHT]; 3],
         kind: Card::About,
         distinct: 0,
         next: 0,
@@ -118,16 +123,16 @@ fn initialize_cards(cache: &mut Cache) -> Option<()> {
     let screen = SettingsCard::new().ok()?;
     screen.show().ok()?;
 
-    // Render each design exactly once. The two row maps share the same
+    // Render each design exactly once. The row maps share the same
     // deduplicated table, so opening or switching never calls into Slint.
     let pixels = &mut cache.pixels;
-    let mut ready = [false; 2];
-    for kind in [Card::About, Card::Shortcuts] {
+    let mut ready = [false; 3];
+    for kind in [Card::About, Card::Shortcuts, Card::Display] {
         let before = pixels.distinct;
         pixels.kind = kind;
         pixels.next = 0;
         pixels.valid = true;
-        screen.set_shortcuts(kind == Card::Shortcuts);
+        screen.set_mode(kind.index() as i32);
         window.request_redraw();
         window.draw_if_needed(|renderer| { renderer.render_by_line(&mut *pixels); });
         if pixels.valid && pixels.next == HEIGHT {
@@ -142,11 +147,13 @@ fn initialize_cards(cache: &mut Cache) -> Option<()> {
     Some(())
 }
 
+pub fn peak() -> usize { unsafe { *ALLOC.peak.get() } }
+
 fn retained() -> usize {
     unsafe { &*ALLOC.heap.get() }.used()
 }
 
-/// Share one adapter, reclaiming arena, and scanline cache across both cards.
+/// Share one adapter, reclaiming arena, and scanline cache across all cards.
 /// Subsequent card visits only select a pre-rendered row map.
 pub fn prepare(request: Option<Card>) -> [Option<Event>; 2] {
     // Only the compositor calls this, between row passes, without re-entry.

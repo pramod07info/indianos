@@ -1,14 +1,16 @@
 // Opt-in shell cards; native PID4 still owns labels and navigation.
 export component SettingsCard inherits Window {
-    in property <bool> shortcuts: false;
+    in property <int> mode: 0;
     width: 300px;
     height: 73px;
-    background: shortcuts ? #e4f1f4 : #e8eeff;
+    background: mode == 2 ? #e9f5ed : (mode == 1 ? #e4f1f4 : #e8eeff);
 
-    if !shortcuts : Rectangle { x: 0px; y: 0px; width: 4px; height: 73px; background: #4a4898; }
-    if !shortcuts : Rectangle { x: 4px; y: 71px; width: 296px; height: 2px; background: #c8d5f7; }
+    if mode == 0 : Rectangle { x: 0px; y: 0px; width: 4px; height: 73px; background: #4a4898; }
+    if mode == 0 : Rectangle { x: 4px; y: 71px; width: 296px; height: 2px; background: #c8d5f7; }
 
-    if shortcuts : Rectangle { x: 1px; y: 2px; width: 102px; height: 20px; background: #c5e6ec; }
-    if shortcuts : Rectangle { x: 106px; y: 2px; width: 103px; height: 20px; background: #d0e4f8; }
-    if shortcuts : Rectangle { x: 212px; y: 2px; width: 87px; height: 20px; background: #f2e9cf; }
+    if mode == 1 : Rectangle { x: 1px; y: 2px; width: 102px; height: 20px; background: #c5e6ec; }
+    if mode == 1 : Rectangle { x: 106px; y: 2px; width: 103px; height: 20px; background: #d0e4f8; }
+    if mode == 1 : Rectangle { x: 212px; y: 2px; width: 87px; height: 20px; background: #f2e9cf; }
+    if mode == 2 : Rectangle { x: 0px; y: 0px; width: 5px; height: 39px; background: #367758; }
+    if mode == 2 : Rectangle { x: 5px; y: 20px; width: 295px; height: 19px; background: #d9eee1; }
 }
