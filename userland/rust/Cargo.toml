@@ -80,3 +80,7 @@ panic = "abort"
 lto = false
 codegen-units = 1
 overflow-checks = true
+
+[lints.rust]
+# Declared only by the separate opt-in compositor build, never a stock feature.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("slint-about"))'] }
