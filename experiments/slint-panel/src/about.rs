@@ -1,4 +1,4 @@
-//! Ring-3 PID4-only About card. No IPC, new window, or kernel authority.
+//! Ring-3 PID4-only Settings cards. No IPC, new window, or kernel authority.
 use alloc::{boxed::Box, rc::Rc};
 use core::{alloc::{GlobalAlloc, Layout}, cell::UnsafeCell, ptr::NonNull, time::Duration};
 use slint::{
@@ -9,7 +9,15 @@ use slint::{
 slint::include_modules!();
 
 pub const WIDTH: usize = 300;
-pub const HEIGHT: usize = 73;
+const HEIGHT: usize = 73;
+pub const SHORTCUTS_HEIGHT: usize = 24;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Card { About, Shortcuts }
+
+#[derive(Clone, Copy)]
+pub enum State { Open, Closed, Fallback }
+pub type Event = (Card, State, usize);
 const HEAP_BYTES: usize = 32 * 1024;
 
 #[repr(align(4096))]
@@ -35,8 +43,8 @@ static ALLOC: Allocator = Allocator {
     heap: UnsafeCell::new(linked_list_allocator::Heap::empty()),
 };
 
-struct AboutPlatform(Rc<MinimalSoftwareWindow>);
-impl Platform for AboutPlatform {
+struct SettingsPlatform(Rc<MinimalSoftwareWindow>);
+impl Platform for SettingsPlatform {
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
         Ok(self.0.clone())
     }
@@ -84,12 +92,14 @@ impl LineBufferProvider for &mut CardPixels {
 
 struct Cache {
     initialized: bool,
-    ready: bool,
-    visible: bool,
+    window: Option<Rc<MinimalSoftwareWindow>>,
+    rendered: Option<Card>,
+    requested: Option<Card>,
+    visible: Option<Card>,
     pixels: CardPixels,
 }
 static mut CARD: Cache = Cache {
-    initialized: false, ready: false, visible: false,
+    initialized: false, window: None, rendered: None, requested: None, visible: None,
     pixels: CardPixels {
         rows: [[Rgb565Pixel(0); WIDTH]; MAX_DISTINCT_ROWS],
         row_slot: [0; HEIGHT],
@@ -99,43 +109,61 @@ static mut CARD: Cache = Cache {
     },
 };
 
-fn render_card(pixels: &mut CardPixels) -> Option<bool> {
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(AboutPlatform(window.clone()))).ok()?;
-    window.set_size(PhysicalSize::new(WIDTH as u32, HEIGHT as u32));
-    let screen = AboutIdentity::new().ok()?;
+fn render_card(window: &MinimalSoftwareWindow, kind: Card, pixels: &mut CardPixels) -> Option<bool> {
+    let screen = SettingsCard::new().ok()?;
+    screen.set_shortcuts(kind == Card::Shortcuts);
     screen.show().ok()?;
+    pixels.distinct = 0;
+    pixels.next = 0;
+    pixels.valid = true;
+    window.request_redraw();
     window.draw_if_needed(|renderer| { renderer.render_by_line(&mut *pixels); });
     screen.hide().ok()?;
     Some(pixels.valid && pixels.next == HEIGHT)
 }
 
-/// Prepare once on demand, then reuse identical pixels on subsequent opens.
-/// Returns an entry/exit heap sample for the QEMU oracle, not per redraw.
-pub fn prepare(visible: bool) -> Option<(&'static [u8], usize)> {
-    // Only the compositor calls this, between row passes, without re-entry.
-    let card = unsafe { &mut *core::ptr::addr_of_mut!(CARD) };
-    if visible && !card.initialized {
-        card.initialized = true;
-        unsafe { (&mut *ALLOC.heap.get()).init(ALLOC.arena.0.get().cast(), HEAP_BYTES) };
-        card.ready = matches!(render_card(&mut card.pixels), Some(true));
-        if !card.ready { return Some((b"fallback", 0)); }
-    }
-    let visible = visible && card.ready;
-    if visible == card.visible { return None; }
-    card.visible = visible;
-    let used = unsafe { &*ALLOC.heap.get() }.used();
-    Some((if visible { b"open" } else { b"closed" }, used))
+fn retained() -> usize {
+    unsafe { &*ALLOC.heap.get() }.used()
 }
 
-pub fn draw_row(y: usize, target: &mut [u32], color: impl Fn(u32, u32, u32) -> u32) {
+/// Share one adapter, reclaiming arena, and scanline cache across both cards.
+/// Ordinary reopen is allocation-free; switching cards replaces the cache.
+pub fn prepare(request: Option<Card>) -> [Option<Event>; 2] {
+    // Only the compositor calls this, between row passes, without re-entry.
+    let cache = unsafe { &mut *core::ptr::addr_of_mut!(CARD) };
+    if request == cache.requested { return [None, None]; }
+    cache.requested = request;
+    let closed = cache.visible.take().map(|kind| (kind, State::Closed, retained()));
+    let Some(kind) = request else { return [closed, None]; };
+    if !cache.initialized {
+        cache.initialized = true;
+        unsafe { (&mut *ALLOC.heap.get()).init(ALLOC.arena.0.get().cast(), HEAP_BYTES) };
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        if slint::platform::set_platform(Box::new(SettingsPlatform(window.clone()))).is_ok() {
+            window.set_size(PhysicalSize::new(WIDTH as u32, HEIGHT as u32));
+            cache.window = Some(window);
+        }
+    }
+    if cache.rendered != Some(kind) {
+        cache.rendered = None;
+        let ready = cache.window.as_deref()
+            .is_some_and(|window| matches!(render_card(window, kind, &mut cache.pixels), Some(true)));
+        if !ready { return [closed, Some((kind, State::Fallback, retained()))]; }
+        cache.rendered = Some(kind);
+    }
+    cache.visible = Some(kind);
+    [closed, Some((kind, State::Open, retained()))]
+}
+
+pub fn draw_row(kind: Card, y: usize, target: &mut [u32], color: impl Fn(u32, u32, u32) -> u32) -> bool {
     // Render never mutates the cache while a row is being read.
     let card = unsafe { &*core::ptr::addr_of!(CARD) };
-    if !card.visible || y >= HEIGHT || target.len() != WIDTH { return; }
+    if card.visible != Some(kind) || y >= HEIGHT || target.len() != WIDTH { return false; }
     for (dst, &Rgb565Pixel(rgb)) in target.iter_mut().zip(&card.pixels.rows[usize::from(card.pixels.row_slot[y])]) {
         let r = u32::from(rgb >> 11);
         let g = u32::from((rgb >> 5) & 63);
         let b = u32::from(rgb & 31);
         *dst = color((r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2));
     }
+    true
 }

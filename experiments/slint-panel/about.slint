@@ -1,9 +1,14 @@
-// An opt-in shell-owned card; labels and navigation remain native.
-export component AboutIdentity inherits Window {
+// Opt-in shell cards; native PID4 still owns labels and navigation.
+export component SettingsCard inherits Window {
+    in property <bool> shortcuts: false;
     width: 300px;
     height: 73px;
-    background: #e8eeff;
+    background: shortcuts ? #e4f1f4 : #e8eeff;
 
-    Rectangle { x: 0px; y: 0px; width: 4px; height: 73px; background: #4a4898; }
-    Rectangle { x: 4px; y: 71px; width: 296px; height: 2px; background: #c8d5f7; }
+    if !shortcuts : Rectangle { x: 0px; y: 0px; width: 4px; height: 73px; background: #4a4898; }
+    if !shortcuts : Rectangle { x: 4px; y: 71px; width: 296px; height: 2px; background: #c8d5f7; }
+
+    if shortcuts : Rectangle { x: 1px; y: 2px; width: 97px; height: 20px; background: #c5e6ec; }
+    if shortcuts : Rectangle { x: 99px; y: 2px; width: 121px; height: 20px; background: #d0e4f8; }
+    if shortcuts : Rectangle { x: 222px; y: 2px; width: 77px; height: 20px; background: #f2e9cf; }
 }

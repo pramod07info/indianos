@@ -467,14 +467,20 @@ impl Manager{
  pub fn wire(&self)->[u8;64]{self.frame.wire()}
  pub fn front(&self)->u8{self.frame.front}
  pub fn launcher_open(&self)->bool{self.frame.launcher}
- /// Authenticated PID1/PID4 ACK mode; the host DesktopFrame still uses a bool.
  #[cfg(feature="slint-about")]
- pub fn slint_about_visible(&self)->bool{
-  self.frame.launcher && self.dock_quick.is_none() && self.switcher.is_none()
-    && !self.status_tray.is_open() && self.settings==Some(SettingsPage::About)
+ pub fn slint_settings_card(&self)->Option<crate::slint_about::Card>{
+  use crate::slint_about::Card;
+  if !(self.frame.launcher && self.dock_quick.is_none() && self.switcher.is_none()
+    && !self.status_tray.is_open() && self.appearance_entry_theme.is_none()
     && self.theme==CrystalLight && self.access==0 && self.access_tools.count()==0
-    && self.style==StyleSpec::default()
+    && self.style==StyleSpec::default()){return None;}
+  match self.settings{
+   Some(SettingsPage::About)=>Some(Card::About),
+   Some(SettingsPage::Shortcuts)=>Some(Card::Shortcuts),
+   _=>None,
+  }
  }
+ /// Authenticated PID1/PID4 ACK mode; the host DesktopFrame still uses a bool.
  pub fn launcher_mode(&self)->u8{
   if !self.frame.launcher{0}else if self.app_search.is_some(){2}
   else if let Some(session)=self.session{session.mode()}
@@ -1507,16 +1513,33 @@ impl Manager{
       r.text(42,h-225,theme,ink);
      },
      Some(SettingsPage::Shortcuts)=>{
-      r.text(42,h-249,b"A CLOSES THIS PANEL",ink);
+      #[cfg(feature="slint-about")]
+      let has_card={
+       use crate::slint_about::{self,Card};
+       let offset=r.y-(h-254);
+       self.slint_settings_card()==Some(Card::Shortcuts) &&
+        (0..slint_about::SHORTCUTS_HEIGHT as i32).contains(&offset) &&
+        r.pixels.get_mut(33..33+slint_about::WIDTH)
+         .is_some_and(|target|slint_about::draw_row(Card::Shortcuts,offset as usize,target,color))
+      };
+      #[cfg(not(feature="slint-about"))]
+      let has_card=false;
+      if has_card{
+       r.text(37,h-249,b"TAB NEXT",ink);
+       r.text(133,h-249,b"ENTER OPEN",ink);
+       r.text(258,h-249,b"A EXIT",ink);
+      }else{
+       r.text(42,h-249,b"A CLOSES THIS PANEL",ink);
+      }
      },
      Some(SettingsPage::About)=>{
       #[cfg(feature="slint-about")]
-      if self.slint_about_visible() {
+      if self.slint_settings_card()==Some(crate::slint_about::Card::About) {
        const LEFT:usize=33;
        let offset=r.y-(h-254);
        if offset>=0 {
         if let Some(target)=r.pixels.get_mut(LEFT..LEFT+crate::slint_about::WIDTH){
-         crate::slint_about::draw_row(offset as usize,target,color);
+         crate::slint_about::draw_row(crate::slint_about::Card::About,offset as usize,target,color);
         }
        }
       }
