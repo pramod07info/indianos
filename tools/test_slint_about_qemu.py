@@ -130,8 +130,9 @@ def run(args: argparse.Namespace, disk: Path) -> dict[str, int]:
         entered = open_settings_card(session, 2)
         session.until("desktop PID4 Slint Display open", 15, since=entered)
         verify_display(picture(session, folder, "12-slint-display-cold.ppm"))
-        for _ in range(4):
-            acknowledged_key(session, "tab", FOCUS_MOVED)
+        # Wrap to the last enabled option (Back). Tile Windows is disabled
+        # at the compact viewport, so a fixed forward count is not portable.
+        acknowledged_key(session, "up", FOCUS_MOVED)
         left = acknowledged_key(session, "ret", SELECTION)
         session.until("desktop PID4 Slint Display closed", 15, since=left)
         verify_text_pixels(picture(session, folder, "13-display-back-to-settings.ppm"),
