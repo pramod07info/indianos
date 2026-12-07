@@ -16,7 +16,7 @@ from test_home_canvas_alpha_qemu import (
 from test_m1_terminal_persistence_qemu import acknowledged_key
 from test_normal_desktop_qemu import (
     COMPOSITOR, READY, STOPPED, capture_boot_failure, close,
-    end_session_with_confirmation, spawn, verify_boot_stack, verify_text_pixels,
+    end_session_with_confirmation, move_pointer, spawn, verify_boot_stack, verify_text_pixels,
 )
 from test_r029_desktop_qemu import color_at
 
@@ -41,7 +41,7 @@ def verify_card(frame: tuple[int, int, bytes]) -> None:
 
 def verify_shortcuts_card(frame: tuple[int, int, bytes]) -> None:
     verify_text_pixels(frame, "settings-title", "SHORTCUTS")
-    for name, label in (("tab", "TAB NEXT"), ("enter", "ENTER OPEN"), ("exit", "A EXIT")):
+    for name, label in (("tab", "TAB NEXT"), ("enter", "ENTER GO"), ("exit", "A CLOSE")):
         verify_text_pixels(frame, "help-shortcuts-key-" + name, label)
     # Match the software renderer's channel truncation and RGB565 expansion.
     for x, rgb in ((39, (197, 230, 236)), (147, (208, 228, 248)),
@@ -61,13 +61,11 @@ def verify_samples(data: bytes) -> dict[str, int]:
                 (cycle(b"About") + cycle(b"Shortcuts")) * 2)
     if [(card, state) for card, state, _ in samples] != expected:
         raise AssertionError(f"unexpected real card entries/exits or fallback: {samples!r}")
-    retained = {}
-    for name in (b"About", b"Shortcuts"):
-        measurements = {int(value, 16) for card, _, value in samples if card == name}
-        if len(measurements) != 1 or not 0 < min(measurements) < 32 * 1024:
-            raise AssertionError(f"{name!r} retained bytes changed or exceeded the arena: {samples!r}")
-        retained[name.decode()] = next(iter(measurements))
-    return retained
+    measurements = {int(value, 16) for _, _, value in samples}
+    if len(measurements) != 1 or not 0 < min(measurements) < 32 * 1024:
+        raise AssertionError(f"Shared Slint heap changed or exceeded the arena: {samples!r}")
+    sample = next(iter(measurements))
+    return {"About": sample, "Shortcuts": sample}
 
 
 def open_settings_card(session, tabs: int) -> int:
@@ -96,6 +94,10 @@ def run(args: argparse.Namespace, disk: Path) -> dict[str, int]:
         if before[:2] != VIEWPORTS[args.viewport]:
             raise AssertionError(f"unexpected viewport {before[:2]}")
         verify_boot_windows(before)
+        # The real cursor starts in the middle of the screen. On compact
+        # desktops it would cover the rightmost hint, not a missing glyph.
+        width, height = before[:2]
+        move_pointer(session, (width // 2, height // 2), (width - 36, 52))
         verify_text_pixels(before, "files-note", "HELLO INDIANOS", require_clear_files_canvas=True)
         acknowledged_key(session, "2", "R031.1 user switched to Terminal app")
         since = acknowledged_key(session, "a", "R031.1 application launcher OPEN")

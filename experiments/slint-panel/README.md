@@ -92,8 +92,9 @@ the panel. The existing topic buttons, practice page, Back and focus rules
 remain native. Nondefault styles, palettes and accessibility settings retain
 the native Shortcuts hint.
 
-The same adapter and bounded row table render both cards. Reopening the last
-card reuses the cached scanlines; switching cards replaces them. The
+The same adapter and bounded row table render both cards on first use. Their
+row maps share deduplicated scanlines, so reopening or switching cards is
+allocation-free. The
 existing compositor alone presents the full frame. No additional process,
 syscall, GPU, font, or app permission is required. The compositor uses a
 32 KiB reclaiming Slint heap and the stock 128-page image+stack limit. The

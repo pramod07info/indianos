@@ -1525,9 +1525,9 @@ impl Manager{
       #[cfg(not(feature="slint-about"))]
       let has_card=false;
       if has_card{
-       r.text(37,h-249,b"TAB NEXT",ink);
-       r.text(133,h-249,b"ENTER OPEN",ink);
-       r.text(258,h-249,b"A EXIT",ink);
+       r.text(38,h-249,b"TAB NEXT",ink);
+       r.text(143,h-249,b"ENTER GO",ink);
+       r.text(247,h-249,b"A CLOSE",ink);
       }else{
        r.text(42,h-249,b"A CLOSES THIS PANEL",ink);
       }

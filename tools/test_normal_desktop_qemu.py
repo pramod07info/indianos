@@ -184,7 +184,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
     elif field == "settings-shortcuts-contrast-hint":
         x, y, count = 42, height - 249, 240
     elif field.startswith("help-shortcuts-key-"):
-        x, count = {"tab": (37, 96), "enter": (133, 120), "exit": (258, 72)}[field.rsplit("-", 1)[1]]
+        x, count = {"tab": (38, 96), "enter": (143, 96), "exit": (247, 84)}[field.rsplit("-", 1)[1]]
         y = height - 249
     elif field.startswith("help-tour-"):
         offset = {"help-tour-title": 250, "help-tour-detail": 212,
