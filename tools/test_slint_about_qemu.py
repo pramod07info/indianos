@@ -94,7 +94,7 @@ def run(args: argparse.Namespace, disk: Path) -> int:
             acknowledged_key(session, "tab", FOCUS_MOVED)
         acknowledged_key(session, "ret", SELECTION)
         fallback = picture(session, folder, "04-native-about-high-contrast.ppm")
-        verify_text_pixels(fallback, "settings-accessibility-contrast-title", "ABOUT INDIANOS")
+        verify_text_pixels(fallback, "settings-about-contrast-title", "ABOUT INDIANOS")
         if color_at(fallback, 324, fallback[1] - 250) != bytes((10, 12, 18)):
             raise AssertionError("High Contrast did not retain the native About body")
         acknowledged_key(session, "a", "desktop Settings closed")
