@@ -92,14 +92,22 @@ the panel. The existing topic buttons, practice page, Back and focus rules
 remain native. Nondefault styles, palettes and accessibility settings retain
 the native Shortcuts hint.
 
-The same adapter and bounded row table render both cards on first use. Their
+Display and Windows adds an opt-in Slint status card around the live resolution
+and theme. The text, tiling, centering, focus and Back remain native. The
+default image and nondefault accessibility settings still use native Display.
+
+The same adapter and bounded row table render all three cards on first use. Their
 row maps share deduplicated scanlines, so reopening or switching cards is
 allocation-free. The
 existing compositor alone presents the full frame. No additional process,
 syscall, GPU, font, or app permission is required. The compositor uses a
 32 KiB reclaiming Slint heap and the stock 128-page image+stack limit. The
 dedicated workflow verifies both viewports, physical keyboard entry/exit,
-repeated heap occupancy on both cards and after switching, exact card colors
+repeated heap occupancy on all three cards and after switching, exact card colors
 and native labels, native Input Practice and High Contrast, stock Files and
 Terminal, and unchanged storage. The tested scope is QEMU; this flag does not
 make Slint a production toolkit or license its distribution.
+
+The guest evidence records peak Slint arena usage and cold/warm Display frame
+cycle counts. Cold counts include preparation of all cards and composition,
+not input-to-screen latency or a hardware performance claim.
