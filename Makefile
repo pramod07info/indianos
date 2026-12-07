@@ -137,6 +137,7 @@ RUST_MAIN ?= $(RUST_CORE)
 DESKTOP_SESSION ?= 0
 DESKTOP_SLINT_PROBE ?= 0
 DESKTOP_SLINT_TIMERS ?= 0
+DESKTOP_SLINT_ABOUT ?= 0
 # Explicit trusted initramfs selection, never an implicit disk/partition pick.
 DESKTOP_VOLUME_CONFIG ?=
 # A trusted Desktop selection opts the ordinary product build into Desktop.
@@ -203,6 +204,22 @@ endif
 ifeq ($(DESKTOP_SLINT_TIMERS),1)
 ifneq ($(DESKTOP_SLINT_PROBE),1)
 $(error DESKTOP_SLINT_TIMERS=1 requires DESKTOP_SLINT_PROBE=1)
+endif
+endif
+# This pilot changes only the PID4 compositor binary; keep normal Files and
+# Terminal, and prohibit mixing it with unrelated experimental fixtures.
+ifneq ($(words $(DESKTOP_SLINT_ABOUT)),1)
+$(error DESKTOP_SLINT_ABOUT must be 0 or 1)
+endif
+ifneq ($(filter-out 0 1,$(DESKTOP_SLINT_ABOUT)),)
+$(error DESKTOP_SLINT_ABOUT must be 0 or 1)
+endif
+ifeq ($(DESKTOP_SLINT_ABOUT),1)
+ifneq ($(DESKTOP_SESSION),1)
+$(error DESKTOP_SLINT_ABOUT=1 requires a desktop edition and explicit storage selection)
+endif
+ifneq ($(filter 1,$(DESKTOP_SLINT_PROBE) $(DESKTOP_FPU_ACCEPTANCE) $(DESKTOP_LOCK_ACCEPTANCE) $(DESKTOP_G7_ACCEPTANCE) $(DESKTOP_G6_WRITER_ACCEPTANCE) $(DESKTOP_G6_TWO_WRITERS)),)
+$(error DESKTOP_SLINT_ABOUT=1 conflicts with other Desktop fixtures)
 endif
 endif
 # The dedicated product target also retains its own output tree.
@@ -417,7 +434,7 @@ $(BOOT_PROFILE): force-boot-profile
 	    $(call profile_quote,objects=$(OBJECTS)) \
 	    $(call profile_quote,init=$(RUST_INIT_FEATURE)) \
 	    $(call profile_quote,files=$(RUST_WORKER_FEATURE)) \
-	    $(call profile_quote,slint-probe=$(DESKTOP_SLINT_PROBE) slint-timers=$(DESKTOP_SLINT_TIMERS)) \
+	    $(call profile_quote,slint-probe=$(DESKTOP_SLINT_PROBE) slint-timers=$(DESKTOP_SLINT_TIMERS) slint-about=$(DESKTOP_SLINT_ABOUT)) \
 	    $(call profile_quote,terminal=$(RUST_THIRD_FEATURE)) \
 	    $(call profile_quote,g6-writer-acceptance=$(DESKTOP_G6_WRITER_ACCEPTANCE) g6-two-writers=$(DESKTOP_G6_TWO_WRITERS)) \
 	    $(call profile_quote,cflags=$(CFLAGS)) \
@@ -967,6 +984,17 @@ $(THIRD_ELF): $(wildcard userland/rust/src/*.rs) userland/rust/Cargo.toml userla
 endif
 
 ifeq ($(DESKTOP_SESSION),1)
+ifeq ($(DESKTOP_SLINT_ABOUT),1)
+SLINT_ABOUT_DIR := experiments/slint-panel
+$(FOURTH_ELF): $(wildcard userland/rust/src/*.rs) $(wildcard $(SLINT_ABOUT_DIR)/src/*.rs) $(SLINT_ABOUT_DIR)/about.slint $(SLINT_ABOUT_DIR)/Cargo.toml $(SLINT_ABOUT_DIR)/Cargo.lock $(SLINT_ABOUT_DIR)/build.rs $(SLINT_ABOUT_DIR)/check_elf.py userland/demo/linker.ld Makefile
+	@mkdir -p $(@D)
+	CARGO_TARGET_DIR=$(BUILD)/rust-slint-about-target \
+	    RUSTFLAGS="$(RUST_APP_FLAGS) -C overflow-checks=yes" \
+	    cargo +1.96.0 build --manifest-path $(SLINT_ABOUT_DIR)/Cargo.toml \
+	    --target x86_64-unknown-none --release --locked --offline --features slint-about --bin indianos-slint-about
+	python3 $(SLINT_ABOUT_DIR)/check_elf.py $(BUILD)/rust-slint-about-target/x86_64-unknown-none/release/indianos-slint-about
+	cp $(BUILD)/rust-slint-about-target/x86_64-unknown-none/release/indianos-slint-about $@
+else
 $(FOURTH_ELF): $(wildcard userland/rust/src/*.rs) userland/rust/Cargo.toml userland/rust/Cargo.lock userland/demo/linker.ld Makefile
 	@mkdir -p $(@D)
 	CARGO_TARGET_DIR=$(BUILD)/rust-user-compositor-target \
@@ -977,6 +1005,7 @@ $(FOURTH_ELF): $(wildcard userland/rust/src/*.rs) userland/rust/Cargo.toml userl
 	cp $(BUILD)/rust-user-compositor-target/x86_64-unknown-none/release/indianos-user $@
 	@readelf -h $@ | grep -q 'Type:.*EXEC'
 endif
+endif
 
 ifeq ($(DESKTOP_SLINT_PROBE),1)
 SLINT_PROBE := experiments/slint-panel
@@ -986,7 +1015,7 @@ $(WORKER_ELF): $(wildcard $(SLINT_PROBE)/src/*.rs) $(SLINT_PROBE)/Cargo.toml $(S
 	CARGO_TARGET_DIR=$(BUILD)/rust-slint-panel-target \
 	    RUSTFLAGS="$(RUST_APP_FLAGS)" \
 	    $(SLINT_CARGO) build --manifest-path $(SLINT_PROBE)/Cargo.toml \
-	    --target x86_64-unknown-none --release --locked --offline $(if $(filter 1,$(DESKTOP_SLINT_TIMERS)),--features timed)
+	    --target x86_64-unknown-none --release --locked --offline --bin indianos-slint-panel $(if $(filter 1,$(DESKTOP_SLINT_TIMERS)),--features timed)
 	python3 $(SLINT_PROBE)/check_elf.py $(BUILD)/rust-slint-panel-target/x86_64-unknown-none/release/indianos-slint-panel
 	cp $(BUILD)/rust-slint-panel-target/x86_64-unknown-none/release/indianos-slint-panel $@
 else

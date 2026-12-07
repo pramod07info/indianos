@@ -74,3 +74,24 @@ callback and one atomic redraw, and a canceled callback cannot affect a
 subsequent interval. The dedicated QEMU harness requires two completions
 separated from their trigger by at least 250 delivered guest ticks, a canceled
 interval, all PID4 pixel states, and verified shutdown clock quiescence.
+
+## Separate PID4 Settings → About pilot
+
+Use `DESKTOP_SLINT_ABOUT=1` with an explicitly selected desktop image instead
+of `DESKTOP_SLINT_PROBE`. This builds an alternate **PID4** executable from the
+existing native compositor source. Unlike the PID2 lab, it retains the real
+Files and Terminal binaries. The first About visit on the unmodified Crystal
+Light theme uses the Slint software renderer for the identity card; native
+text, live resolution, input, focus, Back, Release Scope and Help are retained.
+The default desktop and other palettes or accessibility overrides always use
+the native About. If Slint's setup or initial drawing returns an error, the
+native card still renders; this is not recovery from a crashed process.
+
+The pilot caches the software-rendered scanlines in a bounded row table for subsequent visits. The
+existing compositor alone presents the full frame. No additional process,
+syscall, GPU, font, or app permission is required. The compositor uses a
+32 KiB reclaiming Slint heap and the stock 128-page image+stack limit. The
+dedicated workflow verifies both viewports, physical keyboard entry/exit,
+repeated heap occupancy, exact card colors and native labels, stock Files and
+Terminal, and unchanged storage. The tested scope is QEMU; this flag does not
+make Slint a production toolkit or license its distribution.

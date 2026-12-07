@@ -13,6 +13,8 @@ linked_list_allocator = { version = "=0.10.5", default-features = false }
 
 [features]
 timed = []
+slint-about = ["desktop-compositor"]
+desktop-compositor = []
 
 [build-dependencies]
 slint-build = "=1.19.1"
@@ -22,3 +24,12 @@ opt-level = "z"
 panic = "abort"
 lto = "fat"
 codegen-units = 1
+
+[[bin]]
+name = "indianos-slint-about"
+path = "../../userland/rust/src/main.rs"
+required-features = ["slint-about"]
+
+# The opt-in binary shares native userland source with a separate manifest.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values(any()))'] }

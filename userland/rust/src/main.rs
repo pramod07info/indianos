@@ -7,6 +7,12 @@
 #![no_std]
 #![no_main]
 
+#[cfg(feature="slint-about")]
+extern crate alloc;
+#[cfg(feature="slint-about")]
+#[path="../../../experiments/slint-panel/src/about.rs"]
+mod slint_about;
+
 use core::arch::asm;
 use core::panic::PanicInfo;
 #[cfg(feature="test-fpu-context")]
@@ -1767,6 +1773,8 @@ fn frame_metrics(cycles:u64,calls:u64,pixels:u64){
 #[cfg(feature="desktop-compositor")]
 fn present_desktop_frame(manager:&desktop_window::Manager,epoch:u64,sequence:u64,masks:[u32;3])->bool{
     use compositor_pixels::{Request,HEADER_BYTES,OPAQUE};
+    #[cfg(feature="slint-about")]
+    let about_event = slint_about::prepare(manager.slint_about_visible());
     let (width,height)=manager.dimensions();
     let Some(started)=frame_clock()else{return false;};
     let mut calls=1u64;
@@ -1820,6 +1828,13 @@ fn present_desktop_frame(manager:&desktop_window::Manager,epoch:u64,sequence:u64
         if committed==0{
             calls+=1;let Some(finished)=frame_clock()else{return false;};
             frame_metrics(finished.wrapping_sub(started),calls,u64::from(width)*u64::from(height));
+            #[cfg(feature="slint-about")]
+            if let Some((state, used)) = about_event {
+                let mut line = *b"desktop PID4 Slint About          heap=0x0000";
+                line[25..25+state.len()].copy_from_slice(state);
+                for i in 0..4 { line[41+i] = b"0123456789abcdef"[(used >> (12-i*4)) & 15]; }
+                write(&line);
+            }
             write(b"desktop PID4 full frame published");return true;
         }
         calls+=1;let _=call(37,7,packet.as_mut_ptr() as u64);

@@ -468,6 +468,13 @@ impl Manager{
  pub fn front(&self)->u8{self.frame.front}
  pub fn launcher_open(&self)->bool{self.frame.launcher}
  /// Authenticated PID1/PID4 ACK mode; the host DesktopFrame still uses a bool.
+ #[cfg(feature="slint-about")]
+ pub fn slint_about_visible(&self)->bool{
+  self.frame.launcher && self.dock_quick.is_none() && self.switcher.is_none()
+    && !self.status_tray.is_open() && self.settings==Some(SettingsPage::About)
+    && self.theme==CrystalLight && self.access==0 && self.access_tools.count()==0
+    && self.style==StyleSpec::default()
+ }
  pub fn launcher_mode(&self)->u8{
   if !self.frame.launcher{0}else if self.app_search.is_some(){2}
   else if let Some(session)=self.session{session.mode()}
@@ -1502,7 +1509,19 @@ impl Manager{
      Some(SettingsPage::Shortcuts)=>{
       r.text(42,h-249,b"A CLOSES THIS PANEL",ink);
      },
-     Some(SettingsPage::About)=>about::draw_overview(&mut r,self.frame.width,self.frame.height,ink),
+     Some(SettingsPage::About)=>{
+      #[cfg(feature="slint-about")]
+      if self.slint_about_visible() {
+       const LEFT:usize=33;
+       let offset=r.y-(h-254);
+       if offset>=0 {
+        if let Some(target)=r.pixels.get_mut(LEFT..LEFT+crate::slint_about::WIDTH){
+         crate::slint_about::draw_row(offset as usize,target,color);
+        }
+       }
+      }
+      about::draw_overview(&mut r,self.frame.width,self.frame.height,ink);
+     },
      Some(SettingsPage::AboutScope)=>about::draw_scope(&mut r,self.frame.height,ink),
      Some(SettingsPage::AboutSupport)=>about::draw_support(&mut r,self.frame.height,ink),
      Some(SettingsPage::Guide(page))=>help::draw(&mut r,h,self,page,ink),
