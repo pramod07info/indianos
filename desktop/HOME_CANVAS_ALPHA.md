@@ -99,3 +99,16 @@ clipboard and cannot save or share a note.
 
 The live Notes QEMU journey selects an exact range, cuts and undoes it, copies
 and pastes at the cursor, then verifies undo before the separate save.
+
+## Notes: replace a draft match
+
+From Find in Draft results, use Up or Down to select a match, then press R.
+Type the replacement and press Enter to preview the full draft. Leave the
+replacement empty to remove the selected match. Tab backs out of the preview
+without editing; Enter applies only the displayed match. An edit exceeding the
+20-character limit stays in the replacement field; no part is applied. U and Y
+undo and redo the replacement in Edit Tools. The existing separate Notes save
+still controls whether a change is written to disk.
+
+The live QEMU journey cancels a preview, then previews, applies, and undoes
+a replacement through physical keyboard input before the separate Save.
