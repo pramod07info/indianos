@@ -87,3 +87,15 @@ browser is open. Applying a view uses the live directory listing and cannot
 open or modify files; an entry removed since saving is never recalled.
 The normal-desktop QEMU journey saves and applies both slots, then checks that
 clearing one leaves the other intact.
+
+## Notes: draft clipboard
+
+Inside Notes Edit Tools, press 6 to start a selection at the current cursor.
+Use Up or Down to extend it by a character, H or E to extend to an edge,
+Y to copy, X to cut, or Tab to cancel. V pastes in Edit Tools. Cut and paste
+are separately undoable and an over-limit paste leaves the draft unchanged.
+The clip is available only until you leave Edit Tools; it is not a system
+clipboard and cannot save or share a note.
+
+The live Notes QEMU journey selects an exact range, cuts and undoes it, copies
+and pastes at the cursor, then verifies undo before the separate save.

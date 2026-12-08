@@ -133,7 +133,7 @@ GLYPHS = {
     "6": (6,8,16,30,17,17,14), "7": (31,1,2,4,8,8,8),
     "8": (14,17,17,14,17,17,14), "9": (14,17,17,15,1,2,12),
     " ": (0,0,0,0,0,0,0), ":": (0,4,4,0,4,4,0),
-    ">": (16,8,4,2,4,8,16), "/": (1,1,2,4,8,16,16),
+    ">": (16,8,4,2,4,8,16), "/": (1,1,2,4,8,16,16), "-": (0,0,0,31,0,0,0),
 }
 
 
@@ -782,8 +782,29 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(shot("find-insert"), "terminal", "vxiole", (0, -38))
         acknowledged_key(session, "u")
         verify_text_pixels(shot("find-undo"), "terminal", "viole", (0, -38))
+        # Copy and cut are private to Edit Tools; paste is separately undoable.
+        type_named_command(session, "6")
+        acknowledged_key(session, "down")
+        acknowledged_key(session, "down")
+        selection = shot("clip-selection")
+        verify_text_pixels(selection, "terminal", "SELECT DRAFT RANGE", (0, -58))
+        verify_text_pixels(selection, "terminal", "io", (0, -38))
+        verify_text_pixels(selection, "terminal", "COL 02-03 LEN 02", (0, -19))
+        acknowledged_key(session, "x")
+        verify_text_pixels(shot("clip-cut"), "terminal", "vle", (0, -38))
+        acknowledged_key(session, "u")
+        type_named_command(session, "6")
+        acknowledged_key(session, "down")
+        acknowledged_key(session, "down")
+        acknowledged_key(session, "y")
+        acknowledged_key(session, "v")
+        pasted = shot("clip-pasted")
+        verify_text_pixels(pasted, "terminal", "vioiole", (0, -38))
+        verify_text_pixels(pasted, "terminal", "PASTED INTO DRAFT")
+        acknowledged_key(session, "u")
+        verify_text_pixels(shot("clip-undo"), "terminal", "viole", (0, -38))
         if NAMED_COMMIT.encode() in session.output[find_started:]:
-            raise AssertionError("Find in Draft wrote a file or submitted the Notes editor")
+            raise AssertionError("Notes edit tools submitted storage before the separate Save")
         for key in ("e", "i", "x", "tab", "ret"):
             acknowledged_key(session, key)
         draft = shot("unsaved")
