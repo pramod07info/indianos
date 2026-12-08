@@ -787,3 +787,22 @@ fn discard_stays_in_the_edit_session_until_a_physical_tab_closes_it() {
         assert_eq!(Exchange::new(key, false).observe(reply), Ok(expected));
     }
 }
+
+#[test]
+fn finding_text_never_dispatches_storage_and_moves_the_actual_edit_cursor() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    for &key in b"ndaily\none two one" { assert_eq!(form.key(key), N::Paint); }
+    for &key in &[0x0e, b'5', b'o', b'n', b'e', b'\n', 0x0e, b'\n'] {
+        assert_eq!(form.key(key), N::Paint);
+    }
+    assert_eq!(&form.fields()[2][..17], b"COL 09 USED 11/20");
+    assert_eq!(form.fields()[1], b"one two one");
+    for &key in b"iX\t\n" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[1], b"one two Xone");
+    let N::Submit(terminal_fs::Command::CreateNote { bytes, len, .. }) = form.key(b'\n') else {
+        panic!("only a separate Enter in the Notes form can save");
+    };
+    assert_eq!(&bytes[..usize::from(len)], b"one two Xone");
+}
+

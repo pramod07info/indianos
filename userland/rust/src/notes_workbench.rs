@@ -86,7 +86,7 @@ impl Transform {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Page { Edit, Insert, Cleanup, Counts, Composition, Clear, Keys(u8) }
+enum Page { Edit, Insert, Cleanup, Counts, Composition, Clear, Keys(u8), FindQuery, FindResults }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Result { Paint, Use, Cancel }
@@ -102,13 +102,16 @@ pub(super) struct Workbench {
     stats: [[u8; 22]; 3],
     indicator: [u8; 22],
     hint: &'static [u8],
+    find: Find,
 }
 
 const KEYS: &[(&[u8], &[u8], &[u8])] = &[
-    (b"EDIT KEYS 1 OF 4", b"UP LEFT DOWN RIGHT", b"H START E END"),
-    (b"EDIT KEYS 2 OF 4", b"P PREV W NEXT WORD", b"I INSERT TAB TO EDIT"),
-    (b"EDIT KEYS 3 OF 4", b"B BACKSPACE X DELETE", b"U UNDO Y REDO"),
-    (b"EDIT KEYS 4 OF 4", b"K CLEAR F RESET", b"ENTER USE Q CANCEL"),
+    (b"EDIT KEYS 1 OF 6", b"UP LEFT DOWN RIGHT", b"H START E END"),
+    (b"EDIT KEYS 2 OF 6", b"P PREV W NEXT WORD", b"I INSERT TAB TO EDIT"),
+    (b"EDIT KEYS 3 OF 6", b"B BACKSPACE X DELETE", b"U UNDO Y REDO"),
+    (b"EDIT KEYS 4 OF 6", b"K CLEAR F RESET", b"ENTER USE Q CANCEL"),
+    (b"EDIT KEYS 5 OF 6", b"2 CLEAN 3 INFO 5 FIND", b"UP DOWN SELECT MATCH"),
+    (b"EDIT KEYS 6 OF 6", b"C CASE E EDIT QUERY", b"ENTER JUMP TAB BACK"),
 ];
 
 fn pair<const N: usize>(label: &[u8; N], at: usize, n: usize) -> [u8; 22] {
@@ -123,11 +126,45 @@ fn decimal(line: &mut [u8], at: usize, n: usize) {
     line[at + 1] = b'0' + (n % 10) as u8;
 }
 
+/// Draft-only ASCII search. Offsets are recalculated from the current draft;
+/// no file data or permissions are accessed by this view.
+struct Find {
+    query: Text,
+    offsets: [u8; MAX_DATA],
+    count: usize,
+    selected: usize,
+    exact_case: bool,
+}
+
+impl Find {
+    const EMPTY: Self = Self { query: Text::EMPTY, offsets: [0; MAX_DATA],
+        count: 0, selected: 0, exact_case: false };
+
+    fn scan(&mut self, draft: &[u8]) {
+        let query = self.query.slice();
+        self.count = 0;
+        self.selected = 0;
+        if query.is_empty() { return; }
+        for (offset, candidate) in draft.windows(query.len()).enumerate() {
+            let matches = if self.exact_case { candidate == query }
+                else { candidate.eq_ignore_ascii_case(query) };
+            if matches {
+                self.offsets[self.count] = offset as u8;
+                self.count += 1;
+            }
+        }
+    }
+
+    fn offset(&self) -> Option<usize> {
+        (self.selected < self.count).then(|| self.offsets[self.selected] as usize)
+    }
+}
+
 impl Workbench {
     pub(super) const fn empty() -> Self {
         Self { page: Page::Edit, text: Text::EMPTY, entry: Text::EMPTY, undo: None,
             redo: None, transform: 0, preview: Text::EMPTY, stats: [[b' '; 22]; 3],
-            indicator: [b' '; 22], hint: b"I TYPE 2 CLEAN 3 INFO" }
+            indicator: [b' '; 22], hint: b"I TYPE 4 KEYS 5 FIND", find: Find::EMPTY }
     }
 
     pub(super) fn start(&mut self, bytes: &[u8]) {
@@ -147,6 +184,9 @@ impl Workbench {
                 b"UP DOWN PICK ENTER USE", self.hint],
             Page::Counts => [b"NOTE TEXT COUNTS", &self.stats[0], &self.stats[1], self.hint],
             Page::Composition => [b"NOTE COMPOSITION", &self.stats[0], &self.stats[1], &self.stats[2]],
+            Page::FindQuery => [b"FIND IN DRAFT", self.find.query.slice(),
+                b"SEARCH CURRENT DRAFT", self.hint],
+            Page::FindResults => [b"FIND RESULTS", self.text(), &self.stats[0], self.hint],
             Page::Clear => [b"CLEAR DRAFT TEXT", b"Y CLEARS TEXT", b"ENTER CANCELS", b"NO FILE IS CHANGED"],
             Page::Keys(i) => [KEYS[i as usize].0, KEYS[i as usize].1, KEYS[i as usize].2,
                 b"ARROWS PAGE TAB BACK"],
@@ -156,7 +196,16 @@ impl Workbench {
     fn update(&mut self) {
         self.indicator = pair(b"COL 00 USED 00/20", 4, self.text.cursor + 1);
         decimal(&mut self.indicator, 12, self.text.len);
-        if self.page == Page::Cleanup {
+        if self.page == Page::FindResults {
+            self.stats[0] = if let Some(i) = self.find.offset() {
+                let mut row = pair(b"00/00 COL 00 CI", 0, self.find.selected + 1);
+                decimal(&mut row, 3, self.find.count);
+                decimal(&mut row, 10, i + 1);
+                if self.find.exact_case { row[13..15].copy_from_slice(b"CS"); }
+                row
+            } else if self.find.exact_case { *b"NO EXACT CASE MATCH   " }
+            else { *b"NO MATCHES IN DRAFT   " };
+        } else if self.page == Page::Cleanup {
             self.preview = TRANSFORMS[self.transform].0.apply(self.text);
         } else if self.page == Page::Counts {
             let words = self.text.slice().split(|&byte| byte == b' ')
@@ -221,10 +270,66 @@ impl Workbench {
         self.hint = if self.apply(next) { b"TEXT REMOVED" } else { b"NOTHING TO DELETE" };
     }
 
+    fn end_find(&mut self, jumped: bool) {
+        self.find = Find::EMPTY;
+        self.page = Page::Edit;
+        self.hint = if jumped { b"CURSOR AT MATCH" } else { b"FIND CANCELED" };
+    }
+
+    fn scan_draft(&mut self) {
+        self.find.scan(self.text.slice());
+        self.page = Page::FindResults;
+        self.hint = b"C CASE E EDIT TAB BACK";
+    }
+
     pub(super) fn key(&mut self, raw: u8) -> Result {
         let key = raw.to_ascii_lowercase();
         let enter = matches!(key, b'\n' | b'\r');
         match self.page {
+            Page::FindQuery => match raw {
+                b'\t' => self.end_find(false),
+                8 | 127 => {
+                    self.find.query.remove(self.find.query.len.saturating_sub(1));
+                    self.hint = b"ENTER FIND TAB BACK";
+                }
+                32..=126 if self.find.query.len < MAX_DATA => {
+                    self.find.query.push(raw);
+                    self.hint = b"ENTER FIND TAB BACK";
+                }
+                32..=126 => self.hint = b"SEARCH LIMIT 20 CHARS",
+                _ if enter && self.find.query.len != 0 => {
+                    self.scan_draft();
+                    if self.find.count > 0 { self.hint = b"ARROWS ENTER JUMP"; }
+                }
+                _ if enter => self.hint = b"TYPE SEARCH TEXT FIRST",
+                _ => {}
+            },
+            Page::FindResults => match key {
+                b'\t' => self.end_find(false),
+                b'e' => {
+                    self.page = Page::FindQuery;
+                    self.hint = b"ENTER FIND TAB BACK";
+                }
+                b'c' => {
+                    self.find.exact_case = !self.find.exact_case;
+                    self.scan_draft();
+                    self.hint = if self.find.exact_case { b"CASE SENSITIVE ON" } else { b"CASE SENSITIVE OFF" };
+                }
+                0x10 | 0x0e if self.find.count > 0 => {
+                    let delta = if key == 0x10 { self.find.count - 1 } else { 1 };
+                    self.find.selected = (self.find.selected + delta) % self.find.count;
+                    self.hint = b"ARROWS ENTER JUMP";
+                }
+                _ if enter => {
+                    if let Some(offset) = self.find.offset() {
+                        self.text.cursor = offset;
+                        self.end_find(true);
+                    } else {
+                        self.hint = b"E EDIT TAB BACK";
+                    }
+                }
+                _ => {}
+            },
             Page::Insert => {
                 match raw {
                     b'\t' | b'\n' | b'\r' => { self.page = Page::Edit; self.hint = b"ENTER USE Q CANCEL"; }
@@ -256,7 +361,7 @@ impl Workbench {
             Page::Keys(i) => {
                 if enter || key == b'\t' {
                     self.page = Page::Edit;
-                    self.hint = b"I TYPE 2 CLEAN 3 INFO";
+                    self.hint = b"I TYPE 4 KEYS 5 FIND";
                 } else if key == 0x10 { self.page = Page::Keys(i.saturating_sub(1)); }
                 else if key == 0x0e { self.page = Page::Keys((i + 1).min(KEYS.len() as u8 - 1)); }
             }
@@ -287,6 +392,11 @@ impl Workbench {
                 b'2' => { self.page = Page::Cleanup; self.hint = b"TAB CANCELS PREVIEW"; }
                 b'3' => { self.page = Page::Counts; self.hint = b"ARROWS INFO TAB BACK"; }
                 b'4' => self.page = Page::Keys(0),
+                b'5' => {
+                    self.find = Find::EMPTY;
+                    self.page = Page::FindQuery;
+                    self.hint = b"ENTER FIND TAB BACK";
+                }
                 b'k' => self.page = Page::Clear,
                 b'f' => {
                     self.hint = if self.apply(self.entry) { b"ENTRY TEXT RESTORED" } else { b"DRAFT UNCHANGED" };
@@ -309,7 +419,7 @@ impl Workbench {
                 }
                 0x10 | 0x0e | b'h' | b'e' | b'p' | b'w' => {
                     self.cursor(key);
-                    self.hint = b"4 KEYS ENTER USE";
+                    self.hint = b"4 KEYS 5 FIND";
                 }
                 _ => {}
             },
@@ -327,6 +437,67 @@ mod tests {
         let mut bench = Workbench::empty();
         bench.start(text);
         bench
+    }
+
+    fn find(b: &mut Workbench, query: &[u8]) {
+        assert_eq!(b.key(b'5'), Result::Paint);
+        for &byte in query { assert_eq!(b.key(byte), Result::Paint); }
+        assert_eq!(b.key(b'\n'), Result::Paint);
+    }
+
+    #[test]
+    fn find_wraps_both_ways_and_enter_moves_only_the_cursor() {
+        let mut b = bench(b"one ONE stone");
+        find(&mut b, b"one");
+        assert_eq!(&b.fields()[2][..15], b"01/03 COL 01 CI");
+        b.key(0x10);
+        assert_eq!(&b.fields()[2][..15], b"03/03 COL 11 CI");
+        b.key(0x0e);
+        assert_eq!(b.find.offset(), Some(0));
+        b.key(0x0e);
+        assert_eq!(b.key(b'\r'), Result::Paint);
+        assert_eq!(b.text.cursor, 4);
+        assert_eq!(b.text(), b"one ONE stone");
+        assert!(b.undo.is_none() && b.redo.is_none());
+        assert!(b.find.query.slice().is_empty());
+    }
+
+    #[test]
+    fn find_case_toggle_and_query_edits_update_live_result_positions() {
+        let mut b = bench(b"aAaA");
+        find(&mut b, b"aa");
+        assert_eq!(b.find.count, 3); // overlapping matches
+        b.key(b'c');
+        assert_eq!(&b.fields()[2][..19], b"NO EXACT CASE MATCH");
+        b.key(b'e');
+        b.key(8);
+        b.key(8);
+        b.key(b'A');
+        b.key(b'\n');
+        assert_eq!(&b.fields()[2][..15], b"01/02 COL 02 CS");
+        assert_eq!(b.text.cursor, 4);
+        b.key(b'\t');
+        assert_eq!(b.text.cursor, 4);
+        assert_eq!(b.text(), b"aAaA");
+        find(&mut b, b"A");
+        assert_eq!(b.find.count, 4);
+    }
+
+    #[test]
+    fn empty_no_match_and_maximum_queries_never_apply_or_save() {
+        let mut b = bench(b"12345678901234567890");
+        find(&mut b, b"");
+        assert_eq!(b.fields()[3], b"TYPE SEARCH TEXT FIRST");
+        for &byte in b"12345678901234567890x" { b.key(byte); }
+        assert_eq!(b.fields()[3], b"SEARCH LIMIT 20 CHARS");
+        b.key(b'\r');
+        assert_eq!(b.find.offset(), Some(0));
+        b.key(b'\t');
+        find(&mut b, b"missing");
+        assert_eq!(&b.fields()[2][..19], b"NO MATCHES IN DRAFT");
+        assert_eq!(b.key(b'\n'), Result::Paint);
+        assert_eq!(b.text.cursor, 20);
+        assert_eq!(b.text(), b"12345678901234567890");
     }
 
     #[test]
