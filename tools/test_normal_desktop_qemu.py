@@ -803,6 +803,33 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(pasted, "terminal", "PASTED INTO DRAFT")
         acknowledged_key(session, "u")
         verify_text_pixels(shot("clip-undo"), "terminal", "viole", (0, -38))
+        # Replace just the selected match; preview and cancel must not edit or save.
+        type_named_command(session, "5")
+        type_named_command(session, "io")
+        for key in ("ret", "r"):
+            acknowledged_key(session, key)
+        type_named_command(session, "ea")
+        acknowledged_key(session, "ret")
+        preview = shot("replace-preview")
+        verify_text_pixels(preview, "terminal", "REPLACEMENT PREVIEW", (0, -58))
+        verify_text_pixels(preview, "terminal", "veale", (0, -38))
+        verify_text_pixels(preview, "terminal", "DRAFT ONLY NOT SAVED")
+        for key in ("tab", "tab", "tab"):
+            acknowledged_key(session, key)
+        verify_text_pixels(shot("replace-cancel"), "terminal", "viole", (0, -38))
+        type_named_command(session, "5")
+        type_named_command(session, "io")
+        for key in ("ret", "r"):
+            acknowledged_key(session, key)
+        type_named_command(session, "ea")
+        for key in ("ret", "ret"):
+            acknowledged_key(session, key)
+        applied = shot("replace-applied")
+        verify_text_pixels(applied, "terminal", "NOTES EDIT TOOLS", (0, -58))
+        verify_text_pixels(applied, "terminal", "veale", (0, -38))
+        verify_text_pixels(applied, "terminal", "MATCH REPLACED")
+        acknowledged_key(session, "u")
+        verify_text_pixels(shot("replace-undo"), "terminal", "viole", (0, -38))
         if NAMED_COMMIT.encode() in session.output[find_started:]:
             raise AssertionError("Notes edit tools submitted storage before the separate Save")
         for key in ("e", "i", "x", "tab", "ret"):

@@ -86,7 +86,7 @@ impl Transform {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Page { Edit, Insert, Cleanup, Counts, Composition, Clear, Keys(u8), FindQuery, FindResults, SelectRange }
+enum Page { Edit, Insert, Cleanup, Counts, Composition, Clear, Keys(u8), FindQuery, FindResults, ReplaceText, ReplacePreview, SelectRange }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Result { Paint, Use, Cancel }
@@ -103,6 +103,7 @@ pub(super) struct Workbench {
     indicator: [u8; 22],
     hint: &'static [u8],
     find: Find,
+    replacement: Text,
     selection_end: usize,
     clip: Text,
 }
@@ -112,7 +113,7 @@ const KEYS: &[(&[u8], &[u8], &[u8])] = &[
     (b"EDIT KEYS 2 OF 7", b"P PREV W NEXT WORD", b"I INSERT TAB TO EDIT"),
     (b"EDIT KEYS 3 OF 7", b"B BACKSPACE X DELETE", b"U UNDO Y REDO"),
     (b"EDIT KEYS 4 OF 7", b"K CLEAR F RESET", b"ENTER USE Q CANCEL"),
-    (b"EDIT KEYS 5 OF 7", b"2 CLEAN 3 INFO 5 FIND", b"UP DOWN SELECT MATCH"),
+    (b"EDIT KEYS 5 OF 7", b"2 CLEAN 3 INFO 5 FIND", b"ARROWS PICK R REPLACE"),
     (b"EDIT KEYS 6 OF 7", b"C CASE E EDIT QUERY", b"ENTER JUMP TAB BACK"),
     (b"EDIT KEYS 7 OF 7", b"6 SELECT Y COPY X CUT", b"V PASTE TAB CANCEL"),
 ];
@@ -168,7 +169,7 @@ impl Workbench {
         Self { page: Page::Edit, text: Text::EMPTY, entry: Text::EMPTY, undo: None,
             redo: None, transform: 0, preview: Text::EMPTY, stats: [[b' '; 22]; 3],
             indicator: [b' '; 22], hint: b"4 KEYS 5 FIND 6 SELECT", find: Find::EMPTY,
-            selection_end: 0, clip: Text::EMPTY }
+            replacement: Text::EMPTY, selection_end: 0, clip: Text::EMPTY }
     }
 
     pub(super) fn start(&mut self, bytes: &[u8]) {
@@ -195,6 +196,10 @@ impl Workbench {
             Page::FindQuery => [b"FIND IN DRAFT", self.find.query.slice(),
                 b"SEARCH CURRENT DRAFT", self.hint],
             Page::FindResults => [b"FIND RESULTS", self.text(), &self.stats[0], self.hint],
+            Page::ReplaceText => [b"REPLACE MATCH", self.replacement.slice(),
+                b"EMPTY REMOVES MATCH", self.hint],
+            Page::ReplacePreview => [b"REPLACEMENT PREVIEW", self.preview.slice(),
+                b"ENTER APPLY TAB BACK", b"DRAFT ONLY NOT SAVED"],
             Page::Clear => [b"CLEAR DRAFT TEXT", b"Y CLEARS TEXT", b"ENTER CANCELS", b"NO FILE IS CHANGED"],
             Page::Keys(i) => [KEYS[i as usize].0, KEYS[i as usize].1, KEYS[i as usize].2,
                 b"ARROWS PAGE TAB BACK"],
@@ -333,6 +338,8 @@ impl Workbench {
 
     fn end_find(&mut self, jumped: bool) {
         self.find = Find::EMPTY;
+        self.replacement = Text::EMPTY;
+        self.preview = Text::EMPTY;
         self.page = Page::Edit;
         self.hint = if jumped { b"CURSOR AT MATCH" } else { b"FIND CANCELED" };
     }
@@ -341,6 +348,22 @@ impl Workbench {
         self.find.scan(self.text.slice());
         self.page = Page::FindResults;
         self.hint = b"C CASE E EDIT TAB BACK";
+    }
+
+    fn replacement_preview(&self) -> Option<Text> {
+        let start = self.find.offset()?;
+        let end = start + self.find.query.len;
+        if self.text.len - self.find.query.len + self.replacement.len > MAX_DATA {
+            return None;
+        }
+        let mut next = Text::EMPTY;
+        for &byte in self.text()[..start].iter()
+            .chain(self.replacement.slice()).chain(&self.text()[end..])
+        {
+            next.push(byte);
+        }
+        next.cursor = start + self.replacement.len;
+        Some(next)
     }
 
     pub(super) fn key(&mut self, raw: u8) -> Result {
@@ -373,13 +396,18 @@ impl Workbench {
                 32..=126 => self.hint = b"SEARCH LIMIT 20 CHARS",
                 _ if enter && self.find.query.len != 0 => {
                     self.scan_draft();
-                    if self.find.count > 0 { self.hint = b"ARROWS ENTER JUMP"; }
+                    if self.find.count > 0 { self.hint = b"ENTER JUMP R REPLACE"; }
                 }
                 _ if enter => self.hint = b"TYPE SEARCH TEXT FIRST",
                 _ => {}
             },
             Page::FindResults => match key {
                 b'\t' => self.end_find(false),
+                b'r' if self.find.offset().is_some() => {
+                    self.replacement = Text::EMPTY;
+                    self.page = Page::ReplaceText;
+                    self.hint = b"ENTER PREVIEW TAB BACK";
+                }
                 b'e' => {
                     self.page = Page::FindQuery;
                     self.hint = b"ENTER FIND TAB BACK";
@@ -392,7 +420,7 @@ impl Workbench {
                 0x10 | 0x0e if self.find.count > 0 => {
                     let delta = if key == 0x10 { self.find.count - 1 } else { 1 };
                     self.find.selected = (self.find.selected + delta) % self.find.count;
-                    self.hint = b"ARROWS ENTER JUMP";
+                    self.hint = b"ENTER JUMP R REPLACE";
                 }
                 _ if enter => {
                     if let Some(offset) = self.find.offset() {
@@ -401,6 +429,44 @@ impl Workbench {
                     } else {
                         self.hint = b"E EDIT TAB BACK";
                     }
+                }
+                _ => {}
+            },
+            Page::ReplaceText => match raw {
+                b'\t' => {
+                    self.replacement = Text::EMPTY;
+                    self.page = Page::FindResults;
+                    self.hint = b"ENTER JUMP R REPLACE";
+                }
+                8 | 127 => {
+                    self.replacement.remove(self.replacement.len.saturating_sub(1));
+                    self.hint = b"ENTER PREVIEW TAB BACK";
+                }
+                32..=126 if self.replacement.len < MAX_DATA => {
+                    self.replacement.push(raw);
+                    self.hint = b"ENTER PREVIEW TAB BACK";
+                }
+                32..=126 => self.hint = b"REPLACE LIMIT 20 CHARS",
+                _ if enter => {
+                    if let Some(next) = self.replacement_preview() {
+                        self.preview = next;
+                        self.page = Page::ReplacePreview;
+                    } else {
+                        self.hint = b"DRAFT LIMIT 20 CHARS";
+                    }
+                }
+                _ => {}
+            },
+            Page::ReplacePreview => match key {
+                b'\t' => {
+                    self.preview = Text::EMPTY;
+                    self.page = Page::ReplaceText;
+                    self.hint = b"ENTER PREVIEW TAB BACK";
+                }
+                _ if enter => {
+                    let changed = self.apply(self.preview);
+                    self.end_find(false);
+                    self.hint = if changed { b"MATCH REPLACED" } else { b"DRAFT UNCHANGED" };
                 }
                 _ => {}
             },
@@ -523,6 +589,95 @@ mod tests {
         assert_eq!(b.key(b'5'), Result::Paint);
         for &byte in query { assert_eq!(b.key(byte), Result::Paint); }
         assert_eq!(b.key(b'\n'), Result::Paint);
+    }
+
+
+    #[test]
+    fn replace_previews_only_selected_match_then_supports_undo_and_redo() {
+        let mut b = bench(b"one ONE one");
+        find(&mut b, b"one");
+        b.key(0x0e);
+        b.key(b'r');
+        for &key in b"Two" { b.key(key); }
+        assert_eq!(b.key(b'\n'), Result::Paint);
+        assert_eq!(b.fields()[0], b"REPLACEMENT PREVIEW");
+        assert_eq!(b.fields()[1], b"one Two one");
+        assert_eq!(b.text(), b"one ONE one");
+        assert!(b.undo.is_none());
+        assert_eq!(b.key(b'\n'), Result::Paint);
+        assert_eq!(b.text(), b"one Two one");
+        assert_eq!(b.text.cursor, 7);
+        b.key(b'u');
+        assert_eq!(b.text(), b"one ONE one");
+        b.key(b'y');
+        assert_eq!(b.text(), b"one Two one");
+        assert_eq!(b.key(b'\n'), Result::Use);
+    }
+
+    #[test]
+    fn replace_cancel_and_identical_text_preserve_draft_cursor_and_history() {
+        let mut b = bench(b"cat cat");
+        b.key(b'h');
+        b.key(b'x');
+        b.key(b'u'); // Keep an existing redo entry alive.
+        let before = (b.text, b.undo, b.redo);
+        find(&mut b, b"cat");
+        b.key(0x0e);
+        b.key(b'r');
+        for &key in b"dog" { b.key(key); }
+        b.key(b'\n');
+        b.key(b'\t');
+        assert_eq!(b.fields()[1], b"dog");
+        b.key(b'\t');
+        assert_eq!(b.find.offset(), Some(4));
+        b.key(b'r');
+        for &key in b"car" { b.key(key); }
+        b.key(8);
+        b.key(b't');
+        b.key(b'\n');
+        b.key(b'\n');
+        assert_eq!((b.text, b.undo, b.redo), before);
+        assert_eq!(b.fields()[3], b"DRAFT UNCHANGED");
+    }
+
+    #[test]
+    fn replace_rejects_overflow_atomically_and_empty_preview_can_remove_match() {
+        let mut b = bench(b"1234567890123456789a");
+        find(&mut b, b"a");
+        b.key(b'r');
+        b.key(b'b');
+        b.key(b'c');
+        b.key(b'\n');
+        assert_eq!(b.fields()[3], b"DRAFT LIMIT 20 CHARS");
+        assert_eq!(b.text(), b"1234567890123456789a");
+        assert!(b.undo.is_none());
+        b.key(8);
+        b.key(8);
+        b.key(b'\n');
+        assert_eq!(b.fields()[1], b"1234567890123456789");
+        assert_eq!(b.text(), b"1234567890123456789a");
+        b.key(b'\n');
+        assert_eq!(b.text(), b"1234567890123456789");
+        b.key(b'u');
+        assert_eq!(b.text(), b"1234567890123456789a");
+    }
+
+    #[test]
+    fn replace_requires_a_match_and_respects_exact_case() {
+        let mut b = bench(b"One one");
+        find(&mut b, b"ONE");
+        b.key(b'c');
+        b.key(b'r');
+        assert_eq!(b.page, Page::FindResults);
+        b.key(b'e');
+        for _ in 0..3 { b.key(8); }
+        for &key in b"one" { b.key(key); }
+        b.key(b'\n');
+        b.key(b'r');
+        b.key(b'X');
+        b.key(b'\n');
+        b.key(b'\n');
+        assert_eq!(b.text(), b"One X");
     }
 
     #[test]
