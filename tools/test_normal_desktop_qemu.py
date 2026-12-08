@@ -174,6 +174,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 261, height - 29, 120
     elif field == "appearance-aurora":
         x, y, count = 42, height - 168, 228
+    elif field == "layout-guide-mode":
+        x, y, count = 42, height - 216, 300
     elif field == "settings-title":
         x, y, count = 36, height - 281, 252
     elif field == "settings-about-contrast-title":
@@ -244,7 +246,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     if field.startswith(("help-", "palette-refine-")) or field in (
             "launcher-title", "appearance-title", "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "settings-title",
-            "organizer-title", "organizer-memory", "switcher-title"):
+            "organizer-title", "organizer-memory", "switcher-title", "layout-guide-mode"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
     files_canvas = bytes((247, 250, 255))
     for row in range(14):

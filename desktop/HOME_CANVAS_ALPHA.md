@@ -48,7 +48,10 @@ and fixture digests, real QEMU frames and both serial logs.
 Separate 1280×800 and 640×480 jobs each require exact screenshot dimensions.
 Both exercise the real keyboard-only Settings path, visible high contrast and
 focus indicators, and restoration of the previously active window before the
-save/reboot/shutdown journey. The compact job changes only the requested
+save/reboot/shutdown journey. Display and Windows → Guide reports live Files
+and Terminal status. The wide job tiles and restores the windows; the compact
+job verifies disabled tiling is skipped. Both return to Display and reopen
+Guide from the restored keyboard focus. The compact job changes only the requested
 framebuffer mode; it keeps the ordinary native desktop services and selected
 GPT fixture.
 `tools/verify_home_canvas_alpha_receipt.py` rejects a wrong revision or missing,

@@ -61,11 +61,14 @@ SCREENSHOTS = (
     "06-cold-terminal-readback.ppm",
     "07-settings-keyboard-focus.ppm",
     "08-settings-restored-focus.ppm",
+    "09-layout-guide.ppm",
+    "10-layout-action.ppm",
 )
 JOURNEY = (
     "Default four-service desktop booted from explicitly selected GPT storage",
     "Files Reader opened the fixture readme and rendered exact contents",
     "Keyboard opened Settings and accessibility, verified contrast and focus, then restored Terminal without forwarding Q",
+    "Native Layout Guide reported live window status, handled viewport-specific tiling, and returned to Display",
     "Terminal saved the synthetic readme and Files rendered the update",
     "Desktop synchronized storage and reclaimed services before power cycle",
     "A separate QEMU process cold-booted and Files Reader rendered the saved note",
@@ -162,6 +165,52 @@ def settings(session: QemuSession, folder: Path) -> None:
     verify_crystal_light(restored)
     verify_read_only_input(session, since)
 
+def layout_guide(session: QemuSession, folder: Path) -> None:
+    since = acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    acknowledged_key(session, "g", "desktop Settings opened")
+    for _ in range(2):
+        acknowledged_key(session, "tab", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)  # Display
+    display = picture(session, folder, "layout-display-check.ppm")
+    # Native theme text used to overlap the first action on this screen.
+    verify_text_pixels(display, "settings-title", "DISPLAY AND WINDOWS")
+    verify_text_pixels(display, "settings-title", "CRYSTAL LIGHT", (6, 52))
+    (folder / "layout-display-check.ppm").unlink()
+
+    for _ in range(2):  # Back then Guide; forward counts differ by viewport.
+        acknowledged_key(session, "up", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)
+    guide = picture(session, folder, SCREENSHOTS[8])
+    verify_text_pixels(guide, "settings-title", "DESKTOP LAYOUT GUIDE")
+    verify_text_pixels(guide, "settings-title", "FILES    VISIBLE", (6, 29))
+    verify_text_pixels(guide, "settings-title", "TERMINAL ACTIVE", (6, 47))
+    compact = guide[0] == 640
+    state = "TILING NEEDS MORE SPACE" if compact else "TILING AVAILABLE"
+    # Layout has a 23-character message; the title's field is 21 characters.
+    verify_text_pixels(guide, "layout-guide-mode", state)
+    acknowledged_key(session, "tab", FOCUS_MOVED)
+    if not compact:
+        acknowledged_key(session, "ret", SELECTION)
+        tiled = picture(session, folder, SCREENSHOTS[9])
+        verify_text_pixels(tiled, "layout-guide-mode", "WINDOWS TILED")
+        acknowledged_key(session, "ret", SELECTION)  # Restore the original layout.
+    else:
+        compact_focus = picture(session, folder, SCREENSHOTS[9])
+        verify_text_pixels(compact_focus, "layout-guide-mode", state)
+        _, height = compact_focus[:2]
+        if color_at(compact_focus, 32, height - 164) == color_at(guide, 32, height - 164):
+            raise AssertionError("compact guide did not skip disabled Tile")
+    acknowledged_key(session, "up", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)  # Guide Back preserves return focus.
+    acknowledged_key(session, "ret", SELECTION)  # The focused Guide opens again.
+    after = picture(session, folder, "layout-return-check.ppm")
+    verify_text_pixels(after, "settings-title", "DESKTOP LAYOUT GUIDE")
+    verify_text_pixels(after, "layout-guide-mode", state)
+    (folder / "layout-return-check.ppm").unlink()
+    acknowledged_key(session, "a", "desktop Settings closed")
+    verify_read_only_input(session, since)
+
+
 def boot(args: argparse.Namespace, disk: Path, folder: Path, first: bool) -> None:
     name = "cold-boot" if first else "cold-reboot"
     process, sock, session = spawn(args.qemu, args.iso, args.ovmf, disk, folder, name)
@@ -180,6 +229,7 @@ def boot(args: argparse.Namespace, disk: Path, folder: Path, first: bool) -> Non
         files_reader(session, folder, SCREENSHOTS[1 if first else 4], note)
         if first:
             settings(session, folder)
+            layout_guide(session, folder)
         acknowledged_key(session, "2", "R031.1 user switched to Terminal app")
         acknowledged_key(session, "ret")
         type_command(session, "write " + ALPHA_NOTE if first else "cat")
