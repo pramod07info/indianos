@@ -63,12 +63,16 @@ SCREENSHOTS = (
     "08-settings-restored-focus.ppm",
     "09-layout-guide.ppm",
     "10-layout-action.ppm",
+    "11-screen-check-tones.ppm",
+    "12-screen-check-labels.ppm",
+    "13-screen-check-focus.ppm",
 )
 JOURNEY = (
     "Default four-service desktop booted from explicitly selected GPT storage",
     "Files Reader opened the fixture readme and rendered exact contents",
     "Keyboard opened Settings and accessibility, verified contrast and focus, then restored Terminal without forwarding Q",
     "Native Layout Guide reported live window status, handled viewport-specific tiling, and returned to Display",
+    "Screen Check rendered tone steps, theme labels and visible focus without changing settings",
     "Terminal saved the synthetic readme and Files rendered the update",
     "Desktop synchronized storage and reclaimed services before power cycle",
     "A separate QEMU process cold-booted and Files Reader rendered the saved note",
@@ -211,6 +215,48 @@ def layout_guide(session: QemuSession, folder: Path) -> None:
     verify_read_only_input(session, since)
 
 
+def screen_check(session: QemuSession, folder: Path) -> None:
+    since = acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    acknowledged_key(session, "g", "desktop Settings opened")
+    for _ in range(2):
+        acknowledged_key(session, "tab", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)
+    for _ in range(3):
+        acknowledged_key(session, "up", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)
+    tones = picture(session, folder, "11-screen-check-tones.ppm")
+    verify_text_pixels(tones, "settings-title", "SCREEN CHECK")
+    verify_text_pixels(tones, "settings-title", "SIX TONE STEPS", (6, 29))
+    height = tones[1]
+    for i, value in enumerate((0, 32, 80, 144, 208, 255)):
+        if color_at(tones, 56 + 50*i, height - 220) != bytes([value]*3):
+            raise AssertionError(f"screen check tone {i+1} misrendered")
+    acknowledged_key(session, "tab", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)
+    labels = picture(session, folder, "12-screen-check-labels.ppm")
+    verify_text_pixels(labels, "settings-title", "READ IN CURRENT THEME", (6, 29))
+    verify_text_pixels(labels, "settings-title", "PANEL LABEL 012345", (17, 61))
+    if color_at(labels, 44, height-220) == color_at(labels, 44, height-185):
+        raise AssertionError("screen check label samples use identical fills")
+    acknowledged_key(session, "tab", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)
+    focus = picture(session, folder, "13-screen-check-focus.ppm")
+    verify_text_pixels(focus, "settings-title", "TAB TO CHECK FOCUS", (6, 29))
+    verify_text_pixels(focus, "settings-title", "STANDARD FOCUS BAND", (6, 73))
+    acknowledged_key(session, "tab", FOCUS_MOVED)
+    back = picture(session, folder, "screen-check-back-temporary.ppm")
+    if color_at(back, 32, height-100) == color_at(focus, 32, height-100):
+        raise AssertionError("screen check Back did not receive visible focus")
+    (folder / "screen-check-back-temporary.ppm").unlink()
+    acknowledged_key(session, "ret", SELECTION)
+    acknowledged_key(session, "ret", SELECTION)
+    reopened = picture(session, folder, "screen-check-return-temporary.ppm")
+    verify_text_pixels(reopened, "settings-title", "SIX TONE STEPS", (6, 29))
+    (folder / "screen-check-return-temporary.ppm").unlink()
+    acknowledged_key(session, "a", "desktop Settings closed")
+    verify_read_only_input(session, since)
+
+
 def boot(args: argparse.Namespace, disk: Path, folder: Path, first: bool) -> None:
     name = "cold-boot" if first else "cold-reboot"
     process, sock, session = spawn(args.qemu, args.iso, args.ovmf, disk, folder, name)
@@ -230,6 +276,7 @@ def boot(args: argparse.Namespace, disk: Path, folder: Path, first: bool) -> Non
         if first:
             settings(session, folder)
             layout_guide(session, folder)
+            screen_check(session, folder)
         acknowledged_key(session, "2", "R031.1 user switched to Terminal app")
         acknowledged_key(session, "ret")
         type_command(session, "write " + ALPHA_NOTE if first else "cat")
