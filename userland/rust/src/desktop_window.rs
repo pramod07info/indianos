@@ -202,7 +202,7 @@ impl WindowOrganizer {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum SettingsPage { Home, Accessibility, Display, Shortcuts, About, AboutScope, AboutSupport, Guide(help::Page) }
+enum SettingsPage { Home, Accessibility, Display, LayoutGuide, Shortcuts, About, AboutScope, AboutSupport, Guide(help::Page) }
 #[path="desktop_about.rs"]
 mod about;
 #[path="desktop_accessibility_extra.rs"]
@@ -347,11 +347,14 @@ const SETTINGS_ACCESS: [LauncherChoice;8] = [
  ((195,69,153,24),ResetAccess,b"RESET",b""),
  ((224,285,124,22),Setting(ACCESS_TOOLS),b"ADVANCED",b""),
 ];
-const SETTINGS_DISPLAY: [LauncherChoice;4] = [
+#[path="desktop_layout_guide.rs"]
+mod layout_guide;
+const SETTINGS_DISPLAY: [LauncherChoice;5] = [
  ((32,214,316,32),WindowLayout,b"TILE WINDOWS",b"RESTORE WINDOW POSITIONS"),
  ((32,177,316,32),CenterWindow,b"CENTER ACTIVE WINDOW",b""),
  ((32,141,316,32),ShowTerminal,b"SHOW TERMINAL",b""),
- ((32,104,316,32),SettingsBack,b"BACK TO SETTINGS",b""),
+ layout_guide::DISPLAY_ENTRY,
+ ((32,104,209,32),SettingsBack,b"BACK TO SETTINGS",b""),
 ];
  const SEARCH_VIEW: [LauncherChoice;4] = [
  ((32, 214, 153, 32), SearchBack, b"BACK", b""),
@@ -688,6 +691,7 @@ impl Manager{
    Some(SettingsPage::Home)=>&SETTINGS_HOME,
    Some(SettingsPage::Accessibility)=>self.access_tools.choices().unwrap_or(&SETTINGS_ACCESS),
    Some(SettingsPage::Display)=>&SETTINGS_DISPLAY,
+   Some(SettingsPage::LayoutGuide)=>layout_guide::ACTIONS,
    Some(SettingsPage::Shortcuts)=>&help::TOPICS,
    Some(SettingsPage::About)=>about::OVERVIEW,
    Some(SettingsPage::AboutScope)=>about::SCOPE,
@@ -797,7 +801,9 @@ impl Manager{
     }
    },
    Settings(page)=>{
-    self.launcher_focus=self.settings.and_then(|from|about::return_focus(from,page));
+    self.launcher_focus=if self.settings==Some(SettingsPage::LayoutGuide)&&page==SettingsPage::Display{
+     Some(layout_guide::DISPLAY_ENTRY_INDEX)
+    }else{self.settings.and_then(|from|about::return_focus(from,page))};
     self.settings=Some(page);
    },
    LauncherAction::Help(action)=>match action{
@@ -1397,6 +1403,7 @@ impl Manager{
     }}else if self.appearance_entry_theme.is_some(){b"APPEARANCE"}else{match self.settings{
      Some(SettingsPage::Accessibility)=>self.access_tools.title(),Some(SettingsPage::Display)=>b"DISPLAY AND WINDOWS",
      Some(SettingsPage::Shortcuts)=>b"SHORTCUTS",
+     Some(SettingsPage::LayoutGuide)=>b"DESKTOP LAYOUT GUIDE",
      Some(SettingsPage::About)=>b"ABOUT INDIANOS",
      Some(SettingsPage::AboutScope)=>b"RELEASE SCOPE",
      Some(SettingsPage::AboutSupport)=>b"DESKTOP HELP",
@@ -1506,24 +1513,25 @@ impl Manager{
      },
      Some(SettingsPage::Display)=>{
       #[cfg(feature="slint-about")]
-      let decorated={
+      {
        use crate::slint_about::{self,Card};
        let offset=r.y-(h-254);
-       (0..slint_about::DISPLAY_HEIGHT as i32).contains(&offset) &&
-        self.slint_settings_card()==Some(Card::Display) &&
-        r.pixels.get_mut(33..33+slint_about::WIDTH)
-         .is_some_and(|target|slint_about::draw_row(Card::Display,offset as usize,target,color))
-      };
-      #[cfg(not(feature="slint-about"))]
-      let decorated=false;
+       if (0..slint_about::DISPLAY_HEIGHT as i32).contains(&offset) &&
+          self.slint_settings_card()==Some(Card::Display){
+        if let Some(target)=r.pixels.get_mut(33..33+slint_about::WIDTH){
+         slint_about::draw_row(Card::Display,offset as usize,target,color);
+        }
+       }
+      }
       let (resolution,n)=resolution_label(self.frame.width,self.frame.height);
-      r.text(42,h-if decorated{245}else{242},&resolution[..n],ink);
+      r.text(42,h-245,&resolution[..n],ink);
       let theme:&[u8]=match self.theme{
        CrystalLight=>b"CRYSTAL LIGHT",CrystalDark=>b"CRYSTAL DARK",MinimalPearl=>b"MINIMAL PEARL",
        AuroraNature=>b"AURORA NATURE",PrismNight=>b"PRISM NIGHT",WorkgridFocus=>b"WORKGRID FOCUS",
       };
-      r.text(42,h-if decorated{229}else{225},theme,ink);
+      r.text(42,h-229,theme,ink);
      },
+     Some(SettingsPage::LayoutGuide)=>layout_guide::draw(&mut r,h,self,ink),
      Some(SettingsPage::Shortcuts)=>{
       #[cfg(feature="slint-about")]
       let has_card={
