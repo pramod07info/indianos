@@ -1,7 +1,7 @@
 //! Live layout status with the compositor's existing window actions.
 use super::{tile_layout, LauncherAction, LauncherChoice, Manager, SceneRow, SettingsPage};
 
-pub(super) const DISPLAY_ENTRY_INDEX: usize = 3;
+pub(super) const DISPLAY_ENTRY_INDEX: usize = 4;
 pub(super) const DISPLAY_ENTRY: LauncherChoice = (
     (249, 104, 99, 32),
     LauncherAction::Settings(SettingsPage::LayoutGuide),

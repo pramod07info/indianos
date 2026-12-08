@@ -202,7 +202,7 @@ impl WindowOrganizer {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum SettingsPage { Home, Accessibility, Display, LayoutGuide, Shortcuts, About, AboutScope, AboutSupport, Guide(help::Page) }
+enum SettingsPage { Home, Accessibility, Display, LayoutGuide, ScreenCheck(screen_check::Pattern), Shortcuts, About, AboutScope, AboutSupport, Guide(help::Page) }
 #[path="desktop_about.rs"]
 mod about;
 #[path="desktop_accessibility_extra.rs"]
@@ -349,10 +349,13 @@ const SETTINGS_ACCESS: [LauncherChoice;8] = [
 ];
 #[path="desktop_layout_guide.rs"]
 mod layout_guide;
-const SETTINGS_DISPLAY: [LauncherChoice;5] = [
+#[path="desktop_screen_check.rs"]
+mod screen_check;
+const SETTINGS_DISPLAY: [LauncherChoice;6] = [
  ((32,214,316,32),WindowLayout,b"TILE WINDOWS",b"RESTORE WINDOW POSITIONS"),
  ((32,177,316,32),CenterWindow,b"CENTER ACTIVE WINDOW",b""),
- ((32,141,316,32),ShowTerminal,b"SHOW TERMINAL",b""),
+ ((32,141,153,32),ShowTerminal,b"SHOW TERMINAL",b""),
+ screen_check::DISPLAY_ENTRY,
  layout_guide::DISPLAY_ENTRY,
  ((32,104,209,32),SettingsBack,b"BACK TO SETTINGS",b""),
 ];
@@ -692,6 +695,7 @@ impl Manager{
    Some(SettingsPage::Accessibility)=>self.access_tools.choices().unwrap_or(&SETTINGS_ACCESS),
    Some(SettingsPage::Display)=>&SETTINGS_DISPLAY,
    Some(SettingsPage::LayoutGuide)=>layout_guide::ACTIONS,
+   Some(SettingsPage::ScreenCheck(_))=>screen_check::ACTIONS,
    Some(SettingsPage::Shortcuts)=>&help::TOPICS,
    Some(SettingsPage::About)=>about::OVERVIEW,
    Some(SettingsPage::AboutScope)=>about::SCOPE,
@@ -803,6 +807,10 @@ impl Manager{
    Settings(page)=>{
     self.launcher_focus=if self.settings==Some(SettingsPage::LayoutGuide)&&page==SettingsPage::Display{
      Some(layout_guide::DISPLAY_ENTRY_INDEX)
+    }else if matches!(self.settings,Some(SettingsPage::ScreenCheck(_)))&&page==SettingsPage::Display{
+     Some(screen_check::DISPLAY_ENTRY_INDEX)
+    }else if let SettingsPage::ScreenCheck(pattern)=page{
+     Some(pattern.index())
     }else{self.settings.and_then(|from|about::return_focus(from,page))};
     self.settings=Some(page);
    },
@@ -1404,6 +1412,7 @@ impl Manager{
      Some(SettingsPage::Accessibility)=>self.access_tools.title(),Some(SettingsPage::Display)=>b"DISPLAY AND WINDOWS",
      Some(SettingsPage::Shortcuts)=>b"SHORTCUTS",
      Some(SettingsPage::LayoutGuide)=>b"DESKTOP LAYOUT GUIDE",
+     Some(SettingsPage::ScreenCheck(_))=>b"SCREEN CHECK",
      Some(SettingsPage::About)=>b"ABOUT INDIANOS",
      Some(SettingsPage::AboutScope)=>b"RELEASE SCOPE",
      Some(SettingsPage::AboutSupport)=>b"DESKTOP HELP",
@@ -1532,6 +1541,11 @@ impl Manager{
       r.text(42,h-229,theme,ink);
      },
      Some(SettingsPage::LayoutGuide)=>layout_guide::draw(&mut r,h,self,ink),
+     Some(SettingsPage::ScreenCheck(pattern))=>{
+      if (h-252..h-144).contains(&r.y){
+       screen_check::draw(&mut r,h,pattern,self,[ink,title,button,white],color);
+      }
+     },
      Some(SettingsPage::Shortcuts)=>{
       #[cfg(feature="slint-about")]
       let has_card={
@@ -1578,6 +1592,7 @@ impl Manager{
     let active=matches!(action,Theme(theme) if self.theme==theme)
         ||matches!(action,Setting(flag) if flag<ACCESS_TOOLS&&self.access&flag!=0)
         ||matches!(action,Setting(flag) if flag>=ACCESS_TOOLS&&self.access_tools.active(flag))
+        ||matches!(action,Settings(SettingsPage::ScreenCheck(pattern)) if self.settings==Some(SettingsPage::ScreenCheck(pattern)))
         ||matches!(action,WindowLayout)&&self.floating.is_some()
         ||matches!(action,LauncherAction::Studio(a) if self.studio.is_some_and(|studio|studio.selected(a)))
         ||matches!(action,OrganizerAction(Organize::Target(slot)) if self.organizer.target==slot)

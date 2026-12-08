@@ -71,3 +71,19 @@ the normal Notes editor and using its separate physical Enter.
 
 The normal-desktop QEMU journey checks the search field, match and case rows,
 cursor jump, an insertion at that cursor, and undo before the separate save.
+
+## Display Screen Check and Files Saved Views
+
+Display and Windows → Screen Check previews six grayscale steps, a pair of
+labels in the current theme, and the current focus indicator. It is a visual
+check, not calibration, and does not change display or accessibility settings.
+Back returns to Display and restores focus to Screen Check. The Home Canvas
+QEMU journey checks the native patterns and keyboard focus at both viewports.
+
+In Shared Files, press W to open two Saved View slots. Up and Down select a
+slot, S saves or updates its sort and filter, Enter applies it, and U clears
+that slot. Tab goes back without changing the view. Slots last only while the
+browser is open. Applying a view uses the live directory listing and cannot
+open or modify files; an entry removed since saving is never recalled.
+The normal-desktop QEMU journey saves and applies both slots, then checks that
+clearing one leaves the other intact.
