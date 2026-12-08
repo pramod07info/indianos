@@ -57,3 +57,17 @@ GPT fixture.
 `tools/verify_home_canvas_alpha_receipt.py` rejects a wrong revision or missing,
 changed, or inconsistent artifacts. Neither a receipt nor host tests alone
 substitute for a successful live QEMU job.
+
+## Notes: Find in Draft
+
+In Notes, open Edit Tools with Down from a new note (or T from the open-note
+comparison). Press 5, type a search query and press Enter. The results show
+match number, total and one-based column. Up and Down wrap; C switches between
+case-insensitive (CI) and exact-case (CS) matching; E edits the query. Enter
+jumps to the match in Edit Tools and Tab leaves the cursor unchanged. The
+20-character draft limit is unchanged. Search does not edit the draft, add
+an undo entry, save a note or open a file. Saving still requires returning to
+the normal Notes editor and using its separate physical Enter.
+
+The normal-desktop QEMU journey checks the search field, match and case rows,
+cursor jump, an insertion at that cursor, and undo before the separate save.
