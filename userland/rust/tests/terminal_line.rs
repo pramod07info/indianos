@@ -806,3 +806,20 @@ fn finding_text_never_dispatches_storage_and_moves_the_actual_edit_cursor() {
     assert_eq!(&bytes[..usize::from(len)], b"one two Xone");
 }
 
+#[test]
+fn notes_clipboard_returns_to_edit_tools_and_keeps_save_separate() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    for &key in b"ntoday\nhello" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.key(0x0e), N::Paint);
+    for &key in b"6hx" { assert_eq!(form.key(key), N::Paint); }
+    assert!(form.fields()[1].is_empty());
+    assert_eq!(form.key(b'v'), N::Paint);
+    assert_eq!(form.fields()[1], b"hello");
+    assert_eq!(form.key(b'\r'), N::Paint);
+    assert_eq!(form.fields()[0], b"NOTE TEXT");
+    let N::Submit(terminal_fs::Command::CreateNote { bytes, len, .. }) = form.key(b'\n') else {
+        panic!("only the ordinary Notes form can issue the explicit save");
+    };
+    assert_eq!(&bytes[..usize::from(len)], b"hello");
+}

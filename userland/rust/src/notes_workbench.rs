@@ -86,7 +86,7 @@ impl Transform {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Page { Edit, Insert, Cleanup, Counts, Composition, Clear, Keys(u8), FindQuery, FindResults }
+enum Page { Edit, Insert, Cleanup, Counts, Composition, Clear, Keys(u8), FindQuery, FindResults, SelectRange }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Result { Paint, Use, Cancel }
@@ -103,15 +103,18 @@ pub(super) struct Workbench {
     indicator: [u8; 22],
     hint: &'static [u8],
     find: Find,
+    selection_end: usize,
+    clip: Text,
 }
 
 const KEYS: &[(&[u8], &[u8], &[u8])] = &[
-    (b"EDIT KEYS 1 OF 6", b"UP LEFT DOWN RIGHT", b"H START E END"),
-    (b"EDIT KEYS 2 OF 6", b"P PREV W NEXT WORD", b"I INSERT TAB TO EDIT"),
-    (b"EDIT KEYS 3 OF 6", b"B BACKSPACE X DELETE", b"U UNDO Y REDO"),
-    (b"EDIT KEYS 4 OF 6", b"K CLEAR F RESET", b"ENTER USE Q CANCEL"),
-    (b"EDIT KEYS 5 OF 6", b"2 CLEAN 3 INFO 5 FIND", b"UP DOWN SELECT MATCH"),
-    (b"EDIT KEYS 6 OF 6", b"C CASE E EDIT QUERY", b"ENTER JUMP TAB BACK"),
+    (b"EDIT KEYS 1 OF 7", b"UP LEFT DOWN RIGHT", b"H START E END"),
+    (b"EDIT KEYS 2 OF 7", b"P PREV W NEXT WORD", b"I INSERT TAB TO EDIT"),
+    (b"EDIT KEYS 3 OF 7", b"B BACKSPACE X DELETE", b"U UNDO Y REDO"),
+    (b"EDIT KEYS 4 OF 7", b"K CLEAR F RESET", b"ENTER USE Q CANCEL"),
+    (b"EDIT KEYS 5 OF 7", b"2 CLEAN 3 INFO 5 FIND", b"UP DOWN SELECT MATCH"),
+    (b"EDIT KEYS 6 OF 7", b"C CASE E EDIT QUERY", b"ENTER JUMP TAB BACK"),
+    (b"EDIT KEYS 7 OF 7", b"6 SELECT Y COPY X CUT", b"V PASTE TAB CANCEL"),
 ];
 
 fn pair<const N: usize>(label: &[u8; N], at: usize, n: usize) -> [u8; 22] {
@@ -164,7 +167,8 @@ impl Workbench {
     pub(super) const fn empty() -> Self {
         Self { page: Page::Edit, text: Text::EMPTY, entry: Text::EMPTY, undo: None,
             redo: None, transform: 0, preview: Text::EMPTY, stats: [[b' '; 22]; 3],
-            indicator: [b' '; 22], hint: b"I TYPE 4 KEYS 5 FIND", find: Find::EMPTY }
+            indicator: [b' '; 22], hint: b"4 KEYS 5 FIND 6 SELECT", find: Find::EMPTY,
+            selection_end: 0, clip: Text::EMPTY }
     }
 
     pub(super) fn start(&mut self, bytes: &[u8]) {
@@ -184,6 +188,10 @@ impl Workbench {
                 b"UP DOWN PICK ENTER USE", self.hint],
             Page::Counts => [b"NOTE TEXT COUNTS", &self.stats[0], &self.stats[1], self.hint],
             Page::Composition => [b"NOTE COMPOSITION", &self.stats[0], &self.stats[1], &self.stats[2]],
+            Page::SelectRange => {
+                let (start, end) = self.selection();
+                [b"SELECT DRAFT RANGE", &self.text()[start..end], &self.stats[0], self.hint]
+            }
             Page::FindQuery => [b"FIND IN DRAFT", self.find.query.slice(),
                 b"SEARCH CURRENT DRAFT", self.hint],
             Page::FindResults => [b"FIND RESULTS", self.text(), &self.stats[0], self.hint],
@@ -196,7 +204,15 @@ impl Workbench {
     fn update(&mut self) {
         self.indicator = pair(b"COL 00 USED 00/20", 4, self.text.cursor + 1);
         decimal(&mut self.indicator, 12, self.text.len);
-        if self.page == Page::FindResults {
+        if self.page == Page::SelectRange {
+            let (start, end) = self.selection();
+            self.stats[0] = if end == start { *b"NO TEXT SELECTED      " } else {
+                let mut row = pair(b"COL 00-00 LEN 00", 4, start + 1);
+                decimal(&mut row, 7, end);
+                decimal(&mut row, 14, end - start);
+                row
+            };
+        } else if self.page == Page::FindResults {
             self.stats[0] = if let Some(i) = self.find.offset() {
                 let mut row = pair(b"00/00 COL 00 CI", 0, self.find.selected + 1);
                 decimal(&mut row, 3, self.find.count);
@@ -270,6 +286,51 @@ impl Workbench {
         self.hint = if self.apply(next) { b"TEXT REMOVED" } else { b"NOTHING TO DELETE" };
     }
 
+    fn selection(&self) -> (usize, usize) {
+        (self.text.cursor.min(self.selection_end), self.text.cursor.max(self.selection_end))
+    }
+
+    fn copy_range(&mut self, cut: bool) {
+        let (start, end) = self.selection();
+        if start == end {
+            self.hint = b"SELECT SOME TEXT FIRST";
+            return;
+        }
+        let mut clip = Text::EMPTY;
+        for &byte in &self.text.slice()[start..end] { clip.push(byte); }
+        self.clip = clip;
+        if cut {
+            let mut next = self.text;
+            let remaining = next.len - (end - start);
+            next.bytes.copy_within(end..next.len, start);
+            next.bytes[remaining..next.len].fill(0);
+            next.len = remaining;
+            next.cursor = start;
+            self.apply(next);
+        } else {
+            self.text.cursor = self.selection_end;
+        }
+        self.page = Page::Edit;
+        self.hint = if cut { b"RANGE CUT V TO PASTE" } else { b"RANGE COPIED V PASTE" };
+    }
+
+    fn paste(&mut self) {
+        if self.clip.len == 0 {
+            self.hint = b"LOCAL CLIP IS EMPTY";
+        } else if self.clip.len > MAX_DATA - self.text.len {
+            self.hint = b"PASTE NEEDS MORE SPACE";
+        } else {
+            let mut next = self.text;
+            let end = next.cursor + self.clip.len;
+            next.bytes.copy_within(next.cursor..next.len, end);
+            next.bytes[next.cursor..end].copy_from_slice(self.clip.slice());
+            next.len += self.clip.len;
+            next.cursor = end;
+            self.apply(next);
+            self.hint = b"PASTED INTO DRAFT";
+        }
+    }
+
     fn end_find(&mut self, jumped: bool) {
         self.find = Find::EMPTY;
         self.page = Page::Edit;
@@ -286,6 +347,19 @@ impl Workbench {
         let key = raw.to_ascii_lowercase();
         let enter = matches!(key, b'\n' | b'\r');
         match self.page {
+            Page::SelectRange => match key {
+                0x10 => self.selection_end = self.selection_end.saturating_sub(1),
+                0x0e => self.selection_end = (self.selection_end + 1).min(self.text.len),
+                b'h' => self.selection_end = 0,
+                b'e' => self.selection_end = self.text.len,
+                b'y' => self.copy_range(false),
+                b'x' => self.copy_range(true),
+                b'\t' | b'q' => {
+                    self.page = Page::Edit;
+                    self.hint = b"SELECTION CANCELED";
+                }
+                _ => {}
+            },
             Page::FindQuery => match raw {
                 b'\t' => self.end_find(false),
                 8 | 127 => {
@@ -361,7 +435,7 @@ impl Workbench {
             Page::Keys(i) => {
                 if enter || key == b'\t' {
                     self.page = Page::Edit;
-                    self.hint = b"I TYPE 4 KEYS 5 FIND";
+                    self.hint = b"4 KEYS 5 FIND 6 SELECT";
                 } else if key == 0x10 { self.page = Page::Keys(i.saturating_sub(1)); }
                 else if key == 0x0e { self.page = Page::Keys((i + 1).min(KEYS.len() as u8 - 1)); }
             }
@@ -397,6 +471,12 @@ impl Workbench {
                     self.page = Page::FindQuery;
                     self.hint = b"ENTER FIND TAB BACK";
                 }
+                b'6' => {
+                    self.selection_end = self.text.cursor;
+                    self.page = Page::SelectRange;
+                    self.hint = b"ARROWS Y COPY X CUT";
+                }
+                b'v' => self.paste(),
                 b'k' => self.page = Page::Clear,
                 b'f' => {
                     self.hint = if self.apply(self.entry) { b"ENTRY TEXT RESTORED" } else { b"DRAFT UNCHANGED" };
@@ -419,7 +499,7 @@ impl Workbench {
                 }
                 0x10 | 0x0e | b'h' | b'e' | b'p' | b'w' => {
                     self.cursor(key);
-                    self.hint = b"4 KEYS 5 FIND";
+                    self.hint = b"6 SELECT V PASTE";
                 }
                 _ => {}
             },
@@ -498,6 +578,61 @@ mod tests {
         assert_eq!(b.key(b'\n'), Result::Paint);
         assert_eq!(b.text.cursor, 20);
         assert_eq!(b.text(), b"12345678901234567890");
+    }
+
+    #[test]
+    fn selected_range_can_copy_backwards_and_paste_without_saving() {
+        let mut b = bench(b"abc");
+        for key in [b'6', 0x10, 0x10] {
+            assert_eq!(b.key(key), Result::Paint);
+        }
+        assert_eq!(b.fields()[1], b"bc");
+        assert_eq!(&b.fields()[2][..16], b"COL 02-03 LEN 02");
+        assert_eq!(b.key(b'\r'), Result::Paint); // Enter cannot apply from selection.
+        assert_eq!(b.key(b'y'), Result::Paint);
+        assert_eq!(b.text(), b"abc");
+        assert_eq!(b.text.cursor, 1);
+        assert!(b.undo.is_none());
+        assert_eq!(b.key(b'v'), Result::Paint);
+        assert_eq!(b.text(), b"abcbc");
+        b.key(b'u');
+        assert_eq!(b.text(), b"abc");
+        b.key(b'y');
+        assert_eq!(b.text(), b"abcbc");
+    }
+
+    #[test]
+    fn cut_is_undoable_and_clipboard_does_not_outlive_edit_tools() {
+        let mut b = bench(b"abcd");
+        for key in [b'6', b'h', b'x'] { assert_eq!(b.key(key), Result::Paint); }
+        assert_eq!(b.text(), b"");
+        assert_eq!(b.clip.slice(), b"abcd");
+        b.key(b'u');
+        assert_eq!(b.text(), b"abcd");
+        b.key(b'y');
+        assert_eq!(b.text(), b"");
+        b.key(b'v');
+        assert_eq!(b.text(), b"abcd");
+        b.start(b"another");
+        b.key(b'v');
+        assert_eq!(b.fields()[3], b"LOCAL CLIP IS EMPTY");
+        assert_eq!(b.text(), b"another");
+    }
+
+    #[test]
+    fn cancel_empty_selection_and_oversized_paste_do_not_change_the_draft() {
+        let mut b = bench(b"12345678901234567890");
+        b.key(b'6');
+        b.key(b'x');
+        assert_eq!(b.fields()[3], b"SELECT SOME TEXT FIRST");
+        b.key(b'h');
+        b.key(b'\t');
+        assert_eq!(b.text.cursor, 20);
+        assert!(b.clip.slice().is_empty());
+        for key in [b'6', 0x10, b'y', b'v'] { assert_eq!(b.key(key), Result::Paint); }
+        assert_eq!(b.fields()[3], b"PASTE NEEDS MORE SPACE");
+        assert_eq!(b.text(), b"12345678901234567890");
+        assert!(b.undo.is_none());
     }
 
     #[test]
