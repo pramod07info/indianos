@@ -1644,6 +1644,40 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     expect(disk_order, 3, "  FILE A")
     expect(disk_order, 4, "  DIR DOCS")
 
+    # Save two independent criteria on the real /shared listing.
+    for key in ("w", "s", "tab", "s", "2", "k", "f", "r", "e", "a", "d", "tab", "w", "down", "s"):
+        acknowledged_key(session, key, action)
+    saved = settled_frame(session, folder / "desktop-0-files-saved-views.ppm")
+    expect(saved, 0, "FILES SAVED VIEWS")
+    expect(saved, 1, "  1 SAVED")
+    expect(saved, 2, "> 2 SAVED")
+    expect(saved, 3, "FILES A-Z PREFIX")
+    expect(saved, 4, "FIND READ")
+    expect(saved, 5, "VIEW SAVED")
+    for key in ("up", "ret", "w", "down", "ret"):
+        acknowledged_key(session, key, action)
+    applied = settled_frame(session, folder / "desktop-0-files-saved-view-applied.ppm")
+    expect(applied, 0, "SHARED FILES")
+    expect(applied, 1, "NAME A TO Z 1/1")
+    expect(applied, 2, "> FILE README")
+    expect(applied, 3, " ")
+    expect(applied, 5, "VIEW APPLIED")
+    # Clearing slot 2 does not disturb slot 1. Empty apply stays in the panel.
+    for key in ("w", "u", "ret"):
+        acknowledged_key(session, key, action)
+    cleared = shot("saved-view-cleared")
+    expect(cleared, 0, "FILES SAVED VIEWS")
+    expect(cleared, 1, "  1 SAVED")
+    expect(cleared, 2, "> 2 EMPTY")
+    expect(cleared, 5, "EMPTY VIEW SLOT")
+    acknowledged_key(session, "up", action)
+    acknowledged_key(session, "ret", action)
+    restored = shot("saved-view-restored")
+    expect(restored, 1, "DISK ORDER  1/3")
+    expect(restored, 2, "> FILE README")
+    expect(restored, 3, "  FILE A")
+    expect(restored, 4, "  DIR DOCS")
+
     # Multi-entry shortlist remains a read-only navigation tool.
     acknowledged_key(session, "m", action)
     acknowledged_key(session, "down", action)

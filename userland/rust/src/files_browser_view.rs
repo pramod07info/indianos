@@ -90,12 +90,12 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
         else if status == ListingStatus::Unavailable { b"R RETRY V CLOSE" }
         else if !has_entries { b"R REFRESH V CLOSE" }
         else if total == 0 { b"X RESET FILTERS" }
-        else { b"F FIND S SORT V CLOSE" });
+        else { b"F FIND S SORT W VIEWS" });
     lines
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Shortlist, Details, Help, HelpKeys, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
+pub enum Page { Listing, Shortlist, SavedViews, Details, Help, HelpKeys, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -192,6 +192,36 @@ pub fn shortlist_fields(browser: &Browser, status: ListingStatus, preview: &[u8]
     lines[6].push(if status == ListingStatus::Unavailable { b"R RETRY TAB BACK" }
         else { b"ENTER GO U RM TAB BACK" });
     lines
+}
+
+pub fn saved_view_fields(browser: &Browser, status: ListingStatus, preview: &[u8])
+    -> [Field; FIELD_ROWS.len()] {
+    use crate::files_browser::Match;
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    let (slots, selected) = browser.views();
+    rows[0].push(b"FILES SAVED VIEWS");
+    for (i, slot) in slots.iter().enumerate() {
+        rows[i + 1].push(if i == selected { b"> " } else { b"  " });
+        rows[i + 1].number(i + 1);
+        rows[i + 1].push(if slot.is_some() { b" SAVED" } else { b" EMPTY" });
+    }
+    if status == ListingStatus::Unavailable {
+        rows[3].push(b"LIST UNAVAILABLE");
+    } else if let Some(view) = slots[selected] {
+        rows[3].push(match view.scope { Scope::All => b"ALL ", Scope::Files => b"FILES ", Scope::Folders => b"DIRS " });
+        rows[3].push(match view.order { Order::Source => b"DISK ", Order::NamesAscending => b"A-Z ",
+            Order::NamesDescending => b"Z-A ", Order::DirectoriesFirst => b"DIRS " });
+        rows[3].push(match view.matching { Match::Contains => b"CONTAINS", Match::Prefix => b"PREFIX",
+            Match::Suffix => b"SUFFIX", Match::Exact => b"EXACT" });
+        rows[4].push(b"FIND ");
+        rows[4].push(if view.query().is_empty() { b"ANY NAME" } else { view.query() });
+    } else {
+        rows[3].push(b"WHILE BROWSER IS OPEN");
+        rows[4].push(b"SAVE THE CURRENT VIEW");
+    }
+    rows[5].push(if preview.iter().all(|b| *b == b' ') { b"ARROWS U CLR TAB BACK" } else { preview });
+    rows[6].push(if status == ListingStatus::Unavailable { b"R RETRY TAB BACK" } else { b"S SAVE ENTER APPLY" });
+    rows
 }
 
 pub fn reader_fields(reader: &Reader, page: Page, entry: Option<Entry>, status: &[u8])

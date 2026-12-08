@@ -8,6 +8,7 @@ pub const LISTING_CAPACITY: usize = 72;
 const CAPACITY: usize = LISTING_CAPACITY / 4; // Shortest record: f:x\n.
 const PAGE_SIZE: usize = 3;
 pub const SHORTLIST_LIMIT: usize = 3;
+pub const VIEW_SLOTS: usize = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Entry { pub directory: bool, pub name: Name }
@@ -24,6 +25,21 @@ pub enum Scope { All, Files, Folders }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Match { Contains, Prefix, Suffix, Exact }
 
+/// A preset remembers criteria and at most one selection, never file data.
+#[derive(Clone, Copy)]
+pub struct SavedView {
+    pub order: Order,
+    pub scope: Scope,
+    pub matching: Match,
+    query: [u8; MAX_NAME],
+    query_len: usize,
+    selected: Option<Entry>,
+}
+
+impl SavedView {
+    pub fn query(&self) -> &[u8] { &self.query[..self.query_len] }
+}
+
 #[derive(Clone)]
 pub struct Browser {
     entries: [Option<Entry>; CAPACITY],
@@ -36,6 +52,8 @@ pub struct Browser {
     mark: Option<Entry>,
     shortlist: [Option<Entry>; SHORTLIST_LIMIT],
     shortlist_cursor: usize,
+    views: [Option<SavedView>; VIEW_SLOTS],
+    view_cursor: usize,
 }
 
 impl Browser {
@@ -45,6 +63,7 @@ impl Browser {
             query: [0; MAX_NAME], query_len: 0, selected: None,
             scope: Scope::All, matching: Match::Contains, mark: None,
             shortlist: [None; SHORTLIST_LIMIT], shortlist_cursor: 0,
+            views: [None; VIEW_SLOTS], view_cursor: 0,
         }
     }
 
@@ -56,6 +75,7 @@ impl Browser {
         if listing.is_empty() {
             self.entries = next;
             self.reconcile_shortlist();
+            self.reconcile_views();
             self.revalidate_selection();
             return Ok(());
         }
@@ -73,6 +93,7 @@ impl Browser {
         }
         self.entries = next;
         self.reconcile_shortlist();
+        self.reconcile_views();
         self.revalidate_selection();
         Ok(())
     }
@@ -176,6 +197,42 @@ impl Browser {
         self.selected = Some(entry);
         Ok(())
     }
+    fn reconcile_views(&mut self) {
+        for slot in self.views.iter_mut().flatten() {
+            if !self.entries.contains(&slot.selected) { slot.selected = None; }
+        }
+    }
+
+    pub fn views(&self) -> (&[Option<SavedView>; VIEW_SLOTS], usize) {
+        (&self.views, self.view_cursor)
+    }
+
+    pub fn move_view_slot(&mut self, delta: isize) {
+        self.view_cursor = self.view_cursor.saturating_add_signed(delta).min(VIEW_SLOTS - 1);
+    }
+
+    pub fn save_view(&mut self) -> &'static [u8] {
+        let replaced = self.views[self.view_cursor].is_some();
+        self.views[self.view_cursor] = Some(SavedView {
+            order: self.order, scope: self.scope, matching: self.matching,
+            query: self.query, query_len: self.query_len, selected: self.selected,
+        });
+        if replaced { b"VIEW UPDATED" } else { b"VIEW SAVED" }
+    }
+
+    pub fn clear_view(&mut self) -> &'static [u8] {
+        if self.views[self.view_cursor].take().is_some() { b"VIEW CLEARED" } else { b"EMPTY VIEW SLOT" }
+    }
+
+    pub fn apply_view(&mut self) -> Result<(), &'static [u8]> {
+        let Some(saved) = self.views[self.view_cursor] else { return Err(b"EMPTY VIEW SLOT"); };
+        self.order = saved.order;
+        self.scope = saved.scope;
+        self.matching = saved.matching;
+        self.restore((saved.query, saved.query_len, saved.selected));
+        Ok(())
+    }
+
     pub fn at_edge(&mut self, last: bool) {
         let (ordered, count) = self.ordered_matches();
         self.selected = if last && count > 0 { ordered[count - 1] } else { ordered[0] };

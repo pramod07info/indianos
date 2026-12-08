@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, Entry, Scope, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, shortlist_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
+    files_browser::{Browser, Entry, Scope, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, shortlist_fields, saved_view_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -66,6 +66,8 @@ impl Pane {
             }
         } else if self.page == Page::Shortlist {
             self.shortlist_key(key);
+        } else if self.page == Page::SavedViews {
+            self.saved_view_key(key);
         } else if self.page.is_reader() {
             self.reader_key(key);
         } else if self.page != Page::Listing {
@@ -122,6 +124,7 @@ impl Pane {
                     self.preview_len = 0;
                     self.page = Page::Shortlist;
                 }
+                b'w' => { self.page = Page::SavedViews; self.preview_len = 0; }
                 b'o' => self.open_reader(false),
                 b'c' => { self.model.filter_key(0); self.preview_len = 0; },
                 b's' => { self.model.cycle_order(); self.preview_len = 0; },
@@ -149,6 +152,28 @@ impl Pane {
             b'\n' => match self.model.select_shortlist() {
                 Ok(()) => { self.page = Page::Listing; self.set_preview(b"SHORTLIST SELECTED"); }
                 Err(status) => self.set_preview(status),
+            },
+            _ => {}
+        }
+    }
+
+    fn saved_view_key(&mut self, key: u8) {
+        match key {
+            b'v' => *self = Self::new(),
+            b'\t' => { self.page = Page::Listing; self.preview_len = 0; }
+            0x10 | 0x0e => {
+                self.model.move_view_slot(if key == 0x10 { -1 } else { 1 });
+                self.preview_len = 0;
+            }
+            b'r' => self.refresh(),
+            b'u' => { let label = self.model.clear_view(); self.set_preview(label); }
+            b's' | b'\n' if self.listing_status == ListingStatus::Unavailable => {
+                self.set_preview(b"R RETRY LISTING");
+            }
+            b's' => { let label = self.model.save_view(); self.set_preview(label); }
+            b'\n' => match self.model.apply_view() {
+                Ok(()) => { self.page = Page::Listing; self.set_preview(b"VIEW APPLIED"); }
+                Err(label) => self.set_preview(label),
             },
             _ => {}
         }
@@ -415,6 +440,7 @@ impl Pane {
             for (i, (y, field)) in FIELD_ROWS.iter().copied().zip(match self.page {
                 Page::Listing => fields(&self.model, self.listing_status, self.filter_draft.is_some(), preview),
                 Page::Shortlist => shortlist_fields(&self.model, self.listing_status, preview),
+                Page::SavedViews => saved_view_fields(&self.model, self.listing_status, preview),
                 page if page.is_reader() => reader_fields(&self.reader, page, self.model.selected(), preview),
                 page => extra_fields::render(&self.model, page),
             }).enumerate() {
