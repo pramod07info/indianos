@@ -112,3 +112,13 @@ still controls whether a change is written to disk.
 
 The live QEMU journey cancels a preview, then previews, applies, and undoes
 a replacement through physical keyboard input before the separate Save.
+
+## Notes: temporary draft checkpoint
+
+In Edit Tools, press 7 to view one draft checkpoint. S captures the current
+text and cursor, replacing any old checkpoint. The panel previews the kept
+text and cursor. Enter restores it, Tab closes without restoring, and C clears
+the checkpoint without touching the draft. A text restore is one undoable
+edit; a cursor-only restore keeps undo and redo unchanged. The checkpoint is
+cleared when Edit Tools closes; it is not a saved note, recovery file or backup.
+The live QEMU journey checks capture, cancel, restore and undo before Save.

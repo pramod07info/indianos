@@ -830,6 +830,25 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(applied, "terminal", "MATCH REPLACED")
         acknowledged_key(session, "u")
         verify_text_pixels(shot("replace-undo"), "terminal", "viole", (0, -38))
+        # Preview and restore a private checkpoint after making a new edit.
+        for key in ("h", "7", "s"):
+            acknowledged_key(session, key)
+        checkpoint = shot("checkpoint-kept")
+        verify_text_pixels(checkpoint, "terminal", "DRAFT CHECKPOINT", (0, -58))
+        verify_text_pixels(checkpoint, "terminal", "viole", (0, -38))
+        verify_text_pixels(checkpoint, "terminal", "COL 01 USED 05/20", (0, -19))
+        for key in ("tab", "i", "x", "tab", "7", "tab"):
+            acknowledged_key(session, key)
+        verify_text_pixels(shot("checkpoint-cancel"), "terminal", "xviole", (0, -38))
+        for key in ("7", "ret"):
+            acknowledged_key(session, key)
+        restored = shot("checkpoint-restored")
+        verify_text_pixels(restored, "terminal", "NOTES EDIT TOOLS", (0, -58))
+        verify_text_pixels(restored, "terminal", "viole", (0, -38))
+        verify_text_pixels(restored, "terminal", "CHECKPOINT RESTORED")
+        acknowledged_key(session, "u")
+        verify_text_pixels(shot("checkpoint-undo"), "terminal", "xviole", (0, -38))
+        acknowledged_key(session, "y")
         if NAMED_COMMIT.encode() in session.output[find_started:]:
             raise AssertionError("Notes edit tools submitted storage before the separate Save")
         for key in ("e", "i", "x", "tab", "ret"):
