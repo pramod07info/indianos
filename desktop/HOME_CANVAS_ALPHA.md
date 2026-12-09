@@ -137,3 +137,24 @@ the pin. `guide pinned` shows it, `guide use` stages it as an unsent command, an
 `guide unpin` clears it. Staging never dispatches; Enter on the staged command
 is a separate action. The pin is session-local and cannot hold a write command.
 Use `help pin` to see the controls.
+
+## Additional Notes and Terminal tools
+
+- **Word Navigator**: press 9 in Notes Edit Tools to browse words by their position; Enter jumps, and Tab cancels without editing.
+- **Separator Insert**: press 0 to preview a dash, slash, or colon at the cursor. Apply explicitly; undo and the separate Save still work.
+- **Swap Words**: from Word Tools, S previews swapping the current word with the next. It preserves case and the spacing between them.
+- **Filename Preflight**: `checkname NAME` and `checkedit NAME` validate spelling and length only, not existence or access.
+- **Integer Calculator**: `calc A add B` also supports sub, mul, div, and rem, with signed 32-bit bounds and divide-by-zero errors.
+- **Text Meter**: `measure TEXT` counts literal bytes and nonempty space-separated words without saving the text or dispatching a command.
+
+## Files listing tools
+
+- **Listing Overview**: press A in the Files browser to see total and matched file/folder counts for the current validated listing.
+- **Jump to Result**: press T, type a one-based rank, then Enter to select it in the current sorted and filtered list. Invalid ranks keep the selection unchanged; this does not open files.
+
+## Display Tools
+
+Open Settings → Display and Windows → Tools. **Workspace Grid** draws optional
+32- or 64-pixel alignment lines behind the windows without moving or snapping
+them. **Window Spotlight** dims the inactive window without changing focus and
+pauses in High Contrast. Both start off and reset with the desktop session.

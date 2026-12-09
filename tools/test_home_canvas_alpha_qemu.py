@@ -257,6 +257,61 @@ def screen_check(session: QemuSession, folder: Path) -> None:
     verify_read_only_input(session, since)
 
 
+def display_tools(session: QemuSession, folder: Path) -> None:
+    """Exercise optional display overlays and restore both defaults."""
+    def frame(label: str) -> tuple[int, int, bytes]:
+        path = folder / ("display-tools-" + label + "-temporary.ppm")
+        result = picture(session, folder, path.name)
+        path.unlink()
+        return result
+
+    since = acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    acknowledged_key(session, "g", "desktop Settings opened")
+    for _ in range(2):
+        acknowledged_key(session, "tab", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)  # Display and Windows.
+    acknowledged_key(session, "up", FOCUS_MOVED)  # Back remains the reverse starting point.
+    acknowledged_key(session, "down", FOCUS_MOVED)  # Display Tools.
+    acknowledged_key(session, "ret", SELECTION)
+    verify_text_pixels(frame("home"), "settings-title", "DISPLAY TOOLS")
+    acknowledged_key(session, "tab", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)  # Workspace Grid.
+    off = frame("grid-off")
+    verify_text_pixels(off, "settings-title", "WORKSPACE GRID")
+    for _ in range(2):
+        acknowledged_key(session, "tab", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)  # 32-pixel spacing.
+    grid = frame("grid-on")
+    verify_text_pixels(grid, "settings-title", "GRID EVERY 32 PIXELS", (6, 37))
+    x = grid[0] - 32
+    if color_at(grid, x, 49) == color_at(off, x, 49):
+        raise AssertionError("Workspace Grid did not draw the selected 32-pixel line")
+    if color_at(grid, x + 1, 49) != color_at(off, x + 1, 49):
+        raise AssertionError("Workspace Grid altered a pixel outside its lines")
+    acknowledged_key(session, "up", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)  # Grid off.
+    acknowledged_key(session, "up", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)  # Back to Display Tools.
+    for _ in range(2):
+        acknowledged_key(session, "tab", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)  # Window Spotlight.
+    off = frame("spotlight-off")
+    verify_text_pixels(off, "settings-title", "WINDOW SPOTLIGHT")
+    for _ in range(2):
+        acknowledged_key(session, "tab", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)
+    spot = frame("spotlight-on")
+    verify_text_pixels(spot, "settings-title", "SPOTLIGHT ON", (6, 37))
+    before = color_at(off, 80, 85)
+    if not any(before) or color_at(spot, 80, 85) != bytes(value * 3 // 4 for value in before):
+        raise AssertionError("Window Spotlight did not dim the inactive Files window")
+    acknowledged_key(session, "up", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)  # Spotlight off.
+    acknowledged_key(session, "a", "desktop Settings closed")
+    verify_text_pixels(frame("restored"), "desktop-active-app", "TERMINAL ACTIVE")
+    verify_read_only_input(session, since)
+
+
 def boot(args: argparse.Namespace, disk: Path, folder: Path, first: bool) -> None:
     name = "cold-boot" if first else "cold-reboot"
     process, sock, session = spawn(args.qemu, args.iso, args.ovmf, disk, folder, name)
@@ -277,6 +332,7 @@ def boot(args: argparse.Namespace, disk: Path, folder: Path, first: bool) -> Non
             settings(session, folder)
             layout_guide(session, folder)
             screen_check(session, folder)
+            display_tools(session, folder)
         acknowledged_key(session, "2", "R031.1 user switched to Terminal app")
         acknowledged_key(session, "ret")
         type_command(session, "write " + ALPHA_NOTE if first else "cat")
