@@ -849,6 +849,27 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         acknowledged_key(session, "u")
         verify_text_pixels(shot("checkpoint-undo"), "terminal", "xviole", (0, -38))
         acknowledged_key(session, "y")
+        # Word actions preview the effect before touching the draft.
+        for key in ("h", "8", "d"):
+            acknowledged_key(session, key)
+        duplicate = shot("word-duplicate-preview")
+        verify_text_pixels(duplicate, "terminal", "DUPLICATE WORD PREVIEW", (0, -58))
+        verify_text_pixels(duplicate, "terminal", "viole viole", (0, -38))
+        acknowledged_key(session, "tab")
+        canceled = shot("word-duplicate-canceled")
+        verify_text_pixels(canceled, "terminal", "DRAFT WORD TOOLS", (0, -58))
+        for key in ("d", "ret"):
+            acknowledged_key(session, key)
+        applied = shot("word-duplicated")
+        verify_text_pixels(applied, "terminal", "viole viole", (0, -38))
+        verify_text_pixels(applied, "terminal", "WORD DUPLICATED")
+        for key in ("u", "8", "x"):
+            acknowledged_key(session, key)
+        verify_text_pixels(shot("word-delete-preview"), "terminal", "DELETE WORD PREVIEW", (0, -58))
+        acknowledged_key(session, "ret")
+        verify_text_pixels(shot("word-deleted"), "terminal", "WORD DELETED")
+        acknowledged_key(session, "u")
+        verify_text_pixels(shot("word-undo"), "terminal", "viole", (0, -38))
         if NAMED_COMMIT.encode() in session.output[find_started:]:
             raise AssertionError("Notes edit tools submitted storage before the separate Save")
         for key in ("e", "i", "x", "tab", "ret"):
@@ -1033,6 +1054,25 @@ def exercise_terminal_local_tools(session: QemuSession, folder: Path) -> None:
         acknowledged_key(session, "backspace")
     submit("guide find remove", "guide-remove", "RM NOTE")
     submit("guide load", "guide-read-only", "READ EXAMPLES ONLY")
+    submit("help pin", "guide-pin-help", "GUIDE PIN USE UNPIN")
+    submit("guide pinned", "guide-pin-empty", "NO PINNED EXAMPLE")
+    submit("guide find list", "guide-pin-list", "LS")
+    submit("guide pin", "guide-pin-kept", "EXAMPLE PINNED")
+    submit("guide find stat", "guide-pin-other", "STAT")
+    submit("guide pinned", "guide-pin-recalled", "LS")
+    submit("guide find remove", "guide-pin-write-example", "RM NOTE")
+    submit("guide pin", "guide-pin-write-denied", "READ EXAMPLES ONLY")
+    type_named_command(session, "guide use")
+    before_pin_stage = acknowledged_key(session, "ret")
+    staged = settled_frame(session, folder / (prefix + "guide-pin-staged.ppm"))
+    verify_text_pixels(staged, "terminal", "LS", (24, 0))
+    if any(marker.encode() in session.output[before_pin_stage:] for marker in
+           (COMMITTED, NAMED_COMMIT, READBACK, SHUTDOWN, "R055 Terminal directory: ")):
+        raise AssertionError("Staging a pinned guide example triggered a side effect")
+    for _ in "ls":
+        acknowledged_key(session, "backspace")
+    submit("guide unpin", "guide-pin-cleared", "EXAMPLE UNPINNED")
+    submit("guide use", "guide-pin-cleared-empty", "NO PINNED EXAMPLE")
     submit("draft clear", "draft-cleared", "DRAFT CLEARED")
     submit("history clear", "history-cleared", "HISTORY CLEARED")
     acknowledged_key(session, "up")

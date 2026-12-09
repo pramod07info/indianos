@@ -122,3 +122,18 @@ the checkpoint without touching the draft. A text restore is one undoable
 edit; a cursor-only restore keeps undo and redo unchanged. The checkpoint is
 cleared when Edit Tools closes; it is not a saved note, recovery file or backup.
 The live QEMU journey checks capture, cancel, restore and undo before Save.
+
+## Notes: draft word tools
+
+Press 8 in Edit Tools to act on the word at the cursor. D previews a duplicate;
+X previews deletion. Enter applies the preview to the draft and Tab backs out
+without changing it. U undoes the edit. A duplicate that exceeds the draft
+capacity is rejected; none of these actions saves the note.
+
+## Terminal: pin a Command Guide example
+
+Run `guide pin` on the selected read-only example. Later searches do not change
+the pin. `guide pinned` shows it, `guide use` stages it as an unsent command, and
+`guide unpin` clears it. Staging never dispatches; Enter on the staged command
+is a separate action. The pin is session-local and cannot hold a write command.
+Use `help pin` to see the controls.
