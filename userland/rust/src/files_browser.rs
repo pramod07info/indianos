@@ -54,6 +54,8 @@ pub struct Browser {
     shortlist_cursor: usize,
     views: [Option<SavedView>; VIEW_SLOTS],
     view_cursor: usize,
+    jump_input: [u8; 2],
+    jump_len: usize,
 }
 
 impl Browser {
@@ -64,6 +66,7 @@ impl Browser {
             scope: Scope::All, matching: Match::Contains, mark: None,
             shortlist: [None; SHORTLIST_LIMIT], shortlist_cursor: 0,
             views: [None; VIEW_SLOTS], view_cursor: 0,
+            jump_input: [0; 2], jump_len: 0,
         }
     }
 
@@ -230,6 +233,47 @@ impl Browser {
         self.scope = saved.scope;
         self.matching = saved.matching;
         self.restore((saved.query, saved.query_len, saved.selected));
+        Ok(())
+    }
+
+    // Both counts describe the validated listing snapshot.
+    pub fn overview_counts(&self) -> [usize; 4] {
+        let (ordered, _) = self.ordered_matches();
+        let counts = |entries: &[Option<Entry>]| -> [usize; 2] {
+            let mut by_type = [0; 2];
+            for entry in entries.iter().flatten() {
+                by_type[usize::from(entry.directory)] += 1;
+            }
+            by_type
+        };
+        let all = counts(&self.entries);
+        let matched = counts(&ordered);
+        [all[0], all[1], matched[0], matched[1]]
+    }
+
+    pub fn clear_result_jump(&mut self) { self.jump_len = 0; }
+
+    pub fn result_jump_input(&self) -> &[u8] { &self.jump_input[..self.jump_len] }
+
+    pub fn edit_result_jump(&mut self, key: u8) -> bool {
+        match key {
+            8 | 127 => self.jump_len = self.jump_len.saturating_sub(1),
+            b'0'..=b'9' if self.jump_len < self.jump_input.len() => {
+                self.jump_input[self.jump_len] = key;
+                self.jump_len += 1;
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    pub fn select_result_jump(&mut self) -> Result<(), &'static [u8]> {
+        let digits = self.result_jump_input();
+        if digits.is_empty() { return Err(b"TYPE A ROW NUMBER"); }
+        let rank = digits.iter().fold(0, |rank, &digit| rank * 10 + usize::from(digit - b'0'));
+        let (ordered, count) = self.ordered_matches();
+        if rank == 0 || rank > count { return Err(b"ROW OUT OF RANGE"); }
+        self.selected = ordered[rank - 1];
         Ok(())
     }
 

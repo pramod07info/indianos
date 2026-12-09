@@ -125,3 +125,50 @@ fn saved_view_panel_shows_the_actual_slot_filters_and_unavailable_state() {
     assert_eq!(unavailable[6].bytes(), b"R RETRY TAB BACK");
 }
 
+
+#[test]
+fn overview_counts_match_live_scope_and_never_claim_an_unavailable_snapshot() {
+    use files_browser_view::overview_fields;
+    let mut b = Browser::new();
+    let status = ListingStatus::refresh(&mut b, b"f:readme\nd:run\nf:note\n");
+    b.filter_key(b'r');
+    let rows = overview_fields(&b, status);
+    assert_eq!(rows[0].bytes(), b"FILES LISTING OVERVIEW");
+    assert_eq!(rows[1].bytes(), b"ALL FILES 2");
+    assert_eq!(rows[2].bytes(), b"ALL FOLDERS 1");
+    assert_eq!(rows[3].bytes(), b"MATCHED FILES 1");
+    assert_eq!(rows[4].bytes(), b"MATCHED FOLDERS 1");
+    b.set_scope(Scope::Folders);
+    assert_eq!(b.overview_counts(), [2, 1, 0, 1]);
+    let status = ListingStatus::refresh(&mut b, b"f:../bad\n");
+    let rows = overview_fields(&b, status);
+    assert_eq!(rows[1].bytes(), b"LIST UNAVAILABLE");
+    assert_eq!(rows[2].bytes(), b" ");
+}
+
+#[test]
+fn jump_to_result_uses_current_rank_and_invalid_input_does_not_move_selection() {
+    use files_browser_view::jump_result_fields;
+    let mut b = Browser::new();
+    b.refresh(b"f:zulu\nf:alpha\nd:delta\n").unwrap();
+    b.cycle_order();
+    b.set_scope(Scope::Files);
+    b.at_edge(false);
+    assert_eq!(b.selected().unwrap().name.as_bytes(), b"alpha");
+    assert_eq!(b.select_result_jump(), Err(b"TYPE A ROW NUMBER".as_slice()));
+    assert!(b.edit_result_jump(b'9'));
+    assert!(b.edit_result_jump(b'9'));
+    assert!(!b.edit_result_jump(b'2'));
+    assert_eq!(b.select_result_jump(), Err(b"ROW OUT OF RANGE".as_slice()));
+    assert_eq!(b.selected().unwrap().name.as_bytes(), b"alpha");
+    assert!(b.edit_result_jump(8));
+    assert_eq!(b.result_jump_input(), b"9");
+    b.clear_result_jump();
+    assert!(b.edit_result_jump(b'2'));
+    let rows = jump_result_fields(&b, ListingStatus::Ready, b"");
+    assert_eq!(rows[0].bytes(), b"JUMP TO FILES RESULT");
+    assert_eq!(rows[1].bytes(), b"RESULTS 2");
+    assert_eq!(rows[2].bytes(), b"ROW 2");
+    assert_eq!(b.select_result_jump(), Ok(()));
+    assert_eq!(b.selected().unwrap().name.as_bytes(), b"zulu");
+}

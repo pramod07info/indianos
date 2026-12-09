@@ -95,7 +95,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Shortlist, SavedViews, Details, Help, HelpKeys, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
+pub enum Page { Listing, Shortlist, SavedViews, Overview, JumpResult, Details, Help, HelpKeys, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -154,7 +154,7 @@ pub mod extra_fields {
         }
         let labels: [&[u8]; 7] = if page == Page::HelpKeys {
             [b"FILES HELP 2/2", b"B MARK J JUMP U CLEAR", b"G FIRST E LAST", b"N NEXT P PREV PAGE",
-             b"I DETAILS O READER", b"M SAVE L SHORTLIST", b"H PAGE 1 TAB BACK"]
+             b"I DETAILS O READER", b"M SAVE L SHORTLIST", b"A STATS T JUMP H BACK"]
         } else {
             [b"FILES HELP 1/2", b"1 ALL 2 FILES 3 DIRS", b"F FIND K MATCH MODE", b"X RESET FILTERS",
              b"UP CANCELS FIND EDIT", b"S SORT R REFRESH", b"H PAGE 2 TAB BACK"]
@@ -162,6 +162,42 @@ pub mod extra_fields {
         for (row, label) in rows.iter_mut().zip(labels) { row.push(label); }
         rows
     }
+}
+
+pub fn overview_fields(browser: &Browser, status: ListingStatus) -> [Field; FIELD_ROWS.len()] {
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    rows[0].push(b"FILES LISTING OVERVIEW");
+    if status == ListingStatus::Unavailable {
+        rows[1].push(b"LIST UNAVAILABLE");
+    } else {
+        let labels: [&[u8]; 4] = [b"ALL FILES ", b"ALL FOLDERS ", b"MATCHED FILES ", b"MATCHED FOLDERS "];
+        for ((row, label), count) in rows[1..5].iter_mut().zip(labels).zip(browser.overview_counts()) {
+            row.push(label);
+            row.number(count);
+        }
+        rows[5].push(b"CURRENT FILTERS APPLY");
+    }
+    rows[6].push(b"R REFRESH TAB BACK");
+    rows
+}
+
+pub fn jump_result_fields(browser: &Browser, status: ListingStatus, feedback: &[u8])
+    -> [Field; FIELD_ROWS.len()]
+{
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    rows[0].push(b"JUMP TO FILES RESULT");
+    if status == ListingStatus::Unavailable {
+        rows[1].push(b"LIST UNAVAILABLE");
+    } else {
+        rows[1].push(b"RESULTS ");
+        rows[1].number(browser.stats().1);
+        rows[2].push(b"ROW ");
+        rows[2].push(browser.result_jump_input());
+        rows[3].push(b"ACTIVE SORT AND FILTER");
+    }
+    rows[5].push(feedback);
+    rows[6].push(b"ENTER JUMP TAB BACK");
+    rows
 }
 
 pub fn shortlist_fields(browser: &Browser, status: ListingStatus, preview: &[u8])
