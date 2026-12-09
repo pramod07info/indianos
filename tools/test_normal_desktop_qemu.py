@@ -832,7 +832,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(shot("replace-undo"), "terminal", "viole", (0, -38))
         def edit_key(key: str) -> None:
             # Reuse the fixed physical digit mapping and require a fresh Terminal ACK.
-            if key in ("0", "3", "7", "8", "9"):
+            if key in ("0", "3", "6", "7", "8", "9"):
                 type_named_command(session, key)
             else:
                 acknowledged_key(session, key)
@@ -902,6 +902,30 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         for key in ("u", "h", "8", "x", "ret"):
             edit_key(key)
         verify_text_pixels(shot("word-swap-restored-draft"), "terminal", "viole", (0, -38))
+        # Range edits are previews until accepted and must stay in the draft.
+        for key in ("e", "6", "h", "u"):
+            edit_key(key)
+        range_case = shot("range-uppercase-preview")
+        verify_text_pixels(range_case, "terminal", "RANGE UPPERCASE", (0, -58))
+        verify_text_pixels(range_case, "terminal", "VIOLE", (0, -38))
+        for key in ("ret", "u", "h", "i"):
+            edit_key(key)
+        type_named_command(session, "  ")
+        for key in ("tab", "6", "h", "s"):
+            edit_key(key)
+        range_space = shot("range-compact-preview")
+        verify_text_pixels(range_space, "terminal", "RANGE COMPACT SPACES", (0, -58))
+        verify_text_pixels(range_space, "terminal", " viole", (0, -38))
+        for key in ("ret", "u", "h", "x", "x", "i", "x", "tab", "7", "d"):
+            edit_key(key)
+        checkpoint_diff = shot("checkpoint-difference")
+        verify_text_pixels(checkpoint_diff, "terminal", "CHECKPOINT DIFFERENCE", (0, -58))
+        verify_text_pixels(checkpoint_diff, "terminal", "xviole", (0, -38))
+        verify_text_pixels(checkpoint_diff, "terminal", "viole", (0, -19))
+        verify_text_pixels(checkpoint_diff, "terminal", "FIRST DIFF COL 01")
+        for key in ("ret", "u"):
+            edit_key(key)
+        verify_text_pixels(shot("range-and-diff-restored-draft"), "terminal", "viole", (0, -38))
         if NAMED_COMMIT.encode() in session.output[find_started:]:
             raise AssertionError("Notes edit tools submitted storage before the separate Save")
         for key in ("e", "i", "x", "tab", "ret"):
@@ -1112,6 +1136,10 @@ def exercise_terminal_local_tools(session: QemuSession, folder: Path) -> None:
     submit("calc 128 div 8", "calculator", "RESULT 16")
     submit("calc 1 div 0", "calculator-zero", "DIVIDE BY ZERO")
     submit("measure hello world", "text-meter", "BYTES 11 WORDS 2")
+    submit("radix 255", "radix-hex", "HEX FF")
+    submit("radix 0xff", "radix-decimal", "DEC 255")
+    submit("duration 3661", "duration", "1H 1M 1S")
+    submit("locate an=banana", "literal-locate", "FIRST 2 HITS 2")
     submit("draft clear", "draft-cleared", "DRAFT CLEARED")
     submit("history clear", "history-cleared", "HISTORY CLEARED")
     acknowledged_key(session, "up")
@@ -1937,6 +1965,32 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     acknowledged_key(session, "h", action)
     expect(shot("help-navigation"), 0, "FILES HELP 2/2")
     acknowledged_key(session, "tab", action)
+
+    acknowledged_key(session, "z", action)
+    extensions = shot("extension-groups")
+    expect(extensions, 0, "FILE EXTENSION GROUPS")
+    expect(extensions, 1, "GROUP 1/1")
+    expect(extensions, 2, "EXT NONE")
+    expect(extensions, 3, "FILES IN GROUP 2")
+    expect(extensions, 4, "FIRST A")
+    acknowledged_key(session, "ret", action)
+    selected_group = shot("extension-selected")
+    expect(selected_group, 2, "> FILE A")
+    expect(selected_group, 5, "GROUP RESULT SELECTED")
+    acknowledged_key(session, "e", action)
+
+    acknowledged_key(session, "y", action)
+    expect(shot("listing-baseline-none"), 1, "NO SAVED BASELINE")
+    acknowledged_key(session, "s", action)
+    expect(shot("listing-baseline-saved"), 1, "NO LISTING CHANGES")
+    acknowledged_key(session, "r", action)
+    listing_changes = shot("listing-changes")
+    expect(listing_changes, 0, "FILES LISTING CHANGES")
+    expect(listing_changes, 1, "NO LISTING CHANGES")
+    acknowledged_key(session, "c", action)
+    expect(shot("listing-baseline-cleared"), 1, "NO SAVED BASELINE")
+    acknowledged_key(session, "tab", action)
+    expect(shot("listing-changes-back"), 4, "> FILE README")
 
     acknowledged_key(session, "a", action)
     overview = shot("listing-overview")

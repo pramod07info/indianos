@@ -258,7 +258,7 @@ def screen_check(session: QemuSession, folder: Path) -> None:
 
 
 def display_tools(session: QemuSession, folder: Path) -> None:
-    """Exercise optional display overlays and restore both defaults."""
+    """Exercise the display tools and restore all optional overlays to off."""
     def frame(label: str) -> tuple[int, int, bytes]:
         path = folder / ("display-tools-" + label + "-temporary.ppm")
         result = picture(session, folder, path.name)
@@ -307,6 +307,36 @@ def display_tools(session: QemuSession, folder: Path) -> None:
         raise AssertionError("Window Spotlight did not dim the inactive Files window")
     acknowledged_key(session, "up", FOCUS_MOVED)
     acknowledged_key(session, "ret", SELECTION)  # Spotlight off.
+    acknowledged_key(session, "up", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)  # Back to Display Tools.
+    for _ in range(3):
+        acknowledged_key(session, "tab", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)  # Work Area Guide.
+    off = frame("work-area-off")
+    verify_text_pixels(off, "settings-title", "WORK AREA GUIDE")
+    for _ in range(2):
+        acknowledged_key(session, "tab", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)
+    guide = frame("work-area-on")
+    verify_text_pixels(guide, "settings-title", "WORK AREA GUIDE ON", (6, 37))
+    x = guide[0] - 17
+    if color_at(guide, x, 65) == color_at(off, x, 65):
+        raise AssertionError("Work Area Guide did not mark the inner work area edge")
+    if color_at(guide, x + 1, 65) != color_at(off, x + 1, 65):
+        raise AssertionError("Work Area Guide changed a pixel outside the marked edge")
+    acknowledged_key(session, "up", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)  # Work Area Guide off.
+    restored = frame("work-area-restored")
+    if color_at(restored, x, 65) != color_at(off, x, 65):
+        raise AssertionError("Work Area Guide off did not restore the workspace pixel")
+    acknowledged_key(session, "up", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)  # Back to Display Tools.
+    for _ in range(4):
+        acknowledged_key(session, "tab", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)  # Window Overlap.
+    overview = frame("window-overlap")
+    verify_text_pixels(overview, "settings-title", "WINDOW OVERLAP")
+    verify_text_pixels(overview, "settings-title", "WINDOW BOUNDS ONLY", (6, 89))
     acknowledged_key(session, "a", "desktop Settings closed")
     verify_text_pixels(frame("restored"), "desktop-active-app", "TERMINAL ACTIVE")
     verify_read_only_input(session, since)

@@ -158,3 +158,23 @@ Open Settings → Display and Windows → Tools. **Workspace Grid** draws option
 32- or 64-pixel alignment lines behind the windows without moving or snapping
 them. **Window Spotlight** dims the inactive window without changing focus and
 pauses in High Contrast. Both start off and reset with the desktop session.
+
+## Additional desktop tools (post-freeze)
+
+| Module | Where to use it | What it does |
+| --- | --- | --- |
+| Range Case | Notes Edit Tools → 6 → select a range → U or L | Preview upper/lowercase for selected ASCII letters; Enter applies, Tab cancels. |
+| Range Space Compaction | Notes Edit Tools → 6 → select a range → S | Preview collapsing repeated spaces only inside the selection; Enter applies. |
+| Checkpoint Difference | Notes Edit Tools → 7 → D, after S keeps a checkpoint | Compare the current draft and checkpoint, then Enter to jump to the first difference without editing. |
+| Radix Converter | Terminal: `radix 255` or `radix 0xff` | Convert between bounded unsigned decimal and hexadecimal. |
+| Duration Formatter | Terminal: `duration 3661` | Format a bounded count of seconds as hours, minutes and seconds. |
+| Literal Locator | Terminal: `locate an=banana` | Show the first one-based byte position and occurrence count for a case-sensitive literal. Count includes overlaps. |
+| Extension Groups | Files listing: Z | Group visible files by extension; Enter selects the first matching row without opening it. |
+| Listing Changes | Files listing: Y, then S to save a baseline and R to refresh | Compare added, removed, or type-changed entries in validated listings. C clears the baseline. |
+| Work Area Guide | Settings → Display and Windows → Tools | Mark the inner workspace margin behind windows. Defaults off and pauses in High Contrast. |
+| Window Overlap | Settings → Display and Windows → Tools | Inspect the intersection and share of the rear window covered, without moving either window. |
+
+Notes changes remain in the draft and still require the ordinary Save action.
+Terminal helpers do not dispatch filesystem or desktop commands. Listing Changes
+keeps its baseline only for the current Files browser session. All Display tools
+use the existing userspace compositor and do not change the default desktop.
