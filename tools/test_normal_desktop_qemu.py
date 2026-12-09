@@ -830,18 +830,25 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(applied, "terminal", "MATCH REPLACED")
         acknowledged_key(session, "u")
         verify_text_pixels(shot("replace-undo"), "terminal", "viole", (0, -38))
+        def edit_key(key: str) -> None:
+            # Reuse the fixed physical digit mapping and require a fresh Terminal ACK.
+            if key in ("0", "3", "7", "8", "9"):
+                type_named_command(session, key)
+            else:
+                acknowledged_key(session, key)
+
         # Preview and restore a private checkpoint after making a new edit.
         for key in ("h", "7", "s"):
-            acknowledged_key(session, key)
+            edit_key(key)
         checkpoint = shot("checkpoint-kept")
         verify_text_pixels(checkpoint, "terminal", "DRAFT CHECKPOINT", (0, -58))
         verify_text_pixels(checkpoint, "terminal", "viole", (0, -38))
         verify_text_pixels(checkpoint, "terminal", "COL 01 USED 05/20", (0, -19))
         for key in ("tab", "i", "x", "tab", "7", "tab"):
-            acknowledged_key(session, key)
+            edit_key(key)
         verify_text_pixels(shot("checkpoint-cancel"), "terminal", "xviole", (0, -38))
         for key in ("7", "ret"):
-            acknowledged_key(session, key)
+            edit_key(key)
         restored = shot("checkpoint-restored")
         verify_text_pixels(restored, "terminal", "NOTES EDIT TOOLS", (0, -58))
         verify_text_pixels(restored, "terminal", "viole", (0, -38))
@@ -851,7 +858,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         acknowledged_key(session, "y")
         # Word actions preview the effect before touching the draft.
         for key in ("h", "8", "d"):
-            acknowledged_key(session, key)
+            edit_key(key)
         duplicate = shot("word-duplicate-preview")
         verify_text_pixels(duplicate, "terminal", "DUPLICATE WORD PREVIEW", (0, -58))
         verify_text_pixels(duplicate, "terminal", "viole viole", (0, -38))
@@ -864,21 +871,21 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(applied, "terminal", "viole viole", (0, -38))
         verify_text_pixels(applied, "terminal", "WORD DUPLICATED")
         for key in ("u", "8", "x"):
-            acknowledged_key(session, key)
+            edit_key(key)
         verify_text_pixels(shot("word-delete-preview"), "terminal", "DELETE WORD PREVIEW", (0, -58))
         acknowledged_key(session, "ret")
         verify_text_pixels(shot("word-deleted"), "terminal", "WORD DELETED")
         acknowledged_key(session, "u")
         verify_text_pixels(shot("word-undo"), "terminal", "viole", (0, -38))
         for key in ("h", "9"):
-            acknowledged_key(session, key)
+            edit_key(key)
         navigator = shot("word-navigator")
         verify_text_pixels(navigator, "terminal", "DRAFT WORD NAVIGATOR", (0, -58))
         verify_text_pixels(navigator, "terminal", "WORD 01 OF 01", (0, -19))
         acknowledged_key(session, "ret")
         verify_text_pixels(shot("word-navigation-jump"), "terminal", "CURSOR AT WORD")
         for key in ("0", "3"):
-            acknowledged_key(session, key)
+            edit_key(key)
         separator = shot("separator-preview")
         verify_text_pixels(separator, "terminal", "SEPARATOR PREVIEW", (0, -58))
         verify_text_pixels(separator, "terminal", ": viole", (0, -38))
@@ -886,14 +893,14 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
             acknowledged_key(session, key)
         type_named_command(session, "two ")
         for key in ("tab", "h", "8", "s"):
-            acknowledged_key(session, key)
+            edit_key(key)
         swap = shot("word-swap-preview")
         verify_text_pixels(swap, "terminal", "SWAP WORDS PREVIEW", (0, -58))
         verify_text_pixels(swap, "terminal", "viole two", (0, -38))
         acknowledged_key(session, "ret")
         verify_text_pixels(shot("word-swap-applied"), "terminal", "WORDS SWAPPED")
         for key in ("u", "h", "8", "x", "ret"):
-            acknowledged_key(session, key)
+            edit_key(key)
         verify_text_pixels(shot("word-swap-restored-draft"), "terminal", "viole", (0, -38))
         if NAMED_COMMIT.encode() in session.output[find_started:]:
             raise AssertionError("Notes edit tools submitted storage before the separate Save")
