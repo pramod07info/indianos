@@ -86,7 +86,7 @@ impl Transform {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Page { Edit, Insert, Cleanup, Counts, Composition, Clear, Keys(u8), FindQuery, FindResults, ReplaceText, ReplacePreview, SelectRange, Checkpoint }
+enum Page { Edit, Insert, Cleanup, Counts, Composition, Clear, Keys(u8), FindQuery, FindResults, ReplaceText, ReplacePreview, SelectRange, Checkpoint, WordTools, WordPreview(bool) }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Result { Paint, Use, Cancel }
@@ -110,14 +110,15 @@ pub(super) struct Workbench {
 }
 
 const KEYS: &[(&[u8], &[u8], &[u8])] = &[
-    (b"EDIT KEYS 1 OF 8", b"UP LEFT DOWN RIGHT", b"H START E END"),
-    (b"EDIT KEYS 2 OF 8", b"P PREV W NEXT WORD", b"I INSERT TAB TO EDIT"),
-    (b"EDIT KEYS 3 OF 8", b"B BACKSPACE X DELETE", b"U UNDO Y REDO"),
-    (b"EDIT KEYS 4 OF 8", b"K CLEAR F RESET", b"ENTER USE Q CANCEL"),
-    (b"EDIT KEYS 5 OF 8", b"2 CLEAN 3 INFO 5 FIND", b"ARROWS PICK R REPLACE"),
-    (b"EDIT KEYS 6 OF 8", b"C CASE E EDIT QUERY", b"ENTER JUMP TAB BACK"),
-    (b"EDIT KEYS 7 OF 8", b"6 SELECT Y COPY X CUT", b"V PASTE TAB CANCEL"),
-    (b"EDIT KEYS 8 OF 8", b"7 DRAFT CHECKPOINT", b"S KEEP ENTER RESTORE"),
+    (b"EDIT KEYS 1 OF 9", b"UP LEFT DOWN RIGHT", b"H START E END"),
+    (b"EDIT KEYS 2 OF 9", b"P PREV W NEXT WORD", b"I INSERT TAB TO EDIT"),
+    (b"EDIT KEYS 3 OF 9", b"B BACKSPACE X DELETE", b"U UNDO Y REDO"),
+    (b"EDIT KEYS 4 OF 9", b"K CLEAR F RESET", b"ENTER USE Q CANCEL"),
+    (b"EDIT KEYS 5 OF 9", b"2 CLEAN 3 INFO 5 FIND", b"ARROWS PICK R REPLACE"),
+    (b"EDIT KEYS 6 OF 9", b"C CASE E EDIT QUERY", b"ENTER JUMP TAB BACK"),
+    (b"EDIT KEYS 7 OF 9", b"6 SELECT Y COPY X CUT", b"V PASTE TAB CANCEL"),
+    (b"EDIT KEYS 8 OF 9", b"7 DRAFT CHECKPOINT", b"S KEEP ENTER RESTORE"),
+    (b"EDIT KEYS 9 OF 9", b"8 DRAFT WORD TOOLS", b"D DUPLICATE X DELETE"),
 ];
 
 fn pair<const N: usize>(label: &[u8; N], at: usize, n: usize) -> [u8; 22] {
@@ -195,6 +196,12 @@ impl Workbench {
                 let (start, end) = self.selection();
                 [b"SELECT DRAFT RANGE", &self.text()[start..end], &self.stats[0], self.hint]
             }
+            Page::WordTools => [b"DRAFT WORD TOOLS",
+                self.word_range().map_or(&b"NO WORD AT CURSOR"[..], |(start, end)| &self.text()[start..end]),
+                b"D DUPLICATE X DELETE", self.hint],
+            Page::WordPreview(duplicate) => [
+                if duplicate { b"DUPLICATE WORD PREVIEW" } else { b"DELETE WORD PREVIEW" },
+                self.preview.slice(), b"ENTER APPLY TAB BACK", b"DRAFT ONLY NOT SAVED"],
             Page::Checkpoint => match self.checkpoint.as_ref() {
                 Some(snapshot) => [b"DRAFT CHECKPOINT", snapshot.slice(), &self.stats[0], self.hint],
                 None => [b"DRAFT CHECKPOINT", b"NO CHECKPOINT YET", b"NOT SAVED TO DISK", self.hint],
@@ -302,6 +309,47 @@ impl Workbench {
         self.hint = if self.apply(next) { b"TEXT REMOVED" } else { b"NOTHING TO DELETE" };
     }
 
+    fn word_range(&self) -> Option<(usize, usize)> {
+        let line = self.text();
+        let mut start = if self.text.cursor == line.len() { self.text.cursor.checked_sub(1)? }
+            else { self.text.cursor };
+        if line[start] == b' ' { return None; }
+        let mut end = start + 1;
+        while start > 0 && line[start - 1] != b' ' { start -= 1; }
+        while end < line.len() && line[end] != b' ' { end += 1; }
+        Some((start, end))
+    }
+
+    fn preview_word(&mut self, duplicate: bool) {
+        let Some((start, end)) = self.word_range() else {
+            self.hint = b"MOVE CURSOR TO WORD";
+            return;
+        };
+        let line = self.text();
+        let mut next = Text::EMPTY;
+        if duplicate {
+            if line.len() + (end - start) + 1 > MAX_DATA {
+                self.hint = b"DRAFT LIMIT 20 CHARS";
+                return;
+            }
+            for &byte in &line[..end] { next.push(byte); }
+            next.push(b' ');
+            for &byte in &line[start..end] { next.push(byte); }
+            let cursor = next.len;
+            for &byte in &line[end..] { next.push(byte); }
+            next.cursor = cursor;
+        } else {
+            // Remove at most one separator so unrelated spacing is retained.
+            let (lo, hi) = if end < line.len() { (start, end + 1) }
+                else if start > 0 { (start - 1, end) }
+                else { (start, end) };
+            for &byte in line[..lo].iter().chain(&line[hi..]) { next.push(byte); }
+            next.cursor = lo;
+        }
+        self.preview = next;
+        self.page = Page::WordPreview(duplicate);
+    }
+
     fn selection(&self) -> (usize, usize) {
         (self.text.cursor.min(self.selection_end), self.text.cursor.max(self.selection_end))
     }
@@ -381,6 +429,26 @@ impl Workbench {
         let key = raw.to_ascii_lowercase();
         let enter = matches!(key, b'\n' | b'\r');
         match self.page {
+            Page::WordTools => match key {
+                b'd' => self.preview_word(true),
+                b'x' => self.preview_word(false),
+                b'\t' => { self.page = Page::Edit; self.hint = b"WORD TOOLS CLOSED"; }
+                _ => {}
+            },
+            Page::WordPreview(duplicate) => match key {
+                b'\t' => {
+                    self.preview = Text::EMPTY;
+                    self.page = Page::WordTools;
+                    self.hint = b"WORD PREVIEW CANCELED";
+                }
+                _ if enter => {
+                    self.apply(self.preview);
+                    self.preview = Text::EMPTY;
+                    self.page = Page::Edit;
+                    self.hint = if duplicate { b"WORD DUPLICATED" } else { b"WORD DELETED" };
+                }
+                _ => {}
+            },
             Page::Checkpoint => match key {
                 b's' => {
                     self.checkpoint = Some(self.text);
@@ -581,6 +649,7 @@ impl Workbench {
                     self.hint = if self.checkpoint.is_some() { b"S KEEP C CLEAR ENTER" }
                         else { b"S KEEP TAB BACK" };
                 }
+                b'8' => { self.page = Page::WordTools; self.hint = b"TAB BACK"; }
                 b'v' => self.paste(),
                 b'k' => self.page = Page::Clear,
                 b'f' => {
@@ -630,6 +699,62 @@ mod tests {
         assert_eq!(b.key(b'\n'), Result::Paint);
     }
 
+
+    #[test]
+    fn word_duplicate_preview_is_cancelable_and_apply_is_undoable() {
+        let mut b = bench(b"viole two");
+        for key in [b'h', b'8', b'd'] { assert_eq!(b.key(key), Result::Paint); }
+        assert_eq!(b.fields()[0], b"DUPLICATE WORD PREVIEW");
+        assert_eq!(b.fields()[1], b"viole viole two");
+        assert_eq!(b.text(), b"viole two");
+        b.key(b'\t');
+        assert_eq!(b.fields()[0], b"DRAFT WORD TOOLS");
+        assert!(b.undo.is_none());
+        b.key(b'd');
+        assert_eq!(b.key(b'\r'), Result::Paint);
+        assert_eq!(b.fields()[3], b"WORD DUPLICATED");
+        assert_eq!(b.text(), b"viole viole two");
+        b.key(b'u');
+        assert_eq!(b.text(), b"viole two");
+        b.key(b'y');
+        assert_eq!(b.text(), b"viole viole two");
+    }
+
+    #[test]
+    fn word_delete_handles_boundaries_and_preserves_other_spacing() {
+        let mut b = bench(b"one  two  three");
+        for key in [b'h', b'w', b'8', b'x'] { b.key(key); }
+        assert_eq!(b.fields()[1], b"one   three");
+        assert_eq!(b.text(), b"one  two  three");
+        b.key(b'\r');
+        assert_eq!(b.text(), b"one   three");
+        for key in [b'e', b'8', b'x', b'\r'] { b.key(key); }
+        assert_eq!(b.text(), b"one  ");
+        b.start(b"only");
+        for key in [b'8', b'x', b'\r'] { b.key(key); }
+        assert!(b.text().is_empty());
+        b.key(b'u');
+        assert_eq!(b.text(), b"only");
+    }
+
+    #[test]
+    fn word_tools_reject_separator_empty_and_over_limit_without_mutation() {
+        let mut b = bench(b"one two");
+        for key in [b'h', 0x0e, 0x0e, 0x0e, b'8', b'd'] { b.key(key); }
+        assert_eq!(b.fields()[1], b"NO WORD AT CURSOR");
+        assert_eq!(b.fields()[3], b"MOVE CURSOR TO WORD");
+        assert_eq!(b.text(), b"one two");
+        assert!(b.undo.is_none());
+        b.start(b"");
+        b.key(b'8');
+        b.key(b'x');
+        assert_eq!(b.fields()[1], b"NO WORD AT CURSOR");
+        b.start(b"12345678901234567890");
+        for key in [b'8', b'd', b'\r'] { assert_eq!(b.key(key), Result::Paint); }
+        assert_eq!(b.fields()[3], b"DRAFT LIMIT 20 CHARS");
+        assert_eq!(b.text(), b"12345678901234567890");
+        assert!(b.undo.is_none());
+    }
 
     #[test]
     fn checkpoint_previews_old_draft_and_restores_it_as_one_undoable_edit() {
