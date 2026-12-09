@@ -86,7 +86,7 @@ impl Transform {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Page { Edit, Insert, Cleanup, Counts, Composition, Clear, Keys(u8), FindQuery, FindResults, ReplaceText, ReplacePreview, SelectRange }
+enum Page { Edit, Insert, Cleanup, Counts, Composition, Clear, Keys(u8), FindQuery, FindResults, ReplaceText, ReplacePreview, SelectRange, Checkpoint }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Result { Paint, Use, Cancel }
@@ -106,16 +106,18 @@ pub(super) struct Workbench {
     replacement: Text,
     selection_end: usize,
     clip: Text,
+    checkpoint: Option<Text>,
 }
 
 const KEYS: &[(&[u8], &[u8], &[u8])] = &[
-    (b"EDIT KEYS 1 OF 7", b"UP LEFT DOWN RIGHT", b"H START E END"),
-    (b"EDIT KEYS 2 OF 7", b"P PREV W NEXT WORD", b"I INSERT TAB TO EDIT"),
-    (b"EDIT KEYS 3 OF 7", b"B BACKSPACE X DELETE", b"U UNDO Y REDO"),
-    (b"EDIT KEYS 4 OF 7", b"K CLEAR F RESET", b"ENTER USE Q CANCEL"),
-    (b"EDIT KEYS 5 OF 7", b"2 CLEAN 3 INFO 5 FIND", b"ARROWS PICK R REPLACE"),
-    (b"EDIT KEYS 6 OF 7", b"C CASE E EDIT QUERY", b"ENTER JUMP TAB BACK"),
-    (b"EDIT KEYS 7 OF 7", b"6 SELECT Y COPY X CUT", b"V PASTE TAB CANCEL"),
+    (b"EDIT KEYS 1 OF 8", b"UP LEFT DOWN RIGHT", b"H START E END"),
+    (b"EDIT KEYS 2 OF 8", b"P PREV W NEXT WORD", b"I INSERT TAB TO EDIT"),
+    (b"EDIT KEYS 3 OF 8", b"B BACKSPACE X DELETE", b"U UNDO Y REDO"),
+    (b"EDIT KEYS 4 OF 8", b"K CLEAR F RESET", b"ENTER USE Q CANCEL"),
+    (b"EDIT KEYS 5 OF 8", b"2 CLEAN 3 INFO 5 FIND", b"ARROWS PICK R REPLACE"),
+    (b"EDIT KEYS 6 OF 8", b"C CASE E EDIT QUERY", b"ENTER JUMP TAB BACK"),
+    (b"EDIT KEYS 7 OF 8", b"6 SELECT Y COPY X CUT", b"V PASTE TAB CANCEL"),
+    (b"EDIT KEYS 8 OF 8", b"7 DRAFT CHECKPOINT", b"S KEEP ENTER RESTORE"),
 ];
 
 fn pair<const N: usize>(label: &[u8; N], at: usize, n: usize) -> [u8; 22] {
@@ -169,7 +171,7 @@ impl Workbench {
         Self { page: Page::Edit, text: Text::EMPTY, entry: Text::EMPTY, undo: None,
             redo: None, transform: 0, preview: Text::EMPTY, stats: [[b' '; 22]; 3],
             indicator: [b' '; 22], hint: b"4 KEYS 5 FIND 6 SELECT", find: Find::EMPTY,
-            replacement: Text::EMPTY, selection_end: 0, clip: Text::EMPTY }
+            replacement: Text::EMPTY, selection_end: 0, clip: Text::EMPTY, checkpoint: None }
     }
 
     pub(super) fn start(&mut self, bytes: &[u8]) {
@@ -193,6 +195,10 @@ impl Workbench {
                 let (start, end) = self.selection();
                 [b"SELECT DRAFT RANGE", &self.text()[start..end], &self.stats[0], self.hint]
             }
+            Page::Checkpoint => match self.checkpoint.as_ref() {
+                Some(snapshot) => [b"DRAFT CHECKPOINT", snapshot.slice(), &self.stats[0], self.hint],
+                None => [b"DRAFT CHECKPOINT", b"NO CHECKPOINT YET", b"NOT SAVED TO DISK", self.hint],
+            },
             Page::FindQuery => [b"FIND IN DRAFT", self.find.query.slice(),
                 b"SEARCH CURRENT DRAFT", self.hint],
             Page::FindResults => [b"FIND RESULTS", self.text(), &self.stats[0], self.hint],
@@ -226,6 +232,11 @@ impl Workbench {
                 row
             } else if self.find.exact_case { *b"NO EXACT CASE MATCH   " }
             else { *b"NO MATCHES IN DRAFT   " };
+        } else if self.page == Page::Checkpoint {
+            if let Some(snapshot) = self.checkpoint {
+                self.stats[0] = pair(b"COL 00 USED 00/20", 4, snapshot.cursor + 1);
+                decimal(&mut self.stats[0], 12, snapshot.len);
+            }
         } else if self.page == Page::Cleanup {
             self.preview = TRANSFORMS[self.transform].0.apply(self.text);
         } else if self.page == Page::Counts {
@@ -370,6 +381,29 @@ impl Workbench {
         let key = raw.to_ascii_lowercase();
         let enter = matches!(key, b'\n' | b'\r');
         match self.page {
+            Page::Checkpoint => match key {
+                b's' => {
+                    self.checkpoint = Some(self.text);
+                    self.hint = b"ENTER RESTORE TAB BACK";
+                }
+                b'c' => {
+                    self.checkpoint = None;
+                    self.hint = b"S KEEP TAB BACK";
+                }
+                b'\t' => {
+                    self.page = Page::Edit;
+                    self.hint = b"CHECKPOINT CLOSED";
+                }
+                _ if enter => {
+                    if let Some(snapshot) = self.checkpoint {
+                        let changed = self.apply(snapshot);
+                        if !changed { self.text.cursor = snapshot.cursor; }
+                        self.page = Page::Edit;
+                        self.hint = b"CHECKPOINT RESTORED";
+                    }
+                }
+                _ => {}
+            },
             Page::SelectRange => match key {
                 0x10 => self.selection_end = self.selection_end.saturating_sub(1),
                 0x0e => self.selection_end = (self.selection_end + 1).min(self.text.len),
@@ -542,6 +576,11 @@ impl Workbench {
                     self.page = Page::SelectRange;
                     self.hint = b"ARROWS Y COPY X CUT";
                 }
+                b'7' => {
+                    self.page = Page::Checkpoint;
+                    self.hint = if self.checkpoint.is_some() { b"S KEEP C CLEAR ENTER" }
+                        else { b"S KEEP TAB BACK" };
+                }
                 b'v' => self.paste(),
                 b'k' => self.page = Page::Clear,
                 b'f' => {
@@ -591,6 +630,76 @@ mod tests {
         assert_eq!(b.key(b'\n'), Result::Paint);
     }
 
+
+    #[test]
+    fn checkpoint_previews_old_draft_and_restores_it_as_one_undoable_edit() {
+        let mut b = bench(b"viole");
+        b.key(b'h');
+        b.key(b'7');
+        assert_eq!(b.fields()[1], b"NO CHECKPOINT YET");
+        assert_eq!(b.key(b'\r'), Result::Paint);
+        b.key(b's');
+        assert_eq!(b.fields()[1], b"viole");
+        assert_eq!(&b.fields()[2][..17], b"COL 01 USED 05/20");
+        b.key(b'\t');
+        b.key(b'i');
+        b.key(b'x');
+        b.key(b'\t');
+        b.key(b'7');
+        assert_eq!(b.fields()[1], b"viole");
+        assert_eq!(b.text(), b"xviole");
+        assert_eq!(b.key(b'\r'), Result::Paint);
+        assert_eq!((b.text(), b.text.cursor), (b"viole".as_slice(), 0));
+        assert_eq!(b.fields()[3], b"CHECKPOINT RESTORED");
+        b.key(b'u');
+        assert_eq!((b.text(), b.text.cursor), (b"xviole".as_slice(), 1));
+        b.key(b'y');
+        assert_eq!(b.text(), b"viole");
+    }
+
+    #[test]
+    fn checkpoint_cancel_update_clear_and_new_edit_session_are_non_mutating() {
+        let mut b = bench(b"note");
+        b.key(b'7');
+        b.key(b's');
+        b.key(b'\t');
+        b.key(b'b');
+        b.key(b'7');
+        b.key(b'\t');
+        assert_eq!(b.text(), b"not");
+        b.key(b'7');
+        b.key(b's');
+        assert_eq!(b.fields()[1], b"not");
+        b.key(b'c');
+        assert_eq!(b.fields()[1], b"NO CHECKPOINT YET");
+        assert_eq!(b.text(), b"not");
+        b.key(b's');
+        b.start(b"another");
+        b.key(b'7');
+        assert_eq!(b.fields()[1], b"NO CHECKPOINT YET");
+    }
+
+    #[test]
+    fn checkpoint_cursor_only_restore_preserves_redo_and_can_hold_an_empty_draft() {
+        let mut b = bench(b"a");
+        b.key(b'h');
+        b.key(b'7');
+        b.key(b's');
+        b.key(b'\t');
+        b.key(b'e');
+        b.key(b'b');
+        b.key(b'u');
+        b.key(b'7');
+        b.key(b'\r');
+        assert_eq!(b.text.cursor, 0);
+        assert!(b.redo.is_some());
+        b.key(b'y');
+        assert_eq!(b.text(), b"");
+        b.key(b'7');
+        b.key(b's');
+        assert_eq!(b.fields()[1], b"");
+        assert_eq!(&b.fields()[2][..17], b"COL 01 USED 00/20");
+    }
 
     #[test]
     fn replace_previews_only_selected_match_then_supports_undo_and_redo() {
