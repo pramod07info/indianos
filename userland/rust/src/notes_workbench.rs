@@ -86,7 +86,10 @@ impl Transform {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Page { Edit, Insert, Cleanup, Counts, Composition, Clear, Keys(u8), FindQuery, FindResults, ReplaceText, ReplacePreview, SelectRange, Checkpoint, WordTools, WordPreview(bool), WordNav, Separators, SeparatorPreview, SwapPreview }
+enum RangeEdit { Upper, Lower, Compact }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Page { Edit, Insert, Cleanup, Counts, Composition, Clear, Keys(u8), FindQuery, FindResults, ReplaceText, ReplacePreview, SelectRange, Checkpoint, WordTools, WordPreview(bool), WordNav, Separators, SeparatorPreview, SwapPreview, RangePreview(RangeEdit), CheckpointCompare }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Result { Paint, Use, Cancel }
@@ -111,17 +114,19 @@ pub(super) struct Workbench {
 }
 
 const KEYS: &[(&[u8], &[u8], &[u8])] = &[
-    (b"EDIT KEYS 1 OF 11", b"UP LEFT DOWN RIGHT", b"H START E END"),
-    (b"EDIT KEYS 2 OF 11", b"P PREV W NEXT WORD", b"I INSERT TAB TO EDIT"),
-    (b"EDIT KEYS 3 OF 11", b"B BACKSPACE X DELETE", b"U UNDO Y REDO"),
-    (b"EDIT KEYS 4 OF 11", b"K CLEAR F RESET", b"ENTER USE Q CANCEL"),
-    (b"EDIT KEYS 5 OF 11", b"2 CLEAN 3 INFO 5 FIND", b"ARROWS PICK R REPLACE"),
-    (b"EDIT KEYS 6 OF 11", b"C CASE E EDIT QUERY", b"ENTER JUMP TAB BACK"),
-    (b"EDIT KEYS 7 OF 11", b"6 SELECT Y COPY X CUT", b"V PASTE TAB CANCEL"),
-    (b"EDIT KEYS 8 OF 11", b"7 DRAFT CHECKPOINT", b"S KEEP ENTER RESTORE"),
-    (b"EDIT KEYS 9 OF 11", b"8 DRAFT WORD TOOLS", b"D DUPLICATE X DELETE"),
-    (b"EDIT KEYS 10 OF 11", b"9 WORD NAV 0 SEPARATOR", b"ARROWS PICK ENTER USE"),
-    (b"EDIT KEYS 11 OF 11", b"8 THEN S SWAPS WORDS", b"TAB CANCEL ENTER USE"),
+    (b"EDIT KEYS 1 OF 13", b"UP LEFT DOWN RIGHT", b"H START E END"),
+    (b"EDIT KEYS 2 OF 13", b"P PREV W NEXT WORD", b"I INSERT TAB TO EDIT"),
+    (b"EDIT KEYS 3 OF 13", b"B BACKSPACE X DELETE", b"U UNDO Y REDO"),
+    (b"EDIT KEYS 4 OF 13", b"K CLEAR F RESET", b"ENTER USE Q CANCEL"),
+    (b"EDIT KEYS 5 OF 13", b"2 CLEAN 3 INFO 5 FIND", b"ARROWS PICK R REPLACE"),
+    (b"EDIT KEYS 6 OF 13", b"C CASE E EDIT QUERY", b"ENTER JUMP TAB BACK"),
+    (b"EDIT KEYS 7 OF 13", b"6 SELECT Y COPY X CUT", b"V PASTE TAB CANCEL"),
+    (b"EDIT KEYS 8 OF 13", b"7 DRAFT CHECKPOINT", b"S KEEP ENTER RESTORE"),
+    (b"EDIT KEYS 9 OF 13", b"8 DRAFT WORD TOOLS", b"D DUPLICATE X DELETE"),
+    (b"EDIT KEYS 10 OF 13", b"9 WORD NAV 0 SEPARATOR", b"ARROWS PICK ENTER USE"),
+    (b"EDIT KEYS 11 OF 13", b"8 THEN S SWAPS WORDS", b"TAB CANCEL ENTER USE"),
+    (b"EDIT KEYS 12 OF 13", b"6 THEN U L OR S", b"RANGE CASE OR SPACING"),
+    (b"EDIT KEYS 13 OF 13", b"7 THEN D COMPARES", b"ENTER JUMP TAB BACK"),
 ];
 
 fn pair<const N: usize>(label: &[u8; N], at: usize, n: usize) -> [u8; 22] {
@@ -199,6 +204,15 @@ impl Workbench {
                 let (start, end) = self.selection();
                 [b"SELECT DRAFT RANGE", &self.text()[start..end], &self.stats[0], self.hint]
             }
+            Page::RangePreview(edit) => [
+                match edit {
+                    RangeEdit::Upper => b"RANGE UPPERCASE",
+                    RangeEdit::Lower => b"RANGE LOWERCASE",
+                    RangeEdit::Compact => b"RANGE COMPACT SPACES",
+                },
+                self.preview.slice(), b"ENTER APPLY TAB BACK", b"DRAFT ONLY NOT SAVED"],
+            Page::CheckpointCompare => [b"CHECKPOINT DIFFERENCE", self.text(),
+                self.checkpoint.as_ref().map_or(&b""[..], Text::slice), &self.stats[0]],
             Page::WordNav => [b"DRAFT WORD NAVIGATOR",
                 self.indexed_word(self.nav_index).map_or(&b"NO WORDS IN DRAFT"[..], |(lo, hi)| &self.text()[lo..hi]),
                 &self.stats[0], b"ARROWS ENTER JUMP"],
@@ -254,6 +268,9 @@ impl Workbench {
                 row
             } else if self.find.exact_case { *b"NO EXACT CASE MATCH   " }
             else { *b"NO MATCHES IN DRAFT   " };
+        } else if self.page == Page::CheckpointCompare {
+            self.stats[0] = self.checkpoint_difference().map_or(*b"NO TEXT DIFFERENCE    ",
+                |offset| pair(b"FIRST DIFF COL 00", 15, offset + 1));
         } else if self.page == Page::Checkpoint {
             if let Some(snapshot) = self.checkpoint {
                 self.stats[0] = pair(b"COL 00 USED 00/20", 4, snapshot.cursor + 1);
@@ -426,6 +443,40 @@ impl Workbench {
         (self.text.cursor.min(self.selection_end), self.text.cursor.max(self.selection_end))
     }
 
+    fn preview_range_edit(&mut self, edit: RangeEdit) {
+        let (start, end) = self.selection();
+        if start == end {
+            self.hint = b"SELECT TEXT FIRST";
+            return;
+        }
+        let source = self.text();
+        let mut next = Text::EMPTY;
+        for &byte in &source[..start] { next.push(byte); }
+        let mut previous_space = false;
+        for &byte in &source[start..end] {
+            match edit {
+                RangeEdit::Upper => next.push(byte.to_ascii_uppercase()),
+                RangeEdit::Lower => next.push(byte.to_ascii_lowercase()),
+                RangeEdit::Compact if byte == b' ' && previous_space => {},
+                RangeEdit::Compact => next.push(byte),
+            }
+            previous_space = byte == b' ';
+        }
+        let cursor = next.len;
+        for &byte in &source[end..] { next.push(byte); }
+        next.cursor = cursor;
+        self.preview = next;
+        self.page = Page::RangePreview(edit);
+    }
+
+    fn checkpoint_difference(&self) -> Option<usize> {
+        let snapshot = self.checkpoint?;
+        let draft = self.text();
+        let before = snapshot.slice();
+        draft.iter().zip(before).position(|(a, b)| a != b)
+            .or_else(|| (draft.len() != before.len()).then_some(draft.len().min(before.len())))
+    }
+
     fn copy_range(&mut self, cut: bool) {
         let (start, end) = self.selection();
         if start == end {
@@ -562,10 +613,23 @@ impl Workbench {
                 }
                 _ => {}
             },
+            Page::CheckpointCompare => match key {
+                b'\t' => { self.page = Page::Checkpoint; self.hint = b"D DIFF ENTER RESTORE"; }
+                _ if enter => {
+                    if let Some(offset) = self.checkpoint_difference() {
+                        self.text.cursor = offset;
+                        self.page = Page::Edit;
+                        self.hint = b"CURSOR AT DIFFERENCE";
+                    }
+                }
+                _ => {}
+            },
             Page::Checkpoint => match key {
+                b'd' if self.checkpoint.is_some() => self.page = Page::CheckpointCompare,
+                b'd' => self.hint = b"KEEP CHECKPOINT FIRST",
                 b's' => {
                     self.checkpoint = Some(self.text);
-                    self.hint = b"ENTER RESTORE TAB BACK";
+                    self.hint = b"D DIFF ENTER RESTORE";
                 }
                 b'c' => {
                     self.checkpoint = None;
@@ -585,7 +649,24 @@ impl Workbench {
                 }
                 _ => {}
             },
+            Page::RangePreview(_) => match key {
+                b'\t' => {
+                    self.preview = Text::EMPTY;
+                    self.page = Page::SelectRange;
+                    self.hint = b"RANGE PREVIEW CANCELED";
+                }
+                _ if enter => {
+                    let changed = self.apply(self.preview);
+                    self.preview = Text::EMPTY;
+                    self.page = Page::Edit;
+                    self.hint = if changed { b"RANGE UPDATED" } else { b"DRAFT UNCHANGED" };
+                }
+                _ => {}
+            },
             Page::SelectRange => match key {
+                b'u' => self.preview_range_edit(RangeEdit::Upper),
+                b'l' => self.preview_range_edit(RangeEdit::Lower),
+                b's' => self.preview_range_edit(RangeEdit::Compact),
                 0x10 => self.selection_end = self.selection_end.saturating_sub(1),
                 0x0e => self.selection_end = (self.selection_end + 1).min(self.text.len),
                 b'h' => self.selection_end = 0,
@@ -759,7 +840,7 @@ impl Workbench {
                 }
                 b'7' => {
                     self.page = Page::Checkpoint;
-                    self.hint = if self.checkpoint.is_some() { b"S KEEP C CLEAR ENTER" }
+                    self.hint = if self.checkpoint.is_some() { b"D DIFF S KEEP C CLEAR" }
                         else { b"S KEEP TAB BACK" };
                 }
                 b'8' => { self.page = Page::WordTools; self.hint = b"TAB BACK"; }
@@ -1296,5 +1377,73 @@ mod tests {
         b.key(b'3');
         b.key(0x0e);
         assert_eq!(&b.fields()[3][..19], b"FIRST CHANGE COL 01");
+    }
+
+    #[test]
+    fn range_case_preview_only_changes_selected_ascii_letters_and_undoes() {
+        let mut w = Workbench::empty();
+        w.start(b"a1 Bc");
+        for &key in &[b'6', 0x10, 0x10, b'u'] { w.key(key); }
+        assert_eq!(w.fields()[1], b"a1 BC");
+        assert_eq!(w.text(), b"a1 Bc");
+        w.key(b'\t');
+        assert_eq!(w.fields()[1], b"Bc");
+        w.key(b'l');
+        w.key(b'\n');
+        assert_eq!(w.text(), b"a1 bc");
+        w.key(b'u');
+        assert_eq!(w.text(), b"a1 Bc");
+    }
+
+    #[test]
+    fn range_compact_never_consumes_spaces_outside_selection() {
+        let mut w = Workbench::empty();
+        w.start(b"a    b");
+        w.key(b'p');
+        for &key in &[b'6', 0x10, 0x10, b's'] { w.key(key); }
+        assert_eq!(w.fields()[1], b"a   b");
+        w.key(b'\n');
+        assert_eq!(w.text(), b"a   b");
+        w.key(b'u');
+        assert_eq!(w.text(), b"a    b");
+        w.key(b'6');
+        w.key(b's');
+        assert_eq!(w.fields()[3], b"SELECT TEXT FIRST");
+    }
+
+    #[test]
+    fn checkpoint_difference_jumps_to_removed_tail_without_editing() {
+        let mut w = Workbench::empty();
+        w.start(b"abc");
+        for &key in b"7s\tb7d" { w.key(key); }
+        assert_eq!(w.fields()[0], b"CHECKPOINT DIFFERENCE");
+        assert_eq!(w.fields()[1], b"ab");
+        assert_eq!(w.fields()[2], b"abc");
+        assert!(w.fields()[3].starts_with(b"FIRST DIFF COL 03"));
+        w.key(b'\n');
+        assert_eq!(w.text.cursor, 2);
+        assert_eq!(w.text(), b"ab");
+        w.key(b'u');
+        assert_eq!(w.text(), b"abc");
+        for &key in b"7d\n" { w.key(key); }
+        assert!(w.fields()[3].starts_with(b"NO TEXT DIFFERENCE"));
+        w.key(b'\t');
+        assert_eq!(w.fields()[0], b"DRAFT CHECKPOINT");
+    }
+
+    #[test]
+    fn exact_guest_range_and_difference_path_leaves_original_draft() {
+        let mut w = Workbench::empty();
+        w.start(b"viole");
+        for &key in b"h7s\te6hu" { w.key(key); }
+        assert_eq!(w.fields()[1], b"VIOLE");
+        for &key in b"\nuhi" { w.key(key); }
+        for &key in b"  \t6hs" { w.key(key); }
+        assert_eq!(w.fields()[1], b" viole");
+        for &key in b"\n7\nhix\t7d" { w.key(key); }
+        assert_eq!(w.fields()[1], b"xviole");
+        assert_eq!(w.fields()[2], b"viole");
+        for &key in b"\nu" { w.key(key); }
+        assert_eq!(w.text(), b"viole");
     }
 }
