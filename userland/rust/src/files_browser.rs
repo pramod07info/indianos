@@ -56,6 +56,7 @@ pub struct Browser {
     view_cursor: usize,
     jump_input: [u8; 2],
     jump_len: usize,
+    listing_baseline: Option<[Option<Entry>; CAPACITY]>,
 }
 
 impl Browser {
@@ -66,7 +67,7 @@ impl Browser {
             scope: Scope::All, matching: Match::Contains, mark: None,
             shortlist: [None; SHORTLIST_LIMIT], shortlist_cursor: 0,
             views: [None; VIEW_SLOTS], view_cursor: 0,
-            jump_input: [0; 2], jump_len: 0,
+            jump_input: [0; 2], jump_len: 0, listing_baseline: None,
         }
     }
 
@@ -277,6 +278,54 @@ impl Browser {
         Ok(())
     }
 
+    /// Save only names and entry types from the caller's validated snapshot.
+    pub fn capture_listing_baseline(&mut self) { self.listing_baseline = Some(self.entries); }
+
+    pub fn clear_listing_baseline(&mut self) { self.listing_baseline = None; }
+
+    /// Compares full validated listings, regardless of the active view filters.
+    /// Yields type changes once, in current listing order, before removed entries.
+    pub fn listing_changes(&self, index: usize) -> Option<(usize, Option<ListingChange>)> {
+        let old = self.listing_baseline.as_ref()?;
+        let mut changes = self.entries.iter().flatten().filter_map(|&current| {
+            match old.iter().flatten().find(|entry| entry.name == current.name) {
+                None => Some(ListingChange::Added(current)),
+                Some(entry) if entry.directory != current.directory => Some(ListingChange::Retyped(current)),
+                _ => None,
+            }
+        }).chain(old.iter().flatten().filter_map(|&entry| {
+            (!self.entries.iter().flatten().any(|current| current.name == entry.name))
+                .then_some(ListingChange::Removed(entry))
+        }));
+        let total = changes.clone().count();
+        Some((total, changes.nth(index.min(total.saturating_sub(1)))))
+    }
+
+    /// Groups files in the current view in first-result order, using the
+    /// last non-leading, non-trailing dot, without fetching file data.
+    pub fn extension_group(&self, index: usize) -> (usize, Option<ExtensionGroup>) {
+        let (entries, _) = self.ordered_matches();
+        let mut groups = [None::<ExtensionGroup>; CAPACITY];
+        let mut len = 0;
+        for &entry in entries.iter().flatten().filter(|entry| !entry.directory) {
+            let extension = filename_extension(&entry);
+            if let Some(group) = groups[..len].iter_mut().flatten()
+                .find(|group| filename_extension(&group.first).eq_ignore_ascii_case(extension)) {
+                group.count += 1;
+            } else {
+                groups[len] = Some(ExtensionGroup { first: entry, count: 1 });
+                len += 1;
+            }
+        }
+        (len, groups[index.min(len.saturating_sub(1))])
+    }
+
+    pub fn select_extension_group(&mut self, index: usize) -> bool {
+        let Some(group) = self.extension_group(index).1 else { return false; };
+        self.selected = Some(group.first);
+        true
+    }
+
     pub fn at_edge(&mut self, last: bool) {
         let (ordered, count) = self.ordered_matches();
         self.selected = if last && count > 0 { ordered[count - 1] } else { ordered[0] };
@@ -375,4 +424,19 @@ impl Browser {
         let (ordered, _) = self.ordered_matches();
         if self.index(&ordered).is_none() { self.selected = ordered[0]; }
     }
+}
+
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ListingChange { Added(Entry), Removed(Entry), Retyped(Entry) }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExtensionGroup { pub first: Entry, pub count: usize }
+
+pub fn filename_extension(entry: &Entry) -> &[u8] {
+    if entry.directory { return b""; }
+    let name = entry.name.as_bytes();
+    name.iter().rposition(|b| *b == b'.')
+        .filter(|&i| i > 0 && i + 1 < name.len())
+        .map_or(b"", |i| &name[i + 1..])
 }

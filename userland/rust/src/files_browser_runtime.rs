@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, Entry, Scope, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, shortlist_fields, saved_view_fields, overview_fields, jump_result_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
+    files_browser::{Browser, Entry, Scope, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, shortlist_fields, saved_view_fields, overview_fields, jump_result_fields, extension_group_fields, listing_change_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -14,6 +14,7 @@ pub struct Pane {
     pub active: bool,
     filter_draft: Option<([u8; MAX_NAME], usize, Option<Entry>)>,
     page: Page,
+    listing_tool_index: usize,
     reader: Reader,
     preview: [u8; 22],
     preview_len: usize,
@@ -21,7 +22,7 @@ pub struct Pane {
 
 impl Pane {
     pub const fn new() -> Self {
-        Self { model: Browser::new(), listing_status: ListingStatus::Ready, active: false, filter_draft: None, page: Page::Listing, reader: Reader::new(), preview: [b' '; 22], preview_len: 0 }
+        Self { model: Browser::new(), listing_status: ListingStatus::Ready, active: false, filter_draft: None, page: Page::Listing, listing_tool_index: 0, reader: Reader::new(), preview: [b' '; 22], preview_len: 0 }
     }
 
     fn set_preview(&mut self, text: &[u8]) {
@@ -41,6 +42,12 @@ impl Pane {
         let mut listing = [0u8; 256];
         let len = files_shared_listing(&mut listing);
         self.listing_status = ListingStatus::refresh(&mut self.model, &listing[..len]);
+        let count = match self.page {
+            Page::ExtensionGroups => self.model.extension_group(0).0,
+            Page::ListingChanges => self.model.listing_changes(0).map_or(0, |(count, _)| count),
+            _ => return,
+        };
+        self.listing_tool_index = self.listing_tool_index.min(count.saturating_sub(1));
     }
 
     pub fn key(&mut self, key: u8) {
@@ -73,18 +80,23 @@ impl Pane {
                 b'v' => *self = Self::new(),
                 b'\t' => { self.page = Page::Listing; self.preview_len = 0; }
                 b'r' => self.refresh(),
+                b'y' | b'z' => self.open_listing_tool(key),
                 _ => {}
             }
         } else if self.page == Page::JumpResult {
             self.jump_result_key(key);
+        } else if matches!(self.page, Page::ExtensionGroups | Page::ListingChanges) {
+            self.listing_inspection_key(key);
         } else if self.page.is_reader() {
             self.reader_key(key);
         } else if self.page != Page::Listing {
             match key {
                 b'v' => *self = Self::new(),
                 b'\t' | b'\n' => self.page = Page::Listing,
-                b'a' | b't' if matches!(self.page, Page::Help | Page::HelpKeys) =>
+                b'a' | b't' | b'y' | b'z' if matches!(self.page, Page::Help | Page::HelpKeys | Page::HelpTools) =>
                     self.open_listing_tool(key),
+                b'w' if self.page == Page::HelpTools => self.page = Page::SavedViews,
+                b'x' if self.page == Page::HelpKeys => self.page = Page::HelpTools,
                 b'h' if self.page == Page::Help => self.page = Page::HelpKeys,
                 b'h' => self.page = Page::Help,
                 b'i' => self.page = Page::Details,
@@ -136,7 +148,7 @@ impl Pane {
                     self.page = Page::Shortlist;
                 }
                 b'w' => { self.page = Page::SavedViews; self.preview_len = 0; }
-                b'a' | b't' => self.open_listing_tool(key),
+                b'a' | b't' | b'y' | b'z' => self.open_listing_tool(key),
                 b'o' => self.open_reader(false),
                 b'c' => { self.model.filter_key(0); self.preview_len = 0; },
                 b's' => { self.model.cycle_order(); self.preview_len = 0; },
@@ -154,7 +166,42 @@ impl Pane {
     fn open_listing_tool(&mut self, key: u8) {
         self.preview_len = 0;
         self.model.clear_result_jump();
-        self.page = if key == b'a' { Page::Overview } else { Page::JumpResult };
+        self.listing_tool_index = 0;
+        self.page = match key {
+            b'a' => Page::Overview,
+            b't' => Page::JumpResult,
+            b'y' => Page::ListingChanges,
+            _ => Page::ExtensionGroups,
+        };
+    }
+
+    fn listing_inspection_key(&mut self, key: u8) {
+        let changes = self.page == Page::ListingChanges;
+        let ready = self.listing_status == ListingStatus::Ready;
+        match key {
+            b'v' => *self = Self::new(),
+            b'\t' => self.page = Page::Listing,
+            b'r' => self.refresh(),
+            b's' if changes && ready => {
+                self.model.capture_listing_baseline();
+                self.listing_tool_index = 0;
+            }
+            b'c' if changes => {
+                self.model.clear_listing_baseline();
+                self.listing_tool_index = 0;
+            }
+            0x10 if ready => self.listing_tool_index = self.listing_tool_index.saturating_sub(1),
+            0x0e if ready => {
+                let count = if changes { self.model.listing_changes(0).map_or(0, |(count, _)| count) }
+                    else { self.model.extension_group(0).0 };
+                self.listing_tool_index = (self.listing_tool_index + 1).min(count.saturating_sub(1));
+            }
+            b'\n' if !changes && ready && self.model.select_extension_group(self.listing_tool_index) => {
+                self.page = Page::Listing;
+                self.set_preview(b"GROUP RESULT SELECTED");
+            }
+            _ => {}
+        }
     }
 
     fn jump_result_key(&mut self, key: u8) {
@@ -476,6 +523,8 @@ impl Pane {
                 Page::SavedViews => saved_view_fields(&self.model, self.listing_status, preview),
                 Page::Overview => overview_fields(&self.model, self.listing_status),
                 Page::JumpResult => jump_result_fields(&self.model, self.listing_status, preview),
+                Page::ExtensionGroups => extension_group_fields(&self.model, self.listing_status, self.listing_tool_index),
+                Page::ListingChanges => listing_change_fields(&self.model, self.listing_status, self.listing_tool_index),
                 page if page.is_reader() => reader_fields(&self.reader, page, self.model.selected(), preview),
                 page => extra_fields::render(&self.model, page),
             }).enumerate() {
