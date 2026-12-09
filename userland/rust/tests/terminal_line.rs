@@ -867,3 +867,56 @@ fn command_guide_pin_only_stages_unsent_read_and_is_session_local(){
  let mut fresh=terminal_line::DeskEditor::new();
  response(&mut fresh,b"guide pinned",b"NO PINNED EXAMPLE");
 }
+
+#[test]
+fn terminal_filename_preflight_reports_only_valid_spelling_and_path_lengths(){
+ let mut e=terminal_line::DeskEditor::new();
+ for (input,expected) in [
+  (b"help tools".as_slice(),b"CHECKNAME CALC MEASURE".as_slice()),
+  (b"checkname",b"ENTER A FILE NAME"),
+  (b"checkname readme",b"VALID SHARED NAME"),
+  (b"checkname p_1-2.md",b"VALID SHARED NAME"),
+  (b"checkname abcdefghijklm",b"VALID SHARED NAME"),
+  (b"checkname abcdefghijklmn",b"SHARED NAME TOO LONG"),
+  (b"checkname ../note",b"INVALID FILE NAME"),
+  (b"checkname .",b"INVALID FILE NAME"),
+  (b"checkname ",b"INVALID FILE NAME"),
+  (b"checkedit abcd",b"VALID EDIT NAME"),
+  (b"checkedit abcde",b"EDIT NAME TOO LONG"),
+  (b"history",b"READ HISTORY: 0"),
+ ]{response(&mut e,input,expected);}
+}
+
+#[test]
+fn terminal_calculator_handles_signed_values_and_refuses_overflow(){
+ let mut e=terminal_line::DeskEditor::new();
+ for (input,expected) in [
+  (b"calc 128 div 8".as_slice(),b"RESULT 16".as_slice()),
+  (b"calc -20 add 3",b"RESULT -17"),
+  (b"calc 5 sub 10",b"RESULT -5"),
+  (b"calc  7 mul  8",b"RESULT 56"),
+  (b"calc -17 rem 3",b"RESULT -2"),
+  (b"calc 1 div 0",b"DIVIDE BY ZERO"),
+  (b"calc -2147483648 div -1",b"NUMBER OUT OF RANGE"),
+  (b"calc 2147483647 add 1",b"NUMBER OUT OF RANGE"),
+  (b"calc -2147483648 add 0",b"RESULT -2147483648"),
+  (b"calc 1 pow 2",b"ADD SUB MUL DIV REM"),
+  (b"calc 1 add 2 extra",b"USE CALC A ADD B"),
+  (b"history",b"READ HISTORY: 0"),
+ ]{response(&mut e,input,expected);}
+}
+
+#[test]
+fn terminal_text_meter_counts_literal_spaces_without_persisting_anything(){
+ let mut e=terminal_line::DeskEditor::new();
+ for (input,expected) in [
+  (b"measure hello world".as_slice(),b"BYTES 11 WORDS 2".as_slice()),
+  (b"measure ",b"BYTES 0 WORDS 0"),
+  (b"measure  a  b ",b"BYTES 6 WORDS 2"),
+  (b"measure   ",b"BYTES 2 WORDS 0"),
+  (b"measure write note",b"BYTES 10 WORDS 2"),
+  (b"measure 123456789012345678901234",b"BYTES 24 WORDS 1"),
+  (b"history",b"READ HISTORY: 0"),
+ ]{response(&mut e,input,expected);}
+ assert_eq!(desk_enter(&mut e,b"measure 1234567890123456789012345"),Action::Invalid);
+}

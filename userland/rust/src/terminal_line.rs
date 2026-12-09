@@ -210,6 +210,10 @@ impl DeskEditor{
    b"help guide"=>Some(b"GUIDE ALL FIND COUNT"),
    b"help pin"=>Some(b"GUIDE PIN USE UNPIN"),
    b"help notes"=>Some(b"TYPE NOTES FOR EDITOR"),
+   b"help tools"=>Some(b"CHECKNAME CALC MEASURE"),
+   b"help checkname"=>Some(b"CHECKNAME OR CHECKEDIT"),
+   b"help calc"=>Some(b"CALC A ADD B"),
+   b"help measure"=>Some(b"MEASURE TEXT"),
    _=>None,
   }
  }
@@ -287,6 +291,59 @@ impl DeskEditor{
    },
   };
   Some(Self::local(reply))
+ }
+ // These utilities report local facts and never return a broker action.
+ fn put_decimal(out:&mut[u8],mut value:u32)->usize{
+  let mut digits=[0;10];let mut start=digits.len();
+  loop{
+   start-=1;digits[start]=b'0'+(value%10) as u8;value/=10;
+   if value==0{break;}
+  }
+  let n=digits.len()-start;out[..n].copy_from_slice(&digits[start..]);n
+ }
+ fn preflight_name(name:&[u8],delegated:bool)->Action{
+  let limit=if delegated{DELEGATED_NAME_MAX}else{21-b"/shared/".len()};
+  Self::local(if name.len()>limit{
+   if delegated{b"EDIT NAME TOO LONG"}else{b"SHARED NAME TOO LONG"}
+  }else if crate::terminal_fs::Name::parse(name).is_none(){b"INVALID FILE NAME"}
+  else if delegated{b"VALID EDIT NAME"}else{b"VALID SHARED NAME"})
+ }
+ fn calculator(input:&[u8])->Action{
+  fn integer(bytes:&[u8])->Option<i32>{core::str::from_utf8(bytes).ok()?.parse().ok()}
+  let mut parts=input.split(|&b|b==b' ').filter(|s|!s.is_empty());
+  let a=parts.next().and_then(integer);let op=parts.next();let b=parts.next().and_then(integer);
+  let (Some(a),Some(op),Some(b),None)=(a,op,b,parts.next())else{
+   return Self::local(b"USE CALC A ADD B");
+  };
+  let value=match op{
+   b"add"=>a.checked_add(b),b"sub"=>a.checked_sub(b),b"mul"=>a.checked_mul(b),
+   b"div"|b"rem" if b==0=>return Self::local(b"DIVIDE BY ZERO"),
+   b"div"=>a.checked_div(b),b"rem"=>a.checked_rem(b),
+   _=>return Self::local(b"ADD SUB MUL DIV REM"),
+  };
+  let Some(value)=value else{return Self::local(b"NUMBER OUT OF RANGE");};
+  let mut out=[0;22];out[..7].copy_from_slice(b"RESULT ");
+  let mut i=7;if value<0{out[i]=b'-';i+=1;}
+  i+=Self::put_decimal(&mut out[i..],value.unsigned_abs());Self::local(&out[..i])
+ }
+ fn meter(input:&[u8])->Action{
+  let words=input.split(|&b|b==b' ').filter(|word|!word.is_empty()).count();
+  let mut out=[0;22];out[..6].copy_from_slice(b"BYTES ");
+  let mut i=6+Self::put_decimal(&mut out[6..],input.len() as u32);
+  out[i..i+7].copy_from_slice(b" WORDS ");i+=7;
+  i+=Self::put_decimal(&mut out[i..],words as u32);Self::local(&out[..i])
+ }
+ fn terminal_utility(text:&[u8])->Option<Action>{
+  if let Some(name)=text.strip_prefix(b"checkname "){Some(Self::preflight_name(name,false))}
+  else if let Some(name)=text.strip_prefix(b"checkedit "){Some(Self::preflight_name(name,true))}
+  else if let Some(expr)=text.strip_prefix(b"calc "){Some(Self::calculator(expr))}
+  else if let Some(input)=text.strip_prefix(b"measure "){Some(Self::meter(input))}
+  else{match text{
+   b"checkname"|b"checkedit"=>Some(Self::local(b"ENTER A FILE NAME")),
+   b"calc"=>Some(Self::local(b"USE CALC A ADD B")),
+   b"measure"=>Some(Self::local(b"MEASURE TEXT")),
+   _=>None,
+  }}
  }
  fn local_tools(&mut self,text:&[u8])->Option<Action>{
   let reply: &[u8]=match text{
@@ -377,7 +434,7 @@ impl DeskEditor{
   let submitted=Draft::of(&self.line);
   let text=submitted.text();
   if !self.line.overflow{
-   if let Some(action)=self.guide_tools(text).or_else(||self.local_tools(text)){
+   if let Some(action)=Self::terminal_utility(text).or_else(||self.guide_tools(text)).or_else(||self.local_tools(text)){
     if action!=Action::Changed{self.clear();}
     return action;
    }
