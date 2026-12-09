@@ -104,9 +104,9 @@ const GUIDE:[GuideEntry;12]=[
  GuideEntry{example:b"patch note 0=x",why:b"CHANGE EXISTING BYTES",read_only:false},
  GuideEntry{example:b"edit note 0=x",why:b"EDIT A GRANTED FILE",read_only:false},
 ];
-struct CommandGuide{query:Draft,picked:Option<usize>}
+struct CommandGuide{query:Draft,picked:Option<usize>,pinned:Option<usize>}
 impl CommandGuide{
- const EMPTY:Self=Self{query:Draft::EMPTY,picked:None};
+ const EMPTY:Self=Self{query:Draft::EMPTY,picked:None,pinned:None};
  fn matches(&self,entry:&GuideEntry)->bool{
   let query=self.query.text();
   query.is_empty()||[entry.example,entry.why].iter().any(|text|
@@ -208,7 +208,16 @@ impl DeskEditor{
    b"help local"=>Some(b"PWD ECHO CLEAR"),
    b"help draft"=>Some(b"DRAFT SAVE SHOW LOAD"),
    b"help guide"=>Some(b"GUIDE ALL FIND COUNT"),
+   b"help pin"=>Some(b"GUIDE PIN USE UNPIN"),
    b"help notes"=>Some(b"TYPE NOTES FOR EDITOR"),
+   b"help tools"=>Some(b"CHECKNAME CALC MEASURE"),
+   b"help checkname"=>Some(b"CHECKNAME OR CHECKEDIT"),
+   b"help calc"=>Some(b"CALC A ADD B"),
+   b"help measure"=>Some(b"MEASURE TEXT"),
+   b"help utilities"=>Some(b"RADIX DURATION LOCATE"),
+   b"help radix"=>Some(b"RADIX 255 OR 0XFF"),
+   b"help duration"=>Some(b"DURATION SECONDS"),
+   b"help locate"=>Some(b"LOCATE NEEDLE=TEXT"),
    _=>None,
   }
  }
@@ -236,6 +245,15 @@ impl DeskEditor{
  fn history_contains(entry:Draft,query:&[u8])->bool{
   !query.is_empty()&&entry.text().windows(query.len()).any(|part|part.eq_ignore_ascii_case(query))
  }
+ fn guide_can_stage(entry:&GuideEntry)->bool{
+  entry.read_only&&Self::inspect(entry.example)==b"SYNTAX OK: READ"
+ }
+ fn stage_guide_example(&mut self,entry:&GuideEntry)->Action{
+  // The next explicit Enter must still go through normal dispatch.
+  if !Self::guide_can_stage(entry){return Self::local(b"READ EXAMPLES ONLY");}
+  self.clear();Draft::from_text(entry.example).load(&mut self.line);
+  Action::Changed
+ }
  fn guide_tools(&mut self,text:&[u8])->Option<Action>{
   let reply:&[u8]=match text{
    b"guide"=>b"GUIDE ALL FIND COUNT",
@@ -253,12 +271,21 @@ impl DeskEditor{
    },
    b"guide load"=>{
     let Some(entry)=self.guide.picked()else{return Some(Self::local(b"NO GUIDE MATCH"));};
-    // Stage only. The next explicit Enter must go through normal dispatch.
-    if !entry.read_only||Self::inspect(entry.example)!=b"SYNTAX OK: READ"{
-     return Some(Self::local(b"READ EXAMPLES ONLY"));
-    }
-    self.clear();Draft::from_text(entry.example).load(&mut self.line);
-    return Some(Action::Changed);
+    return Some(self.stage_guide_example(entry));
+   },
+   b"guide pin"=>{
+    let Some(index)=self.guide.picked else{return Some(Self::local(b"NO GUIDE MATCH"));};
+    if !Self::guide_can_stage(&GUIDE[index]){b"READ EXAMPLES ONLY"}
+    else if self.guide.pinned==Some(index){b"ALREADY PINNED"}
+    else{self.guide.pinned=Some(index);b"EXAMPLE PINNED"}
+   },
+   b"guide pinned"=>self.guide.pinned.map_or(b"NO PINNED EXAMPLE".as_slice(),|i|GUIDE[i].example),
+   b"guide use"=>{
+    let Some(index)=self.guide.pinned else{return Some(Self::local(b"NO PINNED EXAMPLE"));};
+    return Some(self.stage_guide_example(&GUIDE[index]));
+   },
+   b"guide unpin"=>{
+    if self.guide.pinned.take().is_some(){b"EXAMPLE UNPINNED"}else{b"NO PINNED EXAMPLE"}
    },
    _=>{
     let query=text.strip_prefix(b"guide find ")?;
@@ -268,6 +295,115 @@ impl DeskEditor{
    },
   };
   Some(Self::local(reply))
+ }
+ // These utilities report local facts and never return a broker action.
+ fn put_decimal(out:&mut[u8],mut value:u32)->usize{
+  let mut digits=[0;10];let mut start=digits.len();
+  loop{
+   start-=1;digits[start]=b'0'+(value%10) as u8;value/=10;
+   if value==0{break;}
+  }
+  let n=digits.len()-start;out[..n].copy_from_slice(&digits[start..]);n
+ }
+ fn preflight_name(name:&[u8],delegated:bool)->Action{
+  let limit=if delegated{DELEGATED_NAME_MAX}else{21-b"/shared/".len()};
+  Self::local(if name.len()>limit{
+   if delegated{b"EDIT NAME TOO LONG"}else{b"SHARED NAME TOO LONG"}
+  }else if crate::terminal_fs::Name::parse(name).is_none(){b"INVALID FILE NAME"}
+  else if delegated{b"VALID EDIT NAME"}else{b"VALID SHARED NAME"})
+ }
+ fn calculator(input:&[u8])->Action{
+  fn integer(bytes:&[u8])->Option<i32>{core::str::from_utf8(bytes).ok()?.parse().ok()}
+  let mut parts=input.split(|&b|b==b' ').filter(|s|!s.is_empty());
+  let a=parts.next().and_then(integer);let op=parts.next();let b=parts.next().and_then(integer);
+  let (Some(a),Some(op),Some(b),None)=(a,op,b,parts.next())else{
+   return Self::local(b"USE CALC A ADD B");
+  };
+  let value=match op{
+   b"add"=>a.checked_add(b),b"sub"=>a.checked_sub(b),b"mul"=>a.checked_mul(b),
+   b"div"|b"rem" if b==0=>return Self::local(b"DIVIDE BY ZERO"),
+   b"div"=>a.checked_div(b),b"rem"=>a.checked_rem(b),
+   _=>return Self::local(b"ADD SUB MUL DIV REM"),
+  };
+  let Some(value)=value else{return Self::local(b"NUMBER OUT OF RANGE");};
+  let mut out=[0;22];out[..7].copy_from_slice(b"RESULT ");
+  let mut i=7;if value<0{out[i]=b'-';i+=1;}
+  i+=Self::put_decimal(&mut out[i..],value.unsigned_abs());Self::local(&out[..i])
+ }
+ fn meter(input:&[u8])->Action{
+  let words=input.split(|&b|b==b' ').filter(|word|!word.is_empty()).count();
+  let mut out=[0;22];out[..6].copy_from_slice(b"BYTES ");
+  let mut i=6+Self::put_decimal(&mut out[6..],input.len() as u32);
+  out[i..i+7].copy_from_slice(b" WORDS ");i+=7;
+  i+=Self::put_decimal(&mut out[i..],words as u32);Self::local(&out[..i])
+ }
+ // All three deliberately consume only the submitted literal, not live
+ // time, filesystem data, or history. Failures are local replies too.
+ fn unsigned_digits(input:&[u8],base:u32)->Option<u32>{
+  if input.is_empty(){return None;}
+  input.iter().try_fold(0u32,|value,&byte|{
+   let digit=char::from(byte).to_digit(base)?;
+   value.checked_mul(base)?.checked_add(digit)
+  })
+ }
+ fn radix(input:&[u8])->Action{
+  let hex=input.strip_prefix(b"0x").or_else(||input.strip_prefix(b"0X"));
+  let Some(value)=Self::unsigned_digits(hex.unwrap_or(input),if hex.is_some(){16}else{10}) else{
+   return Self::local(b"USE U32 DEC OR HEX");
+  };
+  let mut out=[0u8;22];
+  if hex.is_some(){
+   out[..4].copy_from_slice(b"DEC ");
+   let used=4+Self::put_decimal(&mut out[4..],value);
+   Self::local(&out[..used])
+  }else{
+   out[..4].copy_from_slice(b"HEX ");
+   const DIGITS:&[u8;16]=b"0123456789ABCDEF";
+   let mut start=out.len();let mut rest=value;
+   loop{start-=1;out[start]=DIGITS[(rest&15) as usize];rest>>=4;if rest==0{break;}}
+   let used=out.len()-start;out.copy_within(start..,4);
+   Self::local(&out[..4+used])
+  }
+ }
+ fn duration(input:&[u8])->Action{
+  let Some(seconds)=Self::unsigned_digits(input,10)else{return Self::local(b"USE U32 SECONDS");};
+  let mut out=[0;22];
+  let mut n=Self::put_decimal(&mut out,seconds/3600);
+  for (unit,value) in [(b"H ",seconds/60%60),(b"M ",seconds%60)]{
+   out[n..n+2].copy_from_slice(unit);n+=2;
+   n+=Self::put_decimal(&mut out[n..],value);
+  }
+  out[n]=b'S';Self::local(&out[..n+1])
+ }
+ fn locate(input:&[u8])->Action{
+  let Some(split)=input.iter().position(|&b|b==b'=')else{return Self::local(b"USE LOCATE TERM=TEXT");};
+  let (needle,tail)=input.split_at(split);let haystack=&tail[1..];
+  if needle.is_empty()||haystack.is_empty(){return Self::local(b"NEED TERM AND TEXT");}
+  let mut hits=haystack.windows(needle.len()).enumerate().filter(|(_,window)|*window==needle);
+  let Some((first,_))=hits.next()else{return Self::local(b"NO LITERAL MATCH");};
+  let mut out=[0;22];out[..6].copy_from_slice(b"FIRST ");
+  let mut n=6+Self::put_decimal(&mut out[6..],(first+1) as u32);
+  out[n..n+6].copy_from_slice(b" HITS ");n+=6;
+  n+=Self::put_decimal(&mut out[n..],(hits.count()+1) as u32);
+  Self::local(&out[..n])
+ }
+ fn terminal_utility(text:&[u8])->Option<Action>{
+  if let Some(name)=text.strip_prefix(b"checkname "){Some(Self::preflight_name(name,false))}
+  else if let Some(name)=text.strip_prefix(b"checkedit "){Some(Self::preflight_name(name,true))}
+  else if let Some(expr)=text.strip_prefix(b"calc "){Some(Self::calculator(expr))}
+  else if let Some(input)=text.strip_prefix(b"measure "){Some(Self::meter(input))}
+  else if let Some(input)=text.strip_prefix(b"radix "){Some(Self::radix(input))}
+  else if let Some(input)=text.strip_prefix(b"duration "){Some(Self::duration(input))}
+  else if let Some(input)=text.strip_prefix(b"locate "){Some(Self::locate(input))}
+  else{match text{
+   b"checkname"|b"checkedit"=>Some(Self::local(b"ENTER A FILE NAME")),
+   b"calc"=>Some(Self::local(b"USE CALC A ADD B")),
+   b"measure"=>Some(Self::local(b"MEASURE TEXT")),
+   b"radix"=>Some(Self::local(b"RADIX 255 OR 0XFF")),
+   b"duration"=>Some(Self::local(b"DURATION SECONDS")),
+   b"locate"=>Some(Self::local(b"LOCATE NEEDLE=TEXT")),
+   _=>None,
+  }}
  }
  fn local_tools(&mut self,text:&[u8])->Option<Action>{
   let reply: &[u8]=match text{
@@ -358,7 +494,7 @@ impl DeskEditor{
   let submitted=Draft::of(&self.line);
   let text=submitted.text();
   if !self.line.overflow{
-   if let Some(action)=self.guide_tools(text).or_else(||self.local_tools(text)){
+   if let Some(action)=Self::terminal_utility(text).or_else(||self.guide_tools(text)).or_else(||self.local_tools(text)){
     if action!=Action::Changed{self.clear();}
     return action;
    }

@@ -1,6 +1,6 @@
 //! Text fields for the existing PID2-owned client surface.
 //! These fields avoid the note, directory summary and lease evidence rows.
-use crate::files_browser::{Browser, Entry, Order, Scope, reader::{JumpUnit, MatchRule, Reader, Mode, PAGE_ROWS, compare::{Filter, Format, Kind}, inspect::{classify, Class, Order as InspectOrder, Scope as InspectScope}}};
+use crate::files_browser::{filename_extension, Browser, Entry, ListingChange, Order, Scope, reader::{JumpUnit, MatchRule, Reader, Mode, PAGE_ROWS, compare::{Filter, Format, Kind}, inspect::{classify, Class, Order as InspectOrder, Scope as InspectScope}}};
 
 const WIDTH: usize = 22;
 pub const FIELD_HEIGHT: u16 = 14;
@@ -95,7 +95,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Shortlist, SavedViews, Details, Help, HelpKeys, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
+pub enum Page { Listing, Shortlist, SavedViews, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -152,16 +152,109 @@ pub mod extra_fields {
             rows[6].push(b"TAB BACK");
             return rows;
         }
-        let labels: [&[u8]; 7] = if page == Page::HelpKeys {
-            [b"FILES HELP 2/2", b"B MARK J JUMP U CLEAR", b"G FIRST E LAST", b"N NEXT P PREV PAGE",
-             b"I DETAILS O READER", b"M SAVE L SHORTLIST", b"H PAGE 1 TAB BACK"]
-        } else {
-            [b"FILES HELP 1/2", b"1 ALL 2 FILES 3 DIRS", b"F FIND K MATCH MODE", b"X RESET FILTERS",
-             b"UP CANCELS FIND EDIT", b"S SORT R REFRESH", b"H PAGE 2 TAB BACK"]
+        let labels: [&[u8]; 7] = match page {
+            Page::HelpTools => [b"FILES LISTING TOOLS", b"A LISTING OVERVIEW", b"T JUMP TO RESULT",
+                b"Z EXTENSION GROUPS", b"Y LISTING CHANGES", b"W SAVED VIEWS", b"H PAGE 1 TAB BACK"],
+            Page::HelpKeys => [b"FILES HELP 2/2", b"B MARK J JUMP U CLEAR", b"G FIRST E LAST", b"N NEXT P PREV PAGE",
+                b"I DETAILS O READER", b"M SAVE L SHORTLIST", b"X TOOLS H PAGE 1"],
+            _ => [b"FILES HELP 1/2", b"1 ALL 2 FILES 3 DIRS", b"F FIND K MATCH MODE", b"X RESET FILTERS",
+                b"UP CANCELS FIND EDIT", b"S SORT R REFRESH", b"H PAGE 2 TAB BACK"],
         };
         for (row, label) in rows.iter_mut().zip(labels) { row.push(label); }
         rows
     }
+}
+
+pub fn overview_fields(browser: &Browser, status: ListingStatus) -> [Field; FIELD_ROWS.len()] {
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    rows[0].push(b"FILES LISTING OVERVIEW");
+    if status == ListingStatus::Unavailable {
+        rows[1].push(b"LIST UNAVAILABLE");
+    } else {
+        let labels: [&[u8]; 4] = [b"ALL FILES ", b"ALL FOLDERS ", b"MATCHED FILES ", b"MATCHED FOLDERS "];
+        for ((row, label), count) in rows[1..5].iter_mut().zip(labels).zip(browser.overview_counts()) {
+            row.push(label);
+            row.number(count);
+        }
+        rows[5].push(b"CURRENT FILTERS APPLY");
+    }
+    rows[6].push(b"R REFRESH TAB BACK");
+    rows
+}
+
+pub fn jump_result_fields(browser: &Browser, status: ListingStatus, feedback: &[u8])
+    -> [Field; FIELD_ROWS.len()]
+{
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    rows[0].push(b"JUMP TO FILES RESULT");
+    if status == ListingStatus::Unavailable {
+        rows[1].push(b"LIST UNAVAILABLE");
+    } else {
+        rows[1].push(b"RESULTS ");
+        rows[1].number(browser.stats().1);
+        rows[2].push(b"ROW ");
+        rows[2].push(browser.result_jump_input());
+        rows[3].push(b"ACTIVE SORT AND FILTER");
+    }
+    rows[5].push(feedback);
+    rows[6].push(b"ENTER JUMP TAB BACK");
+    rows
+}
+
+pub fn extension_group_fields(browser: &Browser, status: ListingStatus, index: usize) -> [Field; FIELD_ROWS.len()] {
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    rows[0].push(b"FILE EXTENSION GROUPS");
+    if status == ListingStatus::Unavailable {
+        rows[1].push(b"LIST UNAVAILABLE");
+    } else if let (total, Some(group)) = browser.extension_group(index) {
+        rows[1].push(b"GROUP ");
+        rows[1].number(index.min(total - 1) + 1);
+        rows[1].push(b"/");
+        rows[1].number(total);
+        let ext = filename_extension(&group.first);
+        rows[2].push(b"EXT ");
+        rows[2].push(if ext.is_empty() { b"NONE" } else { ext });
+        rows[3].push(b"FILES IN GROUP ");
+        rows[3].number(group.count);
+        rows[4].push(b"FIRST ");
+        rows[4].push(group.first.name.as_bytes());
+    } else {
+        rows[1].push(b"NO FILES IN THIS VIEW");
+    }
+    rows[5].push(b"UP DOWN R REFRESH");
+    rows[6].push(b"ENTER SELECT TAB BACK");
+    rows
+}
+
+pub fn listing_change_fields(browser: &Browser, status: ListingStatus, index: usize) -> [Field; FIELD_ROWS.len()] {
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    rows[0].push(b"FILES LISTING CHANGES");
+    if status == ListingStatus::Unavailable {
+        rows[1].push(b"LIST UNAVAILABLE");
+    } else {
+        match browser.listing_changes(index) {
+            None => rows[1].push(b"NO SAVED BASELINE"),
+            Some((_, None)) => rows[1].push(b"NO LISTING CHANGES"),
+            Some((total, Some(change))) => {
+                rows[1].push(b"CHANGE ");
+                rows[1].number(index.min(total - 1) + 1);
+                rows[1].push(b"/");
+                rows[1].number(total);
+                let (label, entry): (&[u8], _) = match change {
+                    ListingChange::Added(entry) => (b"ADDED", entry),
+                    ListingChange::Removed(entry) => (b"REMOVED", entry),
+                    ListingChange::Retyped(entry) => (b"TYPE CHANGED", entry),
+                };
+                rows[2].push(label);
+                rows[2].push(if entry.directory { b" FOLDER" } else { b" FILE" });
+                rows[3].push(entry.name.as_bytes());
+            }
+        }
+    }
+    rows[4].push(b"NAMES AND TYPES ONLY");
+    rows[5].push(b"UP DOWN R REFRESH");
+    rows[6].push(b"S SAVE C CLEAR TAB");
+    rows
 }
 
 pub fn shortlist_fields(browser: &Browser, status: ListingStatus, preview: &[u8])

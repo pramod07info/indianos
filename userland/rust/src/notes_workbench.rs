@@ -86,7 +86,10 @@ impl Transform {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Page { Edit, Insert, Cleanup, Counts, Composition, Clear, Keys(u8), FindQuery, FindResults, ReplaceText, ReplacePreview, SelectRange }
+enum RangeEdit { Upper, Lower, Compact }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Page { Edit, Insert, Cleanup, Counts, Composition, Clear, Keys(u8), FindQuery, FindResults, ReplaceText, ReplacePreview, SelectRange, Checkpoint, WordTools, WordPreview(bool), WordNav, Separators, SeparatorPreview, SwapPreview, RangePreview(RangeEdit), CheckpointCompare }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Result { Paint, Use, Cancel }
@@ -106,16 +109,24 @@ pub(super) struct Workbench {
     replacement: Text,
     selection_end: usize,
     clip: Text,
+    nav_index: usize,
+    checkpoint: Option<Text>,
 }
 
 const KEYS: &[(&[u8], &[u8], &[u8])] = &[
-    (b"EDIT KEYS 1 OF 7", b"UP LEFT DOWN RIGHT", b"H START E END"),
-    (b"EDIT KEYS 2 OF 7", b"P PREV W NEXT WORD", b"I INSERT TAB TO EDIT"),
-    (b"EDIT KEYS 3 OF 7", b"B BACKSPACE X DELETE", b"U UNDO Y REDO"),
-    (b"EDIT KEYS 4 OF 7", b"K CLEAR F RESET", b"ENTER USE Q CANCEL"),
-    (b"EDIT KEYS 5 OF 7", b"2 CLEAN 3 INFO 5 FIND", b"ARROWS PICK R REPLACE"),
-    (b"EDIT KEYS 6 OF 7", b"C CASE E EDIT QUERY", b"ENTER JUMP TAB BACK"),
-    (b"EDIT KEYS 7 OF 7", b"6 SELECT Y COPY X CUT", b"V PASTE TAB CANCEL"),
+    (b"EDIT KEYS 1 OF 13", b"UP LEFT DOWN RIGHT", b"H START E END"),
+    (b"EDIT KEYS 2 OF 13", b"P PREV W NEXT WORD", b"I INSERT TAB TO EDIT"),
+    (b"EDIT KEYS 3 OF 13", b"B BACKSPACE X DELETE", b"U UNDO Y REDO"),
+    (b"EDIT KEYS 4 OF 13", b"K CLEAR F RESET", b"ENTER USE Q CANCEL"),
+    (b"EDIT KEYS 5 OF 13", b"2 CLEAN 3 INFO 5 FIND", b"ARROWS PICK R REPLACE"),
+    (b"EDIT KEYS 6 OF 13", b"C CASE E EDIT QUERY", b"ENTER JUMP TAB BACK"),
+    (b"EDIT KEYS 7 OF 13", b"6 SELECT Y COPY X CUT", b"V PASTE TAB CANCEL"),
+    (b"EDIT KEYS 8 OF 13", b"7 DRAFT CHECKPOINT", b"S KEEP ENTER RESTORE"),
+    (b"EDIT KEYS 9 OF 13", b"8 DRAFT WORD TOOLS", b"D DUPLICATE X DELETE"),
+    (b"EDIT KEYS 10 OF 13", b"9 WORD NAV 0 SEPARATOR", b"ARROWS PICK ENTER USE"),
+    (b"EDIT KEYS 11 OF 13", b"8 THEN S SWAPS WORDS", b"TAB CANCEL ENTER USE"),
+    (b"EDIT KEYS 12 OF 13", b"6 THEN U L OR S", b"RANGE CASE OR SPACING"),
+    (b"EDIT KEYS 13 OF 13", b"7 THEN D COMPARES", b"ENTER JUMP TAB BACK"),
 ];
 
 fn pair<const N: usize>(label: &[u8; N], at: usize, n: usize) -> [u8; 22] {
@@ -169,7 +180,7 @@ impl Workbench {
         Self { page: Page::Edit, text: Text::EMPTY, entry: Text::EMPTY, undo: None,
             redo: None, transform: 0, preview: Text::EMPTY, stats: [[b' '; 22]; 3],
             indicator: [b' '; 22], hint: b"4 KEYS 5 FIND 6 SELECT", find: Find::EMPTY,
-            replacement: Text::EMPTY, selection_end: 0, clip: Text::EMPTY }
+            replacement: Text::EMPTY, selection_end: 0, clip: Text::EMPTY, checkpoint: None, nav_index: 0 }
     }
 
     pub(super) fn start(&mut self, bytes: &[u8]) {
@@ -193,6 +204,33 @@ impl Workbench {
                 let (start, end) = self.selection();
                 [b"SELECT DRAFT RANGE", &self.text()[start..end], &self.stats[0], self.hint]
             }
+            Page::RangePreview(edit) => [
+                match edit {
+                    RangeEdit::Upper => b"RANGE UPPERCASE",
+                    RangeEdit::Lower => b"RANGE LOWERCASE",
+                    RangeEdit::Compact => b"RANGE COMPACT SPACES",
+                },
+                self.preview.slice(), b"ENTER APPLY TAB BACK", b"DRAFT ONLY NOT SAVED"],
+            Page::CheckpointCompare => [b"CHECKPOINT DIFFERENCE", self.text(),
+                self.checkpoint.as_ref().map_or(&b""[..], Text::slice), &self.stats[0]],
+            Page::WordNav => [b"DRAFT WORD NAVIGATOR",
+                self.indexed_word(self.nav_index).map_or(&b"NO WORDS IN DRAFT"[..], |(lo, hi)| &self.text()[lo..hi]),
+                &self.stats[0], b"ARROWS ENTER JUMP"],
+            Page::Separators => [b"INSERT SEPARATOR", b"1 DASH 2 SLASH 3 COLON", &self.indicator, self.hint],
+            Page::SeparatorPreview => [b"SEPARATOR PREVIEW", self.preview.slice(),
+                b"ENTER APPLY TAB BACK", b"DRAFT ONLY NOT SAVED"],
+            Page::SwapPreview => [b"SWAP WORDS PREVIEW", self.preview.slice(),
+                b"ENTER APPLY TAB BACK", b"DRAFT ONLY NOT SAVED"],
+            Page::WordTools => [b"DRAFT WORD TOOLS",
+                self.word_range().map_or(&b"NO WORD AT CURSOR"[..], |(start, end)| &self.text()[start..end]),
+                b"D DUPLICATE X DELETE", self.hint],
+            Page::WordPreview(duplicate) => [
+                if duplicate { b"DUPLICATE WORD PREVIEW" } else { b"DELETE WORD PREVIEW" },
+                self.preview.slice(), b"ENTER APPLY TAB BACK", b"DRAFT ONLY NOT SAVED"],
+            Page::Checkpoint => match self.checkpoint.as_ref() {
+                Some(snapshot) => [b"DRAFT CHECKPOINT", snapshot.slice(), &self.stats[0], self.hint],
+                None => [b"DRAFT CHECKPOINT", b"NO CHECKPOINT YET", b"NOT SAVED TO DISK", self.hint],
+            },
             Page::FindQuery => [b"FIND IN DRAFT", self.find.query.slice(),
                 b"SEARCH CURRENT DRAFT", self.hint],
             Page::FindResults => [b"FIND RESULTS", self.text(), &self.stats[0], self.hint],
@@ -209,7 +247,11 @@ impl Workbench {
     fn update(&mut self) {
         self.indicator = pair(b"COL 00 USED 00/20", 4, self.text.cursor + 1);
         decimal(&mut self.indicator, 12, self.text.len);
-        if self.page == Page::SelectRange {
+        if self.page == Page::WordNav {
+            let total = self.word_total();
+            self.stats[0] = pair(b"WORD 00 OF 00", 5, if total == 0 { 0 } else { self.nav_index + 1 });
+            decimal(&mut self.stats[0], 11, total);
+        } else if self.page == Page::SelectRange {
             let (start, end) = self.selection();
             self.stats[0] = if end == start { *b"NO TEXT SELECTED      " } else {
                 let mut row = pair(b"COL 00-00 LEN 00", 4, start + 1);
@@ -226,6 +268,14 @@ impl Workbench {
                 row
             } else if self.find.exact_case { *b"NO EXACT CASE MATCH   " }
             else { *b"NO MATCHES IN DRAFT   " };
+        } else if self.page == Page::CheckpointCompare {
+            self.stats[0] = self.checkpoint_difference().map_or(*b"NO TEXT DIFFERENCE    ",
+                |offset| pair(b"FIRST DIFF COL 00", 15, offset + 1));
+        } else if self.page == Page::Checkpoint {
+            if let Some(snapshot) = self.checkpoint {
+                self.stats[0] = pair(b"COL 00 USED 00/20", 4, snapshot.cursor + 1);
+                decimal(&mut self.stats[0], 12, snapshot.len);
+            }
         } else if self.page == Page::Cleanup {
             self.preview = TRANSFORMS[self.transform].0.apply(self.text);
         } else if self.page == Page::Counts {
@@ -291,8 +341,140 @@ impl Workbench {
         self.hint = if self.apply(next) { b"TEXT REMOVED" } else { b"NOTHING TO DELETE" };
     }
 
+    fn word_range(&self) -> Option<(usize, usize)> {
+        let line = self.text();
+        let mut start = if self.text.cursor == line.len() { self.text.cursor.checked_sub(1)? }
+            else { self.text.cursor };
+        if line[start] == b' ' { return None; }
+        let mut end = start + 1;
+        while start > 0 && line[start - 1] != b' ' { start -= 1; }
+        while end < line.len() && line[end] != b' ' { end += 1; }
+        Some((start, end))
+    }
+
+    fn preview_word(&mut self, duplicate: bool) {
+        let Some((start, end)) = self.word_range() else {
+            self.hint = b"MOVE CURSOR TO WORD";
+            return;
+        };
+        let line = self.text();
+        let mut next = Text::EMPTY;
+        if duplicate {
+            if line.len() + (end - start) + 1 > MAX_DATA {
+                self.hint = b"DRAFT LIMIT 20 CHARS";
+                return;
+            }
+            for &byte in &line[..end] { next.push(byte); }
+            next.push(b' ');
+            for &byte in &line[start..end] { next.push(byte); }
+            let cursor = next.len;
+            for &byte in &line[end..] { next.push(byte); }
+            next.cursor = cursor;
+        } else {
+            // Remove at most one separator so unrelated spacing is retained.
+            let (lo, hi) = if end < line.len() { (start, end + 1) }
+                else if start > 0 { (start - 1, end) }
+                else { (start, end) };
+            for &byte in line[..lo].iter().chain(&line[hi..]) { next.push(byte); }
+            next.cursor = lo;
+        }
+        self.preview = next;
+        self.page = Page::WordPreview(duplicate);
+    }
+
+    fn word_total(&self) -> usize {
+        self.text().split(|&byte| byte == b' ').filter(|word| !word.is_empty()).count()
+    }
+
+    fn indexed_word(&self, index: usize) -> Option<(usize, usize)> {
+        let mut words = 0;
+        let line = self.text();
+        for lo in 0..line.len() {
+            if line[lo] != b' ' && (lo == 0 || line[lo - 1] == b' ') {
+                if words == index {
+                    let mut hi = lo + 1;
+                    while hi < line.len() && line[hi] != b' ' { hi += 1; }
+                    return Some((lo, hi));
+                }
+                words += 1;
+            }
+        }
+        None
+    }
+
+    fn preview_separator(&mut self, literal: &[u8]) {
+        let at = self.text.cursor;
+        if self.text.len + literal.len() > MAX_DATA {
+            self.hint = b"DRAFT LIMIT 20 CHARS";
+            return;
+        }
+        let mut next = Text::EMPTY;
+        for &byte in self.text()[..at].iter().chain(literal).chain(&self.text()[at..]) {
+            next.push(byte);
+        }
+        next.cursor = at + literal.len();
+        self.preview = next;
+        self.page = Page::SeparatorPreview;
+    }
+
+    fn preview_swap_words(&mut self) {
+        let Some((lo, hi)) = self.word_range() else {
+            self.hint = b"MOVE CURSOR TO WORD";
+            return;
+        };
+        let line = self.text();
+        let mut next_lo = hi;
+        while next_lo < line.len() && line[next_lo] == b' ' { next_lo += 1; }
+        if next_lo == line.len() {
+            self.hint = b"NO NEXT WORD";
+            return;
+        }
+        let mut next_hi = next_lo + 1;
+        while next_hi < line.len() && line[next_hi] != b' ' { next_hi += 1; }
+        let mut next = Text::EMPTY;
+        for &byte in line[..lo].iter().chain(&line[next_lo..next_hi]).chain(&line[hi..next_lo])
+            .chain(&line[lo..hi]).chain(&line[next_hi..]) { next.push(byte); }
+        next.cursor = lo;
+        self.preview = next;
+        self.page = Page::SwapPreview;
+    }
+
     fn selection(&self) -> (usize, usize) {
         (self.text.cursor.min(self.selection_end), self.text.cursor.max(self.selection_end))
+    }
+
+    fn preview_range_edit(&mut self, edit: RangeEdit) {
+        let (start, end) = self.selection();
+        if start == end {
+            self.hint = b"SELECT TEXT FIRST";
+            return;
+        }
+        let source = self.text();
+        let mut next = Text::EMPTY;
+        for &byte in &source[..start] { next.push(byte); }
+        let mut previous_space = false;
+        for &byte in &source[start..end] {
+            match edit {
+                RangeEdit::Upper => next.push(byte.to_ascii_uppercase()),
+                RangeEdit::Lower => next.push(byte.to_ascii_lowercase()),
+                RangeEdit::Compact if byte == b' ' && previous_space => {},
+                RangeEdit::Compact => next.push(byte),
+            }
+            previous_space = byte == b' ';
+        }
+        let cursor = next.len;
+        for &byte in &source[end..] { next.push(byte); }
+        next.cursor = cursor;
+        self.preview = next;
+        self.page = Page::RangePreview(edit);
+    }
+
+    fn checkpoint_difference(&self) -> Option<usize> {
+        let snapshot = self.checkpoint?;
+        let draft = self.text();
+        let before = snapshot.slice();
+        draft.iter().zip(before).position(|(a, b)| a != b)
+            .or_else(|| (draft.len() != before.len()).then_some(draft.len().min(before.len())))
     }
 
     fn copy_range(&mut self, cut: bool) {
@@ -370,7 +552,121 @@ impl Workbench {
         let key = raw.to_ascii_lowercase();
         let enter = matches!(key, b'\n' | b'\r');
         match self.page {
+            Page::WordNav => match key {
+                b'\t' => { self.page = Page::Edit; self.hint = b"WORD JUMP CANCELED"; }
+                0x10 | 0x0e => {
+                    let total = self.word_total();
+                    if total != 0 {
+                        let delta = if key == 0x10 { total - 1 } else { 1 };
+                        self.nav_index = (self.nav_index + delta) % total;
+                    }
+                }
+                _ if enter => if let Some((start, _)) = self.indexed_word(self.nav_index) {
+                    self.text.cursor = start;
+                    self.page = Page::Edit;
+                    self.hint = b"CURSOR AT WORD";
+                },
+                _ => {}
+            },
+            Page::Separators => match key {
+                b'1' => self.preview_separator(b" - "),
+                b'2' => self.preview_separator(b" / "),
+                b'3' => self.preview_separator(b": "),
+                b'\t' => { self.page = Page::Edit; self.hint = b"SEPARATOR CANCELED"; }
+                _ => {}
+            },
+            Page::SeparatorPreview | Page::SwapPreview => match key {
+                b'\t' => {
+                    let is_swap = self.page == Page::SwapPreview;
+                    self.preview = Text::EMPTY;
+                    self.page = if is_swap { Page::WordTools } else { Page::Separators };
+                    self.hint = b"PREVIEW CANCELED";
+                }
+                _ if enter => {
+                    let is_swap = self.page == Page::SwapPreview;
+                    let changed = self.apply(self.preview);
+                    self.preview = Text::EMPTY;
+                    self.page = Page::Edit;
+                    self.hint = if !changed { b"DRAFT UNCHANGED" }
+                        else if is_swap { b"WORDS SWAPPED" } else { b"SEPARATOR INSERTED" };
+                }
+                _ => {}
+            },
+            Page::WordTools => match key {
+                b's' => self.preview_swap_words(),
+                b'd' => self.preview_word(true),
+                b'x' => self.preview_word(false),
+                b'\t' => { self.page = Page::Edit; self.hint = b"WORD TOOLS CLOSED"; }
+                _ => {}
+            },
+            Page::WordPreview(duplicate) => match key {
+                b'\t' => {
+                    self.preview = Text::EMPTY;
+                    self.page = Page::WordTools;
+                    self.hint = b"WORD PREVIEW CANCELED";
+                }
+                _ if enter => {
+                    self.apply(self.preview);
+                    self.preview = Text::EMPTY;
+                    self.page = Page::Edit;
+                    self.hint = if duplicate { b"WORD DUPLICATED" } else { b"WORD DELETED" };
+                }
+                _ => {}
+            },
+            Page::CheckpointCompare => match key {
+                b'\t' => { self.page = Page::Checkpoint; self.hint = b"D DIFF ENTER RESTORE"; }
+                _ if enter => {
+                    if let Some(offset) = self.checkpoint_difference() {
+                        self.text.cursor = offset;
+                        self.page = Page::Edit;
+                        self.hint = b"CURSOR AT DIFFERENCE";
+                    }
+                }
+                _ => {}
+            },
+            Page::Checkpoint => match key {
+                b'd' if self.checkpoint.is_some() => self.page = Page::CheckpointCompare,
+                b'd' => self.hint = b"KEEP CHECKPOINT FIRST",
+                b's' => {
+                    self.checkpoint = Some(self.text);
+                    self.hint = b"D DIFF ENTER RESTORE";
+                }
+                b'c' => {
+                    self.checkpoint = None;
+                    self.hint = b"S KEEP TAB BACK";
+                }
+                b'\t' => {
+                    self.page = Page::Edit;
+                    self.hint = b"CHECKPOINT CLOSED";
+                }
+                _ if enter => {
+                    if let Some(snapshot) = self.checkpoint {
+                        let changed = self.apply(snapshot);
+                        if !changed { self.text.cursor = snapshot.cursor; }
+                        self.page = Page::Edit;
+                        self.hint = b"CHECKPOINT RESTORED";
+                    }
+                }
+                _ => {}
+            },
+            Page::RangePreview(_) => match key {
+                b'\t' => {
+                    self.preview = Text::EMPTY;
+                    self.page = Page::SelectRange;
+                    self.hint = b"RANGE PREVIEW CANCELED";
+                }
+                _ if enter => {
+                    let changed = self.apply(self.preview);
+                    self.preview = Text::EMPTY;
+                    self.page = Page::Edit;
+                    self.hint = if changed { b"RANGE UPDATED" } else { b"DRAFT UNCHANGED" };
+                }
+                _ => {}
+            },
             Page::SelectRange => match key {
+                b'u' => self.preview_range_edit(RangeEdit::Upper),
+                b'l' => self.preview_range_edit(RangeEdit::Lower),
+                b's' => self.preview_range_edit(RangeEdit::Compact),
                 0x10 => self.selection_end = self.selection_end.saturating_sub(1),
                 0x0e => self.selection_end = (self.selection_end + 1).min(self.text.len),
                 b'h' => self.selection_end = 0,
@@ -542,6 +838,14 @@ impl Workbench {
                     self.page = Page::SelectRange;
                     self.hint = b"ARROWS Y COPY X CUT";
                 }
+                b'7' => {
+                    self.page = Page::Checkpoint;
+                    self.hint = if self.checkpoint.is_some() { b"D DIFF S KEEP C CLEAR" }
+                        else { b"S KEEP TAB BACK" };
+                }
+                b'8' => { self.page = Page::WordTools; self.hint = b"TAB BACK"; }
+                b'9' => { self.page = Page::WordNav; self.nav_index = 0; }
+                b'0' => { self.page = Page::Separators; self.hint = b"PICK A SEPARATOR"; }
                 b'v' => self.paste(),
                 b'k' => self.page = Page::Clear,
                 b'f' => {
@@ -591,6 +895,189 @@ mod tests {
         assert_eq!(b.key(b'\n'), Result::Paint);
     }
 
+
+    #[test]
+    fn word_nav_wraps_and_jumps_without_mutating_history() {
+        let mut b = bench(b"one  Two three");
+        b.key(b'h'); b.key(b'9'); b.key(0x10);
+        assert_eq!(b.fields()[1], b"three");
+        b.key(0x0e); b.key(0x0e);
+        assert_eq!(b.fields()[1], b"Two");
+        assert_eq!(&b.fields()[2][..13], b"WORD 02 OF 03");
+        assert_eq!(b.text.cursor, 0);
+        b.key(b'\t');
+        assert_eq!(b.text.cursor, 0);
+        b.key(b'9'); b.key(0x0e);
+        assert_eq!(b.key(b'\r'), Result::Paint);
+        assert_eq!(b.text.cursor, 5);
+        assert_eq!(b.text(), b"one  Two three");
+        assert!(b.undo.is_none());
+        b.start(b"  ");
+        b.key(b'9'); b.key(0x0e); b.key(b'\r');
+        assert_eq!(b.fields()[1], b"NO WORDS IN DRAFT");
+    }
+
+    #[test]
+    fn separator_preview_applies_atomically_and_respects_capacity() {
+        let mut b = bench(b"aabb");
+        for key in [b'h', 0x0e, 0x0e, b'0', b'1'] { b.key(key); }
+        assert_eq!(b.fields()[1], b"aa - bb");
+        assert_eq!(b.text(), b"aabb");
+        b.key(b'\t'); b.key(b'2');
+        assert_eq!(b.fields()[1], b"aa / bb");
+        assert_eq!(b.key(b'\r'), Result::Paint);
+        assert_eq!(b.text(), b"aa / bb");
+        assert_eq!(b.text.cursor, 5);
+        b.key(b'u');
+        assert_eq!(b.text(), b"aabb");
+        b.start(b"1234567890123456789");
+        b.key(b'0'); b.key(b'3');
+        assert_eq!(b.fields()[3], b"DRAFT LIMIT 20 CHARS");
+        assert!(b.undo.is_none());
+    }
+
+    #[test]
+    fn adjacent_swap_keeps_case_spacing_and_boundary_noop() {
+        let mut b = bench(b"one  Two end");
+        for key in [b'h', b'8', b's'] { b.key(key); }
+        assert_eq!(b.fields()[1], b"Two  one end");
+        assert_eq!(b.text(), b"one  Two end");
+        b.key(b'\t');
+        assert!(b.undo.is_none());
+        b.key(b's'); b.key(b'\r');
+        assert_eq!(b.text(), b"Two  one end");
+        b.key(b'u');
+        assert_eq!(b.text(), b"one  Two end");
+        b.key(b'e'); b.key(b'8'); b.key(b's');
+        assert_eq!(b.fields()[3], b"NO NEXT WORD");
+        assert_eq!(b.text(), b"one  Two end");
+    }
+
+    #[test]
+    fn word_duplicate_preview_is_cancelable_and_apply_is_undoable() {
+        let mut b = bench(b"viole two");
+        for key in [b'h', b'8', b'd'] { assert_eq!(b.key(key), Result::Paint); }
+        assert_eq!(b.fields()[0], b"DUPLICATE WORD PREVIEW");
+        assert_eq!(b.fields()[1], b"viole viole two");
+        assert_eq!(b.text(), b"viole two");
+        b.key(b'\t');
+        assert_eq!(b.fields()[0], b"DRAFT WORD TOOLS");
+        assert!(b.undo.is_none());
+        b.key(b'd');
+        assert_eq!(b.key(b'\r'), Result::Paint);
+        assert_eq!(b.fields()[3], b"WORD DUPLICATED");
+        assert_eq!(b.text(), b"viole viole two");
+        b.key(b'u');
+        assert_eq!(b.text(), b"viole two");
+        b.key(b'y');
+        assert_eq!(b.text(), b"viole viole two");
+    }
+
+    #[test]
+    fn word_delete_handles_boundaries_and_preserves_other_spacing() {
+        let mut b = bench(b"one  two  three");
+        for key in [b'h', b'w', b'8', b'x'] { b.key(key); }
+        assert_eq!(b.fields()[1], b"one   three");
+        assert_eq!(b.text(), b"one  two  three");
+        b.key(b'\r');
+        assert_eq!(b.text(), b"one   three");
+        for key in [b'e', b'8', b'x', b'\r'] { b.key(key); }
+        assert_eq!(b.text(), b"one  ");
+        b.start(b"only");
+        for key in [b'8', b'x', b'\r'] { b.key(key); }
+        assert!(b.text().is_empty());
+        b.key(b'u');
+        assert_eq!(b.text(), b"only");
+    }
+
+    #[test]
+    fn word_tools_reject_separator_empty_and_over_limit_without_mutation() {
+        let mut b = bench(b"one two");
+        for key in [b'h', 0x0e, 0x0e, 0x0e, b'8', b'd'] { b.key(key); }
+        assert_eq!(b.fields()[1], b"NO WORD AT CURSOR");
+        assert_eq!(b.fields()[3], b"MOVE CURSOR TO WORD");
+        assert_eq!(b.text(), b"one two");
+        assert!(b.undo.is_none());
+        b.start(b"");
+        b.key(b'8');
+        b.key(b'x');
+        assert_eq!(b.fields()[1], b"NO WORD AT CURSOR");
+        b.start(b"12345678901234567890");
+        for key in [b'8', b'd', b'\r'] { assert_eq!(b.key(key), Result::Paint); }
+        assert_eq!(b.fields()[3], b"DRAFT LIMIT 20 CHARS");
+        assert_eq!(b.text(), b"12345678901234567890");
+        assert!(b.undo.is_none());
+    }
+
+    #[test]
+    fn checkpoint_previews_old_draft_and_restores_it_as_one_undoable_edit() {
+        let mut b = bench(b"viole");
+        b.key(b'h');
+        b.key(b'7');
+        assert_eq!(b.fields()[1], b"NO CHECKPOINT YET");
+        assert_eq!(b.key(b'\r'), Result::Paint);
+        b.key(b's');
+        assert_eq!(b.fields()[1], b"viole");
+        assert_eq!(&b.fields()[2][..17], b"COL 01 USED 05/20");
+        b.key(b'\t');
+        b.key(b'i');
+        b.key(b'x');
+        b.key(b'\t');
+        b.key(b'7');
+        assert_eq!(b.fields()[1], b"viole");
+        assert_eq!(b.text(), b"xviole");
+        assert_eq!(b.key(b'\r'), Result::Paint);
+        assert_eq!((b.text(), b.text.cursor), (b"viole".as_slice(), 0));
+        assert_eq!(b.fields()[3], b"CHECKPOINT RESTORED");
+        b.key(b'u');
+        assert_eq!((b.text(), b.text.cursor), (b"xviole".as_slice(), 1));
+        b.key(b'y');
+        assert_eq!(b.text(), b"viole");
+    }
+
+    #[test]
+    fn checkpoint_cancel_update_clear_and_new_edit_session_are_non_mutating() {
+        let mut b = bench(b"note");
+        b.key(b'7');
+        b.key(b's');
+        b.key(b'\t');
+        b.key(b'b');
+        b.key(b'7');
+        b.key(b'\t');
+        assert_eq!(b.text(), b"not");
+        b.key(b'7');
+        b.key(b's');
+        assert_eq!(b.fields()[1], b"not");
+        b.key(b'c');
+        assert_eq!(b.fields()[1], b"NO CHECKPOINT YET");
+        assert_eq!(b.text(), b"not");
+        b.key(b's');
+        b.start(b"another");
+        b.key(b'7');
+        assert_eq!(b.fields()[1], b"NO CHECKPOINT YET");
+    }
+
+    #[test]
+    fn checkpoint_cursor_only_restore_preserves_redo_and_can_hold_an_empty_draft() {
+        let mut b = bench(b"a");
+        b.key(b'h');
+        b.key(b'7');
+        b.key(b's');
+        b.key(b'\t');
+        b.key(b'e');
+        b.key(b'b');
+        b.key(b'u');
+        b.key(b'7');
+        b.key(b'\r');
+        assert_eq!(b.text.cursor, 0);
+        assert!(b.redo.is_some());
+        b.key(b'y');
+        assert_eq!(b.text(), b"");
+        b.key(b'7');
+        b.key(b's');
+        assert_eq!(b.fields()[1], b"");
+        assert_eq!(&b.fields()[2][..17], b"COL 01 USED 00/20");
+    }
 
     #[test]
     fn replace_previews_only_selected_match_then_supports_undo_and_redo() {
@@ -890,5 +1377,73 @@ mod tests {
         b.key(b'3');
         b.key(0x0e);
         assert_eq!(&b.fields()[3][..19], b"FIRST CHANGE COL 01");
+    }
+
+    #[test]
+    fn range_case_preview_only_changes_selected_ascii_letters_and_undoes() {
+        let mut w = Workbench::empty();
+        w.start(b"a1 Bc");
+        for &key in &[b'6', 0x10, 0x10, b'u'] { w.key(key); }
+        assert_eq!(w.fields()[1], b"a1 BC");
+        assert_eq!(w.text(), b"a1 Bc");
+        w.key(b'\t');
+        assert_eq!(w.fields()[1], b"Bc");
+        w.key(b'l');
+        w.key(b'\n');
+        assert_eq!(w.text(), b"a1 bc");
+        w.key(b'u');
+        assert_eq!(w.text(), b"a1 Bc");
+    }
+
+    #[test]
+    fn range_compact_never_consumes_spaces_outside_selection() {
+        let mut w = Workbench::empty();
+        w.start(b"a    b");
+        w.key(b'p');
+        for &key in &[b'6', 0x10, 0x10, b's'] { w.key(key); }
+        assert_eq!(w.fields()[1], b"a   b");
+        w.key(b'\n');
+        assert_eq!(w.text(), b"a   b");
+        w.key(b'u');
+        assert_eq!(w.text(), b"a    b");
+        w.key(b'6');
+        w.key(b's');
+        assert_eq!(w.fields()[3], b"SELECT TEXT FIRST");
+    }
+
+    #[test]
+    fn checkpoint_difference_jumps_to_removed_tail_without_editing() {
+        let mut w = Workbench::empty();
+        w.start(b"abc");
+        for &key in b"7s\tb7d" { w.key(key); }
+        assert_eq!(w.fields()[0], b"CHECKPOINT DIFFERENCE");
+        assert_eq!(w.fields()[1], b"ab");
+        assert_eq!(w.fields()[2], b"abc");
+        assert!(w.fields()[3].starts_with(b"FIRST DIFF COL 03"));
+        w.key(b'\n');
+        assert_eq!(w.text.cursor, 2);
+        assert_eq!(w.text(), b"ab");
+        w.key(b'u');
+        assert_eq!(w.text(), b"abc");
+        for &key in b"7d\n" { w.key(key); }
+        assert!(w.fields()[3].starts_with(b"NO TEXT DIFFERENCE"));
+        w.key(b'\t');
+        assert_eq!(w.fields()[0], b"DRAFT CHECKPOINT");
+    }
+
+    #[test]
+    fn exact_guest_range_and_difference_path_leaves_original_draft() {
+        let mut w = Workbench::empty();
+        w.start(b"viole");
+        for &key in b"h7s\te6hu" { w.key(key); }
+        assert_eq!(w.fields()[1], b"VIOLE");
+        for &key in b"\nuhi" { w.key(key); }
+        for &key in b"  \t6hs" { w.key(key); }
+        assert_eq!(w.fields()[1], b" viole");
+        for &key in b"\n7\nhix\t7d" { w.key(key); }
+        assert_eq!(w.fields()[1], b"xviole");
+        assert_eq!(w.fields()[2], b"viole");
+        for &key in b"\nu" { w.key(key); }
+        assert_eq!(w.text(), b"viole");
     }
 }

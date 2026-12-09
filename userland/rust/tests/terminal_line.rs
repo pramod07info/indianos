@@ -823,3 +823,166 @@ fn notes_clipboard_returns_to_edit_tools_and_keeps_save_separate() {
     };
     assert_eq!(&bytes[..usize::from(len)], b"hello");
 }
+
+#[test]
+fn command_guide_pin_is_independent_of_search_and_rejects_mutations(){
+ let mut e=terminal_line::DeskEditor::new();
+ for (input,expected) in [
+  (b"help pin".as_slice(),b"GUIDE PIN USE UNPIN".as_slice()),
+  (b"guide pinned",b"NO PINNED EXAMPLE"),
+  (b"guide pin",b"NO GUIDE MATCH"),
+  (b"guide find list",b"ls"),
+  (b"guide pin",b"EXAMPLE PINNED"),
+  (b"guide pin",b"ALREADY PINNED"),
+  (b"guide find stat",b"stat"),
+  (b"guide pinned",b"ls"),
+  (b"guide find remove",b"rm note"),
+  (b"guide pin",b"READ EXAMPLES ONLY"),
+  (b"guide find nonexistent",b"NO GUIDE MATCH"),
+  (b"guide pinned",b"ls"),
+  (b"guide all",b"cat"),
+  (b"guide pin",b"EXAMPLE PINNED"),
+  (b"guide pinned",b"cat"),
+  (b"guide unpin",b"EXAMPLE UNPINNED"),
+  (b"guide use",b"NO PINNED EXAMPLE"),
+  (b"guide unpin",b"NO PINNED EXAMPLE"),
+  (b"history",b"READ HISTORY: 0"),
+ ]{response(&mut e,input,expected);}
+}
+
+#[test]
+fn command_guide_pin_only_stages_unsent_read_and_is_session_local(){
+ let mut e=terminal_line::DeskEditor::new();
+ response(&mut e,b"guide find list",b"ls");
+ response(&mut e,b"guide pin",b"EXAMPLE PINNED");
+ assert_eq!(e.feed(0),Action::Invalid);
+ assert_eq!(desk_enter(&mut e,b"guide use"),Action::Invalid);
+ assert_eq!(desk_enter(&mut e,b"guide use"),Action::Changed);
+ desk_display(&e,b"> ls");
+ assert_eq!(e.feed(b'\t'),Action::Leave);
+ response(&mut e,b"history",b"READ HISTORY: 0");
+ assert_eq!(desk_enter(&mut e,b"guide use"),Action::Changed);
+ assert_eq!(e.feed(b'\n'),Action::List);
+ response(&mut e,b"history",b"READ HISTORY: 1");
+ let mut fresh=terminal_line::DeskEditor::new();
+ response(&mut fresh,b"guide pinned",b"NO PINNED EXAMPLE");
+}
+
+#[test]
+fn terminal_filename_preflight_reports_only_valid_spelling_and_path_lengths(){
+ let mut e=terminal_line::DeskEditor::new();
+ for (input,expected) in [
+  (b"help tools".as_slice(),b"CHECKNAME CALC MEASURE".as_slice()),
+  (b"checkname",b"ENTER A FILE NAME"),
+  (b"checkname readme",b"VALID SHARED NAME"),
+  (b"checkname p_1-2.md",b"VALID SHARED NAME"),
+  (b"checkname abcdefghijklm",b"VALID SHARED NAME"),
+  (b"checkname abcdefghijklmn",b"SHARED NAME TOO LONG"),
+  (b"checkname ../note",b"INVALID FILE NAME"),
+  (b"checkname .",b"INVALID FILE NAME"),
+  (b"checkname ",b"INVALID FILE NAME"),
+  (b"checkedit abcd",b"VALID EDIT NAME"),
+  (b"checkedit abcde",b"EDIT NAME TOO LONG"),
+  (b"history",b"READ HISTORY: 0"),
+ ]{response(&mut e,input,expected);}
+}
+
+#[test]
+fn terminal_calculator_handles_signed_values_and_refuses_overflow(){
+ let mut e=terminal_line::DeskEditor::new();
+ for (input,expected) in [
+  (b"calc 128 div 8".as_slice(),b"RESULT 16".as_slice()),
+  (b"calc -20 add 3",b"RESULT -17"),
+  (b"calc 5 sub 10",b"RESULT -5"),
+  (b"calc  7 mul  8",b"RESULT 56"),
+  (b"calc -17 rem 3",b"RESULT -2"),
+  (b"calc 1 div 0",b"DIVIDE BY ZERO"),
+  (b"calc -2147483648 div -1",b"NUMBER OUT OF RANGE"),
+  (b"calc 2147483647 add 1",b"NUMBER OUT OF RANGE"),
+  (b"calc -2147483648 add 0",b"RESULT -2147483648"),
+  (b"calc 1 pow 2",b"ADD SUB MUL DIV REM"),
+  (b"calc 1 add 2 extra",b"USE CALC A ADD B"),
+  (b"history",b"READ HISTORY: 0"),
+ ]{response(&mut e,input,expected);}
+}
+
+#[test]
+fn terminal_text_meter_counts_literal_spaces_without_persisting_anything(){
+ let mut e=terminal_line::DeskEditor::new();
+ for (input,expected) in [
+  (b"measure hello world".as_slice(),b"BYTES 11 WORDS 2".as_slice()),
+  (b"measure ",b"BYTES 0 WORDS 0"),
+  (b"measure  a  b ",b"BYTES 6 WORDS 2"),
+  (b"measure   ",b"BYTES 2 WORDS 0"),
+  (b"measure write note",b"BYTES 10 WORDS 2"),
+  (b"measure 123456789012345678901234",b"BYTES 24 WORDS 1"),
+  (b"history",b"READ HISTORY: 0"),
+ ]{response(&mut e,input,expected);}
+ assert_eq!(desk_enter(&mut e,b"measure 1234567890123456789012345"),Action::Invalid);
+}
+
+#[test]
+fn terminal_radix_converts_both_directions_and_checks_u32_bounds(){
+ let mut e=terminal_line::DeskEditor::new();
+ for (input,expected) in [
+  (b"help utilities".as_slice(),b"RADIX DURATION LOCATE".as_slice()),
+  (b"radix",b"RADIX 255 OR 0XFF"),
+  (b"radix 0",b"HEX 0"),
+  (b"radix 255",b"HEX FF"),
+  (b"radix 4294967295",b"HEX FFFFFFFF"),
+  (b"radix 0xfF",b"DEC 255"),
+  (b"radix 0XFFFFFFFF",b"DEC 4294967295"),
+  (b"radix 0x",b"USE U32 DEC OR HEX"),
+  (b"radix 0x100000000",b"USE U32 DEC OR HEX"),
+  (b"radix 4294967296",b"USE U32 DEC OR HEX"),
+  (b"radix -1",b"USE U32 DEC OR HEX"),
+  (b"radix 255 ",b"USE U32 DEC OR HEX"),
+  (b"history",b"READ HISTORY: 0"),
+ ]{response(&mut e,input,expected);}
+}
+
+#[test]
+fn terminal_duration_formats_seconds_without_using_the_clock(){
+ let mut e=terminal_line::DeskEditor::new();
+ for (input,expected) in [
+  (b"help duration".as_slice(),b"DURATION SECONDS".as_slice()),
+  (b"duration 0",b"0H 0M 0S"),
+  (b"duration 59",b"0H 0M 59S"),
+  (b"duration 60",b"0H 1M 0S"),
+  (b"duration 3599",b"0H 59M 59S"),
+  (b"duration 3661",b"1H 1M 1S"),
+  (b"duration 90061",b"25H 1M 1S"),
+  (b"duration 4294967295",b"1193046H 28M 15S"),
+  (b"duration 4294967296",b"USE U32 SECONDS"),
+  (b"duration 0x01",b"USE U32 SECONDS"),
+  (b"duration -1",b"USE U32 SECONDS"),
+  (b"duration 1 2",b"USE U32 SECONDS"),
+  (b"history",b"READ HISTORY: 0"),
+ ]{response(&mut e,input,expected);}
+}
+
+#[test]
+fn terminal_locate_reports_literal_overlaps_with_one_based_positions(){
+ let mut e=terminal_line::DeskEditor::new();
+ for (input,expected) in [
+  (b"help locate".as_slice(),b"LOCATE NEEDLE=TEXT".as_slice()),
+  (b"locate an=banana",b"FIRST 2 HITS 2"),
+  (b"locate aa=aaaa",b"FIRST 1 HITS 3"),
+  (b"locate aa=AaAa",b"NO LITERAL MATCH"),
+  (b"locate a=0123456789a",b"FIRST 11 HITS 1"),
+  (b"locate  =a b c",b"FIRST 2 HITS 2"),
+  (b"locate +=a+=+",b"FIRST 2 HITS 2"),
+  (b"locate a=file",b"NO LITERAL MATCH"),
+  (b"locate long=a",b"NO LITERAL MATCH"),
+  (b"locate a=",b"NEED TERM AND TEXT"),
+  (b"locate =text",b"NEED TERM AND TEXT"),
+  (b"locate a b",b"USE LOCATE TERM=TEXT"),
+  (b"locate w=write note",b"FIRST 1 HITS 1"),
+  (b"history",b"READ HISTORY: 0"),
+ ]{response(&mut e,input,expected);}
+ assert_eq!(desk_enter(&mut e,b"locate a=123456789012345678901234"),Action::Invalid);
+ // An invalid control byte poisons the entire command, not just the prefix.
+ assert_eq!(e.feed(0),Action::Invalid);
+ assert_eq!(desk_enter(&mut e,b"locate a=banana"),Action::Invalid);
+ response(&mut e,b"locate a=banana",b"FIRST 2 HITS 3");
+}

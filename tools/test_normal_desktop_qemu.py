@@ -830,6 +830,102 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(applied, "terminal", "MATCH REPLACED")
         acknowledged_key(session, "u")
         verify_text_pixels(shot("replace-undo"), "terminal", "viole", (0, -38))
+        def edit_key(key: str) -> None:
+            # Reuse the fixed physical digit mapping and require a fresh Terminal ACK.
+            if key in ("0", "3", "6", "7", "8", "9"):
+                type_named_command(session, key)
+            else:
+                acknowledged_key(session, key)
+
+        # Preview and restore a private checkpoint after making a new edit.
+        for key in ("h", "7", "s"):
+            edit_key(key)
+        checkpoint = shot("checkpoint-kept")
+        verify_text_pixels(checkpoint, "terminal", "DRAFT CHECKPOINT", (0, -58))
+        verify_text_pixels(checkpoint, "terminal", "viole", (0, -38))
+        verify_text_pixels(checkpoint, "terminal", "COL 01 USED 05/20", (0, -19))
+        for key in ("tab", "i", "x", "tab", "7", "tab"):
+            edit_key(key)
+        verify_text_pixels(shot("checkpoint-cancel"), "terminal", "xviole", (0, -38))
+        for key in ("7", "ret"):
+            edit_key(key)
+        restored = shot("checkpoint-restored")
+        verify_text_pixels(restored, "terminal", "NOTES EDIT TOOLS", (0, -58))
+        verify_text_pixels(restored, "terminal", "viole", (0, -38))
+        verify_text_pixels(restored, "terminal", "CHECKPOINT RESTORED")
+        acknowledged_key(session, "u")
+        verify_text_pixels(shot("checkpoint-undo"), "terminal", "xviole", (0, -38))
+        acknowledged_key(session, "y")
+        # Word actions preview the effect before touching the draft.
+        for key in ("h", "8", "d"):
+            edit_key(key)
+        duplicate = shot("word-duplicate-preview")
+        verify_text_pixels(duplicate, "terminal", "DUPLICATE WORD PREVIEW", (0, -58))
+        verify_text_pixels(duplicate, "terminal", "viole viole", (0, -38))
+        acknowledged_key(session, "tab")
+        canceled = shot("word-duplicate-canceled")
+        verify_text_pixels(canceled, "terminal", "DRAFT WORD TOOLS", (0, -58))
+        for key in ("d", "ret"):
+            acknowledged_key(session, key)
+        applied = shot("word-duplicated")
+        verify_text_pixels(applied, "terminal", "viole viole", (0, -38))
+        verify_text_pixels(applied, "terminal", "WORD DUPLICATED")
+        for key in ("u", "8", "x"):
+            edit_key(key)
+        verify_text_pixels(shot("word-delete-preview"), "terminal", "DELETE WORD PREVIEW", (0, -58))
+        acknowledged_key(session, "ret")
+        verify_text_pixels(shot("word-deleted"), "terminal", "WORD DELETED")
+        acknowledged_key(session, "u")
+        verify_text_pixels(shot("word-undo"), "terminal", "viole", (0, -38))
+        for key in ("h", "9"):
+            edit_key(key)
+        navigator = shot("word-navigator")
+        verify_text_pixels(navigator, "terminal", "DRAFT WORD NAVIGATOR", (0, -58))
+        verify_text_pixels(navigator, "terminal", "WORD 01 OF 01", (0, -19))
+        acknowledged_key(session, "ret")
+        verify_text_pixels(shot("word-navigation-jump"), "terminal", "CURSOR AT WORD")
+        for key in ("0", "3"):
+            edit_key(key)
+        separator = shot("separator-preview")
+        verify_text_pixels(separator, "terminal", "SEPARATOR PREVIEW", (0, -58))
+        verify_text_pixels(separator, "terminal", ": viole", (0, -38))
+        for key in ("ret", "u", "h", "i"):
+            acknowledged_key(session, key)
+        type_named_command(session, "two ")
+        for key in ("tab", "h", "8", "s"):
+            edit_key(key)
+        swap = shot("word-swap-preview")
+        verify_text_pixels(swap, "terminal", "SWAP WORDS PREVIEW", (0, -58))
+        verify_text_pixels(swap, "terminal", "viole two", (0, -38))
+        acknowledged_key(session, "ret")
+        verify_text_pixels(shot("word-swap-applied"), "terminal", "WORDS SWAPPED")
+        for key in ("u", "h", "8", "x", "ret"):
+            edit_key(key)
+        verify_text_pixels(shot("word-swap-restored-draft"), "terminal", "viole", (0, -38))
+        # Range edits are previews until accepted and must stay in the draft.
+        for key in ("e", "6", "h", "u"):
+            edit_key(key)
+        range_case = shot("range-uppercase-preview")
+        verify_text_pixels(range_case, "terminal", "RANGE UPPERCASE", (0, -58))
+        verify_text_pixels(range_case, "terminal", "VIOLE", (0, -38))
+        for key in ("ret", "u", "h", "i"):
+            edit_key(key)
+        type_named_command(session, "  ")
+        for key in ("tab", "6", "h", "s"):
+            edit_key(key)
+        range_space = shot("range-compact-preview")
+        verify_text_pixels(range_space, "terminal", "RANGE COMPACT SPACES", (0, -58))
+        verify_text_pixels(range_space, "terminal", " viole", (0, -38))
+        for key in ("ret", "u", "h", "x", "x", "i", "x", "tab", "7", "d"):
+            edit_key(key)
+        checkpoint_diff = shot("checkpoint-difference")
+        verify_text_pixels(checkpoint_diff, "terminal", "CHECKPOINT DIFFERENCE", (0, -58))
+        verify_text_pixels(checkpoint_diff, "terminal", "xviole", (0, -38))
+        verify_text_pixels(checkpoint_diff, "terminal", "viole", (0, -19))
+        verify_text_pixels(checkpoint_diff, "terminal", "FIRST DIFF COL 01")
+        for key in ("ret", "u"):
+            edit_key(key)
+        verify_text_pixels(shot("range-and-diff-restored-draft"), "terminal", "viole", (0, -38))
         if NAMED_COMMIT.encode() in session.output[find_started:]:
             raise AssertionError("Notes edit tools submitted storage before the separate Save")
         for key in ("e", "i", "x", "tab", "ret"):
@@ -1014,6 +1110,36 @@ def exercise_terminal_local_tools(session: QemuSession, folder: Path) -> None:
         acknowledged_key(session, "backspace")
     submit("guide find remove", "guide-remove", "RM NOTE")
     submit("guide load", "guide-read-only", "READ EXAMPLES ONLY")
+    submit("help pin", "guide-pin-help", "GUIDE PIN USE UNPIN")
+    submit("guide pinned", "guide-pin-empty", "NO PINNED EXAMPLE")
+    submit("guide find list", "guide-pin-list", "LS")
+    submit("guide pin", "guide-pin-kept", "EXAMPLE PINNED")
+    submit("guide find stat", "guide-pin-other", "STAT")
+    submit("guide pinned", "guide-pin-recalled", "LS")
+    submit("guide find remove", "guide-pin-write-example", "RM NOTE")
+    submit("guide pin", "guide-pin-write-denied", "READ EXAMPLES ONLY")
+    type_named_command(session, "guide use")
+    before_pin_stage = acknowledged_key(session, "ret")
+    staged = settled_frame(session, folder / (prefix + "guide-pin-staged.ppm"))
+    verify_text_pixels(staged, "terminal", "LS", (24, 0))
+    if any(marker.encode() in session.output[before_pin_stage:] for marker in
+           (COMMITTED, NAMED_COMMIT, READBACK, SHUTDOWN, "R055 Terminal directory: ")):
+        raise AssertionError("Staging a pinned guide example triggered a side effect")
+    for _ in "ls":
+        acknowledged_key(session, "backspace")
+    submit("guide unpin", "guide-pin-cleared", "EXAMPLE UNPINNED")
+    submit("guide use", "guide-pin-cleared-empty", "NO PINNED EXAMPLE")
+    submit("help tools", "utility-help", "CHECKNAME CALC MEASURE")
+    submit("checkname readme", "filename-preflight", "VALID SHARED NAME")
+    submit("checkedit abcd", "filename-edit-limit-ok", "VALID EDIT NAME")
+    submit("checkedit abcde", "filename-edit-limit-refused", "EDIT NAME TOO LONG")
+    submit("calc 128 div 8", "calculator", "RESULT 16")
+    submit("calc 1 div 0", "calculator-zero", "DIVIDE BY ZERO")
+    submit("measure hello world", "text-meter", "BYTES 11 WORDS 2")
+    submit("radix 255", "radix-hex", "HEX FF")
+    submit("radix 0xff", "radix-decimal", "DEC 255")
+    submit("duration 3661", "duration", "1H 1M 1S")
+    submit("locate an=banana", "literal-locate", "FIRST 2 HITS 2")
     submit("draft clear", "draft-cleared", "DRAFT CLEARED")
     submit("history clear", "history-cleared", "HISTORY CLEARED")
     acknowledged_key(session, "up")
@@ -1839,6 +1965,51 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     acknowledged_key(session, "h", action)
     expect(shot("help-navigation"), 0, "FILES HELP 2/2")
     acknowledged_key(session, "tab", action)
+
+    acknowledged_key(session, "z", action)
+    extensions = shot("extension-groups")
+    expect(extensions, 0, "FILE EXTENSION GROUPS")
+    expect(extensions, 1, "GROUP 1/1")
+    expect(extensions, 2, "EXT NONE")
+    expect(extensions, 3, "FILES IN GROUP 2")
+    expect(extensions, 4, "FIRST A")
+    acknowledged_key(session, "ret", action)
+    selected_group = shot("extension-selected")
+    expect(selected_group, 2, "> FILE A")
+    expect(selected_group, 5, "GROUP RESULT SELECTED")
+    acknowledged_key(session, "e", action)
+
+    acknowledged_key(session, "y", action)
+    expect(shot("listing-baseline-none"), 1, "NO SAVED BASELINE")
+    acknowledged_key(session, "s", action)
+    expect(shot("listing-baseline-saved"), 1, "NO LISTING CHANGES")
+    acknowledged_key(session, "r", action)
+    listing_changes = shot("listing-changes")
+    expect(listing_changes, 0, "FILES LISTING CHANGES")
+    expect(listing_changes, 1, "NO LISTING CHANGES")
+    acknowledged_key(session, "c", action)
+    expect(shot("listing-baseline-cleared"), 1, "NO SAVED BASELINE")
+    acknowledged_key(session, "tab", action)
+    expect(shot("listing-changes-back"), 4, "> FILE README")
+
+    acknowledged_key(session, "a", action)
+    overview = shot("listing-overview")
+    expect(overview, 0, "FILES LISTING OVERVIEW")
+    expect(overview, 1, "ALL FILES 2")
+    expect(overview, 2, "ALL FOLDERS 1")
+    expect(overview, 3, "MATCHED FILES 2")
+    expect(overview, 4, "MATCHED FOLDERS 1")
+    for key in ("tab", "t", "2"):
+        acknowledged_key(session, key, action)
+    jump = shot("jump-to-result")
+    expect(jump, 0, "JUMP TO FILES RESULT")
+    expect(jump, 1, "RESULTS 3")
+    expect(jump, 2, "ROW 2")
+    acknowledged_key(session, "ret", action)
+    selected = shot("jump-result-selected")
+    expect(selected, 3, "> DIR DOCS")
+    expect(selected, 5, "ROW SELECTED")
+    acknowledged_key(session, "e", action)
 
     # Read the same actual GPT-backed /shared/readme as the inline preview.
     acknowledged_key(session, "o", action)

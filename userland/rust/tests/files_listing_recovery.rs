@@ -125,3 +125,136 @@ fn saved_view_panel_shows_the_actual_slot_filters_and_unavailable_state() {
     assert_eq!(unavailable[6].bytes(), b"R RETRY TAB BACK");
 }
 
+
+#[test]
+fn overview_counts_match_live_scope_and_never_claim_an_unavailable_snapshot() {
+    use files_browser_view::overview_fields;
+    let mut b = Browser::new();
+    let status = ListingStatus::refresh(&mut b, b"f:readme\nd:run\nf:note\n");
+    b.filter_key(b'r');
+    let rows = overview_fields(&b, status);
+    assert_eq!(rows[0].bytes(), b"FILES LISTING OVERVIEW");
+    assert_eq!(rows[1].bytes(), b"ALL FILES 2");
+    assert_eq!(rows[2].bytes(), b"ALL FOLDERS 1");
+    assert_eq!(rows[3].bytes(), b"MATCHED FILES 1");
+    assert_eq!(rows[4].bytes(), b"MATCHED FOLDERS 1");
+    b.set_scope(Scope::Folders);
+    assert_eq!(b.overview_counts(), [2, 1, 0, 1]);
+    let status = ListingStatus::refresh(&mut b, b"f:../bad\n");
+    let rows = overview_fields(&b, status);
+    assert_eq!(rows[1].bytes(), b"LIST UNAVAILABLE");
+    assert_eq!(rows[2].bytes(), b" ");
+}
+
+#[test]
+fn jump_to_result_uses_current_rank_and_invalid_input_does_not_move_selection() {
+    use files_browser_view::jump_result_fields;
+    let mut b = Browser::new();
+    b.refresh(b"f:zulu\nf:alpha\nd:delta\n").unwrap();
+    b.cycle_order();
+    b.set_scope(Scope::Files);
+    b.at_edge(false);
+    assert_eq!(b.selected().unwrap().name.as_bytes(), b"alpha");
+    assert_eq!(b.select_result_jump(), Err(b"TYPE A ROW NUMBER".as_slice()));
+    assert!(b.edit_result_jump(b'9'));
+    assert!(b.edit_result_jump(b'9'));
+    assert!(!b.edit_result_jump(b'2'));
+    assert_eq!(b.select_result_jump(), Err(b"ROW OUT OF RANGE".as_slice()));
+    assert_eq!(b.selected().unwrap().name.as_bytes(), b"alpha");
+    assert!(b.edit_result_jump(8));
+    assert_eq!(b.result_jump_input(), b"9");
+    b.clear_result_jump();
+    assert!(b.edit_result_jump(b'2'));
+    let rows = jump_result_fields(&b, ListingStatus::Ready, b"");
+    assert_eq!(rows[0].bytes(), b"JUMP TO FILES RESULT");
+    assert_eq!(rows[1].bytes(), b"RESULTS 2");
+    assert_eq!(rows[2].bytes(), b"ROW 2");
+    assert_eq!(b.select_result_jump(), Ok(()));
+    assert_eq!(b.selected().unwrap().name.as_bytes(), b"zulu");
+}
+
+#[test]
+fn extension_groups_use_visible_files_and_current_order_without_opening() {
+    use files_browser::{filename_extension, Match};
+    use files_browser_view::extension_group_fields;
+    let mut b = Browser::new();
+    let status = ListingStatus::refresh(&mut b, b"f:a.TXT\nf:b.TxT\nf:c.tar.gz\nf:.hidden\nf:tail.\nd:dir.txt\n");
+    assert!(status == ListingStatus::Ready);
+    let (total, group) = b.extension_group(0);
+    let txt = group.unwrap();
+    assert_eq!((total, filename_extension(&txt.first), txt.count), (3, b"TXT".as_slice(), 2));
+    assert_eq!(filename_extension(&b.extension_group(1).1.unwrap().first), b"gz");
+    assert_eq!(b.extension_group(99).1.unwrap().count, 2);
+    let rows = extension_group_fields(&b, status, 99);
+    assert_eq!(rows[1].bytes(), b"GROUP 3/3");
+    assert_eq!(rows[2].bytes(), b"EXT NONE");
+    assert_eq!(rows[3].bytes(), b"FILES IN GROUP 2");
+    b.cycle_order();
+    b.cycle_order();
+    assert!(b.select_extension_group(2));
+    assert_eq!(b.selected().unwrap().name.as_bytes(), b"b.TxT");
+    b.set_scope(Scope::Folders);
+    assert_eq!(b.extension_group(0), (0, None));
+    assert!(!b.select_extension_group(0));
+    assert!(b.selected().unwrap().directory);
+    b.set_scope(Scope::All);
+    b.filter_key(b'c');
+    b.cycle_matching();
+    assert_eq!(b.matching(), Match::Prefix);
+    assert_eq!(b.extension_group(0).0, 1);
+    assert!(b.select_extension_group(0));
+    assert_eq!(b.selected().unwrap().name.as_bytes(), b"c.tar.gz");
+    let rows = extension_group_fields(&b, ListingStatus::Unavailable, 0);
+    assert_eq!(rows[1].bytes(), b"LIST UNAVAILABLE");
+    assert_eq!(rows[2].bytes(), b" ");
+}
+
+#[test]
+fn listing_changes_compare_membership_and_type_not_filters_or_order() {
+    use files_browser::ListingChange;
+    use files_browser_view::listing_change_fields;
+    let mut b = Browser::new();
+    let initial = ListingStatus::refresh(&mut b, b"f:old\nf:stable\nd:change\n");
+    assert_eq!(listing_change_fields(&b, initial, 0)[1].bytes(), b"NO SAVED BASELINE");
+    b.capture_listing_baseline();
+    let reordered = ListingStatus::refresh(&mut b, b"d:change\nf:old\nf:stable\n");
+    assert_eq!(listing_change_fields(&b, reordered, 0)[1].bytes(), b"NO LISTING CHANGES");
+    let status = ListingStatus::refresh(&mut b, b"f:stable\nf:change\nd:new\n");
+    b.set_scope(Scope::Folders);
+    b.filter_key(b'x');
+    assert!(b.selected().is_none());
+    assert!(matches!(b.listing_changes(0), Some((3, Some(ListingChange::Retyped(_))))));
+    assert!(matches!(b.listing_changes(1), Some((3, Some(ListingChange::Added(_))))));
+    assert!(matches!(b.listing_changes(99), Some((3, Some(ListingChange::Removed(_))))));
+    let rows = listing_change_fields(&b, status, 0);
+    assert_eq!(rows[1].bytes(), b"CHANGE 1/3");
+    assert_eq!(rows[2].bytes(), b"TYPE CHANGED FILE");
+    assert_eq!(rows[3].bytes(), b"change");
+    assert_eq!(listing_change_fields(&b, status, 1)[2].bytes(), b"ADDED FOLDER");
+    assert_eq!(listing_change_fields(&b, status, 2)[2].bytes(), b"REMOVED FILE");
+    let unavailable = ListingStatus::refresh(&mut b, b"f:../bad\n");
+    let invalid = listing_change_fields(&b, unavailable, 0);
+    assert_eq!(invalid[1].bytes(), b"LIST UNAVAILABLE");
+    assert_eq!(invalid[2].bytes(), b" ");
+    let recovered = ListingStatus::refresh(&mut b, b"f:old\nf:stable\nd:change\n");
+    assert_eq!(listing_change_fields(&b, recovered, 5)[1].bytes(), b"NO LISTING CHANGES");
+    b.clear_listing_baseline();
+    assert_eq!(b.listing_changes(0), None);
+}
+
+#[test]
+fn listing_changes_can_capture_a_valid_empty_baseline_and_render_long_names() {
+    use files_browser_view::listing_change_fields;
+    let mut b = Browser::new();
+    assert!(ListingStatus::refresh(&mut b, b"") == ListingStatus::Ready);
+    b.capture_listing_baseline();
+    let status = ListingStatus::refresh(&mut b, b"f:fifteenlettersx\n");
+    let added = listing_change_fields(&b, status, 0);
+    assert_eq!(added[1].bytes(), b"CHANGE 1/1");
+    assert_eq!(added[3].bytes(), b"fifteenlettersx");
+    b.capture_listing_baseline();
+    let status = ListingStatus::refresh(&mut b, b"");
+    let removed = listing_change_fields(&b, status, 0);
+    assert_eq!(removed[2].bytes(), b"REMOVED FILE");
+    assert_eq!(removed[3].bytes(), b"fifteenlettersx");
+}

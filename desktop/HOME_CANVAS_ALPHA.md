@@ -112,3 +112,69 @@ still controls whether a change is written to disk.
 
 The live QEMU journey cancels a preview, then previews, applies, and undoes
 a replacement through physical keyboard input before the separate Save.
+
+## Notes: temporary draft checkpoint
+
+In Edit Tools, press 7 to view one draft checkpoint. S captures the current
+text and cursor, replacing any old checkpoint. The panel previews the kept
+text and cursor. Enter restores it, Tab closes without restoring, and C clears
+the checkpoint without touching the draft. A text restore is one undoable
+edit; a cursor-only restore keeps undo and redo unchanged. The checkpoint is
+cleared when Edit Tools closes; it is not a saved note, recovery file or backup.
+The live QEMU journey checks capture, cancel, restore and undo before Save.
+
+## Notes: draft word tools
+
+Press 8 in Edit Tools to act on the word at the cursor. D previews a duplicate;
+X previews deletion. Enter applies the preview to the draft and Tab backs out
+without changing it. U undoes the edit. A duplicate that exceeds the draft
+capacity is rejected; none of these actions saves the note.
+
+## Terminal: pin a Command Guide example
+
+Run `guide pin` on the selected read-only example. Later searches do not change
+the pin. `guide pinned` shows it, `guide use` stages it as an unsent command, and
+`guide unpin` clears it. Staging never dispatches; Enter on the staged command
+is a separate action. The pin is session-local and cannot hold a write command.
+Use `help pin` to see the controls.
+
+## Additional Notes and Terminal tools
+
+- **Word Navigator**: press 9 in Notes Edit Tools to browse words by their position; Enter jumps, and Tab cancels without editing.
+- **Separator Insert**: press 0 to preview a dash, slash, or colon at the cursor. Apply explicitly; undo and the separate Save still work.
+- **Swap Words**: from Word Tools, S previews swapping the current word with the next. It preserves case and the spacing between them.
+- **Filename Preflight**: `checkname NAME` and `checkedit NAME` validate spelling and length only, not existence or access.
+- **Integer Calculator**: `calc A add B` also supports sub, mul, div, and rem, with signed 32-bit bounds and divide-by-zero errors.
+- **Text Meter**: `measure TEXT` counts literal bytes and nonempty space-separated words without saving the text or dispatching a command.
+
+## Files listing tools
+
+- **Listing Overview**: press A in the Files browser to see total and matched file/folder counts for the current validated listing.
+- **Jump to Result**: press T, type a one-based rank, then Enter to select it in the current sorted and filtered list. Invalid ranks keep the selection unchanged; this does not open files.
+
+## Display Tools
+
+Open Settings → Display and Windows → Tools. **Workspace Grid** draws optional
+32- or 64-pixel alignment lines behind the windows without moving or snapping
+them. **Window Spotlight** dims the inactive window without changing focus and
+pauses in High Contrast. Both start off and reset with the desktop session.
+
+## Additional desktop tools (post-freeze)
+
+| Module | Where to use it | What it does |
+| --- | --- | --- |
+| Range Case | Notes Edit Tools → 6 → select a range → U or L | Preview upper/lowercase for selected ASCII letters; Enter applies, Tab cancels. |
+| Range Space Compaction | Notes Edit Tools → 6 → select a range → S | Preview collapsing repeated spaces only inside the selection; Enter applies. |
+| Checkpoint Difference | Notes Edit Tools → 7 → D, after S keeps a checkpoint | Compare the current draft and checkpoint, then Enter to jump to the first difference without editing. |
+| Radix Converter | Terminal: `radix 255` or `radix 0xff` | Convert between bounded unsigned decimal and hexadecimal. |
+| Duration Formatter | Terminal: `duration 3661` | Format a bounded count of seconds as hours, minutes and seconds. |
+| Literal Locator | Terminal: `locate an=banana` | Show the first one-based byte position and occurrence count for a case-sensitive literal. Count includes overlaps. |
+| Extension Groups | Files listing: Z | Group visible files by extension; Enter selects the first matching row without opening it. |
+| Listing Changes | Files listing: Y, then S to save a baseline and R to refresh | Compare added, removed, or type-changed entries in validated listings. C clears the baseline. |
+| Work Area Guide | Settings → Display and Windows → Tools | Mark the inner workspace margin behind windows. Defaults off and pauses in High Contrast. |
+| Window Overlap | Settings → Display and Windows → Tools | Inspect the intersection and share of the rear window covered, without moving either window. |
+
+Notes changes remain in the draft and still require the ordinary Save action.
+Terminal helpers do not dispatch filesystem or desktop commands. Listing Changes
+keeps its baseline only for the current Files browser session. All Display tools
+use the existing userspace compositor and do not change the default desktop.
