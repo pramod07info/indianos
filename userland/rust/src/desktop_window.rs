@@ -1258,6 +1258,7 @@ impl Manager{
   let white=color(255,255,255);let accent=if self.access&HIGH_CONTRAST!=0{color(247,159,60)}else{rgb(style.accent())};
   pixels.fill(bg);
   self.display_tools.grid(pixels,y,height,line,masks);
+  self.display_tools.work_area(pixels,y,height,ink,masks,self.access&HIGH_CONTRAST!=0);
   let h=i32::from(height);
   let current_status=self.status_snapshot();
   {
@@ -1552,7 +1553,7 @@ impl Manager{
       r.text(42,h-229,theme,ink);
      },
      Some(SettingsPage::LayoutGuide)=>layout_guide::draw(&mut r,h,self,ink),
-     Some(SettingsPage::DisplayTools(page))=>self.display_tools.draw(&mut r,h,page,ink,self.access&HIGH_CONTRAST!=0),
+     Some(SettingsPage::DisplayTools(page))=>self.display_tools.draw(&mut r,h,page,ink,self.access&HIGH_CONTRAST!=0,self.frame.front,self.frame.windows),
      Some(SettingsPage::ScreenCheck(pattern))=>{
       if (h-252..h-144).contains(&r.y){
        screen_check::draw(&mut r,h,pattern,self,[ink,title,button,white],color);
