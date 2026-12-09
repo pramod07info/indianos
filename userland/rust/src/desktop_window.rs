@@ -202,7 +202,7 @@ impl WindowOrganizer {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum SettingsPage { Home, Accessibility, Display, LayoutGuide, ScreenCheck(screen_check::Pattern), Shortcuts, About, AboutScope, AboutSupport, Guide(help::Page) }
+enum SettingsPage { Home, Accessibility, Display, LayoutGuide, ScreenCheck(screen_check::Pattern), DisplayTools(display_tools::Page), Shortcuts, About, AboutScope, AboutSupport, Guide(help::Page) }
 #[path="desktop_about.rs"]
 mod about;
 #[path="desktop_accessibility_extra.rs"]
@@ -235,7 +235,7 @@ impl ShellTheme {
 
 
 #[derive(Clone,Copy)]
-enum LauncherAction{Focus(u8),Appearance,Theme(ShellTheme),Back,Revert,Reset,SearchBack,SearchClear,Settings(SettingsPage),SettingsBack,SettingsClose,
+enum LauncherAction{Focus(u8),Appearance,Theme(ShellTheme),Back,Revert,Reset,SearchBack,SearchClear,Settings(SettingsPage),DisplayTool(display_tools::Action),SettingsBack,SettingsClose,
  Setting(u8),ResetAccess,WindowLayout,CenterWindow,ShowTerminal,Help(help::Action),
  CommandSlot(usize),CommandPage(bool), CommandRefine(CommandRefine),Studio(StudioAction),OpenOrganizer,OrganizerAction(Organize),Session(SessionAction)}
 use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert,Reset,SearchBack,SearchClear};
@@ -349,15 +349,18 @@ const SETTINGS_ACCESS: [LauncherChoice;8] = [
 ];
 #[path="desktop_layout_guide.rs"]
 mod layout_guide;
+#[path="desktop_display_tools.rs"]
+mod display_tools;
 #[path="desktop_screen_check.rs"]
 mod screen_check;
-const SETTINGS_DISPLAY: [LauncherChoice;6] = [
+const SETTINGS_DISPLAY: [LauncherChoice;7] = [
  ((32,214,316,32),WindowLayout,b"TILE WINDOWS",b"RESTORE WINDOW POSITIONS"),
  ((32,177,316,32),CenterWindow,b"CENTER ACTIVE WINDOW",b""),
  ((32,141,153,32),ShowTerminal,b"SHOW TERMINAL",b""),
  screen_check::DISPLAY_ENTRY,
  layout_guide::DISPLAY_ENTRY,
  ((32,104,209,32),SettingsBack,b"BACK TO SETTINGS",b""),
+ display_tools::DISPLAY_ENTRY,
 ];
  const SEARCH_VIEW: [LauncherChoice;4] = [
  ((32, 214, 153, 32), SearchBack, b"BACK", b""),
@@ -448,7 +451,7 @@ fn dock_action(x: u16, y: u16, height: u16) -> Option<DockAction> {
   .map(|slot| DockAction::Focus(slot as u8 + 1))
 }
 #[derive(Clone)]
-pub struct Manager{dock_quick:Option<dock_quick::Menu>,dock_pins:dock_quick::Pins,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,help_course:help::Course,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>,switcher:Option<Switcher>}
+pub struct Manager{display_tools:display_tools::State,dock_quick:Option<dock_quick::Menu>,dock_pins:dock_quick::Pins,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,help_course:help::Course,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>,switcher:Option<Switcher>}
 impl Manager{
  pub fn new(bytes:&[u8;64])->Option<Self>{
   let frame=DesktopFrame::parse(bytes)?;
@@ -464,7 +467,7 @@ impl Manager{
     for w in &mut tile{w.y=(w.y+10).min(frame.height-42-w.height);}
     LayoutSnapshot{windows:tile,front:frame.front}
    });
-  Some(Self{dock_quick:None,dock_pins:dock_quick::Pins::new(),frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
+  Some(Self{display_tools:display_tools::State::default(),dock_quick:None,dock_pins:dock_quick::Pins::new(),frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
    appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,help_course:help::Course::new(),access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default(),status_tray:StatusTray::default(),session:None,switcher:None})
  }
  pub fn dimensions(&self)->(u16,u16){(self.frame.width,self.frame.height)}
@@ -696,6 +699,7 @@ impl Manager{
    Some(SettingsPage::Display)=>&SETTINGS_DISPLAY,
    Some(SettingsPage::LayoutGuide)=>layout_guide::ACTIONS,
    Some(SettingsPage::ScreenCheck(_))=>screen_check::ACTIONS,
+   Some(SettingsPage::DisplayTools(page))=>page.choices(),
    Some(SettingsPage::Shortcuts)=>&help::TOPICS,
    Some(SettingsPage::About)=>about::OVERVIEW,
    Some(SettingsPage::AboutScope)=>about::SCOPE,
@@ -728,6 +732,7 @@ impl Manager{
  fn advance_launcher_focus(&mut self,back:bool){
   let choices=self.launcher_choices();let count=choices.len();
   let mut next=match self.launcher_focus{
+   None if back&&self.settings==Some(SettingsPage::Display)=>count-2,
    None if back=>count-1,
    None=>0,
    Some(i) if back=>(i+count-1)%count,
@@ -805,7 +810,9 @@ impl Manager{
     }
    },
    Settings(page)=>{
-    self.launcher_focus=if self.settings==Some(SettingsPage::LayoutGuide)&&page==SettingsPage::Display{
+    self.launcher_focus=if matches!(self.settings,Some(SettingsPage::DisplayTools(_)))&&page==SettingsPage::Display{
+     Some(display_tools::DISPLAY_INDEX)
+    }else if self.settings==Some(SettingsPage::LayoutGuide)&&page==SettingsPage::Display{
      Some(layout_guide::DISPLAY_ENTRY_INDEX)
     }else if matches!(self.settings,Some(SettingsPage::ScreenCheck(_)))&&page==SettingsPage::Display{
      Some(screen_check::DISPLAY_ENTRY_INDEX)
@@ -814,6 +821,7 @@ impl Manager{
     }else{self.settings.and_then(|from|about::return_focus(from,page))};
     self.settings=Some(page);
    },
+   LauncherAction::DisplayTool(a)=>self.display_tools.apply(a),
    LauncherAction::Help(action)=>match action{
     help::Action::Open(page)=>{
      self.settings=Some(SettingsPage::Guide(page));
@@ -1249,6 +1257,7 @@ impl Manager{
   let action_ink=rgb(action_ink);
   let white=color(255,255,255);let accent=if self.access&HIGH_CONTRAST!=0{color(247,159,60)}else{rgb(style.accent())};
   pixels.fill(bg);
+  self.display_tools.grid(pixels,y,height,line,masks);
   let h=i32::from(height);
   let current_status=self.status_snapshot();
   {
@@ -1381,6 +1390,7 @@ impl Manager{
     }
    }
    client(slot,(0,y),pixels)?;
+   if slot!=front&&self.access&HIGH_CONTRAST==0{self.display_tools.dim(pixels,y,w.x,w.y,w.width,w.height,masks);}
   }
   let mut r=SceneRow{y:i32::from(y),pixels};
   if let Some(switcher)=self.switcher{
@@ -1413,6 +1423,7 @@ impl Manager{
      Some(SettingsPage::Shortcuts)=>b"SHORTCUTS",
      Some(SettingsPage::LayoutGuide)=>b"DESKTOP LAYOUT GUIDE",
      Some(SettingsPage::ScreenCheck(_))=>b"SCREEN CHECK",
+     Some(SettingsPage::DisplayTools(page))=>page.title(),
      Some(SettingsPage::About)=>b"ABOUT INDIANOS",
      Some(SettingsPage::AboutScope)=>b"RELEASE SCOPE",
      Some(SettingsPage::AboutSupport)=>b"DESKTOP HELP",
@@ -1541,6 +1552,7 @@ impl Manager{
       r.text(42,h-229,theme,ink);
      },
      Some(SettingsPage::LayoutGuide)=>layout_guide::draw(&mut r,h,self,ink),
+     Some(SettingsPage::DisplayTools(page))=>self.display_tools.draw(&mut r,h,page,ink,self.access&HIGH_CONTRAST!=0),
      Some(SettingsPage::ScreenCheck(pattern))=>{
       if (h-252..h-144).contains(&r.y){
        screen_check::draw(&mut r,h,pattern,self,[ink,title,button,white],color);
