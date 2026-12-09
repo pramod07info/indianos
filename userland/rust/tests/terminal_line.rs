@@ -920,3 +920,69 @@ fn terminal_text_meter_counts_literal_spaces_without_persisting_anything(){
  ]{response(&mut e,input,expected);}
  assert_eq!(desk_enter(&mut e,b"measure 1234567890123456789012345"),Action::Invalid);
 }
+
+#[test]
+fn terminal_radix_converts_both_directions_and_checks_u32_bounds(){
+ let mut e=terminal_line::DeskEditor::new();
+ for (input,expected) in [
+  (b"help utilities".as_slice(),b"RADIX DURATION LOCATE".as_slice()),
+  (b"radix",b"RADIX 255 OR 0XFF"),
+  (b"radix 0",b"HEX 0"),
+  (b"radix 255",b"HEX FF"),
+  (b"radix 4294967295",b"HEX FFFFFFFF"),
+  (b"radix 0xfF",b"DEC 255"),
+  (b"radix 0XFFFFFFFF",b"DEC 4294967295"),
+  (b"radix 0x",b"USE U32 DEC OR HEX"),
+  (b"radix 0x100000000",b"USE U32 DEC OR HEX"),
+  (b"radix 4294967296",b"USE U32 DEC OR HEX"),
+  (b"radix -1",b"USE U32 DEC OR HEX"),
+  (b"radix 255 ",b"USE U32 DEC OR HEX"),
+  (b"history",b"READ HISTORY: 0"),
+ ]{response(&mut e,input,expected);}
+}
+
+#[test]
+fn terminal_duration_formats_seconds_without_using_the_clock(){
+ let mut e=terminal_line::DeskEditor::new();
+ for (input,expected) in [
+  (b"help duration".as_slice(),b"DURATION SECONDS".as_slice()),
+  (b"duration 0",b"0H 0M 0S"),
+  (b"duration 59",b"0H 0M 59S"),
+  (b"duration 60",b"0H 1M 0S"),
+  (b"duration 3599",b"0H 59M 59S"),
+  (b"duration 3661",b"1H 1M 1S"),
+  (b"duration 90061",b"25H 1M 1S"),
+  (b"duration 4294967295",b"1193046H 28M 15S"),
+  (b"duration 4294967296",b"USE U32 SECONDS"),
+  (b"duration 0x01",b"USE U32 SECONDS"),
+  (b"duration -1",b"USE U32 SECONDS"),
+  (b"duration 1 2",b"USE U32 SECONDS"),
+  (b"history",b"READ HISTORY: 0"),
+ ]{response(&mut e,input,expected);}
+}
+
+#[test]
+fn terminal_locate_reports_literal_overlaps_with_one_based_positions(){
+ let mut e=terminal_line::DeskEditor::new();
+ for (input,expected) in [
+  (b"help locate".as_slice(),b"LOCATE NEEDLE=TEXT".as_slice()),
+  (b"locate an=banana",b"FIRST 2 HITS 2"),
+  (b"locate aa=aaaa",b"FIRST 1 HITS 3"),
+  (b"locate aa=AaAa",b"NO LITERAL MATCH"),
+  (b"locate a=0123456789a",b"FIRST 11 HITS 1"),
+  (b"locate  =a b c",b"FIRST 2 HITS 2"),
+  (b"locate +=a+=+",b"FIRST 2 HITS 2"),
+  (b"locate a=file",b"NO LITERAL MATCH"),
+  (b"locate long=a",b"NO LITERAL MATCH"),
+  (b"locate a=",b"NEED TERM AND TEXT"),
+  (b"locate =text",b"NEED TERM AND TEXT"),
+  (b"locate a b",b"USE LOCATE TERM=TEXT"),
+  (b"locate w=write note",b"FIRST 1 HITS 1"),
+  (b"history",b"READ HISTORY: 0"),
+ ]{response(&mut e,input,expected);}
+ assert_eq!(desk_enter(&mut e,b"locate a=123456789012345678901234"),Action::Invalid);
+ // An invalid control byte poisons the entire command, not just the prefix.
+ assert_eq!(e.feed(0),Action::Invalid);
+ assert_eq!(desk_enter(&mut e,b"locate a=banana"),Action::Invalid);
+ response(&mut e,b"locate a=banana",b"FIRST 2 HITS 3");
+}

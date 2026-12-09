@@ -214,6 +214,10 @@ impl DeskEditor{
    b"help checkname"=>Some(b"CHECKNAME OR CHECKEDIT"),
    b"help calc"=>Some(b"CALC A ADD B"),
    b"help measure"=>Some(b"MEASURE TEXT"),
+   b"help utilities"=>Some(b"RADIX DURATION LOCATE"),
+   b"help radix"=>Some(b"RADIX 255 OR 0XFF"),
+   b"help duration"=>Some(b"DURATION SECONDS"),
+   b"help locate"=>Some(b"LOCATE NEEDLE=TEXT"),
    _=>None,
   }
  }
@@ -333,15 +337,71 @@ impl DeskEditor{
   out[i..i+7].copy_from_slice(b" WORDS ");i+=7;
   i+=Self::put_decimal(&mut out[i..],words as u32);Self::local(&out[..i])
  }
+ // All three deliberately consume only the submitted literal, not live
+ // time, filesystem data, or history. Failures are local replies too.
+ fn unsigned_digits(input:&[u8],base:u32)->Option<u32>{
+  if input.is_empty(){return None;}
+  input.iter().try_fold(0u32,|value,&byte|{
+   let digit=char::from(byte).to_digit(base)?;
+   value.checked_mul(base)?.checked_add(digit)
+  })
+ }
+ fn radix(input:&[u8])->Action{
+  let hex=input.strip_prefix(b"0x").or_else(||input.strip_prefix(b"0X"));
+  let Some(value)=Self::unsigned_digits(hex.unwrap_or(input),if hex.is_some(){16}else{10}) else{
+   return Self::local(b"USE U32 DEC OR HEX");
+  };
+  let mut out=[0u8;22];
+  if hex.is_some(){
+   out[..4].copy_from_slice(b"DEC ");
+   let used=4+Self::put_decimal(&mut out[4..],value);
+   Self::local(&out[..used])
+  }else{
+   out[..4].copy_from_slice(b"HEX ");
+   const DIGITS:&[u8;16]=b"0123456789ABCDEF";
+   let mut start=out.len();let mut rest=value;
+   loop{start-=1;out[start]=DIGITS[(rest&15) as usize];rest>>=4;if rest==0{break;}}
+   let used=out.len()-start;out.copy_within(start..,4);
+   Self::local(&out[..4+used])
+  }
+ }
+ fn duration(input:&[u8])->Action{
+  let Some(seconds)=Self::unsigned_digits(input,10)else{return Self::local(b"USE U32 SECONDS");};
+  let mut out=[0;22];
+  let mut n=Self::put_decimal(&mut out,seconds/3600);
+  for (unit,value) in [(b"H ",seconds/60%60),(b"M ",seconds%60)]{
+   out[n..n+2].copy_from_slice(unit);n+=2;
+   n+=Self::put_decimal(&mut out[n..],value);
+  }
+  out[n]=b'S';Self::local(&out[..n+1])
+ }
+ fn locate(input:&[u8])->Action{
+  let Some(split)=input.iter().position(|&b|b==b'=')else{return Self::local(b"USE LOCATE TERM=TEXT");};
+  let (needle,tail)=input.split_at(split);let haystack=&tail[1..];
+  if needle.is_empty()||haystack.is_empty(){return Self::local(b"NEED TERM AND TEXT");}
+  let mut hits=haystack.windows(needle.len()).enumerate().filter(|(_,window)|*window==needle);
+  let Some((first,_))=hits.next()else{return Self::local(b"NO LITERAL MATCH");};
+  let mut out=[0;22];out[..6].copy_from_slice(b"FIRST ");
+  let mut n=6+Self::put_decimal(&mut out[6..],(first+1) as u32);
+  out[n..n+6].copy_from_slice(b" HITS ");n+=6;
+  n+=Self::put_decimal(&mut out[n..],(hits.count()+1) as u32);
+  Self::local(&out[..n])
+ }
  fn terminal_utility(text:&[u8])->Option<Action>{
   if let Some(name)=text.strip_prefix(b"checkname "){Some(Self::preflight_name(name,false))}
   else if let Some(name)=text.strip_prefix(b"checkedit "){Some(Self::preflight_name(name,true))}
   else if let Some(expr)=text.strip_prefix(b"calc "){Some(Self::calculator(expr))}
   else if let Some(input)=text.strip_prefix(b"measure "){Some(Self::meter(input))}
+  else if let Some(input)=text.strip_prefix(b"radix "){Some(Self::radix(input))}
+  else if let Some(input)=text.strip_prefix(b"duration "){Some(Self::duration(input))}
+  else if let Some(input)=text.strip_prefix(b"locate "){Some(Self::locate(input))}
   else{match text{
    b"checkname"|b"checkedit"=>Some(Self::local(b"ENTER A FILE NAME")),
    b"calc"=>Some(Self::local(b"USE CALC A ADD B")),
    b"measure"=>Some(Self::local(b"MEASURE TEXT")),
+   b"radix"=>Some(Self::local(b"RADIX 255 OR 0XFF")),
+   b"duration"=>Some(Self::local(b"DURATION SECONDS")),
+   b"locate"=>Some(Self::local(b"LOCATE NEEDLE=TEXT")),
    _=>None,
   }}
  }
