@@ -104,9 +104,9 @@ const GUIDE:[GuideEntry;12]=[
  GuideEntry{example:b"patch note 0=x",why:b"CHANGE EXISTING BYTES",read_only:false},
  GuideEntry{example:b"edit note 0=x",why:b"EDIT A GRANTED FILE",read_only:false},
 ];
-struct CommandGuide{query:Draft,picked:Option<usize>}
+struct CommandGuide{query:Draft,picked:Option<usize>,pinned:Option<usize>}
 impl CommandGuide{
- const EMPTY:Self=Self{query:Draft::EMPTY,picked:None};
+ const EMPTY:Self=Self{query:Draft::EMPTY,picked:None,pinned:None};
  fn matches(&self,entry:&GuideEntry)->bool{
   let query=self.query.text();
   query.is_empty()||[entry.example,entry.why].iter().any(|text|
@@ -208,6 +208,7 @@ impl DeskEditor{
    b"help local"=>Some(b"PWD ECHO CLEAR"),
    b"help draft"=>Some(b"DRAFT SAVE SHOW LOAD"),
    b"help guide"=>Some(b"GUIDE ALL FIND COUNT"),
+   b"help pin"=>Some(b"GUIDE PIN USE UNPIN"),
    b"help notes"=>Some(b"TYPE NOTES FOR EDITOR"),
    _=>None,
   }
@@ -236,6 +237,15 @@ impl DeskEditor{
  fn history_contains(entry:Draft,query:&[u8])->bool{
   !query.is_empty()&&entry.text().windows(query.len()).any(|part|part.eq_ignore_ascii_case(query))
  }
+ fn guide_can_stage(entry:&GuideEntry)->bool{
+  entry.read_only&&Self::inspect(entry.example)==b"SYNTAX OK: READ"
+ }
+ fn stage_guide_example(&mut self,entry:&GuideEntry)->Action{
+  // The next explicit Enter must still go through normal dispatch.
+  if !Self::guide_can_stage(entry){return Self::local(b"READ EXAMPLES ONLY");}
+  self.clear();Draft::from_text(entry.example).load(&mut self.line);
+  Action::Changed
+ }
  fn guide_tools(&mut self,text:&[u8])->Option<Action>{
   let reply:&[u8]=match text{
    b"guide"=>b"GUIDE ALL FIND COUNT",
@@ -253,12 +263,21 @@ impl DeskEditor{
    },
    b"guide load"=>{
     let Some(entry)=self.guide.picked()else{return Some(Self::local(b"NO GUIDE MATCH"));};
-    // Stage only. The next explicit Enter must go through normal dispatch.
-    if !entry.read_only||Self::inspect(entry.example)!=b"SYNTAX OK: READ"{
-     return Some(Self::local(b"READ EXAMPLES ONLY"));
-    }
-    self.clear();Draft::from_text(entry.example).load(&mut self.line);
-    return Some(Action::Changed);
+    return Some(self.stage_guide_example(entry));
+   },
+   b"guide pin"=>{
+    let Some(index)=self.guide.picked else{return Some(Self::local(b"NO GUIDE MATCH"));};
+    if !Self::guide_can_stage(&GUIDE[index]){b"READ EXAMPLES ONLY"}
+    else if self.guide.pinned==Some(index){b"ALREADY PINNED"}
+    else{self.guide.pinned=Some(index);b"EXAMPLE PINNED"}
+   },
+   b"guide pinned"=>self.guide.pinned.map_or(b"NO PINNED EXAMPLE".as_slice(),|i|GUIDE[i].example),
+   b"guide use"=>{
+    let Some(index)=self.guide.pinned else{return Some(Self::local(b"NO PINNED EXAMPLE"));};
+    return Some(self.stage_guide_example(&GUIDE[index]));
+   },
+   b"guide unpin"=>{
+    if self.guide.pinned.take().is_some(){b"EXAMPLE UNPINNED"}else{b"NO PINNED EXAMPLE"}
    },
    _=>{
     let query=text.strip_prefix(b"guide find ")?;

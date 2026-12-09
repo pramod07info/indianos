@@ -823,3 +823,47 @@ fn notes_clipboard_returns_to_edit_tools_and_keeps_save_separate() {
     };
     assert_eq!(&bytes[..usize::from(len)], b"hello");
 }
+
+#[test]
+fn command_guide_pin_is_independent_of_search_and_rejects_mutations(){
+ let mut e=terminal_line::DeskEditor::new();
+ for (input,expected) in [
+  (b"help pin".as_slice(),b"GUIDE PIN USE UNPIN".as_slice()),
+  (b"guide pinned",b"NO PINNED EXAMPLE"),
+  (b"guide pin",b"NO GUIDE MATCH"),
+  (b"guide find list",b"ls"),
+  (b"guide pin",b"EXAMPLE PINNED"),
+  (b"guide pin",b"ALREADY PINNED"),
+  (b"guide find stat",b"stat"),
+  (b"guide pinned",b"ls"),
+  (b"guide find remove",b"rm note"),
+  (b"guide pin",b"READ EXAMPLES ONLY"),
+  (b"guide find nonexistent",b"NO GUIDE MATCH"),
+  (b"guide pinned",b"ls"),
+  (b"guide all",b"cat"),
+  (b"guide pin",b"EXAMPLE PINNED"),
+  (b"guide pinned",b"cat"),
+  (b"guide unpin",b"EXAMPLE UNPINNED"),
+  (b"guide use",b"NO PINNED EXAMPLE"),
+  (b"guide unpin",b"NO PINNED EXAMPLE"),
+  (b"history",b"READ HISTORY: 0"),
+ ]{response(&mut e,input,expected);}
+}
+
+#[test]
+fn command_guide_pin_only_stages_unsent_read_and_is_session_local(){
+ let mut e=terminal_line::DeskEditor::new();
+ response(&mut e,b"guide find list",b"ls");
+ response(&mut e,b"guide pin",b"EXAMPLE PINNED");
+ assert_eq!(e.feed(0),Action::Invalid);
+ assert_eq!(desk_enter(&mut e,b"guide use"),Action::Invalid);
+ assert_eq!(desk_enter(&mut e,b"guide use"),Action::Changed);
+ desk_display(&e,b"> ls");
+ assert_eq!(e.feed(b'\t'),Action::Leave);
+ response(&mut e,b"history",b"READ HISTORY: 0");
+ assert_eq!(desk_enter(&mut e,b"guide use"),Action::Changed);
+ assert_eq!(e.feed(b'\n'),Action::List);
+ response(&mut e,b"history",b"READ HISTORY: 1");
+ let mut fresh=terminal_line::DeskEditor::new();
+ response(&mut fresh,b"guide pinned",b"NO PINNED EXAMPLE");
+}
