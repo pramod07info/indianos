@@ -86,7 +86,7 @@ impl Transform {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Page { Edit, Insert, Cleanup, Counts, Composition, Clear, Keys(u8), FindQuery, FindResults, ReplaceText, ReplacePreview, SelectRange, Checkpoint, WordTools, WordPreview(bool) }
+enum Page { Edit, Insert, Cleanup, Counts, Composition, Clear, Keys(u8), FindQuery, FindResults, ReplaceText, ReplacePreview, SelectRange, Checkpoint, WordTools, WordPreview(bool), WordNav, Separators, SeparatorPreview, SwapPreview }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Result { Paint, Use, Cancel }
@@ -106,19 +106,22 @@ pub(super) struct Workbench {
     replacement: Text,
     selection_end: usize,
     clip: Text,
+    nav_index: usize,
     checkpoint: Option<Text>,
 }
 
 const KEYS: &[(&[u8], &[u8], &[u8])] = &[
-    (b"EDIT KEYS 1 OF 9", b"UP LEFT DOWN RIGHT", b"H START E END"),
-    (b"EDIT KEYS 2 OF 9", b"P PREV W NEXT WORD", b"I INSERT TAB TO EDIT"),
-    (b"EDIT KEYS 3 OF 9", b"B BACKSPACE X DELETE", b"U UNDO Y REDO"),
-    (b"EDIT KEYS 4 OF 9", b"K CLEAR F RESET", b"ENTER USE Q CANCEL"),
-    (b"EDIT KEYS 5 OF 9", b"2 CLEAN 3 INFO 5 FIND", b"ARROWS PICK R REPLACE"),
-    (b"EDIT KEYS 6 OF 9", b"C CASE E EDIT QUERY", b"ENTER JUMP TAB BACK"),
-    (b"EDIT KEYS 7 OF 9", b"6 SELECT Y COPY X CUT", b"V PASTE TAB CANCEL"),
-    (b"EDIT KEYS 8 OF 9", b"7 DRAFT CHECKPOINT", b"S KEEP ENTER RESTORE"),
-    (b"EDIT KEYS 9 OF 9", b"8 DRAFT WORD TOOLS", b"D DUPLICATE X DELETE"),
+    (b"EDIT KEYS 1 OF 11", b"UP LEFT DOWN RIGHT", b"H START E END"),
+    (b"EDIT KEYS 2 OF 11", b"P PREV W NEXT WORD", b"I INSERT TAB TO EDIT"),
+    (b"EDIT KEYS 3 OF 11", b"B BACKSPACE X DELETE", b"U UNDO Y REDO"),
+    (b"EDIT KEYS 4 OF 11", b"K CLEAR F RESET", b"ENTER USE Q CANCEL"),
+    (b"EDIT KEYS 5 OF 11", b"2 CLEAN 3 INFO 5 FIND", b"ARROWS PICK R REPLACE"),
+    (b"EDIT KEYS 6 OF 11", b"C CASE E EDIT QUERY", b"ENTER JUMP TAB BACK"),
+    (b"EDIT KEYS 7 OF 11", b"6 SELECT Y COPY X CUT", b"V PASTE TAB CANCEL"),
+    (b"EDIT KEYS 8 OF 11", b"7 DRAFT CHECKPOINT", b"S KEEP ENTER RESTORE"),
+    (b"EDIT KEYS 9 OF 11", b"8 DRAFT WORD TOOLS", b"D DUPLICATE X DELETE"),
+    (b"EDIT KEYS 10 OF 11", b"9 WORD NAV 0 SEPARATOR", b"ARROWS PICK ENTER USE"),
+    (b"EDIT KEYS 11 OF 11", b"8 THEN S SWAPS WORDS", b"TAB CANCEL ENTER USE"),
 ];
 
 fn pair<const N: usize>(label: &[u8; N], at: usize, n: usize) -> [u8; 22] {
@@ -172,7 +175,7 @@ impl Workbench {
         Self { page: Page::Edit, text: Text::EMPTY, entry: Text::EMPTY, undo: None,
             redo: None, transform: 0, preview: Text::EMPTY, stats: [[b' '; 22]; 3],
             indicator: [b' '; 22], hint: b"4 KEYS 5 FIND 6 SELECT", find: Find::EMPTY,
-            replacement: Text::EMPTY, selection_end: 0, clip: Text::EMPTY, checkpoint: None }
+            replacement: Text::EMPTY, selection_end: 0, clip: Text::EMPTY, checkpoint: None, nav_index: 0 }
     }
 
     pub(super) fn start(&mut self, bytes: &[u8]) {
@@ -196,6 +199,14 @@ impl Workbench {
                 let (start, end) = self.selection();
                 [b"SELECT DRAFT RANGE", &self.text()[start..end], &self.stats[0], self.hint]
             }
+            Page::WordNav => [b"DRAFT WORD NAVIGATOR",
+                self.indexed_word(self.nav_index).map_or(&b"NO WORDS IN DRAFT"[..], |(lo, hi)| &self.text()[lo..hi]),
+                &self.stats[0], b"ARROWS ENTER JUMP"],
+            Page::Separators => [b"INSERT SEPARATOR", b"1 DASH 2 SLASH 3 COLON", &self.indicator, self.hint],
+            Page::SeparatorPreview => [b"SEPARATOR PREVIEW", self.preview.slice(),
+                b"ENTER APPLY TAB BACK", b"DRAFT ONLY NOT SAVED"],
+            Page::SwapPreview => [b"SWAP WORDS PREVIEW", self.preview.slice(),
+                b"ENTER APPLY TAB BACK", b"DRAFT ONLY NOT SAVED"],
             Page::WordTools => [b"DRAFT WORD TOOLS",
                 self.word_range().map_or(&b"NO WORD AT CURSOR"[..], |(start, end)| &self.text()[start..end]),
                 b"D DUPLICATE X DELETE", self.hint],
@@ -222,7 +233,11 @@ impl Workbench {
     fn update(&mut self) {
         self.indicator = pair(b"COL 00 USED 00/20", 4, self.text.cursor + 1);
         decimal(&mut self.indicator, 12, self.text.len);
-        if self.page == Page::SelectRange {
+        if self.page == Page::WordNav {
+            let total = self.word_total();
+            self.stats[0] = pair(b"WORD 00 OF 00", 5, if total == 0 { 0 } else { self.nav_index + 1 });
+            decimal(&mut self.stats[0], 11, total);
+        } else if self.page == Page::SelectRange {
             let (start, end) = self.selection();
             self.stats[0] = if end == start { *b"NO TEXT SELECTED      " } else {
                 let mut row = pair(b"COL 00-00 LEN 00", 4, start + 1);
@@ -350,6 +365,63 @@ impl Workbench {
         self.page = Page::WordPreview(duplicate);
     }
 
+    fn word_total(&self) -> usize {
+        self.text().split(|&byte| byte == b' ').filter(|word| !word.is_empty()).count()
+    }
+
+    fn indexed_word(&self, index: usize) -> Option<(usize, usize)> {
+        let mut words = 0;
+        let line = self.text();
+        for lo in 0..line.len() {
+            if line[lo] != b' ' && (lo == 0 || line[lo - 1] == b' ') {
+                if words == index {
+                    let mut hi = lo + 1;
+                    while hi < line.len() && line[hi] != b' ' { hi += 1; }
+                    return Some((lo, hi));
+                }
+                words += 1;
+            }
+        }
+        None
+    }
+
+    fn preview_separator(&mut self, literal: &[u8]) {
+        let at = self.text.cursor;
+        if self.text.len + literal.len() > MAX_DATA {
+            self.hint = b"DRAFT LIMIT 20 CHARS";
+            return;
+        }
+        let mut next = Text::EMPTY;
+        for &byte in self.text()[..at].iter().chain(literal).chain(&self.text()[at..]) {
+            next.push(byte);
+        }
+        next.cursor = at + literal.len();
+        self.preview = next;
+        self.page = Page::SeparatorPreview;
+    }
+
+    fn preview_swap_words(&mut self) {
+        let Some((lo, hi)) = self.word_range() else {
+            self.hint = b"MOVE CURSOR TO WORD";
+            return;
+        };
+        let line = self.text();
+        let mut next_lo = hi;
+        while next_lo < line.len() && line[next_lo] == b' ' { next_lo += 1; }
+        if next_lo == line.len() {
+            self.hint = b"NO NEXT WORD";
+            return;
+        }
+        let mut next_hi = next_lo + 1;
+        while next_hi < line.len() && line[next_hi] != b' ' { next_hi += 1; }
+        let mut next = Text::EMPTY;
+        for &byte in line[..lo].iter().chain(&line[next_lo..next_hi]).chain(&line[hi..next_lo])
+            .chain(&line[lo..hi]).chain(&line[next_hi..]) { next.push(byte); }
+        next.cursor = lo;
+        self.preview = next;
+        self.page = Page::SwapPreview;
+    }
+
     fn selection(&self) -> (usize, usize) {
         (self.text.cursor.min(self.selection_end), self.text.cursor.max(self.selection_end))
     }
@@ -429,7 +501,48 @@ impl Workbench {
         let key = raw.to_ascii_lowercase();
         let enter = matches!(key, b'\n' | b'\r');
         match self.page {
+            Page::WordNav => match key {
+                b'\t' => { self.page = Page::Edit; self.hint = b"WORD JUMP CANCELED"; }
+                0x10 | 0x0e => {
+                    let total = self.word_total();
+                    if total != 0 {
+                        let delta = if key == 0x10 { total - 1 } else { 1 };
+                        self.nav_index = (self.nav_index + delta) % total;
+                    }
+                }
+                _ if enter => if let Some((start, _)) = self.indexed_word(self.nav_index) {
+                    self.text.cursor = start;
+                    self.page = Page::Edit;
+                    self.hint = b"CURSOR AT WORD";
+                },
+                _ => {}
+            },
+            Page::Separators => match key {
+                b'1' => self.preview_separator(b" - "),
+                b'2' => self.preview_separator(b" / "),
+                b'3' => self.preview_separator(b": "),
+                b'\t' => { self.page = Page::Edit; self.hint = b"SEPARATOR CANCELED"; }
+                _ => {}
+            },
+            Page::SeparatorPreview | Page::SwapPreview => match key {
+                b'\t' => {
+                    let is_swap = self.page == Page::SwapPreview;
+                    self.preview = Text::EMPTY;
+                    self.page = if is_swap { Page::WordTools } else { Page::Separators };
+                    self.hint = b"PREVIEW CANCELED";
+                }
+                _ if enter => {
+                    let is_swap = self.page == Page::SwapPreview;
+                    let changed = self.apply(self.preview);
+                    self.preview = Text::EMPTY;
+                    self.page = Page::Edit;
+                    self.hint = if !changed { b"DRAFT UNCHANGED" }
+                        else if is_swap { b"WORDS SWAPPED" } else { b"SEPARATOR INSERTED" };
+                }
+                _ => {}
+            },
             Page::WordTools => match key {
+                b's' => self.preview_swap_words(),
                 b'd' => self.preview_word(true),
                 b'x' => self.preview_word(false),
                 b'\t' => { self.page = Page::Edit; self.hint = b"WORD TOOLS CLOSED"; }
@@ -650,6 +763,8 @@ impl Workbench {
                         else { b"S KEEP TAB BACK" };
                 }
                 b'8' => { self.page = Page::WordTools; self.hint = b"TAB BACK"; }
+                b'9' => { self.page = Page::WordNav; self.nav_index = 0; }
+                b'0' => { self.page = Page::Separators; self.hint = b"PICK A SEPARATOR"; }
                 b'v' => self.paste(),
                 b'k' => self.page = Page::Clear,
                 b'f' => {
@@ -699,6 +814,63 @@ mod tests {
         assert_eq!(b.key(b'\n'), Result::Paint);
     }
 
+
+    #[test]
+    fn word_nav_wraps_and_jumps_without_mutating_history() {
+        let mut b = bench(b"one  Two three");
+        b.key(b'h'); b.key(b'9'); b.key(0x10);
+        assert_eq!(b.fields()[1], b"three");
+        b.key(0x0e); b.key(0x0e);
+        assert_eq!(b.fields()[1], b"Two");
+        assert_eq!(&b.fields()[2][..13], b"WORD 02 OF 03");
+        assert_eq!(b.text.cursor, 0);
+        b.key(b'\t');
+        assert_eq!(b.text.cursor, 0);
+        b.key(b'9'); b.key(0x0e);
+        assert_eq!(b.key(b'\r'), Result::Paint);
+        assert_eq!(b.text.cursor, 5);
+        assert_eq!(b.text(), b"one  Two three");
+        assert!(b.undo.is_none());
+        b.start(b"  ");
+        b.key(b'9'); b.key(0x0e); b.key(b'\r');
+        assert_eq!(b.fields()[1], b"NO WORDS IN DRAFT");
+    }
+
+    #[test]
+    fn separator_preview_applies_atomically_and_respects_capacity() {
+        let mut b = bench(b"aabb");
+        for key in [b'h', 0x0e, 0x0e, b'0', b'1'] { b.key(key); }
+        assert_eq!(b.fields()[1], b"aa - bb");
+        assert_eq!(b.text(), b"aabb");
+        b.key(b'\t'); b.key(b'2');
+        assert_eq!(b.fields()[1], b"aa / bb");
+        assert_eq!(b.key(b'\r'), Result::Paint);
+        assert_eq!(b.text(), b"aa / bb");
+        assert_eq!(b.text.cursor, 5);
+        b.key(b'u');
+        assert_eq!(b.text(), b"aabb");
+        b.start(b"1234567890123456789");
+        b.key(b'0'); b.key(b'3');
+        assert_eq!(b.fields()[3], b"DRAFT LIMIT 20 CHARS");
+        assert!(b.undo.is_none());
+    }
+
+    #[test]
+    fn adjacent_swap_keeps_case_spacing_and_boundary_noop() {
+        let mut b = bench(b"one  Two end");
+        for key in [b'h', b'8', b's'] { b.key(key); }
+        assert_eq!(b.fields()[1], b"Two  one end");
+        assert_eq!(b.text(), b"one  Two end");
+        b.key(b'\t');
+        assert!(b.undo.is_none());
+        b.key(b's'); b.key(b'\r');
+        assert_eq!(b.text(), b"Two  one end");
+        b.key(b'u');
+        assert_eq!(b.text(), b"one  Two end");
+        b.key(b'e'); b.key(b'8'); b.key(b's');
+        assert_eq!(b.fields()[3], b"NO NEXT WORD");
+        assert_eq!(b.text(), b"one  Two end");
+    }
 
     #[test]
     fn word_duplicate_preview_is_cancelable_and_apply_is_undoable() {
