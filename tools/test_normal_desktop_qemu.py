@@ -1977,7 +1977,30 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     selected_group = shot("extension-selected")
     expect(selected_group, 2, "> FILE A")
     expect(selected_group, 5, "GROUP RESULT SELECTED")
-    acknowledged_key(session, "e", action)
+    for key in ("z", "f"):
+        acknowledged_key(session, key, action)
+    ext_filter = shot("extension-filter")
+    expect(ext_filter, 0, "EXT NONE")
+    expect(ext_filter, 1, "NAME A TO Z 1/2")
+    expect(ext_filter, 2, "> FILE A")
+    expect(ext_filter, 3, "  FILE README")
+    expect(ext_filter, 5, "EXT FILTER APPLIED")
+    for key in ("z", "c"):
+        acknowledged_key(session, key, action)
+    cleared = shot("extension-filter-cleared")
+    expect(cleared, 0, "SHARED FILES")
+    expect(cleared, 3, "  DIR DOCS")
+    expect(cleared, 5, "EXT FILTER CLEARED")
+    for key in ("z", "s"):
+        acknowledged_key(session, key, action)
+    ext_sort = shot("extension-sort")
+    expect(ext_sort, 1, "EXT A TO Z 1/3")
+    expect(ext_sort, 2, "> FILE A")
+    expect(ext_sort, 3, "  FILE README")
+    expect(ext_sort, 4, "  DIR DOCS")
+    expect(ext_sort, 5, "EXT SORT APPLIED")
+    for key in ("s", "s", "e"):  # Restore name order and the original Reader target.
+        acknowledged_key(session, key, action)
 
     acknowledged_key(session, "y", action)
     expect(shot("listing-baseline-none"), 1, "NO SAVED BASELINE")
