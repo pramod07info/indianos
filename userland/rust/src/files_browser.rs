@@ -17,7 +17,7 @@ pub struct Entry { pub directory: bool, pub name: Name }
 pub enum ListingError { TooLong, Malformed, Duplicate }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Order { Source, NamesAscending, NamesDescending, DirectoriesFirst }
+pub enum Order { Source, NamesAscending, NamesDescending, DirectoriesFirst, ExtensionAscending }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scope { All, Files, Folders }
@@ -25,12 +25,27 @@ pub enum Scope { All, Files, Folders }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Match { Contains, Prefix, Suffix, Exact }
 
+/// A session filter holds the selected extension bytes, not the file entry.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ExtensionFilter { bytes: [u8; MAX_NAME], len: usize }
+
+impl ExtensionFilter {
+    fn from_slice(ext: &[u8]) -> Self {
+        let mut bytes = [0; MAX_NAME];
+        bytes[..ext.len()].copy_from_slice(ext);
+        Self { bytes, len: ext.len() }
+    }
+
+    fn as_bytes(&self) -> &[u8] { &self.bytes[..self.len] }
+}
+
 /// A preset remembers criteria and at most one selection, never file data.
 #[derive(Clone, Copy)]
 pub struct SavedView {
     pub order: Order,
     pub scope: Scope,
     pub matching: Match,
+    extension: Option<ExtensionFilter>,
     query: [u8; MAX_NAME],
     query_len: usize,
     selected: Option<Entry>,
@@ -38,6 +53,7 @@ pub struct SavedView {
 
 impl SavedView {
     pub fn query(&self) -> &[u8] { &self.query[..self.query_len] }
+    pub fn extension_filter(&self) -> Option<&[u8]> { self.extension.as_ref().map(ExtensionFilter::as_bytes) }
 }
 
 #[derive(Clone)]
@@ -49,6 +65,7 @@ pub struct Browser {
     selected: Option<Entry>,
     scope: Scope,
     matching: Match,
+    extension: Option<ExtensionFilter>,
     mark: Option<Entry>,
     shortlist: [Option<Entry>; SHORTLIST_LIMIT],
     shortlist_cursor: usize,
@@ -64,7 +81,7 @@ impl Browser {
         Self {
             entries: [None; CAPACITY], order: Order::Source,
             query: [0; MAX_NAME], query_len: 0, selected: None,
-            scope: Scope::All, matching: Match::Contains, mark: None,
+            scope: Scope::All, matching: Match::Contains, extension: None, mark: None,
             shortlist: [None; SHORTLIST_LIMIT], shortlist_cursor: 0,
             views: [None; VIEW_SLOTS], view_cursor: 0,
             jump_input: [0; 2], jump_len: 0, listing_baseline: None,
@@ -103,6 +120,7 @@ impl Browser {
     }
 
     pub fn query(&self) -> &[u8] { &self.query[..self.query_len] }
+    pub fn extension_filter(&self) -> Option<&[u8]> { self.extension.as_ref().map(ExtensionFilter::as_bytes) }
     pub fn selected(&self) -> Option<Entry> { self.selected }
     pub fn order(&self) -> Order { self.order }
 
@@ -124,6 +142,7 @@ impl Browser {
     pub fn reset_filter(&mut self) {
         self.scope = Scope::All;
         self.matching = Match::Contains;
+        self.extension = None;
         self.filter_key(0);
     }
     pub fn remember(&mut self) -> bool {
@@ -218,7 +237,7 @@ impl Browser {
     pub fn save_view(&mut self) -> &'static [u8] {
         let replaced = self.views[self.view_cursor].is_some();
         self.views[self.view_cursor] = Some(SavedView {
-            order: self.order, scope: self.scope, matching: self.matching,
+            order: self.order, scope: self.scope, matching: self.matching, extension: self.extension,
             query: self.query, query_len: self.query_len, selected: self.selected,
         });
         if replaced { b"VIEW UPDATED" } else { b"VIEW SAVED" }
@@ -233,6 +252,7 @@ impl Browser {
         self.order = saved.order;
         self.scope = saved.scope;
         self.matching = saved.matching;
+        self.extension = saved.extension;
         self.restore((saved.query, saved.query_len, saved.selected));
         Ok(())
     }
@@ -326,6 +346,24 @@ impl Browser {
         true
     }
 
+    pub fn filter_extension_group(&mut self, index: usize) -> bool {
+        let Some(group) = self.extension_group(index).1 else { return false; };
+        self.extension = Some(ExtensionFilter::from_slice(filename_extension(&group.first)));
+        self.revalidate_selection();
+        true
+    }
+
+    pub fn clear_extension_filter(&mut self) -> bool {
+        let cleared = self.extension.take().is_some();
+        self.revalidate_selection();
+        cleared
+    }
+
+    pub fn sort_by_extension(&mut self) {
+        self.order = Order::ExtensionAscending;
+        self.revalidate_selection();
+    }
+
     pub fn at_edge(&mut self, last: bool) {
         let (ordered, count) = self.ordered_matches();
         self.selected = if last && count > 0 { ordered[count - 1] } else { ordered[0] };
@@ -349,7 +387,7 @@ impl Browser {
             Order::Source => Order::NamesAscending,
             Order::NamesAscending => Order::NamesDescending,
             Order::NamesDescending => Order::DirectoriesFirst,
-            Order::DirectoriesFirst => Order::Source,
+            Order::DirectoriesFirst | Order::ExtensionAscending => Order::Source,
         };
         self.revalidate_selection();
     }
@@ -373,6 +411,9 @@ impl Browser {
         for entry in self.entries.iter().flatten().copied() {
             let name = entry.name.as_bytes();
             if matches!((self.scope, entry.directory), (Scope::Files, true) | (Scope::Folders, false)) { continue; }
+            if let Some(ext) = self.extension_filter() {
+                if entry.directory || !filename_extension(&entry).eq_ignore_ascii_case(ext) { continue; }
+            }
             let query = self.query();
             let matched = query.is_empty() || match self.matching {
                 Match::Contains => name.windows(query.len()).any(|n| n.eq_ignore_ascii_case(query)),
@@ -392,6 +433,10 @@ impl Browser {
                 match self.order {
                     Order::NamesDescending => names.reverse(),
                     Order::DirectoriesFirst => b.directory.cmp(&a.directory).then(names),
+                    Order::ExtensionAscending => a.directory.cmp(&b.directory).then_with(||
+                        filename_extension(&a).iter().map(u8::to_ascii_lowercase)
+                            .cmp(filename_extension(&b).iter().map(u8::to_ascii_lowercase))
+                    ).then(names),
                     _ => names,
                 }
             });

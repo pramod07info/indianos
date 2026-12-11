@@ -178,3 +178,16 @@ Notes changes remain in the draft and still require the ordinary Save action.
 Terminal helpers do not dispatch filesystem or desktop commands. Listing Changes
 keeps its baseline only for the current Files browser session. All Display tools
 use the existing userspace compositor and do not change the default desktop.
+
+## Files: filter and sort by extension (post-freeze)
+
+From Shared Files, press Z to open Extension Groups. Use Up/Down to pick a
+group and F to show only its files. The filter composes with name matching and
+scope, supports files without an extension, and is included in Saved Views.
+Use Z then C to clear only the extension filter, or X in the listing to reset
+all filters. No group action opens or modifies a file.
+
+From Extension Groups, S sorts the current results by their last extension
+case-insensitively, with extensionless files first, filename tie breaks and
+folders last. Selection stays on the same entry if it remains visible. The
+normal S key returns to ordinary sort choices. Both behaviors are session-only.

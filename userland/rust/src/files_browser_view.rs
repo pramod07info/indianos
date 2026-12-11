@@ -54,13 +54,19 @@ impl ListingStatus {
 pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview: &[u8]) -> [Field; FIELD_ROWS.len()] {
     let mut lines = [Field::new(); FIELD_ROWS.len()];
     let (rows, first, total) = browser.page();
-    lines[0].push(b"SHARED FILES");
+    if let Some(ext) = browser.extension_filter() {
+        lines[0].push(b"EXT ");
+        lines[0].push(if ext.is_empty() { b"NONE" } else { ext });
+    } else {
+        lines[0].push(b"SHARED FILES");
+    }
     if filtering { lines[1].push(b"FIND "); }
     else { lines[1].push(match browser.order() {
         Order::Source => b"DISK ORDER  ",
         Order::NamesAscending => b"NAME A TO Z ",
         Order::NamesDescending => b"NAME Z TO A ",
         Order::DirectoriesFirst => b"FOLDERS FIRST ",
+        Order::ExtensionAscending => b"EXT A TO Z ",
     }); }
     if filtering { lines[1].push(browser.query()); }
     else if total > 0 {
@@ -221,7 +227,7 @@ pub fn extension_group_fields(browser: &Browser, status: ListingStatus, index: u
     } else {
         rows[1].push(b"NO FILES IN THIS VIEW");
     }
-    rows[5].push(b"UP DOWN R REFRESH");
+    rows[5].push(b"F ONLY C CLR S SORT");
     rows[6].push(b"ENTER SELECT TAB BACK");
     rows
 }
@@ -303,9 +309,10 @@ pub fn saved_view_fields(browser: &Browser, status: ListingStatus, preview: &[u8
     } else if let Some(view) = slots[selected] {
         rows[3].push(match view.scope { Scope::All => b"ALL ", Scope::Files => b"FILES ", Scope::Folders => b"DIRS " });
         rows[3].push(match view.order { Order::Source => b"DISK ", Order::NamesAscending => b"A-Z ",
-            Order::NamesDescending => b"Z-A ", Order::DirectoriesFirst => b"DIRS " });
+            Order::NamesDescending => b"Z-A ", Order::DirectoriesFirst => b"DIRS ", Order::ExtensionAscending => b"EXT " });
         rows[3].push(match view.matching { Match::Contains => b"CONTAINS", Match::Prefix => b"PREFIX",
             Match::Suffix => b"SUFFIX", Match::Exact => b"EXACT" });
+        if view.extension_filter().is_some() { rows[3].push(b" +EXT"); }
         rows[4].push(b"FIND ");
         rows[4].push(if view.query().is_empty() { b"ANY NAME" } else { view.query() });
     } else {
