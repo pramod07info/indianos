@@ -186,6 +186,20 @@ impl Pane {
                 self.model.capture_listing_baseline();
                 self.listing_tool_index = 0;
             }
+            b'f' if !changes && ready && self.model.filter_extension_group(self.listing_tool_index) => {
+                self.page = Page::Listing;
+                self.set_preview(b"EXT FILTER APPLIED");
+            }
+            b's' if !changes && ready => {
+                self.model.sort_by_extension();
+                self.page = Page::Listing;
+                self.set_preview(b"EXT SORT APPLIED");
+            }
+            b'c' if !changes => {
+                let removed = self.model.clear_extension_filter();
+                self.page = Page::Listing;
+                self.set_preview(if removed { b"EXT FILTER CLEARED" } else { b"NO EXT FILTER" });
+            }
             b'c' if changes => {
                 self.model.clear_listing_baseline();
                 self.listing_tool_index = 0;

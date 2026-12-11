@@ -258,3 +258,51 @@ fn listing_changes_can_capture_a_valid_empty_baseline_and_render_long_names() {
     assert_eq!(removed[2].bytes(), b"REMOVED FILE");
     assert_eq!(removed[3].bytes(), b"fifteenlettersx");
 }
+
+#[test]
+fn extension_filter_is_case_insensitive_and_composes_with_name_and_saved_views() {
+    let mut b = Browser::new();
+    let status = ListingStatus::refresh(&mut b, b"f:one.TXT\nf:two.txt\nf:one.gz\nf:bare\nd:dir.txt\n");
+    assert!(b.filter_extension_group(0));
+    assert_eq!(b.extension_filter(), Some(&b"TXT"[..]));
+    assert_eq!(b.stats().1, 2);
+    assert_eq!(fields(&b, status, false, b"")[0].bytes(), b"EXT TXT");
+    b.filter_key(b'o');
+    assert_eq!(b.stats().1, 2);
+    b.filter_key(b'n');
+    assert_eq!(b.selected().unwrap().name.as_bytes(), b"one.TXT");
+    assert_eq!(b.stats().1, 1);
+    b.save_view();
+    assert!(b.clear_extension_filter());
+    assert_eq!(b.query(), b"on");
+    assert_eq!(b.stats().1, 2);
+    b.reset_filter();
+    assert_eq!(b.stats().1, 5);
+    assert!(b.apply_view().is_ok());
+    assert_eq!(b.stats().1, 1);
+    assert_eq!(b.extension_filter(), Some(&b"TXT"[..]));
+    assert!(b.refresh(b"f:one.gz\nf:bare\n").is_ok());
+    assert_eq!(b.selected(), None);
+    assert_eq!(b.stats().1, 0);
+    assert!(!b.filter_extension_group(0));
+}
+
+#[test]
+fn extension_sort_groups_last_suffixes_and_preserves_the_selected_row() {
+    let mut b = Browser::new();
+    let status = ListingStatus::refresh(&mut b, b"d:docs.txt\nf:z.TXT\nf:bare\nf:b.tAr.gz\nf:a.txt\nf:.hidden\nf:tail.\n");
+    b.move_by(1);
+    let selected = b.selected();
+    b.sort_by_extension();
+    assert_eq!(b.selected(), selected);
+    let (entries, len) = b.ordered_matches();
+    assert_eq!(len, 7);
+    let names: Vec<_> = entries[..len].iter().flatten().map(|e| e.name.as_bytes()).collect();
+    assert_eq!(names, [b".hidden".as_slice(), b"bare", b"tail.", b"b.tAr.gz", b"a.txt", b"z.TXT", b"docs.txt"]);
+    assert_eq!(fields(&b, status, false, b"")[1].bytes(), b"EXT A TO Z 4/7");
+    assert!(b.filter_extension_group(0));
+    assert_eq!(b.extension_filter(), Some(&b""[..]));
+    assert_eq!(b.stats().1, 3);
+    b.cycle_order();
+    assert_eq!(b.order(), files_browser::Order::Source);
+}
