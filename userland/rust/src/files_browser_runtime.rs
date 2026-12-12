@@ -166,7 +166,9 @@ impl Pane {
     fn open_listing_tool(&mut self, key: u8) {
         self.preview_len = 0;
         self.model.clear_result_jump();
-        self.listing_tool_index = 0;
+        self.listing_tool_index = if key == b'z' && self.listing_status == ListingStatus::Ready {
+            self.model.active_extension_group_index()
+        } else { 0 };
         self.page = match key {
             b'a' => Page::Overview,
             b't' => Page::JumpResult,

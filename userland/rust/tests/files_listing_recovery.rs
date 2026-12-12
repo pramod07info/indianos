@@ -284,7 +284,33 @@ fn extension_filter_is_case_insensitive_and_composes_with_name_and_saved_views()
     assert!(b.refresh(b"f:one.gz\nf:bare\n").is_ok());
     assert_eq!(b.selected(), None);
     assert_eq!(b.stats().1, 0);
-    assert!(!b.filter_extension_group(0));
+    assert!(b.filter_extension_group(0)); // Recover directly from an empty TXT view.
+    assert_eq!(b.extension_filter(), Some(&b"gz"[..]));
+    assert_eq!(b.selected().unwrap().name.as_bytes(), b"one.gz");
+}
+
+#[test]
+fn extension_switch_keeps_name_scope_and_saved_view() {
+    use files_browser_view::extension_group_fields;
+    let mut b = Browser::new();
+    let status = ListingStatus::refresh(&mut b, b"f:a.TXT\nf:a.log\nf:z.txt\nd:a.txt.dir\n");
+    b.filter_key(b'a');
+    b.set_scope(Scope::Files);
+    assert_eq!(b.extension_group(0).0, 2);
+    assert!(b.filter_extension_group(1));
+    b.save_view();
+    assert_eq!(b.active_extension_group_index(), 1);
+    assert_eq!(extension_group_fields(&b, status, 1)[3].bytes(), b"ACTIVE FILTER FILES 1");
+    assert_eq!(extension_group_fields(&b, status, 0)[6].bytes(), b"F TO SWITCH TAB BACK");
+    assert!(!b.select_extension_group(0));
+    assert_eq!(b.selected().unwrap().name.as_bytes(), b"a.log");
+    assert!(b.filter_extension_group(0));
+    assert_eq!(b.query(), b"a");
+    assert!(b.scope() == Scope::Files);
+    assert_eq!(b.stats().1, 1);
+    assert_eq!(b.selected().unwrap().name.as_bytes(), b"a.TXT");
+    assert!(b.apply_view().is_ok());
+    assert_eq!(b.selected().unwrap().name.as_bytes(), b"a.log");
 }
 
 #[test]

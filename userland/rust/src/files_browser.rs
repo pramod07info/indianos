@@ -321,10 +321,10 @@ impl Browser {
         Some((total, changes.nth(index.min(total.saturating_sub(1)))))
     }
 
-    /// Groups files in the current view in first-result order, using the
-    /// last non-leading, non-trailing dot, without fetching file data.
-    pub fn extension_group(&self, index: usize) -> (usize, Option<ExtensionGroup>) {
-        let (entries, _) = self.ordered_matches();
+    /// Offer alternative suffixes while retaining the name query and scope.
+    /// The listing itself still honors the currently applied suffix.
+    fn extension_groups(&self) -> ([Option<ExtensionGroup>; CAPACITY], usize) {
+        let (entries, _) = self.rank_matches(false);
         let mut groups = [None::<ExtensionGroup>; CAPACITY];
         let mut len = 0;
         for &entry in entries.iter().flatten().filter(|entry| !entry.directory) {
@@ -337,11 +337,29 @@ impl Browser {
                 len += 1;
             }
         }
+        (groups, len)
+    }
+
+    pub fn extension_group(&self, index: usize) -> (usize, Option<ExtensionGroup>) {
+        let (groups, len) = self.extension_groups();
         (len, groups[index.min(len.saturating_sub(1))])
+    }
+
+    pub fn active_extension_group_index(&self) -> usize {
+        let Some(active) = self.extension_filter() else { return 0; };
+        let (groups, len) = self.extension_groups();
+        groups[..len].iter().flatten().position(|group|
+            filename_extension(&group.first).eq_ignore_ascii_case(active)).unwrap_or(0)
+    }
+
+    pub fn group_is_in_listing(&self, group: &ExtensionGroup) -> bool {
+        self.extension_filter().is_none_or(|active|
+            filename_extension(&group.first).eq_ignore_ascii_case(active))
     }
 
     pub fn select_extension_group(&mut self, index: usize) -> bool {
         let Some(group) = self.extension_group(index).1 else { return false; };
+        if !self.group_is_in_listing(&group) { return false; }
         self.selected = Some(group.first);
         true
     }
@@ -406,12 +424,16 @@ impl Browser {
     }
 
     pub fn ordered_matches(&self) -> ([Option<Entry>; CAPACITY], usize) {
+        self.rank_matches(true)
+    }
+
+    fn rank_matches(&self, filter_extension: bool) -> ([Option<Entry>; CAPACITY], usize) {
         let mut ranked = [None; CAPACITY];
         let mut count = 0;
         for entry in self.entries.iter().flatten().copied() {
             let name = entry.name.as_bytes();
             if matches!((self.scope, entry.directory), (Scope::Files, true) | (Scope::Folders, false)) { continue; }
-            if let Some(ext) = self.extension_filter() {
+            if let Some(ext) = self.extension_filter().filter(|_| filter_extension) {
                 if entry.directory || !filename_extension(&entry).eq_ignore_ascii_case(ext) { continue; }
             }
             let query = self.query();

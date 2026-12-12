@@ -169,7 +169,7 @@ pauses in High Contrast. Both start off and reset with the desktop session.
 | Radix Converter | Terminal: `radix 255` or `radix 0xff` | Convert between bounded unsigned decimal and hexadecimal. |
 | Duration Formatter | Terminal: `duration 3661` | Format a bounded count of seconds as hours, minutes and seconds. |
 | Literal Locator | Terminal: `locate an=banana` | Show the first one-based byte position and occurrence count for a case-sensitive literal. Count includes overlaps. |
-| Extension Groups | Files listing: Z | Group visible files by extension; Enter selects the first matching row without opening it. |
+| Extension Groups | Files listing: Z | Browse extensions matching the current search and scope. F switches the filter; Enter selects an unhidden result without opening it. |
 | Listing Changes | Files listing: Y, then S to save a baseline and R to refresh | Compare added, removed, or type-changed entries in validated listings. C clears the baseline. |
 | Work Area Guide | Settings → Display and Windows → Tools | Mark the inner workspace margin behind windows. Defaults off and pauses in High Contrast. |
 | Window Overlap | Settings → Display and Windows → Tools | Inspect the intersection and share of the rear window covered, without moving either window. |
@@ -191,3 +191,8 @@ From Extension Groups, S sorts the current results by their last extension
 case-insensitively, with extensionless files first, filename tie breaks and
 folders last. Selection stays on the same entry if it remains visible. The
 normal S key returns to ordinary sort choices. Both behaviors are session-only.
+
+After applying a filter, Z opens Extension Groups on the active group.
+Use Up or Down to browse alternatives without first clearing the current
+filter. F switches only the extension; the current name search, match mode,
+and scope stay in place. Enter never changes the filter or opens a file.
