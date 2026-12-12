@@ -210,6 +210,7 @@ pub fn jump_result_fields(browser: &Browser, status: ListingStatus, feedback: &[
 pub fn extension_group_fields(browser: &Browser, status: ListingStatus, index: usize) -> [Field; FIELD_ROWS.len()] {
     let mut rows = [Field::new(); FIELD_ROWS.len()];
     rows[0].push(b"FILE EXTENSION GROUPS");
+    let mut select_hint = b"ENTER SELECT TAB BACK".as_slice();
     if status == ListingStatus::Unavailable {
         rows[1].push(b"LIST UNAVAILABLE");
     } else if let (total, Some(group)) = browser.extension_group(index) {
@@ -220,7 +221,10 @@ pub fn extension_group_fields(browser: &Browser, status: ListingStatus, index: u
         let ext = filename_extension(&group.first);
         rows[2].push(b"EXT ");
         rows[2].push(if ext.is_empty() { b"NONE" } else { ext });
-        rows[3].push(b"FILES IN GROUP ");
+        let in_listing = browser.group_is_in_listing(&group);
+        if !in_listing { select_hint = b"F TO SWITCH TAB BACK"; }
+        let active = in_listing && browser.extension_filter().is_some();
+        rows[3].push(if active { b"ACTIVE FILTER FILES " } else { b"FILES IN GROUP " });
         rows[3].number(group.count);
         rows[4].push(b"FIRST ");
         rows[4].push(group.first.name.as_bytes());
@@ -228,7 +232,7 @@ pub fn extension_group_fields(browser: &Browser, status: ListingStatus, index: u
         rows[1].push(b"NO FILES IN THIS VIEW");
     }
     rows[5].push(b"F ONLY C CLR S SORT");
-    rows[6].push(b"ENTER SELECT TAB BACK");
+    rows[6].push(select_hint);
     rows
 }
 
