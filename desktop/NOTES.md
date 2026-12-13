@@ -57,3 +57,16 @@ bounded storage path. A new note and its initial text are committed in the
 existing VFS create transaction, not a two-step touch-and-replace. Opening is
 read-only, and successful saves use the existing Files refresh. Files remains
 read-only and the compositor has no write authority.
+
+## Open from the desktop
+
+In the default desktop, choose **Apps → Notes** by mouse or keyboard. You can
+also open **Apps → Search**, type `not`, and press **Enter** on the Notes result.
+If Terminal has an active command or draft, choosing Notes restores that work
+rather than replacing it. Close the active editor before trying again. The
+idle Terminal **N** shortcut remains available.
+
+Choose **B → Enter** in Notes to list shared files. Filtering only changes
+the list on screen; a separate **Enter** on a selected result opens it.
+Saving still requires its own confirmation. The Slint About pilot does not
+add a launcher entry.
