@@ -5,6 +5,10 @@ on:
     paths:
       - '.github/workflows/home-canvas-alpha.yml'
       - 'tools/ci/test-desktop-ui-host.sh'
+      - 'desktop/icons/**'
+      - 'tools/generate_desktop_icons.py'
+      - 'tests/test_desktop_icons.py'
+      - 'userland/rust/src/ui/shell/desktop_icon*.rs'
       - 'desktop/HOME_CANVAS_ALPHA.md'
       - 'tools/test_home_canvas_alpha_qemu.py'
       - 'boot/limine-desktop.conf'
@@ -18,6 +22,10 @@ on:
     paths:
       - '.github/workflows/home-canvas-alpha.yml'
       - 'tools/ci/test-desktop-ui-host.sh'
+      - 'desktop/icons/**'
+      - 'tools/generate_desktop_icons.py'
+      - 'tests/test_desktop_icons.py'
+      - 'userland/rust/src/ui/shell/desktop_icon*.rs'
       - 'desktop/HOME_CANVAS_ALPHA.md'
       - 'tools/test_home_canvas_alpha_qemu.py'
       - 'boot/limine-desktop.conf'

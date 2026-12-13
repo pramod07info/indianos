@@ -18,6 +18,10 @@ on:
       - "Makefile"
       - "tools/ci/install-qemu-deps.sh"
       - "tools/ci/test-desktop-ui-host.sh"
+      - "desktop/icons/**"
+      - "tools/generate_desktop_icons.py"
+      - "tests/test_desktop_icons.py"
+      - "userland/rust/src/ui/shell/desktop_icon*.rs"
       - ".github/workflows/m1-reliability-integration.yml"
   push:
     branches: [main]
@@ -36,6 +40,10 @@ on:
       - "Makefile"
       - "tools/ci/install-qemu-deps.sh"
       - "tools/ci/test-desktop-ui-host.sh"
+      - "desktop/icons/**"
+      - "tools/generate_desktop_icons.py"
+      - "tests/test_desktop_icons.py"
+      - "userland/rust/src/ui/shell/desktop_icon*.rs"
       - ".github/workflows/m1-reliability-integration.yml"
   workflow_dispatch:
 
