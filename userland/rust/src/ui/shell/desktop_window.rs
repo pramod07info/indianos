@@ -7,8 +7,12 @@ mod desktop_status_tray;
 use self::desktop_status_tray::{Tray as StatusTray,Snapshot as StatusSnapshot,Action as StatusAction};
 #[path="desktop_window_switcher.rs"]
 mod window_switcher;
+// The optional Slint About pilot shares this source but has a fixed 128-page
+// image-and-stack admission budget. Keep the new decorative layer native-only.
+#[cfg(not(feature="slint-about"))]
 #[path="desktop_icons.rs"]
 mod desktop_icons;
+#[cfg(not(feature="slint-about"))]
 use self::desktop_icons::{self as icons,Icon};
 use self::window_switcher::{Decision as SwitchDecision, Switcher};
 
@@ -1277,6 +1281,7 @@ impl Manager{
    if self.status_tray.is_open(){r.fill(bar_x-4,9,199,32,if aid(aids::TOP_BAR){color(25,36,50)}else{title});}
    r.text(bar_x,18,status.bytes(),top_ink);
    // Keep the new cue inside the status side of the centered resolution label.
+   #[cfg(not(feature="slint-about"))]
    if bar_x-16 >= (i32::from(width)+12*length as i32)/2+4{
     icons::draw(&mut r,bar_x-16,19,Icon::Status,top_ink);
    }
@@ -1313,6 +1318,7 @@ impl Manager{
     let label=if minimized{b"2 RESTORE"}else{label};
     let cue_ink=if focused{white}else{ink};
     r.text(x+9,h-29,label,cue_ink);
+    #[cfg(not(feature="slint-about"))]
     if let Some(ix)=icons::trailing(x+9,label.len(),x+w-6){
      icons::draw(&mut r,ix,h-28,if minimized{Icon::Restore}else{icons::app(slot)},cue_ink);
     }
@@ -1384,6 +1390,7 @@ impl Manager{
     }
     let window_title:&[u8]=if slot==0{b"FILES"}else{b"TERMINAL"};
     // Left gutter; the window title and client surface keep their original origin.
+    #[cfg(not(feature="slint-about"))]
     if !(slot==front&&self.access_tools.window_focus()){
      icons::draw(&mut r,x+5,wy+12,icons::app(slot),window_ink);
     }
@@ -1458,6 +1465,7 @@ impl Manager{
    };
    r.text(36,h-bottom+18,heading,ink);
    // Appearance reserves this band's trailing space for the session-only badge.
+   #[cfg(not(feature="slint-about"))]
    if let Some(ix)=self.appearance_entry_theme.is_none()
      .then(||icons::trailing(36,heading.len(),left+width-14)).flatten(){
     let icon=if self.session.is_some(){Icon::Power}
@@ -1659,8 +1667,10 @@ impl Manager{
      r.text(left+10,h-bottom+if rows>=30{9}else{if rows<=18{1}else if rows==22{4}else{5}},label,label_ink);
     }
     // About footers and the refine grid already reserve their label bands.
+    #[cfg(not(feature="slint-about"))]
     let reserved=(matches!(action,Settings(SettingsPage::Home|SettingsPage::About))&&matches!(self.settings,Some(SettingsPage::About|SettingsPage::AboutScope|SettingsPage::AboutSupport)))
         ||matches!(action,LauncherAction::CommandRefine(_));
+    #[cfg(not(feature="slint-about"))]
     if enabled&&!large&&!reserved&&rows>=22{
      let right=left+width-if indexed.is_some(){68}else{8};
      if let (Some(ix),Some(icon))=(icons::trailing(left+10,label.len(),right),
@@ -1725,6 +1735,7 @@ impl Manager{
     let pins=self.dock_pins;
     let heading:&[u8]=match pins.editor{Some(0)=>b"EDIT LEFT PIN",Some(_)=>b"EDIT RIGHT PIN",None=>b"DOCK PINS"};
     r.text(p.x+9,p.y+6,heading,ink);
+    #[cfg(not(feature="slint-about"))]
     if let Some(ix)=icons::trailing(p.x+9,heading.len(),p.x+p.w-8){
      icons::draw(&mut r,ix,p.y+7,Icon::Pin,ink);
     }
@@ -1769,6 +1780,7 @@ impl Manager{
     r.fill(q.x,q.y,q.w,q.h,if !enabled{shell}else if hover{button}else{title});
     let cue_ink=if hover&&enabled{white}else{ink};
     r.text(q.x+6,q.y+5,label,cue_ink);
+    #[cfg(not(feature="slint-about"))]
     if enabled{
      if let Some(ix)=icons::trailing(q.x+6,label.len(),q.x+q.w-6){
       icons::draw(&mut r,ix,q.y+6,icons::quick(action,self.frame.windows[1].minimized,self.floating.is_some()),cue_ink);

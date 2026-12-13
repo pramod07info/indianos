@@ -4,6 +4,9 @@ These 46 first-party monochrome glyphs cover the app launcher, Settings, the
 window organizer, dock actions and session UI. They are individual SVG assets
 for design handoff and the source of the native icon masks. They are not 46
 separate features. Icons supplement text and never activate an action.
+The optional Slint About pilot retains its text-only shell controls to stay
+within its existing image and stack page budget. The default native desktop
+shows the new icons without using Slint.
 
 - Draw on a 12×12 grid with solid pixels and no color. Use non-overlapping
   integer `rect` runs. No strokes, filters, text, transforms, or runtime SVG.
