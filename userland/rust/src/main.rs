@@ -41,6 +41,9 @@ mod files_browser_runtime;
 #[cfg(feature="desktop-init")]
 #[path = "ui/terminal/terminal_broker.rs"]
 mod terminal_broker;
+#[cfg(feature="desktop-init")]
+#[path="ui/shared/desktop_launch.rs"]
+mod desktop_launch;
 #[cfg(feature="desktop-terminal")]
 #[path = "ui/notes/desktop_notes.rs"]
 mod desktop_notes;
@@ -1642,7 +1645,11 @@ fn desktop_control(request:&[u8])->(u32,u8){
             if committed.checked_add(1)!=Some(sequence){exit(246);}
             suite_send(4,&command[..9+request.len()]);continue;
         }
-        if n!=if cfg!(feature="test-slint-panel-input"){15}else{11}||message[0]!=b'A'||!matches!(message[9],1|2)||message[10]>14||message[10]>=12&&request!=b"Vp"{exit(246);}
+        if n!=if cfg!(feature="test-slint-panel-input"){15}else{11}||message[0]!=b'A'||!matches!(message[9],1|2){exit(246);}
+        let result=message[10];
+        if result==desktop_launch::OPEN_NOTES{
+            if message[9]!=2||!desktop_launch::notes_input(request){exit(246);}
+        }else if result>14||result>=12&&request!=b"Vp"{exit(246);}
         let acknowledged=u64::from_le_bytes(message[1..9].try_into().unwrap());
         if acknowledged==sequence{
             #[cfg(feature="test-slint-panel-input")]
@@ -1985,7 +1992,7 @@ fn desktop_compositor()->!{
             if !ready{if call(38,2,epoch)!=0{exit(251);}ready=true;}
         }
         let mut ack=[0u8;if cfg!(feature="test-slint-panel-input"){15}else{11}];ack[0]=b'A';ack[1..9].copy_from_slice(&next.to_le_bytes());ack[9]=manager.front();
-        ack[10]=manager.launcher_mode();
+        ack[10]=manager.acknowledgement_mode();
         #[cfg(feature="test-slint-panel-input")]
         {
             ack[11..15].fill(255);
@@ -1998,6 +2005,20 @@ fn desktop_compositor()->!{
         }
         suite_send(1,&ack);
     }
+}
+
+#[cfg(feature="desktop-init")]
+fn desktop_open_notes(prior_mode:u8,request:&[u8],terminal_edit:&mut bool){
+    if !desktop_launch::notes_activation(prior_mode,request){exit(246);}
+    if *terminal_edit{
+        write(b"desktop Notes launcher kept active Terminal work");
+        return;
+    }
+    // This opens the form using the existing begin exchange. The launcher
+    // gesture is not delivered as an editor Enter or a filesystem command.
+    *terminal_edit=terminal_exchange(b'n',true);
+    if !*terminal_edit||desktop_present(2)!=0{exit(216);}
+    write(b"desktop Notes opened from launcher");
 }
 
 // R031.1: automatic boot-to-desktop QEMU session, real ring-3 PID1
@@ -2117,8 +2138,14 @@ fn r031_shell()->!{
             let previous=front;
             // Track the compositor's committed state, including mouse-driven
             // launcher dismissal. A local keyboard-only toggle goes stale.
-            (front,launcher_mode)=desktop_control(&[b'M',pointer as u8,(pointer>>8) as u8,
-                (pointer>>16) as u8,(pointer>>24) as u8,(pointer>>32) as u8]);
+            let prior_mode=launcher_mode;
+            let request=[b'M',pointer as u8,(pointer>>8) as u8,
+                (pointer>>16) as u8,(pointer>>24) as u8,(pointer>>32) as u8];
+            (front,launcher_mode)=desktop_control(&request);
+            if launcher_mode==desktop_launch::OPEN_NOTES{
+                launcher_mode=0;
+                desktop_open_notes(prior_mode,&request,&mut terminal_edit);
+            }
             launcher=launcher_mode!=0;
             if (5..=11).contains(&launcher_mode){session_input_guard=true;}
             #[cfg(feature="test-slint-panel-input")]
@@ -2261,7 +2288,13 @@ fn r031_shell()->!{
         }
         #[cfg(feature="desktop-init")]
         if launcher&&matches!(byte[0],b'\t'|b'\n'|0x0e|0x10){
-            (front,launcher_mode)=desktop_control(&[b'K',byte[0]]);
+            let prior_mode=launcher_mode;
+            let request=[b'K',byte[0]];
+            (front,launcher_mode)=desktop_control(&request);
+            if launcher_mode==desktop_launch::OPEN_NOTES{
+                launcher_mode=0;
+                desktop_open_notes(prior_mode,&request,&mut terminal_edit);
+            }
             launcher=launcher_mode!=0;
             write(if byte[0]==b'\n'{b"desktop Apps keyboard selection acknowledged"}
                   else{b"desktop Apps keyboard focus advanced"});

@@ -376,7 +376,7 @@ fn launcher_keyboard_focus_wraps_and_uses_the_existing_actions(){
  m.control(b"Km").unwrap();
  m.control(b"Ka").unwrap();
  assert_eq!(m.control(b"K\n"),Some(1));
- for (x,y) in [(40,423),(40,459),(40,496),(40,423)]{
+ for (x,y) in [(40,423),(40,459),(40,496),(203,496),(40,423)]{
   assert_eq!(m.control(b"K\t"),Some(1));
   assert!(has_focus(&m,&mut row,x,y));
  }
@@ -431,6 +431,8 @@ fn launcher_arrows_move_in_both_directions_and_wrap(){
  };
  assert_eq!(m.control(&[b'K',0x10]),None);
  m.control(b"Ka").unwrap();
+ m.control(&[b'K',0x10]).unwrap();
+ assert!(focused(&m,&mut row,203,496)); // Notes, last Apps row
  m.control(&[b'K',0x10]).unwrap();
  assert!(focused(&m,&mut row,40,496));
  m.control(b"K\n").unwrap(); // Appearance
@@ -1146,4 +1148,46 @@ fn about_footers_draw_clean_back_labels_at_both_alpha_viewports() {
         m.control(b"K\n").unwrap();
         about_text(&m, height, 63, 42, b"BACK TO ABOUT           ");
     }
+}
+
+#[test]
+fn notes_launch_is_a_one_control_intent_from_apps_or_search() {
+    let mut m=Manager::new(&initial()).unwrap();
+    m.control(b"Ka").unwrap();
+    assert_eq!(m.acknowledgement_mode(), 1);
+    m.control(&[b'K',0x10]).unwrap();
+    assert_eq!(m.acknowledgement_mode(), 1, "focus alone cannot launch Notes");
+    assert_eq!(m.control(b"K\n"), Some(2));
+    assert_eq!(m.launcher_mode(), 0);
+    assert_eq!(m.acknowledgement_mode(), 15);
+    let replacement=Manager::new(&m.wire()).unwrap();
+    assert_eq!(replacement.acknowledgement_mode(), 0, "startup cannot replay the launch");
+    m.control(b"P\x02").unwrap();
+    assert_eq!(m.acknowledgement_mode(), 0);
+
+    m.control(b"Ka").unwrap();
+    m.control(b"Ks").unwrap();
+    for &letter in b"not" {
+        m.control(&[b'Q',letter]).unwrap();
+        assert_eq!(m.acknowledgement_mode(), 2, "search typing does not open Notes");
+    }
+    assert_eq!(m.control(b"K\n"), Some(2));
+    assert_eq!(m.acknowledgement_mode(), 15);
+}
+
+#[test]
+fn notes_click_restores_terminal_once_even_when_the_button_is_held() {
+    let mut m=Manager::new(&initial()).unwrap();
+    m.control(b"K2").unwrap();
+    m.control(b"Km").unwrap();
+    m.control(b"Ka").unwrap();
+    m.control(&pointer(235,510,false)).unwrap();
+    assert_eq!(m.acknowledgement_mode(),1);
+    m.control(&pointer(235,510,true)).unwrap();
+    assert_eq!(m.acknowledgement_mode(),15);
+    assert_eq!(m.wire()[40],1, "Terminal is no longer minimized");
+    m.control(&pointer(235,510,true)).unwrap();
+    assert_eq!(m.acknowledgement_mode(),0, "holding the button does not relaunch");
+    m.control(&pointer(235,510,false)).unwrap();
+    assert_eq!(m.acknowledgement_mode(),0);
 }

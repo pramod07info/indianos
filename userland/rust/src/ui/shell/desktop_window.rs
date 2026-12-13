@@ -1,6 +1,8 @@
 //! Window policy owned by the isolated ring-3 compositor, never by an app.
 #[path="../../../../../rust/kernel_core/src/gui_protocol.rs"]
 mod wire;
+#[path="../shared/desktop_launch.rs"]
+mod desktop_launch;
 use wire::{DesktopFrame,WindowFrame};
 #[path="desktop_status_tray.rs"]
 mod desktop_status_tray;
@@ -242,7 +244,10 @@ impl ShellTheme {
 
 
 #[derive(Clone,Copy)]
-enum LauncherAction{Focus(u8),Appearance,Theme(ShellTheme),Back,Revert,Reset,SearchBack,SearchClear,Settings(SettingsPage),DisplayTool(display_tools::Action),SettingsBack,SettingsClose,
+enum LauncherAction{Focus(u8),
+ #[cfg(not(feature="slint-about"))]
+ Notes,
+ Appearance,Theme(ShellTheme),Back,Revert,Reset,SearchBack,SearchClear,Settings(SettingsPage),DisplayTool(display_tools::Action),SettingsBack,SettingsClose,
  Setting(u8),ResetAccess,WindowLayout,CenterWindow,ShowTerminal,Help(help::Action),
  CommandSlot(usize),CommandPage(bool), CommandRefine(CommandRefine),Studio(StudioAction),OpenOrganizer,OrganizerAction(Organize),Session(SessionAction)}
 use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert,Reset,SearchBack,SearchClear};
@@ -309,10 +314,12 @@ const ORGANIZER_MEMORY:[LauncherChoice;6]=[
  ((224,233,180,32),OrganizerAction(Organize::Redo),b"REDO MOVE",b""),
  ((416,233,196,32),OrganizerAction(Organize::Return),b"BACK",b""),
 ];
-const APPS_VIEW: [LauncherChoice;3] = [
+const APPS_VIEW: &[LauncherChoice] = &[
  ((32, 177, 316, 32), Focus(1), b"1  FILE MANAGER", b""),
  ((32, 141, 316, 32), Focus(2), b"2  TERMINAL", b""),
- ((32, 104, 316, 32), Appearance, b"APPEARANCE", b""),
+ ((32, 104, if cfg!(feature="slint-about"){316}else{153}, 32), Appearance, b"APPEARANCE", b""),
+ #[cfg(not(feature="slint-about"))]
+ ((195, 104, 153, 32), LauncherAction::Notes, b"NOTES", b""),
 ];
 const APPEARANCE_VIEW: [LauncherChoice;10] = [
  ((32, 251, 100, 32), Back, b"BACK", b""),
@@ -369,11 +376,13 @@ const SETTINGS_DISPLAY: [LauncherChoice;7] = [
  ((32,104,209,32),SettingsBack,b"BACK TO SETTINGS",b""),
  display_tools::DISPLAY_ENTRY,
 ];
- const SEARCH_VIEW: [LauncherChoice;4] = [
+const SEARCH_VIEW: &[LauncherChoice] = &[
  ((32, 214, 153, 32), SearchBack, b"BACK", b""),
  ((195, 214, 153, 32), SearchClear, b"CLEAR", b""),
  ((32, 141, 316, 32), Focus(1), b"FILE MANAGER", b""),
  ((32, 104, 316, 32), Focus(2), b"TERMINAL", b""),
+ #[cfg(not(feature="slint-about"))]
+ ((32, 69, 316, 24), LauncherAction::Notes, b"NOTES", b""),
 ];
 
 const COMMAND_VIEW:[LauncherChoice;17]=[
@@ -414,6 +423,9 @@ impl AppSearch{
  fn query(&self)->&[u8]{&self.bytes[..self.len]}
  fn matches(&self,title:&[u8])->bool{
   self.len==0||title.windows(self.len).any(|part|part==self.query())
+ }
+ fn shows_notes(&self)->bool{
+  !cfg!(feature="slint-about")&&self.matches(b"NOTES")
  }
  fn shows(&self,app:u8)->bool{
   match app{1=>self.matches(b"FILE MANAGER")||self.matches(b"FILES"),
@@ -458,7 +470,10 @@ fn dock_action(x: u16, y: u16, height: u16) -> Option<DockAction> {
   .map(|slot| DockAction::Focus(slot as u8 + 1))
 }
 #[derive(Clone)]
-pub struct Manager{display_tools:display_tools::State,dock_quick:Option<dock_quick::Menu>,dock_pins:dock_quick::Pins,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,help_course:help::Course,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>,switcher:Option<Switcher>}
+pub struct Manager{
+ #[cfg(not(feature="slint-about"))]
+ open_notes:bool,
+ display_tools:display_tools::State,dock_quick:Option<dock_quick::Menu>,dock_pins:dock_quick::Pins,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,help_course:help::Course,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>,switcher:Option<Switcher>}
 impl Manager{
  pub fn new(bytes:&[u8;64])->Option<Self>{
   let frame=DesktopFrame::parse(bytes)?;
@@ -474,7 +489,10 @@ impl Manager{
     for w in &mut tile{w.y=(w.y+10).min(frame.height-42-w.height);}
     LayoutSnapshot{windows:tile,front:frame.front}
    });
-  Some(Self{display_tools:display_tools::State::default(),dock_quick:None,dock_pins:dock_quick::Pins::new(),frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
+  Some(Self{
+ #[cfg(not(feature="slint-about"))]
+ open_notes:false,
+ display_tools:display_tools::State::default(),dock_quick:None,dock_pins:dock_quick::Pins::new(),frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
    appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,help_course:help::Course::new(),access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default(),status_tray:StatusTray::default(),session:None,switcher:None})
  }
  pub fn dimensions(&self)->(u16,u16){(self.frame.width,self.frame.height)}
@@ -503,6 +521,11 @@ impl Manager{
   else if let Some(session)=self.session{session.mode()}
   else if self.settings.is_some()||self.dock_quick.is_some()||self.organizer.page.is_some()||self.status_tray.is_open()||self.switcher.is_some(){4}
   else if self.appearance_entry_theme.is_some(){3}else{1}
+ }
+ pub fn acknowledgement_mode(&self)->u8{
+  #[cfg(not(feature="slint-about"))]
+  if self.open_notes{return desktop_launch::OPEN_NOTES;}
+  self.launcher_mode()
  }
  pub fn client_origin(&self, slot: usize) -> Option<(u16, u16)> {
   let window = self.frame.windows.get(slot)?;
@@ -697,7 +720,7 @@ impl Manager{
    OrganizerPage::Alignment=>&ORGANIZER_ALIGNMENT,
   };}
   if self.command_palette().is_some(){&COMMAND_VIEW}
-  else if self.app_search.is_some(){&SEARCH_VIEW}
+  else if self.app_search.is_some(){SEARCH_VIEW}
   else if let Some(studio)=self.studio{studio.choices()}
   else if self.appearance_entry_theme.is_some(){&APPEARANCE_VIEW}
   else{match self.settings{
@@ -712,12 +735,14 @@ impl Manager{
    Some(SettingsPage::AboutScope)=>about::SCOPE,
    Some(SettingsPage::AboutSupport)=>about::SUPPORT,
    Some(SettingsPage::Guide(page))=>help::choices(page),
-   None=>&APPS_VIEW,
+   None=>APPS_VIEW,
   }}
  }
  fn launcher_choice_visible(&self,action:LauncherAction)->bool{
   match (&self.app_search,action){
    (Some(search),Focus(app))=>search.shows(app),
+   #[cfg(not(feature="slint-about"))]
+   (Some(search),LauncherAction::Notes)=>search.shows_notes(),
    (_,LauncherAction::CommandSlot(slot))=>self.command_palette().and_then(|p|p.item(slot)).is_some(),
    (_,OrganizerAction(Organize::Return)) if self.organizer.page==Some(OrganizerPage::Home)=>self.organizer.from_settings,
    _=>true,
@@ -758,8 +783,10 @@ impl Manager{
    return;
   }
   if search.query()==b"COMMANDS"{self.open_command_palette(true);return;}
-  let (files,terminal)=(search.shows(1),search.shows(2));
-  if files!=terminal{self.activate_launcher_choice(if files{2}else{3});}
+  let results=[search.shows(1),search.shows(2),search.shows_notes()];
+  if results.iter().filter(|&&matches|matches).count()==1{
+   if let Some(index)=results.iter().position(|&matches|matches){self.activate_launcher_choice(index+2);}
+  }
  }
  fn activate_launcher_choice(&mut self,choice:usize){
   let Some(&(_,action,_,_))=self.launcher_choices().get(choice)else{return;};
@@ -769,6 +796,13 @@ impl Manager{
     self.frame.windows[usize::from(front-1)].minimized=false;
     self.frame.front=front;
     self.set_launcher(false);
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::Notes=>{
+    self.frame.windows[1].minimized=false;
+    self.frame.front=2;
+    self.set_launcher(false);
+    self.open_notes=true;
    },
    Appearance=>{self.appearance_entry_theme=Some(self.theme);self.launcher_focus=None;},
    LauncherAction::Studio(StudioAction::Open)=>{
@@ -1032,6 +1066,8 @@ impl Manager{
  }
  pub fn control(&mut self,request:&[u8])->Option<u8>{
   let mut next=self.clone();
+  #[cfg(not(feature="slint-about"))]
+  {next.open_notes=false;}
   match request{
    [b'P',front @ (1|2)]=>{
     if next.switcher.is_some(){next.set_launcher(false);}
@@ -1217,6 +1253,9 @@ impl Manager{
   if request[0]!=b'M'{next.drag=None;}
   // Preserve a valid full state even when dimensions/flags evolve later.
   DesktopFrame::parse(&next.wire())?;
+  // A launcher route may not create a persistent mode or survive another control.
+  #[cfg(not(feature="slint-about"))]
+  if next.open_notes&&!desktop_launch::notes_activation(self.launcher_mode(),request){return None;}
   let front=next.front();*self=next;Some(front)
  }
 }
@@ -1549,7 +1588,7 @@ impl Manager{
      r.fill(32,h-177,316,32,title);
      r.text(42,h-168,if search.len==0{b"TYPE TO FILTER"}else{search.query()},ink);
      if search.query()==b"COMMANDS"{r.text(42,h-132,b"ENTER TO OPEN",ink);}
-     else if !search.shows(1)&&!search.shows(2){r.text(42,h-132,b"NO MATCH",ink);}
+     else if !search.shows(1)&&!search.shows(2)&&!search.shows_notes(){r.text(42,h-132,b"NO MATCH",ink);}
     }
    }
    if self.appearance_entry_theme.is_none(){
@@ -1721,6 +1760,7 @@ impl Manager{
    }else if let Some(palette)=self.command_palette(){
     r.text(42,h-62,&palette.page_status(),ink);
    }else if !access_page&&self.appearance_entry_theme.is_none()
+      &&!self.app_search.as_ref().is_some_and(AppSearch::shows_notes)
       &&!matches!(self.settings,Some(SettingsPage::Guide(help::Page::Course)
          |SettingsPage::About|SettingsPage::AboutScope|SettingsPage::AboutSupport)){
     // About pages use this band for their keyboard-focusable Back row.
