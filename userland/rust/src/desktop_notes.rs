@@ -3,11 +3,14 @@
 use crate::terminal_fs::{Command, Name, MAX_DATA};
 #[path = "notes_workbench.rs"]
 mod workbench;
+#[path = "notes_catalog.rs"]
+mod catalog;
+use catalog::{Catalog, Query};
 use workbench::{Result as BenchResult, Workbench};
 
 const NAME_LIMIT: usize = 13; // HierVfs caps /shared/<name> at 21 bytes.
 const EDIT_HINT: &[u8] = b"ENTER SAVE UP COPY";
-const MENU_HINT: &[u8] = b"N NEW O OPEN R RECENT";
+const MENU_HINT: &[u8] = b"N NEW O OPEN B BROWSE";
 const RECENT_HINT: &[u8] = b"ENTER OPENS C CLEARS";
 const RECENT_LIMIT: usize = 4;
 
@@ -64,7 +67,7 @@ fn edit_name(buf: &mut [u8; NAME_LIMIT], len: &mut usize, key: u8) -> Result<(),
 }
 
 const HELP: &[(&[u8], &[u8], &[u8])] = &[
-    (b"NOTES HELP 1 OF 3", b"N NEW NOTE", b"O OPEN BY NAME"),
+    (b"NOTES HELP 1 OF 3", b"N NEW B BROWSE", b"O OPEN BY NAME"),
     (b"NOTES HELP 2 OF 3", b"ENTER SAVES CHANGES", b"UP COPIES OPEN NOTE"),
     (b"NOTES HELP 3 OF 3", b"DOWN REVIEWS CHANGES", b"TAB ASKS TO DISCARD"),
 ];
@@ -74,6 +77,7 @@ pub enum Action {
     Paint,
     Close,
     Submit(Command),
+    ListShared,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -90,6 +94,11 @@ enum Page {
     Recent,
     RecentWait,
     ClearRecents,
+    CatalogPrompt { refresh: bool },
+    CatalogWait,
+    Catalog,
+    CatalogFind,
+    CatalogOpen,
     Workbench { new: bool },
     Saved,
     InputLost,
@@ -119,6 +128,9 @@ pub struct Notes {
     recent: Recents,
     recent_index: usize,
     bench: Workbench,
+    catalog: Catalog,
+    catalog_query: Option<Query>,
+    catalog_ready: bool,
 }
 
 impl Notes {
@@ -130,7 +142,8 @@ impl Notes {
                body: [0; MAX_DATA], body_len: 0, original: [0; MAX_DATA], original_len: 0,
                status: MENU_HINT, blocked: false, previous_status: b"",
                copy: [0; NAME_LIMIT], copy_len: 0, copy_blocked: false, show_saved: true,
-               recent, recent_index: 0, bench: Workbench::empty() }
+               recent, recent_index: 0, bench: Workbench::empty(), catalog: Catalog::new(),
+               catalog_query: None, catalog_ready: false }
     }
 
     pub fn recents(&self) -> Recents { self.recent }
@@ -153,6 +166,11 @@ impl Notes {
             Page::Recent | Page::RecentWait => (b"RECENT NOTES", self.recent.at(self.recent_index)
                 .map_or(b"NO RECENT NOTES", Name::as_bytes)),
             Page::ClearRecents => (b"CLEAR RECENT NOTES", b"Y CLEARS HISTORY"),
+            Page::CatalogPrompt { .. } | Page::CatalogWait => (b"BROWSE SHARED FILES", b"NAMES ONLY"),
+            Page::Catalog | Page::CatalogOpen => (b"FIND SHARED NOTES", self.catalog.selected()
+                .map_or(if self.catalog_ready { b"NO MATCHING FILES" } else { b"LIST UNAVAILABLE" }, Name::as_bytes)),
+            Page::CatalogFind => (b"FILTER NOTE NAMES", self.catalog_query.as_ref()
+                .map_or(b"", Query::bytes)),
             Page::Saved => (b"NOTE SAVED", &self.body[..self.body_len]),
             Page::InputLost => (b"NOTES PAUSED", b"DRAFT DISCARDED"),
             Page::Workbench { .. } => return self.bench.fields(),
@@ -166,7 +184,10 @@ impl Notes {
             Page::Help(index) => HELP[index].2,
             Page::Recent | Page::RecentWait => b"UP DOWN D FORGET",
             Page::ClearRecents => b"FILES ARE NOT DELETED",
-            Page::Menu => b"SESSION HISTORY ONLY",
+            Page::Catalog => b"UP DOWN F FILTER",
+            Page::CatalogFind => b"TAB KEEPS OLD FILTER",
+            Page::CatalogPrompt { .. } => b"TAB BACK",
+            Page::Menu => b"R RECENT NOTES",
             _ => b"TAB CLOSES NOTES",
         };
         [heading, field, target, self.status]
@@ -272,6 +293,68 @@ impl Notes {
         Action::Paint
     }
 
+    fn catalog_hint(&mut self) {
+        self.status = if self.catalog_ready { b"ENTER OPEN R REFRESH" } else { b"R RETRY TAB BACK" };
+    }
+
+    fn catalog_key(&mut self, key: u8, enter: bool) -> Action {
+        match self.page {
+            Page::CatalogPrompt { .. } if enter => {
+                self.page = Page::CatalogWait;
+                self.status = b"LOADING SHARED FILES";
+                return Action::ListShared;
+            }
+            Page::CatalogPrompt { refresh } if key == b'\t' => {
+                if refresh { self.page = Page::Catalog; self.catalog_hint(); }
+                else { self.page = Page::Menu; self.status = MENU_HINT; }
+            }
+            Page::CatalogFind if enter => {
+                if let Some(query) = self.catalog_query.take() { self.catalog.apply(query); }
+                self.page = Page::Catalog;
+                self.catalog_hint();
+            }
+            Page::CatalogFind if key == b'\t' => {
+                self.catalog_query = None;
+                self.page = Page::Catalog;
+                self.catalog_hint();
+            }
+            Page::CatalogFind => {
+                if let Some(query) = &mut self.catalog_query {
+                    self.status = query.edit(key).err().unwrap_or(b"ENTER APPLIES SEARCH");
+                }
+            }
+            Page::Catalog if key == b'\t' => {
+                self.page = Page::Menu;
+                self.status = MENU_HINT;
+            }
+            Page::Catalog if key.eq_ignore_ascii_case(&b'r') => {
+                self.page = Page::CatalogPrompt { refresh: true };
+                self.status = b"ENTER TO REFRESH";
+            }
+            Page::Catalog if self.catalog_ready && key.eq_ignore_ascii_case(&b'f') => {
+                self.catalog_query = Some(self.catalog.query());
+                self.page = Page::CatalogFind;
+                self.status = b"ENTER APPLIES SEARCH";
+            }
+            Page::Catalog if self.catalog_ready && matches!(key, 0x10 | 0x0e) => {
+                self.catalog.step(key == 0x0e);
+                self.catalog_hint();
+            }
+            Page::Catalog if enter => {
+                if let Some(name) = self.catalog.selected().copied() {
+                    self.name_len = name.as_bytes().len();
+                    self.name.fill(0);
+                    self.name[..self.name_len].copy_from_slice(name.as_bytes());
+                    self.page = Page::CatalogOpen;
+                    self.status = b"OPENING SELECTED FILE";
+                    return Action::Submit(Command::Read(name));
+                }
+            }
+            _ => {}
+        }
+        Action::Paint
+    }
+
     fn open_bench(&mut self, new: bool) -> Action {
         self.bench.start(&self.body[..self.body_len]);
         self.page = Page::Workbench { new };
@@ -304,6 +387,8 @@ impl Notes {
             return Action::Paint;
         }
         match self.page {
+            Page::CatalogPrompt { .. } | Page::CatalogWait | Page::Catalog | Page::CatalogFind |
+                Page::CatalogOpen => return self.catalog_key(key, enter),
             Page::Recent => return self.recent_key(key, enter),
             Page::RecentWait => return Action::Paint,
             Page::ClearRecents => {
@@ -391,6 +476,13 @@ impl Notes {
             return Action::Paint;
         }
         match self.page {
+            Page::Menu if matches!(key, b'b' | b'B') => {
+                self.forget();
+                self.catalog = Catalog::new();
+                self.catalog_ready = false;
+                self.page = Page::CatalogPrompt { refresh: false };
+                self.status = b"ENTER TO LIST FILES";
+            }
             Page::Menu if matches!(key, b'r' | b'R') => {
                 self.page = Page::Recent;
                 self.recent_index = 0;
@@ -496,6 +588,19 @@ impl Notes {
 
     /// Called only on a validated reply from PID1. Never retries an operation.
     pub fn reply(&mut self, reply: &[u8]) {
+        if self.page == Page::CatalogWait {
+            self.catalog_ready = self.catalog.refresh(reply);
+            self.page = Page::Catalog;
+            self.catalog_hint();
+            return;
+        }
+        if self.page == Page::CatalogOpen {
+            if !self.opened(reply) {
+                self.page = Page::Catalog;
+                self.status = b"CANNOT OPEN R REFRESH";
+            }
+            return;
+        }
         if self.page == Page::RecentWait {
             if !self.opened(reply) {
                 self.page = Page::Recent;

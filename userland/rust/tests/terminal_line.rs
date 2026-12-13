@@ -782,7 +782,7 @@ fn discard_stays_in_the_edit_session_until_a_physical_tab_closes_it() {
         let (reply, expected): (&[u8], _) = match action {
             NotesAction::Paint => (b"A", Decision::Complete(true)),
             NotesAction::Close => (b"C", Decision::Complete(false)),
-            NotesAction::Submit(_) => panic!("discard cannot dispatch storage"),
+            NotesAction::Submit(_) | NotesAction::ListShared => panic!("discard cannot dispatch storage"),
         };
         assert_eq!(Exchange::new(key, false).observe(reply), Ok(expected));
     }
@@ -985,4 +985,84 @@ fn terminal_locate_reports_literal_overlaps_with_one_based_positions(){
  assert_eq!(e.feed(0),Action::Invalid);
  assert_eq!(desk_enter(&mut e,b"locate a=banana"),Action::Invalid);
  response(&mut e,b"locate a=banana",b"FIRST 2 HITS 3");
+}
+
+#[test]
+fn notes_browse_requires_separate_enter_for_list_and_open() {
+    use desktop_notes::{Action as N, Notes};
+    use notes_input_broker::{Decision, Exchange};
+    let mut form = Notes::new();
+    assert_eq!(form.key(b'b'), N::Paint);
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    assert_eq!(Exchange::new(b'b', false).observe(b"J"), Ok(Decision::Denied));
+    let mut open = Exchange::new(b'\n', false);
+    assert_eq!(open.observe(b"J"), Ok(Decision::Dispatch));
+    assert_eq!(open.observe(b"J"), Err(()));
+    form.reply(b"Jf:ZETA\nd:folder\nf:alpha.TXT\nf:beta\n");
+    assert_eq!(form.fields()[1], b"alpha.TXT");
+    form.key(0x0e);
+    assert_eq!(form.fields()[1], b"beta");
+    form.key(b'f');
+    form.key(b'T');
+    form.key(b'X');
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.fields()[1], b"alpha.TXT");
+    assert_eq!(form.key(b'\n'), N::Submit(terminal_fs::Command::Read(
+        terminal_fs::Name::parse(b"alpha.TXT").unwrap())));
+    form.reply(b"Dhello");
+    assert_eq!(form.fields()[1], b"hello");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.fields()[3], b"NO CHANGES TO SAVE");
+}
+
+#[test]
+fn notes_catalog_refresh_rejects_incomplete_duplicate_and_stale_entries() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    form.key(b'b');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:abc\nf:xyz\n");
+    form.key(b'f');
+    form.key(b'x');
+    form.key(b'\n');
+    assert_eq!(form.fields()[1], b"xyz");
+    form.key(b'f');
+    form.key(b'y');
+    form.key(b'\t');
+    assert_eq!(form.fields()[1], b"xyz");
+    assert_eq!(form.key(b'r'), N::Paint);
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:xyz\nf:xyz\n");
+    assert_eq!(form.fields()[1], b"LIST UNAVAILABLE");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    form.key(b'r');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:xyz");
+    assert_eq!(form.fields()[1], b"LIST UNAVAILABLE");
+    form.key(b'r');
+    form.key(b'\n');
+    form.reply(b"Jf:abc\nf:xyz\n");
+    assert_eq!(form.fields()[1], b"xyz");
+}
+
+#[test]
+fn notes_catalog_open_failure_keeps_results_and_no_match_cannot_read() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    form.key(b'b');
+    form.key(b'\n');
+    form.reply(b"Jf:readme\nd:a.txt\nf:12345678901234\n");
+    assert_eq!(form.fields()[1], b"readme");
+    form.key(0x0e);
+    assert_eq!(form.fields()[1], b"readme");
+    assert!(matches!(form.key(b'\n'), N::Submit(terminal_fs::Command::Read(_))));
+    form.reply(b"E");
+    assert_eq!(form.fields()[1], b"readme");
+    form.key(b'f');
+    form.key(b'z');
+    form.key(b'\n');
+    assert_eq!(form.fields()[1], b"NO MATCHING FILES");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    form.key(b'\t');
+    assert_eq!(form.fields()[0], b"HOME CANVAS NOTES");
 }

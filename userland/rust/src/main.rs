@@ -1234,7 +1234,9 @@ fn desktop_named_command(command:terminal_fs::Command){
 fn terminal_exchange(byte:u8,begin:bool)->bool{
     #[cfg(feature="desktop-init")]
     let mut exchange=terminal_broker::Exchange::new(byte,begin);
-    if begin{suite_send(3,b"B");}else{suite_send(3,&[b'K',byte]);}
+    if begin{
+        suite_send(3,if cfg!(feature="desktop-init")&&byte==b'n'{b"N"}else{b"B"});
+    }else{suite_send(3,&[b'K',byte]);}
     let mut response=[0u8;72];
     loop{
         let len=terminal_receive(3,&mut response);
@@ -1269,6 +1271,20 @@ fn terminal_exchange(byte:u8,begin:bool)->bool{
                     reply[1..1+size].copy_from_slice(&text[..size]);
                     suite_send(3,&reply[..1+size]);
                     write(b"R055 PID1 listed persistent shared directory through bounded broker");
+                }else{suite_send(3,b"E");}
+            },
+            #[cfg(feature="desktop-init")]
+            message if message==terminal_fs::shared_listing::CATALOG_REQUEST=>{
+                use terminal_fs::shared_listing::{self, CATALOG_LIMIT, CATALOG_REPLY};
+                // The existing Enter transaction grants one request, with no
+                // caller-selected path and no filesystem mutation.
+                let mut data=[0u8;256];
+                let n=vfs_call(8,b"/shared",b"",&mut data,0);
+                if n<=CATALOG_LIMIT as u64&&shared_listing::parse(&data[..n as usize]).is_ok(){
+                    let mut reply=[0u8;64];reply[0]=CATALOG_REPLY;
+                    reply[1..1+n as usize].copy_from_slice(&data[..n as usize]);
+                    suite_send(3,&reply[..1+n as usize]);
+                    write(b"desktop Notes received complete shared names");
                 }else{suite_send(3,b"E");}
             },
             b"S"=>{
@@ -1372,7 +1388,8 @@ fn terminal_service(){
             b"EXIT"=>break,
             #[cfg(all(feature="desktop-terminal",feature="test-g6-two-writers"))]
             b"DUAL"=>desktop_lock_probe::verify_independent_writers(false),
-            b"B"=>{
+            begin @ (b"B"|b"N")=>{
+                let open_notes=begin==b"N";
                 #[cfg(feature="desktop-terminal")]
                 if !admission_probed{
                     // Authenticated PID3 still has no submitted command on B.
@@ -1384,7 +1401,16 @@ fn terminal_service(){
                     write(b"desktop Terminal unsolicited filesystem mutation denied");
                     admission_probed=true;
                 }
-                line.clear();editing=true;terminal_field(b"> ");suite_send(1,b"A");
+                line.clear();editing=true;
+                #[cfg(feature="desktop-terminal")]
+                if open_notes{
+                    notes=Some(desktop_notes::Notes::with_recents(recent_notes));
+                    paint_notes(notes.as_ref(),&mut notes_registered);
+                    suite_send(1,b"A");
+                    continue;
+                }
+                let _=open_notes;
+                terminal_field(b"> ");suite_send(1,b"A");
             },
             message if message.len()==2&&message[0]==b'K'&&editing=>{
                 #[cfg(feature="desktop-terminal")]
@@ -1394,13 +1420,18 @@ fn terminal_service(){
                             recent_notes=form.recents();
                             notes=None;editing=false;
                             paint_notes(None,&mut notes_registered);
-                            terminal_field(b"TERMINAL READY");suite_send(1,b"C");
+                            terminal_field(if cfg!(feature="desktop-terminal"){b"TERMINAL READY N NOTES"}else{b"TERMINAL READY"});suite_send(1,b"C");
                             continue;
                         },
                         desktop_notes::Action::Submit(command)=>{
                             let mut request=[0u8;64];
                             let Some(n)=terminal_fs::encode(command,&mut request)else{exit(220);};
                             suite_send(1,&request[..n]);
+                            let len=terminal_receive(1,&mut response);
+                            form.reply(&response[8..8+len]);
+                        },
+                        desktop_notes::Action::ListShared=>{
+                            suite_send(1,terminal_fs::shared_listing::CATALOG_REQUEST);
                             let len=terminal_receive(1,&mut response);
                             form.reply(&response[8..8+len]);
                         },
@@ -1422,7 +1453,7 @@ fn terminal_service(){
                         terminal_field(&display[..n]);suite_send(1,b"A");
                     },
                     Action::Leave=>{
-                        editing=false;terminal_field(b"TERMINAL READY");suite_send(1,b"C");
+                        editing=false;terminal_field(if cfg!(feature="desktop-terminal"){b"TERMINAL READY N NOTES"}else{b"TERMINAL READY"});suite_send(1,b"C");
                     },
                     Action::Local(reply)=>{
                         terminal_field(reply.bytes());suite_send(1,b"A");
@@ -2308,6 +2339,7 @@ fn r031_shell()->!{
         }
         #[cfg(any(feature="r031-files-shell",feature="desktop-init"))]
         if !session_power_confirmed&&(if cfg!(feature="desktop-init"){
+            (!launcher && front==2 && !terminal_edit && byte[0]==b'n') ||
             terminal_line::accepts_input(front,terminal_edit,byte[0])
         }else{terminal_edit || (front==2&&byte[0]==b'\n')}){
             let begin=!terminal_edit;
