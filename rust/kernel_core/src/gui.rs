@@ -12,7 +12,7 @@ use crate::{boot,console,input,ps2_mouse::{Mouse,Packet}};
 #[path="app_pixels.rs"]
 mod app_pixels;
 #[cfg(all(test,feature="normal-desktop"))]
-#[path="../../../userland/rust/src/desktop_pixels.rs"]
+#[path="../../../userland/rust/src/ui/shared/desktop_pixels.rs"]
 mod test_client_pixels;
 #[cfg(feature="normal-desktop")]
 pub(crate) const PIXEL_SURFACE_PAGES:u64=app_pixels::PAYLOAD_PAGES;

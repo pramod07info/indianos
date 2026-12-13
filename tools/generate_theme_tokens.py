@@ -170,7 +170,7 @@ def contrast_report(themes: dict[str, dict[str, str]]) -> str:
 
 def outputs(palettes: dict[str, dict[str, str]]) -> dict[str, str]:
     return {
-        "userland/rust/src/desktop_theme_tokens.rs": native(palettes),
+        "userland/rust/src/ui/shell/desktop_theme_tokens.rs": native(palettes),
         "desktop/theme/shell-palettes.slint": slint(palettes),
         "desktop/theme/design-tokens.json": design(palettes),
         "desktop/theme/CONTRAST.md": contrast_report(palettes),

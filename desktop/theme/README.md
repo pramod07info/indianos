@@ -7,7 +7,7 @@ wallpaper blending, window focus, style overrides, and high-contrast mode.
 
 | Output | Consumer |
 |---|---|
-| `userland/rust/src/desktop_theme_tokens.rs` | Native compositor; typed constants |
+| `userland/rust/src/ui/shell/desktop_theme_tokens.rs` | Native compositor; typed constants |
 | `shell-palettes.slint` | Read-only Slint globals; compiled by the opt-in theme contract |
 | `design-tokens.json` | DTCG opaque sRGB export for design tooling and Figma import workflows |
 | `CONTRAST.md` | Auditable contrast ratios for five shell text roles |

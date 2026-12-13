@@ -1,7 +1,7 @@
 //! Ring-3 command retention and private pixel-row rasterization.
 //! The same pure implementation is used by the app and host integration tests.
 use crate::gui_protocol::{Command,COMMAND_LIMIT,FILL,TEXT,REPLACE_TEXT};
-#[path="../../../rust/kernel_core/src/font5x7.rs"]
+#[path="../../../../../rust/kernel_core/src/font5x7.rs"]
 mod font5x7;
 pub const MAX_EXTENT:u16=crate::pixel_protocol::MAX_WIDTH as u16;
 pub const ROW_PIXELS:usize=crate::pixel_protocol::TILE_PIXELS as usize;

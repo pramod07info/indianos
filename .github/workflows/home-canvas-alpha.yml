@@ -4,18 +4,20 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/home-canvas-alpha.yml'
+      - 'tools/ci/test-desktop-ui-host.sh'
       - 'desktop/HOME_CANVAS_ALPHA.md'
       - 'tools/test_home_canvas_alpha_qemu.py'
       - 'boot/limine-desktop.conf'
       - 'tools/verify_home_canvas_alpha_receipt.py'
       - 'userland/rust/tests/home_canvas_alpha_access.rs'
       - 'userland/rust/tests/files_listing_recovery.rs'
-      - 'userland/rust/src/files_browser_runtime.rs'
-      - 'userland/rust/src/files_browser_view.rs'
+      - 'userland/rust/src/ui/files/files_browser_runtime.rs'
+      - 'userland/rust/src/ui/files/files_browser_view.rs'
   push:
     branches: [main]
     paths:
       - '.github/workflows/home-canvas-alpha.yml'
+      - 'tools/ci/test-desktop-ui-host.sh'
       - 'desktop/HOME_CANVAS_ALPHA.md'
       - 'tools/test_home_canvas_alpha_qemu.py'
       - 'boot/limine-desktop.conf'
@@ -60,12 +62,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build/home-canvas-alpha-fixture
-          rustc -O --edition=2021 --test userland/rust/tests/home_canvas_alpha_access.rs \
-            -o build/home-canvas-alpha-access
-          build/home-canvas-alpha-access
-          rustc -O --edition=2021 --test userland/rust/tests/files_listing_recovery.rs \
-            -o build/home-canvas-files-listing
-          build/home-canvas-files-listing
+          bash tools/ci/test-desktop-ui-host.sh alpha build/home-canvas-host
       - name: Build the default desktop on a disposable selection
         run: |
           set -euo pipefail

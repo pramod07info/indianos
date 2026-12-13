@@ -152,7 +152,7 @@
         "rust/kernel_core/src/user_image.rs",
         "rust/kernel_core/src/fs_handles.rs",
         "userland/rust/src/main.rs",
-        "userland/rust/src/desktop_startup.rs",
+        "userland/rust/src/ui/shared/desktop_startup.rs",
         "tests/test_normal_desktop_acceptance.py",
         "tests/test_desktop_boot_profile.py",
         "rust/kernel_core/src/m1_partition.rs",
@@ -1430,7 +1430,7 @@
         "source_paths": [
           "rust/kernel_core/src/user_runtime.rs",
           "userland/rust/src/main.rs",
-          "userland/rust/src/desktop_startup.rs"
+          "userland/rust/src/ui/shared/desktop_startup.rs"
         ],
         "source_symbols_or_test_refs": [
           "desktop_startup_handshakes",
@@ -2742,7 +2742,7 @@
         "source_paths": [
           "rust/kernel_core/src/user_runtime.rs",
           "userland/rust/src/main.rs",
-          "userland/rust/src/desktop_startup.rs",
+          "userland/rust/src/ui/shared/desktop_startup.rs",
           "tools/test_normal_desktop_qemu.py"
         ],
         "source_symbols_or_test_refs": [
@@ -2793,7 +2793,7 @@
         "source_paths": [
           "rust/kernel_core/src/kernel_main.rs",
           "rust/kernel_core/src/user_runtime.rs",
-          "userland/rust/src/desktop_startup.rs"
+          "userland/rust/src/ui/shared/desktop_startup.rs"
         ],
         "source_symbols_or_test_refs": [
           "desktop_service_images_valid",
@@ -2989,7 +2989,7 @@
           "rust/kernel_core/src/user_runtime.rs",
           "rust/kernel_core/src/user_image.rs",
           "userland/rust/src/main.rs",
-          "userland/rust/src/desktop_window.rs",
+          "userland/rust/src/ui/shell/desktop_window.rs",
           "tools/test_normal_desktop_qemu.py"
         ],
         "audit_document": "docs/M1_G4_FULL_FRAME_AUDIT.md",
@@ -3017,7 +3017,7 @@
           "rust/kernel_core/src/user_runtime.rs",
           "rust/kernel_core/src/user_image.rs",
           "userland/rust/src/main.rs",
-          "userland/rust/src/desktop_window.rs",
+          "userland/rust/src/ui/shell/desktop_window.rs",
           "tools/test_normal_desktop_qemu.py"
         ],
         "audit_document": "docs/M1_G4_FULL_FRAME_AUDIT.md",
@@ -3045,7 +3045,7 @@
           "rust/kernel_core/src/user_runtime.rs",
           "rust/kernel_core/src/user_image.rs",
           "userland/rust/src/main.rs",
-          "userland/rust/src/desktop_window.rs",
+          "userland/rust/src/ui/shell/desktop_window.rs",
           "tools/test_normal_desktop_qemu.py"
         ],
         "audit_document": "docs/M1_G4_FULL_FRAME_AUDIT.md",
@@ -3067,7 +3067,7 @@
         "rust/kernel_core/src/user_runtime.rs",
         "rust/kernel_core/src/gui.rs",
         "rust/kernel_core/src/app_pixels.rs",
-        "userland/rust/src/desktop_pixels.rs",
+        "userland/rust/src/ui/shared/desktop_pixels.rs",
         "userland/rust/src/main.rs"
       ],
       "merged_prs": [
@@ -3113,7 +3113,7 @@
           "rust/kernel_core/src/user_runtime.rs",
           "rust/kernel_core/src/user_image.rs",
           "userland/rust/src/main.rs",
-          "userland/rust/src/desktop_window.rs",
+          "userland/rust/src/ui/shell/desktop_window.rs",
           "tools/test_normal_desktop_qemu.py"
         ],
         "audit_document": "docs/M1_G4_FULL_FRAME_AUDIT.md",
@@ -3141,7 +3141,7 @@
           "rust/kernel_core/src/user_runtime.rs",
           "rust/kernel_core/src/user_image.rs",
           "userland/rust/src/main.rs",
-          "userland/rust/src/desktop_window.rs",
+          "userland/rust/src/ui/shell/desktop_window.rs",
           "tools/test_normal_desktop_qemu.py"
         ],
         "audit_document": "docs/M1_G4_FULL_FRAME_AUDIT.md",
@@ -3187,7 +3187,7 @@
           "rust/kernel_core/src/user_runtime.rs",
           "rust/kernel_core/src/user_image.rs",
           "userland/rust/src/main.rs",
-          "userland/rust/src/desktop_window.rs",
+          "userland/rust/src/ui/shell/desktop_window.rs",
           "tools/test_normal_desktop_qemu.py"
         ],
         "audit_document": "docs/M1_G4_FULL_FRAME_AUDIT.md",
@@ -3233,7 +3233,7 @@
           "rust/kernel_core/src/user_runtime.rs",
           "rust/kernel_core/src/user_image.rs",
           "userland/rust/src/main.rs",
-          "userland/rust/src/desktop_window.rs",
+          "userland/rust/src/ui/shell/desktop_window.rs",
           "tools/test_normal_desktop_qemu.py"
         ],
         "audit_document": "docs/M1_G4_FULL_FRAME_AUDIT.md",
@@ -3261,7 +3261,7 @@
           "rust/kernel_core/src/user_runtime.rs",
           "rust/kernel_core/src/user_image.rs",
           "userland/rust/src/main.rs",
-          "userland/rust/src/desktop_window.rs",
+          "userland/rust/src/ui/shell/desktop_window.rs",
           "tools/test_normal_desktop_qemu.py"
         ],
         "audit_document": "docs/M1_G4_FULL_FRAME_AUDIT.md",

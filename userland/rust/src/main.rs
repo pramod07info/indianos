@@ -24,22 +24,31 @@ mod bootstrap;
 #[cfg(any(feature="shell",feature="interactive",feature="r026-shell"))]
 mod shell;
 #[cfg(any(any(feature="r031-files-shell",feature="desktop-init"),any(feature="r031-files-terminal",feature="desktop-terminal")))]
+#[path = "ui/terminal/terminal_line.rs"]
 mod terminal_line;
 #[cfg(any(feature="r031-files-shell",feature="desktop-init",feature="r031-files-terminal",feature="desktop-terminal",feature="desktop-files"))]
+#[path = "ui/terminal/terminal_fs.rs"]
 mod terminal_fs;
 #[cfg(feature="desktop-files")]
+#[path = "ui/files/files_browser.rs"]
 mod files_browser;
 #[cfg(feature="desktop-files")]
+#[path = "ui/files/files_browser_view.rs"]
 mod files_browser_view;
 #[cfg(feature="desktop-files")]
+#[path = "ui/files/files_browser_runtime.rs"]
 mod files_browser_runtime;
 #[cfg(feature="desktop-init")]
+#[path = "ui/terminal/terminal_broker.rs"]
 mod terminal_broker;
 #[cfg(feature="desktop-terminal")]
+#[path = "ui/notes/desktop_notes.rs"]
 mod desktop_notes;
 #[cfg(feature="desktop-compositor")]
+#[path = "ui/shell/desktop_window.rs"]
 mod desktop_window;
 #[cfg(feature="desktop-init")]
+#[path = "ui/shared/desktop_startup.rs"]
 mod desktop_startup;
 #[cfg(all(feature="desktop-init",feature="test-slint-panel-input"))]
 #[path="../../../experiments/slint-panel/src/input.rs"]
@@ -87,11 +96,13 @@ fn desktop_slint_input(event:slint_input::Event){
 }
 
 #[cfg(feature="desktop-files")]
+#[path = "ui/files/files_read_lease.rs"]
 mod files_read_lease;
 #[cfg(any(feature="desktop-files",feature="desktop-terminal"))]
 #[path="../../../rust/kernel_core/src/gui_protocol.rs"]
 mod gui_protocol;
 #[cfg(any(feature="desktop-files",feature="desktop-terminal"))]
+#[path = "ui/shared/desktop_pixels.rs"]
 mod desktop_pixels;
 #[cfg(any(feature="desktop-init",feature="desktop-compositor",feature="desktop-files",feature="desktop-terminal"))]
 #[path="../../../rust/kernel_core/src/pixel_protocol.rs"]

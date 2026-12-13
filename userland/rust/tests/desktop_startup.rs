@@ -1,4 +1,4 @@
-#[path="../src/desktop_startup.rs"]
+#[path="../src/ui/shared/desktop_startup.rs"]
 mod desktop_startup;
 use desktop_startup::Startup;
 fn packet(sender:u32,payload:&[u8])->Vec<u8>{

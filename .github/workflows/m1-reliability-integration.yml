@@ -17,6 +17,7 @@ on:
       - "tests/test_*.py"
       - "Makefile"
       - "tools/ci/install-qemu-deps.sh"
+      - "tools/ci/test-desktop-ui-host.sh"
       - ".github/workflows/m1-reliability-integration.yml"
   push:
     branches: [main]
@@ -34,6 +35,7 @@ on:
       - "tests/test_*.py"
       - "Makefile"
       - "tools/ci/install-qemu-deps.sh"
+      - "tools/ci/test-desktop-ui-host.sh"
       - ".github/workflows/m1-reliability-integration.yml"
   workflow_dispatch:
 
@@ -161,14 +163,7 @@ jobs:
           python3 -m unittest discover -s tests -p 'test_demand_stack_return.py' -v 2>&1 | tee build/normal-desktop-logs/demand-stack-return.log
           python3 -m unittest discover -s tests -p 'test_normal_desktop_acceptance.py' -v 2>&1 | tee build/normal-desktop-logs/harness.log
           python3 -m unittest discover -s tests -p 'test_desktop_boot_profile.py' -v 2>&1 | tee build/normal-desktop-logs/profile.log
-          rustc --edition=2021 --test userland/rust/tests/desktop_window.rs -o build/normal-desktop-logs/desktop-window-tests
-          build/normal-desktop-logs/desktop-window-tests 2>&1 | tee build/normal-desktop-logs/window-policy.log
-          rustc --edition=2021 --test userland/rust/tests/desktop_startup.rs -o build/normal-desktop-logs/desktop-startup-tests
-          build/normal-desktop-logs/desktop-startup-tests 2>&1 | tee build/normal-desktop-logs/startup-protocol.log
-          rustc --edition=2021 --test userland/rust/tests/desktop_pixels.rs -o build/normal-desktop-logs/desktop-pixel-tests
-          build/normal-desktop-logs/desktop-pixel-tests 2>&1 | tee build/normal-desktop-logs/app-pixel-raster.log
-          rustc --edition=2021 --test userland/rust/tests/terminal_broker.rs -o build/normal-desktop-logs/terminal-broker-tests
-          build/normal-desktop-logs/terminal-broker-tests 2>&1 | tee build/normal-desktop-logs/terminal-broker.log
+          bash tools/ci/test-desktop-ui-host.sh normal build/normal-desktop-logs
           cargo test --locked --offline --manifest-path tools/rust/Cargo.toml --features desktop-volume,desktop-fixture --bin indianos-desktop-volume --test desktop_volume_cli 2>&1 | tee build/normal-desktop-logs/volume-tool.log
       - name: Explicitly provision new disposable GPT media with the actual filesystem
         run: |

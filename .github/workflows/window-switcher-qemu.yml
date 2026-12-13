@@ -3,16 +3,16 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - 'userland/rust/src/desktop_window_switcher.rs'
-      - 'userland/rust/src/desktop_window.rs'
+      - 'userland/rust/src/ui/shell/desktop_window_switcher.rs'
+      - 'userland/rust/src/ui/shell/desktop_window.rs'
       - 'userland/rust/src/main.rs'
       - 'tools/test_window_switcher_qemu.py'
       - '.github/workflows/window-switcher-qemu.yml'
   push:
     branches: [main]
     paths:
-      - 'userland/rust/src/desktop_window_switcher.rs'
-      - 'userland/rust/src/desktop_window.rs'
+      - 'userland/rust/src/ui/shell/desktop_window_switcher.rs'
+      - 'userland/rust/src/ui/shell/desktop_window.rs'
       - 'tools/test_window_switcher_qemu.py'
       - '.github/workflows/window-switcher-qemu.yml'
 permissions:
