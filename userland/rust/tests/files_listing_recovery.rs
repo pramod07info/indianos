@@ -1,10 +1,10 @@
 #![allow(dead_code)]
 
-#[path = "../src/files_browser.rs"]
+#[path = "../src/ui/files/files_browser.rs"]
 mod files_browser;
-#[path = "../src/files_browser_view.rs"]
+#[path = "../src/ui/files/files_browser_view.rs"]
 mod files_browser_view;
-#[path = "../src/terminal_fs.rs"]
+#[path = "../src/ui/terminal/terminal_fs.rs"]
 mod terminal_fs;
 
 use files_browser::{Browser, Scope};

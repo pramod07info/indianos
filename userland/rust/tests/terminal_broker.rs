@@ -1,4 +1,4 @@
-#[path="../src/terminal_broker.rs"]mod terminal_broker;
+#[path="../src/ui/terminal/terminal_broker.rs"]mod terminal_broker;
 use terminal_broker::{Decision,Exchange};
 #[test]fn filesystem_request_requires_enter_and_is_bounded_to_one_per_transaction(){
  for key in 0..=u8::MAX{

@@ -1,6 +1,6 @@
-#[path="../src/terminal_fs.rs"]
+#[path="../src/ui/terminal/terminal_fs.rs"]
 mod terminal_fs;
-#[path="../src/terminal_line.rs"]
+#[path="../src/ui/terminal/terminal_line.rs"]
 mod terminal_line;
 use terminal_line::{Action,Line,MAX_NOTE};
 #[test]fn integrity_loss_poison_survives_focus_loss_and_rejects_truncated_commands(){
@@ -448,7 +448,7 @@ fn command_guide_cannot_salvage_lost_or_overflowed_editor_input(){
  desk_display(&e,b"> ls");
 }
 
-#[path="../src/desktop_notes.rs"]
+#[path="../src/ui/notes/desktop_notes.rs"]
 mod desktop_notes;
 
 #[test]
@@ -768,7 +768,7 @@ fn workbench_cannot_resume_after_input_loss_and_opens_from_existing_draft_review
     assert_eq!(form.fields()[0], b"HOME CANVAS NOTES");
 }
 
-#[path="../src/terminal_broker.rs"]
+#[path="../src/ui/terminal/terminal_broker.rs"]
 mod notes_input_broker;
 
 #[test]

@@ -1,4 +1,4 @@
-#[path = "../src/desktop_window.rs"]
+#[path = "../src/ui/shell/desktop_window.rs"]
 mod policy;
 
 use policy::Manager;

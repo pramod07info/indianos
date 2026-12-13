@@ -2,11 +2,11 @@
 mod gui_protocol;
 #[path="../../../rust/kernel_core/src/pixel_protocol.rs"]
 mod pixel_protocol;
-#[path="../src/desktop_pixels.rs"]
+#[path="../src/ui/shared/desktop_pixels.rs"]
 mod raster;
-#[path="../src/software_surface_probe.rs"]
+#[path="../src/ui/shared/software_surface_probe.rs"]
 mod software_surface;
-#[path="../src/files_read_lease.rs"]
+#[path="../src/ui/files/files_read_lease.rs"]
 mod files_read_lease;
 use raster::State;
 use gui_protocol::{FILL,TEXT,REPLACE_TEXT};

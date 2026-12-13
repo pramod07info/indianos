@@ -1,5 +1,5 @@
 //! Window policy owned by the isolated ring-3 compositor, never by an app.
-#[path="../../../rust/kernel_core/src/gui_protocol.rs"]
+#[path="../../../../../rust/kernel_core/src/gui_protocol.rs"]
 mod wire;
 use wire::{DesktopFrame,WindowFrame};
 #[path="desktop_status_tray.rs"]
@@ -1214,7 +1214,7 @@ impl Manager{
  }
 }
 
-#[path="../../../rust/kernel_core/src/font5x7.rs"]
+#[path="../../../../../rust/kernel_core/src/font5x7.rs"]
 mod font;
 
 /// One clipped scanline of the existing IndianOS desktop, assembled in ring3.

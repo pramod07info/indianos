@@ -4,8 +4,8 @@ on:
     branches: [main]
     paths:
       - 'desktop/theme/**'
-      - 'userland/rust/src/desktop_theme_token*.rs'
-      - 'userland/rust/src/desktop_window.rs'
+      - 'userland/rust/src/ui/shell/desktop_theme_token*.rs'
+      - 'userland/rust/src/ui/shell/desktop_window.rs'
       - 'tools/generate_theme_tokens.py'
       - 'tests/test_theme_tokens.py'
       - 'experiments/slint-panel/**'
@@ -14,8 +14,8 @@ on:
     branches: [main]
     paths:
       - 'desktop/theme/**'
-      - 'userland/rust/src/desktop_theme_token*.rs'
-      - 'userland/rust/src/desktop_window.rs'
+      - 'userland/rust/src/ui/shell/desktop_theme_token*.rs'
+      - 'userland/rust/src/ui/shell/desktop_window.rs'
       - 'tools/generate_theme_tokens.py'
       - 'tests/test_theme_tokens.py'
       - 'experiments/slint-panel/**'

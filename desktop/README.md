@@ -151,3 +151,29 @@ Open **Style** in Theme Studio to preview focus accent, wallpaper direction or f
 In Apps, click **Session Controls** or press **J**. The panel reports the active app and offers **End Session**, **Restart**, and **Power Off**. End Session stops the desktop services; firmware actions require an available platform transition. PID1 still requires a successful selected-volume disk sync before any of these actions can run.
 
 Selecting an action opens a confirmation with **Cancel** focused. Press **Y** or click **Arm Action**, then press **P** deliberately to submit. Enter alone never submits power. Use **Cancel**, Backspace, **A**, or click outside to abandon the request. The panel does not forward its input to Terminal or the legacy power shortcuts. Input loss and compositor replacement discard pending consent. The original non-modal **q**, **Shift+R** and **Shift+S** paths remain available; a trailing power key when leaving Session is ignored until a regular desktop key.
+
+## Native UI source and host checks
+
+The Rust sources are grouped by owner under [`userland/rust/src/ui`](../userland/rust/src/ui):
+
+| Directory | Owns |
+| --- | --- |
+| [`shell`](../userland/rust/src/ui/shell) | PID4 compositor policy, launcher, windows, display, appearance and accessibility |
+| [`files`](../userland/rust/src/ui/files) | PID2 listing, selection, read leases and read-only file panels |
+| [`notes`](../userland/rust/src/ui/notes) | PID3 graphical Notes form, shared-name picker and draft tools |
+| [`terminal`](../userland/rust/src/ui/terminal) | Terminal editing, the bounded request codec and the input admission state machine |
+| [`shared`](../userland/rust/src/ui/shared) | Validated directory listings, application pixel surfaces and startup contracts |
+
+The programs still run as the same separate processes. This source layout
+does not grant one application another application's access.
+
+Run the same host-side suites used by desktop CI from a repository checkout:
+
+```bash
+bash tools/ci/test-desktop-ui-host.sh
+```
+
+Use `alpha` for the small-screen and Files subset, or `normal` for the
+window, startup, pixel and broker subset. Each run retains separate compile
+and test logs in the output directory; it does not require QEMU. Runtime
+boot and physical-key evidence still comes from the QEMU jobs.
