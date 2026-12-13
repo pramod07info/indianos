@@ -56,6 +56,14 @@ activates the focused choice; **A** closes the launcher. Clicking outside Apps
 also dismisses it without focusing or dragging the window below the pointer.
 The dock buttons keep their normal shortcuts.
 
+## Native shell icons
+
+Apps, Settings, window title bars, and keyboard menus now use small icons
+alongside the existing text. An icon is a cue only: it does not change the
+control's keyboard shortcut, click area, focus, or action. Compact rows keep
+their text if there isn't room. Icons follow the active palette, including
+High Contrast. The [icon sources](icons/README.md) explain how to change them.
+
 ## Desktop dock
 
 Click **Apps** to open the launcher without changing the focused app. While

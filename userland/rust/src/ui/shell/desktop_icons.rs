@@ -1,0 +1,226 @@
+//! Shell cues supplement text; they never select an action or own a hitbox.
+#[path = "desktop_icon_masks.rs"]
+mod masks;
+pub(super) use masks::Icon;
+use super::{dock_quick, display_tools, help, session_panel, CommandRefine, CommandTarget,
+    LauncherAction, Organize, OrganizerPage, SceneRow, SettingsPage, StudioAction};
+
+const SIZE: i32 = 12;
+
+/// Reserve space for an icon only if the existing label, clear gap, and
+/// right inset all fit. Keep the old label position and hitbox.
+pub(super) fn trailing(label_x: i32, count: usize, right: i32) -> Option<i32> {
+    let label_end = label_x + count.min(36) as i32 * 12;
+    let icon_left = right - SIZE;
+    (label_end + 4 <= icon_left).then_some(icon_left)
+}
+
+pub(super) fn draw(row: &mut SceneRow<'_>, x: i32, top: i32, icon: Icon, ink: u32) {
+    let y = row.y - top;
+    if !(0..SIZE).contains(&y) {
+        return;
+    }
+    let mut mask = masks::MASKS[icon as usize][y as usize];
+    while mask != 0 {
+        let bit = mask.trailing_zeros();
+        row.fill(x + bit as i32, row.y, 1, 1, ink);
+        mask &= mask - 1;
+    }
+}
+
+pub(super) fn app(slot: usize) -> Icon {
+    if slot == 0 { Icon::Files } else { Icon::Terminal }
+}
+
+pub(super) fn settings(page: SettingsPage) -> Icon {
+    use display_tools::Page as D;
+    match page {
+        SettingsPage::Home => Icon::Settings,
+        SettingsPage::Accessibility => Icon::Access,
+        SettingsPage::Display | SettingsPage::ScreenCheck(_) => Icon::Display,
+        SettingsPage::LayoutGuide => Icon::Tile,
+        SettingsPage::DisplayTools(D::Home) => Icon::Tools,
+        SettingsPage::DisplayTools(D::Grid) => Icon::Grid,
+        SettingsPage::DisplayTools(D::Spotlight) => Icon::Spotlight,
+        SettingsPage::DisplayTools(D::WorkArea) => Icon::Bounds,
+        SettingsPage::DisplayTools(D::Overlap) => Icon::Overlap,
+        SettingsPage::Shortcuts => Icon::Keyboard,
+        SettingsPage::About => Icon::Info,
+        SettingsPage::AboutScope => Icon::Shield,
+        SettingsPage::AboutSupport => Icon::Guide,
+        SettingsPage::Guide(p) => guide(p),
+    }
+}
+
+fn guide(page: help::Page) -> Icon {
+    match page {
+        help::Page::Start | help::Page::Course => Icon::Guide,
+        help::Page::Practice(_) => Icon::Keyboard,
+        help::Page::Status => Icon::Status,
+        help::Page::Access => Icon::Access,
+    }
+}
+
+pub(super) fn organizer(page: OrganizerPage) -> Icon {
+    match page {
+        OrganizerPage::Home => Icon::Windows,
+        OrganizerPage::Placement => Icon::Bounds,
+        OrganizerPage::Memory => Icon::Save,
+        OrganizerPage::Precision => Icon::Move,
+        OrganizerPage::Alignment => Icon::Align,
+    }
+}
+
+fn organize(action: Organize) -> Icon {
+    match action {
+        Organize::Target(slot) => app(slot),
+        Organize::Page(p) => organizer(p),
+        Organize::Place(..) => Icon::Bounds,
+        Organize::Cascade | Organize::Reveal => Icon::Windows,
+        Organize::Swap => Icon::Compare,
+        Organize::Save => Icon::Save,
+        Organize::Apply => Icon::Check,
+        Organize::Forget => Icon::Erase,
+        Organize::Undo => Icon::Undo,
+        Organize::Redo => Icon::Redo,
+        Organize::Close => Icon::Close,
+        Organize::Return => Icon::Back,
+        Organize::Nudge(..) => Icon::Move,
+        Organize::Step(_) => Icon::Focus,
+        Organize::Align(_) => Icon::Align,
+        Organize::Center(_) => Icon::Center,
+    }
+}
+
+fn power(option: session_panel::Power) -> Icon {
+    match option {
+        session_panel::Power::End => Icon::Logout,
+        session_panel::Power::Restart => Icon::Restart,
+        session_panel::Power::Off => Icon::Power,
+    }
+}
+
+fn session(action: session_panel::Action) -> Icon {
+    use session_panel::{Action as A, Topic as T};
+    match action {
+        A::Select(p) => power(p),
+        A::Read(T::End) => Icon::Logout,
+        A::Read(T::Restart) => Icon::Restart,
+        A::Read(T::Off) => Icon::Power,
+        A::Read(T::Input) => Icon::Shield,
+        A::Back | A::Return => Icon::Back,
+        A::Cancel | A::Disarm => Icon::Close,
+        A::Arm => Icon::Shield,
+        A::Guide => Icon::Guide,
+    }
+}
+
+fn command(target: CommandTarget) -> Icon {
+    match target {
+        CommandTarget::Files => Icon::Files,
+        CommandTarget::Terminal => Icon::Terminal,
+        CommandTarget::Settings => Icon::Settings,
+        CommandTarget::Appearance => Icon::Appearance,
+        CommandTarget::Accessibility => Icon::Access,
+        CommandTarget::Display => Icon::Display,
+        CommandTarget::Shortcuts => Icon::Keyboard,
+        CommandTarget::About => Icon::Info,
+    }
+}
+
+pub(super) fn quick(action: dock_quick::Action, minimized: bool, floating: bool) -> Icon {
+    use dock_quick::Action as Q;
+    match action {
+        Q::Apps => Icon::Apps,
+        Q::Search => Icon::Search,
+        Q::Appearance => Icon::Appearance,
+        Q::Focus(1) => Icon::Files,
+        Q::Focus(_) if minimized => Icon::Restore,
+        Q::Focus(_) => Icon::Terminal,
+        Q::Place(..) => Icon::Move,
+        Q::Tile if floating => Icon::Restore,
+        Q::Tile => Icon::Tile,
+        Q::Minimize => Icon::Collapse,
+        Q::Settings => Icon::Settings,
+        Q::Access => Icon::Access,
+        Q::Display => Icon::Display,
+        Q::Help => Icon::Guide,
+    }
+}
+
+pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> Option<Icon> {
+    use help::Action as H;
+    use LauncherAction as A;
+    use StudioAction as S;
+    Some(match action {
+        A::Focus(1) => Icon::Files,
+        A::Focus(_) => Icon::Terminal,
+        A::Appearance => Icon::Appearance,
+        A::Theme(_) => return None, // Preserve the three existing swatches.
+        A::Back | A::SearchBack | A::SettingsBack => Icon::Back,
+        A::Revert => Icon::Undo,
+        A::Reset | A::ResetAccess => Icon::Reset,
+        A::SearchClear => Icon::Erase,
+        A::Settings(p) => settings(p),
+        A::DisplayTool(a) => match a {
+            display_tools::Action::GridOff | display_tools::Action::Grid32 |
+            display_tools::Action::Grid64 => Icon::Grid,
+            display_tools::Action::SpotlightOff | display_tools::Action::SpotlightOn => Icon::Spotlight,
+            display_tools::Action::WorkAreaOff | display_tools::Action::WorkAreaOn => Icon::Bounds,
+        },
+        A::SettingsClose => Icon::Close,
+        A::Setting(super::HIGH_CONTRAST) => Icon::Contrast,
+        A::Setting(super::WIDE_POINTER | super::MONO_POINTER) => Icon::Pointer,
+        A::Setting(super::STRONG_FOCUS) => Icon::Focus,
+        A::Setting(super::FLAT_WALLPAPER) => Icon::Appearance,
+        A::Setting(_) => Icon::Access,
+        A::WindowLayout => Icon::Tile,
+        A::CenterWindow => Icon::Center,
+        A::ShowTerminal => Icon::Restore,
+        A::Help(h) => match h {
+            H::Open(p) => guide(p),
+            H::Home | H::CourseBack => Icon::Back,
+            H::Apps => Icon::Apps,
+            H::Search => Icon::Search,
+            H::Target | H::Demo => Icon::Focus,
+            H::Restart | H::Reset => Icon::Reset,
+            H::Previous => Icon::Previous,
+            H::Next | H::SkipUnread => Icon::Next,
+            H::Course | H::Read | H::Expand => Icon::Guide,
+        },
+        A::CommandSlot(_) => command(indexed?),
+        A::CommandPage(true) => Icon::Next,
+        A::CommandPage(false) => Icon::Previous,
+        A::CommandRefine(a) => match a {
+            CommandRefine::Reset => Icon::Reset,
+            CommandRefine::UndoClear => Icon::Undo,
+            CommandRefine::First => Icon::Previous,
+            CommandRefine::Last => Icon::Next,
+            _ => Icon::Filter,
+        },
+        A::Studio(a) => match a {
+            S::Open | S::Style | S::Recipes => Icon::Palette,
+            S::Gallery | S::GalleryTheme(_) | S::PreviewGallery => Icon::Gallery,
+            S::ShowBaseline | S::Swap | S::SwapRecipes => Icon::Compare,
+            S::Pin => Icon::Pin,
+            S::Previous | S::AccentBack => Icon::Previous,
+            S::Next | S::AccentNext => Icon::Next,
+            S::Back | S::WorkshopBack => Icon::Back,
+            S::ApplyTheme | S::ApplyStyle | S::ApplyRecipe | S::UseCandidate => Icon::Check,
+            S::ResetTheme | S::ResetStyle => Icon::Reset,
+            S::ClearRecipe => Icon::Erase,
+            S::CancelStyle | S::StopRecipe => Icon::Close,
+            S::CaptureApplied | S::CaptureDraft => Icon::Save,
+            S::Wallpaper | S::Chrome | S::Dock => Icon::Appearance,
+            S::Group => Icon::Filter,
+            S::Inspect | S::Slot(_) | S::PreviewRecipe | S::EditRecipe => Icon::Palette,
+        },
+        A::OpenOrganizer => Icon::Windows,
+        A::OrganizerAction(a) => organize(a),
+        A::Session(a) => session(a),
+    })
+}
+
+#[cfg(test)]
+#[path = "desktop_icons_tests.rs"]
+mod tests;

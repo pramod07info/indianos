@@ -10,6 +10,8 @@ fi
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 mkdir -p -- "$output"
 output=$(cd -- "$output" && pwd)
+python3 "$repo/tools/generate_desktop_icons.py" --check
+python3 "$repo/tests/test_desktop_icons.py"
 run_suite() {
     local source=$1 receipt=$2
     shift 2

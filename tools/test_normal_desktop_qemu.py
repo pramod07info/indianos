@@ -1427,6 +1427,17 @@ def exercise_launcher_app_rows(session: QemuSession, folder: Path, size: tuple[i
     previous = center
     for app, offset in (("Terminal", 132), ("Files", 168)):
         acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+        if app == "Terminal":
+            icons = session.shot(folder / "desktop-0-native-launcher-icons.ppm")
+            verify_text_pixels(icons, "launcher-title", "APPLICATIONS")
+            # At local row two, the folder has a short tab, while Terminal
+            # has a complete top edge. Require the clear padding as well.
+            ink, background = bytes((38, 53, 80)), bytes((215, 224, 255))
+            for bottom, top_stroke in ((177, "011110000000"), (141, "011111111110")):
+                actual = [color_at(icons, 328 + i, height - bottom + 12)
+                          for i in range(12)]
+                if actual != [ink if pixel == "1" else background for pixel in top_stroke]:
+                    raise AssertionError("Native launcher icon pixels did not match the app action")
         previous = physical_focus(session, previous, (100, height - offset), app)
         frame = session.shot(folder / f"desktop-0-launcher-{app.lower()}-click.ppm")
         if color_at(frame, *probe) != expected:
@@ -2610,6 +2621,11 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     acknowledged_key(session, "g", "desktop Settings opened")
     home = shot("home")
     verify_text_pixels(home, "settings-title", "SETTINGS")
+    # The Accessibility action's horizontal arms occupy pixels 1 through 10.
+    setting_icon = [color_at(home, 328 + i, height - 237) for i in range(12)]
+    title_bg, title_ink = bytes((215, 224, 255)), bytes((38, 53, 80))
+    if setting_icon != [title_bg] + [title_ink] * 10 + [title_bg]:
+        raise AssertionError("Settings lost the native Accessibility cue")
 
     click((90, height - 58))  # Settings → About IndianOS.
     move_pointer(session, pointer, center)
