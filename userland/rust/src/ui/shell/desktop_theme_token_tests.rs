@@ -1,8 +1,9 @@
-//! Raw shell raster fingerprints recorded from main d88ca7a before token extraction.
-//! These are host renderer tests, not QEMU evidence. Includes high-contrast overrides.
+//! Whole-frame host fingerprints including native icons, all six palettes,
+//! and high contrast. Compared with b63d344: only 155 glyph pixels in five
+//! reserved gutters changed in each captured viewport/palette combination.
 use super::*;
 #[test]
-fn theme_token_migration_preserves_exact_shell_pixels() {
+fn shell_palettes_and_icons_keep_exact_shell_pixels() {
     let masks = [0x00ff0000, 0x0000ff00, 0x000000ff];
     let cases = [CrystalLight, CrystalDark, MinimalPearl, AuroraNature, PrismNight, WorkgridFocus];
     for (width,height) in [(800u16,600u16),(1280,800)] {
@@ -31,12 +32,12 @@ fn theme_token_migration_preserves_exact_shell_pixels() {
         }
         let expected = match (width,height) {
             (800,600) => [
-                0xf725f66140bd9535, 0xf330583e379b2444, 0xf6526c80938071e2, 0x3b895fb061e9c2ba,
-                0x6278e079e80fa008, 0x4f8f60f5b623aed0, 0xb7227a46dd3507c9, 0x92bdb3d8b09989d8,
+                0xc5512717ccf93b1e, 0xfd7085b5c75dcd82, 0xf3f5418d484922d6, 0x8342efac70f92ac8,
+                0xf38cbbce0517998f, 0xda1d5a72e7d24527, 0x2a866ffe1cc4e55e, 0x95723d81d7af28a3,
             ],
             (1280,800) => [
-                0xdbd4a211a9b5fd81, 0xe9a256b5ec48b44c, 0xa1ccc64108fed8ae, 0x06b85c03f72c1c9d,
-                0x3a5cefba54b71093, 0x647c24b1db210934, 0xe22a95bf6f89204d, 0x861d30a574efea10,
+                0x003589b419f00f16, 0x5c26d36a98ce7d52, 0x996dd426dc29bee6, 0x46bea620cd88b1bf,
+                0x3ca4204000dd8f58, 0x9b973632af5bcef3, 0x6149a33bac8abec2, 0x561033a3fdf04f0f,
             ],
             _ => unreachable!(),
         };

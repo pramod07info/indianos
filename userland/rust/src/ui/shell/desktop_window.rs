@@ -7,6 +7,9 @@ mod desktop_status_tray;
 use self::desktop_status_tray::{Tray as StatusTray,Snapshot as StatusSnapshot,Action as StatusAction};
 #[path="desktop_window_switcher.rs"]
 mod window_switcher;
+#[path="desktop_icons.rs"]
+mod desktop_icons;
+use self::desktop_icons::{self as icons,Icon};
 use self::window_switcher::{Decision as SwitchDecision, Switcher};
 
 
@@ -1273,6 +1276,10 @@ impl Manager{
    let bar_x=i32::from(width)-desktop_status_tray::BAR_READOUT_WIDTH;
    if self.status_tray.is_open(){r.fill(bar_x-4,9,199,32,if aid(aids::TOP_BAR){color(25,36,50)}else{title});}
    r.text(bar_x,18,status.bytes(),top_ink);
+   // Keep the new cue inside the status side of the centered resolution label.
+   if bar_x-16 >= (i32::from(width)+12*length as i32)/2+4{
+    icons::draw(&mut r,bar_x-16,19,Icon::Status,top_ink);
+   }
    r.fill(0,h-42,i32::from(width),42,dock);r.fill(0,h-42,i32::from(width),1,line);
    if aid(aids::DOCK_DIVIDER){
     r.fill(0,h-42,i32::from(width),2,color(16,19,28));
@@ -1303,8 +1310,12 @@ impl Manager{
      r.fill(x,h-DOCK_TOP,5,DOCK_HEIGHT,color(16,19,28));
      r.fill(x+1,h-DOCK_TOP,2,DOCK_HEIGHT,color(105,216,255));
     }
-    r.text(x+9,h-29,if minimized{b"2 RESTORE"}else{label},
-           if focused{white}else{ink});
+    let label=if minimized{b"2 RESTORE"}else{label};
+    let cue_ink=if focused{white}else{ink};
+    r.text(x+9,h-29,label,cue_ink);
+    if let Some(ix)=icons::trailing(x+9,label.len(),x+w-6){
+     icons::draw(&mut r,ix,h-28,if minimized{Icon::Restore}else{icons::app(slot)},cue_ink);
+    }
    }
    if aid(aids::DOCK_KEYS){
     for (x,w) in [(apps_x,apps_width),(sx,sw),(ox,ow),(more_x,more_w), (DOCK_APPS[0].0,DOCK_APPS[0].1),(DOCK_APPS[1].0,DOCK_APPS[1].1)]{
@@ -1372,6 +1383,10 @@ impl Manager{
      }
     }
     let window_title:&[u8]=if slot==0{b"FILES"}else{b"TERMINAL"};
+    // Left gutter; the window title and client surface keep their original origin.
+    if !(slot==front&&self.access_tools.window_focus()){
+     icons::draw(&mut r,x+5,wy+12,icons::app(slot),window_ink);
+    }
     r.text(x+18,wy+11,window_title,window_ink);
     if aid(aids::TITLE_WEIGHT){r.text(x+19,wy+11,window_title,window_ink);}
     if aid(aids::FRAME_DIVIDER){
@@ -1442,6 +1457,18 @@ impl Manager{
     Some(_)=>b"SESSION CONTROLS",None=>heading,
    };
    r.text(36,h-bottom+18,heading,ink);
+   // Appearance reserves this band's trailing space for the session-only badge.
+   if let Some(ix)=self.appearance_entry_theme.is_none()
+     .then(||icons::trailing(36,heading.len(),left+width-14)).flatten(){
+    let icon=if self.session.is_some(){Icon::Power}
+     else if let Some(studio)=self.studio{
+      if studio.page==StudioPage::Gallery{Icon::Gallery}else{Icon::Palette}
+     }else if let Some(page)=self.organizer.page{icons::organizer(page)}
+     else if let Some(page)=self.settings{icons::settings(page)}
+     else{match mode{2 if self.command_palette().is_some()=>Icon::Filter,
+      2=>Icon::Search,3=>Icon::Appearance,_=>Icon::Apps}};
+    icons::draw(&mut r,ix,h-bottom+19,icon,ink);
+   }
    if let Some(page)=self.session{
     if let Some(action)=page.selected_power(){
      r.text(42,h-260,action.label(),ink);
@@ -1625,10 +1652,21 @@ impl Manager{
     r.fill(left,h-bottom,width,rows,if foreground_button{button}else if !enabled{shell}else if aid(aids::SEPARATE_ROWS)&&slot%2==1{unfocused}else{title});
     let label_ink=if foreground_button{white}else{ink};
     // Dedicated swatches, Studio samples, and command categories reserve their own glyph areas.
-    if self.access_tools.large_labels()&&self.studio.is_none()&&indexed.is_none()&&!matches!(action,Theme(_)|LauncherAction::CommandRefine(_)){
+    let large=self.access_tools.large_labels()&&self.studio.is_none()&&indexed.is_none()&&!matches!(action,Theme(_)|LauncherAction::CommandRefine(_));
+    if large{
      desktop_accessibility_extra::label(&mut r,left+10,h-bottom+(rows-21)/2,width-20,label,label_ink);
     }else{
      r.text(left+10,h-bottom+if rows>=30{9}else{if rows<=18{1}else if rows==22{4}else{5}},label,label_ink);
+    }
+    // About footers and the refine grid already reserve their label bands.
+    let reserved=(matches!(action,Settings(SettingsPage::Home|SettingsPage::About))&&matches!(self.settings,Some(SettingsPage::About|SettingsPage::AboutScope|SettingsPage::AboutSupport)))
+        ||matches!(action,LauncherAction::CommandRefine(_));
+    if enabled&&!large&&!reserved&&rows>=22{
+     let right=left+width-if indexed.is_some(){68}else{8};
+     if let (Some(ix),Some(icon))=(icons::trailing(left+10,label.len(),right),
+          icons::choice(action,indexed.map(|command|command.target))){
+      icons::draw(&mut r,ix,h-bottom+(rows-12)/2,icon,label_ink);
+     }
     }
     if let Some(command)=indexed{
      r.text(left+width-62,h-bottom+5,command.category,ink);
@@ -1687,6 +1725,9 @@ impl Manager{
     let pins=self.dock_pins;
     let heading:&[u8]=match pins.editor{Some(0)=>b"EDIT LEFT PIN",Some(_)=>b"EDIT RIGHT PIN",None=>b"DOCK PINS"};
     r.text(p.x+9,p.y+6,heading,ink);
+    if let Some(ix)=icons::trailing(p.x+9,heading.len(),p.x+p.w-8){
+     icons::draw(&mut r,ix,p.y+7,Icon::Pin,ink);
+    }
     if let Some(i)=pins.editor{
      r.text(p.x+9,p.y+32,pins.values[i].label(),ink);
     }else{
@@ -1726,7 +1767,13 @@ impl Manager{
      _=>label,
     };
     r.fill(q.x,q.y,q.w,q.h,if !enabled{shell}else if hover{button}else{title});
-    r.text(q.x+6,q.y+5,label,if hover&&enabled{white}else{ink});
+    let cue_ink=if hover&&enabled{white}else{ink};
+    r.text(q.x+6,q.y+5,label,cue_ink);
+    if enabled{
+     if let Some(ix)=icons::trailing(q.x+6,label.len(),q.x+q.w-6){
+      icons::draw(&mut r,ix,q.y+6,icons::quick(action,self.frame.windows[1].minimized,self.floating.is_some()),cue_ink);
+     }
+    }
     if i==menu.focus&&enabled{r.fill(q.x,q.y,q.w,3,accent);}
    }
    }

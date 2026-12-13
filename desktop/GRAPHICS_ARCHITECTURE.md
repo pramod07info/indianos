@@ -35,6 +35,11 @@ The [pixel protocol](../rust/kernel_core/src/pixel_protocol.rs) is the source of
 
 For the first QEMU-only proof, run an explicitly selected diagnostic build of an existing authorized graphical client slot, preferably a PID2 build variant that keeps Files identity/startup and normal Files behavior outside the diagnostic screen. Give Slint no access to Files handles, raw input, PID4 presentation or unrelated syscalls. Record the actual permissions of the process separately from narrower adapter use. Keep the normal binary/default path unchanged. If lifecycle or ownership constraints make that experiment infeasible, stop and document the exact missing contract. A general app slot, new ABI or new permission needs a separate reviewed design and is not implied by this architecture.
 
+The first-party [native shell icon set](icons/README.md) is a host-built asset
+path for the existing compositor, not a new renderer or app protocol. The
+guest receives statically compiled monochrome masks and paints them in
+its existing scanline pass. SVG parsing remains on the build host.
+
 ## 3. Client adapter and frame lifecycle
 
 - **Build time:** Reproduce the current freestanding ELF build first. Compile `.slint` files and embed a redistributable minimal font/asset set at build time. Pin versions and target features in the experiment only. Inspect the target dependency graph, linker output, symbols, CPU features and licensing separately from host tooling. Do not assume Linux, libc, a window-system backend, filesystem fonts, network access, threads, or Rust `std`.
