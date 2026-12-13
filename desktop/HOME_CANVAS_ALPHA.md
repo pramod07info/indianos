@@ -196,3 +196,19 @@ After applying a filter, Z opens Extension Groups on the active group.
 Use Up or Down to browse alternatives without first clearing the current
 filter. F switches only the extension; the current name search, match mode,
 and scope stay in place. Enter never changes the filter or opens a file.
+
+## Browse and reopen a shared note (post-freeze)
+
+With the desktop Terminal window focused and its command line closed, press
+`N` to open Notes without typing a command. Choose `B`, then press Enter to
+read the shared file names. The list shows file names, not note contents; folders
+are not selectable. Up/Down moves through the names. Press `F` to filter by a
+case-insensitive part of the name, Enter to apply, or Tab to cancel the search.
+Backspace clears the query. Enter on a result opens that file as a plain-text
+note if it fits the existing editor. Editing and saving still require a
+separate Enter. Use `R` then Enter to refresh without losing the filter.
+
+The picker uses the existing authenticated broker and the existing shared root.
+If the complete listing does not fit the 63-byte reply or cannot be verified,
+the picker shows **LIST UNAVAILABLE** and never opens a partial result. Use
+Tab then `O` to open by exact name instead. The frozen alpha is unchanged.
