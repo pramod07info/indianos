@@ -1688,7 +1688,7 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
         return session.shot(folder / f"desktop-0-theme-studio-{name}.ppm")
 
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-    move("up")
+    move("up", 2)  # Apps wraps through Notes to Appearance.
     choose()  # Appearance.
     move("up")
     choose()  # Theme Studio, while the Gallery's original theme remains applied.
@@ -1706,7 +1706,7 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
     verify_crystal_light(screen("discarded-preview"))
 
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-    move("up")
+    move("up", 2)  # Apps wraps through Notes to Appearance.
     choose()
     move("up")
     choose()
@@ -1721,7 +1721,7 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
     choose()  # Apply Style and return to comparison.
     acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-    move("up")
+    move("up", 2)  # Apps wraps through Notes to Appearance.
     retained = screen("mint-retained")
     if color_at(retained, 42, height - 104) != bytes((105, 215, 193)):
         raise AssertionError("Applied accent was not retained outside the Studio")
@@ -1745,7 +1745,9 @@ def exercise_minimal_pearl(session: QemuSession, folder: Path, size: tuple[int, 
     focus = "desktop Apps keyboard focus advanced"
     enter = "desktop Apps keyboard selection acknowledged"
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-    acknowledged_key(session, "up", focus)
+    for _ in range(2):  # Apps wraps through Notes to Appearance.
+        acknowledged_key(session, "up", focus)
+        session.drain_serial(0.1)
     acknowledged_key(session, "ret", enter)
     move_pointer(session, center, pearl)
     pointer_button(session, pearl, 1)
