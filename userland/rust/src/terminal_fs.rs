@@ -1,5 +1,8 @@
 //! Bounded Terminal requests. Names are relative to the broker's /shared root;
 //! this codec carries neither process identities nor filesystem authority.
+#[path = "shared_listing.rs"]
+pub mod shared_listing;
+
 pub const MAX_NAME: usize = 15;
 pub const MAX_DATA: usize = 20;
 pub const WIRE_BYTES: usize = 64;

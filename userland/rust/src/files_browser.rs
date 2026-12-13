@@ -4,17 +4,12 @@ use crate::terminal_fs::{Name, MAX_NAME};
 #[path = "files_reader.rs"]
 pub mod reader;
 
-pub const LISTING_CAPACITY: usize = 72;
-const CAPACITY: usize = LISTING_CAPACITY / 4; // Shortest record: f:x\n.
+pub use crate::terminal_fs::shared_listing::{Entry, Error as ListingError, BYTE_LIMIT as LISTING_CAPACITY};
+use crate::terminal_fs::shared_listing::{self, ROW_LIMIT as CAPACITY};
+
 const PAGE_SIZE: usize = 3;
 pub const SHORTLIST_LIMIT: usize = 3;
 pub const VIEW_SLOTS: usize = 2;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Entry { pub directory: bool, pub name: Name }
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ListingError { TooLong, Malformed, Duplicate }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Order { Source, NamesAscending, NamesDescending, DirectoriesFirst, ExtensionAscending }
@@ -90,29 +85,7 @@ impl Browser {
 
     /// Replace the view only after checking a complete canonical listing.
     pub fn refresh(&mut self, listing: &[u8]) -> Result<(), ListingError> {
-        if listing.len() > LISTING_CAPACITY { return Err(ListingError::TooLong); }
-        if !listing.is_empty() && !listing.ends_with(b"\n") { return Err(ListingError::Malformed); }
-        let mut next = [None; CAPACITY];
-        if listing.is_empty() {
-            self.entries = next;
-            self.reconcile_shortlist();
-            self.reconcile_views();
-            self.revalidate_selection();
-            return Ok(());
-        }
-        let records = &listing[..listing.len() - 1];
-        for (i, row) in records.split(|&b| b == b'\n').enumerate() {
-            if i >= CAPACITY { return Err(ListingError::Malformed); }
-            let directory = if row.starts_with(b"f:") { false }
-                else if row.starts_with(b"d:") { true }
-                else { return Err(ListingError::Malformed); };
-            let name = Name::parse(&row[2..]).ok_or(ListingError::Malformed)?;
-            if next[..i].iter().flatten().any(|old: &Entry| old.name == name) {
-                return Err(ListingError::Duplicate);
-            }
-            next[i] = Some(Entry { directory, name });
-        }
-        self.entries = next;
+        self.entries = shared_listing::parse(listing)?;
         self.reconcile_shortlist();
         self.reconcile_views();
         self.revalidate_selection();

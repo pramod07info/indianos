@@ -716,8 +716,14 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         type_named_command(session, "help notes")
         acknowledged_key(session, "ret")
         verify_text_pixels(shot("terminal-entry-help"), "terminal", "TYPE NOTES FOR EDITOR")
-    type_named_command(session, "notes")
-    acknowledged_key(session, "ret")
+    starting = len(session.output)
+    if boot_index == 0:
+        type_named_command(session, "notes")
+        acknowledged_key(session, "ret")
+    else:
+        acknowledged_key(session, "tab")  # Leave the command line; use the desktop shortcut.
+        verify_text_pixels(shot("idle-notes-shortcut"), "terminal", "TERMINAL READY N NOTES")
+        acknowledged_key(session, "n", "R051 Terminal physical input acknowledged")
     verify_text_pixels(shot("menu"), "terminal", "HOME CANVAS NOTES", (0, -58))
     if boot_index == 0:
         acknowledged_key(session, "h")
@@ -732,9 +738,37 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         acknowledged_key(session, "r")
         verify_text_pixels(shot("recents-empty-after-reboot"), "terminal", "NO RECENT NOTES", (0, -38))
         acknowledged_key(session, "tab")
-    acknowledged_key(session, "n" if boot_index == 0 else "o")
-    type_named_command(session, "tmp" if boot_index == 0 else "a")
+    if boot_index == 0:
+        acknowledged_key(session, "n")
+        type_named_command(session, "tmp")
+    else:
+        listed = b"desktop Notes received complete shared names"
+        acknowledged_key(session, "b")
+        verify_text_pixels(shot("browse-confirm"), "terminal", "BROWSE SHARED FILES", (0, -58))
+        if listed in session.output[starting:]:
+            raise AssertionError("Opening Notes or choosing Browse listed before physical Enter")
+        listing = acknowledged_key(session, "ret")
+        session.until(listed.decode(), 20, since=listing)
+        catalog = shot("catalog")
+        verify_text_pixels(catalog, "terminal", "FIND SHARED NOTES", (0, -58))
+        verify_text_pixels(catalog, "terminal", "a", (0, -38))
+        acknowledged_key(session, "f")
+        for key in ("e", "a", "ret"):
+            acknowledged_key(session, key)
+        filtered = shot("catalog-filtered")
+        verify_text_pixels(filtered, "terminal", "FIND SHARED NOTES", (0, -58))
+        verify_text_pixels(filtered, "terminal", "readme", (0, -38))
+        for key in ("f", "backspace", "backspace", "ret"):
+            acknowledged_key(session, key)
+        verify_text_pixels(shot("catalog-restored"), "terminal", "a", (0, -38))
+        if session.output[starting:].count(listed) != 1:
+            raise AssertionError("Local search must not send another directory request")
+        named_read = b"desktop broker read named selected-volume file"
+        if named_read in session.output[starting:]:
+            raise AssertionError("Browsing or filtering opened a note without physical Enter")
     start = acknowledged_key(session, "ret")
+    if boot_index != 0:
+        session.until(named_read.decode(), 20, since=start)
     field = shot("editor")
     verify_text_pixels(field, "terminal", "NOTE TEXT", (0, -58))
     if boot_index == 0:
@@ -1042,7 +1076,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(discarded, "terminal", "HOME CANVAS NOTES", (0, -58))
         verify_text_pixels(discarded, "terminal", "DRAFT DISCARDED")
         acknowledged_key(session, "tab")
-        if NAMED_COMMIT.encode() in session.output[start:]:
+        if NAMED_COMMIT.encode() in session.output[starting:]:
             raise AssertionError("The read-only Notes checks made a mutation")
     acknowledged_key(session, "ret")
     verify_text_pixels(shot("back-to-terminal"), "terminal", "> ")
