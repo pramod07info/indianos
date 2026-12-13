@@ -208,6 +208,10 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
     elif field in ("search-query", "search-files", "search-terminal"):
         search_y = {"search-query": 168, "search-files": 132, "search-terminal": 95}[field]
         x, y, count = 42, height - search_y, 192
+    elif field == "launcher-notes":
+        x, y, count = 205, height - 95, 72
+    elif field == "search-notes":
+        x, y, count = 42, height - 64, 72
     elif field in ("launcher-title", "appearance-title", "search-title"):
         if field == "appearance-title":
             x, y, count = 36, height - 281, 156
@@ -244,7 +248,8 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
     if field.startswith(("help-", "palette-refine-")) or field in (
-            "launcher-title", "appearance-title", "appearance-session", "desktop-active-app",
+            "launcher-title", "launcher-notes", "search-notes", "appearance-title",
+            "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "settings-title",
             "organizer-title", "organizer-memory", "switcher-title", "layout-guide-mode"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
@@ -716,15 +721,29 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         type_named_command(session, "help notes")
         acknowledged_key(session, "ret")
         verify_text_pixels(shot("terminal-entry-help"), "terminal", "TYPE NOTES FOR EDITOR")
-    starting = len(session.output)
+    acknowledged_key(session, "tab")  # Leave the existing command line intact until explicitly closed.
+    verify_text_pixels(shot("idle-notes-shortcut"), "terminal", "TERMINAL READY N NOTES")
+    starting = acknowledged_key(session, "a", "R031.1 application launcher OPEN")
     if boot_index == 0:
-        type_named_command(session, "notes")
-        acknowledged_key(session, "ret")
+        acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")
+        visible = shot("apps-entry")
+        verify_text_pixels(visible, "launcher-notes", "NOTES")
+        if not launcher_has_focus(visible, 203, visible[1] - 104):
+            raise AssertionError("Apps did not focus the Notes entry")
     else:
-        acknowledged_key(session, "tab")  # Leave the command line; use the desktop shortcut.
-        verify_text_pixels(shot("idle-notes-shortcut"), "terminal", "TERMINAL READY N NOTES")
-        acknowledged_key(session, "n", "R051 Terminal physical input acknowledged")
+        acknowledged_key(session, "s", "desktop Apps search opened")
+        for key in "not":
+            acknowledged_key(session, key, "desktop Apps search query acknowledged")
+        listing = shot("apps-search")
+        verify_text_pixels(listing, "search-query", "NOT")
+        verify_text_pixels(listing, "search-notes", "NOTES")
+    launched = acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    session.until("desktop Notes opened from launcher", 20, since=launched)
     verify_text_pixels(shot("menu"), "terminal", "HOME CANVAS NOTES", (0, -58))
+    for forbidden in (NAMED_COMMIT.encode(), b"desktop Notes received complete shared names",
+                      b"desktop broker read named selected-volume file"):
+        if forbidden in session.output[starting:]:
+            raise AssertionError("Launching Notes read or modified storage before explicit input")
     if boot_index == 0:
         acknowledged_key(session, "h")
         verify_text_pixels(shot("help-first"), "terminal", "NOTES HELP 1 OF 3", (0, -58))
@@ -984,9 +1003,17 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         # Prove an edit on the writable boot only. The cold reboot keeps
         # the existing byte-for-byte read-only disk invariant.
         acknowledged_key(session, "ret")  # Saved → Notes menu.
-        acknowledged_key(session, "o")
-        type_named_command(session, "tmp")
+        acknowledged_key(session, "b")
+        catalog = acknowledged_key(session, "ret")
+        session.until("desktop Notes received complete shared names", 20, since=catalog)
+        acknowledged_key(session, "f")
+        for key in ("t", "m", "p", "ret"):
+            acknowledged_key(session, key)
+        verify_text_pixels(shot("writable-catalog-filtered"), "terminal", "tmp", (0, -38))
+        if b"desktop broker read named selected-volume file" in session.output[catalog:]:
+            raise AssertionError("Filtering the writable picker opened a file without Enter")
         opened = acknowledged_key(session, "ret")
+        session.until("desktop broker read named selected-volume file", 20, since=opened)
         verify_text_pixels(shot("reopened-before-edit"), "terminal", G1_DRAFT, (0, -38))
         if NAMED_COMMIT.encode() in session.output[opened:]:
             raise AssertionError("Opening the initial draft made a mutation")
@@ -1537,7 +1564,7 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
     verify_text_pixels(returned, "launcher-title", "APPLICATIONS")
     if not launcher_has_focus(returned, 40, height - 104):
         raise AssertionError("Back did not restore focus to the Appearance row")
-    for _ in range(2):
+    for _ in range(3):  # Appearance → Notes → Files → Terminal.
         acknowledged_key(session, "tab", tab)
         session.drain_serial(0.1)  # Allow the 80 ms sendkey hold to release.
     acknowledged_key(session, "ret", enter)
@@ -1565,7 +1592,9 @@ def exercise_launcher_arrows(session: QemuSession, folder: Path, size: tuple[int
     _, height = size
     focus = "desktop Apps keyboard focus advanced"
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-    acknowledged_key(session, "up", focus)
+    acknowledged_key(session, "up", focus)  # Wrap to Notes.
+    session.drain_serial(0.1)
+    acknowledged_key(session, "up", focus)  # Back to Appearance.
     acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
     session.drain_serial(0.1)
     for key, x, bottom, name in (("up", 40, 69, "studio"), ("up", 203, 104, "dark"),
@@ -1606,9 +1635,12 @@ def exercise_theme_workshop(session: QemuSession, folder: Path, size: tuple[int,
     focus = "desktop Apps keyboard focus advanced"
     select = "desktop Apps keyboard selection acknowledged"
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-    for _ in range(2):
+    for _ in range(2):  # Apps wraps through Notes to Appearance.
         acknowledged_key(session, "up", focus)
-        acknowledged_key(session, "ret", select)
+        session.drain_serial(0.1)
+    acknowledged_key(session, "ret", select)  # Appearance.
+    acknowledged_key(session, "up", focus)
+    acknowledged_key(session, "ret", select)  # Theme Studio.
     click(245, 102)  # Style Studio.
     click(86, 76)    # Recipes.
     frame = shot("recipes-empty")
@@ -1659,7 +1691,7 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
         return session.shot(folder / f"desktop-0-theme-studio-{name}.ppm")
 
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-    move("up")
+    move("up", 2)  # Apps wraps through Notes to Appearance.
     choose()  # Appearance.
     move("up")
     choose()  # Theme Studio, while the Gallery's original theme remains applied.
@@ -1677,7 +1709,7 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
     verify_crystal_light(screen("discarded-preview"))
 
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-    move("up")
+    move("up", 2)  # Apps wraps through Notes to Appearance.
     choose()
     move("up")
     choose()
@@ -1692,7 +1724,7 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
     choose()  # Apply Style and return to comparison.
     acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-    move("up")
+    move("up", 2)  # Apps wraps through Notes to Appearance.
     retained = screen("mint-retained")
     if color_at(retained, 42, height - 104) != bytes((105, 215, 193)):
         raise AssertionError("Applied accent was not retained outside the Studio")
@@ -1716,7 +1748,9 @@ def exercise_minimal_pearl(session: QemuSession, folder: Path, size: tuple[int, 
     focus = "desktop Apps keyboard focus advanced"
     enter = "desktop Apps keyboard selection acknowledged"
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-    acknowledged_key(session, "up", focus)
+    for _ in range(2):  # Apps wraps through Notes to Appearance.
+        acknowledged_key(session, "up", focus)
+        session.drain_serial(0.1)
     acknowledged_key(session, "ret", enter)
     move_pointer(session, center, pearl)
     pointer_button(session, pearl, 1)
@@ -1800,6 +1834,7 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
     # This scenario is the first editor activation on the initial desktop boot.
     verify_editor_authority(bytes(session.output), first_edit_at)
     acknowledged_key(session, "c")
+    pending = session.shot(folder / "desktop-0-notes-launch-pending-command.ppm")
     dock, header, files = (60, height - 25), (280, height - 200), (100, height - 126)
     move_pointer(session, center, dock)
     pointer_button(session, dock, 1)
@@ -1820,8 +1855,35 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
     closed = session.shot(folder / "desktop-0-app-search-mouse-selected.ppm")
     verify_text_pixels(closed, "dock-apps", "A APPS")
     verify_text_pixels(closed, "files-note", "HELLO INDIANOS")
-    acknowledged_key(session, "2", "R031.1 user switched to Terminal app")
-    acknowledged_key(session, "tab")  # Discard the unsubmitted editor line.
+    notes = (235, height - 89)
+    def click_notes():
+        move_pointer(session, center, dock)
+        pointer_button(session, dock, 1)
+        pointer_button(session, dock, 0)
+        move_pointer(session, dock, notes)
+        pointer_button(session, notes, 1)
+        pointer_button(session, notes, 0)
+        move_pointer(session, notes, center)
+    since = len(session.output)
+    click_notes()
+    session.until("desktop Notes launcher kept active Terminal work", 20, since=since)
+    restored = session.shot(folder / "desktop-0-notes-launch-busy-preserved.ppm")
+    x, y, span = text_field_bounds(restored, "terminal")
+    for row in range(y, y + 14):
+        offset = (row * width + x) * 3
+        if restored[2][offset:offset+span*3] != pending[2][offset:offset+span*3]:
+            raise AssertionError("Selecting Notes replaced the pending Terminal input")
+    if b"desktop Notes opened from launcher" in session.output[since:]:
+        raise AssertionError("Notes opened over an active Terminal command")
+    acknowledged_key(session, "tab")  # Explicitly discard the unsubmitted editor line.
+    since = len(session.output)
+    click_notes()
+    session.until("desktop Notes opened from launcher", 20, since=since)
+    verify_text_pixels(session.shot(folder / "desktop-0-notes-mouse-open.ppm"),
+                       "terminal", "HOME CANVAS NOTES", (0, -58))
+    if NAMED_COMMIT.encode() in session.output[since:]:
+        raise AssertionError("Pointer launch submitted a storage command")
+    acknowledged_key(session, "tab")  # Close the blank Notes menu.
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
 
 
@@ -2772,9 +2834,12 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     acknowledged_key(session, "a", "desktop Settings closed")
     session.drain_serial(0.1)
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-    for _ in range(2):
+    for _ in range(2):  # Apps wraps through Notes to Appearance.
         acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")
-        acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+        session.drain_serial(0.1)
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")  # Appearance.
+    acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")  # Theme Studio.
     for _ in range(3):
         acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
         session.drain_serial(0.1)

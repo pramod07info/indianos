@@ -42,9 +42,10 @@ is a step toward #582, not a Settings gallery or a saved theme preference.
 The normal QEMU scenario records actual dark and restored-light frames.
 Click **File Manager** or **Terminal** in Apps to focus it and close the
 launcher. Selecting Terminal there also restores its minimized window.
-With Apps open, click **S Search** or press **S** to filter the installed
-Files and Terminal entries. Type part of a title, press **Backspace** to
-correct the query, or choose **Clear** to show both entries again. Use
+Choose **Notes** to open the editor, or return to any active Terminal draft
+without losing it. With Apps open, click **S Search** or press **S** to filter
+the native Files, Terminal, and Notes entries. Type part of a title, press **Backspace** to
+correct the query, or choose **Clear** to show all entries again. Use
 **Back** to return to Apps, click a result, or press **Enter** on a result
 (or when exactly one match remains). Search input stays in Search, even
 if Terminal has an unfinished command.

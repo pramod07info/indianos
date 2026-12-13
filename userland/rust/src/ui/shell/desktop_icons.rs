@@ -155,6 +155,7 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
     Some(match action {
         A::Focus(1) => Icon::Files,
         A::Focus(_) => Icon::Terminal,
+        A::Notes => Icon::Guide,
         A::Appearance => Icon::Appearance,
         A::Theme(_) => return None, // Preserve the three existing swatches.
         A::Back | A::SearchBack | A::SettingsBack => Icon::Back,
