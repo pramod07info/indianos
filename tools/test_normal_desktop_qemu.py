@@ -1635,9 +1635,12 @@ def exercise_theme_workshop(session: QemuSession, folder: Path, size: tuple[int,
     focus = "desktop Apps keyboard focus advanced"
     select = "desktop Apps keyboard selection acknowledged"
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-    for _ in range(2):
+    for _ in range(2):  # Apps wraps through Notes to Appearance.
         acknowledged_key(session, "up", focus)
-        acknowledged_key(session, "ret", select)
+        session.drain_serial(0.1)
+    acknowledged_key(session, "ret", select)  # Appearance.
+    acknowledged_key(session, "up", focus)
+    acknowledged_key(session, "ret", select)  # Theme Studio.
     click(245, 102)  # Style Studio.
     click(86, 76)    # Recipes.
     frame = shot("recipes-empty")
@@ -2831,9 +2834,12 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     acknowledged_key(session, "a", "desktop Settings closed")
     session.drain_serial(0.1)
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-    for _ in range(2):
+    for _ in range(2):  # Apps wraps through Notes to Appearance.
         acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")
-        acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+        session.drain_serial(0.1)
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")  # Appearance.
+    acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")  # Theme Studio.
     for _ in range(3):
         acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
         session.drain_serial(0.1)
