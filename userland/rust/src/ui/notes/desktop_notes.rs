@@ -131,6 +131,7 @@ pub struct Notes {
     catalog: Catalog,
     catalog_query: Option<Query>,
     catalog_ready: bool,
+    named_from_catalog: bool,
 }
 
 impl Notes {
@@ -143,7 +144,7 @@ impl Notes {
                status: MENU_HINT, blocked: false, previous_status: b"",
                copy: [0; NAME_LIMIT], copy_len: 0, copy_blocked: false, show_saved: true,
                recent, recent_index: 0, bench: Workbench::empty(), catalog: Catalog::new(),
-               catalog_query: None, catalog_ready: false }
+               catalog_query: None, catalog_ready: false, named_from_catalog: false }
     }
 
     pub fn recents(&self) -> Recents { self.recent }
@@ -168,7 +169,9 @@ impl Notes {
             Page::ClearRecents => (b"CLEAR RECENT NOTES", b"Y CLEARS HISTORY"),
             Page::CatalogPrompt { .. } | Page::CatalogWait => (b"BROWSE SHARED FILES", b"NAMES ONLY"),
             Page::Catalog | Page::CatalogOpen => (b"FIND SHARED NOTES", self.catalog.selected()
-                .map_or(if self.catalog_ready { b"NO MATCHING FILES" } else { b"LIST UNAVAILABLE" }, Name::as_bytes)),
+                .map_or(if !self.catalog_ready { b"LIST UNAVAILABLE" }
+                    else if self.catalog.is_empty() { b"NO BROWSABLE FILES" }
+                    else { b"NO MATCHING FILES" }, Name::as_bytes)),
             Page::CatalogFind => (b"FILTER NOTE NAMES", self.catalog_query.as_ref()
                 .map_or(b"", Query::bytes)),
             Page::Saved => (b"NOTE SAVED", &self.body[..self.body_len]),
@@ -184,7 +187,10 @@ impl Notes {
             Page::Help(index) => HELP[index].2,
             Page::Recent | Page::RecentWait => b"UP DOWN D FORGET",
             Page::ClearRecents => b"FILES ARE NOT DELETED",
+            Page::Catalog if !self.catalog_ready || self.catalog.is_empty() => b"O OPEN BY NAME",
+            Page::Catalog if self.catalog.selected().is_none() => b"C CLEAR F FILTER",
             Page::Catalog => b"UP DOWN F FILTER",
+            Page::Name { new: false } if self.named_from_catalog => b"TAB BACK TO BROWSE",
             Page::CatalogFind => b"TAB KEEPS OLD FILTER",
             Page::CatalogPrompt { .. } => b"TAB BACK",
             Page::Menu => b"R RECENT NOTES",
@@ -294,7 +300,10 @@ impl Notes {
     }
 
     fn catalog_hint(&mut self) {
-        self.status = if self.catalog_ready { b"ENTER OPEN R REFRESH" } else { b"R RETRY TAB BACK" };
+        self.status = if !self.catalog_ready { b"R RETRY TAB BACK" }
+            else if self.catalog.selected().is_some() { b"ENTER OPEN R REFRESH" }
+            else if self.catalog.is_empty() { b"R REFRESH TAB BACK" }
+            else { b"O OPEN BY NAME" };
     }
 
     fn catalog_key(&mut self, key: u8, enter: bool) -> Action {
@@ -331,7 +340,19 @@ impl Notes {
                 self.page = Page::CatalogPrompt { refresh: true };
                 self.status = b"ENTER TO REFRESH";
             }
-            Page::Catalog if self.catalog_ready && key.eq_ignore_ascii_case(&b'f') => {
+            Page::Catalog if key.eq_ignore_ascii_case(&b'o') => {
+                self.name.fill(0);
+                self.name_len = 0;
+                self.blocked = false;
+                self.named_from_catalog = true;
+                self.page = Page::Name { new: false };
+                self.status = b"ENTER OPENS NOTE";
+            }
+            Page::Catalog if self.catalog_ready && key.eq_ignore_ascii_case(&b'c') => {
+                self.catalog.apply(Query::new());
+                self.catalog_hint();
+            }
+            Page::Catalog if self.catalog_ready && !self.catalog.is_empty() && key.eq_ignore_ascii_case(&b'f') => {
                 self.catalog_query = Some(self.catalog.query());
                 self.page = Page::CatalogFind;
                 self.status = b"ENTER APPLIES SEARCH";
@@ -450,6 +471,15 @@ impl Notes {
         }
         if key == b'\t' {
             return match self.page {
+                Page::Name { new: false } if self.named_from_catalog => {
+                    self.name.fill(0);
+                    self.name_len = 0;
+                    self.blocked = false;
+                    self.named_from_catalog = false;
+                    self.page = Page::Catalog;
+                    self.catalog_hint();
+                    Action::Paint
+                }
                 Page::Body { new } if self.dirty(new) =>
                     self.confirm(Entry::Body { new }, false),
                 Page::Name { new: true } if self.dirty(true) =>
@@ -574,6 +604,7 @@ impl Notes {
         self.body_len = data.len();
         self.original = self.body;
         self.original_len = self.body_len;
+        self.named_from_catalog = false;
         self.page = Page::Body { new: false };
         self.status = EDIT_HINT;
         self.remember_current();

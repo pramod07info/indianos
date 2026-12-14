@@ -68,5 +68,10 @@ idle Terminal **N** shortcut remains available.
 
 Choose **B → Enter** in Notes to list shared files. Filtering only changes
 the list on screen; a separate **Enter** on a selected result opens it.
+If nothing matches, press **C** to clear the filter locally, or **F** to edit it.
+An empty or folder-only list says **No browsable files**. If Browse cannot load
+a complete list, press **O** to enter an exact name, or **R → Enter** to retry.
+**O** is also available from results. Entering a name doesn't open anything:
+press **Enter** to open it, or **Tab** to return to Browse without reading.
 Saving still requires its own confirmation. The Slint About pilot does not
 add a launcher entry.

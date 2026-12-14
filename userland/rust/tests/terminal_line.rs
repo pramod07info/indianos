@@ -1066,3 +1066,57 @@ fn notes_catalog_open_failure_keeps_results_and_no_match_cannot_read() {
     form.key(b'\t');
     assert_eq!(form.fields()[0], b"HOME CANVAS NOTES");
 }
+
+#[test]
+fn notes_browse_empty_no_match_and_failed_list_have_distinct_recovery() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    form.key(b'b');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"J");
+    assert_eq!(form.fields()[1], b"NO BROWSABLE FILES");
+    assert_eq!(form.fields()[2], b"O OPEN BY NAME");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    form.key(b'r');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jd:subdir\nf:12345678901234\n");
+    assert_eq!(form.fields()[1], b"NO BROWSABLE FILES");
+    form.key(b'r');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:readme\n");
+    for key in [b'f', b'z', b'\n'] { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[1], b"NO MATCHING FILES");
+    assert_eq!(form.fields()[2], b"C CLEAR F FILTER");
+    assert_eq!(form.key(b'C'), N::Paint);
+    assert_eq!(form.fields()[1], b"readme");
+    form.key(b'r');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    let oversized = b"Jf:aaaaaaaaaaaaa\nf:bbbbbbbbbbbbb\nf:ccccccccccccc\nf:ddddddddddddd\n";
+    assert!(terminal_fs::shared_listing::parse(&oversized[1..]).is_ok());
+    form.reply(oversized);
+    assert_eq!(form.fields()[1], b"LIST UNAVAILABLE");
+    assert_eq!(form.fields()[2], b"O OPEN BY NAME");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.key(b'O'), N::Paint);
+    assert_eq!(form.fields()[0], b"OPEN NOTE NAME");
+    assert_eq!(form.key(b'\n'), N::Paint); // Empty input can't dispatch.
+    for &key in b"readme" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.fields()[1], b"LIST UNAVAILABLE");
+    assert_eq!(form.key(b'o'), N::Paint);
+    assert_eq!(form.fields()[1], b"");
+    for &key in b"readme" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.key(b'\n'), N::Submit(terminal_fs::Command::Read(
+        terminal_fs::Name::parse(b"readme").unwrap())));
+    form.reply(b"E");
+    assert_eq!(form.fields()[3], b"COULD NOT OPEN NOTE");
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.fields()[1], b"LIST UNAVAILABLE");
+    form.key(b'o');
+    for &key in b"readme" { assert_eq!(form.key(key), N::Paint); }
+    assert!(matches!(form.key(b'\n'), N::Submit(terminal_fs::Command::Read(_))));
+    form.reply(b"Dhello");
+    assert_eq!(form.fields()[0], b"NOTE TEXT");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.key(b'\t'), N::Close);
+}

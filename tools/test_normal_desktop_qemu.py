@@ -777,9 +777,20 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         filtered = shot("catalog-filtered")
         verify_text_pixels(filtered, "terminal", "FIND SHARED NOTES", (0, -58))
         verify_text_pixels(filtered, "terminal", "readme", (0, -38))
-        for key in ("f", "backspace", "backspace", "ret"):
+        for key in ("f", "backspace", "backspace", "z", "z", "ret"):
             acknowledged_key(session, key)
+        missing = shot("catalog-no-match")
+        verify_text_pixels(missing, "terminal", "NO MATCHING FILES", (0, -38))
+        acknowledged_key(session, "o")
+        verify_text_pixels(shot("catalog-open-by-name"), "terminal", "OPEN NOTE NAME", (0, -58))
+        acknowledged_key(session, "a")
+        acknowledged_key(session, "tab")
+        verify_text_pixels(shot("catalog-return"), "terminal", "NO MATCHING FILES", (0, -38))
+        acknowledged_key(session, "c")
         verify_text_pixels(shot("catalog-restored"), "terminal", "a", (0, -38))
+        acknowledged_key(session, "o")
+        verify_text_pixels(shot("catalog-name-retry"), "terminal", "OPEN NOTE NAME", (0, -58))
+        acknowledged_key(session, "a")  # The next physical Enter opens saved note A.
         if session.output[starting:].count(listed) != 1:
             raise AssertionError("Local search must not send another directory request")
         named_read = b"desktop broker read named selected-volume file"
