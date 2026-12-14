@@ -9,7 +9,7 @@ pub(super) struct Query {
 }
 
 impl Query {
-    const fn new() -> Self { Self { text: [0; NAME_LIMIT], len: 0 } }
+    pub(super) const fn new() -> Self { Self { text: [0; NAME_LIMIT], len: 0 } }
     pub(super) fn bytes(&self) -> &[u8] { &self.text[..self.len] }
     pub(super) fn edit(&mut self, key: u8) -> Result<(), &'static [u8]> {
         super::edit_name(&mut self.text, &mut self.len, key)
@@ -59,6 +59,8 @@ impl Catalog {
             query.is_empty() || entry.as_bytes().windows(query.len()).any(|part|
                 part.eq_ignore_ascii_case(query)))
     }
+
+    pub(super) fn is_empty(&self) -> bool { self.names[0].is_none() }
 
     pub(super) fn selected(&self) -> Option<&Name> { self.matches().nth(self.rank) }
     pub(super) fn query(&self) -> Query { self.query }
