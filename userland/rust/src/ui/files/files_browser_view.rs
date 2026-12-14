@@ -96,7 +96,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
         else if status == ListingStatus::Unavailable { b"R RETRY V CLOSE" }
         else if !has_entries { b"R REFRESH V CLOSE" }
         else if total == 0 { b"X RESET FILTERS" }
-        else { b"F FIND S SORT W VIEWS" });
+        else { b"D OPEN IN NOTES" });
     lines
 }
 

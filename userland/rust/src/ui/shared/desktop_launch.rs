@@ -1,5 +1,18 @@
 //! One sequence-bound PID4 acknowledgement, not a persistent desktop mode.
 pub const OPEN_NOTES: u8 = 15;
+pub const FILES_NOTES_PRESS: u8 = 16;
+// Same location as the PID2 listing's action hint, in client coordinates.
+pub const FILES_NOTES_RECT: (u16, u16, u16, u16) = (18, 88, 264, 14);
+
+pub fn files_notes_press(request: &[u8]) -> bool {
+    matches!(request, [b'M', _, _, _, _, buttons] if buttons & 1 != 0)
+}
+
+pub fn files_notes_hit(origin: (u16, u16), point: (u16, u16)) -> bool {
+    let (x, y, w, h) = FILES_NOTES_RECT;
+    matches!((point.0.checked_sub(origin.0), point.1.checked_sub(origin.1)),
+        (Some(dx), Some(dy)) if (x..x+w).contains(&dx) && (y..y+h).contains(&dy))
+}
 
 /// PID1 only honors a launch result on a real Apps/Search activation.
 pub fn notes_activation(mode: u8, request: &[u8]) -> bool {

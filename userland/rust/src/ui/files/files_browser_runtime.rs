@@ -50,6 +50,36 @@ impl Pane {
         self.listing_tool_index = self.listing_tool_index.min(count.saturating_sub(1));
     }
 
+    // Returns metadata only. Content eligibility is checked by the existing
+    // named reader after confirmation; preview and leases are untouched.
+    pub fn notes_handoff(&mut self, keyboard: bool, busy: bool) -> Option<crate::terminal_fs::Name> {
+        if !self.active || self.page != Page::Listing || self.filter_draft.is_some() {
+            if keyboard { self.key(b'd'); }
+            return None;
+        }
+        if self.listing_status != ListingStatus::Ready {
+            self.set_preview(b"LIST NEEDS REFRESH");
+            return None;
+        }
+        let Some(entry) = self.model.selected() else {
+            self.set_preview(b"SELECT A FILE FIRST");
+            return None;
+        };
+        if entry.directory {
+            self.set_preview(b"FOLDERS CANNOT OPEN");
+            return None;
+        }
+        if entry.name.as_bytes().len() > 13 {
+            self.set_preview(b"NAME TOO LONG");
+            return None;
+        }
+        if busy {
+            self.set_preview(b"CLOSE TERMINAL DRAFT");
+            return None;
+        }
+        Some(entry.name)
+    }
+
     pub fn key(&mut self, key: u8) {
         if !self.active {
             if key == b'v' {
