@@ -1191,3 +1191,28 @@ fn notes_click_restores_terminal_once_even_when_the_button_is_held() {
     m.control(&pointer(235,510,false)).unwrap();
     assert_eq!(m.acknowledgement_mode(),0);
 }
+
+#[test]
+fn files_notes_pointer_intent_is_bound_to_a_fresh_foreground_press() {
+    let mut manager = Manager::new(&initial()).unwrap();
+    let (x, y) = manager.client_origin(0).unwrap();
+    let point = (x + 24, y + 92);
+    let pressed = pointer(point.0, point.1, true);
+    let released = pointer(point.0, point.1, false);
+    assert_eq!(manager.control(&pressed), Some(1));
+    assert_eq!(manager.acknowledgement_mode(), 16);
+    assert_eq!(manager.launcher_mode(), 0);
+    manager.control(&pressed).unwrap();
+    assert_eq!(manager.acknowledgement_mode(), 0);
+    manager.control(&released).unwrap();
+    manager.control(b"K2").unwrap();
+    manager.control(&pressed).unwrap();
+    assert_eq!(manager.acknowledgement_mode(), 0); // This press only focuses Files.
+    manager.control(&released).unwrap();
+    manager.quarantine_pointer();
+    manager.control(&pressed).unwrap();
+    assert_eq!(manager.acknowledgement_mode(), 0);
+    manager.control(&released).unwrap();
+    manager.control(&pressed).unwrap();
+    assert_eq!(manager.acknowledgement_mode(), 16);
+}

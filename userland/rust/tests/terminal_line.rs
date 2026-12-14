@@ -1120,3 +1120,29 @@ fn notes_browse_empty_no_match_and_failed_list_have_distinct_recovery() {
     assert_eq!(form.key(b'\n'), N::Paint);
     assert_eq!(form.key(b'\t'), N::Close);
 }
+
+#[test]
+fn files_handoff_requires_confirmation_and_never_substitutes_a_stale_name() {
+    use desktop_notes::{Action as N, Notes, Recents};
+    use terminal_fs::{Command, Name};
+    let name = Name::parse(b"a").unwrap();
+    let mut form = Notes::from_files(Recents::new(), name).unwrap();
+    assert_eq!(form.fields()[0], b"OPEN FILE IN NOTES");
+    assert_eq!(form.fields()[1], b"a");
+    assert_eq!(form.key(b'x'), N::Paint);
+    assert_eq!(form.fields()[1], b"a");
+    assert_eq!(form.key(b'\t'), N::Close);
+    let mut form = Notes::from_files(Recents::new(), name).unwrap();
+    assert_eq!(form.key(b'\n'), N::Submit(Command::Read(name)));
+    assert_eq!(form.key(b'\n'), N::Paint);
+    form.reply(b"E");
+    assert_eq!(form.fields()[3], b"UNREADABLE OR NOT TEXT");
+    assert_eq!(form.fields()[1], b"a");
+    assert_eq!(form.key(b'\t'), N::Close);
+    let mut form = Notes::from_files(Recents::new(), name).unwrap();
+    assert_eq!(form.key(b'\n'), N::Submit(Command::Read(name)));
+    form.reply(b"Dhello");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.fields()[3], b"NO CHANGES TO SAVE");
+    assert!(Notes::from_files(Recents::new(), Name::parse(b"12345678901234").unwrap()).is_none());
+}
