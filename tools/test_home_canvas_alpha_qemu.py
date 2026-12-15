@@ -357,6 +357,10 @@ def files_notes_high_contrast(session: QemuSession, folder: Path, note: str) -> 
     # Save the unfiltered view, then preview it while a zero-match filter is active.
     acknowledged_key(session, "w", FILES_ACTION)
     acknowledged_key(session, "s", FILES_ACTION)
+    for key in ("n", "w", "o", "r", "k", "ret", "n", "x", "tab"):
+        acknowledged_key(session, key, FILES_ACTION)
+    labeled = picture(session, folder, "files-saved-view-labeled.ppm")
+    verify_text_pixels(labeled, "files-browser-1", "> 1 work")
     acknowledged_key(session, "tab", FILES_ACTION)
     for key in ("f", "z", "ret", "w", "p"):
         acknowledged_key(session, key, FILES_ACTION)
@@ -364,7 +368,14 @@ def files_notes_high_contrast(session: QemuSession, folder: Path, note: str) -> 
     verify_text_pixels(view, "files-browser-0", "SAVED VIEW PREVIEW")
     verify_text_pixels(view, "files-browser-1", "SLOT 1 MATCHES 1")
     verify_text_pixels(view, "files-browser-5", "readme")
-    for key in ("tab", "tab"):
+    acknowledged_key(session, "i", FILES_ACTION)
+    impact = picture(session, folder, "files-saved-view-impact.ppm")
+    verify_text_pixels(impact, "files-browser-0", "FILES VIEW IMPACT")
+    verify_text_pixels(impact, "files-browser-1", "CURRENT MATCHES 0")
+    verify_text_pixels(impact, "files-browser-2", "SAVED MATCHES 1")
+    verify_text_pixels(impact, "files-browser-3", "WOULD SHOW 1")
+    verify_text_pixels(impact, "files-browser-4", "WOULD HIDE 0")
+    for key in ("tab", "tab", "tab"):
         acknowledged_key(session, key, FILES_ACTION)
     canceled = picture(session, folder, "files-saved-view-preview-canceled.ppm")
     verify_text_pixels(canceled, "files-browser-2", "NO MATCH")
