@@ -357,7 +357,7 @@ def files_notes_high_contrast(session: QemuSession, folder: Path, note: str) -> 
     # Save the unfiltered view, then preview it while a zero-match filter is active.
     acknowledged_key(session, "w", FILES_ACTION)
     acknowledged_key(session, "s", FILES_ACTION)
-    acknowledged_key(session, "tab")
+    acknowledged_key(session, "tab", FILES_ACTION)
     for key in ("f", "z", "ret", "w", "p"):
         acknowledged_key(session, key, FILES_ACTION)
     view = picture(session, folder, "files-saved-view-preview.ppm")
