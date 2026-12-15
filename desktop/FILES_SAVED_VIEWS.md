@@ -26,4 +26,9 @@ criteria and its name. Names are session-only.
 From **P** Preview, press **I** to compare the current and saved view. It
 shows both match counts, how many entries would become visible, and how
 many would become hidden. Sort order alone does not count as a membership
-change. **Tab** returns to preview; comparing never applies a view.
+change. From the comparison, press **S** to list entries that would show or
+**H** to list entries that would hide. Each page shows a name and whether
+it is a file or folder. Use **Up** and **Down** to browse entries in that
+view's display order. Empty categories show **No Entries**. **Tab** goes
+back one step at a time. Browsing never opens a file, changes the active
+filter or selection, or applies the saved view.

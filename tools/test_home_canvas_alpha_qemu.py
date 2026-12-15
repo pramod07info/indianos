@@ -375,7 +375,18 @@ def files_notes_high_contrast(session: QemuSession, folder: Path, note: str) -> 
     verify_text_pixels(impact, "files-browser-2", "SAVED MATCHES 1")
     verify_text_pixels(impact, "files-browser-3", "WOULD SHOW 1")
     verify_text_pixels(impact, "files-browser-4", "WOULD HIDE 0")
-    for key in ("tab", "tab", "tab"):
+    for key in ("s", "down", "ret"):
+        acknowledged_key(session, key, FILES_ACTION)
+    shown = picture(session, folder, "files-saved-view-shown-entries.ppm")
+    verify_text_pixels(shown, "files-browser-0", "WOULD SHOW ENTRIES")
+    verify_text_pixels(shown, "files-browser-1", "ENTRY 1 OF 1")
+    verify_text_pixels(shown, "files-browser-2", "readme")
+    for key in ("tab", "h"):
+        acknowledged_key(session, key, FILES_ACTION)
+    hidden = picture(session, folder, "files-saved-view-hidden-entries.ppm")
+    verify_text_pixels(hidden, "files-browser-0", "WOULD HIDE ENTRIES")
+    verify_text_pixels(hidden, "files-browser-1", "NO ENTRIES")
+    for key in ("tab", "tab", "tab", "tab"):
         acknowledged_key(session, key, FILES_ACTION)
     canceled = picture(session, folder, "files-saved-view-preview-canceled.ppm")
     verify_text_pixels(canceled, "files-browser-2", "NO MATCH")
