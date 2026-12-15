@@ -87,3 +87,12 @@ Unreadable files and content outside the current plain-text limits are rejected
 on confirmation. If another Terminal command or Notes draft is open, close
 it yourself and try again. Closing the handoff returns focus to Files; saving
 or copying still requires a separate confirmation in Notes.
+
+## Verify a save
+
+On the **Note Saved** or **Note Copy Saved** screen, press **V**. The screen
+shows which name will be checked. **Enter** reads that name through the
+existing permissions and compares the full text byte for byte with what you
+saved. **Tab** backs out without reading. Notes reports an exact match,
+different text, or a read failure. The check never writes, replaces the draft,
+or verifies physical durability on its own.
