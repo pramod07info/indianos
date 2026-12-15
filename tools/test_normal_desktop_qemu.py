@@ -1009,7 +1009,21 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         session.until(NAMED_COMMIT, 20, since=committed)
         saved = shot("saved")
         verify_text_pixels(saved, "terminal", "NOTE SAVED", (0, -58))
-        verify_text_pixels(saved, "terminal", "SAVED")
+        verify_text_pixels(saved, "terminal", "SAVED V VERIFY")
+        read_marker = "desktop broker read named selected-volume file"
+        preview = acknowledged_key(session, "v")
+        verify_text_pixels(shot("verify-save-prompt"), "terminal", "VERIFY SAVED TEXT", (0, -58))
+        acknowledged_key(session, "tab")
+        verify_text_pixels(shot("verify-save-canceled"), "terminal", "NOTE SAVED", (0, -58))
+        if read_marker.encode() in session.output[preview:] or NAMED_COMMIT.encode() in session.output[preview:]:
+            raise AssertionError("Preview or cancellation performed file I/O")
+        acknowledged_key(session, "v")
+        verified = acknowledged_key(session, "ret")
+        session.until(read_marker, 20, since=verified)
+        verify_text_pixels(shot("verify-saved-match"), "terminal", "EXACT TEXT MATCH")
+        acknowledged_key(session, "tab")
+        if NAMED_COMMIT.encode() in session.output[verified:]:
+            raise AssertionError("Verifying saved text wrote to storage")
         verify_text_pixels(saved, "files-directory", "f:readme f:tmp ")
         # Prove an edit on the writable boot only. The cold reboot keeps
         # the existing byte-for-byte read-only disk invariant.
@@ -1063,7 +1077,15 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         session.until(NAMED_COMMIT, 20, since=copied)
         copy_saved = shot("copy-saved")
         verify_text_pixels(copy_saved, "terminal", "NOTE COPY SAVED", (0, -58))
-        verify_text_pixels(copy_saved, "terminal", "ORIGINAL NOT CHANGED")
+        verify_text_pixels(copy_saved, "terminal", "COPY SAVED V VERIFY")
+        acknowledged_key(session, "v")
+        verify_text_pixels(shot("verify-copy-name"), "terminal", "fork", (0, -19))
+        copy_check = acknowledged_key(session, "ret")
+        session.until(read_marker, 20, since=copy_check)
+        verify_text_pixels(shot("verify-copy-match"), "terminal", "EXACT TEXT MATCH")
+        acknowledged_key(session, "tab")
+        if NAMED_COMMIT.encode() in session.output[copy_check:]:
+            raise AssertionError("Verifying the saved copy wrote to storage")
         acknowledged_key(session, "tab")
         acknowledged_key(session, "ret")
         type_named_command(session, "cat fork")
@@ -1100,7 +1122,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(shot("edited"), "terminal", G1_PAYLOAD, (0, -38))
         committed = acknowledged_key(session, "ret")
         session.until(NAMED_COMMIT, 20, since=committed)
-        verify_text_pixels(shot("edit-saved"), "terminal", "SAVED")
+        verify_text_pixels(shot("edit-saved"), "terminal", "SAVED V VERIFY")
         acknowledged_key(session, "tab")
     else:
         verify_text_pixels(field, "terminal", G1_PAYLOAD, (0, -38))
@@ -3518,7 +3540,7 @@ def exercise_files_to_notes(session: QemuSession, folder: Path, index: int) -> N
                 raise AssertionError("Draft committed without physical Save")
             save = acknowledged_key(session, "ret")
             session.until(NAMED_COMMIT, 20, since=save)
-            verify_text_pixels(shot("saved-" + suffix), "terminal", "SAVED")
+            verify_text_pixels(shot("saved-" + suffix), "terminal", "SAVED V VERIFY")
             if suffix == "x":
                 # Reopen the same selected row before restoring the cold-boot fixture.
                 acknowledged_key(session, "tab", "desktop Notes returned to Files")
