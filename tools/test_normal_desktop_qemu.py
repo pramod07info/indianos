@@ -1122,7 +1122,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(shot("edited"), "terminal", G1_PAYLOAD, (0, -38))
         committed = acknowledged_key(session, "ret")
         session.until(NAMED_COMMIT, 20, since=committed)
-        verify_text_pixels(shot("edit-saved"), "terminal", "SAVED")
+        verify_text_pixels(shot("edit-saved"), "terminal", "SAVED V VERIFY")
         acknowledged_key(session, "tab")
     else:
         verify_text_pixels(field, "terminal", G1_PAYLOAD, (0, -38))
@@ -3540,7 +3540,7 @@ def exercise_files_to_notes(session: QemuSession, folder: Path, index: int) -> N
                 raise AssertionError("Draft committed without physical Save")
             save = acknowledged_key(session, "ret")
             session.until(NAMED_COMMIT, 20, since=save)
-            verify_text_pixels(shot("saved-" + suffix), "terminal", "SAVED")
+            verify_text_pixels(shot("saved-" + suffix), "terminal", "SAVED V VERIFY")
             if suffix == "x":
                 # Reopen the same selected row before restoring the cold-boot fixture.
                 acknowledged_key(session, "tab", "desktop Notes returned to Files")
