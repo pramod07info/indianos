@@ -209,11 +209,23 @@ impl Browser {
 
     pub fn save_view(&mut self) -> &'static [u8] {
         let replaced = self.views[self.view_cursor].is_some();
-        self.views[self.view_cursor] = Some(SavedView {
+        self.views[self.view_cursor] = Some(self.current_view());
+        if replaced { b"VIEW UPDATED" } else { b"VIEW SAVED" }
+    }
+
+    fn current_view(&self) -> SavedView {
+        SavedView {
             order: self.order, scope: self.scope, matching: self.matching, extension: self.extension,
             query: self.query, query_len: self.query_len, selected: self.selected,
-        });
-        if replaced { b"VIEW UPDATED" } else { b"VIEW SAVED" }
+        }
+    }
+
+    /// Forecast matches and focus from the current validated snapshot only.
+    pub fn preview_view(&self) -> Option<(usize, Option<Entry>, bool)> {
+        let view = self.views[self.view_cursor]?;
+        let (ordered, count) = self.rank_view(&view, true);
+        let retained = view.selected.is_some() && ordered[..count].contains(&view.selected);
+        Some((count, if retained { view.selected } else { ordered[0] }, retained))
     }
 
     pub fn clear_view(&mut self) -> &'static [u8] {
@@ -401,16 +413,21 @@ impl Browser {
     }
 
     fn rank_matches(&self, filter_extension: bool) -> ([Option<Entry>; CAPACITY], usize) {
+        self.rank_view(&self.current_view(), filter_extension)
+    }
+
+    fn rank_view(&self, view: &SavedView, filter_extension: bool) -> ([Option<Entry>; CAPACITY], usize) {
+        let query = view.query();
+        let ext = view.extension_filter().filter(|_| filter_extension);
         let mut ranked = [None; CAPACITY];
         let mut count = 0;
         for entry in self.entries.iter().flatten().copied() {
             let name = entry.name.as_bytes();
-            if matches!((self.scope, entry.directory), (Scope::Files, true) | (Scope::Folders, false)) { continue; }
-            if let Some(ext) = self.extension_filter().filter(|_| filter_extension) {
+            if matches!((view.scope, entry.directory), (Scope::Files, true) | (Scope::Folders, false)) { continue; }
+            if let Some(ext) = ext {
                 if entry.directory || !filename_extension(&entry).eq_ignore_ascii_case(ext) { continue; }
             }
-            let query = self.query();
-            let matched = query.is_empty() || match self.matching {
+            let matched = query.is_empty() || match view.matching {
                 Match::Contains => name.windows(query.len()).any(|n| n.eq_ignore_ascii_case(query)),
                 Match::Prefix => name.get(..query.len()).is_some_and(|n| n.eq_ignore_ascii_case(query)),
                 Match::Suffix => name.len().checked_sub(query.len()).is_some_and(|start| name[start..].eq_ignore_ascii_case(query)),
@@ -421,11 +438,11 @@ impl Browser {
                 count += 1;
             }
         }
-        if self.order != Order::Source {
+        if view.order != Order::Source {
             ranked[..count].sort_unstable_by(|a, b| {
                 let (a, b) = (a.unwrap(), b.unwrap());
                 let names = a.name.as_bytes().cmp(b.name.as_bytes());
-                match self.order {
+                match view.order {
                     Order::NamesDescending => names.reverse(),
                     Order::DirectoriesFirst => b.directory.cmp(&a.directory).then(names),
                     Order::ExtensionAscending => a.directory.cmp(&b.directory).then_with(||
