@@ -90,6 +90,8 @@ enum Page {
     CopyName,
     CopyWait,
     CopySaved,
+    VerifySaved { copy: bool, waiting: bool },
+    VerifyResult { copy: bool },
     Help(usize),
     Recent,
     RecentWait,
@@ -176,6 +178,8 @@ impl Notes {
                 (b"DRAFT TEXT PREVIEW", &self.body[..self.body_len]),
             Page::CopyName | Page::CopyWait => (b"SAVE NOTE COPY", &self.copy[..self.copy_len]),
             Page::CopySaved => (b"NOTE COPY SAVED", &self.body[..self.body_len]),
+            Page::VerifySaved { .. } => (b"VERIFY SAVED TEXT", b"READ ONLY"),
+            Page::VerifyResult { .. } => (b"SAVE CHECK RESULT", b"TAB BACK TO RECEIPT"),
             Page::Help(index) => (HELP[index].0, HELP[index].1),
             Page::Recent | Page::RecentWait => (b"RECENT NOTES", self.recent.at(self.recent_index)
                 .map_or(b"NO RECENT NOTES", Name::as_bytes)),
@@ -196,7 +200,10 @@ impl Notes {
                 &self.name[..self.name_len],
             Page::Confirm { revert: true, .. } => b"R RESTORE T TOOLS",
             Page::CopyName | Page::CopyWait => b"UP RETURNS TO DRAFT",
-            Page::CopySaved => &self.copy[..self.copy_len],
+            Page::CopySaved | Page::VerifySaved { copy: true, .. } | Page::VerifyResult { copy: true } =>
+                &self.copy[..self.copy_len],
+            Page::VerifySaved { copy: false, .. } | Page::VerifyResult { copy: false } =>
+                &self.name[..self.name_len],
             Page::Help(index) => HELP[index].2,
             Page::Recent | Page::RecentWait => b"UP DOWN D FORGET",
             Page::ClearRecents => b"FILES ARE NOT DELETED",
@@ -211,6 +218,33 @@ impl Notes {
             _ => b"TAB CLOSES NOTES",
         };
         [heading, field, target, self.status]
+    }
+
+    fn show_saved_receipt(&mut self, copy: bool) {
+        self.page = if copy { Page::CopySaved } else { Page::Saved };
+        self.status = if copy { b"COPY SAVED V VERIFY" } else { b"SAVED V VERIFY" };
+    }
+
+    fn verify_saved_key(&mut self, key: u8, enter: bool) -> Option<Action> {
+        match self.page {
+            Page::Saved | Page::CopySaved if matches!(key, b'v' | b'V') => {
+                let copy = self.page == Page::CopySaved;
+                self.page = Page::VerifySaved { copy, waiting: false };
+                self.status = b"ENTER READS TAB BACK";
+            }
+            Page::VerifySaved { copy, waiting: false } if key == b'\t' => self.show_saved_receipt(copy),
+            Page::VerifySaved { copy, waiting: false } if enter => {
+                let target = if copy { &self.copy[..self.copy_len] } else { &self.name[..self.name_len] };
+                let Some(name) = Name::parse(target) else { return Some(Action::Paint) };
+                self.page = Page::VerifySaved { copy, waiting: true };
+                self.status = b"READING SAVED TEXT";
+                return Some(Action::Submit(Command::Read(name)));
+            }
+            Page::VerifyResult { copy } if enter || key == b'\t' => self.show_saved_receipt(copy),
+            Page::VerifySaved { .. } | Page::VerifyResult { .. } => {}
+            _ => return None,
+        }
+        Some(Action::Paint)
     }
 
     fn clear_copy(&mut self) {
@@ -405,6 +439,7 @@ impl Notes {
             return Action::Paint;
         }
         let enter = matches!(key, b'\n' | b'\r');
+        if let Some(action) = self.verify_saved_key(key, enter) { return action; }
         if self.page == Page::FilesConfirm {
             if key == b'\t' { self.forget(); return Action::Close; }
             if enter {
@@ -645,6 +680,15 @@ impl Notes {
 
     /// Called only on a validated reply from PID1. Never retries an operation.
     pub fn reply(&mut self, reply: &[u8]) {
+        if let Page::VerifySaved { copy, waiting: true } = self.page {
+            self.page = Page::VerifyResult { copy };
+            self.status = match reply.strip_prefix(b"D") {
+                Some(data) if data == &self.body[..self.body_len] => b"EXACT TEXT MATCH",
+                Some(_) => b"SAVED TEXT DIFFERS",
+                None => b"CANNOT READ SAVED TEXT",
+            };
+            return;
+        }
         if self.page == Page::FilesWait {
             if !self.opened(reply) {
                 self.page = Page::FilesConfirm;
@@ -674,8 +718,7 @@ impl Notes {
         }
         if self.page == Page::CopyWait {
             if reply == b"O" {
-                self.page = Page::CopySaved;
-                self.status = b"ORIGINAL NOT CHANGED";
+                self.show_saved_receipt(true);
                 if let Some(name) = Name::parse(&self.copy[..self.copy_len]) {
                     self.recent.remember(name);
                 }
@@ -692,8 +735,7 @@ impl Notes {
                 self.status = b"COULD NOT OPEN NOTE";
             }
         } else if reply == b"O" {
-            self.page = Page::Saved;
-            self.status = b"SAVED";
+            self.show_saved_receipt(false);
             self.remember_current();
         } else {
             self.page = Page::Body { new };
