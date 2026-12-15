@@ -332,3 +332,48 @@ fn extension_sort_groups_last_suffixes_and_preserves_the_selected_row() {
     b.cycle_order();
     assert_eq!(b.order(), files_browser::Order::Source);
 }
+
+#[test]
+fn saved_view_preview_and_apply_choose_the_same_current_match() {
+    let mut b = Browser::new();
+    b.refresh(b"d:src\nf:alpha.txt\nf:beta.TXT\nf:notes.md\n").unwrap();
+    b.set_scope(Scope::Files);
+    b.move_by(1);
+    let original = b.selected();
+    assert_eq!(original.unwrap().name.as_bytes(), b"beta.TXT");
+    let first = b.extension_group(0).1.unwrap();
+    assert_eq!(files_browser::filename_extension(&first.first), b"txt");
+    assert!(b.filter_extension_group(0));
+    assert_eq!(b.save_view(), b"VIEW SAVED");
+    b.reset_filter();
+    b.set_scope(Scope::Folders);
+    let current = b.selected();
+    assert_eq!(b.preview_view(), Some((2, original, true)));
+    assert_eq!(b.scope(), Scope::Folders);
+    assert_eq!(b.selected(), current);
+    b.refresh(b"d:src\nf:alpha.txt\nf:notes.md\n").unwrap();
+    let (count, fallback, retained) = b.preview_view().unwrap();
+    assert_eq!(count, 1);
+    assert!(!retained);
+    assert_eq!(fallback.unwrap().name.as_bytes(), b"alpha.txt");
+    b.apply_view().unwrap();
+    assert_eq!(b.selected(), fallback);
+}
+
+#[test]
+fn preview_disambiguates_empty_slot_unavailable_listing_and_zero_matches() {
+    use files_browser_view::saved_view_preview_fields;
+    let mut b = Browser::new();
+    assert_eq!(saved_view_preview_fields(&b, ListingStatus::Ready)[2].bytes(), b"EMPTY VIEW SLOT");
+    b.refresh(b"f:readme\n").unwrap();
+    b.filter_key(b'x');
+    b.save_view();
+    let no_matches = saved_view_preview_fields(&b, ListingStatus::Ready);
+    assert_eq!(no_matches[1].bytes(), b"SLOT 1 MATCHES 0");
+    assert_eq!(no_matches[4].bytes(), b"NO MATCHING ENTRIES");
+    assert_eq!(no_matches[6].bytes(), b"ENTER APPLY TAB BACK");
+    let status = ListingStatus::refresh(&mut b, b"f:../bad\n");
+    let invalid = saved_view_preview_fields(&b, status);
+    assert_eq!(invalid[2].bytes(), b"LIST UNAVAILABLE");
+    assert_eq!(invalid[6].bytes(), b"TAB BACK");
+}

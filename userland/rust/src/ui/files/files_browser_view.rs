@@ -101,7 +101,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Shortlist, SavedViews, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
+pub enum Page { Listing, Shortlist, SavedViews, SavedViewPreview, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -323,8 +323,45 @@ pub fn saved_view_fields(browser: &Browser, status: ListingStatus, preview: &[u8
         rows[3].push(b"WHILE BROWSER IS OPEN");
         rows[4].push(b"SAVE THE CURRENT VIEW");
     }
-    rows[5].push(if preview.iter().all(|b| *b == b' ') { b"ARROWS U CLR TAB BACK" } else { preview });
+    rows[5].push(if preview.iter().all(|b| *b == b' ') { b"P PREVIEW U CLR TAB" } else { preview });
     rows[6].push(if status == ListingStatus::Unavailable { b"R RETRY TAB BACK" } else { b"S SAVE ENTER APPLY" });
+    rows
+}
+
+pub fn saved_view_preview_fields(browser: &Browser, status: ListingStatus) -> [Field; FIELD_ROWS.len()] {
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    let (slots, index) = browser.views();
+    rows[0].push(b"SAVED VIEW PREVIEW");
+    rows[1].push(b"SLOT ");
+    rows[1].number(index + 1);
+    rows[6].push(b"TAB BACK");
+    if status != ListingStatus::Ready {
+        rows[2].push(b"LIST UNAVAILABLE");
+        return rows;
+    }
+    let Some(view) = slots[index] else {
+        rows[2].push(b"EMPTY VIEW SLOT");
+        return rows;
+    };
+    let Some((count, selected, retained)) = browser.preview_view() else { return rows; };
+    rows[1].push(b" MATCHES ");
+    rows[1].number(count);
+    rows[2].push(b"FIND ");
+    rows[2].push(if view.query().is_empty() { b"ANY NAME" } else { view.query() });
+    rows[3].push(b"EXT ");
+    rows[3].push(match view.extension_filter() {
+        None => b"ANY",
+        Some(ext) if ext.is_empty() => b"NONE",
+        Some(ext) => ext,
+    });
+    if let Some(entry) = selected {
+        rows[4].push(if retained { b"KEEPS SAVED SELECTION" } else { b"USES FIRST MATCH" });
+        rows[5].push(entry.name.as_bytes());
+    } else {
+        rows[4].push(b"NO MATCHING ENTRIES");
+    }
+    rows[6] = Field::new();
+    rows[6].push(b"ENTER APPLY TAB BACK");
     rows
 }
 
