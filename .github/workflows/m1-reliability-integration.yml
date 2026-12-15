@@ -140,9 +140,9 @@ jobs:
 
   normal-desktop-qemu:
     runs-on: ubuntu-24.04
-    # Cold builds and the full native desktop and sequential gate matrix need
-    # headroom beyond 90 minutes on slower runners. Guest test deadlines remain unchanged.
-    timeout-minutes: 150
+    # Keep a finite job budget, with headroom for both guest profiles and
+    # the sequential gate matrix on slow hosted runners. Guest deadlines stay unchanged.
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
         with:
@@ -202,7 +202,7 @@ jobs:
           done
           test -n "$OVMF_PATH"
           printf 'NORMAL_DESKTOP_OVMF=%s\n' "$OVMF_PATH" >> "$GITHUB_ENV"
-          python3 tools/test_normal_desktop_qemu.py --iso build/normal-desktop/indianos.iso \
+          time python3 -u tools/test_normal_desktop_qemu.py --iso build/normal-desktop/indianos.iso \
             --disk build/normal-desktop-fixture/volume.raw --qemu qemu-system-x86_64 \
             --ovmf "$OVMF_PATH" --artifact-dir build/normal-desktop-artifacts \
             --shutdown-fixture build/desktop-shutdown-fixture/x86_64-unknown-none/release/indianos-user \
