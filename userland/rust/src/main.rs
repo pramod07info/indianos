@@ -1246,10 +1246,14 @@ fn desktop_named_command(command:terminal_fs::Command){
 }
 #[cfg(any(feature="r031-files-shell",feature="desktop-init"))]
 fn terminal_exchange(byte:u8,begin:bool)->bool{
+    terminal_exchange_with_start(byte,begin,None)
+}
+#[cfg(any(feature="r031-files-shell",feature="desktop-init"))]
+fn terminal_exchange_with_start(byte:u8,begin:bool,start:Option<&[u8]>)->bool{
     #[cfg(feature="desktop-init")]
     let mut exchange=terminal_broker::Exchange::new(byte,begin);
     if begin{
-        suite_send(3,if cfg!(feature="desktop-init")&&byte==b'n'{b"N"}else{b"B"});
+        suite_send(3,start.unwrap_or(if cfg!(feature="desktop-init")&&byte==b'n'{b"N"}else{b"B"}));
     }else{suite_send(3,&[b'K',byte]);}
     let mut response=[0u8;72];
     loop{
@@ -1402,8 +1406,16 @@ fn terminal_service(){
             b"EXIT"=>break,
             #[cfg(all(feature="desktop-terminal",feature="test-g6-two-writers"))]
             b"DUAL"=>desktop_lock_probe::verify_independent_writers(false),
-            begin @ (b"B"|b"N")=>{
+            begin if matches!(begin,b"B"|b"N") ||
+                cfg!(feature="desktop-terminal") && begin.starts_with(b"FNOTE")=>{
                 let open_notes=begin==b"N";
+                #[cfg(feature="desktop-terminal")]
+                let from_files=if let Some(name)=begin.strip_prefix(b"FNOTE"){
+                    if editing { exit(222); }
+                    let Some(name)=terminal_fs::Name::parse(name)else{exit(222);};
+                    let Some(form)=desktop_notes::Notes::from_files(recent_notes,name)else{exit(222);};
+                    Some(form)
+                } else {None};
                 #[cfg(feature="desktop-terminal")]
                 if !admission_probed{
                     // Authenticated PID3 still has no submitted command on B.
@@ -1417,8 +1429,8 @@ fn terminal_service(){
                 }
                 line.clear();editing=true;
                 #[cfg(feature="desktop-terminal")]
-                if open_notes{
-                    notes=Some(desktop_notes::Notes::with_recents(recent_notes));
+                if open_notes||from_files.is_some(){
+                    notes=from_files.or_else(||Some(desktop_notes::Notes::with_recents(recent_notes)));
                     paint_notes(notes.as_ref(),&mut notes_registered);
                     suite_send(1,b"A");
                     continue;
@@ -1649,6 +1661,8 @@ fn desktop_control(request:&[u8])->(u32,u8){
         let result=message[10];
         if result==desktop_launch::OPEN_NOTES{
             if message[9]!=2||!desktop_launch::notes_input(request){exit(246);}
+        }else if result==desktop_launch::FILES_NOTES_PRESS{
+            if message[9]!=1||!desktop_launch::files_notes_press(request){exit(246);}
         }else if result>14||result>=12&&request!=b"Vp"{exit(246);}
         let acknowledged=u64::from_le_bytes(message[1..9].try_into().unwrap());
         if acknowledged==sequence{
@@ -2021,6 +2035,26 @@ fn desktop_open_notes(prior_mode:u8,request:&[u8],terminal_edit:&mut bool){
     write(b"desktop Notes opened from launcher");
 }
 
+
+#[cfg(feature="desktop-init")]
+fn desktop_files_notes(keyboard:bool,busy:bool)->bool{
+    // Query only PID2's validated foreground selection. The byte carries
+    // no content and neither service receives a storage-eligible Enter.
+    suite_send(2,&[b'V',if keyboard{b'd'}else{0xff},u8::from(busy)]);
+    let mut reply=[0u8;72];let n=terminal_receive(2,&mut reply);
+    let body=&reply[8..8+n];
+    if body==b"VIEWOPEN"{
+        if desktop_present(1)!=0{exit(216);}
+        write(b"desktop Files Notes action kept Files open");
+        return false;
+    }
+    let Some(raw)=body.strip_prefix(b"FNOTE")else{exit(216);};
+    if busy||raw.len()>13||terminal_fs::Name::parse(raw).is_none(){exit(216);}
+    if !terminal_exchange_with_start(b'n',true,Some(body))||desktop_present(2)!=0{exit(216);}
+    write(b"desktop Files selected name presented for Notes confirmation");
+    true
+}
+
 // R031.1: automatic boot-to-desktop QEMU session, real ring-3 PID1
 // system-service policy. PID2 Files and PID3 Terminal are independent ELF
 // images, never framebuffer-mapped; all chrome changes are capability checked.
@@ -2107,6 +2141,8 @@ fn r031_shell()->!{
     #[cfg(feature="desktop-init")]
     let mut files_browser_open=false;
     #[cfg(feature="desktop-init")]
+    let mut notes_return_to_files=false;
+    #[cfg(feature="desktop-init")]
     let mut session_input_guard=false;
     #[cfg(feature="desktop-init")]
     let mut switcher_open=false;
@@ -2145,6 +2181,13 @@ fn r031_shell()->!{
             if launcher_mode==desktop_launch::OPEN_NOTES{
                 launcher_mode=0;
                 desktop_open_notes(prior_mode,&request,&mut terminal_edit);
+            }else if launcher_mode==desktop_launch::FILES_NOTES_PRESS{
+                launcher_mode=0;
+                if prior_mode==0&&previous==1&&files_browser_open&&desktop_files_notes(false,terminal_edit){
+                    terminal_edit=true;
+                    notes_return_to_files=true;
+                    front=2;
+                }
             }
             launcher=launcher_mode!=0;
             if (5..=11).contains(&launcher_mode){session_input_guard=true;}
@@ -2207,6 +2250,7 @@ fn r031_shell()->!{
             }
             // Integrity loss invalidates a suspended editor too, without
             // granting it focus or forwarding any remaining key suffix.
+            notes_return_to_files=false;
             if files_browser_open{
                 files_browser_open=desktop_files_browser(0,front);
             }
@@ -2368,6 +2412,15 @@ fn r031_shell()->!{
             if !key.is_ascii_alphanumeric()&&!matches!(key,b'\t'|b'\n'|8|127|0x0e|0x10|b'.'|b'_'|b'-'){
                 continue;
             }
+            if files_browser_open && key==b'd'{
+                if desktop_files_notes(true,terminal_edit){
+                    terminal_edit=true;
+                    notes_return_to_files=true;
+                    front=2;
+                }
+                write(b"desktop Files browser action acknowledged");
+                continue;
+            }
             let was_open=files_browser_open;
             files_browser_open=desktop_files_browser(key,front);
             write(match (was_open,files_browser_open){
@@ -2388,7 +2441,17 @@ fn r031_shell()->!{
         }else{terminal_edit || (front==2&&byte[0]==b'\n')}){
             let begin=!terminal_edit;
             terminal_edit=terminal_exchange(byte[0],begin);
-            if desktop_present(2)!=0{exit(216);}
+            #[cfg(feature="desktop-init")]
+            if !terminal_edit&&notes_return_to_files{
+                notes_return_to_files=false;
+                front=1;
+                write(b"desktop Notes returned to Files");
+            }
+            #[cfg(feature="desktop-init")]
+            let present=front;
+            #[cfg(not(feature="desktop-init"))]
+            let present=2;
+            if desktop_present(present)!=0{exit(216);}
             write(b"R051 Terminal physical input acknowledged");
             continue;
         }
@@ -2588,6 +2651,18 @@ fn r031_files()->!{
                         if !browse.publish(){exit(91);}
                     }
                     suite_send(1,b"UPDATED");
+                }
+                #[cfg(feature="desktop-files")]
+                [b'V',key @ (b'd'|0xff),busy @ (0|1)]=>{
+                    let selection=browse.notes_handoff(*key==b'd',*busy==1);
+                    if !browse.active||!browse.publish(){exit(91);}
+                    if let Some(name)=selection{
+                        let raw=name.as_bytes();
+                        let mut reply=[0u8;18];
+                        reply[..5].copy_from_slice(b"FNOTE");
+                        reply[5..5+raw.len()].copy_from_slice(raw);
+                        suite_send(1,&reply[..5+raw.len()]);
+                    }else{suite_send(1,b"VIEWOPEN");}
                 }
                 #[cfg(feature="desktop-files")]
                 [b'V',key]=>{

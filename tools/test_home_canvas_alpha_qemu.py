@@ -342,6 +342,39 @@ def display_tools(session: QemuSession, folder: Path) -> None:
     verify_read_only_input(session, since)
 
 
+def files_notes_high_contrast(session: QemuSession, folder: Path, note: str) -> None:
+    """Read a saved fixture at the configured resolution without changing it."""
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    acknowledged_key(session, "g", "desktop Settings opened")
+    acknowledged_key(session, "tab", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)
+    for _ in range(3):
+        acknowledged_key(session, "tab", FOCUS_MOVED)
+    acknowledged_key(session, "ret", SELECTION)  # High Contrast
+    acknowledged_key(session, "a", "desktop Settings closed")
+    start = acknowledged_key(session, "1", "R031.1 user switched to Files app")
+    acknowledged_key(session, "v", "desktop Files browser opened")
+    visible = picture(session, folder, "files-notes-high-contrast-action.ppm")
+    if color_at(visible, visible[0] - 6, 4) != bytes((10, 12, 18)):
+        raise AssertionError("Files handoff did not run in High Contrast")
+    verify_text_pixels(visible, "files-browser-6", "D OPEN IN NOTES")
+    acknowledged_key(session, "d", "desktop Files selected name presented for Notes confirmation")
+    confirm = picture(session, folder, "files-notes-high-contrast-confirm.ppm")
+    verify_text_pixels(confirm, "terminal", "OPEN FILE IN NOTES", (0, -58))
+    verify_text_pixels(confirm, "terminal", "README", (0, -38))
+    marker = "desktop broker read named selected-volume file"
+    if marker.encode() in session.output[start:]:
+        raise AssertionError("High Contrast confirmation read a file before Enter")
+    confirmed = acknowledged_key(session, "ret")
+    session.until(marker, 20, since=confirmed)
+    result = picture(session, folder, "files-notes-high-contrast-reopened.ppm")
+    verify_text_pixels(result, "terminal", note, (0, -38))
+    acknowledged_key(session, "tab", "desktop Notes returned to Files")
+    acknowledged_key(session, "v", "desktop Files browser closed")
+    if any(mark.encode() in session.output[start:] for mark in (COMMITTED, PERSISTED, NAMED_COMMIT, SHUTDOWN)):
+        raise AssertionError("Read-only Files to Notes journey committed a mutation")
+
+
 def boot(args: argparse.Namespace, disk: Path, folder: Path, first: bool) -> None:
     name = "cold-boot" if first else "cold-reboot"
     process, sock, session = spawn(args.qemu, args.iso, args.ovmf, disk, folder, name)
@@ -379,6 +412,8 @@ def boot(args: argparse.Namespace, disk: Path, folder: Path, first: bool) -> Non
         if not first:
             exact_terminal_line(bytes(session.output), submitted, READBACK)
         acknowledged_key(session, "tab")
+        if not first:
+            files_notes_high_contrast(session, folder, ALPHA_NOTE)
         shutdown = end_session_with_confirmation(session)
         session.until(STOPPED, 30, since=shutdown)
         session.drain_serial(0.1)

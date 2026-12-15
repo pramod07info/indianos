@@ -473,6 +473,8 @@ fn dock_action(x: u16, y: u16, height: u16) -> Option<DockAction> {
 pub struct Manager{
  #[cfg(not(feature="slint-about"))]
  open_notes:bool,
+ #[cfg(not(feature="slint-about"))]
+ files_notes_press:bool,
  display_tools:display_tools::State,dock_quick:Option<dock_quick::Menu>,dock_pins:dock_quick::Pins,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,help_course:help::Course,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>,switcher:Option<Switcher>}
 impl Manager{
  pub fn new(bytes:&[u8;64])->Option<Self>{
@@ -492,6 +494,8 @@ impl Manager{
   Some(Self{
  #[cfg(not(feature="slint-about"))]
  open_notes:false,
+ #[cfg(not(feature="slint-about"))]
+ files_notes_press:false,
  display_tools:display_tools::State::default(),dock_quick:None,dock_pins:dock_quick::Pins::new(),frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
    appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,help_course:help::Course::new(),access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default(),status_tray:StatusTray::default(),session:None,switcher:None})
  }
@@ -525,6 +529,8 @@ impl Manager{
  pub fn acknowledgement_mode(&self)->u8{
   #[cfg(not(feature="slint-about"))]
   if self.open_notes{return desktop_launch::OPEN_NOTES;}
+  #[cfg(not(feature="slint-about"))]
+  if self.files_notes_press{return desktop_launch::FILES_NOTES_PRESS;}
   self.launcher_mode()
  }
  pub fn client_origin(&self, slot: usize) -> Option<(u16, u16)> {
@@ -1067,7 +1073,7 @@ impl Manager{
  pub fn control(&mut self,request:&[u8])->Option<u8>{
   let mut next=self.clone();
   #[cfg(not(feature="slint-about"))]
-  {next.open_notes=false;}
+  {next.open_notes=false;next.files_notes_press=false;}
   match request{
    [b'P',front @ (1|2)]=>{
     if next.switcher.is_some(){next.set_launcher(false);}
@@ -1224,6 +1230,11 @@ impl Manager{
          }else if next.tile_action_available(w)&&title_action_hit(w,tile_action_right(index),x,y){
           next.toggle_tile_layout();
          }else{
+          #[cfg(not(feature="slint-about"))]
+          if index==0 && front==0 && next.client_origin(0)
+            .is_some_and(|origin| desktop_launch::files_notes_hit(origin,(x,y))){
+           next.files_notes_press=true;
+          }
           next.frame.front=index as u8+1;
           if next.floating.is_none()&&y<w.y+35{
            next.drag=Some((index,x as i32-w.x as i32,y as i32-w.y as i32));

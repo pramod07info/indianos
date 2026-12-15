@@ -3425,8 +3425,9 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
         acknowledged_key(session, "tab")
         if index == 0:
             exercise_files_browser(session, folder)
-            acknowledged_key(session, "2", "R031.1 user switched to Terminal app")
-            result = session.shot(folder / "desktop-0-files-browser-shutdown-baseline.ppm")
+        exercise_files_to_notes(session, folder, index)
+        acknowledged_key(session, "2", "R031.1 user switched to Terminal app")
+        result = session.shot(folder / f"desktop-{index}-files-notes-shutdown-baseline.ppm")
         shutdown_at = len(session.output)
         physical_key(session, "q", SHUTDOWN, folder, index, 9, result, False)
         session.until(STOPPED, 30, since=shutdown_at)
@@ -3438,6 +3439,96 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
     finally:
         close(process, sock, session, folder / f"desktop-{index}.serial.log")
     print(f"Normal desktop boot {index + 1}/2: four ring3 services, physical input, selected GPT readback and cleanup PASS")
+
+
+def exercise_files_to_notes(session: QemuSession, folder: Path, index: int) -> None:
+    """Open an exact Files selection through physical input, with no early I/O."""
+    action = "desktop Files browser action acknowledged"
+    open_confirm = "desktop Files selected name presented for Notes confirmation"
+    named_read = "desktop broker read named selected-volume file"
+    def shot(label: str):
+        return settled_frame(session, folder / f"desktop-{index}-files-notes-{label}.ppm")
+    def expect(row: int, label: str) -> None:
+        verify_text_pixels(shot(f"row-{row}"), f"files-browser-{row}", label)
+
+    acknowledged_key(session, "1", "R031.1 user switched to Files app")
+    acknowledged_key(session, "v", "desktop Files browser opened")
+    for key in ("down", "down", "d"):
+        acknowledged_key(session, key, action)
+    expect(5, "FOLDERS CANNOT OPEN")
+    for key in ("up", "f", "a", "tab"):
+        acknowledged_key(session, key, action)
+    launch = shot("action")
+    verify_text_pixels(launch, "files-browser-3", "> FILE A")
+    verify_text_pixels(launch, "files-browser-6", "D OPEN IN NOTES")
+    begin = acknowledged_key(session, "d", open_confirm)
+    confirm = shot("confirm")
+    verify_text_pixels(confirm, "terminal", "OPEN FILE IN NOTES", (0, -58))
+    verify_text_pixels(confirm, "terminal", "A", (0, -38))
+    acknowledged_key(session, "tab", "desktop Notes returned to Files")
+    verify_text_pixels(shot("cancel-restored"), "files-browser-3", "> FILE A")
+    if any(mark.encode() in session.output[begin:] for mark in (named_read, NAMED_COMMIT)):
+        raise AssertionError("Files handoff or cancel touched note contents")
+
+    if index == 0:
+        pointer = re.findall(rb"desktop physical pointer x=0x([0-9a-f]{8}) y=0x([0-9a-f]{8})", session.output)
+        if not pointer:
+            raise AssertionError("Missing current pointer coordinates for Files handoff")
+        previous = tuple(int(coordinate, 16) for coordinate in pointer[-1])
+        x, y, _ = text_field_bounds(launch, "files-browser-6")
+        target = (x + 110, y + 7)
+        files_dock, terminal_dock = (167, launch[1] - 25), (315, launch[1] - 25)
+        pointer_at_terminal = physical_focus(session, previous, terminal_dock, "Terminal")
+        acknowledged_key(session, "ret")
+        type_named_command(session, "cat a")
+        pending = shot("busy-draft-before-handoff")
+        pointer_at_files = physical_focus(session, pointer_at_terminal, files_dock, "Files")
+        busy = acknowledged_key(session, "d", "desktop Files Notes action kept Files open")
+        expect(5, "CLOSE TERMINAL DRAFT")
+        if any(mark.encode() in session.output[busy:] for mark in (open_confirm, named_read, NAMED_COMMIT)):
+            raise AssertionError("Busy Terminal was replaced or dispatched")
+        previous = physical_focus(session, pointer_at_files, terminal_dock, "Terminal")
+        restored = shot("busy-draft-preserved")
+        x, y, width = text_field_bounds(pending, "terminal")
+        bounds = (x, y, x + width, y + 14)
+        if frame_region(pending, bounds) != frame_region(restored, bounds):
+            raise AssertionError("Files handoff replaced the existing Terminal command")
+        acknowledged_key(session, "tab")
+        acknowledged_key(session, "1", "R031.1 user switched to Files app")
+        move_pointer(session, previous, target)
+        start = len(session.output)
+        pointer_button(session, target, 1)
+        session.until(open_confirm, 20, since=start)
+        pointer_button(session, target, 0)
+        move_pointer(session, target, (launch[0] // 2, launch[1] // 2))
+    else:
+        start = acknowledged_key(session, "d", open_confirm)
+    if named_read.encode() in session.output[start:]:
+        raise AssertionError("Files handoff submitted a read before confirmation")
+    confirmed = acknowledged_key(session, "ret")
+    session.until(named_read, 20, since=confirmed)
+    verify_text_pixels(shot("editor" if index == 0 else "reopened"), "terminal", G1_PAYLOAD, (0, -38))
+    if index == 0:
+        for suffix in ("x", "t"):
+            unsaved = len(session.output)
+            acknowledged_key(session, "backspace")
+            type_named_command(session, suffix)
+            session.drain_serial(0.1)
+            if NAMED_COMMIT.encode() in session.output[unsaved:]:
+                raise AssertionError("Draft committed without physical Save")
+            save = acknowledged_key(session, "ret")
+            session.until(NAMED_COMMIT, 20, since=save)
+            verify_text_pixels(shot("saved-" + suffix), "terminal", "SAVED")
+            if suffix == "x":
+                # Reopen the same selected row before restoring the cold-boot fixture.
+                acknowledged_key(session, "tab", "desktop Notes returned to Files")
+                acknowledged_key(session, "d", open_confirm)
+                opened = acknowledged_key(session, "ret")
+                session.until(named_read, 20, since=opened)
+                verify_text_pixels(shot("saved-readback"), "terminal", "violex", (0, -38))
+    acknowledged_key(session, "tab", "desktop Notes returned to Files")
+    verify_text_pixels(shot("return"), "files-browser-3", "> FILE A")
+    acknowledged_key(session, "v", "desktop Files browser closed")
 
 
 def lease_records(output: bytes, since: int) -> list[bytes]:

@@ -99,6 +99,8 @@ enum Page {
     Catalog,
     CatalogFind,
     CatalogOpen,
+    FilesConfirm,
+    FilesWait,
     Workbench { new: bool },
     Saved,
     InputLost,
@@ -147,12 +149,23 @@ impl Notes {
                catalog_query: None, catalog_ready: false, named_from_catalog: false }
     }
 
+    pub fn from_files(recent: Recents, name: Name) -> Option<Self> {
+        let mut form = Self::with_recents(recent);
+        if name.as_bytes().len() > NAME_LIMIT { return None; }
+        form.name_len = name.as_bytes().len();
+        form.name[..form.name_len].copy_from_slice(name.as_bytes());
+        form.page = Page::FilesConfirm;
+        form.status = b"ENTER OPENS NOTE";
+        Some(form)
+    }
+
     pub fn recents(&self) -> Recents { self.recent }
 
     pub fn fields(&self) -> [&[u8]; 4] {
         let (heading, field): (&[u8], &[u8]) = match self.page {
             Page::Menu => (b"HOME CANVAS NOTES", b"H HELP TAB CLOSE"),
             Page::Name { new: true } => (b"NEW NOTE NAME", &self.name[..self.name_len]),
+            Page::FilesConfirm | Page::FilesWait => (b"OPEN FILE IN NOTES", &self.name[..self.name_len]),
             Page::Name { new: false } => (b"OPEN NOTE NAME", &self.name[..self.name_len]),
             Page::Body { .. } | Page::Wait { opening: false, .. } => (b"NOTE TEXT", &self.body[..self.body_len]),
             Page::Wait { opening: true, .. } => (b"OPEN NOTE NAME", &self.name[..self.name_len]),
@@ -192,6 +205,7 @@ impl Notes {
             Page::Catalog => b"UP DOWN F FILTER",
             Page::Name { new: false } if self.named_from_catalog => b"TAB BACK TO BROWSE",
             Page::CatalogFind => b"TAB KEEPS OLD FILTER",
+            Page::FilesConfirm | Page::FilesWait => b"TAB BACK TO FILES",
             Page::CatalogPrompt { .. } => b"TAB BACK",
             Page::Menu => b"R RECENT NOTES",
             _ => b"TAB CLOSES NOTES",
@@ -391,6 +405,18 @@ impl Notes {
             return Action::Paint;
         }
         let enter = matches!(key, b'\n' | b'\r');
+        if self.page == Page::FilesConfirm {
+            if key == b'\t' { self.forget(); return Action::Close; }
+            if enter {
+                if let Some(name) = Name::parse(&self.name[..self.name_len]) {
+                    self.page = Page::FilesWait;
+                    self.status = b"OPENING NOTE";
+                    return Action::Submit(Command::Read(name));
+                }
+            }
+            return Action::Paint;
+        }
+        if self.page == Page::FilesWait { return Action::Paint; }
         if let Page::Workbench { new } = self.page {
             match self.bench.key(key) {
                 BenchResult::Paint => return Action::Paint,
@@ -619,6 +645,13 @@ impl Notes {
 
     /// Called only on a validated reply from PID1. Never retries an operation.
     pub fn reply(&mut self, reply: &[u8]) {
+        if self.page == Page::FilesWait {
+            if !self.opened(reply) {
+                self.page = Page::FilesConfirm;
+                self.status = b"UNREADABLE OR NOT TEXT";
+            }
+            return;
+        }
         if self.page == Page::CatalogWait {
             self.catalog_ready = self.catalog.refresh(reply);
             self.page = Page::Catalog;

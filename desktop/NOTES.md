@@ -75,3 +75,15 @@ a complete list, press **O** to enter an exact name, or **R → Enter** to retry
 press **Enter** to open it, or **Tab** to return to Browse without reading.
 Saving still requires its own confirmation. The Slint About pilot does not
 add a launcher entry.
+
+## Open the selected item from Files
+
+In Files, press **V** to browse. Select a file and press **D**, or click
+**D OPEN IN NOTES** while Files is focused. **Enter** on the ordinary Files
+list still gives a preview. The Notes confirmation shows the exact filename:
+**Enter** reads it through the existing Notes path, and **Tab** returns to the
+same Files view without opening it. Folders and long names are not eligible.
+Unreadable files and content outside the current plain-text limits are rejected
+on confirmation. If another Terminal command or Notes draft is open, close
+it yourself and try again. Closing the handoff returns focus to Files; saving
+or copying still requires a separate confirmation in Notes.
