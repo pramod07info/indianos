@@ -272,6 +272,23 @@ impl Browser {
         Some([n, m, m - shared, n - shared])
     }
 
+    /// Enumerate the change in display order using directory entries only.
+    /// A cursor beyond the new end after refresh displays the last entry.
+    pub fn view_impact_entry(&self, shown: bool, cursor: usize) -> Option<(usize, Option<Entry>)> {
+        let view = self.views[self.view_cursor]?;
+        let (active, n) = self.ordered_matches();
+        let (saved, m) = self.rank_view(&view, true);
+        let (source, other) = if shown { (&saved[..m], &active[..n]) } else { (&active[..n], &saved[..m]) };
+        let mut count = 0;
+        let mut entry = None;
+        for &item in source {
+            if other.contains(&item) { continue; }
+            if count <= cursor { entry = item; }
+            count += 1;
+        }
+        Some((count, entry))
+    }
+
     pub fn clear_view(&mut self) -> &'static [u8] {
         self.view_labels[self.view_cursor] = ViewLabel::empty();
         if self.views[self.view_cursor].take().is_some() { b"VIEW CLEARED" } else { b"EMPTY VIEW SLOT" }

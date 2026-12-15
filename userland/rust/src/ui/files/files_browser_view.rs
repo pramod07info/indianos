@@ -101,7 +101,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Shortlist, SavedViews, SavedViewPreview, SavedViewName, SavedViewImpact, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
+pub enum Page { Listing, Shortlist, SavedViews, SavedViewPreview, SavedViewName, SavedViewImpact, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -391,6 +391,27 @@ pub fn saved_view_impact_fields(browser: &Browser, status: ListingStatus) -> [Fi
             rows[i + 1].number(counts[i]);
         }
         rows[5].push(b"NO FILES CHANGE");
+        rows[6] = Field::new();
+        rows[6].push(b"S SHOW H HIDE TAB BACK");
+    } else { rows[1].push(b"EMPTY VIEW SLOT"); }
+    rows
+}
+
+pub fn saved_view_entry_fields(browser: &Browser, status: ListingStatus, shown: bool, cursor: usize) -> [Field; FIELD_ROWS.len()] {
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    rows[0].push(if shown { b"WOULD SHOW ENTRIES" } else { b"WOULD HIDE ENTRIES" });
+    rows[6].push(b"UP DOWN TAB BACK");
+    if status != ListingStatus::Ready {
+        rows[1].push(b"LIST UNAVAILABLE");
+    } else if let Some((count, entry)) = browser.view_impact_entry(shown, cursor) {
+        if let Some(entry) = entry {
+            rows[1].push(b"ENTRY ");
+            rows[1].number(cursor.min(count - 1) + 1);
+            rows[1].push(b" OF ");
+            rows[1].number(count);
+            rows[2].push(entry.name.as_bytes());
+            rows[3].push(if entry.directory { b"FOLDER" } else { b"FILE" });
+        } else { rows[1].push(b"NO ENTRIES"); }
     } else { rows[1].push(b"EMPTY VIEW SLOT"); }
     rows
 }

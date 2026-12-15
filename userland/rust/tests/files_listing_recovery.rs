@@ -419,3 +419,31 @@ fn impact_counts_membership_changes_without_applied_filter_or_reordering_noise()
     assert_eq!(fields[1].bytes(), b"LIST UNAVAILABLE");
     assert_eq!(fields[2].bytes(), b" ");
 }
+
+#[test]
+fn impact_entries_show_names_in_each_views_order_without_changing_the_listing() {
+    use files_browser_view::saved_view_entry_fields;
+    let mut b = Browser::new();
+    assert!(b.view_impact_entry(true, 0).is_none());
+    b.refresh(b"f:beta\nf:alpha\nd:docs\n").unwrap();
+    b.set_scope(Scope::Files);
+    b.save_view();
+    b.cycle_order();
+    assert_eq!(b.view_impact_entry(true, 0), Some((0, None)));
+    b.set_scope(Scope::Folders);
+    let before = b.selected();
+    for (cursor, expected) in [(0, b"beta" as &[u8]), (1, b"alpha"), (12, b"alpha")] {
+        let (count, row) = b.view_impact_entry(true, cursor).unwrap();
+        assert_eq!(count, 2);
+        assert_eq!(row.unwrap().name.as_bytes(), expected);
+    }
+    let hidden = saved_view_entry_fields(&b, ListingStatus::Ready, false, 0);
+    assert_eq!(hidden[1].bytes(), b"ENTRY 1 OF 1");
+    assert_eq!(hidden[2].bytes(), b"docs");
+    assert_eq!(hidden[3].bytes(), b"FOLDER");
+    assert_eq!(b.selected(), before);
+    assert_eq!(b.scope(), Scope::Folders);
+    let unavailable = saved_view_entry_fields(&b, ListingStatus::Unavailable, true, 0);
+    assert_eq!(unavailable[1].bytes(), b"LIST UNAVAILABLE");
+    assert_eq!(unavailable[2].bytes(), b" ");
+}
