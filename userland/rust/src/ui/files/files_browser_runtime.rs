@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, Entry, Scope, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, shortlist_fields, saved_view_fields, overview_fields, jump_result_fields, extension_group_fields, listing_change_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
+    files_browser::{Browser, Entry, Scope, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, shortlist_fields, saved_view_fields, saved_view_preview_fields, overview_fields, jump_result_fields, extension_group_fields, listing_change_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -105,6 +105,14 @@ impl Pane {
             self.shortlist_key(key);
         } else if self.page == Page::SavedViews {
             self.saved_view_key(key);
+        } else if self.page == Page::SavedViewPreview {
+            match key {
+                b'\t' => self.page = Page::SavedViews,
+                b'v' => *self = Self::new(),
+                0x10 | 0x0e => self.model.move_view_slot(if key == 0x10 { -1 } else { 1 }),
+                b'\n' if self.listing_status == ListingStatus::Ready => self.apply_saved_view(),
+                _ => {}
+            }
         } else if self.page == Page::Overview {
             match key {
                 b'v' => *self = Self::new(),
@@ -293,15 +301,20 @@ impl Pane {
             }
             b'r' => self.refresh(),
             b'u' => { let label = self.model.clear_view(); self.set_preview(label); }
+            b'p' => { self.page = Page::SavedViewPreview; self.preview_len = 0; }
             b's' | b'\n' if self.listing_status == ListingStatus::Unavailable => {
                 self.set_preview(b"R RETRY LISTING");
             }
             b's' => { let label = self.model.save_view(); self.set_preview(label); }
-            b'\n' => match self.model.apply_view() {
-                Ok(()) => { self.page = Page::Listing; self.set_preview(b"VIEW APPLIED"); }
-                Err(label) => self.set_preview(label),
-            },
+            b'\n' => self.apply_saved_view(),
             _ => {}
+        }
+    }
+
+    fn apply_saved_view(&mut self) {
+        match self.model.apply_view() {
+            Ok(()) => { self.page = Page::Listing; self.set_preview(b"VIEW APPLIED"); }
+            Err(label) => self.set_preview(label),
         }
     }
 
@@ -567,6 +580,7 @@ impl Pane {
                 Page::Listing => fields(&self.model, self.listing_status, self.filter_draft.is_some(), preview),
                 Page::Shortlist => shortlist_fields(&self.model, self.listing_status, preview),
                 Page::SavedViews => saved_view_fields(&self.model, self.listing_status, preview),
+                Page::SavedViewPreview => saved_view_preview_fields(&self.model, self.listing_status),
                 Page::Overview => overview_fields(&self.model, self.listing_status),
                 Page::JumpResult => jump_result_fields(&self.model, self.listing_status, preview),
                 Page::ExtensionGroups => extension_group_fields(&self.model, self.listing_status, self.listing_tool_index),
