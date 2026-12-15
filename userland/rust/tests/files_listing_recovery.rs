@@ -371,9 +371,51 @@ fn preview_disambiguates_empty_slot_unavailable_listing_and_zero_matches() {
     let no_matches = saved_view_preview_fields(&b, ListingStatus::Ready);
     assert_eq!(no_matches[1].bytes(), b"SLOT 1 MATCHES 0");
     assert_eq!(no_matches[4].bytes(), b"NO MATCHING ENTRIES");
-    assert_eq!(no_matches[6].bytes(), b"ENTER APPLY TAB BACK");
+    assert_eq!(no_matches[6].bytes(), b"ENTER APPLY I COMPARE");
     let status = ListingStatus::refresh(&mut b, b"f:../bad\n");
     let invalid = saved_view_preview_fields(&b, status);
     assert_eq!(invalid[2].bytes(), b"LIST UNAVAILABLE");
     assert_eq!(invalid[6].bytes(), b"TAB BACK");
+}
+
+#[test]
+fn labels_are_bounded_local_and_survive_updating_the_same_slot() {
+    use files_browser::ViewLabel;
+    let mut b = Browser::new();
+    let mut draft = ViewLabel::empty();
+    for key in b"  work/ notes 12345" { draft.edit(*key); }
+    assert_eq!(draft.bytes(), b"  work notes");
+    assert!(!b.rename_view(draft));
+    b.save_view();
+    assert!(b.rename_view(draft));
+    assert_eq!(b.view_label(0).bytes(), b"work notes");
+    b.save_view();
+    assert_eq!(b.view_label(0).bytes(), b"work notes");
+    b.move_view_slot(1);
+    b.save_view();
+    assert!(b.view_label(1).bytes().is_empty());
+    b.move_view_slot(-1);
+    b.clear_view();
+    b.save_view();
+    assert!(b.view_label(0).bytes().is_empty());
+}
+
+#[test]
+fn impact_counts_membership_changes_without_applied_filter_or_reordering_noise() {
+    use files_browser_view::saved_view_impact_fields;
+    let mut b = Browser::new();
+    assert_eq!(b.view_impact(), None);
+    b.refresh(b"f:alpha\nf:beta\nd:docs\n").unwrap();
+    b.set_scope(Scope::Files);
+    b.save_view();
+    b.cycle_order();
+    assert_eq!(b.view_impact(), Some([2, 2, 0, 0]));
+    b.set_scope(Scope::Folders);
+    assert_eq!(b.view_impact(), Some([1, 2, 2, 1]));
+    assert_eq!(b.scope(), Scope::Folders);
+    assert_eq!(b.selected().unwrap().name.as_bytes(), b"docs");
+    let status = ListingStatus::refresh(&mut b, b"f:../bad\n");
+    let fields = saved_view_impact_fields(&b, status);
+    assert_eq!(fields[1].bytes(), b"LIST UNAVAILABLE");
+    assert_eq!(fields[2].bytes(), b" ");
 }

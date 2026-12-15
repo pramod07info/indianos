@@ -10,6 +10,7 @@ use crate::terminal_fs::shared_listing::{self, ROW_LIMIT as CAPACITY};
 const PAGE_SIZE: usize = 3;
 pub const SHORTLIST_LIMIT: usize = 3;
 pub const VIEW_SLOTS: usize = 2;
+pub const VIEW_LABEL_LIMIT: usize = 12;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Order { Source, NamesAscending, NamesDescending, DirectoriesFirst, ExtensionAscending }
@@ -51,6 +52,30 @@ impl SavedView {
     pub fn extension_filter(&self) -> Option<&[u8]> { self.extension.as_ref().map(ExtensionFilter::as_bytes) }
 }
 
+#[derive(Clone, Copy)]
+pub struct ViewLabel { bytes: [u8; VIEW_LABEL_LIMIT], len: usize }
+impl ViewLabel {
+    pub const fn empty() -> Self { Self { bytes: [0; VIEW_LABEL_LIMIT], len: 0 } }
+    pub fn bytes(&self) -> &[u8] { &self.bytes[..self.len] }
+
+    pub fn edit(&mut self, key: u8) {
+        if matches!(key, 8 | 127) { self.len = self.len.saturating_sub(1); }
+        else if self.len < VIEW_LABEL_LIMIT
+            && (key.is_ascii_alphanumeric() || matches!(key, b' ' | b'-' | b'_')) {
+            self.bytes[self.len] = key;
+            self.len += 1;
+        }
+    }
+
+    fn trimmed(mut self) -> Self {
+        let start = self.bytes().iter().position(|b| *b != b' ').unwrap_or(self.len);
+        let end = self.bytes().iter().rposition(|b| *b != b' ').map_or(start, |i| i + 1);
+        self.bytes.copy_within(start..end, 0);
+        self.len = end - start;
+        self
+    }
+}
+
 #[derive(Clone)]
 pub struct Browser {
     entries: [Option<Entry>; CAPACITY],
@@ -66,6 +91,7 @@ pub struct Browser {
     shortlist_cursor: usize,
     views: [Option<SavedView>; VIEW_SLOTS],
     view_cursor: usize,
+    view_labels: [ViewLabel; VIEW_SLOTS],
     jump_input: [u8; 2],
     jump_len: usize,
     listing_baseline: Option<[Option<Entry>; CAPACITY]>,
@@ -78,7 +104,7 @@ impl Browser {
             query: [0; MAX_NAME], query_len: 0, selected: None,
             scope: Scope::All, matching: Match::Contains, extension: None, mark: None,
             shortlist: [None; SHORTLIST_LIMIT], shortlist_cursor: 0,
-            views: [None; VIEW_SLOTS], view_cursor: 0,
+            views: [None; VIEW_SLOTS], view_cursor: 0, view_labels: [ViewLabel::empty(); VIEW_SLOTS],
             jump_input: [0; 2], jump_len: 0, listing_baseline: None,
         }
     }
@@ -228,7 +254,26 @@ impl Browser {
         Some((count, if retained { view.selected } else { ordered[0] }, retained))
     }
 
+    pub fn view_label(&self, slot: usize) -> ViewLabel { self.view_labels[slot] }
+
+    pub fn rename_view(&mut self, label: ViewLabel) -> bool {
+        if self.views[self.view_cursor].is_none() { return false; }
+        self.view_labels[self.view_cursor] = label.trimmed();
+        true
+    }
+
+    /// Current, saved, newly shown, and newly hidden; compare exact entries
+    /// in the same validated snapshot. Reordering changes neither membership count.
+    pub fn view_impact(&self) -> Option<[usize; 4]> {
+        let view = self.views[self.view_cursor]?;
+        let (active, n) = self.ordered_matches();
+        let (saved, m) = self.rank_view(&view, true);
+        let shared = active[..n].iter().filter(|entry| saved[..m].contains(entry)).count();
+        Some([n, m, m - shared, n - shared])
+    }
+
     pub fn clear_view(&mut self) -> &'static [u8] {
+        self.view_labels[self.view_cursor] = ViewLabel::empty();
         if self.views[self.view_cursor].take().is_some() { b"VIEW CLEARED" } else { b"EMPTY VIEW SLOT" }
     }
 
