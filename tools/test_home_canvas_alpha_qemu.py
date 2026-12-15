@@ -354,6 +354,25 @@ def files_notes_high_contrast(session: QemuSession, folder: Path, note: str) -> 
     acknowledged_key(session, "a", "desktop Settings closed")
     start = acknowledged_key(session, "1", "R031.1 user switched to Files app")
     acknowledged_key(session, "v", "desktop Files browser opened")
+    # Save the unfiltered view, then preview it while a zero-match filter is active.
+    acknowledged_key(session, "w")
+    acknowledged_key(session, "s")
+    acknowledged_key(session, "tab")
+    for key in ("f", "z", "ret", "w", "p"):
+        acknowledged_key(session, key)
+    view = picture(session, folder, "files-saved-view-preview.ppm")
+    verify_text_pixels(view, "files-browser-0", "SAVED VIEW PREVIEW")
+    verify_text_pixels(view, "files-browser-1", "SLOT 1 MATCHES 1")
+    verify_text_pixels(view, "files-browser-5", "readme")
+    for key in ("tab", "tab"):
+        acknowledged_key(session, key)
+    canceled = picture(session, folder, "files-saved-view-preview-canceled.ppm")
+    verify_text_pixels(canceled, "files-browser-2", "NO MATCH")
+    for key in ("w", "p", "ret"):
+        acknowledged_key(session, key)
+    applied = picture(session, folder, "files-saved-view-preview-applied.ppm")
+    verify_text_pixels(applied, "files-browser-2", "> FILE readme")
+    verify_text_pixels(applied, "files-browser-5", "VIEW APPLIED")
     visible = picture(session, folder, "files-notes-high-contrast-action.ppm")
     if color_at(visible, visible[0] - 6, 4) != bytes((10, 12, 18)):
         raise AssertionError("Files handoff did not run in High Contrast")
