@@ -16,7 +16,7 @@ fn malformed_listing_discards_stale_rows_and_can_recover_on_refresh() {
     let status = ListingStatus::refresh(&mut browser, b"f:readme\n");
     let populated = fields(&browser, status, false, b" ");
     assert_eq!(populated[2].bytes(), b"> FILE readme");
-    assert_eq!(populated[6].bytes(), b"F FIND S SORT W VIEWS");
+    assert_eq!(populated[6].bytes(), b"D OPEN IN NOTES");
 
     let status = ListingStatus::refresh(&mut browser, b"f:../etc\n");
     assert!(browser.selected().is_none());
@@ -49,7 +49,7 @@ fn filtered_empty_list_suggests_reset_only_after_find_edit() {
     browser.reset_filter();
     let recovered = fields(&browser, status, false, b" ");
     assert_eq!(recovered[2].bytes(), b"> FILE readme");
-    assert_eq!(recovered[6].bytes(), b"F FIND S SORT W VIEWS");
+    assert_eq!(recovered[6].bytes(), b"D OPEN IN NOTES");
 }
 
 #[test]
