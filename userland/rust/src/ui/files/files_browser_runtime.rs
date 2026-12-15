@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, Entry, Scope, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, shortlist_fields, saved_view_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_impact_fields, overview_fields, jump_result_fields, extension_group_fields, listing_change_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
+    files_browser::{Browser, Entry, Scope, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, shortlist_fields, saved_view_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_impact_fields, saved_view_entry_fields, overview_fields, jump_result_fields, extension_group_fields, listing_change_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -119,8 +119,25 @@ impl Pane {
         } else if self.page == Page::SavedViewImpact {
             match key {
                 b'\t' | b'i' => self.page = Page::SavedViewPreview,
+                b's' | b'h' if self.listing_status == ListingStatus::Ready && self.model.view_impact().is_some() => {
+                    self.page = if key == b's' { Page::SavedViewShown } else { Page::SavedViewHidden };
+                    self.listing_tool_index = 0;
+                }
                 b'v' => *self = Self::new(),
                 0x10 | 0x0e => self.model.move_view_slot(if key == 0x10 { -1 } else { 1 }),
+                _ => {}
+            }
+        } else if matches!(self.page, Page::SavedViewShown | Page::SavedViewHidden) {
+            match key {
+                b'\t' => self.page = Page::SavedViewImpact,
+                b'v' => *self = Self::new(),
+                0x10 | 0x0e if self.listing_status == ListingStatus::Ready => {
+                    let shown = self.page == Page::SavedViewShown;
+                    let count = self.model.view_impact_entry(shown, 0).map_or(0, |(count, _)| count);
+                    let last = count.saturating_sub(1);
+                    let index = self.listing_tool_index.min(last);
+                    self.listing_tool_index = if key == 0x10 { index.saturating_sub(1) } else { (index + 1).min(last) };
+                }
                 _ => {}
             }
         } else if self.page == Page::SavedViewPreview {
@@ -610,6 +627,8 @@ impl Pane {
                 Page::SavedViewPreview => saved_view_preview_fields(&self.model, self.listing_status),
                 Page::SavedViewName => saved_view_name_fields(self.view_name),
                 Page::SavedViewImpact => saved_view_impact_fields(&self.model, self.listing_status),
+                page @ (Page::SavedViewShown | Page::SavedViewHidden) =>
+                    saved_view_entry_fields(&self.model, self.listing_status, page == Page::SavedViewShown, self.listing_tool_index),
                 Page::Overview => overview_fields(&self.model, self.listing_status),
                 Page::JumpResult => jump_result_fields(&self.model, self.listing_status, preview),
                 Page::ExtensionGroups => extension_group_fields(&self.model, self.listing_status, self.listing_tool_index),
