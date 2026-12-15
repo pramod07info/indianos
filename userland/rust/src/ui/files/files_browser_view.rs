@@ -1,6 +1,6 @@
 //! Text fields for the existing PID2-owned client surface.
 //! These fields avoid the note, directory summary and lease evidence rows.
-use crate::files_browser::{filename_extension, Browser, Entry, ListingChange, Order, Scope, reader::{JumpUnit, MatchRule, Reader, Mode, PAGE_ROWS, compare::{Filter, Format, Kind}, inspect::{classify, Class, Order as InspectOrder, Scope as InspectScope}}};
+use crate::files_browser::{filename_extension, Browser, Entry, ListingChange, Order, Scope, ViewLabel, reader::{JumpUnit, MatchRule, Reader, Mode, PAGE_ROWS, compare::{Filter, Format, Kind}, inspect::{classify, Class, Order as InspectOrder, Scope as InspectScope}}};
 
 const WIDTH: usize = 22;
 pub const FIELD_HEIGHT: u16 = 14;
@@ -101,7 +101,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Shortlist, SavedViews, SavedViewPreview, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
+pub enum Page { Listing, Shortlist, SavedViews, SavedViewPreview, SavedViewName, SavedViewImpact, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -306,7 +306,10 @@ pub fn saved_view_fields(browser: &Browser, status: ListingStatus, preview: &[u8
     for (i, slot) in slots.iter().enumerate() {
         rows[i + 1].push(if i == selected { b"> " } else { b"  " });
         rows[i + 1].number(i + 1);
-        rows[i + 1].push(if slot.is_some() { b" SAVED" } else { b" EMPTY" });
+        let label = browser.view_label(i);
+        rows[i + 1].push(if slot.is_none() { b" EMPTY" }
+            else if label.bytes().is_empty() { b" SAVED" } else { b" " });
+        if slot.is_some() { rows[i + 1].push(label.bytes()); }
     }
     if status == ListingStatus::Unavailable {
         rows[3].push(b"LIST UNAVAILABLE");
@@ -323,7 +326,7 @@ pub fn saved_view_fields(browser: &Browser, status: ListingStatus, preview: &[u8
         rows[3].push(b"WHILE BROWSER IS OPEN");
         rows[4].push(b"SAVE THE CURRENT VIEW");
     }
-    rows[5].push(if preview.iter().all(|b| *b == b' ') { b"P PREVIEW U CLR TAB" } else { preview });
+    rows[5].push(if preview.iter().all(|b| *b == b' ') { b"P PREVIEW N NAME U CLR" } else { preview });
     rows[6].push(if status == ListingStatus::Unavailable { b"R RETRY TAB BACK" } else { b"S SAVE ENTER APPLY" });
     rows
 }
@@ -361,7 +364,34 @@ pub fn saved_view_preview_fields(browser: &Browser, status: ListingStatus) -> [F
         rows[4].push(b"NO MATCHING ENTRIES");
     }
     rows[6] = Field::new();
-    rows[6].push(b"ENTER APPLY TAB BACK");
+    rows[6].push(b"ENTER APPLY I COMPARE");
+    rows
+}
+
+pub fn saved_view_name_fields(draft: ViewLabel) -> [Field; FIELD_ROWS.len()] {
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    rows[0].push(b"NAME SAVED VIEW");
+    rows[1].push(b"NAME ");
+    rows[1].push(draft.bytes());
+    rows[2].push(b"UP TO 12 CHARACTERS");
+    rows[3].push(b"EMPTY CLEARS THE NAME");
+    rows[6].push(b"ENTER NAME TAB CANCEL");
+    rows
+}
+
+pub fn saved_view_impact_fields(browser: &Browser, status: ListingStatus) -> [Field; FIELD_ROWS.len()] {
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    rows[0].push(b"FILES VIEW IMPACT");
+    rows[6].push(b"TAB BACK");
+    if status != ListingStatus::Ready {
+        rows[1].push(b"LIST UNAVAILABLE");
+    } else if let Some(counts) = browser.view_impact() {
+        for (i, label) in [b"CURRENT MATCHES " as &[u8], b"SAVED MATCHES ", b"WOULD SHOW ", b"WOULD HIDE "].iter().enumerate() {
+            rows[i + 1].push(label);
+            rows[i + 1].number(counts[i]);
+        }
+        rows[5].push(b"NO FILES CHANGE");
+    } else { rows[1].push(b"EMPTY VIEW SLOT"); }
     rows
 }
 

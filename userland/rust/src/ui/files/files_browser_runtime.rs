@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, Entry, Scope, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, shortlist_fields, saved_view_fields, saved_view_preview_fields, overview_fields, jump_result_fields, extension_group_fields, listing_change_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
+    files_browser::{Browser, Entry, Scope, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, shortlist_fields, saved_view_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_impact_fields, overview_fields, jump_result_fields, extension_group_fields, listing_change_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -15,6 +15,7 @@ pub struct Pane {
     filter_draft: Option<([u8; MAX_NAME], usize, Option<Entry>)>,
     page: Page,
     listing_tool_index: usize,
+    view_name: ViewLabel,
     reader: Reader,
     preview: [u8; 22],
     preview_len: usize,
@@ -22,7 +23,7 @@ pub struct Pane {
 
 impl Pane {
     pub const fn new() -> Self {
-        Self { model: Browser::new(), listing_status: ListingStatus::Ready, active: false, filter_draft: None, page: Page::Listing, listing_tool_index: 0, reader: Reader::new(), preview: [b' '; 22], preview_len: 0 }
+        Self { model: Browser::new(), listing_status: ListingStatus::Ready, active: false, filter_draft: None, page: Page::Listing, listing_tool_index: 0, view_name: ViewLabel::empty(), reader: Reader::new(), preview: [b' '; 22], preview_len: 0 }
     }
 
     fn set_preview(&mut self, text: &[u8]) {
@@ -105,9 +106,27 @@ impl Pane {
             self.shortlist_key(key);
         } else if self.page == Page::SavedViews {
             self.saved_view_key(key);
+        } else if self.page == Page::SavedViewName {
+            match key {
+                b'\t' => { self.page = Page::SavedViews; self.preview_len = 0; }
+                b'\n' => {
+                    let renamed = self.model.rename_view(self.view_name);
+                    self.page = Page::SavedViews;
+                    self.set_preview(if renamed { b"VIEW NAME UPDATED" } else { b"EMPTY VIEW SLOT" });
+                }
+                k => self.view_name.edit(k),
+            }
+        } else if self.page == Page::SavedViewImpact {
+            match key {
+                b'\t' | b'i' => self.page = Page::SavedViewPreview,
+                b'v' => *self = Self::new(),
+                0x10 | 0x0e => self.model.move_view_slot(if key == 0x10 { -1 } else { 1 }),
+                _ => {}
+            }
         } else if self.page == Page::SavedViewPreview {
             match key {
                 b'\t' => self.page = Page::SavedViews,
+                b'i' => self.page = Page::SavedViewImpact,
                 b'v' => *self = Self::new(),
                 0x10 | 0x0e => self.model.move_view_slot(if key == 0x10 { -1 } else { 1 }),
                 b'\n' if self.listing_status == ListingStatus::Ready => self.apply_saved_view(),
@@ -302,6 +321,14 @@ impl Pane {
             b'r' => self.refresh(),
             b'u' => { let label = self.model.clear_view(); self.set_preview(label); }
             b'p' => { self.page = Page::SavedViewPreview; self.preview_len = 0; }
+            b'n' => {
+                let (slots, index) = self.model.views();
+                if slots[index].is_some() {
+                    self.view_name = self.model.view_label(index);
+                    self.page = Page::SavedViewName;
+                    self.preview_len = 0;
+                } else { self.set_preview(b"EMPTY VIEW SLOT"); }
+            }
             b's' | b'\n' if self.listing_status == ListingStatus::Unavailable => {
                 self.set_preview(b"R RETRY LISTING");
             }
@@ -581,6 +608,8 @@ impl Pane {
                 Page::Shortlist => shortlist_fields(&self.model, self.listing_status, preview),
                 Page::SavedViews => saved_view_fields(&self.model, self.listing_status, preview),
                 Page::SavedViewPreview => saved_view_preview_fields(&self.model, self.listing_status),
+                Page::SavedViewName => saved_view_name_fields(self.view_name),
+                Page::SavedViewImpact => saved_view_impact_fields(&self.model, self.listing_status),
                 Page::Overview => overview_fields(&self.model, self.listing_status),
                 Page::JumpResult => jump_result_fields(&self.model, self.listing_status, preview),
                 Page::ExtensionGroups => extension_group_fields(&self.model, self.listing_status, self.listing_tool_index),
