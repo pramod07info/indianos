@@ -478,7 +478,7 @@ fn graphical_notes_create_and_open_use_distinct_bounded_requests() {
     assert_eq!(form.fields()[3], b"NOT SAVED DRAFT KEPT");
     assert_eq!(form.key(b'\n'), N::Submit(cmd)); // Only an explicit new submission.
     form.reply(b"O");
-    assert_eq!(form.fields()[3], b"SAVED");
+    assert_eq!(form.fields()[3], b"SAVED V VERIFY");
     assert_eq!(form.key(b'\n'), N::Paint);
     assert_eq!(form.key(b'o'), N::Paint);
     for &k in b"daily" { assert_eq!(form.key(k), N::Paint); }
@@ -1145,4 +1145,64 @@ fn files_handoff_requires_confirmation_and_never_substitutes_a_stale_name() {
     assert_eq!(form.key(b'\n'), N::Paint);
     assert_eq!(form.fields()[3], b"NO CHANGES TO SAVE");
     assert!(Notes::from_files(Recents::new(), Name::parse(b"12345678901234").unwrap()).is_none());
+}
+
+fn keys(notes: &mut desktop_notes::Notes, input: &[u8]) {
+    for key in input {
+        assert_eq!(notes.key(*key), desktop_notes::Action::Paint);
+    }
+}
+
+#[test]
+fn verification_requires_enter_and_checks_exact_bytes() {
+    let mut notes = desktop_notes::Notes::new();
+    keys(&mut notes, b"na\nviolet");
+    assert!(matches!(notes.key(b'\n'), desktop_notes::Action::Submit(terminal_fs::Command::CreateNote { .. })));
+    notes.reply(b"O");
+    keys(&mut notes, b"v\t");
+    assert_eq!(notes.fields()[0], b"NOTE SAVED");
+    for (reply, expected) in [
+        (&b"Dviolet"[..], &b"EXACT TEXT MATCH"[..]),
+        (&b"Dviolet "[..], &b"SAVED TEXT DIFFERS"[..]),
+        (&b"E"[..], &b"CANNOT READ SAVED TEXT"[..]),
+    ] {
+        keys(&mut notes, b"V");
+        assert_eq!(notes.fields()[2], b"a");
+        assert_eq!(notes.key(b'\n'), desktop_notes::Action::Submit(terminal_fs::Command::Read(terminal_fs::Name::parse(b"a").unwrap())));
+        keys(&mut notes, b"\nv\t");
+        notes.reply(reply);
+        assert_eq!(notes.fields()[3], expected);
+        keys(&mut notes, b"\t");
+        assert_eq!(notes.fields()[1], b"violet");
+    }
+}
+
+#[test]
+fn copy_receipt_verifies_the_copy_without_refocusing_the_original() {
+    let mut notes = desktop_notes::Notes::new();
+    keys(&mut notes, b"oa");
+    assert!(matches!(notes.key(b'\n'), desktop_notes::Action::Submit(terminal_fs::Command::Read(_))));
+    notes.reply(b"Dviolet");
+    keys(&mut notes, b"x\x10fork");
+    assert!(matches!(notes.key(b'\n'), desktop_notes::Action::Submit(terminal_fs::Command::CreateNote { .. })));
+    notes.reply(b"O");
+    keys(&mut notes, b"v");
+    assert_eq!(notes.fields()[2], b"fork");
+    assert_eq!(notes.key(b'\r'), desktop_notes::Action::Submit(terminal_fs::Command::Read(terminal_fs::Name::parse(b"fork").unwrap())));
+    notes.reply(b"Dvioletx");
+    assert_eq!(notes.fields()[3], b"EXACT TEXT MATCH");
+    keys(&mut notes, b"\n");
+    assert_eq!(notes.fields()[2], b"fork");
+    assert_eq!(notes.key(b'\t'), desktop_notes::Action::Close);
+}
+
+#[test]
+fn failed_save_keeps_the_draft_without_a_verification_receipt() {
+    let mut notes = desktop_notes::Notes::new();
+    keys(&mut notes, b"na\nviolet");
+    assert!(matches!(notes.key(b'\n'), desktop_notes::Action::Submit(terminal_fs::Command::CreateNote { .. })));
+    notes.reply(b"E");
+    assert_eq!(notes.fields()[3], b"NOT SAVED DRAFT KEPT");
+    keys(&mut notes, b"v");
+    assert_eq!(notes.fields()[1], b"violetv");
 }
