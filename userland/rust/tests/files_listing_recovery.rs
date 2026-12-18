@@ -437,10 +437,15 @@ fn impact_entries_show_names_in_each_views_order_without_changing_the_listing() 
         assert_eq!(count, 2);
         assert_eq!(row.unwrap().name.as_bytes(), expected);
     }
+    let mut name = files_browser::ViewLabel::empty();
+    for &key in b"work" { name.edit(key); }
+    assert!(b.rename_view(name));
     let hidden = saved_view_entry_fields(&b, ListingStatus::Ready, false, 0);
     assert_eq!(hidden[1].bytes(), b"ENTRY 1 OF 1");
     assert_eq!(hidden[2].bytes(), b"docs");
     assert_eq!(hidden[3].bytes(), b"FOLDER");
+    assert_eq!(hidden[4].bytes(), b"SLOT 1 work");
+    assert_eq!(hidden[5].bytes(), b"S SHOW OR L LIST");
     assert_eq!(b.selected(), before);
     assert_eq!(b.scope(), Scope::Folders);
     let unavailable = saved_view_entry_fields(&b, ListingStatus::Unavailable, true, 0);
