@@ -29,6 +29,10 @@ many would become hidden. Sort order alone does not count as a membership
 change. From the comparison, press **S** to list entries that would show or
 **H** to list entries that would hide. Each page shows a name and whether
 it is a file or folder. Use **Up** and **Down** to browse entries in that
-view's display order. Empty categories show **No Entries**. **Tab** goes
-back one step at a time. Browsing never opens a file, changes the active
-filter or selection, or applies the saved view.
+view's display order. Use **S** or **H** to switch lists directly. The
+comparison and detail screens identify the saved slot and its name.
+Empty categories show **No Entries**. **Tab** goes back one step at a
+time, while **L** returns straight to the unchanged Files listing.
+Inspection never opens a file or applies the view. To apply, return to
+Preview and press **Enter**. Saved Views also keeps its existing direct
+**Enter** action.

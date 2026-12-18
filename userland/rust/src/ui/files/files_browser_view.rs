@@ -390,11 +390,22 @@ pub fn saved_view_impact_fields(browser: &Browser, status: ListingStatus) -> [Fi
             rows[i + 1].push(label);
             rows[i + 1].number(counts[i]);
         }
-        rows[5].push(b"NO FILES CHANGE");
+        append_impact_slot(&mut rows[5], browser);
         rows[6] = Field::new();
-        rows[6].push(b"S SHOW H HIDE TAB BACK");
+        rows[6].push(b"S SHOW H HIDE L LIST");
     } else { rows[1].push(b"EMPTY VIEW SLOT"); }
     rows
+}
+
+fn append_impact_slot(field: &mut Field, browser: &Browser) {
+    let (_, slot) = browser.views();
+    field.push(b"SLOT ");
+    field.number(slot + 1);
+    let label = browser.view_label(slot);
+    if !label.bytes().is_empty() {
+        field.push(b" ");
+        field.push(label.bytes());
+    }
 }
 
 pub fn saved_view_entry_fields(browser: &Browser, status: ListingStatus, shown: bool, cursor: usize) -> [Field; FIELD_ROWS.len()] {
@@ -412,6 +423,8 @@ pub fn saved_view_entry_fields(browser: &Browser, status: ListingStatus, shown: 
             rows[2].push(entry.name.as_bytes());
             rows[3].push(if entry.directory { b"FOLDER" } else { b"FILE" });
         } else { rows[1].push(b"NO ENTRIES"); }
+        append_impact_slot(&mut rows[4], browser);
+        rows[5].push(if shown { b"H HIDE OR L LIST" } else { b"S SHOW OR L LIST" });
     } else { rows[1].push(b"EMPTY VIEW SLOT"); }
     rows
 }

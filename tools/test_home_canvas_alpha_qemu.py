@@ -375,14 +375,14 @@ def files_notes_high_contrast(session: QemuSession, folder: Path, note: str) -> 
     verify_text_pixels(impact, "files-browser-2", "SAVED MATCHES 1")
     verify_text_pixels(impact, "files-browser-3", "WOULD SHOW 1")
     verify_text_pixels(impact, "files-browser-4", "WOULD HIDE 0")
+    verify_text_pixels(impact, "files-browser-5", "SLOT 1 work")
     for key in ("s", "down", "ret"):
         acknowledged_key(session, key, FILES_ACTION)
     shown = picture(session, folder, "files-saved-view-shown-entries.ppm")
     verify_text_pixels(shown, "files-browser-0", "WOULD SHOW ENTRIES")
     verify_text_pixels(shown, "files-browser-1", "ENTRY 1 OF 1")
     verify_text_pixels(shown, "files-browser-2", "readme")
-    for key in ("tab", "h"):
-        acknowledged_key(session, key, FILES_ACTION)
+    acknowledged_key(session, "h", FILES_ACTION)
     hidden = picture(session, folder, "files-saved-view-hidden-entries.ppm")
     verify_text_pixels(hidden, "files-browser-0", "WOULD HIDE ENTRIES")
     verify_text_pixels(hidden, "files-browser-1", "NO ENTRIES")
@@ -390,11 +390,23 @@ def files_notes_high_contrast(session: QemuSession, folder: Path, note: str) -> 
         acknowledged_key(session, key, FILES_ACTION)
     canceled = picture(session, folder, "files-saved-view-preview-canceled.ppm")
     verify_text_pixels(canceled, "files-browser-2", "NO MATCH")
-    for key in ("w", "p", "ret"):
+    # Save the zero-match filter to slot 2. Apply slot 1 separately, then
+    # inspect slot 2 against the restored listing so Would Hide has a real row.
+    for key in ("w", "down", "s", "up", "p", "ret"):
         acknowledged_key(session, key, FILES_ACTION)
     applied = picture(session, folder, "files-saved-view-preview-applied.ppm")
     verify_text_pixels(applied, "files-browser-2", "> FILE readme")
     verify_text_pixels(applied, "files-browser-5", "VIEW APPLIED")
+    for key in ("w", "down", "p", "i", "h"):
+        acknowledged_key(session, key, FILES_ACTION)
+    populated = picture(session, folder, "files-saved-view-hidden-populated.ppm")
+    verify_text_pixels(populated, "files-browser-0", "WOULD HIDE ENTRIES")
+    verify_text_pixels(populated, "files-browser-2", "readme")
+    verify_text_pixels(populated, "files-browser-4", "SLOT 2")
+    for key in ("s", "h", "l"):
+        acknowledged_key(session, key, FILES_ACTION)
+    returned = picture(session, folder, "files-saved-view-direct-return.ppm")
+    verify_text_pixels(returned, "files-browser-2", "> FILE readme")
     visible = picture(session, folder, "files-notes-high-contrast-action.ppm")
     if color_at(visible, visible[0] - 6, 4) != bytes((10, 12, 18)):
         raise AssertionError("Files handoff did not run in High Contrast")

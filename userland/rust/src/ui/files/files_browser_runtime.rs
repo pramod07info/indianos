@@ -119,10 +119,8 @@ impl Pane {
         } else if self.page == Page::SavedViewImpact {
             match key {
                 b'\t' | b'i' => self.page = Page::SavedViewPreview,
-                b's' | b'h' if self.listing_status == ListingStatus::Ready && self.model.view_impact().is_some() => {
-                    self.page = if key == b's' { Page::SavedViewShown } else { Page::SavedViewHidden };
-                    self.listing_tool_index = 0;
-                }
+                b'l' => self.leave_saved_view_inspection(),
+                b's' | b'h' => self.open_saved_view_entries(key),
                 b'v' => *self = Self::new(),
                 0x10 | 0x0e => self.model.move_view_slot(if key == 0x10 { -1 } else { 1 }),
                 _ => {}
@@ -130,6 +128,9 @@ impl Pane {
         } else if matches!(self.page, Page::SavedViewShown | Page::SavedViewHidden) {
             match key {
                 b'\t' => self.page = Page::SavedViewImpact,
+                b'l' => self.leave_saved_view_inspection(),
+                b's' if self.page == Page::SavedViewHidden => self.open_saved_view_entries(key),
+                b'h' if self.page == Page::SavedViewShown => self.open_saved_view_entries(key),
                 b'v' => *self = Self::new(),
                 0x10 | 0x0e if self.listing_status == ListingStatus::Ready => {
                     let shown = self.page == Page::SavedViewShown;
@@ -353,6 +354,19 @@ impl Pane {
             b'\n' => self.apply_saved_view(),
             _ => {}
         }
+    }
+
+    fn open_saved_view_entries(&mut self, key: u8) {
+        let (slots, slot) = self.model.views();
+        if self.listing_status != ListingStatus::Ready || slots[slot].is_none() { return; }
+        self.page = if key == b's' { Page::SavedViewShown } else { Page::SavedViewHidden };
+        self.listing_tool_index = 0;
+    }
+
+    fn leave_saved_view_inspection(&mut self) {
+        self.page = Page::Listing;
+        self.preview_len = 0;
+        self.listing_tool_index = 0;
     }
 
     fn apply_saved_view(&mut self) {
