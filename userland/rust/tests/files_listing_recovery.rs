@@ -521,3 +521,36 @@ fn saved_view_rule_comparison_is_independent_of_membership() {
     assert_eq!(rows[5].bytes(), b"SCOPE SORT SAME");
     assert_eq!(b.current_view().query(), b"z");
 }
+
+#[test]
+fn swapping_two_presets_moves_labels_rules_and_highlight_as_units() {
+    let mut b = Browser::new();
+    b.filter_key(b'a');
+    b.save_view();
+    let mut label = files_browser::ViewLabel::empty();
+    label.edit(b'A');
+    assert!(b.rename_view(label));
+    assert_eq!(b.swap_saved_views(), b"NEED TWO SAVED VIEWS");
+    assert_eq!(b.views().1, 0);
+    assert_eq!(b.view_label(0).bytes(), b"A");
+    assert!(b.views().0[1].is_none());
+
+    b.filter_key(b'b');
+    b.move_view_slot(1);
+    b.save_view();
+    let mut label = files_browser::ViewLabel::empty();
+    label.edit(b'B');
+    assert!(b.rename_view(label));
+    b.filter_key(b'c');
+    assert_eq!(b.swap_saved_views(), b"VIEWS SWAPPED");
+    assert_eq!(b.views().1, 0);
+    assert_eq!(b.view_label(0).bytes(), b"B");
+    assert_eq!(b.view_label(1).bytes(), b"A");
+    assert_eq!(b.views().0[0].unwrap().query(), b"ab");
+    assert_eq!(b.views().0[1].unwrap().query(), b"a");
+    assert_eq!(b.current_view().query(), b"abc");
+
+    assert_eq!(b.swap_saved_views(), b"VIEWS SWAPPED");
+    assert_eq!(b.views().1, 1);
+    assert_eq!(b.view_label(0).bytes(), b"A");
+}

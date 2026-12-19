@@ -339,7 +339,7 @@ pub fn saved_view_options_fields(browser: &Browser) -> [Field; FIELD_ROWS.len()]
     rows[3].push(b"K COPY TO EMPTY SLOT");
     rows[4].push(b"N NAME VIEW");
     rows[5].push(b"U CLEAR VIEW");
-    rows[6].push(b"TAB BACK");
+    rows[6].push(b"X SWAP TAB BACK");
     rows
 }
 

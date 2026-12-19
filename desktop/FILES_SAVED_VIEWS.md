@@ -59,3 +59,7 @@ From View Impact, press **C** for Rule Differences. It compares the saved and
 active name filter, match rule, extension filter, and scope/sort, even if
 both views currently show the same entries. Selection and file contents are
 not compared. **Tab** returns to Impact; **L** returns to the unchanged listing.
+
+When both slots are occupied, **O**, then **X**, swaps their order. Names,
+criteria and saved selection move together, and the highlight follows the
+same view. This does not apply either view. Run the swap again to undo it.

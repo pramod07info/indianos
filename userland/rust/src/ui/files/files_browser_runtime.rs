@@ -109,6 +109,11 @@ impl Pane {
         } else if self.page == Page::SavedViewOptions {
             match key {
                 b'\t' => { self.page = Page::SavedViews; self.preview_len = 0; }
+                b'x' => {
+                    self.page = Page::SavedViews;
+                    let label = self.model.swap_saved_views();
+                    self.set_preview(label);
+                }
                 b'c' | b'k' | b'n' | b'u' => {
                     self.page = Page::SavedViews;
                     self.saved_view_key(key);

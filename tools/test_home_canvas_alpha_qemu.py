@@ -465,6 +465,12 @@ def files_notes_high_contrast(session: QemuSession, folder: Path, note: str) -> 
     acknowledged_key(session, "k", FILES_ACTION)
     verify_text_pixels(picture(session, folder, "files-view-copy-blocked.ppm"),
                        "files-browser-5", "NO EMPTY VIEW SLOT")
+    for key in ("n", "p", "ret", "o", "x"):
+        acknowledged_key(session, key, FILES_ACTION)
+    swapped = picture(session, folder, "files-view-swapped.ppm")
+    verify_text_pixels(swapped, "files-browser-1", "> 1 workp")
+    verify_text_pixels(swapped, "files-browser-2", "  2 work")
+    verify_text_pixels(swapped, "files-browser-5", "VIEWS SWAPPED")
     acknowledged_key(session, "tab", FILES_ACTION)
     visible = picture(session, folder, "files-notes-high-contrast-action.ppm")
     if color_at(visible, visible[0] - 6, 4) != bytes((10, 12, 18)):

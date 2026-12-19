@@ -249,6 +249,15 @@ impl Browser {
         b"VIEW COPIED"
     }
 
+    /// Reorder both occupied presets as units without applying either.
+    pub fn swap_saved_views(&mut self) -> &'static [u8] {
+        if self.views.iter().any(Option::is_none) { return b"NEED TWO SAVED VIEWS"; }
+        self.views.swap(0, 1);
+        self.view_labels.swap(0, 1);
+        self.view_cursor = 1 - self.view_cursor;
+        b"VIEWS SWAPPED"
+    }
+
     pub fn current_view(&self) -> SavedView {
         SavedView {
             order: self.order, scope: self.scope, matching: self.matching, extension: self.extension,
