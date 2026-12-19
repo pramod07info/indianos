@@ -36,3 +36,12 @@ time, while **L** returns straight to the unchanged Files listing.
 Inspection never opens a file or applies the view. To apply, return to
 Preview and press **Enter**. Saved Views also keeps its existing direct
 **Enter** action.
+
+## Update or clear a slot
+
+**S** saves immediately into an empty slot. For a filled slot, **S**
+shows the slot and name before replacing its criteria with the active
+view. The name stays. **U** shows the slot and name before clearing
+its settings and label. Neither action changes any file or applies the
+saved view. Press **Enter** to confirm or **Tab** to cancel. The result
+stays visible until **Tab**, so repeated Enter cannot apply a view.

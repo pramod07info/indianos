@@ -101,7 +101,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Shortlist, SavedViews, SavedViewPreview, SavedViewName, SavedViewImpact, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
+pub enum Page { Listing, Shortlist, SavedViews, SavedViewPreview, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -327,7 +327,7 @@ pub fn saved_view_fields(browser: &Browser, status: ListingStatus, preview: &[u8
         rows[4].push(b"SAVE THE CURRENT VIEW");
     }
     rows[5].push(if preview.iter().all(|b| *b == b' ') { b"P PREVIEW N NAME U CLR" } else { preview });
-    rows[6].push(if status == ListingStatus::Unavailable { b"R RETRY TAB BACK" } else { b"S SAVE ENTER APPLY" });
+    rows[6].push(if status == ListingStatus::Unavailable { b"R RETRY TAB BACK" } else { if slots[selected].is_some() { b"S UPDATE ENTER APPLY" } else { b"S SAVE ENTER APPLY" } });
     rows
 }
 
@@ -368,6 +368,22 @@ pub fn saved_view_preview_fields(browser: &Browser, status: ListingStatus) -> [F
     rows
 }
 
+pub fn saved_view_change_fields(browser: &Browser, clear: bool, done: bool) -> [Field; FIELD_ROWS.len()] {
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    let (_, slot) = browser.views();
+    rows[0].push(match (clear, done) {
+        (true, false) => b"CLEAR SAVED VIEW?",
+        (false, false) => b"UPDATE SAVED VIEW?",
+        (true, true) => b"VIEW CLEARED",
+        (false, true) => b"VIEW UPDATED",
+    });
+    append_saved_view_slot(&mut rows[1], browser);
+    rows[2].push(if clear { b"NO FILES DELETED" } else { b"USE CURRENT FILTERS" });
+    if !done { rows[3].push(if clear { b"SLOT NAME ALSO CLEARS" } else { b"SLOT NAME STAYS" }); }
+    rows[6].push(if done { b"TAB BACK" } else { b"ENTER YES TAB CANCEL" });
+    rows
+}
+
 pub fn saved_view_name_fields(draft: ViewLabel) -> [Field; FIELD_ROWS.len()] {
     let mut rows = [Field::new(); FIELD_ROWS.len()];
     rows[0].push(b"NAME SAVED VIEW");
@@ -390,14 +406,14 @@ pub fn saved_view_impact_fields(browser: &Browser, status: ListingStatus) -> [Fi
             rows[i + 1].push(label);
             rows[i + 1].number(counts[i]);
         }
-        append_impact_slot(&mut rows[5], browser);
+        append_saved_view_slot(&mut rows[5], browser);
         rows[6] = Field::new();
         rows[6].push(b"S SHOW H HIDE L LIST");
     } else { rows[1].push(b"EMPTY VIEW SLOT"); }
     rows
 }
 
-fn append_impact_slot(field: &mut Field, browser: &Browser) {
+fn append_saved_view_slot(field: &mut Field, browser: &Browser) {
     let (_, slot) = browser.views();
     field.push(b"SLOT ");
     field.number(slot + 1);
@@ -423,7 +439,7 @@ pub fn saved_view_entry_fields(browser: &Browser, status: ListingStatus, shown: 
             rows[2].push(entry.name.as_bytes());
             rows[3].push(if entry.directory { b"FOLDER" } else { b"FILE" });
         } else { rows[1].push(b"NO ENTRIES"); }
-        append_impact_slot(&mut rows[4], browser);
+        append_saved_view_slot(&mut rows[4], browser);
         rows[5].push(if shown { b"H HIDE OR L LIST" } else { b"S SHOW OR L LIST" });
     } else { rows[1].push(b"EMPTY VIEW SLOT"); }
     rows
