@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, Entry, Scope, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, shortlist_fields, saved_view_fields, saved_view_options_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_entry_fields, overview_fields, jump_result_fields, extension_group_fields, listing_change_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
+    files_browser::{Browser, Entry, Scope, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, shortlist_fields, saved_view_fields, saved_view_options_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_entry_fields, overview_fields, jump_result_fields, extension_group_fields, listing_change_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -142,8 +142,15 @@ impl Pane {
                 b'\t' | b'i' => self.page = Page::SavedViewPreview,
                 b'l' => self.leave_saved_view_inspection(),
                 b's' | b'h' => self.open_saved_view_entries(key),
+                b'c' => self.page = Page::SavedViewCriteria,
                 b'v' => *self = Self::new(),
                 0x10 | 0x0e => self.model.move_view_slot(if key == 0x10 { -1 } else { 1 }),
+                _ => {}
+            }
+        } else if self.page == Page::SavedViewCriteria {
+            match key {
+                b'\t' => self.page = Page::SavedViewImpact,
+                b'l' => self.leave_saved_view_inspection(),
                 _ => {}
             }
         } else if matches!(self.page, Page::SavedViewShown | Page::SavedViewHidden) {
@@ -681,6 +688,7 @@ impl Pane {
                 Page::SavedViewName => saved_view_name_fields(self.view_name),
                 Page::SavedViewChange { clear, done } => saved_view_change_fields(&self.model, clear, done),
                 Page::SavedViewImpact => saved_view_impact_fields(&self.model, self.listing_status),
+                Page::SavedViewCriteria => saved_view_criteria_fields(&self.model),
                 page @ (Page::SavedViewShown | Page::SavedViewHidden) =>
                     saved_view_entry_fields(&self.model, self.listing_status, page == Page::SavedViewShown, self.listing_tool_index),
                 Page::Overview => overview_fields(&self.model, self.listing_status),

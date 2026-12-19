@@ -101,7 +101,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Shortlist, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
+pub enum Page { Listing, Shortlist, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -442,8 +442,32 @@ pub fn saved_view_impact_fields(browser: &Browser, status: ListingStatus) -> [Fi
         }
         append_saved_view_slot(&mut rows[5], browser);
         rows[6] = Field::new();
-        rows[6].push(b"S SHOW H HIDE L LIST");
+        rows[6].push(b"S SHOW H HIDE C RULES");
     } else { rows[1].push(b"EMPTY VIEW SLOT"); }
+    rows
+}
+
+/// Compare the preset's rules, independently of membership in the listing.
+pub fn saved_view_criteria_fields(browser: &Browser) -> [Field; FIELD_ROWS.len()] {
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    rows[0].push(b"VIEW RULE DIFFERENCES");
+    rows[6].push(b"TAB BACK L LIST");
+    let (slots, slot) = browser.views();
+    let Some(saved) = slots[slot] else {
+        rows[1].push(b"EMPTY VIEW SLOT");
+        return rows;
+    };
+    let current = browser.current_view();
+    append_saved_view_slot(&mut rows[1], browser);
+    for (row, (label, differs)) in rows[2..6].iter_mut().zip([
+        (b"NAME FILTER " as &[u8], current.query() != saved.query()),
+        (b"MATCH RULE ", current.matching != saved.matching),
+        (b"EXT FILTER ", current.extension_filter() != saved.extension_filter()),
+        (b"SCOPE SORT ", current.scope != saved.scope || current.order != saved.order),
+    ]) {
+        row.push(label);
+        row.push(if differs { b"DIFFERS" } else { b"SAME" });
+    }
     rows
 }
 

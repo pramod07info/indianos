@@ -376,7 +376,16 @@ def files_notes_high_contrast(session: QemuSession, folder: Path, note: str) -> 
     verify_text_pixels(impact, "files-browser-3", "WOULD SHOW 1")
     verify_text_pixels(impact, "files-browser-4", "WOULD HIDE 0")
     verify_text_pixels(impact, "files-browser-5", "SLOT 1 work")
-    for key in ("s", "down", "ret"):
+    for key in ("c", "ret"):
+        acknowledged_key(session, key, FILES_ACTION)
+    rules = picture(session, folder, "files-view-rule-differences.ppm")
+    verify_text_pixels(rules, "files-browser-0", "VIEW RULE DIFFERENCES")
+    verify_text_pixels(rules, "files-browser-1", "SLOT 1 work")
+    verify_text_pixels(rules, "files-browser-2", "NAME FILTER DIFFERS")
+    verify_text_pixels(rules, "files-browser-3", "MATCH RULE SAME")
+    verify_text_pixels(rules, "files-browser-4", "EXT FILTER SAME")
+    verify_text_pixels(rules, "files-browser-5", "SCOPE SORT SAME")
+    for key in ("tab", "s", "down", "ret"):
         acknowledged_key(session, key, FILES_ACTION)
     shown = picture(session, folder, "files-saved-view-shown-entries.ppm")
     verify_text_pixels(shown, "files-browser-0", "WOULD SHOW ENTRIES")

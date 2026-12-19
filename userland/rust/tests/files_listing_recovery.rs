@@ -504,3 +504,20 @@ fn current_view_panel_shows_active_criteria_not_the_saved_slot() {
     let unavailable = saved_view_current_fields(&b, ListingStatus::Unavailable);
     assert_eq!(unavailable[1].bytes(), b"LIST UNAVAILABLE");
 }
+
+#[test]
+fn saved_view_rule_comparison_is_independent_of_membership() {
+    use files_browser_view::saved_view_criteria_fields;
+    let mut b = Browser::new();
+    assert_eq!(saved_view_criteria_fields(&b)[1].bytes(), b"EMPTY VIEW SLOT");
+    b.save_view();
+    assert_eq!(saved_view_criteria_fields(&b)[2].bytes(), b"NAME FILTER SAME");
+    b.filter_key(b'z');
+    let rows = saved_view_criteria_fields(&b);
+    assert_eq!(b.view_impact(), Some([0, 0, 0, 0]));
+    assert_eq!(rows[2].bytes(), b"NAME FILTER DIFFERS");
+    assert_eq!(rows[3].bytes(), b"MATCH RULE SAME");
+    assert_eq!(rows[4].bytes(), b"EXT FILTER SAME");
+    assert_eq!(rows[5].bytes(), b"SCOPE SORT SAME");
+    assert_eq!(b.current_view().query(), b"z");
+}

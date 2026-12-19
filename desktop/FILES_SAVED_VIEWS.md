@@ -54,3 +54,8 @@ apply a slot. **K** copies the highlighted slot, including its name, into an
 empty slot without changing the active Files listing. With no empty slot,
 copying makes no changes. The source slot stays highlighted. **C** and **K**
 also work directly in Saved Views.
+
+From View Impact, press **C** for Rule Differences. It compares the saved and
+active name filter, match rule, extension filter, and scope/sort, even if
+both views currently show the same entries. Selection and file contents are
+not compared. **Tab** returns to Impact; **L** returns to the unchanged listing.
