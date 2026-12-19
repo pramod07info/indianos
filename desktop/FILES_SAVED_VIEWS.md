@@ -36,3 +36,30 @@ time, while **L** returns straight to the unchanged Files listing.
 Inspection never opens a file or applies the view. To apply, return to
 Preview and press **Enter**. Saved Views also keeps its existing direct
 **Enter** action.
+
+## Update or clear a slot
+
+**S** saves immediately into an empty slot. For a filled slot, **S**
+shows the slot and name before replacing its criteria with the active
+view. The name stays. **U** shows the slot and name before clearing
+its settings and label. Neither action changes any file or applies the
+saved view. Press **Enter** to confirm or **Tab** to cancel. The result
+stays visible until **Tab**, so repeated Enter cannot apply a view.
+
+## Inspect and copy
+
+Press **O** for Saved View Options. **C** shows the active view's match count,
+scope, sort, search rule, name filter and extension. It does not select or
+apply a slot. **K** copies the highlighted slot, including its name, into an
+empty slot without changing the active Files listing. With no empty slot,
+copying makes no changes. The source slot stays highlighted. **C** and **K**
+also work directly in Saved Views.
+
+From View Impact, press **C** for Rule Differences. It compares the saved and
+active name filter, match rule, extension filter, and scope/sort, even if
+both views currently show the same entries. Selection and file contents are
+not compared. **Tab** returns to Impact; **L** returns to the unchanged listing.
+
+When both slots are occupied, **O**, then **X**, swaps their order. Names,
+criteria and saved selection move together, and the highlight follows the
+same view. This does not apply either view. Run the swap again to undo it.

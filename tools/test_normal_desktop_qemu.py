@@ -1977,7 +1977,16 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     expect(applied, 3, " ")
     expect(applied, 5, "VIEW APPLIED")
     # Clearing slot 2 does not disturb slot 1. Empty apply stays in the panel.
-    for key in ("w", "u", "ret"):
+    for key in ("w", "u"):
+        acknowledged_key(session, key, action)
+    pending_clear = shot("saved-view-confirm-clear")
+    expect(pending_clear, 0, "CONFIRM VIEW CLEAR")
+    expect(pending_clear, 1, "SLOT 2")
+    expect(pending_clear, 2, "NO FILES DELETED")
+    acknowledged_key(session, "ret", action)
+    clear_result = shot("saved-view-clear-result")
+    expect(clear_result, 0, "VIEW CLEARED")
+    for key in ("tab", "ret"):
         acknowledged_key(session, key, action)
     cleared = shot("saved-view-cleared")
     expect(cleared, 0, "FILES SAVED VIEWS")

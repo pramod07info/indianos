@@ -376,7 +376,16 @@ def files_notes_high_contrast(session: QemuSession, folder: Path, note: str) -> 
     verify_text_pixels(impact, "files-browser-3", "WOULD SHOW 1")
     verify_text_pixels(impact, "files-browser-4", "WOULD HIDE 0")
     verify_text_pixels(impact, "files-browser-5", "SLOT 1 work")
-    for key in ("s", "down", "ret"):
+    for key in ("c", "ret"):
+        acknowledged_key(session, key, FILES_ACTION)
+    rules = picture(session, folder, "files-view-rule-differences.ppm")
+    verify_text_pixels(rules, "files-browser-0", "VIEW RULE DIFFERENCES")
+    verify_text_pixels(rules, "files-browser-1", "SLOT 1 work")
+    verify_text_pixels(rules, "files-browser-2", "NAME FILTER DIFFERS")
+    verify_text_pixels(rules, "files-browser-3", "MATCH RULE SAME")
+    verify_text_pixels(rules, "files-browser-4", "EXT FILTER SAME")
+    verify_text_pixels(rules, "files-browser-5", "SCOPE SORT SAME")
+    for key in ("tab", "s", "down", "ret"):
         acknowledged_key(session, key, FILES_ACTION)
     shown = picture(session, folder, "files-saved-view-shown-entries.ppm")
     verify_text_pixels(shown, "files-browser-0", "WOULD SHOW ENTRIES")
@@ -407,6 +416,62 @@ def files_notes_high_contrast(session: QemuSession, folder: Path, note: str) -> 
         acknowledged_key(session, key, FILES_ACTION)
     returned = picture(session, folder, "files-saved-view-direct-return.ppm")
     verify_text_pixels(returned, "files-browser-2", "> FILE readme")
+    # Slot 2 still contains the zero-match filter; the active list shows README.
+    for key in ("w", "s", "s"):
+        acknowledged_key(session, key, FILES_ACTION)
+    update = picture(session, folder, "files-view-update-confirm.ppm")
+    verify_text_pixels(update, "files-browser-0", "CONFIRM VIEW UPDATE")
+    verify_text_pixels(update, "files-browser-1", "SLOT 2")
+    for key in ("tab", "p"):
+        acknowledged_key(session, key, FILES_ACTION)
+    verify_text_pixels(picture(session, folder, "files-view-update-canceled.ppm"),
+                       "files-browser-1", "SLOT 2 MATCHES 0")
+    for key in ("tab", "s", "ret", "ret"):
+        acknowledged_key(session, key, FILES_ACTION)
+    verify_text_pixels(picture(session, folder, "files-view-updated.ppm"),
+                       "files-browser-0", "VIEW UPDATED")
+    for key in ("tab", "u"):
+        acknowledged_key(session, key, FILES_ACTION)
+    clear = picture(session, folder, "files-view-clear-confirm.ppm")
+    verify_text_pixels(clear, "files-browser-0", "CONFIRM VIEW CLEAR")
+    verify_text_pixels(clear, "files-browser-2", "NO FILES DELETED")
+    for key in ("tab", "p"):
+        acknowledged_key(session, key, FILES_ACTION)
+    verify_text_pixels(picture(session, folder, "files-view-clear-canceled.ppm"),
+                       "files-browser-1", "SLOT 2 MATCHES 1")
+    for key in ("tab", "u", "ret", "ret"):
+        acknowledged_key(session, key, FILES_ACTION)
+    verify_text_pixels(picture(session, folder, "files-view-cleared.ppm"),
+                       "files-browser-0", "VIEW CLEARED")
+    for key in ("tab", "p"):
+        acknowledged_key(session, key, FILES_ACTION)
+    verify_text_pixels(picture(session, folder, "files-view-empty-after-clear.ppm"),
+                       "files-browser-2", "EMPTY VIEW SLOT")
+    for key in ("tab", "o"):
+        acknowledged_key(session, key, FILES_ACTION)
+    verify_text_pixels(picture(session, folder, "files-view-options.ppm"),
+                       "files-browser-0", "SAVED VIEW OPTIONS")
+    acknowledged_key(session, "c", FILES_ACTION)
+    current = picture(session, folder, "files-view-current.ppm")
+    verify_text_pixels(current, "files-browser-0", "CURRENT FILES VIEW")
+    verify_text_pixels(current, "files-browser-1", "MATCHES 1")
+    for key in ("tab", "up", "o", "k"):
+        acknowledged_key(session, key, FILES_ACTION)
+    copied = picture(session, folder, "files-view-copied.ppm")
+    verify_text_pixels(copied, "files-browser-5", "VIEW COPIED")
+    acknowledged_key(session, "down", FILES_ACTION)
+    verify_text_pixels(picture(session, folder, "files-view-copy-destination.ppm"),
+                       "files-browser-2", "> 2 work")
+    acknowledged_key(session, "k", FILES_ACTION)
+    verify_text_pixels(picture(session, folder, "files-view-copy-blocked.ppm"),
+                       "files-browser-5", "NO EMPTY VIEW SLOT")
+    for key in ("n", "p", "ret", "o", "x"):
+        acknowledged_key(session, key, FILES_ACTION)
+    swapped = picture(session, folder, "files-view-swapped.ppm")
+    verify_text_pixels(swapped, "files-browser-1", "> 1 workp")
+    verify_text_pixels(swapped, "files-browser-2", "  2 work")
+    verify_text_pixels(swapped, "files-browser-5", "VIEWS SWAPPED")
+    acknowledged_key(session, "tab", FILES_ACTION)
     visible = picture(session, folder, "files-notes-high-contrast-action.ppm")
     if color_at(visible, visible[0] - 6, 4) != bytes((10, 12, 18)):
         raise AssertionError("Files handoff did not run in High Contrast")

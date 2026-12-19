@@ -452,3 +452,105 @@ fn impact_entries_show_names_in_each_views_order_without_changing_the_listing() 
     assert_eq!(unavailable[1].bytes(), b"LIST UNAVAILABLE");
     assert_eq!(unavailable[2].bytes(), b" ");
 }
+
+#[test]
+fn saved_view_change_confirmation_shows_slot_and_distinguishes_completion() {
+    use files_browser_view::saved_view_change_fields;
+    let mut b = Browser::new();
+    b.save_view();
+    let mut label = files_browser::ViewLabel::empty();
+    for key in b"work" { label.edit(*key); }
+    assert!(b.rename_view(label));
+    let update = saved_view_change_fields(&b, false, false);
+    assert_eq!(update[0].bytes(), b"CONFIRM VIEW UPDATE");
+    assert_eq!(update[1].bytes(), b"SLOT 1 work");
+    assert_eq!(update[6].bytes(), b"ENTER YES TAB CANCEL");
+    let clear = saved_view_change_fields(&b, true, false);
+    assert_eq!(clear[0].bytes(), b"CONFIRM VIEW CLEAR");
+    assert_eq!(clear[2].bytes(), b"NO FILES DELETED");
+    let done = saved_view_change_fields(&b, false, true);
+    assert_eq!(done[0].bytes(), b"VIEW UPDATED");
+    assert_eq!(done[6].bytes(), b"TAB BACK");
+}
+
+#[test]
+fn copy_named_view_requires_empty_destination_and_does_not_apply() {
+    let mut b = Browser::new();
+    assert_eq!(b.copy_view_to_empty_slot(), b"EMPTY VIEW SLOT");
+    b.filter_key(b'a');
+    b.save_view();
+    let mut name = files_browser::ViewLabel::empty();
+    for key in b"work" { name.edit(*key); }
+    assert!(b.rename_view(name));
+    b.filter_key(b'b');
+    assert_eq!(b.copy_view_to_empty_slot(), b"VIEW COPIED");
+    assert_eq!(b.views().1, 0);
+    assert_eq!(b.current_view().query(), b"ab");
+    assert_eq!(b.views().0[1].unwrap().query(), b"a");
+    assert_eq!(b.view_label(1).bytes(), b"work");
+    assert_eq!(b.copy_view_to_empty_slot(), b"NO EMPTY VIEW SLOT");
+}
+
+#[test]
+fn current_view_panel_shows_active_criteria_not_the_saved_slot() {
+    use files_browser_view::saved_view_current_fields;
+    let mut b = Browser::new();
+    b.save_view();
+    b.filter_key(b'z');
+    let live = saved_view_current_fields(&b, ListingStatus::Ready);
+    assert_eq!(live[0].bytes(), b"CURRENT FILES VIEW");
+    assert_eq!(live[1].bytes(), b"MATCHES 0");
+    assert_eq!(live[4].bytes(), b"FIND z");
+    let unavailable = saved_view_current_fields(&b, ListingStatus::Unavailable);
+    assert_eq!(unavailable[1].bytes(), b"LIST UNAVAILABLE");
+}
+
+#[test]
+fn saved_view_rule_comparison_is_independent_of_membership() {
+    use files_browser_view::saved_view_criteria_fields;
+    let mut b = Browser::new();
+    assert_eq!(saved_view_criteria_fields(&b)[1].bytes(), b"EMPTY VIEW SLOT");
+    b.save_view();
+    assert_eq!(saved_view_criteria_fields(&b)[2].bytes(), b"NAME FILTER SAME");
+    b.filter_key(b'z');
+    let rows = saved_view_criteria_fields(&b);
+    assert_eq!(b.view_impact(), Some([0, 0, 0, 0]));
+    assert_eq!(rows[2].bytes(), b"NAME FILTER DIFFERS");
+    assert_eq!(rows[3].bytes(), b"MATCH RULE SAME");
+    assert_eq!(rows[4].bytes(), b"EXT FILTER SAME");
+    assert_eq!(rows[5].bytes(), b"SCOPE SORT SAME");
+    assert_eq!(b.current_view().query(), b"z");
+}
+
+#[test]
+fn swapping_two_presets_moves_labels_rules_and_highlight_as_units() {
+    let mut b = Browser::new();
+    b.filter_key(b'a');
+    b.save_view();
+    let mut label = files_browser::ViewLabel::empty();
+    label.edit(b'A');
+    assert!(b.rename_view(label));
+    assert_eq!(b.swap_saved_views(), b"NEED TWO SAVED VIEWS");
+    assert_eq!(b.views().1, 0);
+    assert_eq!(b.view_label(0).bytes(), b"A");
+    assert!(b.views().0[1].is_none());
+
+    b.filter_key(b'b');
+    b.move_view_slot(1);
+    b.save_view();
+    let mut label = files_browser::ViewLabel::empty();
+    label.edit(b'B');
+    assert!(b.rename_view(label));
+    b.filter_key(b'c');
+    assert_eq!(b.swap_saved_views(), b"VIEWS SWAPPED");
+    assert_eq!(b.views().1, 0);
+    assert_eq!(b.view_label(0).bytes(), b"B");
+    assert_eq!(b.view_label(1).bytes(), b"A");
+    assert_eq!(b.views().0[0].unwrap().query(), b"ab");
+    assert_eq!(b.views().0[1].unwrap().query(), b"a");
+    assert_eq!(b.current_view().query(), b"abc");
+
+    assert_eq!(b.swap_saved_views(), b"VIEWS SWAPPED");
+    assert_eq!(b.views().1, 1);
+    assert_eq!(b.view_label(0).bytes(), b"A");
+}

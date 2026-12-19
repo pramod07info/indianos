@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, Entry, Scope, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, shortlist_fields, saved_view_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_impact_fields, saved_view_entry_fields, overview_fields, jump_result_fields, extension_group_fields, listing_change_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
+    files_browser::{Browser, Entry, Scope, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, shortlist_fields, saved_view_fields, saved_view_options_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_entry_fields, overview_fields, jump_result_fields, extension_group_fields, listing_change_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -106,6 +106,32 @@ impl Pane {
             self.shortlist_key(key);
         } else if self.page == Page::SavedViews {
             self.saved_view_key(key);
+        } else if self.page == Page::SavedViewOptions {
+            match key {
+                b'\t' => { self.page = Page::SavedViews; self.preview_len = 0; }
+                b'x' => {
+                    self.page = Page::SavedViews;
+                    let label = self.model.swap_saved_views();
+                    self.set_preview(label);
+                }
+                b'c' | b'k' | b'n' | b'u' => {
+                    self.page = Page::SavedViews;
+                    self.saved_view_key(key);
+                }
+                _ => {}
+            }
+        } else if self.page == Page::SavedViewCurrent {
+            if key == b'\t' { self.page = Page::SavedViews; self.preview_len = 0; }
+        } else if let Page::SavedViewChange { clear, done } = self.page {
+            match key {
+                b'\t' => { self.page = Page::SavedViews; self.preview_len = 0; }
+                b'\n' if !done && (clear || self.listing_status == ListingStatus::Ready) => {
+                    if clear { self.model.clear_view(); } else { self.model.save_view(); }
+                    // Do not let a repeated Enter fall through and apply a view.
+                    self.page = Page::SavedViewChange { clear, done: true };
+                }
+                _ => {}
+            }
         } else if self.page == Page::SavedViewName {
             match key {
                 b'\t' => { self.page = Page::SavedViews; self.preview_len = 0; }
@@ -121,8 +147,15 @@ impl Pane {
                 b'\t' | b'i' => self.page = Page::SavedViewPreview,
                 b'l' => self.leave_saved_view_inspection(),
                 b's' | b'h' => self.open_saved_view_entries(key),
+                b'c' => self.page = Page::SavedViewCriteria,
                 b'v' => *self = Self::new(),
                 0x10 | 0x0e => self.model.move_view_slot(if key == 0x10 { -1 } else { 1 }),
+                _ => {}
+            }
+        } else if self.page == Page::SavedViewCriteria {
+            match key {
+                b'\t' => self.page = Page::SavedViewImpact,
+                b'l' => self.leave_saved_view_inspection(),
                 _ => {}
             }
         } else if matches!(self.page, Page::SavedViewShown | Page::SavedViewHidden) {
@@ -337,8 +370,16 @@ impl Pane {
                 self.preview_len = 0;
             }
             b'r' => self.refresh(),
-            b'u' => { let label = self.model.clear_view(); self.set_preview(label); }
+            b'u' => {
+                let (slots, index) = self.model.views();
+                if slots[index].is_some() {
+                    self.page = Page::SavedViewChange { clear: true, done: false };
+                } else { self.set_preview(b"EMPTY VIEW SLOT"); }
+            }
             b'p' => { self.page = Page::SavedViewPreview; self.preview_len = 0; }
+            b'o' => { self.page = Page::SavedViewOptions; self.preview_len = 0; }
+            b'c' => { self.page = Page::SavedViewCurrent; self.preview_len = 0; }
+            b'k' => { let label = self.model.copy_view_to_empty_slot(); self.set_preview(label); }
             b'n' => {
                 let (slots, index) = self.model.views();
                 if slots[index].is_some() {
@@ -350,7 +391,15 @@ impl Pane {
             b's' | b'\n' if self.listing_status == ListingStatus::Unavailable => {
                 self.set_preview(b"R RETRY LISTING");
             }
-            b's' => { let label = self.model.save_view(); self.set_preview(label); }
+            b's' => {
+                let (slots, index) = self.model.views();
+                if slots[index].is_some() {
+                    self.page = Page::SavedViewChange { clear: false, done: false };
+                } else {
+                    let label = self.model.save_view();
+                    self.set_preview(label);
+                }
+            }
             b'\n' => self.apply_saved_view(),
             _ => {}
         }
@@ -638,9 +687,13 @@ impl Pane {
                 Page::Listing => fields(&self.model, self.listing_status, self.filter_draft.is_some(), preview),
                 Page::Shortlist => shortlist_fields(&self.model, self.listing_status, preview),
                 Page::SavedViews => saved_view_fields(&self.model, self.listing_status, preview),
+                Page::SavedViewOptions => saved_view_options_fields(&self.model),
+                Page::SavedViewCurrent => saved_view_current_fields(&self.model, self.listing_status),
                 Page::SavedViewPreview => saved_view_preview_fields(&self.model, self.listing_status),
                 Page::SavedViewName => saved_view_name_fields(self.view_name),
+                Page::SavedViewChange { clear, done } => saved_view_change_fields(&self.model, clear, done),
                 Page::SavedViewImpact => saved_view_impact_fields(&self.model, self.listing_status),
+                Page::SavedViewCriteria => saved_view_criteria_fields(&self.model),
                 page @ (Page::SavedViewShown | Page::SavedViewHidden) =>
                     saved_view_entry_fields(&self.model, self.listing_status, page == Page::SavedViewShown, self.listing_tool_index),
                 Page::Overview => overview_fields(&self.model, self.listing_status),

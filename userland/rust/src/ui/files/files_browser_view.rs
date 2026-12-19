@@ -101,7 +101,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Shortlist, SavedViews, SavedViewPreview, SavedViewName, SavedViewImpact, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
+pub enum Page { Listing, Shortlist, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -326,8 +326,42 @@ pub fn saved_view_fields(browser: &Browser, status: ListingStatus, preview: &[u8
         rows[3].push(b"WHILE BROWSER IS OPEN");
         rows[4].push(b"SAVE THE CURRENT VIEW");
     }
-    rows[5].push(if preview.iter().all(|b| *b == b' ') { b"P PREVIEW N NAME U CLR" } else { preview });
-    rows[6].push(if status == ListingStatus::Unavailable { b"R RETRY TAB BACK" } else { b"S SAVE ENTER APPLY" });
+    rows[5].push(if preview.iter().all(|b| *b == b' ') { b"P PREVIEW O OPTIONS" } else { preview });
+    rows[6].push(if status == ListingStatus::Unavailable { b"R RETRY TAB BACK" } else { if slots[selected].is_some() { b"S UPDATE ENTER APPLY" } else { b"S SAVE ENTER APPLY" } });
+    rows
+}
+
+pub fn saved_view_options_fields(browser: &Browser) -> [Field; FIELD_ROWS.len()] {
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    rows[0].push(b"SAVED VIEW OPTIONS");
+    append_saved_view_slot(&mut rows[1], browser);
+    rows[2].push(b"C CURRENT VIEW");
+    rows[3].push(b"K COPY TO EMPTY SLOT");
+    rows[4].push(b"N NAME VIEW");
+    rows[5].push(b"U CLEAR VIEW");
+    rows[6].push(b"X SWAP TAB BACK");
+    rows
+}
+
+pub fn saved_view_current_fields(browser: &Browser, status: ListingStatus) -> [Field; FIELD_ROWS.len()] {
+    use crate::files_browser::Match;
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    let view = browser.current_view();
+    rows[0].push(b"CURRENT FILES VIEW");
+    rows[1].push(if status == ListingStatus::Ready { b"MATCHES " } else { b"LIST UNAVAILABLE" });
+    if status == ListingStatus::Ready { rows[1].number(browser.ordered_matches().1); }
+    rows[2].push(match view.scope { Scope::All => b"ALL ", Scope::Files => b"FILES ", Scope::Folders => b"DIRS " });
+    rows[2].push(match view.order {
+        Order::Source => b"DISK", Order::NamesAscending => b"A-Z", Order::NamesDescending => b"Z-A",
+        Order::DirectoriesFirst => b"DIRS FIRST", Order::ExtensionAscending => b"EXT SORT",
+    });
+    rows[3].push(match view.matching { Match::Contains => b"CONTAINS", Match::Prefix => b"PREFIX",
+        Match::Suffix => b"SUFFIX", Match::Exact => b"EXACT" });
+    rows[4].push(b"FIND ");
+    rows[4].push(if view.query().is_empty() { b"ANY NAME" } else { view.query() });
+    rows[5].push(b"EXT ");
+    rows[5].push(match view.extension_filter() { None => b"ANY", Some(ext) if ext.is_empty() => b"NONE", Some(ext) => ext });
+    rows[6].push(b"TAB BACK");
     rows
 }
 
@@ -368,6 +402,22 @@ pub fn saved_view_preview_fields(browser: &Browser, status: ListingStatus) -> [F
     rows
 }
 
+pub fn saved_view_change_fields(browser: &Browser, clear: bool, done: bool) -> [Field; FIELD_ROWS.len()] {
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    let (_, slot) = browser.views();
+    rows[0].push(match (clear, done) {
+        (true, false) => b"CONFIRM VIEW CLEAR",
+        (false, false) => b"CONFIRM VIEW UPDATE",
+        (true, true) => b"VIEW CLEARED",
+        (false, true) => b"VIEW UPDATED",
+    });
+    append_saved_view_slot(&mut rows[1], browser);
+    rows[2].push(if clear { b"NO FILES DELETED" } else { b"USE CURRENT FILTERS" });
+    if !done { rows[3].push(if clear { b"SLOT NAME ALSO CLEARS" } else { b"SLOT NAME STAYS" }); }
+    rows[6].push(if done { b"TAB BACK" } else { b"ENTER YES TAB CANCEL" });
+    rows
+}
+
 pub fn saved_view_name_fields(draft: ViewLabel) -> [Field; FIELD_ROWS.len()] {
     let mut rows = [Field::new(); FIELD_ROWS.len()];
     rows[0].push(b"NAME SAVED VIEW");
@@ -390,14 +440,38 @@ pub fn saved_view_impact_fields(browser: &Browser, status: ListingStatus) -> [Fi
             rows[i + 1].push(label);
             rows[i + 1].number(counts[i]);
         }
-        append_impact_slot(&mut rows[5], browser);
+        append_saved_view_slot(&mut rows[5], browser);
         rows[6] = Field::new();
-        rows[6].push(b"S SHOW H HIDE L LIST");
+        rows[6].push(b"S SHOW H HIDE C RULES");
     } else { rows[1].push(b"EMPTY VIEW SLOT"); }
     rows
 }
 
-fn append_impact_slot(field: &mut Field, browser: &Browser) {
+/// Compare the preset's rules, independently of membership in the listing.
+pub fn saved_view_criteria_fields(browser: &Browser) -> [Field; FIELD_ROWS.len()] {
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    rows[0].push(b"VIEW RULE DIFFERENCES");
+    rows[6].push(b"TAB BACK L LIST");
+    let (slots, slot) = browser.views();
+    let Some(saved) = slots[slot] else {
+        rows[1].push(b"EMPTY VIEW SLOT");
+        return rows;
+    };
+    let current = browser.current_view();
+    append_saved_view_slot(&mut rows[1], browser);
+    for (row, (label, differs)) in rows[2..6].iter_mut().zip([
+        (b"NAME FILTER " as &[u8], current.query() != saved.query()),
+        (b"MATCH RULE ", current.matching != saved.matching),
+        (b"EXT FILTER ", current.extension_filter() != saved.extension_filter()),
+        (b"SCOPE SORT ", current.scope != saved.scope || current.order != saved.order),
+    ]) {
+        row.push(label);
+        row.push(if differs { b"DIFFERS" } else { b"SAME" });
+    }
+    rows
+}
+
+fn append_saved_view_slot(field: &mut Field, browser: &Browser) {
     let (_, slot) = browser.views();
     field.push(b"SLOT ");
     field.number(slot + 1);
@@ -423,7 +497,7 @@ pub fn saved_view_entry_fields(browser: &Browser, status: ListingStatus, shown: 
             rows[2].push(entry.name.as_bytes());
             rows[3].push(if entry.directory { b"FOLDER" } else { b"FILE" });
         } else { rows[1].push(b"NO ENTRIES"); }
-        append_impact_slot(&mut rows[4], browser);
+        append_saved_view_slot(&mut rows[4], browser);
         rows[5].push(if shown { b"H HIDE OR L LIST" } else { b"S SHOW OR L LIST" });
     } else { rows[1].push(b"EMPTY VIEW SLOT"); }
     rows
