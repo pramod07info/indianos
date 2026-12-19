@@ -407,6 +407,39 @@ def files_notes_high_contrast(session: QemuSession, folder: Path, note: str) -> 
         acknowledged_key(session, key, FILES_ACTION)
     returned = picture(session, folder, "files-saved-view-direct-return.ppm")
     verify_text_pixels(returned, "files-browser-2", "> FILE readme")
+    # Slot 2 still contains the zero-match filter; the active list shows README.
+    for key in ("w", "s", "s"):
+        acknowledged_key(session, key, FILES_ACTION)
+    update = picture(session, folder, "files-view-update-confirm.ppm")
+    verify_text_pixels(update, "files-browser-0", "UPDATE SAVED VIEW?")
+    verify_text_pixels(update, "files-browser-1", "SLOT 2")
+    for key in ("tab", "p"):
+        acknowledged_key(session, key, FILES_ACTION)
+    verify_text_pixels(picture(session, folder, "files-view-update-canceled.ppm"),
+                       "files-browser-1", "SLOT 2 MATCHES 0")
+    for key in ("tab", "s", "ret", "ret"):
+        acknowledged_key(session, key, FILES_ACTION)
+    verify_text_pixels(picture(session, folder, "files-view-updated.ppm"),
+                       "files-browser-0", "VIEW UPDATED")
+    for key in ("tab", "u"):
+        acknowledged_key(session, key, FILES_ACTION)
+    clear = picture(session, folder, "files-view-clear-confirm.ppm")
+    verify_text_pixels(clear, "files-browser-0", "CLEAR SAVED VIEW?")
+    verify_text_pixels(clear, "files-browser-2", "NO FILES DELETED")
+    for key in ("tab", "p"):
+        acknowledged_key(session, key, FILES_ACTION)
+    verify_text_pixels(picture(session, folder, "files-view-clear-canceled.ppm"),
+                       "files-browser-1", "SLOT 2 MATCHES 1")
+    for key in ("tab", "u", "ret", "ret"):
+        acknowledged_key(session, key, FILES_ACTION)
+    verify_text_pixels(picture(session, folder, "files-view-cleared.ppm"),
+                       "files-browser-0", "VIEW CLEARED")
+    for key in ("tab", "p"):
+        acknowledged_key(session, key, FILES_ACTION)
+    verify_text_pixels(picture(session, folder, "files-view-empty-after-clear.ppm"),
+                       "files-browser-2", "EMPTY VIEW SLOT")
+    for key in ("tab", "tab"):
+        acknowledged_key(session, key, FILES_ACTION)
     visible = picture(session, folder, "files-notes-high-contrast-action.ppm")
     if color_at(visible, visible[0] - 6, 4) != bytes((10, 12, 18)):
         raise AssertionError("Files handoff did not run in High Contrast")
