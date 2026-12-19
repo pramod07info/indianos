@@ -239,7 +239,17 @@ impl Browser {
         if replaced { b"VIEW UPDATED" } else { b"VIEW SAVED" }
     }
 
-    fn current_view(&self) -> SavedView {
+    /// Copy a session-only preset into the other slot, never replacing it.
+    pub fn copy_view_to_empty_slot(&mut self) -> &'static [u8] {
+        let source = self.view_cursor;
+        let Some(view) = self.views[source] else { return b"EMPTY VIEW SLOT"; };
+        let Some(target) = self.views.iter().position(Option::is_none) else { return b"NO EMPTY VIEW SLOT"; };
+        self.views[target] = Some(view);
+        self.view_labels[target] = self.view_labels[source];
+        b"VIEW COPIED"
+    }
+
+    pub fn current_view(&self) -> SavedView {
         SavedView {
             order: self.order, scope: self.scope, matching: self.matching, extension: self.extension,
             query: self.query, query_len: self.query_len, selected: self.selected,

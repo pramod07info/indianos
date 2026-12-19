@@ -45,3 +45,12 @@ view. The name stays. **U** shows the slot and name before clearing
 its settings and label. Neither action changes any file or applies the
 saved view. Press **Enter** to confirm or **Tab** to cancel. The result
 stays visible until **Tab**, so repeated Enter cannot apply a view.
+
+## Inspect and copy
+
+Press **O** for Saved View Options. **C** shows the active view's match count,
+scope, sort, search rule, name filter and extension. It does not select or
+apply a slot. **K** copies the highlighted slot, including its name, into an
+empty slot without changing the active Files listing. With no empty slot,
+copying makes no changes. The source slot stays highlighted. **C** and **K**
+also work directly in Saved Views.

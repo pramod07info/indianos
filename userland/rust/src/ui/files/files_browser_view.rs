@@ -101,7 +101,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Shortlist, SavedViews, SavedViewPreview, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
+pub enum Page { Listing, Shortlist, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -326,8 +326,42 @@ pub fn saved_view_fields(browser: &Browser, status: ListingStatus, preview: &[u8
         rows[3].push(b"WHILE BROWSER IS OPEN");
         rows[4].push(b"SAVE THE CURRENT VIEW");
     }
-    rows[5].push(if preview.iter().all(|b| *b == b' ') { b"P PREVIEW N NAME U CLR" } else { preview });
+    rows[5].push(if preview.iter().all(|b| *b == b' ') { b"P PREVIEW O OPTIONS" } else { preview });
     rows[6].push(if status == ListingStatus::Unavailable { b"R RETRY TAB BACK" } else { if slots[selected].is_some() { b"S UPDATE ENTER APPLY" } else { b"S SAVE ENTER APPLY" } });
+    rows
+}
+
+pub fn saved_view_options_fields(browser: &Browser) -> [Field; FIELD_ROWS.len()] {
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    rows[0].push(b"SAVED VIEW OPTIONS");
+    append_saved_view_slot(&mut rows[1], browser);
+    rows[2].push(b"C CURRENT VIEW");
+    rows[3].push(b"K COPY TO EMPTY SLOT");
+    rows[4].push(b"N NAME VIEW");
+    rows[5].push(b"U CLEAR VIEW");
+    rows[6].push(b"TAB BACK");
+    rows
+}
+
+pub fn saved_view_current_fields(browser: &Browser, status: ListingStatus) -> [Field; FIELD_ROWS.len()] {
+    use crate::files_browser::Match;
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    let view = browser.current_view();
+    rows[0].push(b"CURRENT FILES VIEW");
+    rows[1].push(if status == ListingStatus::Ready { b"MATCHES " } else { b"LIST UNAVAILABLE" });
+    if status == ListingStatus::Ready { rows[1].number(browser.ordered_matches().1); }
+    rows[2].push(match view.scope { Scope::All => b"ALL ", Scope::Files => b"FILES ", Scope::Folders => b"DIRS " });
+    rows[2].push(match view.order {
+        Order::Source => b"DISK", Order::NamesAscending => b"A-Z", Order::NamesDescending => b"Z-A",
+        Order::DirectoriesFirst => b"DIRS FIRST", Order::ExtensionAscending => b"EXT SORT",
+    });
+    rows[3].push(match view.matching { Match::Contains => b"CONTAINS", Match::Prefix => b"PREFIX",
+        Match::Suffix => b"SUFFIX", Match::Exact => b"EXACT" });
+    rows[4].push(b"FIND ");
+    rows[4].push(if view.query().is_empty() { b"ANY NAME" } else { view.query() });
+    rows[5].push(b"EXT ");
+    rows[5].push(match view.extension_filter() { None => b"ANY", Some(ext) if ext.is_empty() => b"NONE", Some(ext) => ext });
+    rows[6].push(b"TAB BACK");
     rows
 }
 
