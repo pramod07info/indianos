@@ -472,3 +472,35 @@ fn saved_view_change_confirmation_shows_slot_and_distinguishes_completion() {
     assert_eq!(done[0].bytes(), b"VIEW UPDATED");
     assert_eq!(done[6].bytes(), b"TAB BACK");
 }
+
+#[test]
+fn copy_named_view_requires_empty_destination_and_does_not_apply() {
+    let mut b = Browser::new();
+    assert_eq!(b.copy_view_to_empty_slot(), b"EMPTY VIEW SLOT");
+    b.filter_key(b'a');
+    b.save_view();
+    let mut name = files_browser::ViewLabel::empty();
+    for key in b"work" { name.edit(*key); }
+    assert!(b.rename_view(name));
+    b.filter_key(b'b');
+    assert_eq!(b.copy_view_to_empty_slot(), b"VIEW COPIED");
+    assert_eq!(b.views().1, 0);
+    assert_eq!(b.current_view().query(), b"ab");
+    assert_eq!(b.views().0[1].unwrap().query(), b"a");
+    assert_eq!(b.view_label(1).bytes(), b"work");
+    assert_eq!(b.copy_view_to_empty_slot(), b"NO EMPTY VIEW SLOT");
+}
+
+#[test]
+fn current_view_panel_shows_active_criteria_not_the_saved_slot() {
+    use files_browser_view::saved_view_current_fields;
+    let mut b = Browser::new();
+    b.save_view();
+    b.filter_key(b'z');
+    let live = saved_view_current_fields(&b, ListingStatus::Ready);
+    assert_eq!(live[0].bytes(), b"CURRENT FILES VIEW");
+    assert_eq!(live[1].bytes(), b"MATCHES 0");
+    assert_eq!(live[4].bytes(), b"FIND z");
+    let unavailable = saved_view_current_fields(&b, ListingStatus::Unavailable);
+    assert_eq!(unavailable[1].bytes(), b"LIST UNAVAILABLE");
+}

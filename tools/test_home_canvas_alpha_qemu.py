@@ -438,8 +438,25 @@ def files_notes_high_contrast(session: QemuSession, folder: Path, note: str) -> 
         acknowledged_key(session, key, FILES_ACTION)
     verify_text_pixels(picture(session, folder, "files-view-empty-after-clear.ppm"),
                        "files-browser-2", "EMPTY VIEW SLOT")
-    for key in ("tab", "tab"):
+    for key in ("tab", "o"):
         acknowledged_key(session, key, FILES_ACTION)
+    verify_text_pixels(picture(session, folder, "files-view-options.ppm"),
+                       "files-browser-0", "SAVED VIEW OPTIONS")
+    acknowledged_key(session, "c", FILES_ACTION)
+    current = picture(session, folder, "files-view-current.ppm")
+    verify_text_pixels(current, "files-browser-0", "CURRENT FILES VIEW")
+    verify_text_pixels(current, "files-browser-1", "MATCHES 1")
+    for key in ("tab", "up", "o", "k"):
+        acknowledged_key(session, key, FILES_ACTION)
+    copied = picture(session, folder, "files-view-copied.ppm")
+    verify_text_pixels(copied, "files-browser-5", "VIEW COPIED")
+    acknowledged_key(session, "down", FILES_ACTION)
+    verify_text_pixels(picture(session, folder, "files-view-copy-destination.ppm"),
+                       "files-browser-2", "> 2 work")
+    acknowledged_key(session, "k", FILES_ACTION)
+    verify_text_pixels(picture(session, folder, "files-view-copy-blocked.ppm"),
+                       "files-browser-5", "NO EMPTY VIEW SLOT")
+    acknowledged_key(session, "tab", FILES_ACTION)
     visible = picture(session, folder, "files-notes-high-contrast-action.ppm")
     if color_at(visible, visible[0] - 6, 4) != bytes((10, 12, 18)):
         raise AssertionError("Files handoff did not run in High Contrast")
