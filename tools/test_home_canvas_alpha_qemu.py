@@ -411,7 +411,7 @@ def files_notes_high_contrast(session: QemuSession, folder: Path, note: str) -> 
     for key in ("w", "s", "s"):
         acknowledged_key(session, key, FILES_ACTION)
     update = picture(session, folder, "files-view-update-confirm.ppm")
-    verify_text_pixels(update, "files-browser-0", "UPDATE SAVED VIEW?")
+    verify_text_pixels(update, "files-browser-0", "CONFIRM VIEW UPDATE")
     verify_text_pixels(update, "files-browser-1", "SLOT 2")
     for key in ("tab", "p"):
         acknowledged_key(session, key, FILES_ACTION)
@@ -424,7 +424,7 @@ def files_notes_high_contrast(session: QemuSession, folder: Path, note: str) -> 
     for key in ("tab", "u"):
         acknowledged_key(session, key, FILES_ACTION)
     clear = picture(session, folder, "files-view-clear-confirm.ppm")
-    verify_text_pixels(clear, "files-browser-0", "CLEAR SAVED VIEW?")
+    verify_text_pixels(clear, "files-browser-0", "CONFIRM VIEW CLEAR")
     verify_text_pixels(clear, "files-browser-2", "NO FILES DELETED")
     for key in ("tab", "p"):
         acknowledged_key(session, key, FILES_ACTION)

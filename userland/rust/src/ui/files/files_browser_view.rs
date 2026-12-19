@@ -406,8 +406,8 @@ pub fn saved_view_change_fields(browser: &Browser, clear: bool, done: bool) -> [
     let mut rows = [Field::new(); FIELD_ROWS.len()];
     let (_, slot) = browser.views();
     rows[0].push(match (clear, done) {
-        (true, false) => b"CLEAR SAVED VIEW?",
-        (false, false) => b"UPDATE SAVED VIEW?",
+        (true, false) => b"CONFIRM VIEW CLEAR",
+        (false, false) => b"CONFIRM VIEW UPDATE",
         (true, true) => b"VIEW CLEARED",
         (false, true) => b"VIEW UPDATED",
     });

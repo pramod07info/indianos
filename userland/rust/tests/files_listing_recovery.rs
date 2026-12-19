@@ -462,11 +462,11 @@ fn saved_view_change_confirmation_shows_slot_and_distinguishes_completion() {
     for key in b"work" { label.edit(*key); }
     assert!(b.rename_view(label));
     let update = saved_view_change_fields(&b, false, false);
-    assert_eq!(update[0].bytes(), b"UPDATE SAVED VIEW?");
+    assert_eq!(update[0].bytes(), b"CONFIRM VIEW UPDATE");
     assert_eq!(update[1].bytes(), b"SLOT 1 work");
     assert_eq!(update[6].bytes(), b"ENTER YES TAB CANCEL");
     let clear = saved_view_change_fields(&b, true, false);
-    assert_eq!(clear[0].bytes(), b"CLEAR SAVED VIEW?");
+    assert_eq!(clear[0].bytes(), b"CONFIRM VIEW CLEAR");
     assert_eq!(clear[2].bytes(), b"NO FILES DELETED");
     let done = saved_view_change_fields(&b, false, true);
     assert_eq!(done[0].bytes(), b"VIEW UPDATED");
