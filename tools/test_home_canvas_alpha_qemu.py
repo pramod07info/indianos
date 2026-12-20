@@ -406,7 +406,16 @@ def files_notes_high_contrast(session: QemuSession, folder: Path, note: str) -> 
     applied = picture(session, folder, "files-saved-view-preview-applied.ppm")
     verify_text_pixels(applied, "files-browser-2", "> FILE readme")
     verify_text_pixels(applied, "files-browser-5", "VIEW APPLIED")
-    for key in ("w", "down", "p", "i", "h"):
+    for key in ("w", "o", "r"):
+        acknowledged_key(session, key, FILES_ACTION)
+    recovery = picture(session, folder, "files-view-list-recovery.ppm")
+    verify_text_pixels(recovery, "files-browser-0", "VIEW RECOVERY")
+    verify_text_pixels(recovery, "files-browser-1", "J RETURN LAST LIST")
+    acknowledged_key(session, "j", FILES_ACTION)
+    previous = picture(session, folder, "files-view-list-returned.ppm")
+    verify_text_pixels(previous, "files-browser-2", "NO MATCH")
+    verify_text_pixels(previous, "files-browser-5", "PREVIOUS VIEW RETURNED")
+    for key in ("w", "p", "ret", "w", "down", "p", "i", "h"):
         acknowledged_key(session, key, FILES_ACTION)
     populated = picture(session, folder, "files-saved-view-hidden-populated.ppm")
     verify_text_pixels(populated, "files-browser-0", "WOULD HIDE ENTRIES")
@@ -422,7 +431,12 @@ def files_notes_high_contrast(session: QemuSession, folder: Path, note: str) -> 
     update = picture(session, folder, "files-view-update-confirm.ppm")
     verify_text_pixels(update, "files-browser-0", "CONFIRM VIEW UPDATE")
     verify_text_pixels(update, "files-browser-1", "SLOT 2")
-    for key in ("tab", "p"):
+    for key in ("i", "ret"):
+        acknowledged_key(session, key, FILES_ACTION)
+    review = picture(session, folder, "files-view-update-review.ppm")
+    verify_text_pixels(review, "files-browser-0", "UPDATE RULE CHANGES")
+    verify_text_pixels(review, "files-browser-2", "NAME FILTER DIFFERS")
+    for key in ("tab", "tab", "p"):
         acknowledged_key(session, key, FILES_ACTION)
     verify_text_pixels(picture(session, folder, "files-view-update-canceled.ppm"),
                        "files-browser-1", "SLOT 2 MATCHES 0")
@@ -430,7 +444,16 @@ def files_notes_high_contrast(session: QemuSession, folder: Path, note: str) -> 
         acknowledged_key(session, key, FILES_ACTION)
     verify_text_pixels(picture(session, folder, "files-view-updated.ppm"),
                        "files-browser-0", "VIEW UPDATED")
-    for key in ("tab", "u"):
+    for key in ("r", "u"):
+        acknowledged_key(session, key, FILES_ACTION)
+    recovered = picture(session, folder, "files-view-preset-restored.ppm")
+    verify_text_pixels(recovered, "files-browser-2", "NO SLOT TO RESTORE")
+    verify_text_pixels(recovered, "files-browser-5", "PRESET RESTORED")
+    for key in ("tab", "tab", "p"):
+        acknowledged_key(session, key, FILES_ACTION)
+    verify_text_pixels(picture(session, folder, "files-view-restored-old-filter.ppm"),
+                       "files-browser-1", "SLOT 2 MATCHES 0")
+    for key in ("tab", "s", "ret", "tab", "u"):
         acknowledged_key(session, key, FILES_ACTION)
     clear = picture(session, folder, "files-view-clear-confirm.ppm")
     verify_text_pixels(clear, "files-browser-0", "CONFIRM VIEW CLEAR")
@@ -447,7 +470,11 @@ def files_notes_high_contrast(session: QemuSession, folder: Path, note: str) -> 
         acknowledged_key(session, key, FILES_ACTION)
     verify_text_pixels(picture(session, folder, "files-view-empty-after-clear.ppm"),
                        "files-browser-2", "EMPTY VIEW SLOT")
-    for key in ("tab", "o"):
+    for key in ("tab", "o", "r", "u", "tab", "tab", "p"):
+        acknowledged_key(session, key, FILES_ACTION)
+    verify_text_pixels(picture(session, folder, "files-view-restored-cleared-slot.ppm"),
+                       "files-browser-1", "SLOT 2 MATCHES 1")
+    for key in ("tab", "u", "ret", "tab", "o"):
         acknowledged_key(session, key, FILES_ACTION)
     verify_text_pixels(picture(session, folder, "files-view-options.ppm"),
                        "files-browser-0", "SAVED VIEW OPTIONS")

@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, Entry, Scope, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, shortlist_fields, saved_view_fields, saved_view_options_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_entry_fields, overview_fields, jump_result_fields, extension_group_fields, listing_change_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
+    files_browser::{Browser, Entry, Scope, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, shortlist_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_entry_fields, overview_fields, jump_result_fields, extension_group_fields, listing_change_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -109,6 +109,7 @@ impl Pane {
         } else if self.page == Page::SavedViewOptions {
             match key {
                 b'\t' => { self.page = Page::SavedViews; self.preview_len = 0; }
+                b'r' => { self.page = Page::SavedViewRecovery; self.preview_len = 0; }
                 b'x' => {
                     self.page = Page::SavedViews;
                     let label = self.model.swap_saved_views();
@@ -120,11 +121,29 @@ impl Pane {
                 }
                 _ => {}
             }
+        } else if self.page == Page::SavedViewRecovery {
+            match key {
+                b'\t' => { self.page = Page::SavedViewOptions; self.preview_len = 0; }
+                b'j' if self.listing_status == ListingStatus::Ready => {
+                    match self.model.return_previous_listing() {
+                        Ok(()) => { self.page = Page::Listing; self.set_preview(b"PREVIOUS VIEW RETURNED"); }
+                        Err(label) => self.set_preview(label),
+                    }
+                }
+                b'j' => self.set_preview(b"R RETRY LISTING"),
+                b'u' => { let label = self.model.restore_previous_preset(); self.set_preview(label); }
+                b'r' => self.refresh(),
+                _ => {}
+            }
+        } else if self.page == Page::SavedViewUpdateRules {
+            if key == b'\t' { self.page = Page::SavedViewChange { clear: false, done: false }; }
         } else if self.page == Page::SavedViewCurrent {
             if key == b'\t' { self.page = Page::SavedViews; self.preview_len = 0; }
         } else if let Page::SavedViewChange { clear, done } = self.page {
             match key {
                 b'\t' => { self.page = Page::SavedViews; self.preview_len = 0; }
+                b'i' if !clear && !done => self.page = Page::SavedViewUpdateRules,
+                b'r' if done => { self.page = Page::SavedViewRecovery; self.preview_len = 0; }
                 b'\n' if !done && (clear || self.listing_status == ListingStatus::Ready) => {
                     if clear { self.model.clear_view(); } else { self.model.save_view(); }
                     // Do not let a repeated Enter fall through and apply a view.
@@ -688,6 +707,8 @@ impl Pane {
                 Page::Shortlist => shortlist_fields(&self.model, self.listing_status, preview),
                 Page::SavedViews => saved_view_fields(&self.model, self.listing_status, preview),
                 Page::SavedViewOptions => saved_view_options_fields(&self.model),
+                Page::SavedViewRecovery => saved_view_recovery_fields(&self.model, self.listing_status, preview),
+                Page::SavedViewUpdateRules => saved_view_update_rules_fields(&self.model),
                 Page::SavedViewCurrent => saved_view_current_fields(&self.model, self.listing_status),
                 Page::SavedViewPreview => saved_view_preview_fields(&self.model, self.listing_status),
                 Page::SavedViewName => saved_view_name_fields(self.view_name),
