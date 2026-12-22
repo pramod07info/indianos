@@ -76,6 +76,19 @@ press **Enter** to open it, or **Tab** to return to Browse without reading.
 Saving still requires its own confirmation. The Slint About pilot does not
 add a launcher entry.
 
+### Browse options and quick navigation
+
+Press **I** from a loaded Browse listing to inspect the selected result's
+position and the total number of matching names. **S** reverses the
+alphabetical sort, keeping the exact selected name if it remains present.
+**M** switches between case-insensitive contains and prefix matching; if
+the previous selection no longer matches, the first match is selected.
+**H**/**E** jump to the first/last result from Browse or its options screen.
+**Tab** returns from options. Enter on options never opens a note. The rules
+and counts use only the validated names and survive a Refresh within Browse.
+An empty result shows 00 OF 00; an unavailable listing never opens a stale
+name. A new Browse starts with the default alphabetical contains search.
+
 ## Open the selected item from Files
 
 In Files, press **V** to browse. Select a file and press **D**, or click

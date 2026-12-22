@@ -1206,3 +1206,70 @@ fn failed_save_keeps_the_draft_without_a_verification_receipt() {
     keys(&mut notes, b"v");
     assert_eq!(notes.fields()[1], b"violetv");
 }
+
+#[test]
+fn notes_browse_options_are_local_and_preserve_selection() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    assert_eq!(form.key(b'b'), N::Paint);
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:alpha\nf:beta\nf:readme\nd:folder\n");
+    assert_eq!(form.fields()[1], b"alpha");
+    for &key in b"is" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[0], b"BROWSE OPTIONS");
+    assert_eq!(form.fields()[1], b"03 OF 03");
+    assert_eq!(form.fields()[2], b"CONTAINS Z TO A");
+    assert_eq!(form.key(b'\n'), N::Paint); // Options never opens a file.
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.fields()[1], b"alpha");
+    assert_eq!(form.key(b'h'), N::Paint);
+    assert_eq!(form.fields()[1], b"readme");
+    assert_eq!(form.key(b'e'), N::Paint);
+    assert_eq!(form.fields()[1], b"alpha");
+    for &key in b"fa\ni" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[1], b"01 OF 03");
+    assert_eq!(form.key(b'm'), N::Paint);
+    assert_eq!(form.fields()[1], b"01 OF 01");
+    assert_eq!(form.fields()[2], b"PREFIX Z TO A");
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.fields()[1], b"alpha");
+    assert_eq!(form.key(b'\n'), N::Submit(terminal_fs::Command::Read(
+        terminal_fs::Name::parse(b"alpha").unwrap())));
+}
+
+#[test]
+fn notes_browse_rules_survive_refresh_without_stale_selection() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    form.key(b'b');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:alpha\nf:beta\nf:ALP\n");
+    for &key in b"fAL\nism\t" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[1], b"ALP");
+    assert_eq!(form.key(b'h'), N::Paint);
+    assert_eq!(form.fields()[1], b"alpha");
+    form.key(b'r');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:ALP\nf:beta\n");
+    assert_eq!(form.fields()[1], b"ALP");
+    form.key(b'i');
+    assert_eq!(form.fields()[1], b"01 OF 01");
+    assert_eq!(form.fields()[2], b"PREFIX Z TO A");
+    form.key(b'\t');
+    form.key(b'r');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:beta\n");
+    assert_eq!(form.fields()[1], b"NO MATCHING FILES");
+    form.key(b'i');
+    assert_eq!(form.fields()[1], b"00 OF 00");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    form.key(b'\t');
+    assert_eq!(form.key(b'\n'), N::Paint);
+    form.key(b'r');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:ALP"); // Incomplete listing clears names and counts.
+    assert_eq!(form.fields()[1], b"LIST UNAVAILABLE");
+    assert_eq!(form.key(b'i'), N::Paint);
+    assert_eq!(form.fields()[1], b"LIST UNAVAILABLE");
+    assert_eq!(form.key(b'\n'), N::Paint);
+}

@@ -100,6 +100,7 @@ enum Page {
     CatalogWait,
     Catalog,
     CatalogFind,
+    CatalogOptions,
     CatalogOpen,
     FilesConfirm,
     FilesWait,
@@ -189,6 +190,7 @@ impl Notes {
                 .map_or(if !self.catalog_ready { b"LIST UNAVAILABLE" }
                     else if self.catalog.is_empty() { b"NO BROWSABLE FILES" }
                     else { b"NO MATCHING FILES" }, Name::as_bytes)),
+            Page::CatalogOptions => (b"BROWSE OPTIONS", self.catalog.position()),
             Page::CatalogFind => (b"FILTER NOTE NAMES", self.catalog_query.as_ref()
                 .map_or(b"", Query::bytes)),
             Page::Saved => (b"NOTE SAVED", &self.body[..self.body_len]),
@@ -209,7 +211,8 @@ impl Notes {
             Page::ClearRecents => b"FILES ARE NOT DELETED",
             Page::Catalog if !self.catalog_ready || self.catalog.is_empty() => b"O OPEN BY NAME",
             Page::Catalog if self.catalog.selected().is_none() => b"C CLEAR F FILTER",
-            Page::Catalog => b"UP DOWN F FILTER",
+            Page::Catalog => b"F FILTER I OPTIONS",
+            Page::CatalogOptions => self.catalog.rules(),
             Page::Name { new: false } if self.named_from_catalog => b"TAB BACK TO BROWSE",
             Page::CatalogFind => b"TAB KEEPS OLD FILTER",
             Page::FilesConfirm | Page::FilesWait => b"TAB BACK TO FILES",
@@ -380,6 +383,20 @@ impl Notes {
                     self.status = query.edit(key).err().unwrap_or(b"ENTER APPLIES SEARCH");
                 }
             }
+            Page::CatalogOptions if key == b'\t' => {
+                self.page = Page::Catalog;
+                self.catalog_hint();
+            }
+            Page::CatalogOptions if key.eq_ignore_ascii_case(&b's') => self.catalog.toggle_order(),
+            Page::CatalogOptions if key.eq_ignore_ascii_case(&b'm') => self.catalog.toggle_match(),
+            Page::CatalogOptions if key.eq_ignore_ascii_case(&b'h') => self.catalog.edge(false),
+            Page::CatalogOptions if key.eq_ignore_ascii_case(&b'e') => self.catalog.edge(true),
+            Page::Catalog if self.catalog_ready && key.eq_ignore_ascii_case(&b'i') => {
+                self.page = Page::CatalogOptions;
+                self.status = b"S SORT M MATCH TAB";
+            }
+            Page::Catalog if self.catalog_ready && key.eq_ignore_ascii_case(&b'h') => self.catalog.edge(false),
+            Page::Catalog if self.catalog_ready && key.eq_ignore_ascii_case(&b'e') => self.catalog.edge(true),
             Page::Catalog if key == b'\t' => {
                 self.page = Page::Menu;
                 self.status = MENU_HINT;
@@ -470,7 +487,7 @@ impl Notes {
         }
         match self.page {
             Page::CatalogPrompt { .. } | Page::CatalogWait | Page::Catalog | Page::CatalogFind |
-                Page::CatalogOpen => return self.catalog_key(key, enter),
+                Page::CatalogOptions | Page::CatalogOpen => return self.catalog_key(key, enter),
             Page::Recent => return self.recent_key(key, enter),
             Page::RecentWait => return Action::Paint,
             Page::ClearRecents => {

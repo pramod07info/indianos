@@ -771,6 +771,22 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         catalog = shot("catalog")
         verify_text_pixels(catalog, "terminal", "FIND SHARED NOTES", (0, -58))
         verify_text_pixels(catalog, "terminal", "a", (0, -38))
+        acknowledged_key(session, "i")
+        verify_text_pixels(shot("catalog-options"), "terminal", "BROWSE OPTIONS", (0, -58))
+        acknowledged_key(session, "s")
+        verify_text_pixels(shot("catalog-reversed"), "terminal", "02 OF 02", (0, -38))
+        acknowledged_key(session, "ret")  # Options must never read a note.
+        acknowledged_key(session, "tab")
+        verify_text_pixels(shot("catalog-selection-kept"), "terminal", "a", (0, -38))
+        acknowledged_key(session, "h")
+        verify_text_pixels(shot("catalog-first"), "terminal", "readme", (0, -38))
+        acknowledged_key(session, "e")
+        verify_text_pixels(shot("catalog-last"), "terminal", "a", (0, -38))
+        for key in ("f", "e", "a", "ret", "i", "m"):
+            acknowledged_key(session, key)
+        verify_text_pixels(shot("catalog-prefix-empty"), "terminal", "00 OF 00", (0, -38))
+        for key in ("m", "s", "tab", "c"):
+            acknowledged_key(session, key)
         acknowledged_key(session, "f")
         for key in ("e", "a", "ret"):
             acknowledged_key(session, key)
