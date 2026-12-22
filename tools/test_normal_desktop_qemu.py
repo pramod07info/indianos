@@ -1068,6 +1068,17 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         opened = acknowledged_key(session, "ret")
         session.until("desktop broker read named selected-volume file", 20, since=opened)
         verify_text_pixels(shot("reopened-before-edit"), "terminal", G1_DRAFT, (0, -38))
+        back = acknowledged_key(session, "tab")
+        returned = shot("browse-return-after-read")
+        verify_text_pixels(returned, "terminal", "FIND SHARED NOTES", (0, -58))
+        verify_text_pixels(returned, "terminal", "tmp", (0, -38))
+        if any(mark in session.output[back:] for mark in (
+                b"desktop broker read named selected-volume file", NAMED_COMMIT.encode(),
+                b"desktop Notes received complete shared names")):
+            raise AssertionError("Returning to Browse touched storage")
+        opened_again = acknowledged_key(session, "ret")
+        session.until("desktop broker read named selected-volume file", 20, since=opened_again)
+        verify_text_pixels(shot("browse-reopen-after-return"), "terminal", G1_DRAFT, (0, -38))
         if NAMED_COMMIT.encode() in session.output[opened:]:
             raise AssertionError("Opening the initial draft made a mutation")
         acknowledged_key(session, "backspace")
@@ -1182,6 +1193,11 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         session.until(NAMED_COMMIT, 20, since=committed)
         verify_text_pixels(shot("edit-saved"), "terminal", "SAVED V VERIFY")
         acknowledged_key(session, "tab")
+        favorite_return = shot("favorite-return-after-save")
+        verify_text_pixels(favorite_return, "terminal", "FAVORITE NOTES", (0, -58))
+        verify_text_pixels(favorite_return, "terminal", "tmp", (0, -38))
+        acknowledged_key(session, "tab")
+        acknowledged_key(session, "tab")
     else:
         verify_text_pixels(field, "terminal", G1_PAYLOAD, (0, -38))
         acknowledged_key(session, "ret")
@@ -1190,9 +1206,11 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         acknowledged_key(session, "tab")
         verify_text_pixels(shot("discard-reboot-draft"), "terminal", "DISCARD THIS DRAFT", (0, -58))
         acknowledged_key(session, "d")
-        discarded = shot("discarded-to-menu")
-        verify_text_pixels(discarded, "terminal", "HOME CANVAS NOTES", (0, -58))
+        discarded = shot("discarded-to-browse")
+        verify_text_pixels(discarded, "terminal", "FIND SHARED NOTES", (0, -58))
+        verify_text_pixels(discarded, "terminal", "a", (0, -38))
         verify_text_pixels(discarded, "terminal", "DRAFT DISCARDED")
+        acknowledged_key(session, "tab")
         acknowledged_key(session, "tab")
         if NAMED_COMMIT.encode() in session.output[starting:]:
             raise AssertionError("The read-only Notes checks made a mutation")

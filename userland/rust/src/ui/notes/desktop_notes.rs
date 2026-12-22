@@ -170,8 +170,12 @@ enum Entry {
     Body { new: bool },
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ListOrigin { Browse, Recent, Favorites }
+
 pub struct Notes {
     page: Page,
+    origin: Option<ListOrigin>,
     name: [u8; NAME_LIMIT],
     name_len: usize,
     body: [u8; MAX_DATA],
@@ -200,7 +204,7 @@ impl Notes {
     pub const fn new() -> Self { Self::with_recents(Recents::new()) }
 
     pub const fn with_recents(recent: Recents) -> Self {
-        Self { page: Page::Menu, name: [0; NAME_LIMIT], name_len: 0,
+        Self { page: Page::Menu, origin: None, name: [0; NAME_LIMIT], name_len: 0,
                body: [0; MAX_DATA], body_len: 0, original: [0; MAX_DATA], original_len: 0,
                status: MENU_HINT, blocked: false, previous_status: b"",
                copy: [0; NAME_LIMIT], copy_len: 0, copy_blocked: false, show_saved: true,
@@ -322,6 +326,8 @@ impl Notes {
     }
 
     fn forget(&mut self) {
+        self.origin = None;
+        self.named_from_catalog = false;
         self.bench = Workbench::empty();
         self.clear_copy();
         self.name.fill(0);
@@ -331,6 +337,30 @@ impl Notes {
         self.original.fill(0);
         self.original_len = 0;
         self.blocked = false;
+    }
+
+    fn resume_list(&mut self) -> bool {
+        let Some(origin) = self.origin else { return false; };
+        // Clear all editor data but retain only the validated directory
+        // snapshot and session name lists. No storage or broker action.
+        self.forget();
+        match origin {
+            ListOrigin::Browse => {
+                self.page = Page::Catalog;
+                self.catalog_hint();
+            }
+            ListOrigin::Recent => {
+                self.page = Page::Recent;
+                // A successful read moved this name to the front of recents.
+                self.recent_index = 0;
+                self.status = RECENT_HINT;
+            }
+            ListOrigin::Favorites => {
+                self.page = Page::Favorites;
+                self.favorite_hint();
+            }
+        }
+        true
     }
 
     fn dirty(&self, new: bool) -> bool {
@@ -704,7 +734,9 @@ impl Notes {
             } else if !revert && matches!(key, b'd' | b'D') {
                 // Discard is local; the input broker only permits Tab to
                 // close the Terminal editor transaction.
-                *self = Self::with_recents(self.recent);
+                if !self.resume_list() {
+                    *self = Self::with_recents(self.recent);
+                }
                 self.status = b"DRAFT DISCARDED";
             } else if revert && matches!(key, b'r' | b'R') {
                 self.body = self.original;
@@ -730,6 +762,10 @@ impl Notes {
                     self.confirm(Entry::Body { new }, false),
                 Page::Name { new: true } if self.dirty(true) =>
                     self.confirm(Entry::Name { new: true }, false),
+                Page::Body { new: false } | Page::Saved if self.origin.is_some() => {
+                    self.resume_list();
+                    Action::Paint
+                }
                 Page::Wait { .. } => Action::Paint,
                 _ => { self.forget(); Action::Close }
             };
@@ -855,9 +891,16 @@ impl Notes {
         self.body_len = data.len();
         self.original = self.body;
         self.original_len = self.body_len;
+        self.origin = match self.page {
+            Page::CatalogOpen => Some(ListOrigin::Browse),
+            Page::Wait { opening: true, .. } if self.named_from_catalog => Some(ListOrigin::Browse),
+            Page::RecentWait => Some(ListOrigin::Recent),
+            Page::FavoriteWait => Some(ListOrigin::Favorites),
+            _ => None,
+        };
         self.named_from_catalog = false;
         self.page = Page::Body { new: false };
-        self.status = EDIT_HINT;
+        self.status = if self.origin.is_some() { b"ENTER SAVE TAB LIST" } else { EDIT_HINT };
         self.remember_current();
         true
     }

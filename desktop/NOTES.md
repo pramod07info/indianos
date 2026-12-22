@@ -33,9 +33,13 @@ runs in Terminal's existing window. It is keyboard-driven, not a separate app.
 - The title and status distinguish a draft, a saved note, and a failed request.
   If a new name already exists, it is not replaced. The form keeps the draft.
   Press **Up** on a new note's text page to correct its name.
-- **Tab** leaves a clean form. When a draft would be lost, Tab asks first:
-  press **D** to discard the draft and return to the Notes menu, or **Enter**
-  to keep editing. From the menu, **Tab** closes Notes. Nothing is written
+- **Tab** leaves a clean form. For notes opened from Browse, Recent or Favorites,
+  Tab returns to the originating list; Browse retains its current filter, rules
+  and selected row. Recent returns to the freshly opened name at the top.
+  The ordinary Notes menu and direct Open by Name still close as before.
+  When a draft would be lost, Tab asks first:
+  press **D** to discard the draft and return to its originating list (or the
+  Notes menu for direct opens), or **Enter** to keep editing. From the menu, **Tab** closes Notes. Nothing is written
   on the confirmation screen. An input-loss notice discards the uncommitted
   draft and requires **Enter** to start again.
 
@@ -128,3 +132,9 @@ and matching/sort rules. **C** returns the rules to default and **U** restores
 the last changed criteria and prior selection where still present. A redundant
 reset does not replace the recovery point. Undo is single-use, and selection
 is reconciled on refresh; all these actions are local to the validated listing.
+
+After an explicit normal Save for a note opened from a list, **Tab** returns
+there as well. The Save a Copy receipt and Files-to-Notes handoff retain their
+existing exit behavior. Returning to a list does not read or write note data
+or automatically refresh the directory; Browse can be refreshed separately.
+Input loss discards the editor and its list-return context.
