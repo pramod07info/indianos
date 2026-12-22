@@ -22,6 +22,14 @@ runs in Terminal's existing window. It is keyboard-driven, not a separate app.
   permission check. **D** forgets a single entry; **C**, then **Y**, clears
   history. Forgetting history never deletes files. Recent names last only
   for the current Terminal session and are never written to disk.
+- **P** in Recent Notes or Browse pins the highlighted name in Favorites.
+  A duplicate is ignored; a full list (four names) never evicts another pin.
+  From the Notes menu, **P** opens Favorites. **Up/Down** select, **M** moves
+  the highlighted pin to first, and **D** removes it from Favorites only.
+  A separate **Enter** checks permissions and reads the name through the existing
+  broker. If a note is missing or unreadable, the pin is retained until removed.
+  Favorites survive closing Notes and clearing recent history in the same Terminal
+  session, but reset on reboot. Pinning, moving or removing never writes a file.
 - The title and status distinguish a draft, a saved note, and a failed request.
   If a new name already exists, it is not replaced. The form keeps the draft.
   Press **Up** on a new note's text page to correct its name.

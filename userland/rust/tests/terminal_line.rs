@@ -1273,3 +1273,58 @@ fn notes_browse_rules_survive_refresh_without_stale_selection() {
     assert_eq!(form.fields()[1], b"LIST UNAVAILABLE");
     assert_eq!(form.key(b'\n'), N::Paint);
 }
+
+#[test]
+fn favorite_notes_survive_history_clear_and_open_only_by_explicit_read() {
+    use desktop_notes::{Action as N, Notes};
+    use terminal_fs::{Command, Name};
+    let mut initial = Notes::new();
+    successful_note_open(&mut initial, b"one");
+    let mut form = Notes::with_recents(initial.recents());
+    for &key in b"rpp" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[3], b"ALREADY FAVORITE");
+    for &key in b"cy\tp" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[0], b"FAVORITE NOTES");
+    assert_eq!(form.fields()[1], b"one");
+    assert_eq!(form.key(b'\n'), N::Submit(Command::Read(Name::parse(b"one").unwrap())));
+    assert_eq!(form.key(b'\n'), N::Paint);
+    form.reply(b"E");
+    assert_eq!(form.fields()[1], b"one");
+    assert_eq!(form.fields()[3], b"COULD NOT OPEN NOTE");
+    assert_eq!(form.key(b'd'), N::Paint);
+    assert_eq!(form.fields()[1], b"NO FAVORITE NOTES");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    let mut fresh = Notes::new();
+    fresh.key(b'p');
+    assert_eq!(fresh.fields()[1], b"NO FAVORITE NOTES");
+}
+
+#[test]
+fn pin_from_validated_browse_is_bounded_and_priority_is_reversible() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    form.key(b'b');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:a\nf:b\nf:c\nf:d\nf:e\nd:folder\n");
+    for index in 0..5 {
+        assert_eq!(form.key(b'p'), N::Paint);
+        assert_eq!(form.fields()[3], if index == 4 { b"FAVORITES FULL".as_slice() }
+            else { b"NOTE PINNED".as_slice() });
+        assert_eq!(form.key(0x0e), N::Paint);
+    }
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.key(b'p'), N::Paint);
+    for name in [b"a".as_slice(), b"b", b"c", b"d", b"d"] {
+        assert_eq!(form.fields()[1], name);
+        assert_eq!(form.key(0x0e), N::Paint);
+    }
+    assert_eq!(form.key(b'm'), N::Paint);
+    assert_eq!(form.fields()[1], b"d");
+    assert_eq!(form.key(b'd'), N::Paint);
+    assert_eq!(form.fields()[1], b"a");
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.key(b'\t'), N::Close);
+    let mut reopened = Notes::with_recents(form.recents());
+    reopened.key(b'p');
+    assert_eq!(reopened.fields()[1], b"a");
+}

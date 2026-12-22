@@ -13,6 +13,8 @@ const EDIT_HINT: &[u8] = b"ENTER SAVE UP COPY";
 const MENU_HINT: &[u8] = b"N NEW O OPEN B BROWSE";
 const RECENT_HINT: &[u8] = b"ENTER OPENS C CLEARS";
 const RECENT_LIMIT: usize = 4;
+const FAVORITES_LIMIT: usize = 4;
+const FAVORITES_HINT: &[u8] = b"ENTER OPEN M FIRST";
 
 /// Session-only exact names, never the note's text. Terminal carries this
 /// across closing and reopening the form; a new Terminal session starts empty.
@@ -20,11 +22,14 @@ const RECENT_LIMIT: usize = 4;
 pub struct Recents {
     entries: [Option<Name>; RECENT_LIMIT],
     len: usize,
+    favorites: [Option<Name>; FAVORITES_LIMIT],
+    favorites_len: usize,
 }
 
 impl Recents {
     pub const fn new() -> Self {
-        Self { entries: [None; RECENT_LIMIT], len: 0 }
+        Self { entries: [None; RECENT_LIMIT], len: 0,
+            favorites: [None; FAVORITES_LIMIT], favorites_len: 0 }
     }
 
     fn remember(&mut self, name: Name) {
@@ -47,6 +52,41 @@ impl Recents {
 
     fn at(&self, index: usize) -> Option<&Name> {
         self.entries.get(index)?.as_ref()
+    }
+
+    fn clear_history(&mut self) {
+        self.entries.fill(None);
+        self.len = 0;
+    }
+
+    fn pin(&mut self, name: Name) -> &'static [u8] {
+        if self.favorites[..self.favorites_len].contains(&Some(name)) {
+            return b"ALREADY FAVORITE";
+        }
+        if self.favorites_len == FAVORITES_LIMIT { return b"FAVORITES FULL"; }
+        self.favorites[self.favorites_len] = Some(name);
+        self.favorites_len += 1;
+        b"NOTE PINNED"
+    }
+
+    fn favorite(&self, index: usize) -> Option<&Name> {
+        self.favorites.get(index)?.as_ref()
+    }
+
+    fn unpin(&mut self, index: usize) {
+        if index < self.favorites_len {
+            self.favorites.copy_within(index + 1..self.favorites_len, index);
+            self.favorites_len -= 1;
+            self.favorites[self.favorites_len] = None;
+        }
+    }
+
+    fn move_favorite_first(&mut self, index: usize) {
+        if index < self.favorites_len {
+            let name = self.favorites[index];
+            self.favorites.copy_within(..index, 1);
+            self.favorites[0] = name;
+        }
     }
 }
 
@@ -95,6 +135,8 @@ enum Page {
     Help(usize),
     Recent,
     RecentWait,
+    Favorites,
+    FavoriteWait,
     ClearRecents,
     CatalogPrompt { refresh: bool },
     CatalogWait,
@@ -132,6 +174,7 @@ pub struct Notes {
     show_saved: bool,
     recent: Recents,
     recent_index: usize,
+    favorite_index: usize,
     bench: Workbench,
     catalog: Catalog,
     catalog_query: Option<Query>,
@@ -148,7 +191,7 @@ impl Notes {
                body: [0; MAX_DATA], body_len: 0, original: [0; MAX_DATA], original_len: 0,
                status: MENU_HINT, blocked: false, previous_status: b"",
                copy: [0; NAME_LIMIT], copy_len: 0, copy_blocked: false, show_saved: true,
-               recent, recent_index: 0, bench: Workbench::empty(), catalog: Catalog::new(),
+               recent, recent_index: 0, favorite_index: 0, bench: Workbench::empty(), catalog: Catalog::new(),
                catalog_query: None, catalog_ready: false, named_from_catalog: false }
     }
 
@@ -184,6 +227,8 @@ impl Notes {
             Page::Help(index) => (HELP[index].0, HELP[index].1),
             Page::Recent | Page::RecentWait => (b"RECENT NOTES", self.recent.at(self.recent_index)
                 .map_or(b"NO RECENT NOTES", Name::as_bytes)),
+            Page::Favorites | Page::FavoriteWait => (b"FAVORITE NOTES", self.recent.favorite(self.favorite_index)
+                .map_or(b"NO FAVORITE NOTES", Name::as_bytes)),
             Page::ClearRecents => (b"CLEAR RECENT NOTES", b"Y CLEARS HISTORY"),
             Page::CatalogPrompt { .. } | Page::CatalogWait => (b"BROWSE SHARED FILES", b"NAMES ONLY"),
             Page::Catalog | Page::CatalogOpen => (b"FIND SHARED NOTES", self.catalog.selected()
@@ -207,17 +252,18 @@ impl Notes {
             Page::VerifySaved { copy: false, .. } | Page::VerifyResult { copy: false } =>
                 &self.name[..self.name_len],
             Page::Help(index) => HELP[index].2,
-            Page::Recent | Page::RecentWait => b"UP DOWN D FORGET",
+            Page::Recent | Page::RecentWait => b"UP DOWN D DEL P PIN",
+            Page::Favorites | Page::FavoriteWait => b"UP DOWN D UNPIN",
             Page::ClearRecents => b"FILES ARE NOT DELETED",
             Page::Catalog if !self.catalog_ready || self.catalog.is_empty() => b"O OPEN BY NAME",
             Page::Catalog if self.catalog.selected().is_none() => b"C CLEAR F FILTER",
-            Page::Catalog => b"F FILTER I OPTIONS",
+            Page::Catalog => b"F FILTER I OPT P PIN",
             Page::CatalogOptions => self.catalog.rules(),
             Page::Name { new: false } if self.named_from_catalog => b"TAB BACK TO BROWSE",
             Page::CatalogFind => b"TAB KEEPS OLD FILTER",
             Page::FilesConfirm | Page::FilesWait => b"TAB BACK TO FILES",
             Page::CatalogPrompt { .. } => b"TAB BACK",
-            Page::Menu => b"R RECENT NOTES",
+            Page::Menu => b"R RECENT P FAVORITES",
             _ => b"TAB CLOSES NOTES",
         };
         [heading, field, target, self.status]
@@ -326,6 +372,11 @@ impl Notes {
                 self.recent_index = (self.recent_index + 1).min(self.recent.len - 1);
                 self.status = RECENT_HINT;
             }
+            b'p' | b'P' => {
+                if let Some(name) = self.recent.at(self.recent_index).copied() {
+                    self.status = self.recent.pin(name);
+                }
+            }
             b'd' | b'D' if self.recent.len > 0 => {
                 self.recent.forget(self.recent_index);
                 self.recent_index = self.recent_index.min(self.recent.len.saturating_sub(1));
@@ -341,6 +392,48 @@ impl Notes {
                     self.name_len = name.as_bytes().len();
                     self.name[..self.name_len].copy_from_slice(name.as_bytes());
                     self.page = Page::RecentWait;
+                    self.status = b"OPENING NOTE";
+                    return Action::Submit(Command::Read(name));
+                }
+            }
+            _ => {}
+        }
+        Action::Paint
+    }
+
+    fn favorite_hint(&mut self) {
+        self.status = if self.recent.favorites_len == 0 { b"TAB BACK TO MENU" }
+            else { FAVORITES_HINT };
+    }
+
+    fn favorite_key(&mut self, key: u8, enter: bool) -> Action {
+        match key {
+            b'\t' => { self.page = Page::Menu; self.status = MENU_HINT; }
+            0x10 => {
+                self.favorite_index = self.favorite_index.saturating_sub(1);
+                self.favorite_hint();
+            }
+            0x0e => {
+                self.favorite_index = (self.favorite_index + 1)
+                    .min(self.recent.favorites_len.saturating_sub(1));
+                self.favorite_hint();
+            }
+            b'd' | b'D' if self.recent.favorite(self.favorite_index).is_some() => {
+                self.recent.unpin(self.favorite_index);
+                self.favorite_index = self.favorite_index.min(self.recent.favorites_len.saturating_sub(1));
+                self.status = b"FAVORITE REMOVED";
+            }
+            b'm' | b'M' if self.recent.favorite(self.favorite_index).is_some() => {
+                self.recent.move_favorite_first(self.favorite_index);
+                self.favorite_index = 0;
+                self.status = b"MOVED TO FIRST";
+            }
+            _ if enter => {
+                if let Some(name) = self.recent.favorite(self.favorite_index).copied() {
+                    self.forget();
+                    self.name_len = name.as_bytes().len();
+                    self.name[..self.name_len].copy_from_slice(name.as_bytes());
+                    self.page = Page::FavoriteWait;
                     self.status = b"OPENING NOTE";
                     return Action::Submit(Command::Read(name));
                 }
@@ -391,6 +484,11 @@ impl Notes {
             Page::CatalogOptions if key.eq_ignore_ascii_case(&b'm') => self.catalog.toggle_match(),
             Page::CatalogOptions if key.eq_ignore_ascii_case(&b'h') => self.catalog.edge(false),
             Page::CatalogOptions if key.eq_ignore_ascii_case(&b'e') => self.catalog.edge(true),
+            Page::Catalog if self.catalog_ready && key.eq_ignore_ascii_case(&b'p') => {
+                if let Some(name) = self.catalog.selected().copied() {
+                    self.status = self.recent.pin(name);
+                }
+            }
             Page::Catalog if self.catalog_ready && key.eq_ignore_ascii_case(&b'i') => {
                 self.page = Page::CatalogOptions;
                 self.status = b"S SORT M MATCH TAB";
@@ -489,10 +587,11 @@ impl Notes {
             Page::CatalogPrompt { .. } | Page::CatalogWait | Page::Catalog | Page::CatalogFind |
                 Page::CatalogOptions | Page::CatalogOpen => return self.catalog_key(key, enter),
             Page::Recent => return self.recent_key(key, enter),
-            Page::RecentWait => return Action::Paint,
+            Page::RecentWait | Page::FavoriteWait => return Action::Paint,
+            Page::Favorites => return self.favorite_key(key, enter),
             Page::ClearRecents => {
                 if matches!(key, b'y' | b'Y') {
-                    self.recent = Recents::new();
+                    self.recent.clear_history();
                     self.recent_index = 0;
                     self.status = b"HISTORY CLEARED";
                     self.page = Page::Recent;
@@ -590,6 +689,11 @@ impl Notes {
                 self.catalog_ready = false;
                 self.page = Page::CatalogPrompt { refresh: false };
                 self.status = b"ENTER TO LIST FILES";
+            }
+            Page::Menu if matches!(key, b'p' | b'P') => {
+                self.page = Page::Favorites;
+                self.favorite_index = 0;
+                self.favorite_hint();
             }
             Page::Menu if matches!(key, b'r' | b'R') => {
                 self.page = Page::Recent;
@@ -723,6 +827,13 @@ impl Notes {
             if !self.opened(reply) {
                 self.page = Page::Catalog;
                 self.status = b"CANNOT OPEN R REFRESH";
+            }
+            return;
+        }
+        if self.page == Page::FavoriteWait {
+            if !self.opened(reply) {
+                self.page = Page::Favorites;
+                self.status = b"COULD NOT OPEN NOTE";
             }
             return;
         }
