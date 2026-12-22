@@ -1328,3 +1328,76 @@ fn pin_from_validated_browse_is_bounded_and_priority_is_reversible() {
     reopened.key(b'p');
     assert_eq!(reopened.fields()[1], b"a");
 }
+
+#[test]
+fn browse_rule_review_reset_and_undo_restore_exact_filter_and_selection() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    form.key(b'b');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:alpha\nf:alpine\nf:beta\n");
+    for &key in b"fal\nismq" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[0], b"ACTIVE BROWSE RULES");
+    assert_eq!(form.fields()[1], b"al");
+    assert_eq!(form.fields()[2], b"PREFIX Z TO A");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.key(b'c'), N::Paint);
+    assert_eq!(form.fields()[1], b"NO NAME FILTER");
+    assert_eq!(form.fields()[2], b"CONTAINS A TO Z");
+    assert_eq!(form.key(b'c'), N::Paint);
+    assert_eq!(form.key(b'u'), N::Paint);
+    assert_eq!(form.fields()[1], b"al");
+    assert_eq!(form.fields()[2], b"PREFIX Z TO A");
+    assert_eq!(form.key(b'u'), N::Paint);
+    assert_eq!(form.fields()[3], b"NO PRIOR RULES");
+    for &key in b"\t\t" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[1], b"alpha");
+    assert_eq!(form.key(b'a'), N::Paint);
+    assert_eq!(form.fields()[1], b"alpha");
+}
+
+#[test]
+fn browse_undo_reconciles_missing_selection_after_refresh() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    form.key(b'b');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:alpha\nf:beta\nf:readme\n");
+    for &key in b"fa\nism\t" { assert_eq!(form.key(key), N::Paint); }
+    // Previous state was contains + descending, selected alpha.
+    form.key(b'r');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:readme\nf:beta\n");
+    assert_eq!(form.fields()[1], b"NO MATCHING FILES");
+    for &key in b"iqu\t\t" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[1], b"readme");
+    assert_eq!(form.key(b'\n'), N::Submit(terminal_fs::Command::Read(
+        terminal_fs::Name::parse(b"readme").unwrap())));
+}
+
+#[test]
+fn pin_inspection_changes_names_only_and_returns_to_source_selection() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    form.key(b'b');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:a\nf:b\n");
+    form.key(0x0e);
+    for &key in b"vp" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[0], b"NOTE PIN STATUS");
+    assert_eq!(form.fields()[1], b"b");
+    assert_eq!(form.fields()[2], b"PINNED IN FAVORITES");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.key(b'u'), N::Paint);
+    assert_eq!(form.fields()[2], b"NOT PINNED");
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.fields()[1], b"b");
+    assert_eq!(form.key(b'\n'), N::Submit(terminal_fs::Command::Read(
+        terminal_fs::Name::parse(b"b").unwrap())));
+    form.reply(b"Dbody");
+    assert_eq!(form.key(b'\t'), N::Close);
+    let mut reopened = Notes::with_recents(form.recents());
+    for &key in b"rvp\t\tp" { assert_eq!(reopened.key(key), N::Paint); }
+    assert_eq!(reopened.fields()[0], b"FAVORITE NOTES");
+    assert_eq!(reopened.fields()[1], b"b");
+}

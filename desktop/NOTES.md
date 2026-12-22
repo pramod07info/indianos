@@ -117,3 +117,14 @@ existing permissions and compares the full text byte for byte with what you
 saved. **Tab** backs out without reading. Notes reports an exact match,
 different text, or a read failure. The check never writes, replaces the draft,
 or verifies physical durability on its own.
+
+From Browse or Recent Notes, **V** inspects whether the highlighted exact name
+is pinned. **P** pins and **U** unpins without opening or reading a file; **Tab**
+returns to the same selection. A full or empty Favorites list never changes
+another pin. The ordinary Favorites panel remains available from the menu.
+
+From Browse Options, **Q** shows the exact active search (or No Name Filter)
+and matching/sort rules. **C** returns the rules to default and **U** restores
+the last changed criteria and prior selection where still present. A redundant
+reset does not replace the recovery point. Undo is single-use, and selection
+is reconciled on refresh; all these actions are local to the validated listing.

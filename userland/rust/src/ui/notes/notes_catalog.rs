@@ -2,7 +2,7 @@
 use crate::terminal_fs::{Name, shared_listing::{self, CATALOG_LIMIT, CATALOG_REPLY, ROW_LIMIT}};
 use super::NAME_LIMIT;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Query {
     text: [u8; NAME_LIMIT],
     len: usize,
@@ -16,6 +16,14 @@ impl Query {
     }
 }
 
+#[derive(Clone, Copy)]
+struct View {
+    query: Query,
+    descending: bool,
+    prefix_only: bool,
+    selected: Option<Name>,
+}
+
 pub(super) struct Catalog {
     names: [Option<Name>; ROW_LIMIT],
     query: Query,
@@ -23,12 +31,13 @@ pub(super) struct Catalog {
     descending: bool,
     prefix_only: bool,
     position: [u8; 8],
+    previous: Option<View>,
 }
 
 impl Catalog {
     pub(super) const fn new() -> Self {
         Self { names: [None; ROW_LIMIT], query: Query::new(), rank: 0,
-            descending: false, prefix_only: false, position: *b"00 OF 00" }
+            descending: false, prefix_only: false, position: *b"00 OF 00", previous: None }
     }
 
     pub(super) fn refresh(&mut self, reply: &[u8]) -> bool {
@@ -48,6 +57,11 @@ impl Catalog {
         }
         self.sort_names(count);
         self.reselect(prior);
+        if let Some(previous) = &mut self.previous {
+            if previous.selected.is_some_and(|name| !self.names.contains(&Some(name))) {
+                previous.selected = None;
+            }
+        }
         true
     }
 
@@ -86,7 +100,39 @@ impl Catalog {
         }
     }
 
+    fn remember(&mut self) {
+        self.previous = Some(View { query: self.query, descending: self.descending,
+            prefix_only: self.prefix_only, selected: self.selected().copied() });
+    }
+
+    pub(super) fn reset_rules(&mut self) -> bool {
+        if self.query.bytes().is_empty() && !self.descending && !self.prefix_only {
+            return false;
+        }
+        self.remember();
+        let prior = self.selected().copied();
+        self.query = Query::new();
+        self.descending = false;
+        self.prefix_only = false;
+        let count = self.names.iter().flatten().count();
+        self.sort_names(count);
+        self.reselect(prior);
+        true
+    }
+
+    pub(super) fn restore_rules(&mut self) -> bool {
+        let Some(previous) = self.previous.take() else { return false; };
+        self.query = previous.query;
+        self.descending = previous.descending;
+        self.prefix_only = previous.prefix_only;
+        let count = self.names.iter().flatten().count();
+        self.sort_names(count);
+        self.reselect(previous.selected);
+        true
+    }
+
     pub(super) fn toggle_order(&mut self) {
+        self.remember();
         let prior = self.selected().copied();
         self.descending = !self.descending;
         let count = self.names.iter().flatten().count();
@@ -95,6 +141,7 @@ impl Catalog {
     }
 
     pub(super) fn toggle_match(&mut self) {
+        self.remember();
         let prior = self.selected().copied();
         self.prefix_only = !self.prefix_only;
         self.reselect(prior);
@@ -119,7 +166,16 @@ impl Catalog {
 
     pub(super) fn selected(&self) -> Option<&Name> { self.matches().nth(self.rank) }
     pub(super) fn query(&self) -> Query { self.query }
-    pub(super) fn apply(&mut self, query: Query) { self.query = query; self.rank = 0; self.update_position(); }
+    pub(super) fn query_bytes(&self) -> &[u8] {
+        if self.query.bytes().is_empty() { b"NO NAME FILTER" } else { self.query.bytes() }
+    }
+    pub(super) fn apply(&mut self, query: Query) {
+        if self.query == query { return; }
+        self.remember();
+        self.query = query;
+        self.rank = 0;
+        self.update_position();
+    }
 
     pub(super) fn step(&mut self, next: bool) {
         self.rank = if next { (self.rank + 1).min(self.matches().count().saturating_sub(1)) }

@@ -69,6 +69,17 @@ impl Recents {
         b"NOTE PINNED"
     }
 
+    fn favorite_index(&self, name: Name) -> Option<usize> {
+        self.favorites[..self.favorites_len].iter().position(|slot| *slot == Some(name))
+    }
+
+    fn unpin_name(&mut self, name: Name) -> bool {
+        if let Some(index) = self.favorite_index(name) {
+            self.unpin(index);
+            true
+        } else { false }
+    }
+
     fn favorite(&self, index: usize) -> Option<&Name> {
         self.favorites.get(index)?.as_ref()
     }
@@ -137,12 +148,14 @@ enum Page {
     RecentWait,
     Favorites,
     FavoriteWait,
+    PinInspect { catalog: bool },
     ClearRecents,
     CatalogPrompt { refresh: bool },
     CatalogWait,
     Catalog,
     CatalogFind,
     CatalogOptions,
+    CatalogDetails,
     CatalogOpen,
     FilesConfirm,
     FilesWait,
@@ -229,6 +242,8 @@ impl Notes {
                 .map_or(b"NO RECENT NOTES", Name::as_bytes)),
             Page::Favorites | Page::FavoriteWait => (b"FAVORITE NOTES", self.recent.favorite(self.favorite_index)
                 .map_or(b"NO FAVORITE NOTES", Name::as_bytes)),
+            Page::PinInspect { catalog } => (b"NOTE PIN STATUS",
+                self.pin_target(catalog).map_or(b"NO NOTE", Name::as_bytes)),
             Page::ClearRecents => (b"CLEAR RECENT NOTES", b"Y CLEARS HISTORY"),
             Page::CatalogPrompt { .. } | Page::CatalogWait => (b"BROWSE SHARED FILES", b"NAMES ONLY"),
             Page::Catalog | Page::CatalogOpen => (b"FIND SHARED NOTES", self.catalog.selected()
@@ -236,6 +251,7 @@ impl Notes {
                     else if self.catalog.is_empty() { b"NO BROWSABLE FILES" }
                     else { b"NO MATCHING FILES" }, Name::as_bytes)),
             Page::CatalogOptions => (b"BROWSE OPTIONS", self.catalog.position()),
+            Page::CatalogDetails => (b"ACTIVE BROWSE RULES", self.catalog.query_bytes()),
             Page::CatalogFind => (b"FILTER NOTE NAMES", self.catalog_query.as_ref()
                 .map_or(b"", Query::bytes)),
             Page::Saved => (b"NOTE SAVED", &self.body[..self.body_len]),
@@ -252,13 +268,16 @@ impl Notes {
             Page::VerifySaved { copy: false, .. } | Page::VerifyResult { copy: false } =>
                 &self.name[..self.name_len],
             Page::Help(index) => HELP[index].2,
-            Page::Recent | Page::RecentWait => b"UP DOWN D DEL P PIN",
+            Page::Recent | Page::RecentWait => b"UP DOWN D DEL V PIN",
+            Page::PinInspect { catalog } => if self.pin_target(catalog).is_some_and(|name|
+                self.recent.favorite_index(*name).is_some()) { b"PINNED IN FAVORITES" }
+                else { b"NOT PINNED" },
             Page::Favorites | Page::FavoriteWait => b"UP DOWN D UNPIN",
             Page::ClearRecents => b"FILES ARE NOT DELETED",
             Page::Catalog if !self.catalog_ready || self.catalog.is_empty() => b"O OPEN BY NAME",
             Page::Catalog if self.catalog.selected().is_none() => b"C CLEAR F FILTER",
-            Page::Catalog => b"F FILTER I OPT P PIN",
-            Page::CatalogOptions => self.catalog.rules(),
+            Page::Catalog => b"F FILTER I OPT V PIN",
+            Page::CatalogOptions | Page::CatalogDetails => self.catalog.rules(),
             Page::Name { new: false } if self.named_from_catalog => b"TAB BACK TO BROWSE",
             Page::CatalogFind => b"TAB KEEPS OLD FILTER",
             Page::FilesConfirm | Page::FilesWait => b"TAB BACK TO FILES",
@@ -372,6 +391,10 @@ impl Notes {
                 self.recent_index = (self.recent_index + 1).min(self.recent.len - 1);
                 self.status = RECENT_HINT;
             }
+            b'v' | b'V' if self.recent.at(self.recent_index).is_some() => {
+                self.page = Page::PinInspect { catalog: false };
+                self.status = b"P PIN U UNPIN TAB";
+            }
             b'p' | b'P' => {
                 if let Some(name) = self.recent.at(self.recent_index).copied() {
                     self.status = self.recent.pin(name);
@@ -397,6 +420,30 @@ impl Notes {
                 }
             }
             _ => {}
+        }
+        Action::Paint
+    }
+
+    fn pin_target(&self, catalog: bool) -> Option<&Name> {
+        if catalog { self.catalog.selected() } else { self.recent.at(self.recent_index) }
+    }
+
+    fn pin_inspect_key(&mut self, catalog: bool, key: u8) -> Action {
+        if key == b'\t' {
+            if catalog {
+                self.page = Page::Catalog;
+                self.catalog_hint();
+            } else {
+                self.page = Page::Recent;
+                self.status = RECENT_HINT;
+            }
+        } else if let Some(name) = self.pin_target(catalog).copied() {
+            if key.eq_ignore_ascii_case(&b'p') {
+                self.status = self.recent.pin(name);
+            } else if key.eq_ignore_ascii_case(&b'u') {
+                self.status = if self.recent.unpin_name(name) { b"FAVORITE REMOVED" }
+                    else { b"NOT PINNED" };
+            }
         }
         Action::Paint
     }
@@ -476,6 +523,22 @@ impl Notes {
                     self.status = query.edit(key).err().unwrap_or(b"ENTER APPLIES SEARCH");
                 }
             }
+            Page::CatalogDetails if key == b'\t' => {
+                self.page = Page::CatalogOptions;
+                self.status = b"S SORT M MATCH Q MORE";
+            }
+            Page::CatalogDetails if key.eq_ignore_ascii_case(&b'c') => {
+                self.status = if self.catalog.reset_rules() { b"RULES RESET U UNDO" }
+                    else { b"ALREADY DEFAULT" };
+            }
+            Page::CatalogDetails if key.eq_ignore_ascii_case(&b'u') => {
+                self.status = if self.catalog.restore_rules() { b"PRIOR RULES RESTORED" }
+                    else { b"NO PRIOR RULES" };
+            }
+            Page::CatalogOptions if key.eq_ignore_ascii_case(&b'q') => {
+                self.page = Page::CatalogDetails;
+                self.status = b"C RESET U UNDO TAB";
+            }
             Page::CatalogOptions if key == b'\t' => {
                 self.page = Page::Catalog;
                 self.catalog_hint();
@@ -484,6 +547,11 @@ impl Notes {
             Page::CatalogOptions if key.eq_ignore_ascii_case(&b'm') => self.catalog.toggle_match(),
             Page::CatalogOptions if key.eq_ignore_ascii_case(&b'h') => self.catalog.edge(false),
             Page::CatalogOptions if key.eq_ignore_ascii_case(&b'e') => self.catalog.edge(true),
+            Page::Catalog if self.catalog_ready && self.catalog.selected().is_some()
+                && key.eq_ignore_ascii_case(&b'v') => {
+                self.page = Page::PinInspect { catalog: true };
+                self.status = b"P PIN U UNPIN TAB";
+            }
             Page::Catalog if self.catalog_ready && key.eq_ignore_ascii_case(&b'p') => {
                 if let Some(name) = self.catalog.selected().copied() {
                     self.status = self.recent.pin(name);
@@ -491,7 +559,7 @@ impl Notes {
             }
             Page::Catalog if self.catalog_ready && key.eq_ignore_ascii_case(&b'i') => {
                 self.page = Page::CatalogOptions;
-                self.status = b"S SORT M MATCH TAB";
+                self.status = b"S SORT M MATCH Q MORE";
             }
             Page::Catalog if self.catalog_ready && key.eq_ignore_ascii_case(&b'h') => self.catalog.edge(false),
             Page::Catalog if self.catalog_ready && key.eq_ignore_ascii_case(&b'e') => self.catalog.edge(true),
@@ -585,7 +653,8 @@ impl Notes {
         }
         match self.page {
             Page::CatalogPrompt { .. } | Page::CatalogWait | Page::Catalog | Page::CatalogFind |
-                Page::CatalogOptions | Page::CatalogOpen => return self.catalog_key(key, enter),
+                Page::CatalogOptions | Page::CatalogDetails | Page::CatalogOpen => return self.catalog_key(key, enter),
+            Page::PinInspect { catalog } => return self.pin_inspect_key(catalog, key),
             Page::Recent => return self.recent_key(key, enter),
             Page::RecentWait | Page::FavoriteWait => return Action::Paint,
             Page::Favorites => return self.favorite_key(key, enter),
