@@ -1118,6 +1118,14 @@ fn notes_browse_empty_no_match_and_failed_list_have_distinct_recovery() {
     form.reply(b"Dhello");
     assert_eq!(form.fields()[0], b"NOTE TEXT");
     assert_eq!(form.key(b'\n'), N::Paint);
+    // Open by Name from an unavailable Browse listing returns to that
+    // recovery state without a directory request or a stale read.
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.fields()[0], b"FIND SHARED NOTES");
+    assert_eq!(form.fields()[1], b"LIST UNAVAILABLE");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.fields()[0], b"HOME CANVAS NOTES");
     assert_eq!(form.key(b'\t'), N::Close);
 }
 
