@@ -177,3 +177,20 @@ removes the shelf, **Enter/Tab** cancel. Input loss discards the active form
 but cannot silently resume or clear a previously shelved snapshot. The
 shelf does not survive reboot or a new Terminal session. It has no access
 to Files or new storage authority, and clearing never deletes notes.
+
+### Recover recent history or favorites
+
+Open Recent or Favorite Options with **I**, then **U** to preview the
+previous list and selected name. Use **Up/Down** to inspect every saved name,
+or **H/E** for the first/last entry. The preview displays the position and
+navigation hint; changing this cursor never changes the saved selection.
+**Enter** does not read or restore a note. **U** explicitly restores list
+membership/order and the prior selection; **X** forgets the recovery point;
+**Tab** cancels. The recovery slots are independent, session-only, bounded
+to four names each, and single-use. The most recent actual removal/clear
+of Recent Notes or addition/removal/reorder/clear of Favorites replaces
+that list's recovery point. A new successful open/save that changes Recent
+ordering invalidates its old recovery; duplicate/no-op edits do not replace
+the previous point. Nothing reads/writes note contents. For a permanent
+session metadata clear, confirm the list clear and then forget its recovery.
+The separate Draft Shelf is unchanged and still does not retain cleared drafts.

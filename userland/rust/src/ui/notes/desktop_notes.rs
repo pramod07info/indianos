@@ -15,8 +15,8 @@ const RECENT_HINT: &[u8] = b"ENTER OPENS C CLEARS";
 const RECENT_LIMIT: usize = 4;
 const FAVORITES_LIMIT: usize = 4;
 const FAVORITES_HINT: &[u8] = b"ENTER OPEN M FIRST";
-const FAVORITE_OPTIONS_HINT: &[u8] = b"H E L R C TAB";
-const RECENT_OPTIONS_HINT: &[u8] = b"H E TAB BACK";
+const FAVORITE_OPTIONS_HINT: &[u8] = b"H E L R C U RECOVER";
+const RECENT_OPTIONS_HINT: &[u8] = b"H E U RECOVER TAB";
 
 /// One explicitly shelved draft. This is RAM only, not a saved note.
 #[derive(Clone, Copy)]
@@ -25,6 +25,14 @@ struct ShelvedDraft {
     body: [u8; MAX_DATA],
     len: usize,
     was_new: bool,
+}
+
+/// Bounded history/pin recovery: names only, never note contents.
+#[derive(Clone, Copy)]
+struct ListRecovery {
+    names: [Option<Name>; 4],
+    len: usize,
+    index: usize,
 }
 
 /// Session-only recent names, favorites and an explicitly shelved draft.
@@ -36,15 +44,21 @@ pub struct Recents {
     favorites: [Option<Name>; FAVORITES_LIMIT],
     favorites_len: usize,
     shelf: Option<ShelvedDraft>,
+    history_recovery: Option<ListRecovery>,
+    favorite_recovery: Option<ListRecovery>,
 }
 
 impl Recents {
     pub const fn new() -> Self {
         Self { entries: [None; RECENT_LIMIT], len: 0,
-            favorites: [None; FAVORITES_LIMIT], favorites_len: 0, shelf: None }
+            favorites: [None; FAVORITES_LIMIT], favorites_len: 0, shelf: None,
+            history_recovery: None, favorite_recovery: None }
     }
 
     fn remember(&mut self, name: Name) {
+        if self.at(0) == Some(&name) { return; }
+        // An actual new open or save supersedes old history recovery.
+        self.history_recovery = None;
         let displaced = self.entries[..self.len].iter().position(|entry| *entry == Some(name))
             .unwrap_or_else(|| {
                 self.len = (self.len + 1).min(RECENT_LIMIT);
@@ -56,6 +70,7 @@ impl Recents {
 
     fn forget(&mut self, index: usize) {
         if index < self.len {
+            self.history_recovery = Some(ListRecovery { names: self.entries, len: self.len, index });
             self.entries.copy_within(index + 1..self.len, index);
             self.len -= 1;
             self.entries[self.len] = None;
@@ -66,7 +81,9 @@ impl Recents {
         self.entries.get(index)?.as_ref()
     }
 
-    fn clear_history(&mut self) {
+    fn clear_history(&mut self, index: usize) {
+        if self.len == 0 { return; }
+        self.history_recovery = Some(ListRecovery { names: self.entries, len: self.len, index });
         self.entries.fill(None);
         self.len = 0;
     }
@@ -76,6 +93,7 @@ impl Recents {
             return b"ALREADY FAVORITE";
         }
         if self.favorites_len == FAVORITES_LIMIT { return b"FAVORITES FULL"; }
+        self.capture_favorites(self.favorites_len.saturating_sub(1));
         self.favorites[self.favorites_len] = Some(name);
         self.favorites_len += 1;
         b"NOTE PINNED"
@@ -98,6 +116,7 @@ impl Recents {
 
     fn unpin(&mut self, index: usize) {
         if index < self.favorites_len {
+            self.capture_favorites(index);
             self.favorites.copy_within(index + 1..self.favorites_len, index);
             self.favorites_len -= 1;
             self.favorites[self.favorites_len] = None;
@@ -109,21 +128,44 @@ impl Recents {
         if index >= self.favorites_len { return None; }
         let next = if later { index.checked_add(1)? } else { index.checked_sub(1)? };
         if next >= self.favorites_len { return None; }
+        self.capture_favorites(index);
         self.favorites.swap(index, next);
         Some(next)
     }
 
-    fn clear_favorites(&mut self) {
+    fn clear_favorites(&mut self, index: usize) {
+        if self.favorites_len == 0 { return; }
+        self.capture_favorites(index);
         self.favorites.fill(None);
         self.favorites_len = 0;
     }
 
     fn move_favorite_first(&mut self, index: usize) {
-        if index < self.favorites_len {
+        if index > 0 && index < self.favorites_len {
+            self.capture_favorites(index);
             let name = self.favorites[index];
             self.favorites.copy_within(..index, 1);
             self.favorites[0] = name;
         }
+    }
+
+    fn capture_favorites(&mut self, index: usize) {
+        self.favorite_recovery = Some(ListRecovery { names: self.favorites, len: self.favorites_len, index });
+    }
+
+    fn recovery(&self, favorite: bool) -> Option<&ListRecovery> {
+        if favorite { self.favorite_recovery.as_ref() } else { self.history_recovery.as_ref() }
+    }
+
+    fn forget_recovery(&mut self, favorite: bool) {
+        if favorite { self.favorite_recovery = None; } else { self.history_recovery = None; }
+    }
+
+    fn restore_list(&mut self, favorite: bool) -> Option<usize> {
+        let reference = if favorite { self.favorite_recovery.take()? } else { self.history_recovery.take()? };
+        if favorite { self.favorites = reference.names; self.favorites_len = reference.len; }
+        else { self.entries = reference.names; self.len = reference.len; }
+        Some(reference.index.min(reference.len.saturating_sub(1)))
     }
 }
 
@@ -136,6 +178,19 @@ fn list_position(index: usize, len: usize) -> &'static [u8] {
         (0, 4) => b"01 OF 04", (1, 4) => b"02 OF 04",
         (2, 4) => b"03 OF 04", (3, 4) => b"04 OF 04",
         _ => b"00 OF 00",
+    }
+}
+
+// Keep the physical navigation hint visible without allocating or altering
+// the existing list position labels. Single/empty snapshots cannot scroll.
+fn recovery_position(index: usize, len: usize) -> &'static [u8] {
+    match (index, len) {
+        (0, 2) => b"01 OF 02 UP DOWN", (1, 2) => b"02 OF 02 UP DOWN",
+        (0, 3) => b"01 OF 03 UP DOWN", (1, 3) => b"02 OF 03 UP DOWN",
+        (2, 3) => b"03 OF 03 UP DOWN",
+        (0, 4) => b"01 OF 04 UP DOWN", (1, 4) => b"02 OF 04 UP DOWN",
+        (2, 4) => b"03 OF 04 UP DOWN", (3, 4) => b"04 OF 04 UP DOWN",
+        _ => list_position(index, len),
     }
 }
 
@@ -189,6 +244,7 @@ enum Page {
     PinInspect { catalog: bool },
     ClearRecents,
     ListOptions { favorite: bool },
+    ListRecovery { favorite: bool, preview: usize },
     ClearFavorites,
     Shelf,
     ClearShelf,
@@ -297,6 +353,10 @@ impl Notes {
             Page::ListOptions { favorite: false } => (b"RECENT OPTIONS", self.recent.at(self.recent_index)
                 .map_or(b"NO RECENT NOTES", Name::as_bytes)),
             Page::ClearFavorites => (b"CLEAR FAVORITES", b"Y REMOVES ALL PINS"),
+            Page::ListRecovery { favorite, preview } => (
+                if favorite { b"FAVORITE RECOVERY" } else { b"RECENT RECOVERY" },
+                self.recent.recovery(favorite).map_or(b"NO LIST RECOVERY".as_slice(), |r|
+                    r.names.get(preview).and_then(Option::as_ref).map_or(b"EMPTY LIST", Name::as_bytes))),
             Page::Shelf => (b"DRAFT SHELF", self.recent.shelf.as_ref()
                 .map_or(b"NO SHELVED DRAFT".as_slice(), |draft| &draft.body[..draft.len])),
             Page::ClearShelf => (b"CLEAR DRAFT SHELF", b"Y CLEARS SHELF"),
@@ -335,6 +395,8 @@ impl Notes {
                 list_position(self.favorite_index, self.recent.favorites_len),
             Page::ListOptions { favorite: false } =>
                 list_position(self.recent_index, self.recent.len),
+            Page::ListRecovery { favorite, preview } => self.recent.recovery(favorite)
+                .map_or(b"SESSION ONLY".as_slice(), |r| recovery_position(preview, r.len)),
             Page::Catalog if !self.catalog_ready || self.catalog.is_empty() => b"O OPEN BY NAME",
             Page::Catalog if self.catalog.selected().is_none() => b"C CLEAR F FILTER",
             Page::Catalog => b"F FILTER I OPT V PIN",
@@ -657,6 +719,12 @@ impl Notes {
             }
             return Action::Paint;
         }
+        if key.eq_ignore_ascii_case(&b'u') {
+            let preview = self.recent.recovery(favorite).map_or(0, |r| r.index.min(r.len.saturating_sub(1)));
+            self.page = Page::ListRecovery { favorite, preview };
+            self.recovery_hint(favorite);
+            return Action::Paint;
+        }
         if favorite && key.eq_ignore_ascii_case(&b'c') {
             if self.recent.favorites_len > 0 {
                 self.page = Page::ClearFavorites;
@@ -685,6 +753,49 @@ impl Notes {
             _ => return Action::Paint,
         }
         self.status = hint;
+        Action::Paint
+    }
+
+    fn recovery_hint(&mut self, favorite: bool) {
+        self.status = if self.recent.recovery(favorite).is_some() { b"U RESTORE X FORGET TAB" }
+            else { b"TAB BACK TO OPTIONS" };
+    }
+
+    fn list_recovery_key(&mut self, favorite: bool, preview: usize, key: u8) -> Action {
+        match key {
+            b'\t' => {
+                self.page = Page::ListOptions { favorite };
+                self.status = if favorite { FAVORITE_OPTIONS_HINT } else { RECENT_OPTIONS_HINT };
+            }
+            b'u' | b'U' => {
+                if let Some(index) = self.recent.restore_list(favorite) {
+                    if favorite { self.favorite_index = index; }
+                    else { self.recent_index = index; }
+                    self.page = Page::ListOptions { favorite };
+                    self.status = if favorite { b"PINS RESTORED" } else { b"HISTORY RESTORED" };
+                }
+            }
+            b'x' | b'X' if self.recent.recovery(favorite).is_some() => {
+                self.recent.forget_recovery(favorite);
+                self.status = b"RECOVERY FORGOTTEN";
+            }
+            key @ (0x10 | 0x0e | b'h' | b'H' | b'e' | b'E') => {
+                if let Some(saved) = self.recent.recovery(favorite) {
+                    let last = saved.len.saturating_sub(1);
+                    let preview = match key {
+                        0x10 => preview.saturating_sub(1),
+                        0x0e => (preview + 1).min(last),
+                        b'h' | b'H' => 0,
+                        _ => last,
+                    };
+                    // Scanning the snapshot changes only the preview cursor,
+                    // never the saved selection or active list.
+                    self.page = Page::ListRecovery { favorite, preview };
+                    self.recovery_hint(favorite);
+                }
+            }
+            _ => {}
+        }
         Action::Paint
     }
 
@@ -869,9 +980,10 @@ impl Notes {
                 return Action::Paint;
             }
             Page::ListOptions { favorite } => return self.list_options_key(favorite, key),
+            Page::ListRecovery { favorite, preview } => return self.list_recovery_key(favorite, preview, key),
             Page::ClearFavorites => {
                 if matches!(key, b'y' | b'Y') {
-                    self.recent.clear_favorites();
+                    self.recent.clear_favorites(self.favorite_index);
                     self.favorite_index = 0;
                     self.page = Page::ListOptions { favorite: true };
                     self.status = b"ALL PINS CLEARED";
@@ -883,7 +995,7 @@ impl Notes {
             }
             Page::ClearRecents => {
                 if matches!(key, b'y' | b'Y') {
-                    self.recent.clear_history();
+                    self.recent.clear_history(self.recent_index);
                     self.recent_index = 0;
                     self.status = b"HISTORY CLEARED";
                     self.page = Page::Recent;

@@ -1674,3 +1674,120 @@ fn occupied_shelf_cannot_be_replaced_and_input_loss_cancels_active_confirmation(
     assert_eq!(fresh.key(b's'), N::Paint);
     assert_eq!(fresh.fields()[1], b"NO SHELVED DRAFT");
 }
+
+#[test]
+fn recent_recovery_restores_clear_and_removed_name_without_reading_and_is_single_use() {
+    use desktop_notes::{Action as N, Notes};
+    let mut first = Notes::new();
+    successful_note_open(&mut first,b"one");
+    let mut second=Notes::with_recents(first.recents());
+    successful_note_open(&mut second,b"two");
+    let mut form=Notes::with_recents(second.recents());
+    for &key in b"rdiu" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[0],b"RECENT RECOVERY");
+    assert_eq!(form.fields()[1],b"two");
+    assert_eq!(form.fields()[2],b"01 OF 02 UP DOWN");
+    assert_eq!(form.key(0x10),N::Paint); // Clamp at first.
+    assert_eq!(form.fields()[1],b"two");
+    assert_eq!(form.key(0x0e),N::Paint);
+    assert_eq!(form.fields()[1],b"one");
+    assert_eq!(form.fields()[2],b"02 OF 02 UP DOWN");
+    assert_eq!(form.key(0x0e),N::Paint); // Clamp at last.
+    assert_eq!(form.fields()[1],b"one");
+    assert_eq!(form.key(b'\n'),N::Paint);
+    assert_eq!(form.key(b'u'),N::Paint);
+    assert_eq!(form.fields()[3],b"HISTORY RESTORED");
+    assert_eq!(form.fields()[1],b"two");
+    form.key(b'u');assert_eq!(form.fields()[1],b"NO LIST RECOVERY");
+    for &key in b"\t\tcyiu" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[1],b"two");
+    assert_eq!(form.key(b'\t'),N::Paint);
+    for &key in b"uu" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[3],b"HISTORY RESTORED");
+    assert_eq!(form.fields()[2],b"01 OF 02");
+}
+
+#[test]
+fn favorite_recovery_is_independent_and_cancels_or_forgets_without_storage() {
+    use desktop_notes::{Action as N, Notes};
+    let mut first=Notes::new();successful_note_open(&mut first,b"one");
+    let mut second=Notes::with_recents(first.recents());successful_note_open(&mut second,b"two");
+    let mut form=Notes::with_recents(second.recents());
+    for &key in b"rp" { assert_eq!(form.key(key),N::Paint); }
+    form.key(0x0e); form.key(b'p'); // pins two, one
+    for &key in b"d\tpi" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[1],b"two");
+    for &key in b"ru" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[0],b"FAVORITE RECOVERY");
+    assert_eq!(form.fields()[1],b"two");
+    assert_eq!(form.fields()[2],b"01 OF 02 UP DOWN");
+    assert_eq!(form.key(b'e'),N::Paint);
+    assert_eq!(form.fields()[1],b"one");
+    assert_eq!(form.fields()[2],b"02 OF 02 UP DOWN");
+    assert_eq!(form.key(b'h'),N::Paint);
+    assert_eq!(form.fields()[1],b"two");
+    assert_eq!(form.key(b'e'),N::Paint); // Cancel from a different preview cursor.
+    assert_eq!(form.key(b'\t'),N::Paint);
+    assert_eq!(form.key(b'u'),N::Paint);
+    assert_eq!(form.fields()[1],b"two");
+    for &key in b"\tuu" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[3],b"PINS RESTORED");
+    assert_eq!(form.fields()[2],b"01 OF 02");
+    for &key in b"cyu" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[1],b"two");
+    assert_eq!(form.key(b'x'),N::Paint);
+    assert_eq!(form.fields()[3],b"RECOVERY FORGOTTEN");
+    assert_eq!(form.key(b'u'),N::Paint); assert_eq!(form.fields()[1],b"NO LIST RECOVERY");
+    for &key in b"\t\t\triuu" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[3],b"HISTORY RESTORED");
+    assert_eq!(form.fields()[1],b"one");
+}
+
+#[test]
+fn new_successful_note_open_invalidates_history_recovery_but_not_pin_recovery() {
+    use desktop_notes::{Action as N, Notes};
+    let mut first=Notes::new();successful_note_open(&mut first,b"one");
+    let mut form=Notes::with_recents(first.recents());
+    for &key in b"rpd\t\t" { assert!(matches!(form.key(key),N::Paint|N::Close)); }
+    let mut next=Notes::with_recents(form.recents());
+    successful_note_open(&mut next,b"new");
+    let mut reopen=Notes::with_recents(next.recents());
+    for &key in b"riu" { assert_eq!(reopen.key(key),N::Paint); }
+    assert_eq!(reopen.fields()[1],b"NO LIST RECOVERY");
+    for &key in b"\t\t\tpiu" { assert_eq!(reopen.key(key),N::Paint); }
+    assert_eq!(reopen.fields()[1],b"EMPTY LIST");
+    assert_eq!(reopen.key(b'u'),N::Paint);
+    assert_eq!(reopen.fields()[3],b"PINS RESTORED");
+    assert_eq!(reopen.fields()[2],b"00 OF 00");
+}
+
+#[test]
+fn recent_recovery_preview_visits_all_four_names_and_preserves_saved_selection() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form=Notes::new();
+    for name in [b"one".as_slice(),b"two",b"three",b"four"] {
+        successful_note_open(&mut form,name);
+        form=Notes::with_recents(form.recents());
+    }
+    for key in [b'r',0x0e,0x0e,b'c',b'y',b'i',b'u'] {
+        assert_eq!(form.key(key),N::Paint);
+    }
+    assert_eq!(form.fields()[1],b"two");
+    assert_eq!(form.fields()[2],b"03 OF 04 UP DOWN");
+    for (key,name,pos) in [
+        (b'h',b"four".as_slice(),b"01 OF 04 UP DOWN".as_slice()),
+        (0x0e,b"three",b"02 OF 04 UP DOWN"),
+        (0x0e,b"two",b"03 OF 04 UP DOWN"),
+        (b'e',b"one",b"04 OF 04 UP DOWN"),
+        (0x0e,b"one",b"04 OF 04 UP DOWN"),
+    ] {
+        assert_eq!(form.key(key),N::Paint);
+        assert_eq!(form.fields()[1],name);
+        assert_eq!(form.fields()[2],pos);
+        assert_eq!(form.key(b'\n'),N::Paint);
+    }
+    assert_eq!(form.key(b'u'),N::Paint);
+    assert_eq!(form.fields()[1],b"two");
+    assert_eq!(form.fields()[2],b"03 OF 04");
+    assert_eq!(form.fields()[3],b"HISTORY RESTORED");
+}
