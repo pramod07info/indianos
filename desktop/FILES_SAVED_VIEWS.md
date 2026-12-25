@@ -63,3 +63,23 @@ not compared. **Tab** returns to Impact; **L** returns to the unchanged listing.
 When both slots are occupied, **O**, then **X**, swaps their order. Names,
 criteria and saved selection move together, and the highlight follows the
 same view. This does not apply either view. Run the swap again to undo it.
+
+## Try a saved view and go back
+
+After applying a saved view, open **W**, **O**, **R** (View Recovery).
+**J** returns to the listing state immediately before the last successful
+Apply, including name and extension filters, match rule, scope, sorting and
+selection if the entry still exists. A missing selection falls back to
+the first current match. It does not restore file contents or read them.
+A new successful Apply replaces the saved return point; returning consumes it.
+
+Before confirming an update to an occupied slot, **I** reviews which rules
+would change (including name/extension criteria, matching and scope/sort).
+**Tab** goes back to the confirmation without applying or updating it.
+
+After confirming an update or clear, **R** opens recovery (also available via
+W, O, R). **U** restores the previous preset and its label without applying
+it. The restored slot is highlighted. The undo is single-use and is
+superseded by subsequent successful slot changes (save, clear, rename,
+copy or swap). If the listing is unavailable, return is disabled until
+refresh succeeds. Both recovery points are session-only and independent.

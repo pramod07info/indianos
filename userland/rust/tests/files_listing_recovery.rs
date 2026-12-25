@@ -470,7 +470,7 @@ fn saved_view_change_confirmation_shows_slot_and_distinguishes_completion() {
     assert_eq!(clear[2].bytes(), b"NO FILES DELETED");
     let done = saved_view_change_fields(&b, false, true);
     assert_eq!(done[0].bytes(), b"VIEW UPDATED");
-    assert_eq!(done[6].bytes(), b"TAB BACK");
+    assert_eq!(done[6].bytes(), b"R RECOVERY TAB BACK");
 }
 
 #[test]
@@ -553,4 +553,113 @@ fn swapping_two_presets_moves_labels_rules_and_highlight_as_units() {
     assert_eq!(b.swap_saved_views(), b"VIEWS SWAPPED");
     assert_eq!(b.views().1, 1);
     assert_eq!(b.view_label(0).bytes(), b"A");
+}
+
+#[test]
+fn previous_listing_restores_full_rules_and_reconciles_stale_focus() {
+    use files_browser::{Match, Order};
+    let mut b = Browser::new();
+    b.refresh(b"f:ra.txt\nf:rb.txt\nf:rc.txt\nd:docs\n").unwrap();
+    b.save_view();
+    b.set_scope(Scope::Files);
+    b.cycle_matching();
+    b.filter_key(b'r');
+    assert!(b.filter_extension_group(0));
+    b.sort_by_extension();
+    b.at_edge(true);
+    assert_eq!(b.selected().unwrap().name.as_bytes(), b"rc.txt");
+    assert_eq!(b.apply_view(), Ok(()));
+    assert!(b.can_return_listing());
+    b.refresh(b"f:ra.txt\nf:rb.txt\nd:docs\n").unwrap();
+    b.refresh(b"f:ra.txt\nf:rb.txt\nf:rc.txt\nd:docs\n").unwrap();
+    assert_eq!(b.return_previous_listing(), Ok(()));
+    assert_eq!((b.scope(), b.matching(), b.order()), (Scope::Files, Match::Prefix, Order::ExtensionAscending));
+    assert_eq!(b.extension_filter(), Some(&b"txt"[..]));
+    assert_eq!(b.selected().unwrap().name.as_bytes(), b"ra.txt");
+    assert_eq!(b.query(), b"r");
+    assert_eq!(b.return_previous_listing(), Err(b"NO PREVIOUS VIEW".as_slice()));
+    assert_eq!(b.return_previous_listing(), Err(b"NO PREVIOUS VIEW".as_slice()));
+}
+
+#[test]
+fn recover_cleared_or_replaced_preset_without_applying_or_replaying() {
+    let mut b = Browser::new();
+    b.refresh(b"f:alpha\nf:beta\n").unwrap();
+    b.filter_key(b'a');
+    b.save_view();
+    let mut name = files_browser::ViewLabel::empty();
+    name.edit(b'A');
+    b.rename_view(name);
+    b.filter_key(0);
+    b.filter_key(b'b');
+    assert_eq!(b.save_view(), b"VIEW UPDATED");
+    assert_eq!(b.restorable_slot(), Some(0));
+    assert_eq!(b.restore_previous_preset(), b"PRESET RESTORED");
+    assert_eq!(b.views().0[0].unwrap().query(), b"a");
+    assert_eq!(b.current_view().query(), b"b");
+    assert_eq!(b.restore_previous_preset(), b"NO SLOT TO RESTORE");
+    assert_eq!(b.clear_view(), b"VIEW CLEARED");
+    assert_eq!(b.restore_previous_preset(), b"PRESET RESTORED");
+    assert_eq!(b.view_label(0).bytes(), b"A");
+    assert_eq!(b.current_view().query(), b"b");
+    assert_eq!(b.save_view(), b"VIEW UPDATED");
+    b.move_view_slot(1);
+    b.save_view(); // a newer mutation invalidates the restore.
+    assert_eq!(b.restorable_slot(), None);
+    assert_eq!(b.restore_previous_preset(), b"NO SLOT TO RESTORE");
+    b.move_view_slot(-1);
+    b.clear_view();
+    b.move_view_slot(1);
+    b.copy_view_to_empty_slot();
+    assert_eq!(b.restorable_slot(), None);
+}
+
+#[test]
+fn recovery_panel_and_update_comparison_show_separate_actions() {
+    use files_browser_view::{saved_view_recovery_fields, saved_view_update_rules_fields};
+    let mut b = Browser::new();
+    b.save_view();
+    b.filter_key(b'z');
+    let rules = saved_view_update_rules_fields(&b);
+    assert_eq!(rules[0].bytes(), b"UPDATE RULE CHANGES");
+    assert_eq!(rules[2].bytes(), b"NAME FILTER DIFFERS");
+    assert_eq!(rules[6].bytes(), b"TAB BACK TO CONFIRM");
+    b.apply_view().unwrap();
+    b.clear_view();
+    let panel = saved_view_recovery_fields(&b, ListingStatus::Ready, b" ");
+    assert_eq!(panel[1].bytes(), b"J RETURN LAST LIST");
+    assert_eq!(panel[2].bytes(), b"U RESTORE SLOT 1");
+    assert_eq!(saved_view_recovery_fields(&b, ListingStatus::Unavailable, b" ")[1].bytes(), b"LIST UNAVAILABLE");
+}
+
+#[test]
+fn newer_applies_replace_return_point_but_failed_actions_do_not() {
+    let mut b = Browser::new();
+    b.refresh(b"f:alpha\nf:beta\n").unwrap();
+    b.save_view();
+    b.filter_key(b'b');
+    b.move_view_slot(1);
+    assert_eq!(b.apply_view(), Err(b"EMPTY VIEW SLOT".as_slice()));
+    assert!(!b.can_return_listing());
+    b.save_view();
+    b.move_view_slot(-1);
+    b.apply_view().unwrap();
+    b.at_edge(true);
+    b.move_view_slot(1);
+    b.apply_view().unwrap();
+    assert_eq!(b.return_previous_listing(), Ok(()));
+    assert_eq!(b.query(), b"");
+    assert_eq!(b.selected().unwrap().name.as_bytes(), b"beta");
+    b.clear_view();
+    assert_eq!(b.clear_view(), b"EMPTY VIEW SLOT");
+    assert_eq!(b.restorable_slot(), Some(1));
+    b.restore_previous_preset();
+    b.move_view_slot(-1);
+    b.save_view();
+    assert_eq!(b.restorable_slot(), Some(0));
+    b.swap_saved_views();
+    assert_eq!(b.restorable_slot(), None);
+    b.save_view();
+    assert!(b.rename_view(files_browser::ViewLabel::empty()));
+    assert_eq!(b.restorable_slot(), None);
 }

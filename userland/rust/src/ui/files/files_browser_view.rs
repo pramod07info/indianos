@@ -101,7 +101,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Shortlist, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
+pub enum Page { Listing, Shortlist, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -338,8 +338,24 @@ pub fn saved_view_options_fields(browser: &Browser) -> [Field; FIELD_ROWS.len()]
     rows[2].push(b"C CURRENT VIEW");
     rows[3].push(b"K COPY TO EMPTY SLOT");
     rows[4].push(b"N NAME VIEW");
-    rows[5].push(b"U CLEAR VIEW");
+    rows[5].push(b"U CLEAR R RECOVERY");
     rows[6].push(b"X SWAP TAB BACK");
+    rows
+}
+
+pub fn saved_view_recovery_fields(browser: &Browser, status: ListingStatus, result: &[u8]) -> [Field; FIELD_ROWS.len()] {
+    let mut rows = [Field::new(); FIELD_ROWS.len()];
+    rows[0].push(b"VIEW RECOVERY");
+    rows[1].push(if status != ListingStatus::Ready { b"LIST UNAVAILABLE" }
+        else if browser.can_return_listing() { b"J RETURN LAST LIST" } else { b"NO PREVIOUS VIEW" });
+    if let Some(slot) = browser.restorable_slot() {
+        rows[2].push(b"U RESTORE SLOT ");
+        rows[2].number(slot + 1);
+    } else { rows[2].push(b"NO SLOT TO RESTORE"); }
+    rows[3].push(b"SLOT RESTORE NOT APPLY");
+    rows[4].push(b"SESSION ONLY");
+    rows[5].push(result);
+    rows[6].push(b"TAB BACK");
     rows
 }
 
@@ -414,7 +430,8 @@ pub fn saved_view_change_fields(browser: &Browser, clear: bool, done: bool) -> [
     append_saved_view_slot(&mut rows[1], browser);
     rows[2].push(if clear { b"NO FILES DELETED" } else { b"USE CURRENT FILTERS" });
     if !done { rows[3].push(if clear { b"SLOT NAME ALSO CLEARS" } else { b"SLOT NAME STAYS" }); }
-    rows[6].push(if done { b"TAB BACK" } else { b"ENTER YES TAB CANCEL" });
+    if !clear && !done { rows[4].push(b"I REVIEW RULE CHANGES"); }
+    rows[6].push(if done { b"R RECOVERY TAB BACK" } else { b"ENTER YES TAB CANCEL" });
     rows
 }
 
@@ -468,6 +485,15 @@ pub fn saved_view_criteria_fields(browser: &Browser) -> [Field; FIELD_ROWS.len()
         row.push(label);
         row.push(if differs { b"DIFFERS" } else { b"SAME" });
     }
+    rows
+}
+
+pub fn saved_view_update_rules_fields(browser: &Browser) -> [Field; FIELD_ROWS.len()] {
+    let mut rows = saved_view_criteria_fields(browser);
+    rows[0] = Field::new();
+    rows[0].push(b"UPDATE RULE CHANGES");
+    rows[6] = Field::new();
+    rows[6].push(b"TAB BACK TO CONFIRM");
     rows
 }
 
