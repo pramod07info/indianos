@@ -50,6 +50,9 @@ mod desktop_notes;
 #[cfg(feature="desktop-compositor")]
 #[path = "ui/shell/desktop_window.rs"]
 mod desktop_window;
+#[cfg(feature="desktop-compositor")]
+#[path = "ui/shared/files_browser_layout.rs"]
+mod files_compositor_layout;
 #[cfg(feature="desktop-init")]
 #[path = "ui/shared/desktop_startup.rs"]
 mod desktop_startup;
@@ -1751,7 +1754,10 @@ fn verify_client_snapshots(manager: &desktop_window::Manager) -> bool {
     use compositor_pixels::{Request, HEADER_BYTES, OPAQUE};
     use desktop_window::{compose_client_row, ClientSpan};
     let mut colors = [0; 2];
-    for (window, x, y) in [(1, 14, 102), (2, 19, 175)] {
+    // Probe the first badge row (transparent x=14, opaque x=15), not
+    // the upper browser strip. PID2 and PID4 must use identical geometry.
+    let files_badge_y = files_compositor_layout::OVERLAY_HEIGHT;
+    for (window, x, y) in [(1, 14, files_badge_y), (2, 19, 175)] {
         let query = Request { window, x: 0, y: 0, count: 0, generation: 0 };
         let Some(info) = compositor_read(query) else { return false; };
         let generation = u64::from_le_bytes(info[..8].try_into().unwrap());
@@ -1775,7 +1781,7 @@ fn verify_client_snapshots(manager: &desktop_window::Manager) -> bool {
     // Sample each app in the foreground on a private copy. On compact
     // displays the opaque front window can cover the rear canary row.
     // This changes neither presented state nor the overlap check below.
-    for (slot, x, y) in [(0, 15, 102), (1, 20, 175)] {
+    for (slot, x, y) in [(0, 15, files_badge_y), (1, 20, 175)] {
         let mut foreground = manager.clone();
         if foreground.control(&[b'P', slot as u8 + 1]).is_none() { return false; }
         let Some((left, top)) = foreground.client_origin(slot) else { return false; };

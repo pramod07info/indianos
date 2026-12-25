@@ -230,3 +230,19 @@ fn browser_full_client_strip_masks_fallback_header_and_has_six_clear_gutters() {
     assert!(canvas[..usize::from(OVERLAY_HEIGHT)*320].iter().all(|&p|p==0));
     assert!(canvas[usize::from(OVERLAY_HEIGHT)*320..].iter().all(|&p|p==0xff112233));
 }
+
+#[test]
+fn files_badge_canary_remains_available_with_shared_browser_geometry() {
+    use files_layout::*;
+    let mut badge=State::new(1);
+    assert!(badge.prepare(&command(1,FILL,15,OVERLAY_HEIGHT,264,BADGE_HEIGHT,0x45967c,b"")).is_some());
+    assert!(badge.prepare(&command(1,TEXT,18,BADGE_TEXT_Y,240,14,0xffffff,b"FILES SERVICE PID2")).is_some());
+    let mut pixels=vec![0;320*134];
+    assert!(badge.raster_canvas(raster::Dirty{x:0,y:OVERLAY_HEIGHT,width:320,height:BADGE_HEIGHT},&mut pixels,320));
+    let mut browser=State::new(1);
+    let dirty=browser.prepare(&command(1,FILL,0,0,320,OVERLAY_HEIGHT,0xf7faff,b"")).unwrap();
+    assert!(browser.raster_canvas(dirty,&mut pixels,320));
+    let y=usize::from(OVERLAY_HEIGHT);
+    assert_eq!(pixels[y*320+14],0);
+    assert!(pixels[y*320+15..y*320+15+257].iter().all(|&p|p==0xff45967c));
+}
