@@ -3383,6 +3383,46 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     if shot("closed") != baseline:
         raise AssertionError("status tray changed the normal desktop after closing and resetting the pin")
 
+    # Explicit session reference survives closing the tray, unlike Hold.
+    def open_checkpoint() -> None:
+        click(status)
+        click((panel + 78, 339))  # Diagnostics
+        click((panel + 247, 302))  # Checkpoint
+
+    open_checkpoint()
+    checkpoint = shot("checkpoint-empty")
+    line(checkpoint, panel + 16, 73, "DESKTOP CHECKPOINT")
+    line(checkpoint, panel + 16, 110, "NO CHECKPOINT")
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")  # Back
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")  # Set checkpoint
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    line(shot("checkpoint-saved"), panel + 16, 110, "WINDOWS  SAME")
+    click(status)
+    move(center)
+    acknowledged_key(session, "2", "R031.1 user switched to Terminal app")
+    open_checkpoint()
+    changed = shot("checkpoint-changed")
+    line(changed, panel + 16, 110, "WINDOWS  CHANGED")
+    line(changed, panel + 16, 133, "DISPLAY  SAME")
+    line(changed, panel + 16, 156, "VISUAL AIDS  SAME")
+    click((panel + 78, 262))  # Compare Windows
+    changed_windows = shot("checkpoint-window-diff")
+    line(changed_windows, panel + 16, 73, "COMPARE WINDOWS")
+    line(changed_windows, panel + 16, 110, "ACTIVE APP  CHANGED")
+    click((panel + 78, 226))  # Back
+    click((panel + 247, 262))  # Compare Display
+    compared = shot("checkpoint-display-diff")
+    line(compared, panel + 16, 110, f"SAVED {width} X {height}")
+    line(compared, panel + 16, 133, f"LIVE  {width} X {height}")
+    click((panel + 78, 226))  # Back
+    click((panel + 247, 226))  # Replace reference with live state
+    line(shot("checkpoint-replaced"), panel + 16, 110, "WINDOWS  SAME")
+    click((panel + 247, 302))  # Clear
+    line(shot("checkpoint-cleared"), panel + 16, 110, "NO CHECKPOINT")
+    click(status)
+    move(center)
+    acknowledged_key(session, "1", "R031.1 user switched to Files app")
+
 
 def exercise_launcher_backdrop(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size

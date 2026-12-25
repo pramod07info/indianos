@@ -11,9 +11,9 @@ pub(super) struct Snapshot {
 #[derive(Clone,Copy,PartialEq,Eq,Default)]
 pub(super) enum Pin{#[default] Active,Layout,Pointer,WorkArea,Visible,Palette,Resolution}
 #[derive(Clone,Copy,PartialEq,Eq)]
-pub(super) enum Page{Overview,Windows,Display,Input,Pins,Diagnostics,Geometry,Visual,Bounds}
+pub(super) enum Page{Overview,Windows,Display,Input,Pins,Diagnostics,Geometry,Visual,Bounds,Checkpoint,CompareWindows,CompareDisplay,CompareVisual}
 #[derive(Clone,Copy,PartialEq,Eq)]
-pub(super) enum Action{Open(Page),Back,Freeze,Resume,SetPin(Pin),ResetPin,Close}
+pub(super) enum Action{Open(Page),Back,Freeze,Resume,SetPin(Pin),ResetPin,CaptureCheckpoint,ClearCheckpoint,Close}
 #[derive(Clone,Copy)]
 struct Button{label:&'static [u8],action:Action}
 const HOME:[Button;7]=[
@@ -40,12 +40,25 @@ const PINS:[Button;8]=[
  Button{label:b"PIN PALETTE",action:Action::SetPin(Pin::Palette)},
  Button{label:b"PIN RESOLUTION",action:Action::SetPin(Pin::Resolution)},
 ];
-const DIAGNOSTICS:[Button;5]=[
+const DIAGNOSTICS:[Button;6]=[
  Button{label:b"BACK",action:Action::Back},
  Button{label:b"DISPLAY EDGES",action:Action::Open(Page::Geometry)},
  Button{label:b"VISUAL AIDS",action:Action::Open(Page::Visual)},
  Button{label:b"WINDOW EDGES",action:Action::Open(Page::Bounds)},
  Button{label:b"HOLD SNAPSHOT",action:Action::Freeze},
+ Button{label:b"CHECKPOINT",action:Action::Open(Page::Checkpoint)},
+];
+const CHECKPOINT:[Button;6]=[
+ Button{label:b"BACK",action:Action::Back},
+ Button{label:b"SET CHECKPOINT",action:Action::CaptureCheckpoint},
+ Button{label:b"COMPARE WINDOWS",action:Action::Open(Page::CompareWindows)},
+ Button{label:b"COMPARE DISPLAY",action:Action::Open(Page::CompareDisplay)},
+ Button{label:b"COMPARE VISUAL",action:Action::Open(Page::CompareVisual)},
+ Button{label:b"CLEAR CHECKPT",action:Action::ClearCheckpoint},
+];
+const COMPARE:[Button;2]=[
+ Button{label:b"BACK",action:Action::Back},
+ Button{label:b"CLOSE",action:Action::Close},
 ];
 
 #[derive(Clone,Default)]
@@ -53,6 +66,7 @@ pub(super) struct Tray {
  page:Option<Page>,
  focus:Option<usize>,
  frozen:Option<Snapshot>,
+ checkpoint:Option<Snapshot>,
  pin:Pin,
 }
 const WIDTH:i32=420;
@@ -73,7 +87,7 @@ impl Tray{
   (left..left+WIDTH).contains(&i32::from(x))&&(TOP..TOP+HEIGHT).contains(&i32::from(y))
  }
  fn controls(&self)->&'static [Button]{
-  match self.page{Some(Page::Overview)=>&HOME,Some(Page::Pins)=>&PINS,Some(Page::Diagnostics)=>&DIAGNOSTICS,Some(_)=>&DETAIL,None=>&[]}
+  match self.page{Some(Page::Overview)=>&HOME,Some(Page::Pins)=>&PINS,Some(Page::Diagnostics)=>&DIAGNOSTICS,Some(Page::Checkpoint)=>&CHECKPOINT,Some(Page::CompareWindows|Page::CompareDisplay|Page::CompareVisual)=>&COMPARE,Some(_)=>&DETAIL,None=>&[]}
  }
  fn button_action(&self,button:Button)->Action{
   if button.action==Action::Freeze&&self.frozen.is_some(){Action::Resume}else{button.action}
@@ -102,13 +116,19 @@ impl Tray{
    Action::Open(page)=>{self.page=Some(page);self.focus=None;},
    Action::Back=>{
     let prior=self.page;
-    self.page=Some(if matches!(prior,Some(Page::Geometry|Page::Visual|Page::Bounds)){Page::Diagnostics}else{Page::Overview});
+    self.page=Some(match prior{
+     Some(Page::Geometry|Page::Visual|Page::Bounds|Page::Checkpoint)=>Page::Diagnostics,
+     Some(Page::CompareWindows|Page::CompareDisplay|Page::CompareVisual)=>Page::Checkpoint,
+     _=>Page::Overview,
+    });
     self.focus=self.controls().iter().position(|b|match b.action{Action::Open(page)=>prior==Some(page),_=>false});
    },
    Action::Freeze=>{self.frozen=Some(live);},
    Action::Resume=>{self.frozen=None;},
    Action::SetPin(pin)=>self.pin=pin,
    Action::ResetPin=>self.pin=Pin::Active,
+   Action::CaptureCheckpoint=>self.checkpoint=Some(live),
+   Action::ClearCheckpoint=>self.checkpoint=None,
    Action::Close=>self.close(),
   }
  }
@@ -138,10 +158,13 @@ impl Tray{
    Page::Display=>b"DISPLAY STATUS",Page::Input=>b"INPUT STATUS",Page::Pins=>b"PIN A READOUT",
    Page::Diagnostics=>b"STATUS DIAGNOSTICS",Page::Geometry=>b"DISPLAY EDGES",
    Page::Visual=>b"VISUAL AIDS",Page::Bounds=>b"WINDOW EDGES",
+   Page::Checkpoint=>b"DESKTOP CHECKPOINT",Page::CompareWindows=>b"COMPARE WINDOWS",
+   Page::CompareDisplay=>b"COMPARE DISPLAY",Page::CompareVisual=>b"COMPARE VISUAL",
   };
   row.text(left+16,TOP+18,title,ink);
-  row.text(left+326,TOP+18,if self.frozen.is_some(){b"HELD"}else{b"LIVE"},ink);
-  let lines=details(page,shown,self.pin);
+  let comparison=matches!(page,Page::Checkpoint|Page::CompareWindows|Page::CompareDisplay|Page::CompareVisual);
+  row.text(left+326,TOP+18,if !comparison&&self.frozen.is_some(){b"HELD"}else{b"LIVE"},ink);
+  let lines=if comparison{checkpoint_details(page,self.checkpoint,live)}else{details(page,shown,self.pin)};
   for (i,l) in lines.iter().enumerate(){
    row.text(left+16,TOP+55+i as i32*23,l.bytes(),ink);
   }
@@ -149,7 +172,11 @@ impl Tray{
    let (bx,by)=Self::button_origin(i);
    let active=matches!(b.action,Action::SetPin(pin) if pin==self.pin);
    row.fill(left+bx,by,194,30,if active{button}else{line});
-   let label:&[u8]=if self.button_action(b)==Action::Resume{b"RESUME LIVE"}else{b.label};
+   let label:&[u8]=match self.button_action(b){
+    Action::Resume=>b"RESUME LIVE",
+    Action::CaptureCheckpoint if self.checkpoint.is_some()=>b"REPLACE CHECKPT",
+    _=>b.label,
+   };
    row.text(left+bx+8,by+8,label,if active{white}else{ink});
    if self.focus==Some(i){
     row.fill(left+bx,by,194,3,accent);row.fill(left+bx,by+3,194,2,outline);
@@ -240,6 +267,7 @@ fn details(page:Page,s:Snapshot,pin:Pin)->[Line;4]{
    rows[2].push(b"FOCUS OUTLINE  ");rows[2].push(if s.focus_outline{b"ON"}else{b"OFF"});
    rows[3].push(b"FOCUS COLOR  ");rows[3].push(if s.cool_focus{b"COOL"}else{b"DEFAULT"});
   },
+  Page::Checkpoint|Page::CompareWindows|Page::CompareDisplay|Page::CompareVisual=>{},
   Page::Bounds=>{
    for (slot,name) in [(0,b"FILES".as_slice()),(1,b"TERMINAL".as_slice())]{
     let w=s.windows[slot];let first=&mut rows[2*slot];
@@ -248,6 +276,63 @@ fn details(page:Page,s:Snapshot,pin:Pin)->[Line;4]{
     last.push(b"  BOTTOM ");last.number(w.y.saturating_add(w.height).saturating_sub(1));
    }
   },
+ }
+ rows
+}
+
+// A checkpoint is an explicit session reference, independent of the transient Hold
+// view. Pointer motion/button state is deliberately excluded from comparisons.
+fn window_geometry_equal(a:WindowFrame,b:WindowFrame)->bool{
+ a.x==b.x&&a.y==b.y&&a.width==b.width&&a.height==b.height
+}
+fn change_line(row:&mut Line,label:&[u8],changed:bool){
+ row.push(label);
+ row.push(if changed{b"  CHANGED"}else{b"  SAME"});
+}
+fn checkpoint_details(page:Page,reference:Option<Snapshot>,live:Snapshot)->[Line;4]{
+ let mut rows=[Line::new();4];
+ let Some(old)=reference else{
+  rows[0].push(b"NO CHECKPOINT");
+  rows[1].push(b"SET CHECKPOINT FIRST");
+  rows[2].push(b"SESSION ONLY  NO DISK WRITES");
+  return rows;
+ };
+ let focus=old.front!=live.front;
+ let layout=old.tiled!=live.tiled;
+ let visibility=old.windows.iter().zip(live.windows.iter()).any(|(a,b)|a.minimized!=b.minimized);
+ let geometry=old.windows.iter().zip(live.windows.iter()).any(|(&a,&b)|!window_geometry_equal(a,b));
+ let resolution=(old.width,old.height)!=(live.width,live.height);
+ let palette=old.palette!=live.palette;
+ let pointer_style=old.large_pointer!=live.large_pointer||old.mono_pointer!=live.mono_pointer;
+ let contrast=old.contrast!=live.contrast;
+ let labels=old.large_labels!=live.large_labels;
+ let aids=old.aids!=live.aids||old.focus_outline!=live.focus_outline||old.cool_focus!=live.cool_focus;
+ match page{
+  Page::Checkpoint=>{
+   change_line(&mut rows[0],b"WINDOWS",focus||layout||visibility||geometry);
+   change_line(&mut rows[1],b"DISPLAY",resolution||palette);
+   change_line(&mut rows[2],b"VISUAL AIDS",pointer_style||contrast||labels||aids);
+   rows[3].push(b"REFERENCE FOR THIS SESSION");
+  },
+  Page::CompareWindows=>{
+   change_line(&mut rows[0],b"ACTIVE APP",focus);
+   change_line(&mut rows[1],b"LAYOUT",layout);
+   change_line(&mut rows[2],b"VISIBILITY",visibility);
+   change_line(&mut rows[3],b"POSITIONS OR SIZE",geometry);
+  },
+  Page::CompareDisplay=>{
+   rows[0].push(b"SAVED ");rows[0].pair((old.width,old.height),b" X ");
+   rows[1].push(b"LIVE  ");rows[1].pair((live.width,live.height),b" X ");
+   rows[2].push(b"SAVED ");rows[2].push(old.palette);
+   rows[3].push(b"LIVE  ");rows[3].push(live.palette);
+  },
+  Page::CompareVisual=>{
+   change_line(&mut rows[0],b"POINTER STYLE",pointer_style);
+   change_line(&mut rows[1],b"CONTRAST",contrast);
+   change_line(&mut rows[2],b"LARGE LABELS",labels);
+   change_line(&mut rows[3],b"OTHER VISUAL AIDS",aids);
+  },
+  _=>{},
  }
  rows
 }
@@ -312,6 +397,50 @@ mod tests {
   let rows=details(Page::Bounds,now,Pin::Active);
   assert_eq!(rows[1].bytes(),b"RIGHT 351  BOTTOM 290");
   assert_eq!(rows[3].bytes(),b"RIGHT 367  BOTTOM 299");
+ }
+ #[test]fn checkpoint_survives_close_but_hold_does_not_and_tracks_live_changes(){
+  let mut t=Tray::default();let mut now=snapshot();t.open();
+  assert_eq!(checkpoint_details(Page::Checkpoint,t.checkpoint,now)[0].bytes(),b"NO CHECKPOINT");
+  t.apply(Action::Open(Page::Diagnostics),now);t.apply(Action::Open(Page::Checkpoint),now);
+  t.apply(Action::Freeze,now);
+  now.pointer=(200,100);now.primary=true;
+  t.apply(Action::CaptureCheckpoint,now);
+  t.close();assert!(t.frozen.is_none());assert!(t.checkpoint.is_some());
+  t.open();now.pointer=(201,101);now.primary=false;
+  assert_eq!(checkpoint_details(Page::Checkpoint,t.checkpoint,now)[0].bytes(),b"WINDOWS  SAME");
+  now.front=2;now.windows[1].minimized=false;now.windows[0].x+=1;
+  let rows=checkpoint_details(Page::CompareWindows,t.checkpoint,now);
+  assert_eq!(rows[0].bytes(),b"ACTIVE APP  CHANGED");
+  assert_eq!(rows[1].bytes(),b"LAYOUT  SAME");
+  assert_eq!(rows[2].bytes(),b"VISIBILITY  CHANGED");
+  assert_eq!(rows[3].bytes(),b"POSITIONS OR SIZE  CHANGED");
+  now.palette=b"CRYSTAL DARK";now.contrast=true;now.large_pointer=true;
+  let rows=checkpoint_details(Page::Checkpoint,t.checkpoint,now);
+  assert_eq!(rows[0].bytes(),b"WINDOWS  CHANGED");
+  assert_eq!(rows[1].bytes(),b"DISPLAY  CHANGED");
+  assert_eq!(rows[2].bytes(),b"VISUAL AIDS  CHANGED");
+  let rows=checkpoint_details(Page::CompareDisplay,t.checkpoint,now);
+  assert_eq!(rows[2].bytes(),b"SAVED CRYSTAL LIGHT");
+  assert_eq!(rows[3].bytes(),b"LIVE  CRYSTAL DARK");
+  let rows=checkpoint_details(Page::CompareVisual,t.checkpoint,now);
+  assert_eq!(rows[0].bytes(),b"POINTER STYLE  CHANGED");
+  assert_eq!(rows[1].bytes(),b"CONTRAST  CHANGED");
+  t.apply(Action::CaptureCheckpoint,now);
+  assert_eq!(checkpoint_details(Page::Checkpoint,t.checkpoint,now)[2].bytes(),b"VISUAL AIDS  SAME");
+  t.apply(Action::ClearCheckpoint,now);assert!(t.checkpoint.is_none());
+  assert!(Tray::default().checkpoint.is_none());
+ }
+ #[test]fn checkpoint_navigation_returns_to_origin_and_preserves_pin(){
+  let mut t=Tray::default();let s=snapshot();t.open();
+  t.apply(Action::SetPin(Pin::Resolution),s);
+  t.apply(Action::Open(Page::Diagnostics),s);
+  t.apply(Action::Open(Page::Checkpoint),s);
+  t.apply(Action::Open(Page::CompareVisual),s);
+  t.apply(Action::Back,s);
+  assert!(t.focused()==Some(Action::Open(Page::CompareVisual)));
+  t.apply(Action::Back,s);
+  assert!(t.focused()==Some(Action::Open(Page::Checkpoint)));
+  assert_eq!(t.readout(s).bytes(),b"640 X 480");
  }
  #[test]fn manager_uses_existing_modal_wire_and_drops_backdrop_press(){
   use super::super::{DesktopFrame,Manager};
