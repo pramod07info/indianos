@@ -2,7 +2,7 @@
 
 Apps Search remains a two-app search by default. Open **Apps → Search** and click **Commands**, or type **commands** and press Enter. The ordinary application search stays available behind the command palette. Use **App Search** to return to that previous query.
 
-Results are actions that already exist in the running desktop, not suggestions for shell commands. **APP** results open Files or Terminal; **VIEW** results open Settings, Appearance, Accessibility, Display and Windows, or Shortcuts. There is no command execution, power, filesystem mutation, or privilege action in the list.
+Results are actions that already exist in the running desktop, not suggestions for shell commands. **APP** results open Files or Terminal; **VIEW** results open Settings, Appearance, Accessibility, Display and Windows, Shortcuts, About, Window Organizer, Desktop Status, Window Guide, Screen Check, Review Saved, or Checkpoint. There is no command execution, power, filesystem mutation, or privilege action in the list.
 
 Search is case-insensitive. Use more than one word to narrow the results, for example `view contrast`, `resolution`, or `open term`. Individual words can match titles, category labels, or aliases. Exact labels lead, followed by label prefixes, internal label matches, and aliases. Ties keep the stable menu order. Search does not write to disk or leave the authenticated desktop input route.
 
@@ -11,3 +11,38 @@ Search is case-insensitive. Use more than one word to narrow the results, for ex
 - Click a result, or press Tab or an arrow to give it focus and then Enter. Enter without a highlighted result runs only a unique match. The focused app remains underneath a Settings view; choosing Files or Terminal switches focus and closes the palette.
 
 Search for `HELP` to open the native Shortcuts topic hub in Guided Help; Back from an individual topic restores the topic's keyboard focus.
+
+
+## Direct native desktop tools
+The fourteen indexed actions include six more read-only navigation routes: search
+**arrange** for Window Organizer, **status tray** for Desktop Status, **desktop
+fit** for the existing Desktop Layout Guide, and **tones sample** for Screen
+Check. Search **saved positions** to inspect the existing Layout Review directly,
+or **checkpoint** to inspect the Desktop Checkpoint page. Opening these pages
+never creates, changes, clears or applies a reference. Back still follows the
+existing native route to Layout Memory or Status Diagnostics. Opening a tool does not yet move a window, change settings, or run a
+command. The actual native controls remain responsible for subsequent actions.
+The four result pages retain keyboard and pointer selection, scope, matching,
+sorting, and aliases. A two-digit result count fits the existing compact status
+band without truncation. No power actions or file writes are indexed.
+
+The separately size-bounded opt-in Slint About pilot keeps the original eight
+index entries; the six new routes are enabled in the native Home Canvas desktop.
+
+## Recover search rules and resume a search
+
+In the native desktop, **Undo Filter** reverses the most recent refinement
+change (scope, matching mode, order, aliases or Reset Filter). **Redo Filter**
+reinstates that change. Typing, paging, and Clear/Undo Clear never overwrite
+this independent rules recovery point. A new rule edit supersedes it. Undo and
+redo preserve the *current* command text, recompute results, and return to
+page one; neither executes a result. With no rule edit the control is disabled.
+
+**App Search** temporarily returns to the ordinary app query without throwing
+away the command query, page or filters. The **Resume** button reopens the
+same command results; editing or clearing the ordinary app query does not
+alter them. Typing **commands** and pressing Enter is the keyboard shortcut
+to resume (and clears the ordinary app query). Backing out of App Search,
+closing the launcher, selecting an app or view, or recovering from
+input loss discards the entire temporary search session. No query or rule
+history is stored on disk. The opt-in Slint pilot retains its prior controls.

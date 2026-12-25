@@ -16,3 +16,44 @@ clears its undo and redo history, but does not clear saved positions.
 This is session-only: no disk storage, window resizing, or app-session
 relaunch. Restore floating mode before arranging tiled windows. Use Tab,
 the arrows, or the pointer to navigate, Enter to activate, and A to close.
+
+
+### Review before applying a saved layout
+
+From Layout Memory, choose **Review Saved**. The review compares each window's
+actual live origin, saved origin, and the projected origin if applied now.
+The projection uses the identical work-area bounds as Apply Saved; a saved
+origin that no longer fits is visibly reported as clamped. An empty reference
+shows NONE and disables Apply. The read-only review works in tiled mode, but
+Apply remains disabled until floating mode is restored. Back restores focus
+to Review Saved, without moving anything. An explicit Apply Saved uses the
+same existing undoable positioning operation. It does not change window
+sizes, visibility, focus, settings or files. The saved positions remain
+session-only; this is not a persistent workspace restore.
+
+Layout Review is supplied by the native Home Canvas desktop; the separately
+size-bounded opt-in Slint About pilot retains its existing Layout Memory controls.
+
+### Recover a saved reference
+
+**Undo Reference** in Layout Memory reverses the most recent actual Save Positions
+or Forget Saved edit, including an initially empty reference. It is a single-use
+session recovery point independent of Undo Move and Redo Move. A repeated Save
+of identical positions does not replace the recovery point. A new actual edit
+supersedes it. Restoring a reference never moves a window; use Review Saved or
+explicit Apply Saved afterward. The recovery point works even while tiled,
+because it changes only the saved reference, not the desktop. Closing and
+reopening the Organizer preserves it in the same session; reboot does not. The
+separate size-bounded Slint pilot retains its existing controls.
+
+### Apply only one window
+
+In Layout Review, **Apply Files** and **Apply Terminal** restore just that
+window's projected saved origin. The other window remains in its exact live
+position; neither window changes its focused, minimized or visible state,
+size or content. A matching origin disables its individual Apply control.
+With no saved reference or while tiled, neither individual Apply is available.
+Each actual single-window move uses the existing position history, so Undo Move
+and Redo Move work as before; the saved reference itself is unchanged. Apply
+Saved still restores both positions. These controls are native-only while the
+separate opt-in Slint pilot remains within its existing image budget.

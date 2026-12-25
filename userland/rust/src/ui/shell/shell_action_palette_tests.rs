@@ -1,4 +1,5 @@
 use super::*;
+const ROUTE_COUNT:usize=if cfg!(feature="slint-about"){8}else{14};
 fn manager()->Manager{
  let mut bytes=[0u8;64];
  bytes[..4].copy_from_slice(b"IWM1");
@@ -29,14 +30,26 @@ fn app_search(m:&mut Manager){
 #[test]
 fn palette_ranks_exact_titles_and_combined_keywords_and_bounds_pages(){
  let mut p=ActionPalette::new();
- assert_eq!(p.count(),8);
+ assert_eq!(p.count(),ROUTE_COUNT);
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Files);
  assert!(p.item(4).is_none());
- assert_eq!(&p.page_status(),b"8 RESULTS  1/2 ");
+ assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  1/2 "}else{b"14 RESULTS 1/4 "});
  assert!(!p.move_page(false));
  assert!(p.move_page(true));
- assert_eq!(&p.page_status(),b"8 RESULTS  2/2 ");
+ assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  2/2 "}else{b"14 RESULTS 2/4 "});
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Accessibility);
+ #[cfg(not(feature="slint-about"))]
+ {
+  assert!(p.move_page(true));
+  assert_eq!(&p.page_status(),b"14 RESULTS 3/4 ");
+  assert_eq!(p.item(0).unwrap().target,CommandTarget::Organizer);
+  assert_eq!(p.item(3).unwrap().target,CommandTarget::ScreenCheck);
+  assert!(p.move_page(true));
+  assert_eq!(&p.page_status(),b"14 RESULTS 4/4 ");
+  assert_eq!(p.item(0).unwrap().target,CommandTarget::LayoutReview);
+  assert_eq!(p.item(1).unwrap().target,CommandTarget::Checkpoint);
+  assert!(p.item(2).is_none());
+ }
  assert!(!p.move_page(true));
  for &b in b"view contrast"{p.key(b);}
  assert_eq!(&p.page_status(),b"1 RESULTS  1/1 ");
@@ -58,11 +71,11 @@ fn command_palette_preserves_app_query_on_back_and_safe_clear(){
  app_search(&mut m);
  type_bytes(&mut m,b"fi");
  click(&mut m,260,360); // Command entry in the app search title.
- assert_eq!(m.command_palette().unwrap().count(),8);
+ assert_eq!(m.command_palette().unwrap().count(),ROUTE_COUNT);
  type_bytes(&mut m,b"q");
  assert_eq!(m.command_palette().unwrap().count(),0);
  click(&mut m,230,327); // Clear command filter, not the saved app query.
- assert_eq!(m.command_palette().unwrap().count(),8);
+ assert_eq!(m.command_palette().unwrap().count(),ROUTE_COUNT);
  click(&mut m,100,327); // Back to app search.
  assert!(m.command_palette().is_none());
  assert_eq!(m.app_search.as_ref().unwrap().query(),b"FI");
@@ -77,7 +90,7 @@ fn typed_mode_unique_keyboard_action_and_disabled_choices_do_not_activate_an_app
  app_search(&mut m);
  type_bytes(&mut m,b"commands");
  m.control(b"K\n").unwrap();
- assert_eq!(m.command_palette().unwrap().count(),8);
+ assert_eq!(m.command_palette().unwrap().count(),ROUTE_COUNT);
  m.control(b"K\n").unwrap(); // Ambiguous, no selection.
  assert_eq!(m.front(),1);
  assert_eq!(m.launcher_mode(),2);
@@ -125,4 +138,163 @@ fn about_search_alias_opens_the_native_panel_without_changing_active_app() {
  assert!(m.command_palette().is_none());
  assert!(m.settings==Some(SettingsPage::About));
  assert_eq!(m.front(),2);
+}
+
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn indexed_native_tools_open_without_mutating_windows_or_focus(){
+ for (query,target) in [(b"arrange".as_slice(),CommandTarget::Organizer),
+                         (b"status tray",CommandTarget::Status),
+                         (b"desktop fit",CommandTarget::WindowGuide),
+                         (b"tones sample",CommandTarget::ScreenCheck)]{
+  let mut m=manager();
+  m.control(b"K2").unwrap();
+  let before=m.frame.windows;
+  let access=m.access;
+  app_search(&mut m);
+  click(&mut m,260,360);
+  type_bytes(&mut m,query);
+  assert_eq!(m.command_palette().unwrap().single().unwrap().target,target);
+  m.control(b"K\n").unwrap();
+  assert!(m.command_palette().is_none());
+  assert_eq!(m.launcher_mode(),4);
+  assert_eq!(m.front(),2);
+  assert_eq!(m.frame.windows,before);
+  assert_eq!(m.access,access);
+  match target{
+   CommandTarget::Organizer=>assert!(m.organizer.page==Some(OrganizerPage::Home)),
+   CommandTarget::Status=>assert!(m.status_tray.is_open()),
+   CommandTarget::WindowGuide=>assert!(m.settings==Some(SettingsPage::LayoutGuide)),
+   CommandTarget::ScreenCheck=>assert!(m.settings==Some(SettingsPage::ScreenCheck(screen_check::Pattern::Tones))),
+   _=>unreachable!(),
+  }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn reference_shortcuts_open_existing_read_only_pages_and_preserve_reference_state(){
+ let mut m=manager();
+ let before=m.frame.windows;
+ app_search(&mut m);click(&mut m,260,360);
+ type_bytes(&mut m,b"saved positions");
+ assert_eq!(m.command_palette().unwrap().single().unwrap().target,CommandTarget::LayoutReview);
+ m.control(b"K\n").unwrap();
+ assert_eq!(m.organizer.page,Some(OrganizerPage::Review));
+ assert!(!m.organizer.enabled(Organize::Apply,&m.frame,false));
+ assert_eq!(m.frame.windows,before);
+ click(&mut m,70,420); // Review back lands in Memory.
+ assert_eq!(m.organizer.page,Some(OrganizerPage::Memory));
+ m.control(b"Ka").unwrap();
+ app_search(&mut m);click(&mut m,260,360);
+ type_bytes(&mut m,b"checkpoint");
+ assert_eq!(m.command_palette().unwrap().single().unwrap().target,CommandTarget::Checkpoint);
+ m.control(b"K\n").unwrap();
+ assert!(m.status_tray.is_open());
+ assert_eq!(m.frame.windows,before);
+ assert_eq!(m.front(),1);
+ m.status_tray.advance(false);
+ assert!(m.status_tray.focused()==Some(StatusAction::Back));
+ m.status_tray.advance(false);
+ assert!(m.status_tray.focused()==Some(StatusAction::CaptureCheckpoint));
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn parked_palette_preserves_page_query_and_rules_without_running_action(){
+ let mut m=manager();
+ let initial=m.frame.windows;
+ app_search(&mut m);type_bytes(&mut m,b"fi");
+ click(&mut m,260,360);
+ click(&mut m,90,177); // Scope Apps.
+ click(&mut m,90,177); // Scope Views.
+ click(&mut m,250,520); // Next page.
+ let page=m.command_palette().unwrap().page_status();
+ click(&mut m,90,327); // Park palette.
+ assert!(m.command_palette().is_none());
+ assert_eq!(m.app_search.as_ref().unwrap().query(),b"FI");
+ click(&mut m,230,400); // Clear ordinary app query.
+ type_bytes(&mut m,b"term");
+ click(&mut m,260,360); // Resume.
+ let p=m.command_palette().unwrap();
+ assert_eq!(p.page_status(),page);
+ assert_eq!(p.label(CommandRefine::Scope),b"SCOPE VIEWS");
+ type_bytes(&mut m,b"help");
+ click(&mut m,90,327);
+ assert_eq!(m.app_search.as_ref().unwrap().query(),b"TERM");
+ click(&mut m,260,360);
+ assert_eq!(m.command_palette().unwrap().query(),b"HELP");
+ assert_eq!(m.command_palette().unwrap().single().unwrap().target,CommandTarget::Shortcuts);
+ assert_eq!(m.frame.windows,initial);
+ assert_eq!(m.front(),1);
+ m.control(&[b'Q',0]).unwrap(); // Recovery drops parked and active input.
+ assert!(m.command_palette().is_none());
+ click(&mut m,260,360);
+ assert_eq!(m.command_palette().unwrap().query(),b"");
+ assert_eq!(m.command_palette().unwrap().count(),ROUTE_COUNT);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn rule_recovery_control_is_pointer_and_keyboard_accessible_and_keeps_query(){
+ let mut m=manager();
+ app_search(&mut m);click(&mut m,260,360);
+ type_bytes(&mut m,b"help");
+ click(&mut m,250,197); // Toggle aliases.
+ assert_eq!(m.command_palette().unwrap().count(),0);
+ click(&mut m,250,257); // Undo filter.
+ assert_eq!(m.command_palette().unwrap().single().unwrap().target,CommandTarget::Shortcuts);
+ assert_eq!(m.command_palette().unwrap().query(),b"HELP");
+ // Focus remains on the same enabled button; Enter redoes the rule only.
+ m.control(b"K\n").unwrap();
+ assert_eq!(m.command_palette().unwrap().count(),0);
+ assert_eq!(m.launcher_mode(),2);
+ assert_eq!(m.front(),1);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn recovery_and_resume_labels_fit_both_viewports_and_contrasts(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());
+  wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());
+  wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  app_search(&mut m);click(&mut m,260,height-240);
+  type_bytes(&mut m,b"help");
+  click(&mut m,250,height-403);
+  for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+   m.access=access;
+   for (undo,label) in [(true,b"UNDO FILTER".as_slice()),(false,b"REDO FILTER")]{
+    let top=i32::from(height)-351;let x=205;
+    for y in top..top+14{
+     let mut actual=vec![0;usize::from(width)];
+     m.render_row(y as u16,&mut actual,[0x00ff0000,0x0000ff00,0x000000ff],|_,_,_|Some(())).unwrap();
+     let mut expected=vec![0;usize::from(width)];
+     SceneRow{y,pixels:&mut expected}.text(x,top,label,ink);
+     let end=x as usize+label.len()*12;
+     assert!(actual[x as usize..end].iter().zip(expected[x as usize..end].iter()).all(|(&a,&e)|(a==ink)==(e==ink)),
+       "filter recovery glyphs differ at {width} {height} row {y} undo {undo}");
+    }
+    click(&mut m,250,height-343);
+    let x=width-30;
+    m.control(&[b'M',x as u8,(x>>8) as u8,100,0,0]).unwrap();
+   }
+  }
+  click(&mut m,90,height-273);
+  let pointer_x=width-30;
+  m.control(&[b'M',pointer_x as u8,(pointer_x>>8) as u8,100,0,0]).unwrap();
+  assert!(m.app_search.as_ref().unwrap().commands_parked);
+  let x=235;let top=i32::from(height)-245;let ink=0xffffff;
+  for y in top..top+14{
+   let mut actual=vec![0;usize::from(width)];
+   m.render_row(y as u16,&mut actual,[0x00ff0000,0x0000ff00,0x000000ff],|_,_,_|Some(())).unwrap();
+   let mut expected=vec![0;usize::from(width)];
+   SceneRow{y,pixels:&mut expected}.text(x,top,b"RESUME",ink);
+   assert!(actual[x as usize..x as usize+72].iter().zip(expected[x as usize..x as usize+72].iter()).all(|(&a,&e)|(a==ink)==(e==ink)));
+  }
+ }
 }

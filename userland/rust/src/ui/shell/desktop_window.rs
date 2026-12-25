@@ -93,10 +93,17 @@ mod session_panel;
 use self::session_panel::{Action as SessionAction,Page as SessionPage};
 
 #[derive(Clone,Copy,PartialEq,Eq, Debug)]
-enum OrganizerPage { Home, Placement, Memory, Precision, Alignment }
+enum OrganizerPage { Home, Placement, Memory,
+ #[cfg(not(feature="slint-about"))]
+ Review,
+ Precision, Alignment }
 #[derive(Clone,Copy)]
 enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swap,
  Reveal, Save, Apply, Forget, Undo, Redo, Close, Return,
+ #[cfg(not(feature="slint-about"))]
+ UndoSavedEdit,
+ #[cfg(not(feature="slint-about"))]
+ ApplyWindow(usize),
  Nudge(i16,i16), Step(u16), Align(u8), Center(bool) }
 type Positions = [(u16,u16);2];
 
@@ -111,6 +118,8 @@ struct WindowOrganizer {
  undo: Option<Positions>,
  redo: Option<Positions>,
  saved: Option<Positions>,
+ #[cfg(not(feature="slint-about"))]
+ saved_edit: Option<Option<Positions>>,
  precision_step:u16,
  message: &'static [u8],
 }
@@ -123,11 +132,36 @@ impl WindowOrganizer {
    self.undo=None;self.redo=None;self.observed=Some(now);
   }
  }
+ #[cfg(not(feature="slint-about"))]
+ fn projected_positions(frame:&DesktopFrame,positions:Positions)->Positions{
+  core::array::from_fn(|slot|{
+   let w=frame.windows[slot];let (x,y)=positions[slot];
+   (x.min(frame.width-w.width),y.clamp(48,frame.height-42-w.height))
+  })
+ }
  fn apply_positions(frame:&mut DesktopFrame,positions:Positions){
+  #[cfg(not(feature="slint-about"))]
+  {
+   let projected=Self::projected_positions(frame,positions);
+   for (w,(x,y)) in frame.windows.iter_mut().zip(projected){w.x=x;w.y=y;}
+  }
+  #[cfg(feature="slint-about")]
   for (w,(x,y)) in frame.windows.iter_mut().zip(positions){
    w.x=x.min(frame.width-w.width);
    w.y=y.clamp(48,frame.height-42-w.height);
   }
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn review_status(&self,frame:&DesktopFrame,tiled:bool)->&'static [u8]{
+  let Some(saved)=self.saved else{return b"NO SAVED POSITIONS";};
+  if tiled{return b"RESTORE FLOATING TO APPLY";}
+  let projected=Self::projected_positions(frame,saved);
+  if projected!=saved{return b"APPLY CLAMPS TO WORK AREA";}
+  if projected==Self::positions(frame){b"ALREADY MATCHED"}else{b"POSITIONS DIFFER"}
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn edit_saved(&mut self,next:Option<Positions>){
+  if self.saved!=next{self.saved_edit=Some(self.saved);self.saved=next;}
  }
  fn replace(&mut self,frame:&mut DesktopFrame,positions:Positions){
   let before=Self::positions(frame);
@@ -168,6 +202,10 @@ impl WindowOrganizer {
    Organize::Place(..)|Organize::Cascade|Organize::Swap|Organize::Save=>!tiled,
    Organize::Apply=>!tiled&&self.saved.is_some(),
    Organize::Forget=>self.saved.is_some(),
+   #[cfg(not(feature="slint-about"))]
+   Organize::UndoSavedEdit=>self.saved_edit.is_some(),
+   #[cfg(not(feature="slint-about"))]
+   Organize::ApplyWindow(slot)=>!tiled&&slot<2&&self.saved.is_some_and(|saved|Self::projected_positions(frame,saved)[slot]!=Self::positions(frame)[slot]),
    Organize::Undo=>!tiled&&self.undo.is_some()&&self.observed==Some(Self::positions(frame)),
    Organize::Redo=>!tiled&&self.redo.is_some()&&self.observed==Some(Self::positions(frame)),
   }
@@ -192,9 +230,30 @@ impl WindowOrganizer {
    },
    Swap=>self.replace(frame,[before[1],before[0]]),
    Reveal=>{for w in &mut frame.windows{w.minimized=false;}self.message=b"BOTH WINDOWS VISIBLE";},
-   Save=>{self.saved=Some(before);self.message=b"POSITIONS SAVED FOR SESSION";},
+   Save=>{
+    #[cfg(not(feature="slint-about"))]
+    self.edit_saved(Some(before));
+    #[cfg(feature="slint-about")]
+    {self.saved=Some(before);}
+    self.message=b"POSITIONS SAVED FOR SESSION";
+   },
    Apply=>{if let Some(saved)=self.saved{self.replace(frame,saved);}},
-   Forget=>{self.saved=None;self.message=b"SAVED POSITIONS CLEARED";},
+   #[cfg(not(feature="slint-about"))]
+   ApplyWindow(slot)=>{if let Some(saved)=self.saved.filter(|_|slot<2){
+    let mut next=before;next[slot]=Self::projected_positions(frame,saved)[slot];
+    self.replace(frame,next);
+   }},
+   Forget=>{
+    #[cfg(not(feature="slint-about"))]
+    self.edit_saved(None);
+    #[cfg(feature="slint-about")]
+    {self.saved=None;}
+    self.message=b"SAVED POSITIONS CLEARED";
+   },
+   #[cfg(not(feature="slint-about"))]
+   UndoSavedEdit=>{if let Some(previous)=self.saved_edit.take(){
+    self.saved=previous;self.message=b"SAVED EDIT UNDONE";
+   }},
    Undo=>{if let Some(previous)=self.undo.take(){
     Self::apply_positions(frame,previous);self.redo=Some(before);
     self.observed=Some(Self::positions(frame));self.message=b"PREVIOUS POSITIONS RESTORED";
@@ -306,13 +365,25 @@ const ORGANIZER_PLACE:[LauncherChoice;9]=[
  ((224,196,180,32),OrganizerAction(Organize::Place(1,2)),b"BOTTOM EDGE",b""),
  ((416,196,196,32),OrganizerAction(Organize::Place(2,2)),b"BOTTOM RIGHT",b""),
 ];
-const ORGANIZER_MEMORY:[LauncherChoice;6]=[
+const ORGANIZER_MEMORY:&[LauncherChoice]=&[
  ((32,270,180,32),OrganizerAction(Organize::Save),b"SAVE POSITIONS",b""),
  ((224,270,180,32),OrganizerAction(Organize::Apply),b"APPLY SAVED",b""),
  ((416,270,196,32),OrganizerAction(Organize::Forget),b"FORGET SAVED",b""),
  ((32,233,180,32),OrganizerAction(Organize::Undo),b"UNDO MOVE",b""),
  ((224,233,180,32),OrganizerAction(Organize::Redo),b"REDO MOVE",b""),
  ((416,233,196,32),OrganizerAction(Organize::Return),b"BACK",b""),
+ #[cfg(not(feature="slint-about"))]
+ ((32,196,180,32),OrganizerAction(Organize::Page(OrganizerPage::Review)),b"REVIEW SAVED",b""),
+ #[cfg(not(feature="slint-about"))]
+ ((224,196,180,32),OrganizerAction(Organize::UndoSavedEdit),b"UNDO REFERENCE",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const ORGANIZER_REVIEW:[LauncherChoice;5]=[
+ ((32,196,180,32),OrganizerAction(Organize::Return),b"BACK",b""),
+ ((224,196,180,32),OrganizerAction(Organize::Apply),b"APPLY SAVED",b""),
+ ((416,196,196,32),OrganizerAction(Organize::Close),b"CLOSE",b""),
+ ((32,86,180,32),OrganizerAction(Organize::ApplyWindow(0)),b"APPLY FILES",b""),
+ ((224,86,180,32),OrganizerAction(Organize::ApplyWindow(1)),b"APPLY TERMINAL",b""),
 ];
 const APPS_VIEW: &[LauncherChoice] = &[
  ((32, 177, 316, 32), Focus(1), b"1  FILE MANAGER", b""),
@@ -385,7 +456,7 @@ const SEARCH_VIEW: &[LauncherChoice] = &[
  ((32, 69, 316, 24), LauncherAction::Notes, b"NOTES", b""),
 ];
 
-const COMMAND_VIEW:[LauncherChoice;17]=[
+const COMMAND_VIEW:&[LauncherChoice]=&[
  ((32,286,153,26),SearchBack,b"APP SEARCH",b""),
  ((195,286,153,26),SearchClear,b"CLEAR",b""),
  ((32,222,316,28),LauncherAction::CommandSlot(0),b"",b""),
@@ -402,16 +473,33 @@ const COMMAND_VIEW:[LauncherChoice;17]=[
  ((195,390,153,18),LauncherAction::CommandRefine(CommandRefine::Reset),b"",b""),
  ((32,370,153,18),LauncherAction::CommandRefine(CommandRefine::First),b"",b""),
  ((195,370,153,18),LauncherAction::CommandRefine(CommandRefine::Last),b"",b""),
+ #[cfg(feature="slint-about")]
  ((32,350,153,16),LauncherAction::CommandRefine(CommandRefine::UndoClear),b"",b""),
+ #[cfg(not(feature="slint-about"))]
+ ((32,352,153,18),LauncherAction::CommandRefine(CommandRefine::UndoClear),b"",b""),
+ #[cfg(not(feature="slint-about"))]
+ ((195,352,153,18),LauncherAction::CommandRefine(CommandRefine::RecoverRules),b"",b""),
 ];
 
 const SEARCH_CAPACITY:usize=16;
 #[derive(Clone, Default)]
-struct AppSearch { bytes:[u8;SEARCH_CAPACITY], len:usize, commands:Option<ActionPalette> }
+struct AppSearch { bytes:[u8;SEARCH_CAPACITY], len:usize, commands:Option<ActionPalette>,
+ #[cfg(not(feature="slint-about"))] commands_parked:bool,
+}
 impl AppSearch{
+ fn active_commands(&self)->Option<&ActionPalette>{
+  #[cfg(not(feature="slint-about"))]
+  if self.commands_parked{return None;}
+  self.commands.as_ref()
+ }
+ fn active_commands_mut(&mut self)->Option<&mut ActionPalette>{
+  #[cfg(not(feature="slint-about"))]
+  if self.commands_parked{return None;}
+  self.commands.as_mut()
+ }
  fn key(&mut self,key:u8){
   if key==0{*self=Self::default();return;}
-  if let Some(palette)=&mut self.commands{palette.key(key);return;}
+  if let Some(palette)=self.active_commands_mut(){palette.key(key);return;}
   match key{
    8|127 if self.len>0=>{self.len-=1;self.bytes[self.len]=0;},
    k if self.len<SEARCH_CAPACITY && (k.is_ascii_alphanumeric()||k==b' ')=>{
@@ -677,12 +765,18 @@ impl Manager{
   self.launcher_focus=None;
  }
  fn command_palette(&self)->Option<&ActionPalette>{
-  self.app_search.as_ref().and_then(|search|search.commands.as_ref())
+  self.app_search.as_ref().and_then(AppSearch::active_commands)
  }
  fn open_command_palette(&mut self,typed_shortcut:bool){
   if let Some(search)=&mut self.app_search{
    if typed_shortcut{search.bytes.fill(0);search.len=0;}
-   search.commands=Some(ActionPalette::new());
+   #[cfg(feature="slint-about")]
+   {search.commands=Some(ActionPalette::new());}
+   #[cfg(not(feature="slint-about"))]
+   {
+    if search.commands.is_none(){search.commands=Some(ActionPalette::new());}
+    search.commands_parked=false;
+   }
    self.launcher_focus=None;
   }
  }
@@ -694,6 +788,24 @@ impl Manager{
     self.frame.front=app;
     self.set_launcher(false);
    },
+   #[cfg(not(feature="slint-about"))]
+   CommandTarget::Organizer=>self.open_organizer(false),
+   #[cfg(not(feature="slint-about"))]
+   CommandTarget::LayoutReview=>{
+    self.open_organizer(false);
+    self.organizer.page=Some(OrganizerPage::Review);
+   },
+   #[cfg(not(feature="slint-about"))]
+   CommandTarget::Checkpoint=>{
+    self.set_launcher(true);
+    self.status_tray.open();
+    self.status_action(StatusAction::Open(desktop_status_tray::Page::Checkpoint));
+   },
+   #[cfg(not(feature="slint-about"))]
+   CommandTarget::Status=>{
+    self.set_launcher(true);
+    self.status_tray.open();
+   },
    target=>{
     self.open_settings();
     self.settings=Some(match target{
@@ -702,6 +814,10 @@ impl Manager{
      // Keep the new entry connected to the native Guided Help topic hub.
      CommandTarget::Shortcuts=>SettingsPage::Shortcuts,
      CommandTarget::About=>SettingsPage::About,
+     #[cfg(not(feature="slint-about"))]
+     CommandTarget::WindowGuide=>SettingsPage::LayoutGuide,
+     #[cfg(not(feature="slint-about"))]
+     CommandTarget::ScreenCheck=>SettingsPage::ScreenCheck(screen_check::Pattern::Tones),
      _=>SettingsPage::Home,
     });
     if target==CommandTarget::Appearance{self.appearance_entry_theme=Some(self.theme);}
@@ -721,11 +837,13 @@ impl Manager{
   if let Some(page)=self.organizer.page{return match page{
    OrganizerPage::Home=>&ORGANIZER_HOME,
    OrganizerPage::Placement=>&ORGANIZER_PLACE,
-   OrganizerPage::Memory=>&ORGANIZER_MEMORY,
+   OrganizerPage::Memory=>ORGANIZER_MEMORY,
+   #[cfg(not(feature="slint-about"))]
+   OrganizerPage::Review=>&ORGANIZER_REVIEW,
    OrganizerPage::Precision=>&ORGANIZER_PRECISION,
    OrganizerPage::Alignment=>&ORGANIZER_ALIGNMENT,
   };}
-  if self.command_palette().is_some(){&COMMAND_VIEW}
+  if self.command_palette().is_some(){COMMAND_VIEW}
   else if self.app_search.is_some(){SEARCH_VIEW}
   else if let Some(studio)=self.studio{studio.choices()}
   else if self.appearance_entry_theme.is_some(){&APPEARANCE_VIEW}
@@ -784,7 +902,7 @@ impl Manager{
  }
  fn activate_only_search_match(&mut self){
   let Some(search)=&self.app_search else{return;};
-  if let Some(palette)=&search.commands{
+  if let Some(palette)=search.active_commands(){
    if let Some(command)=palette.single(){self.launch_indexed_command(command);}
    return;
   }
@@ -829,14 +947,23 @@ impl Manager{
    Reset=>self.theme=CrystalLight,
    SearchBack=>{
     if let Some(search)=&mut self.app_search{
+     #[cfg(feature="slint-about")]
      if search.commands.take().is_none(){self.app_search=None;}
+     #[cfg(not(feature="slint-about"))]
+     if search.active_commands().is_some(){search.commands_parked=true;}
+     else{self.app_search=None;}
     }
     self.launcher_focus=None;
    },
    SearchClear=>{
     if let Some(search)=&mut self.app_search{
-     if let Some(palette)=&mut search.commands{palette.key(0);}
-     else{*search=AppSearch::default();}
+     if let Some(palette)=search.active_commands_mut(){palette.key(0);}
+     else{
+      #[cfg(feature="slint-about")]
+      {*search=AppSearch::default();}
+      #[cfg(not(feature="slint-about"))]
+      {search.bytes.fill(0);search.len=0;}
+     }
     }
     self.launcher_focus=None;
    },
@@ -846,12 +973,12 @@ impl Manager{
     }
    },
    LauncherAction::CommandPage(forward)=>{
-    if let Some(palette)=self.app_search.as_mut().and_then(|s|s.commands.as_mut()){
+    if let Some(palette)=self.app_search.as_mut().and_then(AppSearch::active_commands_mut){
      if palette.move_page(forward){self.launcher_focus=None;}
     }
    },
    LauncherAction::CommandRefine(a)=>{
-    if let Some(p)=self.app_search.as_mut().and_then(|s|s.commands.as_mut()){
+    if let Some(p)=self.app_search.as_mut().and_then(AppSearch::active_commands_mut){
      p.refine(a);
      self.launcher_focus=if p.enabled(a){Some(choice)}else{None};
     }
@@ -926,6 +1053,12 @@ impl Manager{
       self.open_settings();
       self.launcher_focus=SETTINGS_HOME.iter().position(|&(_,a,_,_)|matches!(a,OpenOrganizer));
      }else{
+      #[cfg(not(feature="slint-about"))]
+      if self.organizer.page==Some(OrganizerPage::Review){
+       self.organizer.page=Some(OrganizerPage::Memory);self.organizer.message=b"";
+       self.launcher_focus=ORGANIZER_MEMORY.iter().position(|&(_,a,_,_)|matches!(a,OrganizerAction(Organize::Page(OrganizerPage::Review))));
+       return;
+      }
       let previous=self.organizer.page;
       self.organizer.page=Some(OrganizerPage::Home);self.organizer.message=b"";
       self.launcher_focus=ORGANIZER_HOME.iter().position(|&(_,a,_,_)|match a{
@@ -1489,6 +1622,8 @@ impl Manager{
      OrganizerPage::Home=>b"WINDOW ORGANIZER",
      OrganizerPage::Placement=>b"PLACE WINDOW",
      OrganizerPage::Memory=>b"LAYOUT MEMORY",
+     #[cfg(not(feature="slint-about"))]
+     OrganizerPage::Review=>b"LAYOUT REVIEW",
      OrganizerPage::Precision=>b"PRECISION MOVE",
      OrganizerPage::Alignment=>b"PEER ALIGNMENT",
     }}else if self.appearance_entry_theme.is_some(){b"APPEARANCE"}else{match self.settings{
@@ -1552,6 +1687,8 @@ impl Manager{
     }
    }else if let Some(page)=self.organizer.page{
     if page==OrganizerPage::Memory{r.text(442,h-bottom+18,b"SESSION ONLY",ink);}
+    #[cfg(not(feature="slint-about"))]
+    if page==OrganizerPage::Review{r.text(442,h-bottom+18,b"SESSION ONLY",ink);}
     for (slot,x) in [(0,42),(1,312)]{
      let name:&[u8]=if slot==0{b"FILES"}else{b"TERMINAL"};
      let w=self.frame.windows[slot];
@@ -1565,6 +1702,24 @@ impl Manager{
     r.text(270,h-127,status,ink);
     let saved:&[u8]=if self.organizer.saved.is_some(){b"SAVED POSITIONS AVAILABLE"}else{b"NO SAVED POSITIONS"};
     if page==OrganizerPage::Memory{r.text(42,h-104,saved,ink);}
+    #[cfg(not(feature="slint-about"))]
+    if page==OrganizerPage::Review{
+     for (x,label) in [(42,b"WINDOW".as_slice()),(174,b"LIVE X Y"),(323,b"SAVED X Y"),(472,b"APPLY X Y")]{
+      r.text(x,h-269,label,ink);
+     }
+     let live=WindowOrganizer::positions(&self.frame);
+     let saved=self.organizer.saved;
+     let projected=saved.map(|p|WindowOrganizer::projected_positions(&self.frame,p));
+     for (slot,name) in [(0,b"FILES".as_slice()),(1,b"TERMINAL".as_slice())]{
+      let y=h-246+slot as i32*23;
+      r.text(42,y,name,ink);
+      for (x,positions) in [(174,Some(live)),(323,saved),(472,projected)]{
+       if let Some(p)=positions{let (label,n)=resolution_label(p[slot].0,p[slot].1);r.text(x,y,&label[..n],ink);}
+       else{r.text(x,y,b"NONE",ink);}
+      }
+     }
+     r.text(42,h-104,self.organizer.review_status(&self.frame,self.floating.is_some()),ink);
+    }
     if matches!(page,OrganizerPage::Precision|OrganizerPage::Alignment){
      let w=self.frame.windows[self.organizer.target];
      let (pos,n)=resolution_label(w.x,w.y);
@@ -1583,7 +1738,7 @@ impl Manager{
     r.text(sx+9,h-offset+7,b"S SEARCH",white);
    }
    if let Some(search)=&self.app_search{
-    if let Some(palette)=&search.commands{
+    if let Some(palette)=search.active_commands(){
      r.fill(32,h-255,316,27,title);
      let query=palette.query();
      r.text(42,h-249,if query.is_empty(){b"TYPE COMMAND OR KEYWORD"}else{query},ink);
@@ -1595,7 +1750,10 @@ impl Manager{
     }else{
      let (cx,offset,cw,ch)=COMMAND_ENTRY;
      r.fill(cx,h-offset,cw,ch,button);
+     #[cfg(feature="slint-about")]
      r.text(cx+9,h-offset+7,b"COMMANDS",white);
+     #[cfg(not(feature="slint-about"))]
+     r.text(cx+9,h-offset+7,if search.commands_parked{b"RESUME"}else{b"COMMANDS"},white);
      r.fill(32,h-177,316,32,title);
      r.text(42,h-168,if search.len==0{b"TYPE TO FILTER"}else{search.query()},ink);
      if search.query()==b"COMMANDS"{r.text(42,h-132,b"ENTER TO OPEN",ink);}
@@ -1775,6 +1933,13 @@ impl Manager{
       &&!matches!(self.settings,Some(SettingsPage::Guide(help::Page::Course)
          |SettingsPage::About|SettingsPage::AboutScope|SettingsPage::AboutSupport)){
     // About pages use this band for their keyboard-focusable Back row.
+    #[cfg(not(feature="slint-about"))]
+    if self.organizer.page==Some(OrganizerPage::Review){
+     // Two selective Apply controls occupy the former footer band.
+     r.text(426,h-77,b"TAB ENTER",ink);
+     r.text(426,h-62,b"A CLOSE",ink);
+    }else{r.text(42,h-65,hint,ink);}
+    #[cfg(feature="slint-about")]
     r.text(42,h-65,hint,ink);
    }
   }
