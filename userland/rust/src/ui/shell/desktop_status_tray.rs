@@ -7,13 +7,21 @@ pub(super) struct Snapshot {
  pub tiled:bool,pub pointer:(u16,u16),pub primary:bool,
  pub large_pointer:bool,pub mono_pointer:bool,pub contrast:bool,pub palette:&'static [u8],
  pub aids:u16,pub large_labels:bool,pub focus_outline:bool,pub cool_focus:bool,
+ #[cfg(not(feature="slint-about"))] pub access_flags:(u8,u16,u16),
 }
 #[derive(Clone,Copy,PartialEq,Eq,Default)]
 pub(super) enum Pin{#[default] Active,Layout,Pointer,WorkArea,Visible,Palette,Resolution}
 #[derive(Clone,Copy,PartialEq,Eq)]
-pub(super) enum Page{Overview,Windows,Display,Input,Pins,Diagnostics,Geometry,Visual,Bounds,Checkpoint,CompareWindows,CompareDisplay,CompareVisual}
+pub(super) enum Page{Overview,Windows,Display,Input,Pins,Diagnostics,Geometry,Visual,Bounds,Checkpoint,CompareWindows,CompareDisplay,CompareVisual,
+ #[cfg(not(feature="slint-about"))] CompareFocus,
+ #[cfg(not(feature="slint-about"))] CompareFiles,
+ #[cfg(not(feature="slint-about"))] CompareTerminal,
+ #[cfg(not(feature="slint-about"))] ComparePointer,
+ #[cfg(not(feature="slint-about"))] CompareAids,
+ #[cfg(not(feature="slint-about"))] CompareAidGroup(u8),
+}
 #[derive(Clone,Copy,PartialEq,Eq)]
-pub(super) enum Action{Open(Page),Back,Freeze,Resume,SetPin(Pin),ResetPin,CaptureCheckpoint,ClearCheckpoint,Close}
+pub(super) enum Action{Open(Page),Back,Freeze,Resume,SetPin(Pin),ResetPin,CaptureCheckpoint,ClearCheckpoint,#[cfg(not(feature="slint-about"))] UndoCheckpoint,Close}
 #[derive(Clone,Copy)]
 struct Button{label:&'static [u8],action:Action}
 const HOME:[Button;7]=[
@@ -56,9 +64,37 @@ const CHECKPOINT:[Button;6]=[
  Button{label:b"COMPARE VISUAL",action:Action::Open(Page::CompareVisual)},
  Button{label:b"CLEAR CHECKPT",action:Action::ClearCheckpoint},
 ];
+#[cfg(not(feature="slint-about"))]
+const CHECKPOINT_NATIVE:[Button;7]=[
+ CHECKPOINT[0],CHECKPOINT[1],CHECKPOINT[2],CHECKPOINT[3],CHECKPOINT[4],CHECKPOINT[5],
+ Button{label:b"UNDO REFERENCE",action:Action::UndoCheckpoint},
+];
 const COMPARE:[Button;2]=[
  Button{label:b"BACK",action:Action::Back},
  Button{label:b"CLOSE",action:Action::Close},
+];
+#[cfg(not(feature="slint-about"))]
+const WINDOW_COMPARE:[Button;5]=[
+ COMPARE[0],COMPARE[1],
+ Button{label:b"FILES VALUES",action:Action::Open(Page::CompareFiles)},
+ Button{label:b"TERM VALUES",action:Action::Open(Page::CompareTerminal)},
+ Button{label:b"FOCUS LAYOUT",action:Action::Open(Page::CompareFocus)},
+];
+#[cfg(not(feature="slint-about"))]
+const AID_GROUPS:[Button;8]=[
+ COMPARE[0],COMPARE[1],
+ Button{label:b"POINTER MARKS",action:Action::Open(Page::CompareAidGroup(0))},
+ Button{label:b"POINTER FOCUS",action:Action::Open(Page::CompareAidGroup(1))},
+ Button{label:b"FOCUS LABELS",action:Action::Open(Page::CompareAidGroup(2))},
+ Button{label:b"DESKTOP AIDS",action:Action::Open(Page::CompareAidGroup(3))},
+ Button{label:b"MENU TITLE AIDS",action:Action::Open(Page::CompareAidGroup(4))},
+ Button{label:b"WINDOW AIDS",action:Action::Open(Page::CompareAidGroup(5))},
+];
+#[cfg(not(feature="slint-about"))]
+const VISUAL_COMPARE:[Button;4]=[
+ COMPARE[0],COMPARE[1],
+ Button{label:b"POINTER VALUES",action:Action::Open(Page::ComparePointer)},
+ Button{label:b"AID VALUES",action:Action::Open(Page::CompareAids)},
 ];
 
 #[derive(Clone,Default)]
@@ -67,6 +103,7 @@ pub(super) struct Tray {
  focus:Option<usize>,
  frozen:Option<Snapshot>,
  checkpoint:Option<Snapshot>,
+ #[cfg(not(feature="slint-about"))] checkpoint_undo:Option<Option<Snapshot>>,
  pin:Pin,
 }
 const WIDTH:i32=420;
@@ -87,7 +124,14 @@ impl Tray{
   (left..left+WIDTH).contains(&i32::from(x))&&(TOP..TOP+HEIGHT).contains(&i32::from(y))
  }
  fn controls(&self)->&'static [Button]{
-  match self.page{Some(Page::Overview)=>&HOME,Some(Page::Pins)=>&PINS,Some(Page::Diagnostics)=>&DIAGNOSTICS,Some(Page::Checkpoint)=>&CHECKPOINT,Some(Page::CompareWindows|Page::CompareDisplay|Page::CompareVisual)=>&COMPARE,Some(_)=>&DETAIL,None=>&[]}
+  match self.page{Some(Page::Overview)=>&HOME,Some(Page::Pins)=>&PINS,Some(Page::Diagnostics)=>&DIAGNOSTICS,#[cfg(feature="slint-about")] Some(Page::Checkpoint)=>&CHECKPOINT,
+   #[cfg(not(feature="slint-about"))] Some(Page::Checkpoint)=>&CHECKPOINT_NATIVE,
+   #[cfg(not(feature="slint-about"))] Some(Page::CompareAids)=>&AID_GROUPS,#[cfg(not(feature="slint-about"))] Some(Page::CompareWindows)=>&WINDOW_COMPARE,
+   #[cfg(not(feature="slint-about"))] Some(Page::CompareVisual)=>&VISUAL_COMPARE,
+   #[cfg(feature="slint-about")] Some(Page::CompareWindows|Page::CompareVisual)=>&COMPARE,
+   Some(Page::CompareDisplay)=>&COMPARE,
+   #[cfg(not(feature="slint-about"))] Some(Page::CompareFocus|Page::CompareFiles|Page::CompareTerminal|Page::ComparePointer|Page::CompareAidGroup(_))=>&COMPARE,
+   Some(_)=>&DETAIL,None=>&[]}
  }
  fn button_action(&self,button:Button)->Action{
   if button.action==Action::Freeze&&self.frozen.is_some(){Action::Resume}else{button.action}
@@ -119,6 +163,11 @@ impl Tray{
     self.page=Some(match prior{
      Some(Page::Geometry|Page::Visual|Page::Bounds|Page::Checkpoint)=>Page::Diagnostics,
      Some(Page::CompareWindows|Page::CompareDisplay|Page::CompareVisual)=>Page::Checkpoint,
+     #[cfg(not(feature="slint-about"))]
+     Some(Page::CompareFocus|Page::CompareFiles|Page::CompareTerminal)=>Page::CompareWindows,
+     #[cfg(not(feature="slint-about"))]
+     Some(Page::ComparePointer|Page::CompareAids)=>Page::CompareVisual,
+     #[cfg(not(feature="slint-about"))] Some(Page::CompareAidGroup(_))=>Page::CompareAids,
      _=>Page::Overview,
     });
     self.focus=self.controls().iter().position(|b|match b.action{Action::Open(page)=>prior==Some(page),_=>false});
@@ -127,8 +176,22 @@ impl Tray{
    Action::Resume=>{self.frozen=None;},
    Action::SetPin(pin)=>self.pin=pin,
    Action::ResetPin=>self.pin=Pin::Active,
-   Action::CaptureCheckpoint=>self.checkpoint=Some(live),
-   Action::ClearCheckpoint=>self.checkpoint=None,
+   Action::CaptureCheckpoint=>{
+    #[cfg(not(feature="slint-about"))] {
+     if self.checkpoint.is_some_and(|prior|same_reference(prior,live)){return;}
+     self.checkpoint_undo=Some(self.checkpoint);
+    }
+    self.checkpoint=Some(live);
+   },
+   Action::ClearCheckpoint=>{
+    #[cfg(not(feature="slint-about"))] {
+     if self.checkpoint.is_none(){return;}
+     self.checkpoint_undo=Some(self.checkpoint);
+    }
+    self.checkpoint=None;
+   },
+   #[cfg(not(feature="slint-about"))]
+   Action::UndoCheckpoint=>{if let Some(prior)=self.checkpoint_undo.take(){self.checkpoint=prior;}},
    Action::Close=>self.close(),
   }
  }
@@ -160,9 +223,17 @@ impl Tray{
    Page::Visual=>b"VISUAL AIDS",Page::Bounds=>b"WINDOW EDGES",
    Page::Checkpoint=>b"DESKTOP CHECKPOINT",Page::CompareWindows=>b"COMPARE WINDOWS",
    Page::CompareDisplay=>b"COMPARE DISPLAY",Page::CompareVisual=>b"COMPARE VISUAL",
+   #[cfg(not(feature="slint-about"))] Page::CompareFocus=>b"FOCUS AND LAYOUT",
+   #[cfg(not(feature="slint-about"))] Page::CompareFiles=>b"FILES VALUES",
+   #[cfg(not(feature="slint-about"))] Page::CompareTerminal=>b"TERMINAL VALUES",
+   #[cfg(not(feature="slint-about"))] Page::ComparePointer=>b"POINTER VALUES",
+   #[cfg(not(feature="slint-about"))] Page::CompareAids=>b"VISUAL AID VALUES",
+   #[cfg(not(feature="slint-about"))] Page::CompareAidGroup(group)=>super::desktop_accessibility_extra::checkpoint_group(group).0,
   };
   row.text(left+16,TOP+18,title,ink);
   let comparison=matches!(page,Page::Checkpoint|Page::CompareWindows|Page::CompareDisplay|Page::CompareVisual);
+  #[cfg(not(feature="slint-about"))]
+  let comparison=comparison||matches!(page,Page::CompareFocus|Page::CompareFiles|Page::CompareTerminal|Page::ComparePointer|Page::CompareAids|Page::CompareAidGroup(_));
   row.text(left+326,TOP+18,if !comparison&&self.frozen.is_some(){b"HELD"}else{b"LIVE"},ink);
   let lines=if comparison{checkpoint_details(page,self.checkpoint,live)}else{details(page,shown,self.pin)};
   for (i,l) in lines.iter().enumerate(){
@@ -175,6 +246,7 @@ impl Tray{
    let label:&[u8]=match self.button_action(b){
     Action::Resume=>b"RESUME LIVE",
     Action::CaptureCheckpoint if self.checkpoint.is_some()=>b"REPLACE CHECKPT",
+    #[cfg(not(feature="slint-about"))] Action::UndoCheckpoint if self.checkpoint_undo.is_none()=>b"NO UNDO",
     _=>b.label,
    };
    row.text(left+bx+8,by+8,label,if active{white}else{ink});
@@ -268,6 +340,8 @@ fn details(page:Page,s:Snapshot,pin:Pin)->[Line;4]{
    rows[3].push(b"FOCUS COLOR  ");rows[3].push(if s.cool_focus{b"COOL"}else{b"DEFAULT"});
   },
   Page::Checkpoint|Page::CompareWindows|Page::CompareDisplay|Page::CompareVisual=>{},
+  #[cfg(not(feature="slint-about"))]
+  Page::CompareFocus|Page::CompareFiles|Page::CompareTerminal|Page::ComparePointer|Page::CompareAids|Page::CompareAidGroup(_)=>{},
   Page::Bounds=>{
    for (slot,name) in [(0,b"FILES".as_slice()),(1,b"TERMINAL".as_slice())]{
     let w=s.windows[slot];let first=&mut rows[2*slot];
@@ -284,6 +358,14 @@ fn details(page:Page,s:Snapshot,pin:Pin)->[Line;4]{
 // view. Pointer motion/button state is deliberately excluded from comparisons.
 fn window_geometry_equal(a:WindowFrame,b:WindowFrame)->bool{
  a.x==b.x&&a.y==b.y&&a.width==b.width&&a.height==b.height
+}
+#[cfg(not(feature="slint-about"))]
+fn same_reference(a:Snapshot,b:Snapshot)->bool{
+ a.width==b.width&&a.height==b.height&&a.front==b.front&&a.tiled==b.tiled&&a.palette==b.palette
+  &&a.windows.iter().zip(b.windows.iter()).all(|(&x,&y)|window_geometry_equal(x,y)&&x.minimized==y.minimized)
+  &&a.large_pointer==b.large_pointer&&a.mono_pointer==b.mono_pointer&&a.contrast==b.contrast
+  &&a.access_flags==b.access_flags&&a.aids==b.aids&&a.large_labels==b.large_labels
+  &&a.focus_outline==b.focus_outline&&a.cool_focus==b.cool_focus
 }
 fn change_line(row:&mut Line,label:&[u8],changed:bool){
  row.push(label);
@@ -307,6 +389,8 @@ fn checkpoint_details(page:Page,reference:Option<Snapshot>,live:Snapshot)->[Line
  let contrast=old.contrast!=live.contrast;
  let labels=old.large_labels!=live.large_labels;
  let aids=old.aids!=live.aids||old.focus_outline!=live.focus_outline||old.cool_focus!=live.cool_focus;
+ #[cfg(not(feature="slint-about"))]
+ let aids=aids||old.access_flags!=live.access_flags;
  match page{
   Page::Checkpoint=>{
    change_line(&mut rows[0],b"WINDOWS",focus||layout||visibility||geometry);
@@ -332,6 +416,51 @@ fn checkpoint_details(page:Page,reference:Option<Snapshot>,live:Snapshot)->[Line
    change_line(&mut rows[2],b"LARGE LABELS",labels);
    change_line(&mut rows[3],b"OTHER VISUAL AIDS",aids);
   },
+  #[cfg(not(feature="slint-about"))]
+  Page::CompareFocus=>{
+   for (i,s,prefix) in [(0,old,b"SAVED ".as_slice()),(1,live,b"LIVE  ".as_slice())]{
+    rows[i].push(prefix);rows[i].push(if s.front==1{b"FILES"}else{b"TERMINAL"});
+    rows[i].push(if s.tiled{b" TILED"}else{b" FLOATING"});
+    rows[i+2].push(prefix);rows[i+2].number(s.visible());rows[i+2].push(b" VISIBLE");
+   }
+  },
+  #[cfg(not(feature="slint-about"))]
+  Page::CompareFiles|Page::CompareTerminal=>{
+   let slot=usize::from(page==Page::CompareTerminal);
+   for (i,s,prefix) in [(0,old,b"SAVED ".as_slice()),(2,live,b"LIVE  ".as_slice())]{
+    rows[i].push(prefix);rows[i].push(s.state(slot));
+    let w=s.windows[slot];
+    let line=&mut rows[i+1];line.push(b"XY ");line.pair((w.x,w.y),b" ");
+    line.push(b" SIZE ");line.pair((w.width,w.height),b"X");
+   }
+  },
+  #[cfg(not(feature="slint-about"))]
+  Page::ComparePointer=>{
+   for (i,s,prefix) in [(0,old,b"SAVED ".as_slice()),(1,live,b"LIVE  ".as_slice())]{
+    rows[i].push(prefix);rows[i].push(if s.large_pointer{b"LARGE"}else{b"STANDARD"});
+    rows[i].push(if s.mono_pointer{b" MONO"}else{b" COLOR"});
+    rows[i+2].push(prefix);rows[i+2].push(if s.contrast{b"HIGH CONTRAST"}else{b"THEME CONTRAST"});
+   }
+  },
+  #[cfg(not(feature="slint-about"))]
+  Page::CompareAids=>{
+   for (i,s,prefix) in [(0,old,b"SAVED ".as_slice()),(1,live,b"LIVE  ".as_slice())]{
+    rows[i].push(prefix);rows[i].push(b"AIDS ");rows[i].number(s.aids);
+    rows[i].push(b" READING ");rows[i].number(s.access_flags.2.count_ones() as u16);
+    rows[i+2].push(prefix);rows[i+2].push(if s.large_labels{b"LABEL ON"}else{b"LABEL OFF"});
+    rows[i+2].push(if s.focus_outline{b" EDGE ON"}else{b" EDGE OFF"});
+    rows[i+2].push(if s.cool_focus{b" COOL"}else{b" DEFAULT"});
+   }
+  },
+  #[cfg(not(feature="slint-about"))]
+  Page::CompareAidGroup(group)=>{
+   let (_,fields)=super::desktop_accessibility_extra::checkpoint_group(group);
+   for (row,&(label,reading,mask)) in rows.iter_mut().zip(fields.iter()){
+    let (saved,current)=if reading{(old.access_flags.2,live.access_flags.2)}else{(old.access_flags.1,live.access_flags.1)};
+    row.push(label);row.push(if saved&mask!=0{b" ON"}else{b" OFF"});
+    row.push(if current&mask!=0{b" TO ON"}else{b" TO OFF"});
+   }
+  },
   _=>{},
  }
  rows
@@ -343,7 +472,8 @@ mod tests {
  fn snapshot()->Snapshot{
   Snapshot{width:640,height:480,front:1,tiled:false,pointer:(11,99),primary:false,
    large_pointer:false,mono_pointer:false,contrast:false,palette:b"CRYSTAL LIGHT",
-   aids:0,large_labels:false,focus_outline:false,cool_focus:false,windows:[
+   aids:0,large_labels:false,focus_outline:false,cool_focus:false,
+   #[cfg(not(feature="slint-about"))] access_flags:(0,0,0),windows:[
     WindowFrame{x:12,y:61,width:340,height:230,minimized:false},
     WindowFrame{x:28,y:70,width:340,height:230,minimized:true},
    ]}
@@ -430,6 +560,134 @@ mod tests {
   t.apply(Action::ClearCheckpoint,now);assert!(t.checkpoint.is_none());
   assert!(Tray::default().checkpoint.is_none());
  }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn checkpoint_values_are_exact_and_never_apply_reference(){
+  let old=snapshot();let mut live=old;
+  live.front=2;live.tiled=true;live.windows[1].minimized=false;
+  live.windows[0].x=0;live.windows[0].y=48;live.windows[0].width=320;
+  let rows=checkpoint_details(Page::CompareFiles,Some(old),live);
+  assert_eq!(rows[0].bytes(),b"SAVED ACTIVE");
+  assert_eq!(rows[1].bytes(),b"XY 12 61 SIZE 340X230");
+  assert_eq!(rows[2].bytes(),b"LIVE  VISIBLE");
+  assert_eq!(rows[3].bytes(),b"XY 0 48 SIZE 320X230");
+  let rows=checkpoint_details(Page::CompareTerminal,Some(old),live);
+  assert_eq!(rows[0].bytes(),b"SAVED MINIMIZED");
+  assert_eq!(rows[2].bytes(),b"LIVE  ACTIVE");
+  let rows=checkpoint_details(Page::CompareFocus,Some(old),live);
+  assert_eq!(rows[0].bytes(),b"SAVED FILES FLOATING");
+  assert_eq!(rows[1].bytes(),b"LIVE  TERMINAL TILED");
+  assert_eq!(rows[2].bytes(),b"SAVED 1 VISIBLE");
+  assert_eq!(rows[3].bytes(),b"LIVE  2 VISIBLE");
+  live.large_pointer=true;live.mono_pointer=true;live.contrast=true;
+  live.large_labels=true;live.focus_outline=true;live.cool_focus=true;
+  live.aids=3;live.access_flags=(7,7,3);
+  let rows=checkpoint_details(Page::ComparePointer,Some(old),live);
+  assert_eq!(rows[0].bytes(),b"SAVED STANDARD COLOR");
+  assert_eq!(rows[1].bytes(),b"LIVE  LARGE MONO");
+  assert_eq!(rows[2].bytes(),b"SAVED THEME CONTRAST");
+  assert_eq!(rows[3].bytes(),b"LIVE  HIGH CONTRAST");
+  let rows=checkpoint_details(Page::CompareAids,Some(old),live);
+  assert_eq!(rows[0].bytes(),b"SAVED AIDS 0 READING 0");
+  assert_eq!(rows[1].bytes(),b"LIVE  AIDS 3 READING 2");
+  assert_eq!(rows[2].bytes(),b"SAVED LABEL OFF EDGE OFF DEFAULT");
+  assert_eq!(rows[3].bytes(),b"LIVE  LABEL ON EDGE ON COOL");
+  let mut tray=Tray::default();tray.open();tray.apply(Action::CaptureCheckpoint,old);
+  tray.apply(Action::Freeze,old);
+  for (page,parent) in [(Page::CompareFiles,Page::CompareWindows),
+   (Page::CompareTerminal,Page::CompareWindows),(Page::CompareFocus,Page::CompareWindows),
+   (Page::ComparePointer,Page::CompareVisual),(Page::CompareAids,Page::CompareVisual)]{
+   assert_eq!(checkpoint_details(page,None,live)[0].bytes(),b"NO CHECKPOINT");
+   tray.apply(Action::Open(page),live);
+   tray.apply(Action::Back,live);
+   assert!(tray.page==Some(parent));
+   assert!(tray.focused()==Some(Action::Open(page)));
+   assert_eq!(tray.checkpoint.unwrap().front,old.front);
+   assert_eq!(tray.frozen.unwrap().front,old.front);
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn equal_aid_counts_cannot_hide_changed_flags_or_reading_preferences(){
+  let mut old=snapshot();old.aids=1;old.access_flags=(0,1,1);
+  let mut live=old;live.access_flags=(0,2,2);
+  assert_eq!(old.aids,live.aids);
+  assert_eq!(checkpoint_details(Page::Checkpoint,Some(old),live)[2].bytes(),b"VISUAL AIDS  CHANGED");
+  assert_eq!(checkpoint_details(Page::CompareVisual,Some(old),live)[3].bytes(),b"OTHER VISUAL AIDS  CHANGED");
+  live.access_flags=old.access_flags;
+  live.pointer=(2,3);live.primary=true;
+  assert_eq!(checkpoint_details(Page::Checkpoint,Some(old),live)[2].bytes(),b"VISUAL AIDS  SAME");
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn detail_pages_render_exact_values_in_both_viewports_and_contrasts(){
+  for width in [640u16,1280]{
+   let mut live=snapshot();live.width=width;live.height=if width==640{480}else{800};
+   live.front=2;live.windows[1].minimized=false;live.access_flags=(1,3,3);
+   let mut t=Tray::default();t.open();t.apply(Action::CaptureCheckpoint,snapshot());
+   t.apply(Action::Freeze,snapshot()); // Details still compare actual live state.
+   for page in [Page::CompareFiles,Page::CompareTerminal,Page::CompareFocus,Page::ComparePointer,Page::CompareAids,Page::CompareAidGroup(0),Page::CompareAidGroup(1),Page::CompareAidGroup(2),Page::CompareAidGroup(3),Page::CompareAidGroup(4),Page::CompareAidGroup(5)]{
+    t.apply(Action::Open(page),live);
+    let rows=checkpoint_details(page,t.checkpoint,live);
+    for ink in [0x263550,0xffffff]{
+     let colors=[0xdee5fa,0x95a3bc,0xdde4f7,ink,0x523e9d,0xffffff,0xf79f3c,0x10131c];
+     let x=Tray::left(width)+16;
+     for (i,label) in rows.iter().enumerate(){
+      let top=TOP+55+i as i32*23;
+      assert!(x+label.bytes().len() as i32*12<=Tray::left(width)+WIDTH-1);
+      for y in top..top+14{
+       let mut actual=vec![0;usize::from(width)];
+       t.render(&mut SceneRow{y,pixels:&mut actual},live,colors);
+       let mut expected=vec![0;usize::from(width)];
+       SceneRow{y,pixels:&mut expected}.text(x,top,label.bytes(),ink);
+       let end=x as usize+label.bytes().len()*12;
+       assert!(actual[x as usize..end].iter().zip(expected[x as usize..end].iter()).all(|(&a,&e)|(a==ink)==(e==ink)));
+      }
+     }
+    }
+   }
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn named_aid_groups_cover_every_actual_flag_and_return_to_origin(){
+  let mut old=snapshot();old.access_flags=(0,1,1);
+  let mut live=old;live.access_flags=(0,2,2);
+  let mut seen=(0u16,0u16);
+  let mut t=Tray::default();t.open();t.apply(Action::CaptureCheckpoint,old);
+  for group in 0..6{
+   let page=Page::CompareAidGroup(group);
+   let (_,fields)=super::super::desktop_accessibility_extra::checkpoint_group(group);
+   for &(_,reading,mask) in fields{
+    let prior=if reading{&mut seen.1}else{&mut seen.0};
+    assert_eq!(*prior&mask,0);*prior|=mask;
+   }
+   t.apply(Action::Open(Page::CompareAids),live);t.apply(Action::Open(page),live);
+   t.apply(Action::Back,live);assert!(t.focused()==Some(Action::Open(page)));
+   assert_eq!(checkpoint_details(page,None,live)[0].bytes(),b"NO CHECKPOINT");
+  }
+  assert_eq!(seen,(0xfff,0x3ff));
+  let rows=checkpoint_details(Page::CompareAidGroup(0),Some(old),live);
+  assert_eq!(rows[0].bytes(),b"LOCATOR ON TO OFF");
+  assert_eq!(rows[1].bytes(),b"AXIS GUIDES OFF TO ON");
+  assert_eq!(rows[2].bytes(),b"ARROW OFF TO OFF");
+  let rows=checkpoint_details(Page::CompareAidGroup(3),Some(old),live);
+  assert_eq!(rows[0].bytes(),b"DIM WALLPAPER ON TO OFF");
+  assert_eq!(rows[1].bytes(),b"TOP BAR CONTRAST OFF TO ON");
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn checkpoint_reference_undo_is_single_use_and_never_changes_live(){
+  let old=snapshot();let mut live=old;live.front=2;
+  let mut t=Tray::default();t.open();t.apply(Action::CaptureCheckpoint,old);
+  t.apply(Action::UndoCheckpoint,live);assert!(t.checkpoint.is_none());
+  t.apply(Action::CaptureCheckpoint,old);t.apply(Action::CaptureCheckpoint,live);
+  t.apply(Action::Freeze,old);t.close();t.open();
+  let mut motion=live;motion.pointer=(400,100);motion.primary=true;
+  t.apply(Action::CaptureCheckpoint,motion); // no meaningful reference change
+  t.apply(Action::UndoCheckpoint,motion);assert_eq!(t.checkpoint.unwrap().front,1);
+  assert!(t.checkpoint_undo.is_none());t.apply(Action::UndoCheckpoint,motion);
+  assert_eq!(t.checkpoint.unwrap().front,1);
+  t.apply(Action::ClearCheckpoint,live);t.apply(Action::ClearCheckpoint,live);
+  assert!(t.checkpoint.is_none());t.apply(Action::UndoCheckpoint,live);
+  assert_eq!(t.checkpoint.unwrap().front,1);
+  assert_eq!(checkpoint_details(Page::Checkpoint,t.checkpoint,live)[0].bytes(),b"WINDOWS  CHANGED");
+ }
  #[test]fn checkpoint_navigation_returns_to_origin_and_preserves_pin(){
   let mut t=Tray::default();let s=snapshot();t.open();
   t.apply(Action::SetPin(Pin::Resolution),s);
@@ -441,6 +699,29 @@ mod tests {
   t.apply(Action::Back,s);
   assert!(t.focused()==Some(Action::Open(Page::Checkpoint)));
   assert_eq!(t.readout(s).bytes(),b"640 X 480");
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn manager_snapshots_actual_aid_identity_and_reading_flags(){
+  use super::super::{DesktopFrame,Manager};
+  let s=snapshot();
+  let wire=DesktopFrame{width:s.width,height:s.height,front:s.front,launcher:false,
+   windows:s.windows,pointer_x:10,pointer_y:20}.wire();
+  let mut m=Manager::new(&wire).unwrap();
+  let mut focus=None;
+  m.access_tools.apply(139,&mut focus); // Locator aid
+  m.access_tools.apply(160,&mut focus); // Backdrop reading aid
+  let old=m.status_snapshot();
+  m.status_tray.apply(Action::CaptureCheckpoint,old);
+  m.access_tools.apply(139,&mut focus);
+  m.access_tools.apply(140,&mut focus); // Swap Locator for Axis Guides.
+  m.access_tools.apply(160,&mut focus);
+  m.access_tools.apply(161,&mut focus); // Swap Backdrop for Top Bar.
+  let live=m.status_snapshot();
+  assert_eq!(old.aids,live.aids);
+  assert_eq!(old.access_flags.2.count_ones(),live.access_flags.2.count_ones());
+  assert_ne!(old.access_flags,live.access_flags);
+  assert_eq!(checkpoint_details(Page::Checkpoint,m.status_tray.checkpoint,live)[2].bytes(),b"VISUAL AIDS  CHANGED");
+  assert_eq!(m.wire(),wire);
  }
  #[test]fn manager_uses_existing_modal_wire_and_drops_backdrop_press(){
   use super::super::{DesktopFrame,Manager};

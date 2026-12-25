@@ -58,6 +58,20 @@ const LOCATE: u16 = flag(LOCATOR) | flag(ARROW) | flag(XL) | flag(HOTSPOT);
 const KEYBOARD: u16 = flag(OUTLINE_FOCUS) | flag(DOCK_FOCUS) | flag(WINDOW_FOCUS) | flag(AUTO_FOCUS);
 const READING: u16 = flag(LARGE_LABELS) | flag(COOL_ACCENT) | flag(OUTLINE_FOCUS);
 
+// Keep diagnostics tied to the same bit definitions used by the actual controls.
+#[cfg(not(feature="slint-about"))]
+pub(super) fn checkpoint_group(group:u8)->(&'static [u8],&'static [(&'static [u8],bool,u16)]){
+ const GROUPS:[(&[u8],&[(&[u8],bool,u16)]);6]=[
+  (b"POINTER MARKS",&[(b"LOCATOR",false,flag(LOCATOR)),(b"AXIS GUIDES",false,flag(GUIDES)),(b"ARROW",false,flag(ARROW)),(b"TARGET",false,flag(TARGET))]),
+  (b"POINTER AND FOCUS",&[(b"EXTRA LARGE",false,flag(XL)),(b"HOTSPOT",false,flag(HOTSPOT)),(b"OUTLINE",false,flag(OUTLINE_FOCUS)),(b"DOCK MARKER",false,flag(DOCK_FOCUS))]),
+  (b"FOCUS AND LABELS",&[(b"WINDOW MARKER",false,flag(WINDOW_FOCUS)),(b"LARGE LABELS",false,flag(LARGE_LABELS)),(b"COOL ACCENT",false,flag(COOL_ACCENT)),(b"AUTO FOCUS",false,flag(AUTO_FOCUS))]),
+  (b"DESKTOP AIDS",&[(b"DIM WALLPAPER",true,BACKDROP),(b"TOP BAR CONTRAST",true,TOP_BAR),(b"DOCK DIVIDER",true,DOCK_DIVIDER),(b"OUTLINE DOCK KEYS",true,DOCK_KEYS)]),
+  (b"MENU AND TITLE AIDS",&[(b"ALTERNATE MENU ROWS",true,SEPARATE_ROWS),(b"TITLE CONTRAST",true,TITLE_CONTRAST),(b"BOLD TITLES",true,TITLE_WEIGHT),(b"TITLE BUTTON EDGE",true,CONTROL_BORDERS)]),
+  (b"WINDOW AIDS",&[(b"WINDOW EDGE",true,FRAME_DIVIDER),(b"FILES PATH CONTRAST",true,FILES_PATH)]),
+ ];
+ GROUPS.get(usize::from(group)).copied().unwrap_or((b"AID VALUES",&[]))
+}
+
 const GROUPS: [LauncherChoice; 5] = [
     ((32, 251, 316, 32), Setting(POINTER), b"POINTER AIDS", b""),
     ((32, 214, 316, 32), Setting(FOCUS), b"FOCUS AND LABELS", b""),
@@ -130,6 +144,8 @@ impl AccessTools {
     pub(super) fn pointer_page(self) -> bool { self.page == Page::Pointer }
     pub(super) fn tools_page(self) -> bool { self.page == Page::Tools }
     pub(super) fn count(self) -> u32 { self.flags.count_ones() }
+    #[cfg(not(feature="slint-about"))]
+    pub(super) fn checkpoint_masks(self)->(u16,u16){(self.flags,self.reading)}
     pub(super) fn cool(self) -> bool { self.active(COOL_ACCENT) }
     pub(super) fn dock_focus(self) -> bool { self.active(DOCK_FOCUS) }
     pub(super) fn window_focus(self) -> bool { self.active(WINDOW_FOCUS) }

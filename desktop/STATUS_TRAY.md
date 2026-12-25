@@ -41,3 +41,25 @@ or reboot. Pointer coordinates and button state do not count as changes.
 Checkpoint comparisons always use current state even when the separate
 Hold Snapshot view is active, and header pins always remain live. No settings
 or files are written.
+
+### Exact saved and live values
+
+In the native desktop, Compare Windows offers **Files Values**, **Term
+Values**, and **Focus Layout**. They show the saved and live state of each
+window, actual coordinates and size, focused app, floating or tiled layout,
+and visible count. Compare Visual offers **Pointer Values** (size, monochrome
+or color, and contrast) and **Aid Values** (advanced and reading aid counts,
+large-label, outline and focus-color state). Equal aid counts no longer hide
+changes to actual accessibility flag sets. The overview reports such a change
+even when the number of enabled aids stayed the same.
+
+Each detail page is read-only, always compares the saved reference to the
+current committed compositor state, and returns keyboard focus to its own
+entry on Back. With no reference it reports No Checkpoint. Neither inspection
+nor Back changes windows, accessibility settings, the held snapshot, the
+pinned readout, or the checkpoint. These additional native pages do not alter
+the separately size-bounded Slint pilot.
+
+### Exact aid changes and reference recovery (native desktop)
+
+From Visual Aid Values, six named groups show the saved-to-live ON/OFF status of every advanced pointer/focus and reading aid (22 flags). Back returns to the selected group. Values are live, read-only, and unavailable until a checkpoint is set. The Checkpoint page also provides single-use Undo Reference after a meaningful Set/Replace or Clear. Repeated identical capture or clearing an empty checkpoint does not overwrite the recovery point; an actual new edit replaces it. Undo restores only the session reference, never the live windows, palette, settings or held snapshot. No disk or cross-reboot restoration.

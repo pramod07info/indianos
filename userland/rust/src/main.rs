@@ -2585,8 +2585,16 @@ fn r031_files()->!{
     }
     let foreign=r029_command(2,1,20,80,200,32,0x00ff0000,&[]);
     if call(18,foreign.as_ptr() as u64,64)!=u64::MAX{exit(188);}
-    r029_draw(&r029_command(1,1,15,102,264,32,0x0045967c,&[]));
-    r029_draw(&r029_command(1,2,18,109,240,14,0x00ffffff,b"FILES SERVICE PID2"));
+    #[cfg(feature="desktop-files")]
+    {
+        r029_draw(&r029_command(1,1,15,files_browser_view::OVERLAY_HEIGHT,264,files_browser_view::BADGE_HEIGHT,0x0045967c,&[]));
+        r029_draw(&r029_command(1,2,18,files_browser_view::BADGE_TEXT_Y,240,14,0x00ffffff,b"FILES SERVICE PID2"));
+    }
+    #[cfg(not(feature="desktop-files"))]
+    {
+        r029_draw(&r029_command(1,1,15,102,264,32,0x0045967c,&[]));
+        r029_draw(&r029_command(1,2,18,109,240,14,0x00ffffff,b"FILES SERVICE PID2"));
+    }
     #[cfg(any(feature="r031-files-app",feature="desktop-files"))]
     {
         files_gui_initial();

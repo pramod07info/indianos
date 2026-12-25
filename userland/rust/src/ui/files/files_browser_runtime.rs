@@ -4,8 +4,10 @@ use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, fi
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
-const PAD_X: u16 = FIELD_X - 2;
-const BROWSE_WIDTH: u16 = FIELD_WIDTH + 4;
+// Cover the entire owned upper client strip, including the compositor's
+// fallback header at x=9. Closing publishes transparent pixels in this strip.
+const PAD_X: u16 = 0;
+const BROWSE_WIDTH: u16 = NATIVE_CANVAS_WIDTH as u16;
 const SPACE: &[u8] = b" ";
 
 pub struct Pane {

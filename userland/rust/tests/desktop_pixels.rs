@@ -200,3 +200,33 @@ fn software_renderer_applies_overlaps_in_slice_order_and_tracks_changed_pixels()
     assert_eq!(canvas[7 * W + 5], 0xffff_0000);
     assert_eq!(canvas.iter().filter(|&&p| p != 0xff00_0000).count(), 2);
 }
+
+#[path="../src/ui/shared/files_browser_layout.rs"]
+mod files_layout;
+
+#[test]
+fn browser_full_client_strip_masks_fallback_header_and_has_six_clear_gutters() {
+    use files_layout::*;
+    let mut commands = Vec::new();
+    commands.push(gui_protocol::Command::parse(&command(1,FILL,0,0,320,OVERLAY_HEIGHT,0xf7faff,b"")).unwrap());
+    for (y,label) in FIELD_ROWS.into_iter().zip([
+        b"VIEW RECOVERY".as_slice(), b"J RETURN LAST LIST", b"NO SLOT TO RESTORE",
+        b"SLOT RESTORE NOT APPLY", b"SESSION ONLY", b"PRESET RESTORED", b"TAB BACK",
+    ]) {
+        commands.push(gui_protocol::Command::parse(&command(1,TEXT,FIELD_X,y,FIELD_WIDTH,FIELD_HEIGHT,0x263550,label)).unwrap());
+    }
+    let dirty=raster::Dirty{x:0,y:0,width:320,height:OVERLAY_HEIGHT};
+    let mut canvas=vec![0xff112233;320*134];
+    let state=State::from_commands(1,&commands).unwrap();
+    assert!(state.raster_canvas(dirty,&mut canvas,320));
+    for y in 0..usize::from(OVERLAY_HEIGHT){
+        assert!(canvas[y*320..y*320+18].iter().all(|&p|p==0xfff7faff));
+        if y%16>=14 {
+            assert!(canvas[y*320..(y+1)*320].iter().all(|&p|p==0xfff7faff));
+        }
+    }
+    assert!(canvas[usize::from(OVERLAY_HEIGHT)*320..].iter().all(|&p|p==0xff112233));
+    assert!(State::new(1).raster_canvas(dirty,&mut canvas,320));
+    assert!(canvas[..usize::from(OVERLAY_HEIGHT)*320].iter().all(|&p|p==0));
+    assert!(canvas[usize::from(OVERLAY_HEIGHT)*320..].iter().all(|&p|p==0xff112233));
+}
