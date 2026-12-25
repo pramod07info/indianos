@@ -1010,7 +1010,7 @@ endif
 ifeq ($(DESKTOP_SLINT_PROBE),1)
 SLINT_PROBE := experiments/slint-panel
 SLINT_CARGO := cargo +1.96.0
-$(WORKER_ELF): $(wildcard $(SLINT_PROBE)/src/*.rs) $(SLINT_PROBE)/Cargo.toml $(SLINT_PROBE)/Cargo.lock $(SLINT_PROBE)/build.rs $(SLINT_PROBE)/panel.slint $(SLINT_PROBE)/check_elf.py rust/kernel_core/src/pixel_protocol.rs userland/demo/linker.ld Makefile
+$(WORKER_ELF): $(wildcard $(SLINT_PROBE)/src/*.rs) $(SLINT_PROBE)/Cargo.toml $(SLINT_PROBE)/Cargo.lock $(SLINT_PROBE)/build.rs $(SLINT_PROBE)/panel.slint $(SLINT_PROBE)/check_elf.py rust/kernel_core/src/pixel_protocol.rs userland/rust/src/ui/shared/files_browser_layout.rs userland/demo/linker.ld Makefile
 	@mkdir -p $(@D)
 	CARGO_TARGET_DIR=$(BUILD)/rust-slint-panel-target \
 	    RUSTFLAGS="$(RUST_APP_FLAGS)" \
