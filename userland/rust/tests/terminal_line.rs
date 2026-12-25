@@ -1118,6 +1118,14 @@ fn notes_browse_empty_no_match_and_failed_list_have_distinct_recovery() {
     form.reply(b"Dhello");
     assert_eq!(form.fields()[0], b"NOTE TEXT");
     assert_eq!(form.key(b'\n'), N::Paint);
+    // Open by Name from an unavailable Browse listing returns to that
+    // recovery state without a directory request or a stale read.
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.fields()[0], b"FIND SHARED NOTES");
+    assert_eq!(form.fields()[1], b"LIST UNAVAILABLE");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.fields()[0], b"HOME CANVAS NOTES");
     assert_eq!(form.key(b'\t'), N::Close);
 }
 
@@ -1205,4 +1213,290 @@ fn failed_save_keeps_the_draft_without_a_verification_receipt() {
     assert_eq!(notes.fields()[3], b"NOT SAVED DRAFT KEPT");
     keys(&mut notes, b"v");
     assert_eq!(notes.fields()[1], b"violetv");
+}
+
+#[test]
+fn notes_browse_options_are_local_and_preserve_selection() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    assert_eq!(form.key(b'b'), N::Paint);
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:alpha\nf:beta\nf:readme\nd:folder\n");
+    assert_eq!(form.fields()[1], b"alpha");
+    for &key in b"is" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[0], b"BROWSE OPTIONS");
+    assert_eq!(form.fields()[1], b"03 OF 03");
+    assert_eq!(form.fields()[2], b"CONTAINS Z TO A");
+    assert_eq!(form.key(b'\n'), N::Paint); // Options never opens a file.
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.fields()[1], b"alpha");
+    assert_eq!(form.key(b'h'), N::Paint);
+    assert_eq!(form.fields()[1], b"readme");
+    assert_eq!(form.key(b'e'), N::Paint);
+    assert_eq!(form.fields()[1], b"alpha");
+    for &key in b"fa\ni" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[1], b"01 OF 03");
+    assert_eq!(form.key(b'm'), N::Paint);
+    assert_eq!(form.fields()[1], b"01 OF 01");
+    assert_eq!(form.fields()[2], b"PREFIX Z TO A");
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.fields()[1], b"alpha");
+    assert_eq!(form.key(b'\n'), N::Submit(terminal_fs::Command::Read(
+        terminal_fs::Name::parse(b"alpha").unwrap())));
+}
+
+#[test]
+fn notes_browse_rules_survive_refresh_without_stale_selection() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    form.key(b'b');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:alpha\nf:beta\nf:ALP\n");
+    for &key in b"fAL\nism\t" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[1], b"ALP");
+    assert_eq!(form.key(b'h'), N::Paint);
+    assert_eq!(form.fields()[1], b"alpha");
+    form.key(b'r');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:ALP\nf:beta\n");
+    assert_eq!(form.fields()[1], b"ALP");
+    form.key(b'i');
+    assert_eq!(form.fields()[1], b"01 OF 01");
+    assert_eq!(form.fields()[2], b"PREFIX Z TO A");
+    form.key(b'\t');
+    form.key(b'r');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:beta\n");
+    assert_eq!(form.fields()[1], b"NO MATCHING FILES");
+    form.key(b'i');
+    assert_eq!(form.fields()[1], b"00 OF 00");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    form.key(b'\t');
+    assert_eq!(form.key(b'\n'), N::Paint);
+    form.key(b'r');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:ALP"); // Incomplete listing clears names and counts.
+    assert_eq!(form.fields()[1], b"LIST UNAVAILABLE");
+    assert_eq!(form.key(b'i'), N::Paint);
+    assert_eq!(form.fields()[1], b"LIST UNAVAILABLE");
+    assert_eq!(form.key(b'\n'), N::Paint);
+}
+
+#[test]
+fn favorite_notes_survive_history_clear_and_open_only_by_explicit_read() {
+    use desktop_notes::{Action as N, Notes};
+    use terminal_fs::{Command, Name};
+    let mut initial = Notes::new();
+    successful_note_open(&mut initial, b"one");
+    let mut form = Notes::with_recents(initial.recents());
+    for &key in b"rpp" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[3], b"ALREADY FAVORITE");
+    for &key in b"cy\tp" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[0], b"FAVORITE NOTES");
+    assert_eq!(form.fields()[1], b"one");
+    assert_eq!(form.key(b'\n'), N::Submit(Command::Read(Name::parse(b"one").unwrap())));
+    assert_eq!(form.key(b'\n'), N::Paint);
+    form.reply(b"E");
+    assert_eq!(form.fields()[1], b"one");
+    assert_eq!(form.fields()[3], b"COULD NOT OPEN NOTE");
+    assert_eq!(form.key(b'd'), N::Paint);
+    assert_eq!(form.fields()[1], b"NO FAVORITE NOTES");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    let mut fresh = Notes::new();
+    fresh.key(b'p');
+    assert_eq!(fresh.fields()[1], b"NO FAVORITE NOTES");
+}
+
+#[test]
+fn pin_from_validated_browse_is_bounded_and_priority_is_reversible() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    form.key(b'b');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:a\nf:b\nf:c\nf:d\nf:e\nd:folder\n");
+    for index in 0..5 {
+        assert_eq!(form.key(b'p'), N::Paint);
+        assert_eq!(form.fields()[3], if index == 4 { b"FAVORITES FULL".as_slice() }
+            else { b"NOTE PINNED".as_slice() });
+        assert_eq!(form.key(0x0e), N::Paint);
+    }
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.key(b'p'), N::Paint);
+    for name in [b"a".as_slice(), b"b", b"c", b"d", b"d"] {
+        assert_eq!(form.fields()[1], name);
+        assert_eq!(form.key(0x0e), N::Paint);
+    }
+    assert_eq!(form.key(b'm'), N::Paint);
+    assert_eq!(form.fields()[1], b"d");
+    assert_eq!(form.key(b'd'), N::Paint);
+    assert_eq!(form.fields()[1], b"a");
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.key(b'\t'), N::Close);
+    let mut reopened = Notes::with_recents(form.recents());
+    reopened.key(b'p');
+    assert_eq!(reopened.fields()[1], b"a");
+}
+
+#[test]
+fn browse_rule_review_reset_and_undo_restore_exact_filter_and_selection() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    form.key(b'b');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:alpha\nf:alpine\nf:beta\n");
+    for &key in b"fal\nismq" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[0], b"ACTIVE BROWSE RULES");
+    assert_eq!(form.fields()[1], b"al");
+    assert_eq!(form.fields()[2], b"PREFIX Z TO A");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.key(b'c'), N::Paint);
+    assert_eq!(form.fields()[1], b"NO NAME FILTER");
+    assert_eq!(form.fields()[2], b"CONTAINS A TO Z");
+    assert_eq!(form.key(b'c'), N::Paint);
+    assert_eq!(form.key(b'u'), N::Paint);
+    assert_eq!(form.fields()[1], b"al");
+    assert_eq!(form.fields()[2], b"PREFIX Z TO A");
+    assert_eq!(form.key(b'u'), N::Paint);
+    assert_eq!(form.fields()[3], b"NO PRIOR RULES");
+    for &key in b"\t\t" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[1], b"alpha");
+    assert_eq!(form.key(b'a'), N::Paint);
+    assert_eq!(form.fields()[1], b"alpha");
+}
+
+#[test]
+fn browse_undo_reconciles_missing_selection_after_refresh() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    form.key(b'b');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:alpha\nf:beta\nf:readme\n");
+    for &key in b"fa\nism\t" { assert_eq!(form.key(key), N::Paint); }
+    // Previous state was contains + descending, selected alpha.
+    form.key(b'r');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:readme\nf:beta\n");
+    assert_eq!(form.fields()[1], b"NO MATCHING FILES");
+    for &key in b"iqu\t\t" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[1], b"readme");
+    assert_eq!(form.key(b'\n'), N::Submit(terminal_fs::Command::Read(
+        terminal_fs::Name::parse(b"readme").unwrap())));
+}
+
+#[test]
+fn pin_inspection_changes_names_only_and_returns_to_source_selection() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    form.key(b'b');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:a\nf:b\n");
+    form.key(0x0e);
+    for &key in b"vp" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[0], b"NOTE PIN STATUS");
+    assert_eq!(form.fields()[1], b"b");
+    assert_eq!(form.fields()[2], b"PINNED IN FAVORITES");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.key(b'u'), N::Paint);
+    assert_eq!(form.fields()[2], b"NOT PINNED");
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.fields()[1], b"b");
+    assert_eq!(form.key(b'\n'), N::Submit(terminal_fs::Command::Read(
+        terminal_fs::Name::parse(b"b").unwrap())));
+    form.reply(b"Dbody");
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.fields()[1], b"b");
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.key(b'\t'), N::Close);
+    let mut reopened = Notes::with_recents(form.recents());
+    for &key in b"rvp\t\tp" { assert_eq!(reopened.key(key), N::Paint); }
+    assert_eq!(reopened.fields()[0], b"FAVORITE NOTES");
+    assert_eq!(reopened.fields()[1], b"b");
+}
+
+#[test]
+fn clean_and_discarded_browse_note_returns_to_same_filtered_selection() {
+    use desktop_notes::{Action as N, Notes};
+    use terminal_fs::{Command, Name};
+    let mut form = Notes::new();
+    form.key(b'b');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:alpha\nf:alpine\nf:beta\n");
+    for &key in b"fal\nism\t" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[1], b"alpha");
+    assert_eq!(form.key(b'\n'), N::Submit(Command::Read(Name::parse(b"alpha").unwrap())));
+    form.reply(b"Dbody");
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.fields()[0], b"FIND SHARED NOTES");
+    assert_eq!(form.fields()[1], b"alpha");
+    form.key(b'i');
+    assert_eq!(form.fields()[2], b"PREFIX Z TO A");
+    form.key(b'\t');
+    assert_eq!(form.key(0x10), N::Paint);
+    assert_eq!(form.fields()[1], b"alpine");
+    assert_eq!(form.key(b'\n'), N::Submit(Command::Read(Name::parse(b"alpine").unwrap())));
+    form.reply(b"Doriginal");
+    for &key in b"x\t" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[0], b"DISCARD THIS DRAFT");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.fields()[1], b"originalx");
+    for &key in b"\td" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[0], b"FIND SHARED NOTES");
+    assert_eq!(form.fields()[1], b"alpine");
+    assert_eq!(form.fields()[3], b"DRAFT DISCARDED");
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.key(b'\t'), N::Close);
+}
+
+#[test]
+fn saved_favorite_and_recent_return_to_their_own_lists_without_io() {
+    use desktop_notes::{Action as N, Notes};
+    use terminal_fs::{Command, Name};
+    let mut a = Notes::new();
+    successful_note_open(&mut a, b"one");
+    let mut b = Notes::with_recents(a.recents());
+    successful_note_open(&mut b, b"two");
+    let mut form = Notes::with_recents(b.recents());
+    form.key(b'r');
+    form.key(0x0e);
+    assert_eq!(form.fields()[1], b"one");
+    assert_eq!(form.key(b'p'), N::Paint);
+    assert_eq!(form.key(b'\n'), N::Submit(Command::Read(Name::parse(b"one").unwrap())));
+    form.reply(b"Dtext");
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.fields()[0], b"RECENT NOTES");
+    assert_eq!(form.fields()[1], b"one");
+    form.key(b'\t');
+    form.key(b'p');
+    assert_eq!(form.key(b'\n'), N::Submit(Command::Read(Name::parse(b"one").unwrap())));
+    form.reply(b"Dtext");
+    assert_eq!(form.key(b'x'), N::Paint);
+    assert!(matches!(form.key(b'\n'), N::Submit(Command::Put { .. })));
+    form.reply(b"O");
+    assert_eq!(form.fields()[0], b"NOTE SAVED");
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.fields()[0], b"FAVORITE NOTES");
+    assert_eq!(form.fields()[1], b"one");
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.key(b'\t'), N::Close);
+}
+
+#[test]
+fn browse_open_by_name_retains_listing_and_input_loss_drops_origin() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    form.key(b'b');
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:abc\nf:xyz\n");
+    for &key in b"fx\noabc" { assert_eq!(form.key(key), N::Paint); }
+    assert!(matches!(form.key(b'\n'), N::Submit(terminal_fs::Command::Read(_))));
+    form.reply(b"Dbody");
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.fields()[1], b"xyz");
+    assert!(matches!(form.key(b'\n'), N::Submit(terminal_fs::Command::Read(_))));
+    form.reply(b"Dbody");
+    assert_eq!(form.key(0), N::Paint);
+    assert_eq!(form.fields()[0], b"NOTES PAUSED");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.fields()[0], b"HOME CANVAS NOTES");
+    assert_eq!(form.key(b'\t'), N::Close);
 }

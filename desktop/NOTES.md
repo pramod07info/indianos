@@ -22,12 +22,24 @@ runs in Terminal's existing window. It is keyboard-driven, not a separate app.
   permission check. **D** forgets a single entry; **C**, then **Y**, clears
   history. Forgetting history never deletes files. Recent names last only
   for the current Terminal session and are never written to disk.
+- **P** in Recent Notes or Browse pins the highlighted name in Favorites.
+  A duplicate is ignored; a full list (four names) never evicts another pin.
+  From the Notes menu, **P** opens Favorites. **Up/Down** select, **M** moves
+  the highlighted pin to first, and **D** removes it from Favorites only.
+  A separate **Enter** checks permissions and reads the name through the existing
+  broker. If a note is missing or unreadable, the pin is retained until removed.
+  Favorites survive closing Notes and clearing recent history in the same Terminal
+  session, but reset on reboot. Pinning, moving or removing never writes a file.
 - The title and status distinguish a draft, a saved note, and a failed request.
   If a new name already exists, it is not replaced. The form keeps the draft.
   Press **Up** on a new note's text page to correct its name.
-- **Tab** leaves a clean form. When a draft would be lost, Tab asks first:
-  press **D** to discard the draft and return to the Notes menu, or **Enter**
-  to keep editing. From the menu, **Tab** closes Notes. Nothing is written
+- **Tab** leaves a clean form. For notes opened from Browse, Recent or Favorites,
+  Tab returns to the originating list; Browse retains its current filter, rules
+  and selected row. Recent returns to the freshly opened name at the top.
+  The ordinary Notes menu and direct Open by Name still close as before.
+  When a draft would be lost, Tab asks first:
+  press **D** to discard the draft and return to its originating list (or the
+  Notes menu for direct opens), or **Enter** to keep editing. From the menu, **Tab** closes Notes. Nothing is written
   on the confirmation screen. An input-loss notice discards the uncommitted
   draft and requires **Enter** to start again.
 
@@ -76,6 +88,19 @@ press **Enter** to open it, or **Tab** to return to Browse without reading.
 Saving still requires its own confirmation. The Slint About pilot does not
 add a launcher entry.
 
+### Browse options and quick navigation
+
+Press **I** from a loaded Browse listing to inspect the selected result's
+position and the total number of matching names. **S** reverses the
+alphabetical sort, keeping the exact selected name if it remains present.
+**M** switches between case-insensitive contains and prefix matching; if
+the previous selection no longer matches, the first match is selected.
+**H**/**E** jump to the first/last result from Browse or its options screen.
+**Tab** returns from options. Enter on options never opens a note. The rules
+and counts use only the validated names and survive a Refresh within Browse.
+An empty result shows 00 OF 00; an unavailable listing never opens a stale
+name. A new Browse starts with the default alphabetical contains search.
+
 ## Open the selected item from Files
 
 In Files, press **V** to browse. Select a file and press **D**, or click
@@ -96,3 +121,20 @@ existing permissions and compares the full text byte for byte with what you
 saved. **Tab** backs out without reading. Notes reports an exact match,
 different text, or a read failure. The check never writes, replaces the draft,
 or verifies physical durability on its own.
+
+From Browse or Recent Notes, **V** inspects whether the highlighted exact name
+is pinned. **P** pins and **U** unpins without opening or reading a file; **Tab**
+returns to the same selection. A full or empty Favorites list never changes
+another pin. The ordinary Favorites panel remains available from the menu.
+
+From Browse Options, **Q** shows the exact active search (or No Name Filter)
+and matching/sort rules. **C** returns the rules to default and **U** restores
+the last changed criteria and prior selection where still present. A redundant
+reset does not replace the recovery point. Undo is single-use, and selection
+is reconciled on refresh; all these actions are local to the validated listing.
+
+After an explicit normal Save for a note opened from a list, **Tab** returns
+there as well. The Save a Copy receipt and Files-to-Notes handoff retain their
+existing exit behavior. Returning to a list does not read or write note data
+or automatically refresh the directory; Browse can be refreshed separately.
+Input loss discards the editor and its list-return context.
