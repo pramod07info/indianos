@@ -15,21 +15,33 @@ const RECENT_HINT: &[u8] = b"ENTER OPENS C CLEARS";
 const RECENT_LIMIT: usize = 4;
 const FAVORITES_LIMIT: usize = 4;
 const FAVORITES_HINT: &[u8] = b"ENTER OPEN M FIRST";
+const FAVORITE_OPTIONS_HINT: &[u8] = b"H E L R C TAB";
+const RECENT_OPTIONS_HINT: &[u8] = b"H E TAB BACK";
 
-/// Session-only exact names, never the note's text. Terminal carries this
-/// across closing and reopening the form; a new Terminal session starts empty.
+/// One explicitly shelved draft. This is RAM only, not a saved note.
+#[derive(Clone, Copy)]
+struct ShelvedDraft {
+    source: Name,
+    body: [u8; MAX_DATA],
+    len: usize,
+    was_new: bool,
+}
+
+/// Session-only recent names, favorites and an explicitly shelved draft.
+/// Terminal carries it across closing the form; a new session starts empty.
 #[derive(Clone, Copy)]
 pub struct Recents {
     entries: [Option<Name>; RECENT_LIMIT],
     len: usize,
     favorites: [Option<Name>; FAVORITES_LIMIT],
     favorites_len: usize,
+    shelf: Option<ShelvedDraft>,
 }
 
 impl Recents {
     pub const fn new() -> Self {
         Self { entries: [None; RECENT_LIMIT], len: 0,
-            favorites: [None; FAVORITES_LIMIT], favorites_len: 0 }
+            favorites: [None; FAVORITES_LIMIT], favorites_len: 0, shelf: None }
     }
 
     fn remember(&mut self, name: Name) {
@@ -92,12 +104,38 @@ impl Recents {
         }
     }
 
+    /// Swap only adjacent pinned names; never select or open a different note.
+    fn move_favorite_step(&mut self, index: usize, later: bool) -> Option<usize> {
+        if index >= self.favorites_len { return None; }
+        let next = if later { index.checked_add(1)? } else { index.checked_sub(1)? };
+        if next >= self.favorites_len { return None; }
+        self.favorites.swap(index, next);
+        Some(next)
+    }
+
+    fn clear_favorites(&mut self) {
+        self.favorites.fill(None);
+        self.favorites_len = 0;
+    }
+
     fn move_favorite_first(&mut self, index: usize) {
         if index < self.favorites_len {
             let name = self.favorites[index];
             self.favorites.copy_within(..index, 1);
             self.favorites[0] = name;
         }
+    }
+}
+
+/// Both session lists are limited to four entries. No formatted allocation.
+fn list_position(index: usize, len: usize) -> &'static [u8] {
+    match (index, len) {
+        (0, 1) => b"01 OF 01",
+        (0, 2) => b"01 OF 02", (1, 2) => b"02 OF 02",
+        (0, 3) => b"01 OF 03", (1, 3) => b"02 OF 03", (2, 3) => b"03 OF 03",
+        (0, 4) => b"01 OF 04", (1, 4) => b"02 OF 04",
+        (2, 4) => b"03 OF 04", (3, 4) => b"04 OF 04",
+        _ => b"00 OF 00",
     }
 }
 
@@ -150,6 +188,10 @@ enum Page {
     FavoriteWait,
     PinInspect { catalog: bool },
     ClearRecents,
+    ListOptions { favorite: bool },
+    ClearFavorites,
+    Shelf,
+    ClearShelf,
     CatalogPrompt { refresh: bool },
     CatalogWait,
     Catalog,
@@ -176,6 +218,7 @@ enum ListOrigin { Browse, Recent, Favorites }
 pub struct Notes {
     page: Page,
     origin: Option<ListOrigin>,
+    resumed_shelf: bool,
     name: [u8; NAME_LIMIT],
     name_len: usize,
     body: [u8; MAX_DATA],
@@ -204,7 +247,7 @@ impl Notes {
     pub const fn new() -> Self { Self::with_recents(Recents::new()) }
 
     pub const fn with_recents(recent: Recents) -> Self {
-        Self { page: Page::Menu, origin: None, name: [0; NAME_LIMIT], name_len: 0,
+        Self { page: Page::Menu, origin: None, resumed_shelf: false, name: [0; NAME_LIMIT], name_len: 0,
                body: [0; MAX_DATA], body_len: 0, original: [0; MAX_DATA], original_len: 0,
                status: MENU_HINT, blocked: false, previous_status: b"",
                copy: [0; NAME_LIMIT], copy_len: 0, copy_blocked: false, show_saved: true,
@@ -226,13 +269,13 @@ impl Notes {
 
     pub fn fields(&self) -> [&[u8]; 4] {
         let (heading, field): (&[u8], &[u8]) = match self.page {
-            Page::Menu => (b"HOME CANVAS NOTES", b"H HELP TAB CLOSE"),
+            Page::Menu => (b"HOME CANVAS NOTES", b"S SHELF H HELP TAB"),
             Page::Name { new: true } => (b"NEW NOTE NAME", &self.name[..self.name_len]),
             Page::FilesConfirm | Page::FilesWait => (b"OPEN FILE IN NOTES", &self.name[..self.name_len]),
             Page::Name { new: false } => (b"OPEN NOTE NAME", &self.name[..self.name_len]),
             Page::Body { .. } | Page::Wait { opening: false, .. } => (b"NOTE TEXT", &self.body[..self.body_len]),
             Page::Wait { opening: true, .. } => (b"OPEN NOTE NAME", &self.name[..self.name_len]),
-            Page::Confirm { revert: false, .. } => (b"DISCARD THIS DRAFT", b"D DISCARDS DRAFT"),
+            Page::Confirm { revert: false, .. } => (b"DISCARD THIS DRAFT", b"D DISCARD S SHELVE"),
             Page::Confirm { revert: true, .. } if self.show_saved =>
                 (b"SAVED TEXT PREVIEW", &self.original[..self.original_len]),
             Page::Confirm { revert: true, .. } =>
@@ -249,6 +292,14 @@ impl Notes {
             Page::PinInspect { catalog } => (b"NOTE PIN STATUS",
                 self.pin_target(catalog).map_or(b"NO NOTE", Name::as_bytes)),
             Page::ClearRecents => (b"CLEAR RECENT NOTES", b"Y CLEARS HISTORY"),
+            Page::ListOptions { favorite: true } => (b"FAVORITE OPTIONS", self.recent.favorite(self.favorite_index)
+                .map_or(b"NO FAVORITE NOTES", Name::as_bytes)),
+            Page::ListOptions { favorite: false } => (b"RECENT OPTIONS", self.recent.at(self.recent_index)
+                .map_or(b"NO RECENT NOTES", Name::as_bytes)),
+            Page::ClearFavorites => (b"CLEAR FAVORITES", b"Y REMOVES ALL PINS"),
+            Page::Shelf => (b"DRAFT SHELF", self.recent.shelf.as_ref()
+                .map_or(b"NO SHELVED DRAFT".as_slice(), |draft| &draft.body[..draft.len])),
+            Page::ClearShelf => (b"CLEAR DRAFT SHELF", b"Y CLEARS SHELF"),
             Page::CatalogPrompt { .. } | Page::CatalogWait => (b"BROWSE SHARED FILES", b"NAMES ONLY"),
             Page::Catalog | Page::CatalogOpen => (b"FIND SHARED NOTES", self.catalog.selected()
                 .map_or(if !self.catalog_ready { b"LIST UNAVAILABLE" }
@@ -272,12 +323,18 @@ impl Notes {
             Page::VerifySaved { copy: false, .. } | Page::VerifyResult { copy: false } =>
                 &self.name[..self.name_len],
             Page::Help(index) => HELP[index].2,
-            Page::Recent | Page::RecentWait => b"UP DOWN D DEL V PIN",
+            Page::Recent | Page::RecentWait => b"D DEL V PIN I OPT",
             Page::PinInspect { catalog } => if self.pin_target(catalog).is_some_and(|name|
                 self.recent.favorite_index(*name).is_some()) { b"PINNED IN FAVORITES" }
                 else { b"NOT PINNED" },
-            Page::Favorites | Page::FavoriteWait => b"UP DOWN D UNPIN",
-            Page::ClearRecents => b"FILES ARE NOT DELETED",
+            Page::Favorites | Page::FavoriteWait => b"D UNPIN I OPTIONS",
+            Page::ClearRecents | Page::ClearFavorites | Page::ClearShelf => b"FILES ARE NOT DELETED",
+            Page::Shelf => self.recent.shelf.as_ref()
+                .map_or(b"SESSION ONLY".as_slice(), |draft| draft.source.as_bytes()),
+            Page::ListOptions { favorite: true } =>
+                list_position(self.favorite_index, self.recent.favorites_len),
+            Page::ListOptions { favorite: false } =>
+                list_position(self.recent_index, self.recent.len),
             Page::Catalog if !self.catalog_ready || self.catalog.is_empty() => b"O OPEN BY NAME",
             Page::Catalog if self.catalog.selected().is_none() => b"C CLEAR F FILTER",
             Page::Catalog => b"F FILTER I OPT V PIN",
@@ -327,6 +384,7 @@ impl Notes {
 
     fn forget(&mut self) {
         self.origin = None;
+        self.resumed_shelf = false;
         self.named_from_catalog = false;
         self.bench = Workbench::empty();
         self.clear_copy();
@@ -361,6 +419,67 @@ impl Notes {
             }
         }
         true
+    }
+
+    /// Shelving never submits a command. One slot is deliberately bounded;
+    /// users must clear the old snapshot explicitly before replacing it.
+    fn shelve(&mut self, previous: Entry) -> Action {
+        let Entry::Body { new } = previous else {
+            self.status = b"ENTER KEEPS EDITING";
+            return Action::Paint;
+        };
+        if self.blocked || self.body_len == 0 {
+            self.status = b"CORRECT DRAFT FIRST";
+            return Action::Paint;
+        }
+        let Some(source) = Name::parse(&self.name[..self.name_len]) else {
+            self.status = b"CORRECT NAME FIRST";
+            return Action::Paint;
+        };
+        if self.recent.shelf.is_some() {
+            self.status = b"SHELF ALREADY USED";
+            return Action::Paint;
+        }
+        self.recent.shelf = Some(ShelvedDraft {
+            source, body: self.body, len: self.body_len, was_new: new,
+        });
+        if !self.resume_list() {
+            *self = Self::with_recents(self.recent);
+        }
+        self.status = b"DRAFT SHELVED";
+        Action::Paint
+    }
+
+    fn shelf_hint(&mut self) {
+        self.status = if self.recent.shelf.is_some() { b"E EDIT C CLEAR TAB" }
+            else { b"TAB BACK TO MENU" };
+    }
+
+    fn shelf_key(&mut self, key: u8) -> Action {
+        if key == b'\t' {
+            self.page = Page::Menu;
+            self.status = MENU_HINT;
+        } else if key.eq_ignore_ascii_case(&b'c') && self.recent.shelf.is_some() {
+            self.page = Page::ClearShelf;
+            self.status = b"ENTER TAB CANCEL";
+        } else if key.eq_ignore_ascii_case(&b'e') {
+            if let Some(draft) = self.recent.shelf {
+                self.forget();
+                // The only resume path is a NEW note. An existing note's old
+                // draft must never overwrite a newer saved version.
+                self.body = draft.body;
+                self.body_len = draft.len;
+                if draft.was_new {
+                    let bytes = draft.source.as_bytes();
+                    self.name[..bytes.len()].copy_from_slice(bytes);
+                    self.name_len = bytes.len();
+                }
+                self.resumed_shelf = true;
+                self.page = Page::Name { new: true };
+                self.status = if draft.was_new { b"ENTER CONTINUES" } else { b"USE NEW NOTE NAME" };
+            }
+        }
+        Action::Paint
     }
 
     fn dirty(&self, new: bool) -> bool {
@@ -420,6 +539,10 @@ impl Notes {
             0x0e if self.recent.len > 0 => {
                 self.recent_index = (self.recent_index + 1).min(self.recent.len - 1);
                 self.status = RECENT_HINT;
+            }
+            b'i' | b'I' => {
+                self.page = Page::ListOptions { favorite: false };
+                self.status = RECENT_OPTIONS_HINT;
             }
             b'v' | b'V' if self.recent.at(self.recent_index).is_some() => {
                 self.page = Page::PinInspect { catalog: false };
@@ -495,6 +618,10 @@ impl Notes {
                     .min(self.recent.favorites_len.saturating_sub(1));
                 self.favorite_hint();
             }
+            b'i' | b'I' => {
+                self.page = Page::ListOptions { favorite: true };
+                self.status = FAVORITE_OPTIONS_HINT;
+            }
             b'd' | b'D' if self.recent.favorite(self.favorite_index).is_some() => {
                 self.recent.unpin(self.favorite_index);
                 self.favorite_index = self.favorite_index.min(self.recent.favorites_len.saturating_sub(1));
@@ -517,6 +644,47 @@ impl Notes {
             }
             _ => {}
         }
+        Action::Paint
+    }
+
+    fn list_options_key(&mut self, favorite: bool, key: u8) -> Action {
+        let hint = if favorite { FAVORITE_OPTIONS_HINT } else { RECENT_OPTIONS_HINT };
+        if key == b'\t' {
+            if favorite { self.page = Page::Favorites; self.favorite_hint(); }
+            else {
+                self.page = Page::Recent;
+                self.status = if self.recent.len > 0 { RECENT_HINT } else { b"TAB RETURNS TO MENU" };
+            }
+            return Action::Paint;
+        }
+        if favorite && key.eq_ignore_ascii_case(&b'c') {
+            if self.recent.favorites_len > 0 {
+                self.page = Page::ClearFavorites;
+                self.status = b"ENTER TAB CANCEL";
+            } else { self.status = b"NO PINS TO CLEAR"; }
+            return Action::Paint;
+        }
+        if favorite && matches!(key, b'l' | b'L' | b'r' | b'R') {
+            let later = key.eq_ignore_ascii_case(&b'r');
+            if let Some(next) = self.recent.move_favorite_step(self.favorite_index, later) {
+                self.favorite_index = next;
+                self.status = if later { b"MOVED ONE LATER" } else { b"MOVED ONE EARLIER" };
+            } else {
+                self.status = if self.recent.favorites_len == 0 { b"NO FAVORITE NOTES" }
+                    else if later { b"ALREADY LAST" } else { b"ALREADY FIRST" };
+            }
+            return Action::Paint;
+        }
+        let (index, len) = if favorite { (&mut self.favorite_index, self.recent.favorites_len) }
+            else { (&mut self.recent_index, self.recent.len) };
+        match key {
+            b'h' | b'H' => *index = 0,
+            b'e' | b'E' => *index = len.saturating_sub(1),
+            0x10 => *index = (*index).saturating_sub(1),
+            0x0e => *index = (*index + 1).min(len.saturating_sub(1)),
+            _ => return Action::Paint,
+        }
+        self.status = hint;
         Action::Paint
     }
 
@@ -688,6 +856,31 @@ impl Notes {
             Page::Recent => return self.recent_key(key, enter),
             Page::RecentWait | Page::FavoriteWait => return Action::Paint,
             Page::Favorites => return self.favorite_key(key, enter),
+            Page::Shelf => return self.shelf_key(key),
+            Page::ClearShelf => {
+                if matches!(key, b'y' | b'Y') {
+                    self.recent.shelf = None;
+                    self.page = Page::Shelf;
+                    self.status = b"SHELF CLEARED";
+                } else if enter || key == b'\t' {
+                    self.page = Page::Shelf;
+                    self.status = b"CLEAR CANCELED";
+                }
+                return Action::Paint;
+            }
+            Page::ListOptions { favorite } => return self.list_options_key(favorite, key),
+            Page::ClearFavorites => {
+                if matches!(key, b'y' | b'Y') {
+                    self.recent.clear_favorites();
+                    self.favorite_index = 0;
+                    self.page = Page::ListOptions { favorite: true };
+                    self.status = b"ALL PINS CLEARED";
+                } else if enter || key == b'\t' {
+                    self.page = Page::ListOptions { favorite: true };
+                    self.status = b"CLEAR CANCELED";
+                }
+                return Action::Paint;
+            }
             Page::ClearRecents => {
                 if matches!(key, b'y' | b'Y') {
                     self.recent.clear_history();
@@ -731,6 +924,8 @@ impl Notes {
                 self.show_saved = !self.show_saved;
             } else if revert && matches!(key, b't' | b'T') && !self.blocked {
                 return self.open_bench(false);
+            } else if !revert && matches!(key, b's' | b'S') {
+                return self.shelve(previous);
             } else if !revert && matches!(key, b'd' | b'D') {
                 // Discard is local; the input broker only permits Tab to
                 // close the Terminal editor transaction.
@@ -794,6 +989,10 @@ impl Notes {
                 self.catalog_ready = false;
                 self.page = Page::CatalogPrompt { refresh: false };
                 self.status = b"ENTER TO LIST FILES";
+            }
+            Page::Menu if matches!(key, b's' | b'S') => {
+                self.page = Page::Shelf;
+                self.shelf_hint();
             }
             Page::Menu if matches!(key, b'p' | b'P') => {
                 self.page = Page::Favorites;
@@ -975,6 +1174,12 @@ impl Notes {
                 self.status = b"COULD NOT OPEN NOTE";
             }
         } else if reply == b"O" {
+            // Consume the snapshot only after an explicit successful new
+            // note create. Failed saves and cancellations retain it.
+            if new && self.resumed_shelf {
+                self.recent.shelf = None;
+                self.resumed_shelf = false;
+            }
             self.show_saved_receipt(false);
             self.remember_current();
         } else {
