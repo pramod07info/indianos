@@ -138,3 +138,42 @@ there as well. The Save a Copy receipt and Files-to-Notes handoff retain their
 existing exit behavior. Returning to a list does not read or write note data
 or automatically refresh the directory; Browse can be refreshed separately.
 Input loss discards the editor and its list-return context.
+
+## Recent and favorite list options
+
+Press **I** in Recent Notes or Favorites to see the selected exact name and
+its position in the bounded session list. **H/E** jump to the first or last
+name; **Up/Down** move one position. **Enter** on Options never reads a file.
+**Tab** returns to the original list at the selected name.
+
+In Favorite Options, **L/R** move only the highlighted pin one place earlier
+or later, preserving the selected exact name. The first and last positions
+are hard boundaries. Recent ordering is not editable. **C** opens a separate
+Clear Favorites confirmation; **Y** clears pins, and **Enter/Tab** cancel.
+Clearing pins does not clear recent history, delete files, or write to disk.
+Input loss cancels the confirmation. Empty lists show **00 OF 00** and cannot
+dispatch requests from Options. All effects are session-only.
+
+## Session draft shelf
+
+For a nonempty, valid but unsaved draft, press **Tab**, then **S** on
+Discard This Draft to shelve the exact text in one bounded RAM-only slot.
+This is explicit temporary recovery, not a storage write. A second draft
+does not silently replace an occupied slot. Finish or discard that draft
+normally and explicitly clear the old shelf if you no longer need it.
+
+From Notes home, **S** opens Draft Shelf, with the exact source name and
+text. **E** starts a new-note editing flow. For an unsaved new note, the
+name is prefilled and can be changed. A draft originally opened from an
+existing note always starts with a blank name for a new copy; it cannot
+replace the original or a newer saved version. Enter on the shelf itself
+does not open or save anything. As usual, Enter on a valid name opens the
+text editor, and another Enter explicitly creates the note.
+
+The shelf is retained through cancellation, failed creation, closing and
+reopening Notes in the same Terminal session; successful explicit creation
+from the shelf consumes it. **C** presents a clear confirmation; **Y**
+removes the shelf, **Enter/Tab** cancel. Input loss discards the active form
+but cannot silently resume or clear a previously shelved snapshot. The
+shelf does not survive reboot or a new Terminal session. It has no access
+to Files or new storage authority, and clearing never deletes notes.

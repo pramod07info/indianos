@@ -1500,3 +1500,177 @@ fn browse_open_by_name_retains_listing_and_input_loss_drops_origin() {
     assert_eq!(form.fields()[0], b"HOME CANVAS NOTES");
     assert_eq!(form.key(b'\t'), N::Close);
 }
+
+
+#[test]
+fn recent_options_show_position_and_edges_without_reading() {
+    use desktop_notes::{Action as N, Notes};
+    use terminal_fs::{Command, Name};
+    let mut initial = Notes::new();
+    successful_note_open(&mut initial, b"one");
+    let mut next = Notes::with_recents(initial.recents());
+    successful_note_open(&mut next, b"two");
+    let mut form = Notes::with_recents(next.recents());
+    for &key in b"ri" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[0], b"RECENT OPTIONS");
+    assert_eq!(form.fields()[1], b"two");
+    assert_eq!(form.fields()[2], b"01 OF 02");
+    assert_eq!(form.key(b'e'), N::Paint);
+    assert_eq!(form.fields()[1], b"one");
+    assert_eq!(form.fields()[2], b"02 OF 02");
+    for &key in b"\nh\ne" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[1], b"one");
+    for &key in b"clr" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[2], b"02 OF 02");
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.fields()[0], b"RECENT NOTES");
+    assert_eq!(form.fields()[1], b"one");
+    assert_eq!(form.key(b'\n'), N::Submit(Command::Read(Name::parse(b"one").unwrap())));
+}
+
+#[test]
+fn favorites_options_reorder_exact_names_and_clear_requires_confirmation() {
+    use desktop_notes::{Action as N, Notes};
+    let mut initial = Notes::new();
+    successful_note_open(&mut initial, b"one");
+    let mut form = Notes::with_recents(initial.recents());
+    for &key in b"b" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.key(b'\n'), N::ListShared);
+    form.reply(b"Jf:one\nf:two\nf:zero\n");
+    for _ in 0..3 {
+        assert_eq!(form.key(b'p'), N::Paint);
+        assert_eq!(form.key(0x0e), N::Paint);
+    }
+    for &key in b"\tpi" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[0], b"FAVORITE OPTIONS");
+    assert_eq!(form.fields()[1], b"one");
+    assert_eq!(form.fields()[2], b"01 OF 03");
+    assert_eq!(form.key(b'l'), N::Paint);
+    assert_eq!(form.fields()[3], b"ALREADY FIRST");
+    assert_eq!(form.key(b'r'), N::Paint);
+    assert_eq!(form.fields()[1], b"one");
+    assert_eq!(form.fields()[2], b"02 OF 03");
+    assert_eq!(form.key(b'r'), N::Paint);
+    assert_eq!(form.fields()[2], b"03 OF 03");
+    assert_eq!(form.key(b'r'), N::Paint);
+    assert_eq!(form.fields()[3], b"ALREADY LAST");
+    assert_eq!(form.key(b'l'), N::Paint);
+    assert_eq!(form.fields()[1], b"one");
+    assert_eq!(form.fields()[2], b"02 OF 03");
+    assert_eq!(form.key(b'h'), N::Paint);
+    assert_eq!(form.fields()[1], b"two");
+    assert_eq!(form.key(b'c'), N::Paint);
+    assert_eq!(form.fields()[0], b"CLEAR FAVORITES");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.fields()[3], b"CLEAR CANCELED");
+    assert_eq!(form.fields()[1], b"two");
+    for &key in b"c\t" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[2], b"01 OF 03");
+    assert_eq!(form.key(b'c'), N::Paint);
+    assert_eq!(form.key(0), N::Paint);
+    assert_eq!(form.fields()[0], b"NOTES PAUSED");
+    for &key in b"\npi" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[1], b"two");
+    for &key in b"cy" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[1], b"NO FAVORITE NOTES");
+    assert_eq!(form.fields()[2], b"00 OF 00");
+    for &key in b"\nheclr" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[2], b"00 OF 00");
+    for &key in b"\t\tr" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[1], b"one");
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.key(b'\t'), N::Close);
+    let mut reopened = Notes::with_recents(form.recents());
+    reopened.key(b'p');
+    assert_eq!(reopened.fields()[1], b"NO FAVORITE NOTES");
+}
+
+
+#[test]
+fn shelved_new_note_survives_form_close_and_consumes_only_after_success() {
+    use desktop_notes::{Action as N, Notes};
+    use terminal_fs::{Command, Name};
+    let mut form = Notes::new();
+    for &key in b"ndraft\nhello\ts" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[0], b"HOME CANVAS NOTES");
+    assert_eq!(form.fields()[3], b"DRAFT SHELVED");
+    assert_eq!(form.key(b'\t'), N::Close);
+    let mut reopened = Notes::with_recents(form.recents());
+    assert_eq!(reopened.key(b's'), N::Paint);
+    assert_eq!(reopened.fields()[0], b"DRAFT SHELF");
+    assert_eq!(reopened.fields()[1], b"hello");
+    assert_eq!(reopened.fields()[2], b"draft");
+    assert_eq!(reopened.key(b'\n'), N::Paint); // Preview never reads or saves.
+    for &key in b"c\n" { assert_eq!(reopened.key(key), N::Paint); }
+    assert_eq!(reopened.fields()[3], b"CLEAR CANCELED");
+    for &key in b"ce\t" { assert_eq!(reopened.key(key), N::Paint); }
+    assert_eq!(reopened.fields()[1], b"hello");
+    assert_eq!(reopened.key(b'e'), N::Paint);
+    assert_eq!(reopened.fields()[0], b"NEW NOTE NAME");
+    assert_eq!(reopened.fields()[1], b"draft");
+    assert_eq!(reopened.key(b'\n'), N::Paint);
+    assert_eq!(reopened.fields()[1], b"hello");
+    let N::Submit(Command::CreateNote { name, bytes, len }) = reopened.key(b'\n') else {
+        panic!("explicit create expected");
+    };
+    assert_eq!(name, Name::parse(b"draft").unwrap());
+    assert_eq!(&bytes[..len as usize], b"hello");
+    reopened.reply(b"E");
+    assert_eq!(reopened.fields()[3], b"NOT SAVED DRAFT KEPT");
+    for &key in b"\tds" { assert_eq!(reopened.key(key), N::Paint); }
+    assert_eq!(reopened.fields()[1], b"hello"); // Failed create did not consume slot.
+    for &key in b"e\n" { assert_eq!(reopened.key(key), N::Paint); }
+    assert!(matches!(reopened.key(b'\n'), N::Submit(Command::CreateNote { .. })));
+    reopened.reply(b"O");
+    for &key in b"\ns" { assert_eq!(reopened.key(key), N::Paint); }
+    assert_eq!(reopened.fields()[1], b"NO SHELVED DRAFT");
+}
+
+#[test]
+fn shelved_existing_draft_resumes_as_create_only_without_stale_overwrite() {
+    use desktop_notes::{Action as N, Notes};
+    use terminal_fs::{Command, Name};
+    let mut form = Notes::new();
+    for &key in b"ooriginal" { assert_eq!(form.key(key), N::Paint); }
+    assert!(matches!(form.key(b'\n'), N::Submit(Command::Read(_))));
+    form.reply(b"Dold");
+    for &key in b"x\ts" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[3], b"DRAFT SHELVED");
+    for &key in b"se" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[0], b"NEW NOTE NAME");
+    assert_eq!(form.fields()[1], b"");
+    assert_eq!(form.key(b'\n'), N::Paint); // A new valid name is mandatory.
+    for &key in b"copy\n" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[1], b"oldx");
+    let N::Submit(Command::CreateNote { name, bytes, len }) = form.key(b'\n') else {
+        panic!("shelf must not replace the original");
+    };
+    assert_eq!(name, Name::parse(b"copy").unwrap());
+    assert_eq!(&bytes[..len as usize], b"oldx");
+    form.reply(b"O");
+    assert_eq!(form.fields()[0], b"NOTE SAVED");
+}
+
+#[test]
+fn occupied_shelf_cannot_be_replaced_and_input_loss_cancels_active_confirmation() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    for &key in b"none\nfirst\tsntwo\nsecond\ts" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[0], b"DISCARD THIS DRAFT");
+    assert_eq!(form.fields()[3], b"SHELF ALREADY USED");
+    assert_eq!(form.key(b'\n'), N::Paint);
+    assert_eq!(form.fields()[1], b"second");
+    for &key in b"\tds" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[1], b"first");
+    assert_eq!(form.key(b'c'), N::Paint);
+    assert_eq!(form.fields()[0], b"CLEAR DRAFT SHELF");
+    assert_eq!(form.key(0), N::Paint);
+    assert_eq!(form.fields()[0], b"NOTES PAUSED");
+    for &key in b"\nscy" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields()[1], b"NO SHELVED DRAFT");
+    assert_eq!(form.key(b'e'), N::Paint);
+    assert_eq!(form.key(b'\n'), N::Paint);
+    let mut fresh = Notes::new();
+    assert_eq!(fresh.key(b's'), N::Paint);
+    assert_eq!(fresh.fields()[1], b"NO SHELVED DRAFT");
+}
