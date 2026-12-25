@@ -201,8 +201,18 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 36, height - 298, 252
     elif field == "organizer-memory":
         x, y, count = 42, height - 104, 320
+    elif field in ("organizer-review-live", "organizer-review-saved", "organizer-review-apply"):
+        x = {"organizer-review-live": 174, "organizer-review-saved": 323,
+             "organizer-review-apply": 472}[field]
+        y, count = height - 246, 132
     elif field == "appearance-session":
         x, y, count = 198, height - 281, 144
+    elif field == "palette-count":
+        x, y, count = 42, height - 62, 180
+    elif field == "status-tray-title":
+        x, y, count = width - 418, 73, 300
+    elif field == "status-tray-detail":
+        x, y, count = width - 418, 110, 300
     elif field in ("palette-refine-left", "palette-refine-right"):
         return (42 if field.endswith("left") else 205), height - 429, 144
     elif field in ("search-query", "search-files", "search-terminal"):
@@ -251,7 +261,9 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "launcher-title", "launcher-notes", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "settings-title",
-            "organizer-title", "organizer-memory", "switcher-title", "layout-guide-mode"):
+            "organizer-title", "organizer-memory", "switcher-title", "layout-guide-mode",
+            "palette-count", "status-tray-title", "status-tray-detail", "organizer-review-live",
+            "organizer-review-saved", "organizer-review-apply"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
     files_canvas = bytes((247, 250, 255))
     for row in range(14):
@@ -2523,9 +2535,19 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     opened = shot("pointer-open")
     verify_text_pixels(opened, "settings-title", "COMMAND PALETTE", (0, -35))
     verify_text_pixels(opened, "search-files", "OPEN FILES", (0, -85))
+    verify_text_pixels(opened, "palette-count", "14 RESULTS 1/4 ")
     click(center, (250, height - 80))
     second = shot("next-page")
     verify_text_pixels(second, "search-files", "ACCESSIBILITY", (0, -85))
+    verify_text_pixels(second, "palette-count", "14 RESULTS 2/4 ")
+    click(center, (250, height - 80))
+    third = shot("third-page")
+    verify_text_pixels(third, "search-files", "WINDOW ORGANIZER", (0, -85))
+    verify_text_pixels(third, "palette-count", "14 RESULTS 3/4 ")
+    click(center, (250, height - 80))
+    fourth = shot("fourth-page")
+    verify_text_pixels(fourth, "search-files", "REVIEW SAVED", (0, -85))
+    verify_text_pixels(fourth, "palette-count", "14 RESULTS 4/4 ")
     click(center, (90, height - 273))
     returned = shot("query-restored")
     verify_text_pixels(returned, "search-title", "APP SEARCH")
@@ -2594,11 +2616,28 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     no_alias = shot("aliases-off")
     verify_text_pixels(no_alias, "search-query", "HELP", (0, -81))
     verify_text_pixels(no_alias, "search-files", "NO COMMAND MATCH", (0, -80))
+    verify_text_pixels(no_alias, "palette-refine-right", "UNDO FILTER", (0, 78))
+    click(center, (250, height - 343))  # Undo alias rule, preserving HELP and scope.
+    undone = shot("rules-undo")
+    verify_text_pixels(undone, "search-files", "SHORTCUTS", (0, -85))
+    verify_text_pixels(undone, "palette-refine-right", "REDO FILTER", (0, 78))
+    acknowledged_key(session, "ret", selected)  # Focused Redo Filter, not the result.
+    verify_text_pixels(shot("rules-redo"), "search-files", "NO COMMAND MATCH", (0, -80))
     click(center, (250, height - 383))  # Reset refinements without erasing query.
     verify_text_pixels(shot("refinements-reset"), "search-files", "SHORTCUTS", (0, -85))
     click(center, (250, height - 273))  # Clear query, then undo.
     click(center, (90, height - 343))
     verify_text_pixels(shot("query-clear-undo"), "search-query", "HELP", (0, -81))
+    click(center, (90, height - 273))  # Park the command filter, then edit the independent app query.
+    verify_text_pixels(shot("palette-parked"), "search-title", "APP SEARCH")
+    acknowledged_key(session, "f", query_ack)
+    acknowledged_key(session, "i", query_ack)
+    click(center, (260, height - 240))
+    resumed = shot("palette-resumed")
+    verify_text_pixels(resumed, "search-query", "HELP", (0, -81))
+    verify_text_pixels(resumed, "search-files", "SHORTCUTS", (0, -85))
+    click(center, (90, height - 273))
+    verify_text_pixels(shot("app-query-after-resume"), "search-query", "FI")
     click(center, (60, height - 24))  # Close via the Apps dock without forwarding a key.
 
     session.drain_serial(0.1)
@@ -2610,6 +2649,33 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     acknowledged_key(session, "ret", selected)
     verify_text_pixels(shot("about-opened"), "settings-title", "ABOUT INDIANOS")
     acknowledged_key(session, "a", "desktop Settings closed")
+
+    # New tools are typed native views, not executable command strings.
+    for query, field, title, pointer_route in [
+        ("arrange", "organizer-title", "WINDOW ORGANIZER", True),
+        ("status tray", "status-tray-title", "DESKTOP STATUS", False),
+        ("desktop fit", "settings-title", "DESKTOP LAYOUT GUIDE", False),
+        ("tones", "settings-title", "SCREEN CHECK", True),
+        ("saved positions", "organizer-title", "LAYOUT REVIEW", True),
+        ("checkpoint", "status-tray-title", "DESKTOP CHECKPOINT", False),
+    ]:
+        session.drain_serial(0.1)
+        search()
+        click(center, (260, height - 240))
+        for key in query:
+            acknowledged_key(session, "spc" if key == " " else key, query_ack)
+        if pointer_route:
+            click(center, (100, height - 210))
+        else:
+            acknowledged_key(session, "ret", selected)
+        view = shot("route-" + query.replace(" ", "-"))
+        verify_text_pixels(view, field, title)
+        verify_text_pixels(view, "desktop-active-app", "FILES ACTIVE")
+        if query == "saved positions":
+            verify_text_pixels(view, "organizer-memory", "NO SAVED POSITIONS")
+        elif query == "checkpoint":
+            verify_text_pixels(view, "status-tray-detail", "NO CHECKPOINT")
+        acknowledged_key(session, "a", "desktop Settings closed")
 
 
 def exercise_precision_layout(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
@@ -2712,11 +2778,44 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     click(272, 218)
     if color_at(shot("redo"), positioned_x, positioned_y) != bytes((255, 255, 255)):
         raise AssertionError("Redo did not reapply the arranged Files origin")
+    click(85, 181)  # Read-only review after redo.
+    reviewed = shot("layout-review")
+    verify_text_pixels(reviewed, "organizer-title", "LAYOUT REVIEW")
+    verify_text_pixels(reviewed, "organizer-review-live", f"{width-win_w} X {height-42-win_h}")
+    verify_text_pixels(reviewed, "organizer-review-saved", "45 X 75")
+    verify_text_pixels(reviewed, "organizer-review-apply", "45 X 75")
+    verify_text_pixels(reviewed, "organizer-memory", "POSITIONS DIFFER")
+    click(85, 181)  # Back, no positions changed.
+    if color_at(shot("review-canceled"), positioned_x, positioned_y) != bytes((255, 255, 255)):
+        raise AssertionError("Review moved Files without explicit apply")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    verify_text_pixels(shot("review-reopened"), "organizer-title", "LAYOUT REVIEW")
+    click(85, 70)  # Apply Files only; Terminal must keep its live origin.
+    partial = shot("review-apply-files")
+    verify_text_pixels(partial, "organizer-review-live", "45 X 75")
+    click(85, 181)  # Back to memory and undo just the selective move.
+    click(85, 218)
+    if color_at(shot("review-apply-files-undone"), positioned_x, positioned_y) != bytes((255, 255, 255)):
+        raise AssertionError("Undo did not recover the Files-only placement")
+    click(85, 181)  # Reopen Review Saved.
+    click(276, 181)  # Apply both inside review.
+    applied_review = shot("review-applied")
+    verify_text_pixels(applied_review, "organizer-review-live", "45 X 75")
+    verify_text_pixels(applied_review, "organizer-memory", "ALREADY MATCHED")
+    click(85, 181)  # Back to memory; undo then exercise original Apply.
+    click(85, 218)
     click(276, 254)
     if color_at(shot("apply"), 49, 76) != bytes((255, 255, 255)):
         raise AssertionError("Apply Saved did not recover the original position")
     click(465, 254)
     verify_text_pixels(shot("forgotten"), "organizer-memory", "NO SAVED POSITIONS")
+    click(276, 181)  # Undo the reference edit without applying positions.
+    recovered = shot("reference-recovered")
+    verify_text_pixels(recovered, "organizer-memory", "SAVED POSITIONS AVAILABLE")
+    if color_at(recovered, 49, 76) != bytes((255, 255, 255)):
+        raise AssertionError("Reference recovery moved the restored Files origin")
+    click(465, 254)  # Forget again; preserve original clean end state.
+    verify_text_pixels(shot("forgotten-again"), "organizer-memory", "NO SAVED POSITIONS")
     click(602, 24)
     move_pointer(session, pointer, center)
     closed = shot("closed")

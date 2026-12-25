@@ -66,6 +66,7 @@ pub(super) fn organizer(page: OrganizerPage) -> Icon {
         OrganizerPage::Home => Icon::Windows,
         OrganizerPage::Placement => Icon::Bounds,
         OrganizerPage::Memory => Icon::Save,
+        OrganizerPage::Review => Icon::Compare,
         OrganizerPage::Precision => Icon::Move,
         OrganizerPage::Alignment => Icon::Align,
     }
@@ -80,8 +81,12 @@ fn organize(action: Organize) -> Icon {
         Organize::Swap => Icon::Compare,
         Organize::Save => Icon::Save,
         Organize::Apply => Icon::Check,
+        #[cfg(not(feature="slint-about"))]
+        Organize::ApplyWindow(_) => Icon::Check,
         Organize::Forget => Icon::Erase,
         Organize::Undo => Icon::Undo,
+        #[cfg(not(feature="slint-about"))]
+        Organize::UndoSavedEdit => Icon::Undo,
         Organize::Redo => Icon::Redo,
         Organize::Close => Icon::Close,
         Organize::Return => Icon::Back,
@@ -125,6 +130,12 @@ fn command(target: CommandTarget) -> Icon {
         CommandTarget::Display => Icon::Display,
         CommandTarget::Shortcuts => Icon::Keyboard,
         CommandTarget::About => Icon::Info,
+        CommandTarget::Organizer => Icon::Windows,
+        CommandTarget::Status => Icon::Status,
+        CommandTarget::WindowGuide => Icon::Tile,
+        CommandTarget::ScreenCheck => Icon::Display,
+        CommandTarget::LayoutReview => Icon::Compare,
+        CommandTarget::Checkpoint => Icon::Status,
     }
 }
 
@@ -195,6 +206,7 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
         A::CommandRefine(a) => match a {
             CommandRefine::Reset => Icon::Reset,
             CommandRefine::UndoClear => Icon::Undo,
+            CommandRefine::RecoverRules => Icon::Undo,
             CommandRefine::First => Icon::Previous,
             CommandRefine::Last => Icon::Next,
             _ => Icon::Filter,

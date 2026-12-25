@@ -2,7 +2,16 @@
 pub(crate) const PAGE_SIZE:usize=4;
 pub(crate) const QUERY_LIMIT:usize=16;
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
-pub(crate) enum Target { Files, Terminal, Settings, Appearance, Accessibility, Display, Shortcuts, About }
+pub(crate) enum Target { Files, Terminal, Settings, Appearance, Accessibility, Display, Shortcuts, About,
+ #[cfg(not(feature="slint-about"))] Organizer,
+ #[cfg(not(feature="slint-about"))] Status,
+ #[cfg(not(feature="slint-about"))] WindowGuide,
+ #[cfg(not(feature="slint-about"))] ScreenCheck,
+ #[cfg(not(feature="slint-about"))]
+ LayoutReview,
+ #[cfg(not(feature="slint-about"))]
+ Checkpoint,
+}
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub(crate) struct Command {
  pub(crate) target:Target,
@@ -10,7 +19,8 @@ pub(crate) struct Command {
  pub(crate) category:&'static [u8],
  keywords:&'static [u8],
 }
-const INDEX:[Command;8]=[
+const INDEX_SIZE:usize=if cfg!(feature="slint-about"){8}else{14};
+const INDEX:[Command;INDEX_SIZE]=[
  Command{target:Target::Files,label:b"OPEN FILES",category:b"APP",keywords:b"FILE MANAGER BROWSE FOLDER"},
  Command{target:Target::Terminal,label:b"OPEN TERMINAL",category:b"APP",keywords:b"CONSOLE SHELL COMMAND LINE"},
  Command{target:Target::Settings,label:b"OPEN SETTINGS",category:b"VIEW",keywords:b"PREFERENCES CONFIG"},
@@ -19,6 +29,18 @@ const INDEX:[Command;8]=[
  Command{target:Target::Display,label:b"DISPLAY WINDOWS",category:b"VIEW",keywords:b"RESOLUTION TILE LAYOUT"},
  Command{target:Target::Shortcuts,label:b"SHORTCUTS",category:b"VIEW",keywords:b"KEYBOARD KEYS GUIDE HELP"},
  Command{target:Target::About,label:b"ABOUT INDIANOS",category:b"VIEW",keywords:b"SYSTEM INFO RELEASE SCOPE"},
+ #[cfg(not(feature="slint-about"))]
+ Command{target:Target::Organizer,label:b"WINDOW ORGANIZER",category:b"VIEW",keywords:b"ARRANGE PLACEMENT MOVE"},
+ #[cfg(not(feature="slint-about"))]
+ Command{target:Target::Status,label:b"DESKTOP STATUS",category:b"VIEW",keywords:b"STATUS TRAY DIAGNOSTICS"},
+ #[cfg(not(feature="slint-about"))]
+ Command{target:Target::WindowGuide,label:b"WINDOW GUIDE",category:b"VIEW",keywords:b"DESKTOP FIT INSTRUCTIONS"},
+ #[cfg(not(feature="slint-about"))]
+ Command{target:Target::ScreenCheck,label:b"SCREEN CHECK",category:b"VIEW",keywords:b"TONES SAMPLE"},
+ #[cfg(not(feature="slint-about"))]
+ Command{target:Target::LayoutReview,label:b"REVIEW SAVED",category:b"VIEW",keywords:b"SAVED POSITIONS REFERENCE"},
+ #[cfg(not(feature="slint-about"))]
+ Command{target:Target::Checkpoint,label:b"CHECKPOINT",category:b"VIEW",keywords:b"DESKTOP SNAPSHOT COMPARE"},
 ];
 fn trim_spaces(q:&[u8])->&[u8]{
  let first=q.iter().position(|&b|b!=b' ').unwrap_or(q.len());
@@ -42,15 +64,23 @@ fn score(row:Command,query:&[u8],matching:u8,aliases:bool)->u8{
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Refine { Scope, Match, Sort, Alias, Word, Reset, First, Last, UndoClear }
+pub(crate) enum Refine { Scope, Match, Sort, Alias, Word, Reset, First, Last, UndoClear,
+ #[cfg(not(feature="slint-about"))] RecoverRules,
+}
 #[derive(Clone)]
 pub(crate) struct Palette{
  bytes:[u8;QUERY_LIMIT],len:usize,ranked:[Option<Command>;INDEX.len()],count:usize,page:usize,
  scope:u8, matching:u8, sort:u8, aliases:bool, before_clear:Option<([u8;QUERY_LIMIT],usize)>,
+ #[cfg(not(feature="slint-about"))]
+ previous_rules:Option<(u8,u8,u8,bool)>,
+ #[cfg(not(feature="slint-about"))]
+ rules_undone:bool,
 }
 impl Palette{
  pub(crate) fn new()->Self{
-  let mut p=Self{bytes:[0;QUERY_LIMIT],len:0,ranked:[None;INDEX.len()],count:0,page:0,scope:0,matching:0,sort:0,aliases:true,before_clear:None};
+  let mut p=Self{bytes:[0;QUERY_LIMIT],len:0,ranked:[None;INDEX.len()],count:0,page:0,scope:0,matching:0,sort:0,aliases:true,before_clear:None,
+   #[cfg(not(feature="slint-about"))] previous_rules:None,
+   #[cfg(not(feature="slint-about"))] rules_undone:false};
   p.refresh();p
  }
  pub(crate) fn query(&self)->&[u8]{&self.bytes[..self.len]}
@@ -81,7 +111,7 @@ impl Palette{
   }
   if self.sort!=0{
    let asc=self.sort==1;
-   // Stable insertion sort on seven fixed entries, no allocation.
+   // Stable insertion sort on bounded fixed entries, no allocation.
    for i in 1..self.count{
     let mut j=i;
     while j>0{
@@ -102,15 +132,24 @@ impl Palette{
    Refine::Alias=>if self.aliases{b"ALIASES ON"}else{b"ALIASES OFF"},
    Refine::Word=>b"DELETE WORD",Refine::Reset=>b"RESET FILTER",
    Refine::First=>b"FIRST PAGE",Refine::Last=>b"LAST PAGE",Refine::UndoClear=>b"UNDO CLEAR",
+   #[cfg(not(feature="slint-about"))]
+   Refine::RecoverRules=>if self.rules_undone{b"REDO FILTER"}else{b"UNDO FILTER"},
   }
  }
  pub(crate) fn enabled(&self,a:Refine)->bool{
   match a{Refine::Word=>self.len>0,Refine::Reset=>self.refined(),
    Refine::First=>self.can_page(false),Refine::Last=>self.can_page(true),
-   Refine::UndoClear=>self.before_clear.is_some(),_=>true}
+   Refine::UndoClear=>self.before_clear.is_some(),
+   #[cfg(not(feature="slint-about"))]
+   Refine::RecoverRules=>self.previous_rules.is_some(),_=>true}
  }
  pub(crate) fn refine(&mut self,a:Refine){
   if !self.enabled(a){return;}
+  #[cfg(not(feature="slint-about"))]
+  if matches!(a,Refine::Scope|Refine::Match|Refine::Sort|Refine::Alias|Refine::Reset){
+   self.previous_rules=Some((self.scope,self.matching,self.sort,self.aliases));
+   self.rules_undone=false;
+  }
   match a{
    Refine::Scope=>self.scope=(self.scope+1)%3,
    Refine::Match=>self.matching=(self.matching+1)%3,
@@ -126,6 +165,14 @@ impl Palette{
    Refine::First=>{self.page=0;return;},
    Refine::Last=>{self.page=self.count.div_ceil(PAGE_SIZE).saturating_sub(1);return;},
    Refine::UndoClear=>{if let Some((bytes,len))=self.before_clear.take(){self.bytes=bytes;self.len=len;}},
+   #[cfg(not(feature="slint-about"))]
+   Refine::RecoverRules=>{
+    if let Some((scope,matching,sort,aliases))=self.previous_rules{
+     self.previous_rules=Some((self.scope,self.matching,self.sort,self.aliases));
+     (self.scope,self.matching,self.sort,self.aliases)=(scope,matching,sort,aliases);
+     self.rules_undone=!self.rules_undone;
+    }
+   },
   }
   self.page=0;self.refresh();
  }
@@ -144,10 +191,18 @@ impl Palette{
   self.page=if forward{self.page+1}else{self.page-1};
   true
  }
- /// The index is intentionally under ten entries: all digits fit this compact status.
+ /// Keep the compact field stable for one- and two-digit result counts.
  pub(crate) fn page_status(&self)->[u8;15]{
-  let mut display=*b"0 RESULTS  0/0 ";
-  display[0]+=self.count as u8;
+  #[cfg(feature="slint-about")]
+  let mut display={let mut field=*b"0 RESULTS  0/0 ";field[0]+=self.count as u8;field};
+  #[cfg(not(feature="slint-about"))]
+  let mut display=if self.count<10{
+   let mut field=*b"0 RESULTS  0/0 ";
+   field[0]+=self.count as u8;field
+  }else{
+   let mut field=*b"00 RESULTS 0/0 ";
+   field[0]+=(self.count/10) as u8;field[1]+=(self.count%10) as u8;field
+  };
   if self.count>0{
    display[11]+=(self.page+1) as u8;
    display[13]+=self.count.div_ceil(PAGE_SIZE) as u8;
@@ -166,13 +221,19 @@ mod refinements {
   assert_eq!(p.count(),2);
   assert_eq!(p.item(0).unwrap().target,Target::Files);
   p.refine(Refine::Scope);
-  assert_eq!(p.count(),6);
+  assert_eq!(p.count(),if cfg!(feature="slint-about"){6}else{12});
   p.refine(Refine::Sort);
   assert_eq!(p.item(0).unwrap().target,Target::About);
   p.refine(Refine::Sort);
+  #[cfg(not(feature="slint-about"))]
+  assert_eq!(p.item(0).unwrap().target,Target::Organizer);
+  #[cfg(feature="slint-about")]
   assert_eq!(p.item(0).unwrap().target,Target::Shortcuts);
-  p.refine(Refine::Last);assert!(p.can_page(false));assert_eq!(p.item(1).unwrap().target,Target::About);
-  assert!(p.item(2).is_none());
+  p.refine(Refine::Last);assert!(p.can_page(false));
+  #[cfg(not(feature="slint-about"))]
+  {assert_eq!(p.item(0).unwrap().target,Target::Checkpoint);assert_eq!(p.item(3).unwrap().target,Target::About);}
+  #[cfg(feature="slint-about")]
+  {assert_eq!(p.item(1).unwrap().target,Target::About);assert!(p.item(2).is_none());}
   p.refine(Refine::First);assert!(!p.can_page(false));
  }
  #[test]
@@ -197,5 +258,49 @@ mod refinements {
   assert!(!p.enabled(Refine::UndoClear));
   p.key(0);typed(&mut p,b"12345678901234567");assert!(p.full());
   assert_eq!(p.query(),b"1234567890123456");
+ }
+}
+
+#[cfg(all(test,not(feature="slint-about")))]
+mod recovery {
+ use super::*;
+ #[test]
+ fn recover_rules_replays_only_last_edit_and_preserves_current_query(){
+  let mut p=Palette::new();
+  assert!(!p.enabled(Refine::RecoverRules));
+  for &b in b"help"{p.key(b);}
+  p.refine(Refine::Scope); // APP excludes Help.
+  assert_eq!(p.count(),0);
+  p.refine(Refine::RecoverRules);
+  assert_eq!(p.single().unwrap().target,Target::Shortcuts);
+  assert_eq!(p.label(Refine::RecoverRules),b"REDO FILTER");
+  p.refine(Refine::RecoverRules);
+  assert_eq!(p.count(),0);
+  assert_eq!(p.label(Refine::RecoverRules),b"UNDO FILTER");
+  p.refine(Refine::Reset);
+  p.refine(Refine::RecoverRules);
+  assert_eq!(p.count(),0);
+  p.key(0);
+  for &b in b"files"{p.key(b);}
+  p.refine(Refine::RecoverRules);
+  assert_eq!(p.query(),b"FILES");
+  assert_eq!(p.single().unwrap().target,Target::Files);
+  p.refine(Refine::UndoClear);
+  assert_eq!(p.query(),b"HELP");
+  assert_eq!(p.single().unwrap().target,Target::Shortcuts);
+ }
+ #[test]
+ fn new_rule_edit_supersedes_redo_and_recovery_resets_page(){
+  let mut p=Palette::new();
+  p.refine(Refine::Sort);
+  p.refine(Refine::RecoverRules);
+  p.refine(Refine::Alias);
+  assert_eq!(p.label(Refine::RecoverRules),b"UNDO FILTER");
+  p.refine(Refine::Last);
+  assert!(p.can_page(false));
+  p.refine(Refine::RecoverRules);
+  assert!(!p.can_page(false));
+  assert_eq!(p.label(Refine::Sort),b"ORDER BEST");
+  assert_eq!(p.label(Refine::Alias),b"ALIASES ON");
  }
 }
