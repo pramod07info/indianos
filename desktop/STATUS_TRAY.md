@@ -21,3 +21,23 @@ measurements of CPU load, battery, network connectivity, or time.
   the usual active-app readout. Pins are session-only.
 
 The tray does not activate, reposition or resize any client window.
+
+
+## Desktop checkpoint
+
+Open **Status tray → Diagnostics → Checkpoint**. **Set Checkpoint** records
+the current, real compositor state for this session. Close the tray, change
+window focus or layout, or adjust the desktop appearance, then return to the
+checkpoint. The overview shows whether windows, display, or visual aids have
+changed since the reference. Compare Windows identifies focus, layout,
+visibility, and position/size changes. Compare Display shows saved and live
+resolution and palette; Compare Visual identifies changed pointer style,
+contrast, large labels, or other visual aids.
+
+This is a read-only diagnostic reference, not a saved workspace or a restore
+action. Replace Checkpoint deliberately takes a fresh live snapshot; Clear
+Checkpt removes it. It survives closing the tray, but not a compositor restart
+or reboot. Pointer coordinates and button state do not count as changes.
+Checkpoint comparisons always use current state even when the separate
+Hold Snapshot view is active, and header pins always remain live. No settings
+or files are written.
