@@ -1196,7 +1196,7 @@ fn notes_click_restores_terminal_once_even_when_the_button_is_held() {
 fn files_notes_pointer_intent_is_bound_to_a_fresh_foreground_press() {
     let mut manager = Manager::new(&initial()).unwrap();
     let (x, y) = manager.client_origin(0).unwrap();
-    let point = (x + 24, y + 92);
+    let point = (x + 24, y + 100);
     let pressed = pointer(point.0, point.1, true);
     let released = pointer(point.0, point.1, false);
     assert_eq!(manager.control(&pressed), Some(1));

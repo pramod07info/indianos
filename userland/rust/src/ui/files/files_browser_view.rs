@@ -3,21 +3,9 @@
 use crate::files_browser::{filename_extension, Browser, Entry, ListingChange, Order, Scope, ViewLabel, reader::{JumpUnit, MatchRule, Reader, Mode, PAGE_ROWS, compare::{Filter, Format, Kind}, inspect::{classify, Class, Order as InspectOrder, Scope as InspectScope}}};
 
 const WIDTH: usize = 22;
-pub const FIELD_HEIGHT: u16 = 14;
-pub const FIELD_ROWS: [u16; 7] = [0, 16, 30, 44, 58, 72, 88];
-// Blank scanlines separate the heading, body, and keyboard hints.
-// The overlay ends immediately before the service badge at client Y=102.
-pub const OVERLAY_HEIGHT: u16 = FIELD_ROWS[6] + FIELD_HEIGHT;
-const _: () = {
-    assert!(OVERLAY_HEIGHT == 102);
-    let mut row = 1;
-    while row < FIELD_ROWS.len() {
-        assert!(FIELD_ROWS[row] >= FIELD_ROWS[row - 1] + FIELD_HEIGHT);
-        row += 1;
-    }
-};
-pub const FIELD_X: u16 = 18;
-pub const FIELD_WIDTH: u16 = WIDTH as u16 * 12;
+#[path = "../shared/files_browser_layout.rs"]
+mod layout;
+pub use layout::{FIELD_HEIGHT, FIELD_ROWS, FIELD_X, FIELD_WIDTH, OVERLAY_HEIGHT, BADGE_HEIGHT, BADGE_TEXT_Y};
 
 #[derive(Clone, Copy)]
 pub struct Field { text: [u8; WIDTH], len: usize }

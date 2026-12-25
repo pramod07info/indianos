@@ -742,6 +742,7 @@ impl Manager{
    contrast:self.access&HIGH_CONTRAST!=0,
    aids:self.access_tools.count() as u16,large_labels:self.access_tools.large_labels(),
    focus_outline:self.access_tools.outline_focus(),cool_focus:self.access_tools.cool(),
+   #[cfg(not(feature="slint-about"))] access_flags:{let (a,b)=self.access_tools.checkpoint_masks();(self.access,a,b)},
    palette:match self.studio.map_or(self.theme,|s|s.shown_theme(self.theme)){
     CrystalLight=>b"CRYSTAL LIGHT",CrystalDark=>b"CRYSTAL DARK",MinimalPearl=>b"MINIMAL PEARL",
     AuroraNature=>b"AURORA NATURE",PrismNight=>b"PRISM NIGHT",WorkgridFocus=>b"WORKGRID FOCUS",

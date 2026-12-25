@@ -42,6 +42,7 @@ from test_normal_desktop_qemu import (
     verify_guard,
     verify_runtime,
     verify_text_pixels,
+    verify_files_browser_spacing,
 )
 from test_r029_desktop_qemu import QemuSession, check_two_windows, color_at, parse_ppm
 
@@ -409,6 +410,7 @@ def files_notes_high_contrast(session: QemuSession, folder: Path, note: str) -> 
     for key in ("w", "o", "r"):
         acknowledged_key(session, key, FILES_ACTION)
     recovery = picture(session, folder, "files-view-list-recovery.ppm")
+    verify_files_browser_spacing(recovery)
     verify_text_pixels(recovery, "files-browser-0", "VIEW RECOVERY")
     verify_text_pixels(recovery, "files-browser-1", "J RETURN LAST LIST")
     acknowledged_key(session, "j", FILES_ACTION)
@@ -447,6 +449,7 @@ def files_notes_high_contrast(session: QemuSession, folder: Path, note: str) -> 
     for key in ("r", "u"):
         acknowledged_key(session, key, FILES_ACTION)
     recovered = picture(session, folder, "files-view-preset-restored.ppm")
+    verify_files_browser_spacing(recovered)
     verify_text_pixels(recovered, "files-browser-2", "NO SLOT TO RESTORE")
     verify_text_pixels(recovered, "files-browser-5", "PRESET RESTORED")
     for key in ("tab", "tab", "p"):

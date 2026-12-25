@@ -152,7 +152,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
     elif field in tuple(f"files-browser-{i}" for i in range(7)):
         row = int(field[-1])
         # Include the two intentional gutters without changing glyph matching.
-        x, y, count = 45 + 9 + 18, 75 + 44 + (0, 16, 30, 44, 58, 72, 88)[row], 264
+        x, y, count = 45 + 9 + 18, 75 + 44 + (0, 16, 32, 48, 64, 80, 96)[row], 264
     elif field == "files-lock":
         x, y, count = 45 + 9 + 18, 75 + 44 + 211, 240
     elif field in ("appearance-light", "appearance-dark"):
@@ -2074,6 +2074,24 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
 
 
+def verify_files_browser_spacing(frame: tuple[int, int, bytes]) -> None:
+    """Check every inter-row gutter and the full margin that hid stale header ink."""
+    x, top, width = text_field_bounds(frame, "files-browser-0")
+    bg = bytes((247, 250, 255))
+    left = x - 18
+    for before_row, after_row in zip(range(6), range(1, 7)):
+        _, row_y, _ = text_field_bounds(frame, f"files-browser-{before_row}")
+        _, next_y, _ = text_field_bounds(frame, f"files-browser-{after_row}")
+        gutter_y = row_y + 14
+        if next_y - gutter_y != 2:
+            raise AssertionError("Files row gutter must be two pixels high")
+        if frame_region(frame, (left, gutter_y, left + 320, next_y)) != bg * 640:
+            raise AssertionError("Files gutter contains ink, stale pixels, or missing fill")
+    # The compositor's fallback header starts left of the text field.
+    if frame_region(frame, (left, top, x, top + 110)) != bg * (18 * 110):
+        raise AssertionError("Files overlay left margin contains stale header pixels")
+
+
 def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     """Prove browsing the real GPT-backed /shared through physical input."""
     opened = "desktop Files browser opened"
@@ -2087,17 +2105,9 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
         verify_text_pixels(frame, f"files-browser-{row}", text)
 
     def expect_spacing(frame: tuple[int, int, bytes], baseline: tuple[int, int, bytes]) -> None:
-        x, top, width = text_field_bounds(frame, "files-browser-0")
-        for before_row, after_row in ((0, 1), (5, 6)):
-            _, row_y, _ = text_field_bounds(frame, f"files-browser-{before_row}")
-            _, next_y, _ = text_field_bounds(frame, f"files-browser-{after_row}")
-            gutter_y = row_y + 14
-            if next_y - gutter_y != 2:
-                raise AssertionError("Files heading/footer gutter must be two pixels high")
-            gutter = frame_region(frame, (x, gutter_y, x + width, next_y))
-            if gutter != bytes((247, 250, 255)) * (width * 2):
-                raise AssertionError("Files gutter contains ink, stale pixels, or missing fill")
-        badge = (x, top + 102, x + 250, top + 134)
+        verify_files_browser_spacing(frame)
+        x, top, _ = text_field_bounds(frame, "files-browser-0")
+        badge = (x, top + 110, x + 250, top + 134)
         if frame_region(frame, badge) != frame_region(baseline, badge):
             raise AssertionError("Files overlay changed the adjacent service badge")
 
@@ -2500,7 +2510,7 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     verify_text_pixels(back, "files-note", PAYLOAD)
     acknowledged_key(session, "v", closed)
     restored = shot("closed")
-    if frame_region(restored, (63, 119, 345, 221)) != frame_region(baseline, (63, 119, 345, 221)):
+    if frame_region(restored, (54, 119, 374, 229)) != frame_region(baseline, (54, 119, 374, 229)):
         raise AssertionError("Closing Files browsing did not restore the original client view")
     verify_text_pixels(restored, "files-directory", "f:readme f:a d:docs ")
     verify_text_pixels(restored, "files-note", PAYLOAD)
@@ -3508,7 +3518,58 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     changed_windows = shot("checkpoint-window-diff")
     line(changed_windows, panel + 16, 73, "COMPARE WINDOWS")
     line(changed_windows, panel + 16, 110, "ACTIVE APP  CHANGED")
-    click((panel + 78, 226))  # Back
+    click((panel + 78, 262))  # Files actual saved and live values
+    values = shot("checkpoint-files-values")
+    line(values, panel + 16, 73, "FILES VALUES")
+    line(values, panel + 16, 110, "SAVED ACTIVE")
+    line(values, panel + 16, 156, "LIVE  VISIBLE")
+    click((panel + 78, 226))  # Back returns focus to Files Values.
+    acknowledged_key(session, "down", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    values = shot("checkpoint-terminal-values")
+    line(values, panel + 16, 73, "TERMINAL VALUES")
+    line(values, panel + 16, 110, "SAVED VISIBLE")
+    line(values, panel + 16, 156, "LIVE  ACTIVE")
+    click((panel + 78, 226))
+    click((panel + 78, 302))  # Focus/layout and visible count
+    values = shot("checkpoint-focus-values")
+    line(values, panel + 16, 110, "SAVED FILES FLOATING")
+    line(values, panel + 16, 133, "LIVE  TERMINAL FLOATING")
+    line(values, panel + 16, 156, "SAVED 2 VISIBLE")
+    line(values, panel + 16, 179, "LIVE  2 VISIBLE")
+    click((panel + 78, 226))
+    click((panel + 78, 226))  # Back to Checkpoint
+    click((panel + 78, 302))  # Visual summary
+    click((panel + 78, 262))
+    pointer_values = shot("checkpoint-pointer-values")
+    line(pointer_values, panel + 16, 73, "POINTER VALUES")
+    line(pointer_values, panel + 16, 110, "SAVED STANDARD COLOR")
+    line(pointer_values, panel + 16, 133, "LIVE  STANDARD COLOR")
+    click((panel + 78, 226))
+    click((panel + 247, 262))
+    aids_values = shot("checkpoint-aid-values")
+    line(aids_values, panel + 16, 73, "VISUAL AID VALUES")
+    line(aids_values, panel + 16, 110, "SAVED AIDS 0 READING 0")
+    line(aids_values, panel + 16, 133, "LIVE  AIDS 0 READING 0")
+    line(aids_values, panel + 16, 156, "SAVED LABEL OFF EDGE OFF DEFAULT", 384)
+    line(aids_values, panel + 16, 179, "LIVE  LABEL OFF EDGE OFF DEFAULT", 384)
+    click((panel + 78, 262))
+    named = shot("checkpoint-pointer-marks")
+    line(named, panel + 16, 73, "POINTER MARKS")
+    line(named, panel + 16, 110, "LOCATOR OFF TO OFF")
+    click((panel + 78, 226))
+    acknowledged_key(session, "down", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    named = shot("checkpoint-pointer-focus")
+    line(named, panel + 16, 73, "POINTER AND FOCUS")
+    line(named, panel + 16, 110, "EXTRA LARGE OFF TO OFF")
+    click((panel + 78, 226))
+    click((panel + 247, 302))
+    named = shot("checkpoint-desktop-aids")
+    line(named, panel + 16, 110, "DIM WALLPAPER OFF TO OFF")
+    click((panel + 78, 226))
+    click((panel + 78, 226))
+    click((panel + 78, 226))  # Back to Checkpoint
     click((panel + 247, 262))  # Compare Display
     compared = shot("checkpoint-display-diff")
     line(compared, panel + 16, 110, f"SAVED {width} X {height}")
@@ -3516,8 +3577,13 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     click((panel + 78, 226))  # Back
     click((panel + 247, 226))  # Replace reference with live state
     line(shot("checkpoint-replaced"), panel + 16, 110, "WINDOWS  SAME")
+    click((panel + 78, 339))  # Undo replacement, live Terminal stays active.
+    line(shot("checkpoint-undo-replace"), panel + 16, 110, "WINDOWS  CHANGED")
     click((panel + 247, 302))  # Clear
     line(shot("checkpoint-cleared"), panel + 16, 110, "NO CHECKPOINT")
+    click((panel + 78, 339))  # Undo Clear.
+    line(shot("checkpoint-undo-clear"), panel + 16, 110, "WINDOWS  CHANGED")
+    click((panel + 247, 302))  # Leave no checkpoint as before.
     click(status)
     move(center)
     acknowledged_key(session, "1", "R031.1 user switched to Files app")

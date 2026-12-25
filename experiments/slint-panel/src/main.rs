@@ -22,8 +22,14 @@ mod input;
 #[cfg(feature="timed")]
 mod clock;
 use input::{Event, HEIGHT, WIDTH};
-// Reserve the existing PID4 transparent/opaque startup sample at y=102.
-const FRAME_HEIGHT: usize = 106;
+// Share the native Files client geometry: PID4 inspects the first badge
+// row, which must stay outside the Slint panel and retained decorations.
+#[path = "../../../userland/rust/src/ui/shared/files_browser_layout.rs"]
+#[allow(dead_code)]
+mod files_layout;
+const BADGE_Y: usize = files_layout::OVERLAY_HEIGHT as usize;
+const FRAME_HEIGHT: usize = BADGE_Y + 4;
+const _: () = assert!(BADGE_Y >= HEIGHT);
 const WINDOW: u32 = 1;
 const PAGE: usize = SCRATCH_BYTES as usize;
 const _: () = assert!(WIDTH <= pixel_protocol::TILE_PIXELS as usize);
@@ -179,9 +185,9 @@ impl LineBufferProvider for &mut Lines {
     }
 }
 fn shell_pixel(x: usize, y: usize) -> u32 {
-    // Existing PID4 startup checks inspect pixels (14,102) and (15,102).
+    // PID4 startup checks inspect (14, BADGE_Y) and (15, BADGE_Y).
     // Retain the expected transparent edge and a nonzero opaque strip.
-    if (102..106).contains(&y) && (15..WIDTH).contains(&x) { return 0xff45967c; }
+    if (BADGE_Y..FRAME_HEIGHT).contains(&y) && (15..WIDTH).contains(&x) { return 0xff45967c; }
     let (x, y) = (x as u16, y as u16);
     for (left, top, width, height, rgb) in SHELL {
         if (left..left + width).contains(&x) && (top..top + height).contains(&y) {

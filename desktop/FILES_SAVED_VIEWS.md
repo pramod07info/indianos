@@ -83,3 +83,5 @@ it. The restored slot is highlighted. The undo is single-use and is
 superseded by subsequent successful slot changes (save, clear, rename,
 copy or swap). If the listing is unavailable, return is disabled until
 refresh succeeds. Both recovery points are session-only and independent.
+
+The native Files browser uses two clear pixel rows between each text line. Its opaque upper client strip masks the fallback header, including the left margin; closing the browser clears only that strip. The service badge retains its lower edge, and Open in Notes uses the same shared geometry for drawing and pointer input.

@@ -200,3 +200,49 @@ fn software_renderer_applies_overlaps_in_slice_order_and_tracks_changed_pixels()
     assert_eq!(canvas[7 * W + 5], 0xffff_0000);
     assert_eq!(canvas.iter().filter(|&&p| p != 0xff00_0000).count(), 2);
 }
+
+#[path="../src/ui/shared/files_browser_layout.rs"]
+mod files_layout;
+
+#[test]
+fn browser_full_client_strip_masks_fallback_header_and_has_six_clear_gutters() {
+    use files_layout::*;
+    let mut commands = Vec::new();
+    commands.push(gui_protocol::Command::parse(&command(1,FILL,0,0,320,OVERLAY_HEIGHT,0xf7faff,b"")).unwrap());
+    for (y,label) in FIELD_ROWS.into_iter().zip([
+        b"VIEW RECOVERY".as_slice(), b"J RETURN LAST LIST", b"NO SLOT TO RESTORE",
+        b"SLOT RESTORE NOT APPLY", b"SESSION ONLY", b"PRESET RESTORED", b"TAB BACK",
+    ]) {
+        commands.push(gui_protocol::Command::parse(&command(1,TEXT,FIELD_X,y,FIELD_WIDTH,FIELD_HEIGHT,0x263550,label)).unwrap());
+    }
+    let dirty=raster::Dirty{x:0,y:0,width:320,height:OVERLAY_HEIGHT};
+    let mut canvas=vec![0xff112233;320*134];
+    let state=State::from_commands(1,&commands).unwrap();
+    assert!(state.raster_canvas(dirty,&mut canvas,320));
+    for y in 0..usize::from(OVERLAY_HEIGHT){
+        assert!(canvas[y*320..y*320+18].iter().all(|&p|p==0xfff7faff));
+        if y%16>=14 {
+            assert!(canvas[y*320..(y+1)*320].iter().all(|&p|p==0xfff7faff));
+        }
+    }
+    assert!(canvas[usize::from(OVERLAY_HEIGHT)*320..].iter().all(|&p|p==0xff112233));
+    assert!(State::new(1).raster_canvas(dirty,&mut canvas,320));
+    assert!(canvas[..usize::from(OVERLAY_HEIGHT)*320].iter().all(|&p|p==0));
+    assert!(canvas[usize::from(OVERLAY_HEIGHT)*320..].iter().all(|&p|p==0xff112233));
+}
+
+#[test]
+fn files_badge_canary_remains_available_with_shared_browser_geometry() {
+    use files_layout::*;
+    let mut badge=State::new(1);
+    assert!(badge.prepare(&command(1,FILL,15,OVERLAY_HEIGHT,264,BADGE_HEIGHT,0x45967c,b"")).is_some());
+    assert!(badge.prepare(&command(1,TEXT,18,BADGE_TEXT_Y,240,14,0xffffff,b"FILES SERVICE PID2")).is_some());
+    let mut pixels=vec![0;320*134];
+    assert!(badge.raster_canvas(raster::Dirty{x:0,y:OVERLAY_HEIGHT,width:320,height:BADGE_HEIGHT},&mut pixels,320));
+    let mut browser=State::new(1);
+    let dirty=browser.prepare(&command(1,FILL,0,0,320,OVERLAY_HEIGHT,0xf7faff,b"")).unwrap();
+    assert!(browser.raster_canvas(dirty,&mut pixels,320));
+    let y=usize::from(OVERLAY_HEIGHT);
+    assert_eq!(pixels[y*320+14],0);
+    assert!(pixels[y*320+15..y*320+15+257].iter().all(|&p|p==0xff45967c));
+}

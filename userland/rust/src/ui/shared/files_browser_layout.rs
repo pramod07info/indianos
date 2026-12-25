@@ -1,0 +1,16 @@
+//! Shared PID2 listing and PID4 pointer geometry in client coordinates.
+pub const FIELD_HEIGHT: u16 = 14;
+pub const FIELD_ROWS: [u16; 7] = [0, 16, 32, 48, 64, 80, 96];
+pub const FIELD_X: u16 = 18;
+pub const FIELD_WIDTH: u16 = 22 * 12;
+pub const OVERLAY_HEIGHT: u16 = FIELD_ROWS[6] + FIELD_HEIGHT;
+pub const BADGE_HEIGHT: u16 = 24;
+pub const BADGE_TEXT_Y: u16 = OVERLAY_HEIGHT + 5;
+const _: () = {
+    assert!(OVERLAY_HEIGHT + BADGE_HEIGHT == 134);
+    let mut row = 1;
+    while row < FIELD_ROWS.len() {
+        assert!(FIELD_ROWS[row] == FIELD_ROWS[row - 1] + FIELD_HEIGHT + 2);
+        row += 1;
+    }
+};
