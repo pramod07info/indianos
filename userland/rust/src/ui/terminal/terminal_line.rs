@@ -151,13 +151,13 @@ impl Scratch{
 pub struct DeskEditor{
  line:Line, history:[Draft;HISTORY], count:usize,
  selection:Option<usize>, draft:Draft,
- scratch:Scratch, history_query:Draft, history_match:Option<usize>, guide:CommandGuide,
+ scratch:Scratch, history_query:Draft, history_match:Option<usize>, removed:Option<Draft>, guide:CommandGuide,
 }
 impl DeskEditor{
  pub const fn new()->Self{
   Self{line:Line::new(),history:[Draft::EMPTY;HISTORY],count:0,
        selection:None,draft:Draft::EMPTY,scratch:Scratch::EMPTY,
-       history_query:Draft::EMPTY,history_match:None,guide:CommandGuide::EMPTY}
+       history_query:Draft::EMPTY,history_match:None,removed:None,guide:CommandGuide::EMPTY}
  }
  pub fn clear(&mut self){self.line.clear();self.reset_recall();}
  fn reset_recall(&mut self){self.selection=None;self.draft=Draft::EMPTY;}
@@ -169,7 +169,7 @@ impl DeskEditor{
    self.history.copy_within(1..HISTORY,0);
   }else{self.count+=1;}
   self.history[self.count-1]=submitted;
-  self.history_match=None;
+  self.history_match=None;self.removed=None;
  }
  fn prefix(entry:&[u8],prefix:&[u8])->bool{
   entry.get(..prefix.len()).is_some_and(|start|start.eq_ignore_ascii_case(prefix))
@@ -203,6 +203,7 @@ impl DeskEditor{
    b"help write"=>Some(b"WRITE TEXT PUT NAME=X"),
    b"help edit"=>Some(b"PATCH OR EDIT N 0=X"),
    b"help history"=>Some(b"HISTORY LAST CLEAR"),
+   b"help recall"=>Some(b"HISTORY FIND LOAD UNDO"),
    b"help review"=>Some(b"REVIEW CMD NO IO"),
    b"help limits"=>Some(b"32 INPUT 20 NOTE BYTES"),
    b"help local"=>Some(b"PWD ECHO CLEAR"),
@@ -241,6 +242,20 @@ impl DeskEditor{
   if let Some(i)=(0..before).rev().find(|&i|Self::history_contains(self.history[i],query)){
    self.history_match=Some(i);Self::local(self.history[i].text())
   }else{Self::local(if self.history_match.is_some(){b"NO OLDER MATCH"}else{b"NO HISTORY MATCH"})}
+ }
+ fn history_newer(&mut self)->Action{
+  let query=self.history_query.text();
+  if query.is_empty(){return Self::local(b"NO HISTORY QUERY");}
+  let Some(current)=self.history_match else{return Self::local(b"NO HISTORY MATCH");};
+  if let Some(i)=(current+1..self.count).find(|&i|Self::history_contains(self.history[i],query)){
+   self.history_match=Some(i);Self::local(self.history[i].text())
+  }else{Self::local(b"NO NEWER MATCH")}
+ }
+ fn history_stage(&mut self,index:Option<usize>)->Action{
+  let Some(i)=index.filter(|&i|i<self.count)else{return Self::local(b"NO HISTORY SELECTION");};
+  let entry=self.history[i];
+  if Self::inspect(entry.text())!=b"SYNTAX OK: READ"{return Self::local(b"READ COMMANDS ONLY");}
+  self.clear();entry.load(&mut self.line);Action::Changed
  }
  fn history_contains(entry:Draft,query:&[u8])->bool{
   !query.is_empty()&&entry.text().windows(query.len()).any(|part|part.eq_ignore_ascii_case(query))
@@ -411,6 +426,25 @@ impl DeskEditor{
     if self.count==0{b"NO READ HISTORY".as_slice()}else{return Some(Self::local(self.history[0].text()));}
    },
    b"history next"=>return Some(self.history_search(true)),
+   b"history back"=>return Some(self.history_newer()),
+   b"history newest"=>return Some(self.history_search(false)),
+   b"history show"=>{
+    return Some(Self::local(self.history_match.filter(|&i|i<self.count)
+       .map_or(b"NO HISTORY MATCH".as_slice(),|i|self.history[i].text())));
+   },
+   b"history reset"=>{
+    self.history_query=Draft::EMPTY;self.history_match=None;b"HISTORY SEARCH RESET"
+   },
+   b"history load"=>return Some(self.history_stage(self.history_match)),
+   b"history undo"=>{
+    if let Some(entry)=self.removed.take(){
+     // Removal always makes room for one; any new distinct submission expires it.
+     self.history[self.count]=entry;self.count+=1;self.history_match=None;b"HISTORY DROP UNDONE"
+    }else{b"NO HISTORY UNDO"}
+   },
+   b"history forget"=>{
+    if self.removed.take().is_some(){b"HISTORY UNDO FORGOTTEN"}else{b"NO HISTORY UNDO"}
+   },
    b"history matches"=>{
     let q=self.history_query.text();
     if q.is_empty(){b"NO HISTORY QUERY".as_slice()}else{
@@ -420,7 +454,7 @@ impl DeskEditor{
    },
    b"history drop"=>{
     if self.count==0{b"NO READ HISTORY"}else{
-     self.count-=1;self.history[self.count]=Draft::EMPTY;self.history_match=None;b"LATEST ENTRY REMOVED"
+     self.count-=1;self.removed=Some(self.history[self.count]);self.history[self.count]=Draft::EMPTY;self.history_match=None;b"LATEST ENTRY REMOVED"
     }
    },
    b"draft show"=>{
@@ -463,6 +497,12 @@ impl DeskEditor{
      if query.is_empty(){return Some(Self::local(b"NO HISTORY QUERY"));}
      self.history_query=Draft::from_text(query);self.history_match=None;
      return Some(self.history_search(false));
+    }
+    if let Some(index)=text.strip_prefix(b"history load "){
+     if let [k @ b'1'..=b'6']=index{
+      return Some(self.history_stage(Some(usize::from(*k-b'1'))));
+     }
+     return Some(Self::local(b"USE HISTORY LOAD 1-6"));
     }
     if let Some(index)=text.strip_prefix(b"history "){
      if let [k @ b'1'..=b'6']=index{
@@ -510,7 +550,7 @@ impl DeskEditor{
    report[14]=b'0'+self.count as u8;Self::local(&report)
   }else if text==b"history clear"{
    self.history.fill(Draft::EMPTY);self.count=0;self.history_query=Draft::EMPTY;
-   self.history_match=None;Self::local(b"HISTORY CLEARED")
+   self.history_match=None;self.removed=None;Self::local(b"HISTORY CLEARED")
   }else if text==b"history last"{
    if self.count==0{Self::local(b"NO READ HISTORY")}
    else{Self::local(self.history[self.count-1].text())}
