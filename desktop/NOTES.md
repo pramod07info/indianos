@@ -194,3 +194,26 @@ ordering invalidates its old recovery; duplicate/no-op edits do not replace
 the previous point. Nothing reads/writes note contents. For a permanent
 session metadata clear, confirm the list clear and then forget its recovery.
 The separate Draft Shelf is unchanged and still does not retain cleared drafts.
+
+### Inspect and replace all draft matches
+
+Within Find Results, press **H/L** to select the first/last result.
+**M** shows the exact selected match (including its original case) and column.
+Move with **Up/Down** or **H/L** and press **Tab** to return to results.
+Enter in the inspection panel does not change the draft or cursor.
+
+**A** from Find Results opens Replace All. Enter replacement text (empty
+removes matches), then Enter to preview the full draft and the number of
+non-overlapping occurrences. Replacement proceeds left-to-right, respecting
+the current case rule; overlapping candidates are skipped and replacement
+text is never searched again. An over-limit preview is rejected without
+altering the draft. Tab returns to the replacement field; a separate Enter
+applies the preview as one undoable draft edit. The original **R** replaces
+only the selected occurrence. Neither operation saves to disk: use the
+existing Edit Tools return and ordinary Notes save confirmation separately.
+
+**W** toggles whole-word matching in Find Results; the position row shows
+**W** while enabled. Adjacent ASCII letters, digits and underscores exclude
+a candidate; punctuation, spaces and draft edges are boundaries. The mode
+combines with case sensitivity, remains active while editing the query,
+and applies to both one-match and all-match previews.
