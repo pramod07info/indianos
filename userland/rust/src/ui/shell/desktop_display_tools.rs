@@ -48,7 +48,7 @@ impl State {
         Action::SpotlightOff=>self.spotlight=false,Action::SpotlightOn=>self.spotlight=true,
         Action::WorkAreaOff=>self.work_area=false,Action::WorkAreaOn=>self.work_area=true,
     } }
-    pub(super) fn draw(self,r:&mut SceneRow<'_>,h:i32,page:Page,ink:u32,contrast:bool,front:u8,windows:[WindowFrame;2]){match page{
+    pub(super) fn draw(self,r:&mut SceneRow<'_>,h:i32,page:Page,ink:u32,contrast:bool,front:u8,windows:[WindowFrame;2],_screen_width:u16){match page{
         Page::Home=>r.text(42,h-245,b"SESSION ONLY",ink),
         Page::Grid=>{
             let status:&[u8]=match self.spacing{32=>b"GRID EVERY 32 PIXELS",64=>b"GRID EVERY 64 PIXELS",_=>b"GRID OFF"};
@@ -82,7 +82,14 @@ impl State {
                     r.text(42,h-218,&status[..n+4],ink);
                 }
             }else{r.text(42,h-244,b"NEEDS TWO VISIBLE WINDOWS",ink);}
+            #[cfg(feature="slint-about")]
             r.text(42,h-192,b"WINDOW BOUNDS ONLY",ink);
+            #[cfg(not(feature="slint-about"))]
+            {
+                // The diagram is a live, read-only view, not a drag target.
+                r.text(42,h-192,b"FRONT SOLID REAR DASH",ink);
+                draw_window_map(r,h,ink,front,windows,_screen_width);
+            }
         },
     }}
     pub(super) fn work_area(self,pixels:&mut[u32],y:u16,height:u16,ink:u32,masks:[u32;3],contrast:bool){
@@ -112,6 +119,51 @@ impl State {
         if let Some(span)=pixels.get_mut(start..end){for p in span{*p=mix(*p,0,masks);}}
     }
 }
+// Bounds are normalized independently to a fixed compact diagram, rather
+// than claiming physical dimensions. Clip before scaling and preserve a
+// one-pixel outline for every nonempty visible window.
+#[cfg(not(feature="slint-about"))]
+fn map_rect(w:WindowFrame,screen_width:u16,screen_height:u16)->Option<(i32,i32,i32,i32)>{
+    if w.minimized||screen_width==0||screen_height==0{return None;}
+    let range=|start:u16,len:u16,limit:u16,pixels:u32|{
+        let a=u32::from(start).min(u32::from(limit));
+        let b=(u32::from(start)+u32::from(len)).min(u32::from(limit));
+        if b<=a{return None;}
+        let n=u32::from(limit);
+        let first=a*pixels/n;
+        let end=(b*pixels+n-1)/n;
+        Some((first as i32,end as i32))
+    };
+    let (x1,x2)=range(w.x,w.width,screen_width,290)?;
+    let (y1,y2)=range(w.y,w.height,screen_height,62)?;
+    Some((x1+44,y1,x2-x1,y2-y1))
+}
+
+#[cfg(not(feature="slint-about"))]
+fn draw_window_map(r:&mut SceneRow<'_>,h:i32,ink:u32,front:u8,windows:[WindowFrame;2],width:u16){
+    let top=h-175;
+    if r.y<top||r.y>=top+66{return;}
+    // Outer frame is the complete display. Map interior is 290 by 62.
+    r.fill(42,top,294,1,ink);r.fill(42,top+65,294,1,ink);
+    r.fill(42,top,1,66,ink);r.fill(335,top,1,66,ink);
+    for index in match front {1=>[1,0],2=>[0,1],_=>return}{
+        if let Some((x,y,w,hh))=map_rect(windows[index],width,h as u16){
+            let y=top+2+y;
+            if r.y<y||r.y>=y+hh{continue;}
+            let active=index+1==usize::from(front);
+            let edge=r.y==y||r.y==y+hh-1;
+            if active{
+                if edge {r.fill(x,r.y,w,1,ink);}
+                else {r.fill(x,r.y,1,1,ink);r.fill(x+w-1,r.y,1,1,ink);}
+            } else if edge {
+                for col in (0..w).step_by(4){r.fill(x+col,r.y,2.min(w-col),1,ink);}
+            } else if (r.y-y)%4<2 {
+                r.fill(x,r.y,1,1,ink);r.fill(x+w-1,r.y,1,1,ink);
+            }
+        }
+    }
+}
+
 fn overlap(front:u8,windows:[WindowFrame;2])->Option<(u16,u16,u32)>{
     let (active,rear)=match front {1=>(windows[0],windows[1]),2=>(windows[1],windows[0]),_=>return None};
     if active.minimized||rear.minimized||rear.width==0||rear.height==0{return None;}
@@ -213,6 +265,53 @@ mod tests {
         assert_eq!(manager.frame.windows,before);
         assert_eq!(manager.front(),2);
         assert_eq!(overlap(manager.front(),manager.frame.windows),Some((125,165,26)));
+        #[cfg(not(feature="slint-about"))]
+        {
+            // This must be the actual Settings render path, not merely the
+            // isolated map helper. Clicking inside the map is never a move.
+            manager.control(&[b'M',244,1,200,0,2]).unwrap();
+            for y in [305,370] {
+                let mut pixels=[0u32;640];
+                manager.render_row(y,&mut pixels,MASKS,|_,_,_|Some(())).unwrap();
+                assert!(pixels[42..336].iter().all(|&p|p==0x263550));
+            }
+            for button in [3,2] {
+                manager.control(&[b'M',190,0,84,1,button]).unwrap();
+            }
+            assert_eq!(manager.frame.windows,before);
+            assert_eq!(manager.front(),2);
+            assert!(manager.settings==Some(SettingsPage::DisplayTools(Page::Overlap)));
+        }
+    }
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn live_map_clips_and_marks_front_solid_rear_dashed(){
+        let a=WindowFrame{x:0,y:0,width:320,height:240,minimized:false};
+        let b=WindowFrame{x:320,y:240,width:320,height:240,minimized:false};
+        assert_eq!(map_rect(a,640,480),Some((44,0,145,31)));
+        assert_eq!(map_rect(b,640,480),Some((189,31,145,31)));
+        assert_eq!(map_rect(WindowFrame{x:639,y:479,width:u16::MAX,height:u16::MAX,..a},640,480),Some((333,61,1,1)));
+        assert_eq!(map_rect(WindowFrame{x:640,..a},640,480),None);
+        assert_eq!(map_rect(WindowFrame{minimized:true,..a},640,480),None);
+        assert_eq!(map_rect(WindowFrame{width:0,..a},640,480),None);
+        assert_eq!(map_rect(a,0,480),None);
+        for (width,height) in [(640,480),(1280,800)]{
+            let mut pixels=[0;1280];
+            let top=height-175;
+            let frame=[a,b];
+            // Active upper boundary is solid, inactive upper boundary dashed.
+            for front in [1,2]{
+                pixels.fill(0);
+                let mut row=SceneRow{y:top+2,pixels:&mut pixels[..width]};
+                draw_window_map(&mut row,height,0xffffff,front,frame,width as u16);
+                assert_eq!(&pixels[44..48],if front==1{&[0xffffff;4]}else{&[0xffffff,0xffffff,0,0]});
+                assert_eq!([pixels[41],pixels[42],pixels[335],pixels[336]],[0,0xffffff,0xffffff,0]);
+            }
+            pixels.fill(0);
+            let mut row=SceneRow{y:top-1,pixels:&mut pixels[..width]};
+            draw_window_map(&mut row,height,0xffffff,1,frame,width as u16);
+            assert!(pixels.iter().all(|p|*p==0));
+        }
     }
     #[test]
     fn overlap_rear_percentage_respects_focus_minimize_and_touching_edges(){

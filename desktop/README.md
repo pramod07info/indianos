@@ -186,3 +186,20 @@ Use `alpha` for the small-screen and Files subset, or `normal` for the
 window, startup, pixel and broker subset. Each run retains separate compile
 and test logs in the output directory; it does not require QEMU. Runtime
 boot and physical-key evidence still comes from the QEMU jobs.
+
+## Native screen diagnostics
+
+Display and Windows → Screen Check includes **Colors** (six exact RGB/CMY
+swatches) and **Grid** (one-pixel vertical and horizontal stripes plus a
+checker sample). These live framebuffer diagnostics let users spot channel
+swaps, geometry and lost detail; they do not calibrate the display or
+qualify physical hardware. All controls are keyboard- and pointer-accessible
+and returning to Display preserves window state, focus, and settings.
+The separately budgeted opt-in Slint pilot retains its existing three samples.
+
+Display and Windows → Tools → Overlap now also shows a live window
+arrangement map: solid outline for the active window and dashed outline for
+the other visible window. The map normalizes each display axis, clips
+out-of-bounds geometry, and omits minimized windows. It is an informational
+view, not a move/resize target. The existing overlap percentage remains
+based on the actual window bounds rather than the scaled diagram.
