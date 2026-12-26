@@ -477,3 +477,48 @@ fn shortlist_priority_is_local_and_refresh_rejects_stale_identity() {
     assert_eq!(b.prioritize_shortlist(),b"SHORTLIST EMPTY");
     assert!(!b.can_return_listing());
 }
+
+#[test]
+fn bookmark_review_reveals_only_on_request_and_restores_prior_filters(){
+    use crate::files_browser::{Match, Scope};
+    let mut b=Browser::new();
+    b.refresh(b"f:alpha.txt\nf:beta.log\nd:docs\n").unwrap();
+    assert!(b.remember());
+    b.set_scope(Scope::Files); b.cycle_matching(); b.cycle_order();
+    for key in b"beta" {b.filter_key(*key);}
+    let selection=b.selected(); let order=b.order();
+    assert_eq!(b.jump_mark(),b"BOOKMARK FILTERED");
+    assert!(b.mark_present()); assert!(!b.mark_visible());
+    assert_eq!(b.selected(),selection);
+    assert_eq!(b.reveal_mark(),Ok(true));
+    assert_eq!(b.selected().unwrap().name.as_bytes(),b"alpha.txt");
+    assert_eq!(b.reveal_mark(),Ok(false));
+    assert_eq!(b.return_previous_listing(),Ok(()));
+    assert_eq!(b.query(),b"beta"); assert_eq!(b.scope(),Scope::Files);
+    assert_eq!(b.matching(),Match::Prefix); assert_eq!(b.order(),order);
+    assert_eq!(b.selected(),selection);
+    b.refresh(b"d:alpha.txt\nf:beta.log\n").unwrap();
+    assert_eq!(b.reveal_mark(),Err(b"BOOKMARK NOT PRESENT".as_slice()));
+    assert_eq!(b.selected(),selection);
+    assert!(b.clear_mark()); assert_eq!(b.reveal_mark(),Err(b"NO BOOKMARK".as_slice()));
+}
+
+#[test]
+fn shortlist_undo_preserves_priority_selection_and_filters_but_expires_safely(){
+    let mut b=shortlist_fixture();
+    for i in 0..3 {if i!=0{b.move_by(1);}b.toggle_shortlist();}
+    let listing=b.selected();
+    b.open_shortlist();b.move_shortlist(-1);
+    assert_eq!(b.remove_shortlist_selected(),b"SHORTLIST REMOVED");
+    assert!(b.can_undo_shortlist());
+    assert_eq!(b.undo_shortlist_remove(),b"SHORTLIST RESTORED");
+    assert_eq!(b.shortlist().1,1); assert_eq!(b.shortlist().2,3);
+    assert_eq!(b.shortlist().0[1].unwrap().name.as_bytes(),b"beta");
+    assert_eq!(b.selected(),listing);
+    assert_eq!(b.undo_shortlist_remove(),b"NO REMOVED ITEM");
+    b.remove_shortlist_selected();b.move_shortlist(1);b.prioritize_shortlist();
+    assert_eq!(b.undo_shortlist_remove(),b"NO REMOVED ITEM");
+    b.remove_shortlist_selected();
+    b.refresh(b"f:alpha\nd:gamma\n").unwrap();
+    assert_eq!(b.undo_shortlist_remove(),b"NO REMOVED ITEM");
+}

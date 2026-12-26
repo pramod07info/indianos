@@ -89,6 +89,7 @@ pub struct Browser {
     mark: Option<Entry>,
     shortlist: [Option<Entry>; SHORTLIST_LIMIT],
     shortlist_cursor: usize,
+    removed_shortlist: Option<(usize, Entry)>,
     views: [Option<SavedView>; VIEW_SLOTS],
     view_cursor: usize,
     view_labels: [ViewLabel; VIEW_SLOTS],
@@ -105,7 +106,7 @@ impl Browser {
             entries: [None; CAPACITY], order: Order::Source,
             query: [0; MAX_NAME], query_len: 0, selected: None,
             scope: Scope::All, matching: Match::Contains, extension: None, mark: None,
-            shortlist: [None; SHORTLIST_LIMIT], shortlist_cursor: 0,
+            shortlist: [None; SHORTLIST_LIMIT], shortlist_cursor: 0, removed_shortlist: None,
             views: [None; VIEW_SLOTS], view_cursor: 0, view_labels: [ViewLabel::empty(); VIEW_SLOTS],
             previous_listing: None, previous_preset: None,
             jump_input: [0; 2], jump_len: 0, listing_baseline: None,
@@ -164,6 +165,28 @@ impl Browser {
         self.selected = Some(mark);
         b"BOOKMARK SELECTED"
     }
+    pub fn marked(&self) -> Option<Entry> { self.mark }
+    pub fn mark_present(&self) -> bool {
+        self.mark.is_some_and(|entry| self.entries.contains(&Some(entry)))
+    }
+    pub fn mark_visible(&self) -> bool {
+        self.mark.is_some_and(|entry| self.ordered_matches().0.contains(&Some(entry)))
+    }
+    /// Explicit reveal is distinct from J, which never changes filters.
+    pub fn reveal_mark(&mut self) -> Result<bool, &'static [u8]> {
+        let Some(entry)=self.mark else { return Err(b"NO BOOKMARK"); };
+        if !self.mark_present() { return Err(b"BOOKMARK NOT PRESENT"); }
+        Ok(self.reveal_entry(entry))
+    }
+    fn reveal_entry(&mut self, entry: Entry) -> bool {
+        let hidden=!self.ordered_matches().0.contains(&Some(entry));
+        if hidden {
+            self.previous_listing=Some(self.current_view());
+            self.reset_filter();
+        }
+        self.selected=Some(entry);
+        hidden
+    }
     fn reconcile_shortlist(&mut self) {
         let focused = self.shortlist[self.shortlist_cursor];
         let mut kept = [None; SHORTLIST_LIMIT];
@@ -174,6 +197,11 @@ impl Browser {
                 count += 1;
             }
         }
+        // If refresh removed or retyped any saved row, its old priority
+        // positions are no longer reliable. Never restore an absent entry.
+        if count != self.shortlist().2 || self.removed_shortlist.is_some_and(|(_,e)| !self.entries.contains(&Some(e))) {
+            self.removed_shortlist=None;
+        }
         self.shortlist = kept;
         self.shortlist_cursor = focused
             .and_then(|entry| kept.iter().position(|saved| *saved == Some(entry)))
@@ -183,6 +211,7 @@ impl Browser {
         (&self.shortlist, self.shortlist_cursor, self.shortlist.iter().flatten().count())
     }
     fn remove_shortlist_at(&mut self, index: usize) {
+        self.removed_shortlist=self.shortlist[index].map(|entry|(index,entry));
         for i in index..SHORTLIST_LIMIT - 1 { self.shortlist[i] = self.shortlist[i + 1]; }
         self.shortlist[SHORTLIST_LIMIT - 1] = None;
         self.shortlist_cursor = self.shortlist_cursor.min(self.shortlist().2.saturating_sub(1));
@@ -198,6 +227,7 @@ impl Browser {
             return b"SHORTLIST FULL";
         };
         *slot = Some(entry);
+        self.removed_shortlist=None;
         b"SHORTLIST ADDED"
     }
     pub fn open_shortlist(&mut self) {
@@ -213,6 +243,17 @@ impl Browser {
         if self.shortlist[self.shortlist_cursor].is_none() { return b"SHORTLIST EMPTY"; }
         self.remove_shortlist_at(self.shortlist_cursor);
         b"SHORTLIST REMOVED"
+    }
+    pub fn can_undo_shortlist(&self) -> bool { self.removed_shortlist.is_some() }
+    pub fn undo_shortlist_remove(&mut self) -> &'static [u8] {
+        let Some((index, entry))=self.removed_shortlist.take() else { return b"NO REMOVED ITEM"; };
+        let count=self.shortlist().2;
+        if !self.entries.contains(&Some(entry)) || self.shortlist.contains(&Some(entry)) ||
+            count>=SHORTLIST_LIMIT || index>count { return b"ITEM NO LONGER VALID"; }
+        self.shortlist.copy_within(index..count,index+1);
+        self.shortlist[index]=Some(entry);
+        self.shortlist_cursor=index;
+        b"SHORTLIST RESTORED"
     }
     pub fn select_shortlist(&mut self) -> Result<(), &'static [u8]> {
         let Some(entry) = self.shortlist[self.shortlist_cursor] else {
@@ -234,13 +275,7 @@ impl Browser {
     pub fn reveal_shortlist(&mut self) -> Result<bool, &'static [u8]> {
         let Some(entry) = self.shortlist[self.shortlist_cursor] else { return Err(b"SHORTLIST EMPTY"); };
         if !self.entries.contains(&Some(entry)) { return Err(b"SHORTLIST NOT PRESENT"); }
-        let hidden = !self.shortlist_visible();
-        if hidden {
-            self.previous_listing = Some(self.current_view());
-            self.reset_filter();
-        }
-        self.selected = Some(entry);
-        Ok(hidden)
+        Ok(self.reveal_entry(entry))
     }
 
     /// Move the focused name to the front, independent of listing order.
@@ -248,6 +283,7 @@ impl Browser {
         let index = self.shortlist_cursor;
         let Some(entry) = self.shortlist[index] else { return b"SHORTLIST EMPTY"; };
         if index == 0 { return b"ALREADY FIRST"; }
+        self.removed_shortlist=None;
         self.shortlist.copy_within(..index, 1);
         self.shortlist[0] = Some(entry);
         self.shortlist_cursor = 0;
