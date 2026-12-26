@@ -105,27 +105,51 @@ pub(super) fn pin_entry(p:Rect)->Rect{Rect{x:p.x+235,y:p.y+2,w:64,h:23}}
 #[derive(Clone,Copy)]
 pub(super) struct Pins{
  pub(super) values:[Pin;2],undo:Option<[Pin;2]>,
+ #[cfg(not(feature="slint-about"))] redo:Option<[Pin;2]>,
+ #[cfg(not(feature="slint-about"))] draft:Pin,
  pub(super) open:bool,pub(super) focus:usize,pub(super) editor:Option<usize>
 }
 #[derive(Clone,Copy)]
 pub(super) enum PinNav{Stay,Back,Launch(Action)}
 impl Pins{
- pub(super) fn new()->Self{Self{values:[Pin::Files,Pin::Terminal],undo:None,open:false,focus:0,editor:None}}
+ pub(super) fn new()->Self{Self{values:[Pin::Files,Pin::Terminal],undo:None,
+  #[cfg(not(feature="slint-about"))] redo:None,
+  #[cfg(not(feature="slint-about"))] draft:Pin::Empty,
+  open:false,focus:0,editor:None}}
  pub(super) fn close(&mut self){self.open=false;self.editor=None;self.focus=0;}
  pub(super) fn show(&mut self){self.open=true;self.focus=0;self.editor=None;}
  fn change(&mut self,values:[Pin;2]){
-  if self.values!=values{self.undo=Some(self.values);self.values=values;}
+  if self.values!=values{
+   self.undo=Some(self.values);self.values=values;
+   #[cfg(not(feature="slint-about"))] { self.redo=None; }
+  }
  }
- pub(super) fn count(self)->usize{if self.editor.is_some(){4}else{8}}
+ pub(super) fn count(self)->usize{
+  if self.editor.is_some(){if cfg!(feature="slint-about"){4}else{5}}
+  else{if cfg!(feature="slint-about"){8}else{9}}
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn draft(self)->Pin{self.draft}
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn cancel_draft(&mut self){
+  if let Some(slot)=self.editor.take(){self.focus=slot+2;}
+ }
  pub(super) fn enabled(self,i:usize)->bool{
   if i>=self.count(){return false;}
   if self.editor.is_some(){return true;}
-  match i{0|1=>self.values[i]!=Pin::Empty,6=>self.undo.is_some(),_=>true}
+  match i{0|1=>self.values[i]!=Pin::Empty,6=>self.undo.is_some(),
+   #[cfg(not(feature="slint-about"))] 8=>self.redo.is_some(),
+   _=>true}
  }
  pub(super) fn label(self,i:usize)->&'static [u8]{
-  if self.editor.is_some(){return [b"PREVIOUS".as_slice(),b"NEXT",b"UNPIN THIS SLOT",b"DONE"].get(i).copied().unwrap_or(b"");}
+  if self.editor.is_some(){
+   #[cfg(feature="slint-about")]
+   return [b"PREVIOUS".as_slice(),b"NEXT",b"UNPIN THIS SLOT",b"DONE"].get(i).copied().unwrap_or(b"");
+   #[cfg(not(feature="slint-about"))]
+   return [b"PREVIOUS".as_slice(),b"NEXT",b"UNPIN PREVIEW",b"APPLY PIN",b"CANCEL"].get(i).copied().unwrap_or(b"");
+  }
   match i{0|1=>self.values[i].label(),2=>b"EDIT LEFT",3=>b"EDIT RIGHT",4=>b"WORK PRESET",
-   5=>b"START PRESET",6=>b"UNDO CHANGE",7=>b"BACK QUICK",_=>b""}
+   5=>b"START PRESET",6=>b"UNDO CHANGE",7=>b"BACK QUICK",#[cfg(not(feature="slint-about"))] 8=>b"REDO",_=>b""}
  }
  pub(super) fn next(self,back:bool)->usize{
   let n=self.count();let mut i=self.focus;
@@ -135,18 +159,34 @@ impl Pins{
  pub(super) fn activate(&mut self,i:usize)->PinNav{
   if !self.enabled(i){return PinNav::Stay;}
   if let Some(slot)=self.editor{
-   if i==3{self.editor=None;self.focus=slot+2;return PinNav::Stay;}
-   let mut v=self.values;
-   v[slot]=if i==2{Pin::Empty}else{v[slot].cycle(i==0)};
-   self.change(v);
+   #[cfg(feature="slint-about")]
+   {
+    if i==3{self.editor=None;self.focus=slot+2;return PinNav::Stay;}
+    let mut v=self.values;
+    v[slot]=if i==2{Pin::Empty}else{v[slot].cycle(i==0)};
+    self.change(v);
+   }
+   #[cfg(not(feature="slint-about"))]
+   {
+    if i==3||i==4{
+     if i==3{let mut v=self.values;v[slot]=self.draft;self.change(v);}
+     self.editor=None;self.focus=slot+2;
+    }else{self.draft=if i==2{Pin::Empty}else{self.draft.cycle(i==0)};}
+   }
    return PinNav::Stay;
   }
   match i{
    0|1=>{if let Some(a)=self.values[i].action(){return PinNav::Launch(a);}},
-   2|3=>{self.editor=Some(i-2);self.focus=0;},
+   2|3=>{self.editor=Some(i-2);self.focus=0;
+    #[cfg(not(feature="slint-about"))] {self.draft=self.values[i-2];}
+   },
    4=>self.change([Pin::Files,Pin::Terminal]),
    5=>self.change([Pin::Help,Pin::Settings]),
-   6=>if let Some(v)=self.undo.take(){self.values=v;},
+   6=>if let Some(v)=self.undo.take(){
+    #[cfg(not(feature="slint-about"))] {self.redo=Some(self.values);}
+    self.values=v;
+   },
+   #[cfg(not(feature="slint-about"))] 8=>if let Some(v)=self.redo.take(){self.undo=Some(self.values);self.values=v;},
    7=>return PinNav::Back,
    _=>{},
   }
@@ -155,6 +195,8 @@ impl Pins{
 }
 pub(super) fn pin_cell(p:Rect,i:usize,editor:bool)->Rect{
  if editor{return Rect{x:p.x+9,y:p.y+56+27*i as i32,w:p.w-18,h:24};}
+ #[cfg(not(feature="slint-about"))]
+ if i==8{return Rect{x:p.x+231,y:p.y+2,w:68,h:23};}
  let col=i%2;let row=i/2;
  Rect{x:p.x+9+145*col as i32,y:p.y+48+34*row as i32,w:139,h:27}
 }
@@ -174,13 +216,35 @@ mod pin_tests{
   p.activate(4);assert!(matches!(p.activate(1),PinNav::Launch(A::Focus(2))));
   assert_eq!(Pins::new().values,[Pin::Files,Pin::Terminal]);
  }
+ #[cfg(not(feature="slint-about"))]
+ #[test]
+ fn pin_draft_cancel_close_and_undo_redo_are_atomic(){
+  let mut p=Pins::new();p.show();p.activate(2);p.activate(1);p.activate(1);
+  assert_eq!(p.draft(),Pin::Search);assert_eq!(p.values,[Pin::Files,Pin::Terminal]);
+  p.activate(4);assert_eq!(p.values,[Pin::Files,Pin::Terminal]);assert!(!p.enabled(6));
+  p.activate(2);p.activate(2);p.close();p.show();
+  assert_eq!(p.values,[Pin::Files,Pin::Terminal]);assert!(!p.enabled(6));
+  p.activate(2);p.activate(1);p.activate(1);p.activate(3);
+  assert_eq!(p.values,[Pin::Search,Pin::Terminal]);assert!(p.enabled(6));
+  p.activate(6);assert_eq!(p.values,[Pin::Files,Pin::Terminal]);assert!(p.enabled(8));
+  p.activate(2);p.activate(3);assert!(p.enabled(8)); // No-op apply preserves redo.
+  p.activate(8);assert_eq!(p.values,[Pin::Search,Pin::Terminal]);assert!(p.enabled(6));
+  p.activate(6);p.activate(5);assert!(!p.enabled(8));
+  assert_eq!(p.values,[Pin::Help,Pin::Settings]);
+  p.activate(6);assert_eq!(p.values,[Pin::Files,Pin::Terminal]);
+ }
  #[test]
  fn pin_controls_fit_narrow_desktop(){
   let q=panel(640,480);
   for editor in [true,false]{
-   for i in 0..(if editor{4}else{8}){
+   for i in 0..(if editor{if cfg!(feature="slint-about"){4}else{5}}else{if cfg!(feature="slint-about"){8}else{9}}){
     let r=pin_cell(q,i,editor);
     assert!(q.hit(r.x as u16,r.y as u16)&&q.hit((r.x+r.w-1) as u16,(r.y+r.h-1) as u16));
+    let count=if editor{if cfg!(feature="slint-about"){4}else{5}}else{if cfg!(feature="slint-about"){8}else{9}};
+    for j in i+1..count{
+     let b=pin_cell(q,j,editor);
+     assert!(r.x+r.w<=b.x||b.x+b.w<=r.x||r.y+r.h<=b.y||b.y+b.h<=r.y);
+    }
    }
   }
  }

@@ -72,3 +72,31 @@ fn dock_quick_does_not_reopen_a_held_click_after_replacement(){
  more(&mut replacement);
  assert_eq!(replacement.launcher_mode(),4);
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn native_pin_preview_pointer_keyboard_and_recovery_do_not_launch_drafts(){
+ let mut m=Manager::new(&initial()).unwrap();
+ m.control(b"K2").unwrap();
+ let pins=|m:&mut Manager|{more(m);hit(m,739,370);};
+ pins(&mut m);
+ hit(&mut m,539,448); // Edit Left
+ hit(&mut m,574,447);hit(&mut m,574,447); // Preview Search.
+ assert_eq!((m.front(),m.launcher_mode()),(2,4));
+ // Pointer focus is Next; moving backward twice selects Cancel.
+ m.control(&[b'K',0x10]).unwrap();m.control(&[b'K',0x10]).unwrap();
+ m.control(b"K\n").unwrap();
+ hit(&mut m,539,415); // Original Files pin remains live.
+ assert_eq!((m.front(),m.launcher_mode()),(1,0));
+ pins(&mut m);hit(&mut m,539,448);hit(&mut m,574,447);hit(&mut m,574,447);
+ m.quarantine_pointer();m.control(&pointer(574,447,false)).unwrap();
+ hit(&mut m,539,415);
+ assert_eq!((m.front(),m.launcher_mode()),(1,0));
+ pins(&mut m);hit(&mut m,539,448);hit(&mut m,574,447);hit(&mut m,574,447);
+ hit(&mut m,574,500); // Apply whole draft.
+ hit(&mut m,539,515); // Undo.
+ hit(&mut m,734,367); // Redo header.
+ assert_eq!((m.front(),m.launcher_mode()),(1,4));
+ hit(&mut m,539,415);
+ assert_eq!((m.front(),m.launcher_mode()),(1,2)); // Search now launches only when chosen.
+}

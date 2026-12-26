@@ -178,6 +178,11 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 42, height - 216, 300
     elif field == "settings-title":
         x, y, count = 36, height - 281, 252
+    elif field == "dock-pins-title":
+        # The native title ends before the separately inspected Redo control.
+        x, y, count = width - 326 + 9, height - 247 + 6, 204
+    elif field == "dock-pins-redo":
+        x, y, count = width - 326 + 235, height - 247 + 7, 48
     elif field == "settings-about-contrast-title":
         x, y, count = 36, height - 281, 252
     elif field == "settings-accessibility-contrast-title":
@@ -263,6 +268,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "settings-title",
             "organizer-title", "organizer-memory", "switcher-title", "layout-guide-mode",
             "palette-count", "status-tray-title", "status-tray-detail", "organizer-review-live",
+            "dock-pins-title", "dock-pins-redo",
             "organizer-review-saved", "organizer-review-apply"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
     files_canvas = bytes((247, 250, 255))
@@ -3613,9 +3619,23 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
 
     open_pins()
     pins = shot("pins")
-    verify_text_pixels(pins, "settings-title", "DOCK PINS", offset)
+    verify_text_pixels(pins, "dock-pins-title", "DOCK PINS")
+    verify_text_pixels(pins, "dock-pins-redo", "REDO")
     pin_label(pins, False, "FILES")
     pin_label(pins, True, "TERMINAL")
+    click((panel_x + 65, height - 152))  # Edit Left
+    for _ in range(2):
+        click((panel_x + 100, height - 153))
+    park()
+    verify_text_pixels(shot("pins-preview"), "settings-title", "PREVIEW APP SEARCH", (width - 353, 66))
+    click((panel_x + 100, height - 71))  # Cancel the uncommitted draft.
+    park()
+    pin_label(shot("pins-preview-canceled"), False, "FILES")
+    click((panel_x + 65, height - 152))
+    click((panel_x + 100, height - 153))
+    click(center)  # Click-away also discards the candidate.
+    open_pins()
+    pin_label(shot("pins-preview-closed"), False, "FILES")
     click((panel_x + 65, height - 152))  # Edit Left
     for _ in range(2):
         click((panel_x + 100, height - 153))  # Next destination, to App Search
@@ -3624,6 +3644,14 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     edited = shot("pins-edited")
     pin_label(edited, False, "APP SEARCH")
     pin_label(edited, True, "TERMINAL")
+    click((panel_x + 65, height - 85))  # Undo the entire applied edit.
+    park()
+    undo_edit = shot("pins-undo-edit")
+    pin_label(undo_edit, False, "FILES")
+    verify_text_pixels(undo_edit, "dock-pins-redo", "REDO")
+    click((panel_x + 260, height - 233))  # Redo, without relaunching either pin.
+    park()
+    pin_label(shot("pins-redo-edit"), False, "APP SEARCH")
     click((panel_x + 65, height - 185))
     verify_text_pixels(shot("pins-search"), "search-title", "APP SEARCH")
     click(center)  # Close Search without changing application focus.
