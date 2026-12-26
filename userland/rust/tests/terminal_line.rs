@@ -1791,3 +1791,75 @@ fn recent_recovery_preview_visits_all_four_names_and_preserves_saved_selection()
     assert_eq!(form.fields()[2],b"03 OF 04");
     assert_eq!(form.fields()[3],b"HISTORY RESTORED");
 }
+
+#[test]
+fn desktop_history_search_navigation_and_explicit_staging_are_local(){
+ let mut e=terminal_line::DeskEditor::new();
+ assert_eq!(desk_enter(&mut e,b"cat"),Action::Read);
+ assert_eq!(desk_enter(&mut e,b"stat"),Action::Stat);
+ assert!(matches!(desk_enter(&mut e,b"cat readme"),Action::Filesystem(terminal_fs::Command::Read(_))));
+ response(&mut e,b"history find AT",b"cat readme");
+ response(&mut e,b"history next",b"stat");
+ response(&mut e,b"history next",b"cat");
+ response(&mut e,b"history next",b"NO OLDER MATCH");
+ response(&mut e,b"history show",b"cat");
+ response(&mut e,b"history back",b"stat");
+ response(&mut e,b"history back",b"cat readme");
+ response(&mut e,b"history back",b"NO NEWER MATCH");
+ response(&mut e,b"history newest",b"cat readme");
+ assert_eq!(desk_enter(&mut e,b"history load"),Action::Changed);
+ desk_display(&e,b"> cat readme");
+ assert_eq!(e.feed(b'\t'),Action::Leave);
+ response(&mut e,b"history",b"READ HISTORY: 3");
+ response(&mut e,b"history reset",b"HISTORY SEARCH RESET");
+ response(&mut e,b"history load",b"NO HISTORY SELECTION");
+ response(&mut e,b"history back",b"NO HISTORY QUERY");
+ response(&mut e,b"history load 6",b"NO HISTORY SELECTION");
+ response(&mut e,b"history load 0",b"USE HISTORY LOAD 1-6");
+ assert_eq!(desk_enter(&mut e,b"history load 2"),Action::Changed);
+ desk_display(&e,b"> stat");
+ assert_eq!(e.feed(b'\n'),Action::Stat);
+ response(&mut e,b"history last",b"stat");
+}
+
+#[test]
+fn desktop_history_drop_undo_is_single_use_and_never_recovers_cleared_history(){
+ let mut e=terminal_line::DeskEditor::new();
+ desk_enter(&mut e,b"cat");desk_enter(&mut e,b"ls");desk_enter(&mut e,b"stat");
+ response(&mut e,b"draft save private",b"DRAFT SAVED");
+ response(&mut e,b"history drop",b"LATEST ENTRY REMOVED");
+ assert_eq!(desk_enter(&mut e,b"ls"),Action::List); // duplicate preserves recovery.
+ response(&mut e,b"history undo",b"HISTORY DROP UNDONE");
+ response(&mut e,b"history 3",b"stat");
+ response(&mut e,b"history undo",b"NO HISTORY UNDO");
+ response(&mut e,b"history drop",b"LATEST ENTRY REMOVED");
+ response(&mut e,b"history drop",b"LATEST ENTRY REMOVED");
+ response(&mut e,b"history undo",b"HISTORY DROP UNDONE");
+ response(&mut e,b"history last",b"ls");
+ response(&mut e,b"history drop",b"LATEST ENTRY REMOVED");
+ assert_eq!(desk_enter(&mut e,b"stat"),Action::Stat); // distinct read expires recovery.
+ response(&mut e,b"history undo",b"NO HISTORY UNDO");
+ response(&mut e,b"history drop",b"LATEST ENTRY REMOVED");
+ response(&mut e,b"history forget",b"HISTORY UNDO FORGOTTEN");
+ response(&mut e,b"history undo",b"NO HISTORY UNDO");
+ response(&mut e,b"history drop",b"LATEST ENTRY REMOVED");
+ response(&mut e,b"history clear",b"HISTORY CLEARED");
+ response(&mut e,b"history undo",b"NO HISTORY UNDO");
+ response(&mut e,b"history",b"READ HISTORY: 0");
+ response(&mut e,b"draft show",b"private");
+}
+
+#[test]
+fn desktop_history_staging_and_undo_cannot_recover_poisoned_input(){
+ let mut e=terminal_line::DeskEditor::new();
+ desk_enter(&mut e,b"cat");desk_enter(&mut e,b"stat");
+ response(&mut e,b"history drop",b"LATEST ENTRY REMOVED");
+ response(&mut e,b"history find cat",b"cat");
+ e.feed(0);
+ assert_eq!(desk_enter(&mut e,b"history load"),Action::Invalid);
+ desk_display(&e,b"> ");
+ e.feed(0);
+ assert_eq!(desk_enter(&mut e,b"history undo"),Action::Invalid);
+ response(&mut e,b"history undo",b"HISTORY DROP UNDONE");
+ response(&mut e,b"history load",b"NO HISTORY SELECTION");
+}

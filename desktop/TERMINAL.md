@@ -27,6 +27,22 @@ back, and `history matches` counts the saved query. None executes the entry.
 `history drop` removes only the most recent entry. Up/Down prefix selection
 is case-insensitive but preserves the command's actual bytes.
 
+`history back` returns toward newer matches; `history newest` restarts the
+active search, `history show` inspects the current match, and
+`history reset` clears only the query. `history load` stages the selected
+search match; `history load 1` through `history load 6` stage an indexed
+read command. Both paths require a separate Enter before normal dispatch.
+Invalid indices, no match, interrupted input, or a cleared search cannot
+stage a command.
+
+`history undo` restores the last dropped entry once, in its original position.
+A later successful drop replaces the recovery slot; a new distinct read
+submission invalidates it. A duplicate of the latest command does not.
+`history forget` removes the recovery slot without changing live history.
+`history clear` permanently clears the live history, query and recovery slot.
+Neither search, staging nor recovery touches the session scratch draft.
+All remain RAM-only. Try `help recall` for the new controls.
+
 `draft save TEXT` explicitly saves up to 20 bytes for this session. Use
 `draft show`, `draft size`, `draft append TEXT`, `draft trim`,
 `draft upper`, or `draft lower` to inspect or edit it. Use `draft undo`
