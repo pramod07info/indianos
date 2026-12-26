@@ -2781,6 +2781,11 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             click(center, (100, height - 86))
             verify_text_pixels(shot("screen-check-back"), "settings-title", "DISPLAY AND WINDOWS")
             # The live overlap map uses the same window state, not a second compositor.
+            # Exercise both visible neighboring buttons; their hit regions must not overlap.
+            click(center, (190, height - 88))
+            verify_text_pixels(shot("display-layout-guide"), "settings-title", "DESKTOP LAYOUT GUIDE")
+            click(center, (100, height - 84))
+            verify_text_pixels(shot("display-guide-back"), "settings-title", "DISPLAY AND WINDOWS")
             click(center, (295, height - 88))
             verify_text_pixels(shot("display-tools"), "settings-title", "DISPLAY TOOLS")
             click(center, (270, height - 111))

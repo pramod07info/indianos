@@ -444,7 +444,7 @@ const SETTINGS_DISPLAY: [LauncherChoice;7] = [
  ((32,141,153,32),ShowTerminal,b"SHOW TERMINAL",b""),
  screen_check::DISPLAY_ENTRY,
  layout_guide::DISPLAY_ENTRY,
- ((32,104,209,32),SettingsBack,b"BACK TO SETTINGS",b""),
+ ((32,104,100,32),SettingsBack,b"BACK",b""),
  display_tools::DISPLAY_ENTRY,
 ];
 const SEARCH_VIEW: &[LauncherChoice] = &[

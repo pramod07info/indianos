@@ -3,7 +3,7 @@ use super::{tile_layout, LauncherAction, LauncherChoice, Manager, SceneRow, Sett
 
 pub(super) const DISPLAY_ENTRY_INDEX: usize = 4;
 pub(super) const DISPLAY_ENTRY: LauncherChoice = (
-    (249, 104, 99, 32),
+    (140, 104, 100, 32),
     LauncherAction::Settings(SettingsPage::LayoutGuide),
     b"GUIDE", b"",
 );
@@ -99,7 +99,7 @@ mod tests {
         assert!(manager.settings == Some(SettingsPage::LayoutGuide));
     }
     #[test]
-    fn pointer_routes_guide_and_back_to_distinct_regions() {
+    fn pointer_routes_guide_tools_and_back_to_distinct_regions() {
         fn click(manager: &mut Manager, x: u16, y: u16) {
             let [xl, xh] = x.to_le_bytes();
             let [yl, yh] = y.to_le_bytes();
@@ -110,11 +110,23 @@ mod tests {
         let mut manager = desktop(640);
         manager.open_settings();
         manager.activate_launcher_choice(1);
-        click(&mut manager, 267, 390);
+        click(&mut manager, 190, 390);
         assert!(manager.settings == Some(SettingsPage::LayoutGuide));
+        click(&mut manager, 100, 396);
+        assert!(manager.settings == Some(SettingsPage::Display));
+        click(&mut manager, 295, 390);
+        assert!(manager.settings == Some(SettingsPage::DisplayTools(super::super::display_tools::Page::Home)));
         click(&mut manager, 100, 396);
         assert!(manager.settings == Some(SettingsPage::Display));
         click(&mut manager, 100, 390);
         assert!(manager.settings == Some(SettingsPage::Home));
+        // Reject any overlapping visible button rectangles, not just sample points.
+        for (i, (a, _, _, _)) in super::super::SETTINGS_DISPLAY.iter().enumerate() {
+            for (b, _, _, _) in &super::super::SETTINGS_DISPLAY[i+1..] {
+                let overlap = a.0 < b.0+b.2 && b.0 < a.0+a.2
+                    && a.1-a.3 < b.1 && b.1-b.3 < a.1;
+                assert!(!overlap, "display choices overlap: {a:?} {b:?}");
+            }
+        }
     }
 }
