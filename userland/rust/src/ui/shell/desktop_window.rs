@@ -1797,7 +1797,7 @@ impl Manager{
       r.text(42,h-229,theme,ink);
      },
      Some(SettingsPage::LayoutGuide)=>layout_guide::draw(&mut r,h,self,ink),
-     Some(SettingsPage::DisplayTools(page))=>self.display_tools.draw(&mut r,h,page,ink,self.access&HIGH_CONTRAST!=0,self.frame.front,self.frame.windows),
+     Some(SettingsPage::DisplayTools(page))=>self.display_tools.draw(&mut r,h,page,ink,self.access&HIGH_CONTRAST!=0,self.frame.front,self.frame.windows,self.frame.width),
      Some(SettingsPage::ScreenCheck(pattern))=>{
       if (h-252..h-144).contains(&r.y){
        screen_check::draw(&mut r,h,pattern,self,[ink,title,button,white],color);

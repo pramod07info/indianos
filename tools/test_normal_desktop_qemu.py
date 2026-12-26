@@ -2755,6 +2755,39 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             verify_text_pixels(view, "organizer-memory", "NO SAVED POSITIONS")
         elif query == "checkpoint":
             verify_text_pixels(view, "status-tray-detail", "NO CHECKPOINT")
+        elif query == "tones":
+            # Physical pointer opens the native RGB/CMY sample, then Grid.
+            # Verify actual framebuffer channels and one-pixel pattern rather than labels alone.
+            click(center, (190, height - 114))
+            colors = shot("screen-check-colors")
+            def rgb_at(frame, x, y):
+                w, _, raw = frame
+                return tuple(raw[(y*w+x)*3:(y*w+x)*3+3])
+            for i, expected in enumerate(((255,0,0),(0,255,0),(0,0,255),
+                                           (0,255,255),(255,0,255),(255,255,0))):
+                if rgb_at(colors, 56+50*i, height-220) != expected:
+                    raise AssertionError("Screen Check color channel mismatch")
+            click(center, (295, height - 114))
+            geometry = shot("screen-check-grid")
+            for y in (height-225, height-224):
+                if [rgb_at(geometry,x,y) for x in range(44,48)] != [(255,255,255),(0,0,0)]*2:
+                    raise AssertionError("Screen Check vertical pixel grid mismatch")
+                if rgb_at(geometry,160,y) != ((255,255,255) if y==height-225 else (0,0,0)):
+                    raise AssertionError("Screen Check horizontal pixel grid mismatch")
+            click(center, (100, height - 114))
+            verify_text_pixels(shot("screen-check-back"), "settings-title", "DISPLAY AND WINDOWS")
+            # The live overlap map uses the same window state, not a second compositor.
+            click(center, (295, height - 88))
+            verify_text_pixels(shot("display-tools"), "settings-title", "DISPLAY TOOLS")
+            click(center, (270, height - 111))
+            arrangement = shot("window-arrangement-map")
+            verify_text_pixels(arrangement, "settings-title", "WINDOW OVERLAP")
+            verify_text_pixels(arrangement, "settings-title", "FRONT SOLID REAR DASH", (6, 89))
+            for y in (height - 175, height - 110):
+                if any(rgb_at(arrangement, x, y) != (38,53,80) for x in range(42, 336)):
+                    raise AssertionError("Window arrangement map outline is not intact")
+            click(center, (150, height - 94))
+            verify_text_pixels(shot("window-arrangement-back"), "settings-title", "DISPLAY TOOLS")
         acknowledged_key(session, "a", "desktop Settings closed")
 
 

@@ -3,11 +3,17 @@ use super::{LauncherAction, LauncherChoice, Manager, SceneRow, SettingsPage,
     HIGH_CONTRAST, STRONG_FOCUS};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Pattern { Tones, Labels, Focus }
+pub(super) enum Pattern { Tones, Labels, Focus,
+    #[cfg(not(feature="slint-about"))] Colors,
+    #[cfg(not(feature="slint-about"))] Geometry,
+}
 
 impl Pattern {
     pub(super) const fn index(self) -> usize {
-        match self { Self::Tones => 0, Self::Labels => 1, Self::Focus => 2 }
+        match self { Self::Tones => 0, Self::Labels => 1, Self::Focus => 2,
+            #[cfg(not(feature="slint-about"))] Self::Colors => 4,
+            #[cfg(not(feature="slint-about"))] Self::Geometry => 5,
+        }
     }
 }
 
@@ -21,7 +27,14 @@ pub(super) const ACTIONS: &[LauncherChoice] = &[
     ((32,138,100,28), LauncherAction::Settings(SettingsPage::ScreenCheck(Pattern::Tones)), b"TONES", b"TONES"),
     ((140,138,100,28), LauncherAction::Settings(SettingsPage::ScreenCheck(Pattern::Labels)), b"LABELS", b"LABELS"),
     ((248,138,100,28), LauncherAction::Settings(SettingsPage::ScreenCheck(Pattern::Focus)), b"FOCUS", b"FOCUS"),
+    #[cfg(feature="slint-about")]
     ((32,100,316,28), LauncherAction::Settings(SettingsPage::Display), b"BACK TO DISPLAY", b""),
+    #[cfg(not(feature="slint-about"))]
+    ((32,100,100,28), LauncherAction::Settings(SettingsPage::Display), b"BACK", b""),
+    #[cfg(not(feature="slint-about"))]
+    ((140,100,100,28), LauncherAction::Settings(SettingsPage::ScreenCheck(Pattern::Colors)), b"COLORS", b"COLORS"),
+    #[cfg(not(feature="slint-about"))]
+    ((248,100,100,28), LauncherAction::Settings(SettingsPage::ScreenCheck(Pattern::Geometry)), b"GRID", b"GRID"),
 ];
 
 const GRAYS: [u32; 6] = [0, 32, 80, 144, 208, 255];
@@ -37,6 +50,36 @@ pub(super) fn draw(row: &mut SceneRow<'_>, h: i32, pattern: Pattern, manager: &M
                 row.fill(x+1,h-226,43,35,rgb(level,level,level));
             }
             row.text(42,h-176,b"DARK TO LIGHT",ink);
+        }
+        #[cfg(not(feature="slint-about"))]
+        Pattern::Colors => {
+            row.text(42,h-252,b"SIX COLOR CHANNELS",ink);
+            for (i,(r,g,b)) in [(255,0,0),(0,255,0),(0,0,255),(0,255,255),(255,0,255),(255,255,0)].into_iter().enumerate() {
+                let x=42+50*i as i32;
+                row.fill(x,h-227,45,37,ink);
+                row.fill(x+1,h-226,43,35,rgb(r,g,b));
+            }
+            row.text(42,h-176,b"R G B C M Y",ink);
+        }
+        #[cfg(not(feature="slint-about"))]
+        Pattern::Geometry => {
+            row.text(42,h-252,b"ONE PIXEL GRID",ink);
+            let black=rgb(0,0,0);let white=rgb(255,255,255);
+            // Fixed framebuffer pixels, independent of theme and reading aids.
+            row.fill(42,h-227,294,38,black);
+            for i in 0..92 {
+                row.fill(44+i,h-225,1,34,if i%2==0 {white}else{black});
+            }
+            for i in 0..34 {
+                row.fill(144,h-225+i,92,1,if i%2==0 {white}else{black});
+            }
+            for y in 0..8 {
+                for x in 0..8 {
+                    let c=if (x+y)%2==0 {white}else{black};
+                    row.fill(244+x*4,h-224+y*4,4,4,c);
+                }
+            }
+            row.text(42,h-176,b"VERT HORIZ CHECKER",ink);
         }
         Pattern::Labels => {
             row.text(42,h-252,b"READ IN CURRENT THEME",ink);
@@ -101,6 +144,53 @@ mod tests {
         assert!(!manager.frame.launcher);
         assert_eq!(manager.frame.windows,windows);
         assert_eq!(manager.access,access);
+    }
+
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn native_color_and_geometry_patterns_are_exact_and_read_only() {
+        for width in [640,1280] {
+            let mut manager=desktop(width);
+            let windows=manager.frame.windows;
+            let access=manager.access;
+            keys(&mut manager,b"ag\t\t\n\x10\x10\x10\n");
+            // Same order: Tones, Labels, Focus, Back, Colors, Grid.
+            keys(&mut manager,b"\t\t\t\t\n");
+            assert!(manager.settings==Some(SettingsPage::ScreenCheck(Pattern::Colors)));
+            let mut pixels=[0u32;1280];
+            manager.render_row(260,&mut pixels[..width as usize],[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+            for (i,c) in [0xff0000,0x00ff00,0x0000ff,0x00ffff,0xff00ff,0xffff00].into_iter().enumerate() {
+                assert_eq!(pixels[56+i*50],c);
+            }
+            // Alternate framebuffer masks must change packing, not nominal channels.
+            manager.render_row(260,&mut pixels[..width as usize],[0xff,0xff00,0xff0000],|_,_,_|Some(())).unwrap();
+            for (i,c) in [0x0000ff,0x00ff00,0xff0000,0xffff00,0xff00ff,0x00ffff].into_iter().enumerate() {
+                assert_eq!(pixels[56+i*50],c);
+            }
+            manager.access|=HIGH_CONTRAST;
+            manager.render_row(260,&mut pixels[..width as usize],[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+            for (i,c) in [0xff0000,0x00ff00,0x0000ff,0x00ffff,0xff00ff,0xffff00].into_iter().enumerate() {
+                assert_eq!(pixels[56+i*50],c);
+            }
+            manager.access=access;
+            keys(&mut manager,b"\t\n");
+            assert!(manager.settings==Some(SettingsPage::ScreenCheck(Pattern::Geometry)));
+            for y in [255,256] {
+                manager.render_row(y,&mut pixels[..width as usize],[0xff,0xff00,0xff0000],|_,_,_|Some(())).unwrap();
+                assert_eq!(&pixels[44..48],&[0xffffff,0,0xffffff,0]);
+                assert_eq!(pixels[160],if y==255{0xffffff}else{0});
+                assert_eq!(pixels[244],if y==255{0}else{0xffffff});
+                assert_eq!(pixels[248],0);
+            }
+            // Pointer returns to Display, as native action geometry specifies.
+            for b in [3,2] {
+                assert!(manager.control(&[b'M',100,0,134,1,b]).is_some()); // y390
+            }
+            assert!(manager.settings==Some(SettingsPage::Display));
+            assert_eq!(manager.launcher_focus,Some(DISPLAY_ENTRY_INDEX));
+            assert_eq!(manager.frame.windows,windows);
+            assert_eq!(manager.access,access);
+        }
     }
 
     #[test]
