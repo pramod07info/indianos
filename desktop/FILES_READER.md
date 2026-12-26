@@ -67,7 +67,16 @@ Up/Down move one result, N/P move a page, G/L go to list edges, and J/K
 go to the next/previous contiguous difference region in the selected
 filter. O jumps back to a selected offset only if it still has a byte
 in the current snapshot. I shows old/new lengths and category totals and
-flags when either snapshot is clipped. H opens comparison shortcuts.
+flags when either snapshot is clipped. H opens comparison shortcuts. M opens a
+read-only detail of the maximal contiguous run of the selected byte's category
+(changed, added, removed, or equal), independent of the surrounding display
+page. It shows exact inclusive offsets, count, and old/new endpoint hex bytes,
+within the captured snapshots (not the rest of the file). Tab cancels without
+changing location, filter, history or range. O/E explicitly jump to the first
+or last current byte; R marks the entire current run as the existing closed
+Range Info interval and jumps to its start. Removed runs and absent selections
+cannot jump or replace an existing range. A clipped snapshot is labeled, and
+no comparison action reads or writes storage.
 
 ## Byte Inspector
 

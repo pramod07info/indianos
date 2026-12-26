@@ -560,6 +560,8 @@ fn dock_action(x: u16, y: u16, height: u16) -> Option<DockAction> {
 #[derive(Clone)]
 pub struct Manager{
  #[cfg(not(feature="slint-about"))]
+ recipe_shelf:appearance_studio::RecipeShelf,
+ #[cfg(not(feature="slint-about"))]
  open_notes:bool,
  #[cfg(not(feature="slint-about"))]
  files_notes_press:bool,
@@ -580,6 +582,8 @@ impl Manager{
     LayoutSnapshot{windows:tile,front:frame.front}
    });
   Some(Self{
+ #[cfg(not(feature="slint-about"))]
+ recipe_shelf:appearance_studio::RecipeShelf::default(),
  #[cfg(not(feature="slint-about"))]
  open_notes:false,
  #[cfg(not(feature="slint-about"))]
@@ -714,10 +718,15 @@ impl Manager{
   self.frame.front=1;
   self.drag=None;
  }
+ fn close_studio(&mut self){
+  #[cfg(not(feature="slint-about"))]
+  if let Some(studio)=self.studio{self.recipe_shelf=studio.saved_shelf();}
+  self.studio=None;
+ }
  fn set_launcher(&mut self,open:bool){
   self.frame.launcher=open;
   self.appearance_entry_theme=None;
-  self.studio=None;
+  self.close_studio();
   self.launcher_focus=None;
   self.app_search=None;
   self.settings=None;
@@ -934,10 +943,13 @@ impl Manager{
    },
    Appearance=>{self.appearance_entry_theme=Some(self.theme);self.launcher_focus=None;},
    LauncherAction::Studio(StudioAction::Open)=>{
-    self.studio=Some(Studio::new(self.theme,self.style));self.launcher_focus=None;
+    let studio=Studio::new(self.theme,self.style);
+    #[cfg(not(feature="slint-about"))]
+    let studio={let mut studio=studio;studio.restore_shelf(self.recipe_shelf);studio};
+    self.studio=Some(studio);self.launcher_focus=None;
    },
    LauncherAction::Studio(StudioAction::Back)=>{
-    self.studio=None;self.launcher_focus=Some(APPEARANCE_VIEW.len()-1);
+    self.close_studio();self.launcher_focus=Some(APPEARANCE_VIEW.len()-1);
    },
    LauncherAction::Studio(action)=>{
     if let Some(studio)=&mut self.studio{
@@ -1651,7 +1663,8 @@ impl Manager{
    };
    let heading:&[u8]=match self.studio.map(|s|s.page){
     Some(StudioPage::Compare)=>b"THEME STUDIO",Some(StudioPage::Style)=>b"STYLE STUDIO",
-    Some(StudioPage::Recipes)=>b"THEME RECIPES",Some(StudioPage::Gallery)=>b"THEME GALLERY",None=>heading,
+    Some(StudioPage::Recipes)=>b"THEME RECIPES",
+    #[cfg(not(feature="slint-about"))] Some(StudioPage::RecipeRecovery)=>b"RECIPE UNDO",Some(StudioPage::Gallery)=>b"THEME GALLERY",None=>heading,
    };
    let heading:&[u8]=match self.session{
     Some(SessionPage::Guide)=>b"SESSION POWER GUIDE",

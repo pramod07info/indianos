@@ -227,6 +227,16 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
             S::Wallpaper | S::Chrome | S::Dock => Icon::Appearance,
             S::Group => Icon::Filter,
             S::Inspect | S::Slot(_) | S::PreviewRecipe | S::EditRecipe => Icon::Palette,
+            #[cfg(not(feature="slint-about"))]
+            S::RecipeRecovery => Icon::Compare,
+            #[cfg(not(feature="slint-about"))]
+            S::UndoRecipes => Icon::Previous,
+            #[cfg(not(feature="slint-about"))]
+            S::RedoRecipes => Icon::Next,
+            #[cfg(not(feature="slint-about"))]
+            S::ForgetRecovery => Icon::Erase,
+            #[cfg(not(feature="slint-about"))]
+            S::RecoveryBack => Icon::Back,
         },
         A::OpenOrganizer => Icon::Windows,
         A::OrganizerAction(a) => organize(a),

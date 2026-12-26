@@ -1216,3 +1216,37 @@ fn files_notes_pointer_intent_is_bound_to_a_fresh_foreground_press() {
     manager.control(&pressed).unwrap();
     assert_eq!(manager.acknowledgement_mode(), 16);
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn appearance_recipe_shelf_reentry_recovery_and_previews_through_pointer(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut b=initial();b[8..10].copy_from_slice(&width.to_le_bytes());b[10..12].copy_from_slice(&height.to_le_bytes());
+  // Fit the existing clients to the smallest frame.
+  b[32..34].copy_from_slice(&280u16.to_le_bytes());b[34..36].copy_from_slice(&160u16.to_le_bytes());
+  let mut m=Manager::new(&b).unwrap();let mut row=vec![0u32;width as usize];
+  let header=|m:&Manager,row:&mut[u32]|{
+   m.render_row(4,row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();row[width as usize-6]
+  };
+  let click=|m:&mut Manager,x,bottom|{let y=height-bottom;m.control(&pointer(x,y,true)).unwrap();m.control(&pointer(x,y,false)).unwrap();};
+  let open=|m:&mut Manager|{m.control(b"Ka").unwrap();click(m,100,89);click(m,86,57);click(m,245,102);click(m,86,76);};
+  open(&mut m);
+  click(&mut m,245,184);click(&mut m,245,157); // Save B Dark draft.
+  click(&mut m,86,130);
+  assert_eq!(header(&m,&mut row),0x141e34);
+  click(&mut m,86,76); // Clear B while previewing.
+  assert_eq!(header(&m,&mut row),0xf7f9ff);
+  click(&mut m,245,210); // Recovery.
+  click(&mut m,86,157); // Undo clear.
+  assert_eq!(header(&m,&mut row),0xf7f9ff);
+  click(&mut m,86,130); // Back.
+  click(&mut m,86,130); // Preview B.
+  assert_eq!(header(&m,&mut row),0x141e34);
+  m.control(b"Ka").unwrap();assert_eq!(header(&m,&mut row),0xf7f9ff);
+  open(&mut m);click(&mut m,245,184);click(&mut m,86,130);
+  assert_eq!(header(&m,&mut row),0x141e34);
+  click(&mut m,245,210);click(&mut m,245,157); // Redo clear.
+  click(&mut m,86,130);click(&mut m,86,130);
+  assert_eq!(header(&m,&mut row),0xf7f9ff);
+ }
+}

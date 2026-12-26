@@ -90,7 +90,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Bookmark, Shortlist, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderMatches, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
+pub enum Page { Listing, Bookmark, Shortlist, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderMatches, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -99,7 +99,7 @@ impl Page {
         matches!(self, Self::ReaderInspect | Self::ReaderInspectDetail | Self::ReaderInspectFilter | Self::ReaderInspectHelp)
     }
     pub fn is_reader_compare(self) -> bool {
-        matches!(self, Self::ReaderCompare | Self::ReaderCompareInfo | Self::ReaderCompareHelp | Self::ReaderCompareMore)
+        matches!(self, Self::ReaderCompare | Self::ReaderCompareInfo | Self::ReaderCompareRun | Self::ReaderCompareHelp | Self::ReaderCompareMore)
     }
     pub fn is_reader_tool(self) -> bool {
         matches!(self, Self::ReaderJump | Self::ReaderSearch | Self::ReaderMatches | Self::ReaderRange)
@@ -738,9 +738,29 @@ fn comparison_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIEL
         } else {
             [b"COMPARE KEYS 2/2", b"UP DOWN SELECT",
              b"N NEXT P PREV PAGE", b"G FIRST L LAST", b"J/K NEXT/PREV REGION",
-             b"O JUMP I INFO", b"H FIRST TAB BACK"]
+             b"O JUMP I INFO M RUN", b"H FIRST TAB BACK"]
         };
         for (row, label) in rows.iter_mut().zip(labels) { row.push(label); }
+        return rows;
+    }
+    if page == Page::ReaderCompareRun {
+        rows[0].push(b"COMPARE BYTE RUN");
+        if let Some(run) = model.selected_run(current) {
+            rows[1].push(match run.first.kind {
+                Kind::Changed => b"CHANGED ", Kind::Added => b"ADDED ",
+                Kind::Removed => b"REMOVED ", Kind::Equal => b"EQUAL ",
+            });
+            rows[1].number(run.len()); rows[1].push(b" BYTES");
+            rows[2].push(b"START "); rows[2].number(run.first.offset);
+            rows[2].push(b" END "); rows[2].number(run.last.offset);
+            for (i, label, a, b) in [(3,b"OLD ".as_slice(),run.first.before,run.last.before),
+                (4,b"NEW ".as_slice(),run.first.after,run.last.after)] {
+                rows[i].push(label); optional_hex(&mut rows[i],a);
+                rows[i].push(b" TO "); optional_hex(&mut rows[i],b);
+            }
+            rows[5].push(if run.current_bounds().is_some() { b"O FIRST E LAST R MARK" } else { b"NO CURRENT BYTES" });
+        } else { rows[2].push(b"NO SELECTED BYTE"); }
+        rows[6].push(if reader.clipped() || model.baseline_clipped() { b"128 LIMIT TAB BACK" } else { b"TAB BACK" });
         return rows;
     }
     if page == Page::ReaderCompareInfo {
@@ -813,7 +833,7 @@ fn comparison_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIEL
         rows[5].push(b"/");
         rows[5].number(total);
     } else if reader.clipped() || model.baseline_clipped() { rows[5].push(b"FIRST 128 ONLY"); }
-    rows[6].push(b"H KEYS I INFO TAB BACK");
+    rows[6].push(b"H KEYS M RUN TAB BACK");
     rows
 }
 

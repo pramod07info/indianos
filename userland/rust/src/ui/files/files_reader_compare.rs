@@ -9,6 +9,15 @@ pub enum Filter { Differences, Changed, Added, Removed, All, Equal }
 pub enum Format { Pair, Before, After, Xor, Text }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Delta { pub offset: usize, pub before: Option<u8>, pub after: Option<u8>, pub kind: Kind }
+/// A maximal run of one comparison category, within the two captured buffers.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Run { pub first: Delta, pub last: Delta }
+impl Run {
+    pub fn len(self) -> usize { self.last.offset - self.first.offset + 1 }
+    pub fn current_bounds(self) -> Option<(usize, usize)> {
+        self.first.after.zip(self.last.after).map(|_| (self.first.offset, self.last.offset))
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Totals { pub changed: usize, pub added: usize, pub removed: usize, pub equal: usize }
@@ -118,6 +127,19 @@ impl Compare {
         let next = if backward { (0..n).rev().filter(candidate).find(|&i| list[i] < active) }
             else { (0..n).filter(candidate).find(|&i| list[i] > active) };
         if let Some(i) = next { self.selected = list[i]; true } else { false }
+    }
+    pub fn selected_run(&self, current: &[u8]) -> Option<Run> {
+        if self.selected >= LIMIT { return None; }
+        let selected = self.byte(current, self.selected).filter(|&d| self.visible(d))?;
+        let same = |offset| self.byte(current, offset).filter(|d| d.kind == selected.kind);
+        let mut first = selected;
+        let mut last = selected;
+        while let Some(previous) = first.offset.checked_sub(1).and_then(same) { first = previous; }
+        while last.offset + 1 < LIMIT {
+            let Some(next) = same(last.offset + 1) else { break; };
+            last = next;
+        }
+        Some(Run { first, last })
     }
     pub fn selected_offset(&self, current: &[u8]) -> Option<usize> {
         self.byte(current, self.selected).filter(|&d| self.visible(d)).map(|d| d.offset)

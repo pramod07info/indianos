@@ -613,7 +613,15 @@ impl Pane {
                 else { Page::ReaderCompareHelp };
             return;
         }
+        if self.page == Page::ReaderCompareRun {
+            if matches!(key, b'o' | b'e' | b'r') && self.reader.comparison_run_action(key == b'e', key == b'r') {
+                self.page = if key == b'r' { Page::ReaderRange } else { Page::Reader };
+                self.set_preview(if key == b'r' { b"RUN RANGE SELECTED" } else { b"COMPARISON RUN JUMP" });
+            }
+            return;
+        }
         if self.page != Page::ReaderCompare { return; }
+        if key == b'm' { self.page = Page::ReaderCompareRun; return; }
         if key == b'i' { self.page = Page::ReaderCompareInfo; return; }
         if key == b'o' {
             if self.reader.comparison_jump() {

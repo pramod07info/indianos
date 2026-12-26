@@ -782,3 +782,74 @@ fn reader_match_list_is_bounded_and_honors_query_policy() {
     assert!(!r.commit_match_cursor());
     assert!(r.tools.page_scope.is_none());
 }
+
+#[test]
+fn comparison_run_details_are_exact_and_actions_preserve_invalid_ranges() {
+    use files_browser::reader::{Reader, compare::{Filter, Kind}};
+    use files_browser_view::{reader_fields, Page};
+    let mut r = Reader::new();
+    r.load(b"abcdefgh", false);
+    assert!(r.with_comparison(|c, bytes, clipped| c.capture(bytes, clipped, false)));
+    r.load(b"aXYZefg", true);
+    r.with_comparison(|c, bytes, _| { c.set_filter(Filter::Changed, bytes); c.move_by(bytes, 1); });
+    let run = r.comparison.selected_run(r.bytes()).unwrap();
+    assert_eq!((run.first.offset, run.last.offset, run.len(), run.first.kind), (1, 3, 3, Kind::Changed));
+    let rows = reader_fields(&r, Page::ReaderCompareRun, None, b" ");
+    assert_eq!(rows[0].bytes(), b"COMPARE BYTE RUN");
+    assert_eq!(rows[1].bytes(), b"CHANGED 3 BYTES");
+    assert_eq!(rows[2].bytes(), b"START 1 END 3");
+    assert_eq!(rows[3].bytes(), b"OLD 62 TO 64");
+    assert_eq!(rows[4].bytes(), b"NEW 58 TO 5A");
+    assert_eq!(r.location(), 0);
+    assert_eq!(r.tools.visit_position(), (0, 0));
+    assert!(r.comparison_run_action(true, false));
+    assert_eq!(r.location(), 3);
+    assert!(r.travel(false)); assert_eq!(r.location(), 0);
+    assert!(r.comparison_run_action(false, true));
+    assert_eq!((r.location(), r.tools.anchor, r.tools.end), (1, Some(1), Some(3)));
+    assert_eq!(r.selected_range(), b"XYZ");
+    let history = r.tools.visit_position();
+    r.with_comparison(|c, bytes, _| c.set_filter(Filter::Removed, bytes));
+    let rows = reader_fields(&r, Page::ReaderCompareRun, None, b" ");
+    assert_eq!(rows[1].bytes(), b"REMOVED 1 BYTES");
+    assert_eq!(rows[2].bytes(), b"START 7 END 7");
+    assert_eq!(rows[4].bytes(), b"NEW -- TO --");
+    assert_eq!(rows[5].bytes(), b"NO CURRENT BYTES");
+    assert!(!r.comparison_run_action(false, false));
+    assert!(!r.comparison_run_action(true, false));
+    assert!(!r.comparison_run_action(false, true));
+    assert_eq!(r.selected_range(), b"XYZ");
+    assert_eq!(r.location(), 1);
+    assert_eq!(r.tools.visit_position(), history);
+    r.with_comparison(|c, bytes, _| c.set_filter(Filter::Added, bytes));
+    assert_eq!(reader_fields(&r, Page::ReaderCompareRun, None, b" ")[2].bytes(), b"NO SELECTED BYTE");
+    assert!(!r.comparison_run_action(false, true));
+    assert_eq!(r.selected_range(), b"XYZ");
+}
+
+#[test]
+fn compare_runs_split_at_each_kind_and_never_extend_past_capture_limit() {
+    use files_browser::reader::{Reader, compare::{Filter, Kind}};
+    use files_browser_view::{reader_fields, Page};
+    let mut r = Reader::new(); r.load(b"abc", false);
+    assert!(r.with_comparison(|c, bytes, clipped| c.capture(bytes, clipped, false)));
+    r.load(b"aXYZ", true);
+    r.with_comparison(|c, bytes, _| c.set_filter(Filter::Differences, bytes));
+    let run = r.comparison.selected_run(r.bytes()).unwrap();
+    assert_eq!((run.first.offset, run.last.offset, run.first.kind), (1, 2, Kind::Changed));
+    r.with_comparison(|c, bytes, _| c.edge(bytes, true));
+    let run = r.comparison.selected_run(r.bytes()).unwrap();
+    assert_eq!((run.first.offset, run.last.offset, run.first.kind), (3, 3, Kind::Added));
+    assert!(r.comparison_run_action(false, true)); assert_eq!(r.selected_range(), b"Z");
+    r.load(&[b'x'; 129], false);
+    assert!(r.with_comparison(|c, bytes, clipped| c.capture(bytes, clipped, false)));
+    r.with_comparison(|c, bytes, _| { c.set_filter(Filter::Equal, bytes); c.edge(bytes, true); });
+    let run = r.comparison.selected_run(r.bytes()).unwrap();
+    assert_eq!((run.first.offset,run.last.offset,run.len()), (0,127,128));
+    let rows = reader_fields(&r, Page::ReaderCompareRun, None, b" ");
+    assert_eq!(rows[6].bytes(), b"128 LIMIT TAB BACK");
+    assert!(r.comparison_run_action(false, true)); assert_eq!(r.selected_range().len(), 128);
+    r.load(b"new file", false);
+    assert!(!r.comparison_run_action(false, true));
+    assert!(r.selected_range().is_empty());
+}
