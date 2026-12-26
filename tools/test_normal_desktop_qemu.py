@@ -934,6 +934,44 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(applied, "terminal", "MATCH REPLACED")
         acknowledged_key(session, "u")
         verify_text_pixels(shot("replace-undo"), "terminal", "viole", (0, -38))
+        # Match inspection, edge navigation and replace-all are draft-only.
+        # Create two separated occurrences in the temporary draft.
+        for key in ("e", "i"):
+            acknowledged_key(session, key)
+        type_named_command(session, " io")
+        acknowledged_key(session, "tab")
+        type_named_command(session, "5")
+        type_named_command(session, "io")
+        acknowledged_key(session, "ret")
+        acknowledged_key(session, "w")
+        verify_text_pixels(shot("find-whole-word"), "terminal", "01/01 COL 07 CI W", (0, -19))
+        acknowledged_key(session, "w")
+        for key in ("l", "m"):
+            acknowledged_key(session, key)
+        match = shot("find-match-inspect")
+        verify_text_pixels(match, "terminal", "SELECTED DRAFT MATCH", (0, -58))
+        verify_text_pixels(match, "terminal", "io", (0, -38))
+        verify_text_pixels(match, "terminal", "02/02 COL 07 CI", (0, -19))
+        for key in ("tab", "h", "a"):
+            acknowledged_key(session, key)
+        type_named_command(session, "ea")
+        acknowledged_key(session, "ret")
+        preview_all = shot("replace-all-preview")
+        verify_text_pixels(preview_all, "terminal", "REPLACE ALL PREVIEW", (0, -58))
+        verify_text_pixels(preview_all, "terminal", "veale ea", (0, -38))
+        verify_text_pixels(preview_all, "terminal", "02 MATCHES NOT SAVED", (0, -19))
+        acknowledged_key(session, "tab")
+        verify_text_pixels(shot("replace-all-cancel"), "terminal", "REPLACE ALL MATCHES", (0, -58))
+        acknowledged_key(session, "ret")
+        acknowledged_key(session, "ret")
+        verify_text_pixels(shot("replace-all-applied"), "terminal", "ALL MATCHES REPLACED")
+        acknowledged_key(session, "u")
+        verify_text_pixels(shot("replace-all-undo"), "terminal", "viole io", (0, -38))
+        # Restore original draft before continuing existing tests.
+        acknowledged_key(session, "e")
+        for _ in range(3):
+            acknowledged_key(session, "b")
+        verify_text_pixels(shot("replace-all-restored"), "terminal", "viole", (0, -38))
         def edit_key(key: str) -> None:
             # Reuse the fixed physical digit mapping and require a fresh Terminal ACK.
             if key in ("0", "3", "6", "7", "8", "9"):
