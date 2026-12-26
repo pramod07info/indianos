@@ -203,3 +203,14 @@ the other visible window. The map normalizes each display axis, clips
 out-of-bounds geometry, and omits minimized windows. It is an informational
 view, not a move/resize target. The existing overlap percentage remains
 based on the actual window bounds rather than the scaled diagram.
+
+
+### Getting started with the native Desktop Tour
+
+Open Apps, Settings, Shortcuts, Getting Started, then Desktop Tour. The nine
+native lessons now include Files and bookmark review, Notes and explicit save
+confirmation, and the read-only session power guide. Use Previous/Next,
+Toggle Read, Next Unread and Details with either keyboard or pointer; progress
+is session-only. Try It shows Files, opens App Search for Notes (it does not
+open or edit a note), or opens the read-only power guide (it never arms or
+submits a power action). The optional Slint pilot retains its six lessons.

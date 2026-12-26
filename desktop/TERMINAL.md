@@ -64,3 +64,32 @@ entries, `guide next` and `guide back` move through them without wrapping,
 Enter separately to run it, or Tab to leave without executing. Mutating
 examples are reference only and cannot be staged. The guide never submits
 any command, does not modify read history, and resets with the session.
+
+### Filter and recover guide searches
+
+Use `guide read` for read-only examples, `guide change` for reference-only
+file-changing examples, and `guide any` for all examples. These categories
+combine with the current text filter. `guide scope` reports the current
+category; `guide query` displays the exact query. `guide all` resets both.
+Use `guide first` and `guide last` to jump to the ends of the matching list,
+`guide pos` to see the selected position and count, and `guide kind` to
+check whether the selected example is read-only or reference-only.
+
+`guide undo` restores the previous search/category and selected example once.
+A later changed filter replaces that recovery point; navigation and redundant
+category selections do not. The selected example, independent pinned command
+and scratch draft are never executed by these tools. File-changing examples
+cannot be staged or pinned, and a staged read still requires a separate Enter.
+All guide state is bounded, session-only, and resets with a fresh Terminal.
+
+Select a matching result directly using `guide pick 1` through
+`guide pick 12`; an out-of-range result leaves selection unchanged.
+`guide clear` clears only the text query, keeping the category and selected
+example if possible. `guide forget` discards search recovery, not live rules.
+
+The **pinned example** is separate from search/filter recovery. `guide
+pinprev` previews the previous pin (or reports no prior pin); `guide
+pinundo` restores it once. Successful pin replacement or removal replaces
+that recovery point; duplicates and disallowed write examples do not.
+`guide pinforget` permanently forgets the previous pin without modifying the
+current one. Recovery and direct selection never stage or run anything.

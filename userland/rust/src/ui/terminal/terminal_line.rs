@@ -104,17 +104,62 @@ const GUIDE:[GuideEntry;12]=[
  GuideEntry{example:b"patch note 0=x",why:b"CHANGE EXISTING BYTES",read_only:false},
  GuideEntry{example:b"edit note 0=x",why:b"EDIT A GRANTED FILE",read_only:false},
 ];
-struct CommandGuide{query:Draft,picked:Option<usize>,pinned:Option<usize>}
+#[derive(Clone,Copy,PartialEq,Eq)]
+enum GuideScope{Any,Read,Change}
+#[derive(Clone,Copy)]
+struct GuideRules{query:Draft,scope:GuideScope,picked:Option<usize>}
+struct CommandGuide{query:Draft,picked:Option<usize>,pinned:Option<usize>,scope:GuideScope,previous:Option<GuideRules>,previous_pin:Option<Option<usize>>}
 impl CommandGuide{
- const EMPTY:Self=Self{query:Draft::EMPTY,picked:None,pinned:None};
+ const EMPTY:Self=Self{query:Draft::EMPTY,picked:None,pinned:None,scope:GuideScope::Any,previous:None,previous_pin:None};
  fn matches(&self,entry:&GuideEntry)->bool{
+  if (self.scope==GuideScope::Read&&!entry.read_only)||(self.scope==GuideScope::Change&&entry.read_only){return false;}
   let query=self.query.text();
   query.is_empty()||[entry.example,entry.why].iter().any(|text|
    text.windows(query.len()).any(|part|part.eq_ignore_ascii_case(query)))
  }
+ fn change_rules(&mut self,query:Draft,scope:GuideScope,keep_selection:bool){
+  if query!=self.query||scope!=self.scope{
+   self.previous=Some(GuideRules{query:self.query,scope:self.scope,picked:self.picked});
+  }
+  self.query=query;self.scope=scope;
+  if !keep_selection||!self.picked.is_some_and(|i|self.matches(&GUIDE[i])){
+   self.picked=GUIDE.iter().position(|entry|self.matches(entry));
+  }
+ }
  fn search(&mut self,query:&[u8]){
-  self.query=Draft::from_text(query);
-  self.picked=GUIDE.iter().position(|entry|self.matches(entry));
+  self.change_rules(Draft::from_text(query),self.scope,false);
+ }
+ fn set_scope(&mut self,scope:GuideScope){self.change_rules(self.query,scope,true);}
+ fn reset(&mut self){self.change_rules(Draft::EMPTY,GuideScope::Any,false);}
+ fn undo(&mut self)->bool{
+  let Some(previous)=self.previous.take()else{return false;};
+  self.query=previous.query;self.scope=previous.scope;self.picked=previous.picked;true
+ }
+ fn select_position(&mut self,position:usize)->Option<&'static [u8]>{
+  let index=(0..GUIDE.len()).filter(|&i|self.matches(&GUIDE[i])).nth(position.checked_sub(1)?)?;
+  self.picked=Some(index);Some(GUIDE[index].example)
+ }
+ fn change_pin(&mut self,pin:Option<usize>)->bool{
+  if self.pinned==pin{return false;}
+  self.previous_pin=Some(self.pinned);self.pinned=pin;true
+ }
+ fn undo_pin(&mut self)->bool{
+  let Some(previous)=self.previous_pin.take()else{return false;};
+  self.pinned=previous;true
+ }
+ fn boundary(&mut self,first:bool)->Option<&'static [u8]>{
+  self.picked=if first{GUIDE.iter().position(|entry|self.matches(entry))}
+   else{GUIDE.iter().rposition(|entry|self.matches(entry))};
+  self.picked().map(|entry|entry.example)
+ }
+ fn position(&self)->[u8;14]{
+  let mut result=*b"GUIDE 00 OF 00";
+  let count=GUIDE.iter().filter(|entry|self.matches(entry)).count();
+  let current=self.picked.map_or(0,|i|GUIDE[..=i].iter().filter(|entry|self.matches(entry)).count());
+  for (offset,n) in [(6,current),(12,count)]{
+   result[offset]=b'0'+(n/10) as u8;result[offset+1]=b'0'+(n%10) as u8;
+  }
+  result
  }
  fn step(&mut self,forward:bool)->Option<&'static [u8]>{
   let current=self.picked?;
@@ -210,6 +255,12 @@ impl DeskEditor{
    b"help draft"=>Some(b"DRAFT SAVE SHOW LOAD"),
    b"help guide"=>Some(b"GUIDE ALL FIND COUNT"),
    b"help pin"=>Some(b"GUIDE PIN USE UNPIN"),
+   b"help scope"=>Some(b"GUIDE READ CHANGE ANY"),
+   b"help browse"=>Some(b"GUIDE FIRST LAST POS"),
+   b"help rules"=>Some(b"GUIDE QUERY SCOPE UNDO"),
+   b"help pick"=>Some(b"GUIDE PICK 1-12 CLEAR"),
+   b"help pinundo"=>Some(b"GUIDE PINPREV PINUNDO"),
+   b"help pinforget"=>Some(b"GUIDE PINFORGET"),
    b"help notes"=>Some(b"TYPE NOTES FOR EDITOR"),
    b"help tools"=>Some(b"CHECKNAME CALC MEASURE"),
    b"help checkname"=>Some(b"CHECKNAME OR CHECKEDIT"),
@@ -272,7 +323,26 @@ impl DeskEditor{
  fn guide_tools(&mut self,text:&[u8])->Option<Action>{
   let reply:&[u8]=match text{
    b"guide"=>b"GUIDE ALL FIND COUNT",
-   b"guide all"=>{self.guide.search(b"");self.guide.picked()?.example},
+   b"guide all"=>{self.guide.reset();self.guide.picked()?.example},
+   b"guide read"|b"guide change"|b"guide any"=>{
+    self.guide.set_scope(match text{b"guide read"=>GuideScope::Read,b"guide change"=>GuideScope::Change,_=>GuideScope::Any});
+    self.guide.picked().map_or(b"NO GUIDE MATCH".as_slice(),|entry|entry.example)
+   },
+   b"guide scope"=>match self.guide.scope{GuideScope::Any=>b"ALL EXAMPLES",GuideScope::Read=>b"READ EXAMPLES ONLY",GuideScope::Change=>b"CHANGE EXAMPLES ONLY"},
+   b"guide query"=>{
+    let query=self.guide.query.text();
+    return Some(Self::local(if query.is_empty(){b"NO GUIDE QUERY"}else{query}));
+   },
+   b"guide undo"=>if self.guide.undo(){b"GUIDE SEARCH RESTORED"}else{b"NO GUIDE RECOVERY"},
+   b"guide clear"=>{
+    self.guide.change_rules(Draft::EMPTY,self.guide.scope,true);
+    self.guide.picked().map_or(b"NO GUIDE MATCH".as_slice(),|entry|entry.example)
+   },
+   b"guide forget"=>if self.guide.previous.take().is_some(){b"GUIDE RECOVERY CLEARED"}else{b"NO GUIDE RECOVERY"},
+   b"guide first"=>self.guide.boundary(true).unwrap_or(b"NO GUIDE MATCH"),
+   b"guide last"=>self.guide.boundary(false).unwrap_or(b"NO GUIDE MATCH"),
+   b"guide pos"=>return Some(Self::local(&self.guide.position())),
+   b"guide kind"=>self.guide.picked().map_or(b"NO GUIDE MATCH".as_slice(),|entry|if entry.read_only{b"READ ONLY EXAMPLE"}else{b"REFERENCE ONLY"}),
    b"guide find"|b"guide find "=>b"GUIDE FIND NEEDS TEXT",
    b"guide next"=>self.guide.step(true).unwrap_or(b"NO GUIDE MATCH"),
    b"guide back"=>self.guide.step(false).unwrap_or(b"NO GUIDE MATCH"),
@@ -291,8 +361,8 @@ impl DeskEditor{
    b"guide pin"=>{
     let Some(index)=self.guide.picked else{return Some(Self::local(b"NO GUIDE MATCH"));};
     if !Self::guide_can_stage(&GUIDE[index]){b"READ EXAMPLES ONLY"}
-    else if self.guide.pinned==Some(index){b"ALREADY PINNED"}
-    else{self.guide.pinned=Some(index);b"EXAMPLE PINNED"}
+    else if self.guide.change_pin(Some(index)){b"EXAMPLE PINNED"}
+    else{b"ALREADY PINNED"}
    },
    b"guide pinned"=>self.guide.pinned.map_or(b"NO PINNED EXAMPLE".as_slice(),|i|GUIDE[i].example),
    b"guide use"=>{
@@ -300,9 +370,23 @@ impl DeskEditor{
     return Some(self.stage_guide_example(&GUIDE[index]));
    },
    b"guide unpin"=>{
-    if self.guide.pinned.take().is_some(){b"EXAMPLE UNPINNED"}else{b"NO PINNED EXAMPLE"}
+    if self.guide.change_pin(None){b"EXAMPLE UNPINNED"}else{b"NO PINNED EXAMPLE"}
    },
+   b"guide pinprev"=>match self.guide.previous_pin{
+    Some(Some(index))=>GUIDE[index].example,Some(None)=>b"NO PRIOR PIN",None=>b"NO PIN RECOVERY"
+   },
+   b"guide pinundo"=>if self.guide.undo_pin(){b"GUIDE PIN RESTORED"}else{b"NO PIN RECOVERY"},
+   b"guide pinforget"=>if self.guide.previous_pin.take().is_some(){b"PIN RECOVERY CLEARED"}else{b"NO PIN RECOVERY"},
+   b"guide pick"=>b"USE GUIDE PICK 1-12",
    _=>{
+    if let Some(number)=text.strip_prefix(b"guide pick "){
+     let position=match number{
+      [k @ b'1'..=b'9']=>usize::from(*k-b'0'),
+      [b'1',k @ b'0'..=b'2']=>10+usize::from(*k-b'0'),
+      _=>return Some(Self::local(b"USE GUIDE PICK 1-12")),
+     };
+     return Some(Self::local(self.guide.select_position(position).unwrap_or(b"NO SUCH GUIDE RESULT")));
+    }
     let query=text.strip_prefix(b"guide find ")?;
     if query.iter().all(|&byte|byte==b' '){return Some(Self::local(b"GUIDE FIND NEEDS TEXT"));}
     self.guide.search(query);

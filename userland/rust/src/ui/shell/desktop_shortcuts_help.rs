@@ -83,7 +83,7 @@ mod tests{
    assert_eq!(keyboard_bit(key),flag);
   }
  }
- fn manager()->super::super::Manager{
+ pub(super) fn manager()->super::super::Manager{
   let mut b=[0u8;64];b[..4].copy_from_slice(b"IWM1");b[4..8].copy_from_slice(&1u32.to_le_bytes());
   b[8..10].copy_from_slice(&800u16.to_le_bytes());b[10..12].copy_from_slice(&600u16.to_le_bytes());b[12]=1;
   for (at,x,y) in [(16,45u16,75u16),(32,360,260)]{
@@ -197,17 +197,27 @@ const COURSE:[LauncherChoice;8]=[
  pair(32,99,154,Action::CourseBack,b"BACK"),
  pair(194,99,154,Action::Reset,b"RESET TOUR"),
 ];
-const LESSONS:[(&[u8],&[u8],&[u8]);6]=[
+const LESSONS:&[(&[u8],&[u8],&[u8])]=&[
  (b"APPLICATION LAUNCHER",b"A OPENS OR CLOSES APPS",b"TAB MOVES TO A CHOICE"),
  (b"APP SEARCH",b"S OPENS SEARCH FROM APPS",b"TYPE FILE OR TERMINAL"),
  (b"COMMAND PALETTE",b"COMMANDS IS IN APP SEARCH",b"TYPE HELP FOR SHORTCUTS"),
  (b"APPEARANCE",b"TRY A SESSION THEME",b"REVERT RESTORES LAST VIEW"),
  (b"DISPLAY AND WINDOWS",b"CHECK DISPLAY AND WINDOWS",b"TILE WHEN SPACE ALLOWS"),
  (b"ACCESSIBILITY",b"ACCESS TOOLS HAS MORE AIDS",b"RESET KEEPS YOUR THEME"),
+ #[cfg(not(feature="slint-about"))]
+ (b"FILES AND BOOKMARKS",b"V OPENS FILES BROWSER",b"Q REVIEWS A BOOKMARK"),
+ #[cfg(not(feature="slint-about"))]
+ (b"NOTES AND SAFE SAVING",b"FIND NOTES IN APP SEARCH",b"CONFIRM BEFORE SAVING"),
+ #[cfg(not(feature="slint-about"))]
+ (b"SESSION AND POWER",b"J OPENS SESSION FROM APPS",b"POWER NEEDS CONFIRMATION"),
 ];
-const ALL:u8=(1<<LESSONS.len())-1;
+#[cfg(feature="slint-about")]
+type ReadMask=u8;
+#[cfg(not(feature="slint-about"))]
+type ReadMask=u16;
+const ALL:ReadMask=(1<<LESSONS.len())-1;
 #[derive(Clone,Copy,Debug)]
-pub(super) struct Course{lesson:u8,read:u8,expanded:bool}
+pub(super) struct Course{lesson:u8,read:ReadMask,expanded:bool}
 impl Course{
  pub(super) const fn new()->Self{Self{lesson:0,read:0,expanded:false}}
  pub(super) fn lesson(self)->u8{self.lesson}
@@ -256,7 +266,48 @@ mod course_tests{
   c.apply(Action::Expand);c.apply(Action::Previous);assert!(c.expanded);
   assert_eq!(c.read,1);c.apply(Action::Read);assert_eq!(c.read,0);
   for _ in 0..10{c.apply(Action::Next);}
-  assert_eq!(c.lesson(),5);assert!(!c.enabled(Action::Next));
+  assert_eq!(usize::from(c.lesson())+1,LESSONS.len());assert!(!c.enabled(Action::Next));
   c.apply(Action::Reset);assert_eq!((c.lesson,c.read,c.expanded),(0,0,false));
+ }
+ #[test]fn every_tour_lesson_can_be_marked_read_and_found_again(){
+  let mut c=Course::new();
+  assert!(LESSONS.len()<=9);
+  for (title,short,detail) in LESSONS{
+   for label in [title,short,detail]{assert!(label.len()*12<=312);}
+  }
+  for i in 0..LESSONS.len(){
+   assert_eq!(usize::from(c.lesson()),i);
+   c.apply(Action::Read);
+   if i+1<LESSONS.len(){c.apply(Action::SkipUnread);}
+  }
+  assert_eq!(c.read,ALL);
+  assert!(!c.enabled(Action::SkipUnread));
+  c.apply(Action::Read);
+  assert!(c.enabled(Action::SkipUnread));
+  c.apply(Action::Previous);
+  c.apply(Action::SkipUnread);
+  assert_eq!(usize::from(c.lesson())+1,LESSONS.len());
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn new_tour_demos_reuse_safe_routes_and_never_submit_power_or_notes(){
+  for lesson in 6..9{
+   let mut m=super::tests::manager();
+   m.frame.front=2;
+   m.open_settings();
+   m.settings=Some(SettingsPage::Guide(Page::Course));
+   for _ in 0..lesson{m.help_course.apply(Action::Next);}
+   let windows=m.frame.windows;
+   let before=m.front();
+   m.activate_launcher_choice(5);
+   match lesson{
+    6=>{assert_eq!(m.front(),1);assert!(!m.frame.launcher);},
+    7=>{assert!(m.app_search.is_some());assert!(!m.open_notes);assert_eq!(m.front(),before);},
+    8=>{assert_eq!(m.session,Some(super::super::SessionPage::Guide));assert_eq!(m.session.unwrap().selected_power(),None);assert_eq!(m.front(),before);},
+    _=>unreachable!(),
+   }
+   assert_eq!(m.frame.windows,windows);
+   assert!(!m.open_notes);
+   assert_eq!(m.help_course.lesson(),lesson);
+  }
  }
 }

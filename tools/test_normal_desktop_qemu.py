@@ -1430,6 +1430,24 @@ def exercise_terminal_local_tools(session: QemuSession, folder: Path) -> None:
         acknowledged_key(session, "backspace")
     submit("guide unpin", "guide-pin-cleared", "EXAMPLE UNPINNED")
     submit("guide use", "guide-pin-cleared-empty", "NO PINNED EXAMPLE")
+    submit("guide all", "guide-reset", "CAT")
+    submit("guide read", "guide-scope-read", "CAT")
+    submit("guide last", "guide-scope-last", "STAT")
+    submit("guide pos", "guide-read-position", "GUIDE 04 OF 04")
+    submit("guide change", "guide-scope-change", "WRITE TEXT")
+    submit("guide kind", "guide-reference-only", "REFERENCE ONLY")
+    submit("guide load", "guide-change-load-denied", "READ EXAMPLES ONLY")
+    submit("guide undo", "guide-rules-restored", "GUIDE SEARCH RESTORED")
+    submit("guide show", "guide-selection-restored", "STAT")
+    submit("guide pick 2", "guide-direct-pick", "CAT README")
+    submit("guide pick 5", "guide-pick-out-of-range", "NO SUCH GUIDE RESULT")
+    submit("guide pin", "guide-pin-catalog", "EXAMPLE PINNED")
+    submit("guide unpin", "guide-pin-removed", "EXAMPLE UNPINNED")
+    submit("guide pinprev", "guide-pin-preview", "CAT README")
+    submit("guide pinundo", "guide-pin-restored", "GUIDE PIN RESTORED")
+    submit("guide pinned", "guide-pin-exact-restored", "CAT README")
+    submit("guide unpin", "guide-pin-finally-cleared", "EXAMPLE UNPINNED")
+    submit("guide pinforget", "guide-pin-recovery-forgotten", "PIN RECOVERY CLEARED")
     submit("help tools", "utility-help", "CHECKNAME CALC MEASURE")
     submit("checkname readme", "filename-preflight", "VALID SHARED NAME")
     submit("checkedit abcd", "filename-edit-limit-ok", "VALID EDIT NAME")
@@ -3328,7 +3346,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     tour = shot("tour-start")
     verify_text_pixels(tour, "settings-title", "DESKTOP TOUR")
     verify_text_pixels(tour, "help-tour-title", "APPLICATION LAUNCHER")
-    verify_text_pixels(tour, "help-tour-progress", "1/6  0 READ")
+    verify_text_pixels(tour, "help-tour-progress", "1/9  0 READ")
     click((110, height - 150))  # Mark the lesson read.
     click((269, height - 150))  # Advance to next unread lesson.
     click((105, height - 115))  # Open details.
@@ -3342,6 +3360,29 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     move_pointer(session, pointer, center)
     pointer = center
     verify_text_pixels(shot("tour-resumed"), "help-tour-title", "APP SEARCH")
+    # Native tour now covers the ordinary Files, Notes and safe power paths.
+    for _ in range(5):
+        click((269, height - 178))
+    move_pointer(session, pointer, center)
+    pointer = center
+    files_lesson = shot("tour-files-bookmarks")
+    verify_text_pixels(files_lesson, "help-tour-title", "FILES AND BOOKMARKS")
+    verify_text_pixels(files_lesson, "help-tour-detail", "Q REVIEWS A BOOKMARK")
+    click((110, height - 150))
+    click((269, height - 178))
+    move_pointer(session, pointer, center)
+    pointer = center
+    notes_lesson = shot("tour-notes-saving")
+    verify_text_pixels(notes_lesson, "help-tour-title", "NOTES AND SAFE SAVING")
+    verify_text_pixels(notes_lesson, "help-tour-detail", "CONFIRM BEFORE SAVING")
+    click((110, height - 150))
+    click((269, height - 178))
+    move_pointer(session, pointer, center)
+    pointer = center
+    power_lesson = shot("tour-session-power")
+    verify_text_pixels(power_lesson, "help-tour-title", "SESSION AND POWER")
+    verify_text_pixels(power_lesson, "help-tour-detail", "POWER NEEDS CONFIRMATION")
+    verify_text_pixels(power_lesson, "help-tour-progress", "9/9  3 READ")
     click((269, height - 86))  # Explicit reset.
     move_pointer(session, pointer, center)
     pointer = center
