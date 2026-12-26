@@ -335,9 +335,17 @@ def display_tools(session: QemuSession, folder: Path) -> None:
     for _ in range(4):
         acknowledged_key(session, "tab", FOCUS_MOVED)
     acknowledged_key(session, "ret", SELECTION)  # Window Overlap.
-    overview = frame("window-overlap")
+    # On the native desktop the previous bounds-only status is now a live
+    # arrangement map. Preserve the failed frame if any assertion fails.
+    overview_path = "display-tools-window-overlap-temporary.ppm"
+    overview = picture(session, folder, overview_path)
     verify_text_pixels(overview, "settings-title", "WINDOW OVERLAP")
-    verify_text_pixels(overview, "settings-title", "WINDOW BOUNDS ONLY", (6, 89))
+    verify_text_pixels(overview, "settings-title", "FRONT SOLID REAR DASH", (6, 89))
+    height = overview[1]
+    for y in (height - 175, height - 110):
+        if any(color_at(overview, x, y) != bytes((38, 53, 80)) for x in range(42, 336)):
+            raise AssertionError("Window arrangement map outline is not intact")
+    (folder / overview_path).unlink()
     acknowledged_key(session, "a", "desktop Settings closed")
     verify_text_pixels(frame("restored"), "desktop-active-app", "TERMINAL ACTIVE")
     verify_read_only_input(session, since)
