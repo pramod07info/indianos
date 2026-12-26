@@ -4,10 +4,17 @@ Focus **Files** and press **V** to open the shared listing. Highlight a row
 and press **M** to add it or remove it if already saved. Press **L** to open
 the shortlist. It holds three files or folders in insertion order.
 
-Use **Up/Down** to move, **Enter** to select the item in the listing, **U** to
-remove it, **R** to refresh, **Tab** to go back, or **V** to close browsing.
-If a filter hides a saved item, Enter preserves the filter and the shortlist.
-Go back to adjust the filter before selecting it.
+Use **Up/Down** to move, **G/E** for the first/last saved item, **P** to
+move the focused item to the front, and **U** to remove it. **R** refreshes,
+**Tab** goes back, and **V** closes browsing.
+The count row shows whether the focused saved item is VISIBLE or HIDDEN.
+**Enter** selects a visible item without changing filters; a hidden item
+stays in the shortlist. Press **F** to explicitly reveal it instead. This
+resets the view filters, preserves sort order, and selects the saved entry
+without opening it. **W O R J** from the listing restores its old filters,
+sort and selection through View Recovery. Only a hidden reveal replaces the
+single-use prior-listing recovery point; a visible reveal just selects the
+item. Preset recovery, the bookmark and shortlist order are independent.
 
 Closing the browser clears the shortlist. A refreshed listing prunes items
 that disappear or change between file and folder. The single **B/J/U**

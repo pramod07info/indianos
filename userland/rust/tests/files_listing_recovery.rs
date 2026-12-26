@@ -663,3 +663,24 @@ fn newer_applies_replace_return_point_but_failed_actions_do_not() {
     assert!(b.rename_view(files_browser::ViewLabel::empty()));
     assert_eq!(b.restorable_slot(), None);
 }
+
+#[test]
+fn shortlist_labels_visibility_and_safe_reveal_action() {
+    use files_browser_view::shortlist_fields;
+    let mut b=Browser::new();
+    let ready=ListingStatus::refresh(&mut b,b"f:readme\nd:docs\n");
+    b.toggle_shortlist();b.open_shortlist();
+    let visible=shortlist_fields(&b,ready,b"");
+    assert_eq!(visible[1].bytes(),b"1 OF 3 SAVED VISIBLE");
+    assert_eq!(visible[5].bytes(),b"P FIRST G E TAB BACK");
+    assert_eq!(visible[6].bytes(),b"ENTER GO F SHOW U RM");
+    b.set_scope(Scope::Folders);
+    let hidden=shortlist_fields(&b,ready,b"SHORTLIST FILTERED");
+    assert_eq!(hidden[1].bytes(),b"1 OF 3 SAVED HIDDEN");
+    assert_eq!(hidden[5].bytes(),b"SHORTLIST FILTERED");
+    let unavailable=ListingStatus::refresh(&mut b,b"f:../bad\n");
+    let failed=shortlist_fields(&b,unavailable,b"");
+    assert_eq!(failed[1].bytes(),b"0 OF 3 SAVED");
+    assert_eq!(failed[2].bytes(),b"LIST UNAVAILABLE");
+    assert_eq!(failed[6].bytes(),b"R RETRY TAB BACK");
+}

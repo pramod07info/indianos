@@ -222,6 +222,38 @@ impl Browser {
         self.selected = Some(entry);
         Ok(())
     }
+    /// Show whether the focused shortlist entry is already in this view.
+    pub fn shortlist_visible(&self) -> bool {
+        self.shortlist[self.shortlist_cursor].is_some_and(|entry|
+            self.ordered_matches().0.contains(&Some(entry)))
+    }
+
+    /// Explicitly reveal a hidden entry using the same one-shot listing recovery
+    /// as a saved-view apply. Never change a filter for ordinary Enter or a
+    /// visible entry; no content read or filesystem request is involved.
+    pub fn reveal_shortlist(&mut self) -> Result<bool, &'static [u8]> {
+        let Some(entry) = self.shortlist[self.shortlist_cursor] else { return Err(b"SHORTLIST EMPTY"); };
+        if !self.entries.contains(&Some(entry)) { return Err(b"SHORTLIST NOT PRESENT"); }
+        let hidden = !self.shortlist_visible();
+        if hidden {
+            self.previous_listing = Some(self.current_view());
+            self.reset_filter();
+        }
+        self.selected = Some(entry);
+        Ok(hidden)
+    }
+
+    /// Move the focused name to the front, independent of listing order.
+    pub fn prioritize_shortlist(&mut self) -> &'static [u8] {
+        let index = self.shortlist_cursor;
+        let Some(entry) = self.shortlist[index] else { return b"SHORTLIST EMPTY"; };
+        if index == 0 { return b"ALREADY FIRST"; }
+        self.shortlist.copy_within(..index, 1);
+        self.shortlist[0] = Some(entry);
+        self.shortlist_cursor = 0;
+        b"MOVED TO FIRST"
+    }
+
     fn reconcile_views(&mut self) {
         for slot in self.views.iter_mut().flatten() {
             if !self.entries.contains(&slot.selected) { slot.selected = None; }
