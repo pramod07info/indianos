@@ -80,6 +80,8 @@ the keyboard shortcut for opening Apps.
 Click **−** on the Terminal title bar to minimize it without closing it.
 The dock restores the existing window and its content; **M** still works
 as a keyboard shortcut.
+See [Dock Quick Actions and Pins](DOCK_QUICK_ACTIONS.md) for shortcut preview,
+confirmation and change recovery.
 
 ## Window Switcher
 

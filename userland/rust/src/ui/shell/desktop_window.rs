@@ -589,7 +589,10 @@ impl Manager{
  }
  pub fn dimensions(&self)->(u16,u16){(self.frame.width,self.frame.height)}
  /// Replacement policy cannot inherit a drag or reinterpret a held button.
- pub fn quarantine_pointer(&mut self){self.drag=None;self.down=true;self.recovery_release=true;}
+ pub fn quarantine_pointer(&mut self){
+  self.drag=None;self.down=true;self.recovery_release=true;
+  #[cfg(not(feature="slint-about"))] self.dock_pins.cancel_draft();
+ }
  pub fn wire(&self)->[u8;64]{self.frame.wire()}
  pub fn front(&self)->u8{self.frame.front}
  pub fn launcher_open(&self)->bool{self.frame.launcher}
@@ -1959,11 +1962,17 @@ impl Manager{
     let heading:&[u8]=match pins.editor{Some(0)=>b"EDIT LEFT PIN",Some(_)=>b"EDIT RIGHT PIN",None=>b"DOCK PINS"};
     r.text(p.x+9,p.y+6,heading,ink);
     #[cfg(not(feature="slint-about"))]
-    if let Some(ix)=icons::trailing(p.x+9,heading.len(),p.x+p.w-8){
-     icons::draw(&mut r,ix,p.y+7,Icon::Pin,ink);
+    if pins.editor.is_some(){
+     if let Some(ix)=icons::trailing(p.x+9,heading.len(),p.x+p.w-8){
+      icons::draw(&mut r,ix,p.y+7,Icon::Pin,ink);
+     }
     }
-    if let Some(i)=pins.editor{
-     r.text(p.x+9,p.y+32,pins.values[i].label(),ink);
+    if let Some(_i)=pins.editor{
+     #[cfg(feature="slint-about")] r.text(p.x+9,p.y+32,pins.values[_i].label(),ink);
+     #[cfg(not(feature="slint-about"))] {
+      r.text(p.x+9,p.y+32,b"PREVIEW",ink);
+      r.text(p.x+105,p.y+32,pins.draft().label(),ink);
+     }
     }else{
      r.text(p.x+9,p.y+28,b"SESSION ONLY",ink);
     }
