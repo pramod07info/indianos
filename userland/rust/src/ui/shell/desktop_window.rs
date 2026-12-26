@@ -1025,6 +1025,12 @@ impl Manager{
      2=>{self.set_launcher(true);self.start_app_search();self.open_command_palette(false);},
      3=>{self.set_launcher(true);self.appearance_entry_theme=Some(self.theme);},
      4=>{self.settings=Some(SettingsPage::Display);self.launcher_focus=None;},
+     #[cfg(not(feature="slint-about"))]
+     6=>{self.frame.windows[0].minimized=false;self.frame.front=1;self.set_launcher(false);},
+     #[cfg(not(feature="slint-about"))]
+     7=>{self.set_launcher(true);self.start_app_search();},
+     #[cfg(not(feature="slint-about"))]
+     8=>{self.open_session();self.session=Some(SessionPage::Guide);},
      _=>{self.settings=Some(SettingsPage::Accessibility);self.launcher_focus=None;},
     },
     action @ (help::Action::Previous|help::Action::Next|help::Action::Read|

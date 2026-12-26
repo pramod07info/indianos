@@ -1863,3 +1863,114 @@ fn desktop_history_staging_and_undo_cannot_recover_poisoned_input(){
  response(&mut e,b"history undo",b"HISTORY DROP UNDONE");
  response(&mut e,b"history load",b"NO HISTORY SELECTION");
 }
+
+#[test]
+fn guide_scope_combines_with_query_and_keeps_safe_selection(){
+ let mut e=terminal_line::DeskEditor::new();
+ for (input,expected) in [
+  (b"help scope".as_slice(),b"GUIDE READ CHANGE ANY".as_slice()),
+  (b"guide read",b"cat"),(b"guide count",b"GUIDE MATCHES 4"),
+  (b"guide last",b"stat"),(b"guide pos",b"GUIDE 04 OF 04"),
+  (b"guide any",b"stat"),(b"guide pos",b"GUIDE 04 OF 12"),
+  (b"guide find file",b"cat readme"),(b"guide query",b"file"),
+  (b"guide read",b"cat readme"),(b"guide count",b"GUIDE MATCHES 2"),
+  (b"guide last",b"ls"),(b"guide change",b"touch note"),
+  (b"guide scope",b"CHANGE EXAMPLES ONLY"),(b"guide kind",b"REFERENCE ONLY"),
+  (b"guide load",b"READ EXAMPLES ONLY"),(b"guide pin",b"READ EXAMPLES ONLY"),
+  (b"guide find absent",b"NO GUIDE MATCH"),(b"guide pos",b"GUIDE 00 OF 00"),
+  (b"guide first",b"NO GUIDE MATCH"),(b"guide last",b"NO GUIDE MATCH"),
+  (b"guide all",b"cat"),(b"guide scope",b"ALL EXAMPLES"),
+  (b"guide query",b"NO GUIDE QUERY"),(b"guide kind",b"READ ONLY EXAMPLE"),
+  (b"history",b"READ HISTORY: 0"),
+ ]{response(&mut e,input,expected);}
+}
+
+#[test]
+fn guide_undo_restores_exact_rules_selection_and_does_not_change_pin_or_draft(){
+ let mut e=terminal_line::DeskEditor::new();
+ for (input,expected) in [
+  (b"guide read".as_slice(),b"cat".as_slice()),
+  (b"guide last",b"stat"),(b"guide pin",b"EXAMPLE PINNED"),
+  (b"draft save cat",b"DRAFT SAVED"),(b"guide change",b"write text"),
+  (b"guide change",b"write text"),(b"guide last",b"edit note 0=x"),
+  (b"guide undo",b"GUIDE SEARCH RESTORED"),(b"guide scope",b"READ EXAMPLES ONLY"),
+  (b"guide show",b"stat"),(b"guide pos",b"GUIDE 04 OF 04"),
+  (b"guide undo",b"NO GUIDE RECOVERY"),(b"guide pinned",b"stat"),
+  (b"draft show",b"cat"),(b"guide find zzzz",b"NO GUIDE MATCH"),
+  (b"guide undo",b"GUIDE SEARCH RESTORED"),(b"guide show",b"stat"),
+  (b"history",b"READ HISTORY: 0"),
+ ]{response(&mut e,input,expected);}
+}
+
+#[test]
+fn guide_rules_max_query_and_cancelled_or_poisoned_input_are_safe(){
+ let mut e=terminal_line::DeskEditor::new();
+ response(&mut e,b"guide read",b"cat");
+ response(&mut e,b"guide find 123456789012345678901",b"NO GUIDE MATCH");
+ response(&mut e,b"guide query",b"123456789012345678901");
+ assert_eq!(e.feed(0),Action::Invalid);
+ assert_eq!(desk_enter(&mut e,b"guide undo"),Action::Invalid);
+ response(&mut e,b"guide query",b"123456789012345678901");
+ response(&mut e,b"guide undo",b"GUIDE SEARCH RESTORED");
+ response(&mut e,b"guide show",b"cat");
+ assert_eq!(desk_enter(&mut e,b"guide load"),Action::Changed);
+ desk_display(&e,b"> cat");
+ assert_eq!(e.feed(b'\t'),Action::Leave);
+ response(&mut e,b"history",b"READ HISTORY: 0");
+}
+
+#[test]
+fn guide_pick_selects_rank_not_catalog_index_and_rejects_invalid_input(){
+ let mut e=terminal_line::DeskEditor::new();
+ for (input,expected) in [
+  (b"guide all".as_slice(),b"cat".as_slice()),
+  (b"guide pick 12",b"edit note 0=x"),(b"guide pos",b"GUIDE 12 OF 12"),
+  (b"guide pick 0",b"USE GUIDE PICK 1-12"),(b"guide pick 13",b"USE GUIDE PICK 1-12"),
+  (b"guide pick 01",b"USE GUIDE PICK 1-12"),(b"guide show",b"edit note 0=x"),
+  (b"guide read",b"cat"),(b"guide find file",b"cat readme"),
+  (b"guide pick 2",b"ls"),(b"guide pos",b"GUIDE 02 OF 02"),
+  (b"guide pick 3",b"NO SUCH GUIDE RESULT"),(b"guide show",b"ls"),
+  (b"guide clear",b"ls"),(b"guide pos",b"GUIDE 03 OF 04"),
+  (b"guide undo",b"GUIDE SEARCH RESTORED"),(b"guide query",b"file"),
+  (b"guide pos",b"GUIDE 02 OF 02"),(b"history",b"READ HISTORY: 0"),
+ ]{response(&mut e,input,expected);}
+}
+
+#[test]
+fn guide_recovery_forget_does_not_change_active_rules_or_pinned_example(){
+ let mut e=terminal_line::DeskEditor::new();
+ response(&mut e,b"guide all",b"cat");
+ response(&mut e,b"guide pin",b"EXAMPLE PINNED");
+ response(&mut e,b"guide change",b"write text");
+ response(&mut e,b"guide forget",b"GUIDE RECOVERY CLEARED");
+ response(&mut e,b"guide undo",b"NO GUIDE RECOVERY");
+ response(&mut e,b"guide scope",b"CHANGE EXAMPLES ONLY");
+ response(&mut e,b"guide pinned",b"cat");
+ response(&mut e,b"guide pinprev",b"NO PRIOR PIN");
+ response(&mut e,b"guide pinforget",b"PIN RECOVERY CLEARED");
+ response(&mut e,b"guide pinundo",b"NO PIN RECOVERY");
+ response(&mut e,b"guide pinned",b"cat");
+}
+
+#[test]
+fn guide_pin_recovery_is_independent_single_use_and_stages_only_reads(){
+ let mut e=terminal_line::DeskEditor::new();
+ for (input,expected) in [
+  (b"help pinundo".as_slice(),b"GUIDE PINPREV PINUNDO".as_slice()),
+  (b"help pinforget",b"GUIDE PINFORGET"),(b"guide pinprev",b"NO PIN RECOVERY"),
+  (b"guide read",b"cat"),(b"guide pin",b"EXAMPLE PINNED"),
+  (b"guide pick 4",b"stat"),(b"guide pin",b"EXAMPLE PINNED"),
+  (b"guide pin",b"ALREADY PINNED"),(b"guide pinprev",b"cat"),
+  (b"guide change",b"write text"),(b"guide pin",b"READ EXAMPLES ONLY"),
+  (b"guide pinundo",b"GUIDE PIN RESTORED"),(b"guide pinned",b"cat"),
+  (b"guide pinundo",b"NO PIN RECOVERY"),(b"guide show",b"write text"),
+  (b"guide unpin",b"EXAMPLE UNPINNED"),(b"guide unpin",b"NO PINNED EXAMPLE"),
+  (b"guide pinprev",b"cat"),(b"guide pinundo",b"GUIDE PIN RESTORED"),
+ ]{response(&mut e,input,expected);}
+ assert_eq!(desk_enter(&mut e,b"guide use"),Action::Changed);
+ desk_display(&e,b"> cat");
+ assert_eq!(e.feed(b'\t'),Action::Leave);
+ response(&mut e,b"history",b"READ HISTORY: 0");
+ let mut fresh=terminal_line::DeskEditor::new();
+ response(&mut fresh,b"guide pinprev",b"NO PIN RECOVERY");
+}

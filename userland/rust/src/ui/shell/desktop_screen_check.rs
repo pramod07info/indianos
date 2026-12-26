@@ -107,12 +107,13 @@ pub(super) fn draw(row: &mut SceneRow<'_>, h: i32, pattern: Pattern, manager: &M
 mod tests {
     use super::*;
 
-    fn desktop(width: u16) -> Manager {
+    fn desktop(width: u16) -> Manager { desktop_at(width,480) }
+    fn desktop_at(width: u16, height: u16) -> Manager {
         let mut raw = [0u8;64];
         raw[..4].copy_from_slice(b"IWM1");
         raw[4..8].copy_from_slice(&1u32.to_le_bytes());
         raw[8..10].copy_from_slice(&width.to_le_bytes());
-        raw[10..12].copy_from_slice(&480u16.to_le_bytes());
+        raw[10..12].copy_from_slice(&height.to_le_bytes());
         raw[12] = 1;
         for (at,x,y) in [(16,45u16,75u16),(32,300,170)] {
             for (offset,value) in [(0,x),(2,y),(4,320u16),(6,240u16)] {
@@ -190,6 +191,40 @@ mod tests {
             assert_eq!(manager.launcher_focus,Some(DISPLAY_ENTRY_INDEX));
             assert_eq!(manager.frame.windows,windows);
             assert_eq!(manager.access,access);
+        }
+    }
+
+    // Replay externally specified QEMU acceptance tap centers at both
+    // resolutions, independently of the menu geometry tables.
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn acceptance_pointer_routes_screen_checks_guide_tools_at_both_sizes() {
+        use super::super::display_tools::Page;
+        for (width,height) in [(640,480),(1280,800)] {
+            let mut m=desktop_at(width,height);
+            let windows=m.frame.windows;
+            let front=m.front();
+            let access=m.access;
+            keys(&mut m,b"ag\t\t\n\x10\x10\x10\n");
+            assert!(m.settings==Some(SettingsPage::ScreenCheck(Pattern::Tones)));
+            for (x,bottom,page) in [
+                (190,86,SettingsPage::ScreenCheck(Pattern::Colors)),
+                (295,86,SettingsPage::ScreenCheck(Pattern::Geometry)),
+                (100,86,SettingsPage::Display),
+                (190,88,SettingsPage::LayoutGuide),
+                (100,84,SettingsPage::Display),
+                (295,88,SettingsPage::DisplayTools(Page::Home)),
+                (270,111,SettingsPage::DisplayTools(Page::Overlap)),
+                (150,94,SettingsPage::DisplayTools(Page::Home)),
+            ] {
+                let [xl,xh]=u16::to_le_bytes(x);
+                let [yl,yh]=u16::to_le_bytes(height-bottom);
+                for button in [3,2] { assert!(m.control(&[b'M',xl,xh,yl,yh,button]).is_some()); }
+                assert!(m.settings==Some(page),"wrong route at {width}x{height}, tap {x},{bottom}");
+                assert_eq!(m.frame.windows,windows);
+                assert_eq!(m.front(),front);
+                assert_eq!(m.access,access);
+            }
         }
     }
 
