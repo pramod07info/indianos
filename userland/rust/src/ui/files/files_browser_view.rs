@@ -265,6 +265,9 @@ pub fn shortlist_fields(browser: &Browser, status: ListingStatus, preview: &[u8]
     lines[1].push(b" OF ");
     lines[1].number(SHORTLIST_LIMIT);
     lines[1].push(b" SAVED");
+    if status == ListingStatus::Ready && count != 0 {
+        lines[1].push(if browser.shortlist_visible() { b" VISIBLE" } else { b" HIDDEN" });
+    }
     if status == ListingStatus::Unavailable {
         lines[2].push(b"LIST UNAVAILABLE");
     } else if count == 0 {
@@ -279,9 +282,9 @@ pub fn shortlist_fields(browser: &Browser, status: ListingStatus, preview: &[u8]
             line.push(entry.name.as_bytes());
         }
     }
-    lines[5].push(if preview.iter().all(|b| *b == b' ') { b"SESSION ONLY" } else { preview });
+    lines[5].push(if preview.iter().all(|b| *b == b' ') { b"P FIRST G E TAB BACK" } else { preview });
     lines[6].push(if status == ListingStatus::Unavailable { b"R RETRY TAB BACK" }
-        else { b"ENTER GO U RM TAB BACK" });
+        else { b"ENTER GO F SHOW U RM" });
     lines
 }
 

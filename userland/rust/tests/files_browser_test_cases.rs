@@ -416,3 +416,64 @@ fn shortlist_selection_is_bounded_and_removal_preserves_other_items(){
     assert_eq!(b.remove_shortlist_selected(), b"SHORTLIST REMOVED");
     assert_eq!(b.select_shortlist(), Err(b"SHORTLIST EMPTY".as_slice()));
 }
+
+#[test]
+fn shortlist_reveals_hidden_entry_and_recovers_exact_listing_without_overwriting_preset() {
+    use crate::files_browser::{Match, Scope};
+    let mut b=Browser::new();
+    b.refresh(b"f:alpha.txt\nf:beta.log\nd:docs\n").unwrap();
+    assert_eq!(b.toggle_shortlist(),b"SHORTLIST ADDED");
+    b.open_shortlist();
+    // Preserve an existing preset restoration point as an independent slot.
+    b.save_view();
+    b.clear_view();
+    b.cycle_order();
+    b.set_scope(Scope::Files);
+    b.cycle_matching();
+    for &key in b"beta" { b.filter_key(key); }
+    let group=b.extension_group(0).1.unwrap();
+    assert_eq!(crate::files_browser::filename_extension(&group.first),b"log");
+    assert!(b.filter_extension_group(0));
+    let order=b.order();let selected=b.selected();
+    assert!(!b.shortlist_visible());
+    assert_eq!(b.select_shortlist(),Err(b"SHORTLIST FILTERED".as_slice()));
+    assert_eq!(b.reveal_shortlist(),Ok(true));
+    assert_eq!(b.selected().unwrap().name.as_bytes(),b"alpha.txt");
+    assert_eq!(b.order(),order);
+    assert!(b.query().is_empty());
+    assert_eq!(b.extension_filter(),None);
+    assert_eq!(b.scope(),Scope::All);
+    assert_eq!(b.reveal_shortlist(),Ok(false)); // Do not replace the saved view.
+    assert_eq!(b.return_previous_listing(),Ok(()));
+    assert_eq!(b.query(),b"beta");
+    assert_eq!(b.extension_filter(),Some(b"log".as_slice()));
+    assert_eq!(b.scope(),Scope::Files);
+    assert_eq!(b.matching(),Match::Prefix);
+    assert_eq!(b.selected(),selected);
+    assert_eq!(b.order(),order);
+    assert_eq!(b.return_previous_listing(),Err(b"NO PREVIOUS VIEW".as_slice()));
+    assert_eq!(b.restore_previous_preset(),b"PRESET RESTORED");
+}
+
+#[test]
+fn shortlist_priority_is_local_and_refresh_rejects_stale_identity() {
+    let mut b=shortlist_fixture();
+    for index in 0..3 {
+        if index!=0 { b.move_by(1); }
+        assert_eq!(b.toggle_shortlist(),b"SHORTLIST ADDED");
+    }
+    let selected=b.selected();b.open_shortlist();
+    assert_eq!(b.prioritize_shortlist(),b"MOVED TO FIRST");
+    assert_eq!(b.shortlist().1,0);
+    assert_eq!(b.selected(),selected);
+    let names:Vec<_>=b.shortlist().0.iter().flatten().map(|e|e.name.as_bytes()).collect();
+    assert_eq!(names,[b"gamma".as_slice(),b"alpha".as_slice(),b"beta".as_slice()]);
+    assert_eq!(b.prioritize_shortlist(),b"ALREADY FIRST");
+    assert!(!b.can_return_listing());
+    // All old identities removed or retyped; no stale reveal.
+    b.refresh(b"d:gamma\nd:alpha\nf:beta\n").unwrap();
+    assert_eq!(b.shortlist().2,0);
+    assert_eq!(b.reveal_shortlist(),Err(b"SHORTLIST EMPTY".as_slice()));
+    assert_eq!(b.prioritize_shortlist(),b"SHORTLIST EMPTY");
+    assert!(!b.can_return_listing());
+}

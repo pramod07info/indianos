@@ -372,8 +372,21 @@ impl Pane {
                 self.model.move_shortlist(if key == 0x10 { -1 } else { 1 });
                 self.preview_len = 0;
             }
+            b'g' | b'e' => {
+                self.model.move_shortlist(if key == b'g' { -3 } else { 3 });
+                self.preview_len = 0;
+            }
+            b'p' => { let status = self.model.prioritize_shortlist(); self.set_preview(status); }
             b'u' => { let status = self.model.remove_shortlist_selected(); self.set_preview(status); }
             b'r' => { self.preview_len = 0; self.refresh(); }
+            b'f' | b'\n' if self.listing_status == ListingStatus::Unavailable => self.set_preview(b"R RETRY LISTING"),
+            b'f' => match self.model.reveal_shortlist() {
+                Ok(hidden) => {
+                    self.page = Page::Listing;
+                    self.set_preview(if hidden { b"REVEALED W O R J BACK" } else { b"SHORTLIST SELECTED" });
+                }
+                Err(status) => self.set_preview(status),
+            },
             b'\n' => match self.model.select_shortlist() {
                 Ok(()) => { self.page = Page::Listing; self.set_preview(b"SHORTLIST SELECTED"); }
                 Err(status) => self.set_preview(status),
