@@ -537,6 +537,7 @@ impl Pane {
             b'r' => self.open_reader(true),
             b'l' => { self.reader.choose_jump(JumpUnit::Byte); self.page = Page::ReaderJump; }
             b'w' => self.page = Page::ReaderSearch,
+            b'a' => { self.reader.begin_match_list(); self.page = Page::ReaderMatches; },
             b'd' => self.page = Page::ReaderRange,
             b's' => {
                 self.reader.with_inspector(|model, bytes| model.reconcile(bytes));
@@ -678,6 +679,25 @@ impl Pane {
                 b's' => self.reader.change_rule(MatchRule::Suffix),
                 b'y' => self.reader.set_page_scope(true),
                 b'u' => self.reader.set_page_scope(false),
+                _ => {}
+            },
+            Page::ReaderMatches => match key {
+                0x10 => self.reader.move_match_cursor(-1),
+                0x0e => self.reader.move_match_cursor(1),
+                b'n' => self.reader.move_match_cursor(PAGE_ROWS as i32),
+                b'p' => self.reader.move_match_cursor(-(PAGE_ROWS as i32)),
+                b'g' => self.reader.move_match_cursor(-128),
+                b'e' => self.reader.move_match_cursor(128),
+                b'r' => {
+                    if self.reader.mark_match_cursor_range() {
+                        self.page = Page::ReaderRange;
+                    } else { self.set_preview(b"NO MATCH TO SELECT"); }
+                }
+                b'\n' => {
+                    if self.reader.commit_match_cursor() {
+                        self.page = Page::Reader;
+                    } else { self.set_preview(b"NO MATCH TO SELECT"); }
+                }
                 _ => {}
             },
             Page::ReaderRange => {

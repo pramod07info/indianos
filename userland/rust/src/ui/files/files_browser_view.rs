@@ -90,7 +90,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Bookmark, Shortlist, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
+pub enum Page { Listing, Bookmark, Shortlist, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderMatches, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -102,7 +102,7 @@ impl Page {
         matches!(self, Self::ReaderCompare | Self::ReaderCompareInfo | Self::ReaderCompareHelp | Self::ReaderCompareMore)
     }
     pub fn is_reader_tool(self) -> bool {
-        matches!(self, Self::ReaderJump | Self::ReaderSearch | Self::ReaderRange)
+        matches!(self, Self::ReaderJump | Self::ReaderSearch | Self::ReaderMatches | Self::ReaderRange)
     }
 }
 
@@ -552,7 +552,7 @@ pub fn reader_fields(reader: &Reader, page: Page, entry: Option<Entry>, status: 
             [b"READER HELP 1/2", b"UP DOWN SELECT ROW", b"N NEXT P PREV PAGE", b"G FIRST E LAST",
              b"X HEX S INSPECTOR", b"I INFO R RELOAD", b"H MORE  TAB BACK"]
         } else {
-            [b"READER HELP 2/2", b"F FIND C CLEAR QUERY", b"J NEXT K PREV MATCH",
+            [b"READER HELP 2/2", b"F FIND C CLEAR QUERY", b"J/K MATCH A RESULTS",
              b"B MARK M JUMP U CLEAR", b"Y/Z TRAIL T COMPARE", b"L JUMP W FIND D RANGE",
              b"H FIRST  TAB BACK"]
         };
@@ -618,7 +618,7 @@ pub fn reader_fields(reader: &Reader, page: Page, entry: Option<Entry>, status: 
             rows[5].push(b"/");
             rows[5].number(count);
         }
-        rows[6].push(b"H HELP  TAB FILES");
+        rows[6].push(if reader.query().is_empty() { b"H HELP  TAB FILES" } else { b"A RESULTS H HELP TAB" });
     }
     rows
 }
@@ -665,6 +665,33 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
             rows[4].number(reader.matches());
             rows[5].push(b"A ANY W WORD P/S EDGE");
             rows[6].push(b"Y PAGE U ALL TAB BACK");
+        }
+        Page::ReaderMatches => {
+            rows[0].push(b"READER MATCH LIST");
+            let total = reader.matches();
+            let cursor = reader.match_cursor();
+            rows[1].push(b"MATCH ");
+            rows[1].number(if total == 0 { 0 } else { cursor + 1 });
+            rows[1].push(b"/");
+            rows[1].number(total);
+            rows[1].push(if t.page_scope.is_some() { b" PAGE" } else { b" SNAPSHOT" });
+            if total == 0 {
+                rows[2].push(if reader.query().is_empty() { b"NO SEARCH QUERY" } else { b"NO MATCH" });
+            }
+            let first = cursor / PAGE_ROWS * PAGE_ROWS;
+            for rank in first..(first + PAGE_ROWS).min(total) {
+                if let Some(offset) = reader.match_offset(rank) {
+                    let row = &mut rows[rank - first + 2];
+                    row.push(if rank == cursor { b"> " } else { b"  " });
+                    row.number(rank + 1);
+                    row.push(b":");
+                    row.number(offset);
+                    row.push(b" ");
+                    row.push(&reader.bytes()[offset..offset + reader.query().len()]);
+                }
+            }
+            rows[5].push(if status != b" " { status } else { b"UP/DN N/P G/E MOVE" });
+            rows[6].push(b"ENTER GO R RANGE TAB");
         }
         Page::ReaderRange => {
             rows[0].push(b"READER BYTE RANGE");

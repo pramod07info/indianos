@@ -73,6 +73,7 @@ pub struct Reader {
     query_len: usize,
     editing: bool,
     hit: Option<usize>,
+    match_cursor: usize,
     mode_anchor: Option<usize>,
     mark: Option<usize>,
     pub tools: Tools,
@@ -84,7 +85,7 @@ impl Reader {
     pub const fn new() -> Self {
         Self { bytes: [0; LIMIT], len: 0, clipped: false, text: true, mode: Mode::Text,
             current: 0, query: [0; SEARCH_LIMIT], query_len: 0, editing: false,
-            hit: None, mode_anchor: None, mark: None, tools: Tools::new(), comparison: compare::Compare::new(), inspector: inspect::Inspector::new() }
+            hit: None, match_cursor: 0, mode_anchor: None, mark: None, tools: Tools::new(), comparison: compare::Compare::new(), inspector: inspect::Inspector::new() }
     }
 
     pub fn load(&mut self, input: &[u8], reload: bool) {
@@ -270,6 +271,39 @@ impl Reader {
         if self.query_len == 0 { return 0; }
         let Some(last) = self.len.checked_sub(self.query_len) else { return 0; };
         (0..=last).filter(|&i| self.query_match(i)).count()
+    }
+    // The list cursor is separate from the reading position. Merely
+    // inspecting a result must not change the selection or jump history.
+    pub fn match_offset(&self, rank: usize) -> Option<usize> {
+        if self.query_len == 0 { return None; }
+        let last = self.len.checked_sub(self.query_len)?;
+        (0..=last).filter(|&i| self.query_match(i)).nth(rank)
+    }
+    pub fn begin_match_list(&mut self) {
+        let location = self.location();
+        let total = self.matches();
+        let before = (0..location.min(self.len)).filter(|&offset| {
+            self.query_len > 0 && offset + self.query_len <= self.len && self.query_match(offset)
+        }).count();
+        self.match_cursor = if before < total { before } else { 0 };
+    }
+    pub fn match_cursor(&self) -> usize { self.match_cursor }
+    pub fn move_match_cursor(&mut self, delta: i32) {
+        self.match_cursor = (self.match_cursor as i32).saturating_add(delta)
+            .clamp(0, self.matches().saturating_sub(1) as i32) as usize;
+    }
+    pub fn commit_match_cursor(&mut self) -> bool {
+        let Some(offset) = self.match_offset(self.match_cursor) else { return false; };
+        self.go_to(offset);
+        self.hit = Some(offset);
+        true
+    }
+    pub fn mark_match_cursor_range(&mut self) -> bool {
+        if !self.commit_match_cursor() { return false; }
+        let offset = self.location();
+        self.tools.anchor = Some(offset);
+        self.tools.end = Some(offset + self.query_len - 1);
+        true
     }
     pub fn seek_match(&mut self, backward: bool) -> bool {
         if self.query_len == 0 { return false; }

@@ -14,8 +14,15 @@ and up to four bytes. Non-text snapshots stay in hex.
 
 F edits an ASCII query (at most 12 letters, digits or filename punctuation).
 Enter or Tab leaves editing. J/K jump to the next/previous case-insensitive
-byte match; C clears the query. B records a byte bookmark, M returns to it,
-and U clears it. I shows the inspected byte count and bookmark position.
+byte match; C clears the query. A opens the match list: inspect ranked
+results as rank:offset, with zero-based byte offsets and captured match
+text. Up/Down move one result, N/P page and G/E go to first/last. The preview
+cursor does not move the reader until Enter selects a match. Tab cancels
+without changing the reading position. R explicitly selects the result as
+a closed byte range, replacing the prior range only on success and opening
+Range Info. Y/Z then travel between confirmed jump locations. The list
+follows the same case, boundary and captured-page search rules. B records
+a byte bookmark, M returns to it, and U clears it. I shows the inspected byte count and bookmark position.
 R reacquires the current file, retaining the query and a bounded nearest
 byte position but invalidating the old bookmark. If Files refreshes, return
 to the listing and reopen the Reader to obtain a new snapshot.

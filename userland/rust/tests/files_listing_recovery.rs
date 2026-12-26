@@ -702,3 +702,83 @@ fn bookmark_review_distinguishes_hidden_missing_and_unavailable(){
     b.clear_mark();
     assert_eq!(bookmark_fields(&b,ListingStatus::Ready,b" ")[1].bytes(),b"NO BOOKMARK");
 }
+
+#[test]
+fn reader_match_list_inspection_does_not_move_until_confirmed() {
+    use files_browser::reader::{Reader, MatchRule};
+    use files_browser_view::{reader_fields, Page};
+    let mut r = Reader::new();
+    r.load(b"alpha Alpha alphabet alpha", false);
+    for &key in b"alpha" { r.query_key(key); }
+    r.change_rule(MatchRule::Word);
+    assert_eq!(r.matches(), 3);
+    assert!(r.seek_match(false));
+    assert_eq!(r.hit(), Some(0));
+    r.begin_match_list();
+    r.move_match_cursor(1);
+    let rows = reader_fields(&r, Page::ReaderMatches, None, b" ");
+    assert_eq!(rows[0].bytes(), b"READER MATCH LIST");
+    assert_eq!(rows[1].bytes(), b"MATCH 2/3 SNAPSHOT");
+    assert_eq!(rows[2].bytes(), b"  1:0 alpha");
+    assert_eq!(rows[3].bytes(), b"> 2:6 Alpha");
+    assert_eq!(r.location(), 0);
+    assert_eq!(r.tools.visit_position(), (0, 0));
+    // Reopening after cancellation picks the live location, not the preview.
+    r.begin_match_list();
+    assert_eq!(r.match_cursor(), 0);
+    r.move_match_cursor(128);
+    assert!(r.commit_match_cursor());
+    assert_eq!(r.hit(), Some(21));
+    assert_eq!(r.location(), 21);
+    assert!(r.travel(false));
+    assert_eq!(r.location(), 0);
+    assert!(r.travel(true));
+    assert_eq!(r.location(), 21);
+    assert_eq!(r.bytes(), b"alpha Alpha alphabet alpha");
+    r.begin_match_list();
+    r.move_match_cursor(-1);
+    assert!(r.mark_match_cursor_range());
+    assert_eq!(r.hit(), Some(6));
+    assert_eq!(r.selected_range(), b"Alpha");
+    assert_eq!((r.tools.anchor, r.tools.end), (Some(6), Some(10)));
+}
+
+#[test]
+fn reader_match_list_is_bounded_and_honors_query_policy() {
+    use files_browser::reader::{Reader, MatchRule};
+    use files_browser_view::{reader_fields, Page};
+    let mut r = Reader::new();
+    r.load(&[b'a'; 129], false);
+    r.begin_match_list();
+    assert!(!r.commit_match_cursor());
+    assert_eq!(reader_fields(&r, Page::ReaderMatches, None, b" ")[2].bytes(), b"NO SEARCH QUERY");
+    r.query_key(b'a');
+    r.begin_match_list();
+    r.move_match_cursor(999);
+    assert_eq!(r.matches(), 128);
+    assert_eq!(r.match_cursor(), 127);
+    assert_eq!(r.match_offset(127), Some(127));
+    assert!(r.commit_match_cursor());
+    assert_eq!(r.location(), 127);
+    let rows = reader_fields(&r, Page::ReaderMatches, None, b" ");
+    assert_eq!(rows[1].bytes(), b"MATCH 128/128 SNAPSHOT");
+    assert_eq!(rows[3].bytes(), b"> 128:127 a");
+    r.change_rule(MatchRule::Word);
+    r.begin_match_list();
+    assert_eq!(r.matches(), 0);
+    assert!(!r.commit_match_cursor());
+    assert!(!r.mark_match_cursor_range());
+    assert_eq!(r.location(), 127);
+    r.load(b"AB ab AB", false);
+    for &key in b"AB" { r.query_key(key); }
+    r.toggle_case();
+    r.set_page_scope(true);
+    r.begin_match_list();
+    assert_eq!(r.matches(), 2);
+    assert_eq!(r.match_offset(1), Some(6));
+    assert_eq!(reader_fields(&r, Page::ReaderMatches, None, b" ")[1].bytes(), b"MATCH 1/2 PAGE");
+    r.load(b"none", true);
+    r.begin_match_list();
+    assert!(!r.commit_match_cursor());
+    assert!(r.tools.page_scope.is_none());
+}
