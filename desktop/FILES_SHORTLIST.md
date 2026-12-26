@@ -21,3 +21,18 @@ that disappear or change between file and folder. The single **B/J/U**
 bookmark is separate. The shortlist only selects a row, does not open a file
 and does not grant permissions. Preview and Reader still use the existing
 read-only path.
+
+## Recover a removed shortcut or hidden bookmark
+
+Removing a shortlist item leaves one session-only recovery point. Press
+**Z** in the shortlist to restore that exact item to its prior priority.
+A subsequent successful add, removal or reorder replaces or invalidates the
+recovery point; refresh invalidates it if the saved rows change identity or
+the removed item is absent. Undo only restores shortlist metadata, not files.
+
+The independent **Q** bookmark review displays the exact marked name and
+whether it is visible, hidden or missing. **Enter** selects a visible
+bookmark without changing filters, while **F** explicitly reveals a hidden
+one and uses the existing **W O R J** recovery to restore the previous listing.
+**U** clears the bookmark, **R** refreshes, and **Tab** cancels. Neither review
+nor reveal reads file content or changes permissions.

@@ -83,13 +83,14 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
     lines[6].push(if filtering { b"TAB DONE  BS DELETE" }
         else if status == ListingStatus::Unavailable { b"R RETRY V CLOSE" }
         else if !has_entries { b"R REFRESH V CLOSE" }
+        else if preview==b"BOOKMARK FILTERED" { b"Q BOOKMARK REVIEW" }
         else if total == 0 { b"X RESET FILTERS" }
         else { b"D OPEN IN NOTES" });
     lines
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Shortlist, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
+pub enum Page { Listing, Bookmark, Shortlist, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -149,7 +150,7 @@ pub mod extra_fields {
         let labels: [&[u8]; 7] = match page {
             Page::HelpTools => [b"FILES LISTING TOOLS", b"A LISTING OVERVIEW", b"T JUMP TO RESULT",
                 b"Z EXTENSION GROUPS", b"Y LISTING CHANGES", b"W SAVED VIEWS", b"H PAGE 1 TAB BACK"],
-            Page::HelpKeys => [b"FILES HELP 2/2", b"B MARK J JUMP U CLEAR", b"G FIRST E LAST", b"N NEXT P PREV PAGE",
+            Page::HelpKeys => [b"FILES HELP 2/2", b"B MARK J GO Q REVIEW", b"G FIRST E LAST", b"N NEXT P PREV PAGE",
                 b"I DETAILS O READER", b"M SAVE L SHORTLIST", b"X TOOLS H PAGE 1"],
             _ => [b"FILES HELP 1/2", b"1 ALL 2 FILES 3 DIRS", b"F FIND K MATCH MODE", b"X RESET FILTERS",
                 b"UP CANCELS FIND EDIT", b"S SORT R REFRESH", b"H PAGE 2 TAB BACK"],
@@ -255,6 +256,24 @@ pub fn listing_change_fields(browser: &Browser, status: ListingStatus, index: us
     rows
 }
 
+pub fn bookmark_fields(browser:&Browser,status:ListingStatus,preview:&[u8])->[Field; FIELD_ROWS.len()] {
+    let mut lines=[Field::new();FIELD_ROWS.len()];
+    lines[0].push(b"FILES BOOKMARK");
+    if let Some(entry)=browser.marked() {
+        lines[1].push(entry.name.as_bytes());
+        lines[2].push(if entry.directory { b"TYPE FOLDER" } else { b"TYPE FILE" });
+        lines[3].push(if status==ListingStatus::Unavailable { b"LIST UNAVAILABLE" }
+            else if !browser.mark_present() { b"BOOKMARK NOT PRESENT" }
+            else if browser.mark_visible() { b"BOOKMARK VISIBLE" }
+            else { b"BOOKMARK HIDDEN" });
+        lines[4].push(b"U CLEAR R REFRESH");
+    } else { lines[1].push(b"NO BOOKMARK"); }
+    lines[5].push(preview);
+    lines[6].push(if status==ListingStatus::Unavailable { b"R RETRY TAB BACK" }
+        else { b"ENTER GO F SHOW TAB" });
+    lines
+}
+
 pub fn shortlist_fields(browser: &Browser, status: ListingStatus, preview: &[u8])
     -> [Field; FIELD_ROWS.len()] {
     use crate::files_browser::SHORTLIST_LIMIT;
@@ -282,7 +301,9 @@ pub fn shortlist_fields(browser: &Browser, status: ListingStatus, preview: &[u8]
             line.push(entry.name.as_bytes());
         }
     }
-    lines[5].push(if preview.iter().all(|b| *b == b' ') { b"P FIRST G E TAB BACK" } else { preview });
+    lines[5].push(if preview.iter().all(|b| *b == b' ') {
+        if browser.can_undo_shortlist() { b"Z UNDO P FIRST G E" } else { b"P FIRST G E TAB BACK" }
+    } else if preview==b"SHORTLIST REMOVED" && browser.can_undo_shortlist() { b"REMOVED Z UNDO" } else { preview });
     lines[6].push(if status == ListingStatus::Unavailable { b"R RETRY TAB BACK" }
         else { b"ENTER GO F SHOW U RM" });
     lines

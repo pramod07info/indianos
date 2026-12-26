@@ -684,3 +684,21 @@ fn shortlist_labels_visibility_and_safe_reveal_action() {
     assert_eq!(failed[2].bytes(),b"LIST UNAVAILABLE");
     assert_eq!(failed[6].bytes(),b"R RETRY TAB BACK");
 }
+
+#[test]
+fn bookmark_review_distinguishes_hidden_missing_and_unavailable(){
+    use files_browser_view::bookmark_fields;
+    let mut b=Browser::new();
+    b.refresh(b"f:alpha.txt\nd:docs\n").unwrap();
+    assert!(b.remember());
+    b.set_scope(Scope::Folders);
+    let hidden=bookmark_fields(&b,ListingStatus::Ready,b" ");
+    assert_eq!(hidden[1].bytes(),b"alpha.txt");
+    assert_eq!(hidden[3].bytes(),b"BOOKMARK HIDDEN");
+    assert_eq!(fields(&b,ListingStatus::Ready,false,b"BOOKMARK FILTERED")[6].bytes(),b"Q BOOKMARK REVIEW");
+    assert_eq!(bookmark_fields(&b,ListingStatus::Unavailable,b" ")[3].bytes(),b"LIST UNAVAILABLE");
+    b.refresh(b"d:docs\n").unwrap();
+    assert_eq!(bookmark_fields(&b,ListingStatus::Ready,b" ")[3].bytes(),b"BOOKMARK NOT PRESENT");
+    b.clear_mark();
+    assert_eq!(bookmark_fields(&b,ListingStatus::Ready,b" ")[1].bytes(),b"NO BOOKMARK");
+}
