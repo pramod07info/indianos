@@ -2758,8 +2758,11 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
         elif query == "tones":
             # Physical pointer opens the native RGB/CMY sample, then Grid.
             # Verify actual framebuffer channels and one-pixel pattern rather than labels alone.
-            click(center, (190, height - 114))
+            # Native screen-check bottom row starts at height-100, height 28.
+            # The former height-114 click actually selected Labels above it.
+            click(center, (190, height - 86))
             colors = shot("screen-check-colors")
+            verify_text_pixels(colors, "settings-title", "SIX COLOR CHANNELS", (6, 29))
             def rgb_at(frame, x, y):
                 w, _, raw = frame
                 return tuple(raw[(y*w+x)*3:(y*w+x)*3+3])
@@ -2767,14 +2770,15 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
                                            (0,255,255),(255,0,255),(255,255,0))):
                 if rgb_at(colors, 56+50*i, height-220) != expected:
                     raise AssertionError("Screen Check color channel mismatch")
-            click(center, (295, height - 114))
+            click(center, (295, height - 86))
             geometry = shot("screen-check-grid")
+            verify_text_pixels(geometry, "settings-title", "ONE PIXEL GRID", (6, 29))
             for y in (height-225, height-224):
                 if [rgb_at(geometry,x,y) for x in range(44,48)] != [(255,255,255),(0,0,0)]*2:
                     raise AssertionError("Screen Check vertical pixel grid mismatch")
                 if rgb_at(geometry,160,y) != ((255,255,255) if y==height-225 else (0,0,0)):
                     raise AssertionError("Screen Check horizontal pixel grid mismatch")
-            click(center, (100, height - 114))
+            click(center, (100, height - 86))
             verify_text_pixels(shot("screen-check-back"), "settings-title", "DISPLAY AND WINDOWS")
             # The live overlap map uses the same window state, not a second compositor.
             click(center, (295, height - 88))
