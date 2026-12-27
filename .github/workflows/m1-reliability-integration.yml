@@ -140,9 +140,10 @@ jobs:
 
   normal-desktop-qemu:
     runs-on: ubuntu-24.04
-    # Keep a finite job budget, with headroom for both guest profiles and
-    # the sequential gate matrix on slow hosted runners. Guest deadlines stay unchanged.
-    timeout-minutes: 240
+    # The full physical desktop journey can take over 214 minutes before
+    # the sequential gate matrix even starts. Keep headroom for both without
+    # changing guest deadlines, required evidence, or any individual check.
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
         with:
