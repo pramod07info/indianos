@@ -21,24 +21,27 @@ def verify_moved_geometry(session, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
     center = (width // 2, height // 2)
     original, moved = (100, 90), (140, 110)
-    def drag(start, end):
-        move_pointer(session, center, start)
+    park = (width // 2, height - 12)
+    def drag(pointer, start, end):
+        move_pointer(session, pointer, start)
         pointer_button(session, start, 1)
         move_pointer(session, start, end, 1)
         pointer_button(session, end, 0)
-        move_pointer(session, end, center)
-    drag(original, moved)
+        # Never cover the exact geometry glyphs with the guest cursor.
+        move_pointer(session, end, park)
+    drag(center, original, moved)
     acknowledged_key(session, "tab", "desktop Window Switcher opened")
     shot = session.shot(folder / "switcher-moved-live-geometry.ppm")
     verify_switcher_geometry(shot, 1, (85, 95))
     verify_text_pixels(shot, "desktop-active-app", "FILES ACTIVE")
     acknowledged_key(session, "a", "desktop Window Switcher canceled")
-    drag(moved, original)
+    drag(park, moved, original)
     acknowledged_key(session, "tab", "desktop Window Switcher opened")
     shot = session.shot(folder / "switcher-restored-live-geometry.ppm")
     verify_switcher_geometry(shot, 1)
     verify_text_pixels(shot, "desktop-active-app", "FILES ACTIVE")
     acknowledged_key(session, "a", "desktop Window Switcher canceled")
+    move_pointer(session, park, center)
 
 
 def verify_pointer(session, folder: Path, size: tuple[int, int]) -> None:
@@ -100,7 +103,7 @@ def main() -> None:
             session.until(READY, 90)
             frame = session.shot(folder / "switcher-initial.ppm")
             verify_text_pixels(frame, "desktop-active-app", "FILES ACTIVE")
-            exercise_window_switcher(session, folder)
+            exercise_window_switcher(session, folder, frame[:2])
             verify_moved_geometry(session, folder, frame[:2])
             verify_pointer(session, folder, frame[:2])
             acknowledged_key(session, "q", "desktop selected volume synchronized")

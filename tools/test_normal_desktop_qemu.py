@@ -4457,7 +4457,7 @@ def verify_switcher_geometry(frame: tuple[int, int, bytes], selected: int,
                            f"X {x} Y {y} W {ww} H {wh}")
 
 
-def exercise_window_switcher(session: QemuSession, folder: Path) -> None:
+def exercise_window_switcher(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     opened = "desktop Window Switcher opened"
     selection = "desktop Window Switcher selection changed"
     confirmed = "desktop Window Switcher activated"
@@ -4487,6 +4487,13 @@ def exercise_window_switcher(session: QemuSession, folder: Path) -> None:
                 if pixels[offset:offset+3] != expected:
                     raise AssertionError("minimized Terminal status is not visible")
 
+    # The actual pointer starts at the center of the guest, crossing the
+    # new geometry text. Move it physically away from the dialog before
+    # requiring every glyph and trailing cell. Restore its origin on exit.
+    width, height = size
+    center = (width // 2, height // 2)
+    park = (width // 2, height - 12)
+    move_pointer(session, center, park)
     acknowledged_key(session, "tab", opened)
     active = shot("open")
     selected(active, 1)
@@ -4515,6 +4522,7 @@ def exercise_window_switcher(session: QemuSession, folder: Path) -> None:
     verify_text_pixels(restored, "desktop-active-app", "TERMINAL ACTIVE")
     verify_text_pixels(restored, "dock-terminal", "2 TERMINAL")
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
+    move_pointer(session, park, center)
 
 
 def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int) -> None:
@@ -4567,7 +4575,7 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
         acknowledged_key(session, "1", "R031.1 user switched to Files app")
         # Preserve the one-time first physical keyboard ingress proof above.
         if index == 0:
-            exercise_window_switcher(session, folder)
+            exercise_window_switcher(session, folder, frame[:2])
             exercise_desktop_status_tray(session, folder, frame[:2])
             exercise_appearance_preview(session, folder)
             exercise_launcher_app_rows(session, folder, frame[:2])
