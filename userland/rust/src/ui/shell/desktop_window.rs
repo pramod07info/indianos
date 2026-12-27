@@ -1972,6 +1972,10 @@ impl Manager{
    }
    if self.appearance_entry_theme.is_none(){
     match self.settings{
+     #[cfg(not(feature="slint-about"))]
+     Some(SettingsPage::Accessibility) if self.access_tools.reviewing_preset()=>{
+      self.access_tools.draw_preset_review(&mut r,h,ink);
+     },
      Some(SettingsPage::Accessibility) if self.access_tools.reading_home()=>{
       let count=self.access_tools.reading_count();
       let caption=[b'O',b'N',b' ',b'0'+count/10,b'0'+count%10];

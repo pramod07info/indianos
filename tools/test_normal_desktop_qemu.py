@@ -186,6 +186,17 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 42, height - 216, 300
     elif field == "settings-title":
         x, y, count = 36, height - 281, 252
+    elif field == "access-preset-name":
+        x, y, count = 42, height - 249, 276
+    elif field == "access-preset-group":
+        x, y, count = 42, height - 229, 240
+    elif field == "access-preset-page":
+        x, y, count = 286, height - 229, 36
+    elif field.startswith("access-preset-state-"):
+        slot = int(field.rsplit("-",1)[1])
+        if not 0 <= slot < 4:
+            raise AssertionError("invalid preset review row")
+        x, y, count = 224, height - 205 + slot * 20, 108
     elif field == "dock-pins-title":
         # The native title ends before the separately inspected Redo control.
         x, y, count = width - 326 + 9, height - 247 + 6, 204
@@ -275,7 +286,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("help-", "palette-refine-")) or field in (
+    if field.startswith(("help-", "palette-refine-", "access-preset-")) or field in (
             "launcher-title", "launcher-notes", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "settings-title",
@@ -3676,10 +3687,39 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((72, height - 55))
     click((110, height - 163))
     verify_text_pixels(shot("session-presets"), "settings-title", "SESSION PRESETS")
-    click((110, height - 237))  # Pointer visibility preset.
+    click((110, height - 237))  # Review Pointer Visibility before changing any aids.
+    move_pointer(session, pointer, target)  # Clear the new preset-name glyph band.
+    pointer = target
+    review = shot("pointer-preset-review")
+    verify_text_pixels(review, "settings-title", "PRESET REVIEW")
+    verify_text_pixels(review, "access-preset-name", "POINTER VISIBILITY")
+    verify_text_pixels(review, "access-preset-group", "POINTER MARKS")
+    verify_text_pixels(review, "access-preset-page", "1/3")
+    verify_text_pixels(review, "access-preset-state-0", "OFF > ON")
+    verify_text_pixels(review, "access-preset-state-1", "OFF > OFF")
+    click((270, height - 107)) # Next review group, still no mutation.
+    next_review = shot("pointer-preset-review-focus")
+    verify_text_pixels(next_review, "access-preset-group", "POINTER AND FOCUS")
+    verify_text_pixels(next_review, "access-preset-page", "2/3")
+    verify_text_pixels(next_review, "access-preset-state-2", "ON > OFF")
+    click((270, height - 107))
+    final_review = shot("pointer-preset-review-labels")
+    verify_text_pixels(final_review, "access-preset-group", "FOCUS AND LABELS")
+    verify_text_pixels(final_review, "access-preset-page", "3/3")
+    verify_text_pixels(final_review, "access-preset-state-2", "ON > OFF")
+    move_pointer(session, pointer, target)
+    pointer = target
+    review_unapplied = shot("pointer-preset-review-unapplied")
+    if color_at(review_unapplied, target[0] - 27, target[1] - 28) == bytes((247,159,60)):
+        raise AssertionError("Review applied the candidate locator without confirmation")
+    click((105, height - 68)) # Cancel the candidate.
+    verify_text_pixels(shot("pointer-preset-review-canceled"), "settings-title", "SESSION PRESETS")
+    click((110, height - 237))
+    click((270, height - 68)) # Explicit Apply.
     move_pointer(session, pointer, target)
     pointer = target
     preset = shot("pointer-visibility-preset")
+    verify_text_pixels(preset, "settings-title", "SESSION PRESETS")
     if color_at(preset, target[0] - 27, target[1] - 28) != bytes((247, 159, 60)):
         raise AssertionError("Pointer preset did not apply its larger locator")
     # A Studio preview is private to the modal: dismissing it must discard

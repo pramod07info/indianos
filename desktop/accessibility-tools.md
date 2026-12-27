@@ -17,9 +17,17 @@ compositor session; they do not save a preference on disk.
   this group independently. Enlarged text stays inside each label area; it
   leaves palette swatches and application text unmodified.
 - **Session Presets**: Pointer Visibility, Keyboard Focus, and Reading Labels
-  apply sets of the advanced aids. Undo restores the exact preceding advanced
-  settings and is only available after a real preset change. Applying a preset
-  does not modify the original Accessibility toggles.
+  select a preset. In the native desktop this opens **Preset Review** first.
+  Three pages show all twelve advanced aids, with their current and candidate
+  ON/OFF values. Previous and Next browse the complete change without applying
+  it. Cancel is initially focused; Apply deliberately replaces only the
+  advanced pointer and focus flags. Cancel or closing the menu
+  leaves the existing settings intact; review itself changes no settings. Reapplying an identical preset keeps
+  the prior recovery point. **Undo Last Preset** restores the exact preceding
+  advanced settings once. A subsequent manual edit or changed group reset
+  invalidates that recovery, so Undo cannot erase unrelated edits. Basic
+  Accessibility switches and Reading Aids are unaffected. The size-bounded
+  opt-in Slint pilot retains its prior direct preset behavior.
 
 The Access Tools index displays the number of currently active advanced aids.
 These are visual and keyboard aids, not screen reader, driver, or application

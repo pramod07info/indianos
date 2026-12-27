@@ -111,7 +111,7 @@ const PRESETS: [LauncherChoice; 5] = [
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Page { Base, Tools, Pointer, Focus, Presets, Reading, ReadingDesktop, ReadingWindows }
+enum Page { Base, Tools, Pointer, Focus, Presets, Reading, ReadingDesktop, ReadingWindows, #[cfg(not(feature="slint-about"))] PresetReview(u8,u8) }
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct AccessTools { page: Page, flags: u16, undo: Option<u16>, reading:u16, reading_undo:Option<u16> }
@@ -126,6 +126,8 @@ impl AccessTools {
             Page::Pointer => &POINTERS[..],
             Page::Focus => &FOCUSES[..],
             Page::Presets => &PRESETS[..],
+            #[cfg(not(feature="slint-about"))]
+            Page::PresetReview(..)=>&PRESET_REVIEW,
             Page::Reading=>&READING_HOME[..],Page::ReadingDesktop=>&READING_DESKTOP_ROWS[..],
             Page::ReadingWindows=>&READING_WINDOW_ROWS[..],
         })
@@ -137,6 +139,8 @@ impl AccessTools {
             Page::Pointer => b"POINTER AIDS",
             Page::Focus => b"FOCUS AND LABELS",
             Page::Presets => b"SESSION PRESETS",
+            #[cfg(not(feature="slint-about"))]
+            Page::PresetReview(..)=>b"PRESET REVIEW",
             Page::Reading=>b"READING AIDS",Page::ReadingDesktop=>b"DESKTOP READABILITY",
             Page::ReadingWindows=>b"WINDOW READABILITY",
         }
@@ -173,6 +177,8 @@ impl AccessTools {
     }
     fn first(self) -> Option<usize> { self.active(AUTO_FOCUS).then_some(0) }
     pub(super) fn apply(&mut self, code: u8, focus: &mut Option<usize>) {
+        #[cfg(not(feature="slint-about"))]
+        if self.apply_review_control(code,focus){return;}
         match code {
             ENTER | POINTER | FOCUS | PROFILES => {
                 self.page = match code {
@@ -186,6 +192,8 @@ impl AccessTools {
                     Page::Pointer => (Page::Tools, Some(0)),
                     Page::Focus => (Page::Tools, Some(1)),
                     Page::Presets => (Page::Tools, Some(2)),
+                    #[cfg(not(feature="slint-about"))]
+                    Page::PresetReview(profile,_) => (Page::Presets, Some(usize::from(profile-LOCATE_PROFILE))),
                     Page::Tools => (Page::Base, Some(7)),
                     Page::Base => (Page::Base, None),
                     Page::Reading => (Page::Tools, Some(3)),
@@ -206,16 +214,26 @@ impl AccessTools {
             PRESET_CALM=>self.apply_reading(CALM),
             160..=169=>self.apply_reading(self.reading^(1<<(code-READING_FLAGS))),
             RESET_POINTER | RESET_FOCUS => {
+                #[cfg(not(feature="slint-about"))]
+                let prior=self.flags;
                 self.flags &= !if code == RESET_POINTER { POINTER_MASK } else { FOCUS_MASK };
-                self.undo = None;
+                #[cfg(feature="slint-about")]
+                { self.undo = None; }
+                #[cfg(not(feature="slint-about"))]
+                if prior!=self.flags{self.undo=None;}
             }
             LOCATE_PROFILE | KEYBOARD_PROFILE | READING_PROFILE => {
-                let next = match code {
-                    LOCATE_PROFILE => LOCATE, KEYBOARD_PROFILE => KEYBOARD, _ => READING,
-                };
-                if self.flags != next {
-                    self.undo = Some(self.flags);
-                    self.flags = next;
+                #[cfg(feature="slint-about")]
+                {
+                    let next = match code {
+                        LOCATE_PROFILE => LOCATE, KEYBOARD_PROFILE => KEYBOARD, _ => READING,
+                    };
+                    if self.flags != next { self.undo = Some(self.flags); self.flags = next; }
+                }
+                #[cfg(not(feature="slint-about"))]
+                if self.page==Page::Presets {
+                    self.page=Page::PresetReview(code,0);
+                    *focus=Some(0); // Cancel, never Apply on a repeated Enter.
                 }
             }
             UNDO => { if let Some(previous) = self.undo.take() { self.flags = previous; } }
@@ -224,6 +242,8 @@ impl AccessTools {
                 if self.active(ARROW) && self.active(TARGET) {
                     self.flags &= !flag(if code == ARROW { TARGET } else { ARROW });
                 }
+                #[cfg(not(feature="slint-about"))]
+                { self.undo=None; } // A real manual edit must not be silently erased by Undo Preset.
             }
             _ => {}
         }
@@ -347,8 +367,12 @@ mod tests {
         let mut model=AccessTools::new();
         let mut focus=None;
         model.apply(GUIDES,&mut focus);
-        model.apply(READING_PROFILE,&mut focus);
-        model.apply(READING_PROFILE,&mut focus);
+        model.apply(PROFILES,&mut focus);
+        for _ in 0..2 {
+            model.apply(READING_PROFILE,&mut focus);
+            #[cfg(not(feature="slint-about"))]
+            model.apply(REVIEW_APPLY,&mut focus);
+        }
         assert!(model.large_labels() && model.enabled(UNDO));
         model.apply(UNDO,&mut focus);
         assert_eq!(model.flags,flag(GUIDES));
@@ -424,4 +448,115 @@ mod reading_aid_tests{
    }
   }
  }
+}
+
+// Native-only review of the exact advanced preset replacement. Reuse the
+// same masks and named diagnostic groups, never a separate preference store.
+#[cfg(not(feature="slint-about"))]
+const REVIEW_PREV:u8=170;
+#[cfg(not(feature="slint-about"))]
+const REVIEW_NEXT:u8=171;
+#[cfg(not(feature="slint-about"))]
+const REVIEW_APPLY:u8=172;
+#[cfg(not(feature="slint-about"))]
+const PRESET_REVIEW:[LauncherChoice;4]=[
+    ((32,80,154,24),Setting(BACK),b"CANCEL",b""),
+    ((32,119,154,24),Setting(REVIEW_PREV),b"PREVIOUS",b""),
+    ((194,119,154,24),Setting(REVIEW_NEXT),b"NEXT",b""),
+    ((194,80,154,24),Setting(REVIEW_APPLY),b"APPLY",b""),
+];
+
+#[cfg(not(feature="slint-about"))]
+fn preset_mask(code:u8)->u16{
+    match code {LOCATE_PROFILE=>LOCATE,KEYBOARD_PROFILE=>KEYBOARD,READING_PROFILE=>READING,_=>0}
+}
+
+#[cfg(not(feature="slint-about"))]
+impl AccessTools {
+    fn apply_review_control(&mut self, control:u8, focus:&mut Option<usize>)->bool{
+        let Page::PresetReview(profile,group)=self.page else{return false;};
+        match control{
+            REVIEW_PREV=>self.page=Page::PresetReview(profile,(group+2)%3),
+            REVIEW_NEXT=>self.page=Page::PresetReview(profile,(group+1)%3),
+            BACK|REVIEW_APPLY=>{
+                if control==REVIEW_APPLY {
+                    let next=preset_mask(profile);
+                    if self.flags!=next{self.undo=Some(self.flags);self.flags=next;}
+                }
+                self.page=Page::Presets;
+                *focus=Some(usize::from(profile-LOCATE_PROFILE));
+            },
+            _=>{}, // No edit, reset, or other action is valid while reviewing.
+        }
+        true
+    }
+    pub(super) fn reviewing_preset(self)->bool{matches!(self.page,Page::PresetReview(..))}
+    pub(super) fn draw_preset_review(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
+        let Page::PresetReview(profile,group)=self.page else{return;};
+        let next=preset_mask(profile);
+        let (name,items)=checkpoint_group(group);
+        let (_,_,preset_label,_)=PRESETS[usize::from(profile-LOCATE_PROFILE)];
+        row.text(42,h-249,preset_label,ink);
+        row.text(42,h-229,name,ink);
+        row.text(286,h-229,&[b'1'+group,b'/',b'3'],ink);
+        for (i,&(label,reading,mask)) in items.iter().enumerate(){
+            // Only the three advanced groups are reviewed. Reading aids and
+            // basic Accessibility switches stay exactly as they are.
+            if reading{continue;}
+            let y=h-205+i as i32*20;
+            row.text(42,y,label,ink);
+            let status:&[u8]=match (self.flags&mask!=0,next&mask!=0){
+                (false,false)=>b"OFF > OFF",(false,true)=>b"OFF > ON",
+                (true,false)=>b"ON > OFF",(true,true)=>b"ON > ON",
+            };
+            row.text(224,y,status,ink);
+        }
+    }
+}
+
+#[cfg(all(test,not(feature="slint-about")))]
+mod preset_review_tests{
+    use super::*;
+    #[test]
+    fn review_cancels_safely_and_every_group_is_exact_before_apply(){
+        let mut tools=AccessTools::new();let mut focus=None;
+        tools.apply(GUIDES,&mut focus);tools.apply(COOL_ACCENT,&mut focus);
+        tools.apply(161,&mut focus); // independent reading aid
+        let original=tools.flags;let reading=tools.reading;
+        tools.apply(PROFILES,&mut focus);tools.apply(LOCATE_PROFILE,&mut focus);
+        assert!(tools.reviewing_preset());assert_eq!(focus,Some(0));
+        for group in 0..3{
+            assert_eq!(tools.page,Page::PresetReview(LOCATE_PROFILE,group));
+            let (_,items)=checkpoint_group(group);
+            for &(_,is_reading,mask) in items{assert!(!is_reading);assert_eq!(tools.flags&mask,original&mask);}
+            tools.apply(REVIEW_NEXT,&mut focus);
+        }
+        assert_eq!(tools.page,Page::PresetReview(LOCATE_PROFILE,0));
+        tools.apply(REVIEW_PREV,&mut focus);
+        assert_eq!(tools.page,Page::PresetReview(LOCATE_PROFILE,2));
+        tools.apply(RESET_POINTER,&mut focus);tools.apply(UNDO,&mut focus);
+        assert_eq!((tools.flags,tools.reading),(original,reading));
+        tools.apply(BACK,&mut focus);assert_eq!(tools.page,Page::Presets);
+        assert_eq!(tools.flags,original);assert!(!tools.enabled(UNDO));
+        tools.apply(LOCATE_PROFILE,&mut focus);tools.apply(REVIEW_APPLY,&mut focus);
+        assert_eq!((tools.flags,tools.reading),(LOCATE,reading));assert_eq!(tools.undo,Some(original));
+        tools.apply(LOCATE_PROFILE,&mut focus);tools.apply(REVIEW_APPLY,&mut focus);
+        assert_eq!(tools.undo,Some(original)); // no-op Apply retains real recovery
+        tools.apply(UNDO,&mut focus);
+        assert_eq!((tools.flags,tools.reading),(original,reading));assert!(!tools.enabled(UNDO));
+    }
+    #[test]
+    fn close_discards_review_and_manual_edits_cannot_be_erased_by_stale_undo(){
+        let mut tools=AccessTools::new();let mut focus=None;
+        tools.apply(PROFILES,&mut focus);tools.apply(KEYBOARD_PROFILE,&mut focus);
+        tools.close();tools.apply(REVIEW_APPLY,&mut focus);
+        assert_eq!(tools.flags,0);assert!(!tools.enabled(UNDO));
+        tools.apply(PROFILES,&mut focus);tools.apply(KEYBOARD_PROFILE,&mut focus);
+        tools.apply(REVIEW_APPLY,&mut focus);assert_eq!(tools.flags,KEYBOARD);
+        tools.apply(RESET_POINTER,&mut focus); // no-op subgroup reset
+        assert!(tools.enabled(UNDO));
+        tools.apply(GUIDES,&mut focus);
+        assert!(!tools.enabled(UNDO));tools.apply(UNDO,&mut focus);
+        assert_eq!(tools.flags,KEYBOARD|flag(GUIDES));
+    }
 }
