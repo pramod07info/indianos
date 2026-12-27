@@ -791,6 +791,7 @@ class NormalDesktopControls(unittest.TestCase):
         # Independent pinned A glyph, sufficient for the oracle controls.
         rows_by_char = {
             "A": (14, 17, 17, 31, 17, 17, 17),
+            "?": (14, 17, 1, 2, 4, 0, 4),
             "S": (15, 16, 16, 14, 1, 1, 30),
             "V": (17, 17, 17, 17, 17, 10, 4),
             "E": (31, 16, 16, 30, 16, 16, 31),
@@ -828,6 +829,19 @@ class NormalDesktopControls(unittest.TestCase):
                               (moved, (40, 21)), (moved, (2000, 0))):
             with self.subTest(offset=offset), self.assertRaises(AssertionError):
                 harness.verify_text_pixels(image, "files-note", "A", offset)
+
+    def test_confirmation_question_mark_requires_exact_pixels(self):
+        image = self.graphical_field("A?")
+        harness.verify_text_pixels(image, "terminal", "A?")
+        for wrong in ("A", "AA", "A!"):
+            with self.subTest(wrong=wrong), self.assertRaises(AssertionError):
+                harness.verify_text_pixels(image, "terminal", wrong)
+        x, y, _ = harness.text_field_bounds(image, "terminal")
+        corrupt = bytearray(image[2])
+        at = (y * image[0] + x + 14) * 3
+        corrupt[at:at + 3] = bytes((31, 50, 73))
+        with self.assertRaises(AssertionError):
+            harness.verify_text_pixels((image[0], image[1], bytes(corrupt)), "terminal", "A?")
 
     def test_graphical_readback_requires_exact_glyphs_and_cleared_trailing_cells(self):
         image = self.graphical_field()
