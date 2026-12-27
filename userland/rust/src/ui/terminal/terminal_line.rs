@@ -1,6 +1,8 @@
 //! Bounded native Terminal editor and fixed shared-note command protocol.
 //! This userland parser grants no filesystem authority; PID1 independently
 //! validates every resulting request before its existing file syscall.
+#[path="../shared/integer_calculator.rs"]
+mod integer_calculator;
 pub const CAPACITY:usize=32;
 pub const MAX_NOTE:usize=20;
 // The native HierVfs path limit is 21 bytes including the leading slash.
@@ -418,16 +420,13 @@ impl DeskEditor{
   let (Some(a),Some(op),Some(b),None)=(a,op,b,parts.next())else{
    return Self::local(b"USE CALC A ADD B");
   };
-  let value=match op{
-   b"add"=>a.checked_add(b),b"sub"=>a.checked_sub(b),b"mul"=>a.checked_mul(b),
-   b"div"|b"rem" if b==0=>return Self::local(b"DIVIDE BY ZERO"),
-   b"div"=>a.checked_div(b),b"rem"=>a.checked_rem(b),
-   _=>return Self::local(b"ADD SUB MUL DIV REM"),
+  let Some(op)=integer_calculator::Operator::parse(op)else{return Self::local(b"ADD SUB MUL DIV REM");};
+  let value=match integer_calculator::calculate(a,op,b){
+   Ok(value)=>value,Err(error)=>return Self::local(error.label()),
   };
-  let Some(value)=value else{return Self::local(b"NUMBER OUT OF RANGE");};
   let mut out=[0;22];out[..7].copy_from_slice(b"RESULT ");
-  let mut i=7;if value<0{out[i]=b'-';i+=1;}
-  i+=Self::put_decimal(&mut out[i..],value.unsigned_abs());Self::local(&out[..i])
+  let (number,len)=integer_calculator::decimal(value);out[7..7+len].copy_from_slice(&number[..len]);
+  Self::local(&out[..7+len])
  }
  fn meter(input:&[u8])->Action{
   let words=input.split(|&b|b==b' ').filter(|word|!word.is_empty()).count();

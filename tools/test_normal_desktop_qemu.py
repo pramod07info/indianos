@@ -240,6 +240,12 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 36, height - 298, 252
     elif field == "organizer-memory":
         x, y, count = 42, height - 104, 320
+    elif field.startswith("calculator-"):
+        suffix = field.removeprefix("calculator-")
+        x, offset, count = {"title": (36, 281, 120), "hint": (200, 281, 108),
+                            "first": (114, 254, 132), "operator": (260, 254, 84),
+                            "value": (114, 236, 132), "status": (42, 218, 300)}[suffix]
+        y = height - offset
     elif field.startswith("organizer-placement-"):
         suffix = field.removeprefix("organizer-placement-")
         x, offset, count = {"live": (102, 104, 168), "next": (342, 104, 156),
@@ -316,7 +322,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("help-", "palette-refine-", "access-preset-", "organizer-placement-")) or field in (
+    if field.startswith(("help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-")) or field in (
             "launcher-title", "launcher-notes", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
@@ -3103,23 +3109,23 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     opened = shot("pointer-open")
     verify_text_pixels(opened, "settings-title", "COMMAND PALETTE", (0, -35))
     verify_text_pixels(opened, "search-files", "OPEN FILES", (0, -85))
-    verify_text_pixels(opened, "palette-count", "21 RESULTS 1/6 ")
+    verify_text_pixels(opened, "palette-count", "22 RESULTS 1/6 ")
     click(center, (250, height - 80))
     second = shot("next-page")
     verify_text_pixels(second, "search-files", "ACCESSIBILITY", (0, -85))
-    verify_text_pixels(second, "palette-count", "21 RESULTS 2/6 ")
+    verify_text_pixels(second, "palette-count", "22 RESULTS 2/6 ")
     click(center, (250, height - 80))
     third = shot("third-page")
     verify_text_pixels(third, "search-files", "WINDOW ORGANIZER", (0, -85))
-    verify_text_pixels(third, "palette-count", "21 RESULTS 3/6 ")
+    verify_text_pixels(third, "palette-count", "22 RESULTS 3/6 ")
     click(center, (250, height - 80))
     fourth = shot("fourth-page")
     verify_text_pixels(fourth, "search-files", "REVIEW SAVED", (0, -85))
-    verify_text_pixels(fourth, "palette-count", "21 RESULTS 4/6 ")
+    verify_text_pixels(fourth, "palette-count", "22 RESULTS 4/6 ")
     click(center, (250, height - 80))
     fifth = shot("fifth-page")
     verify_text_pixels(fifth, "search-files", "DESKTOP TOUR", (0, -85))
-    verify_text_pixels(fifth, "palette-count", "21 RESULTS 5/6 ")
+    verify_text_pixels(fifth, "palette-count", "22 RESULTS 5/6 ")
     click(center, (285, height - 57))  # Opt into review without changing page.
     verify_text_pixels(shot("review-mode"), "settings-title", "REVIEW RESULTS", (0, -35))
     click(center, (100, height - 210))
@@ -3130,12 +3136,13 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     acknowledged_key(session, "ret", selected)  # No focused action; stays in preview.
     verify_text_pixels(shot("review-inert"), "settings-title", "COMMAND REVIEW", (0, -35))
     click(center, (100, height - 80))
-    verify_text_pixels(shot("review-canceled"), "palette-count", "21 RESULTS 5/6 ")
+    verify_text_pixels(shot("review-canceled"), "palette-count", "22 RESULTS 5/6 ")
     click(center, (285, height - 57))  # Return to ordinary direct selection.
     click(center, (250, height - 80))
     last_page = shot("sixth-page")
     verify_text_pixels(last_page, "search-files", "OPEN NOTES", (0, -85))
-    verify_text_pixels(last_page, "palette-count", "21 RESULTS 6/6 ")
+    verify_text_pixels(last_page, "search-files", "CALCULATOR", (0, -53))
+    verify_text_pixels(last_page, "palette-count", "22 RESULTS 6/6 ")
     click(center, (90, height - 273))
     returned = shot("query-restored")
     verify_text_pixels(returned, "search-title", "APP SEARCH")
@@ -3460,6 +3467,53 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
         raise AssertionError("Busy Notes route opened a new editor or wrote storage")
     acknowledged_key(session, "tab")
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
+
+    # A genuinely new bounded graphical utility reuses Terminal's checked
+    # arithmetic, but never dispatches a Terminal command or storage request.
+    session.drain_serial(0.1)
+    search()
+    click(center, (260, height - 240))
+    for key in "calc":
+        acknowledged_key(session, key, query_ack)
+    verify_text_pixels(shot("calculator-route"), "search-files", "CALCULATOR", (0, -85))
+    before_calc = len(session.output)
+    acknowledged_key(session, "ret", selected)
+    opened_calc = shot("calculator-open")
+    verify_text_pixels(opened_calc, "calculator-title", "CALCULATOR")
+    verify_text_pixels(opened_calc, "calculator-hint", "TAB ENTER")
+    verify_text_pixels(opened_calc, "calculator-first", "NONE")
+    verify_text_pixels(opened_calc, "calculator-value", "0")
+    for x, bottom in ((70, 124), (150, 124), (150, 186), (310, 186)):
+        click(center, (x, height - bottom))
+    staged = shot("calculator-staged")
+    verify_text_pixels(staged, "calculator-first", "128")
+    verify_text_pixels(staged, "calculator-operator", "DIV")
+    verify_text_pixels(staged, "calculator-status", "ENTER SECOND NUMBER")
+    click(center, (70, height - 93))   # zero
+    click(center, (230, height - 62))  # explicit Equal
+    failed = shot("calculator-divide-zero")
+    verify_text_pixels(failed, "calculator-first", "128")
+    verify_text_pixels(failed, "calculator-value", "0")
+    verify_text_pixels(failed, "calculator-status", "DIVIDE BY ZERO")
+    # Focus moves from EQ to Back, 7, 8. Only Enter actually stages 8.
+    for _ in range(3):
+        acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", selected)
+    click(center, (230, height - 62))
+    result = shot("calculator-result")
+    verify_text_pixels(result, "calculator-value", "16")
+    verify_text_pixels(result, "calculator-status", "RESULT")
+    verify_text_pixels(result, "desktop-active-app", "FILES ACTIVE")
+    click(center, (70, height - 62))  # clear, no old result or operand
+    cleared = shot("calculator-cleared")
+    verify_text_pixels(cleared, "calculator-first", "NONE")
+    verify_text_pixels(cleared, "calculator-value", "0")
+    verify_text_pixels(cleared, "calculator-status", "ENTER A NUMBER")
+    click(center, (310, height - 62))  # Back to Settings.
+    verify_text_pixels(shot("calculator-back"), "settings-title", "SETTINGS")
+    click(center, (60, height - 24))
+    if any(marker.encode() in session.output[before_calc:] for marker in (ACK, NAMED_COMMIT, COMMITTED, READBACK, SHUTDOWN)):
+        raise AssertionError("Native calculator leaked input or issued an app/storage action")
 
 
 def exercise_precision_layout(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:

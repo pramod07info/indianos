@@ -342,7 +342,12 @@ impl WindowOrganizer {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum SettingsPage { Home, Accessibility, Display, LayoutGuide, ScreenCheck(screen_check::Pattern), DisplayTools(display_tools::Page), Shortcuts, About, AboutScope, AboutSupport, Guide(help::Page) }
+enum SettingsPage { Home, Accessibility, Display, LayoutGuide, ScreenCheck(screen_check::Pattern), DisplayTools(display_tools::Page), Shortcuts, About, AboutScope, AboutSupport, Guide(help::Page),
+ #[cfg(not(feature="slint-about"))] Calculator,
+}
+#[cfg(not(feature="slint-about"))]
+#[path="desktop_calculator.rs"]
+mod desktop_calculator;
 #[path="desktop_about.rs"]
 mod about;
 #[path="desktop_accessibility_extra.rs"]
@@ -388,6 +393,7 @@ enum LauncherAction{Focus(u8),
  #[cfg(not(feature="slint-about"))] RecentBack,
  #[cfg(not(feature="slint-about"))] RecentClear,
  #[cfg(not(feature="slint-about"))] RecentSlot(usize),
+ #[cfg(not(feature="slint-about"))] Calculator(desktop_calculator::Key),
  Studio(StudioAction),OpenOrganizer,OrganizerAction(Organize),Session(SessionAction)}
 use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert,Reset,SearchBack,SearchClear};
 
@@ -725,6 +731,8 @@ pub struct Manager{
  open_notes:bool,
  #[cfg(not(feature="slint-about"))]
  files_notes_press:bool,
+ #[cfg(not(feature="slint-about"))]
+ calculator:desktop_calculator::Calculator,
  display_tools:display_tools::State,dock_quick:Option<dock_quick::Menu>,dock_pins:dock_quick::Pins,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,help_course:help::Course,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>,switcher:Option<Switcher>}
 impl Manager{
  pub fn new(bytes:&[u8;64])->Option<Self>{
@@ -750,6 +758,8 @@ impl Manager{
  open_notes:false,
  #[cfg(not(feature="slint-about"))]
  files_notes_press:false,
+ #[cfg(not(feature="slint-about"))]
+ calculator:desktop_calculator::Calculator::new(),
  display_tools:display_tools::State::default(),dock_quick:None,dock_pins:dock_quick::Pins::new(),frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
    appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,help_course:help::Course::new(),access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default(),status_tray:StatusTray::default(),session:None,switcher:None})
  }
@@ -760,6 +770,7 @@ impl Manager{
   #[cfg(not(feature="slint-about"))]
   {
    self.dock_pins.cancel_draft();
+   self.calculator=desktop_calculator::Calculator::new();
    if self.organizer.page==Some(OrganizerPage::PlacementPreview){
     self.organizer.placement_preview=None;self.organizer.message=b"";
    }
@@ -898,6 +909,8 @@ impl Manager{
   self.launcher_focus=None;
   self.app_search=None;
   self.settings=None;
+  #[cfg(not(feature="slint-about"))]
+  {self.calculator=desktop_calculator::Calculator::new();}
   self.dock_quick=None;
   self.dock_pins.close();
   self.access_tools.close();
@@ -1063,6 +1076,8 @@ impl Manager{
      CommandTarget::DisplayTools=>SettingsPage::DisplayTools(display_tools::Page::Home),
      #[cfg(not(feature="slint-about"))]
      CommandTarget::WindowOverlap=>SettingsPage::DisplayTools(display_tools::Page::Overlap),
+     #[cfg(not(feature="slint-about"))]
+     CommandTarget::Calculator=>SettingsPage::Calculator,
      _=>SettingsPage::Home,
     });
     if target==CommandTarget::Appearance{self.appearance_entry_theme=Some(self.theme);}
@@ -1110,6 +1125,8 @@ impl Manager{
    Some(SettingsPage::AboutScope)=>about::SCOPE,
    Some(SettingsPage::AboutSupport)=>about::SUPPORT,
    Some(SettingsPage::Guide(page))=>help::choices(page),
+   #[cfg(not(feature="slint-about"))]
+   Some(SettingsPage::Calculator)=>&desktop_calculator::CHOICES,
    None=>APPS_VIEW,
   }}
  }
@@ -1297,6 +1314,8 @@ impl Manager{
     }
    },
    Settings(page)=>{
+    #[cfg(not(feature="slint-about"))]
+    if self.settings==Some(SettingsPage::Calculator){self.calculator=desktop_calculator::Calculator::new();}
     self.launcher_focus=if matches!(self.settings,Some(SettingsPage::DisplayTools(_)))&&page==SettingsPage::Display{
      Some(display_tools::DISPLAY_INDEX)
     }else if self.settings==Some(SettingsPage::LayoutGuide)&&page==SettingsPage::Display{
@@ -1309,6 +1328,11 @@ impl Manager{
     self.settings=Some(page);
    },
    LauncherAction::DisplayTool(a)=>self.display_tools.apply(a),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::Calculator(key)=>{
+    self.calculator.apply(key);
+    self.launcher_focus=Some(choice);
+   },
    LauncherAction::Help(action)=>match action{
     help::Action::Open(page)=>{
      self.settings=Some(SettingsPage::Guide(page));
@@ -2014,7 +2038,9 @@ impl Manager{
      Some(SettingsPage::About)=>b"ABOUT INDIANOS",
      Some(SettingsPage::AboutScope)=>b"RELEASE SCOPE",
      Some(SettingsPage::AboutSupport)=>b"DESKTOP HELP",
-     Some(SettingsPage::Guide(page))=>help::heading(page),_=>b"SETTINGS",
+     Some(SettingsPage::Guide(page))=>help::heading(page),
+     #[cfg(not(feature="slint-about"))]
+     Some(SettingsPage::Calculator)=>b"CALCULATOR",_=>b"SETTINGS",
     }},
     _=>b"APPLICATIONS",
    };
@@ -2275,6 +2301,8 @@ impl Manager{
      Some(SettingsPage::AboutScope)=>about::draw_scope(&mut r,self.frame.height,ink),
      Some(SettingsPage::AboutSupport)=>about::draw_support(&mut r,self.frame.height,ink),
      Some(SettingsPage::Guide(page))=>help::draw(&mut r,h,self,page,ink),
+     #[cfg(not(feature="slint-about"))]
+     Some(SettingsPage::Calculator)=>self.calculator.draw(&mut r,h,ink),
      _=>{},
     }
    }
@@ -2360,7 +2388,7 @@ impl Manager{
      // Paired light and dark bands keep focus visible on both light and dark choices.
      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
      #[cfg(not(feature="slint-about"))]
-     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack));
+     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack))||self.settings==Some(SettingsPage::Calculator);
      #[cfg(feature="slint-about")]
      let lesson_row=false;
      if matches!(action,LauncherAction::CommandRefine(_))||lesson_row&&!self.access_tools.outline_focus(){
@@ -2385,7 +2413,7 @@ impl Manager{
    let hint:&[u8]=match mode{1=>b"J SESSION  TAB  ENTER",2=>b"TYPE TAB ENTER BACKSPACE",4=>b"TAB  ENTER  A TO CLOSE",_=>b"TAB ARROWS  ENTER SELECT"};
    let access_page=self.appearance_entry_theme.is_none()&&self.settings==Some(SettingsPage::Accessibility);
    #[cfg(not(feature="slint-about"))]
-   let tour_index=matches!(self.settings,Some(SettingsPage::Guide(help::Page::CourseIndex(_))));
+   let tour_index=matches!(self.settings,Some(SettingsPage::Guide(help::Page::CourseIndex(_))|SettingsPage::Calculator));
    #[cfg(feature="slint-about")]
    let tour_index=false;
    if self.session.is_some(){r.text(42,h-65,b"A CLOSE  BS BACK",ink);}
