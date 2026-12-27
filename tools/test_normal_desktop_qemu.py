@@ -814,9 +814,33 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         acknowledged_key(session, "q")
         verify_text_pixels(shot("catalog-active-rules"), "terminal", "ACTIVE BROWSE RULES", (0, -58))
         verify_text_pixels(shot("catalog-active-filter"), "terminal", "ea", (0, -38))
+        # Prior contains search selects readme; reviewing is not opening.
+        acknowledged_key(session, "p")
+        previous_rules = shot("catalog-prior-rules")
+        verify_text_pixels(previous_rules, "terminal", "PRIOR BROWSE RULES", (0, -58))
+        verify_text_pixels(previous_rules, "terminal", "ea", (0, -38))
+        verify_text_pixels(previous_rules, "terminal", "CONTAINS Z TO A", (0, -19))
+        acknowledged_key(session, "d")
+        previous_target = shot("catalog-prior-target")
+        verify_text_pixels(previous_target, "terminal", "BROWSE RESTORE TARGET", (0, -58))
+        verify_text_pixels(previous_target, "terminal", "readme", (0, -38))
+        verify_text_pixels(previous_target, "terminal", "01 OF 01", (0, -19))
+        acknowledged_key(session, "ret")
+        verify_text_pixels(shot("catalog-prior-inert"), "terminal", "readme", (0, -38))
+        acknowledged_key(session, "tab")
+        verify_text_pixels(shot("catalog-prior-cancel"), "terminal", "PREFIX Z TO A", (0, -19))
         acknowledged_key(session, "c")
         verify_text_pixels(shot("catalog-default-rules"), "terminal", "NO NAME FILTER", (0, -38))
+        for key in ("p", "d"):
+            acknowledged_key(session, key)
+        empty_target = shot("catalog-prior-empty-target")
+        verify_text_pixels(empty_target, "terminal", "NO MATCHING FILES", (0, -38))
+        verify_text_pixels(empty_target, "terminal", "00 OF 00", (0, -19))
         acknowledged_key(session, "u")
+        verify_text_pixels(shot("catalog-prior-applied"), "terminal", "ea", (0, -38))
+        # Preserve the existing direct reset and undo journey too.
+        for key in ("c", "u"):
+            acknowledged_key(session, key)
         verify_text_pixels(shot("catalog-undo-filter"), "terminal", "ea", (0, -38))
         acknowledged_key(session, "tab")
         verify_text_pixels(shot("catalog-undo-no-match"), "terminal", "00 OF 00", (0, -38))
@@ -828,6 +852,12 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         filtered = shot("catalog-filtered")
         verify_text_pixels(filtered, "terminal", "FIND SHARED NOTES", (0, -58))
         verify_text_pixels(filtered, "terminal", "readme", (0, -38))
+        for key in ("i", "q", "p", "x"):
+            acknowledged_key(session, key)
+        verify_text_pixels(shot("catalog-prior-forgotten"), "terminal", "PRIOR RULES FORGOT")
+        for key in ("u", "tab", "tab"):
+            acknowledged_key(session, key)
+        verify_text_pixels(shot("catalog-forget-keeps-filter"), "terminal", "readme", (0, -38))
         for key in ("f", "backspace", "backspace", "z", "z", "ret"):
             acknowledged_key(session, key)
         missing = shot("catalog-no-match")

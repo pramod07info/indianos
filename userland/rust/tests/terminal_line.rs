@@ -2084,3 +2084,67 @@ fn empty_or_poisoned_draft_cannot_enter_shelf_replacement_review() {
     for &key in b"ds" { assert_eq!(form.key(key),N::Paint); }
     assert_eq!(form.fields()[1],b"first");
 }
+
+#[test]
+fn browse_prior_preview_restores_exact_name_rules_and_count_without_reading() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form=Notes::new();form.key(b'b');assert_eq!(form.key(b'\n'),N::ListShared);
+    form.reply(b"Jf:alpha\nf:alpine\nf:beta\n");
+    for &k in b"fal\nismqcp" { assert_eq!(form.key(k),N::Paint); }
+    assert_eq!(form.fields()[0],b"PRIOR BROWSE RULES");
+    assert_eq!(form.fields()[1],b"al");
+    assert_eq!(form.fields()[2],b"PREFIX Z TO A");
+    assert_eq!(form.key(b'\n'),N::Paint);
+    assert_eq!(form.key(b'd'),N::Paint);
+    assert_eq!(form.fields()[0],b"BROWSE RESTORE TARGET");
+    assert_eq!(form.fields()[1],b"alpha");
+    assert_eq!(form.fields()[2],b"02 OF 02");
+    assert_eq!(form.key(b'\n'),N::Paint);
+    assert_eq!(form.key(b'\t'),N::Paint);
+    assert_eq!(form.fields()[1],b"NO NAME FILTER");
+    for &k in b"pdu" { assert_eq!(form.key(k),N::Paint); }
+    assert_eq!(form.fields()[1],b"al");
+    assert_eq!(form.fields()[2],b"PREFIX Z TO A");
+    assert_eq!(form.key(b'p'),N::Paint);
+    assert_eq!(form.fields()[3],b"NO PRIOR RULES");
+    for &k in b"\t\t" { assert_eq!(form.key(k),N::Paint); }
+    assert_eq!(form.fields()[1],b"alpha");
+}
+
+#[test]
+fn prior_browse_preview_reconciles_removed_name_and_forget_leaves_live_rules() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form=Notes::new();form.key(b'b');assert_eq!(form.key(b'\n'),N::ListShared);
+    form.reply(b"Jf:alpha\nf:beta\nf:readme\n");
+    for &k in b"fa\nism\tr" { assert_eq!(form.key(k),N::Paint); }
+    assert_eq!(form.key(b'\n'),N::ListShared);
+    form.reply(b"Jf:readme\nf:beta\n");
+    for &k in b"iqpd" { assert_eq!(form.key(k),N::Paint); }
+    assert_eq!(form.fields()[1],b"readme"); // Contains + descending selects first current match.
+    assert_eq!(form.fields()[2],b"01 OF 02");
+    assert_eq!(form.key(b'x'),N::Paint);
+    assert_eq!(form.fields()[1],b"a");
+    assert_eq!(form.fields()[2],b"PREFIX Z TO A");
+    assert_eq!(form.key(b'u'),N::Paint);
+    assert_eq!(form.fields()[3],b"NO PRIOR RULES");
+    for &k in b"\t\t" { assert_eq!(form.key(k),N::Paint); }
+    assert_eq!(form.fields()[1],b"NO MATCHING FILES");
+    assert_eq!(form.key(b'\n'),N::Paint);
+}
+
+#[test]
+fn prior_browse_preview_no_matches_and_input_loss_never_reads_or_restores() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form=Notes::new();form.key(b'b');assert_eq!(form.key(b'\n'),N::ListShared);
+    form.reply(b"Jf:alpha\nf:beta\n");
+    for &k in b"fzz\niqcpd" { assert_eq!(form.key(k),N::Paint); }
+    assert_eq!(form.fields()[1],b"NO MATCHING FILES");
+    assert_eq!(form.fields()[2],b"00 OF 00");
+    assert_eq!(form.key(0),N::Paint);
+    assert_eq!(form.fields()[0],b"NOTES PAUSED");
+    for &k in b"\nb" { assert_eq!(form.key(k),N::Paint); }
+    assert_eq!(form.key(b'\n'),N::ListShared);
+    form.reply(b"Jf:alpha\n");
+    for &k in b"iqp" { assert_eq!(form.key(k),N::Paint); }
+    assert_eq!(form.fields()[3],b"NO PRIOR RULES");
+}

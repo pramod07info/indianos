@@ -132,6 +132,14 @@ and matching/sort rules. **C** returns the rules to default and **U** restores
 the last changed criteria and prior selection where still present. A redundant
 reset does not replace the recovery point. Undo is single-use, and selection
 is reconciled on refresh; all these actions are local to the validated listing.
+**P** previews the prior exact query and match/sort rules; **D** shows the
+name and position that would be selected using the current validated listing.
+If the previous selection disappeared during refresh, the preview predicts
+the first matching name in the prior order, or No Matching Files and 00 OF 00.
+**Q** returns to rules; Enter on either preview is inert. **Tab** cancels;
+**U** explicitly restores the prior criteria and name from either preview
+using the existing one-shot recovery. **X** forgets the prior rules without
+modifying the live criteria or selection. Nothing in the preview reads a note.
 
 After an explicit normal Save for a note opened from a list, **Tab** returns
 there as well. The Save a Copy receipt and Files-to-Notes handoff retain their

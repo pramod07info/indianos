@@ -256,6 +256,7 @@ enum Page {
     CatalogFind,
     CatalogOptions,
     CatalogDetails,
+    CatalogPrevious { target: bool },
     CatalogOpen,
     FilesConfirm,
     FilesWait,
@@ -374,6 +375,9 @@ impl Notes {
                     else { b"NO MATCHING FILES" }, Name::as_bytes)),
             Page::CatalogOptions => (b"BROWSE OPTIONS", self.catalog.position()),
             Page::CatalogDetails => (b"ACTIVE BROWSE RULES", self.catalog.query_bytes()),
+            Page::CatalogPrevious { target: false } => (b"PRIOR BROWSE RULES", self.catalog.previous_query()),
+            Page::CatalogPrevious { target: true } => (b"BROWSE RESTORE TARGET", self.catalog.previous_target()
+                .map_or(b"NO MATCHING FILES", Name::as_bytes)),
             Page::CatalogFind => (b"FILTER NOTE NAMES", self.catalog_query.as_ref()
                 .map_or(b"", Query::bytes)),
             Page::Saved => (b"NOTE SAVED", &self.body[..self.body_len]),
@@ -410,6 +414,8 @@ impl Notes {
             Page::Catalog if self.catalog.selected().is_none() => b"C CLEAR F FILTER",
             Page::Catalog => b"F FILTER I OPT V PIN",
             Page::CatalogOptions | Page::CatalogDetails => self.catalog.rules(),
+            Page::CatalogPrevious { target: false } => self.catalog.previous_rules(),
+            Page::CatalogPrevious { target: true } => self.catalog.previous_position(),
             Page::Name { new: false } if self.named_from_catalog => b"TAB BACK TO BROWSE",
             Page::CatalogFind => b"TAB KEEPS OLD FILTER",
             Page::FilesConfirm | Page::FilesWait => b"TAB BACK TO FILES",
@@ -878,8 +884,36 @@ impl Notes {
                 self.status = b"S SORT M MATCH Q MORE";
             }
             Page::CatalogDetails if key.eq_ignore_ascii_case(&b'c') => {
-                self.status = if self.catalog.reset_rules() { b"RULES RESET U UNDO" }
+                self.status = if self.catalog.reset_rules() { b"RESET P PREVIEW U" }
                     else { b"ALREADY DEFAULT" };
+            }
+            Page::CatalogDetails if key.eq_ignore_ascii_case(&b'p') => {
+                if self.catalog_ready && self.catalog.prepare_previous() {
+                    self.page = Page::CatalogPrevious { target: false };
+                    self.status = b"D TARGET U X TAB";
+                } else { self.status = b"NO PRIOR RULES"; }
+            }
+            Page::CatalogPrevious { .. } if key == b'\t' => {
+                self.page = Page::CatalogDetails;
+                self.status = b"C P U TAB";
+            }
+            Page::CatalogPrevious { target: false } if key.eq_ignore_ascii_case(&b'd') => {
+                self.page = Page::CatalogPrevious { target: true };
+                self.status = b"Q RULES U X TAB";
+            }
+            Page::CatalogPrevious { target: true } if key.eq_ignore_ascii_case(&b'q') => {
+                self.page = Page::CatalogPrevious { target: false };
+                self.status = b"D TARGET U X TAB";
+            }
+            Page::CatalogPrevious { .. } if key.eq_ignore_ascii_case(&b'u') => {
+                self.page = Page::CatalogDetails;
+                self.status = if self.catalog.restore_rules() { b"PRIOR RULES RESTORED" }
+                    else { b"NO PRIOR RULES" };
+            }
+            Page::CatalogPrevious { .. } if key.eq_ignore_ascii_case(&b'x') => {
+                self.catalog.forget_previous();
+                self.page = Page::CatalogDetails;
+                self.status = b"PRIOR RULES FORGOT";
             }
             Page::CatalogDetails if key.eq_ignore_ascii_case(&b'u') => {
                 self.status = if self.catalog.restore_rules() { b"PRIOR RULES RESTORED" }
@@ -887,7 +921,7 @@ impl Notes {
             }
             Page::CatalogOptions if key.eq_ignore_ascii_case(&b'q') => {
                 self.page = Page::CatalogDetails;
-                self.status = b"C RESET U UNDO TAB";
+                self.status = b"C RESET P PREVIEW U";
             }
             Page::CatalogOptions if key == b'\t' => {
                 self.page = Page::Catalog;
@@ -1003,7 +1037,7 @@ impl Notes {
         }
         match self.page {
             Page::CatalogPrompt { .. } | Page::CatalogWait | Page::Catalog | Page::CatalogFind |
-                Page::CatalogOptions | Page::CatalogDetails | Page::CatalogOpen => return self.catalog_key(key, enter),
+                Page::CatalogOptions | Page::CatalogDetails | Page::CatalogPrevious { .. } | Page::CatalogOpen => return self.catalog_key(key, enter),
             Page::PinInspect { catalog } => return self.pin_inspect_key(catalog, key),
             Page::Recent => return self.recent_key(key, enter),
             Page::RecentWait | Page::FavoriteWait => return Action::Paint,
