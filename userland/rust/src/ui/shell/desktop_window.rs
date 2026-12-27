@@ -96,6 +96,8 @@ use self::session_panel::{Action as SessionAction,Page as SessionPage};
 enum OrganizerPage { Home, Placement, Memory,
  #[cfg(not(feature="slint-about"))]
  Review,
+ #[cfg(not(feature="slint-about"))]
+ PlacementPreview,
  Precision, Alignment }
 #[derive(Clone,Copy)]
 enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swap,
@@ -104,8 +106,21 @@ enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swa
  UndoSavedEdit,
  #[cfg(not(feature="slint-about"))]
  ApplyWindow(usize),
+ #[cfg(not(feature="slint-about"))]
+ PreviewPick(u16,u16),
+ #[cfg(not(feature="slint-about"))]
+ PreviewApply,
  Nudge(i16,i16), Step(u16), Align(u8), Center(bool) }
 type Positions = [(u16,u16);2];
+#[cfg(not(feature="slint-about"))]
+#[derive(Clone,Copy)]
+struct PlacementPreview {
+ preset:(u16,u16),
+ target:usize,
+ windows:[WindowFrame;2],
+ extent:(u16,u16),
+ stale:bool,
+}
 
 /// Organizer history covers positions only; app focus, visibility and extents
 /// stay owned by the existing desktop protocol and are never replayed.
@@ -120,6 +135,8 @@ struct WindowOrganizer {
  saved: Option<Positions>,
  #[cfg(not(feature="slint-about"))]
  saved_edit: Option<Option<Positions>>,
+ #[cfg(not(feature="slint-about"))]
+ placement_preview: Option<PlacementPreview>,
  precision_step:u16,
  message: &'static [u8],
 }
@@ -193,6 +210,39 @@ impl WindowOrganizer {
   };
   Some((new_x.clamp(0,max_x) as u16,new_y.clamp(48,max_y) as u16))
  }
+ #[cfg(not(feature="slint-about"))]
+ fn placement_position(&self,frame:&DesktopFrame,horizontal:u16,vertical:u16)->Positions{
+  let mut next=Self::positions(frame);
+  let w=frame.windows[self.target];
+  let x=((u32::from(frame.width-w.width)*u32::from(horizontal))/2) as u16;
+  let y=48+((u32::from(frame.height-90-w.height)*u32::from(vertical))/2) as u16;
+  next[self.target]=(x,y);
+  Self::projected_positions(frame,next)
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn proposed_placement(&self,frame:&DesktopFrame)->Option<Positions>{
+  let p=self.placement_preview?;
+  if p.stale||p.target!=self.target||p.windows!=frame.windows||p.extent!=(frame.width,frame.height){return None;}
+  Some(self.placement_position(frame,p.preset.0,p.preset.1))
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn invalidate_placement(&mut self,frame:&DesktopFrame){
+  if let Some(p)=&mut self.placement_preview{
+   p.stale|=p.target!=self.target||p.windows!=frame.windows||p.extent!=(frame.width,frame.height);
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn placement_status(&self,frame:&DesktopFrame,tiled:bool)->&'static [u8]{
+  if tiled{return b"RESTORE FLOATING TO MOVE";}
+  if self.placement_preview.is_none(){
+   return if self.message.is_empty(){b"SELECT A PRESET"}else{self.message};
+  }
+  match self.proposed_placement(frame){
+   None=>b"LAYOUT CHANGED PICK AGAIN",
+   Some(next) if next==Self::positions(frame)=>b"ALREADY IN POSITION",
+   Some(_)=>b"REVIEW BEFORE APPLY",
+  }
+ }
  fn enabled(&self,op:Organize,frame:&DesktopFrame,tiled:bool)->bool{
   match op{
    Organize::Target(_)|Organize::Page(_)|Organize::Step(_)|Organize::Close=>true,
@@ -206,6 +256,10 @@ impl WindowOrganizer {
    Organize::UndoSavedEdit=>self.saved_edit.is_some(),
    #[cfg(not(feature="slint-about"))]
    Organize::ApplyWindow(slot)=>!tiled&&slot<2&&self.saved.is_some_and(|saved|Self::projected_positions(frame,saved)[slot]!=Self::positions(frame)[slot]),
+   #[cfg(not(feature="slint-about"))]
+   Organize::PreviewPick(x,y)=>x<=2&&y<=2&&(x,y)!=(1,1),
+   #[cfg(not(feature="slint-about"))]
+   Organize::PreviewApply=>!tiled&&self.proposed_placement(frame).is_some_and(|p|p!=Self::positions(frame)),
    Organize::Undo=>!tiled&&self.undo.is_some()&&self.observed==Some(Self::positions(frame)),
    Organize::Redo=>!tiled&&self.redo.is_some()&&self.observed==Some(Self::positions(frame)),
   }
@@ -213,15 +267,33 @@ impl WindowOrganizer {
  fn act(&mut self,op:Organize,frame:&mut DesktopFrame){
   use self::Organize::*;
   self.synchronize(frame);
+  #[cfg(not(feature="slint-about"))]
+  self.invalidate_placement(frame);
   let before=Self::positions(frame);
   match op{
    Target(slot)=>{self.target=slot;self.message=b"";},
    Place(horizontal,vertical)=>{
-    let w=frame.windows[self.target];
-    let x=((u32::from(frame.width-w.width)*u32::from(horizontal))/2) as u16;
-    let y=48+((u32::from(frame.height-90-w.height)*u32::from(vertical))/2) as u16;
-    let mut next=before;next[self.target]=(x,y);
-    self.replace(frame,next);
+    #[cfg(not(feature="slint-about"))]
+    self.replace(frame,self.placement_position(frame,horizontal,vertical));
+    #[cfg(feature="slint-about")]
+    {
+     let w=frame.windows[self.target];
+     let x=((u32::from(frame.width-w.width)*u32::from(horizontal))/2) as u16;
+     let y=48+((u32::from(frame.height-90-w.height)*u32::from(vertical))/2) as u16;
+     let mut next=before;next[self.target]=(x,y);
+     self.replace(frame,next);
+    }
+   },
+   #[cfg(not(feature="slint-about"))]
+   PreviewPick(x,y) if x<=2&&y<=2&&(x,y)!=(1,1)=>{
+    self.placement_preview=Some(PlacementPreview{preset:(x,y),target:self.target,windows:frame.windows,extent:(frame.width,frame.height),stale:false});
+    self.message=b"";
+   },
+   #[cfg(not(feature="slint-about"))]
+   PreviewPick(..)=>{},
+   #[cfg(not(feature="slint-about"))]
+   PreviewApply=>if let Some(next)=self.proposed_placement(frame){
+    self.replace(frame,next);self.placement_preview=None;
    },
    Cascade=>{
     let x=(frame.width-frame.windows[0].width)/4;
@@ -362,7 +434,7 @@ const ORGANIZER_ALIGNMENT:[LauncherChoice;7]=[
  precision_choice(416,233,Organize::Align(5),b"MATCH CENTER Y",b""),
  precision_choice(32,196,Organize::Return,b"BACK",b""),
 ];
-const ORGANIZER_PLACE:[LauncherChoice;9]=[
+const ORGANIZER_PLACE:[LauncherChoice;if cfg!(feature="slint-about"){9}else{10}]=[
  ((32,270,180,32),OrganizerAction(Organize::Place(0,0)),b"TOP LEFT",b""),
  ((224,270,180,32),OrganizerAction(Organize::Place(1,0)),b"TOP EDGE",b""),
  ((416,270,196,32),OrganizerAction(Organize::Place(2,0)),b"TOP RIGHT",b""),
@@ -372,6 +444,23 @@ const ORGANIZER_PLACE:[LauncherChoice;9]=[
  ((32,196,180,32),OrganizerAction(Organize::Place(0,2)),b"BOTTOM LEFT",b""),
  ((224,196,180,32),OrganizerAction(Organize::Place(1,2)),b"BOTTOM EDGE",b""),
  ((416,196,196,32),OrganizerAction(Organize::Place(2,2)),b"BOTTOM RIGHT",b""),
+ #[cfg(not(feature="slint-about"))]
+ ((416,89,196,32),OrganizerAction(Organize::Page(OrganizerPage::PlacementPreview)),b"PREVIEW PLACE",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const fn preview_pick(choice:LauncherChoice)->LauncherChoice{
+ let (rect,action,label,_)=choice;
+ match action{
+  OrganizerAction(Organize::Place(x,y))=>(rect,OrganizerAction(Organize::PreviewPick(x,y)),label,label),
+  _=>(rect,action,label,b""),
+ }
+}
+#[cfg(not(feature="slint-about"))]
+const ORGANIZER_PLACEMENT_PREVIEW:[LauncherChoice;10]=[
+ preview_pick(ORGANIZER_PLACE[0]),preview_pick(ORGANIZER_PLACE[1]),preview_pick(ORGANIZER_PLACE[2]),
+ preview_pick(ORGANIZER_PLACE[3]),preview_pick(ORGANIZER_PLACE[4]),preview_pick(ORGANIZER_PLACE[5]),
+ preview_pick(ORGANIZER_PLACE[6]),preview_pick(ORGANIZER_PLACE[7]),preview_pick(ORGANIZER_PLACE[8]),
+ ((416,89,196,32),OrganizerAction(Organize::PreviewApply),b"APPLY MOVE",b""),
 ];
 const ORGANIZER_MEMORY:&[LauncherChoice]=&[
  ((32,270,180,32),OrganizerAction(Organize::Save),b"SAVE POSITIONS",b""),
@@ -668,7 +757,13 @@ impl Manager{
  /// Replacement policy cannot inherit a drag or reinterpret a held button.
  pub fn quarantine_pointer(&mut self){
   self.drag=None;self.down=true;self.recovery_release=true;
-  #[cfg(not(feature="slint-about"))] self.dock_pins.cancel_draft();
+  #[cfg(not(feature="slint-about"))]
+  {
+   self.dock_pins.cancel_draft();
+   if self.organizer.page==Some(OrganizerPage::PlacementPreview){
+    self.organizer.placement_preview=None;self.organizer.message=b"";
+   }
+  }
  }
  pub fn wire(&self)->[u8;64]{self.frame.wire()}
  pub fn front(&self)->u8{self.frame.front}
@@ -807,6 +902,8 @@ impl Manager{
   self.dock_pins.close();
   self.access_tools.close();
   self.organizer.page=None;
+  #[cfg(not(feature="slint-about"))]
+  {self.organizer.placement_preview=None;}
   self.status_tray.close();
   self.session=None;
   self.switcher=None;
@@ -985,6 +1082,8 @@ impl Manager{
   if let Some(page)=self.organizer.page{return match page{
    OrganizerPage::Home=>&ORGANIZER_HOME,
    OrganizerPage::Placement=>&ORGANIZER_PLACE,
+   #[cfg(not(feature="slint-about"))]
+   OrganizerPage::PlacementPreview=>&ORGANIZER_PLACEMENT_PREVIEW,
    OrganizerPage::Memory=>ORGANIZER_MEMORY,
    #[cfg(not(feature="slint-about"))]
    OrganizerPage::Review=>&ORGANIZER_REVIEW,
@@ -1289,12 +1388,21 @@ impl Manager{
     Organize::Close=>self.set_launcher(false),
     Organize::Page(page)=>{
      self.organizer.page=Some(page);self.launcher_focus=None;self.organizer.message=b"";
+     #[cfg(not(feature="slint-about"))]
+     {self.organizer.placement_preview=None;}
     },
     Organize::Return=>{
      if self.organizer.page==Some(OrganizerPage::Home){
       self.open_settings();
       self.launcher_focus=SETTINGS_HOME.iter().position(|&(_,a,_,_)|matches!(a,OpenOrganizer));
      }else{
+      #[cfg(not(feature="slint-about"))]
+      if self.organizer.page==Some(OrganizerPage::PlacementPreview){
+       self.organizer.page=Some(OrganizerPage::Placement);self.organizer.message=b"";
+       self.organizer.placement_preview=None;
+       self.launcher_focus=Some(9);
+       return;
+      }
       #[cfg(not(feature="slint-about"))]
       if self.organizer.page==Some(OrganizerPage::Review){
        self.organizer.page=Some(OrganizerPage::Memory);self.organizer.message=b"";
@@ -1307,6 +1415,18 @@ impl Manager{
        OrganizerAction(Organize::Page(page))=>Some(page)==previous,_=>false,
       });
      }
+    },
+    #[cfg(not(feature="slint-about"))]
+    Organize::PreviewPick(..)=>{
+     self.organizer.act(op,&mut self.frame);
+     self.launcher_focus=Some(choice);
+    },
+    #[cfg(not(feature="slint-about"))]
+    Organize::PreviewApply=>{
+     let preset=self.organizer.placement_preview.map(|p|p.preset);
+     self.organizer.act(op,&mut self.frame);
+     self.launcher_focus=ORGANIZER_PLACEMENT_PREVIEW.iter().position(|&(_,a,_,_)|
+      matches!(a,OrganizerAction(Organize::PreviewPick(x,y)) if Some((x,y))==preset));
     },
     _=>self.organizer.act(op,&mut self.frame),
    },
@@ -1646,6 +1766,8 @@ impl Manager{
   // A launcher route may not create a persistent mode or survive another control.
   #[cfg(not(feature="slint-about"))]
   if next.open_notes&&!desktop_launch::notes_activation(self.launcher_mode(),request){return None;}
+  #[cfg(not(feature="slint-about"))]
+  next.organizer.invalidate_placement(&next.frame);
   let front=next.front();*self=next;Some(front)
  }
 }
@@ -1876,6 +1998,8 @@ impl Manager{
     4=>if let Some(page)=self.organizer.page{match page{
      OrganizerPage::Home=>b"WINDOW ORGANIZER",
      OrganizerPage::Placement=>b"PLACE WINDOW",
+     #[cfg(not(feature="slint-about"))]
+     OrganizerPage::PlacementPreview=>b"PLACEMENT PREVIEW",
      OrganizerPage::Memory=>b"LAYOUT MEMORY",
      #[cfg(not(feature="slint-about"))]
      OrganizerPage::Review=>b"LAYOUT REVIEW",
@@ -1955,7 +2079,22 @@ impl Manager{
     r.text(42,h-127,if self.organizer.target==0{target.as_slice()}else{other.as_slice()},ink);
     let status=if self.floating.is_some(){b"RESTORE FLOATING TO MOVE".as_slice()}
      else if self.organizer.message.is_empty(){b"POSITIONS ONLY".as_slice()}else{self.organizer.message};
+    #[cfg(not(feature="slint-about"))]
+    let status=if page==OrganizerPage::PlacementPreview{b"POSITIONS ONLY".as_slice()}else{status};
     r.text(270,h-127,status,ink);
+    #[cfg(not(feature="slint-about"))]
+    if page==OrganizerPage::PlacementPreview{
+     // Render the exact proposal in the same coordinate format as Layout Review.
+     // No change is displayed as applied, and stale geometry suppresses the candidate.
+     let live=WindowOrganizer::positions(&self.frame)[self.organizer.target];
+     let (pos,n)=resolution_label(live.0,live.1);
+     let proposal=self.organizer.proposed_placement(&self.frame).map(|p|p[self.organizer.target]);
+     r.text(42,h-104,b"LIVE",ink);r.text(102,h-104,&pos[..n],ink);
+     r.text(282,h-104,b"NEXT",ink);
+     if let Some((x,y))=proposal{let (label,n)=resolution_label(x,y);r.text(342,h-104,&label[..n],ink);}
+     else{r.text(342,h-104,b"NONE",ink);}
+     r.text(42,h-82,self.organizer.placement_status(&self.frame,self.floating.is_some()),ink);
+    }
     let saved:&[u8]=if self.organizer.saved.is_some(){b"SAVED POSITIONS AVAILABLE"}else{b"NO SAVED POSITIONS"};
     if page==OrganizerPage::Memory{r.text(42,h-104,saved,ink);}
     #[cfg(not(feature="slint-about"))]
@@ -2153,6 +2292,9 @@ impl Manager{
         ||matches!(action,LauncherAction::Studio(a) if self.studio.is_some_and(|studio|studio.selected(a)))
         ||matches!(action,OrganizerAction(Organize::Target(slot)) if self.organizer.target==slot)
         ||matches!(action,OrganizerAction(Organize::Step(n)) if self.organizer.step()==n);
+    #[cfg(not(feature="slint-about"))]
+    let active=active||matches!(action,OrganizerAction(Organize::PreviewPick(x,y))
+     if self.organizer.placement_preview.is_some_and(|p|p.preset==(x,y))&&self.organizer.proposed_placement(&self.frame).is_some());
     let indexed=match action{
      LauncherAction::CommandSlot(i)=>self.command_palette().and_then(|p|p.item(i)),
      #[cfg(not(feature="slint-about"))]
@@ -2269,7 +2411,9 @@ impl Manager{
          |SettingsPage::About|SettingsPage::AboutScope|SettingsPage::AboutSupport)){
     // About pages use this band for their keyboard-focusable Back row.
     #[cfg(not(feature="slint-about"))]
-    if self.organizer.page==Some(OrganizerPage::Review){
+    if self.organizer.page==Some(OrganizerPage::PlacementPreview){
+     r.text(42,h-62,b"TAB ENTER  A CLOSE",ink);
+    }else if self.organizer.page==Some(OrganizerPage::Review){
      // Two selective Apply controls occupy the former footer band.
      r.text(426,h-77,b"TAB ENTER",ink);
      r.text(426,h-62,b"A CLOSE",ink);

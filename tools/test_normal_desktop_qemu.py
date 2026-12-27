@@ -240,6 +240,11 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 36, height - 298, 252
     elif field == "organizer-memory":
         x, y, count = 42, height - 104, 320
+    elif field.startswith("organizer-placement-"):
+        suffix = field.removeprefix("organizer-placement-")
+        x, offset, count = {"live": (102, 104, 168), "next": (342, 104, 156),
+                            "status": (42, 82, 360)}[suffix]
+        y = height - offset
     elif field in ("organizer-review-live", "organizer-review-saved", "organizer-review-apply"):
         x = {"organizer-review-live": 174, "organizer-review-saved": 323,
              "organizer-review-apply": 472}[field]
@@ -311,7 +316,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("help-", "palette-refine-", "access-preset-")) or field in (
+    if field.startswith(("help-", "palette-refine-", "access-preset-", "organizer-placement-")) or field in (
             "launcher-title", "launcher-notes", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
@@ -3537,12 +3542,63 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     click(470, 218)  # back to organizer, with the originating control restored
     click(471, 255)
     verify_text_pixels(shot("placement"), "organizer-title", "PLACE WINDOW")
-    click(475, 181)  # dock-relative lower/right reaches the bottom-right preset
-    moved = shot("placed")
     win_w = min(max(width * 49 // 100, 338), 786, width - 80)
     win_h = min(max(height * 50 // 100, 294), 822, height - 110)
     positioned_x = width - win_w + 4
     positioned_y = height - 42 - win_h + 1
+    # Preview uses the same eight presets without moving either app. Keep the
+    # cursor off the inspected coordinate/status lanes while retaining every glyph check.
+    def park_preview():
+        nonlocal pointer
+        target = width - 8, height // 2
+        move_pointer(session, pointer, target)
+        pointer = target
+
+    click(475, 72)
+    click(475, 72)  # Apply is disabled without a candidate.
+    park_preview()
+    empty = shot("placement-preview-empty")
+    verify_text_pixels(empty, "organizer-title", "PLACEMENT PREVIEW")
+    verify_text_pixels(empty, "organizer-placement-live", "45 X 75")
+    verify_text_pixels(empty, "organizer-placement-next", "NONE")
+    verify_text_pixels(empty, "organizer-placement-status", "SELECT A PRESET")
+    click(475, 181)
+    park_preview()
+    planned = shot("placement-preview-selected")
+    verify_text_pixels(planned, "organizer-placement-live", "45 X 75")
+    verify_text_pixels(planned, "organizer-placement-next", f"{width-win_w} X {height-42-win_h}")
+    verify_text_pixels(planned, "organizer-placement-status", "REVIEW BEFORE APPLY")
+    if color_at(planned, 49, 76) != bytes((255, 255, 255)):
+        raise AssertionError("Choosing a preview preset moved Files before explicit Apply")
+    click(272, 218)  # Back cancels and restores Preview Place focus.
+    park_preview()
+    canceled = shot("placement-preview-canceled")
+    verify_text_pixels(canceled, "organizer-title", "PLACE WINDOW")
+    if color_at(canceled, 49, 76) != bytes((255, 255, 255)):
+        raise AssertionError("Cancel did not preserve original Files origin")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    click(475, 181)
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    park_preview()
+    applied = shot("placement-preview-applied")
+    verify_text_pixels(applied, "organizer-placement-live", f"{width-win_w} X {height-42-win_h}")
+    verify_text_pixels(applied, "organizer-placement-next", "NONE")
+    verify_text_pixels(applied, "organizer-placement-status", "WINDOW POSITIONS UPDATED")
+    if color_at(applied, positioned_x, positioned_y) != bytes((255, 255, 255)):
+        raise AssertionError("Explicit preview Apply did not move Files to the projected origin")
+    verify_text_pixels(applied, "desktop-active-app", "FILES ACTIVE")
+    click(272, 218)  # Back to direct placement.
+    click(272, 218)  # Back to organizer.
+    click(466, 218)  # Memory.
+    click(85, 218)   # Undo only the preview move.
+    park_preview()
+    if color_at(shot("placement-preview-undone"), 49, 76) != bytes((255, 255, 255)):
+        raise AssertionError("Undo did not recover the origin after preview Apply")
+    click(470, 218)  # Back.
+    click(471, 255)  # Existing direct-placement route, still required.
+    click(475, 181)  # bottom-right preset without preview
+    moved = shot("placed")
     if color_at(moved, positioned_x, positioned_y) != bytes((255, 255, 255)):
         raise AssertionError("Files did not move to the actual bottom-right work-area edge")
     if color_at(moved, 49, 76) == bytes((255, 255, 255)):

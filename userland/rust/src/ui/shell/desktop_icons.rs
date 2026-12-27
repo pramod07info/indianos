@@ -65,7 +65,7 @@ fn guide(page: help::Page) -> Icon {
 pub(super) fn organizer(page: OrganizerPage) -> Icon {
     match page {
         OrganizerPage::Home => Icon::Windows,
-        OrganizerPage::Placement => Icon::Bounds,
+        OrganizerPage::Placement | OrganizerPage::PlacementPreview => Icon::Bounds,
         OrganizerPage::Memory => Icon::Save,
         OrganizerPage::Review => Icon::Compare,
         OrganizerPage::Precision => Icon::Move,
@@ -77,11 +77,11 @@ fn organize(action: Organize) -> Icon {
     match action {
         Organize::Target(slot) => app(slot),
         Organize::Page(p) => organizer(p),
-        Organize::Place(..) => Icon::Bounds,
+        Organize::Place(..) | Organize::PreviewPick(..) => Icon::Bounds,
         Organize::Cascade | Organize::Reveal => Icon::Windows,
         Organize::Swap => Icon::Compare,
         Organize::Save => Icon::Save,
-        Organize::Apply => Icon::Check,
+        Organize::Apply | Organize::PreviewApply => Icon::Check,
         #[cfg(not(feature="slint-about"))]
         Organize::ApplyWindow(_) => Icon::Check,
         Organize::Forget => Icon::Erase,
