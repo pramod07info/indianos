@@ -11,6 +11,12 @@ pub(crate) enum Target { Files, Terminal, Settings, Appearance, Accessibility, D
  LayoutReview,
  #[cfg(not(feature="slint-about"))]
  Checkpoint,
+ #[cfg(not(feature="slint-about"))] ThemeStudio,
+ #[cfg(not(feature="slint-about"))] ThemeRecipes,
+ #[cfg(not(feature="slint-about"))] DesktopTour,
+ #[cfg(not(feature="slint-about"))] AccessTools,
+ #[cfg(not(feature="slint-about"))] DisplayTools,
+ #[cfg(not(feature="slint-about"))] WindowOverlap,
 }
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub(crate) struct Command {
@@ -19,7 +25,7 @@ pub(crate) struct Command {
  pub(crate) category:&'static [u8],
  keywords:&'static [u8],
 }
-const INDEX_SIZE:usize=if cfg!(feature="slint-about"){8}else{14};
+const INDEX_SIZE:usize=if cfg!(feature="slint-about"){8}else{20};
 const INDEX:[Command;INDEX_SIZE]=[
  Command{target:Target::Files,label:b"OPEN FILES",category:b"APP",keywords:b"FILE MANAGER BROWSE FOLDER"},
  Command{target:Target::Terminal,label:b"OPEN TERMINAL",category:b"APP",keywords:b"CONSOLE SHELL COMMAND LINE"},
@@ -41,6 +47,19 @@ const INDEX:[Command;INDEX_SIZE]=[
  Command{target:Target::LayoutReview,label:b"REVIEW SAVED",category:b"VIEW",keywords:b"SAVED POSITIONS REFERENCE"},
  #[cfg(not(feature="slint-about"))]
  Command{target:Target::Checkpoint,label:b"CHECKPOINT",category:b"VIEW",keywords:b"DESKTOP SNAPSHOT COMPARE"},
+ #[cfg(not(feature="slint-about"))]
+ Command{target:Target::ThemeStudio,label:b"THEME STUDIO",category:b"VIEW",keywords:b"STYLE WORKSHOP"},
+ #[cfg(not(feature="slint-about"))]
+ Command{target:Target::ThemeRecipes,label:b"THEME RECIPES",category:b"VIEW",keywords:b"RECIPE SHELF"},
+ #[cfg(not(feature="slint-about"))]
+ Command{target:Target::DesktopTour,label:b"DESKTOP TOUR",category:b"VIEW",keywords:b"LESSONS WALKTHROUGH"},
+ #[cfg(not(feature="slint-about"))]
+ Command{target:Target::AccessTools,label:b"ACCESS TOOLS",category:b"VIEW",keywords:b"ADVANCED AIDS"},
+ #[cfg(not(feature="slint-about"))]
+ Command{target:Target::DisplayTools,label:b"DISPLAY TOOLS",category:b"VIEW",keywords:b"GRID SPOTLIGHT"},
+ #[cfg(not(feature="slint-about"))]
+ Command{target:Target::WindowOverlap,label:b"WINDOW OVERLAP",category:b"VIEW",keywords:b"LIVE MAP"},
+
 ];
 fn trim_spaces(q:&[u8])->&[u8]{
  let first=q.iter().position(|&b|b!=b' ').unwrap_or(q.len());
@@ -221,17 +240,17 @@ mod refinements {
   assert_eq!(p.count(),2);
   assert_eq!(p.item(0).unwrap().target,Target::Files);
   p.refine(Refine::Scope);
-  assert_eq!(p.count(),if cfg!(feature="slint-about"){6}else{12});
+  assert_eq!(p.count(),if cfg!(feature="slint-about"){6}else{18});
   p.refine(Refine::Sort);
   assert_eq!(p.item(0).unwrap().target,Target::About);
   p.refine(Refine::Sort);
   #[cfg(not(feature="slint-about"))]
-  assert_eq!(p.item(0).unwrap().target,Target::Organizer);
+  assert_eq!(p.item(0).unwrap().target,Target::WindowOverlap);
   #[cfg(feature="slint-about")]
   assert_eq!(p.item(0).unwrap().target,Target::Shortcuts);
   p.refine(Refine::Last);assert!(p.can_page(false));
   #[cfg(not(feature="slint-about"))]
-  {assert_eq!(p.item(0).unwrap().target,Target::Checkpoint);assert_eq!(p.item(3).unwrap().target,Target::About);}
+  {assert_eq!(p.item(0).unwrap().target,Target::AccessTools);assert_eq!(p.item(1).unwrap().target,Target::About);assert!(p.item(2).is_none());}
   #[cfg(feature="slint-about")]
   {assert_eq!(p.item(1).unwrap().target,Target::About);assert!(p.item(2).is_none());}
   p.refine(Refine::First);assert!(!p.can_page(false));

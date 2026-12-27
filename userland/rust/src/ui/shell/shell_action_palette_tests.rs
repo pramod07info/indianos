@@ -1,5 +1,5 @@
 use super::*;
-const ROUTE_COUNT:usize=if cfg!(feature="slint-about"){8}else{14};
+const ROUTE_COUNT:usize=if cfg!(feature="slint-about"){8}else{20};
 fn manager()->Manager{
  let mut bytes=[0u8;64];
  bytes[..4].copy_from_slice(b"IWM1");
@@ -33,22 +33,27 @@ fn palette_ranks_exact_titles_and_combined_keywords_and_bounds_pages(){
  assert_eq!(p.count(),ROUTE_COUNT);
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Files);
  assert!(p.item(4).is_none());
- assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  1/2 "}else{b"14 RESULTS 1/4 "});
+ assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  1/2 "}else{b"20 RESULTS 1/5 "});
  assert!(!p.move_page(false));
  assert!(p.move_page(true));
- assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  2/2 "}else{b"14 RESULTS 2/4 "});
+ assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  2/2 "}else{b"20 RESULTS 2/5 "});
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Accessibility);
  #[cfg(not(feature="slint-about"))]
  {
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"14 RESULTS 3/4 ");
+  assert_eq!(&p.page_status(),b"20 RESULTS 3/5 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::Organizer);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::ScreenCheck);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"14 RESULTS 4/4 ");
+  assert_eq!(&p.page_status(),b"20 RESULTS 4/5 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::LayoutReview);
   assert_eq!(p.item(1).unwrap().target,CommandTarget::Checkpoint);
-  assert!(p.item(2).is_none());
+  assert_eq!(p.item(2).unwrap().target,CommandTarget::ThemeStudio);
+  assert_eq!(p.item(3).unwrap().target,CommandTarget::ThemeRecipes);
+  assert!(p.move_page(true));
+  assert_eq!(&p.page_status(),b"20 RESULTS 5/5 ");
+  assert_eq!(p.item(0).unwrap().target,CommandTarget::DesktopTour);
+  assert_eq!(p.item(3).unwrap().target,CommandTarget::WindowOverlap);
  }
  assert!(!p.move_page(true));
  for &b in b"view contrast"{p.key(b);}
@@ -295,6 +300,108 @@ fn recovery_and_resume_labels_fit_both_viewports_and_contrasts(){
    let mut expected=vec![0;usize::from(width)];
    SceneRow{y,pixels:&mut expected}.text(x,top,b"RESUME",ink);
    assert!(actual[x as usize..x as usize+72].iter().zip(expected[x as usize..x as usize+72].iter()).all(|(&a,&e)|(a==ink)==(e==ink)));
+  }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn new_native_command_routes_do_not_apply_settings_or_open_app_content(){
+ for (query,target) in [
+  (b"style workshop".as_slice(),CommandTarget::ThemeStudio),
+  (b"recipe shelf",CommandTarget::ThemeRecipes),
+  (b"walkthrough",CommandTarget::DesktopTour),
+  (b"advanced aids",CommandTarget::AccessTools),
+  (b"grid spotlight",CommandTarget::DisplayTools),
+  (b"live map",CommandTarget::WindowOverlap),
+ ]{
+  for by_pointer in [false,true]{
+   let mut m=manager();
+   m.control(b"K2").unwrap();
+   let windows=m.frame.windows;
+   let theme=m.theme;let style=m.style;let access=m.access;
+   let masks=m.access_tools.checkpoint_masks();let lesson=m.help_course.lesson();
+   app_search(&mut m);click(&mut m,260,360);type_bytes(&mut m,query);
+   assert_eq!(m.command_palette().unwrap().single().unwrap().target,target);
+   if by_pointer{click(&mut m,100,390);}else{m.control(b"K\n").unwrap();}
+   assert!(m.command_palette().is_none());
+   assert_eq!(m.front(),2);assert_eq!(m.frame.windows,windows);
+   assert!(m.theme==theme&&m.style==style&&m.access==access);
+   assert_eq!(m.access_tools.checkpoint_masks(),masks);
+   assert_eq!(m.help_course.lesson(),lesson);assert!(!m.open_notes);
+   match target{
+    CommandTarget::ThemeStudio=>assert_eq!(m.studio.unwrap().page,super::appearance_studio::Page::Compare),
+    CommandTarget::ThemeRecipes=>{
+     let s=m.studio.unwrap();
+     assert_eq!(s.page,super::appearance_studio::Page::Recipes);
+     assert!(!s.enabled(StudioAction::ApplyRecipe));
+     assert!(!s.enabled(StudioAction::UndoRecipes));
+    },
+    CommandTarget::DesktopTour=>assert!(m.settings==Some(SettingsPage::Guide(help::Page::Course))),
+    CommandTarget::AccessTools=>assert!(m.access_tools.tools_page()),
+    CommandTarget::DisplayTools=>assert!(m.settings==Some(SettingsPage::DisplayTools(display_tools::Page::Home))),
+    CommandTarget::WindowOverlap=>assert!(m.settings==Some(SettingsPage::DisplayTools(display_tools::Page::Overlap))),
+    _=>unreachable!(),
+   }
+  }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn recipe_shortcut_preserves_existing_shelf_and_recovery_until_explicit_action(){
+ let mut m=manager();
+ let initial=m.theme;let applied=m.style;
+ // Seed a genuine session shelf through the existing studio operation.
+ let mut studio=Studio::new(m.theme,m.style);
+ studio.action(StudioAction::Recipes,&mut m.theme,&mut m.style);
+ studio.action(StudioAction::CaptureApplied,&mut m.theme,&mut m.style);
+ m.recipe_shelf=studio.saved_shelf();
+ app_search(&mut m);click(&mut m,260,360);type_bytes(&mut m,b"recipe shelf");
+ m.control(b"K\n").unwrap();
+ let s=m.studio.unwrap();assert!(s.enabled(StudioAction::PreviewRecipe));
+ assert!(s.enabled(StudioAction::ApplyRecipe));assert!(s.enabled(StudioAction::UndoRecipes));
+ assert!(m.theme==initial&&m.style==applied);
+ m.control(b"Ka").unwrap();assert!(m.studio.is_none());
+ app_search(&mut m);click(&mut m,260,360);type_bytes(&mut m,b"recipe shelf");
+ m.control(b"K\n").unwrap();
+ assert!(m.studio.unwrap().enabled(StudioAction::UndoRecipes));
+ assert!(m.studio.unwrap().enabled(StudioAction::ApplyRecipe));
+ assert!(m.theme==initial&&m.style==applied);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn new_route_labels_and_twenty_result_status_fit_compact_and_wide_desktop(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());
+  wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());
+  wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  app_search(&mut m);click(&mut m,260,height-240);
+  for _ in 0..3{click(&mut m,250,height-80);}
+  for (page,labels) in [(4,[b"REVIEW SAVED".as_slice(),b"CHECKPOINT",b"THEME STUDIO",b"THEME RECIPES"]),
+                       (5,[b"DESKTOP TOUR".as_slice(),b"ACCESS TOOLS",b"DISPLAY TOOLS",b"WINDOW OVERLAP"])]{
+   assert_eq!(m.command_palette().unwrap().page_status()[11],b'0'+page);
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (slot,label) in labels.iter().enumerate(){
+     assert_eq!(m.command_palette().unwrap().item(slot).unwrap().label,*label);
+     let x=42;let top=i32::from(height)-217+32*slot as i32;
+     for y in top..top+14{
+      let mut actual=vec![0;usize::from(width)];
+      m.render_row(y as u16,&mut actual,[0x00ff0000,0x0000ff00,0x000000ff],|_,_,_|Some(())).unwrap();
+      let mut expected=vec![0;usize::from(width)];
+      SceneRow{y,pixels:&mut expected}.text(x,top,label,ink);
+      let end=x as usize+label.len()*12;
+      assert!(actual[x as usize..end].iter().zip(expected[x as usize..end].iter()).all(|(&a,&e)|(a==ink)==(e==ink)),
+       "route {page}/{slot} at {width}x{height}, row {y}, access {access}");
+     }
+    }
+   }
+   if page==4{click(&mut m,250,height-80);}
   }
  }
 }

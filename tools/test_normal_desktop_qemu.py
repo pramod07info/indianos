@@ -2811,19 +2811,23 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     opened = shot("pointer-open")
     verify_text_pixels(opened, "settings-title", "COMMAND PALETTE", (0, -35))
     verify_text_pixels(opened, "search-files", "OPEN FILES", (0, -85))
-    verify_text_pixels(opened, "palette-count", "14 RESULTS 1/4 ")
+    verify_text_pixels(opened, "palette-count", "20 RESULTS 1/5 ")
     click(center, (250, height - 80))
     second = shot("next-page")
     verify_text_pixels(second, "search-files", "ACCESSIBILITY", (0, -85))
-    verify_text_pixels(second, "palette-count", "14 RESULTS 2/4 ")
+    verify_text_pixels(second, "palette-count", "20 RESULTS 2/5 ")
     click(center, (250, height - 80))
     third = shot("third-page")
     verify_text_pixels(third, "search-files", "WINDOW ORGANIZER", (0, -85))
-    verify_text_pixels(third, "palette-count", "14 RESULTS 3/4 ")
+    verify_text_pixels(third, "palette-count", "20 RESULTS 3/5 ")
     click(center, (250, height - 80))
     fourth = shot("fourth-page")
     verify_text_pixels(fourth, "search-files", "REVIEW SAVED", (0, -85))
-    verify_text_pixels(fourth, "palette-count", "14 RESULTS 4/4 ")
+    verify_text_pixels(fourth, "palette-count", "20 RESULTS 4/5 ")
+    click(center, (250, height - 80))
+    fifth = shot("fifth-page")
+    verify_text_pixels(fifth, "search-files", "DESKTOP TOUR", (0, -85))
+    verify_text_pixels(fifth, "palette-count", "20 RESULTS 5/5 ")
     click(center, (90, height - 273))
     returned = shot("query-restored")
     verify_text_pixels(returned, "search-title", "APP SEARCH")
@@ -2934,6 +2938,12 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
         ("tones", "settings-title", "SCREEN CHECK", True),
         ("saved positions", "organizer-title", "LAYOUT REVIEW", True),
         ("checkpoint", "status-tray-title", "DESKTOP CHECKPOINT", False),
+        ("style workshop", "appearance-title", "THEME STUDIO", True),
+        ("recipe shelf", "appearance-title", "THEME RECIPES", False),
+        ("walkthrough", "settings-title", "DESKTOP TOUR", True),
+        ("advanced aids", "settings-title", "ACCESS TOOLS", False),
+        ("grid spotlight", "settings-title", "DISPLAY TOOLS", True),
+        ("live map", "settings-title", "WINDOW OVERLAP", False),
     ]:
         session.drain_serial(0.1)
         search()
@@ -2993,7 +3003,7 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
                     raise AssertionError("Window arrangement map outline is not intact")
             click(center, (150, height - 94))
             verify_text_pixels(shot("window-arrangement-back"), "settings-title", "DISPLAY TOOLS")
-        acknowledged_key(session, "a", "desktop Settings closed")
+        acknowledged_key(session, "a", "R031.1 application launcher CLOSED" if field == "appearance-title" else "desktop Settings closed")
 
 
 def exercise_precision_layout(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:

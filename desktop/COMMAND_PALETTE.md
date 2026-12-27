@@ -14,7 +14,7 @@ Search for `HELP` to open the native Shortcuts topic hub in Guided Help; Back fr
 
 
 ## Direct native desktop tools
-The fourteen indexed actions include six more read-only navigation routes: search
+The original fourteen indexed actions include six direct navigation routes: search
 **arrange** for Window Organizer, **status tray** for Desktop Status, **desktop
 fit** for the existing Desktop Layout Guide, and **tones sample** for Screen
 Check. Search **saved positions** to inspect the existing Layout Review directly,
@@ -22,7 +22,7 @@ or **checkpoint** to inspect the Desktop Checkpoint page. Opening these pages
 never creates, changes, clears or applies a reference. Back still follows the
 existing native route to Layout Memory or Status Diagnostics. Opening a tool does not yet move a window, change settings, or run a
 command. The actual native controls remain responsible for subsequent actions.
-The four result pages retain keyboard and pointer selection, scope, matching,
+The five result pages retain keyboard and pointer selection, scope, matching,
 sorting, and aliases. A two-digit result count fits the existing compact status
 band without truncation. No power actions or file writes are indexed.
 
@@ -46,3 +46,15 @@ to resume (and clears the ordinary app query). Backing out of App Search,
 closing the launcher, selecting an app or view, or recovering from
 input loss discards the entire temporary search session. No query or rule
 history is stored on disk. The opt-in Slint pilot retains its prior controls.
+
+## Native direct workspace routes
+
+The native index now contains twenty actions. Search **style workshop** to
+open Theme Studio, **recipe shelf** to inspect existing session recipes,
+**walkthrough** for Desktop Tour, **advanced aids** for Access Tools, **grid
+spotlight** for Display Tools, or **live map** for the live overlap
+view. Both keyboard selection and pointer activation use the existing shell
+pages; Back follows each page's usual path. Opening these routes never
+applies a theme or recipe, marks a lesson read, toggles an accessibility or
+display setting, changes window focus/positions, or opens a file. The
+normal eight-entry Slint pilot is unchanged.
