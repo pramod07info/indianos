@@ -672,7 +672,7 @@ fn shortlist_labels_visibility_and_safe_reveal_action() {
     b.toggle_shortlist();b.open_shortlist();
     let visible=shortlist_fields(&b,ready,b"");
     assert_eq!(visible[1].bytes(),b"1 OF 3 SAVED VISIBLE");
-    assert_eq!(visible[5].bytes(),b"P FIRST G E TAB BACK");
+    assert_eq!(visible[5].bytes(),b"I RULES P FIRST G E");
     assert_eq!(visible[6].bytes(),b"ENTER GO F SHOW U RM");
     b.set_scope(Scope::Folders);
     let hidden=shortlist_fields(&b,ready,b"SHORTLIST FILTERED");
@@ -852,4 +852,79 @@ fn compare_runs_split_at_each_kind_and_never_extend_past_capture_limit() {
     r.load(b"new file", false);
     assert!(!r.comparison_run_action(false, true));
     assert!(r.selected_range().is_empty());
+}
+
+#[test]
+fn saved_entry_rule_diagnosis_and_minimal_reveal_preserve_passing_filters() {
+    use files_browser_view::entry_rule_fields;
+    use files_browser::ViewBlocks;
+    let mut b=Browser::new();
+    b.refresh(b"f:alpha.txt\nf:beta.log\nd:docs\n").unwrap();
+    let target=b.selected().unwrap();
+    b.remember(); b.toggle_shortlist(); b.open_shortlist();
+    b.set_scope(Scope::Files);
+    b.sort_by_extension();
+    // Choose log by name rather than relying on source ordering.
+    let log=(0..b.extension_group(0).0).find(|&i|
+        b.extension_group(i).1.is_some_and(|g| files_browser::filename_extension(&g.first)==b"log")).unwrap();
+    assert!(b.filter_extension_group(log));
+    b.cycle_matching();
+    for k in b"al" { b.filter_key(*k); }
+    let blocks=b.entry_blocks(target).unwrap();
+    assert_eq!(blocks, ViewBlocks {scope:false, extension:true, query:false});
+    let before=b.selected();
+    let view=entry_rule_fields(&b, ListingStatus::Ready,true,b"");
+    assert_eq!(view[0].bytes(),b"BOOKMARK VIEW RULES");
+    assert_eq!(view[1].bytes(),b"alpha.txt");
+    assert_eq!(view[2].bytes(),b"SCOPE PASSES");
+    assert_eq!(view[3].bytes(),b"EXTENSION BLOCKS");
+    assert_eq!(view[4].bytes(),b"NAME RULE PASSES");
+    assert_eq!(view[5].bytes(),b"P MINIMAL REVEAL");
+    assert_eq!(b.selected(),before);
+    assert_eq!(entry_rule_fields(&b, ListingStatus::Ready,false,b"")[3].bytes(),b"EXTENSION BLOCKS");
+    assert_eq!(b.reveal_minimal(target),Ok(true));
+    assert_eq!(b.selected(),Some(target));
+    assert_eq!(b.scope(),Scope::Files);
+    assert_eq!(b.query(),b"al");
+    assert_eq!(b.matching(),files_browser::Match::Prefix);
+    assert_eq!(b.extension_filter(),None);
+    assert_eq!(b.order(),files_browser::Order::ExtensionAscending);
+    assert_eq!(b.reveal_minimal(target),Ok(false));
+    assert_eq!(b.return_previous_listing(),Ok(()));
+    assert_eq!(b.extension_filter(),Some(b"log".as_slice()));
+    assert_eq!(b.selected(),before);
+    assert_eq!(b.query(),b"al");
+    assert_eq!(b.scope(),Scope::Files);
+    assert_eq!(b.return_previous_listing(),Err(b"NO PREVIOUS VIEW".as_slice()));
+}
+
+#[test]
+fn saved_entry_rule_review_reports_all_blockers_and_rejects_stale_entry() {
+    use files_browser_view::entry_rule_fields;
+    use files_browser::ViewBlocks;
+    let mut b=Browser::new();
+    b.refresh(b"d:docs\nf:beta.log\n").unwrap();
+    let target=b.selected().unwrap();
+    b.remember(); b.toggle_shortlist(); b.open_shortlist();
+    b.set_scope(Scope::Files);
+    assert!(b.filter_extension_group(0));
+    b.filter_key(b'b');
+    assert_eq!(b.entry_blocks(target),Some(ViewBlocks {scope:true,extension:true,query:true}));
+    let rows=entry_rule_fields(&b,ListingStatus::Ready,false,b"");
+    assert_eq!(rows[2].bytes(),b"SCOPE BLOCKS");
+    assert_eq!(rows[3].bytes(),b"EXTENSION BLOCKS");
+    assert_eq!(rows[4].bytes(),b"NAME RULE BLOCKS");
+    assert_eq!(b.reveal_minimal(target),Ok(true));
+    assert_eq!(b.selected(),Some(target));
+    assert_eq!(b.query(),b"");
+    assert_eq!(b.scope(),Scope::All);
+    assert_eq!(b.extension_filter(),None);
+    b.refresh(b"f:docs\nf:beta.log\n").unwrap();
+    let before=b.selected();
+    assert_eq!(b.entry_blocks(target),None);
+    assert_eq!(b.reveal_minimal(target),Err(b"ITEM NOT PRESENT".as_slice()));
+    assert_eq!(b.selected(),before);
+    assert_eq!(entry_rule_fields(&b,ListingStatus::Ready,true,b"")[2].bytes(),b"ITEM NOT PRESENT");
+    assert_eq!(entry_rule_fields(&b,ListingStatus::Unavailable,true,b"")[2].bytes(),b"LIST UNAVAILABLE");
+    assert_eq!(entry_rule_fields(&b,ListingStatus::Ready,false,b"")[1].bytes(),b"NO SAVED ITEM");
 }

@@ -90,7 +90,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Bookmark, Shortlist, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderMatches, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
+pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderMatches, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -266,7 +266,7 @@ pub fn bookmark_fields(browser:&Browser,status:ListingStatus,preview:&[u8])->[Fi
             else if !browser.mark_present() { b"BOOKMARK NOT PRESENT" }
             else if browser.mark_visible() { b"BOOKMARK VISIBLE" }
             else { b"BOOKMARK HIDDEN" });
-        lines[4].push(b"U CLEAR R REFRESH");
+        lines[4].push(b"I RULES U CLEAR R");
     } else { lines[1].push(b"NO BOOKMARK"); }
     lines[5].push(preview);
     lines[6].push(if status==ListingStatus::Unavailable { b"R RETRY TAB BACK" }
@@ -302,10 +302,35 @@ pub fn shortlist_fields(browser: &Browser, status: ListingStatus, preview: &[u8]
         }
     }
     lines[5].push(if preview.iter().all(|b| *b == b' ') {
-        if browser.can_undo_shortlist() { b"Z UNDO P FIRST G E" } else { b"P FIRST G E TAB BACK" }
+        if browser.can_undo_shortlist() { b"I RULES Z UNDO P FIRST" } else { b"I RULES P FIRST G E" }
     } else if preview==b"SHORTLIST REMOVED" && browser.can_undo_shortlist() { b"REMOVED Z UNDO" } else { preview });
     lines[6].push(if status == ListingStatus::Unavailable { b"R RETRY TAB BACK" }
         else { b"ENTER GO F SHOW U RM" });
+    lines
+}
+
+/// The same read-only rule review for a bookmark or focused shortlist row.
+pub fn entry_rule_fields(browser: &Browser, status: ListingStatus, bookmark: bool, preview: &[u8])
+    -> [Field; FIELD_ROWS.len()] {
+    let mut lines = [Field::new(); FIELD_ROWS.len()];
+    lines[0].push(if bookmark { b"BOOKMARK VIEW RULES" } else { b"SHORTLIST VIEW RULES" });
+    let entry = if bookmark { browser.marked() } else { browser.focused_shortlist_entry() };
+    if let Some(entry) = entry {
+        lines[1].push(entry.name.as_bytes());
+        if status == ListingStatus::Ready {
+            if let Some(blocks) = browser.entry_blocks(entry) {
+                lines[2].push(if blocks.scope { b"SCOPE BLOCKS" } else { b"SCOPE PASSES" });
+                lines[3].push(if blocks.extension { b"EXTENSION BLOCKS" } else { b"EXTENSION PASSES" });
+                lines[4].push(if blocks.query { b"NAME RULE BLOCKS" } else { b"NAME RULE PASSES" });
+                lines[5].push(if blocks.any() { b"P MINIMAL REVEAL" } else { b"P SELECT VISIBLE" });
+            } else { lines[2].push(b"ITEM NOT PRESENT"); }
+        } else { lines[2].push(b"LIST UNAVAILABLE"); }
+    } else { lines[1].push(b"NO SAVED ITEM"); }
+    if !preview.iter().all(|b| *b == b' ') {
+        lines[5] = Field::new();
+        lines[5].push(preview);
+    }
+    lines[6].push(b"TAB BACK R REFRESH");
     lines
 }
 

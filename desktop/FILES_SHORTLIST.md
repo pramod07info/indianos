@@ -36,3 +36,19 @@ bookmark without changing filters, while **F** explicitly reveals a hidden
 one and uses the existing **W O R J** recovery to restore the previous listing.
 **U** clears the bookmark, **R** refreshes, and **Tab** cancels. Neither review
 nor reveal reads file content or changes permissions.
+
+## Diagnose a hidden saved entry and reveal only what is needed
+
+Press **I** from either Shortlist or Bookmark Review. The view-rule page
+shows the selected name and independently reports whether scope, extension,
+and name matching pass or block it. It uses the same predicates as the
+listing itself; it never reads file content. Enter is inert. **Tab** returns
+to the original saved-item page, **R** refreshes the real listing.
+
+**P** explicitly selects that entry and clears only the blocking criteria.
+Matching query, scope, extension, match mode, and sort remain unchanged
+when they already permit the entry. The existing **W O R J** recovery
+restores the previous view after a real filter change. Selecting an already
+visible entry leaves the recovery point untouched. Missing, retyped, or
+unavailable entries cannot be selected. The original **F** full-filter
+reveal and ordinary preview are unchanged.
