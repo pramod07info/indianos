@@ -100,3 +100,15 @@ no editor input or file command is forwarded. Recent Commands remembers
 that the route was explicitly invoked, including when the broker kept
 existing work instead of opening a fresh Notes menu. The opt-in Slint
 pilot retains its original eight-entry index.
+
+## Recover a zero-result search (native desktop)
+
+When the current query has no matches under the active scope, matching mode
+or alias restriction, the palette checks its same real command index for
+the smallest set of rule relaxations that would admit a result. It displays
+the exact changes and predicted result count. Select **Relax Filter** to
+apply only those changes (the query, current sort order and Review mode
+remain intact). No route runs until separately selected. The existing
+Undo Filter reverses this real rule change; Redo Filter restores it.
+If even unrestricted search cannot match, no recovery button appears.
+Typing a different query recomputes the suggestion immediately.

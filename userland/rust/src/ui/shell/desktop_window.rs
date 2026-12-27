@@ -496,6 +496,8 @@ const COMMAND_VIEW:&[LauncherChoice]=&[
  #[cfg(not(feature="slint-about"))]
  ((140,92,100,24),LauncherAction::RecentOpen,b"RECENT",b""),
  #[cfg(not(feature="slint-about"))]
+ ((32,145,316,28),LauncherAction::CommandRefine(CommandRefine::Relax),b"",b""),
+ #[cfg(not(feature="slint-about"))]
  ((232,68,116,24),LauncherAction::CommandReviewToggle,b"REVIEW",b""),
 ];
 #[cfg(not(feature="slint-about"))]
@@ -993,6 +995,8 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    (Some(search),LauncherAction::Notes)=>search.shows_notes(),
    (_,LauncherAction::CommandSlot(slot))=>self.command_palette().and_then(|p|p.item(slot)).is_some(),
+   #[cfg(not(feature="slint-about"))]
+   (_,LauncherAction::CommandRefine(CommandRefine::Relax))=>self.command_palette().is_some_and(|p|p.relaxation().is_some()),
    #[cfg(not(feature="slint-about"))]
    (_,LauncherAction::RecentSlot(slot))=>self.recent_commands.get(slot).is_some_and(Option::is_some),
    (_,OrganizerAction(Organize::Return)) if self.organizer.page==Some(OrganizerPage::Home)=>self.organizer.from_settings,
@@ -1949,7 +1953,10 @@ impl Manager{
       r.text(42,h-249,if query.is_empty(){b"TYPE COMMAND OR KEYWORD"}else{query},ink);
       if palette.count()==0{
        r.text(42,h-212,b"NO COMMAND MATCH",ink);
-       if palette.refined(){r.text(42,h-193,b"CHECK QUERY OR FILTERS",ink);}
+       if let Some(plan)=palette.relaxation(){
+        r.text(42,h-193,&plan.count_label(),ink);
+        r.text(42,h-174,plan.label(),ink);
+       }else if palette.refined(){r.text(42,h-193,b"EDIT QUERY OR FILTERS",ink);}
       }
       if palette.full(){r.text(240,h-249,b"MAX 16",ink);}
      }

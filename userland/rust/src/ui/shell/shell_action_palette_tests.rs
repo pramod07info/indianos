@@ -664,3 +664,52 @@ fn notes_review_effect_and_busy_editor_hint_fit_compact_and_wide(){
   assert_eq!(m.acknowledgement_mode(),2);assert_eq!(m.front(),1);
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn zero_result_recovery_is_visible_and_applies_only_by_explicit_keyboard_or_pointer(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+   let mut wire=manager().wire();
+   wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+   wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+   let mut m=Manager::new(&wire).unwrap();m.access=access;
+   app_search(&mut m);click(&mut m,260,height-240);
+   click(&mut m,90,height-423);click(&mut m,90,height-423); // Views only.
+   click(&mut m,90,height-403);click(&mut m,250,height-403); // A-Z, aliases off.
+   type_bytes(&mut m,b"help");
+   let px=width-30;m.control(&[b'M',px as u8,(px>>8) as u8,100,0,0]).unwrap();
+   let before=m.frame.windows;
+   for (offset,label,count) in [(193,b"RECOVER 01 RESULTS".as_slice(),300usize),
+                                (174,b"ENABLE ALIASES",300),(140,b"RELAX FILTER",216)]{
+    let top=i32::from(height)-offset;let x=42usize;
+    for y in top..top+14{
+     let mut actual=vec![0;usize::from(width)];m.render_row(y as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     let mut expected=vec![0;usize::from(width)];SceneRow{y,pixels:&mut expected}.text(x as i32,top,label,ink);
+     assert!(actual[x..x+count].iter().zip(expected[x..x+count].iter()).all(|(&a,&e)|(a==ink)==(e==ink)),
+      "search recovery label {label:?} at {width}x{height}, row {y}, access {access}");
+    }
+   }
+   // No selected result or recovery action, so Enter is inert.
+   m.control(b"K\n").unwrap();assert_eq!(m.command_palette().unwrap().count(),0);
+   if width==640{
+    for _ in 0..m.launcher_choices().len(){
+     m.control(b"K\t").unwrap();
+     if m.launcher_focus.is_some_and(|slot|matches!(m.launcher_choices()[slot].1,LauncherAction::CommandRefine(CommandRefine::Relax))){break;}
+    }
+    assert!(m.launcher_focus.is_some_and(|slot|matches!(m.launcher_choices()[slot].1,LauncherAction::CommandRefine(CommandRefine::Relax))));
+    m.control(b"K\n").unwrap();
+   }else{click(&mut m,100,height-133);}
+   let p=m.command_palette().unwrap();
+   assert_eq!(p.single().unwrap().target,CommandTarget::Shortcuts);
+   assert_eq!(p.query(),b"HELP");assert_eq!(p.label(CommandRefine::Sort),b"ORDER A TO Z");
+   assert_eq!(p.label(CommandRefine::Scope),b"SCOPE VIEWS");assert!(p.relaxation().is_none());
+   assert_eq!(m.launcher_mode(),2);assert_eq!(m.frame.windows,before);assert_eq!(m.front(),1);
+   click(&mut m,250,height-343);assert_eq!(m.command_palette().unwrap().count(),0);
+   assert!(m.command_palette().unwrap().relaxation().is_some());
+   type_bytes(&mut m,b"x");assert!(m.command_palette().unwrap().relaxation().is_none());
+   click(&mut m,100,height-133); // Empty area cannot launch a stale suggestion.
+   assert_eq!(m.launcher_mode(),2);assert_eq!(m.front(),1);
+  }
+ }
+}

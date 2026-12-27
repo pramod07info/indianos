@@ -239,6 +239,10 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 42, height - 249, 300
     elif field == "palette-review-effect":
         x, y, count = 42, height - 218, 300
+    elif field == "palette-recovery-count":
+        x, y, count = 42, height - 193, 300
+    elif field == "palette-recovery-label":
+        x, y, count = 42, height - 174, 300
     elif field == "status-tray-title":
         x, y, count = width - 418, 73, 300
     elif field == "status-tray-detail":
@@ -294,7 +298,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "settings-title",
             "organizer-title", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
-            "palette-count", "palette-recent-detail", "palette-review-effect", "status-tray-title", "status-tray-detail", "organizer-review-live",
+            "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "organizer-review-live",
             "dock-pins-title", "dock-pins-redo", "recipe-slot-a", "recipe-slot-b",
             "organizer-review-saved", "organizer-review-apply"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
@@ -3116,7 +3120,21 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(undone, "search-files", "SHORTCUTS", (0, -85))
     verify_text_pixels(undone, "palette-refine-right", "REDO FILTER", (0, 78))
     acknowledged_key(session, "ret", selected)  # Focused Redo Filter, not the result.
-    verify_text_pixels(shot("rules-redo"), "search-files", "NO COMMAND MATCH", (0, -80))
+    redo = shot("rules-redo")
+    verify_text_pixels(redo, "search-files", "NO COMMAND MATCH", (0, -80))
+    verify_text_pixels(redo, "palette-recovery-count", "RECOVER 01 RESULTS")
+    verify_text_pixels(redo, "palette-recovery-label", "ENABLE ALIASES")
+    click(center, (100, height - 133))  # Relax only the required alias restriction.
+    recovered = shot("rules-minimal-relax")
+    verify_text_pixels(recovered, "search-query", "HELP", (0, -81))
+    verify_text_pixels(recovered, "search-files", "SHORTCUTS", (0, -85))
+    verify_text_pixels(recovered, "palette-refine-left", "SCOPE VIEWS")
+    verify_text_pixels(recovered, "palette-refine-right", "ALIASES ON", (0, 20))
+    verify_text_pixels(recovered, "desktop-active-app", "FILES ACTIVE")
+    click(center, (250, height - 343))  # Undo this relaxation only.
+    undo_relax = shot("rules-minimal-relax-undo")
+    verify_text_pixels(undo_relax, "search-files", "NO COMMAND MATCH", (0, -80))
+    verify_text_pixels(undo_relax, "palette-recovery-label", "ENABLE ALIASES")
     click(center, (250, height - 383))  # Reset refinements without erasing query.
     verify_text_pixels(shot("refinements-reset"), "search-files", "SHORTCUTS", (0, -85))
     click(center, (250, height - 273))  # Clear query, then undo.
