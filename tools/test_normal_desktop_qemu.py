@@ -361,6 +361,30 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                 raise AssertionError(f"{field} has a stray pixel on the Crystal Light canvas")
 
 
+def verify_dock_pin_label(frame: tuple[int, int, bytes], right: bool, label: str) -> None:
+    """Check every glyph and trailing cell within the real 139px pin lane.
+
+    Native pins have four pixels of padding on each side. A label whose
+    normal 12px pitch exceeds the 131px usable width uses 11px condensed
+    pitch, with the same 10px-wide glyph and 14px height. Do not accept
+    truncated labels or merely a changed frame.
+    """
+    width, height, _ = frame
+    x, y = width - 326 + (158 if right else 13), height - 194
+    usable = 139 - 8
+    if not label or any(char not in GLYPHS for char in label):
+        raise AssertionError("unsupported dock pin glyph expectation")
+    pitch = 12 if len(label) * 12 <= usable else 11
+    if (len(label) - 1) * pitch + 10 > usable:
+        raise AssertionError("dock pin label does not fit its hit target")
+    for dy in range(14):
+        for dx in range(132):  # Preserve all original checked trailing pixels.
+            index, local = divmod(dx, pitch)
+            lit = index < len(label) and local < 10 and GLYPHS[label[index]][dy // 2] & (1 << (4 - local // 2))
+            if (color_at(frame, x + dx, y + dy) == bytes((38, 53, 80))) != bool(lit):
+                raise AssertionError(f"dock pin text does not display {label!r}")
+
+
 def type_named_command(session: QemuSession, command: str) -> None:
     # Every HMP token comes from this fixed map; reject the entire string
     # before injecting anything. '=' is needed by the bounded put command.
@@ -4444,15 +4468,6 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
         move_pointer(session, pointer, center)
         pointer = center
 
-    def pin_label(frame: tuple[int, int, bytes], right: bool, label: str) -> None:
-        x, y = panel_x + (158 if right else 13), height - 194
-        for dy in range(14):
-            for dx in range(132):
-                index, local = divmod(dx, 12)
-                lit = index < len(label) and local < 10 and GLYPHS[label[index]][dy // 2] & (1 << (4 - local // 2))
-                if (color_at(frame, x + dx, y + dy) == bytes((38, 53, 80))) != bool(lit):
-                    raise AssertionError(f"dock pin text does not display {label!r}")
-
     def open_pins() -> None:
         click(more)
         click((panel_x + 265, height - 230))
@@ -4462,8 +4477,8 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     pins = shot("pins")
     verify_text_pixels(pins, "dock-pins-title", "DOCK PINS")
     verify_text_pixels(pins, "dock-pins-redo", "REDO")
-    pin_label(pins, False, "FILES")
-    pin_label(pins, True, "TERMINAL")
+    verify_dock_pin_label(pins, False, "FILES")
+    verify_dock_pin_label(pins, True, "TERMINAL")
     click((panel_x + 65, height - 152))  # Edit Left
     for _ in range(2):
         click((panel_x + 100, height - 153))
@@ -4471,38 +4486,38 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     verify_text_pixels(shot("pins-preview"), "settings-title", "PREVIEW APP SEARCH", (width - 353, 66))
     click((panel_x + 100, height - 71))  # Cancel the uncommitted draft.
     park()
-    pin_label(shot("pins-preview-canceled"), False, "FILES")
+    verify_dock_pin_label(shot("pins-preview-canceled"), False, "FILES")
     click((panel_x + 65, height - 152))
     click((panel_x + 100, height - 153))
     click(center)  # Click-away also discards the candidate.
     open_pins()
-    pin_label(shot("pins-preview-closed"), False, "FILES")
+    verify_dock_pin_label(shot("pins-preview-closed"), False, "FILES")
     click((panel_x + 65, height - 152))  # Edit Left
     for _ in range(2):
         click((panel_x + 100, height - 153))  # Next destination, to App Search
     click((panel_x + 100, height - 100))  # Done
     park()
     edited = shot("pins-edited")
-    pin_label(edited, False, "APP SEARCH")
-    pin_label(edited, True, "TERMINAL")
+    verify_dock_pin_label(edited, False, "APP SEARCH")
+    verify_dock_pin_label(edited, True, "TERMINAL")
     click((panel_x + 65, height - 85))  # Undo the entire applied edit.
     park()
     undo_edit = shot("pins-undo-edit")
-    pin_label(undo_edit, False, "FILES")
+    verify_dock_pin_label(undo_edit, False, "FILES")
     verify_text_pixels(undo_edit, "dock-pins-redo", "REDO")
     click((panel_x + 260, height - 233))  # Redo, without relaunching either pin.
     park()
-    pin_label(shot("pins-redo-edit"), False, "APP SEARCH")
+    verify_dock_pin_label(shot("pins-redo-edit"), False, "APP SEARCH")
     click((panel_x + 65, height - 185))
     verify_text_pixels(shot("pins-search"), "search-title", "APP SEARCH")
     click(center)  # Close Search without changing application focus.
     open_pins()
-    pin_label(shot("pins-reopened"), False, "APP SEARCH")
+    verify_dock_pin_label(shot("pins-reopened"), False, "APP SEARCH")
     click((panel_x + 210, height - 115))  # Start preset
     park()
     preset = shot("pins-start-preset")
-    pin_label(preset, False, "GUIDED HELP")
-    pin_label(preset, True, "SETTINGS")
+    verify_dock_pin_label(preset, False, "GUIDED HELP")
+    verify_dock_pin_label(preset, True, "SETTINGS")
     click((panel_x + 65, height - 185))
     verify_text_pixels(shot("pins-help"), "settings-title", "SHORTCUTS")
     acknowledged_key(session, "a", "desktop Settings closed")
@@ -4510,8 +4525,8 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     click((panel_x + 65, height - 85))  # Undo preset restores both prior pins.
     park()
     restored = shot("pins-undo")
-    pin_label(restored, False, "APP SEARCH")
-    pin_label(restored, True, "TERMINAL")
+    verify_dock_pin_label(restored, False, "APP SEARCH")
+    verify_dock_pin_label(restored, True, "TERMINAL")
     click(more)
     park()
 

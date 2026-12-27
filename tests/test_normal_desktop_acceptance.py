@@ -872,6 +872,33 @@ class NormalDesktopControls(unittest.TestCase):
                                 pixels[offset:offset + 3] = ink
         return width, height, bytes(pixels)
 
+    def test_dock_pin_oracle_validates_full_condensed_and_normal_glyphs(self):
+        # Independent expected glyph placement: 11px condensed for GUIDED HELP,
+        # 12px normal for SETTINGS. A one-pixel defect must still be rejected.
+        for width, height in ((640, 480), (1280, 800)):
+            for right, label, pitch in ((False, "GUIDED HELP", 11), (True, "SETTINGS", 12)):
+                background = bytes((212, 218, 249))
+                ink = bytes((38, 53, 80))
+                x, y = width - 326 + (158 if right else 13), height - 194
+                def fixture(step):
+                    pixels = bytearray(background * (width * height))
+                    for index, char in enumerate(label):
+                        for dy in range(14):
+                            for dx in range(10):
+                                if harness.GLYPHS[char][dy // 2] & (1 << (4 - dx // 2)):
+                                    at = ((y + dy) * width + x + index * step + dx) * 3
+                                    pixels[at:at + 3] = ink
+                    return pixels
+                pixels = fixture(pitch)
+                harness.verify_dock_pin_label((width, height, bytes(pixels)), right, label)
+                with self.assertRaises(AssertionError):
+                    harness.verify_dock_pin_label((width, height, bytes(fixture(23 - pitch))), right, label)
+                # Unexpected ink in a trailing cell is still invalid.
+                at = (y * width + x + 130) * 3
+                pixels[at:at + 3] = ink
+                with self.assertRaises(AssertionError):
+                    harness.verify_dock_pin_label((width, height, bytes(pixels)), right, label)
+
     def test_crystal_light_files_rejects_white_ink_and_stray_chrome(self):
         for field in ("files-directory", "files-note", "files-lock"):
             image = self.graphical_field("A", field)
