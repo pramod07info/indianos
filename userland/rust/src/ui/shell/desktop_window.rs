@@ -1228,6 +1228,28 @@ impl Manager{
      self.settings=Some(SettingsPage::Guide(help::Page::Course));
      self.launcher_focus=Some(1).filter(|_|self.help_course.enabled(help::Action::Next));
     },
+    #[cfg(not(feature="slint-about"))]
+    help::Action::IndexOpen=>{
+     let (second,slot)=help::index_slot(self.help_course.lesson());
+     self.settings=Some(SettingsPage::Guide(help::Page::CourseIndex(second)));
+     self.launcher_focus=Some(slot);
+    },
+    #[cfg(not(feature="slint-about"))]
+    help::Action::IndexPage(second)=>{
+     self.settings=Some(SettingsPage::Guide(help::Page::CourseIndex(second)));
+     self.launcher_focus=Some(0);
+    },
+    #[cfg(not(feature="slint-about"))]
+    help::Action::Lesson(slot)=>{
+     self.help_course.apply(help::Action::Lesson(slot));
+     self.settings=Some(SettingsPage::Guide(help::Page::Course));
+     self.launcher_focus=Some(help::INDEX_OPEN_SLOT);
+    },
+    #[cfg(not(feature="slint-about"))]
+    help::Action::IndexBack=>{
+     self.settings=Some(SettingsPage::Guide(help::Page::Course));
+     self.launcher_focus=Some(help::INDEX_OPEN_SLOT);
+    },
     help::Action::CourseBack=>{
      self.settings=Some(SettingsPage::Guide(help::Page::Start));
      self.launcher_focus=Some(5);
@@ -2155,17 +2177,26 @@ impl Manager{
     let label_ink=if foreground_button{white}else{ink};
     // Dedicated swatches, Studio samples, and command categories reserve their own glyph areas.
     let large=self.access_tools.large_labels()&&self.studio.is_none()&&indexed.is_none()&&!matches!(action,Theme(_)|LauncherAction::CommandRefine(_));
+    #[cfg(not(feature="slint-about"))]
+    let lesson=if let LauncherAction::Help(help::Action::Lesson(slot))=action{Some(slot)}else{None};
     if large{
+     #[cfg(not(feature="slint-about"))]
+     desktop_accessibility_extra::label(&mut r,left+10,h-bottom+(rows-21)/2,if lesson.is_some(){252}else{width-20},label,label_ink);
+     #[cfg(feature="slint-about")]
      desktop_accessibility_extra::label(&mut r,left+10,h-bottom+(rows-21)/2,width-20,label,label_ink);
     }else{
      r.text(left+10,h-bottom+if rows>=30{9}else{if rows<=18{1}else if rows==22{4}else{5}},label,label_ink);
+    }
+    #[cfg(not(feature="slint-about"))]
+    if let Some(slot)=lesson{
+     r.text(300,h-bottom+5,self.help_course.read_label(slot),label_ink);
     }
     // About footers and the refine grid already reserve their label bands.
     #[cfg(not(feature="slint-about"))]
     let reserved=(matches!(action,Settings(SettingsPage::Home|SettingsPage::About))&&matches!(self.settings,Some(SettingsPage::About|SettingsPage::AboutScope|SettingsPage::AboutSupport)))
         ||matches!(action,LauncherAction::CommandRefine(_));
     #[cfg(not(feature="slint-about"))]
-    if enabled&&!large&&!reserved&&rows>=22{
+    if enabled&&!large&&!reserved&&lesson.is_none()&&rows>=22{
      let right=left+width-if indexed.is_some(){68}else{8};
      if let (Some(ix),Some(icon))=(icons::trailing(left+10,label.len(),right),
           icons::choice(action,indexed.map(|command|command.target))){
@@ -2186,7 +2217,11 @@ impl Manager{
     if self.launcher_focus==Some(slot){
      // Paired light and dark bands keep focus visible on both light and dark choices.
      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
-     if matches!(action,LauncherAction::CommandRefine(_)){
+     #[cfg(not(feature="slint-about"))]
+     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack));
+     #[cfg(feature="slint-about")]
+     let lesson_row=false;
+     if matches!(action,LauncherAction::CommandRefine(_))||lesson_row&&!self.access_tools.outline_focus(){
       r.fill(left,h-bottom+rows-2,width,2,cue);
      }else if self.access_tools.outline_focus(){
       let top=h-bottom;
@@ -2207,6 +2242,10 @@ impl Manager{
    }
    let hint:&[u8]=match mode{1=>b"J SESSION  TAB  ENTER",2=>b"TYPE TAB ENTER BACKSPACE",4=>b"TAB  ENTER  A TO CLOSE",_=>b"TAB ARROWS  ENTER SELECT"};
    let access_page=self.appearance_entry_theme.is_none()&&self.settings==Some(SettingsPage::Accessibility);
+   #[cfg(not(feature="slint-about"))]
+   let tour_index=matches!(self.settings,Some(SettingsPage::Guide(help::Page::CourseIndex(_))));
+   #[cfg(feature="slint-about")]
+   let tour_index=false;
    if self.session.is_some(){r.text(42,h-65,b"A CLOSE  BS BACK",ink);}
    else if mode==1{
     let (x,y,w,rows)=SESSION_ENTRY;
@@ -2219,7 +2258,7 @@ impl Manager{
     else{r.text(42,h-62,&palette.page_status(),ink);}
     #[cfg(feature="slint-about")]
     r.text(42,h-62,&palette.page_status(),ink);
-   }else if !access_page&&self.appearance_entry_theme.is_none()
+   }else if !access_page&&!tour_index&&self.appearance_entry_theme.is_none()
       &&!self.app_search.as_ref().is_some_and(|s|{
        #[cfg(not(feature="slint-about"))]
        {s.shows_notes()&&s.app_count()==3}

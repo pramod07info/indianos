@@ -10,10 +10,17 @@ pub(super) const MOVE:u8=32;
 pub(super) const COMPLETE:u8=TAB|UP|DOWN|ENTER|CLICK|MOVE;
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Page{Start,Practice(u8),Status,Access,Course}
+pub(super) enum Page{Start,Practice(u8),Status,Access,Course,
+ #[cfg(not(feature="slint-about"))] CourseIndex(bool),
+}
 
 #[derive(Clone,Copy)]
-pub(super) enum Action{Open(Page),Home,Apps,Search,Target,Restart,Course,CourseBack,Previous,Next,Read,SkipUnread,Reset,Expand,Demo}
+pub(super) enum Action{Open(Page),Home,Apps,Search,Target,Restart,Course,CourseBack,Previous,Next,Read,SkipUnread,Reset,Expand,Demo,
+ #[cfg(not(feature="slint-about"))] IndexOpen,
+ #[cfg(not(feature="slint-about"))] IndexPage(bool),
+ #[cfg(not(feature="slint-about"))] IndexBack,
+ #[cfg(not(feature="slint-about"))] Lesson(u8),
+}
 
 use self::Action::{Open,Home,Apps,Search,Target,Restart};
 use self::LauncherAction::{Help,Focus,Settings,SettingsBack};
@@ -51,13 +58,16 @@ const ACCESS:[LauncherChoice;2]=[
 ];
 pub(super) fn choices(page:Page)->&'static [LauncherChoice]{match page{
  Page::Start=>&START,Page::Practice(_)=>&PRACTICE,Page::Status=>&STATUS,Page::Access=>&ACCESS,Page::Course=>&COURSE,
+ #[cfg(not(feature="slint-about"))] Page::CourseIndex(second)=>if second{&INDEX_SECOND}else{&INDEX_FIRST},
 }}
 pub(super) fn heading(page:Page)->&'static [u8]{match page{
  Page::Start=>b"GETTING STARTED",Page::Practice(_)=>b"INPUT PRACTICE",
  Page::Status=>b"DESKTOP STATUS",Page::Access=>b"ACCESSIBILITY STATUS",Page::Course=>b"DESKTOP TOUR",
+ #[cfg(not(feature="slint-about"))] Page::CourseIndex(_)=>b"TOUR LESSON INDEX",
 }}
 pub(super) fn topic_index(page:Page)->usize{match page{
  Page::Start=>0,Page::Practice(_)=>1,Page::Status=>2,Page::Access=>3,Page::Course=>0,
+ #[cfg(not(feature="slint-about"))] Page::CourseIndex(_)=>0,
 }}
 pub(super) fn keyboard_bit(key:u8)->u8{match key{
  b'\t'=>TAB,0x10=>UP,0x0e=>DOWN,_=>0,
@@ -148,6 +158,7 @@ mod tests{
 pub(super) fn draw(scene:&mut super::SceneRow<'_>,h:i32,manager:&super::Manager,page:Page,ink:u32){
  match page{
   Page::Course=>manager.help_course.draw(scene,h,ink),
+  #[cfg(not(feature="slint-about"))] Page::CourseIndex(second)=>manager.help_course.draw_index(scene,h,ink,second),
   Page::Start=>scene.text(42,h-248,b"A APPS  G SET  S SEARCH",ink),
   Page::Practice(pass)=>{
    scene.text(42,h-245,practice_line(pass,0),ink);
@@ -187,7 +198,15 @@ pub(super) fn draw(scene:&mut super::SceneRow<'_>,h:i32,manager:&super::Manager,
 const fn pair(x:i32,bottom:i32,width:i32,action:Action,label:&'static [u8])->LauncherChoice {
  ((x,bottom,width,27),Help(action),label,b"")
 }
-const COURSE:[LauncherChoice;8]=[
+#[cfg(feature="slint-about")]
+const COURSE:[LauncherChoice;8]=course_rows();
+#[cfg(not(feature="slint-about"))]
+const COURSE:[LauncherChoice;9]={
+ let rows=course_rows();
+ [rows[0],rows[1],rows[2],rows[3],rows[4],rows[5],rows[6],rows[7],
+  pair(194,70,154,Action::IndexOpen,b"LESSON LIST")]
+};
+const fn course_rows()->[LauncherChoice;8]{[
  pair(32,192,154,Action::Previous,b"PREVIOUS"),
  pair(194,192,154,Action::Next,b"NEXT"),
  pair(32,161,154,Action::Read,b"TOGGLE READ"),
@@ -196,7 +215,7 @@ const COURSE:[LauncherChoice;8]=[
  pair(194,130,154,Action::Demo,b"TRY IT"),
  pair(32,99,154,Action::CourseBack,b"BACK"),
  pair(194,99,154,Action::Reset,b"RESET TOUR"),
-];
+]}
 const LESSONS:&[(&[u8],&[u8],&[u8])]=&[
  (b"APPLICATION LAUNCHER",b"A OPENS OR CLOSES APPS",b"TAB MOVES TO A CHOICE"),
  (b"APP SEARCH",b"S OPENS SEARCH FROM APPS",b"TYPE FILE OR TERMINAL"),
@@ -211,6 +230,28 @@ const LESSONS:&[(&[u8],&[u8],&[u8])]=&[
  #[cfg(not(feature="slint-about"))]
  (b"SESSION AND POWER",b"J OPENS SESSION FROM APPS",b"POWER NEEDS CONFIRMATION"),
 ];
+// The index reuses the authoritative lesson titles and read mask. It changes
+// only the lesson cursor on explicit selection, never opens a demo or marks read.
+#[cfg(not(feature="slint-about"))]
+const fn lesson_row(slot:u8,top:i32)->LauncherChoice{
+ row(top,Help(Action::Lesson(slot)),LESSONS[slot as usize].0)
+}
+#[cfg(not(feature="slint-about"))]
+const INDEX_FIRST:[LauncherChoice;7]=[
+ lesson_row(0,250),lesson_row(1,218),lesson_row(2,186),lesson_row(3,154),lesson_row(4,122),
+ pair(32,90,154,Action::IndexPage(true),b"NEXT PAGE"),
+ pair(194,90,154,Action::IndexBack,b"BACK TOUR"),
+];
+#[cfg(not(feature="slint-about"))]
+const INDEX_SECOND:[LauncherChoice;6]=[
+ lesson_row(5,250),lesson_row(6,218),lesson_row(7,186),lesson_row(8,154),
+ pair(32,90,154,Action::IndexPage(false),b"PREV PAGE"),
+ pair(194,90,154,Action::IndexBack,b"BACK TOUR"),
+];
+#[cfg(not(feature="slint-about"))]
+pub(super) const INDEX_OPEN_SLOT:usize=8;
+#[cfg(not(feature="slint-about"))]
+pub(super) fn index_slot(lesson:u8)->(bool,usize){(lesson>=5,usize::from(if lesson>=5{lesson-5}else{lesson}))}
 #[cfg(feature="slint-about")]
 type ReadMask=u8;
 #[cfg(not(feature="slint-about"))]
@@ -221,6 +262,15 @@ pub(super) struct Course{lesson:u8,read:ReadMask,expanded:bool}
 impl Course{
  pub(super) const fn new()->Self{Self{lesson:0,read:0,expanded:false}}
  pub(super) fn lesson(self)->u8{self.lesson}
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn read_label(self,lesson:u8)->&'static [u8]{
+  if self.read&(1<<lesson)!=0{b"READ"}else{b"NEW"}
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn draw_index(self,scene:&mut super::SceneRow<'_>,h:i32,ink:u32,second:bool){
+  let status=[if second{b'2'}else{b'1'},b'/',b'2',b' ',b' ',b'0'+self.read.count_ones() as u8,b' ',b'R',b'E',b'A',b'D'];
+  scene.text(42,h-60,&status,ink);
+ }
  pub(super) fn enabled(self,action:Action)->bool{
   match action{
    Action::Previous=>self.lesson>0,
@@ -244,6 +294,7 @@ impl Course{
    },
    Action::Reset=>*self=Self::new(),
    Action::Expand=>self.expanded=!self.expanded,
+   #[cfg(not(feature="slint-about"))] Action::Lesson(slot) if usize::from(slot)<LESSONS.len()=>self.lesson=slot,
    _=>{},
   }
  }
@@ -287,6 +338,110 @@ mod course_tests{
   c.apply(Action::Previous);
   c.apply(Action::SkipUnread);
   assert_eq!(usize::from(c.lesson())+1,LESSONS.len());
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn lesson_index_navigation_preserves_read_marks_and_never_dispatches_demos(){
+  let mut m=super::tests::manager();
+  m.frame.front=2;
+  m.open_settings();
+  m.settings=Some(SettingsPage::Guide(Page::Course));
+  m.help_course.apply(Action::Read);
+  m.help_course.apply(Action::Next);
+  m.help_course.apply(Action::Expand);
+  let before=m.frame.windows;
+  m.activate_launcher_choice(INDEX_OPEN_SLOT);
+  assert!(m.settings==Some(SettingsPage::Guide(Page::CourseIndex(false))));
+  assert_eq!(m.launcher_focus,Some(1));
+  for _ in 0..4{m.control(b"K\t").unwrap();}
+  assert_eq!(m.launcher_focus,Some(5));
+  m.control(b"K\n").unwrap();
+  assert!(m.settings==Some(SettingsPage::Guide(Page::CourseIndex(true))));
+  assert_eq!(m.launcher_focus,Some(0));
+  m.activate_launcher_choice(5); // Back, not a lesson.
+  assert_eq!(m.help_course.lesson(),1);
+  assert!(m.help_course.expanded);
+  assert_eq!(m.help_course.read,1);
+  assert_eq!(m.launcher_focus,Some(INDEX_OPEN_SLOT));
+  m.control(b"K\n").unwrap();
+  m.activate_launcher_choice(5);
+  m.activate_launcher_choice(2); // Direct Notes lesson; no launch.
+  assert!(m.settings==Some(SettingsPage::Guide(Page::Course)));
+  assert_eq!(m.help_course.lesson(),7);
+  assert_eq!(m.help_course.read,1);
+  assert!(m.help_course.expanded);
+  assert_eq!(m.launcher_focus,Some(INDEX_OPEN_SLOT));
+  assert_eq!(m.frame.windows,before);
+  assert_eq!(m.front(),2);
+  assert!(!m.open_notes);
+  assert!(m.session.is_none());
+  m.control(b"K\n").unwrap(); // Index resumes on the current lesson.
+  assert!(m.settings==Some(SettingsPage::Guide(Page::CourseIndex(true))));
+  assert_eq!(m.launcher_focus,Some(2));
+  m.control(b"K\t").unwrap();
+  m.control(b"K\n").unwrap(); // Select power lesson, do not arm anything.
+  assert_eq!(m.help_course.lesson(),8);
+  assert!(m.session.is_none());
+  assert_eq!(m.help_course.read_label(0),b"READ");
+  assert_eq!(m.help_course.read_label(8),b"NEW");
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn index_rows_share_exact_titles_and_reserve_read_status_geometry(){
+  let pages=[&INDEX_FIRST[..],&INDEX_SECOND[..]];
+  let mut seen=0;
+  for entries in pages{
+   for &((x,top,w,h),action,label,_) in entries{
+    assert!(x>=32&&x+w<=348&&top<=250&&top-h>=42);
+    if let Help(Action::Lesson(slot))=action{
+     assert_eq!(label,LESSONS[slot as usize].0);
+     assert_eq!(x,32);
+     assert_eq!(w,316);
+     assert_eq!(h,28);
+     assert!(label.len()*12<=252);
+     assert_eq!(seen&(1<<slot),0);
+     seen|=1<<slot;
+    }else{assert!(label.len()*12<=(w-20) as usize);}
+   }
+   for (i,&((ax,ay,aw,ah),_,_,_)) in entries.iter().enumerate(){
+    for &((bx,by,bw,bh),_,_,_) in &entries[i+1..]{
+     assert!(ax+aw<=bx||bx+bw<=ax||ay-ah>=by||by-bh>=ay);
+    }
+   }
+  }
+  assert_eq!(seen,ALL);
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn lesson_index_renders_complete_titles_and_distinct_read_states(){
+  use super::super::{font,HIGH_CONTRAST,STRONG_FOCUS};
+  for (w,h,masks,contrast) in [(640,480,[0xff0000,0xff00,0xff],false),
+                                  (1280,800,[0xff,0xff00,0xff0000],true)]{
+   let mut m=super::tests::manager();
+   m.frame.width=w;m.frame.height=h;
+   m.frame.windows[1].x=290;m.frame.windows[1].y=170;
+   m.frame.pointer_x=w-30;m.frame.pointer_y=h/2;
+   m.open_settings();
+   m.access=if contrast{HIGH_CONTRAST|STRONG_FOCUS}else{0};
+   let color=|r:u32,g:u32,b:u32|(masks[0]/255)*r|(masks[1]/255)*g|(masks[2]/255)*b;
+   let ink=if contrast{color(255,255,255)}else{color(38,53,80)};
+   m.help_course.apply(Action::Read);
+   for (second,entries) in [(false,&INDEX_FIRST[..]),(true,&INDEX_SECOND[..])]{
+    m.settings=Some(SettingsPage::Guide(Page::CourseIndex(second)));
+    m.launcher_focus=Some(0);
+    for &((_,top,_,_),action,label,_) in entries{
+     let Help(Action::Lesson(slot))=action else{continue};
+     for y in 0..14{
+      let mut pixels=vec![0;usize::from(w)];
+      m.render_row(h-top as u16+5+y as u16,&mut pixels,masks,|_,_,_|Some(())).unwrap();
+      for (x,width,text) in [(42,252,label),(300,48,m.help_course.read_label(slot))]{
+       for i in 0..width{
+        let col=i/12;let bit=i%12;
+        let expected=col<text.len()&&bit<10&&font::glyph(text[col])[y/2]&(1<<(4-bit/2))!=0;
+        assert_eq!(pixels[x+i]==ink,expected,"{w} page {second} slot {slot} row {y} pixel {}",x+i);
+       }
+      }
+     }
+    }
+   }
+  }
  }
  #[cfg(not(feature="slint-about"))]
  #[test]fn new_tour_demos_reuse_safe_routes_and_never_submit_power_or_notes(){

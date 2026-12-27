@@ -212,10 +212,25 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
     elif field.startswith("help-shortcuts-key-"):
         x, count = {"tab": (38, 96), "enter": (143, 96), "exit": (247, 84)}[field.rsplit("-", 1)[1]]
         y = height - 249
+    elif field.startswith("help-tour-index-"):
+        suffix = field.removeprefix("help-tour-index-")
+        if suffix == "page":
+            x, y, count = 42, height - 60, 144
+        elif suffix == "entry":
+            x, y, count = 204, height - 65, 132
+        else:
+            kind, row = suffix.rsplit("-", 1)
+            row = int(row)
+            if kind not in ("lesson", "status") or not 0 <= row < 5:
+                raise AssertionError("invalid lesson index field")
+            x, count = (42, 252) if kind == "lesson" else (300, 48)
+            y = height - 250 + row * 32 + 5
     elif field.startswith("help-tour-"):
         offset = {"help-tour-title": 250, "help-tour-detail": 212,
                   "help-tour-progress": 64}[field]
-        x, y, count = 42, height - offset, 300
+        # Progress now has its own lane; the adjacent new list entry is
+        # separately verified, including its complete label.
+        x, y, count = 42, height - offset, 144 if field == "help-tour-progress" else 300
     elif field.startswith("help-"):
         offset, count = {"help-feedback": (245, 300), "help-front": (205, 264),
                          "help-terminal": (185, 264), "help-window-layout": (165, 264),
@@ -4046,6 +4061,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(tour, "settings-title", "DESKTOP TOUR")
     verify_text_pixels(tour, "help-tour-title", "APPLICATION LAUNCHER")
     verify_text_pixels(tour, "help-tour-progress", "1/9  0 READ")
+    verify_text_pixels(tour, "help-tour-index-entry", "LESSON LIST")
     click((110, height - 150))  # Mark the lesson read.
     click((269, height - 150))  # Advance to next unread lesson.
     click((105, height - 115))  # Open details.
@@ -4059,6 +4075,50 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     move_pointer(session, pointer, center)
     pointer = center
     verify_text_pixels(shot("tour-resumed"), "help-tour-title", "APP SEARCH")
+    # Open the full lesson index, check each title and read state, then
+    # traverse to the next page via physical keyboard and return by pointer.
+    click((260, height - 58))
+    move_pointer(session, pointer, (width - 30, height // 2))
+    pointer = (width - 30, height // 2)
+    index = shot("tour-index-first")
+    verify_text_pixels(index, "settings-title", "TOUR LESSON INDEX")
+    verify_text_pixels(index, "help-tour-index-page", "1/2  1 READ")
+    for row, label in enumerate(("APPLICATION LAUNCHER", "APP SEARCH", "COMMAND PALETTE",
+                                 "APPEARANCE", "DISPLAY AND WINDOWS")):
+        verify_text_pixels(index, f"help-tour-index-lesson-{row}", label)
+        verify_text_pixels(index, f"help-tour-index-status-{row}", "READ" if row == 0 else "NEW")
+    for _ in range(4):
+        acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    index = shot("tour-index-second")
+    verify_text_pixels(index, "help-tour-index-page", "2/2  1 READ")
+    for row, label in enumerate(("ACCESSIBILITY", "FILES AND BOOKMARKS", "NOTES AND SAFE SAVING",
+                                 "SESSION AND POWER")):
+        verify_text_pixels(index, f"help-tour-index-lesson-{row}", label)
+        verify_text_pixels(index, f"help-tour-index-status-{row}", "NEW")
+    click((260, height - 78))
+    move_pointer(session, pointer, (width - 30, height // 2))
+    pointer = (width - 30, height // 2)
+    returned = shot("tour-index-canceled")
+    verify_text_pixels(returned, "help-tour-title", "APP SEARCH")
+    verify_text_pixels(returned, "help-tour-detail", "TYPE FILE OR TERMINAL")
+    verify_text_pixels(returned, "help-tour-progress", "2/9  1 READ")
+    # Direct selection of another lesson does not execute Try It or mark it read.
+    click((260, height - 58))
+    click((105, height - 78))
+    click((110, height - 172))
+    move_pointer(session, pointer, (width - 30, height // 2))
+    pointer = (width - 30, height // 2)
+    chosen = shot("tour-index-direct-notes")
+    verify_text_pixels(chosen, "settings-title", "DESKTOP TOUR")
+    verify_text_pixels(chosen, "help-tour-title", "NOTES AND SAFE SAVING")
+    verify_text_pixels(chosen, "help-tour-progress", "8/9  1 READ")
+    click((260, height - 58))
+    click((105, height - 78))
+    click((110, height - 204))
+    move_pointer(session, pointer, center)
+    pointer = center
+    verify_text_pixels(shot("tour-index-resume-original"), "help-tour-title", "APP SEARCH")
     # Native tour now covers the ordinary Files, Notes and safe power paths.
     for _ in range(5):
         click((269, height - 178))
