@@ -206,6 +206,9 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
             H::Course | H::Read | H::Expand => Icon::Guide,
         },
         A::CommandSlot(_) => command(indexed?),
+        A::CommandReviewToggle => Icon::Search,
+        A::CommandReviewBack => Icon::Back,
+        A::CommandReviewOpen => Icon::Next,
         A::CommandPage(true) => Icon::Next,
         A::CommandPage(false) => Icon::Previous,
         A::CommandRefine(a) => match a {

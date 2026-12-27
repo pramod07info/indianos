@@ -58,3 +58,16 @@ pages; Back follows each page's usual path. Opening these routes never
 applies a theme or recipe, marks a lesson read, toggles an accessibility or
 display setting, changes window focus/positions, or opens a file. The
 normal eight-entry Slint pilot is unchanged.
+
+
+## Review before opening
+
+Choose **Review** in the result footer (or navigate to it with Tab/Up and
+press Enter). The heading becomes **Review Results**. Choosing a result
+displays its exact command label, action effect and searchable keywords
+without opening it. Only a separate focused **Open App** or **Open View**
+action executes the existing route. Enter with no focused control is inert.
+Back returns to the same query, filter and result page; **Direct** switches
+back to ordinary immediate selection. Typing while a review is visible does
+not change its target. Closing the launcher or losing authenticated input
+discards the preview, so an old selection cannot execute later.

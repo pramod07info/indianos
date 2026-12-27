@@ -1974,3 +1974,40 @@ fn guide_pin_recovery_is_independent_single_use_and_stages_only_reads(){
  let mut fresh=terminal_line::DeskEditor::new();
  response(&mut fresh,b"guide pinprev",b"NO PIN RECOVERY");
 }
+
+#[test]
+fn draft_history_preview_and_explicit_apply_never_submit_a_note() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form=Notes::new();
+    for &key in b"nreview\nabc" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.key(0x0e),N::Paint);
+    for &key in b"hiX\tjd\n" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[0],b"UNDO DRAFT DIFFERENCE");
+    for key in [b'i', b'e', b'\n'] { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[0],b"HISTORY DIFF INSPECT");
+    assert_eq!(form.key(b'\t'),N::Paint);
+    for &key in b"\t\t" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[1],b"Xabc");
+    for &key in b"j\n" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[1],b"abc");
+    for &key in b"jy\n\n" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[1],b"Xabc");
+    let N::Submit(terminal_fs::Command::CreateNote {bytes,len,..})=form.key(b'\n') else {panic!("physical form Enter is required");};
+    assert_eq!(&bytes[..usize::from(len)],b"Xabc");
+}
+
+#[test]
+fn input_loss_quarantines_draft_history_comparison() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form=Notes::new();
+    for &key in b"nreview\nabc" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.key(0x0e),N::Paint);
+    for &key in b"hiX\tjd" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[0],b"UNDO DRAFT DIFFERENCE");
+    assert_eq!(form.key(b'i'),N::Paint);
+    assert_eq!(form.fields()[0],b"HISTORY DIFF INSPECT");
+    assert_eq!(form.key(0),N::Paint);
+    assert_eq!(form.fields()[0],b"NOTES PAUSED");
+    assert_eq!(form.key(b'\n'),N::Paint);
+    assert_eq!(form.fields()[0],b"HOME CANVAS NOTES");
+}

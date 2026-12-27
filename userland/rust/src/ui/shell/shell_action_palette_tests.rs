@@ -405,3 +405,95 @@ fn new_route_labels_and_twenty_result_status_fit_compact_and_wide_desktop(){
   }
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn review_mode_pointer_cancel_preserves_page_query_and_window_state(){
+ let mut m=manager();
+ m.control(b"K2").unwrap();
+ let windows=m.frame.windows;let theme=m.theme;let style=m.style;let access=m.access;
+ app_search(&mut m);click(&mut m,260,360);
+ for _ in 0..4{click(&mut m,250,520);}
+ let page=m.command_palette().unwrap().page_status();
+ click(&mut m,285,543); // Review toggle in result footer.
+ assert!(m.command_palette().unwrap().review_mode());
+ click(&mut m,100,390);
+ assert_eq!(m.command_preview().unwrap().target,CommandTarget::DesktopTour);
+ assert_eq!(m.front(),2);assert_eq!(m.frame.windows,windows);
+ assert!(m.theme==theme&&m.style==style&&m.access==access);
+ assert!(m.settings.is_none());assert!(!m.open_notes);
+ m.control(b"K\n").unwrap(); // Unfocused Enter must not launch preview.
+ assert_eq!(m.command_preview().unwrap().target,CommandTarget::DesktopTour);
+ type_bytes(&mut m,b"ignored"); // Query locked while preview is visible.
+ assert!(m.command_palette().unwrap().query().is_empty());
+ click(&mut m,100,520); // Back from preview, not back to App Search.
+ assert!(m.command_preview().is_none());
+ assert_eq!(m.command_palette().unwrap().page_status(),page);
+ click(&mut m,285,543); // Restore direct mode.
+ assert!(!m.command_palette().unwrap().review_mode());
+ click(&mut m,100,390);
+ assert!(m.settings==Some(SettingsPage::Guide(help::Page::Course)));
+ assert_eq!(m.frame.windows,windows);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn keyboard_review_explicit_open_and_input_loss_never_replay(){
+ let mut m=manager();
+ m.control(b"K2").unwrap();m.control(b"Km").unwrap();
+ let windows=m.frame.windows;
+ app_search(&mut m);type_bytes(&mut m,b"commands");m.control(b"K\n").unwrap();
+ m.control(&[b'K',0x10]).unwrap(); // Last enabled choice: Review toggle.
+ m.control(b"K\n").unwrap();
+ assert!(m.command_palette().unwrap().review_mode());
+ type_bytes(&mut m,b"console");m.control(b"K\n").unwrap();
+ assert_eq!(m.command_preview().unwrap().target,CommandTarget::Terminal);
+ assert_eq!(m.frame.windows,windows);
+ m.control(b"K\n").unwrap();assert_eq!(m.frame.windows,windows);
+ m.control(&[b'Q',0]).unwrap(); // Authenticated input-loss reset.
+ assert!(m.command_preview().is_none());assert!(m.command_palette().is_none());
+ m.control(b"K\n").unwrap();assert_eq!(m.frame.windows,windows);
+ type_bytes(&mut m,b"commands");m.control(b"K\n").unwrap();
+ m.control(&[b'K',0x10]).unwrap();m.control(b"K\n").unwrap();
+ type_bytes(&mut m,b"console");m.control(b"K\n").unwrap();
+ m.control(&[b'K',0x10]).unwrap(); // Explicit Open App, separate Enter.
+ m.control(b"K\n").unwrap();
+ assert_eq!(m.launcher_mode(),0);assert_eq!(m.front(),2);
+ assert!(!m.frame.windows[1].minimized);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn review_layout_renders_clean_labels_in_both_sizes_and_high_contrast(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());
+  wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());
+  wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  app_search(&mut m);click(&mut m,260,height-240);
+  click(&mut m,285,height-57);type_bytes(&mut m,b"console");
+  m.control(b"K\n").unwrap();
+  assert!(m.command_preview().is_some());
+  for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+   m.access=access;
+   for (x,offset,label) in [
+    (42,249,b"OPEN TERMINAL".as_slice()),(42,218,b"FOCUSES EXISTING APP"),
+    (42,190,b"KEYWORDS"),(42,171,b"CONSOLE SHELL COMMAND"),
+    (42,152,b"LINE"),(42,124,b"NO ACTION TAKEN"),(205,87,b"OPEN APP"),
+   ]{
+    let top=i32::from(height)-offset;
+    for y in top..top+14{
+     let mut actual=vec![0;usize::from(width)];
+     m.render_row(y as u16,&mut actual,[0x00ff0000,0x0000ff00,0x000000ff],|_,_,_|Some(())).unwrap();
+     let mut expected=vec![0;usize::from(width)];
+     SceneRow{y,pixels:&mut expected}.text(x,top,label,ink);
+     let end=x as usize+label.len()*12;
+     assert!(actual[x as usize..end].iter().zip(expected[x as usize..end].iter()).all(|(&a,&e)|(a==ink)==(e==ink)),
+      "review label {:?} at {width}x{height}, row {y}, access {access}",label);
+    }
+   }
+  }
+ }
+}
