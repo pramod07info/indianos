@@ -21,6 +21,14 @@ pub enum Scope { All, Files, Folders }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Match { Contains, Prefix, Suffix, Exact }
 
+/// Which active view criteria exclude a present entry. All three are
+/// evaluated independently so a minimal reveal need not discard matching rules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ViewBlocks { pub scope: bool, pub extension: bool, pub query: bool }
+impl ViewBlocks {
+    pub fn any(self) -> bool { self.scope || self.extension || self.query }
+}
+
 /// A session filter holds the selected extension bytes, not the file entry.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct ExtensionFilter { bytes: [u8; MAX_NAME], len: usize }
@@ -186,6 +194,27 @@ impl Browser {
         }
         self.selected=Some(entry);
         hidden
+    }
+    /// Read-only diagnosis uses precisely the same predicates as listing rank.
+    pub fn entry_blocks(&self, entry: Entry) -> Option<ViewBlocks> {
+        self.entries.contains(&Some(entry))
+            .then(|| view_blocks(&self.current_view(), &entry, true))
+    }
+    pub fn focused_shortlist_entry(&self) -> Option<Entry> {
+        self.shortlist[self.shortlist_cursor]
+    }
+    /// Explicitly clear only blocking criteria; retain other filters and sort.
+    /// The prior-view recovery point is replaced only on a real filter change.
+    pub fn reveal_minimal(&mut self, entry: Entry) -> Result<bool, &'static [u8]> {
+        let Some(blocks) = self.entry_blocks(entry) else { return Err(b"ITEM NOT PRESENT"); };
+        if blocks.any() {
+            self.previous_listing = Some(self.current_view());
+            if blocks.scope { self.scope = Scope::All; }
+            if blocks.extension { self.extension = None; }
+            if blocks.query { self.query_len = 0; self.query.fill(0); }
+        }
+        self.selected = Some(entry);
+        Ok(blocks.any())
     }
     fn reconcile_shortlist(&mut self) {
         let focused = self.shortlist[self.shortlist_cursor];
@@ -606,23 +635,10 @@ impl Browser {
     }
 
     fn rank_view(&self, view: &SavedView, filter_extension: bool) -> ([Option<Entry>; CAPACITY], usize) {
-        let query = view.query();
-        let ext = view.extension_filter().filter(|_| filter_extension);
         let mut ranked = [None; CAPACITY];
         let mut count = 0;
         for entry in self.entries.iter().flatten().copied() {
-            let name = entry.name.as_bytes();
-            if matches!((view.scope, entry.directory), (Scope::Files, true) | (Scope::Folders, false)) { continue; }
-            if let Some(ext) = ext {
-                if entry.directory || !filename_extension(&entry).eq_ignore_ascii_case(ext) { continue; }
-            }
-            let matched = query.is_empty() || match view.matching {
-                Match::Contains => name.windows(query.len()).any(|n| n.eq_ignore_ascii_case(query)),
-                Match::Prefix => name.get(..query.len()).is_some_and(|n| n.eq_ignore_ascii_case(query)),
-                Match::Suffix => name.len().checked_sub(query.len()).is_some_and(|start| name[start..].eq_ignore_ascii_case(query)),
-                Match::Exact => name.eq_ignore_ascii_case(query),
-            };
-            if matched {
+            if !view_blocks(view, &entry, filter_extension).any() {
                 ranked[count] = Some(entry);
                 count += 1;
             }
@@ -672,6 +688,21 @@ impl Browser {
     }
 }
 
+
+fn view_blocks(view: &SavedView, entry: &Entry, filter_extension: bool) -> ViewBlocks {
+    let query = view.query();
+    let name = entry.name.as_bytes();
+    let scope = matches!((view.scope, entry.directory), (Scope::Files, true) | (Scope::Folders, false));
+    let extension = view.extension_filter().filter(|_| filter_extension).is_some_and(|ext|
+        entry.directory || !filename_extension(entry).eq_ignore_ascii_case(ext));
+    let matched = query.is_empty() || match view.matching {
+        Match::Contains => name.windows(query.len()).any(|n| n.eq_ignore_ascii_case(query)),
+        Match::Prefix => name.get(..query.len()).is_some_and(|n| n.eq_ignore_ascii_case(query)),
+        Match::Suffix => name.len().checked_sub(query.len()).is_some_and(|start| name[start..].eq_ignore_ascii_case(query)),
+        Match::Exact => name.eq_ignore_ascii_case(query),
+    };
+    ViewBlocks { scope, extension, query: !matched }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ListingChange { Added(Entry), Removed(Entry), Retyped(Entry) }

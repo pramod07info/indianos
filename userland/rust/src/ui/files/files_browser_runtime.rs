@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, Entry, Scope, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_entry_fields, overview_fields, jump_result_fields, extension_group_fields, listing_change_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
+    files_browser::{Browser, Entry, Scope, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_entry_fields, overview_fields, jump_result_fields, extension_group_fields, listing_change_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -104,6 +104,8 @@ impl Pane {
                 }
                 k => { self.model.filter_key(k); self.preview_len = 0; }
             }
+        } else if matches!(self.page, Page::BookmarkRules | Page::ShortlistRules) {
+            self.entry_rule_key(key);
         } else if self.page == Page::Bookmark {
             self.bookmark_key(key);
         } else if self.page == Page::Shortlist {
@@ -372,6 +374,7 @@ impl Pane {
             b'v' => *self=Self::new(),
             b'\t' => {self.page=Page::Listing; self.preview_len=0;}
             b'r' => self.refresh(),
+            b'i' => {self.page=Page::BookmarkRules; self.preview_len=0;}
             b'u' => {let ok=self.model.clear_mark(); self.set_preview(if ok {b"BOOKMARK CLEARED"}else{b"NO BOOKMARK"});}
             b'f' | b'\n' if self.listing_status==ListingStatus::Unavailable => self.set_preview(b"R RETRY LISTING"),
             b'f' => match self.model.reveal_mark() {
@@ -399,6 +402,7 @@ impl Pane {
                 self.model.move_shortlist(if key == b'g' { -3 } else { 3 });
                 self.preview_len = 0;
             }
+            b'i' => { self.page = Page::ShortlistRules; self.preview_len = 0; }
             b'p' => { let status = self.model.prioritize_shortlist(); self.set_preview(status); }
             b'u' => { let status = self.model.remove_shortlist_selected(); self.set_preview(status); }
             b'z' if self.listing_status == ListingStatus::Ready => {let status=self.model.undo_shortlist_remove(); self.set_preview(status);}
@@ -416,6 +420,31 @@ impl Pane {
                 Ok(()) => { self.page = Page::Listing; self.set_preview(b"SHORTLIST SELECTED"); }
                 Err(status) => self.set_preview(status),
             },
+            _ => {}
+        }
+    }
+
+    fn entry_rule_key(&mut self, key: u8) {
+        let bookmark = self.page == Page::BookmarkRules;
+        match key {
+            b'v' => *self = Self::new(),
+            b'\t' => {
+                self.page = if bookmark { Page::Bookmark } else { Page::Shortlist };
+                self.preview_len = 0;
+            }
+            b'r' => self.refresh(),
+            b'p' if self.listing_status != ListingStatus::Ready => self.set_preview(b"R RETRY LISTING"),
+            b'p' => {
+                let entry = if bookmark { self.model.marked() } else { self.model.focused_shortlist_entry() };
+                let Some(entry) = entry else { self.set_preview(b"NO SAVED ITEM"); return; };
+                match self.model.reveal_minimal(entry) {
+                    Ok(changed) => {
+                        self.page = Page::Listing;
+                        self.set_preview(if changed { b"MINIMAL W O R J BACK" } else { b"SAVED ITEM SELECTED" });
+                    }
+                    Err(label) => self.set_preview(label),
+                }
+            }
             _ => {}
         }
     }
@@ -774,6 +803,7 @@ impl Pane {
                 Page::Listing => fields(&self.model, self.listing_status, self.filter_draft.is_some(), preview),
                 Page::Bookmark => bookmark_fields(&self.model, self.listing_status, preview),
                 Page::Shortlist => shortlist_fields(&self.model, self.listing_status, preview),
+                Page::BookmarkRules | Page::ShortlistRules => entry_rule_fields(&self.model, self.listing_status, self.page == Page::BookmarkRules, preview),
                 Page::SavedViews => saved_view_fields(&self.model, self.listing_status, preview),
                 Page::SavedViewOptions => saved_view_options_fields(&self.model),
                 Page::SavedViewRecovery => saved_view_recovery_fields(&self.model, self.listing_status, preview),
