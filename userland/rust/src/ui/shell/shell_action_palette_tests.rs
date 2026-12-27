@@ -99,7 +99,7 @@ fn typed_mode_unique_keyboard_action_and_disabled_choices_do_not_activate_an_app
  m.control(b"K\n").unwrap(); // Ambiguous, no selection.
  assert_eq!(m.front(),1);
  assert_eq!(m.launcher_mode(),2);
- click(&mut m,240,520); // Next page.
+ click(&mut m,298,520); // Next page.
  assert_eq!(m.command_palette().unwrap().item(0).unwrap().target,CommandTarget::Accessibility);
  type_bytes(&mut m,b"layout");
  assert_eq!(m.command_palette().unwrap().single().unwrap().target,CommandTarget::Display);
@@ -492,6 +492,81 @@ fn review_layout_renders_clean_labels_in_both_sizes_and_high_contrast(){
      let end=x as usize+label.len()*12;
      assert!(actual[x as usize..end].iter().zip(expected[x as usize..end].iter()).all(|(&a,&e)|(a==ink)==(e==ink)),
       "review label {:?} at {width}x{height}, row {y}, access {access}",label);
+    }
+   }
+  }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn recent_commands_are_distinct_bounded_and_only_record_confirmed_routes(){
+ let mut m=manager();
+ for query in [b"open files".as_slice(),b"console",b"help",b"resolution",b"live map"]{
+  app_search(&mut m);click(&mut m,260,360);type_bytes(&mut m,query);
+  m.control(b"K\n").unwrap();
+  if m.launcher_mode()!=0{m.control(b"Ka").unwrap();}
+ }
+ assert_eq!(m.recent_commands.map(|c|c.unwrap().target),[CommandTarget::WindowOverlap,CommandTarget::Display,CommandTarget::Shortcuts,CommandTarget::Terminal]);
+ app_search(&mut m);click(&mut m,260,360);type_bytes(&mut m,b"help");
+ let before=m.command_palette().unwrap().page_status();
+ click(&mut m,190,520);
+ assert!(m.recent_open());let saved=m.recent_commands;
+ m.control(b"K\n").unwrap();assert!(m.command_preview().is_none());
+ click(&mut m,100,428); // Display, second recent item.
+ assert_eq!(m.command_preview().unwrap().target,CommandTarget::Display);
+ m.control(b"K\n").unwrap();assert_eq!(m.recent_commands,saved);
+ click(&mut m,100,520);assert!(m.recent_open());assert!(m.command_preview().is_none());
+ assert_eq!(m.recent_commands,saved);
+ click(&mut m,100,520); // Back to the original query, not reset.
+ assert!(!m.recent_open());assert_eq!(m.command_palette().unwrap().query(),b"HELP");
+ assert_eq!(m.command_palette().unwrap().page_status(),before);
+ click(&mut m,190,520);
+ click(&mut m,100,428);click(&mut m,260,520); // Explicit Open, using existing route.
+ assert!(m.settings==Some(SettingsPage::Display));
+ assert_eq!(m.recent_commands.map(|c|c.unwrap().target),[CommandTarget::Display,CommandTarget::WindowOverlap,CommandTarget::Shortcuts,CommandTarget::Terminal]);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn recent_clear_is_explicit_and_input_loss_cancels_preview(){
+ let mut m=manager();
+ app_search(&mut m);click(&mut m,260,360);type_bytes(&mut m,b"console");m.control(b"K\n").unwrap();
+ let prior=m.recent_commands;assert!(prior[0].is_some());
+ app_search(&mut m);click(&mut m,260,360);click(&mut m,190,520);
+ click(&mut m,260,520);assert!(m.recent_clear());
+ m.control(b"K\n").unwrap();assert_eq!(m.recent_commands,prior);
+ click(&mut m,100,520);assert!(!m.recent_clear());assert_eq!(m.recent_commands,prior);
+ click(&mut m,100,390);assert!(m.command_preview().is_some());
+ m.control(&[b'Q',0]).unwrap();assert!(m.command_preview().is_none());assert!(!m.recent_open());
+ m.control(b"K\n").unwrap();assert_eq!(m.recent_commands,prior);
+ m.control(b"Ka").unwrap();app_search(&mut m);click(&mut m,260,360);
+ click(&mut m,190,520);click(&mut m,260,520);click(&mut m,260,520);
+ assert_eq!(m.recent_commands,[None;4]);assert!(m.recent_open());assert!(!m.recent_clear());
+ m.control(b"Ka").unwrap();app_search(&mut m);click(&mut m,260,360);click(&mut m,190,520);
+ assert_eq!(m.recent_commands,[None;4]);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn recent_page_labels_at_compact_and_wide_viewports_with_contrast(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,b"resolution");m.control(b"K\n").unwrap();
+  m.control(b"Ka").unwrap();app_search(&mut m);click(&mut m,260,height-240);click(&mut m,190,height-80);
+  for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+   m.access=access;
+   for (x,offset,label) in [(42,249,b"CHOOSE TO REVIEW".as_slice()),(42,217,b"DISPLAY WINDOWS"),(42,62,b"SESSION ONLY")]{
+    let top=i32::from(height)-offset;
+    for y in top..top+14{
+     let mut actual=vec![0;usize::from(width)];
+     m.render_row(y as u16,&mut actual,[0x00ff0000,0x0000ff00,0x000000ff],|_,_,_|Some(())).unwrap();
+     let mut expected=vec![0;usize::from(width)];SceneRow{y,pixels:&mut expected}.text(x,top,label,ink);
+     let end=x as usize+label.len()*12;
+     assert!(actual[x as usize..end].iter().zip(expected[x as usize..end].iter()).all(|(&a,&e)|(a==ink)==(e==ink)), "recent label at {width}x{height} {offset} {y} {access}");
     }
    }
   }

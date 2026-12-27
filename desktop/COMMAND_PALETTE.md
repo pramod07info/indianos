@@ -71,3 +71,18 @@ Back returns to the same query, filter and result page; **Direct** switches
 back to ordinary immediate selection. Typing while a review is visible does
 not change its target. Closing the launcher or losing authenticated input
 discards the preview, so an old selection cannot execute later.
+
+## Recent command routes (native desktop)
+
+Choose **Recent** between Prev and Next to review up to four distinct
+command-palette routes that you actually opened in this compositor session.
+Most recent comes first; opening an existing route moves it to the front.
+A preview, search, canceled selection, or unconfirmed Enter never enters
+the list. Choose one of the rows to review its effect through the existing
+Command Review, then explicitly Open. Back returns to the list, then to
+the exact original query, filters and result page. No app focus or settings
+change until an explicit Open. **Clear List** asks for a separate
+confirmation; Cancel or input loss leaves the history unchanged. This
+remembers route labels only, never search terms, file names, editor text
+or settings values, and does not survive compositor replacement or reboot.
+The separately size-bounded Slint pilot is unchanged.
