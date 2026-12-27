@@ -1014,6 +1014,15 @@ impl Manager{
    None=>APPS_VIEW,
   }}
  }
+ #[cfg(not(feature="slint-about"))]
+ fn app_result_rect(&self,rect:LauncherRect,action:LauncherAction)->LauncherRect{
+  let Some(search)=self.app_search.as_ref().filter(|s|s.active_commands().is_none())else{return rect;};
+  let bit=match action{Focus(1)=>1,Focus(2)=>2,LauncherAction::Notes=>4,_=>return rect};
+  // Keep app identity/focus slots stable, but draw and hit-test visible
+  // results consecutively. No second index or mutable geometry cache.
+  let rank=(search.visible_mask()&(bit-1)).count_ones() as usize;
+  SEARCH_VIEW[2+rank].0
+ }
  fn launcher_choice_visible(&self,action:LauncherAction)->bool{
   match (&self.app_search,action){
    (Some(search),Focus(app))=>search.shows(app),
@@ -1554,7 +1563,11 @@ impl Manager{
           (next.command_refinements_visible()&&launcher_hit(COMMAND_REFINE_PANEL,x,y,next.frame.height)))=>{
        next.launcher_focus=None;
        if let Some(slot)=next.launcher_choices().iter()
-         .position(|&(rect,action,_,_)|next.launcher_choice_visible(action)&&launcher_hit(rect,x,y,next.frame.height)){
+         .position(|&(rect,action,_,_)|{
+          #[cfg(not(feature="slint-about"))]
+          let rect=next.app_result_rect(rect,action);
+          next.launcher_choice_visible(action)&&launcher_hit(rect,x,y,next.frame.height)
+         }){
         if next.help_activation_target(slot){next.note_help_input(help::CLICK);}
         next.activate_launcher_choice(slot);
        }
@@ -2106,6 +2119,8 @@ impl Manager{
    if let Some(studio)=self.studio{studio.render(&mut r,h,ink,rgb);}
    for (slot,&((left,bottom,width,rows),action,label,selected)) in self.launcher_choices().iter().enumerate(){
     if !self.launcher_choice_visible(action){continue;}
+    #[cfg(not(feature="slint-about"))]
+    let (left,bottom,width,rows)=self.app_result_rect((left,bottom,width,rows),action);
     let enabled=self.launcher_choice_enabled(action);
     let active=matches!(action,Theme(theme) if self.theme==theme)
         ||matches!(action,Setting(flag) if flag<ACCESS_TOOLS&&self.access&flag!=0)
@@ -2204,7 +2219,12 @@ impl Manager{
     #[cfg(feature="slint-about")]
     r.text(42,h-62,&palette.page_status(),ink);
    }else if !access_page&&self.appearance_entry_theme.is_none()
-      &&!self.app_search.as_ref().is_some_and(AppSearch::shows_notes)
+      &&!self.app_search.as_ref().is_some_and(|s|{
+       #[cfg(not(feature="slint-about"))]
+       {s.shows_notes()&&s.app_count()==3}
+       #[cfg(feature="slint-about")]
+       {s.shows_notes()}
+      })
       &&!matches!(self.settings,Some(SettingsPage::Guide(help::Page::Course)
          |SettingsPage::About|SettingsPage::AboutScope|SettingsPage::AboutSupport)){
     // About pages use this band for their keyboard-focusable Back row.
@@ -2213,6 +2233,9 @@ impl Manager{
      // Two selective Apply controls occupy the former footer band.
      r.text(426,h-77,b"TAB ENTER",ink);
      r.text(426,h-62,b"A CLOSE",ink);
+    }else if let Some(search)=&self.app_search{
+     let hint=match search.app_count(){0=>b"EDIT OR CLEAR QUERY".as_slice(),1=>b"ENTER OPEN RESULT",_=>b"TAB SELECT  ENTER OPEN"};
+     r.text(42,h-65,hint,ink);
     }else{r.text(42,h-65,hint,ink);}
     #[cfg(feature="slint-about")]
     r.text(42,h-65,hint,ink);

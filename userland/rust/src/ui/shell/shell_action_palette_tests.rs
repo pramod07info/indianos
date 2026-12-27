@@ -744,14 +744,48 @@ fn app_alias_search_renders_exact_counts_and_uses_existing_physical_routes(){
    text(&m,260,168,b"0 APPS",72);text(&m,42,109,b"TRY BROWSE OR JOURNAL",300);
    click(&mut m,255,height-202);type_bytes(&mut m,b"console");
    text(&m,260,168,b"1 APP",72);
-   click(&mut m,100,height-126); // Hidden Files result cannot act.
+   text(&m,42,132,b"TERMINAL",192);
+   text(&m,42,95,b"",192);
+   click(&mut m,100,height-90); // Old, now blank Terminal row is inert.
    assert_eq!(m.launcher_mode(),2);assert_eq!(m.front(),1);
    m.control(b"K
 ").unwrap();assert_eq!(m.front(),2);assert_eq!(m.launcher_mode(),0);
    m.control(b"K1").unwrap();app_search(&mut m);type_bytes(&mut m,b"journal");
    text(&m,260,168,b"1 APP",72);assert_eq!(m.acknowledgement_mode(),2);
+   text(&m,42,132,b"NOTES",192);
+   text(&m,42,65,b"ENTER OPEN RESULT",300);
+   click(&mut m,100,height-60); // Former unfiltered Notes slot cannot launch.
+   assert_eq!(m.acknowledgement_mode(),2);
    m.control(b"K
 ").unwrap();assert_eq!(m.acknowledgement_mode(),desktop_launch::OPEN_NOTES);
   }
  }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn compact_app_result_geometry_is_shared_for_all_nonzero_match_masks(){
+ for mask in 1u8..8{
+  let mut m=manager();app_search(&mut m);
+  let search=m.app_search.as_mut().unwrap();search.len=1;search.bytes[0]=b'X';search.app_mask=mask;
+  let mut rank=0;
+  for slot in 2..5{
+   let (rect,action,_,_)=SEARCH_VIEW[slot];
+   if mask&(1<<(slot-2))==0{assert!(!m.launcher_choice_visible(action));continue;}
+   assert!(m.launcher_choice_visible(action));
+   let actual=m.app_result_rect(rect,action);
+   assert_eq!(actual,SEARCH_VIEW[2+rank].0);
+   rank+=1;
+  }
+  // Focused app identity remains stable, but a query edit invalidates the
+  // previous focus rather than opening a different app at its new position.
+  m.launcher_focus=Some(4);
+  m.control(b"Qz").unwrap();assert_eq!(m.launcher_focus,None);
+ }
+ let mut m=manager();app_search(&mut m);type_bytes(&mut m,b"journal");
+ let top=600-126;
+ m.control(&[b'M',100,0,top as u8,(top>>8) as u8,1]).unwrap();
+ assert_eq!(m.acknowledgement_mode(),desktop_launch::OPEN_NOTES);
+ m.control(&[b'M',100,0,top as u8,(top>>8) as u8,1]).unwrap();
+ assert_eq!(m.acknowledgement_mode(),0);
 }
