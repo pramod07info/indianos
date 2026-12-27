@@ -248,6 +248,8 @@ enum Page {
     ClearFavorites,
     Shelf,
     ClearShelf,
+    ShelfReview { new: bool, incoming: bool },
+    ReplaceShelf { new: bool },
     CatalogPrompt { refresh: bool },
     CatalogWait,
     Catalog,
@@ -359,7 +361,12 @@ impl Notes {
                     r.names.get(preview).and_then(Option::as_ref).map_or(b"EMPTY LIST", Name::as_bytes))),
             Page::Shelf => (b"DRAFT SHELF", self.recent.shelf.as_ref()
                 .map_or(b"NO SHELVED DRAFT".as_slice(), |draft| &draft.body[..draft.len])),
-            Page::ClearShelf => (b"CLEAR DRAFT SHELF", b"Y CLEARS SHELF"),
+            Page::ClearShelf => (b"CLEAR DRAFT SHELF", self.recent.shelf.as_ref()
+                .map_or(b"NO SHELVED DRAFT".as_slice(), |draft| &draft.body[..draft.len])),
+            Page::ShelfReview { incoming: false, .. } => (b"CURRENT DRAFT SHELF",
+                self.recent.shelf.as_ref().map_or(b"NO SHELVED DRAFT".as_slice(), |draft| &draft.body[..draft.len])),
+            Page::ShelfReview { incoming: true, .. } => (b"INCOMING DRAFT", &self.body[..self.body_len]),
+            Page::ReplaceShelf { .. } => (b"REPLACE DRAFT SHELF", &self.body[..self.body_len]),
             Page::CatalogPrompt { .. } | Page::CatalogWait => (b"BROWSE SHARED FILES", b"NAMES ONLY"),
             Page::Catalog | Page::CatalogOpen => (b"FIND SHARED NOTES", self.catalog.selected()
                 .map_or(if !self.catalog_ready { b"LIST UNAVAILABLE" }
@@ -388,9 +395,11 @@ impl Notes {
                 self.recent.favorite_index(*name).is_some()) { b"PINNED IN FAVORITES" }
                 else { b"NOT PINNED" },
             Page::Favorites | Page::FavoriteWait => b"D UNPIN I OPTIONS",
-            Page::ClearRecents | Page::ClearFavorites | Page::ClearShelf => b"FILES ARE NOT DELETED",
-            Page::Shelf => self.recent.shelf.as_ref()
+            Page::ClearRecents | Page::ClearFavorites => b"FILES ARE NOT DELETED",
+            Page::Shelf | Page::ClearShelf | Page::ShelfReview { incoming: false, .. } => self.recent.shelf.as_ref()
                 .map_or(b"SESSION ONLY".as_slice(), |draft| draft.source.as_bytes()),
+            Page::ShelfReview { incoming: true, .. } | Page::ReplaceShelf { .. } =>
+                &self.name[..self.name_len],
             Page::ListOptions { favorite: true } =>
                 list_position(self.favorite_index, self.recent.favorites_len),
             Page::ListOptions { favorite: false } =>
@@ -483,32 +492,64 @@ impl Notes {
         true
     }
 
-    /// Shelving never submits a command. One slot is deliberately bounded;
-    /// users must clear the old snapshot explicitly before replacing it.
+    // The candidate is validated once at entry and again at confirmation.
+    // Neither a review nor a shelf mutation submits a storage command.
+    fn shelf_candidate(&self, new: bool) -> Result<ShelvedDraft, &'static [u8]> {
+        if self.blocked || self.body_len == 0 { return Err(b"CORRECT DRAFT FIRST"); }
+        let source = Name::parse(&self.name[..self.name_len]).ok_or(b"CORRECT NAME FIRST".as_slice())?;
+        Ok(ShelvedDraft { source, body: self.body, len: self.body_len, was_new: new })
+    }
+
+    fn finish_shelving(&mut self, draft: ShelvedDraft) -> Action {
+        self.recent.shelf = Some(draft);
+        if !self.resume_list() {
+            *self = Self::with_recents(self.recent);
+        }
+        self.status = b"DRAFT SHELVED";
+        Action::Paint
+    }
+
     fn shelve(&mut self, previous: Entry) -> Action {
         let Entry::Body { new } = previous else {
             self.status = b"ENTER KEEPS EDITING";
             return Action::Paint;
         };
-        if self.blocked || self.body_len == 0 {
-            self.status = b"CORRECT DRAFT FIRST";
-            return Action::Paint;
+        match self.shelf_candidate(new) {
+            Ok(draft) if self.recent.shelf.is_none() => self.finish_shelving(draft),
+            Ok(_) => { self.status = b"SHELF USED I REVIEW"; Action::Paint }
+            Err(status) => { self.status = status; Action::Paint }
         }
-        let Some(source) = Name::parse(&self.name[..self.name_len]) else {
-            self.status = b"CORRECT NAME FIRST";
-            return Action::Paint;
-        };
-        if self.recent.shelf.is_some() {
-            self.status = b"SHELF ALREADY USED";
-            return Action::Paint;
+    }
+
+    fn shelf_conflict_key(&mut self, new: bool, key: u8, enter: bool) -> Action {
+        match self.page {
+            Page::ShelfReview { incoming, .. } => {
+                if key == b'\t' {
+                    self.page = Page::Confirm { previous: Entry::Body { new }, revert: false };
+                    self.status = b"SHELF USED I REVIEW";
+                } else if matches!(key, 0x10 | 0x0e) {
+                    self.page = Page::ShelfReview { new, incoming: !incoming };
+                } else if key.eq_ignore_ascii_case(&b'r') && self.recent.shelf.is_some() {
+                    self.page = Page::ReplaceShelf { new };
+                    self.status = b"Y REPLACES TAB BACK";
+                }
+            }
+            Page::ReplaceShelf { .. } => {
+                if enter || key == b'\t' {
+                    self.page = Page::ShelfReview { new, incoming: true };
+                    self.status = b"UP DOWN R REPLACE";
+                } else if key.eq_ignore_ascii_case(&b'y') && self.recent.shelf.is_some() {
+                    match self.shelf_candidate(new) {
+                        Ok(draft) => return self.finish_shelving(draft),
+                        Err(status) => {
+                            self.page = Page::Confirm { previous: Entry::Body { new }, revert: false };
+                            self.status = status;
+                        }
+                    }
+                }
+            }
+            _ => {}
         }
-        self.recent.shelf = Some(ShelvedDraft {
-            source, body: self.body, len: self.body_len, was_new: new,
-        });
-        if !self.resume_list() {
-            *self = Self::with_recents(self.recent);
-        }
-        self.status = b"DRAFT SHELVED";
         Action::Paint
     }
 
@@ -523,7 +564,7 @@ impl Notes {
             self.status = MENU_HINT;
         } else if key.eq_ignore_ascii_case(&b'c') && self.recent.shelf.is_some() {
             self.page = Page::ClearShelf;
-            self.status = b"ENTER TAB CANCEL";
+            self.status = b"Y CLEARS TAB CANCEL";
         } else if key.eq_ignore_ascii_case(&b'e') {
             if let Some(draft) = self.recent.shelf {
                 self.forget();
@@ -968,6 +1009,8 @@ impl Notes {
             Page::RecentWait | Page::FavoriteWait => return Action::Paint,
             Page::Favorites => return self.favorite_key(key, enter),
             Page::Shelf => return self.shelf_key(key),
+            Page::ShelfReview { new, .. } | Page::ReplaceShelf { new } =>
+                return self.shelf_conflict_key(new, key, enter),
             Page::ClearShelf => {
                 if matches!(key, b'y' | b'Y') {
                     self.recent.shelf = None;
@@ -1036,6 +1079,13 @@ impl Notes {
                 self.show_saved = !self.show_saved;
             } else if revert && matches!(key, b't' | b'T') && !self.blocked {
                 return self.open_bench(false);
+            } else if !revert && matches!(key, b'i' | b'I') && self.recent.shelf.is_some() {
+                if let Entry::Body { new } = previous {
+                    if self.shelf_candidate(new).is_ok() {
+                        self.page = Page::ShelfReview { new, incoming: false };
+                        self.status = b"UP DOWN R REPLACE";
+                    }
+                }
             } else if !revert && matches!(key, b's' | b'S') {
                 return self.shelve(previous);
             } else if !revert && matches!(key, b'd' | b'D') {

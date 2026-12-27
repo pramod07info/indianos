@@ -159,8 +159,15 @@ dispatch requests from Options. All effects are session-only.
 For a nonempty, valid but unsaved draft, press **Tab**, then **S** on
 Discard This Draft to shelve the exact text in one bounded RAM-only slot.
 This is explicit temporary recovery, not a storage write. A second draft
-does not silently replace an occupied slot. Finish or discard that draft
-normally and explicitly clear the old shelf if you no longer need it.
+does not silently replace an occupied slot. If S reports Shelf Used, **I**
+reviews the current shelved text and source name. **Up/Down** toggles between
+the old shelf and the incoming draft, including its exact name. Enter in
+review is inert; Tab returns to discard confirmation without modifying either
+draft. **R** presents the incoming snapshot and a separate Replace Draft
+Shelf confirmation. Enter/Tab cancels replacement; **Y** explicitly replaces
+the one RAM slot only, then returns to the previous list or menu. The old
+snapshot is intentionally discarded only at that confirmation. No storage
+request is issued, and blocked or empty draft input cannot be shelved.
 
 From Notes home, **S** opens Draft Shelf, with the exact source name and
 text. **E** starts a new-note editing flow. For an unsaved new note, the
@@ -172,7 +179,7 @@ text editor, and another Enter explicitly creates the note.
 
 The shelf is retained through cancellation, failed creation, closing and
 reopening Notes in the same Terminal session; successful explicit creation
-from the shelf consumes it. **C** presents a clear confirmation; **Y**
+from the shelf consumes it. **C** presents a clear confirmation with the exact shelved text and source name; **Y**
 removes the shelf, **Enter/Tab** cancel. Input loss discards the active form
 but cannot silently resume or clear a previously shelved snapshot. The
 shelf does not survive reboot or a new Terminal session. It has no access

@@ -1652,12 +1652,12 @@ fn shelved_existing_draft_resumes_as_create_only_without_stale_overwrite() {
 }
 
 #[test]
-fn occupied_shelf_cannot_be_replaced_and_input_loss_cancels_active_confirmation() {
+fn occupied_shelf_cannot_be_silently_replaced_and_input_loss_cancels_active_confirmation() {
     use desktop_notes::{Action as N, Notes};
     let mut form = Notes::new();
     for &key in b"none\nfirst\tsntwo\nsecond\ts" { assert_eq!(form.key(key), N::Paint); }
     assert_eq!(form.fields()[0], b"DISCARD THIS DRAFT");
-    assert_eq!(form.fields()[3], b"SHELF ALREADY USED");
+    assert_eq!(form.fields()[3], b"SHELF USED I REVIEW");
     assert_eq!(form.key(b'\n'), N::Paint);
     assert_eq!(form.fields()[1], b"second");
     for &key in b"\tds" { assert_eq!(form.key(key), N::Paint); }
@@ -2010,4 +2010,77 @@ fn input_loss_quarantines_draft_history_comparison() {
     assert_eq!(form.fields()[0],b"NOTES PAUSED");
     assert_eq!(form.key(b'\n'),N::Paint);
     assert_eq!(form.fields()[0],b"HOME CANVAS NOTES");
+}
+
+#[test]
+fn occupied_draft_shelf_reviews_both_and_requires_separate_replace_confirmation() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form=Notes::new();
+    for &key in b"none\nfirst\tsntwo\nsecond\tsi" { assert_eq!(form.key(key), N::Paint); }
+    assert_eq!(form.fields(), [b"CURRENT DRAFT SHELF".as_slice(), b"first", b"one", b"UP DOWN R REPLACE"]);
+    for &key in b"\ny" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[1],b"first");
+    assert_eq!(form.key(0x0e),N::Paint);
+    assert_eq!(form.fields()[0],b"INCOMING DRAFT");
+    assert_eq!(form.fields()[1],b"second");
+    assert_eq!(form.fields()[2],b"two");
+    for &key in b"r\n" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[0],b"INCOMING DRAFT");
+    assert_eq!(form.key(b'\t'),N::Paint);
+    assert_eq!(form.key(b'\n'),N::Paint);
+    assert_eq!(form.fields()[1],b"second");
+    for &key in b"\tsiry" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[3],b"DRAFT SHELVED");
+    for &key in b"sc" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[0],b"CLEAR DRAFT SHELF");
+    assert_eq!(form.fields()[1],b"second");
+    assert_eq!(form.fields()[2],b"two");
+    assert_eq!(form.key(b'\n'),N::Paint); // clear canceled
+    assert_eq!(form.fields()[1],b"second");
+    assert_eq!(form.key(b'e'),N::Paint);
+    assert_eq!(form.fields()[1],b"two");
+    assert_eq!(form.key(b'\n'),N::Paint);
+    assert_eq!(form.fields()[1],b"second");
+}
+
+#[test]
+fn shelf_replace_input_loss_preserves_old_and_existing_note_remains_create_only() {
+    use desktop_notes::{Action as N, Notes};
+    use terminal_fs::Command;
+    let mut form=Notes::new();
+    for &key in b"none\nfirst\tsntwo\nsecond\tsir" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[0],b"REPLACE DRAFT SHELF");
+    assert_eq!(form.key(0),N::Paint);
+    for &key in b"\nso" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[1],b"first");
+    for &key in b"\toold" { assert_eq!(form.key(key),N::Paint); }
+    assert!(matches!(form.key(b'\n'),N::Submit(Command::Read(_))));
+    form.reply(b"Dtext");
+    for &key in b"x\tsiryse" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[0],b"NEW NOTE NAME");
+    assert_eq!(form.fields()[1],b""); // Never reuse original saved name.
+    for &key in b"copy\n" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[1],b"textx");
+    assert!(matches!(form.key(b'\n'),N::Submit(Command::CreateNote{..})));
+    form.reply(b"E");
+    for &key in b"\tds" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[1],b"textx");
+}
+
+#[test]
+fn empty_or_poisoned_draft_cannot_enter_shelf_replacement_review() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form=Notes::new();
+    for &key in b"none\nfirst\tsntwo\n\tsiry" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[0],b"DISCARD THIS DRAFT");
+    assert_eq!(form.fields()[3],b"CORRECT DRAFT FIRST");
+    for &key in b"ds" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[1],b"first");
+    for &key in b"\tntwo\n" { assert_eq!(form.key(key),N::Paint); }
+    for _ in 0..=terminal_fs::MAX_DATA { assert_eq!(form.key(b'x'),N::Paint); }
+    for &key in b"\tsiry" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[0],b"DISCARD THIS DRAFT");
+    assert_eq!(form.fields()[3],b"CORRECT DRAFT FIRST");
+    for &key in b"ds" { assert_eq!(form.key(key),N::Paint); }
+    assert_eq!(form.fields()[1],b"first");
 }
