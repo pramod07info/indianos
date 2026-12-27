@@ -1827,7 +1827,8 @@ impl Manager{
    switcher.render(&mut r,width,height,self.frame.front,self.frame.windows,
                    [shell,title,line,dock,ink,button,white,accent,color(16,19,28)]);
   }else if self.status_tray.is_open(){
-   self.status_tray.render(&mut r,current_status,[shell,line,title,ink,button,white,accent,color(16,19,28)]);
+   self.status_tray.render(&mut r,current_status,[shell,line,title,ink,button,white,accent,color(16,19,28)],
+    #[cfg(not(feature="slint-about"))] color(105,216,255));
   }else if self.frame.launcher&&self.dock_quick.is_none(){
    let (left,bottom,width,rows)=self.launcher_panel();
    r.fill(left,h-bottom,width,rows,line);

@@ -3809,6 +3809,22 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     if (color_at(strong, 120, height - 247) != bytes((247, 159, 60)) or
             color_at(strong, 120, height - 246) != bytes((16, 19, 28))):
         raise AssertionError("Strong focus bands did not mark the keyboard choice")
+    # Status tray previously painted white text over the light HC border
+    # token. Verify its dark interior and the same strong focus treatment.
+    acknowledged_key(session, "a", "desktop Settings closed")
+    click((width - 100, 18))
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    move_pointer(session, pointer, (width // 2, height - 12))
+    pointer = (width // 2, height - 12)
+    status_hc = shot("status-tray-high-contrast")
+    sx = width - 434 + 12
+    if (color_at(status_hc, sx + 190, 240) != bytes((22, 28, 36)) or
+            color_at(status_hc, sx + 90, 220) != bytes((247, 159, 60)) or
+            color_at(status_hc, sx + 90, 221) != bytes((16, 19, 28))):
+        raise AssertionError("Status tray did not honor actual High Contrast and Strong Focus")
+    click((width - 100, 18))
+    click((460, height - 25))
+    click((115, height - 237))
     click((115, height - 91))   # Flat wallpaper.
     flat = shot("flat-wallpaper")
     if color_at(flat, width - 5, 55) != color_at(flat, width - 5, height - 55):
@@ -3867,6 +3883,37 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     if (color_at(focus, 120, height - 253) != bytes((105, 216, 255)) or
             color_at(focus, 120, height - 230) != bytes((105, 216, 255))):
         raise AssertionError("Keyboard focus outline did not show both edges")
+    click((110, height - 149))  # Large labels across native surfaces.
+    acknowledged_key(session, "a", "desktop Settings closed")
+    click((width - 100, 18))
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    move_pointer(session, pointer, (width // 2, height - 12))
+    pointer = (width // 2, height - 12)
+    status_large = shot("status-tray-large-labels-outline")
+    panel = width - 434
+    sx = panel + 12
+    if (color_at(status_large, sx + 90, 216) != bytes((105, 216, 255)) or
+            color_at(status_large, sx + 90, 244) != bytes((105, 216, 255)) or
+            color_at(status_large, sx + 1, 231) != bytes((105, 216, 255))):
+        raise AssertionError("Status tray focus outline omitted an edge or cool accent")
+    # The existing enlarged-label font uses 3x vertical rows, with 2x/3x
+    # horizontal spacing to retain complete text. Independently check all glyphs.
+    for x, y, span, label in ((panel + 16, 70, 300, "DESKTOP STATUS"),
+                             (panel + 16, 110, 396, "ACTIVE APP  FILES"),
+                             (sx + 6, 220, 182, "WINDOW DETAILS")):
+        scale = 3 if len(label) * 18 <= span else 2
+        for dy in range(21):
+            for dx in range(span):
+                i, local = divmod(dx, 6 * scale)
+                lit = i < len(label) and local < scale * 5 and GLYPHS[label[i]][dy // 3] & (1 << (4 - local // scale))
+                if (color_at(status_large, x + dx, y + dy) == bytes((38, 53, 80))) != bool(lit):
+                    raise AssertionError(f"Status tray enlarged label did not fit: {label}")
+    click((width - 100, 18))
+    click((460, height - 25))
+    click((115, height - 237))
+    click((275, height - 274))
+    click((110, height - 200))
+    click((110, height - 149))  # Restore the prior focus/label preference.
     click((72, height - 55))
     click((110, height - 163))
     verify_text_pixels(shot("session-presets"), "settings-title", "SESSION PRESETS")

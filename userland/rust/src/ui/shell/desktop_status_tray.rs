@@ -208,7 +208,7 @@ impl Tray{
   }
   line
  }
- pub fn render(&self,row:&mut SceneRow<'_>,live:Snapshot,colors:[u32;8]){
+ pub fn render(&self,row:&mut SceneRow<'_>,live:Snapshot,colors:[u32;8],#[cfg(not(feature="slint-about"))] cool:u32){
   let Some(page)=self.page else{return;};
   let [shell,line,title,ink,button,white,accent,outline]=colors;
   let shown=self.frozen.unwrap_or(live);
@@ -230,6 +230,11 @@ impl Tray{
    #[cfg(not(feature="slint-about"))] Page::CompareAids=>b"VISUAL AID VALUES",
    #[cfg(not(feature="slint-about"))] Page::CompareAidGroup(group)=>super::desktop_accessibility_extra::checkpoint_group(group).0,
   };
+  #[cfg(not(feature="slint-about"))]
+  if live.large_labels{
+   super::desktop_accessibility_extra::label(row,left+16,TOP+15,300,title,ink);
+  }else{row.text(left+16,TOP+18,title,ink);}
+  #[cfg(feature="slint-about")]
   row.text(left+16,TOP+18,title,ink);
   let comparison=matches!(page,Page::Checkpoint|Page::CompareWindows|Page::CompareDisplay|Page::CompareVisual);
   #[cfg(not(feature="slint-about"))]
@@ -237,21 +242,59 @@ impl Tray{
   row.text(left+326,TOP+18,if !comparison&&self.frozen.is_some(){b"HELD"}else{b"LIVE"},ink);
   let lines=if comparison{checkpoint_details(page,self.checkpoint,live)}else{details(page,shown,self.pin)};
   for (i,l) in lines.iter().enumerate(){
-   row.text(left+16,TOP+55+i as i32*23,l.bytes(),ink);
+   let y=TOP+55+i as i32*23;
+   #[cfg(not(feature="slint-about"))]
+   if live.large_labels{
+    // Real live preferences control presentation, even for held data.
+    super::desktop_accessibility_extra::label(row,left+16,y,WIDTH-24,l.bytes(),ink);
+   }else{row.text(left+16,y,l.bytes(),ink);}
+   #[cfg(feature="slint-about")]
+   row.text(left+16,y,l.bytes(),ink);
   }
   for (i,b) in self.controls().iter().copied().enumerate(){
    let (bx,by)=Self::button_origin(i);
    let active=matches!(b.action,Action::SetPin(pin) if pin==self.pin);
+   #[cfg(feature="slint-about")]
    row.fill(left+bx,by,194,30,if active{button}else{line});
+   #[cfg(not(feature="slint-about"))]
+   {
+    // High Contrast's line token is light; white glyphs on it are
+    // unreadable. Keep a light edge but place text on dark title fill.
+    row.fill(left+bx,by,194,30,if active{button}else{line});
+    if !active&&live.contrast{row.fill(left+bx+1,by+1,192,28,colors[2]);}
+   }
    let label:&[u8]=match self.button_action(b){
     Action::Resume=>b"RESUME LIVE",
     Action::CaptureCheckpoint if self.checkpoint.is_some()=>b"REPLACE CHECKPT",
     #[cfg(not(feature="slint-about"))] Action::UndoCheckpoint if self.checkpoint_undo.is_none()=>b"NO UNDO",
     _=>b.label,
    };
+   #[cfg(feature="slint-about")]
    row.text(left+bx+8,by+8,label,if active{white}else{ink});
+   #[cfg(not(feature="slint-about"))]
+   if live.large_labels{
+    super::desktop_accessibility_extra::label(row,left+bx+6,by+4,182,label,if active{white}else{ink});
+   }else{row.text(left+bx+8,by+8,label,if active{white}else{ink});}
    if self.focus==Some(i){
-    row.fill(left+bx,by,194,3,accent);row.fill(left+bx,by+3,194,2,outline);
+    #[cfg(feature="slint-about")]
+    {row.fill(left+bx,by,194,3,accent);row.fill(left+bx,by+3,194,2,outline);}
+    #[cfg(not(feature="slint-about"))]
+    {
+     let cue=if live.cool_focus{cool}else{accent};
+     if live.focus_outline{
+      row.fill(left+bx,by,194,1,cue);
+      row.fill(left+bx,by+28,194,2,cue);
+      row.fill(left+bx,by+1,2,27,outline);
+      row.fill(left+bx+1,by+1,1,27,cue);
+      row.fill(left+bx+192,by+1,2,27,outline);
+      row.fill(left+bx+192,by+1,1,27,cue);
+     }else if live.large_labels{
+      row.fill(left+bx,by+28,194,2,cue);
+     }else{
+      let band=if live.access_flags.0&super::STRONG_FOCUS!=0{5}else{3};
+      row.fill(left+bx,by,194,band,cue);row.fill(left+bx,by+band,194,2,outline);
+     }
+    }
    }
   }
  }
@@ -500,6 +543,46 @@ mod tests {
   assert!(!t.is_open());assert_eq!(t.readout(s).bytes(),b"XY 275 163");
   t.apply(Action::ResetPin,s);assert_eq!(t.readout(s).bytes(),b"FILES ACTIVE");
  }
+
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn tray_accessibility_reads_live_preferences_without_mutating_held_data(){
+  for width in [640u16,1280]{
+   let mut current=snapshot();current.width=width;current.height=if width==640{480}else{800};
+   let mut tray=Tray::default();tray.open();tray.apply(Action::Freeze,current);
+   current.large_labels=true;current.focus_outline=true;current.cool_focus=true;
+   current.contrast=true;current.front=2;current.pointer=(23,45);
+   tray.advance(false);
+   let colors=[0x0a0c12,0xb4c3da,0x161c24,0xffffff,0x1a3260,0xffffff,0xf79f3c,0x10131c];
+   let left=Tray::left(width);let (x,y)=Tray::button_origin(0);
+   let (x,y)=(left+x,y);
+   let draw=|row_y:i32|{let mut row=vec![0;usize::from(width)];tray.render(&mut SceneRow{y:row_y,pixels:&mut row},current,colors,0x69d8ff);row};
+   assert_eq!(draw(y)[(x+90)as usize],0x69d8ff);
+   assert_eq!(draw(y+28)[(x+90)as usize],0x69d8ff);
+   assert_eq!(draw(y+15)[(x+1)as usize],0x69d8ff);
+   assert_eq!(draw(y+25)[(x+190)as usize],0x161c24);
+   // Independently compare each complete enlarged glyph, no clipped title,
+   // held readout still says Files even when actual focus is Terminal.
+   for (px,py,w,label) in [(left+16,TOP+15,300,b"DESKTOP STATUS".as_slice()),
+      (left+16,TOP+55,WIDTH-24,b"ACTIVE APP  FILES"),
+      (x+6,y+4,182,b"WINDOW DETAILS")]{
+    let scale=if label.len() as i32*18<=w{3}else{2};
+    assert!(label.len() as i32*6*scale<=w);
+    for dy in 0..21{
+     let actual=draw(py+dy);
+     for dx in 0..w{
+      let i=(dx/(scale*6))as usize;let local=dx%(scale*6);
+      let expected=i<label.len()&&local<scale*5&&(super::super::font::glyph(label[i])[(dy/3)as usize]&(1<<(4-local/scale)))!=0;
+      assert_eq!(actual[(px+dx)as usize]==0xffffff,expected,"label {label:?} row {dy} col {dx}");
+     }
+    }
+   }
+   assert!(tray.focused()==Some(Action::Open(Page::Windows)));
+   assert_eq!(tray.frozen.unwrap().front,1);
+   assert!(tray.click(width,(x+90)as u16,(y+15)as u16)==Some(Action::Open(Page::Windows)));
+   tray.apply(Action::Open(Page::Windows),current);
+   assert_eq!(tray.frozen.unwrap().front,1);
+  }
+ }
  #[test]fn hit_navigation_wrap_and_return_restore_the_correct_entry(){
   let mut t=Tray::default();let s=snapshot();
   assert!(Tray::bar_hit(640,450,18));
@@ -634,7 +717,7 @@ mod tests {
       assert!(x+label.bytes().len() as i32*12<=Tray::left(width)+WIDTH-1);
       for y in top..top+14{
        let mut actual=vec![0;usize::from(width)];
-       t.render(&mut SceneRow{y,pixels:&mut actual},live,colors);
+       t.render(&mut SceneRow{y,pixels:&mut actual},live,colors,0x69d8ff);
        let mut expected=vec![0;usize::from(width)];
        SceneRow{y,pixels:&mut expected}.text(x,top,label.bytes(),ink);
        let end=x as usize+label.bytes().len()*12;
