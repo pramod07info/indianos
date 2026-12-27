@@ -74,6 +74,10 @@ read-only and the compositor has no write authority.
 
 In the default desktop, choose **Apps → Notes** by mouse or keyboard. You can
 also open **Apps → Search**, type `not`, and press **Enter** on the Notes result.
+In the native desktop, **Apps → Search → Commands**, search `notes` or
+`journal`, and select **Open Notes** through the same validated launcher
+route. Command Review and Recent Commands use the same explicit Open App
+action; preview alone never reads, writes or changes the editor.
 If Terminal has an active command or draft, choosing Notes restores that work
 rather than replacing it. Close the active editor before trying again. The
 idle Terminal **N** shortcut remains available.
@@ -132,6 +136,14 @@ and matching/sort rules. **C** returns the rules to default and **U** restores
 the last changed criteria and prior selection where still present. A redundant
 reset does not replace the recovery point. Undo is single-use, and selection
 is reconciled on refresh; all these actions are local to the validated listing.
+**P** previews the prior exact query and match/sort rules; **D** shows the
+name and position that would be selected using the current validated listing.
+If the previous selection disappeared during refresh, the preview predicts
+the first matching name in the prior order, or No Matching Files and 00 OF 00.
+**Q** returns to rules; Enter on either preview is inert. **Tab** cancels;
+**U** explicitly restores the prior criteria and name from either preview
+using the existing one-shot recovery. **X** forgets the prior rules without
+modifying the live criteria or selection. Nothing in the preview reads a note.
 
 After an explicit normal Save for a note opened from a list, **Tab** returns
 there as well. The Save a Copy receipt and Files-to-Notes handoff retain their
@@ -159,8 +171,15 @@ dispatch requests from Options. All effects are session-only.
 For a nonempty, valid but unsaved draft, press **Tab**, then **S** on
 Discard This Draft to shelve the exact text in one bounded RAM-only slot.
 This is explicit temporary recovery, not a storage write. A second draft
-does not silently replace an occupied slot. Finish or discard that draft
-normally and explicitly clear the old shelf if you no longer need it.
+does not silently replace an occupied slot. If S reports Shelf Used, **I**
+reviews the current shelved text and source name. **Up/Down** toggles between
+the old shelf and the incoming draft, including its exact name. Enter in
+review is inert; Tab returns to discard confirmation without modifying either
+draft. **R** presents the incoming snapshot and a separate Replace Draft
+Shelf confirmation. Enter/Tab cancels replacement; **Y** explicitly replaces
+the one RAM slot only, then returns to the previous list or menu. The old
+snapshot is intentionally discarded only at that confirmation. No storage
+request is issued, and blocked or empty draft input cannot be shelved.
 
 From Notes home, **S** opens Draft Shelf, with the exact source name and
 text. **E** starts a new-note editing flow. For an unsaved new note, the
@@ -172,7 +191,7 @@ text editor, and another Enter explicitly creates the note.
 
 The shelf is retained through cancellation, failed creation, closing and
 reopening Notes in the same Terminal session; successful explicit creation
-from the shelf consumes it. **C** presents a clear confirmation; **Y**
+from the shelf consumes it. **C** presents a clear confirmation with the exact shelved text and source name; **Y**
 removes the shelf, **Enter/Tab** cancel. Input loss discards the active form
 but cannot silently resume or clear a previously shelved snapshot. The
 shelf does not survive reboot or a new Terminal session. It has no access

@@ -17,6 +17,7 @@ pub(crate) enum Target { Files, Terminal, Settings, Appearance, Accessibility, D
  #[cfg(not(feature="slint-about"))] AccessTools,
  #[cfg(not(feature="slint-about"))] DisplayTools,
  #[cfg(not(feature="slint-about"))] WindowOverlap,
+ #[cfg(not(feature="slint-about"))] Notes,
 }
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub(crate) struct Command {
@@ -28,9 +29,9 @@ pub(crate) struct Command {
 #[cfg(not(feature="slint-about"))]
 impl Command {
  pub(crate) fn aliases(self)->&'static [u8]{self.keywords}
- pub(crate) fn effect(self)->&'static [u8]{if self.category==b"APP"{b"FOCUSES EXISTING APP"}else{b"OPENS VIEW ONLY"}}
+ pub(crate) fn effect(self)->&'static [u8]{if self.target==Target::Notes{b"OPENS NOTES IF IDLE"}else if self.category==b"APP"{b"FOCUSES EXISTING APP"}else{b"OPENS VIEW ONLY"}}
 }
-const INDEX_SIZE:usize=if cfg!(feature="slint-about"){8}else{20};
+const INDEX_SIZE:usize=if cfg!(feature="slint-about"){8}else{21};
 const INDEX:[Command;INDEX_SIZE]=[
  Command{target:Target::Files,label:b"OPEN FILES",category:b"APP",keywords:b"FILE MANAGER BROWSE FOLDER"},
  Command{target:Target::Terminal,label:b"OPEN TERMINAL",category:b"APP",keywords:b"CONSOLE SHELL COMMAND LINE"},
@@ -64,6 +65,8 @@ const INDEX:[Command;INDEX_SIZE]=[
  Command{target:Target::DisplayTools,label:b"DISPLAY TOOLS",category:b"VIEW",keywords:b"GRID SPOTLIGHT"},
  #[cfg(not(feature="slint-about"))]
  Command{target:Target::WindowOverlap,label:b"WINDOW OVERLAP",category:b"VIEW",keywords:b"LIVE MAP"},
+ #[cfg(not(feature="slint-about"))]
+ Command{target:Target::Notes,label:b"OPEN NOTES",category:b"APP",keywords:b"NOTE EDITOR JOURNAL"},
 
 ];
 fn trim_spaces(q:&[u8])->&[u8]{
@@ -87,9 +90,22 @@ fn score(row:Command,query:&[u8],matching:u8,aliases:bool)->u8{
  else{1}
 }
 
+// Ordinary native Apps Search shares the actual app route metadata and
+// matcher. No separate alias table or command execution is introduced.
+#[cfg(not(feature="slint-about"))]
+pub(crate) fn app_search_mask(query:&[u8])->u8{
+ let mut mask=0;
+ for entry in INDEX{
+  if entry.category!=b"APP"||score(entry,query,0,true)==0{continue;}
+  mask|=match entry.target{Target::Files=>1,Target::Terminal=>2,Target::Notes=>4,_=>0};
+ }
+ mask
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Refine { Scope, Match, Sort, Alias, Word, Reset, First, Last, UndoClear,
  #[cfg(not(feature="slint-about"))] RecoverRules,
+ #[cfg(not(feature="slint-about"))] Relax,
 }
 #[derive(Clone)]
 pub(crate) struct Palette{
@@ -99,6 +115,7 @@ pub(crate) struct Palette{
  previous_rules:Option<(u8,u8,u8,bool)>,
  #[cfg(not(feature="slint-about"))]
  rules_undone:bool,
+ #[cfg(not(feature="slint-about"))] relaxation:Option<Relaxation>,
  #[cfg(not(feature="slint-about"))] review:bool,
  #[cfg(not(feature="slint-about"))] preview:Option<Command>,
 }
@@ -107,6 +124,7 @@ impl Palette{
   let mut p=Self{bytes:[0;QUERY_LIMIT],len:0,ranked:[None;INDEX.len()],count:0,page:0,scope:0,matching:0,sort:0,aliases:true,before_clear:None,
    #[cfg(not(feature="slint-about"))] previous_rules:None,
    #[cfg(not(feature="slint-about"))] rules_undone:false,
+   #[cfg(not(feature="slint-about"))] relaxation:None,
    #[cfg(not(feature="slint-about"))] review:false,
    #[cfg(not(feature="slint-about"))] preview:None};
   p.refresh();p
@@ -150,8 +168,10 @@ impl Palette{
   self.ranked.fill(None);self.count=0;
   for weight in (1..=4).rev(){
    for entry in INDEX{
-    let app=entry.category==b"APP";
-    if ((self.scope==1&&!app)||(self.scope==2&&app)){continue;}
+    #[cfg(feature="slint-about")]
+    {let app=entry.category==b"APP";if ((self.scope==1&&!app)||(self.scope==2&&app)){continue;}}
+    #[cfg(not(feature="slint-about"))]
+    if !scope_allows(entry,self.scope){continue;}
     if score(entry,self.query(),self.matching,self.aliases)==weight{
      self.ranked[self.count]=Some(entry);
      self.count+=1;
@@ -170,6 +190,8 @@ impl Palette{
     }
    }
   }
+  #[cfg(not(feature="slint-about"))]
+  {self.relaxation=self.find_relaxation();}
  }
  pub(crate) fn refined(&self)->bool{self.scope!=0||self.matching!=0||self.sort!=0||!self.aliases}
  pub(crate) fn full(&self)->bool{self.len==QUERY_LIMIT}
@@ -183,6 +205,8 @@ impl Palette{
    Refine::First=>b"FIRST PAGE",Refine::Last=>b"LAST PAGE",Refine::UndoClear=>b"UNDO CLEAR",
    #[cfg(not(feature="slint-about"))]
    Refine::RecoverRules=>if self.rules_undone{b"REDO FILTER"}else{b"UNDO FILTER"},
+   #[cfg(not(feature="slint-about"))]
+   Refine::Relax=>b"RELAX FILTER",
   }
  }
  pub(crate) fn enabled(&self,a:Refine)->bool{
@@ -190,12 +214,14 @@ impl Palette{
    Refine::First=>self.can_page(false),Refine::Last=>self.can_page(true),
    Refine::UndoClear=>self.before_clear.is_some(),
    #[cfg(not(feature="slint-about"))]
-   Refine::RecoverRules=>self.previous_rules.is_some(),_=>true}
+   Refine::RecoverRules=>self.previous_rules.is_some(),
+   #[cfg(not(feature="slint-about"))]
+   Refine::Relax=>self.relaxation.is_some(),_=>true}
  }
  pub(crate) fn refine(&mut self,a:Refine){
   if !self.enabled(a){return;}
   #[cfg(not(feature="slint-about"))]
-  if matches!(a,Refine::Scope|Refine::Match|Refine::Sort|Refine::Alias|Refine::Reset){
+  if matches!(a,Refine::Scope|Refine::Match|Refine::Sort|Refine::Alias|Refine::Reset|Refine::Relax){
    self.previous_rules=Some((self.scope,self.matching,self.sort,self.aliases));
    self.rules_undone=false;
   }
@@ -214,6 +240,10 @@ impl Palette{
    Refine::First=>{self.page=0;return;},
    Refine::Last=>{self.page=self.count.div_ceil(PAGE_SIZE).saturating_sub(1);return;},
    Refine::UndoClear=>{if let Some((bytes,len))=self.before_clear.take(){self.bytes=bytes;self.len=len;}},
+   #[cfg(not(feature="slint-about"))]
+   Refine::Relax=>{
+    if let Some(plan)=self.relaxation{(self.scope,self.matching,self.aliases)=self.relaxed_rules(plan.mask);}
+   },
    #[cfg(not(feature="slint-about"))]
    Refine::RecoverRules=>{
     if let Some((scope,matching,sort,aliases))=self.previous_rules{
@@ -267,7 +297,7 @@ mod refinements {
  #[test]
  fn scope_and_order_do_not_duplicate_commands(){
   let mut p=Palette::new();p.refine(Refine::Scope);
-  assert_eq!(p.count(),2);
+  assert_eq!(p.count(),if cfg!(feature="slint-about"){2}else{3});
   assert_eq!(p.item(0).unwrap().target,Target::Files);
   p.refine(Refine::Scope);
   assert_eq!(p.count(),if cfg!(feature="slint-about"){6}else{18});
@@ -295,13 +325,13 @@ mod refinements {
   p.refine(Refine::Match);assert_eq!(p.single().unwrap().target,Target::Files);
   p.refine(Refine::Match);assert_eq!(p.count(),0);
   p.refine(Refine::Word);assert_eq!(p.query(),b"OPEN");assert_eq!(p.count(),0);
-  p.refine(Refine::Match);assert_eq!(p.count(),3);
+  p.refine(Refine::Match);assert_eq!(p.count(),if cfg!(feature="slint-about"){3}else{4});
  }
  #[test]
  fn clear_can_be_undone_without_resetting_filters(){
   let mut p=Palette::new();p.refine(Refine::Scope);
   typed(&mut p,b"open terminal");p.key(0);
-  assert_eq!(p.count(),2);
+  assert_eq!(p.count(),if cfg!(feature="slint-about"){2}else{3});
   p.refine(Refine::UndoClear);
   assert_eq!(p.single().unwrap().target,Target::Terminal);
   assert!(!p.enabled(Refine::UndoClear));
@@ -351,5 +381,84 @@ mod recovery {
   assert!(!p.can_page(false));
   assert_eq!(p.label(Refine::Sort),b"ORDER BEST");
   assert_eq!(p.label(Refine::Alias),b"ALIASES ON");
+ }
+}
+
+// Native-only zero-result aid. A plan is derived from the *same* bounded
+// command index, scope gate and score function that populate real results.
+// No query rewrite, sort change, secondary search implementation or launch.
+#[cfg(not(feature="slint-about"))]
+fn scope_allows(entry:Command,scope:u8)->bool{
+ let app=entry.category==b"APP";
+ scope==0||(scope==1&&app)||(scope==2&&!app)
+}
+#[cfg(not(feature="slint-about"))]
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+pub(crate) struct Relaxation{mask:u8,count:u8}
+#[cfg(not(feature="slint-about"))]
+impl Relaxation{
+ pub(crate) fn label(self)->&'static [u8]{
+  match self.mask{
+   1=>b"ALLOW ALL SCOPE",2=>b"USE SMART MATCH",4=>b"ENABLE ALIASES",
+   3=>b"ALL SCOPE + SMART MATCH",5=>b"ALL SCOPE + ALIASES",
+   6=>b"SMART MATCH + ALIASES",_=>b"ALL + SMART + ALIASES",
+  }
+ }
+ pub(crate) fn count_label(self)->[u8;18]{
+  let mut label=*b"RECOVER 00 RESULTS";label[8]+=self.count/10;label[9]+=self.count%10;label
+ }
+}
+#[cfg(not(feature="slint-about"))]
+impl Palette{
+ pub(crate) fn relaxation(&self)->Option<Relaxation>{self.relaxation}
+ fn relaxed_rules(&self,mask:u8)->(u8,u8,bool){
+  (if mask&1!=0{0}else{self.scope},if mask&2!=0{0}else{self.matching},self.aliases||mask&4!=0)
+ }
+ fn find_relaxation(&self)->Option<Relaxation>{
+  if self.count!=0||trim_spaces(self.query()).is_empty(){return None;}
+  let active=u8::from(self.scope!=0)|u8::from(self.matching!=0)*2|u8::from(!self.aliases)*4;
+  // All nonempty subsets ordered by number of actually changed rules;
+  // within a tie favor retaining scope, then retaining matching mode.
+  for mask in [4u8,2,1,6,5,3,7]{
+   if mask&active!=mask{continue;}
+   let (scope,matching,aliases)=self.relaxed_rules(mask);
+   let count=INDEX.iter().filter(|&&entry|scope_allows(entry,scope)&&score(entry,self.query(),matching,aliases)!=0).count();
+   if count!=0{return Some(Relaxation{mask,count:count as u8});}
+  }
+  None
+ }
+}
+#[cfg(all(test,not(feature="slint-about")))]
+mod zero_result_recovery{
+ use super::*;
+ #[test]
+ fn minimal_relaxation_restores_alias_only_and_keeps_scope_sort_query(){
+  let mut p=Palette::new();p.refine(Refine::Scope);p.refine(Refine::Scope);
+  p.refine(Refine::Sort);p.refine(Refine::Alias);
+  for &c in b"help"{p.key(c);}
+  assert_eq!(p.count(),0);
+  assert_eq!(p.relaxation(),Some(Relaxation{mask:4,count:1}));
+  assert_eq!(p.relaxation().unwrap().label(),b"ENABLE ALIASES");
+  p.refine(Refine::Relax);
+  assert_eq!(p.single().unwrap().target,Target::Shortcuts);
+  assert_eq!(p.query(),b"HELP");assert_eq!(p.label(Refine::Sort),b"ORDER A TO Z");
+  assert_eq!(p.label(Refine::Scope),b"SCOPE VIEWS");
+  assert!(!p.enabled(Refine::Relax));
+  p.refine(Refine::RecoverRules);assert_eq!(p.count(),0);
+  assert_eq!(p.relaxation(),Some(Relaxation{mask:4,count:1}));
+  p.refine(Refine::RecoverRules);assert_eq!(p.count(),1);
+ }
+ #[test]
+ fn strict_multi_rule_plan_no_match_and_query_edits_recompute(){
+  let mut p=Palette::new();p.refine(Refine::Scope);p.refine(Refine::Scope);
+  p.refine(Refine::Match);p.refine(Refine::Match);p.refine(Refine::Alias);
+  for &c in b"journal"{p.key(c);}
+  assert_eq!(p.relaxation(),Some(Relaxation{mask:7,count:1}));
+  assert_eq!(p.relaxation().unwrap().count_label(),*b"RECOVER 01 RESULTS");
+  p.refine(Refine::Relax);assert_eq!(p.single().unwrap().target,Target::Notes);
+  p.refine(Refine::RecoverRules);assert!(p.enabled(Refine::Relax));
+  p.key(b'X');assert!(p.relaxation().is_none());p.refine(Refine::Relax);
+  assert_eq!(p.count(),0);assert_eq!(p.query(),b"JOURNALX");
+  p.key(8);assert!(p.relaxation().is_some());
  }
 }

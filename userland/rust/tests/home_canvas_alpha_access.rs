@@ -119,3 +119,80 @@ fn settings_contrast_ink_and_opaque_controls_cover_the_client() {
         assert_eq!(pixel(&m, 300, 177 - 16), 0x1a3260);
     }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[path = "../../../rust/kernel_core/src/font5x7.rs"]
+mod preset_review_font;
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn native_preset_review_exact_values_and_safe_keyboard_confirmation(){
+    for (width,height) in VIEWPORTS{
+        for contrast in [false,true]{
+            let mut m=desktop(width,height);
+            let pointer=|m:&mut Manager,x:u16,y:u16,down:bool|{
+                m.control(&[b'M',x as u8,(x>>8) as u8,y as u8,(y>>8) as u8,2|u8::from(down)]).unwrap();
+            };
+            let click=|m:&mut Manager,x:u16,bottom:u16|{
+                pointer(m,x,height-bottom,true);pointer(m,x,height-bottom,false);
+                pointer(m,width-30,100,false);
+            };
+            let ink=if contrast{0xffffff}else{0x263550};
+            let text=|m:&Manager,x:usize,bottom:u16,label:&[u8],count:usize|{
+                for dy in 0..14u16{
+                    let pixels=row(m,height-bottom+dy,0x554433);
+                    for dx in 0..count{
+                        let i=dx/12;let inside=dx%12;
+                        let on=i<label.len()&&inside<10&&preset_review_font::glyph(label[i])[usize::from(dy/2)]&(1<<(4-inside/2))!=0;
+                        assert_eq!(pixels[x+dx]==ink,on,"{width}x{height} wrong preset review pixels at {dx}:{dy}, {label:?}");
+                    }
+                }
+            };
+            click(&mut m,460,25);click(&mut m,115,237);
+            if contrast{click(&mut m,115,163);}
+            click(&mut m,275,274);click(&mut m,110,200);
+            click(&mut m,110,242); // Outline.
+            click(&mut m,110,118); // Cool accent.
+            click(&mut m,72,55);click(&mut m,110,163); // Presets.
+            let before=m.wire();
+            click(&mut m,110,237);
+            text(&m,36,281,b"PRESET REVIEW",252);
+            text(&m,42,249,b"POINTER VISIBILITY",276);
+            text(&m,42,229,b"POINTER MARKS",240);
+            text(&m,286,229,b"1/3",36);
+            text(&m,224,205,b"OFF > ON",108);
+            text(&m,224,185,b"OFF > OFF",108);
+            key(&mut m,ENTER); // Cancel is the initial focused action, not Apply.
+            text(&m,36,281,b"SESSION PRESETS",252);
+            assert_eq!(&m.wire()[16..48],&before[16..48]);
+            assert_eq!(m.front(),2);
+            click(&mut m,110,237);key(&mut m,TAB);key(&mut m,TAB);key(&mut m,ENTER); // Next.
+            text(&m,42,229,b"POINTER AND FOCUS",240);
+            text(&m,224,165,b"ON > OFF",108);
+            key(&mut m,ENTER); // Next again.
+            text(&m,42,229,b"FOCUS AND LABELS",240);
+            text(&m,224,165,b"ON > OFF",108);
+            key(&mut m,TAB);key(&mut m,ENTER); // Apply explicitly.
+            text(&m,36,281,b"SESSION PRESETS",252);
+            assert_eq!(m.front(),2);
+            assert_eq!(&m.wire()[16..48],&before[16..48]);
+            click(&mut m,110,127); // Undo the exact preceding preset changes.
+            click(&mut m,110,91);click(&mut m,110,200); // Focus labels page.
+            // The active buttons have white ink. Require both exact restored
+            // labels, instead of treating any changed pixel as evidence.
+            for (bottom,label) in [(248u16,b"OUTLINE ON".as_slice()),(124,b"COOL ACCENT ON")] {
+                for dy in 0..14u16 {
+                    let pixels=row(&m,height-bottom+dy,0x554433);
+                    for dx in 0..216 {
+                        let i=dx/12;let inside=dx%12;
+                        let on=i<label.len()&&inside<10&&preset_review_font::glyph(label[i])[usize::from(dy/2)]&(1<<(4-inside/2))!=0;
+                        assert_eq!(pixels[42+dx]==0xffffff,on,"restored aid label {label:?} at {dx}:{dy}");
+                    }
+                }
+            }
+            let mut chrome=vec![0;usize::from(width)];
+            m.render_row(4,&mut chrome,RGB,|_,_,_|Some(())).unwrap();
+            assert_eq!(chrome[usize::from(width-6)],if contrast{0x0a0c12}else{0xf7f9ff});
+        }
+    }
+}

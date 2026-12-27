@@ -32,12 +32,13 @@ pub(super) struct Catalog {
     prefix_only: bool,
     position: [u8; 8],
     previous: Option<View>,
+    preview_position: [u8; 8],
 }
 
 impl Catalog {
     pub(super) const fn new() -> Self {
         Self { names: [None; ROW_LIMIT], query: Query::new(), rank: 0,
-            descending: false, prefix_only: false, position: *b"00 OF 00", previous: None }
+            descending: false, prefix_only: false, position: *b"00 OF 00", previous: None, preview_position: *b"00 OF 00" }
     }
 
     pub(super) fn refresh(&mut self, reply: &[u8]) -> bool {
@@ -78,10 +79,12 @@ impl Catalog {
     fn update_position(&mut self) {
         let count = self.matches().count();
         let index = if count == 0 { 0 } else { self.rank + 1 };
-        self.position[0] = b'0' + (index / 10) as u8;
-        self.position[1] = b'0' + (index % 10) as u8;
-        self.position[6] = b'0' + (count / 10) as u8;
-        self.position[7] = b'0' + (count % 10) as u8;
+        self.position = Self::position_label(index, count);
+    }
+
+    fn position_label(index: usize, count: usize) -> [u8; 8] {
+        [b'0' + (index / 10) as u8, b'0' + (index % 10) as u8,
+         b' ', b'O', b'F', b' ', b'0' + (count / 10) as u8, b'0' + (count % 10) as u8]
     }
 
     fn reselect(&mut self, prior: Option<Name>) {
@@ -92,7 +95,10 @@ impl Catalog {
 
     pub(super) fn position(&self) -> &[u8] { &self.position }
     pub(super) fn rules(&self) -> &'static [u8] {
-        match (self.prefix_only, self.descending) {
+        Self::rule_label(self.prefix_only, self.descending)
+    }
+    fn rule_label(prefix_only: bool, descending: bool) -> &'static [u8] {
+        match (prefix_only, descending) {
             (false, false) => b"CONTAINS A TO Z",
             (false, true) => b"CONTAINS Z TO A",
             (true, false) => b"PREFIX A TO Z",
@@ -120,14 +126,49 @@ impl Catalog {
         true
     }
 
+    // Predict the restored selection using the same validated name predicate.
+    // Names are already sorted in the live order; reverse iteration supplies
+    // the prior order if different, without changing either view.
+    pub(super) fn previous_target(&self) -> Option<&Name> {
+        let previous = self.previous.as_ref()?;
+        let mut matches = self.matching(&previous.query, previous.prefix_only);
+        if let Some(prior) = previous.selected {
+            if let Some(found) = self.matching(&previous.query, previous.prefix_only)
+                .find(|name| **name == prior) { return Some(found); }
+        }
+        if previous.descending == self.descending { matches.next() }
+        else { matches.next_back() }
+    }
+
+    pub(super) fn prepare_previous(&mut self) -> bool {
+        let Some(previous) = self.previous.as_ref() else { return false; };
+        let count = self.matching(&previous.query, previous.prefix_only).count();
+        let target = self.previous_target();
+        let index = target.and_then(|target| self.matching(&previous.query, previous.prefix_only)
+            .position(|name| name == target)).map_or(0, |index|
+                if previous.descending == self.descending { index + 1 } else { count - index });
+        self.preview_position = Self::position_label(index, count);
+        true
+    }
+    pub(super) fn previous_position(&self) -> &[u8] { &self.preview_position }
+    pub(super) fn previous_query(&self) -> &[u8] {
+        self.previous.as_ref().map_or(b"NO PRIOR RULES".as_slice(), |view|
+            if view.query.bytes().is_empty() { b"NO NAME FILTER" } else { view.query.bytes() })
+    }
+    pub(super) fn previous_rules(&self) -> &'static [u8] {
+        self.previous.as_ref().map_or(b"NO PRIOR RULES".as_slice(), |view|
+            Self::rule_label(view.prefix_only, view.descending))
+    }
+    pub(super) fn forget_previous(&mut self) { self.previous = None; }
     pub(super) fn restore_rules(&mut self) -> bool {
+        let target = self.previous_target().copied();
         let Some(previous) = self.previous.take() else { return false; };
         self.query = previous.query;
         self.descending = previous.descending;
         self.prefix_only = previous.prefix_only;
         let count = self.names.iter().flatten().count();
         self.sort_names(count);
-        self.reselect(previous.selected);
+        self.reselect(target);
         true
     }
 
@@ -153,9 +194,13 @@ impl Catalog {
     }
 
     fn matches(&self) -> impl Iterator<Item = &Name> {
-        let query = self.query.bytes();
+        self.matching(&self.query, self.prefix_only)
+    }
+
+    fn matching<'a>(&'a self, query: &'a Query, prefix_only: bool) -> impl DoubleEndedIterator<Item = &'a Name> + 'a {
+        let query = query.bytes();
         self.names.iter().flatten().filter(move |entry|
-            query.is_empty() || if self.prefix_only {
+            query.is_empty() || if prefix_only {
                 entry.as_bytes().get(..query.len()).is_some_and(|part| part.eq_ignore_ascii_case(query))
             } else {
                 entry.as_bytes().windows(query.len()).any(|part| part.eq_ignore_ascii_case(query))

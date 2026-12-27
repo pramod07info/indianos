@@ -167,6 +167,13 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y = (width - count) // 2, 18
     elif field == "switcher-title":
         x, y, count = (width - 432) // 2 + 18, (height - 176) // 2 + 13, 192
+    elif field == "switcher-footer":
+        x, y, count = (width - 432) // 2 + 18, (height - 176) // 2 + 144, 396
+    elif field in ("switcher-files-geometry-selected", "switcher-files-geometry-open",
+                   "switcher-terminal-geometry-selected", "switcher-terminal-geometry-open"):
+        row = 1 if "terminal" in field else 0
+        x = (width - 432) // 2 + 23
+        y, count = (height - 176) // 2 + 66 + row * 42, 372
     elif field == "desktop-active-app":
         x, y, count = width - 205, 18, 192
     elif field == "dock-apps":
@@ -179,6 +186,17 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 42, height - 216, 300
     elif field == "settings-title":
         x, y, count = 36, height - 281, 252
+    elif field == "access-preset-name":
+        x, y, count = 42, height - 249, 276
+    elif field == "access-preset-group":
+        x, y, count = 42, height - 229, 240
+    elif field == "access-preset-page":
+        x, y, count = 286, height - 229, 36
+    elif field.startswith("access-preset-state-"):
+        slot = int(field.rsplit("-",1)[1])
+        if not 0 <= slot < 4:
+            raise AssertionError("invalid preset review row")
+        x, y, count = 224, height - 205 + slot * 20, 108
     elif field == "dock-pins-title":
         # The native title ends before the separately inspected Redo control.
         x, y, count = width - 326 + 9, height - 247 + 6, 204
@@ -219,12 +237,22 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 42, height - 62, 180
     elif field == "palette-recent-detail":
         x, y, count = 42, height - 249, 300
+    elif field == "palette-review-effect":
+        x, y, count = 42, height - 218, 300
+    elif field == "palette-recovery-count":
+        x, y, count = 42, height - 193, 300
+    elif field == "palette-recovery-label":
+        x, y, count = 42, height - 174, 300
     elif field == "status-tray-title":
         x, y, count = width - 418, 73, 300
     elif field == "status-tray-detail":
         x, y, count = width - 418, 110, 300
     elif field in ("palette-refine-left", "palette-refine-right"):
         return (42 if field.endswith("left") else 205), height - 429, 144
+    elif field == "app-search-count":
+        x, y, count = 260, height - 168, 72
+    elif field == "app-search-no-match-hint":
+        x, y, count = 42, height - 109, 300
     elif field in ("search-query", "search-files", "search-terminal"):
         search_y = {"search-query": 168, "search-files": 132, "search-terminal": 95}[field]
         x, y, count = 42, height - search_y, 192
@@ -265,14 +293,17 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     white_ink = field in ("terminal", "dock-apps", "dock-terminal", "appearance-light", "appearance-dark",
                           "appearance-pearl", "appearance-aurora", "appearance-prism", "appearance-workgrid",
                           "settings-accessibility-contrast-title", "settings-about-contrast-title",
-                          "settings-shortcuts-contrast-hint")
+                          "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
+                          "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("help-", "palette-refine-")) or field in (
+    if field.startswith(("help-", "palette-refine-", "access-preset-")) or field in (
             "launcher-title", "launcher-notes", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
-            "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "settings-title",
-            "organizer-title", "organizer-memory", "switcher-title", "layout-guide-mode",
-            "palette-count", "palette-recent-detail", "status-tray-title", "status-tray-detail", "organizer-review-live",
+            "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
+            "app-search-count", "app-search-no-match-hint", "settings-title",
+            "organizer-title", "organizer-memory", "switcher-title", "switcher-footer",
+            "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
+            "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "organizer-review-live",
             "dock-pins-title", "dock-pins-redo", "recipe-slot-a", "recipe-slot-b",
             "organizer-review-saved", "organizer-review-apply"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
@@ -759,7 +790,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
             acknowledged_key(session, key, "desktop Apps search query acknowledged")
         listing = shot("apps-search")
         verify_text_pixels(listing, "search-query", "NOT")
-        verify_text_pixels(listing, "search-notes", "NOTES")
+        verify_text_pixels(listing, "search-files", "NOTES")
     launched = acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
     session.until("desktop Notes opened from launcher", 20, since=launched)
     verify_text_pixels(shot("menu"), "terminal", "HOME CANVAS NOTES", (0, -58))
@@ -814,9 +845,33 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         acknowledged_key(session, "q")
         verify_text_pixels(shot("catalog-active-rules"), "terminal", "ACTIVE BROWSE RULES", (0, -58))
         verify_text_pixels(shot("catalog-active-filter"), "terminal", "ea", (0, -38))
+        # Prior contains search selects readme; reviewing is not opening.
+        acknowledged_key(session, "p")
+        previous_rules = shot("catalog-prior-rules")
+        verify_text_pixels(previous_rules, "terminal", "PRIOR BROWSE RULES", (0, -58))
+        verify_text_pixels(previous_rules, "terminal", "ea", (0, -38))
+        verify_text_pixels(previous_rules, "terminal", "CONTAINS Z TO A", (0, -19))
+        acknowledged_key(session, "d")
+        previous_target = shot("catalog-prior-target")
+        verify_text_pixels(previous_target, "terminal", "BROWSE RESTORE TARGET", (0, -58))
+        verify_text_pixels(previous_target, "terminal", "readme", (0, -38))
+        verify_text_pixels(previous_target, "terminal", "01 OF 01", (0, -19))
+        acknowledged_key(session, "ret")
+        verify_text_pixels(shot("catalog-prior-inert"), "terminal", "readme", (0, -38))
+        acknowledged_key(session, "tab")
+        verify_text_pixels(shot("catalog-prior-cancel"), "terminal", "PREFIX Z TO A", (0, -19))
         acknowledged_key(session, "c")
         verify_text_pixels(shot("catalog-default-rules"), "terminal", "NO NAME FILTER", (0, -38))
+        for key in ("p", "d"):
+            acknowledged_key(session, key)
+        empty_target = shot("catalog-prior-empty-target")
+        verify_text_pixels(empty_target, "terminal", "NO MATCHING FILES", (0, -38))
+        verify_text_pixels(empty_target, "terminal", "00 OF 00", (0, -19))
         acknowledged_key(session, "u")
+        verify_text_pixels(shot("catalog-prior-applied"), "terminal", "ea", (0, -38))
+        # Preserve the existing direct reset and undo journey too.
+        for key in ("c", "u"):
+            acknowledged_key(session, key)
         verify_text_pixels(shot("catalog-undo-filter"), "terminal", "ea", (0, -38))
         acknowledged_key(session, "tab")
         verify_text_pixels(shot("catalog-undo-no-match"), "terminal", "00 OF 00", (0, -38))
@@ -828,6 +883,12 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         filtered = shot("catalog-filtered")
         verify_text_pixels(filtered, "terminal", "FIND SHARED NOTES", (0, -58))
         verify_text_pixels(filtered, "terminal", "readme", (0, -38))
+        for key in ("i", "q", "p", "x"):
+            acknowledged_key(session, key)
+        verify_text_pixels(shot("catalog-prior-forgotten"), "terminal", "PRIOR RULES FORGOT")
+        for key in ("u", "tab", "tab"):
+            acknowledged_key(session, key)
+        verify_text_pixels(shot("catalog-forget-keeps-filter"), "terminal", "readme", (0, -38))
         for key in ("f", "backspace", "backspace", "z", "z", "ret"):
             acknowledged_key(session, key)
         missing = shot("catalog-no-match")
@@ -1152,14 +1213,48 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(shelf, "terminal", "tmp", (0, -19))
         acknowledged_key(session, "ret")  # Preview is not a read or save.
         acknowledged_key(session, "c")
-        verify_text_pixels(shot("draft-shelf-clear-confirm"), "terminal", "CLEAR DRAFT SHELF", (0, -58))
+        clear_shelf = shot("draft-shelf-clear-confirm")
+        verify_text_pixels(clear_shelf, "terminal", "CLEAR DRAFT SHELF", (0, -58))
+        verify_text_pixels(clear_shelf, "terminal", G1_DRAFT, (0, -38))
+        verify_text_pixels(clear_shelf, "terminal", "tmp", (0, -19))
         acknowledged_key(session, "tab")
         verify_text_pixels(shot("draft-shelf-clear-cancel"), "terminal", "CLEAR CANCELED")
+        # Compare an occupied shelf and a second draft without any I/O.
+        for key in ("tab", "n"):
+            acknowledged_key(session, key)
+        type_named_command(session, "tmp2")
+        acknowledged_key(session, "ret")
+        type_named_command(session, G1_DRAFT + "x")
+        for key in ("tab", "s", "i"):
+            acknowledged_key(session, key)
+        old_shelf = shot("draft-shelf-current-review")
+        verify_text_pixels(old_shelf, "terminal", "CURRENT DRAFT SHELF", (0, -58))
+        verify_text_pixels(old_shelf, "terminal", G1_DRAFT, (0, -38))
+        verify_text_pixels(old_shelf, "terminal", "tmp", (0, -19))
+        acknowledged_key(session, "down")
+        incoming = shot("draft-shelf-incoming-review")
+        verify_text_pixels(incoming, "terminal", "INCOMING DRAFT", (0, -58))
+        verify_text_pixels(incoming, "terminal", G1_DRAFT + "x", (0, -38))
+        verify_text_pixels(incoming, "terminal", "tmp2", (0, -19))
+        acknowledged_key(session, "ret")
+        verify_text_pixels(shot("draft-shelf-review-inert"), "terminal", "INCOMING DRAFT", (0, -58))
+        acknowledged_key(session, "r")
+        verify_text_pixels(shot("draft-shelf-replace-confirm"), "terminal", "REPLACE DRAFT SHELF", (0, -58))
+        acknowledged_key(session, "tab")
+        verify_text_pixels(shot("draft-shelf-replace-cancel"), "terminal", "INCOMING DRAFT", (0, -58))
+        acknowledged_key(session, "up")
+        verify_text_pixels(shot("draft-shelf-old-retained"), "terminal", G1_DRAFT, (0, -38))
+        for key in ("r", "y", "s"):
+            acknowledged_key(session, key)
+        replaced = shot("draft-shelf-replaced")
+        verify_text_pixels(replaced, "terminal", G1_DRAFT + "x", (0, -38))
+        verify_text_pixels(replaced, "terminal", "tmp2", (0, -19))
         acknowledged_key(session, "e")
         resume_name = shot("draft-shelf-resume-name")
         verify_text_pixels(resume_name, "terminal", "NEW NOTE NAME", (0, -58))
-        verify_text_pixels(resume_name, "terminal", "tmp", (0, -38))
-        acknowledged_key(session, "ret")
+        verify_text_pixels(resume_name, "terminal", "tmp2", (0, -38))
+        for key in ("backspace", "ret", "backspace"):
+            acknowledged_key(session, key)
         verify_text_pixels(shot("draft-shelf-resumed"), "terminal", G1_DRAFT, (0, -38))
         if (NAMED_COMMIT.encode() in session.output[shelf_start:]
                 or b"desktop broker read named selected-volume file" in session.output[shelf_start:]):
@@ -2205,23 +2300,68 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
     opened = session.shot(folder / "desktop-0-app-search-open.ppm")
     verify_text_pixels(opened, "search-title", "APP SEARCH")
     verify_text_pixels(opened, "search-query", "TYPE TO FILTER")
+    verify_text_pixels(opened, "app-search-count", "3 APPS")
     verify_text_pixels(opened, "search-files", "FILE MANAGER")
     verify_text_pixels(opened, "search-terminal", "TERMINAL")
+    verify_text_pixels(opened, "search-notes", "NOTES")
     cut = acknowledged_key(session, "q", query)
     empty = session.shot(folder / "desktop-0-app-search-no-match.ppm")
     verify_text_pixels(empty, "search-query", "Q")
     verify_text_pixels(empty, "search-files", "NO MATCH")
+    verify_text_pixels(empty, "app-search-count", "0 APPS")
+    verify_text_pixels(empty, "app-search-no-match-hint", "TRY BROWSE OR JOURNAL")
     if SHUTDOWN.encode() in session.output[cut:]:
         raise AssertionError("Search key escaped into the desktop shutdown path")
     acknowledged_key(session, "backspace", query)
     reset = session.shot(folder / "desktop-0-app-search-backspace.ppm")
     verify_text_pixels(reset, "search-query", "TYPE TO FILTER")
-    # MI is a partial match unique to Terminal; ER matches both apps.
+    verify_text_pixels(reset, "app-search-count", "3 APPS")
+    # Aliases share the command index; ordinary Search never opens a Settings
+    # action or a non-app route. Ambiguous Enter must remain inert.
+    def clear_query(previous: str) -> None:
+        button = (260, height - 202)
+        move_pointer(session, center, button)
+        pointer_button(session, button, 1)
+        pointer_button(session, button, 0)
+        move_pointer(session, button, center)
+        verify_text_pixels(session.shot(folder / f"desktop-0-app-search-{previous}-cleared.ppm"),
+                           "app-search-count", "3 APPS")
+
+    for char in "browse":
+        acknowledged_key(session, char, query)
+    alias = session.shot(folder / "desktop-0-app-search-browse-alias.ppm")
+    verify_text_pixels(alias, "search-query", "BROWSE")
+    verify_text_pixels(alias, "app-search-count", "1 APP")
+    verify_text_pixels(alias, "search-files", "FILE MANAGER")
+    clear_query("browse")
+    for char in "open":
+        acknowledged_key(session, char, query)
+    ambiguous = session.shot(folder / "desktop-0-app-search-ambiguous.ppm")
+    verify_text_pixels(ambiguous, "app-search-count", "3 APPS")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    verify_text_pixels(session.shot(folder / "desktop-0-app-search-ambiguous-inert.ppm"),
+                       "search-title", "APP SEARCH")
+    clear_query("open")
+    for char in "console":
+        acknowledged_key(session, char, query)
+    console = session.shot(folder / "desktop-0-app-search-console-alias.ppm")
+    verify_text_pixels(console, "app-search-count", "1 APP")
+    verify_text_pixels(console, "search-files", "TERMINAL")
+    verify_text_pixels(console, "search-terminal", " ")
+    old_row = (100, height - 90)
+    move_pointer(session, center, old_row)
+    pointer_button(session, old_row, 1)
+    pointer_button(session, old_row, 0)
+    move_pointer(session, old_row, center)
+    verify_text_pixels(session.shot(folder / "desktop-0-app-search-compact-blank-inert.ppm"),
+                       "search-files", "TERMINAL")
+    clear_query("console")
+    # MI remains the original partial match unique to Terminal.
     acknowledged_key(session, "m", query)
     acknowledged_key(session, "i", query)
     match = session.shot(folder / "desktop-0-app-search-terminal-match.ppm")
     verify_text_pixels(match, "search-query", "MI")
-    verify_text_pixels(match, "search-terminal", "TERMINAL")
+    verify_text_pixels(match, "search-files", "TERMINAL")
     acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
     terminal = session.shot(folder / "desktop-0-app-search-keyboard-selected.ppm")
     verify_text_pixels(terminal, "dock-apps", "A APPS")
@@ -2284,6 +2424,44 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
     if NAMED_COMMIT.encode() in session.output[since:]:
         raise AssertionError("Pointer launch submitted a storage command")
     acknowledged_key(session, "tab")  # Close the blank Notes menu.
+    acknowledged_key(session, "1", "R031.1 user switched to Files app")
+    # Use the ordinary Apps Search alias; the existing Notes launcher gate
+    # remains responsible for the actual editor opening.
+    session.drain_serial(0.1)
+    acknowledged_key(session, "a", open_apps)
+    acknowledged_key(session, "s", "desktop Apps search opened")
+    for char in "journal":
+        acknowledged_key(session, char, query)
+    journal = session.shot(folder / "desktop-0-app-search-journal-alias.ppm")
+    verify_text_pixels(journal, "search-query", "JOURNAL")
+    verify_text_pixels(journal, "app-search-count", "1 APP")
+    verify_text_pixels(journal, "search-files", "NOTES")
+    since = acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    session.until("desktop Notes opened from launcher", 20, since=since)
+    verify_text_pixels(session.shot(folder / "desktop-0-app-search-journal-open.ppm"),
+                       "terminal", "HOME CANVAS NOTES", (0, -58))
+    if NAMED_COMMIT.encode() in session.output[since:]:
+        raise AssertionError("Opening Notes from a search alias wrote storage")
+    acknowledged_key(session, "tab")
+    acknowledged_key(session, "1", "R031.1 user switched to Files app")
+    acknowledged_key(session, "a", open_apps)
+    acknowledged_key(session, "s", "desktop Apps search opened")
+    for char in "journal":
+        acknowledged_key(session, char, query)
+    # The first compact row, not Notes' former unfiltered slot, is now its
+    # pointer target. The existing one-shot Notes admission remains required.
+    first = (100, height - 126)
+    since = len(session.output)
+    move_pointer(session, center, first)
+    pointer_button(session, first, 1)
+    pointer_button(session, first, 0)
+    move_pointer(session, first, center)
+    session.until("desktop Notes opened from launcher", 20, since=since)
+    verify_text_pixels(session.shot(folder / "desktop-0-app-search-compact-pointer-notes.ppm"),
+                       "terminal", "HOME CANVAS NOTES", (0, -58))
+    if NAMED_COMMIT.encode() in session.output[since:]:
+        raise AssertionError("Compact pointer launch wrote storage")
+    acknowledged_key(session, "tab")
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
 
 
@@ -2905,23 +3083,23 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     opened = shot("pointer-open")
     verify_text_pixels(opened, "settings-title", "COMMAND PALETTE", (0, -35))
     verify_text_pixels(opened, "search-files", "OPEN FILES", (0, -85))
-    verify_text_pixels(opened, "palette-count", "20 RESULTS 1/5 ")
+    verify_text_pixels(opened, "palette-count", "21 RESULTS 1/6 ")
     click(center, (250, height - 80))
     second = shot("next-page")
     verify_text_pixels(second, "search-files", "ACCESSIBILITY", (0, -85))
-    verify_text_pixels(second, "palette-count", "20 RESULTS 2/5 ")
+    verify_text_pixels(second, "palette-count", "21 RESULTS 2/6 ")
     click(center, (250, height - 80))
     third = shot("third-page")
     verify_text_pixels(third, "search-files", "WINDOW ORGANIZER", (0, -85))
-    verify_text_pixels(third, "palette-count", "20 RESULTS 3/5 ")
+    verify_text_pixels(third, "palette-count", "21 RESULTS 3/6 ")
     click(center, (250, height - 80))
     fourth = shot("fourth-page")
     verify_text_pixels(fourth, "search-files", "REVIEW SAVED", (0, -85))
-    verify_text_pixels(fourth, "palette-count", "20 RESULTS 4/5 ")
+    verify_text_pixels(fourth, "palette-count", "21 RESULTS 4/6 ")
     click(center, (250, height - 80))
     fifth = shot("fifth-page")
     verify_text_pixels(fifth, "search-files", "DESKTOP TOUR", (0, -85))
-    verify_text_pixels(fifth, "palette-count", "20 RESULTS 5/5 ")
+    verify_text_pixels(fifth, "palette-count", "21 RESULTS 5/6 ")
     click(center, (285, height - 57))  # Opt into review without changing page.
     verify_text_pixels(shot("review-mode"), "settings-title", "REVIEW RESULTS", (0, -35))
     click(center, (100, height - 210))
@@ -2932,8 +3110,12 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     acknowledged_key(session, "ret", selected)  # No focused action; stays in preview.
     verify_text_pixels(shot("review-inert"), "settings-title", "COMMAND REVIEW", (0, -35))
     click(center, (100, height - 80))
-    verify_text_pixels(shot("review-canceled"), "palette-count", "20 RESULTS 5/5 ")
+    verify_text_pixels(shot("review-canceled"), "palette-count", "21 RESULTS 5/6 ")
     click(center, (285, height - 57))  # Return to ordinary direct selection.
+    click(center, (250, height - 80))
+    last_page = shot("sixth-page")
+    verify_text_pixels(last_page, "search-files", "OPEN NOTES", (0, -85))
+    verify_text_pixels(last_page, "palette-count", "21 RESULTS 6/6 ")
     click(center, (90, height - 273))
     returned = shot("query-restored")
     verify_text_pixels(returned, "search-title", "APP SEARCH")
@@ -3026,7 +3208,21 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(undone, "search-files", "SHORTCUTS", (0, -85))
     verify_text_pixels(undone, "palette-refine-right", "REDO FILTER", (0, 78))
     acknowledged_key(session, "ret", selected)  # Focused Redo Filter, not the result.
-    verify_text_pixels(shot("rules-redo"), "search-files", "NO COMMAND MATCH", (0, -80))
+    redo = shot("rules-redo")
+    verify_text_pixels(redo, "search-files", "NO COMMAND MATCH", (0, -80))
+    verify_text_pixels(redo, "palette-recovery-count", "RECOVER 01 RESULTS")
+    verify_text_pixels(redo, "palette-recovery-label", "ENABLE ALIASES")
+    click(center, (100, height - 133))  # Relax only the required alias restriction.
+    recovered = shot("rules-minimal-relax")
+    verify_text_pixels(recovered, "search-query", "HELP", (0, -81))
+    verify_text_pixels(recovered, "search-files", "SHORTCUTS", (0, -85))
+    verify_text_pixels(recovered, "palette-refine-left", "SCOPE VIEWS")
+    verify_text_pixels(recovered, "palette-refine-right", "ALIASES ON", (0, 20))
+    verify_text_pixels(recovered, "desktop-active-app", "FILES ACTIVE")
+    click(center, (250, height - 343))  # Undo this relaxation only.
+    undo_relax = shot("rules-minimal-relax-undo")
+    verify_text_pixels(undo_relax, "search-files", "NO COMMAND MATCH", (0, -80))
+    verify_text_pixels(undo_relax, "palette-recovery-label", "ENABLE ALIASES")
     click(center, (250, height - 383))  # Reset refinements without erasing query.
     verify_text_pixels(shot("refinements-reset"), "search-files", "SHORTCUTS", (0, -85))
     click(center, (250, height - 273))  # Clear query, then undo.
@@ -3129,8 +3325,8 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             verify_text_pixels(shot("window-arrangement-back"), "settings-title", "DISPLAY TOOLS")
         acknowledged_key(session, "a", "R031.1 application launcher CLOSED" if field == "appearance-title" else "desktop Settings closed")
 
-    # Recent routes are only recorded after actual opens; preview and cancel
-    # do not reorder the list. Search state survives the round trip.
+    # Recent view routes are recorded only after explicit opens; preview
+    # and cancel do not reorder the list. Search state survives the round trip.
     session.drain_serial(0.1)
     search()
     click(center, (260, height - 240))
@@ -3173,6 +3369,77 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(empty, "palette-recent-detail", "NO RECENT COMMANDS")
     verify_text_pixels(empty, "desktop-active-app", "FILES ACTIVE")
     click(center, (60, height - 24))
+
+    # Notes is an indexed route through the same physical launcher ACK, not
+    # an editor command or a new privileged protocol. Review remains inert.
+    session.drain_serial(0.1)
+    search()
+    click(center, (260, height - 240))
+    for key in "journal":
+        acknowledged_key(session, key, query_ack)
+    verify_text_pixels(shot("notes-alias"), "search-files", "OPEN NOTES", (0, -85))
+    click(center, (285, height - 57))
+    before_notes = len(session.output)
+    acknowledged_key(session, "ret", selected)
+    note_review = shot("notes-review")
+    verify_text_pixels(note_review, "settings-title", "COMMAND REVIEW", (0, -35))
+    verify_text_pixels(note_review, "search-query", "OPEN NOTES", (0, -81))
+    verify_text_pixels(note_review, "palette-review-effect", "OPENS NOTES IF IDLE")
+    verify_text_pixels(note_review, "search-query", "BUSY EDITOR KEPT", (0, 16))
+    verify_text_pixels(note_review, "search-query", "NO ACTION TAKEN", (0, 44))
+    acknowledged_key(session, "ret", selected)
+    verify_text_pixels(shot("notes-review-inert"), "desktop-active-app", "FILES ACTIVE")
+    click(center, (100, height - 80))
+    verify_text_pixels(shot("notes-review-canceled"), "search-files", "OPEN NOTES", (0, -85))
+    if b"desktop Notes opened from launcher" in session.output[before_notes:]:
+        raise AssertionError("Preview or cancellation launched Notes")
+    click(center, (100, height - 210))
+    acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")
+    launched = acknowledged_key(session, "ret", selected)
+    session.until("desktop Notes opened from launcher", 20, since=launched)
+    verify_text_pixels(shot("notes-keyboard-open"), "terminal", "HOME CANVAS NOTES", (0, -58))
+    for marker in (NAMED_COMMIT.encode(), b"desktop Notes received complete shared names",
+                   b"desktop broker read named selected-volume file"):
+        if marker in session.output[before_notes:]:
+            raise AssertionError("Command palette Notes performed storage I/O without a user request")
+    acknowledged_key(session, "tab")
+    acknowledged_key(session, "1", "R031.1 user switched to Files app")
+
+    # Recent routes use exactly the same preview and explicit open.
+    session.drain_serial(0.1)
+    search()
+    click(center, (260, height - 240))
+    click(center, (190, height - 80))
+    verify_text_pixels(shot("notes-recent"), "search-files", "OPEN NOTES", (0, -85))
+    click(center, (100, height - 210))
+    verify_text_pixels(shot("notes-recent-preview"), "search-query", "OPEN NOTES", (0, -81))
+    since = len(session.output)
+    click(center, (260, height - 80))
+    session.until("desktop Notes opened from launcher", 20, since=since)
+    verify_text_pixels(shot("notes-recent-opened"), "terminal", "HOME CANVAS NOTES", (0, -58))
+    acknowledged_key(session, "tab")
+
+    # An active Terminal line must survive an explicit Open Notes selection.
+    acknowledged_key(session, "ret")
+    acknowledged_key(session, "c")
+    pending = shot("notes-busy-before")
+    click(center, (60, height - 25))
+    click(center, (280, height - 200))
+    click(center, (260, height - 240))
+    for key in "notes":
+        acknowledged_key(session, key, query_ack)
+    since = len(session.output)
+    click(center, (100, height - 210))
+    session.until("desktop Notes launcher kept active Terminal work", 20, since=since)
+    kept = shot("notes-busy-kept")
+    x,y,span = text_field_bounds(kept, "terminal")
+    if frame_region(kept,(x,y,x+span,y+14)) != frame_region(pending,(x,y,x+span,y+14)):
+        raise AssertionError("Command palette Notes replaced the pending Terminal command")
+    if (b"desktop Notes opened from launcher" in session.output[since:]
+            or NAMED_COMMIT.encode() in session.output[since:]):
+        raise AssertionError("Busy Notes route opened a new editor or wrote storage")
+    acknowledged_key(session, "tab")
+    acknowledged_key(session, "1", "R031.1 user switched to Files app")
 
 
 def exercise_precision_layout(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
@@ -3603,10 +3870,39 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((72, height - 55))
     click((110, height - 163))
     verify_text_pixels(shot("session-presets"), "settings-title", "SESSION PRESETS")
-    click((110, height - 237))  # Pointer visibility preset.
+    click((110, height - 237))  # Review Pointer Visibility before changing any aids.
+    move_pointer(session, pointer, target)  # Clear the new preset-name glyph band.
+    pointer = target
+    review = shot("pointer-preset-review")
+    verify_text_pixels(review, "settings-title", "PRESET REVIEW")
+    verify_text_pixels(review, "access-preset-name", "POINTER VISIBILITY")
+    verify_text_pixels(review, "access-preset-group", "POINTER MARKS")
+    verify_text_pixels(review, "access-preset-page", "1/3")
+    verify_text_pixels(review, "access-preset-state-0", "OFF > ON")
+    verify_text_pixels(review, "access-preset-state-1", "OFF > OFF")
+    click((270, height - 107)) # Next review group, still no mutation.
+    next_review = shot("pointer-preset-review-focus")
+    verify_text_pixels(next_review, "access-preset-group", "POINTER AND FOCUS")
+    verify_text_pixels(next_review, "access-preset-page", "2/3")
+    verify_text_pixels(next_review, "access-preset-state-2", "ON > OFF")
+    click((270, height - 107))
+    final_review = shot("pointer-preset-review-labels")
+    verify_text_pixels(final_review, "access-preset-group", "FOCUS AND LABELS")
+    verify_text_pixels(final_review, "access-preset-page", "3/3")
+    verify_text_pixels(final_review, "access-preset-state-2", "ON > OFF")
+    move_pointer(session, pointer, target)
+    pointer = target
+    review_unapplied = shot("pointer-preset-review-unapplied")
+    if color_at(review_unapplied, target[0] - 27, target[1] - 28) == bytes((247,159,60)):
+        raise AssertionError("Review applied the candidate locator without confirmation")
+    click((105, height - 68)) # Cancel the candidate.
+    verify_text_pixels(shot("pointer-preset-review-canceled"), "settings-title", "SESSION PRESETS")
+    click((110, height - 237))
+    click((270, height - 68)) # Explicit Apply.
     move_pointer(session, pointer, target)
     pointer = target
     preset = shot("pointer-visibility-preset")
+    verify_text_pixels(preset, "settings-title", "SESSION PRESETS")
     if color_at(preset, target[0] - 27, target[1] - 28) != bytes((247, 159, 60)):
         raise AssertionError("Pointer preset did not apply its larger locator")
     # A Studio preview is private to the modal: dismissing it must discard
@@ -4147,7 +4443,21 @@ def exercise_launcher_backdrop(session: QemuSession, folder: Path, size: tuple[i
     move_pointer(session, displaced, center)
 
 
-def exercise_window_switcher(session: QemuSession, folder: Path) -> None:
+def verify_switcher_geometry(frame: tuple[int, int, bytes], selected: int,
+                             files_origin: tuple[int, int] = (45, 75)) -> None:
+    """Require both live outer frames, not a static app label or selection color."""
+    width, height = frame[:2]
+    ww = min(max(width * 49 // 100, 338), 786, width - 80)
+    wh = min(max(height * 50 // 100, 294), 822, height - 110)
+    terminal_origin = (width - ww - 36, height - wh - 65)
+    for index, (app, (x, y)) in enumerate(
+            (("files", files_origin), ("terminal", terminal_origin))):
+        state = "selected" if selected == index else "open"
+        verify_text_pixels(frame, f"switcher-{app}-geometry-{state}",
+                           f"X {x} Y {y} W {ww} H {wh}")
+
+
+def exercise_window_switcher(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     opened = "desktop Window Switcher opened"
     selection = "desktop Window Switcher selection changed"
     confirmed = "desktop Window Switcher activated"
@@ -4167,7 +4477,7 @@ def exercise_window_switcher(session: QemuSession, folder: Path) -> None:
 
     def check_minimized_card(frame: tuple[int, int, bytes]) -> None:
         w, h, pixels = frame
-        x, y = (w - 432) // 2 + 280, (h - 176) // 2 + 100
+        x, y = (w - 432) // 2 + 280, (h - 176) // 2 + 92
         for row in range(14):
             for col in range(9 * 12):
                 ch, dx = divmod(col, 12)
@@ -4177,13 +4487,24 @@ def exercise_window_switcher(session: QemuSession, folder: Path) -> None:
                 if pixels[offset:offset+3] != expected:
                     raise AssertionError("minimized Terminal status is not visible")
 
+    # The actual pointer starts at the center of the guest, crossing the
+    # new geometry text. Move it physically away from the dialog before
+    # requiring every glyph and trailing cell. Restore its origin on exit.
+    width, height = size
+    center = (width // 2, height // 2)
+    park = (width // 2, height - 12)
+    move_pointer(session, center, park)
     acknowledged_key(session, "tab", opened)
     active = shot("open")
     selected(active, 1)
+    verify_switcher_geometry(active, 1)
+    verify_text_pixels(active, "switcher-footer", "TAB MOVE  ENTER SWITCH  A CANCEL")
     verify_text_pixels(active, "desktop-active-app", "FILES ACTIVE")
     acknowledged_key(session, "tab", selection)
     changed_selection = shot("selection")
     selected(changed_selection, 0)
+    verify_switcher_geometry(changed_selection, 0)
+    verify_text_pixels(changed_selection, "switcher-footer", "TAB MOVE  ENTER RETURN  A CANCEL")
     verify_text_pixels(changed_selection, "desktop-active-app", "FILES ACTIVE")
     acknowledged_key(session, "a", canceled)
     verify_text_pixels(shot("cancel"), "desktop-active-app", "FILES ACTIVE")
@@ -4193,11 +4514,15 @@ def exercise_window_switcher(session: QemuSession, folder: Path) -> None:
     minimized = shot("minimized")
     selected(minimized, 1)
     check_minimized_card(minimized)
+    verify_switcher_geometry(minimized, 1)
+    verify_text_pixels(minimized, "switcher-footer", "TAB MOVE  ENTER RESTORE  A CANCEL")
+    verify_text_pixels(minimized, "desktop-active-app", "FILES ACTIVE")
     acknowledged_key(session, "ret", confirmed)
     restored = shot("restored")
     verify_text_pixels(restored, "desktop-active-app", "TERMINAL ACTIVE")
     verify_text_pixels(restored, "dock-terminal", "2 TERMINAL")
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
+    move_pointer(session, park, center)
 
 
 def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int) -> None:
@@ -4250,7 +4575,7 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
         acknowledged_key(session, "1", "R031.1 user switched to Files app")
         # Preserve the one-time first physical keyboard ingress proof above.
         if index == 0:
-            exercise_window_switcher(session, folder)
+            exercise_window_switcher(session, folder, frame[:2])
             exercise_desktop_status_tray(session, folder, frame[:2])
             exercise_appearance_preview(session, folder)
             exercise_launcher_app_rows(session, folder, frame[:2])

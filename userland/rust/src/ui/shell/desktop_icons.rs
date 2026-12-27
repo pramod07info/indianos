@@ -124,6 +124,7 @@ fn command(target: CommandTarget) -> Icon {
     match target {
         CommandTarget::Files => Icon::Files,
         CommandTarget::Terminal => Icon::Terminal,
+        CommandTarget::Notes => Icon::Guide,
         CommandTarget::Settings => Icon::Settings,
         CommandTarget::Appearance => Icon::Appearance,
         CommandTarget::Accessibility => Icon::Access,

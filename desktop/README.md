@@ -50,6 +50,11 @@ correct the query, or choose **Clear** to show all entries again. Use
 (or when exactly one match remains). Search input stays in Search, even
 if Terminal has an unfinished command.
 
+Native **Apps → Search** also recognizes practical application aliases such
+as `browse`, `console`, and `journal`. The displayed app count reflects
+the same matching route set used by keyboard and pointer selection. Enter
+opens a unique app or the explicitly focused row, never an ambiguous match.
+
 With Apps open, **Tab** or **Down** moves forward through the current screen,
 and **Up** moves backward. Both directions wrap around. A two-tone
 amber and dark marker shows keyboard focus independently of the selected theme. **Enter**
@@ -95,6 +100,15 @@ You can also press and release on the same card. A press outside the chooser
 dismisses it without clicking through to another window. Dragging out of a card
 or losing input cancels any unconfirmed choice. A Files viewer or Terminal
 editor that already owns the keyboard keeps its normal Tab behavior.
+
+The native cards also display the actual outer window origin (X/Y) and
+size (W/H) in pixels, including the retained geometry of a minimized window.
+They are live compositor readouts: a move or tile changes the displayed
+coordinates, not the window size. As selection changes the footer tells
+you whether Enter will Switch, Restore, or Return to the already active
+window. Inspecting either card does not activate or move it; Cancel leaves
+both windows and their content untouched. This applies only to the native
+desktop; the size-bounded opt-in Slint pilot keeps its original switcher.
 
 ## Desktop workspace
 

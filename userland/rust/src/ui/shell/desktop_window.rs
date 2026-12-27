@@ -496,6 +496,8 @@ const COMMAND_VIEW:&[LauncherChoice]=&[
  #[cfg(not(feature="slint-about"))]
  ((140,92,100,24),LauncherAction::RecentOpen,b"RECENT",b""),
  #[cfg(not(feature="slint-about"))]
+ ((32,145,316,28),LauncherAction::CommandRefine(CommandRefine::Relax),b"",b""),
+ #[cfg(not(feature="slint-about"))]
  ((232,68,116,24),LauncherAction::CommandReviewToggle,b"REVIEW",b""),
 ];
 #[cfg(not(feature="slint-about"))]
@@ -525,6 +527,7 @@ struct AppSearch { bytes:[u8;SEARCH_CAPACITY], len:usize, commands:Option<Action
  #[cfg(not(feature="slint-about"))] commands_parked:bool,
  #[cfg(not(feature="slint-about"))] recent_open:bool,
  #[cfg(not(feature="slint-about"))] recent_clear:bool,
+ #[cfg(not(feature="slint-about"))] app_mask:u8,
 }
 impl AppSearch{
  fn active_commands(&self)->Option<&ActionPalette>{
@@ -549,17 +552,41 @@ impl AppSearch{
    },
    _=>{},
   }
+  #[cfg(not(feature="slint-about"))]
+  {self.app_mask=shell_action_index::app_search_mask(self.query());}
  }
  fn query(&self)->&[u8]{&self.bytes[..self.len]}
+ #[cfg(not(feature="slint-about"))]
+ fn visible_mask(&self)->u8{
+  // The empty query always exposes all three native app entries. Nonempty
+  // query masks are refreshed on input, not for every compositor scanline.
+  if self.len==0{7}else{self.app_mask}
+ }
+ #[cfg(feature="slint-about")]
  fn matches(&self,title:&[u8])->bool{
   self.len==0||title.windows(self.len).any(|part|part==self.query())
  }
  fn shows_notes(&self)->bool{
-  !cfg!(feature="slint-about")&&self.matches(b"NOTES")
+  #[cfg(feature="slint-about")]
+  {!cfg!(feature="slint-about")&&self.matches(b"NOTES")}
+  #[cfg(not(feature="slint-about"))]
+  {self.visible_mask()&4!=0}
  }
  fn shows(&self,app:u8)->bool{
-  match app{1=>self.matches(b"FILE MANAGER")||self.matches(b"FILES"),
-            2=>self.matches(b"TERMINAL"), _=>false}
+  #[cfg(feature="slint-about")]
+  {match app{1=>self.matches(b"FILE MANAGER")||self.matches(b"FILES"),
+            2=>self.matches(b"TERMINAL"), _=>false}}
+  #[cfg(not(feature="slint-about"))]
+  {match app{1=>self.visible_mask()&1!=0,2=>self.visible_mask()&2!=0,_=>false}}
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn visible_apps(&self)->[bool;3]{[self.shows(1),self.shows(2),self.shows_notes()]}
+ #[cfg(not(feature="slint-about"))]
+ fn app_count(&self)->u8{self.visible_mask().count_ones() as u8}
+ #[cfg(not(feature="slint-about"))]
+ fn count_label(&self)->[u8;6]{
+  let count=self.app_count();
+  [b'0'+count,b' ',b'A',b'P',b'P',if count==1{b' '}else{b'S'}]
  }
 }
 
@@ -865,6 +892,15 @@ impl Manager{
    self.launcher_focus=None;
   }
  }
+ #[cfg(not(feature="slint-about"))]
+ fn request_notes_launch(&mut self){
+  // All three Apps/Search entry points use this one existing sequence-bound
+  // ACK. PID1 still owns active-editor admission and never forwards the key.
+  self.frame.windows[1].minimized=false;
+  self.frame.front=2;
+  self.set_launcher(false);
+  self.open_notes=true;
+ }
  fn launch_indexed_command(&mut self,command:IndexedCommand){
   #[cfg(not(feature="slint-about"))]
   self.remember_command(command);
@@ -875,6 +911,8 @@ impl Manager{
     self.frame.front=app;
     self.set_launcher(false);
    },
+   #[cfg(not(feature="slint-about"))]
+   CommandTarget::Notes=>self.request_notes_launch(),
    #[cfg(not(feature="slint-about"))]
    CommandTarget::Organizer=>self.open_organizer(false),
    #[cfg(not(feature="slint-about"))]
@@ -976,12 +1014,23 @@ impl Manager{
    None=>APPS_VIEW,
   }}
  }
+ #[cfg(not(feature="slint-about"))]
+ fn app_result_rect(&self,rect:LauncherRect,action:LauncherAction)->LauncherRect{
+  let Some(search)=self.app_search.as_ref().filter(|s|s.active_commands().is_none())else{return rect;};
+  let bit=match action{Focus(1)=>1,Focus(2)=>2,LauncherAction::Notes=>4,_=>return rect};
+  // Keep app identity/focus slots stable, but draw and hit-test visible
+  // results consecutively. No second index or mutable geometry cache.
+  let rank=(search.visible_mask()&(bit-1)).count_ones() as usize;
+  SEARCH_VIEW[2+rank].0
+ }
  fn launcher_choice_visible(&self,action:LauncherAction)->bool{
   match (&self.app_search,action){
    (Some(search),Focus(app))=>search.shows(app),
    #[cfg(not(feature="slint-about"))]
    (Some(search),LauncherAction::Notes)=>search.shows_notes(),
    (_,LauncherAction::CommandSlot(slot))=>self.command_palette().and_then(|p|p.item(slot)).is_some(),
+   #[cfg(not(feature="slint-about"))]
+   (_,LauncherAction::CommandRefine(CommandRefine::Relax))=>self.command_palette().is_some_and(|p|p.relaxation().is_some()),
    #[cfg(not(feature="slint-about"))]
    (_,LauncherAction::RecentSlot(slot))=>self.recent_commands.get(slot).is_some_and(Option::is_some),
    (_,OrganizerAction(Organize::Return)) if self.organizer.page==Some(OrganizerPage::Home)=>self.organizer.from_settings,
@@ -1027,7 +1076,10 @@ impl Manager{
    return;
   }
   if search.query()==b"COMMANDS"{self.open_command_palette(true);return;}
+  #[cfg(feature="slint-about")]
   let results=[search.shows(1),search.shows(2),search.shows_notes()];
+  #[cfg(not(feature="slint-about"))]
+  let results=search.visible_apps();
   if results.iter().filter(|&&matches|matches).count()==1{
    if let Some(index)=results.iter().position(|&matches|matches){self.activate_launcher_choice(index+2);}
   }
@@ -1042,12 +1094,7 @@ impl Manager{
     self.set_launcher(false);
    },
    #[cfg(not(feature="slint-about"))]
-   LauncherAction::Notes=>{
-    self.frame.windows[1].minimized=false;
-    self.frame.front=2;
-    self.set_launcher(false);
-    self.open_notes=true;
-   },
+   LauncherAction::Notes=>self.request_notes_launch(),
    Appearance=>{self.appearance_entry_theme=Some(self.theme);self.launcher_focus=None;},
    LauncherAction::Studio(StudioAction::Open)=>{
     let studio=Studio::new(self.theme,self.style);
@@ -1516,7 +1563,11 @@ impl Manager{
           (next.command_refinements_visible()&&launcher_hit(COMMAND_REFINE_PANEL,x,y,next.frame.height)))=>{
        next.launcher_focus=None;
        if let Some(slot)=next.launcher_choices().iter()
-         .position(|&(rect,action,_,_)|next.launcher_choice_visible(action)&&launcher_hit(rect,x,y,next.frame.height)){
+         .position(|&(rect,action,_,_)|{
+          #[cfg(not(feature="slint-about"))]
+          let rect=next.app_result_rect(rect,action);
+          next.launcher_choice_visible(action)&&launcher_hit(rect,x,y,next.frame.height)
+         }){
         if next.help_activation_target(slot){next.note_help_input(help::CLICK);}
         next.activate_launcher_choice(slot);
        }
@@ -1932,6 +1983,7 @@ impl Manager{
       }else{aliases.len()};
       r.text(42,h-171,&aliases[..split],ink);
       if split<aliases.len(){r.text(42,h-152,&aliases[split+1..],ink);}
+      if command.target==CommandTarget::Notes{r.text(42,h-152,b"BUSY EDITOR KEPT",ink);}
       r.text(42,h-124,b"NO ACTION TAKEN",ink);
      }else if self.recent_open(){
       r.text(42,h-249,if self.recent_clear(){b"FORGET SESSION LIST".as_slice()}else if self.recent_commands[0].is_none(){b"NO RECENT COMMANDS"}else{b"CHOOSE TO REVIEW"},ink);
@@ -1942,7 +1994,10 @@ impl Manager{
       r.text(42,h-249,if query.is_empty(){b"TYPE COMMAND OR KEYWORD"}else{query},ink);
       if palette.count()==0{
        r.text(42,h-212,b"NO COMMAND MATCH",ink);
-       if palette.refined(){r.text(42,h-193,b"CHECK QUERY OR FILTERS",ink);}
+       if let Some(plan)=palette.relaxation(){
+        r.text(42,h-193,&plan.count_label(),ink);
+        r.text(42,h-174,plan.label(),ink);
+       }else if palette.refined(){r.text(42,h-193,b"EDIT QUERY OR FILTERS",ink);}
       }
       if palette.full(){r.text(240,h-249,b"MAX 16",ink);}
      }
@@ -1966,12 +2021,22 @@ impl Manager{
      r.text(cx+9,h-offset+7,if search.commands_parked{b"RESUME"}else{b"COMMANDS"},white);
      r.fill(32,h-177,316,32,title);
      r.text(42,h-168,if search.len==0{b"TYPE TO FILTER"}else{search.query()},ink);
+     #[cfg(not(feature="slint-about"))]
+     if search.query()!=b"COMMANDS"{r.text(260,h-168,&search.count_label(),ink);}
      if search.query()==b"COMMANDS"{r.text(42,h-132,b"ENTER TO OPEN",ink);}
-     else if !search.shows(1)&&!search.shows(2)&&!search.shows_notes(){r.text(42,h-132,b"NO MATCH",ink);}
+     else if !search.shows(1)&&!search.shows(2)&&!search.shows_notes(){
+      r.text(42,h-132,b"NO MATCH",ink);
+      #[cfg(not(feature="slint-about"))]
+      r.text(42,h-109,b"TRY BROWSE OR JOURNAL",ink);
+     }
     }
    }
    if self.appearance_entry_theme.is_none(){
     match self.settings{
+     #[cfg(not(feature="slint-about"))]
+     Some(SettingsPage::Accessibility) if self.access_tools.reviewing_preset()=>{
+      self.access_tools.draw_preset_review(&mut r,h,ink);
+     },
      Some(SettingsPage::Accessibility) if self.access_tools.reading_home()=>{
       let count=self.access_tools.reading_count();
       let caption=[b'O',b'N',b' ',b'0'+count/10,b'0'+count%10];
@@ -2054,6 +2119,8 @@ impl Manager{
    if let Some(studio)=self.studio{studio.render(&mut r,h,ink,rgb);}
    for (slot,&((left,bottom,width,rows),action,label,selected)) in self.launcher_choices().iter().enumerate(){
     if !self.launcher_choice_visible(action){continue;}
+    #[cfg(not(feature="slint-about"))]
+    let (left,bottom,width,rows)=self.app_result_rect((left,bottom,width,rows),action);
     let enabled=self.launcher_choice_enabled(action);
     let active=matches!(action,Theme(theme) if self.theme==theme)
         ||matches!(action,Setting(flag) if flag<ACCESS_TOOLS&&self.access&flag!=0)
@@ -2152,7 +2219,12 @@ impl Manager{
     #[cfg(feature="slint-about")]
     r.text(42,h-62,&palette.page_status(),ink);
    }else if !access_page&&self.appearance_entry_theme.is_none()
-      &&!self.app_search.as_ref().is_some_and(AppSearch::shows_notes)
+      &&!self.app_search.as_ref().is_some_and(|s|{
+       #[cfg(not(feature="slint-about"))]
+       {s.shows_notes()&&s.app_count()==3}
+       #[cfg(feature="slint-about")]
+       {s.shows_notes()}
+      })
       &&!matches!(self.settings,Some(SettingsPage::Guide(help::Page::Course)
          |SettingsPage::About|SettingsPage::AboutScope|SettingsPage::AboutSupport)){
     // About pages use this band for their keyboard-focusable Back row.
@@ -2161,6 +2233,9 @@ impl Manager{
      // Two selective Apply controls occupy the former footer band.
      r.text(426,h-77,b"TAB ENTER",ink);
      r.text(426,h-62,b"A CLOSE",ink);
+    }else if let Some(search)=&self.app_search{
+     let hint=match search.app_count(){0=>b"EDIT OR CLEAR QUERY".as_slice(),1=>b"ENTER OPEN RESULT",_=>b"TAB SELECT  ENTER OPEN"};
+     r.text(42,h-65,hint,ink);
     }else{r.text(42,h-65,hint,ink);}
     #[cfg(feature="slint-about")]
     r.text(42,h-65,hint,ink);
@@ -2334,6 +2409,24 @@ pub fn compose_client_row(terminal_front: bool, spans: [ClientSpan<'_>; 2], row:
 #[cfg(test)]
 mod app_search_tests{
  use super::{AppSearch,SEARCH_CAPACITY};
+ #[cfg(not(feature="slint-about"))]
+ #[test]
+ fn native_apps_search_uses_shared_app_aliases_and_exact_visible_count(){
+  let mut q=AppSearch::default();
+  assert_eq!(q.count_label(),*b"3 APPS");
+  for (query,want) in [(b"browse".as_slice(),[true,false,false]),(b"console",[false,true,false]),
+                       (b"journal",[false,false,true]),(b"note editor",[false,false,true]),
+                       (b"file folder",[true,false,false]),(b"open",[true,true,true]),
+                       (b"view contrast",[false,false,false]),(b"journal xyz",[false,false,false])]{
+   q.key(0);for &key in query{q.key(key);}
+   assert_eq!(q.visible_apps(),want,"query {:?}",query);
+   assert_eq!(q.app_count(),want.iter().filter(|&&value|value).count() as u8);
+  }
+  q.key(0);for &key in b"journal"{q.key(key);}
+  assert_eq!(q.count_label(),*b"1 APP ");
+  q.key(b'x');assert_eq!(q.count_label(),*b"0 APPS");
+  q.key(8);assert_eq!(q.count_label(),*b"1 APP ");
+ }
  #[test]
  fn search_is_case_insensitive_partial_bounded_and_clearable(){
   let mut q=AppSearch::default();

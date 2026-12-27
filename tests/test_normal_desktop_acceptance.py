@@ -63,8 +63,10 @@ def literal_pixel_expectation_errors(source):
 
 class NormalDesktopControls(unittest.TestCase):
     def test_static_desktop_pixel_expectations_fit_oracle(self):
-        source = (ROOT / "tools" / "test_normal_desktop_qemu.py").read_text()
-        self.assertEqual(list(literal_pixel_expectation_errors(source)), [])
+        for script in ("test_normal_desktop_qemu.py", "test_window_switcher_qemu.py"):
+            with self.subTest(script=script):
+                source = (ROOT / "tools" / script).read_text()
+                self.assertEqual(list(literal_pixel_expectation_errors(source)), [])
 
     def test_static_preflight_rejects_missing_glyph_and_truncated_field(self):
         checks = [
