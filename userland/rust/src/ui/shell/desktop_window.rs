@@ -96,6 +96,8 @@ use self::session_panel::{Action as SessionAction,Page as SessionPage};
 enum OrganizerPage { Home, Placement, Memory,
  #[cfg(not(feature="slint-about"))]
  Review,
+ #[cfg(not(feature="slint-about"))]
+ PlacementPreview,
  Precision, Alignment }
 #[derive(Clone,Copy)]
 enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swap,
@@ -104,8 +106,21 @@ enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swa
  UndoSavedEdit,
  #[cfg(not(feature="slint-about"))]
  ApplyWindow(usize),
+ #[cfg(not(feature="slint-about"))]
+ PreviewPick(u16,u16),
+ #[cfg(not(feature="slint-about"))]
+ PreviewApply,
  Nudge(i16,i16), Step(u16), Align(u8), Center(bool) }
 type Positions = [(u16,u16);2];
+#[cfg(not(feature="slint-about"))]
+#[derive(Clone,Copy)]
+struct PlacementPreview {
+ preset:(u16,u16),
+ target:usize,
+ windows:[WindowFrame;2],
+ extent:(u16,u16),
+ stale:bool,
+}
 
 /// Organizer history covers positions only; app focus, visibility and extents
 /// stay owned by the existing desktop protocol and are never replayed.
@@ -120,6 +135,8 @@ struct WindowOrganizer {
  saved: Option<Positions>,
  #[cfg(not(feature="slint-about"))]
  saved_edit: Option<Option<Positions>>,
+ #[cfg(not(feature="slint-about"))]
+ placement_preview: Option<PlacementPreview>,
  precision_step:u16,
  message: &'static [u8],
 }
@@ -193,6 +210,39 @@ impl WindowOrganizer {
   };
   Some((new_x.clamp(0,max_x) as u16,new_y.clamp(48,max_y) as u16))
  }
+ #[cfg(not(feature="slint-about"))]
+ fn placement_position(&self,frame:&DesktopFrame,horizontal:u16,vertical:u16)->Positions{
+  let mut next=Self::positions(frame);
+  let w=frame.windows[self.target];
+  let x=((u32::from(frame.width-w.width)*u32::from(horizontal))/2) as u16;
+  let y=48+((u32::from(frame.height-90-w.height)*u32::from(vertical))/2) as u16;
+  next[self.target]=(x,y);
+  Self::projected_positions(frame,next)
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn proposed_placement(&self,frame:&DesktopFrame)->Option<Positions>{
+  let p=self.placement_preview?;
+  if p.stale||p.target!=self.target||p.windows!=frame.windows||p.extent!=(frame.width,frame.height){return None;}
+  Some(self.placement_position(frame,p.preset.0,p.preset.1))
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn invalidate_placement(&mut self,frame:&DesktopFrame){
+  if let Some(p)=&mut self.placement_preview{
+   p.stale|=p.target!=self.target||p.windows!=frame.windows||p.extent!=(frame.width,frame.height);
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn placement_status(&self,frame:&DesktopFrame,tiled:bool)->&'static [u8]{
+  if tiled{return b"RESTORE FLOATING TO MOVE";}
+  if self.placement_preview.is_none(){
+   return if self.message.is_empty(){b"SELECT A PRESET"}else{self.message};
+  }
+  match self.proposed_placement(frame){
+   None=>b"LAYOUT CHANGED PICK AGAIN",
+   Some(next) if next==Self::positions(frame)=>b"ALREADY IN POSITION",
+   Some(_)=>b"REVIEW BEFORE APPLY",
+  }
+ }
  fn enabled(&self,op:Organize,frame:&DesktopFrame,tiled:bool)->bool{
   match op{
    Organize::Target(_)|Organize::Page(_)|Organize::Step(_)|Organize::Close=>true,
@@ -206,6 +256,10 @@ impl WindowOrganizer {
    Organize::UndoSavedEdit=>self.saved_edit.is_some(),
    #[cfg(not(feature="slint-about"))]
    Organize::ApplyWindow(slot)=>!tiled&&slot<2&&self.saved.is_some_and(|saved|Self::projected_positions(frame,saved)[slot]!=Self::positions(frame)[slot]),
+   #[cfg(not(feature="slint-about"))]
+   Organize::PreviewPick(x,y)=>x<=2&&y<=2&&(x,y)!=(1,1),
+   #[cfg(not(feature="slint-about"))]
+   Organize::PreviewApply=>!tiled&&self.proposed_placement(frame).is_some_and(|p|p!=Self::positions(frame)),
    Organize::Undo=>!tiled&&self.undo.is_some()&&self.observed==Some(Self::positions(frame)),
    Organize::Redo=>!tiled&&self.redo.is_some()&&self.observed==Some(Self::positions(frame)),
   }
@@ -213,15 +267,33 @@ impl WindowOrganizer {
  fn act(&mut self,op:Organize,frame:&mut DesktopFrame){
   use self::Organize::*;
   self.synchronize(frame);
+  #[cfg(not(feature="slint-about"))]
+  self.invalidate_placement(frame);
   let before=Self::positions(frame);
   match op{
    Target(slot)=>{self.target=slot;self.message=b"";},
    Place(horizontal,vertical)=>{
-    let w=frame.windows[self.target];
-    let x=((u32::from(frame.width-w.width)*u32::from(horizontal))/2) as u16;
-    let y=48+((u32::from(frame.height-90-w.height)*u32::from(vertical))/2) as u16;
-    let mut next=before;next[self.target]=(x,y);
-    self.replace(frame,next);
+    #[cfg(not(feature="slint-about"))]
+    self.replace(frame,self.placement_position(frame,horizontal,vertical));
+    #[cfg(feature="slint-about")]
+    {
+     let w=frame.windows[self.target];
+     let x=((u32::from(frame.width-w.width)*u32::from(horizontal))/2) as u16;
+     let y=48+((u32::from(frame.height-90-w.height)*u32::from(vertical))/2) as u16;
+     let mut next=before;next[self.target]=(x,y);
+     self.replace(frame,next);
+    }
+   },
+   #[cfg(not(feature="slint-about"))]
+   PreviewPick(x,y) if x<=2&&y<=2&&(x,y)!=(1,1)=>{
+    self.placement_preview=Some(PlacementPreview{preset:(x,y),target:self.target,windows:frame.windows,extent:(frame.width,frame.height),stale:false});
+    self.message=b"";
+   },
+   #[cfg(not(feature="slint-about"))]
+   PreviewPick(..)=>{},
+   #[cfg(not(feature="slint-about"))]
+   PreviewApply=>if let Some(next)=self.proposed_placement(frame){
+    self.replace(frame,next);self.placement_preview=None;
    },
    Cascade=>{
     let x=(frame.width-frame.windows[0].width)/4;
@@ -270,7 +342,13 @@ impl WindowOrganizer {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum SettingsPage { Home, Accessibility, Display, LayoutGuide, ScreenCheck(screen_check::Pattern), DisplayTools(display_tools::Page), Shortcuts, About, AboutScope, AboutSupport, Guide(help::Page) }
+enum SettingsPage { Home, Accessibility, Display, LayoutGuide, ScreenCheck(screen_check::Pattern), DisplayTools(display_tools::Page), Shortcuts, About, AboutScope, AboutSupport, Guide(help::Page),
+ #[cfg(not(feature="slint-about"))] Calculator,
+ #[cfg(not(feature="slint-about"))] CalculatorHistory(desktop_calculator::HistoryPage),
+}
+#[cfg(not(feature="slint-about"))]
+#[path="desktop_calculator.rs"]
+mod desktop_calculator;
 #[path="desktop_about.rs"]
 mod about;
 #[path="desktop_accessibility_extra.rs"]
@@ -316,6 +394,8 @@ enum LauncherAction{Focus(u8),
  #[cfg(not(feature="slint-about"))] RecentBack,
  #[cfg(not(feature="slint-about"))] RecentClear,
  #[cfg(not(feature="slint-about"))] RecentSlot(usize),
+ #[cfg(not(feature="slint-about"))] Calculator(desktop_calculator::Key),
+ #[cfg(not(feature="slint-about"))] CalculatorHistory(desktop_calculator::HistoryAction),
  Studio(StudioAction),OpenOrganizer,OrganizerAction(Organize),Session(SessionAction)}
 use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert,Reset,SearchBack,SearchClear};
 
@@ -362,7 +442,7 @@ const ORGANIZER_ALIGNMENT:[LauncherChoice;7]=[
  precision_choice(416,233,Organize::Align(5),b"MATCH CENTER Y",b""),
  precision_choice(32,196,Organize::Return,b"BACK",b""),
 ];
-const ORGANIZER_PLACE:[LauncherChoice;9]=[
+const ORGANIZER_PLACE:[LauncherChoice;if cfg!(feature="slint-about"){9}else{10}]=[
  ((32,270,180,32),OrganizerAction(Organize::Place(0,0)),b"TOP LEFT",b""),
  ((224,270,180,32),OrganizerAction(Organize::Place(1,0)),b"TOP EDGE",b""),
  ((416,270,196,32),OrganizerAction(Organize::Place(2,0)),b"TOP RIGHT",b""),
@@ -372,6 +452,23 @@ const ORGANIZER_PLACE:[LauncherChoice;9]=[
  ((32,196,180,32),OrganizerAction(Organize::Place(0,2)),b"BOTTOM LEFT",b""),
  ((224,196,180,32),OrganizerAction(Organize::Place(1,2)),b"BOTTOM EDGE",b""),
  ((416,196,196,32),OrganizerAction(Organize::Place(2,2)),b"BOTTOM RIGHT",b""),
+ #[cfg(not(feature="slint-about"))]
+ ((416,89,196,32),OrganizerAction(Organize::Page(OrganizerPage::PlacementPreview)),b"PREVIEW PLACE",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const fn preview_pick(choice:LauncherChoice)->LauncherChoice{
+ let (rect,action,label,_)=choice;
+ match action{
+  OrganizerAction(Organize::Place(x,y))=>(rect,OrganizerAction(Organize::PreviewPick(x,y)),label,label),
+  _=>(rect,action,label,b""),
+ }
+}
+#[cfg(not(feature="slint-about"))]
+const ORGANIZER_PLACEMENT_PREVIEW:[LauncherChoice;10]=[
+ preview_pick(ORGANIZER_PLACE[0]),preview_pick(ORGANIZER_PLACE[1]),preview_pick(ORGANIZER_PLACE[2]),
+ preview_pick(ORGANIZER_PLACE[3]),preview_pick(ORGANIZER_PLACE[4]),preview_pick(ORGANIZER_PLACE[5]),
+ preview_pick(ORGANIZER_PLACE[6]),preview_pick(ORGANIZER_PLACE[7]),preview_pick(ORGANIZER_PLACE[8]),
+ ((416,89,196,32),OrganizerAction(Organize::PreviewApply),b"APPLY MOVE",b""),
 ];
 const ORGANIZER_MEMORY:&[LauncherChoice]=&[
  ((32,270,180,32),OrganizerAction(Organize::Save),b"SAVE POSITIONS",b""),
@@ -636,6 +733,8 @@ pub struct Manager{
  open_notes:bool,
  #[cfg(not(feature="slint-about"))]
  files_notes_press:bool,
+ #[cfg(not(feature="slint-about"))]
+ calculator:desktop_calculator::Calculator,
  display_tools:display_tools::State,dock_quick:Option<dock_quick::Menu>,dock_pins:dock_quick::Pins,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,help_course:help::Course,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>,switcher:Option<Switcher>}
 impl Manager{
  pub fn new(bytes:&[u8;64])->Option<Self>{
@@ -661,6 +760,8 @@ impl Manager{
  open_notes:false,
  #[cfg(not(feature="slint-about"))]
  files_notes_press:false,
+ #[cfg(not(feature="slint-about"))]
+ calculator:desktop_calculator::Calculator::new(),
  display_tools:display_tools::State::default(),dock_quick:None,dock_pins:dock_quick::Pins::new(),frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
    appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,help_course:help::Course::new(),access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default(),status_tray:StatusTray::default(),session:None,switcher:None})
  }
@@ -668,7 +769,15 @@ impl Manager{
  /// Replacement policy cannot inherit a drag or reinterpret a held button.
  pub fn quarantine_pointer(&mut self){
   self.drag=None;self.down=true;self.recovery_release=true;
-  #[cfg(not(feature="slint-about"))] self.dock_pins.cancel_draft();
+  #[cfg(not(feature="slint-about"))]
+  {
+   self.dock_pins.cancel_draft();
+   self.calculator=desktop_calculator::Calculator::new();
+   if matches!(self.settings,Some(SettingsPage::CalculatorHistory(_))){self.settings=Some(SettingsPage::Calculator);self.launcher_focus=None;}
+   if self.organizer.page==Some(OrganizerPage::PlacementPreview){
+    self.organizer.placement_preview=None;self.organizer.message=b"";
+   }
+  }
  }
  pub fn wire(&self)->[u8;64]{self.frame.wire()}
  pub fn front(&self)->u8{self.frame.front}
@@ -803,10 +912,14 @@ impl Manager{
   self.launcher_focus=None;
   self.app_search=None;
   self.settings=None;
+  #[cfg(not(feature="slint-about"))]
+  {self.calculator=desktop_calculator::Calculator::new();}
   self.dock_quick=None;
   self.dock_pins.close();
   self.access_tools.close();
   self.organizer.page=None;
+  #[cfg(not(feature="slint-about"))]
+  {self.organizer.placement_preview=None;}
   self.status_tray.close();
   self.session=None;
   self.switcher=None;
@@ -966,6 +1079,8 @@ impl Manager{
      CommandTarget::DisplayTools=>SettingsPage::DisplayTools(display_tools::Page::Home),
      #[cfg(not(feature="slint-about"))]
      CommandTarget::WindowOverlap=>SettingsPage::DisplayTools(display_tools::Page::Overlap),
+     #[cfg(not(feature="slint-about"))]
+     CommandTarget::Calculator=>SettingsPage::Calculator,
      _=>SettingsPage::Home,
     });
     if target==CommandTarget::Appearance{self.appearance_entry_theme=Some(self.theme);}
@@ -985,6 +1100,8 @@ impl Manager{
   if let Some(page)=self.organizer.page{return match page{
    OrganizerPage::Home=>&ORGANIZER_HOME,
    OrganizerPage::Placement=>&ORGANIZER_PLACE,
+   #[cfg(not(feature="slint-about"))]
+   OrganizerPage::PlacementPreview=>&ORGANIZER_PLACEMENT_PREVIEW,
    OrganizerPage::Memory=>ORGANIZER_MEMORY,
    #[cfg(not(feature="slint-about"))]
    OrganizerPage::Review=>&ORGANIZER_REVIEW,
@@ -1011,6 +1128,10 @@ impl Manager{
    Some(SettingsPage::AboutScope)=>about::SCOPE,
    Some(SettingsPage::AboutSupport)=>about::SUPPORT,
    Some(SettingsPage::Guide(page))=>help::choices(page),
+   #[cfg(not(feature="slint-about"))]
+   Some(SettingsPage::Calculator)=>&desktop_calculator::CHOICES,
+   #[cfg(not(feature="slint-about"))]
+   Some(SettingsPage::CalculatorHistory(page))=>desktop_calculator::history_choices(page),
    None=>APPS_VIEW,
   }}
  }
@@ -1033,6 +1154,8 @@ impl Manager{
    (_,LauncherAction::CommandRefine(CommandRefine::Relax))=>self.command_palette().is_some_and(|p|p.relaxation().is_some()),
    #[cfg(not(feature="slint-about"))]
    (_,LauncherAction::RecentSlot(slot))=>self.recent_commands.get(slot).is_some_and(Option::is_some),
+   #[cfg(not(feature="slint-about"))]
+   (_,LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Select(slot)))=>self.calculator.has_record(slot),
    (_,OrganizerAction(Organize::Return)) if self.organizer.page==Some(OrganizerPage::Home)=>self.organizer.from_settings,
    _=>true,
   }
@@ -1046,6 +1169,12 @@ impl Manager{
    LauncherAction::CommandPage(forward)=>self.command_palette().is_some_and(|p|p.can_page(forward)),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::RecentClear=>self.recent_commands[0].is_some(),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::CalculatorHistory(a)=>match self.settings{
+    Some(SettingsPage::Calculator)=>matches!(a,desktop_calculator::HistoryAction::Open),
+    Some(SettingsPage::CalculatorHistory(page))=>self.calculator.history_enabled(page,a),
+    _=>false,
+   },
    LauncherAction::CommandRefine(a)=>self.command_palette().is_some_and(|p|p.enabled(a)),
    OrganizerAction(op)=>self.organizer.enabled(op,&self.frame,self.floating.is_some()),
    LauncherAction::Studio(a)=>self.studio.map_or(true,|s|s.enabled(a)),
@@ -1198,6 +1327,8 @@ impl Manager{
     }
    },
    Settings(page)=>{
+    #[cfg(not(feature="slint-about"))]
+    if matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_))){self.calculator=desktop_calculator::Calculator::new();}
     self.launcher_focus=if matches!(self.settings,Some(SettingsPage::DisplayTools(_)))&&page==SettingsPage::Display{
      Some(display_tools::DISPLAY_INDEX)
     }else if self.settings==Some(SettingsPage::LayoutGuide)&&page==SettingsPage::Display{
@@ -1210,6 +1341,47 @@ impl Manager{
     self.settings=Some(page);
    },
    LauncherAction::DisplayTool(a)=>self.display_tools.apply(a),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::Calculator(key)=>{
+    self.calculator.apply(key);
+    self.launcher_focus=Some(choice);
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::CalculatorHistory(action)=>{
+    use desktop_calculator::{HistoryAction as A,HistoryPage as P,HISTORY_ENTRY};
+    let page=match self.settings{
+     Some(SettingsPage::CalculatorHistory(page))=>Some(page),_=>None,
+    };
+    match (page,action){
+     (None,A::Open)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::List));
+      self.launcher_focus=Some(if self.calculator.has_history(){0}else{4});
+     },
+     (Some(P::List),A::Select(slot)) if self.calculator.has_record(slot)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::Detail(slot)));
+      self.launcher_focus=Some(0); // Back, never an implicit restore.
+     },
+     (Some(P::List),A::Back)=>{
+      self.settings=Some(SettingsPage::Calculator);self.launcher_focus=Some(HISTORY_ENTRY);
+     },
+     (Some(P::Detail(slot)),A::Back)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::List));self.launcher_focus=Some(usize::from(slot));
+     },
+     (Some(P::Detail(slot)),A::Use) if self.calculator.use_record(slot)=>{
+      self.settings=Some(SettingsPage::Calculator);self.launcher_focus=Some(HISTORY_ENTRY);
+     },
+     (Some(P::List),A::Clear) if self.calculator.has_history()=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::ConfirmClear));self.launcher_focus=Some(0);
+     },
+     (Some(P::ConfirmClear),A::CancelClear)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::List));self.launcher_focus=Some(5);
+     },
+     (Some(P::ConfirmClear),A::ConfirmClear)=>{
+      self.calculator.clear_history();self.settings=Some(SettingsPage::CalculatorHistory(P::List));self.launcher_focus=Some(4);
+     },
+     _=>{},
+    }
+   },
    LauncherAction::Help(action)=>match action{
     help::Action::Open(page)=>{
      self.settings=Some(SettingsPage::Guide(page));
@@ -1227,6 +1399,28 @@ impl Manager{
     help::Action::Course=>{
      self.settings=Some(SettingsPage::Guide(help::Page::Course));
      self.launcher_focus=Some(1).filter(|_|self.help_course.enabled(help::Action::Next));
+    },
+    #[cfg(not(feature="slint-about"))]
+    help::Action::IndexOpen=>{
+     let (second,slot)=help::index_slot(self.help_course.lesson());
+     self.settings=Some(SettingsPage::Guide(help::Page::CourseIndex(second)));
+     self.launcher_focus=Some(slot);
+    },
+    #[cfg(not(feature="slint-about"))]
+    help::Action::IndexPage(second)=>{
+     self.settings=Some(SettingsPage::Guide(help::Page::CourseIndex(second)));
+     self.launcher_focus=Some(0);
+    },
+    #[cfg(not(feature="slint-about"))]
+    help::Action::Lesson(slot)=>{
+     self.help_course.apply(help::Action::Lesson(slot));
+     self.settings=Some(SettingsPage::Guide(help::Page::Course));
+     self.launcher_focus=Some(help::INDEX_OPEN_SLOT);
+    },
+    #[cfg(not(feature="slint-about"))]
+    help::Action::IndexBack=>{
+     self.settings=Some(SettingsPage::Guide(help::Page::Course));
+     self.launcher_focus=Some(help::INDEX_OPEN_SLOT);
     },
     help::Action::CourseBack=>{
      self.settings=Some(SettingsPage::Guide(help::Page::Start));
@@ -1267,12 +1461,21 @@ impl Manager{
     Organize::Close=>self.set_launcher(false),
     Organize::Page(page)=>{
      self.organizer.page=Some(page);self.launcher_focus=None;self.organizer.message=b"";
+     #[cfg(not(feature="slint-about"))]
+     {self.organizer.placement_preview=None;}
     },
     Organize::Return=>{
      if self.organizer.page==Some(OrganizerPage::Home){
       self.open_settings();
       self.launcher_focus=SETTINGS_HOME.iter().position(|&(_,a,_,_)|matches!(a,OpenOrganizer));
      }else{
+      #[cfg(not(feature="slint-about"))]
+      if self.organizer.page==Some(OrganizerPage::PlacementPreview){
+       self.organizer.page=Some(OrganizerPage::Placement);self.organizer.message=b"";
+       self.organizer.placement_preview=None;
+       self.launcher_focus=Some(9);
+       return;
+      }
       #[cfg(not(feature="slint-about"))]
       if self.organizer.page==Some(OrganizerPage::Review){
        self.organizer.page=Some(OrganizerPage::Memory);self.organizer.message=b"";
@@ -1285,6 +1488,18 @@ impl Manager{
        OrganizerAction(Organize::Page(page))=>Some(page)==previous,_=>false,
       });
      }
+    },
+    #[cfg(not(feature="slint-about"))]
+    Organize::PreviewPick(..)=>{
+     self.organizer.act(op,&mut self.frame);
+     self.launcher_focus=Some(choice);
+    },
+    #[cfg(not(feature="slint-about"))]
+    Organize::PreviewApply=>{
+     let preset=self.organizer.placement_preview.map(|p|p.preset);
+     self.organizer.act(op,&mut self.frame);
+     self.launcher_focus=ORGANIZER_PLACEMENT_PREVIEW.iter().position(|&(_,a,_,_)|
+      matches!(a,OrganizerAction(Organize::PreviewPick(x,y)) if Some((x,y))==preset));
     },
     _=>self.organizer.act(op,&mut self.frame),
    },
@@ -1624,6 +1839,8 @@ impl Manager{
   // A launcher route may not create a persistent mode or survive another control.
   #[cfg(not(feature="slint-about"))]
   if next.open_notes&&!desktop_launch::notes_activation(self.launcher_mode(),request){return None;}
+  #[cfg(not(feature="slint-about"))]
+  next.organizer.invalidate_placement(&next.frame);
   let front=next.front();*self=next;Some(front)
  }
 }
@@ -1827,7 +2044,8 @@ impl Manager{
    switcher.render(&mut r,width,height,self.frame.front,self.frame.windows,
                    [shell,title,line,dock,ink,button,white,accent,color(16,19,28)]);
   }else if self.status_tray.is_open(){
-   self.status_tray.render(&mut r,current_status,[shell,line,title,ink,button,white,accent,color(16,19,28)]);
+   self.status_tray.render(&mut r,current_status,[shell,line,title,ink,button,white,accent,color(16,19,28)],
+    #[cfg(not(feature="slint-about"))] color(105,216,255));
   }else if self.frame.launcher&&self.dock_quick.is_none(){
    let (left,bottom,width,rows)=self.launcher_panel();
    r.fill(left,h-bottom,width,rows,line);
@@ -1853,6 +2071,8 @@ impl Manager{
     4=>if let Some(page)=self.organizer.page{match page{
      OrganizerPage::Home=>b"WINDOW ORGANIZER",
      OrganizerPage::Placement=>b"PLACE WINDOW",
+     #[cfg(not(feature="slint-about"))]
+     OrganizerPage::PlacementPreview=>b"PLACEMENT PREVIEW",
      OrganizerPage::Memory=>b"LAYOUT MEMORY",
      #[cfg(not(feature="slint-about"))]
      OrganizerPage::Review=>b"LAYOUT REVIEW",
@@ -1867,7 +2087,11 @@ impl Manager{
      Some(SettingsPage::About)=>b"ABOUT INDIANOS",
      Some(SettingsPage::AboutScope)=>b"RELEASE SCOPE",
      Some(SettingsPage::AboutSupport)=>b"DESKTOP HELP",
-     Some(SettingsPage::Guide(page))=>help::heading(page),_=>b"SETTINGS",
+     Some(SettingsPage::Guide(page))=>help::heading(page),
+     #[cfg(not(feature="slint-about"))]
+     Some(SettingsPage::Calculator)=>b"CALCULATOR",
+     #[cfg(not(feature="slint-about"))]
+     Some(SettingsPage::CalculatorHistory(page))=>desktop_calculator::history_heading(page),_=>b"SETTINGS",
     }},
     _=>b"APPLICATIONS",
    };
@@ -1932,7 +2156,22 @@ impl Manager{
     r.text(42,h-127,if self.organizer.target==0{target.as_slice()}else{other.as_slice()},ink);
     let status=if self.floating.is_some(){b"RESTORE FLOATING TO MOVE".as_slice()}
      else if self.organizer.message.is_empty(){b"POSITIONS ONLY".as_slice()}else{self.organizer.message};
+    #[cfg(not(feature="slint-about"))]
+    let status=if page==OrganizerPage::PlacementPreview{b"POSITIONS ONLY".as_slice()}else{status};
     r.text(270,h-127,status,ink);
+    #[cfg(not(feature="slint-about"))]
+    if page==OrganizerPage::PlacementPreview{
+     // Render the exact proposal in the same coordinate format as Layout Review.
+     // No change is displayed as applied, and stale geometry suppresses the candidate.
+     let live=WindowOrganizer::positions(&self.frame)[self.organizer.target];
+     let (pos,n)=resolution_label(live.0,live.1);
+     let proposal=self.organizer.proposed_placement(&self.frame).map(|p|p[self.organizer.target]);
+     r.text(42,h-104,b"LIVE",ink);r.text(102,h-104,&pos[..n],ink);
+     r.text(282,h-104,b"NEXT",ink);
+     if let Some((x,y))=proposal{let (label,n)=resolution_label(x,y);r.text(342,h-104,&label[..n],ink);}
+     else{r.text(342,h-104,b"NONE",ink);}
+     r.text(42,h-82,self.organizer.placement_status(&self.frame,self.floating.is_some()),ink);
+    }
     let saved:&[u8]=if self.organizer.saved.is_some(){b"SAVED POSITIONS AVAILABLE"}else{b"NO SAVED POSITIONS"};
     if page==OrganizerPage::Memory{r.text(42,h-104,saved,ink);}
     #[cfg(not(feature="slint-about"))]
@@ -2113,6 +2352,10 @@ impl Manager{
      Some(SettingsPage::AboutScope)=>about::draw_scope(&mut r,self.frame.height,ink),
      Some(SettingsPage::AboutSupport)=>about::draw_support(&mut r,self.frame.height,ink),
      Some(SettingsPage::Guide(page))=>help::draw(&mut r,h,self,page,ink),
+     #[cfg(not(feature="slint-about"))]
+     Some(SettingsPage::Calculator)=>self.calculator.draw(&mut r,h,ink),
+     #[cfg(not(feature="slint-about"))]
+     Some(SettingsPage::CalculatorHistory(page))=>self.calculator.draw_history(&mut r,h,ink,page),
      _=>{},
     }
    }
@@ -2130,6 +2373,9 @@ impl Manager{
         ||matches!(action,LauncherAction::Studio(a) if self.studio.is_some_and(|studio|studio.selected(a)))
         ||matches!(action,OrganizerAction(Organize::Target(slot)) if self.organizer.target==slot)
         ||matches!(action,OrganizerAction(Organize::Step(n)) if self.organizer.step()==n);
+    #[cfg(not(feature="slint-about"))]
+    let active=active||matches!(action,OrganizerAction(Organize::PreviewPick(x,y))
+     if self.organizer.placement_preview.is_some_and(|p|p.preset==(x,y))&&self.organizer.proposed_placement(&self.frame).is_some());
     let indexed=match action{
      LauncherAction::CommandSlot(i)=>self.command_palette().and_then(|p|p.item(i)),
      #[cfg(not(feature="slint-about"))]
@@ -2149,22 +2395,45 @@ impl Manager{
       Setting(aids::UNDO_READING)=>b"NO UNDO",
       Setting(code) if code>=ACCESS_TOOLS=>b"NO PRESET TO UNDO",_=>label}
     }else{label};
+    #[cfg(not(feature="slint-about"))]
+    let history_label=if let LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Select(slot))=action{
+     self.calculator.history_label(slot)
+    }else{None};
+    #[cfg(not(feature="slint-about"))]
+    let label=history_label.as_ref().map_or(label,|(bytes,n)|&bytes[..*n]);
     let foreground_button=active||matches!(action,Setting(ACCESS_TOOLS));
     r.fill(left,h-bottom,width,rows,if foreground_button{button}else if !enabled{shell}else if aid(aids::SEPARATE_ROWS)&&slot%2==1{unfocused}else{title});
+    #[cfg(not(feature="slint-about"))]
+    if matches!(action,LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open)){
+     // The compact title-band history action is a visible button, not a label.
+     r.fill(left,h-bottom,width,1,line);
+     r.fill(left,h-bottom+rows-1,width,1,line);
+     r.fill(left,h-bottom+1,1,rows-2,line);
+     r.fill(left+width-1,h-bottom+1,1,rows-2,line);
+    }
     let label_ink=if foreground_button{white}else{ink};
     // Dedicated swatches, Studio samples, and command categories reserve their own glyph areas.
     let large=self.access_tools.large_labels()&&self.studio.is_none()&&indexed.is_none()&&!matches!(action,Theme(_)|LauncherAction::CommandRefine(_));
+    #[cfg(not(feature="slint-about"))]
+    let lesson=if let LauncherAction::Help(help::Action::Lesson(slot))=action{Some(slot)}else{None};
     if large{
+     #[cfg(not(feature="slint-about"))]
+     desktop_accessibility_extra::label(&mut r,left+10,h-bottom+(rows-21)/2,if lesson.is_some(){252}else{width-20},label,label_ink);
+     #[cfg(feature="slint-about")]
      desktop_accessibility_extra::label(&mut r,left+10,h-bottom+(rows-21)/2,width-20,label,label_ink);
     }else{
      r.text(left+10,h-bottom+if rows>=30{9}else{if rows<=18{1}else if rows==22{4}else{5}},label,label_ink);
+    }
+    #[cfg(not(feature="slint-about"))]
+    if let Some(slot)=lesson{
+     r.text(300,h-bottom+5,self.help_course.read_label(slot),label_ink);
     }
     // About footers and the refine grid already reserve their label bands.
     #[cfg(not(feature="slint-about"))]
     let reserved=(matches!(action,Settings(SettingsPage::Home|SettingsPage::About))&&matches!(self.settings,Some(SettingsPage::About|SettingsPage::AboutScope|SettingsPage::AboutSupport)))
         ||matches!(action,LauncherAction::CommandRefine(_));
     #[cfg(not(feature="slint-about"))]
-    if enabled&&!large&&!reserved&&rows>=22{
+    if enabled&&!large&&!reserved&&lesson.is_none()&&rows>=22{
      let right=left+width-if indexed.is_some(){68}else{8};
      if let (Some(ix),Some(icon))=(icons::trailing(left+10,label.len(),right),
           icons::choice(action,indexed.map(|command|command.target))){
@@ -2185,7 +2454,11 @@ impl Manager{
     if self.launcher_focus==Some(slot){
      // Paired light and dark bands keep focus visible on both light and dark choices.
      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
-     if matches!(action,LauncherAction::CommandRefine(_)){
+     #[cfg(not(feature="slint-about"))]
+     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)));
+     #[cfg(feature="slint-about")]
+     let lesson_row=false;
+     if matches!(action,LauncherAction::CommandRefine(_))||lesson_row&&!self.access_tools.outline_focus(){
       r.fill(left,h-bottom+rows-2,width,2,cue);
      }else if self.access_tools.outline_focus(){
       let top=h-bottom;
@@ -2206,6 +2479,10 @@ impl Manager{
    }
    let hint:&[u8]=match mode{1=>b"J SESSION  TAB  ENTER",2=>b"TYPE TAB ENTER BACKSPACE",4=>b"TAB  ENTER  A TO CLOSE",_=>b"TAB ARROWS  ENTER SELECT"};
    let access_page=self.appearance_entry_theme.is_none()&&self.settings==Some(SettingsPage::Accessibility);
+   #[cfg(not(feature="slint-about"))]
+   let tour_index=matches!(self.settings,Some(SettingsPage::Guide(help::Page::CourseIndex(_))|SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)));
+   #[cfg(feature="slint-about")]
+   let tour_index=false;
    if self.session.is_some(){r.text(42,h-65,b"A CLOSE  BS BACK",ink);}
    else if mode==1{
     let (x,y,w,rows)=SESSION_ENTRY;
@@ -2218,7 +2495,7 @@ impl Manager{
     else{r.text(42,h-62,&palette.page_status(),ink);}
     #[cfg(feature="slint-about")]
     r.text(42,h-62,&palette.page_status(),ink);
-   }else if !access_page&&self.appearance_entry_theme.is_none()
+   }else if !access_page&&!tour_index&&self.appearance_entry_theme.is_none()
       &&!self.app_search.as_ref().is_some_and(|s|{
        #[cfg(not(feature="slint-about"))]
        {s.shows_notes()&&s.app_count()==3}
@@ -2229,7 +2506,9 @@ impl Manager{
          |SettingsPage::About|SettingsPage::AboutScope|SettingsPage::AboutSupport)){
     // About pages use this band for their keyboard-focusable Back row.
     #[cfg(not(feature="slint-about"))]
-    if self.organizer.page==Some(OrganizerPage::Review){
+    if self.organizer.page==Some(OrganizerPage::PlacementPreview){
+     r.text(42,h-62,b"TAB ENTER  A CLOSE",ink);
+    }else if self.organizer.page==Some(OrganizerPage::Review){
      // Two selective Apply controls occupy the former footer band.
      r.text(426,h-77,b"TAB ENTER",ink);
      r.text(426,h-62,b"A CLOSE",ink);
@@ -2243,6 +2522,13 @@ impl Manager{
   }
   if let Some(menu)=self.dock_quick{
    let p=dock_quick::panel(width,height);
+   #[cfg(not(feature="slint-about"))]
+   let quick_large=self.access_tools.large_labels();
+   #[cfg(not(feature="slint-about"))]
+   let quick_focus=|row:&mut SceneRow<'_>,q:dock_quick::Rect,large:bool,lower:bool|{
+    dock_quick::focus_cue(row,q,self.access_tools.outline_focus(),self.access&STRONG_FOCUS!=0,large,lower,
+     if self.access_tools.cool(){color(105,216,255)}else{accent},color(16,19,28));
+   };
    r.fill(p.x,p.y,p.w,p.h,line);
    r.fill(p.x+1,p.y+1,p.w-2,p.h-2,shell);
    if self.dock_pins.open{
@@ -2269,20 +2555,41 @@ impl Manager{
      let enabled=pins.enabled(i);
      let hovered=q.hit(self.frame.pointer_x,self.frame.pointer_y);
      r.fill(q.x,q.y,q.w,q.h,if !enabled{shell}else if hovered{button}else{title});
+     #[cfg(feature="slint-about")]
      r.text(q.x+4,q.y+5,pins.label(i),if enabled&&hovered{white}else{ink});
-     if i==pins.focus&&enabled{r.fill(q.x,q.y+q.h-2,q.w,2,accent);}
+     #[cfg(not(feature="slint-about"))]
+     {
+      // The header Redo remains compact in its narrower 23px slot.
+      dock_quick::row_label(&mut r,q,4,pins.label(i),quick_large&&i!=8,if enabled&&hovered{white}else{ink});
+     }
+     if i==pins.focus&&enabled{
+      #[cfg(feature="slint-about")]
+      r.fill(q.x,q.y+q.h-2,q.w,2,accent);
+      #[cfg(not(feature="slint-about"))]
+      quick_focus(&mut r,q,quick_large&&i!=8,true);
+     }
     }
    }else{
    r.text(p.x+9,p.y+6,b"DOCK QUICK ACTIONS",ink);
    let entry=dock_quick::pin_entry(p);
    r.fill(entry.x,entry.y,entry.w,entry.h,button);
    r.text(entry.x+5,entry.y+4,b"PINS",white);
-   if menu.focus==dock_quick::PIN_ENTRY{r.fill(entry.x,entry.y+entry.h-2,entry.w,2,accent);}
+   if menu.focus==dock_quick::PIN_ENTRY{
+    #[cfg(feature="slint-about")]
+    r.fill(entry.x,entry.y+entry.h-2,entry.w,2,accent);
+    #[cfg(not(feature="slint-about"))]
+    quick_focus(&mut r,entry,false,true);
+   }
    for (i,&(label,tab)) in dock_quick::TABS.iter().enumerate(){
     let q=dock_quick::cell(p,i);let active=tab==menu.category;
     r.fill(q.x,q.y,q.w,q.h,if active{button}else{title});
     r.text(q.x+3,q.y+5,label,if active{white}else{ink});
-    if i==menu.focus{r.fill(q.x,q.y,q.w,3,accent);}
+    if i==menu.focus{
+     #[cfg(feature="slint-about")]
+     r.fill(q.x,q.y,q.w,3,accent);
+     #[cfg(not(feature="slint-about"))]
+     quick_focus(&mut r,q,false,false);
+    }
    }
    for (slot,&(label,action)) in menu.category.items().iter().enumerate(){
     let i=slot+dock_quick::TABS.len();
@@ -2299,14 +2606,22 @@ impl Manager{
     };
     r.fill(q.x,q.y,q.w,q.h,if !enabled{shell}else if hover{button}else{title});
     let cue_ink=if hover&&enabled{white}else{ink};
+    #[cfg(feature="slint-about")]
     r.text(q.x+6,q.y+5,label,cue_ink);
     #[cfg(not(feature="slint-about"))]
-    if enabled{
+    dock_quick::row_label(&mut r,q,6,label,quick_large,cue_ink);
+    #[cfg(not(feature="slint-about"))]
+    if enabled&&!quick_large{
      if let Some(ix)=icons::trailing(q.x+6,label.len(),q.x+q.w-6){
       icons::draw(&mut r,ix,q.y+6,icons::quick(action,self.frame.windows[1].minimized,self.floating.is_some()),cue_ink);
      }
     }
-    if i==menu.focus&&enabled{r.fill(q.x,q.y,q.w,3,accent);}
+    if i==menu.focus&&enabled{
+     #[cfg(feature="slint-about")]
+     r.fill(q.x,q.y,q.w,3,accent);
+     #[cfg(not(feature="slint-about"))]
+     quick_focus(&mut r,q,quick_large,false);
+    }
    }
    }
   }

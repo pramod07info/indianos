@@ -232,3 +232,9 @@ Toggle Read, Next Unread and Details with either keyboard or pointer; progress
 is session-only. Try It shows Files, opens App Search for Notes (it does not
 open or edit a note), or opens the read-only power guide (it never arms or
 submits a power action). The optional Slint pilot retains its six lessons.
+
+Use **Lesson List** to browse all nine topics over two pages, with READ/NEW
+status next to every title. Tab/arrow keys or pointer selection navigate the
+list. Enter or click a lesson to jump to that topic without running Try It or
+marking it read. Back Tour returns to the same lesson and detail state; reopening
+the list focuses the current lesson. The list and read marks stay session-only.

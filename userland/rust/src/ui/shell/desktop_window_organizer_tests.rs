@@ -363,3 +363,149 @@ fn selective_layout_apply_disables_empty_tiled_matching_and_clamps_only_selected
  assert_eq!(m.organizer.saved,Some([(999,999),(999,999)]));
  assert!(!m.organizer.enabled(Organize::ApplyWindow(0),&m.frame,false));
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn placement_preview_cancel_and_explicit_apply_preserve_focus_other_window_and_history(){
+ for (width,height) in [(640,480),(1280,800)]{
+  let mut m=Manager::new(&fixture(width,height).wire()).unwrap();
+  let initial=state(&m);
+  click(&mut m,602,height-25);
+  click(&mut m,260,height-255); // Target rear Terminal.
+  click(&mut m,470,height-255);
+  click(&mut m,470,height-72);
+  assert_eq!(m.organizer.page,Some(OrganizerPage::PlacementPreview));
+  assert!(!m.organizer.enabled(Organize::PreviewApply,&m.frame,false));
+  click(&mut m,470,height-72); // Empty Apply is inert.
+  click(&mut m,470,height-181); // Select bottom right, not apply.
+  let projected=m.organizer.proposed_placement(&m.frame).unwrap();
+  assert_eq!(projected[0],(45,75));
+  assert_eq!(projected[1],(width-340,height-42-242));
+  assert_eq!(state(&m).windows,initial.windows);
+  assert_eq!(m.organizer.undo,None);
+  assert_eq!(m.front(),1);
+  m.control(b"K\n").unwrap(); // Re-select focused preset, never apply.
+  assert_eq!(state(&m).windows,initial.windows);
+  click(&mut m,260,height-218); // Back cancels without changing anything.
+  assert_eq!(m.organizer.page,Some(OrganizerPage::Placement));
+  assert_eq!(m.launcher_focus,Some(9));
+  assert!(m.organizer.placement_preview.is_none());
+  assert_eq!(state(&m).windows,initial.windows);
+  m.control(b"K\n").unwrap(); // Reopen via restored focus.
+  assert_eq!(m.organizer.page,Some(OrganizerPage::PlacementPreview));
+  assert!(!m.organizer.enabled(Organize::PreviewApply,&m.frame,false));
+  click(&mut m,470,height-181); // Preview again.
+  m.control(b"K\t").unwrap(); // Apply goes after the last preset.
+  m.control(b"K\n").unwrap();
+  assert_eq!(positions(&m),projected);
+  assert_eq!(state(&m).windows[0],initial.windows[0]);
+  assert_eq!(m.front(),1);
+  assert_eq!(m.organizer.undo,Some(WindowOrganizer::positions(&initial)));
+  assert!(m.organizer.placement_preview.is_none());
+  assert_eq!(m.launcher_focus,Some(8)); // Return to the chosen preset, not disabled Apply.
+  click(&mut m,260,height-218);click(&mut m,260,height-218); // Back twice
+  click(&mut m,470,height-218);click(&mut m,60,height-218); // Memory, Undo
+  assert_eq!(state(&m).windows,initial.windows);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn placement_preview_reuses_all_direct_targets_and_rejects_stale_or_tiled_apply(){
+ for (width,height) in [(640,480),(1280,800)]{
+  for target in 0..2 {
+   for (x,y) in [(0,0),(1,0),(2,0),(0,1),(2,1),(0,2),(1,2),(2,2)]{
+    let mut frame=fixture(width,height);
+    frame.windows[1].minimized=target==1;
+    let original=frame;
+    let mut organizer=WindowOrganizer{target,..WindowOrganizer::default()};
+    organizer.act(Organize::PreviewPick(x,y),&mut frame);
+    let proposal=organizer.proposed_placement(&frame).unwrap();
+    assert_eq!(frame,original);
+    assert_eq!(organizer.undo,None);
+    assert!(!organizer.enabled(Organize::PreviewApply,&frame,true));
+    let mut direct=frame;
+    let mut direct_organizer=WindowOrganizer{target,..WindowOrganizer::default()};
+    direct_organizer.act(Organize::Place(x,y),&mut direct);
+    assert_eq!(proposal,WindowOrganizer::positions(&direct));
+    // A real external position or visibility change invalidates the old proposal.
+    frame.windows[1-target].x+=1;
+    assert!(organizer.proposed_placement(&frame).is_none());
+    assert!(!organizer.enabled(Organize::PreviewApply,&frame,false));
+    assert_eq!(organizer.placement_status(&frame,false),b"LAYOUT CHANGED PICK AGAIN");
+    let changed=frame;
+    organizer.act(Organize::PreviewApply,&mut frame);
+    assert_eq!(frame,changed);
+    organizer.act(Organize::PreviewPick(x,y),&mut frame);
+    let refreshed=organizer.proposed_placement(&frame).unwrap();
+    if organizer.enabled(Organize::PreviewApply,&frame,false){organizer.act(Organize::PreviewApply,&mut frame);}
+    assert_eq!(WindowOrganizer::positions(&frame),refreshed);
+    for slot in 0..2{
+     assert_eq!((frame.windows[slot].width,frame.windows[slot].height,frame.windows[slot].minimized),(original.windows[slot].width,original.windows[slot].height,original.windows[slot].minimized));
+    }
+   }
+  }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn placement_preview_discarded_on_modal_close_and_no_op_does_not_replace_undo(){
+ let mut m=Manager::new(&fixture(800,600).wire()).unwrap();
+ let baseline=state(&m);
+ click(&mut m,602,575);click(&mut m,470,345);click(&mut m,470,528);
+ click(&mut m,470,419);
+ assert!(m.organizer.placement_preview.is_some());
+ m.control(b"Km").unwrap(); // External minimize invalidates the preview.
+ m.control(b"Kr").unwrap(); // Restore does not revive stale consent.
+ assert_eq!(state(&m).windows,baseline.windows);
+ assert!(m.organizer.proposed_placement(&m.frame).is_none());
+ assert_eq!(m.organizer.placement_status(&m.frame,false),b"LAYOUT CHANGED PICK AGAIN");
+ assert!(!m.organizer.enabled(Organize::PreviewApply,&m.frame,false));
+ click(&mut m,470,419); // Explicitly choose again.
+ assert!(m.organizer.proposed_placement(&m.frame).is_some());
+ m.quarantine_pointer();
+ assert!(m.organizer.placement_preview.is_none());
+ m.control(b"Ka").unwrap();
+ assert!(m.organizer.placement_preview.is_none());
+ assert_eq!(state(&m).windows,baseline.windows);
+ let mut frame=baseline;
+ let mut o=WindowOrganizer::default();
+ o.act(Organize::Place(2,2),&mut frame);
+ let undo=o.undo;
+ o.act(Organize::PreviewPick(2,2),&mut frame);
+ assert!(!o.enabled(Organize::PreviewApply,&frame,false));
+ assert_eq!(o.placement_status(&frame,false),b"ALREADY IN POSITION");
+ assert_eq!(o.undo,undo);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn placement_preview_readouts_render_exactly_with_both_pixel_masks(){
+ use super::{font,resolution_label,HIGH_CONTRAST,STRONG_FOCUS};
+ for (width,height,masks,contrast) in [(640,480,[0xff0000,0xff00,0xff],false),
+                                       (1280,800,[0xff,0xff00,0xff0000],true)]{
+  let mut m=Manager::new(&fixture(width,height).wire()).unwrap();
+  m.access=if contrast{HIGH_CONTRAST|STRONG_FOCUS}else{0};
+  click(&mut m,602,height-25);click(&mut m,470,height-255);
+  click(&mut m,470,height-72);
+  click(&mut m,470,height-181);
+  pointer(&mut m,width-8,height/2,false);
+  let (text,n)=resolution_label(width-300,height-42-214);
+  let fields:[(usize,u16,usize,&[u8]);3]=[
+   (102,height-104,168,b"45 X 75"),(342,height-104,156,&text[..n]),
+   (42,height-82,360,b"REVIEW BEFORE APPLY")];
+  let ink=if contrast{0xffffff}else{(masks[0]/255)*38|(masks[1]/255)*53|(masks[2]/255)*80};
+  for (x,y,count,label) in fields{
+   for dy in 0..14{
+    let mut pixels=vec![0;usize::from(width)];
+    m.render_row(y+dy as u16,&mut pixels,masks,|_,_,_|Some(())).unwrap();
+    for col in 0..count{
+     let index=col/12;let bit=col%12;
+     let expected=index<label.len()&&bit<10&&font::glyph(label[index])[dy/2]&(1<<(4-bit/2))!=0;
+     assert_eq!(pixels[x+col]==ink,expected,"{width} {x} {dy} {col}");
+    }
+   }
+  }
+ }
+}

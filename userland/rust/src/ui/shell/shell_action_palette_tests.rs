@@ -1,5 +1,5 @@
 use super::*;
-const ROUTE_COUNT:usize=if cfg!(feature="slint-about"){8}else{21};
+const ROUTE_COUNT:usize=if cfg!(feature="slint-about"){8}else{22};
 fn manager()->Manager{
  let mut bytes=[0u8;64];
  bytes[..4].copy_from_slice(b"IWM1");
@@ -33,31 +33,32 @@ fn palette_ranks_exact_titles_and_combined_keywords_and_bounds_pages(){
  assert_eq!(p.count(),ROUTE_COUNT);
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Files);
  assert!(p.item(4).is_none());
- assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  1/2 "}else{b"21 RESULTS 1/6 "});
+ assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  1/2 "}else{b"22 RESULTS 1/6 "});
  assert!(!p.move_page(false));
  assert!(p.move_page(true));
- assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  2/2 "}else{b"21 RESULTS 2/6 "});
+ assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  2/2 "}else{b"22 RESULTS 2/6 "});
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Accessibility);
  #[cfg(not(feature="slint-about"))]
  {
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"21 RESULTS 3/6 ");
+  assert_eq!(&p.page_status(),b"22 RESULTS 3/6 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::Organizer);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::ScreenCheck);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"21 RESULTS 4/6 ");
+  assert_eq!(&p.page_status(),b"22 RESULTS 4/6 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::LayoutReview);
   assert_eq!(p.item(1).unwrap().target,CommandTarget::Checkpoint);
   assert_eq!(p.item(2).unwrap().target,CommandTarget::ThemeStudio);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::ThemeRecipes);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"21 RESULTS 5/6 ");
+  assert_eq!(&p.page_status(),b"22 RESULTS 5/6 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::DesktopTour);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::WindowOverlap);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"21 RESULTS 6/6 ");
+  assert_eq!(&p.page_status(),b"22 RESULTS 6/6 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::Notes);
-  assert!(p.item(1).is_none());
+  assert_eq!(p.item(1).unwrap().target,CommandTarget::Calculator);
+  assert!(p.item(2).is_none());
  }
  assert!(!p.move_page(true));
  for &b in b"view contrast"{p.key(b);}
@@ -378,7 +379,7 @@ fn recipe_shortcut_preserves_existing_shelf_and_recovery_until_explicit_action()
 
 #[cfg(not(feature="slint-about"))]
 #[test]
-fn new_route_labels_and_twenty_one_result_status_fit_compact_and_wide_desktop(){
+fn new_route_labels_and_twenty_two_result_status_fit_compact_and_wide_desktop(){
  for (width,height) in [(640u16,480u16),(1280,800)]{
   let mut wire=manager().wire();
   wire[8..10].copy_from_slice(&width.to_le_bytes());
@@ -391,7 +392,7 @@ fn new_route_labels_and_twenty_one_result_status_fit_compact_and_wide_desktop(){
   let pages:[(u8,&[&[u8]]);3]=[
    (4,&[b"REVIEW SAVED",b"CHECKPOINT",b"THEME STUDIO",b"THEME RECIPES"]),
    (5,&[b"DESKTOP TOUR",b"ACCESS TOOLS",b"DISPLAY TOOLS",b"WINDOW OVERLAP"]),
-   (6,&[b"OPEN NOTES"]),
+   (6,&[b"OPEN NOTES",b"CALCULATOR"]),
   ];
   for (page,labels) in pages{
    assert_eq!(m.command_palette().unwrap().page_status()[11],b'0'+page);
@@ -411,7 +412,7 @@ fn new_route_labels_and_twenty_one_result_status_fit_compact_and_wide_desktop(){
      }
     }
    }
-   if page<6{click(&mut m,250,height-80);}else{assert!(m.command_palette().unwrap().item(1).is_none());}
+   if page<6{click(&mut m,250,height-80);}else{assert!(m.command_palette().unwrap().item(2).is_none());}
   }
  }
 }

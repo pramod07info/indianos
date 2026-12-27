@@ -20,7 +20,7 @@ measurements of CPU load, battery, network connectivity, or time.
   usable work area or count of visible windows. **Reset Pin** restores
   the usual active-app readout. Pins are session-only.
 
-The tray does not activate, reposition or resize any client window.
+The tray does not activate, reposition or resize any client window. On the native desktop, High Contrast uses dark button interiors with readable white labels and light edges; Large Labels also applies to tray titles, readouts and controls. Strong Focus, Outline and Cool Accent use the same live accessibility preferences as other native surfaces. They still apply while reading a held snapshot; only its data is held, never the presentation or controls.
 
 
 ## Desktop checkpoint

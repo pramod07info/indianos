@@ -18,6 +18,19 @@ relaunch. Restore floating mode before arranging tiled windows. Use Tab,
 the arrows, or the pointer to navigate, Enter to activate, and A to close.
 
 
+### Preview a placement before moving
+
+From **Place Window**, choose **Preview Place** to use the same eight
+work-area presets without moving either client. Choose a preset to inspect
+the current and proposed X/Y coordinates for the selected window. Click
+**Apply Move** (or focus it and press Enter) to move only that window through
+the existing undoable move operation. Re-selecting a preset never applies it.
+Back cancels and returns to Preview Place. A changed window position,
+extent or visibility invalidates the proposal; choose a preset again.
+Apply is unavailable while tiled, for an empty proposal, or when the position
+already matches. The other window, focus, visibility, sizes, content and
+saved reference are unchanged. The optional Slint pilot retains direct placement.
+
 ### Review before applying a saved layout
 
 From Layout Memory, choose **Review Saved**. The review compares each window's

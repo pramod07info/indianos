@@ -49,12 +49,15 @@ pub(super) fn settings(page: SettingsPage) -> Icon {
         SettingsPage::AboutScope => Icon::Shield,
         SettingsPage::AboutSupport => Icon::Guide,
         SettingsPage::Guide(p) => guide(p),
+        SettingsPage::Calculator => Icon::Tools,
+        SettingsPage::CalculatorHistory(_) => Icon::Guide,
     }
 }
 
 fn guide(page: help::Page) -> Icon {
     match page {
         help::Page::Start | help::Page::Course => Icon::Guide,
+        help::Page::CourseIndex(_) => Icon::Guide,
         help::Page::Practice(_) => Icon::Keyboard,
         help::Page::Status => Icon::Status,
         help::Page::Access => Icon::Access,
@@ -64,7 +67,7 @@ fn guide(page: help::Page) -> Icon {
 pub(super) fn organizer(page: OrganizerPage) -> Icon {
     match page {
         OrganizerPage::Home => Icon::Windows,
-        OrganizerPage::Placement => Icon::Bounds,
+        OrganizerPage::Placement | OrganizerPage::PlacementPreview => Icon::Bounds,
         OrganizerPage::Memory => Icon::Save,
         OrganizerPage::Review => Icon::Compare,
         OrganizerPage::Precision => Icon::Move,
@@ -76,11 +79,11 @@ fn organize(action: Organize) -> Icon {
     match action {
         Organize::Target(slot) => app(slot),
         Organize::Page(p) => organizer(p),
-        Organize::Place(..) => Icon::Bounds,
+        Organize::Place(..) | Organize::PreviewPick(..) => Icon::Bounds,
         Organize::Cascade | Organize::Reveal => Icon::Windows,
         Organize::Swap => Icon::Compare,
         Organize::Save => Icon::Save,
-        Organize::Apply => Icon::Check,
+        Organize::Apply | Organize::PreviewApply => Icon::Check,
         #[cfg(not(feature="slint-about"))]
         Organize::ApplyWindow(_) => Icon::Check,
         Organize::Forget => Icon::Erase,
@@ -142,6 +145,7 @@ fn command(target: CommandTarget) -> Icon {
         CommandTarget::AccessTools => Icon::Access,
         CommandTarget::DisplayTools => Icon::Display,
         CommandTarget::WindowOverlap => Icon::Windows,
+        CommandTarget::Calculator => Icon::Tools,
     }
 }
 
@@ -173,6 +177,7 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
         A::Focus(1) => Icon::Files,
         A::Focus(_) => Icon::Terminal,
         A::Notes => Icon::Guide,
+        A::Calculator(_) | A::CalculatorHistory(_) => return None, // The narrow keypad reserves its complete label lane.
         A::Appearance => Icon::Appearance,
         A::Theme(_) => return None, // Preserve the three existing swatches.
         A::Back | A::SearchBack | A::SettingsBack => Icon::Back,
@@ -204,7 +209,10 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
             H::Restart | H::Reset => Icon::Reset,
             H::Previous => Icon::Previous,
             H::Next | H::SkipUnread => Icon::Next,
-            H::Course | H::Read | H::Expand => Icon::Guide,
+            H::Course | H::Read | H::Expand | H::IndexOpen | H::Lesson(_) => Icon::Guide,
+            H::IndexPage(true) => Icon::Next,
+            H::IndexPage(false) => Icon::Previous,
+            H::IndexBack => Icon::Back,
         },
         A::CommandSlot(_) | A::RecentSlot(_) => command(indexed?),
         A::RecentOpen => Icon::Search,

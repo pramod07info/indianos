@@ -49,7 +49,7 @@ history is stored on disk. The opt-in Slint pilot retains its prior controls.
 
 ## Native direct workspace routes
 
-The native index contains twenty-one actions, including Open Notes. Search **style workshop** to
+The native index contains twenty-two actions, including Open Notes. Search **style workshop** to
 open Theme Studio, **recipe shelf** to inspect existing session recipes,
 **walkthrough** for Desktop Tour, **advanced aids** for Access Tools, **grid
 spotlight** for Display Tools, or **live map** for the live overlap
@@ -112,3 +112,31 @@ remain intact). No route runs until separately selected. The existing
 Undo Filter reverses this real rule change; Redo Filter restores it.
 If even unrestricted search cannot match, no recovery button appears.
 Typing a different query recomputes the suggestion immediately.
+
+
+## Native integer calculator
+
+Search **calculator**, **math**, or **arithmetic** in Commands and open the
+Calculator view. The keypad accepts pointer selection, or Tab/Up/Down and
+Enter. Enter a signed 32-bit integer, select ADD/SUB/MUL/DIV/REM, enter
+a second number, then explicitly select EQ. SIGN, DEL and CLR adjust the
+current value or clear the calculation. Division is integer division;
+overflows or division by zero are reported without changing the operands.
+An out-of-range input digit or sign blocks calculation until DEL explicitly
+acknowledges the rejected input (the accepted prefix stays intact) or CLR
+clears it; a truncated number can never become an implicit result.
+A result can be the first operand of a subsequent calculation; choosing
+a further operator while entering the second value requires EQ first.
+**HIST** keeps the four most recent successful calculations within this
+calculator session. CLR clears the current expression without erasing history.
+Choose a result row to inspect exact operands, operator and result; Back is
+initially focused and remains inert. Use Result explicitly restores a value
+only when no unfinished entry or expression would be replaced. Review and
+Clear List preserve current input, and clearing history requires a separate
+confirmation. Failed or overflowed arithmetic never enters the list.
+Back from Calculator or closing the launcher discards all temporary calculation
+and history state.
+The arithmetic is shared with the existing Terminal calc command, but
+this native view never submits a Terminal command, opens a file, writes
+storage, changes window focus, or adds a privileged input route. The
+optional Slint pilot retains its original index.
