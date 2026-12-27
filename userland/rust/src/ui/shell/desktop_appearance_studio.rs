@@ -3,12 +3,17 @@ use super::{LauncherAction,LauncherChoice,SceneRow,ShellPalette,ShellTheme,Rgb};
 use super::ShellTheme::*;
 
 #[derive(Clone,Copy,PartialEq,Eq,Debug)]
-pub(super) enum Page { Compare, Style, Recipes, Gallery }
+pub(super) enum Page { Compare, Style, Recipes, Gallery, #[cfg(not(feature="slint-about"))] RecipeRecovery }
 #[derive(Clone,Copy,PartialEq,Eq)]
 pub(super) enum Action {
  Open, Previous, Next, Inspect, ShowBaseline, Pin, Swap, ApplyTheme, ResetTheme, Back, Style,
  AccentBack, AccentNext, Wallpaper, Chrome, Dock, ResetStyle, ApplyStyle, CancelStyle,
  Recipes, Gallery, WorkshopBack, Slot(usize), CaptureApplied, CaptureDraft, PreviewRecipe, ApplyRecipe, ClearRecipe, SwapRecipes, EditRecipe, StopRecipe, Group, GalleryTheme(usize), PreviewGallery, UseCandidate,
+ #[cfg(not(feature="slint-about"))] RecipeRecovery,
+ #[cfg(not(feature="slint-about"))] UndoRecipes,
+ #[cfg(not(feature="slint-about"))] RedoRecipes,
+ #[cfg(not(feature="slint-about"))] ForgetRecovery,
+ #[cfg(not(feature="slint-about"))] RecoveryBack,
 }
 use self::Action::*;
 
@@ -37,19 +42,42 @@ pub(super) fn theme_name(theme:ShellTheme)->&'static [u8]{
  match theme{CrystalLight=>b"LIGHT",CrystalDark=>b"DARK",MinimalPearl=>b"PEARL",AuroraNature=>b"AURORA",PrismNight=>b"PRISM",WorkgridFocus=>b"FOCUS"}
 }
 
-#[derive(Clone,Copy)]
+#[derive(Clone,Copy,PartialEq,Eq)]
 struct Recipe { theme:ShellTheme, style:StyleSpec }
+#[cfg(not(feature="slint-about"))]
+#[derive(Clone,Copy,Default)]
+pub(super) struct RecipeShelf {
+ slots:[Option<Recipe>;2], undo:Option<[Option<Recipe>;2]>, redo:Option<[Option<Recipe>;2]>,
+}
+#[cfg(not(feature="slint-about"))]
+impl RecipeShelf {
+ fn change(&mut self,before:[Option<Recipe>;2],after:[Option<Recipe>;2]){
+  if before!=after{self.undo=Some(before);self.redo=None;}
+  self.slots=after;
+ }
+ fn undo(&mut self)->Option<[Option<Recipe>;2]>{
+  let prior=self.undo.take()?;self.redo=Some(self.slots);self.slots=prior;Some(prior)
+ }
+ fn redo(&mut self)->Option<[Option<Recipe>;2]>{
+  let next=self.redo.take()?;self.undo=Some(self.slots);self.slots=next;Some(next)
+ }
+}
 const LIGHT:[ShellTheme;3]=[CrystalLight,MinimalPearl,AuroraNature];
 const DARK:[ShellTheme;3]=[CrystalDark,PrismNight,WorkgridFocus];
 #[derive(Clone,Copy)]
 pub(super) struct Studio{
  pub(super) page:Page, baseline:ShellTheme, candidate:ShellTheme, inspect:bool, baseline_on:bool, draft:StyleSpec,
  recipes:[Option<Recipe>;2], slot:usize, preview:Option<Recipe>, dark:bool, selection:usize, gallery_preview:bool,
+ #[cfg(not(feature="slint-about"))] shelf:RecipeShelf,
 }
 impl Studio{
  pub(super) fn new(theme:ShellTheme,style:StyleSpec)->Self{
-  Self{page:Page::Compare,baseline:theme,candidate:turn(theme,false),inspect:false,baseline_on:false,draft:style,recipes:[None;2],slot:0,preview:None,dark:false,selection:0,gallery_preview:false}
+  Self{page:Page::Compare,baseline:theme,candidate:turn(theme,false),inspect:false,baseline_on:false,draft:style,recipes:[None;2],slot:0,preview:None,dark:false,selection:0,gallery_preview:false,#[cfg(not(feature="slint-about"))] shelf:RecipeShelf::default()}
  }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn restore_shelf(&mut self,shelf:RecipeShelf){self.recipes=shelf.slots;self.shelf=shelf;}
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn saved_shelf(self)->RecipeShelf{self.shelf}
  pub(super) fn shown_theme(self,applied:ShellTheme)->ShellTheme{
   if self.page==Page::Recipes{self.preview.map_or(applied,|r|r.theme)}
   else if self.page==Page::Gallery&&self.gallery_preview{self.gallery_theme()}
@@ -64,12 +92,21 @@ impl Studio{
   match a{
    PreviewRecipe|ApplyRecipe|ClearRecipe|EditRecipe=>self.recipes[self.slot].is_some(),
    SwapRecipes=>self.recipes.iter().any(Option::is_some),StopRecipe=>self.preview.is_some(),
+   #[cfg(not(feature="slint-about"))] UndoRecipes=>self.shelf.undo.is_some(),
+   #[cfg(not(feature="slint-about"))] RedoRecipes=>self.shelf.redo.is_some(),
+   #[cfg(not(feature="slint-about"))] ForgetRecovery=>self.shelf.undo.is_some()||self.shelf.redo.is_some(),
    _=>true,
   }
  }
  pub(super) fn action(&mut self,action:Action,theme:&mut ShellTheme,applied:&mut StyleSpec){
   if !self.enabled(action){return;}
+  #[cfg(not(feature="slint-about"))] let before=self.recipes;
   match action{
+   #[cfg(not(feature="slint-about"))] RecipeRecovery=>{self.preview=None;self.page=Page::RecipeRecovery;},
+   #[cfg(not(feature="slint-about"))] RecoveryBack=>{self.page=Page::Recipes;},
+   #[cfg(not(feature="slint-about"))] UndoRecipes=>{if let Some(slots)=self.shelf.undo(){self.recipes=slots;self.preview=None;}},
+   #[cfg(not(feature="slint-about"))] RedoRecipes=>{if let Some(slots)=self.shelf.redo(){self.recipes=slots;self.preview=None;}},
+   #[cfg(not(feature="slint-about"))] ForgetRecovery=>{self.shelf.undo=None;self.shelf.redo=None;},
    Recipes=>{self.page=Page::Recipes;self.preview=None;},
    Gallery=>{self.page=Page::Gallery;self.gallery_preview=false;},
    WorkshopBack=>{self.preview=None;self.gallery_preview=false;self.page=Page::Style;},
@@ -105,11 +142,24 @@ impl Studio{
    CancelStyle=>{self.draft=*applied;self.page=Page::Compare;},
    Open|Back=>(),
   }
+  #[cfg(not(feature="slint-about"))]
+  if matches!(action,CaptureApplied|CaptureDraft|ClearRecipe|SwapRecipes){self.shelf.change(before,self.recipes);}
  }
  pub(super) fn choices(self)->&'static [LauncherChoice]{
-  match self.page{Page::Compare=>&COMPARE,Page::Style=>&STYLE,Page::Recipes=>&RECIPES,Page::Gallery=>if self.dark{&GALLERY_DARK}else{&GALLERY_LIGHT}}
+  match self.page{Page::Compare=>&COMPARE,Page::Style=>&STYLE,Page::Recipes=>RECIPES,Page::Gallery=>if self.dark{&GALLERY_DARK}else{&GALLERY_LIGHT}, #[cfg(not(feature="slint-about"))] Page::RecipeRecovery=>&RECOVERY}
  }
  pub(super) fn render(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32){
+  #[cfg(not(feature="slint-about"))]
+  if self.page==Page::RecipeRecovery{
+   for (x,label,slots) in [(42,b"UNDO SLOTS".as_slice(),self.shelf.undo),(205,b"REDO SLOTS".as_slice(),self.shelf.redo)]{
+    row.text(x,h-249,label,ink);
+    if let Some(r)=slots{
+     row.text(x,h-231,b"A",ink);row.text(x+20,h-231,r[0].map_or(b"EMPTY".as_slice(),|v|theme_name(v.theme)),ink);
+     row.text(x,h-213,b"B",ink);row.text(x+20,h-213,r[1].map_or(b"EMPTY".as_slice(),|v|theme_name(v.theme)),ink);
+    }else{row.text(x,h-231,b"NONE",ink);}
+   }
+   row.text(42,h-57,b"ONLY RECIPES CHANGE",ink);return;
+  }
   if self.page==Page::Compare{
    for (x,theme,label) in [(42,self.baseline,b"BASELINE".as_slice()),(205,self.candidate,b"CANDIDATE".as_slice())]{
     row.text(x,h-249,label,ink);
@@ -173,13 +223,20 @@ const STYLE:[LauncherChoice;10]=[
  c(32,114,CancelStyle,b"CANCEL",b""),c(195,114,ApplyStyle,b"APPLY STYLE",b""),
 ];
 
-const RECIPES:[LauncherChoice;11]=[
+const RECIPES:&[LauncherChoice]=&[
  c(32,195,Slot(0),b"SLOT A",b"A SELECTED"),c(195,195,Slot(1),b"SLOT B",b"B SELECTED"),
  c(32,168,CaptureApplied,b"SAVE APPLIED",b""),c(195,168,CaptureDraft,b"SAVE DRAFT",b""),
  c(32,141,PreviewRecipe,b"PREVIEW",b"PREVIEW ON"),c(195,141,StopRecipe,b"STOP PREVIEW",b""),
  c(32,114,EditRecipe,b"EDIT RECIPE",b""),c(195,114,ApplyRecipe,b"APPLY RECIPE",b""),
  c(32,87,ClearRecipe,b"CLEAR SLOT",b""),c(195,87,SwapRecipes,b"SWAP SLOTS",b""),
- c(32,221,WorkshopBack,b"BACK",b""),
+ #[cfg(feature="slint-about")] c(32,221,WorkshopBack,b"BACK",b""),
+ #[cfg(not(feature="slint-about"))] ((32,217,153,20),LauncherAction::Studio(WorkshopBack),b"BACK",b""),
+ #[cfg(not(feature="slint-about"))] ((195,217,153,20),LauncherAction::Studio(RecipeRecovery),b"RECOVERY",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const RECOVERY:[LauncherChoice;4]=[
+ c(32,168,UndoRecipes,b"UNDO SLOTS",b""),c(195,168,RedoRecipes,b"REDO SLOTS",b""),
+ c(32,141,RecoveryBack,b"BACK",b""),c(195,141,ForgetRecovery,b"FORGET",b""),
 ];
 const GALLERY_LIGHT:[LauncherChoice;7]=[
  c(32,195,GalleryTheme(0),b"LIGHT",b"LIGHT ON"),c(195,195,GalleryTheme(1),b"PEARL",b"PEARL ON"),
@@ -253,5 +310,55 @@ mod tests{
   assert_eq!(style.accent(),(105,215,193));
   for a in [Style,ResetStyle,ApplyStyle]{s.action(a,&mut theme,&mut style);}
   assert_eq!(style.accent(),(247,159,60));
+ }
+}
+
+#[cfg(all(test,not(feature="slint-about")))]
+mod recovery_tests {
+ use super::*;
+ #[test]
+ fn recovery_controls_leave_recipe_names_and_other_targets_visible(){
+  for choices in [RECIPES,&RECOVERY[..]]{
+   for (i, &((x,bottom,w,h),_,label,_)) in choices.iter().enumerate(){
+    assert!(x>=32&&x+w<=348&&bottom<=217);
+    if choices.len()==RECOVERY.len()||bottom==217{assert!(label.len()*12<= (w-20) as usize);}
+    for &((x2,b2,w2,h2),_,_,_) in &choices[i+1..]{
+     assert!(x+w<=x2||x2+w2<=x||bottom-h>=b2||b2-h2>=bottom);
+    }
+   }
+  }
+ }
+
+ #[test]
+ fn recipes_restore_both_slots_atomically_without_applying_theme_or_style(){
+  let mut theme=CrystalLight;let mut style=StyleSpec::default();let mut s=Studio::new(theme,style);
+  for a in [Style,AccentNext,Recipes,CaptureApplied,Slot(1),CaptureDraft,SwapRecipes,RecipeRecovery]{s.action(a,&mut theme,&mut style);}
+  assert!(s.recipes[0].unwrap().theme==CrystalDark);
+  s.action(UndoRecipes,&mut theme,&mut style);
+  assert!(s.recipes[0].unwrap().theme==CrystalLight&&s.recipes[1].unwrap().theme==CrystalDark);
+  assert!(!s.enabled(UndoRecipes)&&s.enabled(RedoRecipes));
+  s.action(UndoRecipes,&mut theme,&mut style);
+  s.action(RedoRecipes,&mut theme,&mut style);
+  assert!(s.recipes[0].unwrap().theme==CrystalDark&&s.recipes[1].unwrap().theme==CrystalLight);
+  assert!(theme==CrystalLight&&style==StyleSpec::default());
+  assert!(s.shown_theme(theme)==theme&&s.shown_style(style)==style);
+  s.action(ForgetRecovery,&mut theme,&mut style);
+  assert!(!s.enabled(UndoRecipes)&&!s.enabled(RedoRecipes));
+  assert!(s.recipes[0].unwrap().theme==CrystalDark);
+ }
+ #[test]
+ fn shelf_survives_reentry_without_preview_and_new_mutations_supersede_redo(){
+  let mut theme=CrystalLight;let mut style=StyleSpec::default();let mut s=Studio::new(theme,style);
+  for a in [Style,Recipes,CaptureApplied,CaptureApplied,RecipeRecovery,UndoRecipes]{s.action(a,&mut theme,&mut style);}
+  assert!(s.recipes[0].is_none()&&s.enabled(RedoRecipes));
+  let mut reopened=Studio::new(theme,style);
+  reopened.restore_shelf(s.saved_shelf());
+  assert!(reopened.page==Page::Compare&&reopened.shown_theme(theme)==theme);
+  for a in [Style,Recipes,RecipeRecovery,RedoRecipes,RecoveryBack,PreviewRecipe]{reopened.action(a,&mut theme,&mut style);}
+  assert!(reopened.preview.is_some()&&reopened.recipes[0].is_some());
+  for a in [ClearRecipe,RecipeRecovery,UndoRecipes,RecoveryBack,Slot(1),CaptureDraft]{reopened.action(a,&mut theme,&mut style);}
+  assert!(!reopened.enabled(RedoRecipes)&&reopened.enabled(UndoRecipes));
+  assert!(reopened.recipes[1].unwrap().theme==CrystalDark);
+  assert!(theme==CrystalLight&&style==StyleSpec::default());
  }
 }

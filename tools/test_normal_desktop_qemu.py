@@ -210,6 +210,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x = {"organizer-review-live": 174, "organizer-review-saved": 323,
              "organizer-review-apply": 472}[field]
         y, count = height - 246, 132
+    elif field in ("recipe-slot-a", "recipe-slot-b"):
+        x, y, count = (42 if field.endswith("-a") else 205), height - 231, 72
     elif field == "appearance-session":
         x, y, count = 198, height - 281, 144
     elif field == "palette-count":
@@ -268,7 +270,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "settings-title",
             "organizer-title", "organizer-memory", "switcher-title", "layout-guide-mode",
             "palette-count", "status-tray-title", "status-tray-detail", "organizer-review-live",
-            "dock-pins-title", "dock-pins-redo",
+            "dock-pins-title", "dock-pins-redo", "recipe-slot-a", "recipe-slot-b",
             "organizer-review-saved", "organizer-review-apply"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
     files_canvas = bytes((247, 250, 255))
@@ -1956,8 +1958,43 @@ def exercise_theme_workshop(session: QemuSession, folder: Path, size: tuple[int,
     if color_at(shot("recipe-preview"), width - 6, 4) != bytes((20, 30, 52)):
         raise AssertionError("Saved Dark recipe did not actually repaint the desktop")
     click(245, 130)  # Stop preview without applying.
-    if color_at(shot("recipe-preview-stopped"), width - 6, 4) != bytes((247, 249, 255)):
+    stopped = shot("recipe-preview-stopped")
+    if color_at(stopped, width - 6, 4) != bytes((247, 249, 255)):
         raise AssertionError("Recipe preview wrote the applied theme")
+    verify_text_pixels(stopped, "recipe-slot-a", "LIGHT")
+    verify_text_pixels(stopped, "recipe-slot-b", "DARK")
+    click(86, 76)    # Clear B.
+    click(245, 210)  # Recipe recovery.
+    frame = shot("recipe-recovery")
+    verify_text_pixels(frame, "appearance-title", "RECIPE UNDO")
+    verify_text_pixels(frame, "appearance-session", "SESSION ONLY")
+    click(86, 157)   # Undo the clear. It must not apply the palette.
+    if color_at(shot("recipe-undo"), width - 6, 4) != bytes((247, 249, 255)):
+        raise AssertionError("Recipe undo altered the applied theme")
+    click(86, 130)   # Back.
+    click(86, 130)   # Restored B can be previewed again.
+    if color_at(shot("recipe-restored-preview"), width - 6, 4) != bytes((20, 30, 52)):
+        raise AssertionError("Recipe undo did not restore B")
+    acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
+    verify_crystal_light(shot("recipe-closed"))
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    click(86, 89)    # Appearance.
+    click(86, 57)    # Theme Studio.
+    click(245, 102)  # Style.
+    click(86, 76)    # Recipes.
+    click(245, 184)  # Select B again.
+    click(86, 130)
+    if color_at(shot("recipe-reopened-preview"), width - 6, 4) != bytes((20, 30, 52)):
+        raise AssertionError("Recipe shelf was lost when Apps closed")
+    click(245, 210)  # Recovery cancels preview.
+    click(245, 157)  # Redo clear.
+    click(86, 130)   # Back.
+    click(86, 130)   # Empty B cannot preview.
+    empty = shot("recipe-redo-empty")
+    verify_text_pixels(empty, "recipe-slot-a", "LIGHT")
+    verify_text_pixels(empty, "recipe-slot-b", "EMPTY")
+    if color_at(empty, width - 6, 4) != bytes((247, 249, 255)):
+        raise AssertionError("Recipe redo did not clear B")
     click(86, 210)   # Back to Style Studio.
     click(245, 76)   # Gallery.
     frame = shot("gallery-light")
@@ -2639,6 +2676,12 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     no_baseline = shot("reader-compare-empty")
     expect(no_baseline, 0, "SNAPSHOT COMPARE")
     expect(no_baseline, 2, "NO BASELINE B SAVE")
+    acknowledged_key(session, "m", action)
+    expect(shot("reader-compare-no-run"), 2, "NO SELECTED BYTE")
+    acknowledged_key(session, "ret", action)
+    acknowledged_key(session, "r", action)
+    expect(shot("reader-compare-no-run-mark"), 0, "COMPARE BYTE RUN")
+    acknowledged_key(session, "tab", action)
     acknowledged_key(session, "b", action)
     baseline_compare = shot("reader-compare-baseline")
     expect(baseline_compare, 2, "NO DIFFERENCES")
@@ -2665,6 +2708,31 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     expect(compare_info, 2, "CHANGE 0 EQUAL 10")
     expect(compare_info, 3, "ADD 0 REMOVE 0")
     acknowledged_key(session, "tab", action)
+    acknowledged_key(session, "m", action)
+    run = shot("reader-compare-run")
+    expect(run, 0, "COMPARE BYTE RUN")
+    expect(run, 1, "EQUAL 10 BYTES")
+    expect(run, 2, "START 0 END 9")
+    expect(run, 3, "OLD 71 TO 65")
+    expect(run, 4, "NEW 71 TO 65")
+    acknowledged_key(session, "ret", action)
+    expect(shot("reader-compare-run-inert"), 2, "START 0 END 9")
+    acknowledged_key(session, "tab", action)
+    expect(shot("reader-compare-run-cancel"), 3, "> 4 E 74")
+    acknowledged_key(session, "m", action)
+    acknowledged_key(session, "e", action)
+    expect(shot("reader-compare-run-last"), 5, "COMPARISON RUN JUMP")
+    acknowledged_key(session, "t", action)
+    acknowledged_key(session, "m", action)
+    acknowledged_key(session, "r", action)
+    marked_run = shot("reader-compare-run-range")
+    expect(marked_run, 0, "READER BYTE RANGE")
+    expect(marked_run, 1, "START 0 END 9")
+    expect(marked_run, 2, "BYTES 10 PRINTABLE 10")
+    expect(marked_run, 4, "RUN RANGE SELECTED")
+    acknowledged_key(session, "c", action)
+    acknowledged_key(session, "tab", action)
+    acknowledged_key(session, "t", action)
     acknowledged_key(session, "h", action)
     expect(shot("reader-compare-help"), 0, "COMPARE KEYS 1/2")
     acknowledged_key(session, "h", action)

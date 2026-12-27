@@ -157,6 +157,8 @@ From **Apps → Appearance**, open **Theme Studio** by pointer or cycle to it wi
 
 Open **Style** in Theme Studio to preview focus accent, wallpaper direction or flat background, uniform title chrome, and a quiet dock. **Reset Style** clears the draft; **Cancel** discards it, and **Apply Style** keeps it for this session. Existing accessibility contrast and flat-wallpaper overrides retain priority. Neither Studio writes files or changes app clients.
 
+In the native desktop, **Recipes** keeps two saved theme/style combinations for the remainder of the compositor session, even after closing and reopening Apps. Only explicit Save Applied or Save Draft updates a slot. **Recovery** shows the two slots that Undo or Redo would restore before any mutation. Undo and Redo restore the entire previous slot arrangement as one operation, not the applied theme or style; the preview stops when entering recovery. Clear, save, and swap create a recovery point only when the shelf actually changes. A new mutation replaces old redo; Forget discards the recovery point without clearing either slot. Nothing survives a compositor restart or reboot. Slint's size-bounded pilot retains its existing temporary recipe controls.
+
 ### Session controls
 
 In Apps, click **Session Controls** or press **J**. The panel reports the active app and offers **End Session**, **Restart**, and **Power Off**. End Session stops the desktop services; firmware actions require an available platform transition. PID1 still requires a successful selected-volume disk sync before any of these actions can run.

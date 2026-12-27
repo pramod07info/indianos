@@ -349,6 +349,19 @@ impl Reader {
         true
     }
 
+    /// Inspecting the comparison never changes the reader. Explicitly jump
+    /// or mark only when the complete run exists in the current snapshot.
+    pub fn comparison_run_action(&mut self, end: bool, mark: bool) -> bool {
+        let Some((first, last)) = self.comparison.selected_run(self.bytes()).and_then(|r| r.current_bounds()) else { return false; };
+        if first > last || last >= self.len { return false; }
+        self.go_to(if end && !mark { last } else { first });
+        if mark {
+            self.tools.anchor = Some(first);
+            self.tools.end = Some(last);
+        }
+        true
+    }
+
     pub fn location(&self) -> usize {
         self.hit.or(self.mode_anchor).unwrap_or_else(|| self.selected_offset())
     }
