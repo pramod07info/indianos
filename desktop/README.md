@@ -50,6 +50,11 @@ correct the query, or choose **Clear** to show all entries again. Use
 (or when exactly one match remains). Search input stays in Search, even
 if Terminal has an unfinished command.
 
+Native **Apps → Search** also recognizes practical application aliases such
+as `browse`, `console`, and `journal`. The displayed app count reflects
+the same matching route set used by keyboard and pointer selection. Enter
+opens a unique app or the explicitly focused row, never an ambiguous match.
+
 With Apps open, **Tab** or **Down** moves forward through the current screen,
 and **Up** moves backward. Both directions wrap around. A two-tone
 amber and dark marker shows keyboard focus independently of the selected theme. **Enter**

@@ -249,6 +249,10 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = width - 418, 110, 300
     elif field in ("palette-refine-left", "palette-refine-right"):
         return (42 if field.endswith("left") else 205), height - 429, 144
+    elif field == "app-search-count":
+        x, y, count = 260, height - 168, 72
+    elif field == "app-search-no-match-hint":
+        x, y, count = 42, height - 109, 300
     elif field in ("search-query", "search-files", "search-terminal"):
         search_y = {"search-query": 168, "search-files": 132, "search-terminal": 95}[field]
         x, y, count = 42, height - search_y, 192
@@ -295,7 +299,8 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     if field.startswith(("help-", "palette-refine-", "access-preset-")) or field in (
             "launcher-title", "launcher-notes", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
-            "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "settings-title",
+            "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
+            "app-search-count", "app-search-no-match-hint", "settings-title",
             "organizer-title", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "organizer-review-live",
@@ -2295,18 +2300,54 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
     opened = session.shot(folder / "desktop-0-app-search-open.ppm")
     verify_text_pixels(opened, "search-title", "APP SEARCH")
     verify_text_pixels(opened, "search-query", "TYPE TO FILTER")
+    verify_text_pixels(opened, "app-search-count", "3 APPS")
     verify_text_pixels(opened, "search-files", "FILE MANAGER")
     verify_text_pixels(opened, "search-terminal", "TERMINAL")
     cut = acknowledged_key(session, "q", query)
     empty = session.shot(folder / "desktop-0-app-search-no-match.ppm")
     verify_text_pixels(empty, "search-query", "Q")
     verify_text_pixels(empty, "search-files", "NO MATCH")
+    verify_text_pixels(empty, "app-search-count", "0 APPS")
+    verify_text_pixels(empty, "app-search-no-match-hint", "TRY BROWSE OR JOURNAL")
     if SHUTDOWN.encode() in session.output[cut:]:
         raise AssertionError("Search key escaped into the desktop shutdown path")
     acknowledged_key(session, "backspace", query)
     reset = session.shot(folder / "desktop-0-app-search-backspace.ppm")
     verify_text_pixels(reset, "search-query", "TYPE TO FILTER")
-    # MI is a partial match unique to Terminal; ER matches both apps.
+    verify_text_pixels(reset, "app-search-count", "3 APPS")
+    # Aliases share the command index; ordinary Search never opens a Settings
+    # action or a non-app route. Ambiguous Enter must remain inert.
+    def clear_query(previous: str) -> None:
+        button = (260, height - 202)
+        move_pointer(session, center, button)
+        pointer_button(session, button, 1)
+        pointer_button(session, button, 0)
+        move_pointer(session, button, center)
+        verify_text_pixels(session.shot(folder / f"desktop-0-app-search-{previous}-cleared.ppm"),
+                           "app-search-count", "3 APPS")
+
+    for char in "browse":
+        acknowledged_key(session, char, query)
+    alias = session.shot(folder / "desktop-0-app-search-browse-alias.ppm")
+    verify_text_pixels(alias, "search-query", "BROWSE")
+    verify_text_pixels(alias, "app-search-count", "1 APP")
+    verify_text_pixels(alias, "search-files", "FILE MANAGER")
+    clear_query("browse")
+    for char in "open":
+        acknowledged_key(session, char, query)
+    ambiguous = session.shot(folder / "desktop-0-app-search-ambiguous.ppm")
+    verify_text_pixels(ambiguous, "app-search-count", "3 APPS")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    verify_text_pixels(session.shot(folder / "desktop-0-app-search-ambiguous-inert.ppm"),
+                       "search-title", "APP SEARCH")
+    clear_query("open")
+    for char in "console":
+        acknowledged_key(session, char, query)
+    console = session.shot(folder / "desktop-0-app-search-console-alias.ppm")
+    verify_text_pixels(console, "app-search-count", "1 APP")
+    verify_text_pixels(console, "search-terminal", "TERMINAL")
+    clear_query("console")
+    # MI remains the original partial match unique to Terminal.
     acknowledged_key(session, "m", query)
     acknowledged_key(session, "i", query)
     match = session.shot(folder / "desktop-0-app-search-terminal-match.ppm")
@@ -2374,6 +2415,25 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
     if NAMED_COMMIT.encode() in session.output[since:]:
         raise AssertionError("Pointer launch submitted a storage command")
     acknowledged_key(session, "tab")  # Close the blank Notes menu.
+    acknowledged_key(session, "1", "R031.1 user switched to Files app")
+    # Use the ordinary Apps Search alias; the existing Notes launcher gate
+    # remains responsible for the actual editor opening.
+    session.drain_serial(0.1)
+    acknowledged_key(session, "a", open_apps)
+    acknowledged_key(session, "s", "desktop Apps search opened")
+    for char in "journal":
+        acknowledged_key(session, char, query)
+    journal = session.shot(folder / "desktop-0-app-search-journal-alias.ppm")
+    verify_text_pixels(journal, "search-query", "JOURNAL")
+    verify_text_pixels(journal, "app-search-count", "1 APP")
+    verify_text_pixels(journal, "search-notes", "NOTES")
+    since = acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    session.until("desktop Notes opened from launcher", 20, since=since)
+    verify_text_pixels(session.shot(folder / "desktop-0-app-search-journal-open.ppm"),
+                       "terminal", "HOME CANVAS NOTES", (0, -58))
+    if NAMED_COMMIT.encode() in session.output[since:]:
+        raise AssertionError("Opening Notes from a search alias wrote storage")
+    acknowledged_key(session, "tab")
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
 
 

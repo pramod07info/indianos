@@ -223,6 +223,7 @@ fn parked_palette_preserves_page_query_and_rules_without_running_action(){
  click(&mut m,90,327); // Park palette.
  assert!(m.command_palette().is_none());
  assert_eq!(m.app_search.as_ref().unwrap().query(),b"FI");
+ assert_eq!(m.app_search.as_ref().unwrap().visible_apps(),[true,false,false]);
  click(&mut m,230,400); // Clear ordinary app query.
  type_bytes(&mut m,b"term");
  click(&mut m,260,360); // Resume.
@@ -232,6 +233,7 @@ fn parked_palette_preserves_page_query_and_rules_without_running_action(){
  type_bytes(&mut m,b"help");
  click(&mut m,90,327);
  assert_eq!(m.app_search.as_ref().unwrap().query(),b"TERM");
+ assert_eq!(m.app_search.as_ref().unwrap().visible_apps(),[false,true,false]);
  click(&mut m,260,360);
  assert_eq!(m.command_palette().unwrap().query(),b"HELP");
  assert_eq!(m.command_palette().unwrap().single().unwrap().target,CommandTarget::Shortcuts);
@@ -710,6 +712,46 @@ fn zero_result_recovery_is_visible_and_applies_only_by_explicit_keyboard_or_poin
    type_bytes(&mut m,b"x");assert!(m.command_palette().unwrap().relaxation().is_none());
    click(&mut m,100,height-133); // Empty area cannot launch a stale suggestion.
    assert_eq!(m.launcher_mode(),2);assert_eq!(m.front(),1);
+  }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn app_alias_search_renders_exact_counts_and_uses_existing_physical_routes(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+   let mut wire=manager().wire();
+   wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+   wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+   let mut m=Manager::new(&wire).unwrap();m.access=access;app_search(&mut m);
+   let px=width-30;m.control(&[b'M',px as u8,(px>>8) as u8,100,0,0]).unwrap();
+   let text=|m:&Manager,x:usize,offset:u16,label:&[u8],count:usize|{
+    let top=i32::from(height-offset);
+    for y in top..top+14{
+     let mut actual=vec![0;usize::from(width)];
+     m.render_row(y as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     let mut expected=vec![0;usize::from(width)];SceneRow{y,pixels:&mut expected}.text(x as i32,top,label,ink);
+     assert!(actual[x..x+count].iter().zip(expected[x..x+count].iter()).all(|(&a,&e)|(a==ink)==(e==ink)),
+       "App Search label {label:?} at {width}x{height}, row {y}, access {access}");
+    }
+   };
+   text(&m,260,168,b"3 APPS",72);
+   type_bytes(&mut m,b"open");text(&m,260,168,b"3 APPS",72);m.control(b"K
+").unwrap();
+   assert_eq!(m.launcher_mode(),2);assert_eq!(m.front(),1);
+   click(&mut m,255,height-202);type_bytes(&mut m,b"q");
+   text(&m,260,168,b"0 APPS",72);text(&m,42,109,b"TRY BROWSE OR JOURNAL",300);
+   click(&mut m,255,height-202);type_bytes(&mut m,b"console");
+   text(&m,260,168,b"1 APP",72);
+   click(&mut m,100,height-126); // Hidden Files result cannot act.
+   assert_eq!(m.launcher_mode(),2);assert_eq!(m.front(),1);
+   m.control(b"K
+").unwrap();assert_eq!(m.front(),2);assert_eq!(m.launcher_mode(),0);
+   m.control(b"K1").unwrap();app_search(&mut m);type_bytes(&mut m,b"journal");
+   text(&m,260,168,b"1 APP",72);assert_eq!(m.acknowledgement_mode(),2);
+   m.control(b"K
+").unwrap();assert_eq!(m.acknowledgement_mode(),desktop_launch::OPEN_NOTES);
   }
  }
 }

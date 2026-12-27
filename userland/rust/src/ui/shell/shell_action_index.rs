@@ -90,6 +90,18 @@ fn score(row:Command,query:&[u8],matching:u8,aliases:bool)->u8{
  else{1}
 }
 
+// Ordinary native Apps Search shares the actual app route metadata and
+// matcher. No separate alias table or command execution is introduced.
+#[cfg(not(feature="slint-about"))]
+pub(crate) fn app_search_mask(query:&[u8])->u8{
+ let mut mask=0;
+ for entry in INDEX{
+  if entry.category!=b"APP"||score(entry,query,0,true)==0{continue;}
+  mask|=match entry.target{Target::Files=>1,Target::Terminal=>2,Target::Notes=>4,_=>0};
+ }
+ mask
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Refine { Scope, Match, Sort, Alias, Word, Reset, First, Last, UndoClear,
  #[cfg(not(feature="slint-about"))] RecoverRules,

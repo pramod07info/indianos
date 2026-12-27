@@ -527,6 +527,7 @@ struct AppSearch { bytes:[u8;SEARCH_CAPACITY], len:usize, commands:Option<Action
  #[cfg(not(feature="slint-about"))] commands_parked:bool,
  #[cfg(not(feature="slint-about"))] recent_open:bool,
  #[cfg(not(feature="slint-about"))] recent_clear:bool,
+ #[cfg(not(feature="slint-about"))] app_mask:u8,
 }
 impl AppSearch{
  fn active_commands(&self)->Option<&ActionPalette>{
@@ -551,17 +552,41 @@ impl AppSearch{
    },
    _=>{},
   }
+  #[cfg(not(feature="slint-about"))]
+  {self.app_mask=shell_action_index::app_search_mask(self.query());}
  }
  fn query(&self)->&[u8]{&self.bytes[..self.len]}
+ #[cfg(not(feature="slint-about"))]
+ fn visible_mask(&self)->u8{
+  // The empty query always exposes all three native app entries. Nonempty
+  // query masks are refreshed on input, not for every compositor scanline.
+  if self.len==0{7}else{self.app_mask}
+ }
+ #[cfg(feature="slint-about")]
  fn matches(&self,title:&[u8])->bool{
   self.len==0||title.windows(self.len).any(|part|part==self.query())
  }
  fn shows_notes(&self)->bool{
-  !cfg!(feature="slint-about")&&self.matches(b"NOTES")
+  #[cfg(feature="slint-about")]
+  {!cfg!(feature="slint-about")&&self.matches(b"NOTES")}
+  #[cfg(not(feature="slint-about"))]
+  {self.visible_mask()&4!=0}
  }
  fn shows(&self,app:u8)->bool{
-  match app{1=>self.matches(b"FILE MANAGER")||self.matches(b"FILES"),
-            2=>self.matches(b"TERMINAL"), _=>false}
+  #[cfg(feature="slint-about")]
+  {match app{1=>self.matches(b"FILE MANAGER")||self.matches(b"FILES"),
+            2=>self.matches(b"TERMINAL"), _=>false}}
+  #[cfg(not(feature="slint-about"))]
+  {match app{1=>self.visible_mask()&1!=0,2=>self.visible_mask()&2!=0,_=>false}}
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn visible_apps(&self)->[bool;3]{[self.shows(1),self.shows(2),self.shows_notes()]}
+ #[cfg(not(feature="slint-about"))]
+ fn app_count(&self)->u8{self.visible_mask().count_ones() as u8}
+ #[cfg(not(feature="slint-about"))]
+ fn count_label(&self)->[u8;6]{
+  let count=self.app_count();
+  [b'0'+count,b' ',b'A',b'P',b'P',if count==1{b' '}else{b'S'}]
  }
 }
 
@@ -1042,7 +1067,10 @@ impl Manager{
    return;
   }
   if search.query()==b"COMMANDS"{self.open_command_palette(true);return;}
+  #[cfg(feature="slint-about")]
   let results=[search.shows(1),search.shows(2),search.shows_notes()];
+  #[cfg(not(feature="slint-about"))]
+  let results=search.visible_apps();
   if results.iter().filter(|&&matches|matches).count()==1{
    if let Some(index)=results.iter().position(|&matches|matches){self.activate_launcher_choice(index+2);}
   }
@@ -1980,8 +2008,14 @@ impl Manager{
      r.text(cx+9,h-offset+7,if search.commands_parked{b"RESUME"}else{b"COMMANDS"},white);
      r.fill(32,h-177,316,32,title);
      r.text(42,h-168,if search.len==0{b"TYPE TO FILTER"}else{search.query()},ink);
+     #[cfg(not(feature="slint-about"))]
+     if search.query()!=b"COMMANDS"{r.text(260,h-168,&search.count_label(),ink);}
      if search.query()==b"COMMANDS"{r.text(42,h-132,b"ENTER TO OPEN",ink);}
-     else if !search.shows(1)&&!search.shows(2)&&!search.shows_notes(){r.text(42,h-132,b"NO MATCH",ink);}
+     else if !search.shows(1)&&!search.shows(2)&&!search.shows_notes(){
+      r.text(42,h-132,b"NO MATCH",ink);
+      #[cfg(not(feature="slint-about"))]
+      r.text(42,h-109,b"TRY BROWSE OR JOURNAL",ink);
+     }
     }
    }
    if self.appearance_entry_theme.is_none(){
@@ -2352,6 +2386,24 @@ pub fn compose_client_row(terminal_front: bool, spans: [ClientSpan<'_>; 2], row:
 #[cfg(test)]
 mod app_search_tests{
  use super::{AppSearch,SEARCH_CAPACITY};
+ #[cfg(not(feature="slint-about"))]
+ #[test]
+ fn native_apps_search_uses_shared_app_aliases_and_exact_visible_count(){
+  let mut q=AppSearch::default();
+  assert_eq!(q.count_label(),*b"3 APPS");
+  for (query,want) in [(b"browse".as_slice(),[true,false,false]),(b"console",[false,true,false]),
+                       (b"journal",[false,false,true]),(b"note editor",[false,false,true]),
+                       (b"file folder",[true,false,false]),(b"open",[true,true,true]),
+                       (b"view contrast",[false,false,false]),(b"journal xyz",[false,false,false])]{
+   q.key(0);for &key in query{q.key(key);}
+   assert_eq!(q.visible_apps(),want,"query {:?}",query);
+   assert_eq!(q.app_count(),want.iter().filter(|&&value|value).count() as u8);
+  }
+  q.key(0);for &key in b"journal"{q.key(key);}
+  assert_eq!(q.count_label(),*b"1 APP ");
+  q.key(b'x');assert_eq!(q.count_label(),*b"0 APPS");
+  q.key(8);assert_eq!(q.count_label(),*b"1 APP ");
+ }
  #[test]
  fn search_is_case_insensitive_partial_bounded_and_clearable(){
   let mut q=AppSearch::default();
