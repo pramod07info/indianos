@@ -344,6 +344,7 @@ impl WindowOrganizer {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SettingsPage { Home, Accessibility, Display, LayoutGuide, ScreenCheck(screen_check::Pattern), DisplayTools(display_tools::Page), Shortcuts, About, AboutScope, AboutSupport, Guide(help::Page),
  #[cfg(not(feature="slint-about"))] Calculator,
+ #[cfg(not(feature="slint-about"))] CalculatorHistory(desktop_calculator::HistoryPage),
 }
 #[cfg(not(feature="slint-about"))]
 #[path="desktop_calculator.rs"]
@@ -394,6 +395,7 @@ enum LauncherAction{Focus(u8),
  #[cfg(not(feature="slint-about"))] RecentClear,
  #[cfg(not(feature="slint-about"))] RecentSlot(usize),
  #[cfg(not(feature="slint-about"))] Calculator(desktop_calculator::Key),
+ #[cfg(not(feature="slint-about"))] CalculatorHistory(desktop_calculator::HistoryAction),
  Studio(StudioAction),OpenOrganizer,OrganizerAction(Organize),Session(SessionAction)}
 use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert,Reset,SearchBack,SearchClear};
 
@@ -771,6 +773,7 @@ impl Manager{
   {
    self.dock_pins.cancel_draft();
    self.calculator=desktop_calculator::Calculator::new();
+   if matches!(self.settings,Some(SettingsPage::CalculatorHistory(_))){self.settings=Some(SettingsPage::Calculator);self.launcher_focus=None;}
    if self.organizer.page==Some(OrganizerPage::PlacementPreview){
     self.organizer.placement_preview=None;self.organizer.message=b"";
    }
@@ -1127,6 +1130,8 @@ impl Manager{
    Some(SettingsPage::Guide(page))=>help::choices(page),
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::Calculator)=>&desktop_calculator::CHOICES,
+   #[cfg(not(feature="slint-about"))]
+   Some(SettingsPage::CalculatorHistory(page))=>desktop_calculator::history_choices(page),
    None=>APPS_VIEW,
   }}
  }
@@ -1149,6 +1154,8 @@ impl Manager{
    (_,LauncherAction::CommandRefine(CommandRefine::Relax))=>self.command_palette().is_some_and(|p|p.relaxation().is_some()),
    #[cfg(not(feature="slint-about"))]
    (_,LauncherAction::RecentSlot(slot))=>self.recent_commands.get(slot).is_some_and(Option::is_some),
+   #[cfg(not(feature="slint-about"))]
+   (_,LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Select(slot)))=>self.calculator.has_record(slot),
    (_,OrganizerAction(Organize::Return)) if self.organizer.page==Some(OrganizerPage::Home)=>self.organizer.from_settings,
    _=>true,
   }
@@ -1162,6 +1169,12 @@ impl Manager{
    LauncherAction::CommandPage(forward)=>self.command_palette().is_some_and(|p|p.can_page(forward)),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::RecentClear=>self.recent_commands[0].is_some(),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::CalculatorHistory(a)=>match self.settings{
+    Some(SettingsPage::Calculator)=>matches!(a,desktop_calculator::HistoryAction::Open),
+    Some(SettingsPage::CalculatorHistory(page))=>self.calculator.history_enabled(page,a),
+    _=>false,
+   },
    LauncherAction::CommandRefine(a)=>self.command_palette().is_some_and(|p|p.enabled(a)),
    OrganizerAction(op)=>self.organizer.enabled(op,&self.frame,self.floating.is_some()),
    LauncherAction::Studio(a)=>self.studio.map_or(true,|s|s.enabled(a)),
@@ -1315,7 +1328,7 @@ impl Manager{
    },
    Settings(page)=>{
     #[cfg(not(feature="slint-about"))]
-    if self.settings==Some(SettingsPage::Calculator){self.calculator=desktop_calculator::Calculator::new();}
+    if matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_))){self.calculator=desktop_calculator::Calculator::new();}
     self.launcher_focus=if matches!(self.settings,Some(SettingsPage::DisplayTools(_)))&&page==SettingsPage::Display{
      Some(display_tools::DISPLAY_INDEX)
     }else if self.settings==Some(SettingsPage::LayoutGuide)&&page==SettingsPage::Display{
@@ -1332,6 +1345,42 @@ impl Manager{
    LauncherAction::Calculator(key)=>{
     self.calculator.apply(key);
     self.launcher_focus=Some(choice);
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::CalculatorHistory(action)=>{
+    use desktop_calculator::{HistoryAction as A,HistoryPage as P,HISTORY_ENTRY};
+    let page=match self.settings{
+     Some(SettingsPage::CalculatorHistory(page))=>Some(page),_=>None,
+    };
+    match (page,action){
+     (None,A::Open)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::List));
+      self.launcher_focus=Some(if self.calculator.has_history(){0}else{4});
+     },
+     (Some(P::List),A::Select(slot)) if self.calculator.has_record(slot)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::Detail(slot)));
+      self.launcher_focus=Some(0); // Back, never an implicit restore.
+     },
+     (Some(P::List),A::Back)=>{
+      self.settings=Some(SettingsPage::Calculator);self.launcher_focus=Some(HISTORY_ENTRY);
+     },
+     (Some(P::Detail(slot)),A::Back)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::List));self.launcher_focus=Some(usize::from(slot));
+     },
+     (Some(P::Detail(slot)),A::Use) if self.calculator.use_record(slot)=>{
+      self.settings=Some(SettingsPage::Calculator);self.launcher_focus=Some(HISTORY_ENTRY);
+     },
+     (Some(P::List),A::Clear) if self.calculator.has_history()=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::ConfirmClear));self.launcher_focus=Some(0);
+     },
+     (Some(P::ConfirmClear),A::CancelClear)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::List));self.launcher_focus=Some(5);
+     },
+     (Some(P::ConfirmClear),A::ConfirmClear)=>{
+      self.calculator.clear_history();self.settings=Some(SettingsPage::CalculatorHistory(P::List));self.launcher_focus=Some(4);
+     },
+     _=>{},
+    }
    },
    LauncherAction::Help(action)=>match action{
     help::Action::Open(page)=>{
@@ -2040,7 +2089,9 @@ impl Manager{
      Some(SettingsPage::AboutSupport)=>b"DESKTOP HELP",
      Some(SettingsPage::Guide(page))=>help::heading(page),
      #[cfg(not(feature="slint-about"))]
-     Some(SettingsPage::Calculator)=>b"CALCULATOR",_=>b"SETTINGS",
+     Some(SettingsPage::Calculator)=>b"CALCULATOR",
+     #[cfg(not(feature="slint-about"))]
+     Some(SettingsPage::CalculatorHistory(page))=>desktop_calculator::history_heading(page),_=>b"SETTINGS",
     }},
     _=>b"APPLICATIONS",
    };
@@ -2303,6 +2354,8 @@ impl Manager{
      Some(SettingsPage::Guide(page))=>help::draw(&mut r,h,self,page,ink),
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::Calculator)=>self.calculator.draw(&mut r,h,ink),
+     #[cfg(not(feature="slint-about"))]
+     Some(SettingsPage::CalculatorHistory(page))=>self.calculator.draw_history(&mut r,h,ink,page),
      _=>{},
     }
    }
@@ -2342,8 +2395,22 @@ impl Manager{
       Setting(aids::UNDO_READING)=>b"NO UNDO",
       Setting(code) if code>=ACCESS_TOOLS=>b"NO PRESET TO UNDO",_=>label}
     }else{label};
+    #[cfg(not(feature="slint-about"))]
+    let history_label=if let LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Select(slot))=action{
+     self.calculator.history_label(slot)
+    }else{None};
+    #[cfg(not(feature="slint-about"))]
+    let label=history_label.as_ref().map_or(label,|(bytes,n)|&bytes[..*n]);
     let foreground_button=active||matches!(action,Setting(ACCESS_TOOLS));
     r.fill(left,h-bottom,width,rows,if foreground_button{button}else if !enabled{shell}else if aid(aids::SEPARATE_ROWS)&&slot%2==1{unfocused}else{title});
+    #[cfg(not(feature="slint-about"))]
+    if matches!(action,LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open)){
+     // The compact title-band history action is a visible button, not a label.
+     r.fill(left,h-bottom,width,1,line);
+     r.fill(left,h-bottom+rows-1,width,1,line);
+     r.fill(left,h-bottom+1,1,rows-2,line);
+     r.fill(left+width-1,h-bottom+1,1,rows-2,line);
+    }
     let label_ink=if foreground_button{white}else{ink};
     // Dedicated swatches, Studio samples, and command categories reserve their own glyph areas.
     let large=self.access_tools.large_labels()&&self.studio.is_none()&&indexed.is_none()&&!matches!(action,Theme(_)|LauncherAction::CommandRefine(_));
@@ -2388,7 +2455,7 @@ impl Manager{
      // Paired light and dark bands keep focus visible on both light and dark choices.
      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
      #[cfg(not(feature="slint-about"))]
-     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack))||self.settings==Some(SettingsPage::Calculator);
+     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)));
      #[cfg(feature="slint-about")]
      let lesson_row=false;
      if matches!(action,LauncherAction::CommandRefine(_))||lesson_row&&!self.access_tools.outline_focus(){
@@ -2413,7 +2480,7 @@ impl Manager{
    let hint:&[u8]=match mode{1=>b"J SESSION  TAB  ENTER",2=>b"TYPE TAB ENTER BACKSPACE",4=>b"TAB  ENTER  A TO CLOSE",_=>b"TAB ARROWS  ENTER SELECT"};
    let access_page=self.appearance_entry_theme.is_none()&&self.settings==Some(SettingsPage::Accessibility);
    #[cfg(not(feature="slint-about"))]
-   let tour_index=matches!(self.settings,Some(SettingsPage::Guide(help::Page::CourseIndex(_))|SettingsPage::Calculator));
+   let tour_index=matches!(self.settings,Some(SettingsPage::Guide(help::Page::CourseIndex(_))|SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)));
    #[cfg(feature="slint-about")]
    let tour_index=false;
    if self.session.is_some(){r.text(42,h-65,b"A CLOSE  BS BACK",ink);}

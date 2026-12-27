@@ -50,6 +50,7 @@ pub(super) fn settings(page: SettingsPage) -> Icon {
         SettingsPage::AboutSupport => Icon::Guide,
         SettingsPage::Guide(p) => guide(p),
         SettingsPage::Calculator => Icon::Tools,
+        SettingsPage::CalculatorHistory(_) => Icon::Guide,
     }
 }
 
@@ -176,7 +177,7 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
         A::Focus(1) => Icon::Files,
         A::Focus(_) => Icon::Terminal,
         A::Notes => Icon::Guide,
-        A::Calculator(_) => return None, // The narrow keypad reserves its complete label lane.
+        A::Calculator(_) | A::CalculatorHistory(_) => return None, // The narrow keypad reserves its complete label lane.
         A::Appearance => Icon::Appearance,
         A::Theme(_) => return None, // Preserve the three existing swatches.
         A::Back | A::SearchBack | A::SettingsBack => Icon::Back,

@@ -240,9 +240,23 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 36, height - 298, 252
     elif field == "organizer-memory":
         x, y, count = 42, height - 104, 320
+    elif field.startswith("calculator-history-"):
+        suffix = field.removeprefix("calculator-history-")
+        if suffix.startswith("row-"):
+            row = int(suffix[4:])
+            if not 0 <= row < 4:
+                raise AssertionError("invalid calculator history row")
+            x, offset, count = 42, 245 - 34 * row, 296
+        else:
+            x, offset, count = {"first": (174, 250, 132), "operator": (174, 226, 132),
+                                "second": (174, 202, 132), "result": (174, 178, 132),
+                                "status": (42, 143, 300), "empty": (42, 247, 300),
+                                "confirm": (42, 249, 300), "retained": (42, 226, 300),
+                                "entry": (288, 280, 48)}[suffix]
+        y = height - offset
     elif field.startswith("calculator-"):
         suffix = field.removeprefix("calculator-")
-        x, offset, count = {"title": (36, 281, 120), "hint": (200, 281, 108),
+        x, offset, count = {"title": (36, 281, 120), "hint": (162, 281, 108),
                             "first": (114, 254, 132), "operator": (260, 254, 84),
                             "value": (114, 236, 132), "status": (42, 218, 300)}[suffix]
         y = height - offset
@@ -3481,6 +3495,7 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     opened_calc = shot("calculator-open")
     verify_text_pixels(opened_calc, "calculator-title", "CALCULATOR")
     verify_text_pixels(opened_calc, "calculator-hint", "TAB ENTER")
+    verify_text_pixels(opened_calc, "calculator-history-entry", "HIST")
     verify_text_pixels(opened_calc, "calculator-first", "NONE")
     verify_text_pixels(opened_calc, "calculator-value", "0")
     for x, bottom in ((70, 124), (150, 124), (150, 186), (310, 186)):
@@ -3495,8 +3510,8 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(failed, "calculator-first", "128")
     verify_text_pixels(failed, "calculator-value", "0")
     verify_text_pixels(failed, "calculator-status", "DIVIDE BY ZERO")
-    # Focus moves from EQ to Back, 7, 8. Only Enter actually stages 8.
-    for _ in range(3):
+    # Focus moves from EQ to Back, Hist, 7, 8. Only Enter actually stages 8.
+    for _ in range(4):
         acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
     acknowledged_key(session, "ret", selected)
     click(center, (230, height - 62))
@@ -3509,6 +3524,46 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(cleared, "calculator-first", "NONE")
     verify_text_pixels(cleared, "calculator-value", "0")
     verify_text_pixels(cleared, "calculator-status", "ENTER A NUMBER")
+    click(center, (310, height - 274))  # History survives CLR within this session.
+    history = shot("calculator-history-list")
+    verify_text_pixels(history, "settings-title", "CALC HISTORY")
+    verify_text_pixels(history, "calculator-history-row-0", "1 RESULT 16")
+    acknowledged_key(session, "ret", selected)
+    detail = shot("calculator-history-detail")
+    verify_text_pixels(detail, "settings-title", "CALC HISTORY ITEM")
+    verify_text_pixels(detail, "calculator-history-first", "128")
+    verify_text_pixels(detail, "calculator-history-operator", "DIV")
+    verify_text_pixels(detail, "calculator-history-second", "8")
+    verify_text_pixels(detail, "calculator-history-result", "16")
+    verify_text_pixels(detail, "calculator-history-status", "USE RESULT TO START")
+    acknowledged_key(session, "ret", selected)  # Back is the safe initial focus.
+    verify_text_pixels(shot("calculator-history-review-canceled"), "calculator-history-row-0", "1 RESULT 16")
+    acknowledged_key(session, "ret", selected)
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", selected)
+    loaded = shot("calculator-history-result-loaded")
+    verify_text_pixels(loaded, "calculator-value", "16")
+    verify_text_pixels(loaded, "calculator-status", "RESULT LOADED")
+    click(center, (70, height - 186))  # A new number, not a completed result.
+    click(center, (310, height - 274))
+    click(center, (100, height - 237))
+    busy = shot("calculator-history-busy")
+    verify_text_pixels(busy, "calculator-history-status", "CLEAR CURRENT FIRST")
+    click(center, (260, height - 90))  # Disabled Use Result cannot replace 7.
+    verify_text_pixels(shot("calculator-history-busy-kept"), "calculator-history-status", "CLEAR CURRENT FIRST")
+    click(center, (100, height - 90))
+    click(center, (260, height - 90))
+    confirm = shot("calculator-history-clear-confirm")
+    verify_text_pixels(confirm, "calculator-history-confirm", "FORGET CALCULATIONS")
+    verify_text_pixels(confirm, "calculator-history-retained", "CURRENT VALUE KEPT")
+    acknowledged_key(session, "ret", selected)  # Cancel is focused.
+    verify_text_pixels(shot("calculator-history-clear-canceled"), "calculator-history-row-0", "1 RESULT 16")
+    acknowledged_key(session, "ret", selected)  # Reopen Clear List.
+    click(center, (260, height - 90))
+    verify_text_pixels(shot("calculator-history-cleared"), "calculator-history-empty", "NO CALCULATIONS")
+    click(center, (100, height - 90))
+    verify_text_pixels(shot("calculator-history-current-kept"), "calculator-value", "7")
+    click(center, (70, height - 62))  # Clear the now-restored current value.
     click(center, (310, height - 62))  # Back to Settings.
     verify_text_pixels(shot("calculator-back"), "settings-title", "SETTINGS")
     click(center, (60, height - 24))

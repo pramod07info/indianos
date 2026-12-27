@@ -7,12 +7,20 @@ use super::{LauncherAction,LauncherChoice,SceneRow,SettingsPage};
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum Key{Digit(u8),Op(Operator),Sign,Delete,Clear,Equal}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) enum HistoryPage{List,Detail(u8),ConfirmClear}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Clear,CancelClear,ConfirmClear}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+struct Record{a:i32,op:Operator,b:i32,result:i32}
+const HISTORY:usize=4;
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) struct Calculator {
  entry:i32,typed:bool,negative:bool,result:bool,invalid_entry:bool,
  first:Option<(i32,Operator)>,status:&'static [u8],
+ history:[Option<Record>;HISTORY],
 }
 impl Calculator{
- pub(super) const fn new()->Self{Self{entry:0,typed:false,negative:false,result:false,invalid_entry:false,first:None,status:b"ENTER A NUMBER"}}
+ pub(super) const fn new()->Self{Self{entry:0,typed:false,negative:false,result:false,invalid_entry:false,first:None,status:b"ENTER A NUMBER",history:[None;HISTORY]}}
  fn reset_entry(&mut self){self.entry=0;self.typed=false;self.negative=false;self.result=false;self.invalid_entry=false;}
  pub(super) fn apply(&mut self,key:Key){
   // Reject the whole pending entry after an unrepresentable digit or sign;
@@ -21,7 +29,7 @@ impl Calculator{
    self.status=ArithmeticError::Overflow.label();return;
   }
   match key{
-   Key::Clear=>*self=Self::new(),
+   Key::Clear=>{self.reset_entry();self.first=None;self.status=b"ENTER A NUMBER";},
    Key::Digit(d) if d<=9=>{
     if self.result{self.reset_entry();}
     let next=self.entry.checked_mul(10).and_then(|v|if self.negative{v.checked_sub(i32::from(d))}else{v.checked_add(i32::from(d))});
@@ -51,7 +59,11 @@ impl Calculator{
    Key::Equal=>{
     match (self.first,self.typed){
      (Some((a,op)),true)=>match calculate(a,op,self.entry){
-      Ok(n)=>{self.first=None;self.entry=n;self.typed=true;self.negative=n<0;self.result=true;self.status=b"RESULT";},
+      Ok(n)=>{
+       self.history.copy_within(..HISTORY-1,1);
+       self.history[0]=Some(Record{a,op,b:self.entry,result:n});
+       self.first=None;self.entry=n;self.typed=true;self.negative=n<0;self.result=true;self.status=b"RESULT";
+      },
       Err(error)=>self.status=error.label(),
      },
      (Some(_),false)=>self.status=b"ENTER SECOND NUMBER",
@@ -60,8 +72,60 @@ impl Calculator{
    },
   }
  }
+ pub(super) fn has_record(self,slot:u8)->bool{
+  self.history.get(usize::from(slot)).is_some_and(Option::is_some)
+ }
+ pub(super) fn has_history(self)->bool{self.history[0].is_some()}
+ pub(super) fn can_use(self,slot:u8)->bool{
+  self.has_record(slot)&&self.first.is_none()&&!self.invalid_entry&&
+   (self.result||(!self.typed&&!self.negative))
+ }
+ pub(super) fn use_record(&mut self,slot:u8)->bool{
+  if !self.can_use(slot){return false;}
+  let Some(record)=self.history[usize::from(slot)]else{return false;};
+  self.entry=record.result;self.typed=true;self.negative=record.result<0;
+  self.result=true;self.status=b"RESULT LOADED";true
+ }
+ pub(super) fn clear_history(&mut self){self.history=[None;HISTORY];}
+ pub(super) fn history_label(self,slot:u8)->Option<([u8;20],usize)>{
+  let record=self.history.get(usize::from(slot)).copied().flatten()?;
+  let mut out=[0;20];out[..9].copy_from_slice(b"1 RESULT ");out[0]+=slot;
+  let (number,n)=decimal(record.result);out[9..9+n].copy_from_slice(&number[..n]);
+  Some((out,9+n))
+ }
+ pub(super) fn history_enabled(self,page:HistoryPage,action:HistoryAction)->bool{
+  match (page,action){
+   (HistoryPage::List,HistoryAction::Select(slot))=>self.has_record(slot),
+   (HistoryPage::List,HistoryAction::Clear)|(HistoryPage::ConfirmClear,HistoryAction::ConfirmClear)=>self.has_history(),
+   (HistoryPage::Detail(slot),HistoryAction::Use)=>self.can_use(slot),
+   _=>true,
+  }
+ }
+ pub(super) fn draw_history(self,row:&mut SceneRow<'_>,h:i32,ink:u32,page:HistoryPage){
+  match page{
+   HistoryPage::List=>{
+    if !self.has_history(){row.text(42,h-247,b"NO CALCULATIONS",ink);}
+    row.text(42,h-67,b"SESSION ONLY",ink);
+   },
+   HistoryPage::Detail(slot)=>{
+    if let Some(record)=self.history.get(usize::from(slot)).copied().flatten(){
+     for (y,label,value) in [(250,b"FIRST".as_slice(),record.a),(202,b"SECOND",record.b),(178,b"RESULT",record.result)]{
+      let (number,n)=decimal(value);row.text(42,h-y,label,ink);row.text(174,h-y,&number[..n],ink);
+     }
+     row.text(42,h-226,b"OPERATOR",ink);row.text(174,h-226,record.op.label(),ink);
+     row.text(42,h-143,if self.can_use(slot){b"USE RESULT TO START"}else{b"CLEAR CURRENT FIRST"},ink);
+    }else{row.text(42,h-250,b"NO SUCH CALCULATION",ink);}
+    row.text(42,h-67,b"REVIEW ONLY",ink);
+   },
+   HistoryPage::ConfirmClear=>{
+    row.text(42,h-249,b"FORGET CALCULATIONS",ink);
+    row.text(42,h-226,b"CURRENT VALUE KEPT",ink);
+    row.text(42,h-67,b"CONFIRM OR CANCEL",ink);
+   },
+  }
+ }
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
-  row.text(200,h-281,b"TAB ENTER",ink);
+  row.text(162,h-281,b"TAB ENTER",ink);
   row.text(42,h-254,b"FIRST",ink);
   if let Some((a,op))=self.first{
    let (number,n)=decimal(a);row.text(114,h-254,&number[..n],ink);
@@ -79,14 +143,41 @@ impl Calculator{
 const fn key(x:i32,bottom:i32,action:Key,label:&'static [u8])->LauncherChoice{
  ((x,bottom,76,28),LauncherAction::Calculator(action),label,b"")
 }
-pub(super) const CHOICES:[LauncherChoice;20]=[
+pub(super) const CHOICES:[LauncherChoice;21]=[
  key(32,200,Key::Digit(7),b"7"),key(112,200,Key::Digit(8),b"8"),key(192,200,Key::Digit(9),b"9"),key(272,200,Key::Op(Operator::Div),b"DIV"),
  key(32,169,Key::Digit(4),b"4"),key(112,169,Key::Digit(5),b"5"),key(192,169,Key::Digit(6),b"6"),key(272,169,Key::Op(Operator::Mul),b"MUL"),
  key(32,138,Key::Digit(1),b"1"),key(112,138,Key::Digit(2),b"2"),key(192,138,Key::Digit(3),b"3"),key(272,138,Key::Op(Operator::Sub),b"SUB"),
  key(32,107,Key::Digit(0),b"0"),key(112,107,Key::Sign,b"SIGN"),key(192,107,Key::Delete,b"DEL"),key(272,107,Key::Op(Operator::Add),b"ADD"),
  key(32,76,Key::Clear,b"CLR"),key(112,76,Key::Op(Operator::Rem),b"REM"),key(192,76,Key::Equal,b"EQ"),
  ((272,76,76,28),LauncherAction::Settings(SettingsPage::Home),b"BACK",b""),
+ ((278,289,70,30),LauncherAction::CalculatorHistory(HistoryAction::Open),b"HIST",b""),
 ];
+pub(super) const HISTORY_ENTRY:usize=20;
+const fn history_choice(x:i32,bottom:i32,width:i32,action:HistoryAction,label:&'static [u8])->LauncherChoice{
+ ((x,bottom,width,28),LauncherAction::CalculatorHistory(action),label,b"")
+}
+const HISTORY_LIST:[LauncherChoice;6]=[
+ history_choice(32,250,316,HistoryAction::Select(0),b""),
+ history_choice(32,216,316,HistoryAction::Select(1),b""),
+ history_choice(32,182,316,HistoryAction::Select(2),b""),
+ history_choice(32,148,316,HistoryAction::Select(3),b""),
+ history_choice(32,104,153,HistoryAction::Back,b"BACK"),
+ history_choice(195,104,153,HistoryAction::Clear,b"CLEAR LIST"),
+];
+const HISTORY_DETAIL:[LauncherChoice;2]=[
+ history_choice(32,104,153,HistoryAction::Back,b"BACK"),
+ history_choice(195,104,153,HistoryAction::Use,b"USE RESULT"),
+];
+const HISTORY_CLEAR:[LauncherChoice;2]=[
+ history_choice(32,104,153,HistoryAction::CancelClear,b"CANCEL"),
+ history_choice(195,104,153,HistoryAction::ConfirmClear,b"CLEAR LIST"),
+];
+pub(super) fn history_choices(page:HistoryPage)->&'static [LauncherChoice]{
+ match page{HistoryPage::List=>&HISTORY_LIST,HistoryPage::Detail(_)=>&HISTORY_DETAIL,HistoryPage::ConfirmClear=>&HISTORY_CLEAR}
+}
+pub(super) fn history_heading(page:HistoryPage)->&'static [u8]{
+ match page{HistoryPage::List=>b"CALC HISTORY",HistoryPage::Detail(_)=>b"CALC HISTORY ITEM",HistoryPage::ConfirmClear=>b"CLEAR CALC HISTORY"}
+}
 
 #[cfg(test)]
 mod tests{
@@ -106,6 +197,25 @@ mod tests{
   c.apply(Key::Op(Operator::Mul));digits(&mut c,b"8");c.apply(Key::Op(Operator::Sub));
   assert_eq!(c.status,b"PRESS EQUAL FIRST");assert_eq!(c.first,Some((7,Operator::Mul)));
   c.apply(Key::Equal);assert_eq!(c.entry,56);
+ }
+ #[test]fn history_is_bounded_and_only_records_explicit_successful_results(){
+  let mut c=Calculator::new();
+  for n in 1..=5{
+   c.apply(Key::Clear);c.apply(Key::Digit(n));c.apply(Key::Op(Operator::Add));
+   c.apply(Key::Digit(1));c.apply(Key::Equal);
+  }
+  assert_eq!(c.history.map(|r|r.unwrap().result),[6,5,4,3]);
+  let prior=c.history;
+  c.apply(Key::Clear);assert_eq!(c.history,prior);assert!(!c.typed);
+  c.apply(Key::Digit(3));c.apply(Key::Op(Operator::Div));c.apply(Key::Digit(0));c.apply(Key::Equal);
+  assert_eq!(c.history,prior);assert_eq!(c.status,b"DIVIDE BY ZERO");
+  let pending=c;assert!(!c.use_record(1));assert_eq!(c,pending);
+  c.apply(Key::Clear);assert!(c.use_record(1));assert_eq!(c.entry,5);
+  assert_eq!(c.status,b"RESULT LOADED");assert_eq!(c.history,prior);
+  c.apply(Key::Op(Operator::Mul));c.apply(Key::Digit(2));c.apply(Key::Equal);
+  assert_eq!(c.history.map(|r|r.unwrap().result),[10,6,5,4]);
+  let value=c.entry;let status=c.status;c.clear_history();
+  assert_eq!(c.entry,value);assert_eq!(c.status,status);assert!(!c.has_history());assert!(!c.use_record(0));
  }
  #[test]fn sign_bounds_backspace_and_clear_never_wrap(){
   let mut c=Calculator::new();
@@ -162,7 +272,7 @@ mod routing_tests{
    for (x,y) in [(70,124),(150,124),(150,186),(310,186),(70,93),(230,62)]{click(&mut m,x,h-y);}
    assert_eq!(m.calculator.first,Some((128,Operator::Div)));
    assert_eq!(m.calculator.status,b"DIVIDE BY ZERO");
-   for _ in 0..3{m.control(b"K\t").unwrap();}
+   for _ in 0..4{m.control(b"K\t").unwrap();}
    assert_eq!(m.launcher_focus,Some(1));
    m.control(b"K\n").unwrap();
    click(&mut m,230,h-62);
@@ -176,6 +286,70 @@ mod routing_tests{
    click(&mut m,70,h-124);
    m.quarantine_pointer();assert_eq!(m.calculator,Calculator::new());
    m.control(b"Ka").unwrap();assert_eq!(m.frame.windows,original);
+  }
+ }
+ #[test]fn history_review_and_confirmation_preserve_current_work_and_existing_focus(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);let original=m.frame.windows;route(&mut m);
+   for (x,y) in [(70,124),(150,124),(150,186),(310,186),(150,186),(230,62)]{click(&mut m,x,h-y);}
+   assert_eq!(m.calculator.entry,16);assert!(m.calculator.has_record(0));
+   click(&mut m,70,h-62); // Clear calculation, preserve history.
+   click(&mut m,310,h-274);assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::List)));
+   let before=m.calculator;
+   m.control(b"K\n").unwrap(); // Current first record, preview only.
+   assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::Detail(0))));
+   assert_eq!(m.calculator,before);assert_eq!(m.launcher_focus,Some(0));
+   m.control(b"K\n").unwrap(); // Back, not Use.
+   assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::List)));
+   assert_eq!(m.calculator,before);assert_eq!(m.launcher_focus,Some(0));
+   m.control(b"K\n").unwrap();m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+   assert!(m.settings==Some(SettingsPage::Calculator));assert_eq!(m.calculator.entry,16);
+   assert_eq!(m.calculator.status,b"RESULT LOADED");
+   click(&mut m,70,h-186); // Start a new pending value, do not silently replace it.
+   assert_eq!(m.calculator.entry,7);
+   click(&mut m,310,h-274);click(&mut m,100,h-237);
+   assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::Detail(0))));
+   assert!(!m.calculator.can_use(0));
+   let pending=m.calculator;
+   click(&mut m,260,h-90);assert_eq!(m.calculator,pending);
+   click(&mut m,100,h-90); // Back to list
+   click(&mut m,260,h-90);assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::ConfirmClear)));
+   m.control(b"K\n").unwrap(); // Cancel is selected by default.
+   assert_eq!(m.calculator,pending);assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::List)));
+   assert_eq!(m.launcher_focus,Some(5));m.control(b"K\n").unwrap();
+   click(&mut m,260,h-90); // Explicit confirmation.
+   assert!(!m.calculator.has_history());assert_eq!(m.calculator.entry,7);assert_eq!(m.calculator.first,pending.first);
+   click(&mut m,100,h-237); // Empty row has no action.
+   assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::List)));
+   click(&mut m,100,h-90);assert!(m.settings==Some(SettingsPage::Calculator));assert_eq!(m.calculator.entry,7);
+   assert_eq!(m.frame.windows,original);assert_eq!(m.front(),1);assert!(!m.open_notes);
+   // A quarantined explicit history view cannot retain stale records or consent.
+   click(&mut m,310,h-274);m.quarantine_pointer();
+   assert!(m.settings==Some(SettingsPage::Calculator));assert_eq!(m.calculator,Calculator::new());
+  }
+ }
+ #[test]fn history_exact_record_and_detail_glyphs_fit_native_viewports(){
+  for (w,h,mask,contrast) in [(640,480,[0xff0000,0xff00,0xff],false),(1280,800,[0xff,0xff00,0xff0000],true)]{
+   let mut m=fixture(w,h);route(&mut m);
+   m.access=if contrast{HIGH_CONTRAST|STRONG_FOCUS}else{0};
+   for (x,y) in [(70,124),(150,124),(150,186),(310,186),(150,186),(230,62)]{click(&mut m,x,h-y);}
+   click(&mut m,310,h-274);pointer(&mut m,w-8,h/2,false);
+   let ink=if contrast{0xffffff}else{(mask[0]/255)*38|(mask[1]/255)*53|(mask[2]/255)*80};
+   let verify=|m:&Manager,x:usize,y:u16,count:usize,label:&[u8]|{
+    for dy in 0..14{
+     let mut pixels=vec![0;usize::from(w)];
+     m.render_row(y+dy as u16,&mut pixels,mask,|_,_,_|Some(())).unwrap();
+     for dx in 0..count{
+      let i=dx/12;let bit=dx%12;
+      let expected=i<label.len()&&bit<10&&font::glyph(label[i])[dy/2]&(1<<(4-bit/2))!=0;
+      assert_eq!(pixels[x+dx]==ink,expected,"{w} {x} {dy} {dx}");
+     }
+    }
+   };
+   verify(&m,42,h-245,296,b"1 RESULT 16");
+   m.control(b"K\n").unwrap();
+   for (y,label) in [(250,b"128".as_slice()),(226,b"DIV"),(202,b"8"),(178,b"16")]{verify(&m,174,h-y,132,label);}
+   verify(&m,42,h-143,300,b"USE RESULT TO START");
   }
  }
  #[test]fn calculator_exact_readouts_and_key_lane_fit_both_masks_and_contrast(){
@@ -199,7 +373,7 @@ mod routing_tests{
     }
    }
    for &((x,y,width,rows),_,label,_) in &CHOICES{
-    assert!(x>=32&&x+width<=348&&y<=200&&y-rows>=42&&label.len()*12<=(width-20) as usize);
+    assert!(x>=32&&x+width<=348&&y<=289&&y-rows>=42&&label.len()*12<=(width-20) as usize);
    }
   }
  }
