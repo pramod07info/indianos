@@ -133,6 +133,7 @@ GLYPHS = {
     "6": (6,8,16,30,17,17,14), "7": (31,1,2,4,8,8,8),
     "8": (14,17,17,14,17,17,14), "9": (14,17,17,15,1,2,12),
     " ": (0,0,0,0,0,0,0), ":": (0,4,4,0,4,4,0),
+    "?": (14,17,1,2,4,0,4),
     ">": (16,8,4,2,4,8,16), "/": (1,1,2,4,8,16,16), "-": (0,0,0,31,0,0,0),
 }
 
@@ -216,6 +217,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 198, height - 281, 144
     elif field == "palette-count":
         x, y, count = 42, height - 62, 180
+    elif field == "palette-recent-detail":
+        x, y, count = 42, height - 249, 300
     elif field == "status-tray-title":
         x, y, count = width - 418, 73, 300
     elif field == "status-tray-detail":
@@ -269,7 +272,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "settings-title",
             "organizer-title", "organizer-memory", "switcher-title", "layout-guide-mode",
-            "palette-count", "status-tray-title", "status-tray-detail", "organizer-review-live",
+            "palette-count", "palette-recent-detail", "status-tray-title", "status-tray-detail", "organizer-review-live",
             "dock-pins-title", "dock-pins-redo", "recipe-slot-a", "recipe-slot-b",
             "organizer-review-saved", "organizer-review-apply"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
@@ -3125,6 +3128,51 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             click(center, (150, height - 94))
             verify_text_pixels(shot("window-arrangement-back"), "settings-title", "DISPLAY TOOLS")
         acknowledged_key(session, "a", "R031.1 application launcher CLOSED" if field == "appearance-title" else "desktop Settings closed")
+
+    # Recent routes are only recorded after actual opens; preview and cancel
+    # do not reorder the list. Search state survives the round trip.
+    session.drain_serial(0.1)
+    search()
+    click(center, (260, height - 240))
+    for char in "help":
+        acknowledged_key(session, char, query_ack)
+    click(center, (190, height - 80))
+    recent = shot("recent-routes")
+    verify_text_pixels(recent, "settings-title", "RECENT COMMANDS", (0, -35))
+    verify_text_pixels(recent, "search-files", "WINDOW OVERLAP", (0, -85))
+    verify_text_pixels(recent, "search-files", "DISPLAY TOOLS", (0, -53))
+    click(center, (100, height - 178))
+    preview = shot("recent-preview")
+    verify_text_pixels(preview, "settings-title", "COMMAND REVIEW", (0, -35))
+    verify_text_pixels(preview, "search-query", "DISPLAY TOOLS", (0, -81))
+    acknowledged_key(session, "ret", selected)
+    verify_text_pixels(shot("recent-preview-inert"), "settings-title", "COMMAND REVIEW", (0, -35))
+    click(center, (100, height - 80))
+    verify_text_pixels(shot("recent-preview-cancel"), "search-files", "WINDOW OVERLAP", (0, -85))
+    click(center, (100, height - 80))
+    returned = shot("recent-query-return")
+    verify_text_pixels(returned, "search-query", "HELP", (0, -81))
+    verify_text_pixels(returned, "search-files", "SHORTCUTS", (0, -85))
+    click(center, (190, height - 80))
+    click(center, (100, height - 178))
+    click(center, (260, height - 80))
+    verify_text_pixels(shot("recent-opened"), "settings-title", "DISPLAY TOOLS")
+    acknowledged_key(session, "a", "desktop Settings closed")
+    session.drain_serial(0.1)
+    search()
+    click(center, (260, height - 240))
+    click(center, (190, height - 80))
+    verify_text_pixels(shot("recent-promoted"), "search-files", "DISPLAY TOOLS", (0, -85))
+    click(center, (260, height - 80))
+    verify_text_pixels(shot("recent-clear-confirm"), "settings-title", "CLEAR RECENT?", (0, -35))
+    click(center, (100, height - 80))
+    verify_text_pixels(shot("recent-clear-cancel"), "search-files", "DISPLAY TOOLS", (0, -85))
+    click(center, (260, height - 80))
+    click(center, (260, height - 80))
+    empty = shot("recent-cleared")
+    verify_text_pixels(empty, "palette-recent-detail", "NO RECENT COMMANDS")
+    verify_text_pixels(empty, "desktop-active-app", "FILES ACTIVE")
+    click(center, (60, height - 24))
 
 
 def exercise_precision_layout(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:

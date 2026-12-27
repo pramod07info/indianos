@@ -1,4 +1,5 @@
 """Negative controls for actual normal desktop QEMU evidence, not a guest mock."""
+import ast
 import json
 from pathlib import Path
 import struct
@@ -17,7 +18,68 @@ finally:
     sys.path.pop(0)
 
 
+def literal_pixel_expectation_errors(source):
+    """Fail fast on impossible static pixel checks before the real QEMU journey.
+
+    The full physical-input scenario remains authoritative. Computed labels,
+    field names and offsets still require runtime verification.
+    """
+    size = (1280, 800)
+    frame = (*size, bytes(size[0] * size[1] * 3))
+    for node in ast.walk(ast.parse(source)):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id == "verify_text_pixels" and len(node.args) >= 3):
+            continue
+        field, expected = node.args[1:3]
+        if not (isinstance(expected, ast.Constant) and isinstance(expected.value, str)):
+            continue
+        label = expected.value
+        prefix = f"line {node.lineno}: {label!r}"
+        if not label or not label.isascii() or any(c not in harness.GLYPHS for c in label.upper()):
+            yield f"{prefix}: unsupported glyph expectation"
+            continue
+        if not (isinstance(field, ast.Constant) and isinstance(field.value, str)):
+            continue
+        try:
+            x, y, count = harness.text_field_bounds(frame, field.value)
+        except AssertionError as exc:
+            yield f"{prefix}: {exc}"
+            continue
+        if len(label) * 12 > count:
+            yield f"{prefix}: label exceeds {field.value} width"
+        offset = node.args[3] if len(node.args) > 3 else None
+        if offset is not None:
+            try:
+                dx, dy = ast.literal_eval(offset)
+            except (TypeError, ValueError):
+                continue
+            if not isinstance(dx, int) or not isinstance(dy, int):
+                yield f"{prefix}: invalid constant offset"
+                continue
+            x, y = x + dx, y + dy
+        if x < 0 or y < 0 or x + count > size[0] or y + 14 > size[1]:
+            yield f"{prefix}: translated field outside framebuffer"
+
+
 class NormalDesktopControls(unittest.TestCase):
+    def test_static_desktop_pixel_expectations_fit_oracle(self):
+        source = (ROOT / "tools" / "test_normal_desktop_qemu.py").read_text()
+        self.assertEqual(list(literal_pixel_expectation_errors(source)), [])
+
+    def test_static_preflight_rejects_missing_glyph_and_truncated_field(self):
+        checks = [
+            'verify_text_pixels(frame, "settings-title", "CLEAR RECENT?")',
+            'verify_text_pixels(frame, "palette-recent-detail", "NO RECENT COMMANDS")',
+            'verify_text_pixels(frame, "settings-title", "INVALID@")',
+            'verify_text_pixels(frame, "search-query", "NO RECENT COMMANDS")',
+            'verify_text_pixels(frame, "settings-title", "OK", (2000, 0))',
+            'verify_text_pixels(frame, "absent", "OK")',
+        ]
+        errors = list(literal_pixel_expectation_errors("\n".join(checks)))
+        self.assertEqual(len(errors), 4, errors)
+        for marker in ("unsupported glyph", "exceeds", "outside framebuffer", "unknown graphical"):
+            self.assertTrue(any(marker in e for e in errors), errors)
+
     def test_crystal_dark_chrome_cannot_accept_stale_light_or_wrong_dock(self):
         width, height = 20, 60
         pixels = bytearray(width * height * 3)
@@ -791,6 +853,7 @@ class NormalDesktopControls(unittest.TestCase):
         # Independent pinned A glyph, sufficient for the oracle controls.
         rows_by_char = {
             "A": (14, 17, 17, 31, 17, 17, 17),
+            "?": (14, 17, 1, 2, 4, 0, 4),
             "S": (15, 16, 16, 14, 1, 1, 30),
             "V": (17, 17, 17, 17, 17, 10, 4),
             "E": (31, 16, 16, 30, 16, 16, 31),
@@ -828,6 +891,19 @@ class NormalDesktopControls(unittest.TestCase):
                               (moved, (40, 21)), (moved, (2000, 0))):
             with self.subTest(offset=offset), self.assertRaises(AssertionError):
                 harness.verify_text_pixels(image, "files-note", "A", offset)
+
+    def test_confirmation_question_mark_requires_exact_pixels(self):
+        image = self.graphical_field("A?")
+        harness.verify_text_pixels(image, "terminal", "A?")
+        for wrong in ("A", "AA", "A!"):
+            with self.subTest(wrong=wrong), self.assertRaises(AssertionError):
+                harness.verify_text_pixels(image, "terminal", wrong)
+        x, y, _ = harness.text_field_bounds(image, "terminal")
+        corrupt = bytearray(image[2])
+        at = (y * image[0] + x + 14) * 3
+        corrupt[at:at + 3] = bytes((31, 50, 73))
+        with self.assertRaises(AssertionError):
+            harness.verify_text_pixels((image[0], image[1], bytes(corrupt)), "terminal", "A?")
 
     def test_graphical_readback_requires_exact_glyphs_and_cleared_trailing_cells(self):
         image = self.graphical_field()

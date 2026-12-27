@@ -123,6 +123,12 @@ impl Palette{
   if self.review{self.preview=Some(command);None}else{Some(command)}
  }
  #[cfg(not(feature="slint-about"))]
+ pub(crate) fn preview_recent(&mut self, command:Command) {
+  // The shell supplies a committed route from the same static index.
+  // Recent actions always require the existing separate Open confirmation.
+  if self.preview.is_none()&&INDEX.contains(&command){self.preview=Some(command);}
+ }
+ #[cfg(not(feature="slint-about"))]
  pub(crate) fn cancel_preview(&mut self){self.preview=None;}
  pub(crate) fn query(&self)->&[u8]{&self.bytes[..self.len]}
  pub(crate) fn count(&self)->usize{self.count}
