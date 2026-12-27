@@ -217,6 +217,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 198, height - 281, 144
     elif field == "palette-count":
         x, y, count = 42, height - 62, 180
+    elif field == "palette-recent-detail":
+        x, y, count = 42, height - 249, 300
     elif field == "status-tray-title":
         x, y, count = width - 418, 73, 300
     elif field == "status-tray-detail":
@@ -270,7 +272,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "settings-title",
             "organizer-title", "organizer-memory", "switcher-title", "layout-guide-mode",
-            "palette-count", "status-tray-title", "status-tray-detail", "organizer-review-live",
+            "palette-count", "palette-recent-detail", "status-tray-title", "status-tray-detail", "organizer-review-live",
             "dock-pins-title", "dock-pins-redo", "recipe-slot-a", "recipe-slot-b",
             "organizer-review-saved", "organizer-review-apply"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
@@ -3168,7 +3170,7 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     click(center, (260, height - 80))
     click(center, (260, height - 80))
     empty = shot("recent-cleared")
-    verify_text_pixels(empty, "search-query", "NO RECENT COMMANDS", (0, -81))
+    verify_text_pixels(empty, "palette-recent-detail", "NO RECENT COMMANDS")
     verify_text_pixels(empty, "desktop-active-app", "FILES ACTIVE")
     click(center, (60, height - 24))
 
