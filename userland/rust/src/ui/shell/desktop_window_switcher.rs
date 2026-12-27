@@ -96,18 +96,49 @@ impl Switcher {
                 row.fill(left + 14, y, 2, i32::from(ROW_HEIGHT), accent);
             }
             let fg = if focus { white } else { ink };
-            row.text(left + 23, y + 10, name, fg);
+            row.text(left + 23, y + if cfg!(feature="slint-about") { 10 } else { 2 }, name, fg);
             let status: &[u8] = if windows[i].minimized { b"MINIMIZED" }
                 else if i as u8 + 1 == front { b"ACTIVE" } else { b"OPEN" };
-            row.text(left + 280, y + 10, status, fg);
+            row.text(left + 280, y + if cfg!(feature="slint-about") { 10 } else { 2 }, status, fg);
+            #[cfg(not(feature="slint-about"))]
+            {
+                let (bounds, n) = geometry_label(windows[i]);
+                row.text(left + 23, y + 18, &bounds[..n], fg);
+            }
         }
+        #[cfg(feature="slint-about")]
         row.text(left + 18, top + 144, b"TAB MOVE  ENTER SWITCH  A CANCEL", ink);
+        #[cfg(not(feature="slint-about"))]
+        {
+            let hint: &[u8] = if windows[self.selected].minimized {
+                b"TAB MOVE  ENTER RESTORE  A CANCEL"
+            } else if self.selected + 1 == usize::from(front) {
+                b"TAB MOVE  ENTER RETURN  A CANCEL"
+            } else {
+                b"TAB MOVE  ENTER SWITCH  A CANCEL"
+            };
+            row.text(left + 18, top + 144, hint, ink);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn geometry_formats_exact_outer_bounds_and_max_unsigned_values() {
+        for (window, expected) in [
+            (WindowFrame{x:45,y:75,width:338,height:294,minimized:false},
+                b"X 45 Y 75 W 338 H 294".as_slice()),
+            (WindowFrame{x:u16::MAX,y:u16::MAX,width:u16::MAX,height:u16::MAX,minimized:true},
+                b"X 65535 Y 65535 W 65535 H 65535".as_slice()),
+        ] {
+            let (label, n) = geometry_label(window);
+            assert_eq!(&label[..n], expected);
+            assert!(23 + n * 12 <= usize::from(WIDTH) - 12);
+        }
+    }
     #[test]
     fn both_sizes_place_a_bounded_dialog() {
         for (width, height) in [(640,480),(800,600),(1280,800),(1600,1600)] {
@@ -140,4 +171,22 @@ mod tests {
         assert_eq!(s.pointer((800,600),p,true,false,false),Decision::Stay);
         assert_eq!(s.key(b'\n'),Decision::Activate(2));
     }
+}
+
+// The two live cards show actual compositor-owned outer frame bounds. A
+// minimized card retains its previous origin and size for the explicit restore.
+// Reuse the shell's bounded decimal formatter; no client reads or new state.
+#[cfg(not(feature="slint-about"))]
+fn geometry_label(window: WindowFrame) -> ([u8; 31], usize) {
+    use super::bare_decimal;
+    let mut label = [b' '; 31];
+    let mut n = 0;
+    for (axis, value) in [(b'X', window.x), (b'Y', window.y),
+                          (b'W', window.width), (b'H', window.height)] {
+        if n != 0 { n += 1; }
+        label[n] = axis;
+        n += 2;
+        n += bare_decimal(value, &mut label[n..]);
+    }
+    (label, n)
 }

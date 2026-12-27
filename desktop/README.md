@@ -96,6 +96,15 @@ dismisses it without clicking through to another window. Dragging out of a card
 or losing input cancels any unconfirmed choice. A Files viewer or Terminal
 editor that already owns the keyboard keeps its normal Tab behavior.
 
+The native cards also display the actual outer window origin (X/Y) and
+size (W/H) in pixels, including the retained geometry of a minimized window.
+They are live compositor readouts: a move or tile changes the displayed
+coordinates, not the window size. As selection changes the footer tells
+you whether Enter will Switch, Restore, or Return to the already active
+window. Inspecting either card does not activate or move it; Cancel leaves
+both windows and their content untouched. This applies only to the native
+desktop; the size-bounded opt-in Slint pilot keeps its original switcher.
+
 ## Desktop workspace
 
 The top bar shows the actual framebuffer resolution and focused app. The

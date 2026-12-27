@@ -971,6 +971,62 @@ fn switcher_navigation_is_not_focus_until_confirm_and_cancel_preserves_positions
 }
 
 #[test]
+fn native_switcher_shows_live_card_bounds_and_exact_selected_activation_effect(){
+ for (width,height) in [(640u16,480u16),(1280,800)] {
+  for contrast in [false,true] {
+   let mut frame=initial();
+   for (at,value) in [(8,width),(10,height),(32,290),(34,170),(48,width-30),(50,100)] {
+    frame[at..at+2].copy_from_slice(&value.to_le_bytes());
+   }
+   let mut m=Manager::new(&frame).unwrap();
+   if contrast {
+    for key in [b"Ka".as_slice(),b"Kg",b"K\t",b"K\n",b"K\t",b"K\t",b"K\t",b"K\n",b"Ka"] {
+     m.control(key).unwrap();
+    }
+   }
+   let left=usize::from((width-432)/2);
+   let top=(height-176)/2;
+   let ink=if contrast{0xffffff}else{0x263550};
+   let verify=|m:&Manager,x:usize,y:u16,text:&[u8],fg:u32,count:usize| {
+    let mut row=vec![0;usize::from(width)];
+    for dy in 0..14u16 {
+     m.render_row(y+dy,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     for dx in 0..count {
+      let ch=dx/12;let inside=dx%12;
+      let on=ch<text.len()&&inside<10&&about_font::glyph(text[ch])[usize::from(dy/2)]&(1<<(4-inside/2))!=0;
+      assert_eq!(row[x+dx]==fg,on,"wrong switcher pixels: {width}x{height}, {text:?}, {dx}/{dy}");
+     }
+    }
+   };
+   // Reuse the normal position change before opening; details must report the new live frame.
+   m.control(b"Kh").unwrap();
+   let before=m.wire();
+   m.control(b"WO").unwrap();
+   verify(&m,left+23,top+66,b"X 65 Y 75 W 320 H 240",ink,372);
+   verify(&m,left+23,top+108,b"X 290 Y 170 W 320 H 240",0xffffff,372);
+   verify(&m,left+18,top+144,b"TAB MOVE  ENTER SWITCH  A CANCEL",ink,396);
+   m.control(b"W1").unwrap();
+   verify(&m,left+23,top+66,b"X 65 Y 75 W 320 H 240",0xffffff,372);
+   verify(&m,left+18,top+144,b"TAB MOVE  ENTER RETURN  A CANCEL",ink,396);
+   assert_eq!(&m.wire()[16..48],&before[16..48]);
+   assert_eq!(m.front(),1);
+   m.control(b"Wa").unwrap();
+   assert_eq!(m.wire(),before);
+   m.control(b"Km").unwrap();
+   m.control(b"WO").unwrap();
+   verify(&m,left+280,top+92,b"MINIMIZED",0xffffff,108);
+   verify(&m,left+23,top+108,b"X 290 Y 170 W 320 H 240",0xffffff,372);
+   verify(&m,left+18,top+144,b"TAB MOVE  ENTER RESTORE  A CANCEL",ink,396);
+   assert_eq!(m.front(),1);
+   assert_eq!(m.wire()[40],2);
+   m.control(b"W\n").unwrap();
+   assert_eq!(m.front(),2);
+   assert_eq!(m.wire()[40],1);
+  }
+ }
+}
+
+#[test]
 fn switcher_confirm_restores_existing_minimized_terminal_and_has_no_stale_replay(){
  let mut m=Manager::new(&initial()).unwrap();
  m.control(b"K2").unwrap();

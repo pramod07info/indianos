@@ -167,6 +167,13 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y = (width - count) // 2, 18
     elif field == "switcher-title":
         x, y, count = (width - 432) // 2 + 18, (height - 176) // 2 + 13, 192
+    elif field == "switcher-footer":
+        x, y, count = (width - 432) // 2 + 18, (height - 176) // 2 + 144, 396
+    elif field in ("switcher-files-geometry-selected", "switcher-files-geometry-open",
+                   "switcher-terminal-geometry-selected", "switcher-terminal-geometry-open"):
+        row = 1 if "terminal" in field else 0
+        x = (width - 432) // 2 + 23
+        y, count = (height - 176) // 2 + 66 + row * 42, 372
     elif field == "desktop-active-app":
         x, y, count = width - 205, 18, 192
     elif field == "dock-apps":
@@ -265,13 +272,15 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     white_ink = field in ("terminal", "dock-apps", "dock-terminal", "appearance-light", "appearance-dark",
                           "appearance-pearl", "appearance-aurora", "appearance-prism", "appearance-workgrid",
                           "settings-accessibility-contrast-title", "settings-about-contrast-title",
-                          "settings-shortcuts-contrast-hint")
+                          "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
+                          "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
     if field.startswith(("help-", "palette-refine-")) or field in (
             "launcher-title", "launcher-notes", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "settings-title",
-            "organizer-title", "organizer-memory", "switcher-title", "layout-guide-mode",
+            "organizer-title", "organizer-memory", "switcher-title", "switcher-footer",
+            "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "status-tray-title", "status-tray-detail", "organizer-review-live",
             "dock-pins-title", "dock-pins-redo", "recipe-slot-a", "recipe-slot-b",
             "organizer-review-saved", "organizer-review-apply"):
@@ -4211,6 +4220,20 @@ def exercise_launcher_backdrop(session: QemuSession, folder: Path, size: tuple[i
     move_pointer(session, displaced, center)
 
 
+def verify_switcher_geometry(frame: tuple[int, int, bytes], selected: int,
+                             files_origin: tuple[int, int] = (45, 75)) -> None:
+    """Require both live outer frames, not a static app label or selection color."""
+    width, height = frame[:2]
+    ww = min(max(width * 49 // 100, 338), 786, width - 80)
+    wh = min(max(height * 50 // 100, 294), 822, height - 110)
+    terminal_origin = (width - ww - 36, height - wh - 65)
+    for index, (app, (x, y)) in enumerate(
+            (("files", files_origin), ("terminal", terminal_origin))):
+        state = "selected" if selected == index else "open"
+        verify_text_pixels(frame, f"switcher-{app}-geometry-{state}",
+                           f"X {x} Y {y} W {ww} H {wh}")
+
+
 def exercise_window_switcher(session: QemuSession, folder: Path) -> None:
     opened = "desktop Window Switcher opened"
     selection = "desktop Window Switcher selection changed"
@@ -4231,7 +4254,7 @@ def exercise_window_switcher(session: QemuSession, folder: Path) -> None:
 
     def check_minimized_card(frame: tuple[int, int, bytes]) -> None:
         w, h, pixels = frame
-        x, y = (w - 432) // 2 + 280, (h - 176) // 2 + 100
+        x, y = (w - 432) // 2 + 280, (h - 176) // 2 + 92
         for row in range(14):
             for col in range(9 * 12):
                 ch, dx = divmod(col, 12)
@@ -4244,10 +4267,14 @@ def exercise_window_switcher(session: QemuSession, folder: Path) -> None:
     acknowledged_key(session, "tab", opened)
     active = shot("open")
     selected(active, 1)
+    verify_switcher_geometry(active, 1)
+    verify_text_pixels(active, "switcher-footer", "TAB MOVE  ENTER SWITCH  A CANCEL")
     verify_text_pixels(active, "desktop-active-app", "FILES ACTIVE")
     acknowledged_key(session, "tab", selection)
     changed_selection = shot("selection")
     selected(changed_selection, 0)
+    verify_switcher_geometry(changed_selection, 0)
+    verify_text_pixels(changed_selection, "switcher-footer", "TAB MOVE  ENTER RETURN  A CANCEL")
     verify_text_pixels(changed_selection, "desktop-active-app", "FILES ACTIVE")
     acknowledged_key(session, "a", canceled)
     verify_text_pixels(shot("cancel"), "desktop-active-app", "FILES ACTIVE")
@@ -4257,6 +4284,9 @@ def exercise_window_switcher(session: QemuSession, folder: Path) -> None:
     minimized = shot("minimized")
     selected(minimized, 1)
     check_minimized_card(minimized)
+    verify_switcher_geometry(minimized, 1)
+    verify_text_pixels(minimized, "switcher-footer", "TAB MOVE  ENTER RESTORE  A CANCEL")
+    verify_text_pixels(minimized, "desktop-active-app", "FILES ACTIVE")
     acknowledged_key(session, "ret", confirmed)
     restored = shot("restored")
     verify_text_pixels(restored, "desktop-active-app", "TERMINAL ACTIVE")

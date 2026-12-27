@@ -13,8 +13,32 @@ from pathlib import Path
 
 from test_normal_desktop_qemu import (
     COMPOSITOR, READY, STOPPED, acknowledged_key, close, exercise_window_switcher,
-    move_pointer, pointer_button, spawn, verify_text_pixels,
+    move_pointer, pointer_button, spawn, verify_text_pixels, verify_switcher_geometry,
 )
+
+
+def verify_moved_geometry(session, folder: Path, size: tuple[int, int]) -> None:
+    width, height = size
+    center = (width // 2, height // 2)
+    original, moved = (100, 90), (140, 110)
+    def drag(start, end):
+        move_pointer(session, center, start)
+        pointer_button(session, start, 1)
+        move_pointer(session, start, end, 1)
+        pointer_button(session, end, 0)
+        move_pointer(session, end, center)
+    drag(original, moved)
+    acknowledged_key(session, "tab", "desktop Window Switcher opened")
+    shot = session.shot(folder / "switcher-moved-live-geometry.ppm")
+    verify_switcher_geometry(shot, 1, (85, 95))
+    verify_text_pixels(shot, "desktop-active-app", "FILES ACTIVE")
+    acknowledged_key(session, "a", "desktop Window Switcher canceled")
+    drag(moved, original)
+    acknowledged_key(session, "tab", "desktop Window Switcher opened")
+    shot = session.shot(folder / "switcher-restored-live-geometry.ppm")
+    verify_switcher_geometry(shot, 1)
+    verify_text_pixels(shot, "desktop-active-app", "FILES ACTIVE")
+    acknowledged_key(session, "a", "desktop Window Switcher canceled")
 
 
 def verify_pointer(session, folder: Path, size: tuple[int, int]) -> None:
@@ -33,11 +57,15 @@ def verify_pointer(session, folder: Path, size: tuple[int, int]) -> None:
                        "desktop-active-app", "FILES ACTIVE")
 
     acknowledged_key(session, "tab", "desktop Window Switcher opened")
+    acknowledged_key(session, "1", "desktop Window Switcher selection changed")
+    verify_text_pixels(session.shot(folder / "switcher-pointer-before-select.ppm"),
+                       "switcher-footer", "TAB MOVE  ENTER RETURN  A CANCEL")
     move_pointer(session, outside, terminal_card)
     at = len(session.output)
     pointer_button(session, terminal_card, 1)
     shot = session.shot(folder / "switcher-pointer-pressed.ppm")
     verify_text_pixels(shot, "switcher-title", "WINDOW SWITCHER")
+    verify_text_pixels(shot, "switcher-footer", "TAB MOVE  ENTER SWITCH  A CANCEL")
     verify_text_pixels(shot, "desktop-active-app", "FILES ACTIVE")
     pointer_button(session, terminal_card, 0)
     session.until(closed, 20, since=at)
@@ -73,6 +101,7 @@ def main() -> None:
             frame = session.shot(folder / "switcher-initial.ppm")
             verify_text_pixels(frame, "desktop-active-app", "FILES ACTIVE")
             exercise_window_switcher(session, folder)
+            verify_moved_geometry(session, folder, frame[:2])
             verify_pointer(session, folder, frame[:2])
             acknowledged_key(session, "q", "desktop selected volume synchronized")
             session.until(STOPPED, 45)
