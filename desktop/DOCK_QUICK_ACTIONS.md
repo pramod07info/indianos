@@ -20,3 +20,9 @@ supersedes redo. Navigate all enabled controls with Tab or the arrows and
 Enter, or use the pointer. The separate Slint opt-in pilot retains its
 previous four-control editor. No pin configuration survives reboot and
 no file or permission changes are made.
+
+In the native menu, Large Labels enlarges the action and pin editor rows,
+while narrow category tabs and header controls remain compact. Labels fit
+inside their original hit targets, including the complete **Start Preset**
+label. Strong Focus, Outline and Cool Accent follow the active accessibility
+preferences without masking glyphs, changing the selection or changing a pin.

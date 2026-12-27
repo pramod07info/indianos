@@ -3909,6 +3909,32 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
                 if (color_at(status_large, x + dx, y + dy) == bytes((38, 53, 80))) != bool(lit):
                     raise AssertionError(f"Status tray enlarged label did not fit: {label}")
     click((width - 100, 18))
+    # The native quick action and pin panels honor the same live focus tools.
+    # No action or pin is applied merely by opening the panel.
+    click((547, height - 25))
+    panel = width - 326
+    quick_large = shot("dock-quick-large-labels-outline")
+    qx, qy = panel + 9, height - 247 + 56
+    if (color_at(quick_large, qx + 90, qy) != bytes((105, 216, 255)) or
+            color_at(quick_large, qx + 90, qy + 22) != bytes((105, 216, 255))):
+        raise AssertionError("Dock Quick Actions did not honor cool outline focus")
+    def quick_glyphs(frame, x, y, span, label):
+        scale = 3 if len(label) * 18 <= span else 2
+        pitch = 6 * scale if len(label) * 6 * scale <= span else 5 * scale + 1
+        for dy in range(21):
+            for dx in range(span):
+                i, local = divmod(dx, pitch)
+                lit = i < len(label) and local < scale * 5 and GLYPHS[label[i]][dy // 3] & (1 << (4 - local // scale))
+                if (color_at(frame, x + dx, y + dy) == bytes((38, 53, 80))) != bool(lit):
+                    raise AssertionError(f"Dock enlarged label clipped: {label}")
+    quick_glyphs(quick_large, qx + 6, qy + 1, 276, "OPEN APPS")
+    click((panel + 265, height - 230))
+    move_pointer(session, pointer, (width // 2, height - 12))
+    pointer = (width // 2, height - 12)
+    pins_large = shot("dock-pins-large-labels")
+    quick_glyphs(pins_large, panel + 158, height - 128, 131, "START PRESET")
+    verify_text_pixels(pins_large, "desktop-active-app", "FILES ACTIVE")
+    click((547, height - 25))
     click((460, height - 25))
     click((115, height - 237))
     click((275, height - 274))

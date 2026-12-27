@@ -2244,6 +2244,13 @@ impl Manager{
   }
   if let Some(menu)=self.dock_quick{
    let p=dock_quick::panel(width,height);
+   #[cfg(not(feature="slint-about"))]
+   let quick_large=self.access_tools.large_labels();
+   #[cfg(not(feature="slint-about"))]
+   let quick_focus=|row:&mut SceneRow<'_>,q:dock_quick::Rect,large:bool,lower:bool|{
+    dock_quick::focus_cue(row,q,self.access_tools.outline_focus(),self.access&STRONG_FOCUS!=0,large,lower,
+     if self.access_tools.cool(){color(105,216,255)}else{accent},color(16,19,28));
+   };
    r.fill(p.x,p.y,p.w,p.h,line);
    r.fill(p.x+1,p.y+1,p.w-2,p.h-2,shell);
    if self.dock_pins.open{
@@ -2270,20 +2277,41 @@ impl Manager{
      let enabled=pins.enabled(i);
      let hovered=q.hit(self.frame.pointer_x,self.frame.pointer_y);
      r.fill(q.x,q.y,q.w,q.h,if !enabled{shell}else if hovered{button}else{title});
+     #[cfg(feature="slint-about")]
      r.text(q.x+4,q.y+5,pins.label(i),if enabled&&hovered{white}else{ink});
-     if i==pins.focus&&enabled{r.fill(q.x,q.y+q.h-2,q.w,2,accent);}
+     #[cfg(not(feature="slint-about"))]
+     {
+      // The header Redo remains compact in its narrower 23px slot.
+      dock_quick::row_label(&mut r,q,4,pins.label(i),quick_large&&i!=8,if enabled&&hovered{white}else{ink});
+     }
+     if i==pins.focus&&enabled{
+      #[cfg(feature="slint-about")]
+      r.fill(q.x,q.y+q.h-2,q.w,2,accent);
+      #[cfg(not(feature="slint-about"))]
+      quick_focus(&mut r,q,quick_large&&i!=8,true);
+     }
     }
    }else{
    r.text(p.x+9,p.y+6,b"DOCK QUICK ACTIONS",ink);
    let entry=dock_quick::pin_entry(p);
    r.fill(entry.x,entry.y,entry.w,entry.h,button);
    r.text(entry.x+5,entry.y+4,b"PINS",white);
-   if menu.focus==dock_quick::PIN_ENTRY{r.fill(entry.x,entry.y+entry.h-2,entry.w,2,accent);}
+   if menu.focus==dock_quick::PIN_ENTRY{
+    #[cfg(feature="slint-about")]
+    r.fill(entry.x,entry.y+entry.h-2,entry.w,2,accent);
+    #[cfg(not(feature="slint-about"))]
+    quick_focus(&mut r,entry,false,true);
+   }
    for (i,&(label,tab)) in dock_quick::TABS.iter().enumerate(){
     let q=dock_quick::cell(p,i);let active=tab==menu.category;
     r.fill(q.x,q.y,q.w,q.h,if active{button}else{title});
     r.text(q.x+3,q.y+5,label,if active{white}else{ink});
-    if i==menu.focus{r.fill(q.x,q.y,q.w,3,accent);}
+    if i==menu.focus{
+     #[cfg(feature="slint-about")]
+     r.fill(q.x,q.y,q.w,3,accent);
+     #[cfg(not(feature="slint-about"))]
+     quick_focus(&mut r,q,false,false);
+    }
    }
    for (slot,&(label,action)) in menu.category.items().iter().enumerate(){
     let i=slot+dock_quick::TABS.len();
@@ -2300,14 +2328,22 @@ impl Manager{
     };
     r.fill(q.x,q.y,q.w,q.h,if !enabled{shell}else if hover{button}else{title});
     let cue_ink=if hover&&enabled{white}else{ink};
+    #[cfg(feature="slint-about")]
     r.text(q.x+6,q.y+5,label,cue_ink);
     #[cfg(not(feature="slint-about"))]
-    if enabled{
+    dock_quick::row_label(&mut r,q,6,label,quick_large,cue_ink);
+    #[cfg(not(feature="slint-about"))]
+    if enabled&&!quick_large{
      if let Some(ix)=icons::trailing(q.x+6,label.len(),q.x+q.w-6){
       icons::draw(&mut r,ix,q.y+6,icons::quick(action,self.frame.windows[1].minimized,self.floating.is_some()),cue_ink);
      }
     }
-    if i==menu.focus&&enabled{r.fill(q.x,q.y,q.w,3,accent);}
+    if i==menu.focus&&enabled{
+     #[cfg(feature="slint-about")]
+     r.fill(q.x,q.y,q.w,3,accent);
+     #[cfg(not(feature="slint-about"))]
+     quick_focus(&mut r,q,quick_large,false);
+    }
    }
    }
   }

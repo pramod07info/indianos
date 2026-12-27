@@ -52,6 +52,46 @@ impl Rect {
   (self.x..self.x+self.w).contains(&i32::from(x)) && (self.y..self.y+self.h).contains(&i32::from(y))
  }
 }
+// Native quick rows are smaller than the general launcher. Keep every
+// glyph inside its existing hit target, including a 12-letter pin preset.
+#[cfg(not(feature="slint-about"))]
+pub(super) fn row_label(row:&mut super::SceneRow<'_>,q:Rect,pad:i32,text:&[u8],large:bool,ink:u32){
+ let usable=q.w-2*pad;
+ let scale=if large&&text.len() as i32*18<=usable{3}else{2};
+ let pitch=if text.len() as i32*scale*6<=usable{scale*6}else{scale*5+1};
+ let vertical=if large{3}else{2};
+ let top=q.y+if large{(q.h-21)/2}else{5};
+ if !large&&pitch==12{row.text(q.x+pad,top,text,ink);return;}
+ if large&&pitch==scale*6{
+  // Reuse the existing native accessibility renderer whenever the full
+  // label fits; only the narrow condensed-pitch case needs special layout.
+  super::desktop_accessibility_extra::label(row,q.x+pad,top,usable,text,ink);
+  return;
+ }
+ let dy=row.y-top;
+ if !(0..7*vertical).contains(&dy){return;}
+ for (i,&ch) in text.iter().enumerate(){
+  let x=q.x+pad+i as i32*pitch;
+  if x+5*scale>q.x+q.w-pad{break;}
+  let bits=super::font::glyph(ch)[(dy/vertical)as usize];
+  for bit in 0..5{
+   if bits&(1<<(4-bit))!=0{row.fill(x+bit*scale,row.y,scale,1,ink);}
+  }
+ }
+}
+#[cfg(not(feature="slint-about"))]
+pub(super) fn focus_cue(row:&mut super::SceneRow<'_>,q:Rect,outline:bool,strong:bool,large:bool,lower:bool,cue:u32,dark:u32){
+ if outline{
+  row.fill(q.x,q.y,q.w,1,cue);row.fill(q.x,q.y+q.h-2,q.w,2,cue);
+  row.fill(q.x,q.y+1,2,q.h-3,dark);row.fill(q.x+1,q.y+1,1,q.h-3,cue);
+  row.fill(q.x+q.w-2,q.y+1,2,q.h-3,dark);row.fill(q.x+q.w-2,q.y+1,1,q.h-3,cue);
+ }else if strong{
+  // Bottom cue does not cover either 14px or enlarged 21px glyphs.
+  let band=if large{2}else{4};
+  row.fill(q.x,q.y+q.h-band,q.w,band,cue);
+ }else if large||lower{row.fill(q.x,q.y+q.h-2,q.w,2,cue);}
+ else{row.fill(q.x,q.y,q.w,3,cue);}
+}
 pub(super) fn panel(width:u16,height:u16)->Rect {
  Rect { x:i32::from(width)-326,y:i32::from(height)-247,w:306,h:202 }
 }
@@ -72,6 +112,49 @@ mod tests {
    assert!(p.hit(a.x as u16,a.y as u16));
    assert!(p.hit((a.x+a.w-1) as u16,(a.y+a.h-1) as u16));
    for j in i+1..9 {let b=cell(p,j);assert!(a.x+a.w<=b.x||b.x+b.w<=a.x||a.y+a.h<=b.y||b.y+b.h<=a.y);}
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]
+ fn native_quick_and_pin_labels_fit_complete_cells_with_live_focus(){
+  use super::super::{font,SceneRow};
+  for (width,height) in [(640u16,480u16),(1280,800)]{
+   let p=panel(width,height);
+   let mut cells=Vec::new();
+   for category in [C::Apps,C::Files,C::Terminal,C::Settings]{
+    for (slot,&(label,_)) in category.items().iter().enumerate(){cells.push((cell(p,slot+TABS.len()),6,label));}
+   }
+   for (slot,label) in [b"RESTORE POSITIONS".as_slice(),b"TILING UNAVAILABLE",b"RESTORE BEFORE MOVING",b"TERMINAL IS MINIMIZED",b"RESTORE TERMINAL"].into_iter().enumerate(){cells.push((cell(p,slot+4),6,label));}
+   let mut pins=Pins::new();pins.show();
+   for i in 0..pins.count(){cells.push((pin_cell(p,i,false),4,pins.label(i)));}
+   pins.activate(2);
+   for i in 0..pins.count(){cells.push((pin_cell(p,i,true),4,pins.label(i)));}
+   for &pin in &Pin::ALL{cells.push((pin_cell(p,0,false),4,pin.label()));}
+   for (q,pad,label) in cells{
+    let available=q.w-2*pad;
+    for large in [false,true]{
+     // Header Redo remains compact in actual render.
+     let large=large&&q.w!=68;
+     let scale=if large&&label.len() as i32*18<=available{3}else{2};
+     let pitch=if label.len() as i32*6*scale<=available{6*scale}else{5*scale+1};
+     let vertical=if large{3}else{2};
+     let top=q.y+if large{(q.h-21)/2}else{5};
+     assert!((label.len() as i32-1)*pitch+5*scale<=available,"clipped {label:?}");
+     for y in q.y..q.y+q.h{
+      let mut actual=vec![0u32;width as usize];
+      let mut row=SceneRow{y,pixels:&mut actual};
+      row_label(&mut row,q,pad,label,large,0xffffff);
+      focus_cue(&mut row,q,true,true,large,false,0x69d8ff,0x10131c);
+      for x in 0..i32::from(width){
+       let dx=x-q.x-pad;let dy=y-top;
+       let expected=dx>=0&&dy>=0&&dy<7*vertical&&((dx/pitch)as usize)<label.len()&&dx%pitch<scale*5&&
+         font::glyph(label[(dx/pitch)as usize])[(dy/vertical)as usize]&(1<<(4-(dx%pitch)/scale))!=0;
+       assert_eq!(actual[x as usize]==0xffffff,expected,"label {label:?}, x {x}, y {y}, large {large}");
+       if x<q.x||x>=q.x+q.w{assert_eq!(actual[x as usize],0);}
+      }
+     }
+    }
+   }
   }
  }
  #[test]
