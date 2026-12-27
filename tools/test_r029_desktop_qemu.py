@@ -76,7 +76,13 @@ def check_two_windows(image:tuple[int,int,bytes])->None:
         raise AssertionError("no distinct window chrome/panel/titlebar pixels")
 
 class QemuSession:
-    def __init__(self,proc:subprocess.Popen,sock:socket.socket):
+    DEFAULT_SERIAL_LIMIT = 2_000_000
+
+    def __init__(self,proc:subprocess.Popen,sock:socket.socket, *,
+                 serial_limit:int=DEFAULT_SERIAL_LIMIT):
+        if serial_limit <= 0:
+            raise ValueError("serial limit must be positive")
+        self.serial_limit=serial_limit
         self.proc=proc
         self.sock=sock
         self.output=bytearray()
@@ -92,8 +98,8 @@ class QemuSession:
                 if data:self.output.extend(data)
             if b"IndianOS: FATAL" in self.output:
                 raise AssertionError("QEMU kernel fatal\n"+self.output[-9000:].decode("utf8","replace"))
-            if len(self.output)>2_000_000:
-                raise AssertionError("serial output larger than 2MB")
+            if len(self.output)>self.serial_limit:
+                raise AssertionError(f"serial output larger than {self.serial_limit} bytes")
             if self.proc.poll() is not None:
                 raise AssertionError("QEMU terminated unexpectedly\n"+
                                      self.output[-5000:].decode("utf8","replace"))

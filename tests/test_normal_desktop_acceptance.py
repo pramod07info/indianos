@@ -692,6 +692,15 @@ class NormalDesktopControls(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 harness.service_entry_code(source, name, code)
 
+    def test_only_full_desktop_boot_requests_larger_bounded_transcript(self):
+        args = ("qemu", Path("system.iso"), Path("OVMF.fd"), Path("disk.raw"),
+                Path("artifacts"))
+        with patch.object(harness, "spawn", side_effect=RuntimeError("stop before launch")) as spawn:
+            with self.assertRaisesRegex(RuntimeError, "stop before launch"):
+                harness.boot(*args, 0)
+            spawn.assert_called_once_with(*args, "desktop-0", serial_limit=8_000_000)
+        self.assertEqual(harness.QemuSession.DEFAULT_SERIAL_LIMIT, 2_000_000)
+
     def test_qemu_sockets_stay_short_with_long_artifact_paths_and_cleanup_after_close(self):
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary) / ("long-checkout-" * 8) / ("artifacts-" * 8)

@@ -1549,7 +1549,8 @@ def verify_uart_ignored(before: tuple[int, int, bytes], after: tuple[int, int, b
 
 def spawn(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, name: str,
           debugger: bool = False, *, write_fault: Path | None = None,
-          disk_backend: str | None = None, no_network: bool = False):
+          disk_backend: str | None = None, no_network: bool = False,
+          serial_limit: int = QemuSession.DEFAULT_SERIAL_LIMIT):
     if write_fault is not None and disk_backend is not None:
         raise ValueError("choose one fault backend")
     # AF_UNIX paths include the whole checkout/artifact prefix. GitHub's
@@ -1577,7 +1578,7 @@ def spawn(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, name: str,
         process = subprocess.Popen(command, stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0)
         sock = open_monitor(monitor, process)
-        session = QemuSession(process, sock)
+        session = QemuSession(process, sock, serial_limit=serial_limit)
         session.socket_directory = socket_directory
         session.boot_started = started
         session.debugger_path = debugger_path
@@ -4032,7 +4033,13 @@ def exercise_window_switcher(session: QemuSession, folder: Path) -> None:
 
 
 def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int) -> None:
-    process, sock, session = spawn(qemu, iso, ovmf, disk, folder, f"desktop-{index}")
+    # The full desktop journey retains thousands of legitimate scheduling,
+    # frame and input acknowledgements. The previous 2 MB budget was exhausted
+    # by the Files Reader journey after 38 minutes with no kernel fatal. Keep
+    # a bounded full transcript (including every freshness and fatal check),
+    # and leave shorter boot/fault scenarios on the original 2 MB limit.
+    process, sock, session = spawn(qemu, iso, ovmf, disk, folder, f"desktop-{index}",
+                                   serial_limit=8_000_000)
     try:
         session.until("IndianOS normal desktop: selected storage admitted", 45)
         session.until(COMPOSITOR, 20)

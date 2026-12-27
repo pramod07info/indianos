@@ -1,9 +1,42 @@
 """Regression tests for R029 cumulative serial-marker handling."""
 import unittest
+from unittest.mock import Mock, patch
 from tools.test_r029_desktop_qemu import QemuSession
 
 
 class SerialMarkerTests(unittest.TestCase):
+    def test_long_transcript_keeps_full_history_and_bounded_fatal_checks(self):
+        for limit in (QemuSession.DEFAULT_SERIAL_LIMIT, 8_000_000):
+            with self.subTest(limit=limit):
+                session = object.__new__(QemuSession)
+                session.serial_limit = limit
+                session.output = bytearray(b"a" * (limit - 1))
+                session.proc = Mock()
+                session.proc.poll.return_value = None
+                session.selector = Mock()
+                session.selector.select.return_value = [(Mock(), None)]
+                # One byte exactly at the bound is retained; the next is rejected.
+                with patch("tools.test_r029_desktop_qemu.time.monotonic",
+                           side_effect=[0.0, 0.0, 2.0]), patch(
+                           "tools.test_r029_desktop_qemu.os.read", return_value=b"b"):
+                    session.drain_serial(1)
+                self.assertEqual(len(session.output), limit)
+                self.assertEqual(session.output[:1], b"a")
+                self.assertEqual(session.output[-1:], b"b")
+                with patch("tools.test_r029_desktop_qemu.time.monotonic",
+                           side_effect=[0.0, 0.0]), patch(
+                           "tools.test_r029_desktop_qemu.os.read", return_value=b"c"):
+                    with self.assertRaisesRegex(AssertionError, "serial output larger"):
+                        session.drain_serial(1)
+                # Fatal detection still takes precedence, even after the old limit.
+                with patch("tools.test_r029_desktop_qemu.time.monotonic",
+                           side_effect=[0.0, 0.0]), patch(
+                           "tools.test_r029_desktop_qemu.os.read",
+                           return_value=b"IndianOS: FATAL"):
+                    with self.assertRaisesRegex(AssertionError, "QEMU kernel fatal"):
+                        session.drain_serial(1)
+                self.assertIn(b"IndianOS: FATAL", session.output)
+
     def test_repeated_focus_ack_waits_for_new_guest_output(self):
         marker = "IndianOS: R029 keyboard focused Terminal window"
         session = object.__new__(QemuSession)
