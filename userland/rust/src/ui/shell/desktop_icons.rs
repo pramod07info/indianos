@@ -136,6 +136,11 @@ fn command(target: CommandTarget) -> Icon {
         CommandTarget::ScreenCheck => Icon::Display,
         CommandTarget::LayoutReview => Icon::Compare,
         CommandTarget::Checkpoint => Icon::Status,
+        CommandTarget::ThemeStudio | CommandTarget::ThemeRecipes => Icon::Appearance,
+        CommandTarget::DesktopTour => Icon::Keyboard,
+        CommandTarget::AccessTools => Icon::Access,
+        CommandTarget::DisplayTools => Icon::Display,
+        CommandTarget::WindowOverlap => Icon::Windows,
     }
 }
 

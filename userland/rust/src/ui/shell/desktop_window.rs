@@ -819,6 +819,23 @@ impl Manager{
     self.set_launcher(true);
     self.status_tray.open();
    },
+   #[cfg(not(feature="slint-about"))]
+   CommandTarget::ThemeStudio|CommandTarget::ThemeRecipes=>{
+    self.set_launcher(true);
+    self.appearance_entry_theme=Some(self.theme);
+    let mut studio=Studio::new(self.theme,self.style);
+    studio.restore_shelf(self.recipe_shelf);
+    if command.target==CommandTarget::ThemeRecipes{
+     studio.action(StudioAction::Recipes,&mut self.theme,&mut self.style);
+    }
+    self.studio=Some(studio);
+   },
+   #[cfg(not(feature="slint-about"))]
+   CommandTarget::AccessTools=>{
+    self.open_settings();
+    self.settings=Some(SettingsPage::Accessibility);
+    self.access_tools.apply(ACCESS_TOOLS,&mut self.launcher_focus);
+   },
    target=>{
     self.open_settings();
     self.settings=Some(match target{
@@ -831,6 +848,12 @@ impl Manager{
      CommandTarget::WindowGuide=>SettingsPage::LayoutGuide,
      #[cfg(not(feature="slint-about"))]
      CommandTarget::ScreenCheck=>SettingsPage::ScreenCheck(screen_check::Pattern::Tones),
+     #[cfg(not(feature="slint-about"))]
+     CommandTarget::DesktopTour=>SettingsPage::Guide(help::Page::Course),
+     #[cfg(not(feature="slint-about"))]
+     CommandTarget::DisplayTools=>SettingsPage::DisplayTools(display_tools::Page::Home),
+     #[cfg(not(feature="slint-about"))]
+     CommandTarget::WindowOverlap=>SettingsPage::DisplayTools(display_tools::Page::Overlap),
      _=>SettingsPage::Home,
     });
     if target==CommandTarget::Appearance{self.appearance_entry_theme=Some(self.theme);}
