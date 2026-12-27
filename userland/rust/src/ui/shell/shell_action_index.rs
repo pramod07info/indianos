@@ -17,6 +17,7 @@ pub(crate) enum Target { Files, Terminal, Settings, Appearance, Accessibility, D
  #[cfg(not(feature="slint-about"))] AccessTools,
  #[cfg(not(feature="slint-about"))] DisplayTools,
  #[cfg(not(feature="slint-about"))] WindowOverlap,
+ #[cfg(not(feature="slint-about"))] Notes,
 }
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub(crate) struct Command {
@@ -28,9 +29,9 @@ pub(crate) struct Command {
 #[cfg(not(feature="slint-about"))]
 impl Command {
  pub(crate) fn aliases(self)->&'static [u8]{self.keywords}
- pub(crate) fn effect(self)->&'static [u8]{if self.category==b"APP"{b"FOCUSES EXISTING APP"}else{b"OPENS VIEW ONLY"}}
+ pub(crate) fn effect(self)->&'static [u8]{if self.target==Target::Notes{b"OPENS NOTES IF IDLE"}else if self.category==b"APP"{b"FOCUSES EXISTING APP"}else{b"OPENS VIEW ONLY"}}
 }
-const INDEX_SIZE:usize=if cfg!(feature="slint-about"){8}else{20};
+const INDEX_SIZE:usize=if cfg!(feature="slint-about"){8}else{21};
 const INDEX:[Command;INDEX_SIZE]=[
  Command{target:Target::Files,label:b"OPEN FILES",category:b"APP",keywords:b"FILE MANAGER BROWSE FOLDER"},
  Command{target:Target::Terminal,label:b"OPEN TERMINAL",category:b"APP",keywords:b"CONSOLE SHELL COMMAND LINE"},
@@ -64,6 +65,8 @@ const INDEX:[Command;INDEX_SIZE]=[
  Command{target:Target::DisplayTools,label:b"DISPLAY TOOLS",category:b"VIEW",keywords:b"GRID SPOTLIGHT"},
  #[cfg(not(feature="slint-about"))]
  Command{target:Target::WindowOverlap,label:b"WINDOW OVERLAP",category:b"VIEW",keywords:b"LIVE MAP"},
+ #[cfg(not(feature="slint-about"))]
+ Command{target:Target::Notes,label:b"OPEN NOTES",category:b"APP",keywords:b"NOTE EDITOR JOURNAL"},
 
 ];
 fn trim_spaces(q:&[u8])->&[u8]{
@@ -267,7 +270,7 @@ mod refinements {
  #[test]
  fn scope_and_order_do_not_duplicate_commands(){
   let mut p=Palette::new();p.refine(Refine::Scope);
-  assert_eq!(p.count(),2);
+  assert_eq!(p.count(),if cfg!(feature="slint-about"){2}else{3});
   assert_eq!(p.item(0).unwrap().target,Target::Files);
   p.refine(Refine::Scope);
   assert_eq!(p.count(),if cfg!(feature="slint-about"){6}else{18});
@@ -295,13 +298,13 @@ mod refinements {
   p.refine(Refine::Match);assert_eq!(p.single().unwrap().target,Target::Files);
   p.refine(Refine::Match);assert_eq!(p.count(),0);
   p.refine(Refine::Word);assert_eq!(p.query(),b"OPEN");assert_eq!(p.count(),0);
-  p.refine(Refine::Match);assert_eq!(p.count(),3);
+  p.refine(Refine::Match);assert_eq!(p.count(),if cfg!(feature="slint-about"){3}else{4});
  }
  #[test]
  fn clear_can_be_undone_without_resetting_filters(){
   let mut p=Palette::new();p.refine(Refine::Scope);
   typed(&mut p,b"open terminal");p.key(0);
-  assert_eq!(p.count(),2);
+  assert_eq!(p.count(),if cfg!(feature="slint-about"){2}else{3});
   p.refine(Refine::UndoClear);
   assert_eq!(p.single().unwrap().target,Target::Terminal);
   assert!(!p.enabled(Refine::UndoClear));

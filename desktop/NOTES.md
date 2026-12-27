@@ -74,6 +74,10 @@ read-only and the compositor has no write authority.
 
 In the default desktop, choose **Apps → Notes** by mouse or keyboard. You can
 also open **Apps → Search**, type `not`, and press **Enter** on the Notes result.
+In the native desktop, **Apps → Search → Commands**, search `notes` or
+`journal`, and select **Open Notes** through the same validated launcher
+route. Command Review and Recent Commands use the same explicit Open App
+action; preview alone never reads, writes or changes the editor.
 If Terminal has an active command or draft, choosing Notes restores that work
 rather than replacing it. Close the active editor before trying again. The
 idle Terminal **N** shortcut remains available.

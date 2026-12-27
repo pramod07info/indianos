@@ -1,14 +1,14 @@
 # Home Canvas command palette
 
-Apps Search remains a two-app search by default. Open **Apps → Search** and click **Commands**, or type **commands** and press Enter. The ordinary application search stays available behind the command palette. Use **App Search** to return to that previous query.
+Apps Search remains the ordinary app search by default (Files, Terminal and Notes in the native desktop; the opt-in Slint pilot retains its two-app list). Open **Apps → Search** and click **Commands**, or type **commands** and press Enter. The ordinary application search stays available behind the command palette. Use **App Search** to return to that previous query.
 
-Results are actions that already exist in the running desktop, not suggestions for shell commands. **APP** results open Files or Terminal; **VIEW** results open Settings, Appearance, Accessibility, Display and Windows, Shortcuts, About, Window Organizer, Desktop Status, Window Guide, Screen Check, Review Saved, or Checkpoint. There is no command execution, power, filesystem mutation, or privilege action in the list.
+Results are actions that already exist in the running desktop, not suggestions for shell commands. **APP** results open Files, Terminal or Notes in the native desktop; **VIEW** results open Settings, Appearance, Accessibility, Display and Windows, Shortcuts, About, Window Organizer, Desktop Status, Window Guide, Screen Check, Review Saved, or Checkpoint. There is no command execution, power, filesystem mutation, or privilege action in the list.
 
 Search is case-insensitive. Use more than one word to narrow the results, for example `view contrast`, `resolution`, or `open term`. Individual words can match titles, category labels, or aliases. Exact labels lead, followed by label prefixes, internal label matches, and aliases. Ties keep the stable menu order. Search does not write to disk or leave the authenticated desktop input route.
 
 - Use Backspace to edit the query or **Clear** to reset the command results without leaving the palette.
 - The palette displays up to four commands per page and shows how many were found. Use **Previous** and **Next** to change pages. Editing a query goes back to page one.
-- Click a result, or press Tab or an arrow to give it focus and then Enter. Enter without a highlighted result runs only a unique match. The focused app remains underneath a Settings view; choosing Files or Terminal switches focus and closes the palette.
+- Click a result, or press Tab or an arrow to give it focus and then Enter. Enter without a highlighted result runs only a unique match. The focused app remains underneath a Settings view; choosing Files or Terminal switches focus and closes the palette; Open Notes uses the existing protected launcher route.
 
 Search for `HELP` to open the native Shortcuts topic hub in Guided Help; Back from an individual topic restores the topic's keyboard focus.
 
@@ -49,7 +49,7 @@ history is stored on disk. The opt-in Slint pilot retains its prior controls.
 
 ## Native direct workspace routes
 
-The native index now contains twenty actions. Search **style workshop** to
+The native index contains twenty-one actions, including Open Notes. Search **style workshop** to
 open Theme Studio, **recipe shelf** to inspect existing session recipes,
 **walkthrough** for Desktop Tour, **advanced aids** for Access Tools, **grid
 spotlight** for Display Tools, or **live map** for the live overlap
@@ -86,3 +86,17 @@ confirmation; Cancel or input loss leaves the history unchanged. This
 remembers route labels only, never search terms, file names, editor text
 or settings values, and does not survive compositor replacement or reboot.
 The separately size-bounded Slint pilot is unchanged.
+
+## Open Notes (native desktop)
+
+Search **notes**, **note editor** or **journal** in Commands. The APP result
+**Open Notes** uses exactly the same authenticated physical launcher
+acknowledgement as Apps → Notes and ordinary App Search. Review states
+"Opens Notes If Idle" and "Busy Editor Kept". A preview, canceled choice,
+or unconfirmed Enter cannot open Notes or read/write storage. Explicit
+Open App focuses the existing Terminal slot, opening the Notes menu only
+if its editor is idle. An active command or Notes draft remains untouched;
+no editor input or file command is forwarded. Recent Commands remembers
+that the route was explicitly invoked, including when the broker kept
+existing work instead of opening a fresh Notes menu. The opt-in Slint
+pilot retains its original eight-entry index.

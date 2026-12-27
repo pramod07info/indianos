@@ -865,6 +865,15 @@ impl Manager{
    self.launcher_focus=None;
   }
  }
+ #[cfg(not(feature="slint-about"))]
+ fn request_notes_launch(&mut self){
+  // All three Apps/Search entry points use this one existing sequence-bound
+  // ACK. PID1 still owns active-editor admission and never forwards the key.
+  self.frame.windows[1].minimized=false;
+  self.frame.front=2;
+  self.set_launcher(false);
+  self.open_notes=true;
+ }
  fn launch_indexed_command(&mut self,command:IndexedCommand){
   #[cfg(not(feature="slint-about"))]
   self.remember_command(command);
@@ -875,6 +884,8 @@ impl Manager{
     self.frame.front=app;
     self.set_launcher(false);
    },
+   #[cfg(not(feature="slint-about"))]
+   CommandTarget::Notes=>self.request_notes_launch(),
    #[cfg(not(feature="slint-about"))]
    CommandTarget::Organizer=>self.open_organizer(false),
    #[cfg(not(feature="slint-about"))]
@@ -1042,12 +1053,7 @@ impl Manager{
     self.set_launcher(false);
    },
    #[cfg(not(feature="slint-about"))]
-   LauncherAction::Notes=>{
-    self.frame.windows[1].minimized=false;
-    self.frame.front=2;
-    self.set_launcher(false);
-    self.open_notes=true;
-   },
+   LauncherAction::Notes=>self.request_notes_launch(),
    Appearance=>{self.appearance_entry_theme=Some(self.theme);self.launcher_focus=None;},
    LauncherAction::Studio(StudioAction::Open)=>{
     let studio=Studio::new(self.theme,self.style);
@@ -1932,6 +1938,7 @@ impl Manager{
       }else{aliases.len()};
       r.text(42,h-171,&aliases[..split],ink);
       if split<aliases.len(){r.text(42,h-152,&aliases[split+1..],ink);}
+      if command.target==CommandTarget::Notes{r.text(42,h-152,b"BUSY EDITOR KEPT",ink);}
       r.text(42,h-124,b"NO ACTION TAKEN",ink);
      }else if self.recent_open(){
       r.text(42,h-249,if self.recent_clear(){b"FORGET SESSION LIST".as_slice()}else if self.recent_commands[0].is_none(){b"NO RECENT COMMANDS"}else{b"CHOOSE TO REVIEW"},ink);

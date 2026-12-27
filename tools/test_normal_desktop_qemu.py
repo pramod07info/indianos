@@ -237,6 +237,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 42, height - 62, 180
     elif field == "palette-recent-detail":
         x, y, count = 42, height - 249, 300
+    elif field == "palette-review-effect":
+        x, y, count = 42, height - 218, 300
     elif field == "status-tray-title":
         x, y, count = width - 418, 73, 300
     elif field == "status-tray-detail":
@@ -292,7 +294,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "settings-title",
             "organizer-title", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
-            "palette-count", "palette-recent-detail", "status-tray-title", "status-tray-detail", "organizer-review-live",
+            "palette-count", "palette-recent-detail", "palette-review-effect", "status-tray-title", "status-tray-detail", "organizer-review-live",
             "dock-pins-title", "dock-pins-redo", "recipe-slot-a", "recipe-slot-b",
             "organizer-review-saved", "organizer-review-apply"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
@@ -2989,23 +2991,23 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     opened = shot("pointer-open")
     verify_text_pixels(opened, "settings-title", "COMMAND PALETTE", (0, -35))
     verify_text_pixels(opened, "search-files", "OPEN FILES", (0, -85))
-    verify_text_pixels(opened, "palette-count", "20 RESULTS 1/5 ")
+    verify_text_pixels(opened, "palette-count", "21 RESULTS 1/6 ")
     click(center, (250, height - 80))
     second = shot("next-page")
     verify_text_pixels(second, "search-files", "ACCESSIBILITY", (0, -85))
-    verify_text_pixels(second, "palette-count", "20 RESULTS 2/5 ")
+    verify_text_pixels(second, "palette-count", "21 RESULTS 2/6 ")
     click(center, (250, height - 80))
     third = shot("third-page")
     verify_text_pixels(third, "search-files", "WINDOW ORGANIZER", (0, -85))
-    verify_text_pixels(third, "palette-count", "20 RESULTS 3/5 ")
+    verify_text_pixels(third, "palette-count", "21 RESULTS 3/6 ")
     click(center, (250, height - 80))
     fourth = shot("fourth-page")
     verify_text_pixels(fourth, "search-files", "REVIEW SAVED", (0, -85))
-    verify_text_pixels(fourth, "palette-count", "20 RESULTS 4/5 ")
+    verify_text_pixels(fourth, "palette-count", "21 RESULTS 4/6 ")
     click(center, (250, height - 80))
     fifth = shot("fifth-page")
     verify_text_pixels(fifth, "search-files", "DESKTOP TOUR", (0, -85))
-    verify_text_pixels(fifth, "palette-count", "20 RESULTS 5/5 ")
+    verify_text_pixels(fifth, "palette-count", "21 RESULTS 5/6 ")
     click(center, (285, height - 57))  # Opt into review without changing page.
     verify_text_pixels(shot("review-mode"), "settings-title", "REVIEW RESULTS", (0, -35))
     click(center, (100, height - 210))
@@ -3016,8 +3018,12 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     acknowledged_key(session, "ret", selected)  # No focused action; stays in preview.
     verify_text_pixels(shot("review-inert"), "settings-title", "COMMAND REVIEW", (0, -35))
     click(center, (100, height - 80))
-    verify_text_pixels(shot("review-canceled"), "palette-count", "20 RESULTS 5/5 ")
+    verify_text_pixels(shot("review-canceled"), "palette-count", "21 RESULTS 5/6 ")
     click(center, (285, height - 57))  # Return to ordinary direct selection.
+    click(center, (250, height - 80))
+    last_page = shot("sixth-page")
+    verify_text_pixels(last_page, "search-files", "OPEN NOTES", (0, -85))
+    verify_text_pixels(last_page, "palette-count", "21 RESULTS 6/6 ")
     click(center, (90, height - 273))
     returned = shot("query-restored")
     verify_text_pixels(returned, "search-title", "APP SEARCH")
@@ -3213,8 +3219,8 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             verify_text_pixels(shot("window-arrangement-back"), "settings-title", "DISPLAY TOOLS")
         acknowledged_key(session, "a", "R031.1 application launcher CLOSED" if field == "appearance-title" else "desktop Settings closed")
 
-    # Recent routes are only recorded after actual opens; preview and cancel
-    # do not reorder the list. Search state survives the round trip.
+    # Recent view routes are recorded only after explicit opens; preview
+    # and cancel do not reorder the list. Search state survives the round trip.
     session.drain_serial(0.1)
     search()
     click(center, (260, height - 240))
@@ -3257,6 +3263,77 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(empty, "palette-recent-detail", "NO RECENT COMMANDS")
     verify_text_pixels(empty, "desktop-active-app", "FILES ACTIVE")
     click(center, (60, height - 24))
+
+    # Notes is an indexed route through the same physical launcher ACK, not
+    # an editor command or a new privileged protocol. Review remains inert.
+    session.drain_serial(0.1)
+    search()
+    click(center, (260, height - 240))
+    for key in "journal":
+        acknowledged_key(session, key, query_ack)
+    verify_text_pixels(shot("notes-alias"), "search-files", "OPEN NOTES", (0, -85))
+    click(center, (285, height - 57))
+    before_notes = len(session.output)
+    acknowledged_key(session, "ret", selected)
+    note_review = shot("notes-review")
+    verify_text_pixels(note_review, "settings-title", "COMMAND REVIEW", (0, -35))
+    verify_text_pixels(note_review, "search-query", "OPEN NOTES", (0, -81))
+    verify_text_pixels(note_review, "palette-review-effect", "OPENS NOTES IF IDLE")
+    verify_text_pixels(note_review, "search-query", "BUSY EDITOR KEPT", (0, 16))
+    verify_text_pixels(note_review, "search-query", "NO ACTION TAKEN", (0, 44))
+    acknowledged_key(session, "ret", selected)
+    verify_text_pixels(shot("notes-review-inert"), "desktop-active-app", "FILES ACTIVE")
+    click(center, (100, height - 80))
+    verify_text_pixels(shot("notes-review-canceled"), "search-files", "OPEN NOTES", (0, -85))
+    if b"desktop Notes opened from launcher" in session.output[before_notes:]:
+        raise AssertionError("Preview or cancellation launched Notes")
+    click(center, (100, height - 210))
+    acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")
+    launched = acknowledged_key(session, "ret", selected)
+    session.until("desktop Notes opened from launcher", 20, since=launched)
+    verify_text_pixels(shot("notes-keyboard-open"), "terminal", "HOME CANVAS NOTES", (0, -58))
+    for marker in (NAMED_COMMIT.encode(), b"desktop Notes received complete shared names",
+                   b"desktop broker read named selected-volume file"):
+        if marker in session.output[before_notes:]:
+            raise AssertionError("Command palette Notes performed storage I/O without a user request")
+    acknowledged_key(session, "tab")
+    acknowledged_key(session, "1", "R031.1 user switched to Files app")
+
+    # Recent routes use exactly the same preview and explicit open.
+    session.drain_serial(0.1)
+    search()
+    click(center, (260, height - 240))
+    click(center, (190, height - 80))
+    verify_text_pixels(shot("notes-recent"), "search-files", "OPEN NOTES", (0, -85))
+    click(center, (100, height - 210))
+    verify_text_pixels(shot("notes-recent-preview"), "search-query", "OPEN NOTES", (0, -81))
+    since = len(session.output)
+    click(center, (260, height - 80))
+    session.until("desktop Notes opened from launcher", 20, since=since)
+    verify_text_pixels(shot("notes-recent-opened"), "terminal", "HOME CANVAS NOTES", (0, -58))
+    acknowledged_key(session, "tab")
+
+    # An active Terminal line must survive an explicit Open Notes selection.
+    acknowledged_key(session, "ret")
+    acknowledged_key(session, "c")
+    pending = shot("notes-busy-before")
+    click(center, (60, height - 25))
+    click(center, (280, height - 200))
+    click(center, (260, height - 240))
+    for key in "notes":
+        acknowledged_key(session, key, query_ack)
+    since = len(session.output)
+    click(center, (100, height - 210))
+    session.until("desktop Notes launcher kept active Terminal work", 20, since=since)
+    kept = shot("notes-busy-kept")
+    x,y,span = text_field_bounds(kept, "terminal")
+    if frame_region(kept,(x,y,x+span,y+14)) != frame_region(pending,(x,y,x+span,y+14)):
+        raise AssertionError("Command palette Notes replaced the pending Terminal command")
+    if (b"desktop Notes opened from launcher" in session.output[since:]
+            or NAMED_COMMIT.encode() in session.output[since:]):
+        raise AssertionError("Busy Notes route opened a new editor or wrote storage")
+    acknowledged_key(session, "tab")
+    acknowledged_key(session, "1", "R031.1 user switched to Files app")
 
 
 def exercise_precision_layout(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
