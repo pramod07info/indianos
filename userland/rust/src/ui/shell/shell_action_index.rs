@@ -25,6 +25,11 @@ pub(crate) struct Command {
  pub(crate) category:&'static [u8],
  keywords:&'static [u8],
 }
+#[cfg(not(feature="slint-about"))]
+impl Command {
+ pub(crate) fn aliases(self)->&'static [u8]{self.keywords}
+ pub(crate) fn effect(self)->&'static [u8]{if self.category==b"APP"{b"FOCUSES EXISTING APP"}else{b"OPENS VIEW ONLY"}}
+}
 const INDEX_SIZE:usize=if cfg!(feature="slint-about"){8}else{20};
 const INDEX:[Command;INDEX_SIZE]=[
  Command{target:Target::Files,label:b"OPEN FILES",category:b"APP",keywords:b"FILE MANAGER BROWSE FOLDER"},
@@ -94,17 +99,36 @@ pub(crate) struct Palette{
  previous_rules:Option<(u8,u8,u8,bool)>,
  #[cfg(not(feature="slint-about"))]
  rules_undone:bool,
+ #[cfg(not(feature="slint-about"))] review:bool,
+ #[cfg(not(feature="slint-about"))] preview:Option<Command>,
 }
 impl Palette{
  pub(crate) fn new()->Self{
   let mut p=Self{bytes:[0;QUERY_LIMIT],len:0,ranked:[None;INDEX.len()],count:0,page:0,scope:0,matching:0,sort:0,aliases:true,before_clear:None,
    #[cfg(not(feature="slint-about"))] previous_rules:None,
-   #[cfg(not(feature="slint-about"))] rules_undone:false};
+   #[cfg(not(feature="slint-about"))] rules_undone:false,
+   #[cfg(not(feature="slint-about"))] review:false,
+   #[cfg(not(feature="slint-about"))] preview:None};
   p.refresh();p
  }
+ #[cfg(not(feature="slint-about"))]
+ pub(crate) fn review_mode(&self)->bool{self.review}
+ #[cfg(not(feature="slint-about"))]
+ pub(crate) fn toggle_review(&mut self){if self.preview.is_none(){self.review=!self.review;}}
+ #[cfg(not(feature="slint-about"))]
+ pub(crate) fn preview(&self)->Option<Command>{self.preview}
+ #[cfg(not(feature="slint-about"))]
+ pub(crate) fn select(&mut self,command:Command)->Option<Command>{
+  if self.preview.is_some() || !self.ranked[..self.count].contains(&Some(command)){return None;}
+  if self.review{self.preview=Some(command);None}else{Some(command)}
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(crate) fn cancel_preview(&mut self){self.preview=None;}
  pub(crate) fn query(&self)->&[u8]{&self.bytes[..self.len]}
  pub(crate) fn count(&self)->usize{self.count}
  pub(crate) fn key(&mut self,key:u8){
+  #[cfg(not(feature="slint-about"))]
+  if self.preview.is_some(){return;}
   match key{
    0=>{if self.len>0{self.before_clear=Some((self.bytes,self.len));}self.bytes.fill(0);self.len=0;},
    8|127 if self.len>0=>{self.len-=1;self.bytes[self.len]=0;},

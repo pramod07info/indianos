@@ -217,3 +217,30 @@ existing Edit Tools return and ordinary Notes save confirmation separately.
 a candidate; punctuation, spaces and draft edges are boundaries. The mode
 combines with case sensitivity, remains active while editing the query,
 and applies to both one-match and all-match previews.
+
+### Review draft history before applying it
+
+In Edit Tools, **J** opens the draft history review. **U**, **Y**, and **F**
+select the exact undo, redo, or original entry snapshot, respectively,
+without changing the current draft. The preview shows the snapshot text,
+saved cursor column and length. **D** compares the current draft (first
+text row) with the candidate (second text row), reporting the first
+differing column or no text difference; Enter on this comparison is
+inert, and Tab returns to the preview. Enter on an available preview
+applies only that draft edit, using the same undo/redo state as the
+existing direct controls. Tab cancels without changing either buffer,
+cursor or history. An unavailable snapshot never applies. The original
+U/Y/F shortcuts still work. No operation submits a file request; Notes
+requires its separate ordinary Save action to write anything.
+
+
+### Inspect individual draft differences
+
+In a history or checkpoint comparison, press **I** to inspect each differing
+column. **H/E** select the first or last difference, **Up/Down** move one
+position without wrapping. The screen shows the selected difference number,
+total count, exact column, and current and target bytes in hexadecimal.
+A missing byte is shown as `--`, distinct from a space (`20`).
+Equal text shows No Text Difference. Enter does nothing in the inspector;
+Tab returns to the same comparison. Only the existing explicit restore or
+apply controls change the draft, and only a separate Save writes a file.

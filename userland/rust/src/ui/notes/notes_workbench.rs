@@ -89,7 +89,13 @@ impl Transform {
 enum RangeEdit { Upper, Lower, Compact }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Page { Edit, Insert, Cleanup, Counts, Composition, Clear, Keys(u8), FindQuery, FindResults, MatchInfo, ReplaceText, ReplacePreview, ReplaceAllText, ReplaceAllPreview, SelectRange, Checkpoint, WordTools, WordPreview(bool), WordNav, Separators, SeparatorPreview, SwapPreview, RangePreview(RangeEdit), CheckpointCompare }
+enum HistorySource { Undo, Redo, Entry }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DiffSource { History(HistorySource), Checkpoint }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Page { Edit, Insert, Cleanup, Counts, Composition, Clear, Keys(u8), FindQuery, FindResults, MatchInfo, ReplaceText, ReplacePreview, ReplaceAllText, ReplaceAllPreview, SelectRange, Checkpoint, WordTools, WordPreview(bool), WordNav, Separators, SeparatorPreview, SwapPreview, RangePreview(RangeEdit), CheckpointCompare, HistoryReview(HistorySource), HistoryCompare(HistorySource), DiffInspect(DiffSource) }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Result { Paint, Use, Cancel }
@@ -114,21 +120,23 @@ pub(super) struct Workbench {
 }
 
 const KEYS: &[(&[u8], &[u8], &[u8])] = &[
-    (b"EDIT KEYS 1 OF 15", b"UP LEFT DOWN RIGHT", b"H START E END"),
-    (b"EDIT KEYS 2 OF 15", b"P PREV W NEXT WORD", b"I INSERT TAB TO EDIT"),
-    (b"EDIT KEYS 3 OF 15", b"B BACKSPACE X DELETE", b"U UNDO Y REDO"),
-    (b"EDIT KEYS 4 OF 15", b"K CLEAR F RESET", b"ENTER USE Q CANCEL"),
-    (b"EDIT KEYS 5 OF 15", b"2 CLEAN 3 INFO 5 FIND", b"ARROWS PICK R REPLACE"),
-    (b"EDIT KEYS 6 OF 15", b"C CASE E EDIT QUERY", b"ENTER JUMP TAB BACK"),
-    (b"EDIT KEYS 7 OF 15", b"6 SELECT Y COPY X CUT", b"V PASTE TAB CANCEL"),
-    (b"EDIT KEYS 8 OF 15", b"7 DRAFT CHECKPOINT", b"S KEEP ENTER RESTORE"),
-    (b"EDIT KEYS 9 OF 15", b"8 DRAFT WORD TOOLS", b"D DUPLICATE X DELETE"),
-    (b"EDIT KEYS 10 OF 15", b"9 WORD NAV 0 SEPARATOR", b"ARROWS PICK ENTER USE"),
-    (b"EDIT KEYS 11 OF 15", b"8 THEN S SWAPS WORDS", b"TAB CANCEL ENTER USE"),
-    (b"EDIT KEYS 12 OF 15", b"6 THEN U L OR S", b"RANGE CASE OR SPACING"),
-    (b"EDIT KEYS 13 OF 15", b"7 THEN D COMPARES", b"ENTER JUMP TAB BACK"),
-    (b"EDIT KEYS 14 OF 15", b"FIND H FIRST L LAST", b"M MATCH A REPLACE ALL"),
-    (b"EDIT KEYS 15 OF 15", b"W WHOLE WORD ON/OFF", b"C CASE E EDIT QUERY"),
+    (b"EDIT KEYS 1 OF 17", b"UP LEFT DOWN RIGHT", b"H START E END"),
+    (b"EDIT KEYS 2 OF 17", b"P PREV W NEXT WORD", b"I INSERT TAB TO EDIT"),
+    (b"EDIT KEYS 3 OF 17", b"B BACKSPACE X DELETE", b"U UNDO Y REDO"),
+    (b"EDIT KEYS 4 OF 17", b"K CLEAR F RESET", b"ENTER USE Q CANCEL"),
+    (b"EDIT KEYS 5 OF 17", b"2 CLEAN 3 INFO 5 FIND", b"ARROWS PICK R REPLACE"),
+    (b"EDIT KEYS 6 OF 17", b"C CASE E EDIT QUERY", b"ENTER JUMP TAB BACK"),
+    (b"EDIT KEYS 7 OF 17", b"6 SELECT Y COPY X CUT", b"V PASTE TAB CANCEL"),
+    (b"EDIT KEYS 8 OF 17", b"7 DRAFT CHECKPOINT", b"S KEEP ENTER RESTORE"),
+    (b"EDIT KEYS 9 OF 17", b"8 DRAFT WORD TOOLS", b"D DUPLICATE X DELETE"),
+    (b"EDIT KEYS 10 OF 17", b"9 WORD NAV 0 SEPARATOR", b"ARROWS PICK ENTER USE"),
+    (b"EDIT KEYS 11 OF 17", b"8 THEN S SWAPS WORDS", b"TAB CANCEL ENTER USE"),
+    (b"EDIT KEYS 12 OF 17", b"6 THEN U L OR S", b"RANGE CASE OR SPACING"),
+    (b"EDIT KEYS 13 OF 17", b"7 THEN D COMPARES", b"ENTER JUMP TAB BACK"),
+    (b"EDIT KEYS 14 OF 17", b"FIND H FIRST L LAST", b"M MATCH A REPLACE ALL"),
+    (b"EDIT KEYS 15 OF 17", b"W WHOLE WORD ON/OFF", b"C CASE E EDIT QUERY"),
+    (b"EDIT KEYS 16 OF 17", b"J REVIEW U Y F PICKS", b"D DIFF ENTER APPLY"),
+    (b"EDIT KEYS 17 OF 17", b"DIFF I INSPECT COLUMNS", b"H E ARROWS TAB BACK"),
 ];
 
 fn pair<const N: usize>(label: &[u8; N], at: usize, n: usize) -> [u8; 22] {
@@ -186,7 +194,7 @@ impl Workbench {
     pub(super) const fn empty() -> Self {
         Self { page: Page::Edit, text: Text::EMPTY, entry: Text::EMPTY, undo: None,
             redo: None, transform: 0, preview: Text::EMPTY, stats: [[b' '; 22]; 3],
-            indicator: [b' '; 22], hint: b"4 KEYS 5 FIND 6 SELECT", find: Find::EMPTY,
+            indicator: [b' '; 22], hint: b"4 KEYS J REVIEW", find: Find::EMPTY,
             replacement: Text::EMPTY, selection_end: 0, clip: Text::EMPTY, checkpoint: None, nav_index: 0 }
     }
 
@@ -218,6 +226,31 @@ impl Workbench {
                     RangeEdit::Compact => b"RANGE COMPACT SPACES",
                 },
                 self.preview.slice(), b"ENTER APPLY TAB BACK", b"DRAFT ONLY NOT SAVED"],
+            Page::HistoryReview(source) => {
+                let title = match source {
+                    HistorySource::Undo => b"UNDO DRAFT PREVIEW".as_slice(),
+                    HistorySource::Redo => b"REDO DRAFT PREVIEW",
+                    HistorySource::Entry => b"ENTRY DRAFT PREVIEW",
+                };
+                match self.history_snapshot(source) {
+                    Some(snapshot) => [title, snapshot.slice(), &self.stats[0],
+                        b"ENTER APPLY D DIFF"],
+                    None => [title, b"NO SNAPSHOT", b"U UNDO Y REDO F ENTRY", b"TAB BACK"],
+                }
+            },
+            Page::HistoryCompare(source) => {
+                let title = match source {
+                    HistorySource::Undo => b"UNDO DRAFT DIFFERENCE".as_slice(),
+                    HistorySource::Redo => b"REDO DRAFT DIFFERENCE",
+                    HistorySource::Entry => b"ENTRY DRAFT DIFFERENCE",
+                };
+                [title, self.text(), self.history_snapshot(source).map_or(&b""[..], Text::slice),
+                    &self.stats[0]]
+            },
+            Page::DiffInspect(source) => [
+                match source { DiffSource::History(_) => b"HISTORY DIFF INSPECT".as_slice(),
+                    DiffSource::Checkpoint => b"CHECKPOINT DIFF LIST" },
+                &self.stats[0], &self.stats[1], b"H E ARROWS TAB BACK"],
             Page::CheckpointCompare => [b"CHECKPOINT DIFFERENCE", self.text(),
                 self.checkpoint.as_ref().map_or(&b""[..], Text::slice), &self.stats[0]],
             Page::WordNav => [b"DRAFT WORD NAVIGATOR",
@@ -283,9 +316,28 @@ impl Workbench {
             } else if self.find.whole_word { *b"NO WHOLE WORD MATCH   " }
             else if self.find.exact_case { *b"NO EXACT CASE MATCH   " }
             else { *b"NO MATCHES IN DRAFT   " };
+        } else if let Page::HistoryReview(source) = self.page {
+            if let Some(snapshot) = self.history_snapshot(source).copied() {
+                self.stats[0] = pair(b"COL 00 USED 00/20", 4, snapshot.cursor + 1);
+                decimal(&mut self.stats[0], 12, snapshot.len);
+            }
+        } else if let Page::HistoryCompare(source) = self.page {
+            self.stats[0] = Self::inspect_hint(self.diff_column(DiffSource::History(source), 0).1);
         } else if self.page == Page::CheckpointCompare {
-            self.stats[0] = self.checkpoint_difference().map_or(*b"NO TEXT DIFFERENCE    ",
-                |offset| pair(b"FIRST DIFF COL 00", 15, offset + 1));
+            self.stats[0] = Self::inspect_hint(self.checkpoint_difference());
+        } else if let Page::DiffInspect(source) = self.page {
+            let (count, offset, current, target) = self.diff_column(source, self.nav_index);
+            self.stats[0] = if let Some(i) = offset {
+                let mut row = pair(b"DIFF 00/00 COL 00", 5, self.nav_index + 1);
+                decimal(&mut row, 8, count);
+                decimal(&mut row, 15, i + 1);
+                row
+            } else { *b"NO TEXT DIFFERENCE    " };
+            self.stats[1] = *b"CUR -- TARGET -- HEX  ";
+            if offset.is_some() {
+                Self::hex_byte(&mut self.stats[1][4..6], current);
+                Self::hex_byte(&mut self.stats[1][14..16], target);
+            }
         } else if self.page == Page::Checkpoint {
             if let Some(snapshot) = self.checkpoint {
                 self.stats[0] = pair(b"COL 00 USED 00/20", 4, snapshot.cursor + 1);
@@ -322,6 +374,74 @@ impl Workbench {
         self.text = next;
         self.redo = None;
         true
+    }
+
+    fn inspect_hint(offset: Option<usize>) -> [u8; 22] {
+        let mut row = offset.map_or(*b"NO TEXT DIFFERENCE    ",
+            |i| pair(b"FIRST DIFF COL 00", 15, i + 1));
+        row[19] = b'I';
+        row
+    }
+
+    // Compare exact columns, not inferred insertions or deletions. Missing
+    // bytes remain distinct from a real space, and the inspection index is
+    // independent from draft cursor, saved checkpoint and undo/redo.
+    fn diff_column(&self, source: DiffSource, index: usize) -> (usize, Option<usize>, Option<u8>, Option<u8>) {
+        let snapshot = match source {
+            DiffSource::History(history) => self.history_snapshot(history),
+            DiffSource::Checkpoint => self.checkpoint.as_ref(),
+        };
+        let Some(snapshot) = snapshot else { return (0, None, None, None); };
+        let mut count = 0;
+        let mut selected = (None, None, None);
+        for i in 0..self.text.len.max(snapshot.len) {
+            let current = self.text().get(i).copied();
+            let target = snapshot.slice().get(i).copied();
+            if current != target {
+                if count == index { selected = (Some(i), current, target); }
+                count += 1;
+            }
+        }
+        (count, selected.0, selected.1, selected.2)
+    }
+
+    fn hex_byte(out: &mut [u8], byte: Option<u8>) {
+        if let Some(byte) = byte {
+            let digits = b"0123456789ABCDEF";
+            out[0] = digits[(byte >> 4) as usize];
+            out[1] = digits[(byte & 15) as usize];
+        }
+    }
+
+    fn history_snapshot(&self, source: HistorySource) -> Option<&Text> {
+        match source {
+            HistorySource::Undo => self.undo.as_ref(),
+            HistorySource::Redo => self.redo.as_ref(),
+            HistorySource::Entry => Some(&self.entry),
+        }
+    }
+
+    fn apply_history(&mut self, source: HistorySource) {
+        self.hint = match source {
+            HistorySource::Undo => {
+                if let Some(undo) = self.undo.take() {
+                    self.redo = Some(self.text);
+                    self.text = undo;
+                    b"CHANGE UNDONE"
+                } else { b"NO CHANGE TO UNDO" }
+            },
+            HistorySource::Redo => {
+                if let Some(redo) = self.redo.take() {
+                    self.undo = Some(self.text);
+                    self.text = redo;
+                    b"CHANGE REDONE"
+                } else { b"NO CHANGE TO REDO" }
+            },
+            HistorySource::Entry => {
+                if self.apply(self.entry) { b"ENTRY TEXT RESTORED" }
+                else { b"DRAFT UNCHANGED" }
+            },
+        };
     }
 
     fn cursor(&mut self, key: u8) {
@@ -485,11 +605,7 @@ impl Workbench {
     }
 
     fn checkpoint_difference(&self) -> Option<usize> {
-        let snapshot = self.checkpoint?;
-        let draft = self.text();
-        let before = snapshot.slice();
-        draft.iter().zip(before).position(|(a, b)| a != b)
-            .or_else(|| (draft.len() != before.len()).then_some(draft.len().min(before.len())))
+        self.diff_column(DiffSource::Checkpoint, 0).1
     }
 
     fn copy_range(&mut self, cut: bool) {
@@ -653,7 +769,39 @@ impl Workbench {
                 }
                 _ => {}
             },
+            Page::HistoryReview(source) => match key {
+                b'u' => self.page = Page::HistoryReview(HistorySource::Undo),
+                b'y' => self.page = Page::HistoryReview(HistorySource::Redo),
+                b'f' => self.page = Page::HistoryReview(HistorySource::Entry),
+                b'd' if self.history_snapshot(source).is_some() => self.page = Page::HistoryCompare(source),
+                b'\t' | b'q' => { self.page = Page::Edit; self.hint = b"REVIEW CANCELED"; }
+                _ if enter && self.history_snapshot(source).is_some() => {
+                    self.apply_history(source);
+                    self.page = Page::Edit;
+                }
+                _ => {}
+            },
+            Page::HistoryCompare(source) => match key {
+                b'i' => { self.nav_index = 0; self.page = Page::DiffInspect(DiffSource::History(source)); }
+                b'\t' | b'd' => self.page = Page::HistoryReview(source),
+                _ => {} // Enter is deliberately inert in a comparison.
+            },
+            Page::DiffInspect(source) => {
+                let (count, _, _, _) = self.diff_column(source, self.nav_index);
+                match key {
+                    b'h' => self.nav_index = 0,
+                    b'e' => self.nav_index = count.saturating_sub(1),
+                    0x10 => self.nav_index = self.nav_index.saturating_sub(1),
+                    0x0e => self.nav_index = (self.nav_index + 1).min(count.saturating_sub(1)),
+                    b'\t' => self.page = match source {
+                        DiffSource::History(history) => Page::HistoryCompare(history),
+                        DiffSource::Checkpoint => Page::CheckpointCompare,
+                    },
+                    _ => {} // Never applies text or changes the draft cursor.
+                }
+            },
             Page::CheckpointCompare => match key {
+                b'i' => { self.nav_index = 0; self.page = Page::DiffInspect(DiffSource::Checkpoint); }
                 b'\t' => { self.page = Page::Checkpoint; self.hint = b"D DIFF ENTER RESTORE"; }
                 _ if enter => {
                     if let Some(offset) = self.checkpoint_difference() {
@@ -877,7 +1025,7 @@ impl Workbench {
             Page::Keys(i) => {
                 if enter || key == b'\t' {
                     self.page = Page::Edit;
-                    self.hint = b"4 KEYS 5 FIND 6 SELECT";
+                    self.hint = b"4 KEYS J REVIEW";
                 } else if key == 0x10 { self.page = Page::Keys(i.saturating_sub(1)); }
                 else if key == 0x0e { self.page = Page::Keys((i + 1).min(KEYS.len() as u8 - 1)); }
             }
@@ -928,25 +1076,12 @@ impl Workbench {
                 b'0' => { self.page = Page::Separators; self.hint = b"PICK A SEPARATOR"; }
                 b'v' => self.paste(),
                 b'k' => self.page = Page::Clear,
-                b'f' => {
-                    self.hint = if self.apply(self.entry) { b"ENTRY TEXT RESTORED" } else { b"DRAFT UNCHANGED" };
-                }
+                b'j' => self.page = Page::HistoryReview(HistorySource::Undo),
+                b'f' => self.apply_history(HistorySource::Entry),
                 b'x' => self.delete(true),
                 b'b' | 8 | 127 => self.delete(false),
-                b'u' => {
-                    if let Some(undo) = self.undo.take() {
-                        self.redo = Some(self.text);
-                        self.text = undo;
-                        self.hint = b"CHANGE UNDONE";
-                    } else { self.hint = b"NO CHANGE TO UNDO"; }
-                }
-                b'y' => {
-                    if let Some(redo) = self.redo.take() {
-                        self.undo = Some(self.text);
-                        self.text = redo;
-                        self.hint = b"CHANGE REDONE";
-                    } else { self.hint = b"NO CHANGE TO REDO"; }
-                }
+                b'u' => self.apply_history(HistorySource::Undo),
+                b'y' => self.apply_history(HistorySource::Redo),
                 0x10 | 0x0e | b'h' | b'e' | b'p' | b'w' => {
                     self.cursor(key);
                     self.hint = b"6 SELECT V PASTE";
@@ -975,6 +1110,102 @@ mod tests {
         assert_eq!(b.key(b'\n'), Result::Paint);
     }
 
+
+    #[test]
+    fn history_column_inspector_distinguishes_spaces_and_missing_bytes() {
+        let mut b = bench(b"a b");
+        b.key(b'h'); b.key(b'x'); b.key(b'i'); b.key(b'z'); b.key(b'\t');
+        b.key(b'e'); b.key(b'i'); b.key(b'!'); b.key(b'\t');
+        let old = b.text; let undo = b.undo; let redo = b.redo;
+        for key in [b'j', b'f', b'd', b'i'] { b.key(key); }
+        assert_eq!(b.fields()[0], b"HISTORY DIFF INSPECT");
+        assert!(b.fields()[1].starts_with(b"DIFF 01/02 COL 01"));
+        assert!(b.fields()[2].starts_with(b"CUR 7A TARGET 61 HEX"));
+        b.key(b'e'); b.key(0x0e);
+        assert!(b.fields()[1].starts_with(b"DIFF 02/02 COL 04"));
+        assert!(b.fields()[2].starts_with(b"CUR 21 TARGET -- HEX"));
+        b.key(0x10); b.key(0x10); b.key(b'\n');
+        assert!(b.fields()[1].starts_with(b"DIFF 01/02 COL 01"));
+        assert_eq!(b.text, old); assert_eq!(b.undo, undo); assert_eq!(b.redo, redo);
+        b.key(b'\t'); assert_eq!(b.fields()[0], b"ENTRY DRAFT DIFFERENCE");
+        b.key(b'\t'); b.key(b'\t'); assert_eq!(b.text, old);
+        // The absent draft byte is different from an actual saved ASCII space.
+        b = bench(b"a "); b.key(b'b');
+        for key in [b'j', b'f', b'd', b'i'] { b.key(key); }
+        assert!(b.fields()[2].starts_with(b"CUR -- TARGET 20 HEX"));
+    }
+
+    #[test]
+    fn checkpoint_inspector_is_independent_and_empty_comparison_is_inert() {
+        let mut b = bench(b"abc");
+        for key in [b'7', b's', b'd', b'i', b'e', 0x0e, b'\n'] { b.key(key); }
+        assert_eq!(b.fields()[0], b"CHECKPOINT DIFF LIST");
+        assert!(b.fields()[1].starts_with(b"NO TEXT DIFFERENCE"));
+        assert!(b.fields()[2].starts_with(b"CUR -- TARGET -- HEX"));
+        assert_eq!(b.nav_index,0); assert!(b.undo.is_none());
+        for key in [b'\t', b'\t', b'\t', b'h', b'x', b'7', b'd', b'i'] { b.key(key); }
+        let old=b.text; let undo=b.undo; let checkpoint=b.checkpoint;
+        assert!(b.fields()[1].starts_with(b"DIFF 01/03 COL 01"));
+        b.key(b'e'); assert!(b.fields()[1].starts_with(b"DIFF 03/03 COL 03"));
+        assert!(b.fields()[2].starts_with(b"CUR -- TARGET 63 HEX"));
+        b.key(b'h'); b.key(0x0e); b.key(b'\n');
+        assert!(b.fields()[1].starts_with(b"DIFF 02/03 COL 02"));
+        assert_eq!(b.text,old); assert_eq!(b.undo,undo); assert_eq!(b.checkpoint,checkpoint);
+        b.key(b'\t'); assert_eq!(b.fields()[0],b"CHECKPOINT DIFFERENCE");
+        b.key(b'\n'); assert_eq!(b.text.cursor,0); assert_eq!(b.text(),b"bc");
+        assert_eq!(b.undo,undo); assert_eq!(b.checkpoint,checkpoint);
+    }
+
+    #[test]
+    fn draft_history_review_is_read_only_until_explicit_apply() {
+        let mut b = bench(b"viole");
+        b.key(b'h'); b.key(b'i'); b.key(b'x'); b.key(b'\t');
+        let changed=b.text;
+        let previous=b.undo;
+        b.key(b'j');
+        assert_eq!(b.fields()[0], b"UNDO DRAFT PREVIEW");
+        assert_eq!(b.fields()[1], b"viole");
+        assert_eq!(&b.fields()[2][..17], b"COL 01 USED 05/20");
+        b.key(b'd');
+        assert_eq!(b.fields()[0], b"UNDO DRAFT DIFFERENCE");
+        assert_eq!(b.fields()[1], b"xviole");
+        assert_eq!(b.fields()[2], b"viole");
+        assert_eq!(&b.fields()[3][..17], b"FIRST DIFF COL 01");
+        assert_eq!(b.key(b'\n'), Result::Paint);
+        assert_eq!(b.page,Page::HistoryCompare(HistorySource::Undo));
+        assert_eq!(b.text,changed);assert_eq!(b.undo,previous);assert!(b.redo.is_none());
+        b.key(b'\t');b.key(b'\t');
+        assert_eq!(b.page,Page::Edit);assert_eq!(b.text,changed);assert_eq!(b.undo,previous);
+        b.key(b'j');b.key(b'\n');
+        assert_eq!(b.text,previous.unwrap());assert_eq!(b.redo,Some(changed));
+        b.key(b'j');assert_eq!(b.fields()[1],b"NO SNAPSHOT");
+        assert_eq!(b.key(b'\n'), Result::Paint);assert_eq!(b.page,Page::HistoryReview(HistorySource::Undo));
+        b.key(b'y');assert_eq!(b.fields()[1],b"xviole");
+        b.key(b'\n');assert_eq!(b.text,changed);assert_eq!(b.undo,previous);
+        assert!(b.redo.is_none());
+    }
+
+    #[test]
+    fn entry_preview_and_cancel_keep_independent_checkpoint_clip_and_history() {
+        let mut b=bench(b"a b");
+        b.key(b'h');b.key(b'6');b.key(0x0e);b.key(b'y'); // copy selection
+        b.key(b'7');b.key(b's');b.key(b'\t'); // keep checkpoint
+        b.key(b'e');b.key(b'i');b.key(b'c');b.key(b'\t');b.key(b'u');
+        let redo=b.redo;let old=b.text;let clip=b.clip;let checkpoint=b.checkpoint;
+        b.key(b'j');b.key(b'f');b.key(b'd');
+        assert_eq!(b.fields()[0],b"ENTRY DRAFT DIFFERENCE");
+        assert_eq!(&b.fields()[3][..18],b"NO TEXT DIFFERENCE");
+        b.key(b'\t');b.key(b'\n'); // identical bytes: no new history.
+        assert_eq!(b.text,old);assert_eq!(b.redo,redo);assert_eq!(b.clip,clip);assert_eq!(b.checkpoint,checkpoint);
+        b.key(b'y');
+        assert_eq!(b.text(),b"a bc");
+        b.key(b'j');b.key(b'f');b.key(b'd');
+        assert_eq!(&b.fields()[3][..17],b"FIRST DIFF COL 04");
+        b.key(b'\t');b.key(b'\n');
+        assert_eq!(b.text(),b"a b");assert_eq!(b.text.cursor,3);
+        b.key(b'u');assert_eq!(b.text(),b"a bc");
+        assert_eq!(b.clip,clip);assert_eq!(b.checkpoint,checkpoint);
+    }
 
     #[test]
     fn replace_all_nonoverlap_previews_and_undoes_as_one_edit() {

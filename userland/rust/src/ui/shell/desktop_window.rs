@@ -308,7 +308,11 @@ enum LauncherAction{Focus(u8),
  Notes,
  Appearance,Theme(ShellTheme),Back,Revert,Reset,SearchBack,SearchClear,Settings(SettingsPage),DisplayTool(display_tools::Action),SettingsBack,SettingsClose,
  Setting(u8),ResetAccess,WindowLayout,CenterWindow,ShowTerminal,Help(help::Action),
- CommandSlot(usize),CommandPage(bool), CommandRefine(CommandRefine),Studio(StudioAction),OpenOrganizer,OrganizerAction(Organize),Session(SessionAction)}
+ CommandSlot(usize),CommandPage(bool), CommandRefine(CommandRefine),
+ #[cfg(not(feature="slint-about"))] CommandReviewToggle,
+ #[cfg(not(feature="slint-about"))] CommandReviewBack,
+ #[cfg(not(feature="slint-about"))] CommandReviewOpen,
+ Studio(StudioAction),OpenOrganizer,OrganizerAction(Organize),Session(SessionAction)}
 use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert,Reset,SearchBack,SearchClear};
 
 #[path="desktop_appearance_studio.rs"]
@@ -479,6 +483,13 @@ const COMMAND_VIEW:&[LauncherChoice]=&[
  ((32,352,153,18),LauncherAction::CommandRefine(CommandRefine::UndoClear),b"",b""),
  #[cfg(not(feature="slint-about"))]
  ((195,352,153,18),LauncherAction::CommandRefine(CommandRefine::RecoverRules),b"",b""),
+ #[cfg(not(feature="slint-about"))]
+ ((232,68,116,24),LauncherAction::CommandReviewToggle,b"REVIEW",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const COMMAND_REVIEW_VIEW:&[LauncherChoice]=&[
+ ((32,92,153,24),LauncherAction::CommandReviewBack,b"BACK",b""),
+ ((195,92,153,24),LauncherAction::CommandReviewOpen,b"OPEN VIEW",b""),
 ];
 
 const SEARCH_CAPACITY:usize=16;
@@ -780,6 +791,22 @@ impl Manager{
  fn command_palette(&self)->Option<&ActionPalette>{
   self.app_search.as_ref().and_then(AppSearch::active_commands)
  }
+ fn command_refinements_visible(&self)->bool{
+  #[cfg(not(feature="slint-about"))]
+  if self.command_preview().is_some(){return false;}
+  self.command_palette().is_some()
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn command_preview(&self)->Option<IndexedCommand>{self.command_palette().and_then(ActionPalette::preview)}
+ fn choose_indexed_command(&mut self,command:IndexedCommand){
+  #[cfg(feature="slint-about")]
+  self.launch_indexed_command(command);
+  #[cfg(not(feature="slint-about"))]
+  if let Some(palette)=self.app_search.as_mut().and_then(AppSearch::active_commands_mut){
+   if let Some(target)=palette.select(command){self.launch_indexed_command(target);}
+   else if palette.preview().is_some(){self.launcher_focus=None;}
+  }
+ }
  fn open_command_palette(&mut self,typed_shortcut:bool){
   if let Some(search)=&mut self.app_search{
    if typed_shortcut{search.bytes.fill(0);search.len=0;}
@@ -879,6 +906,8 @@ impl Manager{
    OrganizerPage::Precision=>&ORGANIZER_PRECISION,
    OrganizerPage::Alignment=>&ORGANIZER_ALIGNMENT,
   };}
+  #[cfg(not(feature="slint-about"))]
+  if self.command_preview().is_some(){return COMMAND_REVIEW_VIEW;}
   if self.command_palette().is_some(){COMMAND_VIEW}
   else if self.app_search.is_some(){SEARCH_VIEW}
   else if let Some(studio)=self.studio{studio.choices()}
@@ -939,7 +968,7 @@ impl Manager{
  fn activate_only_search_match(&mut self){
   let Some(search)=&self.app_search else{return;};
   if let Some(palette)=search.active_commands(){
-   if let Some(command)=palette.single(){self.launch_indexed_command(command);}
+   if let Some(command)=palette.single(){self.choose_indexed_command(command);}
    return;
   }
   if search.query()==b"COMMANDS"{self.open_command_palette(true);return;}
@@ -1008,8 +1037,24 @@ impl Manager{
    },
    LauncherAction::CommandSlot(slot)=>{
     if let Some(command)=self.command_palette().and_then(|p|p.item(slot)){
-     self.launch_indexed_command(command);
+     self.choose_indexed_command(command);
     }
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::CommandReviewToggle=>{
+    if let Some(p)=self.app_search.as_mut().and_then(AppSearch::active_commands_mut){
+     p.toggle_review();self.launcher_focus=None;
+    }
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::CommandReviewBack=>{
+    if let Some(p)=self.app_search.as_mut().and_then(AppSearch::active_commands_mut){
+     p.cancel_preview();self.launcher_focus=None;
+    }
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::CommandReviewOpen=>{
+    if let Some(command)=self.command_preview(){self.launch_indexed_command(command);}
    },
    LauncherAction::CommandPage(forward)=>{
     if let Some(palette)=self.app_search.as_mut().and_then(AppSearch::active_commands_mut){
@@ -1385,7 +1430,7 @@ impl Manager{
        next.start_app_search();
       },
       None if next.frame.launcher && (launcher_hit(next.launcher_panel(),x,y,next.frame.height)||
-          (next.command_palette().is_some()&&launcher_hit(COMMAND_REFINE_PANEL,x,y,next.frame.height)))=>{
+          (next.command_refinements_visible()&&launcher_hit(COMMAND_REFINE_PANEL,x,y,next.frame.height)))=>{
        next.launcher_focus=None;
        if let Some(slot)=next.launcher_choices().iter()
          .position(|&(rect,action,_,_)|next.launcher_choice_visible(action)&&launcher_hit(rect,x,y,next.frame.height)){
@@ -1654,13 +1699,17 @@ impl Manager{
    r.fill(left,h-bottom,width,rows,line);
    r.fill(left+1,h-bottom+1,width-2,rows-2,shell);
    r.fill(left+6,h-bottom+10,width-12,30,title);
-   if self.command_palette().is_some(){
+   if self.command_refinements_visible(){
     let (x,y,w,rows)=COMMAND_REFINE_PANEL;
     r.fill(x,h-y,w,rows,line);
     r.fill(x+1,h-y+1,w-2,rows-1,shell);
    }
    let mode=self.launcher_mode();
    let heading:&[u8]=match mode{
+    #[cfg(not(feature="slint-about"))]
+    2 if self.command_preview().is_some()=>b"COMMAND REVIEW",
+    #[cfg(not(feature="slint-about"))]
+    2 if self.command_palette().is_some_and(ActionPalette::review_mode)=>b"REVIEW RESULTS",
     2 if self.command_palette().is_some()=>b"COMMAND PALETTE",
     2=>b"APP SEARCH",3=>b"APPEARANCE",
     4=>if let Some(page)=self.organizer.page{match page{
@@ -1785,6 +1834,30 @@ impl Manager{
    }
    if let Some(search)=&self.app_search{
     if let Some(palette)=search.active_commands(){
+     #[cfg(not(feature="slint-about"))]
+     if let Some(command)=palette.preview(){
+      r.text(42,h-249,command.label,ink);
+      r.text(42,h-218,command.effect(),ink);
+      r.text(42,h-190,b"KEYWORDS",ink);
+      let aliases=command.aliases();
+      let split=if aliases.len()>23{
+       aliases[..24].iter().rposition(|&b|b==b' ').unwrap_or(23)
+      }else{aliases.len()};
+      r.text(42,h-171,&aliases[..split],ink);
+      if split<aliases.len(){r.text(42,h-152,&aliases[split+1..],ink);}
+      r.text(42,h-124,b"NO ACTION TAKEN",ink);
+     }else{
+      r.fill(32,h-255,316,27,title);
+      let query=palette.query();
+      r.text(42,h-249,if query.is_empty(){b"TYPE COMMAND OR KEYWORD"}else{query},ink);
+      if palette.count()==0{
+       r.text(42,h-212,b"NO COMMAND MATCH",ink);
+       if palette.refined(){r.text(42,h-193,b"CHECK QUERY OR FILTERS",ink);}
+      }
+      if palette.full(){r.text(240,h-249,b"MAX 16",ink);}
+     }
+     #[cfg(feature="slint-about")]
+     {
      r.fill(32,h-255,316,27,title);
      let query=palette.query();
      r.text(42,h-249,if query.is_empty(){b"TYPE COMMAND OR KEYWORD"}else{query},ink);
@@ -1793,6 +1866,7 @@ impl Manager{
       if palette.refined(){r.text(42,h-193,b"CHECK QUERY OR FILTERS",ink);}
      }
      if palette.full(){r.text(240,h-249,b"MAX 16",ink);}
+     }
     }else{
      let (cx,offset,cw,ch)=COMMAND_ENTRY;
      r.fill(cx,h-offset,cw,ch,button);
@@ -1903,6 +1977,12 @@ impl Manager{
      LauncherAction::CommandSlot(i)=>self.command_palette().and_then(|p|p.item(i)),
      _=>None,
     };
+    #[cfg(not(feature="slint-about"))]
+    let label=match action{
+     LauncherAction::CommandReviewToggle if self.command_palette().is_some_and(ActionPalette::review_mode)=>b"DIRECT".as_slice(),
+     LauncherAction::CommandReviewOpen if self.command_preview().is_some_and(|p|p.category==b"APP")=>b"OPEN APP".as_slice(),
+     _=>label,
+    };
     let label:&[u8]=if let Some(command)=indexed{command.label}
     else if let LauncherAction::CommandRefine(a)=action{self.command_palette().map_or(label,|p|p.label(a))}
     else if active{selected}else if !enabled{
@@ -1973,6 +2053,10 @@ impl Manager{
     r.fill(x,h-y,w,rows,title);
     r.text(x+10,h-y+5,b"J SESSION CONTROLS",ink);
    }else if let Some(palette)=self.command_palette(){
+    #[cfg(not(feature="slint-about"))]
+    if palette.preview().is_some(){r.text(42,h-62,b"TAB ENTER",ink);}
+    else{r.text(42,h-62,&palette.page_status(),ink);}
+    #[cfg(feature="slint-about")]
     r.text(42,h-62,&palette.page_status(),ink);
    }else if !access_page&&self.appearance_entry_theme.is_none()
       &&!self.app_search.as_ref().is_some_and(AppSearch::shows_notes)
