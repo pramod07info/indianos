@@ -682,6 +682,24 @@ def utility_pointer_park(size: tuple[int, int]) -> tuple[int, int]:
     return 380, height - 140
 
 
+def verify_utility_icon(image: tuple[int, int, bytes], name: str, *, hub: bool = False) -> None:
+    """Require the entire native glyph, including its clear padding."""
+    patterns = {
+        "calculator": (214, (0x000,0x3fc,0x204,0x2f4,0x204,0x3fc,0x294,0x204,0x294,0x204,0x3fc,0x000)),
+        "converter": (164, (0x000,0x080,0x100,0x7fc,0x100,0x080,0x010,0x008,0x3fe,0x008,0x010,0x000)),
+        "data-size": (114, (0x000,0x01e,0x012,0x01e,0x0fe,0x082,0x0fe,0x000,0x7fe,0x402,0x7fe,0x000)),
+    }
+    if name not in patterns:
+        raise AssertionError("unknown native utility icon")
+    bottom, rows = patterns[name]
+    x, top = (328, image[1] - bottom + 6) if hub else (268, image[1] - 222 + 8)
+    ink, background = bytes((38, 53, 80)), bytes((215, 224, 255))
+    for dy, bits in enumerate(rows):
+        for dx in range(12):
+            if color_at(image, x + dx, top + dy) != (ink if bits & (1 << dx) else background):
+                raise AssertionError(f"native {name} icon did not match the selected utility")
+
+
 def pointer_button(session: QemuSession, position: tuple[int, int], buttons: int) -> None:
     since = len(session.output)
     session.hmp(f"mouse_button {buttons}")
@@ -3732,7 +3750,9 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     click(utility_park, (260, height - 240))
     for key in "calc":
         acknowledged_key(session, key, query_ack)
-    verify_text_pixels(shot("calculator-route"), "search-files", "CALCULATOR", (0, -85))
+    route = shot("calculator-route")
+    verify_text_pixels(route, "search-files", "CALCULATOR", (0, -85))
+    verify_utility_icon(route, "calculator")
     before_calc = len(session.output)
     acknowledged_key(session, "ret", selected)
     opened_calc = shot("calculator-open")
@@ -3894,7 +3914,9 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     click(utility_park, (260, height - 240))
     for key in "radix":
         acknowledged_key(session, key, query_ack)
-    verify_text_pixels(shot("converter-route"), "search-files", "CONVERTER", (0, -85))
+    route = shot("converter-route")
+    verify_text_pixels(route, "search-files", "CONVERTER", (0, -85))
+    verify_utility_icon(route, "converter")
     before_convert = len(session.output)
     acknowledged_key(session, "ret", selected)
     opened_converter = shot("converter-open")
@@ -3965,7 +3987,9 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     click(utility_park, (260, height - 240))
     for key in "capacity":
         acknowledged_key(session, key, query_ack)
-    verify_text_pixels(shot("capacity-search"), "search-files", "DATA SIZE", (0, -85))
+    route = shot("capacity-search")
+    verify_text_pixels(route, "search-files", "DATA SIZE", (0, -85))
+    verify_utility_icon(route, "data-size")
     click(utility_park, (285, height - 57))
     acknowledged_key(session, "ret", selected)
     capacity_review = shot("capacity-review")
@@ -4002,6 +4026,8 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
                          ("utility-data-size-description", "BYTES KIB MIB GIB TIB"),
                          ("utility-clear-policy", "BACK CLEARS EACH TOOL")):
         verify_text_pixels(hub, field, label)
+    for name in ("calculator", "converter", "data-size"):
+        verify_utility_icon(hub, name, hub=True)
     acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
     acknowledged_key(session, "ret", selected)
     verify_text_pixels(shot("utility-calculator-open"), "calculator-title", "CALCULATOR")

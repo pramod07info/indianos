@@ -16,10 +16,16 @@ class DesktopIconAssets(unittest.TestCase):
         actual = ROOT / "userland/rust/src/ui/shell/desktop_icon_masks.rs"
         self.assertEqual(result.encode(), actual.read_bytes())
         authored = sorted(folder.glob("*.svg"))
-        self.assertGreaterEqual(len(authored), 40)
+        self.assertGreaterEqual(len(authored), 49)
         # Direct pixel checks are separate from the round-trip generator check.
         self.assertEqual(icons.rows(folder / "files.svg")[2], 0b0011110)
         self.assertEqual(icons.rows(folder / "terminal.svg")[2], 0b11111111110)
+        # Three native utility silhouettes remain distinct and readable.
+        self.assertEqual(icons.rows(folder / "calculator.svg")[1], 0x3fc)
+        self.assertEqual(icons.rows(folder / "converter.svg")[3], 0x7fc)
+        self.assertEqual(icons.rows(folder / "data-size.svg")[8], 0x7fe)
+        self.assertEqual(len({icons.rows(folder / (name + ".svg")) for name in
+                              ("calculator", "converter", "data-size", "tools")}), 4)
 
     def test_rejects_non_grid_overlaps_outside_pixels_and_empty_shapes(self):
         for inner in (

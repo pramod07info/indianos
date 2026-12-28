@@ -244,3 +244,11 @@ parking trip), it requires 382 rather than 812 motion packets at
 guest still must acknowledge each physical motion/button transition after
 frame publication; these host counts do not establish QEMU wall-clock
 speed, guest latency or real-hardware performance.
+
+The three tools also have distinct native 12×12 monochrome cues: calculator
+keypad, opposing conversion arrows, and graduated data-size bars. The same
+typed icon identity is used for each Tools card and matching command result
+or Recent entry. These are supplemental labels, not new hit targets or storage
+capabilities. Large-label mode still reserves the entire text lane. Six
+additional exact foreground-and-padding checks use the existing QEMU route
+and catalog captures; no physical input sequence or screenshot was added.

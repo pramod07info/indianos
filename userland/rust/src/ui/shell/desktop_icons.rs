@@ -49,9 +49,10 @@ pub(super) fn settings(page: SettingsPage) -> Icon {
         SettingsPage::AboutScope => Icon::Shield,
         SettingsPage::AboutSupport => Icon::Guide,
         SettingsPage::Guide(p) => guide(p),
-        SettingsPage::Calculator | SettingsPage::Utilities => Icon::Tools,
-        SettingsPage::CalculatorHistory(_) => Icon::Guide,
-        SettingsPage::Converter | SettingsPage::Capacity => Icon::Tools,
+        SettingsPage::Utilities => Icon::Tools,
+        SettingsPage::Calculator | SettingsPage::CalculatorHistory(_) => Icon::Calculator,
+        SettingsPage::Converter => Icon::Converter,
+        SettingsPage::Capacity => Icon::DataSize,
     }
 }
 
@@ -146,7 +147,9 @@ fn command(target: CommandTarget) -> Icon {
         CommandTarget::AccessTools => Icon::Access,
         CommandTarget::DisplayTools => Icon::Display,
         CommandTarget::WindowOverlap => Icon::Windows,
-        CommandTarget::Calculator | CommandTarget::Converter | CommandTarget::Capacity => Icon::Tools,
+        CommandTarget::Calculator => Icon::Calculator,
+        CommandTarget::Converter => Icon::Converter,
+        CommandTarget::Capacity => Icon::DataSize,
     }
 }
 

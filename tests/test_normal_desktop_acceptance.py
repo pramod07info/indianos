@@ -1382,9 +1382,13 @@ class NormalDesktopControls(unittest.TestCase):
                                         or y + 10 < top or y - 10 >= top + 14,
                                         (size, field, expected, point, (left, top, span)))
                     checks.append((field, expected, offset, kwargs))
+                def verify_icon(image, name, *, hub=False):
+                    self.assertEqual(tuple(session.position), point)
+                    checks.append(("utility-icon", name, hub, {}))
                 with patch.object(harness, "utility_pointer_park", return_value=point), \
                      patch.object(harness, "acknowledged_key", side_effect=key), \
-                     patch.object(harness, "verify_text_pixels", side_effect=verify):
+                     patch.object(harness, "verify_text_pixels", side_effect=verify), \
+                     patch.object(harness, "verify_utility_icon", side_effect=verify_icon):
                     harness.exercise_native_utility_views(session, Path("mock"), size)
                 self.assertEqual(tuple(session.position), center)
                 self.assertEqual(session.buttons, 0)
@@ -1394,7 +1398,8 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertEqual(new.actions, old.actions)
             self.assertEqual(new.shots, old.shots)
             self.assertEqual(new_checks, old_checks)
-            self.assertGreater(len(new_checks), 90)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 130)
+            self.assertEqual(sum(check[0] == 'utility-icon' for check in new_checks), 6)
             self.assertGreater(len(new.shots), 40)
             if size == (1280, 800):
                 # Compare to the original center-only round trips, even
@@ -1406,6 +1411,37 @@ class NormalDesktopControls(unittest.TestCase):
         for size in ((639, 480), (640, 479)):
             with self.assertRaises(AssertionError):
                 harness.utility_pointer_park(size)
+
+    def test_native_utility_icon_oracle_rejects_wrong_silhouette_and_missing_padding(self):
+        # Independent authored asset source, not the harness's expected masks.
+        import importlib.util
+        spec=importlib.util.spec_from_file_location("utility_icon_source",ROOT/"tools"/"generate_desktop_icons.py")
+        module=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        rows=module.rows
+        for width, height in ((640,480),(1280,800)):
+            for name, bottom in (("calculator",214),("converter",164),("data-size",114)):
+                pattern=rows(ROOT/"desktop"/"icons"/(name+".svg"))
+                for hub in (False,True):
+                    x, top=(328,height-bottom+6) if hub else (268,height-222+8)
+                    background=bytes((215,224,255))
+                    ink=bytes((38,53,80))
+                    pixels=bytearray(background*(width*height))
+                    for dy,bits in enumerate(pattern):
+                        for dx in range(12):
+                            if bits&(1<<dx):
+                                at=((top+dy)*width+x+dx)*3
+                                pixels[at:at+3]=ink
+                    harness.verify_utility_icon((width,height,bytes(pixels)), name, hub=hub)
+                    # A different typed utility must fail, not just any visible glyph.
+                    if not hub:
+                        wrong="converter" if name=="calculator" else "calculator"
+                        with self.assertRaises(AssertionError):
+                            harness.verify_utility_icon((width,height,bytes(pixels)),wrong)
+                    at=(top*width+x)*3
+                    pixels[at:at+3]=ink # Clear padding is also evidence.
+                    with self.assertRaises(AssertionError):
+                        harness.verify_utility_icon((width,height,bytes(pixels)),name,hub=hub)
 
     def test_pointer_ack_requires_fresh_complete_target_state_after_presented_frame(self):
         frame = b"\n".join((harness.FRAME_PRESENTED, self.frame_cost(), harness.FRAME_PUBLISHED)) + b"\n"
