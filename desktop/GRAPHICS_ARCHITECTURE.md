@@ -68,3 +68,30 @@ A gate is not accepted by a PR merge, a mockup, or a screenshot alone. Mark the 
 - [Slint Cargo feature catalog](https://docs.slint.dev/latest/docs/rust/slint/docs/cargo_features/). Validate the precise release and feature set before pinning.
 - [tiny-skia feature list](https://docs.rs/crate/tiny-skia/latest/features). Evaluate the actual target dependency closure, not just the advertised features.
 - [W3C WGSL specification](https://www.w3.org/TR/WGSL/).
+
+
+## Acceptance runtime scheduling (not a UI performance claim)
+
+The completed [exact-main #1064 combined retry](https://github.com/pramod07info/indianos/actions/runs/52105147832/job/161208813028)
+recorded the initial healthy desktop at 17:26:31 UTC (started 16:06:00),
+the cold readback at 17:30:03, and the full independent healthy preview
+repeat at 18:50:37. Both full healthy boots took about 80 minutes each,
+before the remaining recovery scenarios. This is measured CI runtime,
+not guest input latency or a claim of hardware performance.
+
+The normal-desktop workflow may explicitly opt into overlapping the
+independent repeat with the unchanged sequential persistence pair.
+It admits this scheduling only with at least three effective runner CPUs
+and two GiB available memory; otherwise the original sequential run is
+used. The repeat runs the identical complete healthy desktop test in a
+separate process, from exclusive fresh selected storage, with independent
+serial/monitor sockets and evidence paths. The parent retains its exact
+log and requires a successful exit, a fresh completion receipt and the
+same GPT guard before starting the remaining sequential recovery cases.
+Either failure fails the same required job, with no fallback retry or
+loss of evidence. Neither QEMU command, guest deadline, individual test,
+gate receipt, job timeout nor artifact scope is reduced.
+
+The potential wall-time gain is the overlap of the independent ~80-minute
+repeat; actual concurrent CI results and runner resource measurements,
+not this estimate or host scheduling controls, establish the benefit.

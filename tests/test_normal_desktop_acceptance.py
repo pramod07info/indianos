@@ -1,5 +1,7 @@
 """Negative controls for actual normal desktop QEMU evidence, not a guest mock."""
 import ast
+import contextlib
+import io
 import json
 from pathlib import Path
 import struct
@@ -59,6 +61,105 @@ def literal_pixel_expectation_errors(source):
             x, y = x + dx, y + dy
         if x < 0 or y < 0 or x + count > size[0] or y + 14 > size[1]:
             yield f"{prefix}: translated field outside framebuffer"
+
+
+class HealthyBootSchedulingControls(unittest.TestCase):
+    def test_parallel_budget_requires_spare_cpu_memory_and_valid_quota(self):
+        enough = 2 * 1024 * 1024
+        self.assertTrue(harness.preview_parallel_budget(4, ["max 100000"], enough))
+        self.assertTrue(harness.preview_parallel_budget(4, ["300000 100000"], enough))
+        for cores, limits, memory in [(2, [], enough), (4, ["200000 100000"], enough),
+                                        (4, ["max 100000", "250000 100000"], enough),
+                                        (4, ["bad quota"], enough), (4, ["max 0"], enough),
+                                        (4, [], enough - 1)]:
+            with self.subTest(cores=cores, limits=limits, memory=memory):
+                self.assertFalse(harness.preview_parallel_budget(cores, limits, memory))
+
+    def schedule(self, parallel, repeat_failure=False, primary_failure=False,
+                 missing_receipt=False):
+        # These are storage and scheduling controls, not QEMU emulation.
+        # A deterministic child-process seam exercises the exact worker,
+        # private fixture, log and failure aggregation.
+        original = bytes(harness.TOTAL * 512)
+        records = []
+        processes = []
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            disk, artifacts = root / "selected.raw", root / "artifacts"
+            artifacts.mkdir(); disk.write_bytes(original)
+            def fake_boot(qemu, iso, ovmf, volume, folder, index):
+                repeat = folder.name == "native-preview-repeat"
+                before = volume.read_bytes()
+                records.append((repeat, index, volume, before))
+                if (repeat and repeat_failure) or (not repeat and primary_failure):
+                    raise AssertionError("fixture failure")
+                if index == 0:
+                    self.assertEqual(before, original)
+                    changed = bytearray(before)
+                    changed[harness.START*512] = 2 if repeat else 1
+                    volume.write_bytes(changed)
+                else:
+                    self.assertEqual(before[harness.START*512], 1)
+                    self.assertEqual(volume, disk)
+            class FakeProcess:
+                def __init__(self, target, args, name):
+                    self.target = target; self.args = args; self.exitcode = None
+                    self.joined = False
+                    processes.append(self)
+                def start(self):
+                    if missing_receipt:
+                        self.exitcode = 0
+                        return
+                    try:
+                        self.target(*self.args)
+                    except SystemExit as error:
+                        self.exitcode = error.code
+                    else:
+                        self.exitcode = 0
+                def join(self):
+                    self.joined = True
+            with patch.object(harness, "boot", side_effect=fake_boot), \
+                 patch.object(harness.multiprocessing, "get_context",
+                              return_value=SimpleNamespace(Process=FakeProcess)) as context, \
+                 contextlib.redirect_stdout(io.StringIO()):
+                if repeat_failure or primary_failure or missing_receipt:
+                    with self.assertRaises(AssertionError):
+                        harness.healthy_desktop_boots("qemu", root/"iso", root/"ovmf",
+                                                      disk, artifacts, original, parallel)
+                else:
+                    harness.healthy_desktop_boots("qemu", root/"iso", root/"ovmf",
+                                                  disk, artifacts, original, parallel)
+                if parallel:
+                    context.assert_called_once_with("spawn")
+                    self.assertEqual(len(processes), 1)
+                    self.assertTrue(processes[0].joined)
+                else:
+                    context.assert_not_called()
+            return records
+
+    def test_original_sequential_path_keeps_pair_and_fresh_repeat(self):
+        calls = self.schedule(False)
+        self.assertEqual([(repeat,index) for repeat,index,_,_ in calls],
+                         [(False,0),(False,1),(True,0)])
+        self.assertEqual(len({volume for _,_,volume,_ in calls}), 1)
+        self.assertEqual(calls[0][3], calls[2][3])
+
+    def test_parallel_uses_private_fresh_repeat_and_same_primary_disk_pair(self):
+        calls = self.schedule(True)
+        self.assertEqual([(repeat,index) for repeat,index,_,_ in calls],
+                         [(True,0),(False,0),(False,1)])
+        self.assertNotEqual(calls[0][2], calls[1][2])
+        self.assertEqual(calls[1][2], calls[2][2])
+        self.assertEqual(calls[0][3], calls[1][3])
+
+    def test_parallel_failure_or_missing_completion_cannot_pass_or_retry(self):
+        calls = self.schedule(True, repeat_failure=True)
+        self.assertEqual([(repeat,index) for repeat,index,_,_ in calls],
+                         [(True,0),(False,0),(False,1)])
+        calls = self.schedule(True, primary_failure=True)
+        self.assertEqual([(repeat,index) for repeat,index,_,_ in calls], [(True,0),(False,0)])
+        calls = self.schedule(True, missing_receipt=True)
+        self.assertEqual([(repeat,index) for repeat,index,_,_ in calls], [(False,0),(False,1)])
 
 
 class NormalDesktopControls(unittest.TestCase):

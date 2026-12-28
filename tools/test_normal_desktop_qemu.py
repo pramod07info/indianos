@@ -9,7 +9,10 @@ The supplied fixture is copied before use and never modified in place.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
+import multiprocessing
+import os
 import json
 from pathlib import Path
 import re
@@ -19,6 +22,7 @@ import subprocess
 import struct
 import tempfile
 import time
+import traceback
 import zlib
 
 from test_r029_desktop_qemu import QemuSession, open_monitor, check_two_windows, color_at, differences
@@ -7424,6 +7428,138 @@ def g5_irq_recovery_boot(qemu: str, iso: Path, ovmf: Path, disk: Path,
     print("G5 PASS: live production PS/2 mouse and keyboard loss, quarantine and visible recovery", flush=True)
 
 
+
+def preview_parallel_budget(affinity: int, cpu_limits: list[str], available_kib: int) -> bool:
+    """Reserve at least one effective CPU for the runner and capture work."""
+    if affinity < 3 or available_kib < 2 * 1024 * 1024:
+        return False
+    try:
+        for value in cpu_limits:
+            quota, period = value.split()
+            period = int(period)
+            if period <= 0 or (quota != "max" and int(quota) < 3 * period):
+                return False
+    except (ValueError, TypeError):
+        return False
+    return True
+
+
+def can_parallel_preview_repeat() -> bool:
+    # Linux runner-specific, conservative resource admission. Unknown
+    # availability keeps the original sequential path, not fewer tests.
+    try:
+        affinity = len(os.sched_getaffinity(0))
+        available_kib = int(next(line.split()[1] for line in
+                                 Path("/proc/meminfo").read_text().splitlines()
+                                 if line.startswith("MemAvailable:")))
+        member = next(line[3:] for line in Path("/proc/self/cgroup").read_text().splitlines()
+                      if line.startswith("0::"))
+        relative = Path(member.lstrip("/"))
+        if ".." in relative.parts:
+            return False
+        root = Path("/sys/fs/cgroup")
+        path = root / relative
+        if not path.is_dir():
+            return False
+        limits = []
+        for group in (path, *path.parents):
+            if group != root and root not in group.parents:
+                break
+            limit = group / "cpu.max"
+            if limit.is_file():
+                limits.append(limit.read_text())
+            if group == root:
+                break
+        return preview_parallel_budget(affinity, limits, available_kib)
+    except (AttributeError, OSError, StopIteration, ValueError, IndexError):
+        return False
+
+
+def primary_healthy_boots(qemu: str, iso: Path, ovmf: Path, disk: Path,
+                          artifacts: Path, original: bytes) -> None:
+    # The persistence pair MUST stay together and sequential on one disk.
+    for index in (0, 1):
+        before = disk.read_bytes()
+        boot(qemu, iso, ovmf, disk, artifacts, index)
+        verify_guard(original, disk.read_bytes())
+        if index == 1 and disk.read_bytes() != before:
+            raise AssertionError("read-only reboot commands changed persistent storage")
+
+
+def native_preview_repeat(qemu: str, iso: Path, ovmf: Path, disk: Path,
+                          repeated: Path, original: bytes) -> None:
+    # Identical full healthy boot, not a shortened test or failure retry.
+    if disk.read_bytes() != original:
+        raise AssertionError("native preview repeat requires fresh selected storage")
+    boot(qemu, iso, ovmf, disk, repeated, 0)
+    verify_guard(original, disk.read_bytes())
+
+
+def preview_repeat_worker(qemu: str, iso: Path, ovmf: Path, disk: Path,
+                          repeated: Path, original: bytes, log: Path) -> None:
+    # The second process has private serial/monitor sockets, screenshots,
+    # disk and log. Keep its exact receipt lines separate until it finishes,
+    # preserving the existing combined workflow's grep-based evidence.
+    with log.open("x", buffering=1, encoding="utf8") as stream:
+        with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
+            try:
+                began = time.monotonic()
+                native_preview_repeat(qemu, iso, ovmf, disk, repeated, original)
+                print(f"Independent native preview repeat elapsed: {time.monotonic()-began:.2f}s", flush=True)
+                print("Independent native preview repeat PASS", flush=True)
+            except Exception:
+                traceback.print_exc()
+                raise SystemExit(1)
+
+
+def healthy_desktop_boots(qemu: str, iso: Path, ovmf: Path, disk: Path,
+                          artifacts: Path, original: bytes, parallel: bool) -> None:
+    """Run the same three healthy boots; only independent timing may change."""
+    repeated = artifacts / "native-preview-repeat"
+    if not parallel:
+        primary_healthy_boots(qemu, iso, ovmf, disk, artifacts, original)
+        disk.write_bytes(original)
+        repeated.mkdir()
+        native_preview_repeat(qemu, iso, ovmf, disk, repeated, original)
+        return
+
+    repeated.mkdir()
+    repeat_disk = disk.with_name("native-preview-repeat.raw")
+    # Exclusive creation guarantees the repeat never aliases the persistence
+    # pair, golden input, or a pre-existing volume.
+    with repeat_disk.open("xb") as output:
+        output.write(original)
+    log = repeated / "parallel-guest.log"
+    process = multiprocessing.get_context("spawn").Process(
+        target=preview_repeat_worker,
+        args=(qemu, iso, ovmf, repeat_disk, repeated, original, log),
+        name="indianos-native-preview-repeat",
+    )
+    process.start()
+    primary_error = None
+    try:
+        primary_healthy_boots(qemu, iso, ovmf, disk, artifacts, original)
+    except Exception as error:
+        primary_error = error
+    finally:
+        # Never substitute a sequential retry after a guest failure. Retain
+        # both independent results and fail the original required step if
+        # either one fails. All remaining recovery scenarios start afterward.
+        process.join()
+        if log.is_file():
+            print(log.read_text(encoding="utf8", errors="replace"), end="", flush=True)
+    if primary_error is not None:
+        if process.exitcode != 0:
+            raise AssertionError(f"Primary desktop and independent preview repeat both failed: {process.exitcode}") from primary_error
+        raise primary_error
+    if process.exitcode != 0:
+        raise AssertionError(f"Independent native preview repeat failed: {process.exitcode}")
+    if not log.is_file() or log.read_text(encoding="utf8", errors="replace").splitlines().count(
+            "Independent native preview repeat PASS") != 1:
+        raise AssertionError("Independent native preview repeat lacks one fresh completion receipt")
+    verify_guard(original, repeat_disk.read_bytes())
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--iso", type=Path, required=True)
@@ -7438,12 +7574,16 @@ def main() -> None:
                         help="actual COW writer for checksummed namespace rejection media")
     parser.add_argument("--shutdown-fixture", type=Path,
                         help="compositor ELF that withholds STOPPED after a durable shutdown")
+    parser.add_argument("--parallel-preview-repeat", action="store_true",
+                        help="overlap the independent full preview repeat when the runner has spare resources")
     parser.add_argument("--unready-compositor-only", action="store_true",
                         help="run the standalone strict G3 unready-compositor diagnostic")
     parser.add_argument("--g5-irq-recovery-revision",
                         help="run only G5 loss/recovery on the exact checkout revision")
     args = parser.parse_args()
     revision = args.g5_irq_recovery_revision
+    if args.parallel_preview_repeat and (args.unready_compositor_only or revision is not None):
+        parser.error("parallel preview repeat requires the full normal desktop journey")
     if revision is not None and (args.unready_compositor_only or not re.fullmatch(r"[0-9a-f]{40}", revision)
                                  or subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() != revision):
         parser.error("G5 requires an exclusive diagnostic at the exact checkout revision")
@@ -7472,20 +7612,15 @@ def main() -> None:
         if revision is not None:
             g5_irq_recovery_boot(args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk, artifacts, revision)
             return
-        for index in (0, 1):
-            before = disk.read_bytes()
-            boot(args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk, artifacts, index)
-            verify_guard(original, disk.read_bytes())
-            if index == 1 and disk.read_bytes() != before:
-                raise AssertionError("read-only reboot commands changed persistent storage")
-        # Replay the healthy native preview/update sequence on a fresh copy.
-        # A guest-only read/unlock retirement escaped host model tests; keep
-        # this independent repeat and its artifacts rather than retry failures.
-        disk.write_bytes(original)
-        repeated = artifacts / "native-preview-repeat"
-        repeated.mkdir()
-        boot(args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk, repeated, 0)
-        verify_guard(original, disk.read_bytes())
+        # A guest-only read/unlock retirement escaped host model tests.
+        # Preserve the independent full repeat, including its own disk and
+        # screenshots, regardless of scheduling. Only overlap it when an
+        # explicitly opted-in runner has spare CPU and memory.
+        parallel = args.parallel_preview_repeat and can_parallel_preview_repeat()
+        print("Healthy desktop schedule: " + ("independent preview repeat parallel" if parallel
+                                              else "sequential"), flush=True)
+        healthy_desktop_boots(args.qemu, args.iso.resolve(), args.ovmf.resolve(),
+                              disk, artifacts, original, parallel)
         disk.write_bytes(original)
         abrupt_reboot(args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk, artifacts)
         disk.write_bytes(original)
