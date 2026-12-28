@@ -341,6 +341,11 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                          "wall":(0,189,144),"chrome":(0,169,144),
                          "dock":(0,149,144),"status":(0,108,132)}[part]
         x,y=left+dx,height-offset
+    elif field.startswith("recipe-token-"):
+        side, index = field.removeprefix("recipe-token-").split("-")
+        if side not in ("a","b") or index not in tuple(map(str,range(6))):
+            raise AssertionError("invalid recipe token field")
+        x, y, count = (162 if side=="a" else 264), height-220+20*int(index), 72
     elif field.startswith("contrast-detail-"):
         side, part = field.removeprefix("contrast-detail-").split("-")
         if side not in ("base", "next"):
@@ -445,7 +450,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "contrast-review-", "contrast-detail-")) or field in (
+    if field.startswith(("overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
@@ -2382,6 +2387,17 @@ def exercise_theme_workshop(session: QemuSession, folder: Path, size: tuple[int,
     verify_recipe_comparison_swatches(compared)
     if color_at(compared,width-6,4)!=bytes((247,249,255)):
         raise AssertionError("Comparing stored recipes applied a theme")
+    click(245, 76)   # Exact RGB token details.
+    tokens = shot("recipe-rgb-tokens")
+    verify_text_pixels(tokens, "appearance-title", "RECIPE TOKENS")
+    for side,values in (("a",("DBE7FC","F6E9F8","F7F9FF","ECF1FD","534191","F79F3C")),
+                        ("b",("0D152A","1B2644","141E34","1C2742","395099","F79F3C"))):
+        for i,value in enumerate(values):
+            verify_text_pixels(tokens, f"recipe-token-{side}-{i}", value)
+    if color_at(tokens,width-6,4)!=bytes((247,249,255)):
+        raise AssertionError("Inspecting exact recipe RGB tokens changed the applied theme")
+    click(86, 76)    # Back to comparison.
+    verify_text_pixels(shot("recipe-tokens-back"), "appearance-title", "SLOT COMPARE")
     click(86, 76)    # Back to Recovery.
     verify_text_pixels(shot("recipe-compare-back"), "appearance-title", "RECIPE UNDO")
     click(86, 130)   # Back to Recipes.

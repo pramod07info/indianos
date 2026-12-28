@@ -53,3 +53,12 @@ stored-style palette swatches, and whether it matches the currently applied
 recipe. Empty slots are explicitly marked. Back returns to Recovery with
 Compare A B focused. The comparison does not create a preview, alter the
 applied theme or style, update the saved slots, or consume Undo/Redo.
+
+Native Recipe Compare also opens **RGB Tokens**, showing the exact
+six-digit channel values for each saved slot's wallpaper top/bottom,
+shell, dock, button, and accent. Style transforms are shared with the
+existing swatches, so reversed/flat wallpaper and quiet dock remain
+accurate. Empty slots report NONE, not a substitute palette. Back returns
+to RGB Tokens focus in the comparison, without applying or editing the
+saved slots, current theme, style, or recovery history. This is a
+read-only token inspector, not a monitor color measurement.
