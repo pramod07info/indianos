@@ -128,3 +128,15 @@ These are isolated host raster measurements, not QEMU guest frame times,
 input-to-visible latency, release performance guarantees, or a replacement
 for the existing physical-input, cold-boot and recovery acceptance checks.
 Exact-head CI still must verify the real guest.
+
+### Native Screen Check full 8-bit ramp samples
+
+The existing native Tones and Colors pages include exact 256-level
+grayscale and independent red/green/blue ramps. Each numeric level maps to
+one framebuffer column, with no interpolation or theme-derived values. The
+six original reference swatches and geometry/focus checks remain. Host tests
+check every level and both RGB/BGR channel orders at both supported sizes
+and in High Contrast. Existing physical QEMU captures now assert all ramp
+pixels as well as the prior reference swatches. This is a diagnostic sample,
+not monitor calibration, GPU capability detection, or physical color accuracy.
+The separately bounded opt-in Slint pilot retains its existing patterns.

@@ -50,6 +50,14 @@ pub(super) fn draw(row: &mut SceneRow<'_>, h: i32, pattern: Pattern, manager: &M
                 row.fill(x+1,h-226,43,35,rgb(level,level,level));
             }
             row.text(42,h-176,b"DARK TO LIGHT",ink);
+            #[cfg(not(feature="slint-about"))]
+            if (h-159..h-145).contains(&row.y) {
+                // One framebuffer pixel per integer level: no interpolation,
+                // theme conversion, or scale-dependent rounding.
+                for value in 0..=255u32 {
+                    row.fill(42+value as i32,h-159,1,14,rgb(value,value,value));
+                }
+            }
         }
         #[cfg(not(feature="slint-about"))]
         Pattern::Colors => {
@@ -60,6 +68,15 @@ pub(super) fn draw(row: &mut SceneRow<'_>, h: i32, pattern: Pattern, manager: &M
                 row.fill(x+1,h-226,43,35,rgb(r,g,b));
             }
             row.text(42,h-176,b"R G B C M Y",ink);
+            // Three independent full 8-bit primary ramps. The unlit
+            // channels must stay exactly zero even under another RGB mask.
+            if (h-159..h-144).contains(&row.y) {
+                let channel=(row.y-(h-159))/5;
+                for value in 0..=255u32 {
+                    let color=match channel{0=>rgb(value,0,0),1=>rgb(0,value,0),_=>rgb(0,0,value)};
+                    row.fill(42+value as i32,h-159+channel*5,1,5,color);
+                }
+            }
         }
         #[cfg(not(feature="slint-about"))]
         Pattern::Geometry => {
@@ -202,6 +219,34 @@ mod tests {
             assert_eq!(manager.launcher_focus,Some(DISPLAY_ENTRY_INDEX));
             assert_eq!(manager.frame.windows,windows);
             assert_eq!(manager.access,access);
+        }
+    }
+
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn native_gradients_preserve_all_256_levels_and_channel_packing(){
+        for (width,height) in [(640u16,480u16),(1280,800)] {
+            let mut m=desktop_at(width,height);let windows=m.frame.windows;
+            keys(&mut m,b"ag\t\t\n\x10\x10\x10\n");
+            assert!(m.settings==Some(SettingsPage::ScreenCheck(Pattern::Tones)));
+            let check=|m:&Manager,colors:bool|{
+                for masks in [[0xff0000,0xff00,0xff],[0xff,0xff00,0xff0000]] {
+                    for channel in 0..if colors{3}else{1}{
+                        let mut pixels=vec![0;usize::from(width)];
+                        m.render_row(height-157+5*channel as u16,&mut pixels,masks,|_,_,_|Some(())).unwrap();
+                        for v in 0..256usize {
+                            let expected=if colors{(masks[channel]/255)*v as u32}else{v as u32*0x010101};
+                            assert_eq!(pixels[42+v],expected,"channel {channel}, level {v}, viewport {width}");
+                        }
+                    }
+                }
+            };
+            check(&m,false);
+            m.access=HIGH_CONTRAST;check(&m,false);
+            keys(&mut m,b"\t\t\t\t\n");
+            assert!(m.settings==Some(SettingsPage::ScreenCheck(Pattern::Colors)));
+            check(&m,true);m.access=0;check(&m,true);
+            assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),1);
         }
     }
 

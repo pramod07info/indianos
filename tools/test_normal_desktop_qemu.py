@@ -3760,12 +3760,21 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             # Verify actual framebuffer channels and one-pixel pattern rather than labels alone.
             # Native screen-check bottom row starts at height-100, height 28.
             # The former height-114 click actually selected Labels above it.
-            click(center, (190, height - 86))
-            colors = shot("screen-check-colors")
-            verify_text_pixels(colors, "settings-title", "SIX COLOR CHANNELS", (6, 29))
+            # Existing Tones capture now proves every encoded grayscale level.
             def rgb_at(frame, x, y):
                 w, _, raw = frame
                 return tuple(raw[(y*w+x)*3:(y*w+x)*3+3])
+            for value in range(256):
+                if rgb_at(view, 42+value, height-157) != (value, value, value):
+                    raise AssertionError("Screen Check grayscale ramp mismatch")
+            click(center, (190, height - 86))
+            colors = shot("screen-check-colors")
+            verify_text_pixels(colors, "settings-title", "SIX COLOR CHANNELS", (6, 29))
+            for channel in range(3):
+                for value in range(256):
+                    expected = tuple(value if i == channel else 0 for i in range(3))
+                    if rgb_at(colors, 42+value, height-157+5*channel) != expected:
+                        raise AssertionError("Screen Check primary ramp mismatch")
             for i, expected in enumerate(((255,0,0),(0,255,0),(0,0,255),
                                            (0,255,255),(255,0,255),(255,255,0))):
                 if rgb_at(colors, 56+50*i, height-220) != expected:
