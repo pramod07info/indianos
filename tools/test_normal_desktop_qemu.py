@@ -258,7 +258,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         suffix = field.removeprefix("capacity-")
         x, offset, count = {"title": (36, 281, 120), "bytes": (42, 254, 300),
                             "unit": (42, 236, 60), "whole": (102, 236, 240),
-                            "remainder": (102, 218, 240)}[suffix]
+                            "remainder": (102, 218, 240), "mode": (162, 281, 108),
+                            "status": (42, 218, 300)}[suffix]
         y = height - offset
     elif field.startswith("calculator-memory-"):
         suffix = field.removeprefix("calculator-memory-")
@@ -4103,6 +4104,22 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(tib, "capacity-unit", "TIB")
     verify_text_pixels(tib, "capacity-whole", "1")
     verify_text_pixels(tib, "capacity-remainder", "123")
+    # The second direction keeps a separate count and unit; switching back
+    # preserves the original exact byte input and remainder.
+    click(utility_park, (230, height - 62))
+    utility_keys(session, "2")
+    reverse = shot("utility-data-size-reverse")
+    verify_text_pixels(reverse, "capacity-mode", "GIB COUNT")
+    verify_text_pixels(reverse, "capacity-bytes", "2")
+    verify_text_pixels(reverse, "capacity-unit", "BYTES")
+    verify_text_pixels(reverse, "capacity-whole", "2147483648")
+    verify_text_pixels(reverse, "capacity-status", "EXACT")
+    utility_keys(session, "s")
+    restored = shot("utility-data-size-forward-restored")
+    verify_text_pixels(restored, "capacity-bytes", "1099511627899")
+    verify_text_pixels(restored, "capacity-unit", "TIB")
+    verify_text_pixels(restored, "capacity-whole", "1")
+    verify_text_pixels(restored, "capacity-remainder", "123")
     click(utility_park, (310, height - 62))
     acknowledged_key(session, "ret", selected)
     verify_text_pixels(shot("utility-data-size-reset"), "capacity-bytes", "0")

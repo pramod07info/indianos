@@ -229,9 +229,17 @@ For example, 1,099,511,627,899 bytes is 1 TiB plus 123 bytes, or
 1024 GiB plus 123 bytes. Enter digits directly or select the keypad with
 Tab/Enter or pointer. Delete removes one decimal digit, and Clear resets the
 input; an overflowing digit suppresses the derived result until Delete
-acknowledges the rejected digit or Clear resets. Changing units never
-reinterprets input. Back restores Data Size focus in Tools, and exiting or
-losing authenticated input discards the value. This is a separate native
+acknowledges the rejected digit or Clear resets. Changing units in byte-to-unit mode never
+reinterprets the byte input. **Swap** (or the physical S key) opens the
+reverse unit-to-byte mode, with a separate count and independent unit.
+For example, 2 GiB produces exactly 2,147,483,648 bytes. The unit count
+is explicitly identified in the header, and checked multiplication
+suppresses any result that exceeds u64. Select a smaller unit or delete
+a digit to recover from a multiplication overflow; rejected input digits
+retain their normal Delete/Clear recovery. Swap restores the other mode
+exactly, including its input, selected unit and error state. Clear affects
+only the visible mode. Back restores Data Size focus in Tools, and exiting
+or losing authenticated input discards both values. This is a separate native
 session-only arithmetic utility, not a drive-space probe or a file read.
 
 The QEMU utility acceptance journey uses a cursor parking point immediately
@@ -240,8 +248,13 @@ The host harness regression drives the same click, key, screenshot and
 pixel-oracle sequence with synthetic acknowledgments at both resolutions.
 Compared with center-only round trips (excluding the former extra hub
 parking trip), it requires 382 rather than 812 motion packets at
-1280×800, and 378 rather than 358 at 640×480. All 273 action transitions,
-130 pixel checks and screenshot identities are unchanged. The real
+1280×800, and 378 rather than 358 at 640×480. At the time of that comparison all 273 action transitions,
+130 pixel checks and screenshot identities were unchanged. The later
+reverse conversion adds separate physical-input actions and nine checks;
+its updated comparison is tested against the same center-only route: 277
+actions, 139 text checks and six icon checks at both sizes. The wide route
+uses 386 instead of 822 pointer motion packets; compact uses 382 instead
+of 362. These are synthetic host routing counts, not guest performance. The real
 guest still must acknowledge each physical motion/button transition after
 frame publication; these host counts do not establish QEMU wall-clock
 speed, guest latency or real-hardware performance.
