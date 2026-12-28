@@ -1278,7 +1278,12 @@ impl Manager{
     if let Some(studio)=&mut self.studio{
      let previous=studio.page;
      studio.action(action,&mut self.theme,&mut self.style);
-     if previous!=studio.page{self.launcher_focus=None;}
+     if previous!=studio.page{self.launcher_focus=None;
+      #[cfg(not(feature="slint-about"))]
+      if action==StudioAction::ContrastBack{self.launcher_focus=Some(appearance_studio::CONTRAST_INDEX);}
+      #[cfg(not(feature="slint-about"))]
+      if action==StudioAction::ContrastDetailBack{if let StudioPage::ContrastDetail(role)=previous{self.launcher_focus=Some(usize::from(role));}}
+     }
     }
    },
    Revert=>{if let Some(theme)=self.appearance_entry_theme{self.theme=theme;}},
@@ -2182,6 +2187,8 @@ impl Manager{
    let heading:&[u8]=match self.studio.map(|s|s.page){
     Some(StudioPage::Compare)=>b"THEME STUDIO",Some(StudioPage::Style)=>b"STYLE STUDIO",
     Some(StudioPage::Recipes)=>b"THEME RECIPES",
+    #[cfg(not(feature="slint-about"))] Some(StudioPage::Contrast)=>b"CONTRAST",
+    #[cfg(not(feature="slint-about"))] Some(StudioPage::ContrastDetail(_))=>b"ROLE DETAIL",
     #[cfg(not(feature="slint-about"))] Some(StudioPage::RecipeRecovery)=>b"RECIPE UNDO",Some(StudioPage::Gallery)=>b"THEME GALLERY",None=>heading,
    };
    let heading:&[u8]=match self.session{
@@ -2474,7 +2481,13 @@ impl Manager{
      _=>{},
     }
    }
-   if let Some(studio)=self.studio{studio.render(&mut r,h,ink,rgb);}
+   if let Some(studio)=self.studio{
+    #[cfg(not(feature="slint-about"))]
+    if matches!(studio.page,StudioPage::Contrast|StudioPage::ContrastDetail(_)){studio.render_contrast(&mut r,h,ink,self.style,rgb);}
+    else{studio.render(&mut r,h,ink,rgb);}
+    #[cfg(feature="slint-about")]
+    studio.render(&mut r,h,ink,rgb);
+   }
    for (slot,&((left,bottom,width,rows),action,label,selected)) in self.launcher_choices().iter().enumerate(){
     if !self.launcher_choice_visible(action){continue;}
     #[cfg(not(feature="slint-about"))]
@@ -2520,7 +2533,7 @@ impl Manager{
     let foreground_button=active||matches!(action,Setting(ACCESS_TOOLS));
     r.fill(left,h-bottom,width,rows,if foreground_button{button}else if !enabled{shell}else if aid(aids::SEPARATE_ROWS)&&slot%2==1{unfocused}else{title});
     #[cfg(not(feature="slint-about"))]
-    if matches!(action,OrganizerAction(Organize::Page(OrganizerPage::PlacementMap))|LauncherAction::UtilityHub|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear)){
+    if matches!(action,LauncherAction::Studio(StudioAction::Contrast)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap))|LauncherAction::UtilityHub|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear)){
      // The compact title-band history action is a visible button, not a label.
      r.fill(left,h-bottom,width,1,line);
      r.fill(left,h-bottom+rows-1,width,1,line);
@@ -2571,7 +2584,7 @@ impl Manager{
      // Paired light and dark bands keep focus visible on both light and dark choices.
      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
      #[cfg(not(feature="slint-about"))]
-     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter));
+     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastBack|StudioAction::ContrastDetailBack))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter));
      #[cfg(feature="slint-about")]
      let lesson_row=false;
      if matches!(action,LauncherAction::CommandRefine(_))||lesson_row&&!self.access_tools.outline_focus(){

@@ -856,6 +856,7 @@ class NormalDesktopControls(unittest.TestCase):
         rows_by_char = {
             "A": (14, 17, 17, 31, 17, 17, 17),
             "?": (14, 17, 1, 2, 4, 0, 4),
+            ".": (0, 0, 0, 0, 0, 12, 12),
             "S": (15, 16, 16, 14, 1, 1, 30),
             "V": (17, 17, 17, 17, 17, 10, 4),
             "E": (31, 16, 16, 30, 16, 16, 31),
@@ -920,6 +921,16 @@ class NormalDesktopControls(unittest.TestCase):
                               (moved, (40, 21)), (moved, (2000, 0))):
             with self.subTest(offset=offset), self.assertRaises(AssertionError):
                 harness.verify_text_pixels(image, "files-note", "A", offset)
+
+    def test_contrast_decimal_point_is_exact_not_optional(self):
+        image = self.graphical_field("A.A")
+        harness.verify_text_pixels(image, "terminal", "A.A")
+        x, y, _ = harness.text_field_bounds(image, "terminal")
+        altered = bytearray(image[2])
+        at = ((y + 10) * image[0] + x + 14) * 3
+        altered[at:at+3] = bytes((31, 50, 73))
+        with self.assertRaises(AssertionError):
+            harness.verify_text_pixels((image[0], image[1], bytes(altered)), "terminal", "A.A")
 
     def test_confirmation_question_mark_requires_exact_pixels(self):
         image = self.graphical_field("A?")

@@ -3,7 +3,7 @@ use super::{LauncherAction,LauncherChoice,SceneRow,ShellPalette,ShellTheme,Rgb};
 use super::ShellTheme::*;
 
 #[derive(Clone,Copy,PartialEq,Eq,Debug)]
-pub(super) enum Page { Compare, Style, Recipes, Gallery, #[cfg(not(feature="slint-about"))] RecipeRecovery }
+pub(super) enum Page { Compare, Style, Recipes, Gallery, #[cfg(not(feature="slint-about"))] RecipeRecovery, #[cfg(not(feature="slint-about"))] Contrast, #[cfg(not(feature="slint-about"))] ContrastDetail(u8) }
 #[derive(Clone,Copy,PartialEq,Eq)]
 pub(super) enum Action {
  Open, Previous, Next, Inspect, ShowBaseline, Pin, Swap, ApplyTheme, ResetTheme, Back, Style,
@@ -14,6 +14,10 @@ pub(super) enum Action {
  #[cfg(not(feature="slint-about"))] RedoRecipes,
  #[cfg(not(feature="slint-about"))] ForgetRecovery,
  #[cfg(not(feature="slint-about"))] RecoveryBack,
+ #[cfg(not(feature="slint-about"))] Contrast,
+ #[cfg(not(feature="slint-about"))] ContrastBack,
+ #[cfg(not(feature="slint-about"))] ContrastRole(u8),
+ #[cfg(not(feature="slint-about"))] ContrastDetailBack,
 }
 use self::Action::*;
 
@@ -79,6 +83,8 @@ impl Studio{
  #[cfg(not(feature="slint-about"))]
  pub(super) fn saved_shelf(self)->RecipeShelf{self.shelf}
  pub(super) fn shown_theme(self,applied:ShellTheme)->ShellTheme{
+  #[cfg(not(feature="slint-about"))]
+  if matches!(self.page,Page::Contrast|Page::ContrastDetail(_)){return if self.inspect{self.candidate}else if self.baseline_on{self.baseline}else{applied};}
   if self.page==Page::Recipes{self.preview.map_or(applied,|r|r.theme)}
   else if self.page==Page::Gallery&&self.gallery_preview{self.gallery_theme()}
   else if self.page==Page::Compare&&self.inspect{self.candidate}
@@ -102,6 +108,10 @@ impl Studio{
   if !self.enabled(action){return;}
   #[cfg(not(feature="slint-about"))] let before=self.recipes;
   match action{
+   #[cfg(not(feature="slint-about"))] Contrast=>{self.page=Page::Contrast;},
+   #[cfg(not(feature="slint-about"))] ContrastBack=>{self.page=Page::Compare;},
+   #[cfg(not(feature="slint-about"))] ContrastRole(role)=>{if self.page==Page::Contrast&&role<5{self.page=Page::ContrastDetail(role);}},
+   #[cfg(not(feature="slint-about"))] ContrastDetailBack=>{if matches!(self.page,Page::ContrastDetail(_)){self.page=Page::Contrast;}},
    #[cfg(not(feature="slint-about"))] RecipeRecovery=>{self.preview=None;self.page=Page::RecipeRecovery;},
    #[cfg(not(feature="slint-about"))] RecoveryBack=>{self.page=Page::Recipes;},
    #[cfg(not(feature="slint-about"))] UndoRecipes=>{if let Some(slots)=self.shelf.undo(){self.recipes=slots;self.preview=None;}},
@@ -146,7 +156,41 @@ impl Studio{
   if matches!(action,CaptureApplied|CaptureDraft|ClearRecipe|SwapRecipes){self.shelf.change(before,self.recipes);}
  }
  pub(super) fn choices(self)->&'static [LauncherChoice]{
-  match self.page{Page::Compare=>&COMPARE,Page::Style=>&STYLE,Page::Recipes=>RECIPES,Page::Gallery=>if self.dark{&GALLERY_DARK}else{&GALLERY_LIGHT}, #[cfg(not(feature="slint-about"))] Page::RecipeRecovery=>&RECOVERY}
+  match self.page{Page::Compare=>&COMPARE,Page::Style=>&STYLE,Page::Recipes=>RECIPES,Page::Gallery=>if self.dark{&GALLERY_DARK}else{&GALLERY_LIGHT}, #[cfg(not(feature="slint-about"))] Page::RecipeRecovery=>&RECOVERY, #[cfg(not(feature="slint-about"))] Page::Contrast=>&CONTRAST, #[cfg(not(feature="slint-about"))] Page::ContrastDetail(_)=>&CONTRAST_DETAIL}
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn render_contrast(self,row:&mut SceneRow<'_>,h:i32,ink:u32,style:StyleSpec,rgb:impl Fn(Rgb)->u32){
+  if let Page::ContrastDetail(role)=self.page{self.render_contrast_detail(row,h,ink,style,role,rgb);return;}
+  row.text(42,h-249,b"TOKEN PAIRS ONLY",ink);
+  row.text(42,h-230,b"ROLE",ink);
+  row.text(180,h-230,b"BASE",ink);
+  row.text(266,h-230,b"NEXT",ink);
+  row.text(180,h-213,theme_name(self.baseline),ink);
+  row.text(266,h-213,theme_name(self.candidate),ink);
+  let base=contrast_pairs(self.baseline,style);
+  let candidate=contrast_pairs(self.candidate,style);
+  for index in 0..5{
+   let y=h-194+18*index as i32;
+   row.text(180,y,&ratio_label(base[index]),ink);
+   row.text(266,y,&ratio_label(candidate[index]),ink);
+  }
+  row.text(42,h-96,b"4.50 MIN P PASS F FAIL",ink);
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn render_contrast_detail(self,row:&mut SceneRow<'_>,h:i32,ink:u32,style:StyleSpec,role:u8,rgb:impl Fn(Rgb)->u32){
+  let Some(name)=CONTRAST_ROLES.get(usize::from(role))else{return;};
+  row.text(42,h-249,b"ROLE",ink);row.text(114,h-249,name,ink);
+  for (x,theme) in [(42,self.baseline),(205,self.candidate)]{
+   let Some((fg,bg))=contrast_colors(theme,style,role)else{return;};
+   row.text(x,h-230,theme_name(theme),ink);
+   row.fill(x,h-209,130,36,ink);row.fill(x+1,h-208,128,34,rgb(bg));
+   row.text(x+12,h-198,b"SAMPLE",rgb(fg));
+   let mut value=*b"INK 000000";value[4..].copy_from_slice(&color_hex(fg));row.text(x,h-164,&value,ink);
+   let mut value=*b"FILL 000000";value[5..].copy_from_slice(&color_hex(bg));row.text(x,h-145,&value,ink);
+   row.text(x,h-126,&ratio_label(contrast_pairs(theme,style)[usize::from(role)]),ink);
+  }
+  row.text(42,h-104,b"HEX TOKENS ONLY",ink);
+  row.text(42,h-86,b"4.50 MIN P PASS F FAIL",ink);
  }
  pub(super) fn render(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32){
   #[cfg(not(feature="slint-about"))]
@@ -208,13 +252,59 @@ impl Studio{
 const fn c(x:i32,y:i32,a:Action,label:&'static [u8],selected:&'static [u8])->LauncherChoice{
  ((x,y,153,24),LauncherAction::Studio(a),label,selected)
 }
-const COMPARE:[LauncherChoice;10]=[
+const COMPARE:[LauncherChoice;if cfg!(feature="slint-about"){10}else{11}]=[
  c(32,195,Previous,b"PREVIOUS",b""),c(195,195,Next,b"NEXT",b""),
  c(32,168,Inspect,b"PREVIEW",b"PREVIEW ON"),c(195,168,Pin,b"PIN BASE",b""),
  c(32,141,Swap,b"SWAP",b""),c(195,141,ApplyTheme,b"APPLY THEME",b""),
  c(32,114,ResetTheme,b"RESET PAIR",b""),c(195,114,Style,b"STYLE",b""),
  c(32,87,Back,b"BACK",b""),c(195,87,ShowBaseline,b"BASE LIVE",b"BASE ON"),
+ #[cfg(not(feature="slint-about"))]
+ ((118,220,82,22),LauncherAction::Studio(Contrast),b"RATIO",b""),
 ];
+#[cfg(not(feature="slint-about"))]
+pub(super) const CONTRAST_INDEX:usize=10;
+#[cfg(not(feature="slint-about"))]
+const CONTRAST_ROLES:[&[u8];5]=[b"SHELL",b"DOCK",b"ACTIVE",b"INACTIVE",b"ACTION"];
+#[cfg(not(feature="slint-about"))]
+const fn contrast_cell(role:u8)->LauncherChoice{
+ ((32,195-18*role as i32,126,18),LauncherAction::Studio(ContrastRole(role)),CONTRAST_ROLES[role as usize],b"")
+}
+#[cfg(not(feature="slint-about"))]
+const CONTRAST:[LauncherChoice;6]=[
+ contrast_cell(0),contrast_cell(1),contrast_cell(2),contrast_cell(3),contrast_cell(4),c(32,69,ContrastBack,b"BACK",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const CONTRAST_DETAIL:[LauncherChoice;1]=[c(32,69,ContrastDetailBack,b"BACK",b"")];
+#[cfg(not(feature="slint-about"))]
+fn contrast_colors(theme:ShellTheme,style:StyleSpec,role:u8)->Option<(Rgb,Rgb)>{
+ let mut palette=theme.palette();style.palette(&mut palette);
+ Some(match role{
+  0=>(palette.ink,palette.shell),1=>(palette.ink,palette.dock),
+  2=>(palette.ink,palette.title),3=>(palette.ink,palette.unfocused),
+  4=>(palette.action_ink,palette.button),_=>return None,
+ })
+}
+#[cfg(not(feature="slint-about"))]
+fn color_hex((r,g,b):Rgb)->[u8;6]{
+ let digits=b"0123456789ABCDEF";
+ let nibble=|v:u32|digits[(v&15)as usize];
+ [nibble(r>>4),nibble(r),nibble(g>>4),nibble(g),nibble(b>>4),nibble(b)]
+}
+#[cfg(not(feature="slint-about"))]
+fn contrast_pairs(theme:ShellTheme,style:StyleSpec)->[(u16,bool);5]{
+ let index=THEMES.iter().position(|&t|t==theme).unwrap_or(0);
+ let mut pairs=super::theme_tokens::SHELL_CONTRAST[index];
+ // These are the identical role substitutions used by StyleSpec::palette.
+ // Wallpaper/accent do not change these opaque foreground/background pairs.
+ if style.quiet_dock{pairs[1]=pairs[0];}
+ if style.crisp{pairs[3]=pairs[2];}
+ pairs
+}
+#[cfg(not(feature="slint-about"))]
+fn ratio_label((value,pass):(u16,bool))->[u8;6]{
+ let digit=|n:u16|b'0'+(n%10) as u8;
+ [digit(value/1000),digit(value/100),b'.',digit(value/10),digit(value),if pass{b'P'}else{b'F'}]
+}
 const STYLE:[LauncherChoice;10]=[
  c(32,195,AccentBack,b"PREV ACCENT",b""),c(195,195,AccentNext,b"NEXT ACCENT",b""),
  c(32,168,Wallpaper,b"WALLPAPER",b""),c(195,168,Chrome,b"CHROME",b"CRISP ON"),
@@ -360,5 +450,108 @@ mod recovery_tests {
   assert!(!reopened.enabled(RedoRecipes)&&reopened.enabled(UndoRecipes));
   assert!(reopened.recipes[1].unwrap().theme==CrystalDark);
   assert!(theme==CrystalLight&&style==StyleSpec::default());
+ }
+}
+
+#[cfg(all(test,not(feature="slint-about")))]
+mod contrast_tests{
+ use super::*;
+ use super::super::{Manager,HIGH_CONTRAST};
+ #[test]
+ fn token_contrast_matches_generated_report_and_style_role_remaps(){
+  let expected=[
+   [1168,1087,937,1048,829],[1517,1353,963,1215,755],
+   [1245,1124,1011,1104,775],[1193,1112,1008,1105,679],
+   [1561,1431,1169,1331,748],[1516,1377,1042,1250,672],
+  ];
+  for (theme,values) in THEMES.into_iter().zip(expected){
+   let base=contrast_pairs(theme,StyleSpec::default());
+   assert_eq!(base,values.map(|v|(v,true)));
+   let style=StyleSpec{quiet_dock:true,crisp:true,..StyleSpec::default()};
+   let mut palette=theme.palette();style.palette(&mut palette);
+   assert_eq!(palette.dock,palette.shell);assert_eq!(palette.unfocused,palette.title);
+   assert_eq!(contrast_pairs(theme,style),[base[0],base[0],base[2],base[2],base[4]]);
+  }
+  assert_eq!(&ratio_label((937,true)),b"09.37P");
+  assert_eq!(&ratio_label((450,false)),b"04.50F"); // status is not inferred from the rounded value
+  assert_eq!(&ratio_label((2100,true)),b"21.00P");
+  assert_eq!(&color_hex((38,53,80)),b"263550");
+  assert_eq!(contrast_colors(CrystalLight,StyleSpec::default(),0),Some(((38,53,80),(247,249,255))));
+  let custom=StyleSpec{quiet_dock:true,crisp:true,..StyleSpec::default()};
+  assert_eq!(contrast_colors(CrystalLight,custom,1),contrast_colors(CrystalLight,custom,0));
+  assert_eq!(contrast_colors(CrystalLight,custom,3),contrast_colors(CrystalLight,custom,2));
+  assert!(contrast_colors(CrystalLight,custom,5).is_none());
+ }
+ #[test]
+ fn contrast_is_read_only_and_preserves_preview_pair_and_return_focus(){
+  let mut theme=CrystalLight;let mut style=StyleSpec::default();let mut studio=Studio::new(theme,style);
+  studio.action(Inspect,&mut theme,&mut style);
+  let pair=(studio.baseline,studio.candidate,studio.inspect,studio.baseline_on);
+  assert!(studio.shown_theme(theme)==CrystalDark);
+  studio.action(Contrast,&mut theme,&mut style);
+  assert_eq!(studio.page,Page::Contrast);
+  assert!(studio.shown_theme(theme)==CrystalDark);
+  assert_eq!(studio.choices().len(),6);
+  studio.action(ContrastRole(4),&mut theme,&mut style);assert_eq!(studio.page,Page::ContrastDetail(4));
+  studio.action(ContrastDetailBack,&mut theme,&mut style);assert_eq!(studio.page,Page::Contrast);
+  studio.action(ContrastBack,&mut theme,&mut style);
+  assert!(studio.page==Page::Compare&&studio.shown_theme(theme)==CrystalDark);
+  assert!(studio.baseline==pair.0&&studio.candidate==pair.1&&studio.inspect==pair.2&&studio.baseline_on==pair.3);
+  assert!(theme==CrystalLight&&style==StyleSpec::default());
+ }
+ fn fixture(w:u16,h:u16)->Manager{
+  let mut b=[0;64];b[..4].copy_from_slice(b"IWM1");b[4..8].copy_from_slice(&1u32.to_le_bytes());b[8..10].copy_from_slice(&w.to_le_bytes());b[10..12].copy_from_slice(&h.to_le_bytes());b[12]=1;
+  for (at,x,y) in [(16,45u16,75u16),(32,290,170)]{for (off,v) in [(0,x),(2,y),(4,320),(6,240)]{b[at+off..at+off+2].copy_from_slice(&v.to_le_bytes());}b[at+8]=1;}
+  b[48..50].copy_from_slice(&(w-8).to_le_bytes());b[50..52].copy_from_slice(&100u16.to_le_bytes());Manager::new(&b).unwrap()
+ }
+ fn click(m:&mut Manager,x:u16,y:u16){
+  for down in [1,0]{let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();m.control(&[b'M',a,b,c,d,down]).unwrap();}
+ }
+ #[test]
+ fn contrast_renders_exact_ratios_both_sizes_and_focus_restores(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);let windows=m.frame.windows;
+   m.control(b"Ka").unwrap();click(&mut m,84,h-90);click(&mut m,84,h-57);
+   assert_eq!(m.studio.unwrap().page,Page::Compare);
+   m.control(&[b'K',0x10]).unwrap();assert_eq!(m.launcher_focus,Some(CONTRAST_INDEX));
+   // Focus must leave the small new entry's first glyph row visible.
+   for py in i32::from(h)-216..i32::from(h)-202{
+    let mut expected=vec![0;w as usize];SceneRow{y:py,pixels:&mut expected}.text(128,i32::from(h)-216,b"RATIO",0x263550);
+    let mut actual=vec![0;w as usize];m.render_row(py as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+    assert!(actual[128..188].iter().zip(&expected[128..188]).all(|(&a,&b)|(a==0x263550)==(b==0x263550)));
+   }
+   m.control(b"K\n").unwrap();assert_eq!(m.studio.unwrap().page,Page::Contrast);
+   for (access,masks,ink) in [(0,[0xff0000,0xff00,0xff],0x263550),(HIGH_CONTRAST,[0xff,0xff00,0xff0000],0xffffff)]{
+    m.access=access;let screen_h=i32::from(h);
+    for (x,y,label) in [(42,screen_h-249,b"TOKEN PAIRS ONLY".as_slice()),(42,screen_h-96,b"4.50 MIN P PASS F FAIL"),(180,screen_h-194,b"11.68P"),(266,screen_h-194,b"15.17P"),(180,screen_h-122,b"08.29P"),(266,screen_h-122,b"07.55P")]{
+     for py in y..y+14{
+      let mut expected=vec![0;w as usize];SceneRow{y:py,pixels:&mut expected}.text(x,y,label,ink);
+      let mut actual=vec![0;w as usize];m.render_row(py as u16,&mut actual,masks,|_,_,_|Some(())).unwrap();
+      let end=x as usize+label.len()*12;
+      assert!(actual[x as usize..end].iter().zip(&expected[x as usize..end]).all(|(&a,&b)|(a==ink)==(b==ink)), "label {:?} at {w}x{h} row {py}",label);
+     }
+    }
+   }
+   m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+   assert_eq!(m.studio.unwrap().page,Page::ContrastDetail(0));
+   let mut samples=vec![0;w as usize];
+   m.render_row(h-206,&mut samples,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+   assert_eq!(samples[43],0xf7f9ff);assert_eq!(samples[206],0x141e34);
+   for (x,y,label) in [(42,i32::from(h)-164,b"INK 263550".as_slice()),(205,i32::from(h)-164,b"INK ECF6FF"),(42,i32::from(h)-145,b"FILL F7F9FF"),(205,i32::from(h)-145,b"FILL 141E34")]{
+    for py in y..y+14{
+     let mut expected=vec![0;w as usize];SceneRow{y:py,pixels:&mut expected}.text(x,y,label,0xffffff);
+     let mut actual=vec![0;w as usize];m.render_row(py as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     let end=x as usize+label.len()*12;
+     assert!(actual[x as usize..end].iter().zip(&expected[x as usize..end]).all(|(&a,&b)|(a==0xffffff)==(b==0xffffff)));
+    }
+   }
+   m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+   assert_eq!(m.studio.unwrap().page,Page::Contrast);assert_eq!(m.launcher_focus,Some(0));
+   m.control(&[b'K',0x10]).unwrap();m.control(b"K\n").unwrap();
+   assert_eq!(m.studio.unwrap().page,Page::Compare);assert_eq!(m.launcher_focus,Some(CONTRAST_INDEX));
+   click(&mut m,155,h-211);assert_eq!(m.studio.unwrap().page,Page::Contrast);
+   click(&mut m,84,h-57);assert_eq!(m.studio.unwrap().page,Page::Compare);
+   assert_eq!(m.launcher_focus,Some(CONTRAST_INDEX));assert_eq!(m.frame.windows,windows);
+  }
  }
 }

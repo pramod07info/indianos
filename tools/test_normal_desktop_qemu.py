@@ -132,7 +132,7 @@ GLYPHS = {
     "4": (2,6,10,18,31,2,2), "5": (31,16,30,1,1,17,14),
     "6": (6,8,16,30,17,17,14), "7": (31,1,2,4,8,8,8),
     "8": (14,17,17,14,17,17,14), "9": (14,17,17,15,1,2,12),
-    " ": (0,0,0,0,0,0,0), ":": (0,4,4,0,4,4,0),
+    " ": (0,0,0,0,0,0,0), ":": (0,4,4,0,4,4,0), ".": (0,0,0,0,0,12,12),
     "?": (14,17,1,2,4,0,4),
     ">": (16,8,4,2,4,8,16), "/": (1,1,2,4,8,16,16), "-": (0,0,0,31,0,0,0),
 }
@@ -280,6 +280,20 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         y, count = height - 246, 132
     elif field in ("recipe-slot-a", "recipe-slot-b"):
         x, y, count = (42 if field.endswith("-a") else 205), height - 231, 72
+    elif field.startswith("contrast-detail-"):
+        side, part = field.removeprefix("contrast-detail-").split("-")
+        if side not in ("base", "next"):
+            raise AssertionError("invalid contrast detail side")
+        x, y, count = (42 if side == "base" else 205), height - {"ink": 164, "fill": 145, "ratio": 126}[part], {"ink": 120, "fill": 132, "ratio": 72}[part]
+    elif field.startswith("contrast-review-"):
+        suffix = field.removeprefix("contrast-review-")
+        if suffix in ("scope", "threshold"):
+            x, y, count = (42, height - 249, 192) if suffix == "scope" else (42, height - 96, 264)
+        else:
+            side, slot = suffix.split("-")
+            if side not in ("base", "next") or not slot.isdigit() or not 0 <= int(slot) < 5:
+                raise AssertionError("invalid contrast review cell")
+            x, y, count = (180 if side == "base" else 266), height - 194 + 18 * int(slot), 72
     elif field == "appearance-session":
         x, y, count = 198, height - 281, 144
     elif field == "palette-count":
@@ -356,7 +370,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "utility-", "placement-map-")) or field in (
+    if field.startswith(("help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "utility-", "placement-map-", "contrast-review-", "contrast-detail-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
@@ -2282,6 +2296,35 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
         raise AssertionError("Theme Studio did not sample the live Crystal Light baseline")
     if color_at(compare, 206, height - 211) != bytes((13, 21, 42)):
         raise AssertionError("Theme Studio did not sample the actual Crystal Dark candidate")
+    move("up")  # Ratio is the new final choice, without changing the theme.
+    choose()
+    ratios = screen("contrast-review")
+    verify_text_pixels(ratios, "appearance-title", "CONTRAST")
+    verify_text_pixels(ratios, "contrast-review-scope", "TOKEN PAIRS ONLY")
+    verify_text_pixels(ratios, "contrast-review-threshold", "4.50 MIN P PASS F FAIL")
+    for slot, (base, candidate) in enumerate((("11.68P", "15.17P"), ("10.87P", "13.53P"),
+                                               ("09.37P", "09.63P"), ("10.48P", "12.15P"),
+                                               ("08.29P", "07.55P"))):
+        verify_text_pixels(ratios, f"contrast-review-base-{slot}", base)
+        verify_text_pixels(ratios, f"contrast-review-next-{slot}", candidate)
+    if color_at(ratios, width - 6, 4) != bytes((247, 249, 255)):
+        raise AssertionError("Contrast review applied a theme instead of inspecting it")
+    move("tab")
+    choose()  # Select the Shell role, not a theme change.
+    details = screen("contrast-shell-detail")
+    verify_text_pixels(details, "appearance-title", "ROLE DETAIL")
+    for field, label in (("contrast-detail-base-ink", "INK 263550"), ("contrast-detail-base-fill", "FILL F7F9FF"),
+                         ("contrast-detail-base-ratio", "11.68P"), ("contrast-detail-next-ink", "INK ECF6FF"),
+                         ("contrast-detail-next-fill", "FILL 141E34"), ("contrast-detail-next-ratio", "15.17P")):
+        verify_text_pixels(details, field, label)
+    if color_at(details, 43, height - 206) != bytes((247, 249, 255)) or color_at(details, 206, height - 206) != bytes((20, 30, 52)):
+        raise AssertionError("Contrast role sample does not use the actual palette token fill")
+    move("tab")
+    choose()  # Back to selected Shell row.
+    verify_text_pixels(screen("contrast-role-returned"), "appearance-title", "CONTRAST")
+    move("up")
+    choose()  # Return to same comparison, Ratio focused.
+    verify_text_pixels(screen("contrast-returned"), "appearance-title", "THEME STUDIO")
     move("tab", 3)
     choose()  # Inspect the candidate on the real desktop.
     preview = screen("candidate-preview")
@@ -2295,7 +2338,7 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
     choose()
     move("up")
     choose()
-    move("up", 3)
+    move("up", 4)
     choose()  # Dedicated Style page.
     move("tab", 2)
     choose()  # Next Accent, from amber to mint.
@@ -2313,7 +2356,7 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
     choose()  # Appearance.
     move("up")
     choose()  # Theme Studio.
-    move("up", 3)
+    move("up", 4)
     choose()  # Style.
     move("up", 3)
     choose()  # Reset the draft only.
