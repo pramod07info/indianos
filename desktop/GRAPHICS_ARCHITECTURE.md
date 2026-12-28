@@ -157,3 +157,27 @@ shell colors prevent the earlier screenshot-oracle mismatches from going
 undetected in host preflight. Temporary host PPMs are not published as
 guest artifacts. No existing physical-input, guest frame, storage,
 lifecycle or exact-head check is removed or relaxed.
+
+
+### Verify selected native screenshot provenance after a build
+
+For a completed normal desktop artifact, obtain the exact checked-out revision
+and archive SHA-256 independently from the workflow artifact metadata.
+Run `python3 tools/audit_native_capture_archive.py --archive FILE --revision
+SHA --sha256 ARCHIVE_DIGEST --capture desktop-0-SCENARIO.ppm` (repeat
+`--capture` for up to 40 distinct primary captures).
+
+The auditor verifies the archive digest, unique primary G4 receipt and exact
+revision, selected boot's actual lifecycle and frame-publication records,
+primary capture paths, valid raw P6 dimensions and unique RGB hashes.
+It rejects preview-repeat paths, mixed revisions, mismatched geometry and
+identical selected pixels rather than passing them off as different UI
+screens. It returns per-capture raw and RGB SHA-256 values for lossless
+conversion and delivery. This is a targeted offline replay of selected
+captures, not a full archive CRC or semantic pixel audit; it does not
+run QEMU or award new gate or hardware qualification. The genuine
+`392b764be4b629ec543befa4a72ddcd3737ed9b4` merged-main #1080 artifact
+replayed successfully for the six previously delivered UI screenshots
+(Dock Recent/Status, Data Size TiB, layout Arrange, edge gaps, snap X).
+The new host negative controls run alongside the existing acceptance
+suite without adding guest input or removing any guest check.

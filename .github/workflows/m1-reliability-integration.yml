@@ -171,6 +171,7 @@ jobs:
           python3 -m unittest discover -s tests -p 'test_input_irq_return.py' -v 2>&1 | tee build/normal-desktop-logs/input-irq-return.log
           python3 -m unittest discover -s tests -p 'test_demand_stack_return.py' -v 2>&1 | tee build/normal-desktop-logs/demand-stack-return.log
           python3 -m unittest discover -s tests -p 'test_normal_desktop_acceptance.py' -v 2>&1 | tee build/normal-desktop-logs/harness.log
+          python3 -m unittest discover -s tests -p 'test_native_capture_archive.py' -v 2>&1 | tee build/normal-desktop-logs/capture-audit.log
           python3 -m unittest discover -s tests -p 'test_desktop_boot_profile.py' -v 2>&1 | tee build/normal-desktop-logs/profile.log
           bash tools/ci/test-desktop-ui-host.sh normal build/normal-desktop-logs
           # Run production shell rendering against the same exact pixel oracles
