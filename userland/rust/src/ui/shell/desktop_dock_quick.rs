@@ -227,7 +227,9 @@ impl Pins{
   #[cfg(not(feature="slint-about"))] draft:Pin::Empty,
   open:false,focus:0,editor:None}}
  pub(super) fn close(&mut self){self.open=false;self.editor=None;self.focus=0;}
- pub(super) fn show(&mut self){self.open=true;self.focus=0;self.editor=None;}
+ pub(super) fn show(&mut self){self.open=true;self.focus=0;self.editor=None;
+  #[cfg(not(feature="slint-about"))] {if !self.enabled(self.focus){self.focus=self.next(false);}}
+ }
  fn change(&mut self,values:[Pin;2]){
   if self.values!=values{
    self.undo=Some(self.values);self.values=values;
@@ -300,6 +302,7 @@ impl Pins{
    7=>return PinNav::Back,
    _=>{},
   }
+  #[cfg(not(feature="slint-about"))] {if !self.enabled(self.focus){self.focus=self.next(false);}}
   PinNav::Stay
  }
 }
@@ -342,6 +345,18 @@ mod pin_tests{
   p.activate(6);p.activate(5);assert!(!p.enabled(8));
   assert_eq!(p.values,[Pin::Help,Pin::Settings]);
   p.activate(6);assert_eq!(p.values,[Pin::Files,Pin::Terminal]);
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]
+ fn pin_focus_recovers_when_a_slot_or_one_shot_control_is_disabled(){
+  let mut p=Pins::new();p.show();
+  p.activate(2);p.activate(2);p.activate(3); // Left is empty.
+  p.close();p.show();assert_eq!(p.focus,1);assert!(p.enabled(p.focus));
+  p.focus=6;p.activate(6);assert_eq!(p.values,[Pin::Files,Pin::Terminal]);
+  assert!(!p.enabled(6));assert_eq!(p.focus,7);
+  p.focus=8;p.activate(8);assert_eq!(p.values,[Pin::Empty,Pin::Terminal]);
+  assert!(!p.enabled(8));assert_eq!(p.focus,1);
+  assert!(p.enabled(p.focus));
  }
  #[test]
  fn pin_controls_fit_narrow_desktop(){

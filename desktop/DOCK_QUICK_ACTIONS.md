@@ -36,3 +36,12 @@ Back from a directly pinned utility returns to the native Tools hub; closing
 the launcher or leaving the utility discards unsaved utility state. The
 existing presets, cancel, undo and redo retain their semantics. The Slint pilot
 keeps its previous destinations.
+
+Keyboard-only users can search for **Dock** in Apps Search, enter the
+matching command palette, and explicitly choose **Dock Quick** or **Dock
+Pins**. A search, preview or ambiguous Enter never changes the shortcut
+slots or activates a client. Both routes reuse the native dock menu itself;
+Back from Pins restores the Pins header focus. If a pin is empty when Pins
+opens, or Undo/Redo disables the currently focused control, focus advances
+to the next enabled control instead of disappearing. These changes are
+native-only; the constrained Slint About pilot retains its original index.

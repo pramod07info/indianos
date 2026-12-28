@@ -60,7 +60,7 @@ history is stored on disk. The opt-in Slint pilot retains its prior controls.
 
 ## Native direct workspace routes
 
-The native index contains twenty-four actions, including Open Notes. Search **style workshop** to
+The native index contains twenty-six actions, including Open Notes. Search **style workshop** to
 open Theme Studio, **recipe shelf** to inspect existing session recipes,
 **walkthrough** for Desktop Tour, **advanced aids** for Access Tools, **grid
 spotlight** for Display Tools, or **live map** for the live overlap
@@ -253,3 +253,10 @@ or Recent entry. These are supplemental labels, not new hit targets or storage
 capabilities. Large-label mode still reserves the entire text lane. Six
 additional exact foreground-and-padding checks use the existing QEMU route
 and catalog captures; no physical input sequence or screenshot was added.
+
+**Dock Quick** and **Dock Pins** open the existing native session shortcut
+menu and editor. Search for Dock in Apps Search, explicitly widen to
+Commands, select the matching route, and confirm its review. Opening either
+view does not edit or launch a pin. The command index now has 26 entries
+across seven pages (two on the last page). The optional Slint pilot still
+uses its original eight-entry index.

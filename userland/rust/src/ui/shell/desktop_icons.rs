@@ -150,6 +150,8 @@ fn command(target: CommandTarget) -> Icon {
         CommandTarget::Calculator => Icon::Calculator,
         CommandTarget::Converter => Icon::Converter,
         CommandTarget::Capacity => Icon::DataSize,
+        CommandTarget::DockQuick => Icon::Apps,
+        CommandTarget::DockPins => Icon::Pin,
     }
 }
 
