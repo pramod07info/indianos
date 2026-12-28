@@ -291,3 +291,42 @@ This is native QEMU evidence, not production Slint or real-device
 qualification. #1074 main combined regression was still running at this
 check. Neither the frozen Home Canvas revision nor production Slint
 admission is changed by these observations.
+
+### 2026-12-28 completion of #1074 merged-main receipts and #1076 PR acceptance
+
+All 13 applicable push workflows for exact main revision
+`fa120102e58a20da6fedf2750765f3476d04994b` subsequently passed, including
+[combined reliability run 52236153616](https://github.com/pramod07info/indianos/actions/runs/52236153616)
+and [Home Canvas at both viewports](https://github.com/pramod07info/indianos/actions/runs/52236153617).
+Native desktop artifact 18031509455 (54,267,999 bytes, SHA-256
+`08f44bebfda1eef32ad15dc5149190a36f176a1c76c0bf5720127fead0f08ae4`)
+passed ZIP integrity and exact G4 receipt revision validation. Distinct
+1280×800 raw frames for Desktop Tools, Calculator Memory, and Data Size
+were visually inspected; lossless PNG conversions matched all decoded RGB
+bytes. These are running native-guest screens, not Slint renderings or
+mockups.
+
+The exact main opt-in Slint About jobs
+[1280×800](https://github.com/pramod07info/indianos/actions/runs/52236153565/job/161534791710)
+and [640×480](https://github.com/pramod07info/indianos/actions/runs/52236153565/job/161534792149)
+both passed. Their logs independently report two load segments, 108 image
+pages (432 KiB) + 16 stack pages = **124/128 pages**, zero unresolved
+imports; each viewport retained its own artifact (18025124175 and
+18025837626 respectively). This is four pages of image-plus-stack headroom,
+not a measurement of reclaimed heap or proof of all D01–D08 criteria.
+
+[PR #1076](https://github.com/pramod07info/indianos/pull/1076) passed all 15
+applicable exact-head pull-request workflows at
+`1093de1094e6c7fade0c1764888dad906ffba616`, including
+[actual desktop and recovery run 52244585186](https://github.com/pramod07info/indianos/actions/runs/52244585186),
+and merged as `2d30b112ea6435071c86706fd00c250226b6598b`.
+Exact merged-main push qualification is separate and in progress at this
+report. No new independent review, physical hardware qualification or
+default Slint admission is claimed.
+
+For progress reporting, the 41-row scoped ledger's last full audit counted
+17 Verified, 16 In progress, 2 Blocked, 5 Planned and 1 Deferred. This
+supplement adds specific receipts without changing those row labels.
+Neither the audited-row ratio nor M1 gate acceptance measures the fraction
+of the entire desktop or OS that is implemented. Continue the native Ring 3
+default, opt-in Slint pilot, and frozen Home Canvas alpha boundary.
