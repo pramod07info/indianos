@@ -254,6 +254,12 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                             "input": (174, 254, 132), "output-name": (42, 236, 72),
                             "output": (114, 236, 228), "status": (42, 218, 300)}[suffix]
         y = height - offset
+    elif field.startswith("calculator-memory-"):
+        suffix = field.removeprefix("calculator-memory-")
+        x, offset, count = {"title": (36, 281, 132), "register": (174, 249, 132),
+                            "current": (174, 226, 132), "status": (42, 203, 300),
+                            "policy": (42, 181, 300)}[suffix]
+        y = height - offset
     elif field.startswith("calculator-history-"):
         suffix = field.removeprefix("calculator-history-")
         if suffix.startswith("row-"):
@@ -3788,6 +3794,47 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(shot("calculator-multiply-keyboard"), "calculator-value", "42")
     utility_keys("shift-5", "5", "equal")
     verify_text_pixels(shot("calculator-remainder-keyboard"), "calculator-value", "2")
+    # Memory is a bounded calculator-session register, not another app or a file.
+    def memory_page():
+        click(center, (310, height - 274))
+        click(center, (250, height - 58))
+    def memory_back():
+        click(center, (100, height - 69))
+        click(center, (100, height - 90))
+    memory_page()
+    empty = shot("calculator-memory-empty")
+    verify_text_pixels(empty, "calculator-memory-title", "CALC MEMORY")
+    verify_text_pixels(empty, "calculator-memory-register", "EMPTY")
+    click(center, (100, height - 140))
+    stored = shot("calculator-memory-stored")
+    verify_text_pixels(stored, "calculator-memory-register", "2")
+    verify_text_pixels(stored, "calculator-memory-status", "MEMORY STORED")
+    memory_back()
+    utility_keys("7")
+    memory_page()
+    click(center, (250, height - 140))  # Recall is disabled over unfinished input.
+    blocked = shot("calculator-memory-busy")
+    verify_text_pixels(blocked, "calculator-memory-current", "7")
+    verify_text_pixels(blocked, "calculator-memory-policy", "CURRENT ENTRY KEPT")
+    click(center, (100, height - 105))
+    updated = shot("calculator-memory-added")
+    verify_text_pixels(updated, "calculator-memory-register", "9")
+    verify_text_pixels(updated, "calculator-memory-current", "7")
+    memory_back()
+    utility_keys("x")
+    memory_page()
+    acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", selected)
+    recalled = shot("calculator-memory-recalled")
+    verify_text_pixels(recalled, "calculator-value", "9")
+    verify_text_pixels(recalled, "calculator-status", "MEMORY LOADED")
+    memory_page()
+    click(center, (250, height - 69))
+    forgotten = shot("calculator-memory-cleared")
+    verify_text_pixels(forgotten, "calculator-memory-register", "EMPTY")
+    verify_text_pixels(forgotten, "calculator-memory-current", "9")
+    memory_back()
+    verify_text_pixels(shot("calculator-memory-clear-kept-value"), "calculator-value", "9")
     click(center, (310, height - 62))  # Back to Settings.
     verify_text_pixels(shot("calculator-back"), "settings-title", "SETTINGS")
     click(center, (60, height - 24))

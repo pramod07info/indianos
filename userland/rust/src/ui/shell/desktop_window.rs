@@ -1490,7 +1490,7 @@ impl Manager{
    LauncherAction::Converter(key)=>{self.converter.apply(key);self.launcher_focus=Some(choice);},
    #[cfg(not(feature="slint-about"))]
    LauncherAction::CalculatorHistory(action)=>{
-    use desktop_calculator::{HistoryAction as A,HistoryPage as P,HISTORY_ENTRY};
+    use desktop_calculator::{HistoryAction as A,HistoryPage as P,HISTORY_ENTRY,MEMORY_ENTRY};
     let page=match self.settings{
      Some(SettingsPage::CalculatorHistory(page))=>Some(page),_=>None,
     };
@@ -1520,6 +1520,22 @@ impl Manager{
        self.converter_from_history=Some(slot);
        self.settings=Some(SettingsPage::Converter);self.launcher_focus=None;
       }
+     },
+     (Some(P::List),A::MemoryOpen)=>{
+      self.calculator.memory_open();self.settings=Some(SettingsPage::CalculatorHistory(P::Memory));
+      self.launcher_focus=Some(4); // Back is initially focused; no implicit store/recall.
+     },
+     (Some(P::Memory),A::Back)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::List));self.launcher_focus=Some(MEMORY_ENTRY);
+     },
+     (Some(P::Memory),A::MemoryRecall)=>{
+      if self.calculator.memory_action(action){
+       self.settings=Some(SettingsPage::Calculator);self.launcher_focus=Some(HISTORY_ENTRY);
+      }
+     },
+     (Some(P::Memory),A::MemoryStore|A::MemoryAdd|A::MemorySub|A::MemoryClear)=>{
+      self.calculator.memory_action(action);
+      self.launcher_focus=Some(if self.calculator.history_enabled(P::Memory,action){choice}else{4});
      },
      (Some(P::List),A::Clear) if self.calculator.has_history()=>{
       self.settings=Some(SettingsPage::CalculatorHistory(P::ConfirmClear));self.launcher_focus=Some(0);

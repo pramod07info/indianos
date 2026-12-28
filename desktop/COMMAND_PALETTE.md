@@ -146,8 +146,17 @@ initially focused and remains inert. Use Result explicitly restores a value
 only when no unfinished entry or expression would be replaced. Review and
 Clear List preserve current input, and clearing history requires a separate
 confirmation. Failed or overflowed arithmetic never enters the list.
-Back from Calculator or closing the launcher discards all temporary calculation
-and history state.
+The calculator also has a session-only **Memory** register under **Hist → Memory**.
+Store or add/subtract the current valid signed number using checked 32-bit arithmetic.
+An overflowing memory operation leaves the previous register unchanged. Recall is
+explicit, and only enabled for a blank entry, an empty second operand, or a
+completed result; it cannot overwrite a partially typed number or an invalid
+entry. Memory Recall does not create a history item. Back restores the same
+history/entry; Clear Mem forgets only the register. CLR and Clear List keep
+memory intact. The panel accepts keyboard focus/Enter and pointer controls; direct
+numeric keys remain inert while reviewing Memory.
+Back from Calculator, closing the launcher or authenticated input loss discards
+all temporary calculation, history and memory state.
 The arithmetic is shared with the existing Terminal calc command, but
 this native view never submits a Terminal command, opens a file, writes
 storage, changes window focus, or adds a privileged input route. The
