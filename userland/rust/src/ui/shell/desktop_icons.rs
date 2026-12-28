@@ -46,6 +46,8 @@ pub(super) fn settings(page: SettingsPage) -> Icon {
         SettingsPage::DisplayTools(D::Spotlight) => Icon::Spotlight,
         SettingsPage::DisplayTools(D::WorkArea) => Icon::Bounds,
         SettingsPage::DisplayTools(D::Overlap) => Icon::Overlap,
+        #[cfg(not(feature="slint-about"))]
+        SettingsPage::DisplayTools(D::OverlapDetails) => Icon::Overlap,
         SettingsPage::Shortcuts => Icon::Keyboard,
         SettingsPage::About => Icon::Info,
         SettingsPage::AboutScope => Icon::Shield,

@@ -1648,6 +1648,8 @@ impl Manager{
      Some(layout_guide::DISPLAY_ENTRY_INDEX)
     }else if cfg!(not(feature="slint-about")) && layout_guide::returning_from_details(self.settings,page){
      Some(layout_guide::DETAIL_ENTRY_INDEX)
+    }else if display_tools::returning_from_overlap_details(self.settings,page){
+     Some(1)
     }else if layout_guide::returning_from_gaps(self.settings,page){
      Some(layout_guide::GAP_ENTRY_INDEX)
     }else if matches!(self.settings,Some(SettingsPage::ScreenCheck(_)))&&page==SettingsPage::Display{

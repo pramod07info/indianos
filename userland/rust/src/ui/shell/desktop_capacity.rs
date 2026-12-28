@@ -110,7 +110,7 @@ impl Capacity{
   row.text(36,h-62,b"K M G T",ink);
  }
 }
-fn decimal(mut value:u64)->([u8;20],usize){
+pub(super) fn decimal(mut value:u64)->([u8;20],usize){
  let mut out=[0;20];let mut start=20;
  loop{start-=1;out[start]=b'0'+(value%10) as u8;value/=10;if value==0{break;}}
  let n=20-start;out.copy_within(start..,0);(out,n)

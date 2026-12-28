@@ -196,6 +196,12 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         slot, edge = field.removeprefix("layout-gap-").split("-")
         top = height - 252 + (50 if slot == "terminal" else 0)
         x, y, count = (195 if edge in ("r", "b") else 42), top + (32 if edge in ("t", "b") else 16), 144
+    elif field.startswith("overlap-detail-"):
+        name = field.removeprefix("overlap-detail-")
+        x, offset, count = {"front": (138,248,180), "rear": (138,228,180),
+                            "covered": (186,210,144), "uncovered": (186,190,144),
+                            "total": (186,170,144), "units": (42,150,294)}[name]
+        y = height - offset
     elif field == "layout-guide-mode":
         x, y, count = 42, height - 216, 300
     elif field == "settings-title":
@@ -421,7 +427,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "contrast-review-", "contrast-detail-")) or field in (
+    if field.startswith(("overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "contrast-review-", "contrast-detail-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
@@ -3759,6 +3765,18 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             for y in (height - 175, height - 110):
                 if any(rgb_at(arrangement, x, y) != (38,53,80) for x in range(42, 336)):
                     raise AssertionError("Window arrangement map outline is not intact")
+            click(center, (270, height - 94))
+            area = shot("window-overlap-details")
+            verify_text_pixels(area, "settings-title", "OVERLAP DETAILS")
+            verify_text_pixels(area, "overlap-detail-front", "FILES")
+            verify_text_pixels(area, "overlap-detail-rear", "TERMINAL")
+            (fx,fy), (tx,ty) = live_origins["files"], live_origins["terminal"]
+            covered = max(0,min(fx+ww,tx+ww)-max(fx,tx))*max(0,min(fy+wh,ty+wh)-max(fy,ty))
+            for name, value in (("covered",covered),("uncovered",ww*wh-covered),("total",ww*wh)):
+                verify_text_pixels(area, f"overlap-detail-{name}", str(value))
+            verify_text_pixels(area, "overlap-detail-units", "PIXELS OF WINDOW BOUNDS")
+            click(center, (100, height - 94))
+            verify_text_pixels(shot("window-overlap-details-back"), "settings-title", "WINDOW OVERLAP")
             click(center, (150, height - 94))
             verify_text_pixels(shot("window-arrangement-back"), "settings-title", "DISPLAY TOOLS")
         acknowledged_key(session, "a", "R031.1 application launcher CLOSED" if field == "appearance-title" else "desktop Settings closed")

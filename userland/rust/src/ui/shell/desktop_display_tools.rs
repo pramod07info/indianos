@@ -2,7 +2,7 @@
 use super::{LauncherAction as L, LauncherChoice, SceneRow, SettingsPage, WindowFrame, resolution_label, bare_decimal};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Page { Home, Grid, Spotlight, WorkArea, Overlap }
+pub(super) enum Page { Home, Grid, Spotlight, WorkArea, Overlap, #[cfg(not(feature="slint-about"))] OverlapDetails }
 #[derive(Clone, Copy)]
 pub(super) enum Action { GridOff, Grid32, Grid64, SpotlightOff, SpotlightOn, WorkAreaOff, WorkAreaOn,
     #[cfg(not(feature="slint-about"))] ResetAll,
@@ -44,10 +44,24 @@ const AREA:&[LauncherChoice]=&[
     button(195,153,Action::WorkAreaOn,b"ON"),
     BACK,
 ];
+#[cfg(feature="slint-about")]
 const OVERLAP:&[LauncherChoice]=&[BACK];
+#[cfg(not(feature="slint-about"))]
+const OVERLAP:&[LauncherChoice]=&[
+    link(32,108,153,Page::Home,b"BACK"),
+    link(195,108,153,Page::OverlapDetails,b"DETAILS"),
+];
+#[cfg(not(feature="slint-about"))]
+const OVERLAP_DETAILS:&[LauncherChoice]=&[link(32,108,316,Page::Overlap,b"BACK TO MAP")];
+pub(super) fn returning_from_overlap_details(from:Option<SettingsPage>,to:SettingsPage)->bool{
+    #[cfg(not(feature="slint-about"))]
+    {from==Some(SettingsPage::DisplayTools(Page::OverlapDetails))&&to==SettingsPage::DisplayTools(Page::Overlap)}
+    #[cfg(feature="slint-about")]
+    {let _=(from,to);false}
+}
 impl Page {
-    pub(super) fn choices(self)->&'static [LauncherChoice]{match self{Self::Home=>HOME,Self::Grid=>GRID,Self::Spotlight=>SPOT,Self::WorkArea=>AREA,Self::Overlap=>OVERLAP}}
-    pub(super) fn title(self)->&'static [u8]{match self{Self::Home=>b"DISPLAY TOOLS",Self::Grid=>b"WORKSPACE GRID",Self::Spotlight=>b"WINDOW SPOTLIGHT",Self::WorkArea=>b"WORK AREA GUIDE",Self::Overlap=>b"WINDOW OVERLAP"}}
+    pub(super) fn choices(self)->&'static [LauncherChoice]{match self{Self::Home=>HOME,Self::Grid=>GRID,Self::Spotlight=>SPOT,Self::WorkArea=>AREA,Self::Overlap=>OVERLAP,#[cfg(not(feature="slint-about"))] Self::OverlapDetails=>OVERLAP_DETAILS}}
+    pub(super) fn title(self)->&'static [u8]{match self{Self::Home=>b"DISPLAY TOOLS",Self::Grid=>b"WORKSPACE GRID",Self::Spotlight=>b"WINDOW SPOTLIGHT",Self::WorkArea=>b"WORK AREA GUIDE",Self::Overlap=>b"WINDOW OVERLAP",#[cfg(not(feature="slint-about"))] Self::OverlapDetails=>b"OVERLAP DETAILS"}}
 }
 
 #[derive(Clone, Copy, Default)]
@@ -138,6 +152,25 @@ impl State {
                 draw_window_map(r,h,ink,front,windows,_screen_width);
             }
         },
+        #[cfg(not(feature="slint-about"))]
+        Page::OverlapDetails=>{
+            if let Some((covered,visible,total))=rear_areas(front,windows){
+                let (front_app,rear_app)=if front==1{(b"FILES".as_slice(),b"TERMINAL".as_slice())}
+                    else{(b"TERMINAL".as_slice(),b"FILES".as_slice())};
+                r.text(42,h-248,b"FRONT",ink);r.text(138,h-248,front_app,ink);
+                r.text(42,h-228,b"REAR",ink);r.text(138,h-228,rear_app,ink);
+                for (i,(label,area)) in [(b"COVERED".as_slice(),covered),(b"UNCOVERED",visible),(b"REAR TOTAL",total)].into_iter().enumerate(){
+                    let y=h-210+20*i as i32;
+                    r.text(42,y,label,ink);
+                    let (digits,n)=super::desktop_capacity::decimal(u64::from(area));
+                    r.text(186,y,&digits[..n],ink);
+                }
+                r.text(42,h-150,b"PIXELS OF WINDOW BOUNDS",ink);
+            }else{
+                r.text(42,h-244,b"NEEDS TWO VISIBLE WINDOWS",ink);
+                r.text(42,h-218,b"NO REAR AREA REPORTED",ink);
+            }
+        },
     }}
     pub(super) fn work_area(self,pixels:&mut[u32],y:u16,height:u16,ink:u32,masks:[u32;3],contrast:bool){
         const INSET:usize=16;
@@ -226,6 +259,16 @@ pub(super) fn overlap(front:u8,windows:[WindowFrame;2])->Option<(u16,u16,u32)>{
     let h=span(active.y,active.height,rear.y,rear.height);
     let percent=(u64::from(w)*u64::from(h)*100)/(u64::from(rear.width)*u64::from(rear.height));
     Some((w,h,percent as u32))
+}
+// Reuse the same intersection as the map; count geometry, not opacity,
+ // overlays, contents or physical display pixels.
+#[cfg(not(feature="slint-about"))]
+fn rear_areas(front:u8,windows:[WindowFrame;2])->Option<(u32,u32,u32)>{
+    let (w,h,_)=overlap(front,windows)?;
+    let rear=windows[usize::from(2-front)];
+    let total=u32::from(rear.width)*u32::from(rear.height);
+    let covered=u32::from(w)*u32::from(h);
+    Some((covered,total.checked_sub(covered)?,total))
 }
 fn mix(a:u32,b:u32,masks:[u32;3])->u32{
     masks.into_iter().fold(a & !(masks[0]|masks[1]|masks[2]),|out,mask|{
@@ -362,6 +405,50 @@ mod tests {
             let mut row=SceneRow{y:top-1,pixels:&mut pixels[..width]};
             draw_window_map(&mut row,height,0xffffff,1,frame,width as u16);
             assert!(pixels.iter().all(|p|*p==0));
+        }
+    }
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn exact_rear_areas_follow_focus_and_never_change_window_state(){
+        use super::super::{Manager,HIGH_CONTRAST};
+        let a=WindowFrame{x:45,y:75,width:320,height:240,minimized:false};
+        let b=WindowFrame{x:240,y:150,..a};
+        assert_eq!(rear_areas(1,[a,b]),Some((20625,56175,76800)));
+        assert_eq!(rear_areas(2,[a,b]),Some((20625,56175,76800)));
+        assert_eq!(rear_areas(2,[a,WindowFrame{x:365,..b}]),Some((0,76800,76800)));
+        assert_eq!(rear_areas(1,[a,WindowFrame{minimized:true,..b}]),None);
+        let max=WindowFrame{x:1,y:1,width:u16::MAX,height:u16::MAX,minimized:false};
+        assert_eq!(rear_areas(1,[max,max]),Some((4294836225,0,4294836225)));
+        for (width,height) in [(640u16,480u16),(1280,800)]{
+            let mut raw=[0u8;64];raw[..4].copy_from_slice(b"IWM1");raw[4]=1;
+            raw[8..10].copy_from_slice(&width.to_le_bytes());raw[10..12].copy_from_slice(&height.to_le_bytes());raw[12]=2;
+            for (at,w) in [(16,a),(32,b)]{
+                for (offset,v) in [(0,w.x),(2,w.y),(4,w.width),(6,w.height)]{raw[at+offset..at+offset+2].copy_from_slice(&v.to_le_bytes());}
+                raw[at+8]=1;
+            }
+            let mut m=Manager::new(&raw).unwrap();
+            m.open_settings();m.activate_launcher_choice(1);m.activate_launcher_choice(DISPLAY_INDEX);m.activate_launcher_choice(3);
+            let original=m.frame.windows;
+            m.launcher_focus=Some(1);m.control(b"K\n").unwrap();
+            assert!(m.settings==Some(SettingsPage::DisplayTools(Page::OverlapDetails)));
+            for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+                m.access=access;
+                for (x,offset,label,count) in [(138,248,b"TERMINAL".as_slice(),180),(138,228,b"FILES",180),
+                    (186,210,b"20625",144),(186,190,b"56175",144),(186,170,b"76800",144),
+                    (42,150,b"PIXELS OF WINDOW BOUNDS",294)]{
+                    for y in height-offset..height-offset+14{
+                        let mut actual=vec![0;width as usize];m.render_row(y,&mut actual,MASKS,|_,_,_|Some(())).unwrap();
+                        let mut expected=vec![0;width as usize];SceneRow{y:y as i32,pixels:&mut expected}.text(x as i32,(height-offset) as i32,label,ink);
+                        assert!(actual[x..x+count].iter().zip(expected[x..x+count].iter()).all(|(&a,&e)|(a==ink)==(e==ink)),"{label:?} at {width}x{height}");
+                    }
+                }
+            }
+            assert_eq!(m.frame.windows,original);assert_eq!(m.front(),2);
+            let [a,b]=100u16.to_le_bytes();let [c,d]=(height-94).to_le_bytes();
+            for button in [3,2]{m.control(&[b'M',a,b,c,d,button]).unwrap();}
+            assert!(m.settings==Some(SettingsPage::DisplayTools(Page::Overlap)));
+            assert_eq!(m.launcher_focus,Some(1));
+            assert_eq!(m.frame.windows,original);assert_eq!(m.front(),2);
         }
     }
     #[test]
