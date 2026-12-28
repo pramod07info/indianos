@@ -16,6 +16,12 @@ measurements of CPU load, battery, network connectivity, or time.
 - **Hold Snapshot** freezes the tray readouts for comparison. **Resume
   Live** returns to tracking. Held data is labeled and discarded when the
   tray closes; pinned header status always remains live.
+- On native **Input Status**, holding a snapshot reveals **Compare Input**.
+  Read held and live coordinates and primary-button states together; neither
+  motion nor inspection overwrites the held state or desktop checkpoint.
+  Back restores the Compare Input focus; Resume Live removes the comparison
+  action, and closing the tray discards the held input. The header pin
+  remains live.
 - **Pin a Readout** lets the header show layout, pointer coordinates,
   usable work area or count of visible windows. **Reset Pin** restores
   the usual active-app readout. Pins are session-only.
