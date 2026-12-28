@@ -9,8 +9,9 @@ import re
 from pathlib import Path
 
 from test_normal_desktop_qemu import (
-    COMPOSITOR, FRAME_PRESENTED, READY, close, move_pointer, pointer_button, spawn,
-    verify_frame_publication,
+    ACK, COMPOSITOR, FRAME_PRESENTED, READY, acknowledged_key, close,
+    frame_region, move_pointer, physical_focus, pointer_button, spawn,
+    text_field_bounds, type_named_command, verify_frame_publication, verify_text_pixels,
 )
 
 PROBE = "IndianOS user: Slint probe: PID2 committed native pixels to window 1"
@@ -127,6 +128,67 @@ def exercise_input(session, folder: Path, frame: tuple[int, int, bytes]) -> dict
     return hashes
 
 
+def verify_terminal_isolation(before: tuple[int, int, bytes], after: tuple[int, int, bytes],
+                              bounds: tuple[int, int, int, int], output: bytes) -> None:
+    if frame_region(before, bounds) != frame_region(after, bounds):
+        raise AssertionError("Slint actions changed the unrelated unsent Terminal draft")
+    if ACK.encode() in output:
+        raise AssertionError("a Slint physical input leaked into the Terminal editor")
+
+
+def exercise_busy_terminal_isolation(session, folder: Path, frame: tuple[int, int, bytes]) -> dict[str, str]:
+    """Keep a real unsent PID3 draft live during two physical Slint actions."""
+    width, height = frame[:2]
+    park = (width - 100, 240)  # exercise_input leaves the pointer here.
+    files_dock, terminal_dock = (167, height - 25), (315, height - 25)
+    hit = (78, 143)
+    hashes: dict[str, str] = {}
+
+    def capture(name: str) -> tuple[int, int, bytes]:
+        path = folder / f"slint-isolation-{name}.ppm"
+        picture = session.shot(path)
+        hashes[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        return picture
+
+    physical_focus(session, park, terminal_dock, "Terminal")
+    acknowledged_key(session, "ret")
+    type_named_command(session, "cat a")
+    before = capture("draft-before")
+    verify_text_pixels(before, "terminal", "CAT A", (24, 0))
+    x, y, count = text_field_bounds(before, "terminal")
+    bounds = (x, y, x + count, y + 14)
+
+    # The Terminal editor remains busy, but the native compositor transfers
+    # input ownership to the PID2 probe. No Enter may execute PID3's draft.
+    boundary = len(session.output)
+    physical_focus(session, terminal_dock, files_dock, "Files")
+    start = len(session.output)
+    session.hmp("sendkey ret 80")
+    fresh_action(session, start, True)
+    verify_panel(capture("keyboard-in-files"), active=True)
+
+    move_pointer(session, files_dock, hit)
+    pointer_button(session, hit, 1)
+    start = len(session.output)
+    pointer_button(session, hit, 0)
+    fresh_action(session, start, False)
+    move_pointer(session, hit, park)
+    verify_panel(capture("pointer-in-files"), active=False)
+
+    physical_focus(session, park, terminal_dock, "Terminal")
+    after = capture("draft-restored")
+    verify_text_pixels(after, "terminal", "CAT A", (24, 0))
+    verify_terminal_isolation(before, after, bounds, bytes(session.output[boundary:]))
+
+    # Cancel, never submit the scratch draft. Return to the actual probe for
+    # the unchanged timer or clean-shutdown part of this guest journey.
+    acknowledged_key(session, "tab")
+    acknowledged_key(session, "1", "R031.1 user switched to Files app")
+    move_pointer(session, terminal_dock, park)
+    verify_panel(capture("files-restored"))
+    return hashes
+
+
 TIMER_TICK = re.compile(rb"IndianOS user: desktop Slint clock tick=0x([0-9a-f]{16})")
 TIMER_CALLBACK = b"IndianOS user: Slint native timer callback fired"
 
@@ -204,7 +266,8 @@ def main() -> None:
     # A failed rerun must not leave a previous success or screenshot behind.
     for path in (frame_path, receipt, *folder.glob("slint-keyboard-*.ppm"),
                  *folder.glob("slint-pointer-*.ppm"), folder / "slint-canceled-gesture.ppm",
-                 folder / "slint-outside-gesture.ppm", folder / "slint-focus-loss.ppm", *folder.glob("slint-timer-*.ppm")):
+                 folder / "slint-outside-gesture.ppm", folder / "slint-focus-loss.ppm",
+                 *folder.glob("slint-isolation-*.ppm"), *folder.glob("slint-timer-*.ppm")):
         path.unlink(missing_ok=True)
     process, sock, session = spawn(args.qemu, args.iso.resolve(), args.ovmf.resolve(),
                                    args.disk.resolve(), folder, "slint-panel", no_network=True)
@@ -223,6 +286,7 @@ def main() -> None:
             raise AssertionError("ordinary Files payload ran in the isolated probe")
         verify_heap_recovery(complete_lines, timed=args.timed)
         captures = exercise_input(session, folder, frame)
+        isolation = exercise_busy_terminal_isolation(session, folder, frame)
         timing = exercise_timer(session, folder) if args.timed else None
     finally:
         close(process, sock, session, folder / "slint-panel.serial.log")
@@ -231,6 +295,7 @@ def main() -> None:
         "framebuffer_sha256": hashlib.sha256(frame_path.read_bytes()).hexdigest(),
         "framebuffer_size": frame[:2],
         "interaction_frame_sha256": captures,
+        "busy_terminal_isolation_frame_sha256": isolation,
         "timed_updates": timing,
         "bounded_heap_pressure_recovered": True if args.timed else None,
     }, indent=2) + "\n")

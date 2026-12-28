@@ -1,11 +1,12 @@
-"""Negative controls for the Slint lab's bounded-heap evidence receipt."""
+"""Negative controls for Slint lab heap and unrelated-draft evidence."""
 import sys
 from pathlib import Path
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 try:
-    from test_slint_panel_qemu import HEAP_RECOVERY, PROBE, verify_heap_recovery
+    from test_slint_panel_qemu import (ACK, HEAP_RECOVERY, PROBE, verify_heap_recovery,
+                                       verify_terminal_isolation)
 finally:
     sys.path.pop(0)
 
@@ -27,6 +28,21 @@ class HeapRecoveryEvidence(unittest.TestCase):
         verify_heap_recovery([PROBE.encode()], timed=False)
         with self.assertRaises(AssertionError):
             verify_heap_recovery([HEAP_RECOVERY, PROBE.encode()], timed=False)
+
+
+class TerminalIsolationEvidence(unittest.TestCase):
+    def test_only_exact_draft_region_and_no_terminal_ack(self):
+        before = (2, 2, bytes(range(12)))
+        different_outside = (2, 2, before[2][:3] + b"xyz" + before[2][6:])
+        verify_terminal_isolation(before, different_outside, (0, 0, 1, 1), b"Slint action")
+
+    def test_changed_draft_byte_or_terminal_input_rejected(self):
+        before = (2, 2, bytes(range(12)))
+        changed = (2, 2, b"x" + before[2][1:])
+        with self.assertRaises(AssertionError):
+            verify_terminal_isolation(before, changed, (0, 0, 1, 1), b"Slint action")
+        with self.assertRaises(AssertionError):
+            verify_terminal_isolation(before, before, (0, 0, 1, 1), ACK.encode())
 
 
 if __name__ == "__main__":

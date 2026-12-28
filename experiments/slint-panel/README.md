@@ -46,6 +46,11 @@ toolchain is already 1.96.0; the Slint recipe pins its own toolchain. See the
 exact smoke command. It requires an authenticated PID2 publication, later
 PID4 presentation, repeated physical keyboard and pointer activations, exact
 state pixels, outside-target/drag/focus-loss rejection and a revision receipt.
+It also leaves an unsent CAT A draft in the real PID3 Terminal, transfers
+focus to the opt-in PID2 panel using the physical dock, activates the panel
+with Enter and a pointer click, and returns to Terminal. The exact command
+line pixels must match and no Terminal input acknowledgment may have arrived
+during those Slint actions. The draft is then canceled without submission.
 
 The host compiler reads one repo-authored component with no fonts or external
 assets. Slint 1.19.1 offers different license terms for distribution, including
