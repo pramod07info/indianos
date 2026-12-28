@@ -56,6 +56,22 @@ def differences(a:tuple[int,int,bytes],b:tuple[int,int,bytes])->int:
     return sum(a[2][i:i+3]!=b[2][i:i+3]
                for i in range(0,len(a[2]),3*31))
 
+def check_compact_windows(image:tuple[int,int,bytes])->None:
+    """Exact default compact desktop evidence, with Files foreground."""
+    if image[:2] != (640,480):
+        raise AssertionError("compact desktop oracle requires 640x480")
+    # The wide samples can land inside one client at compact geometry.
+    # Require distinct chrome and the real service badge fill for each
+    # visible client, plus shell and background, from non-overlapping pixels.
+    for x,y,rgb in (
+        (10,10,(247,249,255)), (10,55,(222,231,251)),
+        (80,85,(215,224,255)), (125,245,(69,150,124)),
+        (545,135,(232,237,248)), (430,356,(62,88,159)),
+    ):
+        if color_at(image,x,y) != bytes(rgb):
+            raise AssertionError(f"compact desktop window color mismatch at {x}, {y}")
+
+
 def check_two_windows(image:tuple[int,int,bytes])->None:
     w,h,_=image
     # Top bar and file/terminal client pixels must have distinct colors.

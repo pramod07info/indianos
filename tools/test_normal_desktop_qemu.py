@@ -25,7 +25,7 @@ import time
 import traceback
 import zlib
 
-from test_r029_desktop_qemu import QemuSession, open_monitor, check_two_windows, color_at, differences
+from test_r029_desktop_qemu import QemuSession, open_monitor, check_two_windows, check_compact_windows, color_at, differences
 from test_boot_recovery_qemu import checked_run
 from test_r031_files_gui_qemu import physical_key, PHYSICAL
 from test_m1_terminal_persistence_qemu import (
@@ -2298,6 +2298,19 @@ def exercise_launcher_arrows(session: QemuSession, folder: Path, size: tuple[int
     acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
 
 
+def verify_recipe_comparison_swatches(frame: tuple[int,int,bytes]) -> None:
+    height = frame[1]
+    # Stored recipes use the wallpaper top/bottom and shell/dock/button
+    # tokens respectively. The actual top bar uses shell, not top.
+    for x, values in (
+        (47, ((219,231,252),(246,233,248),(247,249,255),(236,241,253),(83,65,145))),
+        (210, ((13,21,42),(27,38,68),(20,30,52),(28,39,66),(57,80,153))),
+    ):
+        for i, expected in enumerate(values):
+            if color_at(frame,x+i*26,height-122) != bytes(expected):
+                raise AssertionError(f"Recipe comparison swatch {i} at {x} differs from stored palette")
+
+
 def exercise_theme_workshop(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
     center = (width // 2, height // 2)
@@ -2351,9 +2364,7 @@ def exercise_theme_workshop(session: QemuSession, folder: Path, size: tuple[int,
         for part,value in (("theme",theme),("accent","AMBER"),("wall","WALL GRAD"),
                            ("chrome","CHROME STD"),("dock","DOCK STD"),("status",state)):
             verify_text_pixels(compared, f"recipe-compare-{side}-{part}", value)
-    for x,expected in ((47,(247,249,255)),(210,(20,30,52))):
-        if color_at(compared,x,height-122)!=bytes(expected):
-            raise AssertionError("Recipe comparison did not render actual stored top swatch")
+    verify_recipe_comparison_swatches(compared)
     if color_at(compared,width-6,4)!=bytes((247,249,255)):
         raise AssertionError("Comparing stored recipes applied a theme")
     click(86, 76)    # Back to Recovery.
@@ -7534,7 +7545,10 @@ def transient_service_boot(qemu: str, iso: Path, ovmf: Path, disk: Path,
         session.until(READY, 45)
         verify_boot_stack(bytes(session.output))
         initial = session.shot(folder / (name + "-initial.ppm"))
-        check_two_windows(initial)
+        if initial[:2] == (640,480):
+            check_compact_windows(initial)
+        else:
+            check_two_windows(initial)
         if card_observer is not None:
             session.until("R031.9 real file and directory contents rendered into Files window", 20)
             card_observer(session, folder, initial[:2], "before")
@@ -7705,10 +7719,17 @@ def transient_service_boot(qemu: str, iso: Path, ovmf: Path, disk: Path,
         debugger.close(); debugger = None
         session.hmp("cont")
         fresh = session.shot(folder / (name + "-restarted.ppm"))
-        check_two_windows(fresh)
+        if fresh[:2] != initial[:2]:
+            raise AssertionError("compositor replacement changed viewport")
+        if fresh[:2] != (640,480):
+            check_two_windows(fresh)
         # The interrupted toggle completes once. Close its popup before exact
         # glyph comparisons, including at the supported 640x480 geometry.
         acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
+        if fresh[:2] == (640,480):
+            # The popup covers part of the compact Files client. After its
+            # explicit close, verify exact separate client/desktop colors.
+            check_compact_windows(settled_frame(session, folder / (name + "-restarted-uncovered.ppm")))
         # The titlebar was captured with the button held when PID4 faulted.
         # Two held motions distinguish latch quarantine from a spurious new
         # capture at the first motion. Only a release can rearm capture.

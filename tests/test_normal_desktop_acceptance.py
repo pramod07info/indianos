@@ -63,6 +63,42 @@ def literal_pixel_expectation_errors(source):
             yield f"{prefix}: translated field outside framebuffer"
 
 
+class RecipeAndCompactRecoveryPixels(unittest.TestCase):
+    @staticmethod
+    def frame(width,height,points):
+        raw=bytearray(width*height*3)
+        for (x,y),color in points.items():
+            at=(y*width+x)*3
+            raw[at:at+3]=bytes(color)
+        return width,height,bytes(raw)
+
+    def test_recipe_swatches_require_all_ten_actual_stored_palette_tokens(self):
+        for width,height in ((640,480),(1280,800)):
+            points={}
+            for x,values in (
+                (47,((219,231,252),(246,233,248),(247,249,255),(236,241,253),(83,65,145))),
+                (210,((13,21,42),(27,38,68),(20,30,52),(28,39,66),(57,80,153))),
+            ):
+                points.update({(x+i*26,height-122):color for i,color in enumerate(values)})
+            harness.verify_recipe_comparison_swatches(self.frame(width,height,points))
+            for point in points:
+                bad=dict(points);bad[point]=(0,0,0)
+                with self.subTest(point=point,size=(width,height)),self.assertRaises(AssertionError):
+                    harness.verify_recipe_comparison_swatches(self.frame(width,height,bad))
+
+    def test_compact_recovery_requires_separate_chrome_service_and_desktop_pixels(self):
+        points={(10,10):(247,249,255),(10,55):(222,231,251),
+                (80,85):(215,224,255),(125,245):(69,150,124),
+                (545,135):(232,237,248),(430,356):(62,88,159)}
+        harness.check_compact_windows(self.frame(640,480,points))
+        for point in points:
+            bad=dict(points);bad[point]=(0,0,0)
+            with self.subTest(point=point),self.assertRaises(AssertionError):
+                harness.check_compact_windows(self.frame(640,480,bad))
+        with self.assertRaises(AssertionError):
+            harness.check_compact_windows(self.frame(1280,800,points))
+
+
 class SearchDigitControls(unittest.TestCase):
     def test_digit_uses_fresh_desktop_ack_and_frame_publication(self):
         session = Mock()
