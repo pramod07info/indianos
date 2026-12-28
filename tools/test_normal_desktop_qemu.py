@@ -3516,7 +3516,11 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(shot("palette-parked"), "search-title", "APP SEARCH")
     acknowledged_key(session, "f", query_ack)
     acknowledged_key(session, "i", query_ack)
-    click(center, (260, height - 240))
+    acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")
+    resume_focus = shot("palette-resume-keyboard-focus")
+    if not launcher_has_focus(resume_focus, 234, height - 252):
+        raise AssertionError("Keyboard did not focus the Resume header")
+    acknowledged_key(session, "ret", selected)
     resumed = shot("palette-resumed")
     verify_text_pixels(resumed, "search-query", "HELP", (0, -81))
     verify_text_pixels(resumed, "search-files", "SHORTCUTS", (0, -85))

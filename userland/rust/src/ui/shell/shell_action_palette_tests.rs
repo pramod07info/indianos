@@ -1117,3 +1117,52 @@ fn app_search_offers_existing_view_matches_without_launch_or_parked_query_loss()
   type_bytes(&mut m,b"browse"); assert!(!m.app_search.as_ref().unwrap().offer_view_search());
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn command_header_is_keyboard_accessible_and_keeps_both_search_sessions(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  for access in [0,HIGH_CONTRAST,STRONG_FOCUS,HIGH_CONTRAST|STRONG_FOCUS]{
+   let mut m=Manager::new(&wire).unwrap();m.access=access;let windows=m.frame.windows;
+   app_search(&mut m);type_bytes(&mut m,b"fi[");
+   m.control(&[b'K',0x10]).unwrap(); // Last visible focus slot is Commands.
+   let check_focus=|m:&Manager,label:&[u8]|{
+    assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::SearchCommands));
+    let mut row=vec![0u32;usize::from(width)];
+    let top=height-252;
+    for y in top..top+27{
+     m.render_row(y,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     let bound=if access&STRONG_FOCUS!=0{5}else{3};
+     if y<top+bound{assert_eq!(row[234],0xf79f3c);}
+     else if y<top+bound+2{assert_eq!(row[234],0x10131c);}
+     if (top+7..top+21).contains(&y){
+      let mut expected=vec![0;usize::from(width)];
+      SceneRow{y:i32::from(y),pixels:&mut expected}.text(235,i32::from(top+7),label,0xffffff);
+      for x in 235..235+label.len()*12{assert_eq!(row[x]==0xffffff,expected[x]==0xffffff);}
+     }
+    }
+   };
+   check_focus(&m,b"COMMANDS");
+   m.control(b"K\n").unwrap();assert!(m.command_palette().unwrap().query().is_empty());
+   type_bytes(&mut m,b"help[");click(&mut m,90,height-423); // Scope app-only.
+   let saved=m.command_palette().unwrap().page_status();
+   click(&mut m,90,height-273);
+   assert_eq!(m.app_search.as_ref().unwrap().query(),b"FI");
+   assert_eq!(m.app_search.as_ref().unwrap().cursor,1);
+   type_bytes(&mut m,b"}");
+   m.control(&[b'K',0x10]).unwrap();check_focus(&m,b"RESUME");
+   m.control(b"K\n").unwrap();
+   let p=m.command_palette().unwrap();
+   assert_eq!(p.query(),b"HELP");assert_eq!(p.cursor(),3);
+   assert_eq!(p.page_status(),saved);
+   assert_eq!(p.label(CommandRefine::Scope),b"SCOPE APPS");
+   assert_eq!(m.frame.windows,windows);assert!(!m.open_notes);
+   click(&mut m,90,height-273);assert_eq!(m.app_search.as_ref().unwrap().query(),b"FI");
+   assert_eq!(m.app_search.as_ref().unwrap().cursor,2);
+   click(&mut m,261,height-240);assert_eq!(m.command_palette().unwrap().query(),b"HELP");
+  }
+ }
+}

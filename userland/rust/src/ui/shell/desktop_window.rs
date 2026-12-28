@@ -398,6 +398,7 @@ enum LauncherAction{Focus(u8),
  Appearance,Theme(ShellTheme),Back,Revert,Reset,SearchBack,SearchClear,Settings(SettingsPage),DisplayTool(display_tools::Action),SettingsBack,SettingsClose,
  Setting(u8),ResetAccess,WindowLayout,CenterWindow,ShowTerminal,Help(help::Action),
  CommandSlot(usize),CommandPage(bool), CommandRefine(CommandRefine),
+ #[cfg(not(feature="slint-about"))] SearchCommands,
  #[cfg(not(feature="slint-about"))] SearchViews,
  #[cfg(not(feature="slint-about"))] CommandReviewToggle,
  #[cfg(not(feature="slint-about"))] CommandReviewBack,
@@ -589,6 +590,8 @@ const SEARCH_VIEW: &[LauncherChoice] = &[
  ((32, 104, 316, 32), Focus(2), b"TERMINAL", b""),
  #[cfg(not(feature="slint-about"))]
  ((32, 69, 316, 24), LauncherAction::Notes, b"NOTES", b""),
+ #[cfg(not(feature="slint-about"))]
+ (COMMAND_ENTRY, LauncherAction::SearchCommands, b"COMMANDS", b""),
  #[cfg(not(feature="slint-about"))]
  ((32, 104, 316, 32), LauncherAction::SearchViews, b"FIND IN COMMANDS", b""),
 ];
@@ -1413,6 +1416,8 @@ impl Manager{
     self.launcher_focus=None;
    },
    #[cfg(not(feature="slint-about"))]
+   LauncherAction::SearchCommands=>self.open_command_palette(false),
+   #[cfg(not(feature="slint-about"))]
    LauncherAction::SearchViews=>{
     if let Some(search)=&mut self.app_search{search.search_views();self.launcher_focus=None;}
    },
@@ -2012,6 +2017,7 @@ impl Manager{
       },
       None if next.launcher_mode()==1 && launcher_hit(SESSION_ENTRY,x,y,next.frame.height)=>next.open_session(),
       None if next.launcher_mode()==1 && launcher_hit(SETTINGS_ENTRY,x,y,next.frame.height)=>next.open_settings(),
+      #[cfg(feature="slint-about")]
       None if next.launcher_mode()==2 && next.command_palette().is_none() &&
            launcher_hit(COMMAND_ENTRY,x,y,next.frame.height)=>next.open_command_palette(false),
       None if next.launcher_mode()==1 && launcher_hit(SEARCH_ENTRY,x,y,next.frame.height)=>{
@@ -2562,12 +2568,12 @@ impl Manager{
      if palette.full(){r.text(240,h-249,b"MAX 16",ink);}
      }
     }else{
-     let (cx,offset,cw,ch)=COMMAND_ENTRY;
-     r.fill(cx,h-offset,cw,ch,button);
      #[cfg(feature="slint-about")]
-     r.text(cx+9,h-offset+7,b"COMMANDS",white);
-     #[cfg(not(feature="slint-about"))]
-     r.text(cx+9,h-offset+7,if search.commands_parked{b"RESUME"}else{b"COMMANDS"},white);
+     {
+      let (cx,offset,cw,ch)=COMMAND_ENTRY;
+      r.fill(cx,h-offset,cw,ch,button);
+      r.text(cx+9,h-offset+7,b"COMMANDS",white);
+     }
      r.fill(32,h-177,316,32,title);
      r.text(42,h-168,if search.len==0{b"TYPE TO FILTER"}else{search.query()},ink);
      #[cfg(not(feature="slint-about"))]
@@ -2702,6 +2708,26 @@ impl Manager{
     // outlines and the dedicated sample/icon cells. No other row can
     // receive a pixel from this choice, and hit testing is unchanged.
     if cull&&!(h-bottom-8..h-bottom+rows+8).contains(&r.y){continue;}
+    #[cfg(not(feature="slint-about"))]
+    if matches!(action,LauncherAction::SearchCommands){
+     // The header button is an ordinary focus slot, but retains its
+     // original compact white label and button geometry.
+     let top=h-bottom;
+     r.fill(left,top,width,rows,button);
+     let parked=self.app_search.as_ref().is_some_and(|s|s.commands_parked);
+     r.text(left+9,top+7,if parked{b"RESUME"}else{b"COMMANDS"},white);
+     if self.launcher_focus==Some(slot){
+      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
+      if self.access_tools.outline_focus(){
+       r.fill(left,top,width,1,cue);r.fill(left,top+rows-2,width,2,cue);
+       r.fill(left,top+1,1,rows-3,cue);r.fill(left+width-1,top+1,1,rows-3,cue);
+      }else{
+       let band=if self.access&STRONG_FOCUS!=0{5}else{3};
+       r.fill(left,top,width,band,cue);r.fill(left,top+band,width,2,color(16,19,28));
+      }
+     }
+     continue;
+    }
     let enabled=self.launcher_choice_enabled(action);
     let active=matches!(action,Theme(theme) if self.theme==theme)
         ||matches!(action,Setting(flag) if flag<ACCESS_TOOLS&&self.access&flag!=0)

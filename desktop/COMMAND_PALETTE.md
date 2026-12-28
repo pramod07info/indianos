@@ -1,6 +1,6 @@
 # Home Canvas command palette
 
-Apps Search remains the ordinary app search by default (Files, Terminal and Notes in the native desktop; the opt-in Slint pilot retains its two-app list). Open **Apps → Search** and click **Commands**, or type **commands** and press Enter. The ordinary application search stays available behind the command palette. Use **App Search** to return to that previous query. Native App Search uses the same app metadata and multi-word alias matcher as Commands: try `browse`, `console`, or `journal` to find Files, Terminal, or Notes. The query bar shows the actual number of visible apps; a unique result may be opened by Enter, while zero or multiple results never activate an app without an explicit selection. Visible native results pack into consecutive rows in the same stable Files/Terminal/Notes order, so a unique Terminal or Notes match occupies the first row rather than leaving blank holes. The same row geometry drives drawing and clicking; old empty positions never activate a hidden result. The bottom hint explains whether Enter opens a unique match or explicit selection is needed. Settings and other view routes remain in Commands, not App Search.
+Apps Search remains the ordinary app search by default (Files, Terminal and Notes in the native desktop; the opt-in Slint pilot retains its two-app list). Open **Apps → Search** and click **Commands** (or focus it using Tab/Up and press Enter), or type **commands** and press Enter. The ordinary application search stays available behind the command palette. Use **App Search** to return to that previous query. Native App Search uses the same app metadata and multi-word alias matcher as Commands: try `browse`, `console`, or `journal` to find Files, Terminal, or Notes. The query bar shows the actual number of visible apps; a unique result may be opened by Enter, while zero or multiple results never activate an app without an explicit selection. Visible native results pack into consecutive rows in the same stable Files/Terminal/Notes order, so a unique Terminal or Notes match occupies the first row rather than leaving blank holes. The same row geometry drives drawing and clicking; old empty positions never activate a hidden result. The bottom hint explains whether Enter opens a unique match or explicit selection is needed. Settings and other view routes remain in Commands, not App Search.
 
 Results are actions that already exist in the running desktop, not suggestions for shell commands. **APP** results open Files, Terminal or Notes in the native desktop; **VIEW** results open Settings, Appearance, Accessibility, Display and Windows, Shortcuts, About, Window Organizer, Desktop Status, Window Guide, Screen Check, Review Saved, or Checkpoint. There is no command execution, power, filesystem mutation, or privilege action in the list.
 
@@ -51,8 +51,9 @@ page one; neither executes a result. With no rule edit the control is disabled.
 **App Search** temporarily returns to the ordinary app query without throwing
 away the command query, page or filters. The **Resume** button reopens the
 same command results; editing or clearing the ordinary app query does not
-alter them. Typing **commands** and pressing Enter is the keyboard shortcut
-to resume (and clears the ordinary app query). Backing out of App Search,
+alter them. Focus **Resume** using Tab/Up and press Enter to keep the
+ordinary app query and its insertion position intact. Typing **commands**
+and pressing Enter is still supported (and clears the ordinary app query). Backing out of App Search,
 closing the launcher, selecting an app or view, or recovering from
 input loss discards the entire temporary search session. No query or rule
 history is stored on disk. The opt-in Slint pilot retains its prior controls.
