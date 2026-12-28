@@ -259,7 +259,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, offset, count = {"title": (36, 281, 120), "bytes": (42, 254, 300),
                             "unit": (42, 236, 60), "whole": (102, 236, 240),
                             "remainder": (102, 218, 240), "mode": (162, 281, 108),
-                            "status": (42, 218, 300), "copy": (282, 281, 48)}[suffix]
+                            "status": (42, 218, 300), "copy": (282, 281, 48),
+                            "shortcuts": (42, 62, 144)}[suffix]
         y = height - offset
     elif field.startswith("calculator-memory-"):
         suffix = field.removeprefix("calculator-memory-")
@@ -3794,7 +3795,7 @@ def utility_keys(session: QemuSession, *keys: str) -> None:
     # Direct physical key presses through the authenticated PID1 modal;
     # no UART typing or injection into the calculator model.
     allowed = {"shift-equal", "shift-a", "shift-8", "shift-5", "minus", "slash",
-               "equal", "backspace", "s", "x", "n", "h", "t", "f", *"0123456789"}
+               "equal", "backspace", "s", "x", "n", "h", "t", "f", "k", "m", "g", *"0123456789"}
     for key in keys:
         if key not in allowed:
             raise AssertionError("unapproved physical utility key")
@@ -4148,8 +4149,19 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     gib = shot("utility-data-size-gib")
     verify_text_pixels(gib, "capacity-bytes", "1099511627899")
     verify_text_pixels(gib, "capacity-unit", "GIB")
+    verify_text_pixels(gib, "capacity-shortcuts", "K M G T KEYS")
     verify_text_pixels(gib, "capacity-whole", "1024")
     verify_text_pixels(gib, "capacity-remainder", "123")
+    utility_keys(session, "k")
+    kib = shot("utility-data-size-kib-key")
+    verify_text_pixels(kib, "capacity-unit", "KIB")
+    verify_text_pixels(kib, "capacity-whole", "1073741824")
+    utility_keys(session, "m")
+    mib = shot("utility-data-size-mib-key")
+    verify_text_pixels(mib, "capacity-unit", "MIB")
+    verify_text_pixels(mib, "capacity-whole", "1048576")
+    utility_keys(session, "g")
+    verify_text_pixels(shot("utility-data-size-gib-key"), "capacity-unit", "GIB")
     click(utility_park, (310, height - 93))
     tib = shot("utility-data-size-tib")
     verify_text_pixels(tib, "capacity-unit", "TIB")
@@ -4165,6 +4177,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(reverse, "capacity-unit", "BYTES")
     verify_text_pixels(reverse, "capacity-whole", "2147483648")
     verify_text_pixels(reverse, "capacity-status", "EXACT")
+    verify_text_pixels(reverse, "capacity-shortcuts", "K M G T KEYS")
     utility_keys(session, "s")
     restored = shot("utility-data-size-forward-restored")
     verify_text_pixels(restored, "capacity-bytes", "1099511627899")

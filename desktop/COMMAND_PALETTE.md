@@ -242,7 +242,10 @@ or in Apps → Tools choose **Data Size** to enter an unsigned byte count up to
 the whole count and exact remaining bytes are shown, not a rounded size.
 For example, 1,099,511,627,899 bytes is 1 TiB plus 123 bytes, or
 1024 GiB plus 123 bytes. Enter digits directly or select the keypad with
-Tab/Enter or pointer. Delete removes one decimal digit, and Clear resets the
+Tab/Enter or pointer. The footer also lists direct K/M/G/T shortcuts;
+these choose KiB/MiB/GiB/TiB only within Data Size, retaining the current
+input and respecting the same disabled-action rules. Delete removes one
+decimal digit, and Clear resets the
 input; an overflowing digit suppresses the derived result until Delete
 acknowledges the rejected digit or Clear resets. Changing units in byte-to-unit mode never
 reinterprets the byte input. **Swap** (or the physical S key) opens the

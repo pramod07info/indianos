@@ -9,7 +9,7 @@ pub const UTILITY_INPUT: u8 = 17;
 pub fn utility_input(key: u8) -> bool {
     matches!(key, b'0'..=b'9' | b'b'..=b'f' | b'A'..=b'F' |
         b'+' | b'-' | b'*' | b'/' | b'%' | b'=' | b's' | b'x' |
-        b'h' | b'n' | b't' | 8 | 127)
+        b'h' | b'n' | b't' | b'k' | b'm' | b'g' | 8 | 127)
 }
 
 // Same location as the PID2 listing's action hint, in client coordinates.
@@ -70,7 +70,7 @@ fn utility_keyboard_has_no_global_power_focus_or_activation_shortcut() {
     for key in [b'a', b'q', b'R', b'S', b'j', b'p', b'y', b'\n', b'\t', 0] {
         assert!(!utility_input(key));
     }
-    for &key in b"0123456789ABCDEFbcdef+-*/%=sxhnt" {
+    for &key in b"0123456789ABCDEFbcdef+-*/%=sxhntkmg" {
         assert!(utility_input(key));
     }
     assert!(utility_input(8));
