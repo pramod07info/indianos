@@ -258,7 +258,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         suffix = field.removeprefix("capacity-")
         x, offset, count = {"title": (36, 281, 120), "bytes": (42, 254, 300),
                             "unit": (42, 236, 60), "whole": (102, 236, 240),
-                            "remainder": (102, 218, 240)}[suffix]
+                            "remainder": (102, 218, 240), "mode": (162, 281, 108),
+                            "status": (42, 218, 300)}[suffix]
         y = height - offset
     elif field.startswith("calculator-memory-"):
         suffix = field.removeprefix("calculator-memory-")
@@ -640,8 +641,20 @@ def verify_pointer_ack(output: bytes, since: int, x: int, y: int, buttons: int) 
     lines = output[since:].replace(b"\r", b"").split(b"\n")[:-1]
     if lines.count(expected) != 1 or any(expected in line and line != expected for line in lines):
         raise AssertionError("physical pointer lacks one fresh exact presented state")
-    before = b"\n".join(lines[:lines.index(expected)]) + b"\n"
-    verify_frame_publication(before)
+    # An asynchronous client repaint can already be in flight when HMP
+    # samples the serial byte boundary. Validate its entire ordered receipt
+    # as context, but never count that earlier presentation as input evidence.
+    # The pointer's own complete frame must BEGIN at or after this boundary.
+    receipt = output.index(expected, since)
+    if receipt and output[receipt - 1:receipt] != b"\n":
+        raise AssertionError("physical pointer acknowledgment is not an exact serial line")
+    before = output[:receipt]
+    prior = before.rfind(FRAME_PRESENTED, 0, since)
+    start = before.rfind(b"\n", 0, prior if prior >= 0 else since) + 1
+    verify_frame_publication(before, start)
+    fresh = before.find(FRAME_PRESENTED, since)
+    if fresh < 0 or (fresh and before[fresh - 1:fresh] != b"\n"):
+        raise AssertionError("physical pointer lacks a fresh frame presentation")
 
 
 def await_pointer(session: QemuSession, x: int, y: int, buttons: int, since: int) -> None:
@@ -2495,6 +2508,16 @@ def query_cursor_key(session: QemuSession, key: str, marker: str) -> None:
     verify_frame_publication(bytes(session.output), boundary)
 
 
+def query_digit_key(session: QemuSession, digit: str) -> None:
+    """One physical desktop search digit, not an expanded Terminal command."""
+    if len(digit) != 1 or digit not in "0123456789":
+        raise AssertionError("unapproved physical search digit")
+    boundary = len(session.output)
+    session.hmp(f"sendkey {digit} 80")
+    session.until("desktop Apps search query acknowledged", 20, since=boundary)
+    verify_frame_publication(bytes(session.output), boundary)
+
+
 def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
     center = (width // 2, height // 2)
@@ -2514,9 +2537,13 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
     verify_text_pixels(empty, "search-query", "Q")
     verify_text_pixels(empty, "search-files", "NO MATCH")
     verify_text_pixels(empty, "app-search-count", "0 APPS")
-    verify_text_pixels(empty, "app-search-no-match-hint", "TRY BROWSE OR JOURNAL")
+    verify_text_pixels(empty, "search-terminal", "FIND IN COMMANDS")
     if SHUTDOWN.encode() in session.output[cut:]:
         raise AssertionError("Search key escaped into the desktop shutdown path")
+    acknowledged_key(session, "backspace", query)
+    query_digit_key(session, "9")
+    no_match = session.shot(folder / "desktop-0-app-search-no-view-match.ppm")
+    verify_text_pixels(no_match, "app-search-no-match-hint", "TRY BROWSE OR JOURNAL")
     acknowledged_key(session, "backspace", query)
     reset = session.shot(folder / "desktop-0-app-search-backspace.ppm")
     verify_text_pixels(reset, "search-query", "TYPE TO FILTER")
@@ -3345,23 +3372,23 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     opened = shot("pointer-open")
     verify_text_pixels(opened, "settings-title", "COMMAND PALETTE", (0, -35))
     verify_text_pixels(opened, "search-files", "OPEN FILES", (0, -85))
-    verify_text_pixels(opened, "palette-count", "24 RESULTS 1/6 ")
+    verify_text_pixels(opened, "palette-count", "26 RESULTS 1/7 ")
     click(center, (250, height - 80))
     second = shot("next-page")
     verify_text_pixels(second, "search-files", "ACCESSIBILITY", (0, -85))
-    verify_text_pixels(second, "palette-count", "24 RESULTS 2/6 ")
+    verify_text_pixels(second, "palette-count", "26 RESULTS 2/7 ")
     click(center, (250, height - 80))
     third = shot("third-page")
     verify_text_pixels(third, "search-files", "WINDOW ORGANIZER", (0, -85))
-    verify_text_pixels(third, "palette-count", "24 RESULTS 3/6 ")
+    verify_text_pixels(third, "palette-count", "26 RESULTS 3/7 ")
     click(center, (250, height - 80))
     fourth = shot("fourth-page")
     verify_text_pixels(fourth, "search-files", "REVIEW SAVED", (0, -85))
-    verify_text_pixels(fourth, "palette-count", "24 RESULTS 4/6 ")
+    verify_text_pixels(fourth, "palette-count", "26 RESULTS 4/7 ")
     click(center, (250, height - 80))
     fifth = shot("fifth-page")
     verify_text_pixels(fifth, "search-files", "DESKTOP TOUR", (0, -85))
-    verify_text_pixels(fifth, "palette-count", "24 RESULTS 5/6 ")
+    verify_text_pixels(fifth, "palette-count", "26 RESULTS 5/7 ")
     click(center, (285, height - 57))  # Opt into review without changing page.
     verify_text_pixels(shot("review-mode"), "settings-title", "REVIEW RESULTS", (0, -35))
     click(center, (100, height - 210))
@@ -3372,7 +3399,7 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     acknowledged_key(session, "ret", selected)  # No focused action; stays in preview.
     verify_text_pixels(shot("review-inert"), "settings-title", "COMMAND REVIEW", (0, -35))
     click(center, (100, height - 80))
-    verify_text_pixels(shot("review-canceled"), "palette-count", "24 RESULTS 5/6 ")
+    verify_text_pixels(shot("review-canceled"), "palette-count", "26 RESULTS 5/7 ")
     click(center, (285, height - 57))  # Return to ordinary direct selection.
     click(center, (250, height - 80))
     last_page = shot("sixth-page")
@@ -3380,7 +3407,12 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(last_page, "search-files", "CALCULATOR", (0, -53))
     verify_text_pixels(last_page, "search-files", "CONVERTER", (0, -21))
     verify_text_pixels(last_page, "search-files", "DATA SIZE", (0, 11))
-    verify_text_pixels(last_page, "palette-count", "24 RESULTS 6/6 ")
+    verify_text_pixels(last_page, "palette-count", "26 RESULTS 6/7 ")
+    click(center, (250, height - 80))
+    dock_page = shot("seventh-page")
+    verify_text_pixels(dock_page, "search-files", "DOCK QUICK", (0, -85))
+    verify_text_pixels(dock_page, "search-files", "DOCK PINS", (0, -53))
+    verify_text_pixels(dock_page, "palette-count", "26 RESULTS 7/7 ")
     click(center, (90, height - 273))
     returned = shot("query-restored")
     verify_text_pixels(returned, "search-title", "APP SEARCH")
@@ -3397,7 +3429,7 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     acknowledged_key(session, "ret", selected)
     keyboard = shot("keyboard-open")
     verify_text_pixels(keyboard, "settings-title", "COMMAND PALETTE", (0, -35))
-    acknowledged_key(session, "q", query_ack)
+    query_digit_key(session, "9")
     verify_text_pixels(shot("no-match"), "search-files", "NO COMMAND MATCH", (0, -80))
     acknowledged_key(session, "backspace", query_ack)
     for char in "resolution":
@@ -3648,6 +3680,24 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     click(center, (260, height - 240))
     click(center, (190, height - 80))
     verify_text_pixels(shot("recent-promoted"), "search-files", "DISPLAY TOOLS", (0, -85))
+    click(center, (100, height - 209))
+    click(center, (250, height - 57))
+    confirm_remove = shot("recent-remove-confirm")
+    verify_text_pixels(confirm_remove, "settings-title", "REMOVE RECENT?", (0, -35))
+    verify_text_pixels(confirm_remove, "search-query", "DISPLAY TOOLS", (0, -81))
+    acknowledged_key(session, "ret", selected)
+    verify_text_pixels(shot("recent-remove-inert"), "settings-title", "REMOVE RECENT?", (0, -35))
+    click(center, (100, height - 80))
+    verify_text_pixels(shot("recent-remove-canceled"), "settings-title", "COMMAND REVIEW", (0, -35))
+    click(center, (250, height - 57))
+    click(center, (260, height - 80))
+    removed = shot("recent-removed")
+    verify_text_pixels(removed, "search-files", "WINDOW OVERLAP", (0, -85))
+    verify_text_pixels(removed, "desktop-active-app", "FILES ACTIVE")
+    click(center, (250, height - 57))
+    restored = shot("recent-remove-restored")
+    verify_text_pixels(restored, "search-files", "DISPLAY TOOLS", (0, -85))
+    verify_text_pixels(restored, "search-files", "WINDOW OVERLAP", (0, -53))
     click(center, (260, height - 80))
     verify_text_pixels(shot("recent-clear-confirm"), "settings-title", "CLEAR RECENT?", (0, -35))
     click(center, (100, height - 80))
@@ -4094,6 +4144,22 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(tib, "capacity-unit", "TIB")
     verify_text_pixels(tib, "capacity-whole", "1")
     verify_text_pixels(tib, "capacity-remainder", "123")
+    # The second direction keeps a separate count and unit; switching back
+    # preserves the original exact byte input and remainder.
+    click(utility_park, (230, height - 62))
+    utility_keys(session, "2")
+    reverse = shot("utility-data-size-reverse")
+    verify_text_pixels(reverse, "capacity-mode", "GIB COUNT")
+    verify_text_pixels(reverse, "capacity-bytes", "2")
+    verify_text_pixels(reverse, "capacity-unit", "BYTES")
+    verify_text_pixels(reverse, "capacity-whole", "2147483648")
+    verify_text_pixels(reverse, "capacity-status", "EXACT")
+    utility_keys(session, "s")
+    restored = shot("utility-data-size-forward-restored")
+    verify_text_pixels(restored, "capacity-bytes", "1099511627899")
+    verify_text_pixels(restored, "capacity-unit", "TIB")
+    verify_text_pixels(restored, "capacity-whole", "1")
+    verify_text_pixels(restored, "capacity-remainder", "123")
     click(utility_park, (310, height - 62))
     acknowledged_key(session, "ret", selected)
     verify_text_pixels(shot("utility-data-size-reset"), "capacity-bytes", "0")
@@ -5123,6 +5189,36 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     restored = shot("pins-undo")
     verify_dock_pin_label(restored, False, "APP SEARCH")
     verify_dock_pin_label(restored, True, "TERMINAL")
+
+    # Native utility pins reuse the existing preview/apply transaction.
+    # Empty -> Previous wraps to Data Size; only selecting the committed
+    # pin opens the clean utility, with no app/persistence action.
+    before_utility_pin = len(session.output)
+    click((panel_x + 65, height - 152))  # Edit Left
+    click((panel_x + 100, height - 126))  # Unpin Preview
+    click((panel_x + 100, height - 180))  # Previous -> Data Size
+    park()
+    verify_text_pixels(shot("pins-utility-preview"), "settings-title", "PREVIEW DATA SIZE", (width - 353, 66))
+    click((panel_x + 100, height - 100))  # Apply Pin
+    park()
+    utility_pinned = shot("pins-utility-applied")
+    verify_dock_pin_label(utility_pinned, False, "DATA SIZE")
+    verify_dock_pin_label(utility_pinned, True, "TERMINAL")
+    click((panel_x + 65, height - 185))
+    park()
+    utility_opened = shot("pins-utility-open")
+    verify_text_pixels(utility_opened, "capacity-title", "DATA SIZE")
+    verify_text_pixels(utility_opened, "capacity-bytes", "0")
+    verify_text_pixels(utility_opened, "desktop-active-app", "FILES ACTIVE")
+    acknowledged_key(session, "a", "desktop Settings closed")
+    open_pins()
+    click((panel_x + 65, height - 85))  # Undo only the new utility shortcut.
+    park()
+    utility_restored = shot("pins-utility-undo")
+    verify_dock_pin_label(utility_restored, False, "APP SEARCH")
+    verify_dock_pin_label(utility_restored, True, "TERMINAL")
+    if any(marker.encode() in session.output[before_utility_pin:] for marker in (ACK, NAMED_COMMIT, COMMITTED, READBACK, SHUTDOWN)):
+        raise AssertionError("Utility shortcut leaked client input or storage action")
     click(more)
     park()
 

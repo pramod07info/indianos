@@ -407,6 +407,9 @@ enum LauncherAction{Focus(u8),
  #[cfg(not(feature="slint-about"))] RecentBack,
  #[cfg(not(feature="slint-about"))] RecentClear,
  #[cfg(not(feature="slint-about"))] RecentSlot(usize),
+ #[cfg(not(feature="slint-about"))] RecentRemove,
+ #[cfg(not(feature="slint-about"))] RecentRemoveCancel,
+ #[cfg(not(feature="slint-about"))] RecentRestore,
  #[cfg(not(feature="slint-about"))] Calculator(desktop_calculator::Key),
  #[cfg(not(feature="slint-about"))] CalculatorHistory(desktop_calculator::HistoryAction),
  #[cfg(not(feature="slint-about"))] Converter(desktop_converter::Key),
@@ -639,6 +642,17 @@ const COMMAND_REVIEW_VIEW:&[LauncherChoice]=&[
 ];
 
 #[cfg(not(feature="slint-about"))]
+const COMMAND_RECENT_REVIEW_VIEW:&[LauncherChoice]=&[
+ ((32,92,153,24),LauncherAction::CommandReviewBack,b"BACK",b""),
+ ((195,68,153,24),LauncherAction::RecentRemove,b"REMOVE",b""),
+ ((195,92,153,24),LauncherAction::CommandReviewOpen,b"OPEN VIEW",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const COMMAND_RECENT_REMOVE_VIEW:&[LauncherChoice]=&[
+ ((32,92,153,24),LauncherAction::RecentRemoveCancel,b"CANCEL",b""),
+ ((195,92,153,24),LauncherAction::RecentRemove,b"REMOVE",b""),
+];
+#[cfg(not(feature="slint-about"))]
 const COMMAND_RECENT_VIEW:&[LauncherChoice]=&[
  ((32,222,316,28),LauncherAction::RecentSlot(0),b"",b""),
  ((32,190,316,28),LauncherAction::RecentSlot(1),b"",b""),
@@ -646,6 +660,7 @@ const COMMAND_RECENT_VIEW:&[LauncherChoice]=&[
  ((32,126,316,28),LauncherAction::RecentSlot(3),b"",b""),
  ((32,92,153,24),LauncherAction::RecentBack,b"BACK",b""),
  ((195,92,153,24),LauncherAction::RecentClear,b"CLEAR LIST",b""),
+ ((195,68,153,24),LauncherAction::RecentRestore,b"UNDO REMOVE",b""),
 ];
 #[cfg(not(feature="slint-about"))]
 const COMMAND_RECENT_CLEAR_VIEW:&[LauncherChoice]=&[
@@ -660,6 +675,7 @@ struct AppSearch { bytes:[u8;SEARCH_CAPACITY], len:usize, commands:Option<Action
  #[cfg(not(feature="slint-about"))] commands_parked:bool,
  #[cfg(not(feature="slint-about"))] recent_open:bool,
  #[cfg(not(feature="slint-about"))] recent_clear:bool,
+ #[cfg(not(feature="slint-about"))] recent_remove:bool,
  #[cfg(not(feature="slint-about"))] app_mask:u8,
  #[cfg(not(feature="slint-about"))] view_match:bool,
 }
@@ -803,6 +819,8 @@ pub struct Manager{
  #[cfg(not(feature="slint-about"))]
  recent_commands:[Option<IndexedCommand>;4],
  #[cfg(not(feature="slint-about"))]
+ recent_removal:Option<(IndexedCommand,usize)>,
+ #[cfg(not(feature="slint-about"))]
  open_notes:bool,
  #[cfg(not(feature="slint-about"))]
  files_notes_press:bool,
@@ -837,6 +855,8 @@ impl Manager{
  recipe_shelf:appearance_studio::RecipeShelf::default(),
    #[cfg(not(feature="slint-about"))]
    recent_commands:[None;4],
+   #[cfg(not(feature="slint-about"))]
+   recent_removal:None,
  #[cfg(not(feature="slint-about"))]
  open_notes:false,
  #[cfg(not(feature="slint-about"))]
@@ -1104,7 +1124,12 @@ impl Manager{
  #[cfg(not(feature="slint-about"))]
  fn recent_clear(&self)->bool{self.app_search.as_ref().is_some_and(|s|s.recent_clear)}
  #[cfg(not(feature="slint-about"))]
+ fn recent_remove(&self)->bool{self.app_search.as_ref().is_some_and(|s|s.recent_remove)}
+ #[cfg(not(feature="slint-about"))]
  fn remember_command(&mut self,command:IndexedCommand){
+  // A real order/membership change supersedes the one-shot recovery;
+  // reopening the current first entry is a no-op.
+  if self.recent_commands[0]!=Some(command){self.recent_removal=None;}
   let last=self.recent_commands.iter().position(|p|*p==Some(command)).unwrap_or(3);
   self.recent_commands.copy_within(..last,1);
   self.recent_commands[0]=Some(command);
@@ -1154,6 +1179,11 @@ impl Manager{
    CommandTarget::Notes=>self.request_notes_launch(),
    #[cfg(not(feature="slint-about"))]
    CommandTarget::Organizer=>self.open_organizer(false),
+   #[cfg(not(feature="slint-about"))]
+   CommandTarget::DockQuick|CommandTarget::DockPins=>{
+    self.open_quick_dock();
+    if command.target==CommandTarget::DockPins{self.quick_dock_cell(dock_quick::PIN_ENTRY);}
+   },
    #[cfg(not(feature="slint-about"))]
    CommandTarget::LayoutReview=>{
     self.open_organizer(false);
@@ -1241,7 +1271,7 @@ impl Manager{
    OrganizerPage::Alignment=>&ORGANIZER_ALIGNMENT,
   };}
   #[cfg(not(feature="slint-about"))]
-  if self.command_preview().is_some(){return COMMAND_REVIEW_VIEW;}
+  if self.command_preview().is_some(){return if self.recent_remove(){COMMAND_RECENT_REMOVE_VIEW}else if self.recent_open(){COMMAND_RECENT_REVIEW_VIEW}else{COMMAND_REVIEW_VIEW};}
   #[cfg(not(feature="slint-about"))]
   if self.recent_open(){return if self.recent_clear(){COMMAND_RECENT_CLEAR_VIEW}else{COMMAND_RECENT_VIEW};}
   if self.command_palette().is_some(){COMMAND_VIEW}
@@ -1309,6 +1339,10 @@ impl Manager{
    LauncherAction::CommandPage(forward)=>self.command_palette().is_some_and(|p|p.can_page(forward)),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::RecentClear=>self.recent_commands[0].is_some(),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::RecentRestore=>self.recent_removal.is_some(),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::RecentRemove=>self.recent_open()&&self.command_preview().is_some_and(|c|self.recent_commands.contains(&Some(c))),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::Converter(key)=>self.converter.enabled(key),
    #[cfg(not(feature="slint-about"))]
@@ -1457,8 +1491,36 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    LauncherAction::RecentClear=>{
     if let Some(s)=&mut self.app_search{
-     if s.recent_clear{self.recent_commands=[None;4];s.recent_clear=false;}
+     if s.recent_clear{self.recent_commands=[None;4];self.recent_removal=None;s.recent_clear=false;}
      else{s.recent_clear=true;}
+    }
+    self.launcher_focus=None;
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::RecentRemove=>{
+    if let Some(command)=self.command_preview(){
+     if let Some(s)=&mut self.app_search{
+      if s.recent_remove{
+       if let Some(slot)=self.recent_commands.iter().position(|c|*c==Some(command)){
+        self.recent_commands.copy_within(slot+1..,slot);self.recent_commands[3]=None;
+        self.recent_removal=Some((command,slot));
+       }
+       s.recent_remove=false;
+       if let Some(p)=s.active_commands_mut(){p.cancel_preview();}
+      }else{s.recent_remove=true;}
+     }
+     self.launcher_focus=None; // A second unfocused Enter cannot confirm.
+    }
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::RecentRemoveCancel=>{
+    if let Some(s)=&mut self.app_search{s.recent_remove=false;}
+    self.launcher_focus=None;
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::RecentRestore=>{
+    if let Some((command,slot))=self.recent_removal.take(){
+     self.recent_commands.copy_within(slot..3,slot+1);self.recent_commands[slot]=Some(command);
     }
     self.launcher_focus=None;
    },
@@ -1483,7 +1545,7 @@ impl Manager{
    },
    #[cfg(not(feature="slint-about"))]
    LauncherAction::UtilityHub=>{
-    // Only the existing Apps menu opens this hub. No app ACK or focus change.
+    // Open the existing native utility hub. No app ACK or focus change.
     self.utility_from_apps=true;
     self.settings=Some(SettingsPage::Utilities);self.launcher_focus=None;
    },
@@ -1830,6 +1892,19 @@ impl Manager{
    },
    Action::Tile=>self.toggle_tile_layout(),
    Action::Minimize=>self.minimize_terminal(),
+   #[cfg(not(feature="slint-about"))]
+   Action::Tools|Action::Calculator|Action::Converter|Action::Capacity=>{
+    // The existing native utility hub owns navigation and temporary state.
+    // A shortcut opens a clean utility, never dispatches an app action.
+    self.set_launcher(true);
+    self.utility_from_apps=true;
+    self.settings=Some(match action{
+     Action::Calculator=>SettingsPage::Calculator,
+     Action::Converter=>SettingsPage::Converter,
+     Action::Capacity=>SettingsPage::Capacity,
+     _=>SettingsPage::Utilities,
+    });
+   },
    Action::Settings|Action::Access|Action::Display|Action::Help=>{
     self.open_settings();
     self.settings=Some(match action{
@@ -2341,6 +2416,8 @@ impl Manager{
    let mode=self.launcher_mode();
    let heading:&[u8]=match mode{
     #[cfg(not(feature="slint-about"))]
+    2 if self.recent_remove()=>b"REMOVE RECENT?",
+    #[cfg(not(feature="slint-about"))]
     2 if self.command_preview().is_some()=>b"COMMAND REVIEW",
     #[cfg(not(feature="slint-about"))]
     2 if self.recent_clear()=>b"CLEAR RECENT?",
@@ -2528,6 +2605,11 @@ impl Manager{
      #[cfg(not(feature="slint-about"))]
      if let Some(command)=palette.preview(){
       r.text(42,h-249,command.label,ink);
+      if self.recent_remove(){
+       r.text(42,h-218,b"REMOVE THIS ROUTE ONLY",ink);
+       r.text(42,h-190,b"NO APP OR FILE CHANGES",ink);
+       r.text(42,h-124,b"NO ACTION TAKEN",ink);
+      }else{
       r.text(42,h-218,command.effect(),ink);
       r.text(42,h-190,b"KEYWORDS",ink);
       let aliases=command.aliases();
@@ -2538,6 +2620,7 @@ impl Manager{
       if split<aliases.len(){r.text(42,h-152,&aliases[split+1..],ink);}
       if command.target==CommandTarget::Notes{r.text(42,h-152,b"BUSY EDITOR KEPT",ink);}
       r.text(42,h-124,b"NO ACTION TAKEN",ink);
+      }
      }else if self.recent_open(){
       r.text(42,h-249,if self.recent_clear(){b"FORGET SESSION LIST".as_slice()}else if self.recent_commands[0].is_none(){b"NO RECENT COMMANDS"}else{b"CHOOSE TO REVIEW"},ink);
       if self.recent_clear(){r.text(42,h-218,b"NO APP OR FILE CHANGES",ink);}

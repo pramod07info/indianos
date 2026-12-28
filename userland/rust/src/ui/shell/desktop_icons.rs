@@ -150,6 +150,8 @@ fn command(target: CommandTarget) -> Icon {
         CommandTarget::Calculator => Icon::Calculator,
         CommandTarget::Converter => Icon::Converter,
         CommandTarget::Capacity => Icon::DataSize,
+        CommandTarget::DockQuick => Icon::Apps,
+        CommandTarget::DockPins => Icon::Pin,
     }
 }
 
@@ -170,6 +172,10 @@ pub(super) fn quick(action: dock_quick::Action, minimized: bool, floating: bool)
         Q::Access => Icon::Access,
         Q::Display => Icon::Display,
         Q::Help => Icon::Guide,
+        Q::Tools => Icon::Apps,
+        Q::Calculator => Icon::Calculator,
+        Q::Converter => Icon::Converter,
+        Q::Capacity => Icon::DataSize,
     }
 }
 
@@ -220,8 +226,9 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
         },
         A::CommandSlot(_) | A::RecentSlot(_) => command(indexed?),
         A::RecentOpen | A::SearchViews | A::SearchCommands => Icon::Search,
-        A::RecentBack => Icon::Back,
-        A::RecentClear => Icon::Erase,
+        A::RecentBack | A::RecentRemoveCancel => Icon::Back,
+        A::RecentClear | A::RecentRemove => Icon::Erase,
+        A::RecentRestore => Icon::Undo,
         A::CommandReviewToggle => Icon::Search,
         A::CommandReviewBack => Icon::Back,
         A::CommandReviewOpen => Icon::Next,

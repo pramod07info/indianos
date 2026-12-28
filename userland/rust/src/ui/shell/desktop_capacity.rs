@@ -8,20 +8,21 @@ impl Unit{
  const fn label(self)->&'static [u8]{match self{Self::Kib=>b"KIB",Self::Mib=>b"MIB",Self::Gib=>b"GIB",Self::Tib=>b"TIB"}}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Key{Digit(u8),Unit(Unit),Delete,Clear}
+pub(super) enum Key{Digit(u8),Unit(Unit),Delete,Clear,Swap}
 impl Key{
  pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
-  b'0'..=b'9'=>Self::Digit(byte-b'0'),8|127=>Self::Delete,b'x'=>Self::Clear,_=>return None,
+  b'0'..=b'9'=>Self::Digit(byte-b'0'),8|127=>Self::Delete,b'x'=>Self::Clear,b's'=>Self::Swap,_=>return None,
  })}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) struct Capacity{value:u64,entered:bool,invalid:bool,unit:Unit}
+pub(super) struct Capacity{value:u64,entered:bool,invalid:bool,unit:Unit,reverse:bool,
+ other:(u64,bool,bool,Unit)}
 impl Capacity{
- pub(super) const fn new()->Self{Self{value:0,entered:false,invalid:false,unit:Unit::Gib}}
+ pub(super) const fn new()->Self{Self{value:0,entered:false,invalid:false,unit:Unit::Gib,reverse:false,other:(0,false,false,Unit::Gib)}}
  pub(super) fn unit(self)->Unit{self.unit}
  pub(super) fn enabled(self,key:Key)->bool{match key{
   Key::Digit(d)=>!self.invalid&&d<=9,Key::Unit(_)=>!self.invalid,
-  Key::Delete|Key::Clear=>self.entered||self.invalid,
+  Key::Delete|Key::Clear=>self.entered||self.invalid,Key::Swap=>true,
  }}
  pub(super) fn apply(&mut self,key:Key){
   if !self.enabled(key){return;}
@@ -32,13 +33,25 @@ impl Capacity{
    Key::Unit(unit)=>self.unit=unit,
    Key::Delete=>if self.invalid{self.invalid=false;}else{self.value/=10;},
    Key::Clear=>{self.value=0;self.entered=false;self.invalid=false;},
+   // Preserve each direction's independent input and unit. An overflow
+   // in one direction never poisons the other.
+   Key::Swap=>{let previous=(self.value,self.entered,self.invalid,self.unit);
+    (self.value,self.entered,self.invalid,self.unit)=self.other;self.other=previous;self.reverse=!self.reverse;},
   }
  }
- fn parts(self)->Option<(u64,u64)>{(!self.invalid).then_some((self.value/self.unit.bytes(),self.value%self.unit.bytes()))}
+ fn parts(self)->Option<(u64,u64)>{(!self.reverse&&!self.invalid).then_some((self.value/self.unit.bytes(),self.value%self.unit.bytes()))}
+ fn total(self)->Option<u64>{if self.reverse&&!self.invalid{self.value.checked_mul(self.unit.bytes())}else{None}}
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
-  row.text(162,h-281,b"BYTES",ink);
+  if self.reverse{row.text(162,h-281,self.unit.label(),ink);row.text(210,h-281,b"COUNT",ink);}
+  else{row.text(162,h-281,b"BYTES",ink);}
   let (value,n)=decimal(self.value);row.text(42,h-254,&value[..n],ink);
-  if let Some((whole,remainder))=self.parts(){
+  if self.reverse&&!self.invalid{
+   if let Some(bytes)=self.total(){
+    row.text(42,h-236,b"BYTES",ink);
+    let (value,n)=decimal(bytes);row.text(102,h-236,&value[..n],ink);
+    row.text(42,h-218,b"EXACT",ink);
+   }else{row.text(42,h-236,b"OUT OF RANGE",ink);row.text(42,h-218,b"UNIT OR DEL",ink);}
+  }else if let Some((whole,remainder))=self.parts(){
    row.text(42,h-236,self.unit.label(),ink);
    let (value,n)=decimal(whole);row.text(102,h-236,&value[..n],ink);
    row.text(42,h-218,b"REM",ink);
@@ -46,7 +59,7 @@ impl Capacity{
   }else{
    row.text(42,h-236,b"OUT OF RANGE",ink);row.text(42,h-218,b"DEL OR CLR",ink);
   }
-  row.text(42,h-67,b"REM IS BYTES",ink);
+  row.text(42,h-67,if self.reverse{b"TO BYTES".as_slice()}else{b"REM IS BYTES"},ink);
  }
 }
 fn decimal(mut value:u64)->([u8;20],usize){
@@ -57,11 +70,12 @@ fn decimal(mut value:u64)->([u8;20],usize){
 const fn key(x:i32,bottom:i32,action:Key,label:&'static [u8])->LauncherChoice{
  ((x,bottom,76,28),LauncherAction::Capacity(action),label,label)
 }
-pub(super) const CHOICES:[LauncherChoice;17]=[
+pub(super) const CHOICES:[LauncherChoice;18]=[
  key(32,200,Key::Digit(7),b"7"),key(112,200,Key::Digit(8),b"8"),key(192,200,Key::Digit(9),b"9"),key(272,200,Key::Unit(Unit::Kib),b"KIB"),
  key(32,169,Key::Digit(4),b"4"),key(112,169,Key::Digit(5),b"5"),key(192,169,Key::Digit(6),b"6"),key(272,169,Key::Unit(Unit::Mib),b"MIB"),
  key(32,138,Key::Digit(1),b"1"),key(112,138,Key::Digit(2),b"2"),key(192,138,Key::Digit(3),b"3"),key(272,138,Key::Unit(Unit::Gib),b"GIB"),
  key(32,107,Key::Digit(0),b"0"),key(112,107,Key::Delete,b"DEL"),key(192,107,Key::Clear,b"CLR"),key(272,107,Key::Unit(Unit::Tib),b"TIB"),
+ key(192,76,Key::Swap,b"SWAP"),
  ((272,76,76,28),LauncherAction::Settings(SettingsPage::Home),b"BACK",b""),
 ];
 
@@ -165,6 +179,59 @@ mod tests{
    click(&mut m,310,height-62);m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(3));
    m.control(b"K\n").unwrap();assert!(m.settings.is_none());assert_eq!(m.launcher_focus,Some(4));
    assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),1);assert!(!m.open_notes);
+  }
+ }
+ #[test]fn reverse_capacity_exact_overflow_recovery_and_independent_inputs(){
+  let mut c=Capacity::new();digits(&mut c,b"1099511627899");c.apply(Key::Unit(Unit::Tib));
+  c.apply(Key::Swap);assert!(c.reverse);assert_eq!(c.value,0);assert_eq!(c.unit,Unit::Gib);
+  digits(&mut c,b"2");assert_eq!(c.total(),Some(2147483648));
+  c.apply(Key::Unit(Unit::Tib));assert_eq!(c.total(),Some(2199023255552));
+  c.apply(Key::Clear);digits(&mut c,b"16777216");assert_eq!(c.total(),None);
+  assert!(!c.invalid);assert!(c.enabled(Key::Unit(Unit::Kib)));c.apply(Key::Unit(Unit::Kib));
+  assert_eq!(c.total(),Some(17179869184));c.apply(Key::Unit(Unit::Tib));c.apply(Key::Delete);
+  assert_eq!(c.total(),Some(1677721*1099511627776));
+  c.apply(Key::Clear);digits(&mut c,b"18014398509481983");c.apply(Key::Unit(Unit::Kib));
+  assert_eq!(c.total(),Some(u64::MAX-1023));
+  c.apply(Key::Digit(0));assert_eq!(c.total(),None);
+  c.apply(Key::Swap);assert!(!c.reverse);assert_eq!(c.parts(),Some((1,123)));
+  c.apply(Key::Clear);c.apply(Key::Swap);assert_eq!(c.value,180143985094819830);
+  c.apply(Key::Clear);digits(&mut c,b"18446744073709551615");c.apply(Key::Digit(9));
+  assert!(c.invalid);c.apply(Key::Swap);assert_eq!(c.parts(),Some((0,0)));
+  c.apply(Key::Swap);assert!(c.invalid);c.apply(Key::Delete);assert_eq!(c.value,u64::MAX);
+ }
+ #[test]fn reverse_capacity_keyboard_pointer_and_exact_pixel_oracles(){
+  use super::super::{Manager,HIGH_CONTRAST};
+  for (width,height) in [(640u16,480u16),(1280,800)]{
+   let mut wire=[0u8;64];wire[..4].copy_from_slice(b"IWM1");
+   wire[4..8].copy_from_slice(&1u32.to_le_bytes());wire[8..10].copy_from_slice(&width.to_le_bytes());
+   wire[10..12].copy_from_slice(&height.to_le_bytes());wire[12]=1;
+   for (at,x,y) in [(16,45u16,75u16),(32,290,170)]{
+    for (off,v) in [(0,x),(2,y),(4,320),(6,240)]{wire[at+off..at+off+2].copy_from_slice(&v.to_le_bytes());}wire[at+8]=1;
+   }
+   wire[48..50].copy_from_slice(&(width-8).to_le_bytes());wire[50..52].copy_from_slice(&(height/2).to_le_bytes());
+   let mut m=Manager::new(&wire).unwrap();let windows=m.frame.windows;
+   let click=|m:&mut Manager,x:u16,y:u16|{let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();for buttons in [1,0]{m.control(&[b'M',a,b,c,d,buttons]).unwrap();}};
+   m.control(b"Ka").unwrap();m.control(&[b'K',0x10]).unwrap();m.control(b"K\n").unwrap();
+   click(&mut m,250,height-102);m.control(b"U9").unwrap();
+   click(&mut m,230,height-62);assert!(m.capacity.reverse);m.control(b"U2").unwrap();
+   assert_eq!(m.capacity.total(),Some(2147483648));assert_eq!(m.frame.windows,windows);
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (x,offset,label,count) in [(162,281,b"GIB".as_slice(),36usize),(210,281,b"COUNT",60),
+     (42,254,b"2",240),(42,236,b"BYTES",60),(102,236,b"2147483648",240),
+     (42,218,b"EXACT",120),(42,67,b"TO BYTES",144)]{
+     let top=i32::from(height)-offset;
+     for y in top..top+14{
+      let mut actual=vec![0;usize::from(width)];m.render_row(y as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      let mut expected=vec![0;usize::from(width)];SceneRow{y,pixels:&mut expected}.text(x,top,label,ink);
+      assert!(actual[x as usize..x as usize+count].iter().zip(expected[x as usize..x as usize+count].iter()).all(|(&a,&e)|(a==ink)==(e==ink)),"label {:?} row {}",label,y);
+     }
+    }
+   }
+   m.access=0;m.control(b"Us").unwrap();assert_eq!(m.capacity.parts(),Some((0,9)));
+   m.control(b"Us").unwrap();assert_eq!(m.capacity.total(),Some(2147483648));
+   m.control(b"U\0").unwrap();assert_eq!(m.capacity,Capacity::new());
+   assert_eq!(m.frame.windows,windows);assert!(!m.open_notes);
   }
  }
  #[test]fn exact_binary_capacity_and_full_u64_boundary(){

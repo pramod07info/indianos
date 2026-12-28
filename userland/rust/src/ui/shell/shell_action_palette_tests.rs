@@ -1,5 +1,5 @@
 use super::*;
-const ROUTE_COUNT:usize=if cfg!(feature="slint-about"){8}else{24};
+const ROUTE_COUNT:usize=if cfg!(feature="slint-about"){8}else{26};
 fn manager()->Manager{
  let mut bytes=[0u8;64];
  bytes[..4].copy_from_slice(b"IWM1");
@@ -33,33 +33,36 @@ fn palette_ranks_exact_titles_and_combined_keywords_and_bounds_pages(){
  assert_eq!(p.count(),ROUTE_COUNT);
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Files);
  assert!(p.item(4).is_none());
- assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  1/2 "}else{b"24 RESULTS 1/6 "});
+ assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  1/2 "}else{b"26 RESULTS 1/7 "});
  assert!(!p.move_page(false));
  assert!(p.move_page(true));
- assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  2/2 "}else{b"24 RESULTS 2/6 "});
+ assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  2/2 "}else{b"26 RESULTS 2/7 "});
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Accessibility);
  #[cfg(not(feature="slint-about"))]
  {
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"24 RESULTS 3/6 ");
+  assert_eq!(&p.page_status(),b"26 RESULTS 3/7 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::Organizer);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::ScreenCheck);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"24 RESULTS 4/6 ");
+  assert_eq!(&p.page_status(),b"26 RESULTS 4/7 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::LayoutReview);
   assert_eq!(p.item(1).unwrap().target,CommandTarget::Checkpoint);
   assert_eq!(p.item(2).unwrap().target,CommandTarget::ThemeStudio);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::ThemeRecipes);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"24 RESULTS 5/6 ");
+  assert_eq!(&p.page_status(),b"26 RESULTS 5/7 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::DesktopTour);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::WindowOverlap);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"24 RESULTS 6/6 ");
+  assert_eq!(&p.page_status(),b"26 RESULTS 6/7 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::Notes);
   assert_eq!(p.item(1).unwrap().target,CommandTarget::Calculator);
   assert_eq!(p.item(2).unwrap().target,CommandTarget::Converter);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::Capacity);
+  assert!(p.move_page(true));assert_eq!(&p.page_status(),b"26 RESULTS 7/7 ");
+  assert_eq!(p.item(0).unwrap().target,CommandTarget::DockQuick);
+  assert_eq!(p.item(1).unwrap().target,CommandTarget::DockPins);assert!(p.item(2).is_none());
  }
  assert!(!p.move_page(true));
  for &b in b"view contrast"{p.key(b);}
@@ -83,7 +86,7 @@ fn command_palette_preserves_app_query_on_back_and_safe_clear(){
  type_bytes(&mut m,b"fi");
  click(&mut m,260,360); // Command entry in the app search title.
  assert_eq!(m.command_palette().unwrap().count(),ROUTE_COUNT);
- type_bytes(&mut m,b"q");
+ type_bytes(&mut m,b"9");
  assert_eq!(m.command_palette().unwrap().count(),0);
  click(&mut m,230,327); // Clear command filter, not the saved app query.
  assert_eq!(m.command_palette().unwrap().count(),ROUTE_COUNT);
@@ -380,7 +383,7 @@ fn recipe_shortcut_preserves_existing_shelf_and_recovery_until_explicit_action()
 
 #[cfg(not(feature="slint-about"))]
 #[test]
-fn new_route_labels_and_twenty_four_result_status_fit_compact_and_wide_desktop(){
+fn new_route_labels_and_twenty_six_result_status_fit_compact_and_wide_desktop(){
  for (width,height) in [(640u16,480u16),(1280,800)]{
   let mut wire=manager().wire();
   wire[8..10].copy_from_slice(&width.to_le_bytes());
@@ -390,10 +393,11 @@ fn new_route_labels_and_twenty_four_result_status_fit_compact_and_wide_desktop()
   let mut m=Manager::new(&wire).unwrap();
   app_search(&mut m);click(&mut m,260,height-240);
   for _ in 0..3{click(&mut m,250,height-80);}
-  let pages:[(u8,&[&[u8]]);3]=[
+  let pages:[(u8,&[&[u8]]);4]=[
    (4,&[b"REVIEW SAVED",b"CHECKPOINT",b"THEME STUDIO",b"THEME RECIPES"]),
    (5,&[b"DESKTOP TOUR",b"ACCESS TOOLS",b"DISPLAY TOOLS",b"WINDOW OVERLAP"]),
    (6,&[b"OPEN NOTES",b"CALCULATOR",b"CONVERTER",b"DATA SIZE"]),
+   (7,&[b"DOCK QUICK",b"DOCK PINS"]),
   ];
   for (page,labels) in pages{
    assert_eq!(m.command_palette().unwrap().page_status()[11],b'0'+page);
@@ -413,7 +417,7 @@ fn new_route_labels_and_twenty_four_result_status_fit_compact_and_wide_desktop()
      }
     }
    }
-   if page<6{click(&mut m,250,height-80);}else{assert_eq!(m.command_palette().unwrap().item(3).unwrap().target,CommandTarget::Capacity);}
+   if page<7{click(&mut m,250,height-80);}else{assert_eq!(m.command_palette().unwrap().item(1).unwrap().target,CommandTarget::DockPins);}
   }
  }
 }
@@ -801,6 +805,8 @@ fn app_alias_search_renders_exact_counts_and_uses_existing_physical_routes(){
 ").unwrap();
    assert_eq!(m.launcher_mode(),2);assert_eq!(m.front(),1);
    click(&mut m,255,height-202);type_bytes(&mut m,b"q");
+   text(&m,260,168,b"0 APPS",72);assert!(m.app_search.as_ref().unwrap().offer_view_search());
+   click(&mut m,255,height-202);type_bytes(&mut m,b"9");
    text(&m,260,168,b"0 APPS",72);text(&m,42,109,b"TRY BROWSE OR JOURNAL",300);
    click(&mut m,255,height-202);type_bytes(&mut m,b"console");
    text(&m,260,168,b"1 APP",72);
@@ -1164,5 +1170,170 @@ fn command_header_is_keyboard_accessible_and_keeps_both_search_sessions(){
    assert_eq!(m.app_search.as_ref().unwrap().cursor,2);
    click(&mut m,261,height-240);assert_eq!(m.command_palette().unwrap().query(),b"HELP");
   }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn native_dock_tools_and_pin_destinations_share_hub_without_client_mutation(){
+ use dock_quick::{Action,Pin};
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();m.control(b"K2").unwrap();let windows=m.frame.windows;
+  let panel=dock_quick::panel(width,height);
+  let hit_rect=|m:&mut Manager,q:dock_quick::Rect|click(m,(q.x+q.w/2)as u16,(q.y+q.h/2)as u16);
+  click(&mut m,550,height-24);
+  hit_rect(&mut m,dock_quick::cell(panel,7)); // Apps fourth row.
+  assert!(m.settings==Some(SettingsPage::Utilities));assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),2);
+  m.control(b"Ka").unwrap();
+  for (steps,pin,action,page) in [
+   (6,Pin::Tools,Action::Tools,SettingsPage::Utilities),
+   (7,Pin::Calculator,Action::Calculator,SettingsPage::Calculator),
+   (8,Pin::Converter,Action::Converter,SettingsPage::Converter),
+   (9,Pin::Capacity,Action::Capacity,SettingsPage::Capacity),
+  ]{
+   click(&mut m,550,height-24);hit_rect(&mut m,dock_quick::pin_entry(panel));
+   hit_rect(&mut m,dock_quick::pin_cell(panel,2,false));
+   for _ in 0..steps{hit_rect(&mut m,dock_quick::pin_cell(panel,1,true));}
+   assert_eq!(m.dock_pins.draft(),pin);assert_eq!(m.dock_pins.values,[Pin::Files,Pin::Terminal]);
+   assert!(m.settings.is_none());assert_eq!(m.frame.windows,windows);
+   // Cancel first, then actually apply using keyboard.
+   hit_rect(&mut m,dock_quick::pin_cell(panel,4,true));
+   assert_eq!(m.dock_pins.values,[Pin::Files,Pin::Terminal]);
+   hit_rect(&mut m,dock_quick::pin_cell(panel,2,false));
+   for _ in 0..steps{hit_rect(&mut m,dock_quick::pin_cell(panel,1,true));}
+   hit_rect(&mut m,dock_quick::pin_cell(panel,3,true));
+   assert_eq!(m.dock_pins.values[0],pin);assert!(m.settings.is_none());
+   hit_rect(&mut m,dock_quick::pin_cell(panel,6,false));
+   assert_eq!(m.dock_pins.values[0],Pin::Files);
+   hit_rect(&mut m,dock_quick::pin_cell(panel,8,false));assert_eq!(m.dock_pins.values[0],pin);
+   // Only the committed destination is dispatched. No app ACK or movement.
+   hit_rect(&mut m,dock_quick::pin_cell(panel,0,false));
+   assert!(m.settings==Some(page));assert!(m.utility_from_apps);
+   assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),2);assert!(!m.open_notes);
+   assert_eq!(m.acknowledgement_mode(),if matches!(action,Action::Tools){4}else{desktop_launch::UTILITY_INPUT});
+   if !matches!(action,Action::Tools){
+    let back=m.launcher_choices().iter().position(|&(_,a,_,_)|matches!(a,LauncherAction::Settings(SettingsPage::Home))).unwrap();
+    m.activate_launcher_choice(back);
+    assert!(m.settings==Some(SettingsPage::Utilities));
+   }
+   m.control(b"Ka").unwrap();
+   click(&mut m,550,height-24);hit_rect(&mut m,dock_quick::pin_entry(panel));
+   hit_rect(&mut m,dock_quick::pin_cell(panel,4,false)); // Restore work preset.
+   assert_eq!(m.dock_pins.values,[Pin::Files,Pin::Terminal]);m.control(b"Ka").unwrap();
+  }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn dock_routes_are_keyboard_accessible_without_changing_pins_or_client_focus(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());
+  wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());
+  wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  m.control(b"K2").unwrap();
+  let windows=m.frame.windows;
+  let pins=m.dock_pins.values;
+  // Existing typed search suggests the wider command index; Enter never
+  // launches an ambiguous Dock query or edits either committed slot.
+  app_search(&mut m);type_bytes(&mut m,b"dock");
+  assert!(m.app_search.as_ref().unwrap().view_match);
+  m.control(b"K\n").unwrap();assert!(m.command_palette().is_none());
+  m.control(&[b'K',0x10]).unwrap();m.control(b"K\n").unwrap();
+  assert_eq!(m.command_palette().unwrap().count(),2);
+  m.control(b"K\n").unwrap();
+  assert!(m.dock_quick.is_none());
+  type_bytes(&mut m,b" pins");
+  assert_eq!(m.command_palette().unwrap().single().unwrap().target,CommandTarget::DockPins);
+  m.control(b"K\n").unwrap();assert_eq!(m.command_preview().unwrap().target,CommandTarget::DockPins);
+  m.control(b"K\n").unwrap();assert!(!m.dock_pins.open);
+  m.control(&[b'K',0x10]).unwrap();m.control(b"K\n").unwrap();
+  assert!(m.dock_pins.open);
+  assert_eq!(m.dock_pins.values,pins);
+  assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),2);
+  // Back from Pins is the real Quick Actions header, not a second menu.
+  for _ in 0..6{m.control(b"K\t").unwrap();}
+  assert_eq!(m.dock_pins.focus,7);
+  m.control(b"K\n").unwrap();
+  assert!(!m.dock_pins.open);
+  assert_eq!(m.dock_quick.unwrap().focus,dock_quick::PIN_ENTRY);
+  m.control(b"Ka").unwrap();
+  app_search(&mut m);type_bytes(&mut m,b"dock quick");m.control(&[b'K',0x10]).unwrap();m.control(b"K\n").unwrap();
+  assert_eq!(m.command_palette().unwrap().single().unwrap().target,CommandTarget::DockQuick);
+  m.control(b"K\n").unwrap();assert_eq!(m.command_preview().unwrap().target,CommandTarget::DockQuick);
+  m.control(&[b'K',0x10]).unwrap();m.control(b"K\n").unwrap();
+  assert!(m.dock_quick.is_some());assert!(!m.dock_pins.open);
+  assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),2);
+  assert_eq!(m.dock_pins.values,pins);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn recent_remove_confirm_restore_and_expire_never_reorder_queries_or_clients(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  for query in [b"open files".as_slice(),b"console",b"help",b"resolution"]{
+   app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,query);m.control(b"K\n").unwrap();
+   if m.launcher_mode()!=0{m.control(b"Ka").unwrap();}
+  }
+  let recent=m.recent_commands;let windows=m.frame.windows;let front=m.front();
+  app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,b"help");let page=m.command_palette().unwrap().page_status();
+  click(&mut m,190,height-80);click(&mut m,100,height-178);
+  assert_eq!(m.command_preview(),recent[1]);
+  click(&mut m,250,height-57);assert!(m.recent_remove());
+  // Confirmation draws the exact selected identity and action, not a
+  // generic destructive button. Check compact and wide in both themes.
+  for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+   m.access=access;
+   for (offset,label) in [(249,b"SHORTCUTS".as_slice()),(218,b"REMOVE THIS ROUTE ONLY"),(190,b"NO APP OR FILE CHANGES"),(124,b"NO ACTION TAKEN")]{
+    let top=i32::from(height)-offset;
+    for y in top..top+14{
+     let mut actual=vec![0;usize::from(width)];
+     m.render_row(y as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     let mut expected=vec![0;usize::from(width)];SceneRow{y,pixels:&mut expected}.text(42,top,label,ink);
+     assert!(actual[42..342].iter().zip(expected[42..342].iter()).all(|(&a,&e)|(a==ink)==(e==ink)),"recent remove label {:?} row {}",label,y);
+    }
+   }
+  }
+  m.access=0;
+  m.control(b"K\n").unwrap();assert_eq!(m.recent_commands,recent);assert!(m.recent_remove());
+  click(&mut m,100,height-80);assert!(!m.recent_remove());assert_eq!(m.command_preview(),recent[1]);
+  // Back, reopen the same review, then authenticate the removal by keyboard.
+  click(&mut m,100,height-80);click(&mut m,100,height-178);
+  m.control(b"K\t").unwrap();m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+  assert!(m.recent_remove());m.control(&[b'K',0x10]).unwrap();m.control(b"K\n").unwrap();
+  assert_eq!(m.recent_commands,[recent[0],recent[2],recent[3],None]);
+  assert_eq!(m.recent_removal,Some((recent[1].unwrap(),1)));
+  assert!(m.command_preview().is_none());assert!(m.recent_open());
+  assert_eq!(m.command_palette().unwrap().query(),b"HELP");assert_eq!(m.command_palette().unwrap().page_status(),page);
+  assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),front);assert!(!m.open_notes);
+  m.control(&[b'K',0x10]).unwrap();m.control(b"K\n").unwrap();
+  assert_eq!(m.recent_commands,recent);assert!(m.recent_removal.is_none());
+  // A pending request is discarded on input loss, not converted to a removal.
+  click(&mut m,100,height-178);click(&mut m,250,height-57);m.control(b"Q\0").unwrap();
+  assert!(!m.recent_remove());assert_eq!(m.recent_commands,recent);
+  m.control(b"Ka").unwrap();app_search(&mut m);click(&mut m,260,height-240);click(&mut m,190,height-80);
+  // Remove the last item and ensure an unchanged first invocation preserves recovery.
+  click(&mut m,100,height-113);click(&mut m,250,height-57);click(&mut m,260,height-80);
+  assert_eq!(m.recent_commands,[recent[0],recent[1],recent[2],None]);
+  m.remember_command(recent[0].unwrap());assert!(m.recent_removal.is_some());
+  click(&mut m,250,height-57);assert_eq!(m.recent_commands,recent);
+  click(&mut m,100,height-178);click(&mut m,250,height-57);click(&mut m,260,height-80);
+  m.remember_command(recent[3].unwrap());assert!(m.recent_removal.is_none());
+  let unchanged=m.recent_commands;click(&mut m,250,height-57);assert_eq!(m.recent_commands,unchanged);
+  // A distinct clear remains permanent and expires a remove recovery point.
+  click(&mut m,100,height-209);click(&mut m,250,height-57);click(&mut m,260,height-80);
+  assert!(m.recent_removal.is_some());click(&mut m,260,height-80);click(&mut m,260,height-80);
+  assert_eq!(m.recent_commands,[None;4]);assert!(m.recent_removal.is_none());
  }
 }
