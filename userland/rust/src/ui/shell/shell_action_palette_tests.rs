@@ -791,3 +791,106 @@ fn compact_app_result_geometry_is_shared_for_all_nonzero_match_masks(){
  m.control(&[b'M',100,0,top as u8,(top>>8) as u8,1]).unwrap();
  assert_eq!(m.acknowledgement_mode(),0);
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn apps_tools_catalog_returns_to_origin_without_replaying_or_dispatching_work(){
+ let mut m=manager();
+ m.control(b"K2").unwrap();
+ let windows=m.frame.windows;
+ let recent=m.recent_commands;
+ m.control(b"Ka").unwrap();
+ m.control(&[b'K',0x10]).unwrap();
+ assert_eq!(m.launcher_mode(),1);assert_eq!(m.acknowledgement_mode(),1);
+ m.control(b"K\n").unwrap();
+ assert!(matches!(m.settings,Some(SettingsPage::Utilities)));
+ assert_eq!(m.acknowledgement_mode(),4);
+ m.control(b"K\n").unwrap(); // No selection means no action.
+ assert!(matches!(m.settings,Some(SettingsPage::Utilities)));
+ m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+ assert!(matches!(m.settings,Some(SettingsPage::Calculator)));
+ click(&mut m,150,476);
+ assert_ne!(m.calculator,desktop_calculator::Calculator::new());
+ click(&mut m,310,538);
+ assert!(matches!(m.settings,Some(SettingsPage::Utilities)));
+ assert_eq!(m.launcher_focus,Some(0));
+ assert_eq!(m.calculator,desktop_calculator::Calculator::new());
+ m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+ assert!(matches!(m.settings,Some(SettingsPage::Converter)));
+ click(&mut m,150,476);
+ assert_ne!(m.converter,desktop_converter::Converter::new());
+ click(&mut m,310,538);
+ assert!(matches!(m.settings,Some(SettingsPage::Utilities)));
+ assert_eq!(m.launcher_focus,Some(1));
+ assert_eq!(m.converter,desktop_converter::Converter::new());
+ m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+ assert_eq!(m.launcher_mode(),1);assert!(!m.utility_from_apps);
+ assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::UtilityHub));
+ m.control(b"K\n").unwrap();
+ assert!(matches!(m.settings,Some(SettingsPage::Utilities)));
+ m.control(b"Ka").unwrap();assert!(!m.utility_from_apps);
+ assert_eq!(m.recent_commands,recent);
+ assert_eq!(m.front(),2);assert!(m.frame.windows==windows);
+ // Direct existing Command Palette entry still returns to Settings, not Apps Tools.
+ app_search(&mut m);click(&mut m,260,360);type_bytes(&mut m,b"radix");
+ m.control(b"K\n").unwrap();
+ assert!(matches!(m.settings,Some(SettingsPage::Converter)));
+ click(&mut m,310,538);
+ assert!(matches!(m.settings,Some(SettingsPage::Home)));
+ assert!(!m.utility_from_apps);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn tools_menu_and_descriptions_fit_both_sizes_contrast_and_large_labels(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  let check=|m:&Manager,x:i32,top:i32,label:&[u8],ink:u32,large:bool,lane:i32,masks:[u32;3]|{
+   let h=if large{21}else{14};
+   let end=x as usize+if large{lane as usize}else{label.len()*12};
+   for y in top..top+h{
+    let mut actual=vec![0;usize::from(width)];
+    m.render_row(y as u16,&mut actual,masks,|_,_,_|Some(())).unwrap();
+    let mut expected=vec![0;usize::from(width)];
+    let mut row=SceneRow{y,pixels:&mut expected};
+    if large{desktop_accessibility_extra::label(&mut row,x,top,lane,label,ink);}
+    else{row.text(x,top,label,ink);}
+    assert!(actual[x as usize..end].iter().zip(&expected[x as usize..end]).all(|(&a,&e)|(a==ink)==(e==ink)),
+      "label {:?}, {width}x{height}, row {y}, masks {masks:?}, large {large}",label);
+   }
+  };
+  let h=i32::from(height);
+  for (access,ink_rgb,large) in [(0,0x263550,false),(HIGH_CONTRAST,0xffffff,false),(HIGH_CONTRAST,0xffffff,true)]{
+   m.access=access;
+   if large{m.access_tools.apply(148,&mut m.launcher_focus);}
+   m.control(b"Ka").unwrap();
+   m.control(&[b'M',10,0,100,0,0]).unwrap();
+   for masks in [[0xff0000,0x00ff00,0x0000ff],[0x0000ff,0x00ff00,0xff0000]]{
+    let ink=if masks[0]==0x0000ff&&access==0{0x503526}else{ink_rgb};
+    check(&m,274,if large{h-68}else{h-64},b"TOOLS",ink,large,64,masks);
+    check(&m,42,h-64,b"J SESSION CONTROLS",ink,false,216,masks);
+   }
+   click(&mut m,305,height-57);
+   m.control(&[b'M',10,0,100,0,0]).unwrap();
+   assert!(matches!(m.settings,Some(SettingsPage::Utilities)));
+   for masks in [[0xff0000,0x00ff00,0x0000ff],[0x0000ff,0x00ff00,0xff0000]]{
+    let ink=if masks[0]==0x0000ff&&access==0{0x503526}else{ink_rgb};
+    for (x,top,text,big,lane) in [
+     (36,h-281,b"DESKTOP TOOLS".as_slice(),false,156),
+     (42,h-251,b"LOCAL SESSION UTILITIES",false,276),
+     (42,if large{h-209}else{h-205},b"CALCULATOR",large,296),
+     (42,h-173,b"INTEGER MATH AND HISTORY",false,288),
+     (42,if large{h-143}else{h-139},b"CONVERTER",large,296),
+     (42,h-109,b"DEC HEX AND SECONDS",false,228),
+     (42,h-90,b"BACK CLEARS EACH TOOL",false,252),
+    ]{check(&m,x,top,text,ink,big,lane,masks);}
+   }
+   click(&mut m,90,height-57);
+   assert_eq!(m.launcher_mode(),1);
+   m.control(b"Ka").unwrap();
+  }
+ }
+}

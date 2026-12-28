@@ -302,6 +302,17 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
     elif field in ("search-query", "search-files", "search-terminal"):
         search_y = {"search-query": 168, "search-files": 132, "search-terminal": 95}[field]
         x, y, count = 42, height - search_y, 192
+    elif field == "launcher-tools":
+        x, y, count = 274, height - 64, 60
+    elif field.startswith("utility-"):
+        x, y, count = {
+            "utility-scope": (42, height - 251, 276),
+            "utility-calculator": (42, height - 205, 144),
+            "utility-calculator-description": (42, height - 173, 300),
+            "utility-converter": (42, height - 139, 108),
+            "utility-converter-description": (42, height - 109, 300),
+            "utility-clear-policy": (42, height - 90, 300),
+        }[field]
     elif field == "launcher-notes":
         x, y, count = 205, height - 95, 72
     elif field == "search-notes":
@@ -342,8 +353,8 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-")) or field in (
-            "launcher-title", "launcher-notes", "search-notes", "appearance-title",
+    if field.startswith(("help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "utility-")) or field in (
+            "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
             "app-search-count", "app-search-no-match-hint", "settings-title",
@@ -849,7 +860,8 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
     verify_text_pixels(shot("idle-notes-shortcut"), "terminal", "TERMINAL READY N NOTES")
     starting = acknowledged_key(session, "a", "R031.1 application launcher OPEN")
     if boot_index == 0:
-        acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")
+        acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")  # Tools
+        acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")  # Notes
         visible = shot("apps-entry")
         verify_text_pixels(visible, "launcher-notes", "NOTES")
         if not launcher_has_focus(visible, 203, visible[1] - 104):
@@ -2094,7 +2106,7 @@ def exercise_launcher_keyboard(session: QemuSession, folder: Path, size: tuple[i
     verify_text_pixels(returned, "launcher-title", "APPLICATIONS")
     if not launcher_has_focus(returned, 40, height - 104):
         raise AssertionError("Back did not restore focus to the Appearance row")
-    for _ in range(3):  # Appearance → Notes → Files → Terminal.
+    for _ in range(4):  # Appearance → Notes → Tools → Files → Terminal.
         acknowledged_key(session, "tab", tab)
         session.drain_serial(0.1)  # Allow the 80 ms sendkey hold to release.
     acknowledged_key(session, "ret", enter)
@@ -2122,7 +2134,9 @@ def exercise_launcher_arrows(session: QemuSession, folder: Path, size: tuple[int
     _, height = size
     focus = "desktop Apps keyboard focus advanced"
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-    acknowledged_key(session, "up", focus)  # Wrap to Notes.
+    acknowledged_key(session, "up", focus)  # Wrap to Tools.
+    session.drain_serial(0.1)
+    acknowledged_key(session, "up", focus)  # Notes.
     session.drain_serial(0.1)
     acknowledged_key(session, "up", focus)  # Back to Appearance.
     acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
@@ -2165,7 +2179,7 @@ def exercise_theme_workshop(session: QemuSession, folder: Path, size: tuple[int,
     focus = "desktop Apps keyboard focus advanced"
     select = "desktop Apps keyboard selection acknowledged"
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-    for _ in range(2):  # Apps wraps through Notes to Appearance.
+    for _ in range(3):  # Apps wraps through Tools and Notes to Appearance.
         acknowledged_key(session, "up", focus)
         session.drain_serial(0.1)
     acknowledged_key(session, "ret", select)  # Appearance.
@@ -2256,7 +2270,7 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
         return session.shot(folder / f"desktop-0-theme-studio-{name}.ppm")
 
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-    move("up", 2)  # Apps wraps through Notes to Appearance.
+    move("up", 3)  # Apps wraps through Tools and Notes to Appearance.
     choose()  # Appearance.
     move("up")
     choose()  # Theme Studio, while the Gallery's original theme remains applied.
@@ -2274,7 +2288,7 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
     verify_crystal_light(screen("discarded-preview"))
 
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-    move("up", 2)  # Apps wraps through Notes to Appearance.
+    move("up", 3)  # Apps wraps through Tools and Notes to Appearance.
     choose()
     move("up")
     choose()
@@ -2289,7 +2303,7 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
     choose()  # Apply Style and return to comparison.
     acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-    move("up", 2)  # Apps wraps through Notes to Appearance.
+    move("up", 3)  # Apps wraps through Tools and Notes to Appearance.
     retained = screen("mint-retained")
     if color_at(retained, 42, height - 104) != bytes((105, 215, 193)):
         raise AssertionError("Applied accent was not retained outside the Studio")
@@ -2313,7 +2327,7 @@ def exercise_minimal_pearl(session: QemuSession, folder: Path, size: tuple[int, 
     focus = "desktop Apps keyboard focus advanced"
     enter = "desktop Apps keyboard selection acknowledged"
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-    for _ in range(2):  # Apps wraps through Notes to Appearance.
+    for _ in range(3):  # Apps wraps through Tools and Notes to Appearance.
         acknowledged_key(session, "up", focus)
         session.drain_serial(0.1)
     acknowledged_key(session, "ret", enter)
@@ -3466,7 +3480,8 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     if b"desktop Notes opened from launcher" in session.output[before_notes:]:
         raise AssertionError("Preview or cancellation launched Notes")
     click(center, (100, height - 210))
-    acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")  # Tools
+    acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")  # Notes
     launched = acknowledged_key(session, "ret", selected)
     session.until("desktop Notes opened from launcher", 20, since=launched)
     verify_text_pixels(shot("notes-keyboard-open"), "terminal", "HOME CANVAS NOTES", (0, -58))
@@ -3657,6 +3672,49 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     click(center, (60, height - 24))
     if any(marker.encode() in session.output[before_convert:] for marker in (ACK, NAMED_COMMIT, COMMITTED, READBACK, SHUTDOWN)):
         raise AssertionError("Native converter leaked input or issued an app/storage action")
+
+    # App discovery without searching or changing the focused app. The two
+    # existing tool implementations are reused, and return restores origin.
+    before_hub = len(session.output)
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    verify_text_pixels(shot("utility-apps-entry"), "launcher-tools", "TOOLS")
+    click(center, (305, height - 57))
+    hub = shot("utility-hub")
+    for field, label in (("settings-title", "DESKTOP TOOLS"),
+                         ("utility-scope", "LOCAL SESSION UTILITIES"),
+                         ("utility-calculator", "CALCULATOR"),
+                         ("utility-calculator-description", "INTEGER MATH AND HISTORY"),
+                         ("utility-converter", "CONVERTER"),
+                         ("utility-converter-description", "DEC HEX AND SECONDS"),
+                         ("utility-clear-policy", "BACK CLEARS EACH TOOL")):
+        verify_text_pixels(hub, field, label)
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", selected)
+    verify_text_pixels(shot("utility-calculator-open"), "calculator-title", "CALCULATOR")
+    click(center, (150, height - 124))  # 2.
+    click(center, (310, height - 62))  # Back to hub, Calculator focused.
+    calc_back = shot("utility-calculator-return")
+    verify_text_pixels(calc_back, "settings-title", "DESKTOP TOOLS")
+    acknowledged_key(session, "ret", selected)
+    verify_text_pixels(shot("utility-calculator-reset"), "calculator-value", "0")
+    click(center, (310, height - 62))
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", selected)
+    verify_text_pixels(shot("utility-converter-open"), "converter-title", "CONVERTER")
+    click(center, (150, height - 124))
+    click(center, (310, height - 62))
+    acknowledged_key(session, "ret", selected)
+    verify_text_pixels(shot("utility-converter-reset"), "converter-input", "0")
+    click(center, (310, height - 62))
+    click(center, (90, height - 57))
+    verify_text_pixels(shot("utility-apps-return"), "launcher-title", "APPLICATIONS")
+    # Focus remains on Tools and Enter reopens the hub rather than launching Notes.
+    acknowledged_key(session, "ret", selected)
+    verify_text_pixels(shot("utility-reopened"), "settings-title", "DESKTOP TOOLS")
+    acknowledged_key(session, "a", "desktop Settings closed")
+    if any(marker.encode() in session.output[before_hub:] for marker in (ACK, NAMED_COMMIT, COMMITTED, READBACK, SHUTDOWN)):
+        raise AssertionError("Desktop auxiliary tools leaked input or issued an app/storage action")
+
 
 
 def exercise_precision_layout(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
@@ -4251,7 +4309,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     acknowledged_key(session, "a", "desktop Settings closed")
     session.drain_serial(0.1)
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-    for _ in range(2):  # Apps wraps through Notes to Appearance.
+    for _ in range(3):  # Apps wraps through Tools and Notes to Appearance.
         acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")
         session.drain_serial(0.1)
     acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")  # Appearance.

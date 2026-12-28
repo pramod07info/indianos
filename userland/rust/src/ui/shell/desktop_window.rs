@@ -86,7 +86,7 @@ const SETTINGS_DOCK: LauncherRect = (412, DOCK_TOP, 110, DOCK_HEIGHT);
 const SETTINGS_PANEL: LauncherRect = (20, 299, 340, 257);
 const ORGANIZER_DOCK: LauncherRect = (582, DOCK_TOP, 50, DOCK_HEIGHT);
 const ORGANIZER_PANEL: LauncherRect = (20, 316, 604, 274);
-const SESSION_ENTRY: LauncherRect = (32, 69, 316, 24);
+const SESSION_ENTRY: LauncherRect = (32, 69, if cfg!(feature="slint-about"){316}else{226}, 24);
 const SESSION_PANEL: LauncherRect = (20, 310, 340, 268);
 #[path="desktop_session_panel.rs"]
 mod session_panel;
@@ -346,6 +346,7 @@ enum SettingsPage { Home, Accessibility, Display, LayoutGuide, ScreenCheck(scree
  #[cfg(not(feature="slint-about"))] Calculator,
  #[cfg(not(feature="slint-about"))] CalculatorHistory(desktop_calculator::HistoryPage),
  #[cfg(not(feature="slint-about"))] Converter,
+ #[cfg(not(feature="slint-about"))] Utilities,
 }
 #[cfg(not(feature="slint-about"))]
 #[path="desktop_calculator.rs"]
@@ -401,6 +402,7 @@ enum LauncherAction{Focus(u8),
  #[cfg(not(feature="slint-about"))] Calculator(desktop_calculator::Key),
  #[cfg(not(feature="slint-about"))] CalculatorHistory(desktop_calculator::HistoryAction),
  #[cfg(not(feature="slint-about"))] Converter(desktop_converter::Key),
+ #[cfg(not(feature="slint-about"))] UtilityHub,
  Studio(StudioAction),OpenOrganizer,OrganizerAction(Organize),Session(SessionAction)}
 use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert,Reset,SearchBack,SearchClear};
 
@@ -501,6 +503,8 @@ const APPS_VIEW: &[LauncherChoice] = &[
  ((32, 104, if cfg!(feature="slint-about"){316}else{153}, 32), Appearance, b"APPEARANCE", b""),
  #[cfg(not(feature="slint-about"))]
  ((195, 104, 153, 32), LauncherAction::Notes, b"NOTES", b""),
+ #[cfg(not(feature="slint-about"))]
+ ((264, 69, 84, 24), LauncherAction::UtilityHub, b"TOOLS", b""),
 ];
 const APPEARANCE_VIEW: [LauncherChoice;10] = [
  ((32, 251, 100, 32), Back, b"BACK", b""),
@@ -531,6 +535,12 @@ const SETTINGS_HOME: [LauncherChoice;7] = [
  ((32,104,153,32),OpenOrganizer,b"ORGANIZE",b""),
  about::HOME_ENTRY,
  ((195,104,153,32),SettingsClose,b"CLOSE",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const UTILITY_CHOICES:[LauncherChoice;3]=[
+ ((32,214,316,32),Settings(SettingsPage::Calculator),b"CALCULATOR",b""),
+ ((32,148,316,32),Settings(SettingsPage::Converter),b"CONVERTER",b""),
+ ((32,69,153,24),Settings(SettingsPage::Home),b"BACK",b""),
 ];
 const SETTINGS_ACCESS: [LauncherChoice;8] = [
  ((32,251,316,32),Setting(WIDE_POINTER),b"LARGE POINTER",b"LARGE POINTER ON"),
@@ -742,6 +752,8 @@ pub struct Manager{
  calculator:desktop_calculator::Calculator,
  #[cfg(not(feature="slint-about"))]
  converter:desktop_converter::Converter,
+ #[cfg(not(feature="slint-about"))]
+ utility_from_apps:bool, // Hub and its child tools share this navigation origin.
  display_tools:display_tools::State,dock_quick:Option<dock_quick::Menu>,dock_pins:dock_quick::Pins,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,help_course:help::Course,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>,switcher:Option<Switcher>}
 impl Manager{
  pub fn new(bytes:&[u8;64])->Option<Self>{
@@ -771,6 +783,7 @@ impl Manager{
  calculator:desktop_calculator::Calculator::new(),
  #[cfg(not(feature="slint-about"))]
  converter:desktop_converter::Converter::new(),
+ #[cfg(not(feature="slint-about"))] utility_from_apps:false,
  display_tools:display_tools::State::default(),dock_quick:None,dock_pins:dock_quick::Pins::new(),frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
    appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,help_course:help::Course::new(),access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default(),status_tray:StatusTray::default(),session:None,switcher:None})
  }
@@ -923,7 +936,7 @@ impl Manager{
   self.app_search=None;
   self.settings=None;
   #[cfg(not(feature="slint-about"))]
-  {self.calculator=desktop_calculator::Calculator::new();self.converter=desktop_converter::Converter::new();}
+  {self.calculator=desktop_calculator::Calculator::new();self.converter=desktop_converter::Converter::new();self.utility_from_apps=false;}
   self.dock_quick=None;
   self.dock_pins.close();
   self.access_tools.close();
@@ -1146,6 +1159,8 @@ impl Manager{
    Some(SettingsPage::CalculatorHistory(page))=>desktop_calculator::history_choices(page),
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::Converter)=>&desktop_converter::CHOICES,
+   #[cfg(not(feature="slint-about"))]
+   Some(SettingsPage::Utilities)=>&UTILITY_CHOICES,
    None=>APPS_VIEW,
   }}
  }
@@ -1342,7 +1357,30 @@ impl Manager{
      self.launcher_focus=if p.enabled(a){Some(choice)}else{None};
     }
    },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::UtilityHub=>{
+    // Only the existing Apps menu opens this hub. No app ACK or focus change.
+    self.utility_from_apps=true;
+    self.settings=Some(SettingsPage::Utilities);self.launcher_focus=None;
+   },
    Settings(page)=>{
+    #[cfg(not(feature="slint-about"))]
+    if page==SettingsPage::Home{
+     if self.utility_from_apps{
+      match self.settings{
+       Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter)=>{
+        let slot=usize::from(self.settings==Some(SettingsPage::Converter));
+        self.calculator=desktop_calculator::Calculator::new();
+        self.converter=desktop_converter::Converter::new();
+        self.settings=Some(SettingsPage::Utilities);self.launcher_focus=Some(slot);return;
+       },
+       Some(SettingsPage::Utilities)=>{
+        self.utility_from_apps=false;self.settings=None;
+        self.launcher_focus=APPS_VIEW.iter().position(|&(_,action,_,_)|matches!(action,LauncherAction::UtilityHub));return;
+       },_=>{},
+      }
+     }
+    }
     #[cfg(not(feature="slint-about"))]
     if matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_))){self.calculator=desktop_calculator::Calculator::new();}
     #[cfg(not(feature="slint-about"))]
@@ -2113,7 +2151,9 @@ impl Manager{
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::CalculatorHistory(page))=>desktop_calculator::history_heading(page),
      #[cfg(not(feature="slint-about"))]
-     Some(SettingsPage::Converter)=>b"CONVERTER",_=>b"SETTINGS",
+     Some(SettingsPage::Converter)=>b"CONVERTER",
+     #[cfg(not(feature="slint-about"))]
+     Some(SettingsPage::Utilities)=>b"DESKTOP TOOLS",_=>b"SETTINGS",
     }},
     _=>b"APPLICATIONS",
    };
@@ -2380,6 +2420,13 @@ impl Manager{
      Some(SettingsPage::CalculatorHistory(page))=>self.calculator.draw_history(&mut r,h,ink,page),
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::Converter)=>self.converter.draw(&mut r,h,ink),
+     #[cfg(not(feature="slint-about"))]
+     Some(SettingsPage::Utilities)=>{
+      r.text(42,h-251,b"LOCAL SESSION UTILITIES",ink);
+      r.text(42,h-173,b"INTEGER MATH AND HISTORY",ink);
+      r.text(42,h-109,b"DEC HEX AND SECONDS",ink);
+      r.text(42,h-90,b"BACK CLEARS EACH TOOL",ink);
+     },
      _=>{},
     }
    }
@@ -2429,7 +2476,7 @@ impl Manager{
     let foreground_button=active||matches!(action,Setting(ACCESS_TOOLS));
     r.fill(left,h-bottom,width,rows,if foreground_button{button}else if !enabled{shell}else if aid(aids::SEPARATE_ROWS)&&slot%2==1{unfocused}else{title});
     #[cfg(not(feature="slint-about"))]
-    if matches!(action,LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear)){
+    if matches!(action,LauncherAction::UtilityHub|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear)){
      // The compact title-band history action is a visible button, not a label.
      r.fill(left,h-bottom,width,1,line);
      r.fill(left,h-bottom+rows-1,width,1,line);
@@ -2505,7 +2552,7 @@ impl Manager{
    let hint:&[u8]=match mode{1=>b"J SESSION  TAB  ENTER",2=>b"TYPE TAB ENTER BACKSPACE",4=>b"TAB  ENTER  A TO CLOSE",_=>b"TAB ARROWS  ENTER SELECT"};
    let access_page=self.appearance_entry_theme.is_none()&&self.settings==Some(SettingsPage::Accessibility);
    #[cfg(not(feature="slint-about"))]
-   let tour_index=matches!(self.settings,Some(SettingsPage::Guide(help::Page::CourseIndex(_))|SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter));
+   let tour_index=matches!(self.settings,Some(SettingsPage::Guide(help::Page::CourseIndex(_))|SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Utilities));
    #[cfg(feature="slint-about")]
    let tour_index=false;
    if self.session.is_some(){r.text(42,h-65,b"A CLOSE  BS BACK",ink);}

@@ -156,3 +156,17 @@ native launcher input. Back/close discards the temporary value. These are
 pure local conversions using the same unsigned helpers as Terminal radix
 and duration; nothing reads the clock, executes a Terminal command, or
 accesses files or storage.
+
+## Discover the desktop tools from Apps
+
+The native Apps menu now has a keyboard- and pointer-selectable **Tools**
+button beside Session Controls. Choose Calculator or Converter from one
+catalog with a plain-language description of each. The catalog opens the
+same existing views (not duplicate apps); Back from either clears that
+tool's temporary input/history and restores the corresponding catalog
+selection. Back from the catalog restores the Tools button in Apps. Direct
+Command Palette launches still return to Settings. Opening or navigating
+the catalog does not focus a client, execute a command, access storage or
+arm a power operation. Session Controls remains a separate action and
+retains its original keyboard shortcut. The optional Slint pilot is
+unchanged.

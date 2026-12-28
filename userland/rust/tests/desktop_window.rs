@@ -376,7 +376,7 @@ fn launcher_keyboard_focus_wraps_and_uses_the_existing_actions(){
  m.control(b"Km").unwrap();
  m.control(b"Ka").unwrap();
  assert_eq!(m.control(b"K\n"),Some(1));
- for (x,y) in [(40,423),(40,459),(40,496),(203,496),(40,423)]{
+ for (x,y) in [(40,423),(40,459),(40,496),(203,496),(272,531),(40,423)]{
   assert_eq!(m.control(b"K\t"),Some(1));
   assert!(has_focus(&m,&mut row,x,y));
  }
@@ -432,7 +432,9 @@ fn launcher_arrows_move_in_both_directions_and_wrap(){
  assert_eq!(m.control(&[b'K',0x10]),None);
  m.control(b"Ka").unwrap();
  m.control(&[b'K',0x10]).unwrap();
- assert!(focused(&m,&mut row,203,496)); // Notes, last Apps row
+ assert!(focused(&m,&mut row,272,531)); // Tools, last Apps row
+ m.control(&[b'K',0x10]).unwrap();
+ assert!(focused(&m,&mut row,203,496)); // Notes
  m.control(&[b'K',0x10]).unwrap();
  assert!(focused(&m,&mut row,40,496));
  m.control(b"K\n").unwrap(); // Appearance
@@ -1211,7 +1213,8 @@ fn notes_launch_is_a_one_control_intent_from_apps_or_search() {
     let mut m=Manager::new(&initial()).unwrap();
     m.control(b"Ka").unwrap();
     assert_eq!(m.acknowledgement_mode(), 1);
-    m.control(&[b'K',0x10]).unwrap();
+    m.control(&[b'K',0x10]).unwrap(); // Tools
+    m.control(&[b'K',0x10]).unwrap(); // Notes
     assert_eq!(m.acknowledgement_mode(), 1, "focus alone cannot launch Notes");
     assert_eq!(m.control(b"K\n"), Some(2));
     assert_eq!(m.launcher_mode(), 0);
