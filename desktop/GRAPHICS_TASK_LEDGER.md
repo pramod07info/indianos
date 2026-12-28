@@ -217,3 +217,35 @@ guest input latency. The later local nearby parking revision preserves the
 real mouse packet acknowledgments and all screenshot/input assertions while
 reducing action-to-parking travel from 12 to two bounded packets at 1280×800
 (and five to two at 640×480); its actual guest timing remains unmeasured.
+
+### 2026-12-28 exact merged-main #1072 and PR #1074 Slint lab receipts
+
+The independently downloaded [main run 52221245156](https://github.com/pramod07info/indianos/actions/runs/52221245156)
+artifact 18019594086 (revision `165c6226f058e05fa3d786f0c72c11254e6d4241`,
+SHA-256 `f90f84761e5252359f9dd698918b7eae9ae895ebfd14079465c99ab4d5a9bf7e`)
+and [PR run 52221631066](https://github.com/pramod07info/indianos/actions/runs/52221631066)
+artifact 18020353217 (revision `6039f1a9389b0e693b54e57543113863233fc023`,
+SHA-256 `a08419d132ed919f0cd698512697aa9c319a5205b94e424a6ac43492ca75ae1c`)
+passed the independent ZIP, revision, pixel, heap, rejected-client,
+unrelated Terminal draft and serial-linked timer/observation audit.
+Each artifact contains 44 verified raw PPM frames across two independent
+1280×800 boots. The main timer pairs were 303/303 and 302/302 authenticated
+guest ticks; the PR timer pairs were 371/371 and 371/370 ticks. The PR
+receipt confirms nearby parking at (240, 218), unlike the earlier far-edge
+path on main.
+
+| Host median, seconds | Main boot 1 / 2 | PR boot 1 / 2 |
+| --- | --- | --- |
+| Keyboard dispatch to publication | 0.626 / 0.626 | 1.414 / 1.409 |
+| Keyboard dispatch to verified capture | 0.632 / 0.632 | 1.425 / 1.420 |
+| Pointer dispatch to publication | 1.117 / 1.113 | 2.536 / 2.529 |
+| Pointer dispatch to verified capture | 8.946 / 8.946 | 5.110 / 5.101 |
+
+The shortened path was executed in the real PR lab, and its capture windows
+were shorter in these runs. The publication observations were slower in the
+PR runs, so these separate runner measurements do **not** establish an overall
+speedup, guest-only input latency, or physical GPU performance. Both include
+monitor/harness and runner overhead. These observations support continued
+D05 measurement, not full D05 closure. The PR evidence is not merged-main
+evidence. No production Slint promotion, damage protocol, hardware
+qualification or frozen alpha modification is implied.
