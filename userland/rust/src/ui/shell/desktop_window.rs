@@ -1931,6 +1931,8 @@ impl Manager{
     self.set_launcher(true);self.start_app_search();self.open_command_palette(false);
     self.open_recent_commands();
    },
+   #[cfg(not(feature="slint-about"))]
+   Action::Status=>{self.set_launcher(true);self.status_tray.open();},
    Action::Appearance=>{self.set_launcher(true);self.appearance_entry_theme=Some(self.theme);},
    Action::Focus(front)=>{
     self.frame.windows[usize::from(front-1)].minimized=false;

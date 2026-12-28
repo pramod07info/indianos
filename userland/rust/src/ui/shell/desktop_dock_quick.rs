@@ -8,6 +8,7 @@ pub(super) enum Action {
  Apps, Search, Appearance, Focus(u8), Place(u8,Position), Tile, Minimize, Settings, Access, Display, Help,
  #[cfg(not(feature="slint-about"))] Tools,
  #[cfg(not(feature="slint-about"))] Recent,
+ #[cfg(not(feature="slint-about"))] Status,
  #[cfg(not(feature="slint-about"))] Calculator,
  #[cfg(not(feature="slint-about"))] Converter,
  #[cfg(not(feature="slint-about"))] Capacity,
@@ -33,6 +34,8 @@ const TERMINAL:&[(&[u8],A)]=&[
 const SETTINGS:&[(&[u8],A)]=&[
  (b"SETTINGS HOME",A::Settings),(b"ACCESSIBILITY",A::Access),
  (b"DISPLAY AND WINDOWS",A::Display),(b"GUIDED HELP",A::Help),
+ #[cfg(not(feature="slint-about"))]
+ (b"DESKTOP STATUS",A::Status),
 ];
 pub(super) const TABS:[(&[u8],C);4]=[(b"APPS",C::Apps),(b"FILES",C::Files),(b"TERM",C::Terminal),(b"SET",C::Settings)];
 impl Category {
@@ -181,6 +184,8 @@ pub(super) enum Pin { Empty, Files, Terminal, Search, Appearance, Help, Settings
  #[cfg(not(feature="slint-about"))] Calculator,
  #[cfg(not(feature="slint-about"))] Converter,
  #[cfg(not(feature="slint-about"))] Capacity,
+ #[cfg(not(feature="slint-about"))] Recent,
+ #[cfg(not(feature="slint-about"))] Status,
 }
 impl Pin {
  // Preserve the existing forward order, appending native utilities.
@@ -189,6 +194,8 @@ impl Pin {
   #[cfg(not(feature="slint-about"))] Self::Calculator,
   #[cfg(not(feature="slint-about"))] Self::Converter,
   #[cfg(not(feature="slint-about"))] Self::Capacity,
+  #[cfg(not(feature="slint-about"))] Self::Recent,
+  #[cfg(not(feature="slint-about"))] Self::Status,
  ];
  pub(super) fn label(self)->&'static [u8]{
   match self{Self::Empty=>b"EMPTY",Self::Files=>b"FILES",Self::Terminal=>b"TERMINAL",Self::Search=>b"APP SEARCH",
@@ -197,6 +204,8 @@ impl Pin {
    #[cfg(not(feature="slint-about"))] Self::Calculator=>b"CALCULATOR",
    #[cfg(not(feature="slint-about"))] Self::Converter=>b"CONVERTER",
    #[cfg(not(feature="slint-about"))] Self::Capacity=>b"DATA SIZE",
+   #[cfg(not(feature="slint-about"))] Self::Recent=>b"RECENT",
+   #[cfg(not(feature="slint-about"))] Self::Status=>b"STATUS",
   }
  }
  pub(super) fn action(self)->Option<Action>{
@@ -206,6 +215,8 @@ impl Pin {
    #[cfg(not(feature="slint-about"))] Self::Calculator=>A::Calculator,
    #[cfg(not(feature="slint-about"))] Self::Converter=>A::Converter,
    #[cfg(not(feature="slint-about"))] Self::Capacity=>A::Capacity,
+   #[cfg(not(feature="slint-about"))] Self::Recent=>A::Recent,
+   #[cfg(not(feature="slint-about"))] Self::Status=>A::Status,
   })
  }
  fn cycle(self,back:bool)->Self{

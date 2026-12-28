@@ -175,6 +175,8 @@ pub(super) fn quick(action: dock_quick::Action, minimized: bool, floating: bool)
         Q::Tools => Icon::Apps,
         #[cfg(not(feature="slint-about"))]
         Q::Recent => Icon::Search,
+        #[cfg(not(feature="slint-about"))]
+        Q::Status => Icon::Status,
         Q::Calculator => Icon::Calculator,
         Q::Converter => Icon::Converter,
         Q::Capacity => Icon::DataSize,

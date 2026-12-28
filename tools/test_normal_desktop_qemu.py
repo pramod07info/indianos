@@ -5327,13 +5327,36 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     verify_dock_pin_label(restored, False, "APP SEARCH")
     verify_dock_pin_label(restored, True, "TERMINAL")
 
-    # Native utility pins reuse the existing preview/apply transaction.
-    # Empty -> Previous wraps to Data Size; only selecting the committed
-    # pin opens the clean utility, with no app/persistence action.
+    # Native diagnostic and utility pins reuse the same preview/apply
+    # transaction. Empty -> Previous wraps to Status, Recent, then Data Size.
     before_utility_pin = len(session.output)
+    for steps, label in ((1, "STATUS"), (2, "RECENT")):
+        click((panel_x + 65, height - 152))  # Edit Left
+        click((panel_x + 100, height - 126))  # Unpin Preview
+        for _ in range(steps):
+            click((panel_x + 100, height - 180))
+        park()
+        verify_text_pixels(shot("pins-" + label.lower() + "-preview"), "settings-title", "PREVIEW " + label, (width - 353, 66))
+        click((panel_x + 100, height - 100))  # Apply Pin, never launch.
+        park()
+        verify_dock_pin_label(shot("pins-" + label.lower() + "-applied"), False, label)
+        click((panel_x + 65, height - 185))
+        park()
+        opened = shot("pins-" + label.lower() + "-open")
+        if label == "STATUS":
+            verify_text_pixels(opened, "status-tray-title", "DESKTOP STATUS")
+        else:
+            verify_text_pixels(opened, "settings-title", "RECENT COMMANDS", (0, -35))
+        verify_text_pixels(opened, "desktop-active-app", "FILES ACTIVE")
+        click((60, height - 24))
+        open_pins()
+        click((panel_x + 65, height - 85))  # Undo just this shortcut.
+        park()
+        verify_dock_pin_label(shot("pins-" + label.lower() + "-undo"), False, "APP SEARCH")
     click((panel_x + 65, height - 152))  # Edit Left
     click((panel_x + 100, height - 126))  # Unpin Preview
-    click((panel_x + 100, height - 180))  # Previous -> Data Size
+    for _ in range(3):
+        click((panel_x + 100, height - 180))  # Previous -> Data Size
     park()
     verify_text_pixels(shot("pins-utility-preview"), "settings-title", "PREVIEW DATA SIZE", (width - 353, 66))
     click((panel_x + 100, height - 100))  # Apply Pin
