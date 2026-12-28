@@ -10,7 +10,7 @@ try:
     from test_slint_panel_qemu import (ACK, HEAP_RECOVERY, PROBE, verify_heap_recovery,
                                        verify_rejected_surface, verify_terminal_isolation,
                                        interaction_sample, interaction_observations, exercise_input,
-                                       ACTION, FRAME_PRESENTED)
+                                       ACTION, FRAME_PRESENTED, panel_parking_point, move_pointer)
 finally:
     sys.path.pop(0)
 
@@ -165,8 +165,43 @@ class InteractionPerformanceEvidence(unittest.TestCase):
                                                  (width, height, bytes(width * height * 3)))
         self.assertEqual(len(hashes), 9)  # six actions plus all rejection/focus screenshots
         self.assertEqual(len(observations["samples"]), 6)
+        self.assertEqual(observations["pointer_parking_target"], [240, 218])
         self.assertTrue(all(sample["pid4_frame_work"][0]["pixels"] == width * height
                             for sample in observations["samples"]))
+
+
+class PointerParkingEvidence(unittest.TestCase):
+    def test_nearby_park_is_clear_of_complete_client_at_both_viewports(self):
+        for width, height in ((640, 480), (1280, 800)):
+            x, y = panel_parking_point(width, height)
+            self.assertGreaterEqual(x - 214, 24)
+            self.assertGreaterEqual(y - 183, 24)
+            self.assertLess(x + 24, width)
+            self.assertLess(y + 24, height)
+        with self.assertRaises(AssertionError):
+            panel_parking_point(320, 240)
+
+    def test_parking_uses_real_bounded_motion_path_and_fresh_ack_for_each_packet(self):
+        class Session:
+            output = bytearray()
+
+            def __init__(self):
+                self.commands = []
+
+            def hmp(self, command):
+                self.commands.append(command)
+
+        for width, height in ((640, 480), (1280, 800)):
+            near = Session()
+            far = Session()
+            with patch("test_normal_desktop_qemu.await_pointer") as acknowledge:
+                move_pointer(near, (78, 143), panel_parking_point(width, height))
+                self.assertEqual(acknowledge.call_count, 2)
+                self.assertEqual(acknowledge.call_args.args[1:4], (240, 218, 0))
+            with patch("test_normal_desktop_qemu.await_pointer") as acknowledge:
+                move_pointer(far, (78, 143), (width - 100, 240))
+                self.assertEqual(acknowledge.call_count, 5 if width == 640 else 12)
+            self.assertEqual(near.commands, ["mouse_move 100 75", "mouse_move 62 0"])
 
 
 if __name__ == "__main__":

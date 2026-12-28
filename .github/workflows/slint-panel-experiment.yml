@@ -7,6 +7,8 @@ on:
       - 'tools/test_slint_panel_qemu.py'
       - 'tests/test_slint_heap_probe.py'
       - 'tests/test_slint_build_inventory.py'
+      - 'tests/test_slint_artifact_audit.py'
+      - 'tools/audit_slint_panel_artifact.py'
       - 'tools/audit_slint_build_inventory.py'
       - 'userland/rust/src/main.rs'
       - 'userland/rust/src/ui/shell/desktop_window_switcher.rs'
@@ -19,6 +21,8 @@ on:
       - 'tools/test_slint_panel_qemu.py'
       - 'tests/test_slint_heap_probe.py'
       - 'tests/test_slint_build_inventory.py'
+      - 'tests/test_slint_artifact_audit.py'
+      - 'tools/audit_slint_panel_artifact.py'
       - 'tools/audit_slint_build_inventory.py'
       - 'userland/rust/src/main.rs'
       - 'userland/rust/src/ui/shell/desktop_window_switcher.rs'
@@ -77,6 +81,7 @@ jobs:
             -o build/slint-panel-fixture/shape-fixture-tests
           build/slint-panel-fixture/shape-fixture-tests | tee build/slint-panel-evidence/shape-fixture-tests.txt
           python3 -m unittest discover -s tests -p test_slint_build_inventory.py 2>&1 | tee build/slint-panel-evidence/build-inventory-tests.txt
+          python3 -m unittest discover -s tests -p test_slint_artifact_audit.py 2>&1 | tee build/slint-panel-evidence/artifact-audit-tests.txt
           cargo +1.96.0 tree --locked --offline --target x86_64-unknown-none \
             --manifest-path experiments/slint-panel/Cargo.toml -e features,no-build \
             > build/slint-panel-evidence/target-features.txt

@@ -796,7 +796,9 @@ fn search_mouse_and_keyboard_respect_filtered_rows_and_clear(){
  m.control(b"Qf").unwrap();m.control(b"Qi").unwrap();
  click(&mut m,100,510); // Hidden Terminal result does not close or switch.
  assert_eq!((m.front(),m.launcher_mode()),(2,2));
- m.control(&[b'K',0x10]).unwrap(); // Up skips hidden Terminal.
+ m.control(&[b'K',0x10]).unwrap(); // Native wraps to Commands; next Up skips hidden Terminal and Notes.
+ #[cfg(not(feature="slint-about"))]
+ m.control(&[b'K',0x10]).unwrap();
  assert_eq!(m.control(b"K\n"),Some(1));
  assert_eq!(m.launcher_mode(),0);
  m.control(b"Ka").unwrap();m.control(b"Ks").unwrap();

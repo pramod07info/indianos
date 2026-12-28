@@ -60,6 +60,10 @@ Host monotonic nanoseconds are recorded from monitor dispatch (Enter or
 pointer release) to verified guest action/publication receipts and to the
 verified framebuffer capture. The pointer capture includes pointer parking;
 the observations include monitor, polling, scheduler and capture overhead.
+The nearby parking target (240,218) is outside the complete 160×64 panel
+region, preserving every screenshot assertion while avoiding the old far-edge
+mouse journey. Its coordinates are retained in the receipt. Capture timings
+from different parking paths must not be interpreted as compositor speedups.
 They are **not** isolated guest input latency, pure Slint rendering time, or
 physical-hardware benchmarks. No timing cutoff replaces the original
 physical input, rejection or exact-pixel assertions, and each measurement
@@ -162,3 +166,18 @@ make Slint a production toolkit or license its distribution.
 The guest evidence records peak Slint arena usage and cold/warm Display frame
 cycle counts. Cold counts include preparation of all cards and composition,
 not input-to-screen latency or a hardware performance claim.
+
+
+### Independently verify a downloaded timed-lab artifact
+
+For the exact completed run, use the SHA-256 GitHub reports for its artifact
+ZIP and the full workflow head SHA:
+
+```sh
+python3 tools/audit_slint_panel_artifact.py artifact.zip   --revision "$EXACT_HEAD_SHA" --sha256 "$ARTIFACT_SHA256"
+```
+
+The offline tool checks the digest, both boot receipts, all 44 raw PPMs,
+exact expected region pixels, serial lifecycle markers and action frame
+metrics. It does not boot QEMU, check GitHub's actual run conclusion, or
+turn PR evidence into merged-main or hardware qualification.

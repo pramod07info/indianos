@@ -1,6 +1,6 @@
 # Home Canvas command palette
 
-Apps Search remains the ordinary app search by default (Files, Terminal and Notes in the native desktop; the opt-in Slint pilot retains its two-app list). Open **Apps → Search** and click **Commands**, or type **commands** and press Enter. The ordinary application search stays available behind the command palette. Use **App Search** to return to that previous query. Native App Search uses the same app metadata and multi-word alias matcher as Commands: try `browse`, `console`, or `journal` to find Files, Terminal, or Notes. The query bar shows the actual number of visible apps; a unique result may be opened by Enter, while zero or multiple results never activate an app without an explicit selection. Visible native results pack into consecutive rows in the same stable Files/Terminal/Notes order, so a unique Terminal or Notes match occupies the first row rather than leaving blank holes. The same row geometry drives drawing and clicking; old empty positions never activate a hidden result. The bottom hint explains whether Enter opens a unique match or explicit selection is needed. Settings and other view routes remain in Commands, not App Search.
+Apps Search remains the ordinary app search by default (Files, Terminal and Notes in the native desktop; the opt-in Slint pilot retains its two-app list). Open **Apps → Search** and click **Commands** (or focus it using Tab/Up and press Enter), or type **commands** and press Enter. The ordinary application search stays available behind the command palette. Use **App Search** to return to that previous query. Native App Search uses the same app metadata and multi-word alias matcher as Commands: try `browse`, `console`, or `journal` to find Files, Terminal, or Notes. The query bar shows the actual number of visible apps; a unique result may be opened by Enter, while zero or multiple results never activate an app without an explicit selection. Visible native results pack into consecutive rows in the same stable Files/Terminal/Notes order, so a unique Terminal or Notes match occupies the first row rather than leaving blank holes. The same row geometry drives drawing and clicking; old empty positions never activate a hidden result. The bottom hint explains whether Enter opens a unique match or explicit selection is needed. Settings and other view routes remain in Commands, not App Search.
 
 Results are actions that already exist in the running desktop, not suggestions for shell commands. **APP** results open Files, Terminal or Notes in the native desktop; **VIEW** results open Settings, Appearance, Accessibility, Display and Windows, Shortcuts, About, Window Organizer, Desktop Status, Window Guide, Screen Check, Review Saved, or Checkpoint. There is no command execution, power, filesystem mutation, or privilege action in the list.
 
@@ -51,15 +51,16 @@ page one; neither executes a result. With no rule edit the control is disabled.
 **App Search** temporarily returns to the ordinary app query without throwing
 away the command query, page or filters. The **Resume** button reopens the
 same command results; editing or clearing the ordinary app query does not
-alter them. Typing **commands** and pressing Enter is the keyboard shortcut
-to resume (and clears the ordinary app query). Backing out of App Search,
+alter them. Focus **Resume** using Tab/Up and press Enter to keep the
+ordinary app query and its insertion position intact. Typing **commands**
+and pressing Enter is still supported (and clears the ordinary app query). Backing out of App Search,
 closing the launcher, selecting an app or view, or recovering from
 input loss discards the entire temporary search session. No query or rule
 history is stored on disk. The opt-in Slint pilot retains its prior controls.
 
 ## Native direct workspace routes
 
-The native index contains twenty-three actions, including Open Notes. Search **style workshop** to
+The native index contains twenty-four actions, including Open Notes. Search **style workshop** to
 open Theme Studio, **recipe shelf** to inspect existing session recipes,
 **walkthrough** for Desktop Tour, **advanced aids** for Access Tools, **grid
 spotlight** for Display Tools, or **live map** for the live overlap
@@ -146,8 +147,17 @@ initially focused and remains inert. Use Result explicitly restores a value
 only when no unfinished entry or expression would be replaced. Review and
 Clear List preserve current input, and clearing history requires a separate
 confirmation. Failed or overflowed arithmetic never enters the list.
-Back from Calculator or closing the launcher discards all temporary calculation
-and history state.
+The calculator also has a session-only **Memory** register under **Hist → Memory**.
+Store or add/subtract the current valid signed number using checked 32-bit arithmetic.
+An overflowing memory operation leaves the previous register unchanged. Recall is
+explicit, and only enabled for a blank entry, an empty second operand, or a
+completed result; it cannot overwrite a partially typed number or an invalid
+entry. Memory Recall does not create a history item. Back restores the same
+history/entry; Clear Mem forgets only the register. CLR and Clear List keep
+memory intact. The panel accepts keyboard focus/Enter and pointer controls; direct
+numeric keys remain inert while reviewing Memory.
+Back from Calculator, closing the launcher or authenticated input loss discards
+all temporary calculation, history and memory state.
 The arithmetic is shared with the existing Terminal calc command, but
 this native view never submits a Terminal command, opens a file, writes
 storage, changes window focus, or adds a privileged input route. The
@@ -172,9 +182,12 @@ accesses files or storage.
 ## Discover the desktop tools from Apps
 
 The native Apps menu now has a keyboard- and pointer-selectable **Tools**
-button beside Session Controls. Choose Calculator or Converter from one
-catalog with a plain-language description of each. The catalog opens the
-same existing views (not duplicate apps); Back from either clears that
+button beside Session Controls. The catalog has three equally sized,
+full-width buttons in the same visual and keyboard order: Calculator,
+Converter, Data Size, then Back. Each tool has a plain-language description
+and the reset policy appears above the choices. Descriptive labels do not
+act as hidden hit targets. The catalog opens the same existing views (not
+duplicate apps); Back from any tool clears that
 tool's temporary input/history and restores the corresponding catalog
 selection. Back from the catalog restores the Tools button in Apps. Direct
 Command Palette launches still return to Settings. Opening or navigating
@@ -200,7 +213,43 @@ Hex accepts B–F in either case and uppercase A (Shift+A); lowercase A
 always closes the desktop modal. Typed and on-screen keys have the same
 bounds, enabled state and overflow recovery. A utility accepts these
 keys only while its own modal has authenticated input focus. Input
-integrity loss discards its session-local calculator/history/converter
-state while keeping the utility modal, rather than sending queued digits
+integrity loss discards its session-local calculator/history/converter/
+data-size state while keeping the utility modal, rather than sending queued digits
 or operators to Files, Terminal, or power shortcuts. The opt-in Slint
-About pilot contains neither native utility.
+About pilot contains none of these native utilities.
+
+
+### Native Data Size utility
+
+Search **capacity**, **byte**, or **data size** in Commands (Review shows BYTE CONVERSION ONLY),
+or in Apps → Tools choose **Data Size** to enter an unsigned byte count up to
+18,446,744,073,709,551,615 (u64 maximum). Choose KiB, MiB, GiB or TiB;
+the whole count and exact remaining bytes are shown, not a rounded size.
+For example, 1,099,511,627,899 bytes is 1 TiB plus 123 bytes, or
+1024 GiB plus 123 bytes. Enter digits directly or select the keypad with
+Tab/Enter or pointer. Delete removes one decimal digit, and Clear resets the
+input; an overflowing digit suppresses the derived result until Delete
+acknowledges the rejected digit or Clear resets. Changing units never
+reinterprets input. Back restores Data Size focus in Tools, and exiting or
+losing authenticated input discards the value. This is a separate native
+session-only arithmetic utility, not a drive-space probe or a file read.
+
+The QEMU utility acceptance journey uses a cursor parking point immediately
+outside the narrow native panel to keep its exact text oracles clear.
+The host harness regression drives the same click, key, screenshot and
+pixel-oracle sequence with synthetic acknowledgments at both resolutions.
+Compared with center-only round trips (excluding the former extra hub
+parking trip), it requires 382 rather than 812 motion packets at
+1280×800, and 378 rather than 358 at 640×480. All 273 action transitions,
+130 pixel checks and screenshot identities are unchanged. The real
+guest still must acknowledge each physical motion/button transition after
+frame publication; these host counts do not establish QEMU wall-clock
+speed, guest latency or real-hardware performance.
+
+The three tools also have distinct native 12×12 monochrome cues: calculator
+keypad, opposing conversion arrows, and graduated data-size bars. The same
+typed icon identity is used for each Tools card and matching command result
+or Recent entry. These are supplemental labels, not new hit targets or storage
+capabilities. Large-label mode still reserves the entire text lane. Six
+additional exact foreground-and-padding checks use the existing QEMU route
+and catalog captures; no physical input sequence or screenshot was added.

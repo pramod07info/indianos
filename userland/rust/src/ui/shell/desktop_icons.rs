@@ -49,9 +49,10 @@ pub(super) fn settings(page: SettingsPage) -> Icon {
         SettingsPage::AboutScope => Icon::Shield,
         SettingsPage::AboutSupport => Icon::Guide,
         SettingsPage::Guide(p) => guide(p),
-        SettingsPage::Calculator | SettingsPage::Utilities => Icon::Tools,
-        SettingsPage::CalculatorHistory(_) => Icon::Guide,
-        SettingsPage::Converter => Icon::Tools,
+        SettingsPage::Utilities => Icon::Tools,
+        SettingsPage::Calculator | SettingsPage::CalculatorHistory(_) => Icon::Calculator,
+        SettingsPage::Converter => Icon::Converter,
+        SettingsPage::Capacity => Icon::DataSize,
     }
 }
 
@@ -146,7 +147,9 @@ fn command(target: CommandTarget) -> Icon {
         CommandTarget::AccessTools => Icon::Access,
         CommandTarget::DisplayTools => Icon::Display,
         CommandTarget::WindowOverlap => Icon::Windows,
-        CommandTarget::Calculator | CommandTarget::Converter => Icon::Tools,
+        CommandTarget::Calculator => Icon::Calculator,
+        CommandTarget::Converter => Icon::Converter,
+        CommandTarget::Capacity => Icon::DataSize,
     }
 }
 
@@ -178,7 +181,7 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
         A::Focus(1) => Icon::Files,
         A::Focus(_) => Icon::Terminal,
         A::Notes => Icon::Guide,
-        A::UtilityHub | A::Calculator(_) | A::CalculatorHistory(_) | A::Converter(_) => return None, // The narrow keypad reserves its complete label lane.
+        A::UtilityHub | A::Calculator(_) | A::CalculatorHistory(_) | A::Converter(_) | A::Capacity(_) => return None, // The narrow keypad reserves its complete label lane.
         A::Appearance => Icon::Appearance,
         A::Theme(_) => return None, // Preserve the three existing swatches.
         A::Back | A::SearchBack | A::SettingsBack => Icon::Back,
@@ -216,7 +219,7 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
             H::IndexBack => Icon::Back,
         },
         A::CommandSlot(_) | A::RecentSlot(_) => command(indexed?),
-        A::RecentOpen => Icon::Search,
+        A::RecentOpen | A::SearchViews | A::SearchCommands => Icon::Search,
         A::RecentBack => Icon::Back,
         A::RecentClear => Icon::Erase,
         A::CommandReviewToggle => Icon::Search,

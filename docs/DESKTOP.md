@@ -58,3 +58,16 @@ multiplexing, text shaping, accessibility and app integration.
 
 See [R029 acceptance](R029_GRAPHICAL_DESKTOP.md) and reproduce using
 `make test-r029-desktop-qemu`.
+
+### Native app-only search and wider view discovery
+
+The native Apps Search still counts and selects only Files, Terminal and
+Notes. If a nonempty query matches no app but does match a real indexed view,
+the **Find in Commands** row offers an explicit wider search using the same
+query and insertion position. Keyboard focus or a pointer click activates the
+row; unfocused Enter does not open a view. The existing command palette starts
+in review mode, so selecting a match still requires a separate Open action.
+Back preserves the original app query and parks the wider command search for
+Resume. A parked search is never overwritten by another suggestion. Closing
+the launcher discards this session-only state. The optional Slint pilot is
+unchanged.

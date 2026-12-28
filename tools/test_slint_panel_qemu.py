@@ -126,11 +126,21 @@ def interaction_observations(samples: list[dict], hashes: dict[str, str]) -> dic
             "samples": samples}
 
 
+def panel_parking_point(width: int, height: int) -> tuple[int, int]:
+    """Park outside the full 160x64 oracle, near the client not the far edge."""
+    # Client [54,214) x [119,183). A 26px horizontal and 35px vertical
+    # margin clears the default lab cursor and all fixed panel probes.
+    point = (240, 218)
+    if not (width >= 640 and height >= 480):
+        raise AssertionError("Slint pointer parking requires the supported viewport")
+    return point
+
+
 def exercise_input(session, folder: Path, frame: tuple[int, int, bytes]) -> tuple[dict[str, str], dict]:
     width, height, _ = frame
     position = (width // 2, height // 2)
     hit = (78, 143)  # Existing Files client origin + (24,24) in the action tile.
-    park = (width - 100, 240)
+    park = panel_parking_point(width, height)
     outside = (154, 151)  # Different Slint rectangle, not the action.
     hashes: dict[str, str] = {}
 
@@ -201,7 +211,9 @@ def exercise_input(session, folder: Path, frame: tuple[int, int, bytes]) -> tupl
     capture("focus-loss", False)
     if ACTION.encode() in session.output[before:]:
         raise AssertionError("focus loss released an armed Slint gesture")
-    return hashes, interaction_observations(samples, hashes)
+    observations = interaction_observations(samples, hashes)
+    observations["pointer_parking_target"] = list(park)
+    return hashes, observations
 
 
 def verify_terminal_isolation(before: tuple[int, int, bytes], after: tuple[int, int, bytes],
@@ -215,7 +227,7 @@ def verify_terminal_isolation(before: tuple[int, int, bytes], after: tuple[int, 
 def exercise_busy_terminal_isolation(session, folder: Path, frame: tuple[int, int, bytes]) -> dict[str, str]:
     """Keep a real unsent PID3 draft live during two physical Slint actions."""
     width, height = frame[:2]
-    park = (width - 100, 240)  # exercise_input leaves the pointer here.
+    park = panel_parking_point(width, height)  # exercise_input leaves the pointer here.
     files_dock, terminal_dock = (167, height - 25), (315, height - 25)
     hit = (78, 143)
     hashes: dict[str, str] = {}
