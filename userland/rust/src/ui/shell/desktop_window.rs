@@ -804,14 +804,46 @@ impl Manager{
   #[cfg(not(feature="slint-about"))]
   {
    self.dock_pins.cancel_draft();
-   self.calculator=desktop_calculator::Calculator::new();
-   self.converter=desktop_converter::Converter::new();
-   if matches!(self.settings,Some(SettingsPage::CalculatorHistory(_)))||self.converter_from_history.take().is_some(){self.settings=Some(SettingsPage::Calculator);self.launcher_focus=None;}
-   self.converter_from_history=None;
+   self.reset_utility_input();
    if matches!(self.organizer.page,Some(OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap)){
     self.organizer.placement_preview=None;self.organizer.message=b"";
    }
   }
+ }
+
+ #[cfg(not(feature="slint-about"))]
+ fn reset_utility_input(&mut self){
+  self.calculator=desktop_calculator::Calculator::new();
+  self.converter=desktop_converter::Converter::new();
+  if matches!(self.settings,Some(SettingsPage::CalculatorHistory(_)))||self.converter_from_history.take().is_some(){
+   self.settings=Some(SettingsPage::Calculator);
+  }
+  self.converter_from_history=None;
+  // Only clear focus if a utility actually owns the input.
+  if matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::Converter)){self.launcher_focus=None;}
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn utility_active(&self)->bool{
+  self.frame.launcher&&matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter))&&
+   self.dock_quick.is_none()&&self.switcher.is_none()&&!self.status_tray.is_open()&&
+   self.organizer.page.is_none()&&self.session.is_none()&&self.app_search.is_none()&&
+   self.appearance_entry_theme.is_none()&&self.studio.is_none()
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn utility_key(&mut self,key:u8){
+  if !self.utility_active(){return;}
+  if key==0{self.reset_utility_input();return;}
+  if !desktop_launch::utility_input(key){return;}
+  // Reuse the visible keypad actions, including their enabled predicates
+  // and focus behavior. A history review is never a typing target.
+  let choice=match self.settings{
+   Some(SettingsPage::Calculator)=>desktop_calculator::Key::physical(key).and_then(|target|
+    self.launcher_choices().iter().position(|&(_,action,_,_)|matches!(action,LauncherAction::Calculator(k) if k==target))),
+   Some(SettingsPage::Converter)=>desktop_converter::Key::physical(key).and_then(|target|
+    self.launcher_choices().iter().position(|&(_,action,_,_)|matches!(action,LauncherAction::Converter(k) if k==target))),
+   _=>None,
+  };
+  if let Some(choice)=choice{self.activate_launcher_choice(choice);}
  }
  pub fn wire(&self)->[u8;64]{self.frame.wire()}
  pub fn front(&self)->u8{self.frame.front}
@@ -842,6 +874,8 @@ impl Manager{
   if self.open_notes{return desktop_launch::OPEN_NOTES;}
   #[cfg(not(feature="slint-about"))]
   if self.files_notes_press{return desktop_launch::FILES_NOTES_PRESS;}
+  #[cfg(not(feature="slint-about"))]
+  if self.utility_active(){return desktop_launch::UTILITY_INPUT;}
   self.launcher_mode()
  }
  pub fn client_origin(&self, slot: usize) -> Option<(u16, u16)> {
@@ -1770,6 +1804,13 @@ impl Manager{
     }
     // A replacement compositor intentionally drops the ephemeral search.
     // A replay of its last query is a harmless no-op, not an app key.
+   },
+   [b'U',key]=>{
+    // Replayed input after compositor replacement is inert outside a utility.
+    #[cfg(not(feature="slint-about"))]
+    next.utility_key(*key);
+    #[cfg(feature="slint-about")]
+    let _=key;
    },
    [b'V',key]=>{
     // Replay of Session input into a replacement compositor is a harmless no-op.

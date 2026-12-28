@@ -10,6 +10,17 @@ impl Mode{
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear}
+impl Key{
+ pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
+  b'0'..=b'9'=>Self::Digit(byte-b'0'),
+  b'A'..=b'F'=>Self::Digit(byte-b'A'+10),
+  b'b'..=b'f'=>Self::Digit(byte-b'a'+10),
+  b'n'=>Self::Mode(Mode::Decimal),b'h'=>Self::Mode(Mode::Hex),
+  b't'=>Self::Mode(Mode::Time),b'x'=>Self::Clear,8|127=>Self::Delete,
+  _=>return None,
+ })}
+}
+
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) struct Converter{mode:Mode,value:u32,entered:bool,invalid:bool}
 impl Converter{
@@ -35,7 +46,7 @@ impl Converter{
   }
  }
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool){
-  row.text(154,h-281,b"TAB",ink);
+  row.text(154,h-281,b"KEY",ink);
   row.text(42,h-254,match self.mode{Mode::Decimal=>b"DEC INPUT",Mode::Hex=>b"HEX INPUT",Mode::Time=>b"SECONDS"},ink);
   if self.mode==Mode::Hex{
    let (hex,n)=numeric::hexadecimal(self.value);row.text(174,h-254,&hex[..n],ink);
@@ -137,6 +148,30 @@ mod routing_tests{
    assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),1);assert!(!m.open_notes);
    click(&mut m,310,h-62);assert!(m.settings==Some(SettingsPage::Home));assert_eq!(m.converter,Converter::new());
    m.control(b"Ka").unwrap();route(&mut m);click(&mut m,70,h-124);m.quarantine_pointer();assert_eq!(m.converter,Converter::new());
+  }
+ }
+ #[test]fn direct_hex_and_numeric_keys_keep_modes_and_recovery_scoped(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);let original=m.frame.windows;
+   route(&mut m);assert_eq!(m.acknowledgement_mode(),super::super::desktop_launch::UTILITY_INPUT);
+   m.control(b"UF").unwrap();assert_eq!(m.converter,Converter::new());
+   for &key in b"255hAf"{m.control(&[b'U',key]).unwrap();}
+   assert_eq!((m.converter.mode,m.converter.value),(Mode::Hex,65455));
+   m.control(b"Ux").unwrap();
+   for &key in b"Af"{m.control(&[b'U',key]).unwrap();}
+   assert_eq!(m.converter.value,175);
+   m.control(b"Ua").unwrap();assert_eq!(m.converter.value,175); // Only uppercase A is input.
+   m.control(b"Un").unwrap();assert_eq!((m.converter.mode,m.converter.value),(Mode::Decimal,175));
+   m.control(b"Ut").unwrap();assert_eq!((m.converter.mode,m.converter.value),(Mode::Time,175));
+   m.control(&[b'U',8]).unwrap();assert_eq!(m.converter.value,17);
+   for &key in b"xhFFFFFFFFF"{m.control(&[b'U',key]).unwrap();}
+   assert!(m.converter.invalid);assert_eq!(m.converter.value,u32::MAX);
+   m.control(b"Un").unwrap();assert_eq!(m.converter.mode,Mode::Hex);
+   m.control(&[b'U',8]).unwrap();assert!(!m.converter.invalid);assert_eq!(m.converter.value,u32::MAX);
+   m.control(b"U\0").unwrap();assert_eq!(m.converter,Converter::new());
+   assert_eq!(m.frame.windows,original);assert_eq!(m.front(),1);
+   m.control(b"Ka").unwrap();m.control(b"UF").unwrap();
+   assert_eq!(m.acknowledgement_mode(),0);assert_eq!(m.frame.windows,original);
   }
  }
  #[test]fn converter_exact_pixels_at_both_sizes_and_masks(){

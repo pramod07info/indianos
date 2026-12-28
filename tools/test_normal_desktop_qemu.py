@@ -3582,11 +3582,23 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     for key in "calc":
         acknowledged_key(session, key, query_ack)
     verify_text_pixels(shot("calculator-route"), "search-files", "CALCULATOR", (0, -85))
+    def utility_keys(*keys: str) -> None:
+        # Direct physical key presses through the authenticated PID1 modal;
+        # no UART typing or injection into the calculator model.
+        allowed = {"shift-equal", "shift-a", "shift-8", "shift-5", "minus", "slash",
+                   "equal", "backspace", "s", "x", "n", "h", "t", "f", *"0123456789"}
+        for key in keys:
+            if key not in allowed:
+                raise AssertionError("unapproved physical utility key")
+            boundary = len(session.output)
+            session.hmp(f"sendkey {key} 80")
+            session.until("desktop Utility key acknowledged", 20, since=boundary)
+            verify_frame_publication(bytes(session.output), boundary)
     before_calc = len(session.output)
     acknowledged_key(session, "ret", selected)
     opened_calc = shot("calculator-open")
     verify_text_pixels(opened_calc, "calculator-title", "CALCULATOR")
-    verify_text_pixels(opened_calc, "calculator-hint", "TAB ENTER")
+    verify_text_pixels(opened_calc, "calculator-hint", "TYPE TAB")
     verify_text_pixels(opened_calc, "calculator-history-entry", "HIST")
     verify_text_pixels(opened_calc, "calculator-first", "NONE")
     verify_text_pixels(opened_calc, "calculator-value", "0")
@@ -3641,6 +3653,8 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     click(center, (100, height - 237))
     busy = shot("calculator-history-busy")
     verify_text_pixels(busy, "calculator-history-status", "CLEAR CURRENT FIRST")
+    utility_keys("9", "x", "equal")  # A history review is not a typing target.
+    verify_text_pixels(shot("calculator-history-keyboard-inert"), "calculator-history-result", "16")
     click(center, (260, height - 90))  # Disabled Use Result cannot replace 7.
     verify_text_pixels(shot("calculator-history-busy-kept"), "calculator-history-status", "CLEAR CURRENT FIRST")
     verify_text_pixels(shot("calculator-history-busy-kept"), "calculator-history-copy-policy", "COPY ONLY")
@@ -3655,6 +3669,10 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     changed = shot("calculator-history-copy-edited")
     verify_text_pixels(changed, "converter-input", "167")
     verify_text_pixels(changed, "converter-output", "A7")
+    utility_keys("9")
+    typed_copy = shot("calculator-history-copy-keyboard")
+    verify_text_pixels(typed_copy, "converter-input", "1679")
+    verify_text_pixels(typed_copy, "converter-output", "68F")
     click(center, (310, height - 62))  # Return to exact record, converter copy discarded.
     returned_copy = shot("calculator-history-copy-returned")
     verify_text_pixels(returned_copy, "settings-title", "CALC HISTORY ITEM")
@@ -3676,6 +3694,16 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     click(center, (100, height - 90))
     verify_text_pixels(shot("calculator-history-current-kept"), "calculator-value", "7")
     click(center, (70, height - 62))  # Clear the now-restored current value.
+    utility_keys("1", "2", "shift-equal", "3", "equal")
+    typed = shot("calculator-typed-result")
+    verify_text_pixels(typed, "calculator-value", "15")
+    verify_text_pixels(typed, "calculator-status", "RESULT")
+    utility_keys("x", "s", "9", "slash", "2", "equal")
+    verify_text_pixels(shot("calculator-signed-keyboard"), "calculator-value", "-4")
+    utility_keys("x", "7", "shift-8", "6", "equal")
+    verify_text_pixels(shot("calculator-multiply-keyboard"), "calculator-value", "42")
+    utility_keys("shift-5", "5", "equal")
+    verify_text_pixels(shot("calculator-remainder-keyboard"), "calculator-value", "2")
     click(center, (310, height - 62))  # Back to Settings.
     verify_text_pixels(shot("calculator-back"), "settings-title", "SETTINGS")
     click(center, (60, height - 24))
@@ -3733,6 +3761,18 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     click(center, (230, height - 274))  # DEL explicitly discards the rejected digit.
     recovered = shot("converter-recovered")
     verify_text_pixels(recovered, "converter-output", "4294967295")
+    utility_keys("x", "h", "shift-a", "f")
+    typed_hex = shot("converter-typed-hex")
+    verify_text_pixels(typed_hex, "converter-input", "AF")
+    verify_text_pixels(typed_hex, "converter-output", "175")
+    utility_keys("n")
+    verify_text_pixels(shot("converter-typed-decimal"), "converter-input", "175")
+    utility_keys("t")
+    verify_text_pixels(shot("converter-typed-time"), "converter-output", "0H 2M 55S")
+    utility_keys("backspace")
+    verify_text_pixels(shot("converter-typed-delete"), "converter-input", "17")
+    utility_keys("x")
+    verify_text_pixels(shot("converter-typed-clear"), "converter-input", "0")
     click(center, (310, height - 62))
     verify_text_pixels(shot("converter-back"), "settings-title", "SETTINGS")
     click(center, (60, height - 24))
@@ -3786,6 +3826,31 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     acknowledged_key(session, "a", "desktop Settings closed")
     if any(marker.encode() in session.output[before_hub:] for marker in (ACK, NAMED_COMMIT, COMMITTED, READBACK, SHUTDOWN)):
         raise AssertionError("Desktop auxiliary tools leaked input or issued an app/storage action")
+
+    # Real guest only: open a utility over a busy Terminal using the dock.
+    # Its direct physical shortcuts must not reach the suspended editor.
+    acknowledged_key(session, "2", "R031.1 user switched to Terminal app")
+    acknowledged_key(session, "ret")
+    type_named_command(session, "cat a")
+    draft_before = shot("utility-busy-terminal-before")
+    verify_text_pixels(draft_before, "terminal", "CAT A", (24, 0))
+    since = len(session.output)
+    click(center, (60, height - 25))
+    click(center, (305, height - 57))
+    click(center, (90, height - 200))
+    utility_keys("1", "2", "shift-equal", "3", "equal")
+    verify_text_pixels(shot("utility-busy-terminal-calculator"), "calculator-value", "15")
+    acknowledged_key(session, "a", "desktop Settings closed")
+    draft_after = shot("utility-busy-terminal-restored")
+    verify_text_pixels(draft_after, "terminal", "CAT A", (24, 0))
+    x,y,span = text_field_bounds(draft_after, "terminal")
+    if frame_region(draft_before,(x,y,x+span,y+14)) != frame_region(draft_after,(x,y,x+span,y+14)):
+        raise AssertionError("Direct utility typing changed the unrelated live Terminal draft")
+    if any(marker.encode() in session.output[since:] for marker in (ACK, NAMED_COMMIT, COMMITTED, READBACK, SHUTDOWN)):
+        raise AssertionError("Direct utility typing escaped to Terminal, storage or power")
+    acknowledged_key(session, "tab")  # Discard the original draft, never submit it.
+    acknowledged_key(session, "1", "R031.1 user switched to Files app")
+
 
 
 

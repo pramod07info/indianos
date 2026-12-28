@@ -117,8 +117,10 @@ Typing a different query recomputes the suggestion immediately.
 ## Native integer calculator
 
 Search **calculator**, **math**, or **arithmetic** in Commands and open the
-Calculator view. The keypad accepts pointer selection, or Tab/Up/Down and
-Enter. Enter a signed 32-bit integer, select ADD/SUB/MUL/DIV/REM, enter
+Calculator view. The keypad accepts pointer selection, Tab/Up/Down and Enter, or direct
+physical typing: digits, +, -, *, /, %, =, S (sign), Backspace (delete), and
+X (clear). Enter still selects the focused visible key. The calculator
+history view never accepts typing as a calculation. Enter a signed 32-bit integer, select ADD/SUB/MUL/DIV/REM, enter
 a second number, then explicitly select EQ. SIGN, DEL and CLR adjust the
 current value or clear the calculation. Division is integer division;
 overflows or division by zero are reported without changing the operands.
@@ -180,3 +182,15 @@ copy as needed; Back discards the copy and returns to the exact history
 record and its Convert control. The source calculation, current draft and
 history remain unchanged. Closing the desktop panel or losing input discards
 the temporary utility state; it never leaves a stale handoff to replay.
+
+
+When the native Converter is open, type digits directly, H for Hex, N for
+Decimal, T for seconds, Backspace to remove a digit, and X to clear.
+Hex accepts B–F in either case and uppercase A (Shift+A); lowercase A
+always closes the desktop modal. Typed and on-screen keys have the same
+bounds, enabled state and overflow recovery. A utility accepts these
+keys only while its own modal has authenticated input focus. Input
+integrity loss discards its session-local calculator/history/converter
+state while keeping the utility modal, rather than sending queued digits
+or operators to Files, Terminal, or power shortcuts. The opt-in Slint
+About pilot contains neither native utility.

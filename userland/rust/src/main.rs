@@ -1675,7 +1675,7 @@ fn desktop_control(request:&[u8])->(u32,u8){
             if message[9]!=2||!desktop_launch::notes_input(request){exit(246);}
         }else if result==desktop_launch::FILES_NOTES_PRESS{
             if message[9]!=1||!desktop_launch::files_notes_press(request){exit(246);}
-        }else if result>14||result>=12&&request!=b"Vp"{exit(246);}
+        }else if result!=desktop_launch::UTILITY_INPUT&&(result>14||result>=12&&request!=b"Vp"){exit(246);}
         let acknowledged=u64::from_le_bytes(message[1..9].try_into().unwrap());
         if acknowledged==sequence{
             #[cfg(feature="test-slint-panel-input")]
@@ -2258,6 +2258,12 @@ fn r031_shell()->!{
                 (front,launcher_mode)=desktop_control(&[b'Q',0]);
                 launcher=launcher_mode!=0;
             }
+            if launcher_mode==desktop_launch::UTILITY_INPUT{
+                (front,launcher_mode)=desktop_control(&[b'U',0]);
+                launcher=launcher_mode!=0;
+                write(b"desktop Utility canceled input");
+            }
+
             if (5..=11).contains(&launcher_mode){
                 (front,launcher_mode)=desktop_control(b"Ka");
                 launcher=launcher_mode!=0;
@@ -2364,6 +2370,21 @@ fn r031_shell()->!{
             (front,launcher_mode)=desktop_control(b"Kg");
             launcher=launcher_mode!=0;
             write(b"desktop Settings opened");
+            continue;
+        }
+        #[cfg(feature="desktop-init")]
+        if launcher_mode==desktop_launch::UTILITY_INPUT{
+            // The utility owns physical printable input. History reviews
+            // ignore it; no number/operator may become a focus or app key.
+            if byte[0]==b'a'{
+                (front,launcher_mode)=desktop_control(b"Ka");
+                launcher=launcher_mode!=0;
+                write(b"desktop Settings closed");
+            }else if desktop_launch::utility_input(byte[0]){
+                (front,launcher_mode)=desktop_control(&[b'U',byte[0]]);
+                launcher=launcher_mode!=0;
+                write(b"desktop Utility key acknowledged");
+            }
             continue;
         }
         #[cfg(feature="desktop-init")]

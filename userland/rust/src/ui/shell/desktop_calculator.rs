@@ -6,6 +6,17 @@ use super::{LauncherAction,LauncherChoice,SceneRow,SettingsPage};
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum Key{Digit(u8),Op(Operator),Sign,Delete,Clear,Equal}
+impl Key{
+ pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
+  b'0'..=b'9'=>Self::Digit(byte-b'0'),
+  b'+'=>Self::Op(Operator::Add),b'-'=>Self::Op(Operator::Sub),
+  b'*'=>Self::Op(Operator::Mul),b'/'=>Self::Op(Operator::Div),
+  b'%'=>Self::Op(Operator::Rem),b'='=>Self::Equal,
+  b's'=>Self::Sign,b'x'=>Self::Clear,8|127=>Self::Delete,
+  _=>return None,
+ })}
+}
+
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum HistoryPage{List,Detail(u8),ConfirmClear}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
@@ -130,7 +141,7 @@ impl Calculator{
   }
  }
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
-  row.text(162,h-281,b"TAB ENTER",ink);
+  row.text(162,h-281,b"TYPE TAB",ink);
   row.text(42,h-254,b"FIRST",ink);
   if let Some((a,op))=self.first{
    let (number,n)=decimal(a);row.text(114,h-254,&number[..n],ink);
@@ -295,6 +306,41 @@ mod routing_tests{
    m.control(b"Ka").unwrap();assert_eq!(m.frame.windows,original);
   }
  }
+ #[test]fn direct_physical_number_keys_share_keypad_and_are_scoped_to_utility(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);let original=m.frame.windows;
+   m.control(b"U9").unwrap();assert_eq!(m.calculator,Calculator::new());
+   route(&mut m);assert_eq!(m.acknowledgement_mode(),super::super::desktop_launch::UTILITY_INPUT);
+   for &key in b"128/0="{m.control(&[b'U',key]).unwrap();}
+   assert_eq!(m.calculator.status,b"DIVIDE BY ZERO");
+   m.control(&[b'U',8]).unwrap();m.control(b"U8").unwrap();m.control(b"U=").unwrap();
+   assert_eq!(m.calculator.entry,16);assert_eq!(m.calculator.status,b"RESULT");
+   assert_eq!(m.launcher_focus,Some(18));assert!(m.calculator.has_record(0));
+   click(&mut m,310,h-274);
+   let pending=m.calculator;let focused=m.launcher_focus;
+   assert_eq!(m.acknowledgement_mode(),super::super::desktop_launch::UTILITY_INPUT);
+   for key in [b'9',b'x',b'=',b'q',b'R',b'a']{m.control(&[b'U',key]).unwrap();}
+   assert_eq!(m.calculator,pending);assert_eq!(m.launcher_focus,focused);
+   click(&mut m,90,h-90);
+   for &key in b"x12+3="{m.control(&[b'U',key]).unwrap();}
+   assert_eq!(m.calculator.entry,15);assert_eq!(m.calculator.status,b"RESULT");
+   for &key in b"xs9/2="{m.control(&[b'U',key]).unwrap();}
+   assert_eq!(m.calculator.entry,-4);
+   for &key in b"x7*6="{m.control(&[b'U',key]).unwrap();}
+   assert_eq!(m.calculator.entry,42);
+   m.control(b"U%").unwrap();m.control(b"U5").unwrap();m.control(b"U=").unwrap();
+   assert_eq!(m.calculator.entry,2);
+   m.control(b"U\0").unwrap();assert_eq!(m.calculator,Calculator::new());assert_eq!(m.launcher_focus,None);
+   assert_eq!(m.front(),1);assert_eq!(m.frame.windows,original);
+   assert_eq!(m.acknowledgement_mode(),super::super::desktop_launch::UTILITY_INPUT);
+   m.control(b"Ka").unwrap();m.control(b"U1").unwrap();
+   assert_eq!(m.front(),1);assert_eq!(m.frame.windows,original);assert_eq!(m.acknowledgement_mode(),0);
+   m.control(b"Ka").unwrap();m.control(b"Kg").unwrap();assert_eq!(m.acknowledgement_mode(),4);
+   let before=m.wire();m.control(b"U1").unwrap();m.control(b"Uq").unwrap();m.control(b"U\0").unwrap();
+   assert_eq!(m.wire(),before);assert_eq!(m.acknowledgement_mode(),4);
+
+  }
+ }
  #[test]fn history_review_and_confirmation_preserve_current_work_and_existing_focus(){
   for (w,h) in [(640,480),(1280,800)]{
    let mut m=fixture(w,h);let original=m.frame.windows;route(&mut m);
@@ -353,6 +399,8 @@ mod routing_tests{
    assert!(m.settings==Some(SettingsPage::Converter));assert_eq!(m.converter_from_history,Some(0));
    assert_eq!(m.converter,Converter::seeded(16));assert_eq!(m.calculator,pending);
    click(&mut m,70,h-186);assert_eq!(m.converter,Converter::seeded(167));
+   assert_eq!(m.calculator,pending);
+   m.control(b"U9").unwrap();assert_eq!(m.converter,Converter::seeded(1679));
    assert_eq!(m.calculator,pending);
    click(&mut m,310,h-62);
    assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::Detail(0))));
