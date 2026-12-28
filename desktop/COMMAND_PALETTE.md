@@ -314,3 +314,16 @@ overview cannot edit the current number, direction or unit. Back returns
 to the original input and restores focus to All; closing or input loss
 discards the temporary utility state as before. The compact main footer
 uses REM B for remainder bytes and retains K/M/G/T unit shortcuts.
+
+In reverse (unit count to bytes), the overview offers **Use Bytes** only
+after a count was explicitly entered and the resulting exact byte count
+fits u64, and only when the parked forward byte input is empty and valid.
+A typed zero is an occupied input, not an empty field. The disabled
+**Byte Input Busy** label explains why an existing forward value is
+protected; **Enter Count First** explains an unentered count. Back remains
+the initial focus and cancels the preview. Explicitly clear the old
+forward input before returning to reverse Overview if you want to
+transfer. Use Bytes fills the forward register with the exact result,
+retains that register's selected unit, and preserves the reverse count
+and unit for Swap. No result is copied implicitly or to another app,
+the clipboard, or disk.

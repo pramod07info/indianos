@@ -278,7 +278,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                                 "unit": (42, 236, 60), "whole": (102, 236, 240),
                                 "remainder": (102, 218, 240), "mode": (162, 281, 108),
                                 "status": (42, 218, 300), "copy": (282, 281, 48),
-                                "shortcuts": (36, 62, 84), "all-title": (222, 281, 108)}[suffix]
+                                "shortcuts": (36, 62, 84), "all-title": (222, 281, 108), "transfer": (42, 71, 204)}[suffix]
         y = height - offset
     elif field.startswith("calculator-memory-"):
         suffix = field.removeprefix("calculator-memory-")
@@ -4335,6 +4335,11 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     for index, (whole, rem) in enumerate(((2097152, 0), (2048, 0), (2, 0), (0, 2147483648))):
         verify_text_pixels(all_reverse, f"capacity-all-whole-{index}", str(whole))
         verify_text_pixels(all_reverse, f"capacity-all-rem-{index}", str(rem))
+    verify_text_pixels(all_reverse, "capacity-transfer", "BYTE INPUT BUSY")
+    click(utility_park, (100, height - 62))
+    blocked = shot("capacity-transfer-blocked")
+    verify_text_pixels(blocked, "capacity-transfer", "BYTE INPUT BUSY")
+    verify_text_pixels(blocked, "capacity-bytes", "2147483648")
     click(utility_park, (310, height - 62))
     verify_text_pixels(shot("capacity-all-reverse-return"), "capacity-bytes", "2")
     utility_keys(session, "s")
@@ -4343,6 +4348,22 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(restored, "capacity-unit", "TIB")
     verify_text_pixels(restored, "capacity-whole", "1")
     verify_text_pixels(restored, "capacity-remainder", "123")
+    # Clearing the forward register explicitly enables exact transfer.
+    utility_keys(session, "x", "s")
+    click(utility_park, (155, height - 62))
+    transfer = shot("capacity-transfer-ready")
+    verify_text_pixels(transfer, "capacity-transfer", "USE BYTES")
+    verify_text_pixels(transfer, "capacity-bytes", "2147483648")
+    click(utility_park, (100, height - 62))
+    transferred = shot("capacity-transferred")
+    verify_text_pixels(transferred, "capacity-bytes", "2147483648")
+    verify_text_pixels(transferred, "capacity-unit", "TIB")
+    verify_text_pixels(transferred, "capacity-whole", "0")
+    verify_text_pixels(transferred, "capacity-remainder", "2147483648")
+    utility_keys(session, "s")
+    reverse_kept = shot("capacity-transferred-reverse-kept")
+    verify_text_pixels(reverse_kept, "capacity-bytes", "2")
+    verify_text_pixels(reverse_kept, "capacity-whole", "2147483648")
     click(utility_park, (310, height - 62))
     acknowledged_key(session, "ret", selected)
     verify_text_pixels(shot("utility-data-size-reset"), "capacity-bytes", "0")

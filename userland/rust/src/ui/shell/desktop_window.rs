@@ -1677,7 +1677,7 @@ impl Manager{
     self.capacity.apply(key);
     self.launcher_focus=Some(match key{
      desktop_capacity::Key::Overview=>0,
-     desktop_capacity::Key::BackOverview=>desktop_capacity::OVERVIEW_ENTRY,
+     desktop_capacity::Key::BackOverview|desktop_capacity::Key::UseBytes=>desktop_capacity::OVERVIEW_ENTRY,
      _=>choice,
     });
    },
