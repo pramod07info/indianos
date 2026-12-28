@@ -1345,6 +1345,8 @@ impl Manager{
    (_,LauncherAction::RecentSlot(slot))=>self.recent_commands.get(slot).is_some_and(Option::is_some),
    #[cfg(not(feature="slint-about"))]
    (_,LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Select(slot)))=>self.calculator.has_record(slot),
+   #[cfg(not(feature="slint-about"))]
+   (_,LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::UndoRemove))=>self.calculator.can_undo_remove(),
    (_,OrganizerAction(Organize::Return)) if self.organizer.page==Some(OrganizerPage::Home)=>self.organizer.from_settings,
    _=>true,
   }
@@ -1635,7 +1637,7 @@ impl Manager{
    LauncherAction::Capacity(key)=>{self.capacity.apply(key);self.launcher_focus=Some(choice);},
    #[cfg(not(feature="slint-about"))]
    LauncherAction::CalculatorHistory(action)=>{
-    use desktop_calculator::{HistoryAction as A,HistoryPage as P,HISTORY_ENTRY,MEMORY_ENTRY};
+    use desktop_calculator::{HistoryAction as A,HistoryPage as P,HISTORY_ENTRY,MEMORY_ENTRY,REMOVE_ENTRY};
     let page=match self.settings{
      Some(SettingsPage::CalculatorHistory(page))=>Some(page),_=>None,
     };
@@ -1684,6 +1686,18 @@ impl Manager{
      (Some(P::Memory),A::MemoryStore|A::MemoryAdd|A::MemorySub|A::MemoryClear)=>{
       self.calculator.memory_action(action);
       self.launcher_focus=Some(if self.calculator.history_enabled(P::Memory,action){choice}else{4});
+     },
+     (Some(P::Detail(slot)),A::Remove) if self.calculator.has_record(slot)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::ConfirmRemove(slot)));self.launcher_focus=Some(0);
+     },
+     (Some(P::ConfirmRemove(slot)),A::CancelRemove)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::Detail(slot)));self.launcher_focus=Some(REMOVE_ENTRY);
+     },
+     (Some(P::ConfirmRemove(slot)),A::ConfirmRemove) if self.calculator.remove_record(slot)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::List));self.launcher_focus=Some(7);
+     },
+     (Some(P::List),A::UndoRemove)=>{
+      if let Some(slot)=self.calculator.undo_remove(){self.launcher_focus=Some(usize::from(slot));}
      },
      (Some(P::List),A::Clear) if self.calculator.has_history()=>{
       self.settings=Some(SettingsPage::CalculatorHistory(P::ConfirmClear));self.launcher_focus=Some(0);

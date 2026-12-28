@@ -281,7 +281,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
             x, offset, count = {"first": (174, 250, 132), "operator": (174, 226, 132),
                                 "second": (174, 202, 132), "result": (174, 178, 132),
                                 "status": (42, 143, 300), "copy-policy": (42, 123, 132), "convert": (205, 123, 84), "empty": (42, 247, 300),
-                                "confirm": (42, 249, 300), "retained": (42, 226, 300),
+                                "confirm": (42, 249, 300), "retained": (42, 226, 300), "remove-record": (42, 226, 300), "remove-undo": (42, 65, 132),
                                 "entry": (288, 280, 48)}[suffix]
         y = height - offset
     elif field.startswith("calculator-"):
@@ -3973,6 +3973,20 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     capacity_return = shot("calculator-history-capacity-return")
     verify_text_pixels(capacity_return, "calculator-history-result", "16")
     verify_text_pixels(capacity_return, "calculator-history-status", "CLEAR CURRENT FIRST")
+    click(utility_park, (100, height - 58))
+    remove = shot("calculator-history-remove-confirm")
+    verify_text_pixels(remove, "settings-title", "REMOVE CALC ITEM")
+    verify_text_pixels(remove, "calculator-history-remove-record", "1 RESULT 16")
+    acknowledged_key(session, "ret", selected)  # Cancel is focused.
+    verify_text_pixels(shot("calculator-history-remove-canceled"), "calculator-history-result", "16")
+    acknowledged_key(session, "ret", selected)  # Reopen Remove.
+    click(utility_park, (260, height - 90))
+    removed = shot("calculator-history-remove-applied")
+    verify_text_pixels(removed, "calculator-history-empty", "NO CALCULATIONS")
+    verify_text_pixels(removed, "calculator-history-remove-undo", "UNDO REMOVE")
+    acknowledged_key(session, "ret", selected)  # Explicit focused Undo.
+    verify_text_pixels(shot("calculator-history-remove-undone"), "calculator-history-row-0", "1 RESULT 16")
+    acknowledged_key(session, "ret", selected)  # Review only.
     click(utility_park, (100, height - 90))
     click(utility_park, (260, height - 90))
     confirm = shot("calculator-history-clear-confirm")

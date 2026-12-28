@@ -291,3 +291,16 @@ Commands, select the matching route, and confirm its review. Opening either
 view does not edit or launch a pin. The command index now has 26 entries
 across seven pages (two on the last page). The optional Slint pilot still
 uses its original eight-entry index.
+
+### Remove one calculator history item
+
+In the native Calculator History, inspect an item and choose **Remove**.
+The confirmation names the exact selected result and defaults focus to
+Cancel. Confirming removes only that record, leaving the other records in
+order and preserving the current operands, draft, result and memory.
+**Undo Remove** on History returns the item to its original position once.
+A successful new calculation, another actual removal or Clear List
+supersedes this recovery point; failed arithmetic, inspecting a record or
+canceling does not. Closing the Calculator or losing authenticated input
+discards all temporary calculator state, including pending consent and
+recovery. No application dispatch or disk storage occurs.
