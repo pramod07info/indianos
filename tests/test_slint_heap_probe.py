@@ -6,7 +6,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 try:
     from test_slint_panel_qemu import (ACK, HEAP_RECOVERY, PROBE, verify_heap_recovery,
-                                       verify_terminal_isolation)
+                                       verify_rejected_surface, verify_terminal_isolation)
 finally:
     sys.path.pop(0)
 
@@ -43,6 +43,23 @@ class TerminalIsolationEvidence(unittest.TestCase):
             verify_terminal_isolation(before, changed, (0, 0, 1, 1), b"Slint action")
         with self.assertRaises(AssertionError):
             verify_terminal_isolation(before, before, (0, 0, 1, 1), ACK.encode())
+
+
+class RejectedSurfaceEvidence(unittest.TestCase):
+    def test_full_client_region_including_unsampled_row_is_exact(self):
+        width, height = 214, 183
+        pixels = bytes(width * height * 3)
+        before = width, height, pixels
+        verify_rejected_surface(before, before)
+        changed = bytearray(pixels)
+        changed[(140 * width + 139) * 3 + 1] = 1
+        with self.assertRaises(AssertionError):
+            verify_rejected_surface(before, (width, height, bytes(changed)))
+
+    def test_viewport_mismatch_rejected(self):
+        before = (214, 183, bytes(214 * 183 * 3))
+        with self.assertRaises(AssertionError):
+            verify_rejected_surface(before, (215, 183, bytes(215 * 183 * 3)))
 
 
 if __name__ == "__main__":

@@ -80,6 +80,16 @@ unchanged physical input, full-pixel and timer journey on that same
 process. This is a direct allocator exhaustion/recovery probe, not a
 forced Slint allocation panic, controlled process exit or PID4 restart.
 
+In the timed lab only, X requests a deliberately rejected update to the
+existing PID2 canvas. A visibly different row is staged in a two-row
+transaction; duplicate row, invalid alpha, incomplete commit and stale
+token operations must be rejected. The accepted frame is then presented
+again by PID4, with no replacement Slint draw. The physical guest test
+requires a fresh rejection receipt, compares every pixel in the actual
+160 × 64 client before and after, then exercises normal input and timers.
+This uses the existing guarded page and token protocol without enlarging
+the kernel API or adding an ordinary desktop shortcut.
+
 Press T in the focused panel to arm or cancel a Slint one-shot. The magenta
 strip means pending, white means complete and the cyan background means
 canceled. PID1 checks the trusted clock only while a deadline is active, and

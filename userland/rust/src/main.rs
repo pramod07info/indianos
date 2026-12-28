@@ -88,6 +88,15 @@ fn desktop_slint_timer(timer:&mut slint_clock::Pending, command:&[u8], front:u32
     write(label);
 }
 
+#[cfg(all(feature="desktop-init",feature="test-slint-panel-timers"))]
+fn desktop_slint_rejected_update(){
+    suite_send(2,b"X");
+    let mut response=[0u8;72];
+    let len=terminal_receive(2,&mut response);
+    if &response[8..8+len]!=b"PIXELSAFE"||desktop_present(1)!=0{exit(230);}
+    write(b"desktop Slint rejected update retained accepted surface");
+}
+
 #[cfg(all(feature="desktop-init",feature="test-slint-panel-input"))]
 static mut SLINT_ORIGIN: Option<(u16,u16)> = None;
 #[cfg(all(feature="desktop-init",feature="test-slint-panel-input"))]
@@ -2397,6 +2406,14 @@ fn r031_shell()->!{
         }
         #[cfg(all(feature="desktop-init",feature="test-slint-panel-input"))]
         {
+            #[cfg(feature="test-slint-panel-timers")]
+            if !session_power_confirmed&&!launcher&&front==1&&byte[0]==b'x'{
+                // Lab-only command; it can never arm a timer, enter Terminal,
+                // or operate the ordinary desktop. Ignore while a timer runs.
+                slint_pointer.cancel();
+                if !slint_pending.is_armed(){desktop_slint_rejected_update();}
+                continue;
+            }
             #[cfg(feature="test-slint-panel-timers")]
             if !session_power_confirmed&&!launcher&&front==1&&byte[0]==b't'{
                 desktop_slint_timer(&mut slint_pending,b"T",front);

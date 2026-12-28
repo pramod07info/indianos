@@ -50,6 +50,35 @@ def verify_panel(frame: tuple[int, int, bytes], *, active: bool = False) -> None
                 raise AssertionError(f"PID4 framebuffer disagrees with panel field at ({x},{y})")
 
 
+REJECTED_UPDATE = b"IndianOS user: desktop Slint rejected update retained accepted surface"
+
+
+def verify_rejected_surface(before: tuple[int, int, bytes], after: tuple[int, int, bytes]) -> None:
+    if before[:2] != after[:2]:
+        raise AssertionError("rejected update changed the viewport")
+    # Entire 160x64 Slint client, not a color sample or changed-frame test.
+    bounds = (54, 119, 54 + 160, 119 + 64)
+    if frame_region(before, bounds) != frame_region(after, bounds):
+        raise AssertionError("rejected partial Slint update changed accepted client pixels")
+
+
+def exercise_rejected_surface(session, folder: Path, before: tuple[int, int, bytes]) -> str:
+    boundary = len(session.output)
+    session.hmp("sendkey x 80")
+    session.until(REJECTED_UPDATE.decode(), 30, since=boundary)
+    end = session.output.index(REJECTED_UPDATE, boundary) + len(REJECTED_UPDATE)
+    session.until("\n", 10, since=end)
+    lines = bytes(session.output[boundary:]).replace(b"\r", b"").splitlines()
+    if lines.count(REJECTED_UPDATE) != 1:
+        raise AssertionError("expected exactly one fresh rejected-update receipt")
+    verify_frame_publication(bytes(session.output), boundary)
+    path = folder / "slint-rejected-update.ppm"
+    after = session.shot(path)
+    verify_rejected_surface(before, after)
+    verify_panel(after)
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 ACTION = "IndianOS user: desktop Slint action committed: "
 
 
@@ -264,7 +293,7 @@ def main() -> None:
     frame_path = folder / "slint-panel.ppm"
     receipt = folder / "receipt.json"
     # A failed rerun must not leave a previous success or screenshot behind.
-    for path in (frame_path, receipt, *folder.glob("slint-keyboard-*.ppm"),
+    for path in (frame_path, receipt, folder / "slint-rejected-update.ppm", *folder.glob("slint-keyboard-*.ppm"),
                  *folder.glob("slint-pointer-*.ppm"), folder / "slint-canceled-gesture.ppm",
                  folder / "slint-outside-gesture.ppm", folder / "slint-focus-loss.ppm",
                  *folder.glob("slint-isolation-*.ppm"), *folder.glob("slint-timer-*.ppm")):
@@ -285,6 +314,7 @@ def main() -> None:
         if b"R031.9 real file and directory contents rendered into Files window" in session.output:
             raise AssertionError("ordinary Files payload ran in the isolated probe")
         verify_heap_recovery(complete_lines, timed=args.timed)
+        rejected_update = exercise_rejected_surface(session, folder, frame) if args.timed else None
         captures = exercise_input(session, folder, frame)
         isolation = exercise_busy_terminal_isolation(session, folder, frame)
         timing = exercise_timer(session, folder) if args.timed else None
@@ -296,6 +326,7 @@ def main() -> None:
         "framebuffer_size": frame[:2],
         "interaction_frame_sha256": captures,
         "busy_terminal_isolation_frame_sha256": isolation,
+        "rejected_update_frame_sha256": rejected_update,
         "timed_updates": timing,
         "bounded_heap_pressure_recovered": True if args.timed else None,
     }, indent=2) + "\n")
