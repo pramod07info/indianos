@@ -246,3 +246,8 @@ fn files_badge_canary_remains_available_with_shared_browser_geometry() {
     assert_eq!(pixels[y*320+14],0);
     assert!(pixels[y*320+15..y*320+15+257].iter().all(|&p|p==0xff45967c));
 }
+
+// The opt-in Slint compositor's exact scanline compression is pure Rust.
+// Run its fail-closed codec checks in the existing host pixel suite.
+#[path = "../../../experiments/slint-panel/src/row_cache.rs"]
+mod slint_settings_row_cache;

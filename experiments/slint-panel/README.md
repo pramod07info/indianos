@@ -97,9 +97,14 @@ and theme. The text, tiling, centering, focus and Back remain native. The
 default image and nondefault accessibility settings still use native Display.
 
 The same adapter and bounded row table render all three cards on first use. Their
-row maps share deduplicated scanlines, so reopening or switching cards is
-allocation-free. The
-existing compositor alone presents the full frame. No additional process,
+row maps share deduplicated scanlines, with each row encoded as up to sixteen
+exact RGB565 color runs. The compact static table replaces the full-color
+300-pixel table without changing colors, alpha, dimensions or the 32 KiB
+reclaiming heap. The 4 KiB-aligned heap arena is stored separately from its
+allocator metadata, avoiding whole-page struct padding. Every row must cover the full width; an incomplete or overly
+fragmented row rejects that card and uses the existing native fallback.
+Reopening or switching cards is allocation-free. The existing compositor
+alone presents the full frame. No additional process,
 syscall, GPU, font, or app permission is required. The compositor uses a
 32 KiB reclaiming Slint heap and the stock 128-page image+stack limit. The
 dedicated workflow verifies both viewports, physical keyboard entry/exit,

@@ -8,7 +8,10 @@ use slint::{
 
 slint::include_modules!();
 
-pub const WIDTH: usize = 300;
+#[path = "row_cache.rs"]
+mod row_cache;
+use row_cache::Row;
+pub const WIDTH: usize = row_cache::WIDTH;
 const HEIGHT: usize = 73;
 pub const SHORTCUTS_HEIGHT: usize = 24;
 pub const DISPLAY_HEIGHT: usize = 39;
@@ -21,15 +24,22 @@ impl Card { fn index(self) -> usize { match self { Self::About=>0, Self::Shortcu
 pub enum State { Open, Closed, Fallback }
 pub type Event = (Card, State, usize);
 const HEAP_BYTES: usize = 32 * 1024;
+const COLD_HEAP: usize = usize::MAX; // Distinct from every valid arena occupancy.
 
 #[repr(align(4096))]
 struct Arena(UnsafeCell<[u8; HEAP_BYTES]>);
-struct Allocator { arena: Arena, heap: UnsafeCell<linked_list_allocator::Heap>, peak: UnsafeCell<usize> }
+// Separate the aligned backing bytes from allocator metadata: embedding
+// metadata in a 4096-aligned struct rounds its static size up by one page.
+// Only this single-threaded Ring 3 compositor can initialize/use the arena.
+unsafe impl Sync for Arena {}
+static ARENA: Arena = Arena(UnsafeCell::new([0; HEAP_BYTES]));
+struct Allocator { heap: UnsafeCell<linked_list_allocator::Heap>, peak: UnsafeCell<usize> }
 // This opt-in PID4 binary and its allocator are single-threaded. Neither
 // interrupts nor any other process can call this guest's allocator.
 unsafe impl Sync for Allocator {}
 unsafe impl GlobalAlloc for Allocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        if unsafe { *self.peak.get() } == COLD_HEAP { return core::ptr::null_mut(); }
         let heap = unsafe { &mut *self.heap.get() };
         let Ok(ptr) = heap.allocate_first_fit(layout) else { return core::ptr::null_mut(); };
         let peak = unsafe { &mut *self.peak.get() };
@@ -44,9 +54,8 @@ unsafe impl GlobalAlloc for Allocator {
 }
 #[global_allocator]
 static ALLOC: Allocator = Allocator {
-    arena: Arena(UnsafeCell::new([0; HEAP_BYTES])),
     heap: UnsafeCell::new(linked_list_allocator::Heap::empty()),
-    peak: UnsafeCell::new(0),
+    peak: UnsafeCell::new(COLD_HEAP),
 };
 
 struct SettingsPlatform(Rc<MinimalSoftwareWindow>);
@@ -60,7 +69,7 @@ impl Platform for SettingsPlatform {
 
 const MAX_DISTINCT_ROWS: usize = 12;
 struct CardPixels {
-    rows: [[Rgb565Pixel; WIDTH]; MAX_DISTINCT_ROWS],
+    rows: [Row; MAX_DISTINCT_ROWS],
     row_slot: [[u8; HEIGHT]; 3],
     kind: Card,
     distinct: usize,
@@ -79,11 +88,15 @@ impl LineBufferProvider for &mut CardPixels {
         }
         let mut line = [Rgb565Pixel(0); WIDTH];
         draw(&mut line);
-        let slot = match self.rows[..self.distinct].iter().position(|row| *row == line) {
+        let Some(encoded) = Row::encode(line.iter().map(|pixel| pixel.0)) else {
+            self.valid = false;
+            return;
+        };
+        let slot = match self.rows[..self.distinct].iter().position(|row| *row == encoded) {
             Some(slot) => slot,
             None if self.distinct < MAX_DISTINCT_ROWS => {
                 let slot = self.distinct;
-                self.rows[slot] = line;
+                self.rows[slot] = encoded;
                 self.distinct += 1;
                 slot
             }
@@ -107,7 +120,7 @@ struct Cache {
 static mut CARD: Cache = Cache {
     initialized: false, ready: [false; 3], requested: None, visible: None,
     pixels: CardPixels {
-        rows: [[Rgb565Pixel(0); WIDTH]; MAX_DISTINCT_ROWS],
+        rows: [Row::EMPTY; MAX_DISTINCT_ROWS],
         row_slot: [[0; HEIGHT]; 3],
         kind: Card::About,
         distinct: 0,
@@ -147,7 +160,10 @@ fn initialize_cards(cache: &mut Cache) -> Option<()> {
     Some(())
 }
 
-pub fn peak() -> usize { unsafe { *ALLOC.peak.get() } }
+pub fn peak() -> usize {
+    let peak = unsafe { *ALLOC.peak.get() };
+    if peak == COLD_HEAP { 0 } else { peak }
+}
 
 fn retained() -> usize {
     unsafe { &*ALLOC.heap.get() }.used()
@@ -164,7 +180,10 @@ pub fn prepare(request: Option<Card>) -> [Option<Event>; 2] {
     let Some(kind) = request else { return [closed, None]; };
     if !cache.initialized {
         cache.initialized = true;
-        unsafe { (&mut *ALLOC.heap.get()).init(ALLOC.arena.0.get().cast(), HEAP_BYTES) };
+        unsafe {
+            (&mut *ALLOC.heap.get()).init(ARENA.0.get().cast(), HEAP_BYTES);
+            *ALLOC.peak.get() = 0;
+        };
         let _ = initialize_cards(cache);
     }
     if !cache.ready[kind.index()] {
@@ -178,11 +197,12 @@ pub fn draw_row(kind: Card, y: usize, target: &mut [u32], color: impl Fn(u32, u3
     // Render never mutates the cache while a row is being read.
     let card = unsafe { &*core::ptr::addr_of!(CARD) };
     if card.visible != Some(kind) || y >= HEIGHT || target.len() != WIDTH { return false; }
-    for (dst, &Rgb565Pixel(rgb)) in target.iter_mut().zip(&card.pixels.rows[usize::from(card.pixels.row_slot[kind.index()][y])]) {
+    let slot = usize::from(card.pixels.row_slot[kind.index()][y]);
+    let Some(row) = card.pixels.rows[..card.pixels.distinct].get(slot) else { return false; };
+    row.paint(target, |rgb| {
         let r = u32::from(rgb >> 11);
         let g = u32::from((rgb >> 5) & 63);
         let b = u32::from(rgb & 31);
-        *dst = color((r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2));
-    }
-    true
+        color((r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2))
+    })
 }
