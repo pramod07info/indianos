@@ -1,0 +1,51 @@
+//! Pure bounded unsigned conversion shared by Terminal and the desktop view.
+//! The only input is the submitted literal; no clock, device or file is read.
+pub(crate) fn append(value:u32,base:u32,digit:u8)->Option<u32>{
+ if !matches!(base,10|16)||u32::from(digit)>=base{return None;}
+ value.checked_mul(base)?.checked_add(u32::from(digit))
+}
+pub(crate) fn parse(input:&[u8],base:u32)->Option<u32>{
+ if input.is_empty()||!matches!(base,10|16){return None;}
+ input.iter().try_fold(0u32,|value,&byte|{
+  let digit=char::from(byte).to_digit(base)?;
+  append(value,base,digit as u8)
+ })
+}
+pub(crate) fn put_decimal(out:&mut[u8],mut value:u32)->usize{
+ let mut digits=[0;10];let mut start=digits.len();
+ loop{
+  start-=1;digits[start]=b'0'+(value%10) as u8;value/=10;
+  if value==0{break;}
+ }
+ let n=digits.len()-start;out[..n].copy_from_slice(&digits[start..]);n
+}
+pub(crate) fn hexadecimal(value:u32)->([u8;8],usize){
+ const DIGITS:&[u8;16]=b"0123456789ABCDEF";
+ let mut out=[0u8;8];let mut start=out.len();let mut rest=value;
+ loop{start-=1;out[start]=DIGITS[(rest&15) as usize];rest>>=4;if rest==0{break;}}
+ let n=out.len()-start;out.copy_within(start..,0);(out,n)
+}
+pub(crate) fn duration(seconds:u32)->([u8;22],usize){
+ let mut out=[0;22];let mut n=put_decimal(&mut out,seconds/3600);
+ for (unit,value) in [(b"H ",seconds/60%60),(b"M ",seconds%60)]{
+  out[n..n+2].copy_from_slice(unit);n+=2;
+  n+=put_decimal(&mut out[n..],value);
+ }
+ out[n]=b'S';(out,n+1)
+}
+#[cfg(test)]
+mod tests{
+ use super::*;
+ #[test]fn bounds_and_exact_unsigned_conversions(){
+  assert_eq!(parse(b"4294967295",10),Some(u32::MAX));
+  assert_eq!(parse(b"4294967296",10),None);
+  assert_eq!(parse(b"fFfFfFfF",16),Some(u32::MAX));
+  assert_eq!(parse(b"100000000",16),None);
+  assert_eq!(parse(b"F",10),None);assert_eq!(parse(b"",16),None);
+  assert_eq!(append(u32::MAX,10,1),None);assert_eq!(append(0,10,10),None);
+  let (hex,n)=hexadecimal(u32::MAX);assert_eq!(&hex[..n],b"FFFFFFFF");
+  let (hex,n)=hexadecimal(0);assert_eq!(&hex[..n],b"0");
+  let (time,n)=duration(u32::MAX);assert_eq!(&time[..n],b"1193046H 28M 15S");
+  let (time,n)=duration(3661);assert_eq!(&time[..n],b"1H 1M 1S");
+ }
+}

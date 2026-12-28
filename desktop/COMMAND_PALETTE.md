@@ -49,7 +49,7 @@ history is stored on disk. The opt-in Slint pilot retains its prior controls.
 
 ## Native direct workspace routes
 
-The native index contains twenty-two actions, including Open Notes. Search **style workshop** to
+The native index contains twenty-three actions, including Open Notes. Search **style workshop** to
 open Theme Studio, **recipe shelf** to inspect existing session recipes,
 **walkthrough** for Desktop Tour, **advanced aids** for Access Tools, **grid
 spotlight** for Display Tools, or **live map** for the live overlap
@@ -140,3 +140,19 @@ The arithmetic is shared with the existing Terminal calc command, but
 this native view never submits a Terminal command, opens a file, writes
 storage, changes window focus, or adds a privileged input route. The
 optional Slint pilot retains its original index.
+
+
+## Native number converter
+
+Search **converter**, **radix**, **hex**, or **duration** in Commands.
+The bounded keypad converts unsigned 32-bit decimal to hexadecimal, hex to
+decimal, or literal seconds into hours, minutes and seconds. DEC/HEX/TIME
+changes the view of the same exact numeric value, never reinterprets the
+digits. A-F are only enabled for hexadecimal input. DEL/CLR are explicit;
+an overflowed digit hides the conversion until DELETE acknowledges that
+rejected input or CLEAR resets the value, never silently converting a
+truncated value. Pointer selection and Tab/Up/Down/Enter use the existing
+native launcher input. Back/close discards the temporary value. These are
+pure local conversions using the same unsigned helpers as Terminal radix
+and duration; nothing reads the clock, executes a Terminal command, or
+accesses files or storage.

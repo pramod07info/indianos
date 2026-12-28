@@ -240,6 +240,12 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 36, height - 298, 252
     elif field == "organizer-memory":
         x, y, count = 42, height - 104, 320
+    elif field.startswith("converter-"):
+        suffix = field.removeprefix("converter-")
+        x, offset, count = {"title": (36, 281, 108), "input-name": (42, 254, 132),
+                            "input": (174, 254, 132), "output-name": (42, 236, 72),
+                            "output": (114, 236, 228), "status": (42, 218, 300)}[suffix]
+        y = height - offset
     elif field.startswith("calculator-history-"):
         suffix = field.removeprefix("calculator-history-")
         if suffix.startswith("row-"):
@@ -336,7 +342,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-")) or field in (
+    if field.startswith(("help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-")) or field in (
             "launcher-title", "launcher-notes", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
@@ -3147,23 +3153,23 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     opened = shot("pointer-open")
     verify_text_pixels(opened, "settings-title", "COMMAND PALETTE", (0, -35))
     verify_text_pixels(opened, "search-files", "OPEN FILES", (0, -85))
-    verify_text_pixels(opened, "palette-count", "22 RESULTS 1/6 ")
+    verify_text_pixels(opened, "palette-count", "23 RESULTS 1/6 ")
     click(center, (250, height - 80))
     second = shot("next-page")
     verify_text_pixels(second, "search-files", "ACCESSIBILITY", (0, -85))
-    verify_text_pixels(second, "palette-count", "22 RESULTS 2/6 ")
+    verify_text_pixels(second, "palette-count", "23 RESULTS 2/6 ")
     click(center, (250, height - 80))
     third = shot("third-page")
     verify_text_pixels(third, "search-files", "WINDOW ORGANIZER", (0, -85))
-    verify_text_pixels(third, "palette-count", "22 RESULTS 3/6 ")
+    verify_text_pixels(third, "palette-count", "23 RESULTS 3/6 ")
     click(center, (250, height - 80))
     fourth = shot("fourth-page")
     verify_text_pixels(fourth, "search-files", "REVIEW SAVED", (0, -85))
-    verify_text_pixels(fourth, "palette-count", "22 RESULTS 4/6 ")
+    verify_text_pixels(fourth, "palette-count", "23 RESULTS 4/6 ")
     click(center, (250, height - 80))
     fifth = shot("fifth-page")
     verify_text_pixels(fifth, "search-files", "DESKTOP TOUR", (0, -85))
-    verify_text_pixels(fifth, "palette-count", "22 RESULTS 5/6 ")
+    verify_text_pixels(fifth, "palette-count", "23 RESULTS 5/6 ")
     click(center, (285, height - 57))  # Opt into review without changing page.
     verify_text_pixels(shot("review-mode"), "settings-title", "REVIEW RESULTS", (0, -35))
     click(center, (100, height - 210))
@@ -3174,13 +3180,14 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     acknowledged_key(session, "ret", selected)  # No focused action; stays in preview.
     verify_text_pixels(shot("review-inert"), "settings-title", "COMMAND REVIEW", (0, -35))
     click(center, (100, height - 80))
-    verify_text_pixels(shot("review-canceled"), "palette-count", "22 RESULTS 5/6 ")
+    verify_text_pixels(shot("review-canceled"), "palette-count", "23 RESULTS 5/6 ")
     click(center, (285, height - 57))  # Return to ordinary direct selection.
     click(center, (250, height - 80))
     last_page = shot("sixth-page")
     verify_text_pixels(last_page, "search-files", "OPEN NOTES", (0, -85))
     verify_text_pixels(last_page, "search-files", "CALCULATOR", (0, -53))
-    verify_text_pixels(last_page, "palette-count", "22 RESULTS 6/6 ")
+    verify_text_pixels(last_page, "search-files", "CONVERTER", (0, -21))
+    verify_text_pixels(last_page, "palette-count", "23 RESULTS 6/6 ")
     click(center, (90, height - 273))
     returned = shot("query-restored")
     verify_text_pixels(returned, "search-title", "APP SEARCH")
@@ -3593,6 +3600,63 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     click(center, (60, height - 24))
     if any(marker.encode() in session.output[before_calc:] for marker in (ACK, NAMED_COMMIT, COMMITTED, READBACK, SHUTDOWN)):
         raise AssertionError("Native calculator leaked input or issued an app/storage action")
+
+    search()
+    click(center, (260, height - 240))
+    for key in "radix":
+        acknowledged_key(session, key, query_ack)
+    verify_text_pixels(shot("converter-route"), "search-files", "CONVERTER", (0, -85))
+    before_convert = len(session.output)
+    acknowledged_key(session, "ret", selected)
+    opened_converter = shot("converter-open")
+    verify_text_pixels(opened_converter, "converter-title", "CONVERTER")
+    verify_text_pixels(opened_converter, "converter-input-name", "DEC INPUT")
+    verify_text_pixels(opened_converter, "converter-output-name", "HEX")
+    for x, bottom in ((150, 124), (150, 155), (150, 155)):
+        click(center, (x, height - bottom))
+    converted = shot("converter-decimal")
+    verify_text_pixels(converted, "converter-input", "255")
+    verify_text_pixels(converted, "converter-output", "FF")
+    click(center, (150, height - 62))  # Retain the same numeric value in Hex mode.
+    converted_hex = shot("converter-hex")
+    verify_text_pixels(converted_hex, "converter-input-name", "HEX INPUT")
+    verify_text_pixels(converted_hex, "converter-input", "FF")
+    verify_text_pixels(converted_hex, "converter-output", "255")
+    click(center, (310, height - 93))
+    verify_text_pixels(shot("converter-hex-append"), "converter-output", "4095")
+    click(center, (230, height - 62))
+    duration = shot("converter-duration")
+    verify_text_pixels(duration, "converter-input-name", "SECONDS")
+    verify_text_pixels(duration, "converter-input", "4095")
+    verify_text_pixels(duration, "converter-output", "1H 8M 15S")
+    click(center, (310, height - 274))  # CLR keeps the selected mode.
+    for x, bottom in ((230, 124), (230, 155), (230, 155)):
+        click(center, (x, height - bottom))
+    # Focus advances over disabled hex B to the enabled digit 1.
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", selected)
+    seconds = shot("converter-seconds")
+    verify_text_pixels(seconds, "converter-input", "3661")
+    verify_text_pixels(seconds, "converter-output", "1H 1M 1S")
+    click(center, (310, height - 274))
+    click(center, (150, height - 62))
+    for _ in range(8):
+        click(center, (310, height - 93))
+    max_value = shot("converter-max")
+    verify_text_pixels(max_value, "converter-input", "FFFFFFFF")
+    verify_text_pixels(max_value, "converter-output", "4294967295")
+    click(center, (310, height - 93))
+    overflow = shot("converter-overflow")
+    verify_text_pixels(overflow, "converter-output", "NONE")
+    verify_text_pixels(overflow, "converter-status", "OUT OF RANGE DEL OR CLR")
+    click(center, (230, height - 274))  # DEL explicitly discards the rejected digit.
+    recovered = shot("converter-recovered")
+    verify_text_pixels(recovered, "converter-output", "4294967295")
+    click(center, (310, height - 62))
+    verify_text_pixels(shot("converter-back"), "settings-title", "SETTINGS")
+    click(center, (60, height - 24))
+    if any(marker.encode() in session.output[before_convert:] for marker in (ACK, NAMED_COMMIT, COMMITTED, READBACK, SHUTDOWN)):
+        raise AssertionError("Native converter leaked input or issued an app/storage action")
 
 
 def exercise_precision_layout(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
