@@ -5745,8 +5745,17 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     click((panel + 78, 226))  # back
     click((panel + 240, 262))  # pin menu
     acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    # Park outside the exact text field before the screenshot; focus alone
+    # must preview the live value without replacing the header.
+    move(center)
+    preview = shot("pin-preview")
+    line(preview, panel + 16, 156, "NOW FILES ACTIVE")
+    line(preview, panel + 16, 179, "NEXT FLOATING LAYOUT")
+    verify_text_pixels(preview, "desktop-active-app", "FILES ACTIVE")
     acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
-    verify_text_pixels(shot("layout-pin"), "desktop-active-app", "FLOATING LAYOUT")
+    pinned = shot("layout-pin")
+    verify_text_pixels(pinned, "desktop-active-app", "FLOATING LAYOUT")
+    line(pinned, panel + 16, 156, "NOW FLOATING LAYOUT")
     click((panel + 78, 302))  # reset pin
     verify_text_pixels(shot("reset-pin"), "desktop-active-app", "FILES ACTIVE")
     click((panel + 247, 339))  # pin actual resolution
