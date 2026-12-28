@@ -191,3 +191,29 @@ Artifact SHA-256 values:
 The already delivered Home Canvas alpha remains a separate frozen release
 artifact. This ledger neither modifies that artifact nor retroactively
 claims qualification of later source changes.
+
+### 2026-12-28 exact PR #1072 lab receipt audit (not merged-main qualification)
+
+[Run 52192167498](https://github.com/pramod07info/indianos/actions/runs/52192167498)
+passed on exact PR head `5aba2d9fb100896ddf73ef04920777f8e6418dc8`.
+[Artifact 18009362670](https://github.com/pramod07info/indianos/actions/runs/52192167498/artifacts/18009362670)
+was independently downloaded and its SHA-256
+`7160c8dae595030afdf087ed6c63a4933dd0060a711d1689e5afa3614fbfe500`
+verified. The offline audit verified all 44 PPMs against per-capture SHA,
+geometry, native pixel masks, rejected-client region and unrelated Terminal
+draft pixels, two bounded allocator pressure recoveries, and serial-linked
+performance records in two separate 1280×800 boots. Timers fired after
+370/370 and 371/371 authenticated guest ticks; both clocks stopped.
+This supports D01/D03 and partial D05 for the exact PR head only; D04/D08,
+production Slint promotion, hardware and guest-only latency remain open.
+
+Each boot recorded three keyboard and three pointer actions. Median host
+dispatch-to-verified-publication was 1.404/1.407s for keyboard and
+2.520/2.525s for pointer; median capture was 1.414/1.418s and
+17.825/17.869s respectively. Native frame records reported 1498 calls and
+1,024,000 pixels; the pointer capture includes the long parking movement.
+These numbers are observations of this QEMU/monitor/test setup, not isolated
+guest input latency. The later local nearby parking revision preserves the
+real mouse packet acknowledgments and all screenshot/input assertions while
+reducing action-to-parking travel from 12 to two bounded packets at 1280×800
+(and five to two at 640×480); its actual guest timing remains unmeasured.

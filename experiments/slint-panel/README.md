@@ -166,3 +166,18 @@ make Slint a production toolkit or license its distribution.
 The guest evidence records peak Slint arena usage and cold/warm Display frame
 cycle counts. Cold counts include preparation of all cards and composition,
 not input-to-screen latency or a hardware performance claim.
+
+
+### Independently verify a downloaded timed-lab artifact
+
+For the exact completed run, use the SHA-256 GitHub reports for its artifact
+ZIP and the full workflow head SHA:
+
+```sh
+python3 tools/audit_slint_panel_artifact.py artifact.zip   --revision "$EXACT_HEAD_SHA" --sha256 "$ARTIFACT_SHA256"
+```
+
+The offline tool checks the digest, both boot receipts, all 44 raw PPMs,
+exact expected region pixels, serial lifecycle markers and action frame
+metrics. It does not boot QEMU, check GitHub's actual run conclusion, or
+turn PR evidence into merged-main or hardware qualification.
