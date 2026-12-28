@@ -7,13 +7,50 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 try:
-    from test_slint_about_qemu import verify_recovery_card_events
+    from test_slint_about_qemu import (verify_recovery_card_events, card_frame_work,
+        FRAME_PRESENTED_LINE, FRAME_PUBLISHED_LINE)
     from test_slint_panel_qemu import (ACK, HEAP_RECOVERY, PROBE, verify_heap_recovery,
                                        verify_rejected_surface, verify_terminal_isolation,
                                        interaction_sample, interaction_observations, exercise_input,
                                        ACTION, FRAME_PRESENTED, panel_parking_point, move_pointer)
 finally:
     sys.path.pop(0)
+
+
+class SettingsFrameWorkEvidence(unittest.TestCase):
+    presented = FRAME_PRESENTED_LINE + b"\n"
+    published = FRAME_PUBLISHED_LINE + b"\n"
+    opened = b"IndianOS user: desktop PID4 Slint About open heap=0x0d18 peak=0x1250\n"
+    closed = b"IndianOS user: desktop PID4 Slint About closed heap=0x0d18 peak=0x1250\n"
+
+    def metrics(self, width=640, height=480, cycles=10, calls=500):
+        return (f"IndianOS user: desktop PID4 frame metrics cycles=0x{cycles:016x} "
+                f"calls=0x{calls:016x} pixels=0x{width*height:016x}\n").encode()
+
+    def test_each_transition_uses_fresh_completed_frame_at_both_viewports(self):
+        for geometry in ((640, 480), (1280, 800)):
+            good = self.presented + self.metrics(*geometry, calls=1000)
+            data = good + self.opened + self.published + good + self.closed + self.published
+            result = card_frame_work(data, geometry)
+            self.assertEqual([row["state"] for row in result], ["open", "closed"])
+            self.assertTrue(all(row["pixels"] == geometry[0]*geometry[1] for row in result))
+            self.assertEqual(result[0]["heap_bytes"], 3352)
+            self.assertEqual(result[0]["peak_bytes"], 4688)
+
+    def test_rejects_stale_or_ambiguous_work_and_incomplete_publication(self):
+        good = self.presented + self.metrics()
+        for bad in (self.opened + self.published, self.metrics() + self.opened + self.published,
+                    good + self.published + self.opened + self.published,
+                    good + self.metrics() + self.opened + self.published,
+                    good + self.opened, good + self.opened + self.presented,
+                    self.presented + self.metrics(cycles=0) + self.opened + self.published,
+                    self.presented + self.metrics(calls=1) + self.opened + self.published,
+                    self.presented + self.metrics(1280, 800) + self.opened + self.published):
+            with self.subTest(bad=bad), self.assertRaises(AssertionError):
+                card_frame_work(bad, (640, 480))
+        self.assertEqual(card_frame_work(good + self.published, (640, 480)), [])
+        with self.assertRaises(AssertionError):
+            card_frame_work(b"", (800, 600))
 
 
 class SlintPid4RecoveryEvidence(unittest.TestCase):
