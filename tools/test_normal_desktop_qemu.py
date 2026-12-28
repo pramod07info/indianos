@@ -3745,7 +3745,13 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
     verify_text_pixels(shot("utility-apps-entry"), "launcher-tools", "TOOLS")
     click(center, (305, height - 57))
+    # At 640x480 the centered pointer's left arm reaches the final
+    # utility-scope glyph. Park outside the card for the exact pixel oracle,
+    # then restore the assumed source location for following physical clicks.
+    parked_utility = (width - 8, height // 2)
+    move_pointer(session, center, parked_utility)
     hub = shot("utility-hub")
+    move_pointer(session, parked_utility, center)
     for field, label in (("settings-title", "DESKTOP TOOLS"),
                          ("utility-scope", "LOCAL SESSION UTILITIES"),
                          ("utility-calculator", "CALCULATOR"),
