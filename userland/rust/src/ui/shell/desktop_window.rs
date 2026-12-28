@@ -97,6 +97,8 @@ enum OrganizerPage { Home, Placement, Memory,
  #[cfg(not(feature="slint-about"))]
  Review,
  #[cfg(not(feature="slint-about"))]
+ SavedMap,
+ #[cfg(not(feature="slint-about"))]
  PlacementPreview,
  #[cfg(not(feature="slint-about"))]
  PlacementMap,
@@ -429,6 +431,11 @@ enum LauncherAction{Focus(u8),
  #[cfg(not(feature="slint-about"))] RecentRemove,
  #[cfg(not(feature="slint-about"))] RecentRemoveCancel,
  #[cfg(not(feature="slint-about"))] RecentRestore,
+ #[cfg(not(feature="slint-about"))] FavoriteOpen,
+ #[cfg(not(feature="slint-about"))] FavoriteBack,
+ #[cfg(not(feature="slint-about"))] FavoriteSlot(usize),
+ #[cfg(not(feature="slint-about"))] FavoriteToggle,
+ #[cfg(not(feature="slint-about"))] FavoriteFirst,
  #[cfg(not(feature="slint-about"))] Calculator(desktop_calculator::Key),
  #[cfg(not(feature="slint-about"))] CalculatorHistory(desktop_calculator::HistoryAction),
  #[cfg(not(feature="slint-about"))] Converter(desktop_converter::Key),
@@ -530,12 +537,17 @@ const ORGANIZER_MEMORY:&[LauncherChoice]=&[
  ((224,196,180,32),OrganizerAction(Organize::UndoSavedEdit),b"UNDO REFERENCE",b""),
 ];
 #[cfg(not(feature="slint-about"))]
-const ORGANIZER_REVIEW:[LauncherChoice;5]=[
+const ORGANIZER_REVIEW:[LauncherChoice;6]=[
  ((32,196,180,32),OrganizerAction(Organize::Return),b"BACK",b""),
  ((224,196,180,32),OrganizerAction(Organize::Apply),b"APPLY SAVED",b""),
  ((416,196,196,32),OrganizerAction(Organize::Close),b"CLOSE",b""),
  ((32,86,180,32),OrganizerAction(Organize::ApplyWindow(0)),b"APPLY FILES",b""),
  ((224,86,180,32),OrganizerAction(Organize::ApplyWindow(1)),b"APPLY TERMINAL",b""),
+ ((416,308,196,26),OrganizerAction(Organize::Page(OrganizerPage::SavedMap)),b"COMPARE MAP",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const ORGANIZER_SAVED_MAP:[LauncherChoice;1]=[
+ ((416,89,196,32),OrganizerAction(Organize::Return),b"BACK REVIEW",b""),
 ];
 const APPS_VIEW: &[LauncherChoice] = &[
  ((32, 177, 316, 32), Focus(1), b"1  FILE MANAGER", b""),
@@ -661,6 +673,8 @@ const COMMAND_VIEW:&[LauncherChoice]=&[
 #[cfg(not(feature="slint-about"))]
 const COMMAND_REVIEW_VIEW:&[LauncherChoice]=&[
  ((32,92,153,24),LauncherAction::CommandReviewBack,b"BACK",b""),
+ ((32,286,153,26),LauncherAction::FavoriteFirst,b"MOVE FIRST",b""),
+ ((195,286,153,26),LauncherAction::FavoriteToggle,b"FAVORITE",b""),
  ((195,92,153,24),LauncherAction::CommandReviewOpen,b"OPEN VIEW",b""),
 ];
 
@@ -668,6 +682,8 @@ const COMMAND_REVIEW_VIEW:&[LauncherChoice]=&[
 const COMMAND_RECENT_REVIEW_VIEW:&[LauncherChoice]=&[
  ((32,92,153,24),LauncherAction::CommandReviewBack,b"BACK",b""),
  ((195,68,153,24),LauncherAction::RecentRemove,b"REMOVE",b""),
+ ((32,286,153,26),LauncherAction::FavoriteFirst,b"MOVE FIRST",b""),
+ ((195,286,153,26),LauncherAction::FavoriteToggle,b"FAVORITE",b""),
  ((195,92,153,24),LauncherAction::CommandReviewOpen,b"OPEN VIEW",b""),
 ];
 #[cfg(not(feature="slint-about"))]
@@ -683,7 +699,16 @@ const COMMAND_RECENT_VIEW:&[LauncherChoice]=&[
  ((32,126,316,28),LauncherAction::RecentSlot(3),b"",b""),
  ((32,92,153,24),LauncherAction::RecentBack,b"BACK",b""),
  ((195,92,153,24),LauncherAction::RecentClear,b"CLEAR LIST",b""),
+ ((195,286,153,26),LauncherAction::FavoriteOpen,b"FAVORITES",b""),
  ((195,68,153,24),LauncherAction::RecentRestore,b"UNDO REMOVE",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const COMMAND_FAVORITE_VIEW:&[LauncherChoice]=&[
+ ((32,222,316,28),LauncherAction::FavoriteSlot(0),b"",b""),
+ ((32,190,316,28),LauncherAction::FavoriteSlot(1),b"",b""),
+ ((32,158,316,28),LauncherAction::FavoriteSlot(2),b"",b""),
+ ((32,126,316,28),LauncherAction::FavoriteSlot(3),b"",b""),
+ ((32,92,316,24),LauncherAction::FavoriteBack,b"BACK TO RECENT",b""),
 ];
 #[cfg(not(feature="slint-about"))]
 const COMMAND_RECENT_CLEAR_VIEW:&[LauncherChoice]=&[
@@ -698,6 +723,7 @@ struct AppSearch { bytes:[u8;SEARCH_CAPACITY], len:usize, commands:Option<Action
  #[cfg(not(feature="slint-about"))] cleared_query:Option<([u8;SEARCH_CAPACITY],usize,usize)>,
  #[cfg(not(feature="slint-about"))] commands_parked:bool,
  #[cfg(not(feature="slint-about"))] recent_open:bool,
+ #[cfg(not(feature="slint-about"))] favorite_open:bool,
  #[cfg(not(feature="slint-about"))] recent_clear:bool,
  #[cfg(not(feature="slint-about"))] recent_remove:bool,
  #[cfg(not(feature="slint-about"))] app_mask:u8,
@@ -717,7 +743,7 @@ impl AppSearch{
  fn key(&mut self,key:u8){
   if key==0{*self=Self::default();return;}
   #[cfg(not(feature="slint-about"))]
-  if self.recent_open{return;}
+  if self.recent_open||self.favorite_open{return;}
   if let Some(palette)=self.active_commands_mut(){palette.key(key);return;}
   #[cfg(feature="slint-about")]
   match key{
@@ -757,7 +783,7 @@ impl AppSearch{
  }
  #[cfg(not(feature="slint-about"))]
  fn place_query_cursor(&mut self,x:u16,y:u16,h:u16)->bool{
-  if self.recent_open{return false;}
+  if self.recent_open||self.favorite_open{return false;}
   let command=self.active_commands().is_some();
   if self.active_commands().is_some_and(|p|p.preview().is_some()){return false;}
   // The text lane deliberately excludes the count/limit labels and all
@@ -861,6 +887,8 @@ pub struct Manager{
  #[cfg(not(feature="slint-about"))]
  recent_commands:[Option<IndexedCommand>;4],
  #[cfg(not(feature="slint-about"))]
+ favorite_commands:[Option<IndexedCommand>;4],
+ #[cfg(not(feature="slint-about"))]
  recent_removal:Option<(IndexedCommand,usize)>,
  #[cfg(not(feature="slint-about"))]
  open_notes:bool,
@@ -897,6 +925,8 @@ impl Manager{
  recipe_shelf:appearance_studio::RecipeShelf::default(),
    #[cfg(not(feature="slint-about"))]
    recent_commands:[None;4],
+   #[cfg(not(feature="slint-about"))]
+   favorite_commands:[None;4],
    #[cfg(not(feature="slint-about"))]
    recent_removal:None,
  #[cfg(not(feature="slint-about"))]
@@ -1160,7 +1190,7 @@ impl Manager{
  }
  fn command_refinements_visible(&self)->bool{
   #[cfg(not(feature="slint-about"))]
-  if self.command_preview().is_some()||self.recent_open(){return false;}
+  if self.command_preview().is_some()||self.recent_open()||self.favorite_open(){return false;}
   self.command_palette().is_some()
  }
  #[cfg(not(feature="slint-about"))]
@@ -1168,12 +1198,14 @@ impl Manager{
  #[cfg(not(feature="slint-about"))]
  fn open_recent_commands(&mut self){
   if let Some(s)=&mut self.app_search{
-   if s.active_commands().is_some(){s.recent_open=true;s.recent_clear=false;s.recent_remove=false;}
+   if s.active_commands().is_some(){s.recent_open=true;s.favorite_open=false;s.recent_clear=false;s.recent_remove=false;}
   }
   self.launcher_focus=None;
  }
  #[cfg(not(feature="slint-about"))]
  fn recent_open(&self)->bool{self.app_search.as_ref().is_some_and(|s|s.recent_open)}
+ #[cfg(not(feature="slint-about"))]
+ fn favorite_open(&self)->bool{self.app_search.as_ref().is_some_and(|s|s.favorite_open)}
  #[cfg(not(feature="slint-about"))]
  fn recent_clear(&self)->bool{self.app_search.as_ref().is_some_and(|s|s.recent_clear)}
  #[cfg(not(feature="slint-about"))]
@@ -1320,11 +1352,15 @@ impl Manager{
    OrganizerPage::Memory=>ORGANIZER_MEMORY,
    #[cfg(not(feature="slint-about"))]
    OrganizerPage::Review=>&ORGANIZER_REVIEW,
+   #[cfg(not(feature="slint-about"))]
+   OrganizerPage::SavedMap=>&ORGANIZER_SAVED_MAP,
    OrganizerPage::Precision=>&ORGANIZER_PRECISION,
    OrganizerPage::Alignment=>&ORGANIZER_ALIGNMENT,
   };}
   #[cfg(not(feature="slint-about"))]
   if self.command_preview().is_some(){return if self.recent_remove(){COMMAND_RECENT_REMOVE_VIEW}else if self.recent_open(){COMMAND_RECENT_REVIEW_VIEW}else{COMMAND_REVIEW_VIEW};}
+  #[cfg(not(feature="slint-about"))]
+  if self.favorite_open(){return COMMAND_FAVORITE_VIEW;}
   #[cfg(not(feature="slint-about"))]
   if self.recent_open(){return if self.recent_clear(){COMMAND_RECENT_CLEAR_VIEW}else{COMMAND_RECENT_VIEW};}
   if self.command_palette().is_some(){COMMAND_VIEW}
@@ -1382,6 +1418,10 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    (_,LauncherAction::RecentSlot(slot))=>self.recent_commands.get(slot).is_some_and(Option::is_some),
    #[cfg(not(feature="slint-about"))]
+   (_,LauncherAction::FavoriteSlot(slot))=>self.favorite_commands.get(slot).is_some_and(Option::is_some),
+   #[cfg(not(feature="slint-about"))]
+   (_,LauncherAction::FavoriteFirst)=>self.command_preview().is_some_and(|c|self.favorite_commands[1..].contains(&Some(c))),
+   #[cfg(not(feature="slint-about"))]
    (_,LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Select(slot)))=>self.calculator.has_record(slot),
    #[cfg(not(feature="slint-about"))]
    (_,LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::UndoRemove))=>self.calculator.can_undo_remove(),
@@ -1400,6 +1440,10 @@ impl Manager{
    LauncherAction::DisplayTool(a)=>self.display_tools.enabled(a),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::RecentClear=>self.recent_commands[0].is_some(),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::FavoriteFirst=>self.command_preview().is_some_and(|c|self.favorite_commands[1..].contains(&Some(c))),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::FavoriteToggle=>self.command_preview().is_some_and(|c|self.favorite_commands.contains(&Some(c))||self.favorite_commands[3].is_none()),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::RecentRestore=>self.recent_removal.is_some(),
    #[cfg(not(feature="slint-about"))]
@@ -1438,7 +1482,7 @@ impl Manager{
  fn activate_only_search_match(&mut self){
   let Some(search)=&self.app_search else{return;};
   #[cfg(not(feature="slint-about"))]
-  if search.recent_open{return;}
+  if search.recent_open||search.favorite_open{return;}
   if let Some(palette)=search.active_commands(){
    if let Some(command)=palette.single(){self.choose_indexed_command(command);}
    return;
@@ -1480,6 +1524,8 @@ impl Manager{
      if previous!=studio.page{self.launcher_focus=None;
       #[cfg(not(feature="slint-about"))]
       if action==StudioAction::ContrastBack{self.launcher_focus=Some(appearance_studio::CONTRAST_INDEX);}
+      #[cfg(not(feature="slint-about"))]
+      if action==StudioAction::CompareRecipesBack{self.launcher_focus=Some(appearance_studio::RECIPE_COMPARE_INDEX);}
       #[cfg(not(feature="slint-about"))]
       if action==StudioAction::ContrastDetailBack{if let StudioPage::ContrastDetail(role)=previous{self.launcher_focus=Some(usize::from(role));}}
      }
@@ -1539,6 +1585,43 @@ impl Manager{
    },
    #[cfg(not(feature="slint-about"))]
    LauncherAction::RecentOpen=>self.open_recent_commands(),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::FavoriteOpen=>{
+    if let Some(s)=&mut self.app_search{
+     if s.recent_open&&!s.recent_clear{s.recent_open=false;s.favorite_open=true;self.launcher_focus=None;}
+    }
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::FavoriteBack=>{
+    if let Some(s)=&mut self.app_search{
+     if s.favorite_open{s.favorite_open=false;s.recent_open=true;
+      self.launcher_focus=COMMAND_RECENT_VIEW.iter().position(|&(_,a,_,_)|matches!(a,LauncherAction::FavoriteOpen));}
+    }
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::FavoriteSlot(slot)=>{
+    if let Some(command)=self.favorite_commands.get(slot).copied().flatten(){
+     if let Some(p)=self.app_search.as_mut().and_then(AppSearch::active_commands_mut){p.preview_recent(command);self.launcher_focus=None;}
+    }
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::FavoriteFirst=>{
+    if let Some(command)=self.command_preview(){
+     if let Some(slot)=self.favorite_commands.iter().position(|c|*c==Some(command)){
+      self.favorite_commands.copy_within(..slot,1);self.favorite_commands[0]=Some(command);
+     }
+     self.launcher_focus=None;
+    }
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::FavoriteToggle=>{
+    if let Some(command)=self.command_preview(){
+     if let Some(slot)=self.favorite_commands.iter().position(|c|*c==Some(command)){
+      self.favorite_commands.copy_within(slot+1..,slot);self.favorite_commands[3]=None;
+     }else if let Some(empty)=self.favorite_commands.iter_mut().find(|c|c.is_none()){*empty=Some(command);}
+     self.launcher_focus=None; // Neither repeated Enter nor this edit opens a route.
+    }
+   },
    #[cfg(not(feature="slint-about"))]
    LauncherAction::RecentBack=>{
     if let Some(s)=&mut self.app_search{
@@ -1648,6 +1731,8 @@ impl Manager{
      Some(layout_guide::DISPLAY_ENTRY_INDEX)
     }else if cfg!(not(feature="slint-about")) && layout_guide::returning_from_details(self.settings,page){
      Some(layout_guide::DETAIL_ENTRY_INDEX)
+    }else if display_tools::returning_from_overlap_details(self.settings,page){
+     Some(1)
     }else if layout_guide::returning_from_gaps(self.settings,page){
      Some(layout_guide::GAP_ENTRY_INDEX)
     }else if matches!(self.settings,Some(SettingsPage::ScreenCheck(_)))&&page==SettingsPage::Display{
@@ -1677,7 +1762,7 @@ impl Manager{
     self.capacity.apply(key);
     self.launcher_focus=Some(match key{
      desktop_capacity::Key::Overview=>0,
-     desktop_capacity::Key::BackOverview=>desktop_capacity::OVERVIEW_ENTRY,
+     desktop_capacity::Key::BackOverview|desktop_capacity::Key::UseBytes=>desktop_capacity::OVERVIEW_ENTRY,
      _=>choice,
     });
    },
@@ -1840,6 +1925,12 @@ impl Manager{
       self.organizer.page=Some(OrganizerPage::PlacementMap);self.launcher_focus=Some(0);
      }
     },
+    #[cfg(not(feature="slint-about"))]
+    Organize::Page(OrganizerPage::SavedMap)=>{
+     if self.organizer.page==Some(OrganizerPage::Review){
+      self.organizer.page=Some(OrganizerPage::SavedMap);self.launcher_focus=Some(0);
+     }
+    },
     Organize::Page(page)=>{
      self.organizer.page=Some(page);self.launcher_focus=None;self.organizer.message=b"";
      #[cfg(not(feature="slint-about"))]
@@ -1866,6 +1957,10 @@ impl Manager{
        self.organizer.placement_preview=None;
        self.launcher_focus=Some(9);
        return;
+      }
+      #[cfg(not(feature="slint-about"))]
+      if self.organizer.page==Some(OrganizerPage::SavedMap){
+       self.organizer.page=Some(OrganizerPage::Review);self.launcher_focus=Some(5);return;
       }
       #[cfg(not(feature="slint-about"))]
       if self.organizer.page==Some(OrganizerPage::Review){
@@ -1982,6 +2077,11 @@ impl Manager{
     self.open_recent_commands();
    },
    #[cfg(not(feature="slint-about"))]
+   Action::Favorites=>{
+    self.set_launcher(true);self.start_app_search();self.open_command_palette(false);
+    if let Some(s)=&mut self.app_search{s.favorite_open=true;}
+   },
+   #[cfg(not(feature="slint-about"))]
    Action::Status=>{self.set_launcher(true);self.status_tray.open();},
    Action::Appearance=>{self.set_launcher(true);self.appearance_entry_theme=Some(self.theme);},
    Action::Focus(front)=>{
@@ -2076,7 +2176,7 @@ impl Manager{
     // Newly admitted caret keys must not even disturb the focus of a
     // Review/Recent modal or the original append-only Slint pilot.
     #[cfg(not(feature="slint-about"))]
-    let allowed=!caret_key||(!next.recent_open()&&next.command_preview().is_none());
+    let allowed=!caret_key||(!next.recent_open()&&!next.favorite_open()&&next.command_preview().is_none());
     #[cfg(feature="slint-about")]
     let allowed=!caret_key;
     if allowed {
@@ -2531,6 +2631,8 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     2 if self.recent_open()=>b"RECENT COMMANDS",
     #[cfg(not(feature="slint-about"))]
+    2 if self.favorite_open()=>b"FAVORITE COMMANDS",
+    #[cfg(not(feature="slint-about"))]
     2 if self.command_palette().is_some_and(ActionPalette::review_mode)=>b"REVIEW RESULTS",
     2 if self.command_palette().is_some()=>b"COMMAND PALETTE",
     2=>b"APP SEARCH",3=>b"APPEARANCE",
@@ -2544,6 +2646,8 @@ impl Manager{
      OrganizerPage::Memory=>b"LAYOUT MEMORY",
      #[cfg(not(feature="slint-about"))]
      OrganizerPage::Review=>b"LAYOUT REVIEW",
+     #[cfg(not(feature="slint-about"))]
+     OrganizerPage::SavedMap=>b"SAVED LAYOUT MAP",
      OrganizerPage::Precision=>b"PRECISION MOVE",
      OrganizerPage::Alignment=>b"PEER ALIGNMENT",
     }}else if self.appearance_entry_theme.is_some(){b"APPEARANCE"}else{match self.settings{
@@ -2578,7 +2682,8 @@ impl Manager{
     Some(StudioPage::Recipes)=>b"THEME RECIPES",
     #[cfg(not(feature="slint-about"))] Some(StudioPage::Contrast)=>b"CONTRAST",
     #[cfg(not(feature="slint-about"))] Some(StudioPage::ContrastDetail(_))=>b"ROLE DETAIL",
-    #[cfg(not(feature="slint-about"))] Some(StudioPage::RecipeRecovery)=>b"RECIPE UNDO",Some(StudioPage::Gallery)=>b"THEME GALLERY",None=>heading,
+    #[cfg(not(feature="slint-about"))] Some(StudioPage::RecipeRecovery)=>b"RECIPE UNDO",
+    #[cfg(not(feature="slint-about"))] Some(StudioPage::RecipeCompare)=>b"SLOT COMPARE",Some(StudioPage::Gallery)=>b"THEME GALLERY",None=>heading,
    };
    let heading:&[u8]=match self.session{
     Some(SessionPage::Guide)=>b"SESSION POWER GUIDE",
@@ -2625,7 +2730,7 @@ impl Manager{
    }else if let Some(page)=self.organizer.page{
     if page==OrganizerPage::Memory{r.text(442,h-bottom+18,b"SESSION ONLY",ink);}
     #[cfg(not(feature="slint-about"))]
-    if page==OrganizerPage::Review{r.text(442,h-bottom+18,b"SESSION ONLY",ink);}
+    if page==OrganizerPage::Review{r.text(254,h-bottom+18,b"SESSION ONLY",ink);}
     for (slot,x) in [(0,42),(1,312)]{
      let name:&[u8]=if slot==0{b"FILES"}else{b"TERMINAL"};
      let w=self.frame.windows[slot];
@@ -2637,7 +2742,7 @@ impl Manager{
     let status=if self.floating.is_some(){b"RESTORE FLOATING TO MOVE".as_slice()}
      else if self.organizer.message.is_empty(){b"POSITIONS ONLY".as_slice()}else{self.organizer.message};
     #[cfg(not(feature="slint-about"))]
-    let status=if matches!(page,OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap){b"POSITIONS ONLY".as_slice()}else{status};
+    let status=if matches!(page,OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap|OrganizerPage::SavedMap){b"POSITIONS ONLY".as_slice()}else{status};
     r.text(270,h-127,status,ink);
     #[cfg(not(feature="slint-about"))]
     if page==OrganizerPage::PlacementPreview{
@@ -2653,9 +2758,10 @@ impl Manager{
      r.text(42,h-82,self.organizer.placement_status(&self.frame,self.floating.is_some()),ink);
     }
     #[cfg(not(feature="slint-about"))]
-    if page==OrganizerPage::PlacementMap{
+    if matches!(page,OrganizerPage::PlacementMap|OrganizerPage::SavedMap){
+     let saved_map=page==OrganizerPage::SavedMap;
      r.text(42,h-269,b"LIVE WINDOWS",ink);
-     r.text(338,h-269,b"PROPOSED WINDOWS",ink);
+     r.text(338,h-269,if saved_map{b"SAVED PROJECTION".as_slice()}else{b"PROPOSED WINDOWS"},ink);
      let extent=(self.frame.width,self.frame.height);
      let map=|r:&mut SceneRow<'_>,left:i32,windows:[WindowFrame;2]|{
       display_tools::draw_window_map_at(r,left,h-244,284,ink,self.frame.front,windows,extent.0,extent.1);
@@ -2666,12 +2772,19 @@ impl Manager{
       }else{r.text(left+4,h-171,b"NEEDS TWO VISIBLE",ink);}
      };
      map(&mut r,32,self.frame.windows);
-     if let Some(positions)=self.organizer.proposed_placement(&self.frame).filter(|_|self.floating.is_none()){
+     let candidate=if saved_map{self.organizer.saved}else{self.organizer.proposed_placement(&self.frame)};
+     if let Some(positions)=candidate.filter(|_|self.floating.is_none()){
       let mut projected=self.frame;
       WindowOrganizer::apply_positions(&mut projected,positions);
       map(&mut r,328,projected.windows);
-     }else{r.text(338,h-218,b"NO VALID PROPOSAL",ink);}
-     r.text(42,h-104,self.organizer.placement_status(&self.frame,self.floating.is_some()),ink);
+     }else{
+      let missing:&[u8]=if !saved_map{b"NO VALID PROPOSAL".as_slice()}
+       else if self.organizer.saved.is_none(){b"NO SAVED POSITIONS"}else{b"RESTORE FLOATING"};
+      r.text(338,h-218,missing,ink);
+     }
+     let status=if saved_map{self.organizer.review_status(&self.frame,self.floating.is_some())}
+      else{self.organizer.placement_status(&self.frame,self.floating.is_some())};
+     r.text(42,h-104,status,ink);
      r.text(42,h-82,b"FRONT SOLID REAR DASH",ink);
     }
     let saved:&[u8]=if self.organizer.saved.is_some(){b"SAVED POSITIONS AVAILABLE"}else{b"NO SAVED POSITIONS"};
@@ -2732,6 +2845,8 @@ impl Manager{
       if command.target==CommandTarget::Notes{r.text(42,h-152,b"BUSY EDITOR KEPT",ink);}
       r.text(42,h-124,b"NO ACTION TAKEN",ink);
       }
+     }else if self.favorite_open(){
+      r.text(42,h-249,if self.favorite_commands[0].is_none(){b"NO FAVORITE COMMANDS".as_slice()}else{b"CHOOSE TO REVIEW"},ink);
      }else if self.recent_open(){
       r.text(42,h-249,if self.recent_clear(){b"FORGET SESSION LIST".as_slice()}else if self.recent_commands[0].is_none(){b"NO RECENT COMMANDS"}else{b"CHOOSE TO REVIEW"},ink);
       if self.recent_clear(){r.text(42,h-218,b"NO APP OR FILE CHANGES",ink);}
@@ -2894,6 +3009,7 @@ impl Manager{
    if let Some(studio)=self.studio{
     #[cfg(not(feature="slint-about"))]
     if matches!(studio.page,StudioPage::Contrast|StudioPage::ContrastDetail(_)){studio.render_contrast(&mut r,h,ink,self.style,rgb);}
+    else if studio.page==StudioPage::RecipeCompare{studio.render_recipe_compare(&mut r,h,ink,self.theme,self.style,rgb);}
     else{studio.render(&mut r,h,ink,rgb);}
     #[cfg(feature="slint-about")]
     studio.render(&mut r,h,ink,rgb);
@@ -2944,12 +3060,16 @@ impl Manager{
      LauncherAction::CommandSlot(i)=>self.command_palette().and_then(|p|p.item(i)),
      #[cfg(not(feature="slint-about"))]
      LauncherAction::RecentSlot(i)=>self.recent_commands.get(i).copied().flatten(),
+     #[cfg(not(feature="slint-about"))]
+     LauncherAction::FavoriteSlot(i)=>self.favorite_commands.get(i).copied().flatten(),
      _=>None,
     };
     #[cfg(not(feature="slint-about"))]
     let label=match action{
      SearchClear if self.app_search.as_ref().is_some_and(AppSearch::can_restore_query)=>b"UNDO CLEAR".as_slice(),
      OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::Home)&&self.organizer.from_layout_details=>b"BACK DETAILS".as_slice(),
+     LauncherAction::FavoriteToggle if self.command_preview().is_some_and(|c|self.favorite_commands.contains(&Some(c)))=>b"UNFAVORITE".as_slice(),
+     LauncherAction::FavoriteToggle if self.favorite_commands[3].is_some()=>b"LIST FULL".as_slice(),
      LauncherAction::CommandReviewToggle if self.command_palette().is_some_and(ActionPalette::review_mode)=>b"DIRECT".as_slice(),
      LauncherAction::CommandReviewOpen if self.command_preview().is_some_and(|p|p.category==b"APP")=>b"OPEN APP".as_slice(),
      _=>label,
@@ -2970,7 +3090,7 @@ impl Manager{
     let foreground_button=active||matches!(action,Setting(ACCESS_TOOLS));
     r.fill(left,h-bottom,width,rows,if foreground_button{button}else if !enabled{shell}else if aid(aids::SEPARATE_ROWS)&&slot%2==1{unfocused}else{title});
     #[cfg(not(feature="slint-about"))]
-    if matches!(action,LauncherAction::Studio(StudioAction::Contrast)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap))|LauncherAction::UtilityHub|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear)){
+    if matches!(action,LauncherAction::Studio(StudioAction::Contrast)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap))|LauncherAction::UtilityHub|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear)){
      // The compact title-band history action is a visible button, not a label.
      r.fill(left,h-bottom,width,1,line);
      r.fill(left,h-bottom+rows-1,width,1,line);
@@ -3057,7 +3177,7 @@ impl Manager{
    }else if let Some(palette)=self.command_palette(){
     #[cfg(not(feature="slint-about"))]
     if palette.preview().is_some(){r.text(42,h-62,b"TAB ENTER",ink);}
-    else if self.recent_open(){r.text(42,h-62,b"SESSION ONLY",ink);}
+    else if self.recent_open()||self.favorite_open(){r.text(42,h-62,b"SESSION ONLY",ink);}
     else{r.text(42,h-62,&palette.page_status(),ink);}
     #[cfg(feature="slint-about")]
     r.text(42,h-62,&palette.page_status(),ink);
@@ -3072,7 +3192,7 @@ impl Manager{
          |SettingsPage::About|SettingsPage::AboutScope|SettingsPage::AboutSupport)){
     // About pages use this band for their keyboard-focusable Back row.
     #[cfg(not(feature="slint-about"))]
-    if matches!(self.organizer.page,Some(OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap)){
+    if matches!(self.organizer.page,Some(OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap|OrganizerPage::SavedMap)){
      r.text(42,h-62,b"TAB ENTER  A CLOSE",ink);
     }else if self.organizer.page==Some(OrganizerPage::Review){
      // Two selective Apply controls occupy the former footer band.

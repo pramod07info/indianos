@@ -25,7 +25,7 @@ import time
 import traceback
 import zlib
 
-from test_r029_desktop_qemu import QemuSession, open_monitor, check_two_windows, color_at, differences
+from test_r029_desktop_qemu import QemuSession, open_monitor, check_two_windows, check_compact_windows, color_at, differences
 from test_boot_recovery_qemu import checked_run
 from test_r031_files_gui_qemu import physical_key, PHYSICAL
 from test_m1_terminal_persistence_qemu import (
@@ -196,6 +196,14 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         slot, edge = field.removeprefix("layout-gap-").split("-")
         top = height - 252 + (50 if slot == "terminal" else 0)
         x, y, count = (195 if edge in ("r", "b") else 42), top + (32 if edge in ("t", "b") else 16), 144
+    elif field.startswith("overlap-detail-"):
+        name = field.removeprefix("overlap-detail-")
+        x, offset, count = {"front": (138,248,180), "rear": (138,228,180),
+                            "covered": (186,210,144), "uncovered": (186,190,144),
+                            "total": (186,170,144), "units": (42,150,294)}[name]
+        y = height - offset
+    elif field == "favorite-toggle":
+        x, y, count = 205, height - 281, 120
     elif field == "layout-guide-mode":
         x, y, count = 42, height - 216, 300
     elif field == "settings-title":
@@ -255,6 +263,13 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         y = height - offset
     elif field == "organizer-title":
         x, y, count = 36, height - 298, 252
+    elif field in ("organizer-review-title", "organizer-review-session", "organizer-review-map-button"):
+        x, offset, count = {
+            "organizer-review-title": (36, 298, 216),
+            "organizer-review-session": (254, 298, 144),
+            "organizer-review-map-button": (426, 303, 132),
+        }[field]
+        y = height - offset
     elif field == "organizer-memory":
         x, y, count = 42, height - 104, 320
     elif field.startswith("converter-"):
@@ -278,7 +293,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                                 "unit": (42, 236, 60), "whole": (102, 236, 240),
                                 "remainder": (102, 218, 240), "mode": (162, 281, 108),
                                 "status": (42, 218, 300), "copy": (282, 281, 48),
-                                "shortcuts": (36, 62, 84), "all-title": (222, 281, 108)}[suffix]
+                                "shortcuts": (36, 62, 84), "all-title": (222, 281, 108), "transfer": (42, 71, 204)}[suffix]
         y = height - offset
     elif field.startswith("calculator-memory-"):
         suffix = field.removeprefix("calculator-memory-")
@@ -317,6 +332,15 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         y, count = height - 246, 132
     elif field in ("recipe-slot-a", "recipe-slot-b"):
         x, y, count = (42 if field.endswith("-a") else 205), height - 231, 72
+    elif field.startswith("recipe-compare-"):
+        side,part=field.removeprefix("recipe-compare-").split("-")
+        if side not in ("a","b"):
+            raise AssertionError("invalid recipe comparison side")
+        left=42 if side=="a" else 205
+        dx,offset,count={"theme":(68,229,72),"accent":(48,209,60),
+                         "wall":(0,189,144),"chrome":(0,169,144),
+                         "dock":(0,149,144),"status":(0,108,132)}[part]
+        x,y=left+dx,height-offset
     elif field.startswith("contrast-detail-"):
         side, part = field.removeprefix("contrast-detail-").split("-")
         if side not in ("base", "next"):
@@ -421,12 +445,12 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "contrast-review-", "contrast-detail-")) or field in (
+    if field.startswith(("overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "contrast-review-", "contrast-detail-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
-            "display-tools-grid", "display-tools-undo", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
-            "organizer-title", "organizer-memory", "switcher-title", "switcher-footer",
+            "favorite-toggle", "display-tools-grid", "display-tools-undo", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
+            "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "organizer-review-live",
             "dock-pins-title", "dock-pins-redo", "recipe-slot-a", "recipe-slot-b",
@@ -444,6 +468,14 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                 raise AssertionError(f"{field} pixels do not display exact {expected!r}")
             if require_clear_files_canvas and field != "terminal" and not ink and pixel != files_canvas:
                 raise AssertionError(f"{field} has a stray pixel on the Crystal Light canvas")
+
+
+def verify_layout_review_header(image: tuple[int,int,bytes]) -> None:
+    # The session badge now shares the header with the new map button.
+    # Check all three independent text fields, including trailing title cells.
+    verify_text_pixels(image, "organizer-review-title", "LAYOUT REVIEW")
+    verify_text_pixels(image, "organizer-review-session", "SESSION ONLY")
+    verify_text_pixels(image, "organizer-review-map-button", "COMPARE MAP")
 
 
 def verify_dock_pin_label(frame: tuple[int, int, bytes], right: bool, label: str) -> None:
@@ -2281,6 +2313,19 @@ def exercise_launcher_arrows(session: QemuSession, folder: Path, size: tuple[int
     acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
 
 
+def verify_recipe_comparison_swatches(frame: tuple[int,int,bytes]) -> None:
+    height = frame[1]
+    # Stored recipes use the wallpaper top/bottom and shell/dock/button
+    # tokens respectively. The actual top bar uses shell, not top.
+    for x, values in (
+        (47, ((219,231,252),(246,233,248),(247,249,255),(236,241,253),(83,65,145))),
+        (210, ((13,21,42),(27,38,68),(20,30,52),(28,39,66),(57,80,153))),
+    ):
+        for i, expected in enumerate(values):
+            if color_at(frame,x+i*26,height-122) != bytes(expected):
+                raise AssertionError(f"Recipe comparison swatch {i} at {x} differs from stored palette")
+
+
 def exercise_theme_workshop(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
     center = (width // 2, height // 2)
@@ -2326,6 +2371,20 @@ def exercise_theme_workshop(session: QemuSession, folder: Path, size: tuple[int,
         raise AssertionError("Recipe preview wrote the applied theme")
     verify_text_pixels(stopped, "recipe-slot-a", "LIGHT")
     verify_text_pixels(stopped, "recipe-slot-b", "DARK")
+    click(245, 210)  # Recovery.
+    click(86, 102)    # Compare stored A and B without applying.
+    compared = shot("recipe-slot-comparison")
+    verify_text_pixels(compared, "appearance-title", "SLOT COMPARE")
+    for side, theme, state in (("a","LIGHT","APPLIED"),("b","DARK","DIFFERS")):
+        for part,value in (("theme",theme),("accent","AMBER"),("wall","WALL GRAD"),
+                           ("chrome","CHROME STD"),("dock","DOCK STD"),("status",state)):
+            verify_text_pixels(compared, f"recipe-compare-{side}-{part}", value)
+    verify_recipe_comparison_swatches(compared)
+    if color_at(compared,width-6,4)!=bytes((247,249,255)):
+        raise AssertionError("Comparing stored recipes applied a theme")
+    click(86, 76)    # Back to Recovery.
+    verify_text_pixels(shot("recipe-compare-back"), "appearance-title", "RECIPE UNDO")
+    click(86, 130)   # Back to Recipes.
     click(86, 76)    # Clear B.
     click(245, 210)  # Recipe recovery.
     frame = shot("recipe-recovery")
@@ -3401,7 +3460,14 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
         raise AssertionError("Read-only browsing leaked input or committed a mutation")
 
 
-def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+def command_search_pointer_park(size: tuple[int, int]) -> tuple[int, int]:
+    # At the compact viewport the original center route is shorter and
+    # already uses an explicit far park for the one obstructed query shot.
+    return utility_pointer_park(size) if size[0] >= 1000 else (size[0]//2,size[1]//2)
+
+
+def exercise_app_command_palette_search(session: QemuSession, folder: Path, size: tuple[int, int],
+                                        park: tuple[int, int] | None = None) -> None:
     width, height = size
     center = (width // 2, height // 2)
     query_ack = "desktop Apps search query acknowledged"
@@ -3420,61 +3486,66 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
         acknowledged_key(session, "a", "R031.1 application launcher OPEN")
         acknowledged_key(session, "s", "desktop Apps search opened")
 
+    # Only this narrow search/refinement journey uses a nearby park.
+    # The later wide organizer, right-hand tray and Notes journeys retain
+    # the original center point. Every packet still uses await_pointer.
+    park = command_search_pointer_park(size) if park is None else park
+    move_pointer(session, center, park)
     search()
     for char in "fi":
         acknowledged_key(session, char, query_ack)
-    click(center, (260, height - 240))
+    click(park, (260, height - 240))
     opened = shot("pointer-open")
     verify_text_pixels(opened, "settings-title", "COMMAND PALETTE", (0, -35))
     verify_text_pixels(opened, "search-files", "OPEN FILES", (0, -85))
     verify_text_pixels(opened, "palette-count", "26 RESULTS 1/7 ")
-    click(center, (250, height - 80))
+    click(park, (250, height - 80))
     second = shot("next-page")
     verify_text_pixels(second, "search-files", "ACCESSIBILITY", (0, -85))
     verify_text_pixels(second, "palette-count", "26 RESULTS 2/7 ")
-    click(center, (250, height - 80))
+    click(park, (250, height - 80))
     third = shot("third-page")
     verify_text_pixels(third, "search-files", "WINDOW ORGANIZER", (0, -85))
     verify_text_pixels(third, "palette-count", "26 RESULTS 3/7 ")
-    click(center, (250, height - 80))
+    click(park, (250, height - 80))
     fourth = shot("fourth-page")
     verify_text_pixels(fourth, "search-files", "REVIEW SAVED", (0, -85))
     verify_text_pixels(fourth, "palette-count", "26 RESULTS 4/7 ")
-    click(center, (250, height - 80))
+    click(park, (250, height - 80))
     fifth = shot("fifth-page")
     verify_text_pixels(fifth, "search-files", "DESKTOP TOUR", (0, -85))
     verify_text_pixels(fifth, "palette-count", "26 RESULTS 5/7 ")
-    click(center, (285, height - 57))  # Opt into review without changing page.
+    click(park, (285, height - 57))  # Opt into review without changing page.
     verify_text_pixels(shot("review-mode"), "settings-title", "REVIEW RESULTS", (0, -35))
-    click(center, (100, height - 210))
+    click(park, (100, height - 210))
     review = shot("review-tour-preview")
     verify_text_pixels(review, "settings-title", "COMMAND REVIEW", (0, -35))
     verify_text_pixels(review, "search-query", "DESKTOP TOUR", (0, -81))
     verify_text_pixels(review, "search-query", "NO ACTION TAKEN", (0, 44))
     acknowledged_key(session, "ret", selected)  # No focused action; stays in preview.
     verify_text_pixels(shot("review-inert"), "settings-title", "COMMAND REVIEW", (0, -35))
-    click(center, (100, height - 80))
+    click(park, (100, height - 80))
     verify_text_pixels(shot("review-canceled"), "palette-count", "26 RESULTS 5/7 ")
-    click(center, (285, height - 57))  # Return to ordinary direct selection.
-    click(center, (250, height - 80))
+    click(park, (285, height - 57))  # Return to ordinary direct selection.
+    click(park, (250, height - 80))
     last_page = shot("sixth-page")
     verify_text_pixels(last_page, "search-files", "OPEN NOTES", (0, -85))
     verify_text_pixels(last_page, "search-files", "CALCULATOR", (0, -53))
     verify_text_pixels(last_page, "search-files", "CONVERTER", (0, -21))
     verify_text_pixels(last_page, "search-files", "DATA SIZE", (0, 11))
     verify_text_pixels(last_page, "palette-count", "26 RESULTS 6/7 ")
-    click(center, (250, height - 80))
+    click(park, (250, height - 80))
     dock_page = shot("seventh-page")
     verify_text_pixels(dock_page, "search-files", "DOCK QUICK", (0, -85))
     verify_text_pixels(dock_page, "search-files", "DOCK PINS", (0, -53))
     verify_text_pixels(dock_page, "palette-count", "26 RESULTS 7/7 ")
-    click(center, (90, height - 273))
+    click(park, (90, height - 273))
     returned = shot("query-restored")
     verify_text_pixels(returned, "search-title", "APP SEARCH")
     verify_text_pixels(returned, "search-query", "FI")
     verify_text_pixels(returned, "search-files", "FILE MANAGER")
 
-    click(center, (260, height - 202))  # Clear the ordinary query (top right of Search).
+    click(park, (260, height - 202))  # Clear the ordinary query (top right of Search).
     previous = None
     for char in "commands":
         if char == previous:
@@ -3507,7 +3578,7 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     # Preserve the original direct unique-alias route as a separate journey.
     session.drain_serial(0.1)
     search()
-    click(center, (260, height - 240))
+    click(park, (260, height - 240))
     for char in "resolution":
         acknowledged_key(session, char, query_ack)
     acknowledged_key(session, "ret", selected)
@@ -3516,14 +3587,14 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
 
     session.drain_serial(0.1)  # Do not treat repeated physical A as a held key.
     search()
-    click(center, (260, height - 240))
+    click(park, (260, height - 240))
     for char in "help":
         acknowledged_key(session, char, query_ack)
     verify_text_pixels(shot("help-match"), "search-files", "SHORTCUTS", (0, -85))
     acknowledged_key(session, "ret", selected)
     verify_text_pixels(shot("help-topics"), "settings-title", "SHORTCUTS")
 
-    click(center, (115, height - 180))  # Open the actual Guided Help practice topic.
+    click(park, (115, height - 180))  # Open the actual Guided Help practice topic.
     practice = shot("help-practice")
     verify_text_pixels(practice, "settings-title", "INPUT PRACTICE")
     verify_text_pixels(practice, "help-feedback", "TRY KEYS AND TARGET BELOW")
@@ -3539,12 +3610,12 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
 
     session.drain_serial(0.1)
     search()
-    click(center, (260, height - 240))
-    click(center, (90, height - 423))
+    click(park, (260, height - 240))
+    click(park, (90, height - 423))
     apps = shot("scope-apps")
     verify_text_pixels(apps, "palette-refine-left", "SCOPE APPS")
     verify_text_pixels(apps, "search-files", "OPEN FILES", (0, -85))
-    click(center, (90, height - 423))
+    click(park, (90, height - 423))
     views = shot("scope-views")
     verify_text_pixels(views, "palette-refine-left", "SCOPE VIEWS")
     verify_text_pixels(views, "search-files", "OPEN SETTINGS", (0, -85))
@@ -3553,26 +3624,26 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     typo = shot("palette-caret-typo")
     verify_text_pixels(typo, "search-query", "HLEP", (0, -81))
     verify_query_caret(typo, command=True, position=4)
-    click(center, (66, height - 244))  # After HL, leaving EP as the suffix.
+    click(park, (66, height - 244))  # After HL, leaving EP as the suffix.
     acknowledged_key(session, "backspace", query_ack)
     query_cursor_key(session, "bracket_right", query_ack)
     acknowledged_key(session, "l", query_ack)
     # The compact center pointer can cover the rightmost query hint glyph.
     # Park outside the command panel for the full independent pixel oracle.
     parked_query = (width - 8, height // 2)
-    move_pointer(session, center, parked_query)
+    move_pointer(session, park, parked_query)
     corrected = shot("palette-caret-corrected")
-    move_pointer(session, parked_query, center)
+    move_pointer(session, parked_query, park)
     verify_text_pixels(corrected, "search-query", "HELP", (0, -81))
     verify_text_pixels(corrected, "search-files", "SHORTCUTS", (0, -85))
     verify_query_caret(corrected, command=True, position=3)
     verify_text_pixels(corrected, "palette-query-cursor-hint", "[] MOVE")
-    click(center, (250, height - 403))  # Disable aliases without erasing query.
+    click(park, (250, height - 403))  # Disable aliases without erasing query.
     no_alias = shot("aliases-off")
     verify_text_pixels(no_alias, "search-query", "HELP", (0, -81))
     verify_text_pixels(no_alias, "search-files", "NO COMMAND MATCH", (0, -80))
     verify_text_pixels(no_alias, "palette-refine-right", "UNDO FILTER", (0, 78))
-    click(center, (250, height - 343))  # Undo alias rule, preserving HELP and scope.
+    click(park, (250, height - 343))  # Undo alias rule, preserving HELP and scope.
     undone = shot("rules-undo")
     verify_text_pixels(undone, "search-files", "SHORTCUTS", (0, -85))
     verify_text_pixels(undone, "palette-refine-right", "REDO FILTER", (0, 78))
@@ -3581,25 +3652,25 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(redo, "search-files", "NO COMMAND MATCH", (0, -80))
     verify_text_pixels(redo, "palette-recovery-count", "RECOVER 01 RESULTS")
     verify_text_pixels(redo, "palette-recovery-label", "ENABLE ALIASES")
-    click(center, (100, height - 133))  # Relax only the required alias restriction.
+    click(park, (100, height - 133))  # Relax only the required alias restriction.
     recovered = shot("rules-minimal-relax")
     verify_text_pixels(recovered, "search-query", "HELP", (0, -81))
     verify_text_pixels(recovered, "search-files", "SHORTCUTS", (0, -85))
     verify_text_pixels(recovered, "palette-refine-left", "SCOPE VIEWS")
     verify_text_pixels(recovered, "palette-refine-right", "ALIASES ON", (0, 20))
     verify_text_pixels(recovered, "desktop-active-app", "FILES ACTIVE")
-    click(center, (250, height - 343))  # Undo this relaxation only.
+    click(park, (250, height - 343))  # Undo this relaxation only.
     undo_relax = shot("rules-minimal-relax-undo")
     verify_text_pixels(undo_relax, "search-files", "NO COMMAND MATCH", (0, -80))
     verify_text_pixels(undo_relax, "palette-recovery-label", "ENABLE ALIASES")
-    click(center, (250, height - 383))  # Reset refinements without erasing query.
+    click(park, (250, height - 383))  # Reset refinements without erasing query.
     verify_text_pixels(shot("refinements-reset"), "search-files", "SHORTCUTS", (0, -85))
-    click(center, (250, height - 273))  # Clear query, then undo.
-    click(center, (90, height - 343))
+    click(park, (250, height - 273))  # Clear query, then undo.
+    click(park, (90, height - 343))
     restored_query = shot("query-clear-undo")
     verify_text_pixels(restored_query, "search-query", "HELP", (0, -81))
     verify_query_caret(restored_query, command=True, position=3)
-    click(center, (90, height - 273))  # Park the command filter, then edit the independent app query.
+    click(park, (90, height - 273))  # Park the command filter, then edit the independent app query.
     verify_text_pixels(shot("palette-parked"), "search-title", "APP SEARCH")
     acknowledged_key(session, "f", query_ack)
     acknowledged_key(session, "i", query_ack)
@@ -3612,19 +3683,43 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(resumed, "search-query", "HELP", (0, -81))
     verify_text_pixels(resumed, "search-files", "SHORTCUTS", (0, -85))
     verify_query_caret(resumed, command=True, position=3)
-    click(center, (90, height - 273))
+    click(park, (90, height - 273))
     verify_text_pixels(shot("app-query-after-resume"), "search-query", "FI")
-    click(center, (60, height - 24))  # Close via the Apps dock without forwarding a key.
+    click(park, (60, height - 24))  # Close via the Apps dock without forwarding a key.
 
     session.drain_serial(0.1)
     search()
-    click(center, (260, height - 240))
+    click(park, (260, height - 240))
     for key in ("s", "y", "s", "t", "e", "m", "spc", "i", "n", "f", "o"):
         acknowledged_key(session, key, query_ack)
     verify_text_pixels(shot("about-alias"), "search-files", "ABOUT INDIANOS", (0, -85))
     acknowledged_key(session, "ret", selected)
     verify_text_pixels(shot("about-opened"), "settings-title", "ABOUT INDIANOS")
     acknowledged_key(session, "a", "desktop Settings closed")
+
+    move_pointer(session, park, center)
+
+
+def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+    width, height = size
+    center = (width // 2, height // 2)
+    query_ack = "desktop Apps search query acknowledged"
+    selected = "desktop Apps keyboard selection acknowledged"
+
+    def shot(label: str) -> tuple[int, int, bytes]:
+        return session.shot(folder / f"desktop-0-command-palette-{label}.ppm")
+
+    def click(source: tuple[int, int], target: tuple[int, int]) -> None:
+        move_pointer(session, source, target)
+        pointer_button(session, target, 1)
+        pointer_button(session, target, 0)
+        move_pointer(session, target, source)
+
+    def search() -> None:
+        acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+        acknowledged_key(session, "s", "desktop Apps search opened")
+
+    exercise_app_command_palette_search(session, folder, size)
 
     # New tools are typed native views, not executable command strings.
     for query, field, title, pointer_route in [
@@ -3651,7 +3746,10 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
         else:
             acknowledged_key(session, "ret", selected)
         view = shot("route-" + query.replace(" ", "-"))
-        verify_text_pixels(view, field, title)
+        if query == "saved positions":
+            verify_layout_review_header(view)
+        else:
+            verify_text_pixels(view, field, title)
         verify_text_pixels(view, "desktop-active-app", "FILES ACTIVE")
         if query == "saved positions":
             verify_text_pixels(view, "organizer-memory", "NO SAVED POSITIONS")
@@ -3759,6 +3857,18 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             for y in (height - 175, height - 110):
                 if any(rgb_at(arrangement, x, y) != (38,53,80) for x in range(42, 336)):
                     raise AssertionError("Window arrangement map outline is not intact")
+            click(center, (270, height - 94))
+            area = shot("window-overlap-details")
+            verify_text_pixels(area, "settings-title", "OVERLAP DETAILS")
+            verify_text_pixels(area, "overlap-detail-front", "FILES")
+            verify_text_pixels(area, "overlap-detail-rear", "TERMINAL")
+            (fx,fy), (tx,ty) = live_origins["files"], live_origins["terminal"]
+            covered = max(0,min(fx+ww,tx+ww)-max(fx,tx))*max(0,min(fy+wh,ty+wh)-max(fy,ty))
+            for name, value in (("covered",covered),("uncovered",ww*wh-covered),("total",ww*wh)):
+                verify_text_pixels(area, f"overlap-detail-{name}", str(value))
+            verify_text_pixels(area, "overlap-detail-units", "PIXELS OF WINDOW BOUNDS")
+            click(center, (100, height - 94))
+            verify_text_pixels(shot("window-overlap-details-back"), "settings-title", "WINDOW OVERLAP")
             click(center, (150, height - 94))
             verify_text_pixels(shot("window-arrangement-back"), "settings-title", "DISPLAY TOOLS")
         acknowledged_key(session, "a", "R031.1 application launcher CLOSED" if field == "appearance-title" else "desktop Settings closed")
@@ -3779,10 +3889,19 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     preview = shot("recent-preview")
     verify_text_pixels(preview, "settings-title", "COMMAND REVIEW", (0, -35))
     verify_text_pixels(preview, "search-query", "DISPLAY TOOLS", (0, -81))
+    verify_text_pixels(preview, "favorite-toggle", "FAVORITE")
+    click(center, (270, height - 273))
+    favorited = shot("favorite-route")
+    verify_text_pixels(favorited, "favorite-toggle", "UNFAVORITE")
+    verify_text_pixels(favorited, "settings-title", "COMMAND REVIEW", (0, -35))
     acknowledged_key(session, "ret", selected)
     verify_text_pixels(shot("recent-preview-inert"), "settings-title", "COMMAND REVIEW", (0, -35))
     click(center, (100, height - 80))
     verify_text_pixels(shot("recent-preview-cancel"), "search-files", "WINDOW OVERLAP", (0, -85))
+    click(center, (100, height - 209))  # Add a second explicit favorite, not a launch.
+    click(center, (270, height - 273))
+    verify_text_pixels(shot("favorite-second-route"), "favorite-toggle", "UNFAVORITE")
+    click(center, (100, height - 80))
     click(center, (100, height - 80))
     returned = shot("recent-query-return")
     verify_text_pixels(returned, "search-query", "HELP", (0, -81))
@@ -3824,6 +3943,29 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     empty = shot("recent-cleared")
     verify_text_pixels(empty, "palette-recent-detail", "NO RECENT COMMANDS")
     verify_text_pixels(empty, "desktop-active-app", "FILES ACTIVE")
+    click(center, (270, height - 273))  # Favorites independent of cleared Recent.
+    favorites = shot("favorite-list")
+    verify_text_pixels(favorites, "settings-title", "FAVORITE COMMANDS", (0, -35))
+    verify_text_pixels(favorites, "search-files", "DISPLAY TOOLS", (0, -85))
+    verify_text_pixels(favorites, "search-files", "WINDOW OVERLAP", (0, -53))
+    click(center, (100, height - 178))
+    click(center, (100, height - 273))  # Move the reviewed favorite first.
+    click(center, (100, height - 80))
+    promoted = shot("favorite-priority")
+    verify_text_pixels(promoted, "search-files", "WINDOW OVERLAP", (0, -85))
+    verify_text_pixels(promoted, "search-files", "DISPLAY TOOLS", (0, -53))
+    click(center, (100, height - 209))
+    click(center, (270, height - 273))  # Remove only Window Overlap.
+    click(center, (100, height - 80))
+    verify_text_pixels(shot("favorite-priority-removed"), "search-files", "DISPLAY TOOLS", (0, -85))
+    click(center, (100, height - 209))
+    verify_text_pixels(shot("favorite-review"), "favorite-toggle", "UNFAVORITE")
+    click(center, (270, height - 273))
+    verify_text_pixels(shot("favorite-removed"), "favorite-toggle", "FAVORITE")
+    click(center, (100, height - 80))
+    verify_text_pixels(shot("favorite-empty"), "palette-recent-detail", "NO FAVORITE COMMANDS")
+    click(center, (100, height - 80))
+    verify_text_pixels(shot("favorite-back"), "palette-recent-detail", "NO RECENT COMMANDS")
     click(center, (60, height - 24))
 
     # Notes is an indexed route through the same physical launcher ACK, not
@@ -3850,8 +3992,8 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     if b"desktop Notes opened from launcher" in session.output[before_notes:]:
         raise AssertionError("Preview or cancellation launched Notes")
     click(center, (100, height - 210))
-    # Reopening a command review has only Back and Open App, not the
-    # five-item Apps menu. One Up wraps from no focus to Open App.
+    # Reopening a command review has Back, Favorite and Open App, not
+    # the Apps menu. One Up still wraps from no focus to Open App.
     acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")
     focused = shot("notes-review-open-focused")
     verify_text_pixels(focused, "settings-title", "COMMAND REVIEW", (0, -35))
@@ -4335,6 +4477,11 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     for index, (whole, rem) in enumerate(((2097152, 0), (2048, 0), (2, 0), (0, 2147483648))):
         verify_text_pixels(all_reverse, f"capacity-all-whole-{index}", str(whole))
         verify_text_pixels(all_reverse, f"capacity-all-rem-{index}", str(rem))
+    verify_text_pixels(all_reverse, "capacity-transfer", "BYTE INPUT BUSY")
+    click(utility_park, (100, height - 62))
+    blocked = shot("capacity-transfer-blocked")
+    verify_text_pixels(blocked, "capacity-transfer", "BYTE INPUT BUSY")
+    verify_text_pixels(blocked, "capacity-bytes", "2147483648")
     click(utility_park, (310, height - 62))
     verify_text_pixels(shot("capacity-all-reverse-return"), "capacity-bytes", "2")
     utility_keys(session, "s")
@@ -4343,6 +4490,22 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(restored, "capacity-unit", "TIB")
     verify_text_pixels(restored, "capacity-whole", "1")
     verify_text_pixels(restored, "capacity-remainder", "123")
+    # Clearing the forward register explicitly enables exact transfer.
+    utility_keys(session, "x", "s")
+    click(utility_park, (155, height - 62))
+    transfer = shot("capacity-transfer-ready")
+    verify_text_pixels(transfer, "capacity-transfer", "USE BYTES")
+    verify_text_pixels(transfer, "capacity-bytes", "2147483648")
+    click(utility_park, (100, height - 62))
+    transferred = shot("capacity-transferred")
+    verify_text_pixels(transferred, "capacity-bytes", "2147483648")
+    verify_text_pixels(transferred, "capacity-unit", "TIB")
+    verify_text_pixels(transferred, "capacity-whole", "0")
+    verify_text_pixels(transferred, "capacity-remainder", "2147483648")
+    utility_keys(session, "s")
+    reverse_kept = shot("capacity-transferred-reverse-kept")
+    verify_text_pixels(reverse_kept, "capacity-bytes", "2")
+    verify_text_pixels(reverse_kept, "capacity-whole", "2147483648")
     click(utility_park, (310, height - 62))
     acknowledged_key(session, "ret", selected)
     verify_text_pixels(shot("utility-data-size-reset"), "capacity-bytes", "0")
@@ -4603,16 +4766,31 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
         raise AssertionError("Redo did not reapply the arranged Files origin")
     click(85, 181)  # Read-only review after redo.
     reviewed = shot("layout-review")
-    verify_text_pixels(reviewed, "organizer-title", "LAYOUT REVIEW")
+    verify_layout_review_header(reviewed)
     verify_text_pixels(reviewed, "organizer-review-live", f"{width-win_w} X {height-42-win_h}")
     verify_text_pixels(reviewed, "organizer-review-saved", "45 X 75")
     verify_text_pixels(reviewed, "organizer-review-apply", "45 X 75")
     verify_text_pixels(reviewed, "organizer-memory", "POSITIONS DIFFER")
+    click(475, 295)  # Visual review of stored reference, not an Apply.
+    park_preview()
+    saved_map = shot("saved-layout-map")
+    verify_text_pixels(saved_map, "organizer-title", "SAVED LAYOUT MAP")
+    verify_text_pixels(saved_map, "placement-map-live", "LIVE WINDOWS")
+    verify_text_pixels(saved_map, "placement-map-proposed", "SAVED PROJECTION")
+    verify_text_pixels(saved_map, "placement-map-legend", "FRONT SOLID REAR DASH")
+    for left, x, y in ((32, width-win_w, height-42-win_h), (328,45,75)):
+        mx = left+2+x*280//width
+        my = height-244+2+y*62//height
+        right = left+2+((x+win_w)*280+width-1)//width
+        if any(color_at(saved_map, px, my) != bytes((38,53,80)) for px in range(mx,right)):
+            raise AssertionError("Saved layout map did not render the expected active window bounds")
+    click(470, 72)
+    verify_layout_review_header(shot("saved-layout-map-back"))
     click(85, 181)  # Back, no positions changed.
     if color_at(shot("review-canceled"), positioned_x, positioned_y) != bytes((255, 255, 255)):
         raise AssertionError("Review moved Files without explicit apply")
     acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
-    verify_text_pixels(shot("review-reopened"), "organizer-title", "LAYOUT REVIEW")
+    verify_layout_review_header(shot("review-reopened"))
     click(85, 70)  # Apply Files only; Terminal must keep its live origin.
     partial = shot("review-apply-files")
     verify_text_pixels(partial, "organizer-review-live", "45 X 75")
@@ -5417,9 +5595,9 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     verify_dock_pin_label(restored, True, "TERMINAL")
 
     # Native diagnostic and utility pins reuse the same preview/apply
-    # transaction. Empty -> Previous wraps to Status, Recent, then Data Size.
+    # transaction. Empty -> Previous wraps to Favorites, Status, Recent, then Data Size.
     before_utility_pin = len(session.output)
-    for steps, label in ((1, "STATUS"), (2, "RECENT")):
+    for steps, label in ((1, "FAVORITES"), (2, "STATUS"), (3, "RECENT")):
         click((panel_x + 65, height - 152))  # Edit Left
         click((panel_x + 100, height - 126))  # Unpin Preview
         for _ in range(steps):
@@ -5435,7 +5613,7 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
         if label == "STATUS":
             verify_text_pixels(opened, "status-tray-title", "DESKTOP STATUS")
         else:
-            verify_text_pixels(opened, "settings-title", "RECENT COMMANDS", (0, -35))
+            verify_text_pixels(opened, "settings-title", "FAVORITE COMMANDS" if label == "FAVORITES" else "RECENT COMMANDS", (0, -35))
         verify_text_pixels(opened, "desktop-active-app", "FILES ACTIVE")
         click((60, height - 24))
         open_pins()
@@ -5444,7 +5622,7 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
         verify_dock_pin_label(shot("pins-" + label.lower() + "-undo"), False, "APP SEARCH")
     click((panel_x + 65, height - 152))  # Edit Left
     click((panel_x + 100, height - 126))  # Unpin Preview
-    for _ in range(3):
+    for _ in range(4):
         click((panel_x + 100, height - 180))  # Previous -> Data Size
     park()
     verify_text_pixels(shot("pins-utility-preview"), "settings-title", "PREVIEW DATA SIZE", (width - 353, 66))
@@ -7335,8 +7513,8 @@ def verify_replacement_failure(output: bytes, injection_at: int, failure: str) -
 
 def transient_service_boot(qemu: str, iso: Path, ovmf: Path, disk: Path,
                            folder: Path, xorriso: str, nm: str = "nm",
-                           failure: str | None = None) -> None:
-    if failure not in (None, "load", "unready", "repeat"):
+                           failure: str | None = None, card_observer=None) -> None:
+    if failure not in (None, "load", "unready", "repeat") or (failure is not None and card_observer is not None):
         raise AssertionError("unknown compositor replacement failure")
     name = "transient-compositor" + ("-" + failure if failure else "")
     sources = folder / (name + "-sources")
@@ -7385,7 +7563,13 @@ def transient_service_boot(qemu: str, iso: Path, ovmf: Path, disk: Path,
         session.until(READY, 45)
         verify_boot_stack(bytes(session.output))
         initial = session.shot(folder / (name + "-initial.ppm"))
-        check_two_windows(initial)
+        if initial[:2] == (640,480):
+            check_compact_windows(initial)
+        else:
+            check_two_windows(initial)
+        if card_observer is not None:
+            session.until("R031.9 real file and directory contents rendered into Files window", 20)
+            card_observer(session, folder, initial[:2], "before")
         # Keep a genuine PID2 read capability and PID3 committed state alive
         # across replacement. A new Files process cannot fake this token.
         held = len(session.output)
@@ -7553,10 +7737,17 @@ def transient_service_boot(qemu: str, iso: Path, ovmf: Path, disk: Path,
         debugger.close(); debugger = None
         session.hmp("cont")
         fresh = session.shot(folder / (name + "-restarted.ppm"))
-        check_two_windows(fresh)
+        if fresh[:2] != initial[:2]:
+            raise AssertionError("compositor replacement changed viewport")
+        if fresh[:2] != (640,480):
+            check_two_windows(fresh)
         # The interrupted toggle completes once. Close its popup before exact
         # glyph comparisons, including at the supported 640x480 geometry.
         acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
+        if fresh[:2] == (640,480):
+            # The popup covers part of the compact Files client. After its
+            # explicit close, verify exact separate client/desktop colors.
+            check_compact_windows(settled_frame(session, folder / (name + "-restarted-uncovered.ppm")))
         # The titlebar was captured with the button held when PID4 faulted.
         # Two held motions distinguish latch quarantine from a spurious new
         # capture at the first motion. Only a release can rearm capture.
@@ -7566,6 +7757,8 @@ def transient_service_boot(qemu: str, iso: Path, ovmf: Path, disk: Path,
                            "files-note", "HELLO INDIANOS")
         pointer_button(session, (140, 100), 0)
         move_pointer(session, (140, 100), (width // 2, height // 2))
+        if card_observer is not None:
+            card_observer(session, folder, (width, height), "after")
         # Continue normal physical launcher control after capture quarantine.
         acknowledged_key(session, "a", "R031.1 application launcher OPEN")
         acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
@@ -7583,9 +7776,16 @@ def transient_service_boot(qemu: str, iso: Path, ovmf: Path, disk: Path,
                 verify_lease_commit(bytes(session.output), submitted)
         readback = session.shot(folder / (name + "-saved-readback.ppm"))
         verify_text_pixels(readback, "terminal", "saved")
-        verify_text_pixels(readback, "files-directory", "f:readme f:revived ")
+        # At the compact viewport the front Terminal obscures the tail of
+        # the Files directory oracle. Require the identical full region
+        # after explicitly bringing Files to front, rather than cropping it.
+        if width != 640:
+            verify_text_pixels(readback, "files-directory", "f:readme f:revived ")
         acknowledged_key(session, "tab")
         acknowledged_key(session, "1", "R031.1 user switched to Files app")
+        if width == 640:
+            verify_text_pixels(settled_frame(session, folder / (name + "-files-readback.ppm")),
+                               "files-directory", "f:readme f:revived ")
         released = len(session.output)
         acknowledged_key(session, "u", LEASE_CONTROL_ACK)
         session.until(LEASE_RELEASED.decode(), 20, since=released)

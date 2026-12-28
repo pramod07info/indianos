@@ -46,6 +46,8 @@ pub(super) fn settings(page: SettingsPage) -> Icon {
         SettingsPage::DisplayTools(D::Spotlight) => Icon::Spotlight,
         SettingsPage::DisplayTools(D::WorkArea) => Icon::Bounds,
         SettingsPage::DisplayTools(D::Overlap) => Icon::Overlap,
+        #[cfg(not(feature="slint-about"))]
+        SettingsPage::DisplayTools(D::OverlapDetails) => Icon::Overlap,
         SettingsPage::Shortcuts => Icon::Keyboard,
         SettingsPage::About => Icon::Info,
         SettingsPage::AboutScope => Icon::Shield,
@@ -73,7 +75,7 @@ pub(super) fn organizer(page: OrganizerPage) -> Icon {
         OrganizerPage::Home => Icon::Windows,
         OrganizerPage::Placement | OrganizerPage::PlacementPreview | OrganizerPage::PlacementMap => Icon::Bounds,
         OrganizerPage::Memory => Icon::Save,
-        OrganizerPage::Review => Icon::Compare,
+        OrganizerPage::Review | OrganizerPage::SavedMap => Icon::Compare,
         OrganizerPage::Precision => Icon::Move,
         OrganizerPage::Alignment => Icon::Align,
     }
@@ -180,6 +182,8 @@ pub(super) fn quick(action: dock_quick::Action, minimized: bool, floating: bool)
         #[cfg(not(feature="slint-about"))]
         Q::Recent => Icon::Search,
         #[cfg(not(feature="slint-about"))]
+        Q::Favorites => Icon::Pin,
+        #[cfg(not(feature="slint-about"))]
         Q::Status => Icon::Status,
         Q::Calculator => Icon::Calculator,
         Q::Converter => Icon::Converter,
@@ -238,11 +242,13 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
             H::IndexPage(false) => Icon::Previous,
             H::IndexBack => Icon::Back,
         },
-        A::CommandSlot(_) | A::RecentSlot(_) => command(indexed?),
-        A::RecentOpen | A::SearchViews | A::SearchCommands => Icon::Search,
-        A::RecentBack | A::RecentRemoveCancel => Icon::Back,
+        A::CommandSlot(_) | A::RecentSlot(_) | A::FavoriteSlot(_) => command(indexed?),
+        A::RecentOpen | A::FavoriteOpen | A::SearchViews | A::SearchCommands => Icon::Search,
+        A::RecentBack | A::FavoriteBack | A::RecentRemoveCancel => Icon::Back,
         A::RecentClear | A::RecentRemove => Icon::Erase,
         A::RecentRestore => Icon::Undo,
+        A::FavoriteToggle => Icon::Pin,
+        A::FavoriteFirst => Icon::Move,
         A::CommandReviewToggle => Icon::Search,
         A::CommandReviewBack => Icon::Back,
         A::CommandReviewOpen => Icon::Next,
@@ -273,9 +279,9 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
             S::Group => Icon::Filter,
             S::Inspect | S::Slot(_) | S::PreviewRecipe | S::EditRecipe => Icon::Palette,
             #[cfg(not(feature="slint-about"))]
-            S::RecipeRecovery | S::Contrast => Icon::Compare,
+            S::RecipeRecovery | S::Contrast | S::CompareRecipes => Icon::Compare,
             #[cfg(not(feature="slint-about"))]
-            S::ContrastBack | S::ContrastDetailBack => Icon::Back,
+            S::ContrastBack | S::ContrastDetailBack | S::CompareRecipesBack => Icon::Back,
             #[cfg(not(feature="slint-about"))]
             S::ContrastRole(_) => return None,
             #[cfg(not(feature="slint-about"))]

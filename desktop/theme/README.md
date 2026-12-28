@@ -45,3 +45,11 @@ focus; neither the review nor returning from it changes the applied theme.
 Select a role to inspect its exact opaque ink and fill tokens (six hex
 digits), actual text sample, and ratio for both themes. The role detail is
 also read-only, and returns to the selected role.
+
+In Theme Recipes, open Recovery → **Compare A B** to inspect both saved
+recipes side by side without applying either. Each column shows the exact
+theme, accent swatch, wallpaper mode, chrome and dock settings, five
+stored-style palette swatches, and whether it matches the currently applied
+recipe. Empty slots are explicitly marked. Back returns to Recovery with
+Compare A B focused. The comparison does not create a preview, alter the
+applied theme or style, update the saved slots, or consume Undo/Redo.

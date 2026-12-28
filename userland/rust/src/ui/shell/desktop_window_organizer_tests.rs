@@ -637,3 +637,70 @@ fn precision_snap_is_explicit_undoable_and_does_not_move_peer_or_change_focus(){
   assert_eq!(m.organizer.saved,None);
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn saved_layout_map_reuses_projection_and_returns_to_review_without_moving(){
+ use super::HIGH_CONTRAST;
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut m=Manager::new(&fixture(width,height).wire()).unwrap();
+  let saved=positions(&m);
+  click(&mut m,602,height-25);click(&mut m,470,height-218); // Memory.
+  click(&mut m,85,height-181); // Review with no saved reference.
+  click(&mut m,470,height-295);
+  assert_eq!(m.organizer.page,Some(OrganizerPage::SavedMap));
+  pointer(&mut m,width-8,100,false);
+  let top=height-244;let mut row=vec![0;usize::from(width)];
+  m.render_row(top,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+  assert!(row[32..316].iter().all(|&p|p==0x263550));
+  assert!(row[328..612].iter().all(|&p|p!=0x263550));
+  click(&mut m,470,height-72);
+  assert_eq!(m.launcher_focus,Some(5));
+  assert_eq!(m.organizer.page,Some(OrganizerPage::Review));
+  click(&mut m,85,height-181);click(&mut m,85,height-255); // Save in Memory.
+  assert_eq!(m.organizer.saved,Some(saved));
+  // Move only Files via the same position history used by ordinary placement.
+  let mut different=saved;different[0]=(width-m.frame.windows[0].width, height-42-m.frame.windows[0].height);
+  m.organizer.replace(&mut m.frame,different);
+  let before=m.frame.windows;let undo=m.organizer.undo;let redo=m.organizer.redo;
+  click(&mut m,85,height-181);m.launcher_focus=Some(5);m.control(b"K\n").unwrap();
+  assert_eq!(m.organizer.page,Some(OrganizerPage::SavedMap));
+  pointer(&mut m,width-8,100,false);
+  for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+   m.access=access;
+   for (left,(x,y)) in [(32,different[0]),(328,saved[0])]{
+    let map_x=left+2+(u32::from(x)*280/u32::from(width))as usize;
+    let map_y=top+2+(u32::from(y)*62/u32::from(height))as u16;
+    let map_right=left+2+((u32::from(x+before[0].width)*280+u32::from(width)-1)/u32::from(width))as usize;
+    m.render_row(map_y,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+    assert!(row[map_x..map_right].iter().all(|&p|p==ink));
+   }
+  }
+  click(&mut m,342,height-220); // Inert map.
+  assert_eq!(m.frame.windows,before);assert_eq!(m.organizer.undo,undo);assert_eq!(m.organizer.redo,redo);
+  click(&mut m,470,height-72);assert_eq!(m.launcher_focus,Some(5));
+  assert_eq!(m.organizer.saved,Some(saved));
+  // Back to review and an explicit Apply uses the identical projection.
+  click(&mut m,275,height-181);
+  assert_eq!(positions(&m),saved);
+  assert_eq!(m.frame.windows[1],before[1]);assert_eq!(m.front(),1);
+  // Saved coordinates outside the current work area use exactly the
+  // ordinary Apply projection; a tiled arrangement suppresses the map.
+  m.organizer.saved=Some([(u16::MAX,u16::MAX),saved[1]]);
+  click(&mut m,470,height-295);
+  pointer(&mut m,width-8,100,false);
+  let projection=WindowOrganizer::projected_positions(&m.frame,m.organizer.saved.unwrap());
+  assert_eq!(projection[0],different[0]);
+  let map_x=330+(u32::from(projection[0].0)*280/u32::from(width))as usize;
+  let map_y=top+2+(u32::from(projection[0].1)*62/u32::from(height))as u16;
+  m.render_row(map_y,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+  assert_eq!(row[map_x],0xffffff);
+  if width==1280{
+   m.toggle_tile_layout();assert!(m.floating.is_some());
+   m.render_row(top,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+   assert!(row[32..316].iter().all(|&p|p==0xffffff));
+   assert!(row[328..612].iter().all(|&p|p!=0xffffff));
+   assert!(!m.organizer.enabled(Organize::Apply,&m.frame,true));
+  }
+ }
+}

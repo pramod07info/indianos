@@ -9,6 +9,7 @@ pub(super) enum Action {
  #[cfg(not(feature="slint-about"))] Tools,
  #[cfg(not(feature="slint-about"))] Recent,
  #[cfg(not(feature="slint-about"))] Status,
+ #[cfg(not(feature="slint-about"))] Favorites,
  #[cfg(not(feature="slint-about"))] Calculator,
  #[cfg(not(feature="slint-about"))] Converter,
  #[cfg(not(feature="slint-about"))] Capacity,
@@ -186,6 +187,7 @@ pub(super) enum Pin { Empty, Files, Terminal, Search, Appearance, Help, Settings
  #[cfg(not(feature="slint-about"))] Capacity,
  #[cfg(not(feature="slint-about"))] Recent,
  #[cfg(not(feature="slint-about"))] Status,
+ #[cfg(not(feature="slint-about"))] Favorites,
 }
 impl Pin {
  // Preserve the existing forward order, appending native utilities.
@@ -196,6 +198,7 @@ impl Pin {
   #[cfg(not(feature="slint-about"))] Self::Capacity,
   #[cfg(not(feature="slint-about"))] Self::Recent,
   #[cfg(not(feature="slint-about"))] Self::Status,
+  #[cfg(not(feature="slint-about"))] Self::Favorites,
  ];
  pub(super) fn label(self)->&'static [u8]{
   match self{Self::Empty=>b"EMPTY",Self::Files=>b"FILES",Self::Terminal=>b"TERMINAL",Self::Search=>b"APP SEARCH",
@@ -206,6 +209,7 @@ impl Pin {
    #[cfg(not(feature="slint-about"))] Self::Capacity=>b"DATA SIZE",
    #[cfg(not(feature="slint-about"))] Self::Recent=>b"RECENT",
    #[cfg(not(feature="slint-about"))] Self::Status=>b"STATUS",
+   #[cfg(not(feature="slint-about"))] Self::Favorites=>b"FAVORITES",
   }
  }
  pub(super) fn action(self)->Option<Action>{
@@ -217,6 +221,7 @@ impl Pin {
    #[cfg(not(feature="slint-about"))] Self::Capacity=>A::Capacity,
    #[cfg(not(feature="slint-about"))] Self::Recent=>A::Recent,
    #[cfg(not(feature="slint-about"))] Self::Status=>A::Status,
+   #[cfg(not(feature="slint-about"))] Self::Favorites=>A::Favorites,
   })
  }
  fn cycle(self,back:bool)->Self{

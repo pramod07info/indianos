@@ -17,6 +17,7 @@ from test_m1_terminal_persistence_qemu import acknowledged_key
 from test_normal_desktop_qemu import (
     COMPOSITOR, READY, STOPPED, capture_boot_failure, close,
     end_session_with_confirmation, move_pointer, spawn, verify_boot_stack, verify_text_pixels,
+    transient_service_boot, verify_transient_restart,
 )
 from test_r029_desktop_qemu import color_at
 
@@ -66,7 +67,50 @@ def verify_display(frame: tuple[int, int, bytes]) -> None:
             raise AssertionError(f"unexpected Slint Display pixel at {x},{y}: {list(actual)}")
 
 
-def verify_samples(data: bytes) -> dict[str, int]:
+FRAME_PRESENTED_LINE = b"IndianOS: G4 complete PID4 frame presented"
+FRAME_PUBLISHED_LINE = b"IndianOS user: desktop PID4 full frame published"
+FRAME_METRICS_LINE = rb"IndianOS user: desktop PID4 frame metrics cycles=0x([0-9a-f]{16}) calls=0x([0-9a-f]{16}) pixels=0x([0-9a-f]{16})"
+
+
+def card_frame_work(data: bytes, geometry: tuple[int, int]) -> list[dict]:
+    """Bind each real card transition to its own completed full-frame work."""
+    width, height = geometry
+    if geometry not in VIEWPORTS.values():
+        raise AssertionError("unknown Settings card viewport")
+    presented = False
+    metrics = None
+    events = []
+    observations = []
+    for line in data.splitlines():
+        if line == FRAME_PRESENTED_LINE:
+            if events:
+                raise AssertionError("Settings card transition without completed publication")
+            presented, metrics = True, None
+        elif match := re.fullmatch(FRAME_METRICS_LINE, line):
+            if events or metrics is not None:
+                raise AssertionError("ambiguous Settings frame metrics")
+            if not presented:
+                raise AssertionError("frame metrics without a fresh presented frame")
+            metrics = dict(zip(("cycles", "calls", "pixels"), (int(v, 16) for v in match.groups())))
+        elif match := re.fullmatch(rb"IndianOS user: " + HEAP_EVENT, line):
+            if not presented or metrics is None:
+                raise AssertionError("card transition without fresh frame work")
+            card, state, used, peak = match.groups()
+            if (metrics["cycles"] <= 0 or metrics["calls"] < height + 5
+                    or metrics["pixels"] != width * height):
+                raise AssertionError("invalid full-frame Settings card work")
+            events.append({"card": card.decode(), "state": state.decode(),
+                           "heap_bytes": int(used, 16), "peak_bytes": int(peak, 16)})
+        elif line == FRAME_PUBLISHED_LINE:
+            if events:
+                observations.extend({**event, **metrics} for event in events)
+            presented, metrics, events = False, None, []
+    if events:
+        raise AssertionError("unfinished Settings card frame publication")
+    return observations
+
+
+def verify_samples(data: bytes, geometry: tuple[int, int]) -> dict:
     samples = re.findall(HEAP_EVENT, data)
     cycle = lambda card: [(card, b"open"), (card, b"closed")]
     expected = (cycle(b"Display") + cycle(b"About") * OPENS + cycle(b"Shortcuts") * OPENS +
@@ -80,18 +124,18 @@ def verify_samples(data: bytes) -> dict[str, int]:
     peaks = {int(value, 16) for _, _, _, value in samples}
     if len(peaks) != 1 or not sample <= min(peaks) < 32 * 1024:
         raise AssertionError(f"unexpected shared Slint high-water mark: {peaks!r}")
-    frames = list(re.finditer(rb"desktop PID4 frame metrics cycles=0x([0-9a-f]{16})|desktop PID4 Slint Display +open", data))
-    timings = []
-    preceding = 0
-    for event in frames:
-        if event[1] is not None:
-            preceding = int(event[1], 16)
-        else:
-            timings.append(preceding)
-    if len(timings) != 3 or not all(timings):
-        raise AssertionError(f"missing Display frame timing: {timings!r}")
+    work = card_frame_work(data, geometry)
+    if [(item["card"].encode(), item["state"].encode(),
+         item["heap_bytes"], item["peak_bytes"]) for item in work] != [
+            (card, state, int(value, 16), int(peak, 16)) for card, state, value, peak in samples]:
+        raise AssertionError("card-frame work does not match the required heap transitions")
+    opened = [item for item in work if item["state"] == "open"]
+    timings = [item["cycles"] for item in opened if item["card"] == "Display"]
+    if len(timings) != 3:
+        raise AssertionError("missing Display frame timing")
     return {"About": sample, "Shortcuts": sample, "Peak": next(iter(peaks)),
-            "ColdFrame": timings[0], "WarmFrame": max(timings[1:])}
+            "ColdFrame": timings[0], "WarmFrame": max(timings[1:]),
+            "CardFrameWork": work}
 
 
 def open_settings_card(session, tabs: int) -> int:
@@ -107,7 +151,7 @@ def close_card(session, name: str) -> None:
     session.until(f"desktop PID4 Slint {name} closed", 15, since=left)
 
 
-def run(args: argparse.Namespace, disk: Path) -> dict[str, int]:
+def run(args: argparse.Namespace, disk: Path) -> dict:
     folder = args.artifact_dir
     process, sock, session = spawn(args.qemu, args.iso, args.ovmf, disk, folder, "slint-about")
     try:
@@ -226,7 +270,7 @@ def run(args: argparse.Namespace, disk: Path) -> dict[str, int]:
         verify_text_pixels(after, "desktop-active-app", "TERMINAL ACTIVE")
         # At 640×480, the focused Terminal overlaps the right edge of the Files\n        # text field. Bring Files to front before demanding an unobstructed row.\n        acknowledged_key(session, "1", "R031.1 user switched to Files app")\n        files = picture(session, folder, "06-native-files-restored.ppm")\n        verify_text_pixels(files, "desktop-active-app", "FILES ACTIVE")\n        verify_text_pixels(files, "files-note", "HELLO INDIANOS", require_clear_files_canvas=True)
         verify_read_only_input(session, since)
-        used = verify_samples(bytes(session.output))
+        used = verify_samples(bytes(session.output), VIEWPORTS[args.viewport])
         shutdown = end_session_with_confirmation(session)
         session.until(STOPPED, 30, since=shutdown)
         return used
@@ -235,6 +279,82 @@ def run(args: argparse.Namespace, disk: Path) -> dict[str, int]:
         raise
     finally:
         close(process, sock, session, folder / "slint-about.serial.log")
+
+
+def observe_recovery_card(session, folder: Path, size: tuple[int, int], phase: str) -> None:
+    """Exercise the same real opt-in card on each incarnation of PID4."""
+    width, height = size
+    center = width // 2, height // 2
+    park = width - 36, 52
+    move_pointer(session, center, park)
+    since = len(session.output)
+    entered = open_settings_card(session, 6)
+    session.until("desktop PID4 Slint About open", 15, since=entered)
+    card = picture(session, folder, f"slint-about-{phase}-replacement.ppm")
+    if card[:2] != size:
+        raise AssertionError("viewport changed across the Slint recovery card")
+    verify_card(card)
+    close_card(session, "About")
+    verify_read_only_input(session, since)
+    files = picture(session, folder, f"native-files-{phase}-replacement.ppm")
+    verify_text_pixels(files, "desktop-active-app", "FILES ACTIVE")
+    verify_text_pixels(files, "files-note", "HELLO INDIANOS")
+    move_pointer(session, park, center)
+
+
+def verify_recovery_card_events(output: bytes, boundary: int) -> None:
+    """Require separate genuine Slint entry/exit before and after PID4 fault."""
+    if not 0 < boundary < len(output):
+        raise AssertionError("invalid Slint recovery fault boundary")
+    expected = [(b"About", b"open"), (b"About", b"closed")]
+    measurements = []
+    for section in (output[:boundary], output[boundary:]):
+        events = []
+        for line in section.replace(b"\r", b"").splitlines():
+            if b"desktop PID4 Slint " not in line:
+                continue
+            match = re.fullmatch(rb"IndianOS user: " + HEAP_EVENT, line)
+            if not match:
+                raise AssertionError("invalid Slint recovery telemetry line")
+            events.append(match.groups())
+        if [(card, state) for card, state, _, _ in events] != expected:
+            raise AssertionError("Slint recovery requires one fresh About open/close on each incarnation")
+        retained = {int(value,16) for _,_,value,_ in events}
+        peaks = {int(value,16) for _,_,_,value in events}
+        if len(retained)!=1 or len(peaks)!=1 or not 0 < min(retained) <= min(peaks) < 32*1024:
+            raise AssertionError("Slint recovery card heap is not bounded and stable")
+        measurements.append((min(retained),min(peaks)))
+    if measurements[0] != measurements[1]:
+        raise AssertionError("replacement Slint heap differs from the same initial card cycle")
+    # The second open must follow the independently verified replacement receipt.
+    tail=output[boundary:]
+    ready=b"IndianOS: G4 compositor-only replacement ready"
+    if tail.count(ready)!=1 or tail.find(b"desktop PID4 Slint About open") < tail.find(ready):
+        raise AssertionError("About opened before compositor replacement readiness")
+
+
+def run_recovery(args: argparse.Namespace, disk: Path) -> dict[str, str]:
+    """Use the existing real G4 fault/identity/shutdown harness on the Slint ISO.
+
+    This is a separate disposable writable recovery fixture, not the healthy
+    read-only card journey. The fault is injected after closing About, so the
+    evidence establishes an opt-in PID4 recovery and re-open, not interruption
+    of an active Slint gesture or Slint allocation failure.
+    """
+    folder = args.artifact_dir / "pid4-recovery"
+    folder.mkdir()
+    transient_service_boot(args.qemu, args.iso, args.ovmf, disk, folder,
+                           "xorriso", card_observer=observe_recovery_card)
+    serial = (folder / "transient-compositor.serial.log").read_bytes()
+    debugger = (folder / "transient-compositor-debugger.log").read_text()
+    boundaries = re.findall(r"^G4 fault serial boundary: ([1-9][0-9]*)$", debugger, re.MULTILINE)
+    if len(boundaries) != 1:
+        raise AssertionError("missing unique Slint recovery boundary")
+    boundary = int(boundaries[0])
+    verify_transient_restart(serial, boundary)
+    verify_recovery_card_events(serial, boundary)
+    return {str(item.relative_to(args.artifact_dir)): sha256(item)
+            for item in sorted(folder.iterdir()) if item.is_file() and item.suffix in (".ppm", ".log")}
 
 
 def main() -> None:
@@ -255,6 +375,11 @@ def main() -> None:
         used = run(args, disk)
         if sha256(disk) != golden or sha256(args.disk) != golden:
             raise AssertionError("read-only About journey changed the selected storage")
+        recovery_disk = Path(tmp) / "recovery.raw"
+        shutil.copyfile(args.disk, recovery_disk)
+        recovery = run_recovery(args, recovery_disk)
+        if sha256(args.disk) != golden:
+            raise AssertionError("PID4 recovery modified the source fixture")
     artifacts = {item.name: sha256(item) for item in sorted(args.artifact_dir.iterdir())
                  if item.name.endswith((".ppm", ".log"))}
     (args.artifact_dir / "receipt.json").write_text(json.dumps({
@@ -264,7 +389,11 @@ def main() -> None:
         "shortcuts_retained_heap_bytes": used["Shortcuts"],
         "slint_peak_heap_bytes": used["Peak"], "display_open_close_cycles": 3,
         "cold_display_frame_cycles": used["ColdFrame"], "max_warm_display_frame_cycles": used["WarmFrame"],
+        "settings_card_frame_work": used["CardFrameWork"],
+        "settings_card_frame_scope": "guest whole-frame counter; includes rendering and upload, not isolated Slint time or physical latency",
         "evidence_sha256": artifacts,
+        "pid4_recovery_evidence_sha256": recovery,
+        "pid4_recovery_scope": "opt-in PID4 replacement and About reopen; no active Slint gesture fault",
     }, indent=2) + "\n")
 
 

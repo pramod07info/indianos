@@ -314,3 +314,52 @@ overview cannot edit the current number, direction or unit. Back returns
 to the original input and restores focus to All; closing or input loss
 discards the temporary utility state as before. The compact main footer
 uses REM B for remainder bytes and retains K/M/G/T unit shortcuts.
+
+In reverse (unit count to bytes), the overview offers **Use Bytes** only
+after a count was explicitly entered and the resulting exact byte count
+fits u64, and only when the parked forward byte input is empty and valid.
+A typed zero is an occupied input, not an empty field. The disabled
+**Byte Input Busy** label explains why an existing forward value is
+protected; **Enter Count First** explains an unentered count. Back remains
+the initial focus and cancels the preview. Explicitly clear the old
+forward input before returning to reverse Overview if you want to
+transfer. Use Bytes fills the forward register with the exact result,
+retains that register's selected unit, and preserves the reverse count
+and unit for Swap. No result is copied implicitly or to another app,
+the clipboard, or disk.
+
+### Favorite command routes
+
+In Command Review, explicitly select **Favorite** to keep the indexed route
+in a separate session-only favorites list (up to four). Existing favorites
+show **Unfavorite**, which removes only that route; a full list shows
+**List Full** rather than silently replacing a favorite. In Recent Commands
+choose **Favorites** to browse the saved routes. Selecting one always
+opens the existing Command Review; only a separate Open App/View activates
+it. Back returns to Favorites, then Recent, then the original search.
+Favorite edits never change Recent history, execute an app or write to disk;
+clearing Recent does not clear Favorites. The list contains only the
+existing static route identities, not query text, files or settings. It
+survives closing and reopening the launcher in the same compositor
+session, but not a compositor replacement or reboot. The separate
+opt-in Slint pilot retains its existing behavior.
+
+### Search acceptance route
+
+The narrow command search/refinement journey parks its released physical
+pointer beside the panel at wide resolution, then returns it to the
+original center before the wide organizer, right-hand status tray and
+Notes journeys. Compact retains the original route. The synthetic host
+routing test drives both versions through the same frame-publication and
+pointer-acknowledgment helpers: all 151 action transitions, 79 oracle
+checks and screenshot identities are identical. At 1280×800 acknowledged
+motion packets drop from 310 to 180; at 640×480 they remain 142. These
+are host routing counts, not elapsed guest time. Every real physical
+mouse packet, button press/release, frame acknowledgment and screenshot
+assertion remains required.
+
+For a favorite below the first slot, Command Review displays **Move First**.
+Explicitly select it to promote that one route, preserving the other routes'
+relative order. The review remains open and nothing launches. A route already
+first or not favorited has no Move First action. Favorites can also be opened
+directly by a committed Favorites dock pin.

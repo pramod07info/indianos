@@ -1442,29 +1442,91 @@ fn dock_status_and_recent_pin_destinations_share_real_modal_state_and_recovery()
   hit(&mut m,dock_quick::cell(panel,8));
   assert!(m.status_tray.is_open());assert_eq!(m.front(),2);assert_eq!(m.frame.windows,windows);
   m.control(b"Ka").unwrap();assert!(!m.status_tray.is_open());
-  for (steps,pin) in [(1,Pin::Status),(2,Pin::Recent)]{
+  for (steps,pin) in [(1,Pin::Favorites),(2,Pin::Status),(3,Pin::Recent)]{
    click(&mut m,550,height-24);hit(&mut m,dock_quick::pin_entry(panel));
    hit(&mut m,dock_quick::pin_cell(panel,2,false));hit(&mut m,dock_quick::pin_cell(panel,2,true));
    for _ in 0..steps{hit(&mut m,dock_quick::pin_cell(panel,0,true));}
    assert_eq!(m.dock_pins.draft(),pin);
-   assert_eq!(m.dock_pins.values,initial);assert!(!m.status_tray.is_open());assert!(!m.recent_open());
+   assert_eq!(m.dock_pins.values,initial);assert!(!m.status_tray.is_open());assert!(!m.recent_open());assert!(!m.favorite_open());
    hit(&mut m,dock_quick::pin_cell(panel,4,true));assert_eq!(m.dock_pins.values,initial);
    hit(&mut m,dock_quick::pin_cell(panel,2,false));hit(&mut m,dock_quick::pin_cell(panel,2,true));
    for _ in 0..steps{hit(&mut m,dock_quick::pin_cell(panel,0,true));}
    hit(&mut m,dock_quick::pin_cell(panel,3,true));
-   assert_eq!(m.dock_pins.values[0],pin);assert!(!m.status_tray.is_open());assert!(!m.recent_open());
+   assert_eq!(m.dock_pins.values[0],pin);assert!(!m.status_tray.is_open());assert!(!m.recent_open());assert!(!m.favorite_open());
    hit(&mut m,dock_quick::pin_cell(panel,6,false));assert_eq!(m.dock_pins.values,initial);
    hit(&mut m,dock_quick::pin_cell(panel,8,false));assert_eq!(m.dock_pins.values[0],pin);
    hit(&mut m,dock_quick::pin_cell(panel,0,false));
-   assert_eq!(m.status_tray.is_open(),pin==Pin::Status);assert_eq!(m.recent_open(),pin==Pin::Recent);
+   assert_eq!(m.status_tray.is_open(),pin==Pin::Status);assert_eq!(m.recent_open(),pin==Pin::Recent);assert_eq!(m.favorite_open(),pin==Pin::Favorites);
    assert_eq!(m.recent_commands,history);assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),2);
    assert!(!m.open_notes);
    // Pointer click at the existing dock Close tile dismisses either view.
    click(&mut m,60,height-24);
-   assert!(!m.status_tray.is_open());assert!(!m.recent_open());
+   assert!(!m.status_tray.is_open());assert!(!m.recent_open());assert!(!m.favorite_open());
    click(&mut m,550,height-24);hit(&mut m,dock_quick::pin_entry(panel));
    hit(&mut m,dock_quick::pin_cell(panel,4,false));assert_eq!(m.dock_pins.values,initial);
    m.control(b"Ka").unwrap();
   }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn favorites_keep_explicit_routes_separate_from_recent_and_preserve_search(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  for query in [b"help".as_slice(),b"resolution",b"live map",b"calculator",b"console"]{
+   app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,query);
+   click(&mut m,285,height-57);click(&mut m,100,height-208);
+   assert!(m.command_preview().is_some());
+   let recent=m.recent_commands;
+   if query==b"help"{
+    m.control(b"K\t").unwrap();m.control(b"K\t").unwrap();
+    assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::FavoriteToggle));
+    m.control(b"K\n").unwrap();
+   }else{click(&mut m,270,height-273);} // Favorite, or disabled List Full.
+   assert_eq!(m.recent_commands,recent);assert_eq!(m.front(),1);
+   let [a,b]=(width-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();
+   m.control(&[b'M',a,b,c,d,0]).unwrap();
+   let expected:&[u8]=if query==b"console"{b"LIST FULL"}else{b"UNFAVORITE"};
+   for (access,ink) in [(0,0x263550),(super::HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for y in height-281..height-267{
+     let mut actual=vec![0;width as usize];m.render_row(y,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     let mut glyph=vec![0;width as usize];super::SceneRow{y:y as i32,pixels:&mut glyph}.text(205,(height-281)as i32,expected,ink);
+     assert!(actual[205..325].iter().zip(glyph[205..325].iter()).all(|(&a,&b)|(a==ink)==(b==ink)));
+    }
+   }
+   m.access=0;
+   m.control(b"K\n").unwrap();assert!(m.command_preview().is_some());
+   m.control(b"Ka").unwrap();
+  }
+  assert_eq!(m.favorite_commands.map(|c|c.unwrap().target),[CommandTarget::Shortcuts,CommandTarget::Display,CommandTarget::WindowOverlap,CommandTarget::Calculator]);
+  assert_eq!(m.recent_commands,[None;4]);
+  app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,b"help");
+  let page=m.command_palette().unwrap().page_status();
+  click(&mut m,190,height-80);click(&mut m,270,height-273);
+  assert!(m.favorite_open());assert!(!m.recent_open());
+  // Move the second favorite first, without opening it or touching Recent.
+  click(&mut m,100,height-177);
+  assert_eq!(m.command_preview().unwrap().target,CommandTarget::Display);
+  click(&mut m,100,height-273);
+  assert_eq!(m.favorite_commands[0].unwrap().target,CommandTarget::Display);
+  assert_eq!(m.recent_commands,[None;4]);assert_eq!(m.front(),1);
+  click(&mut m,100,height-80);
+  click(&mut m,100,height-177);
+  assert_eq!(m.command_preview().unwrap().target,CommandTarget::Shortcuts);
+  click(&mut m,270,height-273); // Remove only this favorite.
+  assert_eq!(m.favorite_commands[0].unwrap().target,CommandTarget::Display);
+  assert!(m.favorite_commands[3].is_none());assert_eq!(m.recent_commands,[None;4]);
+  click(&mut m,100,height-80);assert!(m.favorite_open());
+  click(&mut m,100,height-80);assert!(m.recent_open());assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::FavoriteOpen));
+  click(&mut m,100,height-80);assert_eq!(m.command_palette().unwrap().query(),b"HELP");
+  assert_eq!(m.command_palette().unwrap().page_status(),page);
+  click(&mut m,190,height-80);click(&mut m,270,height-273);click(&mut m,100,height-208);
+  click(&mut m,270,height-80);assert!(m.settings==Some(SettingsPage::Display));
+  assert_eq!(m.recent_commands[0].unwrap().target,CommandTarget::Display);
+  assert_eq!(m.favorite_commands[0].unwrap().target,CommandTarget::Display);
  }
 }

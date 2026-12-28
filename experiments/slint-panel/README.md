@@ -181,3 +181,18 @@ The offline tool checks the digest, both boot receipts, all 44 raw PPMs,
 exact expected region pixels, serial lifecycle markers and action frame
 metrics. It does not boot QEMU, check GitHub's actual run conclusion, or
 turn PR evidence into merged-main or hardware qualification.
+
+## Opt-in PID4 recovery evidence
+
+The About-pilot harness retains its unchanged healthy read-only journey and
+uses a second disposable GPT copy for a PID4-only replacement case. The
+second case runs the existing G4 real page-fault, client incarnation and
+guard checks, private-staging isolation and durable-shutdown journey on the
+same opt-in Slint ISO. It opens and closes the actual About card before the
+fault and after the independently verified fresh PID4 replacement; both
+cycles must have the same bounded retained/peak heap, real card pixels and
+native Files readback. The source fixture stays unchanged. The recovery
+receipt indexes the separate serial, debugger, and framebuffer evidence.
+This is a targeted D04 experiment, not proof of an interrupted active Slint
+gesture or allocator panic, nor a production promotion. It must pass in both
+real guest viewports before claiming the evidence.

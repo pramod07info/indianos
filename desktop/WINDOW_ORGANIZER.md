@@ -122,3 +122,16 @@ edge is already at that boundary. It works for floating and tiled layouts
 without moving, restoring, focusing or resizing either client. Back returns
 to the same highlighted Edge Gaps entry. The bounded Slint pilot keeps its
 existing guide.
+
+### Compare the saved layout visually
+
+Native Layout Review → **Compare Map** displays the live arrangement and
+the projected **saved** arrangement side by side, using the same work-area
+clamping as Apply Saved and the existing normalized window-map renderer.
+The front window is solid and the rear dashed; minimized windows are
+omitted, and the covered percentage is geometric rather than an opacity
+measurement. An absent reference or tiled layout leaves the projection
+blank with an explicit explanation. Back Review returns to Compare Map
+focus. Both maps are read-only; existing explicit Apply Saved / Apply
+Files / Apply Terminal controls remain the only restore operations.
+No new history, persistence or separate compositor is introduced.

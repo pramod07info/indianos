@@ -330,3 +330,20 @@ supplement adds specific receipts without changing those row labels.
 Neither the audited-row ratio nor M1 gate acceptance measures the fraction
 of the entire desktop or OS that is implemented. Continue the native Ring 3
 default, opt-in Slint pilot, and frozen Home Canvas alpha boundary.
+
+### Settings card frame-work receipt extension (D05)
+
+The opt-in About/Shortcuts/Display harness now joins each real card open and
+close to the exact fresh PID4 presented-frame, metrics and full-publication
+events. It records complete per-transition counter cycles, upload/read call
+counts, viewport pixels, retained heap and peak heap in the receipt; it rejects
+stale, missing, ambiguous, nonpositive or wrong-viewport measurements. Existing
+visible pixel, input, storage, fallback and heap assertions are retained.
+This measures the entire composed frame, including software rendering and
+upload, not isolated toolkit drawing time, physical input latency or a
+hardware benchmark. No frame-rate threshold or promotion decision is implied.
+The exact previous main `c59536af41e1631134ee7a7980ff2fab52d419ec` healthy
+Slint serial artifacts at both sizes replayed through this stricter parser:
+46 transitions per viewport, preserving the original cold/warm Display counters.
+New exact-head QEMU receipt generation is still required; **D05 remains In
+progress**.

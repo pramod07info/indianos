@@ -6,6 +6,7 @@ on:
       - '.github/workflows/slint-about-pilot.yml'
       - 'experiments/slint-panel/**'
       - 'tools/test_slint_about_qemu.py'
+      - 'tests/test_slint_heap_probe.py'
       - 'tools/test_home_canvas_alpha_qemu.py'
       - 'tools/test_normal_desktop_qemu.py'
       - 'userland/rust/**'
@@ -16,6 +17,7 @@ on:
       - '.github/workflows/slint-about-pilot.yml'
       - 'experiments/slint-panel/**'
       - 'tools/test_slint_about_qemu.py'
+      - 'tests/test_slint_heap_probe.py'
       - 'tools/test_home_canvas_alpha_qemu.py'
       - 'tools/test_normal_desktop_qemu.py'
       - 'userland/rust/**'
@@ -72,7 +74,9 @@ jobs:
           make image BUILD=build/about-image EDITION=desktop DESKTOP_SESSION=1 RUST_CORE=1 \
             DESKTOP_SLINT_ABOUT=1 BOOT_CONFIG="$config" \
             DESKTOP_VOLUME_CONFIG="$PWD/build/about-fixture/volume.bin"
-      - name: Verify both Settings cards, real keyboard routing and bounded heap across repeats and switches
+      - name: Reject invalid Slint recovery and heap receipts
+        run: python3 -m unittest discover -s tests -p test_slint_heap_probe.py -v
+      - name: Verify Settings cards, repeated input, bounded heap and opt-in PID4 replacement
         run: |
           set -euo pipefail
           ovmf=""
