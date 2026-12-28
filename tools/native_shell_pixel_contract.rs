@@ -97,6 +97,8 @@ fn main(){
         key(&mut m,b'a');key(&mut m,0x10);key(&mut m,b'\n');click(&mut m,250,h-102);
         for &byte in b"1099511627899t" {m.control(&[b'U',byte]).expect("capacity input");}
         click(&mut m,155,h-62);capture(&mut m,out,"capacity-all");
+        key(&mut m,b'\t');key(&mut m,b'\n');capture(&mut m,out,"capacity-si");
+        click(&mut m,100,h-62);capture(&mut m,out,"capacity-si-return");
         click(&mut m,310,h-62);
         for &byte in b"s2" {m.control(&[b'U',byte]).expect("capacity input");}
         click(&mut m,155,h-62);capture(&mut m,out,"capacity-transfer-blocked");

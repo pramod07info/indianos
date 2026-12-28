@@ -1516,7 +1516,11 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertEqual(new.actions, old.actions)
             self.assertEqual(new.shots, old.shots)
             self.assertEqual(new_checks, old_checks)
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 196)
+            # The forward overview adds 26 checks: visible toggle, 15 SI
+            # title/input/unit/value checks, and 10 restored binary checks.
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 222)
+            self.assertEqual([check[1] for check in new_checks if check[0] == "capacity-all-label-0"], ["KB"])
+            self.assertIn(("capacity-all-title", "SI UNITS", (0, 0), {}), new_checks)
             self.assertEqual(sum(check[0] == 'utility-icon' for check in new_checks), 6)
             self.assertGreater(len(new.shots), 40)
             if size == (1280, 800):

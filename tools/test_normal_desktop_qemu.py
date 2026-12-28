@@ -143,6 +143,17 @@ GLYPHS = {
 }
 
 
+def verify_capacity_decimal(image, byte_count: int) -> None:
+    verify_text_pixels(image, "capacity-all-title", "SI UNITS")
+    verify_text_pixels(image, "capacity-bytes", str(byte_count))
+    verify_text_pixels(image, "capacity-transfer", "BINARY KIB TO TIB")
+    for row, (label, scale) in enumerate(zip(("KB", "MB", "GB", "TB"), (1000, 10**6, 10**9, 10**12))):
+        whole, remainder = divmod(byte_count, scale)
+        verify_text_pixels(image, f"capacity-all-label-{row}", label)
+        verify_text_pixels(image, f"capacity-all-whole-{row}", str(whole))
+        verify_text_pixels(image, f"capacity-all-rem-{row}", str(remainder))
+
+
 def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, int, int]:
     width, height, pixels = image
     if width < 640 or height < 480 or len(pixels) != width * height * 3:
@@ -282,12 +293,12 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         y = height - offset
     elif field.startswith("capacity-"):
         suffix = field.removeprefix("capacity-")
-        if suffix.startswith(("all-whole-", "all-rem-")):
+        if suffix.startswith(("all-whole-", "all-rem-", "all-label-")):
             category, index = suffix.removeprefix("all-").split("-")
             row = int(index)
             if not 0 <= row < 4:
                 raise AssertionError("invalid Data Size overview row")
-            x, offset, count = 102, 214 - 35 * row - (15 if category == "rem" else 0), 240
+            x, offset, count = (42 if category == "label" else 102), 214 - 35 * row - (15 if category == "rem" else 0), (60 if category == "label" else 240)
         else:
             x, offset, count = {"title": (36, 281, 120), "bytes": (42, 254, 300),
                                 "unit": (42, 236, 60), "whole": (102, 236, 240),
@@ -4483,6 +4494,18 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     for index, n in enumerate((1073741824, 1048576, 1024, 1)):
         verify_text_pixels(all_units, f"capacity-all-whole-{index}", str(n))
         verify_text_pixels(all_units, f"capacity-all-rem-{index}", "123")
+    verify_text_pixels(all_units, "capacity-transfer", "DECIMAL KB TO TB")
+    # Back is initially focused; Tab then Enter selects the decimal overview.
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", selected)
+    verify_capacity_decimal(shot("capacity-si-units"), 1099511627899)
+    click(utility_park, (100, height - 62))
+    returned = shot("capacity-si-binary-return")
+    verify_text_pixels(returned, "capacity-all-title", "ALL UNITS")
+    verify_text_pixels(returned, "capacity-bytes", "1099511627899")
+    for index, n in enumerate((1073741824, 1048576, 1024, 1)):
+        verify_text_pixels(returned, f"capacity-all-whole-{index}", str(n))
+        verify_text_pixels(returned, f"capacity-all-rem-{index}", "123")
     click(utility_park, (310, height - 62))
     verify_text_pixels(shot("capacity-all-return"), "capacity-unit", "TIB")
     # The second direction keeps a separate count and unit; switching back

@@ -314,6 +314,11 @@ overview cannot edit the current number, direction or unit. Back returns
 to the original input and restores focus to All; closing or input loss
 discards the temporary utility state as before. The compact main footer
 uses REM B for remainder bytes and retains K/M/G/T unit shortcuts.
+In the forward bytes overview, choose **Decimal KB to TB** for the same
+exact byte total divided by powers of 1,000 instead of 1,024. Every row
+shows the whole decimal count and exact remaining bytes, with no rounding.
+**Binary KiB to TiB** switches the readout back; Back preserves the original
+input and chosen binary unit. The reverse transfer review remains unchanged.
 
 In reverse (unit count to bytes), the overview offers **Use Bytes** only
 after a count was explicitly entered and the resulting exact byte count

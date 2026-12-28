@@ -11,7 +11,7 @@ import sys
 
 from test_normal_desktop_qemu import (
     verify_layout_review_header, verify_recipe_comparison_swatches,
-    verify_text_pixels,
+    verify_text_pixels, verify_capacity_decimal,
 )
 from test_r029_desktop_qemu import parse_ppm, color_at
 
@@ -72,6 +72,14 @@ def verify(output: Path, width: int, height: int) -> None:
     for index,whole in enumerate((1073741824,1048576,1024,1)):
         verify_text_pixels(capacity,f"capacity-all-whole-{index}",str(whole))
         verify_text_pixels(capacity,f"capacity-all-rem-{index}","123")
+    verify_text_pixels(capacity,"capacity-transfer","DECIMAL KB TO TB")
+    verify_capacity_decimal(frame("capacity-si"),1099511627899)
+    back=frame("capacity-si-return")
+    verify_text_pixels(back,"capacity-all-title","ALL UNITS")
+    verify_text_pixels(back,"capacity-bytes","1099511627899")
+    for index,whole in enumerate((1073741824,1048576,1024,1)):
+        verify_text_pixels(back,f"capacity-all-whole-{index}",str(whole))
+        verify_text_pixels(back,f"capacity-all-rem-{index}","123")
     for name in ("capacity-transfer-blocked","capacity-transfer-inert","capacity-transfer-ready"):
         f=frame(name)
         verify_text_pixels(f,"capacity-transfer","USE BYTES" if name.endswith("ready") else "BYTE INPUT BUSY")
