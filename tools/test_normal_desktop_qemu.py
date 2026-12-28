@@ -191,7 +191,11 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         name = field.removeprefix("layout-details-")
         slot, kind = name.split("-")
         top = height - 252 + (50 if slot == "terminal" else 0)
-        x, y, count = {"state": (150, top, 108), "size": (102, top+32, 240)}[kind]
+        x, y, count = {"state": (150, top, 108), "size": (102, top+32, 240), "pos": (42, top+16, 300)}[kind]
+    elif field.startswith("layout-gap-"):
+        slot, edge = field.removeprefix("layout-gap-").split("-")
+        top = height - 252 + (50 if slot == "terminal" else 0)
+        x, y, count = (195 if edge in ("r", "b") else 42), top + (32 if edge in ("t", "b") else 16), 144
     elif field == "layout-guide-mode":
         x, y, count = 42, height - 216, 300
     elif field == "settings-title":
@@ -417,7 +421,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "contrast-review-", "contrast-detail-")) or field in (
+    if field.startswith(("layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "contrast-review-", "contrast-detail-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
@@ -3689,8 +3693,10 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             verify_text_pixels(details, "layout-details-files-state", "ACTIVE")
             ww = max(width * 49 // 100, 338)
             wh = max(height * 50 // 100, 294)
-            for app in ("files", "terminal"):
+            live_origins = {"files": (45,75), "terminal": (width-ww-36,height-wh-65)}
+            for app, (x,y) in live_origins.items():
                 verify_text_pixels(details, f"layout-details-{app}-size", f"{ww} X {wh}")
+                verify_text_pixels(details, f"layout-details-{app}-pos", f"X {x} Y {y}")
             click(center, (270, height - 126))
             term = shot("layout-details-terminal")
             verify_text_pixels(term, "layout-details-terminal-state", "ACTIVE")
@@ -3717,6 +3723,15 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
                 verify_text_pixels(detail_return, f"layout-details-{app}-size", f"{ww} X {wh}")
             click(center, (100, height - 84))
             verify_text_pixels(shot("layout-details-back"), "settings-title", "DESKTOP LAYOUT GUIDE")
+            click(center, (270, height - 117))
+            gaps = shot("layout-edge-gaps")
+            verify_text_pixels(gaps, "settings-title", "WINDOW EDGE GAPS")
+            verify_text_pixels(gaps, "desktop-active-app", "FILES ACTIVE")
+            for slot, (x,y) in live_origins.items():
+                for edge, gap in zip("lrtb", (x,width-ww-x,y-48,height-42-wh-y)):
+                    verify_text_pixels(gaps, f"layout-gap-{slot}-{edge}", f"{edge.upper()} {gap} PX")
+            click(center, (100, height - 84))
+            verify_text_pixels(shot("layout-edge-gaps-back"), "settings-title", "DESKTOP LAYOUT GUIDE")
             click(center, (100, height - 84))
             verify_text_pixels(shot("display-guide-back"), "settings-title", "DISPLAY AND WINDOWS")
             click(center, (295, height - 88))

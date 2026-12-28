@@ -110,3 +110,15 @@ the Organizer Home returns to the live Details view with Arrange focused.
 Closing the Organizer ends the route; a later unrelated Organizer entry
 uses its ordinary return behavior. The native route adds no storage, app
 launch, or window-size authority; the separate Slint pilot is unchanged.
+
+### Inspect work-area edge gaps
+
+Native Layout Guide → **Edge Gaps** reports exact remaining pixel distances
+from each existing window's outer bounds to the left, right, top and bottom
+of the usable workspace (top inset 48 px, bottom inset 42 px). Minimized
+windows retain their stored bounds and are labeled as minimized; the numbers
+are not free screen area after occlusion. Zero means the recorded window
+edge is already at that boundary. It works for floating and tiled layouts
+without moving, restoring, focusing or resizing either client. Back returns
+to the same highlighted Edge Gaps entry. The bounded Slint pilot keeps its
+existing guide.

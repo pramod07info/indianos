@@ -10,9 +10,14 @@ pub(super) const DISPLAY_ENTRY: LauncherChoice = (
 pub(super) const ACTIONS: &[LauncherChoice] = &[
     ((32,197,316,28), LauncherAction::WindowLayout, b"TILE WINDOWS", b"RESTORE WINDOW POSITIONS"),
     ((32,164,316,28), LauncherAction::CenterWindow, b"CENTER ACTIVE WINDOW", b""),
+    #[cfg(feature="slint-about")]
     ((32,131,316,28), LauncherAction::ShowTerminal, b"SHOW TERMINAL", b""),
     #[cfg(not(feature="slint-about"))]
+    ((32,131,153,28), LauncherAction::ShowTerminal, b"SHOW TERM", b""),
+    #[cfg(not(feature="slint-about"))]
     ((195,98,153,28), LauncherAction::Settings(SettingsPage::LayoutDetails), b"DETAILS", b""),
+    #[cfg(not(feature="slint-about"))]
+    ((195,131,153,28), LauncherAction::Settings(SettingsPage::LayoutGaps), b"EDGE GAPS", b""),
     #[cfg(not(feature="slint-about"))]
     ((32,98,153,28), LauncherAction::Settings(SettingsPage::Display), b"BACK", b""),
     #[cfg(feature="slint-about")]
@@ -20,6 +25,18 @@ pub(super) const ACTIONS: &[LauncherChoice] = &[
 ];
 
 pub(super) const DETAIL_ENTRY_INDEX:usize=3;
+pub(super) const GAP_ENTRY_INDEX:usize=4;
+pub(super) fn returning_from_gaps(from:Option<SettingsPage>,to:SettingsPage)->bool{
+    #[cfg(not(feature="slint-about"))]
+    {from==Some(SettingsPage::LayoutGaps)&&to==SettingsPage::LayoutGuide}
+    #[cfg(feature="slint-about")]
+    {let _=(from,to);false}
+}
+#[cfg(not(feature="slint-about"))]
+pub(super) const GAP_ACTIONS:&[LauncherChoice]=&[
+    ((32,98,316,28),LauncherAction::Settings(SettingsPage::LayoutGuide),b"BACK TO GUIDE",b""),
+];
+
 pub(super) fn returning_from_details(from:Option<SettingsPage>,to:SettingsPage)->bool{
     #[cfg(not(feature="slint-about"))]
     {from==Some(SettingsPage::LayoutDetails)&&to==SettingsPage::LayoutGuide}
@@ -59,6 +76,31 @@ pub(super) fn draw_details(row:&mut SceneRow<'_>,h:i32,manager:&Manager,ink:u32)
         let (dimensions,len)=super::resolution_label(w.width,w.height);
         row.text(42,top+32,b"SIZE",ink);
         row.text(102,top+32,&dimensions[..len],ink);
+    }
+}
+
+#[cfg(not(feature="slint-about"))]
+fn edge_gaps(frame:&super::DesktopFrame,slot:usize)->Option<[u16;4]>{
+    let w=frame.windows.get(slot)?;
+    let right=frame.width.checked_sub(w.x)?.checked_sub(w.width)?;
+    let top=w.y.checked_sub(48)?;
+    let bottom=frame.height.checked_sub(42)?.checked_sub(w.y)?.checked_sub(w.height)?;
+    Some([w.x,right,top,bottom])
+}
+#[cfg(not(feature="slint-about"))]
+pub(super) fn draw_gaps(row:&mut SceneRow<'_>,h:i32,m:&Manager,ink:u32){
+    if !(h-252..h-154).contains(&row.y){return;}
+    for (slot,app) in [b"FILES".as_slice(),b"TERMINAL"].into_iter().enumerate(){
+        let top=h-252+slot as i32*50;
+        row.text(42,top,app,ink);row.text(150,top,status(m,slot),ink);
+        if let Some(gaps)=edge_gaps(&m.frame,slot){
+            for (i,(label,gap)) in [b"L ".as_slice(),b"R ",b"T ",b"B "].into_iter().zip(gaps).enumerate(){
+                let mut caption=[0;10];caption[..2].copy_from_slice(label);
+                let n=2+super::bare_decimal(gap,&mut caption[2..]);
+                caption[n..n+3].copy_from_slice(b" PX");
+                row.text(if i%2==0{42}else{195},top+16+16*(i/2) as i32,&caption[..n+3],ink);
+            }
+        }else{row.text(42,top+16,b"BOUNDS UNAVAILABLE",ink);}
     }
 }
 
@@ -252,6 +294,46 @@ mod tests {
             m.set_launcher(false);assert!(!m.organizer.from_layout_details);
             m.open_organizer(true);assert!(!m.organizer.from_layout_details);
             m.activate_launcher_choice(8);assert!(m.settings==Some(SettingsPage::Home));
+        }
+    }
+
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn edge_gaps_are_exact_read_only_and_return_focus_in_both_viewports(){
+        for (width,height) in [(640u16,480u16),(1280,800)]{
+            let mut m=desktop(width);m.frame.height=height;m.minimize_terminal();
+            let original=m.frame.windows;let active=m.frame.front;
+            open(&mut m);
+            m.launcher_focus=Some(GAP_ENTRY_INDEX);m.control(b"K\n").unwrap();
+            assert!(m.settings==Some(SettingsPage::LayoutGaps));
+            assert_eq!(edge_gaps(&m.frame,0),Some([45,width-365,27,height-357]));
+            assert_eq!(edge_gaps(&m.frame,1),Some([300,width-620,122,height-452]));
+            for (access,ink) in [(0,0x263550),(super::super::HIGH_CONTRAST,0xffffff)]{
+                m.access=access;
+                for (slot,values) in [(0,[45,width-365,27,height-357]),(1,[300,width-620,122,height-452])]{
+                    for (i,value) in values.into_iter().enumerate(){
+                        let label=format!("{} {} PX",["L","R","T","B"][i],value);
+                        let x=if i%2==0{42}else{195};
+                        let top=height as i32-252+slot*50+16+16*(i/2) as i32;
+                        for y in top..top+14{
+                            let mut actual=vec![0;width as usize];m.render_row(y as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+                            let mut expected=vec![0;width as usize];SceneRow{y,pixels:&mut expected}.text(x as i32,top,label.as_bytes(),ink);
+                            assert!(actual[x..x+144].iter().zip(expected[x..x+144].iter()).all(|(&a,&e)|(a==ink)==(e==ink)));
+                        }
+                    }
+                }
+            }
+            assert_eq!(m.frame.windows,original);assert_eq!(m.frame.front,active);
+            let [a,b]=100u16.to_le_bytes();let [c,d]=(height-84).to_le_bytes();
+            for down in [3,2]{m.control(&[b'M',a,b,c,d,down]).unwrap();}
+            assert!(m.settings==Some(SettingsPage::LayoutGuide));assert_eq!(m.launcher_focus,Some(GAP_ENTRY_INDEX));
+            // Tiled or edge-aligned windows report zeros at the corresponding boundary.
+            let mut frame=m.frame;frame.windows[0].x=0;frame.windows[0].y=48;
+            assert_eq!(edge_gaps(&frame,0),Some([0,width-320,0,height-330]));
+            frame.windows[0].x=width-320;frame.windows[0].y=height-42-240;
+            assert_eq!(edge_gaps(&frame,0),Some([width-320,0,height-330,0]));
+            frame.windows[0].y=47;assert_eq!(edge_gaps(&frame,0),None);
+            assert_eq!(edge_gaps(&frame,2),None);
         }
     }
 

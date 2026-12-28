@@ -363,7 +363,7 @@ impl WindowOrganizer {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum SettingsPage { Home, Accessibility, Display, LayoutGuide, #[cfg(not(feature="slint-about"))] LayoutDetails, ScreenCheck(screen_check::Pattern), DisplayTools(display_tools::Page), Shortcuts, About, AboutScope, AboutSupport, Guide(help::Page),
+enum SettingsPage { Home, Accessibility, Display, LayoutGuide, #[cfg(not(feature="slint-about"))] LayoutDetails, #[cfg(not(feature="slint-about"))] LayoutGaps, ScreenCheck(screen_check::Pattern), DisplayTools(display_tools::Page), Shortcuts, About, AboutScope, AboutSupport, Guide(help::Page),
  #[cfg(not(feature="slint-about"))] Calculator,
  #[cfg(not(feature="slint-about"))] CalculatorHistory(desktop_calculator::HistoryPage),
  #[cfg(not(feature="slint-about"))] Converter,
@@ -1338,6 +1338,8 @@ impl Manager{
    Some(SettingsPage::LayoutGuide)=>layout_guide::ACTIONS,
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::LayoutDetails)=>layout_guide::DETAIL_ACTIONS,
+   #[cfg(not(feature="slint-about"))]
+   Some(SettingsPage::LayoutGaps)=>layout_guide::GAP_ACTIONS,
    Some(SettingsPage::ScreenCheck(_))=>screen_check::ACTIONS,
    Some(SettingsPage::DisplayTools(page))=>page.choices(),
    Some(SettingsPage::Shortcuts)=>&help::TOPICS,
@@ -1646,6 +1648,8 @@ impl Manager{
      Some(layout_guide::DISPLAY_ENTRY_INDEX)
     }else if cfg!(not(feature="slint-about")) && layout_guide::returning_from_details(self.settings,page){
      Some(layout_guide::DETAIL_ENTRY_INDEX)
+    }else if layout_guide::returning_from_gaps(self.settings,page){
+     Some(layout_guide::GAP_ENTRY_INDEX)
     }else if matches!(self.settings,Some(SettingsPage::ScreenCheck(_)))&&page==SettingsPage::Display{
      Some(screen_check::DISPLAY_ENTRY_INDEX)
     }else if let SettingsPage::ScreenCheck(pattern)=page{
@@ -2548,6 +2552,8 @@ impl Manager{
      Some(SettingsPage::LayoutGuide)=>b"DESKTOP LAYOUT GUIDE",
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::LayoutDetails)=>b"WINDOW DETAILS",
+     #[cfg(not(feature="slint-about"))]
+     Some(SettingsPage::LayoutGaps)=>b"WINDOW EDGE GAPS",
      Some(SettingsPage::ScreenCheck(_))=>b"SCREEN CHECK",
      Some(SettingsPage::DisplayTools(page))=>page.title(),
      Some(SettingsPage::About)=>b"ABOUT INDIANOS",
@@ -2822,6 +2828,8 @@ impl Manager{
      Some(SettingsPage::LayoutGuide)=>layout_guide::draw(&mut r,h,self,ink),
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::LayoutDetails)=>layout_guide::draw_details(&mut r,h,self,ink),
+     #[cfg(not(feature="slint-about"))]
+     Some(SettingsPage::LayoutGaps)=>layout_guide::draw_gaps(&mut r,h,self,ink),
      Some(SettingsPage::DisplayTools(page))=>self.display_tools.draw(&mut r,h,page,ink,self.access&HIGH_CONTRAST!=0,self.frame.front,self.frame.windows,self.frame.width),
      Some(SettingsPage::ScreenCheck(pattern))=>{
       if (h-252..h-144).contains(&r.y){

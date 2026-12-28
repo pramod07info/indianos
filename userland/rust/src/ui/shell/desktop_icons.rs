@@ -40,7 +40,7 @@ pub(super) fn settings(page: SettingsPage) -> Icon {
         SettingsPage::Display | SettingsPage::ScreenCheck(_) => Icon::Display,
         SettingsPage::LayoutGuide => Icon::Tile,
         #[cfg(not(feature="slint-about"))]
-        SettingsPage::LayoutDetails => Icon::Bounds,
+        SettingsPage::LayoutDetails | SettingsPage::LayoutGaps => Icon::Bounds,
         SettingsPage::DisplayTools(D::Home) => Icon::Tools,
         SettingsPage::DisplayTools(D::Grid) => Icon::Grid,
         SettingsPage::DisplayTools(D::Spotlight) => Icon::Spotlight,
