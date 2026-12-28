@@ -11,7 +11,7 @@ import sys
 
 from test_normal_desktop_qemu import (
     verify_layout_review_header, verify_recipe_comparison_swatches,
-    verify_text_pixels, verify_capacity_decimal, verify_status_pointer_edges, verify_converter_bit_review,
+    verify_text_pixels, verify_capacity_decimal, verify_status_pointer_edges, verify_converter_bit_review, verify_display_preset,
 )
 from test_r029_desktop_qemu import parse_ppm, color_at
 
@@ -103,6 +103,17 @@ def verify(output: Path, width: int, height: int) -> None:
     covered=max(0,min(45+ww,tx+ww)-max(45,tx))*max(0,min(75+wh,ty+wh)-max(75,ty))
     for name,value in (("covered",covered),("uncovered",ww*wh-covered),("total",ww*wh)):
         verify_text_pixels(area,f"overlap-detail-{name}",str(value))
+    verify_display_preset(frame("display-preset-review"),"FOCUS WORK",
+                          ("32 PX","OFF","OFF"),("OFF","ON","ON"))
+    verify_text_pixels(frame("display-preset-cancel"),"settings-title","DISPLAY PRESETS")
+    for name,grid,undo in (("display-preset-applied","GRID OFF","UNDO READY"),
+                           ("display-preset-undo","GRID 32","SESSION ONLY")):
+        f=frame(name)
+        verify_text_pixels(f,"display-tools-grid",grid)
+        enabled=name.endswith("applied")
+        verify_text_pixels(f,"display-tools-spot","SPOT ON" if enabled else "SPOT OFF")
+        verify_text_pixels(f,"display-tools-area","AREA ON" if enabled else "AREA OFF")
+        verify_text_pixels(f,"display-tools-undo",undo)
     for group,title,statuses in (
         (1,"DESKTOP AIDS",("OFF > OFF","OFF > ON","OFF > ON","OFF > ON")),
         (2,"MENU AND TITLE AIDS",("OFF > ON","OFF > OFF","OFF > OFF","OFF > OFF")),

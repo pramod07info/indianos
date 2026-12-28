@@ -2,13 +2,27 @@
 use super::{LauncherAction as L, LauncherChoice, SceneRow, SettingsPage, WindowFrame, resolution_label, bare_decimal};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Page { Home, Grid, Spotlight, WorkArea, Overlap, #[cfg(not(feature="slint-about"))] OverlapDetails }
+pub(super) enum Page { Home, Grid, Spotlight, WorkArea, Overlap, #[cfg(not(feature="slint-about"))] OverlapDetails, #[cfg(not(feature="slint-about"))] Presets, #[cfg(not(feature="slint-about"))] Review(Preset) }
 #[derive(Clone, Copy)]
 pub(super) enum Action { GridOff, Grid32, Grid64, SpotlightOff, SpotlightOn, WorkAreaOff, WorkAreaOn,
     #[cfg(not(feature="slint-about"))] ResetAll,
     #[cfg(not(feature="slint-about"))] UndoReset,
+    #[cfg(not(feature="slint-about"))] ApplyPreset(Preset),
 }
 
+#[cfg(not(feature="slint-about"))]
+#[derive(Clone,Copy,PartialEq,Eq)]
+pub(super) enum Preset { Focus, Grid, Quiet }
+#[cfg(not(feature="slint-about"))]
+impl Preset {
+    const fn values(self)->(u16,bool,bool){match self{
+        Self::Focus=>(0,true,true),Self::Grid=>(32,false,true),Self::Quiet=>(0,false,false),
+    }}
+    const fn label(self)->&'static [u8]{match self{
+        Self::Focus=>b"FOCUS WORK",Self::Grid=>b"GRID WORK",Self::Quiet=>b"CLEAR AIDS",
+    }}
+    const fn index(self)->usize{match self{Self::Focus=>0,Self::Grid=>1,Self::Quiet=>2}}
+}
 pub(super) const DISPLAY_INDEX: usize = 6;
 pub(super) const DISPLAY_ENTRY: LauncherChoice = ((248,104,100,32),L::Settings(SettingsPage::DisplayTools(Page::Home)),b"TOOLS",b"");
 const fn link(x:i32,y:i32,w:i32,page:Page,label:&'static [u8])->LauncherChoice {
@@ -31,6 +45,8 @@ const HOME:&[LauncherChoice]=&[
     ((140,96,100,28),L::DisplayTool(Action::ResetAll),b"RESET",b""),
     #[cfg(not(feature="slint-about"))]
     ((248,96,100,28),L::DisplayTool(Action::UndoReset),b"UNDO",b""),
+    #[cfg(not(feature="slint-about"))]
+    ((32,66,316,22),L::Settings(SettingsPage::DisplayTools(Page::Presets)),b"DISPLAY PRESETS",b""),
 ];
 const GRID:&[LauncherChoice]=&[
     button(32,100,Action::GridOff,b"OFF"),button(140,100,Action::Grid32,b"32 PX"),
@@ -59,9 +75,46 @@ pub(super) fn returning_from_overlap_details(from:Option<SettingsPage>,to:Settin
     #[cfg(feature="slint-about")]
     {let _=(from,to);false}
 }
+#[cfg(not(feature="slint-about"))]
+const PRESETS:&[LauncherChoice]=&[
+    link(32,197,316,Page::Review(Preset::Focus),b"FOCUS WORK"),
+    link(32,159,316,Page::Review(Preset::Grid),b"GRID WORK"),
+    link(32,125,316,Page::Review(Preset::Quiet),b"CLEAR AIDS"),
+    link(32,96,316,Page::Home,b"BACK"),
+];
+#[cfg(not(feature="slint-about"))]
+const fn review(p:Preset)->[LauncherChoice;2]{
+    [link(32,96,153,Page::Presets,b"CANCEL"),
+     ((195,96,153,28),L::DisplayTool(Action::ApplyPreset(p)),b"APPLY",b"")]
+}
+#[cfg(not(feature="slint-about"))]
+const FOCUS_REVIEW:[LauncherChoice;2]=review(Preset::Focus);
+#[cfg(not(feature="slint-about"))]
+const GRID_REVIEW:[LauncherChoice;2]=review(Preset::Grid);
+#[cfg(not(feature="slint-about"))]
+const QUIET_REVIEW:[LauncherChoice;2]=review(Preset::Quiet);
+#[cfg(not(feature="slint-about"))]
+pub(super) fn preset_focus(from:Option<SettingsPage>,to:SettingsPage)->Option<usize>{
+    match (from,to){
+        (_,SettingsPage::DisplayTools(Page::Review(_)))=>Some(0),
+        (Some(SettingsPage::DisplayTools(Page::Review(p))),SettingsPage::DisplayTools(Page::Presets))=>Some(p.index()),
+        (Some(SettingsPage::DisplayTools(Page::Presets)),SettingsPage::DisplayTools(Page::Home))=>Some(7),
+        _=>None,
+    }
+}
+#[cfg(not(feature="slint-about"))]
+pub(super) fn applied_focus(preset:Preset)->(SettingsPage,usize){
+    (SettingsPage::DisplayTools(Page::Presets),preset.index())
+}
 impl Page {
-    pub(super) fn choices(self)->&'static [LauncherChoice]{match self{Self::Home=>HOME,Self::Grid=>GRID,Self::Spotlight=>SPOT,Self::WorkArea=>AREA,Self::Overlap=>OVERLAP,#[cfg(not(feature="slint-about"))] Self::OverlapDetails=>OVERLAP_DETAILS}}
-    pub(super) fn title(self)->&'static [u8]{match self{Self::Home=>b"DISPLAY TOOLS",Self::Grid=>b"WORKSPACE GRID",Self::Spotlight=>b"WINDOW SPOTLIGHT",Self::WorkArea=>b"WORK AREA GUIDE",Self::Overlap=>b"WINDOW OVERLAP",#[cfg(not(feature="slint-about"))] Self::OverlapDetails=>b"OVERLAP DETAILS"}}
+    pub(super) fn choices(self)->&'static [LauncherChoice]{match self{Self::Home=>HOME,Self::Grid=>GRID,Self::Spotlight=>SPOT,Self::WorkArea=>AREA,Self::Overlap=>OVERLAP,#[cfg(not(feature="slint-about"))] Self::OverlapDetails=>OVERLAP_DETAILS,
+        #[cfg(not(feature="slint-about"))] Self::Presets=>PRESETS,
+        #[cfg(not(feature="slint-about"))] Self::Review(p)=>match p{Preset::Focus=>&FOCUS_REVIEW,Preset::Grid=>&GRID_REVIEW,Preset::Quiet=>&QUIET_REVIEW},
+    }}
+    pub(super) fn title(self)->&'static [u8]{match self{Self::Home=>b"DISPLAY TOOLS",Self::Grid=>b"WORKSPACE GRID",Self::Spotlight=>b"WINDOW SPOTLIGHT",Self::WorkArea=>b"WORK AREA GUIDE",Self::Overlap=>b"WINDOW OVERLAP",#[cfg(not(feature="slint-about"))] Self::OverlapDetails=>b"OVERLAP DETAILS",
+        #[cfg(not(feature="slint-about"))] Self::Presets=>b"DISPLAY PRESETS",
+        #[cfg(not(feature="slint-about"))] Self::Review(_)=>b"DISPLAY REVIEW",
+    }}
 }
 
 #[derive(Clone, Copy, Default)]
@@ -94,6 +147,12 @@ impl State {
             if let Some(values)=self.reset_undo.take(){(self.spacing,self.spotlight,self.work_area)=values;}
             return;
         },
+        #[cfg(not(feature="slint-about"))]
+        Action::ApplyPreset(p)=>{
+            let next=p.values();
+            if before!=next{self.reset_undo=Some(before);(self.spacing,self.spotlight,self.work_area)=next;}
+            return;
+        },
     }
     // A real later edit supersedes a reset; selecting the same value does not.
     #[cfg(not(feature="slint-about"))]
@@ -110,6 +169,25 @@ impl State {
             r.text(162,h-251,if !self.spotlight{b"SPOT OFF"}else if contrast{b"SPOT PAUSED"}else{b"SPOT ON"},ink);
             r.text(42,h-229,if !self.work_area{b"AREA OFF"}else if contrast{b"AREA PAUSED"}else{b"AREA ON"},ink);
             r.text(198,h-229,if self.reset_undo.is_some(){b"UNDO READY"}else{b"SESSION ONLY"},ink);
+        },
+        #[cfg(not(feature="slint-about"))]
+        Page::Presets=>{
+            r.text(42,h-251,b"PREVIEW BEFORE APPLY",ink);
+            r.text(42,h-229,b"SESSION ONLY",ink);
+        },
+        #[cfg(not(feature="slint-about"))]
+        Page::Review(p)=>{
+            let old=self.values();let next=p.values();
+            r.text(42,h-251,p.label(),ink);
+            r.text(138,h-229,b"NOW",ink);r.text(228,h-229,b"NEXT",ink);
+            let grid=|v|match v{32=>b"32 PX".as_slice(),64=>b"64 PX",_=>b"OFF"};
+            let on=|v|if v{b"ON".as_slice()}else{b"OFF"};
+            for (i,(label,from,to)) in [(b"GRID".as_slice(),grid(old.0),grid(next.0)),
+                (b"SPOT",on(old.1),on(next.1)),(b"AREA",on(old.2),on(next.2))].into_iter().enumerate(){
+                let y=h-205+24*i as i32;r.text(42,y,label,ink);
+                r.text(138,y,from,ink);r.text(228,y,to,ink);
+            }
+            r.text(42,h-130,if contrast{b"SPOT AREA PAUSED IN HC".as_slice()}else{b"NO WINDOW MOVEMENT"},ink);
         },
         Page::Grid=>{
             let status:&[u8]=match self.spacing{32=>b"GRID EVERY 32 PIXELS",64=>b"GRID EVERY 64 PIXELS",_=>b"GRID OFF"};
@@ -485,6 +563,27 @@ mod native_reset_tests {
         assert_eq!(state.values(),(32,false,false));
     }
     #[test]
+    fn all_preset_combinations_share_the_exact_single_use_recovery(){
+        let mut state=State::default();
+        state.apply(Action::Grid64);
+        state.apply(Action::ApplyPreset(Preset::Focus));
+        assert_eq!(state.values(),(0,true,true));
+        state.apply(Action::ApplyPreset(Preset::Grid));
+        assert_eq!(state.values(),(32,false,true));
+        state.apply(Action::ApplyPreset(Preset::Grid)); // No-op preserves Focus recovery.
+        state.apply(Action::UndoReset);
+        assert_eq!(state.values(),(0,true,true));assert!(!state.enabled(Action::UndoReset));
+        state.apply(Action::ApplyPreset(Preset::Quiet));
+        assert_eq!(state.values(),(0,false,false));
+        state.apply(Action::GridOff); // No-op preserves the prior setup.
+        state.apply(Action::UndoReset);
+        assert_eq!(state.values(),(0,true,true));
+        state.apply(Action::ApplyPreset(Preset::Grid));
+        state.apply(Action::Grid64);
+        assert!(!state.enabled(Action::UndoReset));
+        assert_eq!(state.values(),(64,false,true));
+    }
+    #[test]
     fn native_home_reports_actual_settings_and_reset_restore_leave_windows_unchanged(){
         for (w,h) in [(640u16,480u16),(1280,800)]{
             let mut raw=[0u8;64];raw[..4].copy_from_slice(b"IWM1");raw[4]=1;raw[12]=2;
@@ -540,6 +639,30 @@ mod native_reset_tests {
             m.control(b"Ka").unwrap();
             m.open_settings();m.activate_launcher_choice(1);m.activate_launcher_choice(DISPLAY_INDEX);
             assert_eq!(m.display_tools.values(),(32,true,true));assert!(!m.display_tools.enabled(Action::UndoReset));
+            click(&mut m,160,h-55);assert!(m.settings==Some(SettingsPage::DisplayTools(Page::Presets)));
+            click(&mut m,160,h-183);assert!(m.settings==Some(SettingsPage::DisplayTools(Page::Review(Preset::Focus))));
+            assert_eq!(m.launcher_focus,Some(0));assert_eq!(m.display_tools.values(),(32,true,true));
+            pointer(&mut m,w-30,100,0);
+            for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+                m.access=access;
+                check(&m,42,251,b"FOCUS WORK",144,ink);
+                for (offset,old,next) in [(205,b"32 PX".as_slice(),b"OFF".as_slice()),(181,b"ON",b"ON"),(157,b"ON",b"ON")]{
+                    check(&m,138,offset,old,72,ink);check(&m,228,offset,next,72,ink);
+                }
+                if access!=0{check(&m,42,130,b"SPOT AREA PAUSED IN HC",300,ink);}
+            }
+            m.access=0;m.control(b"K\n").unwrap();
+            assert!(m.settings==Some(SettingsPage::DisplayTools(Page::Presets)));assert_eq!(m.launcher_focus,Some(0));
+            assert_eq!(m.display_tools.values(),(32,true,true));
+            m.control(b"K\n").unwrap();m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+            assert_eq!(m.display_tools.values(),(0,true,true));assert!(m.display_tools.enabled(Action::UndoReset));
+            assert!(m.settings==Some(SettingsPage::DisplayTools(Page::Presets)));
+            // Reapply the same preset without destroying the prior setup.
+            m.control(b"K\n").unwrap();click(&mut m,270,h-82);
+            assert!(m.display_tools.enabled(Action::UndoReset));
+            click(&mut m,100,h-82);assert_eq!(m.launcher_focus,Some(7));
+            click(&mut m,290,h-82);assert_eq!(m.display_tools.values(),(32,true,true));
+            assert_eq!(m.frame.windows,original);assert_eq!(m.front(),2);
         }
     }
 }

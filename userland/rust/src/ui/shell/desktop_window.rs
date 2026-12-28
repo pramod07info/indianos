@@ -1727,6 +1727,10 @@ impl Manager{
     if self.settings==Some(SettingsPage::Converter){self.converter=desktop_converter::Converter::new();}
     #[cfg(not(feature="slint-about"))]
     if self.settings==Some(SettingsPage::Capacity){self.capacity=desktop_capacity::Capacity::new();}
+    #[cfg(not(feature="slint-about"))]
+    if let Some(focus)=display_tools::preset_focus(self.settings,page){
+     self.settings=Some(page);self.launcher_focus=Some(focus);return;
+    }
     self.launcher_focus=if matches!(self.settings,Some(SettingsPage::DisplayTools(_)))&&page==SettingsPage::Display{
      Some(display_tools::DISPLAY_INDEX)
     }else if self.settings==Some(SettingsPage::LayoutGuide)&&page==SettingsPage::Display{
@@ -1747,9 +1751,17 @@ impl Manager{
    LauncherAction::DisplayTool(a)=>{
     self.display_tools.apply(a);
     #[cfg(not(feature="slint-about"))]
+    if let display_tools::Action::ApplyPreset(preset)=a{
+     let (page,focus)=display_tools::applied_focus(preset);
+     self.settings=Some(page);self.launcher_focus=Some(focus);return;
+    }
+    #[cfg(not(feature="slint-about"))]
     if matches!(a,display_tools::Action::ResetAll|display_tools::Action::UndoReset){
      self.launcher_focus=Some(choice);
-     if !self.display_tools.enabled(a){self.advance_launcher_focus(false);}
+     if !self.display_tools.enabled(a){
+      if matches!(a,display_tools::Action::UndoReset){self.launcher_focus=Some(0);}
+      else{self.advance_launcher_focus(false);}
+     }
     }
    },
    #[cfg(not(feature="slint-about"))]

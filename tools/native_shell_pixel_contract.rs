@@ -121,6 +121,16 @@ fn main(){
         click(&mut m,270,h-94);capture(&mut m,out,"overlap-details");
 
         let mut m=manager(w,h);
+        key(&mut m,b'a');key(&mut m,b'g');click(&mut m,170,h-200);click(&mut m,295,h-88);
+        click(&mut m,100,h-183);click(&mut m,190,h-133);click(&mut m,100,h-94);
+        click(&mut m,160,h-55);click(&mut m,160,h-183);
+        capture(&mut m,out,"display-preset-review");
+        key(&mut m,b'\n');capture(&mut m,out,"display-preset-cancel");
+        key(&mut m,b'\n');key(&mut m,b'\t');key(&mut m,b'\n');
+        click(&mut m,100,h-82);capture(&mut m,out,"display-preset-applied");
+        click(&mut m,290,h-82);capture(&mut m,out,"display-preset-undo");
+
+        let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b'g');click(&mut m,115,h-237);
         click(&mut m,275,h-274);click(&mut m,110,h-124);click(&mut m,110,h-179);
         for group in 1..=3{

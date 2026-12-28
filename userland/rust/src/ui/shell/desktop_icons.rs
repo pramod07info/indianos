@@ -48,6 +48,8 @@ pub(super) fn settings(page: SettingsPage) -> Icon {
         SettingsPage::DisplayTools(D::Overlap) => Icon::Overlap,
         #[cfg(not(feature="slint-about"))]
         SettingsPage::DisplayTools(D::OverlapDetails) => Icon::Overlap,
+        #[cfg(not(feature="slint-about"))]
+        SettingsPage::DisplayTools(D::Presets|D::Review(_)) => Icon::Tools,
         SettingsPage::Shortcuts => Icon::Keyboard,
         SettingsPage::About => Icon::Info,
         SettingsPage::AboutScope => Icon::Shield,
@@ -216,6 +218,8 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
             display_tools::Action::ResetAll => Icon::Reset,
             #[cfg(not(feature="slint-about"))]
             display_tools::Action::UndoReset => Icon::Undo,
+            #[cfg(not(feature="slint-about"))]
+            display_tools::Action::ApplyPreset(_) => Icon::Tools,
         },
         A::SettingsClose => Icon::Close,
         A::Setting(super::HIGH_CONTRAST) => Icon::Contrast,

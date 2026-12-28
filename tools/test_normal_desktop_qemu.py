@@ -154,6 +154,15 @@ def verify_capacity_decimal(image, byte_count: int) -> None:
         verify_text_pixels(image, f"capacity-all-rem-{row}", str(remainder))
 
 
+def verify_display_preset(image, name: str, now: tuple[str, str, str], proposed: tuple[str, str, str]) -> None:
+    verify_text_pixels(image,"settings-title","DISPLAY REVIEW")
+    verify_text_pixels(image,"display-preset-name",name)
+    for i,(before,after) in enumerate(zip(now,proposed)):
+        verify_text_pixels(image,f"display-preset-now-{i}",before)
+        verify_text_pixels(image,f"display-preset-next-{i}",after)
+    verify_text_pixels(image,"display-preset-scope","NO WINDOW MOVEMENT")
+
+
 def verify_converter_bit_review(image, value: int) -> None:
     verify_text_pixels(image, "converter-review-title", "32 BIT READ ONLY")
     signed = value if value < 2**31 else value - 2**32
@@ -403,8 +412,23 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = width - 108, 73, 58
     elif field in ("palette-refine-left", "palette-refine-right"):
         return (42 if field.endswith("left") else 205), height - 429, 144
+    elif field.startswith("display-preset-"):
+        suffix=field.removeprefix("display-preset-")
+        if suffix in ("name","scope"):
+            x,offset,count=(42,251,240) if suffix=="name" else (42,130,300)
+        else:
+            column,index=suffix.split("-")
+            row=int(index)
+            if column not in ("now","next") or not 0<=row<3:
+                raise AssertionError("invalid display preset field")
+            x,offset,count=(138 if column=="now" else 228),205-24*row,72
+        y=height-offset
     elif field == "display-tools-grid":
         x, y, count = 42, height - 251, 108
+    elif field == "display-tools-spot":
+        x,y,count=162,height-251,132
+    elif field == "display-tools-area":
+        x,y,count=42,height-229,144
     elif field == "display-tools-undo":
         x, y, count = 198, height - 229, 144
     elif field == "app-search-clear":
@@ -475,11 +499,11 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-")) or field in (
+    if field.startswith(("display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
-            "favorite-toggle", "display-tools-grid", "display-tools-undo", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
+            "favorite-toggle", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
             "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-badge", "organizer-review-live",
@@ -3896,6 +3920,27 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             restored = shot("display-tools-undo")
             verify_text_pixels(restored, "display-tools-grid", "GRID 32")
             verify_text_pixels(restored, "display-tools-undo", "SESSION ONLY")
+            click(center, (160, height - 55))
+            verify_text_pixels(shot("display-presets"), "settings-title", "DISPLAY PRESETS")
+            click(center, (160, height - 183))
+            verify_display_preset(shot("display-preset-review"), "FOCUS WORK",
+                                  ("32 PX","OFF","OFF"), ("OFF","ON","ON"))
+            click(center, (100, height - 82))
+            verify_text_pixels(shot("display-preset-cancel"), "settings-title", "DISPLAY PRESETS")
+            click(center, (160, height - 183))
+            click(center, (270, height - 82))
+            click(center, (100, height - 82))
+            applied=shot("display-preset-applied")
+            verify_text_pixels(applied,"display-tools-grid","GRID OFF")
+            verify_text_pixels(applied,"display-tools-spot","SPOT ON")
+            verify_text_pixels(applied,"display-tools-area","AREA ON")
+            verify_text_pixels(applied,"display-tools-undo","UNDO READY")
+            click(center, (290, height - 82))
+            undone=shot("display-preset-undo")
+            verify_text_pixels(undone,"display-tools-grid","GRID 32")
+            verify_text_pixels(undone,"display-tools-spot","SPOT OFF")
+            verify_text_pixels(undone,"display-tools-area","AREA OFF")
+            verify_text_pixels(undone,"display-tools-undo","SESSION ONLY")
             # Restore the neutral setting for following journeys.
             click(center, (100, height - 183))
             click(center, (70, height - 133))

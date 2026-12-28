@@ -258,3 +258,20 @@ native controls. With the setting enabled, short panel and button text
 samples fit at full 3× scale; normal-size samples and the opt-in Slint
 pilot remain unchanged. The view is a read-only visual check, not a
 display calibration or preference change.
+
+
+### Review and apply a display preset (native desktop)
+
+In Settings → Display and Windows → Tools, open **Display Presets**. Focus
+Work enables Spotlight and Work Area with the grid off; Grid Work enables
+the 32-pixel grid and Work Area with Spotlight off; Clear Aids disables
+all three. Review shows the exact current and proposed values side by
+side. Cancel is initially selected and nothing changes before Apply.
+High Contrast still pauses Spotlight and Work Area rendering, as it did
+before. Their stored choices are visible and resume if contrast is turned
+off. Apply changes the three existing session flags atomically; Undo on
+Display Tools restores the previous setup once, sharing the existing reset
+recovery slot. Reapplying an identical preset preserves recovery; a real
+subsequent manual edit supersedes it. Back and Cancel restore entry focus.
+The action never moves windows, changes input or screen modes, writes
+storage, or expands the optional Slint pilot.
