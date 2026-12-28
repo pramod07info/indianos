@@ -63,6 +63,26 @@ def literal_pixel_expectation_errors(source):
             yield f"{prefix}: translated field outside framebuffer"
 
 
+class SearchDigitControls(unittest.TestCase):
+    def test_digit_uses_fresh_desktop_ack_and_frame_publication(self):
+        session = Mock()
+        session.output = bytearray(b"stale")
+        with patch.object(harness, "verify_frame_publication") as published:
+            harness.query_digit_key(session, "9")
+        session.hmp.assert_called_once_with("sendkey 9 80")
+        session.until.assert_called_once_with(
+            "desktop Apps search query acknowledged", 20, since=5)
+        published.assert_called_once_with(b"stale", 5)
+
+    def test_unapproved_search_input_is_not_injected(self):
+        session = Mock()
+        for invalid in ("", "12", "a", "9;quit", "９", "9\n"):
+            with self.subTest(invalid=invalid), self.assertRaises(AssertionError):
+                harness.query_digit_key(session, invalid)
+        session.hmp.assert_not_called()
+        session.until.assert_not_called()
+
+
 class HealthyBootSchedulingControls(unittest.TestCase):
     def test_parallel_budget_requires_spare_cpu_memory_and_valid_quota(self):
         enough = 2 * 1024 * 1024

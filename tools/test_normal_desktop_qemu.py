@@ -2496,6 +2496,16 @@ def query_cursor_key(session: QemuSession, key: str, marker: str) -> None:
     verify_frame_publication(bytes(session.output), boundary)
 
 
+def query_digit_key(session: QemuSession, digit: str) -> None:
+    """One physical desktop search digit, not an expanded Terminal command."""
+    if len(digit) != 1 or digit not in "0123456789":
+        raise AssertionError("unapproved physical search digit")
+    boundary = len(session.output)
+    session.hmp(f"sendkey {digit} 80")
+    session.until("desktop Apps search query acknowledged", 20, since=boundary)
+    verify_frame_publication(bytes(session.output), boundary)
+
+
 def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
     center = (width // 2, height // 2)
@@ -2519,7 +2529,7 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
     if SHUTDOWN.encode() in session.output[cut:]:
         raise AssertionError("Search key escaped into the desktop shutdown path")
     acknowledged_key(session, "backspace", query)
-    acknowledged_key(session, "9", query)
+    query_digit_key(session, "9")
     no_match = session.shot(folder / "desktop-0-app-search-no-view-match.ppm")
     verify_text_pixels(no_match, "app-search-no-match-hint", "TRY BROWSE OR JOURNAL")
     acknowledged_key(session, "backspace", query)
@@ -3407,7 +3417,7 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     acknowledged_key(session, "ret", selected)
     keyboard = shot("keyboard-open")
     verify_text_pixels(keyboard, "settings-title", "COMMAND PALETTE", (0, -35))
-    acknowledged_key(session, "9", query_ack)
+    query_digit_key(session, "9")
     verify_text_pixels(shot("no-match"), "search-files", "NO COMMAND MATCH", (0, -80))
     acknowledged_key(session, "backspace", query_ack)
     for char in "resolution":
