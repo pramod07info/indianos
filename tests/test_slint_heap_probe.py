@@ -7,12 +7,34 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 try:
+    from test_slint_about_qemu import verify_recovery_card_events
     from test_slint_panel_qemu import (ACK, HEAP_RECOVERY, PROBE, verify_heap_recovery,
                                        verify_rejected_surface, verify_terminal_isolation,
                                        interaction_sample, interaction_observations, exercise_input,
                                        ACTION, FRAME_PRESENTED, panel_parking_point, move_pointer)
 finally:
     sys.path.pop(0)
+
+
+class SlintPid4RecoveryEvidence(unittest.TestCase):
+    def test_distinct_card_cycles_before_and_after_fresh_replacement(self):
+        opened = b"IndianOS user: desktop PID4 Slint About open   heap=0x0d38 peak=0x1270\n"
+        closed = b"IndianOS user: desktop PID4 Slint About closed heap=0x0d38 peak=0x1270\n"
+        ready = b"IndianOS: G4 compositor-only replacement ready\n"
+        before = opened + closed
+        after = ready + opened + closed
+        verify_recovery_card_events(before+after, len(before))
+        for bad in (opened+closed, ready+closed+opened, ready+opened,
+                    opened+ready+closed, ready+ready+opened+closed,
+                    ready+opened+opened+closed, ready+opened+closed+b"IndianOS user: desktop PID4 Slint About fallback heap=0x0d38 peak=0x1270\n",
+                    ready+b"untrusted "+opened+closed,
+                    after.replace(b"heap=0x0d38", b"heap=0x0d39"),
+                    after.replace(b"peak=0x1270", b"peak=0x8000")):
+            with self.subTest(bad=bad), self.assertRaises(AssertionError):
+                verify_recovery_card_events(before+bad,len(before))
+        for bad_before in (opened,closed+opened,opened+closed+closed):
+            with self.subTest(before=bad_before),self.assertRaises(AssertionError):
+                verify_recovery_card_events(bad_before+after,len(bad_before))
 
 
 class HeapRecoveryEvidence(unittest.TestCase):

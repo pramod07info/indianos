@@ -7459,8 +7459,8 @@ def verify_replacement_failure(output: bytes, injection_at: int, failure: str) -
 
 def transient_service_boot(qemu: str, iso: Path, ovmf: Path, disk: Path,
                            folder: Path, xorriso: str, nm: str = "nm",
-                           failure: str | None = None) -> None:
-    if failure not in (None, "load", "unready", "repeat"):
+                           failure: str | None = None, card_observer=None) -> None:
+    if failure not in (None, "load", "unready", "repeat") or (failure is not None and card_observer is not None):
         raise AssertionError("unknown compositor replacement failure")
     name = "transient-compositor" + ("-" + failure if failure else "")
     sources = folder / (name + "-sources")
@@ -7510,6 +7510,9 @@ def transient_service_boot(qemu: str, iso: Path, ovmf: Path, disk: Path,
         verify_boot_stack(bytes(session.output))
         initial = session.shot(folder / (name + "-initial.ppm"))
         check_two_windows(initial)
+        if card_observer is not None:
+            session.until("R031.9 real file and directory contents rendered into Files window", 20)
+            card_observer(session, folder, initial[:2], "before")
         # Keep a genuine PID2 read capability and PID3 committed state alive
         # across replacement. A new Files process cannot fake this token.
         held = len(session.output)
@@ -7690,6 +7693,8 @@ def transient_service_boot(qemu: str, iso: Path, ovmf: Path, disk: Path,
                            "files-note", "HELLO INDIANOS")
         pointer_button(session, (140, 100), 0)
         move_pointer(session, (140, 100), (width // 2, height // 2))
+        if card_observer is not None:
+            card_observer(session, folder, (width, height), "after")
         # Continue normal physical launcher control after capture quarantine.
         acknowledged_key(session, "a", "R031.1 application launcher OPEN")
         acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
@@ -7707,9 +7712,16 @@ def transient_service_boot(qemu: str, iso: Path, ovmf: Path, disk: Path,
                 verify_lease_commit(bytes(session.output), submitted)
         readback = session.shot(folder / (name + "-saved-readback.ppm"))
         verify_text_pixels(readback, "terminal", "saved")
-        verify_text_pixels(readback, "files-directory", "f:readme f:revived ")
+        # At the compact viewport the front Terminal obscures the tail of
+        # the Files directory oracle. Require the identical full region
+        # after explicitly bringing Files to front, rather than cropping it.
+        if width != 640:
+            verify_text_pixels(readback, "files-directory", "f:readme f:revived ")
         acknowledged_key(session, "tab")
         acknowledged_key(session, "1", "R031.1 user switched to Files app")
+        if width == 640:
+            verify_text_pixels(settled_frame(session, folder / (name + "-files-readback.ppm")),
+                               "files-directory", "f:readme f:revived ")
         released = len(session.output)
         acknowledged_key(session, "u", LEASE_CONTROL_ACK)
         session.until(LEASE_RELEASED.decode(), 20, since=released)

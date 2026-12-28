@@ -17,6 +17,7 @@ from test_m1_terminal_persistence_qemu import acknowledged_key
 from test_normal_desktop_qemu import (
     COMPOSITOR, READY, STOPPED, capture_boot_failure, close,
     end_session_with_confirmation, move_pointer, spawn, verify_boot_stack, verify_text_pixels,
+    transient_service_boot, verify_transient_restart,
 )
 from test_r029_desktop_qemu import color_at
 
@@ -237,6 +238,82 @@ def run(args: argparse.Namespace, disk: Path) -> dict[str, int]:
         close(process, sock, session, folder / "slint-about.serial.log")
 
 
+def observe_recovery_card(session, folder: Path, size: tuple[int, int], phase: str) -> None:
+    """Exercise the same real opt-in card on each incarnation of PID4."""
+    width, height = size
+    center = width // 2, height // 2
+    park = width - 36, 52
+    move_pointer(session, center, park)
+    since = len(session.output)
+    entered = open_settings_card(session, 6)
+    session.until("desktop PID4 Slint About open", 15, since=entered)
+    card = picture(session, folder, f"slint-about-{phase}-replacement.ppm")
+    if card[:2] != size:
+        raise AssertionError("viewport changed across the Slint recovery card")
+    verify_card(card)
+    close_card(session, "About")
+    verify_read_only_input(session, since)
+    files = picture(session, folder, f"native-files-{phase}-replacement.ppm")
+    verify_text_pixels(files, "desktop-active-app", "FILES ACTIVE")
+    verify_text_pixels(files, "files-note", "HELLO INDIANOS")
+    move_pointer(session, park, center)
+
+
+def verify_recovery_card_events(output: bytes, boundary: int) -> None:
+    """Require separate genuine Slint entry/exit before and after PID4 fault."""
+    if not 0 < boundary < len(output):
+        raise AssertionError("invalid Slint recovery fault boundary")
+    expected = [(b"About", b"open"), (b"About", b"closed")]
+    measurements = []
+    for section in (output[:boundary], output[boundary:]):
+        events = []
+        for line in section.replace(b"\r", b"").splitlines():
+            if b"desktop PID4 Slint " not in line:
+                continue
+            match = re.fullmatch(rb"IndianOS user: " + HEAP_EVENT, line)
+            if not match:
+                raise AssertionError("invalid Slint recovery telemetry line")
+            events.append(match.groups())
+        if [(card, state) for card, state, _, _ in events] != expected:
+            raise AssertionError("Slint recovery requires one fresh About open/close on each incarnation")
+        retained = {int(value,16) for _,_,value,_ in events}
+        peaks = {int(value,16) for _,_,_,value in events}
+        if len(retained)!=1 or len(peaks)!=1 or not 0 < min(retained) <= min(peaks) < 32*1024:
+            raise AssertionError("Slint recovery card heap is not bounded and stable")
+        measurements.append((min(retained),min(peaks)))
+    if measurements[0] != measurements[1]:
+        raise AssertionError("replacement Slint heap differs from the same initial card cycle")
+    # The second open must follow the independently verified replacement receipt.
+    tail=output[boundary:]
+    ready=b"IndianOS: G4 compositor-only replacement ready"
+    if tail.count(ready)!=1 or tail.find(b"desktop PID4 Slint About open") < tail.find(ready):
+        raise AssertionError("About opened before compositor replacement readiness")
+
+
+def run_recovery(args: argparse.Namespace, disk: Path) -> dict[str, str]:
+    """Use the existing real G4 fault/identity/shutdown harness on the Slint ISO.
+
+    This is a separate disposable writable recovery fixture, not the healthy
+    read-only card journey. The fault is injected after closing About, so the
+    evidence establishes an opt-in PID4 recovery and re-open, not interruption
+    of an active Slint gesture or Slint allocation failure.
+    """
+    folder = args.artifact_dir / "pid4-recovery"
+    folder.mkdir()
+    transient_service_boot(args.qemu, args.iso, args.ovmf, disk, folder,
+                           "xorriso", card_observer=observe_recovery_card)
+    serial = (folder / "transient-compositor.serial.log").read_bytes()
+    debugger = (folder / "transient-compositor-debugger.log").read_text()
+    boundaries = re.findall(r"^G4 fault serial boundary: ([1-9][0-9]*)$", debugger, re.MULTILINE)
+    if len(boundaries) != 1:
+        raise AssertionError("missing unique Slint recovery boundary")
+    boundary = int(boundaries[0])
+    verify_transient_restart(serial, boundary)
+    verify_recovery_card_events(serial, boundary)
+    return {str(item.relative_to(args.artifact_dir)): sha256(item)
+            for item in sorted(folder.iterdir()) if item.is_file() and item.suffix in (".ppm", ".log")}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("iso", "disk", "ovmf", "artifact-dir"):
@@ -255,6 +332,11 @@ def main() -> None:
         used = run(args, disk)
         if sha256(disk) != golden or sha256(args.disk) != golden:
             raise AssertionError("read-only About journey changed the selected storage")
+        recovery_disk = Path(tmp) / "recovery.raw"
+        shutil.copyfile(args.disk, recovery_disk)
+        recovery = run_recovery(args, recovery_disk)
+        if sha256(args.disk) != golden:
+            raise AssertionError("PID4 recovery modified the source fixture")
     artifacts = {item.name: sha256(item) for item in sorted(args.artifact_dir.iterdir())
                  if item.name.endswith((".ppm", ".log"))}
     (args.artifact_dir / "receipt.json").write_text(json.dumps({
@@ -265,6 +347,8 @@ def main() -> None:
         "slint_peak_heap_bytes": used["Peak"], "display_open_close_cycles": 3,
         "cold_display_frame_cycles": used["ColdFrame"], "max_warm_display_frame_cycles": used["WarmFrame"],
         "evidence_sha256": artifacts,
+        "pid4_recovery_evidence_sha256": recovery,
+        "pid4_recovery_scope": "opt-in PID4 replacement and About reopen; no active Slint gesture fault",
     }, indent=2) + "\n")
 
 
