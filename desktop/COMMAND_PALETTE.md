@@ -304,3 +304,13 @@ supersedes this recovery point; failed arithmetic, inspecting a record or
 canceling does not. Closing the Calculator or losing authenticated input
 discards all temporary calculator state, including pending consent and
 recovery. No application dispatch or disk storage occurs.
+
+Data Size also has an **All** button. It opens a read-only conversion
+overview of the exact accepted byte total (whether the current direction
+starts with bytes or an exact unit count). KiB, MiB, GiB and TiB each
+show an integer whole count and its exact remainder in bytes. Overflowed
+input or a unit-to-byte multiplication outside u64 disables All. The
+overview cannot edit the current number, direction or unit. Back returns
+to the original input and restores focus to All; closing or input loss
+discards the temporary utility state as before. The compact main footer
+uses REM B for remainder bytes and retains K/M/G/T unit shortcuts.

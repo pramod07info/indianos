@@ -1323,7 +1323,7 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::Converter)=>&desktop_converter::CHOICES,
    #[cfg(not(feature="slint-about"))]
-   Some(SettingsPage::Capacity)=>&desktop_capacity::CHOICES,
+   Some(SettingsPage::Capacity)=>self.capacity.choices(),
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::Utilities)=>&UTILITY_CHOICES,
    None=>APPS_VIEW,
@@ -1638,7 +1638,14 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    LauncherAction::Converter(key)=>{self.converter.apply(key);self.launcher_focus=Some(choice);},
    #[cfg(not(feature="slint-about"))]
-   LauncherAction::Capacity(key)=>{self.capacity.apply(key);self.launcher_focus=Some(choice);},
+   LauncherAction::Capacity(key)=>{
+    self.capacity.apply(key);
+    self.launcher_focus=Some(match key{
+     desktop_capacity::Key::Overview=>0,
+     desktop_capacity::Key::BackOverview=>desktop_capacity::OVERVIEW_ENTRY,
+     _=>choice,
+    });
+   },
    #[cfg(not(feature="slint-about"))]
    LauncherAction::CalculatorHistory(action)=>{
     use desktop_calculator::{HistoryAction as A,HistoryPage as P,HISTORY_ENTRY,MEMORY_ENTRY,REMOVE_ENTRY};

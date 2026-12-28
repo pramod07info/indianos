@@ -258,11 +258,18 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         y = height - offset
     elif field.startswith("capacity-"):
         suffix = field.removeprefix("capacity-")
-        x, offset, count = {"title": (36, 281, 120), "bytes": (42, 254, 300),
-                            "unit": (42, 236, 60), "whole": (102, 236, 240),
-                            "remainder": (102, 218, 240), "mode": (162, 281, 108),
-                            "status": (42, 218, 300), "copy": (282, 281, 48),
-                            "shortcuts": (42, 62, 144)}[suffix]
+        if suffix.startswith(("all-whole-", "all-rem-")):
+            category, index = suffix.removeprefix("all-").split("-")
+            row = int(index)
+            if not 0 <= row < 4:
+                raise AssertionError("invalid Data Size overview row")
+            x, offset, count = 102, 214 - 35 * row - (15 if category == "rem" else 0), 240
+        else:
+            x, offset, count = {"title": (36, 281, 120), "bytes": (42, 254, 300),
+                                "unit": (42, 236, 60), "whole": (102, 236, 240),
+                                "remainder": (102, 218, 240), "mode": (162, 281, 108),
+                                "status": (42, 218, 300), "copy": (282, 281, 48),
+                                "shortcuts": (36, 62, 84), "all-title": (222, 281, 108)}[suffix]
         y = height - offset
     elif field.startswith("calculator-memory-"):
         suffix = field.removeprefix("calculator-memory-")
@@ -4229,7 +4236,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     gib = shot("utility-data-size-gib")
     verify_text_pixels(gib, "capacity-bytes", "1099511627899")
     verify_text_pixels(gib, "capacity-unit", "GIB")
-    verify_text_pixels(gib, "capacity-shortcuts", "K M G T KEYS")
+    verify_text_pixels(gib, "capacity-shortcuts", "K M G T")
     verify_text_pixels(gib, "capacity-whole", "1024")
     verify_text_pixels(gib, "capacity-remainder", "123")
     utility_keys(session, "k")
@@ -4247,6 +4254,15 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(tib, "capacity-unit", "TIB")
     verify_text_pixels(tib, "capacity-whole", "1")
     verify_text_pixels(tib, "capacity-remainder", "123")
+    click(utility_park, (155, height - 62))
+    all_units = shot("capacity-all-units")
+    verify_text_pixels(all_units, "capacity-all-title", "ALL UNITS")
+    verify_text_pixels(all_units, "capacity-bytes", "1099511627899")
+    for index, n in enumerate((1073741824, 1048576, 1024, 1)):
+        verify_text_pixels(all_units, f"capacity-all-whole-{index}", str(n))
+        verify_text_pixels(all_units, f"capacity-all-rem-{index}", "123")
+    click(utility_park, (310, height - 62))
+    verify_text_pixels(shot("capacity-all-return"), "capacity-unit", "TIB")
     # The second direction keeps a separate count and unit; switching back
     # preserves the original exact byte input and remainder.
     click(utility_park, (230, height - 62))
@@ -4257,7 +4273,15 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(reverse, "capacity-unit", "BYTES")
     verify_text_pixels(reverse, "capacity-whole", "2147483648")
     verify_text_pixels(reverse, "capacity-status", "EXACT")
-    verify_text_pixels(reverse, "capacity-shortcuts", "K M G T KEYS")
+    verify_text_pixels(reverse, "capacity-shortcuts", "K M G T")
+    click(utility_park, (155, height - 62))
+    all_reverse = shot("capacity-all-reverse")
+    verify_text_pixels(all_reverse, "capacity-bytes", "2147483648")
+    for index, (whole, rem) in enumerate(((2097152, 0), (2048, 0), (2, 0), (0, 2147483648))):
+        verify_text_pixels(all_reverse, f"capacity-all-whole-{index}", str(whole))
+        verify_text_pixels(all_reverse, f"capacity-all-rem-{index}", str(rem))
+    click(utility_park, (310, height - 62))
+    verify_text_pixels(shot("capacity-all-reverse-return"), "capacity-bytes", "2")
     utility_keys(session, "s")
     restored = shot("utility-data-size-forward-restored")
     verify_text_pixels(restored, "capacity-bytes", "1099511627899")
