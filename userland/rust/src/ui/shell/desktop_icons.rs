@@ -39,6 +39,8 @@ pub(super) fn settings(page: SettingsPage) -> Icon {
         SettingsPage::Accessibility => Icon::Access,
         SettingsPage::Display | SettingsPage::ScreenCheck(_) => Icon::Display,
         SettingsPage::LayoutGuide => Icon::Tile,
+        #[cfg(not(feature="slint-about"))]
+        SettingsPage::LayoutDetails | SettingsPage::LayoutGaps => Icon::Bounds,
         SettingsPage::DisplayTools(D::Home) => Icon::Tools,
         SettingsPage::DisplayTools(D::Grid) => Icon::Grid,
         SettingsPage::DisplayTools(D::Spotlight) => Icon::Spotlight,
@@ -99,6 +101,8 @@ fn organize(action: Organize) -> Icon {
         Organize::Step(_) => Icon::Focus,
         Organize::Align(_) => Icon::Align,
         Organize::Center(_) => Icon::Center,
+        #[cfg(not(feature="slint-about"))]
+        Organize::SnapAxis(_) => Icon::Align,
     }
 }
 
@@ -173,6 +177,10 @@ pub(super) fn quick(action: dock_quick::Action, minimized: bool, floating: bool)
         Q::Display => Icon::Display,
         Q::Help => Icon::Guide,
         Q::Tools => Icon::Apps,
+        #[cfg(not(feature="slint-about"))]
+        Q::Recent => Icon::Search,
+        #[cfg(not(feature="slint-about"))]
+        Q::Status => Icon::Status,
         Q::Calculator => Icon::Calculator,
         Q::Converter => Icon::Converter,
         Q::Capacity => Icon::DataSize,
@@ -214,6 +222,8 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
         A::WindowLayout => Icon::Tile,
         A::CenterWindow => Icon::Center,
         A::ShowTerminal => Icon::Restore,
+        #[cfg(not(feature="slint-about"))]
+        A::ShowFiles => Icon::Restore,
         A::Help(h) => match h {
             H::Open(p) => guide(p),
             H::Home | H::CourseBack => Icon::Back,

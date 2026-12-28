@@ -45,3 +45,18 @@ Back from Pins restores the Pins header focus. If a pin is empty when Pins
 opens, or Undo/Redo disables the currently focused control, focus advances
 to the next enabled control instead of disappearing. These changes are
 native-only; the constrained Slint About pilot retains its original index.
+
+The native Apps tab also includes **Recent Commands**, a direct keyboard
+and pointer route into the existing session command history. It opens the
+same bounded list without recording or executing another command. Review
+a result, then explicitly select Open App or Open View; preview, cancel,
+and an unfocused Enter cannot launch it. Back returns to Commands, and
+closing or input loss discards only the temporary view, not the committed
+history. No pin, client focus or position is changed by visiting the list.
+
+**Desktop Status** is also available directly from the native Settings tab.
+The native Pins editor offers **Recent** and **Status** as two additional
+session destinations, after Data Size. These reuse the actual existing list
+and live tray; editing, applying, canceling, undoing or redoing either pin
+does not open the destination. Only activating that committed shortcut
+opens its view. The optional Slint pilot retains the earlier destinations.

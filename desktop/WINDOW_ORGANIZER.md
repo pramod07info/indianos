@@ -84,3 +84,41 @@ map is rendered. The map itself is read-only: Back restores the existing
 preview and selection; only the separate Apply Move action can move a
 window. Input loss discards the proposal, and reopening the map does not
 revive stale consent.
+
+### Snap the selected window to the precision step
+
+Native Precision Move includes **Snap X Step** and **Snap Y Step**. Choose
+1, 8 or 24 pixels, then explicitly snap just the selected axis to its
+nearest legal step coordinate. X is measured from the left edge; Y from
+the usable work-area top (48 pixels). Exact ties choose the lower value,
+and only legal grid lines inside the current work area are considered.
+An already-aligned axis and tiled mode disable its move. The existing
+position Undo/Redo records an actual snap, not a no-op. Neither peer
+window, size, visibility, focused app, saved layout nor global display
+grid changes. The opt-in Slint pilot keeps its existing precision controls.
+
+### Inspect and arrange from the Layout Guide
+
+In native **Settings → Display → Layout Guide → Details**, read both
+existing clients' exact origins, sizes, and active/visible/minimized states.
+**Show Files** and **Show Term** explicitly focus or restore that client
+without leaving Details. **Arrange** opens the existing Window Organizer
+with the active client selected, without moving or restoring a window.
+All ordinary placement, precision, alignment, and memory operations retain
+their existing behavior and position-only undo/redo. **Back Details** from
+the Organizer Home returns to the live Details view with Arrange focused.
+Closing the Organizer ends the route; a later unrelated Organizer entry
+uses its ordinary return behavior. The native route adds no storage, app
+launch, or window-size authority; the separate Slint pilot is unchanged.
+
+### Inspect work-area edge gaps
+
+Native Layout Guide → **Edge Gaps** reports exact remaining pixel distances
+from each existing window's outer bounds to the left, right, top and bottom
+of the usable workspace (top inset 48 px, bottom inset 42 px). Minimized
+windows retain their stored bounds and are labeled as minimized; the numbers
+are not free screen area after occlusion. Zero means the recorded window
+edge is already at that boundary. It works for floating and tiled layouts
+without moving, restoring, focusing or resizing either client. Back returns
+to the same highlighted Edge Gaps entry. The bounded Slint pilot keeps its
+existing guide.

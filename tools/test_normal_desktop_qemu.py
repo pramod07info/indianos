@@ -187,6 +187,15 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 261, height - 29, 120
     elif field == "appearance-aurora":
         x, y, count = 42, height - 168, 228
+    elif field.startswith("layout-details-"):
+        name = field.removeprefix("layout-details-")
+        slot, kind = name.split("-")
+        top = height - 252 + (50 if slot == "terminal" else 0)
+        x, y, count = {"state": (150, top, 108), "size": (102, top+32, 240), "pos": (42, top+16, 300)}[kind]
+    elif field.startswith("layout-gap-"):
+        slot, edge = field.removeprefix("layout-gap-").split("-")
+        top = height - 252 + (50 if slot == "terminal" else 0)
+        x, y, count = (195 if edge in ("r", "b") else 42), top + (32 if edge in ("t", "b") else 16), 144
     elif field == "layout-guide-mode":
         x, y, count = 42, height - 216, 300
     elif field == "settings-title":
@@ -258,11 +267,18 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         y = height - offset
     elif field.startswith("capacity-"):
         suffix = field.removeprefix("capacity-")
-        x, offset, count = {"title": (36, 281, 120), "bytes": (42, 254, 300),
-                            "unit": (42, 236, 60), "whole": (102, 236, 240),
-                            "remainder": (102, 218, 240), "mode": (162, 281, 108),
-                            "status": (42, 218, 300), "copy": (282, 281, 48),
-                            "shortcuts": (42, 62, 144)}[suffix]
+        if suffix.startswith(("all-whole-", "all-rem-")):
+            category, index = suffix.removeprefix("all-").split("-")
+            row = int(index)
+            if not 0 <= row < 4:
+                raise AssertionError("invalid Data Size overview row")
+            x, offset, count = 102, 214 - 35 * row - (15 if category == "rem" else 0), 240
+        else:
+            x, offset, count = {"title": (36, 281, 120), "bytes": (42, 254, 300),
+                                "unit": (42, 236, 60), "whole": (102, 236, 240),
+                                "remainder": (102, 218, 240), "mode": (162, 281, 108),
+                                "status": (42, 218, 300), "copy": (282, 281, 48),
+                                "shortcuts": (36, 62, 84), "all-title": (222, 281, 108)}[suffix]
         y = height - offset
     elif field.startswith("calculator-memory-"):
         suffix = field.removeprefix("calculator-memory-")
@@ -405,7 +421,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "contrast-review-", "contrast-detail-")) or field in (
+    if field.startswith(("layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "contrast-review-", "contrast-detail-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
@@ -3670,6 +3686,52 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             # Exercise both visible neighboring buttons; their hit regions must not overlap.
             click(center, (190, height - 88))
             verify_text_pixels(shot("display-layout-guide"), "settings-title", "DESKTOP LAYOUT GUIDE")
+            # The Details view shows the active live window data, not a duplicate layout.
+            click(center, (270, height - 84))
+            details = shot("layout-details-files")
+            verify_text_pixels(details, "settings-title", "WINDOW DETAILS")
+            verify_text_pixels(details, "layout-details-files-state", "ACTIVE")
+            ww = max(width * 49 // 100, 338)
+            wh = max(height * 50 // 100, 294)
+            live_origins = {"files": (45,75), "terminal": (width-ww-36,height-wh-65)}
+            for app, (x,y) in live_origins.items():
+                verify_text_pixels(details, f"layout-details-{app}-size", f"{ww} X {wh}")
+                verify_text_pixels(details, f"layout-details-{app}-pos", f"X {x} Y {y}")
+            click(center, (270, height - 126))
+            term = shot("layout-details-terminal")
+            verify_text_pixels(term, "layout-details-terminal-state", "ACTIVE")
+            verify_text_pixels(term, "layout-details-files-state", "VISIBLE")
+            verify_text_pixels(term, "desktop-active-app", "TERMINAL ACTIVE")
+            click(center, (100, height - 126))
+            files = shot("layout-details-return-files")
+            verify_text_pixels(files, "layout-details-files-state", "ACTIVE")
+            verify_text_pixels(files, "layout-details-terminal-state", "VISIBLE")
+            verify_text_pixels(files, "desktop-active-app", "FILES ACTIVE")
+            for app in ("files", "terminal"):
+                verify_text_pixels(files, f"layout-details-{app}-size", f"{ww} X {wh}")
+            # Arrange opens the existing organizer for the currently active
+            # client; Return reopens Details without changing focus or geometry.
+            click(center, (270, height - 84))
+            arranging = shot("layout-details-arrange")
+            verify_text_pixels(arranging, "organizer-title", "WINDOW ORGANIZER")
+            verify_text_pixels(arranging, "desktop-active-app", "FILES ACTIVE")
+            click(center, (500, height - 180))
+            detail_return = shot("layout-details-arrange-back")
+            verify_text_pixels(detail_return, "settings-title", "WINDOW DETAILS")
+            verify_text_pixels(detail_return, "layout-details-files-state", "ACTIVE")
+            for app in ("files", "terminal"):
+                verify_text_pixels(detail_return, f"layout-details-{app}-size", f"{ww} X {wh}")
+            click(center, (100, height - 84))
+            verify_text_pixels(shot("layout-details-back"), "settings-title", "DESKTOP LAYOUT GUIDE")
+            click(center, (270, height - 117))
+            gaps = shot("layout-edge-gaps")
+            verify_text_pixels(gaps, "settings-title", "WINDOW EDGE GAPS")
+            verify_text_pixels(gaps, "desktop-active-app", "FILES ACTIVE")
+            for slot, (x,y) in live_origins.items():
+                for edge, gap in zip("lrtb", (x,width-ww-x,y-48,height-42-wh-y)):
+                    verify_text_pixels(gaps, f"layout-gap-{slot}-{edge}", f"{edge.upper()} {gap} PX")
+            click(center, (100, height - 84))
+            verify_text_pixels(shot("layout-edge-gaps-back"), "settings-title", "DESKTOP LAYOUT GUIDE")
             click(center, (100, height - 84))
             verify_text_pixels(shot("display-guide-back"), "settings-title", "DISPLAY AND WINDOWS")
             click(center, (295, height - 88))
@@ -4229,7 +4291,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     gib = shot("utility-data-size-gib")
     verify_text_pixels(gib, "capacity-bytes", "1099511627899")
     verify_text_pixels(gib, "capacity-unit", "GIB")
-    verify_text_pixels(gib, "capacity-shortcuts", "K M G T KEYS")
+    verify_text_pixels(gib, "capacity-shortcuts", "K M G T")
     verify_text_pixels(gib, "capacity-whole", "1024")
     verify_text_pixels(gib, "capacity-remainder", "123")
     utility_keys(session, "k")
@@ -4247,6 +4309,15 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(tib, "capacity-unit", "TIB")
     verify_text_pixels(tib, "capacity-whole", "1")
     verify_text_pixels(tib, "capacity-remainder", "123")
+    click(utility_park, (155, height - 62))
+    all_units = shot("capacity-all-units")
+    verify_text_pixels(all_units, "capacity-all-title", "ALL UNITS")
+    verify_text_pixels(all_units, "capacity-bytes", "1099511627899")
+    for index, n in enumerate((1073741824, 1048576, 1024, 1)):
+        verify_text_pixels(all_units, f"capacity-all-whole-{index}", str(n))
+        verify_text_pixels(all_units, f"capacity-all-rem-{index}", "123")
+    click(utility_park, (310, height - 62))
+    verify_text_pixels(shot("capacity-all-return"), "capacity-unit", "TIB")
     # The second direction keeps a separate count and unit; switching back
     # preserves the original exact byte input and remainder.
     click(utility_park, (230, height - 62))
@@ -4257,7 +4328,15 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(reverse, "capacity-unit", "BYTES")
     verify_text_pixels(reverse, "capacity-whole", "2147483648")
     verify_text_pixels(reverse, "capacity-status", "EXACT")
-    verify_text_pixels(reverse, "capacity-shortcuts", "K M G T KEYS")
+    verify_text_pixels(reverse, "capacity-shortcuts", "K M G T")
+    click(utility_park, (155, height - 62))
+    all_reverse = shot("capacity-all-reverse")
+    verify_text_pixels(all_reverse, "capacity-bytes", "2147483648")
+    for index, (whole, rem) in enumerate(((2097152, 0), (2048, 0), (2, 0), (0, 2147483648))):
+        verify_text_pixels(all_reverse, f"capacity-all-whole-{index}", str(whole))
+        verify_text_pixels(all_reverse, f"capacity-all-rem-{index}", str(rem))
+    click(utility_park, (310, height - 62))
+    verify_text_pixels(shot("capacity-all-reverse-return"), "capacity-bytes", "2")
     utility_keys(session, "s")
     restored = shot("utility-data-size-forward-restored")
     verify_text_pixels(restored, "capacity-bytes", "1099511627899")
@@ -4353,13 +4432,23 @@ def exercise_precision_layout(session: QemuSession, folder: Path, size: tuple[in
     moved = shot("one-pixel-right")
     if color_at(moved, 45, 76) == white or color_at(moved, 46, 76) != white:
         raise AssertionError("Precision Move did not alter the real Files border by exactly 1px")
+    click(475, 218)  # Eight-pixel precision step.
+    click(260, 161)  # Snap X explicitly to nearest legal step.
+    snap_x = shot("snap-x")
+    if color_at(snap_x, 46, 76) == white or color_at(snap_x, 48, 76) != white:
+        raise AssertionError("Precision Snap X did not move to the nearest 8px grid line")
+    click(475, 161)  # Snap Y from work-area origin 48.
+    snap_y = shot("snap-y")
+    if color_at(snap_y, 48, 73) != white:
+        raise AssertionError("Precision Snap Y did not align the real window to 48px + 3*8px")
+    verify_text_pixels(snap_y, "desktop-active-app", "FILES ACTIVE")
     click(85, 161)   # Back.
     click(275, 161)  # Peer Alignment.
     verify_text_pixels(shot("alignment"), "organizer-title", "PEER ALIGNMENT")
     click(475, 255)  # Align top to the other window.
     term_h = min(max(height * 50 // 100, 294), 822, height - 110)
     aligned = shot("peer-top")
-    if color_at(aligned, 46, height - term_h - 64) != white:
+    if color_at(aligned, 48, height - term_h - 64) != white:
         raise AssertionError("Peer Top did not align the visible File window to the Terminal title")
     verify_text_pixels(aligned, "desktop-active-app", "FILES ACTIVE")
     click(85, 181)   # Back from Alignment.
@@ -5209,6 +5298,20 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     click(center)  # Click-away closes the search without switching apps.
 
     click(more)
+    click((panel_x + 120, height - 71))  # Native fifth Apps action.
+    park_at = (width - 85, 100)
+    move_pointer(session, pointer, park_at)
+    pointer = park_at
+    recent = shot("recent-direct")
+    verify_text_pixels(recent, "settings-title", "RECENT COMMANDS", (0, -35))
+    verify_text_pixels(recent, "desktop-active-app", "FILES ACTIVE")
+    click((100, height - 80))  # Back to real Commands, not a launch.
+    move_pointer(session, pointer, park_at)
+    pointer = park_at
+    verify_text_pixels(shot("recent-back"), "settings-title", "COMMAND PALETTE", (0, -35))
+    click((60, height - 24))
+
+    click(more)
     click((panel_x + 172, height - 206))  # Terminal tab.
     click((panel_x + 120, height - 153))  # Minimize Terminal.
     verify_text_pixels(shot("terminal-minimized"), "desktop-active-app", "FILES ACTIVE")
@@ -5313,13 +5416,36 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     verify_dock_pin_label(restored, False, "APP SEARCH")
     verify_dock_pin_label(restored, True, "TERMINAL")
 
-    # Native utility pins reuse the existing preview/apply transaction.
-    # Empty -> Previous wraps to Data Size; only selecting the committed
-    # pin opens the clean utility, with no app/persistence action.
+    # Native diagnostic and utility pins reuse the same preview/apply
+    # transaction. Empty -> Previous wraps to Status, Recent, then Data Size.
     before_utility_pin = len(session.output)
+    for steps, label in ((1, "STATUS"), (2, "RECENT")):
+        click((panel_x + 65, height - 152))  # Edit Left
+        click((panel_x + 100, height - 126))  # Unpin Preview
+        for _ in range(steps):
+            click((panel_x + 100, height - 180))
+        park()
+        verify_text_pixels(shot("pins-" + label.lower() + "-preview"), "settings-title", "PREVIEW " + label, (width - 353, 66))
+        click((panel_x + 100, height - 100))  # Apply Pin, never launch.
+        park()
+        verify_dock_pin_label(shot("pins-" + label.lower() + "-applied"), False, label)
+        click((panel_x + 65, height - 185))
+        park()
+        opened = shot("pins-" + label.lower() + "-open")
+        if label == "STATUS":
+            verify_text_pixels(opened, "status-tray-title", "DESKTOP STATUS")
+        else:
+            verify_text_pixels(opened, "settings-title", "RECENT COMMANDS", (0, -35))
+        verify_text_pixels(opened, "desktop-active-app", "FILES ACTIVE")
+        click((60, height - 24))
+        open_pins()
+        click((panel_x + 65, height - 85))  # Undo just this shortcut.
+        park()
+        verify_dock_pin_label(shot("pins-" + label.lower() + "-undo"), False, "APP SEARCH")
     click((panel_x + 65, height - 152))  # Edit Left
     click((panel_x + 100, height - 126))  # Unpin Preview
-    click((panel_x + 100, height - 180))  # Previous -> Data Size
+    for _ in range(3):
+        click((panel_x + 100, height - 180))  # Previous -> Data Size
     park()
     verify_text_pixels(shot("pins-utility-preview"), "settings-title", "PREVIEW DATA SIZE", (width - 353, 66))
     click((panel_x + 100, height - 100))  # Apply Pin

@@ -1389,3 +1389,82 @@ fn ordinary_app_search_clear_recovery_is_one_shot_and_keeps_cursor_and_parked_pa
   m.control(b"Q\0").unwrap();assert!(!m.app_search.as_ref().unwrap().can_restore_query());
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn dock_recent_commands_route_uses_same_list_and_explicit_preview_without_dispatch(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();m.control(b"K2").unwrap();
+  let windows=m.frame.windows;let pins=m.dock_pins.values;
+  let panel=dock_quick::panel(width,height);
+  let recent_cell=dock_quick::cell(panel,8);
+  let x=(recent_cell.x+recent_cell.w/2)as u16;let y=(recent_cell.y+recent_cell.h/2)as u16;
+  click(&mut m,550,height-24);
+  click(&mut m,x,y);assert!(m.recent_open());assert!(m.command_palette().is_some());
+  assert_eq!(m.recent_commands,[None;4]);assert_eq!(m.launcher_focus,None);
+  m.control(b"K\n").unwrap();assert!(m.recent_open());assert!(!m.open_notes);
+  assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),2);
+  // The Back action returns to the original command palette with no query.
+  click(&mut m,100,height-80);assert!(!m.recent_open());assert_eq!(m.command_palette().unwrap().query(),b"");
+  type_bytes(&mut m,b"calculator");m.control(b"K\n").unwrap();
+  assert!(m.settings==Some(SettingsPage::Calculator));
+  let history=m.recent_commands;assert_eq!(history[0].unwrap().target,CommandTarget::Calculator);
+  m.control(b"Ka").unwrap();
+  click(&mut m,550,height-24);
+  for _ in 0..4{m.control(b"K\t").unwrap();}
+  assert_eq!(m.dock_quick.unwrap().focus,8);
+  m.control(b"K\n").unwrap();assert!(m.recent_open());assert_eq!(m.recent_commands,history);
+  click(&mut m,100,height-208);assert_eq!(m.command_preview().unwrap().target,CommandTarget::Calculator);
+  m.control(b"K\n").unwrap();assert!(m.command_preview().is_some());assert!(m.settings.is_none());
+  click(&mut m,100,height-80);assert!(m.command_preview().is_none());assert_eq!(m.recent_commands,history);
+  assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),2);assert_eq!(m.dock_pins.values,pins);
+  m.control(b"Q\0").unwrap();assert!(!m.recent_open());assert!(m.command_preview().is_none());assert_eq!(m.recent_commands,history);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn dock_status_and_recent_pin_destinations_share_real_modal_state_and_recovery(){
+ use dock_quick::Pin;
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();m.control(b"K2").unwrap();let windows=m.frame.windows;
+  let panel=dock_quick::panel(width,height);
+  let hit=|m:&mut Manager,r:dock_quick::Rect|click(m,(r.x+r.w/2)as u16,(r.y+r.h/2)as u16);
+  let initial=m.dock_pins.values;let history=m.recent_commands;
+  // Settings tab's fifth action opens the same live read-only tray.
+  click(&mut m,550,height-24);hit(&mut m,dock_quick::cell(panel,3));
+  hit(&mut m,dock_quick::cell(panel,8));
+  assert!(m.status_tray.is_open());assert_eq!(m.front(),2);assert_eq!(m.frame.windows,windows);
+  m.control(b"Ka").unwrap();assert!(!m.status_tray.is_open());
+  for (steps,pin) in [(1,Pin::Status),(2,Pin::Recent)]{
+   click(&mut m,550,height-24);hit(&mut m,dock_quick::pin_entry(panel));
+   hit(&mut m,dock_quick::pin_cell(panel,2,false));hit(&mut m,dock_quick::pin_cell(panel,2,true));
+   for _ in 0..steps{hit(&mut m,dock_quick::pin_cell(panel,0,true));}
+   assert_eq!(m.dock_pins.draft(),pin);
+   assert_eq!(m.dock_pins.values,initial);assert!(!m.status_tray.is_open());assert!(!m.recent_open());
+   hit(&mut m,dock_quick::pin_cell(panel,4,true));assert_eq!(m.dock_pins.values,initial);
+   hit(&mut m,dock_quick::pin_cell(panel,2,false));hit(&mut m,dock_quick::pin_cell(panel,2,true));
+   for _ in 0..steps{hit(&mut m,dock_quick::pin_cell(panel,0,true));}
+   hit(&mut m,dock_quick::pin_cell(panel,3,true));
+   assert_eq!(m.dock_pins.values[0],pin);assert!(!m.status_tray.is_open());assert!(!m.recent_open());
+   hit(&mut m,dock_quick::pin_cell(panel,6,false));assert_eq!(m.dock_pins.values,initial);
+   hit(&mut m,dock_quick::pin_cell(panel,8,false));assert_eq!(m.dock_pins.values[0],pin);
+   hit(&mut m,dock_quick::pin_cell(panel,0,false));
+   assert_eq!(m.status_tray.is_open(),pin==Pin::Status);assert_eq!(m.recent_open(),pin==Pin::Recent);
+   assert_eq!(m.recent_commands,history);assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),2);
+   assert!(!m.open_notes);
+   // Pointer click at the existing dock Close tile dismisses either view.
+   click(&mut m,60,height-24);
+   assert!(!m.status_tray.is_open());assert!(!m.recent_open());
+   click(&mut m,550,height-24);hit(&mut m,dock_quick::pin_entry(panel));
+   hit(&mut m,dock_quick::pin_cell(panel,4,false));assert_eq!(m.dock_pins.values,initial);
+   m.control(b"Ka").unwrap();
+  }
+ }
+}

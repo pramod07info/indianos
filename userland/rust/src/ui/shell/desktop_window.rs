@@ -112,7 +112,9 @@ enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swa
  PreviewPick(u16,u16),
  #[cfg(not(feature="slint-about"))]
  PreviewApply,
- Nudge(i16,i16), Step(u16), Align(u8), Center(bool) }
+ Nudge(i16,i16), Step(u16), Align(u8), Center(bool),
+ #[cfg(not(feature="slint-about"))] SnapAxis(bool),
+}
 type Positions = [(u16,u16);2];
 #[cfg(not(feature="slint-about"))]
 #[derive(Clone,Copy)]
@@ -131,6 +133,8 @@ struct WindowOrganizer {
  page: Option<OrganizerPage>,
  target: usize,
  from_settings: bool,
+ #[cfg(not(feature="slint-about"))]
+ from_layout_details: bool,
  observed: Option<Positions>,
  undo: Option<Positions>,
  redo: Option<Positions>,
@@ -192,6 +196,15 @@ impl WindowOrganizer {
   }else{self.message=b"ALREADY IN POSITION";}
  }
  fn step(&self)->u16{if self.precision_step==0{8}else{self.precision_step}}
+ #[cfg(not(feature="slint-about"))]
+ fn snap_axis(value:i32,origin:i32,max:i32,step:i32)->i32{
+  // All inputs are valid work-area coordinates; choose nearest legal grid
+  // line, not an out-of-bounds clamp that would leave the grid. Ties choose
+  // the lower coordinate, including the final partial interval.
+  let lower=origin+((value-origin)/step)*step;
+  let upper=lower+step;
+  if upper<=max&&(value-lower)*2>step{upper}else{lower}
+ }
  fn precision_position(&self,op:Organize,frame:&DesktopFrame)->Option<(u16,u16)>{
   let w=frame.windows[self.target];
   let other=frame.windows[1-self.target];
@@ -204,6 +217,8 @@ impl WindowOrganizer {
   let (new_x,new_y)=match op{
    Organize::Nudge(dx,dy)=>(x+i32::from(dx)*step,y+i32::from(dy)*step),
    Organize::Center(horizontal)=>if horizontal{(max_x/2,y)}else{(x,48+(max_y-48)/2)},
+   #[cfg(not(feature="slint-about"))]
+   Organize::SnapAxis(horizontal)=>if horizontal{(Self::snap_axis(x,0,max_x,step),y)}else{(x,Self::snap_axis(y,48,max_y,step))},
    Organize::Align(mode)=>match mode{
     0=>(ox,y),1=>(ox+dw,y),2=>(x,oy),3=>(x,oy+dh),
     4=>(ox+dw/2,y),5=>(x,oy+dh/2),_=>return None,
@@ -249,6 +264,8 @@ impl WindowOrganizer {
   match op{
    Organize::Target(_)|Organize::Page(_)|Organize::Step(_)|Organize::Close=>true,
    Organize::Nudge(..)|Organize::Align(_)|Organize::Center(_)=>!tiled&&self.precision_position(op,frame).is_some_and(|p|p!=Self::positions(frame)[self.target]),
+   #[cfg(not(feature="slint-about"))]
+   Organize::SnapAxis(_)=>!tiled&&self.precision_position(op,frame).is_some_and(|p|p!=Self::positions(frame)[self.target]),
    Organize::Return=>self.from_settings||self.page!=Some(OrganizerPage::Home),
    Organize::Reveal=>!tiled&&frame.windows.iter().any(|w|w.minimized),
    Organize::Place(..)|Organize::Cascade|Organize::Swap|Organize::Save=>!tiled,
@@ -338,13 +355,15 @@ impl WindowOrganizer {
    }},
    Step(step)=>if matches!(step,1|8|24){self.precision_step=step;self.message=b"PRECISION STEP UPDATED";},
    Nudge(..)|Center(_)|Align(_)=>if let Some(position)=self.precision_position(op,frame){let mut next=before;next[self.target]=position;self.replace(frame,next);},
+   #[cfg(not(feature="slint-about"))]
+   SnapAxis(_)=>if let Some(position)=self.precision_position(op,frame){let mut next=before;next[self.target]=position;self.replace(frame,next);},
    Page(_)|Close|Return=>{},
   }
  }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum SettingsPage { Home, Accessibility, Display, LayoutGuide, ScreenCheck(screen_check::Pattern), DisplayTools(display_tools::Page), Shortcuts, About, AboutScope, AboutSupport, Guide(help::Page),
+enum SettingsPage { Home, Accessibility, Display, LayoutGuide, #[cfg(not(feature="slint-about"))] LayoutDetails, #[cfg(not(feature="slint-about"))] LayoutGaps, ScreenCheck(screen_check::Pattern), DisplayTools(display_tools::Page), Shortcuts, About, AboutScope, AboutSupport, Guide(help::Page),
  #[cfg(not(feature="slint-about"))] Calculator,
  #[cfg(not(feature="slint-about"))] CalculatorHistory(desktop_calculator::HistoryPage),
  #[cfg(not(feature="slint-about"))] Converter,
@@ -396,7 +415,7 @@ enum LauncherAction{Focus(u8),
  #[cfg(not(feature="slint-about"))]
  Notes,
  Appearance,Theme(ShellTheme),Back,Revert,Reset,SearchBack,SearchClear,Settings(SettingsPage),DisplayTool(display_tools::Action),SettingsBack,SettingsClose,
- Setting(u8),ResetAccess,WindowLayout,CenterWindow,ShowTerminal,Help(help::Action),
+ Setting(u8),ResetAccess,WindowLayout,CenterWindow,ShowTerminal,#[cfg(not(feature="slint-about"))] ShowFiles,Help(help::Action),
  CommandSlot(usize),CommandPage(bool), CommandRefine(CommandRefine),
  #[cfg(not(feature="slint-about"))] SearchCommands,
  #[cfg(not(feature="slint-about"))] SearchViews,
@@ -440,7 +459,7 @@ const ORGANIZER_HOME:[LauncherChoice;11]=[
 const fn precision_choice(x:i32,y:i32,op:Organize,label:&'static [u8],selected:&'static [u8])->LauncherChoice{
  ((x,y,180,32),OrganizerAction(op),label,selected)
 }
-const ORGANIZER_PRECISION:[LauncherChoice;10]=[
+const ORGANIZER_PRECISION:[LauncherChoice;if cfg!(feature="slint-about"){10}else{12}]=[
  precision_choice(32,270,Organize::Nudge(-1,0),b"MOVE LEFT",b""),
  precision_choice(224,270,Organize::Nudge(1,0),b"MOVE RIGHT",b""),
  precision_choice(416,270,Organize::Step(1),b"STEP 1 PX",b"STEP 1 PX ON"),
@@ -450,6 +469,10 @@ const ORGANIZER_PRECISION:[LauncherChoice;10]=[
  precision_choice(32,196,Organize::Center(true),b"CENTER X",b""),
  precision_choice(224,196,Organize::Center(false),b"CENTER Y",b""),
  precision_choice(416,196,Organize::Step(24),b"STEP 24 PX",b"STEP 24 PX ON"),
+ #[cfg(not(feature="slint-about"))]
+ ((224,172,180,22),OrganizerAction(Organize::SnapAxis(true)),b"SNAP X STEP",b""),
+ #[cfg(not(feature="slint-about"))]
+ ((416,172,196,22),OrganizerAction(Organize::SnapAxis(false)),b"SNAP Y STEP",b""),
  ((32,172,180,22),OrganizerAction(Organize::Return),b"BACK",b""),
 ];
 const ORGANIZER_ALIGNMENT:[LauncherChoice;7]=[
@@ -1084,13 +1107,17 @@ impl Manager{
   self.access_tools.close();
   self.organizer.page=None;
   #[cfg(not(feature="slint-about"))]
-  {self.organizer.placement_preview=None;}
+  {self.organizer.placement_preview=None;self.organizer.from_layout_details=false;}
   self.status_tray.close();
   self.session=None;
   self.switcher=None;
  }
  fn open_organizer(&mut self,from_settings:bool){
+  #[cfg(not(feature="slint-about"))]
+  let from_details=from_settings&&self.settings==Some(SettingsPage::LayoutDetails);
   self.set_launcher(true);
+  #[cfg(not(feature="slint-about"))]
+  {self.organizer.from_layout_details=from_details;}
   self.organizer.synchronize(&self.frame);
   self.organizer.page=Some(OrganizerPage::Home);
   self.organizer.target=usize::from(self.frame.front-1);
@@ -1138,6 +1165,13 @@ impl Manager{
  }
  #[cfg(not(feature="slint-about"))]
  fn command_preview(&self)->Option<IndexedCommand>{self.command_palette().and_then(ActionPalette::preview)}
+ #[cfg(not(feature="slint-about"))]
+ fn open_recent_commands(&mut self){
+  if let Some(s)=&mut self.app_search{
+   if s.active_commands().is_some(){s.recent_open=true;s.recent_clear=false;s.recent_remove=false;}
+  }
+  self.launcher_focus=None;
+ }
  #[cfg(not(feature="slint-about"))]
  fn recent_open(&self)->bool{self.app_search.as_ref().is_some_and(|s|s.recent_open)}
  #[cfg(not(feature="slint-about"))]
@@ -1302,6 +1336,10 @@ impl Manager{
    Some(SettingsPage::Accessibility)=>self.access_tools.choices().unwrap_or(&SETTINGS_ACCESS),
    Some(SettingsPage::Display)=>&SETTINGS_DISPLAY,
    Some(SettingsPage::LayoutGuide)=>layout_guide::ACTIONS,
+   #[cfg(not(feature="slint-about"))]
+   Some(SettingsPage::LayoutDetails)=>layout_guide::DETAIL_ACTIONS,
+   #[cfg(not(feature="slint-about"))]
+   Some(SettingsPage::LayoutGaps)=>layout_guide::GAP_ACTIONS,
    Some(SettingsPage::ScreenCheck(_))=>screen_check::ACTIONS,
    Some(SettingsPage::DisplayTools(page))=>page.choices(),
    Some(SettingsPage::Shortcuts)=>&help::TOPICS,
@@ -1316,7 +1354,7 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::Converter)=>&desktop_converter::CHOICES,
    #[cfg(not(feature="slint-about"))]
-   Some(SettingsPage::Capacity)=>&desktop_capacity::CHOICES,
+   Some(SettingsPage::Capacity)=>self.capacity.choices(),
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::Utilities)=>&UTILITY_CHOICES,
    None=>APPS_VIEW,
@@ -1500,10 +1538,7 @@ impl Manager{
     if let Some(command)=self.command_preview(){self.launch_indexed_command(command);}
    },
    #[cfg(not(feature="slint-about"))]
-   LauncherAction::RecentOpen=>{
-    if let Some(s)=&mut self.app_search{s.recent_open=true;s.recent_clear=false;}
-    self.launcher_focus=None;
-   },
+   LauncherAction::RecentOpen=>self.open_recent_commands(),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::RecentBack=>{
     if let Some(s)=&mut self.app_search{
@@ -1611,6 +1646,10 @@ impl Manager{
      Some(display_tools::DISPLAY_INDEX)
     }else if self.settings==Some(SettingsPage::LayoutGuide)&&page==SettingsPage::Display{
      Some(layout_guide::DISPLAY_ENTRY_INDEX)
+    }else if cfg!(not(feature="slint-about")) && layout_guide::returning_from_details(self.settings,page){
+     Some(layout_guide::DETAIL_ENTRY_INDEX)
+    }else if layout_guide::returning_from_gaps(self.settings,page){
+     Some(layout_guide::GAP_ENTRY_INDEX)
     }else if matches!(self.settings,Some(SettingsPage::ScreenCheck(_)))&&page==SettingsPage::Display{
      Some(screen_check::DISPLAY_ENTRY_INDEX)
     }else if let SettingsPage::ScreenCheck(pattern)=page{
@@ -1634,7 +1673,14 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    LauncherAction::Converter(key)=>{self.converter.apply(key);self.launcher_focus=Some(choice);},
    #[cfg(not(feature="slint-about"))]
-   LauncherAction::Capacity(key)=>{self.capacity.apply(key);self.launcher_focus=Some(choice);},
+   LauncherAction::Capacity(key)=>{
+    self.capacity.apply(key);
+    self.launcher_focus=Some(match key{
+     desktop_capacity::Key::Overview=>0,
+     desktop_capacity::Key::BackOverview=>desktop_capacity::OVERVIEW_ENTRY,
+     _=>choice,
+    });
+   },
    #[cfg(not(feature="slint-about"))]
    LauncherAction::CalculatorHistory(action)=>{
     use desktop_calculator::{HistoryAction as A,HistoryPage as P,HISTORY_ENTRY,MEMORY_ENTRY,REMOVE_ENTRY};
@@ -1801,6 +1847,11 @@ impl Manager{
     },
     Organize::Return=>{
      if self.organizer.page==Some(OrganizerPage::Home){
+      #[cfg(not(feature="slint-about"))]
+      if self.organizer.from_layout_details{
+       self.open_settings();self.settings=Some(SettingsPage::LayoutDetails);
+       self.launcher_focus=Some(layout_guide::ARRANGE_ENTRY_INDEX);return;
+      }
       self.open_settings();
       self.launcher_focus=SETTINGS_HOME.iter().position(|&(_,a,_,_)|matches!(a,OpenOrganizer));
      }else{
@@ -1862,16 +1913,19 @@ impl Manager{
     w.x=(self.frame.width-w.width)/2;
     w.y=48+(self.frame.height-90-w.height)/2;
    },
-   ShowTerminal=>{
-    self.frame.windows[1].minimized=false;
-    self.frame.front=2;
-   },
+   ShowTerminal=>self.show_layout_window(1),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::ShowFiles=>self.show_layout_window(0),
    Back=>{
     self.appearance_entry_theme=None;
     let menu=if self.settings==Some(SettingsPage::Home){&SETTINGS_HOME[..]}else{&APPS_VIEW[..]};
     self.launcher_focus=menu.iter().position(|&(_,action,_,_)|matches!(action,Appearance));
    },
   }
+ }
+ fn show_layout_window(&mut self,slot:usize){
+  self.frame.windows[slot].minimized=false;
+  self.frame.front=slot as u8+1;
  }
  fn note_help_input(&mut self,flags:u8){
   if let Some(SettingsPage::Guide(help::Page::Practice(current)))=self.settings{
@@ -1922,6 +1976,13 @@ impl Manager{
   match action{
    Action::Apps=>self.set_launcher(true),
    Action::Search=>{self.set_launcher(true);self.start_app_search();},
+   #[cfg(not(feature="slint-about"))]
+   Action::Recent=>{
+    self.set_launcher(true);self.start_app_search();self.open_command_palette(false);
+    self.open_recent_commands();
+   },
+   #[cfg(not(feature="slint-about"))]
+   Action::Status=>{self.set_launcher(true);self.status_tray.open();},
    Action::Appearance=>{self.set_launcher(true);self.appearance_entry_theme=Some(self.theme);},
    Action::Focus(front)=>{
     self.frame.windows[usize::from(front-1)].minimized=false;
@@ -2489,6 +2550,10 @@ impl Manager{
      Some(SettingsPage::Accessibility)=>self.access_tools.title(),Some(SettingsPage::Display)=>b"DISPLAY AND WINDOWS",
      Some(SettingsPage::Shortcuts)=>b"SHORTCUTS",
      Some(SettingsPage::LayoutGuide)=>b"DESKTOP LAYOUT GUIDE",
+     #[cfg(not(feature="slint-about"))]
+     Some(SettingsPage::LayoutDetails)=>b"WINDOW DETAILS",
+     #[cfg(not(feature="slint-about"))]
+     Some(SettingsPage::LayoutGaps)=>b"WINDOW EDGE GAPS",
      Some(SettingsPage::ScreenCheck(_))=>b"SCREEN CHECK",
      Some(SettingsPage::DisplayTools(page))=>page.title(),
      Some(SettingsPage::About)=>b"ABOUT INDIANOS",
@@ -2761,6 +2826,10 @@ impl Manager{
       r.text(42,h-229,theme,ink);
      },
      Some(SettingsPage::LayoutGuide)=>layout_guide::draw(&mut r,h,self,ink),
+     #[cfg(not(feature="slint-about"))]
+     Some(SettingsPage::LayoutDetails)=>layout_guide::draw_details(&mut r,h,self,ink),
+     #[cfg(not(feature="slint-about"))]
+     Some(SettingsPage::LayoutGaps)=>layout_guide::draw_gaps(&mut r,h,self,ink),
      Some(SettingsPage::DisplayTools(page))=>self.display_tools.draw(&mut r,h,page,ink,self.access&HIGH_CONTRAST!=0,self.frame.front,self.frame.windows,self.frame.width),
      Some(SettingsPage::ScreenCheck(pattern))=>{
       if (h-252..h-144).contains(&r.y){
@@ -2880,6 +2949,7 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     let label=match action{
      SearchClear if self.app_search.as_ref().is_some_and(AppSearch::can_restore_query)=>b"UNDO CLEAR".as_slice(),
+     OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::Home)&&self.organizer.from_layout_details=>b"BACK DETAILS".as_slice(),
      LauncherAction::CommandReviewToggle if self.command_palette().is_some_and(ActionPalette::review_mode)=>b"DIRECT".as_slice(),
      LauncherAction::CommandReviewOpen if self.command_preview().is_some_and(|p|p.category==b"APP")=>b"OPEN APP".as_slice(),
      _=>label,
