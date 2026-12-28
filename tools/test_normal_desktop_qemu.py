@@ -259,7 +259,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         else:
             x, offset, count = {"first": (174, 250, 132), "operator": (174, 226, 132),
                                 "second": (174, 202, 132), "result": (174, 178, 132),
-                                "status": (42, 143, 300), "empty": (42, 247, 300),
+                                "status": (42, 143, 300), "copy-policy": (42, 123, 132), "convert": (205, 123, 84), "empty": (42, 247, 300),
                                 "confirm": (42, 249, 300), "retained": (42, 226, 300),
                                 "entry": (288, 280, 48)}[suffix]
         y = height - offset
@@ -3643,6 +3643,26 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(busy, "calculator-history-status", "CLEAR CURRENT FIRST")
     click(center, (260, height - 90))  # Disabled Use Result cannot replace 7.
     verify_text_pixels(shot("calculator-history-busy-kept"), "calculator-history-status", "CLEAR CURRENT FIRST")
+    verify_text_pixels(shot("calculator-history-busy-kept"), "calculator-history-copy-policy", "COPY ONLY")
+    verify_text_pixels(shot("calculator-history-busy-kept"), "calculator-history-convert", "CONVERT")
+    click(center, (260, height - 116))  # Copy the completed record, not the unfinished 7.
+    copied = shot("calculator-history-converted")
+    verify_text_pixels(copied, "converter-title", "CONVERTER")
+    verify_text_pixels(copied, "converter-input", "16")
+    verify_text_pixels(copied, "converter-output", "10")
+    verify_text_pixels(copied, "converter-status", "HISTORY COPY")
+    click(center, (70, height - 186))  # The temporary copy can change independently.
+    changed = shot("calculator-history-copy-edited")
+    verify_text_pixels(changed, "converter-input", "167")
+    verify_text_pixels(changed, "converter-output", "A7")
+    click(center, (310, height - 62))  # Return to exact record, converter copy discarded.
+    returned_copy = shot("calculator-history-copy-returned")
+    verify_text_pixels(returned_copy, "settings-title", "CALC HISTORY ITEM")
+    verify_text_pixels(returned_copy, "calculator-history-result", "16")
+    verify_text_pixels(returned_copy, "calculator-history-status", "CLEAR CURRENT FIRST")
+    acknowledged_key(session, "ret", selected)  # Convert remains selected and creates a fresh copy.
+    verify_text_pixels(shot("calculator-history-copy-reopened"), "converter-input", "16")
+    click(center, (310, height - 62))
     click(center, (100, height - 90))
     click(center, (260, height - 90))
     confirm = shot("calculator-history-clear-confirm")

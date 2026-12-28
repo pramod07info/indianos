@@ -170,3 +170,13 @@ the catalog does not focus a client, execute a command, access storage or
 arm a power operation. Session Controls remains a separate action and
 retains its original keyboard shortcut. The optional Slint pilot is
 unchanged.
+
+From a Calculator history item, **Convert** opens an isolated Number
+Converter copy of that exact completed, nonnegative result. It is available
+even while a different calculator expression is unfinished, because it does
+not restore or replace the calculator's value. Negative results have no
+unsigned conversion and the action is disabled. Edit the temporary converter
+copy as needed; Back discards the copy and returns to the exact history
+record and its Convert control. The source calculation, current draft and
+history remain unchanged. Closing the desktop panel or losing input discards
+the temporary utility state; it never leaves a stale handoff to replay.

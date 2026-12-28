@@ -14,6 +14,7 @@ pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear}
 pub(super) struct Converter{mode:Mode,value:u32,entered:bool,invalid:bool}
 impl Converter{
  pub(super) const fn new()->Self{Self{mode:Mode::Decimal,value:0,entered:false,invalid:false}}
+ pub(super) const fn seeded(value:u32)->Self{Self{mode:Mode::Decimal,value,entered:true,invalid:false}}
  pub(super) fn mode(self)->Mode{self.mode}
  pub(super) fn enabled(self,key:Key)->bool{
   match key{
@@ -33,7 +34,7 @@ impl Converter{
    Key::Clear=>{self.value=0;self.entered=false;self.invalid=false;},
   }
  }
- pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
+ pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool){
   row.text(154,h-281,b"TAB",ink);
   row.text(42,h-254,match self.mode{Mode::Decimal=>b"DEC INPUT",Mode::Hex=>b"HEX INPUT",Mode::Time=>b"SECONDS"},ink);
   if self.mode==Mode::Hex{
@@ -51,7 +52,7 @@ impl Converter{
     Mode::Time=>{let (time,n)=numeric::duration(self.value);row.text(114,h-236,&time[..n],ink);},
    }
   }
-  row.text(42,h-218,if self.invalid{b"OUT OF RANGE DEL OR CLR"}else if self.entered{b"LIVE U32 CONVERSION"}else{b"ENTER U32 VALUE"},ink);
+  row.text(42,h-218,if self.invalid{b"OUT OF RANGE DEL OR CLR"}else if history_copy{b"HISTORY COPY"}else if self.entered{b"LIVE U32 CONVERSION"}else{b"ENTER U32 VALUE"},ink);
  }
 }
 const fn key(x:i32,bottom:i32,rows:i32,action:Key,label:&'static [u8])->LauncherChoice{

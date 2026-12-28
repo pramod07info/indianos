@@ -760,6 +760,8 @@ pub struct Manager{
  #[cfg(not(feature="slint-about"))]
  converter:desktop_converter::Converter,
  #[cfg(not(feature="slint-about"))]
+ converter_from_history:Option<u8>,
+ #[cfg(not(feature="slint-about"))]
  utility_from_apps:bool, // Hub and its child tools share this navigation origin.
  display_tools:display_tools::State,dock_quick:Option<dock_quick::Menu>,dock_pins:dock_quick::Pins,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,help_course:help::Course,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>,switcher:Option<Switcher>}
 impl Manager{
@@ -790,6 +792,7 @@ impl Manager{
  calculator:desktop_calculator::Calculator::new(),
  #[cfg(not(feature="slint-about"))]
  converter:desktop_converter::Converter::new(),
+ #[cfg(not(feature="slint-about"))] converter_from_history:None,
  #[cfg(not(feature="slint-about"))] utility_from_apps:false,
  display_tools:display_tools::State::default(),dock_quick:None,dock_pins:dock_quick::Pins::new(),frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
    appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,help_course:help::Course::new(),access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default(),status_tray:StatusTray::default(),session:None,switcher:None})
@@ -803,7 +806,8 @@ impl Manager{
    self.dock_pins.cancel_draft();
    self.calculator=desktop_calculator::Calculator::new();
    self.converter=desktop_converter::Converter::new();
-   if matches!(self.settings,Some(SettingsPage::CalculatorHistory(_))){self.settings=Some(SettingsPage::Calculator);self.launcher_focus=None;}
+   if matches!(self.settings,Some(SettingsPage::CalculatorHistory(_)))||self.converter_from_history.take().is_some(){self.settings=Some(SettingsPage::Calculator);self.launcher_focus=None;}
+   self.converter_from_history=None;
    if matches!(self.organizer.page,Some(OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap)){
     self.organizer.placement_preview=None;self.organizer.message=b"";
    }
@@ -943,7 +947,7 @@ impl Manager{
   self.app_search=None;
   self.settings=None;
   #[cfg(not(feature="slint-about"))]
-  {self.calculator=desktop_calculator::Calculator::new();self.converter=desktop_converter::Converter::new();self.utility_from_apps=false;}
+  {self.calculator=desktop_calculator::Calculator::new();self.converter=desktop_converter::Converter::new();self.converter_from_history=None;self.utility_from_apps=false;}
   self.dock_quick=None;
   self.dock_pins.close();
   self.access_tools.close();
@@ -1380,6 +1384,16 @@ impl Manager{
    Settings(page)=>{
     #[cfg(not(feature="slint-about"))]
     if page==SettingsPage::Home{
+     if self.settings==Some(SettingsPage::Converter){
+      if let Some(slot)=self.converter_from_history.take(){
+       self.converter=desktop_converter::Converter::new();
+       if self.calculator.has_record(slot){
+        self.settings=Some(SettingsPage::CalculatorHistory(desktop_calculator::HistoryPage::Detail(slot)));
+        self.launcher_focus=Some(desktop_calculator::CONVERT_ENTRY);
+       }else{self.settings=Some(SettingsPage::Calculator);self.launcher_focus=None;}
+       return;
+      }
+     }
      if self.utility_from_apps{
       match self.settings{
        Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter)=>{
@@ -1441,6 +1455,15 @@ impl Manager{
      },
      (Some(P::Detail(slot)),A::Use) if self.calculator.use_record(slot)=>{
       self.settings=Some(SettingsPage::Calculator);self.launcher_focus=Some(HISTORY_ENTRY);
+     },
+     (Some(P::Detail(slot)),A::Convert)=>{
+      if let Some(value)=self.calculator.converted_value(slot){
+       // Copy only this completed unsigned-compatible record. Calculator
+       // draft, operands and list stay untouched while the converter is open.
+       self.converter=desktop_converter::Converter::seeded(value);
+       self.converter_from_history=Some(slot);
+       self.settings=Some(SettingsPage::Converter);self.launcher_focus=None;
+      }
      },
      (Some(P::List),A::Clear) if self.calculator.has_history()=>{
       self.settings=Some(SettingsPage::CalculatorHistory(P::ConfirmClear));self.launcher_focus=Some(0);
@@ -2470,7 +2493,7 @@ impl Manager{
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::CalculatorHistory(page))=>self.calculator.draw_history(&mut r,h,ink,page),
      #[cfg(not(feature="slint-about"))]
-     Some(SettingsPage::Converter)=>self.converter.draw(&mut r,h,ink),
+     Some(SettingsPage::Converter)=>self.converter.draw(&mut r,h,ink,self.converter_from_history.is_some()),
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::Utilities)=>{
       r.text(42,h-251,b"LOCAL SESSION UTILITIES",ink);

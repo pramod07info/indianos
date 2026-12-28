@@ -9,7 +9,7 @@ pub(super) enum Key{Digit(u8),Op(Operator),Sign,Delete,Clear,Equal}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum HistoryPage{List,Detail(u8),ConfirmClear}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Clear,CancelClear,ConfirmClear}
+pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Convert,Clear,CancelClear,ConfirmClear}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 struct Record{a:i32,op:Operator,b:i32,result:i32}
 const HISTORY:usize=4;
@@ -86,6 +86,9 @@ impl Calculator{
   self.entry=record.result;self.typed=true;self.negative=record.result<0;
   self.result=true;self.status=b"RESULT LOADED";true
  }
+ pub(super) fn converted_value(self,slot:u8)->Option<u32>{
+  u32::try_from(self.history.get(usize::from(slot)).copied().flatten()?.result).ok()
+ }
  pub(super) fn clear_history(&mut self){self.history=[None;HISTORY];}
  pub(super) fn history_label(self,slot:u8)->Option<([u8;20],usize)>{
   let record=self.history.get(usize::from(slot)).copied().flatten()?;
@@ -98,6 +101,7 @@ impl Calculator{
    (HistoryPage::List,HistoryAction::Select(slot))=>self.has_record(slot),
    (HistoryPage::List,HistoryAction::Clear)|(HistoryPage::ConfirmClear,HistoryAction::ConfirmClear)=>self.has_history(),
    (HistoryPage::Detail(slot),HistoryAction::Use)=>self.can_use(slot),
+   (HistoryPage::Detail(slot),HistoryAction::Convert)=>self.converted_value(slot).is_some(),
    _=>true,
   }
  }
@@ -114,6 +118,7 @@ impl Calculator{
      }
      row.text(42,h-226,b"OPERATOR",ink);row.text(174,h-226,record.op.label(),ink);
      row.text(42,h-143,if self.can_use(slot){b"USE RESULT TO START"}else{b"CLEAR CURRENT FIRST"},ink);
+     row.text(42,h-123,if self.converted_value(slot).is_some(){b"COPY ONLY"}else{b"NEGATIVE"},ink);
     }else{row.text(42,h-250,b"NO SUCH CALCULATION",ink);}
     row.text(42,h-67,b"REVIEW ONLY",ink);
    },
@@ -164,9 +169,11 @@ const HISTORY_LIST:[LauncherChoice;6]=[
  history_choice(32,104,153,HistoryAction::Back,b"BACK"),
  history_choice(195,104,153,HistoryAction::Clear,b"CLEAR LIST"),
 ];
-const HISTORY_DETAIL:[LauncherChoice;2]=[
+pub(super) const CONVERT_ENTRY:usize=2;
+const HISTORY_DETAIL:[LauncherChoice;3]=[
  history_choice(32,104,153,HistoryAction::Back,b"BACK"),
  history_choice(195,104,153,HistoryAction::Use,b"USE RESULT"),
+ ((195,127,153,22),LauncherAction::CalculatorHistory(HistoryAction::Convert),b"CONVERT",b""),
 ];
 const HISTORY_CLEAR:[LauncherChoice;2]=[
  history_choice(32,104,153,HistoryAction::CancelClear,b"CANCEL"),
@@ -328,6 +335,58 @@ mod routing_tests{
    assert!(m.settings==Some(SettingsPage::Calculator));assert_eq!(m.calculator,Calculator::new());
   }
  }
+ #[test]fn converter_copy_of_completed_record_preserves_busy_calculator_and_navigation(){
+  use super::super::desktop_converter::Converter;
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);let original=m.frame.windows;
+   // Start from Apps Tools, preserving its separate return route.
+   m.control(b"Ka").unwrap();click(&mut m,305,h-57);click(&mut m,90,h-200);
+   assert!(m.settings==Some(SettingsPage::Calculator));assert!(m.utility_from_apps);
+   for (x,y) in [(70,124),(150,124),(150,186),(310,186),(150,186),(230,62)]{click(&mut m,x,h-y);}
+   assert_eq!(m.calculator.entry,16);
+   click(&mut m,70,h-186); // New unfinished 7, not the completed 16.
+   click(&mut m,310,h-274);click(&mut m,100,h-237);
+   let pending=m.calculator;assert_eq!(pending.entry,7);assert!(!pending.can_use(0));
+   assert_eq!(m.launcher_focus,Some(0));
+   m.control(&[b'K',0x10]).unwrap();assert_eq!(m.launcher_focus,Some(CONVERT_ENTRY));
+   m.control(b"K\n").unwrap();
+   assert!(m.settings==Some(SettingsPage::Converter));assert_eq!(m.converter_from_history,Some(0));
+   assert_eq!(m.converter,Converter::seeded(16));assert_eq!(m.calculator,pending);
+   click(&mut m,70,h-186);assert_eq!(m.converter,Converter::seeded(167));
+   assert_eq!(m.calculator,pending);
+   click(&mut m,310,h-62);
+   assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::Detail(0))));
+   assert_eq!(m.launcher_focus,Some(CONVERT_ENTRY));assert_eq!(m.converter,Converter::new());
+   assert_eq!(m.calculator,pending);assert!(m.converter_from_history.is_none());
+   // Reopen via the restored focus; each copy starts again from the record.
+   m.control(b"K\n").unwrap();assert_eq!(m.converter,Converter::seeded(16));
+   click(&mut m,310,h-62);click(&mut m,100,h-90);click(&mut m,100,h-90);
+   assert!(m.settings==Some(SettingsPage::Calculator));assert_eq!(m.calculator,pending);
+   click(&mut m,310,h-62);assert!(m.settings==Some(SettingsPage::Utilities));assert_eq!(m.calculator,Calculator::new());
+   assert_eq!(m.frame.windows,original);assert_eq!(m.front(),1);assert!(!m.open_notes);
+  }
+ }
+ #[test]fn converter_copy_rejects_negative_and_missing_records_and_quarantines_history(){
+  use super::super::desktop_converter::Converter;
+  let mut m=fixture(800,600);route(&mut m);
+  // Completed negative result is not reinterpreted as an unsigned integer.
+  for key in [Key::Digit(1),Key::Op(Operator::Sub),Key::Digit(2),Key::Equal]{m.calculator.apply(key);}
+  assert_eq!(m.calculator.entry,-1);assert_eq!(m.calculator.converted_value(0),None);
+  assert_eq!(m.calculator.converted_value(1),None);assert_eq!(m.calculator.converted_value(255),None);
+  click(&mut m,310,326);click(&mut m,100,363);
+  assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::Detail(0))));
+  let original=m.calculator;
+  assert!(!m.launcher_choice_enabled(LauncherAction::CalculatorHistory(HistoryAction::Convert)));
+  click(&mut m,260,484);assert_eq!(m.calculator,original);assert!(m.converter_from_history.is_none());
+  click(&mut m,100,510);click(&mut m,100,510); // Back through list to calculator.
+  m.calculator.apply(Key::Clear);
+  for key in [Key::Digit(2),Key::Op(Operator::Sub),Key::Digit(2),Key::Equal]{m.calculator.apply(key);}
+  assert_eq!(m.calculator.converted_value(0),Some(0));assert_eq!(m.calculator.converted_value(1),None);
+  click(&mut m,310,326);click(&mut m,100,363);click(&mut m,260,484);
+  assert_eq!(m.converter,Converter::seeded(0));
+  m.quarantine_pointer();assert!(m.converter_from_history.is_none());assert_eq!(m.converter,Converter::new());
+  assert_eq!(m.calculator,Calculator::new());assert!(m.settings==Some(SettingsPage::Calculator));
+ }
  #[test]fn history_exact_record_and_detail_glyphs_fit_native_viewports(){
   for (w,h,mask,contrast) in [(640,480,[0xff0000,0xff00,0xff],false),(1280,800,[0xff,0xff00,0xff0000],true)]{
    let mut m=fixture(w,h);route(&mut m);
@@ -350,6 +409,8 @@ mod routing_tests{
    m.control(b"K\n").unwrap();
    for (y,label) in [(250,b"128".as_slice()),(226,b"DIV"),(202,b"8"),(178,b"16")]{verify(&m,174,h-y,132,label);}
    verify(&m,42,h-143,300,b"USE RESULT TO START");
+   verify(&m,42,h-123,132,b"COPY ONLY");
+   verify(&m,205,h-123,84,b"CONVERT");
   }
  }
  #[test]fn calculator_exact_readouts_and_key_lane_fit_both_masks_and_contrast(){
