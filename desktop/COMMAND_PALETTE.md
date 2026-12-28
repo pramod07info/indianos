@@ -232,3 +232,15 @@ acknowledges the rejected digit or Clear resets. Changing units never
 reinterprets input. Back restores Data Size focus in Tools, and exiting or
 losing authenticated input discards the value. This is a separate native
 session-only arithmetic utility, not a drive-space probe or a file read.
+
+The QEMU utility acceptance journey uses a cursor parking point immediately
+outside the narrow native panel to keep its exact text oracles clear.
+The host harness regression drives the same click, key, screenshot and
+pixel-oracle sequence with synthetic acknowledgments at both resolutions.
+Compared with center-only round trips (excluding the former extra hub
+parking trip), it requires 382 rather than 812 motion packets at
+1280×800, and 378 rather than 358 at 640×480. All 273 action transitions,
+130 pixel checks and screenshot identities are unchanged. The real
+guest still must acknowledge each physical motion/button transition after
+frame publication; these host counts do not establish QEMU wall-clock
+speed, guest latency or real-hardware performance.

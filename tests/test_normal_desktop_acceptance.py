@@ -1313,6 +1313,100 @@ class NormalDesktopControls(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(AssertionError):
                 harness.await_launcher_close_redraw(Session([initial + b"\n", bad]), len(frame))
 
+    def test_native_utility_journey_parks_clear_of_every_oracle_and_preserves_actions(self):
+        # This drives the real harness control sequence with generated
+        # acknowledgments. It is a host-only routing/proof-budget check,
+        # never evidence that a guest executed the utility or passed a pixel test.
+        frame = b"\n".join((harness.FRAME_PRESENTED, self.frame_cost(), harness.FRAME_PUBLISHED)) + b"\n"
+
+        class Session:
+            def __init__(self, size):
+                self.size = size
+                self.image = (*size, bytes(size[0] * size[1] * 3))
+                self.position = [size[0] // 2, size[1] // 2]
+                self.buttons = 0
+                self.output = bytearray()
+                self.moves = 0
+                self.actions = []
+                self.shots = []
+            def hmp(self, command):
+                fields = command.split()
+                if fields[0] == "mouse_move":
+                    dx, dy = map(int, fields[1:])
+                    if abs(dx) > 100 or abs(dy) > 100:
+                        raise AssertionError("unsafe physical packet")
+                    self.position[0] += dx
+                    self.position[1] += dy
+                    self.moves += 1
+                elif fields[0] == "mouse_button":
+                    self.buttons = int(fields[1])
+                    self.actions.append(("button", *self.position, self.buttons))
+                elif fields[0] == "sendkey":
+                    self.actions.append(("typed", command))
+                    self.output.extend(frame + b"desktop Utility key acknowledged\n")
+                    return
+                else:
+                    raise AssertionError("unexpected command")
+                x, y = self.position
+                self.output.extend(frame + (f"IndianOS user: desktop physical pointer x=0x{x:08x} "
+                                           f"y=0x{y:08x} buttons=0x{self.buttons:08x}\n").encode())
+            def until(self, marker, timeout, since=0):
+                if marker.encode() not in self.output[since:]:
+                    raise AssertionError("missing fresh acknowledgment")
+            def drain_serial(self, timeout):
+                pass
+            def shot(self, path):
+                if self.buttons:
+                    raise AssertionError("shot taken during button press")
+                self.shots.append(path.name)
+                return self.image
+
+        for size in ((640, 480), (1280, 800)):
+            center = size[0] // 2, size[1] // 2
+            park = harness.utility_pointer_park(size)
+            self.assertGreaterEqual(park[0] - 10, 360)
+            def run(point, check_clear):
+                session = Session(size)
+                checks = []
+                def key(sess, key, marker=harness.ACK):
+                    self.assertIs(sess, session)
+                    sess.actions.append(("key", key, marker))
+                    return len(sess.output)
+                def verify(image, field, expected, offset=(0, 0), **kwargs):
+                    self.assertEqual(tuple(session.position), point)
+                    left, top, span = harness.text_field_bounds(image, field)
+                    left, top = left + offset[0], top + offset[1]
+                    if check_clear:
+                        x, y = point
+                        self.assertTrue(x + 10 < left or x - 10 >= left + span
+                                        or y + 10 < top or y - 10 >= top + 14,
+                                        (size, field, expected, point, (left, top, span)))
+                    checks.append((field, expected, offset, kwargs))
+                with patch.object(harness, "utility_pointer_park", return_value=point), \
+                     patch.object(harness, "acknowledged_key", side_effect=key), \
+                     patch.object(harness, "verify_text_pixels", side_effect=verify):
+                    harness.exercise_native_utility_views(session, Path("mock"), size)
+                self.assertEqual(tuple(session.position), center)
+                self.assertEqual(session.buttons, 0)
+                return session, checks
+            old, old_checks = run(center, False)
+            new, new_checks = run(park, True)
+            self.assertEqual(new.actions, old.actions)
+            self.assertEqual(new.shots, old.shots)
+            self.assertEqual(new_checks, old_checks)
+            self.assertGreater(len(new_checks), 90)
+            self.assertGreater(len(new.shots), 40)
+            if size == (1280, 800):
+                # Compare to the original center-only round trips, even
+                # excluding the old additional far park for the hub shot.
+                self.assertLess(new.moves, old.moves * 0.65)
+            print(f"utility route {size[0]}x{size[1]}: {old.moves} -> {new.moves} "
+                  f"acknowledged motion packets, {len(new.actions)} unchanged actions, "
+                  f"{len(new_checks)} unchanged pixel checks")
+        for size in ((639, 480), (640, 479)):
+            with self.assertRaises(AssertionError):
+                harness.utility_pointer_park(size)
+
     def test_pointer_ack_requires_fresh_complete_target_state_after_presented_frame(self):
         frame = b"\n".join((harness.FRAME_PRESENTED, self.frame_cost(), harness.FRAME_PUBLISHED)) + b"\n"
         marker = b"IndianOS user: desktop physical pointer x=0x00000064 y=0x0000005a buttons=0x00000001"
