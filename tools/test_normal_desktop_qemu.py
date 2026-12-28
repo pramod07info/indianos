@@ -4647,6 +4647,21 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(reviewed, "organizer-review-saved", "45 X 75")
     verify_text_pixels(reviewed, "organizer-review-apply", "45 X 75")
     verify_text_pixels(reviewed, "organizer-memory", "POSITIONS DIFFER")
+    click(475, 295)  # Visual review of stored reference, not an Apply.
+    park_preview()
+    saved_map = shot("saved-layout-map")
+    verify_text_pixels(saved_map, "organizer-title", "SAVED LAYOUT MAP")
+    verify_text_pixels(saved_map, "placement-map-live", "LIVE WINDOWS")
+    verify_text_pixels(saved_map, "placement-map-proposed", "SAVED PROJECTION")
+    verify_text_pixels(saved_map, "placement-map-legend", "FRONT SOLID REAR DASH")
+    for left, x, y in ((32, width-win_w, height-42-win_h), (328,45,75)):
+        mx = left+2+x*280//width
+        my = height-244+2+y*62//height
+        right = left+2+((x+win_w)*280+width-1)//width
+        if any(color_at(saved_map, px, my) != bytes((38,53,80)) for px in range(mx,right)):
+            raise AssertionError("Saved layout map did not render the expected active window bounds")
+    click(470, 72)
+    verify_text_pixels(shot("saved-layout-map-back"), "organizer-title", "LAYOUT REVIEW")
     click(85, 181)  # Back, no positions changed.
     if color_at(shot("review-canceled"), positioned_x, positioned_y) != bytes((255, 255, 255)):
         raise AssertionError("Review moved Files without explicit apply")

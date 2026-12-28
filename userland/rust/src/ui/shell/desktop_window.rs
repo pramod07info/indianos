@@ -97,6 +97,8 @@ enum OrganizerPage { Home, Placement, Memory,
  #[cfg(not(feature="slint-about"))]
  Review,
  #[cfg(not(feature="slint-about"))]
+ SavedMap,
+ #[cfg(not(feature="slint-about"))]
  PlacementPreview,
  #[cfg(not(feature="slint-about"))]
  PlacementMap,
@@ -530,12 +532,17 @@ const ORGANIZER_MEMORY:&[LauncherChoice]=&[
  ((224,196,180,32),OrganizerAction(Organize::UndoSavedEdit),b"UNDO REFERENCE",b""),
 ];
 #[cfg(not(feature="slint-about"))]
-const ORGANIZER_REVIEW:[LauncherChoice;5]=[
+const ORGANIZER_REVIEW:[LauncherChoice;6]=[
  ((32,196,180,32),OrganizerAction(Organize::Return),b"BACK",b""),
  ((224,196,180,32),OrganizerAction(Organize::Apply),b"APPLY SAVED",b""),
  ((416,196,196,32),OrganizerAction(Organize::Close),b"CLOSE",b""),
  ((32,86,180,32),OrganizerAction(Organize::ApplyWindow(0)),b"APPLY FILES",b""),
  ((224,86,180,32),OrganizerAction(Organize::ApplyWindow(1)),b"APPLY TERMINAL",b""),
+ ((416,308,196,26),OrganizerAction(Organize::Page(OrganizerPage::SavedMap)),b"COMPARE MAP",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const ORGANIZER_SAVED_MAP:[LauncherChoice;1]=[
+ ((416,89,196,32),OrganizerAction(Organize::Return),b"BACK REVIEW",b""),
 ];
 const APPS_VIEW: &[LauncherChoice] = &[
  ((32, 177, 316, 32), Focus(1), b"1  FILE MANAGER", b""),
@@ -1320,6 +1327,8 @@ impl Manager{
    OrganizerPage::Memory=>ORGANIZER_MEMORY,
    #[cfg(not(feature="slint-about"))]
    OrganizerPage::Review=>&ORGANIZER_REVIEW,
+   #[cfg(not(feature="slint-about"))]
+   OrganizerPage::SavedMap=>&ORGANIZER_SAVED_MAP,
    OrganizerPage::Precision=>&ORGANIZER_PRECISION,
    OrganizerPage::Alignment=>&ORGANIZER_ALIGNMENT,
   };}
@@ -1842,6 +1851,12 @@ impl Manager{
       self.organizer.page=Some(OrganizerPage::PlacementMap);self.launcher_focus=Some(0);
      }
     },
+    #[cfg(not(feature="slint-about"))]
+    Organize::Page(OrganizerPage::SavedMap)=>{
+     if self.organizer.page==Some(OrganizerPage::Review){
+      self.organizer.page=Some(OrganizerPage::SavedMap);self.launcher_focus=Some(0);
+     }
+    },
     Organize::Page(page)=>{
      self.organizer.page=Some(page);self.launcher_focus=None;self.organizer.message=b"";
      #[cfg(not(feature="slint-about"))]
@@ -1868,6 +1883,10 @@ impl Manager{
        self.organizer.placement_preview=None;
        self.launcher_focus=Some(9);
        return;
+      }
+      #[cfg(not(feature="slint-about"))]
+      if self.organizer.page==Some(OrganizerPage::SavedMap){
+       self.organizer.page=Some(OrganizerPage::Review);self.launcher_focus=Some(5);return;
       }
       #[cfg(not(feature="slint-about"))]
       if self.organizer.page==Some(OrganizerPage::Review){
@@ -2546,6 +2565,8 @@ impl Manager{
      OrganizerPage::Memory=>b"LAYOUT MEMORY",
      #[cfg(not(feature="slint-about"))]
      OrganizerPage::Review=>b"LAYOUT REVIEW",
+     #[cfg(not(feature="slint-about"))]
+     OrganizerPage::SavedMap=>b"SAVED LAYOUT MAP",
      OrganizerPage::Precision=>b"PRECISION MOVE",
      OrganizerPage::Alignment=>b"PEER ALIGNMENT",
     }}else if self.appearance_entry_theme.is_some(){b"APPEARANCE"}else{match self.settings{
@@ -2627,7 +2648,7 @@ impl Manager{
    }else if let Some(page)=self.organizer.page{
     if page==OrganizerPage::Memory{r.text(442,h-bottom+18,b"SESSION ONLY",ink);}
     #[cfg(not(feature="slint-about"))]
-    if page==OrganizerPage::Review{r.text(442,h-bottom+18,b"SESSION ONLY",ink);}
+    if page==OrganizerPage::Review{r.text(254,h-bottom+18,b"SESSION ONLY",ink);}
     for (slot,x) in [(0,42),(1,312)]{
      let name:&[u8]=if slot==0{b"FILES"}else{b"TERMINAL"};
      let w=self.frame.windows[slot];
@@ -2639,7 +2660,7 @@ impl Manager{
     let status=if self.floating.is_some(){b"RESTORE FLOATING TO MOVE".as_slice()}
      else if self.organizer.message.is_empty(){b"POSITIONS ONLY".as_slice()}else{self.organizer.message};
     #[cfg(not(feature="slint-about"))]
-    let status=if matches!(page,OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap){b"POSITIONS ONLY".as_slice()}else{status};
+    let status=if matches!(page,OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap|OrganizerPage::SavedMap){b"POSITIONS ONLY".as_slice()}else{status};
     r.text(270,h-127,status,ink);
     #[cfg(not(feature="slint-about"))]
     if page==OrganizerPage::PlacementPreview{
@@ -2655,9 +2676,10 @@ impl Manager{
      r.text(42,h-82,self.organizer.placement_status(&self.frame,self.floating.is_some()),ink);
     }
     #[cfg(not(feature="slint-about"))]
-    if page==OrganizerPage::PlacementMap{
+    if matches!(page,OrganizerPage::PlacementMap|OrganizerPage::SavedMap){
+     let saved_map=page==OrganizerPage::SavedMap;
      r.text(42,h-269,b"LIVE WINDOWS",ink);
-     r.text(338,h-269,b"PROPOSED WINDOWS",ink);
+     r.text(338,h-269,if saved_map{b"SAVED PROJECTION".as_slice()}else{b"PROPOSED WINDOWS"},ink);
      let extent=(self.frame.width,self.frame.height);
      let map=|r:&mut SceneRow<'_>,left:i32,windows:[WindowFrame;2]|{
       display_tools::draw_window_map_at(r,left,h-244,284,ink,self.frame.front,windows,extent.0,extent.1);
@@ -2668,12 +2690,19 @@ impl Manager{
       }else{r.text(left+4,h-171,b"NEEDS TWO VISIBLE",ink);}
      };
      map(&mut r,32,self.frame.windows);
-     if let Some(positions)=self.organizer.proposed_placement(&self.frame).filter(|_|self.floating.is_none()){
+     let candidate=if saved_map{self.organizer.saved}else{self.organizer.proposed_placement(&self.frame)};
+     if let Some(positions)=candidate.filter(|_|self.floating.is_none()){
       let mut projected=self.frame;
       WindowOrganizer::apply_positions(&mut projected,positions);
       map(&mut r,328,projected.windows);
-     }else{r.text(338,h-218,b"NO VALID PROPOSAL",ink);}
-     r.text(42,h-104,self.organizer.placement_status(&self.frame,self.floating.is_some()),ink);
+     }else{
+      let missing:&[u8]=if !saved_map{b"NO VALID PROPOSAL".as_slice()}
+       else if self.organizer.saved.is_none(){b"NO SAVED POSITIONS"}else{b"RESTORE FLOATING"};
+      r.text(338,h-218,missing,ink);
+     }
+     let status=if saved_map{self.organizer.review_status(&self.frame,self.floating.is_some())}
+      else{self.organizer.placement_status(&self.frame,self.floating.is_some())};
+     r.text(42,h-104,status,ink);
      r.text(42,h-82,b"FRONT SOLID REAR DASH",ink);
     }
     let saved:&[u8]=if self.organizer.saved.is_some(){b"SAVED POSITIONS AVAILABLE"}else{b"NO SAVED POSITIONS"};
@@ -2972,7 +3001,7 @@ impl Manager{
     let foreground_button=active||matches!(action,Setting(ACCESS_TOOLS));
     r.fill(left,h-bottom,width,rows,if foreground_button{button}else if !enabled{shell}else if aid(aids::SEPARATE_ROWS)&&slot%2==1{unfocused}else{title});
     #[cfg(not(feature="slint-about"))]
-    if matches!(action,LauncherAction::Studio(StudioAction::Contrast)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap))|LauncherAction::UtilityHub|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear)){
+    if matches!(action,LauncherAction::Studio(StudioAction::Contrast)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap))|LauncherAction::UtilityHub|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear)){
      // The compact title-band history action is a visible button, not a label.
      r.fill(left,h-bottom,width,1,line);
      r.fill(left,h-bottom+rows-1,width,1,line);
@@ -3074,7 +3103,7 @@ impl Manager{
          |SettingsPage::About|SettingsPage::AboutScope|SettingsPage::AboutSupport)){
     // About pages use this band for their keyboard-focusable Back row.
     #[cfg(not(feature="slint-about"))]
-    if matches!(self.organizer.page,Some(OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap)){
+    if matches!(self.organizer.page,Some(OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap|OrganizerPage::SavedMap)){
      r.text(42,h-62,b"TAB ENTER  A CLOSE",ink);
     }else if self.organizer.page==Some(OrganizerPage::Review){
      // Two selective Apply controls occupy the former footer band.

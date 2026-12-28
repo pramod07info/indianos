@@ -75,7 +75,7 @@ pub(super) fn organizer(page: OrganizerPage) -> Icon {
         OrganizerPage::Home => Icon::Windows,
         OrganizerPage::Placement | OrganizerPage::PlacementPreview | OrganizerPage::PlacementMap => Icon::Bounds,
         OrganizerPage::Memory => Icon::Save,
-        OrganizerPage::Review => Icon::Compare,
+        OrganizerPage::Review | OrganizerPage::SavedMap => Icon::Compare,
         OrganizerPage::Precision => Icon::Move,
         OrganizerPage::Alignment => Icon::Align,
     }
