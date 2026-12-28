@@ -32,3 +32,19 @@ compositor session; they do not save a preference on disk.
 The Access Tools index displays the number of currently active advanced aids.
 These are visual and keyboard aids, not screen reader, driver, or application
 text scaling features.
+
+### Review Reading Aids presets independently
+
+In native **Reading Aids**, Shell Clarity, Window Clarity and Calm Surround
+now enter **Reading Review** rather than replacing the reading flags
+immediately. Three pages show all ten current → proposed reading aids:
+desktop, menu/title and window elements. The compact labels use the same
+masks as the existing exact diagnostic groups; no second preference store.
+Cancel is initially focused and Back returns to the chosen preset.
+Explicit Apply changes only the reading flags and preserves independent
+pointer/focus and basic Accessibility state. Undo Aids restores the prior
+actual reading change; unchanged Apply preserves that recovery point.
+Closing the panel or losing input discards the preview. The preflight and
+physical-guest checks verify all ten values before applying, then the
+actual top-bar contrast change and Undo. The opt-in Slint pilot's direct
+presets remain unchanged.

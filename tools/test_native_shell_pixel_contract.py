@@ -89,6 +89,26 @@ def verify(output: Path, width: int, height: int) -> None:
     covered=max(0,min(45+ww,tx+ww)-max(45,tx))*max(0,min(75+wh,ty+wh)-max(75,ty))
     for name,value in (("covered",covered),("uncovered",ww*wh-covered),("total",ww*wh)):
         verify_text_pixels(area,f"overlap-detail-{name}",str(value))
+    for group,title,statuses in (
+        (1,"DESKTOP AIDS",("OFF > OFF","OFF > ON","OFF > ON","OFF > ON")),
+        (2,"MENU AND TITLE AIDS",("OFF > ON","OFF > OFF","OFF > OFF","OFF > OFF")),
+        (3,"WINDOW AIDS",("OFF > OFF","OFF > OFF")),
+    ):
+        f=frame(f"reading-review-{group}")
+        verify_text_pixels(f,"settings-title","READING REVIEW")
+        verify_text_pixels(f,"access-preset-name","SHELL CLARITY")
+        verify_text_pixels(f,"access-preset-group",title)
+        verify_text_pixels(f,"access-preset-page",f"{group}/3")
+        for slot,status in enumerate(statuses):
+            verify_text_pixels(f,f"access-preset-state-{slot}",status)
+        if color_at(f,width-6,4)!=bytes((247,249,255)):
+            raise AssertionError("host reading review mutated actual top bar")
+    for name,color in (("reading-canceled",(247,249,255)),("reading-applied",(10,12,18)),
+                       ("reading-undone",(247,249,255))):
+        f=frame(name)
+        verify_text_pixels(f,"settings-title","READING AIDS")
+        if color_at(f,width-6,4)!=bytes(color):
+            raise AssertionError("host reading preset apply/cancel/undo mismatch")
     verify_text_pixels(frame("pin-preview"),"desktop-active-app","FILES ACTIVE")
     verify_text_pixels(frame("pin-applied"),"desktop-active-app","FLOATING LAYOUT")
     print(f"Native shell host render and shared glyph/pixel oracles: {width}x{height} PASS")

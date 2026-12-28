@@ -5119,6 +5119,41 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((110, height - 55))   # Reset only reading aids.
     if color_at(shot("reading-reset"), 60, 125) != bytes((228, 236, 251)):
         raise AssertionError("Reading reset did not restore the Files breadcrumb")
+    # Reading presets now review all ten exact reading-only flags before Apply.
+    click((110, height - 179))  # Shell Clarity.
+    target_reading = (width-90, height//2)
+    move_pointer(session, pointer, target_reading)
+    pointer = target_reading
+    for group, title, statuses in (
+        (0, "DESKTOP AIDS", ("OFF > OFF","OFF > ON","OFF > ON","OFF > ON")),
+        (1, "MENU AND TITLE AIDS", ("OFF > ON","OFF > OFF","OFF > OFF","OFF > OFF")),
+        (2, "WINDOW AIDS", ("OFF > OFF","OFF > OFF")),
+    ):
+        reviewed = shot(f"reading-preset-review-{group+1}")
+        verify_text_pixels(reviewed, "settings-title", "READING REVIEW")
+        verify_text_pixels(reviewed, "access-preset-name", "SHELL CLARITY")
+        verify_text_pixels(reviewed, "access-preset-group", title)
+        verify_text_pixels(reviewed, "access-preset-page", f"{group+1}/3")
+        for slot,status in enumerate(statuses):
+            verify_text_pixels(reviewed, f"access-preset-state-{slot}", status)
+        if color_at(reviewed,width-6,4)!=bytes((247,249,255)):
+            raise AssertionError("Reading review changed actual top bar before Apply")
+        if group<2:
+            click((270,height-107))
+    click((105,height-68))
+    canceled=shot("reading-preset-canceled")
+    verify_text_pixels(canceled,"settings-title","READING AIDS")
+    if color_at(canceled,width-6,4)!=bytes((247,249,255)):
+        raise AssertionError("Cancel changed reading aids")
+    click((110,height-179))
+    click((270,height-68))
+    applied=shot("reading-preset-applied")
+    verify_text_pixels(applied,"settings-title","READING AIDS")
+    if color_at(applied,width-6,4)!=bytes((10,12,18)):
+        raise AssertionError("Explicit Shell Clarity did not affect the live top bar")
+    click((272,height-87))
+    if color_at(shot("reading-preset-undone"),width-6,4)!=bytes((247,249,255)):
+        raise AssertionError("Reading preset undo did not restore exact prior top bar")
     click((104, height - 87))   # Back to Access Tools.
     click((110, height - 237))
     verify_text_pixels(shot("pointer-aids"), "settings-title", "POINTER AIDS")

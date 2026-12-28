@@ -111,6 +111,17 @@ fn main(){
         click(&mut m,270,h-94);capture(&mut m,out,"overlap-details");
 
         let mut m=manager(w,h);
+        key(&mut m,b'a');key(&mut m,b'g');click(&mut m,115,h-237);
+        click(&mut m,275,h-274);click(&mut m,110,h-124);click(&mut m,110,h-179);
+        for group in 1..=3{
+            capture(&mut m,out,&format!("reading-review-{group}"));
+            if group<3{click(&mut m,270,h-107);}
+        }
+        click(&mut m,105,h-68);capture(&mut m,out,"reading-canceled");
+        click(&mut m,110,h-179);click(&mut m,270,h-68);capture(&mut m,out,"reading-applied");
+        click(&mut m,272,h-87);capture(&mut m,out,"reading-undone");
+
+        let mut m=manager(w,h);
         click(&mut m,w-90,22);click(&mut m,w-434+240,262);key(&mut m,b'\t');
         capture(&mut m,out,"pin-preview");
         key(&mut m,b'\n');
