@@ -81,3 +81,16 @@ Reset previews the active app without resetting it until selected. The
 Pins view is always labeled LIVE, even with an independent held snapshot;
 neither browsing focus nor Back changes the pin, held data, checkpoint,
 or windows. The bounded Slint pilot retains its existing pin controls.
+
+### Pointer edge diagnostics
+
+From Input Status, choose **Pointer Edges** to see the exact distances in
+framebuffer pixels from the pointer hotspot to the four inclusive screen
+edges and whether the point is in the top bar, work area, or bottom bar.
+The page uses the same live or held input snapshot as Input Status; the
+held position is not replaced by moving the pointer over a control.
+Resume Live resumes real coordinates, and Back returns to the selected
+Pointer Edges control. No movement is synthesized, no client input is
+forwarded, and no settings or checkpoint are changed. If coordinates
+cannot be represented within the frame, the view reports unavailability
+instead of inventing distances. The opt-in Slint build is unchanged.

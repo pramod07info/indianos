@@ -128,5 +128,11 @@ fn main(){
         capture(&mut m,out,"pin-preview");
         key(&mut m,b'\n');
         capture(&mut m,out,"pin-applied");
+
+        let mut m=manager(w,h);
+        click(&mut m,w-90,22);click(&mut m,w-434+78,262);
+        click(&mut m,w-434+244,226);click(&mut m,w-434+78,302);capture(&mut m,out,"held-pointer-edges");
+        click(&mut m,w-434+78,226);click(&mut m,w-434+244,226);
+        click(&mut m,w-434+247,262);capture(&mut m,out,"live-pointer-edges");
     }
 }

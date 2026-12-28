@@ -14,6 +14,7 @@ pub(super) enum Pin{#[default] Active,Layout,Pointer,WorkArea,Visible,Palette,Re
 #[derive(Clone,Copy,PartialEq,Eq)]
 pub(super) enum Page{Overview,Windows,Display,Input,Pins,Diagnostics,Geometry,Visual,Bounds,Checkpoint,CompareWindows,CompareDisplay,CompareVisual,
  #[cfg(not(feature="slint-about"))] CompareHeldInput,
+ #[cfg(not(feature="slint-about"))] PointerEdges,
  #[cfg(not(feature="slint-about"))] CompareFocus,
  #[cfg(not(feature="slint-about"))] CompareFiles,
  #[cfg(not(feature="slint-about"))] CompareTerminal,
@@ -40,9 +41,14 @@ const DETAIL:[Button;3]=[
  Button{label:b"CLOSE",action:Action::Close},
 ];
 #[cfg(not(feature="slint-about"))]
-const HELD_INPUT:[Button;4]=[
+const POINTER_EDGES:Button=Button{label:b"POINTER EDGES",action:Action::Open(Page::PointerEdges)};
+#[cfg(not(feature="slint-about"))]
+const LIVE_INPUT:[Button;4]=[DETAIL[0],DETAIL[1],DETAIL[2],POINTER_EDGES];
+#[cfg(not(feature="slint-about"))]
+const HELD_INPUT:[Button;5]=[
  DETAIL[0],DETAIL[1],DETAIL[2],
  Button{label:b"COMPARE INPUT",action:Action::Open(Page::CompareHeldInput)},
+ POINTER_EDGES,
 ];
 const PINS:[Button;8]=[
  Button{label:b"PIN LAYOUT",action:Action::SetPin(Pin::Layout)},
@@ -138,6 +144,7 @@ impl Tray{
    #[cfg(feature="slint-about")] Some(Page::CompareWindows|Page::CompareVisual)=>&COMPARE,
    Some(Page::CompareDisplay)=>&COMPARE,
    #[cfg(not(feature="slint-about"))] Some(Page::Input) if self.frozen.is_some()=>&HELD_INPUT,
+   #[cfg(not(feature="slint-about"))] Some(Page::Input)=>&LIVE_INPUT,
    #[cfg(not(feature="slint-about"))] Some(Page::CompareHeldInput)=>&COMPARE,
    #[cfg(not(feature="slint-about"))] Some(Page::CompareFocus|Page::CompareFiles|Page::CompareTerminal|Page::ComparePointer|Page::CompareAidGroup(_))=>&COMPARE,
    Some(_)=>&DETAIL,None=>&[]}
@@ -169,6 +176,8 @@ impl Tray{
    Action::Open(page)=>{
     #[cfg(not(feature="slint-about"))]
     if page==Page::CompareHeldInput&&(self.frozen.is_none()||self.page!=Some(Page::Input)){return;}
+    #[cfg(not(feature="slint-about"))]
+    if page==Page::PointerEdges&&self.page!=Some(Page::Input){return;}
     self.page=Some(page);self.focus=None;
    },
    Action::Back=>{
@@ -176,7 +185,7 @@ impl Tray{
     self.page=Some(match prior{
      Some(Page::Geometry|Page::Visual|Page::Bounds|Page::Checkpoint)=>Page::Diagnostics,
      Some(Page::CompareWindows|Page::CompareDisplay|Page::CompareVisual)=>Page::Checkpoint,
-     #[cfg(not(feature="slint-about"))] Some(Page::CompareHeldInput)=>Page::Input,
+     #[cfg(not(feature="slint-about"))] Some(Page::CompareHeldInput|Page::PointerEdges)=>Page::Input,
      #[cfg(not(feature="slint-about"))]
      Some(Page::CompareFocus|Page::CompareFiles|Page::CompareTerminal)=>Page::CompareWindows,
      #[cfg(not(feature="slint-about"))]
@@ -256,6 +265,7 @@ impl Tray{
    Page::Checkpoint=>b"DESKTOP CHECKPOINT",Page::CompareWindows=>b"COMPARE WINDOWS",
    Page::CompareDisplay=>b"COMPARE DISPLAY",Page::CompareVisual=>b"COMPARE VISUAL",
    #[cfg(not(feature="slint-about"))] Page::CompareHeldInput=>b"COMPARE INPUT",
+   #[cfg(not(feature="slint-about"))] Page::PointerEdges=>b"POINTER EDGES",
    #[cfg(not(feature="slint-about"))] Page::CompareFocus=>b"FOCUS AND LAYOUT",
    #[cfg(not(feature="slint-about"))] Page::CompareFiles=>b"FILES VALUES",
    #[cfg(not(feature="slint-about"))] Page::CompareTerminal=>b"TERMINAL VALUES",
@@ -397,6 +407,18 @@ fn details(page:Page,s:Snapshot,pin:Pin)->[Line;4]{
    rows[2].push(b"POINTER  ");rows[2].push(if s.large_pointer{b"LARGE"}else{b"STANDARD"});
    rows[2].push(if s.mono_pointer{b"  MONO"}else{b"  COLOR"});
    rows[3].push(b"SHELL CONTRAST  ");rows[3].push(if s.contrast{b"HIGH"}else{b"THEME"});
+  },
+  #[cfg(not(feature="slint-about"))]
+  Page::PointerEdges=>{
+   let (x,y)=s.pointer;
+   if x>=s.width||y>=s.height||s.height<90{
+    rows[0].push(b"POINTER OUT OF FRAME");
+   }else{
+    rows[0].push(b"LEFT ");rows[0].number(x);rows[0].push(b"  RIGHT ");rows[0].number(s.width-1-x);
+    rows[1].push(b"TOP ");rows[1].number(y);rows[1].push(b"  BOTTOM ");rows[1].number(s.height-1-y);
+    rows[2].push(b"REGION  ");rows[2].push(if y<48{b"TOP BAR".as_slice()}else if y>=s.height-42{b"BOTTOM BAR"}else{b"WORK AREA"});
+    rows[3].push(b"PIXELS FROM FRAME EDGES");
+   }
   },
   Page::Pins=>{
    rows[0].push(b"TOP BAR SHOWS LIVE DATA");
@@ -650,10 +672,10 @@ mod tests {
    let mut held=snapshot();held.width=width;held.height=if width==640{480}else{800};
    let mut current=held;current.pointer=(width-1,current.height-1);current.primary=true;
    let mut tray=Tray::default();tray.open();tray.apply(Action::Open(Page::Input),held);
-   assert_eq!(tray.controls().len(),3);
+   assert_eq!(tray.controls().len(),4);
    tray.apply(Action::Open(Page::CompareHeldInput),current);assert!(tray.page==Some(Page::Input));
    tray.apply(Action::CaptureCheckpoint,held);
-   tray.apply(Action::Freeze,held);assert_eq!(tray.controls().len(),4);
+   tray.apply(Action::Freeze,held);assert_eq!(tray.controls().len(),5);
    let (x,y)=Tray::button_origin(3);let x=Tray::left(width)+x;
    let action=tray.click(width,(x+12)as u16,(y+15)as u16).unwrap();
    assert!(action==Action::Open(Page::CompareHeldInput));tray.apply(action,current);
@@ -679,8 +701,50 @@ mod tests {
    tray.advance(false);assert!(tray.focused()==Some(Action::Back));tray.apply(Action::Back,current);
    assert!(tray.page==Some(Page::Input));assert!(tray.focused()==Some(Action::Open(Page::CompareHeldInput)));
    assert_eq!(tray.frozen.unwrap().pointer,held.pointer);assert_eq!(tray.checkpoint.unwrap().pointer,held.pointer);
-   tray.apply(Action::Resume,current);assert_eq!(tray.controls().len(),3);
+   tray.apply(Action::Resume,current);assert_eq!(tray.controls().len(),4);
    tray.close();assert!(tray.frozen.is_none());assert!(tray.checkpoint.is_some());
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn pointer_edges_report_exact_held_or_live_bounds_and_regions(){
+  for (width,height) in [(640u16,480u16),(1280,800)]{
+   let mut held=snapshot();held.width=width;held.height=height;held.pointer=(width-1,48);
+   let mut live=held;live.pointer=(0,height-42);
+   let mut tray=Tray::default();tray.open();tray.apply(Action::Open(Page::PointerEdges),held);
+   assert!(tray.page==Some(Page::Overview));
+   tray.apply(Action::Open(Page::Input),held);
+   tray.apply(Action::CaptureCheckpoint,held);tray.apply(Action::Freeze,held);
+   let (x,y)=Tray::button_origin(4);let action=tray.click(width,(Tray::left(width)+x+8) as u16,(y+10) as u16).unwrap();
+   assert!(action==Action::Open(Page::PointerEdges));tray.apply(action,live);
+   let shown=details(Page::PointerEdges,tray.frozen.unwrap_or(live),tray.pin);
+   assert_eq!(shown[0].bytes(),format!("LEFT {}  RIGHT 0",width-1).as_bytes());
+   assert_eq!(shown[1].bytes(),format!("TOP 48  BOTTOM {}",height-49).as_bytes());
+   assert_eq!(shown[2].bytes(),b"REGION  WORK AREA");
+   for ink in [0x263550,0xffffff]{
+    let colors=[0xdee5fa,0x95a3bc,0xdde4f7,ink,0x523e9d,0xffffff,0xf79f3c,0x10131c];
+    let x=Tray::left(width)+16;
+    for (i,label) in shown.iter().enumerate(){
+     let top=TOP+55+i as i32*23;
+     for y in top..top+14{
+      let mut actual=vec![0;usize::from(width)];tray.render::<true>(&mut SceneRow{y,pixels:&mut actual},live,colors,0x69d8ff);
+      let mut expected=vec![0;usize::from(width)];SceneRow{y,pixels:&mut expected}.text(x,top,label.bytes(),ink);
+      assert!(actual[x as usize..x as usize+336].iter().zip(expected[x as usize..x as usize+336].iter()).all(|(&a,&e)|(a==ink)==(e==ink)));
+     }
+    }
+   }
+   tray.apply(Action::Back,live);assert!(tray.focused()==Some(Action::Open(Page::PointerEdges)));
+   assert_eq!(tray.frozen.unwrap().pointer,held.pointer);assert_eq!(tray.checkpoint.unwrap().pointer,held.pointer);
+   tray.apply(Action::Resume,live);tray.apply(Action::Open(Page::PointerEdges),live);
+   let shown=details(Page::PointerEdges,live,tray.pin);
+   assert_eq!(shown[0].bytes(),format!("LEFT 0  RIGHT {}",width-1).as_bytes());
+   assert_eq!(shown[1].bytes(),format!("TOP {}  BOTTOM 41",height-42).as_bytes());
+   assert_eq!(shown[2].bytes(),b"REGION  BOTTOM BAR");
+   for (y,label) in [(0,b"REGION  TOP BAR".as_slice()),(47,b"REGION  TOP BAR"),(48,b"REGION  WORK AREA"),(height-43,b"REGION  WORK AREA"),(height-42,b"REGION  BOTTOM BAR"),(height-1,b"REGION  BOTTOM BAR")]{
+    live.pointer=(0,y);assert_eq!(details(Page::PointerEdges,live,tray.pin)[2].bytes(),label);
+   }
+   live.pointer=(width,0);assert_eq!(details(Page::PointerEdges,live,tray.pin)[0].bytes(),b"POINTER OUT OF FRAME");
+   tray.apply(Action::Back,live);assert!(tray.focused()==Some(Action::Open(Page::PointerEdges)));
+   assert_eq!(tray.readout(live).bytes(),b"FILES ACTIVE");
   }
  }
  #[cfg(not(feature="slint-about"))]

@@ -387,6 +387,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = width - 418, 73, 300
     elif field == "status-tray-detail":
         x, y, count = width - 418, 110, 300
+    elif field == "status-tray-badge":
+        x, y, count = width - 108, 73, 58
     elif field in ("palette-refine-left", "palette-refine-right"):
         return (42 if field.endswith("left") else 205), height - 429, 144
     elif field == "display-tools-grid":
@@ -468,7 +470,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "favorite-toggle", "display-tools-grid", "display-tools-undo", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
             "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
-            "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "organizer-review-live",
+            "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-badge", "organizer-review-live",
             "dock-pins-title", "dock-pins-redo", "recipe-slot-a", "recipe-slot-b",
             "organizer-review-saved", "organizer-review-apply"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
@@ -5733,6 +5735,17 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     park()
 
 
+def verify_status_pointer_edges(frame, pointer: tuple[int, int], held: bool) -> None:
+    width, height = frame[:2]
+    x, y = pointer
+    region = "TOP BAR" if y < 48 else "BOTTOM BAR" if y >= height - 42 else "WORK AREA"
+    verify_text_pixels(frame, "status-tray-title", "POINTER EDGES")
+    verify_text_pixels(frame, "status-tray-badge", "HELD" if held else "LIVE")
+    for row, label in enumerate((f"LEFT {x}  RIGHT {width-1-x}", f"TOP {y}  BOTTOM {height-1-y}",
+                                 f"REGION  {region}", "PIXELS FROM FRAME EDGES")):
+        verify_text_pixels(frame, "status-tray-detail", label, (0, row*23))
+
+
 def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
     center = (width // 2, height // 2)
@@ -5810,12 +5823,22 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     returned = shot("held-input-return")
     line(returned, panel + 16, 73, "INPUT STATUS")
     line(returned, panel + 16, 110, f"POINTER XY  {hold[0]} {hold[1]}")
+    click((panel + 78, 302))  # Pointer Edges while holding
+    move(center)
+    verify_status_pointer_edges(shot("held-pointer-edges"), hold, True)
+    click((panel + 78, 226))  # back to the original held Input
     click(hold)
     move(center)
     live = shot("resumed")
     line(live, panel + 326, 73, "LIVE", 58)
     line(live, panel + 16, 110, f"POINTER XY  {center[0]} {center[1]}")
 
+    click((panel + 247, 262))  # live Pointer Edges
+    move((width-8, height-8))
+    verify_status_pointer_edges(shot("live-pointer-edges-bottom"), (width-8,height-8), False)
+    move((width-8,47))
+    verify_status_pointer_edges(shot("live-pointer-edges-top"), (width-8,47), False)
+    click((panel + 78, 226))  # back to Input
     click((panel + 78, 226))  # back
     click((panel + 240, 262))  # pin menu
     acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")

@@ -11,7 +11,7 @@ import sys
 
 from test_normal_desktop_qemu import (
     verify_layout_review_header, verify_recipe_comparison_swatches,
-    verify_text_pixels, verify_capacity_decimal,
+    verify_text_pixels, verify_capacity_decimal, verify_status_pointer_edges,
 )
 from test_r029_desktop_qemu import parse_ppm, color_at
 
@@ -119,6 +119,8 @@ def verify(output: Path, width: int, height: int) -> None:
             raise AssertionError("host reading preset apply/cancel/undo mismatch")
     verify_text_pixels(frame("pin-preview"),"desktop-active-app","FILES ACTIVE")
     verify_text_pixels(frame("pin-applied"),"desktop-active-app","FLOATING LAYOUT")
+    verify_status_pointer_edges(frame("held-pointer-edges"),(width-434+244,226),True)
+    verify_status_pointer_edges(frame("live-pointer-edges"),(width-8,100),False)
     print(f"Native shell host render and shared glyph/pixel oracles: {width}x{height} PASS")
 
 
