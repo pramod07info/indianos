@@ -249,3 +249,45 @@ monitor/harness and runner overhead. These observations support continued
 D05 measurement, not full D05 closure. The PR evidence is not merged-main
 evidence. No production Slint promotion, damage protocol, hardware
 qualification or frozen alpha modification is implied.
+
+### 2026-12-28 post-merge validation at #1074
+
+The exact merged main revision `fa120102e58a20da6fedf2750765f3476d04994b`
+shares the accepted #1074 PR tree `e5e9b084060a19ecba2c5d71d4fab3ab72b04b54`.
+The separate [main Slint panel run 52236153578](https://github.com/pramod07info/indianos/actions/runs/52236153578)
+passed. Artifact 18025128789 (526,131 bytes, SHA-256
+`2ea580440634af9188924f897d361143a0808ddf32fd96c5baa32e001e293c3f`)
+was independently downloaded and audited against that exact revision.
+Its 44 distinct raw framebuffer captures cover two real 1280×800 QEMU
+boots. Both independently verify bounded heap recovery, rejected client
+frame preservation, unrelated Terminal draft preservation, and timer
+pairs of 302/302 authenticated ticks. Both used nearby parking (240, 218).
+
+| Host median, seconds | Merged main boot 1 / 2 |
+| --- | --- |
+| Keyboard dispatch to publication | 0.628 / 0.626 |
+| Keyboard dispatch to verified capture | 0.635 / 0.633 |
+| Pointer dispatch to publication | 1.116 / 1.114 |
+| Pointer dispatch to verified capture | 2.424 / 2.419 |
+
+The separate earlier #1072 main pointer capture medians were 8.946/8.946
+seconds with the far parking path. The newer exact-main measurements
+show reduced host capture windows while publication timings are similar
+in these particular runs. The harness's deterministic packet-count
+comparison and actual guest acknowledgments support the nearby path;
+these runner observations are not a controlled benchmark or an isolated
+guest latency measurement. D05 remains in progress.
+
+The earlier #1072 exact merged revision
+`165c6226f058e05fa3d786f0c72c11254e6d4241` has now passed all 17
+applicable push workflows including [combined run 52221245308](https://github.com/pramod07info/indianos/actions/runs/52221245308).
+Its native desktop evidence artifact 18024749357 (53,335,217 bytes,
+SHA-256 `e2e80d42a3cd3e66a726cc6edac6dc4fcc3937af45c8192eea23743e577cbb88`)
+was independently checked for archive integrity and exact G4 receipt
+revision. The distinct raw screenshots of Calculator-to-Converter,
+hexadecimal conversion, duration conversion and live/proposed placement
+map were decoded, inspected and converted to PNG with equal RGB bytes.
+This is native QEMU evidence, not production Slint or real-device
+qualification. #1074 main combined regression was still running at this
+check. Neither the frozen Home Canvas revision nor production Slint
+admission is changed by these observations.
