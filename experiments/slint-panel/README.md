@@ -52,11 +52,16 @@ with Enter and a pointer click, and returns to Terminal. The exact command
 line pixels must match and no Terminal input acknowledgment may have arrived
 during those Slint actions. The draft is then canceled without submission.
 
-The host compiler reads one repo-authored component with no fonts or external
-assets. Slint 1.19.1 offers different license terms for distribution, including
-an attribution condition for the royalty-free application license. A shipped
-OS shell needs an explicit license decision; this local experiment makes
-none. See [Slint license terms](https://slint.dev/terms-and-conditions).
+The opt-in components are repo-authored shapes, without Slint text or image
+items. The previous software-resource mode nevertheless generated an unused
+host-selected bitmap font. The pinned shape-only build now uses EmbedFiles
+and rejects generated text/image items, font registration, and embedded
+asset payloads. Native PID4 remains responsible for shell labels. See the
+[build inventory and resource evidence](BUILD_INVENTORY.md) for the measured
+ELF reduction, exact host raster comparison, and unresolved license decisions.
+A future text or image surface must establish deterministic asset provenance
+and an appropriate software/runtime integration before expanding this guard.
+The experiment remains opt-in and is not a distribution approval.
 
 
 ## Timed update Lab module

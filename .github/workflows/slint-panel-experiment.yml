@@ -6,6 +6,8 @@ on:
       - 'experiments/slint-panel/**'
       - 'tools/test_slint_panel_qemu.py'
       - 'tests/test_slint_heap_probe.py'
+      - 'tests/test_slint_build_inventory.py'
+      - 'tools/audit_slint_build_inventory.py'
       - 'userland/rust/src/main.rs'
       - 'userland/rust/src/ui/shell/desktop_window_switcher.rs'
       - '.github/workflows/slint-panel-experiment.yml'
@@ -16,6 +18,8 @@ on:
       - 'experiments/slint-panel/**'
       - 'tools/test_slint_panel_qemu.py'
       - 'tests/test_slint_heap_probe.py'
+      - 'tests/test_slint_build_inventory.py'
+      - 'tools/audit_slint_build_inventory.py'
       - 'userland/rust/src/main.rs'
       - 'userland/rust/src/ui/shell/desktop_window_switcher.rs'
       - '.github/workflows/slint-panel-experiment.yml'
@@ -69,6 +73,10 @@ jobs:
             -o build/slint-panel-fixture/heap-probe-tests
           build/slint-panel-fixture/heap-probe-tests | tee build/slint-panel-evidence/heap-probe-tests.txt
           python3 -m unittest discover -s tests -p test_slint_heap_probe.py 2>&1 | tee build/slint-panel-evidence/heap-receipt-tests.txt
+          rustc +1.96.0 --edition=2021 --test experiments/slint-panel/src/shape_fixture_guard.rs \
+            -o build/slint-panel-fixture/shape-fixture-tests
+          build/slint-panel-fixture/shape-fixture-tests | tee build/slint-panel-evidence/shape-fixture-tests.txt
+          python3 -m unittest discover -s tests -p test_slint_build_inventory.py 2>&1 | tee build/slint-panel-evidence/build-inventory-tests.txt
           cargo +1.96.0 tree --locked --offline --target x86_64-unknown-none \
             --manifest-path experiments/slint-panel/Cargo.toml -e features,no-build \
             > build/slint-panel-evidence/target-features.txt

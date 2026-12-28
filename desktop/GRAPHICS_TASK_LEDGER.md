@@ -123,7 +123,12 @@ Artifact SHA-256 values:
   prohibited hosted backends. Host component compilation and actual guest
   link both ran. No unresolved imports and the ELF limits were checked.
 - **B03, B06–B08:** No production Slint dependency/font/asset licensing and
-  distribution decision is recorded. The measured 4,720-byte peak in the
+  distribution decision was recorded at this pinned main snapshot. The later
+  local [build inventory](../experiments/slint-panel/BUILD_INVENTORY.md)
+  identifies actual compiled-package roles and removes an unnecessary
+  generated host bitmap font from the shape-only fixtures; distribution
+  decisions and actual exact-head guest verification remain open. The measured
+  4,720-byte peak in the
   stock 32 KiB PID4 arena is evidence of repeated successful use, not a
   controlled OOM/recovery test. The PID2 timed labs use the guest IRQ clock,
   but a complete panic/FPU/SIMD context qualification and audited authority
