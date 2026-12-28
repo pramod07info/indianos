@@ -4,7 +4,10 @@ use super::{LauncherAction as L, LauncherChoice, SceneRow, SettingsPage, WindowF
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Page { Home, Grid, Spotlight, WorkArea, Overlap }
 #[derive(Clone, Copy)]
-pub(super) enum Action { GridOff, Grid32, Grid64, SpotlightOff, SpotlightOn, WorkAreaOff, WorkAreaOn }
+pub(super) enum Action { GridOff, Grid32, Grid64, SpotlightOff, SpotlightOn, WorkAreaOff, WorkAreaOn,
+    #[cfg(not(feature="slint-about"))] ResetAll,
+    #[cfg(not(feature="slint-about"))] UndoReset,
+}
 
 pub(super) const DISPLAY_INDEX: usize = 6;
 pub(super) const DISPLAY_ENTRY: LauncherChoice = ((248,104,100,32),L::Settings(SettingsPage::DisplayTools(Page::Home)),b"TOOLS",b"");
@@ -20,7 +23,14 @@ const HOME:&[LauncherChoice]=&[
     link(32,159,316,Page::Spotlight,b"WINDOW SPOTLIGHT"),
     link(32,125,151,Page::WorkArea,b"WORK AREA"),
     link(195,125,153,Page::Overlap,b"OVERLAP"),
+    #[cfg(feature="slint-about")]
     ((32,96,316,28),L::Settings(SettingsPage::Display),b"BACK TO DISPLAY",b""),
+    #[cfg(not(feature="slint-about"))]
+    ((32,96,100,28),L::Settings(SettingsPage::Display),b"BACK",b""),
+    #[cfg(not(feature="slint-about"))]
+    ((140,96,100,28),L::DisplayTool(Action::ResetAll),b"RESET",b""),
+    #[cfg(not(feature="slint-about"))]
+    ((248,96,100,28),L::DisplayTool(Action::UndoReset),b"UNDO",b""),
 ];
 const GRID:&[LauncherChoice]=&[
     button(32,100,Action::GridOff,b"OFF"),button(140,100,Action::Grid32,b"32 PX"),
@@ -41,15 +51,52 @@ impl Page {
 }
 
 #[derive(Clone, Copy, Default)]
-pub(super) struct State { spacing:u16, spotlight:bool, work_area:bool }
+pub(super) struct State { spacing:u16, spotlight:bool, work_area:bool,
+    #[cfg(not(feature="slint-about"))] reset_undo:Option<(u16,bool,bool)>,
+}
 impl State {
-    pub(super) fn apply(&mut self,action:Action){ match action {
+    #[cfg(not(feature="slint-about"))]
+    fn values(self)->(u16,bool,bool){(self.spacing,self.spotlight,self.work_area)}
+    #[cfg(not(feature="slint-about"))]
+    pub(super) fn enabled(self,action:Action)->bool{match action{
+        Action::ResetAll=>self.values()!=(0,false,false),
+        Action::UndoReset=>self.reset_undo.is_some(),
+        _=>true,
+    }}
+    pub(super) fn apply(&mut self,action:Action){
+        #[cfg(not(feature="slint-about"))]
+        let before=self.values();
+        match action {
         Action::GridOff=>self.spacing=0,Action::Grid32=>self.spacing=32,Action::Grid64=>self.spacing=64,
         Action::SpotlightOff=>self.spotlight=false,Action::SpotlightOn=>self.spotlight=true,
         Action::WorkAreaOff=>self.work_area=false,Action::WorkAreaOn=>self.work_area=true,
-    } }
+        #[cfg(not(feature="slint-about"))]
+        Action::ResetAll=>{
+            if self.enabled(action){self.reset_undo=Some(before);(self.spacing,self.spotlight,self.work_area)=(0,false,false);}
+            return;
+        },
+        #[cfg(not(feature="slint-about"))]
+        Action::UndoReset=>{
+            if let Some(values)=self.reset_undo.take(){(self.spacing,self.spotlight,self.work_area)=values;}
+            return;
+        },
+    }
+    // A real later edit supersedes a reset; selecting the same value does not.
+    #[cfg(not(feature="slint-about"))]
+    if before!=self.values(){self.reset_undo=None;}
+    }
+
     pub(super) fn draw(self,r:&mut SceneRow<'_>,h:i32,page:Page,ink:u32,contrast:bool,front:u8,windows:[WindowFrame;2],_screen_width:u16){match page{
+        #[cfg(feature="slint-about")]
         Page::Home=>r.text(42,h-245,b"SESSION ONLY",ink),
+        #[cfg(not(feature="slint-about"))]
+        Page::Home=>{
+            let grid:&[u8]=match self.spacing{32=>b"GRID 32",64=>b"GRID 64",_=>b"GRID OFF"};
+            r.text(42,h-251,grid,ink);
+            r.text(162,h-251,if !self.spotlight{b"SPOT OFF"}else if contrast{b"SPOT PAUSED"}else{b"SPOT ON"},ink);
+            r.text(42,h-229,if !self.work_area{b"AREA OFF"}else if contrast{b"AREA PAUSED"}else{b"AREA ON"},ink);
+            r.text(198,h-229,if self.reset_undo.is_some(){b"UNDO READY"}else{b"SESSION ONLY"},ink);
+        },
         Page::Grid=>{
             let status:&[u8]=match self.spacing{32=>b"GRID EVERY 32 PIXELS",64=>b"GRID EVERY 64 PIXELS",_=>b"GRID OFF"};
             r.text(42,h-244,status,ink);
@@ -328,5 +375,84 @@ mod tests {
         assert_eq!(overlap(0,[a,b]),None);
         let max=WindowFrame{x:1,y:1,width:u16::MAX,height:u16::MAX,minimized:false};
         assert_eq!(overlap(2,[max,max]),Some((u16::MAX,u16::MAX,100)));
+    }
+}
+
+#[cfg(all(test,not(feature="slint-about")))]
+mod native_reset_tests {
+    use super::*;
+    use super::super::{Manager, HIGH_CONTRAST};
+    #[test]
+    fn reset_is_atomic_and_one_shot_with_noop_and_new_edit_semantics(){
+        let mut state=State::default();
+        assert!(!state.enabled(Action::ResetAll));assert!(!state.enabled(Action::UndoReset));
+        state.apply(Action::Grid64);state.apply(Action::SpotlightOn);state.apply(Action::WorkAreaOn);
+        assert_eq!(state.values(),(64,true,true));
+        state.apply(Action::ResetAll);assert_eq!(state.values(),(0,false,false));
+        state.apply(Action::ResetAll);state.apply(Action::GridOff);
+        assert!(state.enabled(Action::UndoReset));
+        state.apply(Action::UndoReset);assert_eq!(state.values(),(64,true,true));
+        state.apply(Action::UndoReset);assert_eq!(state.values(),(64,true,true));
+        state.apply(Action::ResetAll);state.apply(Action::Grid32);
+        assert!(!state.enabled(Action::UndoReset));state.apply(Action::UndoReset);
+        assert_eq!(state.values(),(32,false,false));
+    }
+    #[test]
+    fn native_home_reports_actual_settings_and_reset_restore_leave_windows_unchanged(){
+        for (w,h) in [(640u16,480u16),(1280,800)]{
+            let mut raw=[0u8;64];raw[..4].copy_from_slice(b"IWM1");raw[4]=1;raw[12]=2;
+            raw[8..10].copy_from_slice(&w.to_le_bytes());raw[10..12].copy_from_slice(&h.to_le_bytes());
+            for (at,x,y) in [(16,45u16,75u16),(32,240,150)]{
+                for (offset,value) in [(0,x),(2,y),(4,320u16),(6,240u16)]{
+                    raw[at+offset..at+offset+2].copy_from_slice(&value.to_le_bytes());
+                }raw[at+8]=1;
+            }
+            let mut m=Manager::new(&raw).unwrap();
+            let original=m.frame.windows;
+            m.open_settings();m.activate_launcher_choice(1);m.activate_launcher_choice(DISPLAY_INDEX);
+            assert!(m.settings==Some(SettingsPage::DisplayTools(Page::Home)));
+            assert!(!m.launcher_choice_enabled(L::DisplayTool(Action::ResetAll)));
+            assert!(!m.launcher_choice_enabled(L::DisplayTool(Action::UndoReset)));
+            let pointer=|m:&mut Manager,x:u16,y:u16,button:u8|{
+                m.control(&[b'M',x as u8,(x>>8) as u8,y as u8,(y>>8) as u8,button]).unwrap();
+            };
+            let click=|m:&mut Manager,x,y|{pointer(m,x,y,1);pointer(m,x,y,0);};
+            click(&mut m,100,h-183);click(&mut m,190,h-133);click(&mut m,100,h-94);
+            click(&mut m,100,h-145);click(&mut m,250,h-133);click(&mut m,100,h-94);
+            click(&mut m,100,h-111);click(&mut m,250,h-133);click(&mut m,100,h-94);
+            assert_eq!(m.display_tools.values(),(32,true,true));
+            pointer(&mut m,w-30,100,0);
+            let check=|m:&Manager,x:usize,offset:u16,label:&[u8],pixels:usize,ink:u32|{
+                let top=i32::from(h-offset);
+                for y in top..top+14{
+                    let mut actual=vec![0;usize::from(w)];
+                    m.render_row(y as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+                    let mut expected=vec![0;usize::from(w)];
+                    SceneRow{y,pixels:&mut expected}.text(x as i32,top,label,ink);
+                    assert!(actual[x..x+pixels].iter().zip(&expected[x..x+pixels]).all(|(&a,&b)|(a==ink)==(b==ink)));
+                }
+            };
+            for (access,ink,spot,area) in [(0,0x263550,b"SPOT ON".as_slice(),b"AREA ON".as_slice()),(HIGH_CONTRAST,0xffffff,b"SPOT PAUSED",b"AREA PAUSED")]{
+                m.access=access;
+                check(&m,42,251,b"GRID 32",108,ink);
+                check(&m,162,251,spot,156,ink);
+                check(&m,42,229,area,144,ink);
+            }
+            m.access=0;
+            click(&mut m,190,h-82);
+            assert_eq!(m.display_tools.values(),(0,false,false));
+            assert_eq!(m.launcher_focus,Some(6));
+            pointer(&mut m,w-30,100,0);
+            check(&m,198,229,b"UNDO READY",144,0x263550);
+            m.control(b"K\n").unwrap();
+            assert_eq!(m.display_tools.values(),(32,true,true));
+            assert!(!m.display_tools.enabled(Action::UndoReset));
+            assert_eq!(m.launcher_focus,Some(0));
+            assert_eq!(m.frame.windows,original);assert_eq!(m.front(),2);
+            // Closing/reopening retains active session settings, not a consumed undo.
+            m.control(b"Ka").unwrap();
+            m.open_settings();m.activate_launcher_choice(1);m.activate_launcher_choice(DISPLAY_INDEX);
+            assert_eq!(m.display_tools.values(),(32,true,true));assert!(!m.display_tools.enabled(Action::UndoReset));
+        }
     }
 }

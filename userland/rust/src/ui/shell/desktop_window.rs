@@ -1357,6 +1357,8 @@ impl Manager{
    Setting(code) if code>=ACCESS_TOOLS=>self.access_tools.enabled(code),
    LauncherAction::CommandPage(forward)=>self.command_palette().is_some_and(|p|p.can_page(forward)),
    #[cfg(not(feature="slint-about"))]
+   LauncherAction::DisplayTool(a)=>self.display_tools.enabled(a),
+   #[cfg(not(feature="slint-about"))]
    LauncherAction::RecentClear=>self.recent_commands[0].is_some(),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::RecentRestore=>self.recent_removal.is_some(),
@@ -1614,7 +1616,14 @@ impl Manager{
     }else{self.settings.and_then(|from|about::return_focus(from,page))};
     self.settings=Some(page);
    },
-   LauncherAction::DisplayTool(a)=>self.display_tools.apply(a),
+   LauncherAction::DisplayTool(a)=>{
+    self.display_tools.apply(a);
+    #[cfg(not(feature="slint-about"))]
+    if matches!(a,display_tools::Action::ResetAll|display_tools::Action::UndoReset){
+     self.launcher_focus=Some(choice);
+     if !self.display_tools.enabled(a){self.advance_launcher_focus(false);}
+    }
+   },
    #[cfg(not(feature="slint-about"))]
    LauncherAction::Calculator(key)=>{
     self.calculator.apply(key);

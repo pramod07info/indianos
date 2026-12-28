@@ -333,6 +333,10 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = width - 418, 110, 300
     elif field in ("palette-refine-left", "palette-refine-right"):
         return (42 if field.endswith("left") else 205), height - 429, 144
+    elif field == "display-tools-grid":
+        x, y, count = 42, height - 251, 108
+    elif field == "display-tools-undo":
+        x, y, count = 198, height - 229, 144
     elif field == "app-search-clear":
         x, y, count = 205, height - 205, 132
     elif field == "app-search-count":
@@ -403,7 +407,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
-            "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
+            "display-tools-grid", "display-tools-undo", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
             "organizer-title", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "organizer-review-live",
@@ -3653,6 +3657,22 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             verify_text_pixels(shot("display-guide-back"), "settings-title", "DISPLAY AND WINDOWS")
             click(center, (295, height - 88))
             verify_text_pixels(shot("display-tools"), "settings-title", "DISPLAY TOOLS")
+            click(center, (100, height - 183))
+            click(center, (190, height - 133))
+            click(center, (100, height - 94))
+            verify_text_pixels(shot("display-tools-grid-on"), "display-tools-grid", "GRID 32")
+            click(center, (190, height - 82))
+            reset = shot("display-tools-reset")
+            verify_text_pixels(reset, "display-tools-grid", "GRID OFF")
+            verify_text_pixels(reset, "display-tools-undo", "UNDO READY")
+            click(center, (290, height - 82))
+            restored = shot("display-tools-undo")
+            verify_text_pixels(restored, "display-tools-grid", "GRID 32")
+            verify_text_pixels(restored, "display-tools-undo", "SESSION ONLY")
+            # Restore the neutral setting for following journeys.
+            click(center, (100, height - 183))
+            click(center, (70, height - 133))
+            click(center, (100, height - 94))
             click(center, (270, height - 111))
             arrangement = shot("window-arrangement-map")
             verify_text_pixels(arrangement, "settings-title", "WINDOW OVERLAP")

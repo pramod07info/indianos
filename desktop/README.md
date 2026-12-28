@@ -238,3 +238,16 @@ status next to every title. Tab/arrow keys or pointer selection navigate the
 list. Enter or click a lesson to jump to that topic without running Try It or
 marking it read. Back Tour returns to the same lesson and detail state; reopening
 the list focuses the current lesson. The list and read marks stay session-only.
+
+## Display Tools overview and session reset (native desktop)
+
+Settings → Display → Tools now reports the real active grid spacing, spotlight
+and work-area guide together. High Contrast reports spotlight and work-area
+guide as paused, rather than disabled, because their requested settings are
+retained. **Reset** disables all three aids together; **Undo** restores the
+exact previous combination once. A later real individual change supersedes
+the recovery point, but choosing an unchanged value preserves it. Both
+actions are reachable by keyboard or pointer. Disabled choices are skipped;
+after reset focus moves to Undo. No other accessibility setting, theme,
+client window, input authority or disk content changes. The optional Slint
+pilot keeps its previous controls.
