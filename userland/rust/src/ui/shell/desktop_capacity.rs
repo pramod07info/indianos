@@ -19,6 +19,7 @@ pub(super) struct Capacity{value:u64,entered:bool,invalid:bool,unit:Unit,reverse
  other:(u64,bool,bool,Unit)}
 impl Capacity{
  pub(super) const fn new()->Self{Self{value:0,entered:false,invalid:false,unit:Unit::Gib,reverse:false,other:(0,false,false,Unit::Gib)}}
+ pub(super) fn seeded(value:u64)->Self{Self{value,entered:true,..Self::new()}}
  pub(super) fn unit(self)->Unit{self.unit}
  pub(super) fn enabled(self,key:Key)->bool{match key{
   Key::Digit(d)=>!self.invalid&&d<=9,Key::Unit(_)=>!self.invalid,
@@ -41,9 +42,10 @@ impl Capacity{
  }
  fn parts(self)->Option<(u64,u64)>{(!self.reverse&&!self.invalid).then_some((self.value/self.unit.bytes(),self.value%self.unit.bytes()))}
  fn total(self)->Option<u64>{if self.reverse&&!self.invalid{self.value.checked_mul(self.unit.bytes())}else{None}}
- pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
+ pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool){
   if self.reverse{row.text(162,h-281,self.unit.label(),ink);row.text(210,h-281,b"COUNT",ink);}
   else{row.text(162,h-281,b"BYTES",ink);}
+  if history_copy{row.text(282,h-281,b"COPY",ink);}
   let (value,n)=decimal(self.value);row.text(42,h-254,&value[..n],ink);
   if self.reverse&&!self.invalid{
    if let Some(bytes)=self.total(){

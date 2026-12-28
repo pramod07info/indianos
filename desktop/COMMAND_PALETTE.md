@@ -165,6 +165,14 @@ memory intact. The panel accepts keyboard focus/Enter and pointer controls; dire
 numeric keys remain inert while reviewing Memory.
 Back from Calculator, closing the launcher or authenticated input loss discards
 all temporary calculation, history and memory state.
+A non-negative completed History item can also be copied to **Data Size**.
+The existing Calculator record remains immutable even if its current
+expression is unfinished. The copy opens as an explicit byte count, with
+a COPY cue; edits and direction changes affect only the temporary
+converter. Back discards the copy, preserves the original History item and
+current expression, and restores Data Size button focus. Negative or
+missing records cannot be copied, and authenticated input loss discards
+the temporary utility state just as it does for the number converter.
 The arithmetic is shared with the existing Terminal calc command, but
 this native view never submits a Terminal command, opens a file, writes
 storage, changes window focus, or adds a privileged input route. The

@@ -259,7 +259,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, offset, count = {"title": (36, 281, 120), "bytes": (42, 254, 300),
                             "unit": (42, 236, 60), "whole": (102, 236, 240),
                             "remainder": (102, 218, 240), "mode": (162, 281, 108),
-                            "status": (42, 218, 300)}[suffix]
+                            "status": (42, 218, 300), "copy": (282, 281, 48)}[suffix]
         y = height - offset
     elif field.startswith("calculator-memory-"):
         suffix = field.removeprefix("calculator-memory-")
@@ -3924,6 +3924,17 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     acknowledged_key(session, "ret", selected)  # Convert remains selected and creates a fresh copy.
     verify_text_pixels(shot("calculator-history-copy-reopened"), "converter-input", "16")
     click(utility_park, (310, height - 62))
+    click(utility_park, (260, height - 58))
+    capacity_copy = shot("calculator-history-capacity-copy")
+    verify_text_pixels(capacity_copy, "capacity-title", "DATA SIZE")
+    verify_text_pixels(capacity_copy, "capacity-copy", "COPY")
+    verify_text_pixels(capacity_copy, "capacity-bytes", "16")
+    utility_keys(session, "7")
+    verify_text_pixels(shot("calculator-history-capacity-edited"), "capacity-bytes", "167")
+    click(utility_park, (310, height - 62))
+    capacity_return = shot("calculator-history-capacity-return")
+    verify_text_pixels(capacity_return, "calculator-history-result", "16")
+    verify_text_pixels(capacity_return, "calculator-history-status", "CLEAR CURRENT FIRST")
     click(utility_park, (100, height - 90))
     click(utility_park, (260, height - 90))
     confirm = shot("calculator-history-clear-confirm")

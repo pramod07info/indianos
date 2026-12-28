@@ -20,7 +20,7 @@ impl Key{
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum HistoryPage{List,Detail(u8),ConfirmClear,Memory}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Convert,Clear,CancelClear,ConfirmClear,MemoryOpen,MemoryStore,MemoryRecall,MemoryAdd,MemorySub,MemoryClear}
+pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Convert,ToCapacity,Clear,CancelClear,ConfirmClear,MemoryOpen,MemoryStore,MemoryRecall,MemoryAdd,MemorySub,MemoryClear}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 struct Record{a:i32,op:Operator,b:i32,result:i32}
 const HISTORY:usize=4;
@@ -146,7 +146,7 @@ impl Calculator{
    (HistoryPage::List,HistoryAction::Select(slot))=>self.has_record(slot),
    (HistoryPage::List,HistoryAction::Clear)|(HistoryPage::ConfirmClear,HistoryAction::ConfirmClear)=>self.has_history(),
    (HistoryPage::Detail(slot),HistoryAction::Use)=>self.can_use(slot),
-   (HistoryPage::Detail(slot),HistoryAction::Convert)=>self.converted_value(slot).is_some(),
+   (HistoryPage::Detail(slot),HistoryAction::Convert|HistoryAction::ToCapacity)=>self.converted_value(slot).is_some(),
    (HistoryPage::Memory,HistoryAction::MemoryStore|HistoryAction::MemoryAdd|HistoryAction::MemorySub)=>self.memory_input().is_some(),
    (HistoryPage::Memory,HistoryAction::MemoryRecall)=>self.can_recall(),
    (HistoryPage::Memory,HistoryAction::MemoryClear)=>self.memory.is_some(),
@@ -229,10 +229,12 @@ const HISTORY_LIST:[LauncherChoice;7]=[
  ((195,70,153,24),LauncherAction::CalculatorHistory(HistoryAction::MemoryOpen),b"MEMORY",b""),
 ];
 pub(super) const MEMORY_ENTRY:usize=6;
-pub(super) const CONVERT_ENTRY:usize=2;
-const HISTORY_DETAIL:[LauncherChoice;3]=[
+pub(super) const CAPACITY_ENTRY:usize=2;
+pub(super) const CONVERT_ENTRY:usize=3;
+const HISTORY_DETAIL:[LauncherChoice;4]=[
  history_choice(32,104,153,HistoryAction::Back,b"BACK"),
  history_choice(195,104,153,HistoryAction::Use,b"USE RESULT"),
+ ((195,70,153,24),LauncherAction::CalculatorHistory(HistoryAction::ToCapacity),b"DATA SIZE",b""),
  ((195,127,153,22),LauncherAction::CalculatorHistory(HistoryAction::Convert),b"CONVERT",b""),
 ];
 const HISTORY_CLEAR:[LauncherChoice;2]=[
@@ -523,7 +525,7 @@ mod routing_tests{
    assert_eq!(m.launcher_focus,Some(0));
    m.control(&[b'K',0x10]).unwrap();assert_eq!(m.launcher_focus,Some(CONVERT_ENTRY));
    m.control(b"K\n").unwrap();
-   assert!(m.settings==Some(SettingsPage::Converter));assert_eq!(m.converter_from_history,Some(0));
+   assert!(m.settings==Some(SettingsPage::Converter));assert_eq!(m.utility_from_history,Some(0));
    assert_eq!(m.converter,Converter::seeded(16));assert_eq!(m.calculator,pending);
    click(&mut m,70,h-186);assert_eq!(m.converter,Converter::seeded(167));
    assert_eq!(m.calculator,pending);
@@ -532,7 +534,7 @@ mod routing_tests{
    click(&mut m,310,h-62);
    assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::Detail(0))));
    assert_eq!(m.launcher_focus,Some(CONVERT_ENTRY));assert_eq!(m.converter,Converter::new());
-   assert_eq!(m.calculator,pending);assert!(m.converter_from_history.is_none());
+   assert_eq!(m.calculator,pending);assert!(m.utility_from_history.is_none());
    // Reopen via the restored focus; each copy starts again from the record.
    m.control(b"K\n").unwrap();assert_eq!(m.converter,Converter::seeded(16));
    click(&mut m,310,h-62);click(&mut m,100,h-90);click(&mut m,100,h-90);
@@ -552,15 +554,56 @@ mod routing_tests{
   assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::Detail(0))));
   let original=m.calculator;
   assert!(!m.launcher_choice_enabled(LauncherAction::CalculatorHistory(HistoryAction::Convert)));
-  click(&mut m,260,484);assert_eq!(m.calculator,original);assert!(m.converter_from_history.is_none());
+  click(&mut m,260,484);assert_eq!(m.calculator,original);assert!(m.utility_from_history.is_none());
   click(&mut m,100,510);click(&mut m,100,510); // Back through list to calculator.
   m.calculator.apply(Key::Clear);
   for key in [Key::Digit(2),Key::Op(Operator::Sub),Key::Digit(2),Key::Equal]{m.calculator.apply(key);}
   assert_eq!(m.calculator.converted_value(0),Some(0));assert_eq!(m.calculator.converted_value(1),None);
   click(&mut m,310,326);click(&mut m,100,363);click(&mut m,260,484);
   assert_eq!(m.converter,Converter::seeded(0));
-  m.quarantine_pointer();assert!(m.converter_from_history.is_none());assert_eq!(m.converter,Converter::new());
+  m.quarantine_pointer();assert!(m.utility_from_history.is_none());assert_eq!(m.converter,Converter::new());
   assert_eq!(m.calculator,Calculator::new());assert!(m.settings==Some(SettingsPage::Calculator));
+ }
+ #[test]fn capacity_copy_preserves_busy_calculator_and_both_directions(){
+  use super::super::desktop_capacity::Capacity;
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);let windows=m.frame.windows;
+   m.control(b"Ka").unwrap();click(&mut m,305,h-57);click(&mut m,90,h-200);
+   for key in b"128/8="{m.control(&[b'U',*key]).unwrap();}
+   assert_eq!(m.calculator.entry,16);m.control(b"U7").unwrap();
+   click(&mut m,310,h-274);click(&mut m,100,h-237);
+   let prior=m.calculator;assert!(!prior.can_use(0));
+   // Focus can explicitly select Data Size without opening a copied value
+   // via an unfocused Enter or overwriting the current unfinished input.
+   m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(CAPACITY_ENTRY));
+   m.control(b"K\n").unwrap();assert!(m.settings==Some(SettingsPage::Capacity));
+   assert_eq!(m.capacity,Capacity::seeded(16));assert_eq!(m.utility_from_history,Some(0));
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;for y in i32::from(h)-281..i32::from(h)-267{
+     let mut actual=vec![0;usize::from(w)];m.render_row(y as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     let mut expected=vec![0;usize::from(w)];SceneRow{y,pixels:&mut expected}.text(282,i32::from(h)-281,b"COPY",ink);
+     assert!(actual[282..330].iter().zip(expected[282..330].iter()).all(|(&a,&e)|(a==ink)==(e==ink)));
+    }
+   }
+   m.access=0;assert_eq!(m.calculator,prior);m.control(b"U7").unwrap();assert_eq!(m.capacity,Capacity::seeded(167));
+   m.control(b"Us").unwrap();m.control(b"U2").unwrap();assert_eq!(m.calculator,prior);
+   click(&mut m,310,h-62);assert_eq!(m.capacity,Capacity::new());
+   assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::Detail(0))));
+   assert_eq!(m.launcher_focus,Some(CAPACITY_ENTRY));assert_eq!(m.calculator,prior);
+   m.control(b"K\n").unwrap();assert_eq!(m.capacity,Capacity::seeded(16));
+   assert_eq!(m.frame.windows,windows);assert!(!m.open_notes);
+   m.quarantine_pointer();assert_eq!(m.capacity,Capacity::new());assert_eq!(m.calculator,Calculator::new());
+   assert!(m.settings==Some(SettingsPage::Calculator));assert!(m.utility_from_history.is_none());
+   // Recovery requires a fresh physical release before another click.
+   pointer(&mut m,w-8,h/2,false);
+   // Negative history records cannot be converted or copied into u64.
+   for key in [Key::Digit(1),Key::Op(Operator::Sub),Key::Digit(2),Key::Equal]{m.calculator.apply(key);}
+   click(&mut m,310,h-274);click(&mut m,100,h-237);
+   assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::Detail(0))));
+   assert!(!m.launcher_choice_enabled(LauncherAction::CalculatorHistory(HistoryAction::ToCapacity)));
+   click(&mut m,260,h-58);assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::Detail(0))));
+   assert_eq!(m.capacity,Capacity::new());
+  }
  }
  #[test]fn history_exact_record_and_detail_glyphs_fit_native_viewports(){
   for (w,h,mask,contrast) in [(640,480,[0xff0000,0xff00,0xff],false),(1280,800,[0xff,0xff00,0xff0000],true)]{

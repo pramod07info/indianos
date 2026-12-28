@@ -1418,7 +1418,7 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertEqual(new.actions, old.actions)
             self.assertEqual(new.shots, old.shots)
             self.assertEqual(new_checks, old_checks)
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 139)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 145)
             self.assertEqual(sum(check[0] == 'utility-icon' for check in new_checks), 6)
             self.assertGreater(len(new.shots), 40)
             if size == (1280, 800):
