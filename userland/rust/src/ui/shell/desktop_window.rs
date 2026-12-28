@@ -1388,7 +1388,7 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::CalculatorHistory(page))=>desktop_calculator::history_choices(page),
    #[cfg(not(feature="slint-about"))]
-   Some(SettingsPage::Converter)=>&desktop_converter::CHOICES,
+   Some(SettingsPage::Converter)=>self.converter.choices(),
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::Capacity)=>self.capacity.choices(),
    #[cfg(not(feature="slint-about"))]
@@ -1758,7 +1758,13 @@ impl Manager{
     self.launcher_focus=Some(choice);
    },
    #[cfg(not(feature="slint-about"))]
-   LauncherAction::Converter(key)=>{self.converter.apply(key);self.launcher_focus=Some(choice);},
+   LauncherAction::Converter(key)=>{
+    self.converter.apply(key);self.launcher_focus=Some(match key{
+     desktop_converter::Key::BitReview=>0,
+     desktop_converter::Key::BackReview=>desktop_converter::REVIEW_ENTRY,
+     _=>choice,
+    });
+   },
    #[cfg(not(feature="slint-about"))]
    LauncherAction::Capacity(key)=>{
     self.capacity.apply(key);

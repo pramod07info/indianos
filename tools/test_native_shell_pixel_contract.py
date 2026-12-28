@@ -11,7 +11,7 @@ import sys
 
 from test_normal_desktop_qemu import (
     verify_layout_review_header, verify_recipe_comparison_swatches,
-    verify_text_pixels, verify_capacity_decimal, verify_status_pointer_edges,
+    verify_text_pixels, verify_capacity_decimal, verify_status_pointer_edges, verify_converter_bit_review,
 )
 from test_r029_desktop_qemu import parse_ppm, color_at
 
@@ -66,6 +66,12 @@ def verify(output: Path, width: int, height: int) -> None:
             expected=bytes(value if i==channel else 0 for i in range(3))
             if color_at(colors,42+value,height-157+5*channel)!=expected:
                 raise AssertionError("host primary ramp pixel mismatch")
+    for name in ("converter-bit-review","converter-bit-review-inert"):
+        verify_converter_bit_review(frame(name),2147483649)
+    returned=frame("converter-bit-review-return")
+    verify_text_pixels(returned,"converter-binary-hi","1000000000000000")
+    verify_text_pixels(returned,"converter-binary-lo","0000000000000001")
+    verify_text_pixels(returned,"converter-binary-dec","2147483649")
     capacity=frame("capacity-all")
     verify_text_pixels(capacity,"capacity-all-title","ALL UNITS")
     verify_text_pixels(capacity,"capacity-bytes","1099511627899")

@@ -1518,7 +1518,13 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertEqual(new_checks, old_checks)
             # The forward overview adds 26 checks: visible toggle, 15 SI
             # title/input/unit/value checks, and 10 restored binary checks.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 222)
+            # Bit review adds 6 exact values twice (initial and inert
+            # keyboard input) and 3 restored binary fields.
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 237)
+            self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-signed"], ["-2147483647"] * 2)
+            self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-ones"], ["2"] * 2)
+            self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-zeros"], ["30"] * 2)
+            self.assertIn(("converter-binary-hi", "1000000000000000", (0, 0), {}), new_checks)
             self.assertEqual([check[1] for check in new_checks if check[0] == "capacity-all-label-0"], ["KB"])
             self.assertIn(("capacity-all-title", "SI UNITS", (0, 0), {}), new_checks)
             self.assertEqual(sum(check[0] == 'utility-icon' for check in new_checks), 6)

@@ -154,6 +154,15 @@ def verify_capacity_decimal(image, byte_count: int) -> None:
         verify_text_pixels(image, f"capacity-all-rem-{row}", str(remainder))
 
 
+def verify_converter_bit_review(image, value: int) -> None:
+    verify_text_pixels(image, "converter-review-title", "32 BIT READ ONLY")
+    signed = value if value < 2**31 else value - 2**32
+    for field, expected in (("unsigned", str(value)), ("signed", str(signed)),
+                            ("hex", format(value, "X")), ("ones", str(value.bit_count())),
+                            ("zeros", str(32 - value.bit_count()))):
+        verify_text_pixels(image, "converter-review-" + field, expected)
+
+
 def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, int, int]:
     width, height, pixels = image
     if width < 640 or height < 480 or len(pixels) != width * height * 3:
@@ -289,7 +298,10 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                             "input": (174, 254, 132), "output-name": (42, 236, 72),
                             "output": (114, 236, 228), "status": (42, 218, 300),
                             "binary-hi": (90, 254, 192), "binary-lo": (90, 236, 192),
-                            "binary-dec": (90, 218, 120)}[suffix]
+                            "binary-dec": (90, 218, 120),
+                            "review-title": (42, 254, 300), "review-unsigned": (150, 226, 144),
+                            "review-signed": (150, 198, 144), "review-hex": (150, 170, 144),
+                            "review-ones": (150, 142, 144), "review-zeros": (150, 114, 144)}[suffix]
         y = height - offset
     elif field.startswith("capacity-"):
         suffix = field.removeprefix("capacity-")
@@ -4393,6 +4405,18 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(shot("converter-binary-decimal"), "converter-input", "11")
     utility_keys(session, "i")
     verify_text_pixels(shot("converter-binary-restored"), "converter-binary-lo", "0000000000001011")
+    # Inspect the original unsigned value as a signed 32-bit word, without
+    # dispatching any app command or changing the converter's input/mode.
+    utility_keys(session, "n", "x", *"2147483649", "i")
+    click(utility_park, (310, height - 186))
+    verify_converter_bit_review(shot("converter-bit-review"), 2147483649)
+    utility_keys(session, "1", "x", "n")
+    verify_converter_bit_review(shot("converter-bit-review-inert"), 2147483649)
+    click(utility_park, (310, height - 62))
+    review_return = shot("converter-bit-review-return")
+    verify_text_pixels(review_return, "converter-binary-hi", "1000000000000000")
+    verify_text_pixels(review_return, "converter-binary-lo", "0000000000000001")
+    verify_text_pixels(review_return, "converter-binary-dec", "2147483649")
     click(utility_park, (310, height - 62))
     verify_text_pixels(shot("converter-back"), "settings-title", "SETTINGS")
     click(utility_park, (60, height - 24))

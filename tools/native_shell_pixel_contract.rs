@@ -94,6 +94,14 @@ fn main(){
         capture(&mut m,out,"screen-colors");
 
         let mut m=manager(w,h);
+        key(&mut m,b'a');key(&mut m,0x10);key(&mut m,b'\n');click(&mut m,250,h-152);
+        for &byte in b"2147483649i"{m.control(&[b'U',byte]).expect("converter input");}
+        key(&mut m,b'\t');key(&mut m,b'\n');capture(&mut m,out,"converter-bit-review");
+        for &byte in b"1xn"{m.control(&[b'U',byte]).expect("inert converter input");}
+        capture(&mut m,out,"converter-bit-review-inert");
+        key(&mut m,b'\n');capture(&mut m,out,"converter-bit-review-return");
+
+        let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,0x10);key(&mut m,b'\n');click(&mut m,250,h-102);
         for &byte in b"1099511627899t" {m.control(&[b'U',byte]).expect("capacity input");}
         click(&mut m,155,h-62);capture(&mut m,out,"capacity-all");

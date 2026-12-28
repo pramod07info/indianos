@@ -9,7 +9,7 @@ impl Mode{
  const fn base(self)->u32{match self{Self::Hex=>16,Self::Binary=>2,_=>10}}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear}
+pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear,BitReview,BackReview}
 impl Key{
  pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
   b'0'..=b'9'=>Self::Digit(byte-b'0'),
@@ -22,17 +22,23 @@ impl Key{
 }
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) struct Converter{mode:Mode,value:u32,entered:bool,invalid:bool}
+pub(super) struct Converter{mode:Mode,value:u32,entered:bool,invalid:bool,review:bool}
 impl Converter{
- pub(super) const fn new()->Self{Self{mode:Mode::Decimal,value:0,entered:false,invalid:false}}
- pub(super) const fn seeded(value:u32)->Self{Self{mode:Mode::Decimal,value,entered:true,invalid:false}}
+ pub(super) const fn new()->Self{Self{mode:Mode::Decimal,value:0,entered:false,invalid:false,review:false}}
+ pub(super) const fn seeded(value:u32)->Self{Self{mode:Mode::Decimal,value,entered:true,invalid:false,review:false}}
  pub(super) fn mode(self)->Mode{self.mode}
+ pub(super) fn choices(self)->&'static [LauncherChoice]{
+  if self.review{&REVIEW_CHOICES}else if self.mode==Mode::Binary{&BINARY_CHOICES}else{&CHOICES}
+ }
  pub(super) fn enabled(self,key:Key)->bool{
+  if self.review{return key==Key::BackReview;}
   match key{
    Key::Digit(d)=>!self.invalid&&u32::from(d)<self.mode.base(),
    Key::Mode(_)=>!self.invalid,
    Key::Delete=>self.entered||self.invalid,
    Key::Clear=>self.entered||self.invalid,
+   Key::BitReview=>self.mode==Mode::Binary&&!self.invalid,
+   Key::BackReview=>false,
   }
  }
  pub(super) fn apply(&mut self,key:Key){
@@ -43,9 +49,30 @@ impl Converter{
    Key::Mode(mode)=>self.mode=mode, // Preserve the same exact numeric value.
    Key::Delete=>if self.invalid{self.invalid=false;}else{self.value/=self.mode.base();},
    Key::Clear=>{self.value=0;self.entered=false;self.invalid=false;},
+   Key::BitReview=>self.review=true,
+   Key::BackReview=>self.review=false,
   }
  }
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool){
+  if self.review{
+   row.text(42,h-254,b"32 BIT READ ONLY",ink);
+   row.text(42,h-226,b"UNSIGNED",ink);
+   row.text(42,h-198,b"SIGNED",ink);
+   row.text(42,h-170,b"HEX",ink);
+   row.text(42,h-142,b"ONES",ink);
+   row.text(42,h-114,b"ZEROS",ink);
+   let mut digits=[0;11];
+   let n=numeric::put_decimal(&mut digits,self.value);row.text(150,h-226,&digits[..n],ink);
+   let signed=self.value as i32;
+   let start=usize::from(signed<0);
+   if start!=0{digits[0]=b'-';}
+   let n=start+numeric::put_decimal(&mut digits[start..],signed.unsigned_abs());
+   row.text(150,h-198,&digits[..n],ink);
+   let (hex,n)=numeric::hexadecimal(self.value);row.text(150,h-170,&hex[..n],ink);
+   let n=numeric::put_decimal(&mut digits,self.value.count_ones());row.text(150,h-142,&digits[..n],ink);
+   let n=numeric::put_decimal(&mut digits,self.value.count_zeros());row.text(150,h-114,&digits[..n],ink);
+   return;
+  }
   if self.mode==Mode::Binary{
    let bits=numeric::binary(self.value);
    row.text(42,h-254,b"HI",ink);row.text(90,h-254,&bits[..16],ink);
@@ -92,6 +119,16 @@ pub(super) const CHOICES:[LauncherChoice;23]=[
  ((200,289,70,30),LauncherAction::Converter(Key::Delete),b"DEL",b""),
  ((278,289,70,30),LauncherAction::Converter(Key::Clear),b"CLR",b""),
  ((144,289,56,30),LauncherAction::Converter(Key::Mode(Mode::Binary)),b"BIN",b"BIN"),
+];
+
+pub(super) const REVIEW_ENTRY:usize=3;
+const BINARY_CHOICES:[LauncherChoice;23]={
+ let mut choices=CHOICES;
+ choices[REVIEW_ENTRY]=key(272,200,28,Key::BitReview,b"BITS");
+ choices
+};
+const REVIEW_CHOICES:[LauncherChoice;1]=[
+ ((272,76,76,28),LauncherAction::Converter(Key::BackReview),b"BACK",b""),
 ];
 
 #[cfg(test)]
@@ -215,6 +252,36 @@ mod routing_tests{
    m.control(b"Un").unwrap();assert_eq!(m.converter.mode,Mode::Decimal);
    m.control(b"Ui").unwrap();assert_eq!(m.converter.mode,Mode::Binary);m.control(b"U\0").unwrap();
    assert_eq!(m.converter,Converter::new());assert_eq!(m.frame.windows,windows);assert!(!m.open_notes);
+  }
+ }
+ #[test]fn binary_review_is_read_only_and_returns_exact_input_and_focus(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);route_for(&mut m,b"binary");
+   for &byte in b"2147483649i"{m.control(&[b'U',byte]).unwrap();}
+   let original=m.converter;
+   m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(REVIEW_ENTRY));
+   m.control(b"K\n").unwrap();assert!(m.converter.review);assert_eq!(m.launcher_focus,Some(0));
+   for &byte in b"10nhxtF"{m.control(&[b'U',byte]).unwrap();}
+   assert_eq!(m.converter.value,original.value);assert_eq!(m.converter.mode,Mode::Binary);
+   pointer(&mut m,w-8,h/2,false);
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (offset,label) in [(226,b"2147483649".as_slice()),(198,b"-2147483647"),(170,b"80000001"),(142,b"2"),(114,b"30")]{
+     for dy in 0..14{
+      let mut pixels=vec![0;usize::from(w)];m.render_row(h-offset+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..144{let i=dx/12;let bit=dx%12;let expected=i<label.len()&&bit<10&&font::glyph(label[i])[dy/2]&(1<<(4-bit/2))!=0;
+       assert_eq!(pixels[150+dx]==ink,expected,"bit review {label:?} {w} {dy} {dx}");}
+     }
+    }
+   }
+   m.control(b"K\n").unwrap();assert_eq!(m.converter,original);assert_eq!(m.launcher_focus,Some(REVIEW_ENTRY));
+   click(&mut m,310,h-186);assert!(m.converter.review);
+   click(&mut m,310,h-62);assert_eq!(m.converter,original);
+   m.control(b"Ux").unwrap();for _ in 0..33{m.control(b"U1").unwrap();}
+   assert!(m.converter.invalid);click(&mut m,310,h-186);assert!(!m.converter.review);
+   m.control(b"U\x08").unwrap();assert_eq!(m.converter.value,u32::MAX);
+   click(&mut m,310,h-186);assert!(m.converter.review);
+   m.control(b"U\0").unwrap();assert_eq!(m.converter,Converter::new());
   }
  }
  #[test]fn converter_exact_pixels_at_both_sizes_and_masks(){
