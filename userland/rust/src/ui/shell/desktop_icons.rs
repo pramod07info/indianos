@@ -279,9 +279,9 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
             S::Group => Icon::Filter,
             S::Inspect | S::Slot(_) | S::PreviewRecipe | S::EditRecipe => Icon::Palette,
             #[cfg(not(feature="slint-about"))]
-            S::RecipeRecovery | S::Contrast => Icon::Compare,
+            S::RecipeRecovery | S::Contrast | S::CompareRecipes => Icon::Compare,
             #[cfg(not(feature="slint-about"))]
-            S::ContrastBack | S::ContrastDetailBack => Icon::Back,
+            S::ContrastBack | S::ContrastDetailBack | S::CompareRecipesBack => Icon::Back,
             #[cfg(not(feature="slint-about"))]
             S::ContrastRole(_) => return None,
             #[cfg(not(feature="slint-about"))]

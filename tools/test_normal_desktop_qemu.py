@@ -325,6 +325,15 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         y, count = height - 246, 132
     elif field in ("recipe-slot-a", "recipe-slot-b"):
         x, y, count = (42 if field.endswith("-a") else 205), height - 231, 72
+    elif field.startswith("recipe-compare-"):
+        side,part=field.removeprefix("recipe-compare-").split("-")
+        if side not in ("a","b"):
+            raise AssertionError("invalid recipe comparison side")
+        left=42 if side=="a" else 205
+        dx,offset,count={"theme":(68,229,72),"accent":(48,209,60),
+                         "wall":(0,189,144),"chrome":(0,169,144),
+                         "dock":(0,149,144),"status":(0,108,132)}[part]
+        x,y=left+dx,height-offset
     elif field.startswith("contrast-detail-"):
         side, part = field.removeprefix("contrast-detail-").split("-")
         if side not in ("base", "next"):
@@ -429,7 +438,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "contrast-review-", "contrast-detail-")) or field in (
+    if field.startswith(("overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "contrast-review-", "contrast-detail-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
@@ -2334,6 +2343,22 @@ def exercise_theme_workshop(session: QemuSession, folder: Path, size: tuple[int,
         raise AssertionError("Recipe preview wrote the applied theme")
     verify_text_pixels(stopped, "recipe-slot-a", "LIGHT")
     verify_text_pixels(stopped, "recipe-slot-b", "DARK")
+    click(245, 210)  # Recovery.
+    click(86, 102)    # Compare stored A and B without applying.
+    compared = shot("recipe-slot-comparison")
+    verify_text_pixels(compared, "appearance-title", "SLOT COMPARE")
+    for side, theme, state in (("a","LIGHT","APPLIED"),("b","DARK","DIFFERS")):
+        for part,value in (("theme",theme),("accent","AMBER"),("wall","WALL GRAD"),
+                           ("chrome","CHROME STD"),("dock","DOCK STD"),("status",state)):
+            verify_text_pixels(compared, f"recipe-compare-{side}-{part}", value)
+    for x,expected in ((47,(247,249,255)),(210,(20,30,52))):
+        if color_at(compared,x,height-122)!=bytes(expected):
+            raise AssertionError("Recipe comparison did not render actual stored top swatch")
+    if color_at(compared,width-6,4)!=bytes((247,249,255)):
+        raise AssertionError("Comparing stored recipes applied a theme")
+    click(86, 76)    # Back to Recovery.
+    verify_text_pixels(shot("recipe-compare-back"), "appearance-title", "RECIPE UNDO")
+    click(86, 130)   # Back to Recipes.
     click(86, 76)    # Clear B.
     click(245, 210)  # Recipe recovery.
     frame = shot("recipe-recovery")
