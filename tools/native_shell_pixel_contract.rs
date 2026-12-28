@@ -1,0 +1,119 @@
+//! Host-only integration fixture: production Manager and its row renderer.
+//! Blank app client surfaces are deliberate: these checks concern shell
+//! controls, not the guest, storage, kernel, or actual physical input.
+#[path = "../userland/rust/src/ui/shell/desktop_window.rs"]
+mod policy;
+use policy::Manager;
+use std::{fs::File, io::{BufWriter, Write}, path::Path};
+
+fn manager(w:u16,h:u16)->Manager {
+    let mut b=[0;64];b[..4].copy_from_slice(b"IWM1");
+    b[4..8].copy_from_slice(&1u32.to_le_bytes());
+    b[8..10].copy_from_slice(&w.to_le_bytes());
+    b[10..12].copy_from_slice(&h.to_le_bytes());b[12]=1;
+    let (ww,wh,tx,ty)=if w==640{(338,294,266,121)}else{(627,400,617,335)};
+    for (at,x,y) in [(16,45u16,75u16),(32,tx,ty)]{
+        for (off,v) in [(0,x),(2,y),(4,ww),(6,wh)] {b[at+off..at+off+2].copy_from_slice(&v.to_le_bytes());}
+        b[at+8]=1;
+    }
+    b[48..50].copy_from_slice(&(w/2).to_le_bytes());
+    b[50..52].copy_from_slice(&(h/2).to_le_bytes());
+    Manager::new(&b).expect("valid host fixture")
+}
+fn key(m:&mut Manager,byte:u8){m.control(&[b'K',byte]).expect("admitted host desktop key");}
+fn query(m:&mut Manager,text:&[u8]){
+    for &byte in text{m.control(&[b'Q',byte]).expect("admitted host desktop query");}
+}
+fn pointer(m:&mut Manager,x:u16,y:u16,buttons:u8){
+    let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();
+    m.control(&[b'M',a,b,c,d,buttons]).expect("admitted host desktop pointer");
+}
+fn click(m:&mut Manager,x:u16,y:u16){pointer(m,x,y,1);pointer(m,x,y,0);}
+fn capture(m:&mut Manager,out:&Path,name:&str){
+    let (w,h)=m.dimensions();
+    // Park clear of left desktop panels, title text and both window maps.
+    pointer(m,w-8,100,0);
+    let mut f=BufWriter::new(File::create(out.join(format!("{w}x{h}-{name}.ppm"))).unwrap());
+    write!(f,"P6\n{w} {h}\n255\n").unwrap();
+    let mut row=vec![0;w as usize];
+    let mut bytes=vec![0;w as usize*3];
+    for y in 0..h{
+        m.render_row(y,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).expect("rendered host shell scanline");
+        for (&p,rgb) in row.iter().zip(bytes.chunks_exact_mut(3)){
+            rgb.copy_from_slice(&[(p>>16) as u8,(p>>8) as u8,p as u8]);
+        }
+        f.write_all(&bytes).unwrap();
+    }
+    f.flush().unwrap();
+}
+fn main(){
+    let out=std::env::args_os().nth(1).expect("output directory");
+    let out=Path::new(&out);
+    for (w,h) in [(640u16,480u16),(1280,800)]{
+        let mut m=manager(w,h);
+        key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"saved positions");
+        click(&mut m,100,h-210);
+        capture(&mut m,out,"layout-review");
+        click(&mut m,475,h-295);
+        capture(&mut m,out,"empty-saved-map");
+        click(&mut m,470,h-72);
+        capture(&mut m,out,"layout-review-return");
+
+        let mut m=manager(w,h);
+        key(&mut m,b'a');click(&mut m,84,h-90);click(&mut m,84,h-57);
+        click(&mut m,245,h-102);click(&mut m,86,h-76);
+        click(&mut m,86,h-157);click(&mut m,245,h-184);click(&mut m,245,h-157);
+        click(&mut m,245,h-210);click(&mut m,90,h-102);
+        capture(&mut m,out,"recipe-comparison");
+        click(&mut m,245,h-76);
+        capture(&mut m,out,"recipe-tokens");
+        click(&mut m,86,h-76);
+        capture(&mut m,out,"recipe-comparison-return");
+
+        let mut m=manager(w,h);
+        for term in [b"grid spotlight".as_slice(),b"live map"]{
+            key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,term);
+            key(&mut m,b'\n');key(&mut m,b'a');
+        }
+        key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"help");
+        click(&mut m,190,h-80);
+        capture(&mut m,out,"recent-routes");
+        click(&mut m,100,h-178);capture(&mut m,out,"favorite-preview");
+        click(&mut m,270,h-273);capture(&mut m,out,"favorite-added");
+        click(&mut m,100,h-80);click(&mut m,100,h-209);click(&mut m,270,h-273);
+        click(&mut m,100,h-80);click(&mut m,270,h-273);
+        capture(&mut m,out,"favorite-list");
+        click(&mut m,100,h-178);click(&mut m,100,h-273);click(&mut m,100,h-80);
+        capture(&mut m,out,"favorite-priority");
+
+        let mut m=manager(w,h);
+        key(&mut m,b'a');key(&mut m,b'g');key(&mut m,b'\t');key(&mut m,b'\t');key(&mut m,b'\n');
+        click(&mut m,280,h-130);
+        capture(&mut m,out,"screen-tones");
+        click(&mut m,190,h-86);
+        capture(&mut m,out,"screen-colors");
+
+        let mut m=manager(w,h);
+        key(&mut m,b'a');key(&mut m,0x10);key(&mut m,b'\n');click(&mut m,250,h-102);
+        for &byte in b"1099511627899t" {m.control(&[b'U',byte]).expect("capacity input");}
+        click(&mut m,155,h-62);capture(&mut m,out,"capacity-all");
+        click(&mut m,310,h-62);
+        for &byte in b"s2" {m.control(&[b'U',byte]).expect("capacity input");}
+        click(&mut m,155,h-62);capture(&mut m,out,"capacity-transfer-blocked");
+        click(&mut m,100,h-62);capture(&mut m,out,"capacity-transfer-inert");
+        click(&mut m,310,h-62);
+        for &byte in b"sxs" {m.control(&[b'U',byte]).expect("capacity input");}
+        click(&mut m,155,h-62);capture(&mut m,out,"capacity-transfer-ready");
+        click(&mut m,100,h-62);capture(&mut m,out,"capacity-transferred");
+
+        let mut m=manager(w,h);
+        key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"live map");key(&mut m,b'\n');
+        click(&mut m,270,h-94);capture(&mut m,out,"overlap-details");
+
+        let mut m=manager(w,h);
+        click(&mut m,w-90,22);click(&mut m,w-434+240,262);key(&mut m,b'\t');
+        capture(&mut m,out,"pin-preview");
+        key(&mut m,b'\n');
+        capture(&mut m,out,"pin-applied");
+    }
+}

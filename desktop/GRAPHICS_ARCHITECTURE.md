@@ -140,3 +140,20 @@ and in High Contrast. Existing physical QEMU captures now assert all ramp
 pixels as well as the prior reference swatches. This is a diagnostic sample,
 not monitor calibration, GPU capability detection, or physical color accuracy.
 The separately bounded opt-in Slint pilot retains its existing patterns.
+
+### Early cross-language shell pixel contract
+
+The combined reliability workflow now compiles a small **host-only**
+fixture around the production `desktop_window::Manager` and scanline
+renderer, exercises real shell control messages, and runs the same Python
+pixel oracles used by the full physical QEMU harness. Both 640×480 and
+1280×800 use fixed, explicitly synthetic client geometry and blank client
+surfaces. Review headers, empty saved maps, recipe swatches and RGB tokens,
+Recent/Favorites (including priority), Screen Check ramps, exact Data Size
+transfer and overlap details, and status pin application are checked
+before building/running the expensive QEMU journey. In particular, the
+separate layout title/session/map-control fields and stored wallpaper vs
+shell colors prevent the earlier screenshot-oracle mismatches from going
+undetected in host preflight. Temporary host PPMs are not published as
+guest artifacts. No existing physical-input, guest frame, storage,
+lifecycle or exact-head check is removed or relaxed.

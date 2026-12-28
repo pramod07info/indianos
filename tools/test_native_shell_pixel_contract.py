@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Run the actual native host policy and the guest harness's pixel oracles.
+
+This is early host-only regression evidence, never substituted for QEMU
+input, client surfaces, guest frame publication, or storage evidence.
+"""
+from pathlib import Path
+import subprocess
+import tempfile
+import sys
+
+from test_normal_desktop_qemu import (
+    verify_layout_review_header, verify_recipe_comparison_swatches,
+    verify_text_pixels,
+)
+from test_r029_desktop_qemu import parse_ppm, color_at
+
+
+def verify(output: Path, width: int, height: int) -> None:
+    def frame(name):
+        image = parse_ppm(output / f"{width}x{height}-{name}.ppm")
+        if image[:2] != (width, height):
+            raise AssertionError("host shell fixture viewport mismatch")
+        return image
+
+    for name in ("layout-review", "layout-review-return"):
+        f = frame(name)
+        verify_layout_review_header(f)
+        verify_text_pixels(f, "organizer-memory", "NO SAVED POSITIONS")
+    saved = frame("empty-saved-map")
+    verify_text_pixels(saved, "organizer-title", "SAVED LAYOUT MAP")
+    verify_text_pixels(saved, "placement-map-live", "LIVE WINDOWS")
+    verify_text_pixels(saved, "placement-map-proposed", "SAVED PROJECTION")
+    for name in ("recipe-comparison", "recipe-comparison-return"):
+        f = frame(name)
+        verify_text_pixels(f, "appearance-title", "SLOT COMPARE")
+        verify_recipe_comparison_swatches(f)
+    tokens = frame("recipe-tokens")
+    verify_text_pixels(tokens, "appearance-title", "RECIPE TOKENS")
+    for side, values in (
+        ("a", ("DBE7FC","F6E9F8","F7F9FF","ECF1FD","534191","F79F3C")),
+        ("b", ("0D152A","1B2644","141E34","1C2742","395099","F79F3C")),
+    ):
+        for i,value in enumerate(values):
+            verify_text_pixels(tokens, f"recipe-token-{side}-{i}", value)
+    recent = frame("recent-routes")
+    verify_text_pixels(recent, "settings-title", "RECENT COMMANDS", (0,-35))
+    verify_text_pixels(recent, "search-files", "WINDOW OVERLAP", (0,-85))
+    verify_text_pixels(recent, "search-files", "DISPLAY TOOLS", (0,-53))
+    verify_text_pixels(frame("favorite-preview"), "favorite-toggle", "FAVORITE")
+    verify_text_pixels(frame("favorite-added"), "favorite-toggle", "UNFAVORITE")
+    for name, first, second in (
+        ("favorite-list","DISPLAY TOOLS","WINDOW OVERLAP"),
+        ("favorite-priority","WINDOW OVERLAP","DISPLAY TOOLS"),
+    ):
+        f=frame(name)
+        verify_text_pixels(f,"settings-title","FAVORITE COMMANDS",(0,-35))
+        verify_text_pixels(f,"search-files",first,(0,-85))
+        verify_text_pixels(f,"search-files",second,(0,-53))
+    tones = frame("screen-tones")
+    colors = frame("screen-colors")
+    for value in range(256):
+        if color_at(tones,42+value,height-157)!=bytes((value,)*3):
+            raise AssertionError("host grayscale ramp pixel mismatch")
+        for channel in range(3):
+            expected=bytes(value if i==channel else 0 for i in range(3))
+            if color_at(colors,42+value,height-157+5*channel)!=expected:
+                raise AssertionError("host primary ramp pixel mismatch")
+    capacity=frame("capacity-all")
+    verify_text_pixels(capacity,"capacity-all-title","ALL UNITS")
+    verify_text_pixels(capacity,"capacity-bytes","1099511627899")
+    for index,whole in enumerate((1073741824,1048576,1024,1)):
+        verify_text_pixels(capacity,f"capacity-all-whole-{index}",str(whole))
+        verify_text_pixels(capacity,f"capacity-all-rem-{index}","123")
+    for name in ("capacity-transfer-blocked","capacity-transfer-inert","capacity-transfer-ready"):
+        f=frame(name)
+        verify_text_pixels(f,"capacity-transfer","USE BYTES" if name.endswith("ready") else "BYTE INPUT BUSY")
+        verify_text_pixels(f,"capacity-bytes","2147483648")
+    transferred=frame("capacity-transferred")
+    verify_text_pixels(transferred,"capacity-bytes","2147483648")
+    verify_text_pixels(transferred,"capacity-unit","TIB")
+    verify_text_pixels(transferred,"capacity-whole","0")
+    verify_text_pixels(transferred,"capacity-remainder","2147483648")
+    area=frame("overlap-details")
+    verify_text_pixels(area,"settings-title","OVERLAP DETAILS")
+    verify_text_pixels(area,"overlap-detail-front","FILES")
+    verify_text_pixels(area,"overlap-detail-rear","TERMINAL")
+    ww,wh,tx,ty=(338,294,266,121) if width==640 else (627,400,617,335)
+    covered=max(0,min(45+ww,tx+ww)-max(45,tx))*max(0,min(75+wh,ty+wh)-max(75,ty))
+    for name,value in (("covered",covered),("uncovered",ww*wh-covered),("total",ww*wh)):
+        verify_text_pixels(area,f"overlap-detail-{name}",str(value))
+    verify_text_pixels(frame("pin-preview"),"desktop-active-app","FILES ACTIVE")
+    verify_text_pixels(frame("pin-applied"),"desktop-active-app","FLOATING LAYOUT")
+    print(f"Native shell host render and shared glyph/pixel oracles: {width}x{height} PASS")
+
+
+def main():
+    if len(sys.argv)!=2:
+        raise SystemExit("usage: test_native_shell_pixel_contract.py <compiled-host-fixture>")
+    with tempfile.TemporaryDirectory(prefix="native-shell-pixel-contract-") as tmp:
+        output=Path(tmp)
+        subprocess.run([sys.argv[1], str(output)], check=True, timeout=30)
+        for width,height in ((640,480),(1280,800)):
+            verify(output,width,height)
+
+
+if __name__=="__main__":
+    main()
