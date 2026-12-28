@@ -2532,6 +2532,36 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
         verify_text_pixels(session.shot(folder / f"desktop-0-app-search-{previous}-cleared.ppm"),
                            "app-search-count", "3 APPS")
 
+    # A real view match is discoverable from app-only Search, but does not
+    # launch on bare Enter. Explicitly widen to the existing review palette.
+    for char in "math":
+        acknowledged_key(session, char, query)
+    suggestion = session.shot(folder / "desktop-0-app-search-find-views.ppm")
+    verify_text_pixels(suggestion, "app-search-count", "0 APPS")
+    verify_text_pixels(suggestion, "search-terminal", "FIND IN COMMANDS")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    verify_text_pixels(session.shot(folder / "desktop-0-app-search-find-views-inert.ppm"),
+                       "search-title", "APP SEARCH")
+    acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    widened = session.shot(folder / "desktop-0-app-search-widened.ppm")
+    verify_text_pixels(widened, "settings-title", "REVIEW RESULTS", (0, -35))
+    verify_text_pixels(widened, "search-query", "MATH", (0, -81))
+    verify_text_pixels(widened, "search-files", "CALCULATOR", (0, -85))
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    preview = session.shot(folder / "desktop-0-app-search-view-preview.ppm")
+    verify_text_pixels(preview, "settings-title", "COMMAND REVIEW", (0, -35))
+    verify_text_pixels(preview, "search-query", "NO ACTION TAKEN", (0, 44))
+    # Search owns printable input, including A. Dismiss via backdrop, then
+    # start fresh without activating the reviewed view.
+    backdrop = (width - 40, 100)
+    move_pointer(session, center, backdrop)
+    pointer_button(session, backdrop, 1)
+    pointer_button(session, backdrop, 0)
+    move_pointer(session, backdrop, center)
+    acknowledged_key(session, "a", open_apps)
+    acknowledged_key(session, "s", "desktop Apps search opened")
+
     # Correct a missed character in the middle; do not erase the suffix.
     for char in "brwse":
         acknowledged_key(session, char, query)

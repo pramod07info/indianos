@@ -1069,3 +1069,51 @@ fn native_row_culling_preserves_exact_pixels_and_client_read_order(){
   }
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn app_search_offers_existing_view_matches_without_launch_or_parked_query_loss(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();let original=m.frame.windows;
+  app_search(&mut m);type_bytes(&mut m,b"math[");
+  assert!(m.app_search.as_ref().unwrap().offer_view_search());
+  m.control(b"K\n").unwrap(); // No focused button: neither launch nor transfer.
+  assert!(m.command_palette().is_none());
+  m.control(&[b'K',0x10]).unwrap(); // Backward wraps to the visible new choice.
+  assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::SearchViews));
+  m.control(b"K\n").unwrap();
+  let p=m.command_palette().unwrap();
+  assert_eq!(p.query(),b"MATH");assert_eq!(p.cursor(),3);assert!(p.review_mode());
+  assert_eq!(p.single().unwrap().target,CommandTarget::Calculator);
+  m.control(b"K\n").unwrap();
+  assert_eq!(m.command_preview().unwrap().target,CommandTarget::Calculator);
+  assert!(m.settings.is_none());assert_eq!(m.frame.windows,original);
+  assert!(!m.open_notes);
+  click(&mut m,100,height-80); // Cancel preview.
+  click(&mut m,100,height-273); // Back to original app query, command parked.
+  let s=m.app_search.as_ref().unwrap();
+  assert_eq!(s.query(),b"MATH");assert_eq!(s.cursor,3);assert!(!s.offer_view_search());
+  type_bytes(&mut m,b"}");m.control(b"Q\x08").unwrap();
+  assert_eq!(m.app_search.as_ref().unwrap().query(),b"MAT");
+  click(&mut m,260,height-240); // Resume must keep original command state.
+  assert_eq!(m.command_palette().unwrap().query(),b"MATH");
+  assert_eq!(m.command_palette().unwrap().cursor(),3);
+  m.control(b"Ka").unwrap();
+  app_search(&mut m);type_bytes(&mut m,b"byte");
+  assert!(m.app_search.as_ref().unwrap().offer_view_search());
+  click(&mut m,100,height-90);
+  assert_eq!(m.command_palette().unwrap().single().unwrap().target,CommandTarget::Capacity);
+  assert!(m.command_palette().unwrap().review_mode());
+  assert!(m.settings.is_none());assert_eq!(m.frame.windows,original);
+  m.control(b"Ka").unwrap();
+  app_search(&mut m);type_bytes(&mut m,b"zzzz");
+  assert!(!m.app_search.as_ref().unwrap().offer_view_search());
+  click(&mut m,100,height-90);assert!(m.command_palette().is_none());
+  m.control(b"Q\0").unwrap(); // Recovery clears ephemeral state.
+  assert!(!m.app_search.as_ref().unwrap().offer_view_search());
+  type_bytes(&mut m,b"browse"); assert!(!m.app_search.as_ref().unwrap().offer_view_search());
+ }
+}

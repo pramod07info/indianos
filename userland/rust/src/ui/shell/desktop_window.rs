@@ -398,6 +398,7 @@ enum LauncherAction{Focus(u8),
  Appearance,Theme(ShellTheme),Back,Revert,Reset,SearchBack,SearchClear,Settings(SettingsPage),DisplayTool(display_tools::Action),SettingsBack,SettingsClose,
  Setting(u8),ResetAccess,WindowLayout,CenterWindow,ShowTerminal,Help(help::Action),
  CommandSlot(usize),CommandPage(bool), CommandRefine(CommandRefine),
+ #[cfg(not(feature="slint-about"))] SearchViews,
  #[cfg(not(feature="slint-about"))] CommandReviewToggle,
  #[cfg(not(feature="slint-about"))] CommandReviewBack,
  #[cfg(not(feature="slint-about"))] CommandReviewOpen,
@@ -588,6 +589,8 @@ const SEARCH_VIEW: &[LauncherChoice] = &[
  ((32, 104, 316, 32), Focus(2), b"TERMINAL", b""),
  #[cfg(not(feature="slint-about"))]
  ((32, 69, 316, 24), LauncherAction::Notes, b"NOTES", b""),
+ #[cfg(not(feature="slint-about"))]
+ ((32, 104, 316, 32), LauncherAction::SearchViews, b"FIND IN COMMANDS", b""),
 ];
 
 const COMMAND_VIEW:&[LauncherChoice]=&[
@@ -655,6 +658,7 @@ struct AppSearch { bytes:[u8;SEARCH_CAPACITY], len:usize, commands:Option<Action
  #[cfg(not(feature="slint-about"))] recent_open:bool,
  #[cfg(not(feature="slint-about"))] recent_clear:bool,
  #[cfg(not(feature="slint-about"))] app_mask:u8,
+ #[cfg(not(feature="slint-about"))] view_match:bool,
 }
 impl AppSearch{
  fn active_commands(&self)->Option<&ActionPalette>{
@@ -683,11 +687,12 @@ impl AppSearch{
   #[cfg(not(feature="slint-about"))]
   if shell_action_index::query_edit(&mut self.bytes,&mut self.len,&mut self.cursor,key)==shell_action_index::QueryChange::Text{
    self.app_mask=shell_action_index::app_search_mask(self.query());
+   self.view_match=shell_action_index::has_view_match(self.query());
   }
  }
  fn clear_query(&mut self){
   self.bytes.fill(0);self.len=0;
-  #[cfg(not(feature="slint-about"))] {self.cursor=0;self.app_mask=0;}
+  #[cfg(not(feature="slint-about"))] {self.cursor=0;self.app_mask=0;self.view_match=false;}
  }
  #[cfg(not(feature="slint-about"))]
  fn place_query_cursor(&mut self,x:u16,y:u16,h:u16)->bool{
@@ -702,6 +707,20 @@ impl AppSearch{
   if let Some(p)=self.active_commands_mut(){p.place_cursor(stop);}
   else{self.cursor=stop.min(self.len);}
   true
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn offer_view_search(&self)->bool{
+  self.commands.is_none()&&self.len>0&&self.app_mask==0&&self.view_match
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn search_views(&mut self){
+  if !self.offer_view_search(){return;}
+  let mut palette=ActionPalette::new();
+  for &key in self.query(){palette.key(key);}
+  palette.place_cursor(self.cursor);
+  palette.toggle_review();
+  self.commands=Some(palette);
+  self.commands_parked=false;
  }
  fn query(&self)->&[u8]{&self.bytes[..self.len]}
  #[cfg(not(feature="slint-about"))]
@@ -1265,6 +1284,8 @@ impl Manager{
    (Some(search),Focus(app))=>search.shows(app),
    #[cfg(not(feature="slint-about"))]
    (Some(search),LauncherAction::Notes)=>search.shows_notes(),
+   #[cfg(not(feature="slint-about"))]
+   (Some(search),LauncherAction::SearchViews)=>search.offer_view_search(),
    (_,LauncherAction::CommandSlot(slot))=>self.command_palette().and_then(|p|p.item(slot)).is_some(),
    #[cfg(not(feature="slint-about"))]
    (_,LauncherAction::CommandRefine(CommandRefine::Relax))=>self.command_palette().is_some_and(|p|p.relaxation().is_some()),
@@ -1390,6 +1411,10 @@ impl Manager{
      }
     }
     self.launcher_focus=None;
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::SearchViews=>{
+    if let Some(search)=&mut self.app_search{search.search_views();self.launcher_focus=None;}
    },
    LauncherAction::CommandSlot(slot)=>{
     if let Some(command)=self.command_palette().and_then(|p|p.item(slot)){
@@ -2557,7 +2582,7 @@ impl Manager{
      else if !search.shows(1)&&!search.shows(2)&&!search.shows_notes(){
       r.text(42,h-132,b"NO MATCH",ink);
       #[cfg(not(feature="slint-about"))]
-      r.text(42,h-109,b"TRY BROWSE OR JOURNAL",ink);
+      if !search.offer_view_search(){r.text(42,h-109,b"TRY BROWSE OR JOURNAL",ink);}
      }
     }
    }
@@ -2828,7 +2853,7 @@ impl Manager{
      r.text(426,h-77,b"TAB ENTER",ink);
      r.text(426,h-62,b"A CLOSE",ink);
     }else if let Some(search)=&self.app_search{
-     let hint=match search.app_count(){0=>b"EDIT OR CLEAR QUERY".as_slice(),1=>b"ENTER OPEN RESULT",_=>b"TAB SELECT  ENTER OPEN"};
+     let hint=match search.app_count(){0 if search.offer_view_search()=>b"TAB ENTER FIND VIEWS".as_slice(),0=>b"EDIT OR CLEAR QUERY".as_slice(),1=>b"ENTER OPEN RESULT",_=>b"TAB SELECT  ENTER OPEN"};
      r.text(42,h-65,hint,ink);
     }else{r.text(42,h-65,hint,ink);}
     #[cfg(feature="slint-about")]

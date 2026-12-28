@@ -146,6 +146,12 @@ pub(crate) fn app_search_mask(query:&[u8])->u8{
  mask
 }
 
+// Offer a wider search only when the same real index has a matching view.
+#[cfg(not(feature="slint-about"))]
+pub(crate) fn has_view_match(query:&[u8])->bool{
+ !trim_spaces(query).is_empty()&&INDEX.iter().any(|row|row.category==b"VIEW"&&score(*row,query,0,true)>0)
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Refine { Scope, Match, Sort, Alias, Word, Reset, First, Last, UndoClear,
  #[cfg(not(feature="slint-about"))] RecoverRules,

@@ -219,7 +219,7 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
             H::IndexBack => Icon::Back,
         },
         A::CommandSlot(_) | A::RecentSlot(_) => command(indexed?),
-        A::RecentOpen => Icon::Search,
+        A::RecentOpen | A::SearchViews => Icon::Search,
         A::RecentBack => Icon::Back,
         A::RecentClear => Icon::Erase,
         A::CommandReviewToggle => Icon::Search,
