@@ -1273,3 +1273,67 @@ fn dock_routes_are_keyboard_accessible_without_changing_pins_or_client_focus(){
   assert_eq!(m.dock_pins.values,pins);
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn recent_remove_confirm_restore_and_expire_never_reorder_queries_or_clients(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  for query in [b"open files".as_slice(),b"console",b"help",b"resolution"]{
+   app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,query);m.control(b"K\n").unwrap();
+   if m.launcher_mode()!=0{m.control(b"Ka").unwrap();}
+  }
+  let recent=m.recent_commands;let windows=m.frame.windows;let front=m.front();
+  app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,b"help");let page=m.command_palette().unwrap().page_status();
+  click(&mut m,190,height-80);click(&mut m,100,height-178);
+  assert_eq!(m.command_preview(),recent[1]);
+  click(&mut m,250,height-57);assert!(m.recent_remove());
+  // Confirmation draws the exact selected identity and action, not a
+  // generic destructive button. Check compact and wide in both themes.
+  for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+   m.access=access;
+   for (offset,label) in [(249,b"SHORTCUTS".as_slice()),(218,b"REMOVE THIS ROUTE ONLY"),(190,b"NO APP OR FILE CHANGES"),(124,b"NO ACTION TAKEN")]{
+    let top=i32::from(height)-offset;
+    for y in top..top+14{
+     let mut actual=vec![0;usize::from(width)];
+     m.render_row(y as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     let mut expected=vec![0;usize::from(width)];SceneRow{y,pixels:&mut expected}.text(42,top,label,ink);
+     assert!(actual[42..342].iter().zip(expected[42..342].iter()).all(|(&a,&e)|(a==ink)==(e==ink)),"recent remove label {:?} row {}",label,y);
+    }
+   }
+  }
+  m.access=0;
+  m.control(b"K\n").unwrap();assert_eq!(m.recent_commands,recent);assert!(m.recent_remove());
+  click(&mut m,100,height-80);assert!(!m.recent_remove());assert_eq!(m.command_preview(),recent[1]);
+  // Back, reopen the same review, then authenticate the removal by keyboard.
+  click(&mut m,100,height-80);click(&mut m,100,height-178);
+  m.control(b"K\t").unwrap();m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+  assert!(m.recent_remove());m.control(&[b'K',0x10]).unwrap();m.control(b"K\n").unwrap();
+  assert_eq!(m.recent_commands,[recent[0],recent[2],recent[3],None]);
+  assert_eq!(m.recent_removal,Some((recent[1].unwrap(),1)));
+  assert!(m.command_preview().is_none());assert!(m.recent_open());
+  assert_eq!(m.command_palette().unwrap().query(),b"HELP");assert_eq!(m.command_palette().unwrap().page_status(),page);
+  assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),front);assert!(!m.open_notes);
+  m.control(&[b'K',0x10]).unwrap();m.control(b"K\n").unwrap();
+  assert_eq!(m.recent_commands,recent);assert!(m.recent_removal.is_none());
+  // A pending request is discarded on input loss, not converted to a removal.
+  click(&mut m,100,height-178);click(&mut m,250,height-57);m.control(b"Q\0").unwrap();
+  assert!(!m.recent_remove());assert_eq!(m.recent_commands,recent);
+  m.control(b"Ka").unwrap();app_search(&mut m);click(&mut m,260,height-240);click(&mut m,190,height-80);
+  // Remove the last item and ensure an unchanged first invocation preserves recovery.
+  click(&mut m,100,height-113);click(&mut m,250,height-57);click(&mut m,260,height-80);
+  assert_eq!(m.recent_commands,[recent[0],recent[1],recent[2],None]);
+  m.remember_command(recent[0].unwrap());assert!(m.recent_removal.is_some());
+  click(&mut m,250,height-57);assert_eq!(m.recent_commands,recent);
+  click(&mut m,100,height-178);click(&mut m,250,height-57);click(&mut m,260,height-80);
+  m.remember_command(recent[3].unwrap());assert!(m.recent_removal.is_none());
+  let unchanged=m.recent_commands;click(&mut m,250,height-57);assert_eq!(m.recent_commands,unchanged);
+  // A distinct clear remains permanent and expires a remove recovery point.
+  click(&mut m,100,height-209);click(&mut m,250,height-57);click(&mut m,260,height-80);
+  assert!(m.recent_removal.is_some());click(&mut m,260,height-80);click(&mut m,260,height-80);
+  assert_eq!(m.recent_commands,[None;4]);assert!(m.recent_removal.is_none());
+ }
+}

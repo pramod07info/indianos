@@ -93,7 +93,14 @@ the list. Choose one of the rows to review its effect through the existing
 Command Review, then explicitly Open. Back returns to the list, then to
 the exact original query, filters and result page. No app focus or settings
 change until an explicit Open. **Clear List** asks for a separate
-confirmation; Cancel or input loss leaves the history unchanged. This
+confirmation; Cancel or input loss leaves the history unchanged. For one
+entry, open its existing review, choose **Remove**, then separately confirm
+the exact named route or Cancel. The list compacts without changing its
+remaining order. **Undo Remove** restores the last removed route once,
+at its original position. A new confirmed removal supersedes that point;
+a route invocation that changes the list or confirmed Clear List expires
+it. Reopening the already-first route, review and canceled removal do not
+expire it. None of these controls opens an app or alters the original search. This
 remembers route labels only, never search terms, file names, editor text
 or settings values, and does not survive compositor replacement or reboot.
 The separately size-bounded Slint pilot is unchanged.
