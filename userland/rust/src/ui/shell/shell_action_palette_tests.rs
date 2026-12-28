@@ -954,7 +954,7 @@ fn tools_menu_and_descriptions_fit_both_sizes_contrast_and_large_labels(){
      (42,if large{h-213}else{h-209},b"CALCULATOR",large,296),
      (42,h-187,b"MATH HISTORY MEMORY",false,228),
      (42,if large{h-163}else{h-159},b"CONVERTER",large,296),
-     (42,h-137,b"DEC HEX AND SECONDS",false,228),
+     (42,h-137,b"DEC HEX BIN SECONDS",false,228),
      (42,if large{h-113}else{h-109},b"DATA SIZE",large,296),
      (42,h-87,b"BYTES KIB MIB GIB TIB",false,240),
      (42,if large{h-68}else{h-64},b"BACK",large,296),

@@ -1,7 +1,7 @@
 //! Pure bounded unsigned conversion shared by Terminal and the desktop view.
 //! The only input is the submitted literal; no clock, device or file is read.
 pub(crate) fn append(value:u32,base:u32,digit:u8)->Option<u32>{
- if !matches!(base,10|16)||u32::from(digit)>=base{return None;}
+ if !matches!(base,2|10|16)||u32::from(digit)>=base{return None;}
  value.checked_mul(base)?.checked_add(u32::from(digit))
 }
 pub(crate) fn parse(input:&[u8],base:u32)->Option<u32>{
@@ -25,6 +25,14 @@ pub(crate) fn hexadecimal(value:u32)->([u8;8],usize){
  loop{start-=1;out[start]=DIGITS[(rest&15) as usize];rest>>=4;if rest==0{break;}}
  let n=out.len()-start;out.copy_within(start..,0);(out,n)
 }
+/// Fixed-width binary halves preserve leading bits and fit narrow native views.
+pub(crate) fn binary(value:u32)->[u8;32]{
+ let mut out=[b'0';32];
+ for (index,byte) in out.iter_mut().enumerate(){
+  *byte=b'0'+((value>>(31-index))&1) as u8;
+ }
+ out
+}
 pub(crate) fn duration(seconds:u32)->([u8;22],usize){
  let mut out=[0;22];let mut n=put_decimal(&mut out,seconds/3600);
  for (unit,value) in [(b"H ",seconds/60%60),(b"M ",seconds%60)]{
@@ -43,6 +51,12 @@ mod tests{
   assert_eq!(parse(b"100000000",16),None);
   assert_eq!(parse(b"F",10),None);assert_eq!(parse(b"",16),None);
   assert_eq!(append(u32::MAX,10,1),None);assert_eq!(append(0,10,10),None);
+  assert_eq!(append(u32::MAX,2,1),None);assert_eq!(append(0,2,2),None);
+  assert_eq!(binary(0),*b"00000000000000000000000000000000");
+  assert_eq!(binary(0x8000_0001),*b"10000000000000000000000000000001");
+  assert_eq!(binary(u32::MAX),*b"11111111111111111111111111111111");
+  // Terminal parsing remains deliberately limited to its existing radices.
+  assert_eq!(parse(b"101",2),None);
   let (hex,n)=hexadecimal(u32::MAX);assert_eq!(&hex[..n],b"FFFFFFFF");
   let (hex,n)=hexadecimal(0);assert_eq!(&hex[..n],b"0");
   let (time,n)=duration(u32::MAX);assert_eq!(&time[..n],b"1193046H 28M 15S");

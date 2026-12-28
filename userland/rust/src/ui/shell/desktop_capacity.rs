@@ -151,7 +151,7 @@ mod tests{
     for (offset,label,count) in [(251,b"LOCAL SESSION UTILITIES".as_slice(),276usize),
      (234,b"BACK CLEARS EACH TOOL",300),(209,b"CALCULATOR",144),
      (187,b"MATH HISTORY MEMORY",300),(159,b"CONVERTER",108),
-     (137,b"DEC HEX AND SECONDS",300),(109,b"DATA SIZE",108),
+     (137,b"DEC HEX BIN SECONDS",300),(109,b"DATA SIZE",108),
      (87,b"BYTES KIB MIB GIB TIB",300),(64,b"BACK",48)]{
      let top=i32::from(height)-offset;
      for y in top..top+14{

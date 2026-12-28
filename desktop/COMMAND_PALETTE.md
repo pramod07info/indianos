@@ -181,11 +181,11 @@ optional Slint pilot retains its original index.
 
 ## Native number converter
 
-Search **converter**, **radix**, **hex**, or **duration** in Commands.
+Search **converter**, **radix**, **hex**, **binary**, or **duration** in Commands.
 The bounded keypad converts unsigned 32-bit decimal to hexadecimal, hex to
-decimal, or literal seconds into hours, minutes and seconds. DEC/HEX/TIME
+decimal, binary to decimal, or literal seconds into hours, minutes and seconds. DEC/HEX/BIN/TIME
 changes the view of the same exact numeric value, never reinterprets the
-digits. A-F are only enabled for hexadecimal input. DEL/CLR are explicit;
+digits. A-F are only enabled for hexadecimal input. BIN displays all 32 bits in two 16-bit halves (HI and LO), and only 0/1 can append bits; mode changes preserve the same numeric value. DEL/CLR are explicit;
 an overflowed digit hides the conversion until DELETE acknowledges that
 rejected input or CLEAR resets the value, never silently converting a
 truncated value. Pointer selection and Tab/Up/Down/Enter use the existing
@@ -223,7 +223,7 @@ the temporary utility state; it never leaves a stale handoff to replay.
 
 
 When the native Converter is open, type digits directly, H for Hex, N for
-Decimal, T for seconds, Backspace to remove a digit, and X to clear.
+Decimal, I for Binary, T for seconds, Backspace to remove a digit, and X to clear.
 Hex accepts B–F in either case and uppercase A (Shift+A); lowercase A
 always closes the desktop modal. Typed and on-screen keys have the same
 bounds, enabled state and overflow recovery. A utility accepts these

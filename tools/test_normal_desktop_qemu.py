@@ -252,7 +252,9 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         suffix = field.removeprefix("converter-")
         x, offset, count = {"title": (36, 281, 108), "input-name": (42, 254, 132),
                             "input": (174, 254, 132), "output-name": (42, 236, 72),
-                            "output": (114, 236, 228), "status": (42, 218, 300)}[suffix]
+                            "output": (114, 236, 228), "status": (42, 218, 300),
+                            "binary-hi": (90, 254, 192), "binary-lo": (90, 236, 192),
+                            "binary-dec": (90, 218, 120)}[suffix]
         y = height - offset
     elif field.startswith("capacity-"):
         suffix = field.removeprefix("capacity-")
@@ -3795,7 +3797,7 @@ def utility_keys(session: QemuSession, *keys: str) -> None:
     # Direct physical key presses through the authenticated PID1 modal;
     # no UART typing or injection into the calculator model.
     allowed = {"shift-equal", "shift-a", "shift-8", "shift-5", "minus", "slash",
-               "equal", "backspace", "s", "x", "n", "h", "t", "f", "k", "m", "g", *"0123456789"}
+               "equal", "backspace", "s", "x", "n", "h", "t", "f", "k", "m", "g", "i", *"0123456789"}
     for key in keys:
         if key not in allowed:
             raise AssertionError("unapproved physical utility key")
@@ -4071,6 +4073,18 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(shot("converter-typed-delete"), "converter-input", "17")
     utility_keys(session, "x")
     verify_text_pixels(shot("converter-typed-clear"), "converter-input", "0")
+    click(utility_park, (172, height - 274))
+    utility_keys(session, "1", "0", "1", "1")
+    binary = shot("converter-binary")
+    verify_text_pixels(binary, "converter-binary-hi", "0000000000000000")
+    verify_text_pixels(binary, "converter-binary-lo", "0000000000001011")
+    verify_text_pixels(binary, "converter-binary-dec", "11")
+    utility_keys(session, "2", "f")
+    verify_text_pixels(shot("converter-binary-reject"), "converter-binary-dec", "11")
+    utility_keys(session, "n")
+    verify_text_pixels(shot("converter-binary-decimal"), "converter-input", "11")
+    utility_keys(session, "i")
+    verify_text_pixels(shot("converter-binary-restored"), "converter-binary-lo", "0000000000001011")
     click(utility_park, (310, height - 62))
     verify_text_pixels(shot("converter-back"), "settings-title", "SETTINGS")
     click(utility_park, (60, height - 24))
@@ -4117,7 +4131,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
                          ("utility-calculator", "CALCULATOR"),
                          ("utility-calculator-description", "MATH HISTORY MEMORY"),
                          ("utility-converter", "CONVERTER"),
-                         ("utility-converter-description", "DEC HEX AND SECONDS"),
+                         ("utility-converter-description", "DEC HEX BIN SECONDS"),
                          ("utility-data-size", "DATA SIZE"),
                          ("utility-data-size-description", "BYTES KIB MIB GIB TIB"),
                          ("utility-clear-policy", "BACK CLEARS EACH TOOL")):

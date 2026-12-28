@@ -2774,7 +2774,7 @@ impl Manager{
       r.text(42,h-251,b"LOCAL SESSION UTILITIES",ink);
       r.text(42,h-234,b"BACK CLEARS EACH TOOL",ink);
       r.text(42,h-187,b"MATH HISTORY MEMORY",ink);
-      r.text(42,h-137,b"DEC HEX AND SECONDS",ink);
+      r.text(42,h-137,b"DEC HEX BIN SECONDS",ink);
       r.text(42,h-87,b"BYTES KIB MIB GIB TIB",ink);
      },
      _=>{},

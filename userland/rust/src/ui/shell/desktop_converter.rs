@@ -4,9 +4,9 @@ mod numeric;
 use super::{LauncherAction,LauncherChoice,SceneRow,SettingsPage};
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Mode{Decimal,Hex,Time}
+pub(super) enum Mode{Decimal,Hex,Time,Binary}
 impl Mode{
- const fn base(self)->u32{if matches!(self,Self::Hex){16}else{10}}
+ const fn base(self)->u32{match self{Self::Hex=>16,Self::Binary=>2,_=>10}}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear}
@@ -16,7 +16,7 @@ impl Key{
   b'A'..=b'F'=>Self::Digit(byte-b'A'+10),
   b'b'..=b'f'=>Self::Digit(byte-b'a'+10),
   b'n'=>Self::Mode(Mode::Decimal),b'h'=>Self::Mode(Mode::Hex),
-  b't'=>Self::Mode(Mode::Time),b'x'=>Self::Clear,8|127=>Self::Delete,
+  b't'=>Self::Mode(Mode::Time),b'i'=>Self::Mode(Mode::Binary),b'x'=>Self::Clear,8|127=>Self::Delete,
   _=>return None,
  })}
 }
@@ -46,14 +46,26 @@ impl Converter{
   }
  }
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool){
-  row.text(154,h-281,b"KEY",ink);
-  row.text(42,h-254,match self.mode{Mode::Decimal=>b"DEC INPUT",Mode::Hex=>b"HEX INPUT",Mode::Time=>b"SECONDS"},ink);
+  if self.mode==Mode::Binary{
+   let bits=numeric::binary(self.value);
+   row.text(42,h-254,b"HI",ink);row.text(90,h-254,&bits[..16],ink);
+   row.text(42,h-236,b"LO",ink);row.text(90,h-236,&bits[16..],ink);
+   if self.invalid{row.text(42,h-218,b"OUT OF RANGE DEL OR CLR",ink);}
+   else{
+    row.text(42,h-218,b"DEC",ink);
+    let mut dec=[0;10];let n=numeric::put_decimal(&mut dec,self.value);
+    row.text(90,h-218,&dec[..n],ink);
+    if history_copy{row.text(282,h-218,b"COPY",ink);}
+   }
+   return;
+  }
+  row.text(42,h-254,match self.mode{Mode::Decimal=>b"DEC INPUT",Mode::Hex=>b"HEX INPUT",Mode::Time=>b"SECONDS",Mode::Binary=>unreachable!()},ink);
   if self.mode==Mode::Hex{
    let (hex,n)=numeric::hexadecimal(self.value);row.text(174,h-254,&hex[..n],ink);
   }else{
    let mut dec=[0;10];let n=numeric::put_decimal(&mut dec,self.value);row.text(174,h-254,&dec[..n],ink);
   }
-  let kind:&[u8]=match self.mode{Mode::Decimal=>b"HEX",Mode::Hex=>b"DEC",Mode::Time=>b"TIME"};
+  let kind:&[u8]=match self.mode{Mode::Decimal=>b"HEX",Mode::Hex=>b"DEC",Mode::Time=>b"TIME",Mode::Binary=>unreachable!()};
   row.text(42,h-236,kind,ink);
   if self.invalid{row.text(114,h-236,b"NONE",ink);}
   else{
@@ -61,6 +73,7 @@ impl Converter{
     Mode::Decimal=>{let (hex,n)=numeric::hexadecimal(self.value);row.text(114,h-236,&hex[..n],ink);},
     Mode::Hex=>{let mut dec=[0;10];let n=numeric::put_decimal(&mut dec,self.value);row.text(114,h-236,&dec[..n],ink);},
     Mode::Time=>{let (time,n)=numeric::duration(self.value);row.text(114,h-236,&time[..n],ink);},
+    Mode::Binary=>unreachable!(),
    }
   }
   row.text(42,h-218,if self.invalid{b"OUT OF RANGE DEL OR CLR"}else if history_copy{b"HISTORY COPY"}else if self.entered{b"LIVE U32 CONVERSION"}else{b"ENTER U32 VALUE"},ink);
@@ -69,7 +82,7 @@ impl Converter{
 const fn key(x:i32,bottom:i32,rows:i32,action:Key,label:&'static [u8])->LauncherChoice{
  ((x,bottom,76,rows),LauncherAction::Converter(action),label,label)
 }
-pub(super) const CHOICES:[LauncherChoice;22]=[
+pub(super) const CHOICES:[LauncherChoice;23]=[
  key(32,200,28,Key::Digit(7),b"7"),key(112,200,28,Key::Digit(8),b"8"),key(192,200,28,Key::Digit(9),b"9"),key(272,200,28,Key::Digit(10),b"A"),
  key(32,169,28,Key::Digit(4),b"4"),key(112,169,28,Key::Digit(5),b"5"),key(192,169,28,Key::Digit(6),b"6"),key(272,169,28,Key::Digit(11),b"B"),
  key(32,138,28,Key::Digit(1),b"1"),key(112,138,28,Key::Digit(2),b"2"),key(192,138,28,Key::Digit(3),b"3"),key(272,138,28,Key::Digit(12),b"C"),
@@ -78,6 +91,7 @@ pub(super) const CHOICES:[LauncherChoice;22]=[
  ((272,76,76,28),LauncherAction::Settings(SettingsPage::Home),b"BACK",b""),
  ((200,289,70,30),LauncherAction::Converter(Key::Delete),b"DEL",b""),
  ((278,289,70,30),LauncherAction::Converter(Key::Clear),b"CLR",b""),
+ ((144,289,56,30),LauncherAction::Converter(Key::Mode(Mode::Binary)),b"BIN",b"BIN"),
 ];
 
 #[cfg(test)]
@@ -123,10 +137,11 @@ mod routing_tests{
   let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();m.control(&[b'M',a,b,c,d,u8::from(down)]).unwrap();
  }
  fn click(m:&mut Manager,x:u16,y:u16){pointer(m,x,y,true);pointer(m,x,y,false);}
- fn route(m:&mut Manager){
+ fn route(m:&mut Manager){route_for(m,b"radix");}
+ fn route_for(m:&mut Manager,query:&[u8]){
   m.control(b"Ka").unwrap();m.control(b"Ks").unwrap();
   for &key in b"commands"{m.control(&[b'Q',key]).unwrap();}m.control(b"K\n").unwrap();
-  for &key in b"radix"{m.control(&[b'Q',key]).unwrap();}
+  for &key in query{m.control(&[b'Q',key]).unwrap();}
   assert_eq!(m.command_palette().unwrap().single().unwrap().target,CommandTarget::Converter);
   m.control(b"K\n").unwrap();assert!(m.settings==Some(SettingsPage::Converter));
  }
@@ -172,6 +187,34 @@ mod routing_tests{
    assert_eq!(m.frame.windows,original);assert_eq!(m.front(),1);
    m.control(b"Ka").unwrap();m.control(b"UF").unwrap();
    assert_eq!(m.acknowledgement_mode(),0);assert_eq!(m.frame.windows,original);
+  }
+ }
+ #[test]fn binary_mode_keeps_exact_value_and_rejects_nonbits_and_overflow(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);let windows=m.frame.windows;route_for(&mut m,b"binary");
+   for &key in b"65535"{m.control(&[b'U',key]).unwrap();}
+   click(&mut m,172,h-274);assert_eq!((m.converter.mode,m.converter.value),(Mode::Binary,65535));
+   assert_eq!(m.launcher_focus,Some(22));
+   pointer(&mut m,w-8,h/2,false);
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (x,offset,count,label) in [(42,254,48,b"HI".as_slice()),(90,254,192,b"0000000000000000"),(42,236,48,b"LO"),(90,236,192,b"1111111111111111"),(42,218,48,b"DEC"),(90,218,120,b"65535")]{
+     for dy in 0..14{
+      let mut pixels=vec![0;usize::from(w)];m.render_row(h-offset+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..count{let i=dx/12;let bit=dx%12;let expected=i<label.len()&&bit<10&&font::glyph(label[i])[dy/2]&(1<<(4-bit/2))!=0;
+       assert_eq!(pixels[x+dx]==ink,expected,"binary label {label:?} {w} {dy} {dx}");}
+     }
+    }
+   }
+   let old=m.converter;m.control(b"U2").unwrap();m.control(b"UF").unwrap();assert_eq!(m.converter,old);
+   m.control(b"Ux").unwrap();for _ in 0..32{m.control(b"U1").unwrap();}
+   assert_eq!(m.converter.value,u32::MAX);m.control(b"U1").unwrap();assert!(m.converter.invalid);
+   m.control(b"Un").unwrap();assert_eq!(m.converter.mode,Mode::Binary);
+   m.control(b"U\x08").unwrap();assert!(!m.converter.invalid);assert_eq!(m.converter.value,u32::MAX);
+   m.control(b"U\x08").unwrap();assert_eq!(m.converter.value,u32::MAX/2);
+   m.control(b"Un").unwrap();assert_eq!(m.converter.mode,Mode::Decimal);
+   m.control(b"Ui").unwrap();assert_eq!(m.converter.mode,Mode::Binary);m.control(b"U\0").unwrap();
+   assert_eq!(m.converter,Converter::new());assert_eq!(m.frame.windows,windows);assert!(!m.open_notes);
   }
  }
  #[test]fn converter_exact_pixels_at_both_sizes_and_masks(){
