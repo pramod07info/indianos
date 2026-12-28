@@ -21,6 +21,8 @@ use pixel_protocol::{Request, ABORT, BEGIN, COMMIT, REGISTER, SCRATCH_BYTES, TIL
 mod input;
 #[cfg(feature="timed")]
 mod clock;
+#[cfg(feature="timed")]
+mod heap_probe;
 use input::{Event, HEIGHT, WIDTH};
 // Share the native Files client geometry: PID4 inspects the first badge
 // row, which must stay outside the Slint panel and retained decorations.
@@ -244,6 +246,17 @@ pub extern "C" fn _start() -> ! {
     let Ok(panel) = Panel::new() else { exit(71); };
     use slint::ComponentHandle;
     if panel.show().is_err() || !redraw(&window) { exit(71); }
+    #[cfg(feature="timed")]
+    {
+        // Pressure the real allocator while the Slint platform and component
+        // remain live. No panic, allocation-error handler or broker call is
+        // needed during the raw fallible probe. Subsequent physical redraws
+        // in this same guest must still pass the existing pixel assertions.
+        if !heap_probe::exhaust_and_recover(&ALLOC, || unsafe { (&*ALLOC.heap.get()).used() }) {
+            exit(80);
+        }
+        message(b"Slint probe: PID2 bounded heap exhausted and recovered");
+    }
     message(b"Slint probe: PID2 committed native pixels to window 1");
     if !to_broker(b"FILES") { exit(72); }
     if call(3, 0, 0) != 0 { exit(73); }

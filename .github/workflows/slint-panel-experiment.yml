@@ -5,6 +5,7 @@ on:
     paths:
       - 'experiments/slint-panel/**'
       - 'tools/test_slint_panel_qemu.py'
+      - 'tests/test_slint_heap_probe.py'
       - 'userland/rust/src/main.rs'
       - 'userland/rust/src/ui/shell/desktop_window_switcher.rs'
       - '.github/workflows/slint-panel-experiment.yml'
@@ -14,6 +15,7 @@ on:
     paths:
       - 'experiments/slint-panel/**'
       - 'tools/test_slint_panel_qemu.py'
+      - 'tests/test_slint_heap_probe.py'
       - 'userland/rust/src/main.rs'
       - 'userland/rust/src/ui/shell/desktop_window_switcher.rs'
       - '.github/workflows/slint-panel-experiment.yml'
@@ -63,6 +65,10 @@ jobs:
           rustc +1.96.0 --edition=2021 --test experiments/slint-panel/src/clock.rs \
             -o build/slint-panel-fixture/clock-tests
           build/slint-panel-fixture/clock-tests | tee build/slint-panel-evidence/clock-tests.txt
+          rustc +1.96.0 --edition=2021 --test experiments/slint-panel/src/heap_probe.rs \
+            -o build/slint-panel-fixture/heap-probe-tests
+          build/slint-panel-fixture/heap-probe-tests | tee build/slint-panel-evidence/heap-probe-tests.txt
+          python3 -m unittest discover -s tests -p test_slint_heap_probe.py 2>&1 | tee build/slint-panel-evidence/heap-receipt-tests.txt
           cargo +1.96.0 tree --locked --offline --target x86_64-unknown-none \
             --manifest-path experiments/slint-panel/Cargo.toml -e features,no-build \
             > build/slint-panel-evidence/target-features.txt

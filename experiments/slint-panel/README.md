@@ -65,6 +65,16 @@ experimental call. There is no clock capability in the default build.
 Startup and teardown use the verified timer arm/stop lifecycle. A clock
 tick is not calendar time or a count of scheduler dispatches.
 
+Before the interaction journey, the timed lab deliberately holds bounded
+4 KiB allocations in the live PID2 allocator until a fallible allocation
+returns null. It checks the held block sentinels, releases the blocks,
+requires exact original allocator occupancy, retries an allocation and
+requires the same occupancy again. The harness requires exactly one
+recovery marker before the panel readiness marker and then runs the
+unchanged physical input, full-pixel and timer journey on that same
+process. This is a direct allocator exhaustion/recovery probe, not a
+forced Slint allocation panic, controlled process exit or PID4 restart.
+
 Press T in the focused panel to arm or cancel a Slint one-shot. The magenta
 strip means pending, white means complete and the cyan background means
 canceled. PID1 checks the trusted clock only while a deadline is active, and

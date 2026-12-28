@@ -14,6 +14,18 @@ from test_normal_desktop_qemu import (
 )
 
 PROBE = "IndianOS user: Slint probe: PID2 committed native pixels to window 1"
+HEAP_RECOVERY = b"IndianOS user: Slint probe: PID2 bounded heap exhausted and recovered"
+
+
+def verify_heap_recovery(complete_lines: list[bytes], *, timed: bool) -> None:
+    """Require a fresh exact pressure receipt before the readiness receipt."""
+    if timed:
+        if (complete_lines.count(HEAP_RECOVERY) != 1 or
+                complete_lines.count(PROBE.encode()) != 1 or
+                complete_lines.index(HEAP_RECOVERY) >= complete_lines.index(PROBE.encode())):
+            raise AssertionError("missing bounded guest heap pressure and recovery before interactions")
+    elif HEAP_RECOVERY in complete_lines:
+        raise AssertionError("heap pressure unexpectedly ran outside the timed lab")
 
 
 def verify_panel(frame: tuple[int, int, bytes], *, active: bool = False) -> None:
@@ -209,6 +221,7 @@ def main() -> None:
             raise AssertionError("expected one authenticated guest commit marker")
         if b"R031.9 real file and directory contents rendered into Files window" in session.output:
             raise AssertionError("ordinary Files payload ran in the isolated probe")
+        verify_heap_recovery(complete_lines, timed=args.timed)
         captures = exercise_input(session, folder, frame)
         timing = exercise_timer(session, folder) if args.timed else None
     finally:
@@ -219,6 +232,7 @@ def main() -> None:
         "framebuffer_size": frame[:2],
         "interaction_frame_sha256": captures,
         "timed_updates": timing,
+        "bounded_heap_pressure_recovered": True if args.timed else None,
     }, indent=2) + "\n")
     print(f"Verified Slint guest pixels through PID4 at {args.revision}")
 
