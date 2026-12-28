@@ -4838,6 +4838,25 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
         raise AssertionError("Keyboard focus outline did not show both edges")
     click((110, height - 149))  # Large labels across native surfaces.
     acknowledged_key(session, "a", "desktop Settings closed")
+    click((460, height - 25))  # Settings; do not change any reading aid.
+    click((115, height - 200))  # Display and Windows.
+    click((270, height - 127))  # Screen Check.
+    click((190, height - 124))  # Labels.
+    move_pointer(session, pointer, (width // 2, height - 12))
+    pointer = (width // 2, height - 12)
+    labels_large = shot("screen-check-large-labels")
+    verify_text_pixels(labels_large, "settings-title", "SCREEN CHECK")
+    # Full-scale samples are deliberately short. Inspect independent glyph
+    # masks in the real 3x renderer, not an isolated host-generated image.
+    for text, y, ink in (("PANEL ABC 123", height - 223, bytes((38, 53, 80))),
+                         ("BUTTON ABC 123", height - 188, bytes((255, 255, 255)))):
+        for dy in range(21):
+            for dx in range(272):
+                i, local = divmod(dx, 18)
+                lit = i < len(text) and local < 15 and GLYPHS[text[i]][dy // 3] & (1 << (4 - local // 3))
+                if (color_at(labels_large, 53 + dx, y + dy) == ink) != bool(lit):
+                    raise AssertionError("Screen Check enlarged sample did not match actual label preference")
+    acknowledged_key(session, "a", "desktop Settings closed")
     click((width - 100, 18))
     acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
     move_pointer(session, pointer, (width // 2, height - 12))
