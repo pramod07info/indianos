@@ -3703,6 +3703,18 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             verify_text_pixels(files, "desktop-active-app", "FILES ACTIVE")
             for app in ("files", "terminal"):
                 verify_text_pixels(files, f"layout-details-{app}-size", f"{ww} X {wh}")
+            # Arrange opens the existing organizer for the currently active
+            # client; Return reopens Details without changing focus or geometry.
+            click(center, (270, height - 84))
+            arranging = shot("layout-details-arrange")
+            verify_text_pixels(arranging, "organizer-title", "WINDOW ORGANIZER")
+            verify_text_pixels(arranging, "desktop-active-app", "FILES ACTIVE")
+            click(center, (500, height - 180))
+            detail_return = shot("layout-details-arrange-back")
+            verify_text_pixels(detail_return, "settings-title", "WINDOW DETAILS")
+            verify_text_pixels(detail_return, "layout-details-files-state", "ACTIVE")
+            for app in ("files", "terminal"):
+                verify_text_pixels(detail_return, f"layout-details-{app}-size", f"{ww} X {wh}")
             click(center, (100, height - 84))
             verify_text_pixels(shot("layout-details-back"), "settings-title", "DESKTOP LAYOUT GUIDE")
             click(center, (100, height - 84))

@@ -133,6 +133,8 @@ struct WindowOrganizer {
  page: Option<OrganizerPage>,
  target: usize,
  from_settings: bool,
+ #[cfg(not(feature="slint-about"))]
+ from_layout_details: bool,
  observed: Option<Positions>,
  undo: Option<Positions>,
  redo: Option<Positions>,
@@ -1105,13 +1107,17 @@ impl Manager{
   self.access_tools.close();
   self.organizer.page=None;
   #[cfg(not(feature="slint-about"))]
-  {self.organizer.placement_preview=None;}
+  {self.organizer.placement_preview=None;self.organizer.from_layout_details=false;}
   self.status_tray.close();
   self.session=None;
   self.switcher=None;
  }
  fn open_organizer(&mut self,from_settings:bool){
+  #[cfg(not(feature="slint-about"))]
+  let from_details=from_settings&&self.settings==Some(SettingsPage::LayoutDetails);
   self.set_launcher(true);
+  #[cfg(not(feature="slint-about"))]
+  {self.organizer.from_layout_details=from_details;}
   self.organizer.synchronize(&self.frame);
   self.organizer.page=Some(OrganizerPage::Home);
   self.organizer.target=usize::from(self.frame.front-1);
@@ -1837,6 +1843,11 @@ impl Manager{
     },
     Organize::Return=>{
      if self.organizer.page==Some(OrganizerPage::Home){
+      #[cfg(not(feature="slint-about"))]
+      if self.organizer.from_layout_details{
+       self.open_settings();self.settings=Some(SettingsPage::LayoutDetails);
+       self.launcher_focus=Some(layout_guide::ARRANGE_ENTRY_INDEX);return;
+      }
       self.open_settings();
       self.launcher_focus=SETTINGS_HOME.iter().position(|&(_,a,_,_)|matches!(a,OpenOrganizer));
      }else{
@@ -2930,6 +2941,7 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     let label=match action{
      SearchClear if self.app_search.as_ref().is_some_and(AppSearch::can_restore_query)=>b"UNDO CLEAR".as_slice(),
+     OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::Home)&&self.organizer.from_layout_details=>b"BACK DETAILS".as_slice(),
      LauncherAction::CommandReviewToggle if self.command_palette().is_some_and(ActionPalette::review_mode)=>b"DIRECT".as_slice(),
      LauncherAction::CommandReviewOpen if self.command_preview().is_some_and(|p|p.category==b"APP")=>b"OPEN APP".as_slice(),
      _=>label,

@@ -27,10 +27,13 @@ pub(super) fn returning_from_details(from:Option<SettingsPage>,to:SettingsPage)-
     {let _=(from,to);false}
 }
 #[cfg(not(feature="slint-about"))]
+pub(super) const ARRANGE_ENTRY_INDEX:usize=2;
+#[cfg(not(feature="slint-about"))]
 pub(super) const DETAIL_ACTIONS:&[LauncherChoice]=&[
     ((32,140,153,28),LauncherAction::ShowFiles,b"SHOW FILES",b""),
     ((195,140,153,28),LauncherAction::ShowTerminal,b"SHOW TERM",b""),
-    ((32,98,316,28),LauncherAction::Settings(SettingsPage::LayoutGuide),b"BACK TO GUIDE",b""),
+    ((195,98,153,28),LauncherAction::OpenOrganizer,b"ARRANGE",b""),
+    ((32,98,153,28),LauncherAction::Settings(SettingsPage::LayoutGuide),b"BACK",b""),
 ];
 
 #[cfg(not(feature="slint-about"))]
@@ -205,10 +208,51 @@ mod tests {
             m.launcher_focus=Some(1);m.control(b"K\x10").unwrap();m.control(b"K\n").unwrap();
             assert_eq!(m.frame.front,1);assert_eq!(m.frame.windows[0],before[0]);
             assert_eq!(m.frame.windows[1],super::super::WindowFrame{minimized:false,..before[1]});
-            assert!(!m.open_notes);m.activate_launcher_choice(2);
+            assert!(!m.open_notes);m.activate_launcher_choice(DETAIL_ACTIONS.len()-1);
             assert!(m.settings==Some(SettingsPage::LayoutGuide));assert_eq!(m.launcher_focus,Some(DETAIL_ENTRY_INDEX));
         }
         assert_eq!(&position(u16::MAX,u16::MAX).0,b"X 65535 Y 65535");
+    }
+
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn arrange_from_details_reuses_live_organizer_history_and_returns_to_same_view() {
+        use super::super::{OrganizerPage,WindowOrganizer};
+        for (width,height) in [(640u16,480u16),(1280,800)]{
+            let mut m=desktop(width);m.frame.height=height;
+            m.frame.front=2;
+            open(&mut m);m.activate_launcher_choice(DETAIL_ENTRY_INDEX);
+            let before=m.frame.windows;let positions=WindowOrganizer::positions(&m.frame);
+            // Open via physical pointer, with Terminal as the active target.
+            for down in [3,2]{
+                let [a,b]=270u16.to_le_bytes();let [c,d]=(height-84).to_le_bytes();
+                m.control(&[b'M',a,b,c,d,down]).unwrap();
+            }
+            assert_eq!(m.organizer.page,Some(OrganizerPage::Home));
+            assert_eq!(m.organizer.target,1);assert!(m.organizer.from_layout_details);
+            assert_eq!(m.frame.windows,before);assert_eq!(m.frame.front,2);
+            // Open Precision, move left by one pixel via existing policies.
+            m.activate_launcher_choice(9);
+            m.activate_launcher_choice(2);m.activate_launcher_choice(0);
+            assert_eq!(m.frame.windows[1].x,before[1].x-1);
+            assert_eq!(m.frame.windows[0],before[0]);assert_eq!(m.organizer.undo,Some(positions));
+            m.activate_launcher_choice(super::super::ORGANIZER_PRECISION.len()-1);
+            assert_eq!(m.organizer.page,Some(OrganizerPage::Home));
+            // Home Back restores exactly this Details view and Arrange focus.
+            m.launcher_focus=Some(8);m.control(b"K\n").unwrap();
+            assert!(m.settings==Some(SettingsPage::LayoutDetails));assert_eq!(m.launcher_focus,Some(ARRANGE_ENTRY_INDEX));
+            assert_eq!(m.frame.front,2);assert!(!m.open_notes);
+            // Reopen by keyboard and confirm the ordinary history persists.
+            m.control(b"K\n").unwrap();assert_eq!(m.organizer.undo,Some(positions));
+            m.activate_launcher_choice(5);assert_eq!(m.organizer.page,Some(OrganizerPage::Memory));
+            let undo=super::super::ORGANIZER_MEMORY.iter().position(|&(_,action,_,_)|
+                matches!(action,LauncherAction::OrganizerAction(super::super::Organize::Undo))).unwrap();
+            m.activate_launcher_choice(undo);
+            assert_eq!(m.frame.windows,before);
+            m.set_launcher(false);assert!(!m.organizer.from_layout_details);
+            m.open_organizer(true);assert!(!m.organizer.from_layout_details);
+            m.activate_launcher_choice(8);assert!(m.settings==Some(SettingsPage::Home));
+        }
     }
 
 }
