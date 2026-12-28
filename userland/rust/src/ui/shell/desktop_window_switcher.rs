@@ -21,6 +21,10 @@ pub(super) struct Switcher {
     pressed: Option<usize>,
 }
 
+pub(super) fn row_visible(width:u16,height:u16,y:u16)->bool{
+    let (_,top)=origin(width,height);
+    (top..top+HEIGHT).contains(&y)
+}
 pub(super) fn origin(width: u16, height: u16) -> (u16, u16) {
     (width.saturating_sub(WIDTH) / 2, height.saturating_sub(HEIGHT) / 2)
 }

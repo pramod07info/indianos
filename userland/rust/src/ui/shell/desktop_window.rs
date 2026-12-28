@@ -2037,7 +2037,15 @@ mod font;
 /// opaque chrome, so a transparent foreground never reveals a rear window.
 impl Manager{
  pub fn render_row(&self,y:u16,pixels:&mut[u32],masks:[u32;3],
+   client:impl FnMut(usize,(u16,u16),&mut[u32])->Option<()>)->Option<()>{
+  self.render_row_policy::<true>(y,pixels,masks,client)
+ }
+ // Both the old unculled policy (host reference) and the optimized native
+ // renderer share every paint command. No cache, pixel rewrite or separate
+ // layout path is introduced. The opt-in Slint pilot keeps its old path.
+ fn render_row_policy<const CULL:bool>(&self,y:u16,pixels:&mut[u32],masks:[u32;3],
    mut client:impl FnMut(usize,(u16,u16),&mut[u32])->Option<()>)->Option<()>{
+  let cull=CULL&&!cfg!(feature="slint-about");
   let (width,height)=self.dimensions();
   if width>1600||height>1600||y>=height||pixels.len()!=usize::from(width)||
      masks.iter().any(|m|*m==0||(*m>>m.trailing_zeros())!=255)||
@@ -2075,16 +2083,19 @@ impl Manager{
   self.display_tools.grid(pixels,y,height,line,masks);
   self.display_tools.work_area(pixels,y,height,ink,masks,self.access&HIGH_CONTRAST!=0);
   let h=i32::from(height);
-  let current_status=self.status_snapshot();
+  // Status snapshot construction and readout formatting are needed only
+  // in the top bar or visible status panel, not every framebuffer row.
+  let current_status=(!cull||y<48||(self.status_tray.is_open()&&StatusTray::row_visible(y))).then(||self.status_snapshot());
   {
    let mut r=SceneRow{y:i32::from(y),pixels};
+   if !cull||y<48{
    let top_fill=if aid(aids::TOP_BAR){color(10,12,18)}else{shell};
    let top_ink=if aid(aids::TOP_BAR){white}else{ink};
    r.fill(0,0,i32::from(width),48,top_fill);r.fill(0,47,i32::from(width),1,line);
    r.text(20,18,b"INDIANOS DESKTOP",top_ink);
    let (resolution,length)=resolution_label(width,height);
    r.text((i32::from(width)-12*length as i32)/2,18,&resolution[..length],top_ink);
-   let status=self.status_tray.readout(current_status);
+   let status=self.status_tray.readout(current_status.unwrap());
    let bar_x=i32::from(width)-desktop_status_tray::BAR_READOUT_WIDTH;
    if self.status_tray.is_open(){r.fill(bar_x-4,9,199,32,if aid(aids::TOP_BAR){color(25,36,50)}else{title});}
    r.text(bar_x,18,status.bytes(),top_ink);
@@ -2093,6 +2104,8 @@ impl Manager{
    if bar_x-16 >= (i32::from(width)+12*length as i32)/2+4{
     icons::draw(&mut r,bar_x-16,19,Icon::Status,top_ink);
    }
+   }
+   if !cull||i32::from(y)>=h-42{
    r.fill(0,h-42,i32::from(width),42,dock);r.fill(0,h-42,i32::from(width),1,line);
    if aid(aids::DOCK_DIVIDER){
     r.fill(0,h-42,i32::from(width),2,color(16,19,28));
@@ -2136,12 +2149,17 @@ impl Manager{
      r.fill(x,h-DOCK_TOP,w,1,white);r.fill(x,h-DOCK_TOP+DOCK_HEIGHT-1,w,1,color(16,19,28));
     }
    }
+   }
   }
   let front=usize::from(self.frame.front-1);
   for slot in [1-front,front]{
    let w=self.frame.windows[slot];if w.minimized{continue;}
    let (x,wy,ww,wh)=(i32::from(w.x),i32::from(w.y),i32::from(w.width),i32::from(w.height));
-   {
+   // Even if a short experimental window exists, its last fallback
+   // Terminal glyph can extend to row 163. Keep that complete envelope.
+   // The client callback below remains unconditional for every visible
+   // window and scanline, preserving the existing stacking/read contract.
+   if !cull||(wy..wy+wh.max(164)).contains(&i32::from(y)){
     let mut r=SceneRow{y:i32::from(y),pixels};
     r.fill(x,wy,ww,wh,light);
     let top_fill=if aid(aids::TITLE_CONTRAST){
@@ -2225,13 +2243,22 @@ impl Manager{
   }
   let mut r=SceneRow{y:i32::from(y),pixels};
   if let Some(switcher)=self.switcher{
-   switcher.render(&mut r,width,height,self.frame.front,self.frame.windows,
-                   [shell,title,line,dock,ink,button,white,accent,color(16,19,28)]);
+   if !cull||window_switcher::row_visible(width,height,y){
+    switcher.render(&mut r,width,height,self.frame.front,self.frame.windows,
+                    [shell,title,line,dock,ink,button,white,accent,color(16,19,28)]);
+   }
   }else if self.status_tray.is_open(){
-   self.status_tray.render(&mut r,current_status,[shell,line,title,ink,button,white,accent,color(16,19,28)],
-    #[cfg(not(feature="slint-about"))] color(105,216,255));
+   if let Some(status)=current_status{
+    self.status_tray.render::<CULL>(&mut r,status,[shell,line,title,ink,button,white,accent,color(16,19,28)],
+     #[cfg(not(feature="slint-about"))] color(105,216,255));
+   }
   }else if self.frame.launcher&&self.dock_quick.is_none(){
    let (left,bottom,width,rows)=self.launcher_panel();
+   // Full panel, including the command refinement extension. Preserve
+   // a 32-pixel margin above the visible panel for all native labels and
+   // focus treatments; conservatively leave all rows below its top.
+   let cover=if self.command_refinements_visible(){bottom.max(COMMAND_REFINE_PANEL.1)}else{bottom};
+   if !cull||i32::from(y)>=h-cover-32{
    r.fill(left,h-bottom,width,rows,line);
    r.fill(left+1,h-bottom+1,width-2,rows-2,shell);
    r.fill(left+6,h-bottom+10,width-12,30,title);
@@ -2601,6 +2628,10 @@ impl Manager{
     if !self.launcher_choice_visible(action){continue;}
     #[cfg(not(feature="slint-about"))]
     let (left,bottom,width,rows)=self.app_result_rect((left,bottom,width,rows),action);
+    // Preserve a conservative margin for enlarged labels, all focus
+    // outlines and the dedicated sample/icon cells. No other row can
+    // receive a pixel from this choice, and hit testing is unchanged.
+    if cull&&!(h-bottom-8..h-bottom+rows+8).contains(&r.y){continue;}
     let enabled=self.launcher_choice_enabled(action);
     let active=matches!(action,Theme(theme) if self.theme==theme)
         ||matches!(action,Setting(flag) if flag<ACCESS_TOOLS&&self.access&flag!=0)
@@ -2757,9 +2788,11 @@ impl Manager{
     #[cfg(feature="slint-about")]
     r.text(42,h-65,hint,ink);
    }
+   }
   }
   if let Some(menu)=self.dock_quick{
    let p=dock_quick::panel(width,height);
+   if !cull||(p.y..p.y+p.h).contains(&i32::from(y)){
    #[cfg(not(feature="slint-about"))]
    let quick_large=self.access_tools.large_labels();
    #[cfg(not(feature="slint-about"))]
@@ -2860,6 +2893,7 @@ impl Manager{
      #[cfg(not(feature="slint-about"))]
      quick_focus(&mut r,q,quick_large,false);
     }
+   }
    }
    }
   }

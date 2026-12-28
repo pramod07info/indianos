@@ -956,3 +956,50 @@ fn insertion_marker_is_exact_below_text_at_compact_and_wide_sizes(){
   }
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn native_row_culling_preserves_exact_pixels_and_client_read_order(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  let check=|m:&Manager|{
+   for masks in [[0xff0000,0xff00,0xff],[0xff,0xff00,0xff0000]]{
+    let (mut old,mut new)=(vec![0u32;usize::from(width)],vec![0u32;usize::from(width)]);
+    for y in 0..height{
+     let (mut old_calls,mut new_calls)=(Vec::new(),Vec::new());
+     let blend=|slot:usize,screen:(u16,u16),out:&mut[u32],calls:&mut Vec<(usize,(u16,u16),usize)>|{
+      calls.push((slot,screen,out.len()));
+      if let Some(span)=m.client_read_span(slot,screen,out.len() as u16,(320,240)){
+       for i in 0..span.count{
+        if (span.x+i+span.y)%3!=0{out[usize::from(span.destination+i)]=masks[slot%3];}
+       }
+      }
+      Some(())
+     };
+     m.render_row_policy::<false>(y,&mut old,masks,|slot,screen,out|blend(slot,screen,out,&mut old_calls)).unwrap();
+     m.render_row_policy::<true>(y,&mut new,masks,|slot,screen,out|blend(slot,screen,out,&mut new_calls)).unwrap();
+     assert_eq!(old_calls,new_calls,"client order at {width}x{height} row {y}");
+     assert_eq!(old,new,"row parity at {width}x{height} row {y}, masks {masks:?}");
+    }
+   }
+  };
+  for access in [0,HIGH_CONTRAST|STRONG_FOCUS|WIDE_POINTER]{
+   m.access=access;
+   check(&m); // Desktop; both windows and pointer still compose.
+   app_search(&mut m);type_bytes(&mut m,b"brwse");check(&m);
+   click(&mut m,260,height-240);type_bytes(&mut m,b"help");check(&m);
+   click(&mut m,285,height-57);m.control(b"K\n").unwrap();check(&m);
+   m.control(b"Ka").unwrap();
+   click(&mut m,width-110,25);check(&m);
+   m.control(b"Ka").unwrap();
+   click(&mut m,550,height-25);check(&m);
+   m.control(b"Ka").unwrap();
+   m.control(b"WO").unwrap();check(&m);m.control(b"Wa").unwrap();
+   click(&mut m,602,height-25);check(&m);m.control(b"Ka").unwrap();
+   assert_eq!(m.launcher_mode(),0);
+  }
+ }
+}

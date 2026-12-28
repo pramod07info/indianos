@@ -95,3 +95,36 @@ gate receipt, job timeout nor artifact scope is reduced.
 The potential wall-time gain is the overlap of the independent ~80-minute
 repeat; actual concurrent CI results and runner resource measurements,
 not this estimate or host scheduling controls, establish the benefit.
+
+## Native scanline rendering efficiency
+
+The existing PID4 native renderer now skips shell paint operations whose
+vertical bounds cannot intersect the current scanline. It preserves
+the original stacking order and visible-client scanline callback order;
+it does not cache client surfaces, alter framebuffer ownership or change
+the frame/input protocol. The opt-in Slint path retains the reference
+paint policy. This is CPU-side work reduction, not a GPU integration.
+
+A host-only before/after comparison against the preceding exact source
+tree rendered 357 distinct native frames across 640 × 480 and 1280 × 800.
+Each was compared pixel-for-pixel with blank RGB, patterned RGB and
+patterned BGR client surfaces. Callback order and the existing glyph
+assertions were unchanged. An in-tree regression also compares the two
+policies across normal and high-contrast layouts and pointer/focus aids.
+
+Illustrative host timing (median of five alternating batches, 15 full
+render passes per sample, same synthetic client surfaces; milliseconds):
+
+| Surface | 640 × 480 before → after | 1280 × 800 before → after |
+|---|---:|---:|
+| Desktop | 0.452 → 0.426 | 0.706 → 0.522 |
+| Apps | 0.561 → 0.443 | 0.877 → 0.649 |
+| App Search | 0.568 → 0.495 | 1.073 → 0.668 |
+| Command Palette | 0.969 → 0.665 | 1.640 → 0.926 |
+| Status Tray | 0.570 → 0.469 | 0.749 → 0.584 |
+| Dock Quick Actions | 0.561 → 0.470 | 0.779 → 0.598 |
+
+These are isolated host raster measurements, not QEMU guest frame times,
+input-to-visible latency, release performance guarantees, or a replacement
+for the existing physical-input, cold-boot and recovery acceptance checks.
+Exact-head CI still must verify the real guest.

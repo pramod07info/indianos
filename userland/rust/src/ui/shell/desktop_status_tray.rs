@@ -116,6 +116,7 @@ impl Tray{
  pub fn open(&mut self){self.page=Some(Page::Overview);self.focus=None;self.frozen=None;}
  pub fn close(&mut self){self.page=None;self.focus=None;self.frozen=None;}
  fn left(width:u16)->i32{i32::from(width)-WIDTH-14}
+ pub(super) fn row_visible(y:u16)->bool{(TOP..TOP+HEIGHT).contains(&i32::from(y))}
  pub fn bar_hit(width:u16,x:u16,y:u16)->bool{
   i32::from(x)>=i32::from(width)-BAR_READOUT_WIDTH&&y<47
  }
@@ -208,7 +209,8 @@ impl Tray{
   }
   line
  }
- pub fn render(&self,row:&mut SceneRow<'_>,live:Snapshot,colors:[u32;8],#[cfg(not(feature="slint-about"))] cool:u32){
+ pub fn render<const CULL:bool>(&self,row:&mut SceneRow<'_>,live:Snapshot,colors:[u32;8],#[cfg(not(feature="slint-about"))] cool:u32){
+  let cull=CULL&&!cfg!(feature="slint-about");
   let Some(page)=self.page else{return;};
   let [shell,line,title,ink,button,white,accent,outline]=colors;
   let shown=self.frozen.unwrap_or(live);
@@ -240,6 +242,9 @@ impl Tray{
   #[cfg(not(feature="slint-about"))]
   let comparison=comparison||matches!(page,Page::CompareFocus|Page::CompareFiles|Page::CompareTerminal|Page::ComparePointer|Page::CompareAids|Page::CompareAidGroup(_));
   row.text(left+326,TOP+18,if !comparison&&self.frozen.is_some(){b"HELD"}else{b"LIVE"},ink);
+  // These four detail labels use at most 21 pixels of height each.
+  // Formatting them for unrelated panel rows is pure wasted work.
+  if !cull||(TOP+55..TOP+55+3*23+21).contains(&row.y){
   let lines=if comparison{checkpoint_details(page,self.checkpoint,live)}else{details(page,shown,self.pin)};
   for (i,l) in lines.iter().enumerate(){
    let y=TOP+55+i as i32*23;
@@ -251,8 +256,10 @@ impl Tray{
    #[cfg(feature="slint-about")]
    row.text(left+16,y,l.bytes(),ink);
   }
+  }
   for (i,b) in self.controls().iter().copied().enumerate(){
    let (bx,by)=Self::button_origin(i);
+   if cull&&!(by..by+30).contains(&row.y){continue;}
    let active=matches!(b.action,Action::SetPin(pin) if pin==self.pin);
    #[cfg(feature="slint-about")]
    row.fill(left+bx,by,194,30,if active{button}else{line});
@@ -555,7 +562,7 @@ mod tests {
    let colors=[0x0a0c12,0xb4c3da,0x161c24,0xffffff,0x1a3260,0xffffff,0xf79f3c,0x10131c];
    let left=Tray::left(width);let (x,y)=Tray::button_origin(0);
    let (x,y)=(left+x,y);
-   let draw=|row_y:i32|{let mut row=vec![0;usize::from(width)];tray.render(&mut SceneRow{y:row_y,pixels:&mut row},current,colors,0x69d8ff);row};
+   let draw=|row_y:i32|{let mut row=vec![0;usize::from(width)];tray.render::<true>(&mut SceneRow{y:row_y,pixels:&mut row},current,colors,0x69d8ff);row};
    assert_eq!(draw(y)[(x+90)as usize],0x69d8ff);
    assert_eq!(draw(y+28)[(x+90)as usize],0x69d8ff);
    assert_eq!(draw(y+15)[(x+1)as usize],0x69d8ff);
@@ -717,7 +724,7 @@ mod tests {
       assert!(x+label.bytes().len() as i32*12<=Tray::left(width)+WIDTH-1);
       for y in top..top+14{
        let mut actual=vec![0;usize::from(width)];
-       t.render(&mut SceneRow{y,pixels:&mut actual},live,colors,0x69d8ff);
+       t.render::<true>(&mut SceneRow{y,pixels:&mut actual},live,colors,0x69d8ff);
        let mut expected=vec![0;usize::from(width)];
        SceneRow{y,pixels:&mut expected}.text(x,top,label.bytes(),ink);
        let end=x as usize+label.bytes().len()*12;
