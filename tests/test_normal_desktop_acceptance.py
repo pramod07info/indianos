@@ -63,6 +63,35 @@ def literal_pixel_expectation_errors(source):
             yield f"{prefix}: translated field outside framebuffer"
 
 
+class LayoutReviewHeaderPixels(unittest.TestCase):
+    def test_three_separate_header_fields_remain_exact(self):
+        for width,height in ((640,480),(1280,800)):
+            ink=bytes((38,53,80))
+            pixels=bytearray(width*height*3)
+            fields=(("organizer-review-title","LAYOUT REVIEW"),
+                    ("organizer-review-session","SESSION ONLY"),
+                    ("organizer-review-map-button","COMPARE MAP"))
+            for field,label in fields:
+                x,y,count=harness.text_field_bounds((width,height,pixels),field)
+                for row in range(14):
+                    for column in range(len(label)*12):
+                        index,inside=divmod(column,12)
+                        if inside<10 and harness.GLYPHS[label[index]][row//2] & (1 << (4-inside//2)):
+                            p=((y+row)*width+x+column)*3
+                            pixels[p:p+3]=ink
+            harness.verify_layout_review_header((width,height,bytes(pixels)))
+            # Corrupt an actual ink pixel in each independent field in turn.
+            for field,label in fields:
+                x,y,count=harness.text_field_bounds((width,height,pixels),field)
+                bad=bytearray(pixels)
+                touched=next(((y+row)*width+x+column)*3 for row in range(14)
+                    for column in range(len(label)*12)
+                    if pixels[((y+row)*width+x+column)*3:((y+row)*width+x+column)*3+3]==ink)
+                bad[touched:touched+3]=b"\x00\x00\x00"
+                with self.subTest(field=field,viewport=(width,height)),self.assertRaises(AssertionError):
+                    harness.verify_layout_review_header((width,height,bytes(bad)))
+
+
 class RecipeAndCompactRecoveryPixels(unittest.TestCase):
     @staticmethod
     def frame(width,height,points):

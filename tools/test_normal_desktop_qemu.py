@@ -263,6 +263,13 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         y = height - offset
     elif field == "organizer-title":
         x, y, count = 36, height - 298, 252
+    elif field in ("organizer-review-title", "organizer-review-session", "organizer-review-map-button"):
+        x, offset, count = {
+            "organizer-review-title": (36, 298, 216),
+            "organizer-review-session": (254, 298, 144),
+            "organizer-review-map-button": (426, 303, 132),
+        }[field]
+        y = height - offset
     elif field == "organizer-memory":
         x, y, count = 42, height - 104, 320
     elif field.startswith("converter-"):
@@ -443,7 +450,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
             "favorite-toggle", "display-tools-grid", "display-tools-undo", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
-            "organizer-title", "organizer-memory", "switcher-title", "switcher-footer",
+            "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "organizer-review-live",
             "dock-pins-title", "dock-pins-redo", "recipe-slot-a", "recipe-slot-b",
@@ -461,6 +468,14 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                 raise AssertionError(f"{field} pixels do not display exact {expected!r}")
             if require_clear_files_canvas and field != "terminal" and not ink and pixel != files_canvas:
                 raise AssertionError(f"{field} has a stray pixel on the Crystal Light canvas")
+
+
+def verify_layout_review_header(image: tuple[int,int,bytes]) -> None:
+    # The session badge now shares the header with the new map button.
+    # Check all three independent text fields, including trailing title cells.
+    verify_text_pixels(image, "organizer-review-title", "LAYOUT REVIEW")
+    verify_text_pixels(image, "organizer-review-session", "SESSION ONLY")
+    verify_text_pixels(image, "organizer-review-map-button", "COMPARE MAP")
 
 
 def verify_dock_pin_label(frame: tuple[int, int, bytes], right: bool, label: str) -> None:
@@ -3731,7 +3746,10 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
         else:
             acknowledged_key(session, "ret", selected)
         view = shot("route-" + query.replace(" ", "-"))
-        verify_text_pixels(view, field, title)
+        if query == "saved positions":
+            verify_layout_review_header(view)
+        else:
+            verify_text_pixels(view, field, title)
         verify_text_pixels(view, "desktop-active-app", "FILES ACTIVE")
         if query == "saved positions":
             verify_text_pixels(view, "organizer-memory", "NO SAVED POSITIONS")
@@ -4748,7 +4766,7 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
         raise AssertionError("Redo did not reapply the arranged Files origin")
     click(85, 181)  # Read-only review after redo.
     reviewed = shot("layout-review")
-    verify_text_pixels(reviewed, "organizer-title", "LAYOUT REVIEW")
+    verify_layout_review_header(reviewed)
     verify_text_pixels(reviewed, "organizer-review-live", f"{width-win_w} X {height-42-win_h}")
     verify_text_pixels(reviewed, "organizer-review-saved", "45 X 75")
     verify_text_pixels(reviewed, "organizer-review-apply", "45 X 75")
@@ -4767,12 +4785,12 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
         if any(color_at(saved_map, px, my) != bytes((38,53,80)) for px in range(mx,right)):
             raise AssertionError("Saved layout map did not render the expected active window bounds")
     click(470, 72)
-    verify_text_pixels(shot("saved-layout-map-back"), "organizer-title", "LAYOUT REVIEW")
+    verify_layout_review_header(shot("saved-layout-map-back"))
     click(85, 181)  # Back, no positions changed.
     if color_at(shot("review-canceled"), positioned_x, positioned_y) != bytes((255, 255, 255)):
         raise AssertionError("Review moved Files without explicit apply")
     acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
-    verify_text_pixels(shot("review-reopened"), "organizer-title", "LAYOUT REVIEW")
+    verify_layout_review_header(shot("review-reopened"))
     click(85, 70)  # Apply Files only; Terminal must keep its live origin.
     partial = shot("review-apply-files")
     verify_text_pixels(partial, "organizer-review-live", "45 X 75")
