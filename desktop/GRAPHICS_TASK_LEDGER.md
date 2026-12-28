@@ -249,3 +249,84 @@ monitor/harness and runner overhead. These observations support continued
 D05 measurement, not full D05 closure. The PR evidence is not merged-main
 evidence. No production Slint promotion, damage protocol, hardware
 qualification or frozen alpha modification is implied.
+
+### 2026-12-28 post-merge validation at #1074
+
+The exact merged main revision `fa120102e58a20da6fedf2750765f3476d04994b`
+shares the accepted #1074 PR tree `e5e9b084060a19ecba2c5d71d4fab3ab72b04b54`.
+The separate [main Slint panel run 52236153578](https://github.com/pramod07info/indianos/actions/runs/52236153578)
+passed. Artifact 18025128789 (526,131 bytes, SHA-256
+`2ea580440634af9188924f897d361143a0808ddf32fd96c5baa32e001e293c3f`)
+was independently downloaded and audited against that exact revision.
+Its 44 distinct raw framebuffer captures cover two real 1280×800 QEMU
+boots. Both independently verify bounded heap recovery, rejected client
+frame preservation, unrelated Terminal draft preservation, and timer
+pairs of 302/302 authenticated ticks. Both used nearby parking (240, 218).
+
+| Host median, seconds | Merged main boot 1 / 2 |
+| --- | --- |
+| Keyboard dispatch to publication | 0.628 / 0.626 |
+| Keyboard dispatch to verified capture | 0.635 / 0.633 |
+| Pointer dispatch to publication | 1.116 / 1.114 |
+| Pointer dispatch to verified capture | 2.424 / 2.419 |
+
+The separate earlier #1072 main pointer capture medians were 8.946/8.946
+seconds with the far parking path. The newer exact-main measurements
+show reduced host capture windows while publication timings are similar
+in these particular runs. The harness's deterministic packet-count
+comparison and actual guest acknowledgments support the nearby path;
+these runner observations are not a controlled benchmark or an isolated
+guest latency measurement. D05 remains in progress.
+
+The earlier #1072 exact merged revision
+`165c6226f058e05fa3d786f0c72c11254e6d4241` has now passed all 17
+applicable push workflows including [combined run 52221245308](https://github.com/pramod07info/indianos/actions/runs/52221245308).
+Its native desktop evidence artifact 18024749357 (53,335,217 bytes,
+SHA-256 `e2e80d42a3cd3e66a726cc6edac6dc4fcc3937af45c8192eea23743e577cbb88`)
+was independently checked for archive integrity and exact G4 receipt
+revision. The distinct raw screenshots of Calculator-to-Converter,
+hexadecimal conversion, duration conversion and live/proposed placement
+map were decoded, inspected and converted to PNG with equal RGB bytes.
+This is native QEMU evidence, not production Slint or real-device
+qualification. #1074 main combined regression was still running at this
+check. Neither the frozen Home Canvas revision nor production Slint
+admission is changed by these observations.
+
+### 2026-12-28 completion of #1074 merged-main receipts and #1076 PR acceptance
+
+All 13 applicable push workflows for exact main revision
+`fa120102e58a20da6fedf2750765f3476d04994b` subsequently passed, including
+[combined reliability run 52236153616](https://github.com/pramod07info/indianos/actions/runs/52236153616)
+and [Home Canvas at both viewports](https://github.com/pramod07info/indianos/actions/runs/52236153617).
+Native desktop artifact 18031509455 (54,267,999 bytes, SHA-256
+`08f44bebfda1eef32ad15dc5149190a36f176a1c76c0bf5720127fead0f08ae4`)
+passed ZIP integrity and exact G4 receipt revision validation. Distinct
+1280×800 raw frames for Desktop Tools, Calculator Memory, and Data Size
+were visually inspected; lossless PNG conversions matched all decoded RGB
+bytes. These are running native-guest screens, not Slint renderings or
+mockups.
+
+The exact main opt-in Slint About jobs
+[1280×800](https://github.com/pramod07info/indianos/actions/runs/52236153565/job/161534791710)
+and [640×480](https://github.com/pramod07info/indianos/actions/runs/52236153565/job/161534792149)
+both passed. Their logs independently report two load segments, 108 image
+pages (432 KiB) + 16 stack pages = **124/128 pages**, zero unresolved
+imports; each viewport retained its own artifact (18025124175 and
+18025837626 respectively). This is four pages of image-plus-stack headroom,
+not a measurement of reclaimed heap or proof of all D01–D08 criteria.
+
+[PR #1076](https://github.com/pramod07info/indianos/pull/1076) passed all 15
+applicable exact-head pull-request workflows at
+`1093de1094e6c7fade0c1764888dad906ffba616`, including
+[actual desktop and recovery run 52244585186](https://github.com/pramod07info/indianos/actions/runs/52244585186),
+and merged as `2d30b112ea6435071c86706fd00c250226b6598b`.
+Exact merged-main push qualification is separate and in progress at this
+report. No new independent review, physical hardware qualification or
+default Slint admission is claimed.
+
+For progress reporting, the 41-row scoped ledger's last full audit counted
+17 Verified, 16 In progress, 2 Blocked, 5 Planned and 1 Deferred. This
+supplement adds specific receipts without changing those row labels.
+Neither the audited-row ratio nor M1 gate acceptance measures the fraction
+of the entire desktop or OS that is implemented. Continue the native Ring 3
+default, opt-in Slint pilot, and frozen Home Canvas alpha boundary.

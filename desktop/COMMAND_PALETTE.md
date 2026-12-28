@@ -1,6 +1,6 @@
 # Home Canvas command palette
 
-Apps Search remains the ordinary app search by default (Files, Terminal and Notes in the native desktop; the opt-in Slint pilot retains its two-app list). Open **Apps → Search** and click **Commands** (or focus it using Tab/Up and press Enter), or type **commands** and press Enter. The ordinary application search stays available behind the command palette. Use **App Search** to return to that previous query. Native App Search uses the same app metadata and multi-word alias matcher as Commands: try `browse`, `console`, or `journal` to find Files, Terminal, or Notes. The query bar shows the actual number of visible apps; a unique result may be opened by Enter, while zero or multiple results never activate an app without an explicit selection. Visible native results pack into consecutive rows in the same stable Files/Terminal/Notes order, so a unique Terminal or Notes match occupies the first row rather than leaving blank holes. The same row geometry drives drawing and clicking; old empty positions never activate a hidden result. The bottom hint explains whether Enter opens a unique match or explicit selection is needed. Settings and other view routes remain in Commands, not App Search.
+Apps Search remains the ordinary app search by default (Files, Terminal and Notes in the native desktop; the opt-in Slint pilot retains its two-app list). Open **Apps → Search** and click **Commands** (or focus it using Tab/Up and press Enter), or type **commands** and press Enter. The ordinary application search stays available behind the command palette. Use **App Search** to return to that previous query. Native App Search uses the same app metadata and multi-word alias matcher as Commands: try `browse`, `console`, or `journal` to find Files, Terminal, or Notes. The query bar shows the actual number of visible apps; a unique result may be opened by Enter, while zero or multiple results never activate an app without an explicit selection. Visible native results pack into consecutive rows in the same stable Files/Terminal/Notes order, so a unique Terminal or Notes match occupies the first row rather than leaving blank holes. The same row geometry drives drawing and clicking; old empty positions never activate a hidden result. The bottom hint explains whether Enter opens a unique match or explicit selection is needed. Settings and other view routes remain in Commands, not App Search. In the native App Search, clearing a nonempty query temporarily changes the same button to **Undo Clear**. An explicit click or keyboard activation restores the exact query and caret, not an app launch. The saved query is single-use and discarded when text is edited, the search closes, or input is quarantined. Parked Commands keeps its separate query and recovery state; Slint’s opt-in pilot is unchanged.
 
 Results are actions that already exist in the running desktop, not suggestions for shell commands. **APP** results open Files, Terminal or Notes in the native desktop; **VIEW** results open Settings, Appearance, Accessibility, Display and Windows, Shortcuts, About, Window Organizer, Desktop Status, Window Guide, Screen Check, Review Saved, or Checkpoint. There is no command execution, power, filesystem mutation, or privilege action in the list.
 
@@ -165,6 +165,14 @@ memory intact. The panel accepts keyboard focus/Enter and pointer controls; dire
 numeric keys remain inert while reviewing Memory.
 Back from Calculator, closing the launcher or authenticated input loss discards
 all temporary calculation, history and memory state.
+A non-negative completed History item can also be copied to **Data Size**.
+The existing Calculator record remains immutable even if its current
+expression is unfinished. The copy opens as an explicit byte count, with
+a COPY cue; edits and direction changes affect only the temporary
+converter. Back discards the copy, preserves the original History item and
+current expression, and restores Data Size button focus. Negative or
+missing records cannot be copied, and authenticated input loss discards
+the temporary utility state just as it does for the number converter.
 The arithmetic is shared with the existing Terminal calc command, but
 this native view never submits a Terminal command, opens a file, writes
 storage, changes window focus, or adds a privileged input route. The
@@ -173,11 +181,11 @@ optional Slint pilot retains its original index.
 
 ## Native number converter
 
-Search **converter**, **radix**, **hex**, or **duration** in Commands.
+Search **converter**, **radix**, **hex**, **binary**, or **duration** in Commands.
 The bounded keypad converts unsigned 32-bit decimal to hexadecimal, hex to
-decimal, or literal seconds into hours, minutes and seconds. DEC/HEX/TIME
+decimal, binary to decimal, or literal seconds into hours, minutes and seconds. DEC/HEX/BIN/TIME
 changes the view of the same exact numeric value, never reinterprets the
-digits. A-F are only enabled for hexadecimal input. DEL/CLR are explicit;
+digits. A-F are only enabled for hexadecimal input. BIN displays all 32 bits in two 16-bit halves (HI and LO), and only 0/1 can append bits; mode changes preserve the same numeric value. DEL/CLR are explicit;
 an overflowed digit hides the conversion until DELETE acknowledges that
 rejected input or CLEAR resets the value, never silently converting a
 truncated value. Pointer selection and Tab/Up/Down/Enter use the existing
@@ -215,7 +223,7 @@ the temporary utility state; it never leaves a stale handoff to replay.
 
 
 When the native Converter is open, type digits directly, H for Hex, N for
-Decimal, T for seconds, Backspace to remove a digit, and X to clear.
+Decimal, I for Binary, T for seconds, Backspace to remove a digit, and X to clear.
 Hex accepts B–F in either case and uppercase A (Shift+A); lowercase A
 always closes the desktop modal. Typed and on-screen keys have the same
 bounds, enabled state and overflow recovery. A utility accepts these
@@ -234,7 +242,10 @@ or in Apps → Tools choose **Data Size** to enter an unsigned byte count up to
 the whole count and exact remaining bytes are shown, not a rounded size.
 For example, 1,099,511,627,899 bytes is 1 TiB plus 123 bytes, or
 1024 GiB plus 123 bytes. Enter digits directly or select the keypad with
-Tab/Enter or pointer. Delete removes one decimal digit, and Clear resets the
+Tab/Enter or pointer. The footer also lists direct K/M/G/T shortcuts;
+these choose KiB/MiB/GiB/TiB only within Data Size, retaining the current
+input and respecting the same disabled-action rules. Delete removes one
+decimal digit, and Clear resets the
 input; an overflowing digit suppresses the derived result until Delete
 acknowledges the rejected digit or Clear resets. Changing units in byte-to-unit mode never
 reinterprets the byte input. **Swap** (or the physical S key) opens the
@@ -280,3 +291,16 @@ Commands, select the matching route, and confirm its review. Opening either
 view does not edit or launch a pin. The command index now has 26 entries
 across seven pages (two on the last page). The optional Slint pilot still
 uses its original eight-entry index.
+
+### Remove one calculator history item
+
+In the native Calculator History, inspect an item and choose **Remove**.
+The confirmation names the exact selected result and defaults focus to
+Cancel. Confirming removes only that record, leaving the other records in
+order and preserving the current operands, draft, result and memory.
+**Undo Remove** on History returns the item to its original position once.
+A successful new calculation, another actual removal or Clear List
+supersedes this recovery point; failed arithmetic, inspecting a record or
+canceling does not. Closing the Calculator or losing authenticated input
+discards all temporary calculator state, including pending consent and
+recovery. No application dispatch or disk storage occurs.

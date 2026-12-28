@@ -672,6 +672,7 @@ const SEARCH_CAPACITY:usize=16;
 #[derive(Clone, Default)]
 struct AppSearch { bytes:[u8;SEARCH_CAPACITY], len:usize, commands:Option<ActionPalette>,
  #[cfg(not(feature="slint-about"))] cursor:usize,
+ #[cfg(not(feature="slint-about"))] cleared_query:Option<([u8;SEARCH_CAPACITY],usize,usize)>,
  #[cfg(not(feature="slint-about"))] commands_parked:bool,
  #[cfg(not(feature="slint-about"))] recent_open:bool,
  #[cfg(not(feature="slint-about"))] recent_clear:bool,
@@ -705,13 +706,31 @@ impl AppSearch{
   }
   #[cfg(not(feature="slint-about"))]
   if shell_action_index::query_edit(&mut self.bytes,&mut self.len,&mut self.cursor,key)==shell_action_index::QueryChange::Text{
-   self.app_mask=shell_action_index::app_search_mask(self.query());
-   self.view_match=shell_action_index::has_view_match(self.query());
+   self.cleared_query=None;
+   self.refresh_query_matches();
   }
  }
  fn clear_query(&mut self){
   self.bytes.fill(0);self.len=0;
-  #[cfg(not(feature="slint-about"))] {self.cursor=0;self.app_mask=0;self.view_match=false;}
+  #[cfg(not(feature="slint-about"))] {self.cursor=0;self.app_mask=0;self.view_match=false;self.cleared_query=None;}
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn refresh_query_matches(&mut self){
+  self.app_mask=shell_action_index::app_search_mask(self.query());
+  self.view_match=shell_action_index::has_view_match(self.query());
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn can_restore_query(&self)->bool{self.active_commands().is_none()&&self.len==0&&self.cleared_query.is_some()}
+ #[cfg(not(feature="slint-about"))]
+ fn clear_or_restore_query(&mut self){
+  if self.len>0{
+   let snapshot=(self.bytes,self.len,self.cursor);
+   self.clear_query();
+   self.cleared_query=Some(snapshot);
+  }else if let Some((bytes,len,cursor))=self.cleared_query.take(){
+   self.bytes=bytes;self.len=len;self.cursor=cursor;
+   self.refresh_query_matches();
+  }
  }
  #[cfg(not(feature="slint-about"))]
  fn place_query_cursor(&mut self,x:u16,y:u16,h:u16)->bool{
@@ -831,7 +850,7 @@ pub struct Manager{
  #[cfg(not(feature="slint-about"))]
  capacity:desktop_capacity::Capacity,
  #[cfg(not(feature="slint-about"))]
- converter_from_history:Option<u8>,
+ utility_from_history:Option<u8>,
  #[cfg(not(feature="slint-about"))]
  utility_from_apps:bool, // Hub and its child tools share this navigation origin.
  display_tools:display_tools::State,dock_quick:Option<dock_quick::Menu>,dock_pins:dock_quick::Pins,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,help_course:help::Course,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>,switcher:Option<Switcher>}
@@ -867,7 +886,7 @@ impl Manager{
  converter:desktop_converter::Converter::new(),
  #[cfg(not(feature="slint-about"))]
  capacity:desktop_capacity::Capacity::new(),
- #[cfg(not(feature="slint-about"))] converter_from_history:None,
+ #[cfg(not(feature="slint-about"))] utility_from_history:None,
  #[cfg(not(feature="slint-about"))] utility_from_apps:false,
  display_tools:display_tools::State::default(),dock_quick:None,dock_pins:dock_quick::Pins::new(),frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
    appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,help_course:help::Course::new(),access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default(),status_tray:StatusTray::default(),session:None,switcher:None})
@@ -891,10 +910,10 @@ impl Manager{
   self.calculator=desktop_calculator::Calculator::new();
   self.converter=desktop_converter::Converter::new();
   self.capacity=desktop_capacity::Capacity::new();
-  if matches!(self.settings,Some(SettingsPage::CalculatorHistory(_)))||self.converter_from_history.take().is_some(){
+  if matches!(self.settings,Some(SettingsPage::CalculatorHistory(_)))||self.utility_from_history.take().is_some(){
    self.settings=Some(SettingsPage::Calculator);
   }
-  self.converter_from_history=None;
+  self.utility_from_history=None;
   // Only clear focus if a utility actually owns the input.
   if matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::Converter|SettingsPage::Capacity)){self.launcher_focus=None;}
  }
@@ -1059,7 +1078,7 @@ impl Manager{
   self.app_search=None;
   self.settings=None;
   #[cfg(not(feature="slint-about"))]
-  {self.calculator=desktop_calculator::Calculator::new();self.converter=desktop_converter::Converter::new();self.capacity=desktop_capacity::Capacity::new();self.converter_from_history=None;self.utility_from_apps=false;}
+  {self.calculator=desktop_calculator::Calculator::new();self.converter=desktop_converter::Converter::new();self.capacity=desktop_capacity::Capacity::new();self.utility_from_history=None;self.utility_from_apps=false;}
   self.dock_quick=None;
   self.dock_pins.close();
   self.access_tools.close();
@@ -1326,6 +1345,8 @@ impl Manager{
    (_,LauncherAction::RecentSlot(slot))=>self.recent_commands.get(slot).is_some_and(Option::is_some),
    #[cfg(not(feature="slint-about"))]
    (_,LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Select(slot)))=>self.calculator.has_record(slot),
+   #[cfg(not(feature="slint-about"))]
+   (_,LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::UndoRemove))=>self.calculator.can_undo_remove(),
    (_,OrganizerAction(Organize::Return)) if self.organizer.page==Some(OrganizerPage::Home)=>self.organizer.from_settings,
    _=>true,
   }
@@ -1337,6 +1358,8 @@ impl Manager{
    LauncherAction::Help(action)=>self.help_course.enabled(action),
    Setting(code) if code>=ACCESS_TOOLS=>self.access_tools.enabled(code),
    LauncherAction::CommandPage(forward)=>self.command_palette().is_some_and(|p|p.can_page(forward)),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::DisplayTool(a)=>self.display_tools.enabled(a),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::RecentClear=>self.recent_commands[0].is_some(),
    #[cfg(not(feature="slint-about"))]
@@ -1444,7 +1467,7 @@ impl Manager{
       #[cfg(feature="slint-about")]
       {*search=AppSearch::default();}
       #[cfg(not(feature="slint-about"))]
-      {search.clear_query();}
+      {search.clear_or_restore_query();}
      }
     }
     self.launcher_focus=None;
@@ -1552,12 +1575,13 @@ impl Manager{
    Settings(page)=>{
     #[cfg(not(feature="slint-about"))]
     if page==SettingsPage::Home{
-     if self.settings==Some(SettingsPage::Converter){
-      if let Some(slot)=self.converter_from_history.take(){
-       self.converter=desktop_converter::Converter::new();
+     if matches!(self.settings,Some(SettingsPage::Converter|SettingsPage::Capacity)){
+      if let Some(slot)=self.utility_from_history.take(){
+       let focus=if self.settings==Some(SettingsPage::Capacity){desktop_calculator::CAPACITY_ENTRY}else{desktop_calculator::CONVERT_ENTRY};
+       self.converter=desktop_converter::Converter::new();self.capacity=desktop_capacity::Capacity::new();
        if self.calculator.has_record(slot){
         self.settings=Some(SettingsPage::CalculatorHistory(desktop_calculator::HistoryPage::Detail(slot)));
-        self.launcher_focus=Some(desktop_calculator::CONVERT_ENTRY);
+        self.launcher_focus=Some(focus);
        }else{self.settings=Some(SettingsPage::Calculator);self.launcher_focus=None;}
        return;
       }
@@ -1594,7 +1618,14 @@ impl Manager{
     }else{self.settings.and_then(|from|about::return_focus(from,page))};
     self.settings=Some(page);
    },
-   LauncherAction::DisplayTool(a)=>self.display_tools.apply(a),
+   LauncherAction::DisplayTool(a)=>{
+    self.display_tools.apply(a);
+    #[cfg(not(feature="slint-about"))]
+    if matches!(a,display_tools::Action::ResetAll|display_tools::Action::UndoReset){
+     self.launcher_focus=Some(choice);
+     if !self.display_tools.enabled(a){self.advance_launcher_focus(false);}
+    }
+   },
    #[cfg(not(feature="slint-about"))]
    LauncherAction::Calculator(key)=>{
     self.calculator.apply(key);
@@ -1606,7 +1637,7 @@ impl Manager{
    LauncherAction::Capacity(key)=>{self.capacity.apply(key);self.launcher_focus=Some(choice);},
    #[cfg(not(feature="slint-about"))]
    LauncherAction::CalculatorHistory(action)=>{
-    use desktop_calculator::{HistoryAction as A,HistoryPage as P,HISTORY_ENTRY,MEMORY_ENTRY};
+    use desktop_calculator::{HistoryAction as A,HistoryPage as P,HISTORY_ENTRY,MEMORY_ENTRY,REMOVE_ENTRY};
     let page=match self.settings{
      Some(SettingsPage::CalculatorHistory(page))=>Some(page),_=>None,
     };
@@ -1628,13 +1659,16 @@ impl Manager{
      (Some(P::Detail(slot)),A::Use) if self.calculator.use_record(slot)=>{
       self.settings=Some(SettingsPage::Calculator);self.launcher_focus=Some(HISTORY_ENTRY);
      },
-     (Some(P::Detail(slot)),A::Convert)=>{
+     (Some(P::Detail(slot)),A::Convert|A::ToCapacity)=>{
       if let Some(value)=self.calculator.converted_value(slot){
        // Copy only this completed unsigned-compatible record. Calculator
        // draft, operands and list stay untouched while the converter is open.
-       self.converter=desktop_converter::Converter::seeded(value);
-       self.converter_from_history=Some(slot);
-       self.settings=Some(SettingsPage::Converter);self.launcher_focus=None;
+       if action==A::Convert{
+        self.converter=desktop_converter::Converter::seeded(value);self.settings=Some(SettingsPage::Converter);
+       }else{
+        self.capacity=desktop_capacity::Capacity::seeded(u64::from(value));self.settings=Some(SettingsPage::Capacity);
+       }
+       self.utility_from_history=Some(slot);self.launcher_focus=None;
       }
      },
      (Some(P::List),A::MemoryOpen)=>{
@@ -1652,6 +1686,18 @@ impl Manager{
      (Some(P::Memory),A::MemoryStore|A::MemoryAdd|A::MemorySub|A::MemoryClear)=>{
       self.calculator.memory_action(action);
       self.launcher_focus=Some(if self.calculator.history_enabled(P::Memory,action){choice}else{4});
+     },
+     (Some(P::Detail(slot)),A::Remove) if self.calculator.has_record(slot)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::ConfirmRemove(slot)));self.launcher_focus=Some(0);
+     },
+     (Some(P::ConfirmRemove(slot)),A::CancelRemove)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::Detail(slot)));self.launcher_focus=Some(REMOVE_ENTRY);
+     },
+     (Some(P::ConfirmRemove(slot)),A::ConfirmRemove) if self.calculator.remove_record(slot)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::List));self.launcher_focus=Some(7);
+     },
+     (Some(P::List),A::UndoRemove)=>{
+      if let Some(slot)=self.calculator.undo_remove(){self.launcher_focus=Some(usize::from(slot));}
      },
      (Some(P::List),A::Clear) if self.calculator.has_history()=>{
       self.settings=Some(SettingsPage::CalculatorHistory(P::ConfirmClear));self.launcher_focus=Some(0);
@@ -2762,15 +2808,15 @@ impl Manager{
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::CalculatorHistory(page))=>self.calculator.draw_history(&mut r,h,ink,page),
      #[cfg(not(feature="slint-about"))]
-     Some(SettingsPage::Converter)=>self.converter.draw(&mut r,h,ink,self.converter_from_history.is_some()),
+     Some(SettingsPage::Converter)=>self.converter.draw(&mut r,h,ink,self.utility_from_history.is_some()),
      #[cfg(not(feature="slint-about"))]
-     Some(SettingsPage::Capacity)=>self.capacity.draw(&mut r,h,ink),
+     Some(SettingsPage::Capacity)=>self.capacity.draw(&mut r,h,ink,self.utility_from_history.is_some()),
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::Utilities)=>{
       r.text(42,h-251,b"LOCAL SESSION UTILITIES",ink);
       r.text(42,h-234,b"BACK CLEARS EACH TOOL",ink);
       r.text(42,h-187,b"MATH HISTORY MEMORY",ink);
-      r.text(42,h-137,b"DEC HEX AND SECONDS",ink);
+      r.text(42,h-137,b"DEC HEX BIN SECONDS",ink);
       r.text(42,h-87,b"BYTES KIB MIB GIB TIB",ink);
      },
      _=>{},
@@ -2833,6 +2879,7 @@ impl Manager{
     };
     #[cfg(not(feature="slint-about"))]
     let label=match action{
+     SearchClear if self.app_search.as_ref().is_some_and(AppSearch::can_restore_query)=>b"UNDO CLEAR".as_slice(),
      LauncherAction::CommandReviewToggle if self.command_palette().is_some_and(ActionPalette::review_mode)=>b"DIRECT".as_slice(),
      LauncherAction::CommandReviewOpen if self.command_preview().is_some_and(|p|p.category==b"APP")=>b"OPEN APP".as_slice(),
      _=>label,

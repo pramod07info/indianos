@@ -11,7 +11,9 @@ impl Unit{
 pub(super) enum Key{Digit(u8),Unit(Unit),Delete,Clear,Swap}
 impl Key{
  pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
-  b'0'..=b'9'=>Self::Digit(byte-b'0'),8|127=>Self::Delete,b'x'=>Self::Clear,b's'=>Self::Swap,_=>return None,
+  b'0'..=b'9'=>Self::Digit(byte-b'0'),8|127=>Self::Delete,b'x'=>Self::Clear,b's'=>Self::Swap,
+  b'k'=>Self::Unit(Unit::Kib),b'm'=>Self::Unit(Unit::Mib),
+  b'g'=>Self::Unit(Unit::Gib),b't'=>Self::Unit(Unit::Tib),_=>return None,
  })}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
@@ -19,6 +21,7 @@ pub(super) struct Capacity{value:u64,entered:bool,invalid:bool,unit:Unit,reverse
  other:(u64,bool,bool,Unit)}
 impl Capacity{
  pub(super) const fn new()->Self{Self{value:0,entered:false,invalid:false,unit:Unit::Gib,reverse:false,other:(0,false,false,Unit::Gib)}}
+ pub(super) fn seeded(value:u64)->Self{Self{value,entered:true,..Self::new()}}
  pub(super) fn unit(self)->Unit{self.unit}
  pub(super) fn enabled(self,key:Key)->bool{match key{
   Key::Digit(d)=>!self.invalid&&d<=9,Key::Unit(_)=>!self.invalid,
@@ -41,9 +44,10 @@ impl Capacity{
  }
  fn parts(self)->Option<(u64,u64)>{(!self.reverse&&!self.invalid).then_some((self.value/self.unit.bytes(),self.value%self.unit.bytes()))}
  fn total(self)->Option<u64>{if self.reverse&&!self.invalid{self.value.checked_mul(self.unit.bytes())}else{None}}
- pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
+ pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool){
   if self.reverse{row.text(162,h-281,self.unit.label(),ink);row.text(210,h-281,b"COUNT",ink);}
   else{row.text(162,h-281,b"BYTES",ink);}
+  if history_copy{row.text(282,h-281,b"COPY",ink);}
   let (value,n)=decimal(self.value);row.text(42,h-254,&value[..n],ink);
   if self.reverse&&!self.invalid{
    if let Some(bytes)=self.total(){
@@ -59,7 +63,8 @@ impl Capacity{
   }else{
    row.text(42,h-236,b"OUT OF RANGE",ink);row.text(42,h-218,b"DEL OR CLR",ink);
   }
-  row.text(42,h-67,if self.reverse{b"TO BYTES".as_slice()}else{b"REM IS BYTES"},ink);
+  row.text(42,h-76,if self.reverse{b"TO BYTES".as_slice()}else{b"REM IS BYTES"},ink);
+  row.text(42,h-62,b"K M G T KEYS",ink);
  }
 }
 fn decimal(mut value:u64)->([u8;20],usize){
@@ -109,7 +114,7 @@ mod tests{
    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
     m.access=access;
     for (x,offset,label,count) in [(36,281,b"DATA SIZE".as_slice(),120usize),(42,254,b"1099511627899",300),
-     (42,236,b"TIB",60),(102,236,b"1",240),(42,218,b"REM",60),(102,218,b"123",240)]{
+     (42,236,b"TIB",60),(102,236,b"1",240),(42,218,b"REM",60),(102,218,b"123",240),(42,76,b"REM IS BYTES",144),(42,62,b"K M G T KEYS",144)]{
      let top=i32::from(height)-offset;
      for y in top..top+14{
       let mut actual=vec![0;usize::from(width)];m.render_row(y as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
@@ -146,7 +151,7 @@ mod tests{
     for (offset,label,count) in [(251,b"LOCAL SESSION UTILITIES".as_slice(),276usize),
      (234,b"BACK CLEARS EACH TOOL",300),(209,b"CALCULATOR",144),
      (187,b"MATH HISTORY MEMORY",300),(159,b"CONVERTER",108),
-     (137,b"DEC HEX AND SECONDS",300),(109,b"DATA SIZE",108),
+     (137,b"DEC HEX BIN SECONDS",300),(109,b"DATA SIZE",108),
      (87,b"BYTES KIB MIB GIB TIB",300),(64,b"BACK",48)]{
      let top=i32::from(height)-offset;
      for y in top..top+14{
@@ -199,6 +204,36 @@ mod tests{
   assert!(c.invalid);c.apply(Key::Swap);assert_eq!(c.parts(),Some((0,0)));
   c.apply(Key::Swap);assert!(c.invalid);c.apply(Key::Delete);assert_eq!(c.value,u64::MAX);
  }
+ #[test]fn capacity_unit_shortcuts_reuse_enabled_choices_and_independent_direction(){
+  use super::super::{Manager};
+  for (width,height) in [(640u16,480u16),(1280,800)]{
+   let mut wire=[0u8;64];wire[..4].copy_from_slice(b"IWM1");
+   wire[4..8].copy_from_slice(&1u32.to_le_bytes());wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());wire[12]=1;
+   for (at,x,y) in [(16,45u16,75u16),(32,290,170)]{
+    for (off,v) in [(0,x),(2,y),(4,320),(6,240)]{wire[at+off..at+off+2].copy_from_slice(&v.to_le_bytes());}wire[at+8]=1;
+   }
+   wire[48..50].copy_from_slice(&(width-8).to_le_bytes());wire[50..52].copy_from_slice(&(height/2).to_le_bytes());
+   let mut m=Manager::new(&wire).unwrap();let windows=m.frame.windows;
+   m.control(b"Ka").unwrap();m.control(&[b'K',0x10]).unwrap();m.control(b"K\n").unwrap();
+   let [a,b]=250u16.to_le_bytes();let [c,d]=(height-102).to_le_bytes();
+   for buttons in [1,0]{m.control(&[b'M',a,b,c,d,buttons]).unwrap();}
+   assert!(m.settings==Some(SettingsPage::Capacity));
+   for &digit in b"1099511627899"{m.control(&[b'U',digit]).unwrap();}
+   for (key,unit,whole,slot) in [(b'k',Unit::Kib,1073741824,3),(b'm',Unit::Mib,1048576,7),(b'g',Unit::Gib,1024,11),(b't',Unit::Tib,1,15)]{
+    m.control(&[b'U',key]).unwrap();
+    assert_eq!(m.capacity.unit(),unit);assert_eq!(m.capacity.parts(),Some((whole,123)));
+    assert_eq!(m.launcher_focus,Some(slot));
+   }
+   m.control(b"Us").unwrap();m.control(b"U2").unwrap();m.control(b"Um").unwrap();
+   assert_eq!(m.capacity.total(),Some(2097152));m.control(b"Us").unwrap();
+   assert_eq!(m.capacity.parts(),Some((1,123)));m.control(b"Us").unwrap();
+   assert_eq!(m.capacity.total(),Some(2097152));
+   m.control(b"Ux").unwrap();for &d in b"184467440737095516150"{m.control(&[b'U',d]).unwrap();}
+   let invalid=m.capacity;assert!(invalid.invalid);m.control(b"Uk").unwrap();assert_eq!(m.capacity,invalid);
+   m.control(b"U\0").unwrap();assert_eq!(m.capacity,Capacity::new());
+   assert_eq!(m.frame.windows,windows);assert!(!m.open_notes);
+  }
+ }
  #[test]fn reverse_capacity_keyboard_pointer_and_exact_pixel_oracles(){
   use super::super::{Manager,HIGH_CONTRAST};
   for (width,height) in [(640u16,480u16),(1280,800)]{
@@ -219,7 +254,7 @@ mod tests{
     m.access=access;
     for (x,offset,label,count) in [(162,281,b"GIB".as_slice(),36usize),(210,281,b"COUNT",60),
      (42,254,b"2",240),(42,236,b"BYTES",60),(102,236,b"2147483648",240),
-     (42,218,b"EXACT",120),(42,67,b"TO BYTES",144)]{
+     (42,218,b"EXACT",120),(42,76,b"TO BYTES",144),(42,62,b"K M G T KEYS",144)]{
      let top=i32::from(height)-offset;
      for y in top..top+14{
       let mut actual=vec![0;usize::from(width)];m.render_row(y as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();

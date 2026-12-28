@@ -200,6 +200,10 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
             display_tools::Action::Grid64 => Icon::Grid,
             display_tools::Action::SpotlightOff | display_tools::Action::SpotlightOn => Icon::Spotlight,
             display_tools::Action::WorkAreaOff | display_tools::Action::WorkAreaOn => Icon::Bounds,
+            #[cfg(not(feature="slint-about"))]
+            display_tools::Action::ResetAll => Icon::Reset,
+            #[cfg(not(feature="slint-about"))]
+            display_tools::Action::UndoReset => Icon::Undo,
         },
         A::SettingsClose => Icon::Close,
         A::Setting(super::HIGH_CONTRAST) => Icon::Contrast,

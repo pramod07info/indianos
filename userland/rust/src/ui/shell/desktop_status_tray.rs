@@ -13,6 +13,7 @@ pub(super) struct Snapshot {
 pub(super) enum Pin{#[default] Active,Layout,Pointer,WorkArea,Visible,Palette,Resolution}
 #[derive(Clone,Copy,PartialEq,Eq)]
 pub(super) enum Page{Overview,Windows,Display,Input,Pins,Diagnostics,Geometry,Visual,Bounds,Checkpoint,CompareWindows,CompareDisplay,CompareVisual,
+ #[cfg(not(feature="slint-about"))] CompareHeldInput,
  #[cfg(not(feature="slint-about"))] CompareFocus,
  #[cfg(not(feature="slint-about"))] CompareFiles,
  #[cfg(not(feature="slint-about"))] CompareTerminal,
@@ -37,6 +38,11 @@ const DETAIL:[Button;3]=[
  Button{label:b"BACK",action:Action::Back},
  Button{label:b"HOLD SNAPSHOT",action:Action::Freeze},
  Button{label:b"CLOSE",action:Action::Close},
+];
+#[cfg(not(feature="slint-about"))]
+const HELD_INPUT:[Button;4]=[
+ DETAIL[0],DETAIL[1],DETAIL[2],
+ Button{label:b"COMPARE INPUT",action:Action::Open(Page::CompareHeldInput)},
 ];
 const PINS:[Button;8]=[
  Button{label:b"PIN LAYOUT",action:Action::SetPin(Pin::Layout)},
@@ -131,6 +137,8 @@ impl Tray{
    #[cfg(not(feature="slint-about"))] Some(Page::CompareVisual)=>&VISUAL_COMPARE,
    #[cfg(feature="slint-about")] Some(Page::CompareWindows|Page::CompareVisual)=>&COMPARE,
    Some(Page::CompareDisplay)=>&COMPARE,
+   #[cfg(not(feature="slint-about"))] Some(Page::Input) if self.frozen.is_some()=>&HELD_INPUT,
+   #[cfg(not(feature="slint-about"))] Some(Page::CompareHeldInput)=>&COMPARE,
    #[cfg(not(feature="slint-about"))] Some(Page::CompareFocus|Page::CompareFiles|Page::CompareTerminal|Page::ComparePointer|Page::CompareAidGroup(_))=>&COMPARE,
    Some(_)=>&DETAIL,None=>&[]}
  }
@@ -158,12 +166,17 @@ impl Tray{
  pub fn focused(&self)->Option<Action>{Some(self.button_action(*self.controls().get(self.focus?)?))}
  pub fn apply(&mut self,action:Action,live:Snapshot){
   match action{
-   Action::Open(page)=>{self.page=Some(page);self.focus=None;},
+   Action::Open(page)=>{
+    #[cfg(not(feature="slint-about"))]
+    if page==Page::CompareHeldInput&&(self.frozen.is_none()||self.page!=Some(Page::Input)){return;}
+    self.page=Some(page);self.focus=None;
+   },
    Action::Back=>{
     let prior=self.page;
     self.page=Some(match prior{
      Some(Page::Geometry|Page::Visual|Page::Bounds|Page::Checkpoint)=>Page::Diagnostics,
      Some(Page::CompareWindows|Page::CompareDisplay|Page::CompareVisual)=>Page::Checkpoint,
+     #[cfg(not(feature="slint-about"))] Some(Page::CompareHeldInput)=>Page::Input,
      #[cfg(not(feature="slint-about"))]
      Some(Page::CompareFocus|Page::CompareFiles|Page::CompareTerminal)=>Page::CompareWindows,
      #[cfg(not(feature="slint-about"))]
@@ -174,7 +187,13 @@ impl Tray{
     self.focus=self.controls().iter().position(|b|match b.action{Action::Open(page)=>prior==Some(page),_=>false});
    },
    Action::Freeze=>{self.frozen=Some(live);},
-   Action::Resume=>{self.frozen=None;},
+   Action::Resume=>{
+    self.frozen=None;
+    #[cfg(not(feature="slint-about"))] {
+     if self.page==Some(Page::CompareHeldInput){self.page=Some(Page::Input);}
+     if self.focus.is_some_and(|i|i>=self.controls().len()){self.focus=Some(1);}
+    }
+   },
    Action::SetPin(pin)=>self.pin=pin,
    Action::ResetPin=>self.pin=Pin::Active,
    Action::CaptureCheckpoint=>{
@@ -225,6 +244,7 @@ impl Tray{
    Page::Visual=>b"VISUAL AIDS",Page::Bounds=>b"WINDOW EDGES",
    Page::Checkpoint=>b"DESKTOP CHECKPOINT",Page::CompareWindows=>b"COMPARE WINDOWS",
    Page::CompareDisplay=>b"COMPARE DISPLAY",Page::CompareVisual=>b"COMPARE VISUAL",
+   #[cfg(not(feature="slint-about"))] Page::CompareHeldInput=>b"COMPARE INPUT",
    #[cfg(not(feature="slint-about"))] Page::CompareFocus=>b"FOCUS AND LAYOUT",
    #[cfg(not(feature="slint-about"))] Page::CompareFiles=>b"FILES VALUES",
    #[cfg(not(feature="slint-about"))] Page::CompareTerminal=>b"TERMINAL VALUES",
@@ -241,11 +261,16 @@ impl Tray{
   let comparison=matches!(page,Page::Checkpoint|Page::CompareWindows|Page::CompareDisplay|Page::CompareVisual);
   #[cfg(not(feature="slint-about"))]
   let comparison=comparison||matches!(page,Page::CompareFocus|Page::CompareFiles|Page::CompareTerminal|Page::ComparePointer|Page::CompareAids|Page::CompareAidGroup(_));
-  row.text(left+326,TOP+18,if !comparison&&self.frozen.is_some(){b"HELD"}else{b"LIVE"},ink);
+  let badge=if !comparison&&self.frozen.is_some(){b"HELD"}else{b"LIVE"};
+  #[cfg(not(feature="slint-about"))]
+  let badge=if page==Page::CompareHeldInput{b"BOTH"}else{badge};
+  row.text(left+326,TOP+18,badge,ink);
   // These four detail labels use at most 21 pixels of height each.
   // Formatting them for unrelated panel rows is pure wasted work.
   if !cull||(TOP+55..TOP+55+3*23+21).contains(&row.y){
   let lines=if comparison{checkpoint_details(page,self.checkpoint,live)}else{details(page,shown,self.pin)};
+  #[cfg(not(feature="slint-about"))]
+  let lines=if page==Page::CompareHeldInput{held_input_details(self.frozen,live)}else{lines};
   for (i,l) in lines.iter().enumerate(){
    let y=TOP+55+i as i32*23;
    #[cfg(not(feature="slint-about"))]
@@ -391,7 +416,7 @@ fn details(page:Page,s:Snapshot,pin:Pin)->[Line;4]{
   },
   Page::Checkpoint|Page::CompareWindows|Page::CompareDisplay|Page::CompareVisual=>{},
   #[cfg(not(feature="slint-about"))]
-  Page::CompareFocus|Page::CompareFiles|Page::CompareTerminal|Page::ComparePointer|Page::CompareAids|Page::CompareAidGroup(_)=>{},
+  Page::CompareHeldInput|Page::CompareFocus|Page::CompareFiles|Page::CompareTerminal|Page::ComparePointer|Page::CompareAids|Page::CompareAidGroup(_)=>{},
   Page::Bounds=>{
    for (slot,name) in [(0,b"FILES".as_slice()),(1,b"TERMINAL".as_slice())]{
     let w=s.windows[slot];let first=&mut rows[2*slot];
@@ -400,6 +425,19 @@ fn details(page:Page,s:Snapshot,pin:Pin)->[Line;4]{
     last.push(b"  BOTTOM ");last.number(w.y.saturating_add(w.height).saturating_sub(1));
    }
   },
+ }
+ rows
+}
+
+// A transient held input comparison is separate from the desktop checkpoint.
+#[cfg(not(feature="slint-about"))]
+fn held_input_details(held:Option<Snapshot>,live:Snapshot)->[Line;4]{
+ let mut rows=[Line::new();4];
+ let Some(held)=held else{rows[0].push(b"HOLD INPUT FIRST");return rows;};
+ for (row,label,state) in [(0,b"HELD XY  ".as_slice(),held),(2,b"LIVE XY  ".as_slice(),live)]{
+  rows[row].push(label);rows[row].pair(state.pointer,b" ");
+  rows[row+1].push(if row==0{b"HELD BUTTON  "}else{b"LIVE BUTTON  "});
+  rows[row+1].push(if state.primary{b"DOWN"}else{b"RELEASED"});
  }
  rows
 }
@@ -551,6 +589,45 @@ mod tests {
   t.apply(Action::ResetPin,s);assert_eq!(t.readout(s).bytes(),b"FILES ACTIVE");
  }
 
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn compare_held_input_is_read_only_and_reuses_the_transient_snapshot(){
+  for width in [640u16,1280]{
+   let mut held=snapshot();held.width=width;held.height=if width==640{480}else{800};
+   let mut current=held;current.pointer=(width-1,current.height-1);current.primary=true;
+   let mut tray=Tray::default();tray.open();tray.apply(Action::Open(Page::Input),held);
+   assert_eq!(tray.controls().len(),3);
+   tray.apply(Action::Open(Page::CompareHeldInput),current);assert!(tray.page==Some(Page::Input));
+   tray.apply(Action::CaptureCheckpoint,held);
+   tray.apply(Action::Freeze,held);assert_eq!(tray.controls().len(),4);
+   let (x,y)=Tray::button_origin(3);let x=Tray::left(width)+x;
+   let action=tray.click(width,(x+12)as u16,(y+15)as u16).unwrap();
+   assert!(action==Action::Open(Page::CompareHeldInput));tray.apply(action,current);
+   assert_eq!(tray.controls().len(),2);
+   let lines=held_input_details(tray.frozen,current);
+   assert_eq!(lines[0].bytes(),b"HELD XY  11 99");
+   assert_eq!(lines[1].bytes(),b"HELD BUTTON  RELEASED");
+   let expected=format!("LIVE XY  {} {}",width-1,current.height-1);
+   assert_eq!(lines[2].bytes(),expected.as_bytes());
+   assert_eq!(lines[3].bytes(),b"LIVE BUTTON  DOWN");
+   for ink in [0x263550,0xffffff]{
+    let colors=[0xdee5fa,0x95a3bc,0xdde4f7,ink,0x523e9d,0xffffff,0xf79f3c,0x10131c];
+    let x=Tray::left(width)+16;
+    for (i,label) in lines.iter().enumerate(){
+     let top=TOP+55+i as i32*23;
+     for y in top..top+14{
+      let mut actual=vec![0;usize::from(width)];tray.render::<true>(&mut SceneRow{y,pixels:&mut actual},current,colors,0x69d8ff);
+      let mut expected=vec![0;usize::from(width)];SceneRow{y,pixels:&mut expected}.text(x,top,label.bytes(),ink);
+      assert!(actual[x as usize..x as usize+336].iter().zip(expected[x as usize..x as usize+336].iter()).all(|(&a,&e)|(a==ink)==(e==ink)));
+     }
+    }
+   }
+   tray.advance(false);assert!(tray.focused()==Some(Action::Back));tray.apply(Action::Back,current);
+   assert!(tray.page==Some(Page::Input));assert!(tray.focused()==Some(Action::Open(Page::CompareHeldInput)));
+   assert_eq!(tray.frozen.unwrap().pointer,held.pointer);assert_eq!(tray.checkpoint.unwrap().pointer,held.pointer);
+   tray.apply(Action::Resume,current);assert_eq!(tray.controls().len(),3);
+   tray.close();assert!(tray.frozen.is_none());assert!(tray.checkpoint.is_some());
+  }
+ }
  #[cfg(not(feature="slint-about"))]
  #[test]fn tray_accessibility_reads_live_preferences_without_mutating_held_data(){
   for width in [640u16,1280]{

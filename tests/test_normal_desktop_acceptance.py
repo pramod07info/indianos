@@ -1013,6 +1013,39 @@ class NormalDesktopControls(unittest.TestCase):
                                 pixels[offset:offset + 3] = ink
         return width, height, bytes(pixels)
 
+    def test_app_search_clear_oracle_checks_label_and_authored_icon_independently(self):
+        import xml.etree.ElementTree as ET
+        for width, height in ((640, 480), (1280, 800)):
+            ink, bg = bytes((38, 53, 80)), bytes((215, 224, 255))
+            for undo, label in [(False, "CLEAR"), (True, "UNDO CLEAR")]:
+                pixels = bytearray(bg * (width * height))
+                def pixel(x, y, color):
+                    at = (y * width + x) * 3
+                    pixels[at:at + 3] = color
+                for i, char in enumerate(label):
+                    for dy in range(14):
+                        for dx in range(10):
+                            if harness.GLYPHS[char][dy // 2] & (1 << (4 - dx // 2)):
+                                pixel(205 + i * 12 + dx, height - 205 + dy, ink)
+                if not undo:
+                    root = ET.parse(ROOT / "desktop" / "icons" / "erase.svg").getroot()
+                    for rect in root:
+                        x, y, w, h = (int(rect.attrib[k]) for k in ("x", "y", "width", "height"))
+                        for dx in range(w):
+                            for dy in range(h):
+                                pixel(328 + x + dx, height - 204 + y + dy, ink)
+                frame = (width, height, pixels)
+                harness.verify_app_search_clear(frame, undo)
+                # A stray pixel in final label padding still fails.
+                pixel(324, height - 205, ink)
+                with self.assertRaises(AssertionError):
+                    harness.verify_app_search_clear(frame, undo)
+                pixel(324, height - 205, bg)
+                # A wrong or unexpected icon pixel is separately rejected.
+                pixel(328, height - 204, ink)
+                with self.assertRaises(AssertionError):
+                    harness.verify_app_search_clear(frame, undo)
+
     def test_dock_pin_oracle_validates_full_condensed_and_normal_glyphs(self):
         # Independent expected glyph placement: 11px condensed for GUIDED HELP,
         # 12px normal for SETTINGS. A one-pixel defect must still be rejected.
@@ -1418,7 +1451,7 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertEqual(new.actions, old.actions)
             self.assertEqual(new.shots, old.shots)
             self.assertEqual(new_checks, old_checks)
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 139)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 164)
             self.assertEqual(sum(check[0] == 'utility-icon' for check in new_checks), 6)
             self.assertGreater(len(new.shots), 40)
             if size == (1280, 800):

@@ -82,6 +82,17 @@ pub(super) fn draw(row: &mut SceneRow<'_>, h: i32, pattern: Pattern, manager: &M
             row.text(42,h-176,b"VERT HORIZ CHECKER",ink);
         }
         Pattern::Labels => {
+            #[cfg(not(feature="slint-about"))]
+            if manager.access_tools.large_labels() {
+                // Same bounded glyph renderer and active shell colors as
+                // native controls. Short samples fit at full 3x scale.
+                row.text(42,h-252,b"LARGE LABEL SAMPLE",ink);
+                row.fill(42,h-226,294,27,title);
+                super::desktop_accessibility_extra::label(row,53,h-223,272,b"PANEL ABC 123",ink);
+                row.fill(42,h-191,294,27,button);
+                super::desktop_accessibility_extra::label(row,53,h-188,272,b"BUTTON ABC 123",white);
+                return;
+            }
             row.text(42,h-252,b"READ IN CURRENT THEME",ink);
             row.fill(42,h-226,294,27,title);
             row.text(53,h-220,b"PANEL LABEL 012345",ink);
@@ -224,6 +235,50 @@ mod tests {
                 assert_eq!(m.frame.windows,windows);
                 assert_eq!(m.front(),front);
                 assert_eq!(m.access,access);
+            }
+        }
+    }
+
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn labels_follow_actual_reading_preference_at_both_sizes_without_setting_changes(){
+        for (width,height) in [(640u16,480u16),(1280,800)]{
+            let mut m=desktop_at(width,height);
+            let windows=m.frame.windows;
+            keys(&mut m,b"ag\t\t\n\x10\x10\x10\n\t\n");
+            assert!(m.settings==Some(SettingsPage::ScreenCheck(Pattern::Labels)));
+            let check=|m:&Manager,top:i32,text:&[u8],ink:u32,large:bool|{
+                let rows=if large{21}else{14};
+                // Test actual rasterized text against an independently
+                // built glyph mask at the appropriate 2x/3x scale.
+                let scale=if large{3}else{2};
+                for dy in 0..rows{
+                    let mut actual=vec![0;usize::from(width)];
+                    m.render_row((top+dy) as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+                    for (i,&ch) in text.iter().enumerate(){
+                        let bits=super::super::font::glyph(ch)[(dy/scale) as usize];
+                        for dx in 0..6*scale{
+                            let expected=dx<5*scale&&(bits&(1<<(4-dx/scale)))!=0;
+                            let x=53+i*6*scale as usize+dx as usize;
+                            assert_eq!(actual[x]==ink,expected,"pixel {x},{dy} at {width}x{height}");
+                        }
+                    }
+                }
+            };
+            let h=i32::from(height);
+            check(&m,h-220,b"PANEL LABEL 012345",0x263550,false);
+            check(&m,h-185,b"BUTTON LABEL ABCXYZ",0xffffff,false);
+            // Same reading flag used by the native accessibility control.
+            m.access_tools.apply(148,&mut m.launcher_focus);
+            assert!(m.access_tools.large_labels());
+            for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+                m.access=access;
+                check(&m,h-223,b"PANEL ABC 123",ink,true);
+                check(&m,h-188,b"BUTTON ABC 123",0xffffff,true);
+                assert_eq!(m.access,access);
+                assert!(m.access_tools.large_labels());
+                assert_eq!(m.frame.windows,windows);
+                assert_eq!(m.front(),1);
             }
         }
     }

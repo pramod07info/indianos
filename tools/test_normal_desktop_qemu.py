@@ -252,14 +252,17 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         suffix = field.removeprefix("converter-")
         x, offset, count = {"title": (36, 281, 108), "input-name": (42, 254, 132),
                             "input": (174, 254, 132), "output-name": (42, 236, 72),
-                            "output": (114, 236, 228), "status": (42, 218, 300)}[suffix]
+                            "output": (114, 236, 228), "status": (42, 218, 300),
+                            "binary-hi": (90, 254, 192), "binary-lo": (90, 236, 192),
+                            "binary-dec": (90, 218, 120)}[suffix]
         y = height - offset
     elif field.startswith("capacity-"):
         suffix = field.removeprefix("capacity-")
         x, offset, count = {"title": (36, 281, 120), "bytes": (42, 254, 300),
                             "unit": (42, 236, 60), "whole": (102, 236, 240),
                             "remainder": (102, 218, 240), "mode": (162, 281, 108),
-                            "status": (42, 218, 300)}[suffix]
+                            "status": (42, 218, 300), "copy": (282, 281, 48),
+                            "shortcuts": (42, 62, 144)}[suffix]
         y = height - offset
     elif field.startswith("calculator-memory-"):
         suffix = field.removeprefix("calculator-memory-")
@@ -278,7 +281,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
             x, offset, count = {"first": (174, 250, 132), "operator": (174, 226, 132),
                                 "second": (174, 202, 132), "result": (174, 178, 132),
                                 "status": (42, 143, 300), "copy-policy": (42, 123, 132), "convert": (205, 123, 84), "empty": (42, 247, 300),
-                                "confirm": (42, 249, 300), "retained": (42, 226, 300),
+                                "confirm": (42, 249, 300), "retained": (42, 226, 300), "remove-record": (42, 226, 300), "remove-undo": (42, 65, 132),
                                 "entry": (288, 280, 48)}[suffix]
         y = height - offset
     elif field.startswith("calculator-"):
@@ -330,6 +333,14 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = width - 418, 110, 300
     elif field in ("palette-refine-left", "palette-refine-right"):
         return (42 if field.endswith("left") else 205), height - 429, 144
+    elif field == "display-tools-grid":
+        x, y, count = 42, height - 251, 108
+    elif field == "display-tools-undo":
+        x, y, count = 198, height - 229, 144
+    elif field == "app-search-clear":
+        # Label ends at x=325; the separately checked Erase icon occupies
+        # x=328..339 only when the shorter CLEAR label leaves room.
+        x, y, count = 205, height - 205, 120
     elif field == "app-search-count":
         x, y, count = 260, height - 168, 72
     elif field == "app-search-no-match-hint":
@@ -398,7 +409,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
-            "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
+            "display-tools-grid", "display-tools-undo", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
             "organizer-title", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "organizer-review-live",
@@ -682,6 +693,21 @@ def move_pointer(session: QemuSession, previous: tuple[int, int], target: tuple[
         session.hmp(f"mouse_move {dx} {dy}")
         x, y = x + dx, y + dy
         await_pointer(session, x, y, buttons, since)
+
+
+def verify_app_search_clear(image: tuple[int, int, bytes], undo: bool) -> None:
+    """Check both the complete text lane and the independent trailing icon."""
+    verify_text_pixels(image, "app-search-clear", "UNDO CLEAR" if undo else "CLEAR")
+    # First-party erase.svg has this fixed 12x12 authored mask. The longer
+    # Undo Clear label leaves no icon lane; require all-clear padding then.
+    erase = (0x000, 0x000, 0x040, 0x0a0, 0x310, 0x418,
+             0x224, 0x1c2, 0x184, 0x078, 0x780, 0x000)
+    ink, background = bytes((38, 53, 80)), bytes((215, 224, 255))
+    for dy, bits in enumerate(erase):
+        for dx in range(12):
+            expected = ink if not undo and bits & (1 << dx) else background
+            if color_at(image, 328 + dx, image[1] - 204 + dy) != expected:
+                raise AssertionError("App Search Clear/Undo Clear trailing glyph mismatch")
 
 
 def utility_pointer_park(size: tuple[int, int]) -> tuple[int, int]:
@@ -2611,6 +2637,19 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
     moved = session.shot(folder / "desktop-0-app-search-caret-left.ppm")
     verify_text_pixels(moved, "search-query", "BROWSE")
     verify_query_caret(moved, command=False, position=2)
+    clear_query("cursor-recovery")
+    cleared = session.shot(folder / "desktop-0-app-search-undo-clear.ppm")
+    verify_app_search_clear(cleared, undo=True)
+    button = (260, height - 202)
+    move_pointer(session, center, button)
+    pointer_button(session, button, 1)
+    pointer_button(session, button, 0)
+    move_pointer(session, button, center)
+    restored = session.shot(folder / "desktop-0-app-search-restored-query.ppm")
+    verify_app_search_clear(restored, undo=False)
+    verify_text_pixels(restored, "search-query", "BROWSE")
+    verify_text_pixels(restored, "app-search-count", "1 APP")
+    verify_query_caret(restored, command=False, position=2)
     query_cursor_key(session, "shift-bracket_right", query)
     end = session.shot(folder / "desktop-0-app-search-caret-end.ppm")
     verify_text_pixels(end, "search-files", "FILE MANAGER")
@@ -3635,6 +3674,22 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             verify_text_pixels(shot("display-guide-back"), "settings-title", "DISPLAY AND WINDOWS")
             click(center, (295, height - 88))
             verify_text_pixels(shot("display-tools"), "settings-title", "DISPLAY TOOLS")
+            click(center, (100, height - 183))
+            click(center, (190, height - 133))
+            click(center, (100, height - 94))
+            verify_text_pixels(shot("display-tools-grid-on"), "display-tools-grid", "GRID 32")
+            click(center, (190, height - 82))
+            reset = shot("display-tools-reset")
+            verify_text_pixels(reset, "display-tools-grid", "GRID OFF")
+            verify_text_pixels(reset, "display-tools-undo", "UNDO READY")
+            click(center, (290, height - 82))
+            restored = shot("display-tools-undo")
+            verify_text_pixels(restored, "display-tools-grid", "GRID 32")
+            verify_text_pixels(restored, "display-tools-undo", "SESSION ONLY")
+            # Restore the neutral setting for following journeys.
+            click(center, (100, height - 183))
+            click(center, (70, height - 133))
+            click(center, (100, height - 94))
             click(center, (270, height - 111))
             arrangement = shot("window-arrangement-map")
             verify_text_pixels(arrangement, "settings-title", "WINDOW OVERLAP")
@@ -3794,7 +3849,7 @@ def utility_keys(session: QemuSession, *keys: str) -> None:
     # Direct physical key presses through the authenticated PID1 modal;
     # no UART typing or injection into the calculator model.
     allowed = {"shift-equal", "shift-a", "shift-8", "shift-5", "minus", "slash",
-               "equal", "backspace", "s", "x", "n", "h", "t", "f", *"0123456789"}
+               "equal", "backspace", "s", "x", "n", "h", "t", "f", "k", "m", "g", "i", *"0123456789"}
     for key in keys:
         if key not in allowed:
             raise AssertionError("unapproved physical utility key")
@@ -3924,6 +3979,31 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     acknowledged_key(session, "ret", selected)  # Convert remains selected and creates a fresh copy.
     verify_text_pixels(shot("calculator-history-copy-reopened"), "converter-input", "16")
     click(utility_park, (310, height - 62))
+    click(utility_park, (260, height - 58))
+    capacity_copy = shot("calculator-history-capacity-copy")
+    verify_text_pixels(capacity_copy, "capacity-title", "DATA SIZE")
+    verify_text_pixels(capacity_copy, "capacity-copy", "COPY")
+    verify_text_pixels(capacity_copy, "capacity-bytes", "16")
+    utility_keys(session, "7")
+    verify_text_pixels(shot("calculator-history-capacity-edited"), "capacity-bytes", "167")
+    click(utility_park, (310, height - 62))
+    capacity_return = shot("calculator-history-capacity-return")
+    verify_text_pixels(capacity_return, "calculator-history-result", "16")
+    verify_text_pixels(capacity_return, "calculator-history-status", "CLEAR CURRENT FIRST")
+    click(utility_park, (100, height - 58))
+    remove = shot("calculator-history-remove-confirm")
+    verify_text_pixels(remove, "settings-title", "REMOVE CALC ITEM")
+    verify_text_pixels(remove, "calculator-history-remove-record", "1 RESULT 16")
+    acknowledged_key(session, "ret", selected)  # Cancel is focused.
+    verify_text_pixels(shot("calculator-history-remove-canceled"), "calculator-history-result", "16")
+    acknowledged_key(session, "ret", selected)  # Reopen Remove.
+    click(utility_park, (260, height - 90))
+    removed = shot("calculator-history-remove-applied")
+    verify_text_pixels(removed, "calculator-history-empty", "NO CALCULATIONS")
+    verify_text_pixels(removed, "calculator-history-remove-undo", "UNDO REMOVE")
+    acknowledged_key(session, "ret", selected)  # Explicit focused Undo.
+    verify_text_pixels(shot("calculator-history-remove-undone"), "calculator-history-row-0", "1 RESULT 16")
+    acknowledged_key(session, "ret", selected)  # Review only.
     click(utility_park, (100, height - 90))
     click(utility_park, (260, height - 90))
     confirm = shot("calculator-history-clear-confirm")
@@ -4059,6 +4139,18 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(shot("converter-typed-delete"), "converter-input", "17")
     utility_keys(session, "x")
     verify_text_pixels(shot("converter-typed-clear"), "converter-input", "0")
+    click(utility_park, (172, height - 274))
+    utility_keys(session, "1", "0", "1", "1")
+    binary = shot("converter-binary")
+    verify_text_pixels(binary, "converter-binary-hi", "0000000000000000")
+    verify_text_pixels(binary, "converter-binary-lo", "0000000000001011")
+    verify_text_pixels(binary, "converter-binary-dec", "11")
+    utility_keys(session, "2", "f")
+    verify_text_pixels(shot("converter-binary-reject"), "converter-binary-dec", "11")
+    utility_keys(session, "n")
+    verify_text_pixels(shot("converter-binary-decimal"), "converter-input", "11")
+    utility_keys(session, "i")
+    verify_text_pixels(shot("converter-binary-restored"), "converter-binary-lo", "0000000000001011")
     click(utility_park, (310, height - 62))
     verify_text_pixels(shot("converter-back"), "settings-title", "SETTINGS")
     click(utility_park, (60, height - 24))
@@ -4105,7 +4197,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
                          ("utility-calculator", "CALCULATOR"),
                          ("utility-calculator-description", "MATH HISTORY MEMORY"),
                          ("utility-converter", "CONVERTER"),
-                         ("utility-converter-description", "DEC HEX AND SECONDS"),
+                         ("utility-converter-description", "DEC HEX BIN SECONDS"),
                          ("utility-data-size", "DATA SIZE"),
                          ("utility-data-size-description", "BYTES KIB MIB GIB TIB"),
                          ("utility-clear-policy", "BACK CLEARS EACH TOOL")):
@@ -4137,8 +4229,19 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     gib = shot("utility-data-size-gib")
     verify_text_pixels(gib, "capacity-bytes", "1099511627899")
     verify_text_pixels(gib, "capacity-unit", "GIB")
+    verify_text_pixels(gib, "capacity-shortcuts", "K M G T KEYS")
     verify_text_pixels(gib, "capacity-whole", "1024")
     verify_text_pixels(gib, "capacity-remainder", "123")
+    utility_keys(session, "k")
+    kib = shot("utility-data-size-kib-key")
+    verify_text_pixels(kib, "capacity-unit", "KIB")
+    verify_text_pixels(kib, "capacity-whole", "1073741824")
+    utility_keys(session, "m")
+    mib = shot("utility-data-size-mib-key")
+    verify_text_pixels(mib, "capacity-unit", "MIB")
+    verify_text_pixels(mib, "capacity-whole", "1048576")
+    utility_keys(session, "g")
+    verify_text_pixels(shot("utility-data-size-gib-key"), "capacity-unit", "GIB")
     click(utility_park, (310, height - 93))
     tib = shot("utility-data-size-tib")
     verify_text_pixels(tib, "capacity-unit", "TIB")
@@ -4154,6 +4257,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(reverse, "capacity-unit", "BYTES")
     verify_text_pixels(reverse, "capacity-whole", "2147483648")
     verify_text_pixels(reverse, "capacity-status", "EXACT")
+    verify_text_pixels(reverse, "capacity-shortcuts", "K M G T KEYS")
     utility_keys(session, "s")
     restored = shot("utility-data-size-forward-restored")
     verify_text_pixels(restored, "capacity-bytes", "1099511627899")
@@ -4751,6 +4855,25 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
         raise AssertionError("Keyboard focus outline did not show both edges")
     click((110, height - 149))  # Large labels across native surfaces.
     acknowledged_key(session, "a", "desktop Settings closed")
+    click((460, height - 25))  # Settings; do not change any reading aid.
+    click((115, height - 200))  # Display and Windows.
+    click((270, height - 127))  # Screen Check.
+    click((190, height - 124))  # Labels.
+    move_pointer(session, pointer, (width // 2, height - 12))
+    pointer = (width // 2, height - 12)
+    labels_large = shot("screen-check-large-labels")
+    verify_text_pixels(labels_large, "settings-title", "SCREEN CHECK")
+    # Full-scale samples are deliberately short. Inspect independent glyph
+    # masks in the real 3x renderer, not an isolated host-generated image.
+    for text, y, ink in (("PANEL ABC 123", height - 223, bytes((38, 53, 80))),
+                         ("BUTTON ABC 123", height - 188, bytes((255, 255, 255)))):
+        for dy in range(21):
+            for dx in range(272):
+                i, local = divmod(dx, 18)
+                lit = i < len(text) and local < 15 and GLYPHS[text[i]][dy // 3] & (1 << (4 - local // 3))
+                if (color_at(labels_large, 53 + dx, y + dy) == ink) != bool(lit):
+                    raise AssertionError("Screen Check enlarged sample did not match actual label preference")
+    acknowledged_key(session, "a", "desktop Settings closed")
     click((width - 100, 18))
     acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
     move_pointer(session, pointer, (width // 2, height - 12))
@@ -5286,6 +5409,20 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     held = shot("held")
     line(held, panel + 326, 73, "HELD", 58)
     line(held, panel + 16, 110, f"POINTER XY  {hold[0]} {hold[1]}")
+    click((panel + 247, 262))  # compare held input with actual live pointer
+    move(center)
+    compared = shot("held-input-comparison")
+    line(compared, panel + 16, 73, "COMPARE INPUT")
+    line(compared, panel + 326, 73, "BOTH", 58)
+    line(compared, panel + 16, 110, f"HELD XY  {hold[0]} {hold[1]}")
+    line(compared, panel + 16, 133, "HELD BUTTON  RELEASED")
+    line(compared, panel + 16, 156, f"LIVE XY  {center[0]} {center[1]}")
+    line(compared, panel + 16, 179, "LIVE BUTTON  RELEASED")
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    returned = shot("held-input-return")
+    line(returned, panel + 16, 73, "INPUT STATUS")
+    line(returned, panel + 16, 110, f"POINTER XY  {hold[0]} {hold[1]}")
     click(hold)
     move(center)
     live = shot("resumed")

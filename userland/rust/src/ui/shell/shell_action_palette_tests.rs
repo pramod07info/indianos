@@ -954,7 +954,7 @@ fn tools_menu_and_descriptions_fit_both_sizes_contrast_and_large_labels(){
      (42,if large{h-213}else{h-209},b"CALCULATOR",large,296),
      (42,h-187,b"MATH HISTORY MEMORY",false,228),
      (42,if large{h-163}else{h-159},b"CONVERTER",large,296),
-     (42,h-137,b"DEC HEX AND SECONDS",false,228),
+     (42,h-137,b"DEC HEX BIN SECONDS",false,228),
      (42,if large{h-113}else{h-109},b"DATA SIZE",large,296),
      (42,h-87,b"BYTES KIB MIB GIB TIB",false,240),
      (42,if large{h-68}else{h-64},b"BACK",large,296),
@@ -1335,5 +1335,57 @@ fn recent_remove_confirm_restore_and_expire_never_reorder_queries_or_clients(){
   click(&mut m,100,height-209);click(&mut m,250,height-57);click(&mut m,260,height-80);
   assert!(m.recent_removal.is_some());click(&mut m,260,height-80);click(&mut m,260,height-80);
   assert_eq!(m.recent_commands,[None;4]);assert!(m.recent_removal.is_none());
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn ordinary_app_search_clear_recovery_is_one_shot_and_keeps_cursor_and_parked_palette(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();app_search(&mut m);type_bytes(&mut m,b"journal");
+  m.control(b"Q{").unwrap();m.control(b"Q]").unwrap();
+  let before=m.app_search.as_ref().unwrap();
+  assert_eq!(before.cursor,1);assert_eq!(before.visible_mask(),4);
+  click(&mut m,250,height-202);
+  let s=m.app_search.as_ref().unwrap();
+  assert!(s.can_restore_query());assert_eq!(s.visible_mask(),7);
+  assert!(s.query().is_empty());assert_eq!(s.cursor,0);
+  assert_eq!(m.acknowledgement_mode(),2);
+  let px=width-30;m.control(&[b'M',px as u8,(px>>8) as u8,100,0,0]).unwrap();
+  for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+   m.access=access;
+   // Same native font and label geometry as the ordinary clear button.
+   let top=i32::from(height)-214+9;
+   for y in top..top+14{
+    let mut actual=vec![0;usize::from(width)];
+    m.render_row(y as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+    let mut expected=vec![0;usize::from(width)];
+    SceneRow{y,pixels:&mut expected}.text(205,top,b"UNDO CLEAR",ink);
+    assert!(actual[205..325].iter().zip(&expected[205..325]).all(|(&a,&e)|(a==ink)==(e==ink)),"{width}x{height} row {y}");
+   }
+  }
+  m.access=0;
+  // Keyboard reaches the same action and never opens the restored sole result.
+  m.control(b"K\t").unwrap();m.control(b"K\t").unwrap();
+  assert_eq!(m.launcher_focus,Some(1));m.control(b"K\n").unwrap();
+  let s=m.app_search.as_ref().unwrap();
+  assert_eq!(s.query(),b"JOURNAL");assert_eq!(s.cursor,1);assert_eq!(s.visible_mask(),4);
+  assert!(!s.can_restore_query());assert_eq!(m.acknowledgement_mode(),2);
+  // The parked command palette is independent of an ordinary app clear.
+  m.open_command_palette(false);type_bytes(&mut m,b"help");click(&mut m,100,height-275);
+  assert_eq!(m.app_search.as_ref().unwrap().query(),b"JOURNAL");
+  click(&mut m,250,height-202);click(&mut m,250,height-202);
+  assert_eq!(m.app_search.as_ref().unwrap().query(),b"JOURNAL");
+  m.open_command_palette(false);assert_eq!(m.command_palette().unwrap().query(),b"HELP");
+  click(&mut m,100,height-275);
+  click(&mut m,250,height-202);type_bytes(&mut m,b"console");
+  let s=m.app_search.as_ref().unwrap();assert!(!s.can_restore_query());assert_eq!(s.visible_mask(),2);
+  click(&mut m,250,height-202);assert!(m.app_search.as_ref().unwrap().can_restore_query());
+  click(&mut m,250,height-202);assert_eq!(m.app_search.as_ref().unwrap().query(),b"CONSOLE");
+  click(&mut m,250,height-202);
+  m.control(b"Q\0").unwrap();assert!(!m.app_search.as_ref().unwrap().can_restore_query());
  }
 }
