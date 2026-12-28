@@ -202,6 +202,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                             "covered": (186,210,144), "uncovered": (186,190,144),
                             "total": (186,170,144), "units": (42,150,294)}[name]
         y = height - offset
+    elif field == "favorite-toggle":
+        x, y, count = 205, height - 281, 120
     elif field == "layout-guide-mode":
         x, y, count = 42, height - 216, 300
     elif field == "settings-title":
@@ -431,7 +433,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
-            "display-tools-grid", "display-tools-undo", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
+            "favorite-toggle", "display-tools-grid", "display-tools-undo", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
             "organizer-title", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "organizer-review-live",
@@ -3797,6 +3799,11 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     preview = shot("recent-preview")
     verify_text_pixels(preview, "settings-title", "COMMAND REVIEW", (0, -35))
     verify_text_pixels(preview, "search-query", "DISPLAY TOOLS", (0, -81))
+    verify_text_pixels(preview, "favorite-toggle", "FAVORITE")
+    click(center, (270, height - 273))
+    favorited = shot("favorite-route")
+    verify_text_pixels(favorited, "favorite-toggle", "UNFAVORITE")
+    verify_text_pixels(favorited, "settings-title", "COMMAND REVIEW", (0, -35))
     acknowledged_key(session, "ret", selected)
     verify_text_pixels(shot("recent-preview-inert"), "settings-title", "COMMAND REVIEW", (0, -35))
     click(center, (100, height - 80))
@@ -3842,6 +3849,18 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     empty = shot("recent-cleared")
     verify_text_pixels(empty, "palette-recent-detail", "NO RECENT COMMANDS")
     verify_text_pixels(empty, "desktop-active-app", "FILES ACTIVE")
+    click(center, (270, height - 273))  # Favorites independent of cleared Recent.
+    favorites = shot("favorite-list")
+    verify_text_pixels(favorites, "settings-title", "FAVORITE COMMANDS", (0, -35))
+    verify_text_pixels(favorites, "search-files", "DISPLAY TOOLS", (0, -85))
+    click(center, (100, height - 209))
+    verify_text_pixels(shot("favorite-review"), "favorite-toggle", "UNFAVORITE")
+    click(center, (270, height - 273))
+    verify_text_pixels(shot("favorite-removed"), "favorite-toggle", "FAVORITE")
+    click(center, (100, height - 80))
+    verify_text_pixels(shot("favorite-empty"), "palette-recent-detail", "NO FAVORITE COMMANDS")
+    click(center, (100, height - 80))
+    verify_text_pixels(shot("favorite-back"), "palette-recent-detail", "NO RECENT COMMANDS")
     click(center, (60, height - 24))
 
     # Notes is an indexed route through the same physical launcher ACK, not
@@ -3868,8 +3887,8 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     if b"desktop Notes opened from launcher" in session.output[before_notes:]:
         raise AssertionError("Preview or cancellation launched Notes")
     click(center, (100, height - 210))
-    # Reopening a command review has only Back and Open App, not the
-    # five-item Apps menu. One Up wraps from no focus to Open App.
+    # Reopening a command review has Back, Favorite and Open App, not
+    # the Apps menu. One Up still wraps from no focus to Open App.
     acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")
     focused = shot("notes-review-open-focused")
     verify_text_pixels(focused, "settings-title", "COMMAND REVIEW", (0, -35))

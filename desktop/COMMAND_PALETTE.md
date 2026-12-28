@@ -327,3 +327,19 @@ transfer. Use Bytes fills the forward register with the exact result,
 retains that register's selected unit, and preserves the reverse count
 and unit for Swap. No result is copied implicitly or to another app,
 the clipboard, or disk.
+
+### Favorite command routes
+
+In Command Review, explicitly select **Favorite** to keep the indexed route
+in a separate session-only favorites list (up to four). Existing favorites
+show **Unfavorite**, which removes only that route; a full list shows
+**List Full** rather than silently replacing a favorite. In Recent Commands
+choose **Favorites** to browse the saved routes. Selecting one always
+opens the existing Command Review; only a separate Open App/View activates
+it. Back returns to Favorites, then Recent, then the original search.
+Favorite edits never change Recent history, execute an app or write to disk;
+clearing Recent does not clear Favorites. The list contains only the
+existing static route identities, not query text, files or settings. It
+survives closing and reopening the launcher in the same compositor
+session, but not a compositor replacement or reboot. The separate
+opt-in Slint pilot retains its existing behavior.
