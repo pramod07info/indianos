@@ -146,7 +146,7 @@ fn command(target: CommandTarget) -> Icon {
         CommandTarget::AccessTools => Icon::Access,
         CommandTarget::DisplayTools => Icon::Display,
         CommandTarget::WindowOverlap => Icon::Windows,
-        CommandTarget::Calculator | CommandTarget::Converter => Icon::Tools,
+        CommandTarget::Calculator | CommandTarget::Converter | CommandTarget::Capacity => Icon::Tools,
     }
 }
 

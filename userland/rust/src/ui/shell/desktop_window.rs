@@ -1186,6 +1186,8 @@ impl Manager{
      CommandTarget::Calculator=>SettingsPage::Calculator,
      #[cfg(not(feature="slint-about"))]
      CommandTarget::Converter=>SettingsPage::Converter,
+     #[cfg(not(feature="slint-about"))]
+     CommandTarget::Capacity=>SettingsPage::Capacity,
      _=>SettingsPage::Home,
     });
     if target==CommandTarget::Appearance{self.appearance_entry_theme=Some(self.theme);}

@@ -59,7 +59,7 @@ history is stored on disk. The opt-in Slint pilot retains its prior controls.
 
 ## Native direct workspace routes
 
-The native index contains twenty-three actions, including Open Notes. Search **style workshop** to
+The native index contains twenty-four actions, including Open Notes. Search **style workshop** to
 open Theme Studio, **recipe shelf** to inspect existing session recipes,
 **walkthrough** for Desktop Tour, **advanced aids** for Access Tools, **grid
 spotlight** for Display Tools, or **live map** for the live overlap
@@ -217,7 +217,8 @@ About pilot contains neither native utility.
 
 ### Native Data Size utility
 
-In Apps → Tools, choose **Data Size** to enter an unsigned byte count up to
+Search **capacity**, **byte**, or **data size** in Commands (Review shows BYTE CONVERSION ONLY),
+or in Apps → Tools choose **Data Size** to enter an unsigned byte count up to
 18,446,744,073,709,551,615 (u64 maximum). Choose KiB, MiB, GiB or TiB;
 the whole count and exact remaining bytes are shown, not a rounded size.
 For example, 1,099,511,627,899 bytes is 1 TiB plus 123 bytes, or

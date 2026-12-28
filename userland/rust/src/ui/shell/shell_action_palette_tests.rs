@@ -1,5 +1,5 @@
 use super::*;
-const ROUTE_COUNT:usize=if cfg!(feature="slint-about"){8}else{23};
+const ROUTE_COUNT:usize=if cfg!(feature="slint-about"){8}else{24};
 fn manager()->Manager{
  let mut bytes=[0u8;64];
  bytes[..4].copy_from_slice(b"IWM1");
@@ -33,33 +33,33 @@ fn palette_ranks_exact_titles_and_combined_keywords_and_bounds_pages(){
  assert_eq!(p.count(),ROUTE_COUNT);
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Files);
  assert!(p.item(4).is_none());
- assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  1/2 "}else{b"23 RESULTS 1/6 "});
+ assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  1/2 "}else{b"24 RESULTS 1/6 "});
  assert!(!p.move_page(false));
  assert!(p.move_page(true));
- assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  2/2 "}else{b"23 RESULTS 2/6 "});
+ assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  2/2 "}else{b"24 RESULTS 2/6 "});
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Accessibility);
  #[cfg(not(feature="slint-about"))]
  {
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"23 RESULTS 3/6 ");
+  assert_eq!(&p.page_status(),b"24 RESULTS 3/6 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::Organizer);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::ScreenCheck);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"23 RESULTS 4/6 ");
+  assert_eq!(&p.page_status(),b"24 RESULTS 4/6 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::LayoutReview);
   assert_eq!(p.item(1).unwrap().target,CommandTarget::Checkpoint);
   assert_eq!(p.item(2).unwrap().target,CommandTarget::ThemeStudio);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::ThemeRecipes);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"23 RESULTS 5/6 ");
+  assert_eq!(&p.page_status(),b"24 RESULTS 5/6 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::DesktopTour);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::WindowOverlap);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"23 RESULTS 6/6 ");
+  assert_eq!(&p.page_status(),b"24 RESULTS 6/6 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::Notes);
   assert_eq!(p.item(1).unwrap().target,CommandTarget::Calculator);
   assert_eq!(p.item(2).unwrap().target,CommandTarget::Converter);
-  assert!(p.item(3).is_none());
+  assert_eq!(p.item(3).unwrap().target,CommandTarget::Capacity);
  }
  assert!(!p.move_page(true));
  for &b in b"view contrast"{p.key(b);}
@@ -380,7 +380,7 @@ fn recipe_shortcut_preserves_existing_shelf_and_recovery_until_explicit_action()
 
 #[cfg(not(feature="slint-about"))]
 #[test]
-fn new_route_labels_and_twenty_three_result_status_fit_compact_and_wide_desktop(){
+fn new_route_labels_and_twenty_four_result_status_fit_compact_and_wide_desktop(){
  for (width,height) in [(640u16,480u16),(1280,800)]{
   let mut wire=manager().wire();
   wire[8..10].copy_from_slice(&width.to_le_bytes());
@@ -393,7 +393,7 @@ fn new_route_labels_and_twenty_three_result_status_fit_compact_and_wide_desktop(
   let pages:[(u8,&[&[u8]]);3]=[
    (4,&[b"REVIEW SAVED",b"CHECKPOINT",b"THEME STUDIO",b"THEME RECIPES"]),
    (5,&[b"DESKTOP TOUR",b"ACCESS TOOLS",b"DISPLAY TOOLS",b"WINDOW OVERLAP"]),
-   (6,&[b"OPEN NOTES",b"CALCULATOR",b"CONVERTER"]),
+   (6,&[b"OPEN NOTES",b"CALCULATOR",b"CONVERTER",b"DATA SIZE"]),
   ];
   for (page,labels) in pages{
    assert_eq!(m.command_palette().unwrap().page_status()[11],b'0'+page);
@@ -413,7 +413,7 @@ fn new_route_labels_and_twenty_three_result_status_fit_compact_and_wide_desktop(
      }
     }
    }
-   if page<6{click(&mut m,250,height-80);}else{assert!(m.command_palette().unwrap().item(3).is_none());}
+   if page<6{click(&mut m,250,height-80);}else{assert_eq!(m.command_palette().unwrap().item(3).unwrap().target,CommandTarget::Capacity);}
   }
  }
 }
@@ -629,6 +629,35 @@ fn notes_review_cancel_input_loss_and_recent_confirmation_preserve_existing_rout
  assert_eq!(m.front(),2);assert_eq!(m.acknowledgement_mode(),desktop_launch::OPEN_NOTES);
  m.control(&[b'M',4,1,8,2,0]).unwrap();
  assert_eq!(m.acknowledgement_mode(),0);assert_eq!(m.launcher_mode(),0);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn capacity_index_preview_cancel_and_explicit_review_open_share_existing_view(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();let windows=m.frame.windows;
+  app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,b"capacity");
+  let command=m.command_palette().unwrap().single().unwrap();assert_eq!(command.target,CommandTarget::Capacity);
+  assert_eq!(command.effect(),b"BYTE CONVERSION ONLY");assert_eq!(command.category,b"VIEW");
+  click(&mut m,285,height-57);m.control(b"K\n").unwrap();
+  assert_eq!(m.command_preview().unwrap().target,CommandTarget::Capacity);
+  assert!(m.settings.is_none());assert_eq!(m.front(),1);assert_eq!(m.frame.windows,windows);
+  m.control(b"K\n").unwrap();assert!(m.settings.is_none());assert_eq!(m.acknowledgement_mode(),2);
+  click(&mut m,100,height-80);assert!(m.command_preview().is_none());assert_eq!(m.command_palette().unwrap().query(),b"CAPACITY");
+  assert!(m.recent_commands.iter().all(Option::is_none));
+  click(&mut m,100,height-210);m.control(&[b'K',0x10]).unwrap();
+  assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::CommandReviewOpen));
+  m.control(b"K\n").unwrap();assert!(m.settings==Some(SettingsPage::Capacity));
+  assert_eq!(m.acknowledgement_mode(),desktop_launch::UTILITY_INPUT);
+  assert_eq!(m.front(),1);assert_eq!(m.frame.windows,windows);
+  assert_eq!(m.recent_commands[0].unwrap().target,CommandTarget::Capacity);
+  m.control(b"U9").unwrap();assert_ne!(m.capacity,desktop_capacity::Capacity::new());
+  click(&mut m,310,height-62);assert!(m.settings==Some(SettingsPage::Home));
+  assert_eq!(m.capacity,desktop_capacity::Capacity::new());
+ }
 }
 
 #[cfg(not(feature="slint-about"))]
