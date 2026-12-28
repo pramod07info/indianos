@@ -181,9 +181,12 @@ accesses files or storage.
 ## Discover the desktop tools from Apps
 
 The native Apps menu now has a keyboard- and pointer-selectable **Tools**
-button beside Session Controls. Choose Calculator or Converter from one
-catalog with a plain-language description of each. The catalog opens the
-same existing views (not duplicate apps); Back from either clears that
+button beside Session Controls. The catalog has three equally sized,
+full-width buttons in the same visual and keyboard order: Calculator,
+Converter, Data Size, then Back. Each tool has a plain-language description
+and the reset policy appears above the choices. Descriptive labels do not
+act as hidden hit targets. The catalog opens the same existing views (not
+duplicate apps); Back from any tool clears that
 tool's temporary input/history and restores the corresponding catalog
 selection. Back from the catalog restores the Tools button in Apps. Direct
 Command Palette launches still return to Settings. Opening or navigating
@@ -209,10 +212,10 @@ Hex accepts B–F in either case and uppercase A (Shift+A); lowercase A
 always closes the desktop modal. Typed and on-screen keys have the same
 bounds, enabled state and overflow recovery. A utility accepts these
 keys only while its own modal has authenticated input focus. Input
-integrity loss discards its session-local calculator/history/converter
-state while keeping the utility modal, rather than sending queued digits
+integrity loss discards its session-local calculator/history/converter/
+data-size state while keeping the utility modal, rather than sending queued digits
 or operators to Files, Terminal, or power shortcuts. The opt-in Slint
-About pilot contains neither native utility.
+About pilot contains none of these native utilities.
 
 
 ### Native Data Size utility

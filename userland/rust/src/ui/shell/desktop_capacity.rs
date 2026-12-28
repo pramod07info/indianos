@@ -86,7 +86,7 @@ mod tests{
    };
    m.control(b"Ka").unwrap();m.control(&[b'K',0x10]).unwrap();m.control(b"K\n").unwrap();
    assert!(m.settings==Some(SettingsPage::Utilities));
-   click(&mut m,250,height-57);
+   click(&mut m,250,height-102);
    assert!(m.settings==Some(SettingsPage::Capacity));
    assert_eq!(m.acknowledgement_mode(),super::super::desktop_launch::UTILITY_INPUT);
    for &key in b"1099511627899"{m.control(&[b'U',key]).unwrap();}
@@ -106,11 +106,65 @@ mod tests{
    }
    m.access=0;
    let before=m.capacity;m.control(b"UF").unwrap();assert_eq!(m.capacity,before);
-   click(&mut m,310,height-62);assert!(m.settings==Some(SettingsPage::Utilities));assert_eq!(m.launcher_focus,Some(3));
+   click(&mut m,310,height-62);assert!(m.settings==Some(SettingsPage::Utilities));assert_eq!(m.launcher_focus,Some(2));
    assert_eq!(m.capacity,Capacity::new());
    m.control(b"K\n").unwrap();assert!(m.settings==Some(SettingsPage::Capacity));assert_eq!(m.capacity,Capacity::new());
    m.control(b"U9").unwrap();m.control(b"U\0").unwrap();assert_eq!(m.capacity,Capacity::new());
    m.control(b"Ka").unwrap();assert_eq!(m.capacity,Capacity::new());assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),1);assert!(!m.open_notes);
+  }
+ }
+ #[test]fn utility_hub_has_three_equal_visible_cards_before_back(){
+  use super::super::{Manager,HIGH_CONTRAST,UTILITY_CHOICES};
+  for (width,height) in [(640u16,480u16),(1280,800)]{
+   let mut wire=[0u8;64];wire[..4].copy_from_slice(b"IWM1");
+   wire[4..8].copy_from_slice(&1u32.to_le_bytes());
+   wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());wire[12]=1;
+   for (at,x,y) in [(16,45u16,75u16),(32,290,170)]{
+    for (off,v) in [(0,x),(2,y),(4,320),(6,240)]{wire[at+off..at+off+2].copy_from_slice(&v.to_le_bytes());}wire[at+8]=1;
+   }
+   wire[48..50].copy_from_slice(&(width-8).to_le_bytes());wire[50..52].copy_from_slice(&(height/2).to_le_bytes());
+   let mut m=Manager::new(&wire).unwrap();
+   let windows=m.frame.windows;
+   m.control(b"Ka").unwrap();m.control(&[b'K',0x10]).unwrap();m.control(b"K\n").unwrap();
+   assert!(m.settings==Some(SettingsPage::Utilities));
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (offset,label,count) in [(251,b"LOCAL SESSION UTILITIES".as_slice(),276usize),
+     (234,b"BACK CLEARS EACH TOOL",300),(209,b"CALCULATOR",144),
+     (187,b"MATH HISTORY MEMORY",300),(159,b"CONVERTER",108),
+     (137,b"DEC HEX AND SECONDS",300),(109,b"DATA SIZE",108),
+     (87,b"BYTES KIB MIB GIB TIB",300),(64,b"BACK",48)]{
+     let top=i32::from(height)-offset;
+     for y in top..top+14{
+      let mut actual=vec![0;usize::from(width)];m.render_row(y as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      let mut expected=vec![0;usize::from(width)];SceneRow{y,pixels:&mut expected}.text(42,top,label,ink);
+      assert!(actual[42..42+count].iter().zip(expected[42..42+count].iter()).all(|(&a,&e)|(a==ink)==(e==ink)),"hub label {} row {y}",core::str::from_utf8(label).unwrap());
+     }
+    }
+   }
+   m.access=0;
+   for (slot,(_,action,_,_)) in UTILITY_CHOICES.iter().copied().enumerate(){
+    m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(slot));
+    assert!(m.launcher_choice_enabled(action));
+   }
+   // Up from Back means Data Size, not a hidden or unrelated application.
+   m.control(&[b'K',0x10]).unwrap();assert_eq!(m.launcher_focus,Some(2));
+   m.control(b"K\n").unwrap();assert!(m.settings==Some(SettingsPage::Capacity));
+   m.control(b"U7").unwrap();assert_eq!(m.capacity.parts(),Some((0,7)));
+   let click=|m:&mut Manager,x:u16,y:u16|{
+    let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();
+    for buttons in [1,0]{m.control(&[b'M',a,b,c,d,buttons]).unwrap();}
+   };
+   click(&mut m,310,height-62);
+   assert!(m.settings==Some(SettingsPage::Utilities));assert_eq!(m.launcher_focus,Some(2));
+   assert_eq!(m.capacity,Capacity::new());
+   // Descriptions are not invisible hit targets; both ends of the wider
+   // actual Data Size button are, and Back is the final keyboard item.
+   click(&mut m,300,height-79);assert!(m.settings==Some(SettingsPage::Utilities));
+   click(&mut m,340,height-102);assert!(m.settings==Some(SettingsPage::Capacity));
+   click(&mut m,310,height-62);m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(3));
+   m.control(b"K\n").unwrap();assert!(m.settings.is_none());assert_eq!(m.launcher_focus,Some(4));
+   assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),1);assert!(!m.open_notes);
   }
  }
  #[test]fn exact_binary_capacity_and_full_u64_boundary(){

@@ -345,11 +345,13 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
     elif field.startswith("utility-"):
         x, y, count = {
             "utility-scope": (42, height - 251, 276),
-            "utility-calculator": (42, height - 205, 144),
-            "utility-calculator-description": (42, height - 173, 300),
-            "utility-converter": (42, height - 139, 108),
-            "utility-converter-description": (42, height - 109, 300),
-            "utility-clear-policy": (42, height - 90, 300),
+            "utility-calculator": (42, height - 209, 144),
+            "utility-calculator-description": (42, height - 187, 300),
+            "utility-converter": (42, height - 159, 108),
+            "utility-converter-description": (42, height - 137, 300),
+            "utility-data-size": (42, height - 109, 108),
+            "utility-data-size-description": (42, height - 87, 300),
+            "utility-clear-policy": (42, height - 234, 300),
         }[field]
     elif field == "launcher-notes":
         x, y, count = 205, height - 95, 72
@@ -3942,7 +3944,7 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     if any(marker.encode() in session.output[before_capacity_route:] for marker in (ACK, NAMED_COMMIT, COMMITTED, READBACK, SHUTDOWN)):
         raise AssertionError("Data Size search/review issued an app or storage action")
 
-    # App discovery without searching or changing the focused app. The two
+    # App discovery without searching or changing the focused app. The three
     # existing tool implementations are reused, and return restores origin.
     before_hub = len(session.output)
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
@@ -3958,9 +3960,11 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     for field, label in (("settings-title", "DESKTOP TOOLS"),
                          ("utility-scope", "LOCAL SESSION UTILITIES"),
                          ("utility-calculator", "CALCULATOR"),
-                         ("utility-calculator-description", "INTEGER MATH AND HISTORY"),
+                         ("utility-calculator-description", "MATH HISTORY MEMORY"),
                          ("utility-converter", "CONVERTER"),
                          ("utility-converter-description", "DEC HEX AND SECONDS"),
+                         ("utility-data-size", "DATA SIZE"),
+                         ("utility-data-size-description", "BYTES KIB MIB GIB TIB"),
                          ("utility-clear-policy", "BACK CLEARS EACH TOOL")):
         verify_text_pixels(hub, field, label)
     acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
@@ -3982,7 +3986,7 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(shot("utility-converter-reset"), "converter-input", "0")
     click(center, (310, height - 62))
     # Data Size uses a separate u64 register and no storage requests.
-    click(center, (250, height - 57))
+    click(center, (250, height - 102))
     verify_text_pixels(shot("utility-data-size-open"), "capacity-title", "DATA SIZE")
     utility_keys(*"1099511627899")
     gib = shot("utility-data-size-gib")

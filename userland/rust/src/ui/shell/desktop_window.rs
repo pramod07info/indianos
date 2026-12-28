@@ -550,10 +550,11 @@ const SETTINGS_HOME: [LauncherChoice;7] = [
 ];
 #[cfg(not(feature="slint-about"))]
 const UTILITY_CHOICES:[LauncherChoice;4]=[
- ((32,214,316,32),Settings(SettingsPage::Calculator),b"CALCULATOR",b""),
- ((32,148,316,32),Settings(SettingsPage::Converter),b"CONVERTER",b""),
- ((32,69,153,24),Settings(SettingsPage::Home),b"BACK",b""),
- ((195,69,153,24),Settings(SettingsPage::Capacity),b"DATA SIZE",b""),
+ // Full-width, equally sized tools in the same order as keyboard focus.
+ ((32,214,316,24),Settings(SettingsPage::Calculator),b"CALCULATOR",b""),
+ ((32,164,316,24),Settings(SettingsPage::Converter),b"CONVERTER",b""),
+ ((32,114,316,24),Settings(SettingsPage::Capacity),b"DATA SIZE",b""),
+ ((32,69,316,24),Settings(SettingsPage::Home),b"BACK",b""),
 ];
 const SETTINGS_ACCESS: [LauncherChoice;8] = [
  ((32,251,316,32),Setting(WIDE_POINTER),b"LARGE POINTER",b"LARGE POINTER ON"),
@@ -1472,7 +1473,7 @@ impl Manager{
      if self.utility_from_apps{
       match self.settings{
        Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity)=>{
-        let slot=match self.settings{Some(SettingsPage::Converter)=>1,Some(SettingsPage::Capacity)=>3,_=>0};
+        let slot=match self.settings{Some(SettingsPage::Converter)=>1,Some(SettingsPage::Capacity)=>2,_=>0};
         self.calculator=desktop_calculator::Calculator::new();
         self.converter=desktop_converter::Converter::new();self.capacity=desktop_capacity::Capacity::new();
         self.settings=Some(SettingsPage::Utilities);self.launcher_focus=Some(slot);return;
@@ -2653,9 +2654,10 @@ impl Manager{
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::Utilities)=>{
       r.text(42,h-251,b"LOCAL SESSION UTILITIES",ink);
-      r.text(42,h-173,b"INTEGER MATH AND HISTORY",ink);
-      r.text(42,h-109,b"DEC HEX AND SECONDS",ink);
-      r.text(42,h-90,b"BACK CLEARS EACH TOOL",ink);
+      r.text(42,h-234,b"BACK CLEARS EACH TOOL",ink);
+      r.text(42,h-187,b"MATH HISTORY MEMORY",ink);
+      r.text(42,h-137,b"DEC HEX AND SECONDS",ink);
+      r.text(42,h-87,b"BYTES KIB MIB GIB TIB",ink);
      },
      _=>{},
     }

@@ -882,6 +882,11 @@ fn apps_tools_catalog_returns_to_origin_without_replaying_or_dispatching_work(){
  assert_eq!(m.launcher_focus,Some(1));
  assert_eq!(m.converter,desktop_converter::Converter::new());
  m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+ assert!(matches!(m.settings,Some(SettingsPage::Capacity)));
+ m.control(b"U7").unwrap();assert_ne!(m.capacity,desktop_capacity::Capacity::new());
+ click(&mut m,310,538);assert!(matches!(m.settings,Some(SettingsPage::Utilities)));
+ assert_eq!(m.launcher_focus,Some(2));assert_eq!(m.capacity,desktop_capacity::Capacity::new());
+ m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
  assert_eq!(m.launcher_mode(),1);assert!(!m.utility_from_apps);
  assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::UtilityHub));
  m.control(b"K\n").unwrap();
@@ -939,11 +944,14 @@ fn tools_menu_and_descriptions_fit_both_sizes_contrast_and_large_labels(){
     for (x,top,text,big,lane) in [
      (36,h-281,b"DESKTOP TOOLS".as_slice(),false,156),
      (42,h-251,b"LOCAL SESSION UTILITIES",false,276),
-     (42,if large{h-209}else{h-205},b"CALCULATOR",large,296),
-     (42,h-173,b"INTEGER MATH AND HISTORY",false,288),
-     (42,if large{h-143}else{h-139},b"CONVERTER",large,296),
-     (42,h-109,b"DEC HEX AND SECONDS",false,228),
-     (42,h-90,b"BACK CLEARS EACH TOOL",false,252),
+     (42,h-234,b"BACK CLEARS EACH TOOL",false,252),
+     (42,if large{h-213}else{h-209},b"CALCULATOR",large,296),
+     (42,h-187,b"MATH HISTORY MEMORY",false,228),
+     (42,if large{h-163}else{h-159},b"CONVERTER",large,296),
+     (42,h-137,b"DEC HEX AND SECONDS",false,228),
+     (42,if large{h-113}else{h-109},b"DATA SIZE",large,296),
+     (42,h-87,b"BYTES KIB MIB GIB TIB",false,240),
+     (42,if large{h-68}else{h-64},b"BACK",large,296),
     ]{check(&m,x,top,text,ink,big,lane,masks);}
    }
    click(&mut m,90,height-57);
