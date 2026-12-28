@@ -3844,6 +3844,10 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(shot("recent-preview-inert"), "settings-title", "COMMAND REVIEW", (0, -35))
     click(center, (100, height - 80))
     verify_text_pixels(shot("recent-preview-cancel"), "search-files", "WINDOW OVERLAP", (0, -85))
+    click(center, (100, height - 209))  # Add a second explicit favorite, not a launch.
+    click(center, (270, height - 273))
+    verify_text_pixels(shot("favorite-second-route"), "favorite-toggle", "UNFAVORITE")
+    click(center, (100, height - 80))
     click(center, (100, height - 80))
     returned = shot("recent-query-return")
     verify_text_pixels(returned, "search-query", "HELP", (0, -81))
@@ -3889,6 +3893,17 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     favorites = shot("favorite-list")
     verify_text_pixels(favorites, "settings-title", "FAVORITE COMMANDS", (0, -35))
     verify_text_pixels(favorites, "search-files", "DISPLAY TOOLS", (0, -85))
+    verify_text_pixels(favorites, "search-files", "WINDOW OVERLAP", (0, -53))
+    click(center, (100, height - 178))
+    click(center, (100, height - 273))  # Move the reviewed favorite first.
+    click(center, (100, height - 80))
+    promoted = shot("favorite-priority")
+    verify_text_pixels(promoted, "search-files", "WINDOW OVERLAP", (0, -85))
+    verify_text_pixels(promoted, "search-files", "DISPLAY TOOLS", (0, -53))
+    click(center, (100, height - 209))
+    click(center, (270, height - 273))  # Remove only Window Overlap.
+    click(center, (100, height - 80))
+    verify_text_pixels(shot("favorite-priority-removed"), "search-files", "DISPLAY TOOLS", (0, -85))
     click(center, (100, height - 209))
     verify_text_pixels(shot("favorite-review"), "favorite-toggle", "UNFAVORITE")
     click(center, (270, height - 273))
@@ -5526,9 +5541,9 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     verify_dock_pin_label(restored, True, "TERMINAL")
 
     # Native diagnostic and utility pins reuse the same preview/apply
-    # transaction. Empty -> Previous wraps to Status, Recent, then Data Size.
+    # transaction. Empty -> Previous wraps to Favorites, Status, Recent, then Data Size.
     before_utility_pin = len(session.output)
-    for steps, label in ((1, "STATUS"), (2, "RECENT")):
+    for steps, label in ((1, "FAVORITES"), (2, "STATUS"), (3, "RECENT")):
         click((panel_x + 65, height - 152))  # Edit Left
         click((panel_x + 100, height - 126))  # Unpin Preview
         for _ in range(steps):
@@ -5544,7 +5559,7 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
         if label == "STATUS":
             verify_text_pixels(opened, "status-tray-title", "DESKTOP STATUS")
         else:
-            verify_text_pixels(opened, "settings-title", "RECENT COMMANDS", (0, -35))
+            verify_text_pixels(opened, "settings-title", "FAVORITE COMMANDS" if label == "FAVORITES" else "RECENT COMMANDS", (0, -35))
         verify_text_pixels(opened, "desktop-active-app", "FILES ACTIVE")
         click((60, height - 24))
         open_pins()
@@ -5553,7 +5568,7 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
         verify_dock_pin_label(shot("pins-" + label.lower() + "-undo"), False, "APP SEARCH")
     click((panel_x + 65, height - 152))  # Edit Left
     click((panel_x + 100, height - 126))  # Unpin Preview
-    for _ in range(3):
+    for _ in range(4):
         click((panel_x + 100, height - 180))  # Previous -> Data Size
     park()
     verify_text_pixels(shot("pins-utility-preview"), "settings-title", "PREVIEW DATA SIZE", (width - 353, 66))

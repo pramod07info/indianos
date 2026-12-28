@@ -60,3 +60,10 @@ session destinations, after Data Size. These reuse the actual existing list
 and live tray; editing, applying, canceling, undoing or redoing either pin
 does not open the destination. Only activating that committed shortcut
 opens its view. The optional Slint pilot retains the earlier destinations.
+
+The native pin editor also offers **Favorites**, immediately after Status.
+Applying the pin does not open the list or change its routes. Activating
+the committed pin opens Favorite Commands directly through the existing
+command palette, even if no favorites have been selected. Back returns to
+Recent and then Commands. The ordinary pin cancel/undo/redo, explicit
+command review and session-only scope remain unchanged.

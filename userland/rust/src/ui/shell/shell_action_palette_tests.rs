@@ -1442,26 +1442,26 @@ fn dock_status_and_recent_pin_destinations_share_real_modal_state_and_recovery()
   hit(&mut m,dock_quick::cell(panel,8));
   assert!(m.status_tray.is_open());assert_eq!(m.front(),2);assert_eq!(m.frame.windows,windows);
   m.control(b"Ka").unwrap();assert!(!m.status_tray.is_open());
-  for (steps,pin) in [(1,Pin::Status),(2,Pin::Recent)]{
+  for (steps,pin) in [(1,Pin::Favorites),(2,Pin::Status),(3,Pin::Recent)]{
    click(&mut m,550,height-24);hit(&mut m,dock_quick::pin_entry(panel));
    hit(&mut m,dock_quick::pin_cell(panel,2,false));hit(&mut m,dock_quick::pin_cell(panel,2,true));
    for _ in 0..steps{hit(&mut m,dock_quick::pin_cell(panel,0,true));}
    assert_eq!(m.dock_pins.draft(),pin);
-   assert_eq!(m.dock_pins.values,initial);assert!(!m.status_tray.is_open());assert!(!m.recent_open());
+   assert_eq!(m.dock_pins.values,initial);assert!(!m.status_tray.is_open());assert!(!m.recent_open());assert!(!m.favorite_open());
    hit(&mut m,dock_quick::pin_cell(panel,4,true));assert_eq!(m.dock_pins.values,initial);
    hit(&mut m,dock_quick::pin_cell(panel,2,false));hit(&mut m,dock_quick::pin_cell(panel,2,true));
    for _ in 0..steps{hit(&mut m,dock_quick::pin_cell(panel,0,true));}
    hit(&mut m,dock_quick::pin_cell(panel,3,true));
-   assert_eq!(m.dock_pins.values[0],pin);assert!(!m.status_tray.is_open());assert!(!m.recent_open());
+   assert_eq!(m.dock_pins.values[0],pin);assert!(!m.status_tray.is_open());assert!(!m.recent_open());assert!(!m.favorite_open());
    hit(&mut m,dock_quick::pin_cell(panel,6,false));assert_eq!(m.dock_pins.values,initial);
    hit(&mut m,dock_quick::pin_cell(panel,8,false));assert_eq!(m.dock_pins.values[0],pin);
    hit(&mut m,dock_quick::pin_cell(panel,0,false));
-   assert_eq!(m.status_tray.is_open(),pin==Pin::Status);assert_eq!(m.recent_open(),pin==Pin::Recent);
+   assert_eq!(m.status_tray.is_open(),pin==Pin::Status);assert_eq!(m.recent_open(),pin==Pin::Recent);assert_eq!(m.favorite_open(),pin==Pin::Favorites);
    assert_eq!(m.recent_commands,history);assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),2);
    assert!(!m.open_notes);
    // Pointer click at the existing dock Close tile dismisses either view.
    click(&mut m,60,height-24);
-   assert!(!m.status_tray.is_open());assert!(!m.recent_open());
+   assert!(!m.status_tray.is_open());assert!(!m.recent_open());assert!(!m.favorite_open());
    click(&mut m,550,height-24);hit(&mut m,dock_quick::pin_entry(panel));
    hit(&mut m,dock_quick::pin_cell(panel,4,false));assert_eq!(m.dock_pins.values,initial);
    m.control(b"Ka").unwrap();
@@ -1508,7 +1508,14 @@ fn favorites_keep_explicit_routes_separate_from_recent_and_preserve_search(){
   let page=m.command_palette().unwrap().page_status();
   click(&mut m,190,height-80);click(&mut m,270,height-273);
   assert!(m.favorite_open());assert!(!m.recent_open());
-  click(&mut m,100,height-208);
+  // Move the second favorite first, without opening it or touching Recent.
+  click(&mut m,100,height-177);
+  assert_eq!(m.command_preview().unwrap().target,CommandTarget::Display);
+  click(&mut m,100,height-273);
+  assert_eq!(m.favorite_commands[0].unwrap().target,CommandTarget::Display);
+  assert_eq!(m.recent_commands,[None;4]);assert_eq!(m.front(),1);
+  click(&mut m,100,height-80);
+  click(&mut m,100,height-177);
   assert_eq!(m.command_preview().unwrap().target,CommandTarget::Shortcuts);
   click(&mut m,270,height-273); // Remove only this favorite.
   assert_eq!(m.favorite_commands[0].unwrap().target,CommandTarget::Display);

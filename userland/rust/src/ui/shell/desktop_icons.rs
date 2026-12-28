@@ -182,6 +182,8 @@ pub(super) fn quick(action: dock_quick::Action, minimized: bool, floating: bool)
         #[cfg(not(feature="slint-about"))]
         Q::Recent => Icon::Search,
         #[cfg(not(feature="slint-about"))]
+        Q::Favorites => Icon::Pin,
+        #[cfg(not(feature="slint-about"))]
         Q::Status => Icon::Status,
         Q::Calculator => Icon::Calculator,
         Q::Converter => Icon::Converter,
@@ -246,6 +248,7 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
         A::RecentClear | A::RecentRemove => Icon::Erase,
         A::RecentRestore => Icon::Undo,
         A::FavoriteToggle => Icon::Pin,
+        A::FavoriteFirst => Icon::Move,
         A::CommandReviewToggle => Icon::Search,
         A::CommandReviewBack => Icon::Back,
         A::CommandReviewOpen => Icon::Next,

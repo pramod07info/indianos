@@ -357,3 +357,9 @@ motion packets drop from 310 to 180; at 640×480 they remain 142. These
 are host routing counts, not elapsed guest time. Every real physical
 mouse packet, button press/release, frame acknowledgment and screenshot
 assertion remains required.
+
+For a favorite below the first slot, Command Review displays **Move First**.
+Explicitly select it to promote that one route, preserving the other routes'
+relative order. The review remains open and nothing launches. A route already
+first or not favorited has no Move First action. Favorites can also be opened
+directly by a committed Favorites dock pin.

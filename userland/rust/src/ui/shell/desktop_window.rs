@@ -435,6 +435,7 @@ enum LauncherAction{Focus(u8),
  #[cfg(not(feature="slint-about"))] FavoriteBack,
  #[cfg(not(feature="slint-about"))] FavoriteSlot(usize),
  #[cfg(not(feature="slint-about"))] FavoriteToggle,
+ #[cfg(not(feature="slint-about"))] FavoriteFirst,
  #[cfg(not(feature="slint-about"))] Calculator(desktop_calculator::Key),
  #[cfg(not(feature="slint-about"))] CalculatorHistory(desktop_calculator::HistoryAction),
  #[cfg(not(feature="slint-about"))] Converter(desktop_converter::Key),
@@ -672,6 +673,7 @@ const COMMAND_VIEW:&[LauncherChoice]=&[
 #[cfg(not(feature="slint-about"))]
 const COMMAND_REVIEW_VIEW:&[LauncherChoice]=&[
  ((32,92,153,24),LauncherAction::CommandReviewBack,b"BACK",b""),
+ ((32,286,153,26),LauncherAction::FavoriteFirst,b"MOVE FIRST",b""),
  ((195,286,153,26),LauncherAction::FavoriteToggle,b"FAVORITE",b""),
  ((195,92,153,24),LauncherAction::CommandReviewOpen,b"OPEN VIEW",b""),
 ];
@@ -680,6 +682,7 @@ const COMMAND_REVIEW_VIEW:&[LauncherChoice]=&[
 const COMMAND_RECENT_REVIEW_VIEW:&[LauncherChoice]=&[
  ((32,92,153,24),LauncherAction::CommandReviewBack,b"BACK",b""),
  ((195,68,153,24),LauncherAction::RecentRemove,b"REMOVE",b""),
+ ((32,286,153,26),LauncherAction::FavoriteFirst,b"MOVE FIRST",b""),
  ((195,286,153,26),LauncherAction::FavoriteToggle,b"FAVORITE",b""),
  ((195,92,153,24),LauncherAction::CommandReviewOpen,b"OPEN VIEW",b""),
 ];
@@ -1417,6 +1420,8 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    (_,LauncherAction::FavoriteSlot(slot))=>self.favorite_commands.get(slot).is_some_and(Option::is_some),
    #[cfg(not(feature="slint-about"))]
+   (_,LauncherAction::FavoriteFirst)=>self.command_preview().is_some_and(|c|self.favorite_commands[1..].contains(&Some(c))),
+   #[cfg(not(feature="slint-about"))]
    (_,LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Select(slot)))=>self.calculator.has_record(slot),
    #[cfg(not(feature="slint-about"))]
    (_,LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::UndoRemove))=>self.calculator.can_undo_remove(),
@@ -1435,6 +1440,8 @@ impl Manager{
    LauncherAction::DisplayTool(a)=>self.display_tools.enabled(a),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::RecentClear=>self.recent_commands[0].is_some(),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::FavoriteFirst=>self.command_preview().is_some_and(|c|self.favorite_commands[1..].contains(&Some(c))),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::FavoriteToggle=>self.command_preview().is_some_and(|c|self.favorite_commands.contains(&Some(c))||self.favorite_commands[3].is_none()),
    #[cfg(not(feature="slint-about"))]
@@ -1593,6 +1600,15 @@ impl Manager{
    LauncherAction::FavoriteSlot(slot)=>{
     if let Some(command)=self.favorite_commands.get(slot).copied().flatten(){
      if let Some(p)=self.app_search.as_mut().and_then(AppSearch::active_commands_mut){p.preview_recent(command);self.launcher_focus=None;}
+    }
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::FavoriteFirst=>{
+    if let Some(command)=self.command_preview(){
+     if let Some(slot)=self.favorite_commands.iter().position(|c|*c==Some(command)){
+      self.favorite_commands.copy_within(..slot,1);self.favorite_commands[0]=Some(command);
+     }
+     self.launcher_focus=None;
     }
    },
    #[cfg(not(feature="slint-about"))]
@@ -2057,6 +2073,11 @@ impl Manager{
    Action::Recent=>{
     self.set_launcher(true);self.start_app_search();self.open_command_palette(false);
     self.open_recent_commands();
+   },
+   #[cfg(not(feature="slint-about"))]
+   Action::Favorites=>{
+    self.set_launcher(true);self.start_app_search();self.open_command_palette(false);
+    if let Some(s)=&mut self.app_search{s.favorite_open=true;}
    },
    #[cfg(not(feature="slint-about"))]
    Action::Status=>{self.set_launcher(true);self.status_tray.open();},
