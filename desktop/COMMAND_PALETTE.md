@@ -213,3 +213,18 @@ integrity loss discards its session-local calculator/history/converter
 state while keeping the utility modal, rather than sending queued digits
 or operators to Files, Terminal, or power shortcuts. The opt-in Slint
 About pilot contains neither native utility.
+
+
+### Native Data Size utility
+
+In Apps → Tools, choose **Data Size** to enter an unsigned byte count up to
+18,446,744,073,709,551,615 (u64 maximum). Choose KiB, MiB, GiB or TiB;
+the whole count and exact remaining bytes are shown, not a rounded size.
+For example, 1,099,511,627,899 bytes is 1 TiB plus 123 bytes, or
+1024 GiB plus 123 bytes. Enter digits directly or select the keypad with
+Tab/Enter or pointer. Delete removes one decimal digit, and Clear resets the
+input; an overflowing digit suppresses the derived result until Delete
+acknowledges the rejected digit or Clear resets. Changing units never
+reinterprets input. Back restores Data Size focus in Tools, and exiting or
+losing authenticated input discards the value. This is a separate native
+session-only arithmetic utility, not a drive-space probe or a file read.

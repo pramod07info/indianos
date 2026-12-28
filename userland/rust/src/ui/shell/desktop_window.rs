@@ -348,6 +348,7 @@ enum SettingsPage { Home, Accessibility, Display, LayoutGuide, ScreenCheck(scree
  #[cfg(not(feature="slint-about"))] Calculator,
  #[cfg(not(feature="slint-about"))] CalculatorHistory(desktop_calculator::HistoryPage),
  #[cfg(not(feature="slint-about"))] Converter,
+ #[cfg(not(feature="slint-about"))] Capacity,
  #[cfg(not(feature="slint-about"))] Utilities,
 }
 #[cfg(not(feature="slint-about"))]
@@ -356,6 +357,9 @@ mod desktop_calculator;
 #[cfg(not(feature="slint-about"))]
 #[path="desktop_converter.rs"]
 mod desktop_converter;
+#[cfg(not(feature="slint-about"))]
+#[path="desktop_capacity.rs"]
+mod desktop_capacity;
 #[path="desktop_about.rs"]
 mod about;
 #[path="desktop_accessibility_extra.rs"]
@@ -404,6 +408,7 @@ enum LauncherAction{Focus(u8),
  #[cfg(not(feature="slint-about"))] Calculator(desktop_calculator::Key),
  #[cfg(not(feature="slint-about"))] CalculatorHistory(desktop_calculator::HistoryAction),
  #[cfg(not(feature="slint-about"))] Converter(desktop_converter::Key),
+ #[cfg(not(feature="slint-about"))] Capacity(desktop_capacity::Key),
  #[cfg(not(feature="slint-about"))] UtilityHub,
  Studio(StudioAction),OpenOrganizer,OrganizerAction(Organize),Session(SessionAction)}
 use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert,Reset,SearchBack,SearchClear};
@@ -544,10 +549,11 @@ const SETTINGS_HOME: [LauncherChoice;7] = [
  ((195,104,153,32),SettingsClose,b"CLOSE",b""),
 ];
 #[cfg(not(feature="slint-about"))]
-const UTILITY_CHOICES:[LauncherChoice;3]=[
+const UTILITY_CHOICES:[LauncherChoice;4]=[
  ((32,214,316,32),Settings(SettingsPage::Calculator),b"CALCULATOR",b""),
  ((32,148,316,32),Settings(SettingsPage::Converter),b"CONVERTER",b""),
  ((32,69,153,24),Settings(SettingsPage::Home),b"BACK",b""),
+ ((195,69,153,24),Settings(SettingsPage::Capacity),b"DATA SIZE",b""),
 ];
 const SETTINGS_ACCESS: [LauncherChoice;8] = [
  ((32,251,316,32),Setting(WIDE_POINTER),b"LARGE POINTER",b"LARGE POINTER ON"),
@@ -782,6 +788,8 @@ pub struct Manager{
  #[cfg(not(feature="slint-about"))]
  converter:desktop_converter::Converter,
  #[cfg(not(feature="slint-about"))]
+ capacity:desktop_capacity::Capacity,
+ #[cfg(not(feature="slint-about"))]
  converter_from_history:Option<u8>,
  #[cfg(not(feature="slint-about"))]
  utility_from_apps:bool, // Hub and its child tools share this navigation origin.
@@ -814,6 +822,8 @@ impl Manager{
  calculator:desktop_calculator::Calculator::new(),
  #[cfg(not(feature="slint-about"))]
  converter:desktop_converter::Converter::new(),
+ #[cfg(not(feature="slint-about"))]
+ capacity:desktop_capacity::Capacity::new(),
  #[cfg(not(feature="slint-about"))] converter_from_history:None,
  #[cfg(not(feature="slint-about"))] utility_from_apps:false,
  display_tools:display_tools::State::default(),dock_quick:None,dock_pins:dock_quick::Pins::new(),frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
@@ -837,16 +847,17 @@ impl Manager{
  fn reset_utility_input(&mut self){
   self.calculator=desktop_calculator::Calculator::new();
   self.converter=desktop_converter::Converter::new();
+  self.capacity=desktop_capacity::Capacity::new();
   if matches!(self.settings,Some(SettingsPage::CalculatorHistory(_)))||self.converter_from_history.take().is_some(){
    self.settings=Some(SettingsPage::Calculator);
   }
   self.converter_from_history=None;
   // Only clear focus if a utility actually owns the input.
-  if matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::Converter)){self.launcher_focus=None;}
+  if matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::Converter|SettingsPage::Capacity)){self.launcher_focus=None;}
  }
  #[cfg(not(feature="slint-about"))]
  fn utility_active(&self)->bool{
-  self.frame.launcher&&matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter))&&
+  self.frame.launcher&&matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity))&&
    self.dock_quick.is_none()&&self.switcher.is_none()&&!self.status_tray.is_open()&&
    self.organizer.page.is_none()&&self.session.is_none()&&self.app_search.is_none()&&
    self.appearance_entry_theme.is_none()&&self.studio.is_none()
@@ -863,6 +874,8 @@ impl Manager{
     self.launcher_choices().iter().position(|&(_,action,_,_)|matches!(action,LauncherAction::Calculator(k) if k==target))),
    Some(SettingsPage::Converter)=>desktop_converter::Key::physical(key).and_then(|target|
     self.launcher_choices().iter().position(|&(_,action,_,_)|matches!(action,LauncherAction::Converter(k) if k==target))),
+   Some(SettingsPage::Capacity)=>desktop_capacity::Key::physical(key).and_then(|target|
+    self.launcher_choices().iter().position(|&(_,action,_,_)|matches!(action,LauncherAction::Capacity(k) if k==target))),
    _=>None,
   };
   if let Some(choice)=choice{self.activate_launcher_choice(choice);}
@@ -1003,7 +1016,7 @@ impl Manager{
   self.app_search=None;
   self.settings=None;
   #[cfg(not(feature="slint-about"))]
-  {self.calculator=desktop_calculator::Calculator::new();self.converter=desktop_converter::Converter::new();self.converter_from_history=None;self.utility_from_apps=false;}
+  {self.calculator=desktop_calculator::Calculator::new();self.converter=desktop_converter::Converter::new();self.capacity=desktop_capacity::Capacity::new();self.converter_from_history=None;self.utility_from_apps=false;}
   self.dock_quick=None;
   self.dock_pins.close();
   self.access_tools.close();
@@ -1229,6 +1242,8 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::Converter)=>&desktop_converter::CHOICES,
    #[cfg(not(feature="slint-about"))]
+   Some(SettingsPage::Capacity)=>&desktop_capacity::CHOICES,
+   #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::Utilities)=>&UTILITY_CHOICES,
    None=>APPS_VIEW,
   }}
@@ -1269,6 +1284,8 @@ impl Manager{
    LauncherAction::RecentClear=>self.recent_commands[0].is_some(),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::Converter(key)=>self.converter.enabled(key),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::Capacity(key)=>self.capacity.enabled(key),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::CalculatorHistory(a)=>match self.settings{
     Some(SettingsPage::Calculator)=>matches!(a,desktop_calculator::HistoryAction::Open),
@@ -1452,10 +1469,10 @@ impl Manager{
      }
      if self.utility_from_apps{
       match self.settings{
-       Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter)=>{
-        let slot=usize::from(self.settings==Some(SettingsPage::Converter));
+       Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity)=>{
+        let slot=match self.settings{Some(SettingsPage::Converter)=>1,Some(SettingsPage::Capacity)=>3,_=>0};
         self.calculator=desktop_calculator::Calculator::new();
-        self.converter=desktop_converter::Converter::new();
+        self.converter=desktop_converter::Converter::new();self.capacity=desktop_capacity::Capacity::new();
         self.settings=Some(SettingsPage::Utilities);self.launcher_focus=Some(slot);return;
        },
        Some(SettingsPage::Utilities)=>{
@@ -1469,6 +1486,8 @@ impl Manager{
     if matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_))){self.calculator=desktop_calculator::Calculator::new();}
     #[cfg(not(feature="slint-about"))]
     if self.settings==Some(SettingsPage::Converter){self.converter=desktop_converter::Converter::new();}
+    #[cfg(not(feature="slint-about"))]
+    if self.settings==Some(SettingsPage::Capacity){self.capacity=desktop_capacity::Capacity::new();}
     self.launcher_focus=if matches!(self.settings,Some(SettingsPage::DisplayTools(_)))&&page==SettingsPage::Display{
      Some(display_tools::DISPLAY_INDEX)
     }else if self.settings==Some(SettingsPage::LayoutGuide)&&page==SettingsPage::Display{
@@ -1488,6 +1507,8 @@ impl Manager{
    },
    #[cfg(not(feature="slint-about"))]
    LauncherAction::Converter(key)=>{self.converter.apply(key);self.launcher_focus=Some(choice);},
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::Capacity(key)=>{self.capacity.apply(key);self.launcher_focus=Some(choice);},
    #[cfg(not(feature="slint-about"))]
    LauncherAction::CalculatorHistory(action)=>{
     use desktop_calculator::{HistoryAction as A,HistoryPage as P,HISTORY_ENTRY,MEMORY_ENTRY};
@@ -2324,6 +2345,8 @@ impl Manager{
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::Converter)=>b"CONVERTER",
      #[cfg(not(feature="slint-about"))]
+     Some(SettingsPage::Capacity)=>b"DATA SIZE",
+     #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::Utilities)=>b"DESKTOP TOOLS",_=>b"SETTINGS",
     }},
     _=>b"APPLICATIONS",
@@ -2624,6 +2647,8 @@ impl Manager{
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::Converter)=>self.converter.draw(&mut r,h,ink,self.converter_from_history.is_some()),
      #[cfg(not(feature="slint-about"))]
+     Some(SettingsPage::Capacity)=>self.capacity.draw(&mut r,h,ink),
+     #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::Utilities)=>{
       r.text(42,h-251,b"LOCAL SESSION UTILITIES",ink);
       r.text(42,h-173,b"INTEGER MATH AND HISTORY",ink);
@@ -2660,7 +2685,8 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     let active=active||matches!(action,OrganizerAction(Organize::PreviewPick(x,y))
      if self.organizer.placement_preview.is_some_and(|p|p.preset==(x,y))&&self.organizer.proposed_placement(&self.frame).is_some())
-     ||matches!(action,LauncherAction::Converter(desktop_converter::Key::Mode(mode)) if self.converter.mode()==mode);
+     ||matches!(action,LauncherAction::Converter(desktop_converter::Key::Mode(mode)) if self.converter.mode()==mode)
+     ||matches!(action,LauncherAction::Capacity(desktop_capacity::Key::Unit(unit)) if self.capacity.unit()==unit);
     let indexed=match action{
      LauncherAction::CommandSlot(i)=>self.command_palette().and_then(|p|p.item(i)),
      #[cfg(not(feature="slint-about"))]
@@ -2740,7 +2766,7 @@ impl Manager{
      // Paired light and dark bands keep focus visible on both light and dark choices.
      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
      #[cfg(not(feature="slint-about"))]
-     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastBack|StudioAction::ContrastDetailBack))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter));
+     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastBack|StudioAction::ContrastDetailBack))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity));
      #[cfg(feature="slint-about")]
      let lesson_row=false;
      if matches!(action,LauncherAction::CommandRefine(_))||lesson_row&&!self.access_tools.outline_focus(){
@@ -2765,7 +2791,7 @@ impl Manager{
    let hint:&[u8]=match mode{1=>b"J SESSION  TAB  ENTER",2=>b"TYPE TAB ENTER BACKSPACE",4=>b"TAB  ENTER  A TO CLOSE",_=>b"TAB ARROWS  ENTER SELECT"};
    let access_page=self.appearance_entry_theme.is_none()&&self.settings==Some(SettingsPage::Accessibility);
    #[cfg(not(feature="slint-about"))]
-   let tour_index=matches!(self.settings,Some(SettingsPage::Guide(help::Page::CourseIndex(_))|SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Utilities));
+   let tour_index=matches!(self.settings,Some(SettingsPage::Guide(help::Page::CourseIndex(_))|SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::Utilities));
    #[cfg(feature="slint-about")]
    let tour_index=false;
    if self.session.is_some(){r.text(42,h-65,b"A CLOSE  BS BACK",ink);}

@@ -254,6 +254,12 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                             "input": (174, 254, 132), "output-name": (42, 236, 72),
                             "output": (114, 236, 228), "status": (42, 218, 300)}[suffix]
         y = height - offset
+    elif field.startswith("capacity-"):
+        suffix = field.removeprefix("capacity-")
+        x, offset, count = {"title": (36, 281, 120), "bytes": (42, 254, 300),
+                            "unit": (42, 236, 60), "whole": (102, 236, 240),
+                            "remainder": (102, 218, 240)}[suffix]
+        y = height - offset
     elif field.startswith("calculator-memory-"):
         suffix = field.removeprefix("calculator-memory-")
         x, offset, count = {"title": (36, 281, 132), "register": (174, 249, 132),
@@ -385,7 +391,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "utility-", "placement-map-", "contrast-review-", "contrast-detail-")) or field in (
+    if field.startswith(("help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "contrast-review-", "contrast-detail-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
@@ -3948,6 +3954,24 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     click(center, (310, height - 62))
     acknowledged_key(session, "ret", selected)
     verify_text_pixels(shot("utility-converter-reset"), "converter-input", "0")
+    click(center, (310, height - 62))
+    # Data Size uses a separate u64 register and no storage requests.
+    click(center, (250, height - 57))
+    verify_text_pixels(shot("utility-data-size-open"), "capacity-title", "DATA SIZE")
+    utility_keys(*"1099511627899")
+    gib = shot("utility-data-size-gib")
+    verify_text_pixels(gib, "capacity-bytes", "1099511627899")
+    verify_text_pixels(gib, "capacity-unit", "GIB")
+    verify_text_pixels(gib, "capacity-whole", "1024")
+    verify_text_pixels(gib, "capacity-remainder", "123")
+    click(center, (310, height - 93))
+    tib = shot("utility-data-size-tib")
+    verify_text_pixels(tib, "capacity-unit", "TIB")
+    verify_text_pixels(tib, "capacity-whole", "1")
+    verify_text_pixels(tib, "capacity-remainder", "123")
+    click(center, (310, height - 62))
+    acknowledged_key(session, "ret", selected)
+    verify_text_pixels(shot("utility-data-size-reset"), "capacity-bytes", "0")
     click(center, (310, height - 62))
     click(center, (90, height - 57))
     verify_text_pixels(shot("utility-apps-return"), "launcher-title", "APPLICATIONS")

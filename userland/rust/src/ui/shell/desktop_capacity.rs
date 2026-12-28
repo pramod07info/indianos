@@ -1,0 +1,131 @@
+//! Session-only exact byte capacity converter. No file, device, or clock input.
+use super::{LauncherAction,LauncherChoice,SceneRow,SettingsPage};
+
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) enum Unit{Kib,Mib,Gib,Tib}
+impl Unit{
+ const fn bytes(self)->u64{1u64<<match self{Self::Kib=>10,Self::Mib=>20,Self::Gib=>30,Self::Tib=>40}}
+ const fn label(self)->&'static [u8]{match self{Self::Kib=>b"KIB",Self::Mib=>b"MIB",Self::Gib=>b"GIB",Self::Tib=>b"TIB"}}
+}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) enum Key{Digit(u8),Unit(Unit),Delete,Clear}
+impl Key{
+ pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
+  b'0'..=b'9'=>Self::Digit(byte-b'0'),8|127=>Self::Delete,b'x'=>Self::Clear,_=>return None,
+ })}
+}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) struct Capacity{value:u64,entered:bool,invalid:bool,unit:Unit}
+impl Capacity{
+ pub(super) const fn new()->Self{Self{value:0,entered:false,invalid:false,unit:Unit::Gib}}
+ pub(super) fn unit(self)->Unit{self.unit}
+ pub(super) fn enabled(self,key:Key)->bool{match key{
+  Key::Digit(d)=>!self.invalid&&d<=9,Key::Unit(_)=>!self.invalid,
+  Key::Delete|Key::Clear=>self.entered||self.invalid,
+ }}
+ pub(super) fn apply(&mut self,key:Key){
+  if !self.enabled(key){return;}
+  match key{
+   Key::Digit(d)=>if let Some(value)=self.value.checked_mul(10).and_then(|v|v.checked_add(u64::from(d))){
+    self.value=value;self.entered=true;
+   }else{self.invalid=true;},
+   Key::Unit(unit)=>self.unit=unit,
+   Key::Delete=>if self.invalid{self.invalid=false;}else{self.value/=10;},
+   Key::Clear=>{self.value=0;self.entered=false;self.invalid=false;},
+  }
+ }
+ fn parts(self)->Option<(u64,u64)>{(!self.invalid).then_some((self.value/self.unit.bytes(),self.value%self.unit.bytes()))}
+ pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
+  row.text(162,h-281,b"BYTES",ink);
+  let (value,n)=decimal(self.value);row.text(42,h-254,&value[..n],ink);
+  if let Some((whole,remainder))=self.parts(){
+   row.text(42,h-236,self.unit.label(),ink);
+   let (value,n)=decimal(whole);row.text(102,h-236,&value[..n],ink);
+   row.text(42,h-218,b"REM",ink);
+   let (value,n)=decimal(remainder);row.text(102,h-218,&value[..n],ink);
+  }else{
+   row.text(42,h-236,b"OUT OF RANGE",ink);row.text(42,h-218,b"DEL OR CLR",ink);
+  }
+  row.text(42,h-67,b"REM IS BYTES",ink);
+ }
+}
+fn decimal(mut value:u64)->([u8;20],usize){
+ let mut out=[0;20];let mut start=20;
+ loop{start-=1;out[start]=b'0'+(value%10) as u8;value/=10;if value==0{break;}}
+ let n=20-start;out.copy_within(start..,0);(out,n)
+}
+const fn key(x:i32,bottom:i32,action:Key,label:&'static [u8])->LauncherChoice{
+ ((x,bottom,76,28),LauncherAction::Capacity(action),label,label)
+}
+pub(super) const CHOICES:[LauncherChoice;17]=[
+ key(32,200,Key::Digit(7),b"7"),key(112,200,Key::Digit(8),b"8"),key(192,200,Key::Digit(9),b"9"),key(272,200,Key::Unit(Unit::Kib),b"KIB"),
+ key(32,169,Key::Digit(4),b"4"),key(112,169,Key::Digit(5),b"5"),key(192,169,Key::Digit(6),b"6"),key(272,169,Key::Unit(Unit::Mib),b"MIB"),
+ key(32,138,Key::Digit(1),b"1"),key(112,138,Key::Digit(2),b"2"),key(192,138,Key::Digit(3),b"3"),key(272,138,Key::Unit(Unit::Gib),b"GIB"),
+ key(32,107,Key::Digit(0),b"0"),key(112,107,Key::Delete,b"DEL"),key(192,107,Key::Clear,b"CLR"),key(272,107,Key::Unit(Unit::Tib),b"TIB"),
+ ((272,76,76,28),LauncherAction::Settings(SettingsPage::Home),b"BACK",b""),
+];
+
+#[cfg(test)]
+mod tests{
+ use super::*;
+ fn digits(c:&mut Capacity,s:&[u8]){for &b in s{c.apply(Key::Digit(b-b'0'));}}
+ #[test]fn native_capacity_route_and_pixel_oracles_preserve_both_apps(){
+  use super::super::{Manager,HIGH_CONTRAST};
+  for (width,height) in [(640u16,480u16),(1280,800)]{
+   let mut wire=[0u8;64];wire[..4].copy_from_slice(b"IWM1");
+   wire[4..8].copy_from_slice(&1u32.to_le_bytes());
+   wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());wire[12]=1;
+   for (at,x,y) in [(16,45u16,75u16),(32,290,170)]{
+    for (off,v) in [(0,x),(2,y),(4,320),(6,240)]{wire[at+off..at+off+2].copy_from_slice(&v.to_le_bytes());}wire[at+8]=1;
+   }
+   wire[48..50].copy_from_slice(&(width-8).to_le_bytes());wire[50..52].copy_from_slice(&(height/2).to_le_bytes());
+   let mut m=Manager::new(&wire).unwrap();let windows=m.frame.windows;
+   let click=|m:&mut Manager,x:u16,y:u16|{
+    let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();
+    for buttons in [1,0]{m.control(&[b'M',a,b,c,d,buttons]).unwrap();}
+   };
+   m.control(b"Ka").unwrap();m.control(&[b'K',0x10]).unwrap();m.control(b"K\n").unwrap();
+   assert!(m.settings==Some(SettingsPage::Utilities));
+   click(&mut m,250,height-57);
+   assert!(m.settings==Some(SettingsPage::Capacity));
+   assert_eq!(m.acknowledgement_mode(),super::super::desktop_launch::UTILITY_INPUT);
+   for &key in b"1099511627899"{m.control(&[b'U',key]).unwrap();}
+   assert_eq!(m.capacity.parts(),Some((1024,123)));
+   click(&mut m,310,height-93);assert_eq!(m.capacity.parts(),Some((1,123)));
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (x,offset,label,count) in [(36,281,b"DATA SIZE".as_slice(),120usize),(42,254,b"1099511627899",300),
+     (42,236,b"TIB",60),(102,236,b"1",240),(42,218,b"REM",60),(102,218,b"123",240)]{
+     let top=i32::from(height)-offset;
+     for y in top..top+14{
+      let mut actual=vec![0;usize::from(width)];m.render_row(y as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      let mut expected=vec![0;usize::from(width)];SceneRow{y,pixels:&mut expected}.text(x as i32,top,label,ink);
+      assert!(actual[x..x+count].iter().zip(expected[x..x+count].iter()).all(|(&a,&e)|(a==ink)==(e==ink)));
+     }
+    }
+   }
+   m.access=0;
+   let before=m.capacity;m.control(b"UF").unwrap();assert_eq!(m.capacity,before);
+   click(&mut m,310,height-62);assert!(m.settings==Some(SettingsPage::Utilities));assert_eq!(m.launcher_focus,Some(3));
+   assert_eq!(m.capacity,Capacity::new());
+   m.control(b"K\n").unwrap();assert!(m.settings==Some(SettingsPage::Capacity));assert_eq!(m.capacity,Capacity::new());
+   m.control(b"U9").unwrap();m.control(b"U\0").unwrap();assert_eq!(m.capacity,Capacity::new());
+   m.control(b"Ka").unwrap();assert_eq!(m.capacity,Capacity::new());assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),1);assert!(!m.open_notes);
+  }
+ }
+ #[test]fn exact_binary_capacity_and_full_u64_boundary(){
+  let mut c=Capacity::new();digits(&mut c,b"1099511627899");assert_eq!(c.parts(),Some((1024,123)));
+  c.apply(Key::Unit(Unit::Tib));assert_eq!(c.parts(),Some((1,123)));
+  c.apply(Key::Unit(Unit::Kib));assert_eq!(c.parts(),Some((1073741824,123)));
+  c.apply(Key::Clear);digits(&mut c,b"18446744073709551615");assert_eq!(c.value,u64::MAX);
+  let (n,len)=decimal(c.value);assert_eq!(&n[..len],b"18446744073709551615");
+  for unit in [Unit::Kib,Unit::Mib,Unit::Gib,Unit::Tib]{
+   c.apply(Key::Unit(unit));let(q,r)=c.parts().unwrap();assert_eq!(q*unit.bytes()+r,u64::MAX);assert!(r<unit.bytes());
+  }
+  c.apply(Key::Digit(0));assert!(c.invalid);assert_eq!(c.parts(),None);
+  let bad=c;c.apply(Key::Unit(Unit::Kib));c.apply(Key::Digit(1));assert_eq!(c,bad);
+  c.apply(Key::Delete);assert_eq!(c.value,u64::MAX);assert!(!c.invalid);
+  c.apply(Key::Delete);assert_eq!(c.value,u64::MAX/10);
+  c.apply(Key::Clear);assert_eq!(c.value,0);assert_eq!(c.unit,Unit::Tib);
+ }
+}
