@@ -88,6 +88,15 @@ fn desktop_slint_timer(timer:&mut slint_clock::Pending, command:&[u8], front:u32
     write(label);
 }
 
+#[cfg(all(feature="desktop-init",feature="test-slint-panel-timers"))]
+fn desktop_slint_rejected_update(){
+    suite_send(2,b"X");
+    let mut response=[0u8;72];
+    let len=terminal_receive(2,&mut response);
+    if &response[8..8+len]!=b"PIXELSAFE"||desktop_present(1)!=0{exit(230);}
+    write(b"desktop Slint rejected update retained accepted surface");
+}
+
 #[cfg(all(feature="desktop-init",feature="test-slint-panel-input"))]
 static mut SLINT_ORIGIN: Option<(u16,u16)> = None;
 #[cfg(all(feature="desktop-init",feature="test-slint-panel-input"))]
@@ -1666,7 +1675,7 @@ fn desktop_control(request:&[u8])->(u32,u8){
             if message[9]!=2||!desktop_launch::notes_input(request){exit(246);}
         }else if result==desktop_launch::FILES_NOTES_PRESS{
             if message[9]!=1||!desktop_launch::files_notes_press(request){exit(246);}
-        }else if result>14||result>=12&&request!=b"Vp"{exit(246);}
+        }else if result!=desktop_launch::UTILITY_INPUT&&(result>14||result>=12&&request!=b"Vp"){exit(246);}
         let acknowledged=u64::from_le_bytes(message[1..9].try_into().unwrap());
         if acknowledged==sequence{
             #[cfg(feature="test-slint-panel-input")]
@@ -2249,6 +2258,12 @@ fn r031_shell()->!{
                 (front,launcher_mode)=desktop_control(&[b'Q',0]);
                 launcher=launcher_mode!=0;
             }
+            if launcher_mode==desktop_launch::UTILITY_INPUT{
+                (front,launcher_mode)=desktop_control(&[b'U',0]);
+                launcher=launcher_mode!=0;
+                write(b"desktop Utility canceled input");
+            }
+
             if (5..=11).contains(&launcher_mode){
                 (front,launcher_mode)=desktop_control(b"Ka");
                 launcher=launcher_mode!=0;
@@ -2358,6 +2373,21 @@ fn r031_shell()->!{
             continue;
         }
         #[cfg(feature="desktop-init")]
+        if launcher_mode==desktop_launch::UTILITY_INPUT{
+            // The utility owns physical printable input. History reviews
+            // ignore it; no number/operator may become a focus or app key.
+            if byte[0]==b'a'{
+                (front,launcher_mode)=desktop_control(b"Ka");
+                launcher=launcher_mode!=0;
+                write(b"desktop Settings closed");
+            }else if desktop_launch::utility_input(byte[0]){
+                (front,launcher_mode)=desktop_control(&[b'U',byte[0]]);
+                launcher=launcher_mode!=0;
+                write(b"desktop Utility key acknowledged");
+            }
+            continue;
+        }
+        #[cfg(feature="desktop-init")]
         if launcher_mode==4{
             // Modal Settings must not send typing to an editor or to power actions.
             if byte[0]==b'a'{
@@ -2378,7 +2408,7 @@ fn r031_shell()->!{
         if launcher_mode==2{
             // A modal search owns its physical input. In particular Q, R, S
             // and printable text never reach power shortcuts or Terminal.
-            if byte[0].is_ascii_alphanumeric()||matches!(byte[0],b' '|8|127){
+            if byte[0].is_ascii_alphanumeric()||matches!(byte[0],b' '|b'['|b']'|b'{'|b'}'|8|127){
                 (front,launcher_mode)=desktop_control(&[b'Q',byte[0]]);
                 launcher=launcher_mode!=0;
                 write(b"desktop Apps search query acknowledged");
@@ -2397,6 +2427,14 @@ fn r031_shell()->!{
         }
         #[cfg(all(feature="desktop-init",feature="test-slint-panel-input"))]
         {
+            #[cfg(feature="test-slint-panel-timers")]
+            if !session_power_confirmed&&!launcher&&front==1&&byte[0]==b'x'{
+                // Lab-only command; it can never arm a timer, enter Terminal,
+                // or operate the ordinary desktop. Ignore while a timer runs.
+                slint_pointer.cancel();
+                if !slint_pending.is_armed(){desktop_slint_rejected_update();}
+                continue;
+            }
             #[cfg(feature="test-slint-panel-timers")]
             if !session_power_confirmed&&!launcher&&front==1&&byte[0]==b't'{
                 desktop_slint_timer(&mut slint_pending,b"T",front);

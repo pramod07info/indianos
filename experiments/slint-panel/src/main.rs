@@ -21,6 +21,8 @@ use pixel_protocol::{Request, ABORT, BEGIN, COMMIT, REGISTER, SCRATCH_BYTES, TIL
 mod input;
 #[cfg(feature="timed")]
 mod clock;
+#[cfg(feature="timed")]
+mod heap_probe;
 use input::{Event, HEIGHT, WIDTH};
 // Share the native Files client geometry: PID4 inspects the first badge
 // row, which must stay outside the Slint panel and retained decorations.
@@ -206,6 +208,34 @@ fn redraw(window: &MinimalSoftwareWindow) -> bool {
     let _ = finish(token, ABORT);
     false
 }
+
+/// Do not publish a substitute image. Stage a visible partial row, reject
+/// duplicate/out-of-order and invalid-alpha rows, reject incomplete commit,
+/// abort and reject the stale token. Only the previously accepted surface
+/// may then be presented by the existing PID4 compositor.
+#[cfg(feature="timed")]
+fn rejected_update_preserves_surface() -> bool {
+    const Y: usize = 20;
+    let mut request = Request::new(BEGIN, WINDOW);
+    request.y = Y as u16;
+    request.width = WIDTH as u16;
+    request.height = 2;
+    let token = pixel(request);
+    if token == 0 || token == u64::MAX { return false; }
+
+    let staged = tile(token, Y, core::iter::repeat(0xffff00ff));
+    let duplicate_rejected = !tile(token, Y, core::iter::repeat(0xff000000));
+    let invalid_alpha_rejected = !tile(token, Y + 1, core::iter::repeat(0x7fffffff));
+    let incomplete_rejected = !finish(token, COMMIT);
+    let aborted = finish(token, ABORT);
+    let stale_commit_rejected = !finish(token, COMMIT);
+    let stale_abort_rejected = !finish(token, ABORT);
+    let stale_tile_rejected = !tile(token, Y, core::iter::repeat(0xffff00ff));
+    staged && duplicate_rejected && invalid_alpha_rejected && incomplete_rejected &&
+        aborted && stale_commit_rejected && stale_abort_rejected && stale_tile_rejected
+}
+
+
 fn dispatch(window: &MinimalSoftwareWindow, event: Event) -> bool {
     use slint::LogicalPosition;
     let pair = match event {
@@ -244,6 +274,17 @@ pub extern "C" fn _start() -> ! {
     let Ok(panel) = Panel::new() else { exit(71); };
     use slint::ComponentHandle;
     if panel.show().is_err() || !redraw(&window) { exit(71); }
+    #[cfg(feature="timed")]
+    {
+        // Pressure the real allocator while the Slint platform and component
+        // remain live. No panic, allocation-error handler or broker call is
+        // needed during the raw fallible probe. Subsequent physical redraws
+        // in this same guest must still pass the existing pixel assertions.
+        if !heap_probe::exhaust_and_recover(&ALLOC, || unsafe { (&*ALLOC.heap.get()).used() }) {
+            exit(81);
+        }
+        message(b"Slint probe: PID2 bounded heap exhausted and recovered");
+    }
     message(b"Slint probe: PID2 committed native pixels to window 1");
     if !to_broker(b"FILES") { exit(72); }
     if call(3, 0, 0) != 0 { exit(73); }
@@ -257,6 +298,11 @@ pub extern "C" fn _start() -> ! {
         let body = &packet[8..n as usize];
         if u32::from_le_bytes(packet[4..8].try_into().unwrap()) as usize != body.len() { continue; }
         if body == b"EXIT" { exit(0); }
+        #[cfg(feature="timed")]
+        if body == b"X" {
+            if !rejected_update_preserves_surface() || !to_broker(b"PIXELSAFE") { exit(82); }
+            continue;
+        }
         #[cfg(feature="timed")]
         if matches!(body, b"T" | b"W") {
             panel_timer(body, &timer, &panel, &window);

@@ -49,8 +49,9 @@ pub(super) fn settings(page: SettingsPage) -> Icon {
         SettingsPage::AboutScope => Icon::Shield,
         SettingsPage::AboutSupport => Icon::Guide,
         SettingsPage::Guide(p) => guide(p),
-        SettingsPage::Calculator => Icon::Tools,
+        SettingsPage::Calculator | SettingsPage::Utilities => Icon::Tools,
         SettingsPage::CalculatorHistory(_) => Icon::Guide,
+        SettingsPage::Converter => Icon::Tools,
     }
 }
 
@@ -67,7 +68,7 @@ fn guide(page: help::Page) -> Icon {
 pub(super) fn organizer(page: OrganizerPage) -> Icon {
     match page {
         OrganizerPage::Home => Icon::Windows,
-        OrganizerPage::Placement | OrganizerPage::PlacementPreview => Icon::Bounds,
+        OrganizerPage::Placement | OrganizerPage::PlacementPreview | OrganizerPage::PlacementMap => Icon::Bounds,
         OrganizerPage::Memory => Icon::Save,
         OrganizerPage::Review => Icon::Compare,
         OrganizerPage::Precision => Icon::Move,
@@ -145,7 +146,7 @@ fn command(target: CommandTarget) -> Icon {
         CommandTarget::AccessTools => Icon::Access,
         CommandTarget::DisplayTools => Icon::Display,
         CommandTarget::WindowOverlap => Icon::Windows,
-        CommandTarget::Calculator => Icon::Tools,
+        CommandTarget::Calculator | CommandTarget::Converter => Icon::Tools,
     }
 }
 
@@ -177,7 +178,7 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
         A::Focus(1) => Icon::Files,
         A::Focus(_) => Icon::Terminal,
         A::Notes => Icon::Guide,
-        A::Calculator(_) | A::CalculatorHistory(_) => return None, // The narrow keypad reserves its complete label lane.
+        A::UtilityHub | A::Calculator(_) | A::CalculatorHistory(_) | A::Converter(_) => return None, // The narrow keypad reserves its complete label lane.
         A::Appearance => Icon::Appearance,
         A::Theme(_) => return None, // Preserve the three existing swatches.
         A::Back | A::SearchBack | A::SettingsBack => Icon::Back,
@@ -248,7 +249,11 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
             S::Group => Icon::Filter,
             S::Inspect | S::Slot(_) | S::PreviewRecipe | S::EditRecipe => Icon::Palette,
             #[cfg(not(feature="slint-about"))]
-            S::RecipeRecovery => Icon::Compare,
+            S::RecipeRecovery | S::Contrast => Icon::Compare,
+            #[cfg(not(feature="slint-about"))]
+            S::ContrastBack | S::ContrastDetailBack => Icon::Back,
+            #[cfg(not(feature="slint-about"))]
+            S::ContrastRole(_) => return None,
             #[cfg(not(feature="slint-about"))]
             S::UndoRecipes => Icon::Previous,
             #[cfg(not(feature="slint-about"))]

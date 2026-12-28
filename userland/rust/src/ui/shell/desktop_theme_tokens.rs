@@ -106,3 +106,13 @@ pub(super) const WORKGRID_FOCUS: ShellPalette = ShellPalette {
     action_ink: (255, 255, 255),
     highlight: (175, 239, 225),
 };
+
+#[cfg(not(feature="slint-about"))]
+pub(super) const SHELL_CONTRAST: [[(u16, bool); 5]; 6] = [
+    [(1168, true), (1087, true), (937, true), (1048, true), (829, true)],
+    [(1517, true), (1353, true), (963, true), (1215, true), (755, true)],
+    [(1245, true), (1124, true), (1011, true), (1104, true), (775, true)],
+    [(1193, true), (1112, true), (1008, true), (1105, true), (679, true)],
+    [(1561, true), (1431, true), (1169, true), (1331, true), (748, true)],
+    [(1516, true), (1377, true), (1042, true), (1250, true), (672, true)],
+];

@@ -1,5 +1,5 @@
 use super::*;
-const ROUTE_COUNT:usize=if cfg!(feature="slint-about"){8}else{22};
+const ROUTE_COUNT:usize=if cfg!(feature="slint-about"){8}else{23};
 fn manager()->Manager{
  let mut bytes=[0u8;64];
  bytes[..4].copy_from_slice(b"IWM1");
@@ -33,32 +33,33 @@ fn palette_ranks_exact_titles_and_combined_keywords_and_bounds_pages(){
  assert_eq!(p.count(),ROUTE_COUNT);
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Files);
  assert!(p.item(4).is_none());
- assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  1/2 "}else{b"22 RESULTS 1/6 "});
+ assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  1/2 "}else{b"23 RESULTS 1/6 "});
  assert!(!p.move_page(false));
  assert!(p.move_page(true));
- assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  2/2 "}else{b"22 RESULTS 2/6 "});
+ assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  2/2 "}else{b"23 RESULTS 2/6 "});
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Accessibility);
  #[cfg(not(feature="slint-about"))]
  {
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"22 RESULTS 3/6 ");
+  assert_eq!(&p.page_status(),b"23 RESULTS 3/6 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::Organizer);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::ScreenCheck);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"22 RESULTS 4/6 ");
+  assert_eq!(&p.page_status(),b"23 RESULTS 4/6 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::LayoutReview);
   assert_eq!(p.item(1).unwrap().target,CommandTarget::Checkpoint);
   assert_eq!(p.item(2).unwrap().target,CommandTarget::ThemeStudio);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::ThemeRecipes);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"22 RESULTS 5/6 ");
+  assert_eq!(&p.page_status(),b"23 RESULTS 5/6 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::DesktopTour);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::WindowOverlap);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"22 RESULTS 6/6 ");
+  assert_eq!(&p.page_status(),b"23 RESULTS 6/6 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::Notes);
   assert_eq!(p.item(1).unwrap().target,CommandTarget::Calculator);
-  assert!(p.item(2).is_none());
+  assert_eq!(p.item(2).unwrap().target,CommandTarget::Converter);
+  assert!(p.item(3).is_none());
  }
  assert!(!p.move_page(true));
  for &b in b"view contrast"{p.key(b);}
@@ -379,7 +380,7 @@ fn recipe_shortcut_preserves_existing_shelf_and_recovery_until_explicit_action()
 
 #[cfg(not(feature="slint-about"))]
 #[test]
-fn new_route_labels_and_twenty_two_result_status_fit_compact_and_wide_desktop(){
+fn new_route_labels_and_twenty_three_result_status_fit_compact_and_wide_desktop(){
  for (width,height) in [(640u16,480u16),(1280,800)]{
   let mut wire=manager().wire();
   wire[8..10].copy_from_slice(&width.to_le_bytes());
@@ -392,7 +393,7 @@ fn new_route_labels_and_twenty_two_result_status_fit_compact_and_wide_desktop(){
   let pages:[(u8,&[&[u8]]);3]=[
    (4,&[b"REVIEW SAVED",b"CHECKPOINT",b"THEME STUDIO",b"THEME RECIPES"]),
    (5,&[b"DESKTOP TOUR",b"ACCESS TOOLS",b"DISPLAY TOOLS",b"WINDOW OVERLAP"]),
-   (6,&[b"OPEN NOTES",b"CALCULATOR"]),
+   (6,&[b"OPEN NOTES",b"CALCULATOR",b"CONVERTER"]),
   ];
   for (page,labels) in pages{
    assert_eq!(m.command_palette().unwrap().page_status()[11],b'0'+page);
@@ -412,7 +413,7 @@ fn new_route_labels_and_twenty_two_result_status_fit_compact_and_wide_desktop(){
      }
     }
    }
-   if page<6{click(&mut m,250,height-80);}else{assert!(m.command_palette().unwrap().item(2).is_none());}
+   if page<6{click(&mut m,250,height-80);}else{assert!(m.command_palette().unwrap().item(3).is_none());}
   }
  }
 }
@@ -632,6 +633,35 @@ fn notes_review_cancel_input_loss_and_recent_confirmation_preserve_existing_rout
 
 #[cfg(not(feature="slint-about"))]
 #[test]
+fn notes_command_review_wrap_is_not_the_apps_tools_focus_order(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());
+  wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());
+  wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  app_search(&mut m);click(&mut m,260,height-240);
+  click(&mut m,285,height-57);type_bytes(&mut m,b"journal");
+  m.control(b"K\n").unwrap();
+  click(&mut m,100,height-80);assert!(m.command_preview().is_none());
+  click(&mut m,100,height-210);assert_eq!(m.command_preview().unwrap().target,CommandTarget::Notes);
+  assert_eq!(m.launcher_focus,None);
+  m.control(&[b'K',0x10]).unwrap(); // one Up wraps to Open App
+  assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::CommandReviewOpen));
+  for (x,expected) in [(203,true),(40,false)]{
+   let mut top=std::vec![0u32;usize::from(width)];let mut band=top.clone();
+   m.render_row(height-92,&mut top,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+   m.render_row(height-89,&mut band,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+   assert_eq!(top[x]==0xf79f3c&&band[x]==0x10131c,expected);
+  }
+  m.control(b"K\n").unwrap();
+  assert_eq!(m.acknowledgement_mode(),desktop_launch::OPEN_NOTES);assert_eq!(m.front(),2);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
 fn notes_review_effect_and_busy_editor_hint_fit_compact_and_wide(){
  for (width,height) in [(640u16,480u16),(1280,800)]{
   let mut wire=manager().wire();
@@ -789,4 +819,216 @@ fn compact_app_result_geometry_is_shared_for_all_nonzero_match_masks(){
  assert_eq!(m.acknowledgement_mode(),desktop_launch::OPEN_NOTES);
  m.control(&[b'M',100,0,top as u8,(top>>8) as u8,1]).unwrap();
  assert_eq!(m.acknowledgement_mode(),0);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn apps_tools_catalog_returns_to_origin_without_replaying_or_dispatching_work(){
+ let mut m=manager();
+ m.control(b"K2").unwrap();
+ let windows=m.frame.windows;
+ let recent=m.recent_commands;
+ m.control(b"Ka").unwrap();
+ m.control(&[b'K',0x10]).unwrap();
+ assert_eq!(m.launcher_mode(),1);assert_eq!(m.acknowledgement_mode(),1);
+ m.control(b"K\n").unwrap();
+ assert!(matches!(m.settings,Some(SettingsPage::Utilities)));
+ assert_eq!(m.acknowledgement_mode(),4);
+ m.control(b"K\n").unwrap(); // No selection means no action.
+ assert!(matches!(m.settings,Some(SettingsPage::Utilities)));
+ m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+ assert!(matches!(m.settings,Some(SettingsPage::Calculator)));
+ click(&mut m,150,476);
+ assert_ne!(m.calculator,desktop_calculator::Calculator::new());
+ click(&mut m,310,538);
+ assert!(matches!(m.settings,Some(SettingsPage::Utilities)));
+ assert_eq!(m.launcher_focus,Some(0));
+ assert_eq!(m.calculator,desktop_calculator::Calculator::new());
+ m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+ assert!(matches!(m.settings,Some(SettingsPage::Converter)));
+ click(&mut m,150,476);
+ assert_ne!(m.converter,desktop_converter::Converter::new());
+ click(&mut m,310,538);
+ assert!(matches!(m.settings,Some(SettingsPage::Utilities)));
+ assert_eq!(m.launcher_focus,Some(1));
+ assert_eq!(m.converter,desktop_converter::Converter::new());
+ m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+ assert_eq!(m.launcher_mode(),1);assert!(!m.utility_from_apps);
+ assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::UtilityHub));
+ m.control(b"K\n").unwrap();
+ assert!(matches!(m.settings,Some(SettingsPage::Utilities)));
+ m.control(b"Ka").unwrap();assert!(!m.utility_from_apps);
+ assert_eq!(m.recent_commands,recent);
+ assert_eq!(m.front(),2);assert!(m.frame.windows==windows);
+ // Direct existing Command Palette entry still returns to Settings, not Apps Tools.
+ app_search(&mut m);click(&mut m,260,360);type_bytes(&mut m,b"radix");
+ m.control(b"K\n").unwrap();
+ assert!(matches!(m.settings,Some(SettingsPage::Converter)));
+ click(&mut m,310,538);
+ assert!(matches!(m.settings,Some(SettingsPage::Home)));
+ assert!(!m.utility_from_apps);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn tools_menu_and_descriptions_fit_both_sizes_contrast_and_large_labels(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  let check=|m:&Manager,x:i32,top:i32,label:&[u8],ink:u32,large:bool,lane:i32,masks:[u32;3]|{
+   let h=if large{21}else{14};
+   let end=x as usize+if large{lane as usize}else{label.len()*12};
+   for y in top..top+h{
+    let mut actual=vec![0;usize::from(width)];
+    m.render_row(y as u16,&mut actual,masks,|_,_,_|Some(())).unwrap();
+    let mut expected=vec![0;usize::from(width)];
+    let mut row=SceneRow{y,pixels:&mut expected};
+    if large{desktop_accessibility_extra::label(&mut row,x,top,lane,label,ink);}
+    else{row.text(x,top,label,ink);}
+    assert!(actual[x as usize..end].iter().zip(&expected[x as usize..end]).all(|(&a,&e)|(a==ink)==(e==ink)),
+      "label {:?}, {width}x{height}, row {y}, masks {masks:?}, large {large}",label);
+   }
+  };
+  let h=i32::from(height);
+  for (access,ink_rgb,large) in [(0,0x263550,false),(HIGH_CONTRAST,0xffffff,false),(HIGH_CONTRAST,0xffffff,true)]{
+   m.access=access;
+   if large{m.access_tools.apply(148,&mut m.launcher_focus);}
+   m.control(b"Ka").unwrap();
+   m.control(&[b'M',10,0,100,0,0]).unwrap();
+   for masks in [[0xff0000,0x00ff00,0x0000ff],[0x0000ff,0x00ff00,0xff0000]]{
+    let ink=if masks[0]==0x0000ff&&access==0{0x503526}else{ink_rgb};
+    check(&m,274,if large{h-68}else{h-64},b"TOOLS",ink,large,64,masks);
+    check(&m,42,h-64,b"J SESSION CONTROLS",ink,false,216,masks);
+   }
+   click(&mut m,305,height-57);
+   m.control(&[b'M',10,0,100,0,0]).unwrap();
+   assert!(matches!(m.settings,Some(SettingsPage::Utilities)));
+   for masks in [[0xff0000,0x00ff00,0x0000ff],[0x0000ff,0x00ff00,0xff0000]]{
+    let ink=if masks[0]==0x0000ff&&access==0{0x503526}else{ink_rgb};
+    for (x,top,text,big,lane) in [
+     (36,h-281,b"DESKTOP TOOLS".as_slice(),false,156),
+     (42,h-251,b"LOCAL SESSION UTILITIES",false,276),
+     (42,if large{h-209}else{h-205},b"CALCULATOR",large,296),
+     (42,h-173,b"INTEGER MATH AND HISTORY",false,288),
+     (42,if large{h-143}else{h-139},b"CONVERTER",large,296),
+     (42,h-109,b"DEC HEX AND SECONDS",false,228),
+     (42,h-90,b"BACK CLEARS EACH TOOL",false,252),
+    ]{check(&m,x,top,text,ink,big,lane,masks);}
+   }
+   click(&mut m,90,height-57);
+   assert_eq!(m.launcher_mode(),1);
+   m.control(b"Ka").unwrap();
+  }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn query_caret_is_scoped_and_independent_when_switching_search_views(){
+ let mut m=manager();let windows=m.frame.windows;
+ app_search(&mut m);type_bytes(&mut m,b"brwse");
+ assert_eq!(m.app_search.as_ref().unwrap().app_count(),0);
+ click(&mut m,66,437); // Insert after BR in ordinary Search.
+ assert_eq!(m.app_search.as_ref().unwrap().cursor,2);
+ type_bytes(&mut m,b"o");
+ let s=m.app_search.as_ref().unwrap();assert_eq!(s.query(),b"BROWSE");assert_eq!(s.cursor,3);assert!(s.shows(1));
+ click(&mut m,260,360);type_bytes(&mut m,b"hlep");
+ click(&mut m,66,357); // Dedicated command query, not an app result.
+ assert_eq!(m.command_palette().unwrap().cursor(),2);
+ m.control(&[b'Q',8]).unwrap();type_bytes(&mut m,b"]l");
+ let p=m.command_palette().unwrap();assert_eq!(p.query(),b"HELP");assert_eq!(p.cursor(),3);
+ assert_eq!(p.single().unwrap().target,CommandTarget::Shortcuts);
+ click(&mut m,230,327);click(&mut m,90,257); // Clear and undo, including cursor.
+ assert_eq!(m.command_palette().unwrap().query(),b"HELP");assert_eq!(m.command_palette().unwrap().cursor(),3);
+ click(&mut m,100,327);
+ let s=m.app_search.as_ref().unwrap();assert_eq!(s.query(),b"BROWSE");assert_eq!(s.cursor,3);
+ type_bytes(&mut m,b"{}");assert_eq!(m.app_search.as_ref().unwrap().cursor,6);
+ click(&mut m,260,360);assert_eq!(m.command_palette().unwrap().cursor(),3);
+ assert_eq!(m.command_palette().unwrap().query(),b"HELP");
+ // Preview owns its choice focus; newly admitted cursor keys are inert.
+ click(&mut m,285,543);m.control(b"K\n").unwrap();
+ assert!(m.command_preview().is_some());
+ m.control(b"K\t").unwrap();let focus=m.launcher_focus;
+ for key in [b'[',b']',b'{',b'}']{m.control(&[b'Q',key]).unwrap();}
+ assert_eq!(m.launcher_focus,focus);assert_eq!(m.command_palette().unwrap().cursor(),3);
+ assert_eq!(m.command_palette().unwrap().query(),b"HELP");
+ assert_eq!(m.front(),1);assert!(m.frame.windows==windows);assert!(!m.open_notes);
+ m.control(b"Q\0").unwrap();
+ assert!(m.command_palette().is_none());assert_eq!(m.app_search.as_ref().unwrap().cursor,0);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn insertion_marker_is_exact_below_text_at_compact_and_wide_sizes(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut b=manager().wire();b[8..10].copy_from_slice(&width.to_le_bytes());b[10..12].copy_from_slice(&height.to_le_bytes());
+  b[32..34].copy_from_slice(&290u16.to_le_bytes());b[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&b).unwrap();
+  for (access,masks,ink) in [(0,[0xff0000,0xff00,0xff],0x263550),(HIGH_CONTRAST,[0xff,0xff00,0xff0000],0xffffff)]{
+   m.access=access;app_search(&mut m);type_bytes(&mut m,b"brwse");
+   click(&mut m,66,height-163);type_bytes(&mut m,b"o");
+   m.control(&[b'M',10,0,100,0,0]).unwrap(); // Park cursor outside glyph/caret lane.
+   let check=|m:&Manager,bottom:u16,position:usize|{
+    let x=41+12*position;
+    for y in height-bottom..height-bottom+3{
+     let mut pixels=vec![0;usize::from(width)];m.render_row(y,&mut pixels,masks,|_,_,_|Some(())).unwrap();
+     for px in 40..236{assert_eq!(pixels[px]==ink,(x..x+3).contains(&px),"caret {width}x{height} {px} {y}");}
+    }
+   };
+   check(&m,152,3);
+   type_bytes(&mut m,b"}");check(&m,152,6);
+   click(&mut m,260,height-240);type_bytes(&mut m,b"help{{]]");
+   m.control(&[b'M',10,0,100,0,0]).unwrap();check(&m,233,2);
+   m.control(b"Ka").unwrap();
+  }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn native_row_culling_preserves_exact_pixels_and_client_read_order(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  let check=|m:&Manager|{
+   for masks in [[0xff0000,0xff00,0xff],[0xff,0xff00,0xff0000]]{
+    let (mut old,mut new)=(vec![0u32;usize::from(width)],vec![0u32;usize::from(width)]);
+    for y in 0..height{
+     let (mut old_calls,mut new_calls)=(Vec::new(),Vec::new());
+     let blend=|slot:usize,screen:(u16,u16),out:&mut[u32],calls:&mut Vec<(usize,(u16,u16),usize)>|{
+      calls.push((slot,screen,out.len()));
+      if let Some(span)=m.client_read_span(slot,screen,out.len() as u16,(320,240)){
+       for i in 0..span.count{
+        if (span.x+i+span.y)%3!=0{out[usize::from(span.destination+i)]=masks[slot%3];}
+       }
+      }
+      Some(())
+     };
+     m.render_row_policy::<false>(y,&mut old,masks,|slot,screen,out|blend(slot,screen,out,&mut old_calls)).unwrap();
+     m.render_row_policy::<true>(y,&mut new,masks,|slot,screen,out|blend(slot,screen,out,&mut new_calls)).unwrap();
+     assert_eq!(old_calls,new_calls,"client order at {width}x{height} row {y}");
+     assert_eq!(old,new,"row parity at {width}x{height} row {y}, masks {masks:?}");
+    }
+   }
+  };
+  for access in [0,HIGH_CONTRAST|STRONG_FOCUS|WIDE_POINTER]{
+   m.access=access;
+   check(&m); // Desktop; both windows and pointer still compose.
+   app_search(&mut m);type_bytes(&mut m,b"brwse");check(&m);
+   click(&mut m,260,height-240);type_bytes(&mut m,b"help");check(&m);
+   click(&mut m,285,height-57);m.control(b"K\n").unwrap();check(&m);
+   m.control(b"Ka").unwrap();
+   click(&mut m,width-110,25);check(&m);
+   m.control(b"Ka").unwrap();
+   click(&mut m,550,height-25);check(&m);
+   m.control(b"Ka").unwrap();
+   m.control(b"WO").unwrap();check(&m);m.control(b"Wa").unwrap();
+   click(&mut m,602,height-25);check(&m);m.control(b"Ka").unwrap();
+   assert_eq!(m.launcher_mode(),0);
+  }
+ }
 }

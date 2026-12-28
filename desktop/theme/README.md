@@ -33,3 +33,15 @@ high-contrast Crystal variants against exact host-rendered baseline frames at
 800×600 and 1280×800. Real QEMU desktop regression runs separately. The Slint
 contract compiles all six globals into a swatch component but that component
 does not ship or replace any UI or compositor.
+
+In the native desktop, **Appearance → Theme Studio → Ratio** opens a read-only
+contrast review for the current baseline and candidate. The five opaque text
+roles use the same generated sRGB calculations as the contrast report, with
+the applied style's quiet-dock and crisp-title substitutions accounted for.
+Ratios display to two decimals; P/F uses the unrounded 4.5:1 threshold.
+This reviews theme tokens, not application surfaces, High Contrast overrides,
+or full accessibility conformance. Back restores the exact comparison and
+focus; neither the review nor returning from it changes the applied theme.
+Select a role to inspect its exact opaque ink and fill tokens (six hex
+digits), actual text sample, and ratio for both themes. The role detail is
+also read-only, and returns to the selected role.

@@ -206,6 +206,7 @@ jobs:
           time python3 -u tools/test_normal_desktop_qemu.py --iso build/normal-desktop/indianos.iso \
             --disk build/normal-desktop-fixture/volume.raw --qemu qemu-system-x86_64 \
             --ovmf "$OVMF_PATH" --artifact-dir build/normal-desktop-artifacts \
+            --parallel-preview-repeat \
             --shutdown-fixture build/desktop-shutdown-fixture/x86_64-unknown-none/release/indianos-user \
             2>&1 | tee build/normal-desktop-logs/qemu.log
       # These diagnostics gate milestone acceptance individually, not the

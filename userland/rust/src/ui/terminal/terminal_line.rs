@@ -3,6 +3,8 @@
 //! validates every resulting request before its existing file syscall.
 #[path="../shared/integer_calculator.rs"]
 mod integer_calculator;
+#[path="../shared/numeric_converter.rs"]
+mod numeric_converter;
 pub const CAPACITY:usize=32;
 pub const MAX_NOTE:usize=20;
 // The native HierVfs path limit is 21 bytes including the leading slash.
@@ -398,14 +400,7 @@ impl DeskEditor{
   Some(Self::local(reply))
  }
  // These utilities report local facts and never return a broker action.
- fn put_decimal(out:&mut[u8],mut value:u32)->usize{
-  let mut digits=[0;10];let mut start=digits.len();
-  loop{
-   start-=1;digits[start]=b'0'+(value%10) as u8;value/=10;
-   if value==0{break;}
-  }
-  let n=digits.len()-start;out[..n].copy_from_slice(&digits[start..]);n
- }
+ fn put_decimal(out:&mut[u8],value:u32)->usize{numeric_converter::put_decimal(out,value)}
  fn preflight_name(name:&[u8],delegated:bool)->Action{
   let limit=if delegated{DELEGATED_NAME_MAX}else{21-b"/shared/".len()};
   Self::local(if name.len()>limit{
@@ -437,13 +432,7 @@ impl DeskEditor{
  }
  // All three deliberately consume only the submitted literal, not live
  // time, filesystem data, or history. Failures are local replies too.
- fn unsigned_digits(input:&[u8],base:u32)->Option<u32>{
-  if input.is_empty(){return None;}
-  input.iter().try_fold(0u32,|value,&byte|{
-   let digit=char::from(byte).to_digit(base)?;
-   value.checked_mul(base)?.checked_add(digit)
-  })
- }
+ fn unsigned_digits(input:&[u8],base:u32)->Option<u32>{numeric_converter::parse(input,base)}
  fn radix(input:&[u8])->Action{
   let hex=input.strip_prefix(b"0x").or_else(||input.strip_prefix(b"0X"));
   let Some(value)=Self::unsigned_digits(hex.unwrap_or(input),if hex.is_some(){16}else{10}) else{
@@ -456,22 +445,14 @@ impl DeskEditor{
    Self::local(&out[..used])
   }else{
    out[..4].copy_from_slice(b"HEX ");
-   const DIGITS:&[u8;16]=b"0123456789ABCDEF";
-   let mut start=out.len();let mut rest=value;
-   loop{start-=1;out[start]=DIGITS[(rest&15) as usize];rest>>=4;if rest==0{break;}}
-   let used=out.len()-start;out.copy_within(start..,4);
+   let (hex,used)=numeric_converter::hexadecimal(value);
+   out[4..4+used].copy_from_slice(&hex[..used]);
    Self::local(&out[..4+used])
   }
  }
  fn duration(input:&[u8])->Action{
   let Some(seconds)=Self::unsigned_digits(input,10)else{return Self::local(b"USE U32 SECONDS");};
-  let mut out=[0;22];
-  let mut n=Self::put_decimal(&mut out,seconds/3600);
-  for (unit,value) in [(b"H ",seconds/60%60),(b"M ",seconds%60)]{
-   out[n..n+2].copy_from_slice(unit);n+=2;
-   n+=Self::put_decimal(&mut out[n..],value);
-  }
-  out[n]=b'S';Self::local(&out[..n+1])
+  let (out,n)=numeric_converter::duration(seconds);Self::local(&out[..n])
  }
  fn locate(input:&[u8])->Action{
   let Some(split)=input.iter().position(|&b|b==b'=')else{return Self::local(b"USE LOCATE TERM=TEXT");};

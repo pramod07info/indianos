@@ -1,6 +1,6 @@
 # IndianOS Ring 3 graphics architecture
 
-**Status:** Proposed integration architecture. The technology direction is selected; third-party runtime compatibility is unverified.  
+**Status:** Selected integration architecture. The bounded PID2 Slint lab and opt-in PID4 Settings card pilot have exact-revision QEMU evidence; general application-toolkit compatibility and production promotion remain unverified. See the [dated evidence audit](GRAPHICS_TASK_LEDGER.md#2026-12-27-evidence-audit) for the measured scope and unresolved gate criteria.
 **Reference baseline:** IndianOS main at [`7e2bf209efe487999d2ac057325509b6176f5ef9`](https://github.com/pramod07info/indianos/commit/7e2bf209efe487999d2ac057325509b6176f5ef9).  
 **Companion:** [Implementation and evidence ledger](GRAPHICS_TASK_LEDGER.md). This document defines the architecture; the ledger does not change M1 gate acceptance.
 
@@ -68,3 +68,63 @@ A gate is not accepted by a PR merge, a mockup, or a screenshot alone. Mark the 
 - [Slint Cargo feature catalog](https://docs.slint.dev/latest/docs/rust/slint/docs/cargo_features/). Validate the precise release and feature set before pinning.
 - [tiny-skia feature list](https://docs.rs/crate/tiny-skia/latest/features). Evaluate the actual target dependency closure, not just the advertised features.
 - [W3C WGSL specification](https://www.w3.org/TR/WGSL/).
+
+
+## Acceptance runtime scheduling (not a UI performance claim)
+
+The completed [exact-main #1064 combined retry](https://github.com/pramod07info/indianos/actions/runs/52105147832/job/161208813028)
+recorded the initial healthy desktop at 17:26:31 UTC (started 16:06:00),
+the cold readback at 17:30:03, and the full independent healthy preview
+repeat at 18:50:37. Both full healthy boots took about 80 minutes each,
+before the remaining recovery scenarios. This is measured CI runtime,
+not guest input latency or a claim of hardware performance.
+
+The normal-desktop workflow may explicitly opt into overlapping the
+independent repeat with the unchanged sequential persistence pair.
+It admits this scheduling only with at least three effective runner CPUs
+and two GiB available memory; otherwise the original sequential run is
+used. The repeat runs the identical complete healthy desktop test in a
+separate process, from exclusive fresh selected storage, with independent
+serial/monitor sockets and evidence paths. The parent retains its exact
+log and requires a successful exit, a fresh completion receipt and the
+same GPT guard before starting the remaining sequential recovery cases.
+Either failure fails the same required job, with no fallback retry or
+loss of evidence. Neither QEMU command, guest deadline, individual test,
+gate receipt, job timeout nor artifact scope is reduced.
+
+The potential wall-time gain is the overlap of the independent ~80-minute
+repeat; actual concurrent CI results and runner resource measurements,
+not this estimate or host scheduling controls, establish the benefit.
+
+## Native scanline rendering efficiency
+
+The existing PID4 native renderer now skips shell paint operations whose
+vertical bounds cannot intersect the current scanline. It preserves
+the original stacking order and visible-client scanline callback order;
+it does not cache client surfaces, alter framebuffer ownership or change
+the frame/input protocol. The opt-in Slint path retains the reference
+paint policy. This is CPU-side work reduction, not a GPU integration.
+
+A host-only before/after comparison against the preceding exact source
+tree rendered 357 distinct native frames across 640 × 480 and 1280 × 800.
+Each was compared pixel-for-pixel with blank RGB, patterned RGB and
+patterned BGR client surfaces. Callback order and the existing glyph
+assertions were unchanged. An in-tree regression also compares the two
+policies across normal and high-contrast layouts and pointer/focus aids.
+
+Illustrative host timing (median of five alternating batches, 15 full
+render passes per sample, same synthetic client surfaces; milliseconds):
+
+| Surface | 640 × 480 before → after | 1280 × 800 before → after |
+|---|---:|---:|
+| Desktop | 0.452 → 0.426 | 0.706 → 0.522 |
+| Apps | 0.561 → 0.443 | 0.877 → 0.649 |
+| App Search | 0.568 → 0.495 | 1.073 → 0.668 |
+| Command Palette | 0.969 → 0.665 | 1.640 → 0.926 |
+| Status Tray | 0.570 → 0.469 | 0.749 → 0.584 |
+| Dock Quick Actions | 0.561 → 0.470 | 0.779 → 0.598 |
+
+These are isolated host raster measurements, not QEMU guest frame times,
+input-to-visible latency, release performance guarantees, or a replacement
+for the existing physical-input, cold-boot and recovery acceptance checks.
+Exact-head CI still must verify the real guest.

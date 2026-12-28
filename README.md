@@ -2,19 +2,69 @@
 
 **IndianOS** is an experimental, independent desktop operating system for x86-64 PCs, designed for approachable everyday use in India. The goal is a familiar desktop workflow, Indian-language accessibility, and a native kernel—not a Linux distribution or a copy of Microsoft Windows.
 
-> **Status (2026-10-23): R024–R029 QEMU kernel/graphics milestones and R030 native signed-package SDK verified.** IndianOS now has a live QEMU 1280×800 framebuffer desktop drawing two separately focused and movable windows. Physical emulated PS/2 mouse clicks and COM1 keyboard commands change actual on-screen pixels, verified by independent QEMU screenshots. R029's compositor currently executes in the privileged kernel test path, **with a separate verified ring-3 surface-drawing client through bounded graphics syscalls, but not yet as a complete userspace window server**. All graphical and networking demos are opt-in and single-CPU; IndianOS is not a production internet-enabled desktop, POSIX system, audited sandbox or hardware installer. Never flash to a physical disk.
+> **Current development status (2026-12-27): native Home Canvas runs in QEMU.** The normal desktop boots the existing PID1 Init, PID2 Files, PID3 Terminal/Notes and PID4 userspace compositor, without the earlier privileged R029 demo path. The verified, fully green merged-main snapshot [`6133c98`](https://github.com/pramod07info/indianos/commit/6133c98d1d87d74fe616c2ac6d058df575283892) passed all 12 applicable push workflows, including [ordinary desktop/reliability acceptance](https://github.com/pramod07info/indianos/actions/runs/52128054517) and the [640×480 and 1280×800 Home Canvas journeys](https://github.com/pramod07info/indianos/actions/runs/52128054613). These verify scoped emulator workflows, not a percentage of the entire kernel or a production-ready operating system. Never flash an IndianOS image to a physical disk.
 
-## Initial technical decisions
+## Real QEMU desktop preview
+
+![IndianOS native Ring 3 desktop, real QEMU at 1280 × 800](development/screenshots/native-main-47704e0/01-Native-desktop.png)
+
+The [versioned capture gallery](development/screenshots/native-main-47704e0/README.md)
+shows the real default native desktop, Notes draft shelf and Browse rules,
+window switching, accessibility preset review, explicit Notes command review,
+search-rule recovery and app aliases on merged commit
+[`47704e0`](https://github.com/pramod07info/indianos/commit/47704e039116b30a9c100743590a18c71a970dc6).
+The [actual desktop test step passed](https://github.com/pramod07info/indianos/actions/runs/52149199082/job/161255891625);
+the overall first-attempt reliability job later reached its four-hour limit
+during the G8 mixed-driver collection. These captures therefore prove the
+passed desktop journey, not a fully green first attempt or updated M1 gate
+count. The folder retains exact-source and pixel-hash provenance.
+
+## What exists today
+
+- **Home Canvas** is the everyday-user desktop: native window focus, keyboard and physical emulated pointer input, light and high-contrast themes, Apps/Search, Settings, read-only shared Files, and Notes editing through the existing narrowly authorized writer. Tests verify explicit save and exact readback from a disposable volume after a separate cold boot.
+- **Orbit** is the developer-workstation direction, and **Ops Plane** is the headless server direction. They are separate future product scopes, not finished editions of the Home Canvas alpha.
+- The kernel is independent and Rust-first. It does not provide general Windows, Linux or macOS binary compatibility today. **Physical power-loss durability, simultaneous SMP writer qualification and real-machine hardware/firmware qualification are not established by QEMU.**
+- The native Rust software compositor is the default. Slint 1.19.1 is an explicitly selected lab/pilot using the existing bounded PID2 or PID4 pathway, not a second compositor or a verified production toolkit. Tiny-skia and WGSL are future evaluated candidates, not active production dependencies. See [graphics architecture](desktop/GRAPHICS_ARCHITECTURE.md) and the [scoped graphics evidence ledger](desktop/GRAPHICS_TASK_LEDGER.md).
+
+The [frozen Home Canvas emulator alpha](desktop/HOME_CANVAS_ALPHA.md) is distinct from subsequent development. The acceptance scope, current implementation and evidence are tracked separately in [M1 automated acceptance](docs/M1_G1_G8_AUTOMATED_ACCEPTANCE.md) and the [desktop user guide](desktop/README.md). A successful build, screenshot, or line count alone never establishes a release gate.
+
+At the fully verified snapshot above, the M1 policy reports **11/13 gates fully qualified (84.62%)**, or **12/13 with G6 scoped deferrals (92.31%)**. All six scoped G6 verifiers and the common checks passed in the [same exact-revision normal-desktop job](https://github.com/pramod07info/indianos/actions/runs/52128054517/job/161188123737). G6 physical power-loss/SMP qualification and G8 full hardware qualification are not waived. These are M1 acceptance figures, not overall kernel or UI completion percentages.
+
+## Technical direction and current boundaries
 
 - **Target:** x86-64, UEFI-first; QEMU is the only supported test platform initially.
-- **Kernel:** **Rust-first** `no_std` static library, with Rust-owned boot handoff, framebuffer, GDT/IDT/TSS, timer, main entry, memory management and scheduler selected by default. The active kernel now uses Rust plus two minimal x86-64 assembly entry units, with no linked C translation units. Its QEMU/OVMF regression passed on 2026-10-21.
+- **Kernel:** **Rust-first** `no_std` static library, with Rust-owned boot handoff, framebuffer, GDT/IDT/TSS, timer, main entry, memory management and scheduler selected by default. The active default kernel is Rust with necessary x86-64 assembly for privileged transitions, with no linked C translation units; historical evidence is retained below.
 - **Early boot:** use the open-source **Limine bootloader** and its published protocol as a temporary, well-defined handoff layer. The bootloader is *not* the kernel.
-- **Graphics:** real pixel-composited two-window GUI with PS/2 mouse/keyboard verified in QEMU (opt-in R029 experiment). A ring-3 ELF now controls limited Files/Terminal content via validated 64-byte draw commands (real QEMU pixel and memory-ownership tests); moving the full compositor, input handling, and lifecycle to a standalone user-space window server remains required before production use.
+- **Graphics:** normal Ring 3 PID4 owns native desktop composition, focus and window lifecycle; PID1 brokers authenticated input and PID2/PID3 have bounded client surfaces. The kernel retains hardware ownership and checked framebuffer operations. The older opt-in R029 privileged path and 64-byte draw-command experiment are historical, not the normal desktop architecture.
 - **Drivers:** bring up serial, framebuffer and timer first; then PCI, storage, keyboard and network devices.
-- **Compatibility:** long-term native, web, Linux, Windows, Android and authorized remote-Mac routes; **none runs on IndianOS today**. Our independent kernel does not automatically run other platforms' binaries.
+- **Compatibility:** long-term native, web, Linux, Windows, Android and authorized remote-Mac routes. There is no general foreign-OS app compatibility today. Signed native SDK samples are a separate limited prototype.
 - **Native app packages:** an opt-in developer-host SDK now builds/verifies Ed25519-signed static x86-64 ELF64 packages, stages atomic installs and updates, supports rollback and removal, and boots signature-verified samples in QEMU. The on-device package daemon/store and AI installer remain unimplemented.
 - **AI:** planned assistant-driven app discovery with deterministic, policy-gated package services. No AI installer exists yet.
 - **Portability:** x86-64 first; ARM64 requires a separate kernel/driver port. We cannot guarantee 100% compatibility or superiority to other operating systems.
+
+## Reproduce the ordinary native desktop in QEMU
+
+On a Linux/WSL2 development machine with the [workflow toolchain and emulator prerequisites](tools/ci/install-qemu-deps.sh), use a fresh disposable volume. The following is the default native desktop test path from the [Home Canvas workflow](.github/workflows/home-canvas-alpha.yml), not an installer. Run it on a pinned source revision to make the result comparable.
+
+```sh
+rustup target add x86_64-unknown-none
+cargo fetch --locked --manifest-path tools/rust/Cargo.toml
+mkdir -p build/home-canvas-demo
+cargo run --locked --offline --release --manifest-path tools/rust/Cargo.toml \
+  --features desktop-fixture --bin indianos-desktop-fixture -- \
+  --output "$PWD/build/home-canvas-demo/volume.raw" \
+  --selection-output "$PWD/build/home-canvas-demo/volume.bin"
+make desktop-image DESKTOP_BUILD=build/home-canvas-demo-image RUST_CORE=1 \
+  DESKTOP_VOLUME_CONFIG="$PWD/build/home-canvas-demo/volume.bin"
+# Set OVMF_PATH to your installed OVMF_CODE.fd or OVMF_CODE_4M.fd.
+python3 tools/test_home_canvas_alpha_qemu.py \
+  --iso build/home-canvas-demo-image/indianos.iso \
+  --disk build/home-canvas-demo/volume.raw --ovmf "$OVMF_PATH" \
+  --artifact-dir build/home-canvas-demo-evidence \
+  --revision "$(git rev-parse HEAD)" --expected-viewport 1280x800
+```
+
+The harness launches actual QEMU, verifies physical emulated input, explicit note save and exact cold readback, and leaves evidence beneath `build/`. Never substitute a block device for the disposable raw file. The exact compact viewport and evidence verification commands are in the workflow.
 
 ## Read the design
 
@@ -54,12 +104,12 @@ boot/          Boot protocol adapter and future boot experiments
 kernel/        Architecture, memory, interrupts, tasks, syscalls
 drivers/       Device discovery and hardware drivers
 userland/      Init, core libraries, services and applications
-desktop/       Compositor, shell and desktop applications
+desktop/       User guides, graphics contracts, theme and UI assets
 tools/         Emulator, image-building and test utilities
 docs/          Decisions, interfaces, roadmap, acceptance criteria
 ```
 
-The boot and kernel directories now include the early kernel code; the desktop, drivers and userspace directories remain conceptual placeholders.
+The directories contain real implementation and test sources as well as historical experiments and design material. In particular, the native desktop and clients are in `userland/rust/src/ui/`; the `desktop/` directory describes their behavior, assets and graphics integration.
 
 ## Offline app compatibility planner (development prototype)
 
@@ -70,7 +120,11 @@ The sample manifest contains fictional applications and planned provider routes.
 
 All execution paths are informational; no apps are downloaded or installed. The companion design and security model are documented in [AI_APP_ASSISTANT.md](docs/AI_APP_ASSISTANT.md).
 
-## First kernel implementation (M001)
+## Historical kernel milestones (M001 onward)
+
+The sections below retain the original dated implementation evidence and limitations. They are a development history, not a current status dashboard; use the current links above to understand the normal desktop.
+
+### First kernel implementation (M001)
 
 The code now contains a standalone x86-64 kernel entry, COM1 serial diagnostics, Limine protocol base revision and memory-map validation, an optional bounded tricolour framebuffer display, and safe halt behaviour. **A compiled ELF is not proof of a completed QEMU boot.**
 
@@ -87,7 +141,7 @@ python3 -m unittest discover -s tests -v
 
 The test harness detects ordered serial markers and terminates QEMU after success; the kernel itself halts rather than exiting. Pass `OVMF_CODE=/path/to/OVMF_CODE_4M.fd` if firmware is installed elsewhere. All generated files are beneath `build/`. See [implementation details](docs/BOOT_M001_IMPLEMENTATION.md).
 
-## Kernel foundations (M002)
+### Kernel foundations (M002)
 
 The x86-64 kernel now has a minimal own GDT and IDT, error-aware assembly exception stubs, and a conservative bitmap allocator for usable physical memory frames. An intentional `UD2` test build exercises exception vector 6. Physical frames are **not** automatically mapped or used.
 
@@ -100,7 +154,7 @@ make test-exception  # separate deliberate-fault QEMU test
 
 The normal and exception variants compile locally, and host unit tests pass. Their actual execution in QEMU remains to be verified. See [M002 implementation and limitations](docs/MILESTONE_002_IMPLEMENTATION.md).
 
-## Virtual memory foundations (M003)
+### Virtual memory foundations (M003)
 
 Added a software-controlled x86-64, four-level page-table manager with mapping,
 query, unmapping, permission validation, failure rollback and page-table-frame
@@ -116,7 +170,7 @@ make test-boot       # requires QEMU/OVMF/xorriso, not run locally
 
 See [M003 implementation and security boundaries](docs/MILESTONE_003_IMPLEMENTATION.md).
 
-## CPU paging protections and exception diagnostics (M004)
+### CPU paging protections and exception diagnostics (M004)
 
 Added CPU paging capability discovery and strict switching preflight (NX/NXE, WP, PAE and four-level checks), a dedicated TSS/IST1 double-fault emergency stack, and detailed page-fault reporting with CR2. A bounded page-table-cloning engine has host tests. **The default kernel never changes CR3**; an opt-in QEMU-only variant can attempt a guarded clone/switch/restore round trip, pending runtime verification.
 
@@ -129,7 +183,7 @@ On Linux/WSL:
 
 See [Milestone 004 implementation and limitations](docs/MILESTONE_004_IMPLEMENTATION.md). This is not yet a process-isolated or installable OS.
 
-## First user-program foundation (M005, initial slice)
+### First user-program foundation (M005, initial slice)
 
 Added a bounded, strict ELF64/x86-64 static executable layout validator,
 a **planned** 64 KiB user stack with an **unmapped guard-page reservation**,
@@ -148,7 +202,7 @@ make test-boot    # requires QEMU/OVMF/xorriso for runtime smoke checks
 
 See [Milestone 005 implementation and remaining isolation requirements](docs/MILESTONE_005_IMPLEMENTATION.md).
 
-## Read-only initramfs and user-page staging (M005 continuation)
+### Read-only initramfs and user-page staging (M005 continuation)
 
 The QEMU ISO now packages a deterministic read-only archive containing a freestanding
 `/bin/init` ELF. Limine advertises the archive as a module. During kernel startup,
@@ -167,7 +221,7 @@ make test-boot       # QEMU/OVMF required, not yet verified locally
 
 See [M005 initramfs and user-image staging](docs/MILESTONE_005_INITRAMFS.md).
 
-## First native IndianOS user application — verified in QEMU (M006)
+### First native IndianOS user application — verified in QEMU (M006)
 
 **Verified 2026-10-21:** the syscall-enabled `/bin/init` executed in CPU
 ring 3 under QEMU/OVMF, printed **Namaste from IndianOS user mode!** through
@@ -191,7 +245,7 @@ production-ready operating system.
 See [verified serial output and debugging history](docs/RING3_VERIFIED.md)
 and [M006 architecture](docs/MILESTONE_006_USERMODE.md).
 
-## Ring-3 fault isolation — verified in QEMU (M007)
+### Ring-3 fault isolation — verified in QEMU (M007)
 
 IndianOS now terminates the active experimental user task instead of halting
 the entire kernel when it attempts to read supervisor-only text or an unmapped
@@ -214,7 +268,7 @@ See [M007 recovery tests and limitations](docs/MILESTONE_007_USER_FAULTS.md).
 This is one sequential test process with hardware interrupts off; timers,
 multi-process scheduling and release-grade application isolation do not exist.
 
-## M008 — Two sequential native processes in QEMU
+### M008 — Two sequential native processes in QEMU
 
 IndianOS now has a bounded PID/PCB table and explicit user task lifecycle.
 The process test packs two **different** ELF images (`/bin/init` and
@@ -233,7 +287,7 @@ success trace. The normal ISO still does not automatically run user programs;
 the dual-process execution is an explicit QEMU-only test variant.
 **This is sequential launching, not multitasking or CPU scheduling.**
 
-## M009 — Cooperative round-robin multitasking verified in QEMU
+### M009 — Cooperative round-robin multitasking verified in QEMU
 
 Two independently mapped ring-3 applications now **alternate execution** in
 IndianOS. Each has a distinct CR3 root, process control block, privileged
@@ -253,7 +307,7 @@ successful context switches. **Cooperative multitasking is verified.**
 Legacy IRQ0 **timer-driven preemption remains experimental**; ordinary boots
 still keep hardware interrupts off, and CI does not claim IRQ0 success.
 
-## Rust-owned default kernel — QEMU verified (2026-10-21)
+### Rust-owned default kernel — QEMU verified (2026-10-21)
 
 The current default freestanding kernel uses a `no_std` Rust static library
 for all active IndianOS kernel components. Its two remaining link-time
@@ -315,4 +369,4 @@ This is a research prototype. Consumer usability, security, commercial support, 
 
 ## GitHub contribution workflow
 
-By project-owner preference, bounded development changes go **directly to main**. Pull requests are created only when the owner explicitly asks. Automated checks and release gates still apply.
+Continue development on a local branch while earlier CI runs. Bundle related, nonduplicate implementation and tests into a focused pull request with traceable commits. Merge only the exact current, clean PR head after applicable required checks pass, honor branch protections, then verify the resulting main revision. A failed check is investigated and fixed in the same PR; do not bypass it or count a PR merge as release acceptance.

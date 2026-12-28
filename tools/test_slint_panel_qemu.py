@@ -6,14 +6,28 @@ import argparse
 import hashlib
 import json
 import re
+import time
 from pathlib import Path
 
 from test_normal_desktop_qemu import (
-    COMPOSITOR, FRAME_PRESENTED, READY, close, move_pointer, pointer_button, spawn,
-    verify_frame_publication,
+    ACK, COMPOSITOR, FRAME_PRESENTED, READY, acknowledged_key, close,
+    frame_region, move_pointer, physical_focus, pointer_button, spawn,
+    text_field_bounds, type_named_command, verify_frame_publication, verify_text_pixels,
 )
 
 PROBE = "IndianOS user: Slint probe: PID2 committed native pixels to window 1"
+HEAP_RECOVERY = b"IndianOS user: Slint probe: PID2 bounded heap exhausted and recovered"
+
+
+def verify_heap_recovery(complete_lines: list[bytes], *, timed: bool) -> None:
+    """Require a fresh exact pressure receipt before the readiness receipt."""
+    if timed:
+        if (complete_lines.count(HEAP_RECOVERY) != 1 or
+                complete_lines.count(PROBE.encode()) != 1 or
+                complete_lines.index(HEAP_RECOVERY) >= complete_lines.index(PROBE.encode())):
+            raise AssertionError("missing bounded guest heap pressure and recovery before interactions")
+    elif HEAP_RECOVERY in complete_lines:
+        raise AssertionError("heap pressure unexpectedly ran outside the timed lab")
 
 
 def verify_panel(frame: tuple[int, int, bytes], *, active: bool = False) -> None:
@@ -37,10 +51,39 @@ def verify_panel(frame: tuple[int, int, bytes], *, active: bool = False) -> None
                 raise AssertionError(f"PID4 framebuffer disagrees with panel field at ({x},{y})")
 
 
+REJECTED_UPDATE = b"IndianOS user: desktop Slint rejected update retained accepted surface"
+
+
+def verify_rejected_surface(before: tuple[int, int, bytes], after: tuple[int, int, bytes]) -> None:
+    if before[:2] != after[:2]:
+        raise AssertionError("rejected update changed the viewport")
+    # Entire 160x64 Slint client, not a color sample or changed-frame test.
+    bounds = (54, 119, 54 + 160, 119 + 64)
+    if frame_region(before, bounds) != frame_region(after, bounds):
+        raise AssertionError("rejected partial Slint update changed accepted client pixels")
+
+
+def exercise_rejected_surface(session, folder: Path, before: tuple[int, int, bytes]) -> str:
+    boundary = len(session.output)
+    session.hmp("sendkey x 80")
+    session.until(REJECTED_UPDATE.decode(), 30, since=boundary)
+    end = session.output.index(REJECTED_UPDATE, boundary) + len(REJECTED_UPDATE)
+    session.until("\n", 10, since=end)
+    lines = bytes(session.output[boundary:]).replace(b"\r", b"").splitlines()
+    if lines.count(REJECTED_UPDATE) != 1:
+        raise AssertionError("expected exactly one fresh rejected-update receipt")
+    verify_frame_publication(bytes(session.output), boundary)
+    path = folder / "slint-rejected-update.ppm"
+    after = session.shot(path)
+    verify_rejected_surface(before, after)
+    verify_panel(after)
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 ACTION = "IndianOS user: desktop Slint action committed: "
 
 
-def fresh_action(session, since: int, active: bool) -> None:
+def fresh_action(session, since: int, active: bool) -> list[dict[str, int]]:
     expected = ACTION + ("active" if active else "idle")
     session.until(expected, 30, since=since)
     end = session.output.index(expected.encode(), since) + len(expected)
@@ -48,10 +91,42 @@ def fresh_action(session, since: int, active: bool) -> None:
     lines = bytes(session.output[since:]).replace(b"\r", b"").splitlines()
     if [line for line in lines if line.startswith(ACTION.encode())] != [expected.encode()]:
         raise AssertionError("exactly one Slint action must commit")
-    verify_frame_publication(bytes(session.output), since)
+    return verify_frame_publication(bytes(session.output), since)
 
 
-def exercise_input(session, folder: Path, frame: tuple[int, int, bytes]) -> dict[str, str]:
+def interaction_sample(name: str, started: int, published: int, captured: int,
+                       metrics: list[dict[str, int]], digest: str,
+                       geometry: tuple[int, int]) -> dict:
+    """Retain observations, not a guest latency claim or timing threshold."""
+    if not re.fullmatch(r"(keyboard|pointer)-[0-2]", name):
+        raise AssertionError("unknown measured physical action")
+    if not 0 <= started < published <= captured:
+        raise AssertionError("invalid monotonic action observation")
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise AssertionError("missing exact validated frame digest")
+    width, height = geometry
+    if not metrics or any(record["pixels"] != width * height for record in metrics):
+        raise AssertionError("frame work does not cover the captured viewport")
+    return {"action": name, "frame_sha256": digest,
+            "dispatch_to_verified_publication_ns": published - started,
+            "dispatch_to_verified_capture_ns": captured - started,
+            "parking_before_capture": name.startswith("pointer-"),
+            "pid4_frame_work": metrics}
+
+
+def interaction_observations(samples: list[dict], hashes: dict[str, str]) -> dict:
+    expected = [f"{kind}-{index}" for index in range(3) for kind in ("keyboard", "pointer")]
+    if [sample["action"] for sample in samples] != expected:
+        raise AssertionError("missing, duplicate or out-of-order performance observations")
+    if any(sample["frame_sha256"] != hashes.get(f"slint-{sample['action']}.ppm")
+           for sample in samples):
+        raise AssertionError("performance observation is not tied to its validated capture")
+    return {"clock": "host-monotonic-ns",
+            "scope": "QEMU monitor dispatch through observed guest publication and validated capture",
+            "samples": samples}
+
+
+def exercise_input(session, folder: Path, frame: tuple[int, int, bytes]) -> tuple[dict[str, str], dict]:
     width, height, _ = frame
     position = (width // 2, height // 2)
     hit = (78, 143)  # Existing Files client origin + (24,24) in the action tile.
@@ -59,24 +134,38 @@ def exercise_input(session, folder: Path, frame: tuple[int, int, bytes]) -> dict
     outside = (154, 151)  # Different Slint rectangle, not the action.
     hashes: dict[str, str] = {}
 
-    def capture(name: str, active: bool) -> None:
+    samples: list[dict] = []
+
+    def capture(name: str, active: bool) -> int:
         path = folder / f"slint-{name}.ppm"
         verify_panel(session.shot(path), active=active)
+        captured = time.monotonic_ns()
         hashes[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        return captured
 
     for index in range(3):
         before = len(session.output)
+        started = time.monotonic_ns()
         session.hmp("sendkey ret 80")
-        fresh_action(session, before, True)
-        capture(f"keyboard-{index}", True)
+        metrics = fresh_action(session, before, True)
+        published = time.monotonic_ns()
+        name = f"keyboard-{index}"
+        captured = capture(name, True)
+        samples.append(interaction_sample(name, started, published, captured, metrics,
+                                          hashes[f"slint-{name}.ppm"], (width, height)))
         move_pointer(session, position, hit)
         pointer_button(session, hit, 1)
         before = len(session.output)
+        started = time.monotonic_ns()
         pointer_button(session, hit, 0)
-        fresh_action(session, before, False)
+        metrics = fresh_action(session, before, False)
+        published = time.monotonic_ns()
         move_pointer(session, hit, park)
         position = park
-        capture(f"pointer-{index}", False)
+        name = f"pointer-{index}"
+        captured = capture(name, False)
+        samples.append(interaction_sample(name, started, published, captured, metrics,
+                                          hashes[f"slint-{name}.ppm"], (width, height)))
 
     before = len(session.output)
     move_pointer(session, position, hit)
@@ -112,6 +201,67 @@ def exercise_input(session, folder: Path, frame: tuple[int, int, bytes]) -> dict
     capture("focus-loss", False)
     if ACTION.encode() in session.output[before:]:
         raise AssertionError("focus loss released an armed Slint gesture")
+    return hashes, interaction_observations(samples, hashes)
+
+
+def verify_terminal_isolation(before: tuple[int, int, bytes], after: tuple[int, int, bytes],
+                              bounds: tuple[int, int, int, int], output: bytes) -> None:
+    if frame_region(before, bounds) != frame_region(after, bounds):
+        raise AssertionError("Slint actions changed the unrelated unsent Terminal draft")
+    if ACK.encode() in output:
+        raise AssertionError("a Slint physical input leaked into the Terminal editor")
+
+
+def exercise_busy_terminal_isolation(session, folder: Path, frame: tuple[int, int, bytes]) -> dict[str, str]:
+    """Keep a real unsent PID3 draft live during two physical Slint actions."""
+    width, height = frame[:2]
+    park = (width - 100, 240)  # exercise_input leaves the pointer here.
+    files_dock, terminal_dock = (167, height - 25), (315, height - 25)
+    hit = (78, 143)
+    hashes: dict[str, str] = {}
+
+    def capture(name: str) -> tuple[int, int, bytes]:
+        path = folder / f"slint-isolation-{name}.ppm"
+        picture = session.shot(path)
+        hashes[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        return picture
+
+    physical_focus(session, park, terminal_dock, "Terminal")
+    acknowledged_key(session, "ret")
+    type_named_command(session, "cat a")
+    before = capture("draft-before")
+    verify_text_pixels(before, "terminal", "CAT A", (24, 0))
+    x, y, count = text_field_bounds(before, "terminal")
+    bounds = (x, y, x + count, y + 14)
+
+    # The Terminal editor remains busy, but the native compositor transfers
+    # input ownership to the PID2 probe. No Enter may execute PID3's draft.
+    boundary = len(session.output)
+    physical_focus(session, terminal_dock, files_dock, "Files")
+    start = len(session.output)
+    session.hmp("sendkey ret 80")
+    fresh_action(session, start, True)
+    verify_panel(capture("keyboard-in-files"), active=True)
+
+    move_pointer(session, files_dock, hit)
+    pointer_button(session, hit, 1)
+    start = len(session.output)
+    pointer_button(session, hit, 0)
+    fresh_action(session, start, False)
+    move_pointer(session, hit, park)
+    verify_panel(capture("pointer-in-files"), active=False)
+
+    physical_focus(session, park, terminal_dock, "Terminal")
+    after = capture("draft-restored")
+    verify_text_pixels(after, "terminal", "CAT A", (24, 0))
+    verify_terminal_isolation(before, after, bounds, bytes(session.output[boundary:]))
+
+    # Cancel, never submit the scratch draft. Return to the actual probe for
+    # the unchanged timer or clean-shutdown part of this guest journey.
+    acknowledged_key(session, "tab")
+    acknowledged_key(session, "1", "R031.1 user switched to Files app")
+    move_pointer(session, terminal_dock, park)
+    verify_panel(capture("files-restored"))
     return hashes
 
 
@@ -190,9 +340,10 @@ def main() -> None:
     frame_path = folder / "slint-panel.ppm"
     receipt = folder / "receipt.json"
     # A failed rerun must not leave a previous success or screenshot behind.
-    for path in (frame_path, receipt, *folder.glob("slint-keyboard-*.ppm"),
+    for path in (frame_path, receipt, folder / "slint-rejected-update.ppm", *folder.glob("slint-keyboard-*.ppm"),
                  *folder.glob("slint-pointer-*.ppm"), folder / "slint-canceled-gesture.ppm",
-                 folder / "slint-outside-gesture.ppm", folder / "slint-focus-loss.ppm", *folder.glob("slint-timer-*.ppm")):
+                 folder / "slint-outside-gesture.ppm", folder / "slint-focus-loss.ppm",
+                 *folder.glob("slint-isolation-*.ppm"), *folder.glob("slint-timer-*.ppm")):
         path.unlink(missing_ok=True)
     process, sock, session = spawn(args.qemu, args.iso.resolve(), args.ovmf.resolve(),
                                    args.disk.resolve(), folder, "slint-panel", no_network=True)
@@ -209,7 +360,10 @@ def main() -> None:
             raise AssertionError("expected one authenticated guest commit marker")
         if b"R031.9 real file and directory contents rendered into Files window" in session.output:
             raise AssertionError("ordinary Files payload ran in the isolated probe")
-        captures = exercise_input(session, folder, frame)
+        verify_heap_recovery(complete_lines, timed=args.timed)
+        rejected_update = exercise_rejected_surface(session, folder, frame) if args.timed else None
+        captures, performance = exercise_input(session, folder, frame)
+        isolation = exercise_busy_terminal_isolation(session, folder, frame)
         timing = exercise_timer(session, folder) if args.timed else None
     finally:
         close(process, sock, session, folder / "slint-panel.serial.log")
@@ -218,7 +372,11 @@ def main() -> None:
         "framebuffer_sha256": hashlib.sha256(frame_path.read_bytes()).hexdigest(),
         "framebuffer_size": frame[:2],
         "interaction_frame_sha256": captures,
+        "interaction_performance": performance,
+        "busy_terminal_isolation_frame_sha256": isolation,
+        "rejected_update_frame_sha256": rejected_update,
         "timed_updates": timing,
+        "bounded_heap_pressure_recovered": True if args.timed else None,
     }, indent=2) + "\n")
     print(f"Verified Slint guest pixels through PID4 at {args.revision}")
 

@@ -6,7 +6,17 @@ Results are actions that already exist in the running desktop, not suggestions f
 
 Search is case-insensitive. Use more than one word to narrow the results, for example `view contrast`, `resolution`, or `open term`. Individual words can match titles, category labels, or aliases. Exact labels lead, followed by label prefixes, internal label matches, and aliases. Ties keep the stable menu order. Search does not write to disk or leave the authenticated desktop input route.
 
-- Use Backspace to edit the query or **Clear** to reset the command results without leaving the palette.
+- In the native Apps Search and Commands query, click between letters to move
+  the insertion marker. The physical [ and ] keys move it one position;
+  Shift+[ and Shift+] move it to the start or end. Type to insert before a
+  suffix, and Backspace deletes immediately before the marker. Clear resets
+  the command results without leaving the palette. The **Delete Word** action
+  removes the preceding word at the marker, preserving the suffix.
+  Command Clear/Undo Clear restores the previous text and insertion position;
+  App Search and the parked command query keep separate positions. Cursor
+  motion does not change matching rules, ordering, or the result page.
+  Review, Recent and other modal views never edit the underlying query.
+  The opt-in Slint About pilot retains the original append-only search.
 - The palette displays up to four commands per page and shows how many were found. Use **Previous** and **Next** to change pages. Editing a query goes back to page one.
 - Click a result, or press Tab or an arrow to give it focus and then Enter. Enter without a highlighted result runs only a unique match. The focused app remains underneath a Settings view; choosing Files or Terminal switches focus and closes the palette; Open Notes uses the existing protected launcher route.
 
@@ -49,7 +59,7 @@ history is stored on disk. The opt-in Slint pilot retains its prior controls.
 
 ## Native direct workspace routes
 
-The native index contains twenty-two actions, including Open Notes. Search **style workshop** to
+The native index contains twenty-three actions, including Open Notes. Search **style workshop** to
 open Theme Studio, **recipe shelf** to inspect existing session recipes,
 **walkthrough** for Desktop Tour, **advanced aids** for Access Tools, **grid
 spotlight** for Display Tools, or **live map** for the live overlap
@@ -117,8 +127,10 @@ Typing a different query recomputes the suggestion immediately.
 ## Native integer calculator
 
 Search **calculator**, **math**, or **arithmetic** in Commands and open the
-Calculator view. The keypad accepts pointer selection, or Tab/Up/Down and
-Enter. Enter a signed 32-bit integer, select ADD/SUB/MUL/DIV/REM, enter
+Calculator view. The keypad accepts pointer selection, Tab/Up/Down and Enter, or direct
+physical typing: digits, +, -, *, /, %, =, S (sign), Backspace (delete), and
+X (clear). Enter still selects the focused visible key. The calculator
+history view never accepts typing as a calculation. Enter a signed 32-bit integer, select ADD/SUB/MUL/DIV/REM, enter
 a second number, then explicitly select EQ. SIGN, DEL and CLR adjust the
 current value or clear the calculation. Division is integer division;
 overflows or division by zero are reported without changing the operands.
@@ -140,3 +152,55 @@ The arithmetic is shared with the existing Terminal calc command, but
 this native view never submits a Terminal command, opens a file, writes
 storage, changes window focus, or adds a privileged input route. The
 optional Slint pilot retains its original index.
+
+
+## Native number converter
+
+Search **converter**, **radix**, **hex**, or **duration** in Commands.
+The bounded keypad converts unsigned 32-bit decimal to hexadecimal, hex to
+decimal, or literal seconds into hours, minutes and seconds. DEC/HEX/TIME
+changes the view of the same exact numeric value, never reinterprets the
+digits. A-F are only enabled for hexadecimal input. DEL/CLR are explicit;
+an overflowed digit hides the conversion until DELETE acknowledges that
+rejected input or CLEAR resets the value, never silently converting a
+truncated value. Pointer selection and Tab/Up/Down/Enter use the existing
+native launcher input. Back/close discards the temporary value. These are
+pure local conversions using the same unsigned helpers as Terminal radix
+and duration; nothing reads the clock, executes a Terminal command, or
+accesses files or storage.
+
+## Discover the desktop tools from Apps
+
+The native Apps menu now has a keyboard- and pointer-selectable **Tools**
+button beside Session Controls. Choose Calculator or Converter from one
+catalog with a plain-language description of each. The catalog opens the
+same existing views (not duplicate apps); Back from either clears that
+tool's temporary input/history and restores the corresponding catalog
+selection. Back from the catalog restores the Tools button in Apps. Direct
+Command Palette launches still return to Settings. Opening or navigating
+the catalog does not focus a client, execute a command, access storage or
+arm a power operation. Session Controls remains a separate action and
+retains its original keyboard shortcut. The optional Slint pilot is
+unchanged.
+
+From a Calculator history item, **Convert** opens an isolated Number
+Converter copy of that exact completed, nonnegative result. It is available
+even while a different calculator expression is unfinished, because it does
+not restore or replace the calculator's value. Negative results have no
+unsigned conversion and the action is disabled. Edit the temporary converter
+copy as needed; Back discards the copy and returns to the exact history
+record and its Convert control. The source calculation, current draft and
+history remain unchanged. Closing the desktop panel or losing input discards
+the temporary utility state; it never leaves a stale handoff to replay.
+
+
+When the native Converter is open, type digits directly, H for Hex, N for
+Decimal, T for seconds, Backspace to remove a digit, and X to clear.
+Hex accepts B–F in either case and uppercase A (Shift+A); lowercase A
+always closes the desktop modal. Typed and on-screen keys have the same
+bounds, enabled state and overflow recovery. A utility accepts these
+keys only while its own modal has authenticated input focus. Input
+integrity loss discards its session-local calculator/history/converter
+state while keeping the utility modal, rather than sending queued digits
+or operators to Files, Terminal, or power shortcuts. The opt-in Slint
+About pilot contains neither native utility.

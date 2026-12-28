@@ -1,6 +1,17 @@
-//! One sequence-bound PID4 acknowledgement, not a persistent desktop mode.
+//! Authenticated PID1/PID4 launcher acknowledgements and utility input routing.
 pub const OPEN_NOTES: u8 = 15;
 pub const FILES_NOTES_PRESS: u8 = 16;
+/// Persistent acknowledgement for a native utility modal (never an app launch).
+pub const UTILITY_INPUT: u8 = 17;
+
+/// Only these physical keys can enter the utility namespace. Lowercase A
+/// remains the desktop's close shortcut; uppercase A is a hex digit.
+pub fn utility_input(key: u8) -> bool {
+    matches!(key, b'0'..=b'9' | b'b'..=b'f' | b'A'..=b'F' |
+        b'+' | b'-' | b'*' | b'/' | b'%' | b'=' | b's' | b'x' |
+        b'h' | b'n' | b't' | 8 | 127)
+}
+
 // Same location as the PID2 listing's action hint, in client coordinates.
 #[path = "files_browser_layout.rs"]
 mod files_browser_layout;
@@ -50,4 +61,18 @@ fn files_notes_hit_uses_visible_footer_and_rejects_adjacent_rows() {
     assert!(!files_notes_hit(origin,(origin.0+x,origin.1+y+h)));
     assert!(!files_notes_hit(origin,(origin.0+x-1,origin.1+y)));
     assert!(!files_notes_hit(origin,(origin.0+x+w,origin.1+y)));
+}
+
+
+#[cfg(test)]
+#[test]
+fn utility_keyboard_has_no_global_power_focus_or_activation_shortcut() {
+    for key in [b'a', b'q', b'R', b'S', b'j', b'p', b'y', b'\n', b'\t', 0] {
+        assert!(!utility_input(key));
+    }
+    for &key in b"0123456789ABCDEFbcdef+-*/%=sxhnt" {
+        assert!(utility_input(key));
+    }
+    assert!(utility_input(8));
+    assert!(utility_input(127));
 }

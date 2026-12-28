@@ -1,5 +1,7 @@
 """Negative controls for actual normal desktop QEMU evidence, not a guest mock."""
 import ast
+import contextlib
+import io
 import json
 from pathlib import Path
 import struct
@@ -61,7 +63,125 @@ def literal_pixel_expectation_errors(source):
             yield f"{prefix}: translated field outside framebuffer"
 
 
+class HealthyBootSchedulingControls(unittest.TestCase):
+    def test_parallel_budget_requires_spare_cpu_memory_and_valid_quota(self):
+        enough = 2 * 1024 * 1024
+        self.assertTrue(harness.preview_parallel_budget(4, ["max 100000"], enough))
+        self.assertTrue(harness.preview_parallel_budget(4, ["300000 100000"], enough))
+        for cores, limits, memory in [(2, [], enough), (4, ["200000 100000"], enough),
+                                        (4, ["max 100000", "250000 100000"], enough),
+                                        (4, ["bad quota"], enough), (4, ["max 0"], enough),
+                                        (4, [], enough - 1)]:
+            with self.subTest(cores=cores, limits=limits, memory=memory):
+                self.assertFalse(harness.preview_parallel_budget(cores, limits, memory))
+
+    def schedule(self, parallel, repeat_failure=False, primary_failure=False,
+                 missing_receipt=False):
+        # These are storage and scheduling controls, not QEMU emulation.
+        # A deterministic child-process seam exercises the exact worker,
+        # private fixture, log and failure aggregation.
+        original = bytes(harness.TOTAL * 512)
+        records = []
+        processes = []
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            disk, artifacts = root / "selected.raw", root / "artifacts"
+            artifacts.mkdir(); disk.write_bytes(original)
+            def fake_boot(qemu, iso, ovmf, volume, folder, index):
+                repeat = folder.name == "native-preview-repeat"
+                before = volume.read_bytes()
+                records.append((repeat, index, volume, before))
+                if (repeat and repeat_failure) or (not repeat and primary_failure):
+                    raise AssertionError("fixture failure")
+                if index == 0:
+                    self.assertEqual(before, original)
+                    changed = bytearray(before)
+                    changed[harness.START*512] = 2 if repeat else 1
+                    volume.write_bytes(changed)
+                else:
+                    self.assertEqual(before[harness.START*512], 1)
+                    self.assertEqual(volume, disk)
+            class FakeProcess:
+                def __init__(self, target, args, name):
+                    self.target = target; self.args = args; self.exitcode = None
+                    self.joined = False
+                    processes.append(self)
+                def start(self):
+                    if missing_receipt:
+                        self.exitcode = 0
+                        return
+                    try:
+                        self.target(*self.args)
+                    except SystemExit as error:
+                        self.exitcode = error.code
+                    else:
+                        self.exitcode = 0
+                def join(self):
+                    self.joined = True
+            with patch.object(harness, "boot", side_effect=fake_boot), \
+                 patch.object(harness.multiprocessing, "get_context",
+                              return_value=SimpleNamespace(Process=FakeProcess)) as context, \
+                 contextlib.redirect_stdout(io.StringIO()):
+                if repeat_failure or primary_failure or missing_receipt:
+                    with self.assertRaises(AssertionError):
+                        harness.healthy_desktop_boots("qemu", root/"iso", root/"ovmf",
+                                                      disk, artifacts, original, parallel)
+                else:
+                    harness.healthy_desktop_boots("qemu", root/"iso", root/"ovmf",
+                                                  disk, artifacts, original, parallel)
+                if parallel:
+                    context.assert_called_once_with("spawn")
+                    self.assertEqual(len(processes), 1)
+                    self.assertTrue(processes[0].joined)
+                else:
+                    context.assert_not_called()
+            return records
+
+    def test_original_sequential_path_keeps_pair_and_fresh_repeat(self):
+        calls = self.schedule(False)
+        self.assertEqual([(repeat,index) for repeat,index,_,_ in calls],
+                         [(False,0),(False,1),(True,0)])
+        self.assertEqual(len({volume for _,_,volume,_ in calls}), 1)
+        self.assertEqual(calls[0][3], calls[2][3])
+
+    def test_parallel_uses_private_fresh_repeat_and_same_primary_disk_pair(self):
+        calls = self.schedule(True)
+        self.assertEqual([(repeat,index) for repeat,index,_,_ in calls],
+                         [(True,0),(False,0),(False,1)])
+        self.assertNotEqual(calls[0][2], calls[1][2])
+        self.assertEqual(calls[1][2], calls[2][2])
+        self.assertEqual(calls[0][3], calls[1][3])
+
+    def test_parallel_failure_or_missing_completion_cannot_pass_or_retry(self):
+        calls = self.schedule(True, repeat_failure=True)
+        self.assertEqual([(repeat,index) for repeat,index,_,_ in calls],
+                         [(True,0),(False,0),(False,1)])
+        calls = self.schedule(True, primary_failure=True)
+        self.assertEqual([(repeat,index) for repeat,index,_,_ in calls], [(True,0),(False,0)])
+        calls = self.schedule(True, missing_receipt=True)
+        self.assertEqual([(repeat,index) for repeat,index,_,_ in calls], [(False,0),(False,1)])
+
+
 class NormalDesktopControls(unittest.TestCase):
+    def test_query_caret_oracle_rejects_missing_or_extra_ink(self):
+        width, height = 640, 480
+        for command, position in [(False, 0), (True, 16), (True, 3)]:
+            image = bytearray(width * height * 3)
+            top = height - (233 if command else 152)
+            left = 41 + 12 * position
+            for y in range(top, top + 3):
+                for x in range(left, left + 3):
+                    at = (y*width+x)*3
+                    image[at:at+3] = bytes((38, 53, 80))
+            harness.verify_query_caret((width,height,bytes(image)), command=command, position=position)
+            missing=bytearray(image);at=(top*width+left)*3;missing[at:at+3]=b"\0"*3
+            with self.assertRaises(AssertionError):
+                harness.verify_query_caret((width,height,bytes(missing)), command=command, position=position)
+            stray=bytearray(image);x=40 if left!=40 else 235;at=(top*width+x)*3
+            stray[at:at+3]=bytes((38,53,80))
+            with self.assertRaises(AssertionError):
+                harness.verify_query_caret((width,height,bytes(stray)), command=command, position=position)
+
     def test_static_desktop_pixel_expectations_fit_oracle(self):
         for script in ("test_normal_desktop_qemu.py", "test_window_switcher_qemu.py"):
             with self.subTest(script=script):
@@ -856,6 +976,7 @@ class NormalDesktopControls(unittest.TestCase):
         rows_by_char = {
             "A": (14, 17, 17, 31, 17, 17, 17),
             "?": (14, 17, 1, 2, 4, 0, 4),
+            ".": (0, 0, 0, 0, 0, 12, 12),
             "S": (15, 16, 16, 14, 1, 1, 30),
             "V": (17, 17, 17, 17, 17, 10, 4),
             "E": (31, 16, 16, 30, 16, 16, 31),
@@ -920,6 +1041,16 @@ class NormalDesktopControls(unittest.TestCase):
                               (moved, (40, 21)), (moved, (2000, 0))):
             with self.subTest(offset=offset), self.assertRaises(AssertionError):
                 harness.verify_text_pixels(image, "files-note", "A", offset)
+
+    def test_contrast_decimal_point_is_exact_not_optional(self):
+        image = self.graphical_field("A.A")
+        harness.verify_text_pixels(image, "terminal", "A.A")
+        x, y, _ = harness.text_field_bounds(image, "terminal")
+        altered = bytearray(image[2])
+        at = ((y + 10) * image[0] + x + 14) * 3
+        altered[at:at+3] = bytes((31, 50, 73))
+        with self.assertRaises(AssertionError):
+            harness.verify_text_pixels((image[0], image[1], bytes(altered)), "terminal", "A.A")
 
     def test_confirmation_question_mark_requires_exact_pixels(self):
         image = self.graphical_field("A?")

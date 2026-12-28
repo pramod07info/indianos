@@ -116,6 +116,19 @@ def native(themes: dict[str, dict[str, str]]) -> str:
             red, green, blue = rgb(themes[theme][role])
             lines.append(f"    {field}: ({red}, {green}, {blue}),")
         lines.extend(("};", ""))
+    # Exactly the same opaque sRGB role pairs as the generated report. The
+    # guest need not link floating point/pow machinery to show these ratios.
+    lines.extend(('#[cfg(not(feature="slint-about"))]',
+                  "pub(super) const SHELL_CONTRAST: [[(u16, bool); 5]; 6] = ["))
+    for theme in THEMES:
+        values = themes[theme]
+        entries = []
+        for _, ink, surface in PAIRS:
+            ratio = contrast(values[ink], values[surface])
+            rounded = int(f"{ratio:.2f}".replace(".", ""))
+            entries.append(f"({rounded}, {str(ratio >= MIN_CONTRAST).lower()})")
+        lines.append(f"    [{', '.join(entries)}],")
+    lines.extend(("];", ""))
     return "\n".join(lines)
 
 

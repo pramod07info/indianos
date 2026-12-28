@@ -1,0 +1,194 @@
+//! Native bounded, session-only number converter. No clock or storage access.
+#[path="../shared/numeric_converter.rs"]
+mod numeric;
+use super::{LauncherAction,LauncherChoice,SceneRow,SettingsPage};
+
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) enum Mode{Decimal,Hex,Time}
+impl Mode{
+ const fn base(self)->u32{if matches!(self,Self::Hex){16}else{10}}
+}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear}
+impl Key{
+ pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
+  b'0'..=b'9'=>Self::Digit(byte-b'0'),
+  b'A'..=b'F'=>Self::Digit(byte-b'A'+10),
+  b'b'..=b'f'=>Self::Digit(byte-b'a'+10),
+  b'n'=>Self::Mode(Mode::Decimal),b'h'=>Self::Mode(Mode::Hex),
+  b't'=>Self::Mode(Mode::Time),b'x'=>Self::Clear,8|127=>Self::Delete,
+  _=>return None,
+ })}
+}
+
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) struct Converter{mode:Mode,value:u32,entered:bool,invalid:bool}
+impl Converter{
+ pub(super) const fn new()->Self{Self{mode:Mode::Decimal,value:0,entered:false,invalid:false}}
+ pub(super) const fn seeded(value:u32)->Self{Self{mode:Mode::Decimal,value,entered:true,invalid:false}}
+ pub(super) fn mode(self)->Mode{self.mode}
+ pub(super) fn enabled(self,key:Key)->bool{
+  match key{
+   Key::Digit(d)=>!self.invalid&&u32::from(d)<self.mode.base(),
+   Key::Mode(_)=>!self.invalid,
+   Key::Delete=>self.entered||self.invalid,
+   Key::Clear=>self.entered||self.invalid,
+  }
+ }
+ pub(super) fn apply(&mut self,key:Key){
+  if !self.enabled(key){return;}
+  match key{
+   Key::Digit(d)=>if let Some(value)=numeric::append(self.value,self.mode.base(),d){self.value=value;self.entered=true;}
+    else{self.invalid=true;},
+   Key::Mode(mode)=>self.mode=mode, // Preserve the same exact numeric value.
+   Key::Delete=>if self.invalid{self.invalid=false;}else{self.value/=self.mode.base();},
+   Key::Clear=>{self.value=0;self.entered=false;self.invalid=false;},
+  }
+ }
+ pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool){
+  row.text(154,h-281,b"KEY",ink);
+  row.text(42,h-254,match self.mode{Mode::Decimal=>b"DEC INPUT",Mode::Hex=>b"HEX INPUT",Mode::Time=>b"SECONDS"},ink);
+  if self.mode==Mode::Hex{
+   let (hex,n)=numeric::hexadecimal(self.value);row.text(174,h-254,&hex[..n],ink);
+  }else{
+   let mut dec=[0;10];let n=numeric::put_decimal(&mut dec,self.value);row.text(174,h-254,&dec[..n],ink);
+  }
+  let kind:&[u8]=match self.mode{Mode::Decimal=>b"HEX",Mode::Hex=>b"DEC",Mode::Time=>b"TIME"};
+  row.text(42,h-236,kind,ink);
+  if self.invalid{row.text(114,h-236,b"NONE",ink);}
+  else{
+   match self.mode{
+    Mode::Decimal=>{let (hex,n)=numeric::hexadecimal(self.value);row.text(114,h-236,&hex[..n],ink);},
+    Mode::Hex=>{let mut dec=[0;10];let n=numeric::put_decimal(&mut dec,self.value);row.text(114,h-236,&dec[..n],ink);},
+    Mode::Time=>{let (time,n)=numeric::duration(self.value);row.text(114,h-236,&time[..n],ink);},
+   }
+  }
+  row.text(42,h-218,if self.invalid{b"OUT OF RANGE DEL OR CLR"}else if history_copy{b"HISTORY COPY"}else if self.entered{b"LIVE U32 CONVERSION"}else{b"ENTER U32 VALUE"},ink);
+ }
+}
+const fn key(x:i32,bottom:i32,rows:i32,action:Key,label:&'static [u8])->LauncherChoice{
+ ((x,bottom,76,rows),LauncherAction::Converter(action),label,label)
+}
+pub(super) const CHOICES:[LauncherChoice;22]=[
+ key(32,200,28,Key::Digit(7),b"7"),key(112,200,28,Key::Digit(8),b"8"),key(192,200,28,Key::Digit(9),b"9"),key(272,200,28,Key::Digit(10),b"A"),
+ key(32,169,28,Key::Digit(4),b"4"),key(112,169,28,Key::Digit(5),b"5"),key(192,169,28,Key::Digit(6),b"6"),key(272,169,28,Key::Digit(11),b"B"),
+ key(32,138,28,Key::Digit(1),b"1"),key(112,138,28,Key::Digit(2),b"2"),key(192,138,28,Key::Digit(3),b"3"),key(272,138,28,Key::Digit(12),b"C"),
+ key(32,107,28,Key::Digit(0),b"0"),key(112,107,28,Key::Digit(13),b"D"),key(192,107,28,Key::Digit(14),b"E"),key(272,107,28,Key::Digit(15),b"F"),
+ key(32,76,28,Key::Mode(Mode::Decimal),b"DEC"),key(112,76,28,Key::Mode(Mode::Hex),b"HEX"),key(192,76,28,Key::Mode(Mode::Time),b"TIME"),
+ ((272,76,76,28),LauncherAction::Settings(SettingsPage::Home),b"BACK",b""),
+ ((200,289,70,30),LauncherAction::Converter(Key::Delete),b"DEL",b""),
+ ((278,289,70,30),LauncherAction::Converter(Key::Clear),b"CLR",b""),
+];
+
+#[cfg(test)]
+mod tests{
+ use super::*;
+ #[test]fn converts_same_value_between_modes_and_refuses_invalid_input(){
+  let mut c=Converter::new();
+  for d in [2,5,5]{c.apply(Key::Digit(d));}
+  assert_eq!(c.value,255);
+  c.apply(Key::Mode(Mode::Hex));assert_eq!(c.value,255);
+  c.apply(Key::Digit(15));assert_eq!(c.value,4095);
+  c.apply(Key::Mode(Mode::Time));assert_eq!(c.value,4095);
+  let old=c;c.apply(Key::Digit(15));assert_eq!(c,old);
+  c.apply(Key::Clear);assert_eq!(c.mode,Mode::Time);assert_eq!(c.value,0);assert!(!c.entered);
+ }
+ #[test]fn overflow_hides_conversion_until_explicit_delete_or_clear(){
+  let mut c=Converter::new();c.apply(Key::Mode(Mode::Hex));
+  for _ in 0..8{c.apply(Key::Digit(15));}
+  assert_eq!(c.value,u32::MAX);
+  c.apply(Key::Digit(1));assert!(c.invalid);
+  let old=c;c.apply(Key::Mode(Mode::Decimal));assert_eq!(c,old);c.apply(Key::Digit(0));assert_eq!(c,old);
+  c.apply(Key::Delete);assert!(!c.invalid);assert_eq!(c.value,u32::MAX);
+  c.apply(Key::Delete);assert_eq!(c.value,0x0fff_ffff);
+  c.apply(Key::Clear);assert_eq!(c.value,0);
+ }
+}
+
+#[cfg(test)]
+mod routing_tests{
+ use super::*;
+ use super::super::{Manager,CommandTarget,font,HIGH_CONTRAST,STRONG_FOCUS};
+ fn fixture(w:u16,h:u16)->Manager{
+  let mut b=[0;64];b[..4].copy_from_slice(b"IWM1");b[4..8].copy_from_slice(&1u32.to_le_bytes());
+  b[8..10].copy_from_slice(&w.to_le_bytes());b[10..12].copy_from_slice(&h.to_le_bytes());b[12]=1;
+  for (at,x,y) in [(16,45u16,75u16),(32,290,170)]{
+   for (off,v) in [(0,x),(2,y),(4,320),(6,240)]{b[at+off..at+off+2].copy_from_slice(&v.to_le_bytes());}
+   b[at+8]=1;
+  }
+  b[48..50].copy_from_slice(&(w-8).to_le_bytes());b[50..52].copy_from_slice(&(h/2).to_le_bytes());
+  Manager::new(&b).unwrap()
+ }
+ fn pointer(m:&mut Manager,x:u16,y:u16,down:bool){
+  let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();m.control(&[b'M',a,b,c,d,u8::from(down)]).unwrap();
+ }
+ fn click(m:&mut Manager,x:u16,y:u16){pointer(m,x,y,true);pointer(m,x,y,false);}
+ fn route(m:&mut Manager){
+  m.control(b"Ka").unwrap();m.control(b"Ks").unwrap();
+  for &key in b"commands"{m.control(&[b'Q',key]).unwrap();}m.control(b"K\n").unwrap();
+  for &key in b"radix"{m.control(&[b'Q',key]).unwrap();}
+  assert_eq!(m.command_palette().unwrap().single().unwrap().target,CommandTarget::Converter);
+  m.control(b"K\n").unwrap();assert!(m.settings==Some(SettingsPage::Converter));
+ }
+ #[test]fn converter_physical_modes_keyboard_and_quarantine_preserve_desktop(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);let windows=m.frame.windows;route(&mut m);
+   for (x,y) in [(150,124),(150,155),(150,155)]{click(&mut m,x,h-y);}
+   assert_eq!(m.converter.value,255);
+   click(&mut m,150,h-62);assert_eq!((m.converter.mode,m.converter.value),(Mode::Hex,255));
+   click(&mut m,310,h-93);assert_eq!(m.converter.value,4095);
+   click(&mut m,230,h-62);assert_eq!(m.converter.mode,Mode::Time);
+   click(&mut m,310,h-274);assert_eq!(m.converter.value,0);
+   for (x,y) in [(230,124),(230,155),(230,155)]{click(&mut m,x,h-y);}
+   m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(8));m.control(b"K\n").unwrap();
+   assert_eq!(m.converter.value,3661);
+   click(&mut m,310,h-274);click(&mut m,150,h-62);for _ in 0..8{click(&mut m,310,h-93);}
+   assert_eq!(m.converter.value,u32::MAX);click(&mut m,310,h-93);assert!(m.converter.invalid);
+   click(&mut m,230,h-274);assert!(!m.converter.invalid);assert_eq!(m.converter.value,u32::MAX);
+   assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),1);assert!(!m.open_notes);
+   click(&mut m,310,h-62);assert!(m.settings==Some(SettingsPage::Home));assert_eq!(m.converter,Converter::new());
+   m.control(b"Ka").unwrap();route(&mut m);click(&mut m,70,h-124);m.quarantine_pointer();assert_eq!(m.converter,Converter::new());
+  }
+ }
+ #[test]fn direct_hex_and_numeric_keys_keep_modes_and_recovery_scoped(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);let original=m.frame.windows;
+   route(&mut m);assert_eq!(m.acknowledgement_mode(),super::super::desktop_launch::UTILITY_INPUT);
+   m.control(b"UF").unwrap();assert_eq!(m.converter,Converter::new());
+   for &key in b"255hAf"{m.control(&[b'U',key]).unwrap();}
+   assert_eq!((m.converter.mode,m.converter.value),(Mode::Hex,65455));
+   m.control(b"Ux").unwrap();
+   for &key in b"Af"{m.control(&[b'U',key]).unwrap();}
+   assert_eq!(m.converter.value,175);
+   m.control(b"Ua").unwrap();assert_eq!(m.converter.value,175); // Only uppercase A is input.
+   m.control(b"Un").unwrap();assert_eq!((m.converter.mode,m.converter.value),(Mode::Decimal,175));
+   m.control(b"Ut").unwrap();assert_eq!((m.converter.mode,m.converter.value),(Mode::Time,175));
+   m.control(&[b'U',8]).unwrap();assert_eq!(m.converter.value,17);
+   for &key in b"xhFFFFFFFFF"{m.control(&[b'U',key]).unwrap();}
+   assert!(m.converter.invalid);assert_eq!(m.converter.value,u32::MAX);
+   m.control(b"Un").unwrap();assert_eq!(m.converter.mode,Mode::Hex);
+   m.control(&[b'U',8]).unwrap();assert!(!m.converter.invalid);assert_eq!(m.converter.value,u32::MAX);
+   m.control(b"U\0").unwrap();assert_eq!(m.converter,Converter::new());
+   assert_eq!(m.frame.windows,original);assert_eq!(m.front(),1);
+   m.control(b"Ka").unwrap();m.control(b"UF").unwrap();
+   assert_eq!(m.acknowledgement_mode(),0);assert_eq!(m.frame.windows,original);
+  }
+ }
+ #[test]fn converter_exact_pixels_at_both_sizes_and_masks(){
+  for (w,h,mask,contrast) in [(640,480,[0xff0000,0xff00,0xff],false),(1280,800,[0xff,0xff00,0xff0000],true)]{
+   let mut m=fixture(w,h);route(&mut m);m.access=if contrast{HIGH_CONTRAST|STRONG_FOCUS}else{0};
+   for (x,y) in [(150,124),(150,155),(150,155)]{click(&mut m,x,h-y);}
+   pointer(&mut m,w-8,h/2,false);
+   let ink=if contrast{0xffffff}else{(mask[0]/255)*38|(mask[1]/255)*53|(mask[2]/255)*80};
+   for (x,y,count,label) in [(42,h-254,132,b"DEC INPUT".as_slice()),(174,h-254,132,b"255"),(42,h-236,72,b"HEX"),(114,h-236,228,b"FF"),(42,h-218,300,b"LIVE U32 CONVERSION")]{
+    for dy in 0..14{
+     let mut pixels=vec![0;usize::from(w)];m.render_row(y+dy as u16,&mut pixels,mask,|_,_,_|Some(())).unwrap();
+     for dx in 0..count{let i=dx/12;let bit=dx%12;
+      let expected=i<label.len()&&bit<10&&font::glyph(label[i])[dy/2]&(1<<(4-bit/2))!=0;
+      assert_eq!(pixels[x+dx]==ink,expected,"{w} {x} {dy} {dx}");
+     }
+    }
+   }
+  }
+ }
+}

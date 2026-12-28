@@ -46,12 +46,38 @@ toolchain is already 1.96.0; the Slint recipe pins its own toolchain. See the
 exact smoke command. It requires an authenticated PID2 publication, later
 PID4 presentation, repeated physical keyboard and pointer activations, exact
 state pixels, outside-target/drag/focus-loss rejection and a revision receipt.
+It also leaves an unsent CAT A draft in the real PID3 Terminal, transfers
+focus to the opt-in PID2 panel using the physical dock, activates the panel
+with Enter and a pointer click, and returns to Terminal. The exact command
+line pixels must match and no Terminal input acknowledgment may have arrived
+during those Slint actions. The draft is then canceled without submission.
 
-The host compiler reads one repo-authored component with no fonts or external
-assets. Slint 1.19.1 offers different license terms for distribution, including
-an attribution condition for the royalty-free application license. A shipped
-OS shell needs an explicit license decision; this local experiment makes
-none. See [Slint license terms](https://slint.dev/terms-and-conditions).
+The same six existing keyboard/pointer actions now retain a performance
+observation in each independent boot's `receipt.json`. Every observation
+includes the exact validated frame SHA-256 and the native PID4 cycle,
+transport-call and pixel records observed in the fresh serial window.
+Host monotonic nanoseconds are recorded from monitor dispatch (Enter or
+pointer release) to verified guest action/publication receipts and to the
+verified framebuffer capture. The pointer capture includes pointer parking;
+the observations include monitor, polling, scheduler and capture overhead.
+They are **not** isolated guest input latency, pure Slint rendering time, or
+physical-hardware benchmarks. No timing cutoff replaces the original
+physical input, rejection or exact-pixel assertions, and each measurement
+requires a full-sized frame and a matching capture. Compare samples only
+from precisely identified runners/builds; do not treat elapsed time as a
+promotion criterion until a guest-side measurement protocol is qualified.
+
+
+The opt-in components are repo-authored shapes, without Slint text or image
+items. The previous software-resource mode nevertheless generated an unused
+host-selected bitmap font. The pinned shape-only build now uses EmbedFiles
+and rejects generated text/image items, font registration, and embedded
+asset payloads. Native PID4 remains responsible for shell labels. See the
+[build inventory and resource evidence](BUILD_INVENTORY.md) for the measured
+ELF reduction, exact host raster comparison, and unresolved license decisions.
+A future text or image surface must establish deterministic asset provenance
+and an appropriate software/runtime integration before expanding this guard.
+The experiment remains opt-in and is not a distribution approval.
 
 
 ## Timed update Lab module
@@ -64,6 +90,26 @@ Only PID1 and PID2 can read delivered monotonic ticks with the zero-argument
 experimental call. There is no clock capability in the default build.
 Startup and teardown use the verified timer arm/stop lifecycle. A clock
 tick is not calendar time or a count of scheduler dispatches.
+
+Before the interaction journey, the timed lab deliberately holds bounded
+4 KiB allocations in the live PID2 allocator until a fallible allocation
+returns null. It checks the held block sentinels, releases the blocks,
+requires exact original allocator occupancy, retries an allocation and
+requires the same occupancy again. The harness requires exactly one
+recovery marker before the panel readiness marker and then runs the
+unchanged physical input, full-pixel and timer journey on that same
+process. This is a direct allocator exhaustion/recovery probe, not a
+forced Slint allocation panic, controlled process exit or PID4 restart.
+
+In the timed lab only, X requests a deliberately rejected update to the
+existing PID2 canvas. A visibly different row is staged in a two-row
+transaction; duplicate row, invalid alpha, incomplete commit and stale
+token operations must be rejected. The accepted frame is then presented
+again by PID4, with no replacement Slint draw. The physical guest test
+requires a fresh rejection receipt, compares every pixel in the actual
+160 × 64 client before and after, then exercises normal input and timers.
+This uses the existing guarded page and token protocol without enlarging
+the kernel API or adding an ordinary desktop shortcut.
 
 Press T in the focused panel to arm or cancel a Slint one-shot. The magenta
 strip means pending, white means complete and the cyan background means
@@ -97,9 +143,14 @@ and theme. The text, tiling, centering, focus and Back remain native. The
 default image and nondefault accessibility settings still use native Display.
 
 The same adapter and bounded row table render all three cards on first use. Their
-row maps share deduplicated scanlines, so reopening or switching cards is
-allocation-free. The
-existing compositor alone presents the full frame. No additional process,
+row maps share deduplicated scanlines, with each row encoded as up to sixteen
+exact RGB565 color runs. The compact static table replaces the full-color
+300-pixel table without changing colors, alpha, dimensions or the 32 KiB
+reclaiming heap. The 4 KiB-aligned heap arena is stored separately from its
+allocator metadata, avoiding whole-page struct padding. Every row must cover the full width; an incomplete or overly
+fragmented row rejects that card and uses the existing native fallback.
+Reopening or switching cards is allocation-free. The existing compositor
+alone presents the full frame. No additional process,
 syscall, GPU, font, or app permission is required. The compositor uses a
 32 KiB reclaiming Slint heap and the stock 128-page image+stack limit. The
 dedicated workflow verifies both viewports, physical keyboard entry/exit,

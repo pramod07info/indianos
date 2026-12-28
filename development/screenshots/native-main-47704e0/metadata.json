@@ -1,0 +1,109 @@
+{
+  "source_revision": "47704e039116b30a9c100743590a18c71a970dc6",
+  "run_id": 52149199082,
+  "job_id": 161255891625,
+  "artifact_id": 18003826700,
+  "artifact_zip_sha256": "6eb5232a361f172d14cc6b557d1285b0fec32a780387c378c0243b933fc884ae",
+  "physical_desktop_step": "success",
+  "overall_job": "cancelled at 240-minute ceiling during later G8 mixed driver collection",
+  "source_receipt_sha256": "9e1048fe6ccd16501ff6f175fe6055e34062afaa5138aa624f0f3c1d2f0ae8bd",
+  "physical_test_log_sha256": "a88cfce29cf90d2a6a4225cbc6b766b8de15ab92f0bb0e8cfc601e1d6dad647c",
+  "frames": [
+    {
+      "file": "01-Native-desktop.png",
+      "source_ppm": "normal-desktop-artifacts/run-l8yet7zy/desktop-0-initial.ppm",
+      "ppm_sha256": "86e88b5ce772258eec5f53f9a118ffd2ce74108810e62450fd4d682573806263",
+      "pixel_sha256": "c06062d26dd8299e9d9d82e93a013f2e94cd05d070f7123deaa5a4b570ce2e41",
+      "png_sha256": "0932bba105c96472be8c00a255f361e991d0153650da19dafc3dba4637e5393b",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame_name_in_test_log_or_g4_receipt": true
+    },
+    {
+      "file": "02-Notes-draft-shelf.png",
+      "source_ppm": "normal-desktop-artifacts/run-l8yet7zy/desktop-0-notes-draft-shelf-current-review.ppm",
+      "ppm_sha256": "1641ee402f302b9f8d8c4c4810e31f78068c82a472cc7cd7859ad9fe88526507",
+      "pixel_sha256": "7c0dfa36ceddf2a888455ccea1843ea94726046d446d33cb2300678030d2fc3c",
+      "png_sha256": "d83cccf552554e9ef2a2b674ed2864a4af9d85681dd9e59149c23328d94dc5f3",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame_name_in_test_log_or_g4_receipt": true
+    },
+    {
+      "file": "03-Notes-browse-rules.png",
+      "source_ppm": "normal-desktop-artifacts/run-l8yet7zy/desktop-1-notes-catalog-active-filter.ppm",
+      "ppm_sha256": "4a31803f4d9a7b3239309f9b2ddebfd477063f701682b4e9138e59254ae14491",
+      "pixel_sha256": "3f7e1b8784fe519087efcba69d84e3a79de98b7e7db47c2ed63c8ca10b2db581",
+      "png_sha256": "b7383f94ef2c107efac89e760a60119bba1c2687156c9e0b8a59099a00c8aac9",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame_name_in_test_log_or_g4_receipt": true
+    },
+    {
+      "file": "04-Window-switcher.png",
+      "source_ppm": "normal-desktop-artifacts/run-l8yet7zy/desktop-0-switcher-selection.ppm",
+      "ppm_sha256": "2cd8968ff95288833ca47b3fb78ffbc824df175ca7738af5e47ad57e927daa86",
+      "pixel_sha256": "299de162d4559d717e179a403baecdf87f465f504fba82f3d95c174f8d4bfb95",
+      "png_sha256": "b8da54b1b1cdc5f9374946586f874a5d87d9affa70e93d5db0ef42a70d03d541",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame_name_in_test_log_or_g4_receipt": false
+    },
+    {
+      "file": "05-Pointer-preset-review.png",
+      "source_ppm": "normal-desktop-artifacts/run-l8yet7zy/desktop-0-settings-pointer-preset-review-labels.ppm",
+      "ppm_sha256": "717f40a4ee0e0d4e9b9720304192d07add88dd2d770898faa669b437671ed258",
+      "pixel_sha256": "93e527e0d317e4f186ecb1e1b0c30c91c9c318282df5ed96b02d38306741a942",
+      "png_sha256": "36e47afba12ff3e7dc5443fc8346a3a88257ef5096a52c8b43dc0270b6eff71b",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame_name_in_test_log_or_g4_receipt": false
+    },
+    {
+      "file": "06-Notes-command-review.png",
+      "source_ppm": "normal-desktop-artifacts/run-l8yet7zy/desktop-0-command-palette-notes-review.ppm",
+      "ppm_sha256": "af6c2bd4f1b32ba65e1981f3c1f031a29fabe42b42c43ea1722dfad546fc1705",
+      "pixel_sha256": "891de7df0b49a706fb5e08e7caa8659d97188b0b50531e451c6d3ea059d0f05e",
+      "png_sha256": "4ffa78a60aad3047f05d10b6a53ba8c8eef15036d4b7f9ad9e45a7992b90a01a",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame_name_in_test_log_or_g4_receipt": false
+    },
+    {
+      "file": "07-Command-filter-recovery.png",
+      "source_ppm": "normal-desktop-artifacts/run-l8yet7zy/desktop-0-command-palette-rules-minimal-relax.ppm",
+      "ppm_sha256": "4850fe1954cd521645b3a5e873025ed802210c07b4bfa765e61531283710eced",
+      "pixel_sha256": "6b424b43a6dada4f67a5d61aa4be7998c603e4189b83ba7b1e3c5bc6fae32579",
+      "png_sha256": "9be2bd1d8ff635e0a92506ef52a3d0b08a2dc2aa3e4a6b67bb1346839822915b",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame_name_in_test_log_or_g4_receipt": false
+    },
+    {
+      "file": "08-Apps-search-alias.png",
+      "source_ppm": "normal-desktop-artifacts/run-l8yet7zy/desktop-0-app-search-browse-alias.ppm",
+      "ppm_sha256": "b5627561dfecaaf5ade0d9405bffe956102432021d230e90ae37ddc7f1ca374a",
+      "pixel_sha256": "7f72248cadc9edc62101c3bec5fbf3d65d5effbb9e05ec602d67ebc0ffdb4489",
+      "png_sha256": "e7a325a5bc856a46465396d6e6f6ebc75fc7d4b1f2d2c1e9fa5cb767c8d53616",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame_name_in_test_log_or_g4_receipt": false
+    }
+  ]
+}

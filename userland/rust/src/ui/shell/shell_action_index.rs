@@ -1,6 +1,41 @@
 //! Bounded index of actions the existing desktop can actually perform.
 pub(crate) const PAGE_SIZE:usize=4;
 pub(crate) const QUERY_LIMIT:usize=16;
+// The native app search and command palette use the same bounded edit
+// semantics. The optional Slint pilot retains its existing append-only input.
+#[cfg(not(feature="slint-about"))]
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+pub(crate) enum QueryChange{None,Cursor,Text}
+#[cfg(not(feature="slint-about"))]
+pub(crate) fn query_edit(bytes:&mut[u8;QUERY_LIMIT],len:&mut usize,cursor:&mut usize,key:u8)->QueryChange{
+ let old=*cursor;
+ match key{
+  b'['=>*cursor=cursor.saturating_sub(1),
+  b']'=>*cursor=(*cursor+1).min(*len),
+  b'{'=>*cursor=0,
+  b'}'=>*cursor=*len,
+  8|127 if *cursor>0=>{
+   bytes.copy_within(*cursor..*len,*cursor-1);
+   *cursor-=1;*len-=1;bytes[*len]=0;return QueryChange::Text;
+  },
+  b if *len<QUERY_LIMIT&&(b.is_ascii_alphanumeric()||b==b' ')=>{
+   bytes.copy_within(*cursor..*len,*cursor+1);
+   bytes[*cursor]=b.to_ascii_uppercase();*len+=1;*cursor+=1;return QueryChange::Text;
+  },
+  _=>return QueryChange::None,
+ }
+ if old==*cursor{QueryChange::None}else{QueryChange::Cursor}
+}
+#[cfg(not(feature="slint-about"))]
+pub(crate) fn query_delete_word(bytes:&mut[u8;QUERY_LIMIT],len:&mut usize,cursor:&mut usize){
+ let end=*cursor;let mut start=end;
+ while start>0&&bytes[start-1]==b' '{start-=1;}
+ while start>0&&bytes[start-1]!=b' '{start-=1;}
+ while start>0&&bytes[start-1]==b' '{start-=1;}
+ bytes.copy_within(end..*len,start);
+ *len-=end-start;*cursor=start;bytes[*len..].fill(0);
+}
+
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub(crate) enum Target { Files, Terminal, Settings, Appearance, Accessibility, Display, Shortcuts, About,
  #[cfg(not(feature="slint-about"))] Organizer,
@@ -19,6 +54,7 @@ pub(crate) enum Target { Files, Terminal, Settings, Appearance, Accessibility, D
  #[cfg(not(feature="slint-about"))] WindowOverlap,
  #[cfg(not(feature="slint-about"))] Notes,
  #[cfg(not(feature="slint-about"))] Calculator,
+ #[cfg(not(feature="slint-about"))] Converter,
 }
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub(crate) struct Command {
@@ -32,7 +68,7 @@ impl Command {
  pub(crate) fn aliases(self)->&'static [u8]{self.keywords}
  pub(crate) fn effect(self)->&'static [u8]{if self.target==Target::Notes{b"OPENS NOTES IF IDLE"}else if self.category==b"APP"{b"FOCUSES EXISTING APP"}else{b"OPENS VIEW ONLY"}}
 }
-const INDEX_SIZE:usize=if cfg!(feature="slint-about"){8}else{22};
+const INDEX_SIZE:usize=if cfg!(feature="slint-about"){8}else{23};
 const INDEX:[Command;INDEX_SIZE]=[
  Command{target:Target::Files,label:b"OPEN FILES",category:b"APP",keywords:b"FILE MANAGER BROWSE FOLDER"},
  Command{target:Target::Terminal,label:b"OPEN TERMINAL",category:b"APP",keywords:b"CONSOLE SHELL COMMAND LINE"},
@@ -70,6 +106,8 @@ const INDEX:[Command;INDEX_SIZE]=[
  Command{target:Target::Notes,label:b"OPEN NOTES",category:b"APP",keywords:b"NOTE EDITOR JOURNAL"},
  #[cfg(not(feature="slint-about"))]
  Command{target:Target::Calculator,label:b"CALCULATOR",category:b"VIEW",keywords:b"ARITHMETIC INTEGER MATH"},
+ #[cfg(not(feature="slint-about"))]
+ Command{target:Target::Converter,label:b"CONVERTER",category:b"VIEW",keywords:b"RADIX HEX DURATION SECONDS"},
 
 ];
 fn trim_spaces(q:&[u8])->&[u8]{
@@ -114,6 +152,8 @@ pub(crate) enum Refine { Scope, Match, Sort, Alias, Word, Reset, First, Last, Un
 pub(crate) struct Palette{
  bytes:[u8;QUERY_LIMIT],len:usize,ranked:[Option<Command>;INDEX.len()],count:usize,page:usize,
  scope:u8, matching:u8, sort:u8, aliases:bool, before_clear:Option<([u8;QUERY_LIMIT],usize)>,
+ #[cfg(not(feature="slint-about"))] cursor:usize,
+ #[cfg(not(feature="slint-about"))] before_clear_cursor:usize,
  #[cfg(not(feature="slint-about"))]
  previous_rules:Option<(u8,u8,u8,bool)>,
  #[cfg(not(feature="slint-about"))]
@@ -125,6 +165,8 @@ pub(crate) struct Palette{
 impl Palette{
  pub(crate) fn new()->Self{
   let mut p=Self{bytes:[0;QUERY_LIMIT],len:0,ranked:[None;INDEX.len()],count:0,page:0,scope:0,matching:0,sort:0,aliases:true,before_clear:None,
+   #[cfg(not(feature="slint-about"))] cursor:0,
+   #[cfg(not(feature="slint-about"))] before_clear_cursor:0,
    #[cfg(not(feature="slint-about"))] previous_rules:None,
    #[cfg(not(feature="slint-about"))] rules_undone:false,
    #[cfg(not(feature="slint-about"))] relaxation:None,
@@ -153,9 +195,22 @@ impl Palette{
  pub(crate) fn cancel_preview(&mut self){self.preview=None;}
  pub(crate) fn query(&self)->&[u8]{&self.bytes[..self.len]}
  pub(crate) fn count(&self)->usize{self.count}
+ #[cfg(not(feature="slint-about"))]
+ pub(crate) fn cursor(&self)->usize{self.cursor}
+ #[cfg(not(feature="slint-about"))]
+ pub(crate) fn place_cursor(&mut self,position:usize){
+  if self.preview.is_none(){self.cursor=position.min(self.len);}
+ }
  pub(crate) fn key(&mut self,key:u8){
   #[cfg(not(feature="slint-about"))]
-  if self.preview.is_some(){return;}
+  {
+   if self.preview.is_some(){return;}
+   if key==0{
+    if self.len>0{self.before_clear=Some((self.bytes,self.len));self.before_clear_cursor=self.cursor;}
+    self.bytes.fill(0);self.len=0;self.cursor=0;
+   }else if query_edit(&mut self.bytes,&mut self.len,&mut self.cursor,key)!=QueryChange::Text{return;}
+  }
+  #[cfg(feature="slint-about")]
   match key{
    0=>{if self.len>0{self.before_clear=Some((self.bytes,self.len));}self.bytes.fill(0);self.len=0;},
    8|127 if self.len>0=>{self.len-=1;self.bytes[self.len]=0;},
@@ -213,7 +268,12 @@ impl Palette{
   }
  }
  pub(crate) fn enabled(&self,a:Refine)->bool{
-  match a{Refine::Word=>self.len>0,Refine::Reset=>self.refined(),
+  match a{
+   Refine::Word=>{
+    #[cfg(not(feature="slint-about"))] {self.cursor>0}
+    #[cfg(feature="slint-about")] {self.len>0}
+   },
+   Refine::Reset=>self.refined(),
    Refine::First=>self.can_page(false),Refine::Last=>self.can_page(true),
    Refine::UndoClear=>self.before_clear.is_some(),
    #[cfg(not(feature="slint-about"))]
@@ -234,15 +294,23 @@ impl Palette{
    Refine::Sort=>self.sort=(self.sort+1)%3,
    Refine::Alias=>self.aliases=!self.aliases,
    Refine::Word=>{
-    while self.len>0&&self.bytes[self.len-1]==b' '{self.len-=1;}
-    while self.len>0&&self.bytes[self.len-1]!=b' '{self.len-=1;}
-    while self.len>0&&self.bytes[self.len-1]==b' '{self.len-=1;}
-    self.bytes[self.len..].fill(0);
+    #[cfg(not(feature="slint-about"))]
+    query_delete_word(&mut self.bytes,&mut self.len,&mut self.cursor);
+    #[cfg(feature="slint-about")]
+    {
+     while self.len>0&&self.bytes[self.len-1]==b' '{self.len-=1;}
+     while self.len>0&&self.bytes[self.len-1]!=b' '{self.len-=1;}
+     while self.len>0&&self.bytes[self.len-1]==b' '{self.len-=1;}
+     self.bytes[self.len..].fill(0);
+    }
    },
    Refine::Reset=>{self.scope=0;self.matching=0;self.sort=0;self.aliases=true;},
    Refine::First=>{self.page=0;return;},
    Refine::Last=>{self.page=self.count.div_ceil(PAGE_SIZE).saturating_sub(1);return;},
-   Refine::UndoClear=>{if let Some((bytes,len))=self.before_clear.take(){self.bytes=bytes;self.len=len;}},
+   Refine::UndoClear=>{if let Some((bytes,len))=self.before_clear.take(){
+    self.bytes=bytes;self.len=len;
+    #[cfg(not(feature="slint-about"))] {self.cursor=self.before_clear_cursor.min(len);}
+   }},
    #[cfg(not(feature="slint-about"))]
    Refine::Relax=>{
     if let Some(plan)=self.relaxation{(self.scope,self.matching,self.aliases)=self.relaxed_rules(plan.mask);}
@@ -303,7 +371,7 @@ mod refinements {
   assert_eq!(p.count(),if cfg!(feature="slint-about"){2}else{3});
   assert_eq!(p.item(0).unwrap().target,Target::Files);
   p.refine(Refine::Scope);
-  assert_eq!(p.count(),if cfg!(feature="slint-about"){6}else{19});
+  assert_eq!(p.count(),if cfg!(feature="slint-about"){6}else{20});
   p.refine(Refine::Sort);
   assert_eq!(p.item(0).unwrap().target,Target::About);
   p.refine(Refine::Sort);
@@ -313,7 +381,7 @@ mod refinements {
   assert_eq!(p.item(0).unwrap().target,Target::Shortcuts);
   p.refine(Refine::Last);assert!(p.can_page(false));
   #[cfg(not(feature="slint-about"))]
-  {assert_eq!(p.item(0).unwrap().target,Target::Accessibility);assert_eq!(p.item(1).unwrap().target,Target::AccessTools);assert_eq!(p.item(2).unwrap().target,Target::About);assert!(p.item(3).is_none());}
+  {assert_eq!(p.item(0).unwrap().target,Target::Appearance);assert_eq!(p.item(1).unwrap().target,Target::Accessibility);assert_eq!(p.item(2).unwrap().target,Target::AccessTools);assert_eq!(p.item(3).unwrap().target,Target::About);}
   #[cfg(feature="slint-about")]
   {assert_eq!(p.item(1).unwrap().target,Target::About);assert!(p.item(2).is_none());}
   p.refine(Refine::First);assert!(!p.can_page(false));
@@ -463,5 +531,45 @@ mod zero_result_recovery{
   p.key(b'X');assert!(p.relaxation().is_none());p.refine(Refine::Relax);
   assert_eq!(p.count(),0);assert_eq!(p.query(),b"JOURNALX");
   p.key(8);assert!(p.relaxation().is_some());
+ }
+}
+
+#[cfg(all(test,not(feature="slint-about")))]
+mod query_edit_tests{
+ use super::*;
+ fn typed(p:&mut Palette,q:&[u8]){for &b in q{p.key(b);}}
+ #[test]
+ fn insertion_and_backspace_preserve_the_suffix_and_bound_the_buffer(){
+  let mut p=Palette::new();typed(&mut p,b"hlep");
+  p.key(b'{');p.key(b']');p.key(b']');p.key(8);p.key(b']');p.key(b'l');
+  assert_eq!(p.query(),b"HELP");assert_eq!(p.cursor(),3);
+  assert_eq!(p.single().unwrap().target,Target::Shortcuts);
+  p.key(b'}');p.key(0);p.refine(Refine::UndoClear);
+  assert_eq!(p.query(),b"HELP");assert_eq!(p.cursor(),4);
+  p.key(b'{');p.key(8);assert_eq!(p.query(),b"HELP");
+  p.key(0);typed(&mut p,b"1234567890123456");p.place_cursor(2);
+  p.key(b'z');assert_eq!(p.query(),b"1234567890123456");assert_eq!(p.cursor(),2);
+  p.key(8);p.key(b'z');assert_eq!(p.query(),b"1Z34567890123456");
+  assert_eq!(p.cursor(),2);assert!(p.full());
+ }
+ #[test]
+ fn cursor_motion_preserves_page_and_rules_and_delete_word_keeps_right_text(){
+  let mut p=Palette::new();typed(&mut p,b"view");p.refine(Refine::Scope);p.refine(Refine::Scope);
+  p.refine(Refine::Last);let page=p.page_status();assert!(p.can_page(false));
+  p.place_cursor(2);p.key(b'[');assert_eq!(p.page_status(),page);
+  assert_eq!(p.label(Refine::Scope),b"SCOPE VIEWS");
+  p.key(0);typed(&mut p,b"system info");
+  p.place_cursor(6);p.key(0);p.refine(Refine::UndoClear);
+  assert_eq!(p.query(),b"SYSTEM INFO");assert_eq!(p.cursor(),6);
+  p.refine(Refine::Word);assert_eq!(p.query(),b" INFO");assert_eq!(p.cursor(),0);
+  assert!(!p.enabled(Refine::Word));assert_eq!(p.label(Refine::Scope),b"SCOPE VIEWS");
+ }
+ #[test]
+ fn review_ignores_caret_movement_and_editing_until_back(){
+  let mut p=Palette::new();typed(&mut p,b"help");p.place_cursor(2);
+  let target=p.single().unwrap();p.toggle_review();assert!(p.select(target).is_none());
+  p.place_cursor(0);typed(&mut p,b"{]x");p.key(8);
+  assert_eq!(p.query(),b"HELP");assert_eq!(p.cursor(),2);assert_eq!(p.preview(),Some(target));
+  p.cancel_preview();p.key(b']');assert_eq!(p.cursor(),3);
  }
 }
