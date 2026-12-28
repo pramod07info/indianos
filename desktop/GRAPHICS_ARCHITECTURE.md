@@ -1,6 +1,6 @@
 # IndianOS Ring 3 graphics architecture
 
-**Status:** Proposed integration architecture. The technology direction is selected; third-party runtime compatibility is unverified.  
+**Status:** Selected integration architecture. The bounded PID2 Slint lab and opt-in PID4 Settings card pilot have exact-revision QEMU evidence; general application-toolkit compatibility and production promotion remain unverified. See the [dated evidence audit](GRAPHICS_TASK_LEDGER.md#2026-12-27-evidence-audit) for the measured scope and unresolved gate criteria.
 **Reference baseline:** IndianOS main at [`7e2bf209efe487999d2ac057325509b6176f5ef9`](https://github.com/pramod07info/indianos/commit/7e2bf209efe487999d2ac057325509b6176f5ef9).  
 **Companion:** [Implementation and evidence ledger](GRAPHICS_TASK_LEDGER.md). This document defines the architecture; the ledger does not change M1 gate acceptance.
 

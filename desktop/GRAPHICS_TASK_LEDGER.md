@@ -1,54 +1,54 @@
 # IndianOS graphics implementation and evidence ledger
 
-Companion to the [Ring 3 graphics architecture](GRAPHICS_ARCHITECTURE.md). This is the initial scoped graphics backlog, not an audit, not an implementation report, and not the M1 kernel registry. All rows start **Planned**, with no evidence recorded. The first critical path is A0 → A1 → A2. Figma design can proceed without waiting for runtime viability; do not migrate shipping surfaces until A3 passes.
+Companion to the [Ring 3 graphics architecture](GRAPHICS_ARCHITECTURE.md). This is the scoped graphics evidence ledger, not the M1 kernel registry or a percentage of the overall UI. The initial task IDs and acceptance criteria are retained. The dated baseline audit below records row-level observations, including partial work and the remaining production blockers. An observed row does not waive its prerequisites or accept a whole gate. Figma design can proceed independently; do not promote shipping surfaces until A1–A3 pass.
 
 For future reviews, keep task IDs stable. Use **Planned**, **In progress**, **Blocked**, **Verified**, or **Deferred**. On an update, record the owner, dated status, blocker or next action, exact commit/run and direct evidence links for that row. A mockup or host build does not satisfy a target/QEMU criterion. A merge does not itself qualify a row. Log scope changes rather than silently changing acceptance criteria.
 
 | ID | Gate | Task | Depends on | Evidence required to verify | Status |
 |---|---|---|---|---|---|
-| A01 | A0 | Pin baseline and inventory graphical boot roles | None | Exact main SHA and verified PID1–PID4 source locations | Planned |
-| A02 | A0 | Map current input, presentation and recovery boundaries | A01 | Call graph; list who owns focus, upload and framebuffer | Planned |
-| A03 | A0 | Document existing canvas budget and ownership constraints | A01 | IPX1 limits, PID/window mapping and proof-slot decision | Planned |
-| A04 | A0 | Record unresolved design decisions and rollback boundary | A02, A03 | Decision log distinguishes a lab slot from production app ABI | Planned |
-| B01 | A1 | Reproduce current freestanding build unchanged | A01 | Pinned compiler, target, command, ELF and clean baseline CI | Planned |
-| B02 | A1 | Pin a Slint candidate and audit target feature closure | B01 | Lockfile and dependency tree; excluded default host backends identified | Planned |
-| B03 | A1 | Review dependency, font and asset licenses | B02 | License inventory and release-use decisions recorded | Planned |
-| B04 | A1 | Compile a minimal .slint component on the host build path | B02 | Reproducible generated Rust and offline/reproducibility instructions | Planned |
-| B05 | A1 | Link the experimental client for the native target | B04 | ELF headers, layout, target symbols and unresolved-import check | Planned |
-| B06 | A1 | Validate the target allocator and memory limits | B05 | Measured high-water mark and controlled out-of-memory exit | Planned |
-| B07 | A1 | Validate time, panic, CPU feature and context assumptions | B05 | Verified monotonic source, panic path and justified SIMD/FPU use or disablement | Planned |
-| B08 | A1 | Boot the selected experiment in the correct Ring 3 slot | A03, B03, B06, B07 | Exact QEMU boot receipt; unchanged PID4 and authority inventory | Planned |
-| C01 | A2 | Implement the minimal native Slint platform/window adapter | B08 | One bounded client window; bridge tests for initialization and redraw | Planned |
-| C02 | A2 | Wire the existing event loop to redraws and timers | C01 | Timers advance from real ticks and idle route waits/yields | Planned |
-| C03 | A2 | Render the deterministic panel and button in software | C01 | Target render test confirms expected states using embedded assets | Planned |
-| C04 | A2 | Convert client pixels to the verified native canvas format | C03 | Exact channel/opacity/stride tests and an endianness test | In progress |
-| C05 | A2 | Publish the first frame through the existing PID4 pipeline | C04 | Frame receipt and live QEMU screenshot; no second compositor | Planned |
-| C06 | A2 | Map the broker's authorized keyboard events | C02, C05 | Tab/focus and one keyboard activation verified in QEMU | Planned |
-| C07 | A2 | Map focused pointer events and client-local coordinates | C02, C05 | One physical click changes the same visible component state | Planned |
-| C08 | A2 | Preserve receipt and exact-head reproducibility | C06, C07 | Build command, run IDs, serial, raw frames and deterministic assertions indexed | Planned |
-| D01 | A3 | Verify unrelated clients receive no leaked input | C08 | Background Terminal draft and app focus unchanged | Planned |
-| D02 | A3 | Cancel incomplete gestures on focus and input loss | C08 | No duplicate activation or stale pressed state after recovery | Planned |
-| D03 | A3 | Check rejected updates preserve the last accepted frame | C05 | Existing invalid-request rules retained; rejected publication leaves exact prior pixels | Planned |
-| D04 | A3 | Verify client exit or restart preserves desktop health | C08 | Normal shell stays usable; no stale surface or focus | Planned |
-| D05 | A3 | Measure software drawing and upload budgets | C08 | Record CPU frame/update costs, memory and input latency on pinned QEMU | Planned |
-| D06 | A3 | Evaluate clipping and partial damage after full redraw proof | D03, D05 | Proof of bounded updates or explicit decision to keep full redraw | Planned |
-| D07 | A3 | Prove opt-out and ordinary desktop regressions | D01, D02, D03, D04 | Normal Files/Terminal boot, input and shutdown pass without Slint | Planned |
-| D08 | A3 | Qualify the checked PR and exact merged revision | D05, D06, D07 | CI receipts and artifacts for the distinct PR and main SHAs | Planned |
+| A01 | A0 | Pin baseline and inventory graphical boot roles | None | Exact main SHA and verified PID1–PID4 source locations | Verified |
+| A02 | A0 | Map current input, presentation and recovery boundaries | A01 | Call graph; list who owns focus, upload and framebuffer | Verified |
+| A03 | A0 | Document existing canvas budget and ownership constraints | A01 | IPX1 limits, PID/window mapping and proof-slot decision | Verified |
+| A04 | A0 | Record unresolved design decisions and rollback boundary | A02, A03 | Decision log distinguishes a lab slot from production app ABI | Verified |
+| B01 | A1 | Reproduce current freestanding build unchanged | A01 | Pinned compiler, target, command, ELF and clean baseline CI | In progress |
+| B02 | A1 | Pin a Slint candidate and audit target feature closure | B01 | Lockfile and dependency tree; excluded default host backends identified | Verified |
+| B03 | A1 | Review dependency, font and asset licenses | B02 | License inventory and release-use decisions recorded | Blocked |
+| B04 | A1 | Compile a minimal .slint component on the host build path | B02 | Reproducible generated Rust and offline/reproducibility instructions | Verified |
+| B05 | A1 | Link the experimental client for the native target | B04 | ELF headers, layout, target symbols and unresolved-import check | Verified |
+| B06 | A1 | Validate the target allocator and memory limits | B05 | Measured high-water mark and controlled out-of-memory exit | In progress |
+| B07 | A1 | Validate time, panic, CPU feature and context assumptions | B05 | Verified monotonic source, panic path and justified SIMD/FPU use or disablement | In progress |
+| B08 | A1 | Boot the selected experiment in the correct Ring 3 slot | A03, B03, B06, B07 | Exact QEMU boot receipt; unchanged PID4 and authority inventory | In progress |
+| C01 | A2 | Implement the minimal native Slint platform/window adapter | B08 | One bounded client window; bridge tests for initialization and redraw | Verified |
+| C02 | A2 | Wire the existing event loop to redraws and timers | C01 | Timers advance from real ticks and idle route waits/yields | Verified |
+| C03 | A2 | Render the deterministic panel and button in software | C01 | Target render test confirms expected states using embedded assets | Verified |
+| C04 | A2 | Convert client pixels to the verified native canvas format | C03 | Exact channel/opacity/stride tests and an endianness test | Verified |
+| C05 | A2 | Publish the first frame through the existing PID4 pipeline | C04 | Frame receipt and live QEMU screenshot; no second compositor | Verified |
+| C06 | A2 | Map the broker's authorized keyboard events | C02, C05 | Tab/focus and one keyboard activation verified in QEMU | Verified |
+| C07 | A2 | Map focused pointer events and client-local coordinates | C02, C05 | One physical click changes the same visible component state | Verified |
+| C08 | A2 | Preserve receipt and exact-head reproducibility | C06, C07 | Build command, run IDs, serial, raw frames and deterministic assertions indexed | Verified |
+| D01 | A3 | Verify unrelated clients receive no leaked input | C08 | Background Terminal draft and app focus unchanged | In progress |
+| D02 | A3 | Cancel incomplete gestures on focus and input loss | C08 | No duplicate activation or stale pressed state after recovery | In progress |
+| D03 | A3 | Check rejected updates preserve the last accepted frame | C05 | Existing invalid-request rules retained; rejected publication leaves exact prior pixels | In progress |
+| D04 | A3 | Verify client exit or restart preserves desktop health | C08 | Normal shell stays usable; no stale surface or focus | In progress |
+| D05 | A3 | Measure software drawing and upload budgets | C08 | Record CPU frame/update costs, memory and input latency on pinned QEMU | In progress |
+| D06 | A3 | Evaluate clipping and partial damage after full redraw proof | D03, D05 | Proof of bounded updates or explicit decision to keep full redraw | In progress |
+| D07 | A3 | Prove opt-out and ordinary desktop regressions | D01, D02, D03, D04 | Normal Files/Terminal boot, input and shutdown pass without Slint | Verified |
+| D08 | A3 | Qualify the checked PR and exact merged revision | D05, D06, D07 | CI receipts and artifacts for the distinct PR and main SHAs | In progress |
 | E01 | A4 | Define Home Canvas UI tokens and component states in Figma | A04 | Editable design includes contrast, hover, focus, pressed and disabled states | Planned |
-| E02 | A4 | Export versioned tokens and reviewed assets into the repo | E01, B03 | Schema, asset hashes, provenance and generated/native value parity | Planned |
-| E03 | A4 | Select a single Home Canvas pilot surface and fallback | D08, E02 | Decision compares migration value, support limits and rollback | Planned |
-| E04 | A4 | Implement the pilot using existing desktop integration | E03 | Interactive route using real state; keyboard and pointer parity | Planned |
-| E05 | A4 | Verify viewport, focus order and visual accessibility | E04 | Minimum viewport examples, keyboard walkthrough and contrast checks | Planned |
-| E06 | A4 | Ship the pilot with measurable opt-in/promotion criteria | E05 | Exact-main evidence, owner and rollback test; default remains explicit | Planned |
+| E02 | A4 | Export versioned tokens and reviewed assets into the repo | E01, B03 | Schema, asset hashes, provenance and generated/native value parity | In progress |
+| E03 | A4 | Select a single Home Canvas pilot surface and fallback | D08, E02 | Decision compares migration value, support limits and rollback | In progress |
+| E04 | A4 | Implement the pilot using existing desktop integration | E03 | Interactive route using real state; keyboard and pointer parity | In progress |
+| E05 | A4 | Verify viewport, focus order and visual accessibility | E04 | Minimum viewport examples, keyboard walkthrough and contrast checks | Verified |
+| E06 | A4 | Ship the pilot with measurable opt-in/promotion criteria | E05 | Exact-main evidence, owner and rollback test; default remains explicit | In progress |
 | E07 | A4 | Define Orbit reuse and Ops Plane headless boundary | E03 | Shared interface inventory and dependency isolation check | Planned |
 | F01 | A5 | Benchmark tiny-skia for a defined vector drawing gap | D05 | Pinned no-std/alloc feasibility, visual parity and comparative measurements | Planned |
-| F02 | A5 | Decide whether to retain, integrate or defer tiny-skia | F01 | Evidence-backed decision; no duplicate always-on renderer | Planned |
+| F02 | A5 | Decide whether to retain, integrate or defer tiny-skia | F01 | Evidence-backed decision; no duplicate always-on renderer | Deferred |
 | F03 | A5 | Design the future GPU backend and submission interface | D08 | Separate architecture, target hardware list, resource/lifecycle boundaries | Planned |
 | F04 | A5 | Prototype WGSL validation and software fallback behavior | F03 | Pinned toolchain, deterministic fixtures, CPU fallback kept functional | Planned |
-| F05 | A5 | Qualify GPU output on supported physical hardware | F04 | Device/driver-specific display and recovery evidence; QEMU alone insufficient | Planned |
-| R01 | Audit | Perform later evidence audit with a pinned baseline | D08 | Record actionable findings, checked revisions and blockers; no completion by merge alone | Planned |
+| F05 | A5 | Qualify GPU output on supported physical hardware | F04 | Device/driver-specific display and recovery evidence; QEMU alone insufficient | Blocked |
+| R01 | Audit | Perform later evidence audit with a pinned baseline | D08 | Record actionable findings, checked revisions and blockers; no completion by merge alone | In progress |
 
-C04 starts with the [native software pixel adapter](SOFTWARE_UI_PROBE.md). The adapter module is implemented; Slint integration and real PID4/QEMU evidence are still required to verify C04.
+C04 builds on the [native software pixel adapter](SOFTWARE_UI_PROBE.md). See the exact-revision audit below for the adapter host checks and actual Slint-to-PID4 receipt. These observations qualify the scoped pixel and interaction tests, not production Slint adoption.
 
 ## Evidence record template
 
@@ -63,4 +63,120 @@ Observed result versus the evidence criterion:
 Limits, blocker or next action:
 ```
 
-Start with the source baseline, freestanding build and version/feature inventory. If Slint cannot run against the existing runtime, mark the relevant rows blocked and record the precise missing capability. Do not change the kernel ABI or promote a substitute to “verified” from host evidence. Audit row R01 is intentionally left for later.
+Continue the evidence audit against a pinned revision. If a later Slint change cannot run against the existing runtime, record the precise missing capability. Do not change the kernel ABI or promote a substitute to “verified” from host evidence.
+
+## 2026-12-27 evidence audit
+
+**Owner:** IndianOS project maintenance. **Checked:** 2026-12-27 19:16 UTC.
+**Pinned merged-main snapshot:** [`47704e039116b30a9c100743590a18c71a970dc6`](https://github.com/pramod07info/indianos/commit/47704e039116b30a9c100743590a18c71a970dc6),
+Git tree `e00ba0169c5842e8cb4e11600f6635a9c80867ea`. The full source tree was
+independently reconstructed and checked against that tree. Later local
+changes and open PRs are **not** counted as qualified by this snapshot.
+
+At this check, 12 of 13 exact-main workflows were green; the
+[combined reliability workflow](https://github.com/pramod07info/indianos/actions/runs/52149199082)
+was still running. The specific completed host, native journey and opt-in
+Slint runs below are evaluated separately. There are 17 verified individual
+rows in this scoped ledger; this is not an acceptance count for M1 gates,
+a whole-UI completion percentage, or a production-readiness claim.
+
+### Reproducible evidence
+
+All five artifact ZIP digests were checked, each receipt's revision matched
+the pinned commit, and the individual receipt-indexed framebuffer and serial
+hashes were checked against their actual bytes.
+
+| Source | Exact run and artifacts | Observation |
+|---|---|---|
+| PID2 software lab | [Run 52149198950](https://github.com/pramod07info/indianos/actions/runs/52149198950), [artifact 17991924523](https://github.com/pramod07info/indianos/actions/runs/52149198950/artifacts/17991924523) | Rust 1.96.0; locked Slint 1.19.1 target feature audit, RX/RW ELF, 120/128 image+stack pages, zero unresolved imports. Two separate boot receipts, physical keyboard/pointer events and exact framebuffer hashes. |
+| PID4 Settings cards | [Run 52149198994](https://github.com/pramod07info/indianos/actions/runs/52149198994), [1280×800](https://github.com/pramod07info/indianos/actions/runs/52149198994/artifacts/17991937184), [640×480](https://github.com/pramod07info/indianos/actions/runs/52149198994/artifacts/17992545880) | Rust 1.96.0; 128/128 pages, zero unresolved imports. Both receipts: eight About and eight Shortcuts open/close cycles, two card round trips, three Display cycles, 3,384 retained heap bytes and 4,720 peak bytes. Native fallback in High Contrast, exact frame and serial hashes. |
+| Default desktop | [Run 52149198974](https://github.com/pramod07info/indianos/actions/runs/52149198974), [1280×800](https://github.com/pramod07info/indianos/actions/runs/52149198974/artifacts/17991613637), [640×480](https://github.com/pramod07info/indianos/actions/runs/52149198974/artifacts/17991718018) | Actual CI compiler Rust 1.101.0 (stable), QEMU 10.2.4 on the wide receipt. Both sizes passed default four-service boot, Files, keyboard Settings and focus, durable synthetic note, separate cold reboot and exact readback. |
+| Shared theme | [Run 52149198961](https://github.com/pramod07info/indianos/actions/runs/52149198961) | Generated theme assets and contrast validated, native baseline raster parity checked, shared Slint theme compiled. |
+| Combined host preflight | [Job 161255891625](https://github.com/pramod07info/indianos/actions/runs/52149199082/job/161255891625) | Its exact-revision normal-desktop host, freestanding and harness regression step completed; the long physical desktop step was still running. The run as a whole was not yet green. |
+
+Artifact SHA-256 values:
+
+- PID2 panel: `a23dcca0e9d2193ccd78ee8d1b1206c3f238b4fb6958b811acbb35ef9ba780b8`
+- PID4 About wide: `a0d399b08c396f9602eceb560b05cb2c280499237751902cc03e077146849527`; compact: `243de18c7f12feee0f0a5ea95b13675b4cc958b6921bbd50138658e6223e7920`
+- Default Home Canvas wide: `6b5396639ceda35a28b0a34ce03c9a514036e9e3760863c57f4deb22d7ebb7b2`; compact: `326242c25a552ed4cc627a235c4d837910eb0af370b62478b6971b0cc8d70f29`
+
+### Row decisions and outstanding evidence
+
+- **A01–A04:** The pinned sources
+  [desktop_startup.rs](https://github.com/pramod07info/indianos/blob/47704e039116b30a9c100743590a18c71a970dc6/userland/rust/src/ui/shared/desktop_startup.rs),
+  [main.rs](https://github.com/pramod07info/indianos/blob/47704e039116b30a9c100743590a18c71a970dc6/userland/rust/src/main.rs),
+  [pixel_protocol.rs](https://github.com/pramod07info/indianos/blob/47704e039116b30a9c100743590a18c71a970dc6/rust/kernel_core/src/pixel_protocol.rs),
+  and [user_runtime.rs](https://github.com/pramod07info/indianos/blob/47704e039116b30a9c100743590a18c71a970dc6/rust/kernel_core/src/user_runtime.rs)
+  show authenticated PID2 Files, PID3 Terminal, PID4 Compositor startup joined
+  by Init. Physical input is admitted by the kernel and the live PID1 broker;
+  PID4 owns focus/window/composition policy, and the authorized client
+  uploads its canvas via checked pixel requests. The fixed 320×240
+  native canvas consumes 307,200 bytes, within the 80-page canvas bound.
+  PID2 owns window 1, PID3 window 2. The opt-in lab uses existing PID2/window 1
+  and retains PID4; the separate opt-in card build changes PID4 only.
+  No new general app-registration ABI or third compositor is implied.
+- **B01, B02, B04, B05:** Default freestanding build and user journey pass,
+  but its workflow currently follows stable Rust; pinning the default
+  compiler is still open for B01. The lab artifact includes `rustc.txt`,
+  `target-features.txt` and `elf-layout.txt`; the build used the exact
+  1.96.0 compiler and locked Slint 1.19.1 software renderer without the
+  prohibited hosted backends. Host component compilation and actual guest
+  link both ran. No unresolved imports and the ELF limits were checked.
+- **B03, B06–B08:** No production Slint dependency/font/asset licensing and
+  distribution decision is recorded. The measured 4,720-byte peak in the
+  stock 32 KiB PID4 arena is evidence of repeated successful use, not a
+  controlled OOM/recovery test. The PID2 timed labs use the guest IRQ clock,
+  but a complete panic/FPU/SIMD context qualification and audited authority
+  inventory are still outstanding. The real Ring 3 boot is observed; A1
+  as a whole must remain open.
+- **C01–C08:** The minimal platform adapter, locked software build, exact
+  physical input and native presentation chain are observed in the verified
+  lab run. The existing normal-desktop host regression step includes
+  native pixel checks (channels, opacity, row/stride bounds and endian
+  cases), and the actual lab receipt confirms the rendered surface through
+  PID4. The two independent panel receipts both record PID2/window 1/PID4,
+  1280×800 and the complete framebuffer hash. Each records three keyboard
+  and three pointer activation pictures, exact canceled/outside/focus-loss
+  pictures, two timer callbacks 358 guest ticks apart from their respective
+  arms, cancellation and clock stop. Full-redraw publication remains
+  bounded, and the target-features/build/serial/raw frames are indexed.
+- **D01–D06:** The opt-in lab proves focus-loss/outside rejection and the
+  card pilot preserves the native Files/Terminal surface. However, a
+  deliberately busy unrelated Terminal draft, actual live client restart,
+  invalid/stale publication against a live Slint surface, and controlled
+  resource-failure recovery still need specifically retained evidence.
+  Repeated cold boots are not live-service restart. At 1280×800 the old
+  PID4 pilot recorded 1,057,488,450 cold and 1,000,904,482 maximum warm
+  Display frame cycles; the compact receipt recorded 1,402,554,244 cold
+  and 1,334,402,447 maximum warm. These are QEMU frame-cycle observations,
+  not input-to-visible latency or physical hardware performance.
+  Deliberately keep full bounded redraw until rejected-update and resource
+  evidence support a partial-damage decision; do not add unproven renderer
+  complexity merely to satisfy a backlog row.
+- **D07–D08:** Separate default Home Canvas journeys are green at both
+  viewport sizes and exact cold-boot durable readback is proven. All
+  applicable workflows on [PR #1068](https://github.com/pramod07info/indianos/pull/1068)
+  were green on the final head before merging, but the pinned
+  merged-main combined reliability run was still in progress at the audit.
+  Remaining D01–D06 criteria also prevent full A3 qualification.
+- **E01–E07:** Token generation, native raster parity and the three-card
+  opt-in About/Shortcuts/Display pilot are evidenced. Both sizes passed
+  keyboard entry/exit, repeated rendering and High Contrast native fallback.
+  No evidence of editable reviewed Figma component states, complete
+  license/provenance handoff, or pilot-specific physical pointer parity
+  was found in this snapshot. The opt-in/native fallback policy stays in
+  force. Orbit developer reuse and headless Ops Plane isolation need
+  separate interface/dependency evidence. No production promotion.
+- **F01–F05:** Do not add tiny-skia unless a specific missing drawing need
+  is documented and compared against the existing renderer. WGSL design/
+  validation and GPU driver qualification remain separate future work.
+  Actual physical-device evidence is not available in this audit; a QEMU
+  frame cannot substitute for a physical GPU/firmware/recovery test.
+- **R01:** This is a partial audit of the pinned scope. Resolve the explicitly
+  outstanding rows, complete exact-head combined CI, then audit that exact
+  later revision. New native utility features or memory optimizations must
+  earn their own target evidence rather than reusing these historic receipts.
+
+The already delivered Home Canvas alpha remains a separate frozen release
+artifact. This ledger neither modifies that artifact nor retroactively
+claims qualification of later source changes.
