@@ -39,6 +39,8 @@ pub(super) fn settings(page: SettingsPage) -> Icon {
         SettingsPage::Accessibility => Icon::Access,
         SettingsPage::Display | SettingsPage::ScreenCheck(_) => Icon::Display,
         SettingsPage::LayoutGuide => Icon::Tile,
+        #[cfg(not(feature="slint-about"))]
+        SettingsPage::LayoutDetails => Icon::Bounds,
         SettingsPage::DisplayTools(D::Home) => Icon::Tools,
         SettingsPage::DisplayTools(D::Grid) => Icon::Grid,
         SettingsPage::DisplayTools(D::Spotlight) => Icon::Spotlight,
@@ -220,6 +222,8 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
         A::WindowLayout => Icon::Tile,
         A::CenterWindow => Icon::Center,
         A::ShowTerminal => Icon::Restore,
+        #[cfg(not(feature="slint-about"))]
+        A::ShowFiles => Icon::Restore,
         A::Help(h) => match h {
             H::Open(p) => guide(p),
             H::Home | H::CourseBack => Icon::Back,

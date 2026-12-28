@@ -361,7 +361,7 @@ impl WindowOrganizer {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum SettingsPage { Home, Accessibility, Display, LayoutGuide, ScreenCheck(screen_check::Pattern), DisplayTools(display_tools::Page), Shortcuts, About, AboutScope, AboutSupport, Guide(help::Page),
+enum SettingsPage { Home, Accessibility, Display, LayoutGuide, #[cfg(not(feature="slint-about"))] LayoutDetails, ScreenCheck(screen_check::Pattern), DisplayTools(display_tools::Page), Shortcuts, About, AboutScope, AboutSupport, Guide(help::Page),
  #[cfg(not(feature="slint-about"))] Calculator,
  #[cfg(not(feature="slint-about"))] CalculatorHistory(desktop_calculator::HistoryPage),
  #[cfg(not(feature="slint-about"))] Converter,
@@ -413,7 +413,7 @@ enum LauncherAction{Focus(u8),
  #[cfg(not(feature="slint-about"))]
  Notes,
  Appearance,Theme(ShellTheme),Back,Revert,Reset,SearchBack,SearchClear,Settings(SettingsPage),DisplayTool(display_tools::Action),SettingsBack,SettingsClose,
- Setting(u8),ResetAccess,WindowLayout,CenterWindow,ShowTerminal,Help(help::Action),
+ Setting(u8),ResetAccess,WindowLayout,CenterWindow,ShowTerminal,#[cfg(not(feature="slint-about"))] ShowFiles,Help(help::Action),
  CommandSlot(usize),CommandPage(bool), CommandRefine(CommandRefine),
  #[cfg(not(feature="slint-about"))] SearchCommands,
  #[cfg(not(feature="slint-about"))] SearchViews,
@@ -1330,6 +1330,8 @@ impl Manager{
    Some(SettingsPage::Accessibility)=>self.access_tools.choices().unwrap_or(&SETTINGS_ACCESS),
    Some(SettingsPage::Display)=>&SETTINGS_DISPLAY,
    Some(SettingsPage::LayoutGuide)=>layout_guide::ACTIONS,
+   #[cfg(not(feature="slint-about"))]
+   Some(SettingsPage::LayoutDetails)=>layout_guide::DETAIL_ACTIONS,
    Some(SettingsPage::ScreenCheck(_))=>screen_check::ACTIONS,
    Some(SettingsPage::DisplayTools(page))=>page.choices(),
    Some(SettingsPage::Shortcuts)=>&help::TOPICS,
@@ -1636,6 +1638,8 @@ impl Manager{
      Some(display_tools::DISPLAY_INDEX)
     }else if self.settings==Some(SettingsPage::LayoutGuide)&&page==SettingsPage::Display{
      Some(layout_guide::DISPLAY_ENTRY_INDEX)
+    }else if cfg!(not(feature="slint-about")) && layout_guide::returning_from_details(self.settings,page){
+     Some(layout_guide::DETAIL_ENTRY_INDEX)
     }else if matches!(self.settings,Some(SettingsPage::ScreenCheck(_)))&&page==SettingsPage::Display{
      Some(screen_check::DISPLAY_ENTRY_INDEX)
     }else if let SettingsPage::ScreenCheck(pattern)=page{
@@ -1894,16 +1898,19 @@ impl Manager{
     w.x=(self.frame.width-w.width)/2;
     w.y=48+(self.frame.height-90-w.height)/2;
    },
-   ShowTerminal=>{
-    self.frame.windows[1].minimized=false;
-    self.frame.front=2;
-   },
+   ShowTerminal=>self.show_layout_window(1),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::ShowFiles=>self.show_layout_window(0),
    Back=>{
     self.appearance_entry_theme=None;
     let menu=if self.settings==Some(SettingsPage::Home){&SETTINGS_HOME[..]}else{&APPS_VIEW[..]};
     self.launcher_focus=menu.iter().position(|&(_,action,_,_)|matches!(action,Appearance));
    },
   }
+ }
+ fn show_layout_window(&mut self,slot:usize){
+  self.frame.windows[slot].minimized=false;
+  self.frame.front=slot as u8+1;
  }
  fn note_help_input(&mut self,flags:u8){
   if let Some(SettingsPage::Guide(help::Page::Practice(current)))=self.settings{
@@ -2528,6 +2535,8 @@ impl Manager{
      Some(SettingsPage::Accessibility)=>self.access_tools.title(),Some(SettingsPage::Display)=>b"DISPLAY AND WINDOWS",
      Some(SettingsPage::Shortcuts)=>b"SHORTCUTS",
      Some(SettingsPage::LayoutGuide)=>b"DESKTOP LAYOUT GUIDE",
+     #[cfg(not(feature="slint-about"))]
+     Some(SettingsPage::LayoutDetails)=>b"WINDOW DETAILS",
      Some(SettingsPage::ScreenCheck(_))=>b"SCREEN CHECK",
      Some(SettingsPage::DisplayTools(page))=>page.title(),
      Some(SettingsPage::About)=>b"ABOUT INDIANOS",
@@ -2800,6 +2809,8 @@ impl Manager{
       r.text(42,h-229,theme,ink);
      },
      Some(SettingsPage::LayoutGuide)=>layout_guide::draw(&mut r,h,self,ink),
+     #[cfg(not(feature="slint-about"))]
+     Some(SettingsPage::LayoutDetails)=>layout_guide::draw_details(&mut r,h,self,ink),
      Some(SettingsPage::DisplayTools(page))=>self.display_tools.draw(&mut r,h,page,ink,self.access&HIGH_CONTRAST!=0,self.frame.front,self.frame.windows,self.frame.width),
      Some(SettingsPage::ScreenCheck(pattern))=>{
       if (h-252..h-144).contains(&r.y){

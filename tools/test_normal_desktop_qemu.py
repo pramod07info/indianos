@@ -187,6 +187,11 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 261, height - 29, 120
     elif field == "appearance-aurora":
         x, y, count = 42, height - 168, 228
+    elif field.startswith("layout-details-"):
+        name = field.removeprefix("layout-details-")
+        slot, kind = name.split("-")
+        top = height - 252 + (50 if slot == "terminal" else 0)
+        x, y, count = {"state": (150, top, 108), "size": (102, top+32, 240)}[kind]
     elif field == "layout-guide-mode":
         x, y, count = 42, height - 216, 300
     elif field == "settings-title":
@@ -412,7 +417,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "contrast-review-", "contrast-detail-")) or field in (
+    if field.startswith(("layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "contrast-review-", "contrast-detail-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
@@ -3677,6 +3682,29 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             # Exercise both visible neighboring buttons; their hit regions must not overlap.
             click(center, (190, height - 88))
             verify_text_pixels(shot("display-layout-guide"), "settings-title", "DESKTOP LAYOUT GUIDE")
+            # The Details view shows the active live window data, not a duplicate layout.
+            click(center, (270, height - 84))
+            details = shot("layout-details-files")
+            verify_text_pixels(details, "settings-title", "WINDOW DETAILS")
+            verify_text_pixels(details, "layout-details-files-state", "ACTIVE")
+            ww = max(width * 49 // 100, 338)
+            wh = max(height * 50 // 100, 294)
+            for app in ("files", "terminal"):
+                verify_text_pixels(details, f"layout-details-{app}-size", f"{ww} X {wh}")
+            click(center, (270, height - 126))
+            term = shot("layout-details-terminal")
+            verify_text_pixels(term, "layout-details-terminal-state", "ACTIVE")
+            verify_text_pixels(term, "layout-details-files-state", "VISIBLE")
+            verify_text_pixels(term, "desktop-active-app", "TERMINAL ACTIVE")
+            click(center, (100, height - 126))
+            files = shot("layout-details-return-files")
+            verify_text_pixels(files, "layout-details-files-state", "ACTIVE")
+            verify_text_pixels(files, "layout-details-terminal-state", "VISIBLE")
+            verify_text_pixels(files, "desktop-active-app", "FILES ACTIVE")
+            for app in ("files", "terminal"):
+                verify_text_pixels(files, f"layout-details-{app}-size", f"{ww} X {wh}")
+            click(center, (100, height - 84))
+            verify_text_pixels(shot("layout-details-back"), "settings-title", "DESKTOP LAYOUT GUIDE")
             click(center, (100, height - 84))
             verify_text_pixels(shot("display-guide-back"), "settings-title", "DISPLAY AND WINDOWS")
             click(center, (295, height - 88))

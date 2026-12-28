@@ -11,8 +11,53 @@ pub(super) const ACTIONS: &[LauncherChoice] = &[
     ((32,197,316,28), LauncherAction::WindowLayout, b"TILE WINDOWS", b"RESTORE WINDOW POSITIONS"),
     ((32,164,316,28), LauncherAction::CenterWindow, b"CENTER ACTIVE WINDOW", b""),
     ((32,131,316,28), LauncherAction::ShowTerminal, b"SHOW TERMINAL", b""),
+    #[cfg(not(feature="slint-about"))]
+    ((195,98,153,28), LauncherAction::Settings(SettingsPage::LayoutDetails), b"DETAILS", b""),
+    #[cfg(not(feature="slint-about"))]
+    ((32,98,153,28), LauncherAction::Settings(SettingsPage::Display), b"BACK", b""),
+    #[cfg(feature="slint-about")]
     ((32,98,316,28), LauncherAction::Settings(SettingsPage::Display), b"BACK TO DISPLAY", b""),
 ];
+
+pub(super) const DETAIL_ENTRY_INDEX:usize=3;
+pub(super) fn returning_from_details(from:Option<SettingsPage>,to:SettingsPage)->bool{
+    #[cfg(not(feature="slint-about"))]
+    {from==Some(SettingsPage::LayoutDetails)&&to==SettingsPage::LayoutGuide}
+    #[cfg(feature="slint-about")]
+    {let _=(from,to);false}
+}
+#[cfg(not(feature="slint-about"))]
+pub(super) const DETAIL_ACTIONS:&[LauncherChoice]=&[
+    ((32,140,153,28),LauncherAction::ShowFiles,b"SHOW FILES",b""),
+    ((195,140,153,28),LauncherAction::ShowTerminal,b"SHOW TERM",b""),
+    ((32,98,316,28),LauncherAction::Settings(SettingsPage::LayoutGuide),b"BACK TO GUIDE",b""),
+];
+
+#[cfg(not(feature="slint-about"))]
+fn position(x:u16,y:u16)->([u8;15],usize){
+    let mut text=[0;15];
+    text[..2].copy_from_slice(b"X ");
+    let mut n=2+super::bare_decimal(x,&mut text[2..]);
+    text[n..n+3].copy_from_slice(b" Y ");n+=3;
+    n+=super::bare_decimal(y,&mut text[n..]);
+    (text,n)
+}
+
+#[cfg(not(feature="slint-about"))]
+pub(super) fn draw_details(row:&mut SceneRow<'_>,h:i32,manager:&Manager,ink:u32){
+    if !(h-252..h-154).contains(&row.y){return;}
+    for (slot,app) in [b"FILES".as_slice(),b"TERMINAL"].into_iter().enumerate(){
+        let w=manager.frame.windows[slot];
+        let top=h-252+slot as i32*50;
+        row.text(42,top,app,ink);
+        row.text(150,top,status(manager,slot),ink);
+        let (pos,len)=position(w.x,w.y);
+        row.text(42,top+16,&pos[..len],ink);
+        let (dimensions,len)=super::resolution_label(w.width,w.height);
+        row.text(42,top+32,b"SIZE",ink);
+        row.text(102,top+32,&dimensions[..len],ink);
+    }
+}
 
 fn status(manager: &Manager, slot: usize) -> &'static [u8] {
     if manager.frame.windows[slot].minimized { b"MINIMIZED" }
@@ -76,7 +121,7 @@ mod tests {
         assert!(!manager.launcher_choice_enabled(LauncherAction::CenterWindow));
         manager.activate_launcher_choice(0);
         assert_eq!(manager.frame.windows, original);
-        manager.activate_launcher_choice(3);
+        manager.activate_launcher_choice(ACTIONS.len()-1);
         assert!(manager.settings == Some(SettingsPage::Display));
         assert_eq!(manager.launcher_focus, Some(DISPLAY_ENTRY_INDEX));
     }
@@ -129,4 +174,41 @@ mod tests {
             }
         }
     }
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn details_show_actual_geometry_and_activate_existing_windows_without_leaving_guide(){
+        for (width,height) in [(640u16,480u16),(1280,800)]{
+            let mut m=desktop(width);m.frame.height=height;
+            m.minimize_terminal();let before=m.frame.windows;
+            open(&mut m);
+            m.activate_launcher_choice(DETAIL_ENTRY_INDEX);
+            assert!(m.settings==Some(SettingsPage::LayoutDetails));
+            for (access,ink) in [(0,0x263550),(super::super::HIGH_CONTRAST,0xffffff)]{
+                m.access=access;
+                for (x,offset,label,count) in [(42,252,b"FILES".as_slice(),108),(150,252,b"ACTIVE",108),
+                    (42,236,b"X 45 Y 75",300),(102,220,b"320 X 240",240),(42,202,b"TERMINAL",108),
+                    (150,202,b"MINIMIZED",108),(42,186,b"X 300 Y 170",300),(102,170,b"320 X 240",240)]{
+                    for y in height-offset..height-offset+14{
+                        let mut actual=vec![0;width as usize];m.render_row(y,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+                        let mut expected=vec![0;width as usize];SceneRow{y:y as i32,pixels:&mut expected}.text(x as i32,(height-offset) as i32,label,ink);
+                        assert!(actual[x..x+count].iter().zip(expected[x..x+count].iter()).all(|(&a,&e)|(a==ink)==(e==ink)),"{label:?} at {width}x{height}");
+                    }
+                }
+            }
+            // Restore Terminal via pointer, then focus Files via keyboard.
+            for down in [1,0]{
+                let y=height-126;let [a,b]=250u16.to_le_bytes();let [c,d]=y.to_le_bytes();
+                m.control(&[b'M',a,b,c,d,down]).unwrap();
+            }
+            assert_eq!(m.frame.front,2);assert!(!m.frame.windows[1].minimized);
+            assert!(m.settings==Some(SettingsPage::LayoutDetails));
+            m.launcher_focus=Some(1);m.control(b"K\x10").unwrap();m.control(b"K\n").unwrap();
+            assert_eq!(m.frame.front,1);assert_eq!(m.frame.windows[0],before[0]);
+            assert_eq!(m.frame.windows[1],super::super::WindowFrame{minimized:false,..before[1]});
+            assert!(!m.open_notes);m.activate_launcher_choice(2);
+            assert!(m.settings==Some(SettingsPage::LayoutGuide));assert_eq!(m.launcher_focus,Some(DETAIL_ENTRY_INDEX));
+        }
+        assert_eq!(&position(u16::MAX,u16::MAX).0,b"X 65535 Y 65535");
+    }
+
 }
