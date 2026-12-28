@@ -1139,6 +1139,13 @@ impl Manager{
  #[cfg(not(feature="slint-about"))]
  fn command_preview(&self)->Option<IndexedCommand>{self.command_palette().and_then(ActionPalette::preview)}
  #[cfg(not(feature="slint-about"))]
+ fn open_recent_commands(&mut self){
+  if let Some(s)=&mut self.app_search{
+   if s.active_commands().is_some(){s.recent_open=true;s.recent_clear=false;s.recent_remove=false;}
+  }
+  self.launcher_focus=None;
+ }
+ #[cfg(not(feature="slint-about"))]
  fn recent_open(&self)->bool{self.app_search.as_ref().is_some_and(|s|s.recent_open)}
  #[cfg(not(feature="slint-about"))]
  fn recent_clear(&self)->bool{self.app_search.as_ref().is_some_and(|s|s.recent_clear)}
@@ -1500,10 +1507,7 @@ impl Manager{
     if let Some(command)=self.command_preview(){self.launch_indexed_command(command);}
    },
    #[cfg(not(feature="slint-about"))]
-   LauncherAction::RecentOpen=>{
-    if let Some(s)=&mut self.app_search{s.recent_open=true;s.recent_clear=false;}
-    self.launcher_focus=None;
-   },
+   LauncherAction::RecentOpen=>self.open_recent_commands(),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::RecentBack=>{
     if let Some(s)=&mut self.app_search{
@@ -1922,6 +1926,11 @@ impl Manager{
   match action{
    Action::Apps=>self.set_launcher(true),
    Action::Search=>{self.set_launcher(true);self.start_app_search();},
+   #[cfg(not(feature="slint-about"))]
+   Action::Recent=>{
+    self.set_launcher(true);self.start_app_search();self.open_command_palette(false);
+    self.open_recent_commands();
+   },
    Action::Appearance=>{self.set_launcher(true);self.appearance_entry_theme=Some(self.theme);},
    Action::Focus(front)=>{
     self.frame.windows[usize::from(front-1)].minimized=false;

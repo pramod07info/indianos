@@ -7,6 +7,7 @@ pub(super) enum Position { Center, Top, Bottom }
 pub(super) enum Action {
  Apps, Search, Appearance, Focus(u8), Place(u8,Position), Tile, Minimize, Settings, Access, Display, Help,
  #[cfg(not(feature="slint-about"))] Tools,
+ #[cfg(not(feature="slint-about"))] Recent,
  #[cfg(not(feature="slint-about"))] Calculator,
  #[cfg(not(feature="slint-about"))] Converter,
  #[cfg(not(feature="slint-about"))] Capacity,
@@ -16,6 +17,8 @@ const APPS:&[(&[u8],A)]=&[
  (b"OPEN APPS",A::Apps),(b"FIND AN APP",A::Search),(b"OPEN APPEARANCE",A::Appearance),
  #[cfg(not(feature="slint-about"))]
  (b"DESKTOP TOOLS",A::Tools),
+ #[cfg(not(feature="slint-about"))]
+ (b"RECENT COMMANDS",A::Recent),
 ];
 const FILES:&[(&[u8],A)]=&[
  (b"FOCUS FILES",A::Focus(1)),(b"CENTER FILES",A::Place(1,P::Center)),

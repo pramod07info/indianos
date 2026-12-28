@@ -5209,6 +5209,20 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     click(center)  # Click-away closes the search without switching apps.
 
     click(more)
+    click((panel_x + 120, height - 71))  # Native fifth Apps action.
+    park_at = (width - 85, 100)
+    move_pointer(session, pointer, park_at)
+    pointer = park_at
+    recent = shot("recent-direct")
+    verify_text_pixels(recent, "settings-title", "RECENT COMMANDS", (0, -35))
+    verify_text_pixels(recent, "desktop-active-app", "FILES ACTIVE")
+    click((100, height - 80))  # Back to real Commands, not a launch.
+    move_pointer(session, pointer, park_at)
+    pointer = park_at
+    verify_text_pixels(shot("recent-back"), "settings-title", "COMMAND PALETTE", (0, -35))
+    click((60, height - 24))
+
+    click(more)
     click((panel_x + 172, height - 206))  # Terminal tab.
     click((panel_x + 120, height - 153))  # Minimize Terminal.
     verify_text_pixels(shot("terminal-minimized"), "desktop-active-app", "FILES ACTIVE")
