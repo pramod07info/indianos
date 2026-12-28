@@ -60,6 +60,10 @@ Host monotonic nanoseconds are recorded from monitor dispatch (Enter or
 pointer release) to verified guest action/publication receipts and to the
 verified framebuffer capture. The pointer capture includes pointer parking;
 the observations include monitor, polling, scheduler and capture overhead.
+The nearby parking target (240,218) is outside the complete 160×64 panel
+region, preserving every screenshot assertion while avoiding the old far-edge
+mouse journey. Its coordinates are retained in the receipt. Capture timings
+from different parking paths must not be interpreted as compositor speedups.
 They are **not** isolated guest input latency, pure Slint rendering time, or
 physical-hardware benchmarks. No timing cutoff replaces the original
 physical input, rejection or exact-pixel assertions, and each measurement
