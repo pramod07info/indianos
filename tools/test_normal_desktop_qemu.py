@@ -338,7 +338,9 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
     elif field == "display-tools-undo":
         x, y, count = 198, height - 229, 144
     elif field == "app-search-clear":
-        x, y, count = 205, height - 205, 132
+        # Label ends at x=325; the separately checked Erase icon occupies
+        # x=328..339 only when the shorter CLEAR label leaves room.
+        x, y, count = 205, height - 205, 120
     elif field == "app-search-count":
         x, y, count = 260, height - 168, 72
     elif field == "app-search-no-match-hint":
@@ -691,6 +693,21 @@ def move_pointer(session: QemuSession, previous: tuple[int, int], target: tuple[
         session.hmp(f"mouse_move {dx} {dy}")
         x, y = x + dx, y + dy
         await_pointer(session, x, y, buttons, since)
+
+
+def verify_app_search_clear(image: tuple[int, int, bytes], undo: bool) -> None:
+    """Check both the complete text lane and the independent trailing icon."""
+    verify_text_pixels(image, "app-search-clear", "UNDO CLEAR" if undo else "CLEAR")
+    # First-party erase.svg has this fixed 12x12 authored mask. The longer
+    # Undo Clear label leaves no icon lane; require all-clear padding then.
+    erase = (0x000, 0x000, 0x040, 0x0a0, 0x310, 0x418,
+             0x224, 0x1c2, 0x184, 0x078, 0x780, 0x000)
+    ink, background = bytes((38, 53, 80)), bytes((215, 224, 255))
+    for dy, bits in enumerate(erase):
+        for dx in range(12):
+            expected = ink if not undo and bits & (1 << dx) else background
+            if color_at(image, 328 + dx, image[1] - 204 + dy) != expected:
+                raise AssertionError("App Search Clear/Undo Clear trailing glyph mismatch")
 
 
 def utility_pointer_park(size: tuple[int, int]) -> tuple[int, int]:
@@ -2622,14 +2639,14 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
     verify_query_caret(moved, command=False, position=2)
     clear_query("cursor-recovery")
     cleared = session.shot(folder / "desktop-0-app-search-undo-clear.ppm")
-    verify_text_pixels(cleared, "app-search-clear", "UNDO CLEAR")
+    verify_app_search_clear(cleared, undo=True)
     button = (260, height - 202)
     move_pointer(session, center, button)
     pointer_button(session, button, 1)
     pointer_button(session, button, 0)
     move_pointer(session, button, center)
     restored = session.shot(folder / "desktop-0-app-search-restored-query.ppm")
-    verify_text_pixels(restored, "app-search-clear", "CLEAR")
+    verify_app_search_clear(restored, undo=False)
     verify_text_pixels(restored, "search-query", "BROWSE")
     verify_text_pixels(restored, "app-search-count", "1 APP")
     verify_query_caret(restored, command=False, position=2)
