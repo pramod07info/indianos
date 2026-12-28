@@ -236,6 +236,9 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                          "help-terminal": (185, 264), "help-window-layout": (165, 264),
                          "help-pointer-access": (245, 264)}[field]
         x, y = 42, height - offset
+    elif field.startswith("placement-map-"):
+        x, offset, count = {"live": (42,269,144), "proposed": (338,269,192), "empty": (338,218,204), "legend": (42,82,252)}[field.removeprefix("placement-map-")]
+        y = height - offset
     elif field == "organizer-title":
         x, y, count = 36, height - 298, 252
     elif field == "organizer-memory":
@@ -353,7 +356,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "utility-")) or field in (
+    if field.startswith(("help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "utility-", "placement-map-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
@@ -3817,6 +3820,21 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(empty, "organizer-placement-live", "45 X 75")
     verify_text_pixels(empty, "organizer-placement-next", "NONE")
     verify_text_pixels(empty, "organizer-placement-status", "SELECT A PRESET")
+
+    click(475, 295)
+    park_preview()
+    empty_map = shot("placement-map-empty")
+    verify_text_pixels(empty_map, "organizer-title", "PLACEMENT MAP")
+    verify_text_pixels(empty_map, "placement-map-live", "LIVE WINDOWS")
+    verify_text_pixels(empty_map, "placement-map-proposed", "PROPOSED WINDOWS")
+    verify_text_pixels(empty_map, "placement-map-empty", "NO VALID PROPOSAL")
+    verify_text_pixels(empty_map, "placement-map-legend", "FRONT SOLID REAR DASH")
+    if color_at(empty_map, 32, height - 244) != bytes((38, 53, 80)):
+        raise AssertionError("Live map border is missing")
+    if color_at(empty_map, 328, height - 244) == bytes((38, 53, 80)):
+        raise AssertionError("Empty proposal rendered a misleading map")
+    click(470, 72)  # Back, no candidate created.
+
     click(475, 181)
     park_preview()
     planned = shot("placement-preview-selected")
@@ -3825,6 +3843,30 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(planned, "organizer-placement-status", "REVIEW BEFORE APPLY")
     if color_at(planned, 49, 76) != bytes((255, 255, 255)):
         raise AssertionError("Choosing a preview preset moved Files before explicit Apply")
+
+    click(475, 295)
+    park_preview()
+    mapped = shot("placement-map-comparison")
+    verify_text_pixels(mapped, "organizer-title", "PLACEMENT MAP")
+    verify_text_pixels(mapped, "placement-map-live", "LIVE WINDOWS")
+    verify_text_pixels(mapped, "placement-map-proposed", "PROPOSED WINDOWS")
+    verify_text_pixels(mapped, "placement-map-legend", "FRONT SOLID REAR DASH")
+    for left, x, y in ((32, 45, 75), (328, width-win_w, height-42-win_h)):
+        map_top = height - 244
+        map_x = left + 2 + x * 280 // width
+        map_y = map_top + 2 + y * 62 // height
+        if color_at(mapped, left, map_top) != bytes((38, 53, 80)):
+            raise AssertionError("Live or proposed map boundary is missing")
+        if any(color_at(mapped, map_x + i, map_y) != bytes((38, 53, 80)) for i in range(4)):
+            raise AssertionError("Actual or proposed Files geometry is not on the map")
+    click(470, 72)  # Return to exact uncommitted preview.
+    park_preview()
+    returned_map = shot("placement-map-returned")
+    verify_text_pixels(returned_map, "organizer-placement-next", f"{width-win_w} X {height-42-win_h}")
+    verify_text_pixels(returned_map, "organizer-placement-status", "REVIEW BEFORE APPLY")
+    if color_at(returned_map, 49, 76) != bytes((255, 255, 255)):
+        raise AssertionError("Map review moved Files before explicit Apply")
+
     click(272, 218)  # Back cancels and restores Preview Place focus.
     park_preview()
     canceled = shot("placement-preview-canceled")

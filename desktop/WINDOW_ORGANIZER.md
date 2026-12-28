@@ -70,3 +70,17 @@ Each actual single-window move uses the existing position history, so Undo Move
 and Redo Move work as before; the saved reference itself is unchanged. Apply
 Saved still restores both positions. These controls are native-only while the
 separate opt-in Slint pilot remains within its existing image budget.
+
+### Compare the proposed placement map
+
+From **Preview Place**, choose **Compare Map** to inspect the current and
+projected window bounds side by side. It reuses Display Tools’ normalized
+window-map renderer and the same checked position projection that Apply
+uses. The front window is solid; the rear window is dashed. Both diagrams
+report the percentage of the rear window covered, or indicate when two
+visible windows are required. Minimized windows remain omitted. Without a
+valid candidate (including a stale layout or while tiled), only the live
+map is rendered. The map itself is read-only: Back restores the existing
+preview and selection; only the separate Apply Move action can move a
+window. Input loss discards the proposal, and reopening the map does not
+revive stale consent.

@@ -68,7 +68,7 @@ fn guide(page: help::Page) -> Icon {
 pub(super) fn organizer(page: OrganizerPage) -> Icon {
     match page {
         OrganizerPage::Home => Icon::Windows,
-        OrganizerPage::Placement | OrganizerPage::PlacementPreview => Icon::Bounds,
+        OrganizerPage::Placement | OrganizerPage::PlacementPreview | OrganizerPage::PlacementMap => Icon::Bounds,
         OrganizerPage::Memory => Icon::Save,
         OrganizerPage::Review => Icon::Compare,
         OrganizerPage::Precision => Icon::Move,

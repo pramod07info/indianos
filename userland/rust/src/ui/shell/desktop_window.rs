@@ -98,6 +98,8 @@ enum OrganizerPage { Home, Placement, Memory,
  Review,
  #[cfg(not(feature="slint-about"))]
  PlacementPreview,
+ #[cfg(not(feature="slint-about"))]
+ PlacementMap,
  Precision, Alignment }
 #[derive(Clone,Copy)]
 enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swap,
@@ -471,11 +473,16 @@ const fn preview_pick(choice:LauncherChoice)->LauncherChoice{
  }
 }
 #[cfg(not(feature="slint-about"))]
-const ORGANIZER_PLACEMENT_PREVIEW:[LauncherChoice;10]=[
+const ORGANIZER_PLACEMENT_PREVIEW:[LauncherChoice;11]=[
  preview_pick(ORGANIZER_PLACE[0]),preview_pick(ORGANIZER_PLACE[1]),preview_pick(ORGANIZER_PLACE[2]),
  preview_pick(ORGANIZER_PLACE[3]),preview_pick(ORGANIZER_PLACE[4]),preview_pick(ORGANIZER_PLACE[5]),
  preview_pick(ORGANIZER_PLACE[6]),preview_pick(ORGANIZER_PLACE[7]),preview_pick(ORGANIZER_PLACE[8]),
  ((416,89,196,32),OrganizerAction(Organize::PreviewApply),b"APPLY MOVE",b""),
+ ((416,308,196,26),OrganizerAction(Organize::Page(OrganizerPage::PlacementMap)),b"COMPARE MAP",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const ORGANIZER_PLACEMENT_MAP:[LauncherChoice;1]=[
+ ((416,89,196,32),OrganizerAction(Organize::Return),b"BACK PREVIEW",b""),
 ];
 const ORGANIZER_MEMORY:&[LauncherChoice]=&[
  ((32,270,180,32),OrganizerAction(Organize::Save),b"SAVE POSITIONS",b""),
@@ -797,7 +804,7 @@ impl Manager{
    self.calculator=desktop_calculator::Calculator::new();
    self.converter=desktop_converter::Converter::new();
    if matches!(self.settings,Some(SettingsPage::CalculatorHistory(_))){self.settings=Some(SettingsPage::Calculator);self.launcher_focus=None;}
-   if self.organizer.page==Some(OrganizerPage::PlacementPreview){
+   if matches!(self.organizer.page,Some(OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap)){
     self.organizer.placement_preview=None;self.organizer.message=b"";
    }
   }
@@ -1127,6 +1134,8 @@ impl Manager{
    OrganizerPage::Placement=>&ORGANIZER_PLACE,
    #[cfg(not(feature="slint-about"))]
    OrganizerPage::PlacementPreview=>&ORGANIZER_PLACEMENT_PREVIEW,
+   #[cfg(not(feature="slint-about"))]
+   OrganizerPage::PlacementMap=>&ORGANIZER_PLACEMENT_MAP,
    OrganizerPage::Memory=>ORGANIZER_MEMORY,
    #[cfg(not(feature="slint-about"))]
    OrganizerPage::Review=>&ORGANIZER_REVIEW,
@@ -1517,6 +1526,12 @@ impl Manager{
    OpenOrganizer=>self.open_organizer(true),
    OrganizerAction(op)=>match op{
     Organize::Close=>self.set_launcher(false),
+    #[cfg(not(feature="slint-about"))]
+    Organize::Page(OrganizerPage::PlacementMap)=>{
+     if self.organizer.page==Some(OrganizerPage::PlacementPreview){
+      self.organizer.page=Some(OrganizerPage::PlacementMap);self.launcher_focus=Some(0);
+     }
+    },
     Organize::Page(page)=>{
      self.organizer.page=Some(page);self.launcher_focus=None;self.organizer.message=b"";
      #[cfg(not(feature="slint-about"))]
@@ -1527,6 +1542,11 @@ impl Manager{
       self.open_settings();
       self.launcher_focus=SETTINGS_HOME.iter().position(|&(_,a,_,_)|matches!(a,OpenOrganizer));
      }else{
+      #[cfg(not(feature="slint-about"))]
+      if self.organizer.page==Some(OrganizerPage::PlacementMap){
+       self.organizer.page=Some(OrganizerPage::PlacementPreview);
+       self.launcher_focus=Some(10);return;
+      }
       #[cfg(not(feature="slint-about"))]
       if self.organizer.page==Some(OrganizerPage::PlacementPreview){
        self.organizer.page=Some(OrganizerPage::Placement);self.organizer.message=b"";
@@ -2131,6 +2151,8 @@ impl Manager{
      OrganizerPage::Placement=>b"PLACE WINDOW",
      #[cfg(not(feature="slint-about"))]
      OrganizerPage::PlacementPreview=>b"PLACEMENT PREVIEW",
+     #[cfg(not(feature="slint-about"))]
+     OrganizerPage::PlacementMap=>b"PLACEMENT MAP",
      OrganizerPage::Memory=>b"LAYOUT MEMORY",
      #[cfg(not(feature="slint-about"))]
      OrganizerPage::Review=>b"LAYOUT REVIEW",
@@ -2219,7 +2241,7 @@ impl Manager{
     let status=if self.floating.is_some(){b"RESTORE FLOATING TO MOVE".as_slice()}
      else if self.organizer.message.is_empty(){b"POSITIONS ONLY".as_slice()}else{self.organizer.message};
     #[cfg(not(feature="slint-about"))]
-    let status=if page==OrganizerPage::PlacementPreview{b"POSITIONS ONLY".as_slice()}else{status};
+    let status=if matches!(page,OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap){b"POSITIONS ONLY".as_slice()}else{status};
     r.text(270,h-127,status,ink);
     #[cfg(not(feature="slint-about"))]
     if page==OrganizerPage::PlacementPreview{
@@ -2233,6 +2255,28 @@ impl Manager{
      if let Some((x,y))=proposal{let (label,n)=resolution_label(x,y);r.text(342,h-104,&label[..n],ink);}
      else{r.text(342,h-104,b"NONE",ink);}
      r.text(42,h-82,self.organizer.placement_status(&self.frame,self.floating.is_some()),ink);
+    }
+    #[cfg(not(feature="slint-about"))]
+    if page==OrganizerPage::PlacementMap{
+     r.text(42,h-269,b"LIVE WINDOWS",ink);
+     r.text(338,h-269,b"PROPOSED WINDOWS",ink);
+     let extent=(self.frame.width,self.frame.height);
+     let map=|r:&mut SceneRow<'_>,left:i32,windows:[WindowFrame;2]|{
+      display_tools::draw_window_map_at(r,left,h-244,284,ink,self.frame.front,windows,extent.0,extent.1);
+      if let Some((_,_,percent))=display_tools::overlap(self.frame.front,windows){
+       let mut label=*b"REAR COVERED        ";
+       let n=13+bare_decimal(percent as u16,&mut label[13..]);
+       label[n..n+4].copy_from_slice(b" PCT");r.text(left+4,h-171,&label[..n+4],ink);
+      }else{r.text(left+4,h-171,b"NEEDS TWO VISIBLE",ink);}
+     };
+     map(&mut r,32,self.frame.windows);
+     if let Some(positions)=self.organizer.proposed_placement(&self.frame).filter(|_|self.floating.is_none()){
+      let mut projected=self.frame;
+      WindowOrganizer::apply_positions(&mut projected,positions);
+      map(&mut r,328,projected.windows);
+     }else{r.text(338,h-218,b"NO VALID PROPOSAL",ink);}
+     r.text(42,h-104,self.organizer.placement_status(&self.frame,self.floating.is_some()),ink);
+     r.text(42,h-82,b"FRONT SOLID REAR DASH",ink);
     }
     let saved:&[u8]=if self.organizer.saved.is_some(){b"SAVED POSITIONS AVAILABLE"}else{b"NO SAVED POSITIONS"};
     if page==OrganizerPage::Memory{r.text(42,h-104,saved,ink);}
@@ -2476,7 +2520,7 @@ impl Manager{
     let foreground_button=active||matches!(action,Setting(ACCESS_TOOLS));
     r.fill(left,h-bottom,width,rows,if foreground_button{button}else if !enabled{shell}else if aid(aids::SEPARATE_ROWS)&&slot%2==1{unfocused}else{title});
     #[cfg(not(feature="slint-about"))]
-    if matches!(action,LauncherAction::UtilityHub|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear)){
+    if matches!(action,OrganizerAction(Organize::Page(OrganizerPage::PlacementMap))|LauncherAction::UtilityHub|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear)){
      // The compact title-band history action is a visible button, not a label.
      r.fill(left,h-bottom,width,1,line);
      r.fill(left,h-bottom+rows-1,width,1,line);
@@ -2578,7 +2622,7 @@ impl Manager{
          |SettingsPage::About|SettingsPage::AboutScope|SettingsPage::AboutSupport)){
     // About pages use this band for their keyboard-focusable Back row.
     #[cfg(not(feature="slint-about"))]
-    if self.organizer.page==Some(OrganizerPage::PlacementPreview){
+    if matches!(self.organizer.page,Some(OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap)){
      r.text(42,h-62,b"TAB ENTER  A CLOSE",ink);
     }else if self.organizer.page==Some(OrganizerPage::Review){
      // Two selective Apply controls occupy the former footer band.

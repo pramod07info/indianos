@@ -509,3 +509,91 @@ fn placement_preview_readouts_render_exactly_with_both_pixel_masks(){
   }
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn placement_map_is_read_only_and_returns_to_exact_candidate_even_if_stale(){
+ for (width,height) in [(640,480),(1280,800)]{
+  let mut m=Manager::new(&fixture(width,height).wire()).unwrap();
+  let original=state(&m);
+  click(&mut m,602,height-25);
+  click(&mut m,470,height-255);
+  click(&mut m,470,height-72);
+  click(&mut m,470,height-295); // Map with no candidate.
+  assert_eq!(m.organizer.page,Some(OrganizerPage::PlacementMap));
+  assert_eq!(m.organizer.proposed_placement(&m.frame),None);
+  click(&mut m,470,height-72);
+  assert_eq!(m.organizer.page,Some(OrganizerPage::PlacementPreview));
+  click(&mut m,470,height-181);
+  let expected=m.organizer.proposed_placement(&m.frame).unwrap();
+  click(&mut m,470,height-295);
+  assert_eq!(m.organizer.page,Some(OrganizerPage::PlacementMap));
+  assert_eq!(m.launcher_focus,Some(0));
+  assert_eq!(m.organizer.proposed_placement(&m.frame),Some(expected));
+  assert_eq!(state(&m).windows,original.windows);
+  assert_eq!(m.organizer.undo,None);assert_eq!(m.front(),original.front);
+  click(&mut m,340,height-210); // Diagram not a drag or Apply target.
+  assert_eq!(state(&m).windows,original.windows);
+  click(&mut m,470,height-72);
+  assert_eq!(m.launcher_focus,Some(10));
+  assert_eq!(m.organizer.proposed_placement(&m.frame),Some(expected));
+  m.control(b"K\n").unwrap(); // Focused Compare Map, not Apply.
+  m.control(b"Km").unwrap();m.control(b"Kr").unwrap();
+  assert_eq!(state(&m).windows,original.windows);
+  assert_eq!(m.organizer.proposed_placement(&m.frame),None);
+  click(&mut m,470,height-72);
+  assert!(!m.organizer.enabled(Organize::PreviewApply,&m.frame,false));
+  click(&mut m,470,height-72);assert_eq!(positions(&m),WindowOrganizer::positions(&original));
+  click(&mut m,470,height-181);click(&mut m,470,height-295);
+  m.quarantine_pointer();assert_eq!(m.organizer.proposed_placement(&m.frame),None);
+  m.control(b"K\n").unwrap();
+  // A release cannot replay a preview or move; explicitly select anew.
+  pointer(&mut m,470,height-72,false);
+  assert_eq!(positions(&m),WindowOrganizer::positions(&original));
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn placement_map_renders_actual_projected_geometry_and_hides_invalid_proposal(){
+ use super::{SceneRow,HIGH_CONTRAST};
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut m=Manager::new(&fixture(width,height).wire()).unwrap();
+  click(&mut m,602,height-25);click(&mut m,470,height-255);click(&mut m,470,height-72);
+  click(&mut m,470,height-181);click(&mut m,470,height-295);
+  pointer(&mut m,width-8,100,false);
+  let target=m.organizer.target;
+  let original=m.frame.windows[target];
+  let projected=m.organizer.proposed_placement(&m.frame).unwrap()[target];
+  let top=i32::from(height)-244;
+  for (contrast,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+   m.access=contrast;
+   let mut row=vec![0;usize::from(width)];
+   for (left,x,y) in [(32,original.x,original.y),(328,projected.0,projected.1)]{
+    let map_x=left+2+(u32::from(x)*280/u32::from(width))as i32;
+    let map_y=top+2+(u32::from(y)*62/u32::from(height))as i32;
+    let map_right=left+2+((u32::from(x+original.width)*280+u32::from(width)-1)/u32::from(width))as i32;
+    m.render_row(top as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+    assert_eq!(&row[left as usize..(left+284)as usize],&vec![ink;284]);
+    m.render_row(map_y as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+    assert!(row[map_x as usize..map_right as usize].iter().all(|&p|p==ink));
+   }
+   // Independent fixture math: live 105*144 covered over 340*242,
+   // compact projected 240*163 over 340*242, wide projection disjoint.
+   let predicted:&[u8]=if width==640{b"REAR COVERED 47 PCT"}else{b"REAR COVERED 0 PCT"};
+   for (x,y,label) in [(42,i32::from(height)-269,b"LIVE WINDOWS".as_slice()),(338,i32::from(height)-269,b"PROPOSED WINDOWS"),(36,i32::from(height)-171,b"REAR COVERED 18 PCT"),(332,i32::from(height)-171,predicted),(42,i32::from(height)-82,b"FRONT SOLID REAR DASH")]{
+    for py in y..y+14{
+     let mut expected=vec![0;usize::from(width)];SceneRow{y:py,pixels:&mut expected}.text(x,y,label,ink);
+     m.render_row(py as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     let end=x as usize+label.len()*12;
+     assert!(row[x as usize..end].iter().zip(&expected[x as usize..end]).all(|(&a,&b)|(a==ink)==(b==ink)));
+    }
+   }
+  }
+  m.control(b"Km").unwrap();m.control(b"Kr").unwrap();
+  let mut row=vec![0;usize::from(width)];
+  m.render_row(top as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+  assert!(row[32..316].iter().all(|&p|p==0xffffff));
+  assert!(row[328..612].iter().all(|&p|p!=0xffffff)); // Stale candidate has no map.
+ }
+}

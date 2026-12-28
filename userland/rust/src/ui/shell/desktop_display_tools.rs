@@ -123,8 +123,8 @@ impl State {
 // than claiming physical dimensions. Clip before scaling and preserve a
 // one-pixel outline for every nonempty visible window.
 #[cfg(not(feature="slint-about"))]
-fn map_rect(w:WindowFrame,screen_width:u16,screen_height:u16)->Option<(i32,i32,i32,i32)>{
-    if w.minimized||screen_width==0||screen_height==0{return None;}
+fn map_rect(w:WindowFrame,screen_width:u16,screen_height:u16,left:i32,diagram_width:i32)->Option<(i32,i32,i32,i32)>{
+    if w.minimized||screen_width==0||screen_height==0||diagram_width<5{return None;}
     let range=|start:u16,len:u16,limit:u16,pixels:u32|{
         let a=u32::from(start).min(u32::from(limit));
         let b=(u32::from(start)+u32::from(len)).min(u32::from(limit));
@@ -134,20 +134,24 @@ fn map_rect(w:WindowFrame,screen_width:u16,screen_height:u16)->Option<(i32,i32,i
         let end=(b*pixels+n-1)/n;
         Some((first as i32,end as i32))
     };
-    let (x1,x2)=range(w.x,w.width,screen_width,290)?;
+    let (x1,x2)=range(w.x,w.width,screen_width,(diagram_width-4) as u32)?;
     let (y1,y2)=range(w.y,w.height,screen_height,62)?;
-    Some((x1+44,y1,x2-x1,y2-y1))
+    Some((x1+left+2,y1,x2-x1,y2-y1))
 }
 
 #[cfg(not(feature="slint-about"))]
 fn draw_window_map(r:&mut SceneRow<'_>,h:i32,ink:u32,front:u8,windows:[WindowFrame;2],width:u16){
-    let top=h-175;
-    if r.y<top||r.y>=top+66{return;}
-    // Outer frame is the complete display. Map interior is 290 by 62.
-    r.fill(42,top,294,1,ink);r.fill(42,top+65,294,1,ink);
-    r.fill(42,top,1,66,ink);r.fill(335,top,1,66,ink);
+    draw_window_map_at(r,42,h-175,294,ink,front,windows,width,h as u16);
+}
+
+#[cfg(not(feature="slint-about"))]
+pub(super) fn draw_window_map_at(r:&mut SceneRow<'_>,left:i32,top:i32,diagram_width:i32,ink:u32,front:u8,windows:[WindowFrame;2],width:u16,height:u16){
+    if r.y<top||r.y>=top+66||diagram_width<5{return;}
+    // Shared normalized renderer: complete display border, clipped interior.
+    r.fill(left,top,diagram_width,1,ink);r.fill(left,top+65,diagram_width,1,ink);
+    r.fill(left,top,1,66,ink);r.fill(left+diagram_width-1,top,1,66,ink);
     for index in match front {1=>[1,0],2=>[0,1],_=>return}{
-        if let Some((x,y,w,hh))=map_rect(windows[index],width,h as u16){
+        if let Some((x,y,w,hh))=map_rect(windows[index],width,height,left,diagram_width){
             let y=top+2+y;
             if r.y<y||r.y>=y+hh{continue;}
             let active=index+1==usize::from(front);
@@ -164,7 +168,7 @@ fn draw_window_map(r:&mut SceneRow<'_>,h:i32,ink:u32,front:u8,windows:[WindowFra
     }
 }
 
-fn overlap(front:u8,windows:[WindowFrame;2])->Option<(u16,u16,u32)>{
+pub(super) fn overlap(front:u8,windows:[WindowFrame;2])->Option<(u16,u16,u32)>{
     let (active,rear)=match front {1=>(windows[0],windows[1]),2=>(windows[1],windows[0]),_=>return None};
     if active.minimized||rear.minimized||rear.width==0||rear.height==0{return None;}
     let span=|a:u16,n:u16,b:u16,m:u16| {
@@ -288,13 +292,13 @@ mod tests {
     fn live_map_clips_and_marks_front_solid_rear_dashed(){
         let a=WindowFrame{x:0,y:0,width:320,height:240,minimized:false};
         let b=WindowFrame{x:320,y:240,width:320,height:240,minimized:false};
-        assert_eq!(map_rect(a,640,480),Some((44,0,145,31)));
-        assert_eq!(map_rect(b,640,480),Some((189,31,145,31)));
-        assert_eq!(map_rect(WindowFrame{x:639,y:479,width:u16::MAX,height:u16::MAX,..a},640,480),Some((333,61,1,1)));
-        assert_eq!(map_rect(WindowFrame{x:640,..a},640,480),None);
-        assert_eq!(map_rect(WindowFrame{minimized:true,..a},640,480),None);
-        assert_eq!(map_rect(WindowFrame{width:0,..a},640,480),None);
-        assert_eq!(map_rect(a,0,480),None);
+        assert_eq!(map_rect(a,640,480,42,294),Some((44,0,145,31)));
+        assert_eq!(map_rect(b,640,480,42,294),Some((189,31,145,31)));
+        assert_eq!(map_rect(WindowFrame{x:639,y:479,width:u16::MAX,height:u16::MAX,..a},640,480,42,294),Some((333,61,1,1)));
+        assert_eq!(map_rect(WindowFrame{x:640,..a},640,480,42,294),None);
+        assert_eq!(map_rect(WindowFrame{minimized:true,..a},640,480,42,294),None);
+        assert_eq!(map_rect(WindowFrame{width:0,..a},640,480,42,294),None);
+        assert_eq!(map_rect(a,0,480,42,294),None);
         for (width,height) in [(640,480),(1280,800)]{
             let mut pixels=[0;1280];
             let top=height-175;
