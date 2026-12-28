@@ -1480,6 +1480,28 @@ class NormalDesktopControls(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 harness.verify_pointer_ack(good, since, 100, 90, 1)
 
+    def test_pointer_ack_validates_inflight_previous_frame_but_requires_a_new_frame(self):
+        # A real client refresh may start before host input and finish after
+        # it. Retain its original ordered evidence, then require a second
+        # exact presentation/metrics/publication for the pointer.
+        frame = b"\r\n".join((harness.FRAME_PRESENTED, self.frame_cost(), harness.FRAME_PUBLISHED)) + b"\r\n"
+        marker = b"IndianOS user: desktop physical pointer x=0x00000064 y=0x0000005a buttons=0x00000001\r\n"
+        for boundary in (1, len(harness.FRAME_PRESENTED) + 2, len(frame) - 1, len(frame)):
+            with self.subTest(boundary=boundary):
+                harness.verify_pointer_ack(frame + frame + marker, boundary, 100, 90, 1)
+                with self.assertRaises(AssertionError):
+                    harness.verify_pointer_ack(frame + marker, boundary, 100, 90, 1)
+        boundary = len(harness.FRAME_PRESENTED) + 2
+        for bad in (
+            frame.replace(self.frame_cost(), self.frame_cost(cycles=0)) + frame + marker,
+            frame.replace(harness.FRAME_PUBLISHED + b"\r\n", b"") + frame + marker,
+            frame + frame.replace(harness.FRAME_PRESENTED + b"\r\n", b"") + marker,
+            frame + frame.replace(harness.FRAME_PUBLISHED + b"\r\n", b"") + marker,
+            frame + frame + b"prefix " + marker,
+        ):
+            with self.subTest(trace=bad), self.assertRaises(AssertionError):
+                harness.verify_pointer_ack(bad, boundary, 100, 90, 1)
+
     def test_physical_pointer_helpers_await_move_press_and_release_without_fixed_delays(self):
         frame = b"\n".join((harness.FRAME_PRESENTED, self.frame_cost(), harness.FRAME_PUBLISHED)) + b"\n"
         class Session:

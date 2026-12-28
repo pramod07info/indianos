@@ -641,8 +641,20 @@ def verify_pointer_ack(output: bytes, since: int, x: int, y: int, buttons: int) 
     lines = output[since:].replace(b"\r", b"").split(b"\n")[:-1]
     if lines.count(expected) != 1 or any(expected in line and line != expected for line in lines):
         raise AssertionError("physical pointer lacks one fresh exact presented state")
-    before = b"\n".join(lines[:lines.index(expected)]) + b"\n"
-    verify_frame_publication(before)
+    # An asynchronous client repaint can already be in flight when HMP
+    # samples the serial byte boundary. Validate its entire ordered receipt
+    # as context, but never count that earlier presentation as input evidence.
+    # The pointer's own complete frame must BEGIN at or after this boundary.
+    receipt = output.index(expected, since)
+    if receipt and output[receipt - 1:receipt] != b"\n":
+        raise AssertionError("physical pointer acknowledgment is not an exact serial line")
+    before = output[:receipt]
+    prior = before.rfind(FRAME_PRESENTED, 0, since)
+    start = before.rfind(b"\n", 0, prior if prior >= 0 else since) + 1
+    verify_frame_publication(before, start)
+    fresh = before.find(FRAME_PRESENTED, since)
+    if fresh < 0 or (fresh and before[fresh - 1:fresh] != b"\n"):
+        raise AssertionError("physical pointer lacks a fresh frame presentation")
 
 
 def await_pointer(session: QemuSession, x: int, y: int, buttons: int, since: int) -> None:
