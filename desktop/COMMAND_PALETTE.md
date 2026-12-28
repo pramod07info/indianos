@@ -343,3 +343,17 @@ existing static route identities, not query text, files or settings. It
 survives closing and reopening the launcher in the same compositor
 session, but not a compositor replacement or reboot. The separate
 opt-in Slint pilot retains its existing behavior.
+
+### Search acceptance route
+
+The narrow command search/refinement journey parks its released physical
+pointer beside the panel at wide resolution, then returns it to the
+original center before the wide organizer, right-hand status tray and
+Notes journeys. Compact retains the original route. The synthetic host
+routing test drives both versions through the same frame-publication and
+pointer-acknowledgment helpers: all 151 action transitions, 79 oracle
+checks and screenshot identities are identical. At 1280×800 acknowledged
+motion packets drop from 310 to 180; at 640×480 they remain 142. These
+are host routing counts, not elapsed guest time. Every real physical
+mouse packet, button press/release, frame acknowledgment and screenshot
+assertion remains required.

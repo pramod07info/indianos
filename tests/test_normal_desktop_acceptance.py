@@ -1465,6 +1465,93 @@ class NormalDesktopControls(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 harness.utility_pointer_park(size)
 
+    def test_command_search_journey_parks_clear_without_changing_actions_or_assertions(self):
+        # Host routing only: the same physical sequence, frame-ack fences,
+        # exact oracle arguments and screenshot names run at both sizes.
+        frame = b"\n".join((harness.FRAME_PRESENTED, self.frame_cost(), harness.FRAME_PUBLISHED)) + b"\n"
+        class Session:
+            def __init__(self, size):
+                self.image = (*size, bytes(size[0]*size[1]*3))
+                self.position = [size[0]//2,size[1]//2]
+                self.buttons = 0
+                self.output = bytearray()
+                self.moves = 0
+                self.actions = []
+                self.shots = []
+            def hmp(self, command):
+                fields = command.split()
+                if fields[0] == "mouse_move":
+                    dx,dy = map(int,fields[1:])
+                    if abs(dx)>100 or abs(dy)>100:
+                        raise AssertionError("unsafe packet")
+                    self.position[0]+=dx;self.position[1]+=dy;self.moves+=1
+                elif fields[0] == "mouse_button":
+                    self.buttons=int(fields[1]);self.actions.append(("button",*self.position,self.buttons))
+                else:
+                    raise AssertionError("unexpected physical command")
+                x,y=self.position
+                self.output.extend(frame + (f"IndianOS user: desktop physical pointer x=0x{x:08x} "
+                                            f"y=0x{y:08x} buttons=0x{self.buttons:08x}\n").encode())
+            def until(self, marker, timeout, since=0):
+                if marker.encode() not in self.output[since:]:
+                    raise AssertionError("missing fresh acknowledgment")
+            def drain_serial(self, timeout):
+                pass
+            def shot(self,path):
+                if self.buttons:
+                    raise AssertionError("button down at screenshot")
+                self.shots.append(path.name)
+                return self.image
+
+        for size in ((640,480),(1280,800)):
+            center=(size[0]//2,size[1]//2)
+            park=harness.command_search_pointer_park(size)
+            def run(point, optimized):
+                session=Session(size)
+                checks=[]
+                def key(sess, key, marker=harness.ACK):
+                    session.actions.append(("key",key,marker))
+                    return len(sess.output)
+                def cursor(sess, key, marker):
+                    session.actions.append(("cursor",key,marker))
+                def digit(sess, value):
+                    session.actions.append(("digit",value))
+                def verify(image, field, expected, offset=(0,0), **kwargs):
+                    left,top,span=harness.text_field_bounds(image,field)
+                    left+=offset[0];top+=offset[1]
+                    if optimized and (size[0]>=1000 or session.position==[size[0]-8,size[1]//2]):
+                        x,y=session.position
+                        self.assertTrue(x+10<left or x-10>=left+span or y+10<top or y-10>=top+14,
+                                        (size, field, expected, (x,y), (left,top,span)))
+                    checks.append(("text",field,expected,offset,kwargs))
+                def caret(image, *, command, position):
+                    checks.append(("caret",command,position))
+                def focus(image,x,y):
+                    checks.append(("focus",x,y));return True
+                with patch.object(harness,"acknowledged_key",side_effect=key), \
+                     patch.object(harness,"query_cursor_key",side_effect=cursor), \
+                     patch.object(harness,"query_digit_key",side_effect=digit), \
+                     patch.object(harness,"verify_text_pixels",side_effect=verify), \
+                     patch.object(harness,"verify_query_caret",side_effect=caret), \
+                     patch.object(harness,"launcher_has_focus",side_effect=focus):
+                    harness.exercise_app_command_palette_search(session,Path("mock"),size,park=point)
+                self.assertEqual(tuple(session.position),center)
+                self.assertEqual(session.buttons,0)
+                return session,checks
+            old,old_checks=run(center,False)
+            new,new_checks=run(park,True)
+            self.assertEqual(new.actions,old.actions)
+            self.assertEqual(new.shots,old.shots)
+            self.assertEqual(new_checks,old_checks)
+            self.assertGreater(len(new_checks),50)
+            if size==(1280,800):
+                self.assertLess(new.moves,old.moves*0.75)
+            else:
+                self.assertEqual(new.moves,old.moves)
+            print(f"command search route {size[0]}x{size[1]}: {old.moves} -> {new.moves} "
+                  f"acknowledged motion packets, {len(new.actions)} unchanged actions, "
+                  f"{len(new_checks)} unchanged oracle checks")
+
     def test_native_utility_icon_oracle_rejects_wrong_silhouette_and_missing_padding(self):
         # Independent authored asset source, not the harness's expected masks.
         import importlib.util

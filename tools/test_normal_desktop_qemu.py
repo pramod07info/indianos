@@ -3409,7 +3409,14 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
         raise AssertionError("Read-only browsing leaked input or committed a mutation")
 
 
-def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+def command_search_pointer_park(size: tuple[int, int]) -> tuple[int, int]:
+    # At the compact viewport the original center route is shorter and
+    # already uses an explicit far park for the one obstructed query shot.
+    return utility_pointer_park(size) if size[0] >= 1000 else (size[0]//2,size[1]//2)
+
+
+def exercise_app_command_palette_search(session: QemuSession, folder: Path, size: tuple[int, int],
+                                        park: tuple[int, int] | None = None) -> None:
     width, height = size
     center = (width // 2, height // 2)
     query_ack = "desktop Apps search query acknowledged"
@@ -3428,61 +3435,66 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
         acknowledged_key(session, "a", "R031.1 application launcher OPEN")
         acknowledged_key(session, "s", "desktop Apps search opened")
 
+    # Only this narrow search/refinement journey uses a nearby park.
+    # The later wide organizer, right-hand tray and Notes journeys retain
+    # the original center point. Every packet still uses await_pointer.
+    park = command_search_pointer_park(size) if park is None else park
+    move_pointer(session, center, park)
     search()
     for char in "fi":
         acknowledged_key(session, char, query_ack)
-    click(center, (260, height - 240))
+    click(park, (260, height - 240))
     opened = shot("pointer-open")
     verify_text_pixels(opened, "settings-title", "COMMAND PALETTE", (0, -35))
     verify_text_pixels(opened, "search-files", "OPEN FILES", (0, -85))
     verify_text_pixels(opened, "palette-count", "26 RESULTS 1/7 ")
-    click(center, (250, height - 80))
+    click(park, (250, height - 80))
     second = shot("next-page")
     verify_text_pixels(second, "search-files", "ACCESSIBILITY", (0, -85))
     verify_text_pixels(second, "palette-count", "26 RESULTS 2/7 ")
-    click(center, (250, height - 80))
+    click(park, (250, height - 80))
     third = shot("third-page")
     verify_text_pixels(third, "search-files", "WINDOW ORGANIZER", (0, -85))
     verify_text_pixels(third, "palette-count", "26 RESULTS 3/7 ")
-    click(center, (250, height - 80))
+    click(park, (250, height - 80))
     fourth = shot("fourth-page")
     verify_text_pixels(fourth, "search-files", "REVIEW SAVED", (0, -85))
     verify_text_pixels(fourth, "palette-count", "26 RESULTS 4/7 ")
-    click(center, (250, height - 80))
+    click(park, (250, height - 80))
     fifth = shot("fifth-page")
     verify_text_pixels(fifth, "search-files", "DESKTOP TOUR", (0, -85))
     verify_text_pixels(fifth, "palette-count", "26 RESULTS 5/7 ")
-    click(center, (285, height - 57))  # Opt into review without changing page.
+    click(park, (285, height - 57))  # Opt into review without changing page.
     verify_text_pixels(shot("review-mode"), "settings-title", "REVIEW RESULTS", (0, -35))
-    click(center, (100, height - 210))
+    click(park, (100, height - 210))
     review = shot("review-tour-preview")
     verify_text_pixels(review, "settings-title", "COMMAND REVIEW", (0, -35))
     verify_text_pixels(review, "search-query", "DESKTOP TOUR", (0, -81))
     verify_text_pixels(review, "search-query", "NO ACTION TAKEN", (0, 44))
     acknowledged_key(session, "ret", selected)  # No focused action; stays in preview.
     verify_text_pixels(shot("review-inert"), "settings-title", "COMMAND REVIEW", (0, -35))
-    click(center, (100, height - 80))
+    click(park, (100, height - 80))
     verify_text_pixels(shot("review-canceled"), "palette-count", "26 RESULTS 5/7 ")
-    click(center, (285, height - 57))  # Return to ordinary direct selection.
-    click(center, (250, height - 80))
+    click(park, (285, height - 57))  # Return to ordinary direct selection.
+    click(park, (250, height - 80))
     last_page = shot("sixth-page")
     verify_text_pixels(last_page, "search-files", "OPEN NOTES", (0, -85))
     verify_text_pixels(last_page, "search-files", "CALCULATOR", (0, -53))
     verify_text_pixels(last_page, "search-files", "CONVERTER", (0, -21))
     verify_text_pixels(last_page, "search-files", "DATA SIZE", (0, 11))
     verify_text_pixels(last_page, "palette-count", "26 RESULTS 6/7 ")
-    click(center, (250, height - 80))
+    click(park, (250, height - 80))
     dock_page = shot("seventh-page")
     verify_text_pixels(dock_page, "search-files", "DOCK QUICK", (0, -85))
     verify_text_pixels(dock_page, "search-files", "DOCK PINS", (0, -53))
     verify_text_pixels(dock_page, "palette-count", "26 RESULTS 7/7 ")
-    click(center, (90, height - 273))
+    click(park, (90, height - 273))
     returned = shot("query-restored")
     verify_text_pixels(returned, "search-title", "APP SEARCH")
     verify_text_pixels(returned, "search-query", "FI")
     verify_text_pixels(returned, "search-files", "FILE MANAGER")
 
-    click(center, (260, height - 202))  # Clear the ordinary query (top right of Search).
+    click(park, (260, height - 202))  # Clear the ordinary query (top right of Search).
     previous = None
     for char in "commands":
         if char == previous:
@@ -3515,7 +3527,7 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     # Preserve the original direct unique-alias route as a separate journey.
     session.drain_serial(0.1)
     search()
-    click(center, (260, height - 240))
+    click(park, (260, height - 240))
     for char in "resolution":
         acknowledged_key(session, char, query_ack)
     acknowledged_key(session, "ret", selected)
@@ -3524,14 +3536,14 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
 
     session.drain_serial(0.1)  # Do not treat repeated physical A as a held key.
     search()
-    click(center, (260, height - 240))
+    click(park, (260, height - 240))
     for char in "help":
         acknowledged_key(session, char, query_ack)
     verify_text_pixels(shot("help-match"), "search-files", "SHORTCUTS", (0, -85))
     acknowledged_key(session, "ret", selected)
     verify_text_pixels(shot("help-topics"), "settings-title", "SHORTCUTS")
 
-    click(center, (115, height - 180))  # Open the actual Guided Help practice topic.
+    click(park, (115, height - 180))  # Open the actual Guided Help practice topic.
     practice = shot("help-practice")
     verify_text_pixels(practice, "settings-title", "INPUT PRACTICE")
     verify_text_pixels(practice, "help-feedback", "TRY KEYS AND TARGET BELOW")
@@ -3547,12 +3559,12 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
 
     session.drain_serial(0.1)
     search()
-    click(center, (260, height - 240))
-    click(center, (90, height - 423))
+    click(park, (260, height - 240))
+    click(park, (90, height - 423))
     apps = shot("scope-apps")
     verify_text_pixels(apps, "palette-refine-left", "SCOPE APPS")
     verify_text_pixels(apps, "search-files", "OPEN FILES", (0, -85))
-    click(center, (90, height - 423))
+    click(park, (90, height - 423))
     views = shot("scope-views")
     verify_text_pixels(views, "palette-refine-left", "SCOPE VIEWS")
     verify_text_pixels(views, "search-files", "OPEN SETTINGS", (0, -85))
@@ -3561,26 +3573,26 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     typo = shot("palette-caret-typo")
     verify_text_pixels(typo, "search-query", "HLEP", (0, -81))
     verify_query_caret(typo, command=True, position=4)
-    click(center, (66, height - 244))  # After HL, leaving EP as the suffix.
+    click(park, (66, height - 244))  # After HL, leaving EP as the suffix.
     acknowledged_key(session, "backspace", query_ack)
     query_cursor_key(session, "bracket_right", query_ack)
     acknowledged_key(session, "l", query_ack)
     # The compact center pointer can cover the rightmost query hint glyph.
     # Park outside the command panel for the full independent pixel oracle.
     parked_query = (width - 8, height // 2)
-    move_pointer(session, center, parked_query)
+    move_pointer(session, park, parked_query)
     corrected = shot("palette-caret-corrected")
-    move_pointer(session, parked_query, center)
+    move_pointer(session, parked_query, park)
     verify_text_pixels(corrected, "search-query", "HELP", (0, -81))
     verify_text_pixels(corrected, "search-files", "SHORTCUTS", (0, -85))
     verify_query_caret(corrected, command=True, position=3)
     verify_text_pixels(corrected, "palette-query-cursor-hint", "[] MOVE")
-    click(center, (250, height - 403))  # Disable aliases without erasing query.
+    click(park, (250, height - 403))  # Disable aliases without erasing query.
     no_alias = shot("aliases-off")
     verify_text_pixels(no_alias, "search-query", "HELP", (0, -81))
     verify_text_pixels(no_alias, "search-files", "NO COMMAND MATCH", (0, -80))
     verify_text_pixels(no_alias, "palette-refine-right", "UNDO FILTER", (0, 78))
-    click(center, (250, height - 343))  # Undo alias rule, preserving HELP and scope.
+    click(park, (250, height - 343))  # Undo alias rule, preserving HELP and scope.
     undone = shot("rules-undo")
     verify_text_pixels(undone, "search-files", "SHORTCUTS", (0, -85))
     verify_text_pixels(undone, "palette-refine-right", "REDO FILTER", (0, 78))
@@ -3589,25 +3601,25 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(redo, "search-files", "NO COMMAND MATCH", (0, -80))
     verify_text_pixels(redo, "palette-recovery-count", "RECOVER 01 RESULTS")
     verify_text_pixels(redo, "palette-recovery-label", "ENABLE ALIASES")
-    click(center, (100, height - 133))  # Relax only the required alias restriction.
+    click(park, (100, height - 133))  # Relax only the required alias restriction.
     recovered = shot("rules-minimal-relax")
     verify_text_pixels(recovered, "search-query", "HELP", (0, -81))
     verify_text_pixels(recovered, "search-files", "SHORTCUTS", (0, -85))
     verify_text_pixels(recovered, "palette-refine-left", "SCOPE VIEWS")
     verify_text_pixels(recovered, "palette-refine-right", "ALIASES ON", (0, 20))
     verify_text_pixels(recovered, "desktop-active-app", "FILES ACTIVE")
-    click(center, (250, height - 343))  # Undo this relaxation only.
+    click(park, (250, height - 343))  # Undo this relaxation only.
     undo_relax = shot("rules-minimal-relax-undo")
     verify_text_pixels(undo_relax, "search-files", "NO COMMAND MATCH", (0, -80))
     verify_text_pixels(undo_relax, "palette-recovery-label", "ENABLE ALIASES")
-    click(center, (250, height - 383))  # Reset refinements without erasing query.
+    click(park, (250, height - 383))  # Reset refinements without erasing query.
     verify_text_pixels(shot("refinements-reset"), "search-files", "SHORTCUTS", (0, -85))
-    click(center, (250, height - 273))  # Clear query, then undo.
-    click(center, (90, height - 343))
+    click(park, (250, height - 273))  # Clear query, then undo.
+    click(park, (90, height - 343))
     restored_query = shot("query-clear-undo")
     verify_text_pixels(restored_query, "search-query", "HELP", (0, -81))
     verify_query_caret(restored_query, command=True, position=3)
-    click(center, (90, height - 273))  # Park the command filter, then edit the independent app query.
+    click(park, (90, height - 273))  # Park the command filter, then edit the independent app query.
     verify_text_pixels(shot("palette-parked"), "search-title", "APP SEARCH")
     acknowledged_key(session, "f", query_ack)
     acknowledged_key(session, "i", query_ack)
@@ -3620,19 +3632,43 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(resumed, "search-query", "HELP", (0, -81))
     verify_text_pixels(resumed, "search-files", "SHORTCUTS", (0, -85))
     verify_query_caret(resumed, command=True, position=3)
-    click(center, (90, height - 273))
+    click(park, (90, height - 273))
     verify_text_pixels(shot("app-query-after-resume"), "search-query", "FI")
-    click(center, (60, height - 24))  # Close via the Apps dock without forwarding a key.
+    click(park, (60, height - 24))  # Close via the Apps dock without forwarding a key.
 
     session.drain_serial(0.1)
     search()
-    click(center, (260, height - 240))
+    click(park, (260, height - 240))
     for key in ("s", "y", "s", "t", "e", "m", "spc", "i", "n", "f", "o"):
         acknowledged_key(session, key, query_ack)
     verify_text_pixels(shot("about-alias"), "search-files", "ABOUT INDIANOS", (0, -85))
     acknowledged_key(session, "ret", selected)
     verify_text_pixels(shot("about-opened"), "settings-title", "ABOUT INDIANOS")
     acknowledged_key(session, "a", "desktop Settings closed")
+
+    move_pointer(session, park, center)
+
+
+def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+    width, height = size
+    center = (width // 2, height // 2)
+    query_ack = "desktop Apps search query acknowledged"
+    selected = "desktop Apps keyboard selection acknowledged"
+
+    def shot(label: str) -> tuple[int, int, bytes]:
+        return session.shot(folder / f"desktop-0-command-palette-{label}.ppm")
+
+    def click(source: tuple[int, int], target: tuple[int, int]) -> None:
+        move_pointer(session, source, target)
+        pointer_button(session, target, 1)
+        pointer_button(session, target, 0)
+        move_pointer(session, target, source)
+
+    def search() -> None:
+        acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+        acknowledged_key(session, "s", "desktop Apps search opened")
+
+    exercise_app_command_palette_search(session, folder, size)
 
     # New tools are typed native views, not executable command strings.
     for query, field, title, pointer_route in [
