@@ -154,7 +154,13 @@ Artifact SHA-256 values:
   PID4 pilot recorded 1,057,488,450 cold and 1,000,904,482 maximum warm
   Display frame cycles; the compact receipt recorded 1,402,554,244 cold
   and 1,334,402,447 maximum warm. These are QEMU frame-cycle observations,
-  not input-to-visible latency or physical hardware performance.
+  not input-to-visible latency or physical hardware performance. The later local PID2 harness adds six host
+  monotonic observation windows per independent boot, with exact capture
+  digests and fresh verified PID4 cycle/call/pixel records. These will
+  measure monitor-dispatch-to-observed-publication and validated capture
+  time; pointer parking and QEMU/harness overhead are included. No
+  exact-revision guest observation is yet available for this new harness.
+  D05 remains in progress.
   Deliberately keep full bounded redraw until rejected-update and resource
   evidence support a partial-damage decision; do not add unproven renderer
   complexity merely to satisfy a backlog row.

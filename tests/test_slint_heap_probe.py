@@ -2,11 +2,15 @@
 import sys
 from pathlib import Path
 import unittest
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 try:
     from test_slint_panel_qemu import (ACK, HEAP_RECOVERY, PROBE, verify_heap_recovery,
-                                       verify_rejected_surface, verify_terminal_isolation)
+                                       verify_rejected_surface, verify_terminal_isolation,
+                                       interaction_sample, interaction_observations, exercise_input,
+                                       ACTION, FRAME_PRESENTED)
 finally:
     sys.path.pop(0)
 
@@ -60,6 +64,109 @@ class RejectedSurfaceEvidence(unittest.TestCase):
         before = (214, 183, bytes(214 * 183 * 3))
         with self.assertRaises(AssertionError):
             verify_rejected_surface(before, (215, 183, bytes(215 * 183 * 3)))
+
+
+class InteractionPerformanceEvidence(unittest.TestCase):
+    metrics = [{"cycles": 150, "calls": 4, "pixels": 1280 * 800}]
+    digest = "a" * 64
+
+    def sample(self, name="keyboard-0", started=10, published=20, captured=30,
+               metrics=None, digest=None):
+        return interaction_sample(name, started, published, captured,
+                                  self.metrics if metrics is None else metrics,
+                                  self.digest if digest is None else digest, (1280, 800))
+
+    def test_distinguishes_publication_capture_and_pointer_parking(self):
+        keyboard = self.sample()
+        pointer = self.sample("pointer-0")
+        self.assertEqual(keyboard["dispatch_to_verified_publication_ns"], 10)
+        self.assertEqual(keyboard["dispatch_to_verified_capture_ns"], 20)
+        self.assertFalse(keyboard["parking_before_capture"])
+        self.assertTrue(pointer["parking_before_capture"])
+        self.assertEqual(pointer["pid4_frame_work"], self.metrics)
+
+    def test_rejects_impossible_time_geometry_or_unvalidated_digest(self):
+        for kwargs in ({"started": 20}, {"captured": 19}, {"metrics": []},
+                       {"metrics": [{"cycles": 50, "calls": 4, "pixels": 640 * 480}]},
+                       {"digest": "not-a-frame"}, {"name": "pointer-3"}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(AssertionError):
+                self.sample(**kwargs)
+
+    def test_complete_ordered_samples_linked_to_exact_frames(self):
+        samples = [self.sample(f"{kind}-{index}") for index in range(3)
+                   for kind in ("keyboard", "pointer")]
+        hashes = {f"slint-{sample['action']}.ppm": self.digest for sample in samples}
+        self.assertEqual(interaction_observations(samples, hashes)["clock"], "host-monotonic-ns")
+        for bad in (samples[:-1], samples[::-1], samples[:-1] + [samples[0]]):
+            with self.assertRaises(AssertionError):
+                interaction_observations(bad, hashes)
+        hashes["slint-keyboard-0.ppm"] = "b" * 64
+        with self.assertRaises(AssertionError):
+            interaction_observations(samples, hashes)
+
+
+    def test_harness_keeps_pixel_oracles_and_records_six_physical_action_samples(self):
+        # A synthetic session exercises the host harness wiring, not QEMU.
+        width, height = 640, 480
+
+        class Session:
+            output = bytearray()
+            active = False
+
+            def publication(self):
+                self.output.extend(FRAME_PRESENTED + b"\n"
+                    + b"IndianOS user: desktop PID4 frame metrics cycles=0x0000000000000096 "
+                      b"calls=0x0000000000000004 pixels=0x000000000004b000\n"
+                      b"IndianOS user: desktop PID4 full frame published\n")
+
+            def action(self, active):
+                self.active = active
+                self.output.extend((ACTION + ("active" if active else "idle") + "\n").encode())
+                self.publication()
+
+            def hmp(self, command):
+                if command == "sendkey ret 80":
+                    self.action(True)
+                elif command == "sendkey 2 80":
+                    self.output.extend(b"R031.1 user switched to Terminal app\n")
+                elif command == "sendkey 1 80":
+                    self.output.extend(b"R031.1 user switched to Files app\n")
+                    self.publication()
+                else:
+                    raise AssertionError(command)
+
+            def until(self, marker, deadline, since=0):
+                assert marker.encode() in self.output[since:]
+
+            def shot(self, path):
+                pixels = bytearray(width * height * 3)
+                for x, y, w, h, rgb in (
+                    (52, 20, 8, 24, b"\x00\xff\xff"),
+                    (18, 18, 28, 28, b"\xff\xff\x00" if self.active else b"\xff\x00\x00"),
+                    (66, 18, 28, 28, b"\x00\xff\x00"),
+                    (114, 18, 28, 28, b"\x00\x00\xff"),
+                ):
+                    for row in range(119 + y, 119 + y + h):
+                        start = (row * width + 54 + x) * 3
+                        pixels[start:start + w * 3] = rgb * w
+                path.write_bytes(f"P6\n{width} {height}\n255\n".encode() + pixels)
+                return width, height, bytes(pixels)
+
+        session = Session()
+
+        def button(target, position, buttons):
+            if not buttons and target.active:
+                target.action(False)
+
+        with TemporaryDirectory() as folder, \
+                patch("test_slint_panel_qemu.move_pointer"), \
+                patch("test_slint_panel_qemu.pointer_button", side_effect=button):
+            hashes, observations = exercise_input(session, Path(folder),
+                                                 (width, height, bytes(width * height * 3)))
+        self.assertEqual(len(hashes), 9)  # six actions plus all rejection/focus screenshots
+        self.assertEqual(len(observations["samples"]), 6)
+        self.assertTrue(all(sample["pid4_frame_work"][0]["pixels"] == width * height
+                            for sample in observations["samples"]))
 
 
 if __name__ == "__main__":

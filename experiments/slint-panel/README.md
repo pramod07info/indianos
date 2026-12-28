@@ -52,6 +52,22 @@ with Enter and a pointer click, and returns to Terminal. The exact command
 line pixels must match and no Terminal input acknowledgment may have arrived
 during those Slint actions. The draft is then canceled without submission.
 
+The same six existing keyboard/pointer actions now retain a performance
+observation in each independent boot's `receipt.json`. Every observation
+includes the exact validated frame SHA-256 and the native PID4 cycle,
+transport-call and pixel records observed in the fresh serial window.
+Host monotonic nanoseconds are recorded from monitor dispatch (Enter or
+pointer release) to verified guest action/publication receipts and to the
+verified framebuffer capture. The pointer capture includes pointer parking;
+the observations include monitor, polling, scheduler and capture overhead.
+They are **not** isolated guest input latency, pure Slint rendering time, or
+physical-hardware benchmarks. No timing cutoff replaces the original
+physical input, rejection or exact-pixel assertions, and each measurement
+requires a full-sized frame and a matching capture. Compare samples only
+from precisely identified runners/builds; do not treat elapsed time as a
+promotion criterion until a guest-side measurement protocol is qualified.
+
+
 The opt-in components are repo-authored shapes, without Slint text or image
 items. The previous software-resource mode nevertheless generated an unused
 host-selected bitmap font. The pinned shape-only build now uses EmbedFiles
