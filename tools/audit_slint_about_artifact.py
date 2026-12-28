@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Replay downloaded Settings-card QEMU receipts without starting a new guest."""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import re
+import zipfile
+
+from audit_slint_panel_artifact import HEX64, checked_frame, exact_hash_map, sha256
+from test_slint_about_qemu import (
+    OPENS, VIEWPORTS, verify_card, verify_display, verify_shortcuts_card,
+    verify_samples, verify_recovery_card_events, verify_transient_restart,
+    verify_boot_windows, verify_text_pixels, color_at,
+)
+
+RECOVERY = "pid4-recovery/"
+HEALTHY = {
+    "01-native-desktop.ppm", "02-slint-about.ppm", "03-slint-about-reopened.ppm",
+    "04-native-about-high-contrast.ppm", "05-native-desktop-restored.ppm",
+    "06-slint-shortcuts.ppm", "07-native-input-practice.ppm",
+    "08-slint-shortcuts-returned.ppm", "11-native-shortcuts-high-contrast.ppm",
+    "12-slint-display-cold.ppm", "13-display-back-to-settings.ppm",
+    "15-native-display-high-contrast.ppm", "slint-about.serial.log",
+} | {f"{prefix}{i}{suffix}.ppm" for i in range(2) for prefix, suffix in
+     (("09-switch-", "-about"), ("10-switch-", "-shortcuts"), ("14-display-reopened-", ""))}
+REQUIRED_RECOVERY = {RECOVERY + name for name in (
+    "native-files-before-replacement.ppm", "native-files-after-replacement.ppm",
+    "slint-about-before-replacement.ppm", "slint-about-after-replacement.ppm",
+    "transient-compositor.serial.log", "transient-compositor-debugger.log",
+    "transient-compositor-before-fault.ppm", "transient-compositor-restarted.ppm",
+    "transient-compositor-saved-readback.ppm",
+)}
+FRAME_SCOPE = "guest whole-frame counter; includes rendering and upload, not isolated Slint time or physical latency"
+RECOVERY_SCOPE = "opt-in PID4 replacement and About reopen; no active Slint gesture fault"
+
+
+def compare_measurements(receipt: dict, serial: bytes, geometry: tuple[int, int]) -> dict:
+    actual = verify_samples(serial, geometry)
+    for key, expected in {
+        "open_close_cycles": OPENS, "shortcuts_open_close_cycles": OPENS,
+        "card_round_trips": 2, "display_open_close_cycles": 3,
+        "retained_heap_bytes": actual["About"],
+        "shortcuts_retained_heap_bytes": actual["Shortcuts"],
+        "slint_peak_heap_bytes": actual["Peak"],
+        "cold_display_frame_cycles": actual["ColdFrame"],
+        "max_warm_display_frame_cycles": actual["WarmFrame"],
+        "settings_card_frame_work": actual["CardFrameWork"],
+        "settings_card_frame_scope": FRAME_SCOPE,
+        "pid4_recovery_scope": RECOVERY_SCOPE,
+    }.items():
+        if receipt.get(key) != expected:
+            raise AssertionError(f"receipt disagrees with replayed {key}")
+    return actual
+
+
+def fault_boundary(debugger: bytes) -> int:
+    matches = re.findall(rb"^G4 fault serial boundary: ([1-9][0-9]*)$", debugger, re.MULTILINE)
+    if len(matches) != 1:
+        raise AssertionError("missing unique recovery fault boundary")
+    return int(matches[0])
+
+
+def audit(path: Path, revision: str, digest: str, viewport: str) -> dict:
+    if not re.fullmatch(r"[0-9a-f]{40}", revision) or not HEX64.fullmatch(digest):
+        raise AssertionError("exact revision and artifact digest required")
+    geometry = VIEWPORTS[viewport]
+    if path.stat().st_size > 100_000_000 or sha256(path.read_bytes()) != digest:
+        raise AssertionError("archive digest or size mismatch")
+    with zipfile.ZipFile(path) as z:
+        files = z.infolist()
+        names = set(z.namelist())
+        if len(files) > 100 or len(names) != len(files) or sum(f.file_size for f in files) > 200_000_000:
+            raise AssertionError("unexpected or ambiguous artifact contents")
+        if z.testzip() is not None:
+            raise AssertionError("artifact ZIP integrity failure")
+        receipt = json.loads(z.read("receipt.json"))
+        if receipt.get("revision") != revision or receipt.get("viewport") != viewport:
+            raise AssertionError("receipt revision or viewport mismatch")
+        for key in ("iso_sha256", "disk_sha256"):
+            if not isinstance(receipt.get(key), str) or not HEX64.fullmatch(receipt[key]):
+                raise AssertionError(f"invalid {key}")
+        healthy = {name for name in names if "/" not in name and name.endswith((".ppm", ".log"))}
+        # Older receipts lacked the final unobstructed Files capture. Do not
+        # award that proof to those artifacts; require and verify it if present.
+        final_files = "06-native-files-restored.ppm"
+        if healthy not in (HEALTHY, HEALTHY | {final_files}):
+            raise AssertionError("unexpected healthy capture inventory")
+        recovery = {name for name in names if name.startswith(RECOVERY)
+                    and "/" not in name[len(RECOVERY):] and name.endswith((".ppm", ".log"))}
+        if not REQUIRED_RECOVERY <= recovery:
+            raise AssertionError("missing essential recovery capture")
+        hashes = {**exact_hash_map(receipt["evidence_sha256"], healthy),
+                  **exact_hash_map(receipt["pid4_recovery_evidence_sha256"], recovery)}
+
+        def evidence(name):
+            raw = z.read(name)
+            if sha256(raw) != hashes[name]:
+                raise AssertionError(f"evidence digest mismatch: {name}")
+            return raw
+
+        def frame(name):
+            return checked_frame(evidence(name), hashes[name], geometry)
+
+        for name in hashes:
+            if name.endswith(".ppm"):
+                frame(name)
+            else:
+                evidence(name)
+        verify_boot_windows(frame("01-native-desktop.ppm"))
+        for name in healthy:
+            if name in ("02-slint-about.ppm", "03-slint-about-reopened.ppm") or re.fullmatch(r"09-switch-[01]-about.ppm", name):
+                verify_card(frame(name))
+            elif name in ("06-slint-shortcuts.ppm", "08-slint-shortcuts-returned.ppm") or re.fullmatch(r"10-switch-[01]-shortcuts.ppm", name):
+                verify_shortcuts_card(frame(name))
+            elif name == "12-slint-display-cold.ppm" or re.fullmatch(r"14-display-reopened-[01].ppm", name):
+                verify_display(frame(name))
+        for name, title, dy in (
+            ("04-native-about-high-contrast.ppm", "ABOUT INDIANOS", -250),
+            ("11-native-shortcuts-high-contrast.ppm", "SHORTCUTS", -251),
+            ("15-native-display-high-contrast.ppm", "DISPLAY AND WINDOWS", -250),
+        ):
+            f = frame(name)
+            verify_text_pixels(f, "settings-about-contrast-title", title)
+            if color_at(f, 324, geometry[1] + dy) != bytes((10, 12, 18)):
+                raise AssertionError("native fallback body differs")
+        verify_text_pixels(frame("11-native-shortcuts-high-contrast.ppm"),
+                           "settings-shortcuts-contrast-hint", "A CLOSES THIS PANEL")
+        verify_text_pixels(frame("07-native-input-practice.ppm"), "settings-title", "INPUT PRACTICE")
+        verify_text_pixels(frame("13-display-back-to-settings.ppm"), "settings-title", "SETTINGS")
+        verify_text_pixels(frame("05-native-desktop-restored.ppm"), "desktop-active-app", "TERMINAL ACTIVE")
+        if final_files in healthy:
+            f = frame(final_files)
+            verify_text_pixels(f, "desktop-active-app", "FILES ACTIVE")
+            verify_text_pixels(f, "files-note", "HELLO INDIANOS", require_clear_files_canvas=True)
+        actual = compare_measurements(receipt, evidence("slint-about.serial.log"), geometry)
+        serial = evidence(RECOVERY + "transient-compositor.serial.log")
+        boundary = fault_boundary(evidence(RECOVERY + "transient-compositor-debugger.log"))
+        verify_transient_restart(serial, boundary)
+        verify_recovery_card_events(serial, boundary)
+        for phase in ("before", "after"):
+            verify_card(frame(RECOVERY + f"slint-about-{phase}-replacement.ppm"))
+            f = frame(RECOVERY + f"native-files-{phase}-replacement.ppm")
+            verify_text_pixels(f, "desktop-active-app", "FILES ACTIVE")
+            verify_text_pixels(f, "files-note", "HELLO INDIANOS")
+        return {"revision": revision, "viewport": viewport, "artifact_sha256": digest,
+                "healthy_evidence_files": len(healthy), "recovery_evidence_files": len(recovery),
+                "healthy_final_files_capture": final_files in healthy,
+                "fault_boundary": boundary, "transition_count": len(actual["CardFrameWork"]),
+                "retained_heap_bytes": actual["About"], "peak_heap_bytes": actual["Peak"],
+                "cold_display_frame_cycles": actual["ColdFrame"], "max_warm_display_frame_cycles": actual["WarmFrame"],
+                "frame_scope": FRAME_SCOPE, "recovery_scope": RECOVERY_SCOPE}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("artifact", type=Path)
+    parser.add_argument("--revision", required=True)
+    parser.add_argument("--sha256", required=True)
+    parser.add_argument("--viewport", choices=VIEWPORTS, required=True)
+    parser.add_argument("--require-final-files", action="store_true",
+                        help="reject legacy receipts missing the final unobstructed healthy Files capture")
+    args = parser.parse_args()
+    result = audit(args.artifact, args.revision, args.sha256, args.viewport)
+    if args.require_final_files and not result["healthy_final_files_capture"]:
+        raise AssertionError("missing final healthy Files proof")
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    main()
