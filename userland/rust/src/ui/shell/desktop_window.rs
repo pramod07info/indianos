@@ -672,6 +672,7 @@ const SEARCH_CAPACITY:usize=16;
 #[derive(Clone, Default)]
 struct AppSearch { bytes:[u8;SEARCH_CAPACITY], len:usize, commands:Option<ActionPalette>,
  #[cfg(not(feature="slint-about"))] cursor:usize,
+ #[cfg(not(feature="slint-about"))] cleared_query:Option<([u8;SEARCH_CAPACITY],usize,usize)>,
  #[cfg(not(feature="slint-about"))] commands_parked:bool,
  #[cfg(not(feature="slint-about"))] recent_open:bool,
  #[cfg(not(feature="slint-about"))] recent_clear:bool,
@@ -705,13 +706,31 @@ impl AppSearch{
   }
   #[cfg(not(feature="slint-about"))]
   if shell_action_index::query_edit(&mut self.bytes,&mut self.len,&mut self.cursor,key)==shell_action_index::QueryChange::Text{
-   self.app_mask=shell_action_index::app_search_mask(self.query());
-   self.view_match=shell_action_index::has_view_match(self.query());
+   self.cleared_query=None;
+   self.refresh_query_matches();
   }
  }
  fn clear_query(&mut self){
   self.bytes.fill(0);self.len=0;
-  #[cfg(not(feature="slint-about"))] {self.cursor=0;self.app_mask=0;self.view_match=false;}
+  #[cfg(not(feature="slint-about"))] {self.cursor=0;self.app_mask=0;self.view_match=false;self.cleared_query=None;}
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn refresh_query_matches(&mut self){
+  self.app_mask=shell_action_index::app_search_mask(self.query());
+  self.view_match=shell_action_index::has_view_match(self.query());
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn can_restore_query(&self)->bool{self.active_commands().is_none()&&self.len==0&&self.cleared_query.is_some()}
+ #[cfg(not(feature="slint-about"))]
+ fn clear_or_restore_query(&mut self){
+  if self.len>0{
+   let snapshot=(self.bytes,self.len,self.cursor);
+   self.clear_query();
+   self.cleared_query=Some(snapshot);
+  }else if let Some((bytes,len,cursor))=self.cleared_query.take(){
+   self.bytes=bytes;self.len=len;self.cursor=cursor;
+   self.refresh_query_matches();
+  }
  }
  #[cfg(not(feature="slint-about"))]
  fn place_query_cursor(&mut self,x:u16,y:u16,h:u16)->bool{
@@ -1444,7 +1463,7 @@ impl Manager{
       #[cfg(feature="slint-about")]
       {*search=AppSearch::default();}
       #[cfg(not(feature="slint-about"))]
-      {search.clear_query();}
+      {search.clear_or_restore_query();}
      }
     }
     self.launcher_focus=None;
@@ -2837,6 +2856,7 @@ impl Manager{
     };
     #[cfg(not(feature="slint-about"))]
     let label=match action{
+     SearchClear if self.app_search.as_ref().is_some_and(AppSearch::can_restore_query)=>b"UNDO CLEAR".as_slice(),
      LauncherAction::CommandReviewToggle if self.command_palette().is_some_and(ActionPalette::review_mode)=>b"DIRECT".as_slice(),
      LauncherAction::CommandReviewOpen if self.command_preview().is_some_and(|p|p.category==b"APP")=>b"OPEN APP".as_slice(),
      _=>label,

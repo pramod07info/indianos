@@ -333,6 +333,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = width - 418, 110, 300
     elif field in ("palette-refine-left", "palette-refine-right"):
         return (42 if field.endswith("left") else 205), height - 429, 144
+    elif field == "app-search-clear":
+        x, y, count = 205, height - 205, 132
     elif field == "app-search-count":
         x, y, count = 260, height - 168, 72
     elif field == "app-search-no-match-hint":
@@ -401,7 +403,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
-            "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
+            "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
             "organizer-title", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "organizer-review-live",
@@ -2614,6 +2616,19 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
     moved = session.shot(folder / "desktop-0-app-search-caret-left.ppm")
     verify_text_pixels(moved, "search-query", "BROWSE")
     verify_query_caret(moved, command=False, position=2)
+    clear_query("cursor-recovery")
+    cleared = session.shot(folder / "desktop-0-app-search-undo-clear.ppm")
+    verify_text_pixels(cleared, "app-search-clear", "UNDO CLEAR")
+    button = (260, height - 202)
+    move_pointer(session, center, button)
+    pointer_button(session, button, 1)
+    pointer_button(session, button, 0)
+    move_pointer(session, button, center)
+    restored = session.shot(folder / "desktop-0-app-search-restored-query.ppm")
+    verify_text_pixels(restored, "app-search-clear", "CLEAR")
+    verify_text_pixels(restored, "search-query", "BROWSE")
+    verify_text_pixels(restored, "app-search-count", "1 APP")
+    verify_query_caret(restored, command=False, position=2)
     query_cursor_key(session, "shift-bracket_right", query)
     end = session.shot(folder / "desktop-0-app-search-caret-end.ppm")
     verify_text_pixels(end, "search-files", "FILE MANAGER")
