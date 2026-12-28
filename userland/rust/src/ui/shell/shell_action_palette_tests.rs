@@ -633,6 +633,35 @@ fn notes_review_cancel_input_loss_and_recent_confirmation_preserve_existing_rout
 
 #[cfg(not(feature="slint-about"))]
 #[test]
+fn notes_command_review_wrap_is_not_the_apps_tools_focus_order(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());
+  wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());
+  wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  app_search(&mut m);click(&mut m,260,height-240);
+  click(&mut m,285,height-57);type_bytes(&mut m,b"journal");
+  m.control(b"K\n").unwrap();
+  click(&mut m,100,height-80);assert!(m.command_preview().is_none());
+  click(&mut m,100,height-210);assert_eq!(m.command_preview().unwrap().target,CommandTarget::Notes);
+  assert_eq!(m.launcher_focus,None);
+  m.control(&[b'K',0x10]).unwrap(); // one Up wraps to Open App
+  assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::CommandReviewOpen));
+  for (x,expected) in [(203,true),(40,false)]{
+   let mut top=std::vec![0u32;usize::from(width)];let mut band=top.clone();
+   m.render_row(height-92,&mut top,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+   m.render_row(height-89,&mut band,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+   assert_eq!(top[x]==0xf79f3c&&band[x]==0x10131c,expected);
+  }
+  m.control(b"K\n").unwrap();
+  assert_eq!(m.acknowledgement_mode(),desktop_launch::OPEN_NOTES);assert_eq!(m.front(),2);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
 fn notes_review_effect_and_busy_editor_hint_fit_compact_and_wide(){
  for (width,height) in [(640u16,480u16),(1280,800)]{
   let mut wire=manager().wire();

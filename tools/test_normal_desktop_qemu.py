@@ -3605,8 +3605,13 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     if b"desktop Notes opened from launcher" in session.output[before_notes:]:
         raise AssertionError("Preview or cancellation launched Notes")
     click(center, (100, height - 210))
-    acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")  # Tools
-    acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")  # Notes
+    # Reopening a command review has only Back and Open App, not the
+    # five-item Apps menu. One Up wraps from no focus to Open App.
+    acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")
+    focused = shot("notes-review-open-focused")
+    verify_text_pixels(focused, "settings-title", "COMMAND REVIEW", (0, -35))
+    if not launcher_has_focus(focused, 203, height - 92) or launcher_has_focus(focused, 40, height - 92):
+        raise AssertionError("Command Review did not focus Open App")
     launched = acknowledged_key(session, "ret", selected)
     session.until("desktop Notes opened from launcher", 20, since=launched)
     verify_text_pixels(shot("notes-keyboard-open"), "terminal", "HOME CANVAS NOTES", (0, -58))
