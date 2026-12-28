@@ -134,6 +134,7 @@ GLYPHS = {
     "8": (14,17,17,14,17,17,14), "9": (14,17,17,15,1,2,12),
     " ": (0,0,0,0,0,0,0), ":": (0,4,4,0,4,4,0), ".": (0,0,0,0,0,12,12),
     "?": (14,17,1,2,4,0,4),
+    "[": (14,8,8,8,8,8,14), "]": (14,2,2,2,2,2,14),
     ">": (16,8,4,2,4,8,16), "/": (1,1,2,4,8,16,16), "-": (0,0,0,31,0,0,0),
 }
 
@@ -316,6 +317,10 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 260, height - 168, 72
     elif field == "app-search-no-match-hint":
         x, y, count = 42, height - 109, 300
+    elif field == "app-query-cursor-hint":
+        x, y, count = 236, height - 168, 24
+    elif field == "palette-query-cursor-hint":
+        x, y, count = 248, height - 249, 84
     elif field in ("search-query", "search-files", "search-terminal"):
         search_y = {"search-query": 168, "search-files": 132, "search-terminal": 95}[field]
         x, y, count = 42, height - search_y, 192
@@ -374,7 +379,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
-            "app-search-count", "app-search-no-match-hint", "settings-title",
+            "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
             "organizer-title", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "organizer-review-live",
@@ -2420,6 +2425,29 @@ def exercise_minimal_pearl(session: QemuSession, folder: Path, size: tuple[int, 
 
 
 
+
+def verify_query_caret(frame: tuple[int, int, bytes], *, command: bool, position: int) -> None:
+    if not 0 <= position <= 16:
+        raise AssertionError("invalid bounded insertion position")
+    _, height, _ = frame
+    top = height - (233 if command else 152)
+    left = 41 + 12 * position
+    ink = bytes((38, 53, 80))
+    for y in range(top, top + 3):
+        for x in range(40, 236):
+            if (color_at(frame, x, y) == ink) != (left <= x < left + 3):
+                raise AssertionError("search insertion marker is misplaced or leaves stray ink")
+
+
+def query_cursor_key(session: QemuSession, key: str, marker: str) -> None:
+    if key not in ("bracket_left", "bracket_right", "shift-bracket_left", "shift-bracket_right"):
+        raise AssertionError("unapproved physical search cursor key")
+    boundary = len(session.output)
+    session.hmp(f"sendkey {key} 80")
+    session.until(marker, 20, since=boundary)
+    verify_frame_publication(bytes(session.output), boundary)
+
+
 def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
     center = (width // 2, height // 2)
@@ -2457,6 +2485,33 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
         verify_text_pixels(session.shot(folder / f"desktop-0-app-search-{previous}-cleared.ppm"),
                            "app-search-count", "3 APPS")
 
+    # Correct a missed character in the middle; do not erase the suffix.
+    for char in "brwse":
+        acknowledged_key(session, char, query)
+    typo = session.shot(folder / "desktop-0-app-search-typo.ppm")
+    verify_text_pixels(typo, "search-query", "BRWSE")
+    verify_query_caret(typo, command=False, position=5)
+    point = (66, height - 164)  # Insertion after BR.
+    move_pointer(session, center, point)
+    pointer_button(session, point, 1)
+    pointer_button(session, point, 0)
+    move_pointer(session, point, center)
+    acknowledged_key(session, "o", query)
+    corrected = session.shot(folder / "desktop-0-app-search-caret-corrected.ppm")
+    verify_text_pixels(corrected, "search-query", "BROWSE")
+    verify_text_pixels(corrected, "search-files", "FILE MANAGER")
+    verify_text_pixels(corrected, "app-search-count", "1 APP")
+    verify_query_caret(corrected, command=False, position=3)
+    verify_text_pixels(corrected, "app-query-cursor-hint", "[]")
+    query_cursor_key(session, "bracket_left", query)
+    moved = session.shot(folder / "desktop-0-app-search-caret-left.ppm")
+    verify_text_pixels(moved, "search-query", "BROWSE")
+    verify_query_caret(moved, command=False, position=2)
+    query_cursor_key(session, "shift-bracket_right", query)
+    end = session.shot(folder / "desktop-0-app-search-caret-end.ppm")
+    verify_text_pixels(end, "search-files", "FILE MANAGER")
+    verify_query_caret(end, command=False, position=6)
+    clear_query("corrected")
     for char in "browse":
         acknowledged_key(session, char, query)
     alias = session.shot(folder / "desktop-0-app-search-browse-alias.ppm")
@@ -3328,8 +3383,25 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     views = shot("scope-views")
     verify_text_pixels(views, "palette-refine-left", "SCOPE VIEWS")
     verify_text_pixels(views, "search-files", "OPEN SETTINGS", (0, -85))
-    for char in "help":
+    for char in "hlep":
         acknowledged_key(session, char, query_ack)
+    typo = shot("palette-caret-typo")
+    verify_text_pixels(typo, "search-query", "HLEP", (0, -81))
+    verify_query_caret(typo, command=True, position=4)
+    click(center, (66, height - 244))  # After HL, leaving EP as the suffix.
+    acknowledged_key(session, "backspace", query_ack)
+    query_cursor_key(session, "bracket_right", query_ack)
+    acknowledged_key(session, "l", query_ack)
+    # The compact center pointer can cover the rightmost query hint glyph.
+    # Park outside the command panel for the full independent pixel oracle.
+    parked_query = (width - 8, height // 2)
+    move_pointer(session, center, parked_query)
+    corrected = shot("palette-caret-corrected")
+    move_pointer(session, parked_query, center)
+    verify_text_pixels(corrected, "search-query", "HELP", (0, -81))
+    verify_text_pixels(corrected, "search-files", "SHORTCUTS", (0, -85))
+    verify_query_caret(corrected, command=True, position=3)
+    verify_text_pixels(corrected, "palette-query-cursor-hint", "[] MOVE")
     click(center, (250, height - 403))  # Disable aliases without erasing query.
     no_alias = shot("aliases-off")
     verify_text_pixels(no_alias, "search-query", "HELP", (0, -81))
@@ -3359,7 +3431,9 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(shot("refinements-reset"), "search-files", "SHORTCUTS", (0, -85))
     click(center, (250, height - 273))  # Clear query, then undo.
     click(center, (90, height - 343))
-    verify_text_pixels(shot("query-clear-undo"), "search-query", "HELP", (0, -81))
+    restored_query = shot("query-clear-undo")
+    verify_text_pixels(restored_query, "search-query", "HELP", (0, -81))
+    verify_query_caret(restored_query, command=True, position=3)
     click(center, (90, height - 273))  # Park the command filter, then edit the independent app query.
     verify_text_pixels(shot("palette-parked"), "search-title", "APP SEARCH")
     acknowledged_key(session, "f", query_ack)
@@ -3368,6 +3442,7 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     resumed = shot("palette-resumed")
     verify_text_pixels(resumed, "search-query", "HELP", (0, -81))
     verify_text_pixels(resumed, "search-files", "SHORTCUTS", (0, -85))
+    verify_query_caret(resumed, command=True, position=3)
     click(center, (90, height - 273))
     verify_text_pixels(shot("app-query-after-resume"), "search-query", "FI")
     click(center, (60, height - 24))  # Close via the Apps dock without forwarding a key.

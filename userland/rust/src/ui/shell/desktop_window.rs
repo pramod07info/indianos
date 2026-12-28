@@ -643,6 +643,7 @@ const COMMAND_RECENT_CLEAR_VIEW:&[LauncherChoice]=&[
 const SEARCH_CAPACITY:usize=16;
 #[derive(Clone, Default)]
 struct AppSearch { bytes:[u8;SEARCH_CAPACITY], len:usize, commands:Option<ActionPalette>,
+ #[cfg(not(feature="slint-about"))] cursor:usize,
  #[cfg(not(feature="slint-about"))] commands_parked:bool,
  #[cfg(not(feature="slint-about"))] recent_open:bool,
  #[cfg(not(feature="slint-about"))] recent_clear:bool,
@@ -664,6 +665,7 @@ impl AppSearch{
   #[cfg(not(feature="slint-about"))]
   if self.recent_open{return;}
   if let Some(palette)=self.active_commands_mut(){palette.key(key);return;}
+  #[cfg(feature="slint-about")]
   match key{
    8|127 if self.len>0=>{self.len-=1;self.bytes[self.len]=0;},
    k if self.len<SEARCH_CAPACITY && (k.is_ascii_alphanumeric()||k==b' ')=>{
@@ -672,7 +674,27 @@ impl AppSearch{
    _=>{},
   }
   #[cfg(not(feature="slint-about"))]
-  {self.app_mask=shell_action_index::app_search_mask(self.query());}
+  if shell_action_index::query_edit(&mut self.bytes,&mut self.len,&mut self.cursor,key)==shell_action_index::QueryChange::Text{
+   self.app_mask=shell_action_index::app_search_mask(self.query());
+  }
+ }
+ fn clear_query(&mut self){
+  self.bytes.fill(0);self.len=0;
+  #[cfg(not(feature="slint-about"))] {self.cursor=0;self.app_mask=0;}
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn place_query_cursor(&mut self,x:u16,y:u16,h:u16)->bool{
+  if self.recent_open{return false;}
+  let command=self.active_commands().is_some();
+  if self.active_commands().is_some_and(|p|p.preview().is_some()){return false;}
+  // The text lane deliberately excludes the count/limit labels and all
+  // action rows. Clicks snap to the nearest fixed 12-pixel insertion stop.
+  let rect=if command{(32,255,206,27)}else{(32,177,206,32)};
+  if !launcher_hit(rect,x,y,h){return false;}
+  let stop=usize::from(x.saturating_sub(42)).saturating_add(6)/12;
+  if let Some(p)=self.active_commands_mut(){p.place_cursor(stop);}
+  else{self.cursor=stop.min(self.len);}
+  true
  }
  fn query(&self)->&[u8]{&self.bytes[..self.len]}
  #[cfg(not(feature="slint-about"))]
@@ -1062,7 +1084,7 @@ impl Manager{
  }
  fn open_command_palette(&mut self,typed_shortcut:bool){
   if let Some(search)=&mut self.app_search{
-   if typed_shortcut{search.bytes.fill(0);search.len=0;}
+   if typed_shortcut{search.clear_query();}
    #[cfg(feature="slint-about")]
    {search.commands=Some(ActionPalette::new());}
    #[cfg(not(feature="slint-about"))]
@@ -1344,7 +1366,7 @@ impl Manager{
       #[cfg(feature="slint-about")]
       {*search=AppSearch::default();}
       #[cfg(not(feature="slint-about"))]
-      {search.bytes.fill(0);search.len=0;}
+      {search.clear_query();}
      }
     }
     self.launcher_focus=None;
@@ -1798,9 +1820,18 @@ impl Manager{
     // Recovery replays or input for a closed chooser are no-ops.
    },
    [b'Q',key]=>{
-    if let Some(search)=&mut next.app_search{
-     search.key(*key);
-     next.launcher_focus=None;
+    let caret_key=matches!(key,b'['|b']'|b'{'|b'}');
+    // Newly admitted caret keys must not even disturb the focus of a
+    // Review/Recent modal or the original append-only Slint pilot.
+    #[cfg(not(feature="slint-about"))]
+    let allowed=!caret_key||(!next.recent_open()&&next.command_preview().is_none());
+    #[cfg(feature="slint-about")]
+    let allowed=!caret_key;
+    if allowed {
+     if let Some(search)=&mut next.app_search{
+      search.key(*key);
+      next.launcher_focus=None;
+     }
     }
     // A replacement compositor intentionally drops the ephemeral search.
     // A replay of its last query is a harmless no-op, not an app key.
@@ -1924,6 +1955,11 @@ impl Manager{
       None if next.frame.launcher && (launcher_hit(next.launcher_panel(),x,y,next.frame.height)||
           (next.command_refinements_visible()&&launcher_hit(COMMAND_REFINE_PANEL,x,y,next.frame.height)))=>{
        next.launcher_focus=None;
+       #[cfg(not(feature="slint-about"))]
+       let query_hit=next.app_search.as_mut().is_some_and(|s|s.place_query_cursor(x,y,next.frame.height));
+       #[cfg(feature="slint-about")]
+       let query_hit=false;
+       if !query_hit {
        if let Some(slot)=next.launcher_choices().iter()
          .position(|&(rect,action,_,_)|{
           #[cfg(not(feature="slint-about"))]
@@ -1932,6 +1968,7 @@ impl Manager{
          }){
         if next.help_activation_target(slot){next.note_help_input(help::CLICK);}
         next.activate_launcher_choice(slot);
+       }
        }
        // Empty launcher space never passes a press to an underlying window.
       },
@@ -2416,6 +2453,8 @@ impl Manager{
        }else if palette.refined(){r.text(42,h-193,b"EDIT QUERY OR FILTERS",ink);}
       }
       if palette.full(){r.text(240,h-249,b"MAX 16",ink);}
+      else if !query.is_empty(){r.text(248,h-249,b"[] MOVE",ink);}
+      if !query.is_empty(){r.fill(41+12*palette.cursor() as i32,h-233,3,3,ink);}
      }
      #[cfg(feature="slint-about")]
      {
@@ -2438,7 +2477,13 @@ impl Manager{
      r.fill(32,h-177,316,32,title);
      r.text(42,h-168,if search.len==0{b"TYPE TO FILTER"}else{search.query()},ink);
      #[cfg(not(feature="slint-about"))]
-     if search.query()!=b"COMMANDS"{r.text(260,h-168,&search.count_label(),ink);}
+     {
+      if !search.query().is_empty(){
+       r.text(236,h-168,b"[]",ink);
+       r.fill(41+12*search.cursor as i32,h-152,3,3,ink);
+      }
+      if search.query()!=b"COMMANDS"{r.text(260,h-168,&search.count_label(),ink);}
+     }
      if search.query()==b"COMMANDS"{r.text(42,h-132,b"ENTER TO OPEN",ink);}
      else if !search.shows(1)&&!search.shows(2)&&!search.shows_notes(){
       r.text(42,h-132,b"NO MATCH",ink);

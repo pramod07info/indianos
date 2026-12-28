@@ -894,3 +894,65 @@ fn tools_menu_and_descriptions_fit_both_sizes_contrast_and_large_labels(){
   }
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn query_caret_is_scoped_and_independent_when_switching_search_views(){
+ let mut m=manager();let windows=m.frame.windows;
+ app_search(&mut m);type_bytes(&mut m,b"brwse");
+ assert_eq!(m.app_search.as_ref().unwrap().app_count(),0);
+ click(&mut m,66,437); // Insert after BR in ordinary Search.
+ assert_eq!(m.app_search.as_ref().unwrap().cursor,2);
+ type_bytes(&mut m,b"o");
+ let s=m.app_search.as_ref().unwrap();assert_eq!(s.query(),b"BROWSE");assert_eq!(s.cursor,3);assert!(s.shows(1));
+ click(&mut m,260,360);type_bytes(&mut m,b"hlep");
+ click(&mut m,66,357); // Dedicated command query, not an app result.
+ assert_eq!(m.command_palette().unwrap().cursor(),2);
+ m.control(&[b'Q',8]).unwrap();type_bytes(&mut m,b"]l");
+ let p=m.command_palette().unwrap();assert_eq!(p.query(),b"HELP");assert_eq!(p.cursor(),3);
+ assert_eq!(p.single().unwrap().target,CommandTarget::Shortcuts);
+ click(&mut m,230,327);click(&mut m,90,257); // Clear and undo, including cursor.
+ assert_eq!(m.command_palette().unwrap().query(),b"HELP");assert_eq!(m.command_palette().unwrap().cursor(),3);
+ click(&mut m,100,327);
+ let s=m.app_search.as_ref().unwrap();assert_eq!(s.query(),b"BROWSE");assert_eq!(s.cursor,3);
+ type_bytes(&mut m,b"{}");assert_eq!(m.app_search.as_ref().unwrap().cursor,6);
+ click(&mut m,260,360);assert_eq!(m.command_palette().unwrap().cursor(),3);
+ assert_eq!(m.command_palette().unwrap().query(),b"HELP");
+ // Preview owns its choice focus; newly admitted cursor keys are inert.
+ click(&mut m,285,543);m.control(b"K\n").unwrap();
+ assert!(m.command_preview().is_some());
+ m.control(b"K\t").unwrap();let focus=m.launcher_focus;
+ for key in [b'[',b']',b'{',b'}']{m.control(&[b'Q',key]).unwrap();}
+ assert_eq!(m.launcher_focus,focus);assert_eq!(m.command_palette().unwrap().cursor(),3);
+ assert_eq!(m.command_palette().unwrap().query(),b"HELP");
+ assert_eq!(m.front(),1);assert!(m.frame.windows==windows);assert!(!m.open_notes);
+ m.control(b"Q\0").unwrap();
+ assert!(m.command_palette().is_none());assert_eq!(m.app_search.as_ref().unwrap().cursor,0);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn insertion_marker_is_exact_below_text_at_compact_and_wide_sizes(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut b=manager().wire();b[8..10].copy_from_slice(&width.to_le_bytes());b[10..12].copy_from_slice(&height.to_le_bytes());
+  b[32..34].copy_from_slice(&290u16.to_le_bytes());b[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&b).unwrap();
+  for (access,masks,ink) in [(0,[0xff0000,0xff00,0xff],0x263550),(HIGH_CONTRAST,[0xff,0xff00,0xff0000],0xffffff)]{
+   m.access=access;app_search(&mut m);type_bytes(&mut m,b"brwse");
+   click(&mut m,66,height-163);type_bytes(&mut m,b"o");
+   m.control(&[b'M',10,0,100,0,0]).unwrap(); // Park cursor outside glyph/caret lane.
+   let check=|m:&Manager,bottom:u16,position:usize|{
+    let x=41+12*position;
+    for y in height-bottom..height-bottom+3{
+     let mut pixels=vec![0;usize::from(width)];m.render_row(y,&mut pixels,masks,|_,_,_|Some(())).unwrap();
+     for px in 40..236{assert_eq!(pixels[px]==ink,(x..x+3).contains(&px),"caret {width}x{height} {px} {y}");}
+    }
+   };
+   check(&m,152,3);
+   type_bytes(&mut m,b"}");check(&m,152,6);
+   click(&mut m,260,height-240);type_bytes(&mut m,b"help{{]]");
+   m.control(&[b'M',10,0,100,0,0]).unwrap();check(&m,233,2);
+   m.control(b"Ka").unwrap();
+  }
+ }
+}

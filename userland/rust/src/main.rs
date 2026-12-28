@@ -2408,7 +2408,7 @@ fn r031_shell()->!{
         if launcher_mode==2{
             // A modal search owns its physical input. In particular Q, R, S
             // and printable text never reach power shortcuts or Terminal.
-            if byte[0].is_ascii_alphanumeric()||matches!(byte[0],b' '|8|127){
+            if byte[0].is_ascii_alphanumeric()||matches!(byte[0],b' '|b'['|b']'|b'{'|b'}'|8|127){
                 (front,launcher_mode)=desktop_control(&[b'Q',byte[0]]);
                 launcher=launcher_mode!=0;
                 write(b"desktop Apps search query acknowledged");

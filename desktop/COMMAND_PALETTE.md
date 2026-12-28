@@ -6,7 +6,17 @@ Results are actions that already exist in the running desktop, not suggestions f
 
 Search is case-insensitive. Use more than one word to narrow the results, for example `view contrast`, `resolution`, or `open term`. Individual words can match titles, category labels, or aliases. Exact labels lead, followed by label prefixes, internal label matches, and aliases. Ties keep the stable menu order. Search does not write to disk or leave the authenticated desktop input route.
 
-- Use Backspace to edit the query or **Clear** to reset the command results without leaving the palette.
+- In the native Apps Search and Commands query, click between letters to move
+  the insertion marker. The physical [ and ] keys move it one position;
+  Shift+[ and Shift+] move it to the start or end. Type to insert before a
+  suffix, and Backspace deletes immediately before the marker. Clear resets
+  the command results without leaving the palette. The **Delete Word** action
+  removes the preceding word at the marker, preserving the suffix.
+  Command Clear/Undo Clear restores the previous text and insertion position;
+  App Search and the parked command query keep separate positions. Cursor
+  motion does not change matching rules, ordering, or the result page.
+  Review, Recent and other modal views never edit the underlying query.
+  The opt-in Slint About pilot retains the original append-only search.
 - The palette displays up to four commands per page and shows how many were found. Use **Previous** and **Next** to change pages. Editing a query goes back to page one.
 - Click a result, or press Tab or an arrow to give it focus and then Enter. Enter without a highlighted result runs only a unique match. The focused app remains underneath a Settings view; choosing Files or Terminal switches focus and closes the palette; Open Notes uses the existing protected launcher route.
 

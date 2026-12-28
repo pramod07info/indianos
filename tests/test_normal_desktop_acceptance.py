@@ -62,6 +62,25 @@ def literal_pixel_expectation_errors(source):
 
 
 class NormalDesktopControls(unittest.TestCase):
+    def test_query_caret_oracle_rejects_missing_or_extra_ink(self):
+        width, height = 640, 480
+        for command, position in [(False, 0), (True, 16), (True, 3)]:
+            image = bytearray(width * height * 3)
+            top = height - (233 if command else 152)
+            left = 41 + 12 * position
+            for y in range(top, top + 3):
+                for x in range(left, left + 3):
+                    at = (y*width+x)*3
+                    image[at:at+3] = bytes((38, 53, 80))
+            harness.verify_query_caret((width,height,bytes(image)), command=command, position=position)
+            missing=bytearray(image);at=(top*width+left)*3;missing[at:at+3]=b"\0"*3
+            with self.assertRaises(AssertionError):
+                harness.verify_query_caret((width,height,bytes(missing)), command=command, position=position)
+            stray=bytearray(image);x=40 if left!=40 else 235;at=(top*width+x)*3
+            stray[at:at+3]=bytes((38,53,80))
+            with self.assertRaises(AssertionError):
+                harness.verify_query_caret((width,height,bytes(stray)), command=command, position=position)
+
     def test_static_desktop_pixel_expectations_fit_oracle(self):
         for script in ("test_normal_desktop_qemu.py", "test_window_switcher_qemu.py"):
             with self.subTest(script=script):
