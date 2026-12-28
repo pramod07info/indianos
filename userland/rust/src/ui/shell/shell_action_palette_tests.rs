@@ -1166,3 +1166,57 @@ fn command_header_is_keyboard_accessible_and_keeps_both_search_sessions(){
   }
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn native_dock_tools_and_pin_destinations_share_hub_without_client_mutation(){
+ use dock_quick::{Action,Pin};
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();m.control(b"K2").unwrap();let windows=m.frame.windows;
+  let panel=dock_quick::panel(width,height);
+  let hit_rect=|m:&mut Manager,q:dock_quick::Rect|click(m,(q.x+q.w/2)as u16,(q.y+q.h/2)as u16);
+  click(&mut m,550,height-24);
+  hit_rect(&mut m,dock_quick::cell(panel,7)); // Apps fourth row.
+  assert!(m.settings==Some(SettingsPage::Utilities));assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),2);
+  m.control(b"Ka").unwrap();
+  for (steps,pin,action,page) in [
+   (6,Pin::Tools,Action::Tools,SettingsPage::Utilities),
+   (7,Pin::Calculator,Action::Calculator,SettingsPage::Calculator),
+   (8,Pin::Converter,Action::Converter,SettingsPage::Converter),
+   (9,Pin::Capacity,Action::Capacity,SettingsPage::Capacity),
+  ]{
+   click(&mut m,550,height-24);hit_rect(&mut m,dock_quick::pin_entry(panel));
+   hit_rect(&mut m,dock_quick::pin_cell(panel,2,false));
+   for _ in 0..steps{hit_rect(&mut m,dock_quick::pin_cell(panel,1,true));}
+   assert_eq!(m.dock_pins.draft(),pin);assert_eq!(m.dock_pins.values,[Pin::Files,Pin::Terminal]);
+   assert!(m.settings.is_none());assert_eq!(m.frame.windows,windows);
+   // Cancel first, then actually apply using keyboard.
+   hit_rect(&mut m,dock_quick::pin_cell(panel,4,true));
+   assert_eq!(m.dock_pins.values,[Pin::Files,Pin::Terminal]);
+   hit_rect(&mut m,dock_quick::pin_cell(panel,2,false));
+   for _ in 0..steps{hit_rect(&mut m,dock_quick::pin_cell(panel,1,true));}
+   hit_rect(&mut m,dock_quick::pin_cell(panel,3,true));
+   assert_eq!(m.dock_pins.values[0],pin);assert!(m.settings.is_none());
+   hit_rect(&mut m,dock_quick::pin_cell(panel,6,false));
+   assert_eq!(m.dock_pins.values[0],Pin::Files);
+   hit_rect(&mut m,dock_quick::pin_cell(panel,8,false));assert_eq!(m.dock_pins.values[0],pin);
+   // Only the committed destination is dispatched. No app ACK or movement.
+   hit_rect(&mut m,dock_quick::pin_cell(panel,0,false));
+   assert!(m.settings==Some(page));assert!(m.utility_from_apps);
+   assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),2);assert!(!m.open_notes);
+   assert_eq!(m.acknowledgement_mode(),if matches!(action,Action::Tools){4}else{desktop_launch::UTILITY_INPUT});
+   if !matches!(action,Action::Tools){
+    let back=m.launcher_choices().iter().position(|&(_,a,_,_)|matches!(a,LauncherAction::Settings(SettingsPage::Home))).unwrap();
+    m.activate_launcher_choice(back);
+    assert!(m.settings==Some(SettingsPage::Utilities));
+   }
+   m.control(b"Ka").unwrap();
+   click(&mut m,550,height-24);hit_rect(&mut m,dock_quick::pin_entry(panel));
+   hit_rect(&mut m,dock_quick::pin_cell(panel,4,false)); // Restore work preset.
+   assert_eq!(m.dock_pins.values,[Pin::Files,Pin::Terminal]);m.control(b"Ka").unwrap();
+  }
+ }
+}

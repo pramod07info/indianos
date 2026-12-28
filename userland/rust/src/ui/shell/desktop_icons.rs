@@ -170,6 +170,10 @@ pub(super) fn quick(action: dock_quick::Action, minimized: bool, floating: bool)
         Q::Access => Icon::Access,
         Q::Display => Icon::Display,
         Q::Help => Icon::Guide,
+        Q::Tools => Icon::Apps,
+        Q::Calculator => Icon::Calculator,
+        Q::Converter => Icon::Converter,
+        Q::Capacity => Icon::DataSize,
     }
 }
 

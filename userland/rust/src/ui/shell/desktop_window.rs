@@ -1483,7 +1483,7 @@ impl Manager{
    },
    #[cfg(not(feature="slint-about"))]
    LauncherAction::UtilityHub=>{
-    // Only the existing Apps menu opens this hub. No app ACK or focus change.
+    // Open the existing native utility hub. No app ACK or focus change.
     self.utility_from_apps=true;
     self.settings=Some(SettingsPage::Utilities);self.launcher_focus=None;
    },
@@ -1830,6 +1830,19 @@ impl Manager{
    },
    Action::Tile=>self.toggle_tile_layout(),
    Action::Minimize=>self.minimize_terminal(),
+   #[cfg(not(feature="slint-about"))]
+   Action::Tools|Action::Calculator|Action::Converter|Action::Capacity=>{
+    // The existing native utility hub owns navigation and temporary state.
+    // A shortcut opens a clean utility, never dispatches an app action.
+    self.set_launcher(true);
+    self.utility_from_apps=true;
+    self.settings=Some(match action{
+     Action::Calculator=>SettingsPage::Calculator,
+     Action::Converter=>SettingsPage::Converter,
+     Action::Capacity=>SettingsPage::Capacity,
+     _=>SettingsPage::Utilities,
+    });
+   },
    Action::Settings|Action::Access|Action::Display|Action::Help=>{
     self.open_settings();
     self.settings=Some(match action{

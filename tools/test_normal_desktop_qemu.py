@@ -5123,6 +5123,36 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     restored = shot("pins-undo")
     verify_dock_pin_label(restored, False, "APP SEARCH")
     verify_dock_pin_label(restored, True, "TERMINAL")
+
+    # Native utility pins reuse the existing preview/apply transaction.
+    # Empty -> Previous wraps to Data Size; only selecting the committed
+    # pin opens the clean utility, with no app/persistence action.
+    before_utility_pin = len(session.output)
+    click((panel_x + 65, height - 152))  # Edit Left
+    click((panel_x + 100, height - 126))  # Unpin Preview
+    click((panel_x + 100, height - 180))  # Previous -> Data Size
+    park()
+    verify_text_pixels(shot("pins-utility-preview"), "settings-title", "PREVIEW DATA SIZE", (width - 353, 66))
+    click((panel_x + 100, height - 100))  # Apply Pin
+    park()
+    utility_pinned = shot("pins-utility-applied")
+    verify_dock_pin_label(utility_pinned, False, "DATA SIZE")
+    verify_dock_pin_label(utility_pinned, True, "TERMINAL")
+    click((panel_x + 65, height - 185))
+    park()
+    utility_opened = shot("pins-utility-open")
+    verify_text_pixels(utility_opened, "capacity-title", "DATA SIZE")
+    verify_text_pixels(utility_opened, "capacity-bytes", "0")
+    verify_text_pixels(utility_opened, "desktop-active-app", "FILES ACTIVE")
+    acknowledged_key(session, "a", "desktop Settings closed")
+    open_pins()
+    click((panel_x + 65, height - 85))  # Undo only the new utility shortcut.
+    park()
+    utility_restored = shot("pins-utility-undo")
+    verify_dock_pin_label(utility_restored, False, "APP SEARCH")
+    verify_dock_pin_label(utility_restored, True, "TERMINAL")
+    if any(marker.encode() in session.output[before_utility_pin:] for marker in (ACK, NAMED_COMMIT, COMMITTED, READBACK, SHUTDOWN)):
+        raise AssertionError("Utility shortcut leaked client input or storage action")
     click(more)
     park()
 

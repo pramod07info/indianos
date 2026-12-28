@@ -6,10 +6,16 @@ pub(super) enum Position { Center, Top, Bottom }
 #[derive(Clone,Copy)]
 pub(super) enum Action {
  Apps, Search, Appearance, Focus(u8), Place(u8,Position), Tile, Minimize, Settings, Access, Display, Help,
+ #[cfg(not(feature="slint-about"))] Tools,
+ #[cfg(not(feature="slint-about"))] Calculator,
+ #[cfg(not(feature="slint-about"))] Converter,
+ #[cfg(not(feature="slint-about"))] Capacity,
 }
 use self::{Action as A, Category as C, Position as P};
 const APPS:&[(&[u8],A)]=&[
  (b"OPEN APPS",A::Apps),(b"FIND AN APP",A::Search),(b"OPEN APPEARANCE",A::Appearance),
+ #[cfg(not(feature="slint-about"))]
+ (b"DESKTOP TOOLS",A::Tools),
 ];
 const FILES:&[(&[u8],A)]=&[
  (b"FOCUS FILES",A::Focus(1)),(b"CENTER FILES",A::Place(1,P::Center)),
@@ -129,7 +135,7 @@ mod tests {
    for i in 0..pins.count(){cells.push((pin_cell(p,i,false),4,pins.label(i)));}
    pins.activate(2);
    for i in 0..pins.count(){cells.push((pin_cell(p,i,true),4,pins.label(i)));}
-   for &pin in &Pin::ALL{cells.push((pin_cell(p,0,false),4,pin.label()));}
+   for &pin in Pin::ALL{cells.push((pin_cell(p,0,false),4,pin.label()));}
    for (q,pad,label) in cells{
     let available=q.w-2*pad;
     for large in [false,true]{
@@ -167,16 +173,37 @@ mod tests {
 }
 
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
-pub(super) enum Pin { Empty, Files, Terminal, Search, Appearance, Help, Settings }
+pub(super) enum Pin { Empty, Files, Terminal, Search, Appearance, Help, Settings,
+ #[cfg(not(feature="slint-about"))] Tools,
+ #[cfg(not(feature="slint-about"))] Calculator,
+ #[cfg(not(feature="slint-about"))] Converter,
+ #[cfg(not(feature="slint-about"))] Capacity,
+}
 impl Pin {
- const ALL:[Self;7]=[Self::Empty,Self::Files,Self::Terminal,Self::Search,Self::Appearance,Self::Help,Self::Settings];
+ // Preserve the existing forward order, appending native utilities.
+ const ALL:&'static [Self]=&[Self::Empty,Self::Files,Self::Terminal,Self::Search,Self::Appearance,Self::Help,Self::Settings,
+  #[cfg(not(feature="slint-about"))] Self::Tools,
+  #[cfg(not(feature="slint-about"))] Self::Calculator,
+  #[cfg(not(feature="slint-about"))] Self::Converter,
+  #[cfg(not(feature="slint-about"))] Self::Capacity,
+ ];
  pub(super) fn label(self)->&'static [u8]{
   match self{Self::Empty=>b"EMPTY",Self::Files=>b"FILES",Self::Terminal=>b"TERMINAL",Self::Search=>b"APP SEARCH",
-   Self::Appearance=>b"APPEARANCE",Self::Help=>b"GUIDED HELP",Self::Settings=>b"SETTINGS"}
+   Self::Appearance=>b"APPEARANCE",Self::Help=>b"GUIDED HELP",Self::Settings=>b"SETTINGS",
+   #[cfg(not(feature="slint-about"))] Self::Tools=>b"TOOLS",
+   #[cfg(not(feature="slint-about"))] Self::Calculator=>b"CALCULATOR",
+   #[cfg(not(feature="slint-about"))] Self::Converter=>b"CONVERTER",
+   #[cfg(not(feature="slint-about"))] Self::Capacity=>b"DATA SIZE",
+  }
  }
  pub(super) fn action(self)->Option<Action>{
   Some(match self{Self::Empty=>return None,Self::Files=>A::Focus(1),Self::Terminal=>A::Focus(2),
-   Self::Search=>A::Search,Self::Appearance=>A::Appearance,Self::Help=>A::Help,Self::Settings=>A::Settings})
+   Self::Search=>A::Search,Self::Appearance=>A::Appearance,Self::Help=>A::Help,Self::Settings=>A::Settings,
+   #[cfg(not(feature="slint-about"))] Self::Tools=>A::Tools,
+   #[cfg(not(feature="slint-about"))] Self::Calculator=>A::Calculator,
+   #[cfg(not(feature="slint-about"))] Self::Converter=>A::Converter,
+   #[cfg(not(feature="slint-about"))] Self::Capacity=>A::Capacity,
+  })
  }
  fn cycle(self,back:bool)->Self{
   let i=Self::ALL.iter().position(|&p|p==self).unwrap_or(0);
