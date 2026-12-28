@@ -194,6 +194,16 @@ pure local conversions using the same unsigned helpers as Terminal radix
 and duration; nothing reads the clock, executes a Terminal command, or
 accesses files or storage.
 
+In BIN mode, **Bits** opens a read-only interpretation of the exact 32-bit
+word: unsigned and two's-complement signed decimal, hexadecimal, and the
+number of set and clear bits. For example, 80000001 hex is 2,147,483,649
+unsigned, -2,147,483,647 signed, with two set and thirty clear bits.
+Use pointer or Tab/Enter to choose Bits. Typing while the review is
+open cannot change its value, and Back returns to the same BIN input
+and focused Bits control. A rejected overflowing digit disables Bits
+until explicitly recovered. Closing or losing authenticated input still
+clears the local converter state.
+
 ## Discover the desktop tools from Apps
 
 The native Apps menu now has a keyboard- and pointer-selectable **Tools**
@@ -276,6 +286,18 @@ of 362. These are synthetic host routing counts, not guest performance. The real
 guest still must acknowledge each physical motion/button transition after
 frame publication; these host counts do not establish QEMU wall-clock
 speed, guest latency or real-hardware performance.
+
+The later utility journey preserves the same 344 click/key actions, every
+screenshot identity, and all 243 text/icon checks including the new Bits
+and decimal-unit reviews. Between consecutive clicks it moves directly
+to the next hitpoint, with no button held. It still parks at the same
+clear coordinate before every keyboard action and screenshot and still
+waits for each physical packet's exact fresh frame acknowledgement.
+The host route comparison (center round trips / adjacent round trips /
+direct consecutive clicks) is 428 / 448 / 351 motion packets at 640×480
+and 966 / 452 / 355 at 1280×800. This removes 97 redundant motion
+packets in each complete utility journey compared with the prior adjacent
+route. Actual guest verification and elapsed runtime remain pending.
 
 The three tools also have distinct native 12×12 monochrome cues: calculator
 keypad, opposing conversion arrows, and graduated data-size bars. The same

@@ -1483,13 +1483,18 @@ class NormalDesktopControls(unittest.TestCase):
             center = size[0] // 2, size[1] // 2
             park = harness.utility_pointer_park(size)
             self.assertGreaterEqual(park[0] - 10, 360)
-            def run(point, check_clear):
+            def run(point, check_clear, park_between_clicks):
                 session = Session(size)
                 checks = []
                 def key(sess, key, marker=harness.ACK):
                     self.assertIs(sess, session)
+                    self.assertEqual(tuple(session.position), point)
                     sess.actions.append(("key", key, marker))
                     return len(sess.output)
+                original_typed = harness.utility_keys
+                def typed(sess, *keys):
+                    self.assertEqual(tuple(session.position), point)
+                    original_typed(sess, *keys)
                 def verify(image, field, expected, offset=(0, 0), **kwargs):
                     self.assertEqual(tuple(session.position), point)
                     left, top, span = harness.text_field_bounds(image, field)
@@ -1506,13 +1511,18 @@ class NormalDesktopControls(unittest.TestCase):
                 with patch.object(harness, "utility_pointer_park", return_value=point), \
                      patch.object(harness, "acknowledged_key", side_effect=key), \
                      patch.object(harness, "verify_text_pixels", side_effect=verify), \
-                     patch.object(harness, "verify_utility_icon", side_effect=verify_icon):
-                    harness.exercise_native_utility_views(session, Path("mock"), size)
+                     patch.object(harness, "verify_utility_icon", side_effect=verify_icon), \
+                     patch.object(harness, "utility_keys", side_effect=typed):
+                    harness.exercise_native_utility_views(session, Path("mock"), size, park_between_clicks=park_between_clicks)
                 self.assertEqual(tuple(session.position), center)
                 self.assertEqual(session.buttons, 0)
                 return session, checks
-            old, old_checks = run(center, False)
-            new, new_checks = run(park, True)
+            old, old_checks = run(center, False, True)
+            baseline, baseline_checks = run(park, True, True)
+            new, new_checks = run(park, True, False)
+            self.assertEqual((new.actions, new.shots, new_checks),
+                             (baseline.actions, baseline.shots, baseline_checks))
+            self.assertLess(new.moves, baseline.moves)
             self.assertEqual(new.actions, old.actions)
             self.assertEqual(new.shots, old.shots)
             self.assertEqual(new_checks, old_checks)
@@ -1533,7 +1543,7 @@ class NormalDesktopControls(unittest.TestCase):
                 # Compare to the original center-only round trips, even
                 # excluding the old additional far park for the hub shot.
                 self.assertLess(new.moves, old.moves * 0.65)
-            print(f"utility route {size[0]}x{size[1]}: {old.moves} -> {new.moves} "
+            print(f"utility route {size[0]}x{size[1]}: {old.moves} -> {baseline.moves} -> {new.moves} "
                   f"acknowledged motion packets, {len(new.actions)} unchanged actions, "
                   f"{len(new_checks)} unchanged pixel checks")
         for size in ((639, 480), (640, 479)):

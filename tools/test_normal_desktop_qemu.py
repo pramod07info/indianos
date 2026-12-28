@@ -4112,42 +4112,63 @@ def utility_keys(session: QemuSession, *keys: str) -> None:
         session.until("desktop Utility key acknowledged", 20, since=boundary)
         verify_frame_publication(bytes(session.output), boundary)
 
-def exercise_native_utility_views(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
+def exercise_native_utility_views(session: QemuSession, folder: Path, size: tuple[int, int],
+                                  *, park_between_clicks: bool = False) -> None:
     width, height = size
     center = (width // 2, height // 2)
     query_ack = "desktop Apps search query acknowledged"
     selected = "desktop Apps keyboard selection acknowledged"
 
+    utility_park = utility_pointer_park(size)
+    position = center
+
+    def move(target: tuple[int, int]) -> None:
+        nonlocal position
+        move_pointer(session, position, target)
+        position = target
+
+    def park() -> None:
+        move(utility_park)
+
     def shot(label: str):
+        park()
         return session.shot(folder / f"desktop-0-command-palette-{label}.ppm")
 
     def click(source: tuple[int, int], target: tuple[int, int]) -> None:
-        move_pointer(session, source, target)
+        assert source == utility_park
+        move(target)
         pointer_button(session, target, 1)
         pointer_button(session, target, 0)
-        move_pointer(session, target, source)
+        if park_between_clicks:
+            park()
+
+    def press(name: str, marker: str) -> None:
+        park()
+        acknowledged_key(session, name, marker)
+
+    def enter_utility(*keys: str) -> None:
+        park()
+        utility_keys(session, *keys)
 
     def search() -> None:
-        acknowledged_key(session, "a", "R031.1 application launcher OPEN")
-        acknowledged_key(session, "s", "desktop Apps search opened")
+        press("a", "R031.1 application launcher OPEN")
+        press("s", "desktop Apps search opened")
 
-    # A genuinely new bounded graphical utility reuses Terminal's checked
-    # arithmetic, but never dispatches a Terminal command or storage request.
+    # Preserve every click, physical press/release, typed key and exact pixel
+    # oracle. Only consecutive clicks may move directly between hitpoints:
+    # the pointer always parks before the next screenshot or keyboard action.
+    # Each intermediate movement packet still needs its fresh frame proof.
     session.drain_serial(0.1)
-    # Keep the pointer beside these narrow views instead of crossing half
-    # the wide desktop on every click. Every intermediate packet, press
-    # and release still requires the same fresh presented-frame proof.
-    utility_park = utility_pointer_park(size)
-    move_pointer(session, center, utility_park)
+    park()
     search()
     click(utility_park, (260, height - 240))
     for key in "calc":
-        acknowledged_key(session, key, query_ack)
+        press(key, query_ack)
     route = shot("calculator-route")
     verify_text_pixels(route, "search-files", "CALCULATOR", (0, -85))
     verify_utility_icon(route, "calculator")
     before_calc = len(session.output)
-    acknowledged_key(session, "ret", selected)
+    press("ret", selected)
     opened_calc = shot("calculator-open")
     verify_text_pixels(opened_calc, "calculator-title", "CALCULATOR")
     verify_text_pixels(opened_calc, "calculator-hint", "TYPE TAB")
@@ -4168,8 +4189,8 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(failed, "calculator-status", "DIVIDE BY ZERO")
     # Focus moves from EQ to Back, Hist, 7, 8. Only Enter actually stages 8.
     for _ in range(4):
-        acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
-    acknowledged_key(session, "ret", selected)
+        press("tab", "desktop Apps keyboard focus advanced")
+    press("ret", selected)
     click(utility_park, (230, height - 62))
     result = shot("calculator-result")
     verify_text_pixels(result, "calculator-value", "16")
@@ -4184,7 +4205,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     history = shot("calculator-history-list")
     verify_text_pixels(history, "settings-title", "CALC HISTORY")
     verify_text_pixels(history, "calculator-history-row-0", "1 RESULT 16")
-    acknowledged_key(session, "ret", selected)
+    press("ret", selected)
     detail = shot("calculator-history-detail")
     verify_text_pixels(detail, "settings-title", "CALC HISTORY ITEM")
     verify_text_pixels(detail, "calculator-history-first", "128")
@@ -4192,11 +4213,11 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(detail, "calculator-history-second", "8")
     verify_text_pixels(detail, "calculator-history-result", "16")
     verify_text_pixels(detail, "calculator-history-status", "USE RESULT TO START")
-    acknowledged_key(session, "ret", selected)  # Back is the safe initial focus.
+    press("ret", selected)  # Back is the safe initial focus.
     verify_text_pixels(shot("calculator-history-review-canceled"), "calculator-history-row-0", "1 RESULT 16")
-    acknowledged_key(session, "ret", selected)
-    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
-    acknowledged_key(session, "ret", selected)
+    press("ret", selected)
+    press("tab", "desktop Apps keyboard focus advanced")
+    press("ret", selected)
     loaded = shot("calculator-history-result-loaded")
     verify_text_pixels(loaded, "calculator-value", "16")
     verify_text_pixels(loaded, "calculator-status", "RESULT LOADED")
@@ -4205,7 +4226,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     click(utility_park, (100, height - 237))
     busy = shot("calculator-history-busy")
     verify_text_pixels(busy, "calculator-history-status", "CLEAR CURRENT FIRST")
-    utility_keys(session, "9", "x", "equal")  # A history review is not a typing target.
+    enter_utility("9", "x", "equal")  # A history review is not a typing target.
     verify_text_pixels(shot("calculator-history-keyboard-inert"), "calculator-history-result", "16")
     click(utility_park, (260, height - 90))  # Disabled Use Result cannot replace 7.
     verify_text_pixels(shot("calculator-history-busy-kept"), "calculator-history-status", "CLEAR CURRENT FIRST")
@@ -4221,7 +4242,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     changed = shot("calculator-history-copy-edited")
     verify_text_pixels(changed, "converter-input", "167")
     verify_text_pixels(changed, "converter-output", "A7")
-    utility_keys(session, "9")
+    enter_utility("9")
     typed_copy = shot("calculator-history-copy-keyboard")
     verify_text_pixels(typed_copy, "converter-input", "1679")
     verify_text_pixels(typed_copy, "converter-output", "68F")
@@ -4230,7 +4251,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(returned_copy, "settings-title", "CALC HISTORY ITEM")
     verify_text_pixels(returned_copy, "calculator-history-result", "16")
     verify_text_pixels(returned_copy, "calculator-history-status", "CLEAR CURRENT FIRST")
-    acknowledged_key(session, "ret", selected)  # Convert remains selected and creates a fresh copy.
+    press("ret", selected)  # Convert remains selected and creates a fresh copy.
     verify_text_pixels(shot("calculator-history-copy-reopened"), "converter-input", "16")
     click(utility_park, (310, height - 62))
     click(utility_park, (260, height - 58))
@@ -4238,7 +4259,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(capacity_copy, "capacity-title", "DATA SIZE")
     verify_text_pixels(capacity_copy, "capacity-copy", "COPY")
     verify_text_pixels(capacity_copy, "capacity-bytes", "16")
-    utility_keys(session, "7")
+    enter_utility("7")
     verify_text_pixels(shot("calculator-history-capacity-edited"), "capacity-bytes", "167")
     click(utility_park, (310, height - 62))
     capacity_return = shot("calculator-history-capacity-return")
@@ -4248,38 +4269,38 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     remove = shot("calculator-history-remove-confirm")
     verify_text_pixels(remove, "settings-title", "REMOVE CALC ITEM")
     verify_text_pixels(remove, "calculator-history-remove-record", "1 RESULT 16")
-    acknowledged_key(session, "ret", selected)  # Cancel is focused.
+    press("ret", selected)  # Cancel is focused.
     verify_text_pixels(shot("calculator-history-remove-canceled"), "calculator-history-result", "16")
-    acknowledged_key(session, "ret", selected)  # Reopen Remove.
+    press("ret", selected)  # Reopen Remove.
     click(utility_park, (260, height - 90))
     removed = shot("calculator-history-remove-applied")
     verify_text_pixels(removed, "calculator-history-empty", "NO CALCULATIONS")
     verify_text_pixels(removed, "calculator-history-remove-undo", "UNDO REMOVE")
-    acknowledged_key(session, "ret", selected)  # Explicit focused Undo.
+    press("ret", selected)  # Explicit focused Undo.
     verify_text_pixels(shot("calculator-history-remove-undone"), "calculator-history-row-0", "1 RESULT 16")
-    acknowledged_key(session, "ret", selected)  # Review only.
+    press("ret", selected)  # Review only.
     click(utility_park, (100, height - 90))
     click(utility_park, (260, height - 90))
     confirm = shot("calculator-history-clear-confirm")
     verify_text_pixels(confirm, "calculator-history-confirm", "FORGET CALCULATIONS")
     verify_text_pixels(confirm, "calculator-history-retained", "CURRENT VALUE KEPT")
-    acknowledged_key(session, "ret", selected)  # Cancel is focused.
+    press("ret", selected)  # Cancel is focused.
     verify_text_pixels(shot("calculator-history-clear-canceled"), "calculator-history-row-0", "1 RESULT 16")
-    acknowledged_key(session, "ret", selected)  # Reopen Clear List.
+    press("ret", selected)  # Reopen Clear List.
     click(utility_park, (260, height - 90))
     verify_text_pixels(shot("calculator-history-cleared"), "calculator-history-empty", "NO CALCULATIONS")
     click(utility_park, (100, height - 90))
     verify_text_pixels(shot("calculator-history-current-kept"), "calculator-value", "7")
     click(utility_park, (70, height - 62))  # Clear the now-restored current value.
-    utility_keys(session, "1", "2", "shift-equal", "3", "equal")
+    enter_utility("1", "2", "shift-equal", "3", "equal")
     typed = shot("calculator-typed-result")
     verify_text_pixels(typed, "calculator-value", "15")
     verify_text_pixels(typed, "calculator-status", "RESULT")
-    utility_keys(session, "x", "s", "9", "slash", "2", "equal")
+    enter_utility("x", "s", "9", "slash", "2", "equal")
     verify_text_pixels(shot("calculator-signed-keyboard"), "calculator-value", "-4")
-    utility_keys(session, "x", "7", "shift-8", "6", "equal")
+    enter_utility("x", "7", "shift-8", "6", "equal")
     verify_text_pixels(shot("calculator-multiply-keyboard"), "calculator-value", "42")
-    utility_keys(session, "shift-5", "5", "equal")
+    enter_utility("shift-5", "5", "equal")
     verify_text_pixels(shot("calculator-remainder-keyboard"), "calculator-value", "2")
     # Memory is a bounded calculator-session register, not another app or a file.
     def memory_page():
@@ -4297,7 +4318,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(stored, "calculator-memory-register", "2")
     verify_text_pixels(stored, "calculator-memory-status", "MEMORY STORED")
     memory_back()
-    utility_keys(session, "7")
+    enter_utility("7")
     memory_page()
     click(utility_park, (250, height - 140))  # Recall is disabled over unfinished input.
     blocked = shot("calculator-memory-busy")
@@ -4308,10 +4329,10 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(updated, "calculator-memory-register", "9")
     verify_text_pixels(updated, "calculator-memory-current", "7")
     memory_back()
-    utility_keys(session, "x")
+    enter_utility("x")
     memory_page()
-    acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")
-    acknowledged_key(session, "ret", selected)
+    press("up", "desktop Apps keyboard focus advanced")
+    press("ret", selected)
     recalled = shot("calculator-memory-recalled")
     verify_text_pixels(recalled, "calculator-value", "9")
     verify_text_pixels(recalled, "calculator-status", "MEMORY LOADED")
@@ -4331,12 +4352,12 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     search()
     click(utility_park, (260, height - 240))
     for key in "radix":
-        acknowledged_key(session, key, query_ack)
+        press(key, query_ack)
     route = shot("converter-route")
     verify_text_pixels(route, "search-files", "CONVERTER", (0, -85))
     verify_utility_icon(route, "converter")
     before_convert = len(session.output)
-    acknowledged_key(session, "ret", selected)
+    press("ret", selected)
     opened_converter = shot("converter-open")
     verify_text_pixels(opened_converter, "converter-title", "CONVERTER")
     verify_text_pixels(opened_converter, "converter-input-name", "DEC INPUT")
@@ -4362,8 +4383,8 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     for x, bottom in ((230, 124), (230, 155), (230, 155)):
         click(utility_park, (x, height - bottom))
     # Focus advances over disabled hex B to the enabled digit 1.
-    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
-    acknowledged_key(session, "ret", selected)
+    press("tab", "desktop Apps keyboard focus advanced")
+    press("ret", selected)
     seconds = shot("converter-seconds")
     verify_text_pixels(seconds, "converter-input", "3661")
     verify_text_pixels(seconds, "converter-output", "1H 1M 1S")
@@ -4381,36 +4402,36 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     click(utility_park, (230, height - 274))  # DEL explicitly discards the rejected digit.
     recovered = shot("converter-recovered")
     verify_text_pixels(recovered, "converter-output", "4294967295")
-    utility_keys(session, "x", "h", "shift-a", "f")
+    enter_utility("x", "h", "shift-a", "f")
     typed_hex = shot("converter-typed-hex")
     verify_text_pixels(typed_hex, "converter-input", "AF")
     verify_text_pixels(typed_hex, "converter-output", "175")
-    utility_keys(session, "n")
+    enter_utility("n")
     verify_text_pixels(shot("converter-typed-decimal"), "converter-input", "175")
-    utility_keys(session, "t")
+    enter_utility("t")
     verify_text_pixels(shot("converter-typed-time"), "converter-output", "0H 2M 55S")
-    utility_keys(session, "backspace")
+    enter_utility("backspace")
     verify_text_pixels(shot("converter-typed-delete"), "converter-input", "17")
-    utility_keys(session, "x")
+    enter_utility("x")
     verify_text_pixels(shot("converter-typed-clear"), "converter-input", "0")
     click(utility_park, (172, height - 274))
-    utility_keys(session, "1", "0", "1", "1")
+    enter_utility("1", "0", "1", "1")
     binary = shot("converter-binary")
     verify_text_pixels(binary, "converter-binary-hi", "0000000000000000")
     verify_text_pixels(binary, "converter-binary-lo", "0000000000001011")
     verify_text_pixels(binary, "converter-binary-dec", "11")
-    utility_keys(session, "2", "f")
+    enter_utility("2", "f")
     verify_text_pixels(shot("converter-binary-reject"), "converter-binary-dec", "11")
-    utility_keys(session, "n")
+    enter_utility("n")
     verify_text_pixels(shot("converter-binary-decimal"), "converter-input", "11")
-    utility_keys(session, "i")
+    enter_utility("i")
     verify_text_pixels(shot("converter-binary-restored"), "converter-binary-lo", "0000000000001011")
     # Inspect the original unsigned value as a signed 32-bit word, without
     # dispatching any app command or changing the converter's input/mode.
-    utility_keys(session, "n", "x", *"2147483649", "i")
+    enter_utility("n", "x", *"2147483649", "i")
     click(utility_park, (310, height - 186))
     verify_converter_bit_review(shot("converter-bit-review"), 2147483649)
-    utility_keys(session, "1", "x", "n")
+    enter_utility("1", "x", "n")
     verify_converter_bit_review(shot("converter-bit-review-inert"), 2147483649)
     click(utility_park, (310, height - 62))
     review_return = shot("converter-bit-review-return")
@@ -4428,12 +4449,12 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     search()
     click(utility_park, (260, height - 240))
     for key in "capacity":
-        acknowledged_key(session, key, query_ack)
+        press(key, query_ack)
     route = shot("capacity-search")
     verify_text_pixels(route, "search-files", "DATA SIZE", (0, -85))
     verify_utility_icon(route, "data-size")
     click(utility_park, (285, height - 57))
-    acknowledged_key(session, "ret", selected)
+    press("ret", selected)
     capacity_review = shot("capacity-review")
     verify_text_pixels(capacity_review, "settings-title", "COMMAND REVIEW", (0, -35))
     verify_text_pixels(capacity_review, "palette-review-effect", "BYTE CONVERSION ONLY")
@@ -4441,8 +4462,8 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     click(utility_park, (100, height - 80))
     verify_text_pixels(shot("capacity-review-canceled"), "search-query", "CAPACITY", (0, -81))
     click(utility_park, (100, height - 210))
-    acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")
-    acknowledged_key(session, "ret", selected)
+    press("up", "desktop Apps keyboard focus advanced")
+    press("ret", selected)
     verify_text_pixels(shot("capacity-search-open"), "capacity-title", "DATA SIZE")
     click(utility_park, (310, height - 62))
     verify_text_pixels(shot("capacity-search-back"), "settings-title", "SETTINGS")
@@ -4453,7 +4474,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     # App discovery without searching or changing the focused app. The three
     # existing tool implementations are reused, and return restores origin.
     before_hub = len(session.output)
-    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    press("a", "R031.1 application launcher OPEN")
     verify_text_pixels(shot("utility-apps-entry"), "launcher-tools", "TOOLS")
     click(utility_park, (305, height - 57))
     # The adjacent parked cursor is already outside every hub glyph.
@@ -4470,43 +4491,43 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
         verify_text_pixels(hub, field, label)
     for name in ("calculator", "converter", "data-size"):
         verify_utility_icon(hub, name, hub=True)
-    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
-    acknowledged_key(session, "ret", selected)
+    press("tab", "desktop Apps keyboard focus advanced")
+    press("ret", selected)
     verify_text_pixels(shot("utility-calculator-open"), "calculator-title", "CALCULATOR")
     click(utility_park, (150, height - 124))  # 2.
     click(utility_park, (310, height - 62))  # Back to hub, Calculator focused.
     calc_back = shot("utility-calculator-return")
     verify_text_pixels(calc_back, "settings-title", "DESKTOP TOOLS")
-    acknowledged_key(session, "ret", selected)
+    press("ret", selected)
     verify_text_pixels(shot("utility-calculator-reset"), "calculator-value", "0")
     click(utility_park, (310, height - 62))
-    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
-    acknowledged_key(session, "ret", selected)
+    press("tab", "desktop Apps keyboard focus advanced")
+    press("ret", selected)
     verify_text_pixels(shot("utility-converter-open"), "converter-title", "CONVERTER")
     click(utility_park, (150, height - 124))
     click(utility_park, (310, height - 62))
-    acknowledged_key(session, "ret", selected)
+    press("ret", selected)
     verify_text_pixels(shot("utility-converter-reset"), "converter-input", "0")
     click(utility_park, (310, height - 62))
     # Data Size uses a separate u64 register and no storage requests.
     click(utility_park, (250, height - 102))
     verify_text_pixels(shot("utility-data-size-open"), "capacity-title", "DATA SIZE")
-    utility_keys(session, *"1099511627899")
+    enter_utility(*"1099511627899")
     gib = shot("utility-data-size-gib")
     verify_text_pixels(gib, "capacity-bytes", "1099511627899")
     verify_text_pixels(gib, "capacity-unit", "GIB")
     verify_text_pixels(gib, "capacity-shortcuts", "K M G T")
     verify_text_pixels(gib, "capacity-whole", "1024")
     verify_text_pixels(gib, "capacity-remainder", "123")
-    utility_keys(session, "k")
+    enter_utility("k")
     kib = shot("utility-data-size-kib-key")
     verify_text_pixels(kib, "capacity-unit", "KIB")
     verify_text_pixels(kib, "capacity-whole", "1073741824")
-    utility_keys(session, "m")
+    enter_utility("m")
     mib = shot("utility-data-size-mib-key")
     verify_text_pixels(mib, "capacity-unit", "MIB")
     verify_text_pixels(mib, "capacity-whole", "1048576")
-    utility_keys(session, "g")
+    enter_utility("g")
     verify_text_pixels(shot("utility-data-size-gib-key"), "capacity-unit", "GIB")
     click(utility_park, (310, height - 93))
     tib = shot("utility-data-size-tib")
@@ -4522,8 +4543,8 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
         verify_text_pixels(all_units, f"capacity-all-rem-{index}", "123")
     verify_text_pixels(all_units, "capacity-transfer", "DECIMAL KB TO TB")
     # Back is initially focused; Tab then Enter selects the decimal overview.
-    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
-    acknowledged_key(session, "ret", selected)
+    press("tab", "desktop Apps keyboard focus advanced")
+    press("ret", selected)
     verify_capacity_decimal(shot("capacity-si-units"), 1099511627899)
     click(utility_park, (100, height - 62))
     returned = shot("capacity-si-binary-return")
@@ -4537,7 +4558,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     # The second direction keeps a separate count and unit; switching back
     # preserves the original exact byte input and remainder.
     click(utility_park, (230, height - 62))
-    utility_keys(session, "2")
+    enter_utility("2")
     reverse = shot("utility-data-size-reverse")
     verify_text_pixels(reverse, "capacity-mode", "GIB COUNT")
     verify_text_pixels(reverse, "capacity-bytes", "2")
@@ -4558,14 +4579,14 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(blocked, "capacity-bytes", "2147483648")
     click(utility_park, (310, height - 62))
     verify_text_pixels(shot("capacity-all-reverse-return"), "capacity-bytes", "2")
-    utility_keys(session, "s")
+    enter_utility("s")
     restored = shot("utility-data-size-forward-restored")
     verify_text_pixels(restored, "capacity-bytes", "1099511627899")
     verify_text_pixels(restored, "capacity-unit", "TIB")
     verify_text_pixels(restored, "capacity-whole", "1")
     verify_text_pixels(restored, "capacity-remainder", "123")
     # Clearing the forward register explicitly enables exact transfer.
-    utility_keys(session, "x", "s")
+    enter_utility("x", "s")
     click(utility_park, (155, height - 62))
     transfer = shot("capacity-transfer-ready")
     verify_text_pixels(transfer, "capacity-transfer", "USE BYTES")
@@ -4576,26 +4597,26 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(transferred, "capacity-unit", "TIB")
     verify_text_pixels(transferred, "capacity-whole", "0")
     verify_text_pixels(transferred, "capacity-remainder", "2147483648")
-    utility_keys(session, "s")
+    enter_utility("s")
     reverse_kept = shot("capacity-transferred-reverse-kept")
     verify_text_pixels(reverse_kept, "capacity-bytes", "2")
     verify_text_pixels(reverse_kept, "capacity-whole", "2147483648")
     click(utility_park, (310, height - 62))
-    acknowledged_key(session, "ret", selected)
+    press("ret", selected)
     verify_text_pixels(shot("utility-data-size-reset"), "capacity-bytes", "0")
     click(utility_park, (310, height - 62))
     click(utility_park, (90, height - 57))
     verify_text_pixels(shot("utility-apps-return"), "launcher-title", "APPLICATIONS")
     # Focus remains on Tools and Enter reopens the hub rather than launching Notes.
-    acknowledged_key(session, "ret", selected)
+    press("ret", selected)
     verify_text_pixels(shot("utility-reopened"), "settings-title", "DESKTOP TOOLS")
-    acknowledged_key(session, "a", "desktop Settings closed")
+    press("a", "desktop Settings closed")
     if any(marker.encode() in session.output[before_hub:] for marker in (ACK, NAMED_COMMIT, COMMITTED, READBACK, SHUTDOWN)):
         raise AssertionError("Desktop auxiliary tools leaked input or issued an app/storage action")
 
     # Restore the original center before observing the live Terminal draft;
     # both of its exact frame regions retain the previous cursor geometry.
-    move_pointer(session, utility_park, center)
+    move(center)
 
 
 def exercise_utility_busy_terminal(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
