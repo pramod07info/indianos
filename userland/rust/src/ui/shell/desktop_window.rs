@@ -112,7 +112,9 @@ enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swa
  PreviewPick(u16,u16),
  #[cfg(not(feature="slint-about"))]
  PreviewApply,
- Nudge(i16,i16), Step(u16), Align(u8), Center(bool) }
+ Nudge(i16,i16), Step(u16), Align(u8), Center(bool),
+ #[cfg(not(feature="slint-about"))] SnapAxis(bool),
+}
 type Positions = [(u16,u16);2];
 #[cfg(not(feature="slint-about"))]
 #[derive(Clone,Copy)]
@@ -192,6 +194,15 @@ impl WindowOrganizer {
   }else{self.message=b"ALREADY IN POSITION";}
  }
  fn step(&self)->u16{if self.precision_step==0{8}else{self.precision_step}}
+ #[cfg(not(feature="slint-about"))]
+ fn snap_axis(value:i32,origin:i32,max:i32,step:i32)->i32{
+  // All inputs are valid work-area coordinates; choose nearest legal grid
+  // line, not an out-of-bounds clamp that would leave the grid. Ties choose
+  // the lower coordinate, including the final partial interval.
+  let lower=origin+((value-origin)/step)*step;
+  let upper=lower+step;
+  if upper<=max&&(value-lower)*2>step{upper}else{lower}
+ }
  fn precision_position(&self,op:Organize,frame:&DesktopFrame)->Option<(u16,u16)>{
   let w=frame.windows[self.target];
   let other=frame.windows[1-self.target];
@@ -204,6 +215,8 @@ impl WindowOrganizer {
   let (new_x,new_y)=match op{
    Organize::Nudge(dx,dy)=>(x+i32::from(dx)*step,y+i32::from(dy)*step),
    Organize::Center(horizontal)=>if horizontal{(max_x/2,y)}else{(x,48+(max_y-48)/2)},
+   #[cfg(not(feature="slint-about"))]
+   Organize::SnapAxis(horizontal)=>if horizontal{(Self::snap_axis(x,0,max_x,step),y)}else{(x,Self::snap_axis(y,48,max_y,step))},
    Organize::Align(mode)=>match mode{
     0=>(ox,y),1=>(ox+dw,y),2=>(x,oy),3=>(x,oy+dh),
     4=>(ox+dw/2,y),5=>(x,oy+dh/2),_=>return None,
@@ -249,6 +262,8 @@ impl WindowOrganizer {
   match op{
    Organize::Target(_)|Organize::Page(_)|Organize::Step(_)|Organize::Close=>true,
    Organize::Nudge(..)|Organize::Align(_)|Organize::Center(_)=>!tiled&&self.precision_position(op,frame).is_some_and(|p|p!=Self::positions(frame)[self.target]),
+   #[cfg(not(feature="slint-about"))]
+   Organize::SnapAxis(_)=>!tiled&&self.precision_position(op,frame).is_some_and(|p|p!=Self::positions(frame)[self.target]),
    Organize::Return=>self.from_settings||self.page!=Some(OrganizerPage::Home),
    Organize::Reveal=>!tiled&&frame.windows.iter().any(|w|w.minimized),
    Organize::Place(..)|Organize::Cascade|Organize::Swap|Organize::Save=>!tiled,
@@ -338,6 +353,8 @@ impl WindowOrganizer {
    }},
    Step(step)=>if matches!(step,1|8|24){self.precision_step=step;self.message=b"PRECISION STEP UPDATED";},
    Nudge(..)|Center(_)|Align(_)=>if let Some(position)=self.precision_position(op,frame){let mut next=before;next[self.target]=position;self.replace(frame,next);},
+   #[cfg(not(feature="slint-about"))]
+   SnapAxis(_)=>if let Some(position)=self.precision_position(op,frame){let mut next=before;next[self.target]=position;self.replace(frame,next);},
    Page(_)|Close|Return=>{},
   }
  }
@@ -440,7 +457,7 @@ const ORGANIZER_HOME:[LauncherChoice;11]=[
 const fn precision_choice(x:i32,y:i32,op:Organize,label:&'static [u8],selected:&'static [u8])->LauncherChoice{
  ((x,y,180,32),OrganizerAction(op),label,selected)
 }
-const ORGANIZER_PRECISION:[LauncherChoice;10]=[
+const ORGANIZER_PRECISION:[LauncherChoice;if cfg!(feature="slint-about"){10}else{12}]=[
  precision_choice(32,270,Organize::Nudge(-1,0),b"MOVE LEFT",b""),
  precision_choice(224,270,Organize::Nudge(1,0),b"MOVE RIGHT",b""),
  precision_choice(416,270,Organize::Step(1),b"STEP 1 PX",b"STEP 1 PX ON"),
@@ -450,6 +467,10 @@ const ORGANIZER_PRECISION:[LauncherChoice;10]=[
  precision_choice(32,196,Organize::Center(true),b"CENTER X",b""),
  precision_choice(224,196,Organize::Center(false),b"CENTER Y",b""),
  precision_choice(416,196,Organize::Step(24),b"STEP 24 PX",b"STEP 24 PX ON"),
+ #[cfg(not(feature="slint-about"))]
+ ((224,172,180,22),OrganizerAction(Organize::SnapAxis(true)),b"SNAP X STEP",b""),
+ #[cfg(not(feature="slint-about"))]
+ ((416,172,196,22),OrganizerAction(Organize::SnapAxis(false)),b"SNAP Y STEP",b""),
  ((32,172,180,22),OrganizerAction(Organize::Return),b"BACK",b""),
 ];
 const ORGANIZER_ALIGNMENT:[LauncherChoice;7]=[

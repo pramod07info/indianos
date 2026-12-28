@@ -4377,13 +4377,23 @@ def exercise_precision_layout(session: QemuSession, folder: Path, size: tuple[in
     moved = shot("one-pixel-right")
     if color_at(moved, 45, 76) == white or color_at(moved, 46, 76) != white:
         raise AssertionError("Precision Move did not alter the real Files border by exactly 1px")
+    click(475, 218)  # Eight-pixel precision step.
+    click(260, 161)  # Snap X explicitly to nearest legal step.
+    snap_x = shot("snap-x")
+    if color_at(snap_x, 46, 76) == white or color_at(snap_x, 48, 76) != white:
+        raise AssertionError("Precision Snap X did not move to the nearest 8px grid line")
+    click(475, 161)  # Snap Y from work-area origin 48.
+    snap_y = shot("snap-y")
+    if color_at(snap_y, 48, 73) != white:
+        raise AssertionError("Precision Snap Y did not align the real window to 48px + 3*8px")
+    verify_text_pixels(snap_y, "desktop-active-app", "FILES ACTIVE")
     click(85, 161)   # Back.
     click(275, 161)  # Peer Alignment.
     verify_text_pixels(shot("alignment"), "organizer-title", "PEER ALIGNMENT")
     click(475, 255)  # Align top to the other window.
     term_h = min(max(height * 50 // 100, 294), 822, height - 110)
     aligned = shot("peer-top")
-    if color_at(aligned, 46, height - term_h - 64) != white:
+    if color_at(aligned, 48, height - term_h - 64) != white:
         raise AssertionError("Peer Top did not align the visible File window to the Terminal title")
     verify_text_pixels(aligned, "desktop-active-app", "FILES ACTIVE")
     click(85, 181)   # Back from Alignment.

@@ -84,3 +84,15 @@ map is rendered. The map itself is read-only: Back restores the existing
 preview and selection; only the separate Apply Move action can move a
 window. Input loss discards the proposal, and reopening the map does not
 revive stale consent.
+
+### Snap the selected window to the precision step
+
+Native Precision Move includes **Snap X Step** and **Snap Y Step**. Choose
+1, 8 or 24 pixels, then explicitly snap just the selected axis to its
+nearest legal step coordinate. X is measured from the left edge; Y from
+the usable work-area top (48 pixels). Exact ties choose the lower value,
+and only legal grid lines inside the current work area are considered.
+An already-aligned axis and tiled mode disable its move. The existing
+position Undo/Redo records an actual snap, not a no-op. Neither peer
+window, size, visibility, focused app, saved layout nor global display
+grid changes. The opt-in Slint pilot keeps its existing precision controls.

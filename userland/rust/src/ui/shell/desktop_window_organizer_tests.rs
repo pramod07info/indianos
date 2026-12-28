@@ -597,3 +597,43 @@ fn placement_map_renders_actual_projected_geometry_and_hides_invalid_proposal(){
   assert!(row[328..612].iter().all(|&p|p!=0xffffff)); // Stale candidate has no map.
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn precision_snap_uses_nearest_legal_step_with_workspace_origin_and_ties(){
+ for step in [1,8,24] {
+  for (origin,max) in [(0,300),(48,196),(48,200),(0,940)] {
+   for v in origin..=max{
+    let snapped=WindowOrganizer::snap_axis(v,origin,max,step);
+    assert!((origin..=max).contains(&snapped));assert_eq!((snapped-origin)%step,0);
+    assert_eq!(snapped,(origin..=max).step_by(step as usize).min_by_key(|&g|((v-g).abs(),g)).unwrap());
+   }
+  }
+ }
+}
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn precision_snap_is_explicit_undoable_and_does_not_move_peer_or_change_focus(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut m=Manager::new(&fixture(width,height).wire()).unwrap();let baseline=positions(&m);
+  let orig=m.frame.windows;let front=m.front();
+  click(&mut m,602,height-25);click(&mut m,70,height-161);
+  assert_eq!(m.organizer.page,Some(OrganizerPage::Precision));
+  assert_eq!(m.organizer.step(),8);
+  assert!(m.organizer.enabled(Organize::SnapAxis(true),&m.frame,false));
+  click(&mut m,260,height-161);
+  assert_eq!(positions(&m)[0],(48,75));assert!(!m.organizer.enabled(Organize::SnapAxis(true),&m.frame,false));
+  assert!(m.organizer.enabled(Organize::SnapAxis(false),&m.frame,false));
+  click(&mut m,470,height-161);
+  assert_eq!(positions(&m)[0],(48,72));
+  assert_eq!(positions(&m)[1],baseline[1]);assert_eq!(m.frame.windows[1],orig[1]);
+  assert_eq!(m.front(),front);assert_eq!(m.frame.windows[0].width,orig[0].width);assert_eq!(m.frame.windows[0].height,orig[0].height);
+  assert!(!m.organizer.enabled(Organize::SnapAxis(false),&m.frame,true));
+  assert!(!m.organizer.enabled(Organize::SnapAxis(false),&m.frame,false));
+  let after=positions(&m);
+  click(&mut m,70,height-161);click(&mut m,475,height-218);click(&mut m,70,height-218);
+  assert_eq!(positions(&m)[0],(48,75));
+  click(&mut m,275,height-218);assert_eq!(positions(&m),after);assert_eq!(m.front(),front);
+  assert_eq!(m.organizer.saved,None);
+ }
+}

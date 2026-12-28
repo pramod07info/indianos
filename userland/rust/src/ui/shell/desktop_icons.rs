@@ -99,6 +99,8 @@ fn organize(action: Organize) -> Icon {
         Organize::Step(_) => Icon::Focus,
         Organize::Align(_) => Icon::Align,
         Organize::Center(_) => Icon::Center,
+        #[cfg(not(feature="slint-about"))]
+        Organize::SnapAxis(_) => Icon::Align,
     }
 }
 
