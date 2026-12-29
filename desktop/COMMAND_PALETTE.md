@@ -278,7 +278,16 @@ suppresses any result that exceeds u64. Select a smaller unit or delete
 a digit to recover from a multiplication overflow; rejected input digits
 retain their normal Delete/Clear recovery. Swap restores the other mode
 exactly, including its input, selected unit and error state. Clear affects
-only the visible mode. Back restores Data Size focus in Tools, and exiting
+only the visible mode. In reverse mode choose **Set SI** to select exact
+decimal KB/MB/GB/TB multipliers (1000-based), or **Set IEC** to restore
+the binary KiB/MiB/GiB/TiB family (1024-based). The literal count stays
+unchanged when the explicitly selected scale changes, e.g. 2 GB is
+2,000,000,000 bytes. The reverse family and direction are retained by
+Swap, and All opens the corresponding read-only family review; the existing
+explicit transfer still cannot replace a busy byte input. A unit-scale
+multiplication overflow can be recovered by switching families or units;
+a rejected digit must still be acknowledged by Delete/Clear.
+Back restores Data Size focus in Tools, and exiting
 or losing authenticated input discards both values. This is a separate native
 session-only arithmetic utility, not a drive-space probe or a file read.
 

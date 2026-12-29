@@ -143,10 +143,10 @@ GLYPHS = {
 }
 
 
-def verify_capacity_decimal(image, byte_count: int) -> None:
+def verify_capacity_decimal(image, byte_count: int, transfer_label: str = "BINARY KIB TO TIB") -> None:
     verify_text_pixels(image, "capacity-all-title", "SI UNITS")
     verify_text_pixels(image, "capacity-bytes", str(byte_count))
-    verify_text_pixels(image, "capacity-transfer", "BINARY KIB TO TIB")
+    verify_text_pixels(image, "capacity-transfer", transfer_label)
     for row, (label, scale) in enumerate(zip(("KB", "MB", "GB", "TB"), (1000, 10**6, 10**9, 10**12))):
         whole, remainder = divmod(byte_count, scale)
         verify_text_pixels(image, f"capacity-all-label-{row}", label)
@@ -337,7 +337,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
             x, offset, count = {"title": (36, 281, 120), "bytes": (42, 254, 300),
                                 "unit": (42, 236, 60), "whole": (102, 236, 240),
                                 "remainder": (102, 218, 240), "mode": (162, 281, 108),
-                                "status": (42, 218, 300), "copy": (282, 281, 48),
+                                "status": (42, 218, 180), "family": (240, 220, 96), "copy": (282, 281, 48),
                                 "shortcuts": (36, 62, 84), "all-title": (222, 281, 108), "transfer": (42, 71, 204)}[suffix]
         y = height - offset
     elif field.startswith("calculator-memory-"):
@@ -4643,6 +4643,18 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(reverse, "capacity-whole", "2147483648")
     verify_text_pixels(reverse, "capacity-status", "EXACT")
     verify_text_pixels(reverse, "capacity-shortcuts", "K M G T")
+    verify_text_pixels(reverse, "capacity-family", "SET SI")
+    click(utility_park, (280, height - 213))
+    decimal_reverse = shot("capacity-reverse-si")
+    verify_text_pixels(decimal_reverse, "capacity-mode", "GB COUNT")
+    verify_text_pixels(decimal_reverse, "capacity-bytes", "2")
+    verify_text_pixels(decimal_reverse, "capacity-whole", "2000000000")
+    verify_text_pixels(decimal_reverse, "capacity-family", "SET IEC")
+    click(utility_park, (155, height - 62))
+    verify_capacity_decimal(shot("capacity-reverse-si-review"), 2000000000, "BYTE INPUT BUSY")
+    click(utility_park, (310, height - 62))
+    click(utility_park, (280, height - 213))
+    verify_text_pixels(shot("capacity-reverse-iec-restored"), "capacity-whole", "2147483648")
     click(utility_park, (155, height - 62))
     all_reverse = shot("capacity-all-reverse")
     verify_text_pixels(all_reverse, "capacity-bytes", "2147483648")

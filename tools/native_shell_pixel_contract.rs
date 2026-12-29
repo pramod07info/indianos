@@ -123,6 +123,10 @@ fn main(){
         click(&mut m,100,h-62);capture(&mut m,out,"capacity-si-return");
         click(&mut m,310,h-62);
         for &byte in b"s2" {m.control(&[b'U',byte]).expect("capacity input");}
+        capture(&mut m,out,"capacity-reverse-iec");
+        click(&mut m,280,h-213);capture(&mut m,out,"capacity-reverse-si");
+        click(&mut m,155,h-62);capture(&mut m,out,"capacity-reverse-si-review");
+        click(&mut m,310,h-62);click(&mut m,280,h-213);capture(&mut m,out,"capacity-reverse-iec-restored");
         click(&mut m,155,h-62);capture(&mut m,out,"capacity-transfer-blocked");
         click(&mut m,100,h-62);capture(&mut m,out,"capacity-transfer-inert");
         click(&mut m,310,h-62);
