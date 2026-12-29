@@ -33,6 +33,19 @@ fn capture(m:&mut Manager,out:&Path,name:&str){
     let (w,h)=m.dimensions();
     // Park clear of left desktop panels, title text and both window maps.
     pointer(m,w-8,100,0);
+    if std::env::args_os().nth(2).as_deref()==Some(std::ffi::OsStr::new("--benchmark")){
+        // Host-only opt-in measurement: no screenshot I/O in timed loop.
+        let mut row=vec![0;w as usize];
+        let start=std::time::Instant::now();
+        for _ in 0..24{
+            for y in 0..h{
+                m.render_row(y,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).expect("rendered host shell scanline");
+                std::hint::black_box(&row);
+            }
+        }
+        println!("{w}x{h}-{name} {}",start.elapsed().as_nanos());
+        return;
+    }
     let mut f=BufWriter::new(File::create(out.join(format!("{w}x{h}-{name}.ppm"))).unwrap());
     write!(f,"P6\n{w} {h}\n255\n").unwrap();
     let mut row=vec![0;w as usize];

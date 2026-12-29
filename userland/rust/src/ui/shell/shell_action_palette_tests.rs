@@ -1031,6 +1031,39 @@ fn insertion_marker_is_exact_below_text_at_compact_and_wide_sizes(){
 
 #[cfg(not(feature="slint-about"))]
 #[test]
+fn native_glyph_fast_path_matches_independent_clipping_and_spacing(){
+ let text:Vec<u8>=(0..=255).collect();
+ for width in [0,1,9,10,11,12,37,640,1280]{
+  for x in [-435,-13,-9,-1,0,1,width as i32-11,width as i32-5,width as i32,width as i32+1]{
+   for y in -1..15{
+    for bytes in text.chunks(36).chain([text.as_slice(),b"WINDOWS 123 ABC".as_slice(),b"".as_slice()]){
+     let mut expected:Vec<u32>=(0..width).map(|i|i as u32^0x123456).collect();
+     let mut native=expected.clone();
+     let color=0xfedcba;
+     // Independent per-pixel baseline and original 36-character cap.
+     if (0..14).contains(&y){
+      for (index,ch) in bytes.iter().take(36).enumerate(){
+       let bits=font::glyph(*ch)[y as usize/2];
+       for bit in 0..5{
+        if bits&(1<<(4-bit))!=0{
+         for dx in 0..2{
+          let at=x+index as i32*12+bit*2+dx;
+          if (0..width as i32).contains(&at){expected[at as usize]=color;}
+         }
+        }
+       }
+      }
+     }
+     SceneRow{y,pixels:&mut native}.text(x,0,bytes,color);
+     assert_eq!(native,expected,"text width {width} x {x} y {y}");
+    }
+   }
+  }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
 fn native_row_culling_preserves_exact_pixels_and_client_read_order(){
  for (width,height) in [(640u16,480u16),(1280,800)]{
   let mut wire=manager().wire();

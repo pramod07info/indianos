@@ -181,3 +181,28 @@ replayed successfully for the six previously delivered UI screenshots
 (Dock Recent/Status, Data Size TiB, layout Arrange, edge gaps, snap X).
 The new host negative controls run alongside the existing acceptance
 suite without adding guest input or removing any guest check.
+
+### Native label clipping cost (host measurement)
+
+The native fixed-width text renderer now clips an entirely visible label once,
+then paints each 12-pixel cell's five two-pixel ink regions. It preserves both
+blank spacing columns and transparent glyph pixels; any clipped label uses
+the previous per-ink clipping path. The opt-in Slint build is unchanged.
+An independent pixel baseline checks every byte glyph, empty and oversized
+labels, both clipping edges, zero-width/narrow rows, and off-row coordinates.
+The production host shell fixture also produced 104 byte-identical PPMs
+before/after at 640×480 and 1280×800; ordinary shared glyph oracles still pass.
+
+An optional host-only benchmark mode runs 24 full raster sweeps per each
+of 52 fixture screens at each viewport, with blank synthetic clients and no
+screenshot I/O in the timed loop. Compile `tools/native_shell_pixel_contract.rs`
+with the same Rust 1.96.0 `-O` flags in both pinned trees (copy the identical
+fixture to the prior tree for comparison), run the executable with an existing
+output directory and `--benchmark`, and sum the reported nanoseconds by
+viewport. Five alternating before/after samples on the same cloud executor
+gave median totals of 0.432 → 0.413 seconds (compact, about 4%) and
+0.804 → 0.728 seconds (wide, about 9%). An earlier per-glyph clipping
+experiment did not consistently improve both sizes and was discarded.
+The measured comparisons were host-only and runner load varied; no QEMU
+wall-time or physical latency improvement is claimed. All guest acceptance
+checks and framebuffer ownership/IPC remain unchanged.

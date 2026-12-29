@@ -3387,6 +3387,24 @@ impl SceneRow<'_>{
  }
  fn text(&mut self,x:i32,y:i32,bytes:&[u8],color:u32){
   let dy=self.y-y;if !(0..14).contains(&dy){return;}
+  #[cfg(not(feature="slint-about"))]
+  {
+   // Clip once for the common entirely visible label; each cell is
+   // exactly 12 pixels, with the last two left untouched as spacing.
+   let len=bytes.len().min(36);
+   if x>=0&&i64::from(x)+(len as i64)*12<=self.pixels.len() as i64{
+    let start=x as usize;
+    for (&ch,cell) in bytes[..len].iter().zip(self.pixels[start..start+len*12].chunks_exact_mut(12)){
+     let bits=font::glyph(ch)[dy as usize/2];
+     if bits&16!=0{cell[0..2].fill(color);}
+     if bits&8!=0{cell[2..4].fill(color);}
+     if bits&4!=0{cell[4..6].fill(color);}
+     if bits&2!=0{cell[6..8].fill(color);}
+     if bits&1!=0{cell[8..10].fill(color);}
+    }
+    return;
+   }
+  }
   for (index,ch) in bytes.iter().take(36).enumerate(){
    let bits=font::glyph(*ch)[dy as usize/2];
    for bit in 0..5{if bits&(1<<(4-bit))!=0{self.fill(x+index as i32*12+bit*2,self.y,2,1,color);}}
