@@ -543,6 +543,9 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
             x, offset, count = (42 if category == "label" else 102), 214 - 35 * row - (15 if category == "rem" else 0), (60 if category == "label" else 240)
         else:
             x, offset, count = {"title": (36, 281, 120), "bytes": (42, 254, 300),
+                                "plan-title": (222, 281, 108), "plan-input": (42, 231, 300),
+                                "plan-unit": (138, 208, 204), "plan-count": (138, 185, 204),
+                                "plan-padding": (138, 162, 204), "plan-total": (42, 139, 300),
                                 "calculator-value": (42, 226, 300), "calculator-status": (42, 170, 300), "unit": (42, 236, 60), "whole": (102, 236, 240),
                                 "remainder": (102, 218, 144), "mode": (162, 281, 108),
                                 "status": (42, 218, 180), "family": (240, 218, 96), "forward-family": (260, 218, 84), "copy": (282, 281, 48),
@@ -5286,14 +5289,37 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
         verify_text_pixels(all_units, f"capacity-all-whole-{index}", str(n))
         verify_text_pixels(all_units, f"capacity-all-rem-{index}", "123")
     verify_text_pixels(all_units, "capacity-transfer", "DECIMAL KB TO TB")
+    click(utility_park,(200,height-229))
+    planned_bytes=1099511627899
+    def check_plan(frame,unit,scale):
+        # Independent ceiling math: use Python arbitrary precision so an
+        # accidental wrapping target cannot satisfy its own oracle.
+        count=(planned_bytes+scale-1)//scale
+        verify_text_pixels(frame,"capacity-plan-title","ROUND UP")
+        verify_text_pixels(frame,"capacity-plan-input",str(planned_bytes))
+        verify_text_pixels(frame,"capacity-plan-unit",unit)
+        verify_text_pixels(frame,"capacity-plan-count",str(count))
+        verify_text_pixels(frame,"capacity-plan-padding",str(count*scale-planned_bytes))
+        verify_text_pixels(frame,"capacity-plan-total",f"TOT {count*scale}")
+    check_plan(shot("capacity-plan-tib"),"TIB",1<<40)
+    click(utility_park,(100,height-98)) # Previous unit only in the read-only plan.
+    check_plan(shot("capacity-plan-gib"),"GIB",1<<30)
+    click(utility_park,(100,height-62))
+    check_plan(shot("capacity-plan-gb"),"GB",10**9)
+    click(utility_park,(260,height-62))
+    plan_returned=shot("capacity-plan-return")
+    verify_text_pixels(plan_returned,"capacity-all-title","ALL UNITS")
+    verify_text_pixels(plan_returned,"capacity-bytes",str(planned_bytes))
+    verify_text_pixels(plan_returned,"capacity-all-whole-3","1")
+    verify_text_pixels(plan_returned,"capacity-all-rem-3","123")
     click(utility_park,(299,height-229))
     oversized=shot("capacity-calculator-oversized")
     verify_text_pixels(oversized,"capacity-calculator-value","1099511627899")
     verify_text_pixels(oversized,"capacity-calculator-status","VALUE TOO LARGE")
     click(utility_park,(100,height-62))
-    # Cancel restored the CALC review focus; two tabs select the existing decimal overview.
-    press("tab", "desktop Apps keyboard focus advanced")
-    press("tab", "desktop Apps keyboard focus advanced")
+    # Cancel restored CALC; PLAN is now a separate reachable choice.
+    for _ in range(3):
+        press("tab", "desktop Apps keyboard focus advanced")
     press("ret", selected)
     verify_capacity_decimal(shot("capacity-si-units"), 1099511627899)
     click(utility_park, (100, height - 62))
@@ -6258,6 +6284,16 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     verify_utility_family_large(shot("utility-family-large-labels"))
     utility_keys(session,*"18446744073709551615","t")
     verify_large_capacity_primary(shot("capacity-large-max-byte-input"),"18446744073709551615","TB","18446744","REM","73709551615")
+    click((155,height-62)) # Existing overview, preserving the exact u64 input.
+    click((100,height-92)) # PLAN in enlarged overview.
+    move_pointer(session,pointer,park);pointer=park
+    max_input=2**64-1
+    rounded=(max_input+10**12-1)//10**12
+    verify_large_native_fields(shot("capacity-plan-large-overflow"),
+        [(42,231,300,str(max_input)),(138,208,204,"TB"),(138,185,204,str(rounded)),
+         (138,162,204,str(rounded*10**12-max_input)),(42,139,300,"TOTAL OUT OF RANGE")])
+    click((260,height-62));click((310,height-62))
+    verify_large_capacity_primary(shot("capacity-plan-large-restored"),"18446744073709551615","TB","18446744","REM","73709551615")
     utility_keys(session,"s","t","2")
     verify_large_capacity_primary(shot("capacity-large-reverse-exact"),"2","BYTES","2199023255552","EXACT")
     utility_keys(session,"f")

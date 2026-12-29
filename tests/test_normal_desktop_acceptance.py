@@ -1758,7 +1758,7 @@ class NormalDesktopControls(unittest.TestCase):
             # The memory subtraction label uses all 12 glyphs and condensed spacing.
             # Direct octal entry adds seven checks, including inert invalid digits.
             # Reverse duration composition preserves Cancel; Undo adds five exact assertions.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 439)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 461)
             self.assertIn(("converter-status", "UNDO TO 4095", (0, 0), {}), new_checks)
             self.assertIn(("converter-status", "LIVE U32 CONVERSION", (0, 0), {}), new_checks)
             self.assertIn(("converter-transfer-status","VALUE TOO LARGE",(0,0),{}),new_checks)
@@ -1785,6 +1785,8 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertIn(("converter-binary-hi", "1000000000000000", (0, 0), {}), new_checks)
             self.assertEqual([check[1] for check in new_checks if check[0] == "capacity-all-label-0"], ["KB"] * 3)
             self.assertIn(("capacity-all-title", "SI UNITS", (0, 0), {}), new_checks)
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-plan-unit"], ["TIB","GIB","GB"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-plan-count"], ["2","1025","1100"])
             self.assertIn(("capacity-mode", "GB COUNT", (0, 0), {}), new_checks)
             self.assertIn(("capacity-remainder", "99511627899", (0, 0), {}), new_checks)
             self.assertEqual([check[1] for check in new_checks if check[0] == "capacity-forward-family"], ["TO IEC", "TO SI"])
