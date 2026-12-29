@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, ChangeKind, Entry, Scope, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_entry_fields, overview_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
+    files_browser::{Browser, ChangeKind, Entry, Scope, NO_CHANGE_SELECTION, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_entry_fields, overview_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -42,12 +42,20 @@ impl Pane {
             self.page = Page::Listing;
             self.set_preview(b"READER NEEDS REOPEN");
         }
+        let inspecting_changes=matches!(self.page,Page::ListingChanges|Page::ListingChangeSummary);
+        let prior=if inspecting_changes && self.listing_status==ListingStatus::Ready {
+            self.model.listing_changes(self.listing_tool_index)
+                .and_then(|(count,change)|if self.listing_tool_index<count {change}else{None})
+        }else{None};
         let mut listing = [0u8; 256];
         let len = files_shared_listing(&mut listing);
         self.listing_status = ListingStatus::refresh(&mut self.model, &listing[..len]);
+        if inspecting_changes {
+            self.listing_tool_index=self.model.refreshed_change_index(prior,self.listing_tool_index);
+            return;
+        }
         let count = match self.page {
             Page::ExtensionGroups => self.model.extension_group(0).0,
-            Page::ListingChanges | Page::ListingChangeSummary => self.model.listing_changes(0).map_or(0, |(count, _)| count),
             _ => return,
         };
         self.listing_tool_index = self.listing_tool_index.min(count.saturating_sub(1));
@@ -354,6 +362,10 @@ impl Pane {
                 self.model.clear_listing_baseline();
                 self.listing_tool_index = 0;
             }
+            0x10 if changes && ready && self.listing_tool_index==NO_CHANGE_SELECTION => {
+                self.listing_tool_index=self.model.listing_changes(0).map_or(0,|(count,_)|count.saturating_sub(1));
+            }
+            0x0e if changes && ready && self.listing_tool_index==NO_CHANGE_SELECTION => self.listing_tool_index=0,
             0x10 if ready => self.listing_tool_index = self.listing_tool_index.saturating_sub(1),
             0x0e if ready => {
                 let count = if changes { self.model.listing_changes(0).map_or(0, |(count, _)| count) }

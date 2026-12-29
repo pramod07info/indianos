@@ -11,6 +11,7 @@ const PAGE_SIZE: usize = 3;
 pub const SHORTLIST_LIMIT: usize = 3;
 pub const VIEW_SLOTS: usize = 2;
 pub const VIEW_LABEL_LIMIT: usize = 12;
+pub const NO_CHANGE_SELECTION: usize = usize::MAX;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Order { Source, NamesAscending, NamesDescending, DirectoriesFirst, ExtensionAscending }
@@ -538,6 +539,16 @@ impl Browser {
             counts[match change { ListingChange::Added(_)=>2, ListingChange::Removed(_)=>3, ListingChange::Retyped(_)=>4 }]+=1;
         }
         Some(counts)
+    }
+
+    /// Refresh keeps an exact previous diff (including kind and current type)
+    /// when it survives. A vanished target remains deliberately unselected.
+    pub fn refreshed_change_index(&self, previous: Option<ListingChange>, prior_index:usize) -> usize {
+        if prior_index==NO_CHANGE_SELECTION { return NO_CHANGE_SELECTION; }
+        match previous {
+            Some(change)=>self.listing_change_iter().and_then(|mut changes|changes.position(|item|item==change)).unwrap_or(NO_CHANGE_SELECTION),
+            None=>0,
+        }
     }
 
     /// First exact diff index of this kind without touching selection or filters.

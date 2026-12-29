@@ -234,6 +234,11 @@ pub fn listing_change_fields(browser: &Browser, status: ListingStatus, index: us
         match browser.listing_changes(index) {
             None => rows[1].push(b"NO SAVED BASELINE"),
             Some((_, None)) => rows[1].push(b"NO LISTING CHANGES"),
+            Some((total, Some(_))) if index>=total=>{
+                rows[1].push(b"PREVIOUS CHANGE GONE");
+                rows[2].push(b"UP DOWN SELECT CHANGE");
+                rows[4].push(b"NO CURRENT TARGET");
+            }
             Some((total, Some(change))) => {
                 rows[1].push(b"CHANGE ");
                 rows[1].number(index.min(total - 1) + 1);

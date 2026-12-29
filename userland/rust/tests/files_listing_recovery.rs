@@ -313,6 +313,31 @@ fn listing_change_summary_and_kind_jump_share_full_diff_without_changing_view() 
 }
 
 #[test]
+fn listing_change_refresh_preserves_exact_identity_or_requires_new_choice() {
+    use files_browser::NO_CHANGE_SELECTION;
+    use files_browser_view::listing_change_fields;
+    let mut b=Browser::new();
+    ListingStatus::refresh(&mut b,b"f:old\nd:change\n");b.capture_listing_baseline();
+    ListingStatus::refresh(&mut b,b"f:change\nf:new\n");
+    let prior=b.listing_changes(1).unwrap().1;
+    assert!(prior.is_some());
+    let ready=ListingStatus::refresh(&mut b,b"f:new\nf:change\n");
+    let index=b.refreshed_change_index(prior,1);
+    assert_eq!(index,0);assert_eq!(b.listing_changes(index).unwrap().1,prior);
+    assert_eq!(listing_change_fields(&b,ready,index)[3].bytes(),b"new");
+    let ready=ListingStatus::refresh(&mut b,b"f:change\nf:other\n");
+    let missing=b.refreshed_change_index(prior,index);
+    assert_eq!(missing,NO_CHANGE_SELECTION);
+    assert_eq!(listing_change_fields(&b,ready,missing)[1].bytes(),b"PREVIOUS CHANGE GONE");
+    let selected=b.selected();
+    assert!(b.select_listing_change(missing,false).is_err());
+    assert!(b.select_listing_change(missing,true).is_err());
+    assert_eq!(b.selected(),selected);
+    assert_eq!(b.refreshed_change_index(None,missing),NO_CHANGE_SELECTION);
+    assert_eq!(b.select_listing_change(0,false),Ok(false)); // a new explicit choice
+}
+
+#[test]
 fn listing_changes_can_capture_a_valid_empty_baseline_and_render_long_names() {
     use files_browser_view::listing_change_fields;
     let mut b = Browser::new();
