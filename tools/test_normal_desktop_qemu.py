@@ -751,6 +751,29 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                 raise AssertionError(f"{field} has a stray pixel on the Crystal Light canvas")
 
 
+def verify_session_entry_title(image: tuple[int, int, bytes],
+                               listing: tuple[int, int, bytes],
+                               title: str, slot: int) -> None:
+    """Bind the detail ordinal to the contiguous numbered rows of its list."""
+    x, y, _ = text_field_bounds(listing, "status-tray-detail")
+    ink = bytes((38, 53, 80))
+    total = 0
+    for i in range(4):
+        glyph = GLYPHS[str(i + 1)]
+        numbered = all(
+            (color_at(listing, x + dx, y + i * 23 + dy) == ink)
+            == bool(dx < 10 and glyph[dy // 2] & (1 << (4 - dx // 2)))
+            for dy in range(14) for dx in range(12)
+        )
+        if numbered:
+            if total != i:
+                raise AssertionError("session history numbering has a gap")
+            total += 1
+    if not 1 <= slot <= total:
+        raise AssertionError("session detail has no matching retained list entry")
+    verify_text_pixels(image, "status-tray-title", f"{title}  ENTRY {slot}/{total}")
+
+
 def verify_layout_review_header(image: tuple[int,int,bytes]) -> None:
     # The session badge now shares the header with the new map button.
     # Check all three independent text fields, including trailing title cells.
@@ -2958,14 +2981,14 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
     verify_text_pixels(changes, "status-tray-detail", "2 STYLE APPLIED", (0, 23))
     history_click((panel + 247, 262))  # latest accepted reset
     detail = screen("applied-style-reset-detail")
-    verify_text_pixels(detail, "status-tray-title", "STYLE CHANGE")
+    verify_session_entry_title(detail, changes, "STYLE CHANGE", 1)
     for row, label in enumerate(("ACCENT MINT TO AMBER", "WALL GRAD TO WALL GRAD",
                                  "CHROME STD TO CHROME STD", "DOCK STD TO DOCK STD")):
         verify_text_pixels(detail, "status-tray-detail", label, (0, row * 23))
     history_click((panel + 78, 226))
     history_click((panel + 78, 302))  # preceding accepted redo
     earlier = screen("applied-style-redo-detail")
-    verify_text_pixels(earlier, "status-tray-title", "STYLE CHANGE")
+    verify_session_entry_title(earlier, changes, "STYLE CHANGE", 2)
     verify_text_pixels(earlier, "status-tray-detail", "ACCENT AMBER TO MINT")
     history_click(status)
     move_pointer(session, pointer, center)
@@ -5982,19 +6005,20 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click(status)
     click((panel+78,339))
     click((panel+78,339))
-    verify_text_pixels(shot("reading-session-change"), "status-tray-detail", "1 VISUAL AIDS CHANGED")
+    reading_history = shot("reading-session-change")
+    verify_text_pixels(reading_history, "status-tray-detail", "1 VISUAL AIDS CHANGED")
     click((panel+247,262))
     page1=shot("reading-session-aids-first")
-    verify_text_pixels(page1, "status-tray-title", "AIDS 1 OF 2")
+    verify_session_entry_title(page1, reading_history, "AIDS 1 OF 2", 1)
     for row,label in enumerate(("TITLE CONTRAST OFF TO ON", "BOLD TITLES OFF TO ON",
                                 "TITLE BUTTON EDGE OFF TO ON", "WINDOW EDGE OFF TO ON")):
         verify_text_pixels(page1, "status-tray-detail-wide", label, (0,row*23))
     click((panel+247,262))
     page2=shot("reading-session-aids-second")
-    verify_text_pixels(page2, "status-tray-title", "AIDS 2 OF 2")
+    verify_session_entry_title(page2, reading_history, "AIDS 2 OF 2", 1)
     verify_text_pixels(page2, "status-tray-detail-wide", "FILES PATH CONTRAST OFF TO ON")
     click((panel+78,262))
-    verify_text_pixels(shot("reading-session-aids-return"), "status-tray-title", "AIDS 1 OF 2")
+    verify_session_entry_title(shot("reading-session-aids-return"), reading_history, "AIDS 1 OF 2", 1)
     click(status)
     click((460,height-25))
     click((115,height-237))
@@ -6949,6 +6973,7 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     line(session_changes,panel+16,133,"2 FOCUS TERMINAL")
     click((panel+247,262)) # exact before/after focus, without switching windows
     focus_detail=shot("session-focus-detail")
+    verify_session_entry_title(focus_detail, session_changes, "CHANGE DETAIL", 1)
     line(focus_detail,panel+16,110,"1 FOCUS FILES")
     line(focus_detail,panel+16,133,"BEFORE  TERMINAL")
     line(focus_detail,panel+16,156,"AFTER   FILES")
@@ -6959,12 +6984,14 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
         acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
     acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
     older = shot("session-older-detail")
+    verify_session_entry_title(older, session_changes, "CHANGE DETAIL", 2)
     line(older, panel+16, 110, "2 FOCUS TERMINAL")
     line(older, panel+16, 133, "BEFORE  FILES")
     line(older, panel+16, 156, "AFTER   TERMINAL")
     verify_text_pixels(older, "desktop-active-app", "FILES ACTIVE")
     click((panel+78,262))  # newer entry through the same visible control
     newer = shot("session-newer-detail")
+    verify_session_entry_title(newer, session_changes, "CHANGE DETAIL", 1)
     line(newer, panel+16, 110, "1 FOCUS FILES")
     line(newer, panel+16, 133, "BEFORE  TERMINAL")
     line(newer, panel+16, 156, "AFTER   FILES")
@@ -7131,7 +7158,7 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     line(moved, panel + 16, 133, "2 FOCUS FILES")
     click((panel + 247, 262))  # inspect the exact retained movement
     detail = shot("session-movement-detail")
-    line(detail, panel + 16, 73, "CHANGE DETAIL")
+    verify_session_entry_title(detail, moved, "CHANGE DETAIL", 1)
     line(detail, panel + 16, 110, "1 FILES MOVED")
     line(detail, panel + 16, 133, "FROM X Y  45 75")
     line(detail, panel + 16, 156, "TO X Y    85 95")

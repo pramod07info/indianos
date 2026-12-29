@@ -21,6 +21,41 @@ finally:
     sys.path.pop(0)
 
 
+class SessionEntryTitleEvidence(unittest.TestCase):
+    @staticmethod
+    def frame(size, titles):
+        w, h = size
+        pixels = bytearray(w * h * 3)
+        for x, y, label in titles:
+            for i, char in enumerate(label):
+                for dy in range(14):
+                    for dx in range(10):
+                        if harness.GLYPHS[char][dy // 2] & (1 << (4 - dx // 2)):
+                            offset = ((y + dy) * w + x + i * 12 + dx) * 3
+                            pixels[offset:offset+3] = bytes((38, 53, 80))
+        return w, h, bytes(pixels)
+
+    def test_exact_position_and_page_are_independent_at_both_viewports(self):
+        for size in ((640, 480), (1280, 800)):
+            x = size[0] - 418
+            listing = self.frame(size, [(x, 110, "1 VISUAL AIDS CHANGED"),
+                                        (x, 133, "2 FOCUS FILES"),
+                                        (x, 156, "3 STYLE APPLIED")])
+            detail = self.frame(size, [(x, 73, "AIDS 2 OF 2  ENTRY 1/3")])
+            harness.verify_session_entry_title(detail, listing, "AIDS 2 OF 2", 1)
+            for wrong in ("AIDS 2 OF 2  ENTRY 1/4", "AIDS 2 OF 2  ENTRY 2/3",
+                          "AIDS 1 OF 2  ENTRY 1/3"):
+                with self.assertRaises(AssertionError):
+                    harness.verify_session_entry_title(self.frame(size, [(x, 73, wrong)]),
+                                                       listing, "AIDS 2 OF 2", 1)
+            with self.assertRaisesRegex(AssertionError, "no matching retained"):
+                harness.verify_session_entry_title(detail, listing, "AIDS 2 OF 2", 4)
+            gap = self.frame(size, [(x, 110, "1 VISUAL AIDS CHANGED"),
+                                    (x, 156, "3 STYLE APPLIED")])
+            with self.assertRaisesRegex(AssertionError, "numbering has a gap"):
+                harness.verify_session_entry_title(detail, gap, "AIDS 2 OF 2", 1)
+
+
 class DesktopPhaseTimings(unittest.TestCase):
     def test_success_preserves_return_value_and_reports_host_time(self):
         output = io.StringIO()

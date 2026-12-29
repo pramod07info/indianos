@@ -262,6 +262,25 @@ impl Tray{
   rows
  }
  #[cfg(not(feature="slint-about"))]
+ fn session_detail_title(&self)->Line{
+  let mut title=Line::new();
+  if let Some(aids)=self.detail_aids(){
+   title.push(b"AIDS ");title.number(u16::from(self.aid_page)+1);
+   title.push(b" OF ");title.number(u16::from(aids.pages()));
+  }else if self.detail_entry.is_some_and(|(_,entry)|entry.style.is_some()){
+   title.push(b"STYLE CHANGE");
+  }else{title.push(b"CHANGE DETAIL");}
+  // The retained entry ordinal is separate from a multi-page aid detail.
+  // Do not invent an index if a new change invalidated the detail.
+  if let Some((index,entry))=self.detail_entry{
+   if self.changes.get(usize::from(index)).copied().flatten()==Some(entry){
+    title.push(b"  ENTRY ");title.number(u16::from(index)+1);
+    title.push(b"/");title.number(self.changes.iter().flatten().count() as u16);
+   }
+  }
+  title
+ }
+ #[cfg(not(feature="slint-about"))]
  fn session_detail_lines(&self)->[Line;4]{
   let mut rows=[Line::new();4];
   let Some((index,entry))=self.detail_entry else{
@@ -539,14 +558,14 @@ impl Tray{
   row.fill(left+1,TOP+1,WIDTH-2,HEIGHT-2,shell);
   row.fill(left+9,TOP+10,WIDTH-18,31,title);
   #[cfg(not(feature="slint-about"))]
-  let mut aid_title=Line::new();
+  let detail_title=if page==Page::SessionChangeDetail{self.session_detail_title()}else{Line::new()};
   let title:&[u8]=match page{
    Page::Overview=>b"DESKTOP STATUS",Page::Windows=>b"WINDOW DETAILS",
    Page::Display=>b"DISPLAY STATUS",Page::Input=>b"INPUT STATUS",Page::Pins=>b"PIN A READOUT",
    Page::Diagnostics=>b"STATUS DIAGNOSTICS",Page::Geometry=>b"DISPLAY EDGES",
    #[cfg(not(feature="slint-about"))] Page::SessionChanges=>b"SESSION CHANGES",
    #[cfg(not(feature="slint-about"))] Page::HistoryOptions=>b"HISTORY OPTIONS",
-   #[cfg(not(feature="slint-about"))] Page::SessionChangeDetail=>if let Some(aids)=self.detail_aids(){aid_title.push(b"AIDS ");aid_title.number(u16::from(self.aid_page)+1);aid_title.push(b" OF ");aid_title.number(u16::from(aids.pages()));aid_title.bytes()}else if self.detail_entry.is_some_and(|(_,entry)|entry.style.is_some()){b"STYLE CHANGE"}else{b"CHANGE DETAIL"},
+   #[cfg(not(feature="slint-about"))] Page::SessionChangeDetail=>detail_title.bytes(),
    #[cfg(not(feature="slint-about"))] Page::ConfirmSessionClear=>b"CLEAR CHANGES?",
    Page::Visual=>b"VISUAL AIDS",Page::Bounds=>b"WINDOW EDGES",
    Page::Checkpoint=>b"DESKTOP CHECKPOINT",Page::CompareWindows=>b"COMPARE WINDOWS",
@@ -1364,16 +1383,20 @@ mod tests {
    click(&mut m,width-90,22);click(&mut m,left+78,339);click(&mut m,left+78,339);click(&mut m,left+247,262);
    assert!(m.status_tray.page==Some(Page::SessionChangeDetail));
    assert_eq!(m.status_tray.detail_entry.unwrap().0,0);
+   assert_eq!(m.status_tray.session_detail_title().bytes(),b"AIDS 1 OF 2  ENTRY 1/3");
    assert_eq!(m.status_tray.controls().len(),6);
    assert!(m.status_tray.adjacent_session_entry(true).is_none());
    click(&mut m,left+247,262);assert_eq!(m.status_tray.aid_page,1);
+   assert_eq!(m.status_tray.session_detail_title().bytes(),b"AIDS 2 OF 2  ENTRY 1/3");
    click(&mut m,left+247,299); // older entry, resets per-entry page
    assert_eq!(m.status_tray.detail_entry.unwrap().0,1);assert_eq!(m.status_tray.aid_page,0);
    assert_eq!(m.status_tray.session_detail_lines()[0].bytes(),b"2 FILES MOVED");
+   assert_eq!(m.status_tray.session_detail_title().bytes(),b"CHANGE DETAIL  ENTRY 2/3");
    assert!(m.status_tray.focused()==Some(Action::StepSessionEntry(false)));
    m.control(b"K\n").unwrap(); // same focused action from the keyboard
    assert_eq!(m.status_tray.detail_entry.unwrap().0,2);
    assert_eq!(m.status_tray.session_detail_lines()[0].bytes(),b"3 FOCUS TERMINAL");
+   assert_eq!(m.status_tray.session_detail_title().bytes(),b"CHANGE DETAIL  ENTRY 3/3");
    m.control(b"K\n").unwrap();assert_eq!(m.status_tray.detail_entry.unwrap().0,2); // no wrap
    click(&mut m,left+78,262);assert_eq!(m.status_tray.detail_entry.unwrap().0,1);
    click(&mut m,left+78,262);assert_eq!(m.status_tray.detail_entry.unwrap().0,0);
@@ -1384,6 +1407,7 @@ mod tests {
    assert_eq!(m.status_tray.session_detail_lines()[0].bytes(),b"SESSION HISTORY CHANGED");
    let live=m.status_snapshot();m.status_tray.apply(Action::StepSessionEntry(false),live);
    assert!(m.status_tray.detail_entry.is_none());assert_eq!(m.status_tray.controls().len(),2);
+   assert_eq!(m.status_tray.session_detail_title().bytes(),b"CHANGE DETAIL");
    click(&mut m,left+78,226);assert!(m.status_tray.focused().is_none());
   }
  }
