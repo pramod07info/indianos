@@ -151,6 +151,14 @@ impl Studio{
  #[cfg(not(feature="slint-about"))]
  pub(super) fn saved_applied_history(self)->AppliedHistory{self.applied_history}
  #[cfg(not(feature="slint-about"))]
+ pub(super) fn record_direct_theme(&mut self,old:ShellTheme,style:StyleSpec,new:ShellTheme){
+  if old==new{return;}
+  self.applied_history.change(old,style,new,style);
+  // A separate direct application invalidates the prior historical preview.
+  // Keep the private Style draft and recipe slots untouched.
+  self.applied_preview=None;
+ }
+ #[cfg(not(feature="slint-about"))]
  pub(super) fn applied_preview_active(self)->bool{self.applied_preview.is_some()}
  pub(super) fn shown_theme(self,applied:ShellTheme)->ShellTheme{
   #[cfg(not(feature="slint-about"))]
@@ -1177,6 +1185,22 @@ mod contrast_tests{
    click(&mut m,100,h-88);assert!(!m.studio.unwrap().applied_preview_active());assert!(m.theme==CrystalLight);
    click(&mut m,245,h-88);assert!(m.theme==CrystalDark);
    click(&mut m,100,h-61);assert_eq!(m.studio.unwrap().page,Page::Compare);assert_eq!(m.launcher_focus,Some(APPLIED_HISTORY_INDEX));
+  }
+ }
+ #[test]
+ fn direct_theme_key_records_recovery_even_while_studio_is_open(){
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=fixture(w,h);let style=m.style;
+   m.control(b"Ka").unwrap();m.control(b"Kt").unwrap();assert!(m.theme==CrystalDark);
+   click(&mut m,84,h-90);click(&mut m,84,h-57);click(&mut m,270,h-51);
+   assert!(m.studio.unwrap().enabled(AppliedUndo));
+   assert!(m.studio.unwrap().applied_history.undo.unwrap().theme==CrystalLight);
+   click(&mut m,245,h-76);assert!(m.studio.unwrap().applied_preview_active());assert!(m.theme==CrystalDark);
+   m.control(b"Kt").unwrap();assert!(m.theme==CrystalLight);assert!(!m.studio.unwrap().applied_preview_active());
+   assert!(m.studio.unwrap().applied_history.undo.unwrap().theme==CrystalDark);
+   click(&mut m,100,h-108);assert!(m.theme==CrystalDark);assert!(m.style==style);
+   m.control(b"Ka").unwrap();m.control(b"Ka").unwrap();click(&mut m,84,h-90);click(&mut m,84,h-57);click(&mut m,270,h-51);
+   assert!(m.studio.unwrap().enabled(AppliedRedo));click(&mut m,245,h-108);assert!(m.theme==CrystalLight);
   }
  }
  #[test]

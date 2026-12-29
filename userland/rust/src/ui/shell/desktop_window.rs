@@ -1610,7 +1610,11 @@ impl Manager{
  }
  fn apply_direct_theme(&mut self,theme:ShellTheme){
   #[cfg(not(feature="slint-about"))]
-  self.applied_history.change(self.theme,self.style,theme,self.style);
+  if let Some(studio)=&mut self.studio{
+   studio.record_direct_theme(self.theme,self.style,theme);
+  }else{
+   self.applied_history.change(self.theme,self.style,theme,self.style);
+  }
   self.theme=theme;
  }
  fn activate_launcher_choice(&mut self,choice:usize){
@@ -2511,7 +2515,8 @@ impl Manager{
      }else{next.activate_only_search_match();}
     },
     b't' if next.frame.launcher=>{
-     next.theme=if next.theme==CrystalLight{CrystalDark}else{CrystalLight};
+     let theme=if next.theme==CrystalLight{CrystalDark}else{CrystalLight};
+     next.apply_direct_theme(theme);
     },
     b'1'|b'2'=>{let front=key-b'0';next.frame.windows[front as usize-1].minimized=false;next.frame.front=front;},
     b'h'=>{if next.floating.is_none(){
