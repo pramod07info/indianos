@@ -14,7 +14,7 @@ from pathlib import Path
 from test_normal_desktop_qemu import (
     ACK, COMMITTED, COMPOSITOR, NAMED_COMMIT, READBACK, READY, SHUTDOWN, STOPPED,
     acknowledged_key, close, exercise_window_switcher, move_pointer, pointer_button, spawn,
-    utility_keys, verify_hindi_title, verify_text_pixels, verify_switcher_geometry,
+    utility_keys, verify_hindi_title, verify_hindi_switcher, verify_text_pixels, verify_switcher_geometry,
 )
 
 
@@ -121,6 +121,9 @@ def verify_native_pilot(session, folder: Path, size: tuple[int, int],
     click(180,height-181)
     acknowledged_key(session,"a","desktop Settings closed")
     verify_hindi_title(shot("files-title"),"FILES",enabled=True)
+    acknowledged_key(session,"tab","desktop Window Switcher opened")
+    verify_hindi_switcher(shot("window-switcher"),enabled=True)
+    acknowledged_key(session,"a","desktop Window Switcher canceled")
     acknowledged_key(session,"2","R031.1 user switched to Terminal app")
     verify_hindi_title(shot("terminal-title"),"TERMINAL",enabled=True)
     acknowledged_key(session,"1","R031.1 user switched to Files app")

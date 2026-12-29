@@ -28,7 +28,8 @@ class NativePilotArchiveTests(unittest.TestCase):
         self.segment=b"\n".join(mark.encode() for mark in (
             "desktop Apps search query acknowledged","desktop Apps keyboard selection acknowledged",
             "desktop Utility key acknowledged","desktop Settings closed",
-            "R031.1 user switched to Files app","R031.1 user switched to Terminal app"))+b"\n"
+            "R031.1 user switched to Files app","R031.1 user switched to Terminal app",
+            "desktop Window Switcher opened","desktop Window Switcher canceled"))+b"\n"
         self.after=(audit.SHUTDOWN+"\n"+audit.STOPPED+"\n").encode()
         self.payload["switcher.serial.log"]=self.before+self.segment+self.after
         self.receipt={
@@ -44,6 +45,7 @@ class NativePilotArchiveTests(unittest.TestCase):
         self.refresh()
         self.text=patch.object(audit,"verify_text_pixels").start()
         self.title=patch.object(audit,"verify_hindi_title").start()
+        self.switcher=patch.object(audit,"verify_hindi_switcher").start()
         self.addCleanup(patch.stopall)
 
     def refresh(self):
@@ -64,6 +66,7 @@ class NativePilotArchiveTests(unittest.TestCase):
         self.assertEqual(list(result["captures"]),audit.CAPTURES)
         self.assertEqual([call.args[1] for call in self.title.call_args_list],["FILES","TERMINAL","FILES"])
         self.assertEqual([call.kwargs["enabled"] for call in self.title.call_args_list],[True,True,False])
+        self.switcher.assert_called_once()
         self.assertIn(("calculator-value","15"),[call.args[1:] for call in self.text.call_args_list])
         self.assertEqual(result["serial_sha256"],audit.sha256(self.segment))
 

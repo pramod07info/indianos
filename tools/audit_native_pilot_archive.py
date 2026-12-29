@@ -13,11 +13,11 @@ import zipfile
 from audit_native_capture_archive import HEX64, PPM, checked_frame, unique_object
 from test_normal_desktop_qemu import (
     ACK, COMMITTED, COMPOSITOR, NAMED_COMMIT, READBACK, READY, SHUTDOWN, STOPPED,
-    verify_hindi_title, verify_text_pixels,
+    verify_hindi_title, verify_hindi_switcher, verify_text_pixels,
 )
 
 CAPTURES = [
-    "pilot-language-settings.ppm", "pilot-files-title.ppm", "pilot-terminal-title.ppm",
+    "pilot-language-settings.ppm", "pilot-files-title.ppm", "pilot-window-switcher.ppm", "pilot-terminal-title.ppm",
     "pilot-english-restored.ppm", "pilot-calculator-clear-entry.ppm",
     "pilot-calculator-clear-pointer.ppm", "pilot-calculator-result.ppm", "pilot-files-return.ppm",
 ]
@@ -75,7 +75,8 @@ def audit_members(read, names: set[str], revision: str) -> dict:
         raise ValueError("native pilot serial digest mismatch")
     for mark in ("desktop Apps search query acknowledged","desktop Apps keyboard selection acknowledged",
                  "desktop Utility key acknowledged","desktop Settings closed",
-                 "R031.1 user switched to Files app","R031.1 user switched to Terminal app"):
+                 "R031.1 user switched to Files app","R031.1 user switched to Terminal app",
+                 "desktop Window Switcher opened","desktop Window Switcher canceled"):
         if mark.encode() not in selected:
             raise ValueError(f"missing native pilot physical action marker: {mark}")
     if any(mark.encode() in selected for mark in (ACK,COMMITTED,NAMED_COMMIT,READBACK,SHUTDOWN)):
@@ -96,6 +97,7 @@ def audit_members(read, names: set[str], revision: str) -> dict:
     for name,app,enabled in (("files-title","FILES",True),("terminal-title","TERMINAL",True),
                               ("english-restored","FILES",False)):
         verify_hindi_title(get(name),app,enabled=enabled)
+    verify_hindi_switcher(get("window-switcher"),enabled=True)
     for name in ("calculator-clear-entry","calculator-clear-pointer"):
         for field,value in (("first","12"),("operator","ADD"),("value","0"),("status","ENTER SECOND NUMBER")):
             verify_text_pixels(get(name),"calculator-"+field,value)

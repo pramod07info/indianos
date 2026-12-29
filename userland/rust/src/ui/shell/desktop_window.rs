@@ -2471,7 +2471,7 @@ impl Manager{
      next.set_launcher(true);
      let switcher=Switcher::new(next.frame.front);
      #[cfg(not(feature="slint-about"))]
-     let switcher=switcher.with_access(next.access_tools.large_labels(),next.access_tools.outline_focus(),next.access&STRONG_FOCUS!=0);
+     let switcher=switcher.with_access(next.access_tools.large_labels(),next.access_tools.outline_focus(),next.access&STRONG_FOCUS!=0).with_hindi_titles(next.hindi_title_preview);
      next.switcher=Some(switcher);
     }else if let Some(switcher)=next.switcher.as_mut(){
      let decision=switcher.key(*key);

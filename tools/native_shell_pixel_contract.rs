@@ -68,6 +68,8 @@ fn main(){
         capture(&mut m,out,"hindi-language-settings");
         click(&mut m,180,h-181);key(&mut m,b'a');key(&mut m,b'1');
         capture(&mut m,out,"hindi-files-title");
+        m.control(b"WO").expect("localized switcher");capture(&mut m,out,"hindi-window-switcher");
+        m.control(b"Wa").expect("cancel localized switcher");
         key(&mut m,b'2');capture(&mut m,out,"hindi-terminal-title");
         key(&mut m,b'1');key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"hindi");key(&mut m,b'\n');
         click(&mut m,180,h-181);key(&mut m,b'a');capture(&mut m,out,"hindi-title-restored");

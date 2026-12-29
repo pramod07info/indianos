@@ -1717,6 +1717,7 @@ class NormalDesktopControls(unittest.TestCase):
                      patch.object(harness,"verify_hindi_files",side_effect=lambda image:checks.append(("hindi-files",))), \
                      patch.object(harness,"verify_hindi_apps_files",side_effect=lambda image:checks.append(("hindi-apps",))), \
                      patch.object(harness,"verify_hindi_title",side_effect=lambda image,app,enabled:checks.append(("hindi-title",app,enabled))), \
+                     patch.object(harness,"verify_hindi_switcher",side_effect=lambda image,enabled:checks.append(("hindi-switcher",enabled))), \
                      patch.object(harness,"launcher_has_focus",side_effect=focus):
                     harness.exercise_app_command_palette_search(session,Path("mock"),size,park=point)
                 self.assertEqual(tuple(session.position),center)
@@ -1748,17 +1749,19 @@ class NormalDesktopControls(unittest.TestCase):
                  patch.object(switcher_harness,"move_pointer"),patch.object(switcher_harness,"pointer_button"), \
                  patch.object(switcher_harness,"utility_keys") as utility, \
                  patch.object(switcher_harness,"verify_hindi_title") as title, \
+                 patch.object(switcher_harness,"verify_hindi_switcher") as switcher, \
                  patch.object(switcher_harness,"verify_text_pixels") as text:
                 receipt=switcher_harness.verify_native_pilot(session,Path("mock"),size,(10,60))
                 captures=receipt["captures"]
                 self.assertEqual(receipt["serial_range"],[0,len(session.output)])
                 self.assertEqual(receipt["serial_sha256"],__import__("hashlib").sha256(session.output).hexdigest())
-                self.assertEqual(captures,["pilot-language-settings.ppm","pilot-files-title.ppm",
+                self.assertEqual(captures,["pilot-language-settings.ppm","pilot-files-title.ppm","pilot-window-switcher.ppm",
                     "pilot-terminal-title.ppm","pilot-english-restored.ppm","pilot-calculator-clear-entry.ppm",
                     "pilot-calculator-clear-pointer.ppm","pilot-calculator-result.ppm","pilot-files-return.ppm"])
                 self.assertEqual(len({c.args[0].name for c in session.shot.call_args_list}),len(captures))
                 self.assertEqual([c.args[1] for c in title.call_args_list],["FILES","TERMINAL","FILES"])
                 self.assertEqual([c.kwargs["enabled"] for c in title.call_args_list],[True,True,False])
+                switcher.assert_called_once_with(image,enabled=True)
                 self.assertIn(("calculator-value","15"),[c.args[1:] for c in text.call_args_list])
                 self.assertEqual(utility.call_count,3)
                 self.assertNotIn("q",[k for k,m in keys])
