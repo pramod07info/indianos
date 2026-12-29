@@ -12,6 +12,9 @@ on:
       - 'tools/test_window_switcher_qemu.py'
       - 'tools/audit_native_pilot_archive.py'
       - 'tests/test_native_pilot_archive.py'
+      - 'tools/verify_hindi_label_assets.py'
+      - 'tests/test_hindi_label_assets.py'
+      - 'desktop/HINDI_LABEL_LICENSE.txt'
       - '.github/workflows/window-switcher-qemu.yml'
   push:
     branches: [main]
@@ -24,6 +27,9 @@ on:
       - 'tools/test_window_switcher_qemu.py'
       - 'tools/audit_native_pilot_archive.py'
       - 'tests/test_native_pilot_archive.py'
+      - 'tools/verify_hindi_label_assets.py'
+      - 'tests/test_hindi_label_assets.py'
+      - 'desktop/HINDI_LABEL_LICENSE.txt'
       - '.github/workflows/window-switcher-qemu.yml'
 permissions:
   contents: read
@@ -55,6 +61,8 @@ jobs:
           rustc --edition=2021 --test userland/rust/tests/desktop_window.rs -o build/window-switcher-tests
           build/window-switcher-tests switcher
           python3 -m unittest discover -s tests -p test_native_pilot_archive.py -v
+          python3 -m unittest discover -s tests -p test_hindi_label_assets.py -v
+          python3 tools/verify_hindi_label_assets.py
           cargo run --locked --offline --release --manifest-path tools/rust/Cargo.toml \
             --features desktop-fixture --bin indianos-desktop-fixture -- \
             --output "$PWD/build/window-switcher-media/volume.raw" \
