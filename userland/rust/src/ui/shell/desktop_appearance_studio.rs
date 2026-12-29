@@ -3,10 +3,14 @@ use super::{LauncherAction,LauncherChoice,SceneRow,ShellPalette,ShellTheme,Rgb};
 use super::ShellTheme::*;
 
 #[derive(Clone,Copy,PartialEq,Eq,Debug)]
-pub(super) enum Page { Compare, Style, Recipes, Gallery, #[cfg(not(feature="slint-about"))] AccentGallery, #[cfg(not(feature="slint-about"))] AccentDetail, #[cfg(not(feature="slint-about"))] StyleHistory, #[cfg(not(feature="slint-about"))] StyleCompare, #[cfg(not(feature="slint-about"))] RecipeRecovery, #[cfg(not(feature="slint-about"))] RecipeCompare, #[cfg(not(feature="slint-about"))] RecipeTokens, #[cfg(not(feature="slint-about"))] Contrast, #[cfg(not(feature="slint-about"))] ContrastDetail(u8) }
+pub(super) enum Page { Compare, Style, Recipes, Gallery, #[cfg(not(feature="slint-about"))] AppliedHistory, #[cfg(not(feature="slint-about"))] AccentGallery, #[cfg(not(feature="slint-about"))] AccentDetail, #[cfg(not(feature="slint-about"))] StyleHistory, #[cfg(not(feature="slint-about"))] StyleCompare, #[cfg(not(feature="slint-about"))] RecipeRecovery, #[cfg(not(feature="slint-about"))] RecipeCompare, #[cfg(not(feature="slint-about"))] RecipeTokens, #[cfg(not(feature="slint-about"))] Contrast, #[cfg(not(feature="slint-about"))] ContrastDetail(u8) }
 #[derive(Clone,Copy,PartialEq,Eq)]
 pub(super) enum Action {
  Open, Previous, Next, Inspect, ShowBaseline, Pin, Swap, ApplyTheme, ResetTheme, Back, Style,
+ #[cfg(not(feature="slint-about"))] AppliedHistory,
+ #[cfg(not(feature="slint-about"))] AppliedHistoryBack,
+ #[cfg(not(feature="slint-about"))] AppliedUndo,
+ #[cfg(not(feature="slint-about"))] AppliedRedo,
  AccentBack, AccentNext, Wallpaper,
  #[cfg(not(feature="slint-about"))] AccentGallery,
  #[cfg(not(feature="slint-about"))] AccentPick(u8),
@@ -80,6 +84,21 @@ pub(super) fn theme_name(theme:ShellTheme)->&'static [u8]{
 
 #[derive(Clone,Copy,PartialEq,Eq)]
 struct Recipe { theme:ShellTheme, style:StyleSpec }
+// An applied appearance change is one complete pair, including the theme
+// and all four style fields. This is independent of private draft edits
+// and saved recipe slots, and remains memory-only for the PID4 session.
+#[cfg(not(feature="slint-about"))]
+#[derive(Clone,Copy,Default)]
+pub(super) struct AppliedHistory { undo:Option<Recipe>, redo:Option<Recipe> }
+#[cfg(not(feature="slint-about"))]
+impl AppliedHistory{
+ pub(super) fn change(&mut self,prior_theme:ShellTheme,prior_style:StyleSpec,theme:ShellTheme,style:StyleSpec){
+  let before=Recipe{theme:prior_theme,style:prior_style};
+  if before!= (Recipe{theme,style}){self.undo=Some(before);self.redo=None;}
+ }
+ fn undo(&mut self,current:Recipe)->Option<Recipe>{let previous=self.undo.take()?;self.redo=Some(current);Some(previous)}
+ fn redo(&mut self,current:Recipe)->Option<Recipe>{let next=self.redo.take()?;self.undo=Some(current);Some(next)}
+}
 #[cfg(not(feature="slint-about"))]
 impl Recipe {
  fn colors(self)->[Rgb;6]{
@@ -112,18 +131,23 @@ pub(super) struct Studio{
  pub(super) page:Page, baseline:ShellTheme, candidate:ShellTheme, inspect:bool, baseline_on:bool, draft:StyleSpec,
  recipes:[Option<Recipe>;2], slot:usize, preview:Option<Recipe>, dark:bool, selection:usize, gallery_preview:bool,
  #[cfg(not(feature="slint-about"))] shelf:RecipeShelf,
+ #[cfg(not(feature="slint-about"))] applied_history:AppliedHistory,
  #[cfg(not(feature="slint-about"))] accent_candidate:u8,
  #[cfg(not(feature="slint-about"))] style_undo:Option<StyleSpec>,
  #[cfg(not(feature="slint-about"))] style_redo:Option<StyleSpec>,
 }
 impl Studio{
  pub(super) fn new(theme:ShellTheme,style:StyleSpec)->Self{
-  Self{page:Page::Compare,baseline:theme,candidate:turn(theme,false),inspect:false,baseline_on:false,draft:style,recipes:[None;2],slot:0,preview:None,dark:false,selection:0,gallery_preview:false,#[cfg(not(feature="slint-about"))] shelf:RecipeShelf::default(),#[cfg(not(feature="slint-about"))] accent_candidate:style.accent,#[cfg(not(feature="slint-about"))] style_undo:None,#[cfg(not(feature="slint-about"))] style_redo:None}
+  Self{page:Page::Compare,baseline:theme,candidate:turn(theme,false),inspect:false,baseline_on:false,draft:style,recipes:[None;2],slot:0,preview:None,dark:false,selection:0,gallery_preview:false,#[cfg(not(feature="slint-about"))] shelf:RecipeShelf::default(),#[cfg(not(feature="slint-about"))] applied_history:AppliedHistory::default(),#[cfg(not(feature="slint-about"))] accent_candidate:style.accent,#[cfg(not(feature="slint-about"))] style_undo:None,#[cfg(not(feature="slint-about"))] style_redo:None}
  }
  #[cfg(not(feature="slint-about"))]
  pub(super) fn restore_shelf(&mut self,shelf:RecipeShelf){self.recipes=shelf.slots;self.shelf=shelf;}
  #[cfg(not(feature="slint-about"))]
  pub(super) fn saved_shelf(self)->RecipeShelf{self.shelf}
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn restore_applied_history(&mut self,history:AppliedHistory){self.applied_history=history;}
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn saved_applied_history(self)->AppliedHistory{self.applied_history}
  pub(super) fn shown_theme(self,applied:ShellTheme)->ShellTheme{
   #[cfg(not(feature="slint-about"))]
   if matches!(self.page,Page::Contrast|Page::ContrastDetail(_)){return if self.inspect{self.candidate}else if self.baseline_on{self.baseline}else{applied};}
@@ -147,6 +171,10 @@ impl Studio{
    #[cfg(not(feature="slint-about"))] UndoRecipes=>self.shelf.undo.is_some(),
    #[cfg(not(feature="slint-about"))] RedoRecipes=>self.shelf.redo.is_some(),
    #[cfg(not(feature="slint-about"))] ForgetRecovery=>self.shelf.undo.is_some()||self.shelf.redo.is_some(),
+   #[cfg(not(feature="slint-about"))] AppliedHistory=>self.page==Page::Compare,
+   #[cfg(not(feature="slint-about"))] AppliedHistoryBack=>self.page==Page::AppliedHistory,
+   #[cfg(not(feature="slint-about"))] AppliedUndo=>self.page==Page::AppliedHistory&&self.applied_history.undo.is_some(),
+   #[cfg(not(feature="slint-about"))] AppliedRedo=>self.page==Page::AppliedHistory&&self.applied_history.redo.is_some(),
    #[cfg(not(feature="slint-about"))] AccentGallery=>self.page==Page::Style,
    #[cfg(not(feature="slint-about"))] AccentPick(index)=>self.page==Page::AccentGallery&&usize::from(index)<ACCENTS.len(),
    #[cfg(not(feature="slint-about"))] AccentUse|AccentCancel|AccentInfo=>self.page==Page::AccentGallery,
@@ -163,7 +191,19 @@ impl Studio{
   if !self.enabled(action){return;}
   #[cfg(not(feature="slint-about"))] let before=self.recipes;
   #[cfg(not(feature="slint-about"))] let before_style=self.draft;
+  #[cfg(not(feature="slint-about"))] let before_applied=Recipe{theme:*theme,style:*applied};
   match action{
+   #[cfg(not(feature="slint-about"))] AppliedHistory=>self.page=Page::AppliedHistory,
+   #[cfg(not(feature="slint-about"))] AppliedHistoryBack=>self.page=Page::Compare,
+   #[cfg(not(feature="slint-about"))] AppliedUndo|AppliedRedo=>{
+    let target=if action==AppliedUndo{self.applied_history.undo(before_applied)}else{self.applied_history.redo(before_applied)};
+    if let Some(target)=target{
+     *theme=target.theme;*applied=target.style;
+     self.baseline=*theme;self.candidate=turn(*theme,false);self.draft=*applied;
+     self.inspect=false;self.baseline_on=false;self.preview=None;self.gallery_preview=false;
+     self.style_undo=None;self.style_redo=None;
+    }
+   },
    #[cfg(not(feature="slint-about"))] Contrast=>{self.page=Page::Contrast;},
    #[cfg(not(feature="slint-about"))] ContrastBack=>{self.page=Page::Compare;},
    #[cfg(not(feature="slint-about"))] ContrastRole(role)=>{if self.page==Page::Contrast&&role<5{self.page=Page::ContrastDetail(role);}},
@@ -226,6 +266,10 @@ impl Studio{
   }
   #[cfg(not(feature="slint-about"))]
   if matches!(action,CaptureApplied|CaptureDraft|ClearRecipe|SwapRecipes){self.shelf.change(before,self.recipes);}
+  #[cfg(not(feature="slint-about"))]
+  if matches!(action,ApplyTheme|ApplyStyle|ApplyRecipe){
+   self.applied_history.change(before_applied.theme,before_applied.style,*theme,*applied);
+  }
   #[cfg(not(feature="slint-about"))] {
    // This recovery belongs only to the private current Style draft.
    // Opening a new draft or committing/cancelling clears its history.
@@ -236,7 +280,7 @@ impl Studio{
   }
  }
  pub(super) fn choices(self)->&'static [LauncherChoice]{
-  match self.page{Page::Compare=>&COMPARE,#[cfg(feature="slint-about")] Page::Style=>&STYLE,#[cfg(not(feature="slint-about"))] Page::Style=>&STYLE_NATIVE,#[cfg(not(feature="slint-about"))] Page::AccentGallery=>&ACCENT_GALLERY,#[cfg(not(feature="slint-about"))] Page::AccentDetail=>&ACCENT_DETAIL,#[cfg(not(feature="slint-about"))] Page::StyleHistory=>&STYLE_HISTORY,#[cfg(not(feature="slint-about"))] Page::StyleCompare=>&STYLE_COMPARE,Page::Recipes=>RECIPES,Page::Gallery=>if self.dark{&GALLERY_DARK}else{&GALLERY_LIGHT}, #[cfg(not(feature="slint-about"))] Page::RecipeRecovery=>&RECOVERY, #[cfg(not(feature="slint-about"))] Page::RecipeCompare=>&RECIPE_COMPARE, #[cfg(not(feature="slint-about"))] Page::RecipeTokens=>&RECIPE_TOKENS, #[cfg(not(feature="slint-about"))] Page::Contrast=>&CONTRAST, #[cfg(not(feature="slint-about"))] Page::ContrastDetail(_)=>&CONTRAST_DETAIL}
+  match self.page{Page::Compare=>&COMPARE,#[cfg(not(feature="slint-about"))] Page::AppliedHistory=>&APPLIED_HISTORY,#[cfg(feature="slint-about")] Page::Style=>&STYLE,#[cfg(not(feature="slint-about"))] Page::Style=>&STYLE_NATIVE,#[cfg(not(feature="slint-about"))] Page::AccentGallery=>&ACCENT_GALLERY,#[cfg(not(feature="slint-about"))] Page::AccentDetail=>&ACCENT_DETAIL,#[cfg(not(feature="slint-about"))] Page::StyleHistory=>&STYLE_HISTORY,#[cfg(not(feature="slint-about"))] Page::StyleCompare=>&STYLE_COMPARE,Page::Recipes=>RECIPES,Page::Gallery=>if self.dark{&GALLERY_DARK}else{&GALLERY_LIGHT}, #[cfg(not(feature="slint-about"))] Page::RecipeRecovery=>&RECOVERY, #[cfg(not(feature="slint-about"))] Page::RecipeCompare=>&RECIPE_COMPARE, #[cfg(not(feature="slint-about"))] Page::RecipeTokens=>&RECIPE_TOKENS, #[cfg(not(feature="slint-about"))] Page::Contrast=>&CONTRAST, #[cfg(not(feature="slint-about"))] Page::ContrastDetail(_)=>&CONTRAST_DETAIL}
  }
  #[cfg(not(feature="slint-about"))]
  pub(super) fn choices_for_access(self,large:bool)->&'static [LauncherChoice]{
@@ -244,6 +288,22 @@ impl Studio{
    Page::AccentGallery=>&ACCENT_GALLERY_LARGE,Page::StyleHistory=>&STYLE_HISTORY_LARGE,
    Page::StyleCompare=>&STYLE_COMPARE_LARGE,_=>self.choices(),
   }}else{self.choices()}
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn render_applied_history(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,theme:ShellTheme,style:StyleSpec,focus:Option<Action>){
+  let (title,target)=if focus==Some(AppliedRedo){(b"REDO TO".as_slice(),self.applied_history.redo)}
+   else if focus==Some(AppliedUndo)||self.applied_history.undo.is_some(){(b"UNDO TO".as_slice(),self.applied_history.undo)}
+   else{(b"REDO TO".as_slice(),self.applied_history.redo)};
+  for (x,heading,value) in [(42,b"APPLIED".as_slice(),Some(Recipe{theme,style})),(205,title,target)]{
+   row.text(x,h-249,heading,ink);
+   let Some(r)=value else{row.text(x,h-231,b"NONE",ink);continue;};
+   row.text(x,h-231,theme_name(r.theme),ink);
+   row.fill(x,h-211,16,14,rgb(r.style.accent()));row.text(x+23,h-211,accent_name(r.style.accent),ink);
+   row.text(x,h-190,match r.style.wallpaper{1=>b"WALL REVERSE",2=>b"WALL FLAT",_=>b"WALL GRAD"},ink);
+   row.text(x,h-170,if r.style.crisp{b"CHROME CRISP"}else{b"CHROME STD"},ink);
+   row.text(x,h-150,if r.style.quiet_dock{b"DOCK QUIET"}else{b"DOCK STD"},ink);
+  }
+  row.text(42,h-57,b"ENTER APPLIES UNDO/REDO",ink);
  }
  #[cfg(not(feature="slint-about"))]
  pub(super) fn render_accent_gallery(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,large:bool){
@@ -405,6 +465,9 @@ impl Studio{
      row.fill(x+1+i as i32*23,h-212,18,7,rgb(c));
     }
    }
+   #[cfg(not(feature="slint-about"))]
+   let status:&[u8]=if self.inspect{b"CANDIDATE LIVE"}else if self.baseline_on{b"BASELINE LIVE"}else{b"APPLIED SHOWN"};
+   #[cfg(feature="slint-about")]
    let status:&[u8]=if self.inspect{b"CANDIDATE ON SCREEN"}
     else if self.baseline_on{b"BASELINE ON SCREEN"}else{b"APPLIED THEME SHOWN"};
    row.text(42,h-57,status,ink);
@@ -446,17 +509,26 @@ impl Studio{
 const fn c(x:i32,y:i32,a:Action,label:&'static [u8],selected:&'static [u8])->LauncherChoice{
  ((x,y,153,24),LauncherAction::Studio(a),label,selected)
 }
-const COMPARE:[LauncherChoice;if cfg!(feature="slint-about"){10}else{11}]=[
+const COMPARE:[LauncherChoice;if cfg!(feature="slint-about"){10}else{12}]=[
  c(32,195,Previous,b"PREVIOUS",b""),c(195,195,Next,b"NEXT",b""),
  c(32,168,Inspect,b"PREVIEW",b"PREVIEW ON"),c(195,168,Pin,b"PIN BASE",b""),
  c(32,141,Swap,b"SWAP",b""),c(195,141,ApplyTheme,b"APPLY THEME",b""),
+ #[cfg(not(feature="slint-about"))]
+ ((230,61,118,18),LauncherAction::Studio(AppliedHistory),b"RECOVERY",b""),
  c(32,114,ResetTheme,b"RESET PAIR",b""),c(195,114,Style,b"STYLE",b""),
  c(32,87,Back,b"BACK",b""),c(195,87,ShowBaseline,b"BASE LIVE",b"BASE ON"),
  #[cfg(not(feature="slint-about"))]
  ((118,220,82,22),LauncherAction::Studio(Contrast),b"RATIO",b""),
 ];
 #[cfg(not(feature="slint-about"))]
-pub(super) const CONTRAST_INDEX:usize=10;
+pub(super) const CONTRAST_INDEX:usize=11;
+#[cfg(not(feature="slint-about"))]
+pub(super) const APPLIED_HISTORY_INDEX:usize=6;
+#[cfg(not(feature="slint-about"))]
+const APPLIED_HISTORY:[LauncherChoice;3]=[
+ c(32,119,AppliedUndo,b"UNDO APPLY",b""),c(195,119,AppliedRedo,b"REDO APPLY",b""),
+ c(32,87,AppliedHistoryBack,b"BACK THEME",b""),
+];
 #[cfg(not(feature="slint-about"))]
 const CONTRAST_ROLES:[&[u8];5]=[b"SHELL",b"DOCK",b"ACTIVE",b"INACTIVE",b"ACTION"];
 #[cfg(not(feature="slint-about"))]
@@ -682,6 +754,30 @@ mod tests{
   assert!(!s.draft.crisp);assert!(s.style_redo.is_some());s.action(StyleHistoryBack,&mut theme,&mut applied);
   s.action(ApplyStyle,&mut theme,&mut applied);assert_eq!(applied.accent(),(105,215,193));
   assert!(s.style_undo.is_none()&&s.style_redo.is_none());
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]
+ fn applied_history_records_only_real_pairs_including_recipe_apply(){
+  let mut theme=CrystalLight;let mut applied=StyleSpec::default();let mut s=Studio::new(theme,applied);
+  s.action(AppliedHistory,&mut theme,&mut applied);assert!(!s.enabled(AppliedUndo)&&!s.enabled(AppliedRedo));
+  s.action(AppliedHistoryBack,&mut theme,&mut applied);s.action(Inspect,&mut theme,&mut applied);
+  assert!(s.applied_history.undo.is_none());s.action(ApplyTheme,&mut theme,&mut applied);
+  assert!(theme==CrystalDark);let previous=s.applied_history.undo;
+  s.action(ApplyTheme,&mut theme,&mut applied);assert!(s.applied_history.undo==previous);
+  for a in [Style,AccentNext,Wallpaper,ApplyStyle,AppliedHistory]{s.action(a,&mut theme,&mut applied);}
+  let mint=applied;assert_eq!(mint.accent(),(105,215,193));
+  s.action(AppliedUndo,&mut theme,&mut applied);assert!(theme==CrystalDark);assert!(applied==StyleSpec::default());
+  assert!(!s.enabled(AppliedUndo)&&s.enabled(AppliedRedo));
+  s.action(AppliedRedo,&mut theme,&mut applied);assert!(applied==mint);
+  // A different actual apply supersedes recovery as one atomic pair.
+  s.action(AppliedHistoryBack,&mut theme,&mut applied);
+  for a in [Style,Recipes,CaptureApplied,WorkshopBack,ResetStyle,ApplyStyle,ApplyTheme,Style,Recipes,ApplyRecipe]{s.action(a,&mut theme,&mut applied);}
+  let current=Recipe{theme,style:applied};assert!(theme==CrystalDark);assert!(applied==mint);
+  let prior=s.applied_history.undo.unwrap();assert!(prior.theme!=theme);assert!(prior.style==StyleSpec::default());
+  s.action(WorkshopBack,&mut theme,&mut applied);s.action(CancelStyle,&mut theme,&mut applied);s.action(AppliedHistory,&mut theme,&mut applied);
+  s.action(AppliedUndo,&mut theme,&mut applied);assert!(theme==prior.theme);assert!(applied==prior.style);
+  s.action(AppliedRedo,&mut theme,&mut applied);assert!(theme==current.theme);assert!(applied==current.style);
+  assert!(s.recipes[0]==Some(current));
  }
  #[test]
  fn draft_effects_are_independent_and_cancel_is_non_destructive(){
@@ -983,6 +1079,33 @@ mod contrast_tests{
    click(&mut m,100,h-122);assert_eq!(m.studio.unwrap().draft.wallpaper,0);assert!(m.style==applied);
    click(&mut m,245,h-122);assert!(m.studio.unwrap().draft==before.draft);assert!(m.style==applied);
    click(&mut m,100,h-90);assert_eq!(m.studio.unwrap().page,Page::Style);assert_eq!(m.launcher_focus,Some(STYLE_HISTORY_INDEX));
+  }
+ }
+ #[test]
+ fn applied_history_native_route_restores_pair_across_studio_reopen(){
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=fixture(w,h);let windows=m.frame.windows;
+   m.control(b"Ka").unwrap();click(&mut m,84,h-90);
+   m.apply_direct_theme(CrystalDark);m.apply_direct_theme(CrystalDark);
+   click(&mut m,84,h-57);assert!(m.theme==CrystalDark);
+   click(&mut m,270,h-51);assert_eq!(m.studio.unwrap().page,Page::AppliedHistory);
+   let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+   for (access,ink) in [(0,0xecf6ff),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (x,off,label,span) in [(42,231,b"DARK".as_slice(),144),(205,231,b"LIGHT",144)]{
+     for y in h-off..h-off+14{
+      let mut pixels=vec![0;usize::from(w)];m.render_row(y,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      let mut expected=vec![0;usize::from(w)];SceneRow{y:y as i32,pixels:&mut expected}.text(x as i32,(h-off)as i32,label,ink);
+      assert!(pixels[x..x+span].iter().zip(&expected[x..x+span]).all(|(&a,&b)|(a==ink)==(b==ink)));
+     }
+    }
+   }
+   m.access=0;click(&mut m,100,h-108);assert!(m.theme==CrystalLight);
+   click(&mut m,245,h-108);assert!(m.theme==CrystalDark);
+   click(&mut m,100,h-76);assert_eq!(m.launcher_focus,Some(APPLIED_HISTORY_INDEX));
+   m.control(b"Ka").unwrap();m.control(b"Ka").unwrap();click(&mut m,84,h-90);click(&mut m,84,h-57);
+   click(&mut m,270,h-51);assert!(m.studio.unwrap().enabled(AppliedUndo));
+   click(&mut m,100,h-108);assert!(m.theme==CrystalLight);assert_eq!(m.frame.windows,windows);
   }
  }
  #[test]

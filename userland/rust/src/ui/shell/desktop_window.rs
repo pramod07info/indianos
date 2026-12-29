@@ -919,6 +919,8 @@ pub struct Manager{
  #[cfg(not(feature="slint-about"))]
  recipe_shelf:appearance_studio::RecipeShelf,
  #[cfg(not(feature="slint-about"))]
+ applied_history:appearance_studio::AppliedHistory,
+ #[cfg(not(feature="slint-about"))]
  recent_commands:[Option<IndexedCommand>;4],
  #[cfg(not(feature="slint-about"))]
  favorite_commands:[Option<IndexedCommand>;4],
@@ -961,6 +963,8 @@ impl Manager{
   Some(Self{
  #[cfg(not(feature="slint-about"))]
  recipe_shelf:appearance_studio::RecipeShelf::default(),
+ #[cfg(not(feature="slint-about"))]
+ applied_history:appearance_studio::AppliedHistory::default(),
    #[cfg(not(feature="slint-about"))]
    recent_commands:[None;4],
    #[cfg(not(feature="slint-about"))]
@@ -1161,7 +1165,7 @@ impl Manager{
  }
  fn close_studio(&mut self){
   #[cfg(not(feature="slint-about"))]
-  if let Some(studio)=self.studio{self.recipe_shelf=studio.saved_shelf();}
+  if let Some(studio)=self.studio{self.recipe_shelf=studio.saved_shelf();self.applied_history=studio.saved_applied_history();}
   self.studio=None;
  }
  fn set_launcher(&mut self,open:bool){
@@ -1369,7 +1373,7 @@ impl Manager{
     self.set_launcher(true);
     self.appearance_entry_theme=Some(self.theme);
     let mut studio=Studio::new(self.theme,self.style);
-    studio.restore_shelf(self.recipe_shelf);
+    studio.restore_shelf(self.recipe_shelf);studio.restore_applied_history(self.applied_history);
     if command.target==CommandTarget::ThemeRecipes{
      studio.action(StudioAction::Recipes,&mut self.theme,&mut self.style);
     }
@@ -1598,6 +1602,11 @@ impl Manager{
    if let Some(index)=results.iter().position(|&matches|matches){self.activate_launcher_choice(index+2);}
   }
  }
+ fn apply_direct_theme(&mut self,theme:ShellTheme){
+  #[cfg(not(feature="slint-about"))]
+  self.applied_history.change(self.theme,self.style,theme,self.style);
+  self.theme=theme;
+ }
  fn activate_launcher_choice(&mut self,choice:usize){
   let Some(&(_,action,_,_))=self.launcher_choices().get(choice)else{return;};
   if !self.launcher_choice_visible(action)||!self.launcher_choice_enabled(action){return;}
@@ -1613,7 +1622,7 @@ impl Manager{
    LauncherAction::Studio(StudioAction::Open)=>{
     let studio=Studio::new(self.theme,self.style);
     #[cfg(not(feature="slint-about"))]
-    let studio={let mut studio=studio;studio.restore_shelf(self.recipe_shelf);studio};
+    let studio={let mut studio=studio;studio.restore_shelf(self.recipe_shelf);studio.restore_applied_history(self.applied_history);studio};
     self.studio=Some(studio);self.launcher_focus=None;
    },
    LauncherAction::Studio(StudioAction::Back)=>{
@@ -1635,6 +1644,8 @@ impl Manager{
       #[cfg(not(feature="slint-about"))]
       if action==StudioAction::StyleCompareBack{self.launcher_focus=Some(appearance_studio::STYLE_COMPARE_INDEX);}
       #[cfg(not(feature="slint-about"))]
+      if action==StudioAction::AppliedHistoryBack{self.launcher_focus=Some(appearance_studio::APPLIED_HISTORY_INDEX);}
+      #[cfg(not(feature="slint-about"))]
       if action==StudioAction::CompareRecipesBack{self.launcher_focus=Some(appearance_studio::RECIPE_COMPARE_INDEX);}
       #[cfg(not(feature="slint-about"))]
       if action==StudioAction::RecipeTokensBack{self.launcher_focus=Some(appearance_studio::RECIPE_TOKENS_INDEX);}
@@ -1643,9 +1654,9 @@ impl Manager{
      }
     }
    },
-   Revert=>{if let Some(theme)=self.appearance_entry_theme{self.theme=theme;}},
-   Theme(theme)=>self.theme=theme,
-   Reset=>self.theme=CrystalLight,
+   Revert=>{if let Some(theme)=self.appearance_entry_theme{self.apply_direct_theme(theme);}},
+   Theme(theme)=>self.apply_direct_theme(theme),
+   Reset=>self.apply_direct_theme(CrystalLight),
    SearchBack=>{
     if let Some(search)=&mut self.app_search{
      #[cfg(feature="slint-about")]
@@ -2926,6 +2937,7 @@ impl Manager{
     #[cfg(not(feature="slint-about"))] Some(StudioPage::AccentDetail)=>b"ACCENT DETAIL",
     #[cfg(not(feature="slint-about"))] Some(StudioPage::StyleHistory)=>b"STYLE HISTORY",
     #[cfg(not(feature="slint-about"))] Some(StudioPage::StyleCompare)=>b"STYLE COMPARE",
+    #[cfg(not(feature="slint-about"))] Some(StudioPage::AppliedHistory)=>b"APPLIED UNDO",
     Some(StudioPage::Recipes)=>b"THEME RECIPES",
     #[cfg(not(feature="slint-about"))] Some(StudioPage::Contrast)=>b"CONTRAST",
     #[cfg(not(feature="slint-about"))] Some(StudioPage::ContrastDetail(_))=>b"ROLE DETAIL",
@@ -3330,6 +3342,11 @@ impl Manager{
      studio.render_style_history(&mut r,h,ink,rgb,focused,large_accent);
     }
     else if studio.page==StudioPage::StyleCompare{studio.render_style_compare(&mut r,h,ink,rgb,self.style,large_accent);}
+    else if studio.page==StudioPage::AppliedHistory{
+     let focused=self.launcher_focus.and_then(|index|self.launcher_choices().get(index))
+      .and_then(|c|if let LauncherAction::Studio(a)=c.1{Some(a)}else{None});
+     studio.render_applied_history(&mut r,h,ink,rgb,self.theme,self.style,focused);
+    }
     else if studio.page==StudioPage::AccentGallery{studio.render_accent_gallery(&mut r,h,ink,rgb,large_accent);}
     else if studio.page==StudioPage::AccentDetail{studio.render_accent_detail(&mut r,h,ink,rgb,self.access&HIGH_CONTRAST!=0,self.access_tools.cool(),large_accent);}
     else if studio.page==StudioPage::RecipeCompare{studio.render_recipe_compare(&mut r,h,ink,self.theme,self.style,rgb);}
@@ -3416,7 +3433,7 @@ impl Manager{
     let foreground_button=active||matches!(action,Setting(ACCESS_TOOLS));
     r.fill(left,h-bottom,width,rows,if foreground_button{button}else if !enabled{shell}else if aid(aids::SEPARATE_ROWS)&&slot%2==1{unfocused}else{title});
     #[cfg(not(feature="slint-about"))]
-    if matches!(action,LauncherAction::Studio(StudioAction::Contrast)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap))|LauncherAction::UtilityHub|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open|desktop_calculator::HistoryAction::MemoryUndo)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear)){
+    if matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::AppliedHistory)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap))|LauncherAction::UtilityHub|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open|desktop_calculator::HistoryAction::MemoryUndo)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear)){
      // The compact title-band history action is a visible button, not a label.
      r.fill(left,h-bottom,width,1,line);
      r.fill(left,h-bottom+rows-1,width,1,line);
@@ -3484,7 +3501,7 @@ impl Manager{
      // Paired light and dark bands keep focus visible on both light and dark choices.
      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
      #[cfg(not(feature="slint-about"))]
-     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastBack|StudioAction::ContrastDetailBack|StudioAction::AccentGallery|StudioAction::AccentPick(_)|StudioAction::AccentUse|StudioAction::AccentCancel|StudioAction::AccentInfo|StudioAction::AccentInfoBack|StudioAction::StyleHistory|StudioAction::StyleHistoryBack|StudioAction::StyleUndo|StudioAction::StyleRedo|StudioAction::StyleCompare|StudioAction::StyleCompareBack))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::DisplayTools(_)));
+     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastBack|StudioAction::ContrastDetailBack|StudioAction::AccentGallery|StudioAction::AccentPick(_)|StudioAction::AccentUse|StudioAction::AccentCancel|StudioAction::AccentInfo|StudioAction::AccentInfoBack|StudioAction::StyleHistory|StudioAction::StyleHistoryBack|StudioAction::StyleUndo|StudioAction::StyleRedo|StudioAction::StyleCompare|StudioAction::StyleCompareBack|StudioAction::AppliedHistory|StudioAction::AppliedHistoryBack|StudioAction::AppliedUndo|StudioAction::AppliedRedo))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::DisplayTools(_)));
      #[cfg(feature="slint-about")]
      let lesson_row=false;
      if matches!(action,LauncherAction::CommandRefine(_))||lesson_row&&!self.access_tools.outline_focus(){

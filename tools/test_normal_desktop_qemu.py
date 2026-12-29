@@ -2722,6 +2722,20 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
     move("up",2) # Next Accent, then preserve the original Apply route.
     move("up", 2)
     choose()  # Apply Style and return to comparison.
+    move("tab", 7);choose()  # Applied recovery, separate from draft undo.
+    applied=screen("applied-recovery")
+    verify_text_pixels(applied,"appearance-title","APPLIED UNDO")
+    if color_at(applied,43,height-209)!=bytes((105,215,193)) or color_at(applied,206,height-209)!=bytes((247,159,60)):
+        raise AssertionError("Applied recovery did not show exact current and previous styles")
+    move("tab");choose()
+    undone=screen("applied-recovery-undone")
+    if color_at(undone,43,height-209)!=bytes((247,159,60)):
+        raise AssertionError("Recovery did not restore the preceding applied style")
+    move("tab");choose()
+    redone=screen("applied-recovery-redone")
+    if color_at(redone,43,height-209)!=bytes((105,215,193)):
+        raise AssertionError("Recovery did not restore the redone applied style")
+    move("tab");choose()
     acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
     acknowledged_key(session, "a", "R031.1 application launcher OPEN")
     move("up", 3)  # Apps wraps through Tools and Notes to Appearance.
