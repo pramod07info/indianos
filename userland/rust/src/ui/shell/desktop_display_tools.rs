@@ -2,12 +2,13 @@
 use super::{LauncherAction as L, LauncherChoice, SceneRow, SettingsPage, WindowFrame, resolution_label, bare_decimal};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Page { Home, Grid, Spotlight, WorkArea, Overlap, #[cfg(not(feature="slint-about"))] OverlapDetails, #[cfg(not(feature="slint-about"))] Presets, #[cfg(not(feature="slint-about"))] Review(Preset) }
+pub(super) enum Page { Home, Grid, Spotlight, WorkArea, Overlap, #[cfg(not(feature="slint-about"))] OverlapDetails, #[cfg(not(feature="slint-about"))] Presets, #[cfg(not(feature="slint-about"))] Review(Preset), #[cfg(not(feature="slint-about"))] RedoReview }
 #[derive(Clone, Copy)]
 pub(super) enum Action { GridOff, Grid32, Grid64, SpotlightOff, SpotlightOn, WorkAreaOff, WorkAreaOn,
     #[cfg(not(feature="slint-about"))] ResetAll,
     #[cfg(not(feature="slint-about"))] UndoReset,
     #[cfg(not(feature="slint-about"))] ApplyPreset(Preset),
+    #[cfg(not(feature="slint-about"))] RedoReset,
 }
 
 #[cfg(not(feature="slint-about"))]
@@ -80,7 +81,8 @@ const PRESETS:&[LauncherChoice]=&[
     link(32,197,316,Page::Review(Preset::Focus),b"FOCUS WORK"),
     link(32,159,316,Page::Review(Preset::Grid),b"GRID WORK"),
     link(32,125,316,Page::Review(Preset::Quiet),b"CLEAR AIDS"),
-    link(32,96,316,Page::Home,b"BACK"),
+    link(32,96,153,Page::Home,b"BACK"),
+    link(195,96,153,Page::RedoReview,b"REDO REVIEW"),
 ];
 #[cfg(not(feature="slint-about"))]
 const fn review(p:Preset)->[LauncherChoice;2]{
@@ -94,9 +96,15 @@ const GRID_REVIEW:[LauncherChoice;2]=review(Preset::Grid);
 #[cfg(not(feature="slint-about"))]
 const QUIET_REVIEW:[LauncherChoice;2]=review(Preset::Quiet);
 #[cfg(not(feature="slint-about"))]
+const REDO_REVIEW:[LauncherChoice;2]=[
+    link(32,96,153,Page::Presets,b"CANCEL"),
+    ((195,96,153,28),L::DisplayTool(Action::RedoReset),b"APPLY",b""),
+];
+#[cfg(not(feature="slint-about"))]
 pub(super) fn preset_focus(from:Option<SettingsPage>,to:SettingsPage)->Option<usize>{
     match (from,to){
-        (_,SettingsPage::DisplayTools(Page::Review(_)))=>Some(0),
+        (_,SettingsPage::DisplayTools(Page::Review(_)|Page::RedoReview))=>Some(0),
+        (Some(SettingsPage::DisplayTools(Page::RedoReview)),SettingsPage::DisplayTools(Page::Presets))=>Some(4),
         (Some(SettingsPage::DisplayTools(Page::Review(p))),SettingsPage::DisplayTools(Page::Presets))=>Some(p.index()),
         (Some(SettingsPage::DisplayTools(Page::Presets)),SettingsPage::DisplayTools(Page::Home))=>Some(7),
         _=>None,
@@ -110,16 +118,18 @@ impl Page {
     pub(super) fn choices(self)->&'static [LauncherChoice]{match self{Self::Home=>HOME,Self::Grid=>GRID,Self::Spotlight=>SPOT,Self::WorkArea=>AREA,Self::Overlap=>OVERLAP,#[cfg(not(feature="slint-about"))] Self::OverlapDetails=>OVERLAP_DETAILS,
         #[cfg(not(feature="slint-about"))] Self::Presets=>PRESETS,
         #[cfg(not(feature="slint-about"))] Self::Review(p)=>match p{Preset::Focus=>&FOCUS_REVIEW,Preset::Grid=>&GRID_REVIEW,Preset::Quiet=>&QUIET_REVIEW},
+        #[cfg(not(feature="slint-about"))] Self::RedoReview=>&REDO_REVIEW,
     }}
     pub(super) fn title(self)->&'static [u8]{match self{Self::Home=>b"DISPLAY TOOLS",Self::Grid=>b"WORKSPACE GRID",Self::Spotlight=>b"WINDOW SPOTLIGHT",Self::WorkArea=>b"WORK AREA GUIDE",Self::Overlap=>b"WINDOW OVERLAP",#[cfg(not(feature="slint-about"))] Self::OverlapDetails=>b"OVERLAP DETAILS",
         #[cfg(not(feature="slint-about"))] Self::Presets=>b"DISPLAY PRESETS",
-        #[cfg(not(feature="slint-about"))] Self::Review(_)=>b"DISPLAY REVIEW",
+        #[cfg(not(feature="slint-about"))] Self::Review(_)|Self::RedoReview=>b"DISPLAY REVIEW",
     }}
 }
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct State { spacing:u16, spotlight:bool, work_area:bool,
     #[cfg(not(feature="slint-about"))] reset_undo:Option<(u16,bool,bool)>,
+    #[cfg(not(feature="slint-about"))] reset_redo:Option<(u16,bool,bool)>,
 }
 impl State {
     #[cfg(not(feature="slint-about"))]
@@ -128,6 +138,7 @@ impl State {
     pub(super) fn enabled(self,action:Action)->bool{match action{
         Action::ResetAll=>self.values()!=(0,false,false),
         Action::UndoReset=>self.reset_undo.is_some(),
+        Action::RedoReset=>self.reset_redo.is_some(),
         _=>true,
     }}
     pub(super) fn apply(&mut self,action:Action){
@@ -139,24 +150,29 @@ impl State {
         Action::WorkAreaOff=>self.work_area=false,Action::WorkAreaOn=>self.work_area=true,
         #[cfg(not(feature="slint-about"))]
         Action::ResetAll=>{
-            if self.enabled(action){self.reset_undo=Some(before);(self.spacing,self.spotlight,self.work_area)=(0,false,false);}
+            if self.enabled(action){self.reset_undo=Some(before);self.reset_redo=None;(self.spacing,self.spotlight,self.work_area)=(0,false,false);}
             return;
         },
         #[cfg(not(feature="slint-about"))]
         Action::UndoReset=>{
-            if let Some(values)=self.reset_undo.take(){(self.spacing,self.spotlight,self.work_area)=values;}
+            if let Some(values)=self.reset_undo.take(){self.reset_redo=Some(before);(self.spacing,self.spotlight,self.work_area)=values;}
             return;
         },
         #[cfg(not(feature="slint-about"))]
         Action::ApplyPreset(p)=>{
             let next=p.values();
-            if before!=next{self.reset_undo=Some(before);(self.spacing,self.spotlight,self.work_area)=next;}
+            if before!=next{self.reset_undo=Some(before);self.reset_redo=None;(self.spacing,self.spotlight,self.work_area)=next;}
+            return;
+        },
+        #[cfg(not(feature="slint-about"))]
+        Action::RedoReset=>{
+            if let Some(values)=self.reset_redo.take(){self.reset_undo=Some(before);(self.spacing,self.spotlight,self.work_area)=values;}
             return;
         },
     }
     // A real later edit supersedes a reset; selecting the same value does not.
     #[cfg(not(feature="slint-about"))]
-    if before!=self.values(){self.reset_undo=None;}
+    if before!=self.values(){self.reset_undo=None;self.reset_redo=None;}
     }
 
     pub(super) fn draw(self,r:&mut SceneRow<'_>,h:i32,page:Page,ink:u32,contrast:bool,front:u8,windows:[WindowFrame;2],_screen_width:u16){match page{
@@ -168,17 +184,22 @@ impl State {
             r.text(42,h-251,grid,ink);
             r.text(162,h-251,if !self.spotlight{b"SPOT OFF"}else if contrast{b"SPOT PAUSED"}else{b"SPOT ON"},ink);
             r.text(42,h-229,if !self.work_area{b"AREA OFF"}else if contrast{b"AREA PAUSED"}else{b"AREA ON"},ink);
-            r.text(198,h-229,if self.reset_undo.is_some(){b"UNDO READY"}else{b"SESSION ONLY"},ink);
+            r.text(198,h-229,if self.reset_undo.is_some(){b"UNDO READY"}else if self.reset_redo.is_some(){b"REDO READY"}else{b"SESSION ONLY"},ink);
         },
         #[cfg(not(feature="slint-about"))]
         Page::Presets=>{
             r.text(42,h-251,b"PREVIEW BEFORE APPLY",ink);
-            r.text(42,h-229,b"SESSION ONLY",ink);
+            r.text(42,h-229,if self.reset_redo.is_some(){b"REDO READY".as_slice()}else{b"SESSION ONLY"},ink);
         },
         #[cfg(not(feature="slint-about"))]
-        Page::Review(p)=>{
-            let old=self.values();let next=p.values();
-            r.text(42,h-251,p.label(),ink);
+        Page::Review(_)|Page::RedoReview=>{
+            let old=self.values();
+            let (label,next)=match page {
+                Page::Review(p)=>(p.label(),p.values()),
+                Page::RedoReview=>match self.reset_redo { Some(next)=>(b"REDO DISPLAY".as_slice(),next),None=>return },
+                _=>return,
+            };
+            r.text(42,h-251,label,ink);
             r.text(138,h-229,b"NOW",ink);r.text(228,h-229,b"NEXT",ink);
             let grid=|v|match v{32=>b"32 PX".as_slice(),64=>b"64 PX",_=>b"OFF"};
             let on=|v|if v{b"ON".as_slice()}else{b"OFF"};
@@ -267,6 +288,19 @@ impl State {
     pub(super) fn grid(self,pixels:&mut[u32],y:u16,height:u16,tone:u32,masks:[u32;3]){
         if self.spacing==0||y<48||y>=height.saturating_sub(42){return;}
         let across=(y-48)%self.spacing==0;
+        #[cfg(not(feature="slint-about"))]
+        {
+            if across {
+                for pixel in pixels.iter_mut(){*pixel=mix(*pixel,tone,masks);}
+            }else{
+                // Visit just the visible vertical lines, never every
+                // background pixel with a dynamic modulo.
+                for pixel in pixels.iter_mut().step_by(usize::from(self.spacing)){
+                    *pixel=mix(*pixel,tone,masks);
+                }
+            }
+        }
+        #[cfg(feature="slint-about")]
         for (x,pixel) in pixels.iter_mut().enumerate(){
             if across||x%usize::from(self.spacing)==0{*pixel=mix(*pixel,tone,masks);}
         }
@@ -367,6 +401,33 @@ mod tests {
         s.apply(Action::Grid32);s.grid(&mut row,49,480,0xffffff,MASKS);assert_eq!(row[32],0x3f3f3f);assert_eq!(row[33],0);
         row.fill(0);s.apply(Action::Grid64);s.grid(&mut row,49,480,0xffffff,MASKS);assert_eq!(row[32],0);assert_eq!(row[64],0x3f3f3f);
         row.fill(0);s.grid(&mut row,438,480,0xffffff,MASKS);assert_eq!(row,[0;128]);
+    }
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn native_grid_stride_matches_every_original_pixel_and_reserved_bits(){
+        for width in [0usize,1,31,32,33,63,64,65,640,1280,1600]{
+            for height in [40u16,90,480,800,1600]{
+                for y in [0,47,48,49,79,80,111,112,height.saturating_sub(43),height.saturating_sub(42),height]{
+                    for spacing in [0,32,64]{
+                        let mut s=State::default();s.spacing=spacing;
+                        for masks in [[0xff0000,0xff00,0xff],[0xff,0xff00,0xff0000],[0xff000000,0xff0000,0xff00]]{
+                            let mut row:Vec<u32>=(0..width).map(|i|0xb1432578u32.wrapping_mul(i as u32+1)).collect();
+                            let mut reference=row.clone();
+                            let tone=0x7fc18532;
+                            if spacing!=0&&y>=48&&y<height.saturating_sub(42){
+                                for (x,pixel) in reference.iter_mut().enumerate(){
+                                    if (y-48)%spacing==0||x%usize::from(spacing)==0{
+                                        *pixel=mix(*pixel,tone,masks);
+                                    }
+                                }
+                            }
+                            s.grid(&mut row,y,height,tone,masks);
+                            assert_eq!(row,reference,"{width}x{height} row {y} grid {spacing} masks {masks:?}");
+                        }
+                    }
+                }
+            }
+        }
     }
     #[test]
     fn spotlight_only_dims_requested_window_span(){
@@ -584,6 +645,25 @@ mod native_reset_tests {
         assert_eq!(state.values(),(64,false,true));
     }
     #[test]
+    fn redo_restores_exact_reset_or_preset_and_never_overwrites_a_later_edit(){
+        let mut s=State::default();
+        assert!(!s.enabled(Action::RedoReset));
+        s.apply(Action::Grid64);s.apply(Action::SpotlightOn);
+        s.apply(Action::ApplyPreset(Preset::Grid));assert_eq!(s.values(),(32,false,true));
+        s.apply(Action::UndoReset);assert_eq!(s.values(),(64,true,false));
+        assert!(s.enabled(Action::RedoReset));
+        // Re-selecting the current value leaves redo intact.
+        s.apply(Action::Grid64);assert!(s.enabled(Action::RedoReset));
+        s.apply(Action::RedoReset);assert_eq!(s.values(),(32,false,true));
+        assert!(!s.enabled(Action::RedoReset));assert!(s.enabled(Action::UndoReset));
+        s.apply(Action::UndoReset);assert_eq!(s.values(),(64,true,false));
+        s.apply(Action::WorkAreaOn);assert!(!s.enabled(Action::RedoReset));
+        s.apply(Action::RedoReset);assert_eq!(s.values(),(64,true,true));
+        s.apply(Action::ResetAll);s.apply(Action::UndoReset);assert!(s.enabled(Action::RedoReset));
+        s.apply(Action::RedoReset);assert_eq!(s.values(),(0,false,false));
+        s.apply(Action::UndoReset);assert_eq!(s.values(),(64,true,true));
+    }
+    #[test]
     fn native_home_reports_actual_settings_and_reset_restore_leave_windows_unchanged(){
         for (w,h) in [(640u16,480u16),(1280,800)]{
             let mut raw=[0u8;64];raw[..4].copy_from_slice(b"IWM1");raw[4]=1;raw[12]=2;
@@ -662,6 +742,25 @@ mod native_reset_tests {
             assert!(m.display_tools.enabled(Action::UndoReset));
             click(&mut m,100,h-82);assert_eq!(m.launcher_focus,Some(7));
             click(&mut m,290,h-82);assert_eq!(m.display_tools.values(),(32,true,true));
+            // Redo is a review of the exact previously undone preset.
+            click(&mut m,160,h-55);
+            assert!(m.launcher_choice_enabled(L::Settings(SettingsPage::DisplayTools(Page::RedoReview))));
+            click(&mut m,270,h-82);
+            assert!(m.settings==Some(SettingsPage::DisplayTools(Page::RedoReview)));
+            assert_eq!(m.launcher_focus,Some(0));assert_eq!(m.display_tools.values(),(32,true,true));
+            pointer(&mut m,w-30,100,0);
+            for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+                m.access=access;
+                check(&m,42,251,b"REDO DISPLAY",144,ink);
+                check(&m,138,205,b"32 PX",72,ink);check(&m,228,205,b"OFF",72,ink);
+            }
+            m.access=0;m.control(b"K\n").unwrap(); // Default focus cancels.
+            assert!(m.settings==Some(SettingsPage::DisplayTools(Page::Presets)));
+            assert_eq!(m.launcher_focus,Some(4));assert_eq!(m.display_tools.values(),(32,true,true));
+            m.control(b"K\n").unwrap();m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+            assert!(m.settings==Some(SettingsPage::DisplayTools(Page::Presets)));
+            assert_eq!(m.launcher_focus,Some(3));assert_eq!(m.display_tools.values(),(0,true,true));
+            assert!(!m.launcher_choice_enabled(L::Settings(SettingsPage::DisplayTools(Page::RedoReview))));
             assert_eq!(m.frame.windows,original);assert_eq!(m.front(),2);
         }
     }

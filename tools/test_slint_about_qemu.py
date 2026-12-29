@@ -349,7 +349,7 @@ def recovery_card_frame_work(output: bytes, boundary: int, geometry: tuple[int, 
     return result
 
 
-def run_recovery(args: argparse.Namespace, disk: Path) -> tuple[dict[str, str], dict]:
+def run_recovery(args: argparse.Namespace, disk: Path) -> tuple[dict[str, str], dict, dict[str, str]]:
     """Use the existing real G4 fault/identity/shutdown harness on the Slint ISO.
 
     This is a separate disposable writable recovery fixture, not the healthy
@@ -369,8 +369,11 @@ def run_recovery(args: argparse.Namespace, disk: Path) -> tuple[dict[str, str], 
     boundary = int(boundaries[0])
     verify_transient_restart(serial, boundary)
     work = recovery_card_frame_work(serial, boundary, VIEWPORTS[args.viewport])
+    source_folder = folder / "transient-compositor-sources"
+    sources = {str((source_folder / name).relative_to(args.artifact_dir)): sha256(source_folder / name)
+               for name in ("kernel.elf", "initramfs.img", "compositor.elf")}
     return ({str(item.relative_to(args.artifact_dir)): sha256(item)
-             for item in sorted(folder.iterdir()) if item.is_file() and item.suffix in (".ppm", ".log")}, work)
+             for item in sorted(folder.iterdir()) if item.is_file() and item.suffix in (".ppm", ".log")}, work, sources)
 
 
 def main() -> None:
@@ -393,7 +396,7 @@ def main() -> None:
             raise AssertionError("read-only About journey changed the selected storage")
         recovery_disk = Path(tmp) / "recovery.raw"
         shutil.copyfile(args.disk, recovery_disk)
-        recovery, recovery_work = run_recovery(args, recovery_disk)
+        recovery, recovery_work, recovery_sources = run_recovery(args, recovery_disk)
         if sha256(args.disk) != golden:
             raise AssertionError("PID4 recovery modified the source fixture")
     artifacts = {item.name: sha256(item) for item in sorted(args.artifact_dir.iterdir())
@@ -411,6 +414,7 @@ def main() -> None:
         "pid4_recovery_evidence_sha256": recovery,
         "pid4_recovery_scope": "opt-in PID4 replacement and About reopen; no active Slint gesture fault",
         "pid4_recovery_frame_work": recovery_work,
+        "pid4_recovery_source_sha256": recovery_sources,
     }, indent=2) + "\n")
 
 

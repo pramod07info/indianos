@@ -1442,6 +1442,8 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    LauncherAction::DisplayTool(a)=>self.display_tools.enabled(a),
    #[cfg(not(feature="slint-about"))]
+   LauncherAction::Settings(SettingsPage::DisplayTools(display_tools::Page::RedoReview))=>self.display_tools.enabled(display_tools::Action::RedoReset),
+   #[cfg(not(feature="slint-about"))]
    LauncherAction::RecentClear=>self.recent_commands[0].is_some(),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::FavoriteFirst=>self.command_preview().is_some_and(|c|self.favorite_commands[1..].contains(&Some(c))),
@@ -1757,6 +1759,10 @@ impl Manager{
    },
    LauncherAction::DisplayTool(a)=>{
     self.display_tools.apply(a);
+    #[cfg(not(feature="slint-about"))]
+    if matches!(a,display_tools::Action::RedoReset){
+     self.settings=Some(SettingsPage::DisplayTools(display_tools::Page::Presets));self.launcher_focus=Some(3);return;
+    }
     #[cfg(not(feature="slint-about"))]
     if let display_tools::Action::ApplyPreset(preset)=a{
      let (page,focus)=display_tools::applied_focus(preset);
@@ -2544,6 +2550,11 @@ impl Manager{
    if !cull||(wy..wy+wh.max(164)).contains(&i32::from(y)){
     let mut r=SceneRow{y:i32::from(y),pixels};
     r.fill(x,wy,ww,wh,light);
+    // All title fills, focus bars, action hit glyphs and labels are
+    // confined to the first 35 scanlines. Avoid layout calculation and
+    // title glyph dispatch on body rows; preserve exact paint order even
+    // for a short window whose bottom shadow intersects its title.
+    if !cull||(wy..wy+35).contains(&i32::from(y)){
     let top_fill=if aid(aids::TITLE_CONTRAST){
      if slot==front{color(21,37,62)}else{color(52,53,58)}
     }else if slot==front{title}else{unfocused};
@@ -2604,6 +2615,9 @@ impl Manager{
     }
     r.text(x+18,wy+11,window_title,window_ink);
     if aid(aids::TITLE_WEIGHT){r.text(x+19,wy+11,window_title,window_ink);}
+    }else{
+     r.fill(x,wy+wh-2,ww,2,shadow);
+    }
     if aid(aids::FRAME_DIVIDER){
      r.fill(x,wy+35,2,wh-35,color(16,19,28));
      r.fill(x+ww-2,wy+35,2,wh-35,color(16,19,28));
@@ -3019,7 +3033,9 @@ impl Manager{
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::Calculator)=>self.calculator.draw(&mut r,h,ink),
      #[cfg(not(feature="slint-about"))]
-     Some(SettingsPage::CalculatorHistory(page))=>self.calculator.draw_history(&mut r,h,ink,page),
+     Some(SettingsPage::CalculatorHistory(page))=>self.calculator.draw_history(&mut r,h,ink,page,
+      self.launcher_focus.and_then(|slot|self.launcher_choices().get(slot)).and_then(|&(_,action,_,_)|
+       if let LauncherAction::CalculatorHistory(action)=action{Some(action)}else{None})),
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::Converter)=>self.converter.draw(&mut r,h,ink,self.utility_from_history.is_some()),
      #[cfg(not(feature="slint-about"))]

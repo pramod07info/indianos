@@ -6,9 +6,11 @@ import argparse
 import json
 from pathlib import Path
 import re
+import tempfile
 import zipfile
 
 from audit_slint_panel_artifact import HEX64, checked_frame, exact_hash_map, sha256
+from test_normal_desktop_qemu import retained_service, executable_bytes, unique_symbol
 from test_slint_about_qemu import (
     OPENS, VIEWPORTS, verify_card, verify_display, verify_shortcuts_card,
     verify_samples, recovery_card_frame_work, verify_transient_restart,
@@ -32,6 +34,48 @@ REQUIRED_RECOVERY = {RECOVERY + name for name in (
     "transient-compositor-before-fault.ppm", "transient-compositor-restarted.ppm",
     "transient-compositor-saved-readback.ppm",
 )}
+SOURCE_ROOT = RECOVERY + "transient-compositor-sources/"
+SOURCE_FILES = {SOURCE_ROOT + name for name in ("kernel.elf", "initramfs.img", "compositor.elf")}
+
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise AssertionError("duplicate receipt key")
+        result[key] = value
+    return result
+
+
+def recovery_source_identity(receipt: dict, source: dict[str, bytes], debugger: bytes) -> tuple[dict, bool]:
+    """Bind retained debugger evidence to the actual archived ELF and initramfs."""
+    if set(source) != SOURCE_FILES or any(not value for value in source.values()):
+        raise AssertionError("missing exact recovery source bundle")
+    hashes = {name: sha256(raw) for name, raw in source.items()}
+    indexed = "pid4_recovery_source_sha256" in receipt
+    if indexed and exact_hash_map(receipt["pid4_recovery_source_sha256"], SOURCE_FILES) != hashes:
+        raise AssertionError("recovery source digest mismatch")
+    compositor = source[SOURCE_ROOT + "compositor.elf"]
+    if retained_service(source[SOURCE_ROOT + "initramfs.img"], b"/bin/compositor") != compositor:
+        raise AssertionError("retained compositor differs from initramfs service")
+    addresses = re.findall(rb"^kernel ACTIVE_PROCESS=(0x[0-9a-f]+); compositor ROW=(0x[0-9a-f]+)$", debugger, re.M)
+    codes = re.findall(rb"^expected code=([0-9a-f]{16}); injection RIP=(0x[0-9a-f]+)$", debugger, re.M)
+    if len(addresses) != 1 or len(codes) != 1:
+        raise AssertionError("ambiguous debugger source addresses or code")
+    active, target = (int(value, 16) for value in addresses[0])
+    if executable_bytes(compositor, target, 8).hex().encode() != codes[0][0]:
+        raise AssertionError("debugger code differs from retained compositor")
+    with tempfile.TemporaryDirectory(prefix="indianos-source-audit-") as temp:
+        kernel_path, compositor_path = Path(temp) / "kernel.elf", Path(temp) / "compositor.elf"
+        kernel_path.write_bytes(source[SOURCE_ROOT + "kernel.elf"])
+        compositor_path.write_bytes(compositor)
+        if (unique_symbol("nm", kernel_path, ("user_runtime::ACTIVE_PROCESS",)) != active
+                or unique_symbol("nm", compositor_path, ("indianos_desktop_frame_row",)) != target):
+            raise AssertionError("debugger addresses differ from retained ELF symbols")
+    return {"sha256": hashes, "kernel_active_process": hex(active), "compositor_frame_row": hex(target),
+            "expected_executable_bytes": codes[0][0].decode()}, indexed
+
+
 FRAME_SCOPE = "guest whole-frame counter; includes rendering and upload, not isolated Slint time or physical latency"
 RECOVERY_SCOPE = "opt-in PID4 replacement and About reopen; no active Slint gesture fault"
 
@@ -83,7 +127,7 @@ def audit(path: Path, revision: str, digest: str, viewport: str) -> dict:
             raise AssertionError("unexpected or ambiguous artifact contents")
         if z.testzip() is not None:
             raise AssertionError("artifact ZIP integrity failure")
-        receipt = json.loads(z.read("receipt.json"))
+        receipt = json.loads(z.read("receipt.json"), object_pairs_hook=unique_object)
         if receipt.get("revision") != revision or receipt.get("viewport") != viewport:
             raise AssertionError("receipt revision or viewport mismatch")
         for key in ("iso_sha256", "disk_sha256"):
@@ -99,6 +143,11 @@ def audit(path: Path, revision: str, digest: str, viewport: str) -> dict:
                     and "/" not in name[len(RECOVERY):] and name.endswith((".ppm", ".log"))}
         if not REQUIRED_RECOVERY <= recovery:
             raise AssertionError("missing essential recovery capture")
+        # Local shutil archives include directory entries; only regular file
+        # members may carry evidence. Reject any unaccounted-for payload.
+        regular = {entry.filename for entry in files if not entry.is_dir()}
+        if regular != healthy | recovery | SOURCE_FILES | {"receipt.json"}:
+            raise AssertionError("unexpected recovery source or unindexed payload")
         hashes = {**exact_hash_map(receipt["evidence_sha256"], healthy),
                   **exact_hash_map(receipt["pid4_recovery_evidence_sha256"], recovery)}
 
@@ -144,7 +193,10 @@ def audit(path: Path, revision: str, digest: str, viewport: str) -> dict:
             verify_text_pixels(f, "files-note", "HELLO INDIANOS", require_clear_files_canvas=True)
         actual = compare_measurements(receipt, evidence("slint-about.serial.log"), geometry)
         serial = evidence(RECOVERY + "transient-compositor.serial.log")
-        boundary = fault_boundary(evidence(RECOVERY + "transient-compositor-debugger.log"))
+        debugger = evidence(RECOVERY + "transient-compositor-debugger.log")
+        boundary = fault_boundary(debugger)
+        source_identity, source_indexed = recovery_source_identity(
+            receipt, {name: z.read(name) for name in SOURCE_FILES}, debugger)
         verify_transient_restart(serial, boundary)
         recovery_work, recovery_indexed = compare_recovery_measurements(receipt, serial, boundary, geometry)
         for phase in ("before", "after"):
@@ -157,6 +209,7 @@ def audit(path: Path, revision: str, digest: str, viewport: str) -> dict:
                 "healthy_final_files_capture": final_files in healthy,
                 "fault_boundary": boundary, "transition_count": len(actual["CardFrameWork"]),
                 "recovery_frame_work_indexed": recovery_indexed, "recovery_frame_work": recovery_work,
+                "recovery_sources_indexed": source_indexed, "recovery_source_identity": source_identity,
                 "retained_heap_bytes": actual["About"], "peak_heap_bytes": actual["Peak"],
                 "cold_display_frame_cycles": actual["ColdFrame"], "max_warm_display_frame_cycles": actual["WarmFrame"],
                 "frame_scope": FRAME_SCOPE, "recovery_scope": RECOVERY_SCOPE}
@@ -172,12 +225,16 @@ def main():
                         help="reject legacy receipts missing the final unobstructed healthy Files capture")
     parser.add_argument("--require-recovery-frame-work", action="store_true",
                         help="require indexed per-incarnation recovery frame measurements")
+    parser.add_argument("--require-recovery-sources", action="store_true",
+                        help="require indexed source binaries and replay their debugger symbols")
     args = parser.parse_args()
     result = audit(args.artifact, args.revision, args.sha256, args.viewport)
     if args.require_final_files and not result["healthy_final_files_capture"]:
         raise AssertionError("missing final healthy Files proof")
     if args.require_recovery_frame_work and not result["recovery_frame_work_indexed"]:
         raise AssertionError("missing indexed recovery frame work")
+    if args.require_recovery_sources and not result["recovery_sources_indexed"]:
+        raise AssertionError("missing indexed recovery source bundle")
     print(json.dumps(result, indent=2))
 
 

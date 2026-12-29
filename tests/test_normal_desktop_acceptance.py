@@ -1530,7 +1530,7 @@ class NormalDesktopControls(unittest.TestCase):
             # title/input/unit/value checks, and 10 restored binary checks.
             # Bit review adds 6 exact values twice (initial and inert
             # keyboard input) and 3 restored binary fields.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 281)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 285)
             # Memory Undo adds three exact restored fields and two post-undo checks.
             self.assertIn(("calculator-memory-status", "MEMORY RESTORED", (0, 0), {}), new_checks)
             # Duration inspection adds six values twice and two restored fields.
@@ -2114,6 +2114,7 @@ class NormalDesktopControls(unittest.TestCase):
         entries = [(b"/bin/init", b"init bytes"), (b"/bin/compositor", b"ELF compositor"),
                    (b"/etc/desktop-volume", bytes(64))]
         original = self.archive(entries)
+        self.assertEqual(harness.retained_service(original, b"/bin/compositor"), b"ELF compositor")
         self.assertEqual(harness.rewrite_initramfs(original, b"/bin/compositor", None),
                          self.archive([entries[0], entries[2]]))
         self.assertEqual(harness.rewrite_initramfs(original, b"/bin/compositor", b"bad"),

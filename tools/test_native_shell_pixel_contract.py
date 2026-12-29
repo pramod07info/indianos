@@ -76,6 +76,16 @@ def verify(output: Path, width: int, height: int) -> None:
             expected=bytes(value if i==channel else 0 for i in range(3))
             if color_at(colors,42+value,height-157+5*channel)!=expected:
                 raise AssertionError("host primary ramp pixel mismatch")
+    ends = frame("screen-endpoints")
+    for offset, levels in ((225,(0,1,2,4,8,16)),(173,(239,247,251,253,254,255))):
+        for i, value in enumerate(levels):
+            if any(color_at(ends,x,height-offset)!=bytes((value,)*3) for x in range(43+50*i,86+50*i)):
+                raise AssertionError("host near-endpoint step mismatch")
+    preview=frame("calculator-memory-undo-preview")
+    verify_text_pixels(preview,"calculator-memory-register","EMPTY")
+    verify_text_pixels(preview,"calculator-memory-current","9")
+    verify_text_pixels(preview,"calculator-memory-undo-label","UNDO TO")
+    verify_text_pixels(preview,"calculator-memory-undo-value","9")
     restored=frame("calculator-memory-undo")
     verify_text_pixels(restored,"calculator-memory-register","9")
     verify_text_pixels(restored,"calculator-memory-current","9")
@@ -140,13 +150,21 @@ def verify(output: Path, width: int, height: int) -> None:
                           ("32 PX","OFF","OFF"),("OFF","ON","ON"))
     verify_text_pixels(frame("display-preset-cancel"),"settings-title","DISPLAY PRESETS")
     for name,grid,undo in (("display-preset-applied","GRID OFF","UNDO READY"),
-                           ("display-preset-undo","GRID 32","SESSION ONLY")):
+                           ("display-preset-undo","GRID 32","REDO READY")):
         f=frame(name)
         verify_text_pixels(f,"display-tools-grid",grid)
         enabled=name.endswith("applied")
         verify_text_pixels(f,"display-tools-spot","SPOT ON" if enabled else "SPOT OFF")
         verify_text_pixels(f,"display-tools-area","AREA ON" if enabled else "AREA OFF")
         verify_text_pixels(f,"display-tools-undo",undo)
+    verify_display_preset(frame("display-preset-redo-review"),"REDO DISPLAY",
+                          ("32 PX","OFF","OFF"),("OFF","ON","ON"))
+    verify_text_pixels(frame("display-preset-redo-cancel"),"settings-title","DISPLAY PRESETS")
+    redone=frame("display-preset-redone")
+    verify_text_pixels(redone,"display-tools-grid","GRID OFF")
+    verify_text_pixels(redone,"display-tools-spot","SPOT ON")
+    verify_text_pixels(redone,"display-tools-area","AREA ON")
+    verify_text_pixels(redone,"display-tools-undo","UNDO READY")
     for group,title,statuses in (
         (1,"DESKTOP AIDS",("OFF > OFF","OFF > ON","OFF > ON","OFF > ON")),
         (2,"MENU AND TITLE AIDS",("OFF > ON","OFF > OFF","OFF > OFF","OFF > OFF")),

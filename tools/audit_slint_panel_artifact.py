@@ -48,7 +48,7 @@ def checked_frame(raw: bytes, digest: str, geometry: tuple[int, int]) -> tuple[i
 
 
 def exact_hash_map(mapping: dict, expected: set[str]) -> dict:
-    if set(mapping) != expected or not all(isinstance(h, str) and HEX64.fullmatch(h) for h in mapping.values()):
+    if not isinstance(mapping, dict) or set(mapping) != expected or not all(isinstance(h, str) and HEX64.fullmatch(h) for h in mapping.values()):
         raise AssertionError("missing, unexpected or invalid screenshot receipt")
     return mapping
 

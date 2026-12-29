@@ -6,6 +6,7 @@ use super::{LauncherAction, LauncherChoice, Manager, SceneRow, SettingsPage,
 pub(super) enum Pattern { Tones, Labels, Focus,
     #[cfg(not(feature="slint-about"))] Colors,
     #[cfg(not(feature="slint-about"))] Geometry,
+    #[cfg(not(feature="slint-about"))] Ends,
 }
 
 impl Pattern {
@@ -13,6 +14,7 @@ impl Pattern {
         match self { Self::Tones => 0, Self::Labels => 1, Self::Focus => 2,
             #[cfg(not(feature="slint-about"))] Self::Colors => 4,
             #[cfg(not(feature="slint-about"))] Self::Geometry => 5,
+            #[cfg(not(feature="slint-about"))] Self::Ends => 6,
         }
     }
 }
@@ -30,11 +32,13 @@ pub(super) const ACTIONS: &[LauncherChoice] = &[
     #[cfg(feature="slint-about")]
     ((32,100,316,28), LauncherAction::Settings(SettingsPage::Display), b"BACK TO DISPLAY", b""),
     #[cfg(not(feature="slint-about"))]
-    ((32,100,100,28), LauncherAction::Settings(SettingsPage::Display), b"BACK", b""),
+    ((32,100,76,28), LauncherAction::Settings(SettingsPage::Display), b"BACK", b""),
     #[cfg(not(feature="slint-about"))]
-    ((140,100,100,28), LauncherAction::Settings(SettingsPage::ScreenCheck(Pattern::Colors)), b"COLORS", b"COLORS"),
+    ((116,100,84,28), LauncherAction::Settings(SettingsPage::ScreenCheck(Pattern::Colors)), b"RGB", b"RGB"),
     #[cfg(not(feature="slint-about"))]
-    ((248,100,100,28), LauncherAction::Settings(SettingsPage::ScreenCheck(Pattern::Geometry)), b"GRID", b"GRID"),
+    ((204,100,72,28), LauncherAction::Settings(SettingsPage::ScreenCheck(Pattern::Geometry)), b"GRID", b"GRID"),
+    #[cfg(not(feature="slint-about"))]
+    ((280,100,68,28), LauncherAction::Settings(SettingsPage::ScreenCheck(Pattern::Ends)), b"ENDS", b"ENDS"),
 ];
 
 const GRAYS: [u32; 6] = [0, 32, 80, 144, 208, 255];
@@ -97,6 +101,22 @@ pub(super) fn draw(row: &mut SceneRow<'_>, h: i32, pattern: Pattern, manager: &M
                 }
             }
             row.text(42,h-176,b"VERT HORIZ CHECKER",ink);
+        }
+        #[cfg(not(feature="slint-about"))]
+        Pattern::Ends => {
+            // Test the hardest-to-distinguish framebuffer values rather
+            // than adjusting contrast or claiming physical panel calibration.
+            for (caption,top,levels) in [
+                (b"NEAR BLACK 0 TO 16".as_slice(),h-252,[0,1,2,4,8,16]),
+                (b"NEAR WHITE 239 TO 255".as_slice(),h-200,[239,247,251,253,254,255]),
+            ] {
+                row.text(42,top,caption,ink);
+                for (i,level) in levels.into_iter().enumerate(){
+                    let x=42+50*i as i32;
+                    row.fill(x,top+20,45,29,ink);
+                    row.fill(x+1,top+21,43,27,rgb(level,level,level));
+                }
+            }
         }
         Pattern::Labels => {
             #[cfg(not(feature="slint-about"))]
@@ -265,7 +285,8 @@ mod tests {
             assert!(m.settings==Some(SettingsPage::ScreenCheck(Pattern::Tones)));
             for (x,bottom,page) in [
                 (190,86,SettingsPage::ScreenCheck(Pattern::Colors)),
-                (295,86,SettingsPage::ScreenCheck(Pattern::Geometry)),
+                (240,86,SettingsPage::ScreenCheck(Pattern::Geometry)),
+                (295,86,SettingsPage::ScreenCheck(Pattern::Ends)),
                 (100,86,SettingsPage::Display),
                 (190,88,SettingsPage::LayoutGuide),
                 (100,84,SettingsPage::Display),
@@ -325,6 +346,49 @@ mod tests {
                 assert_eq!(m.frame.windows,windows);
                 assert_eq!(m.front(),1);
             }
+        }
+    }
+
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn near_endpoint_steps_are_exact_read_only_and_reachable(){
+        // Every visible label fits even with the reading aid's 2x fallback.
+        for &((_,_,width,_),_,label,_) in ACTIONS {
+            assert!(label.len() as i32*12<=width-20);
+        }
+        for (width,height) in [(640u16,480u16),(1280,800)] {
+            let mut m=desktop_at(width,height);
+            let original=m.frame.windows;
+            keys(&mut m,b"ag\t\t\n\x10\x10\x10\n");
+            // Reverse from Tones to the new last choice.
+            keys(&mut m,b"\x10\n");
+            assert!(m.settings==Some(SettingsPage::ScreenCheck(Pattern::Ends)));
+            assert_eq!(m.launcher_focus,Some(6));
+            for access in [0,HIGH_CONTRAST] {
+                m.access=access;
+                for masks in [[0xff0000,0xff00,0xff],[0xff,0xff00,0xff0000]] {
+                    for (offset,levels) in [(225,[0,1,2,4,8,16]),(173,[239,247,251,253,254,255])] {
+                        let mut row=vec![0;usize::from(width)];
+                        m.render_row(height-offset,&mut row,masks,|_,_,_|Some(())).unwrap();
+                        for (i,level) in levels.into_iter().enumerate(){
+                            assert_eq!(row[43+i*50..86+i*50],[level*0x010101;43]);
+                        }
+                    }
+                }
+                assert_eq!(m.frame.windows,original);assert_eq!(m.access,access);
+            }
+            let click=|m:&mut Manager,x:u16,y:u16|{
+                let [xl,xh]=x.to_le_bytes();let [yl,yh]=y.to_le_bytes();
+                for b in [3,2]{assert!(m.control(&[b'M',xl,xh,yl,yh,b]).is_some());}
+            };
+            click(&mut m,240,height-86);
+            assert!(m.settings==Some(SettingsPage::ScreenCheck(Pattern::Geometry)));
+            click(&mut m,295,height-86);
+            assert!(m.settings==Some(SettingsPage::ScreenCheck(Pattern::Ends)));
+            click(&mut m,100,height-86);
+            assert!(m.settings==Some(SettingsPage::Display));
+            assert_eq!(m.launcher_focus,Some(DISPLAY_ENTRY_INDEX));
+            assert_eq!(m.frame.windows,original);
         }
     }
 

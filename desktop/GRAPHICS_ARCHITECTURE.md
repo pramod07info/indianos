@@ -131,7 +131,7 @@ Exact-head CI still must verify the real guest.
 
 ### Native Screen Check full 8-bit ramp samples
 
-The existing native Tones and Colors pages include exact 256-level
+The existing native Tones and RGB pages include exact 256-level
 grayscale and independent red/green/blue ramps. Each numeric level maps to
 one framebuffer column, with no interpolation or theme-derived values. The
 six original reference swatches and geometry/focus checks remain. Host tests
@@ -139,6 +139,13 @@ check every level and both RGB/BGR channel orders at both supported sizes
 and in High Contrast. Existing physical QEMU captures now assert all ramp
 pixels as well as the prior reference swatches. This is a diagnostic sample,
 not monitor calibration, GPU capability detection, or physical color accuracy.
+The native Ends page adds near-black values 0, 1, 2, 4, 8, 16 and
+near-white values 239, 247, 251, 253, 254, 255 in twelve distinct patches.
+Keyboard and pointer entry preserve existing settings, active window and
+geometry; the four lower navigation labels fit the reading aid. The
+host renderer checks all 43 pixels across each patch at both sizes, both
+channel mask orders and in High Contrast. The corresponding real guest
+assertions require the exact-head QEMU run before qualification.
 The separately bounded opt-in Slint pilot retains its existing patterns.
 
 ### Early cross-language shell pixel contract
@@ -206,3 +213,20 @@ experiment did not consistently improve both sizes and was discarded.
 The measured comparisons were host-only and runner load varied; no QEMU
 wall-time or physical latency improvement is claimed. All guest acceptance
 checks and framebuffer ownership/IPC remain unchanged.
+
+
+### Native title-band and grid scanline work
+
+The native compositor now avoids title actions, tile-layout calculation,
+title icons and focus treatment on window-body rows. The exact 35-row
+title envelope includes every title control; shadow and body rendering
+keep their original order, even if a short test window's shadow falls
+inside the title band. Client callback order and content are unchanged.
+Vertical grid-only rows visit just every 32nd or 64th pixel instead of
+testing a modulo at every column. Horizontal lines still blend every
+pixel. Host comparisons against the unculled title paint and original
+grid traversal check exact bytes at both viewports, including alternative
+channel packing, reserved bits, contrast, enhanced title aids, tiling and
+short/minimized windows. No performance threshold or actual guest timing
+is claimed until measured on a real guest. The opt-in Slint path is
+unchanged.

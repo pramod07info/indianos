@@ -344,7 +344,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         suffix = field.removeprefix("calculator-memory-")
         x, offset, count = {"title": (36, 281, 132), "register": (174, 249, 132),
                             "current": (174, 226, 132), "status": (42, 203, 300),
-                            "policy": (42, 181, 300)}[suffix]
+                            "policy": (42, 181, 300), "undo-label": (42, 203, 132), "undo-value": (174, 203, 132)}[suffix]
         y = height - offset
     elif field.startswith("calculator-history-"):
         suffix = field.removeprefix("calculator-history-")
@@ -3857,7 +3857,7 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
                                            (0,255,255),(255,0,255),(255,255,0))):
                 if rgb_at(colors, 56+50*i, height-220) != expected:
                     raise AssertionError("Screen Check color channel mismatch")
-            click(center, (295, height - 86))
+            click(center, (240, height - 86))
             geometry = shot("screen-check-grid")
             verify_text_pixels(geometry, "settings-title", "ONE PIXEL GRID", (6, 29))
             for y in (height-225, height-224):
@@ -3865,6 +3865,12 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
                     raise AssertionError("Screen Check vertical pixel grid mismatch")
                 if rgb_at(geometry,160,y) != ((255,255,255) if y==height-225 else (0,0,0)):
                     raise AssertionError("Screen Check horizontal pixel grid mismatch")
+            click(center, (295, height - 86))
+            ends = shot("screen-check-endpoints")
+            for offset, levels in ((225,(0,1,2,4,8,16)),(173,(239,247,251,253,254,255))):
+                for i, value in enumerate(levels):
+                    if any(rgb_at(ends,x,height-offset)!=(value,)*3 for x in range(43+50*i,86+50*i)):
+                        raise AssertionError("Screen Check near-endpoint step mismatch")
             click(center, (100, height - 86))
             verify_text_pixels(shot("screen-check-back"), "settings-title", "DISPLAY AND WINDOWS")
             # The live overlap map uses the same window state, not a second compositor.
@@ -3932,7 +3938,7 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             click(center, (290, height - 82))
             restored = shot("display-tools-undo")
             verify_text_pixels(restored, "display-tools-grid", "GRID 32")
-            verify_text_pixels(restored, "display-tools-undo", "SESSION ONLY")
+            verify_text_pixels(restored, "display-tools-undo", "REDO READY")
             click(center, (160, height - 55))
             verify_text_pixels(shot("display-presets"), "settings-title", "DISPLAY PRESETS")
             click(center, (160, height - 183))
@@ -3953,7 +3959,27 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             verify_text_pixels(undone,"display-tools-grid","GRID 32")
             verify_text_pixels(undone,"display-tools-spot","SPOT OFF")
             verify_text_pixels(undone,"display-tools-area","AREA OFF")
-            verify_text_pixels(undone,"display-tools-undo","SESSION ONLY")
+            verify_text_pixels(undone,"display-tools-undo","REDO READY")
+            click(center, (160, height - 55))
+            click(center, (270, height - 82))
+            verify_display_preset(shot("display-preset-redo-review"),"REDO DISPLAY",
+                                  ("32 PX","OFF","OFF"),("OFF","ON","ON"))
+            click(center, (100, height - 82))
+            verify_text_pixels(shot("display-preset-redo-cancel"),"settings-title","DISPLAY PRESETS")
+            click(center, (270, height - 82))
+            click(center, (270, height - 82))
+            click(center, (100, height - 82))
+            redone=shot("display-preset-redone")
+            verify_text_pixels(redone,"display-tools-grid","GRID OFF")
+            verify_text_pixels(redone,"display-tools-spot","SPOT ON")
+            verify_text_pixels(redone,"display-tools-area","AREA ON")
+            verify_text_pixels(redone,"display-tools-undo","UNDO READY")
+            click(center, (290, height - 82))
+            restored=shot("display-preset-undo-after-redo")
+            verify_text_pixels(restored,"display-tools-grid","GRID 32")
+            verify_text_pixels(restored,"display-tools-spot","SPOT OFF")
+            verify_text_pixels(restored,"display-tools-area","AREA OFF")
+            verify_text_pixels(restored,"display-tools-undo","REDO READY")
             # Restore the neutral setting for following journeys.
             click(center, (100, height - 183))
             click(center, (70, height - 133))
@@ -4400,6 +4426,11 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(forgotten, "calculator-memory-register", "EMPTY")
     verify_text_pixels(forgotten, "calculator-memory-current", "9")
     press("tab", "desktop Apps keyboard focus advanced")
+    preview = shot("calculator-memory-undo-preview")
+    verify_text_pixels(preview, "calculator-memory-register", "EMPTY")
+    verify_text_pixels(preview, "calculator-memory-current", "9")
+    verify_text_pixels(preview, "calculator-memory-undo-label", "UNDO TO")
+    verify_text_pixels(preview, "calculator-memory-undo-value", "9")
     press("ret", selected)  # Explicit one-shot Undo from the title band.
     restored = shot("calculator-memory-undo")
     verify_text_pixels(restored, "calculator-memory-register", "9")
@@ -7144,6 +7175,20 @@ def rewrite_initramfs(raw: bytes, target: bytes, payload: bytes | None) -> bytes
     return b"INDRAM01" + struct.pack("<II", len(entries), 16 + len(body)) + body
 
 
+
+def retained_service(raw: bytes, target: bytes) -> bytes:
+    """Read a single service only after validating the complete source archive."""
+    rewrite_initramfs(raw, target, None)
+    offset = 16
+    for _ in range(struct.unpack_from("<I", raw, 8)[0]):
+        size, _, length = struct.unpack_from("<HHI", raw, offset)
+        offset += 8
+        if raw[offset:offset + size] == target:
+            return raw[offset + size:offset + size + length]
+        offset += size + length
+    raise AssertionError("missing retained service")
+
+
 def faulting_service(raw: bytes, target: bytes) -> bytes:
     """Keep a valid ELF and replace its actual entry instructions with UD2."""
     return service_entry_code(raw, target, b"\x0f\x0b")
@@ -7818,19 +7863,7 @@ def transient_service_boot(qemu: str, iso: Path, ovmf: Path, disk: Path,
                  "-extract", "/boot/indianos.elf", str(kernel),
                  "-extract", "/boot/initramfs.img", str(archive)])
     raw = archive.read_bytes()
-    # Validate the complete archive using the existing strict fault builder
-    # before looking up the service used for debugger address resolution.
-    rewrite_initramfs(raw, b"/bin/compositor", None)
-    offset = 16
-    compositor = None
-    for _ in range(struct.unpack_from("<I", raw, 8)[0]):
-        size, _, length = struct.unpack_from("<HHI", raw, offset)
-        offset += 8
-        if raw[offset:offset + size] == b"/bin/compositor":
-            compositor = raw[offset + size:offset + size + length]
-        offset += size + length
-    if compositor is None:
-        raise AssertionError("transient source lacks compositor")
+    compositor = retained_service(raw, b"/bin/compositor")
     service = sources / "compositor.elf"
     service.write_bytes(compositor)
     active = unique_symbol(nm, kernel, ("user_runtime::ACTIVE_PROCESS",))
