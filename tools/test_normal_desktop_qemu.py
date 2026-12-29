@@ -502,8 +502,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 42, height - 174, 300
     elif field == "status-tray-title":
         x, y, count = width - 418, 73, 300
-    elif field == "status-tray-detail":
-        x, y, count = width - 418, 110, 300
+    elif field in ("status-tray-detail", "status-tray-detail-wide"):
+        x, y, count = width - 418, 110, (396 if field.endswith("-wide") else 300)
     elif field == "status-tray-badge":
         x, y, count = width - 108, 73, 58
     elif field in ("palette-refine-left", "palette-refine-right"):
@@ -608,7 +608,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
             "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
-            "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-badge", "organizer-review-live",
+            "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-detail-wide", "status-tray-badge", "organizer-review-live",
             "dock-pins-title", "dock-pins-redo", "recipe-slot-a", "recipe-slot-b",
             "organizer-review-saved", "organizer-review-apply"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
@@ -5796,6 +5796,37 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((272,height-87))
     if color_at(shot("reading-preset-undone"),width-6,4)!=bytes((247,249,255)):
         raise AssertionError("Reading preset undo did not restore exact prior top bar")
+    # A five-flag real preset is one accepted change, with a two-page
+    # read-only exact history inspection, not five fabricated input events.
+    click((110,height-148))  # Window Clarity.
+    click((270,height-68))   # Explicitly apply.
+    acknowledged_key(session, "a", "desktop Settings closed")
+    panel = width - 434
+    status = (width - 90, 22)
+    click(status)
+    click((panel+78,339))
+    click((panel+78,339))
+    verify_text_pixels(shot("reading-session-change"), "status-tray-detail", "1 VISUAL AIDS CHANGED")
+    click((panel+247,262))
+    page1=shot("reading-session-aids-first")
+    verify_text_pixels(page1, "status-tray-title", "AIDS 1 OF 2")
+    for row,label in enumerate(("TITLE CONTRAST OFF TO ON", "BOLD TITLES OFF TO ON",
+                                "TITLE BUTTON EDGE OFF TO ON", "WINDOW EDGE OFF TO ON")):
+        verify_text_pixels(page1, "status-tray-detail-wide", label, (0,row*23))
+    click((panel+247,262))
+    page2=shot("reading-session-aids-second")
+    verify_text_pixels(page2, "status-tray-title", "AIDS 2 OF 2")
+    verify_text_pixels(page2, "status-tray-detail-wide", "FILES PATH CONTRAST OFF TO ON")
+    click((panel+78,262))
+    verify_text_pixels(shot("reading-session-aids-return"), "status-tray-title", "AIDS 1 OF 2")
+    click(status)
+    click((460,height-25))
+    click((115,height-237))
+    click((275,height-274))
+    click((110,height-124))
+    click((272,height-87))  # restore reading flags via existing explicit undo
+    if color_at(shot("reading-session-aids-restored"),60,125)!=bytes((228,236,251)):
+        raise AssertionError("History inspection or explicit undo changed the restored Files canvas")
     click((104, height - 87))   # Back to Access Tools.
     click((110, height - 237))
     verify_text_pixels(shot("pointer-aids"), "settings-title", "POINTER AIDS")

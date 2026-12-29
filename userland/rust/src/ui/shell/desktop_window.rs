@@ -2714,7 +2714,8 @@ impl Manager{
    if self.theme!=next.theme{next.status_tray.record_transition(b"THEME",appearance_studio::theme_name(self.theme),appearance_studio::theme_name(next.theme));}
    if self.style!=next.style{next.status_tray.record_style(self.style,next.style);}
    if self.access!=next.access||self.access_tools.checkpoint_masks()!=next.access_tools.checkpoint_masks(){
-    next.status_tray.record_change(b"VISUAL AIDS",b"CHANGED");
+    let before=self.access_tools.checkpoint_masks();let after=next.access_tools.checkpoint_masks();
+    next.status_tray.record_aids((self.access,before.0,before.1),(next.access,after.0,after.1));
    }
    if self.hindi_label_preview!=next.hindi_label_preview{
     next.status_tray.record_transition(b"HINDI LABELS",if self.hindi_label_preview{b"ON"}else{b"OFF"},if next.hindi_label_preview{b"ON"}else{b"OFF"});

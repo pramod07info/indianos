@@ -59,14 +59,15 @@ byte or unshaped scalar glyph path is insufficient. These are host
 mask extents, not guest frames, font-memory budgets or localization
 acceptance. A 21 px font can require a taller lane than the current
 21 px English label. The font is available under SIL OFL 1.1 in the
-host distribution; no font, new dependency or generated raster is
-shipped here, and the production licensing/integration decision stays open.
+host distribution. The initial feasibility check shipped no font or
+raster; the later bounded label pilot retains only the explicitly attributed
+pre-shaped bitmasks below. General production localization remains open.
 
 The bounded native label pilot is explicitly selected from Settings →
 Shortcuts → Getting Started → Hindi Label Pilot. The genuine Files and Settings actions
 render the pre-shaped words फ़ाइलें and सेटिंग्स beside their English labels,
-with the existing keyboard/pointer focus and app launch boundary. This
-is a two-label proof, not a Hindi locale, new font engine, or Unicode
+with the existing keyboard/pointer focus and app launch boundary. This initial
+two-label proof was extended to four Apps labels below; it is not a Hindi locale, new font engine, or Unicode
 search/input implementation. The native compositor uses 31×15 and
 47×22 Files masks plus 34×15 and 51×20 Settings masks (threshold alpha >=96), 72 u64 rows (576 bytes) for the pilot pair,
 generated with Pillow's RAQM full-word layout at 14 and 21 pixels:
