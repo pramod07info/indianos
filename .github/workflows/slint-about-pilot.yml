@@ -77,7 +77,11 @@ jobs:
           if [[ "$VIEWPORT" == 640x480 ]]; then
             printf '\n    resolution: 640x480x32\n' >> "$config"
           fi
-          make image BUILD=build/about-image EDITION=desktop DESKTOP_SESSION=1 RUST_CORE=1 \
+          # Compile/check the selected opt-in compositor first in the same
+          # Make invocation. An incompatible shell fails before the kernel
+          # build; image still consumes the identical checked compositor.
+          make -j1 build/about-image/userland/compositor.elf image \
+            BUILD=build/about-image EDITION=desktop DESKTOP_SESSION=1 RUST_CORE=1 \
             DESKTOP_SLINT_ABOUT=1 BOOT_CONFIG="$config" \
             DESKTOP_VOLUME_CONFIG="$PWD/build/about-fixture/volume.bin"
       - name: Reject invalid Slint recovery and heap receipts

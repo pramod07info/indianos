@@ -158,6 +158,33 @@ class DesktopBootProfile(unittest.TestCase):
             self.assertEqual(artifact.read_text().splitlines(), ["console", "desktop"])
             self.assertIn("edition=desktop", stamp.read_text())
 
+    def test_slint_about_fail_fast_goal_preserves_the_full_image_recipe(self):
+        workflow = (ROOT / ".github/workflows/slint-about-pilot.yml").read_text()
+        self.assertIn("make -j1 build/about-image/userland/compositor.elf image", workflow)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            selection = root / "selection.bin"
+            selection.touch()  # no real execution; inspect the Make recipe only
+            build = root / "image"
+            result = subprocess.run(
+                ["make", "-n", "-j1", "MAKE=true", str(build / "userland/compositor.elf"), "image",
+                 "BUILD=" + str(build), "EDITION=desktop", "DESKTOP_SESSION=1", "RUST_CORE=1",
+                 "DESKTOP_SLINT_ABOUT=1", "BOOT_CONFIG=boot/limine-desktop.conf",
+                 "DESKTOP_VOLUME_CONFIG=" + str(selection)],
+                cwd=ROOT, text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            commands = result.stdout
+            self.assertEqual(commands.count("--features slint-about --bin indianos-slint-about"), 1)
+            self.assertEqual(commands.count("experiments/slint-panel/check_elf.py"), 1)
+            self.assertLess(commands.index("--check-selection"),
+                            commands.index("--features slint-about --bin indianos-slint-about"))
+            self.assertLess(commands.index("experiments/slint-panel/check_elf.py"),
+                            commands.index("cargo build --manifest-path rust/kernel_core/Cargo.toml"))
+            self.assertIn("--extra3-name /bin/compositor", commands)
+            self.assertIn("xorriso -as mkisofs", commands)
+            self.assertIn("bios-install", commands)
+
     def test_generic_desktop_build_validates_selection_before_native_compilation(self):
         with tempfile.TemporaryDirectory() as directory:
             result = subprocess.run(["make", "-s", "kernel", "BUILD=" + directory,
