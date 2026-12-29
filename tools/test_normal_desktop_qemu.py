@@ -9581,12 +9581,30 @@ def can_parallel_preview_repeat() -> bool:
         return False
 
 
+def timed_phase(label: str, operation, *args):
+    """Report host wall time for this exact invocation without inferring guest success.
+
+    Existing guest checks and completion receipts remain authoritative. Start
+    markers also expose the running phase while the long CI step is incomplete.
+    """
+    began = time.monotonic()
+    print(f"Desktop phase START {label}", flush=True)
+    try:
+        result = operation(*args)
+    except BaseException:
+        print(f"Desktop phase FAIL {label}: {time.monotonic() - began:.2f}s", flush=True)
+        raise
+    print(f"Desktop phase DONE {label}: {time.monotonic() - began:.2f}s", flush=True)
+    return result
+
+
 def primary_healthy_boots(qemu: str, iso: Path, ovmf: Path, disk: Path,
                           artifacts: Path, original: bytes) -> None:
     # The persistence pair MUST stay together and sequential on one disk.
     for index in (0, 1):
         before = disk.read_bytes()
-        boot(qemu, iso, ovmf, disk, artifacts, index)
+        timed_phase(f"primary-persistence-boot-{index+1}", boot,
+                    qemu, iso, ovmf, disk, artifacts, index)
         verify_guard(original, disk.read_bytes())
         if index == 1 and disk.read_bytes() != before:
             raise AssertionError("read-only reboot commands changed persistent storage")
@@ -9597,7 +9615,7 @@ def native_preview_repeat(qemu: str, iso: Path, ovmf: Path, disk: Path,
     # Identical full healthy boot, not a shortened test or failure retry.
     if disk.read_bytes() != original:
         raise AssertionError("native preview repeat requires fresh selected storage")
-    boot(qemu, iso, ovmf, disk, repeated, 0)
+    timed_phase("independent-preview-boot", boot, qemu, iso, ovmf, disk, repeated, 0)
     verify_guard(original, disk.read_bytes())
 
 
@@ -9725,28 +9743,28 @@ def main() -> None:
         parallel = args.parallel_preview_repeat and can_parallel_preview_repeat()
         print("Healthy desktop schedule: " + ("independent preview repeat parallel" if parallel
                                               else "sequential"), flush=True)
-        healthy_desktop_boots(args.qemu, args.iso.resolve(), args.ovmf.resolve(),
+        timed_phase("healthy-and-repeat", healthy_desktop_boots, args.qemu, args.iso.resolve(), args.ovmf.resolve(),
                               disk, artifacts, original, parallel)
         disk.write_bytes(original)
-        abrupt_reboot(args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk, artifacts)
+        timed_phase("abrupt-reboot", abrupt_reboot, args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk, artifacts)
         disk.write_bytes(original)
-        interrupted_publication(args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk,
+        timed_phase("interrupted-publication", interrupted_publication, args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk,
                                 artifacts, args.xorriso, args.nm)
         disk.write_bytes(original)
-        shared_read_lease_boots(args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk, artifacts)
+        timed_phase("shared-read-lease", shared_read_lease_boots, args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk, artifacts)
         disk.write_bytes(original)
-        transient_service_boot(args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk,
+        timed_phase("transient-compositor", transient_service_boot, args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk,
                                artifacts, args.xorriso, args.nm)
         for failure in ("load", "unready", "repeat"):
             disk.write_bytes(original)
-            transient_service_boot(args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk,
+            timed_phase(f"transient-compositor-{failure}", transient_service_boot, args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk,
                                    artifacts, args.xorriso, args.nm, failure)
-        rejected_namespaces(args.qemu, args.iso.resolve(), args.ovmf.resolve(),
+        timed_phase("rejected-namespaces", rejected_namespaces, args.qemu, args.iso.resolve(), args.ovmf.resolve(),
                             args.fixture_tool.resolve(), original, artifacts)
-        rejected_partitions(args.qemu, args.iso.resolve(), args.ovmf.resolve(),
+        timed_phase("rejected-partitions", rejected_partitions, args.qemu, args.iso.resolve(), args.ovmf.resolve(),
                             args.fixture_tool.resolve(), artifacts)
         disk.write_bytes(original)
-        failed_write_boot(args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk, artifacts)
+        timed_phase("failed-write", failed_write_boot, args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk, artifacts)
         corrupt = bytearray(original)
         # OVMF can repair one bad GPT header from its valid mirror before the
         # kernel starts. Corrupt both CRCs to test kernel fail-closed admission
@@ -9760,20 +9778,20 @@ def main() -> None:
                               ("changed-guid", rotate_guid(original)),
                               ("corrupt-cow", bytes(cow))):
             disk.write_bytes(payload)
-            denied_boot(args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk,
+            timed_phase(name, denied_boot, args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk,
                         artifacts, name)
         disk.write_bytes(original)
         for name, modified, reason in bad_service_images(
             args.iso.resolve(), Path(temporary), args.xorriso, args.shutdown_fixture
         ):
             if name == "shutdown-exhaustion":
-                shutdown_exhaustion_boot(args.qemu, modified, args.ovmf.resolve(), disk, artifacts)
+                timed_phase(name, shutdown_exhaustion_boot, args.qemu, modified, args.ovmf.resolve(), disk, artifacts)
             elif name == "crashed-compositor":
-                crashed_service_boot(args.qemu, modified, args.ovmf.resolve(), disk, artifacts)
+                timed_phase(name, crashed_service_boot, args.qemu, modified, args.ovmf.resolve(), disk, artifacts)
             elif name.startswith("premature-") or name == "unready-compositor":
-                unready_service_boot(args.qemu, modified, args.ovmf.resolve(), disk, artifacts, name)
+                timed_phase(name, unready_service_boot, args.qemu, modified, args.ovmf.resolve(), disk, artifacts, name)
             else:
-                denied_boot(args.qemu, modified, args.ovmf.resolve(), disk, artifacts, name, reason)
+                timed_phase(name, denied_boot, args.qemu, modified, args.ovmf.resolve(), disk, artifacts, name, reason)
     print("PASS: normal four-service desktop, selected GPT persistence, physical input, guarded shutdown and corruption recovery")
 
 

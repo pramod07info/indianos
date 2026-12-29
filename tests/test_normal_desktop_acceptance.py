@@ -21,6 +21,32 @@ finally:
     sys.path.pop(0)
 
 
+class DesktopPhaseTimings(unittest.TestCase):
+    def test_success_preserves_return_value_and_reports_host_time(self):
+        output = io.StringIO()
+        result = object()
+        call = Mock(return_value=result)
+        with patch.object(harness.time, "monotonic", side_effect=(10, 12.5)), \
+             contextlib.redirect_stdout(output):
+            self.assertIs(harness.timed_phase("fixture-step", call, "disk", 2), result)
+        call.assert_called_once_with("disk", 2)
+        self.assertEqual(output.getvalue().splitlines(),
+                         ["Desktop phase START fixture-step", "Desktop phase DONE fixture-step: 2.50s"])
+
+    def test_failure_is_not_retried_or_converted_to_success(self):
+        output = io.StringIO()
+        failure = AssertionError("actual guest assertion")
+        call = Mock(side_effect=failure)
+        with patch.object(harness.time, "monotonic", side_effect=(42, 43)), \
+             contextlib.redirect_stdout(output):
+            with self.assertRaises(AssertionError) as issued:
+                harness.timed_phase("fixture-step", call)
+        self.assertIs(issued.exception, failure)
+        call.assert_called_once_with()
+        self.assertEqual(output.getvalue().splitlines(),
+                         ["Desktop phase START fixture-step", "Desktop phase FAIL fixture-step: 1.00s"])
+
+
 def literal_pixel_expectation_errors(source):
     """Fail fast on impossible static pixel checks before the real QEMU journey.
 
