@@ -135,3 +135,12 @@ identical); return to current entries and select again. This native-only
 history is independent of the optional Slint build.
 
 Clear Changes is deliberately a separate confirmation with no initial focus. Cancel retains the exact current list; confirmation permanently clears only the displayed shell history, never files or settings. A new accepted transition invalidates the pending snapshot and requires a fresh review. No hidden undo copy is retained.
+
+
+**History Options** in Diagnostics explicitly pauses or resumes session
+history collection. Existing entries stay available for inspection or
+separate confirmed clearing. While paused, accepted shell actions still
+work normally but are not added to the activity list. Resume records only
+future accepted actions, never backfills the paused interval. Changing
+this preference itself does not create an entry; compositor replacement
+resets both the preference (On) and history.

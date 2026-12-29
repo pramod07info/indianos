@@ -6747,6 +6747,24 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     click((panel+247,226))
     line(shot("session-cleared"),panel+16,110,"NO SESSION CHANGES")
     click((panel+78,226)) # Back to Diagnostics, no new entries.
+    click((panel+247,339)) # Privacy options; no default activation.
+    options=shot("history-options")
+    line(options,panel+16,73,"HISTORY OPTIONS")
+    line(options,panel+16,110,"TRACKING ON")
+    click((panel+78,262)) # Explicit pause, not clear.
+    line(shot("history-paused"),panel+16,110,"TRACKING PAUSED")
+    click(status)
+    acknowledged_key(session,"2","R031.1 user switched to Terminal app")
+    acknowledged_key(session,"1","R031.1 user switched to Files app")
+    click(status)
+    click((panel+78,339))
+    click((panel+78,339))
+    line(shot("history-pause-no-backfill"),panel+16,110,"NO SESSION CHANGES")
+    click((panel+78,226))
+    click((panel+247,339))
+    click((panel+78,262)) # Resume records only new accepted actions.
+    line(shot("history-resumed"),panel+16,110,"TRACKING ON")
+    click((panel+78,226))
     click((panel + 247, 226))
     edges = shot("display-edges")
     line(edges, panel + 16, 73, "DISPLAY EDGES")

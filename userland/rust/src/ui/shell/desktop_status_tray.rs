@@ -14,6 +14,7 @@ pub(super) enum Pin{#[default] Active,Layout,Pointer,WorkArea,Visible,Palette,Re
 #[derive(Clone,Copy,PartialEq,Eq)]
 pub(super) enum Page{Overview,Windows,Display,Input,Pins,Diagnostics,Geometry,Visual,Bounds,Checkpoint,CompareWindows,CompareDisplay,CompareVisual,
  #[cfg(not(feature="slint-about"))] SessionChanges,
+ #[cfg(not(feature="slint-about"))] HistoryOptions,
  #[cfg(not(feature="slint-about"))] SessionChangeDetail,
  #[cfg(not(feature="slint-about"))] ConfirmSessionClear,
  #[cfg(not(feature="slint-about"))] CompareHeldInput,
@@ -26,7 +27,7 @@ pub(super) enum Page{Overview,Windows,Display,Input,Pins,Diagnostics,Geometry,Vi
  #[cfg(not(feature="slint-about"))] CompareAidGroup(u8),
 }
 #[derive(Clone,Copy,PartialEq,Eq)]
-pub(super) enum Action{Open(Page),Back,Freeze,Resume,#[cfg(not(feature="slint-about"))] BeginSessionClear,#[cfg(not(feature="slint-about"))] InspectSessionChange(u8),#[cfg(not(feature="slint-about"))] StepSessionAid(bool),#[cfg(not(feature="slint-about"))] ConfirmSessionClear,#[cfg(not(feature="slint-about"))] CancelSessionClear,SetPin(Pin),ResetPin,CaptureCheckpoint,ClearCheckpoint,#[cfg(not(feature="slint-about"))] UndoCheckpoint,#[cfg(not(feature="slint-about"))] UndoPin,Close}
+pub(super) enum Action{Open(Page),Back,Freeze,Resume,#[cfg(not(feature="slint-about"))] BeginSessionClear,#[cfg(not(feature="slint-about"))] InspectSessionChange(u8),#[cfg(not(feature="slint-about"))] StepSessionAid(bool),#[cfg(not(feature="slint-about"))] ToggleHistory,#[cfg(not(feature="slint-about"))] ConfirmSessionClear,#[cfg(not(feature="slint-about"))] CancelSessionClear,SetPin(Pin),ResetPin,CaptureCheckpoint,ClearCheckpoint,#[cfg(not(feature="slint-about"))] UndoCheckpoint,#[cfg(not(feature="slint-about"))] UndoPin,Close}
 #[derive(Clone,Copy)]
 struct Button{label:&'static [u8],action:Action}
 const HOME:[Button;7]=[
@@ -77,9 +78,10 @@ const DIAGNOSTICS:[Button;6]=[
  Button{label:b"CHECKPOINT",action:Action::Open(Page::Checkpoint)},
 ];
 #[cfg(not(feature="slint-about"))]
-const DIAGNOSTICS_NATIVE:[Button;7]=[
+const DIAGNOSTICS_NATIVE:[Button;8]=[
  DIAGNOSTICS[0],DIAGNOSTICS[1],DIAGNOSTICS[2],DIAGNOSTICS[3],DIAGNOSTICS[4],DIAGNOSTICS[5],
  Button{label:b"SESSION CHANGES",action:Action::Open(Page::SessionChanges)},
+ Button{label:b"HISTORY OPTIONS",action:Action::Open(Page::HistoryOptions)},
 ];
 const CHECKPOINT:[Button;6]=[
  Button{label:b"BACK",action:Action::Back},
@@ -105,6 +107,10 @@ const SESSION_HISTORY:[Button;7]=[
  Button{label:b"DETAIL 2",action:Action::InspectSessionChange(1)},
  Button{label:b"DETAIL 3",action:Action::InspectSessionChange(2)},
  Button{label:b"DETAIL 4",action:Action::InspectSessionChange(3)},
+];
+#[cfg(not(feature="slint-about"))]
+const HISTORY_OPTIONS:[Button;3]=[
+ COMPARE[0],COMPARE[1],Button{label:b"PAUSE HISTORY",action:Action::ToggleHistory},
 ];
 #[cfg(not(feature="slint-about"))]
 const SESSION_AID_PAGES:[Button;4]=[
@@ -182,6 +188,7 @@ pub(super) struct Tray {
  #[cfg(not(feature="slint-about"))] clear_candidate:Option<[Option<SessionChange>;4]>,
  #[cfg(not(feature="slint-about"))] detail_entry:Option<(u8,SessionChange)>,
  #[cfg(not(feature="slint-about"))] aid_page:u8,
+ #[cfg(not(feature="slint-about"))] history_paused:bool,
 }
 const WIDTH:i32=420;
 const HEIGHT:i32=322;
@@ -224,10 +231,20 @@ impl Tray{
  fn detail_aids(&self)->Option<AidChange>{self.detail_entry.and_then(|(_,entry)|entry.aids)}
  #[cfg(not(feature="slint-about"))]
  fn push_change(&mut self,change:SessionChange){
+  if self.history_paused{return;}
   self.changes.copy_within(..3,1);self.changes[0]=Some(change);
   if self.page==Some(Page::ConfirmSessionClear){self.clear_candidate=None;self.focus=None;}
   if self.page==Some(Page::SessionChangeDetail){self.detail_entry=None;self.aid_page=0;self.focus=None;}
   if self.page==Some(Page::SessionChanges)&&self.focus.is_some_and(|i|i>=3){self.focus=None;}
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn history_option_lines(&self)->[Line;4]{
+  let mut rows=[Line::new();4];
+  rows[0].push(if self.history_paused{b"TRACKING PAUSED"}else{b"TRACKING ON"});
+  rows[1].number(self.changes.iter().flatten().count() as u16);rows[1].push(b" RETAINED ENTRIES");
+  rows[2].push(if self.history_paused{b"RESUME ONLY FUTURE ACTIONS"}else{b"PAUSE KEEPS CURRENT"});
+  rows[3].push(b"SESSION ONLY  NO DISK");
+  rows
  }
  #[cfg(not(feature="slint-about"))]
  fn session_detail_lines(&self)->[Line;4]{
@@ -305,6 +322,7 @@ impl Tray{
    #[cfg(feature="slint-about")] Some(Page::Diagnostics)=>&DIAGNOSTICS,
    #[cfg(not(feature="slint-about"))] Some(Page::Diagnostics)=>&DIAGNOSTICS_NATIVE,
    #[cfg(not(feature="slint-about"))] Some(Page::SessionChanges)=>if self.changes[0].is_some(){&SESSION_HISTORY[..3+self.changes.iter().flatten().count()]}else{&COMPARE},
+   #[cfg(not(feature="slint-about"))] Some(Page::HistoryOptions)=>&HISTORY_OPTIONS,
    #[cfg(not(feature="slint-about"))] Some(Page::SessionChangeDetail)=>if self.detail_aids().is_some_and(|a|a.pages()>1){&SESSION_AID_PAGES}else{&COMPARE},
    #[cfg(not(feature="slint-about"))] Some(Page::ConfirmSessionClear)=>if self.clear_is_current(){&SESSION_CONFIRM}else{&SESSION_STALE},#[cfg(feature="slint-about")] Some(Page::Checkpoint)=>&CHECKPOINT,
    #[cfg(not(feature="slint-about"))] Some(Page::Checkpoint)=>&CHECKPOINT_NATIVE,
@@ -367,6 +385,12 @@ impl Tray{
     }
    },
    #[cfg(not(feature="slint-about"))]
+   Action::ToggleHistory=>{
+    // Explicit activation in History Options only. No clearing, latent
+    // buffer, backfill or event for changing this preference.
+    if self.page==Some(Page::HistoryOptions){self.history_paused=!self.history_paused;}
+   },
+   #[cfg(not(feature="slint-about"))]
    Action::BeginSessionClear=>{
     if self.page==Some(Page::SessionChanges)&&self.changes[0].is_some(){
      self.clear_candidate=Some(self.changes);self.page=Some(Page::ConfirmSessionClear);self.focus=None;
@@ -388,7 +412,7 @@ impl Tray{
     let prior=self.page;
     self.page=Some(match prior{
      Some(Page::Geometry|Page::Visual|Page::Bounds|Page::Checkpoint)=>Page::Diagnostics,
-     #[cfg(not(feature="slint-about"))] Some(Page::SessionChanges)=>Page::Diagnostics,
+     #[cfg(not(feature="slint-about"))] Some(Page::SessionChanges|Page::HistoryOptions)=>Page::Diagnostics,
      #[cfg(not(feature="slint-about"))] Some(Page::ConfirmSessionClear|Page::SessionChangeDetail)=>Page::SessionChanges,
      Some(Page::CompareWindows|Page::CompareDisplay|Page::CompareVisual)=>Page::Checkpoint,
      #[cfg(not(feature="slint-about"))] Some(Page::CompareHeldInput|Page::PointerEdges)=>Page::Input,
@@ -492,6 +516,7 @@ impl Tray{
    Page::Display=>b"DISPLAY STATUS",Page::Input=>b"INPUT STATUS",Page::Pins=>b"PIN A READOUT",
    Page::Diagnostics=>b"STATUS DIAGNOSTICS",Page::Geometry=>b"DISPLAY EDGES",
    #[cfg(not(feature="slint-about"))] Page::SessionChanges=>b"SESSION CHANGES",
+   #[cfg(not(feature="slint-about"))] Page::HistoryOptions=>b"HISTORY OPTIONS",
    #[cfg(not(feature="slint-about"))] Page::SessionChangeDetail=>if let Some(aids)=self.detail_aids(){aid_title.push(b"AIDS ");aid_title.number(u16::from(self.aid_page)+1);aid_title.push(b" OF ");aid_title.number(u16::from(aids.pages()));aid_title.bytes()}else if self.detail_entry.is_some_and(|(_,entry)|entry.style.is_some()){b"STYLE CHANGE"}else{b"CHANGE DETAIL"},
    #[cfg(not(feature="slint-about"))] Page::ConfirmSessionClear=>b"CLEAR CHANGES?",
    Page::Visual=>b"VISUAL AIDS",Page::Bounds=>b"WINDOW EDGES",
@@ -517,14 +542,14 @@ impl Tray{
   let comparison=comparison||matches!(page,Page::CompareFocus|Page::CompareFiles|Page::CompareTerminal|Page::ComparePointer|Page::CompareAids|Page::CompareAidGroup(_));
   let badge=if !comparison&&self.frozen.is_some(){b"HELD"}else{b"LIVE"};
   #[cfg(not(feature="slint-about"))]
-  let badge:&[u8]=if matches!(page,Page::SessionChanges|Page::SessionChangeDetail|Page::ConfirmSessionClear){b"SESSION"}else if page==Page::CompareHeldInput{b"BOTH"}else if page==Page::Pins{b"LIVE"}else{badge};
+  let badge:&[u8]=if matches!(page,Page::SessionChanges|Page::HistoryOptions|Page::SessionChangeDetail|Page::ConfirmSessionClear){if self.history_paused{b"PAUSED"}else{b"SESSION"}}else if page==Page::CompareHeldInput{b"BOTH"}else if page==Page::Pins{b"LIVE"}else{badge};
   row.text(left+326,TOP+18,badge,ink);
   // These four detail labels use at most 21 pixels of height each.
   // Formatting them for unrelated panel rows is pure wasted work.
   if !cull||(TOP+55..TOP+55+3*23+21).contains(&row.y){
   let lines=if comparison{checkpoint_details(page,self.checkpoint,live)}else{details(page,shown,self.pin)};
   #[cfg(not(feature="slint-about"))]
-  let lines=if page==Page::SessionChanges{self.session_lines()}else if page==Page::SessionChangeDetail{self.session_detail_lines()}else if page==Page::ConfirmSessionClear{self.clear_session_lines()}else if page==Page::CompareHeldInput{held_input_details(self.frozen,live)}else if page==Page::Pins{self.pin_preview(live)}else if page==Page::Overview{self.overview_lines(shown,live)}else{lines};
+  let lines=if page==Page::SessionChanges{self.session_lines()}else if page==Page::HistoryOptions{self.history_option_lines()}else if page==Page::SessionChangeDetail{self.session_detail_lines()}else if page==Page::ConfirmSessionClear{self.clear_session_lines()}else if page==Page::CompareHeldInput{held_input_details(self.frozen,live)}else if page==Page::Pins{self.pin_preview(live)}else if page==Page::Overview{self.overview_lines(shown,live)}else{lines};
   for (i,l) in lines.iter().enumerate(){
    let y=TOP+55+i as i32*23;
    #[cfg(not(feature="slint-about"))]
@@ -554,6 +579,7 @@ impl Tray{
     Action::CaptureCheckpoint if self.checkpoint.is_some()=>b"REPLACE CHECKPT",
     #[cfg(not(feature="slint-about"))] Action::UndoCheckpoint if self.checkpoint_undo.is_none()=>b"NO UNDO",
     #[cfg(not(feature="slint-about"))] Action::UndoPin if self.pin_undo.is_none()=>b"NO PIN UNDO",
+    #[cfg(not(feature="slint-about"))] Action::ToggleHistory if self.history_paused=>b"RESUME HISTORY",
     #[cfg(not(feature="slint-about"))] Action::StepSessionAid(true) if self.aid_page==0=>b"NO PREVIOUS",
     #[cfg(not(feature="slint-about"))] Action::StepSessionAid(false) if self.detail_aids().is_none_or(|a|self.aid_page+1>=a.pages())=>b"NO NEXT",
     _=>b.label,
@@ -665,7 +691,7 @@ fn details(page:Page,s:Snapshot,pin:Pin)->[Line;4]{
    });
    rows[2].push(b"PINS LAST FOR THIS SESSION");
   },
-  #[cfg(not(feature="slint-about"))] Page::SessionChanges|Page::SessionChangeDetail|Page::ConfirmSessionClear=>{},
+  #[cfg(not(feature="slint-about"))] Page::SessionChanges|Page::HistoryOptions|Page::SessionChangeDetail|Page::ConfirmSessionClear=>{},
   Page::Diagnostics=>{
    rows[0].push(b"DISPLAY  VISUAL AIDS  WINDOWS");
    rows[1].push(b"READOUTS ONLY  NO SETTINGS CHANGE");
@@ -1285,6 +1311,51 @@ mod tests {
    m.status_tray.record_aids((0,0,0),(HIGH_CONTRAST,0,0));
    assert_eq!(m.status_tray.session_detail_lines()[0].bytes(),b"SESSION HISTORY CHANGED");assert_eq!(m.status_tray.controls().len(),2);
    click(&mut m,left+78,226);assert!(m.status_tray.focused().is_none());
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn history_pause_is_explicit_preserves_prior_entries_and_does_not_backfill(){
+  use super::super::{Manager,HIGH_CONTRAST,desktop_accessibility_extra};
+  for (width,height) in [(640u16,480u16),(1280,800)]{
+   let mut wire=[0u8;64];wire[..4].copy_from_slice(b"IWM1");wire[4..8].copy_from_slice(&1u32.to_le_bytes());
+   wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());wire[12]=1;
+   for (at,x,y) in [(16,45u16,75u16),(32,290,170)]{
+    for (off,v) in [(0,x),(2,y),(4,320),(6,240)]{wire[at+off..at+off+2].copy_from_slice(&v.to_le_bytes());}wire[at+8]=1;
+   }
+   wire[48..50].copy_from_slice(&(width/2).to_le_bytes());wire[50..52].copy_from_slice(&(height/2).to_le_bytes());
+   let mut m=Manager::new(&wire).unwrap();
+   m.control(b"K2").unwrap();let history=m.status_tray.changes;assert_eq!(m.status_tray.session_lines()[0].bytes(),b"1 FOCUS TERMINAL");
+   let click=|m:&mut Manager,x:u16,y:u16|{let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();for buttons in [1,0]{m.control(&[b'M',a,b,c,d,buttons]).unwrap();}};
+   let left=Tray::left(width) as u16;
+   click(&mut m,width-90,22);click(&mut m,left+78,339);click(&mut m,left+247,339);
+   assert!(m.status_tray.page==Some(Page::HistoryOptions));assert!(!m.status_tray.history_paused);
+   assert!(m.status_tray.focused().is_none());
+   for _ in 0..3{m.control(b"K\t").unwrap();}
+   assert!(m.status_tray.focused()==Some(Action::ToggleHistory));assert!(!m.status_tray.history_paused);
+   m.control(b"K\n").unwrap();assert!(m.status_tray.history_paused);
+   assert!(m.status_tray.changes==history);assert_eq!(m.status_tray.history_option_lines()[2].bytes(),b"RESUME ONLY FUTURE ACTIONS");
+   for (access,ink,large) in [(0,0x263550,false),(HIGH_CONTRAST,0xffffff,false),(HIGH_CONTRAST,0xffffff,true)]{
+    m.access=access;if large{m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    for (i,label) in [b"TRACKING PAUSED".as_slice(),b"1 RETAINED ENTRIES",b"RESUME ONLY FUTURE ACTIONS",b"SESSION ONLY  NO DISK"].into_iter().enumerate(){
+     let top=110+23*i as u16;let start=usize::from(left+16);let span=396;
+     for y in top..top+if large{21}else{14}{
+      let mut actual=vec![0;usize::from(width)];m.render_row(y,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      let mut oracle=vec![0;usize::from(width)];let mut row=SceneRow{y:y as i32,pixels:&mut oracle};
+      if large{desktop_accessibility_extra::label(&mut row,start as i32,top as i32,span as i32,label,ink);}else{row.text(start as i32,top as i32,label,ink);}
+      assert!(actual[start..start+span].iter().zip(&oracle[start..start+span]).all(|(&a,&b)|(a==ink)==(b==ink)),"{width} {label:?} {y}");
+     }
+    }
+   }
+   click(&mut m,width-90,22);assert!(!m.status_tray.is_open());
+   m.control(b"K1").unwrap();m.control(b"K2").unwrap();assert_eq!(m.front(),2);assert!(m.status_tray.changes==history);
+   click(&mut m,width-90,22);click(&mut m,left+78,339);click(&mut m,left+247,339);
+   assert!(m.status_tray.history_paused);click(&mut m,left+78,262);assert!(!m.status_tray.history_paused);
+   assert!(m.status_tray.changes==history);
+   click(&mut m,left+78,226);assert!(m.status_tray.focused()==Some(Action::Open(Page::HistoryOptions)));
+   click(&mut m,width-90,22);m.control(b"K1").unwrap();
+   assert_eq!(m.status_tray.session_lines()[0].bytes(),b"1 FOCUS FILES");
+   assert_eq!(m.status_tray.session_lines()[1].bytes(),b"2 FOCUS TERMINAL");assert!(m.status_tray.changes[2].is_none());
+   let replaced=Manager::new(&m.wire()).unwrap();assert!(!replaced.status_tray.history_paused);assert!(replaced.status_tray.changes.iter().all(Option::is_none));
   }
  }
  #[cfg(not(feature="slint-about"))]
