@@ -262,6 +262,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         y = height - offset
     elif field == "favorite-order-undo":
         x, y, count = 42, height - 225, 144
+    elif field == "style-compare-changes":
+        x, y, count = 42, height - 126, 144
     elif field.startswith("accent-detail-"):
         x,offset,count={"candidate":(165,231,96),"focus":(165,175,96),"reason":(42,150,300)}[field.removeprefix("accent-detail-")]
         y=height-offset
@@ -567,7 +569,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
     if field.startswith(("accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
-            "appearance-session", "desktop-active-app",
+            "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
             "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
             "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
@@ -2709,7 +2711,14 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
     redone_style=screen("style-history-redone")
     if color_at(redone_style,43,height-230)!=bytes((105,215,193)):
         raise AssertionError("Style history redo did not restore the exact draft")
-    move("tab");choose()  # Back, focus restored to Style Edits.
+    move("tab",2);choose()  # Applied-vs-draft comparison.
+    compared=screen("style-compare")
+    verify_text_pixels(compared,"appearance-title","STYLE COMPARE")
+    verify_text_pixels(compared,"style-compare-changes","1 CHANGED")
+    if color_at(compared,43,height-230)!=bytes((247,159,60)) or color_at(compared,206,height-230)!=bytes((105,215,193)):
+        raise AssertionError("Applied-vs-draft comparison confused session and draft tokens")
+    move("tab");choose()  # Return to History compare slot.
+    move("up");choose()  # Back, focus restored to Style Edits.
     move("up",2) # Next Accent, then preserve the original Apply route.
     move("up", 2)
     choose()  # Apply Style and return to comparison.

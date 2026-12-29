@@ -3,7 +3,7 @@ use super::{LauncherAction,LauncherChoice,SceneRow,ShellPalette,ShellTheme,Rgb};
 use super::ShellTheme::*;
 
 #[derive(Clone,Copy,PartialEq,Eq,Debug)]
-pub(super) enum Page { Compare, Style, Recipes, Gallery, #[cfg(not(feature="slint-about"))] AccentGallery, #[cfg(not(feature="slint-about"))] AccentDetail, #[cfg(not(feature="slint-about"))] StyleHistory, #[cfg(not(feature="slint-about"))] RecipeRecovery, #[cfg(not(feature="slint-about"))] RecipeCompare, #[cfg(not(feature="slint-about"))] RecipeTokens, #[cfg(not(feature="slint-about"))] Contrast, #[cfg(not(feature="slint-about"))] ContrastDetail(u8) }
+pub(super) enum Page { Compare, Style, Recipes, Gallery, #[cfg(not(feature="slint-about"))] AccentGallery, #[cfg(not(feature="slint-about"))] AccentDetail, #[cfg(not(feature="slint-about"))] StyleHistory, #[cfg(not(feature="slint-about"))] StyleCompare, #[cfg(not(feature="slint-about"))] RecipeRecovery, #[cfg(not(feature="slint-about"))] RecipeCompare, #[cfg(not(feature="slint-about"))] RecipeTokens, #[cfg(not(feature="slint-about"))] Contrast, #[cfg(not(feature="slint-about"))] ContrastDetail(u8) }
 #[derive(Clone,Copy,PartialEq,Eq)]
 pub(super) enum Action {
  Open, Previous, Next, Inspect, ShowBaseline, Pin, Swap, ApplyTheme, ResetTheme, Back, Style,
@@ -16,6 +16,8 @@ pub(super) enum Action {
  #[cfg(not(feature="slint-about"))] AccentInfoBack,
  #[cfg(not(feature="slint-about"))] StyleHistory,
  #[cfg(not(feature="slint-about"))] StyleHistoryBack,
+ #[cfg(not(feature="slint-about"))] StyleCompare,
+ #[cfg(not(feature="slint-about"))] StyleCompareBack,
  #[cfg(not(feature="slint-about"))] StyleUndo,
  #[cfg(not(feature="slint-about"))] StyleRedo, Chrome, Dock, ResetStyle, ApplyStyle, CancelStyle,
  Recipes, Gallery, WorkshopBack, Slot(usize), CaptureApplied, CaptureDraft, PreviewRecipe, ApplyRecipe, ClearRecipe, SwapRecipes, EditRecipe, StopRecipe, Group, GalleryTheme(usize), PreviewGallery, UseCandidate,
@@ -134,7 +136,7 @@ impl Studio{
   #[cfg(not(feature="slint-about"))] if matches!(self.page,Page::AccentGallery|Page::AccentDetail){
    return StyleSpec{accent:self.accent_candidate,..self.draft};
   }
-  #[cfg(not(feature="slint-about"))] if self.page==Page::StyleHistory{return self.draft;}
+  #[cfg(not(feature="slint-about"))] if matches!(self.page,Page::StyleHistory|Page::StyleCompare){return self.draft;}
   if self.page==Page::Recipes{self.preview.map_or(applied,|r|r.style)}else if self.page==Page::Style{self.draft}else{applied}
  }
  fn gallery_theme(self)->ShellTheme{(if self.dark{DARK}else{LIGHT})[self.selection]}
@@ -150,7 +152,8 @@ impl Studio{
    #[cfg(not(feature="slint-about"))] AccentUse|AccentCancel|AccentInfo=>self.page==Page::AccentGallery,
    #[cfg(not(feature="slint-about"))] AccentInfoBack=>self.page==Page::AccentDetail,
    #[cfg(not(feature="slint-about"))] StyleHistory=>self.page==Page::Style,
-   #[cfg(not(feature="slint-about"))] StyleHistoryBack=>self.page==Page::StyleHistory,
+   #[cfg(not(feature="slint-about"))] StyleHistoryBack|StyleCompare=>self.page==Page::StyleHistory,
+   #[cfg(not(feature="slint-about"))] StyleCompareBack=>self.page==Page::StyleCompare,
    #[cfg(not(feature="slint-about"))] StyleUndo=>self.page==Page::StyleHistory&&self.style_undo.is_some(),
    #[cfg(not(feature="slint-about"))] StyleRedo=>self.page==Page::StyleHistory&&self.style_redo.is_some(),
    _=>true,
@@ -209,6 +212,8 @@ impl Studio{
    #[cfg(not(feature="slint-about"))] AccentInfoBack=>self.page=Page::AccentGallery,
    #[cfg(not(feature="slint-about"))] StyleHistory=>self.page=Page::StyleHistory,
    #[cfg(not(feature="slint-about"))] StyleHistoryBack=>self.page=Page::Style,
+   #[cfg(not(feature="slint-about"))] StyleCompare=>self.page=Page::StyleCompare,
+   #[cfg(not(feature="slint-about"))] StyleCompareBack=>self.page=Page::StyleHistory,
    #[cfg(not(feature="slint-about"))] StyleUndo=>if let Some(previous)=self.style_undo.take(){self.style_redo=Some(self.draft);self.draft=previous;},
    #[cfg(not(feature="slint-about"))] StyleRedo=>if let Some(next)=self.style_redo.take(){self.style_undo=Some(self.draft);self.draft=next;},
    Wallpaper=>self.draft.wallpaper=(self.draft.wallpaper+1)%3,
@@ -231,7 +236,7 @@ impl Studio{
   }
  }
  pub(super) fn choices(self)->&'static [LauncherChoice]{
-  match self.page{Page::Compare=>&COMPARE,#[cfg(feature="slint-about")] Page::Style=>&STYLE,#[cfg(not(feature="slint-about"))] Page::Style=>&STYLE_NATIVE,#[cfg(not(feature="slint-about"))] Page::AccentGallery=>&ACCENT_GALLERY,#[cfg(not(feature="slint-about"))] Page::AccentDetail=>&ACCENT_DETAIL,#[cfg(not(feature="slint-about"))] Page::StyleHistory=>&STYLE_HISTORY,Page::Recipes=>RECIPES,Page::Gallery=>if self.dark{&GALLERY_DARK}else{&GALLERY_LIGHT}, #[cfg(not(feature="slint-about"))] Page::RecipeRecovery=>&RECOVERY, #[cfg(not(feature="slint-about"))] Page::RecipeCompare=>&RECIPE_COMPARE, #[cfg(not(feature="slint-about"))] Page::RecipeTokens=>&RECIPE_TOKENS, #[cfg(not(feature="slint-about"))] Page::Contrast=>&CONTRAST, #[cfg(not(feature="slint-about"))] Page::ContrastDetail(_)=>&CONTRAST_DETAIL}
+  match self.page{Page::Compare=>&COMPARE,#[cfg(feature="slint-about")] Page::Style=>&STYLE,#[cfg(not(feature="slint-about"))] Page::Style=>&STYLE_NATIVE,#[cfg(not(feature="slint-about"))] Page::AccentGallery=>&ACCENT_GALLERY,#[cfg(not(feature="slint-about"))] Page::AccentDetail=>&ACCENT_DETAIL,#[cfg(not(feature="slint-about"))] Page::StyleHistory=>&STYLE_HISTORY,#[cfg(not(feature="slint-about"))] Page::StyleCompare=>&STYLE_COMPARE,Page::Recipes=>RECIPES,Page::Gallery=>if self.dark{&GALLERY_DARK}else{&GALLERY_LIGHT}, #[cfg(not(feature="slint-about"))] Page::RecipeRecovery=>&RECOVERY, #[cfg(not(feature="slint-about"))] Page::RecipeCompare=>&RECIPE_COMPARE, #[cfg(not(feature="slint-about"))] Page::RecipeTokens=>&RECIPE_TOKENS, #[cfg(not(feature="slint-about"))] Page::Contrast=>&CONTRAST, #[cfg(not(feature="slint-about"))] Page::ContrastDetail(_)=>&CONTRAST_DETAIL}
  }
  #[cfg(not(feature="slint-about"))]
  pub(super) fn choices_for_access(self,large:bool)->&'static [LauncherChoice]{
@@ -255,7 +260,12 @@ impl Studio{
   let (title,other)=if focus==Some(StyleRedo){(b"REDO TO".as_slice(),self.style_redo)}
    else if focus==Some(StyleUndo)||self.style_undo.is_some(){(b"UNDO TO".as_slice(),self.style_undo)}
    else{(b"REDO TO".as_slice(),self.style_redo)};
-  for (x,heading,style) in [(42,b"CURRENT".as_slice(),Some(self.draft)),(205,title,other)]{
+  Self::render_style_pair(row,h,ink,rgb,[(b"CURRENT".as_slice(),Some(self.draft)),(title,other)]);
+  row.text(42,h-57,b"DRAFT ONLY NO APPLY",ink);
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn render_style_pair(row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,columns:[(&[u8],Option<StyleSpec>);2]){
+  for (x,(heading,style)) in [42,205].into_iter().zip(columns){
    row.text(x,h-249,heading,ink);
    let Some(style)=style else {row.text(x,h-231,b"NONE",ink);continue;};
    row.fill(x,h-231,16,14,rgb(style.accent()));row.text(x+23,h-231,accent_name(style.accent),ink);
@@ -263,7 +273,18 @@ impl Studio{
    row.text(x,h-184,if style.crisp{b"CHROME CRISP"}else{b"CHROME STD"},ink);
    row.text(x,h-161,if style.quiet_dock{b"DOCK QUIET"}else{b"DOCK STD"},ink);
   }
-  row.text(42,h-57,b"DRAFT ONLY NO APPLY",ink);
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn style_difference_count(self,applied:StyleSpec)->u8{
+  u8::from(self.draft.accent!=applied.accent)+u8::from(self.draft.wallpaper!=applied.wallpaper)
+   +u8::from(self.draft.crisp!=applied.crisp)+u8::from(self.draft.quiet_dock!=applied.quiet_dock)
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn render_style_compare(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,applied:StyleSpec){
+  Self::render_style_pair(row,h,ink,rgb,[(b"APPLIED",Some(applied)),(b"DRAFT",Some(self.draft))]);
+  let summary=[b'0'+self.style_difference_count(applied),b' ',b'C',b'H',b'A',b'N',b'G',b'E',b'D'];
+  row.text(42,h-126,&summary,ink);
+  row.text(42,h-57,b"NO STYLE APPLIED",ink);
  }
  /// Read-only view of the candidate color and the actual keyboard focus
  /// cue. Cool Focus takes precedence over High Contrast, as in the renderer.
@@ -491,9 +512,15 @@ const STYLE_NATIVE:[LauncherChoice;12]=[
 #[cfg(not(feature="slint-about"))]
 pub(super) const STYLE_HISTORY_INDEX:usize=3;
 #[cfg(not(feature="slint-about"))]
-const STYLE_HISTORY:[LauncherChoice;3]=[
+pub(super) const STYLE_COMPARE_INDEX:usize=3;
+#[cfg(not(feature="slint-about"))]
+const STYLE_HISTORY:[LauncherChoice;4]=[
  c(32,119,StyleUndo,b"UNDO EDIT",b""),c(195,119,StyleRedo,b"REDO EDIT",b""),
- c(32,87,StyleHistoryBack,b"BACK STYLE",b""),
+ c(32,87,StyleHistoryBack,b"BACK STYLE",b""),c(195,87,StyleCompare,b"COMPARE",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const STYLE_COMPARE:[LauncherChoice;1]=[
+ c(32,87,StyleCompareBack,b"BACK EDITS",b""),
 ];
 #[cfg(not(feature="slint-about"))]
 const fn accent_pick(x:i32,y:i32,index:u8)->LauncherChoice{
@@ -886,6 +913,31 @@ mod contrast_tests{
    m.control(b"K\n").unwrap();assert_eq!(m.studio.unwrap().draft.wallpaper,0);assert!(m.style==applied);
    m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();assert_eq!(m.studio.unwrap().draft.wallpaper,1);
    click(&mut m,100,h-76);assert_eq!(m.studio.unwrap().page,Page::Style);assert_eq!(m.launcher_focus,Some(STYLE_HISTORY_INDEX));
+   assert!(m.style==applied);assert_eq!(m.frame.windows,windows);
+  }
+ }
+ #[test]
+ fn style_compare_reports_exact_pending_changes_without_applying_or_consuming_history(){
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=fixture(w,h);let applied=m.style;let windows=m.frame.windows;
+   m.control(b"Ka").unwrap();click(&mut m,84,h-90);click(&mut m,84,h-57);click(&mut m,245,h-102);
+   click(&mut m,245,h-184);click(&mut m,100,h-157);click(&mut m,245,h-157);click(&mut m,100,h-130);
+   click(&mut m,245,h-205);click(&mut m,245,h-76);assert_eq!(m.studio.unwrap().page,Page::StyleCompare);
+   let before=m.studio.unwrap();assert_eq!(before.style_difference_count(applied),4);assert!(m.style==applied);
+   let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (x,off,text,span) in [(42,207,b"WALL GRAD".as_slice(),144),(205,207,b"WALL REVERSE",144),(42,126,b"4 CHANGED",120)]{
+     for y in h-off..h-off+14{
+      let mut actual=vec![0;usize::from(w)];m.render_row(y,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      let mut expected=vec![0;usize::from(w)];SceneRow{y:y as i32,pixels:&mut expected}.text(x as i32,(h-off)as i32,text,ink);
+      assert!(actual[x..x+span].iter().zip(&expected[x..x+span]).all(|(&a,&b)|(a==ink)==(b==ink)));
+     }
+    }
+   }
+   m.control(b"K\n").unwrap();assert!(m.style==applied);assert_eq!(m.studio.unwrap().page,Page::StyleCompare);
+   click(&mut m,100,h-76);assert_eq!(m.launcher_focus,Some(STYLE_COMPARE_INDEX));
+   assert!(m.studio.unwrap().style_undo==before.style_undo);assert!(m.studio.unwrap().style_redo==before.style_redo);
    assert!(m.style==applied);assert_eq!(m.frame.windows,windows);
   }
  }
