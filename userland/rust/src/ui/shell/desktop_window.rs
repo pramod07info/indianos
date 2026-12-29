@@ -1834,7 +1834,7 @@ impl Manager{
        self.settings=Some(SettingsPage::Calculator);self.launcher_focus=Some(HISTORY_ENTRY);
       }
      },
-     (Some(P::Memory),A::MemoryStore|A::MemoryAdd|A::MemorySub|A::MemoryClear)=>{
+     (Some(P::Memory),A::MemoryStore|A::MemoryAdd|A::MemorySub|A::MemoryClear|A::MemoryUndo)=>{
       self.calculator.memory_action(action);
       self.launcher_focus=Some(if self.calculator.history_enabled(P::Memory,action){choice}else{4});
      },
@@ -3111,7 +3111,7 @@ impl Manager{
     let foreground_button=active||matches!(action,Setting(ACCESS_TOOLS));
     r.fill(left,h-bottom,width,rows,if foreground_button{button}else if !enabled{shell}else if aid(aids::SEPARATE_ROWS)&&slot%2==1{unfocused}else{title});
     #[cfg(not(feature="slint-about"))]
-    if matches!(action,LauncherAction::Studio(StudioAction::Contrast)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap))|LauncherAction::UtilityHub|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear)){
+    if matches!(action,LauncherAction::Studio(StudioAction::Contrast)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap))|LauncherAction::UtilityHub|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open|desktop_calculator::HistoryAction::MemoryUndo)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear)){
      // The compact title-band history action is a visible button, not a label.
      r.fill(left,h-bottom,width,1,line);
      r.fill(left,h-bottom+rows-1,width,1,line);

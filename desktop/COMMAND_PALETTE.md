@@ -163,6 +163,11 @@ entry. Memory Recall does not create a history item. Back restores the same
 history/entry; Clear Mem forgets only the register. CLR and Clear List keep
 memory intact. The panel accepts keyboard focus/Enter and pointer controls; direct
 numeric keys remain inert while reviewing Memory.
+**Undo** in the Memory title band restores the register before the latest
+meaningful Store, Add, Subtract or Clear, including its original empty state.
+A same-value store, zero add/subtract, or rejected overflow leaves the recovery
+point intact. Undo is single-use, never recalls the restored register or edits
+the expression/history. A new actual register change replaces that reference.
 Back from Calculator, closing the launcher or authenticated input loss discards
 all temporary calculation, history and memory state.
 A non-negative completed History item can also be copied to **Data Size**.

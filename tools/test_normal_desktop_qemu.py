@@ -4399,6 +4399,16 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     forgotten = shot("calculator-memory-cleared")
     verify_text_pixels(forgotten, "calculator-memory-register", "EMPTY")
     verify_text_pixels(forgotten, "calculator-memory-current", "9")
+    press("tab", "desktop Apps keyboard focus advanced")
+    press("ret", selected)  # Explicit one-shot Undo from the title band.
+    restored = shot("calculator-memory-undo")
+    verify_text_pixels(restored, "calculator-memory-register", "9")
+    verify_text_pixels(restored, "calculator-memory-current", "9")
+    verify_text_pixels(restored, "calculator-memory-status", "MEMORY RESTORED")
+    click(utility_park, (310, height - 274))  # Consumed Undo cannot change the register.
+    verify_text_pixels(shot("calculator-memory-undo-consumed"), "calculator-memory-register", "9")
+    click(utility_park, (250, height - 69))
+    verify_text_pixels(shot("calculator-memory-clear-again"), "calculator-memory-register", "EMPTY")
     memory_back()
     verify_text_pixels(shot("calculator-memory-clear-kept-value"), "calculator-value", "9")
     click(utility_park, (310, height - 62))  # Back to Settings.

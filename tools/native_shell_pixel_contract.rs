@@ -94,6 +94,15 @@ fn main(){
         capture(&mut m,out,"screen-colors");
 
         let mut m=manager(w,h);
+        key(&mut m,b'a');key(&mut m,0x10);key(&mut m,b'\n');click(&mut m,250,h-202);
+        m.control(b"U9").expect("calculator input");
+        click(&mut m,310,h-274);click(&mut m,250,h-58);
+        click(&mut m,100,h-140);click(&mut m,250,h-69);
+        key(&mut m,b'\t');key(&mut m,b'\n');capture(&mut m,out,"calculator-memory-undo");
+        click(&mut m,310,h-274);capture(&mut m,out,"calculator-memory-undo-consumed");
+        click(&mut m,250,h-69);capture(&mut m,out,"calculator-memory-clear-again");
+
+        let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,0x10);key(&mut m,b'\n');click(&mut m,250,h-152);
         for &byte in b"2147483649i"{m.control(&[b'U',byte]).expect("converter input");}
         key(&mut m,b'\t');key(&mut m,b'\n');capture(&mut m,out,"converter-bit-review");

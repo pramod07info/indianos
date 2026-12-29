@@ -66,6 +66,12 @@ def verify(output: Path, width: int, height: int) -> None:
             expected=bytes(value if i==channel else 0 for i in range(3))
             if color_at(colors,42+value,height-157+5*channel)!=expected:
                 raise AssertionError("host primary ramp pixel mismatch")
+    restored=frame("calculator-memory-undo")
+    verify_text_pixels(restored,"calculator-memory-register","9")
+    verify_text_pixels(restored,"calculator-memory-current","9")
+    verify_text_pixels(restored,"calculator-memory-status","MEMORY RESTORED")
+    verify_text_pixels(frame("calculator-memory-undo-consumed"),"calculator-memory-register","9")
+    verify_text_pixels(frame("calculator-memory-clear-again"),"calculator-memory-register","EMPTY")
     for name in ("converter-bit-review","converter-bit-review-inert"):
         verify_converter_bit_review(frame(name),2147483649)
     returned=frame("converter-bit-review-return")
