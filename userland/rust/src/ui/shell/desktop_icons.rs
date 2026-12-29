@@ -293,7 +293,7 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
             S::StyleHistoryBack|S::StyleCompareBack=>Icon::Back,
             S::StyleCompare=>Icon::Palette,
             S::StyleUndo|S::StyleRedo|S::AppliedUndo|S::AppliedRedo=>Icon::Undo,
-            S::AppliedHistory=>Icon::Compare,
+            S::AppliedHistory|S::AppliedPreview=>Icon::Compare,
             S::AppliedHistoryBack=>Icon::Back,
             S::Previous | S::AccentBack => Icon::Previous,
             S::Next | S::AccentNext => Icon::Next,

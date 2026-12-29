@@ -11,6 +11,7 @@ pub(super) enum Action {
  #[cfg(not(feature="slint-about"))] AppliedHistoryBack,
  #[cfg(not(feature="slint-about"))] AppliedUndo,
  #[cfg(not(feature="slint-about"))] AppliedRedo,
+ #[cfg(not(feature="slint-about"))] AppliedPreview,
  AccentBack, AccentNext, Wallpaper,
  #[cfg(not(feature="slint-about"))] AccentGallery,
  #[cfg(not(feature="slint-about"))] AccentPick(u8),
@@ -132,13 +133,14 @@ pub(super) struct Studio{
  recipes:[Option<Recipe>;2], slot:usize, preview:Option<Recipe>, dark:bool, selection:usize, gallery_preview:bool,
  #[cfg(not(feature="slint-about"))] shelf:RecipeShelf,
  #[cfg(not(feature="slint-about"))] applied_history:AppliedHistory,
+ #[cfg(not(feature="slint-about"))] applied_preview:Option<Recipe>,
  #[cfg(not(feature="slint-about"))] accent_candidate:u8,
  #[cfg(not(feature="slint-about"))] style_undo:Option<StyleSpec>,
  #[cfg(not(feature="slint-about"))] style_redo:Option<StyleSpec>,
 }
 impl Studio{
  pub(super) fn new(theme:ShellTheme,style:StyleSpec)->Self{
-  Self{page:Page::Compare,baseline:theme,candidate:turn(theme,false),inspect:false,baseline_on:false,draft:style,recipes:[None;2],slot:0,preview:None,dark:false,selection:0,gallery_preview:false,#[cfg(not(feature="slint-about"))] shelf:RecipeShelf::default(),#[cfg(not(feature="slint-about"))] applied_history:AppliedHistory::default(),#[cfg(not(feature="slint-about"))] accent_candidate:style.accent,#[cfg(not(feature="slint-about"))] style_undo:None,#[cfg(not(feature="slint-about"))] style_redo:None}
+  Self{page:Page::Compare,baseline:theme,candidate:turn(theme,false),inspect:false,baseline_on:false,draft:style,recipes:[None;2],slot:0,preview:None,dark:false,selection:0,gallery_preview:false,#[cfg(not(feature="slint-about"))] shelf:RecipeShelf::default(),#[cfg(not(feature="slint-about"))] applied_history:AppliedHistory::default(),#[cfg(not(feature="slint-about"))] applied_preview:None,#[cfg(not(feature="slint-about"))] accent_candidate:style.accent,#[cfg(not(feature="slint-about"))] style_undo:None,#[cfg(not(feature="slint-about"))] style_redo:None}
  }
  #[cfg(not(feature="slint-about"))]
  pub(super) fn restore_shelf(&mut self,shelf:RecipeShelf){self.recipes=shelf.slots;self.shelf=shelf;}
@@ -150,6 +152,8 @@ impl Studio{
  pub(super) fn saved_applied_history(self)->AppliedHistory{self.applied_history}
  pub(super) fn shown_theme(self,applied:ShellTheme)->ShellTheme{
   #[cfg(not(feature="slint-about"))]
+  if self.page==Page::AppliedHistory{return self.applied_preview.map_or(applied,|r|r.theme);}
+  #[cfg(not(feature="slint-about"))]
   if matches!(self.page,Page::Contrast|Page::ContrastDetail(_)){return if self.inspect{self.candidate}else if self.baseline_on{self.baseline}else{applied};}
   if self.page==Page::Recipes{self.preview.map_or(applied,|r|r.theme)}
   else if self.page==Page::Gallery&&self.gallery_preview{self.gallery_theme()}
@@ -157,6 +161,8 @@ impl Studio{
   else if self.page==Page::Compare&&self.baseline_on{self.baseline}else{applied}
  }
  pub(super) fn shown_style(self,applied:StyleSpec)->StyleSpec{
+  #[cfg(not(feature="slint-about"))]
+  if self.page==Page::AppliedHistory{return self.applied_preview.map_or(applied,|r|r.style);}
   #[cfg(not(feature="slint-about"))] if matches!(self.page,Page::AccentGallery|Page::AccentDetail){
    return StyleSpec{accent:self.accent_candidate,..self.draft};
   }
@@ -175,6 +181,7 @@ impl Studio{
    #[cfg(not(feature="slint-about"))] AppliedHistoryBack=>self.page==Page::AppliedHistory,
    #[cfg(not(feature="slint-about"))] AppliedUndo=>self.page==Page::AppliedHistory&&self.applied_history.undo.is_some(),
    #[cfg(not(feature="slint-about"))] AppliedRedo=>self.page==Page::AppliedHistory&&self.applied_history.redo.is_some(),
+   #[cfg(not(feature="slint-about"))] AppliedPreview=>self.page==Page::AppliedHistory&&(self.applied_history.undo.is_some()||self.applied_history.redo.is_some()),
    #[cfg(not(feature="slint-about"))] AccentGallery=>self.page==Page::Style,
    #[cfg(not(feature="slint-about"))] AccentPick(index)=>self.page==Page::AccentGallery&&usize::from(index)<ACCENTS.len(),
    #[cfg(not(feature="slint-about"))] AccentUse|AccentCancel|AccentInfo=>self.page==Page::AccentGallery,
@@ -193,12 +200,17 @@ impl Studio{
   #[cfg(not(feature="slint-about"))] let before_style=self.draft;
   #[cfg(not(feature="slint-about"))] let before_applied=Recipe{theme:*theme,style:*applied};
   match action{
-   #[cfg(not(feature="slint-about"))] AppliedHistory=>self.page=Page::AppliedHistory,
-   #[cfg(not(feature="slint-about"))] AppliedHistoryBack=>self.page=Page::Compare,
+   #[cfg(not(feature="slint-about"))] AppliedHistory=>{self.applied_preview=None;self.page=Page::AppliedHistory;},
+   #[cfg(not(feature="slint-about"))] AppliedHistoryBack=>{self.applied_preview=None;self.page=Page::Compare;},
+   #[cfg(not(feature="slint-about"))] AppliedPreview=>{
+    // Exactly one of undo/redo is available at a time. The immutable pair
+    // is only used by the renderer; applying still needs Undo or Redo.
+    self.applied_preview=if self.applied_preview.is_some(){None}else{self.applied_history.undo.or(self.applied_history.redo)};
+   },
    #[cfg(not(feature="slint-about"))] AppliedUndo|AppliedRedo=>{
     let target=if action==AppliedUndo{self.applied_history.undo(before_applied)}else{self.applied_history.redo(before_applied)};
     if let Some(target)=target{
-     *theme=target.theme;*applied=target.style;
+     self.applied_preview=None;*theme=target.theme;*applied=target.style;
      self.baseline=*theme;self.candidate=turn(*theme,false);self.draft=*applied;
      self.inspect=false;self.baseline_on=false;self.preview=None;self.gallery_preview=false;
      self.style_undo=None;self.style_redo=None;
@@ -303,7 +315,7 @@ impl Studio{
    row.text(x,h-170,if r.style.crisp{b"CHROME CRISP"}else{b"CHROME STD"},ink);
    row.text(x,h-150,if r.style.quiet_dock{b"DOCK QUIET"}else{b"DOCK STD"},ink);
   }
-  row.text(42,h-57,b"ENTER APPLIES UNDO/REDO",ink);
+  row.text(42,h-57,if self.applied_preview.is_some(){b"PREVIEW ONLY NO APPLY"}else{b"ENTER APPLIES UNDO/REDO"},ink);
  }
  #[cfg(not(feature="slint-about"))]
  pub(super) fn render_accent_gallery(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,large:bool){
@@ -502,7 +514,7 @@ impl Studio{
   }
  }
  pub(super) fn selected(self,action:Action)->bool{
-  match action{#[cfg(not(feature="slint-about"))] AccentPick(i)=>self.accent_candidate==i,Slot(i)=>self.slot==i,GalleryTheme(i)=>self.selection==i,PreviewGallery=>self.gallery_preview,PreviewRecipe=>self.preview.is_some(),Inspect=>self.inspect,ShowBaseline=>self.baseline_on,Chrome=>self.draft.crisp,Dock=>self.draft.quiet_dock,_=>false}
+  match action{#[cfg(not(feature="slint-about"))] AppliedPreview=>self.applied_preview.is_some(),#[cfg(not(feature="slint-about"))] AccentPick(i)=>self.accent_candidate==i,Slot(i)=>self.slot==i,GalleryTheme(i)=>self.selection==i,PreviewGallery=>self.gallery_preview,PreviewRecipe=>self.preview.is_some(),Inspect=>self.inspect,ShowBaseline=>self.baseline_on,Chrome=>self.draft.crisp,Dock=>self.draft.quiet_dock,_=>false}
  }
 }
 
@@ -525,9 +537,9 @@ pub(super) const CONTRAST_INDEX:usize=11;
 #[cfg(not(feature="slint-about"))]
 pub(super) const APPLIED_HISTORY_INDEX:usize=6;
 #[cfg(not(feature="slint-about"))]
-const APPLIED_HISTORY:[LauncherChoice;3]=[
+const APPLIED_HISTORY:[LauncherChoice;4]=[
  c(32,119,AppliedUndo,b"UNDO APPLY",b""),c(195,119,AppliedRedo,b"REDO APPLY",b""),
- c(32,87,AppliedHistoryBack,b"BACK THEME",b""),
+ c(32,87,AppliedHistoryBack,b"BACK THEME",b""),c(195,87,AppliedPreview,b"PREVIEW",b"STOP PREVIEW"),
 ];
 #[cfg(not(feature="slint-about"))]
 const CONTRAST_ROLES:[&[u8];5]=[b"SHELL",b"DOCK",b"ACTIVE",b"INACTIVE",b"ACTION"];
@@ -1106,6 +1118,29 @@ mod contrast_tests{
    m.control(b"Ka").unwrap();m.control(b"Ka").unwrap();click(&mut m,84,h-90);click(&mut m,84,h-57);
    click(&mut m,270,h-51);assert!(m.studio.unwrap().enabled(AppliedUndo));
    click(&mut m,100,h-108);assert!(m.theme==CrystalLight);assert_eq!(m.frame.windows,windows);
+  }
+ }
+ #[test]
+ fn applied_recovery_preview_is_live_but_cancel_or_close_does_not_apply(){
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=fixture(w,h);let windows=m.frame.windows;
+   m.control(b"Ka").unwrap();click(&mut m,84,h-90);m.apply_direct_theme(CrystalDark);click(&mut m,84,h-57);
+   click(&mut m,270,h-51);let before=m.studio.unwrap().applied_history.undo;
+   assert!(m.theme==CrystalDark);assert!(m.studio.unwrap().shown_theme(m.theme)==CrystalDark);
+   click(&mut m,245,h-76);
+   assert!(m.theme==CrystalDark);assert!(m.studio.unwrap().shown_theme(m.theme)==CrystalLight);
+   assert!(m.studio.unwrap().applied_history.undo==before);
+   let mut row=vec![0;usize::from(w)];m.render_row(4,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+   assert_eq!(row[usize::from(w)-6],0xf7f9ff);
+   click(&mut m,245,h-76);assert!(m.studio.unwrap().shown_theme(m.theme)==CrystalDark);
+   m.render_row(4,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();assert_eq!(row[usize::from(w)-6],0x141e34);
+   click(&mut m,245,h-76);m.control(b"Ka").unwrap();assert!(m.theme==CrystalDark);assert!(m.studio.is_none());
+   m.control(b"Ka").unwrap();click(&mut m,84,h-90);click(&mut m,84,h-57);click(&mut m,270,h-51);
+   assert!(m.studio.unwrap().applied_history.undo==before);assert!(m.studio.unwrap().applied_preview.is_none());
+   click(&mut m,245,h-76);click(&mut m,100,h-108);assert!(m.theme==CrystalLight);assert!(m.studio.unwrap().applied_preview.is_none());
+   click(&mut m,245,h-76);assert!(m.studio.unwrap().shown_theme(m.theme)==CrystalDark);assert!(m.theme==CrystalLight);
+   click(&mut m,245,h-108);assert!(m.theme==CrystalDark);assert!(m.studio.unwrap().applied_preview.is_none());
+   assert_eq!(m.frame.windows,windows);
   }
  }
  #[test]

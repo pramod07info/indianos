@@ -2727,6 +2727,14 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
     verify_text_pixels(applied,"appearance-title","APPLIED UNDO")
     if color_at(applied,43,height-209)!=bytes((105,215,193)) or color_at(applied,206,height-209)!=bytes((247,159,60)):
         raise AssertionError("Applied recovery did not show exact current and previous styles")
+    move("up");choose()  # Toggle a private live preview.
+    preview_history=screen("applied-recovery-preview")
+    if color_at(preview_history,240,height-65)!=bytes((247,159,60)) or color_at(preview_history,43,height-209)!=bytes((105,215,193)):
+        raise AssertionError("Live recovery preview applied the historical value or failed to preview its accent")
+    choose()  # Stop preview, leave the original applied style.
+    restored_preview=screen("applied-recovery-preview-stopped")
+    if color_at(restored_preview,240,height-65)!=bytes((105,215,193)):
+        raise AssertionError("Stopped recovery preview did not return to the real applied accent")
     move("tab");choose()
     undone=screen("applied-recovery-undone")
     if color_at(undone,43,height-209)!=bytes((247,159,60)):
