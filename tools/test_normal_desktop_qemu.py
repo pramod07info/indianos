@@ -1125,6 +1125,22 @@ def pointer_focus_acceptance(session: QemuSession, folder: Path, index: int,
 
 
 
+def exercise_notes_help_topics(session: QemuSession, shot) -> None:
+    """Check every physical digit shortcut using the existing fixed digit map."""
+    for key, title, line1, line2 in (
+        ("2","NOTES HELP 2 OF 6","R RECENT P FAVORITES","ENTER OPENS CHOSEN"),
+        ("3","NOTES HELP 3 OF 6","ENTER SAVES CHANGES","UP COPIES OPEN NOTE"),
+        ("4","NOTES HELP 4 OF 6","DOWN REVIEWS CHANGES","REVIEW T OPENS TOOLS"),
+        ("5","NOTES HELP 5 OF 6","TAB THEN S SHELVES","S SHELF SESSION ONLY"),
+        ("6","NOTES HELP 6 OF 6","V REVIEW SAVED TEXT","ENTER CHECKS READBACK"),
+    ):
+        type_named_command(session, key)
+        help_page=shot("help-topic-"+key)
+        verify_text_pixels(help_page,"terminal",title,(0,-58))
+        verify_text_pixels(help_page,"terminal",line1,(0,-38))
+        verify_text_pixels(help_page,"terminal",line2,(0,-19))
+
+
 def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int) -> None:
     """Create a real named note on disk, then reopen it in the form after reboot."""
     def shot(state: str) -> tuple[int, int, bytes]:
@@ -1164,18 +1180,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         # Actual digits jump directly while arrows remain available. The
         # reference must never dispatch a filesystem or editor transaction.
         help_start=len(session.output)
-        for key, title, line1, line2 in (
-            ("2","NOTES HELP 2 OF 6","R RECENT P FAVORITES","ENTER OPENS CHOSEN"),
-            ("3","NOTES HELP 3 OF 6","ENTER SAVES CHANGES","UP COPIES OPEN NOTE"),
-            ("4","NOTES HELP 4 OF 6","DOWN REVIEWS CHANGES","REVIEW T OPENS TOOLS"),
-            ("5","NOTES HELP 5 OF 6","TAB THEN S SHELVES","S SHELF SESSION ONLY"),
-            ("6","NOTES HELP 6 OF 6","V REVIEW SAVED TEXT","ENTER CHECKS READBACK"),
-        ):
-            acknowledged_key(session,key)
-            help_page=shot("help-topic-"+key)
-            verify_text_pixels(help_page,"terminal",title,(0,-58))
-            verify_text_pixels(help_page,"terminal",line1,(0,-38))
-            verify_text_pixels(help_page,"terminal",line2,(0,-19))
+        exercise_notes_help_topics(session, shot)
         acknowledged_key(session, "down")
         verify_text_pixels(shot("help-last"), "terminal", "NOTES HELP 6 OF 6", (0,-58))
         acknowledged_key(session, "up")
