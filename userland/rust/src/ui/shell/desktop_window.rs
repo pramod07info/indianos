@@ -3168,7 +3168,7 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     if self.hindi_label_preview{
      r.text(gx+5,h-gy+7,b"G",white);
-     help::draw_hindi_label(&mut r,gx+24,h-gy,gh,true,self.access_tools.large_labels(),white);
+     help::draw_hindi_label(&mut r,gx+24,h-gy,gh,help::HindiLabel::Settings,self.access_tools.large_labels(),white);
     }else{r.text(gx+2,h-gy+7,b"SET",white);}
     #[cfg(feature="slint-about")]
     r.text(gx+2,h-gy+7,b"SET",white);
@@ -3529,7 +3529,8 @@ impl Manager{
     // About footers and the refine grid already reserve their label bands.
     #[cfg(not(feature="slint-about"))]
     let reserved=(matches!(action,Settings(SettingsPage::Home|SettingsPage::About))&&matches!(self.settings,Some(SettingsPage::About|SettingsPage::AboutScope|SettingsPage::AboutSupport)))
-        ||matches!(action,LauncherAction::CommandRefine(_));
+        ||matches!(action,LauncherAction::CommandRefine(_))
+        ||mode==1&&self.hindi_label_preview&&matches!(action,LauncherAction::Notes);
     #[cfg(not(feature="slint-about"))]
     if enabled&&!large&&!reserved&&lesson.is_none()&&rows>=22{
      let right=left+width-if indexed.is_some(){68}else{8};
@@ -3541,11 +3542,17 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     if self.settings==Some(SettingsPage::Guide(help::Page::HindiPilot))&&matches!(action,Focus(1)|Settings(SettingsPage::Home)){
      let settings=matches!(action,Settings(SettingsPage::Home));let large=self.access_tools.large_labels();
-     help::draw_hindi_label(&mut r,if settings{205}else{160},h-bottom,rows,settings,large,label_ink);
+     help::draw_hindi_label(&mut r,if settings{205}else{160},h-bottom,rows,if settings{help::HindiLabel::Settings}else{help::HindiLabel::Files},large,label_ink);
     }
     #[cfg(not(feature="slint-about"))]
-    if mode==1&&self.hindi_label_preview&&matches!(action,Focus(1)){
-     help::draw_hindi_label(&mut r,210,h-bottom,rows,false,self.access_tools.large_labels(),label_ink);
+    if mode==1&&self.hindi_label_preview{
+     let sample=match action{
+      Focus(1)=>Some((210,help::HindiLabel::Files)),
+      Focus(2)=>Some((240,help::HindiLabel::Terminal)),
+      LauncherAction::Notes=>Some((302,help::HindiLabel::Notes)),
+      _=>None,
+     };
+     if let Some((x,label))=sample{help::draw_hindi_label(&mut r,x,h-bottom,rows,label,self.access_tools.large_labels(),label_ink);}
     }
     if let Some(command)=indexed{
      r.text(left+width-62,h-bottom+5,command.category,ink);

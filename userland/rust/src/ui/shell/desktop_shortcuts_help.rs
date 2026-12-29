@@ -100,10 +100,39 @@ const HINDI_SETTINGS_21:[u64;20]=[
  0x83e0000,0xcff03e0,0x9c18340,0x3818600,0x3018400,0x6018c00,0x7ffffffffffff,0x3fffffff7ffff,0xc3060c030c30,0xc3060c030c30,0xc3060f830c30,0xc3e701c30c3e,0xe7e780630e7e,0xfee780630fee,0xc0c300630c0c,0xc18200630c18,0xc30000e30c30,0xc6003fc30c60,0xcc001f830cc0,0,
 ];
 #[cfg(not(feature="slint-about"))]
-pub(super) fn draw_hindi_label(scene:&mut super::SceneRow<'_>,x:i32,button_top:i32,button_rows:i32,settings:bool,large:bool,ink:u32){
- let (rows,width):(&[u64],i32)=match (settings,large){
-  (false,false)=>(&HINDI_FILES_14,31),(false,true)=>(&HINDI_FILES_21,47),
-  (true,false)=>(&HINDI_SETTINGS_14,34),(true,true)=>(&HINDI_SETTINGS_21,51),
+const HINDI_TERMINAL_14:[u64;14]=[
+ 0x73e00,0x1e300,0x18100,0x10100,0x1fffffffff,0x403022310,0x403022310,
+ 0x7f302231c,0x593f3f306,0x493323302,0x413022302,0x423020306,0x44302033c,0,
+];
+#[cfg(not(feature="slint-about"))]
+const HINDI_TERMINAL_21:[u64;20]=[
+ 0x1e0fc000,0x1f7fe000,0x3e07000,0x3c03000,0x3003000,0x6003000,0x7fffffffffffff,
+ 0x3fffffffffffff,0x180060060860c0,0x1c0060060860c0,0x1f7c60060860f8,0x1fee600608601c,
+ 0x19c67fc61c6006,0x18c663c7fe6006,0x180661861e6006,0x180c60060c6006,
+ 0x181c600600600e,0x183860060063fc,0x183060060061f8,0,
+];
+#[cfg(not(feature="slint-about"))]
+const HINDI_NOTES_14:[u64;18]=[
+ 0x1c0,0x300,0x200,0x200,0xfffffff,0x2208660,0x2208660,0x238e660,0x3f8367e,
+ 0x2181666,0x2101660,0x2603660,0x241e660,0,0x38000,0x60000,0x80000,0,
+];
+#[cfg(not(feature="slint-about"))]
+const HINDI_NOTES_21:[u64;25]=[
+ 0,0x1e00,0x3800,0x2000,0x6000,0x6000,0x7ffffffffff,0x3ffffffffff,0xc30180c300,
+ 0xc30180c300,0xc301f0c300,0xc3e038c300,0xe7e00cc3fe,0xfee00cc31e,0xc0c00cc30c,
+ 0xc1800cc300,0xc3001cc300,0xc607f8c300,0xcc03f0c300,0,0x7800000,0xe000000,0x18000000,0x30000000,0,
+];
+#[cfg(not(feature="slint-about"))]
+#[derive(Clone,Copy)]
+pub(super) enum HindiLabel{Files,Settings,Terminal,Notes}
+#[cfg(not(feature="slint-about"))]
+pub(super) fn draw_hindi_label(scene:&mut super::SceneRow<'_>,x:i32,button_top:i32,button_rows:i32,label:HindiLabel,large:bool,ink:u32){
+ use HindiLabel::*;
+ let (rows,width):(&[u64],i32)=match (label,large){
+  (Files,false)=>(&HINDI_FILES_14,31),(Files,true)=>(&HINDI_FILES_21,47),
+  (Settings,false)=>(&HINDI_SETTINGS_14,34),(Settings,true)=>(&HINDI_SETTINGS_21,51),
+  (Terminal,false)=>(&HINDI_TERMINAL_14,37),(Terminal,true)=>(&HINDI_TERMINAL_21,55),
+  (Notes,false)=>(&HINDI_NOTES_14,28),(Notes,true)=>(&HINDI_NOTES_21,43),
  };
  let top=button_top+(button_rows-rows.len() as i32)/2;
  let offset=scene.y-top;
@@ -337,7 +366,7 @@ mod tests{
     let mut m=Manager::new(&wire).unwrap();m.control(b"Ka").unwrap();
     if large{m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
     let park=|m:&mut Manager|{let [a,b]=(width-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();};
-    let frame=|m:&Manager|{let mut v=Vec::new();for y in (height-214..height-187).chain(height-177..height-145){
+    let frame=|m:&Manager|{let mut v=Vec::new();for y in (height-214..height-187).chain(height-177..height-145).chain(height-141..height-109).chain(height-104..height-72){
      let mut pixels=vec![0;usize::from(width)];m.render_row(y,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
      v.extend_from_slice(&pixels[32..348]);
     }v};
@@ -361,6 +390,19 @@ mod tests{
       for dx in 0..n{assert_eq!(pixels[210+dx]==ink,bits&(1<<dx)!=0,"{width} {large} {i} {dx}");}
      }
     }
+    let terminal:(&[u64],usize)=if large{(&HINDI_TERMINAL_21,55)}else{(&HINDI_TERMINAL_14,37)};
+    let notes:(&[u64],usize)=if large{(&HINDI_NOTES_21,43)}else{(&HINDI_NOTES_14,28)};
+    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+     m.access=access;
+     for (x,bottom,(rows,n)) in [(240,141,terminal),(302,104,notes)]{
+      let top=height-bottom+(32-rows.len() as u16)/2;
+      for (i,&bits) in rows.iter().enumerate(){
+       let mut pixels=vec![0;usize::from(width)];m.render_row(top+i as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+       for dx in 0..n{assert_eq!(pixels[x+dx]==ink,bits&(1<<dx)!=0,"app {width} {large} {x} {i} {dx}");}
+      }
+     }
+    }
+    let restored=Manager::new(&m.wire()).unwrap();assert!(!restored.hindi_label_preview);
     let (settings,n):(&[u64],usize)=if large{(&HINDI_SETTINGS_21,51)}else{(&HINDI_SETTINGS_14,34)};
     assert_eq!(m.settings_entry(),(145,214,77,27));
     for access in [0,HIGH_CONTRAST]{

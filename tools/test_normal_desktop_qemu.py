@@ -193,6 +193,13 @@ def verify_hindi_apps_files(image) -> None:
         for dx in range(31):
             if (color_at(image,210+dx,height-169+dy)==bytes((38,53,80)))!=bool(bits&(1<<dx)):
                 raise AssertionError("Opt-in Hindi label did not render on actual Apps Files control")
+    terminal=(0x73e00,0x1e300,0x18100,0x10100,0x1fffffffff,0x403022310,0x403022310,0x7f302231c,0x593f3f306,0x493323302,0x413022302,0x423020306,0x44302033c,0)
+    notes=(0x1c0,0x300,0x200,0x200,0xfffffff,0x2208660,0x2208660,0x238e660,0x3f8367e,0x2181666,0x2101660,0x2603660,0x241e660,0,0x38000,0x60000,0x80000,0)
+    for x,offset,width,shape in ((240,132,37,terminal),(302,97,28,notes)):
+        for dy,bits in enumerate(shape):
+            for dx in range(width):
+                if (color_at(image,x+dx,height-offset+dy)==bytes((38,53,80)))!=bool(bits&(1<<dx)):
+                    raise AssertionError("Opt-in Hindi Terminal or Notes label differs from the shaped asset")
     settings=(0,0x67838,0xcc60,0x18440,0x304c0,0x3ffffffff,0x88420c88,0x88420c88,0x8e438c8e,0xfe60ccfe,0x86604c86,0x84004c84,0x9800cc98,0x90078c90,0)
     for dy,bits in enumerate(settings):
         for dx in range(34):
