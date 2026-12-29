@@ -90,7 +90,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderMatches, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
+pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderMatches, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectFilter, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -234,6 +234,11 @@ pub fn listing_change_fields(browser: &Browser, status: ListingStatus, index: us
         match browser.listing_changes(index) {
             None => rows[1].push(b"NO SAVED BASELINE"),
             Some((_, None)) => rows[1].push(b"NO LISTING CHANGES"),
+            Some((total, Some(_))) if index>=total=>{
+                rows[1].push(b"PREVIOUS CHANGE GONE");
+                rows[2].push(b"UP DOWN SELECT CHANGE");
+                rows[4].push(b"NO CURRENT TARGET");
+            }
             Some((total, Some(change))) => {
                 rows[1].push(b"CHANGE ");
                 rows[1].number(index.min(total - 1) + 1);
@@ -247,12 +252,36 @@ pub fn listing_change_fields(browser: &Browser, status: ListingStatus, index: us
                 rows[2].push(label);
                 rows[2].push(if entry.directory { b" FOLDER" } else { b" FILE" });
                 rows[3].push(entry.name.as_bytes());
+                rows[4].push(match change {
+                    ListingChange::Removed(_) => b"REMOVED NO TARGET".as_slice(),
+                    _ => match browser.entry_blocks(entry) {
+                        Some(blocks) if blocks.any() => b"FILTERED P REVEAL",
+                        Some(_) => b"VISIBLE ENTER SELECT",
+                        None => b"NO CURRENT TARGET",
+                    }
+                });
             }
         }
     }
-    rows[4].push(b"NAMES AND TYPES ONLY");
-    rows[5].push(b"UP DOWN R REFRESH");
+    if rows[4].bytes() == b" " { rows[4].push(b"NAMES AND TYPES ONLY"); }
+    rows[5].push(b"UP DOWN R REF I INFO");
     rows[6].push(b"S SAVE C CLEAR TAB");
+    rows
+}
+
+pub fn listing_change_summary_fields(browser:&Browser,status:ListingStatus)->[Field;FIELD_ROWS.len()] {
+    let mut rows=[Field::new();FIELD_ROWS.len()];
+    rows[0].push(b"LISTING CHANGE SUMMARY");
+    if status==ListingStatus::Unavailable {
+        rows[1].push(b"LIST UNAVAILABLE");
+    } else if let Some([old,live,added,removed,retyped])=browser.listing_change_summary() {
+        rows[1].push(b"BASE ");rows[1].number(old);rows[1].push(b" LIVE ");rows[1].number(live);
+        for (i,label,count) in [(2,b"ADDED ".as_slice(),added),(3,b"REMOVED ",removed),(4,b"TYPE CHANGED ",retyped)] {
+            rows[i].push(label);rows[i].number(count);
+        }
+        rows[5].push(b"A ADD R REMOVE T TYPE");
+    } else { rows[1].push(b"NO SAVED BASELINE"); }
+    rows[6].push(b"TAB BACK TO CHANGES");
     rows
 }
 

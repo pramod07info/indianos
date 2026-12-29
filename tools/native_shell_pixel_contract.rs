@@ -155,6 +155,17 @@ fn main(){
         for &byte in b"1xn"{m.control(&[b'U',byte]).expect("inert duration input");}
         capture(&mut m,out,"converter-duration-inert");
         click(&mut m,310,h-62);capture(&mut m,out,"converter-duration-return");
+        for &byte in b"nx255"{m.control(&[b'U',byte]).expect("radix input");}
+        click(&mut m,310,h-186);capture(&mut m,out,"converter-radix-255");
+        for &byte in b"1xht"{m.control(&[b'U',byte]).expect("inert radix input");}
+        capture(&mut m,out,"converter-radix-inert");
+        key(&mut m,b'\n');capture(&mut m,out,"converter-radix-return");
+        for &byte in b"x4294967295"{m.control(&[b'U',byte]).expect("radix max input");}
+        click(&mut m,310,h-186);capture(&mut m,out,"converter-radix-max");
+        click(&mut m,310,h-62);m.control(b"U1").expect("overflow");
+        click(&mut m,310,h-186);capture(&mut m,out,"converter-radix-blocked");
+        m.control(b"U\x08").expect("recover overflow");capture(&mut m,out,"converter-radix-recovered");
+
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,0x10);key(&mut m,b'\n');click(&mut m,250,h-102);
@@ -207,6 +218,10 @@ fn main(){
         assert_eq!(m.launcher_mode(),5);capture(&mut m,out,"session-large-guide-inert");
         key(&mut m,b'a');key(&mut m,b'a');click(&mut m,305,h-57);click(&mut m,250,h-102);
         click(&mut m,300,h-213);capture(&mut m,out,"utility-family-large-labels");
+        key(&mut m,b'a');key(&mut m,b'a');key(&mut m,b'g');
+        click(&mut m,170,h-200);click(&mut m,295,h-88);
+        click(&mut m,160,h-55);click(&mut m,100,h-82);
+        capture(&mut m,out,"display-tools-large-labels");
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"live map");key(&mut m,b'\n');

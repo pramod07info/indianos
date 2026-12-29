@@ -13,6 +13,8 @@ pub(super) const COMPLETE:u8=TAB|UP|DOWN|ENTER|CLICK|MOVE;
 pub(super) enum Page{Start,Practice(u8),Status,Access,Course,
  #[cfg(not(feature="slint-about"))] CourseIndex(bool),
  #[cfg(not(feature="slint-about"))] CourseReset,
+ #[cfg(not(feature="slint-about"))] KeyGuide(bool),
+ #[cfg(not(feature="slint-about"))] AccessDetail,
 }
 
 #[derive(Clone,Copy)]
@@ -24,6 +26,9 @@ pub(super) enum Action{Open(Page),Home,Apps,Search,Target,Restart,Course,CourseB
  #[cfg(not(feature="slint-about"))] ConfirmReset,
  #[cfg(not(feature="slint-about"))] CancelReset,
  #[cfg(not(feature="slint-about"))] UndoReset,
+ #[cfg(not(feature="slint-about"))] KeyGuideBack,
+ #[cfg(not(feature="slint-about"))] InspectStatus,
+ #[cfg(not(feature="slint-about"))] AccessDetailBack,
 }
 
 use self::Action::{Open,Home,Apps,Search,Target,Restart};
@@ -47,6 +52,55 @@ const START:[LauncherChoice;6]=[
  ((32,94,128,28),Help(Home),b"BACK",b""),
  ((164,94,184,28),Help(Action::Course),b"DESKTOP TOUR",b""),
 ];
+// Extend Getting Started without changing existing action indexes or the
+// original left-hand Open Apps hit target. Reference pages are informational.
+#[cfg(not(feature="slint-about"))]
+const START_NATIVE:[LauncherChoice;7]=[
+ ((32,230,154,28),Help(Apps),b"OPEN APPS",b""),
+ START[1],START[2],START[3],START[4],START[5],
+ ((194,230,154,28),Help(Open(Page::KeyGuide(false))),b"KEY GUIDE",b""),
+];
+#[cfg(not(feature="slint-about"))]
+pub(super) const KEY_GUIDE_SLOT:usize=6;
+#[cfg(not(feature="slint-about"))]
+const KEY_GUIDE_FIRST:[LauncherChoice;2]=[
+ ((32,106,154,28),Help(Action::KeyGuideBack),b"BACK",b""),
+ ((194,106,154,28),Help(Open(Page::KeyGuide(true))),b"APPS KEYS",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const KEY_GUIDE_SECOND:[LauncherChoice;2]=[
+ ((32,106,154,28),Help(Action::KeyGuideBack),b"BACK",b""),
+ ((194,106,154,28),Help(Open(Page::KeyGuide(false))),b"DESK KEYS",b""),
+];
+// Twenty-one-row text needs a wider vertical rhythm. Move only the
+// reference controls in Large Labels mode; other guide geometry is unchanged.
+#[cfg(not(feature="slint-about"))]
+const LARGE_KEY_GUIDE_FIRST:[LauncherChoice;2]=[
+ ((32,88,154,28),KEY_GUIDE_FIRST[0].1,b"BACK",b""),
+ ((194,88,154,28),KEY_GUIDE_FIRST[1].1,b"APPS KEYS",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const LARGE_KEY_GUIDE_SECOND:[LauncherChoice;2]=[
+ ((32,88,154,28),KEY_GUIDE_SECOND[0].1,b"BACK",b""),
+ ((194,88,154,28),KEY_GUIDE_SECOND[1].1,b"DESK KEYS",b""),
+];
+#[cfg(not(feature="slint-about"))]
+pub(super) fn key_guide_choices(apps:bool,large:bool)->&'static [LauncherChoice]{
+ match (apps,large){(false,false)=>&KEY_GUIDE_FIRST,(true,false)=>&KEY_GUIDE_SECOND,
+  (false,true)=>&LARGE_KEY_GUIDE_FIRST,(true,true)=>&LARGE_KEY_GUIDE_SECOND}
+}
+#[cfg(not(feature="slint-about"))]
+const DESKTOP_KEYS:[&[u8];7]=[
+ b"IDLE DESKTOP ONLY",b"A  OPEN APPS",b"1  SHOW FILES",
+ b"2  SHOW TERMINAL",b"M  MINIMIZE TERMINAL",b"R  RESTORE TERMINAL",
+ b"TAB  WINDOW SWITCHER",
+];
+#[cfg(not(feature="slint-about"))]
+const APPS_KEYS:[&[u8];7]=[
+ b"WHILE APPS IS OPEN",b"G  SETTINGS   S  SEARCH",b"J  SESSION CONTROLS",
+ b"TAB / ARROWS  FOCUS",b"ENTER  SELECT FOCUS",b"A  CLOSE APPS / SETTINGS",
+ b"IN SEARCH: TYPE TO FILTER",
+];
 const PRACTICE:[LauncherChoice;3]=[
  row(153,Help(Target),b"TRY ENTER OR CLICK HERE"),
  row(120,Help(Restart),b"RESET PRACTICE"),
@@ -56,24 +110,57 @@ const STATUS:[LauncherChoice;2]=[
  row(121,Settings(SettingsPage::Display),b"OPEN DISPLAY SETTINGS"),
  row(87,Help(Home),b"BACK TO SHORTCUTS"),
 ];
+#[cfg(not(feature="slint-about"))]
+const STATUS_NATIVE:[LauncherChoice;3]=[
+ STATUS[0],
+ ((32,87,154,28),Help(Home),b"BACK",b""),
+ ((194,87,154,28),Help(Action::InspectStatus),b"STATUS TRAY",b""),
+];
+#[cfg(not(feature="slint-about"))]
+pub(super) const STATUS_TRAY_SLOT:usize=2;
 const ACCESS:[LauncherChoice;2]=[
  row(121,Settings(SettingsPage::Accessibility),b"OPEN ACCESSIBILITY"),
  row(87,Help(Home),b"BACK TO SHORTCUTS"),
 ];
+#[cfg(not(feature="slint-about"))]
+const ACCESS_NATIVE:[LauncherChoice;3]=[
+ ACCESS[0],
+ ((32,87,154,28),Help(Home),b"BACK",b""),
+ ((194,87,154,28),Help(Open(Page::AccessDetail)),b"ADVANCED",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const ACCESS_DETAIL:[LauncherChoice;1]=[
+ row(87,Help(Action::AccessDetailBack),b"BACK TO ACCESS STATUS"),
+];
+#[cfg(not(feature="slint-about"))]
+pub(super) const ACCESS_DETAIL_SLOT:usize=2;
 pub(super) fn choices(page:Page)->&'static [LauncherChoice]{match page{
- Page::Start=>&START,Page::Practice(_)=>&PRACTICE,Page::Status=>&STATUS,Page::Access=>&ACCESS,Page::Course=>&COURSE,
+ #[cfg(feature="slint-about")] Page::Start=>&START,
+ #[cfg(not(feature="slint-about"))] Page::Start=>&START_NATIVE,
+ #[cfg(not(feature="slint-about"))] Page::KeyGuide(apps)=>key_guide_choices(apps,false),
+ Page::Practice(_)=>&PRACTICE,
+ #[cfg(feature="slint-about")] Page::Status=>&STATUS,
+ #[cfg(not(feature="slint-about"))] Page::Status=>&STATUS_NATIVE,
+ #[cfg(feature="slint-about")] Page::Access=>&ACCESS,
+ #[cfg(not(feature="slint-about"))] Page::Access=>&ACCESS_NATIVE,
+ #[cfg(not(feature="slint-about"))] Page::AccessDetail=>&ACCESS_DETAIL,
+ Page::Course=>&COURSE,
  #[cfg(not(feature="slint-about"))] Page::CourseIndex(second)=>if second{&INDEX_SECOND}else{&INDEX_FIRST},
  #[cfg(not(feature="slint-about"))] Page::CourseReset=>&COURSE_RESET,
 }}
 pub(super) fn heading(page:Page)->&'static [u8]{match page{
  Page::Start=>b"GETTING STARTED",Page::Practice(_)=>b"INPUT PRACTICE",
- Page::Status=>b"DESKTOP STATUS",Page::Access=>b"ACCESSIBILITY STATUS",Page::Course=>b"DESKTOP TOUR",
+ Page::Status=>b"DESKTOP STATUS",Page::Access=>b"ACCESSIBILITY STATUS",
+ #[cfg(not(feature="slint-about"))] Page::AccessDetail=>b"ADVANCED ACCESS",
+ Page::Course=>b"DESKTOP TOUR",
  #[cfg(not(feature="slint-about"))] Page::CourseIndex(_)=>b"TOUR LESSON INDEX",
  #[cfg(not(feature="slint-about"))] Page::CourseReset=>b"RESET TOUR?",
+ #[cfg(not(feature="slint-about"))] Page::KeyGuide(apps)=>if apps{b"APPS KEY GUIDE"}else{b"DESKTOP KEY GUIDE"},
 }}
 pub(super) fn topic_index(page:Page)->usize{match page{
  Page::Start=>0,Page::Practice(_)=>1,Page::Status=>2,Page::Access=>3,Page::Course=>0,
- #[cfg(not(feature="slint-about"))] Page::CourseIndex(_)|Page::CourseReset=>0,
+ #[cfg(not(feature="slint-about"))] Page::AccessDetail=>3,
+ #[cfg(not(feature="slint-about"))] Page::CourseIndex(_)|Page::CourseReset|Page::KeyGuide(_)=>0,
 }}
 pub(super) fn keyboard_bit(key:u8)->u8{match key{
  b'\t'=>TAB,0x10=>UP,0x0e=>DOWN,_=>0,
@@ -151,6 +238,166 @@ mod tests{
   click(&mut m,100,492);
   assert!(m.settings==Some(SettingsPage::Display));
  }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn key_guide_is_read_only_and_restores_start_focus(){
+  let mut m=manager();shortcuts(&mut m);click(&mut m,100,380);
+  let frame=m.frame.clone();let progress=m.help_course.snapshot();
+  click(&mut m,250,380);
+  assert!(m.settings==Some(SettingsPage::Guide(Page::KeyGuide(false))));
+  m.control(b"K\x10").unwrap();m.control(b"K\n").unwrap();
+  assert!(m.settings==Some(SettingsPage::Guide(Page::KeyGuide(true))));
+  click(&mut m,250,505);
+  assert!(m.settings==Some(SettingsPage::Guide(Page::KeyGuide(false))));
+  m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+  assert!(m.settings==Some(SettingsPage::Guide(Page::Start)));
+  assert_eq!(m.launcher_focus,Some(KEY_GUIDE_SLOT));
+  assert_eq!(m.frame.front,frame.front);
+  assert_eq!(m.help_course.snapshot(),progress);
+  for label in DESKTOP_KEYS.into_iter().chain(APPS_KEYS){assert!(label.len()*12<=306);}
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn key_reference_renders_exact_glyphs_at_both_viewports(){
+  use super::super::{DesktopFrame,Manager,WindowFrame,HIGH_CONTRAST,STRONG_FOCUS,font};
+  let masks=[0xff0000,0xff00,0xff];
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let frame=DesktopFrame{width:w,height:h,front:1,launcher:false,
+    windows:[WindowFrame{x:45,y:75,width:338,height:294,minimized:false},
+    WindowFrame{x:w-340,y:h-359,width:338,height:294,minimized:false}],pointer_x:w-8,pointer_y:h/2};
+   let mut m=Manager::new(&frame.wire()).unwrap();
+   m.control(b"Ka").unwrap();m.control(b"Kg").unwrap();
+   click(&mut m,100,h-165); // Shortcuts via existing Settings row.
+   assert!(m.settings==Some(SettingsPage::Shortcuts));
+   click(&mut m,100,h-216);click(&mut m,250,h-216);
+   for (flag,ink) in [(0,0x263550),(HIGH_CONTRAST|STRONG_FOCUS,0xffffff)]{
+    m.access=flag;
+    for (apps,lines) in [(false,DESKTOP_KEYS),(true,APPS_KEYS)]{
+     if m.settings!=Some(SettingsPage::Guide(Page::KeyGuide(apps))){click(&mut m,250,h-92);}
+     m.control(&[b'M',(w-8) as u8,((w-8)>>8) as u8,(h/2) as u8,((h/2)>>8) as u8,0]).unwrap();
+     for (i,label) in lines.into_iter().enumerate(){
+      for dy in 0..14{
+       let mut pixels=vec![0;usize::from(w)];
+       m.render_row(h-249+20*i as u16+dy,&mut pixels,masks,|_,_,_|Some(())).unwrap();
+       for dx in 0..300{let cell=dx/12;let bit=dx%12;let expected=cell<label.len()&&bit<10&&font::glyph(label[cell])[usize::from(dy)/2]&(1<<(4-bit/2))!=0;
+        assert_eq!(pixels[42+dx]==ink,expected,"{w} {apps} {flag} {i} {dy} {dx}");}
+      }
+     }
+    }
+   }
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn key_reference_large_labels_keep_every_glyph_and_hit_target(){
+  use super::super::{DesktopFrame,Manager,WindowFrame,HIGH_CONTRAST,STRONG_FOCUS,font};
+  let masks=[0xff0000,0xff00,0xff];
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let frame=DesktopFrame{width:w,height:h,front:1,launcher:false,
+    windows:[WindowFrame{x:45,y:75,width:338,height:294,minimized:false},
+    WindowFrame{x:w-340,y:h-359,width:338,height:294,minimized:false}],pointer_x:w-8,pointer_y:h/2};
+   let mut m=Manager::new(&frame.wire()).unwrap();
+   m.control(b"Ka").unwrap();m.control(b"Kg").unwrap();
+   click(&mut m,100,h-165);click(&mut m,100,h-216);click(&mut m,250,h-216);
+   // Toggle the actual compositor-owned Large Labels setting (same action
+   // used by Access Tools). Reference page must not own a duplicate flag.
+   m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+   assert!(m.access_tools.large_labels());
+   for (flag,ink) in [(0,0x263550),(HIGH_CONTRAST|STRONG_FOCUS,0xffffff)]{
+    m.access=flag;
+    for (apps,lines) in [(false,DESKTOP_KEYS),(true,APPS_KEYS)]{
+     if m.settings!=Some(SettingsPage::Guide(Page::KeyGuide(apps))){click(&mut m,250,h-73);}
+     assert!(m.settings==Some(SettingsPage::Guide(Page::KeyGuide(apps))));
+     m.control(&[b'M',(w-8) as u8,((w-8)>>8) as u8,(h/2) as u8,((h/2)>>8) as u8,0]).unwrap();
+     for (i,label) in lines.into_iter().enumerate(){
+      let scale=if label.len()*18<=306{3}else{2};let pitch=scale*6;
+      for dy in 0..21{
+       let mut pixels=vec![0;usize::from(w)];
+       m.render_row(h-249+23*i as u16+dy,&mut pixels,masks,|_,_,_|Some(())).unwrap();
+       for dx in 0..306{let cell=dx/pitch;let bit=dx%pitch;let expected=cell<label.len()&&bit<5*scale&&font::glyph(label[cell])[usize::from(dy)/3]&(1<<(4-bit/scale))!=0;
+        assert_eq!(pixels[42+dx]==ink,expected,"{w} {apps} {flag} {i} {dy} {dx}");}
+      }
+     }
+    }
+   }
+   click(&mut m,100,h-73);assert!(m.settings==Some(SettingsPage::Guide(Page::Start)));
+   assert_eq!(m.launcher_focus,Some(KEY_GUIDE_SLOT));
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn status_guide_opens_existing_tray_and_returns_only_from_that_route(){
+  let mut m=manager();shortcuts(&mut m);click(&mut m,100,448);
+  assert!(m.settings==Some(SettingsPage::Guide(Page::Status)));
+  let front=m.frame.front;let progress=m.help_course.snapshot();
+  m.control(b"K\x10").unwrap();m.control(b"K\n").unwrap();
+  assert!(m.status_tray.is_open());assert!(m.status_from_help);
+  // Existing tray Close (index 5) restores the actual Help action only
+  // for this origin. It must not activate a client or mutate Tour state.
+  for _ in 0..6{m.control(b"K\t").unwrap();}
+  m.control(b"K\n").unwrap();
+  assert!(!m.status_tray.is_open());assert!(!m.status_from_help);
+  assert!(m.settings==Some(SettingsPage::Guide(Page::Status)));
+  assert_eq!(m.launcher_focus,Some(STATUS_TRAY_SLOT));assert_eq!(m.frame.front,front);
+  assert_eq!(m.help_course.snapshot(),progress);
+  click(&mut m,250,526);assert!(m.status_tray.is_open());
+  m.control(b"Ka").unwrap();assert!(!m.status_from_help);assert!(!m.frame.launcher);
+  // Normal independent tray still closes to desktop.
+  click(&mut m,700,18);assert!(m.status_tray.is_open());
+  for _ in 0..6{m.control(b"K\t").unwrap();}
+  m.control(b"K\n").unwrap();assert!(!m.frame.launcher);assert!(m.settings.is_none());
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn access_detail_reads_effective_flags_and_preserves_navigation(){
+  let mut m=manager();shortcuts(&mut m);click(&mut m,100,480);
+  assert!(m.settings==Some(SettingsPage::Guide(Page::Access)));
+  let front=m.frame.front;
+  // Extra-large is an independent advanced flag, not WIDE_POINTER.
+  m.access_tools.apply(super::super::desktop_accessibility_extra::XL,&mut m.launcher_focus);
+  assert_eq!(m.access&super::super::WIDE_POINTER,0);assert!(m.status_snapshot().large_pointer);
+  m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+  m.access_tools.apply(super::super::desktop_accessibility_extra::OUTLINE_FOCUS,&mut m.launcher_focus);
+  m.access_tools.apply(super::super::desktop_accessibility_extra::COOL_ACCENT,&mut m.launcher_focus);
+  m.access_tools.apply(super::super::desktop_accessibility_extra::READING_FLAGS,&mut m.launcher_focus);
+  let before=m.access_tools.checkpoint_masks(); let status=m.status_snapshot();
+  assert_eq!(status.aids,4);assert_eq!(status.access_flags.2.count_ones(),1);
+  click(&mut m,250,526);assert!(m.settings==Some(SettingsPage::Guide(Page::AccessDetail)));
+  m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+  assert!(m.settings==Some(SettingsPage::Guide(Page::Access)));
+  assert_eq!(m.launcher_focus,Some(ACCESS_DETAIL_SLOT));
+  assert_eq!(m.access_tools.checkpoint_masks(),before);assert_eq!(m.frame.front,front);
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn advanced_access_status_renders_live_exact_counts_with_large_labels(){
+  use super::super::{DesktopFrame,Manager,WindowFrame,HIGH_CONTRAST,STRONG_FOCUS,font,desktop_accessibility_extra as aids};
+  let masks=[0xff0000,0xff00,0xff];
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let frame=DesktopFrame{width:w,height:h,front:1,launcher:false,
+    windows:[WindowFrame{x:45,y:75,width:338,height:294,minimized:false},
+    WindowFrame{x:w-340,y:h-359,width:338,height:294,minimized:false}],pointer_x:w-8,pointer_y:h/2};
+   let mut m=Manager::new(&frame.wire()).unwrap();
+   m.control(b"Ka").unwrap();m.control(b"Kg").unwrap();
+   click(&mut m,100,h-165);click(&mut m,100,h-114);
+   for code in [aids::XL,aids::LARGE_LABELS,aids::OUTLINE_FOCUS,aids::COOL_ACCENT,aids::READING_FLAGS]{
+    m.access_tools.apply(code,&mut m.launcher_focus);
+   }
+   assert!(m.status_snapshot().large_pointer);
+   click(&mut m,250,h-73);
+   assert!(m.settings==Some(SettingsPage::Guide(Page::AccessDetail)));
+   m.control(&[b'M',(w-8) as u8,((w-8)>>8) as u8,(h/2) as u8,((h/2)>>8) as u8,0]).unwrap();
+   for (flag,ink) in [(0,0x263550),(HIGH_CONTRAST|STRONG_FOCUS,0xffffff)]{
+    m.access=flag;
+    for (i,text) in [b"LARGE LABELS ON".as_slice(),b"FOCUS OUTLINE ON",b"COOL ACCENT ON",b"ADVANCED AIDS 4",b"READING AIDS 1"].into_iter().enumerate(){
+     let scale=if text.len()*18<=306{3}else{2};let pitch=scale*6;
+     for dy in 0..21{
+      let mut pixels=vec![0;usize::from(w)];
+      m.render_row(h-245+i as u16*26+dy,&mut pixels,masks,|_,_,_|Some(())).unwrap();
+      for dx in 0..306{
+       let (cell,bit)=(dx/pitch,dx%pitch);
+       let on=cell<text.len()&&bit<5*scale&&font::glyph(text[cell])[usize::from(dy)/3]&(1<<(4-bit/scale))!=0;
+       assert_eq!(pixels[42+dx]==ink,on,"{w} {flag} {i} {dy} {dx}");
+      }
+     }
+    }
+   }
+  }
+ }
  #[test]fn geometry_stays_inside_the_existing_small_settings_panel(){
   for entries in [&TOPICS[..],&START[..],&PRACTICE[..],&STATUS[..],&ACCESS[..]]{
    for ((x,bottom,width,height),_,label,_) in entries{
@@ -167,6 +414,13 @@ pub(super) fn draw(scene:&mut super::SceneRow<'_>,h:i32,manager:&super::Manager,
   #[cfg(not(feature="slint-about"))] Page::CourseIndex(second)=>manager.help_course.draw_index(scene,h,ink,second),
   #[cfg(not(feature="slint-about"))] Page::CourseReset=>manager.help_course.draw_reset(scene,h,ink),
   Page::Start=>scene.text(42,h-248,b"A APPS  G SET  S SEARCH",ink),
+  #[cfg(not(feature="slint-about"))] Page::KeyGuide(apps)=>{
+   for (i,line) in (if apps{APPS_KEYS}else{DESKTOP_KEYS}).into_iter().enumerate(){
+    if manager.access_tools.large_labels(){
+     super::dock_quick::fitted_label(scene,42,h-249+23*i as i32,306,line,true,ink);
+    }else{scene.text(42,h-249+20*i as i32,line,ink);}
+   }
+  },
   Page::Practice(pass)=>{
    scene.text(42,h-245,practice_line(pass,0),ink);
    for i in 0..6{
@@ -187,16 +441,37 @@ pub(super) fn draw(scene:&mut super::SceneRow<'_>,h:i32,manager:&super::Manager,
     else if super::tile_layout(frame).is_some(){b"WINDOWS FLOATING"}
     else{b"NO TILE AT THIS SIZE"};
    scene.text(42,h-165,layout,ink);
+   #[cfg(not(feature="slint-about"))]
+   scene.text(42,h-145,if frame.windows[0].minimized{b"FILES HIDDEN"}else{b"FILES VISIBLE"},ink);
   },
   Page::Access=>{
    for (offset,flag,on,off) in [
-    (245,super::WIDE_POINTER,b"LARGE POINTER ON".as_slice(),b"LARGE POINTER OFF".as_slice()),
-    (225,super::MONO_POINTER,b"MONO POINTER ON",b"MONO POINTER OFF"),
-    (205,super::HIGH_CONTRAST,b"HIGH CONTRAST ON",b"HIGH CONTRAST OFF"),
-    (185,super::STRONG_FOCUS,b"STRONG FOCUS ON",b"STRONG FOCUS OFF"),
-    (165,super::FLAT_WALLPAPER,b"FLAT WALLPAPER ON",b"FLAT WALLPAPER OFF"),
+    (245,manager.status_snapshot().large_pointer,b"LARGE POINTER ON".as_slice(),b"LARGE POINTER OFF".as_slice()),
+    (225,manager.access&super::MONO_POINTER!=0,b"MONO POINTER ON",b"MONO POINTER OFF"),
+    (205,manager.access&super::HIGH_CONTRAST!=0,b"HIGH CONTRAST ON",b"HIGH CONTRAST OFF"),
+    (185,manager.access&super::STRONG_FOCUS!=0,b"STRONG FOCUS ON",b"STRONG FOCUS OFF"),
+    (165,manager.access&super::FLAT_WALLPAPER!=0,b"FLAT WALLPAPER ON",b"FLAT WALLPAPER OFF"),
    ]{
-    scene.text(42,h-offset,if manager.access&flag!=0{on}else{off},ink);
+    scene.text(42,h-offset,if flag{on}else{off},ink);
+   }
+  },
+  #[cfg(not(feature="slint-about"))] Page::AccessDetail=>{
+   let status=manager.status_snapshot();
+   let lines=[
+    if status.large_labels{b"LARGE LABELS ON".as_slice()}else{b"LARGE LABELS OFF".as_slice()},
+    if status.focus_outline{b"FOCUS OUTLINE ON"}else{b"FOCUS OUTLINE OFF"},
+    if status.cool_focus{b"COOL ACCENT ON"}else{b"COOL ACCENT OFF"},
+   ];
+   let large=status.large_labels;
+   for (i,line) in lines.into_iter().enumerate(){
+    super::dock_quick::fitted_label(scene,42,h-245+i as i32*26,306,line,large,ink);
+   }
+   for (i,(label,count)) in [(b"ADVANCED AIDS".as_slice(),status.aids),
+      (b"READING AIDS".as_slice(),status.access_flags.2.count_ones() as u16)].into_iter().enumerate(){
+    let mut buf=[0u8;19];let (digits,n)=super::desktop_capacity::decimal(u64::from(count));
+    let end=label.len();buf[..end].copy_from_slice(label);buf[end]=b' ';
+    buf[end+1..end+1+n].copy_from_slice(&digits[..n]);
+    super::dock_quick::fitted_label(scene,42,h-167+i as i32*26,306,&buf[..end+1+n],large,ink);
    }
   },
  }

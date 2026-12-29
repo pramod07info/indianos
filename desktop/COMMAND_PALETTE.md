@@ -189,7 +189,7 @@ optional Slint pilot retains its original index.
 
 ## Native number converter
 
-Search **converter**, **radix**, **hex**, **binary**, or **duration** in Commands.
+Search **converter**, **radix**, **hex**, **binary**, **octal**, or **duration** in Commands.
 The bounded keypad converts unsigned 32-bit decimal to hexadecimal, hex to
 decimal, binary to decimal, or literal seconds into hours, minutes and seconds. DEC/HEX/BIN/TIME
 changes the view of the same exact numeric value, never reinterprets the
@@ -201,6 +201,12 @@ native launcher input. Back/close discards the temporary value. These are
 pure local conversions using the same unsigned helpers as Terminal radix
 and duration; nothing reads the clock, executes a Terminal command, or
 accesses files or storage.
+
+In DEC mode, **Bases** opens a read-only review of the same unsigned word
+in decimal, hexadecimal, octal, and both fixed-width binary halves. Back
+restores the precise input and focus; typing while reviewing cannot edit it.
+Octal is an output representation only; Terminal parsing and input remain
+unchanged. An overflowed input cannot open the review until explicitly recovered.
 
 In BIN mode, **Bits** opens a read-only interpretation of the exact 32-bit
 word: unsigned and two's-complement signed decimal, hexadecimal, and the

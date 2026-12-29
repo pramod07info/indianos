@@ -911,6 +911,75 @@ fn apps_tools_catalog_returns_to_origin_without_replaying_or_dispatching_work(){
 
 #[cfg(not(feature="slint-about"))]
 #[test]
+fn converter_to_calculator_checks_actual_source_and_preserves_busy_draft(){
+ use desktop_converter::Key as C;use desktop_calculator::Key as K;
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();let windows=m.frame.windows;m.control(b"Ka").unwrap();
+  m.settings=Some(SettingsPage::Converter);m.converter=desktop_converter::Converter::seeded(42);
+  m.converter.apply(C::RadixReview);m.calculator.apply(K::Digit(7));m.calculator.apply(K::physical(b'+').unwrap());
+  let before=m.calculator;let source=m.converter;
+  assert!(!m.launcher_choice_enabled(LauncherAction::Converter(C::ToCalculator)));
+  click(&mut m,100,height-62);assert!(m.calculator==before);assert_eq!(m.converter,source);assert!(m.settings==Some(SettingsPage::Converter));
+  let [a,b]=(width-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+  for (value,label,busy) in [(42,b"CALCULATOR BUSY".as_slice(),true),(u32::MAX,b"VALUE TOO LARGE",false),(42,b"TRANSFER READY",false)]{
+   m.converter=desktop_converter::Converter::seeded(value);m.converter.apply(C::RadixReview);
+   if !busy{m.calculator.apply(K::Clear);}
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for y in height-91..height-77{
+     let mut actual=vec![0;usize::from(width)];m.render_row(y,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     let mut expected=vec![0;usize::from(width)];SceneRow{y:y as i32,pixels:&mut expected}.text(42,(height-91)as i32,label,ink);
+     assert!(actual[42..342].iter().zip(&expected[42..342]).all(|(&a,&b)|(a==ink)==(b==ink)));
+    }
+   }
+   if value>i32::MAX as u32{
+    click(&mut m,100,height-62);assert!(m.settings==Some(SettingsPage::Converter));
+   }
+  }
+  m.access=0;m.launcher_focus=Some(0);m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(1));
+  m.control(b"K\n").unwrap();assert!(m.settings==Some(SettingsPage::Calculator));
+  let mut target=desktop_calculator::Calculator::new();assert!(target.import_unsigned(42));assert_eq!(m.calculator,target);
+  assert_eq!(m.frame.windows,windows);assert!(m.utility_from_history.is_none());
+ }
+}
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn converter_large_review_renders_full_values_and_uses_moved_controls(){
+ use desktop_converter::{Key as C,Mode};
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();let windows=m.frame.windows;m.control(b"Ka").unwrap();m.settings=Some(SettingsPage::Converter);
+  m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+  let [a,b]=(width-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+  for (mode,review,fields) in [
+   (Mode::Decimal,C::RadixReview,[(138,230,b"4294967295".as_slice(),204),(138,174,b"37777777777",204),(138,118,b"1111111111111111",204)]),
+   (Mode::Binary,C::BitReview,[(150,230,b"4294967295",192),(150,202,b"-1",192),(150,146,b"32",192)]),
+   (Mode::Time,C::TimeReview,[(150,230,b"4294967295",192),(150,202,b"49710",192),(150,118,b"15",192)]),
+  ]{
+   m.converter=desktop_converter::Converter::seeded(u32::MAX);m.converter.apply(C::Mode(mode));m.converter.apply(review);
+   let before=m.converter;
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (x,off,label,span) in fields.into_iter().chain([(42,94,b"VALUE TOO LARGE".as_slice(),300)]){
+     for y in height-off..height-off+21{
+      let mut actual=vec![0;usize::from(width)];m.render_row(y,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      let mut expected=vec![0;usize::from(width)];dock_quick::fitted_label(&mut SceneRow{y:y as i32,pixels:&mut expected},x as i32,(height-off)as i32,span as i32,label,true,ink);
+      assert!(actual[x..x+span].iter().zip(&expected[x..x+span]).all(|(&a,&b)|(a==ink)==(b==ink)),"{width} {label:?} row {y}");
+     }
+    }
+   }
+   click(&mut m,100,height-45);assert_eq!(m.converter,before);assert!(m.settings==Some(SettingsPage::Converter));
+   click(&mut m,310,height-45);assert_eq!(m.converter.mode(),mode);assert_eq!(m.launcher_focus,Some(desktop_converter::REVIEW_ENTRY));
+  }
+  m.converter=desktop_converter::Converter::seeded(42);m.converter.apply(C::RadixReview);
+  click(&mut m,100,height-45);assert!(m.settings==Some(SettingsPage::Calculator));assert_eq!(m.frame.windows,windows);
+ }
+}
+#[cfg(not(feature="slint-about"))]
+#[test]
 fn tools_menu_and_descriptions_fit_both_sizes_contrast_and_large_labels(){
  for (width,height) in [(640u16,480u16),(1280,800)]{
   let mut wire=manager().wire();
@@ -1515,6 +1584,128 @@ fn dock_status_and_recent_pin_destinations_share_real_modal_state_and_recovery()
    hit(&mut m,dock_quick::pin_cell(panel,4,false));assert_eq!(m.dock_pins.values,initial);
    m.control(b"Ka").unwrap();
   }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn favorite_order_moves_one_slot_without_opening_route_and_undoes_exact_order(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  for query in [b"help".as_slice(),b"resolution",b"live map"]{
+   app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,query);
+   click(&mut m,285,height-57);click(&mut m,100,height-208);
+   click(&mut m,270,height-273);m.control(b"Ka").unwrap();
+  }
+  let before=m.favorite_commands;let recent=m.recent_commands;let geometry=m.frame.windows;
+  app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,b"help");
+  let query=m.command_palette().unwrap().page_status();
+  click(&mut m,190,height-80);click(&mut m,270,height-273);click(&mut m,100,height-177);
+  assert_eq!(m.command_preview().unwrap().target,CommandTarget::Display);
+  click(&mut m,100,height-56);assert!(m.favorite_order());
+  assert_eq!(m.favorite_position(),Some(1));assert_eq!(m.favorite_commands,before);
+  let [a,b]=(width-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+  for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+   m.access=access;
+   for dy in 0..14{
+    let y=height-225+dy;let mut actual=vec![0;width as usize];
+    m.render_row(y,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+    let mut glyph=vec![0;width as usize];let mut reference=SceneRow{y:y as i32,pixels:&mut glyph};
+    reference.text(42,i32::from(height)-225,b"POSITION",ink);
+    reference.text(150,i32::from(height)-225,b"2/3",ink);
+    assert!(actual[42..342].iter().zip(glyph[42..342].iter()).all(|(&a,&b)|(a==ink)==(b==ink)));
+   }
+  }
+  m.access=0;click(&mut m,270,height-105);
+  let mut moved=before;moved.swap(1,2);assert_eq!(m.favorite_commands,moved);
+  assert_eq!(m.favorite_undo,Some(before));assert_eq!(m.favorite_position(),Some(2));
+  click(&mut m,270,height-105);assert_eq!(m.favorite_commands,moved);assert_eq!(m.favorite_undo,Some(before));
+  // Return to the same command, then the existing list and one-shot Undo.
+  click(&mut m,100,height-73);assert!(!m.favorite_order());assert_eq!(m.command_preview().unwrap().target,CommandTarget::Display);
+  assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::FavoriteOrder));
+  click(&mut m,100,height-80);assert!(m.favorite_open());
+  click(&mut m,270,height-56);assert_eq!(m.favorite_commands,before);assert!(m.favorite_undo.is_none());
+  assert_eq!(m.recent_commands,recent);assert_eq!(m.frame.windows,geometry);assert_eq!(m.front(),1);
+  assert_eq!(m.command_palette().unwrap().page_status(),query);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn favorite_order_local_undo_previews_rank_without_consuming_membership_recovery(){
+ let mut m=manager();let h=600;
+ for query in [b"help".as_slice(),b"resolution",b"live map"]{
+  app_search(&mut m);click(&mut m,260,h-240);type_bytes(&mut m,query);
+  click(&mut m,285,h-57);click(&mut m,100,h-208);
+  click(&mut m,270,h-273);m.control(b"Ka").unwrap();
+ }
+ let before=m.favorite_commands;let membership_undo=m.favorite_undo;let recent=m.recent_commands;
+ app_search(&mut m);click(&mut m,260,h-240);type_bytes(&mut m,b"help");
+ click(&mut m,190,h-80);click(&mut m,270,h-273);click(&mut m,100,h-177);
+ click(&mut m,100,h-56);assert!(m.favorite_order());assert!(m.favorite_order_undo().is_none());
+ click(&mut m,270,h-73);assert_eq!(m.favorite_undo,membership_undo);assert_eq!(m.favorite_commands,before);
+ click(&mut m,270,h-105);let moved=m.favorite_commands;
+ assert_eq!(m.favorite_position(),Some(2));assert_eq!(m.favorite_order_undo(),Some(before));
+ for _ in 0..4 {
+  if m.launcher_focus.is_some_and(|i|matches!(m.launcher_choices()[i].1,LauncherAction::FavoriteOrderUndo)){break;}
+  m.control(b"K\t").unwrap();
+ }
+ assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::FavoriteOrderUndo));
+ assert_eq!(m.favorite_commands,moved);assert_eq!(m.favorite_undo,Some(before));
+ m.control(&[b'M',24,3,100,0,0]).unwrap(); // x792, park away from glyphs
+ for dy in 0..14{
+  let y=h-225+dy;let mut rgb=vec![0;800];m.render_row(y,&mut rgb,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+  let mut expect=vec![0;800];SceneRow{y:y as i32,pixels:&mut expect}.text(42,i32::from(h)-225,b"UNDO TO 2/3",0x263550);
+  assert!(rgb[42..342].iter().zip(expect[42..342].iter()).all(|(&a,&b)|(a==0x263550)==(b==0x263550)));
+ }
+ m.control(b"K\n").unwrap();assert_eq!(m.favorite_commands,before);assert!(m.favorite_undo.is_none());
+ assert_eq!(m.favorite_position(),Some(1));assert_eq!(m.recent_commands,recent);assert!(m.favorite_order());
+ click(&mut m,270,h-73);assert_eq!(m.favorite_commands,before);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn favorite_order_enlarged_content_and_relocated_pointer_targets_fit_both_sizes(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  for query in [b"help".as_slice(),b"resolution",b"live map"]{
+   app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,query);
+   click(&mut m,285,height-57);click(&mut m,100,height-208);
+   click(&mut m,270,height-273);m.control(b"Ka").unwrap();
+  }
+  let before=m.favorite_commands;
+  app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,b"help");
+  click(&mut m,190,height-80);click(&mut m,270,height-273);click(&mut m,100,height-177);
+  click(&mut m,100,height-56);assert!(m.favorite_order());
+  for code in [desktop_accessibility_extra::LARGE_LABELS,desktop_accessibility_extra::OUTLINE_FOCUS,desktop_accessibility_extra::COOL_ACCENT]{
+   m.access_tools.apply(code,&mut m.launcher_focus);
+  }
+  let [a,b]=(width-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+  for (access,ink) in [(0,0x263550),(HIGH_CONTRAST|STRONG_FOCUS,0xffffff)]{
+   m.access=access;
+   let labels=[(249,before[1].unwrap().label),(225,b"POSITION 2/3".as_slice()),(202,b"ABOVE"),(179,before[0].unwrap().label),(156,b"BELOW"),(133,before[2].unwrap().label)];
+   for (offset,label) in labels{
+    let scale=if label.len()*18<=306{3}else{2};let pitch=scale*6;
+    for dy in 0..21{
+     let mut pixels=vec![0;usize::from(width)];
+     m.render_row(height-offset+dy,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     for dx in 0..306{
+      let(cell,bit)=(dx/pitch,dx%pitch);
+      let on=cell<label.len()&&bit<scale*5&&font::glyph(label[cell])[usize::from(dy)/3]&(1<<(4-bit/scale))!=0;
+      assert_eq!(pixels[42+dx]==ink,on,"{width} {access} {offset} {dy} {dx}");
+     }
+    }
+   }
+  }
+  click(&mut m,270,height-85); // only enlarged row contains this lower-body point
+  assert_eq!(m.favorite_position(),Some(2));
+  click(&mut m,100,height-57);
+  assert!(!m.favorite_order());assert_eq!(m.command_preview().unwrap(),before[1].unwrap());
+  assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::FavoriteOrder));
  }
 }
 

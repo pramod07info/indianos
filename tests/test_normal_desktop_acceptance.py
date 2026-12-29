@@ -65,6 +65,47 @@ def literal_pixel_expectation_errors(source):
             yield f"{prefix}: translated field outside framebuffer"
 
 
+class NotesHelpPhysicalInput(unittest.TestCase):
+    def test_direct_topics_use_fixed_physical_digits_and_fresh_ack(self):
+        session = Mock()
+        session.output = bytearray((harness.ACK + "\n").encode())
+        initial = len(session.output)
+        def send(command):
+            session.output.extend((harness.ACK + "\n").encode())
+        def until(marker, deadline, since=0):
+            self.assertIn(marker.encode(), session.output[since:])
+        session.hmp.side_effect = send
+        session.until.side_effect = until
+        shot = Mock(side_effect=lambda label: label)
+        with patch.object(harness, "verify_text_pixels") as verify:
+            harness.exercise_notes_help_topics(session, shot)
+        self.assertEqual([a.args[0] for a in session.hmp.call_args_list],
+                         [f"sendkey {digit} 80" for digit in "23456"])
+        self.assertEqual([a.kwargs["since"] for a in session.until.call_args_list],
+                         [initial * i for i in range(1, 6)])
+        self.assertEqual([a.args[0] for a in shot.call_args_list],
+                         [f"help-topic-{digit}" for digit in "23456"])
+        self.assertEqual(verify.call_count, 15)
+        for digit, call in zip("23456", verify.call_args_list[::3]):
+            self.assertEqual(call.args[2], f"NOTES HELP {digit} OF 6")
+        session.serial.assert_not_called()
+
+    def test_missing_or_escaped_ack_stops_before_pixel_checks(self):
+        for response in (b"", (harness.ACK + "\n" + harness.SHUTDOWN + "\n").encode()):
+            session = Mock()
+            session.output = bytearray((harness.ACK + "\n").encode())
+            session.hmp.side_effect = lambda _: session.output.extend(response)
+            def until(marker, deadline, since=0):
+                if marker.encode() not in session.output[since:]:
+                    raise AssertionError("fresh response missing")
+            session.until.side_effect = until
+            shot = Mock()
+            with self.assertRaises(AssertionError):
+                harness.exercise_notes_help_topics(session, shot)
+            self.assertEqual(session.hmp.call_count, 1)
+            shot.assert_not_called()
+
+
 class FittedUtilityLabelPixels(unittest.TestCase):
     def test_complete_condensed_label_rejects_missing_final_glyph(self):
         for width,height in ((640,480),(1280,800)):
@@ -1557,7 +1598,17 @@ class NormalDesktopControls(unittest.TestCase):
             # Repeat Equal adds 13 exact label, value, operand and status checks.
             # Forward SI adds 23 checks through exact conversion, overview and restore.
             # The memory subtraction label uses all 12 glyphs and condensed spacing.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 322)
+            # Direct octal entry adds seven checks, including inert invalid digits.
+            # Reverse duration composition adds four assertions, including Cancel's unchanged seconds.
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 381)
+            self.assertIn(("converter-transfer-status","VALUE TOO LARGE",(0,0),{}),new_checks)
+            self.assertIn(("converter-transfer-status","TRANSFER READY",(0,0),{}),new_checks)
+            self.assertIn(("calculator-status","CONVERSION LOADED",(0,0),{}),new_checks)
+            self.assertIn(("converter-compose-total","4815",(0,0),{}),new_checks)
+            self.assertIn(("converter-output","1H 20M 15S",(0,0),{}),new_checks)
+            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-input" and check[1]=="377"],["377"]*3)
+            self.assertIn(("converter-output","2047",(0,0),{}),new_checks)
+            self.assertIn(("converter-input-name","OCT INPUT",(0,0),{}),new_checks)
             self.assertEqual([check[1] for check in new_checks if check[0] == "calculator-first-label"], ["REPEAT","REPEAT","FIRST"])
             self.assertIn(("calculator-status","REPEAT RESULT",(0,0),{}),new_checks)
             self.assertIn(("calculator-memory-sub-label", "SUB FROM MEM", (0, 0), {}), new_checks)
@@ -1569,6 +1620,8 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-signed"], ["-2147483647"] * 2)
             self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-ones"], ["2"] * 2)
             self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-zeros"], ["30"] * 2)
+            self.assertEqual([check[1] for check in new_checks if check[0] == "converter-radix-value-2"], ["377","377","37777777777"])
+
             self.assertIn(("converter-binary-hi", "1000000000000000", (0, 0), {}), new_checks)
             self.assertEqual([check[1] for check in new_checks if check[0] == "capacity-all-label-0"], ["KB"] * 3)
             self.assertIn(("capacity-all-title", "SI UNITS", (0, 0), {}), new_checks)
