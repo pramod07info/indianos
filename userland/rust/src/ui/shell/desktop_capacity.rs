@@ -10,7 +10,7 @@ impl Unit{
  const fn label(self)->&'static [u8]{match self{Self::Kib=>b"KIB",Self::Mib=>b"MIB",Self::Gib=>b"GIB",Self::Tib=>b"TIB"}}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Key{Digit(u8),Unit(Unit),Delete,Clear,Swap,Overview,BackOverview,UseBytes,ToggleDecimal,Family}
+pub(super) enum Key{Digit(u8),Unit(Unit),Delete,Clear,Swap,Overview,BackOverview,UseBytes,ToggleDecimal,Family,CalculatorReview,CalculatorCancel,CalculatorLoad}
 impl Key{
  pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
   b'0'..=b'9'=>Self::Digit(byte-b'0'),8|127=>Self::Delete,b'x'=>Self::Clear,b's'=>Self::Swap,
@@ -20,13 +20,25 @@ impl Key{
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) struct Capacity{value:u64,entered:bool,invalid:bool,unit:Unit,reverse:bool,
- other:(u64,bool,bool,Unit),overview:bool,decimal_overview:bool,reverse_decimal:bool,forward_decimal:bool}
+ other:(u64,bool,bool,Unit),overview:bool,calculator_review:bool,decimal_overview:bool,reverse_decimal:bool,forward_decimal:bool}
 impl Capacity{
- pub(super) const fn new()->Self{Self{value:0,entered:false,invalid:false,unit:Unit::Gib,reverse:false,other:(0,false,false,Unit::Gib),overview:false,decimal_overview:false,reverse_decimal:false,forward_decimal:false}}
+ pub(super) const fn new()->Self{Self{value:0,entered:false,invalid:false,unit:Unit::Gib,reverse:false,other:(0,false,false,Unit::Gib),overview:false,calculator_review:false,decimal_overview:false,reverse_decimal:false,forward_decimal:false}}
  pub(super) fn seeded(value:u64)->Self{Self{value,entered:true,..Self::new()}}
  pub(super) fn unit(self)->Unit{self.unit}
  pub(super) fn overview(self)->bool{self.overview}
+ pub(super) fn transfer_value(self)->Option<u64>{
+  if !self.calculator_review||!self.entered||self.other.1||self.other.2{return None;}
+  self.exact_bytes().filter(|&bytes|bytes<=i32::MAX as u64)
+ }
+ fn transfer_status(self,calculator_available:bool)->&'static [u8]{
+  if !self.entered{b"ENTER VALUE FIRST"}
+  else if self.exact_bytes().is_none_or(|bytes|bytes>i32::MAX as u64){b"VALUE TOO LARGE"}
+  else if self.other.1||self.other.2{b"OTHER REGISTER BUSY"}
+  else if !calculator_available{b"CALCULATOR BUSY"}
+  else{b"TRANSFER READY"}
+ }
  pub(super) fn choices(self)->&'static [LauncherChoice]{
+  if self.calculator_review{return &CALCULATOR_CHOICES;}
   if !self.overview{return if self.reverse{if self.reverse_decimal{&REVERSE_SI}else{&REVERSE_IEC}}else if self.forward_decimal{&FORWARD_SI}else{&FORWARD_IEC};}
   if !self.reverse{return if self.decimal_overview{&OVERVIEW_DECIMAL}else{&OVERVIEW_CHOICES};}
   if self.other.1||self.other.2{return &OVERVIEW_BUSY;}
@@ -36,11 +48,13 @@ impl Capacity{
  fn can_use_bytes(self)->bool{
   self.overview&&self.reverse&&self.entered&&!self.other.1&&!self.other.2&&self.total().is_some()
  }
- pub(super) fn enabled(self,key:Key)->bool{if self.overview{return key==Key::BackOverview||key==Key::UseBytes&&self.can_use_bytes()||key==Key::ToggleDecimal&&!self.reverse;}match key{
+ pub(super) fn enabled(self,key:Key)->bool{
+  if self.calculator_review{return key==Key::CalculatorCancel||key==Key::CalculatorLoad&&self.transfer_value().is_some();}
+  if self.overview{return key==Key::BackOverview||key==Key::CalculatorReview||key==Key::UseBytes&&self.can_use_bytes()||key==Key::ToggleDecimal&&!self.reverse;}match key{
   Key::Digit(d)=>!self.invalid&&d<=9,Key::Unit(_)=>!self.invalid,
   Key::Delete|Key::Clear=>self.entered||self.invalid,Key::Swap=>true,
   Key::Family=>!self.invalid,
-  Key::Overview=>self.exact_bytes().is_some(),Key::BackOverview|Key::UseBytes|Key::ToggleDecimal=>false,
+  Key::Overview=>self.exact_bytes().is_some(),Key::BackOverview|Key::UseBytes|Key::ToggleDecimal|Key::CalculatorReview|Key::CalculatorCancel|Key::CalculatorLoad=>false,
  }}
  pub(super) fn apply(&mut self,key:Key){
   if !self.enabled(key){return;}
@@ -55,6 +69,9 @@ impl Capacity{
    // in one direction never poisons the other.
    Key::Overview=>{self.overview=true;self.decimal_overview=self.family_decimal();},
    Key::BackOverview=>{self.overview=false;self.decimal_overview=false;},
+   Key::CalculatorReview=>self.calculator_review=true,
+   Key::CalculatorCancel=>self.calculator_review=false,
+   Key::CalculatorLoad=>{}, // Explicit checked handoff is owned by Manager.
    Key::ToggleDecimal=>self.decimal_overview=!self.decimal_overview,
    Key::Family=>if self.reverse{self.reverse_decimal=!self.reverse_decimal}else{self.forward_decimal=!self.forward_decimal},
    Key::UseBytes=>{
@@ -92,7 +109,15 @@ impl Capacity{
  }
 
  fn total(self)->Option<u64>{if self.reverse&&!self.invalid{self.value.checked_mul(self.scale())}else{None}}
- pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool){
+ pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool,calculator_available:bool){
+  if self.calculator_review{
+   row.text(42,h-254,b"CALCULATOR HANDOFF",ink);
+   if let Some(bytes)=self.exact_bytes(){let (value,n)=decimal(bytes);row.text(42,h-226,&value[..n],ink);}
+   row.text(42,h-198,b"EXACT BYTE COUNT",ink);
+   row.text(42,h-170,self.transfer_status(calculator_available),ink);
+   row.text(42,h-142,b"NO STORAGE ACCESS",ink);
+   return;
+  }
   if self.overview{
    if history_copy{row.text(162,h-281,b"COPY",ink);}
    row.text(222,h-281,if self.decimal_overview{b"SI UNITS".as_slice()}else{b"ALL UNITS"},ink);
@@ -163,20 +188,69 @@ const OVERVIEW_BACK:LauncherChoice=((272,76,76,28),LauncherAction::Capacity(Key:
 const fn decimal_toggle(label:&'static [u8])->LauncherChoice{
  ((32,76,232,28),LauncherAction::Capacity(Key::ToggleDecimal),label,b"")
 }
-const OVERVIEW_CHOICES:[LauncherChoice;2]=[OVERVIEW_BACK,decimal_toggle(b"DECIMAL KB TO TB")];
-const OVERVIEW_DECIMAL:[LauncherChoice;2]=[OVERVIEW_BACK,decimal_toggle(b"BINARY KIB TO TIB")];
-const fn transfer(label:&'static [u8])->[LauncherChoice;2]{
- [OVERVIEW_BACK,((32,76,232,28),LauncherAction::Capacity(Key::UseBytes),label,b"")]
+const CALCULATOR_REVIEW:LauncherChoice=((250,240,98,22),LauncherAction::Capacity(Key::CalculatorReview),b"CALC",b"");
+const OVERVIEW_CHOICES:[LauncherChoice;3]=[OVERVIEW_BACK,decimal_toggle(b"DECIMAL KB TO TB"),CALCULATOR_REVIEW];
+const OVERVIEW_DECIMAL:[LauncherChoice;3]=[OVERVIEW_BACK,decimal_toggle(b"BINARY KIB TO TIB"),CALCULATOR_REVIEW];
+const CALCULATOR_CHOICES:[LauncherChoice;2]=[
+ ((32,76,153,28),LauncherAction::Capacity(Key::CalculatorCancel),b"CANCEL",b""),
+ ((195,76,153,28),LauncherAction::Capacity(Key::CalculatorLoad),b"LOAD BYTES",b""),
+];
+const fn transfer(label:&'static [u8])->[LauncherChoice;3]{
+ [OVERVIEW_BACK,((32,76,232,28),LauncherAction::Capacity(Key::UseBytes),label,b""),CALCULATOR_REVIEW]
 }
-const OVERVIEW_USE:[LauncherChoice;2]=transfer(b"USE BYTES");
-const OVERVIEW_BUSY:[LauncherChoice;2]=transfer(b"BYTE INPUT BUSY");
-const OVERVIEW_EMPTY:[LauncherChoice;2]=transfer(b"ENTER COUNT FIRST");
+const OVERVIEW_USE:[LauncherChoice;3]=transfer(b"USE BYTES");
+const OVERVIEW_BUSY:[LauncherChoice;3]=transfer(b"BYTE INPUT BUSY");
+const OVERVIEW_EMPTY:[LauncherChoice;3]=transfer(b"ENTER COUNT FIRST");
 
 
 #[cfg(test)]
 mod tests{
  use super::*;
  fn digits(c:&mut Capacity,s:&[u8]){for &b in s{c.apply(Key::Digit(b-b'0'));}}
+ #[test]fn exact_calculator_handoff_preserves_both_registers_and_pending_calculation(){
+  use super::super::{Manager,HIGH_CONTRAST,desktop_calculator};
+  for (width,height) in [(640u16,480u16),(1280,800)]{
+   let mut wire=[0u8;64];wire[..4].copy_from_slice(b"IWM1");wire[4..8].copy_from_slice(&1u32.to_le_bytes());
+   wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());wire[12]=1;
+   for (at,x,y) in [(16,45u16,75u16),(32,290,170)]{
+    for (off,v) in [(0,x),(2,y),(4,320),(6,240)]{wire[at+off..at+off+2].copy_from_slice(&v.to_le_bytes());}wire[at+8]=1;
+   }
+   wire[48..50].copy_from_slice(&(width-8).to_le_bytes());wire[50..52].copy_from_slice(&(height/2).to_le_bytes());
+   let mut m=Manager::new(&wire).unwrap();let windows=m.frame.windows;m.control(b"Ka").unwrap();m.settings=Some(SettingsPage::Capacity);
+   let click=|m:&mut Manager,x:u16,y:u16|{
+    let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();
+    for buttons in [1,0]{m.control(&[b'M',a,b,c,d,buttons]).unwrap();}
+   };
+   let verify=|m:&mut Manager,label:&[u8]|{
+    let [a,b]=(width-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+     m.access=access;
+     for y in height-170..height-156{
+      let mut actual=vec![0;usize::from(width)];m.render_row(y,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      let mut expected=vec![0;usize::from(width)];SceneRow{y:y as i32,pixels:&mut expected}.text(42,(height-170)as i32,label,ink);
+      assert!(actual[42..342].iter().zip(&expected[42..342]).all(|(&a,&b)|(a==ink)==(b==ink)),"{width} {label:?} {y}");
+     }
+    }
+    m.access=0;
+   };
+   m.capacity=Capacity::seeded(u64::MAX);m.capacity.apply(Key::Overview);
+   let before=m.capacity;click(&mut m,299,height-229);verify(&mut m,b"VALUE TOO LARGE");
+   click(&mut m,245,height-62);assert!(m.settings==Some(SettingsPage::Capacity));
+   click(&mut m,100,height-62);assert_eq!(m.capacity,before);assert_eq!(m.launcher_focus,Some(2));
+   m.capacity=Capacity::seeded(42);m.capacity.apply(Key::Swap);m.capacity.apply(Key::Digit(1));m.capacity.apply(Key::Swap);
+   m.capacity.apply(Key::Overview);let before=m.capacity;click(&mut m,299,height-229);verify(&mut m,b"OTHER REGISTER BUSY");
+   click(&mut m,245,height-62);click(&mut m,100,height-62);assert_eq!(m.capacity,before);
+   m.capacity=Capacity::new();m.capacity.apply(Key::Swap);m.capacity.apply(Key::Family);m.capacity.apply(Key::Digit(2));m.capacity.apply(Key::Overview);
+   m.calculator.apply(desktop_calculator::Key::Digit(7));let busy=m.calculator;
+   let before=m.capacity;click(&mut m,299,height-229);verify(&mut m,b"CALCULATOR BUSY");
+   click(&mut m,245,height-62);assert_eq!(m.calculator,busy);click(&mut m,100,height-62);assert_eq!(m.capacity,before);
+   m.calculator.apply(desktop_calculator::Key::Clear);click(&mut m,299,height-229);verify(&mut m,b"TRANSFER READY");
+   assert_eq!(m.capacity.transfer_value(),Some(2_000_000_000));
+   m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(1));m.control(b"K\n").unwrap();
+   assert!(m.settings==Some(SettingsPage::Calculator));let mut expected=desktop_calculator::Calculator::new();assert!(expected.import_unsigned(2_000_000_000));
+   assert_eq!(m.calculator,expected);assert_eq!(m.frame.windows,windows);
+  }
+ }
  #[test]fn native_capacity_route_and_pixel_oracles_preserve_both_apps(){
   use super::super::{Manager,HIGH_CONTRAST};
   for (width,height) in [(640u16,480u16),(1280,800)]{

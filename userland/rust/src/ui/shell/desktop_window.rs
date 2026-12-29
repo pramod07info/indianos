@@ -1560,6 +1560,9 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    LauncherAction::Converter(key)=>self.converter.enabled(key),
    #[cfg(not(feature="slint-about"))]
+   LauncherAction::Capacity(desktop_capacity::Key::CalculatorLoad)=>
+    self.capacity.transfer_value().is_some_and(|v|self.calculator.can_import_unsigned(v)),
+   #[cfg(not(feature="slint-about"))]
    LauncherAction::Capacity(key)=>self.capacity.enabled(key),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::CalculatorHistory(a)=>match self.settings{
@@ -1968,10 +1971,20 @@ impl Manager{
     });
    },
    #[cfg(not(feature="slint-about"))]
+   LauncherAction::Capacity(desktop_capacity::Key::CalculatorLoad)=>{
+    if let Some(value)=self.capacity.transfer_value(){
+     if self.calculator.import_unsigned(value){
+      self.capacity=desktop_capacity::Capacity::new();self.utility_from_history=None;
+      self.settings=Some(SettingsPage::Calculator);self.launcher_focus=None;
+     }
+    }
+   },
+   #[cfg(not(feature="slint-about"))]
    LauncherAction::Capacity(key)=>{
     self.capacity.apply(key);
     self.launcher_focus=Some(match key{
-     desktop_capacity::Key::Overview=>0,
+     desktop_capacity::Key::Overview|desktop_capacity::Key::CalculatorReview=>0,
+     desktop_capacity::Key::CalculatorCancel=>2,
      desktop_capacity::Key::BackOverview|desktop_capacity::Key::UseBytes=>desktop_capacity::OVERVIEW_ENTRY,
      _=>choice,
     });
@@ -3333,7 +3346,7 @@ impl Manager{
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::Converter)=>self.converter.draw(&mut r,h,ink,self.utility_from_history.is_some(),self.access_tools.large_labels(),self.calculator.import_available()),
      #[cfg(not(feature="slint-about"))]
-     Some(SettingsPage::Capacity)=>self.capacity.draw(&mut r,h,ink,self.utility_from_history.is_some()),
+     Some(SettingsPage::Capacity)=>self.capacity.draw(&mut r,h,ink,self.utility_from_history.is_some(),self.calculator.import_available()),
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::Utilities)=>{
       r.text(42,h-251,b"LOCAL SESSION UTILITIES",ink);
@@ -3445,7 +3458,7 @@ impl Manager{
     let foreground_button=active||matches!(action,Setting(ACCESS_TOOLS));
     r.fill(left,h-bottom,width,rows,if foreground_button{button}else if !enabled{shell}else if aid(aids::SEPARATE_ROWS)&&slot%2==1{unfocused}else{title});
     #[cfg(not(feature="slint-about"))]
-    if matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::AppliedHistory)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap))|LauncherAction::UtilityHub|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open|desktop_calculator::HistoryAction::MemoryUndo)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear)){
+    if matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::AppliedHistory)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap))|LauncherAction::UtilityHub|LauncherAction::Capacity(desktop_capacity::Key::CalculatorReview)|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open|desktop_calculator::HistoryAction::MemoryUndo)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear)){
      // The compact title-band history action is a visible button, not a label.
      r.fill(left,h-bottom,width,1,line);
      r.fill(left,h-bottom+rows-1,width,1,line);

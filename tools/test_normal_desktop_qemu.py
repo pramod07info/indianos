@@ -384,7 +384,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
             x, offset, count = (42 if category == "label" else 102), 214 - 35 * row - (15 if category == "rem" else 0), (60 if category == "label" else 240)
         else:
             x, offset, count = {"title": (36, 281, 120), "bytes": (42, 254, 300),
-                                "unit": (42, 236, 60), "whole": (102, 236, 240),
+                                "calculator-value": (42, 226, 300), "calculator-status": (42, 170, 300), "unit": (42, 236, 60), "whole": (102, 236, 240),
                                 "remainder": (102, 218, 144), "mode": (162, 281, 108),
                                 "status": (42, 218, 180), "family": (240, 218, 96), "forward-family": (260, 218, 84), "copy": (282, 281, 48),
                                 "shortcuts": (36, 62, 84), "all-title": (222, 281, 108), "transfer": (42, 71, 204)}[suffix]
@@ -4955,7 +4955,13 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
         verify_text_pixels(all_units, f"capacity-all-whole-{index}", str(n))
         verify_text_pixels(all_units, f"capacity-all-rem-{index}", "123")
     verify_text_pixels(all_units, "capacity-transfer", "DECIMAL KB TO TB")
-    # Back is initially focused; Tab then Enter selects the decimal overview.
+    click(utility_park,(299,height-229))
+    oversized=shot("capacity-calculator-oversized")
+    verify_text_pixels(oversized,"capacity-calculator-value","1099511627899")
+    verify_text_pixels(oversized,"capacity-calculator-status","VALUE TOO LARGE")
+    click(utility_park,(100,height-62))
+    # Cancel restored the CALC review focus; two tabs select the existing decimal overview.
+    press("tab", "desktop Apps keyboard focus advanced")
     press("tab", "desktop Apps keyboard focus advanced")
     press("ret", selected)
     verify_capacity_decimal(shot("capacity-si-units"), 1099511627899)
@@ -5055,6 +5061,17 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     click(utility_park, (310, height - 62))
     press("ret", selected)
     verify_text_pixels(shot("utility-data-size-reset"), "capacity-bytes", "0")
+    enter_utility("4","2")
+    click(utility_park,(155,height-62))
+    click(utility_park,(299,height-229))
+    ready=shot("capacity-calculator-ready")
+    verify_text_pixels(ready,"capacity-calculator-value","42")
+    verify_text_pixels(ready,"capacity-calculator-status","TRANSFER READY")
+    press("tab","desktop Apps keyboard focus advanced")
+    press("ret",selected)
+    loaded=shot("capacity-calculator-loaded")
+    verify_text_pixels(loaded,"calculator-value","42")
+    verify_text_pixels(loaded,"calculator-status","CONVERSION LOADED")
     click(utility_park, (310, height - 62))
     click(utility_park, (90, height - 57))
     verify_text_pixels(shot("utility-apps-return"), "launcher-title", "APPLICATIONS")
