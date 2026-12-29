@@ -62,9 +62,28 @@ acceptance. A 21 px font can require a taller lane than the current
 host distribution; no font, new dependency or generated raster is
 shipped here, and the production licensing/integration decision stays open.
 
-The next implementation should reuse PID4 and its existing bounded
-software row renderer, first with one explicitly selected shaped label
-at 640×480 and 1280×800. Measure actual font/cache/heap overhead and
+The bounded native label pilot is explicitly selected from Settings →
+Shortcuts → Getting Started → Hindi Label Pilot. The genuine Files action
+renders the pre-shaped word फ़ाइलें beside the existing English label,
+with the existing keyboard/pointer focus and app launch boundary. This
+is a one-label proof, not a Hindi locale, new font engine, or Unicode
+search/input implementation. The native compositor uses 31×15 and
+47×22 one-bit rows (threshold alpha >=96), 37 total u64 rows (296 bytes),
+generated with Pillow's RAQM full-word layout at 14 and 21 pixels:
+```python
+m = ImageFont.truetype(font_path, size, layout_engine=ImageFont.Layout.RAQM) \
+    .getmask("फ़ाइलें", mode="L", direction="ltr", language="hi")
+w, h = m.size
+rows = [sum((m[y*w+x] >= 96) << x for x in range(w)) for y in range(h)]
+```
+The source font SHA is recorded above. Unthresholded alpha masks have
+SHA-256 `875e53613db55f425a5f7da9607a3cef7bd9bd31bbf47abb18b76133fa49b5c0`
+and `085161abeba9bf5166a84deb5c3573c78a869d3fd4ff82ae98a12e60e0cd3918`.
+See [asset attribution and OFL](../desktop/HINDI_LABEL_LICENSE.txt).
+The font file and shaping libraries are not embedded. The pilot must
+pass both actual QEMU viewport sizes independently before target qualification.
+The next implementation should extend this same bounded renderer without
+introducing a second compositor. Measure actual font/cache/heap overhead and
 verify the default English pixels remain unchanged. Then qualify distinct
 input/search, UTF-8 and grapheme-cluster editing, and exact saved-text
 readback after a cold reboot. The owner-bound R076 Unicode editor in

@@ -2110,6 +2110,12 @@ impl Manager{
      self.launcher_focus=Some(help::INDEX_OPEN_SLOT);
     },
     #[cfg(not(feature="slint-about"))]
+    help::Action::HindiPilotBack=>{
+     if self.settings==Some(SettingsPage::Guide(help::Page::HindiPilot)){
+      self.settings=Some(SettingsPage::Guide(help::Page::Start));self.launcher_focus=Some(help::HINDI_PILOT_SLOT);
+     }
+    },
+    #[cfg(not(feature="slint-about"))]
     help::Action::KeyGuideBack=>{
      self.settings=Some(SettingsPage::Guide(help::Page::Start));
      self.launcher_focus=Some(help::KEY_GUIDE_SLOT);
@@ -3508,6 +3514,11 @@ impl Manager{
           icons::choice(action,indexed.map(|command|command.target))){
       icons::draw(&mut r,ix,h-bottom+(rows-12)/2,icon,label_ink);
      }
+    }
+    #[cfg(not(feature="slint-about"))]
+    if self.settings==Some(SettingsPage::Guide(help::Page::HindiPilot))&&matches!(action,Focus(1)){
+     let large=self.access_tools.large_labels();
+     help::draw_hindi_files(&mut r,160,h-bottom+(rows-if large{22}else{15})/2,large,label_ink);
     }
     if let Some(command)=indexed{
      r.text(left+width-62,h-bottom+5,command.category,ink);

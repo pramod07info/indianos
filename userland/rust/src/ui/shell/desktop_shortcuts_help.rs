@@ -15,6 +15,7 @@ pub(super) enum Page{Start,Practice(u8),Status,Access,Course,
  #[cfg(not(feature="slint-about"))] CourseReset,
  #[cfg(not(feature="slint-about"))] KeyGuide(bool),
  #[cfg(not(feature="slint-about"))] AccessDetail,
+ #[cfg(not(feature="slint-about"))] HindiPilot,
 }
 
 #[derive(Clone,Copy)]
@@ -29,6 +30,7 @@ pub(super) enum Action{Open(Page),Home,Apps,Search,Target,Restart,Course,CourseB
  #[cfg(not(feature="slint-about"))] KeyGuideBack,
  #[cfg(not(feature="slint-about"))] InspectStatus,
  #[cfg(not(feature="slint-about"))] AccessDetailBack,
+ #[cfg(not(feature="slint-about"))] HindiPilotBack,
 }
 
 use self::Action::{Open,Home,Apps,Search,Target,Restart};
@@ -55,13 +57,44 @@ const START:[LauncherChoice;6]=[
 // Extend Getting Started without changing existing action indexes or the
 // original left-hand Open Apps hit target. Reference pages are informational.
 #[cfg(not(feature="slint-about"))]
-const START_NATIVE:[LauncherChoice;7]=[
+const START_NATIVE:[LauncherChoice;8]=[
  ((32,230,154,28),Help(Apps),b"OPEN APPS",b""),
  START[1],START[2],START[3],START[4],START[5],
  ((194,230,154,28),Help(Open(Page::KeyGuide(false))),b"KEY GUIDE",b""),
+ ((32,64,316,24),Help(Open(Page::HindiPilot)),b"HINDI LABEL PILOT",b""),
 ];
 #[cfg(not(feature="slint-about"))]
 pub(super) const KEY_GUIDE_SLOT:usize=6;
+#[cfg(not(feature="slint-about"))]
+pub(super) const HINDI_PILOT_SLOT:usize=7;
+#[cfg(not(feature="slint-about"))]
+const HINDI_PILOT:[LauncherChoice;2]=[
+ ((32,164,316,36),Focus(1),b"FILES",b""),
+ ((32,87,316,28),Help(Action::HindiPilotBack),b"BACK TO START",b""),
+];
+// फ़ाइलें: bounded, pre-shaped 1-bit rows derived from Noto Sans
+// Devanagari Regular (SIL OFL 1.1). These are not reusable font
+// metrics or a general Hindi input/shaping implementation.
+// Reproduction and attribution: docs/DESKTOP.md.
+#[cfg(not(feature="slint-about"))]
+const HINDI_FILES_14:[u64;15]=[
+ 0x6e000000,0x58000000,0x10000000,0x30000000,0x7fffffff,0x100c3062,0x100fb062,0x1fc0b1e2,
+ 0x1640b262,0x124fb266,0x1048327c,0x10883360,0x1107b066,0xe0000,0,
+];
+#[cfg(not(feature="slint-about"))]
+const HINDI_FILES_21:[u64;22]=[
+ 0x31e000000000,0x33c000000000,0x60000000000,0x40000000000,0xc0000000000,0xc0000000000,
+ 0x7fffffffffff,0x3fffffdfffff,0x1800300c0304,0x1c00300c0304,0x1f7c3f0c0304,
+ 0x1fee018c3f04,0x19c6018c770c,0x18c63f0c630c,0x1806760c63dc,0x180c600c63f8,
+ 0x181c600c6300,0x1838738c230c,0x18303f8c030c,0x3c00000c,0x70000000,0,
+];
+#[cfg(not(feature="slint-about"))]
+pub(super) fn draw_hindi_files(scene:&mut super::SceneRow<'_>,x:i32,top:i32,large:bool,ink:u32){
+ let (rows,width):(&[u64],i32)=if large{(&HINDI_FILES_21,47)}else{(&HINDI_FILES_14,31)};
+ let offset=scene.y-top;
+ let Some(&bits)=usize::try_from(offset).ok().and_then(|i|rows.get(i))else{return;};
+ for dx in 0..width{if bits&(1u64<<dx)!=0{scene.fill(x+dx,scene.y,1,1,ink);}}
+}
 #[cfg(not(feature="slint-about"))]
 const KEY_GUIDE_FIRST:[LauncherChoice;2]=[
  ((32,106,154,28),Help(Action::KeyGuideBack),b"BACK",b""),
@@ -144,6 +177,7 @@ pub(super) fn choices(page:Page)->&'static [LauncherChoice]{match page{
  #[cfg(feature="slint-about")] Page::Access=>&ACCESS,
  #[cfg(not(feature="slint-about"))] Page::Access=>&ACCESS_NATIVE,
  #[cfg(not(feature="slint-about"))] Page::AccessDetail=>&ACCESS_DETAIL,
+ #[cfg(not(feature="slint-about"))] Page::HindiPilot=>&HINDI_PILOT,
  Page::Course=>&COURSE,
  #[cfg(not(feature="slint-about"))] Page::CourseIndex(second)=>if second{&INDEX_SECOND}else{&INDEX_FIRST},
  #[cfg(not(feature="slint-about"))] Page::CourseReset=>&COURSE_RESET,
@@ -152,6 +186,7 @@ pub(super) fn heading(page:Page)->&'static [u8]{match page{
  Page::Start=>b"GETTING STARTED",Page::Practice(_)=>b"INPUT PRACTICE",
  Page::Status=>b"DESKTOP STATUS",Page::Access=>b"ACCESSIBILITY STATUS",
  #[cfg(not(feature="slint-about"))] Page::AccessDetail=>b"ADVANCED ACCESS",
+ #[cfg(not(feature="slint-about"))] Page::HindiPilot=>b"HINDI LABEL PILOT",
  Page::Course=>b"DESKTOP TOUR",
  #[cfg(not(feature="slint-about"))] Page::CourseIndex(_)=>b"TOUR LESSON INDEX",
  #[cfg(not(feature="slint-about"))] Page::CourseReset=>b"RESET TOUR?",
@@ -160,7 +195,7 @@ pub(super) fn heading(page:Page)->&'static [u8]{match page{
 pub(super) fn topic_index(page:Page)->usize{match page{
  Page::Start=>0,Page::Practice(_)=>1,Page::Status=>2,Page::Access=>3,Page::Course=>0,
  #[cfg(not(feature="slint-about"))] Page::AccessDetail=>3,
- #[cfg(not(feature="slint-about"))] Page::CourseIndex(_)|Page::CourseReset|Page::KeyGuide(_)=>0,
+ #[cfg(not(feature="slint-about"))] Page::CourseIndex(_)|Page::CourseReset|Page::KeyGuide(_)|Page::HindiPilot=>0,
 }}
 pub(super) fn keyboard_bit(key:u8)->u8{match key{
  b'\t'=>TAB,0x10=>UP,0x0e=>DOWN,_=>0,
@@ -237,6 +272,34 @@ mod tests{
   assert!(m.settings==Some(SettingsPage::Guide(Page::Status)));
   click(&mut m,100,492);
   assert!(m.settings==Some(SettingsPage::Display));
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn hindi_pilot_draws_the_shaped_label_on_the_actual_files_button(){
+  use super::super::{Manager,HIGH_CONTRAST,desktop_accessibility_extra};
+  for (width,height) in [(640u16,480u16),(1280,800)]{
+   for large in [false,true]{
+    let mut wire=manager().wire();wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+    wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+    let mut m=Manager::new(&wire).unwrap();m.control(b"K2").unwrap();m.control(b"Ka").unwrap();
+    m.settings=Some(SettingsPage::Guide(Page::Start));let windows=m.frame.windows;
+    click(&mut m,100,height-52);assert!(m.settings==Some(SettingsPage::Guide(Page::HindiPilot)));assert_eq!(m.front(),2);
+    if large{m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    let [a,b]=(width-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+    let (rows,n):(&[u64],usize)=if large{(&HINDI_FILES_21,47)}else{(&HINDI_FILES_14,31)};
+    let top=height-164+(36-rows.len() as u16)/2;
+    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+     m.access=access;
+     for (i,&bits) in rows.iter().enumerate(){
+      let mut pixels=vec![0;usize::from(width)];m.render_row(top+i as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..n{assert_eq!(pixels[160+dx]==ink,bits&(1<<dx)!=0,"{width} {large} {i} {dx}");}
+     }
+    }
+    click(&mut m,100,height-74);assert!(m.settings==Some(SettingsPage::Guide(Page::Start)));assert_eq!(m.launcher_focus,Some(HINDI_PILOT_SLOT));
+    m.control(b"K\n").unwrap();assert!(m.settings==Some(SettingsPage::Guide(Page::HindiPilot)));
+    m.control(b"K\t").unwrap();assert_eq!(m.front(),2);assert_eq!(m.frame.windows,windows);
+    m.control(b"K\n").unwrap();assert_eq!(m.front(),1);assert!(!m.launcher_open());
+   }
+  }
  }
  #[cfg(not(feature="slint-about"))]
  #[test]fn key_guide_is_read_only_and_restores_start_focus(){
@@ -414,6 +477,12 @@ pub(super) fn draw(scene:&mut super::SceneRow<'_>,h:i32,manager:&super::Manager,
   #[cfg(not(feature="slint-about"))] Page::CourseIndex(second)=>manager.help_course.draw_index(scene,h,ink,second),
   #[cfg(not(feature="slint-about"))] Page::CourseReset=>manager.help_course.draw_reset(scene,h,ink),
   Page::Start=>scene.text(42,h-248,b"A APPS  G SET  S SEARCH",ink),
+  #[cfg(not(feature="slint-about"))] Page::HindiPilot=>{
+   let large=manager.access_tools.large_labels();
+   for (off,line) in [(249,b"ONE SHAPED LABEL".as_slice()),(221,b"ENGLISH ROUTE UNCHANGED"),(193,b"SELECT FILES TO OPEN"),(114,b"NO HINDI INPUT YET")]{
+    super::dock_quick::fitted_label(scene,42,h-off,306,line,large,ink);
+   }
+  },
   #[cfg(not(feature="slint-about"))] Page::KeyGuide(apps)=>{
    for (i,line) in (if apps{APPS_KEYS}else{DESKTOP_KEYS}).into_iter().enumerate(){
     if manager.access_tools.large_labels(){
