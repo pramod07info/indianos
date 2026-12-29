@@ -430,3 +430,5 @@ Explicitly select it to promote that one route, preserving the other routes'
 relative order. The review remains open and nothing launches. A route already
 first or not favorited has no Move First action. Favorites can also be opened
 directly by a committed Favorites dock pin.
+
+The native Hindi Labels command uses the existing view index and explicit command review. Choosing it opens the opt-in pilot only; the session preference is not toggled by search, review, or focus. Search aliases: Hindi, language, Devanagari, pilot, bilingual.

@@ -1413,6 +1413,8 @@ impl Manager{
      CommandTarget::Converter=>SettingsPage::Converter,
      #[cfg(not(feature="slint-about"))]
      CommandTarget::Capacity=>SettingsPage::Capacity,
+     #[cfg(not(feature="slint-about"))]
+     CommandTarget::HindiLabels=>SettingsPage::Guide(help::Page::HindiPilot),
      _=>SettingsPage::Home,
     });
     if target==CommandTarget::Appearance{self.appearance_entry_theme=Some(self.theme);}

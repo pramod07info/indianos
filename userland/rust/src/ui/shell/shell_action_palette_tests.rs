@@ -1,5 +1,5 @@
 use super::*;
-const ROUTE_COUNT:usize=if cfg!(feature="slint-about"){8}else{26};
+const ROUTE_COUNT:usize=if cfg!(feature="slint-about"){8}else{27};
 fn manager()->Manager{
  let mut bytes=[0u8;64];
  bytes[..4].copy_from_slice(b"IWM1");
@@ -33,36 +33,36 @@ fn palette_ranks_exact_titles_and_combined_keywords_and_bounds_pages(){
  assert_eq!(p.count(),ROUTE_COUNT);
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Files);
  assert!(p.item(4).is_none());
- assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  1/2 "}else{b"26 RESULTS 1/7 "});
+ assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  1/2 "}else{b"27 RESULTS 1/7 "});
  assert!(!p.move_page(false));
  assert!(p.move_page(true));
- assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  2/2 "}else{b"26 RESULTS 2/7 "});
+ assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  2/2 "}else{b"27 RESULTS 2/7 "});
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Accessibility);
  #[cfg(not(feature="slint-about"))]
  {
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"26 RESULTS 3/7 ");
+  assert_eq!(&p.page_status(),b"27 RESULTS 3/7 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::Organizer);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::ScreenCheck);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"26 RESULTS 4/7 ");
+  assert_eq!(&p.page_status(),b"27 RESULTS 4/7 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::LayoutReview);
   assert_eq!(p.item(1).unwrap().target,CommandTarget::Checkpoint);
   assert_eq!(p.item(2).unwrap().target,CommandTarget::ThemeStudio);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::ThemeRecipes);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"26 RESULTS 5/7 ");
+  assert_eq!(&p.page_status(),b"27 RESULTS 5/7 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::DesktopTour);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::WindowOverlap);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"26 RESULTS 6/7 ");
+  assert_eq!(&p.page_status(),b"27 RESULTS 6/7 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::Notes);
   assert_eq!(p.item(1).unwrap().target,CommandTarget::Calculator);
   assert_eq!(p.item(2).unwrap().target,CommandTarget::Converter);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::Capacity);
-  assert!(p.move_page(true));assert_eq!(&p.page_status(),b"26 RESULTS 7/7 ");
+  assert!(p.move_page(true));assert_eq!(&p.page_status(),b"27 RESULTS 7/7 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::DockQuick);
-  assert_eq!(p.item(1).unwrap().target,CommandTarget::DockPins);assert!(p.item(2).is_none());
+  assert_eq!(p.item(1).unwrap().target,CommandTarget::DockPins);assert_eq!(p.item(2).unwrap().target,CommandTarget::HindiLabels);assert!(p.item(3).is_none());
  }
  assert!(!p.move_page(true));
  for &b in b"view contrast"{p.key(b);}
@@ -633,6 +633,29 @@ fn notes_review_cancel_input_loss_and_recent_confirmation_preserve_existing_rout
  assert_eq!(m.front(),2);assert_eq!(m.acknowledgement_mode(),desktop_launch::OPEN_NOTES);
  m.control(&[b'M',4,1,8,2,0]).unwrap();
  assert_eq!(m.acknowledgement_mode(),0);assert_eq!(m.launcher_mode(),0);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn hindi_label_index_uses_existing_view_review_without_changing_session_preference(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();let windows=m.frame.windows;
+  app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,b"devanagari");
+  let command=m.command_palette().unwrap().single().unwrap();assert_eq!(command.target,CommandTarget::HindiLabels);
+  assert_eq!(command.effect(),b"OPENS VIEW ONLY");assert_eq!(command.category,b"VIEW");
+  click(&mut m,285,height-57);m.control(b"K\n").unwrap();
+  assert_eq!(m.command_preview().unwrap().target,CommandTarget::HindiLabels);
+  assert!(m.settings.is_none());assert!(!m.hindi_label_preview);assert_eq!(m.frame.windows,windows);
+  m.control(b"K\n").unwrap();assert!(m.settings.is_none());assert!(!m.hindi_label_preview);
+  click(&mut m,100,height-80);assert!(m.command_preview().is_none());assert_eq!(m.command_palette().unwrap().query(),b"DEVANAGARI");
+  assert!(m.recent_commands.iter().all(Option::is_none));click(&mut m,100,height-210);m.control(&[b'K',0x10]).unwrap();
+  assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::CommandReviewOpen));
+  m.control(b"K\n").unwrap();assert!(m.settings==Some(SettingsPage::Guide(help::Page::HindiPilot)));
+  assert!(!m.hindi_label_preview);assert_eq!(m.recent_commands[0].unwrap().target,CommandTarget::HindiLabels);
+  assert_eq!(m.front(),1);assert_eq!(m.frame.windows,windows);
+ }
 }
 
 #[cfg(not(feature="slint-about"))]
