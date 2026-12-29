@@ -2669,6 +2669,30 @@ impl Manager{
   if next.open_notes&&!desktop_launch::notes_activation(self.launcher_mode(),request){return None;}
   #[cfg(not(feature="slint-about"))]
   next.organizer.invalidate_placement(&next.frame);
+  #[cfg(not(feature="slint-about"))]
+  {
+   // Compare only successfully accepted states. Pointer movement, focus
+   // inspection, previews, query text and no-op controls create no entry.
+   if next.frame.front!=self.frame.front{
+    next.status_tray.record_change(b"FOCUS",if next.frame.front==1{b"FILES"}else{b"TERMINAL"});
+   }
+   for (i,name) in [b"FILES".as_slice(),b"TERMINAL"].into_iter().enumerate(){
+    if self.frame.windows[i].minimized!=next.frame.windows[i].minimized{
+     next.status_tray.record_change(name,if next.frame.windows[i].minimized{b"HIDDEN"}else{b"VISIBLE"});
+    }
+   }
+   if self.floating.is_some()!=next.floating.is_some(){
+    next.status_tray.record_change(b"LAYOUT",if next.floating.is_some(){b"TILED"}else{b"FLOATING"});
+   }
+   if self.theme!=next.theme{next.status_tray.record_change(b"THEME",appearance_studio::theme_name(next.theme));}
+   if self.style!=next.style{next.status_tray.record_change(b"STYLE",b"APPLIED");}
+   if self.access!=next.access||self.access_tools.checkpoint_masks()!=next.access_tools.checkpoint_masks(){
+    next.status_tray.record_change(b"VISUAL AIDS",b"CHANGED");
+   }
+   if self.hindi_label_preview!=next.hindi_label_preview{
+    next.status_tray.record_change(b"HINDI LABELS",if next.hindi_label_preview{b"ON"}else{b"OFF"});
+   }
+  }
   let front=next.front();*self=next;Some(front)
  }
 }

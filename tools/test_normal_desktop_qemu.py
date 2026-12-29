@@ -6559,6 +6559,9 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
                 if (color_at(frame, x + dx, y + dy) == ink) != bool(lit):
                     raise AssertionError(f"status tray did not display exact {label!r}")
 
+    # Two actual focus transitions establish a precise latest-first history.
+    acknowledged_key(session,"2","R031.1 user switched to Terminal app")
+    acknowledged_key(session,"1","R031.1 user switched to Files app")
     baseline = shot("baseline")
     click(status)
     overview = shot("overview")
@@ -6657,6 +6660,12 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     click((panel + 247, 302))  # back from pins
     click((panel + 78, 339))
     line(shot("diagnostics"), panel + 16, 73, "STATUS DIAGNOSTICS")
+    click((panel + 78,339))
+    session_changes=shot("session-changes")
+    line(session_changes,panel+16,73,"SESSION CHANGES")
+    line(session_changes,panel+16,110,"1 FOCUS FILES")
+    line(session_changes,panel+16,133,"2 FOCUS TERMINAL")
+    click((panel+78,226)) # Back to Diagnostics, no new entries.
     click((panel + 247, 226))
     edges = shot("display-edges")
     line(edges, panel + 16, 73, "DISPLAY EDGES")

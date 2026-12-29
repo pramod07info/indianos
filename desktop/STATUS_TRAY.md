@@ -106,3 +106,7 @@ whereas a subsequent meaningful change does. Recovery survives closing
 the tray, but not a new compositor session. Neither preview nor Undo
 changes the held snapshot, checkpoint, window layout or settings. The
 opt-in Slint build retains its existing controls.
+
+### Session Changes (native)
+
+Diagnostics → Session Changes displays the last four actual compositor-owned accepted state changes, newest first. Window focus/visibility/layout, applied (not previewed) theme/style, visual aids and the session Hindi label toggle are recorded. Pointer motion, query or editor contents, empty actions and external events are not collected. This is a read-only session activity list, not a persistent log, notification service, source of timestamps, or claim of hidden hardware state. The history is reset by compositor replacement or reboot. Ordinary status hold/checkpoint receipts and existing pin behavior remain independent.
