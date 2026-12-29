@@ -31,6 +31,49 @@ The first compositor can be software-rendered into a mapped framebuffer with a s
 5. Launcher, taskbar, accessible navigation, font and text shaping.
 6. Settings, localization, packaging and secure updates.
 
+## Localization qualification boundary (native desktop)
+
+The native PID4 shell currently uses the byte-oriented
+[`font5x7.rs`](../rust/kernel_core/src/font5x7.rs) path and the launcher
+accepts ASCII alphanumerics and spaces. The already verified keyboard,
+large-label and High Contrast behavior is English/native accessibility
+evidence, not Hindi rendering or input evidence. The existing
+[M1 phase scope](M1_PHASE_SCOPE.md) Unicode font/layout requirement
+and [G4 audit](M1_G4_FULL_FRAME_AUDIT.md) M1-P9-006 remain open.
+Do not add another gate or reopen scoped G4 for this work.
+
+A read-only host shaping feasibility check used the locally installed
+Noto Sans Devanagari Regular font (229,336 bytes, SHA-256
+`79a470365ccb210fa3c7d8d8ff2e005ef9d983cfd067f735a0caf7e15070ca9f`).
+Pillow 13.0.0 with RAQM 0.11.0, HarfBuzz 14.5.0 and FreeType 2.14.3
+rendered the full strings with Hindi language and LTR direction:
+
+| Sample | 14 px mask (W×H) | 21 px mask (W×H) |
+|---|---:|---:|
+| फ़ाइलें | 31×15 | 47×22 |
+| सेटिंग्स | 34×15 | 51×20 |
+
+The shaped output differed from the BASIC layout (32×16 / 46×23
+and 38×18 / 57×25 respectively); visual inspection showed why a
+byte or unshaped scalar glyph path is insufficient. These are host
+mask extents, not guest frames, font-memory budgets or localization
+acceptance. A 21 px font can require a taller lane than the current
+21 px English label. The font is available under SIL OFL 1.1 in the
+host distribution; no font, new dependency or generated raster is
+shipped here, and the production licensing/integration decision stays open.
+
+The next implementation should reuse PID4 and its existing bounded
+software row renderer, first with one explicitly selected shaped label
+at 640×480 and 1280×800. Measure actual font/cache/heap overhead and
+verify the default English pixels remain unchanged. Then qualify distinct
+input/search, UTF-8 and grapheme-cluster editing, and exact saved-text
+readback after a cold reboot. The owner-bound R076 Unicode editor in
+[`m1_disk_editor.rs`](../rust/kernel_core/src/m1_disk_editor.rs)
+already establishes valid UTF-8 scalar boundaries and durable editing;
+reuse that precedent without confusing scalar columns with shaped
+cluster positions or widening any broker authority. Keep the frozen
+Home Canvas alpha and the opt-in Slint policy unchanged.
+
 ## Early UX mock screens
 
 - Sign in / choose language
