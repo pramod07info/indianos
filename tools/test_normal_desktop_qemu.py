@@ -192,6 +192,15 @@ def verify_converter_duration_review(image, value: int) -> None:
         verify_text_pixels(image, "converter-duration-" + field, str(expected))
 
 
+def verify_converter_radix_review(image, value: int) -> None:
+    verify_text_pixels(image,"converter-review-title","ALL RADICES")
+    bits=format(value,"032b")
+    for index,(name,expected) in enumerate(zip(("DEC","HEX","OCT","BIN HI","BIN LO"),
+        (str(value),format(value,"X"),format(value,"o"),bits[:16],bits[16:]))):
+        verify_text_pixels(image,f"converter-radix-label-{index}",name)
+        verify_text_pixels(image,f"converter-radix-value-{index}",expected)
+
+
 def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, int, int]:
     width, height, pixels = image
     if width < 640 or height < 480 or len(pixels) != width * height * 3:
@@ -325,7 +334,14 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 42, height - 104, 320
     elif field.startswith("converter-"):
         suffix = field.removeprefix("converter-")
-        x, offset, count = {"title": (36, 281, 108), "input-name": (42, 254, 132),
+        if suffix.startswith("radix-"):
+            _,kind,slot=suffix.split("-")
+            index=int(slot)
+            if kind not in ("label","value") or not 0<=index<5:
+                raise AssertionError("invalid radix review field")
+            x,offset,count=(42,226-28*index,96) if kind=="label" else (138,226-28*index,192)
+        else:
+            x, offset, count = {"title": (36, 281, 108), "input-name": (42, 254, 132),
                             "input": (174, 254, 132), "output-name": (42, 236, 72),
                             "output": (114, 236, 228), "status": (42, 218, 300),
                             "binary-hi": (90, 254, 192), "binary-lo": (90, 236, 192),
@@ -4607,6 +4623,24 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(review_return, "converter-binary-hi", "1000000000000000")
     verify_text_pixels(review_return, "converter-binary-lo", "0000000000000001")
     verify_text_pixels(review_return, "converter-binary-dec", "2147483649")
+    enter_utility("n","x","2","5","5")
+    click(utility_park,(310,height-186))
+    verify_converter_radix_review(shot("converter-radix-255"),255)
+    enter_utility("1","x","h","t")
+    verify_converter_radix_review(shot("converter-radix-inert"),255)
+    press("ret",selected)  # Dedicated Back with return to the Bases focus.
+    verify_text_pixels(shot("converter-radix-return"),"converter-input","255")
+    enter_utility("x",*"4294967295")
+    click(utility_park,(310,height-186))
+    verify_converter_radix_review(shot("converter-radix-max"),4294967295)
+    click(utility_park,(310,height-62))
+    enter_utility("1")
+    click(utility_park,(310,height-186))  # Overflow must not open read-only view.
+    blocked=shot("converter-radix-blocked")
+    verify_text_pixels(blocked,"converter-output","NONE")
+    verify_text_pixels(blocked,"converter-status","OUT OF RANGE DEL OR CLR")
+    enter_utility("backspace")
+    verify_text_pixels(shot("converter-radix-recovered"),"converter-output","FFFFFFFF")
     click(utility_park, (310, height - 62))
     verify_text_pixels(shot("converter-back"), "settings-title", "SETTINGS")
     click(utility_park, (60, height - 24))

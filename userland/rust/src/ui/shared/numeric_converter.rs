@@ -25,6 +25,12 @@ pub(crate) fn hexadecimal(value:u32)->([u8;8],usize){
  loop{start-=1;out[start]=DIGITS[(rest&15) as usize];rest>>=4;if rest==0{break;}}
  let n=out.len()-start;out.copy_within(start..,0);(out,n)
 }
+/// Minimal octal representation of the same bounded unsigned word.
+pub(crate) fn octal(value:u32)->([u8;11],usize){
+ let mut out=[0u8;11];let mut start=out.len();let mut rest=value;
+ loop{start-=1;out[start]=b'0'+(rest&7) as u8;rest>>=3;if rest==0{break;}}
+ let n=out.len()-start;out.copy_within(start..,0);(out,n)
+}
 /// Fixed-width binary halves preserve leading bits and fit narrow native views.
 pub(crate) fn binary(value:u32)->[u8;32]{
  let mut out=[b'0';32];
@@ -59,6 +65,11 @@ mod tests{
   assert_eq!(parse(b"101",2),None);
   let (hex,n)=hexadecimal(u32::MAX);assert_eq!(&hex[..n],b"FFFFFFFF");
   let (hex,n)=hexadecimal(0);assert_eq!(&hex[..n],b"0");
+  for (value,expected) in [(0,b"0".as_slice()),(8,b"10"),(255,b"377"),(u32::MAX,b"37777777777")]{
+   let (out,n)=octal(value);assert_eq!(&out[..n],expected);
+  }
+  // This formatter does not broaden the existing Terminal input parser.
+  assert_eq!(parse(b"377",8),None);
   let (time,n)=duration(u32::MAX);assert_eq!(&time[..n],b"1193046H 28M 15S");
   let (time,n)=duration(3661);assert_eq!(&time[..n],b"1H 1M 1S");
  }

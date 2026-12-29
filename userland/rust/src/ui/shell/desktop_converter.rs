@@ -9,7 +9,7 @@ impl Mode{
  const fn base(self)->u32{match self{Self::Hex=>16,Self::Binary=>2,_=>10}}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear,BitReview,TimeReview,BackReview}
+pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear,BitReview,TimeReview,RadixReview,BackReview}
 impl Key{
  pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
   b'0'..=b'9'=>Self::Digit(byte-b'0'),
@@ -28,7 +28,7 @@ impl Converter{
  pub(super) const fn seeded(value:u32)->Self{Self{mode:Mode::Decimal,value,entered:true,invalid:false,review:false}}
  pub(super) fn mode(self)->Mode{self.mode}
  pub(super) fn choices(self)->&'static [LauncherChoice]{
-  if self.review{&REVIEW_CHOICES}else if self.mode==Mode::Binary{&BINARY_CHOICES}else if self.mode==Mode::Time{&TIME_CHOICES}else{&CHOICES}
+  if self.review{&REVIEW_CHOICES}else if self.mode==Mode::Binary{&BINARY_CHOICES}else if self.mode==Mode::Time{&TIME_CHOICES}else if self.mode==Mode::Decimal{&DECIMAL_CHOICES}else{&CHOICES}
  }
  pub(super) fn enabled(self,key:Key)->bool{
   if self.review{return key==Key::BackReview;}
@@ -39,6 +39,7 @@ impl Converter{
    Key::Clear=>self.entered||self.invalid,
    Key::BitReview=>self.mode==Mode::Binary&&!self.invalid,
    Key::TimeReview=>self.mode==Mode::Time&&!self.invalid,
+   Key::RadixReview=>self.mode==Mode::Decimal&&!self.invalid,
    Key::BackReview=>false,
   }
  }
@@ -50,11 +51,25 @@ impl Converter{
    Key::Mode(mode)=>self.mode=mode, // Preserve the same exact numeric value.
    Key::Delete=>if self.invalid{self.invalid=false;}else{self.value/=self.mode.base();},
    Key::Clear=>{self.value=0;self.entered=false;self.invalid=false;},
-   Key::BitReview|Key::TimeReview=>self.review=true,
+   Key::BitReview|Key::TimeReview|Key::RadixReview=>self.review=true,
    Key::BackReview=>self.review=false,
   }
  }
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool){
+  if self.review&&self.mode==Mode::Decimal{
+   row.text(42,h-254,b"ALL RADICES",ink);
+   let mut digits=[0;10];let n=numeric::put_decimal(&mut digits,self.value);
+   let (hex,hex_n)=numeric::hexadecimal(self.value);
+   let (oct,oct_n)=numeric::octal(self.value);
+   let bits=numeric::binary(self.value);
+   for (offset,label,value) in [
+    (226,b"DEC".as_slice(),&digits[..n]),(198,b"HEX",&hex[..hex_n]),
+    (170,b"OCT",&oct[..oct_n]),(142,b"BIN HI",&bits[..16]),(114,b"BIN LO",&bits[16..]),
+   ]{
+    row.text(42,h-offset,label,ink);row.text(138,h-offset,value,ink);
+   }
+   return;
+  }
   if self.review&&self.mode==Mode::Time{
    row.text(42,h-254,b"DURATION REVIEW",ink);
    let days=self.value/86400;
@@ -137,6 +152,11 @@ pub(super) const CHOICES:[LauncherChoice;23]=[
 ];
 
 pub(super) const REVIEW_ENTRY:usize=3;
+const DECIMAL_CHOICES:[LauncherChoice;23]={
+ let mut choices=CHOICES;
+ choices[REVIEW_ENTRY]=key(272,200,28,Key::RadixReview,b"BASES");
+ choices
+};
 const BINARY_CHOICES:[LauncherChoice;23]={
  let mut choices=CHOICES;
  choices[REVIEW_ENTRY]=key(272,200,28,Key::BitReview,b"BITS");
@@ -302,6 +322,38 @@ mod routing_tests{
    m.control(b"U\x08").unwrap();assert_eq!(m.converter.value,u32::MAX);
    click(&mut m,310,h-186);assert!(m.converter.review);
    m.control(b"U\0").unwrap();assert_eq!(m.converter,Converter::new());
+  }
+ }
+ #[test]fn all_radices_review_exact_unsigned_and_octals_preserves_input(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);let windows=m.frame.windows;route_for(&mut m,b"octal");
+   for &byte in b"4294967295"{m.control(&[b'U',byte]).unwrap();}
+   let original=m.converter;
+   for _ in 0..DECIMAL_CHOICES.len(){
+    if m.launcher_focus==Some(REVIEW_ENTRY){break;}
+    m.control(b"K\t").unwrap();
+   }
+   assert_eq!(m.launcher_focus,Some(REVIEW_ENTRY));
+   m.control(b"K\n").unwrap();assert!(m.converter.review);assert_eq!(m.launcher_focus,Some(0));
+   for &byte in b"0xnhitF"{m.control(&[b'U',byte]).unwrap();}
+   assert_eq!(m.converter.value,original.value);assert_eq!(m.converter.mode,Mode::Decimal);
+   pointer(&mut m,w-8,h/2,false);
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (offset,label) in [(226,b"4294967295".as_slice()),(198,b"FFFFFFFF"),(170,b"37777777777"),(142,b"1111111111111111"),(114,b"1111111111111111")]{
+     for dy in 0..14{
+      let mut pixels=vec![0;usize::from(w)];m.render_row(h-offset+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..192{let i=dx/12;let bit=dx%12;let expected=i<label.len()&&bit<10&&font::glyph(label[i])[dy/2]&(1<<(4-bit/2))!=0;
+       assert_eq!(pixels[138+dx]==ink,expected,"radices review {label:?} {w} {dy} {dx}");}
+     }
+    }
+   }
+   m.control(b"K\n").unwrap();assert_eq!(m.converter,original);assert_eq!(m.launcher_focus,Some(REVIEW_ENTRY));
+   m.control(b"U1").unwrap();assert!(m.converter.invalid);
+   click(&mut m,310,h-186);assert!(!m.converter.review);
+   m.control(b"U\x08").unwrap();assert_eq!(m.converter,original);
+   click(&mut m,310,h-186);assert!(m.converter.review);click(&mut m,310,h-62);
+   assert_eq!(m.converter,original);assert_eq!(m.frame.windows,windows);assert!(!m.open_notes);
   }
  }
  #[test]fn time_review_exact_days_read_only_and_recovery(){

@@ -11,7 +11,7 @@ import sys
 
 from test_normal_desktop_qemu import (
     verify_layout_review_header, verify_recipe_comparison_swatches,
-    verify_text_pixels, verify_capacity_decimal, verify_utility_family_large, verify_large_window_switcher, verify_large_session, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_display_preset,
+    verify_text_pixels, verify_capacity_decimal, verify_utility_family_large, verify_large_window_switcher, verify_large_session, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_converter_radix_review, verify_display_preset,
 )
 from test_r029_desktop_qemu import parse_ppm, color_at
 
@@ -132,6 +132,13 @@ def verify(output: Path, width: int, height: int) -> None:
     returned=frame("converter-duration-return")
     verify_text_pixels(returned,"converter-input","4294967295")
     verify_text_pixels(returned,"converter-output","1193046H 28M 15S")
+    for name,value in (("converter-radix-255",255),("converter-radix-inert",255),("converter-radix-max",4294967295)):
+        verify_converter_radix_review(frame(name),value)
+    verify_text_pixels(frame("converter-radix-return"),"converter-input","255")
+    verify_text_pixels(frame("converter-radix-blocked"),"converter-output","NONE")
+    verify_text_pixels(frame("converter-radix-blocked"),"converter-status","OUT OF RANGE DEL OR CLR")
+    verify_text_pixels(frame("converter-radix-recovered"),"converter-output","FFFFFFFF")
+
     capacity=frame("capacity-all")
     verify_text_pixels(capacity,"capacity-all-title","ALL UNITS")
     verify_text_pixels(capacity,"capacity-bytes","1099511627899")

@@ -155,6 +155,17 @@ fn main(){
         for &byte in b"1xn"{m.control(&[b'U',byte]).expect("inert duration input");}
         capture(&mut m,out,"converter-duration-inert");
         click(&mut m,310,h-62);capture(&mut m,out,"converter-duration-return");
+        for &byte in b"nx255"{m.control(&[b'U',byte]).expect("radix input");}
+        click(&mut m,310,h-186);capture(&mut m,out,"converter-radix-255");
+        for &byte in b"1xht"{m.control(&[b'U',byte]).expect("inert radix input");}
+        capture(&mut m,out,"converter-radix-inert");
+        key(&mut m,b'\n');capture(&mut m,out,"converter-radix-return");
+        for &byte in b"x4294967295"{m.control(&[b'U',byte]).expect("radix max input");}
+        click(&mut m,310,h-186);capture(&mut m,out,"converter-radix-max");
+        click(&mut m,310,h-62);m.control(b"U1").expect("overflow");
+        click(&mut m,310,h-186);capture(&mut m,out,"converter-radix-blocked");
+        m.control(b"U\x08").expect("recover overflow");capture(&mut m,out,"converter-radix-recovered");
+
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,0x10);key(&mut m,b'\n');click(&mut m,250,h-102);

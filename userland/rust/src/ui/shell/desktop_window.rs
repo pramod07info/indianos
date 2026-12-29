@@ -1829,7 +1829,7 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    LauncherAction::Converter(key)=>{
     self.converter.apply(key);self.launcher_focus=Some(match key{
-     desktop_converter::Key::BitReview|desktop_converter::Key::TimeReview=>0,
+     desktop_converter::Key::BitReview|desktop_converter::Key::TimeReview|desktop_converter::Key::RadixReview=>0,
      desktop_converter::Key::BackReview=>desktop_converter::REVIEW_ENTRY,
      _=>choice,
     });

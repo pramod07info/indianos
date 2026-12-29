@@ -110,7 +110,7 @@ const INDEX:[Command;INDEX_SIZE]=[
  #[cfg(not(feature="slint-about"))]
  Command{target:Target::Calculator,label:b"CALCULATOR",category:b"VIEW",keywords:b"ARITHMETIC INTEGER MATH"},
  #[cfg(not(feature="slint-about"))]
- Command{target:Target::Converter,label:b"CONVERTER",category:b"VIEW",keywords:b"RADIX HEX BINARY BITS DURATION SECONDS"},
+ Command{target:Target::Converter,label:b"CONVERTER",category:b"VIEW",keywords:b"RADIX HEX BINARY BITS DURATION SECONDS OCTAL BASES"},
  #[cfg(not(feature="slint-about"))]
  Command{target:Target::Capacity,label:b"DATA SIZE",category:b"VIEW",keywords:b"CAPACITY BYTE UNITS"},
  #[cfg(not(feature="slint-about"))]
