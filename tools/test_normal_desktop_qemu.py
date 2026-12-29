@@ -199,6 +199,31 @@ def verify_large_layout_fields(image, page: str) -> None:
     verify_large_native_fields(image,fields)
 
 
+def verify_large_display_fields(image, page: str) -> None:
+    """Independent enlarged text oracle for live aids, preview and rear area."""
+    if page=="home":
+        fields=[(42,260,144,"GRID OFF"),(190,260,156,"SPOT OFF"),(42,237,144,"AREA OFF"),(190,237,156,"SESSION ONLY")]
+        # A prior, unrelated valid Undo receipt may survive this route.
+        fields=fields[:3]
+    elif page=="review":
+        fields=[(42,260,304,"FOCUS WORK"),(138,237,90,"NOW"),(238,237,108,"NEXT"),
+                (42,214,90,"GRID"),(138,214,90,"OFF"),(238,214,108,"OFF"),
+                (42,191,90,"SPOT"),(138,191,90,"OFF"),(238,191,108,"ON"),
+                (42,168,90,"AREA"),(138,168,90,"OFF"),(238,168,108,"ON"),
+                (42,145,304,"NO WINDOW MOVEMENT")]
+    elif page=="overlap":
+        width,height=image[:2]
+        ww=min(max(width*49//100,338),786,width-80)
+        wh=min(max(height*50//100,294),822,height-110)
+        tx,ty=width-ww-36,height-wh-65
+        covered=max(0,min(45+ww,tx+ww)-max(45,tx))*max(0,min(75+wh,ty+wh)-max(75,ty))
+        fields=[(42,260,144,"FRONT"),(190,260,156,"FILES"),(42,237,144,"REAR"),(190,237,156,"TERMINAL"),
+                (42,214,144,"COVERED"),(190,214,156,str(covered)),(42,191,144,"UNCOVERED"),(190,191,156,str(ww*wh-covered)),
+                (42,168,144,"REAR TOTAL"),(190,168,156,str(ww*wh)),(42,145,304,"PIXELS OF WINDOW BOUNDS")]
+    else:raise AssertionError("unknown enlarged display page")
+    verify_large_native_fields(image,fields)
+
+
 def verify_calculator_large_history(image) -> None:
     verify_large_native_fields(image, (
         (42,250,124,"FIRST"),(174,250,174,"15"),
@@ -6254,6 +6279,15 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     large_tools=shot("display-tools-large-labels")
     verify_text_pixels(large_tools,"display-tools-hint","TAB ENTER  A CLOSE")
     verify_text_pixels(large_tools,"display-tools-presets-label","DISPLAY PRESETS")
+    verify_large_display_fields(large_tools,"home")
+    click((160,height-55));click((160,height-183))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_display_fields(shot("display-preset-large-review"),"review")
+    click((100,height-82));click((100,height-82)) # Cancel; back to tools, not Apply.
+    click((270,height-111));click((270,height-94))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_display_fields(shot("display-overlap-large-details"),"overlap")
+    click((100,height-94));click((100,height-94))
     click((75,height-82))  # Back to Display and Windows
     click((190,height-88))  # Existing Layout Guide in the enlarged-label session.
     move_pointer(session,pointer,park);pointer=park

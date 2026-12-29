@@ -3426,7 +3426,11 @@ impl Manager{
      Some(SettingsPage::LayoutDetails)=>layout_guide::draw_details(&mut r,h,self,ink),
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::LayoutGaps)=>layout_guide::draw_gaps(&mut r,h,self,ink),
-     Some(SettingsPage::DisplayTools(page))=>self.display_tools.draw(&mut r,h,page,ink,self.access&HIGH_CONTRAST!=0,self.frame.front,self.frame.windows,self.frame.width),
+     Some(SettingsPage::DisplayTools(page))=>{
+      #[cfg(not(feature="slint-about"))] let large=self.access_tools.large_labels();
+      #[cfg(feature="slint-about")] let large=false;
+      self.display_tools.draw(&mut r,h,page,ink,self.access&HIGH_CONTRAST!=0,self.frame.front,self.frame.windows,self.frame.width,large);
+     },
      Some(SettingsPage::ScreenCheck(pattern))=>{
       if (h-252..h-144).contains(&r.y){
        screen_check::draw(&mut r,h,pattern,self,[ink,title,button,white],color);

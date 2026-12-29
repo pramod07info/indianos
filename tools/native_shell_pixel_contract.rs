@@ -273,6 +273,12 @@ fn main(){
         click(&mut m,170,h-200);click(&mut m,295,h-88);
         click(&mut m,160,h-55);click(&mut m,100,h-82);
         capture(&mut m,out,"display-tools-large-labels");
+        click(&mut m,160,h-55);click(&mut m,160,h-183);
+        capture(&mut m,out,"display-preset-large-review");
+        key(&mut m,b'\n');click(&mut m,100,h-82);
+        click(&mut m,270,h-111);click(&mut m,270,h-94);
+        capture(&mut m,out,"display-overlap-large-details");
+        click(&mut m,100,h-94);click(&mut m,100,h-94);
         click(&mut m,75,h-82);click(&mut m,190,h-88);
         capture(&mut m,out,"layout-guide-large");
         click(&mut m,270,h-84);capture(&mut m,out,"layout-details-large");
