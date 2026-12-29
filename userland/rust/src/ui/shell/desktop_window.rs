@@ -2937,7 +2937,7 @@ impl Manager{
     #[cfg(not(feature="slint-about"))] Some(StudioPage::AccentDetail)=>b"ACCENT DETAIL",
     #[cfg(not(feature="slint-about"))] Some(StudioPage::StyleHistory)=>b"STYLE HISTORY",
     #[cfg(not(feature="slint-about"))] Some(StudioPage::StyleCompare)=>b"STYLE COMPARE",
-    #[cfg(not(feature="slint-about"))] Some(StudioPage::AppliedHistory)=>b"APPLIED UNDO",
+    #[cfg(not(feature="slint-about"))] Some(StudioPage::AppliedHistory)=>if self.studio.is_some_and(|s|s.applied_preview_active()){b"LIVE PREVIEW"}else{b"APPLIED UNDO"},
     Some(StudioPage::Recipes)=>b"THEME RECIPES",
     #[cfg(not(feature="slint-about"))] Some(StudioPage::Contrast)=>b"CONTRAST",
     #[cfg(not(feature="slint-about"))] Some(StudioPage::ContrastDetail(_))=>b"ROLE DETAIL",
@@ -2955,7 +2955,7 @@ impl Manager{
    let large_session=false;
    #[cfg(not(feature="slint-about"))]
    #[cfg(not(feature="slint-about"))]
-   let large_accent=self.access_tools.large_labels()&&self.studio.is_some_and(|s|matches!(s.page,StudioPage::AccentGallery|StudioPage::AccentDetail|StudioPage::StyleHistory|StudioPage::StyleCompare));
+   let large_accent=self.access_tools.large_labels()&&self.studio.is_some_and(|s|matches!(s.page,StudioPage::AccentGallery|StudioPage::AccentDetail|StudioPage::StyleHistory|StudioPage::StyleCompare|StudioPage::AppliedHistory));
    #[cfg(feature="slint-about")] let large_accent=false;
    if large_session||large_accent{dock_quick::fitted_label(&mut r,36,h-bottom+18,if large_accent{156}else{width-32},heading,true,ink);}
    if !large_session&&!large_accent{r.text(36,h-bottom+18,heading,ink);}
@@ -3345,7 +3345,7 @@ impl Manager{
     else if studio.page==StudioPage::AppliedHistory{
      let focused=self.launcher_focus.and_then(|index|self.launcher_choices().get(index))
       .and_then(|c|if let LauncherAction::Studio(a)=c.1{Some(a)}else{None});
-     studio.render_applied_history(&mut r,h,ink,rgb,self.theme,self.style,focused);
+     studio.render_applied_history(&mut r,h,ink,rgb,self.theme,self.style,focused,large_accent);
     }
     else if studio.page==StudioPage::AccentGallery{studio.render_accent_gallery(&mut r,h,ink,rgb,large_accent);}
     else if studio.page==StudioPage::AccentDetail{studio.render_accent_detail(&mut r,h,ink,rgb,self.access&HIGH_CONTRAST!=0,self.access_tools.cool(),large_accent);}

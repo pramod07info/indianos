@@ -150,6 +150,8 @@ impl Studio{
  pub(super) fn restore_applied_history(&mut self,history:AppliedHistory){self.applied_history=history;}
  #[cfg(not(feature="slint-about"))]
  pub(super) fn saved_applied_history(self)->AppliedHistory{self.applied_history}
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn applied_preview_active(self)->bool{self.applied_preview.is_some()}
  pub(super) fn shown_theme(self,applied:ShellTheme)->ShellTheme{
   #[cfg(not(feature="slint-about"))]
   if self.page==Page::AppliedHistory{return self.applied_preview.map_or(applied,|r|r.theme);}
@@ -298,24 +300,28 @@ impl Studio{
  pub(super) fn choices_for_access(self,large:bool)->&'static [LauncherChoice]{
   if large{match self.page{
    Page::AccentGallery=>&ACCENT_GALLERY_LARGE,Page::StyleHistory=>&STYLE_HISTORY_LARGE,
+   Page::AppliedHistory=>&APPLIED_HISTORY_LARGE,
    Page::StyleCompare=>&STYLE_COMPARE_LARGE,_=>self.choices(),
   }}else{self.choices()}
  }
  #[cfg(not(feature="slint-about"))]
- pub(super) fn render_applied_history(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,theme:ShellTheme,style:StyleSpec,focus:Option<Action>){
+ pub(super) fn render_applied_history(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,theme:ShellTheme,style:StyleSpec,focus:Option<Action>,large:bool){
+  use super::dock_quick::fitted_label;
   let (title,target)=if focus==Some(AppliedRedo){(b"REDO TO".as_slice(),self.applied_history.redo)}
    else if focus==Some(AppliedUndo)||self.applied_history.undo.is_some(){(b"UNDO TO".as_slice(),self.applied_history.undo)}
    else{(b"REDO TO".as_slice(),self.applied_history.redo)};
   for (x,heading,value) in [(42,b"APPLIED".as_slice(),Some(Recipe{theme,style})),(205,title,target)]{
-   row.text(x,h-249,heading,ink);
-   let Some(r)=value else{row.text(x,h-231,b"NONE",ink);continue;};
-   row.text(x,h-231,theme_name(r.theme),ink);
-   row.fill(x,h-211,16,14,rgb(r.style.accent()));row.text(x+23,h-211,accent_name(r.style.accent),ink);
-   row.text(x,h-190,match r.style.wallpaper{1=>b"WALL REVERSE",2=>b"WALL FLAT",_=>b"WALL GRAD"},ink);
-   row.text(x,h-170,if r.style.crisp{b"CHROME CRISP"}else{b"CHROME STD"},ink);
-   row.text(x,h-150,if r.style.quiet_dock{b"DOCK QUIET"}else{b"DOCK STD"},ink);
+   let (title_y,theme_y,accent_y,wall_y,chrome_y,dock_y)=if large{(249,226,203,180,157,134)}else{(249,231,211,190,170,150)};
+   fitted_label(row,x,h-title_y,145,heading,large,ink);
+   let Some(r)=value else{fitted_label(row,x,h-theme_y,145,b"NONE",large,ink);continue;};
+   fitted_label(row,x,h-theme_y,145,theme_name(r.theme),large,ink);
+   row.fill(x,h-accent_y,16,if large{21}else{14},rgb(r.style.accent()));
+   fitted_label(row,x+23,h-accent_y,120,accent_name(r.style.accent),large,ink);
+   fitted_label(row,x,h-wall_y,145,match r.style.wallpaper{1=>b"WALL REVERSE",2=>b"WALL FLAT",_=>b"WALL GRAD"},large,ink);
+   fitted_label(row,x,h-chrome_y,145,if r.style.crisp{b"CHROME CRISP"}else{b"CHROME STD"},large,ink);
+   fitted_label(row,x,h-dock_y,145,if r.style.quiet_dock{b"DOCK QUIET"}else{b"DOCK STD"},large,ink);
   }
-  row.text(42,h-57,if self.applied_preview.is_some(){b"PREVIEW ONLY NO APPLY"}else{b"ENTER APPLIES UNDO/REDO"},ink);
+  if !large{row.text(42,h-57,if self.applied_preview.is_some(){b"PREVIEW ONLY NO APPLY"}else{b"ENTER APPLIES UNDO/REDO"},ink);}
  }
  #[cfg(not(feature="slint-about"))]
  pub(super) fn render_accent_gallery(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,large:bool){
@@ -540,6 +546,11 @@ pub(super) const APPLIED_HISTORY_INDEX:usize=6;
 const APPLIED_HISTORY:[LauncherChoice;4]=[
  c(32,119,AppliedUndo,b"UNDO APPLY",b""),c(195,119,AppliedRedo,b"REDO APPLY",b""),
  c(32,87,AppliedHistoryBack,b"BACK THEME",b""),c(195,87,AppliedPreview,b"PREVIEW",b"STOP PREVIEW"),
+];
+#[cfg(not(feature="slint-about"))]
+const APPLIED_HISTORY_LARGE:[LauncherChoice;4]=[
+ c(32,110,AppliedUndo,b"UNDO APPLY",b""),c(195,110,AppliedRedo,b"REDO APPLY",b""),
+ c(32,82,AppliedHistoryBack,b"BACK THEME",b""),c(195,82,AppliedPreview,b"PREVIEW",b"STOP PREVIEW"),
 ];
 #[cfg(not(feature="slint-about"))]
 const CONTRAST_ROLES:[&[u8];5]=[b"SHELL",b"DOCK",b"ACTIVE",b"INACTIVE",b"ACTION"];
@@ -1141,6 +1152,31 @@ mod contrast_tests{
    click(&mut m,245,h-76);assert!(m.studio.unwrap().shown_theme(m.theme)==CrystalDark);assert!(m.theme==CrystalLight);
    click(&mut m,245,h-108);assert!(m.theme==CrystalDark);assert!(m.studio.unwrap().applied_preview.is_none());
    assert_eq!(m.frame.windows,windows);
+  }
+ }
+ #[test]
+ fn applied_recovery_large_labels_make_preview_and_confirm_controls_readable(){
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=fixture(w,h);m.control(b"Ka").unwrap();click(&mut m,84,h-90);
+   m.apply_direct_theme(CrystalDark);click(&mut m,84,h-57);click(&mut m,270,h-51);
+   m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+   // These clicks are outside the old normal-height bottom edges.
+   click(&mut m,245,h-61);assert!(m.studio.unwrap().applied_preview_active());assert!(m.theme==CrystalDark);
+   let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (x,off,label,span) in [(36,281,b"LIVE PREVIEW".as_slice(),156),(42,226,b"DARK",145),(205,226,b"LIGHT",145),(42,134,b"DOCK STD",145)]{
+     for y in h-off..h-off+21{
+      let mut pixels=vec![0;usize::from(w)];m.render_row(y,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      let mut expected=vec![0;usize::from(w)];
+      super::super::dock_quick::fitted_label(&mut SceneRow{y:y as i32,pixels:&mut expected},x as i32,(h-off)as i32,span as i32,label,true,ink);
+      assert!(pixels[x..x+span].iter().zip(&expected[x..x+span]).all(|(&a,&b)|(a==ink)==(b==ink)),"{w} {label:?} {y}");
+     }
+    }
+   }
+   click(&mut m,100,h-88);assert!(!m.studio.unwrap().applied_preview_active());assert!(m.theme==CrystalLight);
+   click(&mut m,245,h-88);assert!(m.theme==CrystalDark);
+   click(&mut m,100,h-61);assert_eq!(m.studio.unwrap().page,Page::Compare);assert_eq!(m.launcher_focus,Some(APPLIED_HISTORY_INDEX));
   }
  }
  #[test]
