@@ -182,6 +182,13 @@ fn main(){
         click(&mut m,310,h-62);m.control(b"U1").expect("overflow");
         click(&mut m,310,h-186);capture(&mut m,out,"converter-radix-blocked");
         m.control(b"U\x08").expect("recover overflow");capture(&mut m,out,"converter-radix-recovered");
+        for &byte in b"xhff"{m.control(&[b'U',byte]).expect("hexadecimal input");}
+        capture(&mut m,out,"converter-hex-bases");
+        click(&mut m,310,h-213);capture(&mut m,out,"converter-hex-all-radices");
+        for &byte in b"1xn"{m.control(&[b'U',byte]).expect("inert hexadecimal review");}
+        capture(&mut m,out,"converter-hex-all-radices-inert");
+        key(&mut m,b'\n');capture(&mut m,out,"converter-hex-review-return");
+        click(&mut m,310,h-186);capture(&mut m,out,"converter-hex-digit-after-review");
 
 
         let mut m=manager(w,h);

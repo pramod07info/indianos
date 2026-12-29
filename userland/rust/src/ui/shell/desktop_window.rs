@@ -1993,7 +1993,7 @@ impl Manager{
    LauncherAction::Converter(key)=>{
     self.converter.apply(key);self.launcher_focus=Some(match key{
      desktop_converter::Key::BitReview|desktop_converter::Key::TimeReview|desktop_converter::Key::RadixReview=>0,
-     desktop_converter::Key::BackReview=>desktop_converter::REVIEW_ENTRY,
+     desktop_converter::Key::BackReview=>self.converter.review_entry(),
      desktop_converter::Key::ComposeDuration=>3,
      desktop_converter::Key::DurationApply|desktop_converter::Key::DurationCancel=>desktop_converter::DURATION_ENTRY,
      _=>choice,

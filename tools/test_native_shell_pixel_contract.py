@@ -150,6 +150,12 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(frame("converter-radix-blocked"),"converter-output","NONE")
     verify_text_pixels(frame("converter-radix-blocked"),"converter-status","OUT OF RANGE DEL OR CLR")
     verify_text_pixels(frame("converter-radix-recovered"),"converter-output","FFFFFFFF")
+    verify_text_pixels(frame("converter-hex-bases"),"converter-hex-bases","BASES")
+    for name in ("converter-hex-all-radices","converter-hex-all-radices-inert"):
+        verify_converter_radix_review(frame(name),255)
+    for f,v in (("converter-hex-review-return","FF"),("converter-hex-digit-after-review","FFA")):
+        verify_text_pixels(frame(f),"converter-input-name","HEX INPUT")
+        verify_text_pixels(frame(f),"converter-input",v)
 
     capacity=frame("capacity-all")
     verify_text_pixels(capacity,"capacity-all-title","ALL UNITS")

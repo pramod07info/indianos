@@ -495,7 +495,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         else:
             x, offset, count = {"title": (36, 281, 108), "input-name": (42, 254, 132),
                             "input": (174, 254, 132), "output-name": (42, 236, 72),
-                            "output": (114, 236, 228), "status": (42, 218, 300),
+                            "output": (114, 236, 228), "status": (42, 218, 300), "hex-bases": (282,218,56),
                             "binary-hi": (90, 254, 192), "binary-lo": (90, 236, 192),
                             "binary-dec": (90, 218, 120),
                             "transfer-status": (42, 91, 300), "review-title": (42, 254, 300), "review-unsigned": (150, 226, 144),
@@ -686,7 +686,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     x, y = x + offset[0], y + offset[1]
     if x < 0 or y < 0 or x + count > image[0] or y + 14 > image[1]:
         raise AssertionError("translated graphical text field exceeds framebuffer")
-    pitch = 11 if field == "calculator-memory-sub-label" else 12
+    pitch = 11 if field in ("calculator-memory-sub-label","converter-hex-bases") else 12
     if not expected or not expected.isascii() or ((len(expected) - 1) * pitch + 10 if pitch == 11 else len(expected) * 12) > count:
         raise AssertionError("unsupported graphical text expectation")
     text = expected.upper()
@@ -4968,6 +4968,16 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(converted_hex, "converter-input-name", "HEX INPUT")
     verify_text_pixels(converted_hex, "converter-input", "FF")
     verify_text_pixels(converted_hex, "converter-output", "255")
+    verify_text_pixels(converted_hex, "converter-hex-bases", "BASES")
+    click(utility_park,(310,height-213))
+    verify_converter_radix_review(shot("converter-hex-all-radices"),255)
+    enter_utility("1","x","n")
+    verify_converter_radix_review(shot("converter-hex-all-radices-inert"),255)
+    press("ret",selected)
+    returned_hex=shot("converter-hex-review-return")
+    verify_text_pixels(returned_hex,"converter-input-name","HEX INPUT")
+    verify_text_pixels(returned_hex,"converter-input","FF")
+    verify_text_pixels(returned_hex,"converter-output","255")
     click(utility_park, (310, height - 93))
     verify_text_pixels(shot("converter-hex-append"), "converter-output", "4095")
     click(utility_park, (230, height - 62))

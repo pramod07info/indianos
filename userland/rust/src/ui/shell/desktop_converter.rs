@@ -84,9 +84,10 @@ impl Converter{
   else if !available{b"CALCULATOR BUSY"}
   else{b"TRANSFER READY"}
  }
+ pub(super) fn review_entry(self)->usize{if self.mode==Mode::Hex{HEX_REVIEW_ENTRY}else{REVIEW_ENTRY}}
  pub(super) fn duration_field(self)->Option<u8>{self.draft.map(|d|d.field)}
  pub(super) fn choices(self,large:bool)->&'static [LauncherChoice]{
-  if self.draft.is_some(){if large{&DURATION_LARGE_CHOICES}else{&DURATION_CHOICES}}else if self.review{if large{&REVIEW_LARGE_CHOICES}else{&REVIEW_CHOICES}}else if self.mode==Mode::Binary{&BINARY_CHOICES}else if self.mode==Mode::Time{&TIME_CHOICES}else if matches!(self.mode,Mode::Decimal|Mode::Octal){&DECIMAL_CHOICES}else{&CHOICES}
+  if self.draft.is_some(){if large{&DURATION_LARGE_CHOICES}else{&DURATION_CHOICES}}else if self.review{if large{&REVIEW_LARGE_CHOICES}else{&REVIEW_CHOICES}}else if self.mode==Mode::Binary{&BINARY_CHOICES}else if self.mode==Mode::Time{&TIME_CHOICES}else if matches!(self.mode,Mode::Decimal|Mode::Octal){&DECIMAL_CHOICES}else if !self.invalid{&HEX_CHOICES}else{&CHOICES}
  }
  pub(super) fn enabled(self,key:Key)->bool{
   if let Some(draft)=self.draft{return match key{
@@ -102,7 +103,7 @@ impl Converter{
    Key::Clear=>self.entered||self.invalid,
    Key::BitReview=>self.mode==Mode::Binary&&!self.invalid,
    Key::TimeReview=>self.mode==Mode::Time&&!self.invalid,
-   Key::RadixReview=>matches!(self.mode,Mode::Decimal|Mode::Octal)&&!self.invalid,
+   Key::RadixReview=>matches!(self.mode,Mode::Decimal|Mode::Hex|Mode::Octal)&&!self.invalid,
    Key::ComposeDuration=>self.mode==Mode::Time&&!self.invalid,
    Key::BackReview|Key::ToCalculator|Key::DurationPart(_)|Key::DurationApply|Key::DurationCancel|Key::DurationZero|Key::DurationRestore=>false,
   }
@@ -141,7 +142,7 @@ impl Converter{
    let offsets=if large{[230,202,174,146,118]}else{[226,198,170,142,114]};
    let mut show=|x,off,width,text:&[u8]|fitted_label(row,x,h-off,width,text,large,ink);
    show(42,if large{94}else{91},300,self.transfer_status(calculator_available));
-   if matches!(self.mode,Mode::Decimal|Mode::Octal){
+   if matches!(self.mode,Mode::Decimal|Mode::Hex|Mode::Octal){
     show(42,254,300,b"ALL RADICES");
     let mut digits=[0;10];let n=numeric::put_decimal(&mut digits,self.value);
     let (hex,hex_n)=numeric::hexadecimal(self.value);
@@ -232,6 +233,15 @@ pub(super) const CHOICES:[LauncherChoice;23]=[
 ];
 
 pub(super) const REVIEW_ENTRY:usize=3;
+const HEX_REVIEW_ENTRY:usize=23;
+// Keep every hexadecimal digit and original mode hit target. Only valid
+// Hex input has room for the separate review button beside the status.
+const HEX_CHOICES:[LauncherChoice;24]={
+ let mut choices=[CHOICES[0];24];let mut i=0;
+ while i<CHOICES.len(){choices[i]=CHOICES[i];i+=1;}
+ choices[HEX_REVIEW_ENTRY]=((272,222,76,22),LauncherAction::Converter(Key::RadixReview),b"BASES",b"");
+ choices
+};
 const OCTAL_ENTRY:usize=13;
 const DECIMAL_CHOICES:[LauncherChoice;23]={
  let mut choices=CHOICES;
@@ -386,6 +396,27 @@ mod routing_tests{
    assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),1);assert!(!m.open_notes);
    click(&mut m,310,h-62);assert!(m.settings==Some(SettingsPage::Home));assert_eq!(m.converter,Converter::new());
    m.control(b"Ka").unwrap();route(&mut m);click(&mut m,70,h-124);m.quarantine_pointer();assert_eq!(m.converter,Converter::new());
+  }
+ }
+ #[test]fn hexadecimal_review_keeps_all_sixteen_digits_and_restores_focus(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);route_for(&mut m,b"hex");
+   for &byte in b"hff"{m.control(&[b'U',byte]).unwrap();}
+   let original=m.converter;
+   assert_eq!(original.mode,Mode::Hex);assert_eq!(original.value,255);
+   for digit in 0..16{assert!(m.launcher_choices().iter().any(|(_,action,_,_)|
+      matches!(action,LauncherAction::Converter(Key::Digit(d)) if *d==digit)));}
+   click(&mut m,310,h-213);assert!(m.converter.review);
+   for &byte in b"1xhnt"{m.control(&[b'U',byte]).unwrap();}
+   assert_eq!((m.converter.value,m.converter.mode),(255,Mode::Hex));assert!(m.converter.review);
+   m.control(b"K\n").unwrap();assert_eq!(m.converter,original);assert_eq!(m.launcher_focus,Some(HEX_REVIEW_ENTRY));
+   click(&mut m,310,h-186);assert_eq!(m.converter.value,0xffa);
+   for _ in 0..6{m.control(b"Uf").unwrap();}
+   assert!(m.converter.invalid);
+   assert!(!m.launcher_choices().iter().any(|(_,action,_,_)|matches!(action,LauncherAction::Converter(Key::RadixReview))));
+   click(&mut m,310,h-213);assert!(!m.converter.review);
+   m.control(b"U\x08").unwrap();assert!(!m.converter.invalid);
+   assert!(m.launcher_choices().iter().any(|(_,action,_,_)|matches!(action,LauncherAction::Converter(Key::RadixReview))));
   }
  }
  #[test]fn octal_mode_visible_routing_and_exact_pixels(){

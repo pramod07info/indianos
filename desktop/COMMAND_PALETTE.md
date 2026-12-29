@@ -206,11 +206,14 @@ pure local conversions using the same unsigned helpers as Terminal radix
 and duration; nothing reads the clock, executes a Terminal command, or
 accesses files or storage.
 
-In DEC mode, **Bases** opens a read-only review of the same unsigned word
-in decimal, hexadecimal, octal, and both fixed-width binary halves. Back
-restores the precise input and focus; typing while reviewing cannot edit it.
-Octal is an output representation only; Terminal parsing and input remain
-unchanged. An overflowed input cannot open the review until explicitly recovered.
+In DEC, HEX and OCT modes, **Bases** opens a read-only review of the same
+unsigned word in decimal, hexadecimal, octal, and both fixed-width binary
+halves. Hex uses a separate status-band button so all sixteen hex digits
+and the original hit targets remain available. Back restores the exact
+input mode, value and focus; typing while reviewing cannot edit it. An
+overflowed input cannot open the review until explicitly recovered. Native
+OCT input remains bounded; this review does not change Terminal parsing or
+input.
 
 In BIN mode, **Bits** opens a read-only interpretation of the exact 32-bit
 word: unsigned and two's-complement signed decimal, hexadecimal, and the

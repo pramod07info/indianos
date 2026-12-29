@@ -48,8 +48,8 @@ def literal_pixel_expectation_errors(source):
         except AssertionError as exc:
             yield f"{prefix}: {exc}"
             continue
-        # Only the explicitly condensed memory button uses 11px pitch.
-        required = (len(label)-1)*11+10 if field.value == "calculator-memory-sub-label" else len(label)*12
+        # The explicitly condensed Memory and Hex review controls use 11px pitch.
+        required = (len(label)-1)*11+10 if field.value in ("calculator-memory-sub-label","converter-hex-bases") else len(label)*12
         if required > count:
             yield f"{prefix}: label exceeds {field.value} width"
         offset = node.args[3] if len(node.args) > 3 else None
@@ -1602,7 +1602,7 @@ class NormalDesktopControls(unittest.TestCase):
             # The memory subtraction label uses all 12 glyphs and condensed spacing.
             # Direct octal entry adds seven checks, including inert invalid digits.
             # Reverse duration composition adds four assertions, including Cancel's unchanged seconds.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 390)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 416)
             self.assertIn(("converter-transfer-status","VALUE TOO LARGE",(0,0),{}),new_checks)
             self.assertIn(("converter-transfer-status","TRANSFER READY",(0,0),{}),new_checks)
             self.assertIn(("calculator-status","CONVERSION LOADED",(0,0),{}),new_checks)
@@ -1622,7 +1622,7 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-signed"], ["-2147483647"] * 2)
             self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-ones"], ["2"] * 2)
             self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-zeros"], ["30"] * 2)
-            self.assertEqual([check[1] for check in new_checks if check[0] == "converter-radix-value-2"], ["377","377","37777777777"])
+            self.assertEqual([check[1] for check in new_checks if check[0] == "converter-radix-value-2"], ["377","377","377","377","37777777777"])
 
             self.assertIn(("converter-binary-hi", "1000000000000000", (0, 0), {}), new_checks)
             self.assertEqual([check[1] for check in new_checks if check[0] == "capacity-all-label-0"], ["KB"] * 3)
