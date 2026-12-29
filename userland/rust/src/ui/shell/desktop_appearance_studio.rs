@@ -3,7 +3,7 @@ use super::{LauncherAction,LauncherChoice,SceneRow,ShellPalette,ShellTheme,Rgb};
 use super::ShellTheme::*;
 
 #[derive(Clone,Copy,PartialEq,Eq,Debug)]
-pub(super) enum Page { Compare, Style, Recipes, Gallery, #[cfg(not(feature="slint-about"))] AccentGallery, #[cfg(not(feature="slint-about"))] AccentDetail, #[cfg(not(feature="slint-about"))] RecipeRecovery, #[cfg(not(feature="slint-about"))] RecipeCompare, #[cfg(not(feature="slint-about"))] RecipeTokens, #[cfg(not(feature="slint-about"))] Contrast, #[cfg(not(feature="slint-about"))] ContrastDetail(u8) }
+pub(super) enum Page { Compare, Style, Recipes, Gallery, #[cfg(not(feature="slint-about"))] AccentGallery, #[cfg(not(feature="slint-about"))] AccentDetail, #[cfg(not(feature="slint-about"))] StyleHistory, #[cfg(not(feature="slint-about"))] RecipeRecovery, #[cfg(not(feature="slint-about"))] RecipeCompare, #[cfg(not(feature="slint-about"))] RecipeTokens, #[cfg(not(feature="slint-about"))] Contrast, #[cfg(not(feature="slint-about"))] ContrastDetail(u8) }
 #[derive(Clone,Copy,PartialEq,Eq)]
 pub(super) enum Action {
  Open, Previous, Next, Inspect, ShowBaseline, Pin, Swap, ApplyTheme, ResetTheme, Back, Style,
@@ -13,7 +13,11 @@ pub(super) enum Action {
  #[cfg(not(feature="slint-about"))] AccentUse,
  #[cfg(not(feature="slint-about"))] AccentCancel,
  #[cfg(not(feature="slint-about"))] AccentInfo,
- #[cfg(not(feature="slint-about"))] AccentInfoBack, Chrome, Dock, ResetStyle, ApplyStyle, CancelStyle,
+ #[cfg(not(feature="slint-about"))] AccentInfoBack,
+ #[cfg(not(feature="slint-about"))] StyleHistory,
+ #[cfg(not(feature="slint-about"))] StyleHistoryBack,
+ #[cfg(not(feature="slint-about"))] StyleUndo,
+ #[cfg(not(feature="slint-about"))] StyleRedo, Chrome, Dock, ResetStyle, ApplyStyle, CancelStyle,
  Recipes, Gallery, WorkshopBack, Slot(usize), CaptureApplied, CaptureDraft, PreviewRecipe, ApplyRecipe, ClearRecipe, SwapRecipes, EditRecipe, StopRecipe, Group, GalleryTheme(usize), PreviewGallery, UseCandidate,
  #[cfg(not(feature="slint-about"))] RecipeRecovery,
  #[cfg(not(feature="slint-about"))] UndoRecipes,
@@ -107,10 +111,12 @@ pub(super) struct Studio{
  recipes:[Option<Recipe>;2], slot:usize, preview:Option<Recipe>, dark:bool, selection:usize, gallery_preview:bool,
  #[cfg(not(feature="slint-about"))] shelf:RecipeShelf,
  #[cfg(not(feature="slint-about"))] accent_candidate:u8,
+ #[cfg(not(feature="slint-about"))] style_undo:Option<StyleSpec>,
+ #[cfg(not(feature="slint-about"))] style_redo:Option<StyleSpec>,
 }
 impl Studio{
  pub(super) fn new(theme:ShellTheme,style:StyleSpec)->Self{
-  Self{page:Page::Compare,baseline:theme,candidate:turn(theme,false),inspect:false,baseline_on:false,draft:style,recipes:[None;2],slot:0,preview:None,dark:false,selection:0,gallery_preview:false,#[cfg(not(feature="slint-about"))] shelf:RecipeShelf::default(),#[cfg(not(feature="slint-about"))] accent_candidate:style.accent}
+  Self{page:Page::Compare,baseline:theme,candidate:turn(theme,false),inspect:false,baseline_on:false,draft:style,recipes:[None;2],slot:0,preview:None,dark:false,selection:0,gallery_preview:false,#[cfg(not(feature="slint-about"))] shelf:RecipeShelf::default(),#[cfg(not(feature="slint-about"))] accent_candidate:style.accent,#[cfg(not(feature="slint-about"))] style_undo:None,#[cfg(not(feature="slint-about"))] style_redo:None}
  }
  #[cfg(not(feature="slint-about"))]
  pub(super) fn restore_shelf(&mut self,shelf:RecipeShelf){self.recipes=shelf.slots;self.shelf=shelf;}
@@ -128,6 +134,7 @@ impl Studio{
   #[cfg(not(feature="slint-about"))] if matches!(self.page,Page::AccentGallery|Page::AccentDetail){
    return StyleSpec{accent:self.accent_candidate,..self.draft};
   }
+  #[cfg(not(feature="slint-about"))] if self.page==Page::StyleHistory{return self.draft;}
   if self.page==Page::Recipes{self.preview.map_or(applied,|r|r.style)}else if self.page==Page::Style{self.draft}else{applied}
  }
  fn gallery_theme(self)->ShellTheme{(if self.dark{DARK}else{LIGHT})[self.selection]}
@@ -142,12 +149,17 @@ impl Studio{
    #[cfg(not(feature="slint-about"))] AccentPick(index)=>self.page==Page::AccentGallery&&usize::from(index)<ACCENTS.len(),
    #[cfg(not(feature="slint-about"))] AccentUse|AccentCancel|AccentInfo=>self.page==Page::AccentGallery,
    #[cfg(not(feature="slint-about"))] AccentInfoBack=>self.page==Page::AccentDetail,
+   #[cfg(not(feature="slint-about"))] StyleHistory=>self.page==Page::Style,
+   #[cfg(not(feature="slint-about"))] StyleHistoryBack=>self.page==Page::StyleHistory,
+   #[cfg(not(feature="slint-about"))] StyleUndo=>self.page==Page::StyleHistory&&self.style_undo.is_some(),
+   #[cfg(not(feature="slint-about"))] StyleRedo=>self.page==Page::StyleHistory&&self.style_redo.is_some(),
    _=>true,
   }
  }
  pub(super) fn action(&mut self,action:Action,theme:&mut ShellTheme,applied:&mut StyleSpec){
   if !self.enabled(action){return;}
   #[cfg(not(feature="slint-about"))] let before=self.recipes;
+  #[cfg(not(feature="slint-about"))] let before_style=self.draft;
   match action{
    #[cfg(not(feature="slint-about"))] Contrast=>{self.page=Page::Contrast;},
    #[cfg(not(feature="slint-about"))] ContrastBack=>{self.page=Page::Compare;},
@@ -195,6 +207,10 @@ impl Studio{
    #[cfg(not(feature="slint-about"))] AccentCancel=>{self.accent_candidate=self.draft.accent;self.page=Page::Style;},
    #[cfg(not(feature="slint-about"))] AccentInfo=>self.page=Page::AccentDetail,
    #[cfg(not(feature="slint-about"))] AccentInfoBack=>self.page=Page::AccentGallery,
+   #[cfg(not(feature="slint-about"))] StyleHistory=>self.page=Page::StyleHistory,
+   #[cfg(not(feature="slint-about"))] StyleHistoryBack=>self.page=Page::Style,
+   #[cfg(not(feature="slint-about"))] StyleUndo=>if let Some(previous)=self.style_undo.take(){self.style_redo=Some(self.draft);self.draft=previous;},
+   #[cfg(not(feature="slint-about"))] StyleRedo=>if let Some(next)=self.style_redo.take(){self.style_undo=Some(self.draft);self.draft=next;},
    Wallpaper=>self.draft.wallpaper=(self.draft.wallpaper+1)%3,
    Chrome=>self.draft.crisp=!self.draft.crisp,
    Dock=>self.draft.quiet_dock=!self.draft.quiet_dock,
@@ -205,9 +221,17 @@ impl Studio{
   }
   #[cfg(not(feature="slint-about"))]
   if matches!(action,CaptureApplied|CaptureDraft|ClearRecipe|SwapRecipes){self.shelf.change(before,self.recipes);}
+  #[cfg(not(feature="slint-about"))] {
+   // This recovery belongs only to the private current Style draft.
+   // Opening a new draft or committing/cancelling clears its history.
+   if matches!(action,Style|ApplyStyle|CancelStyle|ApplyRecipe){self.style_undo=None;self.style_redo=None;}
+   else if matches!(action,AccentBack|AccentNext|AccentUse|Wallpaper|Chrome|Dock|ResetStyle|EditRecipe)&&before_style!=self.draft{
+    self.style_undo=Some(before_style);self.style_redo=None;
+   }
+  }
  }
  pub(super) fn choices(self)->&'static [LauncherChoice]{
-  match self.page{Page::Compare=>&COMPARE,#[cfg(feature="slint-about")] Page::Style=>&STYLE,#[cfg(not(feature="slint-about"))] Page::Style=>&STYLE_NATIVE,#[cfg(not(feature="slint-about"))] Page::AccentGallery=>&ACCENT_GALLERY,#[cfg(not(feature="slint-about"))] Page::AccentDetail=>&ACCENT_DETAIL,Page::Recipes=>RECIPES,Page::Gallery=>if self.dark{&GALLERY_DARK}else{&GALLERY_LIGHT}, #[cfg(not(feature="slint-about"))] Page::RecipeRecovery=>&RECOVERY, #[cfg(not(feature="slint-about"))] Page::RecipeCompare=>&RECIPE_COMPARE, #[cfg(not(feature="slint-about"))] Page::RecipeTokens=>&RECIPE_TOKENS, #[cfg(not(feature="slint-about"))] Page::Contrast=>&CONTRAST, #[cfg(not(feature="slint-about"))] Page::ContrastDetail(_)=>&CONTRAST_DETAIL}
+  match self.page{Page::Compare=>&COMPARE,#[cfg(feature="slint-about")] Page::Style=>&STYLE,#[cfg(not(feature="slint-about"))] Page::Style=>&STYLE_NATIVE,#[cfg(not(feature="slint-about"))] Page::AccentGallery=>&ACCENT_GALLERY,#[cfg(not(feature="slint-about"))] Page::AccentDetail=>&ACCENT_DETAIL,#[cfg(not(feature="slint-about"))] Page::StyleHistory=>&STYLE_HISTORY,Page::Recipes=>RECIPES,Page::Gallery=>if self.dark{&GALLERY_DARK}else{&GALLERY_LIGHT}, #[cfg(not(feature="slint-about"))] Page::RecipeRecovery=>&RECOVERY, #[cfg(not(feature="slint-about"))] Page::RecipeCompare=>&RECIPE_COMPARE, #[cfg(not(feature="slint-about"))] Page::RecipeTokens=>&RECIPE_TOKENS, #[cfg(not(feature="slint-about"))] Page::Contrast=>&CONTRAST, #[cfg(not(feature="slint-about"))] Page::ContrastDetail(_)=>&CONTRAST_DETAIL}
  }
  #[cfg(not(feature="slint-about"))]
  pub(super) fn choices_for_access(self,large:bool)->&'static [LauncherChoice]{
@@ -225,6 +249,21 @@ impl Studio{
   // The normal footer is too short for 21-pixel text. Its clear controls
   // remain present in Large Labels mode instead of drawing over them.
   if !large{row.text(42,h-57,b"STYLE PREVIEW ONLY",ink);}
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn render_style_history(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,focus:Option<Action>){
+  let (title,other)=if focus==Some(StyleRedo){(b"REDO TO".as_slice(),self.style_redo)}
+   else if focus==Some(StyleUndo)||self.style_undo.is_some(){(b"UNDO TO".as_slice(),self.style_undo)}
+   else{(b"REDO TO".as_slice(),self.style_redo)};
+  for (x,heading,style) in [(42,b"CURRENT".as_slice(),Some(self.draft)),(205,title,other)]{
+   row.text(x,h-249,heading,ink);
+   let Some(style)=style else {row.text(x,h-231,b"NONE",ink);continue;};
+   row.fill(x,h-231,16,14,rgb(style.accent()));row.text(x+23,h-231,accent_name(style.accent),ink);
+   row.text(x,h-207,match style.wallpaper{1=>b"WALL REVERSE",2=>b"WALL FLAT",_=>b"WALL GRAD"},ink);
+   row.text(x,h-184,if style.crisp{b"CHROME CRISP"}else{b"CHROME STD"},ink);
+   row.text(x,h-161,if style.quiet_dock{b"DOCK QUIET"}else{b"DOCK STD"},ink);
+  }
+  row.text(42,h-57,b"DRAFT ONLY NO APPLY",ink);
  }
  /// Read-only view of the candidate color and the actual keyboard focus
  /// cue. Cool Focus takes precedence over High Contrast, as in the renderer.
@@ -444,9 +483,17 @@ const STYLE:[LauncherChoice;10]=[
 #[cfg(not(feature="slint-about"))]
 pub(super) const ACCENT_GALLERY_INDEX:usize=2;
 #[cfg(not(feature="slint-about"))]
-const STYLE_NATIVE:[LauncherChoice;11]=[
- STYLE[0],STYLE[1],((32,215,316,18),LauncherAction::Studio(AccentGallery),b"ACCENT GALLERY",b""),
+const STYLE_NATIVE:[LauncherChoice;12]=[
+ STYLE[0],STYLE[1],((32,215,153,18),LauncherAction::Studio(AccentGallery),b"ACCENTS",b""),
+ ((195,215,153,18),LauncherAction::Studio(StyleHistory),b"STYLE EDITS",b""),
  STYLE[2],STYLE[3],STYLE[4],STYLE[5],STYLE[6],STYLE[7],STYLE[8],STYLE[9],
+];
+#[cfg(not(feature="slint-about"))]
+pub(super) const STYLE_HISTORY_INDEX:usize=3;
+#[cfg(not(feature="slint-about"))]
+const STYLE_HISTORY:[LauncherChoice;3]=[
+ c(32,119,StyleUndo,b"UNDO EDIT",b""),c(195,119,StyleRedo,b"REDO EDIT",b""),
+ c(32,87,StyleHistoryBack,b"BACK STYLE",b""),
 ];
 #[cfg(not(feature="slint-about"))]
 const fn accent_pick(x:i32,y:i32,index:u8)->LauncherChoice{
@@ -574,6 +621,23 @@ mod tests{
    s.action(a,&mut theme,&mut applied);
   }
   assert_eq!(applied.accent(),(188,125,226));
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]
+ fn style_history_recovers_only_actual_draft_edits_and_apply_closes_it(){
+  let mut theme=CrystalLight;let mut applied=StyleSpec::default();let mut s=Studio::new(theme,applied);
+  for a in [Style,AccentNext,Wallpaper,StyleHistory]{s.action(a,&mut theme,&mut applied);}
+  assert_eq!(s.draft.wallpaper,1);assert!(s.enabled(StyleUndo));
+  s.action(StyleUndo,&mut theme,&mut applied);assert_eq!(s.draft.wallpaper,0);assert!(s.enabled(StyleRedo));assert!(!s.enabled(StyleUndo));
+  s.action(StyleRedo,&mut theme,&mut applied);assert_eq!(s.draft.wallpaper,1);
+  s.action(StyleUndo,&mut theme,&mut applied);s.action(StyleHistoryBack,&mut theme,&mut applied);
+  // Rejected/Cancelled preview does not consume redo; actual edit does.
+  s.action(AccentGallery,&mut theme,&mut applied);s.action(AccentPick(5),&mut theme,&mut applied);s.action(AccentCancel,&mut theme,&mut applied);
+  assert!(s.style_redo.is_some());s.action(Chrome,&mut theme,&mut applied);assert!(s.style_redo.is_none());
+  assert!(!applied.crisp);s.action(StyleHistory,&mut theme,&mut applied);s.action(StyleUndo,&mut theme,&mut applied);
+  assert!(!s.draft.crisp);assert!(s.style_redo.is_some());s.action(StyleHistoryBack,&mut theme,&mut applied);
+  s.action(ApplyStyle,&mut theme,&mut applied);assert_eq!(applied.accent(),(105,215,193));
+  assert!(s.style_undo.is_none()&&s.style_redo.is_none());
  }
  #[test]
  fn draft_effects_are_independent_and_cancel_is_non_destructive(){
@@ -798,6 +862,31 @@ mod contrast_tests{
    }
    click(&mut m,100,h-76);assert_eq!(m.studio.unwrap().page,Page::AccentGallery);
    assert_eq!(m.launcher_focus,Some(ACCENT_INFO_INDEX));
+  }
+ }
+ #[test]
+ fn style_history_native_preview_pixels_and_routes_preserve_applied_style(){
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=fixture(w,h);let applied=m.style;let windows=m.frame.windows;
+   m.control(b"Ka").unwrap();click(&mut m,84,h-90);click(&mut m,84,h-57);click(&mut m,245,h-102);
+   click(&mut m,245,h-184);click(&mut m,100,h-157);assert_eq!(m.studio.unwrap().draft.wallpaper,1);
+   click(&mut m,245,h-205);assert_eq!(m.studio.unwrap().page,Page::StyleHistory);
+   let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (x,off,text,span) in [(42,207,b"WALL REVERSE".as_slice(),144),(205,207,b"WALL GRAD",144)]{
+     for y in h-off..h-off+14{
+      let mut actual=vec![0;usize::from(w)];m.render_row(y,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      let mut expected=vec![0;usize::from(w)];SceneRow{y:y as i32,pixels:&mut expected}.text(x as i32,(h-off)as i32,text,ink);
+      assert!(actual[x..x+span].iter().zip(&expected[x..x+span]).all(|(&a,&b)|(a==ink)==(b==ink)));
+     }
+    }
+   }
+   m.access=0;m.control(b"K\t").unwrap();assert_eq!(m.studio.unwrap().draft.wallpaper,1);
+   m.control(b"K\n").unwrap();assert_eq!(m.studio.unwrap().draft.wallpaper,0);assert!(m.style==applied);
+   m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();assert_eq!(m.studio.unwrap().draft.wallpaper,1);
+   click(&mut m,100,h-76);assert_eq!(m.studio.unwrap().page,Page::Style);assert_eq!(m.launcher_focus,Some(STYLE_HISTORY_INDEX));
+   assert!(m.style==applied);assert_eq!(m.frame.windows,windows);
   }
  }
  #[test]

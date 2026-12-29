@@ -2695,7 +2695,22 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
     verify_text_pixels(returned,"appearance-title","STYLE STUDIO")
     if color_at(returned,43,height-230)!=bytes((105,215,193)):
         raise AssertionError("Cancel changed the Style draft")
-    move("up") # Next Accent, then preserve the original Apply route.
+    move("down")  # Style Edits, separate from applied style and recipes.
+    choose()
+    history=screen("style-history-before")
+    verify_text_pixels(history,"appearance-title","STYLE HISTORY")
+    if color_at(history,43,height-230)!=bytes((105,215,193)) or color_at(history,206,height-230)!=bytes((247,159,60)):
+        raise AssertionError("Style history did not show current Mint and previous Amber")
+    move("tab");choose()  # Undo only the private draft.
+    undone_style=screen("style-history-undone")
+    if color_at(undone_style,43,height-230)!=bytes((247,159,60)):
+        raise AssertionError("Style history undo did not restore the exact prior draft")
+    move("tab");choose()  # Redo the private Mint draft.
+    redone_style=screen("style-history-redone")
+    if color_at(redone_style,43,height-230)!=bytes((105,215,193)):
+        raise AssertionError("Style history redo did not restore the exact draft")
+    move("tab");choose()  # Back, focus restored to Style Edits.
+    move("up",2) # Next Accent, then preserve the original Apply route.
     move("up", 2)
     choose()  # Apply Style and return to comparison.
     acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
