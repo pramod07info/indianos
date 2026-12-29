@@ -1449,6 +1449,65 @@ fn pin_inspection_changes_names_only_and_returns_to_source_selection() {
 }
 
 #[test]
+fn pin_go_opens_exact_favorite_and_restores_filtered_browse_without_reads() {
+    use desktop_notes::{Action as N, Notes};
+    let mut f=Notes::new();
+    f.key(b'b');assert_eq!(f.key(b'\n'),N::ListShared);
+    f.reply(b"Jf:alpha\nf:alpine\nf:beta\n");
+    for &k in b"fal\nv" { assert_eq!(f.key(k),N::Paint); }
+    assert_eq!(f.fields()[1],b"alpha");
+    assert_eq!(f.key(b'g'),N::Paint);assert_eq!(f.fields()[3],b"PIN BEFORE GO");
+    for &k in b"p\t" { assert_eq!(f.key(k),N::Paint); }
+    assert_eq!(f.key(0x0e),N::Paint);assert_eq!(f.fields()[1],b"alpine");
+    for &k in b"vpg" { assert_eq!(f.key(k),N::Paint); }
+    assert_eq!(f.fields()[0],b"FAVORITE NOTES");assert_eq!(f.fields()[1],b"alpine");
+    assert_eq!(f.key(0x10),N::Paint);assert_eq!(f.fields()[1],b"alpha");
+    assert_eq!(f.key(b'\t'),N::Paint);assert_eq!(f.fields()[0],b"NOTE PIN STATUS");
+    assert_eq!(f.fields()[1],b"alpine");
+    assert_eq!(f.key(b'\t'),N::Paint);assert_eq!(f.fields()[0],b"FIND SHARED NOTES");
+    assert_eq!(f.fields()[1],b"alpine");
+    f.key(b'i');assert_eq!(f.fields()[2],b"CONTAINS A TO Z");
+    f.key(b'\t');assert_eq!(f.fields()[1],b"alpine");
+}
+#[test]
+fn pin_go_restores_recent_source_by_name_after_real_read_reorders_history() {
+    use desktop_notes::{Action as N, Notes};
+    use terminal_fs::{Command, Name};
+    let mut f=Notes::new();successful_note_open(&mut f,b"alpha");
+    let mut f=Notes::with_recents(f.recents());successful_note_open(&mut f,b"beta");
+    let mut f=Notes::with_recents(f.recents());f.key(b'r');
+    assert_eq!(f.fields()[1],b"beta");f.key(b'p');f.key(0x0e);f.key(b'p');f.key(0x10);
+    for &k in b"vg" { assert_eq!(f.key(k),N::Paint); }
+    assert_eq!(f.fields()[1],b"beta");f.key(0x0e);assert_eq!(f.fields()[1],b"alpha");
+    assert_eq!(f.key(b'\n'),N::Submit(Command::Read(Name::parse(b"alpha").unwrap())));
+    f.reply(b"Dbody");
+    assert_eq!(f.key(b'\t'),N::Paint);assert_eq!(f.fields()[0],b"FAVORITE NOTES");
+    assert_eq!(f.key(b'\t'),N::Paint);assert_eq!(f.fields()[0],b"NOTE PIN STATUS");
+    assert_eq!(f.fields()[1],b"beta");f.key(b'\t');assert_eq!(f.fields()[1],b"beta");
+    f.key(0x10);assert_eq!(f.fields()[1],b"alpha");
+}
+
+#[test]
+fn pin_go_does_not_retarget_when_source_is_displaced_from_recents() {
+    use desktop_notes::{Action as N, Notes};
+    use terminal_fs::{Command, Name};
+    let mut f=Notes::new();successful_note_open(&mut f,b"old");
+    let mut f=Notes::with_recents(f.recents());f.key(b'r');f.key(b'p');f.key(b'\t');
+    for name in [b"a".as_slice(),b"b",b"c",b"d"] {
+        successful_note_open(&mut f,name);f=Notes::with_recents(f.recents());
+    }
+    f.key(b'r');for _ in 0..3 {f.key(0x0e);}
+    assert_eq!(f.fields()[1],b"a");f.key(b'p');f.key(b'v');f.key(b'g');
+    assert_eq!(f.fields()[1],b"a");f.key(0x10);
+    assert_eq!(f.key(b'\n'),N::Submit(Command::Read(Name::parse(b"old").unwrap())));
+    f.reply(b"Dbody");f.key(b'\t');assert_eq!(f.fields()[0],b"FAVORITE NOTES");
+    f.key(b'\t');assert_eq!(f.fields()[0],b"RECENT NOTES");
+    assert_eq!(f.fields()[3],b"SOURCE NOT IN HISTORY");assert_ne!(f.fields()[1],b"a");
+    f.key(b'\t');f.key(b'p');assert_eq!(f.fields()[1],b"old");
+    f.key(b'\t');assert_eq!(f.fields()[0],b"HOME CANVAS NOTES");
+}
+
+#[test]
 fn clean_and_discarded_browse_note_returns_to_same_filtered_selection() {
     use desktop_notes::{Action as N, Notes};
     use terminal_fs::{Command, Name};

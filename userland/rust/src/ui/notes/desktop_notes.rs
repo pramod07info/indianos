@@ -297,6 +297,7 @@ pub struct Notes {
     recent: Recents,
     recent_index: usize,
     favorite_index: usize,
+    favorite_return: Option<(bool, Name)>, // exact Pin Inspect source (catalog vs recent)
     bench: Workbench,
     catalog: Catalog,
     catalog_query: Option<Query>,
@@ -313,7 +314,7 @@ impl Notes {
                body: [0; MAX_DATA], body_len: 0, original: [0; MAX_DATA], original_len: 0,
                status: MENU_HINT, blocked: false, previous_status: b"",
                copy: [0; NAME_LIMIT], copy_len: 0, copy_blocked: false, show_saved: true,
-               recent, recent_index: 0, favorite_index: 0, bench: Workbench::empty(), catalog: Catalog::new(),
+               recent, recent_index: 0, favorite_index: 0, favorite_return: None, bench: Workbench::empty(), catalog: Catalog::new(),
                catalog_query: None, catalog_ready: false, named_from_catalog: false }
     }
 
@@ -658,7 +659,7 @@ impl Notes {
             }
             b'v' | b'V' if self.recent.at(self.recent_index).is_some() => {
                 self.page = Page::PinInspect { catalog: false };
-                self.status = b"P PIN U UNPIN TAB";
+                self.status = b"P PIN U UNPIN G GO";
             }
             b'p' | b'P' => {
                 if let Some(name) = self.recent.at(self.recent_index).copied() {
@@ -708,19 +709,51 @@ impl Notes {
             } else if key.eq_ignore_ascii_case(&b'u') {
                 self.status = if self.recent.unpin_name(name) { b"FAVORITE REMOVED" }
                     else { b"NOT PINNED" };
+            } else if key.eq_ignore_ascii_case(&b'g') {
+                if let Some(slot) = self.recent.favorite_index(name) {
+                    self.favorite_return = Some((catalog, name));
+                    self.favorite_index = slot;
+                    self.page = Page::Favorites;
+                    self.favorite_hint();
+                } else { self.status = b"PIN BEFORE GO"; }
             }
         }
         Action::Paint
     }
 
     fn favorite_hint(&mut self) {
-        self.status = if self.recent.favorites_len == 0 { b"TAB BACK TO MENU" }
+        self.status = if self.favorite_return.is_some() {
+            if self.recent.favorites_len == 0 { b"TAB BACK TO PIN" } else { b"ENTER OPEN TAB PIN" }
+        } else if self.recent.favorites_len == 0 { b"TAB BACK TO MENU" }
             else { FAVORITES_HINT };
     }
 
     fn favorite_key(&mut self, key: u8, enter: bool) -> Action {
         match key {
-            b'\t' => { self.page = Page::Menu; self.status = MENU_HINT; }
+            b'\t' => {
+                if let Some((catalog, name)) = self.favorite_return.take() {
+                    if catalog && self.catalog.selected() == Some(&name) {
+                        self.page = Page::PinInspect { catalog: true };
+                        self.status = b"P PIN U UNPIN G GO";
+                    } else if !catalog {
+                        // A successful note read may have reordered Recent.
+                        // Restore the exact source name rather than its old slot.
+                        self.page = Page::Recent;
+                        if let Some(index) = self.recent.entries[..self.recent.len].iter()
+                            .position(|entry| *entry == Some(name)) {
+                            self.recent_index = index;
+                            self.page = Page::PinInspect { catalog: false };
+                            self.status = b"P PIN U UNPIN G GO";
+                        } else {
+                            self.recent_index = self.recent_index.min(self.recent.len.saturating_sub(1));
+                            self.status = b"SOURCE NOT IN HISTORY";
+                        }
+                    } else {
+                        self.page = Page::Catalog;
+                        self.catalog_hint();
+                    }
+                } else { self.page = Page::Menu; self.status = MENU_HINT; }
+            }
             0x10 => {
                 self.favorite_index = self.favorite_index.saturating_sub(1);
                 self.favorite_hint();
@@ -937,7 +970,7 @@ impl Notes {
             Page::Catalog if self.catalog_ready && self.catalog.selected().is_some()
                 && key.eq_ignore_ascii_case(&b'v') => {
                 self.page = Page::PinInspect { catalog: true };
-                self.status = b"P PIN U UNPIN TAB";
+                self.status = b"P PIN U UNPIN G GO";
             }
             Page::Catalog if self.catalog_ready && key.eq_ignore_ascii_case(&b'p') => {
                 if let Some(name) = self.catalog.selected().copied() {
@@ -1004,6 +1037,7 @@ impl Notes {
         if key == 0 {
             // A dropped stream cannot append to or save a previous draft.
             self.forget();
+            self.favorite_return = None;
             self.page = Page::InputLost;
             self.status = b"ENTER TO RESTART";
             return Action::Paint;
