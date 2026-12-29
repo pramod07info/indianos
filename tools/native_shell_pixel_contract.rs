@@ -229,6 +229,12 @@ fn main(){
         capture(&mut m,out,"calculator-large-overflow");
         for &byte in b"x12+3=="{m.control(&[b'U',byte]).expect("large calculator repeat");}
         capture(&mut m,out,"calculator-large-repeat");
+        click(&mut m,310,h-274);click(&mut m,100,h-236);
+        capture(&mut m,out,"calculator-large-history-detail");
+        click(&mut m,100,h-90);click(&mut m,250,h-58);
+        click(&mut m,100,h-140);click(&mut m,250,h-69);
+        key(&mut m,b'\t');capture(&mut m,out,"calculator-large-memory-preview");
+        key(&mut m,b'\n');capture(&mut m,out,"calculator-large-memory-restored");
         key(&mut m,b'a');key(&mut m,b'a');key(&mut m,b'g');
         click(&mut m,170,h-200);click(&mut m,295,h-88);
         click(&mut m,160,h-55);click(&mut m,100,h-82);

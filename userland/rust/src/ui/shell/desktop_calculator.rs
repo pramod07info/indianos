@@ -209,7 +209,10 @@ impl Calculator{
    _=>true,
   }
  }
- pub(super) fn draw_history(self,row:&mut SceneRow<'_>,h:i32,ink:u32,page:HistoryPage,focused:Option<HistoryAction>){
+ pub(super) fn draw_history(self,row:&mut SceneRow<'_>,h:i32,ink:u32,page:HistoryPage,focused:Option<HistoryAction>,large:bool){
+  let mut field=|x,offset,span,text:&[u8]|if large{
+   super::dock_quick::fitted_label(row,x,h-offset,span,text,true,ink);
+  }else{row.text(x,h-offset,text,ink);};
   match page{
    HistoryPage::List=>{
     if !self.has_history(){row.text(42,h-247,b"NO CALCULATIONS",ink);}
@@ -218,29 +221,30 @@ impl Calculator{
    HistoryPage::Detail(slot)=>{
     if let Some(record)=self.history.get(usize::from(slot)).copied().flatten(){
      for (y,label,value) in [(250,b"FIRST".as_slice(),record.a),(202,b"SECOND",record.b),(178,b"RESULT",record.result)]{
-      let (number,n)=decimal(value);row.text(42,h-y,label,ink);row.text(174,h-y,&number[..n],ink);
+      let (number,n)=decimal(value);field(42,y,124,label);field(174,y,174,&number[..n]);
      }
-     row.text(42,h-226,b"OPERATOR",ink);row.text(174,h-226,record.op.label(),ink);
-     row.text(42,h-143,if self.can_use(slot){b"USE RESULT TO START"}else{b"CLEAR CURRENT FIRST"},ink);
-     row.text(42,h-123,if self.converted_value(slot).is_some(){b"COPY ONLY"}else{b"NEGATIVE"},ink);
-    }else{row.text(42,h-250,b"NO SUCH CALCULATION",ink);}
-
+     field(42,226,124,b"OPERATOR");field(174,226,174,record.op.label());
+     // The Copy/negative explanation stays left of the separate Convert
+     // hit rectangle. The enlarged action explanation ends above it.
+     field(42,if large{150}else{143},306,if self.can_use(slot){b"USE RESULT TO START"}else{b"CLEAR CURRENT FIRST"});
+     field(42,if large{126}else{123},145,if self.converted_value(slot).is_some(){b"COPY ONLY"}else{b"NEGATIVE"});
+    }else{field(42,250,306,b"NO SUCH CALCULATION");}
    },
    HistoryPage::Memory=>{
-    row.text(42,h-249,b"REGISTER",ink);
-    if let Some(value)=self.memory{let (n,len)=decimal(value);row.text(174,h-249,&n[..len],ink);}
-    else{row.text(174,h-249,b"EMPTY",ink);}
-    row.text(42,h-226,b"CURRENT",ink);
-    if let Some(value)=self.memory_input(){let (n,len)=decimal(value);row.text(174,h-226,&n[..len],ink);}
-    else{row.text(174,h-226,b"NONE",ink);}
+    field(42,249,124,b"REGISTER");
+    if let Some(value)=self.memory{let (n,len)=decimal(value);field(174,249,174,&n[..len]);}
+    else{field(174,249,174,b"EMPTY");}
+    field(42,226,124,b"CURRENT");
+    if let Some(value)=self.memory_input(){let (n,len)=decimal(value);field(174,226,174,&n[..len]);}
+    else{field(174,226,174,b"NONE");}
     // Focus is a read-only inspection of the exact previous register.
     // Never replace the current entry or consume the one-shot undo here.
     if let Some(previous)=self.memory_undo.filter(|_|focused==Some(HistoryAction::MemoryUndo)){
-     row.text(42,h-203,b"UNDO TO",ink);
-     if let Some(value)=previous{let (n,len)=decimal(value);row.text(174,h-203,&n[..len],ink);}
-     else{row.text(174,h-203,b"EMPTY",ink);}
-    }else{row.text(42,h-203,self.memory_status,ink);}
-    row.text(42,h-181,if self.invalid_entry{b"FIX INVALID ENTRY"}else if self.can_recall(){b"RECALL READY"}else if self.memory.is_some(){b"CURRENT ENTRY KEPT"}else{b"STORE A VALUE"},ink);
+     field(42,203,124,b"UNDO TO");
+     if let Some(value)=previous{let (n,len)=decimal(value);field(174,203,174,&n[..len]);}
+     else{field(174,203,174,b"EMPTY");}
+    }else{field(42,203,306,self.memory_status);}
+    field(42,181,306,if self.invalid_entry{b"FIX INVALID ENTRY"}else if self.can_recall(){b"RECALL READY"}else if self.memory.is_some(){b"CURRENT ENTRY KEPT"}else{b"STORE A VALUE"});
    },
    HistoryPage::ConfirmRemove(slot)=>{
     row.text(42,h-249,b"REMOVE ONLY THIS ITEM",ink);
@@ -597,6 +601,48 @@ mod routing_tests{
    m.control(b"U\x08").unwrap();m.control(b"U2").unwrap();m.control(b"U=").unwrap();
    assert_eq!(m.calculator.entry,1073741824);
    assert_eq!(m.calculator.status,b"RESULT");
+  }
+ }
+ #[test]fn enlarged_history_and_memory_keep_full_signed_values_and_read_only_undo_preview(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);route(&mut m);
+   for &key in b"s2147483648+0="{m.control(&[b'U',key]).unwrap();}
+   assert_eq!(m.calculator.entry,i32::MIN);
+   m.access=HIGH_CONTRAST|STRONG_FOCUS;
+   m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+   let verify=|m:&Manager,fields:&[(usize,u16,usize,&[u8])]|{
+    for &(x,off,span,text) in fields{
+     let scale=if text.len()*18<=span{3}else{2};
+     let pitch=if text.len()*6*scale<=span{6*scale}else{5*scale+1};
+     assert!((text.len()-1)*pitch+5*scale<=span);
+     for dy in 0..21{
+      let mut pixels=vec![0;usize::from(w)];
+      m.render_row(h-off+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..span{
+       let (i,local)=(dx/pitch,dx%pitch);
+       let lit=i<text.len()&&local<5*scale&&font::glyph(text[i])[dy/3]&(1<<(4-local/scale))!=0;
+       assert_eq!(pixels[x+dx]==0xffffff,lit,"field {text:?} {dx},{dy} on {w}x{h}");
+      }
+     }
+    }
+   };
+   let before=m.calculator;
+   click(&mut m,310,h-274);click(&mut m,100,h-236);pointer(&mut m,w-8,100,false);
+   verify(&m,&[(42,250,124,b"FIRST"),(174,250,174,b"-2147483648"),
+    (174,226,174,b"ADD"),(174,202,174,b"0"),(174,178,174,b"-2147483648"),
+    (42,150,306,b"USE RESULT TO START"),(42,126,145,b"NEGATIVE")]);
+   assert_eq!(m.calculator,before);
+   click(&mut m,100,h-90);click(&mut m,250,h-58);click(&mut m,100,h-140);click(&mut m,250,h-69);
+   let cleared=m.calculator;
+   m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(6));pointer(&mut m,w-8,100,false);
+   verify(&m,&[(174,249,174,b"EMPTY"),(174,226,174,b"-2147483648"),
+     (42,203,124,b"UNDO TO"),(174,203,174,b"-2147483648"),(42,181,306,b"STORE A VALUE")]);
+   assert_eq!(m.calculator,cleared);
+   m.control(b"K\n").unwrap();
+   assert_eq!((m.calculator.memory,m.calculator.entry,m.calculator.history),
+    (Some(i32::MIN),i32::MIN,before.history));
+   verify(&m,&[(174,249,174,b"-2147483648"),(174,226,174,b"-2147483648"),
+     (42,203,306,b"MEMORY RESTORED"),(42,181,306,b"RECALL READY")]);
   }
  }
  #[test]fn utility_labels_preserve_every_glyph_and_both_focus_edges(){

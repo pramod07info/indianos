@@ -155,12 +155,16 @@ def verify_utility_family_large(image) -> None:
 
 def verify_calculator_large(image, label: str, operand: str, value: str, operator: str, status: str,
                             ink: bytes = bytes((38, 53, 80))) -> None:
-    """Independently inspect all 21 rows of every enlarged calculator field."""
+    verify_large_calculator_fields(image, (
+        (42,266,76,label),(124,266,146,operand),
+        (42,244,76,"VALUE"),(124,244,136,value),(268,244,80,operator),
+        (42,223,232,status)), ink)
+
+
+def verify_large_calculator_fields(image, fields, ink: bytes = bytes((38, 53, 80))) -> None:
+    """Independently inspect all 21 rows of each enlarged calculator field."""
     height = image[1]
-    for x, off, span, text in (
-            (42,266,76,label),(124,266,146,operand),
-            (42,244,76,"VALUE"),(124,244,136,value),(268,244,80,operator),
-            (42,223,232,status)):
+    for x, off, span, text in fields:
         scale = 3 if len(text) * 18 <= span else 2
         pitch = 6 * scale if len(text) * 6 * scale <= span else 5 * scale + 1
         if text and (len(text)-1)*pitch+5*scale > span:
@@ -171,6 +175,23 @@ def verify_calculator_large(image, label: str, operand: str, value: str, operato
                 lit = cell < len(text) and local < 5*scale and GLYPHS[text[cell]][dy//3] & (1 << (4-local//scale))
                 if (color_at(image,x+dx,height-off+dy)==ink) != bool(lit):
                     raise AssertionError(f"Enlarged calculator field clipped or obscured: {text!r} at {dx},{dy}")
+
+
+def verify_calculator_large_history(image) -> None:
+    verify_large_calculator_fields(image, (
+        (42,250,124,"FIRST"),(174,250,174,"15"),
+        (42,226,124,"OPERATOR"),(174,226,174,"ADD"),
+        (42,202,124,"SECOND"),(174,202,174,"3"),
+        (42,178,124,"RESULT"),(174,178,174,"18"),
+        (42,150,306,"USE RESULT TO START"),(42,126,145,"COPY ONLY")))
+
+
+def verify_calculator_large_memory(image, *, restored: bool) -> None:
+    fields = [(42,249,124,"REGISTER"),(174,249,174,"18" if restored else "EMPTY"),
+              (42,226,124,"CURRENT"),(174,226,174,"18")]
+    fields += [(42,203,306,"MEMORY RESTORED"),(42,181,306,"RECALL READY")] if restored else [
+        (42,203,124,"UNDO TO"),(174,203,174,"18"),(42,181,306,"STORE A VALUE")]
+    verify_large_calculator_fields(image, fields)
 
 
 def verify_capacity_decimal(image, byte_count: int, transfer_label: str = "BINARY KIB TO TIB") -> None:
@@ -6075,6 +6096,17 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     verify_calculator_large(shot("calculator-large-overflow"),"FIRST","-2147483648","-1","DIV","NUMBER OUT OF RANGE")
     utility_keys(session,"x","1","2","shift-equal","3","equal","equal")
     verify_calculator_large(shot("calculator-large-repeat"),"REPEAT","3","18","ADD","REPEAT RESULT")
+    click((310,height-274));click((100,height-236))  # History detail.
+    move_pointer(session,pointer,park);pointer=park
+    verify_calculator_large_history(shot("calculator-large-history-detail"))
+    click((100,height-90));click((250,height-58))  # Memory.
+    click((100,height-140));click((250,height-69))  # Store then Clear.
+    acknowledged_key(session,"tab","desktop Apps keyboard focus advanced")
+    move_pointer(session,pointer,park);pointer=park
+    verify_calculator_large_memory(shot("calculator-large-memory-preview"),restored=False)
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    verify_calculator_large_memory(shot("calculator-large-memory-restored"),restored=True)
+    click((100,height-69));click((100,height-90))
     click((310,height-62))  # Return without touching another app.
     click((100,height-152))  # Converter.
     utility_keys(session,*"4095","t")
