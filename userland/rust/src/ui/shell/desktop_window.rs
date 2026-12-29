@@ -1626,6 +1626,8 @@ impl Manager{
       #[cfg(not(feature="slint-about"))]
       if matches!(action,StudioAction::AccentUse|StudioAction::AccentCancel){self.launcher_focus=Some(appearance_studio::ACCENT_GALLERY_INDEX);}
       #[cfg(not(feature="slint-about"))]
+      if action==StudioAction::AccentInfoBack{self.launcher_focus=Some(appearance_studio::ACCENT_INFO_INDEX);}
+      #[cfg(not(feature="slint-about"))]
       if action==StudioAction::CompareRecipesBack{self.launcher_focus=Some(appearance_studio::RECIPE_COMPARE_INDEX);}
       #[cfg(not(feature="slint-about"))]
       if action==StudioAction::RecipeTokensBack{self.launcher_focus=Some(appearance_studio::RECIPE_TOKENS_INDEX);}
@@ -2914,6 +2916,7 @@ impl Manager{
    let heading:&[u8]=match self.studio.map(|s|s.page){
     Some(StudioPage::Compare)=>b"THEME STUDIO",Some(StudioPage::Style)=>b"STYLE STUDIO",
     #[cfg(not(feature="slint-about"))] Some(StudioPage::AccentGallery)=>b"ACCENT COLORS",
+    #[cfg(not(feature="slint-about"))] Some(StudioPage::AccentDetail)=>b"ACCENT DETAIL",
     Some(StudioPage::Recipes)=>b"THEME RECIPES",
     #[cfg(not(feature="slint-about"))] Some(StudioPage::Contrast)=>b"CONTRAST",
     #[cfg(not(feature="slint-about"))] Some(StudioPage::ContrastDetail(_))=>b"ROLE DETAIL",
@@ -3309,6 +3312,7 @@ impl Manager{
    if let Some(studio)=self.studio{
     #[cfg(not(feature="slint-about"))]
     if matches!(studio.page,StudioPage::Contrast|StudioPage::ContrastDetail(_)){studio.render_contrast(&mut r,h,ink,self.style,rgb);}
+    else if studio.page==StudioPage::AccentDetail{studio.render_accent_detail(&mut r,h,ink,rgb,self.access&HIGH_CONTRAST!=0,self.access_tools.cool());}
     else if studio.page==StudioPage::RecipeCompare{studio.render_recipe_compare(&mut r,h,ink,self.theme,self.style,rgb);}
     else if studio.page==StudioPage::RecipeTokens{studio.render_recipe_tokens(&mut r,h,ink);}
     else{studio.render(&mut r,h,ink,rgb);}
@@ -3460,7 +3464,7 @@ impl Manager{
      // Paired light and dark bands keep focus visible on both light and dark choices.
      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
      #[cfg(not(feature="slint-about"))]
-     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastBack|StudioAction::ContrastDetailBack|StudioAction::AccentGallery|StudioAction::AccentPick(_)|StudioAction::AccentUse|StudioAction::AccentCancel))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::DisplayTools(_)));
+     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastBack|StudioAction::ContrastDetailBack|StudioAction::AccentGallery|StudioAction::AccentPick(_)|StudioAction::AccentUse|StudioAction::AccentCancel|StudioAction::AccentInfo|StudioAction::AccentInfoBack))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::DisplayTools(_)));
      #[cfg(feature="slint-about")]
      let lesson_row=false;
      if matches!(action,LauncherAction::CommandRefine(_))||lesson_row&&!self.access_tools.outline_focus(){

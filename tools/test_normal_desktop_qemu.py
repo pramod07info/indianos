@@ -262,6 +262,9 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         y = height - offset
     elif field == "favorite-order-undo":
         x, y, count = 42, height - 225, 144
+    elif field.startswith("accent-detail-"):
+        x,offset,count={"candidate":(165,231,96),"focus":(165,175,96),"reason":(42,150,300)}[field.removeprefix("accent-detail-")]
+        y=height-offset
     elif field == "favorite-order-position":
         x, y, count = 150, height - 225, 36
     elif field == "favorite-toggle":
@@ -562,7 +565,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-")) or field in (
+    if field.startswith(("accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
@@ -2678,7 +2681,15 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
         raise AssertionError("Accent gallery failed to distinguish the draft from live candidate")
     if color_at(gallery,225,height-174)!=bytes((38,181,184)):
         raise AssertionError("Accent gallery Teal swatch does not match its actual preview token")
-    move("up",6)
+    move("tab",8)
+    choose()  # Read-only token and effective focus inspector.
+    detail=screen("accent-gallery-detail")
+    verify_text_pixels(detail,"appearance-title","ACCENT DETAIL")
+    verify_text_pixels(detail,"accent-detail-candidate","26B5B8")
+    verify_text_pixels(detail,"accent-detail-focus","26B5B8")
+    verify_text_pixels(detail,"accent-detail-reason","DRAFT TOKEN ACTIVE")
+    move("tab");choose()
+    move("tab")
     choose()  # Cancel returns to the exact prior Mint draft.
     returned=screen("accent-gallery-canceled")
     verify_text_pixels(returned,"appearance-title","STYLE STUDIO")
