@@ -1,5 +1,6 @@
 """Offline Settings receipt replay negative controls, independent of QEMU."""
 import hashlib
+import json
 import struct
 from unittest.mock import patch
 import sys
@@ -11,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 try:
-    from audit_slint_about_artifact import audit, audit_matrix, compare_measurements, compare_recovery_measurements, fault_boundary, FRAME_SCOPE, RECOVERY_SCOPE, SOURCE_ROOT, recovery_source_identity
+    from audit_slint_about_artifact import audit, audit_matrix, compare_measurements, compare_recovery_measurements, fault_boundary, FRAME_SCOPE, RECOVERY_SCOPE, SOURCE_ROOT, recovery_source_identity, portable_content_digest, verify_matrix_summary
     from test_slint_about_qemu import FRAME_PRESENTED_LINE, FRAME_PUBLISHED_LINE, verify_samples
 finally:
     sys.path.pop(0)
@@ -117,10 +118,10 @@ class AboutArtifactAudit(unittest.TestCase):
                                SOURCE_ROOT+"initramfs.img": "3"*64},
                     "kernel_active_process": "0x1234", "compositor_frame_row": "0x400000",
                     "expected_executable_bytes": "1234567890abcdef"}
-        first = {"revision": rev, "viewport": "1280x800", "artifact_sha256": digest,
+        first = {"revision": rev, "viewport": "1280x800", "artifact_sha256": digest, "content_sha256": "5"*64,
                  "healthy_final_files_capture": True, "recovery_frame_work_indexed": True,
                  "recovery_sources_indexed": True, "recovery_source_identity": identity}
-        peer = dict(deepcopy(first), viewport="640x480", artifact_sha256=peer_digest)
+        peer = dict(deepcopy(first), viewport="640x480", artifact_sha256=peer_digest, content_sha256="6"*64)
         args = (Path("wide.zip"), Path("compact.zip"), rev, digest, peer_digest, "1280x800")
         with patch("audit_slint_about_artifact.audit", side_effect=[first, peer]) as replay:
             result = audit_matrix(*args)
@@ -143,6 +144,58 @@ class AboutArtifactAudit(unittest.TestCase):
             with patch("audit_slint_about_artifact.audit") as replay, self.assertRaisesRegex(AssertionError,"distinct"):
                 audit_matrix(*same)
             replay.assert_not_called()
+
+    def test_portable_identity_ignores_container_encoding_but_binds_names_and_bytes(self):
+        from copy import deepcopy
+        files={"receipt.json":b"receipt","frame.ppm":b"some bytes","nested/kernel.elf":b"ELF"}
+        with tempfile.TemporaryDirectory() as folder:
+            paths=[Path(folder)/"one.zip",Path(folder)/"two.zip"]
+            for path,compression,items in zip(paths,(zipfile.ZIP_STORED,zipfile.ZIP_DEFLATED),
+                                               (files.items(),reversed(list(files.items())))):
+                with zipfile.ZipFile(path,"w",compression) as z:
+                    for name,raw in items:z.writestr(name,raw)
+            self.assertNotEqual(paths[0].read_bytes(),paths[1].read_bytes())
+            hashes=[]
+            for p in paths:
+                with zipfile.ZipFile(p) as z:
+                    hashes.append({n:hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist()})
+            self.assertEqual(portable_content_digest(hashes[0]),portable_content_digest(hashes[1]))
+        original=hashes[0];digest=portable_content_digest(original)
+        for name in original:
+            altered=deepcopy(original);altered[name]="0"*64
+            self.assertNotEqual(portable_content_digest(altered),digest)
+        renamed=dict(original);renamed["renamed.ppm"]=renamed.pop("frame.ppm")
+        self.assertNotEqual(portable_content_digest(renamed),digest)
+
+    def test_matrix_summary_allows_only_repacked_zip_hash_difference(self):
+        from copy import deepcopy
+        result={"revision":"a"*40,"scope":"test","shared_recovery_source_identity":{"source":"b"*64},
+                "viewports":{"1280x800":{"viewport":"1280x800","artifact_sha256":"c"*64,
+                            "content_sha256":"d"*64,"retained_heap_bytes":3352},
+                             "640x480":{"viewport":"640x480","artifact_sha256":"e"*64,
+                            "content_sha256":"f"*64,"retained_heap_bytes":3352}}}
+        repacked=deepcopy(result)
+        repacked["viewports"]["1280x800"]["artifact_sha256"]="1"*64
+        repacked["viewports"]["640x480"]["artifact_sha256"]="2"*64
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"ci-summary.zip"
+            def write(data,extra=False):
+                with zipfile.ZipFile(path,"w") as z:
+                    z.writestr("slint-about-matrix-summary.json",json.dumps(data))
+                    if extra:z.writestr("unexpected.json","{}")
+                return hashlib.sha256(path.read_bytes()).hexdigest()
+            digest=write(repacked)
+            verify_matrix_summary(path,digest,result)
+            with self.assertRaisesRegex(AssertionError,"digest"):
+                verify_matrix_summary(path,"0"*64,result)
+            for key,value in (("content_sha256","0"*64),("retained_heap_bytes",1),("viewport","640x480")):
+                bad=deepcopy(repacked);bad["viewports"]["1280x800"][key]=value
+                with self.assertRaises(AssertionError):verify_matrix_summary(path,write(bad),result)
+            bad=deepcopy(repacked);del bad["viewports"]["640x480"]["content_sha256"]
+            with self.assertRaisesRegex(AssertionError,"portable"):
+                verify_matrix_summary(path,write(bad),result)
+            with self.assertRaisesRegex(AssertionError,"contents"):
+                verify_matrix_summary(path,write(repacked,True),result)
 
     def test_unique_exact_boundary(self):
         self.assertEqual(fault_boundary(b"unrelated\nG4 fault serial boundary: 12345\n"), 12345)

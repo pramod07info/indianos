@@ -47,6 +47,15 @@ def unique_object(pairs):
     return result
 
 
+def portable_content_digest(hashes: dict[str, str]) -> str:
+    """Hash the exact ordered filename/member-byte identities, not ZIP encoding."""
+    if not hashes or any(not isinstance(name,str) or not isinstance(value,str)
+                         or not HEX64.fullmatch(value) for name,value in hashes.items()):
+        raise AssertionError("invalid portable source content hash map")
+    return sha256(json.dumps(sorted(hashes.items()),separators=(",",":"),
+                             ensure_ascii=True).encode("ascii"))
+
+
 def recovery_source_identity(receipt: dict, source: dict[str, bytes], debugger: bytes) -> tuple[dict, bool]:
     """Bind retained debugger evidence to the actual archived ELF and initramfs."""
     if set(source) != SOURCE_FILES or any(not value for value in source.values()):
@@ -127,7 +136,8 @@ def audit(path: Path, revision: str, digest: str, viewport: str) -> dict:
             raise AssertionError("unexpected or ambiguous artifact contents")
         if z.testzip() is not None:
             raise AssertionError("artifact ZIP integrity failure")
-        receipt = json.loads(z.read("receipt.json"), object_pairs_hook=unique_object)
+        receipt_raw = z.read("receipt.json")
+        receipt = json.loads(receipt_raw, object_pairs_hook=unique_object)
         if receipt.get("revision") != revision or receipt.get("viewport") != viewport:
             raise AssertionError("receipt revision or viewport mismatch")
         for key in ("iso_sha256", "disk_sha256"):
@@ -204,7 +214,14 @@ def audit(path: Path, revision: str, digest: str, viewport: str) -> dict:
             f = frame(RECOVERY + f"native-files-{phase}-replacement.ppm")
             verify_text_pixels(f, "desktop-active-app", "FILES ACTIVE")
             verify_text_pixels(f, "files-note", "HELLO INDIANOS")
+        # Every regular member is accounted for by the checked evidence,
+        # source identities and the actual receipt bytes. ZIP repacking may
+        # change the container hash, but not this exact portable identity.
+        content = {**hashes, **source_identity["sha256"], "receipt.json": sha256(receipt_raw)}
+        if set(content) != regular:
+            raise AssertionError("portable content inventory differs from archive")
         return {"revision": revision, "viewport": viewport, "artifact_sha256": digest,
+                "content_sha256": portable_content_digest(content),
                 "healthy_evidence_files": len(healthy), "recovery_evidence_files": len(recovery),
                 "healthy_final_files_capture": final_files in healthy,
                 "fault_boundary": boundary, "transition_count": len(actual["CardFrameWork"]),
@@ -236,6 +253,9 @@ def audit_matrix(artifact: Path, peer_artifact: Path, revision: str,
             "healthy_final_files_capture", "recovery_frame_work_indexed", "recovery_sources_indexed",
         )):
             raise AssertionError("matrix requires indexed recovery and healthy Files proof")
+    if (any(not isinstance(r.get("content_sha256"),str) or not HEX64.fullmatch(r["content_sha256"])
+            for r in (first,peer)) or first["content_sha256"]==peer["content_sha256"]):
+        raise AssertionError("matrix requires distinct portable viewport content")
     # Both hashes and resolved addresses/bytes must match; don't equate
     # matching text, timing values or screenshots with matching binaries.
     if first["recovery_source_identity"] != peer["recovery_source_identity"]:
@@ -246,6 +266,37 @@ def audit_matrix(artifact: Path, peer_artifact: Path, revision: str,
         "shared_recovery_source_identity": first["recovery_source_identity"],
         "scope": "two independently replayed viewport archives with the same retained recovery sources; not physical latency or active-gesture qualification",
     }
+
+
+def verify_matrix_summary(path: Path, digest: str, replayed: dict) -> None:
+    """Compare a downloaded CI summary to a fresh replay of both archives.
+
+    Downloaded ZIP containers differ from the runner's locally packed ZIPs.
+    Require exact verified member-byte identity and all other results, while
+    allowing only that known container-encoding difference.
+    """
+    if not HEX64.fullmatch(digest) or path.stat().st_size>1_000_000 or sha256(path.read_bytes())!=digest:
+        raise AssertionError("matrix summary ZIP digest or size mismatch")
+    with zipfile.ZipFile(path) as z:
+        files=z.infolist()
+        if (len(files)!=1 or files[0].filename!="slint-about-matrix-summary.json"
+                or not 0<files[0].file_size<=250_000 or z.testzip() is not None):
+            raise AssertionError("unexpected matrix summary artifact contents")
+        receipt=json.loads(z.read(files[0]),object_pairs_hook=unique_object)
+    def comparable(result):
+        if not isinstance(result,dict) or not isinstance(result.get("viewports"),dict) or set(result["viewports"])!=set(VIEWPORTS):
+            raise AssertionError("matrix summary viewport inventory mismatch")
+        views={}
+        for name,entry in result["viewports"].items():
+            if not isinstance(entry,dict) or entry.get("viewport")!=name:
+                raise AssertionError("matrix summary viewport identity mismatch")
+            for key in ("artifact_sha256","content_sha256"):
+                if not isinstance(entry.get(key),str) or not HEX64.fullmatch(entry[key]):
+                    raise AssertionError("matrix summary requires portable member-byte and container digests")
+            views[name]={k:v for k,v in entry.items() if k!="artifact_sha256"}
+        return {**result,"viewports":views}
+    if comparable(receipt)!=comparable(replayed):
+        raise AssertionError("CI matrix summary differs from independent source replay")
 
 
 def main():
@@ -263,13 +314,19 @@ def main():
     parser.add_argument("--peer-artifact", type=Path,
                         help="replay a distinct archive for the other supported viewport")
     parser.add_argument("--peer-sha256", help="known digest of the peer archive")
+    parser.add_argument("--matrix-summary",type=Path,help="downloaded CI matrix summary ZIP to compare")
+    parser.add_argument("--matrix-summary-sha256",help="known digest of CI summary ZIP")
     args = parser.parse_args()
+    if bool(args.matrix_summary)!=bool(args.matrix_summary_sha256) or (args.matrix_summary and not args.peer_artifact):
+        parser.error("matrix summary verification requires its digest and both source artifacts")
     if bool(args.peer_artifact) != bool(args.peer_sha256):
         parser.error("matrix replay requires both peer artifact and digest")
     if args.peer_artifact is not None:
         result = audit_matrix(args.artifact, args.peer_artifact, args.revision,
                               args.sha256, args.peer_sha256, args.viewport)
-        print(json.dumps(result, indent=2))
+        if args.matrix_summary is not None:
+            verify_matrix_summary(args.matrix_summary,args.matrix_summary_sha256,result)
+        print(json.dumps(result, indent=2, sort_keys=True))
         return
     result = audit(args.artifact, args.revision, args.sha256, args.viewport)
     if args.require_final_files and not result["healthy_final_files_capture"]:
@@ -278,7 +335,7 @@ def main():
         raise AssertionError("missing indexed recovery frame work")
     if args.require_recovery_sources and not result["recovery_sources_indexed"]:
         raise AssertionError("missing indexed recovery source bundle")
-    print(json.dumps(result, indent=2))
+    print(json.dumps(result, indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":
