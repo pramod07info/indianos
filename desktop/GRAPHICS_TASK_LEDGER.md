@@ -66,6 +66,14 @@ checks verify no desktop services or Slint dependencies in console and
 reject graphical pilots under that personality. This is a source/build
 boundary, not the new products or complete guest service qualification.
 
+**2026-12-29 B06 follow-up:** Added one-time controlled PID4 allocator
+pressure/reclaim evidence to the existing opt-in Slint pilot, before real
+card rendering. Ordinary and deliberate stress peaks are separately
+recorded; the actual pinned allocator passed five local live-occupancy
+fixtures and the Slint target build remains within its page budget.
+Exact new guest normal/replacement receipts are still pending. B06
+remains In progress, and this is not general allocation-error recovery.
+
 ## Evidence record template
 
 ```text

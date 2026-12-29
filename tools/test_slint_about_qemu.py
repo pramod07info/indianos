@@ -22,6 +22,10 @@ from test_normal_desktop_qemu import (
 from test_r029_desktop_qemu import color_at
 
 HEAP_EVENT = rb"desktop PID4 Slint (About|Shortcuts|Display) +(open|closed|fallback) +heap=0x([0-9a-f]{4}) peak=0x([0-9a-f]{4})"
+# Separate from ordinary card-frame peak telemetry so deliberate
+# allocator stress is not misreported as ordinary working-set usage.
+PRESSURE_PREFIX = b"desktop PID4 allocator pressure"
+PRESSURE_EVENT = rb"IndianOS user: " + PRESSURE_PREFIX + rb" used=0x([0-9a-f]{4}) reclaimed=0x([0-9a-f]{4}) ordinary=0x([0-9a-f]{4}) pressure=0x([0-9a-f]{4})"
 OPENS = 8
 
 
@@ -110,7 +114,50 @@ def card_frame_work(data: bytes, geometry: tuple[int, int]) -> list[dict]:
     return observations
 
 
-def verify_samples(data: bytes, geometry: tuple[int, int]) -> dict:
+def verify_pressure_receipt(data: bytes, *, required: bool = False) -> dict | None:
+    """Bind one fallible pressure/reclaim proof to the first real card frame."""
+    lines = data.splitlines()
+    positions = [i for i, line in enumerate(lines) if PRESSURE_PREFIX in line]
+    if not positions and not required:
+        return None
+    if len(positions) != 1:
+        raise AssertionError("missing or duplicate PID4 pressure receipt")
+    index = positions[0]
+    match = re.fullmatch(PRESSURE_EVENT, lines[index])
+    if not match:
+        raise AssertionError("malformed PID4 pressure receipt")
+    used, reclaimed, ordinary, pressure = (int(v, 16) for v in match.groups())
+    if not 0 < used == reclaimed <= ordinary < pressure <= 32 * 1024 or pressure - ordinary < 4096:
+        raise AssertionError("PID4 pressure did not reclaim the exact live occupancy")
+    events = [i for i, line in enumerate(lines) if re.fullmatch(rb"IndianOS user: " + HEAP_EVENT, line)]
+    if not events or index >= events[0]:
+        raise AssertionError("pressure receipt was not in the first card frame")
+    presented = [i for i, line in enumerate(lines[:index]) if line == FRAME_PRESENTED_LINE]
+    if not presented:
+        raise AssertionError("pressure receipt lacks fresh frame presentation")
+    frame_start = presented[-1]
+    if not any(re.fullmatch(FRAME_METRICS_LINE, line) for line in lines[frame_start+1:index]) or FRAME_PUBLISHED_LINE in lines[frame_start+1:events[0]]:
+        raise AssertionError("pressure receipt is not bound to the opening frame")
+    first = re.fullmatch(rb"IndianOS user: " + HEAP_EVENT, lines[events[0]])
+    if first[2] != b"open" or int(first[4],16) < ordinary:
+        raise AssertionError("pressure receipt is inconsistent with ordinary card heap")
+    return {"used_before": used, "used_after": reclaimed,
+            "ordinary_peak_before": ordinary, "pressure_peak": pressure}
+
+
+def verify_recovery_pressure(output: bytes, boundary: int, *, required: bool = False) -> dict | None:
+    if not 0 < boundary < len(output):
+        raise AssertionError("invalid PID4 recovery fault boundary")
+    before = verify_pressure_receipt(output[:boundary], required=required)
+    after = verify_pressure_receipt(output[boundary:], required=required)
+    if before is None and after is None:
+        return None
+    if before is None or after is None or before != after:
+        raise AssertionError("replacement PID4 pressure evidence is absent or differs")
+    return {"before": before, "after": after}
+
+
+def verify_samples(data: bytes, geometry: tuple[int, int], *, require_pressure: bool = False) -> dict:
     samples = re.findall(HEAP_EVENT, data)
     cycle = lambda card: [(card, b"open"), (card, b"closed")]
     expected = (cycle(b"Display") + cycle(b"About") * OPENS + cycle(b"Shortcuts") * OPENS +
@@ -133,9 +180,13 @@ def verify_samples(data: bytes, geometry: tuple[int, int]) -> dict:
     timings = [item["cycles"] for item in opened if item["card"] == "Display"]
     if len(timings) != 3:
         raise AssertionError("missing Display frame timing")
-    return {"About": sample, "Shortcuts": sample, "Peak": next(iter(peaks)),
-            "ColdFrame": timings[0], "WarmFrame": max(timings[1:]),
-            "CardFrameWork": work}
+    result = {"About": sample, "Shortcuts": sample, "Peak": next(iter(peaks)),
+              "ColdFrame": timings[0], "WarmFrame": max(timings[1:]),
+              "CardFrameWork": work}
+    pressure = verify_pressure_receipt(data, required=require_pressure)
+    if pressure is not None:
+        result["Pressure"] = pressure
+    return result
 
 
 def open_settings_card(session, tabs: int) -> int:
@@ -274,7 +325,7 @@ def run(args: argparse.Namespace, disk: Path) -> dict:
         verify_text_pixels(files, "desktop-active-app", "FILES ACTIVE")
         verify_text_pixels(files, "files-note", "HELLO INDIANOS", require_clear_files_canvas=True)
         verify_read_only_input(session, since)
-        used = verify_samples(bytes(session.output), VIEWPORTS[args.viewport])
+        used = verify_samples(bytes(session.output), VIEWPORTS[args.viewport], require_pressure=True)
         shutdown = end_session_with_confirmation(session)
         session.until(STOPPED, 30, since=shutdown)
         return used
@@ -349,7 +400,7 @@ def recovery_card_frame_work(output: bytes, boundary: int, geometry: tuple[int, 
     return result
 
 
-def run_recovery(args: argparse.Namespace, disk: Path) -> tuple[dict[str, str], dict, dict[str, str]]:
+def run_recovery(args: argparse.Namespace, disk: Path) -> tuple[dict[str, str], dict, dict[str, str], dict]:
     """Use the existing real G4 fault/identity/shutdown harness on the Slint ISO.
 
     This is a separate disposable writable recovery fixture, not the healthy
@@ -369,11 +420,12 @@ def run_recovery(args: argparse.Namespace, disk: Path) -> tuple[dict[str, str], 
     boundary = int(boundaries[0])
     verify_transient_restart(serial, boundary)
     work = recovery_card_frame_work(serial, boundary, VIEWPORTS[args.viewport])
+    pressure = verify_recovery_pressure(serial, boundary, required=True)
     source_folder = folder / "transient-compositor-sources"
     sources = {str((source_folder / name).relative_to(args.artifact_dir)): sha256(source_folder / name)
                for name in ("kernel.elf", "initramfs.img", "compositor.elf")}
     return ({str(item.relative_to(args.artifact_dir)): sha256(item)
-             for item in sorted(folder.iterdir()) if item.is_file() and item.suffix in (".ppm", ".log")}, work, sources)
+             for item in sorted(folder.iterdir()) if item.is_file() and item.suffix in (".ppm", ".log")}, work, sources, pressure)
 
 
 def main() -> None:
@@ -396,7 +448,7 @@ def main() -> None:
             raise AssertionError("read-only About journey changed the selected storage")
         recovery_disk = Path(tmp) / "recovery.raw"
         shutil.copyfile(args.disk, recovery_disk)
-        recovery, recovery_work, recovery_sources = run_recovery(args, recovery_disk)
+        recovery, recovery_work, recovery_sources, recovery_pressure = run_recovery(args, recovery_disk)
         if sha256(args.disk) != golden:
             raise AssertionError("PID4 recovery modified the source fixture")
     artifacts = {item.name: sha256(item) for item in sorted(args.artifact_dir.iterdir())
@@ -406,7 +458,7 @@ def main() -> None:
         "disk_sha256": golden,  "open_close_cycles": OPENS, "retained_heap_bytes": used["About"],
         "shortcuts_open_close_cycles": OPENS, "card_round_trips": 2,
         "shortcuts_retained_heap_bytes": used["Shortcuts"],
-        "slint_peak_heap_bytes": used["Peak"], "display_open_close_cycles": 3,
+        "slint_peak_heap_bytes": used["Peak"], "pid4_heap_pressure": used["Pressure"], "display_open_close_cycles": 3,
         "cold_display_frame_cycles": used["ColdFrame"], "max_warm_display_frame_cycles": used["WarmFrame"],
         "settings_card_frame_work": used["CardFrameWork"],
         "settings_card_frame_scope": "guest whole-frame counter; includes rendering and upload, not isolated Slint time or physical latency",
@@ -414,6 +466,7 @@ def main() -> None:
         "pid4_recovery_evidence_sha256": recovery,
         "pid4_recovery_scope": "opt-in PID4 replacement and About reopen; no active Slint gesture fault",
         "pid4_recovery_frame_work": recovery_work,
+        "pid4_recovery_heap_pressure": recovery_pressure,
         "pid4_recovery_source_sha256": recovery_sources,
     }, indent=2) + "\n")
 

@@ -13,7 +13,7 @@ from audit_slint_panel_artifact import HEX64, checked_frame, exact_hash_map, sha
 from test_normal_desktop_qemu import retained_service, executable_bytes, unique_symbol
 from test_slint_about_qemu import (
     OPENS, VIEWPORTS, verify_card, verify_display, verify_shortcuts_card,
-    verify_samples, recovery_card_frame_work, verify_transient_restart,
+    verify_samples, recovery_card_frame_work, verify_transient_restart, verify_recovery_pressure,
     verify_boot_windows, verify_text_pixels, color_at,
 )
 
@@ -90,7 +90,7 @@ RECOVERY_SCOPE = "opt-in PID4 replacement and About reopen; no active Slint gest
 
 
 def compare_measurements(receipt: dict, serial: bytes, geometry: tuple[int, int]) -> dict:
-    actual = verify_samples(serial, geometry)
+    actual = verify_samples(serial, geometry, require_pressure="pid4_heap_pressure" in receipt)
     for key, expected in {
         "open_close_cycles": OPENS, "shortcuts_open_close_cycles": OPENS,
         "card_round_trips": 2, "display_open_close_cycles": 3,
@@ -105,6 +105,8 @@ def compare_measurements(receipt: dict, serial: bytes, geometry: tuple[int, int]
     }.items():
         if receipt.get(key) != expected:
             raise AssertionError(f"receipt disagrees with replayed {key}")
+    if "Pressure" in actual and receipt.get("pid4_heap_pressure") != actual["Pressure"]:
+        raise AssertionError("receipt disagrees with replayed PID4 heap pressure")
     return actual
 
 
@@ -113,6 +115,9 @@ def compare_recovery_measurements(receipt: dict, serial: bytes, boundary: int, g
     recorded = "pid4_recovery_frame_work" in receipt
     if recorded and receipt["pid4_recovery_frame_work"] != actual:
         raise AssertionError("receipt disagrees with replayed recovery frame work")
+    pressure = verify_recovery_pressure(serial, boundary, required="pid4_recovery_heap_pressure" in receipt)
+    if pressure is not None and receipt.get("pid4_recovery_heap_pressure") != pressure:
+        raise AssertionError("receipt disagrees with replayed recovery heap pressure")
     return actual, recorded
 
 
@@ -220,7 +225,7 @@ def audit(path: Path, revision: str, digest: str, viewport: str) -> dict:
         content = {**hashes, **source_identity["sha256"], "receipt.json": sha256(receipt_raw)}
         if set(content) != regular:
             raise AssertionError("portable content inventory differs from archive")
-        return {"revision": revision, "viewport": viewport, "artifact_sha256": digest,
+        result = {"revision": revision, "viewport": viewport, "artifact_sha256": digest,
                 "content_sha256": portable_content_digest(content),
                 "healthy_evidence_files": len(healthy), "recovery_evidence_files": len(recovery),
                 "healthy_final_files_capture": final_files in healthy,
@@ -230,6 +235,11 @@ def audit(path: Path, revision: str, digest: str, viewport: str) -> dict:
                 "retained_heap_bytes": actual["About"], "peak_heap_bytes": actual["Peak"],
                 "cold_display_frame_cycles": actual["ColdFrame"], "max_warm_display_frame_cycles": actual["WarmFrame"],
                 "frame_scope": FRAME_SCOPE, "recovery_scope": RECOVERY_SCOPE}
+        if "Pressure" in actual:
+            result["pid4_heap_pressure"] = actual["Pressure"]
+        if "pid4_recovery_heap_pressure" in receipt:
+            result["pid4_recovery_heap_pressure"] = receipt["pid4_recovery_heap_pressure"]
+        return result
 
 
 def audit_matrix(artifact: Path, peer_artifact: Path, revision: str,
@@ -311,6 +321,8 @@ def main():
                         help="require indexed per-incarnation recovery frame measurements")
     parser.add_argument("--require-recovery-sources", action="store_true",
                         help="require indexed source binaries and replay their debugger symbols")
+    parser.add_argument("--require-heap-pressure", action="store_true",
+                        help="require exact controlled pressure/reclaim receipts in healthy and replacement PID4 sessions")
     parser.add_argument("--peer-artifact", type=Path,
                         help="replay a distinct archive for the other supported viewport")
     parser.add_argument("--peer-sha256", help="known digest of the peer archive")
@@ -324,6 +336,9 @@ def main():
     if args.peer_artifact is not None:
         result = audit_matrix(args.artifact, args.peer_artifact, args.revision,
                               args.sha256, args.peer_sha256, args.viewport)
+        if args.require_heap_pressure and any(not view.get("pid4_heap_pressure") or not view.get("pid4_recovery_heap_pressure")
+                                              for view in result["viewports"].values()):
+            raise AssertionError("matrix missing healthy or replacement PID4 pressure receipt")
         if args.matrix_summary is not None:
             verify_matrix_summary(args.matrix_summary,args.matrix_summary_sha256,result)
         print(json.dumps(result, indent=2, sort_keys=True))
@@ -335,6 +350,8 @@ def main():
         raise AssertionError("missing indexed recovery frame work")
     if args.require_recovery_sources and not result["recovery_sources_indexed"]:
         raise AssertionError("missing indexed recovery source bundle")
+    if args.require_heap_pressure and (not result.get("pid4_heap_pressure") or not result.get("pid4_recovery_heap_pressure")):
+        raise AssertionError("missing healthy or replacement PID4 pressure receipt")
     print(json.dumps(result, indent=2, sort_keys=True))
 
 

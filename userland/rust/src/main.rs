@@ -1908,6 +1908,14 @@ fn present_desktop_frame(manager:&desktop_window::Manager,epoch:u64,sequence:u64
             calls+=1;let Some(finished)=frame_clock()else{return false;};
             frame_metrics(finished.wrapping_sub(started),calls,u64::from(width)*u64::from(height));
             #[cfg(feature="slint-about")]
+            if let Some((used,reclaimed,ordinary,pressure))=slint_about::take_pressure(){
+                let mut line=*b"desktop PID4 allocator pressure used=0x0000 reclaimed=0x0000 ordinary=0x0000 pressure=0x0000";
+                for (offset,value) in [(39,used),(56,reclaimed),(72,ordinary),(88,pressure)]{
+                    for i in 0..4{line[offset+i]=b"0123456789abcdef"[(value>>(12-i*4))&15];}
+                }
+                write(&line);
+            }
+            #[cfg(feature="slint-about")]
             for (card, state, used) in settings_events.into_iter().flatten() {
                 use slint_about::{Card,State};
                 let (mut line, offset) = match card {

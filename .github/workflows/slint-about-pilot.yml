@@ -105,7 +105,7 @@ jobs:
           python3 -c "import shutil; shutil.make_archive('build/slint-about-replay','zip','build/slint-about-evidence')"
           digest="$(sha256sum build/slint-about-replay.zip | cut -d ' ' -f1)"
           python3 tools/audit_slint_about_artifact.py build/slint-about-replay.zip \
-            --revision "$EXPECTED_SHA" --sha256 "$digest" --viewport "$VIEWPORT" --require-final-files --require-recovery-frame-work --require-recovery-sources \
+            --revision "$EXPECTED_SHA" --sha256 "$digest" --viewport "$VIEWPORT" --require-final-files --require-recovery-frame-work --require-recovery-sources --require-heap-pressure \
             | tee build/slint-about-replay-summary.json
       - uses: actions/upload-artifact@v4
         if: always()
@@ -157,7 +157,7 @@ jobs:
           python3 tools/audit_slint_about_artifact.py "$wide" \
             --revision "$EXPECTED_SHA" --viewport 1280x800 \
             --sha256 "$(sha256sum "$wide" | cut -d ' ' -f1)" \
-            --peer-artifact "$compact" --peer-sha256 "$(sha256sum "$compact" | cut -d ' ' -f1)" \
+            --peer-artifact "$compact" --peer-sha256 "$(sha256sum "$compact" | cut -d ' ' -f1)" --require-heap-pressure \
             | tee build/slint-about-matrix-summary.json
       - uses: actions/upload-artifact@v4
         if: success()
