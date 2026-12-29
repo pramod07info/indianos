@@ -495,6 +495,50 @@ mod routing_tests{
    m.control(b"Ka").unwrap();assert_eq!(m.frame.windows,original);
   }
  }
+ #[test]fn utility_labels_preserve_every_glyph_and_both_focus_edges(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);route(&mut m);
+   for key in b"12+3="{m.control(&[b'U',*key]).unwrap();}
+   click(&mut m,310,h-274);click(&mut m,250,h-58);
+   click(&mut m,100,h-140); // Explicitly store 15 before reviewing subtraction.
+   for _ in 0..MEMORY_CHOICES.len(){if m.launcher_focus==Some(3){break;}m.control(b"K\t").unwrap();}
+   assert_eq!(m.launcher_focus,Some(3));assert_eq!(m.calculator.memory,Some(15));
+   pointer(&mut m,w-8,h/2,false);
+   let model=m.calculator;
+   let exact=|m:&Manager,x:i32,top:i32,text:&[u8],pitch:i32,v:i32,ink:u32,lane:i32|{
+    for dy in 0..7*v{
+     let mut pixels=vec![0;usize::from(w)];
+     m.render_row((top+dy) as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     for dx in 0..lane{
+      let i=(dx/pitch) as usize;let bit=dx%pitch;
+      let expected=i<text.len()&&bit<10&&font::glyph(text[i])[(dy/v) as usize]&(1<<(4-bit/2))!=0;
+      assert_eq!(pixels[(x+dx) as usize]==ink,expected,"full label {text:?} on {w}x{h}, {dx},{dy}");
+     }
+    }
+   };
+   // The 12-character label needs condensed spacing at 133px. Focus is
+   // independent; the full final M must be visible in both orientations.
+   exact(&m,205,i32::from(h)-113,b"SUB FROM MEM",11,2,0x263550,133);
+   m.access=HIGH_CONTRAST|STRONG_FOCUS;
+   m.access_tools.apply(148,&mut m.launcher_focus);m.access_tools.apply(145,&mut m.launcher_focus);
+   m.launcher_focus=Some(3);
+   exact(&m,205,i32::from(h)-115,b"SUB FROM MEM",11,3,0xffffff,133);
+   assert_eq!(m.calculator,model);
+   m.control(b"K\n").unwrap();assert_eq!(m.calculator.memory,Some(0));
+   // The short Convert control uses a full 14px label with space for both
+   // outline edges instead of cutting the last scanlines off 21px letters.
+   click(&mut m,100,h-69); // Back to history list.
+   click(&mut m,100,h-236); // Open the first completed calculation.
+   assert!(matches!(m.settings,Some(SettingsPage::CalculatorHistory(HistoryPage::Detail(0)))));
+   for _ in 0..HISTORY_DETAIL.len(){if m.launcher_focus==Some(CONVERT_ENTRY){break;}m.control(b"K\t").unwrap();}
+   assert_eq!(m.launcher_focus,Some(CONVERT_ENTRY));
+   pointer(&mut m,w-8,h/2,false);
+   let before=m.calculator;
+   exact(&m,205,i32::from(h)-123,b"CONVERT",12,2,0xffffff,133);
+   assert_eq!(m.calculator,before);
+   m.control(b"K\n").unwrap();assert!(m.settings==Some(SettingsPage::Converter));assert_eq!(m.calculator,before);
+  }
+ }
  #[test]fn memory_undo_button_restores_register_and_returns_focus_without_recall(){
   use HistoryAction as A;
   for (w,h) in [(640,480),(1280,800)]{

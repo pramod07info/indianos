@@ -137,7 +137,10 @@ Typing a different query recomputes the suggestion immediately.
 Search **calculator**, **math**, or **arithmetic** in Commands and open the
 Calculator view. The keypad accepts pointer selection, Tab/Up/Down and Enter, or direct
 physical typing: digits, +, -, *, /, %, =, S (sign), Backspace (delete), and
-X (clear). Enter still selects the focused visible key. The calculator
+X (clear). Enter still selects the focused visible key. When Large Labels
+is enabled, native utility buttons keep full labels using condensed spacing;
+short buttons retain normal glyph height so the keyboard focus edges do not
+occlude the text. The calculator
 history view never accepts typing as a calculation. Enter a signed 32-bit integer, select ADD/SUB/MUL/DIV/REM, enter
 a second number, then explicitly select EQ. SIGN, DEL and CLR adjust the
 current value or clear the calculation. Division is integer division;

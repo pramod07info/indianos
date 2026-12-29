@@ -47,7 +47,9 @@ def literal_pixel_expectation_errors(source):
         except AssertionError as exc:
             yield f"{prefix}: {exc}"
             continue
-        if len(label) * 12 > count:
+        # Only the explicitly condensed memory button uses 11px pitch.
+        required = (len(label)-1)*11+10 if field.value == "calculator-memory-sub-label" else len(label)*12
+        if required > count:
             yield f"{prefix}: label exceeds {field.value} width"
         offset = node.args[3] if len(node.args) > 3 else None
         if offset is not None:
@@ -61,6 +63,28 @@ def literal_pixel_expectation_errors(source):
             x, y = x + dx, y + dy
         if x < 0 or y < 0 or x + count > size[0] or y + 14 > size[1]:
             yield f"{prefix}: translated field outside framebuffer"
+
+
+class FittedUtilityLabelPixels(unittest.TestCase):
+    def test_complete_condensed_label_rejects_missing_final_glyph(self):
+        for width,height in ((640,480),(1280,800)):
+            field,label="calculator-memory-sub-label","SUB FROM MEM"
+            ink=bytes((38,53,80))
+            pixels=bytearray(width*height*3)
+            x,y,count=harness.text_field_bounds((width,height,pixels),field)
+            self.assertEqual(count,133)
+            for row in range(14):
+                for column in range(count):
+                    index,inside=divmod(column,11)
+                    if index<len(label) and inside<10 and harness.GLYPHS[label[index]][row//2] & (1 << (4-inside//2)):
+                        p=((y+row)*width+x+column)*3
+                        pixels[p:p+3]=ink
+            harness.verify_text_pixels((width,height,bytes(pixels)),field,label)
+            for row in range(14):
+                start=((y+row)*width+x+11*11)*3
+                pixels[start:start+10*3]=bytes(10*3)
+            with self.assertRaises(AssertionError):
+                harness.verify_text_pixels((width,height,bytes(pixels)),field,label)
 
 
 class LayoutReviewHeaderPixels(unittest.TestCase):
@@ -1532,9 +1556,11 @@ class NormalDesktopControls(unittest.TestCase):
             # keyboard input) and 3 restored binary fields.
             # Repeat Equal adds 13 exact label, value, operand and status checks.
             # Forward SI adds 23 checks through exact conversion, overview and restore.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 321)
+            # The memory subtraction label uses all 12 glyphs and condensed spacing.
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 322)
             self.assertEqual([check[1] for check in new_checks if check[0] == "calculator-first-label"], ["REPEAT","REPEAT","FIRST"])
             self.assertIn(("calculator-status","REPEAT RESULT",(0,0),{}),new_checks)
+            self.assertIn(("calculator-memory-sub-label", "SUB FROM MEM", (0, 0), {}), new_checks)
             # Memory Undo adds three exact restored fields and two post-undo checks.
             self.assertIn(("calculator-memory-status", "MEMORY RESTORED", (0, 0), {}), new_checks)
             # Duration inspection adds six values twice and two restored fields.

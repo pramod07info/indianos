@@ -143,6 +143,16 @@ GLYPHS = {
 }
 
 
+def verify_utility_family_large(image) -> None:
+    height = image[1]
+    verify_text_pixels(image, "capacity-forward-family", "TO IEC")
+    verify_text_pixels(image, "capacity-bytes", "0")
+    verify_text_pixels(image, "capacity-unit", "GB")
+    if (color_at(image, 300, height - 222) != bytes((105, 216, 255)) or
+            color_at(image, 300, height - 202) != bytes((105, 216, 255))):
+        raise AssertionError("Short utility label obscured the focus edges")
+
+
 def verify_capacity_decimal(image, byte_count: int, transfer_label: str = "BINARY KIB TO TIB") -> None:
     verify_text_pixels(image, "capacity-all-title", "SI UNITS")
     verify_text_pixels(image, "capacity-bytes", str(byte_count))
@@ -344,7 +354,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         suffix = field.removeprefix("calculator-memory-")
         x, offset, count = {"title": (36, 281, 132), "register": (174, 249, 132),
                             "current": (174, 226, 132), "status": (42, 203, 300),
-                            "policy": (42, 181, 300), "undo-label": (42, 203, 132), "undo-value": (174, 203, 132)}[suffix]
+                            "policy": (42, 181, 300), "sub-label": (205, 113, 133), "undo-label": (42, 203, 132), "undo-value": (174, 203, 132)}[suffix]
         y = height - offset
     elif field.startswith("calculator-history-"):
         suffix = field.removeprefix("calculator-history-")
@@ -500,7 +510,8 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     x, y = x + offset[0], y + offset[1]
     if x < 0 or y < 0 or x + count > image[0] or y + 14 > image[1]:
         raise AssertionError("translated graphical text field exceeds framebuffer")
-    if not expected or not expected.isascii() or len(expected) * 12 > count:
+    pitch = 11 if field == "calculator-memory-sub-label" else 12
+    if not expected or not expected.isascii() or ((len(expected) - 1) * pitch + 10 if pitch == 11 else len(expected) * 12) > count:
         raise AssertionError("unsupported graphical text expectation")
     text = expected.upper()
     if any(char not in GLYPHS for char in text):
@@ -526,7 +537,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     files_canvas = bytes((247, 250, 255))
     for row in range(14):
         for column in range(count):
-            character, inside = divmod(column, 12)
+            character, inside = divmod(column, pitch)
             ink = (character < len(text) and inside < 10 and
                    GLYPHS[text[character]][row // 2] & (1 << (4 - inside // 2)) != 0)
             offset = ((y + row) * width + x + column) * 3
@@ -4397,6 +4408,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     empty = shot("calculator-memory-empty")
     verify_text_pixels(empty, "calculator-memory-title", "CALC MEMORY")
     verify_text_pixels(empty, "calculator-memory-register", "EMPTY")
+    verify_text_pixels(empty, "calculator-memory-sub-label", "SUB FROM MEM")
     click(utility_park, (100, height - 140))
     stored = shot("calculator-memory-stored")
     verify_text_pixels(stored, "calculator-memory-register", "2")
@@ -5486,6 +5498,16 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     quick_glyphs(pins_large, panel + 158, height - 128, 131, "START PRESET")
     verify_text_pixels(pins_large, "desktop-active-app", "FILES ACTIVE")
     click((547, height - 25))
+    # Short utility controls keep their full normal-height glyphs and both
+    # focus edges when the actual enlarged-label preference is active.
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    click((305, height - 57))  # Desktop Tools.
+    click((250, height - 102))  # Data Size.
+    click((300, height - 213))  # Explicitly select SI, focus stays here.
+    move_pointer(session, pointer, (width // 2, height - 12))
+    pointer = (width // 2, height - 12)
+    verify_utility_family_large(shot("utility-family-large-labels"))
+    acknowledged_key(session, "a", "desktop Settings closed")
     click((460, height - 25))
     click((115, height - 237))
     click((275, height - 274))

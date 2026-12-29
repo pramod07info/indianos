@@ -173,6 +173,13 @@ fn main(){
         click(&mut m,280,h-213);capture(&mut m,out,"capacity-reverse-si-boundary");
 
         let mut m=manager(w,h);
+        key(&mut m,b'a');key(&mut m,b'g');click(&mut m,115,h-237);
+        click(&mut m,275,h-274);click(&mut m,110,h-200);
+        click(&mut m,110,h-242);click(&mut m,110,h-118);click(&mut m,110,h-149);
+        key(&mut m,b'a');key(&mut m,b'a');click(&mut m,305,h-57);click(&mut m,250,h-102);
+        click(&mut m,300,h-213);capture(&mut m,out,"utility-family-large-labels");
+
+        let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"live map");key(&mut m,b'\n');
         click(&mut m,270,h-94);capture(&mut m,out,"overlap-details");
 
