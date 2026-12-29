@@ -67,7 +67,7 @@ pub(super) fn settings(page: SettingsPage) -> Icon {
 fn guide(page: help::Page) -> Icon {
     match page {
         help::Page::Start | help::Page::Course => Icon::Guide,
-        help::Page::CourseIndex(_) => Icon::Guide,
+        help::Page::CourseIndex(_) | help::Page::CourseReset => Icon::Guide,
         help::Page::Practice(_) => Icon::Keyboard,
         help::Page::Status => Icon::Status,
         help::Page::Access => Icon::Access,
@@ -243,6 +243,12 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
             H::Search => Icon::Search,
             H::Target | H::Demo => Icon::Focus,
             H::Restart | H::Reset => Icon::Reset,
+            #[cfg(not(feature="slint-about"))]
+            H::ConfirmReset => Icon::Reset,
+            #[cfg(not(feature="slint-about"))]
+            H::CancelReset => Icon::Back,
+            #[cfg(not(feature="slint-about"))]
+            H::UndoReset => Icon::Undo,
             H::Previous => Icon::Previous,
             H::Next | H::SkipUnread => Icon::Next,
             H::Course | H::Read | H::Expand | H::IndexOpen | H::Lesson(_) => Icon::Guide,

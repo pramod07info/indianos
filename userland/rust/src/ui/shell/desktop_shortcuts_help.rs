@@ -12,6 +12,7 @@ pub(super) const COMPLETE:u8=TAB|UP|DOWN|ENTER|CLICK|MOVE;
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum Page{Start,Practice(u8),Status,Access,Course,
  #[cfg(not(feature="slint-about"))] CourseIndex(bool),
+ #[cfg(not(feature="slint-about"))] CourseReset,
 }
 
 #[derive(Clone,Copy)]
@@ -20,6 +21,9 @@ pub(super) enum Action{Open(Page),Home,Apps,Search,Target,Restart,Course,CourseB
  #[cfg(not(feature="slint-about"))] IndexPage(bool),
  #[cfg(not(feature="slint-about"))] IndexBack,
  #[cfg(not(feature="slint-about"))] Lesson(u8),
+ #[cfg(not(feature="slint-about"))] ConfirmReset,
+ #[cfg(not(feature="slint-about"))] CancelReset,
+ #[cfg(not(feature="slint-about"))] UndoReset,
 }
 
 use self::Action::{Open,Home,Apps,Search,Target,Restart};
@@ -59,15 +63,17 @@ const ACCESS:[LauncherChoice;2]=[
 pub(super) fn choices(page:Page)->&'static [LauncherChoice]{match page{
  Page::Start=>&START,Page::Practice(_)=>&PRACTICE,Page::Status=>&STATUS,Page::Access=>&ACCESS,Page::Course=>&COURSE,
  #[cfg(not(feature="slint-about"))] Page::CourseIndex(second)=>if second{&INDEX_SECOND}else{&INDEX_FIRST},
+ #[cfg(not(feature="slint-about"))] Page::CourseReset=>&COURSE_RESET,
 }}
 pub(super) fn heading(page:Page)->&'static [u8]{match page{
  Page::Start=>b"GETTING STARTED",Page::Practice(_)=>b"INPUT PRACTICE",
  Page::Status=>b"DESKTOP STATUS",Page::Access=>b"ACCESSIBILITY STATUS",Page::Course=>b"DESKTOP TOUR",
  #[cfg(not(feature="slint-about"))] Page::CourseIndex(_)=>b"TOUR LESSON INDEX",
+ #[cfg(not(feature="slint-about"))] Page::CourseReset=>b"RESET TOUR?",
 }}
 pub(super) fn topic_index(page:Page)->usize{match page{
  Page::Start=>0,Page::Practice(_)=>1,Page::Status=>2,Page::Access=>3,Page::Course=>0,
- #[cfg(not(feature="slint-about"))] Page::CourseIndex(_)=>0,
+ #[cfg(not(feature="slint-about"))] Page::CourseIndex(_)|Page::CourseReset=>0,
 }}
 pub(super) fn keyboard_bit(key:u8)->u8{match key{
  b'\t'=>TAB,0x10=>UP,0x0e=>DOWN,_=>0,
@@ -159,6 +165,7 @@ pub(super) fn draw(scene:&mut super::SceneRow<'_>,h:i32,manager:&super::Manager,
  match page{
   Page::Course=>manager.help_course.draw(scene,h,ink),
   #[cfg(not(feature="slint-about"))] Page::CourseIndex(second)=>manager.help_course.draw_index(scene,h,ink,second),
+  #[cfg(not(feature="slint-about"))] Page::CourseReset=>manager.help_course.draw_reset(scene,h,ink),
   Page::Start=>scene.text(42,h-248,b"A APPS  G SET  S SEARCH",ink),
   Page::Practice(pass)=>{
    scene.text(42,h-245,practice_line(pass,0),ink);
@@ -206,6 +213,16 @@ const COURSE:[LauncherChoice;9]={
  [rows[0],rows[1],rows[2],rows[3],rows[4],rows[5],rows[6],rows[7],
   pair(194,70,154,Action::IndexOpen,b"LESSON LIST")]
 };
+#[cfg(not(feature="slint-about"))]
+const COURSE_UNDO:[LauncherChoice;9]={
+ let mut rows=COURSE;
+ rows[7]=pair(194,99,154,Action::UndoReset,b"UNDO RESET");rows
+};
+#[cfg(not(feature="slint-about"))]
+const COURSE_RESET:[LauncherChoice;2]=[
+ pair(32,99,154,Action::CancelReset,b"CANCEL"),
+ pair(194,99,154,Action::ConfirmReset,b"RESET TOUR"),
+];
 const fn course_rows()->[LauncherChoice;8]{[
  pair(32,192,154,Action::Previous,b"PREVIOUS"),
  pair(194,192,154,Action::Next,b"NEXT"),
@@ -260,10 +277,35 @@ type ReadMask=u8;
 type ReadMask=u16;
 const ALL:ReadMask=(1<<LESSONS.len())-1;
 #[derive(Clone,Copy,Debug)]
-pub(super) struct Course{lesson:u8,read:ReadMask,expanded:bool}
+pub(super) struct Course{lesson:u8,read:ReadMask,expanded:bool,
+ #[cfg(not(feature="slint-about"))] reset_undo:Option<(u8,ReadMask,bool)>,
+}
 impl Course{
- pub(super) const fn new()->Self{Self{lesson:0,read:0,expanded:false}}
+ pub(super) const fn new()->Self{Self{lesson:0,read:0,expanded:false,#[cfg(not(feature="slint-about"))] reset_undo:None}}
  pub(super) fn lesson(self)->u8{self.lesson}
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn course_choices(self)->&'static [LauncherChoice]{if self.reset_undo.is_some(){&COURSE_UNDO}else{&COURSE}}
+ #[cfg(not(feature="slint-about"))]
+ fn snapshot(self)->(u8,ReadMask,bool){(self.lesson,self.read,self.expanded)}
+ #[cfg(not(feature="slint-about"))]
+ fn draw_reset(self,scene:&mut super::SceneRow<'_>,h:i32,ink:u32){
+  scene.text(42,h-250,b"RESET SESSION PROGRESS",ink);
+  scene.text(42,h-231,LESSONS[usize::from(self.lesson)].0,ink);
+  self.draw_progress(scene,h-212,42,ink);
+  scene.text(42,h-190,b"FIRST LESSON / 0 READ",ink);
+  scene.text(42,h-168,b"NO APP OR FILE CHANGES",ink);
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn draw_progress(self,scene:&mut super::SceneRow<'_>,y:i32,x:i32,ink:u32){
+  let mut status=[0;13];let mut len=0;
+  for (value,suffix) in [(u64::from(self.lesson)+1,b"/".as_slice()),(LESSONS.len() as u64,b" "),(u64::from(self.read.count_ones()),b" READ")]{
+   let (number,n)=super::desktop_capacity::decimal(value);
+   status[len..len+n].copy_from_slice(&number[..n]);len+=n;
+   status[len..len+suffix.len()].copy_from_slice(suffix);len+=suffix.len();
+  }
+  scene.text(x,y,&status[..len],ink);
+ }
+
  #[cfg(not(feature="slint-about"))]
  pub(super) fn read_label(self,lesson:u8)->&'static [u8]{
   if self.read&(1<<lesson)!=0{b"READ"}else{b"NEW"}
@@ -281,11 +323,14 @@ impl Course{
    Action::Next=>usize::from(self.lesson)+1<LESSONS.len(),
    Action::SkipUnread=>self.read!=ALL,
    Action::Reset=>self.lesson!=0||self.read!=0||self.expanded,
+   #[cfg(not(feature="slint-about"))] Action::ConfirmReset=>self.lesson!=0||self.read!=0||self.expanded,
+   #[cfg(not(feature="slint-about"))] Action::UndoReset=>self.reset_undo.is_some(),
    _=>true,
   }
  }
  pub(super) fn apply(&mut self,action:Action){
   if !self.enabled(action){return}
+  #[cfg(not(feature="slint-about"))] let before=self.snapshot();
   match action{
    Action::Previous=>self.lesson-=1,
    Action::Next=>self.lesson+=1,
@@ -296,15 +341,23 @@ impl Course{
      if self.read&(1<<slot)==0{self.lesson=slot as u8;break;}
     }
    },
-   Action::Reset=>*self=Self::new(),
+   #[cfg(feature="slint-about")] Action::Reset=>*self=Self::new(),
+   #[cfg(not(feature="slint-about"))] Action::Reset|Action::ConfirmReset=>{
+    *self=Self::new();self.reset_undo=Some(before);return;
+   },
+   #[cfg(not(feature="slint-about"))] Action::UndoReset=>{
+    if let Some((lesson,read,expanded))=self.reset_undo.take(){self.lesson=lesson;self.read=read;self.expanded=expanded;}
+    return;
+   },
    Action::Expand=>self.expanded=!self.expanded,
    #[cfg(not(feature="slint-about"))] Action::Lesson(slot) if usize::from(slot)<LESSONS.len()=>self.lesson=slot,
    _=>{},
   }
+  #[cfg(not(feature="slint-about"))] if self.snapshot()!=before{self.reset_undo=None;}
  }
  fn draw(self,scene:&mut super::SceneRow<'_>,h:i32,ink:u32){
   let (title,short,detail)=LESSONS[usize::from(self.lesson)];
-  let count=self.read.count_ones() as u8;
+  #[cfg(feature="slint-about")] let count=self.read.count_ones() as u8;
   #[cfg(feature="slint-about")]
   let status=[b'0'+self.lesson+1,b'/',b'0'+LESSONS.len() as u8,b' ',b' ',b'0'+count,b' ',b'R',b'E',b'A',b'D'];
   scene.text(42,h-250,title,ink);
@@ -314,13 +367,7 @@ impl Course{
   scene.text(42,h-64,&status,ink);
   #[cfg(not(feature="slint-about"))]
   {
-   let mut status=[0;13];let mut len=0;
-   for (value,suffix) in [(u64::from(self.lesson)+1,b"/".as_slice()),(LESSONS.len() as u64,b" "),(u64::from(count),b" READ")]{
-    let (number,n)=super::desktop_capacity::decimal(value);
-    status[len..len+n].copy_from_slice(&number[..n]);len+=n;
-    status[len..len+suffix.len()].copy_from_slice(suffix);len+=suffix.len();
-   }
-   scene.text(32,h-64,&status[..len],ink);
+   self.draw_progress(scene,h-64,32,ink);
   }
  }
 }
@@ -354,6 +401,35 @@ mod course_tests{
   c.apply(Action::Previous);
   c.apply(Action::SkipUnread);
   assert_eq!(usize::from(c.lesson())+1,LESSONS.len());
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn tour_reset_confirmation_undo_and_new_progress_are_atomic(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=super::tests::manager();m.frame.width=w;m.frame.height=h;
+   m.frame.windows[1].x=290;m.frame.windows[1].y=170;
+   m.open_settings();m.settings=Some(SettingsPage::Guide(Page::Course));
+   m.help_course.apply(Action::Read);m.help_course.apply(Action::Next);
+   m.help_course.apply(Action::Read);m.help_course.apply(Action::Lesson(9));m.help_course.apply(Action::Expand);
+   let before=m.help_course.snapshot();let windows=m.frame.windows;
+   m.activate_launcher_choice(7);
+   assert!(m.settings==Some(SettingsPage::Guide(Page::CourseReset)));assert_eq!(m.help_course.snapshot(),before);
+   m.control(b"K\n").unwrap();assert!(m.settings==Some(SettingsPage::Guide(Page::CourseReset)));assert_eq!(m.help_course.snapshot(),before);
+   m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+   assert_eq!(m.help_course.snapshot(),before);assert!(m.settings==Some(SettingsPage::Guide(Page::Course)));
+   m.activate_launcher_choice(7);
+   m.control(b"K\t").unwrap();m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+   assert_eq!(m.help_course.snapshot(),(0,0,false));assert!(m.help_course.enabled(Action::UndoReset));
+   assert!(matches!(m.launcher_choices()[7].1,Help(Action::UndoReset)));
+   m.activate_launcher_choice(7);assert_eq!(m.help_course.snapshot(),before);
+   assert!(!m.help_course.enabled(Action::UndoReset));
+   assert_eq!(m.frame.windows,windows);assert!(!m.open_notes);assert!(m.session.is_none());
+   m.activate_launcher_choice(7);m.activate_launcher_choice(1);
+   assert!(m.help_course.enabled(Action::UndoReset));
+   m.help_course.apply(Action::Previous); // disabled, no new progress
+   assert!(m.help_course.enabled(Action::UndoReset));
+   m.help_course.apply(Action::Read); // deliberate new progress expires old reset
+   assert!(!m.help_course.enabled(Action::UndoReset));assert_eq!(m.help_course.read,1);
+  }
  }
  #[cfg(not(feature="slint-about"))]
  #[test]fn lesson_index_navigation_preserves_read_marks_and_never_dispatches_demos(){

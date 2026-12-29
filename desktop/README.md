@@ -241,7 +241,11 @@ Use **Lesson List** to browse all ten topics over two pages, with READ/NEW
 status next to every title. Tab/arrow keys or pointer selection navigate the
 list. Enter or click a lesson to jump to that topic without running Try It or
 marking it read. Back Tour returns to the same lesson and detail state; reopening
-the list focuses the current lesson. The list and read marks stay session-only.
+the list focuses the current lesson. The list and read marks stay session-only. Reset Tour first shows the exact
+current lesson and read count and requires a separate confirmation. Cancel
+keeps the progress; Undo Reset restores the previous lesson, read marks
+and expanded detail once. A real subsequent lesson or read-state change
+supersedes the recovery point. No app, settings or file changes occur.
 
 ## Display Tools overview and session reset (native desktop)
 

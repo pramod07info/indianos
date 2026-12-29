@@ -71,6 +71,10 @@ fn main(){
         click(&mut m,270,h-115);capture(&mut m,out,"tour-tools-catalog");
         click(&mut m,230,h-102);capture(&mut m,out,"tour-data-size");
         click(&mut m,310,h-62);click(&mut m,90,h-57);capture(&mut m,out,"tour-tools-return");
+        click(&mut m,269,h-86);capture(&mut m,out,"tour-reset-preview");
+        click(&mut m,112,h-86);capture(&mut m,out,"tour-reset-canceled");
+        click(&mut m,269,h-86);click(&mut m,269,h-86);capture(&mut m,out,"tour-reset");
+        click(&mut m,269,h-86);capture(&mut m,out,"tour-reset-undone");
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"saved positions");

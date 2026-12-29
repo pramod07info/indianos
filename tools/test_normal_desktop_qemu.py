@@ -5741,10 +5741,33 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     tour_return = shot("tour-tools-return")
     verify_text_pixels(tour_return, "help-tour-title", "DESKTOP TOOLS")
     verify_text_pixels(tour_return, "help-tour-progress", "10/10 3 READ")
-    click((269, height - 86))  # Explicit reset.
+    click((269, height - 86))  # Review reset without changing progress.
     move_pointer(session, pointer, center)
     pointer = center
-    verify_text_pixels(shot("tour-reset"), "help-tour-title", "APPLICATION LAUNCHER")
+    reset_preview = shot("tour-reset-preview")
+    verify_text_pixels(reset_preview, "settings-title", "RESET TOUR?")
+    verify_text_pixels(reset_preview, "help-tour-title", "RESET SESSION PROGRESS")
+    verify_text_pixels(reset_preview, "help-tour-detail", "10/10 3 READ")
+    click((112, height - 86))  # Cancel; exact prior lesson and read marks remain.
+    move_pointer(session, pointer, center)
+    pointer = center
+    reset_cancel = shot("tour-reset-canceled")
+    verify_text_pixels(reset_cancel, "help-tour-title", "DESKTOP TOOLS")
+    verify_text_pixels(reset_cancel, "help-tour-progress", "10/10 3 READ")
+    click((269, height - 86));click((269, height - 86))  # Explicit confirm.
+    move_pointer(session, pointer, center)
+    pointer = center
+    reset = shot("tour-reset")
+    verify_text_pixels(reset, "help-tour-title", "APPLICATION LAUNCHER")
+    verify_text_pixels(reset, "help-tour-progress", "1/10 0 READ")
+    click((269, height - 86))  # Undo the confirmed reset once.
+    move_pointer(session, pointer, center)
+    pointer = center
+    restored_tour = shot("tour-reset-undone")
+    verify_text_pixels(restored_tour, "help-tour-title", "DESKTOP TOOLS")
+    verify_text_pixels(restored_tour, "help-tour-detail", "MATH RADIX AND DATA SIZE")
+    verify_text_pixels(restored_tour, "help-tour-progress", "10/10 3 READ")
+    click((269, height - 86));click((269, height - 86))  # Restore initial state for later help checks.
     click((112, height - 86))
     click((110, height - 81))  # Return to shortcuts.
     click((115, height - 180))  # Open the input practice topic.

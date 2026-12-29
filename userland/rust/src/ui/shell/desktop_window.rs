@@ -1401,6 +1401,8 @@ impl Manager{
    Some(SettingsPage::About)=>about::OVERVIEW,
    Some(SettingsPage::AboutScope)=>about::SCOPE,
    Some(SettingsPage::AboutSupport)=>about::SUPPORT,
+   #[cfg(not(feature="slint-about"))]
+   Some(SettingsPage::Guide(help::Page::Course))=>self.help_course.course_choices(),
    Some(SettingsPage::Guide(page))=>help::choices(page),
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::Calculator)=>&desktop_calculator::CHOICES,
@@ -1977,8 +1979,27 @@ impl Manager{
      9=>{self.utility_origin=Some(UtilityOrigin::Tour);self.settings=Some(SettingsPage::Utilities);self.launcher_focus=None;},
      _=>{self.settings=Some(SettingsPage::Accessibility);self.launcher_focus=None;},
     },
+    #[cfg(feature="slint-about")]
+    help::Action::Reset=>self.help_course.apply(help::Action::Reset),
+    #[cfg(not(feature="slint-about"))]
+    help::Action::Reset=>{
+     self.settings=Some(SettingsPage::Guide(help::Page::CourseReset));self.launcher_focus=None;
+    },
+    #[cfg(not(feature="slint-about"))]
+    help::Action::ConfirmReset=>{
+     if self.settings==Some(SettingsPage::Guide(help::Page::CourseReset)){
+      self.help_course.apply(help::Action::ConfirmReset);
+      self.settings=Some(SettingsPage::Guide(help::Page::Course));self.launcher_focus=None;
+     }
+    },
+    #[cfg(not(feature="slint-about"))]
+    help::Action::CancelReset=>{
+     self.settings=Some(SettingsPage::Guide(help::Page::Course));self.launcher_focus=Some(7);
+    },
+    #[cfg(not(feature="slint-about"))]
+    help::Action::UndoReset=>{self.help_course.apply(help::Action::UndoReset);self.launcher_focus=None;},
     action @ (help::Action::Previous|help::Action::Next|help::Action::Read|
-      help::Action::SkipUnread|help::Action::Reset|help::Action::Expand)=>self.help_course.apply(action),
+      help::Action::SkipUnread|help::Action::Expand)=>self.help_course.apply(action),
     help::Action::Restart=>{
      self.settings=Some(SettingsPage::Guide(help::Page::Practice(0)));
      self.launcher_focus=Some(0);
