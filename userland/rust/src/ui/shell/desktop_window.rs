@@ -3148,14 +3148,23 @@ impl Manager{
     let large=self.access_tools.large_labels()&&self.studio.is_none()&&indexed.is_none()&&!matches!(action,Theme(_)|LauncherAction::CommandRefine(_));
     #[cfg(not(feature="slint-about"))]
     let lesson=if let LauncherAction::Help(help::Action::Lesson(slot))=action{Some(slot)}else{None};
-    if large{
-     #[cfg(not(feature="slint-about"))]
+    let normal_top=h-bottom+if rows>=30{9}else{if rows<=18{1}else if rows==22{4}else{5}};
+    #[cfg(not(feature="slint-about"))]
+    let utility_control=matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity));
+    #[cfg(not(feature="slint-about"))]
+    if utility_control{
+     // A 22-row button cannot fit 21px text plus both focus edges.
+     // Keep the complete normal-height label there. On taller controls
+     // retain enlarged height and use the dock's shared condensed spacing
+     // when the full label would otherwise be clipped inside the inset.
+     let tall=large&&rows>=24;
+     dock_quick::fitted_label(&mut r,left+10,if tall{h-bottom+(rows-21)/2}else{normal_top},width-20,label,tall,label_ink);
+    }else if large{
      desktop_accessibility_extra::label(&mut r,left+10,h-bottom+(rows-21)/2,if lesson.is_some(){252}else{width-20},label,label_ink);
-     #[cfg(feature="slint-about")]
-     desktop_accessibility_extra::label(&mut r,left+10,h-bottom+(rows-21)/2,width-20,label,label_ink);
-    }else{
-     r.text(left+10,h-bottom+if rows>=30{9}else{if rows<=18{1}else if rows==22{4}else{5}},label,label_ink);
-    }
+    }else{r.text(left+10,normal_top,label,label_ink);}
+    #[cfg(feature="slint-about")]
+    if large{desktop_accessibility_extra::label(&mut r,left+10,h-bottom+(rows-21)/2,width-20,label,label_ink);}
+    else{r.text(left+10,normal_top,label,label_ink);}
     #[cfg(not(feature="slint-about"))]
     if let Some(slot)=lesson{
      r.text(300,h-bottom+5,self.help_course.read_label(slot),label_ink);

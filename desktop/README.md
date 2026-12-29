@@ -282,3 +282,15 @@ re-enables Undo. Reapplying an identical preset preserves recovery; a real
 subsequent manual edit supersedes it. Back and Cancel restore entry focus.
 The action never moves windows, changes input or screen modes, writes
 storage, or expands the optional Slint pilot.
+
+### Repeat the previous calculator operation
+
+After a successful explicit calculation, the calculator shows the last
+operator and exact second operand on the **Repeat** row. Press Equal again
+to apply that operator to the current result; each successful press records
+the actual new calculation in the existing four-entry session history.
+Overflow preserves the prior result and history. Starting a new entry,
+signing/deleting, selecting a new operator, clearing, or explicitly
+recalling a saved or memory value removes the repeat operand; clearing
+history also removes it. Nothing repeats through focus movement, preview
+or opening another desktop tool, and no application or disk action occurs.

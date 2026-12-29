@@ -143,6 +143,16 @@ GLYPHS = {
 }
 
 
+def verify_utility_family_large(image) -> None:
+    height = image[1]
+    verify_text_pixels(image, "capacity-forward-family", "TO IEC")
+    verify_text_pixels(image, "capacity-bytes", "0")
+    verify_text_pixels(image, "capacity-unit", "GB")
+    if (color_at(image, 300, height - 222) != bytes((105, 216, 255)) or
+            color_at(image, 300, height - 202) != bytes((105, 216, 255))):
+        raise AssertionError("Short utility label obscured the focus edges")
+
+
 def verify_capacity_decimal(image, byte_count: int, transfer_label: str = "BINARY KIB TO TIB") -> None:
     verify_text_pixels(image, "capacity-all-title", "SI UNITS")
     verify_text_pixels(image, "capacity-bytes", str(byte_count))
@@ -336,15 +346,15 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         else:
             x, offset, count = {"title": (36, 281, 120), "bytes": (42, 254, 300),
                                 "unit": (42, 236, 60), "whole": (102, 236, 240),
-                                "remainder": (102, 218, 240), "mode": (162, 281, 108),
-                                "status": (42, 218, 180), "family": (240, 218, 96), "copy": (282, 281, 48),
+                                "remainder": (102, 218, 144), "mode": (162, 281, 108),
+                                "status": (42, 218, 180), "family": (240, 218, 96), "forward-family": (260, 218, 84), "copy": (282, 281, 48),
                                 "shortcuts": (36, 62, 84), "all-title": (222, 281, 108), "transfer": (42, 71, 204)}[suffix]
         y = height - offset
     elif field.startswith("calculator-memory-"):
         suffix = field.removeprefix("calculator-memory-")
         x, offset, count = {"title": (36, 281, 132), "register": (174, 249, 132),
                             "current": (174, 226, 132), "status": (42, 203, 300),
-                            "policy": (42, 181, 300), "undo-label": (42, 203, 132), "undo-value": (174, 203, 132)}[suffix]
+                            "policy": (42, 181, 300), "sub-label": (205, 113, 133), "undo-label": (42, 203, 132), "undo-value": (174, 203, 132)}[suffix]
         y = height - offset
     elif field.startswith("calculator-history-"):
         suffix = field.removeprefix("calculator-history-")
@@ -363,7 +373,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
     elif field.startswith("calculator-"):
         suffix = field.removeprefix("calculator-")
         x, offset, count = {"title": (36, 281, 120), "hint": (162, 281, 108),
-                            "first": (114, 254, 132), "operator": (260, 254, 84),
+                            "first-label": (42, 254, 72), "first": (114, 254, 132), "operator": (260, 254, 84),
                             "value": (114, 236, 132), "status": (42, 218, 300)}[suffix]
         y = height - offset
     elif field.startswith("organizer-placement-"):
@@ -500,7 +510,8 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     x, y = x + offset[0], y + offset[1]
     if x < 0 or y < 0 or x + count > image[0] or y + 14 > image[1]:
         raise AssertionError("translated graphical text field exceeds framebuffer")
-    if not expected or not expected.isascii() or len(expected) * 12 > count:
+    pitch = 11 if field == "calculator-memory-sub-label" else 12
+    if not expected or not expected.isascii() or ((len(expected) - 1) * pitch + 10 if pitch == 11 else len(expected) * 12) > count:
         raise AssertionError("unsupported graphical text expectation")
     text = expected.upper()
     if any(char not in GLYPHS for char in text):
@@ -526,7 +537,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     files_canvas = bytes((247, 250, 255))
     for row in range(14):
         for column in range(count):
-            character, inside = divmod(column, 12)
+            character, inside = divmod(column, pitch)
             ink = (character < len(text) and inside < 10 and
                    GLYPHS[text[character]][row // 2] & (1 << (4 - inside // 2)) != 0)
             offset = ((y + row) * width + x + column) * 3
@@ -4397,6 +4408,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     empty = shot("calculator-memory-empty")
     verify_text_pixels(empty, "calculator-memory-title", "CALC MEMORY")
     verify_text_pixels(empty, "calculator-memory-register", "EMPTY")
+    verify_text_pixels(empty, "calculator-memory-sub-label", "SUB FROM MEM")
     click(utility_park, (100, height - 140))
     stored = shot("calculator-memory-stored")
     verify_text_pixels(stored, "calculator-memory-register", "2")
@@ -4442,6 +4454,25 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(shot("calculator-memory-clear-again"), "calculator-memory-register", "EMPTY")
     memory_back()
     verify_text_pixels(shot("calculator-memory-clear-kept-value"), "calculator-value", "9")
+    enter_utility("x","1","2","shift-equal","3","equal")
+    ready=shot("calculator-repeat-ready")
+    verify_text_pixels(ready,"calculator-first-label","REPEAT")
+    verify_text_pixels(ready,"calculator-first","3")
+    verify_text_pixels(ready,"calculator-operator","ADD")
+    verify_text_pixels(ready,"calculator-value","15")
+    enter_utility("equal")
+    repeated=shot("calculator-repeat-result")
+    verify_text_pixels(repeated,"calculator-first-label","REPEAT")
+    verify_text_pixels(repeated,"calculator-first","3")
+    verify_text_pixels(repeated,"calculator-operator","ADD")
+    verify_text_pixels(repeated,"calculator-value","18")
+    verify_text_pixels(repeated,"calculator-status","REPEAT RESULT")
+    enter_utility("7","equal")
+    cleared=shot("calculator-repeat-cleared")
+    verify_text_pixels(cleared,"calculator-first-label","FIRST")
+    verify_text_pixels(cleared,"calculator-first","NONE")
+    verify_text_pixels(cleared,"calculator-value","7")
+    verify_text_pixels(cleared,"calculator-status","CHOOSE AN OPERATOR")
     click(utility_park, (310, height - 62))  # Back to Settings.
     verify_text_pixels(shot("calculator-back"), "settings-title", "SETTINGS")
     click(utility_park, (60, height - 24))
@@ -4663,6 +4694,22 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
         verify_text_pixels(returned, f"capacity-all-rem-{index}", "123")
     click(utility_park, (310, height - 62))
     verify_text_pixels(shot("capacity-all-return"), "capacity-unit", "TIB")
+    # Family changes the display, not the exact underlying byte input.
+    enter_utility("f")
+    forward_si = shot("capacity-forward-si")
+    verify_text_pixels(forward_si, "capacity-bytes", "1099511627899")
+    verify_text_pixels(forward_si, "capacity-unit", "TB")
+    verify_text_pixels(forward_si, "capacity-whole", "1")
+    verify_text_pixels(forward_si, "capacity-remainder", "99511627899")
+    verify_text_pixels(forward_si, "capacity-forward-family", "TO IEC")
+    click(utility_park, (155, height - 62))
+    verify_capacity_decimal(shot("capacity-forward-si-review"), 1099511627899)
+    click(utility_park, (310, height - 62))
+    click(utility_park, (300, height - 213))
+    forward_iec = shot("capacity-forward-iec-restored")
+    verify_text_pixels(forward_iec, "capacity-unit", "TIB")
+    verify_text_pixels(forward_iec, "capacity-remainder", "123")
+    verify_text_pixels(forward_iec, "capacity-forward-family", "TO SI")
     # The second direction keeps a separate count and unit; switching back
     # preserves the original exact byte input and remainder.
     click(utility_park, (230, height - 62))
@@ -5451,6 +5498,16 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     quick_glyphs(pins_large, panel + 158, height - 128, 131, "START PRESET")
     verify_text_pixels(pins_large, "desktop-active-app", "FILES ACTIVE")
     click((547, height - 25))
+    # Short utility controls keep their full normal-height glyphs and both
+    # focus edges when the actual enlarged-label preference is active.
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    click((305, height - 57))  # Desktop Tools.
+    click((250, height - 102))  # Data Size.
+    click((300, height - 213))  # Explicitly select SI, focus stays here.
+    move_pointer(session, pointer, (width // 2, height - 12))
+    pointer = (width // 2, height - 12)
+    verify_utility_family_large(shot("utility-family-large-labels"))
+    acknowledged_key(session, "a", "desktop Settings closed")
     click((460, height - 25))
     click((115, height - 237))
     click((275, height - 274))

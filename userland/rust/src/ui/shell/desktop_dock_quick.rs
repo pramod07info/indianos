@@ -69,23 +69,29 @@ impl Rect {
 // glyph inside its existing hit target, including a 12-letter pin preset.
 #[cfg(not(feature="slint-about"))]
 pub(super) fn row_label(row:&mut super::SceneRow<'_>,q:Rect,pad:i32,text:&[u8],large:bool,ink:u32){
- let usable=q.w-2*pad;
+ let top=q.y+if large{(q.h-21)/2}else{5};
+ fitted_label(row,q.x+pad,top,q.w-2*pad,text,large,ink);
+}
+// Shared fit policy for native controls with different row heights and
+// insets. Keep full-size normal glyphs if they fit, condense spacing only
+// when necessary, and preserve full labels on the enlarged text path.
+#[cfg(not(feature="slint-about"))]
+pub(super) fn fitted_label(row:&mut super::SceneRow<'_>,left:i32,top:i32,usable:i32,text:&[u8],large:bool,ink:u32){
  let scale=if large&&text.len() as i32*18<=usable{3}else{2};
  let pitch=if text.len() as i32*scale*6<=usable{scale*6}else{scale*5+1};
  let vertical=if large{3}else{2};
- let top=q.y+if large{(q.h-21)/2}else{5};
- if !large&&pitch==12{row.text(q.x+pad,top,text,ink);return;}
+ if !large&&pitch==12{row.text(left,top,text,ink);return;}
  if large&&pitch==scale*6{
   // Reuse the existing native accessibility renderer whenever the full
   // label fits; only the narrow condensed-pitch case needs special layout.
-  super::desktop_accessibility_extra::label(row,q.x+pad,top,usable,text,ink);
+  super::desktop_accessibility_extra::label(row,left,top,usable,text,ink);
   return;
  }
  let dy=row.y-top;
  if !(0..7*vertical).contains(&dy){return;}
  for (i,&ch) in text.iter().enumerate(){
-  let x=q.x+pad+i as i32*pitch;
-  if x+5*scale>q.x+q.w-pad{break;}
+  let x=left+i as i32*pitch;
+  if x+5*scale>left+usable{break;}
   let bits=super::font::glyph(ch)[(dy/vertical)as usize];
   for bit in 0..5{
    if bits&(1<<(4-bit))!=0{row.fill(x+bit*scale,row.y,scale,1,ink);}

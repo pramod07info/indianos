@@ -126,6 +126,13 @@ fn main(){
         key(&mut m,b'\n');capture(&mut m,out,"calculator-memory-undo");
         click(&mut m,310,h-274);capture(&mut m,out,"calculator-memory-undo-consumed");
         click(&mut m,250,h-69);capture(&mut m,out,"calculator-memory-clear-again");
+        click(&mut m,100,h-69);click(&mut m,100,h-90);
+        for &byte in b"x12+3="{m.control(&[b'U',byte]).expect("calculator input");}
+        capture(&mut m,out,"calculator-repeat-ready");
+        m.control(b"U=").expect("calculator repeat");
+        capture(&mut m,out,"calculator-repeat-result");
+        m.control(b"U7").expect("new entry");m.control(b"U=").expect("inert repeat");
+        capture(&mut m,out,"calculator-repeat-cleared");
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,0x10);key(&mut m,b'\n');click(&mut m,250,h-152);
@@ -147,6 +154,9 @@ fn main(){
         key(&mut m,b'\t');key(&mut m,b'\n');capture(&mut m,out,"capacity-si");
         click(&mut m,100,h-62);capture(&mut m,out,"capacity-si-return");
         click(&mut m,310,h-62);
+        m.control(b"Uf").expect("select forward SI");capture(&mut m,out,"capacity-forward-si");
+        click(&mut m,155,h-62);capture(&mut m,out,"capacity-forward-si-review");
+        click(&mut m,310,h-62);click(&mut m,300,h-213);capture(&mut m,out,"capacity-forward-iec-restored");
         for &byte in b"s2" {m.control(&[b'U',byte]).expect("capacity input");}
         capture(&mut m,out,"capacity-reverse-iec");
         click(&mut m,280,h-213);capture(&mut m,out,"capacity-reverse-si");
@@ -161,6 +171,13 @@ fn main(){
         for &byte in b"sxk18014398509481983"{m.control(&[b'U',byte]).expect("capacity boundary input");}
         capture(&mut m,out,"capacity-reverse-iec-boundary");
         click(&mut m,280,h-213);capture(&mut m,out,"capacity-reverse-si-boundary");
+
+        let mut m=manager(w,h);
+        key(&mut m,b'a');key(&mut m,b'g');click(&mut m,115,h-237);
+        click(&mut m,275,h-274);click(&mut m,110,h-200);
+        click(&mut m,110,h-242);click(&mut m,110,h-118);click(&mut m,110,h-149);
+        key(&mut m,b'a');key(&mut m,b'a');click(&mut m,305,h-57);click(&mut m,250,h-102);
+        click(&mut m,300,h-213);capture(&mut m,out,"utility-family-large-labels");
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"live map");key(&mut m,b'\n');

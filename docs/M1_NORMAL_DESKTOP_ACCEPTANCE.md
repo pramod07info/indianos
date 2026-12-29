@@ -218,3 +218,20 @@ independent IRQ services, general ACLs/locking and hostile physical power-loss
 qualification remain outside this bounded scenario. Gates can be
 accepted only after their exact runtime exit criteria pass at the final source
 revision; this document alone closes none.
+
+
+### Early primary desktop capture evidence
+
+After the physical desktop journey and G4 retained-evidence verification pass,
+the combined workflow indexes the exact revision's two primary boots and raw
+frame SHA-256/RGB digests. It publishes the scoped
+`native-desktop-primary-<sha>-attempt-<n>` artifact before the remaining
+storage, FPU, and driver fixtures. This artifact contains the original G4
+receipt, its evidence, both primary boot traces, and the primary framebuffer
+captures; it excludes the independent repeat and subsequent gate fixtures.
+Use `tools/audit_native_capture_archive.py --archive <zip> --revision <sha>
+--sha256 <digest> --capture <primary-ppm-name> --require-index` to verify a
+selected frame against the archive, lifecycle, and indexed bytes. The full
+`normal-desktop-acceptance-<sha>` artifact and all existing gate checks remain
+unchanged; earlier screenshots do not imply that the combined job or milestone
+passed. If early publication fails, the full evidence upload remains the fallback.
