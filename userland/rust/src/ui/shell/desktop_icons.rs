@@ -258,6 +258,7 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
             H::IndexPage(true) => Icon::Next,
             H::IndexPage(false) => Icon::Previous,
             H::IndexBack | H::KeyGuideBack | H::AccessDetailBack | H::HindiPilotBack => Icon::Back,
+            H::HindiAppsToggle => Icon::Palette,
             H::InspectStatus => Icon::Status,
         },
         A::CommandSlot(_) | A::RecentSlot(_) | A::FavoriteSlot(_) => command(indexed?),

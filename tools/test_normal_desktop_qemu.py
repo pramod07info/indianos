@@ -185,6 +185,16 @@ def verify_hindi_files(image) -> None:
                     raise AssertionError("Native Hindi pilot did not render the exact shaped app label")
 
 
+def verify_hindi_apps_files(image) -> None:
+    height=image[1]
+    mask=(0x6e000000,0x58000000,0x10000000,0x30000000,0x7fffffff,0x100c3062,0x100fb062,0x1fc0b1e2,
+          0x1640b262,0x124fb266,0x1048327c,0x10883360,0x1107b066,0xe0000,0)
+    for dy,bits in enumerate(mask):
+        for dx in range(31):
+            if (color_at(image,210+dx,height-169+dy)==bytes((38,53,80)))!=bool(bits&(1<<dx)):
+                raise AssertionError("Opt-in Hindi label did not render on actual Apps Files control")
+
+
 def verify_converter_bit_review(image, value: int) -> None:
     verify_text_pixels(image, "converter-review-title", "32 BIT READ ONLY")
     signed = value if value < 2**31 else value - 2**32
@@ -3883,6 +3893,17 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     hindi=shot("help-hindi-label-pilot")
     verify_text_pixels(hindi,"settings-title","HINDI LABEL PILOT")
     verify_hindi_files(hindi)
+    click(park,(245,height-74))  # Session-only bilingual Apps label.
+    click(park,(100,height-74))
+    click(park,(90,height-216))  # Genuine Apps menu.
+    preview=shot("help-hindi-apps-preview")
+    verify_text_pixels(preview,"launcher-title","APPLICATIONS")
+    verify_hindi_apps_files(preview)
+    click(park,(201,height-201))  # Settings header.
+    click(park,(100,height-162))  # Shortcuts.
+    click(park,(115,height-216))  # Getting Started.
+    click(park,(100,height-52)) # Hindi pilot.
+    click(park,(245,height-74))  # Restore English-only Apps.
     click(park,(100,height-74))
     verify_text_pixels(shot("help-hindi-return"),"settings-title","GETTING STARTED")
     click(park, (100, height - 82))  # Back to Shortcuts.

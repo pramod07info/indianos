@@ -921,6 +921,8 @@ pub struct Manager{
  #[cfg(not(feature="slint-about"))]
  applied_history:appearance_studio::AppliedHistory,
  #[cfg(not(feature="slint-about"))]
+ hindi_files_preview:bool,
+ #[cfg(not(feature="slint-about"))]
  recent_commands:[Option<IndexedCommand>;4],
  #[cfg(not(feature="slint-about"))]
  favorite_commands:[Option<IndexedCommand>;4],
@@ -965,6 +967,8 @@ impl Manager{
  recipe_shelf:appearance_studio::RecipeShelf::default(),
  #[cfg(not(feature="slint-about"))]
  applied_history:appearance_studio::AppliedHistory::default(),
+ #[cfg(not(feature="slint-about"))]
+ hindi_files_preview:false,
    #[cfg(not(feature="slint-about"))]
    recent_commands:[None;4],
    #[cfg(not(feature="slint-about"))]
@@ -2108,6 +2112,10 @@ impl Manager{
     help::Action::IndexBack=>{
      self.settings=Some(SettingsPage::Guide(help::Page::Course));
      self.launcher_focus=Some(help::INDEX_OPEN_SLOT);
+    },
+    #[cfg(not(feature="slint-about"))]
+    help::Action::HindiAppsToggle=>{
+     if self.settings==Some(SettingsPage::Guide(help::Page::HindiPilot)){self.hindi_files_preview=!self.hindi_files_preview;}
     },
     #[cfg(not(feature="slint-about"))]
     help::Action::HindiPilotBack=>{
@@ -3444,6 +3452,8 @@ impl Manager{
     };
     #[cfg(not(feature="slint-about"))]
     let label=match action{
+     Focus(1) if mode==1&&self.hindi_files_preview=>b"1 FILES".as_slice(),
+     LauncherAction::Help(help::Action::HindiAppsToggle) if self.hindi_files_preview=>b"APPS: ON".as_slice(),
      SearchClear if self.app_search.as_ref().is_some_and(AppSearch::can_restore_query)=>b"UNDO CLEAR".as_slice(),
      OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::Home)&&self.organizer.from_layout_details=>b"BACK DETAILS".as_slice(),
      LauncherAction::FavoriteToggle if self.command_preview().is_some_and(|c|self.favorite_commands.contains(&Some(c)))=>b"UNFAVORITE".as_slice(),
@@ -3485,7 +3495,7 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     let utility_control=matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity));
     #[cfg(not(feature="slint-about"))]
-    if large_accent||utility_control||large_session||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||(large&&matches!(self.settings,Some(SettingsPage::DisplayTools(_)|SettingsPage::Guide(help::Page::Start|help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))){
+    if large_accent||utility_control||large_session||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||(large&&matches!(self.settings,Some(SettingsPage::DisplayTools(_)|SettingsPage::Guide(help::Page::Start|help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail|help::Page::HindiPilot)))){
      // A 22-row button cannot fit 21px text plus both focus edges.
      // Keep the complete normal-height label there. On taller controls
      // retain enlarged height and use the dock's shared condensed spacing
@@ -3519,6 +3529,10 @@ impl Manager{
     if self.settings==Some(SettingsPage::Guide(help::Page::HindiPilot))&&matches!(action,Focus(1)|Settings(SettingsPage::Home)){
      let settings=matches!(action,Settings(SettingsPage::Home));let large=self.access_tools.large_labels();
      help::draw_hindi_label(&mut r,if settings{205}else{160},h-bottom,rows,settings,large,label_ink);
+    }
+    #[cfg(not(feature="slint-about"))]
+    if mode==1&&self.hindi_files_preview&&matches!(action,Focus(1)){
+     help::draw_hindi_label(&mut r,210,h-bottom,rows,false,self.access_tools.large_labels(),label_ink);
     }
     if let Some(command)=indexed{
      r.text(left+width-62,h-bottom+5,command.category,ink);
@@ -3566,7 +3580,7 @@ impl Manager{
    }
    let hint:&[u8]=match mode{1=>b"J SESSION  TAB  ENTER",2=>b"TYPE TAB ENTER BACKSPACE",4=>b"TAB  ENTER  A TO CLOSE",_=>b"TAB ARROWS  ENTER SELECT"};
    #[cfg(not(feature="slint-about"))]
-   let help_owns_footer=matches!(self.settings,Some(SettingsPage::Guide(help::Page::Status|help::Page::Access|help::Page::AccessDetail)))||(matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_))))&&self.access_tools.large_labels());
+   let help_owns_footer=matches!(self.settings,Some(SettingsPage::Guide(help::Page::Status|help::Page::Access|help::Page::AccessDetail|help::Page::Start|help::Page::HindiPilot)))||(matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_))))&&self.access_tools.large_labels());
    #[cfg(feature="slint-about")]
    let help_owns_footer=false;
    let access_page=self.appearance_entry_theme.is_none()&&self.settings==Some(SettingsPage::Accessibility);

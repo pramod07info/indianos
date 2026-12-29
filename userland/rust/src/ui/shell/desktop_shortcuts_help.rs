@@ -31,6 +31,7 @@ pub(super) enum Action{Open(Page),Home,Apps,Search,Target,Restart,Course,CourseB
  #[cfg(not(feature="slint-about"))] InspectStatus,
  #[cfg(not(feature="slint-about"))] AccessDetailBack,
  #[cfg(not(feature="slint-about"))] HindiPilotBack,
+ #[cfg(not(feature="slint-about"))] HindiAppsToggle,
 }
 
 use self::Action::{Open,Home,Apps,Search,Target,Restart};
@@ -68,10 +69,11 @@ pub(super) const KEY_GUIDE_SLOT:usize=6;
 #[cfg(not(feature="slint-about"))]
 pub(super) const HINDI_PILOT_SLOT:usize=7;
 #[cfg(not(feature="slint-about"))]
-const HINDI_PILOT:[LauncherChoice;3]=[
+const HINDI_PILOT:[LauncherChoice;4]=[
  ((32,164,316,36),Focus(1),b"FILES",b""),
  ((32,124,316,36),Settings(SettingsPage::Home),b"SETTINGS",b""),
- ((32,87,316,28),Help(Action::HindiPilotBack),b"BACK TO START",b""),
+ ((32,87,153,28),Help(Action::HindiPilotBack),b"BACK",b""),
+ ((195,87,153,28),Help(Action::HindiAppsToggle),b"APPS: OFF",b""),
 ];
 // फ़ाइलें: bounded, pre-shaped 1-bit rows derived from Noto Sans
 // Devanagari Regular (SIL OFL 1.1). These are not reusable font
@@ -322,6 +324,47 @@ mod tests{
     m.control(b"K\n").unwrap();assert!(m.settings==Some(SettingsPage::Guide(Page::HindiPilot)));
     m.control(b"K\t").unwrap();assert_eq!(m.front(),2);assert_eq!(m.frame.windows,windows);
     m.control(b"K\n").unwrap();assert_eq!(m.front(),1);assert!(!m.launcher_open());
+   }
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn bilingual_apps_toggle_is_session_only_and_suppresses_the_replaced_footer(){
+  use super::super::{Manager,HIGH_CONTRAST,desktop_accessibility_extra,dock_quick};
+  for (width,height) in [(640u16,480u16),(1280,800)]{
+   for large in [false,true]{
+    let mut wire=manager().wire();wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+    wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+    let mut m=Manager::new(&wire).unwrap();m.control(b"Ka").unwrap();
+    if large{m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    let park=|m:&mut Manager|{let [a,b]=(width-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();};
+    let frame=|m:&Manager|{let mut v=Vec::new();for y in height-177..height-145{
+     let mut pixels=vec![0;usize::from(width)];m.render_row(y,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     v.extend_from_slice(&pixels[32..348]);
+    }v};
+    assert!(!m.hindi_files_preview);park(&mut m);let original=frame(&m);
+    m.settings=Some(SettingsPage::Guide(Page::Start));m.launcher_focus=None;park(&mut m);
+    let top=height-64+if large{1}else{5};
+    for y in top..top+if large{21}else{14}{
+     let mut actual=vec![0;usize::from(width)];m.render_row(y,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     let mut expected=vec![0;usize::from(width)];dock_quick::fitted_label(&mut super::super::SceneRow{y:y as i32,pixels:&mut expected},42,top as i32,296,b"HINDI LABEL PILOT",large,0x263550);
+     // The rightmost 12px contains the separate Files icon in regular mode.
+     assert!(actual[42..320].iter().zip(&expected[42..320]).all(|(&a,&b)|(a==0x263550)==(b==0x263550)));
+    }
+    click(&mut m,100,height-52);click(&mut m,245,height-74);assert!(m.hindi_files_preview);
+    click(&mut m,100,height-74);click(&mut m,90,height-216);assert_eq!(m.launcher_mode(),1);park(&mut m);
+    let (rows,n):(&[u64],usize)=if large{(&HINDI_FILES_21,47)}else{(&HINDI_FILES_14,31)};
+    let top=height-177+(32-rows.len() as u16)/2;
+    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+     m.access=access;
+     for (i,&bits) in rows.iter().enumerate(){
+      let mut pixels=vec![0;usize::from(width)];m.render_row(top+i as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..n{assert_eq!(pixels[210+dx]==ink,bits&(1<<dx)!=0,"{width} {large} {i} {dx}");}
+     }
+    }
+    m.access=0;m.control(b"Ka").unwrap();m.control(b"Ka").unwrap();assert!(m.hindi_files_preview);
+    m.settings=Some(SettingsPage::Guide(Page::HindiPilot));click(&mut m,245,height-74);assert!(!m.hindi_files_preview);
+    click(&mut m,100,height-74);click(&mut m,90,height-216);park(&mut m);assert_eq!(m.launcher_mode(),1);
+    assert_eq!(frame(&m),original,"default menu must restore exact pixels");
    }
   }
  }

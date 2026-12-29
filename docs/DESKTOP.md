@@ -81,7 +81,7 @@ SHA-256 `875e53613db55f425a5f7da9607a3cef7bd9bd31bbf47abb18b76133fa49b5c0`
 and `085161abeba9bf5166a84deb5c3573c78a869d3fd4ff82ae98a12e60e0cd3918`.
 See [asset attribution and OFL](../desktop/HINDI_LABEL_LICENSE.txt).
 Settings unthresholded alpha mask SHA-256: 3ba8289fbd7b785dad08049b374a125e99791810c41e3b3d6500d557dd5f4e05 and 3fb5c18afb789d7613c0a1026e89e595a6f0a2cbfaead98904eca9a72f7e1559.
-The font file and shaping libraries are not embedded. The pilot must
+The font file and shaping libraries are not embedded. The explicit Apps toggle shows the shaped Files label on the real Apps launcher for the current PID4 session only. It starts Off, keeps the same Files hit target, keyboard action and English search index, and can be turned Off from the pilot. The Settings label remains on the dedicated pilot. No other menus or locale/input state are changed. The pilot must
 pass both actual QEMU viewport sizes independently before target qualification.
 The next implementation should extend this same bounded renderer without
 introducing a second compositor. Measure actual font/cache/heap overhead and
