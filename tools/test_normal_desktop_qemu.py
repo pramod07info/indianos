@@ -6661,9 +6661,18 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     acknowledged_key(session, "ret", activate)
     verify_text_pixels(shot("help-settings-back"), "settings-title", "SETTINGS")
     acknowledged_key(session, "a", "desktop Settings closed")
-    verify_hindi_title(shot("help-hindi-title-restored"),"FILES",enabled=False)
+    # The dock journey explicitly restored Terminal before entering Help.
+    # Neither Help nor Settings should silently switch focus. Check the actual
+    # restored English Terminal title before the existing physical Files key,
+    # then independently require the focused English Files title afterward.
+    restored_terminal = shot("help-hindi-title-restored")
+    verify_text_pixels(restored_terminal, "desktop-active-app", "TERMINAL ACTIVE")
+    verify_hindi_title(restored_terminal,"TERMINAL",enabled=False)
     move_pointer(session, pointer, center)
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
+    restored_files = shot("help-hindi-files-restored")
+    verify_text_pixels(restored_files, "desktop-active-app", "FILES ACTIVE")
+    verify_hindi_title(restored_files,"FILES",enabled=False)
 
     def park() -> None:
         nonlocal pointer
