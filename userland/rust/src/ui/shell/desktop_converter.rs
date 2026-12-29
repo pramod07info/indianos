@@ -86,7 +86,7 @@ impl Converter{
  }
  pub(super) fn duration_field(self)->Option<u8>{self.draft.map(|d|d.field)}
  pub(super) fn choices(self,large:bool)->&'static [LauncherChoice]{
-  if self.draft.is_some(){if large{&DURATION_LARGE_CHOICES}else{&DURATION_CHOICES}}else if self.review{&REVIEW_CHOICES}else if self.mode==Mode::Binary{&BINARY_CHOICES}else if self.mode==Mode::Time{&TIME_CHOICES}else if matches!(self.mode,Mode::Decimal|Mode::Octal){&DECIMAL_CHOICES}else{&CHOICES}
+  if self.draft.is_some(){if large{&DURATION_LARGE_CHOICES}else{&DURATION_CHOICES}}else if self.review{if large{&REVIEW_LARGE_CHOICES}else{&REVIEW_CHOICES}}else if self.mode==Mode::Binary{&BINARY_CHOICES}else if self.mode==Mode::Time{&TIME_CHOICES}else if matches!(self.mode,Mode::Decimal|Mode::Octal){&DECIMAL_CHOICES}else{&CHOICES}
  }
  pub(super) fn enabled(self,key:Key)->bool{
   if let Some(draft)=self.draft{return match key{
@@ -135,53 +135,50 @@ impl Converter{
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool,large:bool,calculator_available:bool){
   if let Some(draft)=self.draft{draft.draw(row,h,ink,large);return;}
   if self.review{
-   row.text(42,h-91,self.transfer_status(calculator_available),ink);
-  }
-  if self.review&&matches!(self.mode,Mode::Decimal|Mode::Octal){
-   row.text(42,h-254,b"ALL RADICES",ink);
-   let mut digits=[0;10];let n=numeric::put_decimal(&mut digits,self.value);
-   let (hex,hex_n)=numeric::hexadecimal(self.value);
-   let (oct,oct_n)=numeric::octal(self.value);
-   let bits=numeric::binary(self.value);
-   for (offset,label,value) in [
-    (226,b"DEC".as_slice(),&digits[..n]),(198,b"HEX",&hex[..hex_n]),
-    (170,b"OCT",&oct[..oct_n]),(142,b"BIN HI",&bits[..16]),(114,b"BIN LO",&bits[16..]),
-   ]{
-    row.text(42,h-offset,label,ink);row.text(138,h-offset,value,ink);
+   // Keep the same exact value and all five fields; large mode only
+   // expands the rendered labels and moves the two explicit actions.
+   use super::dock_quick::fitted_label;
+   let offsets=if large{[230,202,174,146,118]}else{[226,198,170,142,114]};
+   let mut show=|x,off,width,text:&[u8]|fitted_label(row,x,h-off,width,text,large,ink);
+   show(42,if large{94}else{91},300,self.transfer_status(calculator_available));
+   if matches!(self.mode,Mode::Decimal|Mode::Octal){
+    show(42,254,300,b"ALL RADICES");
+    let mut digits=[0;10];let n=numeric::put_decimal(&mut digits,self.value);
+    let (hex,hex_n)=numeric::hexadecimal(self.value);
+    let (oct,oct_n)=numeric::octal(self.value);
+    let bits=numeric::binary(self.value);
+    for (offset,(label,value)) in offsets.into_iter().zip([
+     (b"DEC".as_slice(),&digits[..n]),(b"HEX",&hex[..hex_n]),
+     (b"OCT",&oct[..oct_n]),(b"BIN HI",&bits[..16]),(b"BIN LO",&bits[16..]),
+    ]){
+     show(42,offset,96,label);show(138,offset,204,value);
+    }
+   }else if self.mode==Mode::Time{
+    show(42,254,300,b"DURATION REVIEW");
+    let days=self.value/86400;let rest=self.value%86400;
+    for (offset,(label,value)) in offsets.into_iter().zip([
+     (b"TOTAL S".as_slice(),self.value),(b"DAYS",days),(b"HOURS",rest/3600),
+     (b"MINUTES",rest/60%60),(b"SECONDS",rest%60),
+    ]){
+     show(42,offset,108,label);
+     let mut digits=[0;10];let n=numeric::put_decimal(&mut digits,value);
+     show(150,offset,192,&digits[..n]);
+    }
+   }else{
+    show(42,254,300,b"32 BIT READ ONLY");
+    for (offset,label) in offsets.into_iter().zip([b"UNSIGNED".as_slice(),b"SIGNED",b"HEX",b"ONES",b"ZEROS"]){
+     show(42,offset,108,label);
+    }
+    let mut digits=[0;11];
+    let n=numeric::put_decimal(&mut digits,self.value);show(150,offsets[0],192,&digits[..n]);
+    let signed=self.value as i32;let start=usize::from(signed<0);
+    if start!=0{digits[0]=b'-';}
+    let n=start+numeric::put_decimal(&mut digits[start..],signed.unsigned_abs());
+    show(150,offsets[1],192,&digits[..n]);
+    let (hex,n)=numeric::hexadecimal(self.value);show(150,offsets[2],192,&hex[..n]);
+    let n=numeric::put_decimal(&mut digits,self.value.count_ones());show(150,offsets[3],192,&digits[..n]);
+    let n=numeric::put_decimal(&mut digits,self.value.count_zeros());show(150,offsets[4],192,&digits[..n]);
    }
-   return;
-  }
-  if self.review&&self.mode==Mode::Time{
-   row.text(42,h-254,b"DURATION REVIEW",ink);
-   let days=self.value/86400;
-   let rest=self.value%86400;
-   for (offset,label,value) in [
-    (226,b"TOTAL S".as_slice(),self.value),(198,b"DAYS",days),
-    (170,b"HOURS",rest/3600),(142,b"MINUTES",rest/60%60),(114,b"SECONDS",rest%60),
-   ]{
-    row.text(42,h-offset,label,ink);
-    let mut digits=[0;10];let n=numeric::put_decimal(&mut digits,value);
-    row.text(150,h-offset,&digits[..n],ink);
-   }
-   return;
-  }
-  if self.review{
-   row.text(42,h-254,b"32 BIT READ ONLY",ink);
-   row.text(42,h-226,b"UNSIGNED",ink);
-   row.text(42,h-198,b"SIGNED",ink);
-   row.text(42,h-170,b"HEX",ink);
-   row.text(42,h-142,b"ONES",ink);
-   row.text(42,h-114,b"ZEROS",ink);
-   let mut digits=[0;11];
-   let n=numeric::put_decimal(&mut digits,self.value);row.text(150,h-226,&digits[..n],ink);
-   let signed=self.value as i32;
-   let start=usize::from(signed<0);
-   if start!=0{digits[0]=b'-';}
-   let n=start+numeric::put_decimal(&mut digits[start..],signed.unsigned_abs());
-   row.text(150,h-198,&digits[..n],ink);
-   let (hex,n)=numeric::hexadecimal(self.value);row.text(150,h-170,&hex[..n],ink);
-   let n=numeric::put_decimal(&mut digits,self.value.count_ones());row.text(150,h-142,&digits[..n],ink);
-   let n=numeric::put_decimal(&mut digits,self.value.count_zeros());row.text(150,h-114,&digits[..n],ink);
    return;
   }
   if self.mode==Mode::Binary{
@@ -281,6 +278,10 @@ const DURATION_LARGE_CHOICES:[LauncherChoice;20]={
 const REVIEW_CHOICES:[LauncherChoice;2]=[
  ((272,76,76,28),LauncherAction::Converter(Key::BackReview),b"BACK",b""),
  ((32,76,232,28),LauncherAction::Converter(Key::ToCalculator),b"TO CALCULATOR",b""),
+];
+const REVIEW_LARGE_CHOICES:[LauncherChoice;2]=[
+ ((272,68,76,24),LauncherAction::Converter(Key::BackReview),b"BACK",b""),
+ ((32,68,232,24),LauncherAction::Converter(Key::ToCalculator),b"TO CALCULATOR",b""),
 ];
 
 #[cfg(test)]

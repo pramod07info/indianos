@@ -946,6 +946,40 @@ fn converter_to_calculator_checks_actual_source_and_preserves_busy_draft(){
 }
 #[cfg(not(feature="slint-about"))]
 #[test]
+fn converter_large_review_renders_full_values_and_uses_moved_controls(){
+ use desktop_converter::{Key as C,Mode};
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();let windows=m.frame.windows;m.control(b"Ka").unwrap();m.settings=Some(SettingsPage::Converter);
+  m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+  let [a,b]=(width-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+  for (mode,review,fields) in [
+   (Mode::Decimal,C::RadixReview,[(138,230,b"4294967295".as_slice(),204),(138,174,b"37777777777",204),(138,118,b"1111111111111111",204)]),
+   (Mode::Binary,C::BitReview,[(150,230,b"4294967295",192),(150,202,b"-1",192),(150,146,b"32",192)]),
+   (Mode::Time,C::TimeReview,[(150,230,b"4294967295",192),(150,202,b"49710",192),(150,118,b"15",192)]),
+  ]{
+   m.converter=desktop_converter::Converter::seeded(u32::MAX);m.converter.apply(C::Mode(mode));m.converter.apply(review);
+   let before=m.converter;
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (x,off,label,span) in fields.into_iter().chain([(42,94,b"VALUE TOO LARGE".as_slice(),300)]){
+     for y in height-off..height-off+21{
+      let mut actual=vec![0;usize::from(width)];m.render_row(y,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      let mut expected=vec![0;usize::from(width)];dock_quick::fitted_label(&mut SceneRow{y:y as i32,pixels:&mut expected},x as i32,(height-off)as i32,span as i32,label,true,ink);
+      assert!(actual[x..x+span].iter().zip(&expected[x..x+span]).all(|(&a,&b)|(a==ink)==(b==ink)),"{width} {label:?} row {y}");
+     }
+    }
+   }
+   click(&mut m,100,height-45);assert_eq!(m.converter,before);assert!(m.settings==Some(SettingsPage::Converter));
+   click(&mut m,310,height-45);assert_eq!(m.converter.mode(),mode);assert_eq!(m.launcher_focus,Some(desktop_converter::REVIEW_ENTRY));
+  }
+  m.converter=desktop_converter::Converter::seeded(42);m.converter.apply(C::RadixReview);
+  click(&mut m,100,height-45);assert!(m.settings==Some(SettingsPage::Calculator));assert_eq!(m.frame.windows,windows);
+ }
+}
+#[cfg(not(feature="slint-about"))]
+#[test]
 fn tools_menu_and_descriptions_fit_both_sizes_contrast_and_large_labels(){
  for (width,height) in [(640u16,480u16),(1280,800)]{
   let mut wire=manager().wire();
