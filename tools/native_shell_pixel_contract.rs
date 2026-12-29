@@ -65,6 +65,7 @@ fn main(){
     for (w,h) in [(640u16,480u16),(1280,800)]{
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"hindi");key(&mut m,b'\n');
+        capture(&mut m,out,"hindi-language-settings");
         click(&mut m,180,h-181);key(&mut m,b'a');key(&mut m,b'1');
         capture(&mut m,out,"hindi-files-title");
         key(&mut m,b'2');capture(&mut m,out,"hindi-terminal-title");

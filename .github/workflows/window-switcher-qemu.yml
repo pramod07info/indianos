@@ -10,6 +10,8 @@ on:
       - 'tools/test_normal_desktop_qemu.py'
       - 'userland/rust/src/main.rs'
       - 'tools/test_window_switcher_qemu.py'
+      - 'tools/audit_native_pilot_archive.py'
+      - 'tests/test_native_pilot_archive.py'
       - '.github/workflows/window-switcher-qemu.yml'
   push:
     branches: [main]
@@ -20,6 +22,8 @@ on:
       - 'userland/rust/src/ui/shell/desktop_calculator.rs'
       - 'tools/test_normal_desktop_qemu.py'
       - 'tools/test_window_switcher_qemu.py'
+      - 'tools/audit_native_pilot_archive.py'
+      - 'tests/test_native_pilot_archive.py'
       - '.github/workflows/window-switcher-qemu.yml'
 permissions:
   contents: read
@@ -50,6 +54,7 @@ jobs:
           mkdir -p build/window-switcher-media
           rustc --edition=2021 --test userland/rust/tests/desktop_window.rs -o build/window-switcher-tests
           build/window-switcher-tests switcher
+          python3 -m unittest discover -s tests -p test_native_pilot_archive.py -v
           cargo run --locked --offline --release --manifest-path tools/rust/Cargo.toml \
             --features desktop-fixture --bin indianos-desktop-fixture -- \
             --output "$PWD/build/window-switcher-media/volume.raw" \
@@ -67,6 +72,8 @@ jobs:
           python3 tools/test_window_switcher_qemu.py --iso build/window-switcher-image/indianos.iso \
             --disk build/window-switcher-media/volume.raw --ovmf "$OVMF_PATH" \
             --artifact-dir build/window-switcher-evidence --revision "$EXPECTED_SHA" --native-pilot-proof
+      - name: Replay retained native pilot proof before upload
+        run: python3 tools/audit_native_pilot_archive.py --directory build/window-switcher-evidence --revision "$EXPECTED_SHA"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
