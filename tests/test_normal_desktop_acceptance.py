@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 try:
     import test_normal_desktop_qemu as harness
+    import test_window_switcher_qemu as switcher_harness
 finally:
     sys.path.pop(0)
 
@@ -1734,6 +1735,39 @@ class NormalDesktopControls(unittest.TestCase):
             print(f"command search route {size[0]}x{size[1]}: {old.moves} -> {new.moves} "
                   f"acknowledged motion packets, {len(new.actions)} unchanged actions, "
                   f"{len(new_checks)} unchanged oracle checks")
+
+    def test_early_native_pilot_retains_distinct_read_only_captures_and_rejects_input_leak(self):
+        for size in ((640,480),(1280,800)):
+            image=(*size,b"")
+            session=SimpleNamespace(output=bytearray(),shot=Mock(return_value=image))
+            keys=[]
+            def key(sess,k,marker):
+                keys.append((k,marker))
+                sess.output.extend(marker.encode()+b"\n")
+            with patch.object(switcher_harness,"acknowledged_key",side_effect=key), \
+                 patch.object(switcher_harness,"move_pointer"),patch.object(switcher_harness,"pointer_button"), \
+                 patch.object(switcher_harness,"utility_keys") as utility, \
+                 patch.object(switcher_harness,"verify_hindi_title") as title, \
+                 patch.object(switcher_harness,"verify_text_pixels") as text:
+                receipt=switcher_harness.verify_native_pilot(session,Path("mock"),size,(10,60))
+                captures=receipt["captures"]
+                self.assertEqual(receipt["serial_range"],[0,len(session.output)])
+                self.assertEqual(receipt["serial_sha256"],__import__("hashlib").sha256(session.output).hexdigest())
+                self.assertEqual(captures,["pilot-language-settings.ppm","pilot-files-title.ppm",
+                    "pilot-terminal-title.ppm","pilot-english-restored.ppm","pilot-calculator-clear-entry.ppm",
+                    "pilot-calculator-clear-pointer.ppm","pilot-calculator-result.ppm","pilot-files-return.ppm"])
+                self.assertEqual(len({c.args[0].name for c in session.shot.call_args_list}),len(captures))
+                self.assertEqual([c.args[1] for c in title.call_args_list],["FILES","TERMINAL","FILES"])
+                self.assertEqual([c.kwargs["enabled"] for c in title.call_args_list],[True,True,False])
+                self.assertIn(("calculator-value","15"),[c.args[1:] for c in text.call_args_list])
+                self.assertEqual(utility.call_count,3)
+                self.assertNotIn("q",[k for k,m in keys])
+                # A real leak marker must remain a failure, never merely a
+                # successful screenshot or an accepted synthetic receipt.
+                def leak(sess,k,marker):sess.output.extend(harness.NAMED_COMMIT.encode())
+                with patch.object(switcher_harness,"acknowledged_key",side_effect=leak):
+                    with self.assertRaisesRegex(AssertionError,"forwarded app input"):
+                        switcher_harness.verify_native_pilot(session,Path("mock"),size,(10,60))
 
     def test_native_utility_icon_oracle_rejects_wrong_silhouette_and_missing_padding(self):
         # Independent authored asset source, not the harness's expected masks.

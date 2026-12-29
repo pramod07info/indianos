@@ -5,6 +5,9 @@ on:
     paths:
       - 'userland/rust/src/ui/shell/desktop_window_switcher.rs'
       - 'userland/rust/src/ui/shell/desktop_window.rs'
+      - 'userland/rust/src/ui/shell/desktop_shortcuts_help.rs'
+      - 'userland/rust/src/ui/shell/desktop_calculator.rs'
+      - 'tools/test_normal_desktop_qemu.py'
       - 'userland/rust/src/main.rs'
       - 'tools/test_window_switcher_qemu.py'
       - '.github/workflows/window-switcher-qemu.yml'
@@ -13,6 +16,9 @@ on:
     paths:
       - 'userland/rust/src/ui/shell/desktop_window_switcher.rs'
       - 'userland/rust/src/ui/shell/desktop_window.rs'
+      - 'userland/rust/src/ui/shell/desktop_shortcuts_help.rs'
+      - 'userland/rust/src/ui/shell/desktop_calculator.rs'
+      - 'tools/test_normal_desktop_qemu.py'
       - 'tools/test_window_switcher_qemu.py'
       - '.github/workflows/window-switcher-qemu.yml'
 permissions:
@@ -60,7 +66,7 @@ jobs:
           test -n "$OVMF_PATH"
           python3 tools/test_window_switcher_qemu.py --iso build/window-switcher-image/indianos.iso \
             --disk build/window-switcher-media/volume.raw --ovmf "$OVMF_PATH" \
-            --artifact-dir build/window-switcher-evidence --revision "$EXPECTED_SHA"
+            --artifact-dir build/window-switcher-evidence --revision "$EXPECTED_SHA" --native-pilot-proof
       - uses: actions/upload-artifact@v4
         if: always()
         with:
