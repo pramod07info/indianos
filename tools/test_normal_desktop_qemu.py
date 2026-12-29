@@ -3350,6 +3350,12 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     listing_changes = shot("listing-changes")
     expect(listing_changes, 0, "FILES LISTING CHANGES")
     expect(listing_changes, 1, "NO LISTING CHANGES")
+    # No diff target exists: neither select nor explicit reveal can return
+    # to another row, open a file, or change the active listing.
+    for key in ("ret","p"):
+        acknowledged_key(session,key,action)
+        expect(shot("listing-changes-inert-"+key),0,"FILES LISTING CHANGES")
+        expect(shot("listing-changes-no-target-"+key),1,"NO LISTING CHANGES")
     acknowledged_key(session, "c", action)
     expect(shot("listing-baseline-cleared"), 1, "NO SAVED BASELINE")
     acknowledged_key(session, "tab", action)

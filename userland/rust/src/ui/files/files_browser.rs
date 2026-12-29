@@ -524,6 +524,23 @@ impl Browser {
         Some((total, changes.nth(index.min(total.saturating_sub(1)))))
     }
 
+    /// Select only the exact current name/type represented by the diff.
+    /// Enter must not alter the active view; explicit reveal may clear only
+    /// its blocking criteria using the same one-shot recovery as saved items.
+    pub fn select_listing_change(&mut self, index: usize, reveal: bool) -> Result<bool, &'static [u8]> {
+        let Some((count, Some(change))) = self.listing_changes(index) else {
+            return Err(b"NO LISTING CHANGES");
+        };
+        if index >= count { return Err(b"NO CURRENT TARGET"); }
+        let entry = match change {
+            ListingChange::Added(entry) | ListingChange::Retyped(entry) => entry,
+            ListingChange::Removed(_) => return Err(b"REMOVED NO TARGET"),
+        };
+        let Some(blocks) = self.entry_blocks(entry) else { return Err(b"NO CURRENT TARGET"); };
+        if blocks.any() && !reveal { return Err(b"FILTERED P REVEAL"); }
+        self.reveal_minimal(entry)
+    }
+
     /// Offer alternative suffixes while retaining the name query and scope.
     /// The listing itself still honors the currently applied suffix.
     fn extension_groups(&self) -> ([Option<ExtensionGroup>; CAPACITY], usize) {

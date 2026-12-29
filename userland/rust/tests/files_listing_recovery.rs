@@ -243,6 +243,49 @@ fn listing_changes_compare_membership_and_type_not_filters_or_order() {
 }
 
 #[test]
+fn listing_change_select_or_reveal_uses_exact_current_entry_and_existing_recovery() {
+    use files_browser_view::listing_change_fields;
+    let mut b=Browser::new();
+    ListingStatus::refresh(&mut b,b"f:stable.txt\nf:old.txt\nd:change.txt\n");
+    b.capture_listing_baseline();
+    let ready=ListingStatus::refresh(&mut b,b"f:stable.txt\nf:change.txt\nd:new\n");
+    b.set_scope(Scope::Folders);b.filter_key(b'n');
+    assert_eq!(b.selected().unwrap().name.as_bytes(),b"new");
+    let active=b.current_view();
+    assert_eq!(listing_change_fields(&b,ready,0)[4].bytes(),b"FILTERED P REVEAL");
+    assert_eq!(listing_change_fields(&b,ready,1)[4].bytes(),b"VISIBLE ENTER SELECT");
+    assert_eq!(listing_change_fields(&b,ready,2)[4].bytes(),b"REMOVED NO TARGET");
+    assert_eq!(b.select_listing_change(2,true),Err(b"REMOVED NO TARGET".as_slice()));
+    assert_eq!(b.select_listing_change(99,true),Err(b"NO CURRENT TARGET".as_slice()));
+    assert_eq!(b.select_listing_change(0,false),Err(b"FILTERED P REVEAL".as_slice()));
+    assert_eq!(b.selected().unwrap().name.as_bytes(),b"new");
+    assert!(!b.can_return_listing());
+    assert_eq!(b.select_listing_change(1,false),Ok(false));
+    assert!(!b.can_return_listing());
+    assert_eq!(b.select_listing_change(0,true),Ok(true));
+    let selected=b.selected().unwrap();
+    assert_eq!(selected.name.as_bytes(),b"change.txt");assert!(!selected.directory);
+    assert!(b.can_return_listing());
+    assert_eq!(b.return_previous_listing(),Ok(()));
+    assert_eq!(b.selected().unwrap().name.as_bytes(),b"new");
+    assert_eq!(b.current_view().scope,active.scope);
+    assert_eq!(b.current_view().query(),active.query());
+    assert!(!b.can_return_listing());
+    b.filter_key(0);for &k in b"txt"{b.filter_key(k);}
+    b.cycle_order();let prior=b.current_view();
+    assert_eq!(b.select_listing_change(0,true),Ok(true));
+    assert_eq!(b.current_view().query(),b"txt");
+    assert_eq!(b.current_view().order,prior.order);
+    assert_eq!(b.return_previous_listing(),Ok(()));
+    assert_eq!(b.current_view().scope,Scope::Folders);
+    assert_eq!(b.current_view().query(),b"txt");
+    let unavailable=ListingStatus::refresh(&mut b,b"f:../bad\n");
+    assert!(unavailable==ListingStatus::Unavailable);
+    assert!(b.select_listing_change(0,true).is_err());
+    assert!(b.selected().is_none());
+}
+
+#[test]
 fn listing_changes_can_capture_a_valid_empty_baseline_and_render_long_names() {
     use files_browser_view::listing_change_fields;
     let mut b = Browser::new();

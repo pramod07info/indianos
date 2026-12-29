@@ -247,10 +247,18 @@ pub fn listing_change_fields(browser: &Browser, status: ListingStatus, index: us
                 rows[2].push(label);
                 rows[2].push(if entry.directory { b" FOLDER" } else { b" FILE" });
                 rows[3].push(entry.name.as_bytes());
+                rows[4].push(match change {
+                    ListingChange::Removed(_) => b"REMOVED NO TARGET".as_slice(),
+                    _ => match browser.entry_blocks(entry) {
+                        Some(blocks) if blocks.any() => b"FILTERED P REVEAL",
+                        Some(_) => b"VISIBLE ENTER SELECT",
+                        None => b"NO CURRENT TARGET",
+                    }
+                });
             }
         }
     }
-    rows[4].push(b"NAMES AND TYPES ONLY");
+    if rows[4].bytes() == b" " { rows[4].push(b"NAMES AND TYPES ONLY"); }
     rows[5].push(b"UP DOWN R REFRESH");
     rows[6].push(b"S SAVE C CLEAR TAB");
     rows

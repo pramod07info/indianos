@@ -346,6 +346,12 @@ impl Pane {
                     else { self.model.extension_group(0).0 };
                 self.listing_tool_index = (self.listing_tool_index + 1).min(count.saturating_sub(1));
             }
+            b'\n' | b'p' if changes && ready => {
+                if let Ok(revealed) = self.model.select_listing_change(self.listing_tool_index, key == b'p') {
+                    self.page = Page::Listing;
+                    self.set_preview(if revealed { b"MINIMAL W O R J BACK" } else { b"CHANGE SELECTED" });
+                }
+            }
             b'\n' if !changes && ready && self.model.select_extension_group(self.listing_tool_index) => {
                 self.page = Page::Listing;
                 self.set_preview(b"GROUP RESULT SELECTED");
