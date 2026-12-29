@@ -176,6 +176,29 @@ def verify_large_native_fields(image, fields, ink: bytes = bytes((38, 53, 80))) 
                     raise AssertionError(f"Enlarged native utility field clipped or obscured: {text!r} at {dx},{dy}")
 
 
+def verify_large_layout_fields(image, page: str) -> None:
+    """Read exact geometry and edge gaps with the enlarged native labels."""
+    width,height=image[:2]
+    ww=min(max(width*49//100,338),786,width-80)
+    wh=min(max(height*50//100,294),822,height-110)
+    origins=((45,75),(width-ww-36,height-wh-65))
+    fields=[]
+    for slot,(app,state) in enumerate((("FILES","ACTIVE"),("TERMINAL","VISIBLE"))):
+        offset=262-slot*(22 if page=="guide" else 46)
+        fields.extend(((42,offset,144,app),(190,offset,156,state)))
+        x,y=origins[slot]
+        if page=="details":
+            fields.extend(((42,offset-23,144,f"X{x} Y{y}"),(190,offset-23,156,f"W{ww} H{wh}")))
+        elif page=="gaps":
+            fields.extend(((42,offset-23,144,f"L{x} R{width-ww-x}"),
+                           (190,offset-23,156,f"T{y-48} B{height-42-y-wh}")))
+    if page=="guide":
+        fields.append((42,218,304,"TILING AVAILABLE" if width>=2*ww else "TILING NEEDS MORE SPACE"))
+    elif page=="gaps":
+        fields.append((42,170,304,"DISTANCES IN PX"))
+    verify_large_native_fields(image,fields)
+
+
 def verify_calculator_large_history(image) -> None:
     verify_large_native_fields(image, (
         (42,250,124,"FIRST"),(174,250,174,"15"),
@@ -6232,6 +6255,17 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(large_tools,"display-tools-hint","TAB ENTER  A CLOSE")
     verify_text_pixels(large_tools,"display-tools-presets-label","DISPLAY PRESETS")
     click((75,height-82))  # Back to Display and Windows
+    click((190,height-88))  # Existing Layout Guide in the enlarged-label session.
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_layout_fields(shot("layout-guide-large"),"guide")
+    click((270,height-84))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_layout_fields(shot("layout-details-large"),"details")
+    click((100,height-84))
+    click((270,height-117))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_layout_fields(shot("layout-gaps-large"),"gaps")
+    click((100,height-84));click((100,height-84))
     click((270, height - 127))  # Screen Check.
     click((190, height - 124))  # Labels.
     move_pointer(session, pointer, (width // 2, height - 12))

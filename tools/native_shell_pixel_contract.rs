@@ -273,6 +273,12 @@ fn main(){
         click(&mut m,170,h-200);click(&mut m,295,h-88);
         click(&mut m,160,h-55);click(&mut m,100,h-82);
         capture(&mut m,out,"display-tools-large-labels");
+        click(&mut m,75,h-82);click(&mut m,190,h-88);
+        capture(&mut m,out,"layout-guide-large");
+        click(&mut m,270,h-84);capture(&mut m,out,"layout-details-large");
+        click(&mut m,100,h-84);click(&mut m,270,h-117);
+        capture(&mut m,out,"layout-gaps-large");
+        click(&mut m,100,h-84);click(&mut m,100,h-84);
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"live map");key(&mut m,b'\n');
