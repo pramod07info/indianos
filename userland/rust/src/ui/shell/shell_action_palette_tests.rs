@@ -1565,6 +1565,50 @@ fn favorite_order_moves_one_slot_without_opening_route_and_undoes_exact_order(){
 
 #[cfg(not(feature="slint-about"))]
 #[test]
+fn favorite_order_enlarged_content_and_relocated_pointer_targets_fit_both_sizes(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  for query in [b"help".as_slice(),b"resolution",b"live map"]{
+   app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,query);
+   click(&mut m,285,height-57);click(&mut m,100,height-208);
+   click(&mut m,270,height-273);m.control(b"Ka").unwrap();
+  }
+  let before=m.favorite_commands;
+  app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,b"help");
+  click(&mut m,190,height-80);click(&mut m,270,height-273);click(&mut m,100,height-177);
+  click(&mut m,100,height-56);assert!(m.favorite_order());
+  for code in [desktop_accessibility_extra::LARGE_LABELS,desktop_accessibility_extra::OUTLINE_FOCUS,desktop_accessibility_extra::COOL_ACCENT]{
+   m.access_tools.apply(code,&mut m.launcher_focus);
+  }
+  let [a,b]=(width-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+  for (access,ink) in [(0,0x263550),(HIGH_CONTRAST|STRONG_FOCUS,0xffffff)]{
+   m.access=access;
+   let labels=[(249,before[1].unwrap().label),(225,b"POSITION 2/3".as_slice()),(202,b"ABOVE"),(179,before[0].unwrap().label),(156,b"BELOW"),(133,before[2].unwrap().label)];
+   for (offset,label) in labels{
+    let scale=if label.len()*18<=306{3}else{2};let pitch=scale*6;
+    for dy in 0..21{
+     let mut pixels=vec![0;usize::from(width)];
+     m.render_row(height-offset+dy,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     for dx in 0..306{
+      let(cell,bit)=(dx/pitch,dx%pitch);
+      let on=cell<label.len()&&bit<scale*5&&font::glyph(label[cell])[usize::from(dy)/3]&(1<<(4-bit/scale))!=0;
+      assert_eq!(pixels[42+dx]==ink,on,"{width} {access} {offset} {dy} {dx}");
+     }
+    }
+   }
+  }
+  click(&mut m,270,height-85); // only enlarged row contains this lower-body point
+  assert_eq!(m.favorite_position(),Some(2));
+  click(&mut m,100,height-57);
+  assert!(!m.favorite_order());assert_eq!(m.command_preview().unwrap(),before[1].unwrap());
+  assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::FavoriteOrder));
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
 fn favorites_keep_explicit_routes_separate_from_recent_and_preserve_search(){
  for (width,height) in [(640u16,480u16),(1280,800)]{
   let mut wire=manager().wire();wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());

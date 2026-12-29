@@ -700,6 +700,12 @@ const COMMAND_FAVORITE_ORDER_VIEW:&[LauncherChoice]=&[
  ((32,85,316,24),LauncherAction::FavoriteOrderBack,b"BACK TO REVIEW",b""),
 ];
 #[cfg(not(feature="slint-about"))]
+const COMMAND_FAVORITE_ORDER_LARGE_VIEW:&[LauncherChoice]=&[
+ ((32,109,153,28),LauncherAction::FavoriteShift(false),b"MOVE UP",b""),
+ ((195,109,153,28),LauncherAction::FavoriteShift(true),b"MOVE DOWN",b""),
+ ((32,75,316,24),LauncherAction::FavoriteOrderBack,b"BACK TO REVIEW",b""),
+];
+#[cfg(not(feature="slint-about"))]
 const COMMAND_RECENT_REMOVE_VIEW:&[LauncherChoice]=&[
  ((32,92,153,24),LauncherAction::RecentRemoveCancel,b"CANCEL",b""),
  ((195,92,153,24),LauncherAction::RecentRemove,b"REMOVE",b""),
@@ -1417,7 +1423,7 @@ impl Manager{
    OrganizerPage::Alignment=>&ORGANIZER_ALIGNMENT,
   };}
   #[cfg(not(feature="slint-about"))]
-  if self.command_preview().is_some(){return if self.favorite_order(){COMMAND_FAVORITE_ORDER_VIEW}else if self.recent_remove(){COMMAND_RECENT_REMOVE_VIEW}else if self.recent_open(){COMMAND_RECENT_REVIEW_VIEW}else{COMMAND_REVIEW_VIEW};}
+  if self.command_preview().is_some(){return if self.favorite_order(){if self.access_tools.large_labels(){COMMAND_FAVORITE_ORDER_LARGE_VIEW}else{COMMAND_FAVORITE_ORDER_VIEW}}else if self.recent_remove(){COMMAND_RECENT_REMOVE_VIEW}else if self.recent_open(){COMMAND_RECENT_REVIEW_VIEW}else{COMMAND_REVIEW_VIEW};}
   #[cfg(not(feature="slint-about"))]
   if self.favorite_open(){return if self.favorite_clear(){COMMAND_FAVORITE_CLEAR_VIEW}else{COMMAND_FAVORITE_VIEW};}
   #[cfg(not(feature="slint-about"))]
@@ -3063,24 +3069,28 @@ impl Manager{
     if let Some(palette)=search.active_commands(){
      #[cfg(not(feature="slint-about"))]
      if let Some(command)=palette.preview(){
-      r.text(42,h-249,command.label,ink);
       if self.favorite_order(){
+       let large=self.access_tools.large_labels();
+       dock_quick::fitted_label(&mut r,42,h-249,306,command.label,large,ink);
        if let Some(slot)=self.favorite_position(){
         let total=self.favorite_commands.iter().flatten().count();
-        r.text(42,h-225,b"POSITION",ink);
-        r.text(150,h-225,&[b'1'+slot as u8,b'/',b'0'+total as u8],ink);
-        r.text(42,h-202,b"ABOVE",ink);
+        let mut position=*b"POSITION 0/0";
+        position[9]=b'1'+slot as u8;position[11]=b'0'+total as u8;
+        dock_quick::fitted_label(&mut r,42,h-225,306,&position,large,ink);
         let above=slot.checked_sub(1).and_then(|i|self.favorite_commands[i]);
-        r.text(42,h-184,above.map_or(b"NONE".as_slice(),|c|c.label),ink);
-        r.text(42,h-164,b"BELOW",ink);
         let below=self.favorite_commands.get(slot+1).copied().flatten();
-        r.text(42,h-146,below.map_or(b"NONE".as_slice(),|c|c.label),ink);
+        for (offset,text) in [
+          (202,b"ABOVE".as_slice()),(if large{179}else{184},above.map_or(b"NONE".as_slice(),|c|c.label)),
+          (if large{156}else{164},b"BELOW"),(if large{133}else{146},below.map_or(b"NONE".as_slice(),|c|c.label)),
+        ]{dock_quick::fitted_label(&mut r,42,h-offset,306,text,large,ink);}
        }
       }else if self.recent_remove(){
+       r.text(42,h-249,command.label,ink);
        r.text(42,h-218,b"REMOVE THIS ROUTE ONLY",ink);
        r.text(42,h-190,b"NO APP OR FILE CHANGES",ink);
        r.text(42,h-124,b"NO ACTION TAKEN",ink);
       }else{
+      r.text(42,h-249,command.label,ink);
       r.text(42,h-218,command.effect(),ink);
       r.text(42,h-190,b"KEYWORDS",ink);
       let aliases=command.aliases();
