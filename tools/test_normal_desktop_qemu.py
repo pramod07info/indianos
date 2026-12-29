@@ -6665,6 +6665,13 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     line(session_changes,panel+16,73,"SESSION CHANGES")
     line(session_changes,panel+16,110,"1 FOCUS FILES")
     line(session_changes,panel+16,133,"2 FOCUS TERMINAL")
+    click((panel+78,262)) # Clear only after separate confirmation.
+    line(shot("session-clear-review"),panel+16,73,"CLEAR CHANGES?")
+    click((panel+78,226))
+    line(shot("session-clear-canceled"),panel+16,110,"1 FOCUS FILES")
+    click((panel+78,262))
+    click((panel+247,226))
+    line(shot("session-cleared"),panel+16,110,"NO SESSION CHANGES")
     click((panel+78,226)) # Back to Diagnostics, no new entries.
     click((panel + 247, 226))
     edges = shot("display-edges")

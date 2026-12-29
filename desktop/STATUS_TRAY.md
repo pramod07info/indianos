@@ -110,3 +110,5 @@ opt-in Slint build retains its existing controls.
 ### Session Changes (native)
 
 Diagnostics → Session Changes displays the last four actual compositor-owned accepted state changes, newest first. Window focus/visibility/layout, applied (not previewed) theme/style, visual aids and the session Hindi label toggle are recorded. Pointer motion, query or editor contents, empty actions and external events are not collected. This is a read-only session activity list, not a persistent log, notification service, source of timestamps, or claim of hidden hardware state. The history is reset by compositor replacement or reboot. Ordinary status hold/checkpoint receipts and existing pin behavior remain independent.
+
+Clear Changes is deliberately a separate confirmation with no initial focus. Cancel retains the exact current list; confirmation permanently clears only the displayed shell history, never files or settings. A new accepted transition invalidates the pending snapshot and requires a fresh review. No hidden undo copy is retained.
