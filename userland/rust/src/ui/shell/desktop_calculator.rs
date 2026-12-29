@@ -210,6 +210,15 @@ impl Calculator{
   }
  }
  pub(super) fn draw_history(self,row:&mut SceneRow<'_>,h:i32,ink:u32,page:HistoryPage,focused:Option<HistoryAction>,large:bool){
+  // These are the painted content bounds, not input hitboxes. Skip
+  // formatting and raster dispatch on rows owned only by the keypad.
+  let visible=match page{
+   HistoryPage::List=>(h-247..h-233).contains(&row.y)||(h-67..h-53).contains(&row.y),
+   HistoryPage::Detail(_)=>(h-250..h-if large{105}else{109}).contains(&row.y),
+   HistoryPage::Memory=>(h-249..h-if large{160}else{167}).contains(&row.y),
+   HistoryPage::ConfirmRemove(_)|HistoryPage::ConfirmClear=>(h-249..h-166).contains(&row.y)||(h-67..h-53).contains(&row.y),
+  };
+  if !visible{return;}
   let mut field=|x,offset,span,text:&[u8]|if large{
    super::dock_quick::fitted_label(row,x,h-offset,span,text,true,ink);
   }else{row.text(x,h-offset,text,ink);};
@@ -263,6 +272,7 @@ impl Calculator{
  }
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,large:bool){
   if large{
+   if !(h-266..h-202).contains(&row.y){return;}
    use super::dock_quick::fitted_label;
    // Three full-height reading lanes between the normal title and keypad.
    // The first operand ends before HIST; the operator sits in the second
@@ -283,6 +293,7 @@ impl Calculator{
    return;
   }
   row.text(162,h-281,b"TYPE TAB",ink);
+  if !(h-254..h-204).contains(&row.y){return;}
   if let Some((op,b))=self.repeat.filter(|_|self.first.is_none()&&self.result){
    row.text(42,h-254,b"REPEAT",ink);
    let (number,n)=decimal(b);row.text(114,h-254,&number[..n],ink);

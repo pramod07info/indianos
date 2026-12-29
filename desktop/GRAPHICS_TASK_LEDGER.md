@@ -598,3 +598,31 @@ with different compression and order passed the new strict check. The
 first exact-head CI run with the portable field remains pending. D04,
 D05 and D08 remain In progress: active gesture and allocation failure,
 real hardware and exact final release qualification remain separate.
+
+### Native utility scanline work, host-only differential benchmark (D05)
+
+The native Calculator, Number Converter and Data Size already render
+bounded, authenticated session-local values. Skip numeric formatting and
+glyph dispatch only on scanlines outside their actual content bands; the
+ordinary and Large Labels layouts, focus and input routing stay unchanged.
+The host fixture compares full frames, including keypad and surrounding
+desktop pixels, not cropped labels.
+
+On the local Rust 1.96.0 optimized host fixture, the immediately preceding
+source tree `f288f97526b75eaad0e9754f18f97f333d5c9cc5` and this
+change produced 242 byte-identical P6 frames. For each scene, compile the fixture with
+`rustc --edition=2021 -O tools/native_shell_pixel_contract.rs -o /tmp/native-contract`
+and run `/tmp/native-contract /tmp/render-fixture --benchmark`. It renders
+24 full frames without screenshot I/O. Three sequential alternating before/after
+runs were compared using each scene's median. Across the 56 numeric utility
+states at each viewport, the sums were:
+
+| Viewport | Before | After | Host reduction |
+| --- | ---: | ---: | ---: |
+| 640×480 | 572.042 ms | 545.549 ms | 4.63% |
+| 1280×800 | 891.561 ms | 778.434 ms | 12.69% |
+
+This is host-only per-frame work, not a QEMU timing result, hardware
+measurement, or release qualification. Exact-head guest validation and
+D05's target measurement remain pending. The frozen alpha, required
+guest assertions and optional Slint route are unchanged.

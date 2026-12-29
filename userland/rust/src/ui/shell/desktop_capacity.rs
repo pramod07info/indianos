@@ -97,6 +97,7 @@ impl Capacity{
  fn parts(self)->Option<(u64,u64)>{(!self.reverse&&!self.invalid).then_some(Self::parts_at(self.value,self.scale()))}
  fn exact_bytes(self)->Option<u64>{if self.invalid{None}else if self.reverse{self.total()}else{Some(self.value)}}
  fn draw_overview(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
+  if !(h-254..h-80).contains(&row.y){return;}
   let Some(bytes)=self.exact_bytes()else{return;};
   let (value,n)=decimal(bytes);row.text(42,h-254,&value[..n],ink);
   row.text(42,h-235,b"WHOLE / REM BYTES",ink);
@@ -114,6 +115,7 @@ impl Capacity{
  }
 
  fn draw_large_overview(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
+  if !(h-254..h-136).contains(&row.y){return;}
   use super::dock_quick::fitted_label;
   let Some(bytes)=self.exact_bytes()else{return;};
   let unit=self.overview_unit;
@@ -128,6 +130,7 @@ impl Capacity{
   }
  }
  fn draw_large_primary(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
+  if !(h-266..h-202).contains(&row.y){return;}
   use super::dock_quick::fitted_label;
   let mut show=|x,off,width,text:&[u8]|fitted_label(row,x,h-off,width,text,true,ink);
   // Three complete 21-row lanes above the unchanged keypad. The widest
@@ -150,6 +153,7 @@ impl Capacity{
  fn total(self)->Option<u64>{if self.reverse&&!self.invalid{self.value.checked_mul(self.scale())}else{None}}
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool,calculator_available:bool,large:bool){
   if self.calculator_review{
+   if !(h-254..h-121).contains(&row.y){return;}
    use super::dock_quick::fitted_label;
    fitted_label(row,42,h-254,300,b"CALCULATOR HANDOFF",large,ink);
    if let Some(bytes)=self.exact_bytes(){let (value,n)=decimal(bytes);fitted_label(row,42,h-226,300,&value[..n],large,ink);}
@@ -168,7 +172,7 @@ impl Capacity{
   else{row.text(162,h-281,b"BYTES",ink);}
   if history_copy{row.text(282,h-281,b"COPY",ink);}
   if large{self.draw_large_primary(row,h,ink);}
-  else{
+  else if (h-254..h-204).contains(&row.y){
   let (value,n)=decimal(self.value);row.text(42,h-254,&value[..n],ink);
   if self.reverse&&!self.invalid{
    if let Some(bytes)=self.total(){

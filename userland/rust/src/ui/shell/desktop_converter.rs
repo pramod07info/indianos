@@ -56,6 +56,7 @@ impl DurationDraft{
   }
  }
  fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,large:bool){
+  if !(h-254..h-if large{187}else{204}).contains(&row.y){return;}
   use super::dock_quick::fitted_label;
   let mut digits=[0;10];let middle=if large{231}else{236};let bottom=if large{208}else{218};
   for (x,y,label,part,width) in [(42,254,b"D".as_slice(),0,108),(174,254,b"H",1,144),(42,middle,b"M",2,108),(174,middle,b"S",3,144)]{
@@ -142,6 +143,7 @@ impl Converter{
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool,large:bool,calculator_available:bool){
   if let Some(draft)=self.draft{draft.draw(row,h,ink,large);return;}
   if self.review{
+   if !(h-254..h-if large{73}else{77}).contains(&row.y){return;}
    // Keep the same exact value and all five fields; large mode only
    // expands the rendered labels and moves the two explicit actions.
    use super::dock_quick::fitted_label;
@@ -193,6 +195,7 @@ impl Converter{
   // the longest decimal duration remain unobstructed.
   use super::dock_quick::fitted_label;
   let [top,middle,bottom]=if large{[258,236,214]}else{[254,236,218]};
+  if !(h-top..h-bottom+if large{21}else{14}).contains(&row.y){return;}
   let mut show=|x,off,width,text:&[u8]|if large{
    fitted_label(row,x,h-off,width,text,true,ink);
   }else{row.text(x,h-off,text,ink);};
