@@ -253,6 +253,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         y = height - offset
     elif field == "favorite-toggle":
         x, y, count = 205, height - 281, 120
+    elif field == "favorite-undo":
+        x, y, count = 205, height - 63, 132
     elif field == "layout-guide-mode":
         x, y, count = 42, height - 216, 300
     elif field == "settings-title":
@@ -527,7 +529,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
-            "favorite-toggle", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
+            "favorite-toggle", "favorite-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
             "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-badge", "organizer-review-live",
@@ -4109,6 +4111,27 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(shot("favorite-removed"), "favorite-toggle", "FAVORITE")
     click(center, (100, height - 80))
     verify_text_pixels(shot("favorite-empty"), "palette-recent-detail", "NO FAVORITE COMMANDS")
+    # Undo is explicit and session-only; the empty list exposes just Back
+    # and Undo to keyboard navigation. Clear has its own confirmation.
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    verify_text_pixels(shot("favorite-undo-preview"), "palette-recent-detail", "RESTORE PREVIOUS LIST")
+    acknowledged_key(session, "ret", selected)
+    undone = shot("favorite-undo-restored")
+    verify_text_pixels(undone, "search-files", "DISPLAY TOOLS", (0, -85))
+    verify_text_pixels(undone, "favorite-undo", "NO UNDO")
+    click(center, (270, height - 273))
+    verify_text_pixels(shot("favorite-clear-confirm"), "settings-title", "CLEAR FAVORITES?", (0, -35))
+    click(center, (100, height - 80))
+    verify_text_pixels(shot("favorite-clear-cancel"), "search-files", "DISPLAY TOOLS", (0, -85))
+    click(center, (270, height - 273))
+    click(center, (270, height - 80))
+    verify_text_pixels(shot("favorite-cleared"), "palette-recent-detail", "NO FAVORITE COMMANDS")
+    click(center, (270, height - 56))
+    verify_text_pixels(shot("favorite-clear-undone"), "search-files", "DISPLAY TOOLS", (0, -85))
+    click(center, (100, height - 209))
+    click(center, (270, height - 273))
+    click(center, (100, height - 80))
     click(center, (100, height - 80))
     verify_text_pixels(shot("favorite-back"), "palette-recent-detail", "NO RECENT COMMANDS")
     click(center, (60, height - 24))
@@ -5429,6 +5452,48 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
         raise AssertionError("Keyboard focus outline did not show both edges")
     click((110, height - 149))  # Large labels across native surfaces.
     acknowledged_key(session, "a", "desktop Settings closed")
+    # The window chooser must use the same enlarged text and focus aids,
+    # including the actual lower area of its newly enlarged hitboxes.
+    park=(width//2,height-12)
+    move_pointer(session,pointer,park)
+    pointer=park
+    acknowledged_key(session,"tab","desktop Window Switcher opened")
+    large_chooser=shot("window-switcher-large-labels")
+    verify_large_window_switcher(large_chooser)
+    verify_text_pixels(large_chooser,"desktop-active-app","FILES ACTIVE")
+    click(((width-432)//2+100,(height-204)//2+149))
+    verify_text_pixels(shot("window-switcher-large-pointer-activated"),"desktop-active-app","TERMINAL ACTIVE")
+    acknowledged_key(session,"1","R031.1 user switched to Files app")
+    # Verify enlarged consent text with the same real guest keyboard and
+    # pointer routes. Never submit power here; Cancel remains the default.
+    acknowledged_key(session,"a","R031.1 application launcher OPEN")
+    acknowledged_key(session,"j","desktop Session controls opened")
+    routed="desktop Session controls input acknowledged"
+    no_power=len(session.output)
+    def session_screen(name):
+        nonlocal pointer
+        move_pointer(session,pointer,park)
+        pointer=park
+        return shot("session-large-"+name)
+    verify_large_session(session_screen("menu"),"menu")
+    click((180,height-155))
+    verify_large_session(session_screen("confirm"),"confirm")
+    acknowledged_key(session,"p",routed)
+    verify_large_session(session_screen("unarmed"),"confirm")
+    acknowledged_key(session,"y",routed)
+    verify_large_session(session_screen("armed"),"armed")
+    click((180,height-82))
+    acknowledged_key(session,"p",routed)
+    verify_large_session(session_screen("disarmed"),"confirm")
+    click((180,height-150))
+    click((270,height-190));click((180,height-75))
+    guide=session_screen("guide")
+    verify_large_session(guide,"guide")
+    for k in ("y","p"):
+        acknowledged_key(session,k,routed)
+    if session_screen("guide-inert")!=guide or SHUTDOWN.encode() in session.output[no_power:]:
+        raise AssertionError("Accessible guide or disarmed session submitted power")
+    acknowledged_key(session,"a",routed)
     click((460, height - 25))  # Settings; do not change any reading aid.
     click((115, height - 200))  # Display and Windows.
     click((270, height - 127))  # Screen Check.
@@ -5718,10 +5783,33 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     tour_return = shot("tour-tools-return")
     verify_text_pixels(tour_return, "help-tour-title", "DESKTOP TOOLS")
     verify_text_pixels(tour_return, "help-tour-progress", "10/10 3 READ")
-    click((269, height - 86))  # Explicit reset.
+    click((269, height - 86))  # Review reset without changing progress.
     move_pointer(session, pointer, center)
     pointer = center
-    verify_text_pixels(shot("tour-reset"), "help-tour-title", "APPLICATION LAUNCHER")
+    reset_preview = shot("tour-reset-preview")
+    verify_text_pixels(reset_preview, "settings-title", "RESET TOUR?")
+    verify_text_pixels(reset_preview, "help-tour-title", "RESET SESSION PROGRESS")
+    verify_text_pixels(reset_preview, "help-tour-detail", "10/10 3 READ")
+    click((112, height - 86))  # Cancel; exact prior lesson and read marks remain.
+    move_pointer(session, pointer, center)
+    pointer = center
+    reset_cancel = shot("tour-reset-canceled")
+    verify_text_pixels(reset_cancel, "help-tour-title", "DESKTOP TOOLS")
+    verify_text_pixels(reset_cancel, "help-tour-progress", "10/10 3 READ")
+    click((269, height - 86));click((269, height - 86))  # Explicit confirm.
+    move_pointer(session, pointer, center)
+    pointer = center
+    reset = shot("tour-reset")
+    verify_text_pixels(reset, "help-tour-title", "APPLICATION LAUNCHER")
+    verify_text_pixels(reset, "help-tour-progress", "1/10 0 READ")
+    click((269, height - 86))  # Undo the confirmed reset once.
+    move_pointer(session, pointer, center)
+    pointer = center
+    restored_tour = shot("tour-reset-undone")
+    verify_text_pixels(restored_tour, "help-tour-title", "DESKTOP TOOLS")
+    verify_text_pixels(restored_tour, "help-tour-detail", "MATH RADIX AND DATA SIZE")
+    verify_text_pixels(restored_tour, "help-tour-progress", "10/10 3 READ")
+    click((269, height - 86));click((269, height - 86))  # Restore initial state for later help checks.
     click((112, height - 86))
     click((110, height - 81))  # Return to shortcuts.
     click((115, height - 180))  # Open the input practice topic.
@@ -6268,6 +6356,66 @@ def exercise_launcher_backdrop(session: QemuSession, folder: Path, size: tuple[i
         raise AssertionError("Dismissal leaked focus to the Files title bar")
     physical_focus(session, displaced, displaced, "Files")
     move_pointer(session, displaced, center)
+
+
+def verify_large_session(frame, page: str) -> None:
+    height=frame[1]
+    ink=bytes((38,53,80))
+    heading="INPUT SAFETY" if page=="guide" else "SESSION CONTROLS"
+    labels=[(36,height-292,308,heading),(42,height-65,308,"A CLOSE  BS BACK")]
+    if page=="menu":
+        labels += [(42,height-252,308,"FILES ACTIVE"),(42,height-228,308,"CHOOSE A SESSION ACTION"),
+                   (42,height-202+4,144,"BACK TO APPS"),(210,height-202+4,128,"POWER GUIDE")]
+    elif page=="guide":
+        labels += [(42,height-offset,308,txt) for offset,txt in zip((252,226,200,174),
+            ("CANCEL IS THE DEFAULT","Y ARMS THE ACTION","P CONFIRMS ONLY WHEN ARMED","MOUSE NEVER SUBMITS POWER"))]
+    else:
+        labels += [(42,height-offset,308,txt) for offset,txt in zip((260,237,214,191),
+            ("END SESSION","DISK SYNC REQUIRED","Y OR ARM ACTION" if page=="confirm" else "P TO CONFIRM","APPS WILL CLOSE"))]
+        labels += [(42,height-164+4,296,"CANCEL"),
+                   (42,height-(128 if page=="confirm" else 96)+4,296,"ARM ACTION" if page=="confirm" else "DISARM")]
+        for y in (height-164,height-164+28):
+            if color_at(frame,120,y)!=bytes((105,216,255)):
+                raise AssertionError("Session Cancel lost its cool focus edge")
+    for x,y,lane,label in labels:
+        scale=3 if len(label)*18<=lane else 2
+        pitch=6*scale if len(label)*6*scale<=lane else 5*scale+1
+        if (len(label)-1)*pitch+5*scale>lane:
+            raise AssertionError("Session label exceeds allocated lane")
+        for dy in range(21):
+            for dx in range((len(label)-1)*pitch+5*scale):
+                i,bit=divmod(dx,pitch)
+                lit=bit<5*scale and GLYPHS[label[i]][dy//3] & (1<<(4-bit//scale))
+                if (color_at(frame,x+dx,y+dy)==ink)!=bool(lit):
+                    raise AssertionError(f"Accessible session glyph mismatch: {label} at {dx},{dy}")
+
+
+def verify_large_window_switcher(frame, *, exact_geometry: bool=False) -> None:
+    width,height=frame[:2]
+    left,top=(width-432)//2,(height-204)//2
+    ink,white=bytes((38,53,80)),bytes((255,255,255))
+    labels=[(left+18,top+10,396,"WINDOW SWITCHER",ink),
+            (left+23,top+51,248,"1 FILES",ink),
+            (left+280,top+51,132,"ACTIVE",ink),
+            (left+23,top+107,248,"2 TERMINAL",white),
+            (left+280,top+107,132,"OPEN",white),
+            (left+18,top+176,396,"TAB MOVE  ENTER SWITCH  A CANCEL",ink)]
+    if exact_geometry:
+        ww=min(max(width*49//100,338),786,width-80)
+        wh=min(max(height*50//100,294),822,height-110)
+        for offset,x,y,fg in ((73,45,75,ink),(129,width-ww-36,height-wh-65,white)):
+            labels.append((left+23,top+offset,386,f"X {x} Y {y} W {ww} H {wh}",fg))
+    for x,y,lane,label,fg in labels:
+        scale=3 if len(label)*18<=lane else 2
+        for dy in range(21):
+            for dx in range(lane):
+                index,bit=divmod(dx,6*scale)
+                lit=index<len(label) and bit<5*scale and GLYPHS[label[index]][dy//3] & (1<<(4-bit//scale))
+                if (color_at(frame,x+dx,y+dy)==fg)!=bool(lit):
+                    raise AssertionError(f"Enlarged window chooser lost glyph pixels: {label}")
+    for x,y in ((left+100,top+104),(left+100,top+151),(left+13,top+122),(left+419,top+122)):
+        if color_at(frame,x,y)!=bytes((105,216,255)):
+            raise AssertionError("Enlarged window chooser omitted a cool focus edge")
 
 
 def verify_switcher_geometry(frame: tuple[int, int, bytes], selected: int,

@@ -527,3 +527,50 @@ new downstream job itself awaits its exact-head run. No new guest was
 started by this offline replay and no D04, D05 or D08 row is promoted:
 active gesture fault, allocation failure and real hardware measurements
 remain unqualified.
+
+### First downstream cross-viewport CI replay and portable receipt identity
+
+[#1090 PR run 52461233115](https://github.com/pramod07info/indianos/actions/runs/52461233115)
+completed both actual Slint Settings QEMU viewport jobs and the new
+`slint-about-matrix-audit` job on exact head
+`ec47ccf430ae34cf0a6abcc1502ec6a8e6680f84`. The downloaded artifacts'
+sizes, SHA-256 values, full ZIP CRCs, receipt evidence, and independent
+source replay were checked.
+
+| Artifact | ID | SHA-256 (downloaded ZIP) |
+| --- | --- | --- |
+| 1280×800 | 18119277968 | 2c32c97fdcbbb002eddaeb6ff69753fb45f6669605fba958e117bbe1927a418c |
+| 640×480 | 18120430512 | b8bcc16efea57cfd2a598855c334621ce7c87088ee478bf8ee05afd57c73e2f6 |
+| CI matrix summary | 18119923488 | d91c72b2547f482e7679fa842a24d36d8fa08abeb3c05a7382a22741f4bd36d3 |
+
+Both boots show 46 healthy transitions, the final unobstructed Files
+capture, 3,352 retained and 4,688 peak heap bytes, and the indexed
+pre/post-replacement frame work. Their retained compositor SHA-256 is
+`b918412644a73247d4667fcf935f90a938ac38a8da6283292a81f055b98ce8f2`,
+initramfs `3ee7539a37cb4f12a89ff3dfa48dbfe13dd549cf51b6963fa73b32852612ccbd`,
+and kernel `2a87848fedd98f91790f4f22783f3c58f44ae4474685afdedeb62af1c309e962`.
+The debugger addresses are ACTIVE_PROCESS `0xffffffff801354b8` and
+frame-row `0x422cea`; retained executable bytes are `4889fe6a25586a05`.
+These match the independent replay of both source bundles.
+
+The runner's locally repacked source ZIP digests differ from GitHub's
+downloaded ZIP digests, although all other matrix summary fields match
+the freshly replayed evidence. To eliminate this container-format
+ambiguity in future summaries, the auditor now records a portable
+`content_sha256`: a canonical digest of the sorted exact regular member
+names and their validated byte hashes, including the complete receipt,
+all screenshots and logs, and the three retained source binaries.
+The original ZIP digest is still checked separately. Use
+`--matrix-summary <downloaded-summary.zip> --matrix-summary-sha256 <digest>`
+together with both source archives and their trusted ZIP digests to
+require the exact CI summary to match the new independent replay.
+Only the container-encoding digest may differ; missing portable hashes,
+altered members, measurements, viewport or source identities fail.
+
+The historical #1090 CI summary predates the portable field; its normalized
+comparison is evidence of that earlier run, not strict portable-summary
+qualification. A local rehearsal repacking the actual two source archives
+with different compression and order passed the new strict check. The
+first exact-head CI run with the portable field remains pending. D04,
+D05 and D08 remain In progress: active gesture and allocation failure,
+real hardware and exact final release qualification remain separate.

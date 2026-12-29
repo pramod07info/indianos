@@ -71,6 +71,10 @@ fn main(){
         click(&mut m,270,h-115);capture(&mut m,out,"tour-tools-catalog");
         click(&mut m,230,h-102);capture(&mut m,out,"tour-data-size");
         click(&mut m,310,h-62);click(&mut m,90,h-57);capture(&mut m,out,"tour-tools-return");
+        click(&mut m,269,h-86);capture(&mut m,out,"tour-reset-preview");
+        click(&mut m,112,h-86);capture(&mut m,out,"tour-reset-canceled");
+        click(&mut m,269,h-86);click(&mut m,269,h-86);capture(&mut m,out,"tour-reset");
+        click(&mut m,269,h-86);capture(&mut m,out,"tour-reset-undone");
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"saved positions");
@@ -107,6 +111,11 @@ fn main(){
         capture(&mut m,out,"favorite-list");
         click(&mut m,100,h-178);click(&mut m,100,h-273);click(&mut m,100,h-80);
         capture(&mut m,out,"favorite-priority");
+        click(&mut m,270,h-273);capture(&mut m,out,"favorite-clear-confirm");
+        click(&mut m,100,h-80);capture(&mut m,out,"favorite-clear-cancel");
+        click(&mut m,270,h-273);click(&mut m,270,h-80);capture(&mut m,out,"favorite-cleared");
+        key(&mut m,b'\t');key(&mut m,b'\t');capture(&mut m,out,"favorite-undo-preview");
+        key(&mut m,b'\n');capture(&mut m,out,"favorite-undo-restored");
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b'g');key(&mut m,b'\t');key(&mut m,b'\t');key(&mut m,b'\n');
@@ -176,6 +185,26 @@ fn main(){
         key(&mut m,b'a');key(&mut m,b'g');click(&mut m,115,h-237);
         click(&mut m,275,h-274);click(&mut m,110,h-200);
         click(&mut m,110,h-242);click(&mut m,110,h-118);click(&mut m,110,h-149);
+        key(&mut m,b'a');
+        m.control(b"WO").expect("open enlarged switcher");capture(&mut m,out,"window-switcher-large-labels");
+        click(&mut m,(w-432)/2+100,(h-204)/2+149);
+        capture(&mut m,out,"window-switcher-large-pointer-activated");
+        key(&mut m,b'1');key(&mut m,b'a');
+        m.control(b"Vj").expect("open accessible session menu");
+        capture(&mut m,out,"session-large-menu");
+        click(&mut m,180,h-155);assert_eq!(m.launcher_mode(),6);
+        capture(&mut m,out,"session-large-confirm");
+        m.control(b"Vp").expect("unarmed approval ignored");assert_eq!(m.launcher_mode(),6);
+        m.control(b"Vy").expect("arm only");assert_eq!(m.launcher_mode(),9);
+        capture(&mut m,out,"session-large-armed");
+        click(&mut m,180,h-82);assert_eq!(m.launcher_mode(),6);
+        m.control(b"Vp").expect("disarmed approval ignored");assert_eq!(m.launcher_mode(),6);
+        capture(&mut m,out,"session-large-disarmed");
+        click(&mut m,180,h-150);assert_eq!(m.launcher_mode(),5);
+        click(&mut m,270,h-190);click(&mut m,180,h-75);
+        capture(&mut m,out,"session-large-guide");
+        m.control(b"Vy").expect("guide y ignored");m.control(b"Vp").expect("guide p ignored");
+        assert_eq!(m.launcher_mode(),5);capture(&mut m,out,"session-large-guide-inert");
         key(&mut m,b'a');key(&mut m,b'a');click(&mut m,305,h-57);click(&mut m,250,h-102);
         click(&mut m,300,h-213);capture(&mut m,out,"utility-family-large-labels");
 

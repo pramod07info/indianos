@@ -11,7 +11,7 @@ import sys
 
 from test_normal_desktop_qemu import (
     verify_layout_review_header, verify_recipe_comparison_swatches,
-    verify_text_pixels, verify_capacity_decimal, verify_utility_family_large, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_display_preset,
+    verify_text_pixels, verify_capacity_decimal, verify_utility_family_large, verify_large_window_switcher, verify_large_session, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_display_preset,
 )
 from test_r029_desktop_qemu import parse_ppm, color_at
 
@@ -33,6 +33,14 @@ def verify(output: Path, width: int, height: int) -> None:
         verify_text_pixels(frame(name),"help-tour-progress","10/10 0 READ")
     verify_text_pixels(frame("tour-tools-catalog"),"settings-title","DESKTOP TOOLS")
     verify_text_pixels(frame("tour-data-size"),"capacity-title","DATA SIZE")
+    verify_text_pixels(frame("tour-reset-preview"),"settings-title","RESET TOUR?")
+    verify_text_pixels(frame("tour-reset-preview"),"help-tour-detail","10/10 0 READ")
+    verify_text_pixels(frame("tour-reset-canceled"),"help-tour-progress","10/10 0 READ")
+    verify_text_pixels(frame("tour-reset"),"help-tour-title","APPLICATION LAUNCHER")
+    verify_text_pixels(frame("tour-reset"),"help-tour-progress","1/10 0 READ")
+    verify_text_pixels(frame("tour-reset-undone"),"help-tour-title","DESKTOP TOOLS")
+    verify_text_pixels(frame("tour-reset-undone"),"help-tour-detail","MATH RADIX AND DATA SIZE")
+    verify_text_pixels(frame("tour-reset-undone"),"help-tour-progress","10/10 0 READ")
     for name in ("layout-review", "layout-review-return"):
         f = frame(name)
         verify_layout_review_header(f)
@@ -67,6 +75,14 @@ def verify(output: Path, width: int, height: int) -> None:
         verify_text_pixels(f,"settings-title","FAVORITE COMMANDS",(0,-35))
         verify_text_pixels(f,"search-files",first,(0,-85))
         verify_text_pixels(f,"search-files",second,(0,-53))
+    verify_text_pixels(frame("favorite-clear-confirm"),"settings-title","CLEAR FAVORITES?",(0,-35))
+    verify_text_pixels(frame("favorite-clear-cancel"),"search-files","WINDOW OVERLAP",(0,-85))
+    verify_text_pixels(frame("favorite-cleared"),"palette-recent-detail","NO FAVORITE COMMANDS")
+    verify_text_pixels(frame("favorite-undo-preview"),"palette-recent-detail","RESTORE PREVIOUS LIST")
+    restored=frame("favorite-undo-restored")
+    verify_text_pixels(restored,"search-files","WINDOW OVERLAP",(0,-85))
+    verify_text_pixels(restored,"search-files","DISPLAY TOOLS",(0,-53))
+    verify_text_pixels(restored,"favorite-undo","NO UNDO")
     tones = frame("screen-tones")
     colors = frame("screen-colors")
     for value in range(256):
@@ -124,6 +140,12 @@ def verify(output: Path, width: int, height: int) -> None:
         verify_text_pixels(capacity,f"capacity-all-rem-{index}","123")
     verify_text_pixels(capacity,"capacity-transfer","DECIMAL KB TO TB")
     verify_capacity_decimal(frame("capacity-si"),1099511627899)
+    verify_large_window_switcher(frame("window-switcher-large-labels"),exact_geometry=True)
+    verify_text_pixels(frame("window-switcher-large-pointer-activated"),"desktop-active-app","TERMINAL ACTIVE")
+    for name,page in (("menu","menu"),("confirm","confirm"),("armed","armed"),("disarmed","confirm"),("guide","guide")):
+        verify_large_session(frame("session-large-"+name),page)
+    if frame("session-large-guide-inert")!=frame("session-large-guide"):
+        raise AssertionError("Host guide input changed state")
     verify_utility_family_large(frame("utility-family-large-labels"))
     forward_si=frame("capacity-forward-si")
     for field,value in (("bytes","1099511627899"),("unit","TB"),("whole","1"),("remainder","99511627899"),("forward-family","TO IEC")):
