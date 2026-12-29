@@ -2801,6 +2801,42 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
     acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
     verify_crystal_light(screen("reset"))
 
+    # The real applied style reset is the newest Session Changes event.
+    # Inspect both retained applied states; this must not reapply a draft
+    # or reopen Style Studio. Restore pointer and leave the desktop intact.
+    center = (width // 2, height // 2)
+    panel, status = width - 434, (width - 90, 22)
+    pointer = center
+
+    def history_click(target: tuple[int, int]) -> None:
+        nonlocal pointer
+        move_pointer(session, pointer, target)
+        pointer_button(session, target, 1)
+        pointer_button(session, target, 0)
+        pointer = target
+
+    history_click(status)
+    history_click((panel + 78, 339))  # Diagnostics
+    history_click((panel + 78, 339))  # Session Changes
+    changes = screen("applied-style-session-history")
+    verify_text_pixels(changes, "status-tray-title", "SESSION CHANGES")
+    verify_text_pixels(changes, "status-tray-detail", "1 STYLE APPLIED")
+    verify_text_pixels(changes, "status-tray-detail", "2 STYLE APPLIED", (0, 23))
+    history_click((panel + 247, 262))  # latest accepted reset
+    detail = screen("applied-style-reset-detail")
+    verify_text_pixels(detail, "status-tray-title", "STYLE CHANGE")
+    for row, label in enumerate(("ACCENT MINT TO AMBER", "WALL GRAD TO WALL GRAD",
+                                 "CHROME STD TO CHROME STD", "DOCK STD TO DOCK STD")):
+        verify_text_pixels(detail, "status-tray-detail", label, (0, row * 23))
+    history_click((panel + 78, 226))
+    history_click((panel + 78, 302))  # preceding accepted redo
+    earlier = screen("applied-style-redo-detail")
+    verify_text_pixels(earlier, "status-tray-title", "STYLE CHANGE")
+    verify_text_pixels(earlier, "status-tray-detail", "ACCENT AMBER TO MINT")
+    history_click(status)
+    move_pointer(session, pointer, center)
+    verify_crystal_light(screen("style-detail-closed"))
+
 
 def exercise_minimal_pearl(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
