@@ -1501,7 +1501,7 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::Calculator)=>&desktop_calculator::CHOICES,
    #[cfg(not(feature="slint-about"))]
-   Some(SettingsPage::CalculatorHistory(page))=>desktop_calculator::history_choices(page),
+   Some(SettingsPage::CalculatorHistory(page))=>desktop_calculator::history_choices(page,self.calculator),
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::Converter)=>self.converter.choices(self.access_tools.large_labels()),
    #[cfg(not(feature="slint-about"))]
@@ -1990,6 +1990,17 @@ impl Manager{
     }
    },
    #[cfg(not(feature="slint-about"))]
+   LauncherAction::Converter(desktop_converter::Key::BackReview)
+    if self.utility_from_history.is_some_and(|slot|self.calculator.negative_bits(slot).is_some())=>{
+    // Signed history is a read-only bit inspection, not an editable
+    // unsigned conversion. Back returns directly to that exact record.
+    if let Some(slot)=self.utility_from_history.take(){
+     self.converter=desktop_converter::Converter::new();
+     self.settings=Some(SettingsPage::CalculatorHistory(desktop_calculator::HistoryPage::Detail(slot)));
+     self.launcher_focus=Some(desktop_calculator::CONVERT_ENTRY);
+    }
+   },
+   #[cfg(not(feature="slint-about"))]
    LauncherAction::Converter(key)=>{
     self.converter.apply(key);self.launcher_focus=Some(match key{
      desktop_converter::Key::BitReview|desktop_converter::Key::TimeReview|desktop_converter::Key::RadixReview=>0,
@@ -2052,6 +2063,13 @@ impl Manager{
         self.capacity=desktop_capacity::Capacity::seeded(u64::from(value));self.settings=Some(SettingsPage::Capacity);
        }
        self.utility_from_history=Some(slot);self.launcher_focus=None;
+      }
+     },
+     (Some(P::Detail(slot)),A::ViewBits)=>{
+      if let Some(bits)=self.calculator.negative_bits(slot){
+       self.converter=desktop_converter::Converter::seeded_bit_review(bits);
+       self.settings=Some(SettingsPage::Converter);
+       self.utility_from_history=Some(slot);self.launcher_focus=Some(0);
       }
      },
      (Some(P::List),A::MemoryOpen)=>{

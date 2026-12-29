@@ -564,7 +564,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         else:
             x, offset, count = {"first": (174, 250, 132), "operator": (174, 226, 132),
                                 "second": (174, 202, 132), "result": (174, 178, 132),
-                                "status": (42, 143, 300), "copy-policy": (42, 123, 132), "convert": (205, 123, 84), "empty": (42, 247, 300),
+                                "status": (42, 143, 300), "copy-policy": (42, 123, 132), "convert": (205, 123, 132), "empty": (42, 247, 300),
                                 "confirm": (42, 249, 300), "retained": (42, 226, 300), "remove-record": (42, 226, 300), "remove-undo": (42, 65, 132),
                                 "entry": (288, 280, 48)}[suffix]
         y = height - offset
@@ -4891,6 +4891,24 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(typed, "calculator-status", "RESULT")
     enter_utility("x", "s", "9", "slash", "2", "equal")
     verify_text_pixels(shot("calculator-signed-keyboard"), "calculator-value", "-4")
+    click(utility_park, (310, height - 274))  # Completed signed history.
+    click(utility_park, (100, height - 237))
+    negative = shot("calculator-signed-history")
+    verify_text_pixels(negative, "calculator-history-result", "-4")
+    verify_text_pixels(negative, "calculator-history-convert", "VIEW BITS")
+    click(utility_park, (260, height - 116))  # Explicit bit-pattern review, not magnitude conversion.
+    bits = shot("calculator-signed-bit-review")
+    verify_converter_bit_review(bits, 4294967292)
+    verify_text_pixels(bits, "converter-transfer-status", "VALUE TOO LARGE")
+    enter_utility("1", "x", "n")
+    verify_converter_bit_review(shot("calculator-signed-bit-review-inert"), 4294967292)
+    click(utility_park, (310, height - 62))  # Back directly to the original signed record.
+    signed_return = shot("calculator-signed-history-return")
+    verify_text_pixels(signed_return, "calculator-history-result", "-4")
+    verify_text_pixels(signed_return, "calculator-history-convert", "VIEW BITS")
+    click(utility_park, (100, height - 90))
+    click(utility_park, (100, height - 90))
+    verify_text_pixels(shot("calculator-signed-kept"), "calculator-value", "-4")
     enter_utility("x", "7", "shift-8", "6", "equal")
     verify_text_pixels(shot("calculator-multiply-keyboard"), "calculator-value", "42")
     enter_utility("shift-5", "5", "equal")

@@ -75,6 +75,7 @@ pub(super) struct Converter{mode:Mode,value:u32,entered:bool,invalid:bool,review
 impl Converter{
  pub(super) const fn new()->Self{Self{mode:Mode::Decimal,value:0,entered:false,invalid:false,review:false,draft:None,duration_undo:None}}
  pub(super) const fn seeded(value:u32)->Self{Self{mode:Mode::Decimal,value,entered:true,invalid:false,review:false,draft:None,duration_undo:None}}
+ pub(super) const fn seeded_bit_review(value:u32)->Self{Self{mode:Mode::Binary,value,entered:true,invalid:false,review:true,draft:None,duration_undo:None}}
  pub(super) fn mode(self)->Mode{self.mode}
  pub(super) fn transfer_value(self)->Option<u32>{
   (self.review&&self.entered&&!self.invalid&&self.value<=i32::MAX as u32).then_some(self.value)
