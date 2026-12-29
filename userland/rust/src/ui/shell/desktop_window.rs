@@ -946,6 +946,8 @@ pub struct Manager{
  utility_origin:Option<UtilityOrigin>, // Hub and its child tools share this navigation origin.
  #[cfg(not(feature="slint-about"))]
  status_from_help:bool,
+ #[cfg(not(feature="slint-about"))]
+ drag_origin:Option<(usize,u16,u16)>,
  display_tools:display_tools::State,dock_quick:Option<dock_quick::Menu>,dock_pins:dock_quick::Pins,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,help_course:help::Course,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>,switcher:Option<Switcher>}
 impl Manager{
  pub fn new(bytes:&[u8;64])->Option<Self>{
@@ -990,6 +992,7 @@ impl Manager{
  #[cfg(not(feature="slint-about"))] utility_from_history:None,
  #[cfg(not(feature="slint-about"))] utility_origin:None,
  #[cfg(not(feature="slint-about"))] status_from_help:false,
+ #[cfg(not(feature="slint-about"))] drag_origin:None,
  display_tools:display_tools::State::default(),dock_quick:None,dock_pins:dock_quick::Pins::new(),frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
    appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,help_course:help::Course::new(),access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default(),status_tray:StatusTray::default(),session:None,switcher:None})
  }
@@ -999,6 +1002,7 @@ impl Manager{
   self.drag=None;self.down=true;self.recovery_release=true;
   #[cfg(not(feature="slint-about"))]
   {
+   self.drag_origin=None;
    self.dock_pins.cancel_draft();
    self.reset_utility_input();
    if matches!(self.organizer.page,Some(OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap)){
@@ -2687,9 +2691,26 @@ impl Manager{
      next.status_tray.record_change(name,if next.frame.windows[i].minimized{b"HIDDEN"}else{b"VISIBLE"});
     }
    }
+   // Retain one placement event per completed drag, not one per raw
+   // pointer packet. A return to the original position is a no-op.
+   // Explicit non-drag placement/undo uses the same accepted geometry.
+   if next.drag.is_some()&&self.drag.is_none(){
+    if let Some((index,_,_))=next.drag{
+     let w=self.frame.windows[index];next.drag_origin=Some((index,w.x,w.y));
+    }
+   }
    if self.floating.is_some()!=next.floating.is_some(){
     next.status_tray.record_change(b"LAYOUT",if next.floating.is_some(){b"TILED"}else{b"FLOATING"});
+   }else if next.drag.is_none(){
+    for (index,name) in [b"FILES".as_slice(),b"TERMINAL"].into_iter().enumerate(){
+     let previous=self.frame.windows[index];let current=next.frame.windows[index];
+     let origin=match next.drag_origin{
+      Some((i,x,y)) if i==index=>(x,y),_=>(previous.x,previous.y),
+     };
+     if origin!=(current.x,current.y){next.status_tray.record_change(name,b"MOVED");}
+    }
    }
+   if next.drag.is_none(){next.drag_origin=None;}
    if self.theme!=next.theme{next.status_tray.record_change(b"THEME",appearance_studio::theme_name(next.theme));}
    if self.style!=next.style{next.status_tray.record_change(b"STYLE",b"APPLIED");}
    if self.access!=next.access||self.access_tools.checkpoint_masks()!=next.access_tools.checkpoint_masks(){

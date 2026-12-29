@@ -987,6 +987,38 @@ mod tests {
   }
  }
  #[cfg(not(feature="slint-about"))]
+ #[test]fn session_changes_coalesce_committed_drag_and_ignore_return_to_origin(){
+  use super::super::Manager;
+  for (width,height) in [(640u16,480u16),(1280,800)]{
+   let mut wire=[0u8;64];wire[..4].copy_from_slice(b"IWM1");wire[4..8].copy_from_slice(&1u32.to_le_bytes());
+   wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());wire[12]=1;
+   for (at,x,y) in [(16,45u16,75u16),(32,290,170)]{
+    for (off,v) in [(0,x),(2,y),(4,320),(6,240)]{wire[at+off..at+off+2].copy_from_slice(&v.to_le_bytes());}wire[at+8]=1;
+   }
+   wire[48..50].copy_from_slice(&(width/2).to_le_bytes());wire[50..52].copy_from_slice(&(height/2).to_le_bytes());
+   let mut m=Manager::new(&wire).unwrap();
+   let pointer=|m:&mut Manager,x:u16,y:u16,buttons:u8|{let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();m.control(&[b'M',a,b,c,d,buttons]).unwrap();};
+   pointer(&mut m,65,85,1);pointer(&mut m,85,95,1);pointer(&mut m,95,100,1);
+   assert!(m.status_tray.changes.iter().all(Option::is_none));
+   pointer(&mut m,95,100,0);
+   assert_eq!(m.status_tray.session_lines()[0].bytes(),b"1 FILES MOVED");
+   assert!(m.status_tray.changes[1].is_none());
+   let before=m.status_tray.changes;
+   pointer(&mut m,95,100,1);pointer(&mut m,110,110,1);pointer(&mut m,95,100,1);pointer(&mut m,95,100,0);
+   assert!(m.status_tray.changes==before);
+   // Existing keyboard placement records once, not when its boundary is hit.
+   m.control(b"Kh").unwrap();assert_eq!(m.status_tray.session_lines()[0].bytes(),b"1 FILES MOVED");
+   assert_eq!(m.status_tray.session_lines()[1].bytes(),b"2 FILES MOVED");
+   assert!(m.status_tray.changes[2].is_none());
+   // An unfinished drag cancelled by an explicit key still retains any
+   // geometry already accepted, but release cannot add a duplicate.
+   pointer(&mut m,115,100,1);pointer(&mut m,125,110,1);
+   m.control(b"K1").unwrap();let cancelled=m.status_tray.changes;
+   assert_eq!(m.status_tray.session_lines()[2].bytes(),b"3 FILES MOVED");
+   pointer(&mut m,125,110,0);assert!(m.status_tray.changes==cancelled);
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
  #[test]fn clearing_session_changes_requires_fresh_explicit_consent_and_has_no_hidden_copy(){
   let live=snapshot();let mut tray=Tray::default();
   for _ in 0..4{tray.record_change(b"STYLE",b"APPLIED");}
