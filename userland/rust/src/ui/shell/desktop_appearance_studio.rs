@@ -60,6 +60,11 @@ fn accent_name(index:u8)->&'static [u8]{
 #[derive(Clone,Copy,Default,PartialEq,Eq)]
 pub(super) struct StyleSpec { accent:u8, wallpaper:u8, crisp:bool, quiet_dock:bool }
 impl StyleSpec {
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn status_tokens(self)->[&'static [u8];4]{
+  [accent_name(self.accent),match self.wallpaper{1=>b"WALL REVERSE",2=>b"WALL FLAT",_=>b"WALL GRAD"},
+   if self.crisp{b"CHROME CRISP"}else{b"CHROME STD"},if self.quiet_dock{b"DOCK QUIET"}else{b"DOCK STD"}]
+ }
  pub(super) fn palette(self,palette:&mut ShellPalette){
   match self.wallpaper{
    1=>core::mem::swap(&mut palette.top,&mut palette.bottom),
@@ -360,10 +365,11 @@ impl Studio{
    fitted_label(row,x,h-heading_y,145,heading,large,ink);
    let Some(style)=style else {fitted_label(row,x,h-accent_y,145,b"NONE",large,ink);continue;};
    row.fill(x,h-accent_y,16,if large{21}else{14},rgb(style.accent()));
-   fitted_label(row,x+23,h-accent_y,120,accent_name(style.accent),large,ink);
-   fitted_label(row,x,h-wall_y,145,match style.wallpaper{1=>b"WALL REVERSE",2=>b"WALL FLAT",_=>b"WALL GRAD"},large,ink);
-   fitted_label(row,x,h-chrome_y,145,if style.crisp{b"CHROME CRISP"}else{b"CHROME STD"},large,ink);
-   fitted_label(row,x,h-dock_y,145,if style.quiet_dock{b"DOCK QUIET"}else{b"DOCK STD"},large,ink);
+   let names=style.status_tokens();
+   fitted_label(row,x+23,h-accent_y,120,names[0],large,ink);
+   fitted_label(row,x,h-wall_y,145,names[1],large,ink);
+   fitted_label(row,x,h-chrome_y,145,names[2],large,ink);
+   fitted_label(row,x,h-dock_y,145,names[3],large,ink);
   }
  }
  #[cfg(not(feature="slint-about"))]

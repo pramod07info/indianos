@@ -2712,7 +2712,7 @@ impl Manager{
    }
    if next.drag.is_none(){next.drag_origin=None;}
    if self.theme!=next.theme{next.status_tray.record_transition(b"THEME",appearance_studio::theme_name(self.theme),appearance_studio::theme_name(next.theme));}
-   if self.style!=next.style{next.status_tray.record_change(b"STYLE",b"APPLIED");}
+   if self.style!=next.style{next.status_tray.record_style(self.style,next.style);}
    if self.access!=next.access||self.access_tools.checkpoint_masks()!=next.access_tools.checkpoint_masks(){
     next.status_tray.record_change(b"VISUAL AIDS",b"CHANGED");
    }
