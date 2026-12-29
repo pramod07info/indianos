@@ -5560,6 +5560,36 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     if session_screen("guide-inert")!=guide or SHUTDOWN.encode() in session.output[no_power:]:
         raise AssertionError("Accessible guide or disarmed session submitted power")
     acknowledged_key(session,"a",routed)
+    # Large Labels is still active. Verify every reference line on the real
+    # 21-row renderer and the relocated pointer targets at both viewports.
+    click((460, height - 25))
+    click((100, height - 165))  # Shortcuts
+    click((100, height - 216))  # Getting Started
+    click((250, height - 216))  # Key Guide
+    for apps, labels in ((False, ("IDLE DESKTOP ONLY", "A  OPEN APPS", "1  SHOW FILES",
+                                  "2  SHOW TERMINAL", "M  MINIMIZE TERMINAL",
+                                  "R  RESTORE TERMINAL", "TAB  WINDOW SWITCHER")),
+                         (True, ("WHILE APPS IS OPEN", "G  SETTINGS   S  SEARCH",
+                                 "J  SESSION CONTROLS", "TAB / ARROWS  FOCUS",
+                                 "ENTER  SELECT FOCUS", "A  CLOSE APPS / SETTINGS",
+                                 "IN SEARCH: TYPE TO FILTER"))):
+        if apps:
+            click((250, height - 73))
+        move_pointer(session, pointer, park)
+        pointer = park
+        page = shot("help-key-reference-large-" + ("apps" if apps else "desktop"))
+        verify_text_pixels(page, "settings-title", "APPS KEY GUIDE" if apps else "DESKTOP KEY GUIDE")
+        for i, label in enumerate(labels):
+            scale = 3 if len(label) * 18 <= 306 else 2
+            for dy in range(21):
+                for dx in range(306):
+                    cell, local = divmod(dx, 6 * scale)
+                    lit = cell < len(label) and local < 5 * scale and GLYPHS[label[cell]][dy // 3] & (1 << (4 - local // scale))
+                    if (color_at(page, 42 + dx, height - 249 + i * 23 + dy) == bytes((38, 53, 80))) != bool(lit):
+                        raise AssertionError(f"Large Key Guide text clipped: {label}")
+    click((100, height - 73))
+    verify_text_pixels(shot("help-key-guide-large-return"), "settings-title", "GETTING STARTED")
+    acknowledged_key(session, "a", "desktop Settings closed")
     click((460, height - 25))  # Settings; do not change any reading aid.
     click((115, height - 200))  # Display and Windows.
     click((295,height-88))  # Display Tools

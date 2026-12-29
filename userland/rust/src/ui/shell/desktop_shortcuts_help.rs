@@ -69,6 +69,23 @@ const KEY_GUIDE_SECOND:[LauncherChoice;2]=[
  ((32,106,154,28),Help(Action::KeyGuideBack),b"BACK",b""),
  ((194,106,154,28),Help(Open(Page::KeyGuide(false))),b"DESK KEYS",b""),
 ];
+// Twenty-one-row text needs a wider vertical rhythm. Move only the
+// reference controls in Large Labels mode; other guide geometry is unchanged.
+#[cfg(not(feature="slint-about"))]
+const LARGE_KEY_GUIDE_FIRST:[LauncherChoice;2]=[
+ ((32,88,154,28),KEY_GUIDE_FIRST[0].1,b"BACK",b""),
+ ((194,88,154,28),KEY_GUIDE_FIRST[1].1,b"APPS KEYS",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const LARGE_KEY_GUIDE_SECOND:[LauncherChoice;2]=[
+ ((32,88,154,28),KEY_GUIDE_SECOND[0].1,b"BACK",b""),
+ ((194,88,154,28),KEY_GUIDE_SECOND[1].1,b"DESK KEYS",b""),
+];
+#[cfg(not(feature="slint-about"))]
+pub(super) fn key_guide_choices(apps:bool,large:bool)->&'static [LauncherChoice]{
+ match (apps,large){(false,false)=>&KEY_GUIDE_FIRST,(true,false)=>&KEY_GUIDE_SECOND,
+  (false,true)=>&LARGE_KEY_GUIDE_FIRST,(true,true)=>&LARGE_KEY_GUIDE_SECOND}
+}
 #[cfg(not(feature="slint-about"))]
 const DESKTOP_KEYS:[&[u8];7]=[
  b"IDLE DESKTOP ONLY",b"A  OPEN APPS",b"1  SHOW FILES",
@@ -97,7 +114,7 @@ const ACCESS:[LauncherChoice;2]=[
 pub(super) fn choices(page:Page)->&'static [LauncherChoice]{match page{
  #[cfg(feature="slint-about")] Page::Start=>&START,
  #[cfg(not(feature="slint-about"))] Page::Start=>&START_NATIVE,
- #[cfg(not(feature="slint-about"))] Page::KeyGuide(apps)=>if apps{&KEY_GUIDE_SECOND}else{&KEY_GUIDE_FIRST},
+ #[cfg(not(feature="slint-about"))] Page::KeyGuide(apps)=>key_guide_choices(apps,false),
  Page::Practice(_)=>&PRACTICE,Page::Status=>&STATUS,Page::Access=>&ACCESS,Page::Course=>&COURSE,
  #[cfg(not(feature="slint-about"))] Page::CourseIndex(second)=>if second{&INDEX_SECOND}else{&INDEX_FIRST},
  #[cfg(not(feature="slint-about"))] Page::CourseReset=>&COURSE_RESET,
@@ -236,6 +253,42 @@ mod tests{
    }
   }
  }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn key_reference_large_labels_keep_every_glyph_and_hit_target(){
+  use super::super::{DesktopFrame,Manager,WindowFrame,HIGH_CONTRAST,STRONG_FOCUS,font};
+  let masks=[0xff0000,0xff00,0xff];
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let frame=DesktopFrame{width:w,height:h,front:1,launcher:false,
+    windows:[WindowFrame{x:45,y:75,width:338,height:294,minimized:false},
+    WindowFrame{x:w-340,y:h-359,width:338,height:294,minimized:false}],pointer_x:w-8,pointer_y:h/2};
+   let mut m=Manager::new(&frame.wire()).unwrap();
+   m.control(b"Ka").unwrap();m.control(b"Kg").unwrap();
+   click(&mut m,100,h-165);click(&mut m,100,h-216);click(&mut m,250,h-216);
+   // Toggle the actual compositor-owned Large Labels setting (same action
+   // used by Access Tools). Reference page must not own a duplicate flag.
+   m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+   assert!(m.access_tools.large_labels());
+   for (flag,ink) in [(0,0x263550),(HIGH_CONTRAST|STRONG_FOCUS,0xffffff)]{
+    m.access=flag;
+    for (apps,lines) in [(false,DESKTOP_KEYS),(true,APPS_KEYS)]{
+     if m.settings!=Some(SettingsPage::Guide(Page::KeyGuide(apps))){click(&mut m,250,h-73);}
+     assert!(m.settings==Some(SettingsPage::Guide(Page::KeyGuide(apps))));
+     m.control(&[b'M',(w-8) as u8,((w-8)>>8) as u8,(h/2) as u8,((h/2)>>8) as u8,0]).unwrap();
+     for (i,label) in lines.into_iter().enumerate(){
+      let scale=if label.len()*18<=306{3}else{2};let pitch=scale*6;
+      for dy in 0..21{
+       let mut pixels=vec![0;usize::from(w)];
+       m.render_row(h-249+23*i as u16+dy,&mut pixels,masks,|_,_,_|Some(())).unwrap();
+       for dx in 0..306{let cell=dx/pitch;let bit=dx%pitch;let expected=cell<label.len()&&bit<5*scale&&font::glyph(label[cell])[usize::from(dy)/3]&(1<<(4-bit/scale))!=0;
+        assert_eq!(pixels[42+dx]==ink,expected,"{w} {apps} {flag} {i} {dy} {dx}");}
+      }
+     }
+    }
+   }
+   click(&mut m,100,h-73);assert!(m.settings==Some(SettingsPage::Guide(Page::Start)));
+   assert_eq!(m.launcher_focus,Some(KEY_GUIDE_SLOT));
+  }
+ }
  #[test]fn geometry_stays_inside_the_existing_small_settings_panel(){
   for entries in [&TOPICS[..],&START[..],&PRACTICE[..],&STATUS[..],&ACCESS[..]]{
    for ((x,bottom,width,height),_,label,_) in entries{
@@ -254,7 +307,9 @@ pub(super) fn draw(scene:&mut super::SceneRow<'_>,h:i32,manager:&super::Manager,
   Page::Start=>scene.text(42,h-248,b"A APPS  G SET  S SEARCH",ink),
   #[cfg(not(feature="slint-about"))] Page::KeyGuide(apps)=>{
    for (i,line) in (if apps{APPS_KEYS}else{DESKTOP_KEYS}).into_iter().enumerate(){
-    scene.text(42,h-249+20*i as i32,line,ink);
+    if manager.access_tools.large_labels(){
+     super::dock_quick::fitted_label(scene,42,h-249+23*i as i32,306,line,true,ink);
+    }else{scene.text(42,h-249+20*i as i32,line,ink);}
    }
   },
   Page::Practice(pass)=>{

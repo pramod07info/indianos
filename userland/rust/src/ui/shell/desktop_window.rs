@@ -1403,6 +1403,8 @@ impl Manager{
    Some(SettingsPage::AboutSupport)=>about::SUPPORT,
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::Guide(help::Page::Course))=>self.help_course.course_choices(),
+   #[cfg(not(feature="slint-about"))]
+   Some(SettingsPage::Guide(help::Page::KeyGuide(apps)))=>help::key_guide_choices(apps,self.access_tools.large_labels()),
    Some(SettingsPage::Guide(page))=>help::choices(page),
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::Calculator)=>&desktop_calculator::CHOICES,
@@ -3335,6 +3337,10 @@ impl Manager{
     }
    }
    let hint:&[u8]=match mode{1=>b"J SESSION  TAB  ENTER",2=>b"TYPE TAB ENTER BACKSPACE",4=>b"TAB  ENTER  A TO CLOSE",_=>b"TAB ARROWS  ENTER SELECT"};
+   #[cfg(not(feature="slint-about"))]
+   let key_guide_large=matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_))))&&self.access_tools.large_labels();
+   #[cfg(feature="slint-about")]
+   let key_guide_large=false;
    let access_page=self.appearance_entry_theme.is_none()&&self.settings==Some(SettingsPage::Accessibility);
    #[cfg(not(feature="slint-about"))]
    let tour_index=matches!(self.settings,Some(SettingsPage::Guide(help::Page::CourseIndex(_))|SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::Utilities));
@@ -3357,6 +3363,7 @@ impl Manager{
     #[cfg(feature="slint-about")]
     r.text(42,h-62,&palette.page_status(),ink);
    }else if !access_page&&!tour_index&&self.appearance_entry_theme.is_none()
+      &&!key_guide_large
       &&!self.app_search.as_ref().is_some_and(|s|{
        #[cfg(not(feature="slint-about"))]
        {s.shows_notes()&&s.app_count()==3}
