@@ -50,6 +50,15 @@ For future reviews, keep task IDs stable. Use **Planned**, **In progress**, **Bl
 
 C04 builds on the [native software pixel adapter](SOFTWARE_UI_PROBE.md). See the exact-revision audit below for the adapter host checks and actual Slint-to-PID4 receipt. These observations qualify the scoped pixel and interaction tests, not production Slint adoption.
 
+**2026-12-29 B03 follow-up:** The five package notice gaps in the dated
+inventory now have exact upstream-source evidence in
+[the notice recovery manifest](../experiments/slint-panel/upstream-notices/manifest.json).
+Each published crate digest matches Cargo.lock and each original manifest
+matches its exact upstream revision. This narrows the notice-retrieval
+gap, but does not choose Slint licensing or IndianOS distribution terms;
+complete applicable notices and release-use review remain open. B03
+stays Blocked.
+
 ## Evidence record template
 
 ```text
