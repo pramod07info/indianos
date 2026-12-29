@@ -6788,6 +6788,42 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     move(center)
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
 
+    # Real multi-packet physical drag records one accepted movement only.
+    # Verify translated content independently of the session history label.
+    title, mid, displaced = (100, 90), (120, 100), (140, 110)
+    move(title)
+    pointer_button(session, title, 1)
+    move_pointer(session, title, mid, 1)
+    move_pointer(session, mid, displaced, 1)
+    pointer_button(session, displaced, 0)
+    pointer = displaced
+    move(center)
+    verify_text_pixels(shot("session-window-moved"), "files-note", "HELLO INDIANOS", (40, 20))
+    click(status)
+    click((panel + 78, 339))
+    click((panel + 78, 339))
+    moved = shot("session-movement-history")
+    line(moved, panel + 16, 110, "1 FILES MOVED")
+    line(moved, panel + 16, 133, "2 FOCUS FILES")
+    click(status)
+    # Restore the exact initial location for the later desktop journeys.
+    move(displaced)
+    pointer_button(session, displaced, 1)
+    move_pointer(session, displaced, title, 1)
+    pointer_button(session, title, 0)
+    pointer = title
+    move(center)
+    verify_text_pixels(shot("session-window-restored"), "files-note", "HELLO INDIANOS")
+    click(status)
+    click((panel + 78, 339))
+    click((panel + 78, 339))
+    restored = shot("session-movement-restored")
+    line(restored, panel + 16, 110, "1 FILES MOVED")
+    line(restored, panel + 16, 133, "2 FILES MOVED")
+    line(restored, panel + 16, 156, "3 FOCUS FILES")
+    click(status)
+    move(center)
+
 
 def exercise_launcher_backdrop(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
