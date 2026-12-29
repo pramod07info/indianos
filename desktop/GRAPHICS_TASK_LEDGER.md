@@ -347,3 +347,35 @@ Slint serial artifacts at both sizes replayed through this stricter parser:
 46 transitions per viewport, preserving the original cold/warm Display counters.
 New exact-head QEMU receipt generation is still required; **D05 remains In
 progress**.
+
+### Exact #1082 opt-in Settings receipts: D04/D05 replay and remaining gap
+
+[PR #1082 head 33885cabb106707943591fb793ff596a5e8f9adc](https://github.com/pramod07info/indianos/pull/1082)
+passed the [Slint About QEMU matrix 52343096495](https://github.com/pramod07info/indianos/actions/runs/52343096495).
+The new offline Settings artifact auditor independently replayed both downloaded
+archives against their exact revision and SHA-256, validated every indexed
+capture and log, checked card and native-fallback pixels, and replayed the
+actual PID4 fault and card transitions across each recorded fault boundary.
+
+| Viewport | Artifact | Archive SHA-256 | Healthy/recovery evidence files |
+| --- | --- | --- | --- |
+| 1280×800 | 18071576159 | b300b4823a58808df339ab7f0cdda1db0d2a99d743723c453b5bae95561752a4 | 19 / 14 |
+| 640×480 | 18069718969 | 4e2cd9fd0b18e656c597e63f3daae237633ca50f7bc597b8d69b111867e5ebbb | 19 / 20 |
+
+Each healthy trace contained 46 fully published card transitions, retained
+3,352 bytes and peaked at 4,688 bytes. Whole-frame Display cold/max-warm
+counter cycles were 2,514,505,658 / 2,451,202,289 (wide) and
+1,547,430,756 / 1,481,336,395 (compact). These include rendering and upload;
+they are not isolated toolkit time or device latency. The separate recovery
+boots reopened About on each PID4 incarnation and displayed Files again.
+The fault was not injected during an active Slint gesture.
+
+The audit also found that the prior healthy journey's final unobstructed
+Files capture was accidentally inside a single comment line. Neither
+downloaded artifact contains that capture; it is not credited to #1082.
+Restore the explicit switch to Files and clear readback assertion and
+require the new audit in CI. New exact-head QEMU evidence is pending.
+The auditor accepts historical receipts only with an explicit false
+`healthy_final_files_capture` result. CI requires the new final capture.
+D04, D05 and D08 remain In progress; no default Slint admission or hardware
+qualification is implied, and the native/frozen-alpha boundaries are unchanged.

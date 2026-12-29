@@ -1388,7 +1388,7 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::CalculatorHistory(page))=>desktop_calculator::history_choices(page),
    #[cfg(not(feature="slint-about"))]
-   Some(SettingsPage::Converter)=>&desktop_converter::CHOICES,
+   Some(SettingsPage::Converter)=>self.converter.choices(),
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::Capacity)=>self.capacity.choices(),
    #[cfg(not(feature="slint-about"))]
@@ -1526,6 +1526,8 @@ impl Manager{
       if action==StudioAction::ContrastBack{self.launcher_focus=Some(appearance_studio::CONTRAST_INDEX);}
       #[cfg(not(feature="slint-about"))]
       if action==StudioAction::CompareRecipesBack{self.launcher_focus=Some(appearance_studio::RECIPE_COMPARE_INDEX);}
+      #[cfg(not(feature="slint-about"))]
+      if action==StudioAction::RecipeTokensBack{self.launcher_focus=Some(appearance_studio::RECIPE_TOKENS_INDEX);}
       #[cfg(not(feature="slint-about"))]
       if action==StudioAction::ContrastDetailBack{if let StudioPage::ContrastDetail(role)=previous{self.launcher_focus=Some(usize::from(role));}}
      }
@@ -1725,6 +1727,10 @@ impl Manager{
     if self.settings==Some(SettingsPage::Converter){self.converter=desktop_converter::Converter::new();}
     #[cfg(not(feature="slint-about"))]
     if self.settings==Some(SettingsPage::Capacity){self.capacity=desktop_capacity::Capacity::new();}
+    #[cfg(not(feature="slint-about"))]
+    if let Some(focus)=display_tools::preset_focus(self.settings,page){
+     self.settings=Some(page);self.launcher_focus=Some(focus);return;
+    }
     self.launcher_focus=if matches!(self.settings,Some(SettingsPage::DisplayTools(_)))&&page==SettingsPage::Display{
      Some(display_tools::DISPLAY_INDEX)
     }else if self.settings==Some(SettingsPage::LayoutGuide)&&page==SettingsPage::Display{
@@ -1745,9 +1751,17 @@ impl Manager{
    LauncherAction::DisplayTool(a)=>{
     self.display_tools.apply(a);
     #[cfg(not(feature="slint-about"))]
+    if let display_tools::Action::ApplyPreset(preset)=a{
+     let (page,focus)=display_tools::applied_focus(preset);
+     self.settings=Some(page);self.launcher_focus=Some(focus);return;
+    }
+    #[cfg(not(feature="slint-about"))]
     if matches!(a,display_tools::Action::ResetAll|display_tools::Action::UndoReset){
      self.launcher_focus=Some(choice);
-     if !self.display_tools.enabled(a){self.advance_launcher_focus(false);}
+     if !self.display_tools.enabled(a){
+      if matches!(a,display_tools::Action::UndoReset){self.launcher_focus=Some(0);}
+      else{self.advance_launcher_focus(false);}
+     }
     }
    },
    #[cfg(not(feature="slint-about"))]
@@ -1756,7 +1770,13 @@ impl Manager{
     self.launcher_focus=Some(choice);
    },
    #[cfg(not(feature="slint-about"))]
-   LauncherAction::Converter(key)=>{self.converter.apply(key);self.launcher_focus=Some(choice);},
+   LauncherAction::Converter(key)=>{
+    self.converter.apply(key);self.launcher_focus=Some(match key{
+     desktop_converter::Key::BitReview=>0,
+     desktop_converter::Key::BackReview=>desktop_converter::REVIEW_ENTRY,
+     _=>choice,
+    });
+   },
    #[cfg(not(feature="slint-about"))]
    LauncherAction::Capacity(key)=>{
     self.capacity.apply(key);
@@ -2683,7 +2703,7 @@ impl Manager{
     #[cfg(not(feature="slint-about"))] Some(StudioPage::Contrast)=>b"CONTRAST",
     #[cfg(not(feature="slint-about"))] Some(StudioPage::ContrastDetail(_))=>b"ROLE DETAIL",
     #[cfg(not(feature="slint-about"))] Some(StudioPage::RecipeRecovery)=>b"RECIPE UNDO",
-    #[cfg(not(feature="slint-about"))] Some(StudioPage::RecipeCompare)=>b"SLOT COMPARE",Some(StudioPage::Gallery)=>b"THEME GALLERY",None=>heading,
+    #[cfg(not(feature="slint-about"))] Some(StudioPage::RecipeCompare)=>b"SLOT COMPARE",#[cfg(not(feature="slint-about"))] Some(StudioPage::RecipeTokens)=>b"RECIPE TOKENS",Some(StudioPage::Gallery)=>b"THEME GALLERY",None=>heading,
    };
    let heading:&[u8]=match self.session{
     Some(SessionPage::Guide)=>b"SESSION POWER GUIDE",
@@ -3010,6 +3030,7 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     if matches!(studio.page,StudioPage::Contrast|StudioPage::ContrastDetail(_)){studio.render_contrast(&mut r,h,ink,self.style,rgb);}
     else if studio.page==StudioPage::RecipeCompare{studio.render_recipe_compare(&mut r,h,ink,self.theme,self.style,rgb);}
+    else if studio.page==StudioPage::RecipeTokens{studio.render_recipe_tokens(&mut r,h,ink);}
     else{studio.render(&mut r,h,ink,rgb);}
     #[cfg(feature="slint-about")]
     studio.render(&mut r,h,ink,rgb);

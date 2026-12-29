@@ -8,7 +8,7 @@ impl Unit{
  const fn label(self)->&'static [u8]{match self{Self::Kib=>b"KIB",Self::Mib=>b"MIB",Self::Gib=>b"GIB",Self::Tib=>b"TIB"}}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Key{Digit(u8),Unit(Unit),Delete,Clear,Swap,Overview,BackOverview,UseBytes}
+pub(super) enum Key{Digit(u8),Unit(Unit),Delete,Clear,Swap,Overview,BackOverview,UseBytes,ToggleDecimal}
 impl Key{
  pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
   b'0'..=b'9'=>Self::Digit(byte-b'0'),8|127=>Self::Delete,b'x'=>Self::Clear,b's'=>Self::Swap,
@@ -18,15 +18,15 @@ impl Key{
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) struct Capacity{value:u64,entered:bool,invalid:bool,unit:Unit,reverse:bool,
- other:(u64,bool,bool,Unit),overview:bool}
+ other:(u64,bool,bool,Unit),overview:bool,decimal_overview:bool}
 impl Capacity{
- pub(super) const fn new()->Self{Self{value:0,entered:false,invalid:false,unit:Unit::Gib,reverse:false,other:(0,false,false,Unit::Gib),overview:false}}
+ pub(super) const fn new()->Self{Self{value:0,entered:false,invalid:false,unit:Unit::Gib,reverse:false,other:(0,false,false,Unit::Gib),overview:false,decimal_overview:false}}
  pub(super) fn seeded(value:u64)->Self{Self{value,entered:true,..Self::new()}}
  pub(super) fn unit(self)->Unit{self.unit}
  pub(super) fn overview(self)->bool{self.overview}
  pub(super) fn choices(self)->&'static [LauncherChoice]{
   if !self.overview{return &CHOICES;}
-  if !self.reverse{return &OVERVIEW_CHOICES;}
+  if !self.reverse{return if self.decimal_overview{&OVERVIEW_DECIMAL}else{&OVERVIEW_CHOICES};}
   if self.other.1||self.other.2{return &OVERVIEW_BUSY;}
   if !self.entered{return &OVERVIEW_EMPTY;}
   &OVERVIEW_USE
@@ -34,10 +34,10 @@ impl Capacity{
  fn can_use_bytes(self)->bool{
   self.overview&&self.reverse&&self.entered&&!self.other.1&&!self.other.2&&self.total().is_some()
  }
- pub(super) fn enabled(self,key:Key)->bool{if self.overview{return key==Key::BackOverview||key==Key::UseBytes&&self.can_use_bytes();}match key{
+ pub(super) fn enabled(self,key:Key)->bool{if self.overview{return key==Key::BackOverview||key==Key::UseBytes&&self.can_use_bytes()||key==Key::ToggleDecimal&&!self.reverse;}match key{
   Key::Digit(d)=>!self.invalid&&d<=9,Key::Unit(_)=>!self.invalid,
   Key::Delete|Key::Clear=>self.entered||self.invalid,Key::Swap=>true,
-  Key::Overview=>self.exact_bytes().is_some(),Key::BackOverview|Key::UseBytes=>false,
+  Key::Overview=>self.exact_bytes().is_some(),Key::BackOverview|Key::UseBytes|Key::ToggleDecimal=>false,
  }}
  pub(super) fn apply(&mut self,key:Key){
   if !self.enabled(key){return;}
@@ -50,7 +50,9 @@ impl Capacity{
    Key::Clear=>{self.value=0;self.entered=false;self.invalid=false;},
    // Preserve each direction's independent input and unit. An overflow
    // in one direction never poisons the other.
-   Key::Overview=>self.overview=true,Key::BackOverview=>self.overview=false,
+   Key::Overview=>{self.overview=true;self.decimal_overview=false;},
+   Key::BackOverview=>{self.overview=false;self.decimal_overview=false;},
+   Key::ToggleDecimal=>self.decimal_overview=!self.decimal_overview,
    Key::UseBytes=>{
     let Some(bytes)=self.total()else{return;};
     // The other register must be unused. Keep its chosen unit and preserve
@@ -63,7 +65,8 @@ impl Capacity{
     (self.value,self.entered,self.invalid,self.unit)=self.other;self.other=previous;self.reverse=!self.reverse;},
   }
  }
- fn parts_for(bytes:u64,unit:Unit)->(u64,u64){(bytes/unit.bytes(),bytes%unit.bytes())}
+ fn parts_for(bytes:u64,unit:Unit)->(u64,u64){Self::parts_at(bytes,unit.bytes())}
+ fn parts_at(bytes:u64,scale:u64)->(u64,u64){(bytes/scale,bytes%scale)}
  fn parts(self)->Option<(u64,u64)>{(!self.reverse&&!self.invalid).then_some(Self::parts_for(self.value,self.unit))}
  fn exact_bytes(self)->Option<u64>{if self.invalid{None}else if self.reverse{self.total()}else{Some(self.value)}}
  fn draw_overview(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
@@ -72,8 +75,11 @@ impl Capacity{
   row.text(42,h-235,b"WHOLE / REM BYTES",ink);
   for (i,unit) in [Unit::Kib,Unit::Mib,Unit::Gib,Unit::Tib].into_iter().enumerate(){
    let offset=214-35*i as i32;
-   let (whole,remainder)=Self::parts_for(bytes,unit);
-   row.text(42,h-offset,unit.label(),ink);
+   let (label,scale)=if self.decimal_overview{
+    [(b"KB".as_slice(),1_000u64),(b"MB".as_slice(),1_000_000),(b"GB".as_slice(),1_000_000_000),(b"TB".as_slice(),1_000_000_000_000)][i]
+   }else{(unit.label(),unit.bytes())};
+   let (whole,remainder)=Self::parts_at(bytes,scale);
+   row.text(42,h-offset,label,ink);
    let (v,n)=decimal(whole);row.text(102,h-offset,&v[..n],ink);
    row.text(42,h-offset+15,b"REM",ink);
    let (v,n)=decimal(remainder);row.text(102,h-offset+15,&v[..n],ink);
@@ -84,7 +90,7 @@ impl Capacity{
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool){
   if self.overview{
    if history_copy{row.text(162,h-281,b"COPY",ink);}
-   row.text(222,h-281,b"ALL UNITS",ink);
+   row.text(222,h-281,if self.decimal_overview{b"SI UNITS".as_slice()}else{b"ALL UNITS"},ink);
    self.draw_overview(row,h,ink);
    return;
   }
@@ -129,7 +135,11 @@ pub(super) const CHOICES:[LauncherChoice;19]=[
  ((272,76,76,28),LauncherAction::Settings(SettingsPage::Home),b"BACK",b""),
 ];
 const OVERVIEW_BACK:LauncherChoice=((272,76,76,28),LauncherAction::Capacity(Key::BackOverview),b"BACK",b"");
-const OVERVIEW_CHOICES:[LauncherChoice;1]=[OVERVIEW_BACK];
+const fn decimal_toggle(label:&'static [u8])->LauncherChoice{
+ ((32,76,232,28),LauncherAction::Capacity(Key::ToggleDecimal),label,b"")
+}
+const OVERVIEW_CHOICES:[LauncherChoice;2]=[OVERVIEW_BACK,decimal_toggle(b"DECIMAL KB TO TB")];
+const OVERVIEW_DECIMAL:[LauncherChoice;2]=[OVERVIEW_BACK,decimal_toggle(b"BINARY KIB TO TIB")];
 const fn transfer(label:&'static [u8])->[LauncherChoice;2]{
  [OVERVIEW_BACK,((32,76,232,28),LauncherAction::Capacity(Key::UseBytes),label,b"")]
 }
@@ -360,6 +370,21 @@ mod overview_tests{
   c.apply(Key::Clear);for b in b"18446744073709551615"{c.apply(Key::Digit(b-b'0'));}
   c.apply(Key::Unit(Unit::Tib));assert!(c.total().is_none());assert!(!c.enabled(Key::Overview));
  }
+ #[test]fn decimal_overview_is_exact_and_changes_no_input(){
+  for value in [0,999,1000,1_000_000,1099511627899,u64::MAX]{
+   let mut c=Capacity::seeded(value);let original=c;
+   c.apply(Key::Overview);c.apply(Key::ToggleDecimal);
+   assert!(c.decimal_overview);assert_eq!(c.exact_bytes(),Some(value));
+   for scale in [1_000,1_000_000,1_000_000_000,1_000_000_000_000]{
+    let (q,r)=Capacity::parts_at(value,scale);
+    assert_eq!(q*scale+r,value);assert!(r<scale);
+   }
+   c.apply(Key::Digit(9));c.apply(Key::Swap);assert_eq!(c.exact_bytes(),Some(value));
+   c.apply(Key::BackOverview);assert_eq!(c,original);
+   c.apply(Key::Swap);c.apply(Key::Overview);
+   assert!(!c.enabled(Key::ToggleDecimal));let reverse=c;c.apply(Key::ToggleDecimal);assert_eq!(c,reverse);
+  }
+ }
  #[test]fn overview_raster_and_read_only_return_are_exact_at_both_viewports(){
   use super::super::{Manager,HIGH_CONTRAST};
   for (width,height) in [(640u16,480u16),(1280,800)]{
@@ -393,7 +418,27 @@ mod overview_tests{
      }
     }
    }
-   m.access=0;m.control(b"K\n").unwrap();
+   // The same fixed glyph lanes must show exact decimal labels and
+   // remainders in both native themes. Changing this view is not an edit.
+   m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+   assert!(m.capacity.decimal_overview);
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (i,(label,scale)) in [(b"KB".as_slice(),1_000u64),(b"MB",1_000_000),(b"GB",1_000_000_000),(b"TB",1_000_000_000_000)].into_iter().enumerate(){
+     let (q,r)=Capacity::parts_at(original.value,scale);
+     let (whole,n)=decimal(q);let (rem,k)=decimal(r);
+     for (x,count,offset,text) in [(42,60,214-35*i as i32,label),(102,240,214-35*i as i32,&whole[..n]),(102,240,199-35*i as i32,&rem[..k])]{
+      let top=i32::from(height)-offset;
+      for y in top..top+14{
+       let mut actual=vec![0;usize::from(width)];m.render_row(y as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+       let mut target=vec![0;usize::from(width)];SceneRow{y,pixels:&mut target}.text(x as i32,top,text,ink);
+       assert!(actual[x..x+count].iter().zip(&target[x..x+count]).all(|(&a,&b)|(a==ink)==(b==ink)));
+      }
+     }
+    }
+   }
+   m.access=0;click(&mut m,100,height-62);assert!(!m.capacity.decimal_overview);
+   m.control(&[b'K',0x10]).unwrap();m.control(b"K\n").unwrap();
    assert_eq!(m.capacity,original);assert_eq!(m.launcher_focus,Some(OVERVIEW_ENTRY));
    m.control(b"K\n").unwrap();assert!(m.capacity.overview());m.control(b"U\0").unwrap();
    assert_eq!(m.capacity,Capacity::new());assert!(!m.capacity.overview());

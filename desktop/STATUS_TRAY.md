@@ -69,3 +69,28 @@ the separately size-bounded Slint pilot.
 ### Exact aid changes and reference recovery (native desktop)
 
 From Visual Aid Values, six named groups show the saved-to-live ON/OFF status of every advanced pointer/focus and reading aid (22 flags). Back returns to the selected group. Values are live, read-only, and unavailable until a checkpoint is set. The Checkpoint page also provides single-use Undo Reference after a meaningful Set/Replace or Clear. Repeated identical capture or clearing an empty checkpoint does not overwrite the recovery point; an actual new edit replaces it. Undo restores only the session reference, never the live windows, palette, settings or held snapshot. No disk or cross-reboot restoration.
+
+### Preview a live header pin
+
+Native Pin a Readout displays the exact current header value and a separate
+preview for the highlighted pin control. Tab through the choices to inspect
+the live next value before pressing Enter; the pointer still activates a
+choice explicitly. The preview uses the same existing formatter as the
+top bar, including current pointer coordinates and real window state.
+Reset previews the active app without resetting it until selected. The
+Pins view is always labeled LIVE, even with an independent held snapshot;
+neither browsing focus nor Back changes the pin, held data, checkpoint,
+or windows. The bounded Slint pilot retains its existing pin controls.
+
+### Pointer edge diagnostics
+
+From Input Status, choose **Pointer Edges** to see the exact distances in
+framebuffer pixels from the pointer hotspot to the four inclusive screen
+edges and whether the point is in the top bar, work area, or bottom bar.
+The page uses the same live or held input snapshot as Input Status; the
+held position is not replaced by moving the pointer over a control.
+Resume Live resumes real coordinates, and Back returns to the selected
+Pointer Edges control. No movement is synthesized, no client input is
+forwarded, and no settings or checkpoint are changed. If coordinates
+cannot be represented within the frame, the view reports unavailability
+instead of inventing distances. The opt-in Slint build is unchanged.

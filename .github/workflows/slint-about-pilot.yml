@@ -7,6 +7,9 @@ on:
       - 'experiments/slint-panel/**'
       - 'tools/test_slint_about_qemu.py'
       - 'tests/test_slint_heap_probe.py'
+      - 'tests/test_slint_about_artifact_audit.py'
+      - 'tools/audit_slint_about_artifact.py'
+      - 'tools/audit_slint_panel_artifact.py'
       - 'tools/test_home_canvas_alpha_qemu.py'
       - 'tools/test_normal_desktop_qemu.py'
       - 'userland/rust/**'
@@ -18,6 +21,9 @@ on:
       - 'experiments/slint-panel/**'
       - 'tools/test_slint_about_qemu.py'
       - 'tests/test_slint_heap_probe.py'
+      - 'tests/test_slint_about_artifact_audit.py'
+      - 'tools/audit_slint_about_artifact.py'
+      - 'tools/audit_slint_panel_artifact.py'
       - 'tools/test_home_canvas_alpha_qemu.py'
       - 'tools/test_normal_desktop_qemu.py'
       - 'userland/rust/**'
@@ -75,7 +81,9 @@ jobs:
             DESKTOP_SLINT_ABOUT=1 BOOT_CONFIG="$config" \
             DESKTOP_VOLUME_CONFIG="$PWD/build/about-fixture/volume.bin"
       - name: Reject invalid Slint recovery and heap receipts
-        run: python3 -m unittest discover -s tests -p test_slint_heap_probe.py -v
+        run: |
+          python3 -m unittest discover -s tests -p test_slint_heap_probe.py -v
+          python3 -m unittest discover -s tests -p test_slint_about_artifact_audit.py -v
       - name: Verify Settings cards, repeated input, bounded heap and opt-in PID4 replacement
         run: |
           set -euo pipefail
@@ -87,6 +95,14 @@ jobs:
           python3 tools/test_slint_about_qemu.py --iso build/about-image/indianos.iso \
             --disk build/about-fixture/volume.raw --ovmf "$ovmf" --artifact-dir build/slint-about-evidence \
             --revision "$EXPECTED_SHA" --viewport "$VIEWPORT"
+      - name: Replay the complete Settings evidence independently
+        run: |
+          set -euo pipefail
+          python3 -c "import shutil; shutil.make_archive('build/slint-about-replay','zip','build/slint-about-evidence')"
+          digest="$(sha256sum build/slint-about-replay.zip | cut -d ' ' -f1)"
+          python3 tools/audit_slint_about_artifact.py build/slint-about-replay.zip \
+            --revision "$EXPECTED_SHA" --sha256 "$digest" --viewport "$VIEWPORT" --require-final-files \
+            | tee build/slint-about-replay-summary.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

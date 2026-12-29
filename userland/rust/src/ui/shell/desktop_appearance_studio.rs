@@ -3,7 +3,7 @@ use super::{LauncherAction,LauncherChoice,SceneRow,ShellPalette,ShellTheme,Rgb};
 use super::ShellTheme::*;
 
 #[derive(Clone,Copy,PartialEq,Eq,Debug)]
-pub(super) enum Page { Compare, Style, Recipes, Gallery, #[cfg(not(feature="slint-about"))] RecipeRecovery, #[cfg(not(feature="slint-about"))] RecipeCompare, #[cfg(not(feature="slint-about"))] Contrast, #[cfg(not(feature="slint-about"))] ContrastDetail(u8) }
+pub(super) enum Page { Compare, Style, Recipes, Gallery, #[cfg(not(feature="slint-about"))] RecipeRecovery, #[cfg(not(feature="slint-about"))] RecipeCompare, #[cfg(not(feature="slint-about"))] RecipeTokens, #[cfg(not(feature="slint-about"))] Contrast, #[cfg(not(feature="slint-about"))] ContrastDetail(u8) }
 #[derive(Clone,Copy,PartialEq,Eq)]
 pub(super) enum Action {
  Open, Previous, Next, Inspect, ShowBaseline, Pin, Swap, ApplyTheme, ResetTheme, Back, Style,
@@ -16,6 +16,8 @@ pub(super) enum Action {
  #[cfg(not(feature="slint-about"))] RecoveryBack,
  #[cfg(not(feature="slint-about"))] CompareRecipes,
  #[cfg(not(feature="slint-about"))] CompareRecipesBack,
+ #[cfg(not(feature="slint-about"))] RecipeTokens,
+ #[cfg(not(feature="slint-about"))] RecipeTokensBack,
  #[cfg(not(feature="slint-about"))] Contrast,
  #[cfg(not(feature="slint-about"))] ContrastBack,
  #[cfg(not(feature="slint-about"))] ContrastRole(u8),
@@ -50,6 +52,13 @@ pub(super) fn theme_name(theme:ShellTheme)->&'static [u8]{
 
 #[derive(Clone,Copy,PartialEq,Eq)]
 struct Recipe { theme:ShellTheme, style:StyleSpec }
+#[cfg(not(feature="slint-about"))]
+impl Recipe {
+ fn colors(self)->[Rgb;6]{
+  let mut p=self.theme.palette();self.style.palette(&mut p);
+  [p.top,p.bottom,p.shell,p.dock,p.button,self.style.accent()]
+ }
+}
 #[cfg(not(feature="slint-about"))]
 #[derive(Clone,Copy,Default)]
 pub(super) struct RecipeShelf {
@@ -118,6 +127,8 @@ impl Studio{
    #[cfg(not(feature="slint-about"))] RecoveryBack=>{self.page=Page::Recipes;},
    #[cfg(not(feature="slint-about"))] CompareRecipes=>{if self.page==Page::RecipeRecovery{self.page=Page::RecipeCompare;}},
    #[cfg(not(feature="slint-about"))] CompareRecipesBack=>{if self.page==Page::RecipeCompare{self.page=Page::RecipeRecovery;}},
+   #[cfg(not(feature="slint-about"))] RecipeTokens=>{if self.page==Page::RecipeCompare{self.page=Page::RecipeTokens;}},
+   #[cfg(not(feature="slint-about"))] RecipeTokensBack=>{if self.page==Page::RecipeTokens{self.page=Page::RecipeCompare;}},
    #[cfg(not(feature="slint-about"))] UndoRecipes=>{if let Some(slots)=self.shelf.undo(){self.recipes=slots;self.preview=None;}},
    #[cfg(not(feature="slint-about"))] RedoRecipes=>{if let Some(slots)=self.shelf.redo(){self.recipes=slots;self.preview=None;}},
    #[cfg(not(feature="slint-about"))] ForgetRecovery=>{self.shelf.undo=None;self.shelf.redo=None;},
@@ -160,7 +171,7 @@ impl Studio{
   if matches!(action,CaptureApplied|CaptureDraft|ClearRecipe|SwapRecipes){self.shelf.change(before,self.recipes);}
  }
  pub(super) fn choices(self)->&'static [LauncherChoice]{
-  match self.page{Page::Compare=>&COMPARE,Page::Style=>&STYLE,Page::Recipes=>RECIPES,Page::Gallery=>if self.dark{&GALLERY_DARK}else{&GALLERY_LIGHT}, #[cfg(not(feature="slint-about"))] Page::RecipeRecovery=>&RECOVERY, #[cfg(not(feature="slint-about"))] Page::RecipeCompare=>&RECIPE_COMPARE, #[cfg(not(feature="slint-about"))] Page::Contrast=>&CONTRAST, #[cfg(not(feature="slint-about"))] Page::ContrastDetail(_)=>&CONTRAST_DETAIL}
+  match self.page{Page::Compare=>&COMPARE,Page::Style=>&STYLE,Page::Recipes=>RECIPES,Page::Gallery=>if self.dark{&GALLERY_DARK}else{&GALLERY_LIGHT}, #[cfg(not(feature="slint-about"))] Page::RecipeRecovery=>&RECOVERY, #[cfg(not(feature="slint-about"))] Page::RecipeCompare=>&RECIPE_COMPARE, #[cfg(not(feature="slint-about"))] Page::RecipeTokens=>&RECIPE_TOKENS, #[cfg(not(feature="slint-about"))] Page::Contrast=>&CONTRAST, #[cfg(not(feature="slint-about"))] Page::ContrastDetail(_)=>&CONTRAST_DETAIL}
  }
  #[cfg(not(feature="slint-about"))]
  pub(super) fn render_contrast(self,row:&mut SceneRow<'_>,h:i32,ink:u32,style:StyleSpec,rgb:impl Fn(Rgb)->u32){
@@ -209,13 +220,26 @@ impl Studio{
    row.text(x,h-189,match r.style.wallpaper{1=>b"WALL REVERSE",2=>b"WALL FLAT",_=>b"WALL GRAD"},ink);
    row.text(x,h-169,if r.style.crisp{b"CHROME CRISP"}else{b"CHROME STD"},ink);
    row.text(x,h-149,if r.style.quiet_dock{b"DOCK QUIET"}else{b"DOCK STD"},ink);
-   let mut p=r.theme.palette();r.style.palette(&mut p);
-   for (i,color) in [p.top,p.bottom,p.shell,p.dock,p.button].into_iter().enumerate(){
+   for (i,color) in r.colors().into_iter().take(5).enumerate(){
     let sx=x+i as i32*26;row.fill(sx,h-129,22,14,ink);row.fill(sx+1,h-128,20,12,rgb(color));
    }
    row.text(x,h-108,if r==applied{b"APPLIED"}else{b"DIFFERS"},ink);
   }
   row.text(42,h-57,b"NO THEME CHANGES",ink);
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn render_recipe_tokens(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
+  row.text(42,h-249,b"RGB HEX",ink);
+  row.text(162,h-249,b"SLOT A",ink);row.text(264,h-249,b"SLOT B",ink);
+  let slots=self.recipes.map(|recipe|recipe.map(Recipe::colors));
+  for (i,label) in [b"TOP".as_slice(),b"BOTTOM",b"SHELL",b"DOCK",b"BUTTON",b"ACCENT"].into_iter().enumerate(){
+   let y=h-220+20*i as i32;row.text(42,y,label,ink);
+   for (slot,x) in [(0,162),(1,264)]{
+    if let Some(colors)=slots[slot]{row.text(x,y,&color_hex(colors[i]),ink);}
+    else{row.text(x,y,b"NONE",ink);}
+   }
+  }
+  row.text(42,h-57,b"READ ONLY",ink);
  }
  pub(super) fn render(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32){
   #[cfg(not(feature="slint-about"))]
@@ -357,7 +381,11 @@ const RECOVERY:[LauncherChoice;5]=[
 #[cfg(not(feature="slint-about"))]
 pub(super) const RECIPE_COMPARE_INDEX:usize=4;
 #[cfg(not(feature="slint-about"))]
-const RECIPE_COMPARE:[LauncherChoice;1]=[c(32,87,CompareRecipesBack,b"BACK",b"")];
+const RECIPE_COMPARE:[LauncherChoice;2]=[c(32,87,CompareRecipesBack,b"BACK",b""),c(195,87,RecipeTokens,b"RGB TOKENS",b"")];
+#[cfg(not(feature="slint-about"))]
+pub(super) const RECIPE_TOKENS_INDEX:usize=1;
+#[cfg(not(feature="slint-about"))]
+const RECIPE_TOKENS:[LauncherChoice;1]=[c(32,87,RecipeTokensBack,b"BACK",b"")];
 const GALLERY_LIGHT:[LauncherChoice;7]=[
  c(32,195,GalleryTheme(0),b"LIGHT",b"LIGHT ON"),c(195,195,GalleryTheme(1),b"PEARL",b"PEARL ON"),
  c(32,168,GalleryTheme(2),b"AURORA",b"AURORA ON"),c(195,168,Group,b"DARK THEMES",b""),
@@ -576,6 +604,29 @@ mod contrast_tests{
      }
     }
    }
+   // Token inspector uses the same style-transformed swatches, not bare theme colors.
+   click(&mut m,245,h-76);
+   assert_eq!(m.studio.unwrap().page,Page::RecipeTokens);
+   let old=m.studio.unwrap();
+   let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();
+   m.control(&[b'M',a,b,c,d,0]).unwrap();
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (x,recipe) in [(162,saved.recipes[0].unwrap()),(264,saved.recipes[1].unwrap())]{
+     let mut p=recipe.theme.palette();recipe.style.palette(&mut p);
+     for (i,color) in [p.top,p.bottom,p.shell,p.dock,p.button,recipe.style.accent()].into_iter().enumerate(){
+      let label=color_hex(color);let top=h-220+20*i as u16;
+      for y in top..top+14{
+       let mut actual=vec![0;w as usize];m.render_row(y,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+       let mut expected=vec![0;w as usize];SceneRow{y:y as i32,pixels:&mut expected}.text(x,top as i32,&label,ink);
+       let x=x as usize;assert!(actual[x..x+72].iter().zip(&expected[x..x+72]).all(|(&a,&b)|(a==ink)==(b==ink)));
+      }
+     }
+    }
+   }
+   assert!(m.studio.unwrap().recipes==old.recipes);
+   m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+   assert_eq!(m.studio.unwrap().page,Page::RecipeCompare);assert_eq!(m.launcher_focus,Some(RECIPE_TOKENS_INDEX));
    // Separate Back action returns to exact new entry, not an apply.
    m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
    assert_eq!(m.studio.unwrap().page,Page::RecipeRecovery);assert_eq!(m.launcher_focus,Some(RECIPE_COMPARE_INDEX));
@@ -583,6 +634,27 @@ mod contrast_tests{
    assert!(now.recipes==saved.recipes&&now.shelf.undo==saved.shelf.undo&&now.shelf.redo==saved.shelf.redo);
    assert!(m.theme==CrystalLight&&m.style==StyleSpec::default());assert_eq!(m.frame.windows,windows);
   }
+ }
+ #[test]
+ fn empty_recipe_tokens_never_substitute_an_applied_palette(){
+  let mut studio=Studio::new(CrystalLight,StyleSpec::default());
+  let mut theme=CrystalLight;let mut style=StyleSpec::default();
+  studio.action(RecipeRecovery,&mut theme,&mut style);studio.action(CompareRecipes,&mut theme,&mut style);
+  studio.action(RecipeTokens,&mut theme,&mut style);assert_eq!(studio.page,Page::RecipeTokens);
+  for height in [480,800]{
+   for i in 0..6{
+    let top=height-220+20*i;
+    for y in top..top+14{
+     let mut actual=[0;360];studio.render_recipe_tokens(&mut SceneRow{y,pixels:&mut actual},height,0x263550);
+     let mut expected=[0;360];let mut row=SceneRow{y,pixels:&mut expected};
+     for x in [162,264]{row.text(x,top,b"NONE",0x263550);}
+     for x in [162,264]{assert_eq!(&actual[x..x+72],&expected[x..x+72]);}
+    }
+   }
+  }
+  studio.action(RecipeTokensBack,&mut theme,&mut style);
+  assert_eq!(studio.page,Page::RecipeCompare);assert!(studio.recipes==[None;2]);
+  assert!(studio.shelf.undo.is_none()&&studio.shelf.redo.is_none()&&theme==CrystalLight&&style==StyleSpec::default());
  }
  #[test]
  fn contrast_renders_exact_ratios_both_sizes_and_focus_restores(){

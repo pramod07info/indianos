@@ -140,7 +140,7 @@ impl AccessTools {
             Page::Focus => b"FOCUS AND LABELS",
             Page::Presets => b"SESSION PRESETS",
             #[cfg(not(feature="slint-about"))]
-            Page::PresetReview(..)=>b"PRESET REVIEW",
+            Page::PresetReview(code,_)=>if code>=PRESET_CHROME{b"READING REVIEW"}else{b"PRESET REVIEW"},
             Page::Reading=>b"READING AIDS",Page::ReadingDesktop=>b"DESKTOP READABILITY",
             Page::ReadingWindows=>b"WINDOW READABILITY",
         }
@@ -193,7 +193,7 @@ impl AccessTools {
                     Page::Focus => (Page::Tools, Some(1)),
                     Page::Presets => (Page::Tools, Some(2)),
                     #[cfg(not(feature="slint-about"))]
-                    Page::PresetReview(profile,_) => (Page::Presets, Some(usize::from(profile-LOCATE_PROFILE))),
+                    Page::PresetReview(profile,_) => Self::review_return(profile),
                     Page::Tools => (Page::Base, Some(7)),
                     Page::Base => (Page::Base, None),
                     Page::Reading => (Page::Tools, Some(3)),
@@ -209,9 +209,15 @@ impl AccessTools {
             }
             RESET_READING=>self.apply_reading(0),
             UNDO_READING=>{if let Some(prior)=self.reading_undo.take(){self.reading=prior;}}
-            PRESET_CHROME=>self.apply_reading(CHROME),
-            PRESET_WINDOWS=>self.apply_reading(WINDOWS),
-            PRESET_CALM=>self.apply_reading(CALM),
+            PRESET_CHROME|PRESET_WINDOWS|PRESET_CALM=>{
+                #[cfg(feature="slint-about")]
+                self.apply_reading(reading_preset_mask(code));
+                #[cfg(not(feature="slint-about"))]
+                if self.page==Page::Reading {
+                    self.page=Page::PresetReview(code,0);
+                    *focus=Some(0); // Cancel, never apply merely by entering review.
+                }
+            },
             160..=169=>self.apply_reading(self.reading^(1<<(code-READING_FLAGS))),
             RESET_POINTER | RESET_FOCUS => {
                 #[cfg(not(feature="slint-about"))]
@@ -397,6 +403,9 @@ mod tests {
 const fn aid(y:i32,code:u8,off:&'static [u8],on:&'static [u8])->LauncherChoice{
  ((32,y,316,24),Setting(code),off,on)
 }
+fn reading_preset_mask(code:u8)->u16{
+    match code{PRESET_CHROME=>CHROME,PRESET_WINDOWS=>WINDOWS,PRESET_CALM=>CALM,_=>0}
+}
 const READING_HOME:[LauncherChoice;8]=[
  aid(253,READING_DESKTOP,b"DESKTOP ELEMENTS",b""),
  aid(222,READING_WINDOWS,b"WINDOW ELEMENTS",b""),
@@ -434,7 +443,10 @@ mod reading_aid_tests{
   model.apply(161,&mut focus);
   assert_eq!(model.reading_count(),1);assert!(model.reading_on(TOP_BAR));
   model.apply(BACK,&mut focus);assert_eq!(focus,Some(0));
-  model.apply(PRESET_WINDOWS,&mut focus);assert_eq!(model.reading_count(),5);
+  model.apply(PRESET_WINDOWS,&mut focus);
+  #[cfg(not(feature="slint-about"))]
+  model.apply(REVIEW_APPLY,&mut focus);
+  assert_eq!(model.reading_count(),5);
   assert!(model.reading_on(TITLE_WEIGHT)&&!model.reading_on(TOP_BAR));
   model.apply(UNDO_READING,&mut focus);assert!(model.reading_on(TOP_BAR)&&model.active(LOCATOR));
   assert!(!model.enabled(UNDO_READING));
@@ -473,6 +485,10 @@ fn preset_mask(code:u8)->u16{
 
 #[cfg(not(feature="slint-about"))]
 impl AccessTools {
+    fn review_return(profile:u8)->(Page,Option<usize>){
+        if profile>=PRESET_CHROME{(Page::Reading,Some(2+usize::from(profile-PRESET_CHROME)))}
+        else{(Page::Presets,Some(usize::from(profile-LOCATE_PROFILE)))}
+    }
     fn apply_review_control(&mut self, control:u8, focus:&mut Option<usize>)->bool{
         let Page::PresetReview(profile,group)=self.page else{return false;};
         match control{
@@ -480,11 +496,13 @@ impl AccessTools {
             REVIEW_NEXT=>self.page=Page::PresetReview(profile,(group+1)%3),
             BACK|REVIEW_APPLY=>{
                 if control==REVIEW_APPLY {
-                    let next=preset_mask(profile);
-                    if self.flags!=next{self.undo=Some(self.flags);self.flags=next;}
+                    if profile>=PRESET_CHROME{self.apply_reading(reading_preset_mask(profile));}
+                    else{
+                        let next=preset_mask(profile);
+                        if self.flags!=next{self.undo=Some(self.flags);self.flags=next;}
+                    }
                 }
-                self.page=Page::Presets;
-                *focus=Some(usize::from(profile-LOCATE_PROFILE));
+                (self.page,*focus)=Self::review_return(profile);
             },
             _=>{}, // No edit, reset, or other action is valid while reviewing.
         }
@@ -493,24 +511,37 @@ impl AccessTools {
     pub(super) fn reviewing_preset(self)->bool{matches!(self.page,Page::PresetReview(..))}
     pub(super) fn draw_preset_review(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
         let Page::PresetReview(profile,group)=self.page else{return;};
-        let next=preset_mask(profile);
-        let (name,items)=checkpoint_group(group);
-        let (_,_,preset_label,_)=PRESETS[usize::from(profile-LOCATE_PROFILE)];
+        let reading_review=profile>=PRESET_CHROME;
+        let (current,next,group_index,preset_label)=if reading_review{
+            (self.reading,reading_preset_mask(profile),group+3,READING_HOME[2+usize::from(profile-PRESET_CHROME)].2)
+        }else{(self.flags,preset_mask(profile),group,PRESETS[usize::from(profile-LOCATE_PROFILE)].2)};
+        let (name,items)=checkpoint_group(group_index);
         row.text(42,h-249,preset_label,ink);
         row.text(42,h-229,name,ink);
         row.text(286,h-229,&[b'1'+group,b'/',b'3'],ink);
         for (i,&(label,reading,mask)) in items.iter().enumerate(){
-            // Only the three advanced groups are reviewed. Reading aids and
-            // basic Accessibility switches stay exactly as they are.
-            if reading{continue;}
+            if reading!=reading_review{continue;}
             let y=h-205+i as i32*20;
+            let label=if reading{compact_reading_name(mask)}else{label};
             row.text(42,y,label,ink);
-            let status:&[u8]=match (self.flags&mask!=0,next&mask!=0){
+            let status:&[u8]=match (current&mask!=0,next&mask!=0){
                 (false,false)=>b"OFF > OFF",(false,true)=>b"OFF > ON",
                 (true,false)=>b"ON > OFF",(true,true)=>b"ON > ON",
             };
             row.text(224,y,status,ink);
         }
+    }
+}
+
+// Full reading labels live in the shared diagnostic groups. These short
+// forms leave an independent, exact 108-pixel state lane at both sizes.
+#[cfg(not(feature="slint-about"))]
+fn compact_reading_name(mask:u16)->&'static [u8]{
+    match mask{
+        BACKDROP=>b"DIM WALLPAPER",TOP_BAR=>b"TOP BAR CONTR",DOCK_DIVIDER=>b"DOCK DIVIDER",
+        DOCK_KEYS=>b"DOCK KEY EDGE",SEPARATE_ROWS=>b"ALT MENU ROWS",TITLE_CONTRAST=>b"TITLE CONTRAST",
+        TITLE_WEIGHT=>b"BOLD TITLES",CONTROL_BORDERS=>b"TITLE BTN EDGE",FRAME_DIVIDER=>b"WINDOW EDGE",FILES_PATH=>b"FILES PATH",
+        _=>b"",
     }
 }
 
@@ -544,6 +575,38 @@ mod preset_review_tests{
         assert_eq!(tools.undo,Some(original)); // no-op Apply retains real recovery
         tools.apply(UNDO,&mut focus);
         assert_eq!((tools.flags,tools.reading),(original,reading));assert!(!tools.enabled(UNDO));
+    }
+    #[test]
+    fn reading_review_is_independent_and_only_explicit_apply_changes_flags(){
+        let mut tools=AccessTools::new();let mut focus=None;
+        tools.apply(LOCATOR,&mut focus);tools.apply(COOL_ACCENT,&mut focus);
+        tools.apply(READING_TOOLS,&mut focus);tools.apply(READING_DESKTOP,&mut focus);
+        tools.apply(160,&mut focus);tools.apply(BACK,&mut focus);
+        let flags=tools.flags;let old=tools.reading;let prior=tools.reading_undo;
+        tools.apply(PRESET_CHROME,&mut focus);assert_eq!(focus,Some(0));
+        let mut seen=0;
+        for group in 0..3{
+            assert_eq!(tools.page,Page::PresetReview(PRESET_CHROME,group));
+            let (_,items)=checkpoint_group(group+3);
+            for &(_,reading,mask) in items{
+                assert!(reading);assert_eq!(seen&mask,0);seen|=mask;
+                assert!(!compact_reading_name(mask).is_empty());assert!(compact_reading_name(mask).len()*12<=168);
+            }
+            tools.apply(REVIEW_NEXT,&mut focus);
+        }
+        assert_eq!(seen,0x03ff);
+        tools.apply(RESET_READING,&mut focus);tools.apply(UNDO_READING,&mut focus);
+        assert_eq!((tools.flags,tools.reading,tools.reading_undo),(flags,old,prior));
+        tools.apply(BACK,&mut focus);assert_eq!(tools.page,Page::Reading);assert_eq!(focus,Some(2));
+        tools.apply(PRESET_WINDOWS,&mut focus);tools.close();tools.apply(REVIEW_APPLY,&mut focus);
+        assert_eq!((tools.flags,tools.reading),(flags,old));
+        tools.apply(READING_TOOLS,&mut focus);tools.apply(PRESET_CHROME,&mut focus);
+        tools.apply(REVIEW_APPLY,&mut focus);assert_eq!(tools.reading,CHROME);assert_eq!(tools.reading_undo,Some(old));
+        tools.apply(PRESET_CHROME,&mut focus);tools.apply(REVIEW_APPLY,&mut focus);
+        assert_eq!(tools.reading_undo,Some(old));tools.apply(UNDO_READING,&mut focus);
+        assert_eq!((tools.flags,tools.reading),(flags,old));
+        tools.apply(PRESET_CALM,&mut focus);tools.apply(REVIEW_APPLY,&mut focus);
+        assert_eq!(tools.reading,CALM);assert_eq!(focus,Some(4));
     }
     #[test]
     fn close_discards_review_and_manual_edits_cannot_be_erased_by_stale_undo(){

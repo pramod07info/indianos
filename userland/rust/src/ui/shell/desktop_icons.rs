@@ -48,6 +48,8 @@ pub(super) fn settings(page: SettingsPage) -> Icon {
         SettingsPage::DisplayTools(D::Overlap) => Icon::Overlap,
         #[cfg(not(feature="slint-about"))]
         SettingsPage::DisplayTools(D::OverlapDetails) => Icon::Overlap,
+        #[cfg(not(feature="slint-about"))]
+        SettingsPage::DisplayTools(D::Presets|D::Review(_)) => Icon::Tools,
         SettingsPage::Shortcuts => Icon::Keyboard,
         SettingsPage::About => Icon::Info,
         SettingsPage::AboutScope => Icon::Shield,
@@ -216,6 +218,8 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
             display_tools::Action::ResetAll => Icon::Reset,
             #[cfg(not(feature="slint-about"))]
             display_tools::Action::UndoReset => Icon::Undo,
+            #[cfg(not(feature="slint-about"))]
+            display_tools::Action::ApplyPreset(_) => Icon::Tools,
         },
         A::SettingsClose => Icon::Close,
         A::Setting(super::HIGH_CONTRAST) => Icon::Contrast,
@@ -279,9 +283,9 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
             S::Group => Icon::Filter,
             S::Inspect | S::Slot(_) | S::PreviewRecipe | S::EditRecipe => Icon::Palette,
             #[cfg(not(feature="slint-about"))]
-            S::RecipeRecovery | S::Contrast | S::CompareRecipes => Icon::Compare,
+            S::RecipeRecovery | S::Contrast | S::CompareRecipes | S::RecipeTokens => Icon::Compare,
             #[cfg(not(feature="slint-about"))]
-            S::ContrastBack | S::ContrastDetailBack | S::CompareRecipesBack => Icon::Back,
+            S::ContrastBack | S::ContrastDetailBack | S::CompareRecipesBack | S::RecipeTokensBack => Icon::Back,
             #[cfg(not(feature="slint-about"))]
             S::ContrastRole(_) => return None,
             #[cfg(not(feature="slint-about"))]

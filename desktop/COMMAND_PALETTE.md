@@ -194,6 +194,16 @@ pure local conversions using the same unsigned helpers as Terminal radix
 and duration; nothing reads the clock, executes a Terminal command, or
 accesses files or storage.
 
+In BIN mode, **Bits** opens a read-only interpretation of the exact 32-bit
+word: unsigned and two's-complement signed decimal, hexadecimal, and the
+number of set and clear bits. For example, 80000001 hex is 2,147,483,649
+unsigned, -2,147,483,647 signed, with two set and thirty clear bits.
+Use pointer or Tab/Enter to choose Bits. Typing while the review is
+open cannot change its value, and Back returns to the same BIN input
+and focused Bits control. A rejected overflowing digit disables Bits
+until explicitly recovered. Closing or losing authenticated input still
+clears the local converter state.
+
 ## Discover the desktop tools from Apps
 
 The native Apps menu now has a keyboard- and pointer-selectable **Tools**
@@ -277,6 +287,18 @@ guest still must acknowledge each physical motion/button transition after
 frame publication; these host counts do not establish QEMU wall-clock
 speed, guest latency or real-hardware performance.
 
+The later utility journey preserves the same 344 click/key actions, every
+screenshot identity, and all 243 text/icon checks including the new Bits
+and decimal-unit reviews. Between consecutive clicks it moves directly
+to the next hitpoint, with no button held. It still parks at the same
+clear coordinate before every keyboard action and screenshot and still
+waits for each physical packet's exact fresh frame acknowledgement.
+The host route comparison (center round trips / adjacent round trips /
+direct consecutive clicks) is 428 / 448 / 351 motion packets at 640×480
+and 966 / 452 / 355 at 1280×800. This removes 97 redundant motion
+packets in each complete utility journey compared with the prior adjacent
+route. Actual guest verification and elapsed runtime remain pending.
+
 The three tools also have distinct native 12×12 monochrome cues: calculator
 keypad, opposing conversion arrows, and graduated data-size bars. The same
 typed icon identity is used for each Tools card and matching command result
@@ -314,6 +336,11 @@ overview cannot edit the current number, direction or unit. Back returns
 to the original input and restores focus to All; closing or input loss
 discards the temporary utility state as before. The compact main footer
 uses REM B for remainder bytes and retains K/M/G/T unit shortcuts.
+In the forward bytes overview, choose **Decimal KB to TB** for the same
+exact byte total divided by powers of 1,000 instead of 1,024. Every row
+shows the whole decimal count and exact remaining bytes, with no rounding.
+**Binary KiB to TiB** switches the readout back; Back preserves the original
+input and chosen binary unit. The reverse transfer review remains unchanged.
 
 In reverse (unit count to bytes), the overview offers **Use Bytes** only
 after a count was explicitly entered and the resulting exact byte count

@@ -171,8 +171,13 @@ jobs:
           python3 -m unittest discover -s tests -p 'test_input_irq_return.py' -v 2>&1 | tee build/normal-desktop-logs/input-irq-return.log
           python3 -m unittest discover -s tests -p 'test_demand_stack_return.py' -v 2>&1 | tee build/normal-desktop-logs/demand-stack-return.log
           python3 -m unittest discover -s tests -p 'test_normal_desktop_acceptance.py' -v 2>&1 | tee build/normal-desktop-logs/harness.log
+          python3 -m unittest discover -s tests -p 'test_native_capture_archive.py' -v 2>&1 | tee build/normal-desktop-logs/capture-audit.log
           python3 -m unittest discover -s tests -p 'test_desktop_boot_profile.py' -v 2>&1 | tee build/normal-desktop-logs/profile.log
           bash tools/ci/test-desktop-ui-host.sh normal build/normal-desktop-logs
+          # Run production shell rendering against the same exact pixel oracles
+          # before the expensive physical-input QEMU journey. Host-only evidence.
+          rustc --edition=2021 -O tools/native_shell_pixel_contract.rs -o build/native-shell-pixel-contract 2>&1 | tee build/normal-desktop-logs/shell-pixel-build.log
+          python3 tools/test_native_shell_pixel_contract.py build/native-shell-pixel-contract 2>&1 | tee build/normal-desktop-logs/shell-pixel-contract.log
           cargo test --locked --offline --manifest-path tools/rust/Cargo.toml --features desktop-volume,desktop-fixture --bin indianos-desktop-volume --test desktop_volume_cli 2>&1 | tee build/normal-desktop-logs/volume-tool.log
       - name: Explicitly provision new disposable GPT media with the actual filesystem
         run: |
