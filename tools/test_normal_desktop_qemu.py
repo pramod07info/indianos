@@ -253,6 +253,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         y = height - offset
     elif field == "favorite-toggle":
         x, y, count = 205, height - 281, 120
+    elif field == "favorite-undo":
+        x, y, count = 205, height - 63, 132
     elif field == "layout-guide-mode":
         x, y, count = 42, height - 216, 300
     elif field == "settings-title":
@@ -527,7 +529,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
-            "favorite-toggle", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
+            "favorite-toggle", "favorite-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
             "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-badge", "organizer-review-live",
@@ -4109,6 +4111,27 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(shot("favorite-removed"), "favorite-toggle", "FAVORITE")
     click(center, (100, height - 80))
     verify_text_pixels(shot("favorite-empty"), "palette-recent-detail", "NO FAVORITE COMMANDS")
+    # Undo is explicit and session-only; the empty list exposes just Back
+    # and Undo to keyboard navigation. Clear has its own confirmation.
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    verify_text_pixels(shot("favorite-undo-preview"), "palette-recent-detail", "RESTORE PREVIOUS LIST")
+    acknowledged_key(session, "ret", selected)
+    undone = shot("favorite-undo-restored")
+    verify_text_pixels(undone, "search-files", "DISPLAY TOOLS", (0, -85))
+    verify_text_pixels(undone, "favorite-undo", "NO UNDO")
+    click(center, (270, height - 273))
+    verify_text_pixels(shot("favorite-clear-confirm"), "settings-title", "CLEAR FAVORITES?", (0, -35))
+    click(center, (100, height - 80))
+    verify_text_pixels(shot("favorite-clear-cancel"), "search-files", "DISPLAY TOOLS", (0, -85))
+    click(center, (270, height - 273))
+    click(center, (270, height - 80))
+    verify_text_pixels(shot("favorite-cleared"), "palette-recent-detail", "NO FAVORITE COMMANDS")
+    click(center, (270, height - 56))
+    verify_text_pixels(shot("favorite-clear-undone"), "search-files", "DISPLAY TOOLS", (0, -85))
+    click(center, (100, height - 209))
+    click(center, (270, height - 273))
+    click(center, (100, height - 80))
     click(center, (100, height - 80))
     verify_text_pixels(shot("favorite-back"), "palette-recent-detail", "NO RECENT COMMANDS")
     click(center, (60, height - 24))

@@ -392,7 +392,14 @@ choose **Favorites** to browse the saved routes. Selecting one always
 opens the existing Command Review; only a separate Open App/View activates
 it. Back returns to Favorites, then Recent, then the original search.
 Favorite edits never change Recent history, execute an app or write to disk;
-clearing Recent does not clear Favorites. The list contains only the
+clearing Recent does not clear Favorites. In Favorites, **Clear List**
+opens a separate confirmation; Cancel and unfocused Enter keep the list.
+**Undo Edit** restores the previous complete four-slot ordering after a
+successful add, removal, Move First, or confirmed Clear List. Focusing
+Undo Edit previews the restoration without changing routes. It is single-use;
+another real favorite edit supersedes the previous snapshot. Rejected
+additions, review, cancellation and route invocation do not replace it.
+The list contains only the
 existing static route identities, not query text, files or settings. It
 survives closing and reopening the launcher in the same compositor
 session, but not a compositor replacement or reboot. The separate

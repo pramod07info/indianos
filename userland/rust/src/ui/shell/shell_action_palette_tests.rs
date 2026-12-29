@@ -1570,6 +1570,35 @@ fn favorites_keep_explicit_routes_separate_from_recent_and_preserve_search(){
   assert_eq!(m.favorite_commands[0].unwrap().target,CommandTarget::Display);
   assert!(m.favorite_commands[3].is_none());assert_eq!(m.recent_commands,[None;4]);
   click(&mut m,100,height-80);assert!(m.favorite_open());
+  let removed=m.favorite_commands;let saved=m.favorite_undo.unwrap();
+  assert_eq!(saved[1].unwrap().target,CommandTarget::Shortcuts);
+  let geometry=m.frame.windows;
+  // Restore the previous order once, without opening any route.
+  for _ in 0..COMMAND_FAVORITE_VIEW.len(){if m.launcher_focus==Some(6){break;}m.control(b"K\t").unwrap();}
+  assert_eq!(m.launcher_focus,Some(6));assert_eq!(m.favorite_commands,removed);
+  m.control(b"K\n").unwrap();assert_eq!(m.favorite_commands,saved);assert!(m.favorite_undo.is_none());
+  click(&mut m,270,height-56);assert_eq!(m.favorite_commands,saved); // consumed
+  click(&mut m,270,height-273);assert!(m.favorite_clear());assert_eq!(m.favorite_commands,saved);
+  m.control(b"K\n").unwrap();assert!(m.favorite_clear());assert_eq!(m.favorite_commands,saved);
+  click(&mut m,100,height-80);assert!(!m.favorite_clear());assert_eq!(m.favorite_commands,saved);
+  click(&mut m,270,height-273);click(&mut m,270,height-80);
+  assert_eq!(m.favorite_commands,[None;4]);assert_eq!(m.favorite_undo,Some(saved));assert!(!m.favorite_clear());
+  m.control(b"K\t").unwrap();m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(6));
+  let [a,b]=(width-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+  for (access,ink) in [(0,0x263550),(super::HIGH_CONTRAST,0xffffff)]{
+   m.access=access;
+   for y in height-249..height-235{
+    let mut actual=vec![0;width as usize];m.render_row(y,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+    let mut expected=vec![0;width as usize];super::SceneRow{y:y as i32,pixels:&mut expected}.text(42,(height-249)as i32,b"RESTORE PREVIOUS LIST",ink);
+    assert!(actual[42..342].iter().zip(expected[42..342].iter()).all(|(&a,&b)|(a==ink)==(b==ink)));
+   }
+  }
+  assert_eq!(m.favorite_commands,[None;4]);m.access=0;
+  m.control(b"K\n").unwrap();assert_eq!(m.favorite_commands,saved);assert!(m.favorite_undo.is_none());
+  assert_eq!(m.recent_commands,[None;4]);assert_eq!(m.frame.windows,geometry);
+  // Reapply the earlier removal, leaving the pre-existing scenario intact.
+  click(&mut m,100,height-177);click(&mut m,270,height-273);click(&mut m,100,height-80);
+  assert_eq!(m.favorite_commands,removed);
   click(&mut m,100,height-80);assert!(m.recent_open());assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::FavoriteOpen));
   click(&mut m,100,height-80);assert_eq!(m.command_palette().unwrap().query(),b"HELP");
   assert_eq!(m.command_palette().unwrap().page_status(),page);

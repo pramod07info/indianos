@@ -436,6 +436,8 @@ enum LauncherAction{Focus(u8),
  #[cfg(not(feature="slint-about"))] FavoriteSlot(usize),
  #[cfg(not(feature="slint-about"))] FavoriteToggle,
  #[cfg(not(feature="slint-about"))] FavoriteFirst,
+ #[cfg(not(feature="slint-about"))] FavoriteClear,
+ #[cfg(not(feature="slint-about"))] FavoriteUndo,
  #[cfg(not(feature="slint-about"))] Calculator(desktop_calculator::Key),
  #[cfg(not(feature="slint-about"))] CalculatorHistory(desktop_calculator::HistoryAction),
  #[cfg(not(feature="slint-about"))] Converter(desktop_converter::Key),
@@ -709,6 +711,13 @@ const COMMAND_FAVORITE_VIEW:&[LauncherChoice]=&[
  ((32,158,316,28),LauncherAction::FavoriteSlot(2),b"",b""),
  ((32,126,316,28),LauncherAction::FavoriteSlot(3),b"",b""),
  ((32,92,316,24),LauncherAction::FavoriteBack,b"BACK TO RECENT",b""),
+ ((195,286,153,26),LauncherAction::FavoriteClear,b"CLEAR LIST",b""),
+ ((195,68,153,24),LauncherAction::FavoriteUndo,b"UNDO EDIT",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const COMMAND_FAVORITE_CLEAR_VIEW:&[LauncherChoice]=&[
+ ((32,92,153,24),LauncherAction::FavoriteBack,b"CANCEL",b""),
+ ((195,92,153,24),LauncherAction::FavoriteClear,b"CLEAR",b""),
 ];
 #[cfg(not(feature="slint-about"))]
 const COMMAND_RECENT_CLEAR_VIEW:&[LauncherChoice]=&[
@@ -724,6 +733,7 @@ struct AppSearch { bytes:[u8;SEARCH_CAPACITY], len:usize, commands:Option<Action
  #[cfg(not(feature="slint-about"))] commands_parked:bool,
  #[cfg(not(feature="slint-about"))] recent_open:bool,
  #[cfg(not(feature="slint-about"))] favorite_open:bool,
+ #[cfg(not(feature="slint-about"))] favorite_clear:bool,
  #[cfg(not(feature="slint-about"))] recent_clear:bool,
  #[cfg(not(feature="slint-about"))] recent_remove:bool,
  #[cfg(not(feature="slint-about"))] app_mask:u8,
@@ -892,6 +902,8 @@ pub struct Manager{
  #[cfg(not(feature="slint-about"))]
  favorite_commands:[Option<IndexedCommand>;4],
  #[cfg(not(feature="slint-about"))]
+ favorite_undo:Option<[Option<IndexedCommand>;4]>,
+ #[cfg(not(feature="slint-about"))]
  recent_removal:Option<(IndexedCommand,usize)>,
  #[cfg(not(feature="slint-about"))]
  open_notes:bool,
@@ -930,6 +942,8 @@ impl Manager{
    recent_commands:[None;4],
    #[cfg(not(feature="slint-about"))]
    favorite_commands:[None;4],
+   #[cfg(not(feature="slint-about"))]
+   favorite_undo:None,
    #[cfg(not(feature="slint-about"))]
    recent_removal:None,
  #[cfg(not(feature="slint-about"))]
@@ -1201,7 +1215,7 @@ impl Manager{
  #[cfg(not(feature="slint-about"))]
  fn open_recent_commands(&mut self){
   if let Some(s)=&mut self.app_search{
-   if s.active_commands().is_some(){s.recent_open=true;s.favorite_open=false;s.recent_clear=false;s.recent_remove=false;}
+   if s.active_commands().is_some(){s.recent_open=true;s.favorite_open=false;s.favorite_clear=false;s.recent_clear=false;s.recent_remove=false;}
   }
   self.launcher_focus=None;
  }
@@ -1209,6 +1223,8 @@ impl Manager{
  fn recent_open(&self)->bool{self.app_search.as_ref().is_some_and(|s|s.recent_open)}
  #[cfg(not(feature="slint-about"))]
  fn favorite_open(&self)->bool{self.app_search.as_ref().is_some_and(|s|s.favorite_open)}
+ #[cfg(not(feature="slint-about"))]
+ fn favorite_clear(&self)->bool{self.app_search.as_ref().is_some_and(|s|s.favorite_clear)}
  #[cfg(not(feature="slint-about"))]
  fn recent_clear(&self)->bool{self.app_search.as_ref().is_some_and(|s|s.recent_clear)}
  #[cfg(not(feature="slint-about"))]
@@ -1363,7 +1379,7 @@ impl Manager{
   #[cfg(not(feature="slint-about"))]
   if self.command_preview().is_some(){return if self.recent_remove(){COMMAND_RECENT_REMOVE_VIEW}else if self.recent_open(){COMMAND_RECENT_REVIEW_VIEW}else{COMMAND_REVIEW_VIEW};}
   #[cfg(not(feature="slint-about"))]
-  if self.favorite_open(){return COMMAND_FAVORITE_VIEW;}
+  if self.favorite_open(){return if self.favorite_clear(){COMMAND_FAVORITE_CLEAR_VIEW}else{COMMAND_FAVORITE_VIEW};}
   #[cfg(not(feature="slint-about"))]
   if self.recent_open(){return if self.recent_clear(){COMMAND_RECENT_CLEAR_VIEW}else{COMMAND_RECENT_VIEW};}
   if self.command_palette().is_some(){COMMAND_VIEW}
@@ -1449,6 +1465,10 @@ impl Manager{
    LauncherAction::FavoriteFirst=>self.command_preview().is_some_and(|c|self.favorite_commands[1..].contains(&Some(c))),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::FavoriteToggle=>self.command_preview().is_some_and(|c|self.favorite_commands.contains(&Some(c))||self.favorite_commands[3].is_none()),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::FavoriteClear=>self.favorite_open()&&self.favorite_commands[0].is_some(),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::FavoriteUndo=>self.favorite_open()&&!self.favorite_clear()&&self.favorite_undo.is_some(),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::RecentRestore=>self.recent_removal.is_some(),
    #[cfg(not(feature="slint-about"))]
@@ -1595,13 +1615,15 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    LauncherAction::FavoriteOpen=>{
     if let Some(s)=&mut self.app_search{
-     if s.recent_open&&!s.recent_clear{s.recent_open=false;s.favorite_open=true;self.launcher_focus=None;}
+     if s.recent_open&&!s.recent_clear{s.recent_open=false;s.favorite_open=true;s.favorite_clear=false;self.launcher_focus=None;}
     }
    },
    #[cfg(not(feature="slint-about"))]
    LauncherAction::FavoriteBack=>{
     if let Some(s)=&mut self.app_search{
-     if s.favorite_open{s.favorite_open=false;s.recent_open=true;
+     if s.favorite_clear{
+      s.favorite_clear=false;self.launcher_focus=None;
+     }else if s.favorite_open{s.favorite_open=false;s.recent_open=true;
       self.launcher_focus=COMMAND_RECENT_VIEW.iter().position(|&(_,a,_,_)|matches!(a,LauncherAction::FavoriteOpen));}
     }
    },
@@ -1614,7 +1636,8 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    LauncherAction::FavoriteFirst=>{
     if let Some(command)=self.command_preview(){
-     if let Some(slot)=self.favorite_commands.iter().position(|c|*c==Some(command)){
+     if let Some(slot)=self.favorite_commands.iter().position(|c|*c==Some(command)).filter(|&i|i!=0){
+      self.favorite_undo=Some(self.favorite_commands);
       self.favorite_commands.copy_within(..slot,1);self.favorite_commands[0]=Some(command);
      }
      self.launcher_focus=None;
@@ -1623,11 +1646,30 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    LauncherAction::FavoriteToggle=>{
     if let Some(command)=self.command_preview(){
+     let before=self.favorite_commands;
      if let Some(slot)=self.favorite_commands.iter().position(|c|*c==Some(command)){
       self.favorite_commands.copy_within(slot+1..,slot);self.favorite_commands[3]=None;
      }else if let Some(empty)=self.favorite_commands.iter_mut().find(|c|c.is_none()){*empty=Some(command);}
+     if before!=self.favorite_commands{self.favorite_undo=Some(before);}
      self.launcher_focus=None; // Neither repeated Enter nor this edit opens a route.
     }
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::FavoriteClear=>{
+    if let Some(s)=&mut self.app_search{
+     if s.favorite_open&&self.favorite_commands[0].is_some(){
+      if s.favorite_clear{self.favorite_undo=Some(self.favorite_commands);self.favorite_commands=[None;4];s.favorite_clear=false;}
+      else{s.favorite_clear=true;}
+     }
+    }
+    self.launcher_focus=None;
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::FavoriteUndo=>{
+    if self.favorite_open()&&!self.favorite_clear(){
+     if let Some(previous)=self.favorite_undo.take(){self.favorite_commands=previous;}
+    }
+    self.launcher_focus=None;
    },
    #[cfg(not(feature="slint-about"))]
    LauncherAction::RecentBack=>{
@@ -2674,6 +2716,8 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     2 if self.recent_open()=>b"RECENT COMMANDS",
     #[cfg(not(feature="slint-about"))]
+    2 if self.favorite_clear()=>b"CLEAR FAVORITES?",
+    #[cfg(not(feature="slint-about"))]
     2 if self.favorite_open()=>b"FAVORITE COMMANDS",
     #[cfg(not(feature="slint-about"))]
     2 if self.command_palette().is_some_and(ActionPalette::review_mode)=>b"REVIEW RESULTS",
@@ -2889,7 +2933,14 @@ impl Manager{
       r.text(42,h-124,b"NO ACTION TAKEN",ink);
       }
      }else if self.favorite_open(){
-      r.text(42,h-249,if self.favorite_commands[0].is_none(){b"NO FAVORITE COMMANDS".as_slice()}else{b"CHOOSE TO REVIEW"},ink);
+      let undo_focused=self.launcher_focus.and_then(|i|self.launcher_choices().get(i)).is_some_and(|c|matches!(c.1,LauncherAction::FavoriteUndo));
+      if self.favorite_clear(){
+       r.text(42,h-249,b"FORGET FAVORITE LIST",ink);r.text(42,h-218,b"NO APP OR FILE CHANGES",ink);
+      }else if undo_focused&&self.favorite_undo.is_some(){
+       r.text(42,h-249,b"RESTORE PREVIOUS LIST",ink);
+      }else{
+       r.text(42,h-249,if self.favorite_commands[0].is_none(){b"NO FAVORITE COMMANDS".as_slice()}else{b"CHOOSE TO REVIEW"},ink);
+      }
      }else if self.recent_open(){
       r.text(42,h-249,if self.recent_clear(){b"FORGET SESSION LIST".as_slice()}else if self.recent_commands[0].is_none(){b"NO RECENT COMMANDS"}else{b"CHOOSE TO REVIEW"},ink);
       if self.recent_clear(){r.text(42,h-218,b"NO APP OR FILE CHANGES",ink);}
@@ -3116,6 +3167,7 @@ impl Manager{
      OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::Home)&&self.organizer.from_layout_details=>b"BACK DETAILS".as_slice(),
      LauncherAction::FavoriteToggle if self.command_preview().is_some_and(|c|self.favorite_commands.contains(&Some(c)))=>b"UNFAVORITE".as_slice(),
      LauncherAction::FavoriteToggle if self.favorite_commands[3].is_some()=>b"LIST FULL".as_slice(),
+     LauncherAction::FavoriteUndo if self.favorite_undo.is_none()=>b"NO UNDO".as_slice(),
      LauncherAction::CommandReviewToggle if self.command_palette().is_some_and(ActionPalette::review_mode)=>b"DIRECT".as_slice(),
      LauncherAction::CommandReviewOpen if self.command_preview().is_some_and(|p|p.category==b"APP")=>b"OPEN APP".as_slice(),
      _=>label,

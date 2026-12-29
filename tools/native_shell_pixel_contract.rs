@@ -107,6 +107,11 @@ fn main(){
         capture(&mut m,out,"favorite-list");
         click(&mut m,100,h-178);click(&mut m,100,h-273);click(&mut m,100,h-80);
         capture(&mut m,out,"favorite-priority");
+        click(&mut m,270,h-273);capture(&mut m,out,"favorite-clear-confirm");
+        click(&mut m,100,h-80);capture(&mut m,out,"favorite-clear-cancel");
+        click(&mut m,270,h-273);click(&mut m,270,h-80);capture(&mut m,out,"favorite-cleared");
+        key(&mut m,b'\t');key(&mut m,b'\t');capture(&mut m,out,"favorite-undo-preview");
+        key(&mut m,b'\n');capture(&mut m,out,"favorite-undo-restored");
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b'g');key(&mut m,b'\t');key(&mut m,b'\t');key(&mut m,b'\n');
