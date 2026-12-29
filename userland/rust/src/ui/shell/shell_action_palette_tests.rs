@@ -1565,6 +1565,39 @@ fn favorite_order_moves_one_slot_without_opening_route_and_undoes_exact_order(){
 
 #[cfg(not(feature="slint-about"))]
 #[test]
+fn favorite_order_local_undo_previews_rank_without_consuming_membership_recovery(){
+ let mut m=manager();let h=600;
+ for query in [b"help".as_slice(),b"resolution",b"live map"]{
+  app_search(&mut m);click(&mut m,260,h-240);type_bytes(&mut m,query);
+  click(&mut m,285,h-57);click(&mut m,100,h-208);
+  click(&mut m,270,h-273);m.control(b"Ka").unwrap();
+ }
+ let before=m.favorite_commands;let membership_undo=m.favorite_undo;let recent=m.recent_commands;
+ app_search(&mut m);click(&mut m,260,h-240);type_bytes(&mut m,b"help");
+ click(&mut m,190,h-80);click(&mut m,270,h-273);click(&mut m,100,h-177);
+ click(&mut m,100,h-56);assert!(m.favorite_order());assert!(m.favorite_order_undo().is_none());
+ click(&mut m,270,h-73);assert_eq!(m.favorite_undo,membership_undo);assert_eq!(m.favorite_commands,before);
+ click(&mut m,270,h-105);let moved=m.favorite_commands;
+ assert_eq!(m.favorite_position(),Some(2));assert_eq!(m.favorite_order_undo(),Some(before));
+ for _ in 0..4 {
+  if m.launcher_focus.is_some_and(|i|matches!(m.launcher_choices()[i].1,LauncherAction::FavoriteOrderUndo)){break;}
+  m.control(b"K\t").unwrap();
+ }
+ assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::FavoriteOrderUndo));
+ assert_eq!(m.favorite_commands,moved);assert_eq!(m.favorite_undo,Some(before));
+ m.control(&[b'M',24,3,100,0,0]).unwrap(); // x792, park away from glyphs
+ for dy in 0..14{
+  let y=h-225+dy;let mut rgb=vec![0;800];m.render_row(y,&mut rgb,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+  let mut expect=vec![0;800];SceneRow{y:y as i32,pixels:&mut expect}.text(42,i32::from(h)-225,b"UNDO TO 2/3",0x263550);
+  assert!(rgb[42..342].iter().zip(expect[42..342].iter()).all(|(&a,&b)|(a==0x263550)==(b==0x263550)));
+ }
+ m.control(b"K\n").unwrap();assert_eq!(m.favorite_commands,before);assert!(m.favorite_undo.is_none());
+ assert_eq!(m.favorite_position(),Some(1));assert_eq!(m.recent_commands,recent);assert!(m.favorite_order());
+ click(&mut m,270,h-73);assert_eq!(m.favorite_commands,before);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
 fn favorite_order_enlarged_content_and_relocated_pointer_targets_fit_both_sizes(){
  for (width,height) in [(640u16,480u16),(1280,800)]{
   let mut wire=manager().wire();wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());

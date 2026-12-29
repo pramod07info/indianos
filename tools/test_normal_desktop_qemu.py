@@ -260,6 +260,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                             "covered": (186,210,144), "uncovered": (186,190,144),
                             "total": (186,170,144), "units": (42,150,294)}[name]
         y = height - offset
+    elif field == "favorite-order-undo":
+        x, y, count = 42, height - 225, 144
     elif field == "favorite-order-position":
         x, y, count = 150, height - 225, 36
     elif field == "favorite-toggle":
@@ -563,7 +565,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
-            "favorite-toggle", "favorite-undo", "favorite-order-position", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
+            "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
             "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-badge", "organizer-review-live",
@@ -4208,8 +4210,13 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(shot("favorite-order-down"),"favorite-order-position","2/2")
     click(center,(270,height-105))  # Boundary is inert.
     verify_text_pixels(shot("favorite-order-boundary"),"favorite-order-position","2/2")
-    click(center,(100,height-105))  # Restore original order.
+    for _ in range(3):
+        acknowledged_key(session,"tab","desktop Apps keyboard focus advanced")
+    verify_text_pixels(shot("favorite-order-undo-preview"),"favorite-order-undo","UNDO TO 1/2")
+    acknowledged_key(session,"ret",selected)
     verify_text_pixels(shot("favorite-order-restored"),"favorite-order-position","1/2")
+    click(center,(270,height-73))  # Consumed undo is inert.
+    verify_text_pixels(shot("favorite-order-undo-consumed"),"favorite-order-position","1/2")
     click(center,(100,height-73))   # Back to the same reviewed command.
     verify_text_pixels(shot("favorite-order-back"),"settings-title","COMMAND REVIEW",(0,-35))
     click(center, (100, height - 80))

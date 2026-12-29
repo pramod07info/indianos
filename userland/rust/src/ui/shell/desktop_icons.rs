@@ -263,7 +263,7 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
         A::RecentOpen | A::FavoriteOpen | A::SearchViews | A::SearchCommands => Icon::Search,
         A::RecentBack | A::FavoriteBack | A::RecentRemoveCancel => Icon::Back,
         A::RecentClear | A::RecentRemove | A::FavoriteClear => Icon::Erase,
-        A::RecentRestore | A::FavoriteUndo => Icon::Undo,
+        A::RecentRestore | A::FavoriteUndo | A::FavoriteOrderUndo => Icon::Undo,
         A::FavoriteToggle => Icon::Pin,
         A::FavoriteFirst | A::FavoriteOrder | A::FavoriteShift(_) => Icon::Move,
         A::FavoriteOrderBack => Icon::Back,
