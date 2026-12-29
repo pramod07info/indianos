@@ -5452,6 +5452,18 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
         raise AssertionError("Keyboard focus outline did not show both edges")
     click((110, height - 149))  # Large labels across native surfaces.
     acknowledged_key(session, "a", "desktop Settings closed")
+    # The window chooser must use the same enlarged text and focus aids,
+    # including the actual lower area of its newly enlarged hitboxes.
+    park=(width//2,height-12)
+    move_pointer(session,pointer,park)
+    pointer=park
+    acknowledged_key(session,"tab","desktop Window Switcher opened")
+    large_chooser=shot("window-switcher-large-labels")
+    verify_large_window_switcher(large_chooser)
+    verify_text_pixels(large_chooser,"desktop-active-app","FILES ACTIVE")
+    click(((width-432)//2+100,(height-204)//2+149))
+    verify_text_pixels(shot("window-switcher-large-pointer-activated"),"desktop-active-app","TERMINAL ACTIVE")
+    acknowledged_key(session,"1","R031.1 user switched to Files app")
     click((460, height - 25))  # Settings; do not change any reading aid.
     click((115, height - 200))  # Display and Windows.
     click((270, height - 127))  # Screen Check.
@@ -6314,6 +6326,34 @@ def exercise_launcher_backdrop(session: QemuSession, folder: Path, size: tuple[i
         raise AssertionError("Dismissal leaked focus to the Files title bar")
     physical_focus(session, displaced, displaced, "Files")
     move_pointer(session, displaced, center)
+
+
+def verify_large_window_switcher(frame, *, exact_geometry: bool=False) -> None:
+    width,height=frame[:2]
+    left,top=(width-432)//2,(height-204)//2
+    ink,white=bytes((38,53,80)),bytes((255,255,255))
+    labels=[(left+18,top+10,396,"WINDOW SWITCHER",ink),
+            (left+23,top+51,248,"1 FILES",ink),
+            (left+280,top+51,132,"ACTIVE",ink),
+            (left+23,top+107,248,"2 TERMINAL",white),
+            (left+280,top+107,132,"OPEN",white),
+            (left+18,top+176,396,"TAB MOVE  ENTER SWITCH  A CANCEL",ink)]
+    if exact_geometry:
+        ww=min(max(width*49//100,338),786,width-80)
+        wh=min(max(height*50//100,294),822,height-110)
+        for offset,x,y,fg in ((73,45,75,ink),(129,width-ww-36,height-wh-65,white)):
+            labels.append((left+23,top+offset,386,f"X {x} Y {y} W {ww} H {wh}",fg))
+    for x,y,lane,label,fg in labels:
+        scale=3 if len(label)*18<=lane else 2
+        for dy in range(21):
+            for dx in range(lane):
+                index,bit=divmod(dx,6*scale)
+                lit=index<len(label) and bit<5*scale and GLYPHS[label[index]][dy//3] & (1<<(4-bit//scale))
+                if (color_at(frame,x+dx,y+dy)==fg)!=bool(lit):
+                    raise AssertionError(f"Enlarged window chooser lost glyph pixels: {label}")
+    for x,y in ((left+100,top+104),(left+100,top+151),(left+13,top+122),(left+419,top+122)):
+        if color_at(frame,x,y)!=bytes((105,216,255)):
+            raise AssertionError("Enlarged window chooser omitted a cool focus edge")
 
 
 def verify_switcher_geometry(frame: tuple[int, int, bytes], selected: int,

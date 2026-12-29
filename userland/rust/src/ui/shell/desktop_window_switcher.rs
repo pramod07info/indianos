@@ -19,29 +19,53 @@ pub(super) enum Decision {
 pub(super) struct Switcher {
     selected: usize,
     pressed: Option<usize>,
+    #[cfg(not(feature="slint-about"))]
+    access: Access,
 }
 
-pub(super) fn row_visible(width:u16,height:u16,y:u16)->bool{
-    let (_,top)=origin(width,height);
-    (top..top+HEIGHT).contains(&y)
+#[cfg(not(feature="slint-about"))]
+#[derive(Clone,Copy,Default)]
+struct Access{large:bool,outline:bool,strong:bool}
+#[derive(Clone,Copy)]
+struct Layout{height:u16,pitch:u16,row_height:u16,footer:u16}
+const STANDARD:Layout=Layout{height:HEIGHT,pitch:ROW_PITCH,row_height:ROW_HEIGHT,footer:144};
+#[cfg(not(feature="slint-about"))]
+const LARGE:Layout=Layout{height:204,pitch:56,row_height:49,footer:176};
+impl Layout{
+    fn origin(self,width:u16,height:u16)->(u16,u16){
+        (width.saturating_sub(WIDTH)/2,height.saturating_sub(self.height)/2)
+    }
 }
-pub(super) fn origin(width: u16, height: u16) -> (u16, u16) {
-    (width.saturating_sub(WIDTH) / 2, height.saturating_sub(HEIGHT) / 2)
-}
-fn row_hit(left: u16, top: u16, x: u16, y: u16) -> Option<usize> {
-    let x = x.checked_sub(left)?;
-    let y = y.checked_sub(top)?;
-    if !(12..WIDTH - 12).contains(&x) { return None; }
-    let relative = y.checked_sub(ROW_TOP)?;
-    let slot = relative / ROW_PITCH;
-    (slot < 2 && relative % ROW_PITCH < ROW_HEIGHT).then_some(slot as usize)
+#[cfg(test)]
+pub(super) fn origin(width:u16,height:u16)->(u16,u16){STANDARD.origin(width,height)}
+fn row_hit(layout:Layout,left: u16, top: u16, x: u16, y: u16) -> Option<usize> {
+    let x=x.checked_sub(left)?;
+    let y=y.checked_sub(top)?;
+    if !(12..WIDTH-12).contains(&x){return None;}
+    let relative=y.checked_sub(ROW_TOP)?;
+    let slot=relative/layout.pitch;
+    (slot<2&&relative%layout.pitch<layout.row_height).then_some(slot as usize)
 }
 
 impl Switcher {
     pub(super) fn new(front: u8) -> Self {
-        Self { selected: usize::from(front == 1), pressed: None }
+        Self { selected: usize::from(front == 1), pressed: None, #[cfg(not(feature="slint-about"))] access:Access::default() }
     }
 
+    // Preferences cannot change while this modal owns input. Capture the
+    // layout once at open, so hit testing, painting and culling agree.
+    #[cfg(not(feature="slint-about"))]
+    pub(super) fn with_access(mut self,large:bool,outline:bool,strong:bool)->Self{
+        self.access=Access{large,outline,strong};self
+    }
+    fn layout(self)->Layout{
+        #[cfg(not(feature="slint-about"))]
+        if self.access.large{return LARGE;}
+        STANDARD
+    }
+    pub(super) fn row_visible(self,width:u16,height:u16,y:u16)->bool{
+        let l=self.layout();let (_,top)=l.origin(width,height);(top..top+l.height).contains(&y)
+    }
     pub(super) fn key(&mut self, key: u8) -> Decision {
         self.pressed = None;
         match key {
@@ -59,10 +83,11 @@ impl Switcher {
             self.pressed = None;
             return Decision::Stay;
         }
-        let (left, top) = origin(size.0, size.1);
+        let layout=self.layout();
+        let (left, top) = layout.origin(size.0, size.1);
         let (x, y) = point;
-        let row = row_hit(left, top, x, y);
-        let inside = (left..left + WIDTH).contains(&x) && (top..top + HEIGHT).contains(&y);
+        let row = row_hit(layout,left, top, x, y);
+        let inside = (left..left + WIDTH).contains(&x) && (top..top + layout.height).contains(&y);
         match (old, down) {
             (false, true) => {
                 if !inside { return Decision::Cancel; }
@@ -84,30 +109,52 @@ impl Switcher {
     pub(super) fn render(self, row: &mut SceneRow<'_>, width: u16, height: u16,
                          front: u8, windows: [WindowFrame; 2],
                          [shell, title, border, dock, ink, selected, white, accent, dark]: [u32; 9]) {
-        let (left, top) = origin(width, height);
+        let layout=self.layout();
+        let (left, top) = layout.origin(width,height);
         let (left, top) = (i32::from(left), i32::from(top));
-        let (w, h) = (i32::from(WIDTH), i32::from(HEIGHT));
+        let (w, h) = (i32::from(WIDTH), i32::from(layout.height));
         row.fill(left, top, w, h, border);
         row.fill(left + 1, top + 1, w - 2, h - 2, shell);
         row.fill(left + 6, top + 6, w - 12, 28, title);
+        #[cfg(not(feature="slint-about"))]
+        if self.access.large{super::desktop_accessibility_extra::label(row,left+18,top+10,w-36,b"WINDOW SWITCHER",ink);}
+        else{row.text(left+18,top+13,b"WINDOW SWITCHER",ink);}
+        #[cfg(feature="slint-about")]
         row.text(left + 18, top + 13, b"WINDOW SWITCHER", ink);
         for (i, name) in [b"1 FILES".as_slice(), b"2 TERMINAL"].into_iter().enumerate() {
-            let y = top + i32::from(ROW_TOP) + i as i32 * i32::from(ROW_PITCH);
+            let y = top + i32::from(ROW_TOP) + i as i32 * i32::from(layout.pitch);
             let focus = i == self.selected;
-            row.fill(left + 12, y, w - 24, i32::from(ROW_HEIGHT), if focus { selected } else { dock });
+            row.fill(left + 12, y, w - 24, i32::from(layout.row_height), if focus { selected } else { dock });
             if focus {
-                row.fill(left + 12, y, 2, i32::from(ROW_HEIGHT), dark);
-                row.fill(left + 14, y, 2, i32::from(ROW_HEIGHT), accent);
+                let rows=i32::from(layout.row_height);
+                #[cfg(feature="slint-about")]
+                {row.fill(left+12,y,2,rows,dark);row.fill(left+14,y,2,rows,accent);}
+                #[cfg(not(feature="slint-about"))]
+                if self.access.outline{
+                    row.fill(left+12,y,w-24,1,accent);row.fill(left+12,y+rows-2,w-24,2,accent);
+                    row.fill(left+12,y+1,2,rows-3,dark);row.fill(left+13,y+1,1,rows-3,accent);
+                    row.fill(left+w-14,y+1,2,rows-3,dark);row.fill(left+w-13,y+1,1,rows-3,accent);
+                }else{
+                    row.fill(left+12,y,2,rows,dark);
+                    row.fill(left+14,y,if self.access.strong{5}else{2},rows,accent);
+                }
             }
             let fg = if focus { white } else { ink };
-            row.text(left + 23, y + if cfg!(feature="slint-about") { 10 } else { 2 }, name, fg);
             let status: &[u8] = if windows[i].minimized { b"MINIMIZED" }
                 else if i as u8 + 1 == front { b"ACTIVE" } else { b"OPEN" };
-            row.text(left + 280, y + if cfg!(feature="slint-about") { 10 } else { 2 }, status, fg);
+            #[cfg(feature="slint-about")]
+            {row.text(left+23,y+10,name,fg);row.text(left+280,y+10,status,fg);}
             #[cfg(not(feature="slint-about"))]
             {
-                let (bounds, n) = geometry_label(windows[i]);
-                row.text(left + 23, y + 18, &bounds[..n], fg);
+                let (bounds,n)=geometry_label(windows[i]);
+                if self.access.large{
+                    use super::desktop_accessibility_extra::label;
+                    label(row,left+23,y+3,248,name,fg);label(row,left+280,y+3,132,status,fg);
+                    label(row,left+23,y+25,w-46,&bounds[..n],fg);
+                }else{
+                    row.text(left+23,y+2,name,fg);row.text(left+280,y+2,status,fg);
+                    row.text(left+23,y+18,&bounds[..n],fg);
+                }
             }
         }
         #[cfg(feature="slint-about")]
@@ -121,7 +168,8 @@ impl Switcher {
             } else {
                 b"TAB MOVE  ENTER SWITCH  A CANCEL"
             };
-            row.text(left + 18, top + 144, hint, ink);
+            if self.access.large{super::desktop_accessibility_extra::label(row,left+18,top+i32::from(layout.footer),w-36,hint,ink);}
+            else{row.text(left+18,top+i32::from(layout.footer),hint,ink);}
         }
     }
 }
@@ -162,6 +210,70 @@ mod tests {
         assert_eq!(s.pointer((800,600),a,true,false,false),Decision::Stay);
         assert_eq!(s.pointer((800,600),b,false,true,false),Decision::Stay);
         assert_eq!(s.pointer((800,600),b,true,false,false),Decision::Activate(2));
+    }
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn large_switcher_rows_and_culling_share_enlarged_pointer_geometry(){
+        for size in [(640,480),(1280,800)]{
+            let mut s=Switcher::new(1).with_access(true,true,true);
+            let (left,top)=LARGE.origin(size.0,size.1);
+            assert!(s.row_visible(size.0,size.1,top));
+            assert!(s.row_visible(size.0,size.1,top+LARGE.height-1));
+            assert!(!s.row_visible(size.0,size.1,top+LARGE.height));
+            // The lower part of the second enlarged row lies outside the
+            // original two hitboxes. It must still activate only on release.
+            let target=(left+100,top+ROW_TOP+LARGE.pitch+LARGE.row_height-2);
+            assert_eq!(s.pointer(size,target,false,true,false),Decision::Stay);
+            assert_eq!(s.selected,1);
+            assert_eq!(s.pointer(size,target,true,false,false),Decision::Activate(2));
+            let gap=(left+100,top+ROW_TOP+LARGE.row_height+1);
+            assert_eq!(s.pointer(size,target,false,true,false),Decision::Stay);
+            assert_eq!(s.pointer(size,gap,true,true,false),Decision::Stay);
+            assert_eq!(s.pointer(size,target,true,false,false),Decision::Stay);
+            assert_eq!(s.pointer(size,target,false,true,false),Decision::Stay);
+            assert_eq!(s.pointer(size,target,true,false,true),Decision::Stay);
+            assert_eq!(s.key(b'a'),Decision::Cancel);
+        }
+    }
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn large_switcher_full_labels_and_focus_edges_match_live_access_preferences(){
+        use super::super::font;
+        for (w,h) in [(640u16,480u16),(1280,800)]{
+            let (left,top)=LARGE.origin(w,h);
+            let s=Switcher::new(1).with_access(true,true,true);
+            let wins=[WindowFrame{x:45,y:75,width:338,height:294,minimized:false},
+                      WindowFrame{x:290,y:170,width:338,height:294,minimized:true}];
+            for (ink,selected) in [(0x263550,0x534191),(0xffffff,0x202830)]{
+                let colors=[0xeeeeee,0xcccccc,0x777777,0xdddddd,ink,selected,0xffeedd,0x69d8ff,0x10131c];
+                let labels=[
+                    (left+18,top+10,396,b"WINDOW SWITCHER".as_slice(),ink),
+                    (left+23,top+51,248,b"1 FILES",ink),
+                    (left+280,top+51,132,b"ACTIVE",ink),
+                    (left+23,top+73,386,b"X 45 Y 75 W 338 H 294",ink),
+                    (left+23,top+107,248,b"2 TERMINAL",0xffeedd),
+                    (left+280,top+107,132,b"MINIMIZED",0xffeedd),
+                    (left+23,top+129,386,b"X 290 Y 170 W 338 H 294",0xffeedd),
+                    (left+18,top+176,396,b"TAB MOVE  ENTER RESTORE  A CANCEL",ink),
+                ];
+                for (x,y,lane,text,fg) in labels{
+                    let scale=if text.len()*18<=lane as usize{3}else{2};
+                    for dy in 0..21{
+                        let mut pixels=vec![0;usize::from(w)];let mut r=SceneRow{y:i32::from(y+dy),pixels:&mut pixels};
+                        s.render(&mut r,w,h,1,wins,colors);
+                        for dx in 0..lane{
+                            let i=usize::from(dx)/(6*scale);let bit=usize::from(dx)%(6*scale);
+                            let expected=i<text.len()&&bit<5*scale&&font::glyph(text[i])[usize::from(dy/3)]&(1<<(4-bit/scale))!=0;
+                            assert_eq!(pixels[usize::from(x+dx)]==fg,expected,"{w} {text:?} {dx} {dy}");
+                        }
+                    }
+                }
+                for (x,y) in [(left+100,top+104),(left+100,top+151),(left+13,top+122),(left+419,top+122)]{
+                    let mut pixels=vec![0;usize::from(w)];s.render(&mut SceneRow{y:i32::from(y),pixels:&mut pixels},w,h,1,wins,colors);
+                    assert_eq!(pixels[usize::from(x)],0x69d8ff);
+                }
+            }
+        }
     }
     #[test]
     fn quarantine_and_keyboard_disarm_a_held_press() {

@@ -108,7 +108,11 @@ coordinates, not the window size. As selection changes the footer tells
 you whether Enter will Switch, Restore, or Return to the already active
 window. Inspecting either card does not activate or move it; Cancel leaves
 both windows and their content untouched. This applies only to the native
-desktop; the size-bounded opt-in Slint pilot keeps its original switcher.
+desktop. Large Labels expands the native chooser and its real pointer hit
+targets together, keeping the app names, status, geometry and footer fully
+visible. Strong Focus, Focus Outline and Cool Accent apply to the selected
+card without covering the text. Cancel and release checks remain identical
+at both sizes. The size-bounded opt-in Slint pilot keeps its original switcher.
 
 ## Desktop workspace
 

@@ -2262,7 +2262,10 @@ impl Manager{
    [b'W',key] if matches!(key,b'O'|b'\t'|0x0e|0x10|b'1'|b'2'|b'\n'|b'a'|0)=>{
     if *key==b'O'&&!next.frame.launcher{
      next.set_launcher(true);
-     next.switcher=Some(Switcher::new(next.frame.front));
+     let switcher=Switcher::new(next.frame.front);
+     #[cfg(not(feature="slint-about"))]
+     let switcher=switcher.with_access(next.access_tools.large_labels(),next.access_tools.outline_focus(),next.access&STRONG_FOCUS!=0);
+     next.switcher=Some(switcher);
     }else if let Some(switcher)=next.switcher.as_mut(){
      let decision=switcher.key(*key);
      next.switch_decision(decision);
@@ -2702,7 +2705,9 @@ impl Manager{
   }
   let mut r=SceneRow{y:i32::from(y),pixels};
   if let Some(switcher)=self.switcher{
-   if !cull||window_switcher::row_visible(width,height,y){
+   if !cull||switcher.row_visible(width,height,y){
+    #[cfg(not(feature="slint-about"))]
+    let accent=if self.access_tools.cool(){color(105,216,255)}else{accent};
     switcher.render(&mut r,width,height,self.frame.front,self.frame.windows,
                     [shell,title,line,dock,ink,button,white,accent,color(16,19,28)]);
    }

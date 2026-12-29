@@ -185,7 +185,11 @@ fn main(){
         key(&mut m,b'a');key(&mut m,b'g');click(&mut m,115,h-237);
         click(&mut m,275,h-274);click(&mut m,110,h-200);
         click(&mut m,110,h-242);click(&mut m,110,h-118);click(&mut m,110,h-149);
-        key(&mut m,b'a');key(&mut m,b'a');click(&mut m,305,h-57);click(&mut m,250,h-102);
+        key(&mut m,b'a');
+        m.control(b"WO").expect("open enlarged switcher");capture(&mut m,out,"window-switcher-large-labels");
+        click(&mut m,(w-432)/2+100,(h-204)/2+149);
+        capture(&mut m,out,"window-switcher-large-pointer-activated");
+        key(&mut m,b'1');key(&mut m,b'a');click(&mut m,305,h-57);click(&mut m,250,h-102);
         click(&mut m,300,h-213);capture(&mut m,out,"utility-family-large-labels");
 
         let mut m=manager(w,h);
