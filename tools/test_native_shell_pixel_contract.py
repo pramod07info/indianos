@@ -202,6 +202,10 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(reverse_si,"capacity-family","SET IEC")
     verify_capacity_decimal(frame("capacity-reverse-si-review"),2000000000,"BYTE INPUT BUSY")
     verify_text_pixels(frame("capacity-reverse-iec-restored"),"capacity-whole","2147483648")
+    for name in ("capacity-fit-shortfall","capacity-fit-inert"):
+        for field,value in (("title","FIT CHECK"),("required","1099511627899"),("limit","2000000000"),
+                            ("status","SHORTFALL B"),("amount",str(1099511627899-2000000000))):
+            verify_text_pixels(frame(name),"capacity-fit-"+field,value)
     for name,value,action in (("capacity-reverse-iec-boundary","18446744073709550592","SET SI"),
                               ("capacity-reverse-si-boundary","18014398509481983000","SET IEC")):
         verify_text_pixels(frame(name),"capacity-whole",value)

@@ -2026,6 +2026,8 @@ impl Manager{
      desktop_capacity::Key::Overview|desktop_capacity::Key::CalculatorReview=>0,
      desktop_capacity::Key::CalculatorCancel=>2,
      desktop_capacity::Key::PlanOpen=>3,
+     desktop_capacity::Key::FitReview=>0,
+     desktop_capacity::Key::FitBack=>4,
      desktop_capacity::Key::PlanClose=>if self.access_tools.large_labels(){5}else{3},
      desktop_capacity::Key::BackOverview|desktop_capacity::Key::UseBytes=>desktop_capacity::OVERVIEW_ENTRY,
      _=>choice,

@@ -546,6 +546,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                                 "plan-title": (222, 281, 108), "plan-input": (42, 231, 300),
                                 "plan-unit": (138, 208, 204), "plan-count": (138, 185, 204),
                                 "plan-padding": (138, 162, 204), "plan-total": (42, 139, 300),
+                                "fit-title": (222, 281, 108), "fit-required": (42, 231, 300), "fit-limit": (42, 185, 300),
+                                "fit-status": (42, 162, 300), "fit-amount": (42, 139, 300),
                                 "calculator-value": (42, 226, 300), "calculator-status": (42, 170, 300), "unit": (42, 236, 60), "whole": (102, 236, 240),
                                 "remainder": (102, 218, 144), "mode": (162, 281, 108),
                                 "status": (42, 218, 180), "family": (240, 218, 96), "forward-family": (260, 218, 84), "copy": (282, 281, 48),
@@ -5306,6 +5308,15 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     check_plan(shot("capacity-plan-gib"),"GIB",1<<30)
     click(utility_park,(100,height-62))
     check_plan(shot("capacity-plan-gb"),"GB",10**9)
+    click(utility_park,(166,height-62))
+    missing=shot("capacity-fit-missing")
+    verify_text_pixels(missing,"capacity-fit-title","FIT CHECK")
+    verify_text_pixels(missing,"capacity-fit-required",str(planned_bytes))
+    verify_text_pixels(missing,"capacity-fit-limit","NOT AVAILABLE")
+    verify_text_pixels(missing,"capacity-fit-status","CHECK COUNT INPUT")
+    verify_text_pixels(missing,"capacity-fit-amount","NO DISK ACCESS")
+    press("ret",selected)
+    verify_text_pixels(shot("capacity-fit-plan-back"),"capacity-plan-total","TOT 1100000000000")
     click(utility_park,(260,height-62))
     plan_returned=shot("capacity-plan-return")
     verify_text_pixels(plan_returned,"capacity-all-title","ALL UNITS")
@@ -5367,6 +5378,21 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(decimal_reverse, "capacity-family", "SET IEC")
     click(utility_park, (155, height - 62))
     verify_capacity_decimal(shot("capacity-reverse-si-review"), 2000000000, "BYTE INPUT BUSY")
+    click(utility_park,(200,height-229))
+    press("tab","desktop Apps keyboard focus advanced") # Back -> Fit
+    press("ret",selected)
+    fit=shot("capacity-fit-shortfall")
+    verify_text_pixels(fit,"capacity-fit-title","FIT CHECK")
+    verify_text_pixels(fit,"capacity-fit-required","1099511627899")
+    verify_text_pixels(fit,"capacity-fit-limit","2000000000")
+    verify_text_pixels(fit,"capacity-fit-status","SHORTFALL B")
+    verify_text_pixels(fit,"capacity-fit-amount",str(1099511627899-2000000000))
+    enter_utility("9","s")
+    inert=shot("capacity-fit-inert")
+    verify_text_pixels(inert,"capacity-fit-limit","2000000000")
+    verify_text_pixels(inert,"capacity-fit-amount",str(1099511627899-2000000000))
+    click(utility_park,(250,height-62))
+    click(utility_park,(260,height-62))
     click(utility_park, (310, height - 62))
     click(utility_park, (280, height - 213))
     verify_text_pixels(shot("capacity-reverse-iec-restored"), "capacity-whole", "2147483648")
