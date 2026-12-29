@@ -291,6 +291,11 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 36, height - 281, 156
     elif field == "settings-shortcuts-contrast-hint":
         x, y, count = 42, height - 249, 240
+    elif field.startswith("help-access-detail-"):
+        row = int(field.rsplit("-",1)[1])
+        if not 0 <= row < 5:
+            raise AssertionError("invalid access detail row")
+        x, y, count = 42, height - 245 + row * 26, 306
     elif field.startswith("help-key-reference-"):
         row = int(field.rsplit("-",1)[1])
         if not 0 <= row < 7:
@@ -5590,6 +5595,21 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
                         raise AssertionError(f"Large Key Guide text clipped: {label}")
     click((100, height - 73))
     verify_text_pixels(shot("help-key-guide-large-return"), "settings-title", "GETTING STARTED")
+    click((100, height - 82))  # Shortcuts
+    click((115, height - 114))  # Accessibility status
+    click((250, height - 73))   # Advanced live status
+    move_pointer(session,pointer,park)
+    pointer=park
+    advanced_status=shot("help-access-detail-large-active")
+    verify_text_pixels(advanced_status,"settings-title","ADVANCED ACCESS")
+    for i,label in enumerate(("LARGE LABELS ON","FOCUS OUTLINE ON","COOL ACCENT ON","ADVANCED AIDS 3","READING AIDS 0")):
+        scale=3 if len(label)*18<=306 else 2
+        for dy in range(21):
+            for dx in range(306):
+                cell,local=divmod(dx,6*scale)
+                lit=cell<len(label) and local<5*scale and GLYPHS[label[cell]][dy//3] & (1<<(4-local//scale))
+                if (color_at(advanced_status,42+dx,height-245+i*26+dy)==bytes((38,53,80)))!=bool(lit):
+                    raise AssertionError(f"Advanced access status does not reflect the live setting: {label}")
     acknowledged_key(session, "a", "desktop Settings closed")
     click((460, height - 25))  # Settings; do not change any reading aid.
     click((115, height - 200))  # Display and Windows.
@@ -5956,6 +5976,19 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     access_status = shot("help-access")
     verify_text_pixels(access_status, "settings-title", "ACCESSIBILITY STATUS")
     verify_text_pixels(access_status, "help-pointer-access", "LARGE POINTER OFF")
+    click((250, height - 73))
+    move_pointer(session,pointer,center)
+    pointer=center
+    detail = shot("help-access-detail")
+    verify_text_pixels(detail, "settings-title", "ADVANCED ACCESS")
+    verify_text_pixels(detail, "help-access-detail-0", "LARGE LABELS OFF")
+    verify_text_pixels(detail, "help-access-detail-1", "FOCUS OUTLINE OFF")
+    verify_text_pixels(detail, "help-access-detail-2", "COOL ACCENT OFF")
+    verify_text_pixels(detail, "help-access-detail-3", "ADVANCED AIDS 0")
+    verify_text_pixels(detail, "help-access-detail-4", "READING AIDS 0")
+    acknowledged_key(session, "tab", focus)
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    verify_text_pixels(shot("help-access-detail-return"), "settings-title", "ACCESSIBILITY STATUS")
     click((115, height - 78))
     click((115, height - 91))
     click((115, height - 127))  # Appearance opened from Settings.
