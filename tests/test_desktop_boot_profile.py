@@ -158,6 +158,52 @@ class DesktopBootProfile(unittest.TestCase):
             self.assertEqual(artifact.read_text().splitlines(), ["console", "desktop"])
             self.assertIn("edition=desktop", stamp.read_text())
 
+    def test_console_baseline_excludes_all_graphical_session_services(self):
+        # Console is a headless packaging boundary for future Ops Plane,
+        # not evidence that a server workload or product already exists.
+        with tempfile.TemporaryDirectory() as directory:
+            result = subprocess.run(
+                ["make", "-n", "-j1", "MAKE=true", "image", "BUILD=" + directory,
+                 "EDITION=console", "RUST_CORE=1"],
+                cwd=ROOT, text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            commands = result.stdout
+            self.assertIn("--features normal-init", commands)
+            self.assertIn("pack --elf", commands)
+            self.assertIn("--name /bin/init", commands)
+            self.assertIn("xorriso -as mkisofs", commands)
+            for forbidden in ("--features normal-desktop", "--features desktop-init",
+                              "--features desktop-files", "--features desktop-terminal",
+                              "--features desktop-compositor", "--features slint-about",
+                              "--extra-elf", "--extra2-elf", "--extra3-elf",
+                              "/bin/compositor", "/etc/desktop-volume", "--check-selection",
+                              "experiments/slint-panel/Cargo.toml"):
+                self.assertNotIn(forbidden, commands)
+            # Both experimental graphical profiles must fail closed when
+            # explicitly selected on the console personality.
+            for feature in ("DESKTOP_SLINT_PROBE=1", "DESKTOP_SLINT_ABOUT=1"):
+                selected = profile("EDITION=console", "DESKTOP_VOLUME_CONFIG=selected-volume.bin", feature)
+                self.assertNotEqual(selected.returncode, 0)
+                self.assertIn("requires a desktop edition", selected.stderr)
+
+    def test_console_normal_init_has_no_toolkit_dependency(self):
+        user = tomllib.loads((ROOT / "userland/rust/Cargo.toml").read_text())
+        kernel = tomllib.loads((ROOT / "rust/kernel_core/Cargo.toml").read_text())
+        self.assertEqual(user["dependencies"], {})
+        self.assertEqual(user["features"]["normal-init"], [])
+        self.assertNotIn("slint-about", user["features"])
+        pending = ["normal-init"]
+        seen = set()
+        while pending:
+            feature = pending.pop()
+            if feature in seen:
+                continue
+            seen.add(feature)
+            pending.extend(kernel["features"][feature])
+        self.assertNotIn("normal-desktop", seen)
+        self.assertFalse(any(name.startswith(("test-", "dep:", "orbit-")) for name in seen))
+
     def test_slint_about_fail_fast_goal_preserves_the_full_image_recipe(self):
         workflow = (ROOT / ".github/workflows/slint-about-pilot.yml").read_text()
         self.assertIn("make -j1 build/about-image/userland/compositor.elf image", workflow)

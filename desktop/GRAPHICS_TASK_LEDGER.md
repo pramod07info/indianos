@@ -40,7 +40,7 @@ For future reviews, keep task IDs stable. Use **Planned**, **In progress**, **Bl
 | E04 | A4 | Implement the pilot using existing desktop integration | E03 | Interactive route using real state; keyboard and pointer parity | In progress |
 | E05 | A4 | Verify viewport, focus order and visual accessibility | E04 | Minimum viewport examples, keyboard walkthrough and contrast checks | Verified |
 | E06 | A4 | Ship the pilot with measurable opt-in/promotion criteria | E05 | Exact-main evidence, owner and rollback test; default remains explicit | In progress |
-| E07 | A4 | Define Orbit reuse and Ops Plane headless boundary | E03 | Shared interface inventory and dependency isolation check | Planned |
+| E07 | A4 | Define Orbit reuse and Ops Plane headless boundary | E03 | Shared interface inventory and dependency isolation check | In progress |
 | F01 | A5 | Benchmark tiny-skia for a defined vector drawing gap | D05 | Pinned no-std/alloc feasibility, visual parity and comparative measurements | Planned |
 | F02 | A5 | Decide whether to retain, integrate or defer tiny-skia | F01 | Evidence-backed decision; no duplicate always-on renderer | Deferred |
 | F03 | A5 | Design the future GPU backend and submission interface | D08 | Separate architecture, target hardware list, resource/lifecycle boundaries | Planned |
@@ -58,6 +58,13 @@ matches its exact upstream revision. This narrows the notice-retrieval
 gap, but does not choose Slint licensing or IndianOS distribution terms;
 complete applicable notices and release-use review remain open. B03
 stays Blocked.
+
+**2026-12-29 E07 follow-up:** The architecture now maps existing shared
+Ring 3 graphical interfaces to a future Orbit workspace and the explicit
+console build boundary to future headless Ops Plane. Host Make/profile
+checks verify no desktop services or Slint dependencies in console and
+reject graphical pilots under that personality. This is a source/build
+boundary, not the new products or complete guest service qualification.
 
 ## Evidence record template
 

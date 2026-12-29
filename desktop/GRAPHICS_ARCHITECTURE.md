@@ -62,6 +62,67 @@ its existing scanline pass. SVG parsing remains on the build host.
 
 A gate is not accepted by a PR merge, a mockup, or a screenshot alone. Mark the toolchain/feature selection **blocked** if it cannot build or execute on the target and retain the existing renderer. Do not interpret QEMU evidence as hardware qualification. This new ledger is not an alternate M1 progress tracker.
 
+## Edition boundaries: Home Canvas, Orbit and Ops Plane
+
+The three names are distinct product scopes, not three currently shipping
+images. Retain the current Home Canvas native desktop as the working
+graphical baseline. Do not introduce an alternate compositor for Orbit,
+or load graphical services just to start a headless Ops Plane process.
+
+| Existing implementation | Reuse in future Orbit | Isolation for Ops Plane |
+|---|---|---|
+| PID4 window/focus/drag policy and framebuffer composition, `userland/rust/src/ui/shell/desktop_window.rs` | Same Ring 3 compositor; developer views request existing bounded surface/window policy rather than owning framebuffer or raw input. | Excluded from stock console runtime. No mandatory PID4 or framebuffer session. |
+| Shared native theme tokens, icons, keyboard/pointer focus, command index, accessibility and layout in `userland/rust/src/ui/shell/` | Reuse these controls and rendering primitives; workspace/editor/debugger domain state belongs to separate authorized user processes. | Do not depend on visual tokens, pixel renderer, launcher or Slint. Any future remote management interface is a separate service. |
+| Native Files PID2, `ui/files/`, and shared verified Files geometry `ui/shared/files_browser_layout.rs` | Existing read-only listing/preview/navigation controls can be shared, but developer project writes need an explicit broker-authorized capability, not more Files authority. | No graphical Files client required. Reuse underlying authorized filesystem access only where the service needs it. |
+| PID3 Terminal and Notes (`ui/terminal/`, `ui/notes/`), private draft/history and explicit broker handoff | Build on the existing terminal line and draft/confirmation model; a future compiler/debugger is a separate user task with real tools and result receipts. | Console bootstrap and future authenticated service commands use independent processes; desktop Terminal must not be a server dependency. |
+| PID1 native startup, broker and exact route handoff (`ui/shared/desktop_startup.rs`, `ui/shared/desktop_launch.rs`, `ui/terminal/terminal_broker.rs`) | Keep service lifecycle and permission mediation with PID1, not workspace UI or AI suggestions. | The current `normal-init` console profile is a separate single-process starting point, not yet a production service supervisor. |
+| R019/R030/R034 workstation primitives and opt-in `test-r041-workspace` | Existing bounded kernel-side experiments are an inventory for later Ring 3 integration; do not rebuild their algorithms as decorative UI or present them as compiler/debugger binaries. | Do not pull in an experimental workstation or graphical test feature as a default dependency. |
+
+The current Make edition selector accepts only `auto`, `desktop` and
+`console`; the named future product scopes are not invented build flags.
+An explicit desktop selection creates the four-service native image with
+its selected-volume policy. `EDITION=console` resolves the normal console
+bootstrap and produces an init-only archive, not a server product. Both
+optional Slint graphical profiles reject console even when a selection
+path is supplied. The normal-init userland manifest has no registry
+dependencies; the optional Slint dependency graph belongs to its separate
+experimental manifest. The kernel normal-init feature closure does not
+include normal-desktop or any experimental Orbit/Slint feature.
+
+The stock-console isolation check in `tests/test_desktop_boot_profile.py`
+now examines the real Make image recipes and verifies that no desktop
+service, selection broker preflight, extra service entry, or Slint build is
+introduced. These are build-boundary checks, not a proof of an Ops Plane
+server workload. A later server qualification must boot the explicit
+headless image through its real lifecycle, verify service ownership,
+permissions, networking, persistence/recovery and absence of graphical
+dependencies. A later Orbit qualification must use the normal Ring 3
+compositor and demonstrate actual editor/toolchain/session functionality
+through real user tasks. None of the boundaries waives the kernel or GPU
+gates, or permits general Windows, Linux or macOS binary compatibility
+claims.
+
+**2026-12-29 local boundary evidence:** On the current source derived from
+the repaired #1094 tree, the complete stock-console Make profile was
+dry-run without changing its boot selection. All 19 profile tests passed.
+With Rust 1.96.0 and `x86_64-unknown-none`, the real
+`make initramfs BUILD=build/console-boundary-evidence EDITION=console RUST_CORE=1`
+built and packed an exact 22,041-byte INDRAM01 archive. Independent
+parsing proved it contains exactly `/bin/init`, byte-for-byte the built
+native init ELF, not a hidden desktop service or selection payload:
+
+- initramfs SHA-256 `67d221675598ae24aa751f7cdc175995b8282c1c8aaf49d4c3072f92eeff1b1a`;
+- normal-init ELF SHA-256 `bcb21ee1a413472a4f7130463f5f3b30aa923b4056ded28b0be18cda94f27bf2`;
+  two load segments, 20/128 image-plus-stack pages, zero unresolved imports;
+- freestanding release kernel static archive using the console feature
+  flags emitted by Make, SHA-256
+  `f1d159cb82ddbed5da2eac7e3fd31d0f1c97b7ebd8738eef1a070f320078e591`.
+
+This is a real native build and archive check, not a linked bootable ISO
+or physical server test; the local environment did not provide the kernel
+linker/QEMU. Exact-head CI still must verify the production image and guest.
+
+
 ## 5. Upstream references
 
 - [Slint software renderer and window adapter](https://docs.slint.dev/latest/docs/rust/slint/platform/software_renderer/) and [custom platform / embedded guidance](https://docs.slint.dev/latest/docs/rust/slint/docs/mcu/). These APIs suggest an approach to test; they do not establish IndianOS support.
