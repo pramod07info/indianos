@@ -1928,6 +1928,8 @@ impl Manager{
     self.converter.apply(key);self.launcher_focus=Some(match key{
      desktop_converter::Key::BitReview|desktop_converter::Key::TimeReview|desktop_converter::Key::RadixReview=>0,
      desktop_converter::Key::BackReview=>desktop_converter::REVIEW_ENTRY,
+     desktop_converter::Key::ComposeDuration=>3,
+     desktop_converter::Key::DurationApply|desktop_converter::Key::DurationCancel=>desktop_converter::DURATION_ENTRY,
      _=>choice,
     });
    },
@@ -3351,6 +3353,7 @@ impl Manager{
     let active=active||matches!(action,OrganizerAction(Organize::PreviewPick(x,y))
      if self.organizer.placement_preview.is_some_and(|p|p.preset==(x,y))&&self.organizer.proposed_placement(&self.frame).is_some())
      ||matches!(action,LauncherAction::Converter(desktop_converter::Key::Mode(mode)) if self.converter.mode()==mode)
+     ||matches!(action,LauncherAction::Converter(desktop_converter::Key::DurationPart(field)) if self.converter.duration_field()==Some(field))
      ||matches!(action,LauncherAction::Capacity(desktop_capacity::Key::Unit(unit)) if self.capacity.unit()==unit);
     let indexed=match action{
      LauncherAction::CommandSlot(i)=>self.command_palette().and_then(|p|p.item(i)),

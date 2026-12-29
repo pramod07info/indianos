@@ -364,6 +364,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                             "review-title": (42, 254, 300), "review-unsigned": (150, 226, 144),
                             "review-signed": (150, 198, 144), "review-hex": (150, 170, 144),
                             "review-ones": (150, 142, 144), "review-zeros": (150, 114, 144),
+                            "compose-total": (138, 218, 192),
                             "duration-total": (150, 226, 144), "duration-days": (150, 198, 144),
                             "duration-hours": (150, 170, 144), "duration-minutes": (150, 142, 144),
                             "duration-seconds": (150, 114, 144)}[suffix]
@@ -4666,6 +4667,19 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(duration, "converter-input-name", "SECONDS")
     verify_text_pixels(duration, "converter-input", "4095")
     verify_text_pixels(duration, "converter-output", "1H 8M 15S")
+    click(utility_park,(310,height-124))  # Build a duration without replacing seconds.
+    click(utility_park,(310,height-124))  # Select minutes.
+    enter_utility("x","2","0")
+    verify_text_pixels(shot("converter-duration-build-preview"),"converter-compose-total","4815")
+    click(utility_park,(100,height-62))   # Cancel keeps original seconds.
+    verify_text_pixels(shot("converter-duration-build-canceled"),"converter-input","4095")
+    click(utility_park,(310,height-124))
+    click(utility_park,(310,height-124))
+    enter_utility("x","2","0")
+    click(utility_park,(270,height-62))   # Explicit Apply.
+    built=shot("converter-duration-build-applied")
+    verify_text_pixels(built,"converter-input","4815")
+    verify_text_pixels(built,"converter-output","1H 20M 15S")
     click(utility_park, (310, height - 274))  # CLR keeps the selected mode.
     for x, bottom in ((230, 124), (230, 155), (230, 155)):
         click(utility_park, (x, height - bottom))

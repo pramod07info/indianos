@@ -1558,7 +1558,10 @@ class NormalDesktopControls(unittest.TestCase):
             # Forward SI adds 23 checks through exact conversion, overview and restore.
             # The memory subtraction label uses all 12 glyphs and condensed spacing.
             # Direct octal entry adds seven checks, including inert invalid digits.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 366)
+            # Reverse duration composition adds four assertions, including Cancel's unchanged seconds.
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 370)
+            self.assertIn(("converter-compose-total","4815",(0,0),{}),new_checks)
+            self.assertIn(("converter-output","1H 20M 15S",(0,0),{}),new_checks)
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-input" and check[1]=="377"],["377"]*3)
             self.assertIn(("converter-output","2047",(0,0),{}),new_checks)
             self.assertIn(("converter-input-name","OCT INPUT",(0,0),{}),new_checks)
