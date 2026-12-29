@@ -150,13 +150,21 @@ def verify(output: Path, width: int, height: int) -> None:
                           ("32 PX","OFF","OFF"),("OFF","ON","ON"))
     verify_text_pixels(frame("display-preset-cancel"),"settings-title","DISPLAY PRESETS")
     for name,grid,undo in (("display-preset-applied","GRID OFF","UNDO READY"),
-                           ("display-preset-undo","GRID 32","SESSION ONLY")):
+                           ("display-preset-undo","GRID 32","REDO READY")):
         f=frame(name)
         verify_text_pixels(f,"display-tools-grid",grid)
         enabled=name.endswith("applied")
         verify_text_pixels(f,"display-tools-spot","SPOT ON" if enabled else "SPOT OFF")
         verify_text_pixels(f,"display-tools-area","AREA ON" if enabled else "AREA OFF")
         verify_text_pixels(f,"display-tools-undo",undo)
+    verify_display_preset(frame("display-preset-redo-review"),"REDO DISPLAY",
+                          ("32 PX","OFF","OFF"),("OFF","ON","ON"))
+    verify_text_pixels(frame("display-preset-redo-cancel"),"settings-title","DISPLAY PRESETS")
+    redone=frame("display-preset-redone")
+    verify_text_pixels(redone,"display-tools-grid","GRID OFF")
+    verify_text_pixels(redone,"display-tools-spot","SPOT ON")
+    verify_text_pixels(redone,"display-tools-area","AREA ON")
+    verify_text_pixels(redone,"display-tools-undo","UNDO READY")
     for group,title,statuses in (
         (1,"DESKTOP AIDS",("OFF > OFF","OFF > ON","OFF > ON","OFF > ON")),
         (2,"MENU AND TITLE AIDS",("OFF > ON","OFF > OFF","OFF > OFF","OFF > OFF")),

@@ -275,7 +275,10 @@ High Contrast still pauses Spotlight and Work Area rendering, as it did
 before. Their stored choices are visible and resume if contrast is turned
 off. Apply changes the three existing session flags atomically; Undo on
 Display Tools restores the previous setup once, sharing the existing reset
-recovery slot. Reapplying an identical preset preserves recovery; a real
+recovery slot. After Undo, **Redo Review** in Display Presets shows the
+exact undone combination alongside the current settings; Cancel preserves
+both settings and redo, while Apply restores the undone combination and
+re-enables Undo. Reapplying an identical preset preserves recovery; a real
 subsequent manual edit supersedes it. Back and Cancel restore entry focus.
 The action never moves windows, changes input or screen modes, writes
 storage, or expands the optional Slint pilot.
