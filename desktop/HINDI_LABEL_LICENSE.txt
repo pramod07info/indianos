@@ -1,4 +1,4 @@
-Hindi label pilot: static monochrome raster of one word.
+Hindi label pilot: static monochrome rasters of two words.
 Source: Noto Sans Devanagari Regular (Noto fonts project).
 Copyright 2010, 2012-2020 Google Inc.; 2015-2020 Google LLC.
 Source font: https://github.com/notofonts/devanagari

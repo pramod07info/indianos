@@ -177,10 +177,12 @@ def verify_hindi_files(image) -> None:
     height=image[1]
     shaped=(0x6e000000,0x58000000,0x10000000,0x30000000,0x7fffffff,0x100c3062,0x100fb062,0x1fc0b1e2,
             0x1640b262,0x124fb266,0x1048327c,0x10883360,0x1107b066,0xe0000,0)
-    for dy,bits in enumerate(shaped):
-        for dx in range(31):
-            if (color_at(image,160+dx,height-154+dy)==bytes((38,53,80)))!=bool(bits&(1<<dx)):
-                raise AssertionError("Native Hindi pilot did not render the exact shaped Files label")
+    settings=(0,0x67838,0xcc60,0x18440,0x304c0,0x3ffffffff,0x88420c88,0x88420c88,0x8e438c8e,0xfe60ccfe,0x86604c86,0x84004c84,0x9800cc98,0x90078c90,0)
+    for x,offset,width,mask in ((160,154,31,shaped),(205,114,34,settings)):
+        for dy,bits in enumerate(mask):
+            for dx in range(width):
+                if (color_at(image,x+dx,height-offset+dy)==bytes((38,53,80)))!=bool(bits&(1<<dx)):
+                    raise AssertionError("Native Hindi pilot did not render the exact shaped app label")
 
 
 def verify_converter_bit_review(image, value: int) -> None:

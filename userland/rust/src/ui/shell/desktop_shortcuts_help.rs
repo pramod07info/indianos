@@ -68,8 +68,9 @@ pub(super) const KEY_GUIDE_SLOT:usize=6;
 #[cfg(not(feature="slint-about"))]
 pub(super) const HINDI_PILOT_SLOT:usize=7;
 #[cfg(not(feature="slint-about"))]
-const HINDI_PILOT:[LauncherChoice;2]=[
+const HINDI_PILOT:[LauncherChoice;3]=[
  ((32,164,316,36),Focus(1),b"FILES",b""),
+ ((32,124,316,36),Settings(SettingsPage::Home),b"SETTINGS",b""),
  ((32,87,316,28),Help(Action::HindiPilotBack),b"BACK TO START",b""),
 ];
 // फ़ाइलें: bounded, pre-shaped 1-bit rows derived from Noto Sans
@@ -89,8 +90,20 @@ const HINDI_FILES_21:[u64;22]=[
  0x181c600c6300,0x1838738c230c,0x18303f8c030c,0x3c00000c,0x70000000,0,
 ];
 #[cfg(not(feature="slint-about"))]
-pub(super) fn draw_hindi_files(scene:&mut super::SceneRow<'_>,x:i32,top:i32,large:bool,ink:u32){
- let (rows,width):(&[u64],i32)=if large{(&HINDI_FILES_21,47)}else{(&HINDI_FILES_14,31)};
+const HINDI_SETTINGS_14:[u64;15]=[
+ 0,0x67838,0xcc60,0x18440,0x304c0,0x3ffffffff,0x88420c88,0x88420c88,0x8e438c8e,0xfe60ccfe,0x86604c86,0x84004c84,0x9800cc98,0x90078c90,0,
+];
+#[cfg(not(feature="slint-about"))]
+const HINDI_SETTINGS_21:[u64;20]=[
+ 0x83e0000,0xcff03e0,0x9c18340,0x3818600,0x3018400,0x6018c00,0x7ffffffffffff,0x3fffffff7ffff,0xc3060c030c30,0xc3060c030c30,0xc3060f830c30,0xc3e701c30c3e,0xe7e780630e7e,0xfee780630fee,0xc0c300630c0c,0xc18200630c18,0xc30000e30c30,0xc6003fc30c60,0xcc001f830cc0,0,
+];
+#[cfg(not(feature="slint-about"))]
+pub(super) fn draw_hindi_label(scene:&mut super::SceneRow<'_>,x:i32,button_top:i32,button_rows:i32,settings:bool,large:bool,ink:u32){
+ let (rows,width):(&[u64],i32)=match (settings,large){
+  (false,false)=>(&HINDI_FILES_14,31),(false,true)=>(&HINDI_FILES_21,47),
+  (true,false)=>(&HINDI_SETTINGS_14,34),(true,true)=>(&HINDI_SETTINGS_21,51),
+ };
+ let top=button_top+(button_rows-rows.len() as i32)/2;
  let offset=scene.y-top;
  let Some(&bits)=usize::try_from(offset).ok().and_then(|i|rows.get(i))else{return;};
  for dx in 0..width{if bits&(1u64<<dx)!=0{scene.fill(x+dx,scene.y,1,1,ink);}}
@@ -294,6 +307,17 @@ mod tests{
       for dx in 0..n{assert_eq!(pixels[160+dx]==ink,bits&(1<<dx)!=0,"{width} {large} {i} {dx}");}
      }
     }
+    let (second,n):(&[u64],usize)=if large{(&HINDI_SETTINGS_21,51)}else{(&HINDI_SETTINGS_14,34)};
+    let top=height-124+(36-second.len() as u16)/2;
+    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+     m.access=access;
+     for (i,&bits) in second.iter().enumerate(){
+      let mut pixels=vec![0;usize::from(width)];m.render_row(top+i as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..n{assert_eq!(pixels[205+dx]==ink,bits&(1<<dx)!=0,"{width} {large} {i} {dx}");}
+     }
+    }
+    click(&mut m,205,height-108);assert!(m.settings==Some(SettingsPage::Home));assert_eq!(m.front(),2);
+    m.settings=Some(SettingsPage::Guide(Page::HindiPilot));
     click(&mut m,100,height-74);assert!(m.settings==Some(SettingsPage::Guide(Page::Start)));assert_eq!(m.launcher_focus,Some(HINDI_PILOT_SLOT));
     m.control(b"K\n").unwrap();assert!(m.settings==Some(SettingsPage::Guide(Page::HindiPilot)));
     m.control(b"K\t").unwrap();assert_eq!(m.front(),2);assert_eq!(m.frame.windows,windows);
@@ -479,7 +503,7 @@ pub(super) fn draw(scene:&mut super::SceneRow<'_>,h:i32,manager:&super::Manager,
   Page::Start=>scene.text(42,h-248,b"A APPS  G SET  S SEARCH",ink),
   #[cfg(not(feature="slint-about"))] Page::HindiPilot=>{
    let large=manager.access_tools.large_labels();
-   for (off,line) in [(249,b"ONE SHAPED LABEL".as_slice()),(221,b"ENGLISH ROUTE UNCHANGED"),(193,b"SELECT FILES TO OPEN"),(114,b"NO HINDI INPUT YET")]{
+   for (off,line) in [(249,b"TWO SHAPED LABELS".as_slice()),(221,b"ENGLISH ROUTES UNCHANGED"),(193,b"NO HINDI INPUT YET")]{
     super::dock_quick::fitted_label(scene,42,h-off,306,line,large,ink);
    }
   },

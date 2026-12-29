@@ -3516,9 +3516,9 @@ impl Manager{
      }
     }
     #[cfg(not(feature="slint-about"))]
-    if self.settings==Some(SettingsPage::Guide(help::Page::HindiPilot))&&matches!(action,Focus(1)){
-     let large=self.access_tools.large_labels();
-     help::draw_hindi_files(&mut r,160,h-bottom+(rows-if large{22}else{15})/2,large,label_ink);
+    if self.settings==Some(SettingsPage::Guide(help::Page::HindiPilot))&&matches!(action,Focus(1)|Settings(SettingsPage::Home)){
+     let settings=matches!(action,Settings(SettingsPage::Home));let large=self.access_tools.large_labels();
+     help::draw_hindi_label(&mut r,if settings{205}else{160},h-bottom,rows,settings,large,label_ink);
     }
     if let Some(command)=indexed{
      r.text(left+width-62,h-bottom+5,command.category,ink);

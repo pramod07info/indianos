@@ -63,12 +63,12 @@ host distribution; no font, new dependency or generated raster is
 shipped here, and the production licensing/integration decision stays open.
 
 The bounded native label pilot is explicitly selected from Settings →
-Shortcuts → Getting Started → Hindi Label Pilot. The genuine Files action
-renders the pre-shaped word फ़ाइलें beside the existing English label,
+Shortcuts → Getting Started → Hindi Label Pilot. The genuine Files and Settings actions
+render the pre-shaped words फ़ाइलें and सेटिंग्स beside their English labels,
 with the existing keyboard/pointer focus and app launch boundary. This
-is a one-label proof, not a Hindi locale, new font engine, or Unicode
+is a two-label proof, not a Hindi locale, new font engine, or Unicode
 search/input implementation. The native compositor uses 31×15 and
-47×22 one-bit rows (threshold alpha >=96), 37 total u64 rows (296 bytes),
+47×22 Files masks plus 34×15 and 51×20 Settings masks (threshold alpha >=96), 72 u64 rows (576 bytes),
 generated with Pillow's RAQM full-word layout at 14 and 21 pixels:
 ```python
 m = ImageFont.truetype(font_path, size, layout_engine=ImageFont.Layout.RAQM) \
@@ -80,6 +80,7 @@ The source font SHA is recorded above. Unthresholded alpha masks have
 SHA-256 `875e53613db55f425a5f7da9607a3cef7bd9bd31bbf47abb18b76133fa49b5c0`
 and `085161abeba9bf5166a84deb5c3573c78a869d3fd4ff82ae98a12e60e0cd3918`.
 See [asset attribution and OFL](../desktop/HINDI_LABEL_LICENSE.txt).
+Settings unthresholded alpha mask SHA-256: 3ba8289fbd7b785dad08049b374a125e99791810c41e3b3d6500d557dd5f4e05 and 3fb5c18afb789d7613c0a1026e89e595a6f0a2cbfaead98904eca9a72f7e1559.
 The font file and shaping libraries are not embedded. The pilot must
 pass both actual QEMU viewport sizes independently before target qualification.
 The next implementation should extend this same bounded renderer without
