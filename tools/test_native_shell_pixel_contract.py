@@ -147,6 +147,9 @@ def verify(output: Path, width: int, height: int) -> None:
     if frame("session-large-guide-inert")!=frame("session-large-guide"):
         raise AssertionError("Host guide input changed state")
     verify_utility_family_large(frame("utility-family-large-labels"))
+    large_tools=frame("display-tools-large-labels")
+    verify_text_pixels(large_tools,"display-tools-hint","TAB ENTER  A CLOSE")
+    verify_text_pixels(large_tools,"display-tools-presets-label","DISPLAY PRESETS")
     forward_si=frame("capacity-forward-si")
     for field,value in (("bytes","1099511627899"),("unit","TB"),("whole","1"),("remainder","99511627899"),("forward-family","TO IEC")):
         verify_text_pixels(forward_si,"capacity-"+field,value)
@@ -208,6 +211,8 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(redone,"display-tools-spot","SPOT ON")
     verify_text_pixels(redone,"display-tools-area","AREA ON")
     verify_text_pixels(redone,"display-tools-undo","UNDO READY")
+    verify_text_pixels(redone,"display-tools-hint","TAB ENTER  A CLOSE")
+    verify_text_pixels(redone,"display-tools-presets-label","DISPLAY PRESETS")
     for group,title,statuses in (
         (1,"DESKTOP AIDS",("OFF > OFF","OFF > ON","OFF > ON","OFF > ON")),
         (2,"MENU AND TITLE AIDS",("OFF > ON","OFF > OFF","OFF > OFF","OFF > OFF")),

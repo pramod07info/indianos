@@ -207,6 +207,10 @@ fn main(){
         assert_eq!(m.launcher_mode(),5);capture(&mut m,out,"session-large-guide-inert");
         key(&mut m,b'a');key(&mut m,b'a');click(&mut m,305,h-57);click(&mut m,250,h-102);
         click(&mut m,300,h-213);capture(&mut m,out,"utility-family-large-labels");
+        key(&mut m,b'a');key(&mut m,b'a');key(&mut m,b'g');
+        click(&mut m,170,h-200);click(&mut m,295,h-88);
+        click(&mut m,160,h-55);click(&mut m,100,h-82);
+        capture(&mut m,out,"display-tools-large-labels");
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"live map");key(&mut m,b'\n');

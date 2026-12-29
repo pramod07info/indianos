@@ -456,6 +456,11 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x,y,count=42,height-229,144
     elif field == "display-tools-undo":
         x, y, count = 198, height - 229, 144
+    elif field == "display-tools-hint":
+        x,y,count=42,height-213,216
+    elif field == "display-tools-presets-label":
+        x,y,count=42,height-62,180
+
     elif field == "app-search-clear":
         # Label ends at x=325; the separately checked Erase icon occupies
         # x=328..339 only when the shorter CLEAR label leaves room.
@@ -529,7 +534,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
-            "favorite-toggle", "favorite-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
+            "favorite-toggle", "favorite-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
             "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-badge", "organizer-review-live",
@@ -3987,6 +3992,8 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             verify_text_pixels(redone,"display-tools-spot","SPOT ON")
             verify_text_pixels(redone,"display-tools-area","AREA ON")
             verify_text_pixels(redone,"display-tools-undo","UNDO READY")
+            verify_text_pixels(redone,"display-tools-hint","TAB ENTER  A CLOSE")
+            verify_text_pixels(redone,"display-tools-presets-label","DISPLAY PRESETS")
             click(center, (290, height - 82))
             restored=shot("display-preset-undo-after-redo")
             verify_text_pixels(restored,"display-tools-grid","GRID 32")
@@ -5496,6 +5503,14 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     acknowledged_key(session,"a",routed)
     click((460, height - 25))  # Settings; do not change any reading aid.
     click((115, height - 200))  # Display and Windows.
+    click((295,height-88))  # Display Tools
+    click((160,height-55));click((100,height-82))  # Presets and return
+    move_pointer(session,pointer,park)
+    pointer=park
+    large_tools=shot("display-tools-large-labels")
+    verify_text_pixels(large_tools,"display-tools-hint","TAB ENTER  A CLOSE")
+    verify_text_pixels(large_tools,"display-tools-presets-label","DISPLAY PRESETS")
+    click((75,height-82))  # Back to Display and Windows
     click((270, height - 127))  # Screen Check.
     click((190, height - 124))  # Labels.
     move_pointer(session, pointer, (width // 2, height - 12))
