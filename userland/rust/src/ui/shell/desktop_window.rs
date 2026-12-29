@@ -1480,7 +1480,7 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::Converter)=>self.converter.choices(self.access_tools.large_labels()),
    #[cfg(not(feature="slint-about"))]
-   Some(SettingsPage::Capacity)=>self.capacity.choices(),
+   Some(SettingsPage::Capacity)=>self.capacity.choices(self.access_tools.large_labels()),
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::Utilities)=>&UTILITY_CHOICES,
    None=>APPS_VIEW,
@@ -3346,7 +3346,7 @@ impl Manager{
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::Converter)=>self.converter.draw(&mut r,h,ink,self.utility_from_history.is_some(),self.access_tools.large_labels(),self.calculator.import_available()),
      #[cfg(not(feature="slint-about"))]
-     Some(SettingsPage::Capacity)=>self.capacity.draw(&mut r,h,ink,self.utility_from_history.is_some(),self.calculator.import_available()),
+     Some(SettingsPage::Capacity)=>self.capacity.draw(&mut r,h,ink,self.utility_from_history.is_some(),self.calculator.import_available(),self.access_tools.large_labels()),
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::Utilities)=>{
       r.text(42,h-251,b"LOCAL SESSION UTILITIES",ink);
