@@ -154,6 +154,14 @@ for key in runtime_choices():
 
 
 class NotesHelpPhysicalInput(unittest.TestCase):
+    def test_all_early_help_rows_match_the_existing_native_notes_reference(self):
+        import re
+        source=(ROOT/"userland/rust/src/ui/notes/desktop_notes.rs").read_text()
+        rows=source.split("const HELP:")[1].split("];",1)[0]
+        exact=tuple(re.findall(r'\(b"([^"]+)", b"([^"]+)", b"([^"]+)"\)',rows))
+        self.assertEqual(len(exact),6)
+        self.assertEqual(harness.NOTES_HELP_TOPICS,exact)
+
     def test_direct_topics_use_fixed_physical_digits_and_fresh_ack(self):
         session = Mock()
         session.output = bytearray((harness.ACK + "\n").encode())

@@ -667,3 +667,23 @@ on this PR. B06, D04, D05 and D08 remain **In progress**; this is not
 active-gesture fault, allocator panic, final release or hardware
 qualification. The full native combined regression for #1094 was still
 running when this evidence was independently replayed.
+
+### Early read-only Notes Help evidence (2026-12-29)
+
+The existing short window-switcher QEMU workflow already exercises native
+Hindi window titles and Calculator Clear Entry without app input. Add a
+**separate** subsequent Notes Help journey, using the same ordinary desktop
+image and disposable copy. It physically opens Notes, visits all six topics
+through the existing checked digit map, returns to its menu, closes it and
+verifies unobstructed Files readback. This targets the old #1094 combined
+harness error where valid digit 3 was rejected before delivery.
+
+The original compositor-only proof still forbids every app acknowledgement.
+The new Notes serial interval requires fresh Terminal acknowledgements,
+an exact launcher open and return to Files, and rejects storage or power
+markers. Both intervals are nonoverlapping and bound to the same complete
+boot, indexed screenshots and equal media hashes. Independent archive
+replay verifies all six topic titles and exact text rows. Host harness and
+synthetic archive negative controls pass; real early-guest acceptance
+remains pending on the next exact PR. Do not count it as a new qualified
+gate or replace the full physical desktop regression.

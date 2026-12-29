@@ -13,8 +13,8 @@ from pathlib import Path
 
 from test_normal_desktop_qemu import (
     ACK, COMMITTED, COMPOSITOR, NAMED_COMMIT, READBACK, READY, SHUTDOWN, STOPPED,
-    acknowledged_key, close, exercise_window_switcher, move_pointer, pointer_button, spawn,
-    utility_keys, verify_hindi_title, verify_hindi_switcher, verify_text_pixels, verify_switcher_geometry,
+    acknowledged_key, close, exercise_notes_help_topics, exercise_window_switcher, move_pointer, pointer_button, settled_frame, spawn,
+    utility_keys, verify_hindi_title, verify_hindi_switcher, verify_notes_help_topic, verify_text_pixels, verify_switcher_geometry,
 )
 
 
@@ -155,13 +155,80 @@ def verify_native_pilot(session, folder: Path, size: tuple[int, int],
     return {"captures":captures,"serial_range":[since,end],"serial_sha256":hashlib.sha256(serial).hexdigest()}
 
 
+# Keep this scoped app-input proof separate from the compositor-only pilot,
+# whose serial slice must continue to forbid every Terminal acknowledgement.
+NOTES_HELP_CAPTURE_NAMES = ["notes-early-menu.ppm", "notes-early-help-first.ppm",
+    *[f"notes-early-help-topic-{n}.ppm" for n in range(2, 7)],
+    "notes-early-help-returned.ppm", "notes-early-files-return.ppm"]
+NOTES_HELP_SCOPE = "read-only Notes Help direct physical topic navigation; no storage or hardware qualification"
+NOTES_HELP_LAUNCHED = "desktop Notes opened from launcher"
+NOTES_HELP_FORBIDDEN = (COMMITTED, NAMED_COMMIT, READBACK, SHUTDOWN,
+    "desktop Notes received complete shared names", "desktop broker read named selected-volume file")
+
+
+def verify_notes_help_serial(serial: bytes) -> None:
+    if any(mark.encode() in serial for mark in NOTES_HELP_FORBIDDEN):
+        raise AssertionError("Notes Help performed storage or power action")
+    picked=b"desktop Apps keyboard selection acknowledged"
+    opened=NOTES_HELP_LAUNCHED.encode()
+    returned=b"R031.1 user switched to Files app"
+    start,launch,end=serial.find(picked),serial.find(opened),serial.find(returned)
+    if (serial.count(picked)!=1 or serial.count(opened)!=1 or serial.count(returned)!=1
+            or not 0<=launch<start<end
+            or serial[start:end].count(ACK.encode())<8
+            or ACK.encode() in serial[:start] or ACK.encode() in serial[end:]):
+        raise AssertionError("missing or misplaced scoped Notes Help physical acknowledgements")
+
+
+def verify_early_notes_help(session, folder: Path, size: tuple[int, int]) -> dict:
+    """Exercise the real fixed digit path early without new media or writes."""
+    captures=[]
+    start=len(session.output)
+    def shot(label):
+        name="notes-early-"+label+".ppm"
+        source=folder/("notes-early-"+label+".sample.ppm")
+        frame=settled_frame(session,source)
+        # The settled return is the third identical real sample. Retain the
+        # initial and all settling samples too; copy only the final raw frame.
+        final=sorted(folder.glob(source.stem+".settle-*.ppm"))[-1]
+        shutil.copyfile(final,folder/name)
+        if frame[:2]!=size:
+            raise AssertionError("Notes Help viewport changed")
+        captures.append(name)
+        return frame
+
+    acknowledged_key(session,"a","R031.1 application launcher OPEN")
+    acknowledged_key(session,"up","desktop Apps keyboard focus advanced")
+    acknowledged_key(session,"up","desktop Apps keyboard focus advanced")
+    launched=acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    session.until(NOTES_HELP_LAUNCHED,20,since=launched)
+    verify_text_pixels(shot("menu"),"terminal","HOME CANVAS NOTES",(0,-58))
+    acknowledged_key(session,"h")
+    verify_notes_help_topic(shot("help-first"),1)
+    exercise_notes_help_topics(session,shot)
+    acknowledged_key(session,"ret")
+    verify_text_pixels(shot("help-returned"),"terminal","HOME CANVAS NOTES",(0,-58))
+    acknowledged_key(session,"tab")
+    acknowledged_key(session,"1","R031.1 user switched to Files app")
+    returned=shot("files-return")
+    verify_text_pixels(returned,"desktop-active-app","FILES ACTIVE")
+    verify_text_pixels(returned,"files-note","HELLO INDIANOS",require_clear_files_canvas=True)
+    end=len(session.output)
+    serial=bytes(session.output[start:end])
+    verify_notes_help_serial(serial)
+    if captures!=NOTES_HELP_CAPTURE_NAMES:
+        raise AssertionError("missing exact Notes Help capture sequence")
+    return {"scope":NOTES_HELP_SCOPE,"captures":captures,
+            "serial_range":[start,end],"serial_sha256":hashlib.sha256(serial).hexdigest()}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for label in ("iso", "disk", "ovmf", "artifact-dir"):
         parser.add_argument("--" + label, type=Path, required=True)
     parser.add_argument("--revision", required=True)
     parser.add_argument("--qemu", default="qemu-system-x86_64")
-    parser.add_argument("--native-pilot-proof",action="store_true",help="retain an additional read-only native title and utility journey")
+    parser.add_argument("--native-pilot-proof",action="store_true",help="retain separate read-only native title, utility and Notes Help journeys")
     args = parser.parse_args()
     if (not re.fullmatch(r"[0-9a-f]{40}", args.revision)
             or subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() != args.revision):
@@ -187,6 +254,7 @@ def main() -> None:
             verify_moved_geometry(session, folder, frame[:2])
             pointer=verify_pointer(session, folder, frame[:2])
             pilot=verify_native_pilot(session,folder,frame[:2],pointer) if args.native_pilot_proof else None
+            notes_help=verify_early_notes_help(session,folder,frame[:2]) if args.native_pilot_proof else None
             acknowledged_key(session, "q", "desktop selected volume synchronized")
             session.until(STOPPED, 45)
         finally:
@@ -214,6 +282,14 @@ def main() -> None:
             **pilot,"storage_unchanged":True,
             "selected_media_before_sha256":original.hex(),"selected_media_after_sha256":after.hex(),
         }
+    if notes_help:
+        start,end=notes_help["serial_range"]
+        if not (pilot and pilot["serial_range"][1]<=start<end<=len(serial)
+                and set(notes_help["captures"])<=hashes.keys()
+                and hashlib.sha256(serial[start:end]).hexdigest()==notes_help["serial_sha256"]):
+            raise AssertionError("retained Notes Help range or captures differ")
+        receipt["notes_help"]={**notes_help,"storage_unchanged":True,
+            "selected_media_before_sha256":original.hex(),"selected_media_after_sha256":after.hex()}
     (folder / "receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
     print(f"Verified real window switcher input, restore and cancellation at {args.revision}")
 

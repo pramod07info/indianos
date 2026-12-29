@@ -13,7 +13,11 @@ import zipfile
 from audit_native_capture_archive import HEX64, PPM, checked_frame, unique_object
 from test_normal_desktop_qemu import (
     ACK, COMMITTED, COMPOSITOR, NAMED_COMMIT, READBACK, READY, SHUTDOWN, STOPPED,
-    verify_hindi_title, verify_hindi_switcher, verify_text_pixels,
+    verify_hindi_title, verify_hindi_switcher, verify_notes_help_topic, verify_text_pixels,
+)
+
+from test_window_switcher_qemu import (
+    NOTES_HELP_CAPTURE_NAMES, NOTES_HELP_SCOPE, verify_notes_help_serial,
 )
 
 CAPTURES = [
@@ -45,14 +49,14 @@ def audit_members(read, names: set[str], revision: str) -> dict:
             or any(not BASENAME.fullmatch(n) or not isinstance(h,str) or not HEX64.fullmatch(h)
                    for n,h in hashes.items())):
         raise ValueError("unindexed or invalid native switcher evidence")
-    if not set(CAPTURES+["switcher.serial.log"])<=set(hashes):
+    if not set(CAPTURES+NOTES_HELP_CAPTURE_NAMES+["switcher.serial.log"])<=set(hashes):
         raise ValueError("missing required native pilot evidence")
     retained={}
     for name,digest in hashes.items():
         data=read(name,30_000_000 if name.endswith(".ppm") else 8_100_000)
         if sha256(data)!=digest:
             raise ValueError(f"native evidence digest mismatch: {name}")
-        if name in CAPTURES or name=="switcher.serial.log":
+        if name in CAPTURES or name in NOTES_HELP_CAPTURE_NAMES or name=="switcher.serial.log":
             retained[name]=data
     pilot=receipt.get("native_pilot")
     if not isinstance(pilot,dict) or pilot.get("scope")!=PILOT_SCOPE or pilot.get("captures")!=CAPTURES:
@@ -82,7 +86,7 @@ def audit_members(read, names: set[str], revision: str) -> dict:
     if any(mark.encode() in selected for mark in (ACK,COMMITTED,NAMED_COMMIT,READBACK,SHUTDOWN)):
         raise ValueError("native pilot serial contains forbidden app/storage/power action")
     frames={}
-    for name in CAPTURES:
+    for name in CAPTURES+NOTES_HELP_CAPTURE_NAMES:
         raw=retained[name]
         w,h,rgb_digest=checked_frame(raw)
         if [w,h]!=viewport:
@@ -103,10 +107,37 @@ def audit_members(read, names: set[str], revision: str) -> dict:
             verify_text_pixels(get(name),"calculator-"+field,value)
     verify_text_pixels(get("calculator-result"),"calculator-value","15")
     verify_text_pixels(get("files-return"),"desktop-active-app","FILES ACTIVE")
+    notes=receipt.get("notes_help")
+    if (not isinstance(notes,dict) or notes.get("scope")!=NOTES_HELP_SCOPE
+            or notes.get("captures")!=NOTES_HELP_CAPTURE_NAMES
+            or notes.get("storage_unchanged") is not True
+            or notes.get("selected_media_before_sha256")!=media_before
+            or notes.get("selected_media_after_sha256")!=media_before):
+        raise ValueError("missing exact read-only Notes Help receipt")
+    notes_range=notes.get("serial_range")
+    if (not isinstance(notes_range,list) or len(notes_range)!=2
+            or any(type(v) is not int for v in notes_range)
+            or not end<=notes_range[0]<notes_range[1]<stopped):
+        raise ValueError("Notes Help serial range overlaps compositor-only proof or shutdown")
+    notes_serial=serial[notes_range[0]:notes_range[1]]
+    if sha256(notes_serial)!=notes.get("serial_sha256"):
+        raise ValueError("Notes Help serial digest mismatch")
+    verify_notes_help_serial(notes_serial)
+    def notes_frame(label):
+        return frames["notes-early-"+label+".ppm"][0]
+    for label in ("menu","help-returned"):
+        verify_text_pixels(notes_frame(label),"terminal","HOME CANVAS NOTES",(0,-58))
+    verify_notes_help_topic(notes_frame("help-first"),1)
+    for topic in range(2,7):
+        verify_notes_help_topic(notes_frame(f"help-topic-{topic}"),topic)
+    verify_text_pixels(notes_frame("files-return"),"desktop-active-app","FILES ACTIVE")
+    verify_text_pixels(notes_frame("files-return"),"files-note","HELLO INDIANOS",require_clear_files_canvas=True)
     return {"revision":revision,"viewport":viewport,"serial_range":[start,end],
             "serial_sha256":sha256(selected),"selected_media_receipt_sha256":media_before,
             "captures":{name:{"sha256":hashes[name],"rgb_sha256":frames[name][1]} for name in CAPTURES},
-            "scope":"replayed archived native title and Clear Entry pixels and serial; media hashes are receipt evidence, not an independent disk retest"}
+            "notes_help":{"serial_range":notes_range,"serial_sha256":sha256(notes_serial),
+                          "captures":{name:{"sha256":hashes[name],"rgb_sha256":frames[name][1]} for name in NOTES_HELP_CAPTURE_NAMES}},
+            "scope":"replayed archived native title, Clear Entry and separate Notes Help pixels and serial; media hashes are receipt evidence, not an independent disk retest"}
 
 
 def audit_directory(root: Path, revision: str) -> dict:

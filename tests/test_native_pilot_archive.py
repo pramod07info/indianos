@@ -23,7 +23,7 @@ MEDIA="b"*64
 class NativePilotArchiveTests(unittest.TestCase):
     def setUp(self):
         data=b"P6\n640 480\n255\n"+bytes(640*480*3)
-        self.payload={name:data for name in audit.CAPTURES}
+        self.payload={name:data for name in audit.CAPTURES+audit.NOTES_HELP_CAPTURE_NAMES}
         self.before=(audit.COMPOSITOR+"\n"+audit.READY+"\n").encode()
         self.segment=b"\n".join(mark.encode() for mark in (
             "desktop Apps search query acknowledged","desktop Apps keyboard selection acknowledged",
@@ -31,7 +31,10 @@ class NativePilotArchiveTests(unittest.TestCase):
             "R031.1 user switched to Files app","R031.1 user switched to Terminal app",
             "desktop Window Switcher opened","desktop Window Switcher canceled"))+b"\n"
         self.after=(audit.SHUTDOWN+"\n"+audit.STOPPED+"\n").encode()
-        self.payload["switcher.serial.log"]=self.before+self.segment+self.after
+        self.notes_segment=(("desktop Notes opened from launcher\n"
+            "desktop Apps keyboard selection acknowledged\n")+(audit.ACK+"\n")*8+
+            "R031.1 user switched to Files app\n").encode()
+        self.payload["switcher.serial.log"]=self.before+self.segment+self.notes_segment+self.after
         self.receipt={
             "revision":REVISION,"framebuffer_size":[640,480],
             "scope":"normal-desktop window switcher keyboard and pointer",
@@ -42,7 +45,14 @@ class NativePilotArchiveTests(unittest.TestCase):
                 "selected_media_before_sha256":MEDIA,"selected_media_after_sha256":MEDIA,
             },
         }
+        self.receipt["notes_help"]={"scope":audit.NOTES_HELP_SCOPE,
+            "captures":list(audit.NOTES_HELP_CAPTURE_NAMES),
+            "serial_range":[len(self.before)+len(self.segment),
+                            len(self.before)+len(self.segment)+len(self.notes_segment)],
+            "serial_sha256":audit.sha256(self.notes_segment),"storage_unchanged":True,
+            "selected_media_before_sha256":MEDIA,"selected_media_after_sha256":MEDIA}
         self.refresh()
+        self.notes_pixels=patch.object(audit,"verify_notes_help_topic").start()
         self.text=patch.object(audit,"verify_text_pixels").start()
         self.title=patch.object(audit,"verify_hindi_title").start()
         self.switcher=patch.object(audit,"verify_hindi_switcher").start()
@@ -70,6 +80,30 @@ class NativePilotArchiveTests(unittest.TestCase):
         self.assertIn(("calculator-value","15"),[call.args[1:] for call in self.text.call_args_list])
         self.assertEqual(result["serial_sha256"],audit.sha256(self.segment))
 
+    def test_notes_help_is_a_separate_exact_read_only_slice(self):
+        result=self.check()
+        self.assertEqual(list(result["notes_help"]["captures"]),audit.NOTES_HELP_CAPTURE_NAMES)
+        self.assertEqual([call.args[1] for call in self.notes_pixels.call_args_list],list(range(1,7)))
+        self.assertEqual(result["notes_help"]["serial_sha256"],audit.sha256(self.notes_segment))
+
+    def test_notes_scope_cannot_overlap_the_compositor_pilot(self):
+        self.receipt["notes_help"]["serial_range"][0]=len(self.before)
+        self.refresh()
+        with self.assertRaisesRegex(ValueError,"overlaps"):
+            self.check()
+
+    def test_notes_scope_rejects_rehashed_storage_and_missing_ack(self):
+        for segment in (self.notes_segment+audit.NAMED_COMMIT.encode(),
+                        self.notes_segment.replace(audit.ACK.encode(),b"not-ack"),
+                        audit.ACK.encode()+b"\n"+self.notes_segment,
+                        self.notes_segment+audit.ACK.encode()+b"\n"):
+            self.payload["switcher.serial.log"]=self.before+self.segment+segment+self.after
+            self.receipt["notes_help"]["serial_range"][1]=len(self.before)+len(self.segment)+len(segment)
+            self.receipt["notes_help"]["serial_sha256"]=audit.sha256(segment)
+            self.refresh()
+            with self.assertRaises(AssertionError):
+                self.check()
+
     def test_wrong_revision_fails(self):
         with self.assertRaisesRegex(ValueError,"wrong exact revision"):
             self.check("c"*40)
@@ -93,18 +127,20 @@ class NativePilotArchiveTests(unittest.TestCase):
 
     def test_rehashed_forbidden_serial_marker_still_fails(self):
         self.segment+=audit.NAMED_COMMIT.encode()+b"\n"
-        self.payload["switcher.serial.log"]=self.before+self.segment+self.after
+        self.payload["switcher.serial.log"]=self.before+self.segment+self.notes_segment+self.after
         self.receipt["native_pilot"]["serial_range"][1]=len(self.before)+len(self.segment)
         self.receipt["native_pilot"]["serial_sha256"]=audit.sha256(self.segment)
+        self.receipt["notes_help"]["serial_range"]=[len(self.before)+len(self.segment),len(self.before)+len(self.segment)+len(self.notes_segment)]
         self.refresh()
         with self.assertRaisesRegex(ValueError,"forbidden"):
             self.check()
 
     def test_missing_physical_marker_even_with_consistent_hashes_fails(self):
         self.segment=self.segment.replace(b"desktop Utility key acknowledged",b"unrelated")
-        self.payload["switcher.serial.log"]=self.before+self.segment+self.after
+        self.payload["switcher.serial.log"]=self.before+self.segment+self.notes_segment+self.after
         self.receipt["native_pilot"]["serial_range"][1]=len(self.before)+len(self.segment)
         self.receipt["native_pilot"]["serial_sha256"]=audit.sha256(self.segment)
+        self.receipt["notes_help"]["serial_range"]=[len(self.before)+len(self.segment),len(self.before)+len(self.segment)+len(self.notes_segment)]
         self.refresh()
         with self.assertRaisesRegex(ValueError,"physical action marker"):
             self.check()
