@@ -213,3 +213,20 @@ experiment did not consistently improve both sizes and was discarded.
 The measured comparisons were host-only and runner load varied; no QEMU
 wall-time or physical latency improvement is claimed. All guest acceptance
 checks and framebuffer ownership/IPC remain unchanged.
+
+
+### Native title-band and grid scanline work
+
+The native compositor now avoids title actions, tile-layout calculation,
+title icons and focus treatment on window-body rows. The exact 35-row
+title envelope includes every title control; shadow and body rendering
+keep their original order, even if a short test window's shadow falls
+inside the title band. Client callback order and content are unchanged.
+Vertical grid-only rows visit just every 32nd or 64th pixel instead of
+testing a modulo at every column. Horizontal lines still blend every
+pixel. Host comparisons against the unculled title paint and original
+grid traversal check exact bytes at both viewports, including alternative
+channel packing, reserved bits, contrast, enhanced title aids, tiling and
+short/minimized windows. No performance threshold or actual guest timing
+is claimed until measured on a real guest. The opt-in Slint path is
+unchanged.

@@ -1106,6 +1106,22 @@ fn native_row_culling_preserves_exact_pixels_and_client_read_order(){
    click(&mut m,602,height-25);check(&m);m.control(b"Ka").unwrap();
    assert_eq!(m.launcher_mode(),0);
   }
+  // Exercise the title and body paint boundaries with enhanced title
+  // contrast, title weight, control edges, window outlines and path aids.
+  m.access=0;
+  for code in [147,165,166,167,168,169]{
+   m.access_tools.apply(code,&mut m.launcher_focus);
+  }
+  m.display_tools.apply(display_tools::Action::Grid32);
+  m.display_tools.apply(display_tools::Action::SpotlightOn);
+  m.display_tools.apply(display_tools::Action::WorkAreaOn);
+  check(&m);
+  m.toggle_tile_layout();check(&m);m.restore_layout();
+  m.minimize_terminal();check(&m);
+  m.frame.windows[1].minimized=false;
+  // Short test geometry deliberately puts the bottom shadow inside the
+  // title band; culling must not reverse the existing paint precedence.
+  m.frame.windows[0].height=20;check(&m);
  }
 }
 

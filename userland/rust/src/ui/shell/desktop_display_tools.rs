@@ -288,6 +288,19 @@ impl State {
     pub(super) fn grid(self,pixels:&mut[u32],y:u16,height:u16,tone:u32,masks:[u32;3]){
         if self.spacing==0||y<48||y>=height.saturating_sub(42){return;}
         let across=(y-48)%self.spacing==0;
+        #[cfg(not(feature="slint-about"))]
+        {
+            if across {
+                for pixel in pixels.iter_mut(){*pixel=mix(*pixel,tone,masks);}
+            }else{
+                // Visit just the visible vertical lines, never every
+                // background pixel with a dynamic modulo.
+                for pixel in pixels.iter_mut().step_by(usize::from(self.spacing)){
+                    *pixel=mix(*pixel,tone,masks);
+                }
+            }
+        }
+        #[cfg(feature="slint-about")]
         for (x,pixel) in pixels.iter_mut().enumerate(){
             if across||x%usize::from(self.spacing)==0{*pixel=mix(*pixel,tone,masks);}
         }
@@ -388,6 +401,33 @@ mod tests {
         s.apply(Action::Grid32);s.grid(&mut row,49,480,0xffffff,MASKS);assert_eq!(row[32],0x3f3f3f);assert_eq!(row[33],0);
         row.fill(0);s.apply(Action::Grid64);s.grid(&mut row,49,480,0xffffff,MASKS);assert_eq!(row[32],0);assert_eq!(row[64],0x3f3f3f);
         row.fill(0);s.grid(&mut row,438,480,0xffffff,MASKS);assert_eq!(row,[0;128]);
+    }
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn native_grid_stride_matches_every_original_pixel_and_reserved_bits(){
+        for width in [0usize,1,31,32,33,63,64,65,640,1280,1600]{
+            for height in [40u16,90,480,800,1600]{
+                for y in [0,47,48,49,79,80,111,112,height.saturating_sub(43),height.saturating_sub(42),height]{
+                    for spacing in [0,32,64]{
+                        let mut s=State::default();s.spacing=spacing;
+                        for masks in [[0xff0000,0xff00,0xff],[0xff,0xff00,0xff0000],[0xff000000,0xff0000,0xff00]]{
+                            let mut row:Vec<u32>=(0..width).map(|i|0xb1432578u32.wrapping_mul(i as u32+1)).collect();
+                            let mut reference=row.clone();
+                            let tone=0x7fc18532;
+                            if spacing!=0&&y>=48&&y<height.saturating_sub(42){
+                                for (x,pixel) in reference.iter_mut().enumerate(){
+                                    if (y-48)%spacing==0||x%usize::from(spacing)==0{
+                                        *pixel=mix(*pixel,tone,masks);
+                                    }
+                                }
+                            }
+                            s.grid(&mut row,y,height,tone,masks);
+                            assert_eq!(row,reference,"{width}x{height} row {y} grid {spacing} masks {masks:?}");
+                        }
+                    }
+                }
+            }
+        }
     }
     #[test]
     fn spotlight_only_dims_requested_window_span(){
