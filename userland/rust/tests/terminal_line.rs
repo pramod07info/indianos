@@ -665,13 +665,48 @@ fn notes_review_and_help_navigation_never_issue_storage_requests() {
 
     let mut form = desktop_notes::Notes::new();
     form.key(b'h');
-    assert_eq!(form.fields()[0], b"NOTES HELP 1 OF 3");
-    for _ in 0..4 { assert_eq!(form.key(0x0e), N::Paint); }
-    assert_eq!(form.fields()[0], b"NOTES HELP 3 OF 3");
+    assert_eq!(form.fields()[0], b"NOTES HELP 1 OF 6");
+    assert_eq!(form.fields()[3], b"1-6 ARROWS ENTER BACK");
+    for _ in 0..8 { assert_eq!(form.key(0x0e), N::Paint); }
+    assert_eq!(form.fields()[0], b"NOTES HELP 6 OF 6");
     assert_eq!(form.key(0x10), N::Paint);
-    assert_eq!(form.fields()[0], b"NOTES HELP 2 OF 3");
+    assert_eq!(form.fields()[0], b"NOTES HELP 5 OF 6");
+    assert_eq!(form.key(b'3'), N::Paint);
+    assert_eq!(form.fields()[0], b"NOTES HELP 3 OF 6");
+    assert_eq!(form.key(b'9'), N::Paint);
+    assert_eq!(form.fields()[0], b"NOTES HELP 3 OF 6");
     assert_eq!(form.key(b'\n'), N::Paint);
     assert_eq!(form.fields()[0], b"HOME CANVAS NOTES");
+}
+
+#[test]
+fn notes_help_all_topics_are_direct_read_only_and_keep_session_data() {
+    use desktop_notes::{Action as N, Notes};
+    let mut form = Notes::new();
+    successful_note_open(&mut form, b"alpha");
+    let mut form = Notes::with_recents(form.recents());
+    assert_eq!(form.key(b'h'), N::Paint);
+    for (key, first, second) in [
+        (b'1', b"N NEW B BROWSE".as_slice(), b"O OPEN BY NAME".as_slice()),
+        (b'2', b"R RECENT P FAVORITES", b"ENTER OPENS CHOSEN"),
+        (b'3', b"ENTER SAVES CHANGES", b"UP COPIES OPEN NOTE"),
+        (b'4', b"DOWN REVIEWS CHANGES", b"REVIEW T OPENS TOOLS"),
+        (b'5', b"TAB THEN S SHELVES", b"S SHELF SESSION ONLY"),
+        (b'6', b"V REVIEW SAVED TEXT", b"ENTER CHECKS READBACK"),
+    ] {
+        assert_eq!(form.key(key), N::Paint);
+        assert_eq!(form.fields()[1], first);
+        assert_eq!(form.fields()[2], second);
+        for irrelevant in [b'o', b'b', b'n', b'v', b'p', b'r', b's', b'7'] {
+            assert_eq!(form.key(irrelevant), N::Paint);
+            assert_eq!(form.fields()[1], first);
+        }
+    }
+    assert_eq!(form.key(b'\t'), N::Paint);
+    assert_eq!(form.fields()[0], b"HOME CANVAS NOTES");
+    assert_eq!(form.key(b'r'), N::Paint);
+    assert_eq!(form.fields()[0], b"RECENT NOTES");
+    assert_eq!(form.fields()[1], b"alpha");
 }
 
 fn successful_note_open(form: &mut desktop_notes::Notes, text: &[u8]) {

@@ -211,9 +211,12 @@ fn edit_name(buf: &mut [u8; NAME_LIMIT], len: &mut usize, key: u8) -> Result<(),
 }
 
 const HELP: &[(&[u8], &[u8], &[u8])] = &[
-    (b"NOTES HELP 1 OF 3", b"N NEW B BROWSE", b"O OPEN BY NAME"),
-    (b"NOTES HELP 2 OF 3", b"ENTER SAVES CHANGES", b"UP COPIES OPEN NOTE"),
-    (b"NOTES HELP 3 OF 3", b"DOWN REVIEWS CHANGES", b"TAB ASKS TO DISCARD"),
+    (b"NOTES HELP 1 OF 6", b"N NEW B BROWSE", b"O OPEN BY NAME"),
+    (b"NOTES HELP 2 OF 6", b"R RECENT P FAVORITES", b"ENTER OPENS CHOSEN"),
+    (b"NOTES HELP 3 OF 6", b"ENTER SAVES CHANGES", b"UP COPIES OPEN NOTE"),
+    (b"NOTES HELP 4 OF 6", b"DOWN REVIEWS CHANGES", b"REVIEW T OPENS TOOLS"),
+    (b"NOTES HELP 5 OF 6", b"TAB THEN S SHELVES", b"S SHELF SESSION ONLY"),
+    (b"NOTES HELP 6 OF 6", b"V REVIEW SAVED TEXT", b"ENTER CHECKS READBACK"),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1098,6 +1101,10 @@ impl Notes {
                 self.page = Page::Help(index.saturating_sub(1));
             } else if key == 0x0e {
                 self.page = Page::Help((index + 1).min(HELP.len() - 1));
+            } else if let Some(target) = key.checked_sub(b'1').map(usize::from).filter(|&i| i < HELP.len()) {
+                // Digits are strictly local topic selection, not file names,
+                // editor actions, desktop shortcuts, or storage requests.
+                self.page = Page::Help(target);
             }
             return Action::Paint;
         }
@@ -1202,7 +1209,7 @@ impl Notes {
             }
             Page::Menu if matches!(key, b'h' | b'H') => {
                 self.page = Page::Help(0);
-                self.status = b"ARROWS PAGE ENTER BACK";
+                self.status = b"1-6 ARROWS ENTER BACK";
             }
             Page::Menu if matches!(key, b'n' | b'N' | b'o' | b'O') => {
                 self.forget();

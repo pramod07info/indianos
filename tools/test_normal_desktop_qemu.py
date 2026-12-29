@@ -1150,13 +1150,34 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
             raise AssertionError("Launching Notes read or modified storage before explicit input")
     if boot_index == 0:
         acknowledged_key(session, "h")
-        verify_text_pixels(shot("help-first"), "terminal", "NOTES HELP 1 OF 3", (0, -58))
+        verify_text_pixels(shot("help-first"), "terminal", "NOTES HELP 1 OF 6", (0, -58))
+        # Actual digits jump directly while arrows remain available. The
+        # reference must never dispatch a filesystem or editor transaction.
+        help_start=len(session.output)
+        for key, title, line1, line2 in (
+            ("2","NOTES HELP 2 OF 6","R RECENT P FAVORITES","ENTER OPENS CHOSEN"),
+            ("3","NOTES HELP 3 OF 6","ENTER SAVES CHANGES","UP COPIES OPEN NOTE"),
+            ("4","NOTES HELP 4 OF 6","DOWN REVIEWS CHANGES","REVIEW T OPENS TOOLS"),
+            ("5","NOTES HELP 5 OF 6","TAB THEN S SHELVES","S SHELF SESSION ONLY"),
+            ("6","NOTES HELP 6 OF 6","V REVIEW SAVED TEXT","ENTER CHECKS READBACK"),
+        ):
+            acknowledged_key(session,key)
+            help_page=shot("help-topic-"+key)
+            verify_text_pixels(help_page,"terminal",title,(0,-58))
+            verify_text_pixels(help_page,"terminal",line1,(0,-38))
+            verify_text_pixels(help_page,"terminal",line2,(0,-19))
         acknowledged_key(session, "down")
-        acknowledged_key(session, "down")
-        verify_text_pixels(shot("help-last"), "terminal", "NOTES HELP 3 OF 3", (0, -58))
+        verify_text_pixels(shot("help-last"), "terminal", "NOTES HELP 6 OF 6", (0,-58))
         acknowledged_key(session, "up")
-        verify_text_pixels(shot("help-copy"), "terminal", "NOTES HELP 2 OF 3", (0, -58))
+        verify_text_pixels(shot("help-copy"), "terminal", "NOTES HELP 5 OF 6", (0,-58))
+        acknowledged_key(session, "1")
+        verify_text_pixels(shot("help-first-again"), "terminal", "NOTES HELP 1 OF 6", (0,-58))
         acknowledged_key(session, "ret")
+        verify_text_pixels(shot("help-returned"), "terminal", "HOME CANVAS NOTES", (0,-58))
+        for forbidden in (NAMED_COMMIT.encode(), b"desktop Notes received complete shared names",
+                          b"desktop broker read named selected-volume file"):
+            if forbidden in session.output[help_start:]:
+                raise AssertionError("Notes Help dispatched storage while browsing")
     else:
         acknowledged_key(session, "r")
         verify_text_pixels(shot("recents-empty-after-reboot"), "terminal", "NO RECENT NOTES", (0, -38))
