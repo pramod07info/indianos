@@ -1530,7 +1530,7 @@ class NormalDesktopControls(unittest.TestCase):
             # title/input/unit/value checks, and 10 restored binary checks.
             # Bit review adds 6 exact values twice (initial and inert
             # keyboard input) and 3 restored binary fields.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 277)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 281)
             # Memory Undo adds three exact restored fields and two post-undo checks.
             self.assertIn(("calculator-memory-status", "MEMORY RESTORED", (0, 0), {}), new_checks)
             # Duration inspection adds six values twice and two restored fields.
@@ -1544,6 +1544,8 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertIn(("capacity-all-title", "SI UNITS", (0, 0), {}), new_checks)
             self.assertIn(("capacity-mode", "GB COUNT", (0, 0), {}), new_checks)
             self.assertIn(("capacity-whole", "2000000000", (0, 0), {}), new_checks)
+            for value in ("18446744073709550592", "18014398509481983000"):
+                self.assertIn(("capacity-whole", value, (0, 0), {}), new_checks)
             self.assertEqual(sum(check[0] == 'utility-icon' for check in new_checks), 6)
             self.assertGreater(len(new.shots), 40)
             if size == (1280, 800):

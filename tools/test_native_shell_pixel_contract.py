@@ -109,6 +109,10 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(reverse_si,"capacity-family","SET IEC")
     verify_capacity_decimal(frame("capacity-reverse-si-review"),2000000000,"BYTE INPUT BUSY")
     verify_text_pixels(frame("capacity-reverse-iec-restored"),"capacity-whole","2147483648")
+    for name,value,action in (("capacity-reverse-iec-boundary","18446744073709550592","SET SI"),
+                              ("capacity-reverse-si-boundary","18014398509481983000","SET IEC")):
+        verify_text_pixels(frame(name),"capacity-whole",value)
+        verify_text_pixels(frame(name),"capacity-family",action)
     back=frame("capacity-si-return")
     verify_text_pixels(back,"capacity-all-title","ALL UNITS")
     verify_text_pixels(back,"capacity-bytes","1099511627899")

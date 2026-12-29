@@ -155,6 +155,9 @@ fn main(){
         for &byte in b"sxs" {m.control(&[b'U',byte]).expect("capacity input");}
         click(&mut m,155,h-62);capture(&mut m,out,"capacity-transfer-ready");
         click(&mut m,100,h-62);capture(&mut m,out,"capacity-transferred");
+        for &byte in b"sxk18014398509481983"{m.control(&[b'U',byte]).expect("capacity boundary input");}
+        capture(&mut m,out,"capacity-reverse-iec-boundary");
+        click(&mut m,280,h-213);capture(&mut m,out,"capacity-reverse-si-boundary");
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"live map");key(&mut m,b'\n');

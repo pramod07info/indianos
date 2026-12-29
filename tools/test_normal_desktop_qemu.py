@@ -337,7 +337,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
             x, offset, count = {"title": (36, 281, 120), "bytes": (42, 254, 300),
                                 "unit": (42, 236, 60), "whole": (102, 236, 240),
                                 "remainder": (102, 218, 240), "mode": (162, 281, 108),
-                                "status": (42, 218, 180), "family": (240, 220, 96), "copy": (282, 281, 48),
+                                "status": (42, 218, 180), "family": (240, 218, 96), "copy": (282, 281, 48),
                                 "shortcuts": (36, 62, 84), "all-title": (222, 281, 108), "transfer": (42, 71, 204)}[suffix]
         y = height - offset
     elif field.startswith("calculator-memory-"):
@@ -4690,6 +4690,16 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     reverse_kept = shot("capacity-transferred-reverse-kept")
     verify_text_pixels(reverse_kept, "capacity-bytes", "2")
     verify_text_pixels(reverse_kept, "capacity-whole", "2147483648")
+    # A full-width exact conversion must not be concealed by the family
+    # switch, including its last three raster rows.
+    enter_utility("x", "k", *"18014398509481983")
+    boundary = shot("capacity-reverse-iec-boundary")
+    verify_text_pixels(boundary, "capacity-whole", "18446744073709550592")
+    verify_text_pixels(boundary, "capacity-family", "SET SI")
+    click(utility_park, (280, height - 213))
+    boundary_si = shot("capacity-reverse-si-boundary")
+    verify_text_pixels(boundary_si, "capacity-whole", "18014398509481983000")
+    verify_text_pixels(boundary_si, "capacity-family", "SET IEC")
     click(utility_park, (310, height - 62))
     press("ret", selected)
     verify_text_pixels(shot("utility-data-size-reset"), "capacity-bytes", "0")

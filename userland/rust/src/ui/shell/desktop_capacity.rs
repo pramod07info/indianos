@@ -149,7 +149,9 @@ const fn reverse_choices(si:bool)->[LauncherChoice;20]{
   choices[11]=key(272,138,Key::Unit(Unit::Gib),b"GB");
   choices[15]=key(272,107,Key::Unit(Unit::Tib),b"TB");
  }
- choices[19]=((230,225,118,24),LauncherAction::Capacity(Key::ReverseFamily),if si{b"SET IEC"}else{b"SET SI"},b"");
+ // Keep the full 20-digit result unobstructed and leave the keypad lane
+ // untouched. The 22-row control also accommodates the enlarged label.
+ choices[19]=((230,222,118,22),LauncherAction::Capacity(Key::ReverseFamily),if si{b"SET IEC"}else{b"SET SI"},b"");
  choices
 }
 const REVERSE_IEC:[LauncherChoice;20]=reverse_choices(false);
@@ -365,6 +367,37 @@ mod tests{
    m.control(b"Us").unwrap();assert_eq!(m.capacity.total(),Some(2147483648));
    m.control(b"U\0").unwrap();assert_eq!(m.capacity,Capacity::new());
    assert_eq!(m.frame.windows,windows);assert!(!m.open_notes);
+  }
+ }
+ #[test]fn reverse_family_button_never_obscures_full_twenty_digit_result(){
+  use super::super::{Manager,HIGH_CONTRAST};
+  for (width,height) in [(640u16,480u16),(1280,800)]{
+   let mut wire=[0u8;64];wire[..4].copy_from_slice(b"IWM1");
+   wire[4..8].copy_from_slice(&1u32.to_le_bytes());
+   wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());wire[12]=1;
+   for (at,x,y) in [(16,45u16,75u16),(32,290,170)]{
+    for (off,v) in [(0,x),(2,y),(4,320),(6,240)]{wire[at+off..at+off+2].copy_from_slice(&v.to_le_bytes());}wire[at+8]=1;
+   }
+   wire[48..50].copy_from_slice(&(width-8).to_le_bytes());wire[50..52].copy_from_slice(&(height/2).to_le_bytes());
+   let mut m=Manager::new(&wire).unwrap();
+   m.control(b"Ka").unwrap();m.control(&[b'K',0x10]).unwrap();m.control(b"K\n").unwrap();
+   let click=|m:&mut Manager,x:u16,y:u16|{let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();for buttons in [1,0]{m.control(&[b'M',a,b,c,d,buttons]).unwrap();}};
+   click(&mut m,250,height-102);
+   for &key in b"sk18014398509481983"{m.control(&[b'U',key]).unwrap();}
+   for (reverse_decimal,number) in [(false,b"18446744073709550592".as_slice()),(true,b"18014398509481983000")]{
+    assert_eq!(m.capacity.reverse_decimal,reverse_decimal);
+    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+     m.access=access;
+     let top=i32::from(height)-236;
+     for y in top..top+14{
+      let mut actual=vec![0;usize::from(width)];m.render_row(y as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      let mut expected=vec![0;usize::from(width)];SceneRow{y,pixels:&mut expected}.text(102,top,number,ink);
+      assert!(actual[102..342].iter().zip(&expected[102..342]).all(|(&a,&e)|(a==ink)==(e==ink)),"20-digit result row {y}, SI {reverse_decimal}");
+     }
+    }
+    m.access=0;click(&mut m,280,height-213);
+   }
+   assert_eq!(m.capacity.total(),Some(u64::MAX-1023));
   }
  }
  #[test]fn reverse_decimal_scale_is_explicit_checked_and_survives_swap_transfer(){
