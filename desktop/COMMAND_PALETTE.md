@@ -206,6 +206,11 @@ pure local conversions using the same unsigned helpers as Terminal radix
 and duration; nothing reads the clock, executes a Terminal command, or
 accesses files or storage.
 
+Large Labels keeps complete decimal, hexadecimal, octal, binary and duration
+readouts in three 21-row lanes below the title controls. The enlarged keypad
+rows are slightly compressed while their original center points, key identities
+and keyboard order remain unchanged.
+
 In DEC, HEX and OCT modes, **Bases** opens a read-only review of the same
 unsigned word in decimal, hexadecimal, octal, and both fixed-width binary
 halves. Hex uses a separate status-band button so all sixteen hex digits

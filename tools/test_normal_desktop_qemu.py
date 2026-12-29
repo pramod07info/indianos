@@ -202,6 +202,25 @@ def verify_large_capacity_primary(image, amount: str, unit: str, whole: str, tai
     verify_large_native_fields(image,fields)
 
 
+def verify_large_converter_primary(image, mode: str, value: int, *, invalid: bool=False) -> None:
+    if mode=="BIN":
+        bits=format(value,"032b")
+        fields=[(42,258,48,"HI"),(90,258,252,bits[:16]),(42,236,48,"LO"),(90,236,252,bits[16:])]
+        fields.extend([(42,214,300,"OUT OF RANGE DEL OR CLR")] if invalid else
+                      [(42,214,48,"DEC"),(90,214,192,str(value))])
+    else:
+        title={"DEC":"DEC INPUT","HEX":"HEX INPUT","OCT":"OCT INPUT","TIME":"SECONDS"}[mode]
+        entered=format(value,"X") if mode=="HEX" else format(value,"o") if mode=="OCT" else str(value)
+        kind="HEX" if mode=="DEC" else "TIME" if mode=="TIME" else "DEC"
+        result=(format(value,"X") if mode=="DEC" else f"{value//3600}H {value//60%60}M {value%60}S"
+                if mode=="TIME" else str(value))
+        fields=[(42,258,132,title),(174,258,168,entered),(42,236,72,kind),
+                (114,236,228,"NONE" if invalid else result),
+                (42,214,230 if mode=="HEX" and not invalid else 300,
+                 "OUT OF RANGE DEL OR CLR" if invalid else "LIVE U32 CONVERSION")]
+    verify_large_native_fields(image,fields)
+
+
 def verify_capacity_decimal(image, byte_count: int, transfer_label: str = "BINARY KIB TO TIB") -> None:
     verify_text_pixels(image, "capacity-all-title", "SI UNITS")
     verify_text_pixels(image, "capacity-bytes", str(byte_count))
@@ -6203,7 +6222,10 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((100,height-69));click((100,height-90))
     click((310,height-62))  # Return without touching another app.
     click((100,height-152))  # Converter.
-    utility_keys(session,*"4095","t")
+    utility_keys(session,*"4095","i")
+    verify_large_converter_primary(shot("converter-large-binary"),"BIN",4095)
+    utility_keys(session,"t")
+    verify_large_converter_primary(shot("converter-large-seconds"),"TIME",4095)
     click((310,height-124))  # Build.
     click((310,height-110))  # Enlarged Minutes hit target.
     utility_keys(session,"x","2","0")
@@ -6229,7 +6251,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     pointer=park
     quick_glyphs(shot("duration-build-large-reset"),138,height-208,204,"4095")
     click((100,height-62))  # Cancel.
-    verify_text_pixels(shot("duration-build-large-canceled"),"converter-input","4095")
+    verify_large_converter_primary(shot("duration-build-large-canceled"),"TIME",4095)
     acknowledged_key(session, "a", "desktop Settings closed")
     click((460, height - 25))
     click((115, height - 237))

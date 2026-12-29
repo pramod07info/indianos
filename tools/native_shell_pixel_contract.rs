@@ -258,6 +258,14 @@ fn main(){
         click(&mut m,100,h-140);click(&mut m,250,h-69);
         key(&mut m,b'\t');capture(&mut m,out,"calculator-large-memory-preview");
         key(&mut m,b'\n');capture(&mut m,out,"calculator-large-memory-restored");
+        click(&mut m,100,h-69);click(&mut m,100,h-90);click(&mut m,310,h-62);click(&mut m,100,h-152);
+        for &byte in b"4294967295"{m.control(&[b'U',byte]).expect("large decimal input");}
+        capture(&mut m,out,"converter-large-decimal");
+        m.control(b"Ui").expect("large binary mode");capture(&mut m,out,"converter-large-binary");
+        m.control(b"Uh").expect("large hex mode");m.control(b"Uf").expect("large overflow");
+        capture(&mut m,out,"converter-large-hex-overflow");
+        m.control(b"U\x08").expect("recover after overflow");m.control(b"Ut").expect("large time conversion");
+        capture(&mut m,out,"converter-large-seconds");
         key(&mut m,b'a');key(&mut m,b'a');key(&mut m,b'g');
         click(&mut m,170,h-200);click(&mut m,295,h-88);
         click(&mut m,160,h-55);click(&mut m,100,h-82);
