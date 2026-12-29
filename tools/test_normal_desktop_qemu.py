@@ -5989,6 +5989,22 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     line(pinned, panel + 16, 156, "NOW FLOATING LAYOUT")
     click((panel + 78, 302))  # reset pin
     verify_text_pixels(shot("reset-pin"), "desktop-active-app", "FILES ACTIVE")
+    click((panel + 247, 302))  # return to overview, focus at Pins
+    for _ in range(4):
+        acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    move(center)
+    undo_preview = shot("pin-undo-preview")
+    line(undo_preview, panel + 16, 179, "UNDO TO FLOATING LAYOUT")
+    verify_text_pixels(undo_preview, "desktop-active-app", "FILES ACTIVE")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    undo_applied = shot("pin-undo-applied")
+    line(undo_applied, panel + 16, 179, "NO PIN UNDO")
+    verify_text_pixels(undo_applied, "desktop-active-app", "FLOATING LAYOUT")
+    click((panel + 247, 339))  # consumed Undo is inert
+    verify_text_pixels(shot("pin-undo-consumed"), "desktop-active-app", "FLOATING LAYOUT")
+    click((panel + 240, 262))  # Pin a Readout
+    click((panel + 78, 302))  # reset again
+    verify_text_pixels(shot("pin-undo-reset"), "desktop-active-app", "FILES ACTIVE")
     click((panel + 247, 339))  # pin actual resolution
     verify_text_pixels(shot("resolution-pin"), "desktop-active-app", f"{width} X {height}")
     click((panel + 78, 339))  # pin actual palette

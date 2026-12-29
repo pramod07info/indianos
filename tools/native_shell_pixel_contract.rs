@@ -164,6 +164,13 @@ fn main(){
         capture(&mut m,out,"pin-preview");
         key(&mut m,b'\n');
         capture(&mut m,out,"pin-applied");
+        click(&mut m,w-434+78,302);click(&mut m,w-434+247,302);
+        for _ in 0..4{key(&mut m,b'\t');}
+        capture(&mut m,out,"pin-undo-preview");
+        key(&mut m,b'\n');capture(&mut m,out,"pin-undo-applied");
+        click(&mut m,w-434+247,339);capture(&mut m,out,"pin-undo-consumed");
+        click(&mut m,w-434+240,262);click(&mut m,w-434+78,302);
+        capture(&mut m,out,"pin-undo-reset");
 
         let mut m=manager(w,h);
         click(&mut m,w-90,22);click(&mut m,w-434+78,262);
