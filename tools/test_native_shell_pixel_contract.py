@@ -23,6 +23,16 @@ def verify(output: Path, width: int, height: int) -> None:
             raise AssertionError("host shell fixture viewport mismatch")
         return image
 
+    verify_text_pixels(frame("tour-start"),"help-tour-progress","1/10 0 READ")
+    index=frame("tour-index-second")
+    verify_text_pixels(index,"help-tour-index-lesson-4","DESKTOP TOOLS")
+    verify_text_pixels(index,"help-tour-index-status-4","NEW")
+    for name in ("tour-tools-lesson","tour-tools-return"):
+        verify_text_pixels(frame(name),"help-tour-title","DESKTOP TOOLS")
+        verify_text_pixels(frame(name),"help-tour-detail","MATH RADIX AND DATA SIZE")
+        verify_text_pixels(frame(name),"help-tour-progress","10/10 0 READ")
+    verify_text_pixels(frame("tour-tools-catalog"),"settings-title","DESKTOP TOOLS")
+    verify_text_pixels(frame("tour-data-size"),"capacity-title","DATA SIZE")
     for name in ("layout-review", "layout-review-return"):
         f = frame(name)
         verify_layout_review_header(f)

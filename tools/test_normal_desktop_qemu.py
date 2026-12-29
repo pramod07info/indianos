@@ -291,7 +291,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                   "help-tour-progress": 64}[field]
         # Progress now has its own lane; the adjacent new list entry is
         # separately verified, including its complete label.
-        x, y, count = 42, height - offset, 144 if field == "help-tour-progress" else 300
+        x, y, count = (32, height - offset, 162) if field == "help-tour-progress" else (42, height - offset, 300)
     elif field.startswith("help-"):
         offset, count = {"help-feedback": (245, 300), "help-front": (205, 264),
                          "help-terminal": (185, 264), "help-window-layout": (165, 264),
@@ -5520,7 +5520,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     tour = shot("tour-start")
     verify_text_pixels(tour, "settings-title", "DESKTOP TOUR")
     verify_text_pixels(tour, "help-tour-title", "APPLICATION LAUNCHER")
-    verify_text_pixels(tour, "help-tour-progress", "1/9  0 READ")
+    verify_text_pixels(tour, "help-tour-progress", "1/10 0 READ")
     verify_text_pixels(tour, "help-tour-index-entry", "LESSON LIST")
     click((110, height - 150))  # Mark the lesson read.
     click((269, height - 150))  # Advance to next unread lesson.
@@ -5553,7 +5553,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     index = shot("tour-index-second")
     verify_text_pixels(index, "help-tour-index-page", "2/2  1 READ")
     for row, label in enumerate(("ACCESSIBILITY", "FILES AND BOOKMARKS", "NOTES AND SAFE SAVING",
-                                 "SESSION AND POWER")):
+                                 "SESSION AND POWER", "DESKTOP TOOLS")):
         verify_text_pixels(index, f"help-tour-index-lesson-{row}", label)
         verify_text_pixels(index, f"help-tour-index-status-{row}", "NEW")
     click((260, height - 78))
@@ -5562,7 +5562,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     returned = shot("tour-index-canceled")
     verify_text_pixels(returned, "help-tour-title", "APP SEARCH")
     verify_text_pixels(returned, "help-tour-detail", "TYPE FILE OR TERMINAL")
-    verify_text_pixels(returned, "help-tour-progress", "2/9  1 READ")
+    verify_text_pixels(returned, "help-tour-progress", "2/10 1 READ")
     # Direct selection of another lesson does not execute Try It or mark it read.
     click((260, height - 58))
     click((105, height - 78))
@@ -5572,7 +5572,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     chosen = shot("tour-index-direct-notes")
     verify_text_pixels(chosen, "settings-title", "DESKTOP TOUR")
     verify_text_pixels(chosen, "help-tour-title", "NOTES AND SAFE SAVING")
-    verify_text_pixels(chosen, "help-tour-progress", "8/9  1 READ")
+    verify_text_pixels(chosen, "help-tour-progress", "8/10 1 READ")
     click((260, height - 58))
     click((105, height - 78))
     click((110, height - 204))
@@ -5601,7 +5601,25 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     power_lesson = shot("tour-session-power")
     verify_text_pixels(power_lesson, "help-tour-title", "SESSION AND POWER")
     verify_text_pixels(power_lesson, "help-tour-detail", "POWER NEEDS CONFIRMATION")
-    verify_text_pixels(power_lesson, "help-tour-progress", "9/9  3 READ")
+    verify_text_pixels(power_lesson, "help-tour-progress", "9/10 3 READ")
+    click((269, height - 178))
+    move_pointer(session, pointer, (width - 30, height // 2))
+    pointer = (width - 30, height // 2)
+    tools_lesson = shot("tour-tools-lesson")
+    verify_text_pixels(tools_lesson, "help-tour-title", "DESKTOP TOOLS")
+    verify_text_pixels(tools_lesson, "help-tour-detail", "MATH RADIX AND DATA SIZE")
+    verify_text_pixels(tools_lesson, "help-tour-progress", "10/10 3 READ")
+    click((270, height - 115))  # Try It: open only the utility catalog.
+    verify_text_pixels(shot("tour-tools-catalog"), "settings-title", "DESKTOP TOOLS")
+    click((230, height - 102))  # Enter the existing Data Size tool.
+    verify_text_pixels(shot("tour-data-size"), "capacity-title", "DATA SIZE")
+    click((310, height - 62))   # Back to the same catalog.
+    click((90, height - 57))    # Back to the originating lesson.
+    move_pointer(session, pointer, (width - 30, height // 2))
+    pointer = (width - 30, height // 2)
+    tour_return = shot("tour-tools-return")
+    verify_text_pixels(tour_return, "help-tour-title", "DESKTOP TOOLS")
+    verify_text_pixels(tour_return, "help-tour-progress", "10/10 3 READ")
     click((269, height - 86))  # Explicit reset.
     move_pointer(session, pointer, center)
     pointer = center

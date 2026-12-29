@@ -603,7 +603,7 @@ mod routing_tests{
    let mut m=fixture(w,h);let original=m.frame.windows;
    // Start from Apps Tools, preserving its separate return route.
    m.control(b"Ka").unwrap();click(&mut m,305,h-57);click(&mut m,90,h-200);
-   assert!(m.settings==Some(SettingsPage::Calculator));assert!(m.utility_from_apps);
+   assert!(m.settings==Some(SettingsPage::Calculator));assert!(m.utility_origin==Some(super::super::UtilityOrigin::Apps));
    for (x,y) in [(70,124),(150,124),(150,186),(310,186),(150,186),(230,62)]{click(&mut m,x,h-y);}
    assert_eq!(m.calculator.entry,16);
    click(&mut m,70,h-186); // New unfinished 7, not the completed 16.

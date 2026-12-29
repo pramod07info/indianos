@@ -229,6 +229,8 @@ const LESSONS:&[(&[u8],&[u8],&[u8])]=&[
  (b"NOTES AND SAFE SAVING",b"FIND NOTES IN APP SEARCH",b"CONFIRM BEFORE SAVING"),
  #[cfg(not(feature="slint-about"))]
  (b"SESSION AND POWER",b"J OPENS SESSION FROM APPS",b"POWER NEEDS CONFIRMATION"),
+ #[cfg(not(feature="slint-about"))]
+ (b"DESKTOP TOOLS",b"TOOLS OPENS UTILITIES",b"MATH RADIX AND DATA SIZE"),
 ];
 // The index reuses the authoritative lesson titles and read mask. It changes
 // only the lesson cursor on explicit selection, never opens a demo or marks read.
@@ -243,8 +245,8 @@ const INDEX_FIRST:[LauncherChoice;7]=[
  pair(194,90,154,Action::IndexBack,b"BACK TOUR"),
 ];
 #[cfg(not(feature="slint-about"))]
-const INDEX_SECOND:[LauncherChoice;6]=[
- lesson_row(5,250),lesson_row(6,218),lesson_row(7,186),lesson_row(8,154),
+const INDEX_SECOND:[LauncherChoice;7]=[
+ lesson_row(5,250),lesson_row(6,218),lesson_row(7,186),lesson_row(8,154),lesson_row(9,122),
  pair(32,90,154,Action::IndexPage(false),b"PREV PAGE"),
  pair(194,90,154,Action::IndexBack,b"BACK TOUR"),
 ];
@@ -268,8 +270,10 @@ impl Course{
  }
  #[cfg(not(feature="slint-about"))]
  fn draw_index(self,scene:&mut super::SceneRow<'_>,h:i32,ink:u32,second:bool){
-  let status=[if second{b'2'}else{b'1'},b'/',b'2',b' ',b' ',b'0'+self.read.count_ones() as u8,b' ',b'R',b'E',b'A',b'D'];
-  scene.text(42,h-60,&status,ink);
+  let mut status=[0;14];let (n,len)=super::desktop_capacity::decimal(u64::from(self.read.count_ones()));
+  status[..5].copy_from_slice(if second{b"2/2  "}else{b"1/2  "});
+  status[5..5+len].copy_from_slice(&n[..len]);status[5+len..10+len].copy_from_slice(b" READ");
+  scene.text(42,h-60,&status[..10+len],ink);
  }
  pub(super) fn enabled(self,action:Action)->bool{
   match action{
@@ -301,11 +305,23 @@ impl Course{
  fn draw(self,scene:&mut super::SceneRow<'_>,h:i32,ink:u32){
   let (title,short,detail)=LESSONS[usize::from(self.lesson)];
   let count=self.read.count_ones() as u8;
+  #[cfg(feature="slint-about")]
   let status=[b'0'+self.lesson+1,b'/',b'0'+LESSONS.len() as u8,b' ',b' ',b'0'+count,b' ',b'R',b'E',b'A',b'D'];
   scene.text(42,h-250,title,ink);
   scene.text(42,h-231,short,ink);
   scene.text(42,h-212,if self.expanded{detail}else if self.read==ALL{b"TOUR COMPLETE"}else if self.read&(1<<self.lesson)!=0{b"LESSON MARKED READ"}else{b"LESSON NOT YET READ"},ink);
+  #[cfg(feature="slint-about")]
   scene.text(42,h-64,&status,ink);
+  #[cfg(not(feature="slint-about"))]
+  {
+   let mut status=[0;13];let mut len=0;
+   for (value,suffix) in [(u64::from(self.lesson)+1,b"/".as_slice()),(LESSONS.len() as u64,b" "),(u64::from(count),b" READ")]{
+    let (number,n)=super::desktop_capacity::decimal(value);
+    status[len..len+n].copy_from_slice(&number[..n]);len+=n;
+    status[len..len+suffix.len()].copy_from_slice(suffix);len+=suffix.len();
+   }
+   scene.text(32,h-64,&status[..len],ink);
+  }
  }
 }
 #[cfg(test)]
@@ -322,7 +338,7 @@ mod course_tests{
  }
  #[test]fn every_tour_lesson_can_be_marked_read_and_found_again(){
   let mut c=Course::new();
-  assert!(LESSONS.len()<=9);
+  assert!(LESSONS.len()<=10);
   for (title,short,detail) in LESSONS{
    for label in [title,short,detail]{assert!(label.len()*12<=312);}
   }
@@ -357,7 +373,7 @@ mod course_tests{
   m.control(b"K\n").unwrap();
   assert!(m.settings==Some(SettingsPage::Guide(Page::CourseIndex(true))));
   assert_eq!(m.launcher_focus,Some(0));
-  m.activate_launcher_choice(5); // Back, not a lesson.
+  m.activate_launcher_choice(6); // Back, not a lesson.
   assert_eq!(m.help_course.lesson(),1);
   assert!(m.help_course.expanded);
   assert_eq!(m.help_course.read,1);
@@ -444,8 +460,34 @@ mod course_tests{
   }
  }
  #[cfg(not(feature="slint-about"))]
+ #[test]fn ten_lesson_progress_fits_both_viewports_and_adjacent_index(){
+  use super::super::{font,HIGH_CONTRAST};
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=super::tests::manager();m.frame.width=w;m.frame.height=h;
+   m.frame.windows[1].x=290;m.frame.windows[1].y=170;
+   m.frame.pointer_x=w-30;m.frame.pointer_y=h/2;
+   m.open_settings();m.settings=Some(SettingsPage::Guide(Page::Course));
+   for _ in 0..LESSONS.len(){m.help_course.apply(Action::Read);m.help_course.apply(Action::Next);}
+   assert_eq!(m.help_course.read,ALL);assert_eq!(m.help_course.lesson(),9);
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (page,x,offset,label,span) in [(Page::Course,32,64,b"10/10 10 READ".as_slice(),162),(Page::CourseIndex(true),42,60,b"2/2  10 READ",144)]{
+     m.settings=Some(SettingsPage::Guide(page));
+     for dy in 0..14{
+      let mut row=vec![0;usize::from(w)];m.render_row(h-offset+dy as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..span{
+       let ch=dx/12;let bit=dx%12;
+       let expected=ch<label.len()&&bit<10&&font::glyph(label[ch])[dy/2]&(1<<(4-bit/2))!=0;
+       assert_eq!(row[x+dx]==ink,expected);
+      }
+     }
+    }
+   }
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
  #[test]fn new_tour_demos_reuse_safe_routes_and_never_submit_power_or_notes(){
-  for lesson in 6..9{
+  for lesson in 6..10{
    let mut m=super::tests::manager();
    m.frame.front=2;
    m.open_settings();
@@ -458,6 +500,16 @@ mod course_tests{
     6=>{assert_eq!(m.front(),1);assert!(!m.frame.launcher);},
     7=>{assert!(m.app_search.is_some());assert!(!m.open_notes);assert_eq!(m.front(),before);},
     8=>{assert_eq!(m.session,Some(super::super::SessionPage::Guide));assert_eq!(m.session.unwrap().selected_power(),None);assert_eq!(m.front(),before);},
+    9=>{
+     assert!(m.settings==Some(SettingsPage::Utilities));assert_eq!(m.front(),before);
+     assert!(m.utility_origin==Some(super::super::UtilityOrigin::Tour));
+     m.activate_launcher_choice(0);assert!(m.settings==Some(SettingsPage::Calculator));
+     m.control(b"U9").unwrap();m.activate_launcher_choice(19);
+     assert!(m.settings==Some(SettingsPage::Utilities));assert_eq!(m.launcher_focus,Some(0));
+     m.activate_launcher_choice(3);
+     assert!(m.settings==Some(SettingsPage::Guide(Page::Course)));assert_eq!(m.launcher_focus,Some(5));
+     assert!(m.utility_origin.is_none());
+    },
     _=>unreachable!(),
    }
    assert_eq!(m.frame.windows,windows);

@@ -64,6 +64,15 @@ fn main(){
     let out=Path::new(&out);
     for (w,h) in [(640u16,480u16),(1280,800)]{
         let mut m=manager(w,h);
+        key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"walkthrough");key(&mut m,b'\n');
+        capture(&mut m,out,"tour-start");
+        click(&mut m,260,h-58);click(&mut m,105,h-78);capture(&mut m,out,"tour-index-second");
+        click(&mut m,110,h-108);click(&mut m,105,h-115);capture(&mut m,out,"tour-tools-lesson");
+        click(&mut m,270,h-115);capture(&mut m,out,"tour-tools-catalog");
+        click(&mut m,230,h-102);capture(&mut m,out,"tour-data-size");
+        click(&mut m,310,h-62);click(&mut m,90,h-57);capture(&mut m,out,"tour-tools-return");
+
+        let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"saved positions");
         click(&mut m,100,h-210);
         capture(&mut m,out,"layout-review");

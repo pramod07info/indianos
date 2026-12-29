@@ -893,11 +893,11 @@ fn apps_tools_catalog_returns_to_origin_without_replaying_or_dispatching_work(){
  click(&mut m,310,538);assert!(matches!(m.settings,Some(SettingsPage::Utilities)));
  assert_eq!(m.launcher_focus,Some(2));assert_eq!(m.capacity,desktop_capacity::Capacity::new());
  m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
- assert_eq!(m.launcher_mode(),1);assert!(!m.utility_from_apps);
+ assert_eq!(m.launcher_mode(),1);assert!(m.utility_origin.is_none());
  assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::UtilityHub));
  m.control(b"K\n").unwrap();
  assert!(matches!(m.settings,Some(SettingsPage::Utilities)));
- m.control(b"Ka").unwrap();assert!(!m.utility_from_apps);
+ m.control(b"Ka").unwrap();assert!(m.utility_origin.is_none());
  assert_eq!(m.recent_commands,recent);
  assert_eq!(m.front(),2);assert!(m.frame.windows==windows);
  // Direct existing Command Palette entry still returns to Settings, not Apps Tools.
@@ -906,7 +906,7 @@ fn apps_tools_catalog_returns_to_origin_without_replaying_or_dispatching_work(){
  assert!(matches!(m.settings,Some(SettingsPage::Converter)));
  click(&mut m,310,538);
  assert!(matches!(m.settings,Some(SettingsPage::Home)));
- assert!(!m.utility_from_apps);
+ assert!(m.utility_origin.is_none());
 }
 
 #[cfg(not(feature="slint-about"))]
@@ -1244,7 +1244,7 @@ fn native_dock_tools_and_pin_destinations_share_hub_without_client_mutation(){
    hit_rect(&mut m,dock_quick::pin_cell(panel,8,false));assert_eq!(m.dock_pins.values[0],pin);
    // Only the committed destination is dispatched. No app ACK or movement.
    hit_rect(&mut m,dock_quick::pin_cell(panel,0,false));
-   assert!(m.settings==Some(page));assert!(m.utility_from_apps);
+   assert!(m.settings==Some(page));assert!(m.utility_origin==Some(UtilityOrigin::Apps));
    assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),2);assert!(!m.open_notes);
    assert_eq!(m.acknowledgement_mode(),if matches!(action,Action::Tools){4}else{desktop_launch::UTILITY_INPUT});
    if !matches!(action,Action::Tools){
