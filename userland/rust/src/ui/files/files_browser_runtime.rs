@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, Entry, Scope, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_entry_fields, overview_fields, jump_result_fields, extension_group_fields, listing_change_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
+    files_browser::{Browser, ChangeKind, Entry, Scope, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_entry_fields, overview_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -47,7 +47,7 @@ impl Pane {
         self.listing_status = ListingStatus::refresh(&mut self.model, &listing[..len]);
         let count = match self.page {
             Page::ExtensionGroups => self.model.extension_group(0).0,
-            Page::ListingChanges => self.model.listing_changes(0).map_or(0, |(count, _)| count),
+            Page::ListingChanges | Page::ListingChangeSummary => self.model.listing_changes(0).map_or(0, |(count, _)| count),
             _ => return,
         };
         self.listing_tool_index = self.listing_tool_index.min(count.saturating_sub(1));
@@ -218,6 +218,19 @@ impl Pane {
             }
         } else if self.page == Page::JumpResult {
             self.jump_result_key(key);
+        } else if self.page == Page::ListingChangeSummary {
+            match key {
+                b'v' => *self=Self::new(),
+                b'\t' => self.page=Page::ListingChanges,
+                b'a' | b'r' | b't' if self.listing_status==ListingStatus::Ready => {
+                    let kind=match key { b'a'=>ChangeKind::Added,b'r'=>ChangeKind::Removed,_=>ChangeKind::Retyped };
+                    if let Some(index)=self.model.first_listing_change(kind) {
+                        self.listing_tool_index=index;
+                        self.page=Page::ListingChanges;
+                    }
+                }
+                _=>{}
+            }
         } else if matches!(self.page, Page::ExtensionGroups | Page::ListingChanges) {
             self.listing_inspection_key(key);
         } else if self.page.is_reader() {
@@ -318,6 +331,7 @@ impl Pane {
             b'v' => *self = Self::new(),
             b'\t' => self.page = Page::Listing,
             b'r' => self.refresh(),
+            b'i' if changes => self.page=Page::ListingChangeSummary,
             b's' if changes && ready => {
                 self.model.capture_listing_baseline();
                 self.listing_tool_index = 0;
@@ -826,6 +840,7 @@ impl Pane {
                 Page::JumpResult => jump_result_fields(&self.model, self.listing_status, preview),
                 Page::ExtensionGroups => extension_group_fields(&self.model, self.listing_status, self.listing_tool_index),
                 Page::ListingChanges => listing_change_fields(&self.model, self.listing_status, self.listing_tool_index),
+                Page::ListingChangeSummary => listing_change_summary_fields(&self.model, self.listing_status),
                 page if page.is_reader() => reader_fields(&self.reader, page, self.model.selected(), preview),
                 page => extra_fields::render(&self.model, page),
             }).enumerate() {

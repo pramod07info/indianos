@@ -286,6 +286,33 @@ fn listing_change_select_or_reveal_uses_exact_current_entry_and_existing_recover
 }
 
 #[test]
+fn listing_change_summary_and_kind_jump_share_full_diff_without_changing_view() {
+    use files_browser::{ChangeKind,ListingChange};
+    use files_browser_view::listing_change_summary_fields;
+    let mut b=Browser::new();
+    let ready=ListingStatus::refresh(&mut b,b"f:old\nf:stable\nd:change\n");
+    assert_eq!(listing_change_summary_fields(&b,ready)[1].bytes(),b"NO SAVED BASELINE");
+    assert_eq!(b.first_listing_change(ChangeKind::Added),None);
+    b.capture_listing_baseline();
+    let ready=ListingStatus::refresh(&mut b,b"f:stable\nf:change\nd:new\nf:fresh\n");
+    b.set_scope(Scope::Folders);b.filter_key(b'n');
+    assert_eq!(b.listing_change_summary(),Some([3,4,2,1,1]));
+    let rows=listing_change_summary_fields(&b,ready);
+    assert_eq!(rows[1].bytes(),b"BASE 3 LIVE 4");
+    assert_eq!(rows[2].bytes(),b"ADDED 2");assert_eq!(rows[3].bytes(),b"REMOVED 1");
+    assert_eq!(rows[4].bytes(),b"TYPE CHANGED 1");
+    for (kind,index) in [(ChangeKind::Retyped,0),(ChangeKind::Added,1),(ChangeKind::Removed,3)] {
+        assert_eq!(b.first_listing_change(kind),Some(index));
+    }
+    assert!(matches!(b.listing_changes(3),Some((4,Some(ListingChange::Removed(_))))));
+    assert_eq!(b.selected().unwrap().name.as_bytes(),b"new");
+    assert_eq!(b.current_view().query(),b"n");assert_eq!(b.current_view().scope,Scope::Folders);
+    let unavailable=ListingStatus::refresh(&mut b,b"f:../bad\n");
+    assert_eq!(listing_change_summary_fields(&b,unavailable)[1].bytes(),b"LIST UNAVAILABLE");
+    assert_eq!(listing_change_summary_fields(&b,unavailable)[2].bytes(),b" ");
+}
+
+#[test]
 fn listing_changes_can_capture_a_valid_empty_baseline_and_render_long_names() {
     use files_browser_view::listing_change_fields;
     let mut b = Browser::new();

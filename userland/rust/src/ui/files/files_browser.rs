@@ -508,9 +508,9 @@ impl Browser {
 
     /// Compares full validated listings, regardless of the active view filters.
     /// Yields type changes once, in current listing order, before removed entries.
-    pub fn listing_changes(&self, index: usize) -> Option<(usize, Option<ListingChange>)> {
+    fn listing_change_iter(&self) -> Option<impl Iterator<Item=ListingChange> + Clone + '_> {
         let old = self.listing_baseline.as_ref()?;
-        let mut changes = self.entries.iter().flatten().filter_map(|&current| {
+        let changes = self.entries.iter().flatten().filter_map(|&current| {
             match old.iter().flatten().find(|entry| entry.name == current.name) {
                 None => Some(ListingChange::Added(current)),
                 Some(entry) if entry.directory != current.directory => Some(ListingChange::Retyped(current)),
@@ -520,8 +520,32 @@ impl Browser {
             (!self.entries.iter().flatten().any(|current| current.name == entry.name))
                 .then_some(ListingChange::Removed(entry))
         }));
+        Some(changes)
+    }
+
+    pub fn listing_changes(&self, index: usize) -> Option<(usize, Option<ListingChange>)> {
+        let mut changes = self.listing_change_iter()?;
         let total = changes.clone().count();
         Some((total, changes.nth(index.min(total.saturating_sub(1)))))
+    }
+
+    /// Baseline/current counts and Added/Removed/Retyped counts. All
+    /// results come from the same validated full-list comparison.
+    pub fn listing_change_summary(&self) -> Option<[usize;5]> {
+        let old = self.listing_baseline.as_ref()?;
+        let mut counts=[old.iter().flatten().count(),self.entries.iter().flatten().count(),0,0,0];
+        for change in self.listing_change_iter()? {
+            counts[match change { ListingChange::Added(_)=>2, ListingChange::Removed(_)=>3, ListingChange::Retyped(_)=>4 }]+=1;
+        }
+        Some(counts)
+    }
+
+    /// First exact diff index of this kind without touching selection or filters.
+    pub fn first_listing_change(&self, kind: ChangeKind) -> Option<usize> {
+        self.listing_change_iter()?.position(|change| matches!((kind,change),
+            (ChangeKind::Added,ListingChange::Added(_)) |
+            (ChangeKind::Removed,ListingChange::Removed(_)) |
+            (ChangeKind::Retyped,ListingChange::Retyped(_))))
     }
 
     /// Select only the exact current name/type represented by the diff.
@@ -723,6 +747,8 @@ fn view_blocks(view: &SavedView, entry: &Entry, filter_extension: bool) -> ViewB
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ListingChange { Added(Entry), Removed(Entry), Retyped(Entry) }
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ChangeKind { Added, Removed, Retyped }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ExtensionGroup { pub first: Entry, pub count: usize }
