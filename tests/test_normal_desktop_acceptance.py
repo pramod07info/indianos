@@ -66,6 +66,93 @@ def literal_pixel_expectation_errors(source):
             yield f"{prefix}: translated field outside framebuffer"
 
 
+def literal_physical_key_errors(source):
+    """Preflight direct or literal-loop calls to the narrow physical key helper.
+
+    Call the real helper against a non-guest recorder; do not duplicate its
+    allowed-key table, execute the source script or claim guest input proof.
+    Computed runtime values remain covered by the real guest path.
+    """
+    errors = []
+    def check(line, value):
+        if not isinstance(value, str):
+            return
+        recorder = Mock()
+        recorder.output = bytearray()
+        try:
+            harness.acknowledged_key(recorder, value)
+        except AssertionError as exc:
+            errors.append(f"line {line}: {value!r}: {exc}")
+        else:
+            if recorder.hmp.call_args_list != [unittest.mock.call(f"sendkey {value} 80")]:
+                errors.append(f"line {line}: {value!r}: incorrect physical key command")
+
+    class StaticCalls(ast.NodeVisitor):
+        def __init__(self):
+            self.bindings = {}
+
+        def visit_For(self, node):
+            previous = self.bindings.copy()
+            targets = [node.target] if isinstance(node.target, ast.Name) else getattr(node.target, "elts", ())
+            names = [target.id if isinstance(target, ast.Name) else None for target in targets]
+            for name in names:
+                self.bindings.pop(name, None)
+            try:
+                values = ast.literal_eval(node.iter)
+            except (ValueError, TypeError):
+                values = None
+            if isinstance(values, (str, tuple, list)) and names:
+                for i, name in enumerate(names):
+                    if name is None:
+                        continue
+                    if len(names) == 1:
+                        self.bindings[name] = list(values)
+                    elif all(isinstance(v, (tuple, list)) and len(v) == len(names) for v in values):
+                        self.bindings[name] = [v[i] for v in values]
+            for statement in node.body:
+                self.visit(statement)
+            self.bindings = previous
+            for statement in node.orelse:
+                self.visit(statement)
+
+        def visit_Call(self, node):
+            if isinstance(node.func, ast.Name) and node.func.id == "acknowledged_key" and len(node.args) >= 2:
+                key = node.args[1]
+                if isinstance(key, ast.Constant):
+                    check(node.lineno, key.value)
+                elif isinstance(key, ast.Name):
+                    for value in self.bindings.get(key.id, ()):
+                        check(node.lineno, value)
+            self.generic_visit(node)
+
+    StaticCalls().visit(ast.parse(source))
+    return errors
+
+
+class PhysicalKeyPreflight(unittest.TestCase):
+    def test_static_normal_and_switcher_key_commands_use_the_real_helper_contract(self):
+        for script in ("test_normal_desktop_qemu.py", "test_window_switcher_qemu.py"):
+            with self.subTest(script=script):
+                self.assertEqual(literal_physical_key_errors((ROOT / "tools" / script).read_text()), [])
+
+    def test_rejects_the_previous_notes_help_failure_and_unapproved_tokens(self):
+        source = """
+acknowledged_key(session, "2")
+acknowledged_key(session, "3")
+for key, title in (("2", "second"), ("3", "third"), ("6", "sixth")):
+    acknowledged_key(session, key)
+for key in ("up", "ret", "q;quit"):
+    acknowledged_key(session, key)
+for key in runtime_choices():
+    acknowledged_key(session, key)
+"""
+        errors = literal_physical_key_errors(source)
+        self.assertEqual(len(errors), 4, errors)
+        self.assertEqual(sum("'3'" in e for e in errors), 2, errors)
+        self.assertTrue(any("'6'" in e for e in errors), errors)
+        self.assertTrue(any("'q;quit'" in e for e in errors), errors)
+
+
 class NotesHelpPhysicalInput(unittest.TestCase):
     def test_direct_topics_use_fixed_physical_digits_and_fresh_ack(self):
         session = Mock()
