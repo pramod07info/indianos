@@ -3424,7 +3424,7 @@ impl Manager{
      Some(SettingsPage::AboutSupport)=>about::draw_support(&mut r,self.frame.height,ink),
      Some(SettingsPage::Guide(page))=>help::draw(&mut r,h,self,page,ink),
      #[cfg(not(feature="slint-about"))]
-     Some(SettingsPage::Calculator)=>self.calculator.draw(&mut r,h,ink),
+     Some(SettingsPage::Calculator)=>self.calculator.draw(&mut r,h,ink,self.access_tools.large_labels()),
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::CalculatorHistory(page))=>self.calculator.draw_history(&mut r,h,ink,page,
       self.launcher_focus.and_then(|slot|self.launcher_choices().get(slot)).and_then(|&(_,action,_,_)|

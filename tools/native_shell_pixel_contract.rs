@@ -218,6 +218,11 @@ fn main(){
         assert_eq!(m.launcher_mode(),5);capture(&mut m,out,"session-large-guide-inert");
         key(&mut m,b'a');key(&mut m,b'a');click(&mut m,305,h-57);click(&mut m,250,h-102);
         click(&mut m,300,h-213);capture(&mut m,out,"utility-family-large-labels");
+        click(&mut m,310,h-62);click(&mut m,100,h-202);
+        for &byte in b"s2147483648/s1="{m.control(&[b'U',byte]).expect("large calculator input");}
+        capture(&mut m,out,"calculator-large-overflow");
+        for &byte in b"x12+3=="{m.control(&[b'U',byte]).expect("large calculator repeat");}
+        capture(&mut m,out,"calculator-large-repeat");
         key(&mut m,b'a');key(&mut m,b'a');key(&mut m,b'g');
         click(&mut m,170,h-200);click(&mut m,295,h-88);
         click(&mut m,160,h-55);click(&mut m,100,h-82);

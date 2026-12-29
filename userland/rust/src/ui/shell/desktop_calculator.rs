@@ -251,7 +251,27 @@ impl Calculator{
    },
   }
  }
- pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
+ pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,large:bool){
+  if large{
+   use super::dock_quick::fitted_label;
+   // Three full-height reading lanes between the normal title and keypad.
+   // The first operand ends before HIST; the operator sits in the second
+   // lane so it cannot overlap that title-band control.
+   let pending=self.repeat.filter(|_|self.first.is_none()&&self.result);
+   let operand=pending.map(|(op,b)|(b,op)).or(self.first);
+   fitted_label(row,42,h-266,76,if pending.is_some(){b"REPEAT"}else{b"FIRST"},true,ink);
+   if let Some((value,op))=operand{
+    let (digits,n)=decimal(value);
+    fitted_label(row,124,h-266,146,&digits[..n],true,ink);
+    fitted_label(row,268,h-244,80,op.label(),true,ink);
+   }else{fitted_label(row,124,h-266,146,b"NONE",true,ink);}
+   fitted_label(row,42,h-244,76,b"VALUE",true,ink);
+   let (digits,n)=decimal(self.entry);
+   let value=if self.entry==0&&self.negative{b"-0".as_slice()}else{&digits[..n]};
+   fitted_label(row,124,h-244,136,value,true,ink);
+   fitted_label(row,42,h-223,306,self.status,true,ink);
+   return;
+  }
   row.text(162,h-281,b"TYPE TAB",ink);
   if let Some((op,b))=self.repeat.filter(|_|self.first.is_none()&&self.result){
    row.text(42,h-254,b"REPEAT",ink);
@@ -521,6 +541,39 @@ mod routing_tests{
    click(&mut m,70,h-124);
    m.quarantine_pointer();assert_eq!(m.calculator,Calculator::new());
    m.control(b"Ka").unwrap();assert_eq!(m.frame.windows,original);
+  }
+ }
+ #[test]fn enlarged_calculator_operands_and_error_fit_high_contrast_without_changing_input(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);route(&mut m);
+   for &key in b"s2147483648/s1="{m.control(&[b'U',key]).unwrap();}
+   assert_eq!(m.calculator.first,Some((i32::MIN,Operator::Div)));
+   assert_eq!(m.calculator.entry,-1);
+   assert_eq!(m.calculator.status,b"NUMBER OUT OF RANGE");
+   let model=m.calculator;
+   m.access=HIGH_CONTRAST|STRONG_FOCUS;
+   m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+   pointer(&mut m,w-8,100,false);
+   for (x,off,span,text) in [(42,266,76,b"FIRST".as_slice()),(124,266,146,b"-2147483648"),
+     (42,244,76,b"VALUE"),(124,244,136,b"-1"),(268,244,80,b"DIV"),(42,223,306,b"NUMBER OUT OF RANGE")]{
+    let scale=if text.len()*18<=span{3}else{2};
+    let pitch=if text.len()*6*scale<=span{6*scale}else{5*scale+1};
+    assert!((text.len()-1)*pitch+5*scale<=span);
+    for dy in 0..21{
+     let mut pixels=vec![0;usize::from(w)];
+     m.render_row(h-off+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     for dx in 0..span{
+      let (i,local)=(dx/pitch,dx%pitch);
+      let lit=i<text.len()&&local<5*scale&&font::glyph(text[i])[dy/3]&(1<<(4-local/scale))!=0;
+      assert_eq!(pixels[x+dx]==0xffffff,lit,"field {text:?}: {dx},{dy} on {w}x{h}");
+     }
+    }
+   }
+   assert_eq!(m.calculator,model);
+   // Recover through the physical keypad, without losing the first operand.
+   m.control(b"U\x08").unwrap();m.control(b"U2").unwrap();m.control(b"U=").unwrap();
+   assert_eq!(m.calculator.entry,1073741824);
+   assert_eq!(m.calculator.status,b"RESULT");
   }
  }
  #[test]fn utility_labels_preserve_every_glyph_and_both_focus_edges(){

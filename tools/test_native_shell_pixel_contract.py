@@ -11,7 +11,7 @@ import sys
 
 from test_normal_desktop_qemu import (
     verify_layout_review_header, verify_recipe_comparison_swatches,
-    verify_text_pixels, verify_capacity_decimal, verify_utility_family_large, verify_large_window_switcher, verify_large_session, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_converter_radix_review, verify_display_preset,
+    verify_text_pixels, verify_capacity_decimal, verify_utility_family_large, verify_calculator_large, verify_large_window_switcher, verify_large_session, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_converter_radix_review, verify_display_preset,
 )
 from test_r029_desktop_qemu import parse_ppm, color_at
 
@@ -154,6 +154,8 @@ def verify(output: Path, width: int, height: int) -> None:
     if frame("session-large-guide-inert")!=frame("session-large-guide"):
         raise AssertionError("Host guide input changed state")
     verify_utility_family_large(frame("utility-family-large-labels"))
+    verify_calculator_large(frame("calculator-large-overflow"),"FIRST","-2147483648","-1","DIV","NUMBER OUT OF RANGE")
+    verify_calculator_large(frame("calculator-large-repeat"),"REPEAT","3","18","ADD","REPEAT RESULT")
     large_tools=frame("display-tools-large-labels")
     verify_text_pixels(large_tools,"display-tools-hint","TAB ENTER  A CLOSE")
     verify_text_pixels(large_tools,"display-tools-presets-label","DISPLAY PRESETS")
