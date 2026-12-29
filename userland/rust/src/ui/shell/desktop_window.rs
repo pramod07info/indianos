@@ -2943,7 +2943,7 @@ impl Manager{
    let large_session=false;
    #[cfg(not(feature="slint-about"))]
    #[cfg(not(feature="slint-about"))]
-   let large_accent=self.access_tools.large_labels()&&self.studio.is_some_and(|s|matches!(s.page,StudioPage::AccentGallery|StudioPage::AccentDetail));
+   let large_accent=self.access_tools.large_labels()&&self.studio.is_some_and(|s|matches!(s.page,StudioPage::AccentGallery|StudioPage::AccentDetail|StudioPage::StyleHistory|StudioPage::StyleCompare));
    #[cfg(feature="slint-about")] let large_accent=false;
    if large_session||large_accent{dock_quick::fitted_label(&mut r,36,h-bottom+18,if large_accent{156}else{width-32},heading,true,ink);}
    if !large_session&&!large_accent{r.text(36,h-bottom+18,heading,ink);}
@@ -3327,9 +3327,9 @@ impl Manager{
     else if studio.page==StudioPage::StyleHistory{
      let focused=self.launcher_focus.and_then(|index|self.launcher_choices().get(index))
       .and_then(|c|if let LauncherAction::Studio(a)=c.1{Some(a)}else{None});
-     studio.render_style_history(&mut r,h,ink,rgb,focused);
+     studio.render_style_history(&mut r,h,ink,rgb,focused,large_accent);
     }
-    else if studio.page==StudioPage::StyleCompare{studio.render_style_compare(&mut r,h,ink,rgb,self.style);}
+    else if studio.page==StudioPage::StyleCompare{studio.render_style_compare(&mut r,h,ink,rgb,self.style,large_accent);}
     else if studio.page==StudioPage::AccentGallery{studio.render_accent_gallery(&mut r,h,ink,rgb,large_accent);}
     else if studio.page==StudioPage::AccentDetail{studio.render_accent_detail(&mut r,h,ink,rgb,self.access&HIGH_CONTRAST!=0,self.access_tools.cool(),large_accent);}
     else if studio.page==StudioPage::RecipeCompare{studio.render_recipe_compare(&mut r,h,ink,self.theme,self.style,rgb);}

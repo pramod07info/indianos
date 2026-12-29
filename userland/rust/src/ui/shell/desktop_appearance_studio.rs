@@ -240,7 +240,10 @@ impl Studio{
  }
  #[cfg(not(feature="slint-about"))]
  pub(super) fn choices_for_access(self,large:bool)->&'static [LauncherChoice]{
-  if large&&self.page==Page::AccentGallery{&ACCENT_GALLERY_LARGE}else{self.choices()}
+  if large{match self.page{
+   Page::AccentGallery=>&ACCENT_GALLERY_LARGE,Page::StyleHistory=>&STYLE_HISTORY_LARGE,
+   Page::StyleCompare=>&STYLE_COMPARE_LARGE,_=>self.choices(),
+  }}else{self.choices()}
  }
  #[cfg(not(feature="slint-about"))]
  pub(super) fn render_accent_gallery(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,large:bool){
@@ -256,22 +259,25 @@ impl Studio{
   if !large{row.text(42,h-57,b"STYLE PREVIEW ONLY",ink);}
  }
  #[cfg(not(feature="slint-about"))]
- pub(super) fn render_style_history(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,focus:Option<Action>){
+ pub(super) fn render_style_history(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,focus:Option<Action>,large:bool){
   let (title,other)=if focus==Some(StyleRedo){(b"REDO TO".as_slice(),self.style_redo)}
    else if focus==Some(StyleUndo)||self.style_undo.is_some(){(b"UNDO TO".as_slice(),self.style_undo)}
    else{(b"REDO TO".as_slice(),self.style_redo)};
-  Self::render_style_pair(row,h,ink,rgb,[(b"CURRENT".as_slice(),Some(self.draft)),(title,other)]);
-  row.text(42,h-57,b"DRAFT ONLY NO APPLY",ink);
+  Self::render_style_pair(row,h,ink,rgb,[(if large{b"DRAFT".as_slice()}else{b"CURRENT".as_slice()},Some(self.draft)),(title,other)],large);
+  if !large{row.text(42,h-57,b"DRAFT ONLY NO APPLY",ink);}
  }
  #[cfg(not(feature="slint-about"))]
- fn render_style_pair(row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,columns:[(&[u8],Option<StyleSpec>);2]){
+ fn render_style_pair(row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,columns:[(&[u8],Option<StyleSpec>);2],large:bool){
+  use super::dock_quick::fitted_label;
   for (x,(heading,style)) in [42,205].into_iter().zip(columns){
-   row.text(x,h-249,heading,ink);
-   let Some(style)=style else {row.text(x,h-231,b"NONE",ink);continue;};
-   row.fill(x,h-231,16,14,rgb(style.accent()));row.text(x+23,h-231,accent_name(style.accent),ink);
-   row.text(x,h-207,match style.wallpaper{1=>b"WALL REVERSE",2=>b"WALL FLAT",_=>b"WALL GRAD"},ink);
-   row.text(x,h-184,if style.crisp{b"CHROME CRISP"}else{b"CHROME STD"},ink);
-   row.text(x,h-161,if style.quiet_dock{b"DOCK QUIET"}else{b"DOCK STD"},ink);
+   let (heading_y,accent_y,wall_y,chrome_y,dock_y)=if large{(249,224,199,174,149)}else{(249,231,207,184,161)};
+   fitted_label(row,x,h-heading_y,145,heading,large,ink);
+   let Some(style)=style else {fitted_label(row,x,h-accent_y,145,b"NONE",large,ink);continue;};
+   row.fill(x,h-accent_y,16,if large{21}else{14},rgb(style.accent()));
+   fitted_label(row,x+23,h-accent_y,120,accent_name(style.accent),large,ink);
+   fitted_label(row,x,h-wall_y,145,match style.wallpaper{1=>b"WALL REVERSE",2=>b"WALL FLAT",_=>b"WALL GRAD"},large,ink);
+   fitted_label(row,x,h-chrome_y,145,if style.crisp{b"CHROME CRISP"}else{b"CHROME STD"},large,ink);
+   fitted_label(row,x,h-dock_y,145,if style.quiet_dock{b"DOCK QUIET"}else{b"DOCK STD"},large,ink);
   }
  }
  #[cfg(not(feature="slint-about"))]
@@ -280,11 +286,11 @@ impl Studio{
    +u8::from(self.draft.crisp!=applied.crisp)+u8::from(self.draft.quiet_dock!=applied.quiet_dock)
  }
  #[cfg(not(feature="slint-about"))]
- pub(super) fn render_style_compare(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,applied:StyleSpec){
-  Self::render_style_pair(row,h,ink,rgb,[(b"APPLIED",Some(applied)),(b"DRAFT",Some(self.draft))]);
+ pub(super) fn render_style_compare(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,applied:StyleSpec,large:bool){
+  Self::render_style_pair(row,h,ink,rgb,[(b"APPLIED",Some(applied)),(b"DRAFT",Some(self.draft))],large);
   let summary=[b'0'+self.style_difference_count(applied),b' ',b'C',b'H',b'A',b'N',b'G',b'E',b'D'];
-  row.text(42,h-126,&summary,ink);
-  row.text(42,h-57,b"NO STYLE APPLIED",ink);
+  super::dock_quick::fitted_label(row,42,h-if large{118}else{126},285,&summary,large,ink);
+  if !large{row.text(42,h-57,b"NO STYLE APPLIED",ink);}
  }
  /// Read-only view of the candidate color and the actual keyboard focus
  /// cue. Cool Focus takes precedence over High Contrast, as in the renderer.
@@ -521,6 +527,17 @@ const STYLE_HISTORY:[LauncherChoice;4]=[
 #[cfg(not(feature="slint-about"))]
 const STYLE_COMPARE:[LauncherChoice;1]=[
  c(32,87,StyleCompareBack,b"BACK EDITS",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const STYLE_HISTORY_LARGE:[LauncherChoice;4]=[
+ ((32,123,153,24),LauncherAction::Studio(StyleUndo),b"UNDO EDIT",b""),
+ ((195,123,153,24),LauncherAction::Studio(StyleRedo),b"REDO EDIT",b""),
+ ((32,91,153,24),LauncherAction::Studio(StyleHistoryBack),b"BACK STYLE",b""),
+ ((195,91,153,24),LauncherAction::Studio(StyleCompare),b"COMPARE",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const STYLE_COMPARE_LARGE:[LauncherChoice;1]=[
+ ((32,91,153,24),LauncherAction::Studio(StyleCompareBack),b"BACK EDITS",b""),
 ];
 #[cfg(not(feature="slint-about"))]
 const fn accent_pick(x:i32,y:i32,index:u8)->LauncherChoice{
@@ -939,6 +956,33 @@ mod contrast_tests{
    click(&mut m,100,h-76);assert_eq!(m.launcher_focus,Some(STYLE_COMPARE_INDEX));
    assert!(m.studio.unwrap().style_undo==before.style_undo);assert!(m.studio.unwrap().style_redo==before.style_redo);
    assert!(m.style==applied);assert_eq!(m.frame.windows,windows);
+  }
+ }
+ #[test]
+ fn style_recovery_large_labels_use_actual_access_and_relocated_controls(){
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=fixture(w,h);let applied=m.style;
+   m.control(b"Ka").unwrap();click(&mut m,84,h-90);click(&mut m,84,h-57);click(&mut m,245,h-102);
+   click(&mut m,245,h-184);click(&mut m,100,h-157);click(&mut m,245,h-205);
+   m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+   click(&mut m,245,h-90);assert_eq!(m.studio.unwrap().page,Page::StyleCompare);
+   let before=m.studio.unwrap();assert_eq!(before.style_difference_count(applied),2);
+   let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (x,off,label,span) in [(42,249,b"APPLIED".as_slice(),145),(205,199,b"WALL REVERSE",145),(42,118,b"2 CHANGED",285)]{
+     for y in h-off..h-off+21{
+      let mut pixels=vec![0;usize::from(w)];m.render_row(y,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      let mut expected=vec![0;usize::from(w)];
+      super::super::dock_quick::fitted_label(&mut SceneRow{y:y as i32,pixels:&mut expected},x as i32,(h-off)as i32,span as i32,label,true,ink);
+      assert!(pixels[x..x+span].iter().zip(&expected[x..x+span]).all(|(&a,&b)|(a==ink)==(b==ink)),"{w} {label:?} {y}");
+     }
+    }
+   }
+   click(&mut m,100,h-90);assert_eq!(m.studio.unwrap().page,Page::StyleHistory);assert_eq!(m.launcher_focus,Some(STYLE_COMPARE_INDEX));
+   click(&mut m,100,h-122);assert_eq!(m.studio.unwrap().draft.wallpaper,0);assert!(m.style==applied);
+   click(&mut m,245,h-122);assert!(m.studio.unwrap().draft==before.draft);assert!(m.style==applied);
+   click(&mut m,100,h-90);assert_eq!(m.studio.unwrap().page,Page::Style);assert_eq!(m.launcher_focus,Some(STYLE_HISTORY_INDEX));
   }
  }
  #[test]
