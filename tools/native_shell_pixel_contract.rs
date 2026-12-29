@@ -100,6 +100,11 @@ fn main(){
         for &byte in b"1xn"{m.control(&[b'U',byte]).expect("inert converter input");}
         capture(&mut m,out,"converter-bit-review-inert");
         key(&mut m,b'\n');capture(&mut m,out,"converter-bit-review-return");
+        for &byte in b"nx4294967295t"{m.control(&[b'U',byte]).expect("duration input");}
+        click(&mut m,310,h-186);capture(&mut m,out,"converter-duration-review");
+        for &byte in b"1xn"{m.control(&[b'U',byte]).expect("inert duration input");}
+        capture(&mut m,out,"converter-duration-inert");
+        click(&mut m,310,h-62);capture(&mut m,out,"converter-duration-return");
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,0x10);key(&mut m,b'\n');click(&mut m,250,h-102);

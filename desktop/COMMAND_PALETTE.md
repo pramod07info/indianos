@@ -204,6 +204,13 @@ and focused Bits control. A rejected overflowing digit disables Bits
 until explicitly recovered. Closing or losing authenticated input still
 clears the local converter state.
 
+In TIME mode, **Days** opens a read-only breakdown of the entered literal
+into total seconds and exact whole days, remaining hours, minutes, and seconds.
+For the maximum unsigned 32-bit value, the breakdown is 49,710 days,
+6 hours, 28 minutes and 15 seconds. Back restores the original seconds
+and Days focus. Keyboard editing is inert during inspection. Overflow
+disables review until explicitly recovered. No clock or calendar is read.
+
 ## Discover the desktop tools from Apps
 
 The native Apps menu now has a keyboard- and pointer-selectable **Tools**

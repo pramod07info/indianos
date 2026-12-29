@@ -172,6 +172,16 @@ def verify_converter_bit_review(image, value: int) -> None:
         verify_text_pixels(image, "converter-review-" + field, expected)
 
 
+def verify_converter_duration_review(image, value: int) -> None:
+    days, remainder = divmod(value, 86400)
+    hours, remainder = divmod(remainder, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    verify_text_pixels(image, "converter-review-title", "DURATION REVIEW")
+    for field, expected in zip(("total", "days", "hours", "minutes", "seconds"),
+                               (value, days, hours, minutes, seconds)):
+        verify_text_pixels(image, "converter-duration-" + field, str(expected))
+
+
 def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, int, int]:
     width, height, pixels = image
     if width < 640 or height < 480 or len(pixels) != width * height * 3:
@@ -310,7 +320,10 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                             "binary-dec": (90, 218, 120),
                             "review-title": (42, 254, 300), "review-unsigned": (150, 226, 144),
                             "review-signed": (150, 198, 144), "review-hex": (150, 170, 144),
-                            "review-ones": (150, 142, 144), "review-zeros": (150, 114, 144)}[suffix]
+                            "review-ones": (150, 142, 144), "review-zeros": (150, 114, 144),
+                            "duration-total": (150, 226, 144), "duration-days": (150, 198, 144),
+                            "duration-hours": (150, 170, 144), "duration-minutes": (150, 142, 144),
+                            "duration-seconds": (150, 114, 144)}[suffix]
         y = height - offset
     elif field.startswith("capacity-"):
         suffix = field.removeprefix("capacity-")
@@ -4447,6 +4460,15 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     click(utility_park, (230, height - 274))  # DEL explicitly discards the rejected digit.
     recovered = shot("converter-recovered")
     verify_text_pixels(recovered, "converter-output", "4294967295")
+    enter_utility("t")
+    click(utility_park, (310, height - 186))
+    verify_converter_duration_review(shot("converter-duration-review"), 4294967295)
+    enter_utility("1", "x", "n")
+    verify_converter_duration_review(shot("converter-duration-inert"), 4294967295)
+    click(utility_park, (310, height - 62))
+    duration_return = shot("converter-duration-return")
+    verify_text_pixels(duration_return, "converter-input", "4294967295")
+    verify_text_pixels(duration_return, "converter-output", "1193046H 28M 15S")
     enter_utility("x", "h", "shift-a", "f")
     typed_hex = shot("converter-typed-hex")
     verify_text_pixels(typed_hex, "converter-input", "AF")

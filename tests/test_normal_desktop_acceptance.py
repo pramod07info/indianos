@@ -1530,7 +1530,10 @@ class NormalDesktopControls(unittest.TestCase):
             # title/input/unit/value checks, and 10 restored binary checks.
             # Bit review adds 6 exact values twice (initial and inert
             # keyboard input) and 3 restored binary fields.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 237)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 251)
+            # Duration inspection adds six values twice and two restored fields.
+            self.assertEqual([check[1] for check in new_checks if check[0] == "converter-duration-days"], ["49710"] * 2)
+            self.assertEqual([check[1] for check in new_checks if check[0] == "converter-duration-seconds"], ["15"] * 2)
             self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-signed"], ["-2147483647"] * 2)
             self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-ones"], ["2"] * 2)
             self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-zeros"], ["30"] * 2)

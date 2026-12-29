@@ -11,7 +11,7 @@ import sys
 
 from test_normal_desktop_qemu import (
     verify_layout_review_header, verify_recipe_comparison_swatches,
-    verify_text_pixels, verify_capacity_decimal, verify_status_pointer_edges, verify_converter_bit_review, verify_display_preset,
+    verify_text_pixels, verify_capacity_decimal, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_display_preset,
 )
 from test_r029_desktop_qemu import parse_ppm, color_at
 
@@ -72,6 +72,11 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(returned,"converter-binary-hi","1000000000000000")
     verify_text_pixels(returned,"converter-binary-lo","0000000000000001")
     verify_text_pixels(returned,"converter-binary-dec","2147483649")
+    for name in ("converter-duration-review","converter-duration-inert"):
+        verify_converter_duration_review(frame(name),4294967295)
+    returned=frame("converter-duration-return")
+    verify_text_pixels(returned,"converter-input","4294967295")
+    verify_text_pixels(returned,"converter-output","1193046H 28M 15S")
     capacity=frame("capacity-all")
     verify_text_pixels(capacity,"capacity-all-title","ALL UNITS")
     verify_text_pixels(capacity,"capacity-bytes","1099511627899")
