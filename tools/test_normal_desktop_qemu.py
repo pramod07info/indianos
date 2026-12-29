@@ -2668,6 +2668,23 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
     styled = screen("mint-focus")
     if color_at(styled, 203, height - 195) != bytes((105, 215, 193)):
         raise AssertionError("Live Style preview changed its sample rather than its real keyboard focus")
+    move("tab")
+    choose()  # Accent gallery, preserves the Mint draft.
+    verify_text_pixels(screen("accent-gallery"),"appearance-title","ACCENT COLORS")
+    move("tab",5)
+    choose()  # Teal, preview only.
+    gallery=screen("accent-gallery-teal")
+    if color_at(gallery,43,height-230)!=bytes((105,215,193)) or color_at(gallery,206,height-230)!=bytes((38,181,184)):
+        raise AssertionError("Accent gallery failed to distinguish the draft from live candidate")
+    if color_at(gallery,225,height-174)!=bytes((38,181,184)):
+        raise AssertionError("Accent gallery Teal swatch does not match its actual preview token")
+    move("up",6)
+    choose()  # Cancel returns to the exact prior Mint draft.
+    returned=screen("accent-gallery-canceled")
+    verify_text_pixels(returned,"appearance-title","STYLE STUDIO")
+    if color_at(returned,43,height-230)!=bytes((105,215,193)):
+        raise AssertionError("Cancel changed the Style draft")
+    move("up") # Next Accent, then preserve the original Apply route.
     move("up", 2)
     choose()  # Apply Style and return to comparison.
     acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
