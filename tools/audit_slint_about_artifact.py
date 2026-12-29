@@ -215,6 +215,39 @@ def audit(path: Path, revision: str, digest: str, viewport: str) -> dict:
                 "frame_scope": FRAME_SCOPE, "recovery_scope": RECOVERY_SCOPE}
 
 
+def audit_matrix(artifact: Path, peer_artifact: Path, revision: str,
+                 digest: str, peer_digest: str, viewport: str) -> dict:
+    """Independently replay both viewport archives, then bind a shared build."""
+    if viewport not in VIEWPORTS or len(VIEWPORTS) != 2:
+        raise AssertionError("matrix requires both supported viewports")
+    peer_viewport = next(name for name in VIEWPORTS if name != viewport)
+    # Never accept two copies of one receipt as independent viewport proof.
+    if artifact.resolve() == peer_artifact.resolve() or digest == peer_digest:
+        raise AssertionError("matrix requires distinct viewport archives")
+    first = audit(artifact, revision, digest, viewport)
+    peer = audit(peer_artifact, revision, peer_digest, peer_viewport)
+    for result, expected_view, expected_digest in (
+        (first, viewport, digest), (peer, peer_viewport, peer_digest),
+    ):
+        if (result["revision"] != revision or result["viewport"] != expected_view
+                or result["artifact_sha256"] != expected_digest):
+            raise AssertionError("matrix receipt identity mismatch")
+        if not all(result[name] is True for name in (
+            "healthy_final_files_capture", "recovery_frame_work_indexed", "recovery_sources_indexed",
+        )):
+            raise AssertionError("matrix requires indexed recovery and healthy Files proof")
+    # Both hashes and resolved addresses/bytes must match; don't equate
+    # matching text, timing values or screenshots with matching binaries.
+    if first["recovery_source_identity"] != peer["recovery_source_identity"]:
+        raise AssertionError("matrix recovery source identity differs across viewports")
+    return {
+        "revision": revision,
+        "viewports": {viewport: first, peer_viewport: peer},
+        "shared_recovery_source_identity": first["recovery_source_identity"],
+        "scope": "two independently replayed viewport archives with the same retained recovery sources; not physical latency or active-gesture qualification",
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifact", type=Path)
@@ -227,7 +260,17 @@ def main():
                         help="require indexed per-incarnation recovery frame measurements")
     parser.add_argument("--require-recovery-sources", action="store_true",
                         help="require indexed source binaries and replay their debugger symbols")
+    parser.add_argument("--peer-artifact", type=Path,
+                        help="replay a distinct archive for the other supported viewport")
+    parser.add_argument("--peer-sha256", help="known digest of the peer archive")
     args = parser.parse_args()
+    if bool(args.peer_artifact) != bool(args.peer_sha256):
+        parser.error("matrix replay requires both peer artifact and digest")
+    if args.peer_artifact is not None:
+        result = audit_matrix(args.artifact, args.peer_artifact, args.revision,
+                              args.sha256, args.peer_sha256, args.viewport)
+        print(json.dumps(result, indent=2))
+        return
     result = audit(args.artifact, args.revision, args.sha256, args.viewport)
     if args.require_final_files and not result["healthy_final_files_capture"]:
         raise AssertionError("missing final healthy Files proof")

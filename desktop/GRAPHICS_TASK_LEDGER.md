@@ -487,3 +487,43 @@ This is provenance for the retained source and observed debugger target,
 not proof that every byte of the booted ISO matches a rebuilt image.
 There is no active-gesture failure, allocation-failure, or physical
 latency qualification; D04, D05 and D08 remain In progress.
+
+
+### Exact cross-viewport Slint recovery source identity
+
+[#1086 merged main](https://github.com/pramod07info/indianos/actions/runs/52441343385)
+at 0076df20ed2e0cdb649f8ee2398bd4fac1696444 and
+[#1088 PR](https://github.com/pramod07info/indianos/actions/runs/52441653719)
+at e815dc98b883de4225816b1a67386ef4f22eac4a completed both actual QEMU
+viewports. The downloaded ZIP sizes, SHA-256 values, CRCs, exact receipts,
+full framebuffer samples, serial transitions, debugger addresses and retained
+ELF/initramfs membership all replayed successfully.
+
+| Revision / viewport | Artifact | SHA-256 | Recovery source receipt |
+| --- | --- | --- | --- |
+| #1086 main 1280×800 | 18112190643 | 7dcce221ac8f530786c799fe4a0a1672c2f03765b2ff297661e7d4e13336eeac | historical, independently replayed |
+| #1086 main 640×480 | 18111387193 | 0f8715e6fc5811c38a986b29238183247dd722907d9823209c109d431d16ab68 | historical, independently replayed |
+| #1088 PR 1280×800 | 18111293046 | 41a0df4d937079abd7b5b2edf3582b99ca726f27d162315513a9ada0d6490f89 | exact indexed match |
+| #1088 PR 640×480 | 18110344260 | babed1b4346a1ef08e86e170e9958db81667ab8520a7e8ed9b804a6e6a2a63b4 | exact indexed match |
+
+All four show the final healthy Files surface, 46 healthy transitions,
+3,352 retained and 4,688 peak heap bytes, indexed recovery frame work.
+Both #1088 jobs additionally pass the new strict cross-viewport offline
+matrix replay: their compositor ELF SHA-256
+85920252447e881e3d5ce417acd51cbfe73dbd203657b9979cf011d7fb1f7c4b and
+initramfs SHA-256 dd2f6456c2810ca1a12f8a7348596856ce0d826a2dd27390c926afde8c775e63
+match exactly. Kernel SHA-256 2a87848fedd98f91790f4f22783f3c58f44ae4474685afdedeb62af1c309e962,
+ACTIVE_PROCESS 0xffffffff801354b8, frame-row 0x422de7 and expected executable
+bytes 4889fe6a25586a05 match. The #1086 historical source identities match
+their earlier PR artifacts but were not indexed; they do not satisfy
+the new strict pair requirement.
+
+A downstream CI matrix audit now downloads the two independently produced
+artifacts, replays each from its own archive, requires both scoped source
+and frame indexes, and compares the retained binaries and resolved debugger
+identities. Wrong viewport/revision, duplicate archives, absent proof or
+mismatched sources fail; individual guest checks remain unchanged. The
+new downstream job itself awaits its exact-head run. No new guest was
+started by this offline replay and no D04, D05 or D08 row is promoted:
+active gesture fault, allocation failure and real hardware measurements
+remain unqualified.

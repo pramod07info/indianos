@@ -110,3 +110,55 @@ jobs:
           path: build/slint-about-evidence/
           if-no-files-found: ignore
           retention-days: 14
+
+  slint-about-matrix-audit:
+    needs: slint-about-qemu
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact source revision
+        run: python3 tools/verify_ci_sha.py --expected "$EXPECTED_SHA" --observed "$(git rev-parse HEAD)"
+      - uses: actions/download-artifact@v4
+        with:
+          name: slint-about-1280x800-${{ env.EXPECTED_SHA }}
+          path: build/slint-about-matrix/slint-about-1280x800-${{ env.EXPECTED_SHA }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: slint-about-640x480-${{ env.EXPECTED_SHA }}
+          path: build/slint-about-matrix/slint-about-640x480-${{ env.EXPECTED_SHA }}
+      - name: Verify both independent viewport receipts share identical retained sources
+        run: |
+          set -euo pipefail
+          command -v nm
+          python3 - <<'PYTHON'
+          import os
+          from pathlib import Path
+          import shutil
+          revision = os.environ["EXPECTED_SHA"]
+          root = Path("build/slint-about-matrix")
+          expected = {f"slint-about-{size}-{revision}" for size in ("1280x800", "640x480")}
+          if {p.name for p in root.iterdir()} != expected or not all((root / name).is_dir() for name in expected):
+              raise AssertionError("matrix requires exactly two separately downloaded viewport artifacts")
+          for size in ("1280x800", "640x480"):
+              shutil.make_archive(f"build/slint-about-matrix-{size}", "zip", root / f"slint-about-{size}-{revision}")
+          PYTHON
+          wide=build/slint-about-matrix-1280x800.zip
+          compact=build/slint-about-matrix-640x480.zip
+          python3 tools/audit_slint_about_artifact.py "$wide" \
+            --revision "$EXPECTED_SHA" --viewport 1280x800 \
+            --sha256 "$(sha256sum "$wide" | cut -d ' ' -f1)" \
+            --peer-artifact "$compact" --peer-sha256 "$(sha256sum "$compact" | cut -d ' ' -f1)" \
+            | tee build/slint-about-matrix-summary.json
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: slint-about-matrix-audit-${{ env.EXPECTED_SHA }}
+          path: build/slint-about-matrix-summary.json
+          if-no-files-found: error
+          retention-days: 14

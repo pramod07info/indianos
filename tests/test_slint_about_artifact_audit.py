@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 try:
-    from audit_slint_about_artifact import audit, compare_measurements, compare_recovery_measurements, fault_boundary, FRAME_SCOPE, RECOVERY_SCOPE, SOURCE_ROOT, recovery_source_identity
+    from audit_slint_about_artifact import audit, audit_matrix, compare_measurements, compare_recovery_measurements, fault_boundary, FRAME_SCOPE, RECOVERY_SCOPE, SOURCE_ROOT, recovery_source_identity
     from test_slint_about_qemu import FRAME_PRESENTED_LINE, FRAME_PUBLISHED_LINE, verify_samples
 finally:
     sys.path.pop(0)
@@ -108,6 +108,41 @@ class AboutArtifactAudit(unittest.TestCase):
                 z.writestr("receipt.json", '{"revision":"'+ "a"*40 +'","viewport":"640x480","evidence_sha256":{"a":"first","a":"second"}}')
             with self.assertRaisesRegex(AssertionError, "duplicate receipt key"):
                 audit(path, "a"*40, hashlib.sha256(path.read_bytes()).hexdigest(), "640x480")
+
+    def test_matrix_requires_distinct_exact_viewports_and_matching_indexed_sources(self):
+        from copy import deepcopy
+        rev, digest, peer_digest = "a"*40, "b"*64, "c"*64
+        identity = {"sha256": {SOURCE_ROOT+"kernel.elf": "1"*64,
+                               SOURCE_ROOT+"compositor.elf": "2"*64,
+                               SOURCE_ROOT+"initramfs.img": "3"*64},
+                    "kernel_active_process": "0x1234", "compositor_frame_row": "0x400000",
+                    "expected_executable_bytes": "1234567890abcdef"}
+        first = {"revision": rev, "viewport": "1280x800", "artifact_sha256": digest,
+                 "healthy_final_files_capture": True, "recovery_frame_work_indexed": True,
+                 "recovery_sources_indexed": True, "recovery_source_identity": identity}
+        peer = dict(deepcopy(first), viewport="640x480", artifact_sha256=peer_digest)
+        args = (Path("wide.zip"), Path("compact.zip"), rev, digest, peer_digest, "1280x800")
+        with patch("audit_slint_about_artifact.audit", side_effect=[first, peer]) as replay:
+            result = audit_matrix(*args)
+        self.assertEqual(replay.call_count, 2)
+        self.assertEqual(result["shared_recovery_source_identity"], identity)
+        self.assertEqual(set(result["viewports"]), {"1280x800", "640x480"})
+        for bad in (dict(peer, revision="d"*40),dict(peer, viewport="1280x800"),
+                    dict(peer, artifact_sha256=digest),dict(peer, recovery_sources_indexed=False),
+                    dict(peer, recovery_frame_work_indexed=False),dict(peer, healthy_final_files_capture=False)):
+            with patch("audit_slint_about_artifact.audit",side_effect=[first,bad]), self.assertRaises(AssertionError):
+                audit_matrix(*args)
+        for key in ("sha256","compositor_frame_row","expected_executable_bytes"):
+            bad=deepcopy(peer)
+            if key=="sha256": bad["recovery_source_identity"][key][SOURCE_ROOT+"kernel.elf"]="4"*64
+            else: bad["recovery_source_identity"][key]="0"
+            with patch("audit_slint_about_artifact.audit",side_effect=[first,bad]), self.assertRaisesRegex(AssertionError,"source identity"):
+                audit_matrix(*args)
+        for same in ((Path("wide.zip"),Path("wide.zip"),rev,digest,peer_digest,"1280x800"),
+                     (Path("wide.zip"),Path("compact.zip"),rev,digest,digest,"1280x800")):
+            with patch("audit_slint_about_artifact.audit") as replay, self.assertRaisesRegex(AssertionError,"distinct"):
+                audit_matrix(*same)
+            replay.assert_not_called()
 
     def test_unique_exact_boundary(self):
         self.assertEqual(fault_boundary(b"unrelated\nG4 fault serial boundary: 12345\n"), 12345)
