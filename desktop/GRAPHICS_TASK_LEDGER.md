@@ -626,3 +626,44 @@ This is host-only per-frame work, not a QEMU timing result, hardware
 measurement, or release qualification. Exact-head guest validation and
 D05's target measurement remain pending. The frozen alpha, required
 guest assertions and optional Slint route are unchanged.
+
+### Exact #1094 PR: strict portable Slint matrix replay (2026-12-29)
+
+The repaired [PR #1094 head 63c9c54a522d75d2399d593a463b1f8515a72b76](https://github.com/pramod07info/indianos/commit/63c9c54a522d75d2399d593a463b1f8515a72b76)
+passed its [real Slint About QEMU matrix](https://github.com/pramod07info/indianos/actions/runs/52523930312).
+Independently downloaded all three actual CI archives; their sizes, ZIP CRC
+and GitHub SHA-256 digests match. The strict replay now matches the CI
+matrix summary including both portable member-byte digests, actual
+framebuffer pixels, first/final native Files frames, real fault boundaries,
+per-incarnation card events and shared binary identity.
+
+| Viewport / summary | Artifact ID | Archive SHA-256 |
+| --- | --- | --- |
+| 1280×800 | 18146611169 | `15d98f534c757f09dd8f0bf514acc6ceaaa0174bacd807dec9738c73b2b670af` |
+| 640×480 | 18146066985 | `aee9b308038603501bf1b4f405de7e33e0cc1795fa19cd9d38b7146510682c9c` |
+| Matrix summary | 18145527586 | `0e69a196a912e187275d96f2235914c45939f5850e2738e47c974257e5818d84` |
+
+Both viewports independently contain 46 completed card transitions,
+3,352 retained heap bytes and 4,688 ordinary peak heap bytes. The final
+healthy Files readback and native fallback passed at both sizes.
+The fault serial boundaries are 47,821 and 43,333 respectively. The shared
+recovery compositor SHA-256 is
+`8558dc98e63fcc9426b1ec0a7255ec908e854485610e858e206907f1cb0a7381`;
+the initramfs is
+`c554d22d564e75bdc8124eaa52c9b3dc671c41c19ef826c106f500afd97a3633`;
+the kernel is
+`2a87848fedd98f91790f4f22783f3c58f44ae4474685afdedeb62af1c309e962`.
+
+| Viewport | Cold / max-warm Display frame cycles | Before fault About open / close | Replacement About open / close |
+| --- | --- | --- | --- |
+| 1280×800 | 1,148,643,812 / 1,095,398,938 | 1,116,221,554 / 1,049,149,756 | 1,105,156,182 / 1,042,619,488 |
+| 640×480 | 697,670,956 / 641,809,064 | 678,773,346 / 609,256,938 | 666,763,646 / 608,946,324 |
+
+These whole-frame counters include native composition and upload; do not
+treat them as isolated Slint or physical latency. Re-running the same
+actual archives with `--require-heap-pressure` correctly rejects them:
+the controlled pressure receipts added in the next batch did not exist
+on this PR. B06, D04, D05 and D08 remain **In progress**; this is not
+active-gesture fault, allocator panic, final release or hardware
+qualification. The full native combined regression for #1094 was still
+running when this evidence was independently replayed.
