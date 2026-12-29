@@ -5791,6 +5791,35 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     move_pointer(session, pointer, (width // 2, height - 12))
     pointer = (width // 2, height - 12)
     verify_utility_family_large(shot("utility-family-large-labels"))
+    click((310,height-62))   # Back to the same utility catalog.
+    click((100,height-152))  # Converter.
+    utility_keys(session,*"4095","t")
+    click((310,height-124))  # Build.
+    click((310,height-110))  # Enlarged Minutes hit target.
+    utility_keys(session,"x","2","0")
+    move_pointer(session,pointer,park)
+    pointer=park
+    draft_large=shot("duration-build-large-labels")
+    for x,off,label,span in ((42,254,"D",24),(66,254,"0",108),(174,254,"H",24),(198,254,"1",144),
+                           (42,231,"M",24),(66,231,"20",108),(174,231,"S",24),(198,231,"15",144),
+                           (42,208,"TOTAL S",96),(138,208,"4815",204)):
+        scale=3 if len(label)*18<=span else 2
+        for dy in range(21):
+            for dx in range(span):
+                cell,local=divmod(dx,scale*6)
+                lit=cell<len(label) and local<scale*5 and GLYPHS[label[cell]][dy//3] & (1<<(4-local//scale))
+                if (color_at(draft_large,x+dx,height-off+dy)==bytes((38,53,80)))!=bool(lit):
+                    raise AssertionError(f"Duration builder enlarged text clipped: {label}")
+    click((150,height-92))  # Zero only the private candidate.
+    move_pointer(session,pointer,park)
+    pointer=park
+    quick_glyphs(shot("duration-build-large-zero"),138,height-208,204,"0")
+    click((230,height-92))  # Restore prior seconds, no implicit Apply.
+    move_pointer(session,pointer,park)
+    pointer=park
+    quick_glyphs(shot("duration-build-large-reset"),138,height-208,204,"4095")
+    click((100,height-62))  # Cancel.
+    verify_text_pixels(shot("duration-build-large-canceled"),"converter-input","4095")
     acknowledged_key(session, "a", "desktop Settings closed")
     click((460, height - 25))
     click((115, height - 237))

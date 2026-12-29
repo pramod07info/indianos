@@ -9,7 +9,7 @@ impl Mode{
  const fn base(self)->u32{match self{Self::Hex=>16,Self::Binary=>2,Self::Octal=>8,_=>10}}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear,BitReview,TimeReview,RadixReview,BackReview,ComposeDuration,DurationPart(u8),DurationApply,DurationCancel}
+pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear,BitReview,TimeReview,RadixReview,BackReview,ComposeDuration,DurationPart(u8),DurationApply,DurationCancel,DurationZero,DurationRestore}
 impl Key{
  pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
   b'0'..=b'9'=>Self::Digit(byte-b'0'),
@@ -55,17 +55,18 @@ impl DurationDraft{
    _=>{},
   }
  }
- fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
-  let mut digits=[0;10];
-  for (x,y,label,part) in [(42,254,b"D".as_slice(),0),(174,254,b"H",1),(42,236,b"M",2),(174,236,b"S",3)]{
-   row.text(x,h-y,label,ink);
-   let n=numeric::put_decimal(&mut digits,self.parts[part]);row.text(x+24,h-y,&digits[..n],ink);
+ fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,large:bool){
+  use super::dock_quick::fitted_label;
+  let mut digits=[0;10];let middle=if large{231}else{236};let bottom=if large{208}else{218};
+  for (x,y,label,part,width) in [(42,254,b"D".as_slice(),0,108),(174,254,b"H",1,144),(42,middle,b"M",2,108),(174,middle,b"S",3,144)]{
+   fitted_label(row,x,h-y,24,label,large,ink);
+   let n=numeric::put_decimal(&mut digits,self.parts[part]);fitted_label(row,x+24,h-y,width,&digits[..n],large,ink);
   }
-  if self.rejected{row.text(42,h-218,b"FIX FIELD DEL OR CLR",ink);}
+  if self.rejected{fitted_label(row,42,h-bottom,306,b"FIX FIELD DEL OR CLR",large,ink);}
   else if let Some(total)=self.total(){
-   row.text(42,h-218,b"TOTAL S",ink);
-   let n=numeric::put_decimal(&mut digits,total);row.text(138,h-218,&digits[..n],ink);
-  }else{row.text(42,h-218,b"TOTAL OUT OF RANGE",ink);}
+   fitted_label(row,42,h-bottom,96,b"TOTAL S",large,ink);
+   let n=numeric::put_decimal(&mut digits,total);fitted_label(row,138,h-bottom,204,&digits[..n],large,ink);
+  }else{fitted_label(row,42,h-bottom,306,b"TOTAL OUT OF RANGE",large,ink);}
  }
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
@@ -75,11 +76,15 @@ impl Converter{
  pub(super) const fn seeded(value:u32)->Self{Self{mode:Mode::Decimal,value,entered:true,invalid:false,review:false,draft:None}}
  pub(super) fn mode(self)->Mode{self.mode}
  pub(super) fn duration_field(self)->Option<u8>{self.draft.map(|d|d.field)}
- pub(super) fn choices(self)->&'static [LauncherChoice]{
-  if self.draft.is_some(){&DURATION_CHOICES}else if self.review{&REVIEW_CHOICES}else if self.mode==Mode::Binary{&BINARY_CHOICES}else if self.mode==Mode::Time{&TIME_CHOICES}else if matches!(self.mode,Mode::Decimal|Mode::Octal){&DECIMAL_CHOICES}else{&CHOICES}
+ pub(super) fn choices(self,large:bool)->&'static [LauncherChoice]{
+  if self.draft.is_some(){if large{&DURATION_LARGE_CHOICES}else{&DURATION_CHOICES}}else if self.review{&REVIEW_CHOICES}else if self.mode==Mode::Binary{&BINARY_CHOICES}else if self.mode==Mode::Time{&TIME_CHOICES}else if matches!(self.mode,Mode::Decimal|Mode::Octal){&DECIMAL_CHOICES}else{&CHOICES}
  }
  pub(super) fn enabled(self,key:Key)->bool{
-  if let Some(draft)=self.draft{return draft.enabled(key);}
+  if let Some(draft)=self.draft{return match key{
+   Key::DurationZero=>draft.parts!=[0;4]||draft.rejected,
+   Key::DurationRestore=>draft.parts!=DurationDraft::from_seconds(self.value).parts||draft.rejected,
+   _=>draft.enabled(key),
+  };}
   if self.review{return key==Key::BackReview;}
   match key{
    Key::Digit(d)=>!self.invalid&&u32::from(d)<self.mode.base(),
@@ -90,7 +95,7 @@ impl Converter{
    Key::TimeReview=>self.mode==Mode::Time&&!self.invalid,
    Key::RadixReview=>matches!(self.mode,Mode::Decimal|Mode::Octal)&&!self.invalid,
    Key::ComposeDuration=>self.mode==Mode::Time&&!self.invalid,
-   Key::BackReview|Key::DurationPart(_)|Key::DurationApply|Key::DurationCancel=>false,
+   Key::BackReview|Key::DurationPart(_)|Key::DurationApply|Key::DurationCancel|Key::DurationZero|Key::DurationRestore=>false,
   }
  }
  pub(super) fn apply(&mut self,key:Key){
@@ -99,6 +104,8 @@ impl Converter{
    match key{
     Key::DurationApply=>{if let Some(total)=draft.total(){self.value=total;self.entered=true;self.draft=None;}},
     Key::DurationCancel=>self.draft=None,
+    Key::DurationZero=>{draft.parts=[0;4];draft.rejected=false;self.draft=Some(draft);},
+    Key::DurationRestore=>{draft.parts=DurationDraft::from_seconds(self.value).parts;draft.rejected=false;self.draft=Some(draft);},
     _=>{draft.apply(key);self.draft=Some(draft);}
    }
    return;
@@ -112,11 +119,11 @@ impl Converter{
    Key::BitReview|Key::TimeReview|Key::RadixReview=>self.review=true,
    Key::BackReview=>self.review=false,
    Key::ComposeDuration=>self.draft=Some(DurationDraft::from_seconds(self.value)),
-   Key::DurationPart(_)|Key::DurationApply|Key::DurationCancel=>{},
+   Key::DurationPart(_)|Key::DurationApply|Key::DurationCancel|Key::DurationZero|Key::DurationRestore=>{},
   }
  }
- pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool){
-  if let Some(draft)=self.draft{draft.draw(row,h,ink);return;}
+ pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool,large:bool){
+  if let Some(draft)=self.draft{draft.draw(row,h,ink,large);return;}
   if self.review&&matches!(self.mode,Mode::Decimal|Mode::Octal){
    row.text(42,h-254,b"ALL RADICES",ink);
    let mut digits=[0;10];let n=numeric::put_decimal(&mut digits,self.value);
@@ -236,16 +243,28 @@ const TIME_CHOICES:[LauncherChoice;23]={
  choices[DURATION_ENTRY]=key(272,138,28,Key::ComposeDuration,b"BUILD");
  choices
 };
-const DURATION_CHOICES:[LauncherChoice;18]=[
+const DURATION_CHOICES:[LauncherChoice;20]=[
  key(32,200,28,Key::Digit(7),b"7"),key(112,200,28,Key::Digit(8),b"8"),key(192,200,28,Key::Digit(9),b"9"),key(272,200,28,Key::DurationPart(0),b"DAYS"),
  key(32,169,28,Key::Digit(4),b"4"),key(112,169,28,Key::Digit(5),b"5"),key(192,169,28,Key::Digit(6),b"6"),key(272,169,28,Key::DurationPart(1),b"HRS"),
  key(32,138,28,Key::Digit(1),b"1"),key(112,138,28,Key::Digit(2),b"2"),key(192,138,28,Key::Digit(3),b"3"),key(272,138,28,Key::DurationPart(2),b"MINS"),
- key(32,107,28,Key::Digit(0),b"0"),key(272,107,28,Key::DurationPart(3),b"SECS"),
+ key(32,107,28,Key::Digit(0),b"0"),key(112,107,28,Key::DurationZero,b"ZERO"),key(192,107,28,Key::DurationRestore,b"RESET"),key(272,107,28,Key::DurationPart(3),b"SECS"),
  ((32,76,153,28),LauncherAction::Converter(Key::DurationCancel),b"CANCEL",b""),
  ((195,76,153,28),LauncherAction::Converter(Key::DurationApply),b"APPLY",b""),
  ((200,289,70,30),LauncherAction::Converter(Key::Delete),b"DEL",b""),
  ((278,289,70,30),LauncherAction::Converter(Key::Clear),b"CLR",b""),
 ];
+// The three enlarged text bands end before the first keypad row. Only
+// the duration draft changes geometry; existing converter modes stay fixed.
+const DURATION_LARGE_CHOICES:[LauncherChoice;20]={
+ let mut choices=DURATION_CHOICES;let mut i=0;
+ while i<choices.len(){
+  let (x,b,w,r)=choices[i].0;
+  choices[i].0=match b{
+   200=>(x,182,w,24),169=>(x,156,w,24),138=>(x,130,w,24),107=>(x,104,w,24),_=>(x,b,w,r),
+  };i+=1;
+ }
+ choices
+};
 const REVIEW_CHOICES:[LauncherChoice;1]=[
  ((272,76,76,28),LauncherAction::Converter(Key::BackReview),b"BACK",b""),
 ];
@@ -410,6 +429,35 @@ mod routing_tests{
    click(&mut m,310,h-124);click(&mut m,310,h-124);m.control(b"Ux").unwrap();m.control(b"U2").unwrap();m.control(b"U0").unwrap();
    click(&mut m,270,h-62);assert_eq!(m.converter.value,4815);assert!(m.converter.draft.is_none());
    assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),1);
+  }
+ }
+ #[test]fn duration_large_controls_reset_only_candidate_and_render_exact_total(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);route(&mut m);
+   for &byte in b"4095t"{m.control(&[b'U',byte]).unwrap();}
+   m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+   click(&mut m,310,h-124);assert!(m.converter.draft.is_some());
+   // These positions are in the lower part of the relocated large keypad.
+   click(&mut m,310,h-110);assert_eq!(m.converter.duration_field(),Some(2));
+   m.control(b"Ux").unwrap();m.control(b"U2").unwrap();m.control(b"U0").unwrap();
+   pointer(&mut m,w-8,h/2,false);
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (x,offset,text,span) in [(42,254,b"D".as_slice(),24),(66,254,b"0",108),(174,254,b"H",24),(198,254,b"1",144),
+     (42,231,b"M",24),(66,231,b"20",108),(174,231,b"S",24),(198,231,b"15",144),
+     (42,208,b"TOTAL S",96),(138,208,b"4815",204)]{
+     let scale=if text.len()*18<=span{3}else{2};let pitch=scale*6;
+     for dy in 0..21{
+      let mut pixels=vec![0;usize::from(w)];m.render_row(h-offset+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..span{let i=dx/pitch;let bit=dx%pitch;let expected=i<text.len()&&bit<scale*5&&font::glyph(text[i])[dy/3]&(1<<(4-bit/scale))!=0;
+       assert_eq!(pixels[x+dx]==ink,expected,"{w} {text:?} {dy} {dx}");}
+     }
+    }
+   }
+   click(&mut m,150,h-92);assert_eq!(m.converter.draft.unwrap().total(),Some(0));assert_eq!(m.converter.value,4095);
+   click(&mut m,230,h-92);assert_eq!(m.converter.draft.unwrap().total(),Some(4095));
+   assert_eq!(m.converter.duration_field(),Some(2));
+   click(&mut m,100,h-62);assert_eq!(m.converter.value,4095);assert!(m.converter.draft.is_none());
   }
  }
  #[test]fn direct_hex_and_numeric_keys_keep_modes_and_recovery_scoped(){

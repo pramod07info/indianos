@@ -1471,7 +1471,7 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::CalculatorHistory(page))=>desktop_calculator::history_choices(page),
    #[cfg(not(feature="slint-about"))]
-   Some(SettingsPage::Converter)=>self.converter.choices(),
+   Some(SettingsPage::Converter)=>self.converter.choices(self.access_tools.large_labels()),
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::Capacity)=>self.capacity.choices(),
    #[cfg(not(feature="slint-about"))]
@@ -3289,7 +3289,7 @@ impl Manager{
       self.launcher_focus.and_then(|slot|self.launcher_choices().get(slot)).and_then(|&(_,action,_,_)|
        if let LauncherAction::CalculatorHistory(action)=action{Some(action)}else{None})),
      #[cfg(not(feature="slint-about"))]
-     Some(SettingsPage::Converter)=>self.converter.draw(&mut r,h,ink,self.utility_from_history.is_some()),
+     Some(SettingsPage::Converter)=>self.converter.draw(&mut r,h,ink,self.utility_from_history.is_some(),self.access_tools.large_labels()),
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::Capacity)=>self.capacity.draw(&mut r,h,ink,self.utility_from_history.is_some()),
      #[cfg(not(feature="slint-about"))]
