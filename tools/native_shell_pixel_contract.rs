@@ -120,7 +120,8 @@ fn main(){
         m.control(b"U9").expect("calculator input");
         click(&mut m,310,h-274);click(&mut m,250,h-58);
         click(&mut m,100,h-140);click(&mut m,250,h-69);
-        key(&mut m,b'\t');key(&mut m,b'\n');capture(&mut m,out,"calculator-memory-undo");
+        key(&mut m,b'\t');capture(&mut m,out,"calculator-memory-undo-preview");
+        key(&mut m,b'\n');capture(&mut m,out,"calculator-memory-undo");
         click(&mut m,310,h-274);capture(&mut m,out,"calculator-memory-undo-consumed");
         click(&mut m,250,h-69);capture(&mut m,out,"calculator-memory-clear-again");
 

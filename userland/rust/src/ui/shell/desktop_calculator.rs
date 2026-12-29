@@ -181,7 +181,7 @@ impl Calculator{
    _=>true,
   }
  }
- pub(super) fn draw_history(self,row:&mut SceneRow<'_>,h:i32,ink:u32,page:HistoryPage){
+ pub(super) fn draw_history(self,row:&mut SceneRow<'_>,h:i32,ink:u32,page:HistoryPage,focused:Option<HistoryAction>){
   match page{
    HistoryPage::List=>{
     if !self.has_history(){row.text(42,h-247,b"NO CALCULATIONS",ink);}
@@ -205,7 +205,13 @@ impl Calculator{
     row.text(42,h-226,b"CURRENT",ink);
     if let Some(value)=self.memory_input(){let (n,len)=decimal(value);row.text(174,h-226,&n[..len],ink);}
     else{row.text(174,h-226,b"NONE",ink);}
-    row.text(42,h-203,self.memory_status,ink);
+    // Focus is a read-only inspection of the exact previous register.
+    // Never replace the current entry or consume the one-shot undo here.
+    if let Some(previous)=self.memory_undo.filter(|_|focused==Some(HistoryAction::MemoryUndo)){
+     row.text(42,h-203,b"UNDO TO",ink);
+     if let Some(value)=previous{let (n,len)=decimal(value);row.text(174,h-203,&n[..len],ink);}
+     else{row.text(174,h-203,b"EMPTY",ink);}
+    }else{row.text(42,h-203,self.memory_status,ink);}
     row.text(42,h-181,if self.invalid_entry{b"FIX INVALID ENTRY"}else if self.can_recall(){b"RECALL READY"}else if self.memory.is_some(){b"CURRENT ENTRY KEPT"}else{b"STORE A VALUE"},ink);
    },
    HistoryPage::ConfirmRemove(slot)=>{
@@ -476,6 +482,43 @@ mod routing_tests{
    click(&mut m,250,h-69);click(&mut m,310,h-274);assert_eq!(m.calculator.memory,Some(15));
    assert_eq!(m.calculator.memory_status,b"MEMORY RESTORED");
    m.control(b"U\0").unwrap();assert_eq!(m.calculator,Calculator::new());
+  }
+ }
+ #[test]fn memory_undo_focus_previews_exact_value_or_empty_without_mutating(){
+  use HistoryAction as A;
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);route(&mut m);
+   for key in b"s2147483648"{m.control(&[b'U',*key]).unwrap();}
+   click(&mut m,310,h-274);click(&mut m,250,h-58);
+   click(&mut m,100,h-140); // store signed minimum
+   assert_eq!(m.calculator.memory,Some(i32::MIN));
+   // Store focuses Back; advance to Undo. First store previews an empty register.
+   m.control(b"K\t").unwrap();
+   for _ in 0..MEMORY_CHOICES.len(){if m.launcher_focus==Some(6){break;}m.control(b"K\t").unwrap();}
+   assert_eq!(m.launcher_focus,Some(6));
+   assert!(m.calculator.history_enabled(HistoryPage::Memory,A::MemoryUndo));
+   for (previous,number) in [(None,b"EMPTY".as_slice()),(Some(i32::MIN),b"-2147483648")]{
+    let before=m.calculator;
+    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+     m.access=access;
+     for (x,label,count) in [(42,b"UNDO TO".as_slice(),132usize),(174,number,132)]{
+      let top=i32::from(h)-203;
+      for y in top..top+14{
+       let mut actual=vec![0;usize::from(w)];m.render_row(y as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+       let mut expected=vec![0;usize::from(w)];SceneRow{y,pixels:&mut expected}.text(x as i32,top,label,ink);
+       assert!(actual[x..x+count].iter().zip(&expected[x..x+count]).all(|(&a,&e)|(a==ink)==(e==ink)));
+      }
+     }
+    }
+    assert_eq!(m.calculator,before);assert_eq!(m.calculator.memory_undo,Some(previous));
+    m.access=0;m.control(b"K\t").unwrap();assert_eq!(m.calculator,before);
+    if previous.is_none(){
+     click(&mut m,250,h-69); // clear creates signed previous register
+     m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(6));
+    }
+   }
+   assert_eq!(m.calculator.memory,None);assert_eq!(m.calculator.entry,i32::MIN);
+   assert!(m.calculator.history_enabled(HistoryPage::Memory,A::MemoryUndo));
   }
  }
  #[test]fn memory_page_supports_pointer_keyboard_and_safe_recall_at_both_sizes(){

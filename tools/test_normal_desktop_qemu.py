@@ -344,7 +344,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         suffix = field.removeprefix("calculator-memory-")
         x, offset, count = {"title": (36, 281, 132), "register": (174, 249, 132),
                             "current": (174, 226, 132), "status": (42, 203, 300),
-                            "policy": (42, 181, 300)}[suffix]
+                            "policy": (42, 181, 300), "undo-label": (42, 203, 132), "undo-value": (174, 203, 132)}[suffix]
         y = height - offset
     elif field.startswith("calculator-history-"):
         suffix = field.removeprefix("calculator-history-")
@@ -4400,6 +4400,11 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(forgotten, "calculator-memory-register", "EMPTY")
     verify_text_pixels(forgotten, "calculator-memory-current", "9")
     press("tab", "desktop Apps keyboard focus advanced")
+    preview = shot("calculator-memory-undo-preview")
+    verify_text_pixels(preview, "calculator-memory-register", "EMPTY")
+    verify_text_pixels(preview, "calculator-memory-current", "9")
+    verify_text_pixels(preview, "calculator-memory-undo-label", "UNDO TO")
+    verify_text_pixels(preview, "calculator-memory-undo-value", "9")
     press("ret", selected)  # Explicit one-shot Undo from the title band.
     restored = shot("calculator-memory-undo")
     verify_text_pixels(restored, "calculator-memory-register", "9")
