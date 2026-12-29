@@ -337,11 +337,11 @@ mod tests{
     let mut m=Manager::new(&wire).unwrap();m.control(b"Ka").unwrap();
     if large{m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
     let park=|m:&mut Manager|{let [a,b]=(width-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();};
-    let frame=|m:&Manager|{let mut v=Vec::new();for y in height-177..height-145{
+    let frame=|m:&Manager|{let mut v=Vec::new();for y in (height-214..height-187).chain(height-177..height-145){
      let mut pixels=vec![0;usize::from(width)];m.render_row(y,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
      v.extend_from_slice(&pixels[32..348]);
     }v};
-    assert!(!m.hindi_files_preview);park(&mut m);let original=frame(&m);
+    assert!(!m.hindi_label_preview);assert_eq!(m.settings_entry(),super::super::SETTINGS_ENTRY);park(&mut m);let original=frame(&m);
     m.settings=Some(SettingsPage::Guide(Page::Start));m.launcher_focus=None;park(&mut m);
     let top=height-64+if large{1}else{5};
     for y in top..top+if large{21}else{14}{
@@ -350,7 +350,7 @@ mod tests{
      // The rightmost 12px contains the separate Files icon in regular mode.
      assert!(actual[42..320].iter().zip(&expected[42..320]).all(|(&a,&b)|(a==0x263550)==(b==0x263550)));
     }
-    click(&mut m,100,height-52);click(&mut m,245,height-74);assert!(m.hindi_files_preview);
+    click(&mut m,100,height-52);click(&mut m,245,height-74);assert!(m.hindi_label_preview);
     click(&mut m,100,height-74);click(&mut m,90,height-216);assert_eq!(m.launcher_mode(),1);park(&mut m);
     let (rows,n):(&[u64],usize)=if large{(&HINDI_FILES_21,47)}else{(&HINDI_FILES_14,31)};
     let top=height-177+(32-rows.len() as u16)/2;
@@ -361,10 +361,20 @@ mod tests{
       for dx in 0..n{assert_eq!(pixels[210+dx]==ink,bits&(1<<dx)!=0,"{width} {large} {i} {dx}");}
      }
     }
-    m.access=0;m.control(b"Ka").unwrap();m.control(b"Ka").unwrap();assert!(m.hindi_files_preview);
-    m.settings=Some(SettingsPage::Guide(Page::HindiPilot));click(&mut m,245,height-74);assert!(!m.hindi_files_preview);
+    let (settings,n):(&[u64],usize)=if large{(&HINDI_SETTINGS_21,51)}else{(&HINDI_SETTINGS_14,34)};
+    assert_eq!(m.settings_entry(),(145,214,77,27));
+    for access in [0,HIGH_CONTRAST]{
+     m.access=access;let top=height-214+(27-settings.len() as u16)/2;
+     for (i,&bits) in settings.iter().enumerate(){
+      let mut pixels=vec![0;usize::from(width)];m.render_row(top+i as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..n{assert_eq!(pixels[169+dx]==0xffffff,bits&(1<<dx)!=0,"settings {width} {large} {i} {dx}");}
+     }
+    }
+    click(&mut m,151,height-201);assert!(m.settings==Some(SettingsPage::Home));
+    m.access=0;m.control(b"Ka").unwrap();m.control(b"Ka").unwrap();assert!(m.hindi_label_preview);
+    m.settings=Some(SettingsPage::Guide(Page::HindiPilot));click(&mut m,245,height-74);assert!(!m.hindi_label_preview);
     click(&mut m,100,height-74);click(&mut m,90,height-216);park(&mut m);assert_eq!(m.launcher_mode(),1);
-    assert_eq!(frame(&m),original,"default menu must restore exact pixels");
+    assert_eq!(m.settings_entry(),super::super::SETTINGS_ENTRY);assert_eq!(frame(&m),original,"default menu must restore exact header and app pixels");
    }
   }
  }

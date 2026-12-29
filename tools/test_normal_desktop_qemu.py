@@ -193,6 +193,11 @@ def verify_hindi_apps_files(image) -> None:
         for dx in range(31):
             if (color_at(image,210+dx,height-169+dy)==bytes((38,53,80)))!=bool(bits&(1<<dx)):
                 raise AssertionError("Opt-in Hindi label did not render on actual Apps Files control")
+    settings=(0,0x67838,0xcc60,0x18440,0x304c0,0x3ffffffff,0x88420c88,0x88420c88,0x8e438c8e,0xfe60ccfe,0x86604c86,0x84004c84,0x9800cc98,0x90078c90,0)
+    for dy,bits in enumerate(settings):
+        for dx in range(34):
+            if (color_at(image,169+dx,height-208+dy)==bytes((255,255,255)))!=bool(bits&(1<<dx)):
+                raise AssertionError("Opt-in Hindi label did not render on actual Settings header")
 
 
 def verify_converter_bit_review(image, value: int) -> None:
@@ -3897,9 +3902,9 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     click(park,(100,height-74))
     click(park,(90,height-216))  # Genuine Apps menu.
     preview=shot("help-hindi-apps-preview")
-    verify_text_pixels(preview,"launcher-title","APPLICATIONS")
+    verify_text_pixels(preview,"launcher-title","APPS")
     verify_hindi_apps_files(preview)
-    click(park,(201,height-201))  # Settings header.
+    click(park,(151,height-201))  # New part of widened real Settings header.
     click(park,(100,height-162))  # Shortcuts.
     click(park,(115,height-216))  # Getting Started.
     click(park,(100,height-52)) # Hindi pilot.

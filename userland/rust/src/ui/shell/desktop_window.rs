@@ -921,7 +921,7 @@ pub struct Manager{
  #[cfg(not(feature="slint-about"))]
  applied_history:appearance_studio::AppliedHistory,
  #[cfg(not(feature="slint-about"))]
- hindi_files_preview:bool,
+ hindi_label_preview:bool,
  #[cfg(not(feature="slint-about"))]
  recent_commands:[Option<IndexedCommand>;4],
  #[cfg(not(feature="slint-about"))]
@@ -968,7 +968,7 @@ impl Manager{
  #[cfg(not(feature="slint-about"))]
  applied_history:appearance_studio::AppliedHistory::default(),
  #[cfg(not(feature="slint-about"))]
- hindi_files_preview:false,
+ hindi_label_preview:false,
    #[cfg(not(feature="slint-about"))]
    recent_commands:[None;4],
    #[cfg(not(feature="slint-about"))]
@@ -1418,6 +1418,11 @@ impl Manager{
     if target==CommandTarget::Appearance{self.appearance_entry_theme=Some(self.theme);}
    },
   }
+ }
+ fn settings_entry(&self)->LauncherRect{
+  #[cfg(not(feature="slint-about"))]
+  if self.hindi_label_preview{return (145,214,77,27);}
+  SETTINGS_ENTRY
  }
  fn launcher_panel(&self)->LauncherRect{
   if self.session.is_some(){SESSION_PANEL}
@@ -2115,7 +2120,7 @@ impl Manager{
     },
     #[cfg(not(feature="slint-about"))]
     help::Action::HindiAppsToggle=>{
-     if self.settings==Some(SettingsPage::Guide(help::Page::HindiPilot)){self.hindi_files_preview=!self.hindi_files_preview;}
+     if self.settings==Some(SettingsPage::Guide(help::Page::HindiPilot)){self.hindi_label_preview=!self.hindi_label_preview;}
     },
     #[cfg(not(feature="slint-about"))]
     help::Action::HindiPilotBack=>{
@@ -2582,7 +2587,7 @@ impl Manager{
        }else{next.set_launcher(false);}
       },
       None if next.launcher_mode()==1 && launcher_hit(SESSION_ENTRY,x,y,next.frame.height)=>next.open_session(),
-      None if next.launcher_mode()==1 && launcher_hit(SETTINGS_ENTRY,x,y,next.frame.height)=>next.open_settings(),
+      None if next.launcher_mode()==1 && launcher_hit(next.settings_entry(),x,y,next.frame.height)=>next.open_settings(),
       #[cfg(feature="slint-about")]
       None if next.launcher_mode()==2 && next.command_palette().is_none() &&
            launcher_hit(COMMAND_ENTRY,x,y,next.frame.height)=>next.open_command_palette(false),
@@ -2917,6 +2922,8 @@ impl Manager{
    let mode=self.launcher_mode();
    let heading:&[u8]=match mode{
     #[cfg(not(feature="slint-about"))]
+    1 if self.hindi_label_preview=>b"APPS",
+    #[cfg(not(feature="slint-about"))]
     2 if self.favorite_order()=>b"FAVORITE ORDER",
     #[cfg(not(feature="slint-about"))]
     2 if self.recent_remove()=>b"REMOVE RECENT?",
@@ -3156,8 +3163,14 @@ impl Manager{
    }else if self.appearance_entry_theme.is_some(){
     r.text(198,h-bottom+18,b"SESSION ONLY",ink);
    }else if mode==1{
-    let (gx,gy,gw,gh)=SETTINGS_ENTRY;
+    let (gx,gy,gw,gh)=self.settings_entry();
     r.fill(gx,h-gy,gw,gh,button);
+    #[cfg(not(feature="slint-about"))]
+    if self.hindi_label_preview{
+     r.text(gx+5,h-gy+7,b"G",white);
+     help::draw_hindi_label(&mut r,gx+24,h-gy,gh,true,self.access_tools.large_labels(),white);
+    }else{r.text(gx+2,h-gy+7,b"SET",white);}
+    #[cfg(feature="slint-about")]
     r.text(gx+2,h-gy+7,b"SET",white);
     let (sx,offset,sw,sh)=SEARCH_ENTRY;
     r.fill(sx,h-offset,sw,sh,button);
@@ -3452,8 +3465,8 @@ impl Manager{
     };
     #[cfg(not(feature="slint-about"))]
     let label=match action{
-     Focus(1) if mode==1&&self.hindi_files_preview=>b"1 FILES".as_slice(),
-     LauncherAction::Help(help::Action::HindiAppsToggle) if self.hindi_files_preview=>b"APPS: ON".as_slice(),
+     Focus(1) if mode==1&&self.hindi_label_preview=>b"1 FILES".as_slice(),
+     LauncherAction::Help(help::Action::HindiAppsToggle) if self.hindi_label_preview=>b"APPS: ON".as_slice(),
      SearchClear if self.app_search.as_ref().is_some_and(AppSearch::can_restore_query)=>b"UNDO CLEAR".as_slice(),
      OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::Home)&&self.organizer.from_layout_details=>b"BACK DETAILS".as_slice(),
      LauncherAction::FavoriteToggle if self.command_preview().is_some_and(|c|self.favorite_commands.contains(&Some(c)))=>b"UNFAVORITE".as_slice(),
@@ -3531,7 +3544,7 @@ impl Manager{
      help::draw_hindi_label(&mut r,if settings{205}else{160},h-bottom,rows,settings,large,label_ink);
     }
     #[cfg(not(feature="slint-about"))]
-    if mode==1&&self.hindi_files_preview&&matches!(action,Focus(1)){
+    if mode==1&&self.hindi_label_preview&&matches!(action,Focus(1)){
      help::draw_hindi_label(&mut r,210,h-bottom,rows,false,self.access_tools.large_labels(),label_ink);
     }
     if let Some(command)=indexed{
