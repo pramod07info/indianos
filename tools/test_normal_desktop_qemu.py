@@ -6805,6 +6805,14 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     moved = shot("session-movement-history")
     line(moved, panel + 16, 110, "1 FILES MOVED")
     line(moved, panel + 16, 133, "2 FOCUS FILES")
+    click((panel + 247, 262))  # inspect the exact retained movement
+    detail = shot("session-movement-detail")
+    line(detail, panel + 16, 73, "CHANGE DETAIL")
+    line(detail, panel + 16, 110, "1 FILES MOVED")
+    line(detail, panel + 16, 133, "FROM X Y  45 75")
+    line(detail, panel + 16, 156, "TO X Y    85 95")
+    click((panel + 78, 226))
+    line(shot("session-movement-detail-return"), panel + 16, 110, "1 FILES MOVED")
     click(status)
     # Restore the exact initial location for the later desktop journeys.
     move(displaced)

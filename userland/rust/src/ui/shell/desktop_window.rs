@@ -2707,7 +2707,7 @@ impl Manager{
      let origin=match next.drag_origin{
       Some((i,x,y)) if i==index=>(x,y),_=>(previous.x,previous.y),
      };
-     if origin!=(current.x,current.y){next.status_tray.record_change(name,b"MOVED");}
+     if origin!=(current.x,current.y){next.status_tray.record_move(name,origin,(current.x,current.y));}
     }
    }
    if next.drag.is_none(){next.drag_origin=None;}
