@@ -26,6 +26,7 @@ pub(super) enum Action{Open(Page),Home,Apps,Search,Target,Restart,Course,CourseB
  #[cfg(not(feature="slint-about"))] CancelReset,
  #[cfg(not(feature="slint-about"))] UndoReset,
  #[cfg(not(feature="slint-about"))] KeyGuideBack,
+ #[cfg(not(feature="slint-about"))] InspectStatus,
 }
 
 use self::Action::{Open,Home,Apps,Search,Target,Restart};
@@ -107,6 +108,14 @@ const STATUS:[LauncherChoice;2]=[
  row(121,Settings(SettingsPage::Display),b"OPEN DISPLAY SETTINGS"),
  row(87,Help(Home),b"BACK TO SHORTCUTS"),
 ];
+#[cfg(not(feature="slint-about"))]
+const STATUS_NATIVE:[LauncherChoice;3]=[
+ STATUS[0],
+ ((32,87,154,28),Help(Home),b"BACK",b""),
+ ((194,87,154,28),Help(Action::InspectStatus),b"STATUS TRAY",b""),
+];
+#[cfg(not(feature="slint-about"))]
+pub(super) const STATUS_TRAY_SLOT:usize=2;
 const ACCESS:[LauncherChoice;2]=[
  row(121,Settings(SettingsPage::Accessibility),b"OPEN ACCESSIBILITY"),
  row(87,Help(Home),b"BACK TO SHORTCUTS"),
@@ -115,7 +124,10 @@ pub(super) fn choices(page:Page)->&'static [LauncherChoice]{match page{
  #[cfg(feature="slint-about")] Page::Start=>&START,
  #[cfg(not(feature="slint-about"))] Page::Start=>&START_NATIVE,
  #[cfg(not(feature="slint-about"))] Page::KeyGuide(apps)=>key_guide_choices(apps,false),
- Page::Practice(_)=>&PRACTICE,Page::Status=>&STATUS,Page::Access=>&ACCESS,Page::Course=>&COURSE,
+ Page::Practice(_)=>&PRACTICE,
+ #[cfg(feature="slint-about")] Page::Status=>&STATUS,
+ #[cfg(not(feature="slint-about"))] Page::Status=>&STATUS_NATIVE,
+ Page::Access=>&ACCESS,Page::Course=>&COURSE,
  #[cfg(not(feature="slint-about"))] Page::CourseIndex(second)=>if second{&INDEX_SECOND}else{&INDEX_FIRST},
  #[cfg(not(feature="slint-about"))] Page::CourseReset=>&COURSE_RESET,
 }}
@@ -289,6 +301,28 @@ mod tests{
    assert_eq!(m.launcher_focus,Some(KEY_GUIDE_SLOT));
   }
  }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn status_guide_opens_existing_tray_and_returns_only_from_that_route(){
+  let mut m=manager();shortcuts(&mut m);click(&mut m,100,448);
+  assert!(m.settings==Some(SettingsPage::Guide(Page::Status)));
+  let front=m.frame.front;let progress=m.help_course.snapshot();
+  m.control(b"K\x10").unwrap();m.control(b"K\n").unwrap();
+  assert!(m.status_tray.is_open());assert!(m.status_from_help);
+  // Existing tray Close (index 5) restores the actual Help action only
+  // for this origin. It must not activate a client or mutate Tour state.
+  for _ in 0..6{m.control(b"K\t").unwrap();}
+  m.control(b"K\n").unwrap();
+  assert!(!m.status_tray.is_open());assert!(!m.status_from_help);
+  assert!(m.settings==Some(SettingsPage::Guide(Page::Status)));
+  assert_eq!(m.launcher_focus,Some(STATUS_TRAY_SLOT));assert_eq!(m.frame.front,front);
+  assert_eq!(m.help_course.snapshot(),progress);
+  click(&mut m,250,526);assert!(m.status_tray.is_open());
+  m.control(b"Ka").unwrap();assert!(!m.status_from_help);assert!(!m.frame.launcher);
+  // Normal independent tray still closes to desktop.
+  click(&mut m,700,18);assert!(m.status_tray.is_open());
+  for _ in 0..6{m.control(b"K\t").unwrap();}
+  m.control(b"K\n").unwrap();assert!(!m.frame.launcher);assert!(m.settings.is_none());
+ }
  #[test]fn geometry_stays_inside_the_existing_small_settings_panel(){
   for entries in [&TOPICS[..],&START[..],&PRACTICE[..],&STATUS[..],&ACCESS[..]]{
    for ((x,bottom,width,height),_,label,_) in entries{
@@ -332,6 +366,8 @@ pub(super) fn draw(scene:&mut super::SceneRow<'_>,h:i32,manager:&super::Manager,
     else if super::tile_layout(frame).is_some(){b"WINDOWS FLOATING"}
     else{b"NO TILE AT THIS SIZE"};
    scene.text(42,h-165,layout,ink);
+   #[cfg(not(feature="slint-about"))]
+   scene.text(42,h-145,if frame.windows[0].minimized{b"FILES HIDDEN"}else{b"FILES VISIBLE"},ink);
   },
   Page::Access=>{
    for (offset,flag,on,off) in [

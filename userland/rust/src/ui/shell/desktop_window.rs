@@ -919,6 +919,8 @@ pub struct Manager{
  utility_from_history:Option<u8>,
  #[cfg(not(feature="slint-about"))]
  utility_origin:Option<UtilityOrigin>, // Hub and its child tools share this navigation origin.
+ #[cfg(not(feature="slint-about"))]
+ status_from_help:bool,
  display_tools:display_tools::State,dock_quick:Option<dock_quick::Menu>,dock_pins:dock_quick::Pins,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,help_course:help::Course,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>,switcher:Option<Switcher>}
 impl Manager{
  pub fn new(bytes:&[u8;64])->Option<Self>{
@@ -958,6 +960,7 @@ impl Manager{
  capacity:desktop_capacity::Capacity::new(),
  #[cfg(not(feature="slint-about"))] utility_from_history:None,
  #[cfg(not(feature="slint-about"))] utility_origin:None,
+ #[cfg(not(feature="slint-about"))] status_from_help:false,
  display_tools:display_tools::State::default(),dock_quick:None,dock_pins:dock_quick::Pins::new(),frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
    appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,help_course:help::Course::new(),access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default(),status_tray:StatusTray::default(),session:None,switcher:None})
  }
@@ -1156,6 +1159,7 @@ impl Manager{
   #[cfg(not(feature="slint-about"))]
   {self.organizer.placement_preview=None;self.organizer.from_layout_details=false;}
   self.status_tray.close();
+  #[cfg(not(feature="slint-about"))] {self.status_from_help=false;}
   self.session=None;
   self.switcher=None;
  }
@@ -1187,7 +1191,16 @@ impl Manager{
   }
  }
  fn status_action(&mut self,action:StatusAction){
-  if action==StatusAction::Close{self.set_launcher(false);}
+  if action==StatusAction::Close{
+   #[cfg(not(feature="slint-about"))]
+   if self.status_from_help{
+    self.set_launcher(true);
+    self.settings=Some(SettingsPage::Guide(help::Page::Status));
+    self.launcher_focus=Some(help::STATUS_TRAY_SLOT);
+    return;
+   }
+   self.set_launcher(false);
+  }
   else{let snapshot=self.status_snapshot();self.status_tray.apply(action,snapshot);}
  }
  fn open_session(&mut self){
@@ -1965,6 +1978,12 @@ impl Manager{
     help::Action::KeyGuideBack=>{
      self.settings=Some(SettingsPage::Guide(help::Page::Start));
      self.launcher_focus=Some(help::KEY_GUIDE_SLOT);
+    },
+    #[cfg(not(feature="slint-about"))]
+    help::Action::InspectStatus=>{
+     if self.settings==Some(SettingsPage::Guide(help::Page::Status)){
+      self.set_launcher(true);self.status_tray.open();self.status_from_help=true;
+     }
     },
     help::Action::CourseBack=>{
      self.settings=Some(SettingsPage::Guide(help::Page::Start));
@@ -3270,7 +3289,7 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     let utility_control=matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity));
     #[cfg(not(feature="slint-about"))]
-    if utility_control||large_session||(large&&matches!(self.settings,Some(SettingsPage::DisplayTools(_)|SettingsPage::Guide(help::Page::Start|help::Page::KeyGuide(_))))){
+    if utility_control||large_session||(large&&matches!(self.settings,Some(SettingsPage::DisplayTools(_)|SettingsPage::Guide(help::Page::Start|help::Page::KeyGuide(_)|help::Page::Status)))){
      // A 22-row button cannot fit 21px text plus both focus edges.
      // Keep the complete normal-height label there. On taller controls
      // retain enlarged height and use the dock's shared condensed spacing
@@ -3314,7 +3333,7 @@ impl Manager{
      // Paired light and dark bands keep focus visible on both light and dark choices.
      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
      #[cfg(not(feature="slint-about"))]
-     let lesson_row=lesson.is_some()||matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_))))||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastBack|StudioAction::ContrastDetailBack))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::DisplayTools(_)));
+     let lesson_row=lesson.is_some()||matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_)|help::Page::Status)))||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastBack|StudioAction::ContrastDetailBack))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::DisplayTools(_)));
      #[cfg(feature="slint-about")]
      let lesson_row=false;
      if matches!(action,LauncherAction::CommandRefine(_))||lesson_row&&!self.access_tools.outline_focus(){
@@ -3338,9 +3357,9 @@ impl Manager{
    }
    let hint:&[u8]=match mode{1=>b"J SESSION  TAB  ENTER",2=>b"TYPE TAB ENTER BACKSPACE",4=>b"TAB  ENTER  A TO CLOSE",_=>b"TAB ARROWS  ENTER SELECT"};
    #[cfg(not(feature="slint-about"))]
-   let key_guide_large=matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_))))&&self.access_tools.large_labels();
+   let help_owns_footer=matches!(self.settings,Some(SettingsPage::Guide(help::Page::Status)))||(matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_))))&&self.access_tools.large_labels());
    #[cfg(feature="slint-about")]
-   let key_guide_large=false;
+   let help_owns_footer=false;
    let access_page=self.appearance_entry_theme.is_none()&&self.settings==Some(SettingsPage::Accessibility);
    #[cfg(not(feature="slint-about"))]
    let tour_index=matches!(self.settings,Some(SettingsPage::Guide(help::Page::CourseIndex(_))|SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::Utilities));
@@ -3363,7 +3382,7 @@ impl Manager{
     #[cfg(feature="slint-about")]
     r.text(42,h-62,&palette.page_status(),ink);
    }else if !access_page&&!tour_index&&self.appearance_entry_theme.is_none()
-      &&!key_guide_large
+      &&!help_owns_footer
       &&!self.app_search.as_ref().is_some_and(|s|{
        #[cfg(not(feature="slint-about"))]
        {s.shows_notes()&&s.app_count()==3}

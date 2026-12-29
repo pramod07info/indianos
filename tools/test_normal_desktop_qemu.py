@@ -321,6 +321,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
     elif field.startswith("help-"):
         offset, count = {"help-feedback": (245, 300), "help-front": (205, 264),
                          "help-terminal": (185, 264), "help-window-layout": (165, 264),
+                         "help-files": (145, 264),
                          "help-pointer-access": (245, 264)}[field]
         x, y = 42, height - offset
     elif field.startswith("placement-map-"):
@@ -5940,6 +5941,16 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(overview, "help-front", "TERMINAL ACTIVE")
     verify_text_pixels(overview, "help-terminal", "TERMINAL VISIBLE")
     verify_text_pixels(overview, "help-window-layout", "WINDOWS FLOATING")
+    verify_text_pixels(overview, "help-files", "FILES VISIBLE")
+    click((250, height - 73))
+    move_pointer(session, pointer, center)
+    pointer = center
+    verify_text_pixels(shot("help-status-tray"), "status-tray-title", "DESKTOP STATUS")
+    # The existing Close button on the tray returns to its originating Help page.
+    click((width - 172, 305))
+    move_pointer(session, pointer, center)
+    pointer = center
+    verify_text_pixels(shot("help-status-tray-return"), "settings-title", "DESKTOP STATUS")
     click((115, height - 78))
     click((115, height - 114))  # Live access preferences.
     access_status = shot("help-access")

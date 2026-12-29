@@ -256,6 +256,7 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
             H::IndexPage(true) => Icon::Next,
             H::IndexPage(false) => Icon::Previous,
             H::IndexBack | H::KeyGuideBack => Icon::Back,
+            H::InspectStatus => Icon::Status,
         },
         A::CommandSlot(_) | A::RecentSlot(_) | A::FavoriteSlot(_) => command(indexed?),
         A::RecentOpen | A::FavoriteOpen | A::SearchViews | A::SearchCommands => Icon::Search,
