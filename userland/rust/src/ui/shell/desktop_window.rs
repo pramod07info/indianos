@@ -2803,10 +2803,16 @@ impl Manager{
     Some(SessionPage::Topic(topic))=>topic.heading(),
     Some(_)=>b"SESSION CONTROLS",None=>heading,
    };
-   r.text(36,h-bottom+18,heading,ink);
+   #[cfg(not(feature="slint-about"))]
+   let large_session=self.session.is_some()&&self.access_tools.large_labels();
+   #[cfg(feature="slint-about")]
+   let large_session=false;
+   #[cfg(not(feature="slint-about"))]
+   if large_session{dock_quick::fitted_label(&mut r,36,h-bottom+18,width-32,heading,true,ink);}
+   if !large_session{r.text(36,h-bottom+18,heading,ink);}
    // Appearance reserves this band's trailing space for the session-only badge.
    #[cfg(not(feature="slint-about"))]
-   if let Some(ix)=self.appearance_entry_theme.is_none()
+   if let Some(ix)=(self.appearance_entry_theme.is_none()&&!large_session)
      .then(||icons::trailing(36,heading.len(),left+width-14)).flatten(){
     let icon=if self.session.is_some(){Icon::Power}
      else if let Some(studio)=self.studio{
@@ -2818,6 +2824,32 @@ impl Manager{
     icons::draw(&mut r,ix,h-bottom+19,icon,ink);
    }
    if let Some(page)=self.session{
+    #[cfg(not(feature="slint-about"))]
+    if large_session{
+     // Consent text must grow with its controls. Reserve clear 23px
+     // lanes above Cancel and 26px lanes above Back to Guide. The input
+     // state machine and every existing hit rectangle remain unchanged.
+     let mut show=|offset,text:&[u8]|dock_quick::fitted_label(&mut r,42,h-offset,308,text,true,ink);
+     if let Some(action)=page.selected_power(){
+      show(260,action.label());
+      show(237,b"DISK SYNC REQUIRED");
+      show(214,match page{
+       SessionPage::Confirm(_)=>b"Y OR ARM ACTION",
+       SessionPage::Armed(_)=>b"P TO CONFIRM",
+       SessionPage::Approved(_)=>b"APPROVAL SENT",
+       _=>b"",
+      });
+      show(191,if action==session_panel::Power::End{b"APPS WILL CLOSE"}else{b"FIRMWARE MUST BE READY"});
+     }else if let SessionPage::Topic(topic)=page{
+      for (i,note) in topic.notes().iter().enumerate(){show(252-i as i32*26,note);}
+     }else if page==SessionPage::Guide{
+      show(257,b"GUIDE ONLY  NO ACTION");
+     }else{
+      show(252,if self.front()==1{b"FILES ACTIVE"}else{b"TERMINAL ACTIVE"});
+      show(228,b"CHOOSE A SESSION ACTION");
+     }
+    }
+    if !large_session{
     if let Some(action)=page.selected_power(){
      r.text(42,h-260,action.label(),ink);
      r.text(42,h-240,b"DISK SYNC REQUIRED",ink);
@@ -2839,6 +2871,7 @@ impl Manager{
      let app:&[u8]=if self.front()==1{b"FILES ACTIVE"}else{b"TERMINAL ACTIVE"};
      r.text(42,h-252,app,ink);
      r.text(42,h-232,b"CHOOSE A SESSION ACTION",ink);
+    }
     }
    }else if let Some(page)=self.organizer.page{
     if page==OrganizerPage::Memory{r.text(442,h-bottom+18,b"SESSION ONLY",ink);}
@@ -3230,7 +3263,7 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     let utility_control=matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity));
     #[cfg(not(feature="slint-about"))]
-    if utility_control{
+    if utility_control||large_session{
      // A 22-row button cannot fit 21px text plus both focus edges.
      // Keep the complete normal-height label there. On taller controls
      // retain enlarged height and use the dock's shared condensed spacing
@@ -3302,7 +3335,11 @@ impl Manager{
    let tour_index=matches!(self.settings,Some(SettingsPage::Guide(help::Page::CourseIndex(_))|SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::Utilities));
    #[cfg(feature="slint-about")]
    let tour_index=false;
-   if self.session.is_some(){r.text(42,h-65,b"A CLOSE  BS BACK",ink);}
+   if self.session.is_some(){
+    #[cfg(not(feature="slint-about"))]
+    if large_session{dock_quick::fitted_label(&mut r,42,h-65,308,b"A CLOSE  BS BACK",true,ink);}
+    if !large_session{r.text(42,h-65,b"A CLOSE  BS BACK",ink);}
+   }
    else if mode==1{
     let (x,y,w,rows)=SESSION_ENTRY;
     r.fill(x,h-y,w,rows,title);

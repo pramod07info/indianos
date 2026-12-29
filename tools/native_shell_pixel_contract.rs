@@ -189,7 +189,23 @@ fn main(){
         m.control(b"WO").expect("open enlarged switcher");capture(&mut m,out,"window-switcher-large-labels");
         click(&mut m,(w-432)/2+100,(h-204)/2+149);
         capture(&mut m,out,"window-switcher-large-pointer-activated");
-        key(&mut m,b'1');key(&mut m,b'a');click(&mut m,305,h-57);click(&mut m,250,h-102);
+        key(&mut m,b'1');key(&mut m,b'a');
+        m.control(b"Vj").expect("open accessible session menu");
+        capture(&mut m,out,"session-large-menu");
+        click(&mut m,180,h-155);assert_eq!(m.launcher_mode(),6);
+        capture(&mut m,out,"session-large-confirm");
+        m.control(b"Vp").expect("unarmed approval ignored");assert_eq!(m.launcher_mode(),6);
+        m.control(b"Vy").expect("arm only");assert_eq!(m.launcher_mode(),9);
+        capture(&mut m,out,"session-large-armed");
+        click(&mut m,180,h-82);assert_eq!(m.launcher_mode(),6);
+        m.control(b"Vp").expect("disarmed approval ignored");assert_eq!(m.launcher_mode(),6);
+        capture(&mut m,out,"session-large-disarmed");
+        click(&mut m,180,h-150);assert_eq!(m.launcher_mode(),5);
+        click(&mut m,270,h-190);click(&mut m,180,h-75);
+        capture(&mut m,out,"session-large-guide");
+        m.control(b"Vy").expect("guide y ignored");m.control(b"Vp").expect("guide p ignored");
+        assert_eq!(m.launcher_mode(),5);capture(&mut m,out,"session-large-guide-inert");
+        key(&mut m,b'a');key(&mut m,b'a');click(&mut m,305,h-57);click(&mut m,250,h-102);
         click(&mut m,300,h-213);capture(&mut m,out,"utility-family-large-labels");
 
         let mut m=manager(w,h);

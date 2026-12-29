@@ -11,7 +11,7 @@ import sys
 
 from test_normal_desktop_qemu import (
     verify_layout_review_header, verify_recipe_comparison_swatches,
-    verify_text_pixels, verify_capacity_decimal, verify_utility_family_large, verify_large_window_switcher, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_display_preset,
+    verify_text_pixels, verify_capacity_decimal, verify_utility_family_large, verify_large_window_switcher, verify_large_session, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_display_preset,
 )
 from test_r029_desktop_qemu import parse_ppm, color_at
 
@@ -142,6 +142,10 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_capacity_decimal(frame("capacity-si"),1099511627899)
     verify_large_window_switcher(frame("window-switcher-large-labels"),exact_geometry=True)
     verify_text_pixels(frame("window-switcher-large-pointer-activated"),"desktop-active-app","TERMINAL ACTIVE")
+    for name,page in (("menu","menu"),("confirm","confirm"),("armed","armed"),("disarmed","confirm"),("guide","guide")):
+        verify_large_session(frame("session-large-"+name),page)
+    if frame("session-large-guide-inert")!=frame("session-large-guide"):
+        raise AssertionError("Host guide input changed state")
     verify_utility_family_large(frame("utility-family-large-labels"))
     forward_si=frame("capacity-forward-si")
     for field,value in (("bytes","1099511627899"),("unit","TB"),("whole","1"),("remainder","99511627899"),("forward-family","TO IEC")):

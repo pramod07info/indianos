@@ -5464,6 +5464,36 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click(((width-432)//2+100,(height-204)//2+149))
     verify_text_pixels(shot("window-switcher-large-pointer-activated"),"desktop-active-app","TERMINAL ACTIVE")
     acknowledged_key(session,"1","R031.1 user switched to Files app")
+    # Verify enlarged consent text with the same real guest keyboard and
+    # pointer routes. Never submit power here; Cancel remains the default.
+    acknowledged_key(session,"a","R031.1 application launcher OPEN")
+    acknowledged_key(session,"j","desktop Session controls opened")
+    routed="desktop Session controls input acknowledged"
+    no_power=len(session.output)
+    def session_screen(name):
+        nonlocal pointer
+        move_pointer(session,pointer,park)
+        pointer=park
+        return shot("session-large-"+name)
+    verify_large_session(session_screen("menu"),"menu")
+    click((180,height-155))
+    verify_large_session(session_screen("confirm"),"confirm")
+    acknowledged_key(session,"p",routed)
+    verify_large_session(session_screen("unarmed"),"confirm")
+    acknowledged_key(session,"y",routed)
+    verify_large_session(session_screen("armed"),"armed")
+    click((180,height-82))
+    acknowledged_key(session,"p",routed)
+    verify_large_session(session_screen("disarmed"),"confirm")
+    click((180,height-150))
+    click((270,height-190));click((180,height-75))
+    guide=session_screen("guide")
+    verify_large_session(guide,"guide")
+    for k in ("y","p"):
+        acknowledged_key(session,k,routed)
+    if session_screen("guide-inert")!=guide or SHUTDOWN.encode() in session.output[no_power:]:
+        raise AssertionError("Accessible guide or disarmed session submitted power")
+    acknowledged_key(session,"a",routed)
     click((460, height - 25))  # Settings; do not change any reading aid.
     click((115, height - 200))  # Display and Windows.
     click((270, height - 127))  # Screen Check.
@@ -6326,6 +6356,38 @@ def exercise_launcher_backdrop(session: QemuSession, folder: Path, size: tuple[i
         raise AssertionError("Dismissal leaked focus to the Files title bar")
     physical_focus(session, displaced, displaced, "Files")
     move_pointer(session, displaced, center)
+
+
+def verify_large_session(frame, page: str) -> None:
+    height=frame[1]
+    ink=bytes((38,53,80))
+    heading="INPUT SAFETY" if page=="guide" else "SESSION CONTROLS"
+    labels=[(36,height-292,308,heading),(42,height-65,308,"A CLOSE  BS BACK")]
+    if page=="menu":
+        labels += [(42,height-252,308,"FILES ACTIVE"),(42,height-228,308,"CHOOSE A SESSION ACTION"),
+                   (42,height-202+4,144,"BACK TO APPS"),(210,height-202+4,128,"POWER GUIDE")]
+    elif page=="guide":
+        labels += [(42,height-offset,308,txt) for offset,txt in zip((252,226,200,174),
+            ("CANCEL IS THE DEFAULT","Y ARMS THE ACTION","P CONFIRMS ONLY WHEN ARMED","MOUSE NEVER SUBMITS POWER"))]
+    else:
+        labels += [(42,height-offset,308,txt) for offset,txt in zip((260,237,214,191),
+            ("END SESSION","DISK SYNC REQUIRED","Y OR ARM ACTION" if page=="confirm" else "P TO CONFIRM","APPS WILL CLOSE"))]
+        labels += [(42,height-164+4,296,"CANCEL"),
+                   (42,height-(128 if page=="confirm" else 96)+4,296,"ARM ACTION" if page=="confirm" else "DISARM")]
+        for y in (height-164,height-164+28):
+            if color_at(frame,120,y)!=bytes((105,216,255)):
+                raise AssertionError("Session Cancel lost its cool focus edge")
+    for x,y,lane,label in labels:
+        scale=3 if len(label)*18<=lane else 2
+        pitch=6*scale if len(label)*6*scale<=lane else 5*scale+1
+        if (len(label)-1)*pitch+5*scale>lane:
+            raise AssertionError("Session label exceeds allocated lane")
+        for dy in range(21):
+            for dx in range((len(label)-1)*pitch+5*scale):
+                i,bit=divmod(dx,pitch)
+                lit=bit<5*scale and GLYPHS[label[i]][dy//3] & (1<<(4-bit//scale))
+                if (color_at(frame,x+dx,y+dy)==ink)!=bool(lit):
+                    raise AssertionError(f"Accessible session glyph mismatch: {label} at {dx},{dy}")
 
 
 def verify_large_window_switcher(frame, *, exact_geometry: bool=False) -> None:
