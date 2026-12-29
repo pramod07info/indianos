@@ -71,6 +71,7 @@ fn guide(page: help::Page) -> Icon {
         help::Page::Practice(_) => Icon::Keyboard,
         help::Page::Status => Icon::Status,
         help::Page::Access => Icon::Access,
+        #[cfg(not(feature="slint-about"))] help::Page::KeyGuide(_) => Icon::Keyboard,
     }
 }
 
@@ -254,7 +255,7 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
             H::Course | H::Read | H::Expand | H::IndexOpen | H::Lesson(_) => Icon::Guide,
             H::IndexPage(true) => Icon::Next,
             H::IndexPage(false) => Icon::Previous,
-            H::IndexBack => Icon::Back,
+            H::IndexBack | H::KeyGuideBack => Icon::Back,
         },
         A::CommandSlot(_) | A::RecentSlot(_) | A::FavoriteSlot(_) => command(indexed?),
         A::RecentOpen | A::FavoriteOpen | A::SearchViews | A::SearchCommands => Icon::Search,

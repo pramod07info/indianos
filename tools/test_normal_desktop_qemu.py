@@ -291,6 +291,11 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 36, height - 281, 156
     elif field == "settings-shortcuts-contrast-hint":
         x, y, count = 42, height - 249, 240
+    elif field.startswith("help-key-reference-"):
+        row = int(field.rsplit("-",1)[1])
+        if not 0 <= row < 7:
+            raise AssertionError("invalid key guide row")
+        x, y, count = 42, height - 249 + row * 20, 300
     elif field.startswith("help-shortcuts-key-"):
         x, count = {"tab": (38, 96), "enter": (143, 96), "exit": (247, 84)}[field.rsplit("-", 1)[1]]
         y = height - 249
@@ -3706,6 +3711,26 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     acknowledged_key(session, "ret", selected)
     verify_text_pixels(shot("help-topics"), "settings-title", "SHORTCUTS")
 
+    click(park, (115, height - 216))  # Getting Started.
+    click(park, (250, height - 216))  # Read-only Key Guide.
+    key_guide = shot("help-desktop-key-reference")
+    verify_text_pixels(key_guide, "settings-title", "DESKTOP KEY GUIDE")
+    for i, label in enumerate(("IDLE DESKTOP ONLY", "A  OPEN APPS", "1  SHOW FILES",
+                               "2  SHOW TERMINAL", "M  MINIMIZE TERMINAL",
+                               "R  RESTORE TERMINAL", "TAB  WINDOW SWITCHER")):
+        verify_text_pixels(key_guide, f"help-key-reference-{i}", label)
+    acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", selected)
+    apps_keys = shot("help-apps-key-reference")
+    verify_text_pixels(apps_keys, "settings-title", "APPS KEY GUIDE")
+    for i, label in enumerate(("WHILE APPS IS OPEN", "G  SETTINGS   S  SEARCH",
+                               "J  SESSION CONTROLS", "TAB / ARROWS  FOCUS",
+                               "ENTER  SELECT FOCUS", "A  CLOSE APPS / SETTINGS",
+                               "IN SEARCH: TYPE TO FILTER")):
+        verify_text_pixels(apps_keys, f"help-key-reference-{i}", label)
+    click(park, (100, height - 92))  # Return to Getting Started.
+    verify_text_pixels(shot("help-key-reference-return"), "settings-title", "GETTING STARTED")
+    click(park, (100, height - 82))  # Back to Shortcuts.
     click(park, (115, height - 180))  # Open the actual Guided Help practice topic.
     practice = shot("help-practice")
     verify_text_pixels(practice, "settings-title", "INPUT PRACTICE")

@@ -13,6 +13,7 @@ pub(super) const COMPLETE:u8=TAB|UP|DOWN|ENTER|CLICK|MOVE;
 pub(super) enum Page{Start,Practice(u8),Status,Access,Course,
  #[cfg(not(feature="slint-about"))] CourseIndex(bool),
  #[cfg(not(feature="slint-about"))] CourseReset,
+ #[cfg(not(feature="slint-about"))] KeyGuide(bool),
 }
 
 #[derive(Clone,Copy)]
@@ -24,6 +25,7 @@ pub(super) enum Action{Open(Page),Home,Apps,Search,Target,Restart,Course,CourseB
  #[cfg(not(feature="slint-about"))] ConfirmReset,
  #[cfg(not(feature="slint-about"))] CancelReset,
  #[cfg(not(feature="slint-about"))] UndoReset,
+ #[cfg(not(feature="slint-about"))] KeyGuideBack,
 }
 
 use self::Action::{Open,Home,Apps,Search,Target,Restart};
@@ -47,6 +49,38 @@ const START:[LauncherChoice;6]=[
  ((32,94,128,28),Help(Home),b"BACK",b""),
  ((164,94,184,28),Help(Action::Course),b"DESKTOP TOUR",b""),
 ];
+// Extend Getting Started without changing existing action indexes or the
+// original left-hand Open Apps hit target. Reference pages are informational.
+#[cfg(not(feature="slint-about"))]
+const START_NATIVE:[LauncherChoice;7]=[
+ ((32,230,154,28),Help(Apps),b"OPEN APPS",b""),
+ START[1],START[2],START[3],START[4],START[5],
+ ((194,230,154,28),Help(Open(Page::KeyGuide(false))),b"KEY GUIDE",b""),
+];
+#[cfg(not(feature="slint-about"))]
+pub(super) const KEY_GUIDE_SLOT:usize=6;
+#[cfg(not(feature="slint-about"))]
+const KEY_GUIDE_FIRST:[LauncherChoice;2]=[
+ ((32,106,154,28),Help(Action::KeyGuideBack),b"BACK",b""),
+ ((194,106,154,28),Help(Open(Page::KeyGuide(true))),b"APPS KEYS",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const KEY_GUIDE_SECOND:[LauncherChoice;2]=[
+ ((32,106,154,28),Help(Action::KeyGuideBack),b"BACK",b""),
+ ((194,106,154,28),Help(Open(Page::KeyGuide(false))),b"DESK KEYS",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const DESKTOP_KEYS:[&[u8];7]=[
+ b"IDLE DESKTOP ONLY",b"A  OPEN APPS",b"1  SHOW FILES",
+ b"2  SHOW TERMINAL",b"M  MINIMIZE TERMINAL",b"R  RESTORE TERMINAL",
+ b"TAB  WINDOW SWITCHER",
+];
+#[cfg(not(feature="slint-about"))]
+const APPS_KEYS:[&[u8];7]=[
+ b"WHILE APPS IS OPEN",b"G  SETTINGS   S  SEARCH",b"J  SESSION CONTROLS",
+ b"TAB / ARROWS  FOCUS",b"ENTER  SELECT FOCUS",b"A  CLOSE APPS / SETTINGS",
+ b"IN SEARCH: TYPE TO FILTER",
+];
 const PRACTICE:[LauncherChoice;3]=[
  row(153,Help(Target),b"TRY ENTER OR CLICK HERE"),
  row(120,Help(Restart),b"RESET PRACTICE"),
@@ -61,7 +95,10 @@ const ACCESS:[LauncherChoice;2]=[
  row(87,Help(Home),b"BACK TO SHORTCUTS"),
 ];
 pub(super) fn choices(page:Page)->&'static [LauncherChoice]{match page{
- Page::Start=>&START,Page::Practice(_)=>&PRACTICE,Page::Status=>&STATUS,Page::Access=>&ACCESS,Page::Course=>&COURSE,
+ #[cfg(feature="slint-about")] Page::Start=>&START,
+ #[cfg(not(feature="slint-about"))] Page::Start=>&START_NATIVE,
+ #[cfg(not(feature="slint-about"))] Page::KeyGuide(apps)=>if apps{&KEY_GUIDE_SECOND}else{&KEY_GUIDE_FIRST},
+ Page::Practice(_)=>&PRACTICE,Page::Status=>&STATUS,Page::Access=>&ACCESS,Page::Course=>&COURSE,
  #[cfg(not(feature="slint-about"))] Page::CourseIndex(second)=>if second{&INDEX_SECOND}else{&INDEX_FIRST},
  #[cfg(not(feature="slint-about"))] Page::CourseReset=>&COURSE_RESET,
 }}
@@ -70,10 +107,11 @@ pub(super) fn heading(page:Page)->&'static [u8]{match page{
  Page::Status=>b"DESKTOP STATUS",Page::Access=>b"ACCESSIBILITY STATUS",Page::Course=>b"DESKTOP TOUR",
  #[cfg(not(feature="slint-about"))] Page::CourseIndex(_)=>b"TOUR LESSON INDEX",
  #[cfg(not(feature="slint-about"))] Page::CourseReset=>b"RESET TOUR?",
+ #[cfg(not(feature="slint-about"))] Page::KeyGuide(apps)=>if apps{b"APPS KEY GUIDE"}else{b"DESKTOP KEY GUIDE"},
 }}
 pub(super) fn topic_index(page:Page)->usize{match page{
  Page::Start=>0,Page::Practice(_)=>1,Page::Status=>2,Page::Access=>3,Page::Course=>0,
- #[cfg(not(feature="slint-about"))] Page::CourseIndex(_)|Page::CourseReset=>0,
+ #[cfg(not(feature="slint-about"))] Page::CourseIndex(_)|Page::CourseReset|Page::KeyGuide(_)=>0,
 }}
 pub(super) fn keyboard_bit(key:u8)->u8{match key{
  b'\t'=>TAB,0x10=>UP,0x0e=>DOWN,_=>0,
@@ -151,6 +189,53 @@ mod tests{
   click(&mut m,100,492);
   assert!(m.settings==Some(SettingsPage::Display));
  }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn key_guide_is_read_only_and_restores_start_focus(){
+  let mut m=manager();shortcuts(&mut m);click(&mut m,100,380);
+  let frame=m.frame.clone();let progress=m.help_course.snapshot();
+  click(&mut m,250,380);
+  assert!(m.settings==Some(SettingsPage::Guide(Page::KeyGuide(false))));
+  m.control(b"K\x10").unwrap();m.control(b"K\n").unwrap();
+  assert!(m.settings==Some(SettingsPage::Guide(Page::KeyGuide(true))));
+  click(&mut m,250,505);
+  assert!(m.settings==Some(SettingsPage::Guide(Page::KeyGuide(false))));
+  m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+  assert!(m.settings==Some(SettingsPage::Guide(Page::Start)));
+  assert_eq!(m.launcher_focus,Some(KEY_GUIDE_SLOT));
+  assert_eq!(m.frame.front,frame.front);
+  assert_eq!(m.help_course.snapshot(),progress);
+  for label in DESKTOP_KEYS.into_iter().chain(APPS_KEYS){assert!(label.len()*12<=306);}
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn key_reference_renders_exact_glyphs_at_both_viewports(){
+  use super::super::{DesktopFrame,Manager,WindowFrame,HIGH_CONTRAST,STRONG_FOCUS,font};
+  let masks=[0xff0000,0xff00,0xff];
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let frame=DesktopFrame{width:w,height:h,front:1,launcher:false,
+    windows:[WindowFrame{x:45,y:75,width:338,height:294,minimized:false},
+    WindowFrame{x:w-340,y:h-359,width:338,height:294,minimized:false}],pointer_x:w-8,pointer_y:h/2};
+   let mut m=Manager::new(&frame.wire()).unwrap();
+   m.control(b"Ka").unwrap();m.control(b"Kg").unwrap();
+   click(&mut m,100,h-165); // Shortcuts via existing Settings row.
+   assert!(m.settings==Some(SettingsPage::Shortcuts));
+   click(&mut m,100,h-216);click(&mut m,250,h-216);
+   for (flag,ink) in [(0,0x263550),(HIGH_CONTRAST|STRONG_FOCUS,0xffffff)]{
+    m.access=flag;
+    for (apps,lines) in [(false,DESKTOP_KEYS),(true,APPS_KEYS)]{
+     if m.settings!=Some(SettingsPage::Guide(Page::KeyGuide(apps))){click(&mut m,250,h-92);}
+     m.control(&[b'M',(w-8) as u8,((w-8)>>8) as u8,(h/2) as u8,((h/2)>>8) as u8,0]).unwrap();
+     for (i,label) in lines.into_iter().enumerate(){
+      for dy in 0..14{
+       let mut pixels=vec![0;usize::from(w)];
+       m.render_row(h-249+20*i as u16+dy,&mut pixels,masks,|_,_,_|Some(())).unwrap();
+       for dx in 0..300{let cell=dx/12;let bit=dx%12;let expected=cell<label.len()&&bit<10&&font::glyph(label[cell])[usize::from(dy)/2]&(1<<(4-bit/2))!=0;
+        assert_eq!(pixels[42+dx]==ink,expected,"{w} {apps} {flag} {i} {dy} {dx}");}
+      }
+     }
+    }
+   }
+  }
+ }
  #[test]fn geometry_stays_inside_the_existing_small_settings_panel(){
   for entries in [&TOPICS[..],&START[..],&PRACTICE[..],&STATUS[..],&ACCESS[..]]{
    for ((x,bottom,width,height),_,label,_) in entries{
@@ -167,6 +252,11 @@ pub(super) fn draw(scene:&mut super::SceneRow<'_>,h:i32,manager:&super::Manager,
   #[cfg(not(feature="slint-about"))] Page::CourseIndex(second)=>manager.help_course.draw_index(scene,h,ink,second),
   #[cfg(not(feature="slint-about"))] Page::CourseReset=>manager.help_course.draw_reset(scene,h,ink),
   Page::Start=>scene.text(42,h-248,b"A APPS  G SET  S SEARCH",ink),
+  #[cfg(not(feature="slint-about"))] Page::KeyGuide(apps)=>{
+   for (i,line) in (if apps{APPS_KEYS}else{DESKTOP_KEYS}).into_iter().enumerate(){
+    scene.text(42,h-249+20*i as i32,line,ink);
+   }
+  },
   Page::Practice(pass)=>{
    scene.text(42,h-245,practice_line(pass,0),ink);
    for i in 0..6{
