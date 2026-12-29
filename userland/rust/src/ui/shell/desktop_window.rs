@@ -2684,11 +2684,11 @@ impl Manager{
    // Compare only successfully accepted states. Pointer movement, focus
    // inspection, previews, query text and no-op controls create no entry.
    if next.frame.front!=self.frame.front{
-    next.status_tray.record_change(b"FOCUS",if next.frame.front==1{b"FILES"}else{b"TERMINAL"});
+    next.status_tray.record_transition(b"FOCUS",if self.frame.front==1{b"FILES"}else{b"TERMINAL"},if next.frame.front==1{b"FILES"}else{b"TERMINAL"});
    }
    for (i,name) in [b"FILES".as_slice(),b"TERMINAL"].into_iter().enumerate(){
     if self.frame.windows[i].minimized!=next.frame.windows[i].minimized{
-     next.status_tray.record_change(name,if next.frame.windows[i].minimized{b"HIDDEN"}else{b"VISIBLE"});
+     next.status_tray.record_transition(name,if self.frame.windows[i].minimized{b"HIDDEN"}else{b"VISIBLE"},if next.frame.windows[i].minimized{b"HIDDEN"}else{b"VISIBLE"});
     }
    }
    // Retain one placement event per completed drag, not one per raw
@@ -2700,7 +2700,7 @@ impl Manager{
     }
    }
    if self.floating.is_some()!=next.floating.is_some(){
-    next.status_tray.record_change(b"LAYOUT",if next.floating.is_some(){b"TILED"}else{b"FLOATING"});
+    next.status_tray.record_transition(b"LAYOUT",if self.floating.is_some(){b"TILED"}else{b"FLOATING"},if next.floating.is_some(){b"TILED"}else{b"FLOATING"});
    }else if next.drag.is_none(){
     for (index,name) in [b"FILES".as_slice(),b"TERMINAL"].into_iter().enumerate(){
      let previous=self.frame.windows[index];let current=next.frame.windows[index];
@@ -2711,13 +2711,13 @@ impl Manager{
     }
    }
    if next.drag.is_none(){next.drag_origin=None;}
-   if self.theme!=next.theme{next.status_tray.record_change(b"THEME",appearance_studio::theme_name(next.theme));}
+   if self.theme!=next.theme{next.status_tray.record_transition(b"THEME",appearance_studio::theme_name(self.theme),appearance_studio::theme_name(next.theme));}
    if self.style!=next.style{next.status_tray.record_change(b"STYLE",b"APPLIED");}
    if self.access!=next.access||self.access_tools.checkpoint_masks()!=next.access_tools.checkpoint_masks(){
     next.status_tray.record_change(b"VISUAL AIDS",b"CHANGED");
    }
    if self.hindi_label_preview!=next.hindi_label_preview{
-    next.status_tray.record_change(b"HINDI LABELS",if next.hindi_label_preview{b"ON"}else{b"OFF"});
+    next.status_tray.record_transition(b"HINDI LABELS",if self.hindi_label_preview{b"ON"}else{b"OFF"},if next.hindi_label_preview{b"ON"}else{b"OFF"});
    }
   }
   let front=next.front();*self=next;Some(front)

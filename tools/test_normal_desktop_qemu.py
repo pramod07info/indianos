@@ -6666,6 +6666,12 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     line(session_changes,panel+16,73,"SESSION CHANGES")
     line(session_changes,panel+16,110,"1 FOCUS FILES")
     line(session_changes,panel+16,133,"2 FOCUS TERMINAL")
+    click((panel+247,262)) # exact before/after focus, without switching windows
+    focus_detail=shot("session-focus-detail")
+    line(focus_detail,panel+16,110,"1 FOCUS FILES")
+    line(focus_detail,panel+16,133,"BEFORE  TERMINAL")
+    line(focus_detail,panel+16,156,"AFTER   FILES")
+    click((panel+78,226))
     click((panel+78,262)) # Clear only after separate confirmation.
     line(shot("session-clear-review"),panel+16,73,"CLEAR CHANGES?")
     click((panel+78,226))

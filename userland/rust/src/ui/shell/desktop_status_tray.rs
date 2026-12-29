@@ -139,7 +139,7 @@ const VISUAL_COMPARE:[Button;4]=[
 
 #[cfg(not(feature="slint-about"))]
 #[derive(Clone,Copy,PartialEq,Eq)]
-struct SessionChange { kind:&'static [u8],value:&'static [u8],movement:Option<((u16,u16),(u16,u16))> }
+struct SessionChange { kind:&'static [u8],value:&'static [u8],previous:Option<&'static [u8]>,movement:Option<((u16,u16),(u16,u16))> }
 
 #[derive(Clone,Default)]
 pub(super) struct Tray {
@@ -172,11 +172,15 @@ impl Tray{
  // filesystem content, external event, or invented timestamp.
  #[cfg(not(feature="slint-about"))]
  pub(super) fn record_change(&mut self,kind:&'static [u8],value:&'static [u8]){
-  self.push_change(SessionChange{kind,value,movement:None});
+  self.push_change(SessionChange{kind,value,previous:None,movement:None});
  }
  #[cfg(not(feature="slint-about"))]
  pub(super) fn record_move(&mut self,kind:&'static [u8],from:(u16,u16),to:(u16,u16)){
-  if from!=to{self.push_change(SessionChange{kind,value:b"MOVED",movement:Some((from,to))});}
+  if from!=to{self.push_change(SessionChange{kind,value:b"MOVED",previous:None,movement:Some((from,to))});}
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn record_transition(&mut self,kind:&'static [u8],before:&'static [u8],after:&'static [u8]){
+  if before!=after{self.push_change(SessionChange{kind,value:after,previous:Some(before),movement:None});}
  }
  #[cfg(not(feature="slint-about"))]
  fn push_change(&mut self,change:SessionChange){
@@ -195,6 +199,9 @@ impl Tray{
   if let Some((from,to))=entry.movement{
    rows[1].push(b"FROM X Y  ");rows[1].pair(from,b" ");
    rows[2].push(b"TO X Y    ");rows[2].pair(to,b" ");
+  }else if let Some(before)=entry.previous{
+   rows[1].push(b"BEFORE  ");rows[1].push(before);
+   rows[2].push(b"AFTER   ");rows[2].push(entry.value);
   }else{rows[1].push(b"ACCEPTED SHELL STATE");rows[2].push(b"NO POSITION RECORDED");}
   rows[3].push(b"READ ONLY  SESSION ONLY");
   rows
@@ -1023,6 +1030,21 @@ mod tests {
      }
     }
    }
+   // Inspect actual prior state, not an inferred inverse of the new label.
+   click(&mut m,left+247,262);
+   assert_eq!(m.status_tray.session_detail_lines()[0].bytes(),b"1 THEME DARK");
+   assert_eq!(m.status_tray.session_detail_lines()[1].bytes(),b"BEFORE  LIGHT");
+   assert_eq!(m.status_tray.session_detail_lines()[2].bytes(),b"AFTER   DARK");
+   click(&mut m,left+78,226);
+   click(&mut m,left+78,302);
+   assert_eq!(m.status_tray.session_detail_lines()[1].bytes(),b"BEFORE  HIDDEN");
+   assert_eq!(m.status_tray.session_detail_lines()[2].bytes(),b"AFTER   VISIBLE");
+   click(&mut m,left+78,226);
+   click(&mut m,left+247,302);
+   assert_eq!(m.status_tray.session_detail_lines()[1].bytes(),b"BEFORE  FILES");
+   assert_eq!(m.status_tray.session_detail_lines()[2].bytes(),b"AFTER   TERMINAL");
+   click(&mut m,left+78,226);
+   assert!(m.status_tray.changes==before);
    click(&mut m,left+78,226);assert!(m.status_tray.focused()==Some(Action::Open(Page::SessionChanges)));
    click(&mut m,width-90,22);assert!(!m.status_tray.is_open());assert!(m.status_tray.changes==before);
    let reset=Manager::new(&m.wire()).unwrap();assert_eq!(reset.status_tray.session_lines()[0].bytes(),b"NO SESSION CHANGES");
