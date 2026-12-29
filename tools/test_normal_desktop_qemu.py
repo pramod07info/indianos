@@ -336,8 +336,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         else:
             x, offset, count = {"title": (36, 281, 120), "bytes": (42, 254, 300),
                                 "unit": (42, 236, 60), "whole": (102, 236, 240),
-                                "remainder": (102, 218, 240), "mode": (162, 281, 108),
-                                "status": (42, 218, 180), "family": (240, 218, 96), "copy": (282, 281, 48),
+                                "remainder": (102, 218, 144), "mode": (162, 281, 108),
+                                "status": (42, 218, 180), "family": (240, 218, 96), "forward-family": (260, 218, 84), "copy": (282, 281, 48),
                                 "shortcuts": (36, 62, 84), "all-title": (222, 281, 108), "transfer": (42, 71, 204)}[suffix]
         y = height - offset
     elif field.startswith("calculator-memory-"):
@@ -4682,6 +4682,22 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
         verify_text_pixels(returned, f"capacity-all-rem-{index}", "123")
     click(utility_park, (310, height - 62))
     verify_text_pixels(shot("capacity-all-return"), "capacity-unit", "TIB")
+    # Family changes the display, not the exact underlying byte input.
+    enter_utility("f")
+    forward_si = shot("capacity-forward-si")
+    verify_text_pixels(forward_si, "capacity-bytes", "1099511627899")
+    verify_text_pixels(forward_si, "capacity-unit", "TB")
+    verify_text_pixels(forward_si, "capacity-whole", "1")
+    verify_text_pixels(forward_si, "capacity-remainder", "99511627899")
+    verify_text_pixels(forward_si, "capacity-forward-family", "TO IEC")
+    click(utility_park, (155, height - 62))
+    verify_capacity_decimal(shot("capacity-forward-si-review"), 1099511627899)
+    click(utility_park, (310, height - 62))
+    click(utility_park, (300, height - 213))
+    forward_iec = shot("capacity-forward-iec-restored")
+    verify_text_pixels(forward_iec, "capacity-unit", "TIB")
+    verify_text_pixels(forward_iec, "capacity-remainder", "123")
+    verify_text_pixels(forward_iec, "capacity-forward-family", "TO SI")
     # The second direction keeps a separate count and unit; switching back
     # preserves the original exact byte input and remainder.
     click(utility_park, (230, height - 62))

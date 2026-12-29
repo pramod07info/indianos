@@ -154,6 +154,9 @@ fn main(){
         key(&mut m,b'\t');key(&mut m,b'\n');capture(&mut m,out,"capacity-si");
         click(&mut m,100,h-62);capture(&mut m,out,"capacity-si-return");
         click(&mut m,310,h-62);
+        m.control(b"Uf").expect("select forward SI");capture(&mut m,out,"capacity-forward-si");
+        click(&mut m,155,h-62);capture(&mut m,out,"capacity-forward-si-review");
+        click(&mut m,310,h-62);click(&mut m,300,h-213);capture(&mut m,out,"capacity-forward-iec-restored");
         for &byte in b"s2" {m.control(&[b'U',byte]).expect("capacity input");}
         capture(&mut m,out,"capacity-reverse-iec");
         click(&mut m,280,h-213);capture(&mut m,out,"capacity-reverse-si");

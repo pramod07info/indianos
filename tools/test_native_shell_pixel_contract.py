@@ -123,6 +123,13 @@ def verify(output: Path, width: int, height: int) -> None:
         verify_text_pixels(capacity,f"capacity-all-rem-{index}","123")
     verify_text_pixels(capacity,"capacity-transfer","DECIMAL KB TO TB")
     verify_capacity_decimal(frame("capacity-si"),1099511627899)
+    forward_si=frame("capacity-forward-si")
+    for field,value in (("bytes","1099511627899"),("unit","TB"),("whole","1"),("remainder","99511627899"),("forward-family","TO IEC")):
+        verify_text_pixels(forward_si,"capacity-"+field,value)
+    verify_capacity_decimal(frame("capacity-forward-si-review"),1099511627899)
+    forward_iec=frame("capacity-forward-iec-restored")
+    for field,value in (("unit","TIB"),("remainder","123"),("forward-family","TO SI")):
+        verify_text_pixels(forward_iec,"capacity-"+field,value)
     verify_text_pixels(frame("capacity-reverse-iec"),"capacity-family","SET SI")
     reverse_si=frame("capacity-reverse-si")
     verify_text_pixels(reverse_si,"capacity-mode","GB COUNT")

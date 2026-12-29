@@ -1531,7 +1531,8 @@ class NormalDesktopControls(unittest.TestCase):
             # Bit review adds 6 exact values twice (initial and inert
             # keyboard input) and 3 restored binary fields.
             # Repeat Equal adds 13 exact label, value, operand and status checks.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 298)
+            # Forward SI adds 23 checks through exact conversion, overview and restore.
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 321)
             self.assertEqual([check[1] for check in new_checks if check[0] == "calculator-first-label"], ["REPEAT","REPEAT","FIRST"])
             self.assertIn(("calculator-status","REPEAT RESULT",(0,0),{}),new_checks)
             # Memory Undo adds three exact restored fields and two post-undo checks.
@@ -1543,9 +1544,11 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-ones"], ["2"] * 2)
             self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-zeros"], ["30"] * 2)
             self.assertIn(("converter-binary-hi", "1000000000000000", (0, 0), {}), new_checks)
-            self.assertEqual([check[1] for check in new_checks if check[0] == "capacity-all-label-0"], ["KB"] * 2)
+            self.assertEqual([check[1] for check in new_checks if check[0] == "capacity-all-label-0"], ["KB"] * 3)
             self.assertIn(("capacity-all-title", "SI UNITS", (0, 0), {}), new_checks)
             self.assertIn(("capacity-mode", "GB COUNT", (0, 0), {}), new_checks)
+            self.assertIn(("capacity-remainder", "99511627899", (0, 0), {}), new_checks)
+            self.assertEqual([check[1] for check in new_checks if check[0] == "capacity-forward-family"], ["TO IEC", "TO SI"])
             self.assertIn(("capacity-whole", "2000000000", (0, 0), {}), new_checks)
             for value in ("18446744073709550592", "18014398509481983000"):
                 self.assertIn(("capacity-whole", value, (0, 0), {}), new_checks)

@@ -10,24 +10,24 @@ impl Unit{
  const fn label(self)->&'static [u8]{match self{Self::Kib=>b"KIB",Self::Mib=>b"MIB",Self::Gib=>b"GIB",Self::Tib=>b"TIB"}}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Key{Digit(u8),Unit(Unit),Delete,Clear,Swap,Overview,BackOverview,UseBytes,ToggleDecimal,ReverseFamily}
+pub(super) enum Key{Digit(u8),Unit(Unit),Delete,Clear,Swap,Overview,BackOverview,UseBytes,ToggleDecimal,Family}
 impl Key{
  pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
   b'0'..=b'9'=>Self::Digit(byte-b'0'),8|127=>Self::Delete,b'x'=>Self::Clear,b's'=>Self::Swap,
-  b'k'=>Self::Unit(Unit::Kib),b'm'=>Self::Unit(Unit::Mib),
+  b'f'=>Self::Family,b'k'=>Self::Unit(Unit::Kib),b'm'=>Self::Unit(Unit::Mib),
   b'g'=>Self::Unit(Unit::Gib),b't'=>Self::Unit(Unit::Tib),_=>return None,
  })}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) struct Capacity{value:u64,entered:bool,invalid:bool,unit:Unit,reverse:bool,
- other:(u64,bool,bool,Unit),overview:bool,decimal_overview:bool,reverse_decimal:bool}
+ other:(u64,bool,bool,Unit),overview:bool,decimal_overview:bool,reverse_decimal:bool,forward_decimal:bool}
 impl Capacity{
- pub(super) const fn new()->Self{Self{value:0,entered:false,invalid:false,unit:Unit::Gib,reverse:false,other:(0,false,false,Unit::Gib),overview:false,decimal_overview:false,reverse_decimal:false}}
+ pub(super) const fn new()->Self{Self{value:0,entered:false,invalid:false,unit:Unit::Gib,reverse:false,other:(0,false,false,Unit::Gib),overview:false,decimal_overview:false,reverse_decimal:false,forward_decimal:false}}
  pub(super) fn seeded(value:u64)->Self{Self{value,entered:true,..Self::new()}}
  pub(super) fn unit(self)->Unit{self.unit}
  pub(super) fn overview(self)->bool{self.overview}
  pub(super) fn choices(self)->&'static [LauncherChoice]{
-  if !self.overview{return if self.reverse{if self.reverse_decimal{&REVERSE_SI}else{&REVERSE_IEC}}else{&CHOICES};}
+  if !self.overview{return if self.reverse{if self.reverse_decimal{&REVERSE_SI}else{&REVERSE_IEC}}else if self.forward_decimal{&FORWARD_SI}else{&FORWARD_IEC};}
   if !self.reverse{return if self.decimal_overview{&OVERVIEW_DECIMAL}else{&OVERVIEW_CHOICES};}
   if self.other.1||self.other.2{return &OVERVIEW_BUSY;}
   if !self.entered{return &OVERVIEW_EMPTY;}
@@ -39,7 +39,7 @@ impl Capacity{
  pub(super) fn enabled(self,key:Key)->bool{if self.overview{return key==Key::BackOverview||key==Key::UseBytes&&self.can_use_bytes()||key==Key::ToggleDecimal&&!self.reverse;}match key{
   Key::Digit(d)=>!self.invalid&&d<=9,Key::Unit(_)=>!self.invalid,
   Key::Delete|Key::Clear=>self.entered||self.invalid,Key::Swap=>true,
-  Key::ReverseFamily=>self.reverse&&!self.invalid,
+  Key::Family=>!self.invalid,
   Key::Overview=>self.exact_bytes().is_some(),Key::BackOverview|Key::UseBytes|Key::ToggleDecimal=>false,
  }}
  pub(super) fn apply(&mut self,key:Key){
@@ -53,10 +53,10 @@ impl Capacity{
    Key::Clear=>{self.value=0;self.entered=false;self.invalid=false;},
    // Preserve each direction's independent input and unit. An overflow
    // in one direction never poisons the other.
-   Key::Overview=>{self.overview=true;self.decimal_overview=self.reverse&&self.reverse_decimal;},
+   Key::Overview=>{self.overview=true;self.decimal_overview=self.family_decimal();},
    Key::BackOverview=>{self.overview=false;self.decimal_overview=false;},
    Key::ToggleDecimal=>self.decimal_overview=!self.decimal_overview,
-   Key::ReverseFamily=>self.reverse_decimal=!self.reverse_decimal,
+   Key::Family=>if self.reverse{self.reverse_decimal=!self.reverse_decimal}else{self.forward_decimal=!self.forward_decimal},
    Key::UseBytes=>{
     let Some(bytes)=self.total()else{return;};
     // The other register must be unused. Keep its chosen unit and preserve
@@ -69,9 +69,10 @@ impl Capacity{
     (self.value,self.entered,self.invalid,self.unit)=self.other;self.other=previous;self.reverse=!self.reverse;},
   }
  }
- fn parts_for(bytes:u64,unit:Unit)->(u64,u64){Self::parts_at(bytes,unit.bytes())}
+ fn family_decimal(self)->bool{if self.reverse{self.reverse_decimal}else{self.forward_decimal}}
+ fn scale(self)->u64{if self.family_decimal(){self.unit.si_bytes()}else{self.unit.bytes()}}
  fn parts_at(bytes:u64,scale:u64)->(u64,u64){(bytes/scale,bytes%scale)}
- fn parts(self)->Option<(u64,u64)>{(!self.reverse&&!self.invalid).then_some(Self::parts_for(self.value,self.unit))}
+ fn parts(self)->Option<(u64,u64)>{(!self.reverse&&!self.invalid).then_some(Self::parts_at(self.value,self.scale()))}
  fn exact_bytes(self)->Option<u64>{if self.invalid{None}else if self.reverse{self.total()}else{Some(self.value)}}
  fn draw_overview(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
   let Some(bytes)=self.exact_bytes()else{return;};
@@ -90,7 +91,7 @@ impl Capacity{
   }
  }
 
- fn total(self)->Option<u64>{if self.reverse&&!self.invalid{self.value.checked_mul(if self.reverse_decimal{self.unit.si_bytes()}else{self.unit.bytes()})}else{None}}
+ fn total(self)->Option<u64>{if self.reverse&&!self.invalid{self.value.checked_mul(self.scale())}else{None}}
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool){
   if self.overview{
    if history_copy{row.text(162,h-281,b"COPY",ink);}
@@ -109,7 +110,7 @@ impl Capacity{
     row.text(42,h-218,b"EXACT",ink);
    }else{row.text(42,h-236,b"OUT OF RANGE",ink);row.text(42,h-218,b"UNIT OR DEL",ink);}
   }else if let Some((whole,remainder))=self.parts(){
-   row.text(42,h-236,self.unit.label(),ink);
+   row.text(42,h-236,if self.forward_decimal{self.unit.si_label()}else{self.unit.label()},ink);
    let (value,n)=decimal(whole);row.text(102,h-236,&value[..n],ink);
    row.text(42,h-218,b"REM",ink);
    let (value,n)=decimal(remainder);row.text(102,h-218,&value[..n],ink);
@@ -138,9 +139,9 @@ pub(super) const CHOICES:[LauncherChoice;19]=[
  ((128,76,60,28),LauncherAction::Capacity(Key::Overview),b"ALL",b""),
  ((272,76,76,28),LauncherAction::Settings(SettingsPage::Home),b"BACK",b""),
 ];
-// Only the reverse direction interprets a count. The displayed family
-// changes explicitly and its preference survives swapping the two registers.
-const fn reverse_choices(si:bool)->[LauncherChoice;20]{
+// Both directions select the displayed family explicitly. Only reverse
+// interprets a count; each family preference survives swapping registers.
+const fn family_choices(si:bool,reverse:bool)->[LauncherChoice;20]{
  let mut choices=[CHOICES[0];20];
  let mut i=0;while i<CHOICES.len(){choices[i]=CHOICES[i];i+=1;}
  if si{
@@ -150,12 +151,14 @@ const fn reverse_choices(si:bool)->[LauncherChoice;20]{
   choices[15]=key(272,107,Key::Unit(Unit::Tib),b"TB");
  }
  // Keep the full 20-digit result unobstructed and leave the keypad lane
- // untouched. The 22-row control also accommodates the enlarged label.
- choices[19]=((230,222,118,22),LauncherAction::Capacity(Key::ReverseFamily),if si{b"SET IEC"}else{b"SET SI"},b"");
+ // untouched. Forward remainder is at most 12 digits (x102..246); the control begins at x250.
+ choices[19]=((if reverse{230}else{250},222,if reverse{118}else{98},22),LauncherAction::Capacity(Key::Family),if reverse{if si{b"SET IEC"}else{b"SET SI"}}else if si{b"TO IEC"}else{b"TO SI"},b"");
  choices
 }
-const REVERSE_IEC:[LauncherChoice;20]=reverse_choices(false);
-const REVERSE_SI:[LauncherChoice;20]=reverse_choices(true);
+const REVERSE_IEC:[LauncherChoice;20]=family_choices(false,true);
+const REVERSE_SI:[LauncherChoice;20]=family_choices(true,true);
+const FORWARD_IEC:[LauncherChoice;20]=family_choices(false,false);
+const FORWARD_SI:[LauncherChoice;20]=family_choices(true,false);
 const OVERVIEW_BACK:LauncherChoice=((272,76,76,28),LauncherAction::Capacity(Key::BackOverview),b"BACK",b"");
 const fn decimal_toggle(label:&'static [u8])->LauncherChoice{
  ((32,76,232,28),LauncherAction::Capacity(Key::ToggleDecimal),label,b"")
@@ -200,7 +203,7 @@ mod tests{
    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
     m.access=access;
     for (x,offset,label,count) in [(36,281,b"DATA SIZE".as_slice(),120usize),(42,254,b"1099511627899",300),
-     (42,236,b"TIB",60),(102,236,b"1",240),(42,218,b"REM",60),(102,218,b"123",240),(42,76,b"REM B",60),(36,62,b"K M G T",84)]{
+     (42,236,b"TIB",60),(102,236,b"1",240),(42,218,b"REM",60),(102,218,b"123",144),(42,76,b"REM B",60),(36,62,b"K M G T",84)]{
      let top=i32::from(height)-offset;
      for y in top..top+14{
       let mut actual=vec![0;usize::from(width)];m.render_row(y as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
@@ -208,6 +211,29 @@ mod tests{
       assert!(actual[x..x+count].iter().zip(expected[x..x+count].iter()).all(|(&a,&e)|(a==ink)==(e==ink)));
      }
     }
+   }
+   // Exercise the maximum 12-digit SI remainder beside the independent
+   // family button at both display sizes, including enlarged labels.
+   m.access=0;click(&mut m,300,height-213);
+   m.control(b"Ux").unwrap();for &key in b"1999999999999"{m.control(&[b'U',key]).unwrap();}
+   assert_eq!(m.capacity.parts(),Some((1,999999999999)));
+   let [a,b]=(width-8).to_le_bytes();let [c,d]=(height/2).to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (x,offset,label,count) in [(102,218,b"999999999999".as_slice(),144usize),(260,218,b"TO IEC",84)]{
+     let top=i32::from(height)-offset;
+     for y in top..top+14{
+      let mut pixels=vec![0;usize::from(width)];m.render_row(y as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      let mut expected=vec![0;usize::from(width)];SceneRow{y,pixels:&mut expected}.text(x as i32,top,label,ink);
+      assert!(pixels[x..x+count].iter().zip(&expected[x..x+count]).all(|(&a,&e)|(a==ink)==(e==ink)), "SI label {label:?} row {y}");
+     }
+    }
+   }
+   // A 98-pixel box leaves 78 pixels inside the shared large-label
+   // renderer's margins. Both five/six-character actions fit at scale 2.
+   for family in [false,true]{
+    let choice=family_choices(family,false)[19];
+    assert!(choice.2.len()*12<=(choice.0.2-20) as usize);
    }
    m.access=0;
    let before=m.capacity;m.control(b"UF").unwrap();assert_eq!(m.capacity,before);
@@ -310,9 +336,11 @@ mod tests{
     assert_eq!(m.capacity.unit(),unit);assert_eq!(m.capacity.parts(),Some((whole,123)));
     assert_eq!(m.launcher_focus,Some(slot));
    }
+   m.control(b"Uf").unwrap();assert_eq!(m.capacity.parts(),Some((1,99511627899)));
+   assert!(m.capacity.forward_decimal);assert_eq!(m.launcher_focus,Some(19));
    m.control(b"Us").unwrap();m.control(b"U2").unwrap();m.control(b"Um").unwrap();
    assert_eq!(m.capacity.total(),Some(2097152));m.control(b"Us").unwrap();
-   assert_eq!(m.capacity.parts(),Some((1,123)));m.control(b"Us").unwrap();
+   assert_eq!(m.capacity.parts(),Some((1,99511627899)));m.control(b"Uf").unwrap();assert_eq!(m.capacity.parts(),Some((1,123)));m.control(b"Us").unwrap();
    assert_eq!(m.capacity.total(),Some(2097152));
    m.control(b"Ux").unwrap();for &d in b"184467440737095516150"{m.control(&[b'U',d]).unwrap();}
    let invalid=m.capacity;assert!(invalid.invalid);m.control(b"Uk").unwrap();assert_eq!(m.capacity,invalid);
@@ -403,20 +431,38 @@ mod tests{
  #[test]fn reverse_decimal_scale_is_explicit_checked_and_survives_swap_transfer(){
   let mut c=Capacity::new();digits(&mut c,b"123");c.apply(Key::Swap);
   digits(&mut c,b"2");assert_eq!(c.total(),Some(2147483648));
-  c.apply(Key::ReverseFamily);assert_eq!(c.total(),Some(2_000_000_000));
+  c.apply(Key::Family);assert_eq!(c.total(),Some(2_000_000_000));
   for (unit,scale) in [(Unit::Kib,1000),(Unit::Mib,1_000_000),(Unit::Gib,1_000_000_000),(Unit::Tib,1_000_000_000_000)]{
    c.apply(Key::Unit(unit));assert_eq!(c.total(),Some(2*scale));
   }
-  c.apply(Key::Swap);assert_eq!(c.value,123);let forward=c;c.apply(Key::ReverseFamily);assert_eq!(c,forward);
+  c.apply(Key::Swap);assert_eq!(c.value,123);c.apply(Key::Family);assert!(c.forward_decimal);assert_eq!(c.parts(),Some((0,123)));c.apply(Key::Family);
   c.apply(Key::Clear);c.apply(Key::Swap);assert!(c.reverse_decimal);
   c.apply(Key::Unit(Unit::Kib));c.apply(Key::Clear);digits(&mut c,b"18446744073709551");
-  assert_eq!(c.total(),Some(18446744073709551000));c.apply(Key::ReverseFamily);assert!(c.total().is_none());
-  c.apply(Key::ReverseFamily);assert_eq!(c.total(),Some(18446744073709551000));
-  c.apply(Key::Overview);assert!(c.decimal_overview);assert!(!c.enabled(Key::ReverseFamily));assert!(c.can_use_bytes());
+  assert_eq!(c.total(),Some(18446744073709551000));c.apply(Key::Family);assert!(c.total().is_none());
+  c.apply(Key::Family);assert_eq!(c.total(),Some(18446744073709551000));
+  c.apply(Key::Overview);assert!(c.decimal_overview);assert!(!c.enabled(Key::Family));assert!(c.can_use_bytes());
   c.apply(Key::UseBytes);assert!(!c.reverse);assert!(!c.decimal_overview);assert_eq!(c.value,18446744073709551000);
   c.apply(Key::Swap);assert!(c.reverse_decimal);assert_eq!(c.value,18446744073709551);
   c.apply(Key::Clear);digits(&mut c,b"184467440737095516159");assert!(c.invalid);
-  let bad=c;c.apply(Key::ReverseFamily);assert_eq!(c,bad);
+  let bad=c;c.apply(Key::Family);assert_eq!(c,bad);
+ }
+ #[test]fn forward_family_preserves_exact_bytes_and_overflow_recovery(){
+  let mut c=Capacity::seeded(u64::MAX);
+  c.apply(Key::Family);
+  assert!(c.forward_decimal);assert!(!c.reverse_decimal);
+  for unit in [Unit::Kib,Unit::Mib,Unit::Gib,Unit::Tib]{
+   c.apply(Key::Unit(unit));let (q,r)=c.parts().unwrap();
+   assert_eq!(q*unit.si_bytes()+r,u64::MAX);assert!(r<unit.si_bytes());
+  }
+  c.apply(Key::Overview);assert!(c.decimal_overview);
+  let old=c;c.apply(Key::Family);assert_eq!(c,old);
+  c.apply(Key::ToggleDecimal);assert!(!c.decimal_overview);
+  c.apply(Key::BackOverview);assert!(c.forward_decimal);
+  c.apply(Key::Swap);assert!(!c.reverse_decimal);c.apply(Key::Swap);
+  assert_eq!(c.value,u64::MAX);assert!(c.forward_decimal);
+  c.apply(Key::Digit(0));let bad=c;c.apply(Key::Family);assert_eq!(c,bad);
+  c.apply(Key::Delete);c.apply(Key::Family);assert!(!c.forward_decimal);
+  assert_eq!(c.value,u64::MAX);assert_eq!(c.parts(),Some((u64::MAX/(1<<40),u64::MAX%(1<<40))));
  }
  #[test]fn exact_binary_capacity_and_full_u64_boundary(){
   let mut c=Capacity::new();digits(&mut c,b"1099511627899");assert_eq!(c.parts(),Some((1024,123)));
@@ -443,7 +489,7 @@ mod overview_tests{
   let original=c;
   c.apply(Key::Overview);assert!(c.overview());assert_eq!(c.exact_bytes(),Some(u64::MAX));
   for u in [Unit::Kib,Unit::Mib,Unit::Gib,Unit::Tib]{
-   let (whole,rem)=Capacity::parts_for(c.exact_bytes().unwrap(),u);
+   let (whole,rem)=Capacity::parts_at(c.exact_bytes().unwrap(),u.bytes());
    assert_eq!(whole*u.bytes()+rem,u64::MAX);assert!(rem<u.bytes());
   }
   for k in [Key::Digit(9),Key::Delete,Key::Clear,Key::Swap,Key::Unit(Unit::Tib)]{c.apply(k);}
