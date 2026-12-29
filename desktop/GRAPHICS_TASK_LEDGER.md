@@ -687,3 +687,36 @@ replay verifies all six topic titles and exact text rows. Host harness and
 synthetic archive negative controls pass; real early-guest acceptance
 remains pending on the next exact PR. Do not count it as a new qualified
 gate or replace the full physical desktop regression.
+
+### Exact #1096 PID4 allocator pressure replay (2026-12-29)
+
+**Owner:** IndianOS project maintenance. **Checked:** 2026-12-29 18:32 UTC.
+**Exact PR source:** [4a56da869c818e40ca9c3f8f4c219415437a978b](https://github.com/pramod07info/indianos/commit/4a56da869c818e40ca9c3f8f4c219415437a978b),
+[Slint About QEMU run 52582492271](https://github.com/pramod07info/indianos/actions/runs/52582492271).
+All three ZIP sizes, digests and CRCs checked. Independent offline replay
+required final Files captures, exact recovery sources and frame-work records,
+and controlled heap pressure, with the two viewport receipts cross-checked
+against the CI matrix.
+
+| Artifact | Bytes | SHA-256 |
+| --- | ---: | --- |
+| [1280×800](https://github.com/pramod07info/indianos/actions/runs/52582492271/artifacts/18171232036) | 1,477,778 | `dac8958a8e2fb58c77486c342e8d6e5ebfc0da1fc4fcee2c97c3ed184b7cc375` |
+| [640×480](https://github.com/pramod07info/indianos/actions/runs/52582492271/artifacts/18171440814) | 1,328,462 | `4cc33d2f78d167c356e8efa2bd9dd8f1963736a478192cb1a35ae29980344745` |
+| [Matrix](https://github.com/pramod07info/indianos/actions/runs/52582492271/artifacts/18172012152) | 1,509 | `03a6c2fc4a1884319a85a3193d822bd32f60a7163b8edde08f559cd3ae70f592` |
+
+Both independent guests recorded 4,056 live bytes immediately before the
+controlled pressure probe, 32,728-byte pressure peak and exactly 4,056
+bytes after release. This held in the healthy pilot, in the incarnation
+before the injected PID4 fault, and in the replacement incarnation. Both
+normal receipts separately retained 3,352 bytes across 46 card transitions
+with a 4,688-byte ordinary peak; final Files readback and indexed before/after
+About frame receipts also passed.
+
+The result narrows **B06**: actual bounded pressure and reclamation are now
+observed in QEMU at both sizes. It does not exercise a fatal allocation
+error inside a rendered Slint component or prove a general controlled OOM
+exit. **B06, D04, D05 and D08 remain In progress**. Exact merged-main replay,
+active Slint gesture interruption, release licensing and real hardware
+qualification remain separate; the opt-in status and native fallback are
+unchanged. At this audit the PR kernel and combined regressions were still
+running. The earlier pending statement refers to the pre-PR local evidence.
