@@ -1520,6 +1520,51 @@ fn dock_status_and_recent_pin_destinations_share_real_modal_state_and_recovery()
 
 #[cfg(not(feature="slint-about"))]
 #[test]
+fn favorite_order_moves_one_slot_without_opening_route_and_undoes_exact_order(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  for query in [b"help".as_slice(),b"resolution",b"live map"]{
+   app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,query);
+   click(&mut m,285,height-57);click(&mut m,100,height-208);
+   click(&mut m,270,height-273);m.control(b"Ka").unwrap();
+  }
+  let before=m.favorite_commands;let recent=m.recent_commands;let geometry=m.frame.windows;
+  app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,b"help");
+  let query=m.command_palette().unwrap().page_status();
+  click(&mut m,190,height-80);click(&mut m,270,height-273);click(&mut m,100,height-177);
+  assert_eq!(m.command_preview().unwrap().target,CommandTarget::Display);
+  click(&mut m,100,height-56);assert!(m.favorite_order());
+  assert_eq!(m.favorite_position(),Some(1));assert_eq!(m.favorite_commands,before);
+  let [a,b]=(width-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+  for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+   m.access=access;
+   for dy in 0..14{
+    let y=height-225+dy;let mut actual=vec![0;width as usize];
+    m.render_row(y,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+    let mut glyph=vec![0;width as usize];let mut reference=SceneRow{y:y as i32,pixels:&mut glyph};
+    reference.text(42,i32::from(height)-225,b"POSITION",ink);
+    reference.text(150,i32::from(height)-225,b"2/3",ink);
+    assert!(actual[42..342].iter().zip(glyph[42..342].iter()).all(|(&a,&b)|(a==ink)==(b==ink)));
+   }
+  }
+  m.access=0;click(&mut m,270,height-105);
+  let mut moved=before;moved.swap(1,2);assert_eq!(m.favorite_commands,moved);
+  assert_eq!(m.favorite_undo,Some(before));assert_eq!(m.favorite_position(),Some(2));
+  click(&mut m,270,height-105);assert_eq!(m.favorite_commands,moved);assert_eq!(m.favorite_undo,Some(before));
+  // Return to the same command, then the existing list and one-shot Undo.
+  click(&mut m,100,height-73);assert!(!m.favorite_order());assert_eq!(m.command_preview().unwrap().target,CommandTarget::Display);
+  assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::FavoriteOrder));
+  click(&mut m,100,height-80);assert!(m.favorite_open());
+  click(&mut m,270,height-56);assert_eq!(m.favorite_commands,before);assert!(m.favorite_undo.is_none());
+  assert_eq!(m.recent_commands,recent);assert_eq!(m.frame.windows,geometry);assert_eq!(m.front(),1);
+  assert_eq!(m.command_palette().unwrap().page_status(),query);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
 fn favorites_keep_explicit_routes_separate_from_recent_and_preserve_search(){
  for (width,height) in [(640u16,480u16),(1280,800)]{
   let mut wire=manager().wire();wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());

@@ -436,6 +436,9 @@ enum LauncherAction{Focus(u8),
  #[cfg(not(feature="slint-about"))] FavoriteSlot(usize),
  #[cfg(not(feature="slint-about"))] FavoriteToggle,
  #[cfg(not(feature="slint-about"))] FavoriteFirst,
+ #[cfg(not(feature="slint-about"))] FavoriteOrder,
+ #[cfg(not(feature="slint-about"))] FavoriteOrderBack,
+ #[cfg(not(feature="slint-about"))] FavoriteShift(bool),
  #[cfg(not(feature="slint-about"))] FavoriteClear,
  #[cfg(not(feature="slint-about"))] FavoriteUndo,
  #[cfg(not(feature="slint-about"))] Calculator(desktop_calculator::Key),
@@ -678,6 +681,7 @@ const COMMAND_REVIEW_VIEW:&[LauncherChoice]=&[
  ((32,286,153,26),LauncherAction::FavoriteFirst,b"MOVE FIRST",b""),
  ((195,286,153,26),LauncherAction::FavoriteToggle,b"FAVORITE",b""),
  ((195,92,153,24),LauncherAction::CommandReviewOpen,b"OPEN VIEW",b""),
+ ((32,68,153,24),LauncherAction::FavoriteOrder,b"ORDER",b""),
 ];
 
 #[cfg(not(feature="slint-about"))]
@@ -687,6 +691,13 @@ const COMMAND_RECENT_REVIEW_VIEW:&[LauncherChoice]=&[
  ((32,286,153,26),LauncherAction::FavoriteFirst,b"MOVE FIRST",b""),
  ((195,286,153,26),LauncherAction::FavoriteToggle,b"FAVORITE",b""),
  ((195,92,153,24),LauncherAction::CommandReviewOpen,b"OPEN VIEW",b""),
+ ((32,68,153,24),LauncherAction::FavoriteOrder,b"ORDER",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const COMMAND_FAVORITE_ORDER_VIEW:&[LauncherChoice]=&[
+ ((32,119,153,28),LauncherAction::FavoriteShift(false),b"MOVE UP",b""),
+ ((195,119,153,28),LauncherAction::FavoriteShift(true),b"MOVE DOWN",b""),
+ ((32,85,316,24),LauncherAction::FavoriteOrderBack,b"BACK TO REVIEW",b""),
 ];
 #[cfg(not(feature="slint-about"))]
 const COMMAND_RECENT_REMOVE_VIEW:&[LauncherChoice]=&[
@@ -734,6 +745,7 @@ struct AppSearch { bytes:[u8;SEARCH_CAPACITY], len:usize, commands:Option<Action
  #[cfg(not(feature="slint-about"))] recent_open:bool,
  #[cfg(not(feature="slint-about"))] favorite_open:bool,
  #[cfg(not(feature="slint-about"))] favorite_clear:bool,
+ #[cfg(not(feature="slint-about"))] favorite_order:bool,
  #[cfg(not(feature="slint-about"))] recent_clear:bool,
  #[cfg(not(feature="slint-about"))] recent_remove:bool,
  #[cfg(not(feature="slint-about"))] app_mask:u8,
@@ -1228,7 +1240,7 @@ impl Manager{
  #[cfg(not(feature="slint-about"))]
  fn open_recent_commands(&mut self){
   if let Some(s)=&mut self.app_search{
-   if s.active_commands().is_some(){s.recent_open=true;s.favorite_open=false;s.favorite_clear=false;s.recent_clear=false;s.recent_remove=false;}
+   if s.active_commands().is_some(){s.recent_open=true;s.favorite_open=false;s.favorite_clear=false;s.recent_clear=false;s.recent_remove=false;s.favorite_order=false;}
   }
   self.launcher_focus=None;
  }
@@ -1238,6 +1250,21 @@ impl Manager{
  fn favorite_open(&self)->bool{self.app_search.as_ref().is_some_and(|s|s.favorite_open)}
  #[cfg(not(feature="slint-about"))]
  fn favorite_clear(&self)->bool{self.app_search.as_ref().is_some_and(|s|s.favorite_clear)}
+ #[cfg(not(feature="slint-about"))]
+ fn favorite_order(&self)->bool{self.app_search.as_ref().is_some_and(|s|s.favorite_order)}
+ #[cfg(not(feature="slint-about"))]
+ fn favorite_position(&self)->Option<usize>{
+  let command=self.command_preview()?;
+  self.favorite_commands.iter().position(|c|*c==Some(command))
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn favorite_shift_target(&self,down:bool)->Option<(usize,usize)>{
+  if !self.favorite_order(){return None;}
+  let slot=self.favorite_position()?;
+  let dest=if down{slot.checked_add(1)?}else{slot.checked_sub(1)?};
+  self.favorite_commands.get(dest)?.as_ref()?;
+  Some((slot,dest))
+ }
  #[cfg(not(feature="slint-about"))]
  fn recent_clear(&self)->bool{self.app_search.as_ref().is_some_and(|s|s.recent_clear)}
  #[cfg(not(feature="slint-about"))]
@@ -1390,7 +1417,7 @@ impl Manager{
    OrganizerPage::Alignment=>&ORGANIZER_ALIGNMENT,
   };}
   #[cfg(not(feature="slint-about"))]
-  if self.command_preview().is_some(){return if self.recent_remove(){COMMAND_RECENT_REMOVE_VIEW}else if self.recent_open(){COMMAND_RECENT_REVIEW_VIEW}else{COMMAND_REVIEW_VIEW};}
+  if self.command_preview().is_some(){return if self.favorite_order(){COMMAND_FAVORITE_ORDER_VIEW}else if self.recent_remove(){COMMAND_RECENT_REMOVE_VIEW}else if self.recent_open(){COMMAND_RECENT_REVIEW_VIEW}else{COMMAND_REVIEW_VIEW};}
   #[cfg(not(feature="slint-about"))]
   if self.favorite_open(){return if self.favorite_clear(){COMMAND_FAVORITE_CLEAR_VIEW}else{COMMAND_FAVORITE_VIEW};}
   #[cfg(not(feature="slint-about"))]
@@ -1458,6 +1485,8 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    (_,LauncherAction::FavoriteFirst)=>self.command_preview().is_some_and(|c|self.favorite_commands[1..].contains(&Some(c))),
    #[cfg(not(feature="slint-about"))]
+   (_,LauncherAction::FavoriteOrder)=>self.favorite_position().is_some(),
+   #[cfg(not(feature="slint-about"))]
    (_,LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Select(slot)))=>self.calculator.has_record(slot),
    #[cfg(not(feature="slint-about"))]
    (_,LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::UndoRemove))=>self.calculator.can_undo_remove(),
@@ -1480,6 +1509,12 @@ impl Manager{
    LauncherAction::RecentClear=>self.recent_commands[0].is_some(),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::FavoriteFirst=>self.command_preview().is_some_and(|c|self.favorite_commands[1..].contains(&Some(c))),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::FavoriteOrder=>self.favorite_position().is_some(),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::FavoriteShift(down)=>self.favorite_shift_target(down).is_some(),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::FavoriteOrderBack=>self.favorite_order(),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::FavoriteToggle=>self.command_preview().is_some_and(|c|self.favorite_commands.contains(&Some(c))||self.favorite_commands[3].is_none()),
    #[cfg(not(feature="slint-about"))]
@@ -1657,6 +1692,25 @@ impl Manager{
       self.favorite_undo=Some(self.favorite_commands);
       self.favorite_commands.copy_within(..slot,1);self.favorite_commands[0]=Some(command);
      }
+     self.launcher_focus=None;
+    }
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::FavoriteOrder=>{
+    if self.favorite_position().is_some(){
+     if let Some(s)=&mut self.app_search{s.favorite_order=true;self.launcher_focus=None;}
+    }
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::FavoriteOrderBack=>{
+    if let Some(s)=&mut self.app_search{s.favorite_order=false;}
+    self.launcher_focus=self.launcher_choices().iter().position(|c|matches!(c.1,LauncherAction::FavoriteOrder));
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::FavoriteShift(down)=>{
+    if let Some((slot,dest))=self.favorite_shift_target(down){
+     self.favorite_undo=Some(self.favorite_commands);
+     self.favorite_commands.swap(slot,dest);
      self.launcher_focus=None;
     }
    },
@@ -2767,6 +2821,8 @@ impl Manager{
    let mode=self.launcher_mode();
    let heading:&[u8]=match mode{
     #[cfg(not(feature="slint-about"))]
+    2 if self.favorite_order()=>b"FAVORITE ORDER",
+    #[cfg(not(feature="slint-about"))]
     2 if self.recent_remove()=>b"REMOVE RECENT?",
     #[cfg(not(feature="slint-about"))]
     2 if self.command_preview().is_some()=>b"COMMAND REVIEW",
@@ -3008,7 +3064,19 @@ impl Manager{
      #[cfg(not(feature="slint-about"))]
      if let Some(command)=palette.preview(){
       r.text(42,h-249,command.label,ink);
-      if self.recent_remove(){
+      if self.favorite_order(){
+       if let Some(slot)=self.favorite_position(){
+        let total=self.favorite_commands.iter().flatten().count();
+        r.text(42,h-225,b"POSITION",ink);
+        r.text(150,h-225,&[b'1'+slot as u8,b'/',b'0'+total as u8],ink);
+        r.text(42,h-202,b"ABOVE",ink);
+        let above=slot.checked_sub(1).and_then(|i|self.favorite_commands[i]);
+        r.text(42,h-184,above.map_or(b"NONE".as_slice(),|c|c.label),ink);
+        r.text(42,h-164,b"BELOW",ink);
+        let below=self.favorite_commands.get(slot+1).copied().flatten();
+        r.text(42,h-146,below.map_or(b"NONE".as_slice(),|c|c.label),ink);
+       }
+      }else if self.recent_remove(){
        r.text(42,h-218,b"REMOVE THIS ROUTE ONLY",ink);
        r.text(42,h-190,b"NO APP OR FILE CHANGES",ink);
        r.text(42,h-124,b"NO ACTION TAKEN",ink);
@@ -3296,7 +3364,7 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     let utility_control=matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity));
     #[cfg(not(feature="slint-about"))]
-    if utility_control||large_session||(large&&matches!(self.settings,Some(SettingsPage::DisplayTools(_)|SettingsPage::Guide(help::Page::Start|help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))){
+    if utility_control||large_session||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteShift(_))||(large&&matches!(self.settings,Some(SettingsPage::DisplayTools(_)|SettingsPage::Guide(help::Page::Start|help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))){
      // A 22-row button cannot fit 21px text plus both focus edges.
      // Keep the complete normal-height label there. On taller controls
      // retain enlarged height and use the dock's shared condensed spacing
@@ -3340,7 +3408,7 @@ impl Manager{
      // Paired light and dark bands keep focus visible on both light and dark choices.
      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
      #[cfg(not(feature="slint-about"))]
-     let lesson_row=lesson.is_some()||matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastBack|StudioAction::ContrastDetailBack))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::DisplayTools(_)));
+     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteShift(_))||matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastBack|StudioAction::ContrastDetailBack))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::DisplayTools(_)));
      #[cfg(feature="slint-about")]
      let lesson_row=false;
      if matches!(action,LauncherAction::CommandRefine(_))||lesson_row&&!self.access_tools.outline_focus(){

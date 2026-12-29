@@ -260,6 +260,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                             "covered": (186,210,144), "uncovered": (186,190,144),
                             "total": (186,170,144), "units": (42,150,294)}[name]
         y = height - offset
+    elif field == "favorite-order-position":
+        x, y, count = 150, height - 225, 36
     elif field == "favorite-toggle":
         x, y, count = 205, height - 281, 120
     elif field == "favorite-undo":
@@ -561,7 +563,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
             "appearance-session", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
-            "favorite-toggle", "favorite-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
+            "favorite-toggle", "favorite-undo", "favorite-order-position", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
             "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-badge", "organizer-review-live",
@@ -4198,6 +4200,18 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(favorites, "search-files", "WINDOW OVERLAP", (0, -53))
     click(center, (100, height - 178))
     click(center, (100, height - 273))  # Move the reviewed favorite first.
+    click(center, (100, height - 56))  # Exact ordering view.
+    order=shot("favorite-order-first")
+    verify_text_pixels(order,"settings-title","FAVORITE ORDER",(0,-35))
+    verify_text_pixels(order,"favorite-order-position","1/2")
+    click(center,(270,height-105))  # Move down one position.
+    verify_text_pixels(shot("favorite-order-down"),"favorite-order-position","2/2")
+    click(center,(270,height-105))  # Boundary is inert.
+    verify_text_pixels(shot("favorite-order-boundary"),"favorite-order-position","2/2")
+    click(center,(100,height-105))  # Restore original order.
+    verify_text_pixels(shot("favorite-order-restored"),"favorite-order-position","1/2")
+    click(center,(100,height-73))   # Back to the same reviewed command.
+    verify_text_pixels(shot("favorite-order-back"),"settings-title","COMMAND REVIEW",(0,-35))
     click(center, (100, height - 80))
     promoted = shot("favorite-priority")
     verify_text_pixels(promoted, "search-files", "WINDOW OVERLAP", (0, -85))
