@@ -1444,7 +1444,10 @@ impl Manager{
   if self.recent_open(){return if self.recent_clear(){COMMAND_RECENT_CLEAR_VIEW}else{COMMAND_RECENT_VIEW};}
   if self.command_palette().is_some(){COMMAND_VIEW}
   else if self.app_search.is_some(){SEARCH_VIEW}
-  else if let Some(studio)=self.studio{studio.choices()}
+  else if let Some(studio)=self.studio{
+   #[cfg(not(feature="slint-about"))] {studio.choices_for_access(self.access_tools.large_labels())}
+   #[cfg(feature="slint-about")] {studio.choices()}
+  }
   else if self.appearance_entry_theme.is_some(){&APPEARANCE_VIEW}
   else{match self.settings{
    Some(SettingsPage::Home)=>&SETTINGS_HOME,
@@ -2933,8 +2936,11 @@ impl Manager{
    #[cfg(feature="slint-about")]
    let large_session=false;
    #[cfg(not(feature="slint-about"))]
-   if large_session{dock_quick::fitted_label(&mut r,36,h-bottom+18,width-32,heading,true,ink);}
-   if !large_session{r.text(36,h-bottom+18,heading,ink);}
+   #[cfg(not(feature="slint-about"))]
+   let large_accent=self.access_tools.large_labels()&&self.studio.is_some_and(|s|matches!(s.page,StudioPage::AccentGallery|StudioPage::AccentDetail));
+   #[cfg(feature="slint-about")] let large_accent=false;
+   if large_session||large_accent{dock_quick::fitted_label(&mut r,36,h-bottom+18,if large_accent{156}else{width-32},heading,true,ink);}
+   if !large_session&&!large_accent{r.text(36,h-bottom+18,heading,ink);}
    // Appearance reserves this band's trailing space for the session-only badge.
    #[cfg(not(feature="slint-about"))]
    if let Some(ix)=(self.appearance_entry_theme.is_none()&&!large_session)
@@ -3312,7 +3318,8 @@ impl Manager{
    if let Some(studio)=self.studio{
     #[cfg(not(feature="slint-about"))]
     if matches!(studio.page,StudioPage::Contrast|StudioPage::ContrastDetail(_)){studio.render_contrast(&mut r,h,ink,self.style,rgb);}
-    else if studio.page==StudioPage::AccentDetail{studio.render_accent_detail(&mut r,h,ink,rgb,self.access&HIGH_CONTRAST!=0,self.access_tools.cool());}
+    else if studio.page==StudioPage::AccentGallery{studio.render_accent_gallery(&mut r,h,ink,rgb,large_accent);}
+    else if studio.page==StudioPage::AccentDetail{studio.render_accent_detail(&mut r,h,ink,rgb,self.access&HIGH_CONTRAST!=0,self.access_tools.cool(),large_accent);}
     else if studio.page==StudioPage::RecipeCompare{studio.render_recipe_compare(&mut r,h,ink,self.theme,self.style,rgb);}
     else if studio.page==StudioPage::RecipeTokens{studio.render_recipe_tokens(&mut r,h,ink);}
     else{studio.render(&mut r,h,ink,rgb);}
@@ -3406,20 +3413,21 @@ impl Manager{
     }
     let label_ink=if foreground_button{white}else{ink};
     // Dedicated swatches, Studio samples, and command categories reserve their own glyph areas.
-    let large=self.access_tools.large_labels()&&self.studio.is_none()&&indexed.is_none()&&!matches!(action,Theme(_)|LauncherAction::CommandRefine(_));
+    let large=self.access_tools.large_labels()&&(self.studio.is_none()||large_accent)&&indexed.is_none()&&!matches!(action,Theme(_)|LauncherAction::CommandRefine(_));
     #[cfg(not(feature="slint-about"))]
     let lesson=if let LauncherAction::Help(help::Action::Lesson(slot))=action{Some(slot)}else{None};
     let normal_top=h-bottom+if rows>=30{9}else{if rows<=18{1}else if rows==22{4}else{5}};
     #[cfg(not(feature="slint-about"))]
     let utility_control=matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity));
     #[cfg(not(feature="slint-about"))]
-    if utility_control||large_session||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||(large&&matches!(self.settings,Some(SettingsPage::DisplayTools(_)|SettingsPage::Guide(help::Page::Start|help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))){
+    if large_accent||utility_control||large_session||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||(large&&matches!(self.settings,Some(SettingsPage::DisplayTools(_)|SettingsPage::Guide(help::Page::Start|help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))){
      // A 22-row button cannot fit 21px text plus both focus edges.
      // Keep the complete normal-height label there. On taller controls
      // retain enlarged height and use the dock's shared condensed spacing
      // when the full label would otherwise be clipped inside the inset.
      let tall=large&&rows>=24;
-     dock_quick::fitted_label(&mut r,left+10,if tall{h-bottom+(rows-21)/2}else{normal_top},width-20,label,tall,label_ink);
+     let usable=if matches!(action,LauncherAction::Studio(StudioAction::AccentPick(_))){width-32}else{width-20};
+     dock_quick::fitted_label(&mut r,left+10,if tall{h-bottom+(rows-21)/2}else{normal_top},usable,label,tall,label_ink);
     }else if large{
      desktop_accessibility_extra::label(&mut r,left+10,h-bottom+(rows-21)/2,if lesson.is_some(){252}else{width-20},label,label_ink);
     }else{r.text(left+10,normal_top,label,label_ink);}

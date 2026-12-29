@@ -209,25 +209,45 @@ impl Studio{
  pub(super) fn choices(self)->&'static [LauncherChoice]{
   match self.page{Page::Compare=>&COMPARE,#[cfg(feature="slint-about")] Page::Style=>&STYLE,#[cfg(not(feature="slint-about"))] Page::Style=>&STYLE_NATIVE,#[cfg(not(feature="slint-about"))] Page::AccentGallery=>&ACCENT_GALLERY,#[cfg(not(feature="slint-about"))] Page::AccentDetail=>&ACCENT_DETAIL,Page::Recipes=>RECIPES,Page::Gallery=>if self.dark{&GALLERY_DARK}else{&GALLERY_LIGHT}, #[cfg(not(feature="slint-about"))] Page::RecipeRecovery=>&RECOVERY, #[cfg(not(feature="slint-about"))] Page::RecipeCompare=>&RECIPE_COMPARE, #[cfg(not(feature="slint-about"))] Page::RecipeTokens=>&RECIPE_TOKENS, #[cfg(not(feature="slint-about"))] Page::Contrast=>&CONTRAST, #[cfg(not(feature="slint-about"))] Page::ContrastDetail(_)=>&CONTRAST_DETAIL}
  }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn choices_for_access(self,large:bool)->&'static [LauncherChoice]{
+  if large&&self.page==Page::AccentGallery{&ACCENT_GALLERY_LARGE}else{self.choices()}
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn render_accent_gallery(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,large:bool){
+  use super::dock_quick::fitted_label;
+  let title=if large{254}else{249};
+  fitted_label(row,42,h-title,145,b"DRAFT",large,ink);fitted_label(row,205,h-title,145,b"PREVIEW",large,ink);
+  for (x,index) in [(42,self.draft.accent),(205,self.accent_candidate)]{
+   if let Some(color)=accent_color(index){row.fill(x,h-231,16,if large{18}else{14},rgb(color));}
+   fitted_label(row,x+23,h-231,120,accent_name(index),large,ink);
+  }
+  // The normal footer is too short for 21-pixel text. Its clear controls
+  // remain present in Large Labels mode instead of drawing over them.
+  if !large{row.text(42,h-57,b"STYLE PREVIEW ONLY",ink);}
+ }
  /// Read-only view of the candidate color and the actual keyboard focus
  /// cue. Cool Focus takes precedence over High Contrast, as in the renderer.
  #[cfg(not(feature="slint-about"))]
- pub(super) fn render_accent_detail(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,high:bool,cool:bool){
+ pub(super) fn render_accent_detail(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,high:bool,cool:bool,large:bool){
+  use super::dock_quick::fitted_label;
   let selected=accent_color(self.accent_candidate).unwrap_or(ACCENTS[0].1);
   let (effective,reason)=if cool{((105,216,255),b"COOL FOCUS OVERRIDE".as_slice())}
    else if high{((247,159,60),b"HIGH CONTRAST OVERRIDE".as_slice())}
    else{(selected,b"DRAFT TOKEN ACTIVE".as_slice())};
-  row.text(42,h-249,b"CANDIDATE ACCENT",ink);row.text(42,h-231,accent_name(self.accent_candidate),ink);
-  row.text(165,h-231,&color_hex(selected),ink);
-  row.fill(306,h-231,18,14,rgb(selected));
+  let title=if large{254}else{249};
+  fitted_label(row,42,h-title,306,b"CANDIDATE ACCENT",large,ink);
+  fitted_label(row,42,h-231,120,accent_name(self.accent_candidate),large,ink);
+  fitted_label(row,165,h-231,132,&color_hex(selected),large,ink);
+  row.fill(306,h-231,18,if large{18}else{14},rgb(selected));
   for (x,label,value) in [(42,b"R".as_slice(),selected.0),(140,b"G",selected.1),(238,b"B",selected.2)]{
-   row.text(x,h-204,label,ink);
-   let (digits,n)=super::desktop_capacity::decimal(u64::from(value));row.text(x+24,h-204,&digits[..n],ink);
+   fitted_label(row,x,h-204,24,label,large,ink);
+   let (digits,n)=super::desktop_capacity::decimal(u64::from(value));fitted_label(row,x+24,h-204,72,&digits[..n],large,ink);
   }
-  row.text(42,h-175,b"FOCUS HEX",ink);row.text(165,h-175,&color_hex(effective),ink);
-  row.fill(306,h-175,18,14,rgb(effective));
-  row.text(42,h-150,reason,ink);
-  row.text(42,h-120,b"READ ONLY",ink);
+  fitted_label(row,42,h-175,120,b"FOCUS HEX",large,ink);fitted_label(row,165,h-175,132,&color_hex(effective),large,ink);
+  row.fill(306,h-175,18,if large{18}else{14},rgb(effective));
+  fitted_label(row,42,h-150,306,reason,large,ink);
+  fitted_label(row,42,h-120,306,b"READ ONLY",large,ink);
  }
  #[cfg(not(feature="slint-about"))]
  pub(super) fn render_contrast(self,row:&mut SceneRow<'_>,h:i32,ink:u32,style:StyleSpec,rgb:impl Fn(Rgb)->u32){
@@ -340,12 +360,7 @@ impl Studio{
    row.text(42,h-57,if self.gallery_preview{b"GALLERY PREVIEW"}else{b"APPLIED THEME SHOWN"},ink);
   }else{
    #[cfg(not(feature="slint-about"))] if self.page==Page::AccentGallery{
-    row.text(42,h-249,b"DRAFT",ink);row.text(205,h-249,b"PREVIEW",ink);
-    for (x,index) in [(42,self.draft.accent),(205,self.accent_candidate)]{
-     if let Some(color)=accent_color(index){row.fill(x,h-231,16,14,rgb(color));}
-     row.text(x+23,h-231,accent_name(index),ink);
-    }
-    row.text(42,h-57,b"STYLE PREVIEW ONLY",ink);return;
+    self.render_accent_gallery(row,h,ink,rgb,false);return;
    }
    let name=accent_name(self.draft.accent);
    row.text(42,h-249,b"FOCUS ACCENT",ink);
@@ -449,6 +464,16 @@ const ACCENT_GALLERY:[LauncherChoice;15]=[
  ((32,87,100,24),LauncherAction::Studio(AccentCancel),b"CANCEL",b""),
  ((250,87,100,24),LauncherAction::Studio(AccentUse),b"USE",b""),
 ];
+#[cfg(not(feature="slint-about"))]
+const ACCENT_GALLERY_LARGE:[LauncherChoice;15]={
+ let mut choices=ACCENT_GALLERY;let mut index=0;
+ while index<12{
+  let (x,b,w,r)=choices[index].0;
+  choices[index].0=(x,match b{211=>205,183=>179,155=>153,_=>b},w,r);
+  index+=1;
+ }
+ choices
+};
 #[cfg(not(feature="slint-about"))]
 const ACCENT_DETAIL:[LauncherChoice;1]=[
  c(32,87,AccentInfoBack,b"BACK",b""),
@@ -736,6 +761,43 @@ mod contrast_tests{
    }
    click(&mut m,100,h-76);assert_eq!(m.studio.unwrap().page,Page::AccentGallery);
    assert_eq!(m.launcher_focus,Some(ACCENT_INFO_INDEX));assert_eq!(m.frame.windows,windows);
+  }
+ }
+ #[test]
+ fn accent_gallery_and_detail_large_labels_have_exact_relocated_focus_and_tokens(){
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=fixture(w,h);m.control(b"Ka").unwrap();click(&mut m,84,h-90);click(&mut m,84,h-57);
+   click(&mut m,245,h-102);click(&mut m,100,h-205);
+   for code in [super::super::desktop_accessibility_extra::LARGE_LABELS,super::super::desktop_accessibility_extra::OUTLINE_FOCUS,super::super::desktop_accessibility_extra::COOL_ACCENT]{
+    m.access_tools.apply(code,&mut m.launcher_focus);
+   }
+   // Lower two rows of the moved targets are not in the normal geometry.
+   click(&mut m,190,h-182);assert_eq!(m.studio.unwrap().accent_candidate,1);
+   click(&mut m,190,h-156);assert_eq!(m.studio.unwrap().accent_candidate,4);
+   let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+   m.control(b"K\t").unwrap();
+   for line in [h-205,h-183]{
+    let mut pixels=vec![0;usize::from(w)];m.render_row(line,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+    assert_eq!(pixels[80],0x69d8ff);
+   }
+   click(&mut m,190,h-76);assert_eq!(m.studio.unwrap().page,Page::AccentDetail);
+   m.control(&[b'M',a,b,c,d,0]).unwrap();
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (x,off,text,span) in [(165,231,b"26B5B8".as_slice(),132),(165,175,b"69D8FF",132),(42,150,b"COOL FOCUS OVERRIDE",306)]{
+     let scale=if text.len()*18<=span{3}else{2};let pitch=scale*6;
+     for dy in 0..21{
+      let mut pixels=vec![0;usize::from(w)];m.render_row(h-off+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..span{
+       let cell=dx/pitch;let bit=dx%pitch;
+       let lit=cell<text.len()&&bit<scale*5&&super::super::font::glyph(text[cell])[dy/3]&(1<<(4-bit/scale))!=0;
+       assert_eq!(pixels[x+dx]==ink,lit,"{w} {text:?} {dy} {dx}");
+      }
+     }
+    }
+   }
+   click(&mut m,100,h-76);assert_eq!(m.studio.unwrap().page,Page::AccentGallery);
+   assert_eq!(m.launcher_focus,Some(ACCENT_INFO_INDEX));
   }
  }
  #[test]
