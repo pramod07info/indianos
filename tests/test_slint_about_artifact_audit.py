@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 try:
-    from audit_slint_about_artifact import audit, compare_measurements, fault_boundary, FRAME_SCOPE, RECOVERY_SCOPE
+    from audit_slint_about_artifact import audit, compare_measurements, compare_recovery_measurements, fault_boundary, FRAME_SCOPE, RECOVERY_SCOPE
     from test_slint_about_qemu import FRAME_PRESENTED_LINE, FRAME_PUBLISHED_LINE, verify_samples
 finally:
     sys.path.pop(0)
@@ -50,6 +50,20 @@ class AboutArtifactAudit(unittest.TestCase):
                     compare_measurements(dict(receipt, **{key: bad}), serial, geometry)
             with self.assertRaises(AssertionError):
                 compare_measurements(receipt, serial.replace(b"heap=0x0d18", b"heap=0x0d19", 1), geometry)
+
+    def test_recovery_measurement_index_is_not_inferred_or_trusted(self):
+        frame = FRAME_PRESENTED_LINE+b"\n"+(b"IndianOS user: desktop PID4 frame metrics cycles=0x000000000000000a calls=0x0000000000000300 pixels=0x000000000004b000\n")
+        opened=b"IndianOS user: desktop PID4 Slint About open heap=0x0d18 peak=0x1250\n"
+        closed=b"IndianOS user: desktop PID4 Slint About closed heap=0x0d18 peak=0x1250\n"
+        pub=FRAME_PUBLISHED_LINE+b"\n"
+        before=frame+opened+pub+frame+closed+pub
+        serial=before+b"IndianOS: G4 compositor-only replacement ready\n"+before
+        actual,indexed=compare_recovery_measurements({},serial,len(before),(640,480))
+        self.assertFalse(indexed)
+        self.assertEqual(compare_recovery_measurements({"pid4_recovery_frame_work":actual},serial,len(before),(640,480)),(actual,True))
+        for invalid in (None,{},{"before":actual["after"]}):
+            with self.assertRaises(AssertionError):
+                compare_recovery_measurements({"pid4_recovery_frame_work":invalid},serial,len(before),(640,480))
 
     def test_unique_exact_boundary(self):
         self.assertEqual(fault_boundary(b"unrelated\nG4 fault serial boundary: 12345\n"), 12345)

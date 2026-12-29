@@ -225,15 +225,18 @@ based on the actual window bounds rather than the scaled diagram.
 
 ### Getting started with the native Desktop Tour
 
-Open Apps, Settings, Shortcuts, Getting Started, then Desktop Tour. The nine
+Open Apps, Settings, Shortcuts, Getting Started, then Desktop Tour. The ten
 native lessons now include Files and bookmark review, Notes and explicit save
-confirmation, and the read-only session power guide. Use Previous/Next,
+confirmation, the read-only session power guide, and the native Desktop Tools catalog. Use Previous/Next,
 Toggle Read, Next Unread and Details with either keyboard or pointer; progress
 is session-only. Try It shows Files, opens App Search for Notes (it does not
 open or edit a note), or opens the read-only power guide (it never arms or
-submits a power action). The optional Slint pilot retains its six lessons.
+submits a power action). For Desktop Tools, Try It opens the existing
+Calculator/Converter/Data Size hub without launching a client or changing
+window state. Back from a tool returns to the catalog; Back from the catalog
+restores the lesson, read count and details. The optional Slint pilot retains its six lessons.
 
-Use **Lesson List** to browse all nine topics over two pages, with READ/NEW
+Use **Lesson List** to browse all ten topics over two pages, with READ/NEW
 status next to every title. Tab/arrow keys or pointer selection navigate the
 list. Enter or click a lesson to jump to that topic without running Try It or
 marking it read. Back Tour returns to the same lesson and detail state; reopening

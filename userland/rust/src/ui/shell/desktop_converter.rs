@@ -9,7 +9,7 @@ impl Mode{
  const fn base(self)->u32{match self{Self::Hex=>16,Self::Binary=>2,_=>10}}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear,BitReview,BackReview}
+pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear,BitReview,TimeReview,BackReview}
 impl Key{
  pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
   b'0'..=b'9'=>Self::Digit(byte-b'0'),
@@ -28,7 +28,7 @@ impl Converter{
  pub(super) const fn seeded(value:u32)->Self{Self{mode:Mode::Decimal,value,entered:true,invalid:false,review:false}}
  pub(super) fn mode(self)->Mode{self.mode}
  pub(super) fn choices(self)->&'static [LauncherChoice]{
-  if self.review{&REVIEW_CHOICES}else if self.mode==Mode::Binary{&BINARY_CHOICES}else{&CHOICES}
+  if self.review{&REVIEW_CHOICES}else if self.mode==Mode::Binary{&BINARY_CHOICES}else if self.mode==Mode::Time{&TIME_CHOICES}else{&CHOICES}
  }
  pub(super) fn enabled(self,key:Key)->bool{
   if self.review{return key==Key::BackReview;}
@@ -38,6 +38,7 @@ impl Converter{
    Key::Delete=>self.entered||self.invalid,
    Key::Clear=>self.entered||self.invalid,
    Key::BitReview=>self.mode==Mode::Binary&&!self.invalid,
+   Key::TimeReview=>self.mode==Mode::Time&&!self.invalid,
    Key::BackReview=>false,
   }
  }
@@ -49,11 +50,25 @@ impl Converter{
    Key::Mode(mode)=>self.mode=mode, // Preserve the same exact numeric value.
    Key::Delete=>if self.invalid{self.invalid=false;}else{self.value/=self.mode.base();},
    Key::Clear=>{self.value=0;self.entered=false;self.invalid=false;},
-   Key::BitReview=>self.review=true,
+   Key::BitReview|Key::TimeReview=>self.review=true,
    Key::BackReview=>self.review=false,
   }
  }
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool){
+  if self.review&&self.mode==Mode::Time{
+   row.text(42,h-254,b"DURATION REVIEW",ink);
+   let days=self.value/86400;
+   let rest=self.value%86400;
+   for (offset,label,value) in [
+    (226,b"TOTAL S".as_slice(),self.value),(198,b"DAYS",days),
+    (170,b"HOURS",rest/3600),(142,b"MINUTES",rest/60%60),(114,b"SECONDS",rest%60),
+   ]{
+    row.text(42,h-offset,label,ink);
+    let mut digits=[0;10];let n=numeric::put_decimal(&mut digits,value);
+    row.text(150,h-offset,&digits[..n],ink);
+   }
+   return;
+  }
   if self.review{
    row.text(42,h-254,b"32 BIT READ ONLY",ink);
    row.text(42,h-226,b"UNSIGNED",ink);
@@ -125,6 +140,11 @@ pub(super) const REVIEW_ENTRY:usize=3;
 const BINARY_CHOICES:[LauncherChoice;23]={
  let mut choices=CHOICES;
  choices[REVIEW_ENTRY]=key(272,200,28,Key::BitReview,b"BITS");
+ choices
+};
+const TIME_CHOICES:[LauncherChoice;23]={
+ let mut choices=CHOICES;
+ choices[REVIEW_ENTRY]=key(272,200,28,Key::TimeReview,b"DAYS");
  choices
 };
 const REVIEW_CHOICES:[LauncherChoice;1]=[
@@ -282,6 +302,36 @@ mod routing_tests{
    m.control(b"U\x08").unwrap();assert_eq!(m.converter.value,u32::MAX);
    click(&mut m,310,h-186);assert!(m.converter.review);
    m.control(b"U\0").unwrap();assert_eq!(m.converter,Converter::new());
+  }
+ }
+ #[test]fn time_review_exact_days_read_only_and_recovery(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);route_for(&mut m,b"duration");
+   for &byte in b"4294967295t"{m.control(&[b'U',byte]).unwrap();}
+   let original=m.converter;
+   for _ in 0..CHOICES.len(){if m.launcher_focus==Some(REVIEW_ENTRY){break;}m.control(b"K\t").unwrap();}
+   assert_eq!(m.launcher_focus,Some(REVIEW_ENTRY));
+   m.control(b"K\n").unwrap();assert!(m.converter.review);
+   for &byte in b"10nhxFi"{m.control(&[b'U',byte]).unwrap();}
+   assert_eq!(m.converter.value,original.value);assert_eq!(m.converter.mode,Mode::Time);
+   pointer(&mut m,w-8,h/2,false);
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (offset,label) in [(226,b"4294967295".as_slice()),(198,b"49710"),(170,b"6"),(142,b"28"),(114,b"15")]{
+     for dy in 0..14{
+      let mut pixels=vec![0;usize::from(w)];m.render_row(h-offset+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..144{let i=dx/12;let bit=dx%12;let expected=i<label.len()&&bit<10&&font::glyph(label[i])[dy/2]&(1<<(4-bit/2))!=0;
+       assert_eq!(pixels[150+dx]==ink,expected,"duration review {label:?} {w} {dy} {dx}");}
+     }
+    }
+   }
+   m.control(b"K\n").unwrap();assert_eq!(m.converter,original);assert_eq!(m.launcher_focus,Some(REVIEW_ENTRY));
+   m.control(b"U1").unwrap();assert!(m.converter.invalid);
+   click(&mut m,310,h-186);assert!(!m.converter.review);
+   m.control(b"U\x08").unwrap();click(&mut m,310,h-186);assert!(m.converter.review);
+   click(&mut m,310,h-62);assert_eq!(m.converter,original);
+   m.control(b"Ux").unwrap();click(&mut m,310,h-186);assert!(m.converter.review);
+   assert_eq!(m.converter.value,0);m.control(b"U\0").unwrap();assert_eq!(m.converter,Converter::new());
   }
  }
  #[test]fn converter_exact_pixels_at_both_sizes_and_masks(){

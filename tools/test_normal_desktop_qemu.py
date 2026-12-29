@@ -143,10 +143,10 @@ GLYPHS = {
 }
 
 
-def verify_capacity_decimal(image, byte_count: int) -> None:
+def verify_capacity_decimal(image, byte_count: int, transfer_label: str = "BINARY KIB TO TIB") -> None:
     verify_text_pixels(image, "capacity-all-title", "SI UNITS")
     verify_text_pixels(image, "capacity-bytes", str(byte_count))
-    verify_text_pixels(image, "capacity-transfer", "BINARY KIB TO TIB")
+    verify_text_pixels(image, "capacity-transfer", transfer_label)
     for row, (label, scale) in enumerate(zip(("KB", "MB", "GB", "TB"), (1000, 10**6, 10**9, 10**12))):
         whole, remainder = divmod(byte_count, scale)
         verify_text_pixels(image, f"capacity-all-label-{row}", label)
@@ -170,6 +170,16 @@ def verify_converter_bit_review(image, value: int) -> None:
                             ("hex", format(value, "X")), ("ones", str(value.bit_count())),
                             ("zeros", str(32 - value.bit_count()))):
         verify_text_pixels(image, "converter-review-" + field, expected)
+
+
+def verify_converter_duration_review(image, value: int) -> None:
+    days, remainder = divmod(value, 86400)
+    hours, remainder = divmod(remainder, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    verify_text_pixels(image, "converter-review-title", "DURATION REVIEW")
+    for field, expected in zip(("total", "days", "hours", "minutes", "seconds"),
+                               (value, days, hours, minutes, seconds)):
+        verify_text_pixels(image, "converter-duration-" + field, str(expected))
 
 
 def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, int, int]:
@@ -281,7 +291,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                   "help-tour-progress": 64}[field]
         # Progress now has its own lane; the adjacent new list entry is
         # separately verified, including its complete label.
-        x, y, count = 42, height - offset, 144 if field == "help-tour-progress" else 300
+        x, y, count = (32, height - offset, 162) if field == "help-tour-progress" else (42, height - offset, 300)
     elif field.startswith("help-"):
         offset, count = {"help-feedback": (245, 300), "help-front": (205, 264),
                          "help-terminal": (185, 264), "help-window-layout": (165, 264),
@@ -310,7 +320,10 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                             "binary-dec": (90, 218, 120),
                             "review-title": (42, 254, 300), "review-unsigned": (150, 226, 144),
                             "review-signed": (150, 198, 144), "review-hex": (150, 170, 144),
-                            "review-ones": (150, 142, 144), "review-zeros": (150, 114, 144)}[suffix]
+                            "review-ones": (150, 142, 144), "review-zeros": (150, 114, 144),
+                            "duration-total": (150, 226, 144), "duration-days": (150, 198, 144),
+                            "duration-hours": (150, 170, 144), "duration-minutes": (150, 142, 144),
+                            "duration-seconds": (150, 114, 144)}[suffix]
         y = height - offset
     elif field.startswith("capacity-"):
         suffix = field.removeprefix("capacity-")
@@ -324,7 +337,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
             x, offset, count = {"title": (36, 281, 120), "bytes": (42, 254, 300),
                                 "unit": (42, 236, 60), "whole": (102, 236, 240),
                                 "remainder": (102, 218, 240), "mode": (162, 281, 108),
-                                "status": (42, 218, 300), "copy": (282, 281, 48),
+                                "status": (42, 218, 180), "family": (240, 218, 96), "copy": (282, 281, 48),
                                 "shortcuts": (36, 62, 84), "all-title": (222, 281, 108), "transfer": (42, 71, 204)}[suffix]
         y = height - offset
     elif field.startswith("calculator-memory-"):
@@ -4386,6 +4399,16 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     forgotten = shot("calculator-memory-cleared")
     verify_text_pixels(forgotten, "calculator-memory-register", "EMPTY")
     verify_text_pixels(forgotten, "calculator-memory-current", "9")
+    press("tab", "desktop Apps keyboard focus advanced")
+    press("ret", selected)  # Explicit one-shot Undo from the title band.
+    restored = shot("calculator-memory-undo")
+    verify_text_pixels(restored, "calculator-memory-register", "9")
+    verify_text_pixels(restored, "calculator-memory-current", "9")
+    verify_text_pixels(restored, "calculator-memory-status", "MEMORY RESTORED")
+    click(utility_park, (310, height - 274))  # Consumed Undo cannot change the register.
+    verify_text_pixels(shot("calculator-memory-undo-consumed"), "calculator-memory-register", "9")
+    click(utility_park, (250, height - 69))
+    verify_text_pixels(shot("calculator-memory-clear-again"), "calculator-memory-register", "EMPTY")
     memory_back()
     verify_text_pixels(shot("calculator-memory-clear-kept-value"), "calculator-value", "9")
     click(utility_park, (310, height - 62))  # Back to Settings.
@@ -4447,6 +4470,15 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     click(utility_park, (230, height - 274))  # DEL explicitly discards the rejected digit.
     recovered = shot("converter-recovered")
     verify_text_pixels(recovered, "converter-output", "4294967295")
+    enter_utility("t")
+    click(utility_park, (310, height - 186))
+    verify_converter_duration_review(shot("converter-duration-review"), 4294967295)
+    enter_utility("1", "x", "n")
+    verify_converter_duration_review(shot("converter-duration-inert"), 4294967295)
+    click(utility_park, (310, height - 62))
+    duration_return = shot("converter-duration-return")
+    verify_text_pixels(duration_return, "converter-input", "4294967295")
+    verify_text_pixels(duration_return, "converter-output", "1193046H 28M 15S")
     enter_utility("x", "h", "shift-a", "f")
     typed_hex = shot("converter-typed-hex")
     verify_text_pixels(typed_hex, "converter-input", "AF")
@@ -4611,6 +4643,18 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(reverse, "capacity-whole", "2147483648")
     verify_text_pixels(reverse, "capacity-status", "EXACT")
     verify_text_pixels(reverse, "capacity-shortcuts", "K M G T")
+    verify_text_pixels(reverse, "capacity-family", "SET SI")
+    click(utility_park, (280, height - 213))
+    decimal_reverse = shot("capacity-reverse-si")
+    verify_text_pixels(decimal_reverse, "capacity-mode", "GB COUNT")
+    verify_text_pixels(decimal_reverse, "capacity-bytes", "2")
+    verify_text_pixels(decimal_reverse, "capacity-whole", "2000000000")
+    verify_text_pixels(decimal_reverse, "capacity-family", "SET IEC")
+    click(utility_park, (155, height - 62))
+    verify_capacity_decimal(shot("capacity-reverse-si-review"), 2000000000, "BYTE INPUT BUSY")
+    click(utility_park, (310, height - 62))
+    click(utility_park, (280, height - 213))
+    verify_text_pixels(shot("capacity-reverse-iec-restored"), "capacity-whole", "2147483648")
     click(utility_park, (155, height - 62))
     all_reverse = shot("capacity-all-reverse")
     verify_text_pixels(all_reverse, "capacity-bytes", "2147483648")
@@ -4646,6 +4690,16 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     reverse_kept = shot("capacity-transferred-reverse-kept")
     verify_text_pixels(reverse_kept, "capacity-bytes", "2")
     verify_text_pixels(reverse_kept, "capacity-whole", "2147483648")
+    # A full-width exact conversion must not be concealed by the family
+    # switch, including its last three raster rows.
+    enter_utility("x", "k", *"18014398509481983")
+    boundary = shot("capacity-reverse-iec-boundary")
+    verify_text_pixels(boundary, "capacity-whole", "18446744073709550592")
+    verify_text_pixels(boundary, "capacity-family", "SET SI")
+    click(utility_park, (280, height - 213))
+    boundary_si = shot("capacity-reverse-si-boundary")
+    verify_text_pixels(boundary_si, "capacity-whole", "18014398509481983000")
+    verify_text_pixels(boundary_si, "capacity-family", "SET IEC")
     click(utility_park, (310, height - 62))
     press("ret", selected)
     verify_text_pixels(shot("utility-data-size-reset"), "capacity-bytes", "0")
@@ -5476,7 +5530,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     tour = shot("tour-start")
     verify_text_pixels(tour, "settings-title", "DESKTOP TOUR")
     verify_text_pixels(tour, "help-tour-title", "APPLICATION LAUNCHER")
-    verify_text_pixels(tour, "help-tour-progress", "1/9  0 READ")
+    verify_text_pixels(tour, "help-tour-progress", "1/10 0 READ")
     verify_text_pixels(tour, "help-tour-index-entry", "LESSON LIST")
     click((110, height - 150))  # Mark the lesson read.
     click((269, height - 150))  # Advance to next unread lesson.
@@ -5509,7 +5563,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     index = shot("tour-index-second")
     verify_text_pixels(index, "help-tour-index-page", "2/2  1 READ")
     for row, label in enumerate(("ACCESSIBILITY", "FILES AND BOOKMARKS", "NOTES AND SAFE SAVING",
-                                 "SESSION AND POWER")):
+                                 "SESSION AND POWER", "DESKTOP TOOLS")):
         verify_text_pixels(index, f"help-tour-index-lesson-{row}", label)
         verify_text_pixels(index, f"help-tour-index-status-{row}", "NEW")
     click((260, height - 78))
@@ -5518,7 +5572,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     returned = shot("tour-index-canceled")
     verify_text_pixels(returned, "help-tour-title", "APP SEARCH")
     verify_text_pixels(returned, "help-tour-detail", "TYPE FILE OR TERMINAL")
-    verify_text_pixels(returned, "help-tour-progress", "2/9  1 READ")
+    verify_text_pixels(returned, "help-tour-progress", "2/10 1 READ")
     # Direct selection of another lesson does not execute Try It or mark it read.
     click((260, height - 58))
     click((105, height - 78))
@@ -5528,7 +5582,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     chosen = shot("tour-index-direct-notes")
     verify_text_pixels(chosen, "settings-title", "DESKTOP TOUR")
     verify_text_pixels(chosen, "help-tour-title", "NOTES AND SAFE SAVING")
-    verify_text_pixels(chosen, "help-tour-progress", "8/9  1 READ")
+    verify_text_pixels(chosen, "help-tour-progress", "8/10 1 READ")
     click((260, height - 58))
     click((105, height - 78))
     click((110, height - 204))
@@ -5557,7 +5611,25 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     power_lesson = shot("tour-session-power")
     verify_text_pixels(power_lesson, "help-tour-title", "SESSION AND POWER")
     verify_text_pixels(power_lesson, "help-tour-detail", "POWER NEEDS CONFIRMATION")
-    verify_text_pixels(power_lesson, "help-tour-progress", "9/9  3 READ")
+    verify_text_pixels(power_lesson, "help-tour-progress", "9/10 3 READ")
+    click((269, height - 178))
+    move_pointer(session, pointer, (width - 30, height // 2))
+    pointer = (width - 30, height // 2)
+    tools_lesson = shot("tour-tools-lesson")
+    verify_text_pixels(tools_lesson, "help-tour-title", "DESKTOP TOOLS")
+    verify_text_pixels(tools_lesson, "help-tour-detail", "MATH RADIX AND DATA SIZE")
+    verify_text_pixels(tools_lesson, "help-tour-progress", "10/10 3 READ")
+    click((270, height - 115))  # Try It: open only the utility catalog.
+    verify_text_pixels(shot("tour-tools-catalog"), "settings-title", "DESKTOP TOOLS")
+    click((230, height - 102))  # Enter the existing Data Size tool.
+    verify_text_pixels(shot("tour-data-size"), "capacity-title", "DATA SIZE")
+    click((310, height - 62))   # Back to the same catalog.
+    click((90, height - 57))    # Back to the originating lesson.
+    move_pointer(session, pointer, (width - 30, height // 2))
+    pointer = (width - 30, height // 2)
+    tour_return = shot("tour-tools-return")
+    verify_text_pixels(tour_return, "help-tour-title", "DESKTOP TOOLS")
+    verify_text_pixels(tour_return, "help-tour-progress", "10/10 3 READ")
     click((269, height - 86))  # Explicit reset.
     move_pointer(session, pointer, center)
     pointer = center
@@ -5945,6 +6017,22 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     line(pinned, panel + 16, 156, "NOW FLOATING LAYOUT")
     click((panel + 78, 302))  # reset pin
     verify_text_pixels(shot("reset-pin"), "desktop-active-app", "FILES ACTIVE")
+    click((panel + 247, 302))  # return to overview, focus at Pins
+    for _ in range(4):
+        acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    move(center)
+    undo_preview = shot("pin-undo-preview")
+    line(undo_preview, panel + 16, 179, "UNDO TO FLOATING LAYOUT")
+    verify_text_pixels(undo_preview, "desktop-active-app", "FILES ACTIVE")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    undo_applied = shot("pin-undo-applied")
+    line(undo_applied, panel + 16, 179, "NO PIN UNDO")
+    verify_text_pixels(undo_applied, "desktop-active-app", "FLOATING LAYOUT")
+    click((panel + 247, 339))  # consumed Undo is inert
+    verify_text_pixels(shot("pin-undo-consumed"), "desktop-active-app", "FLOATING LAYOUT")
+    click((panel + 240, 262))  # Pin a Readout
+    click((panel + 78, 302))  # reset again
+    verify_text_pixels(shot("pin-undo-reset"), "desktop-active-app", "FILES ACTIVE")
     click((panel + 247, 339))  # pin actual resolution
     verify_text_pixels(shot("resolution-pin"), "desktop-active-app", f"{width} X {height}")
     click((panel + 78, 339))  # pin actual palette

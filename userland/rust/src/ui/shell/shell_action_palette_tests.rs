@@ -893,11 +893,11 @@ fn apps_tools_catalog_returns_to_origin_without_replaying_or_dispatching_work(){
  click(&mut m,310,538);assert!(matches!(m.settings,Some(SettingsPage::Utilities)));
  assert_eq!(m.launcher_focus,Some(2));assert_eq!(m.capacity,desktop_capacity::Capacity::new());
  m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
- assert_eq!(m.launcher_mode(),1);assert!(!m.utility_from_apps);
+ assert_eq!(m.launcher_mode(),1);assert!(m.utility_origin.is_none());
  assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::UtilityHub));
  m.control(b"K\n").unwrap();
  assert!(matches!(m.settings,Some(SettingsPage::Utilities)));
- m.control(b"Ka").unwrap();assert!(!m.utility_from_apps);
+ m.control(b"Ka").unwrap();assert!(m.utility_origin.is_none());
  assert_eq!(m.recent_commands,recent);
  assert_eq!(m.front(),2);assert!(m.frame.windows==windows);
  // Direct existing Command Palette entry still returns to Settings, not Apps Tools.
@@ -906,7 +906,7 @@ fn apps_tools_catalog_returns_to_origin_without_replaying_or_dispatching_work(){
  assert!(matches!(m.settings,Some(SettingsPage::Converter)));
  click(&mut m,310,538);
  assert!(matches!(m.settings,Some(SettingsPage::Home)));
- assert!(!m.utility_from_apps);
+ assert!(m.utility_origin.is_none());
 }
 
 #[cfg(not(feature="slint-about"))]
@@ -1025,6 +1025,39 @@ fn insertion_marker_is_exact_below_text_at_compact_and_wide_sizes(){
    click(&mut m,260,height-240);type_bytes(&mut m,b"help{{]]");
    m.control(&[b'M',10,0,100,0,0]).unwrap();check(&m,233,2);
    m.control(b"Ka").unwrap();
+  }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn native_glyph_fast_path_matches_independent_clipping_and_spacing(){
+ let text:Vec<u8>=(0..=255).collect();
+ for width in [0,1,9,10,11,12,37,640,1280]{
+  for x in [-435,-13,-9,-1,0,1,width as i32-11,width as i32-5,width as i32,width as i32+1]{
+   for y in -1..15{
+    for bytes in text.chunks(36).chain([text.as_slice(),b"WINDOWS 123 ABC".as_slice(),b"".as_slice()]){
+     let mut expected:Vec<u32>=(0..width).map(|i|i as u32^0x123456).collect();
+     let mut native=expected.clone();
+     let color=0xfedcba;
+     // Independent per-pixel baseline and original 36-character cap.
+     if (0..14).contains(&y){
+      for (index,ch) in bytes.iter().take(36).enumerate(){
+       let bits=font::glyph(*ch)[y as usize/2];
+       for bit in 0..5{
+        if bits&(1<<(4-bit))!=0{
+         for dx in 0..2{
+          let at=x+index as i32*12+bit*2+dx;
+          if (0..width as i32).contains(&at){expected[at as usize]=color;}
+         }
+        }
+       }
+      }
+     }
+     SceneRow{y,pixels:&mut native}.text(x,0,bytes,color);
+     assert_eq!(native,expected,"text width {width} x {x} y {y}");
+    }
+   }
   }
  }
 }
@@ -1211,7 +1244,7 @@ fn native_dock_tools_and_pin_destinations_share_hub_without_client_mutation(){
    hit_rect(&mut m,dock_quick::pin_cell(panel,8,false));assert_eq!(m.dock_pins.values[0],pin);
    // Only the committed destination is dispatched. No app ACK or movement.
    hit_rect(&mut m,dock_quick::pin_cell(panel,0,false));
-   assert!(m.settings==Some(page));assert!(m.utility_from_apps);
+   assert!(m.settings==Some(page));assert!(m.utility_origin==Some(UtilityOrigin::Apps));
    assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),2);assert!(!m.open_notes);
    assert_eq!(m.acknowledgement_mode(),if matches!(action,Action::Tools){4}else{desktop_launch::UTILITY_INPUT});
    if !matches!(action,Action::Tools){

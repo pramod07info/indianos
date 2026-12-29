@@ -101,7 +101,7 @@ jobs:
           python3 -c "import shutil; shutil.make_archive('build/slint-about-replay','zip','build/slint-about-evidence')"
           digest="$(sha256sum build/slint-about-replay.zip | cut -d ' ' -f1)"
           python3 tools/audit_slint_about_artifact.py build/slint-about-replay.zip \
-            --revision "$EXPECTED_SHA" --sha256 "$digest" --viewport "$VIEWPORT" --require-final-files \
+            --revision "$EXPECTED_SHA" --sha256 "$digest" --viewport "$VIEWPORT" --require-final-files --require-recovery-frame-work \
             | tee build/slint-about-replay-summary.json
       - uses: actions/upload-artifact@v4
         if: always()

@@ -11,7 +11,7 @@ import zipfile
 from audit_slint_panel_artifact import HEX64, checked_frame, exact_hash_map, sha256
 from test_slint_about_qemu import (
     OPENS, VIEWPORTS, verify_card, verify_display, verify_shortcuts_card,
-    verify_samples, verify_recovery_card_events, verify_transient_restart,
+    verify_samples, recovery_card_frame_work, verify_transient_restart,
     verify_boot_windows, verify_text_pixels, color_at,
 )
 
@@ -53,6 +53,14 @@ def compare_measurements(receipt: dict, serial: bytes, geometry: tuple[int, int]
         if receipt.get(key) != expected:
             raise AssertionError(f"receipt disagrees with replayed {key}")
     return actual
+
+
+def compare_recovery_measurements(receipt: dict, serial: bytes, boundary: int, geometry: tuple[int, int]) -> tuple[dict, bool]:
+    actual = recovery_card_frame_work(serial, boundary, geometry)
+    recorded = "pid4_recovery_frame_work" in receipt
+    if recorded and receipt["pid4_recovery_frame_work"] != actual:
+        raise AssertionError("receipt disagrees with replayed recovery frame work")
+    return actual, recorded
 
 
 def fault_boundary(debugger: bytes) -> int:
@@ -138,7 +146,7 @@ def audit(path: Path, revision: str, digest: str, viewport: str) -> dict:
         serial = evidence(RECOVERY + "transient-compositor.serial.log")
         boundary = fault_boundary(evidence(RECOVERY + "transient-compositor-debugger.log"))
         verify_transient_restart(serial, boundary)
-        verify_recovery_card_events(serial, boundary)
+        recovery_work, recovery_indexed = compare_recovery_measurements(receipt, serial, boundary, geometry)
         for phase in ("before", "after"):
             verify_card(frame(RECOVERY + f"slint-about-{phase}-replacement.ppm"))
             f = frame(RECOVERY + f"native-files-{phase}-replacement.ppm")
@@ -148,6 +156,7 @@ def audit(path: Path, revision: str, digest: str, viewport: str) -> dict:
                 "healthy_evidence_files": len(healthy), "recovery_evidence_files": len(recovery),
                 "healthy_final_files_capture": final_files in healthy,
                 "fault_boundary": boundary, "transition_count": len(actual["CardFrameWork"]),
+                "recovery_frame_work_indexed": recovery_indexed, "recovery_frame_work": recovery_work,
                 "retained_heap_bytes": actual["About"], "peak_heap_bytes": actual["Peak"],
                 "cold_display_frame_cycles": actual["ColdFrame"], "max_warm_display_frame_cycles": actual["WarmFrame"],
                 "frame_scope": FRAME_SCOPE, "recovery_scope": RECOVERY_SCOPE}
@@ -161,10 +170,14 @@ def main():
     parser.add_argument("--viewport", choices=VIEWPORTS, required=True)
     parser.add_argument("--require-final-files", action="store_true",
                         help="reject legacy receipts missing the final unobstructed healthy Files capture")
+    parser.add_argument("--require-recovery-frame-work", action="store_true",
+                        help="require indexed per-incarnation recovery frame measurements")
     args = parser.parse_args()
     result = audit(args.artifact, args.revision, args.sha256, args.viewport)
     if args.require_final_files and not result["healthy_final_files_capture"]:
         raise AssertionError("missing final healthy Files proof")
+    if args.require_recovery_frame_work and not result["recovery_frame_work_indexed"]:
+        raise AssertionError("missing indexed recovery frame work")
     print(json.dumps(result, indent=2))
 
 

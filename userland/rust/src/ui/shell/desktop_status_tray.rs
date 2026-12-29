@@ -23,7 +23,7 @@ pub(super) enum Page{Overview,Windows,Display,Input,Pins,Diagnostics,Geometry,Vi
  #[cfg(not(feature="slint-about"))] CompareAidGroup(u8),
 }
 #[derive(Clone,Copy,PartialEq,Eq)]
-pub(super) enum Action{Open(Page),Back,Freeze,Resume,SetPin(Pin),ResetPin,CaptureCheckpoint,ClearCheckpoint,#[cfg(not(feature="slint-about"))] UndoCheckpoint,Close}
+pub(super) enum Action{Open(Page),Back,Freeze,Resume,SetPin(Pin),ResetPin,CaptureCheckpoint,ClearCheckpoint,#[cfg(not(feature="slint-about"))] UndoCheckpoint,#[cfg(not(feature="slint-about"))] UndoPin,Close}
 #[derive(Clone,Copy)]
 struct Button{label:&'static [u8],action:Action}
 const HOME:[Button;7]=[
@@ -34,6 +34,11 @@ const HOME:[Button;7]=[
  Button{label:b"HOLD SNAPSHOT",action:Action::Freeze},
  Button{label:b"CLOSE",action:Action::Close},
  Button{label:b"DIAGNOSTICS",action:Action::Open(Page::Diagnostics)},
+];
+#[cfg(not(feature="slint-about"))]
+const HOME_NATIVE:[Button;8]=[
+ HOME[0],HOME[1],HOME[2],HOME[3],HOME[4],HOME[5],HOME[6],
+ Button{label:b"UNDO PIN",action:Action::UndoPin},
 ];
 const DETAIL:[Button;3]=[
  Button{label:b"BACK",action:Action::Back},
@@ -117,6 +122,7 @@ pub(super) struct Tray {
  checkpoint:Option<Snapshot>,
  #[cfg(not(feature="slint-about"))] checkpoint_undo:Option<Option<Snapshot>>,
  pin:Pin,
+ #[cfg(not(feature="slint-about"))] pin_undo:Option<Pin>,
 }
 const WIDTH:i32=420;
 const HEIGHT:i32=322;
@@ -137,7 +143,8 @@ impl Tray{
   (left..left+WIDTH).contains(&i32::from(x))&&(TOP..TOP+HEIGHT).contains(&i32::from(y))
  }
  fn controls(&self)->&'static [Button]{
-  match self.page{Some(Page::Overview)=>&HOME,Some(Page::Pins)=>&PINS,Some(Page::Diagnostics)=>&DIAGNOSTICS,#[cfg(feature="slint-about")] Some(Page::Checkpoint)=>&CHECKPOINT,
+  match self.page{#[cfg(feature="slint-about")] Some(Page::Overview)=>&HOME,
+   #[cfg(not(feature="slint-about"))] Some(Page::Overview)=>&HOME_NATIVE,Some(Page::Pins)=>&PINS,Some(Page::Diagnostics)=>&DIAGNOSTICS,#[cfg(feature="slint-about")] Some(Page::Checkpoint)=>&CHECKPOINT,
    #[cfg(not(feature="slint-about"))] Some(Page::Checkpoint)=>&CHECKPOINT_NATIVE,
    #[cfg(not(feature="slint-about"))] Some(Page::CompareAids)=>&AID_GROUPS,#[cfg(not(feature="slint-about"))] Some(Page::CompareWindows)=>&WINDOW_COMPARE,
    #[cfg(not(feature="slint-about"))] Some(Page::CompareVisual)=>&VISUAL_COMPARE,
@@ -203,8 +210,10 @@ impl Tray{
      if self.focus.is_some_and(|i|i>=self.controls().len()){self.focus=Some(1);}
     }
    },
-   Action::SetPin(pin)=>self.pin=pin,
-   Action::ResetPin=>self.pin=Pin::Active,
+   Action::SetPin(pin)=>self.change_pin(pin),
+   Action::ResetPin=>self.change_pin(Pin::Active),
+   #[cfg(not(feature="slint-about"))]
+   Action::UndoPin=>{if self.page==Some(Page::Overview){if let Some(prior)=self.pin_undo.take(){self.pin=prior;}}},
    Action::CaptureCheckpoint=>{
     #[cfg(not(feature="slint-about"))] {
      if self.checkpoint.is_some_and(|prior|same_reference(prior,live)){return;}
@@ -223,6 +232,22 @@ impl Tray{
    Action::UndoCheckpoint=>{if let Some(prior)=self.checkpoint_undo.take(){self.checkpoint=prior;}},
    Action::Close=>self.close(),
   }
+ }
+ fn change_pin(&mut self,pin:Pin){
+  if self.pin==pin{return;}
+  #[cfg(not(feature="slint-about"))] {self.pin_undo=Some(self.pin);}
+  self.pin=pin;
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn overview_lines(&self,shown:Snapshot,live:Snapshot)->[Line;4]{
+  let mut lines=details(Page::Overview,shown,self.pin);
+  if self.focused()==Some(Action::UndoPin){
+   lines[3]=Line::new();
+   if let Some(prior)=self.pin_undo{
+    lines[3].push(b"UNDO TO ");lines[3].push(Self::pin_readout(prior,live).bytes());
+   }else{lines[3].push(b"NO PIN UNDO");}
+  }
+  lines
  }
  pub fn readout(&self,live:Snapshot)->Line{Self::pin_readout(self.pin,live)}
  fn pin_readout(pin:Pin,live:Snapshot)->Line{
@@ -291,7 +316,7 @@ impl Tray{
   if !cull||(TOP+55..TOP+55+3*23+21).contains(&row.y){
   let lines=if comparison{checkpoint_details(page,self.checkpoint,live)}else{details(page,shown,self.pin)};
   #[cfg(not(feature="slint-about"))]
-  let lines=if page==Page::CompareHeldInput{held_input_details(self.frozen,live)}else if page==Page::Pins{self.pin_preview(live)}else{lines};
+  let lines=if page==Page::CompareHeldInput{held_input_details(self.frozen,live)}else if page==Page::Pins{self.pin_preview(live)}else if page==Page::Overview{self.overview_lines(shown,live)}else{lines};
   for (i,l) in lines.iter().enumerate(){
    let y=TOP+55+i as i32*23;
    #[cfg(not(feature="slint-about"))]
@@ -320,6 +345,7 @@ impl Tray{
     Action::Resume=>b"RESUME LIVE",
     Action::CaptureCheckpoint if self.checkpoint.is_some()=>b"REPLACE CHECKPT",
     #[cfg(not(feature="slint-about"))] Action::UndoCheckpoint if self.checkpoint_undo.is_none()=>b"NO UNDO",
+    #[cfg(not(feature="slint-about"))] Action::UndoPin if self.pin_undo.is_none()=>b"NO PIN UNDO",
     _=>b.label,
    };
    #[cfg(feature="slint-about")]
@@ -623,6 +649,45 @@ mod tests {
  }
 
  #[cfg(not(feature="slint-about"))]
+ #[test]fn pin_undo_preview_is_live_single_use_and_independent_of_references(){
+  for (width,height) in [(640u16,480u16),(1280,800)]{
+   let mut t=Tray::default();let mut held=snapshot();held.width=width;held.height=height;
+   let mut live=held;live.pointer=(40,99);live.front=2;
+   t.open();t.apply(Action::CaptureCheckpoint,held);t.apply(Action::Freeze,held);
+   t.apply(Action::SetPin(Pin::Pointer),live);t.apply(Action::ResetPin,live);t.apply(Action::ResetPin,live);
+   assert!(t.pin_undo==Some(Pin::Pointer));
+   t.advance(true);assert!(t.focused()==Some(Action::UndoPin));
+   assert_eq!(t.overview_lines(held,live)[3].bytes(),b"UNDO TO XY 40 99");
+   assert_eq!(t.readout(live).bytes(),b"TERMINAL ACTIVE");
+   live.pointer=(12,88);
+   assert_eq!(t.overview_lines(held,live)[3].bytes(),b"UNDO TO XY 12 88");
+   for contrast in [false,true]{
+    live.contrast=contrast;live.large_labels=contrast;
+    let ink=if contrast{0xffffff}else{0x263550};
+    let colors=[0xdee5fa,0x95a3bc,0xdde4f7,ink,0x523e9d,0xffffff,0xf79f3c,0x10131c];
+    let line=t.overview_lines(held,live)[3];let x=Tray::left(width)+16;let top=TOP+124;
+    let scale=if contrast{3}else{2};
+    for dy in 0..7*scale{
+     let mut pixels=vec![0;usize::from(width)];t.render::<true>(&mut SceneRow{y:top+dy as i32,pixels:&mut pixels},live,colors,0x69d8ff);
+     for dx in 0..396{
+      let ch=dx/(scale*6);let local=dx%(scale*6);
+      let expected=ch<line.bytes().len()&&local<scale*5&&(super::super::font::glyph(line.bytes()[ch])[dy/scale]&(1<<(4-local/scale)))!=0;
+      assert_eq!(pixels[x as usize+dx]==ink,expected);
+     }
+    }
+   }
+   t.apply(t.focused().unwrap(),live);assert_eq!(t.readout(live).bytes(),b"XY 12 88");
+   assert!(t.pin_undo.is_none());assert_eq!(t.overview_lines(held,live)[3].bytes(),b"NO PIN UNDO");
+   assert_eq!(t.frozen.unwrap().pointer,held.pointer);assert_eq!(t.checkpoint.unwrap().front,held.front);
+   t.apply(Action::UndoPin,live);assert_eq!(t.readout(live).bytes(),b"XY 12 88");
+   t.apply(Action::SetPin(Pin::Layout),live);t.apply(Action::SetPin(Pin::Palette),live);t.close();t.open();
+   let (x,y)=Tray::button_origin(7);
+   let action=t.click(width,(Tray::left(width)+x+8) as u16,(y+10) as u16).unwrap();
+   assert!(action==Action::UndoPin);t.apply(action,live);assert!(t.pin==Pin::Layout);
+   assert!(t.frozen.is_none()&&t.checkpoint.is_some()&&t.pin_undo.is_none());
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
  #[test]fn pin_preview_is_live_and_does_not_commit_on_focus(){
   for (width,height) in [(640u16,480u16),(1280,800)]{
    let mut t=Tray::default();let mut old=snapshot();old.width=width;old.height=height;
@@ -790,7 +855,9 @@ mod tests {
   let mut t=Tray::default();let s=snapshot();
   assert!(Tray::bar_hit(640,450,18));
   assert!(!Tray::bar_hit(640,450,48));assert!(!Tray::bar_hit(640,300,18));
-  t.open();t.advance(true);assert!(t.focused()==Some(Action::Open(Page::Diagnostics)));
+  t.open();t.advance(true);
+  #[cfg(feature="slint-about")] assert!(t.focused()==Some(Action::Open(Page::Diagnostics)));
+  #[cfg(not(feature="slint-about"))] assert!(t.focused()==Some(Action::UndoPin));
   t.advance(false);assert!(t.focused()==Some(Action::Open(Page::Windows)));
   t.apply(Action::Open(Page::Input),s);t.advance(false);assert!(t.focused()==Some(Action::Back));
   t.apply(Action::Back,s);assert!(t.focused()==Some(Action::Open(Page::Input)));

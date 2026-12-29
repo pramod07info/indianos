@@ -11,7 +11,7 @@ import sys
 
 from test_normal_desktop_qemu import (
     verify_layout_review_header, verify_recipe_comparison_swatches,
-    verify_text_pixels, verify_capacity_decimal, verify_status_pointer_edges, verify_converter_bit_review, verify_display_preset,
+    verify_text_pixels, verify_capacity_decimal, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_display_preset,
 )
 from test_r029_desktop_qemu import parse_ppm, color_at
 
@@ -23,6 +23,16 @@ def verify(output: Path, width: int, height: int) -> None:
             raise AssertionError("host shell fixture viewport mismatch")
         return image
 
+    verify_text_pixels(frame("tour-start"),"help-tour-progress","1/10 0 READ")
+    index=frame("tour-index-second")
+    verify_text_pixels(index,"help-tour-index-lesson-4","DESKTOP TOOLS")
+    verify_text_pixels(index,"help-tour-index-status-4","NEW")
+    for name in ("tour-tools-lesson","tour-tools-return"):
+        verify_text_pixels(frame(name),"help-tour-title","DESKTOP TOOLS")
+        verify_text_pixels(frame(name),"help-tour-detail","MATH RADIX AND DATA SIZE")
+        verify_text_pixels(frame(name),"help-tour-progress","10/10 0 READ")
+    verify_text_pixels(frame("tour-tools-catalog"),"settings-title","DESKTOP TOOLS")
+    verify_text_pixels(frame("tour-data-size"),"capacity-title","DATA SIZE")
     for name in ("layout-review", "layout-review-return"):
         f = frame(name)
         verify_layout_review_header(f)
@@ -66,12 +76,23 @@ def verify(output: Path, width: int, height: int) -> None:
             expected=bytes(value if i==channel else 0 for i in range(3))
             if color_at(colors,42+value,height-157+5*channel)!=expected:
                 raise AssertionError("host primary ramp pixel mismatch")
+    restored=frame("calculator-memory-undo")
+    verify_text_pixels(restored,"calculator-memory-register","9")
+    verify_text_pixels(restored,"calculator-memory-current","9")
+    verify_text_pixels(restored,"calculator-memory-status","MEMORY RESTORED")
+    verify_text_pixels(frame("calculator-memory-undo-consumed"),"calculator-memory-register","9")
+    verify_text_pixels(frame("calculator-memory-clear-again"),"calculator-memory-register","EMPTY")
     for name in ("converter-bit-review","converter-bit-review-inert"):
         verify_converter_bit_review(frame(name),2147483649)
     returned=frame("converter-bit-review-return")
     verify_text_pixels(returned,"converter-binary-hi","1000000000000000")
     verify_text_pixels(returned,"converter-binary-lo","0000000000000001")
     verify_text_pixels(returned,"converter-binary-dec","2147483649")
+    for name in ("converter-duration-review","converter-duration-inert"):
+        verify_converter_duration_review(frame(name),4294967295)
+    returned=frame("converter-duration-return")
+    verify_text_pixels(returned,"converter-input","4294967295")
+    verify_text_pixels(returned,"converter-output","1193046H 28M 15S")
     capacity=frame("capacity-all")
     verify_text_pixels(capacity,"capacity-all-title","ALL UNITS")
     verify_text_pixels(capacity,"capacity-bytes","1099511627899")
@@ -80,6 +101,18 @@ def verify(output: Path, width: int, height: int) -> None:
         verify_text_pixels(capacity,f"capacity-all-rem-{index}","123")
     verify_text_pixels(capacity,"capacity-transfer","DECIMAL KB TO TB")
     verify_capacity_decimal(frame("capacity-si"),1099511627899)
+    verify_text_pixels(frame("capacity-reverse-iec"),"capacity-family","SET SI")
+    reverse_si=frame("capacity-reverse-si")
+    verify_text_pixels(reverse_si,"capacity-mode","GB COUNT")
+    verify_text_pixels(reverse_si,"capacity-bytes","2")
+    verify_text_pixels(reverse_si,"capacity-whole","2000000000")
+    verify_text_pixels(reverse_si,"capacity-family","SET IEC")
+    verify_capacity_decimal(frame("capacity-reverse-si-review"),2000000000,"BYTE INPUT BUSY")
+    verify_text_pixels(frame("capacity-reverse-iec-restored"),"capacity-whole","2147483648")
+    for name,value,action in (("capacity-reverse-iec-boundary","18446744073709550592","SET SI"),
+                              ("capacity-reverse-si-boundary","18014398509481983000","SET IEC")):
+        verify_text_pixels(frame(name),"capacity-whole",value)
+        verify_text_pixels(frame(name),"capacity-family",action)
     back=frame("capacity-si-return")
     verify_text_pixels(back,"capacity-all-title","ALL UNITS")
     verify_text_pixels(back,"capacity-bytes","1099511627899")
@@ -136,6 +169,12 @@ def verify(output: Path, width: int, height: int) -> None:
             raise AssertionError("host reading preset apply/cancel/undo mismatch")
     verify_text_pixels(frame("pin-preview"),"desktop-active-app","FILES ACTIVE")
     verify_text_pixels(frame("pin-applied"),"desktop-active-app","FLOATING LAYOUT")
+    verify_text_pixels(frame("pin-undo-preview"),"status-tray-detail","UNDO TO FLOATING LAYOUT",(0,69))
+    verify_text_pixels(frame("pin-undo-preview"),"desktop-active-app","FILES ACTIVE")
+    verify_text_pixels(frame("pin-undo-applied"),"status-tray-detail","NO PIN UNDO",(0,69))
+    verify_text_pixels(frame("pin-undo-applied"),"desktop-active-app","FLOATING LAYOUT")
+    verify_text_pixels(frame("pin-undo-consumed"),"desktop-active-app","FLOATING LAYOUT")
+    verify_text_pixels(frame("pin-undo-reset"),"desktop-active-app","FILES ACTIVE")
     verify_status_pointer_edges(frame("held-pointer-edges"),(width-434+244,226),True)
     verify_status_pointer_edges(frame("live-pointer-edges"),(width-8,100),False)
     print(f"Native shell host render and shared glyph/pixel oracles: {width}x{height} PASS")

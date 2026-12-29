@@ -379,3 +379,53 @@ The auditor accepts historical receipts only with an explicit false
 `healthy_final_files_capture` result. CI requires the new final capture.
 D04, D05 and D08 remain In progress; no default Slint admission or hardware
 qualification is implied, and the native/frozen-alpha boundaries are unchanged.
+
+### Exact #1082 merged and #1084 PR: recovered Files and per-incarnation frame work
+
+The opt-in Settings matrix passed separately on #1082 merged main
+[`d3b940c69f7bea0adfa669e1bf471bf51ec11737`](https://github.com/pramod07info/indianos/actions/runs/52384391410)
+and #1084 exact PR head
+[`e4dd727ae9f183790ab3ee302f60de5dd7f68023`](https://github.com/pramod07info/indianos/actions/runs/52384921413).
+Downloaded artifacts were checked against the exact archive sizes and SHA-256,
+ZIP CRCs, indexed evidence, viewport, card/fallback pixels and actual serial
+frame/fault boundaries. This is an independent offline replay of real guest
+artifacts, not a new guest run.
+
+| Revision | Viewport | Artifact | SHA-256 | Final healthy Files |
+| --- | --- | --- | --- | --- |
+| #1082 main | 1280×800 | 18086864377 | 1c83dbd1149c7eae8bdedc7898c7ca40ae1c32d4c6b8b0de32e49f4c067d6898 | absent |
+| #1082 main | 640×480 | 18088210791 | cad77bdad8bd5977db040fb1bcfacd434870f55cfa391dd63673f8a228c91dd9 | absent |
+| #1084 PR | 1280×800 | 18088620787 | f011a6afd466335da890ac0690066f8553f69480fa8c3f51f5fc2953729e9235 | verified |
+| #1084 PR | 640×480 | 18087002645 | 6409579d08b6b072c4052275493e9319a2954f7502f11569b3c5eead12b3e503 | verified |
+
+The restored final healthy Files switch and unobstructed exact
+HELLO INDIANOS readback are now independently verified on #1084 at both
+sizes. The older merged-main artifact lacks that final healthy capture,
+even though both its separate recovery Files captures pass. All four
+healthy traces contain 46 completed transitions, 3,352 retained bytes,
+and 4,688 peak bytes. The fault boundaries are 47,821 (wide) and 43,333
+(compact) for these recordings.
+
+The recovery verifier now binds each About open and close to its own
+fresh presented frame, metrics and full-frame publication. It parses
+each incarnation independently across the fault boundary, disallowing
+a transition that borrows metrics/publication from another frame or
+incarnation. New receipts index these four measurements, and CI replay
+requires an exact match. Historical receipts are independently replayed
+but explicitly identified as not having indexed the recovery work.
+
+| Revision / viewport | Before open / close cycles | Replacement open / close cycles |
+| --- | --- | --- |
+| #1082 main 1280×800 | 1,246,903,178 / 1,177,996,494 | 1,252,673,196 / 1,185,701,748 |
+| #1082 main 640×480 | 809,789,136 / 748,800,858 | 788,227,908 / 731,551,210 |
+| #1084 PR 1280×800 | 1,109,951,294 / 1,046,832,552 | 1,098,112,512 / 1,036,748,844 |
+| #1084 PR 640×480 | 668,252,188 / 605,029,466 | 666,402,846 / 605,735,500 |
+
+These are whole composed-frame counter samples, not isolated Slint
+latency or a controlled cross-run performance benchmark. Wide calls/pixels
+were 1,498 / 1,024,000 and compact 966 / 307,200 on the four transitions.
+The recovery fault is still after About closes; active-gesture fault and
+allocation-failure recovery remain separate unresolved experiments. D04,
+D05 and D08 remain In progress. #1084 combined native desktop CI and
+#1082 merged-main combined regression were still running at this check.
+No scope labels, default Slint policy, or frozen Home Canvas alpha changed.

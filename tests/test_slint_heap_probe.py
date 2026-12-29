@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 try:
-    from test_slint_about_qemu import (verify_recovery_card_events, card_frame_work,
+    from test_slint_about_qemu import (verify_recovery_card_events, card_frame_work, recovery_card_frame_work,
         FRAME_PRESENTED_LINE, FRAME_PUBLISHED_LINE)
     from test_slint_panel_qemu import (ACK, HEAP_RECOVERY, PROBE, verify_heap_recovery,
                                        verify_rejected_surface, verify_terminal_isolation,
@@ -43,6 +43,7 @@ class SettingsFrameWorkEvidence(unittest.TestCase):
                     good + self.published + self.opened + self.published,
                     good + self.metrics() + self.opened + self.published,
                     good + self.opened, good + self.opened + self.presented,
+                    good + self.opened + self.closed + self.published,
                     self.presented + self.metrics(cycles=0) + self.opened + self.published,
                     self.presented + self.metrics(calls=1) + self.opened + self.published,
                     self.presented + self.metrics(1280, 800) + self.opened + self.published):
@@ -51,6 +52,26 @@ class SettingsFrameWorkEvidence(unittest.TestCase):
         self.assertEqual(card_frame_work(good + self.published, (640, 480)), [])
         with self.assertRaises(AssertionError):
             card_frame_work(b"", (800, 600))
+
+
+    def test_recovery_publishes_its_own_frames_within_each_incarnation(self):
+        ready = b"IndianOS: G4 compositor-only replacement ready\n"
+        for geometry in ((640,480),(1280,800)):
+            fresh = self.presented + self.metrics(*geometry,calls=1000)
+            before = fresh+self.opened+self.published+fresh+self.closed+self.published
+            after = ready+before
+            result = recovery_card_frame_work(before+after,len(before),geometry)
+            self.assertEqual(result["before"], result["after"])
+            for bad in (after.replace(self.published,b"",1),
+                        after.replace(fresh,b"",1),
+                        ready+fresh+self.opened+self.closed+self.published):
+                with self.assertRaises(AssertionError):
+                    recovery_card_frame_work(before+bad,len(before),geometry)
+            # A publication that crosses the fault boundary is not evidence
+            # of the previous incarnation's completed card transition.
+            truncated=before[:-len(self.published)]
+            with self.assertRaises(AssertionError):
+                recovery_card_frame_work(truncated+self.published+after,len(truncated),geometry)
 
 
 class SlintPid4RecoveryEvidence(unittest.TestCase):

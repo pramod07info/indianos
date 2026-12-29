@@ -93,8 +93,8 @@ def card_frame_work(data: bytes, geometry: tuple[int, int]) -> list[dict]:
                 raise AssertionError("frame metrics without a fresh presented frame")
             metrics = dict(zip(("cycles", "calls", "pixels"), (int(v, 16) for v in match.groups())))
         elif match := re.fullmatch(rb"IndianOS user: " + HEAP_EVENT, line):
-            if not presented or metrics is None:
-                raise AssertionError("card transition without fresh frame work")
+            if not presented or metrics is None or events:
+                raise AssertionError("card transition without its own fresh frame work")
             card, state, used, peak = match.groups()
             if (metrics["cycles"] <= 0 or metrics["calls"] < height + 5
                     or metrics["pixels"] != width * height):
@@ -337,7 +337,19 @@ def verify_recovery_card_events(output: bytes, boundary: int) -> None:
         raise AssertionError("About opened before compositor replacement readiness")
 
 
-def run_recovery(args: argparse.Namespace, disk: Path) -> dict[str, str]:
+def recovery_card_frame_work(output: bytes, boundary: int, geometry: tuple[int, int]) -> dict:
+    """Bind open/close to distinct full frames on each PID4 incarnation."""
+    verify_recovery_card_events(output, boundary)
+    result = {}
+    for name, section in (("before", output[:boundary]), ("after", output[boundary:])):
+        samples = card_frame_work(section, geometry)
+        if [(row["card"], row["state"]) for row in samples] != [("About", "open"), ("About", "closed")]:
+            raise AssertionError("missing independent recovery frame publication")
+        result[name] = samples
+    return result
+
+
+def run_recovery(args: argparse.Namespace, disk: Path) -> tuple[dict[str, str], dict]:
     """Use the existing real G4 fault/identity/shutdown harness on the Slint ISO.
 
     This is a separate disposable writable recovery fixture, not the healthy
@@ -356,9 +368,9 @@ def run_recovery(args: argparse.Namespace, disk: Path) -> dict[str, str]:
         raise AssertionError("missing unique Slint recovery boundary")
     boundary = int(boundaries[0])
     verify_transient_restart(serial, boundary)
-    verify_recovery_card_events(serial, boundary)
-    return {str(item.relative_to(args.artifact_dir)): sha256(item)
-            for item in sorted(folder.iterdir()) if item.is_file() and item.suffix in (".ppm", ".log")}
+    work = recovery_card_frame_work(serial, boundary, VIEWPORTS[args.viewport])
+    return ({str(item.relative_to(args.artifact_dir)): sha256(item)
+             for item in sorted(folder.iterdir()) if item.is_file() and item.suffix in (".ppm", ".log")}, work)
 
 
 def main() -> None:
@@ -381,7 +393,7 @@ def main() -> None:
             raise AssertionError("read-only About journey changed the selected storage")
         recovery_disk = Path(tmp) / "recovery.raw"
         shutil.copyfile(args.disk, recovery_disk)
-        recovery = run_recovery(args, recovery_disk)
+        recovery, recovery_work = run_recovery(args, recovery_disk)
         if sha256(args.disk) != golden:
             raise AssertionError("PID4 recovery modified the source fixture")
     artifacts = {item.name: sha256(item) for item in sorted(args.artifact_dir.iterdir())
@@ -398,6 +410,7 @@ def main() -> None:
         "evidence_sha256": artifacts,
         "pid4_recovery_evidence_sha256": recovery,
         "pid4_recovery_scope": "opt-in PID4 replacement and About reopen; no active Slint gesture fault",
+        "pid4_recovery_frame_work": recovery_work,
     }, indent=2) + "\n")
 
 

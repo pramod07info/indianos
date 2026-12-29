@@ -163,6 +163,11 @@ entry. Memory Recall does not create a history item. Back restores the same
 history/entry; Clear Mem forgets only the register. CLR and Clear List keep
 memory intact. The panel accepts keyboard focus/Enter and pointer controls; direct
 numeric keys remain inert while reviewing Memory.
+**Undo** in the Memory title band restores the register before the latest
+meaningful Store, Add, Subtract or Clear, including its original empty state.
+A same-value store, zero add/subtract, or rejected overflow leaves the recovery
+point intact. Undo is single-use, never recalls the restored register or edits
+the expression/history. A new actual register change replaces that reference.
 Back from Calculator, closing the launcher or authenticated input loss discards
 all temporary calculation, history and memory state.
 A non-negative completed History item can also be copied to **Data Size**.
@@ -203,6 +208,13 @@ open cannot change its value, and Back returns to the same BIN input
 and focused Bits control. A rejected overflowing digit disables Bits
 until explicitly recovered. Closing or losing authenticated input still
 clears the local converter state.
+
+In TIME mode, **Days** opens a read-only breakdown of the entered literal
+into total seconds and exact whole days, remaining hours, minutes, and seconds.
+For the maximum unsigned 32-bit value, the breakdown is 49,710 days,
+6 hours, 28 minutes and 15 seconds. Back restores the original seconds
+and Days focus. Keyboard editing is inert during inspection. Overflow
+disables review until explicitly recovered. No clock or calendar is read.
 
 ## Discover the desktop tools from Apps
 
@@ -266,7 +278,16 @@ suppresses any result that exceeds u64. Select a smaller unit or delete
 a digit to recover from a multiplication overflow; rejected input digits
 retain their normal Delete/Clear recovery. Swap restores the other mode
 exactly, including its input, selected unit and error state. Clear affects
-only the visible mode. Back restores Data Size focus in Tools, and exiting
+only the visible mode. In reverse mode choose **Set SI** to select exact
+decimal KB/MB/GB/TB multipliers (1000-based), or **Set IEC** to restore
+the binary KiB/MiB/GiB/TiB family (1024-based). The literal count stays
+unchanged when the explicitly selected scale changes, e.g. 2 GB is
+2,000,000,000 bytes. The reverse family and direction are retained by
+Swap, and All opens the corresponding read-only family review; the existing
+explicit transfer still cannot replace a busy byte input. A unit-scale
+multiplication overflow can be recovered by switching families or units;
+a rejected digit must still be acknowledged by Delete/Clear.
+Back restores Data Size focus in Tools, and exiting
 or losing authenticated input discards both values. This is a separate native
 session-only arithmetic utility, not a drive-space probe or a file read.
 

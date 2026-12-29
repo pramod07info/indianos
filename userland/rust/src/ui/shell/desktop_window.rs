@@ -880,6 +880,9 @@ fn dock_action(x: u16, y: u16, height: u16) -> Option<DockAction> {
  DOCK_APPS.iter().position(|&(left, width, _)| (left..left + width).contains(&x))
   .map(|slot| DockAction::Focus(slot as u8 + 1))
 }
+#[cfg(not(feature="slint-about"))]
+#[derive(Clone,Copy,PartialEq,Eq)]
+enum UtilityOrigin{Apps,Tour}
 #[derive(Clone)]
 pub struct Manager{
  #[cfg(not(feature="slint-about"))]
@@ -903,7 +906,7 @@ pub struct Manager{
  #[cfg(not(feature="slint-about"))]
  utility_from_history:Option<u8>,
  #[cfg(not(feature="slint-about"))]
- utility_from_apps:bool, // Hub and its child tools share this navigation origin.
+ utility_origin:Option<UtilityOrigin>, // Hub and its child tools share this navigation origin.
  display_tools:display_tools::State,dock_quick:Option<dock_quick::Menu>,dock_pins:dock_quick::Pins,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,help_course:help::Course,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>,switcher:Option<Switcher>}
 impl Manager{
  pub fn new(bytes:&[u8;64])->Option<Self>{
@@ -940,7 +943,7 @@ impl Manager{
  #[cfg(not(feature="slint-about"))]
  capacity:desktop_capacity::Capacity::new(),
  #[cfg(not(feature="slint-about"))] utility_from_history:None,
- #[cfg(not(feature="slint-about"))] utility_from_apps:false,
+ #[cfg(not(feature="slint-about"))] utility_origin:None,
  display_tools:display_tools::State::default(),dock_quick:None,dock_pins:dock_quick::Pins::new(),frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
    appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,help_course:help::Course::new(),access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default(),status_tray:StatusTray::default(),session:None,switcher:None})
  }
@@ -1131,7 +1134,7 @@ impl Manager{
   self.app_search=None;
   self.settings=None;
   #[cfg(not(feature="slint-about"))]
-  {self.calculator=desktop_calculator::Calculator::new();self.converter=desktop_converter::Converter::new();self.capacity=desktop_capacity::Capacity::new();self.utility_from_history=None;self.utility_from_apps=false;}
+  {self.calculator=desktop_calculator::Calculator::new();self.converter=desktop_converter::Converter::new();self.capacity=desktop_capacity::Capacity::new();self.utility_from_history=None;self.utility_origin=None;}
   self.dock_quick=None;
   self.dock_pins.close();
   self.access_tools.close();
@@ -1689,7 +1692,7 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    LauncherAction::UtilityHub=>{
     // Open the existing native utility hub. No app ACK or focus change.
-    self.utility_from_apps=true;
+    self.utility_origin=Some(UtilityOrigin::Apps);
     self.settings=Some(SettingsPage::Utilities);self.launcher_focus=None;
    },
    Settings(page)=>{
@@ -1706,7 +1709,7 @@ impl Manager{
        return;
       }
      }
-     if self.utility_from_apps{
+     if let Some(origin)=self.utility_origin{
       match self.settings{
        Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity)=>{
         let slot=match self.settings{Some(SettingsPage::Converter)=>1,Some(SettingsPage::Capacity)=>2,_=>0};
@@ -1715,8 +1718,12 @@ impl Manager{
         self.settings=Some(SettingsPage::Utilities);self.launcher_focus=Some(slot);return;
        },
        Some(SettingsPage::Utilities)=>{
-        self.utility_from_apps=false;self.settings=None;
-        self.launcher_focus=APPS_VIEW.iter().position(|&(_,action,_,_)|matches!(action,LauncherAction::UtilityHub));return;
+        self.utility_origin=None;
+        match origin{
+         UtilityOrigin::Apps=>{self.settings=None;self.launcher_focus=APPS_VIEW.iter().position(|&(_,action,_,_)|matches!(action,LauncherAction::UtilityHub));},
+         UtilityOrigin::Tour=>{self.settings=Some(SettingsPage::Guide(help::Page::Course));self.launcher_focus=Some(5);},
+        }
+        return;
        },_=>{},
       }
      }
@@ -1772,7 +1779,7 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    LauncherAction::Converter(key)=>{
     self.converter.apply(key);self.launcher_focus=Some(match key{
-     desktop_converter::Key::BitReview=>0,
+     desktop_converter::Key::BitReview|desktop_converter::Key::TimeReview=>0,
      desktop_converter::Key::BackReview=>desktop_converter::REVIEW_ENTRY,
      _=>choice,
     });
@@ -1834,7 +1841,7 @@ impl Manager{
        self.settings=Some(SettingsPage::Calculator);self.launcher_focus=Some(HISTORY_ENTRY);
       }
      },
-     (Some(P::Memory),A::MemoryStore|A::MemoryAdd|A::MemorySub|A::MemoryClear)=>{
+     (Some(P::Memory),A::MemoryStore|A::MemoryAdd|A::MemorySub|A::MemoryClear|A::MemoryUndo)=>{
       self.calculator.memory_action(action);
       self.launcher_focus=Some(if self.calculator.history_enabled(P::Memory,action){choice}else{4});
      },
@@ -1918,6 +1925,8 @@ impl Manager{
      7=>{self.set_launcher(true);self.start_app_search();},
      #[cfg(not(feature="slint-about"))]
      8=>{self.open_session();self.session=Some(SessionPage::Guide);},
+     #[cfg(not(feature="slint-about"))]
+     9=>{self.utility_origin=Some(UtilityOrigin::Tour);self.settings=Some(SettingsPage::Utilities);self.launcher_focus=None;},
      _=>{self.settings=Some(SettingsPage::Accessibility);self.launcher_focus=None;},
     },
     action @ (help::Action::Previous|help::Action::Next|help::Action::Read|
@@ -2124,7 +2133,7 @@ impl Manager{
     // The existing native utility hub owns navigation and temporary state.
     // A shortcut opens a clean utility, never dispatches an app action.
     self.set_launcher(true);
-    self.utility_from_apps=true;
+    self.utility_origin=Some(UtilityOrigin::Apps);
     self.settings=Some(match action{
      Action::Calculator=>SettingsPage::Calculator,
      Action::Converter=>SettingsPage::Converter,
@@ -3111,7 +3120,7 @@ impl Manager{
     let foreground_button=active||matches!(action,Setting(ACCESS_TOOLS));
     r.fill(left,h-bottom,width,rows,if foreground_button{button}else if !enabled{shell}else if aid(aids::SEPARATE_ROWS)&&slot%2==1{unfocused}else{title});
     #[cfg(not(feature="slint-about"))]
-    if matches!(action,LauncherAction::Studio(StudioAction::Contrast)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap))|LauncherAction::UtilityHub|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear)){
+    if matches!(action,LauncherAction::Studio(StudioAction::Contrast)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap))|LauncherAction::UtilityHub|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open|desktop_calculator::HistoryAction::MemoryUndo)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear)){
      // The compact title-band history action is a visible button, not a label.
      r.fill(left,h-bottom,width,1,line);
      r.fill(left,h-bottom+rows-1,width,1,line);
@@ -3387,6 +3396,24 @@ impl SceneRow<'_>{
  }
  fn text(&mut self,x:i32,y:i32,bytes:&[u8],color:u32){
   let dy=self.y-y;if !(0..14).contains(&dy){return;}
+  #[cfg(not(feature="slint-about"))]
+  {
+   // Clip once for the common entirely visible label; each cell is
+   // exactly 12 pixels, with the last two left untouched as spacing.
+   let len=bytes.len().min(36);
+   if x>=0&&i64::from(x)+(len as i64)*12<=self.pixels.len() as i64{
+    let start=x as usize;
+    for (&ch,cell) in bytes[..len].iter().zip(self.pixels[start..start+len*12].chunks_exact_mut(12)){
+     let bits=font::glyph(ch)[dy as usize/2];
+     if bits&16!=0{cell[0..2].fill(color);}
+     if bits&8!=0{cell[2..4].fill(color);}
+     if bits&4!=0{cell[4..6].fill(color);}
+     if bits&2!=0{cell[6..8].fill(color);}
+     if bits&1!=0{cell[8..10].fill(color);}
+    }
+    return;
+   }
+  }
   for (index,ch) in bytes.iter().take(36).enumerate(){
    let bits=font::glyph(*ch)[dy as usize/2];
    for bit in 0..5{if bits&(1<<(4-bit))!=0{self.fill(x+index as i32*12+bit*2,self.y,2,1,color);}}

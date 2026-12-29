@@ -94,3 +94,15 @@ Pointer Edges control. No movement is synthesized, no client input is
 forwarded, and no settings or checkpoint are changed. If coordinates
 cannot be represented within the frame, the view reports unavailability
 instead of inventing distances. The opt-in Slint build is unchanged.
+
+### Undo the latest header pin change
+
+On native Desktop Status, **Undo Pin** restores the previous live header
+readout after a meaningful Pin or Reset choice. Highlight the control to
+review the actual previous readout as it would appear now, even while the
+separate Hold Snapshot is frozen. Enter or pointer selection restores it
+once; choosing the same pin again does not replace the recovery point,
+whereas a subsequent meaningful change does. Recovery survives closing
+the tray, but not a new compositor session. Neither preview nor Undo
+changes the held snapshot, checkpoint, window layout or settings. The
+opt-in Slint build retains its existing controls.

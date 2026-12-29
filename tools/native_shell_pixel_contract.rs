@@ -33,6 +33,19 @@ fn capture(m:&mut Manager,out:&Path,name:&str){
     let (w,h)=m.dimensions();
     // Park clear of left desktop panels, title text and both window maps.
     pointer(m,w-8,100,0);
+    if std::env::args_os().nth(2).as_deref()==Some(std::ffi::OsStr::new("--benchmark")){
+        // Host-only opt-in measurement: no screenshot I/O in timed loop.
+        let mut row=vec![0;w as usize];
+        let start=std::time::Instant::now();
+        for _ in 0..24{
+            for y in 0..h{
+                m.render_row(y,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).expect("rendered host shell scanline");
+                std::hint::black_box(&row);
+            }
+        }
+        println!("{w}x{h}-{name} {}",start.elapsed().as_nanos());
+        return;
+    }
     let mut f=BufWriter::new(File::create(out.join(format!("{w}x{h}-{name}.ppm"))).unwrap());
     write!(f,"P6\n{w} {h}\n255\n").unwrap();
     let mut row=vec![0;w as usize];
@@ -50,6 +63,15 @@ fn main(){
     let out=std::env::args_os().nth(1).expect("output directory");
     let out=Path::new(&out);
     for (w,h) in [(640u16,480u16),(1280,800)]{
+        let mut m=manager(w,h);
+        key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"walkthrough");key(&mut m,b'\n');
+        capture(&mut m,out,"tour-start");
+        click(&mut m,260,h-58);click(&mut m,105,h-78);capture(&mut m,out,"tour-index-second");
+        click(&mut m,110,h-108);click(&mut m,105,h-115);capture(&mut m,out,"tour-tools-lesson");
+        click(&mut m,270,h-115);capture(&mut m,out,"tour-tools-catalog");
+        click(&mut m,230,h-102);capture(&mut m,out,"tour-data-size");
+        click(&mut m,310,h-62);click(&mut m,90,h-57);capture(&mut m,out,"tour-tools-return");
+
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"saved positions");
         click(&mut m,100,h-210);
@@ -94,12 +116,26 @@ fn main(){
         capture(&mut m,out,"screen-colors");
 
         let mut m=manager(w,h);
+        key(&mut m,b'a');key(&mut m,0x10);key(&mut m,b'\n');click(&mut m,250,h-202);
+        m.control(b"U9").expect("calculator input");
+        click(&mut m,310,h-274);click(&mut m,250,h-58);
+        click(&mut m,100,h-140);click(&mut m,250,h-69);
+        key(&mut m,b'\t');key(&mut m,b'\n');capture(&mut m,out,"calculator-memory-undo");
+        click(&mut m,310,h-274);capture(&mut m,out,"calculator-memory-undo-consumed");
+        click(&mut m,250,h-69);capture(&mut m,out,"calculator-memory-clear-again");
+
+        let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,0x10);key(&mut m,b'\n');click(&mut m,250,h-152);
         for &byte in b"2147483649i"{m.control(&[b'U',byte]).expect("converter input");}
         key(&mut m,b'\t');key(&mut m,b'\n');capture(&mut m,out,"converter-bit-review");
         for &byte in b"1xn"{m.control(&[b'U',byte]).expect("inert converter input");}
         capture(&mut m,out,"converter-bit-review-inert");
         key(&mut m,b'\n');capture(&mut m,out,"converter-bit-review-return");
+        for &byte in b"nx4294967295t"{m.control(&[b'U',byte]).expect("duration input");}
+        click(&mut m,310,h-186);capture(&mut m,out,"converter-duration-review");
+        for &byte in b"1xn"{m.control(&[b'U',byte]).expect("inert duration input");}
+        capture(&mut m,out,"converter-duration-inert");
+        click(&mut m,310,h-62);capture(&mut m,out,"converter-duration-return");
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,0x10);key(&mut m,b'\n');click(&mut m,250,h-102);
@@ -109,12 +145,19 @@ fn main(){
         click(&mut m,100,h-62);capture(&mut m,out,"capacity-si-return");
         click(&mut m,310,h-62);
         for &byte in b"s2" {m.control(&[b'U',byte]).expect("capacity input");}
+        capture(&mut m,out,"capacity-reverse-iec");
+        click(&mut m,280,h-213);capture(&mut m,out,"capacity-reverse-si");
+        click(&mut m,155,h-62);capture(&mut m,out,"capacity-reverse-si-review");
+        click(&mut m,310,h-62);click(&mut m,280,h-213);capture(&mut m,out,"capacity-reverse-iec-restored");
         click(&mut m,155,h-62);capture(&mut m,out,"capacity-transfer-blocked");
         click(&mut m,100,h-62);capture(&mut m,out,"capacity-transfer-inert");
         click(&mut m,310,h-62);
         for &byte in b"sxs" {m.control(&[b'U',byte]).expect("capacity input");}
         click(&mut m,155,h-62);capture(&mut m,out,"capacity-transfer-ready");
         click(&mut m,100,h-62);capture(&mut m,out,"capacity-transferred");
+        for &byte in b"sxk18014398509481983"{m.control(&[b'U',byte]).expect("capacity boundary input");}
+        capture(&mut m,out,"capacity-reverse-iec-boundary");
+        click(&mut m,280,h-213);capture(&mut m,out,"capacity-reverse-si-boundary");
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"live map");key(&mut m,b'\n');
@@ -146,6 +189,13 @@ fn main(){
         capture(&mut m,out,"pin-preview");
         key(&mut m,b'\n');
         capture(&mut m,out,"pin-applied");
+        click(&mut m,w-434+78,302);click(&mut m,w-434+247,302);
+        for _ in 0..4{key(&mut m,b'\t');}
+        capture(&mut m,out,"pin-undo-preview");
+        key(&mut m,b'\n');capture(&mut m,out,"pin-undo-applied");
+        click(&mut m,w-434+247,339);capture(&mut m,out,"pin-undo-consumed");
+        click(&mut m,w-434+240,262);click(&mut m,w-434+78,302);
+        capture(&mut m,out,"pin-undo-reset");
 
         let mut m=manager(w,h);
         click(&mut m,w-90,22);click(&mut m,w-434+78,262);
