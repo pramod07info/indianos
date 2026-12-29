@@ -4,9 +4,9 @@ mod numeric;
 use super::{LauncherAction,LauncherChoice,SceneRow,SettingsPage};
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Mode{Decimal,Hex,Time,Binary}
+pub(super) enum Mode{Decimal,Hex,Time,Binary,Octal}
 impl Mode{
- const fn base(self)->u32{match self{Self::Hex=>16,Self::Binary=>2,_=>10}}
+ const fn base(self)->u32{match self{Self::Hex=>16,Self::Binary=>2,Self::Octal=>8,_=>10}}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear,BitReview,TimeReview,RadixReview,BackReview}
@@ -28,7 +28,7 @@ impl Converter{
  pub(super) const fn seeded(value:u32)->Self{Self{mode:Mode::Decimal,value,entered:true,invalid:false,review:false}}
  pub(super) fn mode(self)->Mode{self.mode}
  pub(super) fn choices(self)->&'static [LauncherChoice]{
-  if self.review{&REVIEW_CHOICES}else if self.mode==Mode::Binary{&BINARY_CHOICES}else if self.mode==Mode::Time{&TIME_CHOICES}else if self.mode==Mode::Decimal{&DECIMAL_CHOICES}else{&CHOICES}
+  if self.review{&REVIEW_CHOICES}else if self.mode==Mode::Binary{&BINARY_CHOICES}else if self.mode==Mode::Time{&TIME_CHOICES}else if matches!(self.mode,Mode::Decimal|Mode::Octal){&DECIMAL_CHOICES}else{&CHOICES}
  }
  pub(super) fn enabled(self,key:Key)->bool{
   if self.review{return key==Key::BackReview;}
@@ -39,7 +39,7 @@ impl Converter{
    Key::Clear=>self.entered||self.invalid,
    Key::BitReview=>self.mode==Mode::Binary&&!self.invalid,
    Key::TimeReview=>self.mode==Mode::Time&&!self.invalid,
-   Key::RadixReview=>self.mode==Mode::Decimal&&!self.invalid,
+   Key::RadixReview=>matches!(self.mode,Mode::Decimal|Mode::Octal)&&!self.invalid,
    Key::BackReview=>false,
   }
  }
@@ -56,7 +56,7 @@ impl Converter{
   }
  }
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool){
-  if self.review&&self.mode==Mode::Decimal{
+  if self.review&&matches!(self.mode,Mode::Decimal|Mode::Octal){
    row.text(42,h-254,b"ALL RADICES",ink);
    let mut digits=[0;10];let n=numeric::put_decimal(&mut digits,self.value);
    let (hex,hex_n)=numeric::hexadecimal(self.value);
@@ -116,19 +116,21 @@ impl Converter{
    }
    return;
   }
-  row.text(42,h-254,match self.mode{Mode::Decimal=>b"DEC INPUT",Mode::Hex=>b"HEX INPUT",Mode::Time=>b"SECONDS",Mode::Binary=>unreachable!()},ink);
+  row.text(42,h-254,match self.mode{Mode::Decimal=>b"DEC INPUT",Mode::Hex=>b"HEX INPUT",Mode::Octal=>b"OCT INPUT",Mode::Time=>b"SECONDS",Mode::Binary=>unreachable!()},ink);
   if self.mode==Mode::Hex{
    let (hex,n)=numeric::hexadecimal(self.value);row.text(174,h-254,&hex[..n],ink);
+  }else if self.mode==Mode::Octal{
+   let (oct,n)=numeric::octal(self.value);row.text(174,h-254,&oct[..n],ink);
   }else{
    let mut dec=[0;10];let n=numeric::put_decimal(&mut dec,self.value);row.text(174,h-254,&dec[..n],ink);
   }
-  let kind:&[u8]=match self.mode{Mode::Decimal=>b"HEX",Mode::Hex=>b"DEC",Mode::Time=>b"TIME",Mode::Binary=>unreachable!()};
+  let kind:&[u8]=match self.mode{Mode::Decimal=>b"HEX",Mode::Hex|Mode::Octal=>b"DEC",Mode::Time=>b"TIME",Mode::Binary=>unreachable!()};
   row.text(42,h-236,kind,ink);
   if self.invalid{row.text(114,h-236,b"NONE",ink);}
   else{
    match self.mode{
     Mode::Decimal=>{let (hex,n)=numeric::hexadecimal(self.value);row.text(114,h-236,&hex[..n],ink);},
-    Mode::Hex=>{let mut dec=[0;10];let n=numeric::put_decimal(&mut dec,self.value);row.text(114,h-236,&dec[..n],ink);},
+    Mode::Hex|Mode::Octal=>{let mut dec=[0;10];let n=numeric::put_decimal(&mut dec,self.value);row.text(114,h-236,&dec[..n],ink);},
     Mode::Time=>{let (time,n)=numeric::duration(self.value);row.text(114,h-236,&time[..n],ink);},
     Mode::Binary=>unreachable!(),
    }
@@ -152,18 +154,22 @@ pub(super) const CHOICES:[LauncherChoice;23]=[
 ];
 
 pub(super) const REVIEW_ENTRY:usize=3;
+const OCTAL_ENTRY:usize=13;
 const DECIMAL_CHOICES:[LauncherChoice;23]={
  let mut choices=CHOICES;
+ choices[OCTAL_ENTRY]=key(112,107,28,Key::Mode(Mode::Octal),b"OCT");
  choices[REVIEW_ENTRY]=key(272,200,28,Key::RadixReview,b"BASES");
  choices
 };
 const BINARY_CHOICES:[LauncherChoice;23]={
  let mut choices=CHOICES;
+ choices[OCTAL_ENTRY]=key(112,107,28,Key::Mode(Mode::Octal),b"OCT");
  choices[REVIEW_ENTRY]=key(272,200,28,Key::BitReview,b"BITS");
  choices
 };
 const TIME_CHOICES:[LauncherChoice;23]={
  let mut choices=CHOICES;
+ choices[OCTAL_ENTRY]=key(112,107,28,Key::Mode(Mode::Octal),b"OCT");
  choices[REVIEW_ENTRY]=key(272,200,28,Key::TimeReview,b"DAYS");
  choices
 };
@@ -183,6 +189,21 @@ mod tests{
   c.apply(Key::Mode(Mode::Time));assert_eq!(c.value,4095);
   let old=c;c.apply(Key::Digit(15));assert_eq!(c,old);
   c.apply(Key::Clear);assert_eq!(c.mode,Mode::Time);assert_eq!(c.value,0);assert!(!c.entered);
+ }
+ #[test]fn octal_input_exact_u32_bound_and_recovery(){
+  let mut c=Converter::new();c.apply(Key::Digit(8));c.apply(Key::Mode(Mode::Octal));
+  assert_eq!(c.value,8);
+  let original=c;for digit in 8..=15{c.apply(Key::Digit(digit));assert_eq!(c,original);}
+  c.apply(Key::Clear);
+  for digit in b"37777777777"{c.apply(Key::Digit(digit-b'0'));}
+  assert_eq!(c.value,u32::MAX);assert!(!c.invalid);
+  c.apply(Key::Digit(7));assert!(c.invalid);
+  c.apply(Key::Mode(Mode::Hex));assert_eq!(c.mode,Mode::Octal);
+  c.apply(Key::Delete);assert!(!c.invalid);assert_eq!(c.value,u32::MAX);
+  c.apply(Key::RadixReview);assert!(c.review);
+  c.apply(Key::Digit(7));assert_eq!(c.value,u32::MAX);
+  c.apply(Key::BackReview);c.apply(Key::Delete);assert_eq!(c.value,u32::MAX/8);
+  c.apply(Key::Mode(Mode::Hex));assert_eq!(c.value,u32::MAX/8);
  }
  #[test]fn overflow_hides_conversion_until_explicit_delete_or_clear(){
   let mut c=Converter::new();c.apply(Key::Mode(Mode::Hex));
@@ -240,6 +261,39 @@ mod routing_tests{
    assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),1);assert!(!m.open_notes);
    click(&mut m,310,h-62);assert!(m.settings==Some(SettingsPage::Home));assert_eq!(m.converter,Converter::new());
    m.control(b"Ka").unwrap();route(&mut m);click(&mut m,70,h-124);m.quarantine_pointer();assert_eq!(m.converter,Converter::new());
+  }
+ }
+ #[test]fn octal_mode_visible_routing_and_exact_pixels(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);let windows=m.frame.windows;route_for(&mut m,b"octal");
+   for &byte in b"255"{m.control(&[b'U',byte]).unwrap();}
+   for _ in 0..DECIMAL_CHOICES.len(){
+    if m.launcher_focus==Some(OCTAL_ENTRY){break;}
+    m.control(b"K\t").unwrap();
+   }
+   assert_eq!(m.launcher_focus,Some(OCTAL_ENTRY));m.control(b"K\n").unwrap();
+   assert_eq!((m.converter.mode,m.converter.value),(Mode::Octal,255));
+   for &byte in b"89Af"{m.control(&[b'U',byte]).unwrap();}
+   assert_eq!(m.converter.value,255);m.control(b"U7").unwrap();assert_eq!(m.converter.value,2047);
+   pointer(&mut m,w-8,h/2,false);
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (x,offset,label,span) in [(42,254,b"OCT INPUT".as_slice(),108),(174,254,b"3777",168),(42,236,b"DEC",60),(114,236,b"2047",180)]{
+     for dy in 0..14{
+      let mut pixels=vec![0;usize::from(w)];m.render_row(h-offset+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..span{
+       let i=dx/12;let bit=dx%12;
+       let expected=i<label.len()&&bit<10&&font::glyph(label[i])[dy/2]&(1<<(4-bit/2))!=0;
+       assert_eq!(pixels[x+dx]==ink,expected,"{w} {label:?} {dy} {dx}");
+      }
+     }
+    }
+   }
+   m.control(b"U\x08").unwrap();assert_eq!(m.converter.value,255);
+   m.control(b"Uh").unwrap();assert_eq!(m.converter.mode,Mode::Hex);
+   m.control(b"Ud").unwrap();assert_eq!(m.converter.value,4093);
+   m.control(b"Un").unwrap();click(&mut m,150,h-93);assert_eq!(m.converter.mode,Mode::Octal);
+   assert_eq!(m.converter.value,4093);assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),1);
   }
  }
  #[test]fn direct_hex_and_numeric_keys_keep_modes_and_recovery_scoped(){

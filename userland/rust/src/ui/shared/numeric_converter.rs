@@ -1,7 +1,7 @@
 //! Pure bounded unsigned conversion shared by Terminal and the desktop view.
 //! The only input is the submitted literal; no clock, device or file is read.
 pub(crate) fn append(value:u32,base:u32,digit:u8)->Option<u32>{
- if !matches!(base,2|10|16)||u32::from(digit)>=base{return None;}
+ if !matches!(base,2|8|10|16)||u32::from(digit)>=base{return None;}
  value.checked_mul(base)?.checked_add(u32::from(digit))
 }
 pub(crate) fn parse(input:&[u8],base:u32)->Option<u32>{
@@ -58,6 +58,7 @@ mod tests{
   assert_eq!(parse(b"F",10),None);assert_eq!(parse(b"",16),None);
   assert_eq!(append(u32::MAX,10,1),None);assert_eq!(append(0,10,10),None);
   assert_eq!(append(u32::MAX,2,1),None);assert_eq!(append(0,2,2),None);
+  assert_eq!(append(31,8,7),Some(255));assert_eq!(append(0,8,8),None);assert_eq!(append(u32::MAX,8,0),None);
   assert_eq!(binary(0),*b"00000000000000000000000000000000");
   assert_eq!(binary(0x8000_0001),*b"10000000000000000000000000000001");
   assert_eq!(binary(u32::MAX),*b"11111111111111111111111111111111");

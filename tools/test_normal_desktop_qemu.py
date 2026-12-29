@@ -4642,6 +4642,18 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     converted = shot("converter-decimal")
     verify_text_pixels(converted, "converter-input", "255")
     verify_text_pixels(converted, "converter-output", "FF")
+    click(utility_park,(150,height-93))  # OCT in the decimal keypad's unused hex digit.
+    octal=shot("converter-octal")
+    verify_text_pixels(octal,"converter-input-name","OCT INPUT")
+    verify_text_pixels(octal,"converter-input","377")
+    verify_text_pixels(octal,"converter-output-name","DEC")
+    verify_text_pixels(octal,"converter-output","255")
+    enter_utility("8","9","f")
+    verify_text_pixels(shot("converter-octal-invalid-digits"),"converter-input","377")
+    enter_utility("7")
+    verify_text_pixels(shot("converter-octal-append"),"converter-output","2047")
+    enter_utility("backspace")
+    verify_text_pixels(shot("converter-octal-delete"),"converter-input","377")
     click(utility_park, (150, height - 62))  # Retain the same numeric value in Hex mode.
     converted_hex = shot("converter-hex")
     verify_text_pixels(converted_hex, "converter-input-name", "HEX INPUT")

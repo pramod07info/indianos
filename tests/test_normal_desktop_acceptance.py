@@ -1557,7 +1557,11 @@ class NormalDesktopControls(unittest.TestCase):
             # Repeat Equal adds 13 exact label, value, operand and status checks.
             # Forward SI adds 23 checks through exact conversion, overview and restore.
             # The memory subtraction label uses all 12 glyphs and condensed spacing.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 359)
+            # Direct octal entry adds seven checks, including inert invalid digits.
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 366)
+            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-input" and check[1]=="377"],["377"]*3)
+            self.assertIn(("converter-output","2047",(0,0),{}),new_checks)
+            self.assertIn(("converter-input-name","OCT INPUT",(0,0),{}),new_checks)
             self.assertEqual([check[1] for check in new_checks if check[0] == "calculator-first-label"], ["REPEAT","REPEAT","FIRST"])
             self.assertIn(("calculator-status","REPEAT RESULT",(0,0),{}),new_checks)
             self.assertIn(("calculator-memory-sub-label", "SUB FROM MEM", (0, 0), {}), new_checks)
