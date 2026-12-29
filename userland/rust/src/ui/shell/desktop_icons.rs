@@ -166,6 +166,7 @@ fn command(target: CommandTarget) -> Icon {
         CommandTarget::DockQuick => Icon::Apps,
         CommandTarget::DockPins => Icon::Pin,
         CommandTarget::HindiLabels => Icon::Guide,
+        CommandTarget::SessionChanges => Icon::Status,
     }
 }
 

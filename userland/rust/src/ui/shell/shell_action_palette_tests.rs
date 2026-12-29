@@ -1,5 +1,5 @@
 use super::*;
-const ROUTE_COUNT:usize=if cfg!(feature="slint-about"){8}else{27};
+const ROUTE_COUNT:usize=if cfg!(feature="slint-about"){8}else{28};
 fn manager()->Manager{
  let mut bytes=[0u8;64];
  bytes[..4].copy_from_slice(b"IWM1");
@@ -33,36 +33,36 @@ fn palette_ranks_exact_titles_and_combined_keywords_and_bounds_pages(){
  assert_eq!(p.count(),ROUTE_COUNT);
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Files);
  assert!(p.item(4).is_none());
- assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  1/2 "}else{b"27 RESULTS 1/7 "});
+ assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  1/2 "}else{b"28 RESULTS 1/7 "});
  assert!(!p.move_page(false));
  assert!(p.move_page(true));
- assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  2/2 "}else{b"27 RESULTS 2/7 "});
+ assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  2/2 "}else{b"28 RESULTS 2/7 "});
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Accessibility);
  #[cfg(not(feature="slint-about"))]
  {
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"27 RESULTS 3/7 ");
+  assert_eq!(&p.page_status(),b"28 RESULTS 3/7 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::Organizer);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::ScreenCheck);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"27 RESULTS 4/7 ");
+  assert_eq!(&p.page_status(),b"28 RESULTS 4/7 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::LayoutReview);
   assert_eq!(p.item(1).unwrap().target,CommandTarget::Checkpoint);
   assert_eq!(p.item(2).unwrap().target,CommandTarget::ThemeStudio);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::ThemeRecipes);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"27 RESULTS 5/7 ");
+  assert_eq!(&p.page_status(),b"28 RESULTS 5/7 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::DesktopTour);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::WindowOverlap);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"27 RESULTS 6/7 ");
+  assert_eq!(&p.page_status(),b"28 RESULTS 6/7 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::Notes);
   assert_eq!(p.item(1).unwrap().target,CommandTarget::Calculator);
   assert_eq!(p.item(2).unwrap().target,CommandTarget::Converter);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::Capacity);
-  assert!(p.move_page(true));assert_eq!(&p.page_status(),b"27 RESULTS 7/7 ");
+  assert!(p.move_page(true));assert_eq!(&p.page_status(),b"28 RESULTS 7/7 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::DockQuick);
-  assert_eq!(p.item(1).unwrap().target,CommandTarget::DockPins);assert_eq!(p.item(2).unwrap().target,CommandTarget::HindiLabels);assert!(p.item(3).is_none());
+  assert_eq!(p.item(1).unwrap().target,CommandTarget::DockPins);assert_eq!(p.item(2).unwrap().target,CommandTarget::HindiLabels);assert_eq!(p.item(3).unwrap().target,CommandTarget::SessionChanges);
  }
  assert!(!p.move_page(true));
  for &b in b"view contrast"{p.key(b);}
@@ -633,6 +633,35 @@ fn notes_review_cancel_input_loss_and_recent_confirmation_preserve_existing_rout
  assert_eq!(m.front(),2);assert_eq!(m.acknowledgement_mode(),desktop_launch::OPEN_NOTES);
  m.control(&[b'M',4,1,8,2,0]).unwrap();
  assert_eq!(m.acknowledgement_mode(),0);assert_eq!(m.launcher_mode(),0);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn session_changes_index_only_opens_existing_read_only_status_view(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();let windows=m.frame.windows;m.control(b"K2").unwrap();m.control(b"K1").unwrap();
+  app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,b"activity events");
+  let command=m.command_palette().unwrap().single().unwrap();assert_eq!(command.target,CommandTarget::SessionChanges);
+  assert_eq!(command.effect(),b"OPENS VIEW ONLY");assert_eq!(command.category,b"VIEW");
+  click(&mut m,285,height-57);m.control(b"K\n").unwrap();assert_eq!(m.command_preview().unwrap().target,CommandTarget::SessionChanges);
+  assert!(!m.status_tray.is_open());m.control(b"K\n").unwrap();assert!(!m.status_tray.is_open());
+  click(&mut m,100,height-80);assert!(m.command_preview().is_none());assert!(!m.status_tray.is_open());
+  click(&mut m,100,height-210);m.control(&[b'K',0x10]).unwrap();m.control(b"K\n").unwrap();
+  assert!(m.status_tray.is_open());assert_eq!(m.recent_commands[0].unwrap().target,CommandTarget::SessionChanges);
+  let left=usize::from(width)-434+16;
+  for (y,label) in [(73u16,b"SESSION CHANGES".as_slice()),(110,b"1 FOCUS FILES"),(133,b"2 FOCUS TERMINAL")]{
+   for line in y..y+14{
+    let mut pixels=vec![0;usize::from(width)];m.render_row(line,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+    let mut expected=vec![0;usize::from(width)];SceneRow{y:line as i32,pixels:&mut expected}.text(left as i32,y as i32,label,0x263550);
+    let end=left+300;assert!(pixels[left..end].iter().zip(&expected[left..end]).all(|(&a,&b)|(a==0x263550)==(b==0x263550)));
+   }
+  }
+  m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+  assert!(m.status_tray.focused()==Some(StatusAction::Open(desktop_status_tray::Page::SessionChanges)));
+  assert_eq!(m.front(),1);assert_eq!(m.frame.windows,windows);
+ }
 }
 
 #[cfg(not(feature="slint-about"))]

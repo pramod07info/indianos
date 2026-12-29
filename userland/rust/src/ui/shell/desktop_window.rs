@@ -1373,6 +1373,12 @@ impl Manager{
     self.status_tray.open();
    },
    #[cfg(not(feature="slint-about"))]
+   CommandTarget::SessionChanges=>{
+    self.set_launcher(true);
+    self.status_tray.open();
+    self.status_action(StatusAction::Open(desktop_status_tray::Page::SessionChanges));
+   },
+   #[cfg(not(feature="slint-about"))]
    CommandTarget::ThemeStudio|CommandTarget::ThemeRecipes=>{
     self.set_launcher(true);
     self.appearance_entry_theme=Some(self.theme);
