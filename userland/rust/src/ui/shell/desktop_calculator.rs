@@ -27,14 +27,14 @@ const HISTORY:usize=4;
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) struct Calculator {
  entry:i32,typed:bool,negative:bool,result:bool,invalid_entry:bool,
- first:Option<(i32,Operator)>,status:&'static [u8],
+ first:Option<(i32,Operator)>,repeat:Option<(Operator,i32)>,status:&'static [u8],
  history:[Option<Record>;HISTORY],
  removed:Option<(u8,Record)>,
  memory:Option<i32>,memory_undo:Option<Option<i32>>,memory_status:&'static [u8],
 }
 impl Calculator{
- pub(super) const fn new()->Self{Self{entry:0,typed:false,negative:false,result:false,invalid_entry:false,first:None,status:b"ENTER A NUMBER",history:[None;HISTORY],removed:None,memory:None,memory_undo:None,memory_status:b"SESSION ONLY"}}
- fn reset_entry(&mut self){self.entry=0;self.typed=false;self.negative=false;self.result=false;self.invalid_entry=false;}
+ pub(super) const fn new()->Self{Self{entry:0,typed:false,negative:false,result:false,invalid_entry:false,first:None,repeat:None,status:b"ENTER A NUMBER",history:[None;HISTORY],removed:None,memory:None,memory_undo:None,memory_status:b"SESSION ONLY"}}
+ fn reset_entry(&mut self){self.entry=0;self.typed=false;self.negative=false;self.result=false;self.invalid_entry=false;self.repeat=None;}
  pub(super) fn apply(&mut self,key:Key){
   // Reject the whole pending entry after an unrepresentable digit or sign;
   // never compute from an unnoticed truncated number.
@@ -51,10 +51,12 @@ impl Calculator{
    },
    Key::Digit(_)=>{},
    Key::Sign=>{
+    self.repeat=None;
     if let Some(n)=self.entry.checked_neg(){self.entry=n;self.negative=!self.negative;self.result=false;self.status=if self.typed{if self.first.is_some(){b"PRESS EQUAL"}else{b"CHOOSE AN OPERATOR"}}else if self.first.is_some(){b"ENTER SECOND NUMBER"}else{b"ENTER A NUMBER"};}
     else{self.invalid_entry=true;self.status=ArithmeticError::Overflow.label();}
    },
    Key::Delete=>{
+    self.repeat=None;
     if self.invalid_entry{
      // First Delete acknowledges the rejected character; the accepted prefix remains intact.
      self.invalid_entry=false;self.result=false;
@@ -71,18 +73,27 @@ impl Calculator{
    },
    Key::Equal=>{
     match (self.first,self.typed){
-     (Some((a,op)),true)=>match calculate(a,op,self.entry){
-      Ok(n)=>{
-       self.removed=None;self.history.copy_within(..HISTORY-1,1);
-       self.history[0]=Some(Record{a,op,b:self.entry,result:n});
-       self.first=None;self.entry=n;self.typed=true;self.negative=n<0;self.result=true;self.status=b"RESULT";
-      },
-      Err(error)=>self.status=error.label(),
-     },
+     (Some((a,op)),true)=>self.finish(a,op,self.entry,false),
      (Some(_),false)=>self.status=b"ENTER SECOND NUMBER",
+     (None,true) if self.result&&self.repeat.is_some()=>{
+      let (op,b)=self.repeat.unwrap();
+      self.finish(self.entry,op,b,true);
+     },
      (None,_)=>self.status=b"CHOOSE AN OPERATOR",
     }
    },
+  }
+ }
+ fn finish(&mut self,a:i32,op:Operator,b:i32,repeated:bool){
+  match calculate(a,op,b){
+   Ok(n)=>{
+    self.removed=None;self.history.copy_within(..HISTORY-1,1);
+    self.history[0]=Some(Record{a,op,b,result:n});
+    self.first=None;self.repeat=Some((op,b));self.entry=n;self.typed=true;
+    self.negative=n<0;self.result=true;
+    self.status=if repeated{b"REPEAT RESULT"}else{b"RESULT"};
+   },
+   Err(error)=>self.status=error.label(),
   }
  }
  pub(super) fn has_record(self,slot:u8)->bool{
@@ -97,12 +108,12 @@ impl Calculator{
   if !self.can_use(slot){return false;}
   let Some(record)=self.history[usize::from(slot)]else{return false;};
   self.entry=record.result;self.typed=true;self.negative=record.result<0;
-  self.result=true;self.status=b"RESULT LOADED";true
+  self.result=true;self.repeat=None;self.status=b"RESULT LOADED";true
  }
  pub(super) fn converted_value(self,slot:u8)->Option<u32>{
   u32::try_from(self.history.get(usize::from(slot)).copied().flatten()?.result).ok()
  }
- pub(super) fn clear_history(&mut self){self.history=[None;HISTORY];self.removed=None;}
+ pub(super) fn clear_history(&mut self){self.history=[None;HISTORY];self.removed=None;self.repeat=None;}
  pub(super) fn can_undo_remove(self)->bool{self.removed.is_some()}
  pub(super) fn remove_record(&mut self,slot:u8)->bool{
   let i=usize::from(slot);
@@ -150,7 +161,7 @@ impl Calculator{
    A::MemoryRecall=>{
     if !self.can_recall(){return false;}
     let value=self.memory.unwrap();
-    self.entry=value;self.typed=true;self.negative=value<0;self.result=self.first.is_none();
+    self.entry=value;self.typed=true;self.negative=value<0;self.result=self.first.is_none();self.repeat=None;
     self.status=if self.first.is_some(){b"PRESS EQUAL"}else{b"MEMORY LOADED"};
     true
    },
@@ -231,11 +242,17 @@ impl Calculator{
  }
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
   row.text(162,h-281,b"TYPE TAB",ink);
-  row.text(42,h-254,b"FIRST",ink);
-  if let Some((a,op))=self.first{
-   let (number,n)=decimal(a);row.text(114,h-254,&number[..n],ink);
+  if let Some((op,b))=self.repeat.filter(|_|self.first.is_none()&&self.result){
+   row.text(42,h-254,b"REPEAT",ink);
+   let (number,n)=decimal(b);row.text(114,h-254,&number[..n],ink);
    row.text(260,h-254,op.label(),ink);
-  }else{row.text(114,h-254,b"NONE",ink);}
+  }else{
+   row.text(42,h-254,b"FIRST",ink);
+   if let Some((a,op))=self.first{
+    let (number,n)=decimal(a);row.text(114,h-254,&number[..n],ink);
+    row.text(260,h-254,op.label(),ink);
+   }else{row.text(114,h-254,b"NONE",ink);}
+  }
   row.text(42,h-236,b"VALUE",ink);
   if self.typed{
    let (number,n)=decimal(self.entry);
@@ -324,6 +341,22 @@ mod tests{
   c.apply(Key::Op(Operator::Mul));digits(&mut c,b"8");c.apply(Key::Op(Operator::Sub));
   assert_eq!(c.status,b"PRESS EQUAL FIRST");assert_eq!(c.first,Some((7,Operator::Mul)));
   c.apply(Key::Equal);assert_eq!(c.entry,56);
+ }
+ #[test]fn repeat_equal_reuses_the_exact_operand_without_hidden_execution(){
+  let mut c=Calculator::new();
+  digits(&mut c,b"12");c.apply(Key::Op(Operator::Add));c.apply(Key::Digit(3));c.apply(Key::Equal);
+  assert_eq!(c.entry,15);assert_eq!(c.repeat,Some((Operator::Add,3)));
+  c.apply(Key::Equal);assert_eq!(c.entry,18);assert_eq!(c.status,b"REPEAT RESULT");
+  c.apply(Key::Equal);assert_eq!(c.entry,21);
+  assert_eq!(c.history[0],Some(Record{a:18,op:Operator::Add,b:3,result:21}));
+  c.apply(Key::Digit(7));c.apply(Key::Equal);assert_eq!(c.entry,7);assert_eq!(c.repeat,None);
+  c.apply(Key::Clear);digits(&mut c,b"2147483645");c.apply(Key::Op(Operator::Add));c.apply(Key::Digit(1));c.apply(Key::Equal);
+  c.apply(Key::Equal);assert_eq!(c.entry,i32::MAX);let history=c.history;
+  c.apply(Key::Equal);assert_eq!(c.entry,i32::MAX);assert_eq!(c.history,history);
+  c.apply(Key::Clear);c.apply(Key::Digit(4));c.apply(Key::Op(Operator::Mul));c.apply(Key::Digit(2));c.apply(Key::Equal);
+  c.clear_history();c.apply(Key::Equal);assert_eq!(c.entry,8);assert!(c.history.iter().all(Option::is_none));
+  c.apply(Key::Op(Operator::Sub));c.apply(Key::Digit(3));c.apply(Key::Equal);
+  assert_eq!(c.entry,5);c.apply(Key::Sign);c.apply(Key::Equal);assert_eq!(c.entry,-5);
  }
  #[test]fn history_is_bounded_and_only_records_explicit_successful_results(){
   let mut c=Calculator::new();

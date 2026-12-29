@@ -363,7 +363,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
     elif field.startswith("calculator-"):
         suffix = field.removeprefix("calculator-")
         x, offset, count = {"title": (36, 281, 120), "hint": (162, 281, 108),
-                            "first": (114, 254, 132), "operator": (260, 254, 84),
+                            "first-label": (42, 254, 72), "first": (114, 254, 132), "operator": (260, 254, 84),
                             "value": (114, 236, 132), "status": (42, 218, 300)}[suffix]
         y = height - offset
     elif field.startswith("organizer-placement-"):
@@ -4442,6 +4442,25 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(shot("calculator-memory-clear-again"), "calculator-memory-register", "EMPTY")
     memory_back()
     verify_text_pixels(shot("calculator-memory-clear-kept-value"), "calculator-value", "9")
+    enter_utility("x","1","2","shift-equal","3","equal")
+    ready=shot("calculator-repeat-ready")
+    verify_text_pixels(ready,"calculator-first-label","REPEAT")
+    verify_text_pixels(ready,"calculator-first","3")
+    verify_text_pixels(ready,"calculator-operator","ADD")
+    verify_text_pixels(ready,"calculator-value","15")
+    enter_utility("equal")
+    repeated=shot("calculator-repeat-result")
+    verify_text_pixels(repeated,"calculator-first-label","REPEAT")
+    verify_text_pixels(repeated,"calculator-first","3")
+    verify_text_pixels(repeated,"calculator-operator","ADD")
+    verify_text_pixels(repeated,"calculator-value","18")
+    verify_text_pixels(repeated,"calculator-status","REPEAT RESULT")
+    enter_utility("7","equal")
+    cleared=shot("calculator-repeat-cleared")
+    verify_text_pixels(cleared,"calculator-first-label","FIRST")
+    verify_text_pixels(cleared,"calculator-first","NONE")
+    verify_text_pixels(cleared,"calculator-value","7")
+    verify_text_pixels(cleared,"calculator-status","CHOOSE AN OPERATOR")
     click(utility_park, (310, height - 62))  # Back to Settings.
     verify_text_pixels(shot("calculator-back"), "settings-title", "SETTINGS")
     click(utility_park, (60, height - 24))

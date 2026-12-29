@@ -92,6 +92,18 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(restored,"calculator-memory-status","MEMORY RESTORED")
     verify_text_pixels(frame("calculator-memory-undo-consumed"),"calculator-memory-register","9")
     verify_text_pixels(frame("calculator-memory-clear-again"),"calculator-memory-register","EMPTY")
+    for name,value,status in (("calculator-repeat-ready","15","RESULT"),("calculator-repeat-result","18","REPEAT RESULT")):
+        f=frame(name)
+        verify_text_pixels(f,"calculator-first-label","REPEAT")
+        verify_text_pixels(f,"calculator-first","3")
+        verify_text_pixels(f,"calculator-operator","ADD")
+        verify_text_pixels(f,"calculator-value",value)
+        verify_text_pixels(f,"calculator-status",status)
+    cleared=frame("calculator-repeat-cleared")
+    verify_text_pixels(cleared,"calculator-first-label","FIRST")
+    verify_text_pixels(cleared,"calculator-first","NONE")
+    verify_text_pixels(cleared,"calculator-value","7")
+    verify_text_pixels(cleared,"calculator-status","CHOOSE AN OPERATOR")
     for name in ("converter-bit-review","converter-bit-review-inert"):
         verify_converter_bit_review(frame(name),2147483649)
     returned=frame("converter-bit-review-return")

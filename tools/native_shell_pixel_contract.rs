@@ -126,6 +126,13 @@ fn main(){
         key(&mut m,b'\n');capture(&mut m,out,"calculator-memory-undo");
         click(&mut m,310,h-274);capture(&mut m,out,"calculator-memory-undo-consumed");
         click(&mut m,250,h-69);capture(&mut m,out,"calculator-memory-clear-again");
+        click(&mut m,100,h-69);click(&mut m,100,h-90);
+        for &byte in b"x12+3="{m.control(&[b'U',byte]).expect("calculator input");}
+        capture(&mut m,out,"calculator-repeat-ready");
+        m.control(b"U=").expect("calculator repeat");
+        capture(&mut m,out,"calculator-repeat-result");
+        m.control(b"U7").expect("new entry");m.control(b"U=").expect("inert repeat");
+        capture(&mut m,out,"calculator-repeat-cleared");
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,0x10);key(&mut m,b'\n');click(&mut m,250,h-152);

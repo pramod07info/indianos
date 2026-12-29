@@ -1530,7 +1530,10 @@ class NormalDesktopControls(unittest.TestCase):
             # title/input/unit/value checks, and 10 restored binary checks.
             # Bit review adds 6 exact values twice (initial and inert
             # keyboard input) and 3 restored binary fields.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 285)
+            # Repeat Equal adds 13 exact label, value, operand and status checks.
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 298)
+            self.assertEqual([check[1] for check in new_checks if check[0] == "calculator-first-label"], ["REPEAT","REPEAT","FIRST"])
+            self.assertIn(("calculator-status","REPEAT RESULT",(0,0),{}),new_checks)
             # Memory Undo adds three exact restored fields and two post-undo checks.
             self.assertIn(("calculator-memory-status", "MEMORY RESTORED", (0, 0), {}), new_checks)
             # Duration inspection adds six values twice and two restored fields.
