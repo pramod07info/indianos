@@ -76,6 +76,11 @@ def verify(output: Path, width: int, height: int) -> None:
             expected=bytes(value if i==channel else 0 for i in range(3))
             if color_at(colors,42+value,height-157+5*channel)!=expected:
                 raise AssertionError("host primary ramp pixel mismatch")
+    ends = frame("screen-endpoints")
+    for offset, levels in ((225,(0,1,2,4,8,16)),(173,(239,247,251,253,254,255))):
+        for i, value in enumerate(levels):
+            if any(color_at(ends,x,height-offset)!=bytes((value,)*3) for x in range(43+50*i,86+50*i)):
+                raise AssertionError("host near-endpoint step mismatch")
     preview=frame("calculator-memory-undo-preview")
     verify_text_pixels(preview,"calculator-memory-register","EMPTY")
     verify_text_pixels(preview,"calculator-memory-current","9")

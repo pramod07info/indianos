@@ -114,6 +114,8 @@ fn main(){
         capture(&mut m,out,"screen-tones");
         click(&mut m,190,h-86);
         capture(&mut m,out,"screen-colors");
+        click(&mut m,295,h-86);
+        capture(&mut m,out,"screen-endpoints");
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,0x10);key(&mut m,b'\n');click(&mut m,250,h-202);

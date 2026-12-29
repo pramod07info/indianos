@@ -207,9 +207,10 @@ boot and physical-key evidence still comes from the QEMU jobs.
 
 ## Native screen diagnostics
 
-Display and Windows → Screen Check includes **Colors** (six exact RGB/CMY
-swatches) and **Grid** (one-pixel vertical and horizontal stripes plus a
-checker sample). These live framebuffer diagnostics let users spot channel
+Display and Windows → Screen Check includes **RGB** (six exact RGB/CMY
+swatches), **Grid** (one-pixel vertical and horizontal stripes plus a
+checker sample), and **Ends** (six near-black and six near-white steps
+for inspecting subtle shadow and highlight detail). These live framebuffer diagnostics let users spot channel
 swaps, geometry and lost detail; they do not calibrate the display or
 qualify physical hardware. All controls are keyboard- and pointer-accessible
 and returning to Display preserves window state, focus, and settings.

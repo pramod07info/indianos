@@ -3857,7 +3857,7 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
                                            (0,255,255),(255,0,255),(255,255,0))):
                 if rgb_at(colors, 56+50*i, height-220) != expected:
                     raise AssertionError("Screen Check color channel mismatch")
-            click(center, (295, height - 86))
+            click(center, (240, height - 86))
             geometry = shot("screen-check-grid")
             verify_text_pixels(geometry, "settings-title", "ONE PIXEL GRID", (6, 29))
             for y in (height-225, height-224):
@@ -3865,6 +3865,12 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
                     raise AssertionError("Screen Check vertical pixel grid mismatch")
                 if rgb_at(geometry,160,y) != ((255,255,255) if y==height-225 else (0,0,0)):
                     raise AssertionError("Screen Check horizontal pixel grid mismatch")
+            click(center, (295, height - 86))
+            ends = shot("screen-check-endpoints")
+            for offset, levels in ((225,(0,1,2,4,8,16)),(173,(239,247,251,253,254,255))):
+                for i, value in enumerate(levels):
+                    if any(rgb_at(ends,x,height-offset)!=(value,)*3 for x in range(43+50*i,86+50*i)):
+                        raise AssertionError("Screen Check near-endpoint step mismatch")
             click(center, (100, height - 86))
             verify_text_pixels(shot("screen-check-back"), "settings-title", "DISPLAY AND WINDOWS")
             # The live overlap map uses the same window state, not a second compositor.
