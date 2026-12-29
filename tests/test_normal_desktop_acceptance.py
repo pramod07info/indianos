@@ -2114,6 +2114,7 @@ class NormalDesktopControls(unittest.TestCase):
         entries = [(b"/bin/init", b"init bytes"), (b"/bin/compositor", b"ELF compositor"),
                    (b"/etc/desktop-volume", bytes(64))]
         original = self.archive(entries)
+        self.assertEqual(harness.retained_service(original, b"/bin/compositor"), b"ELF compositor")
         self.assertEqual(harness.rewrite_initramfs(original, b"/bin/compositor", None),
                          self.archive([entries[0], entries[2]]))
         self.assertEqual(harness.rewrite_initramfs(original, b"/bin/compositor", b"bad"),

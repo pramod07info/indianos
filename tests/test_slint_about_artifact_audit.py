@@ -1,5 +1,7 @@
 """Offline Settings receipt replay negative controls, independent of QEMU."""
 import hashlib
+import struct
+from unittest.mock import patch
 import sys
 import tempfile
 import unittest
@@ -9,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 try:
-    from audit_slint_about_artifact import audit, compare_measurements, compare_recovery_measurements, fault_boundary, FRAME_SCOPE, RECOVERY_SCOPE
+    from audit_slint_about_artifact import audit, compare_measurements, compare_recovery_measurements, fault_boundary, FRAME_SCOPE, RECOVERY_SCOPE, SOURCE_ROOT, recovery_source_identity
     from test_slint_about_qemu import FRAME_PRESENTED_LINE, FRAME_PUBLISHED_LINE, verify_samples
 finally:
     sys.path.pop(0)
@@ -64,6 +66,48 @@ class AboutArtifactAudit(unittest.TestCase):
         for invalid in (None,{},{"before":actual["after"]}):
             with self.assertRaises(AssertionError):
                 compare_recovery_measurements({"pid4_recovery_frame_work":invalid},serial,len(before),(640,480))
+
+    def test_source_bundle_requires_archive_membership_code_and_symbols(self):
+        elf = bytearray(4104)
+        elf[:7] = b"\x7fELF\x02\x01\x01"
+        struct.pack_into("<Q", elf, 32, 64)
+        struct.pack_into("<HH", elf, 54, 56, 1)
+        struct.pack_into("<IIQQQQQQ", elf, 64, 1, 5, 4096, 0x400000, 0x400000, 8, 8, 4096)
+        elf[-8:] = b"12345678"
+        entries = [(b"/bin/init", b"init"), (b"/bin/compositor", bytes(elf))]
+        body = b"".join(struct.pack("<HHI", len(n), 0, len(v)) + n + v for n, v in entries)
+        source = {SOURCE_ROOT+"kernel.elf": b"test kernel",
+                  SOURCE_ROOT+"compositor.elf": bytes(elf),
+                  SOURCE_ROOT+"initramfs.img": b"INDRAM01"+struct.pack("<II", 2, 16+len(body))+body}
+        debugger = b"kernel ACTIVE_PROCESS=0x1234; compositor ROW=0x400000\nexpected code=3132333435363738; injection RIP=0x60000000\n"
+        # The host synthetic fixture has no ELF symbol table; actual CI archive
+        # replays use real nm and both retained binaries.
+        with patch("audit_slint_about_artifact.unique_symbol", side_effect=[0x1234, 0x400000]):
+            actual,indexed = recovery_source_identity({}, source, debugger)
+        self.assertFalse(indexed)
+        receipt = {"pid4_recovery_source_sha256": actual["sha256"]}
+        with patch("audit_slint_about_artifact.unique_symbol", side_effect=[0x1234, 0x400000]):
+            self.assertEqual(recovery_source_identity(receipt, source, debugger), (actual,True))
+        for bad in (None, {}, dict(actual["sha256"], **{SOURCE_ROOT+"kernel.elf":"0"*64})):
+            with self.assertRaisesRegex(AssertionError, "receipt|digest"):
+                recovery_source_identity({"pid4_recovery_source_sha256": bad}, source, debugger)
+        with self.assertRaisesRegex(AssertionError, "differs from initramfs"):
+            recovery_source_identity({}, dict(source, **{SOURCE_ROOT+"compositor.elf": b"wrong"}), debugger)
+        with self.assertRaisesRegex(AssertionError, "debugger code"):
+            recovery_source_identity({}, source, debugger.replace(b"3132333435363738",b"3032333435363738"))
+        with self.assertRaisesRegex(AssertionError, "ambiguous"):
+            recovery_source_identity({}, source, debugger+debugger)
+        with patch("audit_slint_about_artifact.unique_symbol", side_effect=[0x1234, 0x400001]):
+            with self.assertRaisesRegex(AssertionError, "ELF symbols"):
+                recovery_source_identity({}, source, debugger)
+
+    def test_duplicate_nested_receipt_key_is_not_silently_overwritten(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "evidence.zip"
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr("receipt.json", '{"revision":"'+ "a"*40 +'","viewport":"640x480","evidence_sha256":{"a":"first","a":"second"}}')
+            with self.assertRaisesRegex(AssertionError, "duplicate receipt key"):
+                audit(path, "a"*40, hashlib.sha256(path.read_bytes()).hexdigest(), "640x480")
 
     def test_unique_exact_boundary(self):
         self.assertEqual(fault_boundary(b"unrelated\nG4 fault serial boundary: 12345\n"), 12345)

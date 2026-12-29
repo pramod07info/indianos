@@ -429,3 +429,61 @@ allocation-failure recovery remain separate unresolved experiments. D04,
 D05 and D08 remain In progress. #1084 combined native desktop CI and
 #1082 merged-main combined regression were still running at this check.
 No scope labels, default Slint policy, or frozen Home Canvas alpha changed.
+
+### Exact #1084 main and #1086 PR: archived recovery source identity
+
+The distinct opt-in About, Display and Shortcuts matrices completed on
+[#1084 merged main](https://github.com/pramod07info/indianos/actions/runs/52421344441)
+at e5859720e2a2888852d15bc448b0de8eaac39f95 and
+[#1086 PR](https://github.com/pramod07info/indianos/actions/runs/52421731509)
+at 066b22105fbdfe2f9a60b6f2c701b0641c73f05c. Offline replay checked the
+archive digest, ZIP CRC, exact serial and full pixel receipts.
+
+| Revision | Viewport | Artifact | SHA-256 | Recovery frame index |
+| --- | --- | --- | --- | --- |
+| #1084 main | 1280×800 | 18102294030 | 8fd8edd4026c4f751f698a832f5ffaa2cbdfb277034164a74e4b8fd7d2d189a4 | historical replay |
+| #1084 main | 640×480 | 18104160176 | b7de6579cab5984b028a89612309974a60abf54468503aa60d05ff077a64481b | historical replay |
+| #1086 PR | 1280×800 | 18104310423 | a5a01573882771090897018074437ed6bbd653443e1c4f16fb81a728da18d2c4 | exact indexed match |
+| #1086 PR | 640×480 | 18101509202 | dae092d34a40c2c6a4052b616b4a11edbe5cf0beae9fb67627527b56385e6e1d | exact indexed match |
+
+All four have the final unobstructed Files capture, 46 healthy transitions,
+3,352 retained / 4,688 peak bytes, and independent replacement frame work.
+Both #1086 receipts indexed their four recovery frame measurements correctly.
+The before/after open/close cycles (whole frame, not isolated Slint latency):
+
+| Revision / viewport | Before open / close | After open / close |
+| --- | --- | --- |
+| #1084 main 1280×800 | 1,110,306,796 / 1,046,746,750 | 1,102,747,220 / 1,039,143,734 |
+| #1084 main 640×480 | 1,544,601,373 / 1,464,298,433 | 1,535,824,199 / 1,463,417,218 |
+| #1086 PR 1280×800 | 1,321,158,280 / 1,259,608,038 | 1,294,850,648 / 1,240,413,954 |
+| #1086 PR 640×480 | 790,904,868 / 733,732,870 | 787,087,028 / 732,556,240 |
+
+The retained debugger source bundle is now checked independently. A strict
+initramfs parse verifies the byte-identical embedded compositor ELF; the
+kernel ACTIVE_PROCESS and compositor frame-row addresses are resolved with
+nm from the retained binaries and the eight recorded executable bytes are
+checked against the actual executable program segment. Both viewports of
+each revision matched their respective source hashes and debugger addresses.
+
+- #1084: compositor SHA-256
+  a0212d1a056fbc4e97329a039ab250d852d94aac8ea11ed85c298949eb0cdfc6,
+  initramfs SHA-256 3faf6d7d6d26a5df32e82db9928588d620745cd7d73345eb11d30ce8cbe965e0.
+  Frame-row symbol 0x422dd1.
+- #1086: compositor SHA-256
+  18bfb86754bed079682cc36a1c705806d33a9b92a9425dc7dce23bffc3d8a0e8,
+  initramfs SHA-256 3dac48d63cbcd1c54f99a66e8db3dff5dc1d69b48fb432f3e228da957957fd27.
+  Frame-row symbol 0x422de7.
+- Both retained kernels SHA-256
+  2a87848fedd98f91790f4f22783f3c58f44ae4474685afdedeb62af1c309e962;
+  ACTIVE_PROCESS symbol 0xffffffff801354b8; eight expected executable bytes
+  4889fe6a25586a05 on both revisions.
+
+These historical archives did not index their source bundle separately:
+the archive SHA covers it, and independent source replay succeeds, but the
+new CI receipt requirement is not yet met by a new guest run. The next
+matrix indexes the three source hashes and requires replay; malformed or
+duplicate receipt entries and unaccounted-for payloads are rejected.
+This is provenance for the retained source and observed debugger target,
+not proof that every byte of the booted ISO matches a rebuilt image.
+There is no active-gesture failure, allocation-failure, or physical
+latency qualification; D04, D05 and D08 remain In progress.

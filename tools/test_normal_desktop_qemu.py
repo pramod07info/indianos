@@ -7149,6 +7149,20 @@ def rewrite_initramfs(raw: bytes, target: bytes, payload: bytes | None) -> bytes
     return b"INDRAM01" + struct.pack("<II", len(entries), 16 + len(body)) + body
 
 
+
+def retained_service(raw: bytes, target: bytes) -> bytes:
+    """Read a single service only after validating the complete source archive."""
+    rewrite_initramfs(raw, target, None)
+    offset = 16
+    for _ in range(struct.unpack_from("<I", raw, 8)[0]):
+        size, _, length = struct.unpack_from("<HHI", raw, offset)
+        offset += 8
+        if raw[offset:offset + size] == target:
+            return raw[offset + size:offset + size + length]
+        offset += size + length
+    raise AssertionError("missing retained service")
+
+
 def faulting_service(raw: bytes, target: bytes) -> bytes:
     """Keep a valid ELF and replace its actual entry instructions with UD2."""
     return service_entry_code(raw, target, b"\x0f\x0b")
@@ -7823,19 +7837,7 @@ def transient_service_boot(qemu: str, iso: Path, ovmf: Path, disk: Path,
                  "-extract", "/boot/indianos.elf", str(kernel),
                  "-extract", "/boot/initramfs.img", str(archive)])
     raw = archive.read_bytes()
-    # Validate the complete archive using the existing strict fault builder
-    # before looking up the service used for debugger address resolution.
-    rewrite_initramfs(raw, b"/bin/compositor", None)
-    offset = 16
-    compositor = None
-    for _ in range(struct.unpack_from("<I", raw, 8)[0]):
-        size, _, length = struct.unpack_from("<HHI", raw, offset)
-        offset += 8
-        if raw[offset:offset + size] == b"/bin/compositor":
-            compositor = raw[offset + size:offset + size + length]
-        offset += size + length
-    if compositor is None:
-        raise AssertionError("transient source lacks compositor")
+    compositor = retained_service(raw, b"/bin/compositor")
     service = sources / "compositor.elf"
     service.write_bytes(compositor)
     active = unique_symbol(nm, kernel, ("user_runtime::ACTIVE_PROCESS",))
