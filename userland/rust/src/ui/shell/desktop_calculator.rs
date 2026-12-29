@@ -5,14 +5,14 @@ use arithmetic::{Operator,ArithmeticError,calculate,decimal};
 use super::{LauncherAction,LauncherChoice,SceneRow,SettingsPage};
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Key{Digit(u8),Op(Operator),Sign,Delete,Clear,Equal}
+pub(super) enum Key{Digit(u8),Op(Operator),Sign,Delete,Clear,ClearEntry,Equal}
 impl Key{
  pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
   b'0'..=b'9'=>Self::Digit(byte-b'0'),
   b'+'=>Self::Op(Operator::Add),b'-'=>Self::Op(Operator::Sub),
   b'*'=>Self::Op(Operator::Mul),b'/'=>Self::Op(Operator::Div),
   b'%'=>Self::Op(Operator::Rem),b'='=>Self::Equal,
-  b's'=>Self::Sign,b'x'=>Self::Clear,8|127=>Self::Delete,
+  b's'=>Self::Sign,b'x'=>Self::Clear,b'e'=>Self::ClearEntry,8|127=>Self::Delete,
   _=>return None,
  })}
 }
@@ -38,11 +38,17 @@ impl Calculator{
  pub(super) fn apply(&mut self,key:Key){
   // Reject the whole pending entry after an unrepresentable digit or sign;
   // never compute from an unnoticed truncated number.
-  if self.invalid_entry&&!matches!(key,Key::Clear|Key::Delete){
+  if self.invalid_entry&&!matches!(key,Key::Clear|Key::ClearEntry|Key::Delete){
    self.status=ArithmeticError::Overflow.label();return;
   }
   match key{
    Key::Clear=>{self.reset_entry();self.first=None;self.status=b"ENTER A NUMBER";},
+   Key::ClearEntry=>{
+    // Keep the staged left operand, history and memory. A rejected right
+    // operand must be discarded in full, not silently truncated.
+    self.reset_entry();
+    self.status=if self.first.is_some(){b"ENTER SECOND NUMBER"}else{b"ENTER A NUMBER"};
+   },
    Key::Digit(d) if d<=9=>{
     if self.result{self.reset_entry();}
     let next=self.entry.checked_mul(10).and_then(|v|if self.negative{v.checked_sub(i32::from(d))}else{v.checked_add(i32::from(d))});
@@ -203,7 +209,19 @@ impl Calculator{
    _=>true,
   }
  }
- pub(super) fn draw_history(self,row:&mut SceneRow<'_>,h:i32,ink:u32,page:HistoryPage,focused:Option<HistoryAction>){
+ pub(super) fn draw_history(self,row:&mut SceneRow<'_>,h:i32,ink:u32,page:HistoryPage,focused:Option<HistoryAction>,large:bool){
+  // These are the painted content bounds, not input hitboxes. Skip
+  // formatting and raster dispatch on rows owned only by the keypad.
+  let visible=match page{
+   HistoryPage::List=>(h-247..h-233).contains(&row.y)||(h-67..h-53).contains(&row.y),
+   HistoryPage::Detail(_)=>(h-250..h-if large{105}else{109}).contains(&row.y),
+   HistoryPage::Memory=>(h-249..h-if large{160}else{167}).contains(&row.y),
+   HistoryPage::ConfirmRemove(_)|HistoryPage::ConfirmClear=>(h-249..h-166).contains(&row.y)||(h-67..h-53).contains(&row.y),
+  };
+  if !visible{return;}
+  let mut field=|x,offset,span,text:&[u8]|if large{
+   super::dock_quick::fitted_label(row,x,h-offset,span,text,true,ink);
+  }else{row.text(x,h-offset,text,ink);};
   match page{
    HistoryPage::List=>{
     if !self.has_history(){row.text(42,h-247,b"NO CALCULATIONS",ink);}
@@ -212,29 +230,30 @@ impl Calculator{
    HistoryPage::Detail(slot)=>{
     if let Some(record)=self.history.get(usize::from(slot)).copied().flatten(){
      for (y,label,value) in [(250,b"FIRST".as_slice(),record.a),(202,b"SECOND",record.b),(178,b"RESULT",record.result)]{
-      let (number,n)=decimal(value);row.text(42,h-y,label,ink);row.text(174,h-y,&number[..n],ink);
+      let (number,n)=decimal(value);field(42,y,124,label);field(174,y,174,&number[..n]);
      }
-     row.text(42,h-226,b"OPERATOR",ink);row.text(174,h-226,record.op.label(),ink);
-     row.text(42,h-143,if self.can_use(slot){b"USE RESULT TO START"}else{b"CLEAR CURRENT FIRST"},ink);
-     row.text(42,h-123,if self.converted_value(slot).is_some(){b"COPY ONLY"}else{b"NEGATIVE"},ink);
-    }else{row.text(42,h-250,b"NO SUCH CALCULATION",ink);}
-
+     field(42,226,124,b"OPERATOR");field(174,226,174,record.op.label());
+     // The Copy/negative explanation stays left of the separate Convert
+     // hit rectangle. The enlarged action explanation ends above it.
+     field(42,if large{150}else{143},306,if self.can_use(slot){b"USE RESULT TO START"}else{b"CLEAR CURRENT FIRST"});
+     field(42,if large{126}else{123},145,if self.converted_value(slot).is_some(){b"COPY ONLY"}else{b"NEGATIVE"});
+    }else{field(42,250,306,b"NO SUCH CALCULATION");}
    },
    HistoryPage::Memory=>{
-    row.text(42,h-249,b"REGISTER",ink);
-    if let Some(value)=self.memory{let (n,len)=decimal(value);row.text(174,h-249,&n[..len],ink);}
-    else{row.text(174,h-249,b"EMPTY",ink);}
-    row.text(42,h-226,b"CURRENT",ink);
-    if let Some(value)=self.memory_input(){let (n,len)=decimal(value);row.text(174,h-226,&n[..len],ink);}
-    else{row.text(174,h-226,b"NONE",ink);}
+    field(42,249,124,b"REGISTER");
+    if let Some(value)=self.memory{let (n,len)=decimal(value);field(174,249,174,&n[..len]);}
+    else{field(174,249,174,b"EMPTY");}
+    field(42,226,124,b"CURRENT");
+    if let Some(value)=self.memory_input(){let (n,len)=decimal(value);field(174,226,174,&n[..len]);}
+    else{field(174,226,174,b"NONE");}
     // Focus is a read-only inspection of the exact previous register.
     // Never replace the current entry or consume the one-shot undo here.
     if let Some(previous)=self.memory_undo.filter(|_|focused==Some(HistoryAction::MemoryUndo)){
-     row.text(42,h-203,b"UNDO TO",ink);
-     if let Some(value)=previous{let (n,len)=decimal(value);row.text(174,h-203,&n[..len],ink);}
-     else{row.text(174,h-203,b"EMPTY",ink);}
-    }else{row.text(42,h-203,self.memory_status,ink);}
-    row.text(42,h-181,if self.invalid_entry{b"FIX INVALID ENTRY"}else if self.can_recall(){b"RECALL READY"}else if self.memory.is_some(){b"CURRENT ENTRY KEPT"}else{b"STORE A VALUE"},ink);
+     field(42,203,124,b"UNDO TO");
+     if let Some(value)=previous{let (n,len)=decimal(value);field(174,203,174,&n[..len]);}
+     else{field(174,203,174,b"EMPTY");}
+    }else{field(42,203,306,self.memory_status);}
+    field(42,181,306,if self.invalid_entry{b"FIX INVALID ENTRY"}else if self.can_recall(){b"RECALL READY"}else if self.memory.is_some(){b"CURRENT ENTRY KEPT"}else{b"STORE A VALUE"});
    },
    HistoryPage::ConfirmRemove(slot)=>{
     row.text(42,h-249,b"REMOVE ONLY THIS ITEM",ink);
@@ -251,8 +270,30 @@ impl Calculator{
    },
   }
  }
- pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
+ pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,large:bool){
+  if large{
+   if !(h-266..h-202).contains(&row.y){return;}
+   use super::dock_quick::fitted_label;
+   // Three full-height reading lanes between the normal title and keypad.
+   // The first operand ends before HIST; the operator sits in the second
+   // lane so it cannot overlap that title-band control.
+   let pending=self.repeat.filter(|_|self.first.is_none()&&self.result);
+   let operand=pending.map(|(op,b)|(b,op)).or(self.first);
+   fitted_label(row,42,h-266,76,if pending.is_some(){b"REPEAT"}else{b"FIRST"},true,ink);
+   if let Some((value,op))=operand{
+    let (digits,n)=decimal(value);
+    fitted_label(row,124,h-266,146,&digits[..n],true,ink);
+    fitted_label(row,268,h-244,80,op.label(),true,ink);
+   }else{fitted_label(row,124,h-266,146,b"NONE",true,ink);}
+   fitted_label(row,42,h-244,76,b"VALUE",true,ink);
+   let (digits,n)=decimal(self.entry);
+   let value=if self.entry==0&&self.negative{b"-0".as_slice()}else{&digits[..n]};
+   fitted_label(row,124,h-244,136,value,true,ink);
+   fitted_label(row,42,h-223,232,self.status,true,ink);
+   return;
+  }
   row.text(162,h-281,b"TYPE TAB",ink);
+  if !(h-254..h-204).contains(&row.y){return;}
   if let Some((op,b))=self.repeat.filter(|_|self.first.is_none()&&self.result){
    row.text(42,h-254,b"REPEAT",ink);
    let (number,n)=decimal(b);row.text(114,h-254,&number[..n],ink);
@@ -276,7 +317,7 @@ impl Calculator{
 const fn key(x:i32,bottom:i32,action:Key,label:&'static [u8])->LauncherChoice{
  ((x,bottom,76,28),LauncherAction::Calculator(action),label,b"")
 }
-pub(super) const CHOICES:[LauncherChoice;21]=[
+pub(super) const CHOICES:[LauncherChoice;22]=[
  key(32,200,Key::Digit(7),b"7"),key(112,200,Key::Digit(8),b"8"),key(192,200,Key::Digit(9),b"9"),key(272,200,Key::Op(Operator::Div),b"DIV"),
  key(32,169,Key::Digit(4),b"4"),key(112,169,Key::Digit(5),b"5"),key(192,169,Key::Digit(6),b"6"),key(272,169,Key::Op(Operator::Mul),b"MUL"),
  key(32,138,Key::Digit(1),b"1"),key(112,138,Key::Digit(2),b"2"),key(192,138,Key::Digit(3),b"3"),key(272,138,Key::Op(Operator::Sub),b"SUB"),
@@ -284,6 +325,7 @@ pub(super) const CHOICES:[LauncherChoice;21]=[
  key(32,76,Key::Clear,b"CLR"),key(112,76,Key::Op(Operator::Rem),b"REM"),key(192,76,Key::Equal,b"EQ"),
  ((272,76,76,28),LauncherAction::Settings(SettingsPage::Home),b"BACK",b""),
  ((278,289,70,30),LauncherAction::CalculatorHistory(HistoryAction::Open),b"HIST",b""),
+ ((278,222,70,22),LauncherAction::Calculator(Key::ClearEntry),b"CE",b""),
 ];
 pub(super) const HISTORY_ENTRY:usize=20;
 const fn history_choice(x:i32,bottom:i32,width:i32,action:HistoryAction,label:&'static [u8])->LauncherChoice{
@@ -452,6 +494,19 @@ mod tests{
   assert_eq!((c.entry,c.first,c.status,c.history),(before.entry,before.first,before.status,before.history));
   assert!(!c.memory_action(A::MemoryUndo));
  }
+ #[test]fn clear_entry_discards_the_entire_invalid_operand_without_erasing_first_or_memory(){
+  let mut c=Calculator::new();
+  digits(&mut c,b"8");c.apply(Key::Op(Operator::Add));digits(&mut c,b"4");c.apply(Key::Equal);
+  assert!(c.memory_action(HistoryAction::MemoryStore));let history=c.history;
+  c.apply(Key::Op(Operator::Mul));digits(&mut c,b"21474836489");assert!(c.invalid_entry);
+  c.apply(Key::ClearEntry);assert_eq!(c.first,Some((12,Operator::Mul)));
+  assert!(!c.typed&&!c.invalid_entry&&!c.negative);assert_eq!(c.status,b"ENTER SECOND NUMBER");
+  assert_eq!(c.history,history);assert_eq!(c.memory,Some(12));
+  c.apply(Key::Equal);assert_eq!(c.history,history);
+  digits(&mut c,b"3");c.apply(Key::Equal);assert_eq!(c.entry,36);
+  c.apply(Key::ClearEntry);assert_eq!(c.first,None);assert_eq!(c.repeat,None);
+  assert_eq!(c.memory,Some(12));assert!(c.has_history());c.apply(Key::Equal);assert!(!c.typed);
+ }
  #[test]fn sign_bounds_backspace_and_clear_never_wrap(){
   let mut c=Calculator::new();
   c.apply(Key::Sign);digits(&mut c,b"2147483648");assert_eq!(c.entry,i32::MIN);
@@ -507,7 +562,10 @@ mod routing_tests{
    for (x,y) in [(70,124),(150,124),(150,186),(310,186),(70,93),(230,62)]{click(&mut m,x,h-y);}
    assert_eq!(m.calculator.first,Some((128,Operator::Div)));
    assert_eq!(m.calculator.status,b"DIVIDE BY ZERO");
-   for _ in 0..4{m.control(b"K\t").unwrap();}
+   for _ in 0..3{m.control(b"K\t").unwrap();}
+   assert_eq!(m.launcher_focus,Some(21));
+   m.control(b"K\n").unwrap();assert_eq!(m.calculator.first,Some((128,Operator::Div)));assert!(!m.calculator.typed);
+   for _ in 0..2{m.control(b"K\t").unwrap();}
    assert_eq!(m.launcher_focus,Some(1));
    m.control(b"K\n").unwrap();
    click(&mut m,230,h-62);
@@ -521,6 +579,81 @@ mod routing_tests{
    click(&mut m,70,h-124);
    m.quarantine_pointer();assert_eq!(m.calculator,Calculator::new());
    m.control(b"Ka").unwrap();assert_eq!(m.frame.windows,original);
+  }
+ }
+ #[test]fn enlarged_calculator_operands_and_error_fit_high_contrast_without_changing_input(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);route(&mut m);
+   for &key in b"s2147483648/s1="{m.control(&[b'U',key]).unwrap();}
+   assert_eq!(m.calculator.first,Some((i32::MIN,Operator::Div)));
+   assert_eq!(m.calculator.entry,-1);
+   assert_eq!(m.calculator.status,b"NUMBER OUT OF RANGE");
+   let model=m.calculator;
+   m.access=HIGH_CONTRAST|STRONG_FOCUS;
+   m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+   pointer(&mut m,w-8,100,false);
+   for (x,off,span,text) in [(42,266,76,b"FIRST".as_slice()),(124,266,146,b"-2147483648"),
+     (42,244,76,b"VALUE"),(124,244,136,b"-1"),(268,244,80,b"DIV"),(42,223,232,b"NUMBER OUT OF RANGE")]{
+    let scale=if text.len()*18<=span{3}else{2};
+    let pitch=if text.len()*6*scale<=span{6*scale}else{5*scale+1};
+    assert!((text.len()-1)*pitch+5*scale<=span);
+    for dy in 0..21{
+     let mut pixels=vec![0;usize::from(w)];
+     m.render_row(h-off+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     for dx in 0..span{
+      let (i,local)=(dx/pitch,dx%pitch);
+      let lit=i<text.len()&&local<5*scale&&font::glyph(text[i])[dy/3]&(1<<(4-local/scale))!=0;
+      assert_eq!(pixels[x+dx]==0xffffff,lit,"field {text:?}: {dx},{dy} on {w}x{h}");
+     }
+    }
+   }
+   assert_eq!(m.calculator,model);
+   // Recover through the physical keypad, without losing the first operand.
+   m.control(b"U\x08").unwrap();m.control(b"U2").unwrap();m.control(b"U=").unwrap();
+   assert_eq!(m.calculator.entry,1073741824);
+   assert_eq!(m.calculator.status,b"RESULT");
+  }
+ }
+ #[test]fn enlarged_history_and_memory_keep_full_signed_values_and_read_only_undo_preview(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);route(&mut m);
+   for &key in b"s2147483648+0="{m.control(&[b'U',key]).unwrap();}
+   assert_eq!(m.calculator.entry,i32::MIN);
+   m.access=HIGH_CONTRAST|STRONG_FOCUS;
+   m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+   let verify=|m:&Manager,fields:&[(usize,u16,usize,&[u8])]|{
+    for &(x,off,span,text) in fields{
+     let scale=if text.len()*18<=span{3}else{2};
+     let pitch=if text.len()*6*scale<=span{6*scale}else{5*scale+1};
+     assert!((text.len()-1)*pitch+5*scale<=span);
+     for dy in 0..21{
+      let mut pixels=vec![0;usize::from(w)];
+      m.render_row(h-off+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..span{
+       let (i,local)=(dx/pitch,dx%pitch);
+       let lit=i<text.len()&&local<5*scale&&font::glyph(text[i])[dy/3]&(1<<(4-local/scale))!=0;
+       assert_eq!(pixels[x+dx]==0xffffff,lit,"field {text:?} {dx},{dy} on {w}x{h}");
+      }
+     }
+    }
+   };
+   let before=m.calculator;
+   click(&mut m,310,h-274);click(&mut m,100,h-236);pointer(&mut m,w-8,100,false);
+   verify(&m,&[(42,250,124,b"FIRST"),(174,250,174,b"-2147483648"),
+    (174,226,174,b"ADD"),(174,202,174,b"0"),(174,178,174,b"-2147483648"),
+    (42,150,306,b"USE RESULT TO START"),(42,126,145,b"NEGATIVE")]);
+   assert_eq!(m.calculator,before);
+   click(&mut m,100,h-90);click(&mut m,250,h-58);click(&mut m,100,h-140);click(&mut m,250,h-69);
+   let cleared=m.calculator;
+   m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(6));pointer(&mut m,w-8,100,false);
+   verify(&m,&[(174,249,174,b"EMPTY"),(174,226,174,b"-2147483648"),
+     (42,203,124,b"UNDO TO"),(174,203,174,b"-2147483648"),(42,181,306,b"STORE A VALUE")]);
+   assert_eq!(m.calculator,cleared);
+   m.control(b"K\n").unwrap();
+   assert_eq!((m.calculator.memory,m.calculator.entry,m.calculator.history),
+    (Some(i32::MIN),i32::MIN,before.history));
+   verify(&m,&[(174,249,174,b"-2147483648"),(174,226,174,b"-2147483648"),
+     (42,203,306,b"MEMORY RESTORED"),(42,181,306,b"RECALL READY")]);
   }
  }
  #[test]fn utility_labels_preserve_every_glyph_and_both_focus_edges(){
@@ -874,7 +1007,7 @@ mod routing_tests{
    pointer(&mut m,w-8,h/2,false);
    let ink=if contrast{0xffffff}else{(mask[0]/255)*38|(mask[1]/255)*53|(mask[2]/255)*80};
    let fields:[(usize,u16,usize,&[u8]);4]=[(114,h-254,132,b"128"),(260,h-254,84,b"DIV"),
-      (114,h-236,132,b"0"),(42,h-218,300,b"DIVIDE BY ZERO")];
+      (114,h-236,132,b"0"),(42,h-218,232,b"DIVIDE BY ZERO")];
    for (x,y,count,label) in fields{
     for dy in 0..14{
      let mut pixels=vec![0;usize::from(w)];

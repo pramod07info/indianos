@@ -56,6 +56,7 @@ impl DurationDraft{
   }
  }
  fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,large:bool){
+  if !(h-254..h-if large{187}else{204}).contains(&row.y){return;}
   use super::dock_quick::fitted_label;
   let mut digits=[0;10];let middle=if large{231}else{236};let bottom=if large{208}else{218};
   for (x,y,label,part,width) in [(42,254,b"D".as_slice(),0,108),(174,254,b"H",1,144),(42,middle,b"M",2,108),(174,middle,b"S",3,144)]{
@@ -84,9 +85,16 @@ impl Converter{
   else if !available{b"CALCULATOR BUSY"}
   else{b"TRANSFER READY"}
  }
+ pub(super) fn review_entry(self)->usize{if self.mode==Mode::Hex{HEX_REVIEW_ENTRY}else{REVIEW_ENTRY}}
  pub(super) fn duration_field(self)->Option<u8>{self.draft.map(|d|d.field)}
  pub(super) fn choices(self,large:bool)->&'static [LauncherChoice]{
-  if self.draft.is_some(){if large{&DURATION_LARGE_CHOICES}else{&DURATION_CHOICES}}else if self.review{if large{&REVIEW_LARGE_CHOICES}else{&REVIEW_CHOICES}}else if self.mode==Mode::Binary{&BINARY_CHOICES}else if self.mode==Mode::Time{&TIME_CHOICES}else if matches!(self.mode,Mode::Decimal|Mode::Octal){&DECIMAL_CHOICES}else{&CHOICES}
+  if self.draft.is_some(){if large{&DURATION_LARGE_CHOICES}else{&DURATION_CHOICES}}
+  else if self.review{if large{&REVIEW_LARGE_CHOICES}else{&REVIEW_CHOICES}}
+  else if self.mode==Mode::Binary{if large{&BINARY_PRIMARY_LARGE}else{&BINARY_CHOICES}}
+  else if self.mode==Mode::Time{if large{&TIME_PRIMARY_LARGE}else{&TIME_CHOICES}}
+  else if matches!(self.mode,Mode::Decimal|Mode::Octal){if large{&DECIMAL_PRIMARY_LARGE}else{&DECIMAL_CHOICES}}
+  else if !self.invalid{if large{&HEX_PRIMARY_LARGE}else{&HEX_CHOICES}}
+  else{if large{&REJECTED_HEX_PRIMARY_LARGE}else{&CHOICES}}
  }
  pub(super) fn enabled(self,key:Key)->bool{
   if let Some(draft)=self.draft{return match key{
@@ -102,7 +110,7 @@ impl Converter{
    Key::Clear=>self.entered||self.invalid,
    Key::BitReview=>self.mode==Mode::Binary&&!self.invalid,
    Key::TimeReview=>self.mode==Mode::Time&&!self.invalid,
-   Key::RadixReview=>matches!(self.mode,Mode::Decimal|Mode::Octal)&&!self.invalid,
+   Key::RadixReview=>matches!(self.mode,Mode::Decimal|Mode::Hex|Mode::Octal)&&!self.invalid,
    Key::ComposeDuration=>self.mode==Mode::Time&&!self.invalid,
    Key::BackReview|Key::ToCalculator|Key::DurationPart(_)|Key::DurationApply|Key::DurationCancel|Key::DurationZero|Key::DurationRestore=>false,
   }
@@ -135,13 +143,14 @@ impl Converter{
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool,large:bool,calculator_available:bool){
   if let Some(draft)=self.draft{draft.draw(row,h,ink,large);return;}
   if self.review{
+   if !(h-254..h-if large{73}else{77}).contains(&row.y){return;}
    // Keep the same exact value and all five fields; large mode only
    // expands the rendered labels and moves the two explicit actions.
    use super::dock_quick::fitted_label;
    let offsets=if large{[230,202,174,146,118]}else{[226,198,170,142,114]};
    let mut show=|x,off,width,text:&[u8]|fitted_label(row,x,h-off,width,text,large,ink);
    show(42,if large{94}else{91},300,self.transfer_status(calculator_available));
-   if matches!(self.mode,Mode::Decimal|Mode::Octal){
+   if matches!(self.mode,Mode::Decimal|Mode::Hex|Mode::Octal){
     show(42,254,300,b"ALL RADICES");
     let mut digits=[0;10];let n=numeric::put_decimal(&mut digits,self.value);
     let (hex,hex_n)=numeric::hexadecimal(self.value);
@@ -181,39 +190,50 @@ impl Converter{
    }
    return;
   }
+  // Keep the same arithmetic and keypad center points in both label sizes.
+  // The enlarged view reserves three rows below the title controls, so full binary halves and
+  // the longest decimal duration remain unobstructed.
+  use super::dock_quick::fitted_label;
+  let [top,middle,bottom]=if large{[258,236,214]}else{[254,236,218]};
+  if !(h-top..h-bottom+if large{21}else{14}).contains(&row.y){return;}
+  let mut show=|x,off,width,text:&[u8]|if large{
+   fitted_label(row,x,h-off,width,text,true,ink);
+  }else{row.text(x,h-off,text,ink);};
   if self.mode==Mode::Binary{
    let bits=numeric::binary(self.value);
-   row.text(42,h-254,b"HI",ink);row.text(90,h-254,&bits[..16],ink);
-   row.text(42,h-236,b"LO",ink);row.text(90,h-236,&bits[16..],ink);
-   if self.invalid{row.text(42,h-218,b"OUT OF RANGE DEL OR CLR",ink);}
+   show(42,top,48,b"HI");show(90,top,252,&bits[..16]);
+   show(42,middle,48,b"LO");show(90,middle,252,&bits[16..]);
+   if self.invalid{show(42,bottom,300,b"OUT OF RANGE DEL OR CLR");}
    else{
-    row.text(42,h-218,b"DEC",ink);
+    show(42,bottom,48,b"DEC");
     let mut dec=[0;10];let n=numeric::put_decimal(&mut dec,self.value);
-    row.text(90,h-218,&dec[..n],ink);
-    if history_copy{row.text(282,h-218,b"COPY",ink);}
+    show(90,bottom,192,&dec[..n]);
+    if history_copy{show(282,bottom,60,b"COPY");}
    }
    return;
   }
-  row.text(42,h-254,match self.mode{Mode::Decimal=>b"DEC INPUT",Mode::Hex=>b"HEX INPUT",Mode::Octal=>b"OCT INPUT",Mode::Time=>b"SECONDS",Mode::Binary=>unreachable!()},ink);
+  show(42,top,132,match self.mode{Mode::Decimal=>b"DEC INPUT",Mode::Hex=>b"HEX INPUT",Mode::Octal=>b"OCT INPUT",Mode::Time=>b"SECONDS",Mode::Binary=>unreachable!()});
   if self.mode==Mode::Hex{
-   let (hex,n)=numeric::hexadecimal(self.value);row.text(174,h-254,&hex[..n],ink);
+   let (hex,n)=numeric::hexadecimal(self.value);show(174,top,168,&hex[..n]);
   }else if self.mode==Mode::Octal{
-   let (oct,n)=numeric::octal(self.value);row.text(174,h-254,&oct[..n],ink);
+   let (oct,n)=numeric::octal(self.value);show(174,top,168,&oct[..n]);
   }else{
-   let mut dec=[0;10];let n=numeric::put_decimal(&mut dec,self.value);row.text(174,h-254,&dec[..n],ink);
+   let mut dec=[0;10];let n=numeric::put_decimal(&mut dec,self.value);show(174,top,168,&dec[..n]);
   }
   let kind:&[u8]=match self.mode{Mode::Decimal=>b"HEX",Mode::Hex|Mode::Octal=>b"DEC",Mode::Time=>b"TIME",Mode::Binary=>unreachable!()};
-  row.text(42,h-236,kind,ink);
-  if self.invalid{row.text(114,h-236,b"NONE",ink);}
+  show(42,middle,72,kind);
+  if self.invalid{show(114,middle,228,b"NONE");}
   else{
    match self.mode{
-    Mode::Decimal=>{let (hex,n)=numeric::hexadecimal(self.value);row.text(114,h-236,&hex[..n],ink);},
-    Mode::Hex|Mode::Octal=>{let mut dec=[0;10];let n=numeric::put_decimal(&mut dec,self.value);row.text(114,h-236,&dec[..n],ink);},
-    Mode::Time=>{let (time,n)=numeric::duration(self.value);row.text(114,h-236,&time[..n],ink);},
+    Mode::Decimal=>{let (hex,n)=numeric::hexadecimal(self.value);show(114,middle,228,&hex[..n]);},
+    Mode::Hex|Mode::Octal=>{let mut dec=[0;10];let n=numeric::put_decimal(&mut dec,self.value);show(114,middle,228,&dec[..n]);},
+    Mode::Time=>{let (time,n)=numeric::duration(self.value);show(114,middle,228,&time[..n]);},
     Mode::Binary=>unreachable!(),
    }
   }
-  row.text(42,h-218,if self.invalid{b"OUT OF RANGE DEL OR CLR"}else if history_copy{b"HISTORY COPY"}else if self.entered{b"LIVE U32 CONVERSION"}else{b"ENTER U32 VALUE"},ink);
+  // Hex's optional Bases control begins at x272; rejected input hides it.
+  let status_width=if self.mode==Mode::Hex&&!self.invalid{230}else{300};
+  show(42,bottom,status_width,if self.invalid{b"OUT OF RANGE DEL OR CLR"}else if history_copy{b"HISTORY COPY"}else if self.entered{b"LIVE U32 CONVERSION"}else{b"ENTER U32 VALUE"});
  }
 }
 const fn key(x:i32,bottom:i32,rows:i32,action:Key,label:&'static [u8])->LauncherChoice{
@@ -232,6 +252,15 @@ pub(super) const CHOICES:[LauncherChoice;23]=[
 ];
 
 pub(super) const REVIEW_ENTRY:usize=3;
+const HEX_REVIEW_ENTRY:usize=23;
+// Keep every hexadecimal digit and original mode hit target. Only valid
+// Hex input has room for the separate review button beside the status.
+const HEX_CHOICES:[LauncherChoice;24]={
+ let mut choices=[CHOICES[0];24];let mut i=0;
+ while i<CHOICES.len(){choices[i]=CHOICES[i];i+=1;}
+ choices[HEX_REVIEW_ENTRY]=((272,222,76,22),LauncherAction::Converter(Key::RadixReview),b"BASES",b"");
+ choices
+};
 const OCTAL_ENTRY:usize=13;
 const DECIMAL_CHOICES:[LauncherChoice;23]={
  let mut choices=CHOICES;
@@ -253,6 +282,25 @@ const TIME_CHOICES:[LauncherChoice;23]={
  choices[DURATION_ENTRY]=key(272,138,28,Key::ComposeDuration,b"BUILD");
  choices
 };
+// The title-band DEL/CLR/BIN buttons retain their original rectangles.
+// Compress and stagger only the four enlarged keypad rows enough to
+// reserve all 63 reading scanlines; their existing center hit points still
+// select exactly the same keys. No change to ordinary geometry.
+const fn large_primary_choices<const N:usize>(mut choices:[LauncherChoice;N])->[LauncherChoice;N]{
+ let mut i=0;
+ while i<N{
+  let (x,b,w,r)=choices[i].0;
+  choices[i].0=match b{200=>(x,193,w,24),169=>(x,167,w,24),138=>(x,141,w,24),
+   107=>(x,115,w,24),222=>(x,215,w,22),_=>(x,b,w,r)};
+  i+=1;
+ }
+ choices
+}
+const DECIMAL_PRIMARY_LARGE:[LauncherChoice;23]=large_primary_choices(DECIMAL_CHOICES);
+const BINARY_PRIMARY_LARGE:[LauncherChoice;23]=large_primary_choices(BINARY_CHOICES);
+const TIME_PRIMARY_LARGE:[LauncherChoice;23]=large_primary_choices(TIME_CHOICES);
+const HEX_PRIMARY_LARGE:[LauncherChoice;24]=large_primary_choices(HEX_CHOICES);
+const REJECTED_HEX_PRIMARY_LARGE:[LauncherChoice;23]=large_primary_choices(CHOICES);
 const DURATION_CHOICES:[LauncherChoice;20]=[
  key(32,200,28,Key::Digit(7),b"7"),key(112,200,28,Key::Digit(8),b"8"),key(192,200,28,Key::Digit(9),b"9"),key(272,200,28,Key::DurationPart(0),b"DAYS"),
  key(32,169,28,Key::Digit(4),b"4"),key(112,169,28,Key::Digit(5),b"5"),key(192,169,28,Key::Digit(6),b"6"),key(272,169,28,Key::DurationPart(1),b"HRS"),
@@ -386,6 +434,72 @@ mod routing_tests{
    assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),1);assert!(!m.open_notes);
    click(&mut m,310,h-62);assert!(m.settings==Some(SettingsPage::Home));assert_eq!(m.converter,Converter::new());
    m.control(b"Ka").unwrap();route(&mut m);click(&mut m,70,h-124);m.quarantine_pointer();assert_eq!(m.converter,Converter::new());
+  }
+ }
+ #[test]fn enlarged_primary_converter_preserves_exact_digits_and_original_key_centers(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);let windows=m.frame.windows;route_for(&mut m,b"converter");
+   m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+   pointer(&mut m,w-8,100,false);
+   let verify=|m:&mut Manager,fields:&[(usize,u16,usize,&[u8])]|{
+    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+     m.access=access;
+     for &(x,off,span,text) in fields{
+      let scale=if text.len()*18<=span{3}else{2};
+      let pitch=if text.len()*6*scale<=span{6*scale}else{5*scale+1};
+      assert!((text.len()-1)*pitch+5*scale<=span);
+      for dy in 0..21{
+       let mut pixels=vec![0;usize::from(w)];m.render_row(h-off+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+       for dx in 0..span{
+        let (i,local)=(dx/pitch,dx%pitch);
+        let lit=i<text.len()&&local<5*scale&&font::glyph(text[i])[dy/3]&(1<<(4-local/scale))!=0;
+        assert_eq!(pixels[x+dx]==ink,lit,"{w} {text:?} {dx},{dy}");
+       }
+      }
+     }
+    }
+   };
+   for &key in b"4294967295"{m.control(&[b'U',key]).unwrap();}
+   assert_eq!(m.converter.value,u32::MAX);
+   verify(&mut m,&[(42,258,132,b"DEC INPUT"),(174,258,168,b"4294967295"),
+    (42,236,72,b"HEX"),(114,236,228,b"FFFFFFFF"),(42,214,300,b"LIVE U32 CONVERSION")]);
+   m.control(b"Ui").unwrap();
+   verify(&mut m,&[(42,258,48,b"HI"),(90,258,252,b"1111111111111111"),
+    (42,236,48,b"LO"),(90,236,252,b"1111111111111111"),(42,214,48,b"DEC"),(90,214,192,b"4294967295")]);
+   m.control(b"Uh").unwrap();click(&mut m,310,h-93); // Original F key center.
+   assert!(m.converter.invalid);
+   pointer(&mut m,w-8,100,false);
+   verify(&mut m,&[(42,258,132,b"HEX INPUT"),(174,258,168,b"FFFFFFFF"),
+    (42,236,72,b"DEC"),(114,236,228,b"NONE"),(42,214,300,b"OUT OF RANGE DEL OR CLR")]);
+   m.control(b"U\x08").unwrap();m.control(b"Ut").unwrap();
+   verify(&mut m,&[(42,258,132,b"SECONDS"),(174,258,168,b"4294967295"),
+    (42,236,72,b"TIME"),(114,236,228,b"1193046H 28M 15S")]);
+   click(&mut m,150,h-93); // Original OCT key center.
+   assert_eq!(m.converter.mode,Mode::Octal);assert_eq!(m.converter.value,u32::MAX);
+   pointer(&mut m,w-8,100,false);
+   verify(&mut m,&[(42,258,132,b"OCT INPUT"),(174,258,168,b"37777777777"),(114,236,228,b"4294967295")]);
+   assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),1);
+  }
+ }
+ #[test]fn hexadecimal_review_keeps_all_sixteen_digits_and_restores_focus(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);route_for(&mut m,b"hex");
+   for &byte in b"hff"{m.control(&[b'U',byte]).unwrap();}
+   let original=m.converter;
+   assert_eq!(original.mode,Mode::Hex);assert_eq!(original.value,255);
+   for digit in 0..16{assert!(m.launcher_choices().iter().any(|(_,action,_,_)|
+      matches!(action,LauncherAction::Converter(Key::Digit(d)) if *d==digit)));}
+   click(&mut m,310,h-213);assert!(m.converter.review);
+   for &byte in b"1xhnt"{m.control(&[b'U',byte]).unwrap();}
+   assert_eq!((m.converter.value,m.converter.mode),(255,Mode::Hex));assert!(m.converter.review);
+   m.control(b"K\n").unwrap();assert_eq!(m.converter,original);assert_eq!(m.launcher_focus,Some(HEX_REVIEW_ENTRY));
+   click(&mut m,310,h-186);assert_eq!(m.converter.value,0xffa);
+   for _ in 0..6{m.control(b"Uf").unwrap();}
+   assert!(m.converter.invalid);
+   assert!(!m.launcher_choices().iter().any(|(_,action,_,_)|matches!(action,LauncherAction::Converter(Key::RadixReview))));
+   click(&mut m,310,h-213);assert!(!m.converter.review);
+   m.control(b"U\x08").unwrap();assert!(!m.converter.invalid);
+   assert!(m.launcher_choices().iter().any(|(_,action,_,_)|matches!(action,LauncherAction::Converter(Key::RadixReview))));
   }
  }
  #[test]fn octal_mode_visible_routing_and_exact_pixels(){

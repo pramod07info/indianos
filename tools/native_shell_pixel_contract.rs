@@ -64,6 +64,17 @@ fn main(){
     let out=Path::new(&out);
     for (w,h) in [(640u16,480u16),(1280,800)]{
         let mut m=manager(w,h);
+        key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"hindi");key(&mut m,b'\n');
+        capture(&mut m,out,"hindi-language-settings");
+        click(&mut m,180,h-181);key(&mut m,b'a');key(&mut m,b'1');
+        capture(&mut m,out,"hindi-files-title");
+        m.control(b"WO").expect("localized switcher");capture(&mut m,out,"hindi-window-switcher");
+        m.control(b"Wa").expect("cancel localized switcher");
+        key(&mut m,b'2');capture(&mut m,out,"hindi-terminal-title");
+        key(&mut m,b'1');key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"hindi");key(&mut m,b'\n');
+        click(&mut m,180,h-181);key(&mut m,b'a');capture(&mut m,out,"hindi-title-restored");
+
+        let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"walkthrough");key(&mut m,b'\n');
         capture(&mut m,out,"tour-start");
         click(&mut m,260,h-58);click(&mut m,105,h-78);capture(&mut m,out,"tour-index-second");
@@ -142,6 +153,12 @@ fn main(){
         capture(&mut m,out,"calculator-repeat-result");
         m.control(b"U7").expect("new entry");m.control(b"U=").expect("inert repeat");
         capture(&mut m,out,"calculator-repeat-cleared");
+        for &byte in b"x12+9e"{m.control(&[b'U',byte]).expect("clear only entry");}
+        capture(&mut m,out,"calculator-clear-entry-key");
+        m.control(b"U8").expect("replacement entry");
+        click(&mut m,310,h-213);capture(&mut m,out,"calculator-clear-entry-pointer");
+        for &byte in b"3="{m.control(&[b'U',byte]).expect("complete expression");}
+        capture(&mut m,out,"calculator-clear-entry-result");
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,0x10);key(&mut m,b'\n');click(&mut m,250,h-152);
@@ -165,6 +182,13 @@ fn main(){
         click(&mut m,310,h-62);m.control(b"U1").expect("overflow");
         click(&mut m,310,h-186);capture(&mut m,out,"converter-radix-blocked");
         m.control(b"U\x08").expect("recover overflow");capture(&mut m,out,"converter-radix-recovered");
+        for &byte in b"xhff"{m.control(&[b'U',byte]).expect("hexadecimal input");}
+        capture(&mut m,out,"converter-hex-bases");
+        click(&mut m,310,h-213);capture(&mut m,out,"converter-hex-all-radices");
+        for &byte in b"1xn"{m.control(&[b'U',byte]).expect("inert hexadecimal review");}
+        capture(&mut m,out,"converter-hex-all-radices-inert");
+        key(&mut m,b'\n');capture(&mut m,out,"converter-hex-review-return");
+        click(&mut m,310,h-186);capture(&mut m,out,"converter-hex-digit-after-review");
 
 
         let mut m=manager(w,h);
@@ -218,6 +242,30 @@ fn main(){
         assert_eq!(m.launcher_mode(),5);capture(&mut m,out,"session-large-guide-inert");
         key(&mut m,b'a');key(&mut m,b'a');click(&mut m,305,h-57);click(&mut m,250,h-102);
         click(&mut m,300,h-213);capture(&mut m,out,"utility-family-large-labels");
+        for &byte in b"18446744073709551615t"{m.control(&[b'U',byte]).expect("large exact capacity input");}
+        capture(&mut m,out,"capacity-large-max-byte-input");
+        for &byte in b"st2"{m.control(&[b'U',byte]).expect("large reverse capacity input");}
+        capture(&mut m,out,"capacity-large-reverse-exact");
+        m.control(b"Uf").expect("large reverse family switch");capture(&mut m,out,"capacity-large-reverse-si");
+        click(&mut m,310,h-62);click(&mut m,100,h-202);
+        for &byte in b"s2147483648/s1="{m.control(&[b'U',byte]).expect("large calculator input");}
+        capture(&mut m,out,"calculator-large-overflow");
+        for &byte in b"x12+3=="{m.control(&[b'U',byte]).expect("large calculator repeat");}
+        capture(&mut m,out,"calculator-large-repeat");
+        click(&mut m,310,h-274);click(&mut m,100,h-236);
+        capture(&mut m,out,"calculator-large-history-detail");
+        click(&mut m,100,h-90);click(&mut m,250,h-58);
+        click(&mut m,100,h-140);click(&mut m,250,h-69);
+        key(&mut m,b'\t');capture(&mut m,out,"calculator-large-memory-preview");
+        key(&mut m,b'\n');capture(&mut m,out,"calculator-large-memory-restored");
+        click(&mut m,100,h-69);click(&mut m,100,h-90);click(&mut m,310,h-62);click(&mut m,100,h-152);
+        for &byte in b"4294967295"{m.control(&[b'U',byte]).expect("large decimal input");}
+        capture(&mut m,out,"converter-large-decimal");
+        m.control(b"Ui").expect("large binary mode");capture(&mut m,out,"converter-large-binary");
+        m.control(b"Uh").expect("large hex mode");m.control(b"Uf").expect("large overflow");
+        capture(&mut m,out,"converter-large-hex-overflow");
+        m.control(b"U\x08").expect("recover after overflow");m.control(b"Ut").expect("large time conversion");
+        capture(&mut m,out,"converter-large-seconds");
         key(&mut m,b'a');key(&mut m,b'a');key(&mut m,b'g');
         click(&mut m,170,h-200);click(&mut m,295,h-88);
         click(&mut m,160,h-55);click(&mut m,100,h-82);

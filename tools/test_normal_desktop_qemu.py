@@ -146,11 +146,79 @@ GLYPHS = {
 def verify_utility_family_large(image) -> None:
     height = image[1]
     verify_text_pixels(image, "capacity-forward-family", "TO IEC")
-    verify_text_pixels(image, "capacity-bytes", "0")
-    verify_text_pixels(image, "capacity-unit", "GB")
+    verify_large_capacity_primary(image,"0","GB","0","REM","0")
     if (color_at(image, 300, height - 222) != bytes((105, 216, 255)) or
             color_at(image, 300, height - 202) != bytes((105, 216, 255))):
         raise AssertionError("Short utility label obscured the focus edges")
+
+
+def verify_calculator_large(image, label: str, operand: str, value: str, operator: str, status: str,
+                            ink: bytes = bytes((38, 53, 80))) -> None:
+    verify_large_native_fields(image, (
+        (42,266,76,label),(124,266,146,operand),
+        (42,244,76,"VALUE"),(124,244,136,value),(268,244,80,operator),
+        (42,223,232,status)), ink)
+
+
+def verify_large_native_fields(image, fields, ink: bytes = bytes((38, 53, 80))) -> None:
+    """Independently inspect all 21 rows of each enlarged native utility field."""
+    height = image[1]
+    for x, off, span, text in fields:
+        scale = 3 if len(text) * 18 <= span else 2
+        pitch = 6 * scale if len(text) * 6 * scale <= span else 5 * scale + 1
+        if text and (len(text)-1)*pitch+5*scale > span:
+            raise AssertionError("expected native utility text does not fit")
+        for dy in range(21):
+            for dx in range(span):
+                cell, local = divmod(dx, pitch)
+                lit = cell < len(text) and local < 5*scale and GLYPHS[text[cell]][dy//3] & (1 << (4-local//scale))
+                if (color_at(image,x+dx,height-off+dy)==ink) != bool(lit):
+                    raise AssertionError(f"Enlarged native utility field clipped or obscured: {text!r} at {dx},{dy}")
+
+
+def verify_calculator_large_history(image) -> None:
+    verify_large_native_fields(image, (
+        (42,250,124,"FIRST"),(174,250,174,"15"),
+        (42,226,124,"OPERATOR"),(174,226,174,"ADD"),
+        (42,202,124,"SECOND"),(174,202,174,"3"),
+        (42,178,124,"RESULT"),(174,178,174,"18"),
+        (42,150,306,"USE RESULT TO START"),(42,126,145,"COPY ONLY")))
+
+
+def verify_calculator_large_memory(image, *, restored: bool) -> None:
+    fields = [(42,249,124,"REGISTER"),(174,249,174,"18" if restored else "EMPTY"),
+              (42,226,124,"CURRENT"),(174,226,174,"18")]
+    fields += [(42,203,306,"MEMORY RESTORED"),(42,181,306,"RECALL READY")] if restored else [
+        (42,203,124,"UNDO TO"),(174,203,174,"18"),(42,181,306,"STORE A VALUE")]
+    verify_large_native_fields(image, fields)
+
+
+def verify_large_capacity_primary(image, amount: str, unit: str, whole: str, tail: str, remainder: str = "") -> None:
+    fields=[(42,266,300,amount),(42,244,60,unit),(102,244,240,whole)]
+    if remainder:
+        fields.extend(((42,223,60,tail),(102,223,144,remainder)))
+    else:
+        fields.append((42,223,182,tail))
+    verify_large_native_fields(image,fields)
+
+
+def verify_large_converter_primary(image, mode: str, value: int, *, invalid: bool=False) -> None:
+    if mode=="BIN":
+        bits=format(value,"032b")
+        fields=[(42,258,48,"HI"),(90,258,252,bits[:16]),(42,236,48,"LO"),(90,236,252,bits[16:])]
+        fields.extend([(42,214,300,"OUT OF RANGE DEL OR CLR")] if invalid else
+                      [(42,214,48,"DEC"),(90,214,192,str(value))])
+    else:
+        title={"DEC":"DEC INPUT","HEX":"HEX INPUT","OCT":"OCT INPUT","TIME":"SECONDS"}[mode]
+        entered=format(value,"X") if mode=="HEX" else format(value,"o") if mode=="OCT" else str(value)
+        kind="HEX" if mode=="DEC" else "TIME" if mode=="TIME" else "DEC"
+        result=(format(value,"X") if mode=="DEC" else f"{value//3600}H {value//60%60}M {value%60}S"
+                if mode=="TIME" else str(value))
+        fields=[(42,258,132,title),(174,258,168,entered),(42,236,72,kind),
+                (114,236,228,"NONE" if invalid else result),
+                (42,214,230 if mode=="HEX" and not invalid else 300,
+                 "OUT OF RANGE DEL OR CLR" if invalid else "LIVE U32 CONVERSION")]
+    verify_large_native_fields(image,fields)
 
 
 def verify_capacity_decimal(image, byte_count: int, transfer_label: str = "BINARY KIB TO TIB") -> None:
@@ -171,6 +239,97 @@ def verify_display_preset(image, name: str, now: tuple[str, str, str], proposed:
         verify_text_pixels(image,f"display-preset-now-{i}",before)
         verify_text_pixels(image,f"display-preset-next-{i}",after)
     verify_text_pixels(image,"display-preset-scope","NO WINDOW MOVEMENT")
+
+
+def verify_hindi_files(image) -> None:
+    height=image[1]
+    shaped=(0x6e000000,0x58000000,0x10000000,0x30000000,0x7fffffff,0x100c3062,0x100fb062,0x1fc0b1e2,
+            0x1640b262,0x124fb266,0x1048327c,0x10883360,0x1107b066,0xe0000,0)
+    settings=(0,0x67838,0xcc60,0x18440,0x304c0,0x3ffffffff,0x88420c88,0x88420c88,0x8e438c8e,0xfe60ccfe,0x86604c86,0x84004c84,0x9800cc98,0x90078c90,0)
+    for x,offset,width,mask in ((160,154,31,shaped),(205,114,34,settings)):
+        for dy,bits in enumerate(mask):
+            for dx in range(width):
+                if (color_at(image,x+dx,height-offset+dy)==bytes((38,53,80)))!=bool(bits&(1<<dx)):
+                    raise AssertionError("Native Hindi pilot did not render the exact shaped app label")
+
+
+def verify_hindi_apps_files(image) -> None:
+    height=image[1]
+    mask=(0x6e000000,0x58000000,0x10000000,0x30000000,0x7fffffff,0x100c3062,0x100fb062,0x1fc0b1e2,
+          0x1640b262,0x124fb266,0x1048327c,0x10883360,0x1107b066,0xe0000,0)
+    for dy,bits in enumerate(mask):
+        for dx in range(31):
+            if (color_at(image,210+dx,height-169+dy)==bytes((38,53,80)))!=bool(bits&(1<<dx)):
+                raise AssertionError("Opt-in Hindi label did not render on actual Apps Files control")
+    terminal=(0x73e00,0x1e300,0x18100,0x10100,0x1fffffffff,0x403022310,0x403022310,0x7f302231c,0x593f3f306,0x493323302,0x413022302,0x423020306,0x44302033c,0)
+    notes=(0x1c0,0x300,0x200,0x200,0xfffffff,0x2208660,0x2208660,0x238e660,0x3f8367e,0x2181666,0x2101660,0x2603660,0x241e660,0,0x38000,0x60000,0x80000,0)
+    for x,offset,width,shape in ((240,132,37,terminal),(302,97,28,notes)):
+        for dy,bits in enumerate(shape):
+            for dx in range(width):
+                if (color_at(image,x+dx,height-offset+dy)==bytes((38,53,80)))!=bool(bits&(1<<dx)):
+                    raise AssertionError("Opt-in Hindi Terminal or Notes label differs from the shaped asset")
+    settings=(0,0x67838,0xcc60,0x18440,0x304c0,0x3ffffffff,0x88420c88,0x88420c88,0x8e438c8e,0xfe60ccfe,0x86604c86,0x84004c84,0x9800cc98,0x90078c90,0)
+    for dy,bits in enumerate(settings):
+        for dx in range(34):
+            if (color_at(image,169+dx,height-208+dy)==bytes((255,255,255)))!=bool(bits&(1<<dx)):
+                raise AssertionError("Opt-in Hindi label did not render on actual Settings header")
+
+
+HINDI_TITLE_MASKS={
+        "FILES": (31,(0x6e000000,0x58000000,0x10000000,0x30000000,0x7fffffff,0x100c3062,0x100fb062,
+                     0x1fc0b1e2,0x1640b262,0x124fb266,0x1048327c,0x10883360,0x1107b066,0xe0000,0)),
+        "TERMINAL": (37,(0x73e00,0x1e300,0x18100,0x10100,0x1fffffffff,0x403022310,0x403022310,
+                         0x7f302231c,0x593f3f306,0x493323302,0x413022302,0x423020306,0x44302033c,0)),
+}
+
+
+def verify_hindi_title(image, app: str, *, enabled: bool) -> None:
+    """Locate the actual focused English title; verify the adjacent complete mask."""
+    width,height,raw=image
+    ink=bytes((38,53,80))
+    background=bytes((215,224,255))
+    span,shape=HINDI_TITLE_MASKS[app]
+    # The original ASCII title is an independent exact anchor, not a
+    # guessed window origin. The focused Crystal Light fill excludes app
+    # content, inactive title bars and the dock.
+    rows=[]
+    for y in range(7):
+        row=b"".join(b"".join((ink if GLYPHS[c][y]&(1<<(4-bit)) else background)*2
+                              for bit in range(5))+background*2 for c in app)
+        rows.extend((row,row))
+    found=[]
+    offset=0
+    while (pos:=raw.find(rows[0],offset))>=0:
+        offset=pos+1
+        if pos%3:continue
+        y,x=divmod(pos//3,width)
+        if y<59 or y+24>=height-42 or x+12*len(app)+12+span>width:continue
+        if all(raw[((y+dy)*width+x)*3:((y+dy)*width+x)*3+len(row)]==row for dy,row in enumerate(rows)):
+            found.append((x,y))
+    if len(found)!=1:
+        raise AssertionError(f"Expected one focused English {app} title, found {len(found)}")
+    x,y=found[0]; x+=12*len(app)+12; y+=-9+(32-len(shape))//2
+    for dy,bits in enumerate(shape):
+        for dx in range(span):
+            want=ink if enabled and bits&(1<<dx) else background
+            if color_at(image,x+dx,y+dy)!=want:
+                raise AssertionError(f"Hindi title {app}: exact mask or restored English-only fill differs at {dx},{dy}")
+
+
+def verify_hindi_switcher(image, *, enabled: bool, selected: int=2) -> None:
+    width,height=image[:2]
+    left,top=(width-432)//2,(height-176)//2
+    for i,app in enumerate(("FILES","TERMINAL")):
+        span,shape=HINDI_TITLE_MASKS[app]
+        x=left+23+12*(len(app)+2)+12
+        y=top+48+i*42+1+(16-len(shape))//2
+        ink=bytes((255,255,255)) if i+1==selected else bytes((38,53,80))
+        background=bytes((83,65,145)) if i+1==selected else bytes((236,241,253))
+        for dy,bits in enumerate(shape):
+            for dx in range(span):
+                want=ink if enabled and bits&(1<<dx) else background
+                if color_at(image,x+dx,y+dy)!=want:
+                    raise AssertionError(f"Window Switcher Hindi {app} mask differs at {dx},{dy}")
 
 
 def verify_converter_bit_review(image, value: int) -> None:
@@ -363,7 +522,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         else:
             x, offset, count = {"title": (36, 281, 108), "input-name": (42, 254, 132),
                             "input": (174, 254, 132), "output-name": (42, 236, 72),
-                            "output": (114, 236, 228), "status": (42, 218, 300),
+                            "output": (114, 236, 228), "status": (42, 218, 300), "hex-bases": (282,218,56),
                             "binary-hi": (90, 254, 192), "binary-lo": (90, 236, 192),
                             "binary-dec": (90, 218, 120),
                             "transfer-status": (42, 91, 300), "review-title": (42, 254, 300), "review-unsigned": (150, 226, 144),
@@ -413,7 +572,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         suffix = field.removeprefix("calculator-")
         x, offset, count = {"title": (36, 281, 120), "hint": (162, 281, 108),
                             "first-label": (42, 254, 72), "first": (114, 254, 132), "operator": (260, 254, 84),
-                            "value": (114, 236, 132), "status": (42, 218, 300)}[suffix]
+                            "value": (114, 236, 132), "status": (42, 218, 232), "clear-entry": (288, 218, 48)}[suffix]
         y = height - offset
     elif field.startswith("organizer-placement-"):
         suffix = field.removeprefix("organizer-placement-")
@@ -468,8 +627,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 42, height - 174, 300
     elif field == "status-tray-title":
         x, y, count = width - 418, 73, 300
-    elif field == "status-tray-detail":
-        x, y, count = width - 418, 110, 300
+    elif field in ("status-tray-detail", "status-tray-detail-wide"):
+        x, y, count = width - 418, 110, (396 if field.endswith("-wide") else 300)
     elif field == "status-tray-badge":
         x, y, count = width - 108, 73, 58
     elif field in ("palette-refine-left", "palette-refine-right"):
@@ -554,7 +713,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     x, y = x + offset[0], y + offset[1]
     if x < 0 or y < 0 or x + count > image[0] or y + 14 > image[1]:
         raise AssertionError("translated graphical text field exceeds framebuffer")
-    pitch = 11 if field == "calculator-memory-sub-label" else 12
+    pitch = 11 if field in ("calculator-memory-sub-label","converter-hex-bases") else 12
     if not expected or not expected.isascii() or ((len(expected) - 1) * pitch + 10 if pitch == 11 else len(expected) * 12) > count:
         raise AssertionError("unsupported graphical text expectation")
     text = expected.upper()
@@ -574,7 +733,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
             "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
-            "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-badge", "organizer-review-live",
+            "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-detail-wide", "status-tray-badge", "organizer-review-live",
             "dock-pins-title", "dock-pins-redo", "recipe-slot-a", "recipe-slot-b",
             "organizer-review-saved", "organizer-review-apply"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
@@ -1125,20 +1284,29 @@ def pointer_focus_acceptance(session: QemuSession, folder: Path, index: int,
 
 
 
+NOTES_HELP_TOPICS = (
+    ("NOTES HELP 1 OF 6", "N NEW B BROWSE", "O OPEN BY NAME"),
+    ("NOTES HELP 2 OF 6", "R RECENT P FAVORITES", "ENTER OPENS CHOSEN"),
+    ("NOTES HELP 3 OF 6", "ENTER SAVES CHANGES", "UP COPIES OPEN NOTE"),
+    ("NOTES HELP 4 OF 6", "DOWN REVIEWS CHANGES", "REVIEW T OPENS TOOLS"),
+    ("NOTES HELP 5 OF 6", "TAB THEN S SHELVES", "S SHELF SESSION ONLY"),
+    ("NOTES HELP 6 OF 6", "V REVIEW SAVED TEXT", "ENTER CHECKS READBACK"),
+)
+
+
+def verify_notes_help_topic(frame, topic: int) -> None:
+    if not 1 <= topic <= len(NOTES_HELP_TOPICS):
+        raise AssertionError("unknown Notes Help topic")
+    for label, offset in zip(NOTES_HELP_TOPICS[topic-1], (-58, -38, -19)):
+        verify_text_pixels(frame, "terminal", label, (0, offset))
+
+
 def exercise_notes_help_topics(session: QemuSession, shot) -> None:
     """Check every physical digit shortcut using the existing fixed digit map."""
-    for key, title, line1, line2 in (
-        ("2","NOTES HELP 2 OF 6","R RECENT P FAVORITES","ENTER OPENS CHOSEN"),
-        ("3","NOTES HELP 3 OF 6","ENTER SAVES CHANGES","UP COPIES OPEN NOTE"),
-        ("4","NOTES HELP 4 OF 6","DOWN REVIEWS CHANGES","REVIEW T OPENS TOOLS"),
-        ("5","NOTES HELP 5 OF 6","TAB THEN S SHELVES","S SHELF SESSION ONLY"),
-        ("6","NOTES HELP 6 OF 6","V REVIEW SAVED TEXT","ENTER CHECKS READBACK"),
-    ):
+    for topic in range(2, len(NOTES_HELP_TOPICS)+1):
+        key = str(topic)
         type_named_command(session, key)
-        help_page=shot("help-topic-"+key)
-        verify_text_pixels(help_page,"terminal",title,(0,-58))
-        verify_text_pixels(help_page,"terminal",line1,(0,-38))
-        verify_text_pixels(help_page,"terminal",line2,(0,-19))
+        verify_notes_help_topic(shot("help-topic-"+key), topic)
 
 
 def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int) -> None:
@@ -2767,6 +2935,42 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
     acknowledged_key(session, "a", "R031.1 application launcher CLOSED")
     verify_crystal_light(screen("reset"))
 
+    # The real applied style reset is the newest Session Changes event.
+    # Inspect both retained applied states; this must not reapply a draft
+    # or reopen Style Studio. Restore pointer and leave the desktop intact.
+    center = (width // 2, height // 2)
+    panel, status = width - 434, (width - 90, 22)
+    pointer = center
+
+    def history_click(target: tuple[int, int]) -> None:
+        nonlocal pointer
+        move_pointer(session, pointer, target)
+        pointer_button(session, target, 1)
+        pointer_button(session, target, 0)
+        pointer = target
+
+    history_click(status)
+    history_click((panel + 78, 339))  # Diagnostics
+    history_click((panel + 78, 339))  # Session Changes
+    changes = screen("applied-style-session-history")
+    verify_text_pixels(changes, "status-tray-title", "SESSION CHANGES")
+    verify_text_pixels(changes, "status-tray-detail", "1 STYLE APPLIED")
+    verify_text_pixels(changes, "status-tray-detail", "2 STYLE APPLIED", (0, 23))
+    history_click((panel + 247, 262))  # latest accepted reset
+    detail = screen("applied-style-reset-detail")
+    verify_text_pixels(detail, "status-tray-title", "STYLE CHANGE")
+    for row, label in enumerate(("ACCENT MINT TO AMBER", "WALL GRAD TO WALL GRAD",
+                                 "CHROME STD TO CHROME STD", "DOCK STD TO DOCK STD")):
+        verify_text_pixels(detail, "status-tray-detail", label, (0, row * 23))
+    history_click((panel + 78, 226))
+    history_click((panel + 78, 302))  # preceding accepted redo
+    earlier = screen("applied-style-redo-detail")
+    verify_text_pixels(earlier, "status-tray-title", "STYLE CHANGE")
+    verify_text_pixels(earlier, "status-tray-detail", "ACCENT AMBER TO MINT")
+    history_click(status)
+    move_pointer(session, pointer, center)
+    verify_crystal_light(screen("style-detail-closed"))
+
 
 def exercise_minimal_pearl(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
@@ -3752,23 +3956,23 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     opened = shot("pointer-open")
     verify_text_pixels(opened, "settings-title", "COMMAND PALETTE", (0, -35))
     verify_text_pixels(opened, "search-files", "OPEN FILES", (0, -85))
-    verify_text_pixels(opened, "palette-count", "26 RESULTS 1/7 ")
+    verify_text_pixels(opened, "palette-count", "28 RESULTS 1/7 ")
     click(park, (250, height - 80))
     second = shot("next-page")
     verify_text_pixels(second, "search-files", "ACCESSIBILITY", (0, -85))
-    verify_text_pixels(second, "palette-count", "26 RESULTS 2/7 ")
+    verify_text_pixels(second, "palette-count", "28 RESULTS 2/7 ")
     click(park, (250, height - 80))
     third = shot("third-page")
     verify_text_pixels(third, "search-files", "WINDOW ORGANIZER", (0, -85))
-    verify_text_pixels(third, "palette-count", "26 RESULTS 3/7 ")
+    verify_text_pixels(third, "palette-count", "28 RESULTS 3/7 ")
     click(park, (250, height - 80))
     fourth = shot("fourth-page")
     verify_text_pixels(fourth, "search-files", "REVIEW SAVED", (0, -85))
-    verify_text_pixels(fourth, "palette-count", "26 RESULTS 4/7 ")
+    verify_text_pixels(fourth, "palette-count", "28 RESULTS 4/7 ")
     click(park, (250, height - 80))
     fifth = shot("fifth-page")
     verify_text_pixels(fifth, "search-files", "DESKTOP TOUR", (0, -85))
-    verify_text_pixels(fifth, "palette-count", "26 RESULTS 5/7 ")
+    verify_text_pixels(fifth, "palette-count", "28 RESULTS 5/7 ")
     click(park, (285, height - 57))  # Opt into review without changing page.
     verify_text_pixels(shot("review-mode"), "settings-title", "REVIEW RESULTS", (0, -35))
     click(park, (100, height - 210))
@@ -3779,7 +3983,7 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     acknowledged_key(session, "ret", selected)  # No focused action; stays in preview.
     verify_text_pixels(shot("review-inert"), "settings-title", "COMMAND REVIEW", (0, -35))
     click(park, (100, height - 80))
-    verify_text_pixels(shot("review-canceled"), "palette-count", "26 RESULTS 5/7 ")
+    verify_text_pixels(shot("review-canceled"), "palette-count", "28 RESULTS 5/7 ")
     click(park, (285, height - 57))  # Return to ordinary direct selection.
     click(park, (250, height - 80))
     last_page = shot("sixth-page")
@@ -3787,12 +3991,14 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     verify_text_pixels(last_page, "search-files", "CALCULATOR", (0, -53))
     verify_text_pixels(last_page, "search-files", "CONVERTER", (0, -21))
     verify_text_pixels(last_page, "search-files", "DATA SIZE", (0, 11))
-    verify_text_pixels(last_page, "palette-count", "26 RESULTS 6/7 ")
+    verify_text_pixels(last_page, "palette-count", "28 RESULTS 6/7 ")
     click(park, (250, height - 80))
     dock_page = shot("seventh-page")
     verify_text_pixels(dock_page, "search-files", "DOCK QUICK", (0, -85))
     verify_text_pixels(dock_page, "search-files", "DOCK PINS", (0, -53))
-    verify_text_pixels(dock_page, "palette-count", "26 RESULTS 7/7 ")
+    verify_text_pixels(dock_page, "search-files", "HINDI LABELS", (0, -21))
+    verify_text_pixels(dock_page, "search-files", "SESSION CHANGES", (0, 11))
+    verify_text_pixels(dock_page, "palette-count", "28 RESULTS 7/7 ")
     click(park, (90, height - 273))
     returned = shot("query-restored")
     verify_text_pixels(returned, "search-title", "APP SEARCH")
@@ -3839,6 +4045,16 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     verify_text_pixels(shot("display-view"), "settings-title", "DISPLAY AND WINDOWS")
     acknowledged_key(session, "a", "desktop Settings closed")
 
+    session.drain_serial(0.1)
+    search()
+    click(park,(260,height-240))
+    for char in "hindi":
+        acknowledged_key(session,char,query_ack)
+    verify_text_pixels(shot("hindi-search-match"),"search-files","HINDI LABELS",(0,-85))
+    acknowledged_key(session,"ret",selected)
+    verify_text_pixels(shot("hindi-search-opened"),"settings-title","HINDI LABEL PILOT")
+    acknowledged_key(session,"a","desktop Settings closed")
+
     session.drain_serial(0.1)  # Do not treat repeated physical A as a held key.
     search()
     click(park, (260, height - 240))
@@ -3867,6 +4083,35 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
         verify_text_pixels(apps_keys, f"help-key-reference-{i}", label)
     click(park, (100, height - 92))  # Return to Getting Started.
     verify_text_pixels(shot("help-key-reference-return"), "settings-title", "GETTING STARTED")
+    click(park,(100,height-52))
+    hindi=shot("help-hindi-label-pilot")
+    verify_text_pixels(hindi,"settings-title","HINDI LABEL PILOT")
+    verify_hindi_files(hindi)
+    click(park,(180,height-181))  # Independent Window Titles option.
+    click(park,(245,height-74))  # Session-only bilingual Apps label.
+    click(park,(100,height-74))
+    click(park,(90,height-216))  # Genuine Apps menu.
+    preview=shot("help-hindi-apps-preview")
+    verify_text_pixels(preview,"launcher-title","APPS")
+    verify_hindi_apps_files(preview)
+    acknowledged_key(session,"a","R031.1 application launcher CLOSED")
+    acknowledged_key(session,"1","R031.1 user switched to Files app")
+    verify_hindi_title(shot("help-hindi-files-title"),"FILES",enabled=True)
+    acknowledged_key(session,"tab","desktop Window Switcher opened")
+    verify_hindi_switcher(shot("help-hindi-window-switcher"),enabled=True)
+    acknowledged_key(session,"a","desktop Window Switcher canceled")
+    acknowledged_key(session,"2","R031.1 user switched to Terminal app")
+    verify_hindi_title(shot("help-hindi-terminal-title"),"TERMINAL",enabled=True)
+    acknowledged_key(session,"1","R031.1 user switched to Files app")
+    acknowledged_key(session,"a","R031.1 application launcher OPEN")
+    click(park,(151,height-201))  # New part of widened real Settings header.
+    click(park,(100,height-162))  # Shortcuts.
+    click(park,(115,height-216))  # Getting Started.
+    click(park,(100,height-52)) # Hindi pilot.
+    click(park,(180,height-181))  # Restore English-only window titles.
+    click(park,(245,height-74))  # Restore English-only Apps.
+    click(park,(100,height-74))
+    verify_text_pixels(shot("help-hindi-return"),"settings-title","GETTING STARTED")
     click(park, (100, height - 82))  # Back to Shortcuts.
     click(park, (115, height - 180))  # Open the actual Guided Help practice topic.
     practice = shot("help-practice")
@@ -3881,6 +4126,7 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     acknowledged_key(session, "ret", selected)
     verify_text_pixels(shot("help-settings-back"), "settings-title", "SETTINGS")
     acknowledged_key(session, "a", "desktop Settings closed")
+    verify_hindi_title(shot("help-hindi-title-restored"),"FILES",enabled=False)
 
     session.drain_serial(0.1)
     search()
@@ -4423,7 +4669,7 @@ def utility_keys(session: QemuSession, *keys: str) -> None:
     # Direct physical key presses through the authenticated PID1 modal;
     # no UART typing or injection into the calculator model.
     allowed = {"shift-equal", "shift-a", "shift-8", "shift-5", "minus", "slash",
-               "equal", "backspace", "s", "x", "n", "h", "t", "f", "k", "m", "g", "i", *"0123456789"}
+               "equal", "backspace", "s", "x", "e", "n", "h", "t", "f", "k", "m", "g", "i", *"0123456789"}
     for key in keys:
         if key not in allowed:
             raise AssertionError("unapproved physical utility key")
@@ -4507,8 +4753,12 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(failed, "calculator-first", "128")
     verify_text_pixels(failed, "calculator-value", "0")
     verify_text_pixels(failed, "calculator-status", "DIVIDE BY ZERO")
-    # Focus moves from EQ to Back, Hist, 7, 8. Only Enter actually stages 8.
-    for _ in range(4):
+    # EQ → Back → Hist → CE. Enter clears only the right operand.
+    for _ in range(3):
+        press("tab", "desktop Apps keyboard focus advanced")
+    press("ret", selected)
+    # The next two focus steps reach 7 and 8; Enter stages 8.
+    for _ in range(2):
         press("tab", "desktop Apps keyboard focus advanced")
     press("ret", selected)
     click(utility_park, (230, height - 62))
@@ -4698,6 +4948,21 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(cleared,"calculator-first","NONE")
     verify_text_pixels(cleared,"calculator-value","7")
     verify_text_pixels(cleared,"calculator-status","CHOOSE AN OPERATOR")
+    verify_text_pixels(cleared,"calculator-clear-entry","CE")
+    enter_utility("x","1","2","shift-equal","9","e")
+    ce=shot("calculator-clear-entry-key")
+    verify_text_pixels(ce,"calculator-first","12")
+    verify_text_pixels(ce,"calculator-operator","ADD")
+    verify_text_pixels(ce,"calculator-value","0")
+    verify_text_pixels(ce,"calculator-status","ENTER SECOND NUMBER")
+    enter_utility("8")
+    click(utility_park,(310,height-213))  # CE pointer route.
+    ce=shot("calculator-clear-entry-pointer")
+    verify_text_pixels(ce,"calculator-first","12")
+    verify_text_pixels(ce,"calculator-value","0")
+    verify_text_pixels(ce,"calculator-status","ENTER SECOND NUMBER")
+    enter_utility("3","equal")
+    verify_text_pixels(shot("calculator-clear-entry-result"),"calculator-value","15")
     click(utility_park, (310, height - 62))  # Back to Settings.
     verify_text_pixels(shot("calculator-back"), "settings-title", "SETTINGS")
     click(utility_park, (60, height - 24))
@@ -4739,6 +5004,16 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(converted_hex, "converter-input-name", "HEX INPUT")
     verify_text_pixels(converted_hex, "converter-input", "FF")
     verify_text_pixels(converted_hex, "converter-output", "255")
+    verify_text_pixels(converted_hex, "converter-hex-bases", "BASES")
+    click(utility_park,(310,height-213))
+    verify_converter_radix_review(shot("converter-hex-all-radices"),255)
+    enter_utility("1","x","n")
+    verify_converter_radix_review(shot("converter-hex-all-radices-inert"),255)
+    press("ret",selected)
+    returned_hex=shot("converter-hex-review-return")
+    verify_text_pixels(returned_hex,"converter-input-name","HEX INPUT")
+    verify_text_pixels(returned_hex,"converter-input","FF")
+    verify_text_pixels(returned_hex,"converter-output","255")
     click(utility_park, (310, height - 93))
     verify_text_pixels(shot("converter-hex-append"), "converter-output", "4095")
     click(utility_park, (230, height - 62))
@@ -5697,6 +5972,37 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((272,height-87))
     if color_at(shot("reading-preset-undone"),width-6,4)!=bytes((247,249,255)):
         raise AssertionError("Reading preset undo did not restore exact prior top bar")
+    # A five-flag real preset is one accepted change, with a two-page
+    # read-only exact history inspection, not five fabricated input events.
+    click((110,height-148))  # Window Clarity.
+    click((270,height-68))   # Explicitly apply.
+    acknowledged_key(session, "a", "desktop Settings closed")
+    panel = width - 434
+    status = (width - 90, 22)
+    click(status)
+    click((panel+78,339))
+    click((panel+78,339))
+    verify_text_pixels(shot("reading-session-change"), "status-tray-detail", "1 VISUAL AIDS CHANGED")
+    click((panel+247,262))
+    page1=shot("reading-session-aids-first")
+    verify_text_pixels(page1, "status-tray-title", "AIDS 1 OF 2")
+    for row,label in enumerate(("TITLE CONTRAST OFF TO ON", "BOLD TITLES OFF TO ON",
+                                "TITLE BUTTON EDGE OFF TO ON", "WINDOW EDGE OFF TO ON")):
+        verify_text_pixels(page1, "status-tray-detail-wide", label, (0,row*23))
+    click((panel+247,262))
+    page2=shot("reading-session-aids-second")
+    verify_text_pixels(page2, "status-tray-title", "AIDS 2 OF 2")
+    verify_text_pixels(page2, "status-tray-detail-wide", "FILES PATH CONTRAST OFF TO ON")
+    click((panel+78,262))
+    verify_text_pixels(shot("reading-session-aids-return"), "status-tray-title", "AIDS 1 OF 2")
+    click(status)
+    click((460,height-25))
+    click((115,height-237))
+    click((275,height-274))
+    click((110,height-124))
+    click((272,height-87))  # restore reading flags via existing explicit undo
+    if color_at(shot("reading-session-aids-restored"),60,125)!=bytes((228,236,251)):
+        raise AssertionError("History inspection or explicit undo changed the restored Files canvas")
     click((104, height - 87))   # Back to Access Tools.
     click((110, height - 237))
     verify_text_pixels(shot("pointer-aids"), "settings-title", "POINTER AIDS")
@@ -5898,9 +6204,37 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     move_pointer(session, pointer, (width // 2, height - 12))
     pointer = (width // 2, height - 12)
     verify_utility_family_large(shot("utility-family-large-labels"))
+    utility_keys(session,*"18446744073709551615","t")
+    verify_large_capacity_primary(shot("capacity-large-max-byte-input"),"18446744073709551615","TB","18446744","REM","73709551615")
+    utility_keys(session,"s","t","2")
+    verify_large_capacity_primary(shot("capacity-large-reverse-exact"),"2","BYTES","2199023255552","EXACT")
+    utility_keys(session,"f")
+    verify_large_capacity_primary(shot("capacity-large-reverse-si"),"2","BYTES","2000000000000","EXACT")
     click((310,height-62))   # Back to the same utility catalog.
+    click((100,height-202))  # Calculator.
+    move_pointer(session,pointer,park)
+    pointer=park
+    utility_keys(session,"s",*"2147483648","slash","s","1","equal")
+    verify_calculator_large(shot("calculator-large-overflow"),"FIRST","-2147483648","-1","DIV","NUMBER OUT OF RANGE")
+    utility_keys(session,"x","1","2","shift-equal","3","equal","equal")
+    verify_calculator_large(shot("calculator-large-repeat"),"REPEAT","3","18","ADD","REPEAT RESULT")
+    click((310,height-274));click((100,height-236))  # History detail.
+    move_pointer(session,pointer,park);pointer=park
+    verify_calculator_large_history(shot("calculator-large-history-detail"))
+    click((100,height-90));click((250,height-58))  # Memory.
+    click((100,height-140));click((250,height-69))  # Store then Clear.
+    acknowledged_key(session,"tab","desktop Apps keyboard focus advanced")
+    move_pointer(session,pointer,park);pointer=park
+    verify_calculator_large_memory(shot("calculator-large-memory-preview"),restored=False)
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    verify_calculator_large_memory(shot("calculator-large-memory-restored"),restored=True)
+    click((100,height-69));click((100,height-90))
+    click((310,height-62))  # Return without touching another app.
     click((100,height-152))  # Converter.
-    utility_keys(session,*"4095","t")
+    utility_keys(session,*"4095","i")
+    verify_large_converter_primary(shot("converter-large-binary"),"BIN",4095)
+    utility_keys(session,"t")
+    verify_large_converter_primary(shot("converter-large-seconds"),"TIME",4095)
     click((310,height-124))  # Build.
     click((310,height-110))  # Enlarged Minutes hit target.
     utility_keys(session,"x","2","0")
@@ -5926,7 +6260,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     pointer=park
     quick_glyphs(shot("duration-build-large-reset"),138,height-208,204,"4095")
     click((100,height-62))  # Cancel.
-    verify_text_pixels(shot("duration-build-large-canceled"),"converter-input","4095")
+    verify_large_converter_primary(shot("duration-build-large-canceled"),"TIME",4095)
     acknowledged_key(session, "a", "desktop Settings closed")
     click((460, height - 25))
     click((115, height - 237))
@@ -6327,8 +6661,18 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     acknowledged_key(session, "ret", activate)
     verify_text_pixels(shot("help-settings-back"), "settings-title", "SETTINGS")
     acknowledged_key(session, "a", "desktop Settings closed")
+    # The dock journey explicitly restored Terminal before entering Help.
+    # Neither Help nor Settings should silently switch focus. Check the actual
+    # restored English Terminal title before the existing physical Files key,
+    # then independently require the focused English Files title afterward.
+    restored_terminal = shot("help-hindi-title-restored")
+    verify_text_pixels(restored_terminal, "desktop-active-app", "TERMINAL ACTIVE")
+    verify_hindi_title(restored_terminal,"TERMINAL",enabled=False)
     move_pointer(session, pointer, center)
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
+    restored_files = shot("help-hindi-files-restored")
+    verify_text_pixels(restored_files, "desktop-active-app", "FILES ACTIVE")
+    verify_hindi_title(restored_files,"FILES",enabled=False)
 
     def park() -> None:
         nonlocal pointer
@@ -6497,6 +6841,9 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
                 if (color_at(frame, x + dx, y + dy) == ink) != bool(lit):
                     raise AssertionError(f"status tray did not display exact {label!r}")
 
+    # Two actual focus transitions establish a precise latest-first history.
+    acknowledged_key(session,"2","R031.1 user switched to Terminal app")
+    acknowledged_key(session,"1","R031.1 user switched to Files app")
     baseline = shot("baseline")
     click(status)
     overview = shot("overview")
@@ -6595,6 +6942,43 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     click((panel + 247, 302))  # back from pins
     click((panel + 78, 339))
     line(shot("diagnostics"), panel + 16, 73, "STATUS DIAGNOSTICS")
+    click((panel + 78,339))
+    session_changes=shot("session-changes")
+    line(session_changes,panel+16,73,"SESSION CHANGES")
+    line(session_changes,panel+16,110,"1 FOCUS FILES")
+    line(session_changes,panel+16,133,"2 FOCUS TERMINAL")
+    click((panel+247,262)) # exact before/after focus, without switching windows
+    focus_detail=shot("session-focus-detail")
+    line(focus_detail,panel+16,110,"1 FOCUS FILES")
+    line(focus_detail,panel+16,133,"BEFORE  TERMINAL")
+    line(focus_detail,panel+16,156,"AFTER   FILES")
+    click((panel+78,226))
+    click((panel+78,262)) # Clear only after separate confirmation.
+    line(shot("session-clear-review"),panel+16,73,"CLEAR CHANGES?")
+    click((panel+78,226))
+    line(shot("session-clear-canceled"),panel+16,110,"1 FOCUS FILES")
+    click((panel+78,262))
+    click((panel+247,226))
+    line(shot("session-cleared"),panel+16,110,"NO SESSION CHANGES")
+    click((panel+78,226)) # Back to Diagnostics, no new entries.
+    click((panel+247,339)) # Privacy options; no default activation.
+    options=shot("history-options")
+    line(options,panel+16,73,"HISTORY OPTIONS")
+    line(options,panel+16,110,"TRACKING ON")
+    click((panel+78,262)) # Explicit pause, not clear.
+    line(shot("history-paused"),panel+16,110,"TRACKING PAUSED")
+    click(status)
+    acknowledged_key(session,"2","R031.1 user switched to Terminal app")
+    acknowledged_key(session,"1","R031.1 user switched to Files app")
+    click(status)
+    click((panel+78,339))
+    click((panel+78,339))
+    line(shot("history-pause-no-backfill"),panel+16,110,"NO SESSION CHANGES")
+    click((panel+78,226))
+    click((panel+247,339))
+    click((panel+78,262)) # Resume records only new accepted actions.
+    line(shot("history-resumed"),panel+16,110,"TRACKING ON")
+    click((panel+78,226))
     click((panel + 247, 226))
     edges = shot("display-edges")
     line(edges, panel + 16, 73, "DISPLAY EDGES")
@@ -6708,6 +7092,50 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     click(status)
     move(center)
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
+
+    # Real multi-packet physical drag records one accepted movement only.
+    # Verify translated content independently of the session history label.
+    title, mid, displaced = (100, 90), (120, 100), (140, 110)
+    move(title)
+    pointer_button(session, title, 1)
+    move_pointer(session, title, mid, 1)
+    move_pointer(session, mid, displaced, 1)
+    pointer_button(session, displaced, 0)
+    pointer = displaced
+    move(center)
+    verify_text_pixels(shot("session-window-moved"), "files-note", "HELLO INDIANOS", (40, 20))
+    click(status)
+    click((panel + 78, 339))
+    click((panel + 78, 339))
+    moved = shot("session-movement-history")
+    line(moved, panel + 16, 110, "1 FILES MOVED")
+    line(moved, panel + 16, 133, "2 FOCUS FILES")
+    click((panel + 247, 262))  # inspect the exact retained movement
+    detail = shot("session-movement-detail")
+    line(detail, panel + 16, 73, "CHANGE DETAIL")
+    line(detail, panel + 16, 110, "1 FILES MOVED")
+    line(detail, panel + 16, 133, "FROM X Y  45 75")
+    line(detail, panel + 16, 156, "TO X Y    85 95")
+    click((panel + 78, 226))
+    line(shot("session-movement-detail-return"), panel + 16, 110, "1 FILES MOVED")
+    click(status)
+    # Restore the exact initial location for the later desktop journeys.
+    move(displaced)
+    pointer_button(session, displaced, 1)
+    move_pointer(session, displaced, title, 1)
+    pointer_button(session, title, 0)
+    pointer = title
+    move(center)
+    verify_text_pixels(shot("session-window-restored"), "files-note", "HELLO INDIANOS")
+    click(status)
+    click((panel + 78, 339))
+    click((panel + 78, 339))
+    restored = shot("session-movement-restored")
+    line(restored, panel + 16, 110, "1 FILES MOVED")
+    line(restored, panel + 16, 133, "2 FILES MOVED")
+    line(restored, panel + 16, 156, "3 FOCUS FILES")
+    click(status)
+    move(center)
 
 
 def exercise_launcher_backdrop(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
@@ -9162,12 +9590,30 @@ def can_parallel_preview_repeat() -> bool:
         return False
 
 
+def timed_phase(label: str, operation, *args):
+    """Report host wall time for this exact invocation without inferring guest success.
+
+    Existing guest checks and completion receipts remain authoritative. Start
+    markers also expose the running phase while the long CI step is incomplete.
+    """
+    began = time.monotonic()
+    print(f"Desktop phase START {label}", flush=True)
+    try:
+        result = operation(*args)
+    except BaseException:
+        print(f"Desktop phase FAIL {label}: {time.monotonic() - began:.2f}s", flush=True)
+        raise
+    print(f"Desktop phase DONE {label}: {time.monotonic() - began:.2f}s", flush=True)
+    return result
+
+
 def primary_healthy_boots(qemu: str, iso: Path, ovmf: Path, disk: Path,
                           artifacts: Path, original: bytes) -> None:
     # The persistence pair MUST stay together and sequential on one disk.
     for index in (0, 1):
         before = disk.read_bytes()
-        boot(qemu, iso, ovmf, disk, artifacts, index)
+        timed_phase(f"primary-persistence-boot-{index+1}", boot,
+                    qemu, iso, ovmf, disk, artifacts, index)
         verify_guard(original, disk.read_bytes())
         if index == 1 and disk.read_bytes() != before:
             raise AssertionError("read-only reboot commands changed persistent storage")
@@ -9178,7 +9624,7 @@ def native_preview_repeat(qemu: str, iso: Path, ovmf: Path, disk: Path,
     # Identical full healthy boot, not a shortened test or failure retry.
     if disk.read_bytes() != original:
         raise AssertionError("native preview repeat requires fresh selected storage")
-    boot(qemu, iso, ovmf, disk, repeated, 0)
+    timed_phase("independent-preview-boot", boot, qemu, iso, ovmf, disk, repeated, 0)
     verify_guard(original, disk.read_bytes())
 
 
@@ -9306,28 +9752,28 @@ def main() -> None:
         parallel = args.parallel_preview_repeat and can_parallel_preview_repeat()
         print("Healthy desktop schedule: " + ("independent preview repeat parallel" if parallel
                                               else "sequential"), flush=True)
-        healthy_desktop_boots(args.qemu, args.iso.resolve(), args.ovmf.resolve(),
+        timed_phase("healthy-and-repeat", healthy_desktop_boots, args.qemu, args.iso.resolve(), args.ovmf.resolve(),
                               disk, artifacts, original, parallel)
         disk.write_bytes(original)
-        abrupt_reboot(args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk, artifacts)
+        timed_phase("abrupt-reboot", abrupt_reboot, args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk, artifacts)
         disk.write_bytes(original)
-        interrupted_publication(args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk,
+        timed_phase("interrupted-publication", interrupted_publication, args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk,
                                 artifacts, args.xorriso, args.nm)
         disk.write_bytes(original)
-        shared_read_lease_boots(args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk, artifacts)
+        timed_phase("shared-read-lease", shared_read_lease_boots, args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk, artifacts)
         disk.write_bytes(original)
-        transient_service_boot(args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk,
+        timed_phase("transient-compositor", transient_service_boot, args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk,
                                artifacts, args.xorriso, args.nm)
         for failure in ("load", "unready", "repeat"):
             disk.write_bytes(original)
-            transient_service_boot(args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk,
+            timed_phase(f"transient-compositor-{failure}", transient_service_boot, args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk,
                                    artifacts, args.xorriso, args.nm, failure)
-        rejected_namespaces(args.qemu, args.iso.resolve(), args.ovmf.resolve(),
+        timed_phase("rejected-namespaces", rejected_namespaces, args.qemu, args.iso.resolve(), args.ovmf.resolve(),
                             args.fixture_tool.resolve(), original, artifacts)
-        rejected_partitions(args.qemu, args.iso.resolve(), args.ovmf.resolve(),
+        timed_phase("rejected-partitions", rejected_partitions, args.qemu, args.iso.resolve(), args.ovmf.resolve(),
                             args.fixture_tool.resolve(), artifacts)
         disk.write_bytes(original)
-        failed_write_boot(args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk, artifacts)
+        timed_phase("failed-write", failed_write_boot, args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk, artifacts)
         corrupt = bytearray(original)
         # OVMF can repair one bad GPT header from its valid mirror before the
         # kernel starts. Corrupt both CRCs to test kernel fail-closed admission
@@ -9341,20 +9787,20 @@ def main() -> None:
                               ("changed-guid", rotate_guid(original)),
                               ("corrupt-cow", bytes(cow))):
             disk.write_bytes(payload)
-            denied_boot(args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk,
+            timed_phase(name, denied_boot, args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk,
                         artifacts, name)
         disk.write_bytes(original)
         for name, modified, reason in bad_service_images(
             args.iso.resolve(), Path(temporary), args.xorriso, args.shutdown_fixture
         ):
             if name == "shutdown-exhaustion":
-                shutdown_exhaustion_boot(args.qemu, modified, args.ovmf.resolve(), disk, artifacts)
+                timed_phase(name, shutdown_exhaustion_boot, args.qemu, modified, args.ovmf.resolve(), disk, artifacts)
             elif name == "crashed-compositor":
-                crashed_service_boot(args.qemu, modified, args.ovmf.resolve(), disk, artifacts)
+                timed_phase(name, crashed_service_boot, args.qemu, modified, args.ovmf.resolve(), disk, artifacts)
             elif name.startswith("premature-") or name == "unready-compositor":
-                unready_service_boot(args.qemu, modified, args.ovmf.resolve(), disk, artifacts, name)
+                timed_phase(name, unready_service_boot, args.qemu, modified, args.ovmf.resolve(), disk, artifacts, name)
             else:
-                denied_boot(args.qemu, modified, args.ovmf.resolve(), disk, artifacts, name, reason)
+                timed_phase(name, denied_boot, args.qemu, modified, args.ovmf.resolve(), disk, artifacts, name, reason)
     print("PASS: normal four-service desktop, selected GPT persistence, physical input, guarded shutdown and corruption recovery")
 
 

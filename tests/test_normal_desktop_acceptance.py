@@ -16,8 +16,35 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 try:
     import test_normal_desktop_qemu as harness
+    import test_window_switcher_qemu as switcher_harness
 finally:
     sys.path.pop(0)
+
+
+class DesktopPhaseTimings(unittest.TestCase):
+    def test_success_preserves_return_value_and_reports_host_time(self):
+        output = io.StringIO()
+        result = object()
+        call = Mock(return_value=result)
+        with patch.object(harness.time, "monotonic", side_effect=(10, 12.5)), \
+             contextlib.redirect_stdout(output):
+            self.assertIs(harness.timed_phase("fixture-step", call, "disk", 2), result)
+        call.assert_called_once_with("disk", 2)
+        self.assertEqual(output.getvalue().splitlines(),
+                         ["Desktop phase START fixture-step", "Desktop phase DONE fixture-step: 2.50s"])
+
+    def test_failure_is_not_retried_or_converted_to_success(self):
+        output = io.StringIO()
+        failure = AssertionError("actual guest assertion")
+        call = Mock(side_effect=failure)
+        with patch.object(harness.time, "monotonic", side_effect=(42, 43)), \
+             contextlib.redirect_stdout(output):
+            with self.assertRaises(AssertionError) as issued:
+                harness.timed_phase("fixture-step", call)
+        self.assertIs(issued.exception, failure)
+        call.assert_called_once_with()
+        self.assertEqual(output.getvalue().splitlines(),
+                         ["Desktop phase START fixture-step", "Desktop phase FAIL fixture-step: 1.00s"])
 
 
 def literal_pixel_expectation_errors(source):
@@ -47,8 +74,8 @@ def literal_pixel_expectation_errors(source):
         except AssertionError as exc:
             yield f"{prefix}: {exc}"
             continue
-        # Only the explicitly condensed memory button uses 11px pitch.
-        required = (len(label)-1)*11+10 if field.value == "calculator-memory-sub-label" else len(label)*12
+        # The explicitly condensed Memory and Hex review controls use 11px pitch.
+        required = (len(label)-1)*11+10 if field.value in ("calculator-memory-sub-label","converter-hex-bases") else len(label)*12
         if required > count:
             yield f"{prefix}: label exceeds {field.value} width"
         offset = node.args[3] if len(node.args) > 3 else None
@@ -65,7 +92,102 @@ def literal_pixel_expectation_errors(source):
             yield f"{prefix}: translated field outside framebuffer"
 
 
+def literal_physical_key_errors(source):
+    """Preflight direct or literal-loop calls to the narrow physical key helper.
+
+    Call the real helper against a non-guest recorder; do not duplicate its
+    allowed-key table, execute the source script or claim guest input proof.
+    Computed runtime values remain covered by the real guest path.
+    """
+    errors = []
+    def check(line, value):
+        if not isinstance(value, str):
+            return
+        recorder = Mock()
+        recorder.output = bytearray()
+        try:
+            harness.acknowledged_key(recorder, value)
+        except AssertionError as exc:
+            errors.append(f"line {line}: {value!r}: {exc}")
+        else:
+            if recorder.hmp.call_args_list != [unittest.mock.call(f"sendkey {value} 80")]:
+                errors.append(f"line {line}: {value!r}: incorrect physical key command")
+
+    class StaticCalls(ast.NodeVisitor):
+        def __init__(self):
+            self.bindings = {}
+
+        def visit_For(self, node):
+            previous = self.bindings.copy()
+            targets = [node.target] if isinstance(node.target, ast.Name) else getattr(node.target, "elts", ())
+            names = [target.id if isinstance(target, ast.Name) else None for target in targets]
+            for name in names:
+                self.bindings.pop(name, None)
+            try:
+                values = ast.literal_eval(node.iter)
+            except (ValueError, TypeError):
+                values = None
+            if isinstance(values, (str, tuple, list)) and names:
+                for i, name in enumerate(names):
+                    if name is None:
+                        continue
+                    if len(names) == 1:
+                        self.bindings[name] = list(values)
+                    elif all(isinstance(v, (tuple, list)) and len(v) == len(names) for v in values):
+                        self.bindings[name] = [v[i] for v in values]
+            for statement in node.body:
+                self.visit(statement)
+            self.bindings = previous
+            for statement in node.orelse:
+                self.visit(statement)
+
+        def visit_Call(self, node):
+            if isinstance(node.func, ast.Name) and node.func.id == "acknowledged_key" and len(node.args) >= 2:
+                key = node.args[1]
+                if isinstance(key, ast.Constant):
+                    check(node.lineno, key.value)
+                elif isinstance(key, ast.Name):
+                    for value in self.bindings.get(key.id, ()):
+                        check(node.lineno, value)
+            self.generic_visit(node)
+
+    StaticCalls().visit(ast.parse(source))
+    return errors
+
+
+class PhysicalKeyPreflight(unittest.TestCase):
+    def test_static_normal_and_switcher_key_commands_use_the_real_helper_contract(self):
+        for script in ("test_normal_desktop_qemu.py", "test_window_switcher_qemu.py"):
+            with self.subTest(script=script):
+                self.assertEqual(literal_physical_key_errors((ROOT / "tools" / script).read_text()), [])
+
+    def test_rejects_the_previous_notes_help_failure_and_unapproved_tokens(self):
+        source = """
+acknowledged_key(session, "2")
+acknowledged_key(session, "3")
+for key, title in (("2", "second"), ("3", "third"), ("6", "sixth")):
+    acknowledged_key(session, key)
+for key in ("up", "ret", "q;quit"):
+    acknowledged_key(session, key)
+for key in runtime_choices():
+    acknowledged_key(session, key)
+"""
+        errors = literal_physical_key_errors(source)
+        self.assertEqual(len(errors), 4, errors)
+        self.assertEqual(sum("'3'" in e for e in errors), 2, errors)
+        self.assertTrue(any("'6'" in e for e in errors), errors)
+        self.assertTrue(any("'q;quit'" in e for e in errors), errors)
+
+
 class NotesHelpPhysicalInput(unittest.TestCase):
+    def test_all_early_help_rows_match_the_existing_native_notes_reference(self):
+        import re
+        source=(ROOT/"userland/rust/src/ui/notes/desktop_notes.rs").read_text()
+        rows=source.split("const HELP:")[1].split("];",1)[0]
+        exact=tuple(re.findall(r'\(b"([^"]+)", b"([^"]+)", b"([^"]+)"\)',rows))
+        self.assertEqual(len(exact),6)
+        self.assertEqual(harness.NOTES_HELP_TOPICS,exact)
+
     def test_direct_topics_use_fixed_physical_digits_and_fresh_ack(self):
         session = Mock()
         session.output = bytearray((harness.ACK + "\n").encode())
@@ -1596,11 +1718,12 @@ class NormalDesktopControls(unittest.TestCase):
             # Bit review adds 6 exact values twice (initial and inert
             # keyboard input) and 3 restored binary fields.
             # Repeat Equal adds 13 exact label, value, operand and status checks.
+            # CE adds nine separate label, operand, result and state checks.
             # Forward SI adds 23 checks through exact conversion, overview and restore.
             # The memory subtraction label uses all 12 glyphs and condensed spacing.
             # Direct octal entry adds seven checks, including inert invalid digits.
             # Reverse duration composition adds four assertions, including Cancel's unchanged seconds.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 381)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 416)
             self.assertIn(("converter-transfer-status","VALUE TOO LARGE",(0,0),{}),new_checks)
             self.assertIn(("converter-transfer-status","TRANSFER READY",(0,0),{}),new_checks)
             self.assertIn(("calculator-status","CONVERSION LOADED",(0,0),{}),new_checks)
@@ -1620,7 +1743,7 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-signed"], ["-2147483647"] * 2)
             self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-ones"], ["2"] * 2)
             self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-zeros"], ["30"] * 2)
-            self.assertEqual([check[1] for check in new_checks if check[0] == "converter-radix-value-2"], ["377","377","37777777777"])
+            self.assertEqual([check[1] for check in new_checks if check[0] == "converter-radix-value-2"], ["377","377","377","377","37777777777"])
 
             self.assertIn(("converter-binary-hi", "1000000000000000", (0, 0), {}), new_checks)
             self.assertEqual([check[1] for check in new_checks if check[0] == "capacity-all-label-0"], ["KB"] * 3)
@@ -1712,6 +1835,10 @@ class NormalDesktopControls(unittest.TestCase):
                      patch.object(harness,"query_digit_key",side_effect=digit), \
                      patch.object(harness,"verify_text_pixels",side_effect=verify), \
                      patch.object(harness,"verify_query_caret",side_effect=caret), \
+                     patch.object(harness,"verify_hindi_files",side_effect=lambda image:checks.append(("hindi-files",))), \
+                     patch.object(harness,"verify_hindi_apps_files",side_effect=lambda image:checks.append(("hindi-apps",))), \
+                     patch.object(harness,"verify_hindi_title",side_effect=lambda image,app,enabled:checks.append(("hindi-title",app,enabled))), \
+                     patch.object(harness,"verify_hindi_switcher",side_effect=lambda image,enabled:checks.append(("hindi-switcher",enabled))), \
                      patch.object(harness,"launcher_has_focus",side_effect=focus):
                     harness.exercise_app_command_palette_search(session,Path("mock"),size,park=point)
                 self.assertEqual(tuple(session.position),center)
@@ -1730,6 +1857,41 @@ class NormalDesktopControls(unittest.TestCase):
             print(f"command search route {size[0]}x{size[1]}: {old.moves} -> {new.moves} "
                   f"acknowledged motion packets, {len(new.actions)} unchanged actions, "
                   f"{len(new_checks)} unchanged oracle checks")
+
+    def test_early_native_pilot_retains_distinct_read_only_captures_and_rejects_input_leak(self):
+        for size in ((640,480),(1280,800)):
+            image=(*size,b"")
+            session=SimpleNamespace(output=bytearray(),shot=Mock(return_value=image))
+            keys=[]
+            def key(sess,k,marker):
+                keys.append((k,marker))
+                sess.output.extend(marker.encode()+b"\n")
+            with patch.object(switcher_harness,"acknowledged_key",side_effect=key), \
+                 patch.object(switcher_harness,"move_pointer"),patch.object(switcher_harness,"pointer_button"), \
+                 patch.object(switcher_harness,"utility_keys") as utility, \
+                 patch.object(switcher_harness,"verify_hindi_title") as title, \
+                 patch.object(switcher_harness,"verify_hindi_switcher") as switcher, \
+                 patch.object(switcher_harness,"verify_text_pixels") as text:
+                receipt=switcher_harness.verify_native_pilot(session,Path("mock"),size,(10,60))
+                captures=receipt["captures"]
+                self.assertEqual(receipt["serial_range"],[0,len(session.output)])
+                self.assertEqual(receipt["serial_sha256"],__import__("hashlib").sha256(session.output).hexdigest())
+                self.assertEqual(captures,["pilot-language-settings.ppm","pilot-files-title.ppm","pilot-window-switcher.ppm",
+                    "pilot-terminal-title.ppm","pilot-english-restored.ppm","pilot-calculator-clear-entry.ppm",
+                    "pilot-calculator-clear-pointer.ppm","pilot-calculator-result.ppm","pilot-files-return.ppm"])
+                self.assertEqual(len({c.args[0].name for c in session.shot.call_args_list}),len(captures))
+                self.assertEqual([c.args[1] for c in title.call_args_list],["FILES","TERMINAL","FILES"])
+                self.assertEqual([c.kwargs["enabled"] for c in title.call_args_list],[True,True,False])
+                switcher.assert_called_once_with(image,enabled=True)
+                self.assertIn(("calculator-value","15"),[c.args[1:] for c in text.call_args_list])
+                self.assertEqual(utility.call_count,3)
+                self.assertNotIn("q",[k for k,m in keys])
+                # A real leak marker must remain a failure, never merely a
+                # successful screenshot or an accepted synthetic receipt.
+                def leak(sess,k,marker):sess.output.extend(harness.NAMED_COMMIT.encode())
+                with patch.object(switcher_harness,"acknowledged_key",side_effect=leak):
+                    with self.assertRaisesRegex(AssertionError,"forwarded app input"):
+                        switcher_harness.verify_native_pilot(session,Path("mock"),size,(10,60))
 
     def test_native_utility_icon_oracle_rejects_wrong_silhouette_and_missing_padding(self):
         # Independent authored asset source, not the harness's expected masks.

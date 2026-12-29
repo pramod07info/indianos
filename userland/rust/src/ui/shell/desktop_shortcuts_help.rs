@@ -15,6 +15,7 @@ pub(super) enum Page{Start,Practice(u8),Status,Access,Course,
  #[cfg(not(feature="slint-about"))] CourseReset,
  #[cfg(not(feature="slint-about"))] KeyGuide(bool),
  #[cfg(not(feature="slint-about"))] AccessDetail,
+ #[cfg(not(feature="slint-about"))] HindiPilot,
 }
 
 #[derive(Clone,Copy)]
@@ -29,6 +30,9 @@ pub(super) enum Action{Open(Page),Home,Apps,Search,Target,Restart,Course,CourseB
  #[cfg(not(feature="slint-about"))] KeyGuideBack,
  #[cfg(not(feature="slint-about"))] InspectStatus,
  #[cfg(not(feature="slint-about"))] AccessDetailBack,
+ #[cfg(not(feature="slint-about"))] HindiPilotBack,
+ #[cfg(not(feature="slint-about"))] HindiAppsToggle,
+ #[cfg(not(feature="slint-about"))] HindiTitlesToggle,
 }
 
 use self::Action::{Open,Home,Apps,Search,Target,Restart};
@@ -55,13 +59,94 @@ const START:[LauncherChoice;6]=[
 // Extend Getting Started without changing existing action indexes or the
 // original left-hand Open Apps hit target. Reference pages are informational.
 #[cfg(not(feature="slint-about"))]
-const START_NATIVE:[LauncherChoice;7]=[
+const START_NATIVE:[LauncherChoice;8]=[
  ((32,230,154,28),Help(Apps),b"OPEN APPS",b""),
  START[1],START[2],START[3],START[4],START[5],
  ((194,230,154,28),Help(Open(Page::KeyGuide(false))),b"KEY GUIDE",b""),
+ ((32,64,316,24),Help(Open(Page::HindiPilot)),b"HINDI LABEL PILOT",b""),
 ];
 #[cfg(not(feature="slint-about"))]
 pub(super) const KEY_GUIDE_SLOT:usize=6;
+#[cfg(not(feature="slint-about"))]
+pub(super) const HINDI_PILOT_SLOT:usize=7;
+#[cfg(not(feature="slint-about"))]
+const HINDI_PILOT:[LauncherChoice;5]=[
+ ((32,164,316,36),Focus(1),b"FILES",b""),
+ ((32,124,316,36),Settings(SettingsPage::Home),b"SETTINGS",b""),
+ ((32,87,153,28),Help(Action::HindiPilotBack),b"BACK",b""),
+ ((195,87,153,28),Help(Action::HindiAppsToggle),b"APPS: OFF",b""),
+ ((32,193,316,27),Help(Action::HindiTitlesToggle),b"WINDOW TITLES: OFF",b""),
+];
+// फ़ाइलें: bounded, pre-shaped 1-bit rows derived from Noto Sans
+// Devanagari Regular (SIL OFL 1.1). These are not reusable font
+// metrics or a general Hindi input/shaping implementation.
+// Reproduction and attribution: docs/DESKTOP.md.
+#[cfg(not(feature="slint-about"))]
+const HINDI_FILES_14:[u64;15]=[
+ 0x6e000000,0x58000000,0x10000000,0x30000000,0x7fffffff,0x100c3062,0x100fb062,0x1fc0b1e2,
+ 0x1640b262,0x124fb266,0x1048327c,0x10883360,0x1107b066,0xe0000,0,
+];
+#[cfg(not(feature="slint-about"))]
+const HINDI_FILES_21:[u64;22]=[
+ 0x31e000000000,0x33c000000000,0x60000000000,0x40000000000,0xc0000000000,0xc0000000000,
+ 0x7fffffffffff,0x3fffffdfffff,0x1800300c0304,0x1c00300c0304,0x1f7c3f0c0304,
+ 0x1fee018c3f04,0x19c6018c770c,0x18c63f0c630c,0x1806760c63dc,0x180c600c63f8,
+ 0x181c600c6300,0x1838738c230c,0x18303f8c030c,0x3c00000c,0x70000000,0,
+];
+#[cfg(not(feature="slint-about"))]
+const HINDI_SETTINGS_14:[u64;15]=[
+ 0,0x67838,0xcc60,0x18440,0x304c0,0x3ffffffff,0x88420c88,0x88420c88,0x8e438c8e,0xfe60ccfe,0x86604c86,0x84004c84,0x9800cc98,0x90078c90,0,
+];
+#[cfg(not(feature="slint-about"))]
+const HINDI_SETTINGS_21:[u64;20]=[
+ 0x83e0000,0xcff03e0,0x9c18340,0x3818600,0x3018400,0x6018c00,0x7ffffffffffff,0x3fffffff7ffff,0xc3060c030c30,0xc3060c030c30,0xc3060f830c30,0xc3e701c30c3e,0xe7e780630e7e,0xfee780630fee,0xc0c300630c0c,0xc18200630c18,0xc30000e30c30,0xc6003fc30c60,0xcc001f830cc0,0,
+];
+#[cfg(not(feature="slint-about"))]
+const HINDI_TERMINAL_14:[u64;14]=[
+ 0x73e00,0x1e300,0x18100,0x10100,0x1fffffffff,0x403022310,0x403022310,
+ 0x7f302231c,0x593f3f306,0x493323302,0x413022302,0x423020306,0x44302033c,0,
+];
+#[cfg(not(feature="slint-about"))]
+const HINDI_TERMINAL_21:[u64;20]=[
+ 0x1e0fc000,0x1f7fe000,0x3e07000,0x3c03000,0x3003000,0x6003000,0x7fffffffffffff,
+ 0x3fffffffffffff,0x180060060860c0,0x1c0060060860c0,0x1f7c60060860f8,0x1fee600608601c,
+ 0x19c67fc61c6006,0x18c663c7fe6006,0x180661861e6006,0x180c60060c6006,
+ 0x181c600600600e,0x183860060063fc,0x183060060061f8,0,
+];
+#[cfg(not(feature="slint-about"))]
+const HINDI_NOTES_14:[u64;18]=[
+ 0x1c0,0x300,0x200,0x200,0xfffffff,0x2208660,0x2208660,0x238e660,0x3f8367e,
+ 0x2181666,0x2101660,0x2603660,0x241e660,0,0x38000,0x60000,0x80000,0,
+];
+#[cfg(not(feature="slint-about"))]
+const HINDI_NOTES_21:[u64;25]=[
+ 0,0x1e00,0x3800,0x2000,0x6000,0x6000,0x7ffffffffff,0x3ffffffffff,0xc30180c300,
+ 0xc30180c300,0xc301f0c300,0xc3e038c300,0xe7e00cc3fe,0xfee00cc31e,0xc0c00cc30c,
+ 0xc1800cc300,0xc3001cc300,0xc607f8c300,0xcc03f0c300,0,0x7800000,0xe000000,0x18000000,0x30000000,0,
+];
+#[cfg(not(feature="slint-about"))]
+#[derive(Clone,Copy)]
+pub(super) enum HindiLabel{Files,Settings,Terminal,Notes}
+#[cfg(not(feature="slint-about"))]
+fn hindi_mask(label:HindiLabel,large:bool)->(&'static [u64],i32){
+ use HindiLabel::*;
+ match (label,large){
+  (Files,false)=>(&HINDI_FILES_14,31),(Files,true)=>(&HINDI_FILES_21,47),
+  (Settings,false)=>(&HINDI_SETTINGS_14,34),(Settings,true)=>(&HINDI_SETTINGS_21,51),
+  (Terminal,false)=>(&HINDI_TERMINAL_14,37),(Terminal,true)=>(&HINDI_TERMINAL_21,55),
+  (Notes,false)=>(&HINDI_NOTES_14,28),(Notes,true)=>(&HINDI_NOTES_21,43),
+ }
+}
+#[cfg(not(feature="slint-about"))]
+pub(super) fn hindi_width(label:HindiLabel,large:bool)->i32{hindi_mask(label,large).1}
+#[cfg(not(feature="slint-about"))]
+pub(super) fn draw_hindi_label(scene:&mut super::SceneRow<'_>,x:i32,button_top:i32,button_rows:i32,label:HindiLabel,large:bool,ink:u32){
+ let (rows,width)=hindi_mask(label,large);
+ let top=button_top+(button_rows-rows.len() as i32)/2;
+ let offset=scene.y-top;
+ let Some(&bits)=usize::try_from(offset).ok().and_then(|i|rows.get(i))else{return;};
+ for dx in 0..width{if bits&(1u64<<dx)!=0{scene.fill(x+dx,scene.y,1,1,ink);}}
+}
 #[cfg(not(feature="slint-about"))]
 const KEY_GUIDE_FIRST:[LauncherChoice;2]=[
  ((32,106,154,28),Help(Action::KeyGuideBack),b"BACK",b""),
@@ -144,6 +229,7 @@ pub(super) fn choices(page:Page)->&'static [LauncherChoice]{match page{
  #[cfg(feature="slint-about")] Page::Access=>&ACCESS,
  #[cfg(not(feature="slint-about"))] Page::Access=>&ACCESS_NATIVE,
  #[cfg(not(feature="slint-about"))] Page::AccessDetail=>&ACCESS_DETAIL,
+ #[cfg(not(feature="slint-about"))] Page::HindiPilot=>&HINDI_PILOT,
  Page::Course=>&COURSE,
  #[cfg(not(feature="slint-about"))] Page::CourseIndex(second)=>if second{&INDEX_SECOND}else{&INDEX_FIRST},
  #[cfg(not(feature="slint-about"))] Page::CourseReset=>&COURSE_RESET,
@@ -152,6 +238,7 @@ pub(super) fn heading(page:Page)->&'static [u8]{match page{
  Page::Start=>b"GETTING STARTED",Page::Practice(_)=>b"INPUT PRACTICE",
  Page::Status=>b"DESKTOP STATUS",Page::Access=>b"ACCESSIBILITY STATUS",
  #[cfg(not(feature="slint-about"))] Page::AccessDetail=>b"ADVANCED ACCESS",
+ #[cfg(not(feature="slint-about"))] Page::HindiPilot=>b"HINDI LABEL PILOT",
  Page::Course=>b"DESKTOP TOUR",
  #[cfg(not(feature="slint-about"))] Page::CourseIndex(_)=>b"TOUR LESSON INDEX",
  #[cfg(not(feature="slint-about"))] Page::CourseReset=>b"RESET TOUR?",
@@ -160,7 +247,7 @@ pub(super) fn heading(page:Page)->&'static [u8]{match page{
 pub(super) fn topic_index(page:Page)->usize{match page{
  Page::Start=>0,Page::Practice(_)=>1,Page::Status=>2,Page::Access=>3,Page::Course=>0,
  #[cfg(not(feature="slint-about"))] Page::AccessDetail=>3,
- #[cfg(not(feature="slint-about"))] Page::CourseIndex(_)|Page::CourseReset|Page::KeyGuide(_)=>0,
+ #[cfg(not(feature="slint-about"))] Page::CourseIndex(_)|Page::CourseReset|Page::KeyGuide(_)|Page::HindiPilot=>0,
 }}
 pub(super) fn keyboard_bit(key:u8)->u8{match key{
  b'\t'=>TAB,0x10=>UP,0x0e=>DOWN,_=>0,
@@ -237,6 +324,160 @@ mod tests{
   assert!(m.settings==Some(SettingsPage::Guide(Page::Status)));
   click(&mut m,100,492);
   assert!(m.settings==Some(SettingsPage::Display));
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn hindi_pilot_draws_the_shaped_label_on_the_actual_files_button(){
+  use super::super::{Manager,HIGH_CONTRAST,desktop_accessibility_extra};
+  for (width,height) in [(640u16,480u16),(1280,800)]{
+   for large in [false,true]{
+    let mut wire=manager().wire();wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+    wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+    let mut m=Manager::new(&wire).unwrap();m.control(b"K2").unwrap();m.control(b"Ka").unwrap();
+    m.settings=Some(SettingsPage::Guide(Page::Start));let windows=m.frame.windows;
+    click(&mut m,100,height-52);assert!(m.settings==Some(SettingsPage::Guide(Page::HindiPilot)));assert_eq!(m.front(),2);
+    if large{m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    let [a,b]=(width-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+    let (rows,n):(&[u64],usize)=if large{(&HINDI_FILES_21,47)}else{(&HINDI_FILES_14,31)};
+    let top=height-164+(36-rows.len() as u16)/2;
+    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+     m.access=access;
+     for (i,&bits) in rows.iter().enumerate(){
+      let mut pixels=vec![0;usize::from(width)];m.render_row(top+i as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..n{assert_eq!(pixels[160+dx]==ink,bits&(1<<dx)!=0,"{width} {large} {i} {dx}");}
+     }
+    }
+    let (second,n):(&[u64],usize)=if large{(&HINDI_SETTINGS_21,51)}else{(&HINDI_SETTINGS_14,34)};
+    let top=height-124+(36-second.len() as u16)/2;
+    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+     m.access=access;
+     for (i,&bits) in second.iter().enumerate(){
+      let mut pixels=vec![0;usize::from(width)];m.render_row(top+i as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..n{assert_eq!(pixels[205+dx]==ink,bits&(1<<dx)!=0,"{width} {large} {i} {dx}");}
+     }
+    }
+    click(&mut m,205,height-108);assert!(m.settings==Some(SettingsPage::Home));assert_eq!(m.front(),2);
+    m.settings=Some(SettingsPage::Guide(Page::HindiPilot));
+    click(&mut m,100,height-74);assert!(m.settings==Some(SettingsPage::Guide(Page::Start)));assert_eq!(m.launcher_focus,Some(HINDI_PILOT_SLOT));
+    m.control(b"K\n").unwrap();assert!(m.settings==Some(SettingsPage::Guide(Page::HindiPilot)));
+    m.control(b"K\t").unwrap();assert_eq!(m.front(),2);assert_eq!(m.frame.windows,windows);
+    m.control(b"K\n").unwrap();assert_eq!(m.front(),1);assert!(!m.launcher_open());
+   }
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn bilingual_title_toggle_is_independent_bounded_and_restores_exact_english_pixels(){
+  use super::super::{Manager,HIGH_CONTRAST,desktop_accessibility_extra};
+  for (width,height) in [(640u16,480u16),(1280,800)]{
+   for large in [false,true]{
+    let mut wire=manager().wire();wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+    wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+    let mut m=Manager::new(&wire).unwrap();
+    let park=|m:&mut Manager|{let [a,b]=(width-8).to_le_bytes();let [c,d]=48u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();};
+    let lane=|m:&Manager,slot:usize,span:usize|{
+     let w=m.frame.windows[slot];let x=w.x as usize+18+12*if slot==0{5}else{8}+12;
+     let mut out=Vec::new();
+     for dy in 0..32{let mut pixels=vec![0;usize::from(width)];m.render_row(w.y+2+dy,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();out.extend_from_slice(&pixels[x..x+span]);}
+     out
+    };
+    let windows=m.frame.windows;
+    if large{m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    park(&mut m);
+    let ordinary=lane(&m,0,47);
+    m.control(b"Ka").unwrap();m.settings=Some(SettingsPage::Guide(Page::HindiPilot));m.launcher_focus=None;
+    m.control(b"K\x10").unwrap(); // Up from no focus selects the last choice.
+    assert_eq!(m.launcher_focus,Some(4));assert!(!m.hindi_title_preview&&!m.hindi_label_preview);
+    m.control(b"K\n").unwrap();assert!(m.hindi_title_preview);assert!(!m.hindi_label_preview);
+    m.control(b"Ka").unwrap();park(&mut m);
+    for slot in 0..2{
+     m.control(if slot==0{b"K1"}else{b"K2"}).unwrap();
+     let (rows,n):(&[u64],usize)=match (slot,large){
+      (0,false)=>(&HINDI_FILES_14,31),(0,true)=>(&HINDI_FILES_21,47),
+      (1,false)=>(&HINDI_TERMINAL_14,37),_=>(&HINDI_TERMINAL_21,55)};
+     for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+      m.access=access;let pixels=lane(&m,slot,n);let top=(32-rows.len())/2;
+      for dy in 0..32{for dx in 0..n{
+       let lit=dy>=top&&dy<top+rows.len()&&rows[dy-top]&(1<<dx)!=0;
+       assert_eq!(pixels[dy*n+dx]==ink,lit,"title {slot} {width} {large} {dy} {dx}");
+      }}
+     }
+    }
+    m.access=0;m.control(b"K1").unwrap();park(&mut m);
+    assert_ne!(lane(&m,0,47),ordinary);assert_eq!(m.frame.windows,windows);
+    let restored=Manager::new(&m.wire()).unwrap();assert!(!restored.hindi_title_preview&&!restored.hindi_label_preview);
+    m.control(b"Ka").unwrap();m.settings=Some(SettingsPage::Guide(Page::HindiPilot));
+    click(&mut m,180,height-181);assert!(!m.hindi_title_preview&&!m.hindi_label_preview);
+    m.control(b"Ka").unwrap();park(&mut m);assert_eq!(lane(&m,0,47),ordinary);
+    // A short title must never draw into the title actions or client.
+    m.frame.windows[1].width=180;m.control(b"K2").unwrap();park(&mut m);
+    let short=|m:&Manager|{let mut out=Vec::new();let w=m.frame.windows[1];
+     for dy in 0..35{let mut p=vec![0;usize::from(width)];m.render_row(w.y+dy,&mut p,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();out.extend_from_slice(&p[w.x as usize..(w.x+w.width) as usize]);}out};
+    let baseline=short(&m);m.hindi_title_preview=true;assert_eq!(short(&m),baseline);
+   }
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn bilingual_apps_toggle_is_session_only_and_suppresses_the_replaced_footer(){
+  use super::super::{Manager,HIGH_CONTRAST,desktop_accessibility_extra,dock_quick};
+  for (width,height) in [(640u16,480u16),(1280,800)]{
+   for large in [false,true]{
+    let mut wire=manager().wire();wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+    wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+    let mut m=Manager::new(&wire).unwrap();m.control(b"Ka").unwrap();
+    if large{m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    let park=|m:&mut Manager|{let [a,b]=(width-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();};
+    let frame=|m:&Manager|{let mut v=Vec::new();for y in (height-214..height-187).chain(height-177..height-145).chain(height-141..height-109).chain(height-104..height-72){
+     let mut pixels=vec![0;usize::from(width)];m.render_row(y,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     v.extend_from_slice(&pixels[32..348]);
+    }v};
+    assert!(!m.hindi_label_preview);assert_eq!(m.settings_entry(),super::super::SETTINGS_ENTRY);park(&mut m);let original=frame(&m);
+    m.settings=Some(SettingsPage::Guide(Page::Start));m.launcher_focus=None;park(&mut m);
+    let top=height-64+if large{1}else{5};
+    for y in top..top+if large{21}else{14}{
+     let mut actual=vec![0;usize::from(width)];m.render_row(y,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     let mut expected=vec![0;usize::from(width)];dock_quick::fitted_label(&mut super::super::SceneRow{y:y as i32,pixels:&mut expected},42,top as i32,296,b"HINDI LABEL PILOT",large,0x263550);
+     // The rightmost 12px contains the separate Files icon in regular mode.
+     assert!(actual[42..320].iter().zip(&expected[42..320]).all(|(&a,&b)|(a==0x263550)==(b==0x263550)));
+    }
+    click(&mut m,100,height-52);click(&mut m,245,height-74);assert!(m.hindi_label_preview);
+    click(&mut m,100,height-74);click(&mut m,90,height-216);assert_eq!(m.launcher_mode(),1);park(&mut m);
+    let (rows,n):(&[u64],usize)=if large{(&HINDI_FILES_21,47)}else{(&HINDI_FILES_14,31)};
+    let top=height-177+(32-rows.len() as u16)/2;
+    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+     m.access=access;
+     for (i,&bits) in rows.iter().enumerate(){
+      let mut pixels=vec![0;usize::from(width)];m.render_row(top+i as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..n{assert_eq!(pixels[210+dx]==ink,bits&(1<<dx)!=0,"{width} {large} {i} {dx}");}
+     }
+    }
+    let terminal:(&[u64],usize)=if large{(&HINDI_TERMINAL_21,55)}else{(&HINDI_TERMINAL_14,37)};
+    let notes:(&[u64],usize)=if large{(&HINDI_NOTES_21,43)}else{(&HINDI_NOTES_14,28)};
+    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+     m.access=access;
+     for (x,bottom,(rows,n)) in [(240,141,terminal),(302,104,notes)]{
+      let top=height-bottom+(32-rows.len() as u16)/2;
+      for (i,&bits) in rows.iter().enumerate(){
+       let mut pixels=vec![0;usize::from(width)];m.render_row(top+i as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+       for dx in 0..n{assert_eq!(pixels[x+dx]==ink,bits&(1<<dx)!=0,"app {width} {large} {x} {i} {dx}");}
+      }
+     }
+    }
+    let restored=Manager::new(&m.wire()).unwrap();assert!(!restored.hindi_label_preview);
+    let (settings,n):(&[u64],usize)=if large{(&HINDI_SETTINGS_21,51)}else{(&HINDI_SETTINGS_14,34)};
+    assert_eq!(m.settings_entry(),(145,214,77,27));
+    for access in [0,HIGH_CONTRAST]{
+     m.access=access;let top=height-214+(27-settings.len() as u16)/2;
+     for (i,&bits) in settings.iter().enumerate(){
+      let mut pixels=vec![0;usize::from(width)];m.render_row(top+i as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..n{assert_eq!(pixels[169+dx]==0xffffff,bits&(1<<dx)!=0,"settings {width} {large} {i} {dx}");}
+     }
+    }
+    click(&mut m,151,height-201);assert!(m.settings==Some(SettingsPage::Home));
+    m.access=0;m.control(b"Ka").unwrap();m.control(b"Ka").unwrap();assert!(m.hindi_label_preview);
+    m.settings=Some(SettingsPage::Guide(Page::HindiPilot));click(&mut m,245,height-74);assert!(!m.hindi_label_preview);
+    click(&mut m,100,height-74);click(&mut m,90,height-216);park(&mut m);assert_eq!(m.launcher_mode(),1);
+    assert_eq!(m.settings_entry(),super::super::SETTINGS_ENTRY);assert_eq!(frame(&m),original,"default menu must restore exact header and app pixels");
+   }
+  }
  }
  #[cfg(not(feature="slint-about"))]
  #[test]fn key_guide_is_read_only_and_restores_start_focus(){
@@ -414,6 +655,12 @@ pub(super) fn draw(scene:&mut super::SceneRow<'_>,h:i32,manager:&super::Manager,
   #[cfg(not(feature="slint-about"))] Page::CourseIndex(second)=>manager.help_course.draw_index(scene,h,ink,second),
   #[cfg(not(feature="slint-about"))] Page::CourseReset=>manager.help_course.draw_reset(scene,h,ink),
   Page::Start=>scene.text(42,h-248,b"A APPS  G SET  S SEARCH",ink),
+  #[cfg(not(feature="slint-about"))] Page::HindiPilot=>{
+   let large=manager.access_tools.large_labels();
+   for (off,line) in [(249,b"NO HINDI INPUT YET".as_slice()),(221,b"ENGLISH ROUTES UNCHANGED")]{
+    super::dock_quick::fitted_label(scene,42,h-off,306,line,large,ink);
+   }
+  },
   #[cfg(not(feature="slint-about"))] Page::KeyGuide(apps)=>{
    for (i,line) in (if apps{APPS_KEYS}else{DESKTOP_KEYS}).into_iter().enumerate(){
     if manager.access_tools.large_labels(){

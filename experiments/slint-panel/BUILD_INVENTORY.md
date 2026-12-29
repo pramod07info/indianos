@@ -84,6 +84,55 @@ hash, generated glyph coverage, and its target memory/visual behavior.
 No toolkit promotion, default change or release packaging is authorized
 by the inventory.
 
+## Upstream notice recovery, 2026-12-29
+
+The five missing **packaged** notices above now have a separate
+[upstream-source notice manifest](upstream-notices/manifest.json).
+The original dated build inventory is deliberately unchanged.
+
+For each of the five packages, the downloaded `.crate` archive SHA-256
+matched the exact pinned Cargo.lock checksum. The archive's
+`.cargo_vcs_info.json` identified the upstream Git commit and subdirectory.
+The byte-for-byte `Cargo.toml.orig` matched the source manifest at that
+commit. The root notice files were then retained with their original
+bytes, upstream path, commit, source archive digest, and SHA-256.
+The two distinct Lyon commits contained identical MIT and Apache header
+notice bytes, so their four package references share the two exact files.
+The actual inventory distinguishes taffy (target-compiled) from the
+four host-only build dependencies.
+
+The Lyon Apache file is the upstream copyright/license header, not a
+complete Apache 2.0 license text. Obtaining and reviewing the applicable
+complete terms, any further notices, and the final redistribution set
+remain release review work. The local experiment still declares no
+package license. The Slint licensing choice and IndianOS release terms
+remain unresolved. B03 is still **Blocked**; this does not select a license,
+authorize publication of production binaries or imply a legal opinion.
+
+Offline integrity check (also covered by the existing build inventory
+unit-test suite):
+
+```sh
+python3 tools/verify_slint_upstream_notices.py
+python3 -m unittest discover -s tests -p test_slint_build_inventory.py
+```
+
+For complete source verification, fetch the locked Cargo crates and the
+four exact GitHub source archives into a disposable directory, without
+modifying either package cache or checkout. The manifest lists the
+archive file names and source commit IDs. For example, each upstream
+archive URL is
+`https://codeload.github.com/<owner>/<repo>/tar.gz/<vcs_commit>`.
+The verifier rejects digest, source identity, original manifest or
+notice mismatches; an upstream regenerated archive requires a new
+review rather than silently accepting a different hash.
+
+```sh
+python3 tools/verify_slint_upstream_notices.py \
+  --crate-cache "$CARGO_HOME/registry/cache/<registry-directory>" \
+  --upstream-dir build/slint-notice-sources
+```
+
 ## Re-run the inventory
 
 From the repository root, with Rust 1.96.0 and its freestanding target,

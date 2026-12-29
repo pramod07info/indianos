@@ -921,6 +921,10 @@ pub struct Manager{
  #[cfg(not(feature="slint-about"))]
  applied_history:appearance_studio::AppliedHistory,
  #[cfg(not(feature="slint-about"))]
+ hindi_label_preview:bool,
+ #[cfg(not(feature="slint-about"))]
+ hindi_title_preview:bool,
+ #[cfg(not(feature="slint-about"))]
  recent_commands:[Option<IndexedCommand>;4],
  #[cfg(not(feature="slint-about"))]
  favorite_commands:[Option<IndexedCommand>;4],
@@ -944,6 +948,8 @@ pub struct Manager{
  utility_origin:Option<UtilityOrigin>, // Hub and its child tools share this navigation origin.
  #[cfg(not(feature="slint-about"))]
  status_from_help:bool,
+ #[cfg(not(feature="slint-about"))]
+ drag_origin:Option<(usize,u16,u16)>,
  display_tools:display_tools::State,dock_quick:Option<dock_quick::Menu>,dock_pins:dock_quick::Pins,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,help_course:help::Course,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>,switcher:Option<Switcher>}
 impl Manager{
  pub fn new(bytes:&[u8;64])->Option<Self>{
@@ -965,6 +971,10 @@ impl Manager{
  recipe_shelf:appearance_studio::RecipeShelf::default(),
  #[cfg(not(feature="slint-about"))]
  applied_history:appearance_studio::AppliedHistory::default(),
+ #[cfg(not(feature="slint-about"))]
+ hindi_label_preview:false,
+ #[cfg(not(feature="slint-about"))]
+ hindi_title_preview:false,
    #[cfg(not(feature="slint-about"))]
    recent_commands:[None;4],
    #[cfg(not(feature="slint-about"))]
@@ -986,6 +996,7 @@ impl Manager{
  #[cfg(not(feature="slint-about"))] utility_from_history:None,
  #[cfg(not(feature="slint-about"))] utility_origin:None,
  #[cfg(not(feature="slint-about"))] status_from_help:false,
+ #[cfg(not(feature="slint-about"))] drag_origin:None,
  display_tools:display_tools::State::default(),dock_quick:None,dock_pins:dock_quick::Pins::new(),frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
    appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,help_course:help::Course::new(),access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default(),status_tray:StatusTray::default(),session:None,switcher:None})
  }
@@ -995,6 +1006,7 @@ impl Manager{
   self.drag=None;self.down=true;self.recovery_release=true;
   #[cfg(not(feature="slint-about"))]
   {
+   self.drag_origin=None;
    self.dock_pins.cancel_draft();
    self.reset_utility_input();
    if matches!(self.organizer.page,Some(OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap)){
@@ -1369,6 +1381,12 @@ impl Manager{
     self.status_tray.open();
    },
    #[cfg(not(feature="slint-about"))]
+   CommandTarget::SessionChanges=>{
+    self.set_launcher(true);
+    self.status_tray.open();
+    self.status_action(StatusAction::Open(desktop_status_tray::Page::SessionChanges));
+   },
+   #[cfg(not(feature="slint-about"))]
    CommandTarget::ThemeStudio|CommandTarget::ThemeRecipes=>{
     self.set_launcher(true);
     self.appearance_entry_theme=Some(self.theme);
@@ -1409,11 +1427,18 @@ impl Manager{
      CommandTarget::Converter=>SettingsPage::Converter,
      #[cfg(not(feature="slint-about"))]
      CommandTarget::Capacity=>SettingsPage::Capacity,
+     #[cfg(not(feature="slint-about"))]
+     CommandTarget::HindiLabels=>SettingsPage::Guide(help::Page::HindiPilot),
      _=>SettingsPage::Home,
     });
     if target==CommandTarget::Appearance{self.appearance_entry_theme=Some(self.theme);}
    },
   }
+ }
+ fn settings_entry(&self)->LauncherRect{
+  #[cfg(not(feature="slint-about"))]
+  if self.hindi_label_preview{return (145,214,77,27);}
+  SETTINGS_ENTRY
  }
  fn launcher_panel(&self)->LauncherRect{
   if self.session.is_some(){SESSION_PANEL}
@@ -1968,7 +1993,7 @@ impl Manager{
    LauncherAction::Converter(key)=>{
     self.converter.apply(key);self.launcher_focus=Some(match key{
      desktop_converter::Key::BitReview|desktop_converter::Key::TimeReview|desktop_converter::Key::RadixReview=>0,
-     desktop_converter::Key::BackReview=>desktop_converter::REVIEW_ENTRY,
+     desktop_converter::Key::BackReview=>self.converter.review_entry(),
      desktop_converter::Key::ComposeDuration=>3,
      desktop_converter::Key::DurationApply|desktop_converter::Key::DurationCancel=>desktop_converter::DURATION_ENTRY,
      _=>choice,
@@ -2108,6 +2133,20 @@ impl Manager{
     help::Action::IndexBack=>{
      self.settings=Some(SettingsPage::Guide(help::Page::Course));
      self.launcher_focus=Some(help::INDEX_OPEN_SLOT);
+    },
+    #[cfg(not(feature="slint-about"))]
+    help::Action::HindiAppsToggle=>{
+     if self.settings==Some(SettingsPage::Guide(help::Page::HindiPilot)){self.hindi_label_preview=!self.hindi_label_preview;}
+    },
+    #[cfg(not(feature="slint-about"))]
+    help::Action::HindiTitlesToggle=>{
+     if self.settings==Some(SettingsPage::Guide(help::Page::HindiPilot)){self.hindi_title_preview=!self.hindi_title_preview;}
+    },
+    #[cfg(not(feature="slint-about"))]
+    help::Action::HindiPilotBack=>{
+     if self.settings==Some(SettingsPage::Guide(help::Page::HindiPilot)){
+      self.settings=Some(SettingsPage::Guide(help::Page::Start));self.launcher_focus=Some(help::HINDI_PILOT_SLOT);
+     }
     },
     #[cfg(not(feature="slint-about"))]
     help::Action::KeyGuideBack=>{
@@ -2432,7 +2471,7 @@ impl Manager{
      next.set_launcher(true);
      let switcher=Switcher::new(next.frame.front);
      #[cfg(not(feature="slint-about"))]
-     let switcher=switcher.with_access(next.access_tools.large_labels(),next.access_tools.outline_focus(),next.access&STRONG_FOCUS!=0);
+     let switcher=switcher.with_access(next.access_tools.large_labels(),next.access_tools.outline_focus(),next.access&STRONG_FOCUS!=0).with_hindi_titles(next.hindi_title_preview);
      next.switcher=Some(switcher);
     }else if let Some(switcher)=next.switcher.as_mut(){
      let decision=switcher.key(*key);
@@ -2568,7 +2607,7 @@ impl Manager{
        }else{next.set_launcher(false);}
       },
       None if next.launcher_mode()==1 && launcher_hit(SESSION_ENTRY,x,y,next.frame.height)=>next.open_session(),
-      None if next.launcher_mode()==1 && launcher_hit(SETTINGS_ENTRY,x,y,next.frame.height)=>next.open_settings(),
+      None if next.launcher_mode()==1 && launcher_hit(next.settings_entry(),x,y,next.frame.height)=>next.open_settings(),
       #[cfg(feature="slint-about")]
       None if next.launcher_mode()==2 && next.command_palette().is_none() &&
            launcher_hit(COMMAND_ENTRY,x,y,next.frame.height)=>next.open_command_palette(false),
@@ -2648,6 +2687,51 @@ impl Manager{
   if next.open_notes&&!desktop_launch::notes_activation(self.launcher_mode(),request){return None;}
   #[cfg(not(feature="slint-about"))]
   next.organizer.invalidate_placement(&next.frame);
+  #[cfg(not(feature="slint-about"))]
+  {
+   // Compare only successfully accepted states. Pointer movement, focus
+   // inspection, previews, query text and no-op controls create no entry.
+   if next.frame.front!=self.frame.front{
+    next.status_tray.record_transition(b"FOCUS",if self.frame.front==1{b"FILES"}else{b"TERMINAL"},if next.frame.front==1{b"FILES"}else{b"TERMINAL"});
+   }
+   for (i,name) in [b"FILES".as_slice(),b"TERMINAL"].into_iter().enumerate(){
+    if self.frame.windows[i].minimized!=next.frame.windows[i].minimized{
+     next.status_tray.record_transition(name,if self.frame.windows[i].minimized{b"HIDDEN"}else{b"VISIBLE"},if next.frame.windows[i].minimized{b"HIDDEN"}else{b"VISIBLE"});
+    }
+   }
+   // Retain one placement event per completed drag, not one per raw
+   // pointer packet. A return to the original position is a no-op.
+   // Explicit non-drag placement/undo uses the same accepted geometry.
+   if next.drag.is_some()&&self.drag.is_none(){
+    if let Some((index,_,_))=next.drag{
+     let w=self.frame.windows[index];next.drag_origin=Some((index,w.x,w.y));
+    }
+   }
+   if self.floating.is_some()!=next.floating.is_some(){
+    next.status_tray.record_transition(b"LAYOUT",if self.floating.is_some(){b"TILED"}else{b"FLOATING"},if next.floating.is_some(){b"TILED"}else{b"FLOATING"});
+   }else if next.drag.is_none(){
+    for (index,name) in [b"FILES".as_slice(),b"TERMINAL"].into_iter().enumerate(){
+     let previous=self.frame.windows[index];let current=next.frame.windows[index];
+     let origin=match next.drag_origin{
+      Some((i,x,y)) if i==index=>(x,y),_=>(previous.x,previous.y),
+     };
+     if origin!=(current.x,current.y){next.status_tray.record_move(name,origin,(current.x,current.y));}
+    }
+   }
+   if next.drag.is_none(){next.drag_origin=None;}
+   if self.theme!=next.theme{next.status_tray.record_transition(b"THEME",appearance_studio::theme_name(self.theme),appearance_studio::theme_name(next.theme));}
+   if self.style!=next.style{next.status_tray.record_style(self.style,next.style);}
+   if self.access!=next.access||self.access_tools.checkpoint_masks()!=next.access_tools.checkpoint_masks(){
+    let before=self.access_tools.checkpoint_masks();let after=next.access_tools.checkpoint_masks();
+    next.status_tray.record_aids((self.access,before.0,before.1),(next.access,after.0,after.1));
+   }
+   if self.hindi_label_preview!=next.hindi_label_preview{
+    next.status_tray.record_transition(b"HINDI LABELS",if self.hindi_label_preview{b"ON"}else{b"OFF"},if next.hindi_label_preview{b"ON"}else{b"OFF"});
+   }
+   if self.hindi_title_preview!=next.hindi_title_preview{
+    next.status_tray.record_transition(b"HINDI TITLES",if self.hindi_title_preview{b"ON"}else{b"OFF"},if next.hindi_title_preview{b"ON"}else{b"OFF"});
+   }
+  }
   let front=next.front();*self=next;Some(front)
  }
 }
@@ -2850,6 +2934,18 @@ impl Manager{
     }
     r.text(x+18,wy+11,window_title,window_ink);
     if aid(aids::TITLE_WEIGHT){r.text(x+19,wy+11,window_title,window_ink);}
+    #[cfg(not(feature="slint-about"))]
+    if self.hindi_title_preview{
+     let large=self.access_tools.large_labels();
+     let label=if slot==0{help::HindiLabel::Files}else{help::HindiLabel::Terminal};
+     let start=x+18+12*window_title.len() as i32+12;
+     // Reserve the existing tile/minimize action lane even when that
+     // action is unavailable. Narrow frames retain their English title.
+     let end=x+ww-tile_action_right(slot)-6;
+     if start+help::hindi_width(label,large)<=end{
+      help::draw_hindi_label(&mut r,start,wy+2,32,label,large,window_ink);
+     }
+    }
     }else{
      r.fill(x,wy+wh-2,ww,2,shadow);
     }
@@ -2902,6 +2998,8 @@ impl Manager{
    }
    let mode=self.launcher_mode();
    let heading:&[u8]=match mode{
+    #[cfg(not(feature="slint-about"))]
+    1 if self.hindi_label_preview=>b"APPS",
     #[cfg(not(feature="slint-about"))]
     2 if self.favorite_order()=>b"FAVORITE ORDER",
     #[cfg(not(feature="slint-about"))]
@@ -3142,8 +3240,14 @@ impl Manager{
    }else if self.appearance_entry_theme.is_some(){
     r.text(198,h-bottom+18,b"SESSION ONLY",ink);
    }else if mode==1{
-    let (gx,gy,gw,gh)=SETTINGS_ENTRY;
+    let (gx,gy,gw,gh)=self.settings_entry();
     r.fill(gx,h-gy,gw,gh,button);
+    #[cfg(not(feature="slint-about"))]
+    if self.hindi_label_preview{
+     r.text(gx+5,h-gy+7,b"G",white);
+     help::draw_hindi_label(&mut r,gx+24,h-gy,gh,help::HindiLabel::Settings,self.access_tools.large_labels(),white);
+    }else{r.text(gx+2,h-gy+7,b"SET",white);}
+    #[cfg(feature="slint-about")]
     r.text(gx+2,h-gy+7,b"SET",white);
     let (sx,offset,sw,sh)=SEARCH_ENTRY;
     r.fill(sx,h-offset,sw,sh,button);
@@ -3343,11 +3447,11 @@ impl Manager{
      Some(SettingsPage::AboutSupport)=>about::draw_support(&mut r,self.frame.height,ink),
      Some(SettingsPage::Guide(page))=>help::draw(&mut r,h,self,page,ink),
      #[cfg(not(feature="slint-about"))]
-     Some(SettingsPage::Calculator)=>self.calculator.draw(&mut r,h,ink),
+     Some(SettingsPage::Calculator)=>self.calculator.draw(&mut r,h,ink,self.access_tools.large_labels()),
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::CalculatorHistory(page))=>self.calculator.draw_history(&mut r,h,ink,page,
       self.launcher_focus.and_then(|slot|self.launcher_choices().get(slot)).and_then(|&(_,action,_,_)|
-       if let LauncherAction::CalculatorHistory(action)=action{Some(action)}else{None})),
+       if let LauncherAction::CalculatorHistory(action)=action{Some(action)}else{None}),self.access_tools.large_labels()),
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::Converter)=>self.converter.draw(&mut r,h,ink,self.utility_from_history.is_some(),self.access_tools.large_labels(),self.calculator.import_available()),
      #[cfg(not(feature="slint-about"))]
@@ -3438,6 +3542,9 @@ impl Manager{
     };
     #[cfg(not(feature="slint-about"))]
     let label=match action{
+     Focus(1) if mode==1&&self.hindi_label_preview=>b"1 FILES".as_slice(),
+     LauncherAction::Help(help::Action::HindiAppsToggle) if self.hindi_label_preview=>b"APPS: ON".as_slice(),
+     LauncherAction::Help(help::Action::HindiTitlesToggle) if self.hindi_title_preview=>b"WINDOW TITLES: ON".as_slice(),
      SearchClear if self.app_search.as_ref().is_some_and(AppSearch::can_restore_query)=>b"UNDO CLEAR".as_slice(),
      OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::Home)&&self.organizer.from_layout_details=>b"BACK DETAILS".as_slice(),
      LauncherAction::FavoriteToggle if self.command_preview().is_some_and(|c|self.favorite_commands.contains(&Some(c)))=>b"UNFAVORITE".as_slice(),
@@ -3463,7 +3570,7 @@ impl Manager{
     let foreground_button=active||matches!(action,Setting(ACCESS_TOOLS));
     r.fill(left,h-bottom,width,rows,if foreground_button{button}else if !enabled{shell}else if aid(aids::SEPARATE_ROWS)&&slot%2==1{unfocused}else{title});
     #[cfg(not(feature="slint-about"))]
-    if matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::AppliedHistory)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap))|LauncherAction::UtilityHub|LauncherAction::Capacity(desktop_capacity::Key::CalculatorReview)|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open|desktop_calculator::HistoryAction::MemoryUndo)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear)){
+    if matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::AppliedHistory)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap))|LauncherAction::UtilityHub|LauncherAction::Capacity(desktop_capacity::Key::CalculatorReview)|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open|desktop_calculator::HistoryAction::MemoryUndo)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear)|LauncherAction::Calculator(desktop_calculator::Key::ClearEntry)){
      // The compact title-band history action is a visible button, not a label.
      r.fill(left,h-bottom,width,1,line);
      r.fill(left,h-bottom+rows-1,width,1,line);
@@ -3479,7 +3586,7 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     let utility_control=matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity));
     #[cfg(not(feature="slint-about"))]
-    if large_accent||utility_control||large_session||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||(large&&matches!(self.settings,Some(SettingsPage::DisplayTools(_)|SettingsPage::Guide(help::Page::Start|help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))){
+    if large_accent||utility_control||large_session||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||(large&&matches!(self.settings,Some(SettingsPage::DisplayTools(_)|SettingsPage::Guide(help::Page::Start|help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail|help::Page::HindiPilot)))){
      // A 22-row button cannot fit 21px text plus both focus edges.
      // Keep the complete normal-height label there. On taller controls
      // retain enlarged height and use the dock's shared condensed spacing
@@ -3500,7 +3607,8 @@ impl Manager{
     // About footers and the refine grid already reserve their label bands.
     #[cfg(not(feature="slint-about"))]
     let reserved=(matches!(action,Settings(SettingsPage::Home|SettingsPage::About))&&matches!(self.settings,Some(SettingsPage::About|SettingsPage::AboutScope|SettingsPage::AboutSupport)))
-        ||matches!(action,LauncherAction::CommandRefine(_));
+        ||matches!(action,LauncherAction::CommandRefine(_))
+        ||mode==1&&self.hindi_label_preview&&matches!(action,LauncherAction::Notes);
     #[cfg(not(feature="slint-about"))]
     if enabled&&!large&&!reserved&&lesson.is_none()&&rows>=22{
      let right=left+width-if indexed.is_some(){68}else{8};
@@ -3508,6 +3616,21 @@ impl Manager{
           icons::choice(action,indexed.map(|command|command.target))){
       icons::draw(&mut r,ix,h-bottom+(rows-12)/2,icon,label_ink);
      }
+    }
+    #[cfg(not(feature="slint-about"))]
+    if self.settings==Some(SettingsPage::Guide(help::Page::HindiPilot))&&matches!(action,Focus(1)|Settings(SettingsPage::Home)){
+     let settings=matches!(action,Settings(SettingsPage::Home));let large=self.access_tools.large_labels();
+     help::draw_hindi_label(&mut r,if settings{205}else{160},h-bottom,rows,if settings{help::HindiLabel::Settings}else{help::HindiLabel::Files},large,label_ink);
+    }
+    #[cfg(not(feature="slint-about"))]
+    if mode==1&&self.hindi_label_preview{
+     let sample=match action{
+      Focus(1)=>Some((210,help::HindiLabel::Files)),
+      Focus(2)=>Some((240,help::HindiLabel::Terminal)),
+      LauncherAction::Notes=>Some((302,help::HindiLabel::Notes)),
+      _=>None,
+     };
+     if let Some((x,label))=sample{help::draw_hindi_label(&mut r,x,h-bottom,rows,label,self.access_tools.large_labels(),label_ink);}
     }
     if let Some(command)=indexed{
      r.text(left+width-62,h-bottom+5,command.category,ink);
@@ -3555,7 +3678,7 @@ impl Manager{
    }
    let hint:&[u8]=match mode{1=>b"J SESSION  TAB  ENTER",2=>b"TYPE TAB ENTER BACKSPACE",4=>b"TAB  ENTER  A TO CLOSE",_=>b"TAB ARROWS  ENTER SELECT"};
    #[cfg(not(feature="slint-about"))]
-   let help_owns_footer=matches!(self.settings,Some(SettingsPage::Guide(help::Page::Status|help::Page::Access|help::Page::AccessDetail)))||(matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_))))&&self.access_tools.large_labels());
+   let help_owns_footer=matches!(self.settings,Some(SettingsPage::Guide(help::Page::Status|help::Page::Access|help::Page::AccessDetail|help::Page::Start|help::Page::HindiPilot)))||(matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_))))&&self.access_tools.large_labels());
    #[cfg(feature="slint-about")]
    let help_owns_footer=false;
    let access_page=self.appearance_entry_theme.is_none()&&self.settings==Some(SettingsPage::Accessibility);

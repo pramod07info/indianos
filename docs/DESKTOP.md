@@ -59,12 +59,41 @@ byte or unshaped scalar glyph path is insufficient. These are host
 mask extents, not guest frames, font-memory budgets or localization
 acceptance. A 21 px font can require a taller lane than the current
 21 px English label. The font is available under SIL OFL 1.1 in the
-host distribution; no font, new dependency or generated raster is
-shipped here, and the production licensing/integration decision stays open.
+host distribution. The initial feasibility check shipped no font or
+raster; the later bounded label pilot retains only the explicitly attributed
+pre-shaped bitmasks below. General production localization remains open.
 
-The next implementation should reuse PID4 and its existing bounded
-software row renderer, first with one explicitly selected shaped label
-at 640×480 and 1280×800. Measure actual font/cache/heap overhead and
+The bounded native label pilot is explicitly selected from Settings →
+Shortcuts → Getting Started → Hindi Label Pilot. The genuine Files and Settings actions
+render the pre-shaped words फ़ाइलें and सेटिंग्स beside their English labels,
+with the existing keyboard/pointer focus and app launch boundary. This initial
+two-label proof was extended to four Apps labels below; it is not a Hindi locale, new font engine, or Unicode
+search/input implementation. The native compositor uses 31×15 and
+47×22 Files masks plus 34×15 and 51×20 Settings masks (threshold alpha >=96), 72 u64 rows (576 bytes) for the pilot pair,
+generated with Pillow's RAQM full-word layout at 14 and 21 pixels:
+```python
+m = ImageFont.truetype(font_path, size, layout_engine=ImageFont.Layout.RAQM) \
+    .getmask("फ़ाइलें", mode="L", direction="ltr", language="hi")
+w, h = m.size
+rows = [sum((m[y*w+x] >= 96) << x for x in range(w)) for y in range(h)]
+```
+The source font SHA is recorded above. Unthresholded alpha masks have
+SHA-256 `875e53613db55f425a5f7da9607a3cef7bd9bd31bbf47abb18b76133fa49b5c0`
+and `085161abeba9bf5166a84deb5c3573c78a869d3fd4ff82ae98a12e60e0cd3918`.
+See [asset attribution and OFL](../desktop/HINDI_LABEL_LICENSE.txt).
+The offline check `python3 tools/verify_hindi_label_assets.py` verifies
+all eight embedded Rust arrays, boundary widths and the attributed license
+bytes without installing a font. To reproduce the original RAQM shaping
+independently, add `--font /path/to/NotoSansDevanagari-Regular.ttf` with the
+exact source bytes and shaping versions above. The verifier compares
+unthresholded alpha and packed little-endian u64 rows; it adds no font
+dependency to the native compositor or CI.
+Settings unthresholded alpha mask SHA-256: 3ba8289fbd7b785dad08049b374a125e99791810c41e3b3d6500d557dd5f4e05 and 3fb5c18afb789d7613c0a1026e89e595a6f0a2cbfaead98904eca9a72f7e1559.
+Terminal alpha mask SHA-256: f5d90e0bf1ff6224331673f4410a4681eff4464dc1709912d7b5cf66de990220 and 824550c9111b19b280a109ee4e6c0897723aa256f007ac73fe23423436d6c358. Notes: 025976daaa43d129fa60cdf79ec6f0b7d29857133c2295fdda0727c1e4fa7ad5 and a1fd9820111f702918e258c1243ec5be6ca2bf9ffda3a018577a5697510204b5.
+The font file and shaping libraries are not embedded. The explicit Apps toggle shows four shaped labels (Files, Settings, Terminal and Notes) on the real Apps launcher for the current PID4 session only. It starts Off, keeps the Files hit target, G/Files keyboard actions and English search index, and can be turned Off from the pilot. Terminal and Notes use the same original app routes, with their own shaped 37×14 / 55×20 and 28×18 / 43×25 masks. Together all four words occupy 149 u64 rows (1192 bytes). While enabled, the Apps title is shortened and the Settings header hit rectangle expands without overlapping Search; the original Settings hit region stays inside the widened button. Default English geometry remains byte-for-byte unchanged. The separate **Window Titles** toggle adds the same pre-shaped Files and Terminal labels beside their unchanged English titles. The existing Window Switcher also shows those two labels beside the original numbered English names, without changing the card hit targets, status, geometry, or selection. It is also session-only, starts Off, preserves title actions and client bounds, and falls back to the English title if the window cannot fit the full mask. It does not enable Apps labels or general locale/input state. The pilot must
+pass both actual QEMU viewport sizes independently before target qualification.
+The next implementation should extend this same bounded renderer without
+introducing a second compositor. Measure actual font/cache/heap overhead and
 verify the default English pixels remain unchanged. Then qualify distinct
 input/search, UTF-8 and grapheme-cluster editing, and exact saved-text
 readback after a cold reboot. The owner-bound R076 Unicode editor in

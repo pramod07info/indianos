@@ -1,0 +1,133 @@
+{
+  "cargo_lock_sha256": "252d6c9b0621c9532a5cea9f1e258a6a1b4f54abbe72755a03a14aacc19a73b3",
+  "inventory": "build-inventory-2026-12-27.json",
+  "packages": [
+    {
+      "archive_file": "lyon-extra-path.tar.gz",
+      "archive_sha256": "6797bf06c65e2fe5097a279beadf30c0979934eac3bd0d6a3fa490e259c85a33",
+      "cargo_lock_checksum": "7755f08423275157ad1680aaecc9ccb7e0cc633da3240fea2d1522935cc15c72",
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "lyon_extra",
+      "notices": [
+        {
+          "sha256": "216486f29671a4262efe32af6d84a75bef398127f8c5f369b5c8305983887a06",
+          "stored_path": "lyon-LICENSE-APACHE.txt",
+          "upstream_path": "LICENSE-APACHE"
+        },
+        {
+          "sha256": "80f275e90d799911ed3830a7f242a2ef5a4ade2092fe0aa07bfb2d2cf2f2b95e",
+          "stored_path": "lyon-LICENSE-MIT.txt",
+          "upstream_path": "LICENSE-MIT"
+        }
+      ],
+      "original_manifest_sha256": "39f0b6da7dc1c9ca5e133a470c3bc4a21971527812b34a94c3e76a22879d1ec2",
+      "path_in_vcs": "crates/extra",
+      "repository": "https://github.com/nical/lyon",
+      "roles": [
+        "host-build"
+      ],
+      "vcs_commit": "56219c95c658d4f39de7b190d98e57d5773ba241",
+      "version": "1.1.0"
+    },
+    {
+      "archive_file": "lyon-geom.tar.gz",
+      "archive_sha256": "ad9103516bc10bf33dadb769cbe3bab4c000304f8292a3f930ee501378d544b3",
+      "cargo_lock_checksum": "d82dd26aa4dc0b5b70b9115de59824842bcb43cf4a28e1b1e6d0ad148c93f93e",
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "lyon_geom",
+      "notices": [
+        {
+          "sha256": "216486f29671a4262efe32af6d84a75bef398127f8c5f369b5c8305983887a06",
+          "stored_path": "lyon-LICENSE-APACHE.txt",
+          "upstream_path": "LICENSE-APACHE"
+        },
+        {
+          "sha256": "80f275e90d799911ed3830a7f242a2ef5a4ade2092fe0aa07bfb2d2cf2f2b95e",
+          "stored_path": "lyon-LICENSE-MIT.txt",
+          "upstream_path": "LICENSE-MIT"
+        }
+      ],
+      "original_manifest_sha256": "7312cd6146fe6a06dbbb854078e5899fd0ed543f119727faf658057d65cc89b5",
+      "path_in_vcs": "crates/geom",
+      "repository": "https://github.com/nical/lyon",
+      "roles": [
+        "host-build"
+      ],
+      "vcs_commit": "db98d26a1a90076a7a894262dcb51117eef643c8",
+      "version": "1.0.20"
+    },
+    {
+      "archive_file": "lyon-extra-path.tar.gz",
+      "archive_sha256": "6797bf06c65e2fe5097a279beadf30c0979934eac3bd0d6a3fa490e259c85a33",
+      "cargo_lock_checksum": "5c463f9c428b7fc5ec885dcd39ce4aa61e29111d0e33483f6f98c74e89d8621e",
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "lyon_path",
+      "notices": [
+        {
+          "sha256": "216486f29671a4262efe32af6d84a75bef398127f8c5f369b5c8305983887a06",
+          "stored_path": "lyon-LICENSE-APACHE.txt",
+          "upstream_path": "LICENSE-APACHE"
+        },
+        {
+          "sha256": "80f275e90d799911ed3830a7f242a2ef5a4ade2092fe0aa07bfb2d2cf2f2b95e",
+          "stored_path": "lyon-LICENSE-MIT.txt",
+          "upstream_path": "LICENSE-MIT"
+        }
+      ],
+      "original_manifest_sha256": "f32c18792650c570d5751f9a7b4748931aafa96b88c08565a9a5c23fa3bd73c5",
+      "path_in_vcs": "crates/path",
+      "repository": "https://github.com/nical/lyon",
+      "roles": [
+        "host-build"
+      ],
+      "vcs_commit": "56219c95c658d4f39de7b190d98e57d5773ba241",
+      "version": "1.0.19"
+    },
+    {
+      "archive_file": "rspolib.tar.gz",
+      "archive_sha256": "9bbe9cb7fa1f92c9ab80eff9b784aac55b67fe3e9c2e27e3c131b7780cdabf65",
+      "cargo_lock_checksum": "4fda9a7796aff63a7b1b39ccc93fffaaf65e20042984b4843041a49ca4677535",
+      "declared_license": "MIT",
+      "name": "rspolib",
+      "notices": [
+        {
+          "sha256": "4fe9b5fce8fd028261959d039d19ef66182be088ab48ffa97dbeaef7b35e39c3",
+          "stored_path": "rspolib-LICENSE.txt",
+          "upstream_path": "LICENSE"
+        }
+      ],
+      "original_manifest_sha256": "1b100c18b4b00dcc70b0db703a5ce1f9e4789c4b4da5e5068ed2da62bca241ba",
+      "path_in_vcs": "rust",
+      "repository": "https://github.com/mondeja/rspolib",
+      "roles": [
+        "host-build"
+      ],
+      "vcs_commit": "8170d99ebad29d894712ccb3dc6d0be2198d3055",
+      "version": "0.1.2"
+    },
+    {
+      "archive_file": "taffy.tar.gz",
+      "archive_sha256": "58b8d38ccd8a5e345d69e4713d6b402e4a9b7a3e1278d479a627757b322b1d48",
+      "cargo_lock_checksum": "31f7bd2d97198df05186f93a3a3c306845f40e8b3c22bf9279cdd7e5cf5fea7d",
+      "declared_license": "MIT",
+      "name": "taffy",
+      "notices": [
+        {
+          "sha256": "f97daf1a0124413dccf399a4e6626b4b74acd05282f80b6d64ac82225650b77a",
+          "stored_path": "taffy-LICENSE.txt",
+          "upstream_path": "LICENSE"
+        }
+      ],
+      "original_manifest_sha256": "25c5112cdcd103b40b44a622edb12335991d5b110056be2f8a6d5680f66a3455",
+      "path_in_vcs": "",
+      "repository": "https://github.com/DioxusLabs/taffy",
+      "roles": [
+        "target-compiled"
+      ],
+      "vcs_commit": "0064bd54cbe38bf1d8bcd6ec6ab0704d45fb048a",
+      "version": "0.15.1"
+    }
+  ],
+  "schema_version": 1,
+  "scope": "Retained source notices absent from packaged crates in the 2026-12-27 actual build inventory; no license alternative selected and no production distribution decision."
+}

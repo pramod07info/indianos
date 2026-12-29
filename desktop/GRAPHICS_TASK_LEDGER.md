@@ -40,7 +40,7 @@ For future reviews, keep task IDs stable. Use **Planned**, **In progress**, **Bl
 | E04 | A4 | Implement the pilot using existing desktop integration | E03 | Interactive route using real state; keyboard and pointer parity | In progress |
 | E05 | A4 | Verify viewport, focus order and visual accessibility | E04 | Minimum viewport examples, keyboard walkthrough and contrast checks | Verified |
 | E06 | A4 | Ship the pilot with measurable opt-in/promotion criteria | E05 | Exact-main evidence, owner and rollback test; default remains explicit | In progress |
-| E07 | A4 | Define Orbit reuse and Ops Plane headless boundary | E03 | Shared interface inventory and dependency isolation check | Planned |
+| E07 | A4 | Define Orbit reuse and Ops Plane headless boundary | E03 | Shared interface inventory and dependency isolation check | In progress |
 | F01 | A5 | Benchmark tiny-skia for a defined vector drawing gap | D05 | Pinned no-std/alloc feasibility, visual parity and comparative measurements | Planned |
 | F02 | A5 | Decide whether to retain, integrate or defer tiny-skia | F01 | Evidence-backed decision; no duplicate always-on renderer | Deferred |
 | F03 | A5 | Design the future GPU backend and submission interface | D08 | Separate architecture, target hardware list, resource/lifecycle boundaries | Planned |
@@ -49,6 +49,30 @@ For future reviews, keep task IDs stable. Use **Planned**, **In progress**, **Bl
 | R01 | Audit | Perform later evidence audit with a pinned baseline | D08 | Record actionable findings, checked revisions and blockers; no completion by merge alone | In progress |
 
 C04 builds on the [native software pixel adapter](SOFTWARE_UI_PROBE.md). See the exact-revision audit below for the adapter host checks and actual Slint-to-PID4 receipt. These observations qualify the scoped pixel and interaction tests, not production Slint adoption.
+
+**2026-12-29 B03 follow-up:** The five package notice gaps in the dated
+inventory now have exact upstream-source evidence in
+[the notice recovery manifest](../experiments/slint-panel/upstream-notices/manifest.json).
+Each published crate digest matches Cargo.lock and each original manifest
+matches its exact upstream revision. This narrows the notice-retrieval
+gap, but does not choose Slint licensing or IndianOS distribution terms;
+complete applicable notices and release-use review remain open. B03
+stays Blocked.
+
+**2026-12-29 E07 follow-up:** The architecture now maps existing shared
+Ring 3 graphical interfaces to a future Orbit workspace and the explicit
+console build boundary to future headless Ops Plane. Host Make/profile
+checks verify no desktop services or Slint dependencies in console and
+reject graphical pilots under that personality. This is a source/build
+boundary, not the new products or complete guest service qualification.
+
+**2026-12-29 B06 follow-up:** Added one-time controlled PID4 allocator
+pressure/reclaim evidence to the existing opt-in Slint pilot, before real
+card rendering. Ordinary and deliberate stress peaks are separately
+recorded; the actual pinned allocator passed five local live-occupancy
+fixtures and the Slint target build remains within its page budget.
+Exact new guest normal/replacement receipts are still pending. B06
+remains In progress, and this is not general allocation-error recovery.
 
 ## Evidence record template
 
@@ -574,3 +598,92 @@ with different compression and order passed the new strict check. The
 first exact-head CI run with the portable field remains pending. D04,
 D05 and D08 remain In progress: active gesture and allocation failure,
 real hardware and exact final release qualification remain separate.
+
+### Native utility scanline work, host-only differential benchmark (D05)
+
+The native Calculator, Number Converter and Data Size already render
+bounded, authenticated session-local values. Skip numeric formatting and
+glyph dispatch only on scanlines outside their actual content bands; the
+ordinary and Large Labels layouts, focus and input routing stay unchanged.
+The host fixture compares full frames, including keypad and surrounding
+desktop pixels, not cropped labels.
+
+On the local Rust 1.96.0 optimized host fixture, the immediately preceding
+source tree `f288f97526b75eaad0e9754f18f97f333d5c9cc5` and this
+change produced 242 byte-identical P6 frames. For each scene, compile the fixture with
+`rustc --edition=2021 -O tools/native_shell_pixel_contract.rs -o /tmp/native-contract`
+and run `/tmp/native-contract /tmp/render-fixture --benchmark`. It renders
+24 full frames without screenshot I/O. Three sequential alternating before/after
+runs were compared using each scene's median. Across the 56 numeric utility
+states at each viewport, the sums were:
+
+| Viewport | Before | After | Host reduction |
+| --- | ---: | ---: | ---: |
+| 640×480 | 572.042 ms | 545.549 ms | 4.63% |
+| 1280×800 | 891.561 ms | 778.434 ms | 12.69% |
+
+This is host-only per-frame work, not a QEMU timing result, hardware
+measurement, or release qualification. Exact-head guest validation and
+D05's target measurement remain pending. The frozen alpha, required
+guest assertions and optional Slint route are unchanged.
+
+### Exact #1094 PR: strict portable Slint matrix replay (2026-12-29)
+
+The repaired [PR #1094 head 63c9c54a522d75d2399d593a463b1f8515a72b76](https://github.com/pramod07info/indianos/commit/63c9c54a522d75d2399d593a463b1f8515a72b76)
+passed its [real Slint About QEMU matrix](https://github.com/pramod07info/indianos/actions/runs/52523930312).
+Independently downloaded all three actual CI archives; their sizes, ZIP CRC
+and GitHub SHA-256 digests match. The strict replay now matches the CI
+matrix summary including both portable member-byte digests, actual
+framebuffer pixels, first/final native Files frames, real fault boundaries,
+per-incarnation card events and shared binary identity.
+
+| Viewport / summary | Artifact ID | Archive SHA-256 |
+| --- | --- | --- |
+| 1280×800 | 18146611169 | `15d98f534c757f09dd8f0bf514acc6ceaaa0174bacd807dec9738c73b2b670af` |
+| 640×480 | 18146066985 | `aee9b308038603501bf1b4f405de7e33e0cc1795fa19cd9d38b7146510682c9c` |
+| Matrix summary | 18145527586 | `0e69a196a912e187275d96f2235914c45939f5850e2738e47c974257e5818d84` |
+
+Both viewports independently contain 46 completed card transitions,
+3,352 retained heap bytes and 4,688 ordinary peak heap bytes. The final
+healthy Files readback and native fallback passed at both sizes.
+The fault serial boundaries are 47,821 and 43,333 respectively. The shared
+recovery compositor SHA-256 is
+`8558dc98e63fcc9426b1ec0a7255ec908e854485610e858e206907f1cb0a7381`;
+the initramfs is
+`c554d22d564e75bdc8124eaa52c9b3dc671c41c19ef826c106f500afd97a3633`;
+the kernel is
+`2a87848fedd98f91790f4f22783f3c58f44ae4474685afdedeb62af1c309e962`.
+
+| Viewport | Cold / max-warm Display frame cycles | Before fault About open / close | Replacement About open / close |
+| --- | --- | --- | --- |
+| 1280×800 | 1,148,643,812 / 1,095,398,938 | 1,116,221,554 / 1,049,149,756 | 1,105,156,182 / 1,042,619,488 |
+| 640×480 | 697,670,956 / 641,809,064 | 678,773,346 / 609,256,938 | 666,763,646 / 608,946,324 |
+
+These whole-frame counters include native composition and upload; do not
+treat them as isolated Slint or physical latency. Re-running the same
+actual archives with `--require-heap-pressure` correctly rejects them:
+the controlled pressure receipts added in the next batch did not exist
+on this PR. B06, D04, D05 and D08 remain **In progress**; this is not
+active-gesture fault, allocator panic, final release or hardware
+qualification. The full native combined regression for #1094 was still
+running when this evidence was independently replayed.
+
+### Early read-only Notes Help evidence (2026-12-29)
+
+The existing short window-switcher QEMU workflow already exercises native
+Hindi window titles and Calculator Clear Entry without app input. Add a
+**separate** subsequent Notes Help journey, using the same ordinary desktop
+image and disposable copy. It physically opens Notes, visits all six topics
+through the existing checked digit map, returns to its menu, closes it and
+verifies unobstructed Files readback. This targets the old #1094 combined
+harness error where valid digit 3 was rejected before delivery.
+
+The original compositor-only proof still forbids every app acknowledgement.
+The new Notes serial interval requires fresh Terminal acknowledgements,
+an exact launcher open and return to Files, and rejects storage or power
+markers. Both intervals are nonoverlapping and bound to the same complete
+boot, indexed screenshots and equal media hashes. Independent archive
+replay verifies all six topic titles and exact text rows. Host harness and
+synthetic archive negative controls pass; real early-guest acceptance
+remains pending on the next exact PR. Do not count it as a new qualified
+gate or replace the full physical desktop regression.

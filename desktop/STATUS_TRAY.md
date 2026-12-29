@@ -106,3 +106,41 @@ whereas a subsequent meaningful change does. Recovery survives closing
 the tray, but not a new compositor session. Neither preview nor Undo
 changes the held snapshot, checkpoint, window layout or settings. The
 opt-in Slint build retains its existing controls.
+
+### Session Changes (native)
+
+Diagnostics → Session Changes displays the last four actual compositor-owned
+accepted state changes, newest first. Window focus, visibility and layout,
+completed window placements, applied (not previewed) theme/style, visual aids
+and the session Hindi label toggle are recorded. A multi-packet drag records
+only one completed displacement; returning to its origin is a no-op.
+Pointer motion, query or editor contents, empty actions and external events
+are not collected. This is a read-only session activity list, not a
+persistent log, notification service, source of timestamps, or claim of
+hidden hardware state. The history is reset by compositor replacement or
+reboot. Ordinary status hold/checkpoint receipts and existing pin behavior
+remain independent.
+
+Select **Detail 1–4** with keyboard focus/Enter or the pointer to inspect
+the corresponding retained event. Movement details show exact accepted
+before/after window origins; focus, visibility, layout, theme and Hindi
+labels show exact old/new values. Style Change displays the retained
+accent, wallpaper, chrome and dock tokens in the same terms as Style
+Studio. Visual Aids displays only the changed standard/advanced/reading
+flags, four per page, with Previous and Next and a page count in the title.
+Browsing never reapplies these values, switches apps or restores older
+window placements. Back restores the original detail focus. Any newer
+transition invalidates the inspected entry (even if its visible label was
+identical); return to current entries and select again. This native-only
+history is independent of the optional Slint build.
+
+Clear Changes is deliberately a separate confirmation with no initial focus. Cancel retains the exact current list; confirmation permanently clears only the displayed shell history, never files or settings. A new accepted transition invalidates the pending snapshot and requires a fresh review. No hidden undo copy is retained.
+
+
+**History Options** in Diagnostics explicitly pauses or resumes session
+history collection. Existing entries stay available for inspection or
+separate confirmed clearing. While paused, accepted shell actions still
+work normally but are not added to the activity list. Resume records only
+future accepted actions, never backfills the paused interval. Changing
+this preference itself does not create an entry; compositor replacement
+resets both the preference (On) and history.

@@ -163,9 +163,45 @@ and native labels, native Input Practice and High Contrast, stock Files and
 Terminal, and unchanged storage. The tested scope is QEMU; this flag does not
 make Slint a production toolkit or license its distribution.
 
-The guest evidence records peak Slint arena usage and cold/warm Display frame
-cycle counts. Cold counts include preparation of all cards and composition,
-not input-to-screen latency or a hardware performance claim.
+The guest evidence records **ordinary card** peak Slint arena usage and
+cold/warm Display frame cycle counts. Cold counts include preparation of
+all cards, the explicit allocator-pressure test below and composition, not
+input-to-screen latency or a hardware performance claim.
+
+### Controlled PID4 allocator-pressure evidence
+
+Only this opt-in test pilot runs a one-time fallible allocation pressure
+probe while the real Slint platform and Settings component are live,
+before rendering their three cards. It reuses the existing PID2 bounded
+probe: hold no more than sixteen 4 KiB blocks, require a rejected extra
+allocation, verify allocated block endpoints, release every successful
+allocation, require exact original heap occupancy, and retry a fallible
+allocation. The test does not deliberately panic, synthesize an allocation
+failure, add a syscall or change the native compositor. Failure selects
+the existing native fallback; the real Slint acceptance cannot pass.
+
+The first committed card frame publishes a separate `allocator pressure`
+receipt containing live occupancy, reclaimed occupancy, pre-probe ordinary
+high-water and deliberate stress high-water. A completely full 32 KiB arena
+is valid for the stress peak, but exceeding it is not. The ordinary frame
+peak resumes from its previous measured value and deliberately excludes
+test pressure; the actual stress peak is retained independently, not
+discarded. The guest harness requires one successful receipt on the healthy
+journey and one for **each** PID4 incarnation in the actual replacement
+case. It also requires real card pixels and unchanged Files/Terminal
+checks after the probe. The offline replayer verifies the fields and
+first-frame binding; the updated CI requires pressure evidence at both
+viewport sizes, while older receipts remain replayable without claiming
+it.
+
+Local validation of the pinned real linked-list allocator in a 32 KiB
+host arena preserved live contents and occupancy at five different live
+sizes, including an exactly full stress peak of 32,768 bytes. The target
+release ELF is within 125/128 image-plus-stack pages. These are host
+allocator/compile checks, not a guest result: real Slint component and PID4
+replacement acceptance still require the new exact-head QEMU receipts. This
+does not establish recovery from arbitrary infallible allocation failures,
+an interrupted active gesture, or production Slint readiness.
 
 
 ### Independently verify a downloaded timed-lab artifact

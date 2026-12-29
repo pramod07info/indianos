@@ -11,7 +11,7 @@ import sys
 
 from test_normal_desktop_qemu import (
     verify_layout_review_header, verify_recipe_comparison_swatches,
-    verify_text_pixels, verify_capacity_decimal, verify_utility_family_large, verify_large_window_switcher, verify_large_session, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_converter_radix_review, verify_display_preset,
+    verify_text_pixels, verify_hindi_title, verify_hindi_switcher, verify_capacity_decimal, verify_utility_family_large, verify_large_capacity_primary, verify_large_converter_primary, verify_calculator_large, verify_calculator_large_history, verify_calculator_large_memory, verify_large_window_switcher, verify_large_session, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_converter_radix_review, verify_display_preset,
 )
 from test_r029_desktop_qemu import parse_ppm, color_at
 
@@ -23,6 +23,10 @@ def verify(output: Path, width: int, height: int) -> None:
             raise AssertionError("host shell fixture viewport mismatch")
         return image
 
+    verify_hindi_title(frame("hindi-files-title"),"FILES",enabled=True)
+    verify_hindi_switcher(frame("hindi-window-switcher"),enabled=True)
+    verify_hindi_title(frame("hindi-terminal-title"),"TERMINAL",enabled=True)
+    verify_hindi_title(frame("hindi-title-restored"),"FILES",enabled=False)
     verify_text_pixels(frame("tour-start"),"help-tour-progress","1/10 0 READ")
     index=frame("tour-index-second")
     verify_text_pixels(index,"help-tour-index-lesson-4","DESKTOP TOOLS")
@@ -121,6 +125,14 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(cleared,"calculator-first","NONE")
     verify_text_pixels(cleared,"calculator-value","7")
     verify_text_pixels(cleared,"calculator-status","CHOOSE AN OPERATOR")
+    verify_text_pixels(cleared,"calculator-clear-entry","CE")
+    for entry in ("key","pointer"):
+        f=frame("calculator-clear-entry-"+entry)
+        verify_text_pixels(f,"calculator-first","12")
+        verify_text_pixels(f,"calculator-operator","ADD")
+        verify_text_pixels(f,"calculator-value","0")
+        verify_text_pixels(f,"calculator-status","ENTER SECOND NUMBER")
+    verify_text_pixels(frame("calculator-clear-entry-result"),"calculator-value","15")
     for name in ("converter-bit-review","converter-bit-review-inert"):
         verify_converter_bit_review(frame(name),2147483649)
     returned=frame("converter-bit-review-return")
@@ -138,6 +150,12 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(frame("converter-radix-blocked"),"converter-output","NONE")
     verify_text_pixels(frame("converter-radix-blocked"),"converter-status","OUT OF RANGE DEL OR CLR")
     verify_text_pixels(frame("converter-radix-recovered"),"converter-output","FFFFFFFF")
+    verify_text_pixels(frame("converter-hex-bases"),"converter-hex-bases","BASES")
+    for name in ("converter-hex-all-radices","converter-hex-all-radices-inert"):
+        verify_converter_radix_review(frame(name),255)
+    for f,v in (("converter-hex-review-return","FF"),("converter-hex-digit-after-review","FFA")):
+        verify_text_pixels(frame(f),"converter-input-name","HEX INPUT")
+        verify_text_pixels(frame(f),"converter-input",v)
 
     capacity=frame("capacity-all")
     verify_text_pixels(capacity,"capacity-all-title","ALL UNITS")
@@ -154,6 +172,18 @@ def verify(output: Path, width: int, height: int) -> None:
     if frame("session-large-guide-inert")!=frame("session-large-guide"):
         raise AssertionError("Host guide input changed state")
     verify_utility_family_large(frame("utility-family-large-labels"))
+    verify_large_capacity_primary(frame("capacity-large-max-byte-input"),"18446744073709551615","TB","18446744","REM","73709551615")
+    verify_large_capacity_primary(frame("capacity-large-reverse-exact"),"2","BYTES","2199023255552","EXACT")
+    verify_large_capacity_primary(frame("capacity-large-reverse-si"),"2","BYTES","2000000000000","EXACT")
+    verify_calculator_large(frame("calculator-large-overflow"),"FIRST","-2147483648","-1","DIV","NUMBER OUT OF RANGE")
+    verify_calculator_large(frame("calculator-large-repeat"),"REPEAT","3","18","ADD","REPEAT RESULT")
+    verify_calculator_large_history(frame("calculator-large-history-detail"))
+    verify_calculator_large_memory(frame("calculator-large-memory-preview"),restored=False)
+    verify_calculator_large_memory(frame("calculator-large-memory-restored"),restored=True)
+    verify_large_converter_primary(frame("converter-large-decimal"),"DEC",4294967295)
+    verify_large_converter_primary(frame("converter-large-binary"),"BIN",4294967295)
+    verify_large_converter_primary(frame("converter-large-hex-overflow"),"HEX",4294967295,invalid=True)
+    verify_large_converter_primary(frame("converter-large-seconds"),"TIME",4294967295)
     large_tools=frame("display-tools-large-labels")
     verify_text_pixels(large_tools,"display-tools-hint","TAB ENTER  A CLOSE")
     verify_text_pixels(large_tools,"display-tools-presets-label","DISPLAY PRESETS")

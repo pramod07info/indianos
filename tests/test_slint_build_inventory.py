@@ -1,6 +1,8 @@
 import copy
 import hashlib
 import importlib.util
+import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -123,6 +125,69 @@ class SlintBuildInventoryTests(unittest.TestCase):
         self.meta["packages"][1]["license_file"] = "../outside.txt"
         with self.assertRaises(ValueError):
             self.inventory()
+
+
+class SlintUpstreamNoticeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        script = SCRIPT.with_name("verify_slint_upstream_notices.py")
+        spec = importlib.util.spec_from_file_location("upstream_notices", script)
+        cls.verify_module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.verify_module)
+        cls.original = SCRIPT.parents[1] / "experiments/slint-panel"
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        for name in ("Cargo.lock", "build-inventory-2026-12-27.json"):
+            shutil.copy(self.original / name, self.root / name)
+        shutil.copytree(self.original / "upstream-notices", self.root / "upstream-notices")
+        self.manifest = self.root / "upstream-notices/manifest.json"
+
+    def modify_manifest(self, change):
+        record = json.loads(self.manifest.read_text())
+        change(record)
+        self.manifest.write_text(json.dumps(record))
+
+    def test_pinned_notices_cover_the_missing_package_inventory(self):
+        self.assertEqual(self.verify_module.verify(self.root), (5, 4))
+
+    def test_tampered_notice_and_unindexed_file_are_rejected(self):
+        file = self.root / "upstream-notices/taffy-LICENSE.txt"
+        original = file.read_bytes()
+        file.write_bytes(original + b"changed")
+        with self.assertRaisesRegex(ValueError, "notice hash mismatch"):
+            self.verify_module.verify(self.root)
+        file.write_bytes(original)
+        (self.root / "upstream-notices/unindexed.txt").write_text("unindexed")
+        with self.assertRaisesRegex(ValueError, "unindexed"):
+            self.verify_module.verify(self.root)
+
+    def test_missing_package_and_wrong_role_are_rejected(self):
+        original = self.manifest.read_text()
+        self.modify_manifest(lambda d: d["packages"].pop())
+        with self.assertRaisesRegex(ValueError, "coverage is incomplete"):
+            self.verify_module.verify(self.root)
+        self.manifest.write_text(original)
+        self.modify_manifest(lambda d: d["packages"][0].update(roles=["target-compiled"]))
+        with self.assertRaisesRegex(ValueError, "identity differs"):
+            self.verify_module.verify(self.root)
+
+    def test_wrong_lock_and_unsafe_notice_path_are_rejected(self):
+        lock = self.root / "Cargo.lock"
+        original = lock.read_bytes()
+        lock.write_bytes(original + b"\n# changed")
+        with self.assertRaisesRegex(ValueError, "dependency lock"):
+            self.verify_module.verify(self.root)
+        lock.write_bytes(original)
+        self.modify_manifest(lambda d: d["packages"][0]["notices"][0].update(stored_path="../outside"))
+        with self.assertRaisesRegex(ValueError, "unsafe"):
+            self.verify_module.verify(self.root)
+
+    def test_archive_verification_requires_both_sources(self):
+        with self.assertRaisesRegex(ValueError, "both source archive directories"):
+            self.verify_module.verify(self.root, crate_cache=self.root)
 
 
 if __name__ == "__main__":

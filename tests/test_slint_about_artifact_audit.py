@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 try:
     from audit_slint_about_artifact import audit, audit_matrix, compare_measurements, compare_recovery_measurements, fault_boundary, FRAME_SCOPE, RECOVERY_SCOPE, SOURCE_ROOT, recovery_source_identity, portable_content_digest, verify_matrix_summary
-    from test_slint_about_qemu import FRAME_PRESENTED_LINE, FRAME_PUBLISHED_LINE, verify_samples
+    from test_slint_about_qemu import FRAME_PRESENTED_LINE, FRAME_PUBLISHED_LINE, verify_samples, verify_pressure_receipt, verify_recovery_pressure
 finally:
     sys.path.pop(0)
 
@@ -53,6 +53,55 @@ class AboutArtifactAudit(unittest.TestCase):
                     compare_measurements(dict(receipt, **{key: bad}), serial, geometry)
             with self.assertRaises(AssertionError):
                 compare_measurements(receipt, serial.replace(b"heap=0x0d18", b"heap=0x0d19", 1), geometry)
+
+    def test_healthy_pressure_receipt_is_bound_to_first_open_and_exact_reclamation(self):
+        geometry = (640, 480)
+        old = self.serial(geometry)
+        marker = b"IndianOS user: desktop PID4 allocator pressure used=0x0fa0 reclaimed=0x0fa0 ordinary=0x1250 pressure=0x7fa0\n"
+        first_open = b"IndianOS user: desktop PID4 Slint Display open"
+        serial = old.replace(first_open, marker + first_open, 1)
+        expected = {"used_before": 4000, "used_after": 4000, "ordinary_peak_before": 4688, "pressure_peak": 32672}
+        self.assertEqual(verify_samples(serial, geometry, require_pressure=True)["Pressure"], expected)
+        # The real 32 KiB linked-list arena can be exactly full before a
+        # fallible additional allocation is rejected; exceed, not equality,
+        # is invalid for the deliberate pressure peak.
+        full = serial.replace(b"pressure=0x7fa0", b"pressure=0x8000")
+        self.assertEqual(verify_samples(full, geometry, require_pressure=True)["Pressure"]["pressure_peak"], 32768)
+        receipt = self.receipt(serial, geometry)
+        receipt["pid4_heap_pressure"] = expected
+        self.assertEqual(compare_measurements(receipt, serial, geometry)["Pressure"], expected)
+        for bad in (old, serial.replace(b"reclaimed=0x0fa0", b"reclaimed=0x0fa1"),
+                    serial.replace(b"pressure=0x7fa0", b"pressure=0x8001"),
+                    serial.replace(b"pressure=0x7fa0", b"pressure=0x1250"),
+                    marker + old, serial + marker,
+                    serial.replace(b"ordinary=0x1250", b"ordinary=0x1260")):
+            with self.subTest(bad=bad[:120]), self.assertRaises(AssertionError):
+                verify_samples(bad, geometry, require_pressure=True)
+        with self.assertRaises(AssertionError):
+            compare_measurements(self.receipt(serial, geometry), serial, geometry)
+        with self.assertRaises(AssertionError):
+            compare_measurements(dict(receipt, pid4_heap_pressure={}), serial, geometry)
+        # Old archives remain replayable without gaining a pressure claim.
+        self.assertIsNone(verify_pressure_receipt(old))
+
+    def test_replacement_requires_one_new_pressure_receipt_on_each_process(self):
+        geometry = (640, 480)
+        marker = b"IndianOS user: desktop PID4 allocator pressure used=0x0fa0 reclaimed=0x0fa0 ordinary=0x1250 pressure=0x7fa0\n"
+        frame = FRAME_PRESENTED_LINE+b"\n"+(b"IndianOS user: desktop PID4 frame metrics cycles=0x000000000000000a calls=0x0000000000000300 pixels=0x000000000004b000\n")
+        opened=b"IndianOS user: desktop PID4 Slint About open heap=0x0d18 peak=0x1250\n"
+        closed=b"IndianOS user: desktop PID4 Slint About closed heap=0x0d18 peak=0x1250\n"
+        pub=FRAME_PUBLISHED_LINE+b"\n"
+        before=frame+marker+opened+pub+frame+closed+pub
+        serial=before+b"IndianOS: G4 compositor-only replacement ready\n"+before
+        actual=verify_recovery_pressure(serial,len(before),required=True)
+        self.assertEqual(actual["before"],actual["after"])
+        compare_recovery_measurements({"pid4_recovery_heap_pressure":actual},serial,len(before),geometry)
+        with self.assertRaises(AssertionError):
+            compare_recovery_measurements({},serial,len(before),geometry)
+        with self.assertRaises(AssertionError):
+            verify_recovery_pressure(before+b"IndianOS: G4 compositor-only replacement ready\n"+before.replace(marker,b""),len(before),required=True)
+        with self.assertRaises(AssertionError):
+            verify_recovery_pressure(before+b"IndianOS: G4 compositor-only replacement ready\n"+before.replace(b"pressure=0x7fa0",b"pressure=0x7000"),len(before),required=True)
 
     def test_recovery_measurement_index_is_not_inferred_or_trusted(self):
         frame = FRAME_PRESENTED_LINE+b"\n"+(b"IndianOS user: desktop PID4 frame metrics cycles=0x000000000000000a calls=0x0000000000000300 pixels=0x000000000004b000\n")

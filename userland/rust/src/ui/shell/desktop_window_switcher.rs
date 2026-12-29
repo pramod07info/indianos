@@ -25,7 +25,7 @@ pub(super) struct Switcher {
 
 #[cfg(not(feature="slint-about"))]
 #[derive(Clone,Copy,Default)]
-struct Access{large:bool,outline:bool,strong:bool}
+struct Access{large:bool,outline:bool,strong:bool,hindi_titles:bool}
 #[derive(Clone,Copy)]
 struct Layout{height:u16,pitch:u16,row_height:u16,footer:u16}
 const STANDARD:Layout=Layout{height:HEIGHT,pitch:ROW_PITCH,row_height:ROW_HEIGHT,footer:144};
@@ -56,7 +56,11 @@ impl Switcher {
     // layout once at open, so hit testing, painting and culling agree.
     #[cfg(not(feature="slint-about"))]
     pub(super) fn with_access(mut self,large:bool,outline:bool,strong:bool)->Self{
-        self.access=Access{large,outline,strong};self
+        self.access=Access{large,outline,strong,..self.access};self
+    }
+    #[cfg(not(feature="slint-about"))]
+    pub(super) fn with_hindi_titles(mut self,enabled:bool)->Self{
+        self.access.hindi_titles=enabled;self
     }
     fn layout(self)->Layout{
         #[cfg(not(feature="slint-about"))]
@@ -154,6 +158,16 @@ impl Switcher {
                 }else{
                     row.text(left+23,y+2,name,fg);row.text(left+280,y+2,status,fg);
                     row.text(left+23,y+18,&bounds[..n],fg);
+                }
+                if self.access.hindi_titles{
+                    // The same shaped title assets as the real window bars.
+                    // Name, status and geometry retain their original lanes.
+                    let label=if i==0{super::help::HindiLabel::Files}else{super::help::HindiLabel::Terminal};
+                    let pitch=if self.access.large{18}else{12};
+                    let start=left+23+name.len() as i32*pitch+12;
+                    if start+super::help::hindi_width(label,self.access.large)<=left+274{
+                        super::help::draw_hindi_label(row,start,y+1,if self.access.large{24}else{16},label,self.access.large,fg);
+                    }
                 }
             }
         }
@@ -272,6 +286,38 @@ mod tests {
                     let mut pixels=vec![0;usize::from(w)];s.render(&mut SceneRow{y:i32::from(y),pixels:&mut pixels},w,h,1,wins,colors);
                     assert_eq!(pixels[usize::from(x)],0x69d8ff);
                 }
+            }
+        }
+    }
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn bilingual_switcher_only_changes_the_bounded_name_lanes(){
+        use super::super::help::{self,HindiLabel};
+        for (w,h) in [(640,480),(1280,800)]{
+            for large in [false,true]{
+                let ordinary=Switcher::new(1).with_access(large,true,true);
+                let localized=ordinary.with_hindi_titles(true);let layout=ordinary.layout();
+                let (left,top)=layout.origin(w,h);
+                let wins=[WindowFrame{x:45,y:75,width:338,height:294,minimized:false},
+                          WindowFrame{x:290,y:170,width:338,height:294,minimized:true}];
+                let colors=[0xeeeeee,0xcccccc,0x777777,0xdddddd,0x263550,0x534191,0xffffff,0x69d8ff,0x10131c];
+                for dy in 0..layout.height{
+                    let mut before=vec![0;usize::from(w)];let mut after=before.clone();
+                    let y=i32::from(top+dy);
+                    ordinary.render(&mut SceneRow{y,pixels:&mut before},w,h,1,wins,colors);
+                    localized.render(&mut SceneRow{y,pixels:&mut after},w,h,1,wins,colors);
+                    // Construct only the opt-in mask additions; any unrelated
+                    // label, focus cue or geometry pixel difference fails.
+                    for (i,name,label,fg) in [(0,b"1 FILES".as_slice(),HindiLabel::Files,colors[4]),
+                                                (1,b"2 TERMINAL".as_slice(),HindiLabel::Terminal,colors[6])]{
+                        let row_top=i32::from(top+ROW_TOP)+i*i32::from(layout.pitch);
+                        let start=i32::from(left)+23+name.len() as i32*if large{18}else{12}+12;
+                        assert!(start+help::hindi_width(label,large)<=i32::from(left)+274);
+                        help::draw_hindi_label(&mut SceneRow{y,pixels:&mut before},start,row_top+1,if large{24}else{16},label,large,fg);
+                    }
+                    assert_eq!(before,after,"unexpected switcher geometry or focus change {w}x{h} row {dy}");
+                }
+                let mut selected=localized;assert_eq!(selected.key(b'\n'),Decision::Activate(2));
             }
         }
     }

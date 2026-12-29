@@ -151,7 +151,11 @@ clears it; a truncated number can never become an implicit result.
 A result can be the first operand of a subsequent calculation; choosing
 a further operator while entering the second value requires EQ first.
 **HIST** keeps the four most recent successful calculations within this
-calculator session. CLR clears the current expression without erasing history.
+calculator session. CLR clears the current expression without erasing history. CE (or the physical
+E key) clears only the current entry, including a rejected or overflowing one,
+without discarding the staged first operand and operator or changing history
+and memory. A new operand and explicit Equal are still required. Large Labels
+keeps the full signed values, operator and error text separately readable.
 Choose a result row to inspect exact operands, operator and result; Back is
 initially focused and remains inert. Use Result explicitly restores a value
 only when no unfinished entry or expression would be replaced. Review and
@@ -202,11 +206,19 @@ pure local conversions using the same unsigned helpers as Terminal radix
 and duration; nothing reads the clock, executes a Terminal command, or
 accesses files or storage.
 
-In DEC mode, **Bases** opens a read-only review of the same unsigned word
-in decimal, hexadecimal, octal, and both fixed-width binary halves. Back
-restores the precise input and focus; typing while reviewing cannot edit it.
-Octal is an output representation only; Terminal parsing and input remain
-unchanged. An overflowed input cannot open the review until explicitly recovered.
+Large Labels keeps complete decimal, hexadecimal, octal, binary and duration
+readouts in three 21-row lanes below the title controls. The enlarged keypad
+rows are slightly compressed while their original center points, key identities
+and keyboard order remain unchanged.
+
+In DEC, HEX and OCT modes, **Bases** opens a read-only review of the same
+unsigned word in decimal, hexadecimal, octal, and both fixed-width binary
+halves. Hex uses a separate status-band button so all sixteen hex digits
+and the original hit targets remain available. Back restores the exact
+input mode, value and focus; typing while reviewing cannot edit it. An
+overflowed input cannot open the review until explicitly recovered. Native
+OCT input remains bounded; this review does not change Terminal parsing or
+input.
 
 In BIN mode, **Bits** opens a read-only interpretation of the exact 32-bit
 word: unsigned and two's-complement signed decimal, hexadecimal, and the
@@ -271,6 +283,9 @@ Search **capacity**, **byte**, or **data size** in Commands (Review shows BYTE C
 or in Apps → Tools choose **Data Size** to enter an unsigned byte count up to
 18,446,744,073,709,551,615 (u64 maximum). Choose KiB, MiB, GiB or TiB;
 the whole count and exact remaining bytes are shown, not a rounded size.
+Large Labels keeps the full twenty-digit byte/count input, exact output and
+remainder or overflow guidance in distinct enlarged rows. The family switch
+and numeric keypad retain their hit targets.
 For example, 1,099,511,627,899 bytes is 1 TiB plus 123 bytes, or
 1024 GiB plus 123 bytes. Enter digits directly or select the keypad with
 Tab/Enter or pointer. The footer also lists direct K/M/G/T shortcuts;
@@ -430,3 +445,7 @@ Explicitly select it to promote that one route, preserving the other routes'
 relative order. The review remains open and nothing launches. A route already
 first or not favorited has no Move First action. Favorites can also be opened
 directly by a committed Favorites dock pin.
+
+The native Hindi Labels command uses the existing view index and explicit command review. Choosing it opens the opt-in pilot only; neither independent session preference (Apps labels and Window Titles) is toggled by search, review, or focus. Search aliases: Hindi, language, Devanagari, pilot, bilingual.
+
+Session Changes opens the existing Status Tray read-only activity page; searching, previewing, and opening it do not clear or add shell history. Aliases: desktop history, activity, events.

@@ -8,6 +8,8 @@ use slint::{
 
 slint::include_modules!();
 
+#[path = "heap_probe.rs"]
+mod heap_probe;
 #[path = "row_cache.rs"]
 mod row_cache;
 use row_cache::Row;
@@ -23,6 +25,9 @@ impl Card { fn index(self) -> usize { match self { Self::About=>0, Self::Shortcu
 #[derive(Clone, Copy)]
 pub enum State { Open, Closed, Fallback }
 pub type Event = (Card, State, usize);
+/// Measurements of the intentional, bounded pressure pass, separate from
+/// the normal cards' allocator high-water mark.
+pub type PressureReceipt = (usize, usize, usize, usize);
 const HEAP_BYTES: usize = 32 * 1024;
 const COLD_HEAP: usize = usize::MAX; // Distinct from every valid arena occupancy.
 
@@ -116,9 +121,10 @@ struct Cache {
     requested: Option<Card>,
     visible: Option<Card>,
     pixels: CardPixels,
+    pressure: Option<PressureReceipt>,
 }
 static mut CARD: Cache = Cache {
-    initialized: false, ready: [false; 3], requested: None, visible: None,
+    initialized: false, ready: [false; 3], requested: None, visible: None, pressure: None,
     pixels: CardPixels {
         rows: [Row::EMPTY; MAX_DISTINCT_ROWS],
         row_slot: [[0; HEIGHT]; 3],
@@ -136,7 +142,23 @@ fn initialize_cards(cache: &mut Cache) -> Option<()> {
     let screen = SettingsCard::new().ok()?;
     screen.show().ok()?;
 
-    // Render each design exactly once. The row maps share the same
+    // This is the opt-in PID4 test pilot, not the normal native compositor.
+    // With the real platform and Settings component still live, require
+    // fallible allocator rejection, intact blocks, exact reclamation and
+    // successful retry. Fail closed to native fallback on any failure.
+    let used = retained();
+    let ordinary_peak = peak();
+    if !heap_probe::exhaust_and_recover(&ALLOC, retained) { return None; }
+    let reclaimed = retained();
+    let pressure_peak = peak();
+    if used != reclaimed || pressure_peak <= ordinary_peak { return None; }
+    cache.pressure = Some((used, reclaimed, ordinary_peak, pressure_peak));
+    // Retain the separate, actual stress high-water in the pressure receipt.
+    // Resume measurement of ordinary card work at the previous ordinary
+    // high-water so the displayed peak excludes this intentional test.
+    unsafe { *ALLOC.peak.get() = ordinary_peak; }
+
+    // Render each design exactly once after real pressure and reclamation. The row maps share the same
     // deduplicated table, so opening or switching never calls into Slint.
     let pixels = &mut cache.pixels;
     let mut ready = [false; 3];
@@ -158,6 +180,12 @@ fn initialize_cards(cache: &mut Cache) -> Option<()> {
     screen.hide().ok()?;
     cache.ready = ready;
     Some(())
+}
+
+/// Return one pressure receipt only after a real committed frame.
+pub fn take_pressure() -> Option<PressureReceipt> {
+    let cache = unsafe { &mut *core::ptr::addr_of_mut!(CARD) };
+    cache.pressure.take()
 }
 
 pub fn peak() -> usize {
