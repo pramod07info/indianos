@@ -146,8 +146,7 @@ GLYPHS = {
 def verify_utility_family_large(image) -> None:
     height = image[1]
     verify_text_pixels(image, "capacity-forward-family", "TO IEC")
-    verify_text_pixels(image, "capacity-bytes", "0")
-    verify_text_pixels(image, "capacity-unit", "GB")
+    verify_large_capacity_primary(image,"0","GB","0","REM","0")
     if (color_at(image, 300, height - 222) != bytes((105, 216, 255)) or
             color_at(image, 300, height - 202) != bytes((105, 216, 255))):
         raise AssertionError("Short utility label obscured the focus edges")
@@ -155,30 +154,30 @@ def verify_utility_family_large(image) -> None:
 
 def verify_calculator_large(image, label: str, operand: str, value: str, operator: str, status: str,
                             ink: bytes = bytes((38, 53, 80))) -> None:
-    verify_large_calculator_fields(image, (
+    verify_large_native_fields(image, (
         (42,266,76,label),(124,266,146,operand),
         (42,244,76,"VALUE"),(124,244,136,value),(268,244,80,operator),
         (42,223,232,status)), ink)
 
 
-def verify_large_calculator_fields(image, fields, ink: bytes = bytes((38, 53, 80))) -> None:
-    """Independently inspect all 21 rows of each enlarged calculator field."""
+def verify_large_native_fields(image, fields, ink: bytes = bytes((38, 53, 80))) -> None:
+    """Independently inspect all 21 rows of each enlarged native utility field."""
     height = image[1]
     for x, off, span, text in fields:
         scale = 3 if len(text) * 18 <= span else 2
         pitch = 6 * scale if len(text) * 6 * scale <= span else 5 * scale + 1
         if text and (len(text)-1)*pitch+5*scale > span:
-            raise AssertionError("expected calculator text does not fit")
+            raise AssertionError("expected native utility text does not fit")
         for dy in range(21):
             for dx in range(span):
                 cell, local = divmod(dx, pitch)
                 lit = cell < len(text) and local < 5*scale and GLYPHS[text[cell]][dy//3] & (1 << (4-local//scale))
                 if (color_at(image,x+dx,height-off+dy)==ink) != bool(lit):
-                    raise AssertionError(f"Enlarged calculator field clipped or obscured: {text!r} at {dx},{dy}")
+                    raise AssertionError(f"Enlarged native utility field clipped or obscured: {text!r} at {dx},{dy}")
 
 
 def verify_calculator_large_history(image) -> None:
-    verify_large_calculator_fields(image, (
+    verify_large_native_fields(image, (
         (42,250,124,"FIRST"),(174,250,174,"15"),
         (42,226,124,"OPERATOR"),(174,226,174,"ADD"),
         (42,202,124,"SECOND"),(174,202,174,"3"),
@@ -191,7 +190,16 @@ def verify_calculator_large_memory(image, *, restored: bool) -> None:
               (42,226,124,"CURRENT"),(174,226,174,"18")]
     fields += [(42,203,306,"MEMORY RESTORED"),(42,181,306,"RECALL READY")] if restored else [
         (42,203,124,"UNDO TO"),(174,203,174,"18"),(42,181,306,"STORE A VALUE")]
-    verify_large_calculator_fields(image, fields)
+    verify_large_native_fields(image, fields)
+
+
+def verify_large_capacity_primary(image, amount: str, unit: str, whole: str, tail: str, remainder: str = "") -> None:
+    fields=[(42,266,300,amount),(42,244,60,unit),(102,244,240,whole)]
+    if remainder:
+        fields.extend(((42,223,60,tail),(102,223,144,remainder)))
+    else:
+        fields.append((42,223,182,tail))
+    verify_large_native_fields(image,fields)
 
 
 def verify_capacity_decimal(image, byte_count: int, transfer_label: str = "BINARY KIB TO TIB") -> None:
@@ -6168,6 +6176,12 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     move_pointer(session, pointer, (width // 2, height - 12))
     pointer = (width // 2, height - 12)
     verify_utility_family_large(shot("utility-family-large-labels"))
+    utility_keys(session,*"18446744073709551615","t")
+    verify_large_capacity_primary(shot("capacity-large-max-byte-input"),"18446744073709551615","TB","18446744","REM","73709551615")
+    utility_keys(session,"s","t","2")
+    verify_large_capacity_primary(shot("capacity-large-reverse-exact"),"2","BYTES","2199023255552","EXACT")
+    utility_keys(session,"f")
+    verify_large_capacity_primary(shot("capacity-large-reverse-si"),"2","BYTES","2000000000000","EXACT")
     click((310,height-62))   # Back to the same utility catalog.
     click((100,height-202))  # Calculator.
     move_pointer(session,pointer,park)

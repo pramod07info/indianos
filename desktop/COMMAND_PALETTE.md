@@ -278,6 +278,9 @@ Search **capacity**, **byte**, or **data size** in Commands (Review shows BYTE C
 or in Apps → Tools choose **Data Size** to enter an unsigned byte count up to
 18,446,744,073,709,551,615 (u64 maximum). Choose KiB, MiB, GiB or TiB;
 the whole count and exact remaining bytes are shown, not a rounded size.
+Large Labels keeps the full twenty-digit byte/count input, exact output and
+remainder or overflow guidance in distinct enlarged rows. The family switch
+and numeric keypad retain their hit targets.
 For example, 1,099,511,627,899 bytes is 1 TiB plus 123 bytes, or
 1024 GiB plus 123 bytes. Enter digits directly or select the keypad with
 Tab/Enter or pointer. The footer also lists direct K/M/G/T shortcuts;

@@ -242,6 +242,11 @@ fn main(){
         assert_eq!(m.launcher_mode(),5);capture(&mut m,out,"session-large-guide-inert");
         key(&mut m,b'a');key(&mut m,b'a');click(&mut m,305,h-57);click(&mut m,250,h-102);
         click(&mut m,300,h-213);capture(&mut m,out,"utility-family-large-labels");
+        for &byte in b"18446744073709551615t"{m.control(&[b'U',byte]).expect("large exact capacity input");}
+        capture(&mut m,out,"capacity-large-max-byte-input");
+        for &byte in b"st2"{m.control(&[b'U',byte]).expect("large reverse capacity input");}
+        capture(&mut m,out,"capacity-large-reverse-exact");
+        m.control(b"Uf").expect("large reverse family switch");capture(&mut m,out,"capacity-large-reverse-si");
         click(&mut m,310,h-62);click(&mut m,100,h-202);
         for &byte in b"s2147483648/s1="{m.control(&[b'U',byte]).expect("large calculator input");}
         capture(&mut m,out,"calculator-large-overflow");

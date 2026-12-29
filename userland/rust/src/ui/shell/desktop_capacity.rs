@@ -127,6 +127,26 @@ impl Capacity{
    let (digits,count)=decimal(value);fitted_label(row,138,h-off,204,&digits[..count],true,ink);
   }
  }
+ fn draw_large_primary(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
+  use super::dock_quick::fitted_label;
+  let mut show=|x,off,width,text:&[u8]|fitted_label(row,x,h-off,width,text,true,ink);
+  // Three complete 21-row lanes above the unchanged keypad. The widest
+  // unsigned input or byte count occupies the full 20 digit lane; keep
+  // the family switch separate from the remainder/error field.
+  let (digits,n)=decimal(self.value);show(42,266,300,&digits[..n]);
+  if self.reverse&&!self.invalid{
+   if let Some(bytes)=self.total(){
+    show(42,244,60,b"BYTES");let (digits,n)=decimal(bytes);show(102,244,240,&digits[..n]);
+    show(42,223,182,b"EXACT");
+   }else{show(42,244,300,b"OUT OF RANGE");show(42,223,182,b"UNIT OR DEL");}
+  }else if let Some((whole,remainder))=self.parts(){
+   show(42,244,60,if self.forward_decimal{self.unit.si_label()}else{self.unit.label()});
+   let (digits,n)=decimal(whole);show(102,244,240,&digits[..n]);
+   show(42,223,60,b"REM");let (digits,n)=decimal(remainder);show(102,223,144,&digits[..n]);
+  }else{
+   show(42,244,300,b"OUT OF RANGE");show(42,223,182,b"DEL OR CLR");
+  }
+ }
  fn total(self)->Option<u64>{if self.reverse&&!self.invalid{self.value.checked_mul(self.scale())}else{None}}
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool,calculator_available:bool,large:bool){
   if self.calculator_review{
@@ -147,6 +167,8 @@ impl Capacity{
   if self.reverse{let (unit,x)=if self.reverse_decimal{(self.unit.si_label(),198)}else{(self.unit.label(),210)};row.text(162,h-281,unit,ink);row.text(x,h-281,b"COUNT",ink);}
   else{row.text(162,h-281,b"BYTES",ink);}
   if history_copy{row.text(282,h-281,b"COPY",ink);}
+  if large{self.draw_large_primary(row,h,ink);}
+  else{
   let (value,n)=decimal(self.value);row.text(42,h-254,&value[..n],ink);
   if self.reverse&&!self.invalid{
    if let Some(bytes)=self.total(){
@@ -161,6 +183,7 @@ impl Capacity{
    let (value,n)=decimal(remainder);row.text(102,h-218,&value[..n],ink);
   }else{
    row.text(42,h-236,b"OUT OF RANGE",ink);row.text(42,h-218,b"DEL OR CLR",ink);
+  }
   }
   row.text(42,h-76,if self.reverse{b"TO B".as_slice()}else{b"REM B"},ink);
   row.text(36,h-62,b"K M G T",ink);
@@ -279,6 +302,48 @@ mod tests{
    m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(1));m.control(b"K\n").unwrap();
    assert!(m.settings==Some(SettingsPage::Calculator));let mut expected=desktop_calculator::Calculator::new();assert!(expected.import_unsigned(2_000_000_000));
    assert_eq!(m.calculator,expected);assert_eq!(m.frame.windows,windows);
+  }
+ }
+ #[test]fn large_primary_capacity_readouts_fit_full_unsigned_values_and_preserve_direction_registers(){
+  use super::super::{Manager,HIGH_CONTRAST,desktop_accessibility_extra,font};
+  for (width,height) in [(640u16,480u16),(1280,800)]{
+   let mut wire=[0u8;64];wire[..4].copy_from_slice(b"IWM1");wire[4..8].copy_from_slice(&1u32.to_le_bytes());
+   wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());wire[12]=1;
+   for (at,x,y) in [(16,45u16,75u16),(32,290,170)]{
+    for (off,v) in [(0,x),(2,y),(4,320),(6,240)]{wire[at+off..at+off+2].copy_from_slice(&v.to_le_bytes());}wire[at+8]=1;
+   }
+   wire[48..50].copy_from_slice(&(width-8).to_le_bytes());wire[50..52].copy_from_slice(&100u16.to_le_bytes());
+   let mut m=Manager::new(&wire).unwrap();let windows=m.frame.windows;m.control(b"Ka").unwrap();m.settings=Some(SettingsPage::Capacity);
+   m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+   let verify=|m:&mut Manager,fields:&[(usize,u16,usize,&[u8])]|{
+    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+     m.access=access;
+     for &(x,off,span,text) in fields{
+      let scale=if text.len()*18<=span{3}else{2};
+      let pitch=if text.len()*6*scale<=span{6*scale}else{5*scale+1};
+      assert!((text.len()-1)*pitch+5*scale<=span);
+      for dy in 0..21{
+       let mut actual=vec![0;usize::from(width)];m.render_row(height-off+dy as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+       for dx in 0..span{
+        let (i,local)=(dx/pitch,dx%pitch);
+        let lit=i<text.len()&&local<5*scale&&font::glyph(text[i])[dy/3]&(1<<(4-local/scale))!=0;
+        assert_eq!(actual[x+dx]==ink,lit,"{width} {text:?} {dx},{dy}");
+       }
+      }
+     }
+    }
+   };
+   for &key in b"18446744073709551615ft"{m.control(&[b'U',key]).unwrap();}
+   let forward=m.capacity;assert_eq!(forward.value,u64::MAX);
+   verify(&mut m,&[(42,266,300,b"18446744073709551615"),(42,244,60,b"TB"),(102,244,240,b"18446744"),(42,223,60,b"REM"),(102,223,144,b"73709551615")]);
+   for &key in b"sk18014398509481983"{m.control(&[b'U',key]).unwrap();}
+   assert_eq!(m.capacity.total(),Some(18446744073709550592));
+   verify(&mut m,&[(42,266,300,b"18014398509481983"),(42,244,60,b"BYTES"),(102,244,240,b"18446744073709550592"),(42,223,182,b"EXACT")]);
+   m.control(b"U9").unwrap();assert!(m.capacity.total().is_none());
+   verify(&mut m,&[(42,244,300,b"OUT OF RANGE"),(42,223,182,b"UNIT OR DEL")]);
+   m.control(b"U\x08").unwrap();assert_eq!(m.capacity.total(),Some(18446744073709550592));
+   m.control(b"Us").unwrap();assert_eq!((m.capacity.value,m.capacity.unit,m.capacity.forward_decimal),(forward.value,forward.unit,forward.forward_decimal));
+   assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),1);
   }
  }
  #[test]fn large_unit_detail_renders_all_twenty_digits_and_never_changes_source(){
