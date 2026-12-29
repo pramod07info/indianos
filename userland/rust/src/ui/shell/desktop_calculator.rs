@@ -101,14 +101,25 @@ impl Calculator{
  }
  pub(super) fn has_history(self)->bool{self.history[0].is_some()}
  pub(super) fn can_use(self,slot:u8)->bool{
-  self.has_record(slot)&&self.first.is_none()&&!self.invalid_entry&&
-   (self.result||(!self.typed&&!self.negative))
+  self.has_record(slot)&&self.import_available()
  }
  pub(super) fn use_record(&mut self,slot:u8)->bool{
   if !self.can_use(slot){return false;}
   let Some(record)=self.history[usize::from(slot)]else{return false;};
   self.entry=record.result;self.typed=true;self.negative=record.result<0;
   self.result=true;self.repeat=None;self.status=b"RESULT LOADED";true
+ }
+ /// The utility handoff never displaces an unfinished expression,
+ /// rejected input, or exclusively typed number. The source is unsigned,
+ /// so it must fit the calculator's actual signed width without wrapping.
+ pub(super) fn import_available(self)->bool{
+  self.first.is_none()&&!self.invalid_entry&&(self.result||(!self.typed&&!self.negative))
+ }
+ pub(super) fn can_import_unsigned(self,value:u64)->bool{self.import_available()&&i32::try_from(value).is_ok()}
+ pub(super) fn import_unsigned(&mut self,value:u64)->bool{
+  if !self.can_import_unsigned(value){return false;}
+  self.entry=value as i32;self.typed=true;self.negative=false;self.result=true;self.repeat=None;
+  self.status=b"CONVERSION LOADED";true
  }
  pub(super) fn converted_value(self,slot:u8)->Option<u32>{
   u32::try_from(self.history.get(usize::from(slot)).copied().flatten()?.result).ok()
@@ -323,6 +334,23 @@ pub(super) fn history_heading(page:HistoryPage)->&'static [u8]{
  match page{HistoryPage::List=>b"CALC HISTORY",HistoryPage::Detail(_)=>b"CALC HISTORY ITEM",HistoryPage::ConfirmRemove(_)=>b"REMOVE CALC ITEM",HistoryPage::ConfirmClear=>b"CLEAR CALC HISTORY",HistoryPage::Memory=>b"CALC MEMORY"}
 }
 
+#[cfg(test)]
+mod import_tests{
+ use super::*;
+ #[test]fn checked_unsigned_import_preserves_history_and_memory_and_rejects_busy_work(){
+  let mut c=Calculator::new();
+  for key in [Key::Digit(4),Key::Op(Operator::Add),Key::Digit(6),Key::Equal]{c.apply(key);}
+  assert!(c.memory_action(HistoryAction::MemoryStore));
+  let history=c.history;let memory=c.memory;
+  assert!(c.import_unsigned(42));assert_eq!(c.entry,42);assert_eq!(c.history,history);assert_eq!(c.memory,memory);
+  assert_eq!(c.repeat,None);c.apply(Key::Equal);assert_eq!(c.entry,42);assert_eq!(c.history,history);
+  assert!(c.import_unsigned(i32::MAX as u64));assert_eq!(c.entry,i32::MAX);
+  let before=c;assert!(!c.import_unsigned(i32::MAX as u64+1));assert!(c==before);
+  c.apply(Key::Digit(7));let before=c;assert!(!c.import_unsigned(12));assert!(c==before);
+  c.apply(Key::Op(Operator::Add));let before=c;assert!(!c.import_unsigned(12));assert!(c==before);
+  c.apply(Key::Clear);assert!(c.import_unsigned(0));assert_eq!(c.entry,0);
+ }
+}
 #[cfg(test)]
 mod tests{
  use super::*;

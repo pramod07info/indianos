@@ -9,7 +9,7 @@ impl Mode{
  const fn base(self)->u32{match self{Self::Hex=>16,Self::Binary=>2,Self::Octal=>8,_=>10}}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear,BitReview,TimeReview,RadixReview,BackReview,ComposeDuration,DurationPart(u8),DurationApply,DurationCancel,DurationZero,DurationRestore}
+pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear,BitReview,TimeReview,RadixReview,BackReview,ToCalculator,ComposeDuration,DurationPart(u8),DurationApply,DurationCancel,DurationZero,DurationRestore}
 impl Key{
  pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
   b'0'..=b'9'=>Self::Digit(byte-b'0'),
@@ -75,6 +75,15 @@ impl Converter{
  pub(super) const fn new()->Self{Self{mode:Mode::Decimal,value:0,entered:false,invalid:false,review:false,draft:None}}
  pub(super) const fn seeded(value:u32)->Self{Self{mode:Mode::Decimal,value,entered:true,invalid:false,review:false,draft:None}}
  pub(super) fn mode(self)->Mode{self.mode}
+ pub(super) fn transfer_value(self)->Option<u32>{
+  (self.review&&self.entered&&!self.invalid&&self.value<=i32::MAX as u32).then_some(self.value)
+ }
+ fn transfer_status(self,available:bool)->&'static [u8]{
+  if !self.entered{b"ENTER VALUE FIRST"}
+  else if self.value>i32::MAX as u32{b"VALUE TOO LARGE"}
+  else if !available{b"CALCULATOR BUSY"}
+  else{b"TRANSFER READY"}
+ }
  pub(super) fn duration_field(self)->Option<u8>{self.draft.map(|d|d.field)}
  pub(super) fn choices(self,large:bool)->&'static [LauncherChoice]{
   if self.draft.is_some(){if large{&DURATION_LARGE_CHOICES}else{&DURATION_CHOICES}}else if self.review{&REVIEW_CHOICES}else if self.mode==Mode::Binary{&BINARY_CHOICES}else if self.mode==Mode::Time{&TIME_CHOICES}else if matches!(self.mode,Mode::Decimal|Mode::Octal){&DECIMAL_CHOICES}else{&CHOICES}
@@ -85,7 +94,7 @@ impl Converter{
    Key::DurationRestore=>draft.parts!=DurationDraft::from_seconds(self.value).parts||draft.rejected,
    _=>draft.enabled(key),
   };}
-  if self.review{return key==Key::BackReview;}
+  if self.review{return key==Key::BackReview||key==Key::ToCalculator&&self.transfer_value().is_some();}
   match key{
    Key::Digit(d)=>!self.invalid&&u32::from(d)<self.mode.base(),
    Key::Mode(_)=>!self.invalid,
@@ -95,7 +104,7 @@ impl Converter{
    Key::TimeReview=>self.mode==Mode::Time&&!self.invalid,
    Key::RadixReview=>matches!(self.mode,Mode::Decimal|Mode::Octal)&&!self.invalid,
    Key::ComposeDuration=>self.mode==Mode::Time&&!self.invalid,
-   Key::BackReview|Key::DurationPart(_)|Key::DurationApply|Key::DurationCancel|Key::DurationZero|Key::DurationRestore=>false,
+   Key::BackReview|Key::ToCalculator|Key::DurationPart(_)|Key::DurationApply|Key::DurationCancel|Key::DurationZero|Key::DurationRestore=>false,
   }
  }
  pub(super) fn apply(&mut self,key:Key){
@@ -118,12 +127,16 @@ impl Converter{
    Key::Clear=>{self.value=0;self.entered=false;self.invalid=false;},
    Key::BitReview|Key::TimeReview|Key::RadixReview=>self.review=true,
    Key::BackReview=>self.review=false,
+   Key::ToCalculator=>{}, // Manager owns explicit, checked handoff.
    Key::ComposeDuration=>self.draft=Some(DurationDraft::from_seconds(self.value)),
    Key::DurationPart(_)|Key::DurationApply|Key::DurationCancel|Key::DurationZero|Key::DurationRestore=>{},
   }
  }
- pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool,large:bool){
+ pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool,large:bool,calculator_available:bool){
   if let Some(draft)=self.draft{draft.draw(row,h,ink,large);return;}
+  if self.review{
+   row.text(42,h-91,self.transfer_status(calculator_available),ink);
+  }
   if self.review&&matches!(self.mode,Mode::Decimal|Mode::Octal){
    row.text(42,h-254,b"ALL RADICES",ink);
    let mut digits=[0;10];let n=numeric::put_decimal(&mut digits,self.value);
@@ -265,8 +278,9 @@ const DURATION_LARGE_CHOICES:[LauncherChoice;20]={
  }
  choices
 };
-const REVIEW_CHOICES:[LauncherChoice;1]=[
+const REVIEW_CHOICES:[LauncherChoice;2]=[
  ((272,76,76,28),LauncherAction::Converter(Key::BackReview),b"BACK",b""),
+ ((32,76,232,28),LauncherAction::Converter(Key::ToCalculator),b"TO CALCULATOR",b""),
 ];
 
 #[cfg(test)]

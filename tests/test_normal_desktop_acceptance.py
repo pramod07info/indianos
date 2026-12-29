@@ -1559,7 +1559,10 @@ class NormalDesktopControls(unittest.TestCase):
             # The memory subtraction label uses all 12 glyphs and condensed spacing.
             # Direct octal entry adds seven checks, including inert invalid digits.
             # Reverse duration composition adds four assertions, including Cancel's unchanged seconds.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 370)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 375)
+            self.assertIn(("converter-transfer-status","VALUE TOO LARGE",(0,0),{}),new_checks)
+            self.assertIn(("converter-transfer-status","TRANSFER READY",(0,0),{}),new_checks)
+            self.assertIn(("calculator-status","CONVERSION LOADED",(0,0),{}),new_checks)
             self.assertIn(("converter-compose-total","4815",(0,0),{}),new_checks)
             self.assertIn(("converter-output","1H 20M 15S",(0,0),{}),new_checks)
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-input" and check[1]=="377"],["377"]*3)

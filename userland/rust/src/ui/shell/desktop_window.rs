@@ -1555,6 +1555,9 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    LauncherAction::RecentRemove=>self.recent_open()&&self.command_preview().is_some_and(|c|self.recent_commands.contains(&Some(c))),
    #[cfg(not(feature="slint-about"))]
+   LauncherAction::Converter(desktop_converter::Key::ToCalculator)=>
+    self.converter.transfer_value().is_some_and(|v|self.calculator.can_import_unsigned(u64::from(v))),
+   #[cfg(not(feature="slint-about"))]
    LauncherAction::Converter(key)=>self.converter.enabled(key),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::Capacity(key)=>self.capacity.enabled(key),
@@ -1944,6 +1947,15 @@ impl Manager{
    LauncherAction::Calculator(key)=>{
     self.calculator.apply(key);
     self.launcher_focus=Some(choice);
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::Converter(desktop_converter::Key::ToCalculator)=>{
+    if let Some(value)=self.converter.transfer_value(){
+     if self.calculator.import_unsigned(u64::from(value)){
+      self.converter=desktop_converter::Converter::new();self.utility_from_history=None;
+      self.settings=Some(SettingsPage::Calculator);self.launcher_focus=None;
+     }
+    }
    },
    #[cfg(not(feature="slint-about"))]
    LauncherAction::Converter(key)=>{
@@ -3319,7 +3331,7 @@ impl Manager{
       self.launcher_focus.and_then(|slot|self.launcher_choices().get(slot)).and_then(|&(_,action,_,_)|
        if let LauncherAction::CalculatorHistory(action)=action{Some(action)}else{None})),
      #[cfg(not(feature="slint-about"))]
-     Some(SettingsPage::Converter)=>self.converter.draw(&mut r,h,ink,self.utility_from_history.is_some(),self.access_tools.large_labels()),
+     Some(SettingsPage::Converter)=>self.converter.draw(&mut r,h,ink,self.utility_from_history.is_some(),self.access_tools.large_labels(),self.calculator.import_available()),
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::Capacity)=>self.capacity.draw(&mut r,h,ink,self.utility_from_history.is_some()),
      #[cfg(not(feature="slint-about"))]

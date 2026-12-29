@@ -366,7 +366,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                             "output": (114, 236, 228), "status": (42, 218, 300),
                             "binary-hi": (90, 254, 192), "binary-lo": (90, 236, 192),
                             "binary-dec": (90, 218, 120),
-                            "review-title": (42, 254, 300), "review-unsigned": (150, 226, 144),
+                            "transfer-status": (42, 91, 300), "review-title": (42, 254, 300), "review-unsigned": (150, 226, 144),
                             "review-signed": (150, 198, 144), "review-hex": (150, 170, 144),
                             "review-ones": (150, 142, 144), "review-zeros": (150, 114, 144),
                             "compose-total": (138, 218, 192),
@@ -4831,7 +4831,9 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(shot("converter-radix-return"),"converter-input","255")
     enter_utility("x",*"4294967295")
     click(utility_park,(310,height-186))
-    verify_converter_radix_review(shot("converter-radix-max"),4294967295)
+    max_review=shot("converter-radix-max")
+    verify_converter_radix_review(max_review,4294967295)
+    verify_text_pixels(max_review,"converter-transfer-status","VALUE TOO LARGE")
     click(utility_park,(310,height-62))
     enter_utility("1")
     click(utility_park,(310,height-186))  # Overflow must not open read-only view.
@@ -4840,6 +4842,15 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(blocked,"converter-status","OUT OF RANGE DEL OR CLR")
     enter_utility("backspace")
     verify_text_pixels(shot("converter-radix-recovered"),"converter-output","FFFFFFFF")
+    enter_utility("x","4","2")
+    click(utility_park,(310,height-186))
+    verify_text_pixels(shot("converter-to-calculator-ready"),"converter-transfer-status","TRANSFER READY")
+    press("tab","desktop Apps keyboard focus advanced")
+    press("ret",selected)
+    transferred=shot("converter-to-calculator-result")
+    verify_text_pixels(transferred,"calculator-title","CALCULATOR")
+    verify_text_pixels(transferred,"calculator-value","42")
+    verify_text_pixels(transferred,"calculator-status","CONVERSION LOADED")
     click(utility_park, (310, height - 62))
     verify_text_pixels(shot("converter-back"), "settings-title", "SETTINGS")
     click(utility_park, (60, height - 24))
