@@ -6952,6 +6952,25 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     line(focus_detail,panel+16,110,"1 FOCUS FILES")
     line(focus_detail,panel+16,133,"BEFORE  TERMINAL")
     line(focus_detail,panel+16,156,"AFTER   FILES")
+    # Traverse existing retained details in-place; this is review only,
+    # not a restoration of the earlier window focus.
+    since = len(session.output)
+    for _ in range(4):
+        acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    older = shot("session-older-detail")
+    line(older, panel+16, 110, "2 FOCUS TERMINAL")
+    line(older, panel+16, 133, "BEFORE  FILES")
+    line(older, panel+16, 156, "AFTER   TERMINAL")
+    verify_text_pixels(older, "desktop-active-app", "FILES ACTIVE")
+    click((panel+78,262))  # newer entry through the same visible control
+    newer = shot("session-newer-detail")
+    line(newer, panel+16, 110, "1 FOCUS FILES")
+    line(newer, panel+16, 133, "BEFORE  TERMINAL")
+    line(newer, panel+16, 156, "AFTER   FILES")
+    verify_text_pixels(newer, "desktop-active-app", "FILES ACTIVE")
+    if any(marker.encode() in session.output[since:] for marker in (ACK, NAMED_COMMIT, COMMITTED, READBACK, SHUTDOWN)):
+        raise AssertionError("Session detail navigation leaked client input or storage action")
     click((panel+78,226))
     click((panel+78,262)) # Clear only after separate confirmation.
     line(shot("session-clear-review"),panel+16,73,"CLEAR CHANGES?")
