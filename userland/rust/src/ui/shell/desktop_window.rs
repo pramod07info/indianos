@@ -2984,9 +2984,9 @@ impl Manager{
    #[cfg(feature="slint-about")]
    let large_session=false;
    #[cfg(not(feature="slint-about"))]
-   #[cfg(not(feature="slint-about"))]
    let large_accent=self.access_tools.large_labels()&&self.studio.is_some_and(|s|matches!(s.page,StudioPage::AccentGallery|StudioPage::AccentDetail|StudioPage::StyleHistory|StudioPage::StyleCompare|StudioPage::AppliedHistory));
    #[cfg(feature="slint-about")] let large_accent=false;
+   #[cfg(not(feature="slint-about"))]
    if large_session||large_accent{dock_quick::fitted_label(&mut r,36,h-bottom+18,if large_accent{156}else{width-32},heading,true,ink);}
    if !large_session&&!large_accent{r.text(36,h-bottom+18,heading,ink);}
    // Appearance reserves this band's trailing space for the session-only badge.
