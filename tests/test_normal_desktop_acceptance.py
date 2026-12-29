@@ -1757,8 +1757,10 @@ class NormalDesktopControls(unittest.TestCase):
             # Forward SI adds 23 checks through exact conversion, overview and restore.
             # The memory subtraction label uses all 12 glyphs and condensed spacing.
             # Direct octal entry adds seven checks, including inert invalid digits.
-            # Reverse duration composition adds four assertions, including Cancel's unchanged seconds.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 416)
+            # Reverse duration composition preserves Cancel; Undo adds five exact assertions.
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 421)
+            self.assertIn(("converter-status", "UNDO TO 4095", (0, 0), {}), new_checks)
+            self.assertIn(("converter-status", "LIVE U32 CONVERSION", (0, 0), {}), new_checks)
             self.assertIn(("converter-transfer-status","VALUE TOO LARGE",(0,0),{}),new_checks)
             self.assertIn(("converter-transfer-status","TRANSFER READY",(0,0),{}),new_checks)
             self.assertIn(("calculator-status","CONVERSION LOADED",(0,0),{}),new_checks)

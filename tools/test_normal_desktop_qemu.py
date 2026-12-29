@@ -5057,6 +5057,16 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     built=shot("converter-duration-build-applied")
     verify_text_pixels(built,"converter-input","4815")
     verify_text_pixels(built,"converter-output","1H 20M 15S")
+    verify_text_pixels(built,"converter-status","UNDO TO 4095")
+    for _ in range(3):
+        press("tab", "desktop Apps keyboard focus advanced")
+    press("ret", selected)
+    restored=shot("converter-duration-build-undo-keyboard")
+    verify_text_pixels(restored,"converter-input","4095")
+    verify_text_pixels(restored,"converter-output","1H 8M 15S")
+    verify_text_pixels(restored,"converter-status","LIVE U32 CONVERSION")
+    click(utility_park,(230,height-93)) # Consumed undo is inert.
+    verify_text_pixels(shot("converter-duration-build-undo-consumed"),"converter-input","4095")
     click(utility_park, (310, height - 274))  # CLR keeps the selected mode.
     for x, bottom in ((230, 124), (230, 155), (230, 155)):
         click(utility_park, (x, height - bottom))
