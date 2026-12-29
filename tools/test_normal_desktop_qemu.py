@@ -248,6 +248,45 @@ def verify_hindi_apps_files(image) -> None:
                 raise AssertionError("Opt-in Hindi label did not render on actual Settings header")
 
 
+def verify_hindi_title(image, app: str, *, enabled: bool) -> None:
+    """Locate the actual focused English title; verify the adjacent complete mask."""
+    width,height,raw=image
+    ink=bytes((38,53,80))
+    background=bytes((215,224,255))
+    masks={
+        "FILES": (31,(0x6e000000,0x58000000,0x10000000,0x30000000,0x7fffffff,0x100c3062,0x100fb062,
+                     0x1fc0b1e2,0x1640b262,0x124fb266,0x1048327c,0x10883360,0x1107b066,0xe0000,0)),
+        "TERMINAL": (37,(0x73e00,0x1e300,0x18100,0x10100,0x1fffffffff,0x403022310,0x403022310,
+                         0x7f302231c,0x593f3f306,0x493323302,0x413022302,0x423020306,0x44302033c,0)),
+    }
+    span,shape=masks[app]
+    # The original ASCII title is an independent exact anchor, not a
+    # guessed window origin. The focused Crystal Light fill excludes app
+    # content, inactive title bars and the dock.
+    rows=[]
+    for y in range(7):
+        row=b"".join(b"".join((ink if GLYPHS[c][y]&(1<<(4-bit)) else background)*2
+                              for bit in range(5))+background*2 for c in app)
+        rows.extend((row,row))
+    found=[]
+    offset=0
+    while (pos:=raw.find(rows[0],offset))>=0:
+        offset=pos+1
+        if pos%3:continue
+        y,x=divmod(pos//3,width)
+        if y<59 or y+24>=height-42 or x+12*len(app)+12+span>width:continue
+        if all(raw[((y+dy)*width+x)*3:((y+dy)*width+x)*3+len(row)]==row for dy,row in enumerate(rows)):
+            found.append((x,y))
+    if len(found)!=1:
+        raise AssertionError(f"Expected one focused English {app} title, found {len(found)}")
+    x,y=found[0]; x+=12*len(app)+12; y+=-9+(32-len(shape))//2
+    for dy,bits in enumerate(shape):
+        for dx in range(span):
+            want=ink if enabled and bits&(1<<dx) else background
+            if color_at(image,x+dx,y+dy)!=want:
+                raise AssertionError(f"Hindi title {app}: exact mask or restored English-only fill differs at {dx},{dy}")
+
+
 def verify_converter_bit_review(image, value: int) -> None:
     verify_text_pixels(image, "converter-review-title", "32 BIT READ ONLY")
     signed = value if value < 2**31 else value - 2**32
@@ -3994,16 +4033,25 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     hindi=shot("help-hindi-label-pilot")
     verify_text_pixels(hindi,"settings-title","HINDI LABEL PILOT")
     verify_hindi_files(hindi)
+    click(park,(180,height-181))  # Independent Window Titles option.
     click(park,(245,height-74))  # Session-only bilingual Apps label.
     click(park,(100,height-74))
     click(park,(90,height-216))  # Genuine Apps menu.
     preview=shot("help-hindi-apps-preview")
     verify_text_pixels(preview,"launcher-title","APPS")
     verify_hindi_apps_files(preview)
+    acknowledged_key(session,"a","R031.1 application launcher CLOSED")
+    acknowledged_key(session,"1","R031.1 user switched to Files app")
+    verify_hindi_title(shot("help-hindi-files-title"),"FILES",enabled=True)
+    acknowledged_key(session,"2","R031.1 user switched to Terminal app")
+    verify_hindi_title(shot("help-hindi-terminal-title"),"TERMINAL",enabled=True)
+    acknowledged_key(session,"1","R031.1 user switched to Files app")
+    acknowledged_key(session,"a","R031.1 application launcher OPEN")
     click(park,(151,height-201))  # New part of widened real Settings header.
     click(park,(100,height-162))  # Shortcuts.
     click(park,(115,height-216))  # Getting Started.
     click(park,(100,height-52)) # Hindi pilot.
+    click(park,(180,height-181))  # Restore English-only window titles.
     click(park,(245,height-74))  # Restore English-only Apps.
     click(park,(100,height-74))
     verify_text_pixels(shot("help-hindi-return"),"settings-title","GETTING STARTED")
@@ -4021,6 +4069,7 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     acknowledged_key(session, "ret", selected)
     verify_text_pixels(shot("help-settings-back"), "settings-title", "SETTINGS")
     acknowledged_key(session, "a", "desktop Settings closed")
+    verify_hindi_title(shot("help-hindi-title-restored"),"FILES",enabled=False)
 
     session.drain_serial(0.1)
     search()
@@ -6536,6 +6585,7 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     acknowledged_key(session, "ret", activate)
     verify_text_pixels(shot("help-settings-back"), "settings-title", "SETTINGS")
     acknowledged_key(session, "a", "desktop Settings closed")
+    verify_hindi_title(shot("help-hindi-title-restored"),"FILES",enabled=False)
     move_pointer(session, pointer, center)
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
 

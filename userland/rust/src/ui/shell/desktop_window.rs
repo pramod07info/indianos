@@ -923,6 +923,8 @@ pub struct Manager{
  #[cfg(not(feature="slint-about"))]
  hindi_label_preview:bool,
  #[cfg(not(feature="slint-about"))]
+ hindi_title_preview:bool,
+ #[cfg(not(feature="slint-about"))]
  recent_commands:[Option<IndexedCommand>;4],
  #[cfg(not(feature="slint-about"))]
  favorite_commands:[Option<IndexedCommand>;4],
@@ -971,6 +973,8 @@ impl Manager{
  applied_history:appearance_studio::AppliedHistory::default(),
  #[cfg(not(feature="slint-about"))]
  hindi_label_preview:false,
+ #[cfg(not(feature="slint-about"))]
+ hindi_title_preview:false,
    #[cfg(not(feature="slint-about"))]
    recent_commands:[None;4],
    #[cfg(not(feature="slint-about"))]
@@ -2135,6 +2139,10 @@ impl Manager{
      if self.settings==Some(SettingsPage::Guide(help::Page::HindiPilot)){self.hindi_label_preview=!self.hindi_label_preview;}
     },
     #[cfg(not(feature="slint-about"))]
+    help::Action::HindiTitlesToggle=>{
+     if self.settings==Some(SettingsPage::Guide(help::Page::HindiPilot)){self.hindi_title_preview=!self.hindi_title_preview;}
+    },
+    #[cfg(not(feature="slint-about"))]
     help::Action::HindiPilotBack=>{
      if self.settings==Some(SettingsPage::Guide(help::Page::HindiPilot)){
       self.settings=Some(SettingsPage::Guide(help::Page::Start));self.launcher_focus=Some(help::HINDI_PILOT_SLOT);
@@ -2720,6 +2728,9 @@ impl Manager{
    if self.hindi_label_preview!=next.hindi_label_preview{
     next.status_tray.record_transition(b"HINDI LABELS",if self.hindi_label_preview{b"ON"}else{b"OFF"},if next.hindi_label_preview{b"ON"}else{b"OFF"});
    }
+   if self.hindi_title_preview!=next.hindi_title_preview{
+    next.status_tray.record_transition(b"HINDI TITLES",if self.hindi_title_preview{b"ON"}else{b"OFF"},if next.hindi_title_preview{b"ON"}else{b"OFF"});
+   }
   }
   let front=next.front();*self=next;Some(front)
  }
@@ -2923,6 +2934,18 @@ impl Manager{
     }
     r.text(x+18,wy+11,window_title,window_ink);
     if aid(aids::TITLE_WEIGHT){r.text(x+19,wy+11,window_title,window_ink);}
+    #[cfg(not(feature="slint-about"))]
+    if self.hindi_title_preview{
+     let large=self.access_tools.large_labels();
+     let label=if slot==0{help::HindiLabel::Files}else{help::HindiLabel::Terminal};
+     let start=x+18+12*window_title.len() as i32+12;
+     // Reserve the existing tile/minimize action lane even when that
+     // action is unavailable. Narrow frames retain their English title.
+     let end=x+ww-tile_action_right(slot)-6;
+     if start+help::hindi_width(label,large)<=end{
+      help::draw_hindi_label(&mut r,start,wy+2,32,label,large,window_ink);
+     }
+    }
     }else{
      r.fill(x,wy+wh-2,ww,2,shadow);
     }
@@ -3521,6 +3544,7 @@ impl Manager{
     let label=match action{
      Focus(1) if mode==1&&self.hindi_label_preview=>b"1 FILES".as_slice(),
      LauncherAction::Help(help::Action::HindiAppsToggle) if self.hindi_label_preview=>b"APPS: ON".as_slice(),
+     LauncherAction::Help(help::Action::HindiTitlesToggle) if self.hindi_title_preview=>b"WINDOW TITLES: ON".as_slice(),
      SearchClear if self.app_search.as_ref().is_some_and(AppSearch::can_restore_query)=>b"UNDO CLEAR".as_slice(),
      OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::Home)&&self.organizer.from_layout_details=>b"BACK DETAILS".as_slice(),
      LauncherAction::FavoriteToggle if self.command_preview().is_some_and(|c|self.favorite_commands.contains(&Some(c)))=>b"UNFAVORITE".as_slice(),

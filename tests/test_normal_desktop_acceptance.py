@@ -1715,6 +1715,7 @@ class NormalDesktopControls(unittest.TestCase):
                      patch.object(harness,"verify_query_caret",side_effect=caret), \
                      patch.object(harness,"verify_hindi_files",side_effect=lambda image:checks.append(("hindi-files",))), \
                      patch.object(harness,"verify_hindi_apps_files",side_effect=lambda image:checks.append(("hindi-apps",))), \
+                     patch.object(harness,"verify_hindi_title",side_effect=lambda image,app,enabled:checks.append(("hindi-title",app,enabled))), \
                      patch.object(harness,"launcher_has_focus",side_effect=focus):
                     harness.exercise_app_command_palette_search(session,Path("mock"),size,park=point)
                 self.assertEqual(tuple(session.position),center)
