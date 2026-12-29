@@ -142,6 +142,12 @@ fn main(){
         capture(&mut m,out,"calculator-repeat-result");
         m.control(b"U7").expect("new entry");m.control(b"U=").expect("inert repeat");
         capture(&mut m,out,"calculator-repeat-cleared");
+        for &byte in b"x12+9e"{m.control(&[b'U',byte]).expect("clear only entry");}
+        capture(&mut m,out,"calculator-clear-entry-key");
+        m.control(b"U8").expect("replacement entry");
+        click(&mut m,310,h-213);capture(&mut m,out,"calculator-clear-entry-pointer");
+        for &byte in b"3="{m.control(&[b'U',byte]).expect("complete expression");}
+        capture(&mut m,out,"calculator-clear-entry-result");
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,0x10);key(&mut m,b'\n');click(&mut m,250,h-152);

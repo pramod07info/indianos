@@ -160,7 +160,7 @@ def verify_calculator_large(image, label: str, operand: str, value: str, operato
     for x, off, span, text in (
             (42,266,76,label),(124,266,146,operand),
             (42,244,76,"VALUE"),(124,244,136,value),(268,244,80,operator),
-            (42,223,306,status)):
+            (42,223,232,status)):
         scale = 3 if len(text) * 18 <= span else 2
         pitch = 6 * scale if len(text) * 6 * scale <= span else 5 * scale + 1
         if text and (len(text)-1)*pitch+5*scale > span:
@@ -467,7 +467,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         suffix = field.removeprefix("calculator-")
         x, offset, count = {"title": (36, 281, 120), "hint": (162, 281, 108),
                             "first-label": (42, 254, 72), "first": (114, 254, 132), "operator": (260, 254, 84),
-                            "value": (114, 236, 132), "status": (42, 218, 300)}[suffix]
+                            "value": (114, 236, 132), "status": (42, 218, 232), "clear-entry": (288, 218, 48)}[suffix]
         y = height - offset
     elif field.startswith("organizer-placement-"):
         suffix = field.removeprefix("organizer-placement-")
@@ -4542,7 +4542,7 @@ def utility_keys(session: QemuSession, *keys: str) -> None:
     # Direct physical key presses through the authenticated PID1 modal;
     # no UART typing or injection into the calculator model.
     allowed = {"shift-equal", "shift-a", "shift-8", "shift-5", "minus", "slash",
-               "equal", "backspace", "s", "x", "n", "h", "t", "f", "k", "m", "g", "i", *"0123456789"}
+               "equal", "backspace", "s", "x", "e", "n", "h", "t", "f", "k", "m", "g", "i", *"0123456789"}
     for key in keys:
         if key not in allowed:
             raise AssertionError("unapproved physical utility key")
@@ -4626,8 +4626,12 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(failed, "calculator-first", "128")
     verify_text_pixels(failed, "calculator-value", "0")
     verify_text_pixels(failed, "calculator-status", "DIVIDE BY ZERO")
-    # Focus moves from EQ to Back, Hist, 7, 8. Only Enter actually stages 8.
-    for _ in range(4):
+    # EQ → Back → Hist → CE. Enter clears only the right operand.
+    for _ in range(3):
+        press("tab", "desktop Apps keyboard focus advanced")
+    press("ret", selected)
+    # The next two focus steps reach 7 and 8; Enter stages 8.
+    for _ in range(2):
         press("tab", "desktop Apps keyboard focus advanced")
     press("ret", selected)
     click(utility_park, (230, height - 62))
@@ -4817,6 +4821,21 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(cleared,"calculator-first","NONE")
     verify_text_pixels(cleared,"calculator-value","7")
     verify_text_pixels(cleared,"calculator-status","CHOOSE AN OPERATOR")
+    verify_text_pixels(cleared,"calculator-clear-entry","CE")
+    enter_utility("x","1","2","shift-equal","9","e")
+    ce=shot("calculator-clear-entry-key")
+    verify_text_pixels(ce,"calculator-first","12")
+    verify_text_pixels(ce,"calculator-operator","ADD")
+    verify_text_pixels(ce,"calculator-value","0")
+    verify_text_pixels(ce,"calculator-status","ENTER SECOND NUMBER")
+    enter_utility("8")
+    click(utility_park,(310,height-213))  # CE pointer route.
+    ce=shot("calculator-clear-entry-pointer")
+    verify_text_pixels(ce,"calculator-first","12")
+    verify_text_pixels(ce,"calculator-value","0")
+    verify_text_pixels(ce,"calculator-status","ENTER SECOND NUMBER")
+    enter_utility("3","equal")
+    verify_text_pixels(shot("calculator-clear-entry-result"),"calculator-value","15")
     click(utility_park, (310, height - 62))  # Back to Settings.
     verify_text_pixels(shot("calculator-back"), "settings-title", "SETTINGS")
     click(utility_park, (60, height - 24))

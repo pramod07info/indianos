@@ -121,6 +121,14 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(cleared,"calculator-first","NONE")
     verify_text_pixels(cleared,"calculator-value","7")
     verify_text_pixels(cleared,"calculator-status","CHOOSE AN OPERATOR")
+    verify_text_pixels(cleared,"calculator-clear-entry","CE")
+    for entry in ("key","pointer"):
+        f=frame("calculator-clear-entry-"+entry)
+        verify_text_pixels(f,"calculator-first","12")
+        verify_text_pixels(f,"calculator-operator","ADD")
+        verify_text_pixels(f,"calculator-value","0")
+        verify_text_pixels(f,"calculator-status","ENTER SECOND NUMBER")
+    verify_text_pixels(frame("calculator-clear-entry-result"),"calculator-value","15")
     for name in ("converter-bit-review","converter-bit-review-inert"):
         verify_converter_bit_review(frame(name),2147483649)
     returned=frame("converter-bit-review-return")

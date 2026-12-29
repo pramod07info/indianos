@@ -151,7 +151,11 @@ clears it; a truncated number can never become an implicit result.
 A result can be the first operand of a subsequent calculation; choosing
 a further operator while entering the second value requires EQ first.
 **HIST** keeps the four most recent successful calculations within this
-calculator session. CLR clears the current expression without erasing history.
+calculator session. CLR clears the current expression without erasing history. CE (or the physical
+E key) clears only the current entry, including a rejected or overflowing one,
+without discarding the staged first operand and operator or changing history
+and memory. A new operand and explicit Equal are still required. Large Labels
+keeps the full signed values, operator and error text separately readable.
 Choose a result row to inspect exact operands, operator and result; Back is
 initially focused and remains inert. Use Result explicitly restores a value
 only when no unfinished entry or expression would be replaced. Review and

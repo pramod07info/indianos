@@ -5,14 +5,14 @@ use arithmetic::{Operator,ArithmeticError,calculate,decimal};
 use super::{LauncherAction,LauncherChoice,SceneRow,SettingsPage};
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Key{Digit(u8),Op(Operator),Sign,Delete,Clear,Equal}
+pub(super) enum Key{Digit(u8),Op(Operator),Sign,Delete,Clear,ClearEntry,Equal}
 impl Key{
  pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
   b'0'..=b'9'=>Self::Digit(byte-b'0'),
   b'+'=>Self::Op(Operator::Add),b'-'=>Self::Op(Operator::Sub),
   b'*'=>Self::Op(Operator::Mul),b'/'=>Self::Op(Operator::Div),
   b'%'=>Self::Op(Operator::Rem),b'='=>Self::Equal,
-  b's'=>Self::Sign,b'x'=>Self::Clear,8|127=>Self::Delete,
+  b's'=>Self::Sign,b'x'=>Self::Clear,b'e'=>Self::ClearEntry,8|127=>Self::Delete,
   _=>return None,
  })}
 }
@@ -38,11 +38,17 @@ impl Calculator{
  pub(super) fn apply(&mut self,key:Key){
   // Reject the whole pending entry after an unrepresentable digit or sign;
   // never compute from an unnoticed truncated number.
-  if self.invalid_entry&&!matches!(key,Key::Clear|Key::Delete){
+  if self.invalid_entry&&!matches!(key,Key::Clear|Key::ClearEntry|Key::Delete){
    self.status=ArithmeticError::Overflow.label();return;
   }
   match key{
    Key::Clear=>{self.reset_entry();self.first=None;self.status=b"ENTER A NUMBER";},
+   Key::ClearEntry=>{
+    // Keep the staged left operand, history and memory. A rejected right
+    // operand must be discarded in full, not silently truncated.
+    self.reset_entry();
+    self.status=if self.first.is_some(){b"ENTER SECOND NUMBER"}else{b"ENTER A NUMBER"};
+   },
    Key::Digit(d) if d<=9=>{
     if self.result{self.reset_entry();}
     let next=self.entry.checked_mul(10).and_then(|v|if self.negative{v.checked_sub(i32::from(d))}else{v.checked_add(i32::from(d))});
@@ -269,7 +275,7 @@ impl Calculator{
    let (digits,n)=decimal(self.entry);
    let value=if self.entry==0&&self.negative{b"-0".as_slice()}else{&digits[..n]};
    fitted_label(row,124,h-244,136,value,true,ink);
-   fitted_label(row,42,h-223,306,self.status,true,ink);
+   fitted_label(row,42,h-223,232,self.status,true,ink);
    return;
   }
   row.text(162,h-281,b"TYPE TAB",ink);
@@ -296,7 +302,7 @@ impl Calculator{
 const fn key(x:i32,bottom:i32,action:Key,label:&'static [u8])->LauncherChoice{
  ((x,bottom,76,28),LauncherAction::Calculator(action),label,b"")
 }
-pub(super) const CHOICES:[LauncherChoice;21]=[
+pub(super) const CHOICES:[LauncherChoice;22]=[
  key(32,200,Key::Digit(7),b"7"),key(112,200,Key::Digit(8),b"8"),key(192,200,Key::Digit(9),b"9"),key(272,200,Key::Op(Operator::Div),b"DIV"),
  key(32,169,Key::Digit(4),b"4"),key(112,169,Key::Digit(5),b"5"),key(192,169,Key::Digit(6),b"6"),key(272,169,Key::Op(Operator::Mul),b"MUL"),
  key(32,138,Key::Digit(1),b"1"),key(112,138,Key::Digit(2),b"2"),key(192,138,Key::Digit(3),b"3"),key(272,138,Key::Op(Operator::Sub),b"SUB"),
@@ -304,6 +310,7 @@ pub(super) const CHOICES:[LauncherChoice;21]=[
  key(32,76,Key::Clear,b"CLR"),key(112,76,Key::Op(Operator::Rem),b"REM"),key(192,76,Key::Equal,b"EQ"),
  ((272,76,76,28),LauncherAction::Settings(SettingsPage::Home),b"BACK",b""),
  ((278,289,70,30),LauncherAction::CalculatorHistory(HistoryAction::Open),b"HIST",b""),
+ ((278,222,70,22),LauncherAction::Calculator(Key::ClearEntry),b"CE",b""),
 ];
 pub(super) const HISTORY_ENTRY:usize=20;
 const fn history_choice(x:i32,bottom:i32,width:i32,action:HistoryAction,label:&'static [u8])->LauncherChoice{
@@ -472,6 +479,19 @@ mod tests{
   assert_eq!((c.entry,c.first,c.status,c.history),(before.entry,before.first,before.status,before.history));
   assert!(!c.memory_action(A::MemoryUndo));
  }
+ #[test]fn clear_entry_discards_the_entire_invalid_operand_without_erasing_first_or_memory(){
+  let mut c=Calculator::new();
+  digits(&mut c,b"8");c.apply(Key::Op(Operator::Add));digits(&mut c,b"4");c.apply(Key::Equal);
+  assert!(c.memory_action(HistoryAction::MemoryStore));let history=c.history;
+  c.apply(Key::Op(Operator::Mul));digits(&mut c,b"21474836489");assert!(c.invalid_entry);
+  c.apply(Key::ClearEntry);assert_eq!(c.first,Some((12,Operator::Mul)));
+  assert!(!c.typed&&!c.invalid_entry&&!c.negative);assert_eq!(c.status,b"ENTER SECOND NUMBER");
+  assert_eq!(c.history,history);assert_eq!(c.memory,Some(12));
+  c.apply(Key::Equal);assert_eq!(c.history,history);
+  digits(&mut c,b"3");c.apply(Key::Equal);assert_eq!(c.entry,36);
+  c.apply(Key::ClearEntry);assert_eq!(c.first,None);assert_eq!(c.repeat,None);
+  assert_eq!(c.memory,Some(12));assert!(c.has_history());c.apply(Key::Equal);assert!(!c.typed);
+ }
  #[test]fn sign_bounds_backspace_and_clear_never_wrap(){
   let mut c=Calculator::new();
   c.apply(Key::Sign);digits(&mut c,b"2147483648");assert_eq!(c.entry,i32::MIN);
@@ -527,7 +547,10 @@ mod routing_tests{
    for (x,y) in [(70,124),(150,124),(150,186),(310,186),(70,93),(230,62)]{click(&mut m,x,h-y);}
    assert_eq!(m.calculator.first,Some((128,Operator::Div)));
    assert_eq!(m.calculator.status,b"DIVIDE BY ZERO");
-   for _ in 0..4{m.control(b"K\t").unwrap();}
+   for _ in 0..3{m.control(b"K\t").unwrap();}
+   assert_eq!(m.launcher_focus,Some(21));
+   m.control(b"K\n").unwrap();assert_eq!(m.calculator.first,Some((128,Operator::Div)));assert!(!m.calculator.typed);
+   for _ in 0..2{m.control(b"K\t").unwrap();}
    assert_eq!(m.launcher_focus,Some(1));
    m.control(b"K\n").unwrap();
    click(&mut m,230,h-62);
@@ -555,7 +578,7 @@ mod routing_tests{
    m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
    pointer(&mut m,w-8,100,false);
    for (x,off,span,text) in [(42,266,76,b"FIRST".as_slice()),(124,266,146,b"-2147483648"),
-     (42,244,76,b"VALUE"),(124,244,136,b"-1"),(268,244,80,b"DIV"),(42,223,306,b"NUMBER OUT OF RANGE")]{
+     (42,244,76,b"VALUE"),(124,244,136,b"-1"),(268,244,80,b"DIV"),(42,223,232,b"NUMBER OUT OF RANGE")]{
     let scale=if text.len()*18<=span{3}else{2};
     let pitch=if text.len()*6*scale<=span{6*scale}else{5*scale+1};
     assert!((text.len()-1)*pitch+5*scale<=span);
@@ -927,7 +950,7 @@ mod routing_tests{
    pointer(&mut m,w-8,h/2,false);
    let ink=if contrast{0xffffff}else{(mask[0]/255)*38|(mask[1]/255)*53|(mask[2]/255)*80};
    let fields:[(usize,u16,usize,&[u8]);4]=[(114,h-254,132,b"128"),(260,h-254,84,b"DIV"),
-      (114,h-236,132,b"0"),(42,h-218,300,b"DIVIDE BY ZERO")];
+      (114,h-236,132,b"0"),(42,h-218,232,b"DIVIDE BY ZERO")];
    for (x,y,count,label) in fields{
     for dy in 0..14{
      let mut pixels=vec![0;usize::from(w)];
