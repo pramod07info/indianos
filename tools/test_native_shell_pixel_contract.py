@@ -11,7 +11,7 @@ import sys
 
 from test_normal_desktop_qemu import (
     verify_layout_review_header, verify_recipe_comparison_swatches,
-    verify_text_pixels, verify_hindi_title, verify_hindi_switcher, verify_capacity_decimal, verify_utility_family_large, verify_large_capacity_primary, verify_large_converter_primary, verify_calculator_large, verify_calculator_large_history, verify_calculator_large_memory, verify_large_window_switcher, verify_switcher_cancel_button, verify_large_session, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_converter_radix_review, verify_display_preset, verify_large_layout_fields, verify_large_display_fields,
+    verify_text_pixels, verify_hindi_title, verify_hindi_switcher, verify_capacity_decimal, verify_utility_family_large, verify_large_capacity_primary, verify_large_converter_primary, verify_calculator_large, verify_calculator_large_history, verify_calculator_large_memory, verify_large_window_switcher, verify_switcher_cancel_button, verify_large_session, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_converter_radix_review, verify_display_preset, verify_large_layout_fields, verify_large_display_fields, verify_large_native_fields,
 )
 from test_r029_desktop_qemu import parse_ppm, color_at
 
@@ -54,6 +54,10 @@ def verify(output: Path, width: int, height: int) -> None:
     for x in (24, 100, 355):
         if color_at(rounded, x, height - 225) != bytes((155, 171, 204)):
             raise AssertionError("Soft panel border is missing")
+    large_query=frame("app-search-large-query")
+    verify_large_native_fields(large_query,((42,173,192,"DOCUMENTS"),))
+    if any(color_at(large_query,x,height-151)!=bytes((38,53,80)) for x in range(95,98)):
+        raise AssertionError("Host large App Search caret did not match pointer stop")
     verify_hindi_title(frame("hindi-files-title"),"FILES",enabled=True)
     verify_hindi_switcher(frame("hindi-window-switcher"),enabled=True)
     verify_hindi_title(frame("hindi-terminal-title"),"TERMINAL",enabled=True)

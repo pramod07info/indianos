@@ -7204,6 +7204,19 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
                 if (color_at(advanced_status,42+dx,height-245+i*26+dy)==bytes((38,53,80)))!=bool(lit):
                     raise AssertionError(f"Advanced access status does not reflect the live setting: {label}")
     acknowledged_key(session, "a", "desktop Settings closed")
+    # Large search input uses the same real query lane and caret hit
+    # geometry. Verify the entire rendered query and pointer-selected stop.
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    acknowledged_key(session, "s", "desktop Apps search opened")
+    for char in "documents":
+        acknowledged_key(session, char, "desktop Apps search query acknowledged")
+    click((96,height-164))
+    move_pointer(session,pointer,park);pointer=park
+    large_search=shot("app-search-large-query")
+    verify_large_native_fields(large_search,((42,173,192,"DOCUMENTS"),))
+    if any(color_at(large_search,x,height-151)!=bytes((38,53,80)) for x in range(95,98)):
+        raise AssertionError("Large App Search caret does not match its physical insertion stop")
+    click((60,height-25))  # Close Apps via its real dock action.
     click((460, height - 25))  # Settings; do not change any reading aid.
     click((115, height - 200))  # Display and Windows.
     click((295,height-88))  # Display Tools

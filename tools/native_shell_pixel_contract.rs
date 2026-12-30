@@ -292,6 +292,9 @@ fn main(){
         click(&mut m,275,h-274);click(&mut m,110,h-200);
         click(&mut m,110,h-242);click(&mut m,110,h-118);click(&mut m,110,h-149);
         key(&mut m,b'a');
+        key(&mut m,b'a');key(&mut m,b's');query(&mut m,b"documents");
+        click(&mut m,96,h-164);capture(&mut m,out,"app-search-large-query");
+        click(&mut m,60,h-25);
         m.control(b"WO").expect("open enlarged switcher");capture(&mut m,out,"window-switcher-large-labels");
         click(&mut m,(w-432)/2+100,(h-204)/2+149);
         capture(&mut m,out,"window-switcher-large-pointer-activated");

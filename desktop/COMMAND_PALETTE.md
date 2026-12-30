@@ -463,3 +463,10 @@ results and page count.
 App Search now has its own header Undo/Redo for the most recent text edit,
 including the exact caret. It independently preserves Clear/Undo Clear and
 the parked command query. Closing search drops only its session recovery.
+
+The native search input also follows Large Labels: short queries use
+18-pixel character cells, while longer queries keep every character visible
+in 12-pixel cells. Both use 21-pixel-tall glyphs. The insertion caret and
+physical pointer mapping use the same pitch, with the count/limit lane
+unchanged. This applies to App Search and the existing Command Palette,
+without changing matching, authorization, or the optional Slint pilot.

@@ -882,6 +882,14 @@ fn command_alias_line(bytes:&[u8])->usize{
  bytes[..24].iter().rposition(|&b|b==b' ').filter(|&n|n>0).unwrap_or(23)
 }
 
+// One bounded editable lane: native large labels use 18px cells when
+// the entire query fits, otherwise 12px cells with 21px-tall glyphs.
+// The cursor and pointer mapping share the same horizontal pitch.
+#[cfg(not(feature="slint-about"))]
+fn search_query_pitch(len:usize,large:bool)->usize{
+ if large&&len<=10{18}else{12}
+}
+
 const SEARCH_CAPACITY:usize=16;
 #[derive(Clone, Default)]
 struct AppSearch { bytes:[u8;SEARCH_CAPACITY], len:usize, commands:Option<ActionPalette>,
@@ -967,15 +975,16 @@ impl AppSearch{
   }
  }
  #[cfg(not(feature="slint-about"))]
- fn place_query_cursor(&mut self,x:u16,y:u16,h:u16)->bool{
+ fn place_query_cursor(&mut self,x:u16,y:u16,h:u16,large:bool)->bool{
   if self.recent_open||self.favorite_open{return false;}
   let command=self.active_commands().is_some();
   if self.active_commands().is_some_and(|p|p.preview().is_some()){return false;}
   // The text lane deliberately excludes the count/limit labels and all
-  // action rows. Clicks snap to the nearest fixed 12-pixel insertion stop.
+  // action rows. Clicks snap to the nearest displayed insertion stop.
   let rect=if command{(32,255,206,27)}else{(32,177,206,32)};
   if !launcher_hit(rect,x,y,h){return false;}
-  let stop=usize::from(x.saturating_sub(42)).saturating_add(6)/12;
+  let pitch=search_query_pitch(self.active_commands().map_or(self.len,|p|p.query().len()),large);
+  let stop=usize::from(x.saturating_sub(42)).saturating_add(pitch/2)/pitch;
   if let Some(p)=self.active_commands_mut(){p.place_cursor(stop);}
   else{self.cursor=stop.min(self.len);}
   true
@@ -3033,7 +3042,7 @@ impl Manager{
           (next.command_refinements_visible()&&launcher_hit(COMMAND_REFINE_PANEL,x,y,next.frame.height)))=>{
        next.launcher_focus=None;
        #[cfg(not(feature="slint-about"))]
-       let query_hit=next.app_search.as_mut().is_some_and(|s|s.place_query_cursor(x,y,next.frame.height));
+       let query_hit=next.app_search.as_mut().is_some_and(|s|s.place_query_cursor(x,y,next.frame.height,next.access_tools.large_labels()));
        #[cfg(feature="slint-about")]
        let query_hit=false;
        if !query_hit {
@@ -3812,7 +3821,10 @@ impl Manager{
      }else{
       r.fill(32,h-255,316,27,title);
       let query=palette.query();
-      r.text(42,h-249,if query.is_empty(){b"TYPE COMMAND OR KEYWORD"}else{query},ink);
+      let large=self.access_tools.large_labels();
+      if large{
+       dock_quick::fitted_label(&mut r,42,h-253,if query.is_empty(){306}else{192},if query.is_empty(){b"TYPE COMMAND OR KEYWORD"}else{query},true,ink);
+      }else{r.text(42,h-249,if query.is_empty(){b"TYPE COMMAND OR KEYWORD"}else{query},ink);}
       if palette.count()==0{
        r.text(42,h-212,b"NO COMMAND MATCH",ink);
        if let Some(plan)=palette.relaxation(){
@@ -3822,7 +3834,9 @@ impl Manager{
       }
       if palette.full(){r.text(240,h-249,b"MAX 16",ink);}
       else if !query.is_empty(){r.text(248,h-249,b"[] MOVE",ink);}
-      if !query.is_empty(){r.fill(41+12*palette.cursor() as i32,h-233,3,3,ink);}
+      if !query.is_empty(){
+       r.fill(41+(search_query_pitch(query.len(),large)*palette.cursor()) as i32,h-if large{231}else{233},3,3,ink);
+      }
      }
      #[cfg(feature="slint-about")]
      {
@@ -3843,12 +3857,17 @@ impl Manager{
       r.text(cx+9,h-offset+7,b"COMMANDS",white);
      }
      r.fill(32,h-177,316,32,title);
+     #[cfg(feature="slint-about")]
      r.text(42,h-168,if search.len==0{b"TYPE TO FILTER"}else{search.query()},ink);
      #[cfg(not(feature="slint-about"))]
      {
+      let large=self.access_tools.large_labels();
+      if large{
+       dock_quick::fitted_label(&mut r,42,h-173,192,if search.len==0{b"TYPE TO FILTER"}else{search.query()},true,ink);
+      }else{r.text(42,h-168,if search.len==0{b"TYPE TO FILTER"}else{search.query()},ink);}
       if !search.query().is_empty(){
        r.text(236,h-168,b"[]",ink);
-       r.fill(41+12*search.cursor as i32,h-152,3,3,ink);
+       r.fill(41+(search_query_pitch(search.len,large)*search.cursor) as i32,h-if large{151}else{152},3,3,ink);
       }
       if search.query()!=b"COMMANDS"{r.text(260,h-168,&search.count_label(),ink);}
      }

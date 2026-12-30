@@ -2206,3 +2206,47 @@ fn native_menu_rounding_preserves_inner_and_high_contrast_pixels(){
   assert_eq!(m.frame.windows,prior);
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn large_search_queries_use_full_glyphs_and_matching_pointer_caret_stops(){
+ for (w,h) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&w.to_le_bytes());wire[10..12].copy_from_slice(&h.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  m.access=HIGH_CONTRAST;
+  m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+  app_search(&mut m);
+  for (command,query) in [(false,b"DOCUMENTS".as_slice()),(false,b"1234567890ABCDE"),(true,b"CONSOLE"),(true,b"1234567890ABCDEF")]{
+   if command && m.command_palette().is_none(){click(&mut m,260,h-240);}
+   if command{m.app_search.as_mut().unwrap().active_commands_mut().unwrap().key(0);}
+   else{m.app_search.as_mut().unwrap().clear_query();}
+   type_bytes(&mut m,query);
+   let pitch=if query.len()<=10{18}else{12};
+   let start=if command{h-253}else{h-173};
+   let caret=if command{h-231}else{h-151};
+   // Click the midpoint nearest to the third displayed insertion stop.
+   click(&mut m,42+3*pitch as u16,start+9);
+   let s=m.app_search.as_ref().unwrap();
+   assert_eq!(if command{s.active_commands().unwrap().cursor()}else{s.cursor},3);
+   let px=w-30;m.control(&[b'M',px as u8,(px>>8) as u8,100,0,0]).unwrap();
+   for dy in 0..21u16{
+    let mut row=vec![0;w as usize];
+    m.render_row(start+dy,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+    let scale=pitch/6;
+    for (i,&ch) in query.iter().enumerate(){
+     let bits=font::glyph(ch)[usize::from(dy/3)];
+     for k in 0..pitch{
+      let expected=k<scale*5&&(bits&(1<<(4-k/scale))!=0);
+      assert_eq!(row[42+i*pitch+k]==0xffffff,expected,"query {query:?}, row {dy}, cell {i} at {w}x{h}");
+     }
+    }
+   }
+   let mut row=vec![0;w as usize];
+   m.render_row(caret,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+   let x=41+3*pitch;
+   assert_eq!(&row[x..x+3],&[0xffffff;3]);
+  }
+ }
+}
