@@ -6287,7 +6287,11 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     acknowledged_key(session,"tab","desktop Window Switcher opened")
     large_chooser=shot("window-switcher-large-labels")
     verify_large_window_switcher(large_chooser)
+    verify_switcher_cancel_button(large_chooser,large=True)
     verify_text_pixels(large_chooser,"desktop-active-app","FILES ACTIVE")
+    click(((width-432)//2+370,(height-204)//2+20))
+    verify_text_pixels(shot("window-switcher-large-pointer-canceled"),"desktop-active-app","FILES ACTIVE")
+    acknowledged_key(session,"tab","desktop Window Switcher opened")
     click(((width-432)//2+100,(height-204)//2+149))
     verify_text_pixels(shot("window-switcher-large-pointer-activated"),"desktop-active-app","TERMINAL ACTIVE")
     acknowledged_key(session,"1","R031.1 user switched to Files app")
@@ -7682,7 +7686,7 @@ def verify_large_window_switcher(frame, *, exact_geometry: bool=False) -> None:
     width,height=frame[:2]
     left,top=(width-432)//2,(height-204)//2
     ink,white=bytes((38,53,80)),bytes((255,255,255))
-    labels=[(left+18,top+10,396,"WINDOW SWITCHER",ink),
+    labels=[(left+18,top+10,300,"WINDOW SWITCHER",ink),
             (left+23,top+51,248,"1 FILES",ink),
             (left+280,top+51,132,"ACTIVE",ink),
             (left+23,top+107,248,"2 TERMINAL",white),
@@ -7718,6 +7722,20 @@ def verify_switcher_geometry(frame: tuple[int, int, bytes], selected: int,
         state = "selected" if selected == index else "open"
         verify_text_pixels(frame, f"switcher-{app}-geometry-{state}",
                            f"X {x} Y {y} W {ww} H {wh}")
+
+
+def verify_switcher_cancel_button(frame, *, large: bool=False) -> None:
+    width,height=frame[:2]
+    left,top=(width-432)//2,(height-(204 if large else 176))//2
+    x,y=left+(332 if large else 336),top+(10 if large else 13)
+    # The enlarged label uses a 2-pixel horizontal and 3-pixel vertical font.
+    for dy in range(21 if large else 14):
+        for dx in range(72):
+            i,bit=divmod(dx,12)
+            lit=bit<10 and GLYPHS["CANCEL"[i]][dy//(3 if large else 2)]&(1<<(4-bit//2))
+            expected=bytes((255,255,255) if lit else (83,65,145))
+            if color_at(frame,x+dx,y+dy)!=expected:
+                raise AssertionError("Switcher Cancel control lost a glyph or its background")
 
 
 def exercise_window_switcher(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
@@ -7771,6 +7789,17 @@ def exercise_window_switcher(session: QemuSession, folder: Path, size: tuple[int
     verify_text_pixels(changed_selection, "desktop-active-app", "FILES ACTIVE")
     acknowledged_key(session, "a", canceled)
     verify_text_pixels(shot("cancel"), "desktop-active-app", "FILES ACTIVE")
+    # Exercise the explicit native Cancel control, not a click-away.
+    acknowledged_key(session, "tab", opened)
+    verify_switcher_cancel_button(shot("explicit-cancel-ready"))
+    target=((width-432)//2+370,(height-176)//2+20)
+    move_pointer(session,park,target)
+    pointer_button(session,target,1)
+    since=len(session.output)
+    pointer_button(session,target,0)
+    session.until("desktop Window Switcher pointer closed",20,since=since)
+    move_pointer(session,target,park)
+    verify_text_pixels(shot("explicit-cancel-closed"),"desktop-active-app","FILES ACTIVE")
 
     acknowledged_key(session, "m", "R031.1 Terminal minimized")
     acknowledged_key(session, "tab", opened)

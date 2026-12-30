@@ -7,6 +7,14 @@ pub(super) const HEIGHT: u16 = 176;
 const ROW_TOP: u16 = 48;
 const ROW_PITCH: u16 = 42;
 const ROW_HEIGHT: u16 = 34;
+// A separate native header target allows pointer-only dismissal without
+// clicking outside the modal or activating either client.
+#[cfg(not(feature="slint-about"))]
+const CANCEL_TARGET:usize=2;
+#[cfg(not(feature="slint-about"))]
+const CANCEL_LEFT:u16=324;
+#[cfg(not(feature="slint-about"))]
+const CANCEL_WIDTH:u16=96;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Decision {
@@ -91,17 +99,22 @@ impl Switcher {
         let (left, top) = layout.origin(size.0, size.1);
         let (x, y) = point;
         let row = row_hit(layout,left, top, x, y);
+        #[cfg(not(feature="slint-about"))]
+        let row=if (left+CANCEL_LEFT..left+CANCEL_LEFT+CANCEL_WIDTH).contains(&x)
+            && (top+8..top+32).contains(&y){Some(CANCEL_TARGET)}else{row};
         let inside = (left..left + WIDTH).contains(&x) && (top..top + layout.height).contains(&y);
         match (old, down) {
             (false, true) => {
                 if !inside { return Decision::Cancel; }
                 self.pressed = row;
-                if let Some(index) = row { self.selected = index; }
+                if let Some(index) = row.filter(|index|*index<2) { self.selected = index; }
             }
             (true, true) if row != self.pressed => { self.pressed = None; }
             (true, false) => {
                 let pressed = self.pressed.take();
                 if let Some(index) = pressed.filter(|_| pressed == row) {
+                    #[cfg(not(feature="slint-about"))]
+                    if index==CANCEL_TARGET{return Decision::Cancel;}
                     return Decision::Activate(index as u8 + 1);
                 }
             }
@@ -121,10 +134,24 @@ impl Switcher {
         row.fill(left + 1, top + 1, w - 2, h - 2, shell);
         row.fill(left + 6, top + 6, w - 12, 28, title);
         #[cfg(not(feature="slint-about"))]
-        if self.access.large{super::desktop_accessibility_extra::label(row,left+18,top+10,w-36,b"WINDOW SWITCHER",ink);}
+        if self.access.large{super::desktop_accessibility_extra::label(row,left+18,top+10,300,b"WINDOW SWITCHER",ink);}
         else{row.text(left+18,top+13,b"WINDOW SWITCHER",ink);}
         #[cfg(feature="slint-about")]
         row.text(left + 18, top + 13, b"WINDOW SWITCHER", ink);
+        #[cfg(not(feature="slint-about"))]
+        {
+            let x=left+i32::from(CANCEL_LEFT);
+            let cw=i32::from(CANCEL_WIDTH);
+            row.fill(x,top+8,cw,24,border);
+            row.fill(x+1,top+9,cw-2,22,selected);
+            if self.pressed==Some(CANCEL_TARGET){
+                row.fill(x+1,top+9,cw-2,2,accent);
+                row.fill(x+1,top+29,cw-2,2,accent);
+            }
+            if self.access.large{
+                super::desktop_accessibility_extra::label(row,x+8,top+10,cw-16,b"CANCEL",white);
+            }else{row.text(x+12,top+13,b"CANCEL",white);}
+        }
         for (i, name) in [b"1 FILES".as_slice(), b"2 TERMINAL"].into_iter().enumerate() {
             let y = top + i32::from(ROW_TOP) + i as i32 * i32::from(layout.pitch);
             let focus = i == self.selected;
@@ -227,6 +254,30 @@ mod tests {
     }
     #[cfg(not(feature="slint-about"))]
     #[test]
+    fn native_cancel_is_a_separate_release_bound_target(){
+        for size in [(640,480),(1280,800)]{
+            for large in [false,true]{
+                let mut s=Switcher::new(1).with_access(large,true,true);
+                let (x,y)=s.layout().origin(size.0,size.1);
+                let cancel=(x+CANCEL_LEFT+20,y+19);
+                let card=(x+50,y+ROW_TOP+10);
+                let selected=s.selected;
+                assert_eq!(s.pointer(size,cancel,false,true,false),Decision::Stay);
+                assert_eq!(s.selected,selected);
+                assert_eq!(s.pointer(size,card,true,true,false),Decision::Stay);
+                assert_eq!(s.pointer(size,cancel,true,true,false),Decision::Stay);
+                assert_eq!(s.pointer(size,cancel,true,false,false),Decision::Stay);
+                assert_eq!(s.pointer(size,card,false,true,false),Decision::Stay);
+                assert_eq!(s.pointer(size,cancel,true,false,false),Decision::Stay);
+                assert_eq!(s.pointer(size,cancel,false,true,false),Decision::Stay);
+                assert_eq!(s.pointer(size,cancel,true,false,true),Decision::Stay);
+                assert_eq!(s.pointer(size,cancel,false,true,false),Decision::Stay);
+                assert_eq!(s.pointer(size,cancel,true,false,false),Decision::Cancel);
+            }
+        }
+    }
+    #[cfg(not(feature="slint-about"))]
+    #[test]
     fn large_switcher_rows_and_culling_share_enlarged_pointer_geometry(){
         for size in [(640,480),(1280,800)]{
             let mut s=Switcher::new(1).with_access(true,true,true);
@@ -261,7 +312,8 @@ mod tests {
             for (ink,selected) in [(0x263550,0x534191),(0xffffff,0x202830)]{
                 let colors=[0xeeeeee,0xcccccc,0x777777,0xdddddd,ink,selected,0xffeedd,0x69d8ff,0x10131c];
                 let labels=[
-                    (left+18,top+10,396,b"WINDOW SWITCHER".as_slice(),ink),
+                    (left+18,top+10,300,b"WINDOW SWITCHER".as_slice(),ink),
+                    (left+332,top+10,80,b"CANCEL",0xffeedd),
                     (left+23,top+51,248,b"1 FILES",ink),
                     (left+280,top+51,132,b"ACTIVE",ink),
                     (left+23,top+73,386,b"X 45 Y 75 W 338 H 294",ink),
