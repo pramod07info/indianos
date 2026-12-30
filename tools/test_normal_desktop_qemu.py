@@ -1452,12 +1452,12 @@ def pointer_focus_acceptance(session: QemuSession, folder: Path, index: int,
 
 
 NOTES_HELP_TOPICS = (
-    ("NOTES HELP 1 OF 6", "N NEW B BROWSE", "O OPEN BY NAME"),
-    ("NOTES HELP 2 OF 6", "R RECENT P FAVORITES", "ENTER OPENS CHOSEN"),
-    ("NOTES HELP 3 OF 6", "ENTER SAVES CHANGES", "UP COPIES OPEN NOTE"),
-    ("NOTES HELP 4 OF 6", "DOWN REVIEWS CHANGES", "REVIEW T OPENS TOOLS"),
-    ("NOTES HELP 5 OF 6", "TAB THEN S SHELVES", "S SHELF SESSION ONLY"),
-    ("NOTES HELP 6 OF 6", "V REVIEW SAVED TEXT", "ENTER CHECKS READBACK"),
+    ("NOTES HELP 1 OF 6 BACK", "N NEW B BROWSE", "O OPEN BY NAME"),
+    ("NOTES HELP 2 OF 6 BACK", "R RECENT P FAVORITES", "ENTER OPENS CHOSEN"),
+    ("NOTES HELP 3 OF 6 BACK", "ENTER SAVES CHANGES", "UP COPIES OPEN NOTE"),
+    ("NOTES HELP 4 OF 6 BACK", "DOWN REVIEWS CHANGES", "REVIEW T OPENS TOOLS"),
+    ("NOTES HELP 5 OF 6 BACK", "TAB THEN S SHELVES", "S SHELF SESSION ONLY"),
+    ("NOTES HELP 6 OF 6 BACK", "V REVIEW SAVED TEXT", "ENTER CHECKS READBACK"),
 )
 
 
@@ -1511,17 +1511,17 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
             raise AssertionError("Launching Notes read or modified storage before explicit input")
     if boot_index == 0:
         acknowledged_key(session, "h")
-        verify_text_pixels(shot("help-first"), "terminal", "NOTES HELP 1 OF 6", (0, -58))
+        verify_text_pixels(shot("help-first"), "terminal", "NOTES HELP 1 OF 6 BACK", (0, -58))
         # Actual digits jump directly while arrows remain available. The
         # reference must never dispatch a filesystem or editor transaction.
         help_start=len(session.output)
         exercise_notes_help_topics(session, shot)
         acknowledged_key(session, "down")
-        verify_text_pixels(shot("help-last"), "terminal", "NOTES HELP 6 OF 6", (0,-58))
+        verify_text_pixels(shot("help-last"), "terminal", "NOTES HELP 6 OF 6 BACK", (0,-58))
         acknowledged_key(session, "up")
-        verify_text_pixels(shot("help-copy"), "terminal", "NOTES HELP 5 OF 6", (0,-58))
+        verify_text_pixels(shot("help-copy"), "terminal", "NOTES HELP 5 OF 6 BACK", (0,-58))
         acknowledged_key(session, "1")
-        verify_text_pixels(shot("help-first-again"), "terminal", "NOTES HELP 1 OF 6", (0,-58))
+        verify_text_pixels(shot("help-first-again"), "terminal", "NOTES HELP 1 OF 6 BACK", (0,-58))
         acknowledged_key(session, "ret")
         verify_text_pixels(shot("help-returned"), "terminal", "HOME CANVAS NOTES", (0,-58))
         for forbidden in (NAMED_COMMIT.encode(), b"desktop Notes received complete shared names",
@@ -1547,7 +1547,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         listing = acknowledged_key(session, "ret")
         session.until(listed.decode(), 20, since=listing)
         catalog = shot("catalog")
-        verify_text_pixels(catalog, "terminal", "FIND SHARED NOTES", (0, -58))
+        verify_text_pixels(catalog, "terminal", "FIND SHARED NOTES BACK", (0, -58))
         verify_text_pixels(catalog, "terminal", "a", (0, -38))
         acknowledged_key(session, "i")
         verify_text_pixels(shot("catalog-options"), "terminal", "BROWSE OPTIONS", (0, -58))
@@ -1602,7 +1602,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         for key in ("e", "a", "ret"):
             acknowledged_key(session, key)
         filtered = shot("catalog-filtered")
-        verify_text_pixels(filtered, "terminal", "FIND SHARED NOTES", (0, -58))
+        verify_text_pixels(filtered, "terminal", "FIND SHARED NOTES BACK", (0, -58))
         verify_text_pixels(filtered, "terminal", "readme", (0, -38))
         for key in ("i", "q", "p", "x"):
             acknowledged_key(session, key)
@@ -1985,7 +1985,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(shot("draft-shelved"), "terminal", "DRAFT SHELVED")
         acknowledged_key(session, "s")
         shelf = shot("draft-shelf-preview")
-        verify_text_pixels(shelf, "terminal", "DRAFT SHELF", (0, -58))
+        verify_text_pixels(shelf, "terminal", "DRAFT SHELF       BACK", (0, -58))
         verify_text_pixels(shelf, "terminal", G1_DRAFT, (0, -38))
         verify_text_pixels(shelf, "terminal", "tmp", (0, -19))
         acknowledged_key(session, "ret")  # Preview is not a read or save.
@@ -2084,7 +2084,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(shot("reopened-before-edit"), "terminal", G1_DRAFT, (0, -38))
         back = acknowledged_key(session, "tab")
         returned = shot("browse-return-after-read")
-        verify_text_pixels(returned, "terminal", "FIND SHARED NOTES", (0, -58))
+        verify_text_pixels(returned, "terminal", "FIND SHARED NOTES BACK", (0, -58))
         verify_text_pixels(returned, "terminal", "tmp", (0, -38))
         if any(mark in session.output[back:] for mark in (
                 b"desktop broker read named selected-volume file", NAMED_COMMIT.encode(),
@@ -2156,7 +2156,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         acknowledged_key(session, "ret")
         acknowledged_key(session, "r")
         recent = shot("recent-copies")
-        verify_text_pixels(recent, "terminal", "RECENT NOTES", (0, -58))
+        verify_text_pixels(recent, "terminal", "RECENT NOTES      BACK", (0, -58))
         verify_text_pixels(recent, "terminal", "fork", (0, -38))
         local_list_start = acknowledged_key(session, "i")
         verify_text_pixels(shot("recent-options"), "terminal", "RECENT OPTIONS", (0, -58))
@@ -2173,7 +2173,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(shot("favorite-inspected-pin"), "terminal", "NOTE PINNED")
         acknowledged_key(session, "g")
         jump=shot("favorite-inspected-go")
-        verify_text_pixels(jump,"terminal","FAVORITE NOTES",(0,-58))
+        verify_text_pixels(jump,"terminal","FAVORITE NOTES    BACK",(0,-58))
         verify_text_pixels(jump,"terminal","fork",(0,-38))
         acknowledged_key(session,"tab")
         back=shot("favorite-inspected-go-return")
@@ -2280,7 +2280,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(shot("edit-saved"), "terminal", "SAVED V VERIFY")
         acknowledged_key(session, "tab")
         favorite_return = shot("favorite-return-after-save")
-        verify_text_pixels(favorite_return, "terminal", "FAVORITE NOTES", (0, -58))
+        verify_text_pixels(favorite_return, "terminal", "FAVORITE NOTES    BACK", (0, -58))
         verify_text_pixels(favorite_return, "terminal", "tmp", (0, -38))
         clear_pins_start = acknowledged_key(session, "i")
         acknowledged_key(session, "c")
@@ -2306,7 +2306,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(shot("discard-reboot-draft"), "terminal", "DISCARD THIS DRAFT", (0, -58))
         acknowledged_key(session, "d")
         discarded = shot("discarded-to-browse")
-        verify_text_pixels(discarded, "terminal", "FIND SHARED NOTES", (0, -58))
+        verify_text_pixels(discarded, "terminal", "FIND SHARED NOTES BACK", (0, -58))
         verify_text_pixels(discarded, "terminal", "a", (0, -38))
         verify_text_pixels(discarded, "terminal", "DRAFT DISCARDED")
         acknowledged_key(session, "tab")
@@ -3579,6 +3579,23 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
            (b"desktop Notes menu pointer acknowledged",NAMED_COMMIT.encode(),b"desktop broker read named selected-volume file")):
         raise AssertionError("Stale Notes pointer navigation dispatched a read or write")
     acknowledged_key(session, "tab")  # Close the empty new-note form.
+    start=len(session.output);click_notes()
+    session.until("desktop Notes opened from launcher",20,since=start)
+    point=(tx+8*12+25,ty-38+7)
+    move_pointer(session,center,point);start=len(session.output)
+    pointer_button(session,point,1)
+    session.until("desktop Notes menu pointer acknowledged",20,since=start)
+    pointer_button(session,point,0);move_pointer(session,point,center)
+    help_page=settled_frame(session,folder/"desktop-0-notes-menu-pointer-help.ppm")
+    verify_text_pixels(help_page,"terminal","NOTES HELP 1 OF 6 BACK",(0,-58))
+    point=(tx+18*12+20,ty-58+7)
+    move_pointer(session,center,point);start=len(session.output)
+    pointer_button(session,point,1)
+    session.until("desktop Notes menu pointer acknowledged",20,since=start)
+    pointer_button(session,point,0);move_pointer(session,point,center)
+    verify_text_pixels(settled_frame(session,folder/"desktop-0-notes-menu-pointer-back.ppm"),
+                       "terminal","HOME CANVAS NOTES",(0,-58))
+    acknowledged_key(session,"tab")
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
     # Use the ordinary Apps Search alias; the existing Notes launcher gate
     # remains responsible for the actual editor opening.

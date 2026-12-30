@@ -288,3 +288,10 @@ PID3 admits the pointer navigation only while the corresponding menu
 label is actually visible. It cannot type into an ordinary Terminal
 command or note name/draft, send Enter, read a file or save anything.
 Browse/Open/New still require the existing separate physical confirmation.
+
+Notes Help, Recent, Favorites, Shelf and the ordinary shared-name Browse
+screen display a separate **Back** pointer label in the title's right
+lane. These local navigation paths reuse the existing Tab return behavior,
+including the original pin/list context when applicable. The button is
+not rendered or admitted in an active name/text draft, a waiting state,
+or the main menu, and cannot close or submit a draft.

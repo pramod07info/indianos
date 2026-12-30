@@ -665,16 +665,16 @@ fn notes_review_and_help_navigation_never_issue_storage_requests() {
 
     let mut form = desktop_notes::Notes::new();
     form.key(b'h');
-    assert_eq!(form.fields()[0], b"NOTES HELP 1 OF 6");
+    assert_eq!(form.fields()[0], b"NOTES HELP 1 OF 6 BACK");
     assert_eq!(form.fields()[3], b"1-6 ARROWS ENTER BACK");
     for _ in 0..8 { assert_eq!(form.key(0x0e), N::Paint); }
-    assert_eq!(form.fields()[0], b"NOTES HELP 6 OF 6");
+    assert_eq!(form.fields()[0], b"NOTES HELP 6 OF 6 BACK");
     assert_eq!(form.key(0x10), N::Paint);
-    assert_eq!(form.fields()[0], b"NOTES HELP 5 OF 6");
+    assert_eq!(form.fields()[0], b"NOTES HELP 5 OF 6 BACK");
     assert_eq!(form.key(b'3'), N::Paint);
-    assert_eq!(form.fields()[0], b"NOTES HELP 3 OF 6");
+    assert_eq!(form.fields()[0], b"NOTES HELP 3 OF 6 BACK");
     assert_eq!(form.key(b'9'), N::Paint);
-    assert_eq!(form.fields()[0], b"NOTES HELP 3 OF 6");
+    assert_eq!(form.fields()[0], b"NOTES HELP 3 OF 6 BACK");
     assert_eq!(form.key(b'\n'), N::Paint);
     assert_eq!(form.fields()[0], b"HOME CANVAS NOTES");
 }
@@ -705,7 +705,7 @@ fn notes_help_all_topics_are_direct_read_only_and_keep_session_data() {
     assert_eq!(form.key(b'\t'), N::Paint);
     assert_eq!(form.fields()[0], b"HOME CANVAS NOTES");
     assert_eq!(form.key(b'r'), N::Paint);
-    assert_eq!(form.fields()[0], b"RECENT NOTES");
+    assert_eq!(form.fields()[0], b"RECENT NOTES      BACK");
     assert_eq!(form.fields()[1], b"alpha");
 }
 
@@ -1156,7 +1156,7 @@ fn notes_browse_empty_no_match_and_failed_list_have_distinct_recovery() {
     // Open by Name from an unavailable Browse listing returns to that
     // recovery state without a directory request or a stale read.
     assert_eq!(form.key(b'\t'), N::Paint);
-    assert_eq!(form.fields()[0], b"FIND SHARED NOTES");
+    assert_eq!(form.fields()[0], b"FIND SHARED NOTES BACK");
     assert_eq!(form.fields()[1], b"LIST UNAVAILABLE");
     assert_eq!(form.key(b'\n'), N::Paint);
     assert_eq!(form.key(b'\t'), N::Paint);
@@ -1329,7 +1329,7 @@ fn favorite_notes_survive_history_clear_and_open_only_by_explicit_read() {
     for &key in b"rpp" { assert_eq!(form.key(key), N::Paint); }
     assert_eq!(form.fields()[3], b"ALREADY FAVORITE");
     for &key in b"cy\tp" { assert_eq!(form.key(key), N::Paint); }
-    assert_eq!(form.fields()[0], b"FAVORITE NOTES");
+    assert_eq!(form.fields()[0], b"FAVORITE NOTES    BACK");
     assert_eq!(form.fields()[1], b"one");
     assert_eq!(form.key(b'\n'), N::Submit(Command::Read(Name::parse(b"one").unwrap())));
     assert_eq!(form.key(b'\n'), N::Paint);
@@ -1446,7 +1446,7 @@ fn pin_inspection_changes_names_only_and_returns_to_source_selection() {
     assert_eq!(form.key(b'\t'), N::Close);
     let mut reopened = Notes::with_recents(form.recents());
     for &key in b"rvp\t\tp" { assert_eq!(reopened.key(key), N::Paint); }
-    assert_eq!(reopened.fields()[0], b"FAVORITE NOTES");
+    assert_eq!(reopened.fields()[0], b"FAVORITE NOTES    BACK");
     assert_eq!(reopened.fields()[1], b"b");
 }
 
@@ -1462,11 +1462,11 @@ fn pin_go_opens_exact_favorite_and_restores_filtered_browse_without_reads() {
     for &k in b"p\t" { assert_eq!(f.key(k),N::Paint); }
     assert_eq!(f.key(0x0e),N::Paint);assert_eq!(f.fields()[1],b"alpine");
     for &k in b"vpg" { assert_eq!(f.key(k),N::Paint); }
-    assert_eq!(f.fields()[0],b"FAVORITE NOTES");assert_eq!(f.fields()[1],b"alpine");
+    assert_eq!(f.fields()[0],b"FAVORITE NOTES    BACK");assert_eq!(f.fields()[1],b"alpine");
     assert_eq!(f.key(0x10),N::Paint);assert_eq!(f.fields()[1],b"alpha");
     assert_eq!(f.key(b'\t'),N::Paint);assert_eq!(f.fields()[0],b"NOTE PIN STATUS");
     assert_eq!(f.fields()[1],b"alpine");
-    assert_eq!(f.key(b'\t'),N::Paint);assert_eq!(f.fields()[0],b"FIND SHARED NOTES");
+    assert_eq!(f.key(b'\t'),N::Paint);assert_eq!(f.fields()[0],b"FIND SHARED NOTES BACK");
     assert_eq!(f.fields()[1],b"alpine");
     f.key(b'i');assert_eq!(f.fields()[2],b"CONTAINS A TO Z");
     f.key(b'\t');assert_eq!(f.fields()[1],b"alpine");
@@ -1483,7 +1483,7 @@ fn pin_go_restores_recent_source_by_name_after_real_read_reorders_history() {
     assert_eq!(f.fields()[1],b"beta");f.key(0x0e);assert_eq!(f.fields()[1],b"alpha");
     assert_eq!(f.key(b'\n'),N::Submit(Command::Read(Name::parse(b"alpha").unwrap())));
     f.reply(b"Dbody");
-    assert_eq!(f.key(b'\t'),N::Paint);assert_eq!(f.fields()[0],b"FAVORITE NOTES");
+    assert_eq!(f.key(b'\t'),N::Paint);assert_eq!(f.fields()[0],b"FAVORITE NOTES    BACK");
     assert_eq!(f.key(b'\t'),N::Paint);assert_eq!(f.fields()[0],b"NOTE PIN STATUS");
     assert_eq!(f.fields()[1],b"beta");f.key(b'\t');assert_eq!(f.fields()[1],b"beta");
     f.key(0x10);assert_eq!(f.fields()[1],b"alpha");
@@ -1502,8 +1502,8 @@ fn pin_go_does_not_retarget_when_source_is_displaced_from_recents() {
     assert_eq!(f.fields()[1],b"a");f.key(b'p');f.key(b'v');f.key(b'g');
     assert_eq!(f.fields()[1],b"a");f.key(0x10);
     assert_eq!(f.key(b'\n'),N::Submit(Command::Read(Name::parse(b"old").unwrap())));
-    f.reply(b"Dbody");f.key(b'\t');assert_eq!(f.fields()[0],b"FAVORITE NOTES");
-    f.key(b'\t');assert_eq!(f.fields()[0],b"RECENT NOTES");
+    f.reply(b"Dbody");f.key(b'\t');assert_eq!(f.fields()[0],b"FAVORITE NOTES    BACK");
+    f.key(b'\t');assert_eq!(f.fields()[0],b"RECENT NOTES      BACK");
     assert_eq!(f.fields()[3],b"SOURCE NOT IN HISTORY");assert_ne!(f.fields()[1],b"a");
     f.key(b'\t');f.key(b'p');assert_eq!(f.fields()[1],b"old");
     f.key(b'\t');assert_eq!(f.fields()[0],b"HOME CANVAS NOTES");
@@ -1522,7 +1522,7 @@ fn clean_and_discarded_browse_note_returns_to_same_filtered_selection() {
     assert_eq!(form.key(b'\n'), N::Submit(Command::Read(Name::parse(b"alpha").unwrap())));
     form.reply(b"Dbody");
     assert_eq!(form.key(b'\t'), N::Paint);
-    assert_eq!(form.fields()[0], b"FIND SHARED NOTES");
+    assert_eq!(form.fields()[0], b"FIND SHARED NOTES BACK");
     assert_eq!(form.fields()[1], b"alpha");
     form.key(b'i');
     assert_eq!(form.fields()[2], b"PREFIX Z TO A");
@@ -1536,7 +1536,7 @@ fn clean_and_discarded_browse_note_returns_to_same_filtered_selection() {
     assert_eq!(form.key(b'\n'), N::Paint);
     assert_eq!(form.fields()[1], b"originalx");
     for &key in b"\td" { assert_eq!(form.key(key), N::Paint); }
-    assert_eq!(form.fields()[0], b"FIND SHARED NOTES");
+    assert_eq!(form.fields()[0], b"FIND SHARED NOTES BACK");
     assert_eq!(form.fields()[1], b"alpine");
     assert_eq!(form.fields()[3], b"DRAFT DISCARDED");
     assert_eq!(form.key(b'\t'), N::Paint);
@@ -1559,7 +1559,7 @@ fn saved_favorite_and_recent_return_to_their_own_lists_without_io() {
     assert_eq!(form.key(b'\n'), N::Submit(Command::Read(Name::parse(b"one").unwrap())));
     form.reply(b"Dtext");
     assert_eq!(form.key(b'\t'), N::Paint);
-    assert_eq!(form.fields()[0], b"RECENT NOTES");
+    assert_eq!(form.fields()[0], b"RECENT NOTES      BACK");
     assert_eq!(form.fields()[1], b"one");
     form.key(b'\t');
     form.key(b'p');
@@ -1570,7 +1570,7 @@ fn saved_favorite_and_recent_return_to_their_own_lists_without_io() {
     form.reply(b"O");
     assert_eq!(form.fields()[0], b"NOTE SAVED");
     assert_eq!(form.key(b'\t'), N::Paint);
-    assert_eq!(form.fields()[0], b"FAVORITE NOTES");
+    assert_eq!(form.fields()[0], b"FAVORITE NOTES    BACK");
     assert_eq!(form.fields()[1], b"one");
     assert_eq!(form.key(b'\t'), N::Paint);
     assert_eq!(form.key(b'\t'), N::Close);
@@ -1619,7 +1619,7 @@ fn recent_options_show_position_and_edges_without_reading() {
     for &key in b"clr" { assert_eq!(form.key(key), N::Paint); }
     assert_eq!(form.fields()[2], b"02 OF 02");
     assert_eq!(form.key(b'\t'), N::Paint);
-    assert_eq!(form.fields()[0], b"RECENT NOTES");
+    assert_eq!(form.fields()[0], b"RECENT NOTES      BACK");
     assert_eq!(form.fields()[1], b"one");
     assert_eq!(form.key(b'\n'), N::Submit(Command::Read(Name::parse(b"one").unwrap())));
 }
@@ -1693,7 +1693,7 @@ fn shelved_new_note_survives_form_close_and_consumes_only_after_success() {
     assert_eq!(form.key(b'\t'), N::Close);
     let mut reopened = Notes::with_recents(form.recents());
     assert_eq!(reopened.key(b's'), N::Paint);
-    assert_eq!(reopened.fields()[0], b"DRAFT SHELF");
+    assert_eq!(reopened.fields()[0], b"DRAFT SHELF       BACK");
     assert_eq!(reopened.fields()[1], b"hello");
     assert_eq!(reopened.fields()[2], b"draft");
     assert_eq!(reopened.key(b'\n'), N::Paint); // Preview never reads or saves.
@@ -2285,12 +2285,12 @@ fn notes_failed_handoff_guides_read_only_reader_and_preserves_exact_name() {
 fn notes_menu_pointer_only_navigates_currently_visible_menu_without_dispatch(){
     use desktop_notes::{Notes,Action as N};
     for (key,heading) in [(b'n',b"NEW NOTE NAME".as_slice()),(b'o',b"OPEN NOTE NAME"),
-                          (b'b',b"BROWSE SHARED FILES"),(b's',b"DRAFT SHELF"),
-                          (b'r',b"RECENT NOTES"),(b'p',b"FAVORITE NOTES"),(b'h',b"NOTES HELP 1 OF 6")]{
+                          (b'b',b"BROWSE SHARED FILES"),(b's',b"DRAFT SHELF       BACK"),
+                          (b'r',b"RECENT NOTES      BACK"),(b'p',b"FAVORITE NOTES    BACK"),(b'h',b"NOTES HELP 1 OF 6 BACK")]{
         let mut form=Notes::new();
         assert!(form.menu_pointer(key));assert_eq!(form.fields()[0],heading);
         let fields=form.fields().map(|v|v.to_vec());
-        for other in b"nobsrph\n\t"{assert!(!form.menu_pointer(*other));}
+        for other in b"nobsrph\n"{assert!(!form.menu_pointer(*other));}
         assert_eq!(form.fields().map(|v|v.to_vec()),fields);
     }
     let mut form=Notes::new();
@@ -2303,4 +2303,24 @@ fn notes_menu_pointer_only_navigates_currently_visible_menu_without_dispatch(){
     assert_eq!(form.fields()[0],b"HOME CANVAS NOTES");assert_eq!(form.fields()[3],b"DRAFT DISCARDED");
     assert!(!form.menu_pointer(b'n')); // the entry hint is not currently painted
     assert!(form.menu_pointer(b'r'));  // this menu label is still visible
+}
+
+#[test]
+fn notes_visible_back_only_returns_from_local_read_only_submenus(){
+    use desktop_notes::{Notes,Action as N};
+    for key in b"hsrp"{
+        let mut n=Notes::new();assert!(n.menu_pointer(*key));
+        assert_eq!(&n.fields()[0][18..],b"BACK");
+        assert!(n.menu_pointer(b'\t'));assert_eq!(n.fields()[0],b"HOME CANVAS NOTES");
+        assert!(!n.menu_pointer(b'\t'));
+    }
+    let mut n=Notes::new();assert!(n.menu_pointer(b'b'));
+    assert_eq!(n.key(b'\n'),N::ListShared);
+    n.reply(b"Jf:a\n");
+    assert_eq!(&n.fields()[0][18..],b"BACK");
+    assert!(n.menu_pointer(b'\t'));assert_eq!(n.fields()[0],b"HOME CANVAS NOTES");
+    // An active draft neither paints the back button nor intercepts its lane.
+    n.key(b'n');n.key(b'a');n.key(b'\n');n.key(b'x');
+    let before=n.fields().map(|x|x.to_vec());
+    assert!(!n.menu_pointer(b'\t'));assert_eq!(n.fields().map(|x|x.to_vec()),before);
 }

@@ -244,7 +244,7 @@ class NotesHelpPhysicalInput(unittest.TestCase):
                          [f"help-topic-{digit}" for digit in "23456"])
         self.assertEqual(verify.call_count, 15)
         for digit, call in zip("23456", verify.call_args_list[::3]):
-            self.assertEqual(call.args[2], f"NOTES HELP {digit} OF 6")
+            self.assertEqual(call.args[2], f"NOTES HELP {digit} OF 6 BACK")
         session.serial.assert_not_called()
 
     def test_missing_or_escaped_ack_stops_before_pixel_checks(self):
