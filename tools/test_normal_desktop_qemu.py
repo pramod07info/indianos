@@ -2984,7 +2984,16 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
         verify_text_pixels(summary, f"contrast-summary-{side}-count", "5/5")
         verify_text_pixels(summary, f"contrast-summary-{side}-role", "ACTION")
         verify_text_pixels(summary, f"contrast-summary-{side}-ratio", ratio)
+    move("tab",2)
+    choose()  # Directly open the lowest base role.
+    minimum = screen("contrast-summary-base-detail")
+    verify_text_pixels(minimum,"appearance-title","ROLE DETAIL")
+    verify_text_pixels(minimum,"contrast-detail-base-ratio","08.29P")
+    verify_text_pixels(minimum,"contrast-detail-next-ratio","07.55P")
     move("tab")
+    choose()
+    verify_text_pixels(screen("contrast-summary-base-return"),"contrast-summary-base-role","ACTION")
+    move("tab",2)
     choose()  # Back to Summary focus.
     move("tab")
     choose()  # Return to same comparison, Ratio focused.
@@ -6558,7 +6567,14 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     summary=shot("contrast-summary-large")
     verify_large_native_fields(summary,((42,180,145,"5/5"),(205,180,145,"5/5"),
         (42,134,145,"ACTION"),(205,134,145,"ACTION"),(42,111,145,"08.29P"),(205,111,145,"07.55P"),
-        (42,90,306,"TOKENS ONLY MIN 4.50"),(205,67,145,"P PASS F FAIL")))
+        (42,90,306,"TOKENS ONLY MIN 4.50")))
+    click((296,height-57))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("contrast-summary-next-detail-large"),
+        ((125,254,220,"ACTION"),(42,118,145,"08.29P"),(205,118,145,"07.55P")))
+    click((84,height-57))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("contrast-summary-next-return-large"),((205,134,145,"ACTION"),))
     click((84,height-57))
     move_pointer(session,pointer,park);pointer=park
     verify_large_native_fields(shot("contrast-summary-large-returned"),contrast_fields)

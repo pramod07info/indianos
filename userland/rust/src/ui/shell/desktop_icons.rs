@@ -320,7 +320,7 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
             #[cfg(not(feature="slint-about"))]
             S::ContrastBack | S::ContrastDetailBack | S::ContrastSummaryBack | S::CompareRecipesBack | S::RecipeTokensBack => Icon::Back,
             #[cfg(not(feature="slint-about"))]
-            S::ContrastRole(_) | S::ContrastSummary => return None,
+            S::ContrastRole(_) | S::ContrastSummary | S::ContrastLowest(_) => return None,
             #[cfg(not(feature="slint-about"))]
             S::UndoRecipes => Icon::Previous,
             #[cfg(not(feature="slint-about"))]
