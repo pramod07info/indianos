@@ -621,6 +621,10 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                             "current": (174, 226, 132), "status": (42, 203, 300),
                             "policy": (42, 181, 300), "sub-label": (205, 113, 133), "undo-label": (42, 203, 132), "undo-value": (174, 203, 132)}[suffix]
         y = height - offset
+    elif field.startswith("calculator-summary-"):
+        suffix = field.removeprefix("calculator-summary-")
+        x, offset, count = (174,{"count":249,"min":226,"max":203,"total":180}[suffix],174)
+        y=height-offset
     elif field.startswith("calculator-history-"):
         suffix = field.removeprefix("calculator-history-")
         if suffix.startswith("row-"):
@@ -5292,6 +5296,15 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     history = shot("calculator-history-list")
     verify_text_pixels(history, "settings-title", "CALC HISTORY")
     verify_text_pixels(history, "calculator-history-row-0", "1 RESULT 16")
+    click(utility_park,(318,height-274))
+    summary=shot("calculator-history-summary")
+    verify_text_pixels(summary,"settings-title","CALC SUMMARY")
+    for field,value in (("count","1"),("min","16"),("max","16"),("total","16")):
+        verify_text_pixels(summary,"calculator-summary-"+field,value)
+    enter_utility("9","x")
+    click(utility_park,(100,height-90))
+    verify_text_pixels(shot("calculator-summary-back"),"calculator-history-row-0","1 RESULT 16")
+    press("tab","desktop Apps keyboard focus advanced")
     press("ret", selected)
     detail = shot("calculator-history-detail")
     verify_text_pixels(detail, "calculator-history-detail-title", "CALC HISTORY ITEM")

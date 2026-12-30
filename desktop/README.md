@@ -394,3 +394,5 @@ Display Presets now includes Fine Work: a 16-pixel workspace grid plus work area
 Notes Word Navigator previews the exact one-based column of the selected word and provides H/E shortcuts to the first and last words. Navigation stays read-only until Enter jumps or S selects; cancel preserves the original cursor and draft, including empty drafts.
 
 Converter WORD review can toggle signed 16-bit decimal interpretation independently for both halves while retaining their identical hexadecimal bits. The original unsigned 32-bit value and both byte orders remain unchanged; Back resets the temporary interpretation.
+
+Calculator History SUM reports the count, minimum, maximum, and exact wide signed total of the four retained results. It does not create a calculation, overwrite pending input, or change memory. Back restores History focus and the list remains editable through its existing explicit controls.

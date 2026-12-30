@@ -2336,6 +2336,12 @@ impl Manager{
       self.settings=Some(SettingsPage::CalculatorHistory(P::List));
       self.launcher_focus=Some(if self.calculator.has_history(){0}else{4});
      },
+     (Some(P::List),A::Summary)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::Summary));self.launcher_focus=Some(0);
+     },
+     (Some(P::Summary),A::SummaryBack)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::List));self.launcher_focus=Some(8);
+     },
      (Some(P::List),A::Select(slot)) if self.calculator.has_record(slot)=>{
       self.settings=Some(SettingsPage::CalculatorHistory(P::Detail(slot)));
       self.launcher_focus=Some(0); // Back, never an implicit restore.
