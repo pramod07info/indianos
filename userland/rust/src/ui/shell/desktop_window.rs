@@ -102,6 +102,8 @@ enum OrganizerPage { Home, Placement, Memory,
  PlacementPreview,
  #[cfg(not(feature="slint-about"))]
  PlacementMap,
+ #[cfg(not(feature="slint-about"))]
+ PairFit,
  Precision, Alignment }
 #[derive(Clone,Copy)]
 enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swap,
@@ -113,6 +115,8 @@ enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swa
  #[cfg(not(feature="slint-about"))]
  PreviewPick(u16,u16),
  #[cfg(not(feature="slint-about"))]
+ PreviewPair(bool),
+ #[cfg(not(feature="slint-about"))]
  PreviewApply,
  Nudge(i16,i16), Step(u16), Align(u8), Center(bool),
  #[cfg(not(feature="slint-about"))] SnapAxis(bool),
@@ -120,8 +124,11 @@ enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swa
 type Positions = [(u16,u16);2];
 #[cfg(not(feature="slint-about"))]
 #[derive(Clone,Copy)]
+enum PlacementIntent { Single(u16,u16), Pair(bool) }
+#[cfg(not(feature="slint-about"))]
+#[derive(Clone,Copy)]
 struct PlacementPreview {
- preset:(u16,u16),
+ preset:PlacementIntent,
  target:usize,
  windows:[WindowFrame;2],
  extent:(u16,u16),
@@ -239,10 +246,42 @@ impl WindowOrganizer {
   Self::projected_positions(frame,next)
  }
  #[cfg(not(feature="slint-about"))]
+ fn pair_positions(frame:&DesktopFrame,horizontal:bool)->Option<Positions>{
+  let [a,b]=frame.windows;
+  if a.minimized||b.minimized{return None;}
+  let usable=frame.height.checked_sub(90)?;
+  // Preserve both existing sizes: distribute spare room into three gaps
+  // on the chosen axis, center each client on the perpendicular axis.
+  if horizontal{
+   let gap=frame.width.checked_sub(a.width.checked_add(b.width)?)?/3;
+   Some([(gap,48+usable.checked_sub(a.height)?/2),
+         (gap*2+a.width,48+usable.checked_sub(b.height)?/2)])
+  }else{
+   let gap=usable.checked_sub(a.height.checked_add(b.height)?)?/3;
+   Some([(frame.width.checked_sub(a.width)?/2,48+gap),
+         (frame.width.checked_sub(b.width)?/2,48+2*gap+a.height)])
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn pair_status(&self,frame:&DesktopFrame,tiled:bool)->&'static [u8]{
+  if tiled{return b"RESTORE FLOATING TO MOVE";}
+  if frame.windows.iter().any(|w|w.minimized){return b"SHOW BOTH WINDOWS FIRST";}
+  let Some(p)=self.placement_preview else{return if self.message.is_empty(){b"CHOOSE AN ARRANGEMENT"}else{self.message};};
+  if p.stale||p.target!=self.target||p.windows!=frame.windows||p.extent!=(frame.width,frame.height){return b"LAYOUT CHANGED PICK AGAIN";}
+  match self.proposed_placement(frame){
+   None=>b"PAIR DOES NOT FIT",
+   Some(next) if next==Self::positions(frame)=>b"ALREADY IN POSITION",
+   Some(_)=>b"REVIEW BEFORE APPLY",
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
  fn proposed_placement(&self,frame:&DesktopFrame)->Option<Positions>{
   let p=self.placement_preview?;
   if p.stale||p.target!=self.target||p.windows!=frame.windows||p.extent!=(frame.width,frame.height){return None;}
-  Some(self.placement_position(frame,p.preset.0,p.preset.1))
+  match p.preset{
+   PlacementIntent::Single(x,y)=>Some(self.placement_position(frame,x,y)),
+   PlacementIntent::Pair(horizontal)=>Self::pair_positions(frame,horizontal),
+  }
  }
  #[cfg(not(feature="slint-about"))]
  fn invalidate_placement(&mut self,frame:&DesktopFrame){
@@ -280,6 +319,8 @@ impl WindowOrganizer {
    #[cfg(not(feature="slint-about"))]
    Organize::PreviewPick(x,y)=>x<=2&&y<=2&&(x,y)!=(1,1),
    #[cfg(not(feature="slint-about"))]
+   Organize::PreviewPair(_)=>!tiled,
+   #[cfg(not(feature="slint-about"))]
    Organize::PreviewApply=>!tiled&&self.proposed_placement(frame).is_some_and(|p|p!=Self::positions(frame)),
    Organize::Undo=>!tiled&&self.undo.is_some()&&self.observed==Some(Self::positions(frame)),
    Organize::Redo=>!tiled&&self.redo.is_some()&&self.observed==Some(Self::positions(frame)),
@@ -307,11 +348,16 @@ impl WindowOrganizer {
    },
    #[cfg(not(feature="slint-about"))]
    PreviewPick(x,y) if x<=2&&y<=2&&(x,y)!=(1,1)=>{
-    self.placement_preview=Some(PlacementPreview{preset:(x,y),target:self.target,windows:frame.windows,extent:(frame.width,frame.height),stale:false});
+    self.placement_preview=Some(PlacementPreview{preset:PlacementIntent::Single(x,y),target:self.target,windows:frame.windows,extent:(frame.width,frame.height),stale:false});
     self.message=b"";
    },
    #[cfg(not(feature="slint-about"))]
    PreviewPick(..)=>{},
+   #[cfg(not(feature="slint-about"))]
+   PreviewPair(horizontal)=>{
+    self.placement_preview=Some(PlacementPreview{preset:PlacementIntent::Pair(horizontal),target:self.target,windows:frame.windows,extent:(frame.width,frame.height),stale:false});
+    self.message=b"";
+   },
    #[cfg(not(feature="slint-about"))]
    PreviewApply=>if let Some(next)=self.proposed_placement(frame){
     self.replace(frame,next);self.placement_preview=None;
@@ -456,7 +502,7 @@ use self::appearance_studio::{Action as StudioAction,Page as StudioPage,Studio,S
 
 type LauncherChoice = (LauncherRect, LauncherAction, &'static [u8], &'static [u8]);
 use self::LauncherAction::{OpenOrganizer,OrganizerAction};
-const ORGANIZER_HOME:[LauncherChoice;11]=[
+const ORGANIZER_HOME:[LauncherChoice;if cfg!(feature="slint-about"){11}else{12}]=[
  ((32,270,180,32),OrganizerAction(Organize::Target(0)),b"TARGET FILES",b"FILES SELECTED"),
  ((224,270,180,32),OrganizerAction(Organize::Target(1)),b"TARGET TERMINAL",b"TERM SELECTED"),
  ((416,270,196,32),OrganizerAction(Organize::Page(OrganizerPage::Placement)),b"PLACE WINDOW",b""),
@@ -468,6 +514,15 @@ const ORGANIZER_HOME:[LauncherChoice;11]=[
  ((416,196,196,32),OrganizerAction(Organize::Return),b"BACK TO SETTINGS",b""),
  ((32,172,180,22),OrganizerAction(Organize::Page(OrganizerPage::Precision)),b"PRECISION MOVE",b""),
  ((224,172,180,22),OrganizerAction(Organize::Page(OrganizerPage::Alignment)),b"PEER ALIGNMENT",b""),
+ #[cfg(not(feature="slint-about"))]
+ ((416,172,196,22),OrganizerAction(Organize::Page(OrganizerPage::PairFit)),b"PAIR FIT",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const ORGANIZER_PAIR_FIT:[LauncherChoice;4]=[
+ ((32,270,280,32),OrganizerAction(Organize::PreviewPair(true)),b"SIDE BY SIDE",b"SIDE BY SIDE"),
+ ((324,270,288,32),OrganizerAction(Organize::PreviewPair(false)),b"STACKED",b"STACKED"),
+ ((32,89,180,32),OrganizerAction(Organize::Return),b"BACK",b""),
+ ((416,89,196,32),OrganizerAction(Organize::PreviewApply),b"APPLY PAIR",b""),
 ];
 const fn precision_choice(x:i32,y:i32,op:Organize,label:&'static [u8],selected:&'static [u8])->LauncherChoice{
  ((x,y,180,32),OrganizerAction(op),label,selected)
@@ -1022,7 +1077,7 @@ impl Manager{
    self.drag_origin=None;
    self.dock_pins.cancel_draft();
    self.reset_utility_input();
-   if matches!(self.organizer.page,Some(OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap)){
+   if matches!(self.organizer.page,Some(OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap|OrganizerPage::PairFit)){
     self.organizer.placement_preview=None;self.organizer.message=b"";
    }
   }
@@ -1470,6 +1525,8 @@ impl Manager{
    OrganizerPage::PlacementPreview=>&ORGANIZER_PLACEMENT_PREVIEW,
    #[cfg(not(feature="slint-about"))]
    OrganizerPage::PlacementMap=>&ORGANIZER_PLACEMENT_MAP,
+   #[cfg(not(feature="slint-about"))]
+   OrganizerPage::PairFit=>&ORGANIZER_PAIR_FIT,
    OrganizerPage::Memory=>ORGANIZER_MEMORY,
    #[cfg(not(feature="slint-about"))]
    OrganizerPage::Review=>&ORGANIZER_REVIEW,
@@ -2335,6 +2392,8 @@ impl Manager{
        return;
       }
       let previous=self.organizer.page;
+      #[cfg(not(feature="slint-about"))]
+      if previous==Some(OrganizerPage::PairFit){self.organizer.placement_preview=None;}
       self.organizer.page=Some(OrganizerPage::Home);self.organizer.message=b"";
       self.launcher_focus=ORGANIZER_HOME.iter().position(|&(_,a,_,_)|match a{
        OrganizerAction(Organize::Page(page))=>Some(page)==previous,_=>false,
@@ -2342,7 +2401,7 @@ impl Manager{
      }
     },
     #[cfg(not(feature="slint-about"))]
-    Organize::PreviewPick(..)=>{
+    Organize::PreviewPick(..)|Organize::PreviewPair(_)=>{
      self.organizer.act(op,&mut self.frame);
      self.launcher_focus=Some(choice);
     },
@@ -2350,8 +2409,11 @@ impl Manager{
     Organize::PreviewApply=>{
      let preset=self.organizer.placement_preview.map(|p|p.preset);
      self.organizer.act(op,&mut self.frame);
-     self.launcher_focus=ORGANIZER_PLACEMENT_PREVIEW.iter().position(|&(_,a,_,_)|
-      matches!(a,OrganizerAction(Organize::PreviewPick(x,y)) if Some((x,y))==preset));
+     self.launcher_focus=self.launcher_choices().iter().position(|&(_,a,_,_)|match (a,preset){
+      (OrganizerAction(Organize::PreviewPick(x,y)),Some(PlacementIntent::Single(px,py)))=>x==px&&y==py,
+      (OrganizerAction(Organize::PreviewPair(h)),Some(PlacementIntent::Pair(ph)))=>h==ph,
+      _=>false,
+     });
     },
     _=>self.organizer.act(op,&mut self.frame),
    },
@@ -3085,6 +3147,8 @@ impl Manager{
      OrganizerPage::PlacementPreview=>b"PLACEMENT PREVIEW",
      #[cfg(not(feature="slint-about"))]
      OrganizerPage::PlacementMap=>b"PLACEMENT MAP",
+     #[cfg(not(feature="slint-about"))]
+     OrganizerPage::PairFit=>b"PAIR FIT",
      OrganizerPage::Memory=>b"LAYOUT MEMORY",
      #[cfg(not(feature="slint-about"))]
      OrganizerPage::Review=>b"LAYOUT REVIEW",
@@ -3221,12 +3285,33 @@ impl Manager{
      r.text(x,h-149,name,ink);r.text(x+108,h-149,state,ink);
     }
     let target=b"TARGET FILES";let other=b"TARGET TERMINAL";
-    r.text(42,h-127,if self.organizer.target==0{target.as_slice()}else{other.as_slice()},ink);
+    let target_label=if self.organizer.target==0{target.as_slice()}else{other.as_slice()};
+    #[cfg(not(feature="slint-about"))]
+    let target_label=if page==OrganizerPage::PairFit{b"BOTH WINDOWS".as_slice()}else{target_label};
+    r.text(42,h-127,target_label,ink);
     let status=if self.floating.is_some(){b"RESTORE FLOATING TO MOVE".as_slice()}
      else if self.organizer.message.is_empty(){b"POSITIONS ONLY".as_slice()}else{self.organizer.message};
     #[cfg(not(feature="slint-about"))]
-    let status=if matches!(page,OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap|OrganizerPage::SavedMap){b"POSITIONS ONLY".as_slice()}else{status};
+    let status=if matches!(page,OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap|OrganizerPage::SavedMap|OrganizerPage::PairFit){b"POSITIONS ONLY".as_slice()}else{status};
     r.text(270,h-127,status,ink);
+    #[cfg(not(feature="slint-about"))]
+    if page==OrganizerPage::PairFit{
+     let large=self.access_tools.large_labels();
+     for (x,w,label) in [(42,126,b"WINDOW".as_slice()),(174,186,b"LIVE X Y"),(368,230,b"PROPOSED X Y")]{
+      dock_quick::fitted_label(&mut r,x,h-222,w,label,large,ink);
+     }
+     let live=WindowOrganizer::positions(&self.frame);
+     let projected=self.organizer.proposed_placement(&self.frame).filter(|_|self.floating.is_none());
+     for (slot,name) in [(0,b"FILES".as_slice()),(1,b"TERMINAL".as_slice())]{
+      let y=h-201+slot as i32*23;
+      dock_quick::fitted_label(&mut r,42,y,126,name,large,ink);
+      for (x,w,positions) in [(174,186,Some(live)),(368,230,projected)]{
+       if let Some(p)=positions{let (label,n)=resolution_label(p[slot].0,p[slot].1);dock_quick::fitted_label(&mut r,x,y,w,&label[..n],large,ink);}
+       else{dock_quick::fitted_label(&mut r,x,y,w,b"NONE",large,ink);}
+      }
+     }
+     dock_quick::fitted_label(&mut r,42,h-if large{111}else{104},370,self.organizer.pair_status(&self.frame,self.floating.is_some()),large,ink);
+    }
     #[cfg(not(feature="slint-about"))]
     if page==OrganizerPage::PlacementPreview{
      // Render the exact proposal in the same coordinate format as Layout Review.
@@ -3600,7 +3685,9 @@ impl Manager{
         ||matches!(action,OrganizerAction(Organize::Step(n)) if self.organizer.step()==n);
     #[cfg(not(feature="slint-about"))]
     let active=active||matches!(action,OrganizerAction(Organize::PreviewPick(x,y))
-     if self.organizer.placement_preview.is_some_and(|p|p.preset==(x,y))&&self.organizer.proposed_placement(&self.frame).is_some())
+     if self.organizer.placement_preview.is_some_and(|p|matches!(p.preset,PlacementIntent::Single(px,py) if x==px&&y==py))&&self.organizer.proposed_placement(&self.frame).is_some())
+     ||matches!(action,OrganizerAction(Organize::PreviewPair(h))
+     if self.organizer.placement_preview.is_some_and(|p|matches!(p.preset,PlacementIntent::Pair(ph) if h==ph))&&self.organizer.proposed_placement(&self.frame).is_some())
      ||matches!(action,LauncherAction::Converter(desktop_converter::Key::Mode(mode)) if self.converter.mode()==mode)
      ||matches!(action,LauncherAction::Converter(desktop_converter::Key::DurationPart(field)) if self.converter.duration_field()==Some(field))
      ||matches!(action,LauncherAction::Capacity(desktop_capacity::Key::Unit(unit)) if self.capacity.unit()==unit);
@@ -3798,7 +3885,7 @@ impl Manager{
      // Display Presets occupies the former footer row. Keep the navigation
      // hint in the unused 18px band between live status and the first tool.
      r.text(42,h-213,b"TAB ENTER  A CLOSE",ink);
-    }else if matches!(self.organizer.page,Some(OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap|OrganizerPage::SavedMap)){
+    }else if matches!(self.organizer.page,Some(OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap|OrganizerPage::SavedMap|OrganizerPage::PairFit)){
      r.text(42,h-62,b"TAB ENTER  A CLOSE",ink);
     }else if self.organizer.page==Some(OrganizerPage::Review){
      // Two selective Apply controls occupy the former footer band.

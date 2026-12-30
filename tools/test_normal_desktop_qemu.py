@@ -635,6 +635,14 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                             "first-label": (42, 254, 72), "first": (114, 254, 132), "operator": (260, 254, 84),
                             "value": (114, 236, 132), "status": (42, 218, 232), "clear-entry": (288, 218, 48)}[suffix]
         y = height - offset
+    elif field.startswith("organizer-pair-"):
+        suffix = field.removeprefix("organizer-pair-")
+        x, offset, count = {
+            "files-live": (174, 201, 168), "term-live": (174, 178, 168),
+            "files-next": (368, 201, 192), "term-next": (368, 178, 192),
+            "status": (42, 104, 336),
+        }[suffix]
+        y = height - offset
     elif field.startswith("organizer-placement-"):
         suffix = field.removeprefix("organizer-placement-")
         x, offset, count = {"live": (102, 104, 168), "next": (342, 104, 156),
@@ -789,7 +797,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-")) or field in (
+    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
@@ -5848,6 +5856,53 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
         raise AssertionError("Reference recovery moved the restored Files origin")
     click(465, 254)  # Forget again; preserve original clean end state.
     verify_text_pixels(shot("forgotten-again"), "organizer-memory", "NO SAVED POSITIONS")
+    click(470, 218)  # Home.
+    click(470, 160)  # Pair Fit, preserving floating geometry.
+    park_preview()
+    empty_pair = shot("pair-fit-empty")
+    verify_text_pixels(empty_pair, "organizer-title", "PAIR FIT")
+    verify_text_pixels(empty_pair, "organizer-pair-files-next", "NONE")
+    verify_text_pixels(empty_pair, "organizer-pair-status", "CHOOSE AN ARRANGEMENT")
+    tx, ty = width - win_w - 36, height - win_h - 65
+    click(380, 255)  # Stacked cannot fit these actual equal-size clients.
+    park_preview()
+    stacked = shot("pair-fit-stacked")
+    if 2 * win_h > height - 90:
+        verify_text_pixels(stacked, "organizer-pair-status", "PAIR DOES NOT FIT")
+        verify_text_pixels(stacked, "organizer-pair-term-next", "NONE")
+    click(94, 255)  # Preview side by side.
+    park_preview()
+    pair = shot("pair-fit-preview")
+    verify_text_pixels(pair, "organizer-pair-files-live", "45 X 75")
+    verify_text_pixels(pair, "organizer-pair-term-live", f"{tx} X {ty}")
+    if 2 * win_w <= width:
+        gap = (width - 2 * win_w) // 3
+        y = 48 + (height - 90 - win_h) // 2
+        proposed = (f"{gap} X {y}", f"{2 * gap + win_w} X {y}")
+        for slot, label in zip(("files", "term"), proposed):
+            verify_text_pixels(pair, f"organizer-pair-{slot}-next", label)
+        verify_text_pixels(pair, "organizer-pair-status", "REVIEW BEFORE APPLY")
+        click(94, 72)  # Cancel; no change to baseline.
+        click(470, 160)
+        click(94, 255)
+        acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")
+        acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+        park_preview()
+        applied_pair = shot("pair-fit-applied")
+        for slot, label in zip(("files", "term"), proposed):
+            verify_text_pixels(applied_pair, f"organizer-pair-{slot}-live", label)
+            verify_text_pixels(applied_pair, f"organizer-pair-{slot}-next", "NONE")
+        verify_text_pixels(applied_pair, "organizer-pair-status", "WINDOW POSITIONS UPDATED")
+        verify_text_pixels(applied_pair, "desktop-active-app", "FILES ACTIVE")
+        click(94, 72);click(470, 218);click(85, 218)  # One Undo restores both.
+    else:
+        verify_text_pixels(pair, "organizer-pair-status", "PAIR DOES NOT FIT")
+        verify_text_pixels(pair, "organizer-pair-files-next", "NONE")
+        click(475, 72)  # Impossible Apply is inert.
+        park_preview()
+        rejected = shot("pair-fit-rejected")
+        verify_text_pixels(rejected, "organizer-pair-files-live", "45 X 75")
+        verify_text_pixels(rejected, "organizer-pair-term-live", f"{tx} X {ty}")
     click(602, 24)
     move_pointer(session, pointer, center)
     closed = shot("closed")

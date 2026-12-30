@@ -80,7 +80,7 @@ fn guide(page: help::Page) -> Icon {
 pub(super) fn organizer(page: OrganizerPage) -> Icon {
     match page {
         OrganizerPage::Home => Icon::Windows,
-        OrganizerPage::Placement | OrganizerPage::PlacementPreview | OrganizerPage::PlacementMap => Icon::Bounds,
+        OrganizerPage::Placement | OrganizerPage::PlacementPreview | OrganizerPage::PlacementMap | OrganizerPage::PairFit => Icon::Bounds,
         OrganizerPage::Memory => Icon::Save,
         OrganizerPage::Review | OrganizerPage::SavedMap => Icon::Compare,
         OrganizerPage::Precision => Icon::Move,
@@ -92,7 +92,7 @@ fn organize(action: Organize) -> Icon {
     match action {
         Organize::Target(slot) => app(slot),
         Organize::Page(p) => organizer(p),
-        Organize::Place(..) | Organize::PreviewPick(..) => Icon::Bounds,
+        Organize::Place(..) | Organize::PreviewPick(..) | Organize::PreviewPair(_) => Icon::Bounds,
         Organize::Cascade | Organize::Reveal => Icon::Windows,
         Organize::Swap => Icon::Compare,
         Organize::Save => Icon::Save,
