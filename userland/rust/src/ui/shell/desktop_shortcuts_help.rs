@@ -1153,6 +1153,26 @@ mod course_tests{
   }
  }
  #[cfg(not(feature="slint-about"))]
+ #[test]fn guided_appearance_return_keeps_explicit_theme_and_never_marks_tour_read(){
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=super::tests::manager();m.frame.width=w;m.frame.height=h;m.frame.windows[1].x=290;m.frame.windows[1].y=170;
+   m.open_settings();m.settings=Some(SettingsPage::Guide(Page::Course));
+   m.help_course.apply(Action::Lesson(3));m.help_course.apply(Action::Expand);
+   let before=m.help_course.snapshot();let windows=m.frame.windows;let theme=m.theme;
+   m.activate_launcher_choice(5);assert!(m.tour_appearance_return);assert!(m.appearance_entry_theme==Some(theme));
+   m.activate_launcher_choice(8);assert!(m.theme==super::super::CrystalDark);
+   m.activate_launcher_choice(9);assert!(m.studio.is_some());
+   // Discard the private Studio preview, not the explicitly selected theme.
+   m.close_studio();assert!(m.tour_appearance_return);m.activate_launcher_choice(0);
+   assert!(m.settings==Some(SettingsPage::Guide(Page::Course)));assert_eq!(m.launcher_focus,Some(5));
+   assert_eq!(m.help_course.snapshot(),before);assert_eq!(m.frame.windows,windows);assert!(m.theme==super::super::CrystalDark);
+   m.activate_launcher_choice(5);m.control(b"Ka").unwrap();assert!(!m.tour_appearance_return);
+   m.control(b"Ka").unwrap();
+   let index=m.launcher_choices().iter().position(|entry|matches!(entry.1,LauncherAction::Appearance)).unwrap();
+   m.activate_launcher_choice(index);assert!(m.appearance_entry_theme.is_some());m.activate_launcher_choice(0);assert!(m.settings.is_none());
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
  #[test]fn guided_settings_return_preserves_progress_and_enlarged_lesson_content(){
   use super::super::{font,HIGH_CONTRAST,STRONG_FOCUS,desktop_accessibility_extra as aids};
   for (w,h) in [(640u16,480u16),(1280,800)]{

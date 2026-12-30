@@ -7347,10 +7347,20 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(returned,"help-tour-progress","3/11 1 READ")
     click((110,height-178))
     verify_text_pixels(shot("tour-search-practice-resume-original"),"help-tour-title","APP SEARCH")
-    # Try It can explore live Display/Accessibility, then return to the
-    # very same lesson without marking it read or changing its details.
-    for _ in range(3):
+    # Appearance practice retains explicit changes but offers a safe return.
+    for _ in range(2):
         click((269,height-178))
+    click((269,height-115))
+    verify_text_pixels(shot("tour-appearance-demo"),"appearance-title","APPEARANCE")
+    click((270,height-88)) # Explicit Dark.
+    if color_at(shot("tour-appearance-dark"),width-6,4)!=bytes((20,30,52)):
+        raise AssertionError("Appearance practice failed to apply explicit Dark")
+    click((190,height-235)) # Revert the session theme.
+    click((82,height-235))
+    returned_theme=shot("tour-appearance-return")
+    verify_text_pixels(returned_theme,"help-tour-title","APPEARANCE")
+    verify_text_pixels(returned_theme,"help-tour-progress","4/11 1 READ")
+    click((269,height-178))
     click((269,height-115))
     verify_text_pixels(shot("tour-display-demo"),"settings-title","DISPLAY AND WINDOWS")
     click((270,height-127))  # Screen Check child.

@@ -335,3 +335,7 @@ It compares the two entered registers only; no actual device is read.
 Desktop Tour has eleven lessons across three index pages. Session Status
 opens the live status tray without changing settings or launching an app;
 its explicit Close returns to the same lesson and preserves read progress.
+
+Appearance practice also offers a dedicated Tour return, including after
+closing Theme Studio. Explicit theme choices remain in effect unless Revert
+is used; lesson position/read marks remain unchanged.
