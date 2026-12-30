@@ -567,7 +567,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         y = height - offset
     elif field == "organizer-memory":
         x, y, count = 42, height - 104, 320
-    elif field == "converter-byte-order":
+    elif field in ("converter-byte-order", "converter-bit-position"):
         x, y, count = 42, height - 254, 306
     elif field.startswith("converter-"):
         suffix = field.removeprefix("converter-")
@@ -5399,6 +5399,20 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
         verify_text_pixels(byte_order, "converter-byte-order", label, (0,254-offset))
     enter_utility("1","x","n")
     verify_text_pixels(shot("converter-byte-order-inert"),"converter-byte-order","80 00 00 01",(0,52))
+    # Bit position inspector stays in the typed word; no memory is accessed.
+    click(utility_park,(145,height-62))
+    bit_zero=shot("converter-bit-position-zero")
+    for offset,label in ((254,"BIT POSITION"),(231,"0"),(202,"BIT VALUE"),(179,"1"),(150,"MASK HEX"),(127,"1")):
+        verify_text_pixels(bit_zero,"converter-bit-position",label,(0,254-offset))
+    press("tab",selected)
+    press("ret",selected)
+    bit_one=shot("converter-bit-position-one")
+    for offset,label in ((231,"1"),(179,"0"),(127,"2")):
+        verify_text_pixels(bit_one,"converter-bit-position",label,(0,254-offset))
+    enter_utility("x","9")
+    verify_text_pixels(shot("converter-bit-position-inert"),"converter-bit-position","1",(0,23))
+    click(utility_park,(310,height-62))
+    verify_text_pixels(shot("converter-bit-position-back"),"converter-byte-order","80 00 00 01",(0,52))
     click(utility_park,(310,height-62))
     verify_converter_bit_review(shot("converter-byte-order-back"),2147483649)
     click(utility_park, (310, height - 62))

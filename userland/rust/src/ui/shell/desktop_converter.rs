@@ -9,7 +9,7 @@ impl Mode{
  const fn base(self)->u32{match self{Self::Hex=>16,Self::Binary=>2,Self::Octal=>8,_=>10}}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear,BitReview,TimeReview,RadixReview,BackReview,ByteReview,BackBytes,ToCalculator,ComposeDuration,DurationPart(u8),DurationApply,DurationCancel,DurationZero,DurationRestore,DurationUndo}
+pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear,BitReview,TimeReview,RadixReview,BackReview,ByteReview,BackBytes,BitInspect,BitStep(bool),BitBack,ToCalculator,ComposeDuration,DurationPart(u8),DurationApply,DurationCancel,DurationZero,DurationRestore,DurationUndo}
 impl Key{
  pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
   b'0'..=b'9'=>Self::Digit(byte-b'0'),
@@ -71,11 +71,11 @@ impl DurationDraft{
  }
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) struct Converter{mode:Mode,value:u32,entered:bool,invalid:bool,review:bool,bytes:bool,draft:Option<DurationDraft>,duration_undo:Option<(u32,bool)>}
+pub(super) struct Converter{mode:Mode,value:u32,entered:bool,invalid:bool,review:bool,bytes:bool,bit:Option<u8>,draft:Option<DurationDraft>,duration_undo:Option<(u32,bool)>}
 impl Converter{
- pub(super) const fn new()->Self{Self{mode:Mode::Decimal,value:0,entered:false,invalid:false,review:false,bytes:false,draft:None,duration_undo:None}}
- pub(super) const fn seeded(value:u32)->Self{Self{mode:Mode::Decimal,value,entered:true,invalid:false,review:false,bytes:false,draft:None,duration_undo:None}}
- pub(super) const fn seeded_bit_review(value:u32)->Self{Self{mode:Mode::Binary,value,entered:true,invalid:false,review:true,bytes:false,draft:None,duration_undo:None}}
+ pub(super) const fn new()->Self{Self{mode:Mode::Decimal,value:0,entered:false,invalid:false,review:false,bytes:false,bit:None,draft:None,duration_undo:None}}
+ pub(super) const fn seeded(value:u32)->Self{Self{mode:Mode::Decimal,value,entered:true,invalid:false,review:false,bytes:false,bit:None,draft:None,duration_undo:None}}
+ pub(super) const fn seeded_bit_review(value:u32)->Self{Self{mode:Mode::Binary,value,entered:true,invalid:false,review:true,bytes:false,bit:None,draft:None,duration_undo:None}}
  pub(super) fn mode(self)->Mode{self.mode}
  pub(super) fn transfer_value(self)->Option<u32>{
   (self.review&&!self.bytes&&self.entered&&!self.invalid&&self.value<=i32::MAX as u32).then_some(self.value)
@@ -90,6 +90,7 @@ impl Converter{
  pub(super) fn duration_field(self)->Option<u8>{self.draft.map(|d|d.field)}
  pub(super) fn choices(self,large:bool)->&'static [LauncherChoice]{
   if self.draft.is_some(){if large{&DURATION_LARGE_CHOICES}else{&DURATION_CHOICES}}
+  else if self.bit.is_some(){if large{&BIT_INSPECT_LARGE}else{&BIT_INSPECT_CHOICES}}
   else if self.bytes{if large{&BYTES_LARGE_CHOICES}else{&BYTES_CHOICES}}
   else if self.review&&self.mode!=Mode::Time{if large{&NUMERIC_REVIEW_LARGE_CHOICES}else{&NUMERIC_REVIEW_CHOICES}}
   else if self.review{if large{&REVIEW_LARGE_CHOICES}else{&REVIEW_CHOICES}}
@@ -105,7 +106,8 @@ impl Converter{
    Key::DurationRestore=>draft.parts!=DurationDraft::from_seconds(self.value).parts||draft.rejected,
    _=>draft.enabled(key),
   };}
-  if self.bytes{return key==Key::BackBytes;}
+  if let Some(index)=self.bit{return match key{Key::BitBack=>true,Key::BitStep(true)=>index>0,Key::BitStep(false)=>index<31,_=>false};}
+  if self.bytes{return matches!(key,Key::BackBytes|Key::BitInspect);}
   if self.review{return key==Key::BackReview||key==Key::ToCalculator&&self.transfer_value().is_some()
     ||key==Key::ByteReview&&self.mode!=Mode::Time&&self.entered&&!self.invalid;}
   match key{
@@ -118,7 +120,7 @@ impl Converter{
    Key::RadixReview=>matches!(self.mode,Mode::Decimal|Mode::Hex|Mode::Octal)&&!self.invalid,
    Key::ComposeDuration=>self.mode==Mode::Time&&!self.invalid,
    Key::DurationUndo=>self.mode==Mode::Time&&!self.invalid&&self.duration_undo.is_some(),
-   Key::BackReview|Key::ByteReview|Key::BackBytes|Key::ToCalculator|Key::DurationPart(_)|Key::DurationApply|Key::DurationCancel|Key::DurationZero|Key::DurationRestore=>false,
+   Key::BackReview|Key::ByteReview|Key::BackBytes|Key::BitInspect|Key::BitStep(_)|Key::BitBack|Key::ToCalculator|Key::DurationPart(_)|Key::DurationApply|Key::DurationCancel|Key::DurationZero|Key::DurationRestore=>false,
   }
  }
  pub(super) fn apply(&mut self,key:Key){
@@ -148,6 +150,9 @@ impl Converter{
    Key::BackReview=>self.review=false,
    Key::ByteReview=>self.bytes=true,
    Key::BackBytes=>self.bytes=false,
+   Key::BitInspect=>self.bit=Some(0),
+   Key::BitStep(back)=>if let Some(index)=self.bit{self.bit=Some(if back{index-1}else{index+1});},
+   Key::BitBack=>self.bit=None,
    Key::ToCalculator=>{}, // Manager owns explicit, checked handoff.
    Key::ComposeDuration=>self.draft=Some(DurationDraft::from_seconds(self.value)),
    Key::DurationUndo=>if let Some((previous,entered))=self.duration_undo.take(){self.value=previous;self.entered=entered;},
@@ -156,6 +161,19 @@ impl Converter{
  }
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool,large:bool,calculator_available:bool){
   if let Some(draft)=self.draft{draft.draw(row,h,ink,large);return;}
+  if let Some(index)=self.bit{
+   use super::dock_quick::fitted_label;
+   let mask=1u32<<index;
+   let mut digits=[0;10];let n=numeric::put_decimal(&mut digits,u32::from(index));
+   let (hex,hex_n)=numeric::hexadecimal(mask);
+   for (offset,label,value) in [(254,b"BIT POSITION".as_slice(),&digits[..n]),
+      (202,b"BIT VALUE",if self.value&mask==0{b"0".as_slice()}else{b"1"}),
+      (150,b"MASK HEX",&hex[..hex_n])]{
+    fitted_label(row,42,h-offset,306,label,large,ink);
+    fitted_label(row,42,h-offset+23,306,value,large,ink);
+   }
+   return;
+  }
   if self.bytes{
    use super::dock_quick::fitted_label;
    let be=byte_labels(self.value.to_be_bytes());
@@ -381,8 +399,24 @@ const NUMERIC_REVIEW_LARGE_CHOICES:[LauncherChoice;3]=[
  REVIEW_LARGE_CHOICES[0],((32,68,153,24),LauncherAction::Converter(Key::ToCalculator),b"TO CALC",b""),
  ((190,68,74,24),LauncherAction::Converter(Key::ByteReview),b"BYTES",b""),
 ];
-const BYTES_CHOICES:[LauncherChoice;1]=[((272,76,76,28),LauncherAction::Converter(Key::BackBytes),b"BACK",b"")];
-const BYTES_LARGE_CHOICES:[LauncherChoice;1]=[((272,68,76,24),LauncherAction::Converter(Key::BackBytes),b"BACK",b"")];
+const BYTES_CHOICES:[LauncherChoice;2]=[
+ ((272,76,76,28),LauncherAction::Converter(Key::BackBytes),b"BACK",b""),
+ ((32,76,232,28),LauncherAction::Converter(Key::BitInspect),b"BIT POSITION",b""),
+];
+const BYTES_LARGE_CHOICES:[LauncherChoice;2]=[
+ ((272,68,76,24),LauncherAction::Converter(Key::BackBytes),b"BACK",b""),
+ ((32,68,232,24),LauncherAction::Converter(Key::BitInspect),b"BIT POSITION",b""),
+];
+const BIT_INSPECT_CHOICES:[LauncherChoice;3]=[
+ ((272,76,76,28),LauncherAction::Converter(Key::BitBack),b"BACK",b""),
+ ((32,76,112,28),LauncherAction::Converter(Key::BitStep(true)),b"PREV",b""),
+ ((150,76,114,28),LauncherAction::Converter(Key::BitStep(false)),b"NEXT",b""),
+];
+const BIT_INSPECT_LARGE:[LauncherChoice;3]=[
+ ((272,68,76,24),LauncherAction::Converter(Key::BitBack),b"BACK",b""),
+ ((32,68,112,24),LauncherAction::Converter(Key::BitStep(true)),b"PREV",b""),
+ ((150,68,114,24),LauncherAction::Converter(Key::BitStep(false)),b"NEXT",b""),
+];
 
 #[cfg(test)]
 mod tests{
@@ -738,6 +772,52 @@ mod routing_tests{
    m.control(b"Un").unwrap();assert_eq!(m.converter.mode,Mode::Decimal);
    m.control(b"Ui").unwrap();assert_eq!(m.converter.mode,Mode::Binary);m.control(b"U\0").unwrap();
    assert_eq!(m.converter,Converter::new());assert_eq!(m.frame.windows,windows);assert!(!m.open_notes);
+  }
+ }
+ #[test]fn bit_position_inspection_checks_every_position_and_preserves_original(){
+  for value in [0,1,0x80000001,0x55aa55aa,u32::MAX]{
+   let mut c=Converter::seeded_bit_review(value);c.apply(Key::ByteReview);let original=c;
+   c.apply(Key::BitInspect);assert_eq!(c.bit,Some(0));assert!(!c.enabled(Key::BitStep(true)));
+   for index in 0..32u8{
+    assert_eq!(c.bit,Some(index));assert_eq!((c.value>>(index as u32))&1,(value>>(index as u32))&1);
+    c.apply(Key::Digit(0));c.apply(Key::Clear);assert_eq!(c.value,value);
+    assert!(c.transfer_value().is_none());c.apply(Key::BitStep(false));
+   }
+   assert_eq!(c.bit,Some(31));assert!(!c.enabled(Key::BitStep(false)));
+   for _ in 0..32{c.apply(Key::BitStep(true));}
+   assert_eq!(c.bit,Some(0));c.apply(Key::BitBack);assert_eq!(c,original);
+  }
+ }
+ #[test]fn bit_position_inspection_keyboard_pointer_and_exact_pixels(){
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   for large in [false,true]{
+    let mut m=fixture(w,h);route_for(&mut m,b"binary");
+    for &byte in b"2147483649i"{m.control(&[b'U',byte]).unwrap();}
+    click(&mut m,310,h-186);let original=m.converter;
+    if large{m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    let y=h-if large{56}else{62};
+    click(&mut m,227,y);
+    m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(1));
+    m.control(b"K\n").unwrap();assert_eq!(m.converter.bit,Some(0));
+    for _ in 0..31{click(&mut m,205,y);}
+    assert_eq!(m.converter.bit,Some(31));pointer(&mut m,w-8,h/2,false);
+    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+     m.access=access;
+     for (offset,label) in [(231,b"31".as_slice()),(179,b"1"),(127,b"80000000")]{
+      let scale=if large{3}else{2};
+      for dy in 0..7*scale{
+       let mut pixels=vec![0;usize::from(w)];m.render_row(h-offset+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+       for dx in 0..306{
+        let i=dx/(6*scale);let bit=dx%(6*scale);
+        let expected=i<label.len()&&bit<5*scale&&font::glyph(label[i])[dy/scale]&(1<<(4-bit/scale))!=0;
+        assert_eq!(pixels[42+dx]==ink,expected,"bit position {label:?} {w} {dy} {dx}");
+       }
+      }
+     }
+    }
+    click(&mut m,310,y);assert_eq!(m.launcher_focus,Some(1));assert!(m.converter.bytes);
+    click(&mut m,310,y);assert_eq!(m.converter,original);assert_eq!(m.launcher_focus,Some(2));
+   }
   }
  }
  #[test]fn byte_order_review_preserves_unsigned_value_and_returns_to_exact_review(){
