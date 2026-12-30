@@ -913,3 +913,12 @@ Its negative controls also check the probe is absent from the desktop,
 Slint and Make profiles. This is reproducible evidence organization;
 it does not approve a candidate renderer or satisfy the missing guest
 execution requirement.
+
+A separately opted-in host bounded allocator now exercises the exact
+`linked_list_allocator 0.10.5` algorithm used by the current Slint pilot.
+On its disposable 32 KiB heap the rounded path reached 5,944 bytes
+occupancy and each of 300 draws reclaimed the entire arena. The rectangle
+controls occupied zero; the caller's full raster was kept outside the
+arena. The default candidate no-std target rlib rebuilt with that host
+feature disabled. This narrows F01 allocator feasibility without treating
+the host result as B06 target heap, FPU, or QEMU qualification.

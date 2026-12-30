@@ -100,3 +100,28 @@ python3 tools/audit_tiny_skia_probe.py --lock experiments/tiny-skia-probe/Cargo.
   --tree feature-tree.txt --benchmark timings.txt --heap heap.txt \
   --target build/tiny-skia-probe/x86_64-unknown-none/release/libindianos_tiny_skia_probe.rlib
 ```
+
+## Bounded allocator host feasibility
+
+The isolated opt-in `bounded-heap` feature uses the same pinned
+`linked_list_allocator 0.10.5` implementation as the existing Slint pilot,
+with the same 32 KiB arena size. The default target library has no allocator
+dependency or host driver. The alternate allocator is used only inside each
+single-threaded host draw; the 307,200-byte raster belongs to the host
+allocator outside the arena, and all output occurs after the draw.
+
+```sh
+cargo +1.101.0 run --manifest-path experiments/tiny-skia-probe/Cargo.toml --locked --offline --release --features bounded-heap --bin bounded_heap_probe
+```
+
+Local release/offline run: both rectangle controls used zero arena bytes;
+the rounded path reached 5,944 bytes of allocator occupancy. After every
+one of 300 draws per operation, the exact arena occupancy returned to zero
+and all 32,768 bytes were available. The updated optional-dependency lock
+SHA-256 is `83e4b229d5a276c77131da76cb03409c848afad271f34f1fe3fcfd7b8418614d`.
+The default target rlib rebuilt without enabling the allocator feature.
+
+These are actual host executions using the same heap algorithm, not guest
+allocation receipts. The runtime cannot reuse this caller buffer or memory
+budget without an authorized target integration. Linking an executable,
+guest CPU/FPU context, allocator failure and QEMU evidence remain open.
