@@ -273,3 +273,10 @@ errors. A failed Files handoff retains the exact selected name and displays
 existing read-only Reader if permitted. No read occurs on Tab or from the
 error hint; retry still requires Enter. There is no new writer, permission
 or storage capacity.
+
+The normal-desktop acceptance matrix includes a separate disposable
+GPT content fixture created by the real COW/VFS host tool. Its long text
+and binary entries exercise the distinct Notes errors and the actual
+Files Reader text/hex fallback using physical input, with exact screenshot
+checks and a full unchanged-media comparison after synchronized shutdown.
+The ordinary golden fixture is not modified.

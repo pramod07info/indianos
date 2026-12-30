@@ -9557,6 +9557,63 @@ def rejected_namespaces(qemu: str, iso: Path, ovmf: Path, fixture_tool: Path,
         denied_boot(qemu, iso, ovmf, disk, folder, f"namespace-{kind}")
 
 
+def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Path,
+                              original: bytes, folder: Path) -> None:
+    # Independent healthy GPT fixture with ordinary accessible bytes which
+    # the bounded Notes editor cannot represent. The default golden medium
+    # and ordinary persistence journey are unchanged.
+    with tempfile.TemporaryDirectory(prefix="notes-content-") as temporary:
+        disk = Path(temporary) / "notes-content.raw"
+        checked_run([str(fixture_tool), "--notes-content", "--output", str(disk)])
+        before = disk.read_bytes()
+        verify_guard(original, before)
+        process, sock, session = spawn(qemu, iso, ovmf, disk, folder, "notes-content")
+        action = "desktop Files browser action acknowledged"
+        def shot(name):
+            return settled_frame(session, folder / f"notes-content-{name}.ppm")
+        try:
+            session.until(READY, 45)
+            acknowledged_key(session, "1", "R031.1 user switched to Files app")
+            acknowledged_key(session, "v", "desktop Files browser opened")
+            for filename, status, heading, content in (
+                ("longnote", "FILE OVER 20 BYTES", "READER TEXT", "> ABCDEFGHIJKLMNOPQRST"),
+                ("binary", "NOT PLAIN TEXT", "READER HEX", "> 0: 00 01 7F FF"),
+            ):
+                for key in ("c", "f", *filename, "tab"):
+                    acknowledged_key(session, key, action)
+                verify_text_pixels(shot(filename+"-selection"), "files-browser-2", "> FILE "+filename.upper())
+                boundary = acknowledged_key(session, "d", "desktop Files selected name presented for Notes confirmation")
+                verify_text_pixels(shot(filename+"-confirmation"), "terminal", filename.upper(), (0,-38))
+                acknowledged_key(session,"ret")
+                failed=shot(filename+"-limit")
+                verify_text_pixels(failed,"terminal",status)
+                verify_text_pixels(failed,"terminal","TAB THEN O READER",(0,-18))
+                if any(marker in session.output[boundary:] for marker in (
+                        NAMED_COMMIT.encode(), b"desktop broker read named selected-volume file")):
+                    raise AssertionError("Unsupported Notes content was committed or accepted as editable")
+                acknowledged_key(session,"tab","desktop Notes returned to Files")
+                verify_text_pixels(shot(filename+"-returned"),"files-browser-2","> FILE "+filename.upper())
+                acknowledged_key(session,"o",action)
+                reader=shot(filename+"-reader")
+                verify_text_pixels(reader,"files-browser-0",heading)
+                verify_text_pixels(reader,"files-browser-1",filename.upper())
+                verify_text_pixels(reader,"files-browser-2",content)
+                acknowledged_key(session,"tab",action)
+            acknowledged_key(session,"v","desktop Files browser closed")
+            shutdown_at=end_session_with_confirmation(session)
+            session.until(STOPPED,20,since=shutdown_at)
+            session.drain_serial(0.1)
+            verify_runtime(bytes(session.output),shutdown_at)
+        except Exception as error:
+            capture_boot_failure(session,folder,"notes-content",error)
+            raise
+        finally:
+            close(process,sock,session,folder/"notes-content.serial.log")
+        if disk.read_bytes()!=before:
+            raise AssertionError("Read-only Notes/Reader fallback changed disposable media")
+        print("Notes content boundaries and exact Files Reader fallback PASS",flush=True)
+
+
 def write_failure_config(folder: Path) -> Path:
     path = folder / "reject-storage-writes.ini"
     path.write_text('[inject-error]\nevent = "write_aio"\nerrno = "5"\n'
@@ -11225,6 +11282,8 @@ def main() -> None:
                                               else "sequential"), flush=True)
         timed_phase("healthy-and-repeat", healthy_desktop_boots, args.qemu, args.iso.resolve(), args.ovmf.resolve(),
                               disk, artifacts, original, parallel)
+        timed_phase("notes-content-limits", notes_content_limits_boot, args.qemu, args.iso.resolve(), args.ovmf.resolve(),
+                    args.fixture_tool.resolve(), original, artifacts)
         disk.write_bytes(original)
         timed_phase("abrupt-reboot", abrupt_reboot, args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk, artifacts)
         disk.write_bytes(original)

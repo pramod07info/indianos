@@ -77,6 +77,33 @@ fn image()->Result<Image,String>{
     }
     Ok(disk)
 }
+// A separate disposable content fixture for the real Notes/Reader journey.
+// It uses the identical selected GPT identity but never modifies the golden
+// normal-desktop fixture, production storage, or any caller-provided image.
+const CONTENT_CASES:[(&str,&[u8]);2]=[
+    ("/shared/longnote",b"abcdefghijklmnopqrstuvwxyz"),
+    ("/shared/binary",b"\x00\x01\x7f\xff"),
+];
+fn notes_content_image()->Result<Image,String>{
+    let mut disk=image()?;
+    let receipt=inspect_partition_receipt(&mut disk,0).map_err(|e|format!("GPT: {e:?}"))?;
+    let pin=receipt.gpt.ok_or("missing GPT identity")?;
+    {
+        let mut fs=mount_gpt_selected_healthy(&mut disk,pin).map_err(|e|format!("mount: {e:?}"))?;
+        for (name,data) in CONTENT_CASES{
+            fs.create(name,data).map_err(|e|format!("create {name}: {e:?}"))?;
+        }
+        fs.sync().map_err(|e|format!("sync: {e:?}"))?;
+    }
+    {
+        let mut fs=mount_gpt_selected_healthy(&mut disk,pin).map_err(|e|format!("remount: {e:?}"))?;
+        for (name,data) in CONTENT_CASES.into_iter().chain([("/shared/readme",NOTE)]){
+            let mut buf=[0u8;72];let n=fs.read(name,&mut buf).map_err(|e|format!("read {name}: {e:?}"))?;
+            if &buf[..n]!=data{return Err(format!("content fixture readback mismatch: {name}"));}
+        }
+    }
+    Ok(disk)
+}
 fn provision(path:&Path)->Result<(),String>{
     write_image(path,image()?)
 }
@@ -179,17 +206,35 @@ fn main(){
     let args:Vec<_>=std::env::args_os().collect();
     let result=if args.len()==5&&args[1]=="--output"&&args[3]=="--selection-output"{
         provision_selected(Path::new(&args[2]),Path::new(&args[4]))
+    }else if args.len()==4&&args[1]=="--notes-content"&&args[2]=="--output"{
+        notes_content_image().and_then(|disk|write_image(Path::new(&args[3]),disk))
     }else if args.len()==5&&args[1]=="--namespace-fault"&&args[3]=="--output"{
         args[2].to_str().ok_or_else(||"invalid fault name".to_string())
             .and_then(namespace_fault).and_then(|disk|write_image(Path::new(&args[4]),disk))
     }else if args.len()==5&&args[1]=="--partition-fault"&&args[3]=="--output"{
         args[2].to_str().ok_or_else(||"invalid fault name".to_string())
             .and_then(partition_fault).and_then(|disk|write_image(Path::new(&args[4]),disk))
-    }else{Err("usage: indianos-desktop-fixture --output NEW.raw --selection-output NEW.bin; or --namespace-fault KIND --output NEW.raw; or --partition-fault KIND --output NEW.raw".into())};
+    }else{Err("usage: indianos-desktop-fixture --output NEW.raw --selection-output NEW.bin; or --namespace-fault KIND --output NEW.raw; or --partition-fault KIND --output NEW.raw; or --notes-content --output NEW.raw".into())};
     if let Err(error)=result{eprintln!("desktop fixture: {error}");std::process::exit(1);}
 }
 #[cfg(test)]mod tests{
     use super::*;
+    #[test]fn notes_content_fixture_preserves_pin_and_every_sector_outside_selected_volume(){
+        let golden=image().unwrap();let mut disk=notes_content_image().unwrap();
+        for lba in 0..SECTORS{
+            if !(START as usize..(START+COUNT) as usize).contains(&lba){
+                assert_eq!(golden.sectors[lba],disk.sectors[lba]);
+            }
+        }
+        let prior=disk.sectors.clone();
+        let pin=inspect_partition_receipt(&mut disk,0).unwrap().gpt.unwrap();
+        let mut fs=mount_gpt_selected_healthy(&mut disk,pin).unwrap();
+        for (name,data) in CONTENT_CASES.into_iter().chain([("/shared/readme",NOTE)]){
+            let mut buf=[0u8;72];let n=fs.read(name,&mut buf).unwrap();
+            assert_eq!(&buf[..n],data);
+        }
+        drop(fs);assert_eq!(disk.sectors,prior);
+    }
     #[test]fn partition_faults_are_crc_valid_isolated_and_rejected_for_the_named_reason(){
         use indianos_kernel_core::m1_partition::{discover,Error};
         let original=image().unwrap();
