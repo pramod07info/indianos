@@ -56,6 +56,14 @@ pub fn files_row_hit(origin:(u16,u16),point:(u16,u16))->Option<u8>{
 pub fn files_row_result(result:u8)->Option<u8>{
     (FILES_ROW_FIRST..=FILES_ROW_LAST).contains(&result).then(||result-FILES_ROW_FIRST)
 }
+/// At most one transient intent can come from a visible client coordinate.
+/// The PID1/PID2 guards still independently require foreground/active page.
+pub fn files_pointer_result(origin:(u16,u16),point:(u16,u16))->Option<u8>{
+    if files_notes_hit(origin,point){Some(FILES_NOTES_PRESS)}
+    else if files_reader_hit(origin,point){Some(FILES_READER_PRESS)}
+    else if files_browse_hit(origin,point){Some(FILES_BROWSE_PRESS)}
+    else {files_row_hit(origin,point).map(|row|FILES_ROW_FIRST+row)}
+}
 fn files_action_hit(rect:(u16,u16,u16,u16),origin:(u16,u16),point:(u16,u16))->bool{
     let (x,y,w,h)=rect;
     matches!((point.0.checked_sub(origin.0), point.1.checked_sub(origin.1)),
@@ -155,4 +163,32 @@ fn notes_and_reader_buttons_have_disjoint_exact_visible_label_lanes(){
     assert!(!files_reader_hit(origin,(origin.0+x+w,origin.1+y)));
     assert!(!files_notes_hit(origin,(origin.0+x,origin.1+y)));
     assert!(!files_browse_hit(origin,(origin.0+x,origin.1+y)));
+}
+
+#[cfg(test)]
+#[test]
+fn every_client_pixel_has_at_most_one_files_pointer_intent(){
+    let origin=(54,119);
+    let mut count=[0usize;5];
+    for y in 0..140u16{
+        for x in 0..320u16{
+            let point=(origin.0+x,origin.1+y);
+            let notes=files_notes_hit(origin,point);
+            let reader=files_reader_hit(origin,point);
+            let browse=files_browse_hit(origin,point);
+            let row=files_row_hit(origin,point);
+            assert!(notes as u8+reader as u8+browse as u8+row.is_some() as u8<=1);
+            let result=files_pointer_result(origin,point);
+            match result{
+                Some(FILES_NOTES_PRESS)=>{assert!(notes);count[0]+=1;},
+                Some(FILES_READER_PRESS)=>{assert!(reader);count[1]+=1;},
+                Some(FILES_BROWSE_PRESS)=>{assert!(browse);count[2]+=1;},
+                Some(n @ FILES_ROW_FIRST..=FILES_ROW_LAST)=>{assert_eq!(row,Some(n-FILES_ROW_FIRST));count[3]+=1;},
+                None=>{assert!(!notes&&!reader&&!browse&&row.is_none());count[4]+=1;},
+                other=>panic!("unexpected pointer action {other:?}")
+            }
+        }
+    }
+    assert_eq!(count[..4],[180*14,72*14,264*24,3*264*14]);
+    assert_eq!(count.iter().sum::<usize>(),320*140);
 }
