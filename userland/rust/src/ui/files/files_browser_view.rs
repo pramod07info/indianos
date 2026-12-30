@@ -676,7 +676,7 @@ pub fn reader_fields(reader: &Reader, page: Page, entry: Option<Entry>, status: 
             rows[5].push(b"/");
             rows[5].number(count);
         }
-        rows[6].push(if reader.query().is_empty() { b"H HELP  TAB FILES" } else { b"A RESULTS H HELP TAB" });
+        rows[6].push(if reader.query().is_empty() { layout::READER_BACK_ACTIONS } else { layout::READER_RESULTS_ACTIONS });
     }
     rows
 }

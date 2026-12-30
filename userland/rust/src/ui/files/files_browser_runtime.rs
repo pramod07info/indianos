@@ -91,10 +91,15 @@ impl Pane {
         Some(entry.name)
     }
 
-    pub fn read_selected_from_pointer(&mut self){
-        if self.active&&self.page==Page::Listing&&self.filter_draft.is_none()&&
-            self.listing_status==ListingStatus::Ready{
+    pub fn reader_footer_from_pointer(&mut self){
+        if !self.active{return;}
+        if self.page==Page::Listing&&self.filter_draft.is_none()&&self.listing_status==ListingStatus::Ready{
             self.open_reader(false);
+        }else if self.page==Page::Reader&&!self.reader.editing(){
+            // The right lane now displays BACK, not O READ. Use the same
+            // listing return as physical Tab. Never interpret a query
+            // editor or another tool page as an implicit close.
+            self.reader_key(b'\t');
         }
     }
 

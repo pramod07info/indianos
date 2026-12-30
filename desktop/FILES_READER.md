@@ -134,3 +134,9 @@ shortcut. The pointer targets use the actual two label lanes; the gap,
 row selection, and Notes action cannot trigger Reader. Other tool pages,
 filter editing, and unavailable listings do not dispatch the pointer Read
 action. Folder preview still reports its existing rejection.
+
+Inside the ordinary Reader, the same right-hand footer lane displays
+**Back** and returns to the previously selected Files listing, just as
+Tab does. The pointer Back action is inactive while editing the search
+field or on any other Reader tool page. It does not reopen the file, issue
+a storage request or change the originating filter.

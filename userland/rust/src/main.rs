@@ -2758,7 +2758,7 @@ fn r031_files()->!{
                 }
                 #[cfg(feature="desktop-files")]
                 b"READER"=>{
-                    browse.read_selected_from_pointer();
+                    browse.reader_footer_from_pointer();
                     if !browse.publish(){exit(91);}
                     suite_send(1,if browse.active{b"VIEWOPEN"}else{b"VIEWCLOSED"});
                 }
