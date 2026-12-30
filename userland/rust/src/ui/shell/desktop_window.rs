@@ -954,6 +954,8 @@ pub struct Manager{
  #[cfg(not(feature="slint-about"))]
  utility_origin:Option<UtilityOrigin>, // Hub and its child tools share this navigation origin.
  #[cfg(not(feature="slint-about"))]
+ tour_settings_return:Option<SettingsPage>, // only an explicitly entered Tour demo
+ #[cfg(not(feature="slint-about"))]
  status_from_help:bool,
  #[cfg(not(feature="slint-about"))]
  drag_origin:Option<(usize,u16,u16)>,
@@ -1002,6 +1004,7 @@ impl Manager{
  capacity:desktop_capacity::Capacity::new(),
  #[cfg(not(feature="slint-about"))] utility_from_history:None,
  #[cfg(not(feature="slint-about"))] utility_origin:None,
+ #[cfg(not(feature="slint-about"))] tour_settings_return:None,
  #[cfg(not(feature="slint-about"))] status_from_help:false,
  #[cfg(not(feature="slint-about"))] drag_origin:None,
  display_tools:display_tools::State::default(),dock_quick:None,dock_pins:dock_quick::Pins::new(),frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
@@ -1195,7 +1198,7 @@ impl Manager{
   self.app_search=None;
   self.settings=None;
   #[cfg(not(feature="slint-about"))]
-  {self.calculator=desktop_calculator::Calculator::new();self.converter=desktop_converter::Converter::new();self.capacity=desktop_capacity::Capacity::new();self.utility_from_history=None;self.utility_origin=None;}
+  {self.calculator=desktop_calculator::Calculator::new();self.converter=desktop_converter::Converter::new();self.capacity=desktop_capacity::Capacity::new();self.utility_from_history=None;self.utility_origin=None;self.tour_settings_return=None;}
   self.dock_quick=None;
   self.dock_pins.close();
   self.access_tools.close();
@@ -2204,7 +2207,12 @@ impl Manager{
      1=>{self.set_launcher(true);self.start_app_search();},
      2=>{self.set_launcher(true);self.start_app_search();self.open_command_palette(false);},
      3=>{self.set_launcher(true);self.appearance_entry_theme=Some(self.theme);},
-     4=>{self.settings=Some(SettingsPage::Display);self.launcher_focus=None;},
+     4=>{
+      self.settings=Some(SettingsPage::Display);self.launcher_focus=None;
+      #[cfg(not(feature="slint-about"))] {self.tour_settings_return=self.settings;}
+     },
+     #[cfg(not(feature="slint-about"))]
+     5=>{self.settings=Some(SettingsPage::Accessibility);self.launcher_focus=None;self.tour_settings_return=self.settings;},
      #[cfg(not(feature="slint-about"))]
      6=>{self.frame.windows[0].minimized=false;self.frame.front=1;self.set_launcher(false);},
      #[cfg(not(feature="slint-about"))]
@@ -2242,6 +2250,13 @@ impl Manager{
     },
    },
    SettingsBack=>{
+    #[cfg(not(feature="slint-about"))]
+    if self.settings.is_some()&&self.settings==self.tour_settings_return&&self.access_tools.choices().is_none(){
+     self.tour_settings_return=None;
+     self.settings=Some(SettingsPage::Guide(help::Page::Course));
+     self.launcher_focus=Some(5);
+     return;
+    }
     self.launcher_focus=match self.settings{
      Some(SettingsPage::Accessibility)=>Some(0),Some(SettingsPage::Display)=>Some(1),
      Some(SettingsPage::Shortcuts)=>Some(2),_=>None,
@@ -3586,6 +3601,7 @@ impl Manager{
      Focus(1) if mode==1&&self.hindi_label_preview=>b"1 FILES".as_slice(),
      LauncherAction::Help(help::Action::HindiAppsToggle) if self.hindi_label_preview=>b"APPS: ON".as_slice(),
      LauncherAction::Help(help::Action::HindiTitlesToggle) if self.hindi_title_preview=>b"WINDOW TITLES: ON".as_slice(),
+     SettingsBack if self.settings.is_some()&&self.settings==self.tour_settings_return=>if self.settings==Some(SettingsPage::Display){b"TOUR".as_slice()}else{b"TO TOUR"},
      SearchClear if self.app_search.as_ref().is_some_and(AppSearch::can_restore_query)=>b"UNDO CLEAR".as_slice(),
      OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::Home)&&self.organizer.from_layout_details=>b"BACK DETAILS".as_slice(),
      LauncherAction::FavoriteToggle if self.command_preview().is_some_and(|c|self.favorite_commands.contains(&Some(c)))=>b"UNFAVORITE".as_slice(),
@@ -3630,13 +3646,15 @@ impl Manager{
     if self.access_tools.large_labels()&&matches!(action,LauncherAction::RecentSlot(_)|LauncherAction::FavoriteSlot(_)){
      // Reserve the existing APP/VIEW category column and row hit areas.
      dock_quick::fitted_label(&mut r,left+10,h-bottom+(rows-21)/2,width-80,label,true,label_ink);
-    }else if large_accent||utility_control||large_session||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||(large&&matches!(self.settings,Some(SettingsPage::DisplayTools(_)|SettingsPage::Guide(help::Page::Start|help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail|help::Page::HindiPilot)))){
+    }else if matches!(action,SettingsBack)&&self.settings.is_some()&&self.settings==self.tour_settings_return{
+     dock_quick::fitted_label(&mut r,left+10,if large{h-bottom+(rows-21)/2}else{normal_top},width-20,label,large,label_ink);
+    }else if large_accent||utility_control||large_session||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||(large&&matches!(self.settings,Some(SettingsPage::DisplayTools(_)|SettingsPage::Guide(help::Page::Start|help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail|help::Page::HindiPilot|help::Page::Course|help::Page::CourseReset|help::Page::CourseIndex(_))))){
      // A 22-row button cannot fit 21px text plus both focus edges.
      // Keep the complete normal-height label there. On taller controls
      // retain enlarged height and use the dock's shared condensed spacing
      // when the full label would otherwise be clipped inside the inset.
      let tall=large&&rows>=24;
-     let usable=if matches!(action,LauncherAction::Studio(StudioAction::AccentPick(_))){width-32}else{width-20};
+     let usable=if matches!(action,LauncherAction::Studio(StudioAction::AccentPick(_))){width-32}else{if lesson.is_some(){252}else{width-20}};
      dock_quick::fitted_label(&mut r,left+10,if tall{h-bottom+(rows-21)/2}else{normal_top},usable,label,tall,label_ink);
     }else if large{
      desktop_accessibility_extra::label(&mut r,left+10,h-bottom+(rows-21)/2,if lesson.is_some(){252}else{width-20},label,label_ink);
@@ -3722,7 +3740,7 @@ impl Manager{
    }
    let hint:&[u8]=match mode{1=>b"J SESSION  TAB  ENTER",2=>b"TYPE TAB ENTER BACKSPACE",4=>b"TAB  ENTER  A TO CLOSE",_=>b"TAB ARROWS  ENTER SELECT"};
    #[cfg(not(feature="slint-about"))]
-   let help_owns_footer=matches!(self.settings,Some(SettingsPage::Guide(help::Page::Status|help::Page::Access|help::Page::AccessDetail|help::Page::Start|help::Page::HindiPilot)))||(matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_))))&&self.access_tools.large_labels());
+   let help_owns_footer=matches!(self.settings,Some(SettingsPage::Guide(help::Page::Status|help::Page::Access|help::Page::AccessDetail|help::Page::Start|help::Page::HindiPilot)))||(matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_)|help::Page::Course|help::Page::CourseReset)))&&self.access_tools.large_labels());
    #[cfg(feature="slint-about")]
    let help_owns_footer=false;
    let access_page=self.appearance_entry_theme.is_none()&&self.settings==Some(SettingsPage::Accessibility);

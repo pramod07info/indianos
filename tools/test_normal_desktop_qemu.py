@@ -6312,6 +6312,13 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((460, height - 25))
     click((100, height - 165))  # Shortcuts
     click((100, height - 216))  # Getting Started
+    click((249,height-81))  # Tour, with large labels enabled.
+    move_pointer(session,pointer,park);pointer=park
+    tour_large=shot("tour-large-lesson")
+    verify_large_native_fields(tour_large,((42,261,306,"APPLICATION LAUNCHER"),
+        (42,237,306,"A OPENS OR CLOSES APPS"),(42,214,306,"LESSON NOT YET READ"),
+        (32,64,154,"1/10 0 READ")))
+    click((100,height-86))  # Return to Getting Started, preserving lesson.
     click((250, height - 216))  # Key Guide
     for apps, labels in ((False, ("IDLE DESKTOP ONLY", "A  OPEN APPS", "1  SHOW FILES",
                                   "2  SHOW TERMINAL", "M  MINIMIZE TERMINAL",
@@ -6695,6 +6702,29 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     move_pointer(session, pointer, center)
     pointer = center
     verify_text_pixels(shot("tour-index-resume-original"), "help-tour-title", "APP SEARCH")
+    # Try It can explore live Display/Accessibility, then return to the
+    # very same lesson without marking it read or changing its details.
+    for _ in range(3):
+        click((269,height-178))
+    click((269,height-115))
+    verify_text_pixels(shot("tour-display-demo"),"settings-title","DISPLAY AND WINDOWS")
+    click((270,height-127))  # Screen Check child.
+    click((65,height-86))   # Its normal Back to Display.
+    click((82,height-88))   # The demo's explicit return to Tour.
+    move_pointer(session,pointer,park);pointer=park
+    displayed=shot("tour-display-return")
+    verify_text_pixels(displayed,"help-tour-title","DISPLAY AND WINDOWS")
+    verify_text_pixels(displayed,"help-tour-progress","5/10 1 READ")
+    click((269,height-178));click((269,height-115))
+    verify_text_pixels(shot("tour-access-demo"),"settings-title","ACCESSIBILITY")
+    click((100,height-57))
+    move_pointer(session,pointer,park);pointer=park
+    returned_access=shot("tour-access-return")
+    verify_text_pixels(returned_access,"help-tour-title","ACCESSIBILITY")
+    verify_text_pixels(returned_access,"help-tour-progress","6/10 1 READ")
+    click((260,height-58));click((105,height-78));click((110,height-204))
+    move_pointer(session,pointer,center);pointer=center
+    verify_text_pixels(shot("tour-demo-resume-original"),"help-tour-title","APP SEARCH")
     # Native tour now covers the ordinary Files, Notes and safe power paths.
     for _ in range(5):
         click((269, height - 178))
