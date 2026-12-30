@@ -422,6 +422,7 @@ impl Notes {
             Page::CatalogPrevious { target: true } => self.catalog.previous_position(),
             Page::Name { new: false } if self.named_from_catalog => b"TAB BACK TO BROWSE",
             Page::CatalogFind => b"TAB KEEPS OLD FILTER",
+            Page::FilesConfirm if matches!(self.status,b"FILE OVER 20 BYTES"|b"NOT PLAIN TEXT"|b"UNREADABLE OR NOT TEXT") => b"TAB THEN O READER",
             Page::FilesConfirm | Page::FilesWait => b"TAB BACK TO FILES",
             Page::CatalogPrompt { .. } => b"TAB BACK",
             Page::Menu => b"R RECENT P FAVORITES",
@@ -1347,6 +1348,13 @@ impl Notes {
         }
     }
 
+    /// Only the broker can classify content after a successful authorized
+    /// read. All other malformed/denied/unavailable responses retain the
+    /// original generic failure and never populate the editor.
+    fn read_failure(reply:&[u8],fallback:&'static [u8])->&'static [u8]{
+        match reply { b"XL"=>b"FILE OVER 20 BYTES", b"XB"=>b"NOT PLAIN TEXT", _=>fallback }
+    }
+
     /// Called only on a validated reply from PID1. Never retries an operation.
     pub fn reply(&mut self, reply: &[u8]) {
         if let Page::VerifySaved { copy, waiting: true } = self.page {
@@ -1354,14 +1362,14 @@ impl Notes {
             self.status = match reply.strip_prefix(b"D") {
                 Some(data) if data == &self.body[..self.body_len] => b"EXACT TEXT MATCH",
                 Some(_) => b"SAVED TEXT DIFFERS",
-                None => b"CANNOT READ SAVED TEXT",
+                None => Self::read_failure(reply,b"CANNOT READ SAVED TEXT"),
             };
             return;
         }
         if self.page == Page::FilesWait {
             if !self.opened(reply) {
                 self.page = Page::FilesConfirm;
-                self.status = b"UNREADABLE OR NOT TEXT";
+                self.status = Self::read_failure(reply,b"UNREADABLE OR NOT TEXT");
             }
             return;
         }
@@ -1374,21 +1382,21 @@ impl Notes {
         if self.page == Page::CatalogOpen {
             if !self.opened(reply) {
                 self.page = Page::Catalog;
-                self.status = b"CANNOT OPEN R REFRESH";
+                self.status = Self::read_failure(reply,b"CANNOT OPEN R REFRESH");
             }
             return;
         }
         if self.page == Page::FavoriteWait {
             if !self.opened(reply) {
                 self.page = Page::Favorites;
-                self.status = b"COULD NOT OPEN NOTE";
+                self.status = Self::read_failure(reply,b"COULD NOT OPEN NOTE");
             }
             return;
         }
         if self.page == Page::RecentWait {
             if !self.opened(reply) {
                 self.page = Page::Recent;
-                self.status = b"COULD NOT OPEN NOTE";
+                self.status = Self::read_failure(reply,b"COULD NOT OPEN NOTE");
             }
             return;
         }
@@ -1408,7 +1416,7 @@ impl Notes {
         if opening {
             if !self.opened(reply) {
                 self.page = Page::Name { new: false };
-                self.status = b"COULD NOT OPEN NOTE";
+                self.status = Self::read_failure(reply,b"COULD NOT OPEN NOTE");
             }
         } else if reply == b"O" {
             // Consume the snapshot only after an explicit successful new

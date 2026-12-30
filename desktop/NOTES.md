@@ -263,3 +263,13 @@ A missing byte is shown as `--`, distinct from a space (`20`).
 Equal text shows No Text Difference. Enter does nothing in the inspector;
 Tab returns to the same comparison. Only the existing explicit restore or
 apply controls change the draft, and only a separate Save writes a file.
+
+If an explicitly confirmed named read succeeds but the returned content
+exceeds the existing 20-byte editor capacity or contains non-printable
+bytes, Notes reports the corresponding limitation rather than silently
+truncating it. Failed, denied or out-of-range VFS reads remain generic
+errors. A failed Files handoff retains the exact selected name and displays
+**Tab then O Reader**: return to the original Files selection and open its
+existing read-only Reader if permitted. No read occurs on Tab or from the
+error hint; retry still requires Enter. There is no new writer, permission
+or storage capacity.

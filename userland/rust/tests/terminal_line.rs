@@ -1208,6 +1208,8 @@ fn verification_requires_enter_and_checks_exact_bytes() {
         (&b"Dviolet"[..], &b"EXACT TEXT MATCH"[..]),
         (&b"Dviolet "[..], &b"SAVED TEXT DIFFERS"[..]),
         (&b"E"[..], &b"CANNOT READ SAVED TEXT"[..]),
+        (&b"XL"[..], &b"FILE OVER 20 BYTES"[..]),
+        (&b"XB"[..], &b"NOT PLAIN TEXT"[..]),
     ] {
         keys(&mut notes, b"V");
         assert_eq!(notes.fields()[2], b"a");
@@ -2241,4 +2243,40 @@ fn prior_browse_preview_no_matches_and_input_loss_never_reads_or_restores() {
     form.reply(b"Jf:alpha\n");
     for &k in b"iqp" { assert_eq!(form.key(k),N::Paint); }
     assert_eq!(form.fields()[3],b"NO PRIOR RULES");
+}
+
+#[test]
+fn named_text_read_classification_does_not_truncate_or_infer_denied_content() {
+    use terminal_fs::named_text_reply;
+    let text=[b'a';72];let mut wire=[0;21];
+    assert_eq!(named_text_reply(&text,0,&mut wire),b"D");
+    assert_eq!(named_text_reply(&text,20,&mut wire),b"Daaaaaaaaaaaaaaaaaaaa");
+    for n in 21..=72 { assert_eq!(named_text_reply(&text,n,&mut wire),b"XL"); }
+    for n in [73,u64::MAX] { assert_eq!(named_text_reply(&text,n,&mut wire),b"E"); }
+    assert_eq!(named_text_reply(&text[..2],3,&mut wire),b"E");
+    assert_eq!(named_text_reply(b"LINE\n",5,&mut wire),b"XB");
+    assert_eq!(named_text_reply(b"\0",1,&mut wire),b"XB");
+    assert_eq!(named_text_reply(b"a ",2,&mut wire),b"Da ");
+}
+
+#[test]
+fn notes_failed_handoff_guides_read_only_reader_and_preserves_exact_name() {
+    use desktop_notes::{Action as N, Notes, Recents};
+    use terminal_fs::{Command, Name};
+    let name=Name::parse(b"long.note").unwrap();
+    for (reply,status) in [(b"XL".as_slice(),b"FILE OVER 20 BYTES".as_slice()),
+                           (b"XB",b"NOT PLAIN TEXT"),(b"E",b"UNREADABLE OR NOT TEXT"),
+                           (b"XLunexpected",b"UNREADABLE OR NOT TEXT")]{
+        let mut form=Notes::from_files(Recents::new(),name).unwrap();
+        assert_eq!(form.key(b'\n'),N::Submit(Command::Read(name)));
+        form.reply(reply);
+        assert_eq!(form.fields()[1],name.as_bytes());
+        assert_eq!(form.fields()[2],b"TAB THEN O READER");
+        assert_eq!(form.fields()[3],status);
+        // Only a fresh physical Enter retries the exact previous request.
+        assert_eq!(form.key(b'x'),N::Paint);
+        assert_eq!(form.key(b'\n'),N::Submit(Command::Read(name)));
+        form.reply(reply);
+        assert_eq!(form.key(b'\t'),N::Close);
+    }
 }

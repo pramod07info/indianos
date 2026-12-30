@@ -1198,11 +1198,11 @@ fn desktop_named_command(command:terminal_fs::Command){
     let result=match command{
         Command::Read(name)=>{
             let len=name.path(&mut path);let n=vfs_call(4,&path[..len],b"",&mut data,0);
-            if n>20||data[..n as usize].iter().any(|b|!(0x20..=0x7e).contains(b)){
-                suite_send(3,b"E");return;
-            }
-            let mut reply=[0u8;21];reply[0]=b'D';reply[1..1+n as usize].copy_from_slice(&data[..n as usize]);
-            suite_send(3,&reply[..1+n as usize]);write(b"desktop broker read named selected-volume file");return;
+            let mut reply=[0u8;terminal_fs::MAX_DATA+1];
+            let message=terminal_fs::named_text_reply(&data,n,&mut reply);
+            suite_send(3,message);
+            if message.first()==Some(&b'D'){write(b"desktop broker read named selected-volume file");}
+            return;
         },
         Command::Touch(name)=>{let len=name.path(&mut path);vfs_call(3,&path[..len],b"",&mut data,0)},
         Command::CreateNote{name,bytes,len}=>{
@@ -1546,6 +1546,12 @@ fn terminal_service(){
                         let size=terminal_receive(1,&mut response);
                         match &response[8..8+size]{
                             b"O"=>terminal_field(b"SAVED"),
+                            b"XL" | b"XB"=>{
+                                #[cfg(feature="desktop-terminal")]
+                                terminal_field(if &response[8..8+size]==b"XL"{b"FILE OVER 20 BYTES"}else{b"NOT PLAIN TEXT"});
+                                #[cfg(not(feature="desktop-terminal"))]
+                                terminal_field(b"IO ERROR");
+                            },
                             b"E"=>{
                                 terminal_field(b"IO ERROR");
                                 #[cfg(feature="desktop-terminal")]
