@@ -6251,6 +6251,47 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     if session_screen("guide-inert")!=guide or SHUTDOWN.encode() in session.output[no_power:]:
         raise AssertionError("Accessible guide or disarmed session submitted power")
     acknowledged_key(session,"a",routed)
+    # The existing appearance inspector must respect Large Labels too. Open
+    # through authenticated keyboard navigation and inspect the enlarged role
+    # targets using real pointer input (not an alternate renderer).
+    acknowledged_key(session,"a","R031.1 application launcher OPEN")
+    for _ in range(3):
+        acknowledged_key(session,"up","desktop Apps keyboard focus advanced")
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    acknowledged_key(session,"up","desktop Apps keyboard focus advanced")
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    acknowledged_key(session,"up","desktop Apps keyboard focus advanced")
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    move_pointer(session,pointer,park);pointer=park
+    contrast=shot("contrast-review-large")
+    contrast_fields=[(42,249,120,"TOKENS"),(42,226,120,"MIN 4.50"),
+                     (166,249,90,"BASE"),(264,249,90,"NEXT"),
+                     (166,226,90,"LIGHT"),(264,226,90,"DARK"),(205,67,145,"P PASS F FAIL")]
+    for i,(base,next_value) in enumerate((("11.68P","15.17P"),("10.87P","13.53P"),
+                                          ("09.37P","09.63P"),("10.48P","12.15P"),("08.29P","07.55P"))):
+        contrast_fields.extend(((166,203-24*i,90,base),(264,203-24*i,90,next_value)))
+    verify_large_native_fields(contrast,contrast_fields)
+    click((84,height-184))
+    move_pointer(session,pointer,park);pointer=park
+    shell_detail=shot("contrast-shell-large")
+    verify_large_native_fields(shell_detail,((42,254,70,"ROLE"),(125,254,220,"SHELL"),
+        (42,229,145,"LIGHT"),(205,229,145,"DARK"),(42,164,145,"INK 263550"),
+        (205,164,145,"INK ECF6FF"),(42,141,145,"FILL F7F9FF"),(205,141,145,"FILL 141E34"),
+        (42,118,145,"11.68P"),(205,118,145,"15.17P"),
+        (42,94,306,"HEX TOKENS MIN 4.50"),(205,67,145,"P PASS F FAIL")))
+    if color_at(shell_detail,43,height-201)!=bytes((247,249,255)) or color_at(shell_detail,206,height-201)!=bytes((20,30,52)):
+        raise AssertionError("Enlarged contrast detail changed the actual token samples")
+    acknowledged_key(session,"tab","desktop Apps keyboard focus advanced")
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    click((84,height-89))
+    move_pointer(session,pointer,park);pointer=park
+    action_detail=shot("contrast-action-large")
+    verify_large_native_fields(action_detail,((125,254,220,"ACTION"),(42,118,145,"08.29P"),(205,118,145,"07.55P")))
+    click((84,height-57))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("contrast-large-returned"),contrast_fields)
+    acknowledged_key(session,"a","R031.1 application launcher CLOSED")
+    verify_crystal_light(shot("contrast-large-unchanged"))
     # Large Labels is still active. Verify every reference line on the real
     # 21-row renderer and the relocated pointer targets at both viewports.
     click((460, height - 25))
