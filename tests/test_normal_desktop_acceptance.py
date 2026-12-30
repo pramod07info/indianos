@@ -1770,7 +1770,7 @@ class NormalDesktopControls(unittest.TestCase):
             # History replay adds the four staged expression fields and
             # exact retained history after explicit Clear. Keep all earlier
             # checks and require this new ordered sequence independently.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 547)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 555)
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
                     ("calculator-history-result","16")]
@@ -1799,6 +1799,11 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertIn(("calculator-memory-sub-label", "SUB FROM MEM", (0, 0), {}), new_checks)
             self.assertIn(("calculator-memory-undo-label","ADD TO",(0,0),{}),new_checks)
             self.assertIn(("calculator-memory-undo-value","9",(0,0),{}),new_checks)
+            history_store=[("settings-title","MEMORY HISTORY"),("settings-title","STORE RESULT?"),
+                           ("calculator-memory-register","EMPTY"),("calculator-memory-current","42"),
+                           ("settings-title","MEMORY HISTORY"),("calculator-memory-register","42"),
+                           ("calculator-memory-current","2"),("calculator-memory-register","EMPTY")]
+            self.assertTrue(any(actual[i:i+len(history_store)]==history_store for i in range(len(actual))))
             # Memory Undo adds three exact restored fields and two post-undo checks.
             self.assertIn(("calculator-memory-status", "MEMORY RESTORED", (0, 0), {}), new_checks)
             redo=[("calculator-memory-register","9"),("calculator-memory-undo-label","REDO TO"),

@@ -2300,6 +2300,21 @@ impl Manager{
       self.calculator.memory_open();self.settings=Some(SettingsPage::CalculatorHistory(P::Memory));
       self.launcher_focus=Some(4); // Back is initially focused; no implicit store/recall.
      },
+     (Some(P::Memory),A::MemoryHistory)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::MemoryHistory));self.launcher_focus=Some(0);
+     },
+     (Some(P::MemoryHistory),A::MemoryHistoryBack)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::Memory));self.launcher_focus=Some(7);
+     },
+     (Some(P::MemoryHistory),A::Select(slot)) if self.calculator.has_record(slot)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::MemoryConfirm(slot)));self.launcher_focus=Some(0);
+     },
+     (Some(P::MemoryConfirm(slot)),A::MemoryCancel)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::MemoryHistory));self.launcher_focus=Some(usize::from(slot));
+     },
+     (Some(P::MemoryConfirm(slot)),A::MemoryConfirm) if self.calculator.memory_store_record(slot)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::Memory));self.launcher_focus=Some(7);
+     },
      (Some(P::Memory),A::Back)=>{
       self.settings=Some(SettingsPage::CalculatorHistory(P::List));self.launcher_focus=Some(MEMORY_ENTRY);
      },
@@ -3969,7 +3984,7 @@ impl Manager{
     let foreground_button=active||matches!(action,Setting(ACCESS_TOOLS));
     r.fill(left,h-bottom,width,rows,if foreground_button{button}else if !enabled{shell}else if aid(aids::SEPARATE_ROWS)&&slot%2==1{unfocused}else{title});
     #[cfg(not(feature="slint-about"))]
-    if matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::AppliedHistory)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap|OrganizerPage::PairMap))|LauncherAction::UtilityHub|LauncherAction::Capacity(desktop_capacity::Key::CalculatorReview)|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open|desktop_calculator::HistoryAction::MemoryUndo|desktop_calculator::HistoryAction::MemoryRedo|desktop_calculator::HistoryAction::Replay)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear|desktop_converter::Key::BitOps)|LauncherAction::Calculator(desktop_calculator::Key::ClearEntry)){
+    if matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::AppliedHistory)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap|OrganizerPage::PairMap))|LauncherAction::UtilityHub|LauncherAction::Capacity(desktop_capacity::Key::CalculatorReview)|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open|desktop_calculator::HistoryAction::MemoryUndo|desktop_calculator::HistoryAction::MemoryRedo|desktop_calculator::HistoryAction::MemoryHistory|desktop_calculator::HistoryAction::Replay)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear|desktop_converter::Key::BitOps)|LauncherAction::Calculator(desktop_calculator::Key::ClearEntry)){
      // The compact title-band history action is a visible button, not a label.
      r.fill(left,h-bottom,width,1,line);
      r.fill(left,h-bottom+rows-1,width,1,line);

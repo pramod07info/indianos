@@ -343,3 +343,8 @@ is used; lesson position/read marks remain unchanged.
 Application Launcher practice keeps real Apps choices available and adds a
 temporary Tour return in its header. Keyboard and pointer return without
 launching an app or marking a lesson read. Closing Apps discards the route.
+
+Calculator Memory HIST opens a review-only picker of retained calculations.
+Choose a result to preview the existing register and exact signed candidate;
+Cancel changes nothing, while Store changes only memory and can be undone.
+The unfinished current calculation and history are preserved.
