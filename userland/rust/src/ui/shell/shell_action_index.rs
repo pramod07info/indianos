@@ -311,7 +311,11 @@ impl Palette{
    Refine::Sort=>[b"ORDER BEST".as_slice(),b"ORDER A TO Z",b"ORDER Z TO A"][self.sort as usize],
    Refine::Alias=>if self.aliases{b"ALIASES ON"}else{b"ALIASES OFF"},
    Refine::Word=>b"DELETE WORD",Refine::Reset=>b"RESET FILTER",
-   Refine::First=>b"FIRST PAGE",Refine::Last=>b"LAST PAGE",Refine::UndoClear=>b"UNDO CLEAR",
+   Refine::First=>b"FIRST PAGE",Refine::Last=>b"LAST PAGE",
+   Refine::UndoClear=>{
+    #[cfg(not(feature="slint-about"))] if self.len>0&&self.before_clear.is_some(){return b"SWAP QUERIES";}
+    b"UNDO CLEAR"
+   },
    #[cfg(not(feature="slint-about"))]
    Refine::RecoverRules=>if self.rules_undone{b"REDO FILTER"}else{b"UNDO FILTER"},
    #[cfg(not(feature="slint-about"))]
@@ -359,8 +363,14 @@ impl Palette{
    Refine::First=>{self.page=0;return;},
    Refine::Last=>{self.page=self.count.div_ceil(PAGE_SIZE).saturating_sub(1);return;},
    Refine::UndoClear=>{if let Some((bytes,len))=self.before_clear.take(){
+    #[cfg(not(feature="slint-about"))] {
+     // Restoring a cleared query from an empty field stays single-use.
+     // If a new query is already typed, swap instead of discarding work.
+     let saved_cursor=self.before_clear_cursor;
+     if self.len>0{self.before_clear=Some((self.bytes,self.len));self.before_clear_cursor=self.cursor;}
+     self.cursor=saved_cursor.min(len);
+    }
     self.bytes=bytes;self.len=len;
-    #[cfg(not(feature="slint-about"))] {self.cursor=self.before_clear_cursor.min(len);}
    }},
    #[cfg(not(feature="slint-about"))]
    Refine::Relax=>{
@@ -602,6 +612,20 @@ mod query_edit_tests{
   p.key(b'z');assert_eq!(p.query(),b"1234567890123456");assert_eq!(p.cursor(),2);
   p.key(8);p.key(b'z');assert_eq!(p.query(),b"1Z34567890123456");
   assert_eq!(p.cursor(),2);assert!(p.full());
+ }
+ #[test]
+ fn query_swap_preserves_both_carets_rules_and_results_until_explicit_clear(){
+  let mut p=Palette::new();p.refine(Refine::Scope);p.refine(Refine::Scope);
+  typed(&mut p,b"help");p.place_cursor(2);p.key(0);
+  assert_eq!(p.label(Refine::UndoClear),b"UNDO CLEAR");
+  typed(&mut p,b"grid");p.place_cursor(1);let current=p.count();
+  assert_eq!(p.label(Refine::UndoClear),b"SWAP QUERIES");
+  p.refine(Refine::UndoClear);assert_eq!(p.query(),b"HELP");assert_eq!(p.cursor(),2);
+  assert_eq!(p.single().unwrap().target,Target::Shortcuts);
+  p.refine(Refine::UndoClear);assert_eq!(p.query(),b"GRID");assert_eq!(p.cursor(),1);assert_eq!(p.count(),current);
+  assert_eq!(p.label(Refine::Scope),b"SCOPE VIEWS");
+  p.key(0);p.refine(Refine::UndoClear);assert_eq!(p.query(),b"GRID");assert_eq!(p.cursor(),1);
+  assert!(!p.enabled(Refine::UndoClear));
  }
  #[test]
  fn cursor_motion_preserves_page_and_rules_and_delete_word_keeps_right_text(){
