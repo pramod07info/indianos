@@ -186,3 +186,22 @@ reproduced the 157/128 and 96/128 results and saved 61 mapped pages;
 three negative-control Python tests passed. A future full-raster fit
 would invalidate this recorded comparison and require a fresh review,
 not silent budget changes.
+
+Both native compiler and Slint pilot compiler were independently checked:
+
+```sh
+bash tools/run_tiny_skia_link_probe.sh build/tiny-skia-link-evidence-196 1.96.0
+```
+
+| Pinned compiler | Full raster | Clipped raster | Page reduction |
+|---|---:|---:|---:|
+| 1.101.0 | 157/128 rejected | 96/128 accepted by ELF checker | 61 |
+| 1.96.0 | 158/128 rejected | 97/128 accepted by ELF checker | 61 |
+
+Both have two load segments, zero unresolved imports and the same
+16-page stack rule. The exact 1.96.0 hashes are
+`3a8bc855cead361450053e2e37e99dd83d2933c96bebcd32bec8997a32a855ed`
+(full) and `e859689e798a900d8ffa1d157574a4aec9d9843fdaba3c0eab0ea6c791d11281`
+(clipped). Default no-std-float closure and three host geometry tests also
+passed on 1.96.0. These distinct ELF sizes show why a host build alone
+cannot qualify the image; neither binary was booted or executed in a guest.

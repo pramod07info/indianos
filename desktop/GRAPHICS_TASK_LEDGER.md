@@ -939,3 +939,9 @@ is a real 61-page isolated link reduction. The linked binary is not
 in a bootable image and has not executed in an authorized guest slot.
 F01 stays In progress and F02 Deferred pending integration/runtime
 evidence, with the existing renderer remaining default.
+
+The clipped result is also reproducible with the pinned Slint compiler
+Rust 1.96.0: full 158/128 rejected, clipped 97/128 passed, zero imports,
+61 mapped pages saved. Three host geometry tests and the default
+no-std-float feature tree matched the scoped proof on both pinned compilers.
+No production slot or guest qualification follows.
