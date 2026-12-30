@@ -1691,6 +1691,18 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(pasted, "terminal", "PASTED INTO DRAFT")
         acknowledged_key(session, "u")
         verify_text_pixels(shot("clip-undo"), "terminal", "viole", (0, -38))
+        acknowledged_key(session,"c")
+        paste_preview=shot("clip-paste-preview")
+        verify_text_pixels(paste_preview,"terminal","PASTE DRAFT PREVIEW",(0,-58))
+        verify_text_pixels(paste_preview,"terminal","vioiole",(0,-38))
+        verify_text_pixels(paste_preview,"terminal","CLIP 02 AT COL 04",(0,-19))
+        acknowledged_key(session,"tab")
+        verify_text_pixels(shot("clip-paste-preview-cancel"),"terminal","viole",(0,-38))
+        for key in ("c","ret"):
+            acknowledged_key(session,key)
+        verify_text_pixels(shot("clip-paste-preview-applied"),"terminal","vioiole",(0,-38))
+        acknowledged_key(session,"u")
+        verify_text_pixels(shot("clip-paste-preview-undo"),"terminal","viole",(0,-38))
         # Replace just the selected match; preview and cancel must not edit or save.
         type_named_command(session, "5")
         type_named_command(session, "io")
