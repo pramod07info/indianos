@@ -7849,10 +7849,14 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(undo_preview, "desktop-active-app", "FILES ACTIVE")
     acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
     undo_applied = shot("pin-undo-applied")
-    line(undo_applied, panel + 16, 179, "NO PIN UNDO")
+    line(undo_applied, panel + 16, 179, "REDO TO FILES ACTIVE")
     verify_text_pixels(undo_applied, "desktop-active-app", "FLOATING LAYOUT")
-    click((panel + 247, 339))  # consumed Undo is inert
-    verify_text_pixels(shot("pin-undo-consumed"), "desktop-active-app", "FLOATING LAYOUT")
+    click((panel + 247, 339))  # Redo only the readout.
+    redo_applied=shot("pin-redo-applied")
+    verify_text_pixels(redo_applied,"desktop-active-app","FILES ACTIVE")
+    line(redo_applied,panel+16,179,"UNDO TO FLOATING LAYOUT")
+    click((panel + 247, 339))
+    verify_text_pixels(shot("pin-undo-again"),"desktop-active-app","FLOATING LAYOUT")
     click((panel + 240, 262))  # Pin a Readout
     click((panel + 78, 302))  # reset again
     verify_text_pixels(shot("pin-undo-reset"), "desktop-active-app", "FILES ACTIVE")

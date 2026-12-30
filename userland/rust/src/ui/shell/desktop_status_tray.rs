@@ -27,7 +27,7 @@ pub(super) enum Page{Overview,Windows,Display,Input,Pins,Diagnostics,Geometry,Vi
  #[cfg(not(feature="slint-about"))] CompareAidGroup(u8),
 }
 #[derive(Clone,Copy,PartialEq,Eq)]
-pub(super) enum Action{Open(Page),Back,Freeze,Resume,#[cfg(not(feature="slint-about"))] BeginSessionClear,#[cfg(not(feature="slint-about"))] InspectSessionChange(u8),#[cfg(not(feature="slint-about"))] StepSessionAid(bool),#[cfg(not(feature="slint-about"))] StepSessionEntry(bool),#[cfg(not(feature="slint-about"))] ToggleHistory,#[cfg(not(feature="slint-about"))] ConfirmSessionClear,#[cfg(not(feature="slint-about"))] CancelSessionClear,SetPin(Pin),ResetPin,CaptureCheckpoint,ClearCheckpoint,#[cfg(not(feature="slint-about"))] UndoCheckpoint,#[cfg(not(feature="slint-about"))] RedoCheckpoint,#[cfg(not(feature="slint-about"))] UndoPin,Close}
+pub(super) enum Action{Open(Page),Back,Freeze,Resume,#[cfg(not(feature="slint-about"))] BeginSessionClear,#[cfg(not(feature="slint-about"))] InspectSessionChange(u8),#[cfg(not(feature="slint-about"))] StepSessionAid(bool),#[cfg(not(feature="slint-about"))] StepSessionEntry(bool),#[cfg(not(feature="slint-about"))] ToggleHistory,#[cfg(not(feature="slint-about"))] ConfirmSessionClear,#[cfg(not(feature="slint-about"))] CancelSessionClear,SetPin(Pin),ResetPin,CaptureCheckpoint,ClearCheckpoint,#[cfg(not(feature="slint-about"))] UndoCheckpoint,#[cfg(not(feature="slint-about"))] RedoCheckpoint,#[cfg(not(feature="slint-about"))] UndoPin,#[cfg(not(feature="slint-about"))] RedoPin,Close}
 #[derive(Clone,Copy)]
 struct Button{label:&'static [u8],action:Action}
 const HOME:[Button;7]=[
@@ -194,6 +194,7 @@ pub(super) struct Tray {
  #[cfg(not(feature="slint-about"))] checkpoint_redo:Option<Option<Snapshot>>,
  pin:Pin,
  #[cfg(not(feature="slint-about"))] pin_undo:Option<Pin>,
+ #[cfg(not(feature="slint-about"))] pin_redo:Option<Pin>,
  #[cfg(not(feature="slint-about"))] changes:[Option<SessionChange>;4],
  #[cfg(not(feature="slint-about"))] clear_candidate:Option<[Option<SessionChange>;4]>,
  #[cfg(not(feature="slint-about"))] detail_entry:Option<(u8,SessionChange)>,
@@ -378,6 +379,8 @@ impl Tray{
    Some(_)=>&DETAIL,None=>&[]}
  }
  fn button_action(&self,button:Button)->Action{
+  #[cfg(not(feature="slint-about"))]
+  if button.action==Action::UndoPin&&self.pin_undo.is_none()&&self.pin_redo.is_some(){return Action::RedoPin;}
   if button.action==Action::Freeze&&self.frozen.is_some(){Action::Resume}else{button.action}
  }
  fn button_origin(slot:usize)->(i32,i32){(12+(slot%2) as i32*200,TOP+161+(slot/2) as i32*37)}
@@ -490,7 +493,9 @@ impl Tray{
    Action::SetPin(pin)=>self.change_pin(pin),
    Action::ResetPin=>self.change_pin(Pin::Active),
    #[cfg(not(feature="slint-about"))]
-   Action::UndoPin=>{if self.page==Some(Page::Overview){if let Some(prior)=self.pin_undo.take(){self.pin=prior;}}},
+   Action::UndoPin=>{if self.page==Some(Page::Overview){if let Some(prior)=self.pin_undo.take(){self.pin_redo=Some(self.pin);self.pin=prior;}}},
+   #[cfg(not(feature="slint-about"))]
+   Action::RedoPin=>{if self.page==Some(Page::Overview){if let Some(next)=self.pin_redo.take(){self.pin_undo=Some(self.pin);self.pin=next;}}},
    Action::CaptureCheckpoint=>{
     #[cfg(not(feature="slint-about"))] {
      if self.checkpoint.is_some_and(|prior|same_reference(prior,live)){return;}
@@ -514,17 +519,23 @@ impl Tray{
  }
  fn change_pin(&mut self,pin:Pin){
   if self.pin==pin{return;}
-  #[cfg(not(feature="slint-about"))] {self.pin_undo=Some(self.pin);}
+  #[cfg(not(feature="slint-about"))] {self.pin_undo=Some(self.pin);self.pin_redo=None;}
   self.pin=pin;
  }
  #[cfg(not(feature="slint-about"))]
  fn overview_lines(&self,shown:Snapshot,live:Snapshot)->[Line;4]{
   let mut lines=details(Page::Overview,shown,self.pin);
-  if self.focused()==Some(Action::UndoPin){
-   lines[3]=Line::new();
-   if let Some(prior)=self.pin_undo{
-    lines[3].push(b"UNDO TO ");lines[3].push(Self::pin_readout(prior,live).bytes());
-   }else{lines[3].push(b"NO PIN UNDO");}
+  match self.focused(){
+   Some(Action::UndoPin)=>{
+    lines[3]=Line::new();
+    if let Some(prior)=self.pin_undo{
+     lines[3].push(b"UNDO TO ");lines[3].push(Self::pin_readout(prior,live).bytes());
+    }else{lines[3].push(b"NO PIN UNDO");}
+   },
+   Some(Action::RedoPin)=>{
+    lines[3]=Line::new();
+    if let Some(next)=self.pin_redo{lines[3].push(b"REDO TO ");lines[3].push(Self::pin_readout(next,live).bytes());}
+   },_=>{},
   }
   lines
  }
@@ -632,6 +643,7 @@ impl Tray{
     #[cfg(not(feature="slint-about"))] Action::UndoCheckpoint if self.checkpoint_undo.is_none()=>b"NO UNDO",
     #[cfg(not(feature="slint-about"))] Action::RedoCheckpoint if self.checkpoint_redo.is_none()=>b"NO REDO",
     #[cfg(not(feature="slint-about"))] Action::UndoPin if self.pin_undo.is_none()=>b"NO PIN UNDO",
+    #[cfg(not(feature="slint-about"))] Action::RedoPin=>b"REDO PIN",
     #[cfg(not(feature="slint-about"))] Action::ToggleHistory if self.history_paused=>b"RESUME HISTORY",
     #[cfg(not(feature="slint-about"))] Action::StepSessionAid(true) if self.aid_page==0=>b"NO PREVIOUS",
     #[cfg(not(feature="slint-about"))] Action::StepSessionAid(false) if self.detail_aids().is_none_or(|a|self.aid_page+1>=a.pages())=>b"NO NEXT",
@@ -969,9 +981,14 @@ mod tests {
     }
    }
    t.apply(t.focused().unwrap(),live);assert_eq!(t.readout(live).bytes(),b"XY 12 88");
-   assert!(t.pin_undo.is_none());assert_eq!(t.overview_lines(held,live)[3].bytes(),b"NO PIN UNDO");
+   assert!(t.pin_undo.is_none());assert!(t.focused()==Some(Action::RedoPin));
+   assert_eq!(t.overview_lines(held,live)[3].bytes(),b"REDO TO TERMINAL ACTIVE");
    assert_eq!(t.frozen.unwrap().pointer,held.pointer);assert_eq!(t.checkpoint.unwrap().front,held.front);
    t.apply(Action::UndoPin,live);assert_eq!(t.readout(live).bytes(),b"XY 12 88");
+   t.apply(Action::SetPin(Pin::Pointer),live);assert!(t.pin_redo.is_some());
+   t.apply(t.focused().unwrap(),live);assert_eq!(t.readout(live).bytes(),b"TERMINAL ACTIVE");
+   assert!(t.pin_redo.is_none());assert!(t.focused()==Some(Action::UndoPin));
+   t.apply(t.focused().unwrap(),live);assert_eq!(t.readout(live).bytes(),b"XY 12 88");
    t.apply(Action::SetPin(Pin::Layout),live);t.apply(Action::SetPin(Pin::Palette),live);t.close();t.open();
    let (x,y)=Tray::button_origin(7);
    let action=t.click(width,(Tray::left(width)+x+8) as u16,(y+10) as u16).unwrap();

@@ -100,11 +100,13 @@ instead of inventing distances. The opt-in Slint build is unchanged.
 On native Desktop Status, **Undo Pin** restores the previous live header
 readout after a meaningful Pin or Reset choice. Highlight the control to
 review the actual previous readout as it would appear now, even while the
-separate Hold Snapshot is frozen. Enter or pointer selection restores it
-once; choosing the same pin again does not replace the recovery point,
-whereas a subsequent meaningful change does. Recovery survives closing
-the tray, but not a new compositor session. Neither preview nor Undo
-changes the held snapshot, checkpoint, window layout or settings. The
+separate Hold Snapshot is frozen. After Undo, that same control becomes
+**Redo Pin**, with a live preview of the next readout. Enter or pointer
+selection explicitly restores the readout. Choosing the same pin again
+does not discard the recovery point; a real new edit supersedes redo.
+Recovery survives closing the tray, but not a new compositor session.
+Neither preview nor Undo/Redo changes the held snapshot, checkpoint,
+window layout or settings. The
 opt-in Slint build retains its existing controls.
 
 ### Session Changes (native)
