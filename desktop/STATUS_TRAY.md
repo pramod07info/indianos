@@ -151,3 +151,9 @@ resets both the preference (On) and history.
 entries by window/focus, appearance, and access/labels. Counts describe only
 the bounded session record, not lifetime activity. Back returns to the same
 History Options control; inspection does not change the history or settings.
+
+Choose a summary category to inspect matching retained entries. Original
+newest-first entry numbers are retained even when other categories are
+hidden; Newer/Older stays within the chosen category. Back returns to the
+category and exact detail row if still current. A new recorded transition
+invalidates an opened detail rather than redirecting it to a different entry.

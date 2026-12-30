@@ -7901,6 +7901,24 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     if any(marker.encode() in session.output[since:] for marker in (ACK, NAMED_COMMIT, COMMITTED, READBACK, SHUTDOWN)):
         raise AssertionError("Session detail navigation leaked client input or storage action")
     click((panel+78,226))
+    click((panel+78,226)) # Diagnostics
+    click((panel+247,339)) # History Options
+    click((panel+247,262)) # Change Summary
+    click((panel+78,262)) # Window and Focus category
+    group=shot("history-window-group")
+    line(group,panel+16,73,"WINDOW AND FOCUS")
+    line(group,panel+16,110,"1 FOCUS FILES")
+    line(group,panel+16,133,"2 FOCUS TERMINAL")
+    click((panel+78,262)) # First matching exact detail
+    line(shot("history-window-first"),panel+16,110,"1 FOCUS FILES")
+    click((panel+247,262)) # Older entry
+    line(shot("history-window-older"),panel+16,110,"2 FOCUS TERMINAL")
+    click((panel+78,226)) # Filtered list, retained selection
+    line(shot("history-window-return"),panel+16,73,"WINDOW AND FOCUS")
+    click((panel+78,226)) # Summary
+    click((panel+78,226)) # Options
+    click((panel+78,226)) # Diagnostics
+    click((panel+78,339)) # Original complete Session Changes list
     click((panel+78,262)) # Clear only after separate confirmation.
     line(shot("session-clear-review"),panel+16,73,"CLEAR CHANGES?")
     click((panel+78,226))
@@ -7920,6 +7938,12 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     line(summary,panel+16,133,"APPEARANCE  0")
     line(summary,panel+16,156,"ACCESS AND LABELS  0")
     line(summary,panel+16,179,"0 RETAINED  SESSION ONLY")
+    click((panel+247,262)) # Appearance group, empty after clear.
+    group=shot("history-appearance-empty")
+    line(group,panel+16,73,"APPEARANCE")
+    line(group,panel+16,110,"NO RETAINED MATCHES")
+    click((panel+78,226))
+    line(shot("history-summary-return"),panel+16,73,"CHANGE SUMMARY")
     click((panel+78,226))
     click((panel+78,262)) # Explicit pause, not clear.
     line(shot("history-paused"),panel+16,110,"TRACKING PAUSED")
