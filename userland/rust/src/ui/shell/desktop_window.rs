@@ -480,6 +480,9 @@ enum LauncherAction{Focus(u8),
  #[cfg(not(feature="slint-about"))] RecentRemove,
  #[cfg(not(feature="slint-about"))] RecentRemoveCancel,
  #[cfg(not(feature="slint-about"))] RecentRestore,
+ #[cfg(not(feature="slint-about"))] RecentRestoreReview,
+ #[cfg(not(feature="slint-about"))] RecentRestoreCancel,
+ #[cfg(not(feature="slint-about"))] RecentForget,
  #[cfg(not(feature="slint-about"))] FavoriteOpen,
  #[cfg(not(feature="slint-about"))] FavoriteBack,
  #[cfg(not(feature="slint-about"))] FavoriteSlot(usize),
@@ -787,7 +790,14 @@ const COMMAND_RECENT_VIEW:&[LauncherChoice]=&[
  ((32,92,153,24),LauncherAction::RecentBack,b"BACK",b""),
  ((195,92,153,24),LauncherAction::RecentClear,b"CLEAR LIST",b""),
  ((195,286,153,26),LauncherAction::FavoriteOpen,b"FAVORITES",b""),
+ ((32,68,153,24),LauncherAction::RecentRestoreReview,b"REVIEW ITEM",b""),
  ((195,68,153,24),LauncherAction::RecentRestore,b"UNDO REMOVE",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const COMMAND_RECENT_RESTORE_VIEW:&[LauncherChoice]=&[
+ ((32,92,153,24),LauncherAction::RecentRestoreCancel,b"CANCEL",b""),
+ ((195,92,153,24),LauncherAction::RecentRestore,b"RESTORE",b""),
+ ((32,68,316,24),LauncherAction::RecentForget,b"FORGET REMOVED",b""),
 ];
 #[cfg(not(feature="slint-about"))]
 const COMMAND_FAVORITE_VIEW:&[LauncherChoice]=&[
@@ -829,6 +839,7 @@ struct AppSearch { bytes:[u8;SEARCH_CAPACITY], len:usize, commands:Option<Action
  #[cfg(not(feature="slint-about"))] favorite_order:bool,
  #[cfg(not(feature="slint-about"))] recent_clear:bool,
  #[cfg(not(feature="slint-about"))] recent_remove:bool,
+ #[cfg(not(feature="slint-about"))] recent_restore_review:bool,
  #[cfg(not(feature="slint-about"))] pin_review:bool,
  #[cfg(not(feature="slint-about"))] app_mask:u8,
  #[cfg(not(feature="slint-about"))] view_match:bool,
@@ -1345,7 +1356,7 @@ impl Manager{
  #[cfg(not(feature="slint-about"))]
  fn open_recent_commands(&mut self){
   if let Some(s)=&mut self.app_search{
-   if s.active_commands().is_some(){s.recent_open=true;s.favorite_open=false;s.favorite_clear=false;s.recent_clear=false;s.recent_remove=false;s.favorite_order=false;}
+   if s.active_commands().is_some(){s.recent_open=true;s.favorite_open=false;s.favorite_clear=false;s.recent_clear=false;s.recent_remove=false;s.recent_restore_review=false;s.favorite_order=false;}
   }
   self.launcher_focus=None;
  }
@@ -1395,10 +1406,12 @@ impl Manager{
  #[cfg(not(feature="slint-about"))]
  fn recent_remove(&self)->bool{self.app_search.as_ref().is_some_and(|s|s.recent_remove)}
  #[cfg(not(feature="slint-about"))]
+ fn recent_restore_review(&self)->bool{self.app_search.as_ref().is_some_and(|s|s.recent_restore_review)&&self.recent_removal.is_some()}
+ #[cfg(not(feature="slint-about"))]
  fn remember_command(&mut self,command:IndexedCommand){
   // A real order/membership change supersedes the one-shot recovery;
   // reopening the current first entry is a no-op.
-  if self.recent_commands[0]!=Some(command){self.recent_removal=None;}
+  if self.recent_commands[0]!=Some(command){self.recent_removal=None;if let Some(s)=&mut self.app_search{s.recent_restore_review=false;}}
   let last=self.recent_commands.iter().position(|p|*p==Some(command)).unwrap_or(3);
   self.recent_commands.copy_within(..last,1);
   self.recent_commands[0]=Some(command);
@@ -1561,7 +1574,7 @@ impl Manager{
   #[cfg(not(feature="slint-about"))]
   if self.favorite_open(){return if self.favorite_clear(){COMMAND_FAVORITE_CLEAR_VIEW}else{COMMAND_FAVORITE_VIEW};}
   #[cfg(not(feature="slint-about"))]
-  if self.recent_open(){return if self.recent_clear(){COMMAND_RECENT_CLEAR_VIEW}else{COMMAND_RECENT_VIEW};}
+  if self.recent_open(){return if self.recent_clear(){COMMAND_RECENT_CLEAR_VIEW}else if self.recent_restore_review(){COMMAND_RECENT_RESTORE_VIEW}else{COMMAND_RECENT_VIEW};}
   if self.command_palette().is_some(){COMMAND_VIEW}
   else if self.app_search.is_some(){SEARCH_VIEW}
   else if let Some(studio)=self.studio{
@@ -1651,7 +1664,7 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    LauncherAction::Settings(SettingsPage::DisplayTools(display_tools::Page::RedoReview))=>self.display_tools.enabled(display_tools::Action::RedoReset),
    #[cfg(not(feature="slint-about"))]
-   LauncherAction::RecentClear=>self.recent_commands[0].is_some(),
+   LauncherAction::RecentClear=>self.recent_commands[0].is_some()||self.recent_removal.is_some(),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::FavoriteFirst=>self.command_preview().is_some_and(|c|self.favorite_commands[1..].contains(&Some(c))),
    #[cfg(not(feature="slint-about"))]
@@ -1671,7 +1684,9 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    LauncherAction::FavoriteUndo=>self.favorite_open()&&!self.favorite_clear()&&self.favorite_undo.is_some(),
    #[cfg(not(feature="slint-about"))]
-   LauncherAction::RecentRestore=>self.recent_removal.is_some(),
+   LauncherAction::RecentRestore|LauncherAction::RecentRestoreReview=>self.recent_open()&&self.recent_removal.is_some(),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::RecentRestoreCancel|LauncherAction::RecentForget=>self.recent_restore_review(),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::RecentRemove=>self.recent_open()&&self.command_preview().is_some_and(|c|self.recent_commands.contains(&Some(c))),
    #[cfg(not(feature="slint-about"))]
@@ -1981,7 +1996,26 @@ impl Manager{
     self.launcher_focus=None;
    },
    #[cfg(not(feature="slint-about"))]
+   LauncherAction::RecentRestoreReview=>{
+    if self.recent_open()&&self.recent_removal.is_some(){
+     if let Some(s)=&mut self.app_search{s.recent_restore_review=true;}
+     self.launcher_focus=None;
+    }
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::RecentRestoreCancel=>{
+    if let Some(s)=&mut self.app_search{s.recent_restore_review=false;}
+    self.launcher_focus=None;
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::RecentForget=>{
+    if self.recent_restore_review(){self.recent_removal=None;}
+    if let Some(s)=&mut self.app_search{s.recent_restore_review=false;}
+    self.launcher_focus=None;
+   },
+   #[cfg(not(feature="slint-about"))]
    LauncherAction::RecentRestore=>{
+    if let Some(s)=&mut self.app_search{s.recent_restore_review=false;}
     if let Some((command,slot))=self.recent_removal.take(){
      self.recent_commands.copy_within(slot..3,slot+1);self.recent_commands[slot]=Some(command);
     }
@@ -3172,6 +3206,8 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     2 if self.recent_clear()=>b"CLEAR RECENT?",
     #[cfg(not(feature="slint-about"))]
+    2 if self.recent_restore_review()=>b"REMOVED ROUTE",
+    #[cfg(not(feature="slint-about"))]
     2 if self.recent_open()=>b"RECENT COMMANDS",
     #[cfg(not(feature="slint-about"))]
     2 if self.favorite_clear()=>b"CLEAR FAVORITES?",
@@ -3517,6 +3553,15 @@ impl Manager{
       }else{
        dock_quick::fitted_label(&mut r,42,h-249,306,if self.favorite_commands[0].is_none(){b"NO FAVORITE COMMANDS".as_slice()}else{b"CHOOSE TO REVIEW"},self.access_tools.large_labels(),ink);
       }
+     }else if self.recent_restore_review(){
+      if let Some((command,slot))=self.recent_removal{
+       let large=self.access_tools.large_labels();
+       let mut location=*b"RESTORE TO SLOT 1";
+       location[16]=b'1'+slot as u8;
+       for (offset,label) in [(249,command.label),(218,&location),(187,b"SESSION HISTORY ONLY"),(155,b"FORGET MAKES IT FINAL"),(124,b"NO APP WILL OPEN")]{
+        dock_quick::fitted_label(&mut r,42,h-offset,306,label,large,ink);
+       }
+      }
      }else if self.recent_open(){
       dock_quick::fitted_label(&mut r,42,h-249,306,if self.recent_clear(){b"FORGET SESSION LIST".as_slice()}else if self.recent_commands[0].is_none(){b"NO RECENT COMMANDS"}else{b"CHOOSE TO REVIEW"},self.access_tools.large_labels(),ink);
       if self.recent_clear(){dock_quick::fitted_label(&mut r,42,h-218,306,b"NO APP OR FILE CHANGES",self.access_tools.large_labels(),ink);}
@@ -3705,6 +3750,8 @@ impl Manager{
     studio.render(&mut r,h,ink,rgb);
    }
    for (slot,&((left,bottom,width,rows),action,label,selected)) in self.launcher_choices().iter().enumerate(){
+    #[cfg(not(feature="slint-about"))]
+    if matches!(action,LauncherAction::RecentRestoreReview)&&self.recent_removal.is_none(){continue;}
     if !self.launcher_choice_visible(action){continue;}
     #[cfg(not(feature="slint-about"))]
     let (left,bottom,width,rows)=self.app_result_rect((left,bottom,width,rows),action);
@@ -3923,6 +3970,8 @@ impl Manager{
    }else if let Some(palette)=self.command_palette(){
     #[cfg(not(feature="slint-about"))]
     if palette.preview().is_some(){r.text(42,h-62,b"TAB ENTER",ink);}
+    else if self.recent_restore_review(){/* The review body explains session-only recovery. */}
+    else if self.recent_open()&&self.recent_removal.is_some()&&!self.recent_clear(){r.text(42,h-281,b"SESSION ONLY",ink);}
     else if self.recent_open()||self.favorite_open(){r.text(42,h-62,b"SESSION ONLY",ink);}
     else{r.text(42,h-62,&palette.page_status(),ink);}
     #[cfg(feature="slint-about")]

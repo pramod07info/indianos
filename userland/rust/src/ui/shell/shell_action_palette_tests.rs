@@ -1510,6 +1510,64 @@ fn recent_remove_confirm_restore_and_expire_never_reorder_queries_or_clients(){
 
 #[cfg(not(feature="slint-about"))]
 #[test]
+fn removed_recent_review_explains_exact_recovery_and_forgets_without_launching(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  for (at,value) in [(8,width),(10,height),(32,290),(34,170),(48,width-30),(50,100)]{
+   wire[at..at+2].copy_from_slice(&value.to_le_bytes());
+  }
+  let mut m=Manager::new(&wire).unwrap();
+  let mut p=ActionPalette::new();for &b in b"help"{p.key(b);}
+  let route=p.single().unwrap();m.remember_command(route);
+  let mut p=ActionPalette::new();for &b in b"calculator"{p.key(b);}
+  let calculator=p.single().unwrap();m.remember_command(calculator);
+  let windows=m.frame.windows;let front=m.front();
+  app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,b"help");
+  click(&mut m,190,height-80);click(&mut m,100,height-178);click(&mut m,250,height-57);click(&mut m,260,height-80);
+  assert_eq!(m.recent_removal,Some((route,1)));
+  let before=m.recent_commands;
+  click(&mut m,100,height-56);assert!(m.recent_restore_review());
+  m.control(b"K\n").unwrap();assert!(m.recent_restore_review());
+  assert_eq!(m.recent_commands,before);
+  for (status,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+   m.access=status;
+   for large in [false,true]{
+    if m.access_tools.large_labels()!=large{m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    for (off,label) in [(249,route.label),(218,b"RESTORE TO SLOT 2"),(187,b"SESSION HISTORY ONLY"),(155,b"FORGET MAKES IT FINAL"),(124,b"NO APP WILL OPEN")]{
+     let scale=if large&&label.len()*18<=306{3}else{2};
+     let v=if large{3}else{2};
+     for dy in 0..7*v{
+      let mut pixels=vec![0;usize::from(width)];
+      m.render_row(height-off+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..306{
+       let(cell,bit)=(dx/(6*scale),dx%(6*scale));
+       let on=cell<label.len()&&bit<scale*5&&font::glyph(label[cell])[dy/v]&(1<<(4-bit/scale))!=0;
+       assert_eq!(pixels[42+dx]==ink,on,"recovery label {label:?} {width} {large} {dy} {dx}");
+      }
+     }
+    }
+   }
+  }
+  click(&mut m,100,height-80);assert!(!m.recent_restore_review());assert_eq!(m.recent_removal,Some((route,1)));
+  click(&mut m,100,height-56);m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+  assert!(!m.recent_restore_review());assert_eq!(m.recent_removal,Some((route,1)));
+  click(&mut m,100,height-56);click(&mut m,260,height-80);
+  assert_eq!(m.recent_commands,[Some(calculator),Some(route),None,None]);assert!(m.recent_removal.is_none());
+  click(&mut m,100,height-178);click(&mut m,250,height-57);click(&mut m,260,height-80);
+  click(&mut m,100,height-56);click(&mut m,180,height-56); // explicit permanent forget
+  assert!(m.recent_removal.is_none());assert_eq!(m.recent_commands,[Some(calculator),None,None,None]);
+  assert!(!m.recent_restore_review());assert_eq!(m.command_palette().unwrap().query(),b"HELP");
+  assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),front);assert!(!m.open_notes);
+  // Last removed entry is still subject to permanent clear.
+  click(&mut m,100,height-209);click(&mut m,250,height-57);click(&mut m,260,height-80);
+  assert_eq!(m.recent_commands,[None;4]);assert!(m.recent_removal.is_some());
+  click(&mut m,260,height-80);assert!(m.recent_clear());click(&mut m,260,height-80);
+  assert!(m.recent_removal.is_none());assert_eq!(m.recent_commands,[None;4]);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
 fn ordinary_app_search_clear_recovery_is_one_shot_and_keeps_cursor_and_parked_palette(){
  for (width,height) in [(640u16,480u16),(1280,800)]{
   let mut wire=manager().wire();
