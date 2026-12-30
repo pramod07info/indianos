@@ -765,7 +765,7 @@ fn notes_review_effect_and_busy_editor_hint_fit_compact_and_wide(){
    m.access=access;
    for (offset,label,count) in [
     (249,b"OPEN NOTES".as_slice(),300usize),(218,b"OPENS NOTES IF IDLE",300),
-    (190,b"KEYWORDS",120),(171,b"NOTE EDITOR JOURNAL",300),
+    (190,b"KEYWORDS",120),(171,b"TEXT EDITOR JOURNAL",300),
     (152,b"BUSY EDITOR KEPT",300),(124,b"NO ACTION TAKEN",300),
    ]{
     let top=i32::from(height)-offset;let x=42usize;

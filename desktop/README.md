@@ -5,6 +5,8 @@ the native Files (PID2) and Terminal (PID3) clients. See the
 [graphics architecture](GRAPHICS_ARCHITECTURE.md) and the separate
 [implementation and evidence ledger](GRAPHICS_TASK_LEDGER.md) for the
 Rust/Slint direction. Slint and tiny-skia remain target compatibility candidates.
+See [competitive desktop priorities](COMPETITIVE_DESKTOP.md) for the
+user-outcome sequencing and evidence requirements.
 
 The earlier R029 demo was a privileged kernel experiment, distinct from the
 normal Ring 3 desktop. See its [QEMU graphics evidence](../docs/R029_GRAPHICAL_DESKTOP.md)

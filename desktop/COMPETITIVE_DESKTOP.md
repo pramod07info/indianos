@@ -1,0 +1,42 @@
+# Home Canvas: path to a competitive everyday desktop
+
+IndianOS aims to compete with established desktop operating systems through
+a familiar, dependable desktop, low resource use, accessibility and a useful
+application ecosystem. The existing native Rust Ring 3 PID4 compositor is
+the foundation. This is an execution-priority view of the existing
+[delivery milestones](../docs/DELIVERY_MILESTONES.md),
+[graphics ledger](GRAPHICS_TASK_LEDGER.md) and
+[compatibility architecture](../docs/COMPATIBILITY.md), not another gate
+registry. It does not imply current market readiness or Windows, Linux or
+macOS binary compatibility. The frozen Home Canvas alpha remains unchanged.
+
+## Prioritize in this order
+
+| Priority | User outcome | Acceptance evidence and remaining work |
+| --- | --- | --- |
+| P0 | Start, discover and launch existing apps without learning internal controls | Native Apps and Command Palette use one route index; verify everyday search terms, an unambiguous selection, cancel, focus restoration and no key-through at both existing viewport sizes. Next: improve onboarding from the actual desktop, discoverability of common workflows and consistent navigation. |
+| P0 | Read, edit and safely reopen a document | Files -> Notes handoff, explicit Save/Save a Copy, cancel, busy draft preservation and exact cold readback. Existing bounded note format and read-only Files are limitations: expand document capability only with a reviewed storage/service contract, never by bypassing the broker. |
+| P0 | Work with multiple windows comfortably | Physical keyboard/pointer, visible focus, high contrast, minimized and restored windows, split layout and predictable back/cancel. Test both 640x480 and 1280x800 with genuine QEMU frames; add larger/resizable native surfaces only against the graphics and memory budget. |
+| P0 | Recover without losing work | Retain existing two-boot storage/recovery and process isolation checks. Add explicit user-visible recovery paths as supported; physical media loss, devices and firmware are separate hardware qualification. |
+| P1 | A polished, responsive display | Measure startup wall time, PID4 drawing calls/cycles and verified pixel output separately, on pinned equivalent runs. Preserve native fallback. Use optional Slint and bounded tiny-skia experiments only after target, license, memory, input and recovery evidence; WGSL/GPU follows identified drivers. |
+| P1 | Accessible everyday use | Keyboard-only journey, contrast, larger labels and predictable focus; measure task completion at both viewports. Existing Hindi labels are a pilot, not a general input/font or screen-reader implementation. Plan those with an accessible text/input contract. |
+| P1 | Useful native application ecosystem | Native SDK, packaging, safe install/update/rollback and real apps; require signed manifests, sandbox and crash recovery. Prioritize text/document, browser/network and media workflows after their runtime dependencies, not placeholder apps. |
+| P2 | Users can bring existing applications | Follow the compatibility architecture: reproduce one legal static Linux x86-64 program first, then broaden tested POSIX/API coverage; evaluate a Windows compatibility runtime/VM separately; macOS-specific apps require supported ports/web/authorized remote routes. Publish app-by-app results rather than promising universal compatibility. |
+| P2 | Use IndianOS on real PCs | Qualify an explicitly chosen hardware matrix, storage durability, graphics, networking, power/suspend, security updates and safe installation. Do not advertise daily-driver readiness based on QEMU alone. |
+
+Home Canvas (normal desktop) receives the first usable end-to-end flows.
+Orbit (developer workstation) reuses verified shared capabilities with
+developer tooling; Ops Plane (server) stays headless by default. See
+[edition profiles](../docs/EDITION_PROFILES_AND_ALL_IN_ONE.md).
+
+## Delivery discipline
+
+Keep building locally during CI; merge only exact-head green modules that
+preserve the existing safety boundaries. Count separately tested, meaningful
+changes rather than lines or arbitrary file counts. Report a task as complete
+only at its actual evidence level: host, target link, QEMU, or qualified real
+device. A PR, screenshot or checklist alone is not proof of a completed
+product capability. For each delivered user journey, retain an exact revision,
+input and pixel evidence, negative tests, and a clear explanation of gaps.
+Use [performance goals](../docs/PERFORMANCE_GOALS.md) for measurement; do not
+claim superiority without comparable real workloads.

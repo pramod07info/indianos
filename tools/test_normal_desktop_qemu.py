@@ -3438,6 +3438,13 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
     verify_text_pixels(alias, "app-search-count", "1 APP")
     verify_text_pixels(alias, "search-files", "FILE MANAGER")
     clear_query("browse")
+    for char in "documents":
+        acknowledged_key(session, char, query)
+    documents = session.shot(folder / "desktop-0-app-search-documents-alias.ppm")
+    verify_text_pixels(documents, "search-query", "DOCUMENTS")
+    verify_text_pixels(documents, "app-search-count", "1 APP")
+    verify_text_pixels(documents, "search-files", "FILE MANAGER")
+    clear_query("documents")
     for char in "open":
         acknowledged_key(session, char, query)
     ambiguous = session.shot(folder / "desktop-0-app-search-ambiguous.ppm")
