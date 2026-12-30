@@ -12,6 +12,7 @@ import argparse
 import contextlib
 import hashlib
 import multiprocessing
+import math
 import os
 import json
 from pathlib import Path
@@ -25,7 +26,7 @@ import time
 import traceback
 import zlib
 
-from test_r029_desktop_qemu import QemuSession, open_monitor, check_two_windows, check_compact_windows, color_at, differences
+from test_r029_desktop_qemu import QemuSession, open_monitor, check_two_windows, check_compact_windows, color_at, differences, parse_ppm
 from test_boot_recovery_qemu import checked_run
 from test_r031_files_gui_qemu import physical_key, PHYSICAL
 from test_m1_terminal_persistence_qemu import (
@@ -1010,11 +1011,47 @@ def verify_frame_publication(output: bytes, since: int = 0,
 
 def retain_frame_cost(session: QemuSession, path: Path,
                       geometry: tuple[int, int]) -> None:
-    records = verify_frame_publication(bytes(session.output), 0, geometry)
+    output = bytes(session.output)
+    records = verify_frame_publication(output, 0, geometry)
     seconds = session.ready_observed - session.boot_started
-    if seconds <= 0:
+    if not math.isfinite(seconds) or seconds <= 0:
         raise AssertionError("startup wall-clock sample is invalid")
-    path.write_text(json.dumps(dict(startup_seconds=seconds, frames=records), indent=2) + "\n")
+    path.write_text(json.dumps(dict(schema=2, startup_seconds=seconds,
+                                    viewport=list(geometry), serial_bytes=len(output),
+                                    serial_sha256=hashlib.sha256(output).hexdigest(),
+                                    frames=records), indent=2) + "\n")
+
+
+def verify_retained_startup_cost(cost: dict, output: bytes,
+                                 geometry: tuple[int, int]) -> None:
+    """Replay the measured frame list from the exact pre-input serial prefix.
+
+    The wall-clock time is a host observation, not a guest cycle conversion
+    or a bare-metal benchmark. A prefix digest binds the measurement to this
+    boot's retained serial log; the screenshot supplies independent geometry.
+    """
+    if not isinstance(cost, dict) or cost.get("schema") != 2:
+        raise AssertionError("startup cost schema is missing or obsolete")
+    seconds = cost.get("startup_seconds")
+    if type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds <= 0:
+        raise AssertionError("startup wall-clock sample is invalid")
+    boundary = cost.get("serial_bytes")
+    if type(boundary) is not int or not 0 < boundary <= len(output):
+        raise AssertionError("startup cost has invalid serial boundary")
+    prefix = output[:boundary]
+    if cost.get("serial_sha256") != hashlib.sha256(prefix).hexdigest():
+        raise AssertionError("startup cost serial prefix digest differs")
+    lines = prefix.replace(b"\r", b"").split(b"\n")[:-1]
+    if lines.count(READY.encode()) != 1 or PHYSICAL.encode() in prefix:
+        raise AssertionError("startup cost must be measured after readiness and before physical input")
+    if cost.get("viewport") != list(geometry):
+        raise AssertionError("startup cost viewport differs from initial screenshot")
+    records = verify_frame_publication(prefix, 0, geometry)
+    frames = cost.get("frames")
+    if (not isinstance(frames, list) or any(
+            not isinstance(frame, dict) or any(type(value) is not int for value in frame.values())
+            for frame in frames) or frames != records):
+        raise AssertionError("startup cost frames differ from exact serial measurements")
 
 
 def verify_runtime(output: bytes, shutdown_at: int) -> None:
@@ -10734,9 +10771,10 @@ def verify_g4_retained_evidence(artifact_root: Path, revision: str) -> Path:
             raise AssertionError("G4 boot is missing a distinct-role authority denial")
         verify_pixel_startup(b"\n".join(startup) + b"\n")
         cost = json.loads(retained(f"{prefix}-startup-cost.json"))
-        if cost["startup_seconds"] <= 0 or not cost["frames"]:
-            raise AssertionError("G4 boot is missing measured full-frame presentation")
-        retained(f"{prefix}-initial.ppm")
+        image_name = f"{prefix}-initial.ppm"
+        retained(image_name)
+        geometry = parse_ppm(run / image_name)[:2]
+        verify_retained_startup_cost(cost, output, geometry)
 
     def recovery_case(name: str) -> tuple[bytes, str, int]:
         output = retained(f"{name}.serial.log")

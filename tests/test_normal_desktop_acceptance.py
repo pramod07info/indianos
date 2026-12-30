@@ -1517,9 +1517,11 @@ class NormalDesktopControls(unittest.TestCase):
             cold = self.pixel_startup() + denied + harness.READY.encode() + b"\n"
             for index in range(2):
                 (run / f"desktop-{index}.serial.log").write_bytes(cold)
-                (run / f"desktop-{index}-startup-cost.json").write_text(
-                    '{"startup_seconds":1,"frames":[{"pixels":307200}]}')
-                (run / f"desktop-{index}-initial.ppm").write_bytes(b"retained fixture")
+                session = SimpleNamespace(output=cold, boot_started=1.0, ready_observed=2.0)
+                harness.retain_frame_cost(session, run / f"desktop-{index}-startup-cost.json",
+                                          (640, 480))
+                (run / f"desktop-{index}-initial.ppm").write_bytes(
+                    b"P6\n640 480\n255\n" + bytes(640 * 480 * 3))
             prefix = "transient-compositor"
             trace, offset = self.transient_trace()
             diag = f"G4 fault serial boundary: {offset}\n"
@@ -2229,6 +2231,35 @@ class NormalDesktopControls(unittest.TestCase):
             session.ready_observed = 12.5
             with self.assertRaises(AssertionError):
                 harness.retain_frame_cost(session, path, (640, 480))
+
+    def test_startup_cost_replays_exact_preinput_serial_and_geometry(self):
+        frame = self.pixel_startup() + harness.READY.encode() + b"\n"
+        session = SimpleNamespace(output=frame, boot_started=1.0, ready_observed=4.5)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "cost.json"
+            harness.retain_frame_cost(session, path, (640, 480))
+            cost = json.loads(path.read_text())
+        suffix = harness.PHYSICAL.encode() + b"\n"
+        harness.verify_retained_startup_cost(cost, frame + suffix, (640, 480))
+        for patch in ({"schema": 1}, {"serial_bytes": True}, {"serial_bytes": len(frame) + 100},
+                      {"serial_sha256": "0" * 64}, {"startup_seconds": float("nan")},
+                      {"startup_seconds": float("inf")}, {"startup_seconds": True},
+                      {"startup_seconds": 0}, {"viewport": [1280, 800]},
+                      {"frames": [{"cycles": 999, "calls": 500, "pixels": 307200}]},
+                      {"frames": []}):
+            with self.subTest(patch=patch), self.assertRaises(AssertionError):
+                harness.verify_retained_startup_cost({**cost, **patch}, frame + suffix, (640, 480))
+        with self.assertRaises(AssertionError):
+            harness.verify_retained_startup_cost(cost, frame, (1280, 800))
+        with self.assertRaises(AssertionError):
+            harness.verify_retained_startup_cost(cost, frame.replace(b"00000000000003e8", b"00000000000003e9"), (640, 480))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "cost.json"
+            session.output = frame + suffix
+            harness.retain_frame_cost(session, path, (640, 480))
+            with self.assertRaisesRegex(AssertionError, "before physical input"):
+                harness.verify_retained_startup_cost(json.loads(path.read_text()),
+                                                     session.output, (640, 480))
 
     def test_debugger_inspects_only_file_backed_executable_bytes(self):
         elf = bytearray(4098)
