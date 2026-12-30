@@ -1185,9 +1185,9 @@ fn desktop_files_pane(request:&[u8],front:u32)->bool{
     open
 }
 #[cfg(feature="desktop-init")]
-fn desktop_files_browser_action(key:u8,front:u32,open:&mut bool){
+fn desktop_files_browser_action(request:&[u8],front:u32,open:&mut bool){
     let was_open=*open;
-    *open=desktop_files_browser(key,front);
+    *open=desktop_files_pane(request,front);
     write(match (was_open,*open){
         (false,true)=>b"desktop Files browser opened".as_slice(),
         (true,false)=>b"desktop Files browser closed".as_slice(),
@@ -2240,7 +2240,7 @@ fn r031_shell()->!{
             }else if launcher_mode==desktop_launch::FILES_BROWSE_PRESS{
                 launcher_mode=0;
                 if prior_mode==0&&previous==1&&front==1&&!cfg!(feature="test-slint-panel-input"){
-                    desktop_files_browser_action(b'v',front,&mut files_browser_open);
+                    desktop_files_browser_action(b"BROWSE",front,&mut files_browser_open);
                 }
             }else if matches!(launcher_mode,desktop_launch::FILES_NOTES_PRESS|desktop_launch::FILES_FIRST_PRESS){
                 let key=if launcher_mode==desktop_launch::FILES_FIRST_PRESS{0xfe}else{0xff};
@@ -2512,7 +2512,7 @@ fn r031_shell()->!{
                 write(b"desktop Files browser action acknowledged");
                 continue;
             }
-            desktop_files_browser_action(key,front,&mut files_browser_open);
+            desktop_files_browser_action(&[b'V',key],front,&mut files_browser_open);
             continue;
         }
         #[cfg(feature="desktop-init")]
@@ -2758,6 +2758,12 @@ fn r031_files()->!{
                         reply[5..5+raw.len()].copy_from_slice(raw);
                         suite_send(1,&reply[..5+raw.len()]);
                     }else{suite_send(1,b"VIEWOPEN");}
+                }
+                #[cfg(feature="desktop-files")]
+                b"BROWSE"=>{
+                    browse.toggle_browser_from_pointer();
+                    if !browse.publish(){exit(91);}
+                    suite_send(1,if browse.active{b"VIEWOPEN"}else{b"VIEWCLOSED"});
                 }
                 #[cfg(feature="desktop-files")]
                 b"READER"=>{

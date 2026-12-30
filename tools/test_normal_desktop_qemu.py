@@ -8960,7 +8960,13 @@ def exercise_files_to_notes(session: QemuSession, folder: Path, index: int) -> N
         x,y,_=text_field_bounds(baseline,"files-browse-button")
         target=(x+50,y+7)
         move_pointer(session,previous,target)
-        for expected in ("desktop Files browser opened","desktop Files browser closed","desktop Files browser opened"):
+        for step,expected in enumerate(("desktop Files browser opened","desktop Files browser closed","desktop Files browser opened")):
+            if step==1:
+                # Unlike a typed V inside a filter, an explicit close
+                # button must close the private Files pane, not edit text.
+                for key in ("f","z"):
+                    acknowledged_key(session,key,action)
+                verify_text_pixels(shot("filter-before-pointer-close"),"files-browser-1","FIND Z")
             start=len(session.output)
             pointer_button(session,target,1);session.until(expected,20,since=start)
             pointer_button(session,target,0)
@@ -8968,6 +8974,7 @@ def exercise_files_to_notes(session: QemuSession, folder: Path, index: int) -> N
         move_pointer(session,target,center)
         opened=shot("browse-pointer-open")
         verify_text_pixels(opened,"files-browser-0","SHARED FILES")
+        verify_text_pixels(opened,"files-browser-1","DISK ORDER  1/3")
         x,y,_=text_field_bounds(opened,"files-browser-4")
         row=(x+80,y+7)
         move_pointer(session,center,row)

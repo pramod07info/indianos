@@ -153,3 +153,9 @@ switch. Binary content remains hex-only. In the Files listing both
 left-hand lanes still belong to the same Open in Notes action; the
 authenticated Files page, not the screen coordinates alone, resolves
 the contextual action. Editing and unrelated tool pages remain inert.
+
+Clicking the Browse/Close badge during a filter or Reader query is an
+explicit close of the read-only browser session, not a simulated V
+keystroke. Reopening starts with the normal fresh listing; the private
+filter/query cannot receive a spurious character and Terminal/Notes
+drafts are unaffected.

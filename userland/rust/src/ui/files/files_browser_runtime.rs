@@ -120,6 +120,13 @@ impl Pane {
         if selected{self.preview_len=0;}
     }
 
+    /// The visible Browse/Close button is an explicit surface action,
+    /// not a simulated character. Closing discards the read-only pane's
+    /// private session state, never types V into a filter or Reader query.
+    pub fn toggle_browser_from_pointer(&mut self){
+        if self.active{*self=Self::new();}else{self.key(b'v');}
+    }
+
     pub fn key(&mut self, key: u8) {
         if !self.active {
             if key == b'v' {
