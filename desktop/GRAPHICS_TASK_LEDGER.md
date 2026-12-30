@@ -905,3 +905,11 @@ bytes (9 alloc/free calls per rounded draw, no retained bytes after each of
 caller-owned 307,200-byte raster is reported separately. This is useful
 allocation evidence for F01, not a guest allocator qualification for B06
 or D05; the target link/runtime and controlled guest proof remain open.
+
+The local candidate evidence replay now rejects duplicate or incomplete
+benchmark observations, disabled-feature violations, and heap retention,
+and binds observations to the supplied lockfile and rlib archive digests.
+Its negative controls also check the probe is absent from the desktop,
+Slint and Make profiles. This is reproducible evidence organization;
+it does not approve a candidate renderer or satisfy the missing guest
+execution requirement.

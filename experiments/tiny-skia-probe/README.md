@@ -80,3 +80,23 @@ overhead, RSS, a guest free-list fragmentation measurement, or a safe
 guest memory budget. Every iteration checks return to the exact pre-draw
 live baseline. This narrows the allocation question for the isolated
 candidate; the guest allocator/lifecycle and target execution remain open.
+
+## Independent local evidence replay
+
+Capture the feature tree and benchmark/heap output to files, then run
+`tools/audit_tiny_skia_probe.py` against the pinned lockfile, the tree,
+both observations, and the target rlib archive. The tool rejects missing
+or duplicate timing samples, unexpected candidate defaults, mismatched
+allocation counts, retained bytes, incorrect caller dimensions and
+non-archive inputs. It records the supplied archive digest and size;
+archive magic and a digest do not prove a linked target binary. The
+negative-control unit tests run with the existing offline Python suite
+and check that the experiment is not a dependency of the production
+manifests or Make profiles.
+
+```sh
+python3 -m unittest discover -s tests -p test_tiny_skia_probe_audit.py
+python3 tools/audit_tiny_skia_probe.py --lock experiments/tiny-skia-probe/Cargo.lock \
+  --tree feature-tree.txt --benchmark timings.txt --heap heap.txt \
+  --target build/tiny-skia-probe/x86_64-unknown-none/release/libindianos_tiny_skia_probe.rlib
+```
