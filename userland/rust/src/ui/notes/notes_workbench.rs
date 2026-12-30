@@ -114,6 +114,7 @@ pub(super) struct Workbench {
     find: Find,
     replacement: Text,
     selection_end: usize,
+    selection_return: Option<usize>,
     clip: Text,
     nav_index: usize,
     checkpoint: Option<Text>,
@@ -195,7 +196,7 @@ impl Workbench {
         Self { page: Page::Edit, text: Text::EMPTY, entry: Text::EMPTY, undo: None,
             redo: None, transform: 0, preview: Text::EMPTY, stats: [[b' '; 22]; 3],
             indicator: [b' '; 22], hint: b"4 KEYS J REVIEW", find: Find::EMPTY,
-            replacement: Text::EMPTY, selection_end: 0, clip: Text::EMPTY, checkpoint: None, nav_index: 0 }
+            replacement: Text::EMPTY, selection_end: 0, selection_return: None, clip: Text::EMPTY, checkpoint: None, nav_index: 0 }
     }
 
     pub(super) fn start(&mut self, bytes: &[u8]) {
@@ -276,7 +277,7 @@ impl Workbench {
                 b"SEARCH CURRENT DRAFT", self.hint],
             Page::FindResults => [b"FIND RESULTS", self.text(), &self.stats[0], self.hint],
             Page::MatchInfo => [b"SELECTED DRAFT MATCH", self.find.offset().map_or(&b""[..],
-                |i| &self.text()[i..i + self.find.query.len]), &self.stats[0], b"H L ARROWS TAB BACK"],
+                |i| &self.text()[i..i + self.find.query.len]), &self.stats[0], b"H/L S SELECT TAB BACK"],
             Page::ReplaceText => [b"REPLACE MATCH", self.replacement.slice(),
                 b"EMPTY REMOVES MATCH", self.hint],
             Page::ReplacePreview => [b"REPLACEMENT PREVIEW", self.preview.slice(),
@@ -610,6 +611,14 @@ impl Workbench {
         self.diff_column(DiffSource::Checkpoint, 0).1
     }
 
+    fn finish_selection(&mut self) {
+        if self.selection_return.take().is_some() {
+            self.find = Find::EMPTY;
+            self.replacement = Text::EMPTY;
+        }
+        self.page = Page::Edit;
+    }
+
     fn copy_range(&mut self, cut: bool) {
         let (start, end) = self.selection();
         if start == end {
@@ -630,7 +639,7 @@ impl Workbench {
         } else {
             self.text.cursor = self.selection_end;
         }
-        self.page = Page::Edit;
+        self.finish_selection();
         self.hint = if cut { b"RANGE CUT V TO PASTE" } else { b"RANGE COPIED V PASTE" };
     }
 
@@ -848,7 +857,7 @@ impl Workbench {
                 _ if enter => {
                     let changed = self.apply(self.preview);
                     self.preview = Text::EMPTY;
-                    self.page = Page::Edit;
+                    self.finish_selection();
                     self.hint = if changed { b"RANGE UPDATED" } else { b"DRAFT UNCHANGED" };
                 }
                 _ => {}
@@ -865,8 +874,13 @@ impl Workbench {
                 b'y' => self.copy_range(false),
                 b'x' => self.copy_range(true),
                 b'\t' | b'q' => {
-                    self.page = Page::Edit;
-                    self.hint = b"SELECTION CANCELED";
+                    if let Some(cursor) = self.selection_return.take() {
+                        self.text.cursor = cursor;
+                        self.page = Page::MatchInfo;
+                    } else {
+                        self.page = Page::Edit;
+                        self.hint = b"SELECTION CANCELED";
+                    }
                 }
                 _ => {}
             },
@@ -899,7 +913,19 @@ impl Workbench {
                     let delta = if key == 0x10 { self.find.count - 1 } else { 1 };
                     self.find.selected = (self.find.selected + delta) % self.find.count;
                 }
-                // Match inspection is read-only; return to results to jump.
+                b's' => {
+                    if let Some(start) = self.find.offset() {
+                        let end = start + self.find.query.len;
+                        if start < end && end <= self.text.len {
+                            self.selection_return = Some(self.text.cursor);
+                            self.text.cursor = start;
+                            self.selection_end = end;
+                            self.page = Page::SelectRange;
+                            self.hint = b"Y COPY X CUT D DELETE";
+                        }
+                    }
+                }
+                // Enter remains inert; S explicitly creates a draft range.
                 _ => {}
             },
             Page::FindResults => match key {
@@ -1066,6 +1092,7 @@ impl Workbench {
                 }
                 b'6' => {
                     self.selection_end = self.text.cursor;
+                    self.selection_return = None;
                     self.page = Page::SelectRange;
                     self.hint = b"Y COPY X CUT D DELETE";
                 }
@@ -1276,6 +1303,24 @@ mod tests {
         b.key(b'l'); b.key(b'\n'); assert_eq!(b.text.cursor,8);
         assert_eq!(b.text.slice(),before.0.slice());
         assert!(b.undo.is_none());
+    }
+
+    #[test]
+    fn selected_match_can_become_range_and_cancel_returns_exact_inspection(){
+        let mut w=bench(b"one ONE one");
+        let original=w.text;let old_history=(w.undo,w.redo);
+        find(&mut w,b"one");w.key(b'l');w.key(b'm');w.key(b's');
+        assert_eq!(w.fields()[0],b"SELECT DRAFT RANGE");assert_eq!(w.fields()[1],b"one");
+        assert_eq!(w.selection(),(8,11));assert_eq!(w.text(),original.slice());
+        w.key(0x10);w.key(b'u');w.key(b'\t');w.key(b'\t');
+        assert_eq!(w.page,Page::MatchInfo);assert_eq!(w.find.offset(),Some(8));
+        assert_eq!(w.text,original);assert_eq!((w.undo,w.redo),old_history);
+        w.key(0x10);w.key(b's');assert_eq!(w.fields()[1],b"ONE");
+        w.key(b'l');w.key(b'\n');assert_eq!(w.page,Page::Edit);
+        assert_eq!(w.text(),b"one one one");assert!(w.selection_return.is_none());assert_eq!(w.find.count,0);
+        w.key(b'u');assert_eq!(w.text(),original.slice());
+        find(&mut w,b"ONE");w.key(b'm');w.key(b's');w.key(b'y');
+        assert_eq!(w.clip.slice(),b"one");assert_eq!(w.find.count,0);assert!(w.selection_return.is_none());
     }
 
     #[test]
