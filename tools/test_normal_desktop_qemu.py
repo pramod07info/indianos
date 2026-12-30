@@ -4545,7 +4545,17 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             verify_text_pixels(redone,"display-tools-undo","UNDO READY")
             verify_text_pixels(redone,"display-tools-hint","TAB ENTER  A CLOSE")
             verify_text_pixels(redone,"display-tools-presets-label","DISPLAY PRESETS")
-            click(center, (290, height - 82))
+            click(center, (160, height - 55))
+            click(center, (270, height - 111))
+            verify_display_preset(shot("display-preset-undo-review"),"UNDO DISPLAY",
+                                  ("OFF","ON","ON"),("32 PX","OFF","OFF"))
+            click(center, (100, height - 82))
+            verify_text_pixels(shot("display-preset-undo-cancel"),"settings-title","DISPLAY PRESETS")
+            click(center, (270, height - 111))
+            verify_display_preset(shot("display-preset-undo-reviewed-again"),"UNDO DISPLAY",
+                                  ("OFF","ON","ON"),("32 PX","OFF","OFF"))
+            click(center, (270, height - 82))
+            click(center, (100, height - 82))
             restored=shot("display-preset-undo-after-redo")
             verify_text_pixels(restored,"display-tools-grid","GRID 32")
             verify_text_pixels(restored,"display-tools-spot","SPOT OFF")

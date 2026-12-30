@@ -52,6 +52,8 @@ pub(super) fn settings(page: SettingsPage) -> Icon {
         SettingsPage::DisplayTools(D::Presets|D::Review(_)) => Icon::Tools,
         #[cfg(not(feature="slint-about"))]
         SettingsPage::DisplayTools(D::RedoReview) => Icon::Redo,
+        #[cfg(not(feature="slint-about"))]
+        SettingsPage::DisplayTools(D::UndoReview) => Icon::Undo,
         SettingsPage::Shortcuts => Icon::Keyboard,
         SettingsPage::About => Icon::Info,
         SettingsPage::AboutScope => Icon::Shield,

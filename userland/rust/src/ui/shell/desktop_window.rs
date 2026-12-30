@@ -1664,6 +1664,8 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    LauncherAction::Settings(SettingsPage::DisplayTools(display_tools::Page::RedoReview))=>self.display_tools.enabled(display_tools::Action::RedoReset),
    #[cfg(not(feature="slint-about"))]
+   LauncherAction::Settings(SettingsPage::DisplayTools(display_tools::Page::UndoReview))=>self.display_tools.enabled(display_tools::Action::UndoReset),
+   #[cfg(not(feature="slint-about"))]
    LauncherAction::RecentClear=>self.recent_commands[0].is_some()||self.recent_removal.is_some(),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::FavoriteFirst=>self.command_preview().is_some_and(|c|self.favorite_commands[1..].contains(&Some(c))),
@@ -2108,6 +2110,10 @@ impl Manager{
    },
    LauncherAction::DisplayTool(a)=>{
     self.display_tools.apply(a);
+    #[cfg(not(feature="slint-about"))]
+    if matches!(a,display_tools::Action::UndoReset)&&self.settings==Some(SettingsPage::DisplayTools(display_tools::Page::UndoReview)){
+     self.settings=Some(SettingsPage::DisplayTools(display_tools::Page::Presets));self.launcher_focus=Some(4);return;
+    }
     #[cfg(not(feature="slint-about"))]
     if matches!(a,display_tools::Action::RedoReset){
      self.settings=Some(SettingsPage::DisplayTools(display_tools::Page::Presets));self.launcher_focus=Some(3);return;
