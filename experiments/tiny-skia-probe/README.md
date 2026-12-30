@@ -225,3 +225,17 @@ within one byte per RGB channel (not an exact blended-pixel parity
 claim). Eight host tests, including the existing imported pixel ABI
 tests, pass on Rust 1.101.0 and the no-std target library rebuilds.
 No canvas registration, kernel call, or PID4 publication occurs.
+
+A bounded row variant of the same opaque conversion uses reusable RGB
+spans of only 182 × 3 bytes each (background and output). The local
+test compares every row with complete-tile flattening and rejects bad
+length and invalid premultiplied coverage without modifying the row.
+Nine host tests passed. The optional `tile-flatten-link` diagnostic links
+this row conversion with the clipped geometry, exercising only fixed
+scratch arrays in its link-only entry point. It passes the unchanged
+checker on Rust 1.101.0 (96/128, SHA
+`71716cdedeb6a0c95e9460d8f2071c1f209f7e4a874e3d4ca9751f26de6cfb64`)
+and 1.96.0 (97/128, SHA
+`b23b32a67e9db946840c0f52a464cc94b21d0e1287306d2b99169b6c66493`),
+both zero imports. Stack occupancy and target execution are not measured
+by linking. No partial canvas commit or publication is represented.

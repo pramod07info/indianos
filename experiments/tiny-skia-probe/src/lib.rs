@@ -113,6 +113,24 @@ mod tests {
     }
 
     #[test]
+    fn reusable_row_conversion_matches_complete_tile_and_rejects_invalid_rows(){
+        use crate::flatten::{flatten_tile,flatten_row,TILE_PIXELS,FlattenError};
+        let mut tile=vec![0;TILE_BYTES];assert!(candidate_rounded_tile(&mut tile));
+        let background:std::vec::Vec<[u8;3]>=(0..TILE_PIXELS).map(|i|[(i%256) as u8,((i*3)%256) as u8,((i*7)%256) as u8]).collect();
+        let mut full=vec![[0;3];TILE_PIXELS];flatten_tile(&tile,&background,&mut full).unwrap();
+        let w=TILE_WIDTH as usize;let mut scratch=[[0;3];TILE_WIDTH as usize];
+        for (i,row) in tile.chunks_exact(w*4).enumerate(){
+            flatten_row(row,&background[i*w..(i+1)*w],&mut scratch).unwrap();
+            assert_eq!(&scratch,&full[i*w..(i+1)*w]);
+        }
+        let saved=scratch;
+        assert_eq!(flatten_row(&tile[..w*4-1],&background[..w],&mut scratch),Err(FlattenError::WrongSize));
+        tile[0..4].copy_from_slice(&[2,0,0,1]);
+        assert_eq!(flatten_row(&tile[..w*4],&background[..w],&mut scratch),Err(FlattenError::InvalidPremultiplied));
+        assert_eq!(scratch,saved);
+    }
+
+    #[test]
     fn opaque_flatten_matches_reference_endpoints_and_rejects_invalid_atomically(){
         use crate::flatten::{flatten_tile,TILE_PIXELS,FlattenError};
         let mut tile=vec![0;TILE_BYTES];let bg=vec![[50,100,200];TILE_PIXELS];

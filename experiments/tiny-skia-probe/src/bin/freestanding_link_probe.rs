@@ -65,6 +65,17 @@ mod target {
         pixels.fill(0);
         if !candidate_rounded(pixels){exit(3);}
         if pixels[inside..inside+4]!=[38,53,80,255]||pixels[0..4]!=[0,0,0,0]{exit(4);}
+        #[cfg(feature="tile-flatten-link")]
+        {
+            use indianos_tiny_skia_probe::{flatten::flatten_row,TILE_WIDTH};
+            let background=[[77,88,99];TILE_WIDTH as usize];
+            let mut row=[[0;3];TILE_WIDTH as usize];
+            for (i,source) in pixels.chunks_exact(TILE_WIDTH as usize*4).enumerate(){
+                if flatten_row(source,&background,&mut row).is_err(){exit(6);}
+                if i==0&&row!=background{exit(7);}
+                if i==20&&row[20]!=[38,53,80]{exit(8);}
+            }
+        }
         if unsafe{(&*ALLOCATOR.heap.get()).used()}!=0{exit(5);}
         exit(0)
     }

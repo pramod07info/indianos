@@ -954,3 +954,10 @@ partial coverage within one byte per channel of independent candidate
 pixmap composition. All eight host tests and the target library build
 pass; no translucent wire format, registration, publication or guest
 execution was added.
+
+The isolated candidate also supports exact row-sized opaque conversion
+(546-byte RGB background and output scratch spans), matching the complete
+tile conversion in nine local host tests. Adding the row conversion to
+the link-only clipped candidate preserves the actual 96/128 and 97/128
+page footprints on 1.101.0 and 1.96.0, zero imports. No canvas ownership,
+target stack high-water, guest execution, or Slint promotion is inferred.
