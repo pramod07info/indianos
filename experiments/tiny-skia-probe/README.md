@@ -170,3 +170,19 @@ limit. The byte-identical transparent reconstruction is not a proof of
 alpha blending into an occupied native client surface; the guest
 allocator, FPU context, actual image integration and QEMU receipt remain
 open. No default compositor, Slint runtime, or process authority changed.
+
+The reproducible link comparison driver keeps both ELF files in a separate
+evidence folder instead of overwriting the first build:
+
+```sh
+bash tools/run_tiny_skia_link_probe.sh build/tiny-skia-link-evidence
+```
+
+It runs the unchanged ELF checker independently on each file, requires
+the full version to fail **only** the existing page cap and the tile to
+pass, rejects changed caps or inconsistent accounting, verifies distinct
+digests, and writes a clearly scoped `link-audit.json`. Local replay
+reproduced the 157/128 and 96/128 results and saved 61 mapped pages;
+three negative-control Python tests passed. A future full-raster fit
+would invalidate this recorded comparison and require a fresh review,
+not silent budget changes.
