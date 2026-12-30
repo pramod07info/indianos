@@ -363,3 +363,8 @@ App Search edit recovery shares the Back row only when Undo or Redo is available
 Screen Check PIX displays physical one-pixel RGB stripes alongside two-
 pixel CMY patterns. It supplements the grayscale grid and channel ramps,
 uses exact framebuffer values regardless of theme, and changes no settings.
+
+Data Size Fit Limit Units compares the maximum whole decimal and binary units
+that fit inside the entered capacity, distinct from the rounded-up required
+count. It reads neither physical storage nor any file, and keeps the plan
+and both inputs unchanged.

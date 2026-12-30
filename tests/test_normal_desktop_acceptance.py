@@ -1770,7 +1770,7 @@ class NormalDesktopControls(unittest.TestCase):
             # History replay adds the four staged expression fields and
             # exact retained history after explicit Clear. Keep all earlier
             # checks and require this new ordered sequence independently.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 560)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 567)
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
                     ("calculator-history-result","16")]
@@ -1830,7 +1830,7 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertIn(("capacity-all-title", "SI UNITS", (0, 0), {}), new_checks)
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-plan-unit"], ["TIB","GIB","GB"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-plan-count"], ["2","1025","1100"])
-            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-fit-status"],["CHECK COUNT INPUT","CHECK COUNT INPUT","SHORTFALL B","SHORTFALL B"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-fit-status"],["CHECK COUNT INPUT","CHECK COUNT INPUT","SHORTFALL B","SHORTFALL B","SHORTFALL B"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-fit-limit"],["NOT AVAILABLE","2000000000","2000000000"])
             usage=[("capacity-unit-counts",v) for v in ["USED FLOOR PERCENT","OVER CAPACITY","SHORTFALL B",str(1099511627899-2000000000),"ENTERED VALUES ONLY","NO DEVICE READ"]]
             self.assertTrue(any(actual[i:i+len(usage)]==usage for i in range(len(actual))))

@@ -5925,6 +5925,12 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
         verify_text_pixels(usage,"capacity-unit-counts",label,(0,254-offset))
     click(utility_park,(100,height-62))
     verify_text_pixels(shot("capacity-fit-usage-return"),"capacity-fit-status","SHORTFALL B")
+    click(utility_park,(270,height-94))
+    limit_units=shot("capacity-fit-limit-units")
+    for offset,label in ((254,"LIMIT UNIT COUNT"),(231,"WHOLE UNITS ONLY"),(208,"GB"),(185,"2"),(162,"GIB"),(139,"1")):
+        verify_text_pixels(limit_units,"capacity-unit-counts",label,(0,254-offset))
+    click(utility_park,(100,height-62))
+    verify_text_pixels(shot("capacity-fit-limit-units-return"),"capacity-fit-status","SHORTFALL B")
     click(utility_park,(250,height-62))
     click(utility_park,(260,height-62))
     click(utility_park, (310, height - 62))
