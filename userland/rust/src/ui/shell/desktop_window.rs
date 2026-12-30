@@ -1692,7 +1692,7 @@ impl Manager{
    Some(SettingsPage::Guide(help::Page::KeyGuide(apps)))=>help::key_guide_choices(apps,self.access_tools.large_labels()),
    Some(SettingsPage::Guide(page))=>help::choices(page),
    #[cfg(not(feature="slint-about"))]
-   Some(SettingsPage::Calculator)=>&desktop_calculator::CHOICES,
+   Some(SettingsPage::Calculator)=>self.calculator.choices(),
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::CalculatorHistory(page))=>desktop_calculator::history_choices(page,self.calculator),
    #[cfg(not(feature="slint-about"))]
@@ -4072,7 +4072,7 @@ impl Manager{
     let foreground_button=active||matches!(action,Setting(ACCESS_TOOLS));
     r.fill(left,h-bottom,width,rows,if foreground_button{button}else if !enabled{shell}else if aid(aids::SEPARATE_ROWS)&&slot%2==1{unfocused}else{title});
     #[cfg(not(feature="slint-about"))]
-    if matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::AppliedHistory)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap|OrganizerPage::PairMap))|LauncherAction::UtilityHub|LauncherAction::Capacity(desktop_capacity::Key::CalculatorReview)|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open|desktop_calculator::HistoryAction::MemoryUndo|desktop_calculator::HistoryAction::MemoryRedo|desktop_calculator::HistoryAction::MemoryHistory|desktop_calculator::HistoryAction::Replay)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear|desktop_converter::Key::BitOps)|LauncherAction::Calculator(desktop_calculator::Key::ClearEntry)){
+    if matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::AppliedHistory)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap|OrganizerPage::PairMap))|LauncherAction::UtilityHub|LauncherAction::Capacity(desktop_capacity::Key::CalculatorReview)|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open|desktop_calculator::HistoryAction::MemoryUndo|desktop_calculator::HistoryAction::MemoryRedo|desktop_calculator::HistoryAction::MemoryHistory|desktop_calculator::HistoryAction::Replay)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear|desktop_converter::Key::BitOps)|LauncherAction::Calculator(desktop_calculator::Key::ClearEntry|desktop_calculator::Key::CancelOp)){
      // The compact title-band history action is a visible button, not a label.
      r.fill(left,h-bottom,width,1,line);
      r.fill(left,h-bottom+rows-1,width,1,line);

@@ -5130,7 +5130,7 @@ def utility_keys(session: QemuSession, *keys: str) -> None:
     # Direct physical key presses through the authenticated PID1 modal;
     # no UART typing or injection into the calculator model.
     allowed = {"shift-equal", "shift-a", "shift-8", "shift-5", "minus", "slash",
-               "equal", "backspace", "s", "x", "e", "n", "h", "t", "f", "k", "m", "g", "i", *"0123456789"}
+               "equal", "backspace", "s", "x", "e", "c", "n", "h", "t", "f", "k", "m", "g", "i", *"0123456789"}
     for key in keys:
         if key not in allowed:
             raise AssertionError("unapproved physical utility key")
@@ -5495,6 +5495,22 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(ce,"calculator-status","ENTER SECOND NUMBER")
     enter_utility("3","equal")
     verify_text_pixels(shot("calculator-clear-entry-result"),"calculator-value","15")
+    enter_utility("x","1","2","shift-equal")
+    pending=shot("calculator-cancel-op-ready")
+    verify_text_pixels(pending,"calculator-clear-entry","UNDO")
+    click(utility_park,(310,height-213))
+    restored=shot("calculator-cancel-op-pointer")
+    verify_text_pixels(restored,"calculator-first","NONE")
+    verify_text_pixels(restored,"calculator-value","12")
+    verify_text_pixels(restored,"calculator-status","OPERATOR CANCELED")
+    enter_utility("shift-8","9","c")
+    busy=shot("calculator-cancel-op-busy")
+    verify_text_pixels(busy,"calculator-first","12")
+    verify_text_pixels(busy,"calculator-value","9")
+    enter_utility("e","c")
+    restored=shot("calculator-cancel-op-key")
+    verify_text_pixels(restored,"calculator-first","NONE")
+    verify_text_pixels(restored,"calculator-value","12")
     click(utility_park, (310, height - 62))  # Back to Settings.
     verify_text_pixels(shot("calculator-back"), "settings-title", "SETTINGS")
     click(utility_park, (60, height - 24))

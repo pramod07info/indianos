@@ -374,3 +374,5 @@ Data Size Fit Usage also reports the floor percentage of spare capacity when it 
 Number Converter Byte Order now offers a read-only WORD view of the high and low 16-bit halves in decimal and hexadecimal. Back restores the original byte view and focus; no memory is read and typed input cannot alter the reviewed value.
 
 Files Reader class totals now open a floor-percentage breakdown with P. It uses all bytes of the current snapshot, page, or selected range rather than the active class filter; empty scopes show N/A. Tab returns to counts and retains the same reader location, selection, and filter.
+
+Calculator exposes UNDO in place of CE only when a valid staged operation has no second operand. It restores the first signed value without adding history or changing memory; C provides the same physical-key path. A typed or invalid second operand must be explicitly cleared before operator cancellation.

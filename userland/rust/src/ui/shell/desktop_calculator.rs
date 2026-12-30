@@ -5,14 +5,14 @@ use arithmetic::{Operator,ArithmeticError,calculate,decimal};
 use super::{LauncherAction,LauncherChoice,SceneRow,SettingsPage};
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Key{Digit(u8),Op(Operator),Sign,Delete,Clear,ClearEntry,Equal}
+pub(super) enum Key{Digit(u8),Op(Operator),Sign,Delete,Clear,ClearEntry,CancelOp,Equal}
 impl Key{
  pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
   b'0'..=b'9'=>Self::Digit(byte-b'0'),
   b'+'=>Self::Op(Operator::Add),b'-'=>Self::Op(Operator::Sub),
   b'*'=>Self::Op(Operator::Mul),b'/'=>Self::Op(Operator::Div),
   b'%'=>Self::Op(Operator::Rem),b'='=>Self::Equal,
-  b's'=>Self::Sign,b'x'=>Self::Clear,b'e'=>Self::ClearEntry,8|127=>Self::Delete,
+  b's'=>Self::Sign,b'x'=>Self::Clear,b'e'=>Self::ClearEntry,b'c'=>Self::CancelOp,8|127=>Self::Delete,
   _=>return None,
  })}
 }
@@ -48,6 +48,15 @@ impl Calculator{
     // operand must be discarded in full, not silently truncated.
     self.reset_entry();
     self.status=if self.first.is_some(){b"ENTER SECOND NUMBER"}else{b"ENTER A NUMBER"};
+   },
+   Key::CancelOp=>{
+    // Only an empty, valid right-side register can cancel the operator.
+    // An unfinished right operand must be explicitly cleared first.
+    if self.can_cancel_op(){
+     let (left,_)=self.first.take().unwrap();
+     self.reset_entry();self.entry=left;self.typed=true;self.negative=left<0;
+     self.status=b"OPERATOR CANCELED";
+    }
    },
    Key::Digit(d) if d<=9=>{
     if self.result{self.reset_entry();}
@@ -89,6 +98,12 @@ impl Calculator{
     }
    },
   }
+ }
+ pub(super) fn can_cancel_op(self)->bool{
+  self.first.is_some()&&!self.typed&&!self.negative&&!self.invalid_entry
+ }
+ pub(super) fn choices(self)->&'static [LauncherChoice]{
+  if self.can_cancel_op(){&CANCEL_OP_CHOICES}else{&CHOICES}
  }
  fn finish(&mut self,a:i32,op:Operator,b:i32,repeated:bool){
   match calculate(a,op,b){
@@ -401,6 +416,11 @@ pub(super) const CHOICES:[LauncherChoice;22]=[
  ((278,289,70,30),LauncherAction::CalculatorHistory(HistoryAction::Open),b"HIST",b""),
  ((278,222,70,22),LauncherAction::Calculator(Key::ClearEntry),b"CE",b""),
 ];
+const CANCEL_OP_CHOICES:[LauncherChoice;22]={
+ let mut choices=CHOICES;
+ choices[21]=((278,222,70,22),LauncherAction::Calculator(Key::CancelOp),b"UNDO",b"");
+ choices
+};
 pub(super) const HISTORY_ENTRY:usize=20;
 const fn history_choice(x:i32,bottom:i32,width:i32,action:HistoryAction,label:&'static [u8])->LauncherChoice{
  ((x,bottom,width,28),LauncherAction::CalculatorHistory(action),label,b"")
@@ -626,6 +646,18 @@ mod tests{
   assert_eq!(c.memory,Some(-14));assert!(!c.memory_action(A::MemoryRedo));
   assert!(c.memory_action(A::MemoryUndo));assert_eq!(c.memory,Some(-7));
  }
+ #[test]fn cancel_operator_restores_exact_left_value_without_touching_history_or_memory(){
+  let mut c=Calculator::new();digits(&mut c,b"8");c.apply(Key::Op(Operator::Sub));
+  digits(&mut c,b"12");c.apply(Key::Equal);assert_eq!(c.entry,-4);
+  assert!(c.memory_action(HistoryAction::MemoryStore));let history=c.history;
+  c.apply(Key::Op(Operator::Mul));assert!(c.can_cancel_op());
+  c.apply(Key::Sign);assert!(!c.can_cancel_op());let before=c;c.apply(Key::CancelOp);assert_eq!(c,before);
+  c.apply(Key::ClearEntry);digits(&mut c,b"8");let before=c;c.apply(Key::CancelOp);assert_eq!(c,before);
+  c.apply(Key::ClearEntry);c.apply(Key::CancelOp);
+  assert_eq!((c.first,c.entry,c.typed,c.negative),(None,-4,true,true));
+  assert_eq!(c.status,b"OPERATOR CANCELED");assert_eq!(c.memory,Some(-4));assert_eq!(c.history,history);
+  c.apply(Key::Op(Operator::Add));digits(&mut c,b"7");c.apply(Key::Equal);assert_eq!(c.entry,3);
+ }
  #[test]fn clear_entry_discards_the_entire_invalid_operand_without_erasing_first_or_memory(){
   let mut c=Calculator::new();
   digits(&mut c,b"8");c.apply(Key::Op(Operator::Add));digits(&mut c,b"4");c.apply(Key::Equal);
@@ -711,6 +743,19 @@ mod routing_tests{
    click(&mut m,70,h-124);
    m.quarantine_pointer();assert_eq!(m.calculator,Calculator::new());
    m.control(b"Ka").unwrap();assert_eq!(m.frame.windows,original);
+  }
+ }
+ #[test]fn cancel_operator_button_and_keyboard_preserve_left_operand_in_both_sizes(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);route(&mut m);let windows=m.frame.windows;
+   for &key in b"12+"{m.control(&[b'U',key]).unwrap();}
+   assert!(m.calculator.can_cancel_op());
+   click(&mut m,310,h-213);assert_eq!(m.calculator.entry,12);assert_eq!(m.calculator.first,None);
+   for &key in b"*9c"{m.control(&[b'U',key]).unwrap();}
+   assert_eq!(m.calculator.first,Some((12,Operator::Mul)));assert_eq!(m.calculator.entry,9);
+   for &key in b"ec"{m.control(&[b'U',key]).unwrap();}
+   assert_eq!(m.calculator.first,None);assert_eq!(m.calculator.entry,12);
+   assert!(!m.calculator.has_history());assert_eq!(m.frame.windows,windows);
   }
  }
  #[test]fn enlarged_calculator_operands_and_error_fit_high_contrast_without_changing_input(){
