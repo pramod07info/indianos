@@ -69,7 +69,10 @@ const OVERLAP:&[LauncherChoice]=&[
     link(195,108,153,Page::OverlapDetails,b"DETAILS"),
 ];
 #[cfg(not(feature="slint-about"))]
-const OVERLAP_DETAILS:&[LauncherChoice]=&[link(32,108,316,Page::Overlap,b"BACK TO MAP")];
+const OVERLAP_DETAILS:&[LauncherChoice]=&[
+    link(32,108,153,Page::Overlap,b"BACK"),
+    ((195,108,153,28),L::OpenOrganizer,b"ARRANGE",b""),
+];
 pub(super) fn returning_from_overlap_details(from:Option<SettingsPage>,to:SettingsPage)->bool{
     #[cfg(not(feature="slint-about"))]
     {from==Some(SettingsPage::DisplayTools(Page::OverlapDetails))&&to==SettingsPage::DisplayTools(Page::Overlap)}

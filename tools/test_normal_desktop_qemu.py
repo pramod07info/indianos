@@ -4490,6 +4490,15 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             for slot, (x,y) in live_origins.items():
                 for edge, gap in zip("lrtb", (x,width-ww-x,y-48,height-42-wh-y)):
                     verify_text_pixels(gaps, f"layout-gap-{slot}-{edge}", f"{edge.upper()} {gap} PX")
+            click(center,(270,height-84))
+            verify_text_pixels(shot("layout-edge-gaps-arrange"),"organizer-title","WINDOW ORGANIZER")
+            click(center,(500,height-180))
+            returned=shot("layout-edge-gaps-arrange-return")
+            verify_text_pixels(returned,"settings-title","WINDOW EDGE GAPS")
+            verify_text_pixels(returned,"desktop-active-app","FILES ACTIVE")
+            for slot,(x,y) in live_origins.items():
+                for edge,gap in zip("lrtb",(x,width-ww-x,y-48,height-42-wh-y)):
+                    verify_text_pixels(returned,f"layout-gap-{slot}-{edge}",f"{edge.upper()} {gap} PX")
             click(center, (100, height - 84))
             verify_text_pixels(shot("layout-edge-gaps-back"), "settings-title", "DESKTOP LAYOUT GUIDE")
             click(center, (100, height - 84))
@@ -4582,6 +4591,14 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             for name, value in (("covered",covered),("uncovered",ww*wh-covered),("total",ww*wh)):
                 verify_text_pixels(area, f"overlap-detail-{name}", str(value))
             verify_text_pixels(area, "overlap-detail-units", "PIXELS OF WINDOW BOUNDS")
+            click(center,(270,height-94))
+            verify_text_pixels(shot("window-overlap-arrange"),"organizer-title","WINDOW ORGANIZER")
+            click(center,(500,height-180))
+            returned=shot("window-overlap-arrange-return")
+            verify_text_pixels(returned,"settings-title","OVERLAP DETAILS")
+            verify_text_pixels(returned,"desktop-active-app","FILES ACTIVE")
+            for name,value in (("covered",covered),("uncovered",ww*wh-covered),("total",ww*wh)):
+                verify_text_pixels(returned,f"overlap-detail-{name}",str(value))
             click(center, (100, height - 94))
             verify_text_pixels(shot("window-overlap-details-back"), "settings-title", "WINDOW OVERLAP")
             click(center, (150, height - 94))

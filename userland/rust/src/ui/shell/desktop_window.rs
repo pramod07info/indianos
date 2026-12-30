@@ -143,7 +143,7 @@ struct WindowOrganizer {
  target: usize,
  from_settings: bool,
  #[cfg(not(feature="slint-about"))]
- from_layout_details: bool,
+ diagnostic_origin: Option<SettingsPage>,
  observed: Option<Positions>,
  undo: Option<Positions>,
  redo: Option<Positions>,
@@ -1285,7 +1285,7 @@ impl Manager{
   self.access_tools.close();
   self.organizer.page=None;
   #[cfg(not(feature="slint-about"))]
-  {self.organizer.placement_preview=None;self.organizer.from_layout_details=false;}
+  {self.organizer.placement_preview=None;self.organizer.diagnostic_origin=None;}
   self.status_tray.close();
   #[cfg(not(feature="slint-about"))] {self.status_from_help=false;}
   self.session=None;
@@ -1293,10 +1293,11 @@ impl Manager{
  }
  fn open_organizer(&mut self,from_settings:bool){
   #[cfg(not(feature="slint-about"))]
-  let from_details=from_settings&&self.settings==Some(SettingsPage::LayoutDetails);
+  let diagnostic_origin=if from_settings{self.settings.filter(|p|matches!(p,
+   SettingsPage::LayoutDetails|SettingsPage::LayoutGaps|SettingsPage::DisplayTools(display_tools::Page::OverlapDetails)))}else{None};
   self.set_launcher(true);
   #[cfg(not(feature="slint-about"))]
-  {self.organizer.from_layout_details=from_details;}
+  {self.organizer.diagnostic_origin=diagnostic_origin;}
   self.organizer.synchronize(&self.frame);
   self.organizer.page=Some(OrganizerPage::Home);
   self.organizer.target=usize::from(self.frame.front-1);
@@ -2441,9 +2442,12 @@ impl Manager{
     Organize::Return=>{
      if self.organizer.page==Some(OrganizerPage::Home){
       #[cfg(not(feature="slint-about"))]
-      if self.organizer.from_layout_details{
-       self.open_settings();self.settings=Some(SettingsPage::LayoutDetails);
-       self.launcher_focus=Some(layout_guide::ARRANGE_ENTRY_INDEX);return;
+      if let Some(origin)=self.organizer.diagnostic_origin{
+       self.open_settings();self.settings=Some(origin);
+       self.launcher_focus=Some(match origin{
+        SettingsPage::LayoutDetails=>layout_guide::ARRANGE_ENTRY_INDEX,
+        _=>1,
+       });return;
       }
       self.open_settings();
       self.launcher_focus=SETTINGS_HOME.iter().position(|&(_,a,_,_)|matches!(a,OpenOrganizer));
@@ -3818,7 +3822,11 @@ impl Manager{
      SearchBack if self.tour_search_return&&self.command_palette().is_none()=>b"TO TOUR".as_slice(),
      SettingsBack if self.settings.is_some()&&self.settings==self.tour_settings_return=>if self.settings==Some(SettingsPage::Display){b"TOUR".as_slice()}else{b"TO TOUR"},
      SearchClear if self.app_search.as_ref().is_some_and(AppSearch::can_restore_query)=>b"UNDO CLEAR".as_slice(),
-     OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::Home)&&self.organizer.from_layout_details=>b"BACK DETAILS".as_slice(),
+     OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::Home)&&self.organizer.diagnostic_origin.is_some()=>match self.organizer.diagnostic_origin{
+      Some(SettingsPage::LayoutGaps)=>b"BACK GAPS".as_slice(),
+      Some(SettingsPage::DisplayTools(display_tools::Page::OverlapDetails))=>b"BACK OVERLAP".as_slice(),
+      _=>b"BACK DETAILS".as_slice(),
+     },
      LauncherAction::FavoriteToggle if self.command_preview().is_some_and(|c|self.favorite_commands.contains(&Some(c)))=>b"UNFAVORITE".as_slice(),
      LauncherAction::FavoriteToggle if self.favorite_commands[3].is_some()=>b"LIST FULL".as_slice(),
      LauncherAction::FavoriteUndo if self.favorite_undo.is_none()=>b"NO UNDO".as_slice(),
