@@ -402,3 +402,5 @@ Byte Order SWP previews two distinct read-only conversions of the typed 32-bit w
 Files Reader Byte Detail offers N NEAR to inspect the nearest occurrence of the selected byte to the current reader location, restricted to the active scope and class. Equal distances resolve to the lower byte offset. Enter still explicitly jumps; cancel does not change the location, range, or navigation history.
 
 Calculator History EXACT STATS shows the mean and median of retained signed results as exact integer quotients, signed remainders, and denominators. It uses wide intermediates, does not round away fractional values, and preserves the original result sequence, current expression and memory.
+
+Files Reader text-match listing now has C NEAR to review the exact match start closest to the current reader location, using the same lower-offset tie rule as Byte Detail. Search rule and scope are preserved; Enter is still needed to jump.

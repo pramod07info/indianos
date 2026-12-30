@@ -332,6 +332,17 @@ impl Reader {
         self.match_cursor = if before < total { before } else { 0 };
     }
     pub fn match_cursor(&self) -> usize { self.match_cursor }
+    /// Recenter the reviewed text-match start nearest the actual reader
+    /// cursor, not the currently highlighted review row. Scope and query
+    /// rule remain unchanged; ties reuse the byte-inspector ordinal rule.
+    pub fn nearest_match_cursor(&mut self)->bool {
+        if self.query_len==0{return false;}
+        let Some(last)=self.len.checked_sub(self.query_len)else{return false;};
+        let Some(rank)=inspect::nearest_rank((0..=last).filter(|&offset|self.query_match(offset)),self.location())else{return false;};
+        self.match_cursor=rank;
+        true
+    }
+
     pub fn move_match_cursor(&mut self, delta: i32) {
         self.match_cursor = (self.match_cursor as i32).saturating_add(delta)
             .clamp(0, self.matches().saturating_sub(1) as i32) as usize;

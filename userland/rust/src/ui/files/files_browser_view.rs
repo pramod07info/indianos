@@ -771,7 +771,7 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
                     row.push(&reader.bytes()[offset..offset + reader.query().len()]);
                 }
             }
-            rows[5].push(if status != b" " { status } else { b"UP/DN N/P G/E MOVE" });
+            rows[5].push(if status != b" " { status } else { b"UP/DN N/P G/E C NEAR" });
             rows[6].push(b"ENTER GO R REVIEW TAB");
         }
         Page::ReaderMatchRange => {

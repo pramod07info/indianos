@@ -827,6 +827,9 @@ impl Pane {
                 b'p' => self.reader.move_match_cursor(-(PAGE_ROWS as i32)),
                 b'g' => self.reader.move_match_cursor(-128),
                 b'e' => self.reader.move_match_cursor(128),
+                b'c' => {
+                    if !self.reader.nearest_match_cursor(){self.set_preview(b"NO MATCH TO SELECT");}
+                },
                 b'r' => {
                     if self.reader.match_cursor_span().is_some() {
                         self.page = Page::ReaderMatchRange;

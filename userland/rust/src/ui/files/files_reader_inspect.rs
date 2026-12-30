@@ -8,6 +8,11 @@ pub enum Order { Frequency, Ascending, Descending }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Class { All, Letter, Digit, Whitespace, Punctuation, Binary }
 
+// Both byte and text-match reviews use the same stable ordinal rule.
+pub(super) fn nearest_rank(offsets:impl Iterator<Item=usize>,target:usize)->Option<usize>{
+    offsets.enumerate().min_by_key(|&(_,offset)|offset.abs_diff(target)).map(|(rank,_)|rank)
+}
+
 pub fn classify(b: u8) -> Class {
     if b.is_ascii_alphabetic() { Class::Letter }
     else if b.is_ascii_digit() { Class::Digit }
@@ -137,9 +142,8 @@ impl Inspector {
     // lower offset; this changes only the review ordinal, never the cursor.
     pub fn nearest_occurrence(&mut self, bytes: &[u8], target: usize) -> bool {
         let Some(bucket) = self.selected(bytes) else { return false; };
-        let nearest = bytes.iter().enumerate().filter(|&(_, b)| *b == bucket.value)
-            .enumerate().min_by_key(|&(_, (offset, _))| offset.abs_diff(target));
-        if let Some((index, _)) = nearest { self.occurrence_index = index as u8; true }
+        let offsets = bytes.iter().enumerate().filter_map(|(offset,&b)|(b==bucket.value).then_some(offset));
+        if let Some(index) = nearest_rank(offsets,target) { self.occurrence_index = index as u8; true }
         else { false }
     }
 

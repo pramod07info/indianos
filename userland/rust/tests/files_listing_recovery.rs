@@ -1150,6 +1150,20 @@ fn byte_occurrence_review_is_bounded_absolute_and_read_only_until_jump() {
 }
 
 #[test]
+fn nearest_text_match_reuses_stable_offsets_without_moving_reader(){
+    use files_browser::reader::{Reader,JumpUnit};
+    let mut r=Reader::new();r.load(b"ab x ab x ab",false);
+    r.begin_query();r.query_key(b'a');r.query_key(b'b');r.finish_query();
+    r.choose_jump(JumpUnit::Byte);r.digit(b'2');assert!(r.submit_jump());
+    r.begin_match_list();r.move_match_cursor(128);
+    let position=r.location();let visits=r.tools.visit_position();
+    assert!(r.nearest_match_cursor());assert_eq!(r.match_offset(r.match_cursor()),Some(0));
+    assert_eq!(r.location(),position);assert_eq!(r.tools.visit_position(),visits);
+    r.choose_jump(JumpUnit::Byte);r.digit(b'1');r.digit(b'0');assert!(r.submit_jump());
+    assert!(r.nearest_match_cursor());assert_eq!(r.match_offset(r.match_cursor()),Some(10));
+    r.clear_query();assert!(!r.nearest_match_cursor());assert_eq!(r.location(),10);
+}
+#[test]
 fn nearest_byte_occurrence_review_respects_scope_ties_and_preserves_location(){
     use files_browser::reader::{Reader, JumpUnit, inspect::{Scope,Class}};
     let mut r=Reader::new();r.load(b"xx aabaabax",false);
