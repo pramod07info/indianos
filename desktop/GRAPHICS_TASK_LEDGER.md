@@ -762,3 +762,50 @@ B06, D04, D05 and D08 remain **In progress** for the same bounded scope;
 none of these receipts proves a fatal allocation error, active Slint
 gesture interruption, broad localization, hardware qualification or release
 licensing. The native fallback and opt-in policy are unchanged.
+
+### Distinct #1096 merged-main and #1098 PR guest replay (2026-12-30 IST)
+
+**Owner:** IndianOS project maintenance. **Checked:** 2026-12-29 22:33 UTC.
+The repaired PR #1096 passed all 16 applicable workflows and merged at
+[337a0f7e4b6b3da892beae856f04d1f7ea45d914](https://github.com/pramod07info/indianos/commit/337a0f7e4b6b3da892beae856f04d1f7ea45d914).
+That exact merged revision's Slint About run
+[52622812162](https://github.com/pramod07info/indianos/actions/runs/52622812162)
+and the separate #1098 exact PR head
+[daa309a6389e4e855c384ace010cc36aeb62025b](https://github.com/pramod07info/indianos/commit/daa309a6389e4e855c384ace010cc36aeb62025b),
+run [52623314521](https://github.com/pramod07info/indianos/actions/runs/52623314521),
+both passed. The six downloaded ZIPs independently matched their expected
+sizes, SHA-256 digests and CRCs. Strict offline replay required paired
+viewport receipts, matrix, final Files, indexed recovery sources and
+frame-work, and controlled allocator pressure.
+
+| Revision / actual viewport | Bytes | SHA-256 |
+| --- | ---: | --- |
+| [#1096 main wide](https://github.com/pramod07info/indianos/actions/runs/52622812162/artifacts/18187781939) | 1,477,707 | `d86640a63b14a1ffd028c4e1d54cad1afc50a6af5a7a2be59fe79618f08c06ba` |
+| [#1096 main compact](https://github.com/pramod07info/indianos/actions/runs/52622812162/artifacts/18188411936) | 1,328,389 | `fb06570ab843d2f9a20c80cb6f9b6036aa930e8c463433941fdeffcb39a8fe37` |
+| [#1096 main matrix](https://github.com/pramod07info/indianos/actions/runs/52622812162/artifacts/18187807013) | 1,515 | `8fbdb938d6d2417d8c08234281ca707cfdfcdd8838fc2870755c78d742b825c0` |
+| [#1098 PR wide](https://github.com/pramod07info/indianos/actions/runs/52623314521/artifacts/18187978714) | 1,477,845 | `a8c2c32df34a4836e671ccbb15cb6e2577340078e08a88db6dc536a5677a34c4` |
+| [#1098 PR compact](https://github.com/pramod07info/indianos/actions/runs/52623314521/artifacts/18189236303) | 1,328,598 | `36df08a07ffb858c5df58f8e13d0c3d317336db404f2e2ac5a15961462aa2068` |
+| [#1098 PR matrix](https://github.com/pramod07info/indianos/actions/runs/52623314521/artifacts/18187223592) | 1,510 | `5bb1fe3bc30637ae869b72c5b6526b5e69882abed78f20bf3f0ecf701556dddd` |
+
+All four actual viewport receipts independently reproduced 46 ordinary
+card transitions, 3,352 retained bytes and 4,688 ordinary peak heap bytes.
+Every healthy, before-fault and replacement allocator probe reproduced
+4,056 → 32,728 → 4,056 live/peak/released bytes. Indexed final Files
+screens and boot/recovery frames passed; distinct revision/source identity
+was checked rather than assigning PR evidence to main.
+
+The #1098 [native pilot run 52623314459](https://github.com/pramod07info/indianos/actions/runs/52623314459)
+also independently replayed its [769,144-byte archive](https://github.com/pramod07info/indianos/actions/runs/52623314459/artifacts/18188531075)
+(SHA-256 `e49434a8ce56a9fe756c7800d1a79701ba97abb6aa12346eb9559601bb2e170a`):
+the exact indexed bilingual titles, Calculator and all six read-only
+Notes Help topic captures and their isolated serial intervals passed.
+This was a separate native boot, not a substitute for the ongoing full
+combined physical-input regression.
+
+The exact main pilot replay resolves the earlier **#1096-specific**
+merged-main receipt gap, not all D08 prerequisites. The #1098 kernel and
+combined runs and the #1096 post-merge combined run were still in progress
+at audit time. B06, D04, D05 and D08 remain In progress; actual fatal
+component allocation failure, active gesture interruption, physical
+latency, graphics/asset release licensing and real hardware qualification
+remain open. Native default and Slint opt-in are unchanged.
