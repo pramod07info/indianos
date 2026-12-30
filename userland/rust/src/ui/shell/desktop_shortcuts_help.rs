@@ -11,7 +11,7 @@ pub(super) const COMPLETE:u8=TAB|UP|DOWN|ENTER|CLICK|MOVE;
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum Page{Start,Practice(u8),Status,Access,Course,
- #[cfg(not(feature="slint-about"))] CourseIndex(bool),
+ #[cfg(not(feature="slint-about"))] CourseIndex(u8),
  #[cfg(not(feature="slint-about"))] CourseReset,
  #[cfg(not(feature="slint-about"))] KeyGuide(bool),
  #[cfg(not(feature="slint-about"))] AccessDetail,
@@ -21,7 +21,7 @@ pub(super) enum Page{Start,Practice(u8),Status,Access,Course,
 #[derive(Clone,Copy)]
 pub(super) enum Action{Open(Page),Home,Apps,Search,Target,Restart,Course,CourseBack,Previous,Next,Read,SkipUnread,Reset,Expand,Demo,
  #[cfg(not(feature="slint-about"))] IndexOpen,
- #[cfg(not(feature="slint-about"))] IndexPage(bool),
+ #[cfg(not(feature="slint-about"))] IndexPage(u8,bool),
  #[cfg(not(feature="slint-about"))] IndexBack,
  #[cfg(not(feature="slint-about"))] Lesson(u8),
  #[cfg(not(feature="slint-about"))] ConfirmReset,
@@ -231,7 +231,7 @@ pub(super) fn choices(page:Page)->&'static [LauncherChoice]{match page{
  #[cfg(not(feature="slint-about"))] Page::AccessDetail=>&ACCESS_DETAIL,
  #[cfg(not(feature="slint-about"))] Page::HindiPilot=>&HINDI_PILOT,
  Page::Course=>&COURSE,
- #[cfg(not(feature="slint-about"))] Page::CourseIndex(second)=>if second{&INDEX_SECOND}else{&INDEX_FIRST},
+ #[cfg(not(feature="slint-about"))] Page::CourseIndex(index)=>match index{0=>&INDEX_FIRST,1=>&INDEX_SECOND,_=>&INDEX_THIRD},
  #[cfg(not(feature="slint-about"))] Page::CourseReset=>&COURSE_RESET,
 }}
 pub(super) fn heading(page:Page)->&'static [u8]{match page{
@@ -568,17 +568,17 @@ mod tests{
   assert!(m.settings==Some(SettingsPage::Guide(Page::Status)));
   let front=m.frame.front;let progress=m.help_course.snapshot();
   m.control(b"K\x10").unwrap();m.control(b"K\n").unwrap();
-  assert!(m.status_tray.is_open());assert!(m.status_from_help);
+  assert!(m.status_tray.is_open());assert_eq!(m.status_from_help,Some(Page::Status));
   // Existing tray Close (index 5) restores the actual Help action only
   // for this origin. It must not activate a client or mutate Tour state.
   for _ in 0..6{m.control(b"K\t").unwrap();}
   m.control(b"K\n").unwrap();
-  assert!(!m.status_tray.is_open());assert!(!m.status_from_help);
+  assert!(!m.status_tray.is_open());assert!(m.status_from_help.is_none());
   assert!(m.settings==Some(SettingsPage::Guide(Page::Status)));
   assert_eq!(m.launcher_focus,Some(STATUS_TRAY_SLOT));assert_eq!(m.frame.front,front);
   assert_eq!(m.help_course.snapshot(),progress);
   click(&mut m,250,526);assert!(m.status_tray.is_open());
-  m.control(b"Ka").unwrap();assert!(!m.status_from_help);assert!(!m.frame.launcher);
+  m.control(b"Ka").unwrap();assert!(m.status_from_help.is_none());assert!(!m.frame.launcher);
   // Normal independent tray still closes to desktop.
   click(&mut m,700,18);assert!(m.status_tray.is_open());
   for _ in 0..6{m.control(b"K\t").unwrap();}
@@ -770,6 +770,8 @@ const LESSONS:&[(&[u8],&[u8],&[u8])]=&[
  (b"SESSION AND POWER",b"J OPENS SESSION FROM APPS",b"POWER NEEDS CONFIRMATION"),
  #[cfg(not(feature="slint-about"))]
  (b"DESKTOP TOOLS",b"TOOLS OPENS UTILITIES",b"MATH RADIX AND DATA SIZE"),
+ #[cfg(not(feature="slint-about"))]
+ (b"SESSION STATUS",b"TOP BAR SHOWS LIVE STATUS",b"REVIEW WITHOUT EDITING"),
 ];
 // The index reuses the authoritative lesson titles and read mask. It changes
 // only the lesson cursor on explicit selection, never opens a demo or marks read.
@@ -780,19 +782,26 @@ const fn lesson_row(slot:u8,top:i32)->LauncherChoice{
 #[cfg(not(feature="slint-about"))]
 const INDEX_FIRST:[LauncherChoice;7]=[
  lesson_row(0,250),lesson_row(1,218),lesson_row(2,186),lesson_row(3,154),lesson_row(4,122),
- pair(32,90,154,Action::IndexPage(true),b"NEXT PAGE"),
+ pair(32,90,154,Action::IndexPage(1,false),b"NEXT PAGE"),
  pair(194,90,154,Action::IndexBack,b"BACK TOUR"),
 ];
 #[cfg(not(feature="slint-about"))]
-const INDEX_SECOND:[LauncherChoice;7]=[
+const INDEX_SECOND:[LauncherChoice;8]=[
  lesson_row(5,250),lesson_row(6,218),lesson_row(7,186),lesson_row(8,154),lesson_row(9,122),
- pair(32,90,154,Action::IndexPage(false),b"PREV PAGE"),
+ pair(32,90,100,Action::IndexPage(0,true),b"PREV"),
+ pair(140,90,100,Action::IndexPage(2,false),b"NEXT"),
+ pair(248,90,100,Action::IndexBack,b"BACK"),
+];
+#[cfg(not(feature="slint-about"))]
+const INDEX_THIRD:[LauncherChoice;3]=[
+ lesson_row(10,250),
+ pair(32,90,154,Action::IndexPage(1,true),b"PREV PAGE"),
  pair(194,90,154,Action::IndexBack,b"BACK TOUR"),
 ];
 #[cfg(not(feature="slint-about"))]
 pub(super) const INDEX_OPEN_SLOT:usize=8;
 #[cfg(not(feature="slint-about"))]
-pub(super) fn index_slot(lesson:u8)->(bool,usize){(lesson>=5,usize::from(if lesson>=5{lesson-5}else{lesson}))}
+pub(super) fn index_slot(lesson:u8)->(u8,usize){(lesson/5,usize::from(lesson%5))}
 #[cfg(feature="slint-about")]
 type ReadMask=u8;
 #[cfg(not(feature="slint-about"))]
@@ -842,9 +851,9 @@ impl Course{
   if self.read&(1<<lesson)!=0{b"READ"}else{b"NEW"}
  }
  #[cfg(not(feature="slint-about"))]
- fn draw_index(self,scene:&mut super::SceneRow<'_>,h:i32,ink:u32,second:bool){
+ fn draw_index(self,scene:&mut super::SceneRow<'_>,h:i32,ink:u32,index:u8){
   let mut status=[0;14];let (n,len)=super::desktop_capacity::decimal(u64::from(self.read.count_ones()));
-  status[..5].copy_from_slice(if second{b"2/2  "}else{b"1/2  "});
+  status[..5].copy_from_slice(&[b'1'+index.min(2),b'/',b'3',b' ',b' ']);
   status[5..5+len].copy_from_slice(&n[..len]);status[5+len..10+len].copy_from_slice(b" READ");
   scene.text(42,h-60,&status[..10+len],ink);
  }
@@ -926,7 +935,7 @@ mod course_tests{
  }
  #[test]fn every_tour_lesson_can_be_marked_read_and_found_again(){
   let mut c=Course::new();
-  assert!(LESSONS.len()<=10);
+  assert!(LESSONS.len()<=core::mem::size_of::<ReadMask>()*8);
   for (title,short,detail) in LESSONS{
    for label in [title,short,detail]{assert!(label.len()*12<=312);}
   }
@@ -983,14 +992,14 @@ mod course_tests{
   m.help_course.apply(Action::Expand);
   let before=m.frame.windows;
   m.activate_launcher_choice(INDEX_OPEN_SLOT);
-  assert!(m.settings==Some(SettingsPage::Guide(Page::CourseIndex(false))));
+  assert!(m.settings==Some(SettingsPage::Guide(Page::CourseIndex(0))));
   assert_eq!(m.launcher_focus,Some(1));
   for _ in 0..4{m.control(b"K\t").unwrap();}
   assert_eq!(m.launcher_focus,Some(5));
   m.control(b"K\n").unwrap();
-  assert!(m.settings==Some(SettingsPage::Guide(Page::CourseIndex(true))));
+  assert!(m.settings==Some(SettingsPage::Guide(Page::CourseIndex(1))));
   assert_eq!(m.launcher_focus,Some(0));
-  m.activate_launcher_choice(6); // Back, not a lesson.
+  m.activate_launcher_choice(7); // Back, not a lesson.
   assert_eq!(m.help_course.lesson(),1);
   assert!(m.help_course.expanded);
   assert_eq!(m.help_course.read,1);
@@ -1008,7 +1017,7 @@ mod course_tests{
   assert!(!m.open_notes);
   assert!(m.session.is_none());
   m.control(b"K\n").unwrap(); // Index resumes on the current lesson.
-  assert!(m.settings==Some(SettingsPage::Guide(Page::CourseIndex(true))));
+  assert!(m.settings==Some(SettingsPage::Guide(Page::CourseIndex(1))));
   assert_eq!(m.launcher_focus,Some(2));
   m.control(b"K\t").unwrap();
   m.control(b"K\n").unwrap(); // Select power lesson, do not arm anything.
@@ -1019,7 +1028,7 @@ mod course_tests{
  }
  #[cfg(not(feature="slint-about"))]
  #[test]fn index_rows_share_exact_titles_and_reserve_read_status_geometry(){
-  let pages=[&INDEX_FIRST[..],&INDEX_SECOND[..]];
+  let pages=[&INDEX_FIRST[..],&INDEX_SECOND[..],&INDEX_THIRD[..]];
   let mut seen=0;
   for entries in pages{
    for &((x,top,w,h),action,label,_) in entries{
@@ -1056,7 +1065,7 @@ mod course_tests{
    let color=|r:u32,g:u32,b:u32|(masks[0]/255)*r|(masks[1]/255)*g|(masks[2]/255)*b;
    let ink=if contrast{color(255,255,255)}else{color(38,53,80)};
    m.help_course.apply(Action::Read);
-   for (second,entries) in [(false,&INDEX_FIRST[..]),(true,&INDEX_SECOND[..])]{
+   for (second,entries) in [(0,&INDEX_FIRST[..]),(1,&INDEX_SECOND[..]),(2,&INDEX_THIRD[..])]{
     m.settings=Some(SettingsPage::Guide(Page::CourseIndex(second)));
     m.launcher_focus=Some(0);
     for &((_,top,_,_),action,label,_) in entries{
@@ -1077,7 +1086,7 @@ mod course_tests{
   }
  }
  #[cfg(not(feature="slint-about"))]
- #[test]fn ten_lesson_progress_fits_both_viewports_and_adjacent_index(){
+ #[test]fn eleven_lesson_progress_fits_both_viewports_and_adjacent_index(){
   use super::super::{font,HIGH_CONTRAST};
   for (w,h) in [(640u16,480u16),(1280,800)]{
    let mut m=super::tests::manager();m.frame.width=w;m.frame.height=h;
@@ -1085,10 +1094,10 @@ mod course_tests{
    m.frame.pointer_x=w-30;m.frame.pointer_y=h/2;
    m.open_settings();m.settings=Some(SettingsPage::Guide(Page::Course));
    for _ in 0..LESSONS.len(){m.help_course.apply(Action::Read);m.help_course.apply(Action::Next);}
-   assert_eq!(m.help_course.read,ALL);assert_eq!(m.help_course.lesson(),9);
+   assert_eq!(m.help_course.read,ALL);assert_eq!(m.help_course.lesson(),10);
    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
     m.access=access;
-    for (page,x,offset,label,span) in [(Page::Course,32,64,b"10/10 10 READ".as_slice(),162),(Page::CourseIndex(true),42,60,b"2/2  10 READ",144)]{
+    for (page,x,offset,label,span) in [(Page::Course,32,64,b"11/11 11 READ".as_slice(),162),(Page::CourseIndex(1),42,60,b"2/3  11 READ",144),(Page::CourseIndex(2),42,60,b"3/3  11 READ",144)]{
      m.settings=Some(SettingsPage::Guide(page));
      for dy in 0..14{
       let mut row=vec![0;usize::from(w)];m.render_row(h-offset+dy as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
@@ -1104,7 +1113,7 @@ mod course_tests{
  }
  #[cfg(not(feature="slint-about"))]
  #[test]fn new_tour_demos_reuse_safe_routes_and_never_submit_power_or_notes(){
-  for lesson in 6..10{
+  for lesson in 6..11{
    let mut m=super::tests::manager();
    m.frame.front=2;
    m.open_settings();
@@ -1126,6 +1135,15 @@ mod course_tests{
      m.activate_launcher_choice(3);
      assert!(m.settings==Some(SettingsPage::Guide(Page::Course)));assert_eq!(m.launcher_focus,Some(5));
      assert!(m.utility_origin.is_none());
+    },
+    10=>{
+     assert!(m.status_tray.is_open());assert_eq!(m.front(),before);
+     m.status_action(super::super::StatusAction::Close);
+     assert!(m.settings==Some(SettingsPage::Guide(Page::Course)));assert_eq!(m.launcher_focus,Some(5));
+     m.activate_launcher_choice(INDEX_OPEN_SLOT);
+     assert!(m.settings==Some(SettingsPage::Guide(Page::CourseIndex(2))));
+     assert_eq!(m.launcher_focus,Some(0));
+     m.activate_launcher_choice(0);assert_eq!(m.help_course.lesson(),10);
     },
     _=>unreachable!(),
    }
@@ -1150,7 +1168,7 @@ mod course_tests{
     m.access=access;
     for (slot,&(title,short,detail)) in LESSONS.iter().enumerate(){
      m.help_course.apply(Action::Lesson(slot as u8));
-     let progress=format!("{}/10 1 READ",slot+1);
+     let progress=format!("{}/11 1 READ",slot+1);
      for (off,label,span,x) in [(261,title,306,42),(237,short,306,42),(214,detail,306,42),(64,progress.as_bytes(),154,32)]{
       let scale=if label.len()*18<=span{3}else{2};
       let pitch=if label.len()*scale*6<=span{scale*6}else{scale*5+1};

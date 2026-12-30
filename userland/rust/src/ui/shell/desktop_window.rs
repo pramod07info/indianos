@@ -1055,7 +1055,7 @@ pub struct Manager{
  #[cfg(not(feature="slint-about"))]
  tour_session_return:bool, // the Tour opens read-only power guidance, never the action menu
  #[cfg(not(feature="slint-about"))]
- status_from_help:bool,
+ status_from_help:Option<help::Page>,
  #[cfg(not(feature="slint-about"))]
  drag_origin:Option<(usize,u16,u16)>,
  display_tools:display_tools::State,dock_quick:Option<dock_quick::Menu>,dock_pins:dock_quick::Pins,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,help_course:help::Course,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>,switcher:Option<Switcher>}
@@ -1106,7 +1106,7 @@ impl Manager{
  #[cfg(not(feature="slint-about"))] tour_settings_return:None,
  #[cfg(not(feature="slint-about"))] tour_search_return:false,
  #[cfg(not(feature="slint-about"))] tour_session_return:false,
- #[cfg(not(feature="slint-about"))] status_from_help:false,
+ #[cfg(not(feature="slint-about"))] status_from_help:None,
  #[cfg(not(feature="slint-about"))] drag_origin:None,
  display_tools:display_tools::State::default(),dock_quick:None,dock_pins:dock_quick::Pins::new(),frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
    appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,help_course:help::Course::new(),access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default(),status_tray:StatusTray::default(),session:None,switcher:None})
@@ -1308,7 +1308,7 @@ impl Manager{
   #[cfg(not(feature="slint-about"))]
   {self.organizer.placement_preview=None;self.organizer.diagnostic_origin=None;}
   self.status_tray.close();
-  #[cfg(not(feature="slint-about"))] {self.status_from_help=false;}
+  #[cfg(not(feature="slint-about"))] {self.status_from_help=None;}
   self.session=None;
   self.switcher=None;
  }
@@ -1343,10 +1343,10 @@ impl Manager{
  fn status_action(&mut self,action:StatusAction){
   if action==StatusAction::Close{
    #[cfg(not(feature="slint-about"))]
-   if self.status_from_help{
+   if let Some(origin)=self.status_from_help{
     self.set_launcher(true);
-    self.settings=Some(SettingsPage::Guide(help::Page::Status));
-    self.launcher_focus=Some(help::STATUS_TRAY_SLOT);
+    self.settings=Some(SettingsPage::Guide(origin));
+    self.launcher_focus=Some(if origin==help::Page::Course{5}else{help::STATUS_TRAY_SLOT});
     return;
    }
    self.set_launcher(false);
@@ -2351,8 +2351,8 @@ impl Manager{
      self.launcher_focus=Some(slot);
     },
     #[cfg(not(feature="slint-about"))]
-    help::Action::IndexPage(second)=>{
-     self.settings=Some(SettingsPage::Guide(help::Page::CourseIndex(second)));
+    help::Action::IndexPage(second,_)=>{
+     self.settings=Some(SettingsPage::Guide(help::Page::CourseIndex(second.min(2))));
      self.launcher_focus=Some(0);
     },
     #[cfg(not(feature="slint-about"))]
@@ -2388,7 +2388,7 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     help::Action::InspectStatus=>{
      if self.settings==Some(SettingsPage::Guide(help::Page::Status)){
-      self.set_launcher(true);self.status_tray.open();self.status_from_help=true;
+      self.set_launcher(true);self.status_tray.open();self.status_from_help=Some(help::Page::Status);
      }
     },
     #[cfg(not(feature="slint-about"))]
@@ -2427,6 +2427,8 @@ impl Manager{
      8=>{self.open_session();self.session=Some(SessionPage::Guide);self.tour_session_return=true;},
      #[cfg(not(feature="slint-about"))]
      9=>{self.utility_origin=Some(UtilityOrigin::Tour);self.settings=Some(SettingsPage::Utilities);self.launcher_focus=None;},
+     #[cfg(not(feature="slint-about"))]
+     10=>{self.set_launcher(true);self.status_tray.open();self.status_from_help=Some(help::Page::Course);},
      _=>{self.settings=Some(SettingsPage::Accessibility);self.launcher_focus=None;},
     },
     #[cfg(feature="slint-about")]
@@ -4033,7 +4035,7 @@ impl Manager{
      // Paired light and dark bands keep focus visible on both light and dark choices.
      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
      #[cfg(not(feature="slint-about"))]
-     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::RecentSlot(_)|LauncherAction::FavoriteSlot(_))&&self.access_tools.large_labels()||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastSummary|StudioAction::ContrastSummaryBack|StudioAction::ContrastLowest(_)|StudioAction::ContrastBack|StudioAction::ContrastDetailBack|StudioAction::ContrastStep(_)|StudioAction::AccentGallery|StudioAction::AccentPick(_)|StudioAction::AccentUse|StudioAction::AccentCancel|StudioAction::AccentInfo|StudioAction::AccentInfoBack|StudioAction::StyleHistory|StudioAction::StyleHistoryBack|StudioAction::StyleUndo|StudioAction::StyleRedo|StudioAction::StyleCompare|StudioAction::StyleCompareBack|StudioAction::AppliedHistory|StudioAction::AppliedHistoryBack|StudioAction::AppliedUndo|StudioAction::AppliedRedo|StudioAction::AppliedPreview))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::DisplayTools(_)));
+     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::RecentSlot(_)|LauncherAction::FavoriteSlot(_))&&self.access_tools.large_labels()||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastSummary|StudioAction::ContrastSummaryBack|StudioAction::ContrastLowest(_)|StudioAction::ContrastBack|StudioAction::ContrastDetailBack|StudioAction::ContrastStep(_)|StudioAction::AccentGallery|StudioAction::AccentPick(_)|StudioAction::AccentUse|StudioAction::AccentCancel|StudioAction::AccentInfo|StudioAction::AccentInfoBack|StudioAction::StyleHistory|StudioAction::StyleHistoryBack|StudioAction::StyleUndo|StudioAction::StyleRedo|StudioAction::StyleCompare|StudioAction::StyleCompareBack|StudioAction::AppliedHistory|StudioAction::AppliedHistoryBack|StudioAction::AppliedUndo|StudioAction::AppliedRedo|StudioAction::AppliedPreview))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(..)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::DisplayTools(_)));
      #[cfg(feature="slint-about")]
      let lesson_row=false;
      if matches!(action,LauncherAction::CommandRefine(_))||lesson_row&&!self.access_tools.outline_focus(){

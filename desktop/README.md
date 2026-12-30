@@ -331,3 +331,7 @@ Back returns to the same bit.
 Data Size Fit: Usage shows whole percent used (rounded down), exact spare or
 shortfall bytes, and explicit missing, zero-limit or over-capacity states.
 It compares the two entered registers only; no actual device is read.
+
+Desktop Tour has eleven lessons across three index pages. Session Status
+opens the live status tray without changing settings or launching an app;
+its explicit Close returns to the same lesson and preserves read progress.
