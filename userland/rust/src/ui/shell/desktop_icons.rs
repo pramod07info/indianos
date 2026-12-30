@@ -95,7 +95,7 @@ fn organize(action: Organize) -> Icon {
         Organize::Target(slot) => app(slot),
         Organize::Page(p) => organizer(p),
         Organize::Place(..) | Organize::PreviewPick(..) | Organize::PreviewPair(_) => Icon::Bounds,
-        Organize::Cascade | Organize::Reveal => Icon::Windows,
+        Organize::Cascade | Organize::PreviewCascade | Organize::Reveal => Icon::Windows,
         Organize::Swap | Organize::PreviewSwap => Icon::Compare,
         Organize::Save => Icon::Save,
         Organize::Apply | Organize::PreviewApply => Icon::Check,

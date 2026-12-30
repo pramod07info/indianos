@@ -6280,6 +6280,14 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(empty_pair, "organizer-title", "PAIR FIT")
     verify_text_pixels(empty_pair, "organizer-pair-files-next", "NONE")
     verify_text_pixels(empty_pair, "organizer-pair-status", "CHOOSE AN ARRANGEMENT")
+    cx=(width-win_w)//4;cy=48+(height-90-win_h)//4
+    click(275,295)
+    park_preview()
+    cascade=shot("pair-fit-cascade-preview")
+    verify_text_pixels(cascade,"organizer-pair-files-next",f"{cx} X {cy}")
+    verify_text_pixels(cascade,"organizer-pair-term-next",f"{min(cx+32,width-win_w)} X {min(cy+32,height-42-win_h)}")
+    verify_text_pixels(cascade,"organizer-pair-status","REVIEW BEFORE APPLY")
+    click(94,72);click(470,160) # Cancel.
     tx, ty = width - win_w - 36, height - win_h - 65
     click(470,255) # Exact swap preview; no action until Apply.
     park_preview()

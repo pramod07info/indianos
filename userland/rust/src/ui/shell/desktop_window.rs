@@ -123,6 +123,8 @@ enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swa
  #[cfg(not(feature="slint-about"))]
  PreviewSwap,
  #[cfg(not(feature="slint-about"))]
+ PreviewCascade,
+ #[cfg(not(feature="slint-about"))]
  PreviewApply,
  Nudge(i16,i16), Step(u16), Align(u8), Center(bool),
  #[cfg(not(feature="slint-about"))] SnapAxis(bool),
@@ -130,7 +132,7 @@ enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swa
 type Positions = [(u16,u16);2];
 #[cfg(not(feature="slint-about"))]
 #[derive(Clone,Copy)]
-enum PlacementIntent { Single(u16,u16), Pair(bool), Swap }
+enum PlacementIntent { Single(u16,u16), Pair(bool), Swap, Cascade }
 #[cfg(not(feature="slint-about"))]
 #[derive(Clone,Copy)]
 struct PlacementPreview {
@@ -253,6 +255,11 @@ impl WindowOrganizer {
   next[self.target]=(x,y);
   Self::projected_positions(frame,next)
  }
+ fn cascade_positions(frame:&DesktopFrame)->Positions{
+  let x=(frame.width-frame.windows[0].width)/4;
+  let y=48+(frame.height-90-frame.windows[0].height)/4;
+  [(x,y),(x+32,y+32)]
+ }
  #[cfg(not(feature="slint-about"))]
  fn pair_positions(frame:&DesktopFrame,horizontal:bool)->Option<Positions>{
   let [a,b]=frame.windows;
@@ -289,6 +296,10 @@ impl WindowOrganizer {
   match p.preset{
    PlacementIntent::Single(x,y)=>Some(self.placement_position(frame,x,y)),
    PlacementIntent::Pair(horizontal)=>Self::pair_positions(frame,horizontal),
+   PlacementIntent::Cascade=>{
+    if frame.windows.iter().any(|w|w.minimized){return None;}
+    Some(Self::projected_positions(frame,Self::cascade_positions(frame)))
+   },
    PlacementIntent::Swap=>{
     if frame.windows.iter().any(|w|w.minimized){return None;}
     let before=Self::positions(frame);let swapped=[before[1],before[0]];
@@ -336,7 +347,7 @@ impl WindowOrganizer {
    #[cfg(not(feature="slint-about"))]
    Organize::PreviewPick(x,y)=>x<=2&&y<=2&&(x,y)!=(1,1),
    #[cfg(not(feature="slint-about"))]
-   Organize::PreviewPair(_)|Organize::PreviewSwap=>!tiled,
+   Organize::PreviewPair(_)|Organize::PreviewSwap|Organize::PreviewCascade=>!tiled,
    #[cfg(not(feature="slint-about"))]
    Organize::PreviewApply=>!tiled&&self.proposed_placement(frame).is_some_and(|p|p!=Self::positions(frame)),
    Organize::Undo=>!tiled&&self.undo.is_some()&&self.observed==Some(Self::positions(frame)),
@@ -376,6 +387,11 @@ impl WindowOrganizer {
     self.message=b"";
    },
    #[cfg(not(feature="slint-about"))]
+   PreviewCascade=>{
+    self.placement_preview=Some(PlacementPreview{preset:PlacementIntent::Cascade,target:self.target,windows:frame.windows,extent:(frame.width,frame.height),stale:false});
+    self.message=b"";
+   },
+   #[cfg(not(feature="slint-about"))]
    PreviewSwap=>{
     self.placement_preview=Some(PlacementPreview{preset:PlacementIntent::Swap,target:self.target,windows:frame.windows,extent:(frame.width,frame.height),stale:false});
     self.message=b"";
@@ -384,11 +400,7 @@ impl WindowOrganizer {
    PreviewApply=>if let Some(next)=self.proposed_placement(frame){
     self.replace(frame,next);self.placement_preview=None;
    },
-   Cascade=>{
-    let x=(frame.width-frame.windows[0].width)/4;
-    let y=48+(frame.height-90-frame.windows[0].height)/4;
-    self.replace(frame,[(x,y),(x+32,y+32)]);
-   },
+   Cascade=>self.replace(frame,Self::cascade_positions(frame)),
    Swap=>self.replace(frame,[before[1],before[0]]),
    Reveal=>{for w in &mut frame.windows{w.minimized=false;}self.message=b"BOTH WINDOWS VISIBLE";},
    Save=>{
@@ -550,12 +562,13 @@ const ORGANIZER_HOME:[LauncherChoice;if cfg!(feature="slint-about"){11}else{12}]
  ((416,172,196,22),OrganizerAction(Organize::Page(OrganizerPage::PairFit)),b"PAIR FIT",b""),
 ];
 #[cfg(not(feature="slint-about"))]
-const ORGANIZER_PAIR_FIT:[LauncherChoice;6]=[
+const ORGANIZER_PAIR_FIT:[LauncherChoice;7]=[
  ((32,270,180,32),OrganizerAction(Organize::PreviewPair(true)),b"SIDE BY SIDE",b"SIDE BY SIDE"),
  ((224,270,180,32),OrganizerAction(Organize::PreviewPair(false)),b"STACKED",b"STACKED"),
  ((416,270,196,32),OrganizerAction(Organize::PreviewSwap),b"SWAP PREVIEW",b"SWAP PREVIEW"),
  ((416,308,196,26),OrganizerAction(Organize::Page(OrganizerPage::PairMap)),b"COMPARE MAP",b""),
  ((32,89,180,32),OrganizerAction(Organize::Return),b"BACK",b""),
+ ((224,308,180,26),OrganizerAction(Organize::PreviewCascade),b"CASCADE",b"CASCADE"),
  ((416,89,196,32),OrganizerAction(Organize::PreviewApply),b"APPLY PAIR",b""),
 ];
 const fn precision_choice(x:i32,y:i32,op:Organize,label:&'static [u8],selected:&'static [u8])->LauncherChoice{
@@ -2594,7 +2607,7 @@ impl Manager{
      }
     },
     #[cfg(not(feature="slint-about"))]
-    Organize::PreviewPick(..)|Organize::PreviewPair(_)|Organize::PreviewSwap=>{
+    Organize::PreviewPick(..)|Organize::PreviewPair(_)|Organize::PreviewSwap|Organize::PreviewCascade=>{
      self.organizer.act(op,&mut self.frame);
      self.launcher_focus=Some(choice);
     },
@@ -2606,6 +2619,7 @@ impl Manager{
       (OrganizerAction(Organize::PreviewPick(x,y)),Some(PlacementIntent::Single(px,py)))=>x==px&&y==py,
       (OrganizerAction(Organize::PreviewPair(h)),Some(PlacementIntent::Pair(ph)))=>h==ph,
       (OrganizerAction(Organize::PreviewSwap),Some(PlacementIntent::Swap))=>true,
+      (OrganizerAction(Organize::PreviewCascade),Some(PlacementIntent::Cascade))=>true,
       _=>false,
      });
     },
@@ -3950,6 +3964,8 @@ impl Manager{
      if self.organizer.placement_preview.is_some_and(|p|matches!(p.preset,PlacementIntent::Pair(ph) if h==ph))&&self.organizer.proposed_placement(&self.frame).is_some())
      ||matches!(action,OrganizerAction(Organize::PreviewSwap)
      if self.organizer.placement_preview.is_some_and(|p|matches!(p.preset,PlacementIntent::Swap))&&self.organizer.proposed_placement(&self.frame).is_some())
+     ||matches!(action,OrganizerAction(Organize::PreviewCascade)
+     if self.organizer.placement_preview.is_some_and(|p|matches!(p.preset,PlacementIntent::Cascade))&&self.organizer.proposed_placement(&self.frame).is_some())
      ||matches!(action,LauncherAction::Converter(desktop_converter::Key::Mode(mode)) if self.converter.mode()==mode)
      ||matches!(action,LauncherAction::Converter(desktop_converter::Key::DurationPart(field)) if self.converter.duration_field()==Some(field))
      ||matches!(action,LauncherAction::Capacity(desktop_capacity::Key::Unit(unit)) if self.capacity.unit()==unit);

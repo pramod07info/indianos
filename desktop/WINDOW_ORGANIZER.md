@@ -156,3 +156,7 @@ the optional Slint pilot changes.
 Redo Reference reapplies the most recent reversed saved-reference edit, even
 while tiled, without applying window positions. A new effective Save or Forget
 supersedes redo; an unchanged Save preserves it. Move Undo/Redo remain separate.
+
+Pair Fit now offers Cascade Preview using the same clamped bounds as the
+existing Cascade command. Review both exact origins or the pair map, then
+Apply once or Back to cancel. Hidden or stale windows cannot be applied.
