@@ -1854,6 +1854,34 @@ fn favorites_keep_explicit_routes_separate_from_recent_and_preserve_search(){
 
 #[cfg(not(feature="slint-about"))]
 #[test]
+fn enlarged_review_cancel_keeps_search_input_and_dock_close_dismisses(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());
+  wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());
+  wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  let windows=m.frame.windows;let front=m.frame.front;
+  m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+  app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,b"converter");
+  click(&mut m,285,height-57);click(&mut m,100,height-208);
+  assert_eq!(m.command_preview().unwrap().target,CommandTarget::Converter);
+  click(&mut m,100,height-80);
+  assert!(m.command_preview().is_none());
+  assert_eq!(m.command_palette().unwrap().query(),b"CONVERTER");
+  type_bytes(&mut m,b"a");
+  assert_eq!(m.command_palette().unwrap().query(),b"CONVERTERA");
+  assert!(m.frame.launcher);
+  click(&mut m,65,height-25);
+  assert!(!m.frame.launcher);assert!(m.settings.is_none());
+  assert_eq!(m.frame.windows,windows);assert_eq!(m.frame.front,front);
+  assert!(!m.open_notes);assert!(m.recent_commands.iter().all(Option::is_none));
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
 fn review_keywords_fit_every_route_and_enlarged_recents_keep_review_inert(){
  let mut p=ActionPalette::new();
  loop{

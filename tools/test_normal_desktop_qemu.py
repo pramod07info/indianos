@@ -6307,7 +6307,13 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
         (42,177,306,"RADIX HEX BINARY BITS"),(42,154,306,"DURATION SECONDS OCTAL"),(42,131,306,"BASES")))
     click((100,height-80))
     verify_text_pixels(shot("command-review-large-cancel"),"search-query","CONVERTER",(0,-81))
-    acknowledged_key(session,"a","R031.1 application launcher CLOSED")
+    # A is printable search input here, not a launcher shortcut. Use the
+    # visible Close dock action and verify an actual dismissed frame.
+    click((65,height-25))
+    move_pointer(session,pointer,park);pointer=park
+    closed_review=shot("command-review-large-closed")
+    verify_text_pixels(closed_review,"dock-apps","A APPS")
+    verify_text_pixels(closed_review,"desktop-active-app","FILES ACTIVE")
     # Large Labels is still active. Verify every reference line on the real
     # 21-row renderer and the relocated pointer targets at both viewports.
     click((460, height - 25))
