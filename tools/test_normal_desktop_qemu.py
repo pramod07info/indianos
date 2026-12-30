@@ -627,7 +627,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                 raise AssertionError("invalid calculator history row")
             x, offset, count = 42, 245 - 34 * row, 296
         else:
-            x, offset, count = {"first": (174, 250, 132), "operator": (174, 226, 132),
+            x, offset, count = {"detail-title": (36, 281, 204), "first": (174, 250, 132), "operator": (174, 226, 132),
                                 "second": (174, 202, 132), "result": (174, 178, 132),
                                 "status": (42, 143, 300), "copy-policy": (42, 123, 132), "convert": (205, 123, 132), "empty": (42, 247, 300),
                                 "confirm": (42, 249, 300), "retained": (42, 226, 300), "remove-record": (42, 226, 300), "remove-undo": (42, 65, 132),
@@ -5158,12 +5158,21 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(history, "calculator-history-row-0", "1 RESULT 16")
     press("ret", selected)
     detail = shot("calculator-history-detail")
-    verify_text_pixels(detail, "settings-title", "CALC HISTORY ITEM")
+    verify_text_pixels(detail, "calculator-history-detail-title", "CALC HISTORY ITEM")
     verify_text_pixels(detail, "calculator-history-first", "128")
     verify_text_pixels(detail, "calculator-history-operator", "DIV")
     verify_text_pixels(detail, "calculator-history-second", "8")
     verify_text_pixels(detail, "calculator-history-result", "16")
     verify_text_pixels(detail, "calculator-history-status", "USE RESULT TO START")
+    click(utility_park,(290,height-274)) # Explicitly stage the historical expression.
+    staged_replay=shot("calculator-history-replay-staged")
+    verify_text_pixels(staged_replay,"calculator-first","128")
+    verify_text_pixels(staged_replay,"calculator-operator","DIV")
+    verify_text_pixels(staged_replay,"calculator-value","8")
+    verify_text_pixels(staged_replay,"calculator-status","PRESS EQUAL")
+    click(utility_park,(70,height-62)) # Cancel staged expression with Clear.
+    click(utility_park,(310,height-274));click(utility_park,(100,height-237))
+    verify_text_pixels(shot("calculator-history-replay-canceled"),"calculator-history-result","16")
     press("ret", selected)  # Back is the safe initial focus.
     verify_text_pixels(shot("calculator-history-review-canceled"), "calculator-history-row-0", "1 RESULT 16")
     press("ret", selected)
@@ -5199,7 +5208,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(typed_copy, "converter-output", "68F")
     click(utility_park, (310, height - 62))  # Return to exact record, converter copy discarded.
     returned_copy = shot("calculator-history-copy-returned")
-    verify_text_pixels(returned_copy, "settings-title", "CALC HISTORY ITEM")
+    verify_text_pixels(returned_copy, "calculator-history-detail-title", "CALC HISTORY ITEM")
     verify_text_pixels(returned_copy, "calculator-history-result", "16")
     verify_text_pixels(returned_copy, "calculator-history-status", "CLEAR CURRENT FIRST")
     press("ret", selected)  # Convert remains selected and creates a fresh copy.

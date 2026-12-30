@@ -1767,7 +1767,15 @@ class NormalDesktopControls(unittest.TestCase):
             # Reverse duration composition preserves Cancel; Undo adds five exact assertions.
             # Byte order adds six exact fields, one inert-input check and
             # all six bit-review fields on return.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 518)
+            # History replay adds the four staged expression fields and
+            # exact retained history after explicit Clear. Keep all earlier
+            # checks and require this new ordered sequence independently.
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 523)
+            replay=[("calculator-first","128"),("calculator-operator","DIV"),
+                    ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
+                    ("calculator-history-result","16")]
+            actual=[(check[0],check[1]) for check in new_checks]
+            self.assertTrue(any(actual[i:i+5]==replay for i in range(len(actual)-4)))
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-byte-order"],
                 ["BYTE ORDER VIEW","BIG ENDIAN","80 00 00 01","LITTLE ENDIAN","01 00 00 80","NO MEMORY READ","80 00 00 01","80 00 00 01"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-bit-position"],

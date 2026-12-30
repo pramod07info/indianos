@@ -20,7 +20,7 @@ impl Key{
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum HistoryPage{List,Detail(u8),ConfirmRemove(u8),ConfirmClear,Memory}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Convert,ViewBits,ToCapacity,Clear,CancelClear,ConfirmClear,Remove,CancelRemove,ConfirmRemove,UndoRemove,MemoryOpen,MemoryStore,MemoryRecall,MemoryAdd,MemorySub,MemoryClear,MemoryUndo}
+pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Replay,Convert,ViewBits,ToCapacity,Clear,CancelClear,ConfirmClear,Remove,CancelRemove,ConfirmRemove,UndoRemove,MemoryOpen,MemoryStore,MemoryRecall,MemoryAdd,MemorySub,MemoryClear,MemoryUndo}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 struct Record{a:i32,op:Operator,b:i32,result:i32}
 const HISTORY:usize=4;
@@ -114,6 +114,16 @@ impl Calculator{
   let Some(record)=self.history[usize::from(slot)]else{return false;};
   self.entry=record.result;self.typed=true;self.negative=record.result<0;
   self.result=true;self.repeat=None;self.status=b"RESULT LOADED";true
+ }
+ // Re-stage a completed expression only when the current input is
+ // available. A separate Equal is required to append any new record.
+ pub(super) fn replay_record(&mut self,slot:u8)->bool{
+  if !self.can_use(slot){return false;}
+  let Some(record)=self.history[usize::from(slot)]else{return false;};
+  self.first=Some((record.a,record.op));self.entry=record.b;
+  self.typed=true;self.negative=record.b<0;self.result=false;
+  self.invalid_entry=false;self.repeat=None;self.status=b"PRESS EQUAL";
+  true
  }
  /// The utility handoff never displaces an unfinished expression,
  /// rejected input, or exclusively typed number. The source is unsigned,
@@ -210,7 +220,7 @@ impl Calculator{
   match (page,action){
    (HistoryPage::List,HistoryAction::Select(slot))=>self.has_record(slot),
    (HistoryPage::List,HistoryAction::Clear)|(HistoryPage::ConfirmClear,HistoryAction::ConfirmClear)=>self.has_history(),
-   (HistoryPage::Detail(slot),HistoryAction::Use)=>self.can_use(slot),
+   (HistoryPage::Detail(slot),HistoryAction::Use|HistoryAction::Replay)=>self.can_use(slot),
    (HistoryPage::Detail(slot),HistoryAction::Remove)|(HistoryPage::ConfirmRemove(slot),HistoryAction::ConfirmRemove)=>self.has_record(slot),
    (HistoryPage::List,HistoryAction::UndoRemove)=>self.can_undo_remove(),
    (HistoryPage::Detail(slot),HistoryAction::Convert|HistoryAction::ToCapacity)=>self.converted_value(slot).is_some(),
@@ -361,16 +371,18 @@ const HISTORY_LIST:[LauncherChoice;8]=[
 ];
 pub(super) const MEMORY_ENTRY:usize=6;
 pub(super) const CAPACITY_ENTRY:usize=2;
-pub(super) const CONVERT_ENTRY:usize=4;
+pub(super) const CONVERT_ENTRY:usize=5;
+pub(super) const EQUAL_ENTRY:usize=18;
 pub(super) const REMOVE_ENTRY:usize=3;
-const HISTORY_DETAIL:[LauncherChoice;5]=[
+const HISTORY_DETAIL:[LauncherChoice;6]=[
  history_choice(32,104,153,HistoryAction::Back,b"BACK"),
  history_choice(195,104,153,HistoryAction::Use,b"USE RESULT"),
  ((195,70,153,24),LauncherAction::CalculatorHistory(HistoryAction::ToCapacity),b"DATA SIZE",b""),
  ((32,70,153,24),LauncherAction::CalculatorHistory(HistoryAction::Remove),b"REMOVE",b""),
+ ((248,289,100,28),LauncherAction::CalculatorHistory(HistoryAction::Replay),b"REPLAY",b""),
  ((195,127,153,22),LauncherAction::CalculatorHistory(HistoryAction::Convert),b"CONVERT",b""),
 ];
-const HISTORY_DETAIL_NEGATIVE:[LauncherChoice;5]={
+const HISTORY_DETAIL_NEGATIVE:[LauncherChoice;6]={
  let mut choices=HISTORY_DETAIL;
  choices[CONVERT_ENTRY]=((195,127,153,22),LauncherAction::CalculatorHistory(HistoryAction::ViewBits),b"VIEW BITS",b"");
  choices
@@ -1177,6 +1189,30 @@ mod routing_tests{
    for &((x,y,width,rows),_,label,_) in &CHOICES{
     assert!(x>=32&&x+width<=348&&y<=289&&y-rows>=42&&label.len()*12<=(width-20) as usize);
    }
+  }
+ }
+ #[test]fn history_replay_stages_exact_expression_requires_equal_and_preserves_busy_work(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);route(&mut m);
+   for &key in b"s12+3="{m.control(&[b'U',key]).unwrap();}
+   m.calculator.memory_action(HistoryAction::MemoryStore);
+   let before=m.calculator;let windows=m.frame.windows;
+   click(&mut m,310,h-274);click(&mut m,100,h-236);
+   assert!(m.calculator.history_enabled(HistoryPage::Detail(0),HistoryAction::Replay));
+   click(&mut m,290,h-274);
+   assert!(m.settings==Some(SettingsPage::Calculator));assert_eq!(m.launcher_focus,Some(EQUAL_ENTRY));
+   assert_eq!(m.calculator.first,Some((-12,Operator::Add)));
+   assert_eq!(m.calculator.entry,3);assert_eq!(m.calculator.history,before.history);
+   assert_eq!(m.calculator.memory,before.memory);assert!(!m.calculator.result);
+   m.control(b"K\n").unwrap();assert_eq!(m.calculator.entry,-9);
+   assert_eq!(m.calculator.history[1],before.history[0]);
+   for &key in b"x7+"{m.control(&[b'U',key]).unwrap();}
+   let busy=m.calculator;
+   click(&mut m,310,h-274);click(&mut m,100,h-236);
+   assert!(!m.calculator.history_enabled(HistoryPage::Detail(0),HistoryAction::Replay));
+   click(&mut m,290,h-274);assert_eq!(m.calculator,busy);
+   assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::Detail(0))));
+   assert_eq!(m.frame.windows,windows);
   }
  }
  #[test]fn history_item_remove_cancel_and_undo_keep_busy_entry_and_memory(){
