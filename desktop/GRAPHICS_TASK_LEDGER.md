@@ -898,3 +898,10 @@ benchmark of the production u32 scanline compositor. The new rlib is
 metadata/code, not a linked resident guest footprint; no target allocator,
 FPU, active input, or physical-device claim is made. F01 remains In
 progress and F02 Deferred.
+
+The separate host counting allocator measured 5,935 peak temporary requested
+bytes (9 alloc/free calls per rounded draw, no retained bytes after each of
+300 draws); both rectangle controls allocated zero temporary bytes. Its
+caller-owned 307,200-byte raster is reported separately. This is useful
+allocation evidence for F01, not a guest allocator qualification for B06
+or D05; the target link/runtime and controlled guest proof remain open.

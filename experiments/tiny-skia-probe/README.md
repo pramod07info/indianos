@@ -55,3 +55,28 @@ The ranges overlap for the integer control and the rounded operation
 provides different geometry, so these measurements do not choose a
 production renderer. The 22,802-byte probe rlib and 2,098,394-byte
 candidate rlib include compiler metadata and are not mapped ELF sizes.
+
+## Temporary allocation observation
+
+Run the isolated host counting-allocator driver separately from the timing
+benchmark so measurement does not contaminate time measurements:
+
+```sh
+cargo +1.101.0 run --manifest-path experiments/tiny-skia-probe/Cargo.toml --locked --offline --release --bin heap_probe
+```
+
+Local release/offline run, 300 draws per operation, with a 307,200-byte
+caller-owned raster buffer excluded from temporary allocations:
+
+| Operation | Peak temporary requested bytes | Alloc / free calls | Retained temporary requested bytes |
+|---|---:|---:|---:|
+| Scalar rectangle | 0 | 0 / 0 | 0 |
+| tiny-skia rectangle | 0 | 0 / 0 | 0 |
+| tiny-skia rounded path | 5,935 | 2,700 / 2,700 | 0 |
+
+The instrumented host allocator's default realloc uses counted
+allocate/copy/deallocate. These are requested live bytes, not allocator
+overhead, RSS, a guest free-list fragmentation measurement, or a safe
+guest memory budget. Every iteration checks return to the exact pre-draw
+live baseline. This narrows the allocation question for the isolated
+candidate; the guest allocator/lifecycle and target execution remain open.
