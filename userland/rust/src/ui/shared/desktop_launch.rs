@@ -6,6 +6,7 @@ pub const UTILITY_INPUT: u8 = 17;
 pub const FILES_BROWSE_PRESS: u8 = 18;
 pub const FILES_ROW_FIRST: u8 = 19;
 pub const FILES_ROW_LAST: u8 = 21;
+pub const FILES_READER_PRESS:u8=22;
 
 /// Only these physical keys can enter the utility namespace. Lowercase A
 /// remains the desktop's close shortcut; uppercase A is a hex digit.
@@ -20,7 +21,11 @@ pub fn utility_input(key: u8) -> bool {
 mod files_browser_layout;
 pub const FILES_NOTES_RECT: (u16, u16, u16, u16) = (
     files_browser_layout::FIELD_X, files_browser_layout::FIELD_ROWS[6],
-    files_browser_layout::FIELD_WIDTH, files_browser_layout::FIELD_HEIGHT,
+    files_browser_layout::NOTES_ACTION_WIDTH, files_browser_layout::FIELD_HEIGHT,
+);
+pub const FILES_READER_RECT:(u16,u16,u16,u16)=(
+    files_browser_layout::READER_ACTION_X,files_browser_layout::FIELD_ROWS[6],
+    files_browser_layout::READER_ACTION_WIDTH,files_browser_layout::FIELD_HEIGHT,
 );
 
 pub fn files_action_press(request: &[u8]) -> bool {
@@ -36,6 +41,9 @@ pub fn files_notes_hit(origin:(u16,u16),point:(u16,u16))->bool{
 }
 pub fn files_browse_hit(origin:(u16,u16),point:(u16,u16))->bool{
     files_action_hit(FILES_BROWSE_RECT,origin,point)
+}
+pub fn files_reader_hit(origin:(u16,u16),point:(u16,u16))->bool{
+    files_action_hit(FILES_READER_RECT,origin,point)
 }
 /// Only three visible listing rows, never the search field, preview,
 /// gaps, Notes footer or browse badge. The PID2 page still decides whether
@@ -133,4 +141,18 @@ fn listing_row_hits_admit_only_three_exact_text_lanes(){
         assert_eq!(files_row_result(FILES_ROW_FIRST+slot),Some(slot));
     }
     for i in [0,18,22,255]{assert_eq!(files_row_result(i),None);}
+}
+
+
+#[cfg(test)]
+#[test]
+fn notes_and_reader_buttons_have_disjoint_exact_visible_label_lanes(){
+    let origin=(54,119);
+    let (x,y,w,h)=FILES_READER_RECT;
+    assert!(files_reader_hit(origin,(origin.0+x,origin.1+y)));
+    assert!(files_reader_hit(origin,(origin.0+x+w-1,origin.1+y+h-1)));
+    assert!(!files_reader_hit(origin,(origin.0+x-1,origin.1+y)));
+    assert!(!files_reader_hit(origin,(origin.0+x+w,origin.1+y)));
+    assert!(!files_notes_hit(origin,(origin.0+x,origin.1+y)));
+    assert!(!files_browse_hit(origin,(origin.0+x,origin.1+y)));
 }

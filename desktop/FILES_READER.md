@@ -126,3 +126,11 @@ unavailable listings and other tool pages ignore the selection. The first
 press on a background Files window only focuses it. The press cannot open a
 file, start Notes, write data or repeat while held. Use the existing Enter,
 O Reader or D Notes action separately to open selected content.
+
+The native listing footer has two separate explicit actions, **D Open in
+Notes** and **O Read**. Click O Read to open the selected file in Reader
+through the same existing read-only descriptor and lease path as the O
+shortcut. The pointer targets use the actual two label lanes; the gap,
+row selection, and Notes action cannot trigger Reader. Other tool pages,
+filter editing, and unavailable listings do not dispatch the pointer Read
+action. Folder preview still reports its existing rejection.

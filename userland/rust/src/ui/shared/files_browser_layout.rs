@@ -8,9 +8,15 @@ pub const BADGE_HEIGHT: u16 = 24;
 pub const BADGE_X: u16 = 15;
 pub const BADGE_WIDTH: u16 = 264;
 pub const BADGE_LABEL: &[u8] = b"V BROWSE/CLOSE";
+pub const LISTING_ACTIONS: &[u8] = b"D OPEN IN NOTES O READ";
+pub const NOTES_ACTION_WIDTH:u16=15*12;
+pub const READER_ACTION_X:u16=FIELD_X+16*12;
+pub const READER_ACTION_WIDTH:u16=6*12;
 pub const BADGE_TEXT_Y: u16 = OVERLAY_HEIGHT + 5;
 const _: () = {
     assert!(OVERLAY_HEIGHT + BADGE_HEIGHT == 134);
+    assert!(LISTING_ACTIONS.len()*12==FIELD_WIDTH as usize);
+    assert!(READER_ACTION_X+READER_ACTION_WIDTH==FIELD_X+FIELD_WIDTH);
     let mut row = 1;
     while row < FIELD_ROWS.len() {
         assert!(FIELD_ROWS[row] == FIELD_ROWS[row - 1] + FIELD_HEIGHT + 2);

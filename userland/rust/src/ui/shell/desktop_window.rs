@@ -1104,6 +1104,8 @@ pub struct Manager{
  #[cfg(not(feature="slint-about"))]
  files_row_press:Option<u8>,
  #[cfg(not(feature="slint-about"))]
+ files_reader_press:bool,
+ #[cfg(not(feature="slint-about"))]
  calculator:desktop_calculator::Calculator,
  #[cfg(not(feature="slint-about"))]
  converter:desktop_converter::Converter,
@@ -1167,6 +1169,8 @@ impl Manager{
  files_browse_press:false,
  #[cfg(not(feature="slint-about"))]
  files_row_press:None,
+ #[cfg(not(feature="slint-about"))]
+ files_reader_press:false,
  #[cfg(not(feature="slint-about"))]
  calculator:desktop_calculator::Calculator::new(),
  #[cfg(not(feature="slint-about"))]
@@ -1272,6 +1276,8 @@ impl Manager{
   if self.files_browse_press{return desktop_launch::FILES_BROWSE_PRESS;}
   #[cfg(not(feature="slint-about"))]
   if let Some(slot)=self.files_row_press{return desktop_launch::FILES_ROW_FIRST+slot;}
+  #[cfg(not(feature="slint-about"))]
+  if self.files_reader_press{return desktop_launch::FILES_READER_PRESS;}
   #[cfg(not(feature="slint-about"))]
   if self.utility_active(){return desktop_launch::UTILITY_INPUT;}
   self.launcher_mode()
@@ -2891,7 +2897,7 @@ impl Manager{
  pub fn control(&mut self,request:&[u8])->Option<u8>{
   let mut next=self.clone();
   #[cfg(not(feature="slint-about"))]
-  {next.open_notes=false;next.files_notes_press=false;next.files_browse_press=false;next.files_row_press=None;}
+  {next.open_notes=false;next.files_notes_press=false;next.files_browse_press=false;next.files_row_press=None;next.files_reader_press=false;}
   match request{
    [b'P',front @ (1|2)]=>{
     if next.switcher.is_some(){next.set_launcher(false);}
@@ -3090,6 +3096,7 @@ impl Manager{
             next.files_notes_press=desktop_launch::files_notes_hit(origin,(x,y));
             next.files_browse_press=desktop_launch::files_browse_hit(origin,(x,y));
             next.files_row_press=desktop_launch::files_row_hit(origin,(x,y));
+            next.files_reader_press=desktop_launch::files_reader_hit(origin,(x,y));
            }
           }
           next.frame.front=index as u8+1;

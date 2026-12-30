@@ -85,7 +85,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
         else if !has_entries { b"R REFRESH V CLOSE" }
         else if preview==b"BOOKMARK FILTERED" { b"Q BOOKMARK REVIEW" }
         else if total == 0 { b"X RESET FILTERS" }
-        else { b"D OPEN IN NOTES" });
+        else { layout::LISTING_ACTIONS });
     lines
 }
 

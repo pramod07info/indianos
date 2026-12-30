@@ -91,6 +91,13 @@ impl Pane {
         Some(entry.name)
     }
 
+    pub fn read_selected_from_pointer(&mut self){
+        if self.active&&self.page==Page::Listing&&self.filter_draft.is_none()&&
+            self.listing_status==ListingStatus::Ready{
+            self.open_reader(false);
+        }
+    }
+
     pub fn select_visible_row(&mut self,row:u8){
         if self.active&&self.page==Page::Listing&&self.filter_draft.is_none()&&
             self.listing_status==ListingStatus::Ready&&self.model.select_visible_row(usize::from(row)){

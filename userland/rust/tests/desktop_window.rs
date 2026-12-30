@@ -1373,3 +1373,21 @@ fn files_pointer_rows_emit_exact_one_shot_selection_without_opening_or_typing(){
     m.control(&pointer(x+24,y+48,false)).unwrap();
     m.quarantine_pointer();m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),0);
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn files_reader_pointer_action_is_distinct_from_notes_and_fresh_only(){
+    let mut m=Manager::new(&initial()).unwrap();
+    let (x,y)=m.client_origin(0).unwrap();
+    let read=pointer(x+240,y+100,true);
+    let release=pointer(x+240,y+100,false);
+    m.control(&read).unwrap();assert_eq!(m.acknowledgement_mode(),22);
+    m.control(&read).unwrap();assert_eq!(m.acknowledgement_mode(),0);
+    m.control(&release).unwrap();
+    m.control(&pointer(x+24,y+100,true)).unwrap();assert_eq!(m.acknowledgement_mode(),16);
+    m.control(&pointer(x+24,y+100,false)).unwrap();
+    m.control(b"K2").unwrap();
+    m.control(&read).unwrap();assert_eq!(m.acknowledgement_mode(),0);assert_eq!(m.front(),1);
+    m.control(&release).unwrap();m.quarantine_pointer();
+    m.control(&read).unwrap();assert_eq!(m.acknowledgement_mode(),0);
+}

@@ -1693,7 +1693,7 @@ fn desktop_control(request:&[u8])->(u32,u8){
         let result=message[10];
         if result==desktop_launch::OPEN_NOTES{
             if message[9]!=2||!desktop_launch::notes_input(request){exit(246);}
-        }else if matches!(result,desktop_launch::FILES_NOTES_PRESS|desktop_launch::FILES_BROWSE_PRESS)||
+        }else if matches!(result,desktop_launch::FILES_NOTES_PRESS|desktop_launch::FILES_BROWSE_PRESS|desktop_launch::FILES_READER_PRESS)||
             desktop_launch::files_row_result(result).is_some(){
             if message[9]!=1||!desktop_launch::files_action_press(request){exit(246);}
         }else if result!=desktop_launch::UTILITY_INPUT&&(result>14||result>=12&&request!=b"Vp"){exit(246);}
@@ -2225,6 +2225,12 @@ fn r031_shell()->!{
             if launcher_mode==desktop_launch::OPEN_NOTES{
                 launcher_mode=0;
                 desktop_open_notes(prior_mode,&request,&mut terminal_edit);
+            }else if launcher_mode==desktop_launch::FILES_READER_PRESS{
+                launcher_mode=0;
+                if prior_mode==0&&previous==1&&front==1&&files_browser_open&&!cfg!(feature="test-slint-panel-input"){
+                    files_browser_open=desktop_files_pane(b"READER",front);
+                    write(b"desktop Files Reader action acknowledged");
+                }
             }else if let Some(row)=desktop_launch::files_row_result(launcher_mode){
                 launcher_mode=0;
                 if prior_mode==0&&previous==1&&front==1&&files_browser_open&&!cfg!(feature="test-slint-panel-input"){
@@ -2749,6 +2755,12 @@ fn r031_files()->!{
                         reply[5..5+raw.len()].copy_from_slice(raw);
                         suite_send(1,&reply[..5+raw.len()]);
                     }else{suite_send(1,b"VIEWOPEN");}
+                }
+                #[cfg(feature="desktop-files")]
+                b"READER"=>{
+                    browse.read_selected_from_pointer();
+                    if !browse.publish(){exit(91);}
+                    suite_send(1,if browse.active{b"VIEWOPEN"}else{b"VIEWCLOSED"});
                 }
                 #[cfg(feature="desktop-files")]
                 [b'J',row @ 0..=2]=>{
