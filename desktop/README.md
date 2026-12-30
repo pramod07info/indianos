@@ -390,3 +390,5 @@ Theme Studio contrast comparison now opens CHANGE to show signed differences bet
 Native Workspace Grid offers a 16-pixel spacing alongside Off, 32 and 64. It remains an exact physical-pixel guide behind windows, does not snap or move them, and participates in existing display reset/preset undo and redo. The optional Slint pilot retains its established controls.
 
 Display Presets now includes Fine Work: a 16-pixel workspace grid plus work area guide, with spotlight off. Its review explains the exact changes before Apply; Cancel changes nothing, and existing undo/redo restores the prior settings atomically.
+
+Notes Word Navigator previews the exact one-based column of the selected word and provides H/E shortcuts to the first and last words. Navigation stays read-only until Enter jumps or S selects; cancel preserves the original cursor and draft, including empty drafts.
