@@ -47,6 +47,13 @@ def verify(output: Path, width: int, height: int) -> None:
         verify_text_pixels(frame(name),"organizer-title","PLACEMENT MAP")
     verify_text_pixels(frame("placement-map-empty"),"placement-map-empty","NO VALID PROPOSAL")
     verify_text_pixels(frame("placement-preview-canceled"),"organizer-title","PLACE WINDOW")
+    old, rounded = frame("launcher-before"), frame("launcher-soft-panel")
+    for x in (*range(20, 24), *range(356, 360)):
+        if color_at(old, x, height - 225) != color_at(rounded, x, height - 225):
+            raise AssertionError("Soft panel rounded corner changed underlying pixels")
+    for x in (24, 100, 355):
+        if color_at(rounded, x, height - 225) != bytes((155, 171, 204)):
+            raise AssertionError("Soft panel border is missing")
     verify_hindi_title(frame("hindi-files-title"),"FILES",enabled=True)
     verify_hindi_switcher(frame("hindi-window-switcher"),enabled=True)
     verify_hindi_title(frame("hindi-terminal-title"),"TERMINAL",enabled=True)

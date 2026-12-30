@@ -406,3 +406,11 @@ Files Reader Byte Detail offers N NEAR to inspect the nearest occurrence of the 
 Calculator History EXACT STATS shows the mean and median of retained signed results as exact integer quotients, signed remainders, and denominators. It uses wide intermediates, does not round away fractional values, and preserves the original result sequence, current expression and memory.
 
 Files Reader text-match listing now has C NEAR to review the exact match start closest to the current reader location, using the same lower-offset tie rule as Byte Detail. Search rule and scope are preserved; Enter is still needed to jump.
+
+The native Apps, Settings and other ordinary shell-modal panels now use a
+small rounded outline and heading, without changing their rectangular input
+fence or window geometry. High Contrast retains square high-visibility
+edges, and joined command refinements retain their original rectangle.
+The independent host pixel contract checks both supported viewport sizes;
+the ordinary QEMU launcher scenario also checks the exact corner/background
+and border pixels. This is native software chrome, not a Slint or GPU change.

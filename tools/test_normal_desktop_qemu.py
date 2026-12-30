@@ -2700,6 +2700,15 @@ def exercise_launcher_app_rows(session: QemuSession, folder: Path, size: tuple[i
         if app == "Terminal":
             icons = session.shot(folder / "desktop-0-native-launcher-icons.ppm")
             verify_text_pixels(icons, "launcher-title", "APPLICATIONS")
+            # The native rounded outline preserves the underlying exact
+            # pixels outside its top corners and its full border within.
+            top = height - 225
+            for x in (*range(20, 24), *range(356, 360)):
+                if color_at(icons, x, top) != color_at(original, x, top):
+                    raise AssertionError("Rounded launcher corner did not preserve underlying pixels")
+            for x in (24, 100, 355):
+                if color_at(icons, x, top) != bytes((155, 171, 204)):
+                    raise AssertionError("Rounded launcher top border is missing")
             # At local row two, the folder has a short tab, while Terminal
             # has a complete top edge. Require the clear padding as well.
             ink, background = bytes((38, 53, 80)), bytes((215, 224, 255))

@@ -3403,9 +3403,23 @@ impl Manager{
    // focus treatments; conservatively leave all rows below its top.
    let cover=if self.command_refinements_visible(){bottom.max(COMMAND_REFINE_PANEL.1)}else{bottom};
    if !cull||i32::from(y)>=h-cover-32{
-   r.fill(left,h-bottom,width,rows,line);
-   r.fill(left+1,h-bottom+1,width-2,rows-2,shell);
-   r.fill(left+6,h-bottom+10,width-12,30,title);
+   #[cfg(not(feature="slint-about"))]
+   let softened=self.access&HIGH_CONTRAST==0&&!self.command_refinements_visible();
+   #[cfg(feature="slint-about")]
+   let softened=false;
+   if softened{
+    // Only the non-interactive panel outline changes; the modal keeps its
+    // original rectangular hit/occlusion fence (no corner click-through).
+    #[cfg(not(feature="slint-about"))] {
+     r.rounded(left,h-bottom,width,rows,&[4,2,1,1,0,0],line);
+     r.rounded(left+1,h-bottom+1,width-2,rows-2,&[3,1,1,0,0],shell);
+     r.rounded(left+6,h-bottom+10,width-12,30,&[2,1,0,0],title);
+    }
+   }else{
+    r.fill(left,h-bottom,width,rows,line);
+    r.fill(left+1,h-bottom+1,width-2,rows-2,shell);
+    r.fill(left+6,h-bottom+10,width-12,30,title);
+   }
    if self.command_refinements_visible(){
     let (x,y,w,rows)=COMMAND_REFINE_PANEL;
     r.fill(x,h-y,w,rows,line);
@@ -4441,6 +4455,14 @@ impl SceneRow<'_>{
   let left=i64::from(x).clamp(0,self.pixels.len() as i64) as usize;
   let right=(i64::from(x)+i64::from(width)).clamp(0,self.pixels.len() as i64) as usize;
   if left<right{self.pixels[left..right].fill(color);}
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn rounded(&mut self,x:i32,y:i32,width:i32,height:i32,insets:&[i32],color:u32){
+  let offset=self.y-y;
+  if offset<0||offset>=height||width<=0{return;}
+  let edge=offset.min(height-1-offset) as usize;
+  let inset=insets.get(edge).copied().unwrap_or(0).min(width/2);
+  self.fill(x+inset,self.y,width-2*inset,1,color);
  }
  fn text(&mut self,x:i32,y:i32,bytes:&[u8],color:u32){
   let dy=self.y-y;if !(0..14).contains(&dy){return;}

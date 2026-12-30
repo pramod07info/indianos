@@ -2161,3 +2161,48 @@ fn app_search_text_recovery_is_independent_of_clear_and_parked_command_query(){
   assert_eq!(m.app_search.as_ref().unwrap().query(),b"BROWSE");
  }
 }
+
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn native_menu_rounding_preserves_inner_and_high_contrast_pixels(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());
+  wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());
+  wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  wire[48..50].copy_from_slice(&(width-30).to_le_bytes());
+  wire[50..52].copy_from_slice(&100u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  let (left,bottom,w,rows)=LAUNCHER_PANEL;let top=i32::from(height)-bottom;
+  let render=|m:&Manager,y:i32|{
+   let mut row=vec![0;width as usize];
+   m.render_row(y as u16,&mut row,[0x00ff0000,0x0000ff00,0x000000ff],|_,_,_|Some(())).unwrap();
+   row
+  };
+  let before=render(&m,top);
+  m.control(b"Ka").unwrap();
+  assert!(m.frame.launcher);
+  let rounded=render(&m,top);
+  let left=left as usize;let right=left+w as usize;
+  assert_eq!(&rounded[left..left+4],&before[left..left+4]);
+  assert_eq!(&rounded[right-4..right],&before[right-4..right]);
+  assert_ne!(rounded[left+4],before[left+4]);
+  assert_eq!(rounded[left+4],rounded[right-5]);
+  let center=render(&m,top+rows/2);
+  assert_ne!(center[left],center[left+1]);
+  assert_eq!(center[left],center[right-1]);
+  m.access=HIGH_CONTRAST;
+  let square=render(&m,top);
+  assert_eq!(square[left],square[left+4]);
+  assert_eq!(square[right-1],square[left]);
+  // The outer rectangle remains the original modal geometry. Clicking
+  // its transparent looking corner must not dismiss/focus/drag anything.
+  assert_eq!(m.launcher_panel(),LAUNCHER_PANEL);
+  m.access=0;let prior=m.frame.windows;let front=m.frame.front;
+  click(&mut m,left as u16,top as u16);
+  assert!(m.frame.launcher);assert_eq!(m.frame.front,front);
+  assert_eq!(m.frame.windows,prior);
+ }
+}
