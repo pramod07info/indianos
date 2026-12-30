@@ -48,6 +48,9 @@ impl Tools {
         self.visit_cursor = self.visit_count;
         self.visit_count += 1;
     }
+    pub fn visit_at(&self, index: usize) -> Option<usize> {
+        (index < self.visit_count).then(|| self.visits[index])
+    }
     pub fn visit_position(&self) -> (usize, usize) {
         (if self.visit_count == 0 { 0 } else { self.visit_cursor + 1 }, self.visit_count)
     }
@@ -439,8 +442,12 @@ impl Reader {
         let target = if forward { cursor.checked_add(1).filter(|&i| i < self.tools.visit_count) }
             else { cursor.checked_sub(1) };
         let Some(index) = target else { return false; };
+        self.select_visit(index)
+    }
+    pub fn select_visit(&mut self, index: usize) -> bool {
+        let Some(offset) = self.tools.visit_at(index).filter(|&offset| offset < self.len) else { return false; };
         self.tools.visit_cursor = index;
-        self.present_offset(self.tools.visits[index]);
+        self.present_offset(offset);
         true
     }
     pub fn clear_travel(&mut self) {

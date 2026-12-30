@@ -761,7 +761,7 @@ impl Pane {
     fn reader_tool_key(&mut self, key: u8) {
         self.preview_len = 0;
         if key == b'\t' {
-            self.page = if self.page == Page::ReaderMatchRange { Page::ReaderMatches } else { Page::Reader };
+            self.page = match self.page { Page::ReaderMatchRange => Page::ReaderMatches, Page::ReaderTrail(_) => Page::ReaderJump, _ => Page::Reader };
             return;
         }
         match self.page {
@@ -769,6 +769,7 @@ impl Pane {
                 b'b' => self.reader.choose_jump(JumpUnit::Byte),
                 b'r' => self.reader.choose_jump(JumpUnit::Row),
                 b'p' => self.reader.choose_jump(JumpUnit::Percent),
+                b'h' => { self.page = Page::ReaderTrail(self.reader.tools.visit_position().0.saturating_sub(1)); }
                 b'c' => { self.reader.clear_travel(); self.set_preview(b"LOCATIONS CLEARED"); }
                 b'\n' => {
                     if self.reader.submit_jump() {
@@ -778,6 +779,17 @@ impl Pane {
                 }
                 k => self.reader.digit(k),
             },
+            Page::ReaderTrail(cursor) => {
+                let last = self.reader.tools.visit_position().1.saturating_sub(1);
+                self.page = match key {
+                    0x10 => Page::ReaderTrail(cursor.saturating_sub(1)),
+                    0x0e => Page::ReaderTrail((cursor + 1).min(last)),
+                    b'g' => Page::ReaderTrail(0),
+                    b'e' => Page::ReaderTrail(last),
+                    b'\n' if self.reader.select_visit(cursor) => { self.set_preview(b"LOCATION RESTORED"); Page::Reader }
+                    _ => self.page,
+                };
+            }
             Page::ReaderSearch => match key {
                 b'x' => self.reader.toggle_case(),
                 b'a' => self.reader.change_rule(MatchRule::Anywhere),

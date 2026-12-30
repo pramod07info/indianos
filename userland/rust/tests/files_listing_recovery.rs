@@ -1343,3 +1343,23 @@ fn undo_new_saved_view_and_copy_returns_only_destination_to_empty(){
     assert!(b.views().0[1].is_none());assert!(b.view_label(1).bytes().is_empty());
     assert_eq!(b.query(),b"ab");assert_eq!(b.restore_previous_preset(),b"NO SLOT TO RESTORE");
 }
+
+#[test]
+fn reader_trail_preview_and_direct_selection_preserve_exact_history_and_range() {
+    use files_browser::reader::{Reader, JumpUnit};
+    use files_browser_view::{reader_fields, Page};
+    let mut r=Reader::new();r.load(b"abcdefghijklmnop",false);
+    assert_eq!(reader_fields(&r,Page::ReaderTrail(0),None,b" ")[2].bytes(),b"NO RECORDED LOCATIONS");
+    for digit in b"123456789" { r.choose_jump(JumpUnit::Byte);r.digit(*digit);assert!(r.submit_jump()); }
+    assert_eq!(r.tools.visit_position(),(8,8));
+    assert_eq!(r.tools.visit_at(0),Some(2));
+    assert!(r.mark_range(false));let before=(r.location(),r.tools.visit_position(),r.tools.anchor);
+    let rows=reader_fields(&r,Page::ReaderTrail(1),None,b" ");
+    assert_eq!(rows[1].bytes(),b"VISIT 2/8");
+    assert_eq!(rows[3].bytes(),b"> 2: BYTE 3");
+    assert_eq!((r.location(),r.tools.visit_position(),r.tools.anchor),before);
+    assert!(!r.select_visit(8));assert_eq!(r.location(),9);
+    assert!(r.select_visit(1));assert_eq!(r.location(),3);assert_eq!(r.tools.visit_position(),(2,8));
+    assert_eq!(r.tools.anchor,before.2);assert!(r.travel(true));assert_eq!(r.location(),4);
+    r.load(b"short",true);assert!(!r.select_visit(0));assert_eq!(r.tools.visit_position(),(0,0));
+}

@@ -90,7 +90,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderMatches, ReaderMatchRange, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectTotals, ReaderInspectHelp }
+pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderMatches, ReaderMatchRange, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectTotals, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -102,7 +102,7 @@ impl Page {
         matches!(self, Self::ReaderCompare | Self::ReaderCompareInfo | Self::ReaderCompareRun | Self::ReaderCompareHelp | Self::ReaderCompareMore)
     }
     pub fn is_reader_tool(self) -> bool {
-        matches!(self, Self::ReaderJump | Self::ReaderSearch | Self::ReaderMatches | Self::ReaderMatchRange | Self::ReaderRange)
+        matches!(self, Self::ReaderJump | Self::ReaderTrail(_) | Self::ReaderSearch | Self::ReaderMatches | Self::ReaderMatchRange | Self::ReaderRange)
     }
 }
 
@@ -706,8 +706,26 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
             rows[4].number(position);
             rows[4].push(b"/");
             rows[4].number(total);
-            rows[5].push(if status != b" " { status } else { b"C CLEAR HISTORY" });
+            rows[5].push(if status != b" " { status } else { b"H HISTORY C CLEAR" });
             rows[6].push(b"ENTER GO  TAB BACK");
+        }
+        Page::ReaderTrail(cursor) => {
+            let (current, total) = t.visit_position();
+            rows[0].push(b"READER HISTORY");
+            rows[1].push(b"VISIT "); rows[1].number(if total == 0 { 0 } else { cursor + 1 });
+            rows[1].push(b"/"); rows[1].number(total);
+            let start = cursor / PAGE_ROWS * PAGE_ROWS;
+            if total == 0 { rows[2].push(b"NO RECORDED LOCATIONS"); }
+            for index in start..(start + PAGE_ROWS).min(total) {
+                if let Some(offset) = t.visit_at(index) {
+                    let row = &mut rows[index-start+2];
+                    row.push(if index == cursor { b"> " } else { b"  " });
+                    row.number(index + 1); row.push(b": BYTE "); row.number(offset);
+                    if index + 1 == current { row.push(b" CURRENT"); }
+                }
+            }
+            rows[5].push(b"UP/DN G/E MOVE");
+            rows[6].push(b"ENTER GO TAB CANCEL");
         }
         Page::ReaderSearch => {
             rows[0].push(b"READER SEARCH OPTIONS");

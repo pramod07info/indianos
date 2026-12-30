@@ -35,7 +35,10 @@ L opens Go To. Choose B for zero-based byte offsets, R for one-based display
 rows, or P for a whole percentage from 0 through 100. Enter applies the
 target; Backspace edits it. An invalid target leaves the current position
 alone. While reading, Y and Z travel backward and forward between recorded
-jumps. Go To's C clears that short history.
+jumps. Go To's C clears that short history. H opens the retained location list,
+with exact byte offsets and current visit marker. Up/Down or G/E preview
+entries without changing the location; Enter travels to the selected entry
+without adding or truncating history. Tab returns to Go To without moving.
 
 W opens search options. X toggles case sensitivity. A selects anywhere,
 W whole words, P word starts, and S word ends. Y limits matches to the
