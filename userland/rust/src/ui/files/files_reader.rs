@@ -317,11 +317,17 @@ impl Reader {
         self.hit = Some(offset);
         true
     }
+    // The preview and confirmation use the same validated match offsets.
+    // No position or range is changed by reviewing a candidate.
+    pub fn match_cursor_span(&self) -> Option<(usize, usize)> {
+        let start = self.match_offset(self.match_cursor)?;
+        Some((start, start + self.query_len.checked_sub(1)?))
+    }
     pub fn mark_match_cursor_range(&mut self) -> bool {
+        let Some((start, end)) = self.match_cursor_span() else { return false; };
         if !self.commit_match_cursor() { return false; }
-        let offset = self.location();
-        self.tools.anchor = Some(offset);
-        self.tools.end = Some(offset + self.query_len - 1);
+        self.tools.anchor = Some(start);
+        self.tools.end = Some(end);
         true
     }
     pub fn seek_match(&mut self, backward: bool) -> bool {

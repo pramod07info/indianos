@@ -1157,3 +1157,35 @@ fn bounded_listing_rank_matches_reference_across_permutations_orders_and_scopes(
         }
     }
 }
+
+
+#[test]
+fn match_range_review_preserves_live_range_location_and_query_until_confirmation() {
+    use files_browser::reader::{Reader, MatchRule};
+    use files_browser_view::{reader_fields, Page};
+    let mut r=Reader::new();
+    r.load(b"alpha Alpha alphabet alpha",false);
+    for &key in b"alpha" {r.query_key(key);}
+    r.change_rule(MatchRule::Word);
+    assert!(r.seek_match(false));
+    assert!(r.mark_range(false));
+    assert!(r.mark_range(true));
+    let prior=(r.location(),r.hit(),r.tools.visit_position(),r.tools.anchor,r.tools.end);
+    r.begin_match_list();
+    r.move_match_cursor(1);
+    assert_eq!(r.match_cursor_span(),Some((6,10)));
+    let review=reader_fields(&r,Page::ReaderMatchRange,None,b" ");
+    for (index,text) in [b"MARK MATCH RANGE".as_slice(),b"MATCH 2/3",b"OLD START 0",b"OLD END 0",b"NEW 6 TO 10",b"SESSION ONLY NO WRITE",b"ENTER MARK TAB CANCEL"].into_iter().enumerate() {
+        assert_eq!(review[index].bytes(),text);
+    }
+    assert_eq!((r.location(),r.hit(),r.tools.visit_position(),r.tools.anchor,r.tools.end),prior);
+    assert_eq!(reader_fields(&r,Page::ReaderMatches,None,b" ")[3].bytes(),b"> 2:6 Alpha");
+    assert!(r.mark_match_cursor_range());assert_eq!(r.selected_range(),b"Alpha");
+    assert_eq!(r.location(),6);assert_eq!(r.query(),b"alpha");
+    r.clear_query();
+    assert!(r.match_cursor_span().is_none());
+    assert!(!r.mark_match_cursor_range());
+    assert_eq!(r.selected_range(),b"Alpha");
+    assert_eq!(reader_fields(&r,Page::ReaderMatchRange,None,b" ")[1].bytes(),b"NO MATCH TO SELECT");
+    assert_eq!(r.bytes(),b"alpha Alpha alphabet alpha");
+}
