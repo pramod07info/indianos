@@ -322,3 +322,8 @@ redo; calculation, history and current input stay unchanged.
 Number Converter: Duration Build Undo now offers explicit Redo for the exact
 seconds and whether a value was entered. Cancel and switching display base
 keep recovery; editing the number or a new effective Apply supersedes it.
+
+Number Converter Bit Position: OPS previews the exact unsigned hexadecimal
+result of setting, clearing, or flipping the selected bit. It never changes
+the typed word, selected bit, file, memory register, or calculator input.
+Back returns to the same bit.

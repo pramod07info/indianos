@@ -5600,6 +5600,14 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     high=shot("converter-bit-position-high")
     for offset,label in ((231,"31"),(179,"1"),(127,"80000000")):
         verify_text_pixels(high,"converter-bit-position",label,(0,254-offset))
+    click(utility_park,(310,height-274))
+    operations=shot("converter-bit-operations-high")
+    for offset,label in ((254,"SET BIT HEX"),(231,"80000001"),(202,"CLEAR BIT HEX"),(179,"1"),(150,"FLIP BIT HEX"),(127,"1")):
+        verify_text_pixels(operations,"converter-bit-position",label,(0,254-offset))
+    enter_utility("x","9")
+    verify_text_pixels(shot("converter-bit-operations-inert"),"converter-bit-position","80000001",(0,23))
+    click(utility_park,(310,height-62))
+    verify_text_pixels(shot("converter-bit-operations-back"),"converter-bit-position","31",(0,23))
     click(utility_park,(100,height-94))
     low=shot("converter-bit-position-low")
     for offset,label in ((231,"0"),(179,"1"),(127,"1")):
