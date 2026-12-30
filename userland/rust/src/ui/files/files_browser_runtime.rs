@@ -624,12 +624,22 @@ impl Pane {
             self.page = match self.page {
                 Page::ReaderInspect => Page::Reader,
                 Page::ReaderInspectOccurrences => Page::ReaderInspectDetail,
+                Page::ReaderInspectMark => Page::ReaderInspectOccurrences,
                 _ => Page::ReaderInspect,
             };
             return;
         }
+        if self.page == Page::ReaderInspectMark {
+            if matches!(key, b'\r' | b'\n') && self.reader.mark_current_occurrence() {
+                self.page = Page::ReaderRange;
+                self.set_preview(b"BYTE RANGE SELECTED");
+            }
+            return;
+        }
         if self.page == Page::ReaderInspectOccurrences {
-            if key == b'\r' || key == b'\n' {
+            if key == b'm' && self.reader.current_occurrence_offset().is_some() {
+                self.page = Page::ReaderInspectMark;
+            } else if key == b'\r' || key == b'\n' {
                 if self.reader.jump_current_occurrence() {
                     self.page = Page::Reader;
                     self.set_preview(b"OCCURRENCE SELECTED");

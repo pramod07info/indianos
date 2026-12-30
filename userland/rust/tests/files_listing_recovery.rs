@@ -1099,3 +1099,27 @@ fn frequency_buckets_match_independent_sort_for_every_class_and_distribution() {
         }
     }
 }
+
+#[test]
+fn occurrence_mark_review_preserves_old_range_until_explicit_single_byte_commit(){
+    use files_browser::reader::{Reader, JumpUnit, inspect::Scope};
+    use files_browser_view::{reader_fields, Page};
+    let mut r=Reader::new();r.load(b"xx aabaabax",false);
+    r.choose_jump(JumpUnit::Byte);r.digit(b'3');assert!(r.submit_jump());assert!(r.mark_range(false));
+    r.choose_jump(JumpUnit::Byte);r.digit(b'9');assert!(r.submit_jump());assert!(r.mark_range(true));
+    assert!(r.set_inspection_scope(Scope::Range));r.inspector.selected=b'a';r.inspector.begin_occurrences();
+    r.with_inspector(|i,b|i.step_occurrence(b,2));
+    let loc=r.location();let visits=r.tools.visit_position();let original=r.bytes().to_vec();
+    let view=reader_fields(&r,Page::ReaderInspectMark,None,b" ");
+    for (row,expected) in [(0,b"MARK BYTE RANGE".as_slice()),(1,b"BYTE 61 AT 6"),(2,b"OLD START 3"),(3,b"OLD END 9"),
+                            (4,b"NEW 6 TO 6"),(5,b"SESSION ONLY NO WRITE"),(6,b"ENTER MARK TAB CANCEL")]{
+        assert_eq!(view[row].bytes(),expected);
+    }
+    assert_eq!(r.location(),loc);assert_eq!(r.tools.visit_position(),visits);assert_eq!(r.selected_range(),b"aabaaba");
+    assert!(r.mark_current_occurrence());assert_eq!(r.location(),6);
+    assert_eq!((r.tools.anchor,r.tools.end),(Some(6),Some(6)));assert_eq!(r.selected_range(),b"a");
+    assert_eq!(r.bytes(),original.as_slice());
+    r.inspector.selected=b'z';let now=r.tools.visit_position();
+    assert!(!r.mark_current_occurrence());assert_eq!(r.tools.visit_position(),now);
+    assert_eq!(r.selected_range(),b"a");
+}

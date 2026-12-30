@@ -90,13 +90,13 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderMatches, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectFilter, ReaderInspectHelp }
+pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderSearch, ReaderMatches, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
     }
     pub fn is_reader_inspect(self) -> bool {
-        matches!(self, Self::ReaderInspect | Self::ReaderInspectDetail | Self::ReaderInspectOccurrences | Self::ReaderInspectFilter | Self::ReaderInspectHelp)
+        matches!(self, Self::ReaderInspect | Self::ReaderInspectDetail | Self::ReaderInspectOccurrences | Self::ReaderInspectMark | Self::ReaderInspectFilter | Self::ReaderInspectHelp)
     }
     pub fn is_reader_compare(self) -> bool {
         matches!(self, Self::ReaderCompare | Self::ReaderCompareInfo | Self::ReaderCompareRun | Self::ReaderCompareHelp | Self::ReaderCompareMore)
@@ -924,6 +924,22 @@ fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD
         }
         return rows;
     }
+    if page == Page::ReaderInspectMark {
+        rows[0].push(b"MARK BYTE RANGE");
+        if let Some(offset) = reader.current_occurrence_offset() {
+            rows[1].push(b"BYTE "); put_hex(&mut rows[1], model.selected);
+            rows[1].push(b" AT "); rows[1].number(offset);
+            for (row, label, value) in [(2, b"OLD START ".as_slice(), reader.tools.anchor),
+                                        (3, b"OLD END ", reader.tools.end)] {
+                rows[row].push(label);
+                if let Some(value) = value { rows[row].number(value); } else { rows[row].push(b"NONE"); }
+            }
+            rows[4].push(b"NEW "); rows[4].number(offset); rows[4].push(b" TO "); rows[4].number(offset);
+            rows[5].push(b"SESSION ONLY NO WRITE");
+            rows[6].push(b"ENTER MARK TAB CANCEL");
+        } else { rows[1].push(b"NO MATCHING BYTE"); rows[6].push(b"TAB CANCEL"); }
+        return rows;
+    }
     if page == Page::ReaderInspectOccurrences {
         rows[0].push(b"BYTE OCCURRENCES");
         if let Some((index, count, offset)) = model.current_occurrence(bytes) {
@@ -931,7 +947,7 @@ fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD
             rows[2].push(b"OCC "); rows[2].number(index); rows[2].push(b" OF "); rows[2].number(count);
             rows[3].push(b"OFFSET "); rows[3].number(start + offset);
             write_span(&mut rows[4], start, bytes.len());
-            rows[5].push(b"UP/DOWN G/E EDGES");
+            rows[5].push(b"UP/DN G/E M MARK BYTE");
             rows[6].push(b"ENTER JUMP TAB BACK");
         } else {
             rows[1].push(b"NO MATCHING BYTE"); rows[6].push(b"TAB BACK");

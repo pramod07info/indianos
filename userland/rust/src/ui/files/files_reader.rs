@@ -256,9 +256,22 @@ impl Reader {
         true
     }
     pub fn jump_current_occurrence(&mut self) -> bool {
+        let Some(offset) = self.current_occurrence_offset() else { return false; };
+        self.go_to(offset);
+        true
+    }
+    pub fn current_occurrence_offset(&self) -> Option<usize> {
         let (bytes, start) = self.inspection();
-        let Some((_, _, local)) = self.inspector.current_occurrence(bytes) else { return false; };
-        self.go_to(start + local);
+        self.inspector.current_occurrence(bytes).map(|(_, _, local)| start + local)
+    }
+    // A one-byte session range is explicitly confirmed by the reader UI.
+    // Resolve the absolute target before modifying the previous range, since
+    // the existing range may itself be the active inspection scope.
+    pub fn mark_current_occurrence(&mut self) -> bool {
+        let Some(offset) = self.current_occurrence_offset() else { return false; };
+        self.go_to(offset);
+        self.tools.anchor = Some(offset);
+        self.tools.end = Some(offset);
         true
     }
     pub fn jump_occurrence(&mut self, last: bool) -> bool {
