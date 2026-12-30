@@ -1181,6 +1181,16 @@ fn desktop_files_browser(key:u8,front:u32)->bool{
     open
 }
 #[cfg(feature="desktop-init")]
+fn desktop_files_browser_action(key:u8,front:u32,open:&mut bool){
+    let was_open=*open;
+    *open=desktop_files_browser(key,front);
+    write(match (was_open,*open){
+        (false,true)=>b"desktop Files browser opened".as_slice(),
+        (true,false)=>b"desktop Files browser closed".as_slice(),
+        _=>b"desktop Files browser action acknowledged".as_slice(),
+    });
+}
+#[cfg(feature="desktop-init")]
 fn desktop_child_kind(name:&terminal_fs::Name)->Option<u8>{
     let mut data=[0u8;256];let n=vfs_call(8,b"/shared",b"",&mut data,0);
     if n>64{return None;}
@@ -1679,8 +1689,8 @@ fn desktop_control(request:&[u8])->(u32,u8){
         let result=message[10];
         if result==desktop_launch::OPEN_NOTES{
             if message[9]!=2||!desktop_launch::notes_input(request){exit(246);}
-        }else if result==desktop_launch::FILES_NOTES_PRESS{
-            if message[9]!=1||!desktop_launch::files_notes_press(request){exit(246);}
+        }else if matches!(result,desktop_launch::FILES_NOTES_PRESS|desktop_launch::FILES_BROWSE_PRESS){
+            if message[9]!=1||!desktop_launch::files_action_press(request){exit(246);}
         }else if result!=desktop_launch::UTILITY_INPUT&&(result>14||result>=12&&request!=b"Vp"){exit(246);}
         let acknowledged=u64::from_le_bytes(message[1..9].try_into().unwrap());
         if acknowledged==sequence{
@@ -2210,6 +2220,11 @@ fn r031_shell()->!{
             if launcher_mode==desktop_launch::OPEN_NOTES{
                 launcher_mode=0;
                 desktop_open_notes(prior_mode,&request,&mut terminal_edit);
+            }else if launcher_mode==desktop_launch::FILES_BROWSE_PRESS{
+                launcher_mode=0;
+                if prior_mode==0&&previous==1&&front==1&&!cfg!(feature="test-slint-panel-input"){
+                    desktop_files_browser_action(b'v',front,&mut files_browser_open);
+                }
             }else if launcher_mode==desktop_launch::FILES_NOTES_PRESS{
                 launcher_mode=0;
                 if prior_mode==0&&previous==1&&files_browser_open&&desktop_files_notes(false,terminal_edit){
@@ -2479,13 +2494,7 @@ fn r031_shell()->!{
                 write(b"desktop Files browser action acknowledged");
                 continue;
             }
-            let was_open=files_browser_open;
-            files_browser_open=desktop_files_browser(key,front);
-            write(match (was_open,files_browser_open){
-                (false,true)=>b"desktop Files browser opened".as_slice(),
-                (true,false)=>b"desktop Files browser closed".as_slice(),
-                _=>b"desktop Files browser action acknowledged".as_slice(),
-            });
+            desktop_files_browser_action(key,front,&mut files_browser_open);
             continue;
         }
         #[cfg(feature="desktop-init")]
@@ -2645,8 +2654,8 @@ fn r031_files()->!{
     if call(18,foreign.as_ptr() as u64,64)!=u64::MAX{exit(188);}
     #[cfg(feature="desktop-files")]
     {
-        r029_draw(&r029_command(1,1,15,files_browser_view::OVERLAY_HEIGHT,264,files_browser_view::BADGE_HEIGHT,0x0045967c,&[]));
-        r029_draw(&r029_command(1,2,18,files_browser_view::BADGE_TEXT_Y,240,14,0x00ffffff,b"FILES SERVICE PID2"));
+        r029_draw(&r029_command(1,1,files_browser_view::BADGE_X,files_browser_view::OVERLAY_HEIGHT,files_browser_view::BADGE_WIDTH,files_browser_view::BADGE_HEIGHT,0x0045967c,&[]));
+        r029_draw(&r029_command(1,2,18,files_browser_view::BADGE_TEXT_Y,240,14,0x00ffffff,files_browser_view::BADGE_LABEL));
     }
     #[cfg(not(feature="desktop-files"))]
     {

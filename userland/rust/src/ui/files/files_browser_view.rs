@@ -5,7 +5,7 @@ use crate::files_browser::{filename_extension, Browser, Entry, ListingChange, Or
 const WIDTH: usize = 22;
 #[path = "../shared/files_browser_layout.rs"]
 mod layout;
-pub use layout::{FIELD_HEIGHT, FIELD_ROWS, FIELD_X, FIELD_WIDTH, OVERLAY_HEIGHT, BADGE_HEIGHT, BADGE_TEXT_Y};
+pub use layout::{FIELD_HEIGHT, FIELD_ROWS, FIELD_X, FIELD_WIDTH, OVERLAY_HEIGHT, BADGE_HEIGHT, BADGE_TEXT_Y, BADGE_X, BADGE_WIDTH, BADGE_LABEL};
 
 #[derive(Clone, Copy)]
 pub struct Field { text: [u8; WIDTH], len: usize }

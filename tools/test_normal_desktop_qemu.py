@@ -427,6 +427,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 45 + 9 + 18, 75 + 44 + (0, 16, 32, 48, 64, 80, 96)[row], 264
     elif field == "files-lock":
         x, y, count = 45 + 9 + 18, 75 + 44 + 211, 240
+    elif field == "files-browse-button":
+        x, y, count = 45 + 9 + 18, 75 + 44 + 115, 240
     elif field in ("appearance-light", "appearance-dark"):
         x, y, count = (42 if field == "appearance-light" else 205), height - 95, 104
     elif field in ("appearance-prism", "appearance-workgrid"):
@@ -826,7 +828,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     if any(char not in GLYPHS for char in text):
         raise AssertionError("unsupported graphical glyph expectation")
     width, _, pixels = image
-    white_ink = field in ("terminal", "dock-apps", "dock-terminal", "appearance-light", "appearance-dark",
+    white_ink = field in ("terminal", "files-browse-button", "dock-apps", "dock-terminal", "appearance-light", "appearance-dark",
                           "appearance-pearl", "appearance-aurora", "appearance-prism", "appearance-workgrid",
                           "settings-accessibility-contrast-title", "settings-about-contrast-title",
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
@@ -8949,7 +8951,23 @@ def exercise_files_to_notes(session: QemuSession, folder: Path, index: int) -> N
         verify_text_pixels(shot(f"row-{row}"), f"files-browser-{row}", label)
 
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
-    acknowledged_key(session, "v", "desktop Files browser opened")
+    if index == 0:
+        baseline=shot("browse-entry")
+        verify_text_pixels(baseline,"files-browse-button","V BROWSE/CLOSE")
+        pointer=re.findall(rb"desktop physical pointer x=0x([0-9a-f]{8}) y=0x([0-9a-f]{8})",session.output)
+        if not pointer:raise AssertionError("No current pointer before Files browse action")
+        previous=tuple(int(coordinate,16) for coordinate in pointer[-1])
+        x,y,_=text_field_bounds(baseline,"files-browse-button")
+        target=(x+50,y+7)
+        move_pointer(session,previous,target)
+        for expected in ("desktop Files browser opened","desktop Files browser closed","desktop Files browser opened"):
+            start=len(session.output)
+            pointer_button(session,target,1);session.until(expected,20,since=start)
+            pointer_button(session,target,0)
+        move_pointer(session,target,(baseline[0]//2,baseline[1]//2))
+        verify_text_pixels(shot("browse-pointer-open"),"files-browser-0","SHARED FILES")
+    else:
+        acknowledged_key(session, "v", "desktop Files browser opened")
     for key in ("down", "down", "d"):
         acknowledged_key(session, key, action)
     expect(5, "FOLDERS CANNOT OPEN")

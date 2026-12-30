@@ -3,6 +3,7 @@ pub const OPEN_NOTES: u8 = 15;
 pub const FILES_NOTES_PRESS: u8 = 16;
 /// Persistent acknowledgement for a native utility modal (never an app launch).
 pub const UTILITY_INPUT: u8 = 17;
+pub const FILES_BROWSE_PRESS: u8 = 18;
 
 /// Only these physical keys can enter the utility namespace. Lowercase A
 /// remains the desktop's close shortcut; uppercase A is a hex digit.
@@ -20,12 +21,22 @@ pub const FILES_NOTES_RECT: (u16, u16, u16, u16) = (
     files_browser_layout::FIELD_WIDTH, files_browser_layout::FIELD_HEIGHT,
 );
 
-pub fn files_notes_press(request: &[u8]) -> bool {
+pub fn files_action_press(request: &[u8]) -> bool {
     matches!(request, [b'M', _, _, _, _, buttons] if buttons & 1 != 0)
 }
 
-pub fn files_notes_hit(origin: (u16, u16), point: (u16, u16)) -> bool {
-    let (x, y, w, h) = FILES_NOTES_RECT;
+pub const FILES_BROWSE_RECT: (u16,u16,u16,u16) = (
+    files_browser_layout::BADGE_X,files_browser_layout::OVERLAY_HEIGHT,
+    files_browser_layout::BADGE_WIDTH,files_browser_layout::BADGE_HEIGHT,
+);
+pub fn files_notes_hit(origin:(u16,u16),point:(u16,u16))->bool{
+    files_action_hit(FILES_NOTES_RECT,origin,point)
+}
+pub fn files_browse_hit(origin:(u16,u16),point:(u16,u16))->bool{
+    files_action_hit(FILES_BROWSE_RECT,origin,point)
+}
+fn files_action_hit(rect:(u16,u16,u16,u16),origin:(u16,u16),point:(u16,u16))->bool{
+    let (x,y,w,h)=rect;
     matches!((point.0.checked_sub(origin.0), point.1.checked_sub(origin.1)),
         (Some(dx), Some(dy)) if (x..x+w).contains(&dx) && (y..y+h).contains(&dy))
 }
@@ -75,4 +86,21 @@ fn utility_keyboard_has_no_global_power_focus_or_activation_shortcut() {
     }
     assert!(utility_input(8));
     assert!(utility_input(127));
+}
+
+
+#[cfg(test)]
+#[test]
+fn browse_button_uses_the_shared_badge_bounds_and_not_notes_footer(){
+    let origin=(54,119);
+    let (x,y,w,h)=FILES_BROWSE_RECT;
+    for point in [(origin.0+x,origin.1+y),(origin.0+x+w-1,origin.1+y+h-1)]{
+        assert!(files_browse_hit(origin,point));assert!(!files_notes_hit(origin,point));
+    }
+    for point in [(origin.0+x-1,origin.1+y),(origin.0+x+w,origin.1+y),(origin.0+x,origin.1+y-1),(origin.0+x,origin.1+y+h)]{
+        assert!(!files_browse_hit(origin,point));
+    }
+    assert!(files_action_press(b"M\0\0\0\0\x01"));
+    assert!(!files_action_press(b"M\0\0\0\0\0"));
+    assert!(!files_action_press(b"Kv"));
 }

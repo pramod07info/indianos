@@ -421,3 +421,11 @@ focus behavior are unchanged. High Contrast, the dock focus marker and
 outlined dock-key aids retain the original square tiles. The historical
 full-frame palette fingerprints still verify every pixel outside the
 independently checked dock corners, including all six palettes.
+
+The native Files service's green **V Browse/Close** badge is now a real
+pointer target as well as a visible shortcut: click it while Files is
+foreground or press V to toggle the same read-only browser. An initial
+click on a background Files window only focuses it. A held or quarantined
+pointer cannot toggle it repeatedly, and an open shell modal still owns
+the press. The PID1 broker reuses the existing browser action; there is no
+new filesystem or physical-input authority for Files.

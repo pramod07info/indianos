@@ -5,6 +5,9 @@ pub const FIELD_X: u16 = 18;
 pub const FIELD_WIDTH: u16 = 22 * 12;
 pub const OVERLAY_HEIGHT: u16 = FIELD_ROWS[6] + FIELD_HEIGHT;
 pub const BADGE_HEIGHT: u16 = 24;
+pub const BADGE_X: u16 = 15;
+pub const BADGE_WIDTH: u16 = 264;
+pub const BADGE_LABEL: &[u8] = b"V BROWSE/CLOSE";
 pub const BADGE_TEXT_Y: u16 = OVERLAY_HEIGHT + 5;
 const _: () = {
     assert!(OVERLAY_HEIGHT + BADGE_HEIGHT == 134);

@@ -1302,6 +1302,25 @@ fn files_notes_pointer_intent_is_bound_to_a_fresh_foreground_press() {
 
 #[cfg(not(feature="slint-about"))]
 #[test]
+fn files_browse_badge_is_a_fresh_foreground_press_and_never_a_notes_open(){
+    let mut m=Manager::new(&initial()).unwrap();
+    let (x,y)=m.client_origin(0).unwrap();
+    let press=pointer(x+24,y+115,true);
+    let release=pointer(x+24,y+115,false);
+    assert_eq!(m.control(&press),Some(1));
+    assert_eq!(m.acknowledgement_mode(),18);
+    m.control(&press).unwrap();assert_eq!(m.acknowledgement_mode(),0);
+    m.control(&release).unwrap();
+    m.control(b"K2").unwrap();
+    m.control(&press).unwrap();assert_eq!(m.front(),1);assert_eq!(m.acknowledgement_mode(),0);
+    m.control(&release).unwrap();
+    m.quarantine_pointer();m.control(&press).unwrap();assert_eq!(m.acknowledgement_mode(),0);
+    m.control(&release).unwrap();m.control(&press).unwrap();assert_eq!(m.acknowledgement_mode(),18);
+    m.control(&release).unwrap();m.control(b"Ka").unwrap();
+    m.control(&press).unwrap();assert_ne!(m.acknowledgement_mode(),18);
+}
+#[cfg(not(feature="slint-about"))]
+#[test]
 fn appearance_recipe_shelf_reentry_recovery_and_previews_through_pointer(){
  for (width,height) in [(640u16,480u16),(1280,800)]{
   let mut b=initial();b[8..10].copy_from_slice(&width.to_le_bytes());b[10..12].copy_from_slice(&height.to_le_bytes());
