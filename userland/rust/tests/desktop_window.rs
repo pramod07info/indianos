@@ -1352,3 +1352,24 @@ fn appearance_recipe_shelf_reentry_recovery_and_previews_through_pointer(){
   assert_eq!(header(&m,&mut row),0xf7f9ff);
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn files_pointer_rows_emit_exact_one_shot_selection_without_opening_or_typing(){
+    let mut m=Manager::new(&initial()).unwrap();
+    let (x,y)=m.client_origin(0).unwrap();
+    for (row,offset) in [32u16,48,64].into_iter().enumerate(){
+        let pressed=pointer(x+24,y+offset,true);
+        let released=pointer(x+24,y+offset,false);
+        assert_eq!(m.control(&pressed),Some(1));
+        assert_eq!(m.acknowledgement_mode(),19+row as u8);
+        assert_eq!(m.launcher_mode(),0);
+        m.control(&pressed).unwrap();assert_eq!(m.acknowledgement_mode(),0);
+        m.control(&released).unwrap();assert_eq!(m.acknowledgement_mode(),0);
+    }
+    m.control(b"K2").unwrap();
+    let p=pointer(x+24,y+48,true);
+    m.control(&p).unwrap();assert_eq!(m.front(),1);assert_eq!(m.acknowledgement_mode(),0);
+    m.control(&pointer(x+24,y+48,false)).unwrap();
+    m.quarantine_pointer();m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),0);
+}

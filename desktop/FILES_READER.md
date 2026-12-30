@@ -118,3 +118,11 @@ The browser, Reader, Compare, and Byte Inspector use the same layout with
 clear space after each heading and before the final row. The read-only
 service badge, directory, note, and lease status stay outside the overlay.
 Closing the browser restores the original Files pane.
+
+The native Files listing supports a physical single click on any of its
+three displayed file or folder rows. It selects the exact entry in the
+current filtered/sorted page; empty rows, row gaps, editing the filter,
+unavailable listings and other tool pages ignore the selection. The first
+press on a background Files window only focuses it. The press cannot open a
+file, start Notes, write data or repeat while held. Use the existing Enter,
+O Reader or D Notes action separately to open selected content.

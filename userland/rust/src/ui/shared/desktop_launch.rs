@@ -4,6 +4,8 @@ pub const FILES_NOTES_PRESS: u8 = 16;
 /// Persistent acknowledgement for a native utility modal (never an app launch).
 pub const UTILITY_INPUT: u8 = 17;
 pub const FILES_BROWSE_PRESS: u8 = 18;
+pub const FILES_ROW_FIRST: u8 = 19;
+pub const FILES_ROW_LAST: u8 = 21;
 
 /// Only these physical keys can enter the utility namespace. Lowercase A
 /// remains the desktop's close shortcut; uppercase A is a hex digit.
@@ -34,6 +36,17 @@ pub fn files_notes_hit(origin:(u16,u16),point:(u16,u16))->bool{
 }
 pub fn files_browse_hit(origin:(u16,u16),point:(u16,u16))->bool{
     files_action_hit(FILES_BROWSE_RECT,origin,point)
+}
+/// Only three visible listing rows, never the search field, preview,
+/// gaps, Notes footer or browse badge. The PID2 page still decides whether
+/// the pressed row is a valid selectable entry.
+pub fn files_row_hit(origin:(u16,u16),point:(u16,u16))->Option<u8>{
+    (0..3u8).find(|&slot|files_action_hit((
+        files_browser_layout::FIELD_X,files_browser_layout::FIELD_ROWS[2+usize::from(slot)],
+        files_browser_layout::FIELD_WIDTH,files_browser_layout::FIELD_HEIGHT),origin,point))
+}
+pub fn files_row_result(result:u8)->Option<u8>{
+    (FILES_ROW_FIRST..=FILES_ROW_LAST).contains(&result).then(||result-FILES_ROW_FIRST)
 }
 fn files_action_hit(rect:(u16,u16,u16,u16),origin:(u16,u16),point:(u16,u16))->bool{
     let (x,y,w,h)=rect;
@@ -103,4 +116,21 @@ fn browse_button_uses_the_shared_badge_bounds_and_not_notes_footer(){
     assert!(files_action_press(b"M\0\0\0\0\x01"));
     assert!(!files_action_press(b"M\0\0\0\0\0"));
     assert!(!files_action_press(b"Kv"));
+}
+
+
+#[cfg(test)]
+#[test]
+fn listing_row_hits_admit_only_three_exact_text_lanes(){
+    let origin=(54,119);let x=origin.0+files_browser_layout::FIELD_X;
+    for slot in 0..3u8{
+        let y=origin.1+files_browser_layout::FIELD_ROWS[2+usize::from(slot)];
+        assert_eq!(files_row_hit(origin,(x,y)),Some(slot));
+        assert_eq!(files_row_hit(origin,(x+263,y+13)),Some(slot));
+        for point in [(x-1,y),(x+264,y),(x,y+14),(x,y-1)]{
+            assert_eq!(files_row_hit(origin,point),None);
+        }
+        assert_eq!(files_row_result(FILES_ROW_FIRST+slot),Some(slot));
+    }
+    for i in [0,18,22,255]{assert_eq!(files_row_result(i),None);}
 }

@@ -788,6 +788,15 @@ impl Browser {
         (rows, start, count)
     }
 
+    /// Select only a row in the currently displayed filtered/sorted page.
+    /// A blank row or empty/replaced listing is inert; no path or read
+    /// request is created from the pointer coordinates.
+    pub fn select_visible_row(&mut self,slot:usize)->bool{
+        let (rows,_,_)=self.page();
+        let Some(Some(entry))=rows.get(slot)else{return false;};
+        self.selected=Some(*entry);true
+    }
+
     fn index(&self, ordered: &[Option<Entry>]) -> Option<usize> {
         let selected = self.selected?;
         ordered.iter().position(|e| *e == Some(selected))

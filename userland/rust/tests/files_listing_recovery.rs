@@ -1479,3 +1479,20 @@ fn reader_jump_preview_resolves_exact_byte_row_and_percent_without_moving() {
     assert_eq!(reader_fields(&r,Page::ReaderJump,None,b" ")[5].bytes(),b"TARGET OUT OF RANGE");
     r.choose_jump(JumpUnit::Byte);assert_eq!(reader_fields(&r,Page::ReaderJump,None,b" ")[5].bytes(),b"H HISTORY C CLEAR");
 }
+
+#[test]
+fn pointer_row_selection_is_exact_current_filtered_page_and_blank_is_inert(){
+    let mut b=Browser::new();
+    b.refresh(b"f:a\nf:b\nf:c\nf:d\nf:e\n").unwrap();
+    assert!(b.select_visible_row(2));assert_eq!(b.selected().unwrap().name.as_bytes(),b"c");
+    b.move_by(1);assert_eq!(b.selected().unwrap().name.as_bytes(),b"d");
+    assert!(b.select_visible_row(1));assert_eq!(b.selected().unwrap().name.as_bytes(),b"e");
+    assert!(!b.select_visible_row(2));assert_eq!(b.selected().unwrap().name.as_bytes(),b"e");
+    assert!(!b.select_visible_row(99));
+    b.filter_key(b'b');
+    assert!(b.select_visible_row(0));assert_eq!(b.selected().unwrap().name.as_bytes(),b"b");
+    assert!(!b.select_visible_row(1));assert_eq!(b.query(),b"b");
+    b.refresh(b"f:a\nf:d\n").unwrap();
+    assert!(!b.select_visible_row(0));assert!(b.selected().is_none());
+    assert_eq!(b.query(),b"b");
+}

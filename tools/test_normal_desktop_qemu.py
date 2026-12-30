@@ -8964,12 +8964,25 @@ def exercise_files_to_notes(session: QemuSession, folder: Path, index: int) -> N
             start=len(session.output)
             pointer_button(session,target,1);session.until(expected,20,since=start)
             pointer_button(session,target,0)
-        move_pointer(session,target,(baseline[0]//2,baseline[1]//2))
-        verify_text_pixels(shot("browse-pointer-open"),"files-browser-0","SHARED FILES")
+        center=(baseline[0]//2,baseline[1]//2)
+        move_pointer(session,target,center)
+        opened=shot("browse-pointer-open")
+        verify_text_pixels(opened,"files-browser-0","SHARED FILES")
+        x,y,_=text_field_bounds(opened,"files-browser-4")
+        row=(x+80,y+7)
+        move_pointer(session,center,row)
+        boundary=len(session.output)
+        pointer_button(session,row,1)
+        session.until("desktop Files pointer selection acknowledged",20,since=boundary)
+        pointer_button(session,row,0);move_pointer(session,row,center)
+        verify_text_pixels(shot("pointer-folder-selected"),"files-browser-4","> DIR DOCS")
+        if any(marker in session.output[boundary:] for marker in (NAMED_COMMIT.encode(),named_read.encode(),open_confirm.encode())):
+            raise AssertionError("Single-click Files selection opened or mutated an entry")
+        acknowledged_key(session,"d",action)
     else:
         acknowledged_key(session, "v", "desktop Files browser opened")
-    for key in ("down", "down", "d"):
-        acknowledged_key(session, key, action)
+        for key in ("down", "down", "d"):
+            acknowledged_key(session, key, action)
     expect(5, "FOLDERS CANNOT OPEN")
     for key in ("up", "f", "a", "tab"):
         acknowledged_key(session, key, action)

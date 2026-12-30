@@ -91,6 +91,13 @@ impl Pane {
         Some(entry.name)
     }
 
+    pub fn select_visible_row(&mut self,row:u8){
+        if self.active&&self.page==Page::Listing&&self.filter_draft.is_none()&&
+            self.listing_status==ListingStatus::Ready&&self.model.select_visible_row(usize::from(row)){
+            self.preview_len=0;
+        }
+    }
+
     pub fn key(&mut self, key: u8) {
         if !self.active {
             if key == b'v' {
