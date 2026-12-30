@@ -99,6 +99,7 @@ pub struct Browser {
     shortlist: [Option<Entry>; SHORTLIST_LIMIT],
     shortlist_cursor: usize,
     removed_shortlist: Option<(usize, Entry)>,
+    priority_undo: Option<u8>,
     views: [Option<SavedView>; VIEW_SLOTS],
     view_cursor: usize,
     view_labels: [ViewLabel; VIEW_SLOTS],
@@ -115,7 +116,7 @@ impl Browser {
             entries: [None; CAPACITY], order: Order::Source,
             query: [0; MAX_NAME], query_len: 0, selected: None,
             scope: Scope::All, matching: Match::Contains, extension: None, mark: None,
-            shortlist: [None; SHORTLIST_LIMIT], shortlist_cursor: 0, removed_shortlist: None,
+            shortlist: [None; SHORTLIST_LIMIT], shortlist_cursor: 0, removed_shortlist: None, priority_undo: None,
             views: [None; VIEW_SLOTS], view_cursor: 0, view_labels: [ViewLabel::empty(); VIEW_SLOTS],
             previous_listing: None, previous_preset: None,
             jump_input: [0; 2], jump_len: 0, listing_baseline: None,
@@ -231,6 +232,7 @@ impl Browser {
         // positions are no longer reliable. Never restore an absent entry.
         if count != self.shortlist().2 || self.removed_shortlist.is_some_and(|(_,e)| !self.entries.contains(&Some(e))) {
             self.removed_shortlist=None;
+            self.priority_undo=None;
         }
         self.shortlist = kept;
         self.shortlist_cursor = focused
@@ -242,6 +244,7 @@ impl Browser {
     }
     fn remove_shortlist_at(&mut self, index: usize) {
         self.removed_shortlist=self.shortlist[index].map(|entry|(index,entry));
+        self.priority_undo=None;
         for i in index..SHORTLIST_LIMIT - 1 { self.shortlist[i] = self.shortlist[i + 1]; }
         self.shortlist[SHORTLIST_LIMIT - 1] = None;
         self.shortlist_cursor = self.shortlist_cursor.min(self.shortlist().2.saturating_sub(1));
@@ -258,6 +261,7 @@ impl Browser {
         };
         *slot = Some(entry);
         self.removed_shortlist=None;
+        self.priority_undo=None;
         b"SHORTLIST ADDED"
     }
     pub fn open_shortlist(&mut self) {
@@ -274,9 +278,19 @@ impl Browser {
         self.remove_shortlist_at(self.shortlist_cursor);
         b"SHORTLIST REMOVED"
     }
-    pub fn can_undo_shortlist(&self) -> bool { self.removed_shortlist.is_some() }
-    pub fn undo_shortlist_remove(&mut self) -> &'static [u8] {
-        let Some((index, entry))=self.removed_shortlist.take() else { return b"NO REMOVED ITEM"; };
+    pub fn can_undo_shortlist(&self) -> bool { self.removed_shortlist.is_some() || self.priority_undo.is_some() }
+    pub fn undo_shortlist_change(&mut self) -> &'static [u8] {
+        // A move-to-first recovery needs only its original bounded index:
+        // every real membership edit or stale refresh supersedes it.
+        if let Some(index)=self.priority_undo.take().map(usize::from) {
+            if index==0 || index>=self.shortlist().2 { return b"ITEM NO LONGER VALID"; }
+            let Some(entry)=self.shortlist[0] else { return b"ITEM NO LONGER VALID"; };
+            self.shortlist.copy_within(1..=index,0);
+            self.shortlist[index]=Some(entry);
+            self.shortlist_cursor=index;
+            return b"ORDER RESTORED";
+        }
+        let Some((index, entry))=self.removed_shortlist.take() else { return b"NO SHORTLIST UNDO"; };
         let count=self.shortlist().2;
         if !self.entries.contains(&Some(entry)) || self.shortlist.contains(&Some(entry)) ||
             count>=SHORTLIST_LIMIT || index>count { return b"ITEM NO LONGER VALID"; }
@@ -314,6 +328,7 @@ impl Browser {
         let Some(entry) = self.shortlist[index] else { return b"SHORTLIST EMPTY"; };
         if index == 0 { return b"ALREADY FIRST"; }
         self.removed_shortlist=None;
+        self.priority_undo=Some(index as u8);
         self.shortlist.copy_within(..index, 1);
         self.shortlist[0] = Some(entry);
         self.shortlist_cursor = 0;

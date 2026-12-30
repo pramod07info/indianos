@@ -441,7 +441,7 @@ impl Pane {
             b'i' => { self.page = Page::ShortlistRules; self.preview_len = 0; }
             b'p' => { let status = self.model.prioritize_shortlist(); self.set_preview(status); }
             b'u' => { let status = self.model.remove_shortlist_selected(); self.set_preview(status); }
-            b'z' if self.listing_status == ListingStatus::Ready => {let status=self.model.undo_shortlist_remove(); self.set_preview(status);}
+            b'z' if self.listing_status == ListingStatus::Ready => {let status=self.model.undo_shortlist_change(); self.set_preview(status);}
             b'z' => self.set_preview(b"R RETRY LISTING"),
             b'r' => { self.preview_len = 0; self.refresh(); }
             b'f' | b'\n' if self.listing_status == ListingStatus::Unavailable => self.set_preview(b"R RETRY LISTING"),

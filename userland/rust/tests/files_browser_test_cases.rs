@@ -511,14 +511,34 @@ fn shortlist_undo_preserves_priority_selection_and_filters_but_expires_safely(){
     b.open_shortlist();b.move_shortlist(-1);
     assert_eq!(b.remove_shortlist_selected(),b"SHORTLIST REMOVED");
     assert!(b.can_undo_shortlist());
-    assert_eq!(b.undo_shortlist_remove(),b"SHORTLIST RESTORED");
+    assert_eq!(b.undo_shortlist_change(),b"SHORTLIST RESTORED");
     assert_eq!(b.shortlist().1,1); assert_eq!(b.shortlist().2,3);
     assert_eq!(b.shortlist().0[1].unwrap().name.as_bytes(),b"beta");
     assert_eq!(b.selected(),listing);
-    assert_eq!(b.undo_shortlist_remove(),b"NO REMOVED ITEM");
+    assert_eq!(b.undo_shortlist_change(),b"NO SHORTLIST UNDO");
     b.remove_shortlist_selected();b.move_shortlist(1);b.prioritize_shortlist();
-    assert_eq!(b.undo_shortlist_remove(),b"NO REMOVED ITEM");
+    assert_eq!(b.undo_shortlist_change(),b"ORDER RESTORED");
+    assert_eq!(b.shortlist().2,2); // later priority superseded the removal
+    assert_eq!(b.undo_shortlist_change(),b"NO SHORTLIST UNDO");
     b.remove_shortlist_selected();
     b.refresh(b"f:alpha\nd:gamma\n").unwrap();
-    assert_eq!(b.undo_shortlist_remove(),b"NO REMOVED ITEM");
+    assert_eq!(b.undo_shortlist_change(),b"NO SHORTLIST UNDO");
+}
+
+#[test]
+fn shortlist_priority_undo_restores_exact_order_and_never_revives_stale_entry(){
+    let mut b=shortlist_fixture();
+    for i in 0..3 {if i!=0 { b.move_by(1); } b.toggle_shortlist();}
+    let before=*b.shortlist().0;let selected=b.selected();
+    b.open_shortlist();assert_eq!(b.shortlist().1,2);
+    assert_eq!(b.prioritize_shortlist(),b"MOVED TO FIRST");
+    assert_eq!(b.shortlist().0[0],before[2]);
+    assert_eq!(b.prioritize_shortlist(),b"ALREADY FIRST");
+    assert_eq!(b.undo_shortlist_change(),b"ORDER RESTORED");
+    assert_eq!(*b.shortlist().0,before);assert_eq!(b.shortlist().1,2);assert_eq!(b.selected(),selected);
+    assert_eq!(b.undo_shortlist_change(),b"NO SHORTLIST UNDO");
+    b.prioritize_shortlist();
+    b.refresh(b"f:alpha\nf:gamma\n").unwrap(); // membership changed when beta disappeared
+    assert_eq!(b.undo_shortlist_change(),b"NO SHORTLIST UNDO");
+    assert_eq!(b.shortlist().2,2);
 }

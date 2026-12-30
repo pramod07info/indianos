@@ -332,7 +332,8 @@ pub fn shortlist_fields(browser: &Browser, status: ListingStatus, preview: &[u8]
     }
     lines[5].push(if preview.iter().all(|b| *b == b' ') {
         if browser.can_undo_shortlist() { b"I RULES Z UNDO P FIRST" } else { b"I RULES P FIRST G E" }
-    } else if preview==b"SHORTLIST REMOVED" && browser.can_undo_shortlist() { b"REMOVED Z UNDO" } else { preview });
+    } else if browser.can_undo_shortlist() && preview==b"SHORTLIST REMOVED" { b"REMOVED Z UNDO" }
+    else if browser.can_undo_shortlist() && preview==b"MOVED TO FIRST" { b"MOVED FIRST Z UNDO" } else { preview });
     lines[6].push(if status == ListingStatus::Unavailable { b"R RETRY TAB BACK" }
         else { b"ENTER GO F SHOW U RM" });
     lines
