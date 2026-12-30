@@ -6168,7 +6168,7 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     if color_at(empty_map, 328, height - 244) == bytes((38, 53, 80)):
         raise AssertionError("Empty proposal rendered a misleading map")
     click(470, 72)  # Back, no candidate created.
-    click(275,295)
+    click(350,295)
     park_preview()
     centered=shot("placement-preview-center")
     verify_text_pixels(centered,"organizer-placement-live","45 X 75")

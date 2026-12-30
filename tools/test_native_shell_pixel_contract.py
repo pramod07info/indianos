@@ -30,6 +30,23 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(frame("tour-organizer-pair-empty"),"organizer-pair-files-next","NONE")
     verify_text_pixels(frame("tour-organizer-cascade"),"organizer-pair-status","REVIEW BEFORE APPLY")
     verify_text_pixels(frame("tour-organizer-return"),"help-tour-title","WINDOW ORGANIZER")
+    for name in ("placement-preview-empty","placement-preview-center","placement-preview-selected","placement-preview-return"):
+        f=frame(name)
+        verify_text_pixels(f,"organizer-title","PLACEMENT PREVIEW")
+        verify_text_pixels(f,"organizer-placement-live","45 X 75")
+    empty=frame("placement-preview-empty")
+    verify_text_pixels(empty,"organizer-placement-next","NONE")
+    verify_text_pixels(empty,"organizer-placement-status","SELECT A PRESET")
+    ww=min(max(width*49//100,338),786,width-80)
+    wh=min(max(height*50//100,294),822,height-110)
+    verify_text_pixels(frame("placement-preview-center"),"organizer-placement-next",f"{(width-ww)//2} X {48+(height-90-wh)//2}")
+    for name in ("placement-preview-selected","placement-preview-return"):
+        verify_text_pixels(frame(name),"organizer-placement-next",f"{width-ww} X {height-42-wh}")
+        verify_text_pixels(frame(name),"organizer-placement-status","REVIEW BEFORE APPLY")
+    for name in ("placement-map-empty","placement-map-selected"):
+        verify_text_pixels(frame(name),"organizer-title","PLACEMENT MAP")
+    verify_text_pixels(frame("placement-map-empty"),"placement-map-empty","NO VALID PROPOSAL")
+    verify_text_pixels(frame("placement-preview-canceled"),"organizer-title","PLACE WINDOW")
     verify_hindi_title(frame("hindi-files-title"),"FILES",enabled=True)
     verify_hindi_switcher(frame("hindi-window-switcher"),enabled=True)
     verify_hindi_title(frame("hindi-terminal-title"),"TERMINAL",enabled=True)

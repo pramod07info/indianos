@@ -99,6 +99,18 @@ fn main(){
 
 
         let mut m=manager(w,h);
+        click(&mut m,602,h-24);click(&mut m,471,h-255);
+        click(&mut m,475,h-72);click(&mut m,475,h-72);
+        capture(&mut m,out,"placement-preview-empty");
+        click(&mut m,475,h-295);capture(&mut m,out,"placement-map-empty");
+        click(&mut m,470,h-72);click(&mut m,350,h-295);
+        capture(&mut m,out,"placement-preview-center");
+        click(&mut m,475,h-181);capture(&mut m,out,"placement-preview-selected");
+        click(&mut m,475,h-295);capture(&mut m,out,"placement-map-selected");
+        click(&mut m,470,h-72);capture(&mut m,out,"placement-preview-return");
+        click(&mut m,272,h-218);capture(&mut m,out,"placement-preview-canceled");
+
+        let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"saved positions");
         click(&mut m,100,h-210);
         capture(&mut m,out,"layout-review");

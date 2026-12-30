@@ -629,8 +629,9 @@ const ORGANIZER_PLACEMENT_PREVIEW:[LauncherChoice;12]=[
  preview_pick(ORGANIZER_PLACE[3]),preview_pick(ORGANIZER_PLACE[4]),preview_pick(ORGANIZER_PLACE[5]),
  preview_pick(ORGANIZER_PLACE[6]),preview_pick(ORGANIZER_PLACE[7]),preview_pick(ORGANIZER_PLACE[8]),
  ((416,89,196,32),OrganizerAction(Organize::PreviewApply),b"APPLY MOVE",b""),
- ((224,308,180,26),OrganizerAction(Organize::PreviewPick(1,1)),b"CENTER",b"CENTER"),
- ((416,308,196,26),OrganizerAction(Organize::Page(OrganizerPage::PlacementMap)),b"COMPARE MAP",b""),
+ // Reserve the entire 252px heading oracle and keep both controls separate.
+ ((296,308,142,26),OrganizerAction(Organize::PreviewPick(1,1)),b"CENTER",b"CENTER"),
+ ((450,308,162,26),OrganizerAction(Organize::Page(OrganizerPage::PlacementMap)),b"COMPARE MAP",b""),
 ];
 #[cfg(not(feature="slint-about"))]
 const ORGANIZER_PLACEMENT_MAP:[LauncherChoice;1]=[
