@@ -88,16 +88,21 @@ pub(super) fn draw(row: &mut SceneRow<'_>, h: i32, pattern: Pattern, manager: &M
             let black=rgb(0,0,0);let white=rgb(255,255,255);
             // Fixed framebuffer pixels, independent of theme and reading aids.
             row.fill(42,h-227,294,38,black);
-            for i in 0..92 {
-                row.fill(44+i,h-225,1,34,if i%2==0 {white}else{black});
+            // The black rectangle is already painted. Each scanline
+            // emits only the visible white runs, not 190 off-row rectangles
+            // and redundant black writes. Geometry remains physical pixels.
+            if (h-225..h-191).contains(&row.y) {
+                for i in (0..92).step_by(2) {
+                    row.fill(44+i,row.y,1,1,white);
+                }
+                if (row.y-(h-225))%2==0 {
+                    row.fill(144,row.y,92,1,white);
+                }
             }
-            for i in 0..34 {
-                row.fill(144,h-225+i,92,1,if i%2==0 {white}else{black});
-            }
-            for y in 0..8 {
-                for x in 0..8 {
-                    let c=if (x+y)%2==0 {white}else{black};
-                    row.fill(244+x*4,h-224+y*4,4,4,c);
+            if (h-224..h-192).contains(&row.y) {
+                let parity=((row.y-(h-224))/4)%2;
+                for x in (parity..8).step_by(2) {
+                    row.fill(244+x*4,row.y,4,1,white);
                 }
             }
             row.text(42,h-176,b"VERT HORIZ CHECKER",ink);
@@ -239,6 +244,31 @@ mod tests {
             assert_eq!(manager.launcher_focus,Some(DISPLAY_ENTRY_INDEX));
             assert_eq!(manager.frame.windows,windows);
             assert_eq!(manager.access,access);
+        }
+    }
+
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn scanline_grid_matches_independent_pixel_predicate_for_entire_rectangle(){
+        for (w,h) in [(640u16,480u16),(1280,800)]{
+            let mut m=desktop_at(w,h);m.open_settings();
+            m.settings=Some(SettingsPage::ScreenCheck(Pattern::Geometry));
+            let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+            for access in [0,HIGH_CONTRAST]{
+                m.access=access;
+                for mask in [[0xff0000,0xff00,0xff],[0xff,0xff00,0xff0000]]{
+                    for y in h-227..h-189 {
+                        let mut pixels=vec![0;w as usize];m.render_row(y,&mut pixels,mask,|_,_,_|Some(())).unwrap();
+                        let yy=i32::from(y)-i32::from(h);
+                        for x in 42..336usize {
+                            let vertical=(44..136).contains(&x)&&(-225..-191).contains(&yy)&&(x-44)%2==0;
+                            let horizontal=(144..236).contains(&x)&&(-225..-191).contains(&yy)&&(yy+225)%2==0;
+                            let checker=(244..276).contains(&x)&&(-224..-192).contains(&yy)&&((x-244)/4+(yy+224)as usize/4)%2==0;
+                            assert_eq!(pixels[x],if vertical||horizontal||checker{0xffffff}else{0},"{w} {access} {x} {yy}");
+                        }
+                    }
+                }
+            }
         }
     }
 

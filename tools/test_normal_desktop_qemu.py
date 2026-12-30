@@ -4475,6 +4475,16 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
                     raise AssertionError("Screen Check vertical pixel grid mismatch")
                 if rgb_at(geometry,160,y) != ((255,255,255) if y==height-225 else (0,0,0)):
                     raise AssertionError("Screen Check horizontal pixel grid mismatch")
+            # The scanline implementation must match every pixel of the
+            # original diagnostic geometry, including black gaps and border.
+            for yy in range(-227,-189):
+                for x in range(42,336):
+                    vertical=44<=x<136 and -225<=yy<-191 and (x-44)%2==0
+                    horizontal=144<=x<236 and -225<=yy<-191 and (yy+225)%2==0
+                    checker=244<=x<276 and -224<=yy<-192 and ((x-244)//4+(yy+224)//4)%2==0
+                    expected=(255,255,255) if vertical or horizontal or checker else (0,0,0)
+                    if rgb_at(geometry,x,height+yy)!=expected:
+                        raise AssertionError(f"Screen Check complete grid mismatch at {x},{yy}")
             click(center, (295, height - 86))
             ends = shot("screen-check-endpoints")
             for offset, levels in ((225,(0,1,2,4,8,16)),(173,(239,247,251,253,254,255))):
