@@ -414,3 +414,10 @@ edges, and joined command refinements retain their original rectangle.
 The independent host pixel contract checks both supported viewport sizes;
 the ordinary QEMU launcher scenario also checks the exact corner/background
 and border pixels. This is native software chrome, not a Slint or GPU change.
+
+Native dock tiles now use softly rounded corners and a matching active
+underline. Their keyboard shortcuts, full pointer hit rectangles and
+focus behavior are unchanged. High Contrast, the dock focus marker and
+outlined dock-key aids retain the original square tiles. The historical
+full-frame palette fingerprints still verify every pixel outside the
+independently checked dock corners, including all six palettes.

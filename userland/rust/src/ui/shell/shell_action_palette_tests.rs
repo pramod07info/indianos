@@ -2250,3 +2250,31 @@ fn large_search_queries_use_full_glyphs_and_matching_pointer_caret_stops(){
   }
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn rounded_dock_preserves_hit_rectangles_and_readability_aid_square_edges(){
+ for (w,h) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&w.to_le_bytes());wire[10..12].copy_from_slice(&h.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  let render=|m:&Manager,y:u16|{
+   let mut row=vec![0;w as usize];m.render_row(y,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();row
+  };
+  let row=render(&m,h-34);
+  assert_eq!(&row[20..22],&[0xecf1fd;2]);assert_eq!(row[22],0x534191);
+  // Even the visually rounded corner remains inside the existing tile.
+  click(&mut m,252,h-34);assert_eq!(m.front(),2);
+  click(&mut m,20,h-34);assert!(m.frame.launcher);
+  let row=render(&m,h-10);
+  assert_eq!(&row[20..22],&[0xecf1fd;2]);assert_eq!(row[22],0xffffff);
+  click(&mut m,20,h-34);assert!(!m.frame.launcher);
+  let x=w-30;m.control(&[b'M',x as u8,(x>>8) as u8,100,0,0]).unwrap();
+  m.access=HIGH_CONTRAST;
+  let square=render(&m,h-34);assert_eq!(square[20],square[22]);
+  m.access=0;
+  m.access_tools.apply(desktop_accessibility_extra::DOCK_FOCUS,&mut m.launcher_focus);
+  let square=render(&m,h-34);assert_eq!(square[20],square[22]);
+ }
+}

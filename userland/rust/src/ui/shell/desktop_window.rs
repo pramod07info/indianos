@@ -3242,27 +3242,31 @@ impl Manager{
     r.fill(0,h-42,i32::from(width),2,color(16,19,28));
     r.fill(0,h-40,i32::from(width),2,white);
    }
+   #[cfg(not(feature="slint-about"))]
+   let soft_dock=self.access&HIGH_CONTRAST==0&&!aid(aids::DOCK_KEYS)&&!self.access_tools.dock_focus();
+   #[cfg(feature="slint-about")]
+   let soft_dock=false;
    let (apps_x,apps_width)=DOCK_LAUNCHER;
-   r.fill(apps_x,h-DOCK_TOP,apps_width,DOCK_HEIGHT,button);
-   if self.frame.launcher{r.fill(apps_x,h-11,apps_width,2,highlight);}
+   r.dock_tile(apps_x,h-DOCK_TOP,apps_width,DOCK_HEIGHT,button,soft_dock);
+   if self.frame.launcher{r.dock_indicator(apps_x,h-11,apps_width,highlight,soft_dock);}
    r.text(apps_x+10,h-29,if self.frame.launcher{b"CLOSE"}else{b"A APPS"},action_ink);
    let (sx,sy,sw,sh)=SETTINGS_DOCK;
-   r.fill(sx,h-sy,sw,sh,if self.settings.is_some(){button}else{shell});
+   r.dock_tile(sx,h-sy,sw,sh,if self.settings.is_some(){button}else{shell},soft_dock);
    r.text(sx+7,h-29,b"SETTINGS",if self.settings.is_some(){action_ink}else{ink});
    let (ox,oy,ow,oh)=ORGANIZER_DOCK;
    let organized=self.organizer.page.is_some();
-   r.fill(ox,h-oy,ow,oh,if organized{button}else{shell});
+   r.dock_tile(ox,h-oy,ow,oh,if organized{button}else{shell},soft_dock);
    r.text(ox+2,h-29,b"WINS",if organized{action_ink}else{ink});
-   if organized{r.fill(ox,h-11,ow,2,highlight);}
+   if organized{r.dock_indicator(ox,h-11,ow,highlight,soft_dock);}
    // Use the same app tile bounds for drawing and physical hit testing.
    let (more_x,more_y,more_w,more_h)=DOCK_MORE;
-   r.fill(more_x,h-more_y,more_w,more_h,if self.dock_quick.is_some(){button}else{shell});
+   r.dock_tile(more_x,h-more_y,more_w,more_h,if self.dock_quick.is_some(){button}else{shell},soft_dock);
    r.text(more_x+1,h-29,b"MORE",if self.dock_quick.is_some(){action_ink}else{ink});
    for (slot,(x,w,label)) in DOCK_APPS.into_iter().enumerate(){
     let minimized=self.frame.windows[slot].minimized;
     let focused=!minimized&&usize::from(self.frame.front)==slot+1;
-    r.fill(x,h-DOCK_TOP,w,DOCK_HEIGHT,if focused{button}else{shell});
-    if focused{r.fill(x,h-11,w,2,highlight);}
+    r.dock_tile(x,h-DOCK_TOP,w,DOCK_HEIGHT,if focused{button}else{shell},soft_dock);
+    if focused{r.dock_indicator(x,h-11,w,highlight,soft_dock);}
     if focused&&self.access_tools.dock_focus(){
      r.fill(x,h-DOCK_TOP,5,DOCK_HEIGHT,color(16,19,28));
      r.fill(x+1,h-DOCK_TOP,2,DOCK_HEIGHT,color(105,216,255));
@@ -4482,6 +4486,20 @@ impl SceneRow<'_>{
   let edge=offset.min(height-1-offset) as usize;
   let inset=insets.get(edge).copied().unwrap_or(0).min(width/2);
   self.fill(x+inset,self.y,width-2*inset,1,color);
+ }
+ // The normal native dock keeps its original full hit rectangles.
+ // High Contrast and the explicit focus/box aids retain square tiles.
+ fn dock_tile(&mut self,x:i32,y:i32,width:i32,height:i32,color:u32,soft:bool){
+  #[cfg(not(feature="slint-about"))] if soft{
+   self.rounded(x,y,width,height,&[2,1,0,0],color);return;
+  }
+  let _=soft;self.fill(x,y,width,height,color);
+ }
+ fn dock_indicator(&mut self,x:i32,top:i32,width:i32,color:u32,soft:bool){
+  if soft{
+   self.fill(x+1,top,width-2,1,color);
+   self.fill(x+2,top+1,width-4,1,color);
+  }else{self.fill(x,top,width,2,color);}
  }
  fn text(&mut self,x:i32,y:i32,bytes:&[u8],color:u32){
   let dy=self.y-y;if !(0..14).contains(&dy){return;}

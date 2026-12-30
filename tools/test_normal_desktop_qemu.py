@@ -2700,6 +2700,11 @@ def exercise_launcher_app_rows(session: QemuSession, folder: Path, size: tuple[i
         if app == "Terminal":
             icons = session.shot(folder / "desktop-0-native-launcher-icons.ppm")
             verify_text_pixels(icons, "launcher-title", "APPLICATIONS")
+            for tile in (20,120,252,412,528,582):
+                if color_at(icons,tile,height-34)!=bytes((236,241,253)):
+                    raise AssertionError("Native dock corner did not retain the dock background")
+            if color_at(icons,22,height-34)!=bytes((83,65,145)) or color_at(icons,22,height-10)!=bytes((255,255,255)):
+                raise AssertionError("Rounded dock button or active indicator lost its interior")
             # The native rounded outline preserves the underlying exact
             # pixels outside its top corners and its full border within.
             top = height - 225

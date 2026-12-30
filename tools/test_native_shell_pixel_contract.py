@@ -48,6 +48,11 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(frame("placement-map-empty"),"placement-map-empty","NO VALID PROPOSAL")
     verify_text_pixels(frame("placement-preview-canceled"),"organizer-title","PLACE WINDOW")
     old, rounded = frame("launcher-before"), frame("launcher-soft-panel")
+    for tile in (20,120,252,412,528,582):
+        if color_at(old,tile,height-34)!=bytes((236,241,253)):
+            raise AssertionError("Native dock corner did not retain the dock background")
+    if color_at(old,22,height-34)!=bytes((83,65,145)) or color_at(old,122,height-10)!=bytes((255,255,255)):
+        raise AssertionError("Rounded dock button or active indicator lost its interior")
     for x in (*range(20, 24), *range(356, 360)):
         if color_at(old, x, height - 225) != color_at(rounded, x, height - 225):
             raise AssertionError("Soft panel rounded corner changed underlying pixels")
