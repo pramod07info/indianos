@@ -1123,3 +1123,37 @@ fn occurrence_mark_review_preserves_old_range_until_explicit_single_byte_commit(
     assert!(!r.mark_current_occurrence());assert_eq!(r.tools.visit_position(),now);
     assert_eq!(r.selected_range(),b"a");
 }
+
+#[test]
+fn bounded_listing_rank_matches_reference_across_permutations_orders_and_scopes(){
+    use files_browser::{Order,Scope};
+    let entries=[(false,"z.TXT"),(true,"d.txt"),(false,"a.txt"),(false,".hidden"),
+                 (false,"b.TAR.GZ"),(false,"tail."),(true,"alpha"),(false,"c")];
+    let ext=|name:&str|name.rsplit_once('.').filter(|(left,right)|!left.is_empty()&&!right.is_empty())
+        .map_or(String::new(),|(_,right)|right.to_ascii_lowercase());
+    let mut seed=2341u32;let mut indices=[0,1,2,3,4,5,6,7];
+    for _ in 0..150{
+        for i in (1..indices.len()).rev(){seed=seed.wrapping_mul(1664525).wrapping_add(1013904223);indices.swap(i,seed as usize%(i+1));}
+        let source:Vec<_>=indices.iter().map(|&i|entries[i]).collect();
+        let listing: String=source.iter().map(|&(dir,name)|format!("{}:{name}\n",if dir{'d'}else{'f'})).collect();
+        for scope in [Scope::All,Scope::Files,Scope::Folders]{
+            let mut b=Browser::new();b.refresh(listing.as_bytes()).unwrap();b.set_scope(scope);
+            for order in [Order::Source,Order::NamesAscending,Order::NamesDescending,Order::DirectoriesFirst,Order::ExtensionAscending]{
+                if order==Order::ExtensionAscending{b.sort_by_extension();}
+                else if order!=Order::Source{b.cycle_order();}
+                assert_eq!(b.order(),order);
+                let mut expected:Vec<_>=source.iter().copied().filter(|&(dir,_)|scope==Scope::All||(dir==(scope==Scope::Folders))).collect();
+                match order{
+                    Order::Source=>{},
+                    Order::NamesAscending=>expected.sort_by_key(|e|e.1),
+                    Order::NamesDescending=>expected.sort_by_key(|e|core::cmp::Reverse(e.1)),
+                    Order::DirectoriesFirst=>expected.sort_by_key(|e|(core::cmp::Reverse(e.0),e.1)),
+                    Order::ExtensionAscending=>expected.sort_by_key(|e|(e.0,if e.0{String::new()}else{ext(e.1)},e.1)),
+                }
+                let (ranked,n)=b.ordered_matches();assert_eq!(n,expected.len());
+                for (actual,&(dir,name)) in ranked[..n].iter().zip(&expected){let actual=actual.unwrap();assert_eq!((actual.directory,actual.name.as_bytes()),(dir,name.as_bytes()));}
+                assert!(ranked[n..].iter().all(Option::is_none));
+            }
+        }
+    }
+}
