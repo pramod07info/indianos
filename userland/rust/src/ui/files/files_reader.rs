@@ -357,6 +357,14 @@ impl Reader {
         self.match_cursor = (self.match_cursor as i32).saturating_add(delta)
             .clamp(0, self.matches().saturating_sub(1) as i32) as usize;
     }
+    /// Preview only a real match row in the currently displayed page.
+    /// Do not change the reading position, matched offset or travel history.
+    pub fn select_visible_match(&mut self,slot:usize)->bool{
+        if slot>=PAGE_ROWS{return false;}
+        let rank=self.match_cursor/PAGE_ROWS*PAGE_ROWS+slot;
+        if self.match_offset(rank).is_none(){return false;}
+        self.match_cursor=rank;true
+    }
     pub fn commit_match_cursor(&mut self) -> bool {
         let Some(offset) = self.match_offset(self.match_cursor) else { return false; };
         self.go_to(offset);

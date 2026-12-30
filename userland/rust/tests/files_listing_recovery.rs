@@ -1565,3 +1565,21 @@ fn reader_find_header_reflects_query_state_and_retains_clipped_snapshot_warning(
     r.load(&[b'a';129],false);
     assert_eq!(reader_fields(&r,Page::Reader,None,b" ")[0].bytes(),b"READER TEXT 128 MAX");
 }
+
+#[test]
+fn reader_pointer_match_preview_uses_current_match_page_without_jumping_or_changing_scope(){
+    use files_browser::reader::Reader;
+    let mut r=Reader::new();r.load(b"ab ab ab ab ab",false);
+    r.begin_query();for k in b"ab"{r.query_key(*k);}r.finish_query();
+    r.begin_match_list();
+    let start=r.location();
+    assert!(r.select_visible_match(2));assert_eq!(r.match_cursor(),2);
+    assert_eq!(r.match_cursor_span(),Some((6,7)));assert_eq!(r.location(),start);
+    r.move_match_cursor(1);
+    assert!(r.select_visible_match(1));assert_eq!(r.match_cursor(),4);
+    assert_eq!(r.match_cursor_span(),Some((12,13)));
+    assert!(!r.select_visible_match(2));assert_eq!(r.match_cursor(),4);
+    assert!(!r.select_visible_match(3));assert_eq!(r.location(),start);
+    assert!(r.commit_match_cursor());assert_eq!(r.location(),12);
+    assert_eq!(r.bytes(),b"ab ab ab ab ab");assert_eq!(r.query(),b"ab");
+}

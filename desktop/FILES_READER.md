@@ -172,3 +172,8 @@ Reader. It edits the existing bounded snapshot query, then explicitly
 accepts it; the match list remains a separate action. A clipped snapshot
 keeps its visible **128 Max** warning instead of the pointer button (the
 keyboard Find shortcut still works). No query or match list reads storage.
+
+A single click on a displayed Reader match-list row now selects that
+match for review without jumping or marking a range. Blank rows are inert,
+and the actual read position, history and content are unchanged until
+an explicit Go or range confirmation.
