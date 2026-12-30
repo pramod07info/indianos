@@ -1711,6 +1711,13 @@ class NormalDesktopControls(unittest.TestCase):
                 def key(sess, key, marker=harness.ACK):
                     self.assertIs(sess, session)
                     self.assertEqual(tuple(session.position), point)
+                    # Real launcher emits a different acknowledgement for
+                    # navigation and activation. The mock must not accept
+                    # an impossible marker just because both routes agree.
+                    if key in ("tab", "up", "down", "left", "right"):
+                        self.assertEqual(marker, "desktop Apps keyboard focus advanced")
+                    if key == "ret":
+                        self.assertEqual(marker, "desktop Apps keyboard selection acknowledged")
                     sess.actions.append(("key", key, marker))
                     return len(sess.output)
                 original_typed = harness.utility_keys
@@ -1760,11 +1767,11 @@ class NormalDesktopControls(unittest.TestCase):
             # Reverse duration composition preserves Cancel; Undo adds five exact assertions.
             # Byte order adds six exact fields, one inert-input check and
             # all six bit-review fields on return.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 512)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 518)
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-byte-order"],
                 ["BYTE ORDER VIEW","BIG ENDIAN","80 00 00 01","LITTLE ENDIAN","01 00 00 80","NO MEMORY READ","80 00 00 01","80 00 00 01"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-bit-position"],
-                ["BIT POSITION","0","BIT VALUE","1","MASK HEX","1","1","0","2","1"])
+                ["BIT POSITION","0","BIT VALUE","1","MASK HEX","1","1","0","2","1","31","1","80000000","0","1","1"])
             self.assertIn(("converter-status", "UNDO TO 4095", (0, 0), {}), new_checks)
             self.assertIn(("converter-status", "LIVE U32 CONVERSION", (0, 0), {}), new_checks)
             self.assertIn(("converter-transfer-status","VALUE TOO LARGE",(0,0),{}),new_checks)

@@ -5450,13 +5450,21 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     bit_zero=shot("converter-bit-position-zero")
     for offset,label in ((254,"BIT POSITION"),(231,"0"),(202,"BIT VALUE"),(179,"1"),(150,"MASK HEX"),(127,"1")):
         verify_text_pixels(bit_zero,"converter-bit-position",label,(0,254-offset))
-    press("tab",selected)
+    press("tab","desktop Apps keyboard focus advanced")
     press("ret",selected)
     bit_one=shot("converter-bit-position-one")
     for offset,label in ((231,"1"),(179,"0"),(127,"2")):
         verify_text_pixels(bit_one,"converter-bit-position",label,(0,254-offset))
     enter_utility("x","9")
     verify_text_pixels(shot("converter-bit-position-inert"),"converter-bit-position","1",(0,23))
+    click(utility_park,(270,height-94))
+    high=shot("converter-bit-position-high")
+    for offset,label in ((231,"31"),(179,"1"),(127,"80000000")):
+        verify_text_pixels(high,"converter-bit-position",label,(0,254-offset))
+    click(utility_park,(100,height-94))
+    low=shot("converter-bit-position-low")
+    for offset,label in ((231,"0"),(179,"1"),(127,"1")):
+        verify_text_pixels(low,"converter-bit-position",label,(0,254-offset))
     click(utility_park,(310,height-62))
     verify_text_pixels(shot("converter-bit-position-back"),"converter-byte-order","80 00 00 01",(0,52))
     click(utility_park,(310,height-62))
@@ -5624,7 +5632,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(missing,"capacity-fit-limit","NOT AVAILABLE")
     verify_text_pixels(missing,"capacity-fit-status","CHECK COUNT INPUT")
     verify_text_pixels(missing,"capacity-fit-amount","NO DISK ACCESS")
-    press("tab",selected)
+    press("tab","desktop Apps keyboard focus advanced")
     press("ret",selected)
     comparison=shot("capacity-unit-counts")
     for offset,label in ((254,"REQUIRED COUNT"),(231,"SAME BYTE INPUT"),(208,"GB"),(185,str((planned_bytes+10**9-1)//10**9)),

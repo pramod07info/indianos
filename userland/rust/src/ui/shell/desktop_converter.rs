@@ -9,7 +9,7 @@ impl Mode{
  const fn base(self)->u32{match self{Self::Hex=>16,Self::Binary=>2,Self::Octal=>8,_=>10}}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear,BitReview,TimeReview,RadixReview,BackReview,ByteReview,BackBytes,BitInspect,BitStep(bool),BitBack,ToCalculator,ComposeDuration,DurationPart(u8),DurationApply,DurationCancel,DurationZero,DurationRestore,DurationUndo}
+pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear,BitReview,TimeReview,RadixReview,BackReview,ByteReview,BackBytes,BitInspect,BitStep(bool),BitEdge(bool),BitBack,ToCalculator,ComposeDuration,DurationPart(u8),DurationApply,DurationCancel,DurationZero,DurationRestore,DurationUndo}
 impl Key{
  pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
   b'0'..=b'9'=>Self::Digit(byte-b'0'),
@@ -106,7 +106,7 @@ impl Converter{
    Key::DurationRestore=>draft.parts!=DurationDraft::from_seconds(self.value).parts||draft.rejected,
    _=>draft.enabled(key),
   };}
-  if let Some(index)=self.bit{return match key{Key::BitBack=>true,Key::BitStep(true)=>index>0,Key::BitStep(false)=>index<31,_=>false};}
+  if let Some(index)=self.bit{return match key{Key::BitBack=>true,Key::BitStep(true)|Key::BitEdge(false)=>index>0,Key::BitStep(false)|Key::BitEdge(true)=>index<31,_=>false};}
   if self.bytes{return matches!(key,Key::BackBytes|Key::BitInspect);}
   if self.review{return key==Key::BackReview||key==Key::ToCalculator&&self.transfer_value().is_some()
     ||key==Key::ByteReview&&self.mode!=Mode::Time&&self.entered&&!self.invalid;}
@@ -120,7 +120,7 @@ impl Converter{
    Key::RadixReview=>matches!(self.mode,Mode::Decimal|Mode::Hex|Mode::Octal)&&!self.invalid,
    Key::ComposeDuration=>self.mode==Mode::Time&&!self.invalid,
    Key::DurationUndo=>self.mode==Mode::Time&&!self.invalid&&self.duration_undo.is_some(),
-   Key::BackReview|Key::ByteReview|Key::BackBytes|Key::BitInspect|Key::BitStep(_)|Key::BitBack|Key::ToCalculator|Key::DurationPart(_)|Key::DurationApply|Key::DurationCancel|Key::DurationZero|Key::DurationRestore=>false,
+   Key::BackReview|Key::ByteReview|Key::BackBytes|Key::BitInspect|Key::BitStep(_)|Key::BitEdge(_)|Key::BitBack|Key::ToCalculator|Key::DurationPart(_)|Key::DurationApply|Key::DurationCancel|Key::DurationZero|Key::DurationRestore=>false,
   }
  }
  pub(super) fn apply(&mut self,key:Key){
@@ -152,6 +152,7 @@ impl Converter{
    Key::BackBytes=>self.bytes=false,
    Key::BitInspect=>self.bit=Some(0),
    Key::BitStep(back)=>if let Some(index)=self.bit{self.bit=Some(if back{index-1}else{index+1});},
+   Key::BitEdge(high)=>self.bit=Some(if high{31}else{0}),
    Key::BitBack=>self.bit=None,
    Key::ToCalculator=>{}, // Manager owns explicit, checked handoff.
    Key::ComposeDuration=>self.draft=Some(DurationDraft::from_seconds(self.value)),
@@ -407,15 +408,19 @@ const BYTES_LARGE_CHOICES:[LauncherChoice;2]=[
  ((272,68,76,24),LauncherAction::Converter(Key::BackBytes),b"BACK",b""),
  ((32,68,232,24),LauncherAction::Converter(Key::BitInspect),b"BIT POSITION",b""),
 ];
-const BIT_INSPECT_CHOICES:[LauncherChoice;3]=[
+const BIT_INSPECT_CHOICES:[LauncherChoice;5]=[
  ((272,76,76,28),LauncherAction::Converter(Key::BitBack),b"BACK",b""),
  ((32,76,112,28),LauncherAction::Converter(Key::BitStep(true)),b"PREV",b""),
  ((150,76,114,28),LauncherAction::Converter(Key::BitStep(false)),b"NEXT",b""),
+ ((32,108,153,28),LauncherAction::Converter(Key::BitEdge(false)),b"LOW BIT",b""),
+ ((195,108,153,28),LauncherAction::Converter(Key::BitEdge(true)),b"HIGH BIT",b""),
 ];
-const BIT_INSPECT_LARGE:[LauncherChoice;3]=[
+const BIT_INSPECT_LARGE:[LauncherChoice;5]=[
  ((272,68,76,24),LauncherAction::Converter(Key::BitBack),b"BACK",b""),
  ((32,68,112,24),LauncherAction::Converter(Key::BitStep(true)),b"PREV",b""),
  ((150,68,114,24),LauncherAction::Converter(Key::BitStep(false)),b"NEXT",b""),
+ ((32,104,153,24),LauncherAction::Converter(Key::BitEdge(false)),b"LOW BIT",b""),
+ ((195,104,153,24),LauncherAction::Converter(Key::BitEdge(true)),b"HIGH BIT",b""),
 ];
 
 #[cfg(test)]
@@ -800,7 +805,13 @@ mod routing_tests{
     m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(1));
     m.control(b"K\n").unwrap();assert_eq!(m.converter.bit,Some(0));
     for _ in 0..31{click(&mut m,205,y);}
-    assert_eq!(m.converter.bit,Some(31));pointer(&mut m,w-8,h/2,false);
+    assert_eq!(m.converter.bit,Some(31));
+    let edge_y=h-if large{92}else{94};
+    assert!(!m.converter.enabled(Key::BitEdge(true)));
+    click(&mut m,100,edge_y);assert_eq!(m.converter.bit,Some(0));
+    assert!(!m.converter.enabled(Key::BitEdge(false)));
+    click(&mut m,270,edge_y);assert_eq!(m.converter.bit,Some(31));
+    pointer(&mut m,w-8,h/2,false);
     for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
      m.access=access;
      for (offset,label) in [(231,b"31".as_slice()),(179,b"1"),(127,b"80000000")]{
