@@ -1504,15 +1504,15 @@ fn reader_back_pointer_label_occupies_the_read_action_lane_only_when_not_editing
     let mut b=Browser::new();b.refresh(b"f:a\n").unwrap();
     let mut reader=Reader::new();reader.load(b"sample bytes",false);
     let rows=reader_fields(&reader,Page::Reader,b.selected(),b" ");
-    assert_eq!(rows[6].bytes(),b"H HELP TAB      BACK");
+    assert_eq!(rows[6].bytes(),b"X HEX  H HELP   BACK");
     assert_eq!(&rows[6].bytes()[16..],b"BACK");
     reader.begin_query();
     let rows=reader_fields(&reader,Page::Reader,b.selected(),b" ");
     assert_eq!(rows[6].bytes(),b"ENTER OK  BS DELETE");
     reader.query_key(b's');reader.finish_query();
     let rows=reader_fields(&reader,Page::Reader,b.selected(),b" ");
-    assert_eq!(rows[6].bytes(),b"A RESULTS H HELP BACK");
-    assert_eq!(&rows[6].bytes()[16..],b" BACK");
+    assert_eq!(rows[6].bytes(),b"X HEX  A LIST   BACK");
+    assert_eq!(&rows[6].bytes()[16..],b"BACK");
 }
 
 #[test]

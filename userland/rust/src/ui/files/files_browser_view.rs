@@ -676,7 +676,10 @@ pub fn reader_fields(reader: &Reader, page: Page, entry: Option<Entry>, status: 
             rows[5].push(b"/");
             rows[5].number(count);
         }
-        rows[6].push(if reader.query().is_empty() { layout::READER_BACK_ACTIONS } else { layout::READER_RESULTS_ACTIONS });
+        rows[6].push(if !reader.text_available(){layout::READER_HEX_ONLY_LABEL}
+            else if reader.mode()==Mode::Text{layout::READER_HEX_LABEL}else{layout::READER_TEXT_LABEL});
+        rows[6].push(if reader.query().is_empty(){layout::READER_HELP_LABEL}else{layout::READER_RESULTS_LABEL});
+        rows[6].push(layout::READER_BACK_LABEL);
     }
     rows
 }

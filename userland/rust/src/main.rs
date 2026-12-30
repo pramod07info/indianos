@@ -1693,7 +1693,7 @@ fn desktop_control(request:&[u8])->(u32,u8){
         let result=message[10];
         if result==desktop_launch::OPEN_NOTES{
             if message[9]!=2||!desktop_launch::notes_input(request){exit(246);}
-        }else if matches!(result,desktop_launch::FILES_NOTES_PRESS|desktop_launch::FILES_BROWSE_PRESS|desktop_launch::FILES_READER_PRESS)||
+        }else if matches!(result,desktop_launch::FILES_NOTES_PRESS|desktop_launch::FILES_BROWSE_PRESS|desktop_launch::FILES_READER_PRESS|desktop_launch::FILES_FIRST_PRESS)||
             desktop_launch::files_row_result(result).is_some(){
             if message[9]!=1||!desktop_launch::files_action_press(request){exit(246);}
         }else if result!=desktop_launch::UTILITY_INPUT&&(result>14||result>=12&&request!=b"Vp"){exit(246);}
@@ -2081,15 +2081,15 @@ fn desktop_open_notes(prior_mode:u8,request:&[u8],terminal_edit:&mut bool){
 
 
 #[cfg(feature="desktop-init")]
-fn desktop_files_notes(keyboard:bool,busy:bool)->bool{
+fn desktop_files_notes(key:u8,busy:bool)->bool{
     // Query only PID2's validated foreground selection. The byte carries
     // no content and neither service receives a storage-eligible Enter.
-    suite_send(2,&[b'V',if keyboard{b'd'}else{0xff},u8::from(busy)]);
+    suite_send(2,&[b'V',key,u8::from(busy)]);
     let mut reply=[0u8;72];let n=terminal_receive(2,&mut reply);
     let body=&reply[8..8+n];
-    if body==b"VIEWOPEN"{
+    if matches!(body,b"VIEWOPEN"|b"VIEWTOOL"){
         if desktop_present(1)!=0{exit(216);}
-        write(b"desktop Files Notes action kept Files open");
+        write(if body==b"VIEWTOOL"{b"desktop Files Reader tool acknowledged"}else{b"desktop Files Notes action kept Files open"});
         return false;
     }
     let Some(raw)=body.strip_prefix(b"FNOTE")else{exit(216);};
@@ -2242,9 +2242,10 @@ fn r031_shell()->!{
                 if prior_mode==0&&previous==1&&front==1&&!cfg!(feature="test-slint-panel-input"){
                     desktop_files_browser_action(b'v',front,&mut files_browser_open);
                 }
-            }else if launcher_mode==desktop_launch::FILES_NOTES_PRESS{
+            }else if matches!(launcher_mode,desktop_launch::FILES_NOTES_PRESS|desktop_launch::FILES_FIRST_PRESS){
+                let key=if launcher_mode==desktop_launch::FILES_FIRST_PRESS{0xfe}else{0xff};
                 launcher_mode=0;
-                if prior_mode==0&&previous==1&&files_browser_open&&desktop_files_notes(false,terminal_edit){
+                if prior_mode==0&&previous==1&&files_browser_open&&desktop_files_notes(key,terminal_edit){
                     terminal_edit=true;
                     notes_return_to_files=true;
                     front=2;
@@ -2503,7 +2504,7 @@ fn r031_shell()->!{
                 continue;
             }
             if files_browser_open && key==b'd'{
-                if desktop_files_notes(true,terminal_edit){
+                if desktop_files_notes(b'd',terminal_edit){
                     terminal_edit=true;
                     notes_return_to_files=true;
                     front=2;
@@ -2745,10 +2746,12 @@ fn r031_files()->!{
                     suite_send(1,b"UPDATED");
                 }
                 #[cfg(feature="desktop-files")]
-                [b'V',key @ (b'd'|0xff),busy @ (0|1)]=>{
-                    let selection=browse.notes_handoff(*key==b'd',*busy==1);
+                [b'V',key @ (b'd'|0xff|0xfe),busy @ (0|1)]=>{
+                    let tool=*key!=b'd'&&browse.reader_left_from_pointer(*key==0xfe);
+                    let selection=if tool{None}else{browse.notes_handoff(*key==b'd',*busy==1)};
                     if !browse.active||!browse.publish(){exit(91);}
-                    if let Some(name)=selection{
+                    if tool{suite_send(1,b"VIEWTOOL");}
+                    else if let Some(name)=selection{
                         let raw=name.as_bytes();
                         let mut reply=[0u8;18];
                         reply[..5].copy_from_slice(b"FNOTE");

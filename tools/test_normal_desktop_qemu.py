@@ -9660,8 +9660,28 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                         selected=shot(filename+"-"+field)
                         verify_text_pixels(selected,"files-browser-3","> UVWXYZ")
                         verify_text_pixels(selected,"files-browser-1","LONGNOTE")
-                    verify_text_pixels(reader,"files-browser-6","H HELP TAB      BACK")
+                    verify_text_pixels(reader,"files-browser-6","X HEX  H HELP   BACK")
                     x,y,_=text_field_bounds(reader,"files-browser-6")
+                    # Contextual left controls are explicit format/help
+                    # actions in Reader, not an opening of Notes.
+                    for name,dx,heading in (("hex",35,"READER HEX"),("text",35,"READER TEXT"),
+                                            ("help",115,"READER HELP 1/2")):
+                        point=(x+dx,y+7)
+                        move_pointer(session,center,point)
+                        start=len(session.output)
+                        pointer_button(session,point,1)
+                        session.until("desktop Files Reader tool acknowledged",20,since=start)
+                        pointer_button(session,point,0);move_pointer(session,point,center)
+                        viewed=shot(filename+"-pointer-"+name)
+                        verify_text_pixels(viewed,"files-browser-0",heading)
+                        if name=="hex":
+                            verify_text_pixels(viewed,"files-browser-4","> 20: 75 76 77 78")
+                        elif name=="text":
+                            verify_text_pixels(viewed,"files-browser-3","> UVWXYZ")
+                        if b"desktop Files selected name presented for Notes confirmation" in session.output[start:]:
+                            raise AssertionError("Reader pointer tool launched Notes")
+                    acknowledged_key(session,"tab",action)
+                    verify_text_pixels(shot(filename+"-help-return"),"files-browser-3","> UVWXYZ")
                     point=(x+16*12+35,y+7)
                     center=(reader[0]//2,reader[1]//2)
                     move_pointer(session,center,point)

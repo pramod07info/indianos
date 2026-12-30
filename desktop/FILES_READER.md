@@ -145,3 +145,11 @@ A physical click on one of the ordinary Reader's three displayed content
 rows now selects that text or hex row in the already captured snapshot.
 It does not reacquire the file or change the originating Files selection,
 query, bookmark, or range. Blank rows and a query edit remain inert.
+
+The Reader footer also has separate clickable **X Hex/Text** and
+**H Help / A List** lanes. They use the same existing in-memory mode,
+help and match-list routes and preserve the selected byte across a mode
+switch. Binary content remains hex-only. In the Files listing both
+left-hand lanes still belong to the same Open in Notes action; the
+authenticated Files page, not the screen coordinates alone, resolves
+the contextual action. Editing and unrelated tool pages remain inert.

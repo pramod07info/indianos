@@ -91,6 +91,12 @@ impl Pane {
         Some(entry.name)
     }
 
+    pub fn reader_left_from_pointer(&mut self,first:bool)->bool{
+        if !self.active||self.page!=Page::Reader||self.reader.editing(){return false;}
+        let key=if first{b'x'}else if self.reader.query().is_empty(){b'h'}else{b'a'};
+        self.reader_key(key);true
+    }
+
     pub fn reader_footer_from_pointer(&mut self){
         if !self.active{return;}
         if self.page==Page::Listing&&self.filter_draft.is_none()&&self.listing_status==ListingStatus::Ready{

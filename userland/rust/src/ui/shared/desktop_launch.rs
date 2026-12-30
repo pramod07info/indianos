@@ -7,6 +7,7 @@ pub const FILES_BROWSE_PRESS: u8 = 18;
 pub const FILES_ROW_FIRST: u8 = 19;
 pub const FILES_ROW_LAST: u8 = 21;
 pub const FILES_READER_PRESS:u8=22;
+pub const FILES_FIRST_PRESS:u8=23;
 
 /// Only these physical keys can enter the utility namespace. Lowercase A
 /// remains the desktop's close shortcut; uppercase A is a hex digit.
@@ -59,7 +60,11 @@ pub fn files_row_result(result:u8)->Option<u8>{
 /// At most one transient intent can come from a visible client coordinate.
 /// The PID1/PID2 guards still independently require foreground/active page.
 pub fn files_pointer_result(origin:(u16,u16),point:(u16,u16))->Option<u8>{
-    if files_notes_hit(origin,point){Some(FILES_NOTES_PRESS)}
+    if files_action_hit((files_browser_layout::FIELD_X,files_browser_layout::FIELD_ROWS[6],
+        files_browser_layout::FIRST_ACTION_WIDTH,files_browser_layout::FIELD_HEIGHT),origin,point){
+        Some(FILES_FIRST_PRESS)
+    }
+    else if files_notes_hit(origin,point){Some(FILES_NOTES_PRESS)}
     else if files_reader_hit(origin,point){Some(FILES_READER_PRESS)}
     else if files_browse_hit(origin,point){Some(FILES_BROWSE_PRESS)}
     else {files_row_hit(origin,point).map(|row|FILES_ROW_FIRST+row)}
@@ -169,7 +174,7 @@ fn notes_and_reader_buttons_have_disjoint_exact_visible_label_lanes(){
 #[test]
 fn every_client_pixel_has_at_most_one_files_pointer_intent(){
     let origin=(54,119);
-    let mut count=[0usize;5];
+    let mut count=[0usize;6];
     for y in 0..140u16{
         for x in 0..320u16{
             let point=(origin.0+x,origin.1+y);
@@ -181,6 +186,7 @@ fn every_client_pixel_has_at_most_one_files_pointer_intent(){
             let result=files_pointer_result(origin,point);
             match result{
                 Some(FILES_NOTES_PRESS)=>{assert!(notes);count[0]+=1;},
+                Some(FILES_FIRST_PRESS)=>{assert!(notes);count[5]+=1;},
                 Some(FILES_READER_PRESS)=>{assert!(reader);count[1]+=1;},
                 Some(FILES_BROWSE_PRESS)=>{assert!(browse);count[2]+=1;},
                 Some(n @ FILES_ROW_FIRST..=FILES_ROW_LAST)=>{assert_eq!(row,Some(n-FILES_ROW_FIRST));count[3]+=1;},
@@ -189,6 +195,7 @@ fn every_client_pixel_has_at_most_one_files_pointer_intent(){
             }
         }
     }
-    assert_eq!(count[..4],[180*14,72*14,264*24,3*264*14]);
+    assert_eq!(count[..4],[96*14,72*14,264*24,3*264*14]);
+    assert_eq!(count[5],84*14);
     assert_eq!(count.iter().sum::<usize>(),320*140);
 }

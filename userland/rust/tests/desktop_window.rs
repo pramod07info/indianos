@@ -1279,7 +1279,7 @@ fn notes_click_restores_terminal_once_even_when_the_button_is_held() {
 fn files_notes_pointer_intent_is_bound_to_a_fresh_foreground_press() {
     let mut manager = Manager::new(&initial()).unwrap();
     let (x, y) = manager.client_origin(0).unwrap();
-    let point = (x + 24, y + 100);
+    let point = (x + 120, y + 100);
     let pressed = pointer(point.0, point.1, true);
     let released = pointer(point.0, point.1, false);
     assert_eq!(manager.control(&pressed), Some(1));
@@ -1384,10 +1384,25 @@ fn files_reader_pointer_action_is_distinct_from_notes_and_fresh_only(){
     m.control(&read).unwrap();assert_eq!(m.acknowledgement_mode(),22);
     m.control(&read).unwrap();assert_eq!(m.acknowledgement_mode(),0);
     m.control(&release).unwrap();
-    m.control(&pointer(x+24,y+100,true)).unwrap();assert_eq!(m.acknowledgement_mode(),16);
-    m.control(&pointer(x+24,y+100,false)).unwrap();
+    m.control(&pointer(x+120,y+100,true)).unwrap();assert_eq!(m.acknowledgement_mode(),16);
+    m.control(&pointer(x+120,y+100,false)).unwrap();
     m.control(b"K2").unwrap();
     m.control(&read).unwrap();assert_eq!(m.acknowledgement_mode(),0);assert_eq!(m.front(),1);
     m.control(&release).unwrap();m.quarantine_pointer();
     m.control(&read).unwrap();assert_eq!(m.acknowledgement_mode(),0);
+}
+
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn reader_left_controls_have_distinct_pointer_intents_without_opening_notes_in_policy(){
+    let mut m=Manager::new(&initial()).unwrap();
+    let (x,y)=m.client_origin(0).unwrap();
+    for (dx,code) in [(24,23),(120,16),(240,22)]{
+        let p=pointer(x+dx,y+100,true);
+        m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),code);
+        m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),0);
+        m.control(&pointer(x+dx,y+100,false)).unwrap();
+        assert_eq!(m.launcher_mode(),0);assert_eq!(m.front(),1);
+    }
 }
