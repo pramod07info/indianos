@@ -52,6 +52,17 @@ fn caption(row:&mut SceneRow<'_>,y:i32,text:&[u8],ink:u32,large:bool){
 }
 
 
+// The caller has already admitted the exact diagnostic scanline. Clip the
+// full 256-level ramp once, then write one physical pixel per level.
+#[cfg(not(feature="slint-about"))]
+fn ramp(row: &mut SceneRow<'_>, color: impl Fn(u32)->u32) {
+    if let Some(pixels)=row.pixels.get_mut(42..) {
+        for (value, pixel) in pixels.iter_mut().take(256).enumerate() {
+            *pixel=color(value as u32);
+        }
+    }
+}
+
 pub(super) fn draw(row: &mut SceneRow<'_>, h: i32, pattern: Pattern, manager: &Manager,
     [ink, title, button, white]: [u32; 4], rgb: impl Fn(u32, u32, u32) -> u32) {
     #[cfg(not(feature="slint-about"))] let large=manager.access_tools.large_labels();
@@ -69,9 +80,7 @@ pub(super) fn draw(row: &mut SceneRow<'_>, h: i32, pattern: Pattern, manager: &M
             if (h-159..h-145).contains(&row.y) {
                 // One framebuffer pixel per integer level: no interpolation,
                 // theme conversion, or scale-dependent rounding.
-                for value in 0..=255u32 {
-                    row.fill(42+value as i32,h-159,1,14,rgb(value,value,value));
-                }
+                ramp(row,|value|rgb(value,value,value));
             }
         }
         #[cfg(not(feature="slint-about"))]
@@ -87,10 +96,7 @@ pub(super) fn draw(row: &mut SceneRow<'_>, h: i32, pattern: Pattern, manager: &M
             // channels must stay exactly zero even under another RGB mask.
             if (h-159..h-144).contains(&row.y) {
                 let channel=(row.y-(h-159))/5;
-                for value in 0..=255u32 {
-                    let color=match channel{0=>rgb(value,0,0),1=>rgb(0,value,0),_=>rgb(0,0,value)};
-                    row.fill(42+value as i32,h-159+channel*5,1,5,color);
-                }
+                ramp(row,|value|match channel{0=>rgb(value,0,0),1=>rgb(0,value,0),_=>rgb(0,0,value)});
             }
         }
         #[cfg(not(feature="slint-about"))]
@@ -279,6 +285,21 @@ mod tests {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn clipped_ramp_matches_independent_reference_and_preserves_neighbor_pixels(){
+        let sentinel=0xdeadbeefu32;
+        for width in [0,1,41,42,43,97,297,298,299,640,1280]{
+            for channel in 0..4{
+                let color=|value:u32|match channel{0=>value<<16,1=>value<<8,2=>value,_=>value*0x010101};
+                let mut actual=vec![sentinel;width];
+                ramp(&mut SceneRow{pixels:&mut actual,y:5},color);
+                let expected:Vec<_>=(0..width).map(|x|if (42..298).contains(&x){color((x-42) as u32)}else{sentinel}).collect();
+                assert_eq!(actual,expected,"width {width} channel {channel}");
             }
         }
     }
