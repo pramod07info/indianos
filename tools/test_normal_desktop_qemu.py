@@ -591,7 +591,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
             x, offset, count = (42 if category == "label" else 102), 214 - 35 * row - (15 if category == "rem" else 0), (60 if category == "label" else 240)
         else:
             x, offset, count = {"title": (36, 281, 120), "bytes": (42, 254, 300),
-                                "plan-title": (222, 281, 108), "plan-input": (42, 231, 300),
+                                "plan-title": (222, 281, 108), "plan-input": (42, 231, 300), "plan-fit-button": (150, 71, 45),
                                 "plan-unit": (138, 208, 204), "plan-count": (138, 185, 204),
                                 "plan-padding": (138, 162, 204), "plan-total": (42, 139, 300),
                                 "fit-title": (222, 281, 108), "fit-required": (42, 231, 300), "fit-limit": (42, 185, 300),
@@ -5372,6 +5372,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
         # accidental wrapping target cannot satisfy its own oracle.
         count=(planned_bytes+scale-1)//scale
         verify_text_pixels(frame,"capacity-plan-title","ROUND UP")
+        verify_text_pixels(frame,"capacity-plan-fit-button","FIT")
         verify_text_pixels(frame,"capacity-plan-input",str(planned_bytes))
         verify_text_pixels(frame,"capacity-plan-unit",unit)
         verify_text_pixels(frame,"capacity-plan-count",str(count))
@@ -6473,7 +6474,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     max_input=2**64-1
     rounded=(max_input+10**12-1)//10**12
     verify_large_native_fields(shot("capacity-plan-large-overflow"),
-        [(42,231,300,str(max_input)),(138,208,204,"TB"),(138,185,204,str(rounded)),
+        [(150,73,45,"FIT"),(42,231,300,str(max_input)),(138,208,204,"TB"),(138,185,204,str(rounded)),
          (138,162,204,str(rounded*10**12-max_input)),(42,139,300,"TOTAL OUT OF RANGE")])
     click((260,height-62));click((310,height-62))
     verify_large_capacity_primary(shot("capacity-plan-large-restored"),"18446744073709551615","TB","18446744","REM","73709551615")
