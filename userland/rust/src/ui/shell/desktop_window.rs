@@ -3698,7 +3698,12 @@ impl Manager{
       self.display_tools.draw(&mut r,h,page,ink,self.access&HIGH_CONTRAST!=0,self.frame.front,self.frame.windows,self.frame.width,large);
      },
      Some(SettingsPage::ScreenCheck(pattern))=>{
-      if (h-252..h-144).contains(&r.y){
+      // Enlarged endpoint captions start two rows above the original
+      // band, leaving all fixed sample positions unchanged.
+      #[cfg(not(feature="slint-about"))]
+      let start=if self.access_tools.large_labels(){254}else{252};
+      #[cfg(feature="slint-about")] let start=252;
+      if (h-start..h-144).contains(&r.y){
        screen_check::draw(&mut r,h,pattern,self,[ink,title,button,white],color);
       }
      },

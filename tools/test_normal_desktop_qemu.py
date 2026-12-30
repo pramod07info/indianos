@@ -6593,11 +6593,29 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     verify_large_layout_fields(shot("layout-gaps-large"),"gaps")
     click((100,height-84));click((100,height-84))
     click((270, height - 127))  # Screen Check.
+    move_pointer(session,pointer,park);pointer=park
+    tone_large=shot("screen-check-large-tone")
+    verify_large_native_fields(tone_large,((42,252,304,"SIX TONE STEPS"),(42,181,304,"DARK TO LIGHT")))
+    for value in range(256):
+        if color_at(tone_large,42+value,height-157)!=bytes((value,)*3):
+            raise AssertionError("Enlarged caption changed grayscale ramp")
+    click((190,height-86))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("screen-check-large-colors"),((42,252,304,"SIX COLOR CHANNELS"),(42,181,304,"R G B C M Y")))
+    click((295,height-86))
+    move_pointer(session,pointer,park);pointer=park
+    endpoint_large=shot("screen-check-large-endpoints")
+    verify_large_native_fields(endpoint_large,((42,254,304,"NEAR BLACK 0 TO 16"),(42,202,304,"NEAR WHITE 239 TO 255")))
+    for off,levels in ((225,(0,1,2,4,8,16)),(173,(239,247,251,253,254,255))):
+        for i,value in enumerate(levels):
+            if color_at(endpoint_large,43+50*i,height-off)!=bytes((value,)*3):
+                raise AssertionError("Enlarged endpoint captions changed diagnostic sample")
     click((190, height - 124))  # Labels.
     move_pointer(session, pointer, (width // 2, height - 12))
     pointer = (width // 2, height - 12)
     labels_large = shot("screen-check-large-labels")
     verify_text_pixels(labels_large, "settings-title", "SCREEN CHECK")
+    verify_large_native_fields(labels_large,((42,252,304,"LARGE LABEL SAMPLE"),))
     # Full-scale samples are deliberately short. Inspect independent glyph
     # masks in the real 3x renderer, not an isolated host-generated image.
     for text, y, ink in (("PANEL ABC 123", height - 223, bytes((38, 53, 80))),
