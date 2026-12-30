@@ -67,3 +67,11 @@ the committed pin opens Favorite Commands directly through the existing
 command palette, even if no favorites have been selected. Back returns to
 Recent and then Commands. The ordinary pin cancel/undo/redo, explicit
 command review and session-only scope remain unchanged.
+
+Native **Swap** opens a read-only comparison of the two committed shortcut
+slots and their proposed switched destinations. Cancel is the initially
+focused control. Cancel, click-away, closing Apps and input loss leave the
+committed pins and undo/redo point untouched. Explicit **Swap Pins** changes
+both slots together through the existing single-edit history; Undo and Redo
+operate on the pair without opening either destination. Empty slots can move
+too, but equal slots disable Swap. The opt-in Slint pilot is unchanged.

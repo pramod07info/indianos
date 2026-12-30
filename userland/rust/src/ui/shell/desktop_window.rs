@@ -2493,9 +2493,8 @@ impl Manager{
   let p=dock_quick::panel(self.frame.width,self.frame.height);
   if !p.hit(x,y){self.set_launcher(false);return;}
   if self.dock_pins.open{
-   let editor=self.dock_pins.editor.is_some();
    for i in 0..self.dock_pins.count(){
-    if dock_quick::pin_cell(p,i,editor).hit(x,y){
+    if self.dock_pins.rect(p,i).hit(x,y){
      if self.dock_pins.enabled(i){self.dock_pins.focus=i;}
      self.quick_dock_cell(i);return;
     }
@@ -3829,6 +3828,8 @@ impl Manager{
    if self.dock_pins.open{
     let pins=self.dock_pins;
     let heading:&[u8]=match pins.editor{Some(0)=>b"EDIT LEFT PIN",Some(_)=>b"EDIT RIGHT PIN",None=>b"DOCK PINS"};
+    #[cfg(not(feature="slint-about"))]
+    let heading:&[u8]=if pins.swap_preview{b"SWAP PINS?"}else{heading};
     r.text(p.x+9,p.y+6,heading,ink);
     #[cfg(not(feature="slint-about"))]
     if pins.editor.is_some(){
@@ -3836,17 +3837,32 @@ impl Manager{
       icons::draw(&mut r,ix,p.y+7,Icon::Pin,ink);
      }
     }
-    if let Some(_i)=pins.editor{
-     #[cfg(feature="slint-about")] r.text(p.x+9,p.y+32,pins.values[_i].label(),ink);
-     #[cfg(not(feature="slint-about"))] {
-      r.text(p.x+9,p.y+32,b"PREVIEW",ink);
-      r.text(p.x+105,p.y+32,pins.draft().label(),ink);
+    #[cfg(not(feature="slint-about"))]
+    if pins.swap_preview{
+     // Read-only current/projected shortcut slots, using the existing
+     // label renderer and the same two committed values as Apply.
+     for (x,side,current,candidate) in [
+      (p.x+9,b"LEFT NOW".as_slice(),pins.values[0],pins.values[1]),
+      (p.x+154,b"RIGHT NOW".as_slice(),pins.values[1],pins.values[0]),
+     ]{
+      r.text(x,p.y+28,side,ink);
+      dock_quick::fitted_label(&mut r,x,p.y+46,139,current.label(),quick_large,ink);
+      r.text(x,p.y+76,b"NEXT",ink);
+      dock_quick::fitted_label(&mut r,x,p.y+96,139,candidate.label(),quick_large,ink);
      }
+     dock_quick::fitted_label(&mut r,p.x+9,p.y+174,p.w-18,b"NO APP OPENED",quick_large,ink);
+    }else if let Some(_i)=pins.editor{
+     r.text(p.x+9,p.y+32,b"PREVIEW",ink);
+     r.text(p.x+105,p.y+32,pins.draft().label(),ink);
+    }else{r.text(p.x+9,p.y+28,b"SESSION ONLY",ink);}
+    #[cfg(feature="slint-about")]
+    if let Some(slot)=pins.editor{
+     r.text(p.x+9,p.y+32,pins.values[slot].label(),ink);
     }else{
      r.text(p.x+9,p.y+28,b"SESSION ONLY",ink);
     }
     for i in 0..pins.count(){
-     let q=dock_quick::pin_cell(p,i,pins.editor.is_some());
+     let q=pins.rect(p,i);
      let enabled=pins.enabled(i);
      let hovered=q.hit(self.frame.pointer_x,self.frame.pointer_y);
      r.fill(q.x,q.y,q.w,q.h,if !enabled{shell}else if hovered{button}else{title});
@@ -3854,14 +3870,14 @@ impl Manager{
      r.text(q.x+4,q.y+5,pins.label(i),if enabled&&hovered{white}else{ink});
      #[cfg(not(feature="slint-about"))]
      {
-      // The header Redo remains compact in its narrower 23px slot.
-      dock_quick::row_label(&mut r,q,4,pins.label(i),quick_large&&i!=8,if enabled&&hovered{white}else{ink});
+      // Header Redo and Swap remain compact in their 23px slots.
+      dock_quick::row_label(&mut r,q,4,pins.label(i),quick_large&&!(i==8||i==9),if enabled&&hovered{white}else{ink});
      }
      if i==pins.focus&&enabled{
       #[cfg(feature="slint-about")]
       r.fill(q.x,q.y+q.h-2,q.w,2,accent);
       #[cfg(not(feature="slint-about"))]
-      quick_focus(&mut r,q,quick_large&&i!=8,true);
+      quick_focus(&mut r,q,quick_large&&!(i==8||i==9),true);
      }
     }
    }else{

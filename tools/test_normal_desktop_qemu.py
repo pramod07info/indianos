@@ -496,8 +496,16 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
             raise AssertionError("invalid preset review row")
         x, y, count = 224, height - 205 + slot * 20, 108
     elif field == "dock-pins-title":
-        # The native title ends before the separately inspected Redo control.
-        x, y, count = width - 326 + 9, height - 247 + 6, 204
+        # Verify the title independently of the two compact header actions.
+        x, y, count = width - 326 + 9, height - 247 + 6, 138
+    elif field == "dock-pins-swap":
+        x,y,count=width-326+159,height-247+7,48
+    elif field.startswith("dock-pins-swap-"):
+        side,state=field.removeprefix("dock-pins-swap-").split("-")
+        if side not in ("left","right") or state not in ("now","next"):
+            raise AssertionError("invalid swap slot")
+        x=width-326+(9 if side=="left" else 154)
+        y,count=height-247+(46 if state=="now" else 96),139
     elif field == "dock-pins-redo":
         x, y, count = width - 326 + 235, height - 247 + 7, 48
     elif field == "settings-about-contrast-title":
@@ -781,7 +789,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-")) or field in (
+    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
@@ -789,7 +797,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-detail-wide", "status-tray-badge", "organizer-review-live",
-            "dock-pins-title", "dock-pins-redo", "recipe-slot-a", "recipe-slot-b",
+            "dock-pins-title", "dock-pins-redo", "dock-pins-swap", "recipe-slot-a", "recipe-slot-b",
             "organizer-review-saved", "organizer-review-apply"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
     files_canvas = bytes((247, 250, 255))
@@ -6464,6 +6472,13 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     pins_large = shot("dock-pins-large-labels")
     quick_glyphs(pins_large, panel + 158, height - 128, 131, "START PRESET")
     verify_text_pixels(pins_large, "desktop-active-app", "FILES ACTIVE")
+    click((panel+185,height-234))
+    move_pointer(session,pointer,(width//2,height-12));pointer=(width//2,height-12)
+    swap_large=shot("dock-pins-swap-large-preview")
+    for x,offset,label in ((panel+9,201,"FILES"),(panel+154,201,"TERMINAL"),
+                           (panel+9,151,"TERMINAL"),(panel+154,151,"FILES")):
+        quick_glyphs(swap_large,x,height-offset,139,label)
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged") # Safe default Cancel.
     click((547, height - 25))
     # Short utility controls keep their full normal-height glyphs and both
     # focus edges when the actual enlarged-label preference is active.
@@ -7016,6 +7031,30 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     verify_text_pixels(pins, "dock-pins-redo", "REDO")
     verify_dock_pin_label(pins, False, "FILES")
     verify_dock_pin_label(pins, True, "TERMINAL")
+    verify_text_pixels(pins,"dock-pins-swap","SWAP")
+    click((panel_x+185,height-234))
+    outside=(panel_x-20,height//2)
+    move_pointer(session,pointer,outside);pointer=outside
+    swap=shot("pins-swap-preview")
+    verify_text_pixels(swap,"dock-pins-title","SWAP PINS?")
+    for field,label in (("left-now","FILES"),("right-now","TERMINAL"),
+                        ("left-next","TERMINAL"),("right-next","FILES")):
+        verify_text_pixels(swap,"dock-pins-swap-"+field,label)
+    acknowledged_key(session,"ret",activate) # Explicitly focused Cancel, not Apply.
+    verify_dock_pin_label(shot("pins-swap-cancel"),False,"FILES")
+    click((panel_x+185,height-234))
+    acknowledged_key(session,"tab",focus)
+    acknowledged_key(session,"ret",activate)
+    applied=shot("pins-swap-applied")
+    verify_dock_pin_label(applied,False,"TERMINAL")
+    verify_dock_pin_label(applied,True,"FILES")
+    verify_text_pixels(applied,"desktop-active-app","FILES ACTIVE")
+    click((panel_x+65,height-85));park()
+    verify_dock_pin_label(shot("pins-swap-undone"),False,"FILES")
+    click((panel_x+260,height-233));park()
+    verify_dock_pin_label(shot("pins-swap-redone"),False,"TERMINAL")
+    click((panel_x+65,height-85));park()
+    verify_dock_pin_label(shot("pins-swap-restored"),False,"FILES")
     click((panel_x + 65, height - 152))  # Edit Left
     for _ in range(2):
         click((panel_x + 100, height - 153))
