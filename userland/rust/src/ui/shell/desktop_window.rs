@@ -2282,6 +2282,8 @@ impl Manager{
     self.converter.apply(key);self.launcher_focus=Some(match key{
      desktop_converter::Key::BitReview|desktop_converter::Key::TimeReview|desktop_converter::Key::RadixReview|desktop_converter::Key::ByteReview|desktop_converter::Key::BitInspect=>0,
      desktop_converter::Key::BitBack=>1,
+     desktop_converter::Key::WordReview=>0,
+     desktop_converter::Key::WordBack=>2,
      desktop_converter::Key::BitOps=>0,
      desktop_converter::Key::BitOpsBack=>5,
      desktop_converter::Key::BackBytes=>2,

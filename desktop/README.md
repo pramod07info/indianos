@@ -370,3 +370,5 @@ count. It reads neither physical storage nor any file, and keeps the plan
 and both inputs unchanged.
 
 Data Size Fit Usage also reports the floor percentage of spare capacity when it fits, or the floor percentage of the requirement covered when it does not. These are derived solely from entered byte values, and zero or missing limits never become fabricated device readings.
+
+Number Converter Byte Order now offers a read-only WORD view of the high and low 16-bit halves in decimal and hexadecimal. Back restores the original byte view and focus; no memory is read and typed input cannot alter the reviewed value.

@@ -569,6 +569,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         y = height - offset
     elif field == "organizer-memory":
         x, y, count = 42, height - 104, 320
+    elif field == "converter-word-half-value":
+        x, y, count = 138, height - 206, 204
     elif field in ("converter-byte-order", "converter-bit-position"):
         x, y, count = 42, height - 254, 306
     elif field.startswith("converter-"):
@@ -5640,6 +5642,15 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
         verify_text_pixels(byte_order, "converter-byte-order", label, (0,254-offset))
     enter_utility("1","x","n")
     verify_text_pixels(shot("converter-byte-order-inert"),"converter-byte-order","80 00 00 01",(0,52))
+    click(utility_park,(227,height-62))
+    words=shot("converter-word-halves")
+    for offset,label in ((254,"16 BIT WORD HALVES"),(230,"HIGH WORD"),(158,"LOW WORD")):
+        verify_text_pixels(words,"converter-byte-order",label,(0,254-offset))
+    for offset,label in ((206,"32768"),(182,"8000"),(134,"1"),(110,"1")):
+        verify_text_pixels(words,"converter-word-half-value",label,(0,206-offset))
+    enter_utility("9","x")
+    click(utility_park,(310,height-62))
+    verify_text_pixels(shot("converter-word-back"),"converter-byte-order","80 00 00 01",(0,52))
     # Bit position inspector stays in the typed word; no memory is accessed.
     click(utility_park,(145,height-62))
     bit_zero=shot("converter-bit-position-zero")
