@@ -1827,6 +1827,11 @@ impl Manager{
       #[cfg(not(feature="slint-about"))]
       if action==StudioAction::RecipeTokensBack{self.launcher_focus=Some(appearance_studio::RECIPE_TOKENS_INDEX);}
       #[cfg(not(feature="slint-about"))]
+      if let StudioAction::ContrastStep(back)=action{
+       // Keep the stepping control selected while it remains enabled.
+       self.launcher_focus=Some(if studio.enabled(action){if back{1}else{2}}else{0});
+      }
+      #[cfg(not(feature="slint-about"))]
       if action==StudioAction::ContrastDetailBack{match previous{
        StudioPage::ContrastDetail(role)=>self.launcher_focus=Some(usize::from(role)),
        StudioPage::ContrastSummaryDetail(_,next)=>self.launcher_focus=Some(if next{2}else{1}),
@@ -4004,7 +4009,7 @@ impl Manager{
      // Paired light and dark bands keep focus visible on both light and dark choices.
      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
      #[cfg(not(feature="slint-about"))]
-     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::RecentSlot(_)|LauncherAction::FavoriteSlot(_))&&self.access_tools.large_labels()||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastSummary|StudioAction::ContrastSummaryBack|StudioAction::ContrastLowest(_)|StudioAction::ContrastBack|StudioAction::ContrastDetailBack|StudioAction::AccentGallery|StudioAction::AccentPick(_)|StudioAction::AccentUse|StudioAction::AccentCancel|StudioAction::AccentInfo|StudioAction::AccentInfoBack|StudioAction::StyleHistory|StudioAction::StyleHistoryBack|StudioAction::StyleUndo|StudioAction::StyleRedo|StudioAction::StyleCompare|StudioAction::StyleCompareBack|StudioAction::AppliedHistory|StudioAction::AppliedHistoryBack|StudioAction::AppliedUndo|StudioAction::AppliedRedo|StudioAction::AppliedPreview))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::DisplayTools(_)));
+     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::RecentSlot(_)|LauncherAction::FavoriteSlot(_))&&self.access_tools.large_labels()||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastSummary|StudioAction::ContrastSummaryBack|StudioAction::ContrastLowest(_)|StudioAction::ContrastBack|StudioAction::ContrastDetailBack|StudioAction::ContrastStep(_)|StudioAction::AccentGallery|StudioAction::AccentPick(_)|StudioAction::AccentUse|StudioAction::AccentCancel|StudioAction::AccentInfo|StudioAction::AccentInfoBack|StudioAction::StyleHistory|StudioAction::StyleHistoryBack|StudioAction::StyleUndo|StudioAction::StyleRedo|StudioAction::StyleCompare|StudioAction::StyleCompareBack|StudioAction::AppliedHistory|StudioAction::AppliedHistoryBack|StudioAction::AppliedUndo|StudioAction::AppliedRedo|StudioAction::AppliedPreview))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::DisplayTools(_)));
      #[cfg(feature="slint-about")]
      let lesson_row=false;
      if matches!(action,LauncherAction::CommandRefine(_))||lesson_row&&!self.access_tools.outline_focus(){

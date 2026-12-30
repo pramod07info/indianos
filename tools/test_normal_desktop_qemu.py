@@ -6652,7 +6652,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
         (42,229,145,"LIGHT"),(205,229,145,"DARK"),(42,164,145,"INK 263550"),
         (205,164,145,"INK ECF6FF"),(42,141,145,"FILL F7F9FF"),(205,141,145,"FILL 141E34"),
         (42,118,145,"11.68P"),(205,118,145,"15.17P"),
-        (42,94,306,"HEX TOKENS MIN 4.50"),(205,67,145,"P PASS F FAIL")))
+        (42,94,306,"TOKEN 4.50 P PASS F FAIL")))
     if color_at(shell_detail,43,height-201)!=bytes((247,249,255)) or color_at(shell_detail,206,height-201)!=bytes((20,30,52)):
         raise AssertionError("Enlarged contrast detail changed the actual token samples")
     acknowledged_key(session,"tab","desktop Apps keyboard focus advanced")
@@ -6674,6 +6674,12 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     move_pointer(session,pointer,park);pointer=park
     verify_large_native_fields(shot("contrast-summary-next-detail-large"),
         ((125,254,220,"ACTION"),(42,118,145,"08.29P"),(205,118,145,"07.55P")))
+    click((185,height-57))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("contrast-summary-step-previous"),((125,254,220,"INACTIVE"),))
+    click((296,height-57))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("contrast-summary-step-next"),((125,254,220,"ACTION"),))
     click((84,height-57))
     move_pointer(session,pointer,park);pointer=park
     verify_large_native_fields(shot("contrast-summary-next-return-large"),((205,134,145,"ACTION"),))
