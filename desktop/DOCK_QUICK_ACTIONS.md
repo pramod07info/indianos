@@ -12,9 +12,13 @@ empty slot. **Apply Pin** commits one change; **Cancel**, clicking away,
 closing the launcher or losing input leaves the committed pins untouched.
 Neither previewing nor applying a pin opens the destination.
 
-Work Preset sets Files and Terminal; Start Preset sets Guided Help and
-Settings. Undo Change reverses the latest actual edit or preset as one
-operation; Redo restores it. An unchanged Apply or preset, or a canceled
+On the native desktop, Work Preset previews Files and Terminal; Start
+Preset previews Guided Help and Settings. Review both current and proposed
+slots, then choose **Apply Preset**. Cancel is initially focused and an
+already-matching pair disables Apply. Neither preview nor confirmation opens
+an app. Undo Change reverses the latest actual edit or preset as one
+operation; Redo restores it. The bounded opt-in Slint pilot keeps its
+original direct preset actions. An unchanged Apply or preset, or a canceled
 preview, preserves the recovery point. A different committed edit
 supersedes redo. Navigate all enabled controls with Tab or the arrows and
 Enter, or use the pointer. The separate Slint opt-in pilot retains its

@@ -498,6 +498,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
     elif field == "dock-pins-title":
         # Verify the title independently of the two compact header actions.
         x, y, count = width - 326 + 9, height - 247 + 6, 138
+    elif field == "dock-preset-title":
+        x,y,count=width-326+9,height-247+6,174
     elif field == "dock-pins-swap":
         x,y,count=width-326+159,height-247+7,48
     elif field.startswith("dock-pins-swap-"):
@@ -818,7 +820,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-match-reason", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-detail-wide", "status-tray-badge", "organizer-review-live",
-            "dock-pins-title", "dock-pins-redo", "dock-pins-swap", "recipe-slot-a", "recipe-slot-b",
+            "dock-pins-title", "dock-preset-title", "dock-pins-redo", "dock-pins-swap", "recipe-slot-a", "recipe-slot-b",
             "organizer-review-saved", "organizer-review-apply"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
     files_canvas = bytes((247, 250, 255))
@@ -7615,7 +7617,18 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     click(center)  # Close Search without changing application focus.
     open_pins()
     verify_dock_pin_label(shot("pins-reopened"), False, "APP SEARCH")
-    click((panel_x + 210, height - 115))  # Start preset
+    click((panel_x + 210, height - 115))  # Preview Start preset.
+    park()
+    review=shot("pins-start-preset-review")
+    verify_text_pixels(review,"dock-preset-title","START PRESET?")
+    for field,label in (("left-now","APP SEARCH"),("right-now","TERMINAL"),
+                        ("left-next","GUIDED HELP"),("right-next","SETTINGS")):
+        verify_text_pixels(review,"dock-pins-swap-"+field,label)
+    acknowledged_key(session,"ret",activate) # Cancel is initial focus.
+    verify_dock_pin_label(shot("pins-start-preset-canceled"),False,"APP SEARCH")
+    click((panel_x + 210, height - 115))
+    acknowledged_key(session,"tab",focus)
+    acknowledged_key(session,"ret",activate) # Confirm, no launch.
     park()
     preset = shot("pins-start-preset")
     verify_dock_pin_label(preset, False, "GUIDED HELP")

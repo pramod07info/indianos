@@ -4122,7 +4122,7 @@ impl Manager{
     let pins=self.dock_pins;
     let heading:&[u8]=match pins.editor{Some(0)=>b"EDIT LEFT PIN",Some(_)=>b"EDIT RIGHT PIN",None=>b"DOCK PINS"};
     #[cfg(not(feature="slint-about"))]
-    let heading:&[u8]=if pins.swap_preview{b"SWAP PINS?"}else{heading};
+    let heading:&[u8]=pins.pair_heading().unwrap_or(heading);
     r.text(p.x+9,p.y+6,heading,ink);
     #[cfg(not(feature="slint-about"))]
     if pins.editor.is_some(){
@@ -4131,12 +4131,12 @@ impl Manager{
      }
     }
     #[cfg(not(feature="slint-about"))]
-    if pins.swap_preview{
+    if let Some(next)=pins.proposed_pair(){
      // Read-only current/projected shortcut slots, using the existing
      // label renderer and the same two committed values as Apply.
      for (x,side,current,candidate) in [
-      (p.x+9,b"LEFT NOW".as_slice(),pins.values[0],pins.values[1]),
-      (p.x+154,b"RIGHT NOW".as_slice(),pins.values[1],pins.values[0]),
+      (p.x+9,b"LEFT NOW".as_slice(),pins.values[0],next[0]),
+      (p.x+154,b"RIGHT NOW".as_slice(),pins.values[1],next[1]),
      ]{
       r.text(x,p.y+28,side,ink);
       dock_quick::fitted_label(&mut r,x,p.y+46,139,current.label(),quick_large,ink);

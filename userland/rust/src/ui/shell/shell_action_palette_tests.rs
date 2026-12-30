@@ -1391,7 +1391,9 @@ fn native_dock_tools_and_pin_destinations_share_hub_without_client_mutation(){
    }
    m.control(b"Ka").unwrap();
    click(&mut m,550,height-24);hit_rect(&mut m,dock_quick::pin_entry(panel));
-   hit_rect(&mut m,dock_quick::pin_cell(panel,4,false)); // Restore work preset.
+   hit_rect(&mut m,dock_quick::pin_cell(panel,4,false)); // Preview work preset.
+   assert_eq!(m.dock_pins.proposed_pair(),Some([Pin::Files,Pin::Terminal]));
+   let apply=m.dock_pins.rect(panel,1);hit_rect(&mut m,apply);
    assert_eq!(m.dock_pins.values,[Pin::Files,Pin::Terminal]);m.control(b"Ka").unwrap();
   }
  }
@@ -1691,7 +1693,8 @@ fn dock_status_and_recent_pin_destinations_share_real_modal_state_and_recovery()
    click(&mut m,60,height-24);
    assert!(!m.status_tray.is_open());assert!(!m.recent_open());assert!(!m.favorite_open());
    click(&mut m,550,height-24);hit(&mut m,dock_quick::pin_entry(panel));
-   hit(&mut m,dock_quick::pin_cell(panel,4,false));assert_eq!(m.dock_pins.values,initial);
+   hit(&mut m,dock_quick::pin_cell(panel,4,false));assert_eq!(m.dock_pins.proposed_pair(),Some(initial));
+   let apply=m.dock_pins.rect(panel,1);hit(&mut m,apply);assert_eq!(m.dock_pins.values,initial);
    m.control(b"Ka").unwrap();
   }
  }
