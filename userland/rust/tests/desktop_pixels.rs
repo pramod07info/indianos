@@ -294,3 +294,30 @@ fn retained_rows_match_pixelwise_reference_for_every_printable_glyph_and_clipped
   }
  }
 }
+
+#[test]
+fn canvas_scanline_matches_independent_reference_across_all_tile_boundaries(){
+ let wires=[
+  command(1,FILL,0,0,768,24,0x314159,b""),
+  command(1,TEXT,247,3,288,17,0xffffff,b"TWENTY FOUR ASCII CHARS!"),
+  command(1,TEXT,509,8,240,16,0xff0000,b"OVERLAP ACROSS TILES"),
+  command(1,FILL,255,9,4,7,0,b""),
+ ];
+ let cmds:Vec<_>=wires.iter().map(|w|gui_protocol::Command::parse(w).unwrap()).collect();
+ let state=State::from_commands(1,&cmds).unwrap();
+ let stride=781;let sentinel=0xdecafbad;
+ for (x,width) in [(0,768),(1,767),(251,515),(255,258),(512,256),(767,1)]{
+  let mut canvas=vec![sentinel;stride*26];
+  assert!(state.raster_canvas(raster::Dirty{x,y:1,width,height:23},&mut canvas,stride));
+  for y in 0..26{
+   let row=&canvas[y*stride..(y+1)*stride];
+   let mut expected=vec![sentinel;stride];
+   if (1..24).contains(&y){
+    reference_row(&cmds,usize::from(x),y,&mut expected[usize::from(x)..usize::from(x+width)]);
+   }
+   assert_eq!(row,expected,"dirty ({x},{width}), row {y}");
+  }
+ }
+ let mut tile=[0xdecafbad;257];
+ assert!(!state.row(0,8,&mut tile));assert_eq!(tile,[0xdecafbad;257]);
+}

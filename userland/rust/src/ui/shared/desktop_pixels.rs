@@ -48,11 +48,9 @@ impl State{
   }
   for row in y..end_y {
    let start = row * stride;
-   for (column, pixels) in canvas[start + x..start + end_x].chunks_mut(ROW_PIXELS).enumerate() {
-    if !self.row((x + column * ROW_PIXELS) as u16, row as u16, pixels) {
-     return false;
-    }
-   }
+   // The whole dirty scanline is already bounded by the validated
+   // private canvas. Do not replay the retained list for every wire tile.
+   self.paint_row(x as u16,row as u16,&mut canvas[start+x..start+end_x]);
   }
   true
  }
@@ -62,6 +60,12 @@ impl State{
  pub fn row(&self,x:u16,y:u16,out:&mut[u32])->bool{
   if out.is_empty()||out.len()>ROW_PIXELS||y as u32>=crate::pixel_protocol::MAX_HEIGHT||
      x as usize+out.len()>MAX_EXTENT as usize{return false;}
+  self.paint_row(x,y,out);
+  true
+ }
+ // Internal mapped-canvas path; callers validate geometry before painting.
+ // Public row() retains the protocol's tile-size limit.
+ fn paint_row(&self,x:u16,y:u16,out:&mut[u32]){
   out.fill(0);
   let start=x as usize;
   let end=start+out.len();
@@ -95,7 +99,6 @@ impl State{
     }
    }
   }
-  true
  }
 }
 fn valid(command:Command,window:u32)->bool{
