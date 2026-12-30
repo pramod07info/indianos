@@ -734,6 +734,7 @@ impl Pane {
                     return if model.capture(bytes, clipped, true) { b"BASELINE REPLACED" } else { b"SAVE BASELINE FIRST" };
                 }
                 b'u' => return if model.clear() { b"BASELINE CLEARED" } else { b"NO BASELINE" },
+                b'y' => return if model.restore(bytes) { b"BASELINE RESTORED" } else { b"NO BASELINE TO UNDO" },
                 b'd' => model.set_filter(Filter::Differences, bytes),
                 b'c' => model.set_filter(Filter::Changed, bytes),
                 b'a' => model.set_filter(Filter::Added, bytes),

@@ -26,13 +26,14 @@ pub struct Compare {
     baseline: [u8; LIMIT],
     len: Option<usize>,
     clipped: bool,
+    previous: Option<([u8; LIMIT], usize, bool, usize)>,
     pub filter: Filter,
     pub format: Format,
     pub selected: usize,
 }
 impl Compare {
     pub const fn new() -> Self {
-        Self { baseline: [0; LIMIT], len: None, clipped: false, filter: Filter::Differences,
+        Self { baseline: [0; LIMIT], len: None, clipped: false, previous: None, filter: Filter::Differences,
             format: Format::Pair, selected: 0 }
     }
     pub fn baseline_len(&self) -> Option<usize> { self.len }
@@ -41,6 +42,12 @@ impl Compare {
         if !replace && self.len.is_some() { return false; }
         if replace && self.len.is_none() { return false; }
         if current.len() > LIMIT { return false; }
+        if let Some(len) = self.len {
+            // A real replacement records only one previous bounded capture.
+            // Replacing with identical bytes and extent must not erase undo.
+            if len == current.len() && self.clipped == clipped && &self.baseline[..len] == current { return true; }
+            self.previous = Some((self.baseline, len, self.clipped, self.selected));
+        }
         self.baseline.fill(0);
         self.baseline[..current.len()].copy_from_slice(current);
         self.len = Some(current.len());
@@ -51,9 +58,23 @@ impl Compare {
     pub fn clear(&mut self) -> bool {
         if self.len.is_none() { return false; }
         self.baseline.fill(0);
+        if let Some((bytes, _, _, _)) = &mut self.previous { bytes.fill(0); }
+        self.previous = None;
         self.len = None;
         self.clipped = false;
         self.selected = 0;
+        true
+    }
+    pub fn can_restore(&self) -> bool { self.previous.is_some() }
+    pub fn restore(&mut self, current: &[u8]) -> bool {
+        let Some((baseline,len,clipped,selected)) = self.previous.take() else { return false; };
+        self.baseline = baseline;
+        self.len = Some(len);
+        self.clipped = clipped;
+        self.selected = selected;
+        // Reconcile against the current validated read-only capture and
+        // existing view filter, without moving the actual Reader location.
+        self.reconcile(current);
         true
     }
     pub fn advance_format(&mut self) {

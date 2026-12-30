@@ -958,6 +958,35 @@ fn comparison_run_details_are_exact_and_actions_preserve_invalid_ranges() {
 }
 
 #[test]
+fn comparison_replace_recovers_exact_prior_capture_without_changing_reader_location(){
+    use files_browser::reader::{Reader, compare::Filter};
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();
+    r.load(&[b'a';129],false);
+    assert!(r.with_comparison(|c,b,k|c.capture(b,k,false)));
+    assert!(!r.comparison.can_restore());
+    r.load(b"aXYZ",true);
+    r.with_comparison(|c,b,_|c.set_filter(Filter::Differences,b));
+    assert!(r.with_comparison(|c,b,k|c.capture(b,k,true)));
+    assert!(r.comparison.can_restore());
+    assert!(r.with_comparison(|c,b,k|c.capture(b,k,true))); // identical replacement keeps recovery
+    let before=r.location();let visits=r.tools.visit_position();
+    assert_eq!(reader_fields(&r,Page::ReaderCompare,None,b" ")[6].bytes(),b"Y UNDO H KEYS TAB BACK");
+    assert!(r.with_comparison(|c,b,_|c.restore(b)));
+    assert!(!r.comparison.can_restore());assert_eq!(r.comparison.baseline_len(),Some(128));
+    assert!(r.comparison.baseline_clipped());
+    let totals=r.comparison.totals(r.bytes());
+    assert_eq!((totals.changed,totals.added,totals.removed,totals.equal),(3,0,124,1));
+    assert_eq!(r.location(),before);assert_eq!(r.tools.visit_position(),visits);
+    assert!(!r.with_comparison(|c,b,_|c.restore(b)));
+    assert!(r.with_comparison(|c,b,k|c.capture(b,k,true)));
+    assert!(r.comparison.can_restore());
+    assert!(r.with_comparison(|c,_,_|c.clear()));
+    assert!(!r.comparison.can_restore());assert_eq!(r.comparison.baseline_len(),None);
+    assert!(!r.with_comparison(|c,b,_|c.restore(b)));
+}
+
+#[test]
 fn compare_runs_split_at_each_kind_and_never_extend_past_capture_limit() {
     use files_browser::reader::{Reader, compare::{Filter, Kind}};
     use files_browser_view::{reader_fields, Page};

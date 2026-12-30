@@ -808,7 +808,7 @@ fn comparison_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIEL
     if matches!(page, Page::ReaderCompareHelp | Page::ReaderCompareMore) {
         let labels: [&[u8]; 7] = if page == Page::ReaderCompareHelp {
             [b"COMPARE KEYS 1/2", b"B SAVE X REPLACE",
-             b"U CLEAR   F FORMAT", b"D DIFF C CHANGE",
+             b"U CLEAR Y UNDO F FMT", b"D DIFF C CHANGE",
              b"A ADDED R REMOVED", b"S ALL E EQUAL", b"H MORE TAB BACK"]
         } else {
             [b"COMPARE KEYS 2/2", b"UP DOWN SELECT",
@@ -860,7 +860,7 @@ fn comparison_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIEL
         }
         rows[4].push(if reader.clipped() || model.baseline_clipped() { b"FIRST 128 ONLY" } else { b"COMPLETE SNAPSHOTS" });
         rows[5].push(b"MATCH BY BYTE OFFSET");
-        rows[6].push(b"TAB BACK");
+        rows[6].push(if model.can_restore() { b"UNDO READY TAB BACK" } else { b"TAB BACK" });
         return rows;
     }
     rows[0].push(b"SNAPSHOT COMPARE");
@@ -908,7 +908,7 @@ fn comparison_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIEL
         rows[5].push(b"/");
         rows[5].number(total);
     } else if reader.clipped() || model.baseline_clipped() { rows[5].push(b"FIRST 128 ONLY"); }
-    rows[6].push(b"H KEYS M RUN TAB BACK");
+    rows[6].push(if model.can_restore() { b"Y UNDO H KEYS TAB BACK" } else { b"H KEYS M RUN TAB BACK" });
     rows
 }
 

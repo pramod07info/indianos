@@ -4058,6 +4058,11 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     baseline_compare = shot("reader-compare-baseline")
     expect(baseline_compare, 2, "NO DIFFERENCES")
     expect(baseline_compare, 5, "BASELINE SAVED")
+    # Replacing an identical snapshot is a no-op for recovery purposes.
+    acknowledged_key(session,"x",action)
+    expect(shot("reader-compare-identical-replace"),5,"BASELINE REPLACED")
+    acknowledged_key(session,"y",action)
+    expect(shot("reader-compare-no-undo"),5,"NO BASELINE TO UNDO")
     acknowledged_key(session, "e", action)
     expect(shot("reader-compare-equal"), 2, "> 0 E 71/71")
     acknowledged_key(session, "down", action)
