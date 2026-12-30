@@ -1794,6 +1794,8 @@ impl Manager{
      studio.action(action,&mut self.theme,&mut self.style);
      if previous!=studio.page{self.launcher_focus=None;
       #[cfg(not(feature="slint-about"))]
+      if action==StudioAction::ContrastSummaryBack{self.launcher_focus=Some(5);}
+      #[cfg(not(feature="slint-about"))]
       if action==StudioAction::ContrastBack{self.launcher_focus=Some(appearance_studio::CONTRAST_INDEX);}
       #[cfg(not(feature="slint-about"))]
       if matches!(action,StudioAction::AccentUse|StudioAction::AccentCancel){self.launcher_focus=Some(appearance_studio::ACCENT_GALLERY_INDEX);}
@@ -3299,6 +3301,7 @@ impl Manager{
     Some(StudioPage::Recipes)=>b"THEME RECIPES",
     #[cfg(not(feature="slint-about"))] Some(StudioPage::Contrast)=>b"CONTRAST",
     #[cfg(not(feature="slint-about"))] Some(StudioPage::ContrastDetail(_))=>b"ROLE DETAIL",
+    #[cfg(not(feature="slint-about"))] Some(StudioPage::ContrastSummary)=>b"RATIO SUMMARY",
     #[cfg(not(feature="slint-about"))] Some(StudioPage::RecipeRecovery)=>b"RECIPE UNDO",
     #[cfg(not(feature="slint-about"))] Some(StudioPage::RecipeCompare)=>b"SLOT COMPARE",#[cfg(not(feature="slint-about"))] Some(StudioPage::RecipeTokens)=>b"RECIPE TOKENS",Some(StudioPage::Gallery)=>b"THEME GALLERY",None=>heading,
    };
@@ -3312,7 +3315,7 @@ impl Manager{
    #[cfg(feature="slint-about")]
    let large_session=false;
    #[cfg(not(feature="slint-about"))]
-   let large_accent=self.access_tools.large_labels()&&self.studio.is_some_and(|s|matches!(s.page,StudioPage::AccentGallery|StudioPage::AccentDetail|StudioPage::StyleHistory|StudioPage::StyleCompare|StudioPage::AppliedHistory|StudioPage::Contrast|StudioPage::ContrastDetail(_)));
+   let large_accent=self.access_tools.large_labels()&&self.studio.is_some_and(|s|matches!(s.page,StudioPage::AccentGallery|StudioPage::AccentDetail|StudioPage::StyleHistory|StudioPage::StyleCompare|StudioPage::AppliedHistory|StudioPage::Contrast|StudioPage::ContrastDetail(_)|StudioPage::ContrastSummary));
    #[cfg(feature="slint-about")] let large_accent=false;
    #[cfg(not(feature="slint-about"))]
    let large_about=self.access_tools.large_labels()&&matches!(self.settings,Some(SettingsPage::About|SettingsPage::AboutScope|SettingsPage::AboutSupport));
@@ -3766,7 +3769,7 @@ impl Manager{
    }
    if let Some(studio)=self.studio{
     #[cfg(not(feature="slint-about"))]
-    if matches!(studio.page,StudioPage::Contrast|StudioPage::ContrastDetail(_)){studio.render_contrast(&mut r,h,ink,self.style,rgb,large_accent);}
+    if matches!(studio.page,StudioPage::Contrast|StudioPage::ContrastDetail(_)|StudioPage::ContrastSummary){studio.render_contrast(&mut r,h,ink,self.style,rgb,large_accent);}
     else if studio.page==StudioPage::StyleHistory{
      let focused=self.launcher_focus.and_then(|index|self.launcher_choices().get(index))
       .and_then(|c|if let LauncherAction::Studio(a)=c.1{Some(a)}else{None});
@@ -3968,7 +3971,7 @@ impl Manager{
      // Paired light and dark bands keep focus visible on both light and dark choices.
      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
      #[cfg(not(feature="slint-about"))]
-     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::RecentSlot(_)|LauncherAction::FavoriteSlot(_))&&self.access_tools.large_labels()||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastBack|StudioAction::ContrastDetailBack|StudioAction::AccentGallery|StudioAction::AccentPick(_)|StudioAction::AccentUse|StudioAction::AccentCancel|StudioAction::AccentInfo|StudioAction::AccentInfoBack|StudioAction::StyleHistory|StudioAction::StyleHistoryBack|StudioAction::StyleUndo|StudioAction::StyleRedo|StudioAction::StyleCompare|StudioAction::StyleCompareBack|StudioAction::AppliedHistory|StudioAction::AppliedHistoryBack|StudioAction::AppliedUndo|StudioAction::AppliedRedo|StudioAction::AppliedPreview))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::DisplayTools(_)));
+     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::RecentSlot(_)|LauncherAction::FavoriteSlot(_))&&self.access_tools.large_labels()||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastSummary|StudioAction::ContrastSummaryBack|StudioAction::ContrastBack|StudioAction::ContrastDetailBack|StudioAction::AccentGallery|StudioAction::AccentPick(_)|StudioAction::AccentUse|StudioAction::AccentCancel|StudioAction::AccentInfo|StudioAction::AccentInfoBack|StudioAction::StyleHistory|StudioAction::StyleHistoryBack|StudioAction::StyleUndo|StudioAction::StyleRedo|StudioAction::StyleCompare|StudioAction::StyleCompareBack|StudioAction::AppliedHistory|StudioAction::AppliedHistoryBack|StudioAction::AppliedUndo|StudioAction::AppliedRedo|StudioAction::AppliedPreview))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::DisplayTools(_)));
      #[cfg(feature="slint-about")]
      let lesson_row=false;
      if matches!(action,LauncherAction::CommandRefine(_))||lesson_row&&!self.access_tools.outline_focus(){
