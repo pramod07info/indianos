@@ -113,6 +113,17 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(restored,"favorite-undo","NO UNDO")
     tones = frame("screen-tones")
     colors = frame("screen-colors")
+    # Same exact title-strip oracle as Home Canvas, including trailing blank cells.
+    for f in (tones, colors, frame("screen-pixels"), frame("screen-endpoints")):
+        verify_text_pixels(f,"settings-title","SCREEN CHECK")
+    channels=frame("screen-pixels")
+    verify_text_pixels(channels,"settings-title","COLOR PIXEL ALIGNMENT",(6,29))
+    prim=(bytes((255,0,0)),bytes((0,255,0)),bytes((0,0,255)))
+    sec=(bytes((0,255,255)),bytes((255,0,255)),bytes((255,255,0)))
+    for dy in range(38):
+        for x in range(144):
+            if color_at(channels,42+x,height-227+dy)!=prim[x%3] or color_at(channels,192+x,height-227+dy)!=sec[(x//2+dy//2)%3]:
+                raise AssertionError("host color pixel alignment mismatch")
     for value in range(256):
         if color_at(tones,42+value,height-157)!=bytes((value,)*3):
             raise AssertionError("host grayscale ramp pixel mismatch")
@@ -165,6 +176,23 @@ def verify(output: Path, width: int, height: int) -> None:
         verify_text_pixels(f,"calculator-value","0")
         verify_text_pixels(f,"calculator-status","ENTER SECOND NUMBER")
     verify_text_pixels(frame("calculator-clear-entry-result"),"calculator-value","15")
+    verify_text_pixels(frame("calculator-cancel-op-ready"),"calculator-clear-entry","UNDO")
+    for name in ("calculator-cancel-op-pointer","calculator-cancel-op-key"):
+        f=frame(name)
+        verify_text_pixels(f,"calculator-first","NONE")
+        verify_text_pixels(f,"calculator-value","12")
+        verify_text_pixels(f,"calculator-status","OPERATOR CANCELED")
+    busy=frame("calculator-cancel-op-busy")
+    verify_text_pixels(busy,"calculator-first","12")
+    verify_text_pixels(busy,"calculator-value","9")
+    for name in ("converter-word-halves","converter-word-inert"):
+        f=frame(name)
+        for offset,label in ((254,"16 BIT WORD HALVES"),(230,"HIGH WORD"),(158,"LOW WORD")):
+            verify_text_pixels(f,"converter-byte-order",label,(0,254-offset))
+        for offset,label in ((206,"32768"),(182,"8000"),(134,"1"),(110,"1")):
+            verify_text_pixels(f,"converter-word-half-value",label,(0,206-offset))
+    for name in ("converter-byte-order","converter-word-back"):
+        verify_text_pixels(frame(name),"converter-byte-order","80 00 00 01",(0,52))
     for name in ("converter-bit-review","converter-bit-review-inert"):
         verify_converter_bit_review(frame(name),2147483649)
     returned=frame("converter-bit-review-return")
@@ -251,6 +279,16 @@ def verify(output: Path, width: int, height: int) -> None:
         for field,value in (("title","FIT CHECK"),("required","1099511627899"),("limit","2000000000"),
                             ("status","SHORTFALL B"),("amount",str(1099511627899-2000000000))):
             verify_text_pixels(frame(name),"capacity-fit-"+field,value)
+    for name,rows in (
+        ("capacity-fit-usage",("USED FLOOR PERCENT","OVER CAPACITY","SHORTFALL B",str(1099511627899-2000000000),"COVERAGE FLOOR PERCENT","0")),
+        ("capacity-fit-limit-units",("LIMIT UNIT COUNT","WHOLE UNITS ONLY","GB","2","GIB","1")),
+        ("capacity-rounded-limit-fit",("ROUNDED LIMIT FIT","GB","PADDED BYTES","1100000000000","PADDED SHORTFALL","1098000000000")),
+        ("capacity-rounded-limit-inert",("ROUNDED LIMIT FIT","GB","PADDED BYTES","1100000000000","PADDED SHORTFALL","1098000000000")),
+        ("capacity-rounded-limit-return",("LIMIT UNIT COUNT","WHOLE UNITS ONLY","GB","2","GIB","1")),
+    ):
+        f=frame(name)
+        for offset,label in zip((254,231,208,185,162,139),rows):
+            verify_text_pixels(f,"capacity-unit-counts",label,(0,254-offset))
     for name,value,action in (("capacity-reverse-iec-boundary","18446744073709550592","SET SI"),
                               ("capacity-reverse-si-boundary","18014398509481983000","SET IEC")):
         verify_text_pixels(frame(name),"capacity-whole",value)

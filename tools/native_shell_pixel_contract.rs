@@ -157,6 +157,7 @@ fn main(){
         capture(&mut m,out,"screen-tones");
         click(&mut m,190,h-86);
         capture(&mut m,out,"screen-colors");
+        click(&mut m,318,h-274);capture(&mut m,out,"screen-pixels");
         click(&mut m,295,h-86);
         capture(&mut m,out,"screen-endpoints");
 
@@ -184,6 +185,13 @@ fn main(){
         click(&mut m,310,h-213);capture(&mut m,out,"calculator-clear-entry-pointer");
         for &byte in b"3="{m.control(&[b'U',byte]).expect("complete expression");}
         capture(&mut m,out,"calculator-clear-entry-result");
+        for &byte in b"x12+"{m.control(&[b'U',byte]).expect("stage cancellation");}
+        capture(&mut m,out,"calculator-cancel-op-ready");
+        click(&mut m,310,h-213);capture(&mut m,out,"calculator-cancel-op-pointer");
+        for &byte in b"*9c"{m.control(&[b'U',byte]).expect("busy cancellation blocked");}
+        capture(&mut m,out,"calculator-cancel-op-busy");
+        for &byte in b"ec"{m.control(&[b'U',byte]).expect("explicit clear then cancel");}
+        capture(&mut m,out,"calculator-cancel-op-key");
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,0x10);key(&mut m,b'\n');click(&mut m,250,h-152);
@@ -191,7 +199,13 @@ fn main(){
         key(&mut m,b'\t');key(&mut m,b'\n');capture(&mut m,out,"converter-bit-review");
         for &byte in b"1xn"{m.control(&[b'U',byte]).expect("inert converter input");}
         capture(&mut m,out,"converter-bit-review-inert");
-        key(&mut m,b'\n');capture(&mut m,out,"converter-bit-review-return");
+        click(&mut m,227,h-62);capture(&mut m,out,"converter-byte-order");
+        click(&mut m,227,h-62);capture(&mut m,out,"converter-word-halves");
+        for &byte in b"9x"{m.control(&[b'U',byte]).expect("inert word review");}
+        capture(&mut m,out,"converter-word-inert");
+        key(&mut m,b'\n');capture(&mut m,out,"converter-word-back");
+        click(&mut m,310,h-62);
+        click(&mut m,310,h-62);capture(&mut m,out,"converter-bit-review-return");
         for &byte in b"nx4294967295t"{m.control(&[b'U',byte]).expect("duration input");}
         click(&mut m,310,h-186);capture(&mut m,out,"converter-duration-review");
         for &byte in b"1xn"{m.control(&[b'U',byte]).expect("inert duration input");}
@@ -236,7 +250,14 @@ fn main(){
         click(&mut m,155,h-62);capture(&mut m,out,"capacity-reverse-si-review");
         click(&mut m,200,h-229);capture(&mut m,out,"capacity-fit-button");click(&mut m,166,h-62);capture(&mut m,out,"capacity-fit-shortfall");
         for &byte in b"9s"{m.control(&[b'U',byte]).expect("inert capacity comparison");}
-        capture(&mut m,out,"capacity-fit-inert");key(&mut m,b'\n');click(&mut m,260,h-62);
+        capture(&mut m,out,"capacity-fit-inert");
+        click(&mut m,100,h-94);capture(&mut m,out,"capacity-fit-usage");
+        click(&mut m,100,h-62);click(&mut m,270,h-94);capture(&mut m,out,"capacity-fit-limit-units");
+        click(&mut m,270,h-62);capture(&mut m,out,"capacity-rounded-limit-fit");
+        for &byte in b"9s"{m.control(&[b'U',byte]).expect("inert rounded review");}
+        capture(&mut m,out,"capacity-rounded-limit-inert");
+        click(&mut m,100,h-62);capture(&mut m,out,"capacity-rounded-limit-return");
+        click(&mut m,100,h-62);click(&mut m,250,h-62);click(&mut m,260,h-62);
         click(&mut m,310,h-62);click(&mut m,280,h-213);capture(&mut m,out,"capacity-reverse-iec-restored");
         click(&mut m,155,h-62);capture(&mut m,out,"capacity-transfer-blocked");
         click(&mut m,100,h-62);capture(&mut m,out,"capacity-transfer-inert");
