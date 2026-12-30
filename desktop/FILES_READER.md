@@ -159,3 +159,10 @@ explicit close of the read-only browser session, not a simulated V
 keystroke. Reopening starts with the normal fresh listing; the private
 filter/query cannot receive a spurious character and Terminal/Notes
 drafts are unaffected.
+
+The normal native Files listing header now includes **F Find** and, while
+editing the filter, **Tab OK** as the same visible pointer target. This
+does not read file content. The existing filtered/sorted listing remains
+authoritative, including no-match recovery. The action is hidden on an
+unavailable or empty underlying listing, or when a long extension caption
+needs the full header; the keyboard filter remains available.

@@ -3634,7 +3634,7 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     before = acknowledged_key(session, "v", opened)
     disk_order = shot("open")
     expect_spacing(disk_order, baseline)
-    expect(disk_order, 0, "SHARED FILES")
+    expect(disk_order, 0, "SHARED FILES    F FIND")
     expect(disk_order, 1, "DISK ORDER  1/3")
     expect(disk_order, 2, "> FILE README")
     expect(disk_order, 3, "  FILE A")
@@ -3687,7 +3687,7 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     for key in ("up", "ret", "w", "down", "ret"):
         acknowledged_key(session, key, action)
     applied = settled_frame(session, folder / "desktop-0-files-saved-view-applied.ppm")
-    expect(applied, 0, "SHARED FILES")
+    expect(applied, 0, "SHARED FILES    F FIND")
     expect(applied, 1, "NAME A TO Z 1/1")
     expect(applied, 2, "> FILE README")
     expect(applied, 3, " ")
@@ -3779,7 +3779,7 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     acknowledged_key(session, "g", action)
     acknowledged_key(session, "ret", action)
     selected = settled_frame(session, folder / "desktop-0-files-shortlist-selected.ppm")
-    expect(selected, 0, "SHARED FILES")
+    expect(selected, 0, "SHARED FILES    F FIND")
     expect(selected, 2, "> FILE README")
     expect(selected, 5, "SHORTLIST SELECTED")
     scope_changed = len(session.output)
@@ -3953,7 +3953,7 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     for key in ("z", "f"):
         acknowledged_key(session, key, action)
     ext_filter = shot("extension-filter")
-    expect(ext_filter, 0, "EXT NONE")
+    expect(ext_filter, 0, "EXT NONE        F FIND")
     expect(ext_filter, 1, "NAME A TO Z 1/2")
     expect(ext_filter, 2, "> FILE A")
     expect(ext_filter, 3, "  FILE README")
@@ -3965,7 +3965,7 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     expect(active, 3, "ACTIVE FILTER FILES 2")
     acknowledged_key(session, "c", action)
     cleared = shot("extension-filter-cleared")
-    expect(cleared, 0, "SHARED FILES")
+    expect(cleared, 0, "SHARED FILES    F FIND")
     expect(cleared, 3, "  DIR DOCS")
     expect(cleared, 5, "EXT FILTER CLEARED")
     for key in ("z", "s"):
@@ -4381,7 +4381,7 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     acknowledged_key(session, "tab", action)
     acknowledged_key(session, "tab", action)
     back = shot("reader-returned")
-    expect(back, 0, "SHARED FILES")
+    expect(back, 0, "SHARED FILES    F FIND")
     expect(back, 4, "> FILE README")
     verify_text_pixels(back, "files-note", PAYLOAD)
     acknowledged_key(session, "v", closed)
@@ -8973,7 +8973,7 @@ def exercise_files_to_notes(session: QemuSession, folder: Path, index: int) -> N
         center=(baseline[0]//2,baseline[1]//2)
         move_pointer(session,target,center)
         opened=shot("browse-pointer-open")
-        verify_text_pixels(opened,"files-browser-0","SHARED FILES")
+        verify_text_pixels(opened,"files-browser-0","SHARED FILES    F FIND")
         verify_text_pixels(opened,"files-browser-1","DISK ORDER  1/3")
         x,y,_=text_field_bounds(opened,"files-browser-4")
         row=(x+80,y+7)
@@ -9622,8 +9622,27 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                 ("longnote", "FILE OVER 20 BYTES", "READER TEXT", "> ABCDEFGHIJKLMNOPQRST"),
                 ("binary", "NOT PLAIN TEXT", "READER HEX", "> 0: 00 01 7F FF"),
             ):
-                for key in ("c", "f", *filename, "tab"):
-                    acknowledged_key(session, key, action)
+                if filename=="longnote":
+                    base=shot("find-pointer-entry")
+                    verify_text_pixels(base,"files-browser-0","SHARED FILES    F FIND")
+                    center=(base[0]//2,base[1]//2)
+                    x,y,_=text_field_bounds(base,"files-browser-0")
+                    target=(x+16*12+30,y+7)
+                    move_pointer(session,center,target)
+                    start=len(session.output)
+                    pointer_button(session,target,1)
+                    session.until("desktop Files filter action acknowledged",20,since=start)
+                    pointer_button(session,target,0);move_pointer(session,target,center)
+                    verify_text_pixels(shot("find-pointer-edit"),"files-browser-0","SHARED FILES    TAB OK")
+                    for char in filename:acknowledged_key(session,char,action)
+                    move_pointer(session,center,target);start=len(session.output)
+                    pointer_button(session,target,1)
+                    session.until("desktop Files filter action acknowledged",20,since=start)
+                    pointer_button(session,target,0);move_pointer(session,target,center)
+                    verify_text_pixels(shot("find-pointer-applied"),"files-browser-0","SHARED FILES    F FIND")
+                else:
+                    for key in ("c", "f", *filename, "tab"):
+                        acknowledged_key(session, key, action)
                 verify_text_pixels(shot(filename+"-selection"), "files-browser-2", "> FILE "+filename.upper())
                 boundary = acknowledged_key(session, "d", "desktop Files selected name presented for Notes confirmation")
                 verify_text_pixels(shot(filename+"-confirmation"), "terminal", filename.upper(), (0,-38))

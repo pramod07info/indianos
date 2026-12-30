@@ -361,7 +361,7 @@ fn extension_filter_is_case_insensitive_and_composes_with_name_and_saved_views()
     assert!(b.filter_extension_group(0));
     assert_eq!(b.extension_filter(), Some(&b"TXT"[..]));
     assert_eq!(b.stats().1, 2);
-    assert_eq!(fields(&b, status, false, b"")[0].bytes(), b"EXT TXT");
+    assert_eq!(fields(&b, status, false, b"")[0].bytes(), b"EXT TXT         F FIND");
     b.filter_key(b'o');
     assert_eq!(b.stats().1, 2);
     b.filter_key(b'n');
@@ -1536,4 +1536,18 @@ fn reader_pointer_rows_select_current_text_or_hex_page_and_preserve_snapshot(){
     assert_eq!(r.bytes(),bytes);
     assert_eq!(r.bookmark(),Some(0));
     assert!(!r.select_visible_row(3));assert_eq!(r.selected_offset(),20);
+}
+
+#[test]
+fn native_find_button_is_visible_in_the_listing_header_and_explicit_edit_state(){
+    let mut b=Browser::new();
+    let ready=ListingStatus::refresh(&mut b,b"f:readme\nf:a\n");
+    assert!(files_browser_view::can_show_find(&b,ready));
+    assert_eq!(fields(&b,ready,false,b"")[0].bytes(),b"SHARED FILES    F FIND");
+    assert_eq!(fields(&b,ready,true,b"")[0].bytes(),b"SHARED FILES    TAB OK");
+    b.filter_key(b'z');
+    assert!(files_browser_view::can_show_find(&b,ready)); // no match, can correct it
+    let bad=ListingStatus::refresh(&mut b,b"f:../not\n");
+    assert!(!files_browser_view::can_show_find(&b,bad));
+    assert_eq!(fields(&b,bad,false,b"")[0].bytes(),b"SHARED FILES");
 }

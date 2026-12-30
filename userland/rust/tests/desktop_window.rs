@@ -1406,3 +1406,15 @@ fn reader_left_controls_have_distinct_pointer_intents_without_opening_notes_in_p
         assert_eq!(m.launcher_mode(),0);assert_eq!(m.front(),1);
     }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn files_find_header_pointer_intent_is_disjoint_and_never_opens_content(){
+    let mut m=Manager::new(&initial()).unwrap();let (x,y)=m.client_origin(0).unwrap();
+    let p=pointer(x+240,y+7,true);
+    m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),24);
+    m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),0);
+    m.control(&pointer(x+240,y+7,false)).unwrap();
+    m.control(&pointer(x+24,y+7,true)).unwrap();
+    assert_eq!(m.acknowledgement_mode(),0);assert_eq!(m.front(),1);
+}

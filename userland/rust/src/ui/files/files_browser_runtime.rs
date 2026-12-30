@@ -123,6 +123,13 @@ impl Pane {
     /// The visible Browse/Close button is an explicit surface action,
     /// not a simulated character. Closing discards the read-only pane's
     /// private session state, never types V into a filter or Reader query.
+    pub fn filter_from_pointer(&mut self){
+        if self.active&&self.page==Page::Listing&&
+            crate::files_browser_view::can_show_find(&self.model,self.listing_status){
+            self.key(if self.filter_draft.is_some(){b'\t'}else{b'f'});
+        }
+    }
+
     pub fn toggle_browser_from_pointer(&mut self){
         if self.active{*self=Self::new();}else{self.key(b'v');}
     }

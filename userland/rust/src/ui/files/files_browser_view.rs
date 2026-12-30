@@ -39,6 +39,11 @@ impl ListingStatus {
     }
 }
 
+pub fn can_show_find(browser:&Browser,status:ListingStatus)->bool{
+    if status!=ListingStatus::Ready||browser.stats().2==0{return false;}
+    browser.extension_filter().is_none_or(|ext|4+if ext.is_empty(){4}else{ext.len()}<=16)
+}
+
 pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview: &[u8]) -> [Field; FIELD_ROWS.len()] {
     let mut lines = [Field::new(); FIELD_ROWS.len()];
     let (rows, first, total) = browser.page();
@@ -47,6 +52,10 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
         lines[0].push(if ext.is_empty() { b"NONE" } else { ext });
     } else {
         lines[0].push(b"SHARED FILES");
+    }
+    if can_show_find(browser,status){
+        while lines[0].len<16{lines[0].push(b" ");}
+        lines[0].push(if filtering{b"TAB OK"}else{b"F FIND"});
     }
     if filtering { lines[1].push(b"FIND "); }
     else { lines[1].push(match browser.order() {
