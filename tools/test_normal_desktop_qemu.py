@@ -6470,6 +6470,21 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     # Large Labels is still active. Verify every reference line on the real
     # 21-row renderer and the relocated pointer targets at both viewports.
     click((460, height - 25))
+    click((90,height-58))  # About with the actual active Large Labels setting.
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("about-large-overview"),((36,281,308,"ABOUT INDIANOS"),
+        (42,249,304,"INDIANOS HOME CANVAS"),(42,226,304,"NATIVE RUST DESKTOP"),
+        (42,203,304,"QEMU ALPHA SCOPE"),(42,176,90,"DISPLAY"),(138,176,208,f"{width} X {height}")))
+    click((100,height-125))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("about-large-scope"),((36,281,308,"RELEASE SCOPE"),
+        (42,249,304,"QEMU DESKTOP ALPHA"),(42,226,304,"LAPTOPS NOT QUALIFIED"),
+        (42,203,304,"FILES IS READ ONLY"),(42,180,304,"WORKSTATION AND SERVER"),(42,157,304,"NOT IN THIS ALPHA")))
+    click((90,height-58));click((90,height-93))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("about-large-support"),((36,281,308,"DESKTOP HELP"),
+        (42,247,304,"FIND DESKTOP HELP"),(42,224,304,"CHOOSE A TOPIC BELOW")))
+    click((90,height-58));click((90,height-58))
     click((100, height - 165))  # Shortcuts
     click((100, height - 216))  # Getting Started
     click((249,height-81))  # Tour, with large labels enabled.

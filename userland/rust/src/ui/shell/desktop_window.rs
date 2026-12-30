@@ -3315,11 +3315,14 @@ impl Manager{
    let large_accent=self.access_tools.large_labels()&&self.studio.is_some_and(|s|matches!(s.page,StudioPage::AccentGallery|StudioPage::AccentDetail|StudioPage::StyleHistory|StudioPage::StyleCompare|StudioPage::AppliedHistory|StudioPage::Contrast|StudioPage::ContrastDetail(_)));
    #[cfg(feature="slint-about")] let large_accent=false;
    #[cfg(not(feature="slint-about"))]
-   if large_session||large_accent{dock_quick::fitted_label(&mut r,36,h-bottom+18,if large_accent{156}else{width-32},heading,true,ink);}
-   if !large_session&&!large_accent{r.text(36,h-bottom+18,heading,ink);}
+   let large_about=self.access_tools.large_labels()&&matches!(self.settings,Some(SettingsPage::About|SettingsPage::AboutScope|SettingsPage::AboutSupport));
+   #[cfg(feature="slint-about")] let large_about=false;
+   #[cfg(not(feature="slint-about"))]
+   if large_session||large_accent||large_about{dock_quick::fitted_label(&mut r,36,h-bottom+18,if large_accent{156}else{width-32},heading,true,ink);}
+   if !large_session&&!large_accent&&!large_about{r.text(36,h-bottom+18,heading,ink);}
    // Appearance reserves this band's trailing space for the session-only badge.
    #[cfg(not(feature="slint-about"))]
-   if let Some(ix)=(self.appearance_entry_theme.is_none()&&!large_session)
+   if let Some(ix)=(self.appearance_entry_theme.is_none()&&!large_session&&!large_about)
      .then(||icons::trailing(36,heading.len(),left+width-14)).flatten(){
     let icon=if self.session.is_some(){Icon::Power}
      else if let Some(studio)=self.studio{
@@ -3730,10 +3733,10 @@ impl Manager{
         }
        }
       }
-      about::draw_overview(&mut r,self.frame.width,self.frame.height,ink);
+      about::draw_overview(&mut r,self.frame.width,self.frame.height,ink,large_about);
      },
-     Some(SettingsPage::AboutScope)=>about::draw_scope(&mut r,self.frame.height,ink),
-     Some(SettingsPage::AboutSupport)=>about::draw_support(&mut r,self.frame.height,ink),
+     Some(SettingsPage::AboutScope)=>about::draw_scope(&mut r,self.frame.height,ink,large_about),
+     Some(SettingsPage::AboutSupport)=>about::draw_support(&mut r,self.frame.height,ink,large_about),
      Some(SettingsPage::Guide(page))=>help::draw(&mut r,h,self,page,ink),
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::Calculator)=>self.calculator.draw(&mut r,h,ink,self.access_tools.large_labels()),
@@ -3892,7 +3895,7 @@ impl Manager{
     }else if (matches!(action,SettingsBack)&&self.settings.is_some()&&self.settings==self.tour_settings_return)
      ||(matches!(action,SearchBack)&&self.tour_search_return&&self.command_palette().is_none()){
      dock_quick::fitted_label(&mut r,left+10,if large{h-bottom+(rows-21)/2}else{normal_top},width-20,label,large,label_ink);
-    }else if large_accent||utility_control||large_session||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||(large&&matches!(self.settings,Some(SettingsPage::DisplayTools(_)|SettingsPage::Guide(help::Page::Start|help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail|help::Page::HindiPilot|help::Page::Course|help::Page::CourseReset|help::Page::CourseIndex(_))))){
+    }else if large_accent||utility_control||large_session||large_about||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||(large&&matches!(self.settings,Some(SettingsPage::DisplayTools(_)|SettingsPage::Guide(help::Page::Start|help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail|help::Page::HindiPilot|help::Page::Course|help::Page::CourseReset|help::Page::CourseIndex(_))))){
      // A 22-row button cannot fit 21px text plus both focus edges.
      // Keep the complete normal-height label there. On taller controls
      // retain enlarged height and use the dock's shared condensed spacing
