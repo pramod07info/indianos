@@ -20,7 +20,7 @@ impl Key{
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum HistoryPage{List,Detail(u8),ConfirmRemove(u8),ConfirmClear,Memory}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Replay,Convert,ViewBits,ToCapacity,Clear,CancelClear,ConfirmClear,Remove,CancelRemove,ConfirmRemove,UndoRemove,MemoryOpen,MemoryStore,MemoryRecall,MemoryAdd,MemorySub,MemoryClear,MemoryUndo}
+pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Replay,Convert,ViewBits,ToCapacity,Clear,CancelClear,ConfirmClear,Remove,CancelRemove,ConfirmRemove,UndoRemove,MemoryOpen,MemoryStore,MemoryRecall,MemoryAdd,MemorySub,MemoryClear,MemoryUndo,MemoryRedo}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 struct Record{a:i32,op:Operator,b:i32,result:i32}
 const HISTORY:usize=4;
@@ -30,10 +30,10 @@ pub(super) struct Calculator {
  first:Option<(i32,Operator)>,repeat:Option<(Operator,i32)>,status:&'static [u8],
  history:[Option<Record>;HISTORY],
  removed:Option<(u8,Record)>,
- memory:Option<i32>,memory_undo:Option<Option<i32>>,memory_status:&'static [u8],
+ memory:Option<i32>,memory_undo:Option<Option<i32>>,memory_redo:Option<Option<i32>>,memory_status:&'static [u8],
 }
 impl Calculator{
- pub(super) const fn new()->Self{Self{entry:0,typed:false,negative:false,result:false,invalid_entry:false,first:None,repeat:None,status:b"ENTER A NUMBER",history:[None;HISTORY],removed:None,memory:None,memory_undo:None,memory_status:b"SESSION ONLY"}}
+ pub(super) const fn new()->Self{Self{entry:0,typed:false,negative:false,result:false,invalid_entry:false,first:None,repeat:None,status:b"ENTER A NUMBER",history:[None;HISTORY],removed:None,memory:None,memory_undo:None,memory_redo:None,memory_status:b"SESSION ONLY"}}
  fn reset_entry(&mut self){self.entry=0;self.typed=false;self.negative=false;self.result=false;self.invalid_entry=false;self.repeat=None;}
  pub(super) fn apply(&mut self,key:Key){
   // Reject the whole pending entry after an unrepresentable digit or sign;
@@ -175,7 +175,7 @@ impl Calculator{
  }
  // A previous empty register is distinct from no recovery point.
  fn change_memory(&mut self,next:Option<i32>){
-  if self.memory!=next{self.memory_undo=Some(self.memory);self.memory=next;}
+  if self.memory!=next{self.memory_undo=Some(self.memory);self.memory_redo=None;self.memory=next;}
  }
  // Use the identical checked calculation for the read-only focus preview
  // and explicit memory mutation. Empty memory has the existing zero base.
@@ -211,7 +211,11 @@ impl Calculator{
    },
    A::MemoryUndo=>{
     let Some(previous)=self.memory_undo.take()else{return false;};
-    self.memory=previous;self.memory_status=b"MEMORY RESTORED";true
+    self.memory_redo=Some(self.memory);self.memory=previous;self.memory_status=b"MEMORY RESTORED";true
+   },
+   A::MemoryRedo=>{
+    let Some(next)=self.memory_redo.take()else{return false;};
+    self.memory_undo=Some(self.memory);self.memory=next;self.memory_status=b"MEMORY REDONE";true
    },
    _=>false,
   }
@@ -229,6 +233,7 @@ impl Calculator{
    (HistoryPage::Memory,HistoryAction::MemoryRecall)=>self.can_recall(),
    (HistoryPage::Memory,HistoryAction::MemoryClear)=>self.memory.is_some(),
    (HistoryPage::Memory,HistoryAction::MemoryUndo)=>self.memory_undo.is_some(),
+   (HistoryPage::Memory,HistoryAction::MemoryRedo)=>self.memory_redo.is_some(),
    _=>true,
   }
  }
@@ -274,6 +279,10 @@ impl Calculator{
     if let Some(previous)=self.memory_undo.filter(|_|focused==Some(HistoryAction::MemoryUndo)){
      field(42,203,124,b"UNDO TO");
      if let Some(value)=previous{let (n,len)=decimal(value);field(174,203,174,&n[..len]);}
+     else{field(174,203,174,b"EMPTY");}
+    }else if let Some(next)=self.memory_redo.filter(|_|focused==Some(HistoryAction::MemoryRedo)){
+     field(42,203,124,b"REDO TO");
+     if let Some(value)=next{let (n,len)=decimal(value);field(174,203,174,&n[..len]);}
      else{field(174,203,174,b"EMPTY");}
     }else if let Some(action @ (HistoryAction::MemoryAdd|HistoryAction::MemorySub))=focused{
      if let Some(value)=self.memory_arithmetic(action){
@@ -404,8 +413,12 @@ const MEMORY_CHOICES:[LauncherChoice;7]=[
  history_choice(195,83,153,HistoryAction::MemoryClear,b"CLEAR MEM"),
  ((278,289,70,30),LauncherAction::CalculatorHistory(HistoryAction::MemoryUndo),b"UNDO",b""),
 ];
+const MEMORY_REDO_CHOICES:[LauncherChoice;7]=[
+ MEMORY_CHOICES[0],MEMORY_CHOICES[1],MEMORY_CHOICES[2],MEMORY_CHOICES[3],MEMORY_CHOICES[4],MEMORY_CHOICES[5],
+ ((278,289,70,30),LauncherAction::CalculatorHistory(HistoryAction::MemoryRedo),b"REDO",b""),
+];
 pub(super) fn history_choices(page:HistoryPage,calculator:Calculator)->&'static [LauncherChoice]{
- match page{HistoryPage::List=>&HISTORY_LIST,HistoryPage::Detail(slot) if calculator.negative_bits(slot).is_some()=>&HISTORY_DETAIL_NEGATIVE,HistoryPage::Detail(_)=>&HISTORY_DETAIL,HistoryPage::ConfirmRemove(_)=>&HISTORY_REMOVE,HistoryPage::ConfirmClear=>&HISTORY_CLEAR,HistoryPage::Memory=>&MEMORY_CHOICES}
+ match page{HistoryPage::List=>&HISTORY_LIST,HistoryPage::Detail(slot) if calculator.negative_bits(slot).is_some()=>&HISTORY_DETAIL_NEGATIVE,HistoryPage::Detail(_)=>&HISTORY_DETAIL,HistoryPage::ConfirmRemove(_)=>&HISTORY_REMOVE,HistoryPage::ConfirmClear=>&HISTORY_CLEAR,HistoryPage::Memory if calculator.memory_undo.is_none()&&calculator.memory_redo.is_some()=>&MEMORY_REDO_CHOICES,HistoryPage::Memory=>&MEMORY_CHOICES}
 }
 pub(super) fn history_heading(page:HistoryPage)->&'static [u8]{
  match page{HistoryPage::List=>b"CALC HISTORY",HistoryPage::Detail(_)=>b"CALC HISTORY ITEM",HistoryPage::ConfirmRemove(_)=>b"REMOVE CALC ITEM",HistoryPage::ConfirmClear=>b"CLEAR CALC HISTORY",HistoryPage::Memory=>b"CALC MEMORY"}
@@ -528,6 +541,19 @@ mod tests{
   assert!(c.memory_action(A::MemoryUndo));assert_eq!(c.memory,Some(1));
   assert_eq!((c.entry,c.first,c.status,c.history),(before.entry,before.first,before.status,before.history));
   assert!(!c.memory_action(A::MemoryUndo));
+ }
+ #[test]fn memory_redo_restores_exact_empty_or_signed_value_and_actual_edits_supersede(){
+  use HistoryAction as A;
+  let mut c=Calculator::new();digits(&mut c,b"7");c.apply(Key::Sign);
+  assert!(c.memory_action(A::MemoryStore));assert!(c.memory_action(A::MemoryUndo));
+  let before=c;assert!(c.memory_action(A::MemoryRedo));assert_eq!(c.memory,Some(-7));
+  assert_eq!((c.entry,c.first,c.history),(before.entry,before.first,before.history));
+  assert!(!c.memory_action(A::MemoryRedo));assert!(c.memory_action(A::MemoryClear));assert!(c.memory_action(A::MemoryUndo));
+  assert_eq!(c.memory_redo,Some(None));assert!(c.memory_action(A::MemoryStore)); // no-op
+  assert_eq!(c.memory_redo,Some(None));assert!(c.memory_action(A::MemoryRedo));assert_eq!(c.memory,None);
+  assert!(c.memory_action(A::MemoryUndo));assert!(c.memory_action(A::MemoryAdd));
+  assert_eq!(c.memory,Some(-14));assert!(!c.memory_action(A::MemoryRedo));
+  assert!(c.memory_action(A::MemoryUndo));assert_eq!(c.memory,Some(-7));
  }
  #[test]fn clear_entry_discards_the_entire_invalid_operand_without_erasing_first_or_memory(){
   let mut c=Calculator::new();
@@ -788,6 +814,10 @@ mod routing_tests{
    m.control(b"K\n").unwrap();assert_eq!(m.calculator.memory,Some(15));assert_eq!(m.launcher_focus,Some(4));
    assert_eq!((m.calculator.entry,m.calculator.history),(before.entry,before.history));
    assert!(!m.calculator.history_enabled(HistoryPage::Memory,A::MemoryUndo));
+   assert!(m.calculator.history_enabled(HistoryPage::Memory,A::MemoryRedo));
+   m.control(b"K\t").unwrap();m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(6));assert_eq!(m.calculator.memory,Some(15));
+   click(&mut m,310,h-274);assert_eq!(m.calculator.memory,None);
+   assert_eq!((m.calculator.entry,m.calculator.history),(before.entry,before.history));
    click(&mut m,310,h-274);assert_eq!(m.calculator.memory,Some(15));
    click(&mut m,250,h-69);click(&mut m,310,h-274);assert_eq!(m.calculator.memory,Some(15));
    assert_eq!(m.calculator.memory_status,b"MEMORY RESTORED");

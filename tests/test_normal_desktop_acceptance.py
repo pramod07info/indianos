@@ -1770,7 +1770,7 @@ class NormalDesktopControls(unittest.TestCase):
             # History replay adds the four staged expression fields and
             # exact retained history after explicit Clear. Keep all earlier
             # checks and require this new ordered sequence independently.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 523)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 529)
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
                     ("calculator-history-result","16")]
@@ -1797,6 +1797,12 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertIn(("calculator-memory-undo-value","9",(0,0),{}),new_checks)
             # Memory Undo adds three exact restored fields and two post-undo checks.
             self.assertIn(("calculator-memory-status", "MEMORY RESTORED", (0, 0), {}), new_checks)
+            redo=[("calculator-memory-register","9"),("calculator-memory-undo-label","REDO TO"),
+                  ("calculator-memory-undo-value","EMPTY"),("calculator-memory-register","EMPTY"),
+                  ("calculator-memory-current","9"),("calculator-memory-status","MEMORY REDONE"),
+                  ("calculator-memory-register","9")]
+            self.assertTrue(any(actual[i:i+len(redo)]==redo for i in range(len(actual))))
+
             # Duration inspection adds six values twice and two restored fields.
             self.assertEqual([check[1] for check in new_checks if check[0] == "converter-duration-days"], ["49710"] * 2)
             self.assertEqual([check[1] for check in new_checks if check[0] == "converter-duration-seconds"], ["15"] * 2)

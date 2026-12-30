@@ -313,3 +313,8 @@ swatches, full hex values, ratio and the 4.50 minimum legend. Back restores
 the same role focus; closing the Studio discards any preview, never applies
 a theme, changes the windows or overwrites accessibility preferences. Normal
 label mode and the opt-in Slint pilot retain their previous behavior.
+
+Calculator Memory: after Undo, the title-band control becomes Redo. Focus
+previews the exact previous register (including empty), and only explicit
+activation changes memory. A new effective Store/Add/Subtract/Clear discards
+redo; calculation, history and current input stay unchanged.

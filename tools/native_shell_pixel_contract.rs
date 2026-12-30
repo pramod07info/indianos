@@ -144,7 +144,9 @@ fn main(){
         click(&mut m,100,h-140);click(&mut m,250,h-69);
         key(&mut m,b'\t');capture(&mut m,out,"calculator-memory-undo-preview");
         key(&mut m,b'\n');capture(&mut m,out,"calculator-memory-undo");
-        click(&mut m,310,h-274);capture(&mut m,out,"calculator-memory-undo-consumed");
+        key(&mut m,b'\t');key(&mut m,b'\t');capture(&mut m,out,"calculator-memory-redo-preview");
+        click(&mut m,310,h-274);capture(&mut m,out,"calculator-memory-redone");
+        click(&mut m,310,h-274);capture(&mut m,out,"calculator-memory-undo-again");
         click(&mut m,250,h-69);capture(&mut m,out,"calculator-memory-clear-again");
         click(&mut m,100,h-69);click(&mut m,100,h-90);
         for &byte in b"x12+3="{m.control(&[b'U',byte]).expect("calculator input");}
@@ -326,7 +328,7 @@ fn main(){
         for _ in 0..4{key(&mut m,b'\t');}
         capture(&mut m,out,"pin-undo-preview");
         key(&mut m,b'\n');capture(&mut m,out,"pin-undo-applied");
-        click(&mut m,w-434+247,339);capture(&mut m,out,"pin-undo-consumed");
+        click(&mut m,w-434+247,339);capture(&mut m,out,"pin-redo-applied");
         click(&mut m,w-434+240,262);click(&mut m,w-434+78,302);
         capture(&mut m,out,"pin-undo-reset");
 
