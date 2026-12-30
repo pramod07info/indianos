@@ -1190,6 +1190,49 @@ mod course_tests{
  }
 
  #[cfg(not(feature="slint-about"))]
+ #[test]fn tour_power_practice_can_only_return_to_its_lesson_not_power_menu(){
+  use super::super::{SessionPage,session_panel::Topic,HIGH_CONTRAST,font,desktop_accessibility_extra::LARGE_LABELS};
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=super::tests::manager();m.frame.width=w;m.frame.height=h;m.frame.windows[1].x=290;m.frame.windows[1].y=170;m.frame.pointer_x=w-30;m.frame.pointer_y=h/2;
+   let click=|m:&mut super::super::Manager,x:u16,y:u16|{for down in[1,0]{m.control(&[b'M',x as u8,(x>>8)as u8,y as u8,(y>>8)as u8,down]).unwrap();}};
+   m.open_settings();m.settings=Some(SettingsPage::Guide(Page::Course));m.help_course.apply(Action::Lesson(8));
+   m.help_course.apply(Action::Read);m.help_course.apply(Action::Expand);
+   let before=m.help_course.snapshot();let windows=m.frame.windows;let front=m.front();
+   for large in [false,true]{
+    if large{m.access_tools.apply(LARGE_LABELS,&mut m.launcher_focus);}
+    m.launcher_focus=Some(5);m.control(b"K\n").unwrap();
+    assert!(m.tour_session_return);assert_eq!(m.session,Some(SessionPage::Guide));
+    let [a,b]=(w-30).to_le_bytes();let [c,d]=(h/2).to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+    for access in [0,HIGH_CONTRAST]{
+     m.access=access;
+     let ink=if access==0{0x263550}else{0xffffff};
+     let x=42usize;let top=usize::from(h)-230+if large{4}else{9};let scale=if large{3}else{2};
+     let text=b"BACK TO TOUR";let pitch=6*scale;
+     for dy in 0..7*scale{
+      let mut row=vec![0;w as usize];m.render_row((top+dy)as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..text.len()*pitch{
+       let i=dx/pitch;let local=dx%pitch;
+       let lit=local<5*scale&&font::glyph(text[i])[dy/scale]&(1<<(4-local/scale))!=0;
+       assert_eq!(row[x+dx]==ink,lit,"{w} {large} {access} {dx},{dy}");
+      }
+     }
+    }
+    click(&mut m,180,h-80);assert_eq!(m.session,Some(SessionPage::Topic(Topic::Input)));
+    for key in [b'y',b'p']{m.control(&[b'V',key]).unwrap();}
+    assert_eq!(m.session,Some(SessionPage::Topic(Topic::Input)));
+    m.control(&[b'V',8]).unwrap();assert_eq!(m.session,Some(SessionPage::Guide));
+    if large{m.control(&[b'V',8]).unwrap();}else{click(&mut m,100,h-215);}
+    assert!(m.settings==Some(SettingsPage::Guide(Page::Course)));assert!(m.session.is_none());
+    assert!(!m.tour_session_return);assert_eq!(m.launcher_focus,Some(5));
+    assert_eq!(m.help_course.snapshot(),before);assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),front);
+   }
+   m.activate_launcher_choice(5);m.control(b"Ka").unwrap();assert!(!m.tour_session_return);
+   m.open_session();m.activate_launcher_choice(4);m.activate_launcher_choice(0);
+   assert_eq!(m.session,Some(SessionPage::Menu));
+  }
+ }
+
+ #[cfg(not(feature="slint-about"))]
  #[test]fn tour_search_practice_has_an_explicit_outer_return_without_launching(){
   for (w,h) in [(640u16,480u16),(1280,800)]{
    let mut m=super::tests::manager();m.frame.width=w;m.frame.height=h;

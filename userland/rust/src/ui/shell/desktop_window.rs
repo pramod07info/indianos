@@ -1035,6 +1035,8 @@ pub struct Manager{
  #[cfg(not(feature="slint-about"))]
  tour_search_return:bool, // discard only this practice search when returning to the lesson
  #[cfg(not(feature="slint-about"))]
+ tour_session_return:bool, // the Tour opens read-only power guidance, never the action menu
+ #[cfg(not(feature="slint-about"))]
  status_from_help:bool,
  #[cfg(not(feature="slint-about"))]
  drag_origin:Option<(usize,u16,u16)>,
@@ -1085,6 +1087,7 @@ impl Manager{
  #[cfg(not(feature="slint-about"))] utility_origin:None,
  #[cfg(not(feature="slint-about"))] tour_settings_return:None,
  #[cfg(not(feature="slint-about"))] tour_search_return:false,
+ #[cfg(not(feature="slint-about"))] tour_session_return:false,
  #[cfg(not(feature="slint-about"))] status_from_help:false,
  #[cfg(not(feature="slint-about"))] drag_origin:None,
  display_tools:display_tools::State::default(),dock_quick:None,dock_pins:dock_quick::Pins::new(),frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
@@ -1279,7 +1282,7 @@ impl Manager{
   self.app_search=None;
   self.settings=None;
   #[cfg(not(feature="slint-about"))]
-  {self.calculator=desktop_calculator::Calculator::new();self.converter=desktop_converter::Converter::new();self.capacity=desktop_capacity::Capacity::new();self.utility_from_history=None;self.utility_origin=None;self.tour_settings_return=None;self.tour_search_return=false;}
+  {self.calculator=desktop_calculator::Calculator::new();self.converter=desktop_converter::Converter::new();self.capacity=desktop_capacity::Capacity::new();self.utility_from_history=None;self.utility_origin=None;self.tour_settings_return=None;self.tour_search_return=false;self.tour_session_return=false;}
   self.dock_quick=None;
   self.dock_pins.close();
   self.access_tools.close();
@@ -1335,6 +1338,15 @@ impl Manager{
  fn open_session(&mut self){
   self.set_launcher(true);
   self.session=Some(SessionPage::Menu);
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn return_from_tour_session_guide(&mut self)->bool{
+  if !self.tour_session_return||self.session!=Some(SessionPage::Guide){return false;}
+  self.tour_session_return=false;
+  self.session=None;
+  self.settings=Some(SettingsPage::Guide(help::Page::Course));
+  self.launcher_focus=Some(5);
+  true
  }
  fn open_settings(&mut self){
   self.set_launcher(true);
@@ -2372,7 +2384,7 @@ impl Manager{
      #[cfg(not(feature="slint-about"))]
      7=>{self.set_launcher(true);self.start_app_search();self.tour_search_return=true;},
      #[cfg(not(feature="slint-about"))]
-     8=>{self.open_session();self.session=Some(SessionPage::Guide);},
+     8=>{self.open_session();self.session=Some(SessionPage::Guide);self.tour_session_return=true;},
      #[cfg(not(feature="slint-about"))]
      9=>{self.utility_origin=Some(UtilityOrigin::Tour);self.settings=Some(SettingsPage::Utilities);self.launcher_focus=None;},
      _=>{self.settings=Some(SettingsPage::Accessibility);self.launcher_focus=None;},
@@ -2504,6 +2516,8 @@ impl Manager{
     self.session=None;self.launcher_focus=None;
    },
    LauncherAction::Session(action)=>{
+    #[cfg(not(feature="slint-about"))]
+    if matches!(action,SessionAction::Return)&&self.return_from_tour_session_guide(){return;}
     if let Some(before)=self.session{
      let after=before.select(action);
      self.session=Some(after);
@@ -2714,9 +2728,14 @@ impl Manager{
     else if matches!((next.session,*key),(Some(SessionPage::Menu),8|127)){
      next.session=None;next.launcher_focus=None;
     }else if let Some(before)=next.session{
-     let after=before.advance(*key);
-     next.session=Some(after);
-     if after!=before{next.launcher_focus=Some(0);}
+     #[cfg(not(feature="slint-about"))]
+     let returned=matches!(*key,8|127)&&next.return_from_tour_session_guide();
+     #[cfg(feature="slint-about")] let returned=false;
+     if !returned {
+      let after=before.advance(*key);
+      next.session=Some(after);
+      if after!=before{next.launcher_focus=Some(0);}
+     }
     }
    },
    [b'K',key]=>match key{
@@ -3820,6 +3839,7 @@ impl Manager{
      LauncherAction::Help(help::Action::HindiAppsToggle) if self.hindi_label_preview=>b"APPS: ON".as_slice(),
      LauncherAction::Help(help::Action::HindiTitlesToggle) if self.hindi_title_preview=>b"WINDOW TITLES: ON".as_slice(),
      SearchBack if self.tour_search_return&&self.command_palette().is_none()=>b"TO TOUR".as_slice(),
+     LauncherAction::Session(SessionAction::Return) if self.tour_session_return&&self.session==Some(SessionPage::Guide)=>b"BACK TO TOUR".as_slice(),
      SettingsBack if self.settings.is_some()&&self.settings==self.tour_settings_return=>if self.settings==Some(SettingsPage::Display){b"TOUR".as_slice()}else{b"TO TOUR"},
      SearchClear if self.app_search.as_ref().is_some_and(AppSearch::can_restore_query)=>b"UNDO CLEAR".as_slice(),
      OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::Home)&&self.organizer.diagnostic_origin.is_some()=>match self.organizer.diagnostic_origin{
