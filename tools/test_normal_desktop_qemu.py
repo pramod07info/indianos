@@ -6485,6 +6485,24 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     verify_large_native_fields(shot("about-large-support"),((36,281,308,"DESKTOP HELP"),
         (42,247,304,"FIND DESKTOP HELP"),(42,224,304,"CHOOSE A TOPIC BELOW")))
     click((90,height-58));click((90,height-58))
+    click((115,height-237));click((275,height-274));click((110,height-163))
+    click((110,height-237))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("pointer-preset-large-review"),((42,256,304,"POINTER VISIBILITY"),
+        (42,233,236,"POINTER MARKS"),(286,233,60,"1/3"),
+        (42,210,176,"LOCATOR"),(224,210,120,"OFF > ON"),(42,187,176,"AXIS GUIDES"),(224,187,120,"OFF > OFF"),
+        (42,164,176,"ARROW"),(224,164,120,"OFF > ON"),(42,141,176,"TARGET"),(224,141,120,"OFF > OFF")))
+    click((270,height-107));click((270,height-107))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("pointer-preset-large-labels"),((42,233,236,"FOCUS AND LABELS"),
+        (42,187,176,"LARGE LABELS"),(224,187,120,"ON > OFF"),(42,164,176,"COOL ACCENT"),(224,164,120,"ON > OFF")))
+    click((105,height-68));click((105,height-87))
+    click((110,height-124));click((110,height-179))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("reading-preset-large-review"),((42,256,304,"SHELL CLARITY"),
+        (42,233,236,"DESKTOP AIDS"),(286,233,60,"1/3"),(42,210,176,"DIM WALLPAPER"),(224,210,120,"OFF > OFF"),
+        (42,187,176,"TOP BAR CONTR"),(224,187,120,"OFF > ON")))
+    click((105,height-68));click((104,height-87));click((104,height-87));click((100,height-57))
     click((100, height - 165))  # Shortcuts
     click((100, height - 216))  # Getting Started
     click((249,height-81))  # Tour, with large labels enabled.

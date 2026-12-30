@@ -516,19 +516,24 @@ impl AccessTools {
             (self.reading,reading_preset_mask(profile),group+3,READING_HOME[2+usize::from(profile-PRESET_CHROME)].2)
         }else{(self.flags,preset_mask(profile),group,PRESETS[usize::from(profile-LOCATE_PROFILE)].2)};
         let (name,items)=checkpoint_group(group_index);
-        row.text(42,h-249,preset_label,ink);
-        row.text(42,h-229,name,ink);
-        row.text(286,h-229,&[b'1'+group,b'/',b'3'],ink);
+        let large=self.large_labels();
+        let mut field=|x,off,width,text:&[u8]|{
+            if large { super::dock_quick::fitted_label(row,x,h-off,width,text,true,ink); }
+            else { row.text(x,h-off,text,ink); }
+        };
+        field(42,if large{256}else{249},304,preset_label);
+        field(42,if large{233}else{229},236,name);
+        field(286,if large{233}else{229},60,&[b'1'+group,b'/',b'3']);
         for (i,&(label,reading,mask)) in items.iter().enumerate(){
             if reading!=reading_review{continue;}
-            let y=h-205+i as i32*20;
+            let off=if large{210-i as i32*23}else{205-i as i32*20};
             let label=if reading{compact_reading_name(mask)}else{label};
-            row.text(42,y,label,ink);
+            field(42,off,176,label);
             let status:&[u8]=match (current&mask!=0,next&mask!=0){
                 (false,false)=>b"OFF > OFF",(false,true)=>b"OFF > ON",
                 (true,false)=>b"ON > OFF",(true,true)=>b"ON > ON",
             };
-            row.text(224,y,status,ink);
+            field(224,off,120,status);
         }
     }
 }
@@ -607,6 +612,61 @@ mod preset_review_tests{
         assert_eq!((tools.flags,tools.reading),(flags,old));
         tools.apply(PRESET_CALM,&mut focus);tools.apply(REVIEW_APPLY,&mut focus);
         assert_eq!(tools.reading,CALM);assert_eq!(focus,Some(4));
+    }
+    #[test]
+    fn enlarged_preset_groups_display_all_current_and_candidate_bits_without_mutation(){
+        use super::super::{Manager,HIGH_CONTRAST,font};
+        for (w,h) in [(640u16,480u16),(1280,800)] {
+            let mut raw=[0u8;64];raw[..4].copy_from_slice(b"IWM1");raw[4]=1;raw[12]=2;
+            raw[8..10].copy_from_slice(&w.to_le_bytes());raw[10..12].copy_from_slice(&h.to_le_bytes());
+            for (at,x,y) in [(16,45u16,75u16),(32,240,150)]{
+                for (off,v) in [(0,x),(2,y),(4,320u16),(6,240u16)]{raw[at+off..at+off+2].copy_from_slice(&v.to_le_bytes());}
+                raw[at+8]=1;
+            }
+            let mut m=Manager::new(&raw).unwrap();m.open_settings();m.settings=Some(super::super::SettingsPage::Accessibility);
+            for code in [LARGE_LABELS,GUIDES,160,161] {m.access_tools.apply(code,&mut m.launcher_focus);}
+            let before=(m.access_tools.flags,m.access_tools.reading,m.frame.windows);
+            for (profile,base,reading) in [(LOCATE_PROFILE,PROFILES,false),(PRESET_CHROME,READING_TOOLS,true)] {
+                m.access_tools.apply(base,&mut m.launcher_focus);m.access_tools.apply(profile,&mut m.launcher_focus);
+                for group in 0..3u8{
+                    let (heading,items)=checkpoint_group(group+if reading{3}else{0});
+                    let label=if reading{READING_HOME[2].2}else{PRESETS[0].2};
+                    let page=[b'1'+group,b'/',b'3'];
+                    let mut fields=vec![(42,256,304,label),(42,233,236,heading),(286,233,60,&page[..])];
+                    let old=if reading{before.1}else{before.0};
+                    let next=if reading{reading_preset_mask(profile)}else{preset_mask(profile)};
+                    for (i,&(name,is_reading,mask)) in items.iter().enumerate(){
+                        assert_eq!(reading,is_reading);
+                        let off=210-23*i as u16;
+                        let label=if reading{compact_reading_name(mask)}else{name};
+                        fields.push((42,off,176,label));
+                        let status:&[u8]=match (old&mask!=0,next&mask!=0){
+                            (false,false)=>b"OFF > OFF",(false,true)=>b"OFF > ON",(true,false)=>b"ON > OFF",(true,true)=>b"ON > ON",
+                        };
+                        fields.push((224,off,120,status));
+                    }
+                    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+                        m.access=access;
+                        for &(x,off,span,text) in &fields{
+                            let scale=if text.len()*18<=span{3}else{2};let pitch=if text.len()*6*scale<=span{6*scale}else{5*scale+1};
+                            assert!((text.len()-1)*pitch+5*scale<=span);
+                            for dy in 0..21usize{
+                                let mut row=vec![0;w as usize];m.render_row(h-off+dy as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+                                for dx in 0..span {
+                                    let (i,l)=(dx/pitch,dx%pitch);
+                                    let lit=i<text.len()&&l<5*scale&&font::glyph(text[i])[dy/3]&(1<<(4-l/scale))!=0;
+                                    assert_eq!(row[x+dx]==ink,lit,"{w} {text:?} {dx},{dy}");
+                                }
+                            }
+                        }
+                    }
+                    assert_eq!((m.access_tools.flags,m.access_tools.reading,m.frame.windows),before);
+                    m.access_tools.apply(REVIEW_NEXT,&mut m.launcher_focus);
+                }
+                m.access_tools.apply(BACK,&mut m.launcher_focus);
+                assert_eq!((m.access_tools.flags,m.access_tools.reading,m.frame.windows),before);
+            }
+        }
     }
     #[test]
     fn close_discards_review_and_manual_edits_cannot_be_erased_by_stale_undo(){
