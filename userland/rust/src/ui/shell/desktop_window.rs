@@ -3768,11 +3768,16 @@ impl Manager{
      Some(SettingsPage::Capacity)=>self.capacity.draw(&mut r,h,ink,self.utility_from_history.is_some(),self.calculator.import_available(),self.access_tools.large_labels()),
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::Utilities)=>{
-      r.text(42,h-251,b"LOCAL SESSION UTILITIES",ink);
-      r.text(42,h-234,b"BACK CLEARS EACH TOOL",ink);
-      r.text(42,h-187,b"MATH HISTORY MEMORY",ink);
-      r.text(42,h-137,b"DEC HEX BIN SECONDS",ink);
-      r.text(42,h-87,b"BYTES KIB MIB GIB TIB",ink);
+      // The large-label catalog needs space for every descriptor,
+      // not just its clickable tool names. Fit five separate reading
+      // lanes between the unchanged title and hit rectangles.
+      let large=self.access_tools.large_labels();
+      for (normal,enlarged,text) in [(251,265,b"LOCAL SESSION UTILITIES".as_slice()),
+        (234,239,b"BACK CLEARS EACH TOOL"),(187,188,b"MATH HISTORY MEMORY"),
+        (137,138,b"DEC HEX BIN SECONDS"),(87,90,b"BYTES KIB MIB GIB TIB")]{
+       if large{dock_quick::fitted_label(&mut r,42,h-enlarged,306,text,true,ink);}
+       else{r.text(42,h-normal,text,ink);}
+      }
      },
      _=>{},
     }

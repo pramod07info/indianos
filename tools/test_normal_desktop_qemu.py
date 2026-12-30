@@ -6909,6 +6909,11 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     utility_keys(session,"f")
     verify_large_capacity_primary(shot("capacity-large-reverse-si"),"2","BYTES","2000000000000","EXACT")
     click((310,height-62))   # Back to the same utility catalog.
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("utility-catalog-large-policy"),
+        ((42,265,306,"LOCAL SESSION UTILITIES"),(42,239,306,"BACK CLEARS EACH TOOL"),
+         (42,188,306,"MATH HISTORY MEMORY"),(42,138,306,"DEC HEX BIN SECONDS"),
+         (42,90,306,"BYTES KIB MIB GIB TIB")))
     click((100,height-202))  # Calculator.
     move_pointer(session,pointer,park)
     pointer=park

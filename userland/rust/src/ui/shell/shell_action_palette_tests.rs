@@ -1070,14 +1070,14 @@ fn tools_menu_and_descriptions_fit_both_sizes_contrast_and_large_labels(){
     let ink=if masks[0]==0x0000ff&&access==0{0x503526}else{ink_rgb};
     for (x,top,text,big,lane) in [
      (36,h-281,b"DESKTOP TOOLS".as_slice(),false,156),
-     (42,h-251,b"LOCAL SESSION UTILITIES",false,276),
-     (42,h-234,b"BACK CLEARS EACH TOOL",false,252),
+     (42,if large{h-265}else{h-251},b"LOCAL SESSION UTILITIES",large,306),
+     (42,if large{h-239}else{h-234},b"BACK CLEARS EACH TOOL",large,306),
      (42,if large{h-213}else{h-209},b"CALCULATOR",large,296),
-     (42,h-187,b"MATH HISTORY MEMORY",false,228),
+     (42,if large{h-188}else{h-187},b"MATH HISTORY MEMORY",large,306),
      (42,if large{h-163}else{h-159},b"CONVERTER",large,296),
-     (42,h-137,b"DEC HEX BIN SECONDS",false,228),
+     (42,if large{h-138}else{h-137},b"DEC HEX BIN SECONDS",large,306),
      (42,if large{h-113}else{h-109},b"DATA SIZE",large,296),
-     (42,h-87,b"BYTES KIB MIB GIB TIB",false,240),
+     (42,if large{h-90}else{h-87},b"BYTES KIB MIB GIB TIB",large,306),
      (42,if large{h-68}else{h-64},b"BACK",large,296),
     ]{check(&m,x,top,text,ink,big,lane,masks);}
    }
