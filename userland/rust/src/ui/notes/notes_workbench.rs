@@ -95,7 +95,7 @@ enum HistorySource { Undo, Redo, Entry }
 enum DiffSource { History(HistorySource), Checkpoint }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Page { Edit, Insert, Cleanup, Counts, Composition, Clear, Keys(u8), FindQuery, FindResults, MatchInfo, ReplaceText, ReplacePreview, ReplaceAllText, ReplaceAllPreview, SelectRange, Checkpoint, WordTools, WordPreview(bool), WordNav, Separators, SeparatorPreview, SwapPreview, RangePreview(RangeEdit), CheckpointCompare, HistoryReview(HistorySource), HistoryCompare(HistorySource), DiffInspect(DiffSource) }
+enum Page { Edit, Insert, Cleanup, Counts, Composition, Clear, Keys(u8), FindQuery, FindResults, MatchInfo, ReplaceText, ReplacePreview, ReplaceAllText, ReplaceAllPreview, SelectRange, RangeCounts, Checkpoint, WordTools, WordPreview(bool), WordNav, Separators, SeparatorPreview, SwapPreview, RangePreview(RangeEdit), CheckpointCompare, HistoryReview(HistorySource), HistoryCompare(HistorySource), DiffInspect(DiffSource) }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Result { Paint, Use, Cancel }
@@ -132,7 +132,7 @@ const KEYS: &[(&[u8], &[u8], &[u8])] = &[
     (b"EDIT KEYS 9 OF 17", b"8 DRAFT WORD TOOLS", b"D DUPLICATE X DELETE"),
     (b"EDIT KEYS 10 OF 17", b"9 WORD NAV 0 SEPARATOR", b"ARROWS PICK ENTER USE"),
     (b"EDIT KEYS 11 OF 17", b"8 THEN S SWAPS WORDS", b"TAB CANCEL ENTER USE"),
-    (b"EDIT KEYS 12 OF 17", b"6 THEN U/L/S/D", b"CASE SPACES OR DELETE"),
+    (b"EDIT KEYS 12 OF 17", b"6 I INFO U/L/S/D", b"CASE SPACES OR DELETE"),
     (b"EDIT KEYS 13 OF 17", b"7 THEN D COMPARES", b"ENTER JUMP TAB BACK"),
     (b"EDIT KEYS 14 OF 17", b"FIND H FIRST L LAST", b"M MATCH A REPLACE ALL"),
     (b"EDIT KEYS 15 OF 17", b"W WHOLE WORD ON/OFF", b"C CASE E EDIT QUERY"),
@@ -220,6 +220,7 @@ impl Workbench {
                 let (start, end) = self.selection();
                 [b"SELECT DRAFT RANGE", &self.text()[start..end], &self.stats[0], self.hint]
             }
+            Page::RangeCounts => [&self.stats[2], &self.stats[0], &self.stats[1], b"TAB BACK NO EDIT"],
             Page::RangePreview(edit) => [
                 match edit {
                     RangeEdit::Upper => b"RANGE UPPERCASE",
@@ -353,8 +354,12 @@ impl Workbench {
             self.stats[0] = pair(b"USED 00 FREE 00", 5, self.text.len);
             decimal(&mut self.stats[0], 13, MAX_DATA - self.text.len);
             self.stats[1] = pair(b"WORDS 00", 6, words);
-        } else if self.page == Page::Composition {
-            let input = self.text.slice();
+        } else if matches!(self.page, Page::Composition | Page::RangeCounts) {
+            // Use the same definition of letter/digit/space/symbol for both
+            // the complete draft and the exact selected substring.
+            let input = if self.page == Page::RangeCounts {
+                let (start,end)=self.selection(); &self.text.slice()[start..end]
+            } else { self.text.slice() };
             let spaces = input.iter().filter(|&&b| b == b' ').count();
             let letters = input.iter().filter(|b| b.is_ascii_alphabetic()).count();
             let digits = input.iter().filter(|b| b.is_ascii_digit()).count();
@@ -362,6 +367,11 @@ impl Workbench {
             decimal(&mut self.stats[0], 18, digits);
             self.stats[1] = pair(b"SPACES 00 SYMBOLS 00", 7, spaces);
             decimal(&mut self.stats[1], 18, input.len() - spaces - letters - digits);
+            if self.page == Page::RangeCounts {
+                let words=input.split(|&byte| byte==b' ').filter(|token| !token.is_empty()).count();
+                self.stats[2]=pair(b"RANGE WORDS 00",12,words);
+                return;
+            }
             let at = self.entry.slice().iter().zip(input).position(|(a,b)| a != b)
                 .or_else(|| (self.entry.len != input.len()).then_some(self.entry.len.min(input.len())));
             self.stats[2] = at.map_or(*b"NO DRAFT CHANGE       ", |i| {
@@ -862,7 +872,14 @@ impl Workbench {
                 }
                 _ => {}
             },
+            Page::RangeCounts => {
+                if matches!(key,b'\t'|b'q') {
+                    self.page=Page::SelectRange;
+                    self.hint=b"I INFO Y COPY X CUT";
+                }
+            },
             Page::SelectRange => match key {
+                b'i' => self.page=Page::RangeCounts,
                 b'u' => self.preview_range_edit(RangeEdit::Upper),
                 b'l' => self.preview_range_edit(RangeEdit::Lower),
                 b's' => self.preview_range_edit(RangeEdit::Compact),
@@ -921,7 +938,7 @@ impl Workbench {
                             self.text.cursor = start;
                             self.selection_end = end;
                             self.page = Page::SelectRange;
-                            self.hint = b"Y COPY X CUT D DELETE";
+                            self.hint = b"I INFO Y COPY X CUT";
                         }
                     }
                 }
@@ -1094,7 +1111,7 @@ impl Workbench {
                     self.selection_end = self.text.cursor;
                     self.selection_return = None;
                     self.page = Page::SelectRange;
-                    self.hint = b"Y COPY X CUT D DELETE";
+                    self.hint = b"I INFO Y COPY X CUT";
                 }
                 b'7' => {
                     self.page = Page::Checkpoint;
@@ -1842,6 +1859,27 @@ mod tests {
         b.key(b'3');
         b.key(0x0e);
         assert_eq!(&b.fields()[3][..19], b"FIRST CHANGE COL 01");
+    }
+
+    #[test]
+    fn selection_composition_only_counts_exact_slice_and_returns_to_same_selection() {
+        let mut b=bench(b"xA1  b!z");
+        b.key(b'h');b.key(0x0e); // anchor after x
+        b.key(b'6');
+        for _ in 0..6 {b.key(0x0e);}
+        assert_eq!(b.fields()[1],b"A1  b!");
+        let prior=(b.text,b.selection_end,b.clip,b.undo,b.redo,b.checkpoint,b.selection_return);
+        b.key(b'i');
+        assert_eq!(&b.fields()[0][..14],b"RANGE WORDS 02");
+        assert_eq!(&b.fields()[1][..20],b"LETTERS 02 DIGITS 01");
+        assert_eq!(&b.fields()[2][..20],b"SPACES 02 SYMBOLS 01");
+        for key in [b'x',b'y',b'u',b'd',b'\n',0x10,0x0e] {assert_eq!(b.key(key),Result::Paint);}
+        assert!(b.text==prior.0&&b.selection_end==prior.1&&b.clip==prior.2&&b.undo==prior.3&&b.redo==prior.4&&b.checkpoint==prior.5&&b.selection_return==prior.6);
+        b.key(b'\t');assert_eq!(b.fields()[1],b"A1  b!");
+        b.key(b'\t');b.key(b'6');b.key(b'i');
+        assert_eq!(&b.fields()[0][..14],b"RANGE WORDS 00");
+        assert_eq!(&b.fields()[1][..20],b"LETTERS 00 DIGITS 00");
+        assert_eq!(&b.fields()[2][..20],b"SPACES 00 SYMBOLS 00");
     }
 
     #[test]
