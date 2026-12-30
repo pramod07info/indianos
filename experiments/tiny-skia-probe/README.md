@@ -205,3 +205,23 @@ Both have two load segments, zero unresolved imports and the same
 (clipped). Default no-std-float closure and three host geometry tests also
 passed on 1.96.0. These distinct ELF sizes show why a host build alone
 cannot qualify the image; neither binary was booted or executed in a guest.
+
+## Opaque native-adapter handoff experiment
+
+The isolated candidate now validates the complete premultiplied tile
+and a caller-supplied opaque RGB background before writing the flattened
+RGB888 result. No alpha is passed into the existing opaque native
+protocol. Invalid dimensions or a channel exceeding its alpha reject
+the complete operation without modifying the output.
+
+The host integration test imports the repository's **existing**
+`software_surface_probe` and exact canvas constants, then applies the
+opaque tile to its private canvas. A nonuniform opaque backdrop proves
+that fully transparent pixels preserve their exact input, fully opaque
+pixels preserve the candidate color, and pixels outside the tile's
+nontransparent geometry remain unchanged. All output is opaque;
+the subpixel blend agrees with tiny-skia's independent pixmap blend
+within one byte per RGB channel (not an exact blended-pixel parity
+claim). Eight host tests, including the existing imported pixel ABI
+tests, pass on Rust 1.101.0 and the no-std target library rebuilds.
+No canvas registration, kernel call, or PID4 publication occurs.

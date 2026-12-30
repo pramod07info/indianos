@@ -3,6 +3,13 @@
 #![no_std]
 
 use tiny_skia::{FillRule, Paint, PathBuilder, PixmapMut, Rect, Transform};
+pub mod flatten;
+#[cfg(test)]
+#[path="../../../rust/kernel_core/src/pixel_protocol.rs"]
+mod pixel_protocol;
+#[cfg(test)]
+#[path="../../../userland/rust/src/ui/shared/software_surface_probe.rs"]
+mod software_surface_probe;
 
 pub const WIDTH: u32 = 320;
 pub const HEIGHT: u32 = 240;
@@ -103,6 +110,72 @@ mod tests {
         assert_eq!(baseline,candidate);
         assert!(!candidate_rect(&mut candidate[..BYTES-1]));
         assert!(!candidate_rounded(&mut candidate[..BYTES-1]));
+    }
+
+    #[test]
+    fn opaque_flatten_matches_reference_endpoints_and_rejects_invalid_atomically(){
+        use crate::flatten::{flatten_tile,TILE_PIXELS,FlattenError};
+        let mut tile=vec![0;TILE_BYTES];let bg=vec![[50,100,200];TILE_PIXELS];
+        let mut out=vec![[7,8,9];TILE_PIXELS];
+        tile[0..4].copy_from_slice(&[10,20,30,255]);
+        tile[4..8].copy_from_slice(&[0,0,0,0]);
+        tile[8..12].copy_from_slice(&[64,32,0,128]);
+        assert_eq!(flatten_tile(&tile,&bg,&mut out),Ok(()));
+        assert_eq!(out[0],[10,20,30]);assert_eq!(out[1],bg[1]);assert_eq!(out[2],[89,82,100]);
+        let saved=out.clone();
+        assert_eq!(flatten_tile(&tile[..TILE_BYTES-1],&bg,&mut out),Err(FlattenError::WrongSize));
+        tile[TILE_BYTES-4..].copy_from_slice(&[129,0,0,128]);
+        assert_eq!(flatten_tile(&tile,&bg,&mut out),Err(FlattenError::InvalidPremultiplied));
+        assert_eq!(out,saved);
+    }
+
+    #[test]
+    fn flattened_rounded_tile_passes_existing_opaque_patch_adapter(){
+        use crate::flatten::{flatten_tile,TILE_PIXELS};
+        use crate::software_surface_probe::{Source,Samples,Patch,Rect,apply_patches};
+        let mut tile=vec![0;TILE_BYTES];assert!(candidate_rounded_tile(&mut tile));
+        let mut native=vec![0xff000000u32;(WIDTH*HEIGHT) as usize];
+        let mut full=vec![0;BYTES];let mut background=vec![[0;3];TILE_PIXELS];
+        // Nonuniform opaque background proves transparent coverage reveals
+        // exact existing pixels rather than a synthesized uniform backdrop.
+        for y in 0..HEIGHT as usize{for x in 0..WIDTH as usize{
+            let rgb=[(x%256) as u8,(y%256) as u8,((x+y)%256) as u8];
+            let i=y*WIDTH as usize+x;native[i]=0xff000000|u32::from(rgb[0])<<16|u32::from(rgb[1])<<8|u32::from(rgb[2]);
+            full[i*4..i*4+4].copy_from_slice(&[rgb[0],rgb[1],rgb[2],255]);
+            if (X-1..X-1+TILE_WIDTH as usize).contains(&x)&&(Y-1..Y-1+TILE_HEIGHT as usize).contains(&y){
+                background[(y-(Y-1))*TILE_WIDTH as usize+x-(X-1)]=rgb;
+            }
+        }}
+        let before=native.clone();
+        let mut opaque=vec![[0;3];TILE_PIXELS];
+        flatten_tile(&tile,&background,&mut opaque).unwrap();
+        let src=Source::new(Samples::Rgb888(&opaque),TILE_WIDTH as usize,TILE_HEIGHT as usize,TILE_WIDTH as usize).unwrap();
+        let patch=Patch{source:src,crop:Rect{x:0,y:0,width:TILE_WIDTH as usize,height:TILE_HEIGHT as usize},destination:(X-1,Y-1)};
+        let damage=apply_patches(&mut native,&[patch]).unwrap().unwrap();
+        assert!(damage.x>=X&&damage.y>=Y&&damage.x+damage.width<=X+W&&damage.y+damage.height<=Y+H);
+        let tile_ref=tiny_skia::PixmapRef::from_bytes(&tile,TILE_WIDTH,TILE_HEIGHT).unwrap();
+        let mut reference=tiny_skia::PixmapMut::from_bytes(&mut full,WIDTH,HEIGHT).unwrap();
+        reference.draw_pixmap((X-1) as i32,(Y-1) as i32,tile_ref,&tiny_skia::PixmapPaint::default(),Transform::identity(),None);
+        let mut largest_delta=0;
+        for (i,p) in full.chunks_exact(4).enumerate(){
+            assert_eq!(p[3],255);
+            let x=i%WIDTH as usize;let y=i/WIDTH as usize;let v=native[i];
+            if !(X..X+W).contains(&x)||!(Y..Y+H).contains(&y){assert_eq!(v,before[i]);}
+            assert_eq!(v>>24,255);
+            if (X-1..X-1+TILE_WIDTH as usize).contains(&x)&&(Y-1..Y-1+TILE_HEIGHT as usize).contains(&y){
+                let local=((y-(Y-1))*TILE_WIDTH as usize+x-(X-1))*4;
+                if tile[local+3]==0{assert_eq!(v,before[i]);}
+                if tile[local+3]==255{assert_eq!(v,0xff263550);}
+            }
+            for (index,shift) in [16,8,0].into_iter().enumerate(){
+                let delta=((v>>shift) as u8).abs_diff(p[index]);
+                largest_delta=largest_delta.max(delta);
+            }
+        }
+        // Different renderer rounding is allowed only a one-byte channel
+        // difference at subpixel coverage. Fully opaque/transparent pixels
+        // were checked independently; do not claim exact blend parity.
+        assert!(largest_delta<=1,"max channel delta {largest_delta}");
     }
 
     #[test]

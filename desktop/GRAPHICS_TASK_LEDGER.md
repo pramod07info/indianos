@@ -945,3 +945,12 @@ Rust 1.96.0: full 158/128 rejected, clipped 97/128 passed, zero imports,
 61 mapped pages saved. Three host geometry tests and the default
 no-std-float feature tree matched the scoped proof on both pinned compilers.
 No production slot or guest qualification follows.
+
+The isolated candidate now passes its premultiplied tile through a
+validated flatten-to-opaque-RGB step and the existing private-canvas
+software adapter in host tests. A nonuniform opaque backdrop proves
+exact zero/full-coverage endpoints and unchanged outside pixels, with
+partial coverage within one byte per channel of independent candidate
+pixmap composition. All eight host tests and the target library build
+pass; no translucent wire format, registration, publication or guest
+execution was added.
