@@ -604,7 +604,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                                 "plan-title": (222, 281, 108), "plan-input": (42, 231, 300), "plan-fit-button": (150, 71, 45),
                                 "plan-unit": (138, 208, 204), "plan-count": (138, 185, 204),
                                 "plan-padding": (138, 162, 204), "plan-total": (42, 139, 300),
-                                "fit-title": (222, 281, 108), "fit-required": (42, 231, 300), "fit-limit": (42, 185, 300),
+                                "unit-counts": (42, 254, 300), "fit-title": (222, 281, 108), "fit-required": (42, 231, 300), "fit-limit": (42, 185, 300),
                                 "fit-status": (42, 162, 300), "fit-amount": (42, 139, 300),
                                 "calculator-value": (42, 226, 300), "calculator-status": (42, 170, 300), "unit": (42, 236, 60), "whole": (102, 236, 240),
                                 "remainder": (102, 218, 144), "mode": (162, 281, 108),
@@ -5578,7 +5578,15 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(missing,"capacity-fit-limit","NOT AVAILABLE")
     verify_text_pixels(missing,"capacity-fit-status","CHECK COUNT INPUT")
     verify_text_pixels(missing,"capacity-fit-amount","NO DISK ACCESS")
+    press("tab",selected)
     press("ret",selected)
+    comparison=shot("capacity-unit-counts")
+    for offset,label in ((254,"REQUIRED COUNT"),(231,"SAME BYTE INPUT"),(208,"GB"),(185,str((planned_bytes+10**9-1)//10**9)),
+                         (162,"GIB"),(139,str((planned_bytes+(1<<30)-1)//(1<<30)))):
+        verify_text_pixels(comparison,"capacity-unit-counts",label,(0,254-offset))
+    press("ret",selected)
+    verify_text_pixels(shot("capacity-unit-counts-return"),"capacity-fit-status","CHECK COUNT INPUT")
+    click(utility_park,(270,height-62))
     verify_text_pixels(shot("capacity-fit-plan-back"),"capacity-plan-total","TOT 1100000000000")
     click(utility_park,(260,height-62))
     plan_returned=shot("capacity-plan-return")

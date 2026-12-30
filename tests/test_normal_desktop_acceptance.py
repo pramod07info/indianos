@@ -1760,7 +1760,7 @@ class NormalDesktopControls(unittest.TestCase):
             # Reverse duration composition preserves Cancel; Undo adds five exact assertions.
             # Byte order adds six exact fields, one inert-input check and
             # all six bit-review fields on return.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 505)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 512)
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-byte-order"],
                 ["BYTE ORDER VIEW","BIG ENDIAN","80 00 00 01","LITTLE ENDIAN","01 00 00 80","NO MEMORY READ","80 00 00 01","80 00 00 01"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-bit-position"],
@@ -1795,7 +1795,7 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertIn(("capacity-all-title", "SI UNITS", (0, 0), {}), new_checks)
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-plan-unit"], ["TIB","GIB","GB"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-plan-count"], ["2","1025","1100"])
-            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-fit-status"],["CHECK COUNT INPUT","SHORTFALL B"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-fit-status"],["CHECK COUNT INPUT","CHECK COUNT INPUT","SHORTFALL B"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-fit-limit"],["NOT AVAILABLE","2000000000","2000000000"])
             self.assertIn(("capacity-mode", "GB COUNT", (0, 0), {}), new_checks)
             self.assertIn(("capacity-remainder", "99511627899", (0, 0), {}), new_checks)
