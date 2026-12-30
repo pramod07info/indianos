@@ -1104,6 +1104,7 @@ pub struct Manager{
  tour_search_return:bool, // discard only this practice search when returning to the lesson
  #[cfg(not(feature="slint-about"))] tour_appearance_return:bool,
  #[cfg(not(feature="slint-about"))] tour_apps_return:bool,
+ #[cfg(not(feature="slint-about"))] tour_organizer_return:bool,
  #[cfg(not(feature="slint-about"))]
  tour_session_return:bool, // the Tour opens read-only power guidance, never the action menu
  #[cfg(not(feature="slint-about"))]
@@ -1159,6 +1160,7 @@ impl Manager{
  #[cfg(not(feature="slint-about"))] tour_search_return:false,
  #[cfg(not(feature="slint-about"))] tour_appearance_return:false,
  #[cfg(not(feature="slint-about"))] tour_apps_return:false,
+ #[cfg(not(feature="slint-about"))] tour_organizer_return:false,
  #[cfg(not(feature="slint-about"))] tour_session_return:false,
  #[cfg(not(feature="slint-about"))] status_from_help:None,
  #[cfg(not(feature="slint-about"))] drag_origin:None,
@@ -1354,7 +1356,7 @@ impl Manager{
   self.app_search=None;
   self.settings=None;
   #[cfg(not(feature="slint-about"))]
-  {self.calculator=desktop_calculator::Calculator::new();self.converter=desktop_converter::Converter::new();self.capacity=desktop_capacity::Capacity::new();self.utility_from_history=None;self.utility_origin=None;self.tour_settings_return=None;self.tour_search_return=false;self.tour_session_return=false;self.tour_appearance_return=false;self.tour_apps_return=false;}
+  {self.calculator=desktop_calculator::Calculator::new();self.converter=desktop_converter::Converter::new();self.capacity=desktop_capacity::Capacity::new();self.utility_from_history=None;self.utility_origin=None;self.tour_settings_return=None;self.tour_search_return=false;self.tour_session_return=false;self.tour_appearance_return=false;self.tour_apps_return=false;self.tour_organizer_return=false;}
   self.dock_quick=None;
   self.dock_pins.close();
   self.access_tools.close();
@@ -2524,6 +2526,8 @@ impl Manager{
      9=>{self.utility_origin=Some(UtilityOrigin::Tour);self.settings=Some(SettingsPage::Utilities);self.launcher_focus=None;},
      #[cfg(not(feature="slint-about"))]
      10=>{self.set_launcher(true);self.status_tray.open();self.status_from_help=Some(help::Page::Course);},
+     #[cfg(not(feature="slint-about"))]
+     11=>{self.open_organizer(false);self.tour_organizer_return=true;},
      _=>{self.settings=Some(SettingsPage::Accessibility);self.launcher_focus=None;},
     },
     #[cfg(feature="slint-about")]
@@ -2570,7 +2574,13 @@ impl Manager{
    Setting(flag) if flag>=ACCESS_TOOLS=>self.access_tools.apply(flag,&mut self.launcher_focus),
    OpenOrganizer=>self.open_organizer(true),
    OrganizerAction(op)=>match op{
-    Organize::Close=>self.set_launcher(false),
+    Organize::Close=>{
+     #[cfg(not(feature="slint-about"))]
+     if self.tour_organizer_return{
+      self.set_launcher(true);self.settings=Some(SettingsPage::Guide(help::Page::Course));self.launcher_focus=Some(5);return;
+     }
+     self.set_launcher(false);
+    },
     #[cfg(not(feature="slint-about"))]
     Organize::Page(OrganizerPage::PlacementMap)=>{
      if self.organizer.page==Some(OrganizerPage::PlacementPreview){
@@ -4024,6 +4034,7 @@ impl Manager{
      SettingsBack if self.settings.is_some()&&self.settings==self.tour_settings_return=>if self.settings==Some(SettingsPage::Display){b"TOUR".as_slice()}else{b"TO TOUR"},
      LauncherAction::SearchRecoverEdit if self.app_search.as_ref().is_some_and(|s|s.edit_undone)=>b"REDO".as_slice(),
      SearchClear if self.app_search.as_ref().is_some_and(AppSearch::can_restore_query)=>b"UNDO CLEAR".as_slice(),
+     OrganizerAction(Organize::Close) if self.tour_organizer_return=>b"TO TOUR".as_slice(),
      OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::Home)&&self.organizer.diagnostic_origin.is_some()=>match self.organizer.diagnostic_origin{
       Some(SettingsPage::LayoutGaps)=>b"BACK GAPS".as_slice(),
       Some(SettingsPage::DisplayTools(display_tools::Page::OverlapDetails))=>b"BACK OVERLAP".as_slice(),

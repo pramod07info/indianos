@@ -230,7 +230,7 @@ based on the actual window bounds rather than the scaled diagram.
 
 ### Getting started with the native Desktop Tour
 
-Open Apps, Settings, Shortcuts, Getting Started, then Desktop Tour. The ten
+Open Apps, Settings, Shortcuts, Getting Started, then Desktop Tour. The twelve
 native lessons now include Files and bookmark review, Notes and explicit save
 confirmation, the read-only session power guide, and the native Desktop Tools catalog. Use Previous/Next,
 Toggle Read, Next Unread and Details with either keyboard or pointer; progress
@@ -332,7 +332,7 @@ Data Size Fit: Usage shows whole percent used (rounded down), exact spare or
 shortfall bytes, and explicit missing, zero-limit or over-capacity states.
 It compares the two entered registers only; no actual device is read.
 
-Desktop Tour has eleven lessons across three index pages. Session Status
+Desktop Tour has twelve lessons across three index pages. Session Status
 opens the live status tray without changing settings or launching an app;
 its explicit Close returns to the same lesson and preserves read progress.
 
@@ -352,3 +352,8 @@ The unfinished current calculation and history are preserved.
 The memory-history review also supports checked Add and Subtract using the
 selected historical result. Focus previews the exact new register; an
 overflowing action is unavailable, and pending calculator input stays intact.
+
+Window Organizer practice opens the real organizer, uses the existing
+preview/apply rules, and offers a dedicated Tour return. Closing the practice
+discards unconfirmed previews, retains explicit moves, and preserves the
+lesson progress without launching another app.
