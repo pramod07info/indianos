@@ -6316,7 +6316,7 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(empty_pair, "organizer-pair-files-next", "NONE")
     verify_text_pixels(empty_pair, "organizer-pair-status", "CHOOSE AN ARRANGEMENT")
     cx=(width-win_w)//4;cy=48+(height-90-win_h)//4
-    click(275,295)
+    click(275,72)  # Cascade review has its own row below the title.
     park_preview()
     cascade=shot("pair-fit-cascade-preview")
     verify_text_pixels(cascade,"organizer-pair-files-next",f"{cx} X {cy}")
@@ -7544,7 +7544,12 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((270,height-115))
     verify_text_pixels(shot("tour-organizer-practice"),"organizer-title","WINDOW ORGANIZER")
     click((470,height-160))
+    move_pointer(session, pointer, (width - 30, height // 2))
+    pointer = (width - 30, height // 2)
+    verify_text_pixels(shot("tour-organizer-pair-empty"),"organizer-title","PAIR FIT")
     click((94,height-255))
+    move_pointer(session, pointer, (width - 30, height // 2))
+    pointer = (width - 30, height // 2)
     verify_text_pixels(shot("tour-organizer-preview"),"organizer-title","PAIR FIT")
     click((94,height-72)) # Cancel, never Apply.
     click((276,height-181)) # Guided return.

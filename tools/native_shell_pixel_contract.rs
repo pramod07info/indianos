@@ -86,6 +86,17 @@ fn main(){
         click(&mut m,112,h-86);capture(&mut m,out,"tour-reset-canceled");
         click(&mut m,269,h-86);click(&mut m,269,h-86);capture(&mut m,out,"tour-reset");
         click(&mut m,269,h-86);capture(&mut m,out,"tour-reset-undone");
+        // Navigate the genuine guided organizer route with physical-equivalent
+        // hitboxes, including the former title-band overlap and lower Cascade.
+        click(&mut m,269,h-178);click(&mut m,269,h-178);
+        capture(&mut m,out,"tour-organizer-lesson");
+        click(&mut m,270,h-115);capture(&mut m,out,"tour-organizer-practice");
+        click(&mut m,470,h-160);capture(&mut m,out,"tour-organizer-pair-empty");
+        click(&mut m,94,h-255);capture(&mut m,out,"tour-organizer-preview");
+        click(&mut m,275,h-72);capture(&mut m,out,"tour-organizer-cascade");
+        click(&mut m,94,h-72);click(&mut m,276,h-181);
+        capture(&mut m,out,"tour-organizer-return");
+
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"saved positions");

@@ -570,7 +570,8 @@ const ORGANIZER_PAIR_FIT:[LauncherChoice;7]=[
  ((416,270,196,32),OrganizerAction(Organize::PreviewSwap),b"SWAP PREVIEW",b"SWAP PREVIEW"),
  ((416,308,196,26),OrganizerAction(Organize::Page(OrganizerPage::PairMap)),b"COMPARE MAP",b""),
  ((32,89,180,32),OrganizerAction(Organize::Return),b"BACK",b""),
- ((224,308,180,26),OrganizerAction(Organize::PreviewCascade),b"CASCADE",b"CASCADE"),
+ // Keep the title band clear; Cascade is a preview action, not a header.
+ ((224,89,180,32),OrganizerAction(Organize::PreviewCascade),b"CASCADE",b"CASCADE"),
  ((416,89,196,32),OrganizerAction(Organize::PreviewApply),b"APPLY PAIR",b""),
 ];
 const fn precision_choice(x:i32,y:i32,op:Organize,label:&'static [u8],selected:&'static [u8])->LauncherChoice{

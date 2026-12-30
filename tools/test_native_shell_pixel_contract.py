@@ -23,6 +23,13 @@ def verify(output: Path, width: int, height: int) -> None:
             raise AssertionError("host shell fixture viewport mismatch")
         return image
 
+    verify_text_pixels(frame("tour-organizer-lesson"),"help-tour-title","WINDOW ORGANIZER")
+    verify_text_pixels(frame("tour-organizer-practice"),"organizer-title","WINDOW ORGANIZER")
+    for name in ("tour-organizer-pair-empty","tour-organizer-preview","tour-organizer-cascade"):
+        verify_text_pixels(frame(name),"organizer-title","PAIR FIT")
+    verify_text_pixels(frame("tour-organizer-pair-empty"),"organizer-pair-files-next","NONE")
+    verify_text_pixels(frame("tour-organizer-cascade"),"organizer-pair-status","REVIEW BEFORE APPLY")
+    verify_text_pixels(frame("tour-organizer-return"),"help-tour-title","WINDOW ORGANIZER")
     verify_hindi_title(frame("hindi-files-title"),"FILES",enabled=True)
     verify_hindi_switcher(frame("hindi-window-switcher"),enabled=True)
     verify_hindi_title(frame("hindi-terminal-title"),"TERMINAL",enabled=True)
