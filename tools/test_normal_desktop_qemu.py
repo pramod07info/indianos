@@ -6292,6 +6292,21 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     verify_large_native_fields(shot("contrast-large-returned"),contrast_fields)
     acknowledged_key(session,"a","R031.1 application launcher CLOSED")
     verify_crystal_light(shot("contrast-large-unchanged"))
+    # Long indexed keywords must stay readable without executing the route.
+    acknowledged_key(session,"a","R031.1 application launcher OPEN")
+    acknowledged_key(session,"s","desktop Apps search opened")
+    click((260,height-240))
+    for char in "converter":
+        acknowledged_key(session,char,"desktop Apps search query acknowledged")
+    click((285,height-57))
+    click((100,height-208))
+    move_pointer(session,pointer,park);pointer=park
+    review=shot("command-review-large-keywords")
+    verify_large_native_fields(review,((42,249,306,"CONVERTER"),(42,225,306,"OPENS VIEW ONLY"),
+        (42,177,306,"RADIX HEX BINARY BITS"),(42,154,306,"DURATION SECONDS OCTAL"),(42,131,306,"BASES")))
+    click((100,height-80))
+    verify_text_pixels(shot("command-review-large-cancel"),"search-query","CONVERTER",(0,-81))
+    acknowledged_key(session,"a","R031.1 application launcher CLOSED")
     # Large Labels is still active. Verify every reference line on the real
     # 21-row renderer and the relocated pointer targets at both viewports.
     click((460, height - 25))

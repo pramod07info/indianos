@@ -143,3 +143,14 @@ Back preserves the original app query and parks the wider command search for
 Resume. A parked search is never overwritten by another suggestion. Closing
 the launcher discards this session-only state. The optional Slint pilot is
 unchanged.
+
+### Readable command review and saved routes
+
+The native command review wraps complete keywords into up to three bounded
+lines. In particular all Converter aliases, including seconds, octal and
+bases, remain visible instead of clipping the second line. Large Labels
+enlarges the command name, action effect, keywords, saved Recent/Favorite
+rows and list messages while retaining the APP/VIEW category and the
+original keyboard and pointer actions. Reviewing or canceling a route
+does not open it, reorder Recent, or edit a file; explicit Open is still
+required. The optional Slint path and frozen alpha are unchanged.

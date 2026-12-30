@@ -745,6 +745,13 @@ const COMMAND_RECENT_CLEAR_VIEW:&[LauncherChoice]=&[
  ((195,92,153,24),LauncherAction::RecentClear,b"CLEAR",b""),
 ];
 
+// Keep each full word when it fits; an oversized token still advances.
+#[cfg(not(feature="slint-about"))]
+fn command_alias_line(bytes:&[u8])->usize{
+ if bytes.len()<=23{return bytes.len();}
+ bytes[..24].iter().rposition(|&b|b==b' ').filter(|&n|n>0).unwrap_or(23)
+}
+
 const SEARCH_CAPACITY:usize=16;
 #[derive(Clone, Default)]
 struct AppSearch { bytes:[u8;SEARCH_CAPACITY], len:usize, commands:Option<ActionPalette>,
@@ -3302,35 +3309,43 @@ impl Manager{
         ]{dock_quick::fitted_label(&mut r,42,h-offset,306,text,large,ink);}
        }
       }else if self.recent_remove(){
-       r.text(42,h-249,command.label,ink);
-       r.text(42,h-218,b"REMOVE THIS ROUTE ONLY",ink);
-       r.text(42,h-190,b"NO APP OR FILE CHANGES",ink);
-       r.text(42,h-124,b"NO ACTION TAKEN",ink);
+       let large=self.access_tools.large_labels();
+       for (offset,label) in [(249,command.label),(218,b"REMOVE THIS ROUTE ONLY"),(190,b"NO APP OR FILE CHANGES"),(124,b"NO ACTION TAKEN")]{
+        dock_quick::fitted_label(&mut r,42,h-offset,306,label,large,ink);
+       }
       }else{
-      r.text(42,h-249,command.label,ink);
-      r.text(42,h-218,command.effect(),ink);
-      r.text(42,h-190,b"KEYWORDS",ink);
-      let aliases=command.aliases();
-      let split=if aliases.len()>23{
-       aliases[..24].iter().rposition(|&b|b==b' ').unwrap_or(23)
-      }else{aliases.len()};
-      r.text(42,h-171,&aliases[..split],ink);
-      if split<aliases.len(){r.text(42,h-152,&aliases[split+1..],ink);}
-      if command.target==CommandTarget::Notes{r.text(42,h-152,b"BUSY EDITOR KEPT",ink);}
-      r.text(42,h-124,b"NO ACTION TAKEN",ink);
+       let large=self.access_tools.large_labels();
+       dock_quick::fitted_label(&mut r,42,h-249,306,command.label,large,ink);
+       dock_quick::fitted_label(&mut r,42,h-if large{225}else{218},306,command.effect(),large,ink);
+       r.text(42,h-if large{201}else{190},b"KEYWORDS",ink);
+       let mut aliases=command.aliases();
+       let mut lines=0;
+       // Wrap on word boundaries without dropping any indexed keyword.
+       for row in 0..3{
+        if aliases.is_empty(){break;}
+        let n=command_alias_line(aliases);
+        let offset=if large{177-row*23}else{171-row*19};
+        dock_quick::fitted_label(&mut r,42,h-offset,306,&aliases[..n],large,ink);
+        aliases=&aliases[n..];
+        if aliases.first()==Some(&b' '){aliases=&aliases[1..];}
+        lines+=1;
+       }
+       if command.target==CommandTarget::Notes{dock_quick::fitted_label(&mut r,42,h-if large{154}else{152},306,b"BUSY EDITOR KEPT",large,ink);}
+       // Keep the notice clear of all three lines and confirmation buttons.
+       r.text(42,h-if large{108}else if lines==3{110}else{124},b"NO ACTION TAKEN",ink);
       }
      }else if self.favorite_open(){
       let undo_focused=self.launcher_focus.and_then(|i|self.launcher_choices().get(i)).is_some_and(|c|matches!(c.1,LauncherAction::FavoriteUndo));
       if self.favorite_clear(){
-       r.text(42,h-249,b"FORGET FAVORITE LIST",ink);r.text(42,h-218,b"NO APP OR FILE CHANGES",ink);
+       dock_quick::fitted_label(&mut r,42,h-249,306,b"FORGET FAVORITE LIST",self.access_tools.large_labels(),ink);dock_quick::fitted_label(&mut r,42,h-218,306,b"NO APP OR FILE CHANGES",self.access_tools.large_labels(),ink);
       }else if undo_focused&&self.favorite_undo.is_some(){
-       r.text(42,h-249,b"RESTORE PREVIOUS LIST",ink);
+       dock_quick::fitted_label(&mut r,42,h-249,306,b"RESTORE PREVIOUS LIST",self.access_tools.large_labels(),ink);
       }else{
-       r.text(42,h-249,if self.favorite_commands[0].is_none(){b"NO FAVORITE COMMANDS".as_slice()}else{b"CHOOSE TO REVIEW"},ink);
+       dock_quick::fitted_label(&mut r,42,h-249,306,if self.favorite_commands[0].is_none(){b"NO FAVORITE COMMANDS".as_slice()}else{b"CHOOSE TO REVIEW"},self.access_tools.large_labels(),ink);
       }
      }else if self.recent_open(){
-      r.text(42,h-249,if self.recent_clear(){b"FORGET SESSION LIST".as_slice()}else if self.recent_commands[0].is_none(){b"NO RECENT COMMANDS"}else{b"CHOOSE TO REVIEW"},ink);
-      if self.recent_clear(){r.text(42,h-218,b"NO APP OR FILE CHANGES",ink);}
+      dock_quick::fitted_label(&mut r,42,h-249,306,if self.recent_clear(){b"FORGET SESSION LIST".as_slice()}else if self.recent_commands[0].is_none(){b"NO RECENT COMMANDS"}else{b"CHOOSE TO REVIEW"},self.access_tools.large_labels(),ink);
+      if self.recent_clear(){dock_quick::fitted_label(&mut r,42,h-218,306,b"NO APP OR FILE CHANGES",self.access_tools.large_labels(),ink);}
      }else{
       r.fill(32,h-255,316,27,title);
       let query=palette.query();
@@ -3612,7 +3627,10 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     let utility_control=matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity));
     #[cfg(not(feature="slint-about"))]
-    if large_accent||utility_control||large_session||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||(large&&matches!(self.settings,Some(SettingsPage::DisplayTools(_)|SettingsPage::Guide(help::Page::Start|help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail|help::Page::HindiPilot)))){
+    if self.access_tools.large_labels()&&matches!(action,LauncherAction::RecentSlot(_)|LauncherAction::FavoriteSlot(_)){
+     // Reserve the existing APP/VIEW category column and row hit areas.
+     dock_quick::fitted_label(&mut r,left+10,h-bottom+(rows-21)/2,width-80,label,true,label_ink);
+    }else if large_accent||utility_control||large_session||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||(large&&matches!(self.settings,Some(SettingsPage::DisplayTools(_)|SettingsPage::Guide(help::Page::Start|help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail|help::Page::HindiPilot)))){
      // A 22-row button cannot fit 21px text plus both focus edges.
      // Keep the complete normal-height label there. On taller controls
      // retain enlarged height and use the dock's shared condensed spacing
@@ -3636,7 +3654,7 @@ impl Manager{
         ||matches!(action,LauncherAction::CommandRefine(_))
         ||mode==1&&self.hindi_label_preview&&matches!(action,LauncherAction::Notes);
     #[cfg(not(feature="slint-about"))]
-    if enabled&&!large&&!reserved&&lesson.is_none()&&rows>=22{
+    if enabled&&!large&&!reserved&&lesson.is_none()&&rows>=22&&!(self.access_tools.large_labels()&&matches!(action,LauncherAction::RecentSlot(_)|LauncherAction::FavoriteSlot(_))){
      let right=left+width-if indexed.is_some(){68}else{8};
      if let (Some(ix),Some(icon))=(icons::trailing(left+10,label.len(),right),
           icons::choice(action,indexed.map(|command|command.target))){
@@ -3680,7 +3698,7 @@ impl Manager{
      // Paired light and dark bands keep focus visible on both light and dark choices.
      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
      #[cfg(not(feature="slint-about"))]
-     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastBack|StudioAction::ContrastDetailBack|StudioAction::AccentGallery|StudioAction::AccentPick(_)|StudioAction::AccentUse|StudioAction::AccentCancel|StudioAction::AccentInfo|StudioAction::AccentInfoBack|StudioAction::StyleHistory|StudioAction::StyleHistoryBack|StudioAction::StyleUndo|StudioAction::StyleRedo|StudioAction::StyleCompare|StudioAction::StyleCompareBack|StudioAction::AppliedHistory|StudioAction::AppliedHistoryBack|StudioAction::AppliedUndo|StudioAction::AppliedRedo|StudioAction::AppliedPreview))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::DisplayTools(_)));
+     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::RecentSlot(_)|LauncherAction::FavoriteSlot(_))&&self.access_tools.large_labels()||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastBack|StudioAction::ContrastDetailBack|StudioAction::AccentGallery|StudioAction::AccentPick(_)|StudioAction::AccentUse|StudioAction::AccentCancel|StudioAction::AccentInfo|StudioAction::AccentInfoBack|StudioAction::StyleHistory|StudioAction::StyleHistoryBack|StudioAction::StyleUndo|StudioAction::StyleRedo|StudioAction::StyleCompare|StudioAction::StyleCompareBack|StudioAction::AppliedHistory|StudioAction::AppliedHistoryBack|StudioAction::AppliedUndo|StudioAction::AppliedRedo|StudioAction::AppliedPreview))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(_)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::DisplayTools(_)));
      #[cfg(feature="slint-about")]
      let lesson_row=false;
      if matches!(action,LauncherAction::CommandRefine(_))||lesson_row&&!self.access_tools.outline_focus(){
