@@ -40,7 +40,7 @@ pub(super) const ACTIONS: &[LauncherChoice] = &[
     #[cfg(not(feature="slint-about"))]
     ((204,100,72,28), LauncherAction::Settings(SettingsPage::ScreenCheck(Pattern::Geometry)), b"GRID", b"GRID"),
     #[cfg(not(feature="slint-about"))]
-    ((248,285,100,22), LauncherAction::Settings(SettingsPage::ScreenCheck(Pattern::Pixels)), b"PIXELS", b"PIXELS"),
+    ((288,285,60,22), LauncherAction::Settings(SettingsPage::ScreenCheck(Pattern::Pixels)), b"PIX", b"PIX"),
     #[cfg(not(feature="slint-about"))]
     ((280,100,68,28), LauncherAction::Settings(SettingsPage::ScreenCheck(Pattern::Ends)), b"ENDS", b"ENDS"),
 ];
@@ -458,7 +458,7 @@ mod tests {
                 if large{m.access_tools.apply(LARGE_LABELS,&mut m.launcher_focus);}
                 for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
                     m.access=access;m.launcher_focus=None;
-                    for (slot,label) in [b"NONE".as_slice(),b"TONES",b"LABELS",b"FOCUS",b"BACK",b"RGB",b"GRID",b"PIXELS",b"ENDS"].into_iter().enumerate(){
+                    for (slot,label) in [b"NONE".as_slice(),b"TONES",b"LABELS",b"FOCUS",b"BACK",b"RGB",b"GRID",b"PIX",b"ENDS"].into_iter().enumerate(){
                         if slot>0{keys(&mut m,b"\t");assert_eq!(m.launcher_focus,Some(slot-1));}
                         let mut text=b"KEY FOCUS ".to_vec();text.extend_from_slice(label);
                         let scale=if large{3}else{2};
@@ -526,6 +526,34 @@ mod tests {
                     assert_eq!(m.access,access);assert!(m.access_tools.large_labels());assert_eq!(m.frame.windows,old);assert_eq!(m.front(),active);
                 }
             }
+        }
+    }
+
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn diagnostic_title_stays_exact_with_new_pixel_control(){
+        use super::super::font;
+        for (w,h) in [(640u16,480u16),(1280,800)]{
+            let mut m=desktop_at(w,h);m.open_settings();
+            m.settings=Some(SettingsPage::ScreenCheck(Pattern::Tones));m.launcher_focus=Some(0);
+            let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+            let title=b"SCREEN CHECK";
+            for dy in 0..14{
+                let mut row=vec![0;usize::from(w)];
+                m.render_row(h-281+dy as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+                for dx in 0..252{
+                    let i=dx/12;let bit=dx%12;
+                    let lit=i<title.len()&&bit<10&&font::glyph(title[i])[dy/2]&(1<<(4-bit/2))!=0;
+                    assert_eq!(row[36+dx]==0x263550,lit,"{w} title {dx},{dy}");
+                }
+                let label=b"PIX";
+                for dx in 0..36{
+                    let lit=dx%12<10&&font::glyph(label[dx/12])[dy/2]&(1<<(4-dx%12/2))!=0;
+                    assert_eq!(row[298+dx]==0x263550,lit,"{w} pixel control {dx},{dy}");
+                }
+            }
+            m.activate_launcher_choice(Pattern::Pixels.index());
+            assert!(m.settings==Some(SettingsPage::ScreenCheck(Pattern::Pixels)));
         }
     }
 
