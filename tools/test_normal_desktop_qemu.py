@@ -4086,6 +4086,15 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     expect(byte_filter, 5, "SPAN 0 TO 9")
     acknowledged_key(session, "tab", action)
     expect(shot("reader-byte-space"), 2, "> 20 X1")
+    acknowledged_key(session, "c", action)
+    totals = shot("reader-byte-class-totals")
+    for row, label in enumerate(("PAGE TOTAL 10 BYTES", "LETTERS 9", "DIGITS 0", "SPACE 1",
+                                 "PUNCT 0", "BINARY 0", "ALL CLASSES TAB BACK")):
+        expect(totals, row, label)
+    acknowledged_key(session, "i", action) # Totals is read-only.
+    expect(shot("reader-byte-class-totals-inert"), 0, "PAGE TOTAL 10 BYTES")
+    acknowledged_key(session, "tab", action)
+    expect(shot("reader-byte-class-totals-return"), 2, "> 20 X1")
     acknowledged_key(session, "i", action)
     byte_detail = shot("reader-byte-detail")
     expect_spacing(byte_detail, baseline)

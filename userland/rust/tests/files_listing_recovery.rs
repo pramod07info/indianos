@@ -1189,3 +1189,35 @@ fn match_range_review_preserves_live_range_location_and_query_until_confirmation
     assert_eq!(reader_fields(&r,Page::ReaderMatchRange,None,b" ")[1].bytes(),b"NO MATCH TO SELECT");
     assert_eq!(r.bytes(),b"alpha Alpha alphabet alpha");
 }
+
+#[test]
+fn class_totals_show_complete_scoped_distribution_without_mutating_reader() {
+    use files_browser::reader::{Reader, JumpUnit, inspect::{Scope, Class, class_totals}};
+    use files_browser_view::{reader_fields, Page};
+    let bytes = b"Ab12 !\t\n?\x00\xff";
+    assert_eq!(class_totals(bytes), [2, 2, 3, 2, 2]);
+    let all: Vec<u8> = (0..=255).collect();
+    assert_eq!(class_totals(&all).iter().sum::<usize>(), 256);
+    let mut r = Reader::new(); r.load(bytes, false);
+    r.inspector.class = Class::Digit; r.inspector.selected = b'1';
+    let read = |r: &Reader| reader_fields(r, Page::ReaderInspectTotals, None, b" ");
+    let rows = read(&r);
+    for (row, expected) in rows.iter().zip([b"SNAP TOTAL 11 BYTES".as_slice(), b"LETTERS 2",
+        b"DIGITS 2", b"SPACE 3", b"PUNCT 2", b"BINARY 2", b"ALL CLASSES TAB BACK"]) {
+        assert_eq!(row.bytes(), expected);
+    }
+    r.choose_jump(JumpUnit::Byte); r.digit(b'2'); assert!(r.submit_jump()); assert!(r.mark_range(false));
+    r.choose_jump(JumpUnit::Byte); r.digit(b'5'); assert!(r.submit_jump()); assert!(r.mark_range(true));
+    assert!(r.set_inspection_scope(Scope::Range));
+    let location = r.location(); let visits = r.tools.visit_position(); let selected = r.inspector.selected;
+    let rows = read(&r);
+    for (row, expected) in rows.iter().zip([b"RANGE TOTAL 4 BYTES".as_slice(), b"LETTERS 0",
+        b"DIGITS 2", b"SPACE 1", b"PUNCT 1", b"BINARY 0"]) {
+        assert_eq!(row.bytes(), expected);
+    }
+    assert_eq!(r.location(), location); assert_eq!(r.tools.visit_position(), visits);
+    assert_eq!(r.inspector.class, Class::Digit); assert_eq!(r.inspector.selected, selected);
+    r.load(b"", false); assert!(r.set_inspection_scope(Scope::Snapshot));
+    assert_eq!(read(&r)[0].bytes(), b"SNAP TOTAL 0 BYTES");
+    assert_eq!(read(&r)[5].bytes(), b"BINARY 0");
+}

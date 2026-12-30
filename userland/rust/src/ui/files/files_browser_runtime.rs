@@ -674,6 +674,7 @@ impl Pane {
         if self.page != Page::ReaderInspect { return; }
         match key {
             b'f' => self.page = Page::ReaderInspectFilter,
+            b'c' => self.page = Page::ReaderInspectTotals,
             b'i' => self.page = Page::ReaderInspectDetail,
             b'h' => self.page = Page::ReaderInspectHelp,
             b's' | b'y' | b'r' => {

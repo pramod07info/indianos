@@ -15,6 +15,19 @@ pub fn classify(b: u8) -> Class {
     else if b.is_ascii_graphic() { Class::Punctuation }
     else { Class::Binary }
 }
+/// Exact distribution of the entire selected inspection span, independent
+/// of the active bucket filter. The reader supplies at most 128 bytes.
+pub fn class_totals(bytes: &[u8]) -> [usize; 5] {
+    let mut totals = [0; 5];
+    for &byte in bytes {
+        let slot = match classify(byte) {
+            Class::Letter => 0, Class::Digit => 1, Class::Whitespace => 2,
+            Class::Punctuation => 3, Class::Binary => 4, Class::All => unreachable!(),
+        };
+        totals[slot] += 1;
+    }
+    totals
+}
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Bucket { pub value: u8, pub count: u8 }
 pub struct Inspector {
