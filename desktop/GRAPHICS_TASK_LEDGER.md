@@ -929,3 +929,13 @@ imports), but the unchanged 128-page checker rejected 141 image pages +
 16 stack pages = 157. It exceeds the budget by 29 pages. No boot image
 or process slot was changed. Evaluate a smaller bounded raster before
 considering target execution; F01 remains In progress and F02 Deferred.
+
+**F01 clipped link follow-up:** a one-pixel-gutter 182 × 74 tile (53,872
+bytes) reconstructs both original transparent 320 × 240 rectangle and
+rounded rasters byte-for-byte in local host tests. The full target link
+still fails at 157/128; the clipped link passed the exact same checker
+at 80 image pages + 16 stack = 96/128, zero unresolved imports. This
+is a real 61-page isolated link reduction. The linked binary is not
+in a bootable image and has not executed in an authorized guest slot.
+F01 stays In progress and F02 Deferred pending integration/runtime
+evidence, with the existing renderer remaining default.

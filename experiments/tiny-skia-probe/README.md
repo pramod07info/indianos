@@ -149,3 +149,24 @@ existing budget rejects it by 29 pages. The successful link is not a
 passing guest image: no QEMU run, boot slot, loader changes, or relaxed
 budget are proposed. A bounded clipped raster is the next candidate;
 the full-buffer approach must not be promoted.
+
+## Clipped candidate resolves the isolated link budget
+
+The same rectangle and rounded path now have a bounded 182 × 74 tile
+with a one-pixel transparent gutter: 53,872 caller bytes instead of a
+307,200-byte full raster. A host test places that exact tile into a
+transparent full raster and compares **every RGBA byte** with the original
+full-canvas output for both paths. It also checks rejection of a short
+buffer and untouched guard bytes. All three host geometry tests pass.
+
+Using the same linker command, add `--features tile-link` in place of
+`--features target-link`. The full link was rerun and still correctly
+fails at 157/128. The clipped link passed the unchanged ELF checker:
+two load segments, zero unresolved imports, **80 image pages plus 16
+stack pages = 96/128**, SHA-256
+`89ad82b770820275220518cab2e9e1860e29d30e76b245ca0ee7c4edc6523520`.
+This saves 61 mapped pages in the isolated link, without raising the page
+limit. The byte-identical transparent reconstruction is not a proof of
+alpha blending into an occupied native client surface; the guest
+allocator, FPU context, actual image integration and QEMU receipt remain
+open. No default compositor, Slint runtime, or process authority changed.

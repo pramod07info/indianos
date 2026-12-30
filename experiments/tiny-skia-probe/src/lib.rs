@@ -12,6 +12,9 @@ const Y: usize = 40;
 const W: usize = 180;
 const H: usize = 72;
 const R: f32 = 12.0;
+pub const TILE_WIDTH:u32=W as u32+2;
+pub const TILE_HEIGHT:u32=H as u32+2;
+pub const TILE_BYTES:usize=TILE_WIDTH as usize*TILE_HEIGHT as usize*4;
 const INK: [u8; 4] = [38, 53, 80, 255];
 
 fn paint(antialiased: bool) -> Paint<'static> {
@@ -41,13 +44,33 @@ pub fn candidate_rect(bytes: &mut [u8]) -> bool {
     true
 }
 
+/// A one-pixel gutter preserves the complete rounded selection plate
+/// coverage without allocating the surrounding 320x240 transparent raster.
+pub fn candidate_rect_tile(bytes:&mut[u8])->bool{
+    if bytes.len()!=TILE_BYTES{return false;}
+    let Some(mut pix)=PixmapMut::from_bytes(bytes,TILE_WIDTH,TILE_HEIGHT)else{return false;};
+    let Some(rect)=Rect::from_xywh(1.0,1.0,W as f32,H as f32)else{return false;};
+    pix.fill_rect(rect,&paint(false),Transform::identity(),None);
+    true
+}
+
 /// Gap under evaluation: an antialiased rounded selection plate. Native
 /// rectangular fill has no path coverage; this candidate uses fixed geometry.
 /// Path construction can allocate: a target rlib alone is not a guest heap test.
-pub fn candidate_rounded(bytes: &mut [u8]) -> bool {
-    if bytes.len()!=BYTES {return false;}
-    let Some(mut pix)=PixmapMut::from_bytes(bytes,WIDTH,HEIGHT) else {return false;};
-    let (l,t,r,b)=(X as f32,Y as f32,(X+W) as f32,(Y+H) as f32);
+pub fn candidate_rounded(bytes:&mut[u8])->bool{
+    if bytes.len()!=BYTES{return false;}
+    let Some(mut pix)=PixmapMut::from_bytes(bytes,WIDTH,HEIGHT)else{return false;};
+    rounded(&mut pix,X as f32,Y as f32)
+}
+
+pub fn candidate_rounded_tile(bytes:&mut[u8])->bool{
+    if bytes.len()!=TILE_BYTES{return false;}
+    let Some(mut pix)=PixmapMut::from_bytes(bytes,TILE_WIDTH,TILE_HEIGHT)else{return false;};
+    rounded(&mut pix,1.0,1.0)
+}
+
+fn rounded(pix:&mut PixmapMut<'_>,l:f32,t:f32)->bool{
+    let (r,b)=(l+W as f32,t+H as f32);
     let k=R*0.55228475;
     let mut path=PathBuilder::new();
     path.move_to(l+R,t);
@@ -60,7 +83,7 @@ pub fn candidate_rounded(bytes: &mut [u8]) -> bool {
     path.line_to(l,t+R);
     path.cubic_to(l,t+R-k,l+R-k,t,l+R,t);
     path.close();
-    let Some(path)=path.finish() else {return false;};
+    let Some(path)=path.finish()else{return false;};
     pix.fill_path(&path,&paint(true),FillRule::Winding,Transform::identity(),None);
     true
 }
@@ -80,6 +103,28 @@ mod tests {
         assert_eq!(baseline,candidate);
         assert!(!candidate_rect(&mut candidate[..BYTES-1]));
         assert!(!candidate_rounded(&mut candidate[..BYTES-1]));
+    }
+
+    #[test]
+    fn clipped_tile_reconstructs_the_full_transparent_geometry_byte_for_byte(){
+        let routes:[(fn(&mut[u8])->bool,fn(&mut[u8])->bool);2]=[
+            (candidate_rect,candidate_rect_tile),(candidate_rounded,candidate_rounded_tile)
+        ];
+        for (full_draw,tile_draw) in routes {
+            let mut full=vec![0;BYTES];
+            let mut reconstructed=vec![0;BYTES];
+            let mut guarded=vec![0xa5;TILE_BYTES+32];
+            let tile=&mut guarded[16..16+TILE_BYTES];tile.fill(0);
+            assert!(full_draw(&mut full));assert!(tile_draw(tile));
+            for (row,src) in tile.chunks_exact(TILE_WIDTH as usize*4).enumerate(){
+                let index=((Y-1+row)*WIDTH as usize+X-1)*4;
+                reconstructed[index..index+src.len()].copy_from_slice(src);
+            }
+            assert_eq!(full,reconstructed);
+            assert!(!tile_draw(&mut tile[..TILE_BYTES-1]));
+            assert_eq!(&guarded[..16],&[0xa5;16]);
+            assert_eq!(&guarded[16+TILE_BYTES..],&[0xa5;16]);
+        }
     }
 
     #[test]

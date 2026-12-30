@@ -11,16 +11,19 @@ fn main(){
 #[cfg(target_os="none")]
 mod target {
     use core::{alloc::{GlobalAlloc,Layout},arch::asm,cell::UnsafeCell,ptr::NonNull};
-    use indianos_tiny_skia_probe::{candidate_rect,candidate_rounded,BYTES,WIDTH};
+    #[cfg(not(feature="tile-link"))]
+    use indianos_tiny_skia_probe::{candidate_rect,candidate_rounded,BYTES as RASTER_BYTES,WIDTH as RASTER_WIDTH};
+    #[cfg(feature="tile-link")]
+    use indianos_tiny_skia_probe::{candidate_rect_tile as candidate_rect,candidate_rounded_tile as candidate_rounded,TILE_BYTES as RASTER_BYTES,TILE_WIDTH as RASTER_WIDTH};
     const ARENA_BYTES:usize=32*1024;
     #[repr(align(4096))]
     struct Arena(UnsafeCell<[u8;ARENA_BYTES]>);
     #[repr(align(4096))]
-    struct Raster(UnsafeCell<[u8;BYTES]>);
+    struct Raster(UnsafeCell<[u8;RASTER_BYTES]>);
     unsafe impl Sync for Arena {}
     unsafe impl Sync for Raster {}
     static ARENA:Arena=Arena(UnsafeCell::new([0;ARENA_BYTES]));
-    static RASTER:Raster=Raster(UnsafeCell::new([0;BYTES]));
+    static RASTER:Raster=Raster(UnsafeCell::new([0;RASTER_BYTES]));
 
     struct Allocator{heap:UnsafeCell<linked_list_allocator::Heap>}
     // Single entry point, no threads, handlers, window registration or input.
@@ -54,7 +57,10 @@ mod target {
         unsafe{(&mut *ALLOCATOR.heap.get()).init(ARENA.0.get().cast::<u8>(),ARENA_BYTES);}
         let pixels=unsafe{&mut *RASTER.0.get()};
         if !candidate_rect(pixels){exit(1);}
-        let inside=((60*WIDTH+60)*4) as usize;
+        #[cfg(not(feature="tile-link"))]
+        let inside=((60*RASTER_WIDTH+60)*4) as usize;
+        #[cfg(feature="tile-link")]
+        let inside=((20*RASTER_WIDTH+20)*4) as usize;
         if pixels[inside..inside+4]!=[38,53,80,255]{exit(2);}
         pixels.fill(0);
         if !candidate_rounded(pixels){exit(3);}
