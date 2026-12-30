@@ -751,7 +751,7 @@ const SEARCH_VIEW: &[LauncherChoice] = &[
  #[cfg(not(feature="slint-about"))]
  ((32, 104, 316, 32), LauncherAction::SearchViews, b"FIND IN COMMANDS", b""),
  #[cfg(not(feature="slint-about"))]
- ((160,252,62,27),LauncherAction::SearchRecoverEdit,b"UNDO",b""),
+ ((112,214,73,32),LauncherAction::SearchRecoverEdit,b"UNDO",b""),
 ];
 
 const COMMAND_VIEW:&[LauncherChoice]=&[
@@ -1706,6 +1706,9 @@ impl Manager{
  #[cfg(not(feature="slint-about"))]
  fn app_result_rect(&self,rect:LauncherRect,action:LauncherAction)->LauncherRect{
   let Some(search)=self.app_search.as_ref().filter(|s|s.active_commands().is_none())else{return rect;};
+  // Keep the exact App Search title lane free. When recovery is visible,
+  // split only the ordinary Back row; the Clear and Commands targets stay put.
+  if matches!(action,SearchBack)&&rect==SEARCH_VIEW[0].0&&search.can_recover_edit(){return (32,214,76,32);}
   let bit=match action{Focus(1)=>1,Focus(2)=>2,LauncherAction::Notes=>4,_=>return rect};
   // Keep app identity/focus slots stable, but draw and hit-test visible
   // results consecutively. No second index or mutable geometry cache.
@@ -4028,7 +4031,7 @@ impl Manager{
      Focus(1) if mode==1&&self.hindi_label_preview=>b"1 FILES".as_slice(),
      LauncherAction::Help(help::Action::HindiAppsToggle) if self.hindi_label_preview=>b"APPS: ON".as_slice(),
      LauncherAction::Help(help::Action::HindiTitlesToggle) if self.hindi_title_preview=>b"WINDOW TITLES: ON".as_slice(),
-     SearchBack if self.tour_search_return&&self.command_palette().is_none()=>b"TO TOUR".as_slice(),
+     SearchBack if self.tour_search_return&&self.command_palette().is_none()=>if self.app_search.as_ref().is_some_and(AppSearch::can_recover_edit){b"TOUR".as_slice()}else{b"TO TOUR".as_slice()},
      Back if self.tour_appearance_return&&self.appearance_entry_theme.is_some()=>b"TOUR".as_slice(),
      LauncherAction::Session(SessionAction::Return) if self.tour_session_return&&self.session==Some(SessionPage::Guide)=>b"BACK TO TOUR".as_slice(),
      SettingsBack if self.settings.is_some()&&self.settings==self.tour_settings_return=>if self.settings==Some(SettingsPage::Display){b"TOUR".as_slice()}else{b"TO TOUR"},

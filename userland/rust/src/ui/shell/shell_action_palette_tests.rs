@@ -2124,6 +2124,28 @@ fn pin_review_current_slots_and_target_are_exact_normal_and_enlarged_pixels(){
 
 #[cfg(not(feature="slint-about"))]
 #[test]
+fn app_search_recovery_leaves_the_exact_title_and_distinct_pointer_rows(){
+ for (w,h) in [(640u16,480u16),(1280,800)]{
+  let mut m=manager();m.frame.width=w;m.frame.height=h;m.frame.windows[1].x=290;m.frame.windows[1].y=170;
+  app_search(&mut m);type_bytes(&mut m,b"math");
+  let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+  let title=b"APP SEARCH";
+  for dy in 0..14{
+   let mut pixels=vec![0;usize::from(w)];m.render_row(h-244+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+   for dx in 0..168{
+    let i=dx/12;let bit=dx%12;
+    let lit=i<title.len()&&bit<10&&font::glyph(title[i])[dy/2]&(1<<(4-bit/2))!=0;
+    assert_eq!(pixels[36+dx]==0x263550,lit,"title {w} {dx},{dy}");
+   }
+  }
+  m.control(b"K\n").unwrap();assert_eq!(m.app_search.as_ref().unwrap().query(),b"MATH");
+  assert!(m.command_palette().is_none());
+  click(&mut m,150,h-202);assert_eq!(m.app_search.as_ref().unwrap().query(),b"MAT");
+  click(&mut m,150,h-202);assert_eq!(m.app_search.as_ref().unwrap().query(),b"MATH");
+  click(&mut m,75,h-202);assert!(m.app_search.is_none());
+ }
+}
+#[test]
 fn app_search_text_recovery_is_independent_of_clear_and_parked_command_query(){
  for (w,h) in [(640u16,480u16),(1280,800)]{
   let mut m=manager();m.frame.width=w;m.frame.height=h;m.frame.windows[1].x=290;m.frame.windows[1].y=170;app_search(&mut m);type_bytes(&mut m,b"brwse");
@@ -2132,7 +2154,7 @@ fn app_search_text_recovery_is_independent_of_clear_and_parked_command_query(){
   let search=m.app_search.as_ref().unwrap();assert_eq!(search.query(),b"BROWSE");assert_eq!(search.cursor,3);
   m.launcher_focus=Some(1);m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(7));m.control(b"K\n").unwrap();
   let search=m.app_search.as_ref().unwrap();assert_eq!(search.query(),original);assert_eq!(search.cursor,2);
-  click(&mut m,190,h-240);
+  click(&mut m,150,h-202);
   let search=m.app_search.as_ref().unwrap();assert_eq!(search.query(),b"BROWSE");assert_eq!(search.cursor,3);
   click(&mut m,260,h-202);assert!(m.app_search.as_ref().unwrap().can_restore_query());
   click(&mut m,260,h-202);assert!(!m.app_search.as_ref().unwrap().can_recover_edit());

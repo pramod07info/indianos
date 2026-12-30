@@ -754,7 +754,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
     elif field == "palette-query-cursor-hint":
         x, y, count = 248, height - 249, 84
     elif field == "tour-search-back":
-        x,y,count=42,height-205,84
+        x,y,count=42,height-205,48
     elif field in ("search-query", "search-files", "search-terminal"):
         search_y = {"search-query": 168, "search-files": 132, "search-terminal": 95}[field]
         x, y, count = 42, height - search_y, 192
@@ -3322,7 +3322,7 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
     verify_text_pixels(corrected, "app-search-count", "1 APP")
     verify_query_caret(corrected, command=False, position=3)
     verify_text_pixels(corrected, "app-query-cursor-hint", "[]")
-    recovery=(190,height-240)
+    recovery=(150,height-202)
     move_pointer(session,center,recovery);pointer_button(session,recovery,1);pointer_button(session,recovery,0);move_pointer(session,recovery,center)
     undo_edit=session.shot(folder/"desktop-0-app-search-edit-undone.ppm")
     verify_text_pixels(undo_edit,"search-query","BRWSE")
@@ -7416,7 +7416,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     move_pointer(session,pointer,park);pointer=park
     practice=shot("tour-search-practice")
     verify_text_pixels(practice,"search-query","NOTES")
-    verify_text_pixels(practice,"tour-search-back","TO TOUR")
+    verify_text_pixels(practice,"tour-search-back","TOUR")
     click((100,height-200))
     verify_text_pixels(shot("tour-search-return"),"help-tour-title","APP SEARCH")
     click((269,height-178));click((269,height-115))

@@ -1332,15 +1332,15 @@ mod course_tests{
       use super::super::{font,HIGH_CONTRAST,desktop_accessibility_extra::LARGE_LABELS};
       let [x1,x2]=(w-30).to_le_bytes();let [y1,y2]=(h/2).to_le_bytes();
       m.control(&[b'M',x1,x2,y1,y2,0]).unwrap();
-      for (large,off,scale,vertical) in [(false,205,2,2),(true,209,3,3)]{
+      for (large,off,scale,vertical) in [(false,205,2,2),(true,209,2,3)]{
        if large{m.access_tools.apply(LARGE_LABELS,&mut m.launcher_focus);}
        for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
         m.access=access;
         for dy in 0..7*vertical{
          let mut row=vec![0;usize::from(w)];m.render_row(h-off+dy as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
-         for dx in 0..scale*6*7{
+         for dx in 0..scale*6*4{
           let (i,bit)=(dx/(scale*6),dx%(scale*6));
-          let lit=bit<scale*5&&font::glyph(b"TO TOUR"[i])[dy/vertical]&(1<<(4-bit/scale))!=0;
+          let lit=bit<scale*5&&font::glyph(b"TOUR"[i])[dy/vertical]&(1<<(4-bit/scale))!=0;
           assert_eq!(row[42+dx]==ink,lit,"{w} {large} {access} {dx},{dy}");
          }
         }

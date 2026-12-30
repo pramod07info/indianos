@@ -358,6 +358,8 @@ preview/apply rules, and offers a dedicated Tour return. Closing the practice
 discards unconfirmed previews, retains explicit moves, and preserves the
 lesson progress without launching another app.
 
+App Search edit recovery shares the Back row only when Undo or Redo is available, keeping the entire App Search title clear and preserving the Clear and Commands locations.
+
 Screen Check PIX displays physical one-pixel RGB stripes alongside two-
 pixel CMY patterns. It supplements the grayscale grid and channel ramps,
 uses exact framebuffer values regardless of theme, and changes no settings.
