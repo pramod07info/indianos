@@ -6919,7 +6919,21 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((310,height-274));click((100,height-236))  # History detail.
     move_pointer(session,pointer,park);pointer=park
     verify_calculator_large_history(shot("calculator-large-history-detail"))
-    click((100,height-90));click((250,height-58))  # Memory.
+    click((100,height-58))  # Explicit removal review, not a deletion.
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("calculator-large-remove-review"),
+        ((42,249,306,"REMOVE ONLY THIS ITEM"),(42,226,306,"1 RESULT 18"),
+         (42,203,306,"CURRENT VALUE KEPT"),(42,180,306,"MEMORY KEPT"),
+         (42,67,306,"CONFIRM OR CANCEL")))
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    verify_calculator_large_history(shot("calculator-large-remove-canceled"))
+    click((100,height-90));click((250,height-90))  # Clear list review.
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("calculator-large-clear-review"),
+        ((42,249,306,"FORGET CALCULATIONS"),(42,226,306,"CURRENT VALUE KEPT"),
+         (42,67,306,"CONFIRM OR CANCEL")))
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    click((250,height-58))  # Memory, leaving the history untouched.
     click((100,height-140));click((250,height-69))  # Store then Clear.
     acknowledged_key(session,"tab","desktop Apps keyboard focus advanced")
     move_pointer(session,pointer,park);pointer=park

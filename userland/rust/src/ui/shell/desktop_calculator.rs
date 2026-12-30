@@ -226,10 +226,10 @@ impl Calculator{
   // These are the painted content bounds, not input hitboxes. Skip
   // formatting and raster dispatch on rows owned only by the keypad.
   let visible=match page{
-   HistoryPage::List=>(h-247..h-233).contains(&row.y)||(h-67..h-53).contains(&row.y),
+   HistoryPage::List=>(h-247..h-if large{226}else{233}).contains(&row.y)||(h-67..h-if large{46}else{53}).contains(&row.y),
    HistoryPage::Detail(_)=>(h-250..h-if large{105}else{109}).contains(&row.y),
    HistoryPage::Memory=>(h-249..h-if large{160}else{167}).contains(&row.y),
-   HistoryPage::ConfirmRemove(_)|HistoryPage::ConfirmClear=>(h-249..h-166).contains(&row.y)||(h-67..h-53).contains(&row.y),
+   HistoryPage::ConfirmRemove(_)|HistoryPage::ConfirmClear=>(h-249..h-if large{159}else{166}).contains(&row.y)||(h-67..h-if large{46}else{53}).contains(&row.y),
   };
   if !visible{return;}
   let mut field=|x,offset,span,text:&[u8]|if large{
@@ -237,8 +237,8 @@ impl Calculator{
   }else{row.text(x,h-offset,text,ink);};
   match page{
    HistoryPage::List=>{
-    if !self.has_history(){row.text(42,h-247,b"NO CALCULATIONS",ink);}
-    if !self.can_undo_remove(){row.text(42,h-67,b"SESSION ONLY",ink);}
+    if !self.has_history(){field(42,247,306,b"NO CALCULATIONS");}
+    if !self.can_undo_remove(){field(42,67,133,b"SESSION ONLY");}
    },
    HistoryPage::Detail(slot)=>{
     if let Some(record)=self.history.get(usize::from(slot)).copied().flatten(){
@@ -274,17 +274,17 @@ impl Calculator{
     field(42,181,306,if self.invalid_entry{b"FIX INVALID ENTRY"}else if self.can_recall(){b"RECALL READY"}else if self.memory.is_some(){b"CURRENT ENTRY KEPT"}else{b"STORE A VALUE"});
    },
    HistoryPage::ConfirmRemove(slot)=>{
-    row.text(42,h-249,b"REMOVE ONLY THIS ITEM",ink);
-    if let Some((label,n))=self.history_label(slot){row.text(42,h-226,&label[..n],ink);}
-    else{row.text(42,h-226,b"NO SUCH CALCULATION",ink);}
-    row.text(42,h-203,b"CURRENT VALUE KEPT",ink);
-    row.text(42,h-180,b"MEMORY KEPT",ink);
-    row.text(42,h-67,b"CONFIRM OR CANCEL",ink);
+    field(42,249,306,b"REMOVE ONLY THIS ITEM");
+    if let Some((label,n))=self.history_label(slot){field(42,226,306,&label[..n]);}
+    else{field(42,226,306,b"NO SUCH CALCULATION");}
+    field(42,203,306,b"CURRENT VALUE KEPT");
+    field(42,180,306,b"MEMORY KEPT");
+    field(42,67,306,b"CONFIRM OR CANCEL");
    },
    HistoryPage::ConfirmClear=>{
-    row.text(42,h-249,b"FORGET CALCULATIONS",ink);
-    row.text(42,h-226,b"CURRENT VALUE KEPT",ink);
-    row.text(42,h-67,b"CONFIRM OR CANCEL",ink);
+    field(42,249,306,b"FORGET CALCULATIONS");
+    field(42,226,306,b"CURRENT VALUE KEPT");
+    field(42,67,306,b"CONFIRM OR CANCEL");
    },
   }
  }
@@ -677,6 +677,43 @@ mod routing_tests{
     (Some(i32::MIN),i32::MIN,before.history));
    verify(&m,&[(174,249,174,b"-2147483648"),(174,226,174,b"-2147483648"),
      (42,203,306,b"MEMORY RESTORED"),(42,181,306,b"RECALL READY")]);
+  }
+ }
+ #[test]fn enlarged_calculation_confirmation_retains_exact_text_and_never_edits_until_confirmed(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);route(&mut m);
+   for &key in b"s2147483648+0="{m.control(&[b'U',key]).unwrap();}
+   m.access=HIGH_CONTRAST|STRONG_FOCUS;
+   m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+   click(&mut m,310,h-274);click(&mut m,100,h-236);click(&mut m,100,h-58);
+   pointer(&mut m,w-8,100,false);
+   let before=m.calculator;
+   let verify=|m:&Manager,fields:&[(u16,usize,&[u8])]|{
+    for &(off,span,text) in fields{
+     let scale=if text.len()*18<=span{3}else{2};
+     let pitch=if text.len()*6*scale<=span{6*scale}else{5*scale+1};
+     assert!((text.len()-1)*pitch+5*scale<=span);
+     for dy in 0..21{
+      let mut pixels=vec![0;usize::from(w)];
+      m.render_row(h-off+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..span{
+       let (i,local)=(dx/pitch,dx%pitch);
+       let lit=i<text.len()&&local<5*scale&&font::glyph(text[i])[dy/3]&(1<<(4-local/scale))!=0;
+       assert_eq!(pixels[42+dx]==0xffffff,lit,"field {text:?} {dx},{dy} on {w}x{h}");
+      }
+     }
+    }
+   };
+   assert!(matches!(m.settings,Some(SettingsPage::CalculatorHistory(HistoryPage::ConfirmRemove(0)))));
+   verify(&m,&[(249,306,b"REMOVE ONLY THIS ITEM"),(226,306,b"1 RESULT -2147483648"),
+    (203,306,b"CURRENT VALUE KEPT"),(180,306,b"MEMORY KEPT"),(67,306,b"CONFIRM OR CANCEL")]);
+   assert_eq!(m.calculator,before);
+   m.control(b"K\n").unwrap();assert_eq!(m.calculator,before);
+   click(&mut m,100,h-90);click(&mut m,250,h-90);pointer(&mut m,w-8,100,false);
+   assert!(matches!(m.settings,Some(SettingsPage::CalculatorHistory(HistoryPage::ConfirmClear))));
+   verify(&m,&[(249,306,b"FORGET CALCULATIONS"),(226,306,b"CURRENT VALUE KEPT"),(67,306,b"CONFIRM OR CANCEL")]);
+   assert_eq!(m.calculator,before);
+   m.control(b"K\n").unwrap();assert_eq!(m.calculator,before);
   }
  }
  #[test]fn utility_labels_preserve_every_glyph_and_both_focus_edges(){
