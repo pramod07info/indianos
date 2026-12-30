@@ -63,18 +63,36 @@ impl State{
   if out.is_empty()||out.len()>ROW_PIXELS||y as u32>=crate::pixel_protocol::MAX_HEIGHT||
      x as usize+out.len()>MAX_EXTENT as usize{return false;}
   out.fill(0);
+  let start=x as usize;
+  let end=start+out.len();
   for command in &self.commands[..self.count]{
-   let cy=y as u32;
-   if cy<command.y as u32||cy>=command.y as u32+command.height as u32{continue;}
-   for (index,pixel) in out.iter_mut().enumerate(){
-    let cx=x as u32+index as u32;
-    if cx<command.x as u32||cx>=command.x as u32+command.width as u32{continue;}
-    if command.operation==FILL{*pixel=0xff00_0000|command.rgb;continue;}
-    let tx=(cx-command.x as u32) as usize;let ty=(cy-command.y as u32) as usize;
-    let character=tx/12;
-    if character>=command.text_len as usize||tx%12>=10||ty>=14{continue;}
+   let cy=y as usize;
+   let left=command.x as usize;
+   let top=command.y as usize;
+   if cy<top||cy>=top+command.height as usize{continue;}
+   let from=start.max(left);
+   let to=end.min(left+command.width as usize);
+   if from>=to{continue;}
+   let color=0xff00_0000|command.rgb;
+   if command.operation==FILL{
+    out[from-start..to-start].fill(color);
+    continue;
+   }
+   let ty=cy-top;
+   if ty>=14{continue;}
+   // Look up each intersecting glyph once, then paint only its occupied
+   // two-pixel runs. Transparent glyph gaps retain preceding commands.
+   let first=(from-left)/12;
+   let last=((to-left-1)/12+1).min(command.text_len as usize);
+   for character in first..last {
     let bits=font5x7::glyph(command.text[character])[ty/2];
-    if bits&(1<<(4-(tx%12)/2))!=0{*pixel=0xff00_0000|command.rgb;}
+    let glyph_x=left+character*12;
+    for column in 0..5 {
+     if bits&(1<<(4-column))==0{continue;}
+     let run=glyph_x+column*2;
+     let a=from.max(run);let b=to.min(run+2);
+     if a<b{out[a-start..b-start].fill(color);}
+    }
    }
   }
   true
