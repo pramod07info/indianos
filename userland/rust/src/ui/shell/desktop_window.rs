@@ -500,7 +500,9 @@ impl ShellTheme {
 enum LauncherAction{Focus(u8),
  #[cfg(not(feature="slint-about"))]
  Notes,
- Appearance,Theme(ShellTheme),Back,Revert,Reset,SearchBack,SearchClear,Settings(SettingsPage),DisplayTool(display_tools::Action),SettingsBack,SettingsClose,
+ Appearance,Theme(ShellTheme),Back,Revert,Reset,SearchBack,SearchClear,
+ #[cfg(not(feature="slint-about"))] SearchRecoverEdit,
+ Settings(SettingsPage),DisplayTool(display_tools::Action),SettingsBack,SettingsClose,
  Setting(u8),ResetAccess,WindowLayout,CenterWindow,ShowTerminal,#[cfg(not(feature="slint-about"))] ShowFiles,Help(help::Action),
  CommandSlot(usize),CommandPage(bool), CommandRefine(CommandRefine),
  #[cfg(not(feature="slint-about"))] SearchCommands,
@@ -748,6 +750,8 @@ const SEARCH_VIEW: &[LauncherChoice] = &[
  (COMMAND_ENTRY, LauncherAction::SearchCommands, b"COMMANDS", b""),
  #[cfg(not(feature="slint-about"))]
  ((32, 104, 316, 32), LauncherAction::SearchViews, b"FIND IN COMMANDS", b""),
+ #[cfg(not(feature="slint-about"))]
+ ((160,252,62,27),LauncherAction::SearchRecoverEdit,b"UNDO",b""),
 ];
 
 const COMMAND_VIEW:&[LauncherChoice]=&[
@@ -881,6 +885,8 @@ const SEARCH_CAPACITY:usize=16;
 struct AppSearch { bytes:[u8;SEARCH_CAPACITY], len:usize, commands:Option<ActionPalette>,
  #[cfg(not(feature="slint-about"))] cursor:usize,
  #[cfg(not(feature="slint-about"))] cleared_query:Option<([u8;SEARCH_CAPACITY],usize,usize)>,
+ #[cfg(not(feature="slint-about"))] previous_edit:Option<([u8;SEARCH_CAPACITY],usize,usize)>,
+ #[cfg(not(feature="slint-about"))] edit_undone:bool,
  #[cfg(not(feature="slint-about"))] commands_parked:bool,
  #[cfg(not(feature="slint-about"))] recent_open:bool,
  #[cfg(not(feature="slint-about"))] favorite_open:bool,
@@ -917,20 +923,33 @@ impl AppSearch{
    },
    _=>{},
   }
-  #[cfg(not(feature="slint-about"))]
-  if shell_action_index::query_edit(&mut self.bytes,&mut self.len,&mut self.cursor,key)==shell_action_index::QueryChange::Text{
-   self.cleared_query=None;
-   self.refresh_query_matches();
+  #[cfg(not(feature="slint-about"))] {
+   let prior=(self.bytes,self.len,self.cursor);
+   if shell_action_index::query_edit(&mut self.bytes,&mut self.len,&mut self.cursor,key)==shell_action_index::QueryChange::Text{
+    self.cleared_query=None;self.previous_edit=Some(prior);self.edit_undone=false;
+    self.refresh_query_matches();
+   }
   }
  }
  fn clear_query(&mut self){
   self.bytes.fill(0);self.len=0;
-  #[cfg(not(feature="slint-about"))] {self.cursor=0;self.app_mask=0;self.view_match=false;self.cleared_query=None;}
+  #[cfg(not(feature="slint-about"))] {self.cursor=0;self.app_mask=0;self.view_match=false;self.cleared_query=None;self.previous_edit=None;self.edit_undone=false;}
  }
  #[cfg(not(feature="slint-about"))]
  fn refresh_query_matches(&mut self){
   self.app_mask=shell_action_index::app_search_mask(self.query());
   self.view_match=shell_action_index::has_view_match(self.query());
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn can_recover_edit(&self)->bool{self.active_commands().is_none()&&self.previous_edit.is_some()}
+ #[cfg(not(feature="slint-about"))]
+ fn recover_edit(&mut self){
+  if !self.can_recover_edit(){return;}
+  if let Some((bytes,len,cursor))=self.previous_edit{
+   self.previous_edit=Some((self.bytes,self.len,self.cursor));
+   self.bytes=bytes;self.len=len;self.cursor=cursor.min(len);self.edit_undone=!self.edit_undone;
+   self.refresh_query_matches();
+  }
  }
  #[cfg(not(feature="slint-about"))]
  fn can_restore_query(&self)->bool{self.active_commands().is_none()&&self.len==0&&self.cleared_query.is_some()}
@@ -1698,6 +1717,8 @@ impl Manager{
    (Some(search),LauncherAction::Notes)=>search.shows_notes(),
    #[cfg(not(feature="slint-about"))]
    (Some(search),LauncherAction::SearchViews)=>search.offer_view_search(),
+   #[cfg(not(feature="slint-about"))]
+   (Some(search),LauncherAction::SearchRecoverEdit)=>search.can_recover_edit(),
    (_,LauncherAction::CommandSlot(slot))=>self.command_palette().and_then(|p|p.item(slot)).is_some(),
    #[cfg(not(feature="slint-about"))]
    (_,LauncherAction::CommandRefine(CommandRefine::Relax))=>self.command_palette().is_some_and(|p|p.relaxation().is_some()),
@@ -1774,6 +1795,8 @@ impl Manager{
     Some(SettingsPage::CalculatorHistory(page))=>self.calculator.history_enabled(page,a),
     _=>false,
    },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::SearchRecoverEdit=>self.app_search.as_ref().is_some_and(AppSearch::can_recover_edit),
    LauncherAction::CommandRefine(a)=>self.command_palette().is_some_and(|p|p.enabled(a)),
    OrganizerAction(op)=>self.organizer.enabled(op,&self.frame,self.floating.is_some()),
    LauncherAction::Studio(a)=>self.studio.map_or(true,|s|s.enabled(a)),
@@ -1782,7 +1805,16 @@ impl Manager{
  }
  fn advance_launcher_focus(&mut self,back:bool){
   let choices=self.launcher_choices();let count=choices.len();
-  let mut next=match self.launcher_focus{
+  // Keep the legacy reverse path from no focus through Commands/Views.
+  // The new header recovery belongs next to query Clear in keyboard order,
+  // without changing the existing application identity/geometry indices.
+  #[cfg(not(feature="slint-about"))]
+  let order:Option<&[usize]>=if choices.len()==8&&matches!(choices[7].1,LauncherAction::SearchRecoverEdit){Some(&[0,1,7,2,3,4,5,6])}else{None};
+  #[cfg(feature="slint-about")]
+  let order:Option<&[usize]>=None;
+  let at=|slot:usize|order.map_or(slot,|order|order[slot]);
+  let focus=self.launcher_focus.map(|slot|order.and_then(|order|order.iter().position(|&i|i==slot)).unwrap_or(slot));
+  let mut next=match focus{
    None if back&&self.settings==Some(SettingsPage::Display)=>count-2,
    None if back=>count-1,
    None=>0,
@@ -1790,7 +1822,8 @@ impl Manager{
    Some(i)=>(i+1)%count,
   };
   for _ in 0..count{
-   if self.launcher_choice_visible(choices[next].1)&&self.launcher_choice_enabled(choices[next].1){self.launcher_focus=Some(next);return;}
+   let actual=at(next);
+   if self.launcher_choice_visible(choices[actual].1)&&self.launcher_choice_enabled(choices[actual].1){self.launcher_focus=Some(actual);return;}
    next=if back{(next+count-1)%count}else{(next+1)%count};
   }
   self.launcher_focus=None;
@@ -1900,6 +1933,8 @@ impl Manager{
     }
     self.launcher_focus=None;
    },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::SearchRecoverEdit=>{if let Some(search)=&mut self.app_search{search.recover_edit();}},
    SearchClear=>{
     if let Some(search)=&mut self.app_search{
      if let Some(palette)=search.active_commands_mut(){palette.key(0);}
@@ -3987,6 +4022,7 @@ impl Manager{
      Back if self.tour_appearance_return&&self.appearance_entry_theme.is_some()=>b"TOUR".as_slice(),
      LauncherAction::Session(SessionAction::Return) if self.tour_session_return&&self.session==Some(SessionPage::Guide)=>b"BACK TO TOUR".as_slice(),
      SettingsBack if self.settings.is_some()&&self.settings==self.tour_settings_return=>if self.settings==Some(SettingsPage::Display){b"TOUR".as_slice()}else{b"TO TOUR"},
+     LauncherAction::SearchRecoverEdit if self.app_search.as_ref().is_some_and(|s|s.edit_undone)=>b"REDO".as_slice(),
      SearchClear if self.app_search.as_ref().is_some_and(AppSearch::can_restore_query)=>b"UNDO CLEAR".as_slice(),
      OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::Home)&&self.organizer.diagnostic_origin.is_some()=>match self.organizer.diagnostic_origin{
       Some(SettingsPage::LayoutGaps)=>b"BACK GAPS".as_slice(),

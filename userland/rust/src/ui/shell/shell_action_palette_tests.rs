@@ -2121,3 +2121,21 @@ fn pin_review_current_slots_and_target_are_exact_normal_and_enlarged_pixels(){
   }
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn app_search_text_recovery_is_independent_of_clear_and_parked_command_query(){
+ for (w,h) in [(640u16,480u16),(1280,800)]{
+  let mut m=manager();m.frame.width=w;m.frame.height=h;m.frame.windows[1].x=290;m.frame.windows[1].y=170;app_search(&mut m);type_bytes(&mut m,b"brwse");
+  let original=m.app_search.as_ref().unwrap().query().to_vec();
+  m.app_search.as_mut().unwrap().cursor=2;type_bytes(&mut m,b"o");
+  let search=m.app_search.as_ref().unwrap();assert_eq!(search.query(),b"BROWSE");assert_eq!(search.cursor,3);
+  m.launcher_focus=Some(1);m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(7));m.control(b"K\n").unwrap();
+  let search=m.app_search.as_ref().unwrap();assert_eq!(search.query(),original);assert_eq!(search.cursor,2);
+  click(&mut m,190,h-240);
+  let search=m.app_search.as_ref().unwrap();assert_eq!(search.query(),b"BROWSE");assert_eq!(search.cursor,3);
+  click(&mut m,260,h-202);assert!(m.app_search.as_ref().unwrap().can_restore_query());
+  click(&mut m,260,h-202);assert!(!m.app_search.as_ref().unwrap().can_recover_edit());
+  assert_eq!(m.app_search.as_ref().unwrap().query(),b"BROWSE");
+ }
+}

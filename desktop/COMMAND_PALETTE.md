@@ -459,3 +459,7 @@ While focus rests on Scope, Match, or Aliases, the footer previews the next
 setting and its exact result count using the same ranked command index.
 No rule changes until activation; elsewhere the footer stays on current
 results and page count.
+
+App Search now has its own header Undo/Redo for the most recent text edit,
+including the exact caret. It independently preserves Clear/Undo Clear and
+the parked command query. Closing search drops only its session recovery.

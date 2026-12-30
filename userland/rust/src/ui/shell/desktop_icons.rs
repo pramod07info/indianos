@@ -219,6 +219,7 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
         A::Revert => Icon::Undo,
         A::Reset | A::ResetAccess => Icon::Reset,
         A::SearchClear => Icon::Erase,
+        A::SearchRecoverEdit => return None,
         A::Settings(p) => settings(p),
         A::DisplayTool(a) => match a {
             display_tools::Action::GridOff | display_tools::Action::Grid32 |
