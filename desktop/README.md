@@ -376,3 +376,5 @@ Number Converter Byte Order now offers a read-only WORD view of the high and low
 Files Reader class totals now open a floor-percentage breakdown with P. It uses all bytes of the current snapshot, page, or selected range rather than the active class filter; empty scopes show N/A. Tab returns to counts and retains the same reader location, selection, and filter.
 
 Calculator exposes UNDO in place of CE only when a valid staged operation has no second operand. It restores the first signed value without adding history or changing memory; C provides the same physical-key path. A typed or invalid second operand must be explicitly cleared before operator cancellation.
+
+Data Size Limit Units now offers PAD FIT to review whether allocation in the selected rounded SI or IEC units actually fits the separately entered capacity. It distinguishes payload fit from padded allocation shortfall, rejects out-of-range arithmetic, and preserves all entered registers and plan settings.

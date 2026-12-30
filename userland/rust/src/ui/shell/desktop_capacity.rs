@@ -10,7 +10,7 @@ impl Unit{
  const fn label(self)->&'static [u8]{match self{Self::Kib=>b"KIB",Self::Mib=>b"MIB",Self::Gib=>b"GIB",Self::Tib=>b"TIB"}}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Key{Digit(u8),Unit(Unit),Delete,Clear,Swap,Overview,BackOverview,UseBytes,ToggleDecimal,Family,CalculatorReview,CalculatorCancel,CalculatorLoad,OverviewPrevious,OverviewNext,PlanOpen,PlanClose,PlanStep(bool),PlanFamily,FitReview,FitBack,CompareUnits,CompareBack,FitUsage,UsageBack,FitLimitUnits,LimitBack}
+pub(super) enum Key{Digit(u8),Unit(Unit),Delete,Clear,Swap,Overview,BackOverview,UseBytes,ToggleDecimal,Family,CalculatorReview,CalculatorCancel,CalculatorLoad,OverviewPrevious,OverviewNext,PlanOpen,PlanClose,PlanStep(bool),PlanFamily,FitReview,FitBack,CompareUnits,CompareBack,FitUsage,UsageBack,FitLimitUnits,LimitBack,PaddedFit,PaddedBack}
 impl Key{
  pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
   b'0'..=b'9'=>Self::Digit(byte-b'0'),8|127=>Self::Delete,b'x'=>Self::Clear,b's'=>Self::Swap,
@@ -20,9 +20,9 @@ impl Key{
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) struct Capacity{value:u64,entered:bool,invalid:bool,unit:Unit,reverse:bool,
- other:(u64,bool,bool,Unit),overview:bool,overview_unit:Unit,calculator_review:bool,decimal_overview:bool,reverse_decimal:bool,forward_decimal:bool,plan:Option<(Unit,bool)>,fit_review:bool,compare_units:bool,fit_usage:bool,limit_units:bool}
+ other:(u64,bool,bool,Unit),overview:bool,overview_unit:Unit,calculator_review:bool,decimal_overview:bool,reverse_decimal:bool,forward_decimal:bool,plan:Option<(Unit,bool)>,fit_review:bool,compare_units:bool,fit_usage:bool,limit_units:bool,padded_fit:bool}
 impl Capacity{
- pub(super) const fn new()->Self{Self{value:0,entered:false,invalid:false,unit:Unit::Gib,reverse:false,other:(0,false,false,Unit::Gib),overview:false,overview_unit:Unit::Kib,calculator_review:false,decimal_overview:false,reverse_decimal:false,forward_decimal:false,plan:None,fit_review:false,compare_units:false,fit_usage:false,limit_units:false}}
+ pub(super) const fn new()->Self{Self{value:0,entered:false,invalid:false,unit:Unit::Gib,reverse:false,other:(0,false,false,Unit::Gib),overview:false,overview_unit:Unit::Kib,calculator_review:false,decimal_overview:false,reverse_decimal:false,forward_decimal:false,plan:None,fit_review:false,compare_units:false,fit_usage:false,limit_units:false,padded_fit:false}}
  pub(super) fn seeded(value:u64)->Self{Self{value,entered:true,..Self::new()}}
  pub(super) fn unit(self)->Unit{self.unit}
  pub(super) fn overview(self)->bool{self.overview}
@@ -38,6 +38,7 @@ impl Capacity{
   else{b"TRANSFER READY"}
  }
  pub(super) fn choices(self,large:bool)->&'static [LauncherChoice]{
+  if self.padded_fit{return &PADDED_CHOICES;}
   if self.limit_units{return &LIMIT_CHOICES;}
   if self.fit_usage{return &USAGE_CHOICES;}
   if self.compare_units{return &COMPARE_CHOICES;}
@@ -54,7 +55,8 @@ impl Capacity{
   self.overview&&self.reverse&&self.entered&&!self.other.1&&!self.other.2&&self.total().is_some()
  }
  pub(super) fn enabled(self,key:Key)->bool{
-  if self.limit_units{return key==Key::LimitBack;}
+  if self.padded_fit{return key==Key::PaddedBack;}
+  if self.limit_units{return matches!(key,Key::LimitBack|Key::PaddedFit);}
   if self.fit_usage{return key==Key::UsageBack;}
   if self.compare_units{return key==Key::CompareBack;}
   if self.fit_review{return matches!(key,Key::FitBack|Key::CompareUnits|Key::FitUsage|Key::FitLimitUnits);}
@@ -64,7 +66,7 @@ impl Capacity{
   Key::Digit(d)=>!self.invalid&&d<=9,Key::Unit(_)=>!self.invalid,
   Key::Delete|Key::Clear=>self.entered||self.invalid,Key::Swap=>true,
   Key::Family=>!self.invalid,
-  Key::Overview=>self.exact_bytes().is_some(),Key::BackOverview|Key::UseBytes|Key::ToggleDecimal|Key::CalculatorReview|Key::CalculatorCancel|Key::CalculatorLoad|Key::OverviewPrevious|Key::OverviewNext|Key::PlanOpen|Key::PlanClose|Key::PlanStep(_)|Key::PlanFamily|Key::FitReview|Key::FitBack|Key::CompareUnits|Key::CompareBack|Key::FitUsage|Key::UsageBack|Key::FitLimitUnits|Key::LimitBack=>false,
+  Key::Overview=>self.exact_bytes().is_some(),Key::BackOverview|Key::UseBytes|Key::ToggleDecimal|Key::CalculatorReview|Key::CalculatorCancel|Key::CalculatorLoad|Key::OverviewPrevious|Key::OverviewNext|Key::PlanOpen|Key::PlanClose|Key::PlanStep(_)|Key::PlanFamily|Key::FitReview|Key::FitBack|Key::CompareUnits|Key::CompareBack|Key::FitUsage|Key::UsageBack|Key::FitLimitUnits|Key::LimitBack|Key::PaddedFit|Key::PaddedBack=>false,
  }}
  pub(super) fn apply(&mut self,key:Key){
   if !self.enabled(key){return;}
@@ -88,6 +90,8 @@ impl Capacity{
    Key::UsageBack=>self.fit_usage=false,
    Key::FitLimitUnits=>self.limit_units=true,
    Key::LimitBack=>self.limit_units=false,
+   Key::PaddedFit=>self.padded_fit=true,
+   Key::PaddedBack=>self.padded_fit=false,
    Key::PlanStep(back)=>if let Some((unit,si))=self.plan{
     self.plan=Some((Self::adjacent_unit(unit,back),si));
    },
@@ -204,6 +208,32 @@ impl Capacity{
   let (unit,_)=self.plan?;let (_,limit)=self.fit_inputs();let limit=limit?;
   Some((unit,limit/unit.si_bytes(),limit/unit.bytes()))
  }
+ // Capacity can fit the unrounded payload and still reject its allocated units.
+ fn padded_fit(self)->(&'static [u8],Option<u64>,Option<u64>){
+  let (required,limit)=self.fit_inputs();
+  let (Some(required),Some((unit,si)))=(required,self.plan)else{return (b"CHECK BYTE INPUT",None,None);};
+  let scale=if si{unit.si_bytes()}else{unit.bytes()};
+  let Some(padded)=Self::rounded(required,scale).2 else{return (b"TOTAL OUT OF RANGE",None,None);};
+  match limit{
+   None=>(b"CHECK COUNT INPUT",Some(padded),None),
+   Some(limit) if padded>limit=>(b"PADDED SHORTFALL",Some(padded),Some(padded-limit)),
+   Some(limit)=>(b"PADDED SPARE",Some(padded),Some(limit-padded)),
+  }
+ }
+ fn draw_padded_fit(self,row:&mut SceneRow<'_>,h:i32,ink:u32,large:bool){
+  if !(h-254..h-118).contains(&row.y){return;}
+  use super::dock_quick::fitted_label;
+  let mut show=|off,text:&[u8]|fitted_label(row,42,h-off,300,text,large,ink);
+  show(254,b"ROUNDED LIMIT FIT");
+  if let Some((unit,si))=self.plan{show(231,if si{unit.si_label()}else{unit.label()});}
+  show(208,b"PADDED BYTES");
+  let (status,padded,gap)=self.padded_fit();
+  if let Some(value)=padded{let (digits,n)=decimal(value);show(185,&digits[..n]);}
+  else{show(185,b"NOT AVAILABLE");}
+  show(162,status);
+  if let Some(value)=gap{let (digits,n)=decimal(value);show(139,&digits[..n]);}
+  else{show(139,b"NO DEVICE READ");}
+ }
  fn draw_limit_counts(self,row:&mut SceneRow<'_>,h:i32,ink:u32,large:bool){
   if !(h-254..h-118).contains(&row.y){return;}
   use super::dock_quick::fitted_label;
@@ -317,6 +347,7 @@ impl Capacity{
  }
  fn total(self)->Option<u64>{if self.reverse&&!self.invalid{self.value.checked_mul(self.scale())}else{None}}
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool,calculator_available:bool,large:bool){
+  if self.padded_fit{row.text(222,h-281,b"PAD FIT",ink);self.draw_padded_fit(row,h,ink,large);return;}
   if self.limit_units{row.text(222,h-281,b"LIMIT UNITS",ink);self.draw_limit_counts(row,h,ink,large);return;}
   if self.compare_units{row.text(222,h-281,b"UNIT COUNTS",ink);self.draw_unit_counts(row,h,ink,large);return;}
   if self.fit_usage{row.text(222,h-281,b"USAGE",ink);self.draw_usage(row,h,ink,large);return;}
@@ -445,7 +476,11 @@ const FIT_CHOICES:[LauncherChoice;4]=[
  ((32,108,153,28),LauncherAction::Capacity(Key::FitUsage),b"USAGE",b""),
  ((195,108,153,28),LauncherAction::Capacity(Key::FitLimitUnits),b"LIMIT UNITS",b""),
 ];
-const LIMIT_CHOICES:[LauncherChoice;1]=[((32,76,316,28),LauncherAction::Capacity(Key::LimitBack),b"BACK TO FIT",b"")];
+const LIMIT_CHOICES:[LauncherChoice;2]=[
+ ((32,76,153,28),LauncherAction::Capacity(Key::LimitBack),b"BACK TO FIT",b""),
+ ((195,76,153,28),LauncherAction::Capacity(Key::PaddedFit),b"PAD FIT",b""),
+];
+const PADDED_CHOICES:[LauncherChoice;1]=[((32,76,316,28),LauncherAction::Capacity(Key::PaddedBack),b"BACK TO LIMIT",b"")];
 const USAGE_CHOICES:[LauncherChoice;1]=[((32,76,316,28),LauncherAction::Capacity(Key::UsageBack),b"BACK TO FIT",b"")];
 const COMPARE_CHOICES:[LauncherChoice;1]=[((32,76,316,28),LauncherAction::Capacity(Key::CompareBack),b"BACK TO FIT",b"")];
 
@@ -454,6 +489,19 @@ const COMPARE_CHOICES:[LauncherChoice;1]=[((32,76,316,28),LauncherAction::Capaci
 mod tests{
  use super::*;
  fn digits(c:&mut Capacity,s:&[u8]){for &b in s{c.apply(Key::Digit(b-b'0'));}}
+ #[test]fn padded_fit_distinguishes_payload_fit_from_allocated_capacity_without_overflow(){
+  let mut c=Capacity::seeded(2_000_000_000);
+  c.apply(Key::Swap);c.apply(Key::Digit(2));c.apply(Key::Family);c.apply(Key::Swap);
+  c.apply(Key::Overview);c.apply(Key::PlanOpen);c.apply(Key::FitReview);
+  assert_eq!(c.fit_status(),(b"SPARE BYTES".as_slice(),Some(0)));
+  assert_eq!(c.padded_fit(),(b"PADDED SHORTFALL".as_slice(),Some(2_147_483_648),Some(147_483_648)));
+  c.apply(Key::FitLimitUnits);let old=c;c.apply(Key::PaddedFit);
+  c.apply(Key::Digit(9));c.apply(Key::Swap);c.apply(Key::PaddedBack);assert_eq!(c,old);
+  c.apply(Key::LimitBack);c.apply(Key::FitBack);c.apply(Key::PlanFamily);c.apply(Key::FitReview);
+  assert_eq!(c.padded_fit(),(b"PADDED SPARE".as_slice(),Some(2_000_000_000),Some(0)));
+  let mut c=Capacity::seeded(u64::MAX);c.apply(Key::Overview);c.apply(Key::PlanOpen);c.apply(Key::FitReview);
+  assert_eq!(c.padded_fit(),(b"TOTAL OUT OF RANGE".as_slice(),None,None));
+ }
  #[test]fn maximum_whole_units_derive_from_exact_limit_and_keep_required_bytes(){
   let mut c=Capacity::seeded(1025);c.apply(Key::Unit(Unit::Kib));c.apply(Key::Overview);c.apply(Key::PlanOpen);
   c.apply(Key::FitReview);assert_eq!(c.limit_unit_counts(),None);
@@ -564,6 +612,11 @@ mod tests{
    verify(&mut m,false,&[(42,254,300,b"USED FLOOR PERCENT"),(42,231,300,b"0"),(42,208,300,b"SPARE BYTES"),(42,185,300,b"6999998975"),(42,162,300,b"SPARE FLOOR PERCENT"),(42,139,300,b"99")]);
    m.control(b"U9").unwrap();m.control(b"Us").unwrap();
    click(&mut m,100,height-62);assert_eq!(m.capacity,fit);assert_eq!(m.launcher_focus,Some(2));
+   click(&mut m,270,height-94);assert!(m.capacity.limit_units);
+   let limit=m.capacity;click(&mut m,270,height-62);assert!(m.capacity.padded_fit);
+   verify(&mut m,false,&[(42,254,300,b"ROUNDED LIMIT FIT"),(42,231,300,b"KB"),(42,185,300,b"2000"),(42,162,300,b"PADDED SPARE"),(42,139,300,b"6999998000")]);
+   m.control(b"U9").unwrap();click(&mut m,100,height-62);assert_eq!(m.capacity,limit);assert_eq!(m.launcher_focus,Some(1));
+   click(&mut m,100,height-62);assert_eq!(m.capacity,fit);assert_eq!(m.launcher_focus,Some(3));
 
    click(&mut m,270,height-62);
    assert_eq!(m.capacity,plan);assert_eq!(m.launcher_focus,Some(4));
