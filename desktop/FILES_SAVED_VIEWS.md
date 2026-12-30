@@ -62,7 +62,9 @@ not compared. **Tab** returns to Impact; **L** returns to the unchanged listing.
 
 When both slots are occupied, **O**, then **X**, swaps their order. Names,
 criteria and saved selection move together, and the highlight follows the
-same view. This does not apply either view. Run the swap again to undo it.
+same view. This does not apply either view. The single-use View Recovery
+action **U** reverses the last swap and restores its prior highlighted slot;
+a later actual preset edit supersedes it.
 
 ## Try a saved view and go back
 
@@ -71,7 +73,9 @@ After applying a saved view, open **W**, **O**, **R** (View Recovery).
 Apply, including name and extension filters, match rule, scope, sorting and
 selection if the entry still exists. A missing selection falls back to
 the first current match. It does not restore file contents or read them.
-A new successful Apply replaces the saved return point; returning consumes it.
+An Apply that actually changes the validated listing state replaces the
+saved return point. Applying the active view again preserves the previous
+useful recovery point. Returning consumes it.
 
 Before confirming an update to an occupied slot, **I** reviews which rules
 would change (including name/extension criteria, matching and scope/sort).
@@ -79,9 +83,10 @@ would change (including name/extension criteria, matching and scope/sort).
 
 After confirming an update or clear, **R** opens recovery (also available via
 W, O, R). **U** restores the previous preset and its label without applying
-it. The restored slot is highlighted. The undo is single-use and is
-superseded by subsequent successful slot changes (save, clear, rename,
-copy or swap). If the listing is unavailable, return is disabled until
+it. Saving or copying into an empty slot can restore that slot to empty,
+and a real rename or pair swap is also recoverable. The restored slot is
+highlighted. Recovery is single-use and later actual slot edits supersede
+it. Confirming an identical name does not discard recovery. If the listing is unavailable, return is disabled until
 refresh succeeds. Both recovery points are session-only and independent.
 
 The native Files browser uses two clear pixel rows between each text line. Its opaque upper client strip masks the fallback header, including the left margin; closing the browser clears only that strip. The service badge retains its lower edge, and Open in Notes uses the same shared geometry for drawing and pointer input.

@@ -761,6 +761,26 @@ fn recovery_panel_and_update_comparison_show_separate_actions() {
 }
 
 #[test]
+fn no_op_saved_view_apply_preserves_previous_listing_even_after_query_edits() {
+    let mut b=Browser::new();
+    b.refresh(b"f:alpha\nf:beta\nd:docs\n").unwrap();
+    b.save_view();
+    assert_eq!(b.apply_view(),Ok(()));assert!(!b.can_return_listing());
+    b.set_scope(Scope::Files);b.filter_key(b'b');b.at_edge(true);
+    let previous=b.selected();
+    assert_eq!(b.apply_view(),Ok(()));assert!(b.can_return_listing());
+    // A cleared query may retain discarded buffer bytes internally;
+    // only the visible logical query participates in no-op comparison.
+    b.filter_key(b'a');b.filter_key(8);
+    assert_eq!(b.query(),b"");b.at_edge(false);
+    assert_eq!(b.apply_view(),Ok(()));assert!(b.can_return_listing());
+    assert_eq!(b.return_previous_listing(),Ok(()));
+    assert_eq!(b.scope(),Scope::Files);
+    assert_eq!(b.query(),b"b");
+    assert_eq!(b.selected(),previous);
+    assert!(!b.can_return_listing());
+}
+#[test]
 fn newer_applies_replace_return_point_but_failed_actions_do_not() {
     let mut b = Browser::new();
     b.refresh(b"f:alpha\nf:beta\n").unwrap();

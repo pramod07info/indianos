@@ -3582,6 +3582,15 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     expect(applied, 2, "> FILE README")
     expect(applied, 3, " ")
     expect(applied, 5, "VIEW APPLIED")
+    for key in ("w","ret","w","o","r","j"):
+        acknowledged_key(session,key,action)
+    original=shot("saved-view-noop-return")
+    expect(original,1,"DISK ORDER  1/3")
+    expect(original,2,"> FILE README")
+    expect(original,5,"PREVIOUS VIEW RETURNED")
+    for key in ("w","ret"):
+        acknowledged_key(session,key,action)
+    expect(shot("saved-view-noop-reapply"),1,"NAME A TO Z 1/1")
     # Rename is session metadata only, and even a no-op confirmation keeps recovery.
     for key in ("w","n","w","o","r","k","ret"):
         acknowledged_key(session,key,action)

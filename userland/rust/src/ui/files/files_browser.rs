@@ -487,8 +487,17 @@ impl Browser {
 
     pub fn apply_view(&mut self) -> Result<(), &'static [u8]> {
         let Some(saved) = self.views[self.view_cursor] else { return Err(b"EMPTY VIEW SLOT"); };
-        self.previous_listing = Some(self.current_view());
+        let before = self.current_view();
         self.use_view(saved);
+        // Compare the *actual* validated result, including the fallback
+        // selection. A repeated Apply of the active criteria must not
+        // replace the useful previous listing with an identical snapshot.
+        let after = self.current_view();
+        if before.order != after.order || before.scope != after.scope
+            || before.matching != after.matching || before.extension != after.extension
+            || before.query() != after.query() || before.selected != after.selected {
+            self.previous_listing = Some(before);
+        }
         Ok(())
     }
 
