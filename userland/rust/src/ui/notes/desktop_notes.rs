@@ -1039,6 +1039,13 @@ impl Notes {
     /// Physical pointer candidates may navigate visible Notes menu
     /// controls only. They never simulate Enter, type into a draft, or
     /// dispatch a filesystem operation. An ordinary Terminal ignores them.
+    pub fn menu_close_from_pointer(&mut self)->bool{
+        // Only the main menu paints the explicit TAB close label. An
+        // active name, draft or confirmation never uses this route.
+        if self.page!=Page::Menu||self.blocked{return false;}
+        self.key(b'\t')==Action::Close
+    }
+
     pub fn menu_pointer(&mut self,key:u8)->bool{
         if self.blocked{return false;}
         if key==b'\t'{

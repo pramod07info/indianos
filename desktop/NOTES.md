@@ -295,3 +295,11 @@ lane. These local navigation paths reuse the existing Tab return behavior,
 including the original pin/list context when applicable. The button is
 not rendered or admitted in an active name/text draft, a waiting state,
 or the main menu, and cannot close or submit a draft.
+
+Clicking the visible **Tab** label in the main Notes menu now closes
+that menu, preserving its session Recents, just like the existing
+keyboard close. It is a separate explicit close intent: clicking that
+position in a note name, draft, confirmation or ordinary Terminal is
+inert. The broker never treats menu close as Enter or a storage request;
+if a Notes handoff had originated in Files, the existing return-focus
+rule still applies.

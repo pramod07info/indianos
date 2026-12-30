@@ -1399,6 +1399,17 @@ fn paint_notes(notes: Option<&desktop_notes::Notes>, registered: &mut bool) {
     terminal_field(fields[3]);
 }
 
+#[cfg(feature="desktop-terminal")]
+fn finish_notes_session(notes:&mut Option<desktop_notes::Notes>,recent:&mut desktop_notes::Recents,
+                        registered:&mut bool,editing:&mut bool){
+    let Some(form)=notes.take()else{exit(222);};
+    *recent=form.recents();
+    *editing=false;
+    paint_notes(None,registered);
+    terminal_field(b"TERMINAL READY N NOTES");
+    suite_send(1,b"C");
+}
+
 #[cfg(any(feature="desktop-terminal",feature="test-g6-two-writers"))]
 fn terminal_edit_call(path:&[u8],ticket:u64,offset:u64,input:&[u8])->u64{
     let mut wire=[0u8;64];
@@ -1467,7 +1478,10 @@ fn terminal_service(){
             },
             #[cfg(feature="desktop-terminal")]
             [b'P',key]=>{
-                if editing&&notes.as_mut().is_some_and(|form|form.menu_pointer(*key)){
+                if editing&&*key==desktop_notes::menu_layout::CLOSE_MENU&&
+                    notes.as_mut().is_some_and(desktop_notes::Notes::menu_close_from_pointer){
+                    finish_notes_session(&mut notes,&mut recent_notes,&mut notes_registered,&mut editing);
+                }else if editing&&notes.as_mut().is_some_and(|form|form.menu_pointer(*key)){
                     paint_notes(notes.as_ref(),&mut notes_registered);
                     suite_send(1,b"A");
                 }else{suite_send(1,b"I");}
@@ -1477,10 +1491,7 @@ fn terminal_service(){
                 if let Some(form)=notes.as_mut(){
                     match form.key(message[1]){
                         desktop_notes::Action::Close=>{
-                            recent_notes=form.recents();
-                            notes=None;editing=false;
-                            paint_notes(None,&mut notes_registered);
-                            terminal_field(if cfg!(feature="desktop-terminal"){b"TERMINAL READY N NOTES"}else{b"TERMINAL READY"});suite_send(1,b"C");
+                            finish_notes_session(&mut notes,&mut recent_notes,&mut notes_registered,&mut editing);
                             continue;
                         },
                         desktop_notes::Action::Submit(command)=>{
@@ -2091,14 +2102,15 @@ fn desktop_open_notes(prior_mode:u8,request:&[u8],terminal_edit:&mut bool){
 
 
 #[cfg(feature="desktop-init")]
-fn desktop_notes_menu_pointer(key:u8){
+fn desktop_notes_menu_pointer(key:u8)->bool{
     // A distinct non-keyboard message cannot enter terminal_exchange,
     // which is the only broker path allowed to process storage requests.
     suite_send(3,&[b'P',key]);
     let mut reply=[0u8;72];let n=terminal_receive(3,&mut reply);
     match &reply[8..8+n]{
-        b"A"=>{if desktop_present(2)!=0{exit(216);}write(b"desktop Notes menu pointer acknowledged");},
-        b"I"=>{},
+        b"A"=>{if desktop_present(2)!=0{exit(216);}write(b"desktop Notes menu pointer acknowledged");false},
+        b"C" if key==b'C'=>true,
+        b"I"=>false,
         _=>exit(216),
     }
 }
@@ -2249,8 +2261,14 @@ fn r031_shell()->!{
                 desktop_open_notes(prior_mode,&request,&mut terminal_edit);
             }else if let Some(key)=desktop_launch::notes_menu_action(launcher_mode){
                 launcher_mode=0;
-                if prior_mode==0&&previous==2&&front==2&&terminal_edit{
-                    desktop_notes_menu_pointer(key);
+                if prior_mode==0&&previous==2&&front==2&&terminal_edit&&desktop_notes_menu_pointer(key){
+                    terminal_edit=false;
+                    if notes_return_to_files{
+                        notes_return_to_files=false;front=1;
+                        write(b"desktop Notes returned to Files");
+                    }
+                    if desktop_present(front)!=0{exit(216);}
+                    write(b"desktop Notes menu pointer closed");
                 }
             }else if launcher_mode==desktop_launch::FILES_FILTER_PRESS{
                 launcher_mode=0;

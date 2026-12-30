@@ -3595,7 +3595,16 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
     pointer_button(session,point,0);move_pointer(session,point,center)
     verify_text_pixels(settled_frame(session,folder/"desktop-0-notes-menu-pointer-back.ppm"),
                        "terminal","HOME CANVAS NOTES",(0,-58))
-    acknowledged_key(session,"tab")
+    point=(tx+15*12+18,ty-38+7)
+    move_pointer(session,center,point);start=len(session.output)
+    pointer_button(session,point,1)
+    session.until("desktop Notes menu pointer closed",20,since=start)
+    pointer_button(session,point,0);move_pointer(session,point,center)
+    verify_text_pixels(settled_frame(session,folder/"desktop-0-notes-menu-pointer-close.ppm"),
+                       "terminal","TERMINAL READY N NOTES")
+    if any(marker in session.output[start:] for marker in
+           (NAMED_COMMIT.encode(),b"desktop broker read named selected-volume file")):
+        raise AssertionError("Menu close touched storage")
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
     # Use the ordinary Apps Search alias; the existing Notes launcher gate
     # remains responsible for the actual editor opening.

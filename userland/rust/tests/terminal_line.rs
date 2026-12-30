@@ -2324,3 +2324,24 @@ fn notes_visible_back_only_returns_from_local_read_only_submenus(){
     let before=n.fields().map(|x|x.to_vec());
     assert!(!n.menu_pointer(b'\t'));assert_eq!(n.fields().map(|x|x.to_vec()),before);
 }
+
+#[test]
+fn notes_explicit_pointer_close_only_closes_the_visible_main_menu_and_preserves_recents(){
+    use desktop_notes::{Notes,Action as N};
+    let mut source=Notes::new();
+    successful_note_open(&mut source,b"readme");
+    assert!(!source.menu_close_from_pointer());
+    let recents=source.recents();
+    let mut form=Notes::with_recents(recents);
+    assert!(form.menu_close_from_pointer());
+    let mut form=Notes::with_recents(form.recents());
+    assert!(form.menu_pointer(b'r'));assert_eq!(form.fields()[1],b"readme");
+    assert!(!form.menu_close_from_pointer());assert!(form.menu_pointer(b'\t'));
+    assert!(form.menu_pointer(b'n'));
+    form.key(b'a');form.key(b'\n');form.key(b'x');
+    let before=form.fields().map(|v|v.to_vec());
+    assert!(!form.menu_close_from_pointer());
+    assert_eq!(form.fields().map(|v|v.to_vec()),before);
+    assert_eq!(form.key(b'\t'),N::Paint);
+    assert!(!form.menu_close_from_pointer()); // even during discard review
+}
