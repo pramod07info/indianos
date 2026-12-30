@@ -1064,3 +1064,38 @@ fn byte_occurrence_review_is_bounded_absolute_and_read_only_until_jump() {
     r.load(b"", false);
     assert!(!r.jump_current_occurrence());
 }
+
+#[test]
+fn frequency_buckets_match_independent_sort_for_every_class_and_distribution() {
+    use files_browser::reader::inspect::{classify, Class, Inspector, Order};
+    let mut inputs = vec![vec![], vec![0;128], (0..128u8).collect(), (128..=255u8).collect()];
+    let mut seed=57u32;
+    for len in 0..=128 {
+        let mut bytes=Vec::new();
+        for _ in 0..len {
+            seed=seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            bytes.push(((seed>>16) % (1+len as u32)).wrapping_add((len*3) as u32) as u8);
+        }
+        inputs.push(bytes);
+    }
+    for bytes in inputs {
+        for class in [Class::All,Class::Letter,Class::Digit,Class::Whitespace,Class::Punctuation,Class::Binary] {
+            let mut expected:Vec<(u8,u8)>=(0..=255u8).filter_map(|b|{
+                let count=bytes.iter().filter(|&&v|v==b).count() as u8;
+                (count>0&&(class==Class::All||classify(b)==class)).then_some((b,count))
+            }).collect();
+            expected.sort_by_key(|&(b,n)|(core::cmp::Reverse(n),b));
+            let mut model=Inspector::new();model.class=class;model.order=Order::Frequency;
+            model.edge(&bytes,false);
+            for (index,&(value,count)) in expected.iter().enumerate() {
+                let (rows,rank,total)=model.page(&bytes);
+                assert_eq!((rank,total),(index+1,expected.len()));
+                assert_eq!(model.selected, value);
+                let bucket=rows[index%3].unwrap();assert_eq!((bucket.value,bucket.count),(value,count));
+                model.move_by(&bytes,1);
+            }
+            if expected.is_empty(){assert_eq!(model.page(&bytes).2,0);}
+            else {assert_eq!(model.selected,expected.last().unwrap().0);}
+        }
+    }
+}

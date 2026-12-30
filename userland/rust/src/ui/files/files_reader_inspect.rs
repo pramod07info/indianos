@@ -45,9 +45,27 @@ impl Inspector {
             }
         }
         match self.order {
-            Order::Frequency => values[..n].sort_unstable_by(|&a, &b| {
-                counts[usize::from(b)].cmp(&counts[usize::from(a)]).then_with(|| a.cmp(&b))
-            }),
+            Order::Frequency => {
+                // Counts are bounded u8 values; place each eligible byte in
+                // its frequency bucket instead of invoking generic quicksort.
+                // Iterating the already ascending input preserves the exact
+                // ascending-byte tie break within each bucket.
+                let mut positions = [0u16; 256];
+                for &b in &values[..n] { positions[usize::from(counts[usize::from(b)])] += 1; }
+                let mut next = 0;
+                for slot in positions.iter_mut().rev() {
+                    let count = *slot;
+                    *slot = next;
+                    next += count;
+                }
+                let mut ranked = [0; 256];
+                for &b in &values[..n] {
+                    let slot = &mut positions[usize::from(counts[usize::from(b)])];
+                    ranked[usize::from(*slot)] = b;
+                    *slot += 1;
+                }
+                values = ranked;
+            },
             Order::Ascending => {}
             Order::Descending => values[..n].reverse(),
         }
