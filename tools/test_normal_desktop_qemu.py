@@ -7441,6 +7441,10 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
         raise AssertionError("Appearance practice failed to apply explicit Dark")
     click((190,height-235)) # Revert the session theme.
     click((82,height-235))
+    # Appearance Back occupies part of the restored Tour lesson title.
+    # Park the real guest pointer before exact glyph comparisons: both
+    # independent boot captures showed the correct lesson beneath its cursor.
+    move_pointer(session,pointer,park);pointer=park
     returned_theme=shot("tour-appearance-return")
     verify_text_pixels(returned_theme,"help-tour-title","APPEARANCE")
     verify_text_pixels(returned_theme,"help-tour-progress","4/12 1 READ")
