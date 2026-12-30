@@ -117,6 +117,8 @@ enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swa
  #[cfg(not(feature="slint-about"))]
  PreviewPair(bool),
  #[cfg(not(feature="slint-about"))]
+ PreviewSwap,
+ #[cfg(not(feature="slint-about"))]
  PreviewApply,
  Nudge(i16,i16), Step(u16), Align(u8), Center(bool),
  #[cfg(not(feature="slint-about"))] SnapAxis(bool),
@@ -124,7 +126,7 @@ enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swa
 type Positions = [(u16,u16);2];
 #[cfg(not(feature="slint-about"))]
 #[derive(Clone,Copy)]
-enum PlacementIntent { Single(u16,u16), Pair(bool) }
+enum PlacementIntent { Single(u16,u16), Pair(bool), Swap }
 #[cfg(not(feature="slint-about"))]
 #[derive(Clone,Copy)]
 struct PlacementPreview {
@@ -281,6 +283,13 @@ impl WindowOrganizer {
   match p.preset{
    PlacementIntent::Single(x,y)=>Some(self.placement_position(frame,x,y)),
    PlacementIntent::Pair(horizontal)=>Self::pair_positions(frame,horizontal),
+   PlacementIntent::Swap=>{
+    if frame.windows.iter().any(|w|w.minimized){return None;}
+    let before=Self::positions(frame);let swapped=[before[1],before[0]];
+    // Reuse the existing bounds policy, but require an exact exchange
+    // rather than silently clipping either proposed position.
+    (Self::projected_positions(frame,swapped)==swapped).then_some(swapped)
+   },
   }
  }
  #[cfg(not(feature="slint-about"))]
@@ -319,7 +328,7 @@ impl WindowOrganizer {
    #[cfg(not(feature="slint-about"))]
    Organize::PreviewPick(x,y)=>x<=2&&y<=2&&(x,y)!=(1,1),
    #[cfg(not(feature="slint-about"))]
-   Organize::PreviewPair(_)=>!tiled,
+   Organize::PreviewPair(_)|Organize::PreviewSwap=>!tiled,
    #[cfg(not(feature="slint-about"))]
    Organize::PreviewApply=>!tiled&&self.proposed_placement(frame).is_some_and(|p|p!=Self::positions(frame)),
    Organize::Undo=>!tiled&&self.undo.is_some()&&self.observed==Some(Self::positions(frame)),
@@ -356,6 +365,11 @@ impl WindowOrganizer {
    #[cfg(not(feature="slint-about"))]
    PreviewPair(horizontal)=>{
     self.placement_preview=Some(PlacementPreview{preset:PlacementIntent::Pair(horizontal),target:self.target,windows:frame.windows,extent:(frame.width,frame.height),stale:false});
+    self.message=b"";
+   },
+   #[cfg(not(feature="slint-about"))]
+   PreviewSwap=>{
+    self.placement_preview=Some(PlacementPreview{preset:PlacementIntent::Swap,target:self.target,windows:frame.windows,extent:(frame.width,frame.height),stale:false});
     self.message=b"";
    },
    #[cfg(not(feature="slint-about"))]
@@ -524,9 +538,10 @@ const ORGANIZER_HOME:[LauncherChoice;if cfg!(feature="slint-about"){11}else{12}]
  ((416,172,196,22),OrganizerAction(Organize::Page(OrganizerPage::PairFit)),b"PAIR FIT",b""),
 ];
 #[cfg(not(feature="slint-about"))]
-const ORGANIZER_PAIR_FIT:[LauncherChoice;4]=[
- ((32,270,280,32),OrganizerAction(Organize::PreviewPair(true)),b"SIDE BY SIDE",b"SIDE BY SIDE"),
- ((324,270,288,32),OrganizerAction(Organize::PreviewPair(false)),b"STACKED",b"STACKED"),
+const ORGANIZER_PAIR_FIT:[LauncherChoice;5]=[
+ ((32,270,180,32),OrganizerAction(Organize::PreviewPair(true)),b"SIDE BY SIDE",b"SIDE BY SIDE"),
+ ((224,270,180,32),OrganizerAction(Organize::PreviewPair(false)),b"STACKED",b"STACKED"),
+ ((416,270,196,32),OrganizerAction(Organize::PreviewSwap),b"SWAP PREVIEW",b"SWAP PREVIEW"),
  ((32,89,180,32),OrganizerAction(Organize::Return),b"BACK",b""),
  ((416,89,196,32),OrganizerAction(Organize::PreviewApply),b"APPLY PAIR",b""),
 ];
@@ -2505,7 +2520,7 @@ impl Manager{
      }
     },
     #[cfg(not(feature="slint-about"))]
-    Organize::PreviewPick(..)|Organize::PreviewPair(_)=>{
+    Organize::PreviewPick(..)|Organize::PreviewPair(_)|Organize::PreviewSwap=>{
      self.organizer.act(op,&mut self.frame);
      self.launcher_focus=Some(choice);
     },
@@ -2516,6 +2531,7 @@ impl Manager{
      self.launcher_focus=self.launcher_choices().iter().position(|&(_,a,_,_)|match (a,preset){
       (OrganizerAction(Organize::PreviewPick(x,y)),Some(PlacementIntent::Single(px,py)))=>x==px&&y==py,
       (OrganizerAction(Organize::PreviewPair(h)),Some(PlacementIntent::Pair(ph)))=>h==ph,
+      (OrganizerAction(Organize::PreviewSwap),Some(PlacementIntent::Swap))=>true,
       _=>false,
      });
     },
@@ -3848,6 +3864,8 @@ impl Manager{
      if self.organizer.placement_preview.is_some_and(|p|matches!(p.preset,PlacementIntent::Single(px,py) if x==px&&y==py))&&self.organizer.proposed_placement(&self.frame).is_some())
      ||matches!(action,OrganizerAction(Organize::PreviewPair(h))
      if self.organizer.placement_preview.is_some_and(|p|matches!(p.preset,PlacementIntent::Pair(ph) if h==ph))&&self.organizer.proposed_placement(&self.frame).is_some())
+     ||matches!(action,OrganizerAction(Organize::PreviewSwap)
+     if self.organizer.placement_preview.is_some_and(|p|matches!(p.preset,PlacementIntent::Swap))&&self.organizer.proposed_placement(&self.frame).is_some())
      ||matches!(action,LauncherAction::Converter(desktop_converter::Key::Mode(mode)) if self.converter.mode()==mode)
      ||matches!(action,LauncherAction::Converter(desktop_converter::Key::DurationPart(field)) if self.converter.duration_field()==Some(field))
      ||matches!(action,LauncherAction::Capacity(desktop_capacity::Key::Unit(unit)) if self.capacity.unit()==unit);

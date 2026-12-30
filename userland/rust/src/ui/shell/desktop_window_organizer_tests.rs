@@ -737,7 +737,7 @@ fn pair_fit_preserves_extents_and_nonoverlap_with_exact_undo_redo(){
   }
   click(&mut m,94,height-255);
   m.control(b"K\x10").unwrap(); // Apply is previous from first choice.
-  assert_eq!(m.launcher_focus,Some(3));
+  assert_eq!(m.launcher_focus,Some(4));
   m.control(b"K\n").unwrap();
   assert_eq!(positions(&m),expected);
   assert_eq!(m.organizer.undo,Some(original_pos));assert_eq!(m.front(),original.front);
@@ -749,6 +749,39 @@ fn pair_fit_preserves_extents_and_nonoverlap_with_exact_undo_redo(){
   click(&mut m,60,height-218);assert_eq!(positions(&m),original_pos);
   click(&mut m,260,height-218);assert_eq!(positions(&m),expected);
   click(&mut m,60,height-218);assert_eq!(state(&m).windows,original.windows);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn pair_swap_preview_rejects_clipping_and_undo_restores_exact_original(){
+ for (width,height) in [(640,480),(1280,800)]{
+  let mut frame=fixture(width,height);
+  // Both unequal windows can fit at these locations exactly.
+  frame.windows[0].x=10;frame.windows[0].y=70;
+  frame.windows[1].x=30;frame.windows[1].y=85;
+  let mut m=Manager::new(&frame.wire()).unwrap();
+  let original=state(&m);let before=positions(&m);
+  click(&mut m,602,height-25);click(&mut m,470,height-160);
+  click(&mut m,470,height-255);
+  assert_eq!(positions(&m),before);
+  assert_eq!(m.organizer.proposed_placement(&m.frame),Some([before[1],before[0]]));
+  assert_eq!(m.organizer.undo,None);
+  click(&mut m,92,height-72);assert_eq!(positions(&m),before);
+  m.control(b"K\n").unwrap();
+  click(&mut m,470,height-255);click(&mut m,470,height-72);
+  assert_eq!(positions(&m),[before[1],before[0]]);
+  assert_eq!(m.organizer.undo,Some(before));assert_eq!(m.front(),original.front);
+  assert_eq!(m.launcher_focus,Some(2));
+  click(&mut m,92,height-72);click(&mut m,470,height-218);click(&mut m,60,height-218);
+  assert_eq!(state(&m).windows,original.windows);
+  // A wider Terminal may not fit at the narrower Files right edge.
+  frame.windows[0].x=width-frame.windows[0].width;
+  let mut o=WindowOrganizer::default();let old=WindowOrganizer::positions(&frame);
+  o.act(Organize::PreviewSwap,&mut frame);
+  assert_eq!(o.pair_status(&frame,false),b"PAIR DOES NOT FIT");
+  assert!(!o.enabled(Organize::PreviewApply,&frame,false));
+  o.act(Organize::PreviewApply,&mut frame);assert_eq!(WindowOrganizer::positions(&frame),old);
  }
 }
 

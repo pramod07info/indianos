@@ -6155,6 +6155,14 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(empty_pair, "organizer-pair-files-next", "NONE")
     verify_text_pixels(empty_pair, "organizer-pair-status", "CHOOSE AN ARRANGEMENT")
     tx, ty = width - win_w - 36, height - win_h - 65
+    click(470,255) # Exact swap preview; no action until Apply.
+    park_preview()
+    swap_pair=shot("pair-fit-swap-preview")
+    for slot,live,proposed in (("files","45 X 75",f"{tx} X {ty}"),("term",f"{tx} X {ty}","45 X 75")):
+        verify_text_pixels(swap_pair,f"organizer-pair-{slot}-live",live)
+        verify_text_pixels(swap_pair,f"organizer-pair-{slot}-next",proposed)
+    verify_text_pixels(swap_pair,"organizer-pair-status","REVIEW BEFORE APPLY")
+    click(94,72);click(470,160) # Cancel and reopen with unchanged geometry.
     click(380, 255)  # Stacked cannot fit these actual equal-size clients.
     park_preview()
     stacked = shot("pair-fit-stacked")
