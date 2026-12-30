@@ -663,6 +663,9 @@ impl Pane {
             if key == b'o' {
                 self.reader.inspector.begin_occurrences();
                 self.page = Page::ReaderInspectOccurrences;
+            } else if key == b'n' {
+                if self.reader.review_nearest_occurrence() { self.page = Page::ReaderInspectOccurrences; }
+                else { self.set_preview(b"NO MATCHING BYTE"); }
             } else if matches!(key, b'g' | b'l') {
                 if self.reader.jump_occurrence(key == b'l') {
                     self.page = Page::Reader;

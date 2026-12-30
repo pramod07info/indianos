@@ -1150,6 +1150,24 @@ fn byte_occurrence_review_is_bounded_absolute_and_read_only_until_jump() {
 }
 
 #[test]
+fn nearest_byte_occurrence_review_respects_scope_ties_and_preserves_location(){
+    use files_browser::reader::{Reader, JumpUnit, inspect::{Scope,Class}};
+    let mut r=Reader::new();r.load(b"xx aabaabax",false);
+    r.choose_jump(JumpUnit::Byte);r.digit(b'3');assert!(r.submit_jump());assert!(r.mark_range(false));
+    r.choose_jump(JumpUnit::Byte);r.digit(b'9');assert!(r.submit_jump());assert!(r.mark_range(true));
+    assert!(r.set_inspection_scope(Scope::Range));r.inspector.selected=b'a';
+    r.choose_jump(JumpUnit::Byte);r.digit(b'5');assert!(r.submit_jump());
+    let location=r.location();let visits=r.tools.visit_position();let range=r.selected_range().to_vec();
+    assert!(r.review_nearest_occurrence());assert_eq!(r.current_occurrence_offset(),Some(4));
+    assert_eq!(r.location(),location);assert_eq!(r.tools.visit_position(),visits);assert_eq!(r.selected_range(),range);
+    r.choose_jump(JumpUnit::Byte);r.digit(b'0');assert!(r.submit_jump());
+    assert!(r.review_nearest_occurrence());assert_eq!(r.current_occurrence_offset(),Some(3));
+    r.choose_jump(JumpUnit::Byte);r.digit(b'1');r.digit(b'0');assert!(r.submit_jump());
+    assert!(r.review_nearest_occurrence());assert_eq!(r.current_occurrence_offset(),Some(9));
+    r.inspector.class=Class::Digit;assert!(!r.review_nearest_occurrence());assert_eq!(r.location(),10);
+    r.inspector.class=Class::All;assert!(r.review_nearest_occurrence());assert!(r.jump_current_occurrence());assert_eq!(r.location(),9);
+}
+#[test]
 fn frequency_buckets_match_independent_sort_for_every_class_and_distribution() {
     use files_browser::reader::inspect::{classify, Class, Inspector, Order};
     let mut inputs = vec![vec![], vec![0;128], (0..128u8).collect(), (128..=255u8).collect()];

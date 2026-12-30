@@ -1058,7 +1058,7 @@ fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD
             rows[4].push(b" LAST ");
             rows[4].number(start + model.occurrence(bytes, true).unwrap_or(0));
         } else { rows[1].push(b"NO MATCHING BYTE"); }
-        rows[5].push(if status == b" " { b"G/L JUMP O ALL TAB" } else { status });
+        rows[5].push(if status == b" " { b"G/L JUMP N NEAR O ALL" } else { status });
         write_span(&mut rows[6], start, bytes.len());
         return rows;
     }

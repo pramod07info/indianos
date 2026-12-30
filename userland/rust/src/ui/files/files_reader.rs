@@ -261,6 +261,11 @@ impl Reader {
         self.with_inspector(|model, bytes| model.reconcile(bytes));
         true
     }
+    pub fn review_nearest_occurrence(&mut self) -> bool {
+        let scope = self.inspection_range();
+        let target = self.location().saturating_sub(scope.start);
+        self.inspector.nearest_occurrence(&self.bytes[scope], target)
+    }
     pub fn jump_current_occurrence(&mut self) -> bool {
         let Some(offset) = self.current_occurrence_offset() else { return false; };
         self.go_to(offset);

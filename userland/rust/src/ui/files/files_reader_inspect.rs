@@ -133,6 +133,16 @@ impl Inspector {
         Some(Bucket { value: self.selected, count: n as u8 })
     }
     pub fn begin_occurrences(&mut self) { self.occurrence_index = 0; }
+    // Pick the nearest matching byte within the active scope. Ties use the
+    // lower offset; this changes only the review ordinal, never the cursor.
+    pub fn nearest_occurrence(&mut self, bytes: &[u8], target: usize) -> bool {
+        let Some(bucket) = self.selected(bytes) else { return false; };
+        let nearest = bytes.iter().enumerate().filter(|&(_, b)| *b == bucket.value)
+            .enumerate().min_by_key(|&(_, (offset, _))| offset.abs_diff(target));
+        if let Some((index, _)) = nearest { self.occurrence_index = index as u8; true }
+        else { false }
+    }
+
     pub fn step_occurrence(&mut self, bytes: &[u8], delta: i16) {
         if let Some(bucket) = self.selected(bytes) {
             self.occurrence_index = (i16::from(self.occurrence_index).saturating_add(delta))
