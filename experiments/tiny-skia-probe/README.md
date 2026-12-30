@@ -1,0 +1,57 @@
+# Optional tiny-skia geometry probe
+
+This is an isolated experiment for graphics ledger F01, not a new compositor,
+default renderer, application slot, or dependency of the desktop or console.
+It pins tiny-skia 0.12.0 (the version already present in the optional Slint
+lockfile) with only its no-std floating-point feature. The probe library itself
+is `no_std`; the benchmark driver is a host-only executable.
+
+The gap under review is a bounded antialiased rounded selection plate.
+The 320 × 240 RGBA buffer matches the dimensions of the existing bounded
+client canvas for this experiment. The control compares a single opaque,
+integer-aligned rectangle against a scalar row slice fill equivalent to
+the native rectangle operation. The complete RGBA buffers must be identical.
+The separate rounded path test checks exact interior ink, transparent
+outside pixels, partial coverage, and guard bytes; it does **not** assume
+that the native rectangular fill produces the same rounded geometry.
+
+From the repository root, with the pinned Rust 1.101.0 toolchain, target
+`x86_64-unknown-none`, and cached registry packages:
+
+```sh
+cargo +1.101.0 test --manifest-path experiments/tiny-skia-probe/Cargo.toml --locked --offline --release
+cargo +1.101.0 build --manifest-path experiments/tiny-skia-probe/Cargo.toml --target x86_64-unknown-none --lib --locked --offline --release
+cargo +1.101.0 tree --manifest-path experiments/tiny-skia-probe/Cargo.toml --target x86_64-unknown-none --locked --offline -e features
+cargo +1.101.0 run --manifest-path experiments/tiny-skia-probe/Cargo.toml --locked --offline --release --bin benchmark
+```
+
+The host benchmark reports repeated clear-and-draw observations, not a
+controlled guest or GPU latency number. The rounded path invokes the
+dependency's path builder and can allocate. A freestanding target library
+build is feature-closure evidence only: it does not link or execute a
+guest process, qualify the guest allocator, establish FPU context safety,
+or prove selected-volume and input ownership. The existing native renderer
+and optional Slint pilot remain unchanged. F01 stays in progress until
+a linked, bounded, actual target experiment and relevant QEMU evidence
+are independently reviewed. F02 remains deferred; no second always-on
+renderer is added and no production adoption is implied.
+
+## Local observations, 2026-12-30
+
+Rust 1.101.0, release/offline: 2 host tests passed and the target rlib
+built. The lockfile SHA-256 is
+`4116e8b66f09b8af9d3827a7523cecf7ccb389a4067608b516dc2c915b315e6c`.
+The candidate enables no-std-float (no tiny-skia std, simd, or PNG
+feature); transitive feature flags still include libm arch and
+bytemuck aarch64_simd. No claim of CPU/FPU context safety follows.
+
+| Operation (300 frames per run) | Five-run median | Observed range |
+|---|---:|---:|
+| Scalar integer rectangle | 5.86 ms | 4.14–8.73 ms |
+| tiny-skia integer rectangle | 4.32 ms | 3.16–7.22 ms |
+| tiny-skia rounded path | 27.29 ms | 22.20–37.56 ms |
+
+The ranges overlap for the integer control and the rounded operation
+provides different geometry, so these measurements do not choose a
+production renderer. The 22,802-byte probe rlib and 2,098,394-byte
+candidate rlib include compiler metadata and are not mapped ELF sizes.

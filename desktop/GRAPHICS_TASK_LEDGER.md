@@ -41,7 +41,7 @@ For future reviews, keep task IDs stable. Use **Planned**, **In progress**, **Bl
 | E05 | A4 | Verify viewport, focus order and visual accessibility | E04 | Minimum viewport examples, keyboard walkthrough and contrast checks | Verified |
 | E06 | A4 | Ship the pilot with measurable opt-in/promotion criteria | E05 | Exact-main evidence, owner and rollback test; default remains explicit | In progress |
 | E07 | A4 | Define Orbit reuse and Ops Plane headless boundary | E03 | Shared interface inventory and dependency isolation check | In progress |
-| F01 | A5 | Benchmark tiny-skia for a defined vector drawing gap | D05 | Pinned no-std/alloc feasibility, visual parity and comparative measurements | Planned |
+| F01 | A5 | Benchmark tiny-skia for a defined vector drawing gap | D05 | Pinned no-std/alloc feasibility, visual parity and comparative measurements | In progress |
 | F02 | A5 | Decide whether to retain, integrate or defer tiny-skia | F01 | Evidence-backed decision; no duplicate always-on renderer | Deferred |
 | F03 | A5 | Design the future GPU backend and submission interface | D08 | Separate architecture, target hardware list, resource/lifecycle boundaries | Planned |
 | F04 | A5 | Prototype WGSL validation and software fallback behavior | F03 | Pinned toolchain, deterministic fixtures, CPU fallback kept functional | Planned |
@@ -878,3 +878,23 @@ matrix-to-viewport bindings passed. This is the repaired head's evidence
 only, not the new held-pointer test or an active Slint gesture fault. The
 native renderer remains the default and D01, D02, B06, D04, D05 and D08
 remain in progress.
+
+### F01 isolated rounded geometry evaluation (local candidate)
+
+The [standalone tiny-skia probe](../experiments/tiny-skia-probe/README.md)
+pins the candidate already present in the optional Slint lockfile. It
+compares an opaque integer rectangle with an equivalent scalar row fill
+and separately tests bounded antialiased rounded geometry, with no
+dependency changes to the native desktop, console, or Slint runtime.
+Host timing and target rlib build are intentionally scoped evidence;
+allocator/link/runtime/QEMU qualification, release licensing, and a
+production renderer decision are not inferred from them. Local Rust 1.101.0 release/offline host tests passed both cases; the
+`x86_64-unknown-none` rlib built with only the candidate's no-std-float
+feature. The 320 × 240 pinned buffer control matched every byte. Five
+300-frame host runs (clear + draw, rotating order) observed median
+5.86 ms for scalar rectangle, 4.32 ms candidate rectangle, and
+27.29 ms rounded path. The scalar byte-fill control is not a timing
+benchmark of the production u32 scanline compositor. The new rlib is
+metadata/code, not a linked resident guest footprint; no target allocator,
+FPU, active input, or physical-device claim is made. F01 remains In
+progress and F02 Deferred.
