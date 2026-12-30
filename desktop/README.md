@@ -357,3 +357,7 @@ Window Organizer practice opens the real organizer, uses the existing
 preview/apply rules, and offers a dedicated Tour return. Closing the practice
 discards unconfirmed previews, retains explicit moves, and preserves the
 lesson progress without launching another app.
+
+Screen Check Pixels displays physical one-pixel RGB stripes alongside two-
+pixel CMY patterns. It supplements the grayscale grid and channel ramps,
+uses exact framebuffer values regardless of theme, and changes no settings.

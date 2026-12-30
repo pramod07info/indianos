@@ -4706,6 +4706,15 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
                     expected=(255,255,255) if vertical or horizontal or checker else (0,0,0)
                     if rgb_at(geometry,x,height+yy)!=expected:
                         raise AssertionError(f"Screen Check complete grid mismatch at {x},{yy}")
+            click(center,(295,height-274))
+            channels=shot("screen-check-color-pixels")
+            verify_text_pixels(channels,"settings-title","COLOR PIXEL ALIGNMENT",(6,29))
+            prim=((255,0,0),(0,255,0),(0,0,255))
+            sec=((0,255,255),(255,0,255),(255,255,0))
+            for dy in range(38):
+                for x in range(144):
+                    if rgb_at(channels,42+x,height-227+dy)!=prim[x%3] or rgb_at(channels,192+x,height-227+dy)!=sec[(x//2+dy//2)%3]:
+                        raise AssertionError("Color channel pixel alignment mismatch")
             click(center, (295, height - 86))
             ends = shot("screen-check-endpoints")
             for offset, levels in ((225,(0,1,2,4,8,16)),(173,(239,247,251,253,254,255))):

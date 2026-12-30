@@ -6,6 +6,7 @@ use super::{LauncherAction, LauncherChoice, Manager, SceneRow, SettingsPage,
 pub(super) enum Pattern { Tones, Labels, Focus,
     #[cfg(not(feature="slint-about"))] Colors,
     #[cfg(not(feature="slint-about"))] Geometry,
+    #[cfg(not(feature="slint-about"))] Pixels,
     #[cfg(not(feature="slint-about"))] Ends,
 }
 
@@ -14,7 +15,8 @@ impl Pattern {
         match self { Self::Tones => 0, Self::Labels => 1, Self::Focus => 2,
             #[cfg(not(feature="slint-about"))] Self::Colors => 4,
             #[cfg(not(feature="slint-about"))] Self::Geometry => 5,
-            #[cfg(not(feature="slint-about"))] Self::Ends => 6,
+            #[cfg(not(feature="slint-about"))] Self::Pixels => 6,
+            #[cfg(not(feature="slint-about"))] Self::Ends => 7,
         }
     }
 }
@@ -37,6 +39,8 @@ pub(super) const ACTIONS: &[LauncherChoice] = &[
     ((116,100,84,28), LauncherAction::Settings(SettingsPage::ScreenCheck(Pattern::Colors)), b"RGB", b"RGB"),
     #[cfg(not(feature="slint-about"))]
     ((204,100,72,28), LauncherAction::Settings(SettingsPage::ScreenCheck(Pattern::Geometry)), b"GRID", b"GRID"),
+    #[cfg(not(feature="slint-about"))]
+    ((248,285,100,22), LauncherAction::Settings(SettingsPage::ScreenCheck(Pattern::Pixels)), b"PIXELS", b"PIXELS"),
     #[cfg(not(feature="slint-about"))]
     ((280,100,68,28), LauncherAction::Settings(SettingsPage::ScreenCheck(Pattern::Ends)), b"ENDS", b"ENDS"),
 ];
@@ -123,6 +127,24 @@ pub(super) fn draw(row: &mut SceneRow<'_>, h: i32, pattern: Pattern, manager: &M
                 }
             }
             caption(row,h-if large{181}else{176},b"VERT HORIZ CHECKER",ink,large);
+        }
+        #[cfg(not(feature="slint-about"))]
+        Pattern::Pixels => {
+            caption(row,h-252,b"COLOR PIXEL ALIGNMENT",ink,large);
+            if (h-227..h-189).contains(&row.y) {
+                row.fill(42,row.y,294,1,rgb(0,0,0));
+                let dy=(row.y-(h-227)) as usize;
+                for (start,step,colors) in [(42,1,[rgb(255,0,0),rgb(0,255,0),rgb(0,0,255)]),
+                                             (192,2,[rgb(0,255,255),rgb(255,0,255),rgb(255,255,0)])]{
+                    if let Some(pixels)=row.pixels.get_mut(start..){
+                        for (x,pixel) in pixels.iter_mut().take(144).enumerate(){
+                            let phase=if step==2{dy/2}else{0};
+                            *pixel=colors[(x/step+phase)%3];
+                        }
+                    }
+                }
+            }
+            caption(row,h-if large{181}else{176},b"RGB 1PX CMY 2PX",ink,large);
         }
         #[cfg(not(feature="slint-about"))]
         Pattern::Ends => {
@@ -436,7 +458,7 @@ mod tests {
                 if large{m.access_tools.apply(LARGE_LABELS,&mut m.launcher_focus);}
                 for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
                     m.access=access;m.launcher_focus=None;
-                    for (slot,label) in [b"NONE".as_slice(),b"TONES",b"LABELS",b"FOCUS",b"BACK",b"RGB",b"GRID",b"ENDS"].into_iter().enumerate(){
+                    for (slot,label) in [b"NONE".as_slice(),b"TONES",b"LABELS",b"FOCUS",b"BACK",b"RGB",b"GRID",b"PIXELS",b"ENDS"].into_iter().enumerate(){
                         if slot>0{keys(&mut m,b"\t");assert_eq!(m.launcher_focus,Some(slot-1));}
                         let mut text=b"KEY FOCUS ".to_vec();text.extend_from_slice(label);
                         let scale=if large{3}else{2};
@@ -509,6 +531,37 @@ mod tests {
 
     #[cfg(not(feature="slint-about"))]
     #[test]
+    fn channel_pixel_patterns_match_every_sample_and_both_color_masks(){
+        use super::super::desktop_accessibility_extra::LARGE_LABELS;
+        for (w,h) in [(640u16,480u16),(1280,800)]{
+            let mut m=desktop_at(w,h);let windows=m.frame.windows;let front=m.front();
+            m.open_settings();m.settings=Some(SettingsPage::ScreenCheck(Pattern::Pixels));
+            for large in [false,true]{
+                if large{m.access_tools.apply(LARGE_LABELS,&mut m.launcher_focus);}
+                for access in [0,HIGH_CONTRAST]{
+                    m.access=access;
+                    for (masks,primary,secondary) in [
+                        ([0xff0000,0xff00,0xff],[0xff0000,0xff00,0xff],[0x00ffff,0xff00ff,0xffff00]),
+                        ([0xff,0xff00,0xff0000],[0xff,0xff00,0xff0000],[0xffff00,0xff00ff,0x00ffff]),
+                    ]{
+                        for dy in 0..38{
+                            let mut row=vec![0;usize::from(w)];
+                            m.render_row(h-227+dy as u16,&mut row,masks,|_,_,_|Some(())).unwrap();
+                            for x in 0..144{
+                                assert_eq!(row[42+x],primary[x%3]);
+                                assert_eq!(row[192+x],secondary[(x/2+dy/2)%3]);
+                            }
+                            assert_eq!(&row[186..192],&[0;6]);
+                        }
+                    }
+                    assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),front);assert_eq!(m.access,access);
+                }
+            }
+        }
+    }
+
+    #[cfg(not(feature="slint-about"))]
+    #[test]
     fn near_endpoint_steps_are_exact_read_only_and_reachable(){
         // Every visible label fits even with the reading aid's 2x fallback.
         for &((_,_,width,_),_,label,_) in ACTIONS {
@@ -521,7 +574,7 @@ mod tests {
             // Reverse from Tones to the new last choice.
             keys(&mut m,b"\x10\n");
             assert!(m.settings==Some(SettingsPage::ScreenCheck(Pattern::Ends)));
-            assert_eq!(m.launcher_focus,Some(6));
+            assert_eq!(m.launcher_focus,Some(7));
             for access in [0,HIGH_CONTRAST] {
                 m.access=access;
                 for masks in [[0xff0000,0xff00,0xff],[0xff,0xff00,0xff0000]] {
