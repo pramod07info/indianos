@@ -1023,3 +1023,44 @@ fn saved_entry_rule_review_reports_all_blockers_and_rejects_stale_entry() {
     assert_eq!(entry_rule_fields(&b,ListingStatus::Unavailable,true,b"")[2].bytes(),b"LIST UNAVAILABLE");
     assert_eq!(entry_rule_fields(&b,ListingStatus::Ready,false,b"")[1].bytes(),b"NO SAVED ITEM");
 }
+
+#[test]
+fn byte_occurrence_review_is_bounded_absolute_and_read_only_until_jump() {
+    use files_browser::reader::{Reader, JumpUnit, inspect::Scope};
+    use files_browser_view::{reader_fields, Page};
+    let mut r = Reader::new();
+    r.load(b"xx aabaabax", false);
+    r.choose_jump(JumpUnit::Byte); r.digit(b'3'); assert!(r.submit_jump());
+    assert!(r.mark_range(false));
+    r.choose_jump(JumpUnit::Byte); r.digit(b'9'); assert!(r.submit_jump());
+    assert!(r.mark_range(true));
+    assert!(r.set_inspection_scope(Scope::Range));
+    r.inspector.selected = b'a';
+    r.inspector.begin_occurrences();
+    let location = r.location();
+    let visits = r.tools.visit_position();
+    let range = r.selected_range().to_vec();
+    let review = |r: &Reader| reader_fields(r, Page::ReaderInspectOccurrences, None, b" ");
+    assert_eq!(review(&r)[2].bytes(), b"OCC 1 OF 5");
+    assert_eq!(review(&r)[3].bytes(), b"OFFSET 3");
+    r.with_inspector(|i, b| i.step_occurrence(b, 2));
+    assert_eq!(review(&r)[2].bytes(), b"OCC 3 OF 5");
+    assert_eq!(review(&r)[3].bytes(), b"OFFSET 6");
+    r.with_inspector(|i, b| i.step_occurrence(b, 128));
+    assert_eq!(review(&r)[3].bytes(), b"OFFSET 9");
+    r.with_inspector(|i, b| i.step_occurrence(b, -128));
+    assert_eq!(review(&r)[3].bytes(), b"OFFSET 3");
+    assert_eq!(r.location(), location);
+    assert_eq!(r.tools.visit_position(), visits);
+    assert_eq!(r.selected_range(), range.as_slice());
+    r.with_inspector(|i, b| i.step_occurrence(b, 2));
+    assert!(r.jump_current_occurrence());
+    assert_eq!(r.location(), 6);
+    assert_eq!(r.selected_range(), range.as_slice());
+    r.inspector.selected = b'z';
+    assert_eq!(review(&r)[1].bytes(), b"NO MATCHING BYTE");
+    assert!(!r.jump_current_occurrence());
+    assert_eq!(r.location(), 6);
+    r.load(b"", false);
+    assert!(!r.jump_current_occurrence());
+}

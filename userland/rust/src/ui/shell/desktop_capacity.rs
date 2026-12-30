@@ -342,8 +342,8 @@ const fn plan_choices(family:&'static [u8])->[LauncherChoice;5]{
  [((32,112,153,28),LauncherAction::Capacity(Key::PlanStep(true)),b"PREVIOUS",b""),
   ((195,112,153,28),LauncherAction::Capacity(Key::PlanStep(false)),b"NEXT",b""),
   ((32,76,104,28),LauncherAction::Capacity(Key::PlanFamily),family,b""),
-  ((195,76,153,28),LauncherAction::Capacity(Key::PlanClose),b"BACK",b""),
-  ((140,76,51,28),LauncherAction::Capacity(Key::FitReview),b"FIT",b"")]
+  ((210,76,138,28),LauncherAction::Capacity(Key::PlanClose),b"BACK",b""),
+  ((140,76,65,28),LauncherAction::Capacity(Key::FitReview),b"FIT",b"")]
 }
 const PLAN_IEC:[LauncherChoice;5]=plan_choices(b"TO SI");
 const PLAN_SI:[LauncherChoice;5]=plan_choices(b"TO IEC");
@@ -419,7 +419,7 @@ mod tests{
    m.capacity=Capacity::seeded(1025);m.capacity.apply(Key::Unit(Unit::Kib));m.capacity.apply(Key::Swap);
    m.capacity.apply(Key::Digit(7));m.capacity.apply(Key::Family);m.capacity.apply(Key::Swap);m.capacity.apply(Key::Overview);
    let before=m.capacity;click(&mut m,200,height-229);assert_eq!(m.capacity.plan,Some((Unit::Kib,false)));
-   verify(&mut m,false,&[(42,231,300,b"1025"),(138,208,204,b"KIB"),(138,185,204,b"2"),(138,162,204,b"1023"),(42,139,300,b"TOT 2048")]);
+   verify(&mut m,false,&[(150,71,45,b"FIT"),(42,231,300,b"1025"),(138,208,204,b"KIB"),(138,185,204,b"2"),(138,162,204,b"1023"),(42,139,300,b"TOT 2048")]);
    click(&mut m,100,height-62);assert_eq!(m.capacity.plan,Some((Unit::Kib,true)));
    let plan=m.capacity;click(&mut m,166,height-62);assert!(m.capacity.fit_review);
    verify(&mut m,false,&[(42,231,300,b"1025"),(42,185,300,b"7000000000"),(42,162,300,b"SPARE BYTES"),(42,139,300,b"6999998975")]);
@@ -435,7 +435,7 @@ mod tests{
    m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
    m.capacity=Capacity::seeded(u64::MAX);m.capacity.apply(Key::Unit(Unit::Kib));m.capacity.apply(Key::Overview);let before=m.capacity;
    click(&mut m,100,height-92);assert_eq!(m.capacity.plan,Some((Unit::Kib,false)));
-   verify(&mut m,true,&[(42,231,300,b"18446744073709551615"),(138,185,204,b"18014398509481984"),(138,162,204,b"1"),(42,139,300,b"TOTAL OUT OF RANGE")]);
+   verify(&mut m,true,&[(150,73,45,b"FIT"),(42,231,300,b"18446744073709551615"),(138,185,204,b"18014398509481984"),(138,162,204,b"1"),(42,139,300,b"TOTAL OUT OF RANGE")]);
    click(&mut m,166,height-62);assert!(m.capacity.fit_review);
    verify(&mut m,true,&[(42,231,300,b"18446744073709551615"),(42,185,300,b"NOT AVAILABLE"),(42,162,300,b"CHECK COUNT INPUT"),(42,139,300,b"NO DISK ACCESS")]);
    click(&mut m,250,height-62);

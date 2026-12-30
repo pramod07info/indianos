@@ -651,9 +651,9 @@ mod tests{
 
 pub(super) fn draw(scene:&mut super::SceneRow<'_>,h:i32,manager:&super::Manager,page:Page,ink:u32){
  match page{
-  Page::Course=>manager.help_course.draw(scene,h,ink),
+  Page::Course=>manager.help_course.draw(scene,h,ink,manager.access_tools.large_labels()),
   #[cfg(not(feature="slint-about"))] Page::CourseIndex(second)=>manager.help_course.draw_index(scene,h,ink,second),
-  #[cfg(not(feature="slint-about"))] Page::CourseReset=>manager.help_course.draw_reset(scene,h,ink),
+  #[cfg(not(feature="slint-about"))] Page::CourseReset=>manager.help_course.draw_reset(scene,h,ink,manager.access_tools.large_labels()),
   Page::Start=>scene.text(42,h-248,b"A APPS  G SET  S SEARCH",ink),
   #[cfg(not(feature="slint-about"))] Page::HindiPilot=>{
    let large=manager.access_tools.large_labels();
@@ -810,22 +810,31 @@ impl Course{
  #[cfg(not(feature="slint-about"))]
  fn snapshot(self)->(u8,ReadMask,bool){(self.lesson,self.read,self.expanded)}
  #[cfg(not(feature="slint-about"))]
- fn draw_reset(self,scene:&mut super::SceneRow<'_>,h:i32,ink:u32){
+ fn draw_reset(self,scene:&mut super::SceneRow<'_>,h:i32,ink:u32,large:bool){
+  if large{
+   use super::dock_quick::fitted_label;
+   fitted_label(scene,42,h-250,306,b"RESET SESSION PROGRESS",true,ink);
+   fitted_label(scene,42,h-226,306,LESSONS[usize::from(self.lesson)].0,true,ink);
+   self.draw_progress(scene,h-202,42,306,true,ink);
+   fitted_label(scene,42,h-178,306,b"FIRST LESSON / 0 READ",true,ink);
+   fitted_label(scene,42,h-154,306,b"NO APP OR FILE CHANGES",true,ink);
+   return;
+  }
   scene.text(42,h-250,b"RESET SESSION PROGRESS",ink);
   scene.text(42,h-231,LESSONS[usize::from(self.lesson)].0,ink);
-  self.draw_progress(scene,h-212,42,ink);
+  self.draw_progress(scene,h-212,42,306,false,ink);
   scene.text(42,h-190,b"FIRST LESSON / 0 READ",ink);
   scene.text(42,h-168,b"NO APP OR FILE CHANGES",ink);
  }
  #[cfg(not(feature="slint-about"))]
- fn draw_progress(self,scene:&mut super::SceneRow<'_>,y:i32,x:i32,ink:u32){
+ fn draw_progress(self,scene:&mut super::SceneRow<'_>,y:i32,x:i32,width:i32,large:bool,ink:u32){
   let mut status=[0;13];let mut len=0;
   for (value,suffix) in [(u64::from(self.lesson)+1,b"/".as_slice()),(LESSONS.len() as u64,b" "),(u64::from(self.read.count_ones()),b" READ")]{
    let (number,n)=super::desktop_capacity::decimal(value);
    status[len..len+n].copy_from_slice(&number[..n]);len+=n;
    status[len..len+suffix.len()].copy_from_slice(suffix);len+=suffix.len();
   }
-  scene.text(x,y,&status[..len],ink);
+  super::dock_quick::fitted_label(scene,x,y,width,&status[..len],large,ink);
  }
 
  #[cfg(not(feature="slint-about"))]
@@ -877,19 +886,29 @@ impl Course{
   }
   #[cfg(not(feature="slint-about"))] if self.snapshot()!=before{self.reset_undo=None;}
  }
- fn draw(self,scene:&mut super::SceneRow<'_>,h:i32,ink:u32){
+ fn draw(self,scene:&mut super::SceneRow<'_>,h:i32,ink:u32,_large:bool){
   let (title,short,detail)=LESSONS[usize::from(self.lesson)];
+  let explanation:&[u8]=if self.expanded{detail}else if self.read==ALL{b"TOUR COMPLETE"}else if self.read&(1<<self.lesson)!=0{b"LESSON MARKED READ"}else{b"LESSON NOT YET READ"};
+  #[cfg(not(feature="slint-about"))]
+  if _large{
+   // Use the available 69 rows above the existing action grid.
+   for (offset,label) in [(261,title),(237,short),(214,explanation)]{
+    super::dock_quick::fitted_label(scene,42,h-offset,306,label,true,ink);
+   }
+   self.draw_progress(scene,h-64,32,154,true,ink);
+   return;
+  }
   #[cfg(feature="slint-about")] let count=self.read.count_ones() as u8;
   #[cfg(feature="slint-about")]
   let status=[b'0'+self.lesson+1,b'/',b'0'+LESSONS.len() as u8,b' ',b' ',b'0'+count,b' ',b'R',b'E',b'A',b'D'];
   scene.text(42,h-250,title,ink);
   scene.text(42,h-231,short,ink);
-  scene.text(42,h-212,if self.expanded{detail}else if self.read==ALL{b"TOUR COMPLETE"}else if self.read&(1<<self.lesson)!=0{b"LESSON MARKED READ"}else{b"LESSON NOT YET READ"},ink);
+  scene.text(42,h-212,explanation,ink);
   #[cfg(feature="slint-about")]
   scene.text(42,h-64,&status,ink);
   #[cfg(not(feature="slint-about"))]
   {
-   self.draw_progress(scene,h-64,32,ink);
+   self.draw_progress(scene,h-64,32,162,false,ink);
   }
  }
 }
@@ -1115,4 +1134,59 @@ mod course_tests{
    assert_eq!(m.help_course.lesson(),lesson);
   }
  }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn guided_settings_return_preserves_progress_and_enlarged_lesson_content(){
+  use super::super::{font,HIGH_CONTRAST,STRONG_FOCUS,desktop_accessibility_extra as aids};
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=super::tests::manager();m.frame.width=w;m.frame.height=h;
+   m.frame.windows[1].x=290;m.frame.windows[1].y=170;
+   m.frame.pointer_x=w-30;m.frame.pointer_y=h/2;
+   m.open_settings();m.settings=Some(SettingsPage::Guide(Page::Course));
+   m.help_course.apply(Action::Read);m.help_course.apply(Action::Expand);
+   m.access_tools.apply(aids::LARGE_LABELS,&mut m.launcher_focus);
+   // Every full title, explanation and progress field remains visible with
+   // both live palettes; derive the expected pixels independently.
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST|STRONG_FOCUS,0xffffff)]{
+    m.access=access;
+    for (slot,&(title,short,detail)) in LESSONS.iter().enumerate(){
+     m.help_course.apply(Action::Lesson(slot as u8));
+     let progress=format!("{}/10 1 READ",slot+1);
+     for (off,label,span,x) in [(261,title,306,42),(237,short,306,42),(214,detail,306,42),(64,progress.as_bytes(),154,32)]{
+      let scale=if label.len()*18<=span{3}else{2};
+      let pitch=if label.len()*scale*6<=span{scale*6}else{scale*5+1};
+      assert!((label.len()-1)*pitch+5*scale<=span);
+      for dy in 0..21{
+       let mut pixels=vec![0;usize::from(w)];m.render_row(h-off+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+       for dx in 0..span{
+        let(col,bit)=(dx/pitch,dx%pitch);
+        let lit=col<label.len()&&bit<scale*5&&font::glyph(label[col])[dy/3]&(1<<(4-bit/scale))!=0;
+        assert_eq!(pixels[x+dx]==ink,lit,"{w} {access} lesson {slot} line {off} {dx},{dy}");
+       }
+      }
+     }
+    }
+   }
+   let click=|m:&mut super::super::Manager,x:u16,y:u16|{for down in [1,0]{m.control(&[b'M',x as u8,(x>>8)as u8,y as u8,(y>>8)as u8,down]).unwrap();}};
+   // Display demo uses the real screen-check child and its original Back.
+   m.help_course.apply(Action::Lesson(4));let before=m.help_course.snapshot();let windows=m.frame.windows;
+   click(&mut m,270,h-115);assert!(m.settings==Some(SettingsPage::Display));
+   m.activate_launcher_choice(super::super::screen_check::DISPLAY_ENTRY_INDEX);assert!(matches!(m.settings,Some(SettingsPage::ScreenCheck(_))));
+   click(&mut m,65,h-86);assert!(m.settings==Some(SettingsPage::Display));
+   click(&mut m,82,h-88);assert!(m.settings==Some(SettingsPage::Guide(Page::Course)));
+   assert_eq!(m.launcher_focus,Some(5));assert_eq!(m.help_course.snapshot(),before);assert_eq!(m.frame.windows,windows);
+   // Access demo permits an explicit change, then returns to the very same lesson.
+   m.help_course.apply(Action::Lesson(5));let before=m.help_course.snapshot();
+   m.launcher_focus=Some(5);m.control(b"K\n").unwrap();assert!(m.settings==Some(SettingsPage::Accessibility));
+   click(&mut m,100,h-160);assert_eq!(m.access&HIGH_CONTRAST,0);
+   m.launcher_focus=Some(5);m.control(b"K\n").unwrap();
+   assert!(m.settings==Some(SettingsPage::Guide(Page::Course)));assert_eq!(m.help_course.snapshot(),before);
+   assert_eq!(m.launcher_focus,Some(5));assert!(m.tour_settings_return.is_none());
+   // Closing abandons the return route, not session progress. Normal
+   // Settings Back retains its normal destination after reopening.
+   m.activate_launcher_choice(5);assert!(m.tour_settings_return.is_some());m.control(b"Ka").unwrap();
+   assert!(m.tour_settings_return.is_none());m.open_settings();m.settings=Some(SettingsPage::Accessibility);
+   m.activate_launcher_choice(5);assert!(m.settings==Some(SettingsPage::Home));assert_eq!(m.help_course.snapshot(),before);
+  }
+ }
+
 }

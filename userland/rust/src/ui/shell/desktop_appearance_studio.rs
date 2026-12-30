@@ -313,7 +313,7 @@ impl Studio{
  pub(super) fn choices_for_access(self,large:bool)->&'static [LauncherChoice]{
   if large{match self.page{
    Page::AccentGallery=>&ACCENT_GALLERY_LARGE,Page::StyleHistory=>&STYLE_HISTORY_LARGE,
-   Page::AppliedHistory=>&APPLIED_HISTORY_LARGE,
+   Page::AppliedHistory=>&APPLIED_HISTORY_LARGE,Page::Contrast=>&CONTRAST_LARGE,
    Page::StyleCompare=>&STYLE_COMPARE_LARGE,_=>self.choices(),
   }}else{self.choices()}
  }
@@ -408,16 +408,30 @@ impl Studio{
   fitted_label(row,42,h-120,306,b"READ ONLY",large,ink);
  }
  #[cfg(not(feature="slint-about"))]
- pub(super) fn render_contrast(self,row:&mut SceneRow<'_>,h:i32,ink:u32,style:StyleSpec,rgb:impl Fn(Rgb)->u32){
-  if let Page::ContrastDetail(role)=self.page{self.render_contrast_detail(row,h,ink,style,role,rgb);return;}
+ pub(super) fn render_contrast(self,row:&mut SceneRow<'_>,h:i32,ink:u32,style:StyleSpec,rgb:impl Fn(Rgb)->u32,large:bool){
+  use super::dock_quick::fitted_label;
+  if let Page::ContrastDetail(role)=self.page{self.render_contrast_detail(row,h,ink,style,role,rgb,large);return;}
+  let (base,candidate)=(contrast_pairs(self.baseline,style),contrast_pairs(self.candidate,style));
+  if large{
+   for (x,span,offset,label) in [(42,120,249,b"TOKENS".as_slice()),(42,120,226,b"MIN 4.50"),
+     (166,90,249,b"BASE"),(264,90,249,b"NEXT"),
+     (166,90,226,theme_name(self.baseline)),(264,90,226,theme_name(self.candidate)),
+     (205,145,67,b"P PASS F FAIL")]{
+    fitted_label(row,x,h-offset,span,label,true,ink);
+   }
+   for index in 0..5{
+    let y=h-203+24*index as i32;
+    fitted_label(row,166,y,90,&ratio_label(base[index]),true,ink);
+    fitted_label(row,264,y,90,&ratio_label(candidate[index]),true,ink);
+   }
+   return;
+  }
   row.text(42,h-249,b"TOKEN PAIRS ONLY",ink);
   row.text(42,h-230,b"ROLE",ink);
   row.text(180,h-230,b"BASE",ink);
   row.text(266,h-230,b"NEXT",ink);
   row.text(180,h-213,theme_name(self.baseline),ink);
   row.text(266,h-213,theme_name(self.candidate),ink);
-  let base=contrast_pairs(self.baseline,style);
-  let candidate=contrast_pairs(self.candidate,style);
   for index in 0..5{
    let y=h-194+18*index as i32;
    row.text(180,y,&ratio_label(base[index]),ink);
@@ -426,20 +440,30 @@ impl Studio{
   row.text(42,h-96,b"4.50 MIN P PASS F FAIL",ink);
  }
  #[cfg(not(feature="slint-about"))]
- fn render_contrast_detail(self,row:&mut SceneRow<'_>,h:i32,ink:u32,style:StyleSpec,role:u8,rgb:impl Fn(Rgb)->u32){
+ fn render_contrast_detail(self,row:&mut SceneRow<'_>,h:i32,ink:u32,style:StyleSpec,role:u8,rgb:impl Fn(Rgb)->u32,large:bool){
+  use super::dock_quick::fitted_label;
   let Some(name)=CONTRAST_ROLES.get(usize::from(role))else{return;};
-  row.text(42,h-249,b"ROLE",ink);row.text(114,h-249,name,ink);
+  if large{
+   fitted_label(row,42,h-254,70,b"ROLE",true,ink);
+   fitted_label(row,125,h-254,220,name,true,ink);
+  }else{row.text(42,h-249,b"ROLE",ink);row.text(114,h-249,name,ink);}
+  let (theme_y,sample_y,ink_y,fill_y,ratio_y)=if large{(229,204,164,141,118)}else{(230,209,164,145,126)};
   for (x,theme) in [(42,self.baseline),(205,self.candidate)]{
    let Some((fg,bg))=contrast_colors(theme,style,role)else{return;};
-   row.text(x,h-230,theme_name(theme),ink);
-   row.fill(x,h-209,130,36,ink);row.fill(x+1,h-208,128,34,rgb(bg));
-   row.text(x+12,h-198,b"SAMPLE",rgb(fg));
-   let mut value=*b"INK 000000";value[4..].copy_from_slice(&color_hex(fg));row.text(x,h-164,&value,ink);
-   let mut value=*b"FILL 000000";value[5..].copy_from_slice(&color_hex(bg));row.text(x,h-145,&value,ink);
-   row.text(x,h-126,&ratio_label(contrast_pairs(theme,style)[usize::from(role)]),ink);
+   fitted_label(row,x,h-theme_y,145,theme_name(theme),large,ink);
+   row.fill(x,h-sample_y,130,36,ink);row.fill(x+1,h-sample_y+1,128,34,rgb(bg));
+   fitted_label(row,x+12,h-sample_y+if large{7}else{11},106,b"SAMPLE",large,rgb(fg));
+   let mut value=*b"INK 000000";value[4..].copy_from_slice(&color_hex(fg));fitted_label(row,x,h-ink_y,145,&value,large,ink);
+   let mut value=*b"FILL 000000";value[5..].copy_from_slice(&color_hex(bg));fitted_label(row,x,h-fill_y,145,&value,large,ink);
+   fitted_label(row,x,h-ratio_y,145,&ratio_label(contrast_pairs(theme,style)[usize::from(role)]),large,ink);
   }
-  row.text(42,h-104,b"HEX TOKENS ONLY",ink);
-  row.text(42,h-86,b"4.50 MIN P PASS F FAIL",ink);
+  if large{
+   fitted_label(row,42,h-94,306,b"HEX TOKENS MIN 4.50",true,ink);
+   fitted_label(row,205,h-67,145,b"P PASS F FAIL",true,ink);
+  }else{
+   row.text(42,h-104,b"HEX TOKENS ONLY",ink);
+   row.text(42,h-86,b"4.50 MIN P PASS F FAIL",ink);
+  }
  }
  #[cfg(not(feature="slint-about"))]
  pub(super) fn render_recipe_compare(self,row:&mut SceneRow<'_>,h:i32,ink:u32,theme:ShellTheme,style:StyleSpec,rgb:impl Fn(Rgb)->u32){
@@ -578,6 +602,15 @@ const CONTRAST:[LauncherChoice;6]=[
 ];
 #[cfg(not(feature="slint-about"))]
 const CONTRAST_DETAIL:[LauncherChoice;1]=[c(32,69,ContrastDetailBack,b"BACK",b"")];
+#[cfg(not(feature="slint-about"))]
+const CONTRAST_LARGE:[LauncherChoice;6]={
+ let mut choices=CONTRAST;let mut role=0;
+ while role<5{
+  choices[role].0=(32,204-24*role as i32,126,24);
+  role+=1;
+ }
+ choices
+};
 #[cfg(not(feature="slint-about"))]
 fn contrast_colors(theme:ShellTheme,style:StyleSpec,role:u8)->Option<(Rgb,Rgb)>{
  let mut palette=theme.palette();style.palette(&mut palette);
@@ -1345,6 +1378,54 @@ mod contrast_tests{
    click(&mut m,155,h-211);assert_eq!(m.studio.unwrap().page,Page::Contrast);
    click(&mut m,84,h-57);assert_eq!(m.studio.unwrap().page,Page::Compare);
    assert_eq!(m.launcher_focus,Some(CONTRAST_INDEX));assert_eq!(m.frame.windows,windows);
+  }
+ }
+
+ #[test]
+ fn contrast_large_reviews_keep_complete_ratio_color_tokens_and_role_targets(){
+  use super::super::desktop_accessibility_extra::LARGE_LABELS;
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=fixture(w,h);let windows=m.frame.windows;let original=m.style;
+   m.control(b"Ka").unwrap();click(&mut m,84,h-90);click(&mut m,84,h-57);
+   m.access_tools.apply(LARGE_LABELS,&mut m.launcher_focus);
+   click(&mut m,155,h-211);assert_eq!(m.studio.unwrap().page,Page::Contrast);
+   let verify=|m:&mut Manager, fields:&[(usize,u16,usize,&[u8])],ink:u32|{
+    for &(x,off,span,text) in fields{
+     let scale=if text.len()*18<=span{3}else{2};
+     let pitch=if text.len()*6*scale<=span{6*scale}else{5*scale+1};
+     assert!((text.len()-1)*pitch+5*scale<=span);
+     for dy in 0..21usize{
+      let mut actual=vec![0;usize::from(w)];
+      m.render_row(h-off+dy as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..span{
+       let cell=dx/pitch;let local=dx%pitch;
+       let lit=cell<text.len()&&local<5*scale&&super::super::font::glyph(text[cell])[dy/3]&(1<<(4-local/scale))!=0;
+       assert_eq!(actual[x+dx]==ink,lit,"{text:?} {w}x{h} ({dx},{dy})");
+      }
+     }
+    }
+   };
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    let mut fields=vec![(42,249,120,b"TOKENS".as_slice()),(42,226,120,b"MIN 4.50"),
+     (166,249,90,b"BASE"),(264,249,90,b"NEXT"),(166,226,90,b"LIGHT"),(264,226,90,b"DARK"),(205,67,145,b"P PASS F FAIL")];
+    for (i,(base,next)) in [(b"11.68P",b"15.17P"),(b"10.87P",b"13.53P"),(b"09.37P",b"09.63P"),(b"10.48P",b"12.15P"),(b"08.29P",b"07.55P")].into_iter().enumerate(){
+     fields.push((166,203-24*i as u16,90,base));fields.push((264,203-24*i as u16,90,next));
+    }
+    verify(&mut m,&fields,ink);
+    // Pointer in the enlarged lower half of the Shell role: no other role.
+    click(&mut m,84,h-184);assert_eq!(m.studio.unwrap().page,Page::ContrastDetail(0));
+    let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+    verify(&mut m,&[(42,254,70,b"ROLE"),(125,254,220,b"SHELL"),
+     (42,229,145,b"LIGHT"),(205,229,145,b"DARK"),(42,164,145,b"INK 263550"),
+     (205,164,145,b"INK ECF6FF"),(42,141,145,b"FILL F7F9FF"),(205,141,145,b"FILL 141E34"),
+     (42,118,145,b"11.68P"),(205,118,145,b"15.17P"),
+     (42,94,306,b"HEX TOKENS MIN 4.50"),(205,67,145,b"P PASS F FAIL")],ink);
+    let mut pixels=vec![0;usize::from(w)];m.render_row(h-201,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+    assert_eq!(pixels[43],0xf7f9ff);assert_eq!(pixels[206],0x141e34);
+    m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();assert_eq!(m.studio.unwrap().page,Page::Contrast);assert_eq!(m.launcher_focus,Some(0));
+   }
+   assert_eq!(m.frame.windows,windows);assert!(m.style==original&&m.theme==CrystalLight);
   }
  }
 }

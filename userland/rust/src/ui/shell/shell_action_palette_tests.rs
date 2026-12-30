@@ -1851,3 +1851,122 @@ fn favorites_keep_explicit_routes_separate_from_recent_and_preserve_search(){
   assert_eq!(m.favorite_commands[0].unwrap().target,CommandTarget::Display);
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn enlarged_review_cancel_keeps_search_input_and_dock_close_dismisses(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());
+  wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());
+  wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  let windows=m.frame.windows;let front=m.frame.front;
+  m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+  app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,b"converter");
+  click(&mut m,285,height-57);click(&mut m,100,height-208);
+  assert_eq!(m.command_preview().unwrap().target,CommandTarget::Converter);
+  click(&mut m,100,height-80);
+  assert!(m.command_preview().is_none());
+  assert_eq!(m.command_palette().unwrap().query(),b"CONVERTER");
+  type_bytes(&mut m,b"a");
+  assert_eq!(m.command_palette().unwrap().query(),b"CONVERTERA");
+  assert!(m.frame.launcher);
+  click(&mut m,65,height-25);
+  assert!(!m.frame.launcher);assert!(m.settings.is_none());
+  assert_eq!(m.frame.windows,windows);assert_eq!(m.frame.front,front);
+  assert!(!m.open_notes);assert!(m.recent_commands.iter().all(Option::is_none));
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn review_keywords_fit_every_route_and_enlarged_recents_keep_review_inert(){
+ let mut p=ActionPalette::new();
+ loop{
+  for slot in 0..4{
+   let Some(command)=p.item(slot) else{continue;};
+   let mut rest=command.aliases();
+   for _ in 0..3{
+    if rest.is_empty(){break;}
+    let n=command_alias_line(rest);
+    assert!(n>0&&n<=23);
+    assert!(n==rest.len()||rest[n]==b' ', "{:?}",command);
+    rest=&rest[n..];
+    if rest.first()==Some(&b' '){rest=&rest[1..];}
+   }
+   assert!(rest.is_empty(),"{:?}",command);
+  }
+  if !p.move_page(true){break;}
+ }
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,b"converter");
+  click(&mut m,285,height-57);click(&mut m,100,height-208);
+  let command=m.command_preview().unwrap();
+  assert_eq!(command.target,CommandTarget::Converter);
+  let [a,b]=(width-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+  let normal=[(171,b"RADIX HEX BINARY BITS".as_slice()),(152,b"DURATION SECONDS OCTAL"),(133,b"BASES")];
+  let large=[(249,b"CONVERTER".as_slice()),(225,b"OPENS VIEW ONLY"),(177,b"RADIX HEX BINARY BITS"),(154,b"DURATION SECONDS OCTAL"),(131,b"BASES")];
+  for (access,ink) in [(0,0x263550),(HIGH_CONTRAST|STRONG_FOCUS,0xffffff)]{
+   m.access=access;
+   for (enlarged,fields) in [(false,normal.as_slice()),(true,large.as_slice())]{
+    if m.access_tools.large_labels()!=enlarged{m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    for &(off,label) in fields{
+     let scale=if enlarged&&label.len()*18<=306{3}else{2};
+     let pitch=scale*6;let vertical=if enlarged{3}else{2};
+     for dy in 0..7*vertical{
+      let mut pixels=vec![0;usize::from(width)];
+      m.render_row(height-off+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..306{
+       let(cell,bit)=(dx/pitch,dx%pitch);
+       let on=cell<label.len()&&bit<scale*5&&font::glyph(label[cell])[dy/vertical]&(1<<(4-bit/scale))!=0;
+       assert_eq!(pixels[42+dx]==ink,on,"{width} {access} {off} {dy} {dx}");
+      }
+     }
+    }
+   }
+  }
+  // Favorite and back never open the route or touch Recent.
+  click(&mut m,270,height-273);assert_eq!(m.favorite_commands[0],Some(command));
+  click(&mut m,100,height-80);assert!(m.command_preview().is_none());
+  click(&mut m,190,height-80);click(&mut m,270,height-273);assert!(m.favorite_open());
+  m.access=0;
+  m.control(&[b'M',a,b,c,d,0]).unwrap();
+  for dy in 0..21{
+   let mut pixels=vec![0;usize::from(width)];
+   m.render_row(height-219+dy,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+   for dx in 0..236{
+    let(cell,bit)=(dx/18,dx%18);
+    let on=cell<command.label.len()&&bit<15&&font::glyph(command.label[cell])[usize::from(dy)/3]&(1<<(4-bit/3))!=0;
+    assert_eq!(pixels[42+dx]==0x263550,on,"favorite {width} {dy} {dx}");
+   }
+  }
+  click(&mut m,100,height-197);assert_eq!(m.command_preview(),Some(command)); // lower-body row hit
+  assert_eq!(m.front(),1);assert_eq!(m.recent_commands,[None;4]);
+  click(&mut m,100,height-80);assert!(m.favorite_open());assert_eq!(m.favorite_commands[0],Some(command));
+  // Only the explicit Open View action records a recent entry. Reopen
+  // its enlarged row and review it without executing or reordering.
+  click(&mut m,100,height-208);click(&mut m,260,height-80);
+  assert_eq!(m.recent_commands[0],Some(command));
+  m.control(b"Ka").unwrap();app_search(&mut m);click(&mut m,260,height-240);
+  click(&mut m,190,height-80);assert!(m.recent_open());
+  m.control(&[b'M',a,b,c,d,0]).unwrap();
+  for dy in 0..21{
+   let mut pixels=vec![0;usize::from(width)];
+   m.render_row(height-219+dy,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+   for dx in 0..236{
+    let(cell,bit)=(dx/18,dx%18);
+    let on=cell<command.label.len()&&bit<15&&font::glyph(command.label[cell])[usize::from(dy)/3]&(1<<(4-bit/3))!=0;
+    assert_eq!(pixels[42+dx]==0x263550,on,"recent {width} {dy} {dx}");
+   }
+  }
+  click(&mut m,100,height-197);assert_eq!(m.command_preview(),Some(command));
+  click(&mut m,100,height-80);assert!(m.recent_open());
+  assert_eq!(m.recent_commands,[Some(command),None,None,None]);
+ }
+}

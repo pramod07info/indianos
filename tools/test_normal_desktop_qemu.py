@@ -591,7 +591,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
             x, offset, count = (42 if category == "label" else 102), 214 - 35 * row - (15 if category == "rem" else 0), (60 if category == "label" else 240)
         else:
             x, offset, count = {"title": (36, 281, 120), "bytes": (42, 254, 300),
-                                "plan-title": (222, 281, 108), "plan-input": (42, 231, 300),
+                                "plan-title": (222, 281, 108), "plan-input": (42, 231, 300), "plan-fit-button": (150, 71, 45),
                                 "plan-unit": (138, 208, 204), "plan-count": (138, 185, 204),
                                 "plan-padding": (138, 162, 204), "plan-total": (42, 139, 300),
                                 "fit-title": (222, 281, 108), "fit-required": (42, 231, 300), "fit-limit": (42, 185, 300),
@@ -3956,6 +3956,32 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     expect(inspector, 1, "SNAP FREQ ALL")
     expect(inspector, 2, "> 65 X2")
     expect(inspector, 5, "UNIQUE 8 TOP 65 X2")
+    acknowledged_key(session, "i", action)
+    acknowledged_key(session, "o", action)
+    first = shot("reader-byte-occurrence-first")
+    expect(first, 0, "BYTE OCCURRENCES")
+    expect(first, 1, "BYTE 65")
+    expect(first, 2, "OCC 1 OF 2")
+    expect(first, 3, "OFFSET 3")
+    acknowledged_key(session, "down", action)
+    last = shot("reader-byte-occurrence-last")
+    expect(last, 2, "OCC 2 OF 2")
+    expect(last, 3, "OFFSET 9")
+    acknowledged_key(session, "down", action)
+    expect(shot("reader-byte-occurrence-clamped"), 3, "OFFSET 9")
+    acknowledged_key(session, "tab", action)
+    expect(shot("reader-byte-occurrence-cancel"), 4, "FIRST 3 LAST 9")
+    acknowledged_key(session, "o", action)
+    expect(shot("reader-byte-occurrence-reset"), 3, "OFFSET 3")
+    acknowledged_key(session, "e", action)
+    acknowledged_key(session, "ret", action)
+    jumped = shot("reader-byte-occurrence-confirm")
+    expect(jumped, 5, "OCCURRENCE SELECTED")
+    acknowledged_key(session, "l", action)
+    expect(shot("reader-byte-occurrence-exact-location"), 3, "CURRENT BYTE 9")
+    acknowledged_key(session, "tab", action)
+    acknowledged_key(session, "s", action)
+    expect(shot("reader-byte-occurrence-return"), 2, "> 65 X2")
     acknowledged_key(session, "y", action)
     expect(shot("reader-byte-page"), 1, "PAGE FREQ ALL")
     acknowledged_key(session, "o", action)
@@ -5346,6 +5372,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
         # accidental wrapping target cannot satisfy its own oracle.
         count=(planned_bytes+scale-1)//scale
         verify_text_pixels(frame,"capacity-plan-title","ROUND UP")
+        verify_text_pixels(frame,"capacity-plan-fit-button","FIT")
         verify_text_pixels(frame,"capacity-plan-input",str(planned_bytes))
         verify_text_pixels(frame,"capacity-plan-unit",unit)
         verify_text_pixels(frame,"capacity-plan-count",str(count))
@@ -6225,11 +6252,80 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     if session_screen("guide-inert")!=guide or SHUTDOWN.encode() in session.output[no_power:]:
         raise AssertionError("Accessible guide or disarmed session submitted power")
     acknowledged_key(session,"a",routed)
+    # The existing appearance inspector must respect Large Labels too. Open
+    # through authenticated keyboard navigation and inspect the enlarged role
+    # targets using real pointer input (not an alternate renderer).
+    acknowledged_key(session,"a","R031.1 application launcher OPEN")
+    for _ in range(3):
+        acknowledged_key(session,"up","desktop Apps keyboard focus advanced")
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    acknowledged_key(session,"up","desktop Apps keyboard focus advanced")
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    acknowledged_key(session,"up","desktop Apps keyboard focus advanced")
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    move_pointer(session,pointer,park);pointer=park
+    contrast=shot("contrast-review-large")
+    contrast_fields=[(42,249,120,"TOKENS"),(42,226,120,"MIN 4.50"),
+                     (166,249,90,"BASE"),(264,249,90,"NEXT"),
+                     (166,226,90,"LIGHT"),(264,226,90,"DARK"),(205,67,145,"P PASS F FAIL")]
+    for i,(base,next_value) in enumerate((("11.68P","15.17P"),("10.87P","13.53P"),
+                                          ("09.37P","09.63P"),("10.48P","12.15P"),("08.29P","07.55P"))):
+        contrast_fields.extend(((166,203-24*i,90,base),(264,203-24*i,90,next_value)))
+    verify_large_native_fields(contrast,contrast_fields)
+    click((84,height-184))
+    move_pointer(session,pointer,park);pointer=park
+    shell_detail=shot("contrast-shell-large")
+    verify_large_native_fields(shell_detail,((42,254,70,"ROLE"),(125,254,220,"SHELL"),
+        (42,229,145,"LIGHT"),(205,229,145,"DARK"),(42,164,145,"INK 263550"),
+        (205,164,145,"INK ECF6FF"),(42,141,145,"FILL F7F9FF"),(205,141,145,"FILL 141E34"),
+        (42,118,145,"11.68P"),(205,118,145,"15.17P"),
+        (42,94,306,"HEX TOKENS MIN 4.50"),(205,67,145,"P PASS F FAIL")))
+    if color_at(shell_detail,43,height-201)!=bytes((247,249,255)) or color_at(shell_detail,206,height-201)!=bytes((20,30,52)):
+        raise AssertionError("Enlarged contrast detail changed the actual token samples")
+    acknowledged_key(session,"tab","desktop Apps keyboard focus advanced")
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    click((84,height-89))
+    move_pointer(session,pointer,park);pointer=park
+    action_detail=shot("contrast-action-large")
+    verify_large_native_fields(action_detail,((125,254,220,"ACTION"),(42,118,145,"08.29P"),(205,118,145,"07.55P")))
+    click((84,height-57))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("contrast-large-returned"),contrast_fields)
+    acknowledged_key(session,"a","R031.1 application launcher CLOSED")
+    verify_crystal_light(shot("contrast-large-unchanged"))
+    # Long indexed keywords must stay readable without executing the route.
+    acknowledged_key(session,"a","R031.1 application launcher OPEN")
+    acknowledged_key(session,"s","desktop Apps search opened")
+    click((260,height-240))
+    for char in "converter":
+        acknowledged_key(session,char,"desktop Apps search query acknowledged")
+    click((285,height-57))
+    click((100,height-208))
+    move_pointer(session,pointer,park);pointer=park
+    review=shot("command-review-large-keywords")
+    verify_large_native_fields(review,((42,249,306,"CONVERTER"),(42,225,306,"OPENS VIEW ONLY"),
+        (42,177,306,"RADIX HEX BINARY BITS"),(42,154,306,"DURATION SECONDS OCTAL"),(42,131,306,"BASES")))
+    click((100,height-80))
+    verify_text_pixels(shot("command-review-large-cancel"),"search-query","CONVERTER",(0,-81))
+    # A is printable search input here, not a launcher shortcut. Use the
+    # visible Close dock action and verify an actual dismissed frame.
+    click((65,height-25))
+    move_pointer(session,pointer,park);pointer=park
+    closed_review=shot("command-review-large-closed")
+    verify_text_pixels(closed_review,"dock-apps","A APPS")
+    verify_text_pixels(closed_review,"desktop-active-app","FILES ACTIVE")
     # Large Labels is still active. Verify every reference line on the real
     # 21-row renderer and the relocated pointer targets at both viewports.
     click((460, height - 25))
     click((100, height - 165))  # Shortcuts
     click((100, height - 216))  # Getting Started
+    click((249,height-81))  # Tour, with large labels enabled.
+    move_pointer(session,pointer,park);pointer=park
+    tour_large=shot("tour-large-lesson")
+    verify_large_native_fields(tour_large,((42,261,306,"APPLICATION LAUNCHER"),
+        (42,237,306,"A OPENS OR CLOSES APPS"),(42,214,306,"LESSON NOT YET READ"),
+        (32,64,154,"1/10 0 READ")))
+    click((100,height-86))  # Return to Getting Started, preserving lesson.
     click((250, height - 216))  # Key Guide
     for apps, labels in ((False, ("IDLE DESKTOP ONLY", "A  OPEN APPS", "1  SHOW FILES",
                                   "2  SHOW TERMINAL", "M  MINIMIZE TERMINAL",
@@ -6384,7 +6480,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     max_input=2**64-1
     rounded=(max_input+10**12-1)//10**12
     verify_large_native_fields(shot("capacity-plan-large-overflow"),
-        [(42,231,300,str(max_input)),(138,208,204,"TB"),(138,185,204,str(rounded)),
+        [(150,73,45,"FIT"),(42,231,300,str(max_input)),(138,208,204,"TB"),(138,185,204,str(rounded)),
          (138,162,204,str(rounded*10**12-max_input)),(42,139,300,"TOTAL OUT OF RANGE")])
     click((260,height-62));click((310,height-62))
     verify_large_capacity_primary(shot("capacity-plan-large-restored"),"18446744073709551615","TB","18446744","REM","73709551615")
@@ -6613,6 +6709,29 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     move_pointer(session, pointer, center)
     pointer = center
     verify_text_pixels(shot("tour-index-resume-original"), "help-tour-title", "APP SEARCH")
+    # Try It can explore live Display/Accessibility, then return to the
+    # very same lesson without marking it read or changing its details.
+    for _ in range(3):
+        click((269,height-178))
+    click((269,height-115))
+    verify_text_pixels(shot("tour-display-demo"),"settings-title","DISPLAY AND WINDOWS")
+    click((270,height-127))  # Screen Check child.
+    click((65,height-86))   # Its normal Back to Display.
+    click((82,height-88))   # The demo's explicit return to Tour.
+    move_pointer(session,pointer,park);pointer=park
+    displayed=shot("tour-display-return")
+    verify_text_pixels(displayed,"help-tour-title","DISPLAY AND WINDOWS")
+    verify_text_pixels(displayed,"help-tour-progress","5/10 1 READ")
+    click((269,height-178));click((269,height-115))
+    verify_text_pixels(shot("tour-access-demo"),"settings-title","ACCESSIBILITY")
+    click((100,height-57))
+    move_pointer(session,pointer,park);pointer=park
+    returned_access=shot("tour-access-return")
+    verify_text_pixels(returned_access,"help-tour-title","ACCESSIBILITY")
+    verify_text_pixels(returned_access,"help-tour-progress","6/10 1 READ")
+    click((260,height-58));click((105,height-78));click((110,height-204))
+    move_pointer(session,pointer,center);pointer=center
+    verify_text_pixels(shot("tour-demo-resume-original"),"help-tour-title","APP SEARCH")
     # Native tour now covers the ordinary Files, Notes and safe power paths.
     for _ in range(5):
         click((269, height - 178))

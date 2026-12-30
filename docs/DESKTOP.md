@@ -143,3 +143,28 @@ Back preserves the original app query and parks the wider command search for
 Resume. A parked search is never overwritten by another suggestion. Closing
 the launcher discards this session-only state. The optional Slint pilot is
 unchanged.
+
+### Readable command review and saved routes
+
+The native command review wraps complete keywords into up to three bounded
+lines. In particular all Converter aliases, including seconds, octal and
+bases, remain visible instead of clipping the second line. Large Labels
+enlarges the command name, action effect, keywords, saved Recent/Favorite
+rows and list messages while retaining the APP/VIEW category and the
+original keyboard and pointer actions. Reviewing or canceling a route
+does not open it, reorder Recent, or edit a file; explicit Open is still
+required. The optional Slint path and frozen alpha are unchanged.
+
+### Guided Settings practice
+
+Desktop Tour's Display and Accessibility lessons open the existing live
+Settings pages with **Try It**. The top-level **Tour** / **To Tour** button
+returns to the same lesson, preserving the selected lesson, read marks and
+expanded explanation. The Screen Check child keeps its ordinary Back to
+Display route. Changes explicitly made in Settings are retained; merely
+visiting or returning does not modify layout, mark a lesson read or launch
+an application. Closing Apps discards the temporary return route, so the
+usual Settings Back action continues to lead to Settings Home on reopening.
+Large Labels also enlarges the lesson's full title, instructions, details
+and exact progress, including the reset review, without hiding the lesson
+index or its normal controls.

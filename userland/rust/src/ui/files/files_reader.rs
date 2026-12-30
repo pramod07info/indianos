@@ -255,6 +255,12 @@ impl Reader {
         self.with_inspector(|model, bytes| model.reconcile(bytes));
         true
     }
+    pub fn jump_current_occurrence(&mut self) -> bool {
+        let (bytes, start) = self.inspection();
+        let Some((_, _, local)) = self.inspector.current_occurrence(bytes) else { return false; };
+        self.go_to(start + local);
+        true
+    }
     pub fn jump_occurrence(&mut self, last: bool) -> bool {
         let (bytes, start) = self.inspection();
         let Some(local) = self.inspector.occurrence(bytes, last) else { return false; };

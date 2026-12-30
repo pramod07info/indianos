@@ -1758,7 +1758,7 @@ class NormalDesktopControls(unittest.TestCase):
             # The memory subtraction label uses all 12 glyphs and condensed spacing.
             # Direct octal entry adds seven checks, including inert invalid digits.
             # Reverse duration composition preserves Cancel; Undo adds five exact assertions.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 474)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 477)
             self.assertIn(("converter-status", "UNDO TO 4095", (0, 0), {}), new_checks)
             self.assertIn(("converter-status", "LIVE U32 CONVERSION", (0, 0), {}), new_checks)
             self.assertIn(("converter-transfer-status","VALUE TOO LARGE",(0,0),{}),new_checks)

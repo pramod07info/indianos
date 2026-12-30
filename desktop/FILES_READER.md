@@ -94,8 +94,15 @@ and the most frequent byte under the active filter. F chooses all bytes
 Up/Down select a bucket; N/P change page and G/E reach the first or last
 bucket. I shows the byte's hex and printable form, class, count, whole
 percentage of the active byte interval, and first/last absolute offset.
-From that detail page, G/L jump back to its first/last occurrence;
-Tab backs out through Inspector to Reader.
+From that detail page, G/L jump back to its first/last occurrence.
+O opens the occurrence navigator, showing the selected byte, exact occurrence
+number/total, absolute byte offset and active captured span. Up/Down step
+between occurrences, G/E reach the edges and never wrap. Previewing does not
+move the Reader, change its range or add to location history. Enter explicitly
+jumps to the selected byte using the existing Reader location route; Tab
+returns to detail without a jump. Reopening begins at the first occurrence.
+No match or empty scope cannot jump. The navigator performs no file reads or
+writes; all offsets refer to the same bounded snapshot.
 
 ## Readability
 

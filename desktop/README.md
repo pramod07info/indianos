@@ -302,3 +302,14 @@ signing/deleting, selecting a new operator, clearing, or explicitly
 recalling a saved or memory value removes the repeat operand; clearing
 history also removes it. Nothing repeats through focus movement, preview
 or opening another desktop tool, and no application or disk action occurs.
+
+### Read appearance contrast with large labels (native desktop)
+
+Theme Studio → Ratio uses the same five opaque palette role pairs and exact
+pass/fail math with Large Labels. The comparison keeps all five role names,
+base/candidate names and unrounded threshold decisions readable with taller
+keyboard/pointer targets. Select a role for the actual foreground/background
+swatches, full hex values, ratio and the 4.50 minimum legend. Back restores
+the same role focus; closing the Studio discards any preview, never applies
+a theme, changes the windows or overwrites accessibility preferences. Normal
+label mode and the opt-in Slint pilot retain their previous behavior.

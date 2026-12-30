@@ -205,7 +205,7 @@ fn main(){
         capture(&mut m,out,"capacity-reverse-iec");
         click(&mut m,280,h-213);capture(&mut m,out,"capacity-reverse-si");
         click(&mut m,155,h-62);capture(&mut m,out,"capacity-reverse-si-review");
-        click(&mut m,200,h-229);click(&mut m,166,h-62);capture(&mut m,out,"capacity-fit-shortfall");
+        click(&mut m,200,h-229);capture(&mut m,out,"capacity-fit-button");click(&mut m,166,h-62);capture(&mut m,out,"capacity-fit-shortfall");
         for &byte in b"9s"{m.control(&[b'U',byte]).expect("inert capacity comparison");}
         capture(&mut m,out,"capacity-fit-inert");key(&mut m,b'\n');click(&mut m,260,h-62);
         click(&mut m,310,h-62);click(&mut m,280,h-213);capture(&mut m,out,"capacity-reverse-iec-restored");
