@@ -7165,6 +7165,23 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(preset, "settings-title", "SESSION PRESETS")
     if color_at(preset, target[0] - 27, target[1] - 28) != bytes((247, 159, 60)):
         raise AssertionError("Pointer preset did not apply its larger locator")
+    click((110,height-125)) # Undo preset.
+    move_pointer(session,pointer,target);pointer=target
+    if color_at(shot("pointer-preset-undone"),target[0]-27,target[1]-28)==bytes((247,159,60)):
+        raise AssertionError("Undo retained the candidate locator")
+    click((110,height-125)) # Redo review, not applied yet.
+    redo=shot("pointer-preset-redo-review")
+    verify_text_pixels(redo,"settings-title","PRESET REDO")
+    verify_text_pixels(redo,"access-preset-name","REDO PRESET")
+    verify_text_pixels(redo,"access-preset-state-0","OFF > ON")
+    click((105,height-68))
+    verify_text_pixels(shot("pointer-preset-redo-canceled"),"settings-title","SESSION PRESETS")
+    click((110,height-125))
+    click((270,height-68))
+    move_pointer(session,pointer,target);pointer=target
+    if color_at(shot("pointer-preset-redone"),target[0]-27,target[1]-28)!=bytes((247,159,60)):
+        raise AssertionError("Explicit redo did not restore the exact locator")
+
     # A Studio preview is private to the modal: dismissing it must discard
     # only the theme draft, not the real, separately selected Access Tools.
     acknowledged_key(session, "a", "desktop Settings closed")

@@ -102,6 +102,8 @@ const FOCUSES: [LauncherChoice; 8] = [
     ((140,67,208,24),Setting(RESET_FOCUS),b"RESET FOCUS",b""),
 ];
 
+#[cfg(not(feature="slint-about"))]
+const REDO_PROFILE:u8=173;
 const PRESETS: [LauncherChoice; 5] = [
     ((32,251,316,32),Setting(LOCATE_PROFILE),b"POINTER VISIBILITY",b"POINTER VISIBLE ON"),
     ((32,214,316,32),Setting(KEYBOARD_PROFILE),b"KEYBOARD FOCUS",b"KEYBOARD FOCUS ON"),
@@ -110,14 +112,21 @@ const PRESETS: [LauncherChoice; 5] = [
     ((32,104,316,32),Setting(BACK),b"BACK",b""),
 ];
 
+#[cfg(not(feature="slint-about"))]
+const PRESETS_REDO:[LauncherChoice;5]=[
+ PRESETS[0],PRESETS[1],PRESETS[2],
+ ((32,141,316,32),Setting(REDO_PROFILE),b"REDO LAST PRESET",b""),
+ PRESETS[4],
+];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page { Base, Tools, Pointer, Focus, Presets, Reading, ReadingDesktop, ReadingWindows, #[cfg(not(feature="slint-about"))] PresetReview(u8,u8) }
 
 #[derive(Clone, Copy, Debug)]
-pub(super) struct AccessTools { page: Page, flags: u16, undo: Option<u16>, reading:u16, reading_undo:Option<u16> }
+pub(super) struct AccessTools { page: Page, flags: u16, undo: Option<u16>, reading:u16, reading_undo:Option<u16>, #[cfg(not(feature="slint-about"))] redo:Option<u16> }
 
 impl AccessTools {
-    pub(super) const fn new() -> Self { Self { page: Page::Base, flags: 0, undo: None, reading:0, reading_undo:None } }
+    pub(super) const fn new() -> Self { Self { page: Page::Base, flags: 0, undo: None, reading:0, reading_undo:None, #[cfg(not(feature="slint-about"))] redo:None } }
     pub(super) fn close(&mut self) { self.page = Page::Base; }
     pub(super) fn choices(self) -> Option<&'static [LauncherChoice]> {
         Some(match self.page {
@@ -125,6 +134,8 @@ impl AccessTools {
             Page::Tools => &GROUPS[..],
             Page::Pointer => &POINTERS[..],
             Page::Focus => &FOCUSES[..],
+            #[cfg(not(feature="slint-about"))]
+            Page::Presets if self.undo.is_none()&&self.redo.is_some()=>&PRESETS_REDO[..],
             Page::Presets => &PRESETS[..],
             #[cfg(not(feature="slint-about"))]
             Page::PresetReview(..)=>&PRESET_REVIEW,
@@ -140,7 +151,7 @@ impl AccessTools {
             Page::Focus => b"FOCUS AND LABELS",
             Page::Presets => b"SESSION PRESETS",
             #[cfg(not(feature="slint-about"))]
-            Page::PresetReview(code,_)=>if code>=PRESET_CHROME{b"READING REVIEW"}else{b"PRESET REVIEW"},
+            Page::PresetReview(code,_)=>if code==REDO_PROFILE{b"PRESET REDO"}else if code>=PRESET_CHROME{b"READING REVIEW"}else{b"PRESET REVIEW"},
             Page::Reading=>b"READING AIDS",Page::ReadingDesktop=>b"DESKTOP READABILITY",
             Page::ReadingWindows=>b"WINDOW READABILITY",
         }
@@ -156,7 +167,7 @@ impl AccessTools {
     pub(super) fn large_labels(self) -> bool { self.active(LARGE_LABELS) }
     pub(super) fn outline_focus(self) -> bool { self.active(OUTLINE_FOCUS) }
     pub(super) fn enabled(self, code: u8) -> bool {
-        match code { UNDO=>self.undo.is_some(),UNDO_READING=>self.reading_undo.is_some(),_=>true }
+        match code { UNDO=>self.undo.is_some(),#[cfg(not(feature="slint-about"))] REDO_PROFILE=>self.redo.is_some(),UNDO_READING=>self.reading_undo.is_some(),_=>true }
     }
     pub(super) fn reading_home(self)->bool{self.page==Page::Reading}
     pub(super) fn reading_count(self)->u8{self.reading.count_ones() as u8}
@@ -226,7 +237,7 @@ impl AccessTools {
                 #[cfg(feature="slint-about")]
                 { self.undo = None; }
                 #[cfg(not(feature="slint-about"))]
-                if prior!=self.flags{self.undo=None;}
+                if prior!=self.flags{self.undo=None;self.redo=None;}
             }
             LOCATE_PROFILE | KEYBOARD_PROFILE | READING_PROFILE => {
                 #[cfg(feature="slint-about")]
@@ -242,14 +253,21 @@ impl AccessTools {
                     *focus=Some(0); // Cancel, never Apply on a repeated Enter.
                 }
             }
-            UNDO => { if let Some(previous) = self.undo.take() { self.flags = previous; } }
+            UNDO => { if let Some(previous) = self.undo.take() {
+                #[cfg(not(feature="slint-about"))] {self.redo=Some(self.flags);}
+                self.flags = previous;
+            } }
+            #[cfg(not(feature="slint-about"))]
+            REDO_PROFILE if self.page==Page::Presets&&self.redo.is_some()=>{
+                self.page=Page::PresetReview(REDO_PROFILE,0);*focus=Some(0);
+            }
             LOCATOR..=AUTO_FOCUS => {
                 self.flags ^= flag(code);
                 if self.active(ARROW) && self.active(TARGET) {
                     self.flags &= !flag(if code == ARROW { TARGET } else { ARROW });
                 }
                 #[cfg(not(feature="slint-about"))]
-                { self.undo=None; } // A real manual edit must not be silently erased by Undo Preset.
+                { self.undo=None;self.redo=None; } // A real manual edit must not be silently erased by Undo Preset.
             }
             _ => {}
         }
@@ -486,7 +504,8 @@ fn preset_mask(code:u8)->u16{
 #[cfg(not(feature="slint-about"))]
 impl AccessTools {
     fn review_return(profile:u8)->(Page,Option<usize>){
-        if profile>=PRESET_CHROME{(Page::Reading,Some(2+usize::from(profile-PRESET_CHROME)))}
+        if profile==REDO_PROFILE{(Page::Presets,Some(3))}
+        else if profile>=PRESET_CHROME{(Page::Reading,Some(2+usize::from(profile-PRESET_CHROME)))}
         else{(Page::Presets,Some(usize::from(profile-LOCATE_PROFILE)))}
     }
     fn apply_review_control(&mut self, control:u8, focus:&mut Option<usize>)->bool{
@@ -496,10 +515,12 @@ impl AccessTools {
             REVIEW_NEXT=>self.page=Page::PresetReview(profile,(group+1)%3),
             BACK|REVIEW_APPLY=>{
                 if control==REVIEW_APPLY {
-                    if profile>=PRESET_CHROME{self.apply_reading(reading_preset_mask(profile));}
+                    if profile==REDO_PROFILE {
+                        if let Some(next)=self.redo.take(){self.undo=Some(self.flags);self.flags=next;}
+                    }else if profile>=PRESET_CHROME{self.apply_reading(reading_preset_mask(profile));}
                     else{
                         let next=preset_mask(profile);
-                        if self.flags!=next{self.undo=Some(self.flags);self.flags=next;}
+                        if self.flags!=next{self.undo=Some(self.flags);self.redo=None;self.flags=next;}
                     }
                 }
                 (self.page,*focus)=Self::review_return(profile);
@@ -511,8 +532,10 @@ impl AccessTools {
     pub(super) fn reviewing_preset(self)->bool{matches!(self.page,Page::PresetReview(..))}
     pub(super) fn draw_preset_review(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
         let Page::PresetReview(profile,group)=self.page else{return;};
-        let reading_review=profile>=PRESET_CHROME;
-        let (current,next,group_index,preset_label)=if reading_review{
+        let reading_review=profile>=PRESET_CHROME&&profile!=REDO_PROFILE;
+        let (current,next,group_index,preset_label)=if profile==REDO_PROFILE{
+            (self.flags,self.redo.unwrap_or(self.flags),group,b"REDO PRESET".as_slice())
+        }else if reading_review{
             (self.reading,reading_preset_mask(profile),group+3,READING_HOME[2+usize::from(profile-PRESET_CHROME)].2)
         }else{(self.flags,preset_mask(profile),group,PRESETS[usize::from(profile-LOCATE_PROFILE)].2)};
         let (name,items)=checkpoint_group(group_index);
@@ -667,6 +690,22 @@ mod preset_review_tests{
                 assert_eq!((m.access_tools.flags,m.access_tools.reading,m.frame.windows),before);
             }
         }
+    }
+    #[test]
+    fn redo_preset_requires_review_and_explicit_apply_preserving_reading_flags(){
+        let mut tools=AccessTools::new();let mut focus=None;
+        tools.apply(GUIDES,&mut focus);tools.apply(161,&mut focus);
+        let prior=tools.flags;let reading=tools.reading;
+        tools.apply(PROFILES,&mut focus);tools.apply(LOCATE_PROFILE,&mut focus);tools.apply(REVIEW_APPLY,&mut focus);
+        tools.apply(UNDO,&mut focus);assert_eq!(tools.flags,prior);assert_eq!(tools.redo,Some(LOCATE));
+        assert!(matches!(tools.choices().unwrap()[3].1,Setting(REDO_PROFILE)));
+        tools.apply(REDO_PROFILE,&mut focus);assert_eq!(tools.title(),b"PRESET REDO");assert_eq!(focus,Some(0));
+        tools.apply(REVIEW_NEXT,&mut focus);tools.apply(GUIDES,&mut focus);assert_eq!(tools.flags,prior);
+        tools.apply(BACK,&mut focus);assert_eq!(focus,Some(3));assert_eq!(tools.redo,Some(LOCATE));
+        tools.apply(REDO_PROFILE,&mut focus);tools.apply(REVIEW_APPLY,&mut focus);
+        assert_eq!((tools.flags,tools.reading),(LOCATE,reading));assert_eq!(tools.undo,Some(prior));assert!(tools.redo.is_none());
+        tools.apply(UNDO,&mut focus);tools.apply(RESET_FOCUS,&mut focus);assert!(tools.redo.is_some());
+        tools.apply(GUIDES,&mut focus);assert!(!tools.enabled(REDO_PROFILE));assert!(!tools.enabled(UNDO));
     }
     #[test]
     fn close_discards_review_and_manual_edits_cannot_be_erased_by_stale_undo(){

@@ -48,3 +48,8 @@ Closing the panel or losing input discards the preview. The preflight and
 physical-guest checks verify all ten values before applying, then the
 actual top-bar contrast change and Undo. The opt-in Slint pilot's direct
 presets remain unchanged.
+
+After Undo restores a previous session preset, Redo Last Preset opens the
+three-group exact flag review. Cancel leaves every flag unchanged. Explicit
+Apply restores only the previously applied advanced preset. A new effective
+manual change or preset replaces recovery; reading aids are independent.
