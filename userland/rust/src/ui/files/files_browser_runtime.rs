@@ -103,6 +103,12 @@ impl Pane {
                 // highlighted captured match, not a file-open request.
                 self.reader_tool_key(if first{b'\n'}else{b'r'});true
             },
+            Page::ReaderMatchRange if first=>{
+                // This is the explicit confirmation, not the list preview.
+                // The same checked action marks only the captured bytes.
+                if self.reader.match_cursor_span().is_some(){self.reader_tool_key(b'\n');}
+                true
+            },
             _=>false,
         }
     }
@@ -111,7 +117,7 @@ impl Pane {
         if !self.active{return;}
         if self.page==Page::Listing&&self.filter_draft.is_none()&&self.listing_status==ListingStatus::Ready{
             self.open_reader(false);
-        }else if matches!(self.page,Page::Reader|Page::ReaderMatches)&&!self.reader.editing(){
+        }else if matches!(self.page,Page::Reader|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange)&&!self.reader.editing(){
             // The right lane now displays BACK, not O READ. Use the same
             // listing return as physical Tab. Never interpret a query
             // editor or another tool page as an implicit close.

@@ -1291,7 +1291,7 @@ fn match_range_review_preserves_live_range_location_and_query_until_confirmation
     r.move_match_cursor(1);
     assert_eq!(r.match_cursor_span(),Some((6,10)));
     let review=reader_fields(&r,Page::ReaderMatchRange,None,b" ");
-    for (index,text) in [b"MARK MATCH RANGE".as_slice(),b"MATCH 2/3",b"OLD START 0",b"OLD END 0",b"NEW 6 TO 10",b"SESSION ONLY NO WRITE",b"ENTER MARK TAB CANCEL"].into_iter().enumerate() {
+    for (index,text) in [b"MARK MATCH RANGE".as_slice(),b"MATCH 2/3",b"OLD START 0",b"OLD END 0",b"NEW 6 TO 10",b"SESSION ONLY NO WRITE",b"MARK            CANCEL"].into_iter().enumerate() {
         assert_eq!(review[index].bytes(),text);
     }
     assert_eq!((r.location(),r.hit(),r.tools.visit_position(),r.tools.anchor,r.tools.end),prior);
@@ -1597,4 +1597,22 @@ fn match_list_footer_has_distinct_go_review_back_labels_and_no_match_is_inert(){
     assert_eq!(&rows[6].bytes()[16..],b"BACK");
     r.clear_query();r.begin_match_list();let origin=r.location();
     assert!(!r.commit_match_cursor());assert!(!r.mark_match_cursor_range());assert_eq!(r.location(),origin);
+}
+
+#[test]
+fn match_range_pointer_footer_has_explicit_mark_and_cancel_without_a_hidden_middle_action(){
+    use files_browser::reader::Reader;
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(b"abc",false);r.begin_query();r.query_key(b'b');r.finish_query();r.begin_match_list();
+    let prior=(r.location(),r.selected_range().len());
+    let view=reader_fields(&r,Page::ReaderMatchRange,None,b" ");
+    assert_eq!(&view[6].bytes()[..7],b"MARK   ");
+    assert_eq!(&view[6].bytes()[7..15],b"        ");
+    assert_eq!(&view[6].bytes()[16..],b"CANCEL");
+    assert_eq!((r.location(),r.selected_range().len()),prior);
+    assert!(r.mark_match_cursor_range());assert_eq!(r.selected_range(),b"b");
+    assert_eq!(&reader_fields(&r,Page::ReaderRange,None,b" ")[6].bytes()[16..],b"BACK");
+    r.clear_query();
+    assert_eq!(&reader_fields(&r,Page::ReaderMatchRange,None,b" ")[6].bytes()[..7],b"       ");
+    assert!(!r.mark_match_cursor_range());assert_eq!(r.selected_range(),b"b");
 }

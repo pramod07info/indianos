@@ -183,3 +183,9 @@ The match-list footer also exposes separate pointer actions for **Go**,
 match; Review opens the existing range-confirmation page without marking
 anything; Back cancels the review and preserves the reading position.
 No result means Go and Review leave the snapshot and position unchanged.
+
+The range-review page has separate physical **Mark** and **Cancel**
+controls, and the resulting byte-range page has a **Back** control.
+Mark commits the existing checked match range only after that separate
+action; Cancel returns to the match list without replacing the old range.
+An unavailable candidate has no Mark label and cannot commit.

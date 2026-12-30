@@ -801,10 +801,10 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
                 }
                 rows[4].push(b"NEW "); rows[4].number(start); rows[4].push(b" TO "); rows[4].number(end);
                 rows[5].push(b"SESSION ONLY NO WRITE");
-                rows[6].push(b"ENTER MARK TAB CANCEL");
+                rows[6].push(b"MARK            CANCEL");
             } else {
                 rows[1].push(b"NO MATCH TO SELECT");
-                rows[6].push(b"TAB CANCEL");
+                rows[6].push(b"                CANCEL");
             }
         }
         Page::ReaderRange => {
@@ -828,7 +828,7 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
             }
             rows[4].push(if status == b" " { b"S/E SET X SWAP C CLEAR" } else { status });
             rows[5].push(b"G GO START L GO END");
-            rows[6].push(b"TAB BACK");
+            rows[6].push(b"TAB             BACK");
         }
         _ => {}
     }
