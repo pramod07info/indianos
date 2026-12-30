@@ -125,3 +125,27 @@ These are actual host executions using the same heap algorithm, not guest
 allocation receipts. The runtime cannot reuse this caller buffer or memory
 budget without an authorized target integration. Linking an executable,
 guest CPU/FPU context, allocator failure and QEMU evidence remain open.
+
+## Freestanding link-only budget result
+
+The optional `target-link` binary is never added to an image or given a
+PID, window, canvas, file, input, or framebuffer capability. It uses the
+existing native linker script, the same pinned allocator, a full 320 ×
+240 caller raster and the existing exit-only ABI. Build it for inspection
+only, not for host execution:
+
+```sh
+export CARGO_TARGET_DIR="$PWD/build/tiny-skia-link-probe"
+export RUSTFLAGS="-C relocation-model=static -C link-arg=-T$PWD/userland/demo/linker.ld -C link-arg=--no-pie -C link-arg=-z -C link-arg=max-page-size=0x1000"
+cargo +1.101.0 build --manifest-path experiments/tiny-skia-probe/Cargo.toml --locked --offline --release --target x86_64-unknown-none --features target-link --bin freestanding_link_probe
+python3 experiments/slint-panel/check_elf.py "$CARGO_TARGET_DIR/x86_64-unknown-none/release/freestanding_link_probe"
+```
+
+Actual local link (Rust 1.101.0) produced SHA-256
+`e2e2ef9958482566485e6ac8bd9cc11f08e4dbd11a72d4c8f148b9616966cb9e`.
+The unchanged ELF checker found two load segments and zero unresolved
+imports, but **141 image pages + 16 stack pages = 157 of 128**. The
+existing budget rejects it by 29 pages. The successful link is not a
+passing guest image: no QEMU run, boot slot, loader changes, or relaxed
+budget are proposed. A bounded clipped raster is the next candidate;
+the full-buffer approach must not be promoted.

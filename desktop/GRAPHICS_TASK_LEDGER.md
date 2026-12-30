@@ -922,3 +922,10 @@ controls occupied zero; the caller's full raster was kept outside the
 arena. The default candidate no-std target rlib rebuilt with that host
 feature disabled. This narrows F01 allocator feasibility without treating
 the host result as B06 target heap, FPU, or QEMU qualification.
+
+**F01 link-only finding:** the isolated full-raster candidate linked with the
+existing x86_64 loader script and pinned allocator (two segments, zero
+imports), but the unchanged 128-page checker rejected 141 image pages +
+16 stack pages = 157. It exceeds the budget by 29 pages. No boot image
+or process slot was changed. Evaluate a smaller bounded raster before
+considering target execution; F01 remains In progress and F02 Deferred.
