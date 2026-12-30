@@ -6,6 +6,7 @@ use super::{LauncherAction, LauncherChoice, Manager, SceneRow, SettingsPage,
 pub(super) enum Pattern { Tones, Labels, Focus,
     #[cfg(not(feature="slint-about"))] Colors,
     #[cfg(not(feature="slint-about"))] Geometry,
+    #[cfg(not(feature="slint-about"))] Pixels,
     #[cfg(not(feature="slint-about"))] Ends,
 }
 
@@ -14,7 +15,8 @@ impl Pattern {
         match self { Self::Tones => 0, Self::Labels => 1, Self::Focus => 2,
             #[cfg(not(feature="slint-about"))] Self::Colors => 4,
             #[cfg(not(feature="slint-about"))] Self::Geometry => 5,
-            #[cfg(not(feature="slint-about"))] Self::Ends => 6,
+            #[cfg(not(feature="slint-about"))] Self::Pixels => 6,
+            #[cfg(not(feature="slint-about"))] Self::Ends => 7,
         }
     }
 }
@@ -38,6 +40,8 @@ pub(super) const ACTIONS: &[LauncherChoice] = &[
     #[cfg(not(feature="slint-about"))]
     ((204,100,72,28), LauncherAction::Settings(SettingsPage::ScreenCheck(Pattern::Geometry)), b"GRID", b"GRID"),
     #[cfg(not(feature="slint-about"))]
+    ((288,285,60,22), LauncherAction::Settings(SettingsPage::ScreenCheck(Pattern::Pixels)), b"PIX", b"PIX"),
+    #[cfg(not(feature="slint-about"))]
     ((280,100,68,28), LauncherAction::Settings(SettingsPage::ScreenCheck(Pattern::Ends)), b"ENDS", b"ENDS"),
 ];
 
@@ -51,6 +55,17 @@ fn caption(row:&mut SceneRow<'_>,y:i32,text:&[u8],ink:u32,large:bool){
     row.text(42,y,text,ink);
 }
 
+
+// The caller has already admitted the exact diagnostic scanline. Clip the
+// full 256-level ramp once, then write one physical pixel per level.
+#[cfg(not(feature="slint-about"))]
+fn ramp(row: &mut SceneRow<'_>, color: impl Fn(u32)->u32) {
+    if let Some(pixels)=row.pixels.get_mut(42..) {
+        for (value, pixel) in pixels.iter_mut().take(256).enumerate() {
+            *pixel=color(value as u32);
+        }
+    }
+}
 
 pub(super) fn draw(row: &mut SceneRow<'_>, h: i32, pattern: Pattern, manager: &Manager,
     [ink, title, button, white]: [u32; 4], rgb: impl Fn(u32, u32, u32) -> u32) {
@@ -69,9 +84,7 @@ pub(super) fn draw(row: &mut SceneRow<'_>, h: i32, pattern: Pattern, manager: &M
             if (h-159..h-145).contains(&row.y) {
                 // One framebuffer pixel per integer level: no interpolation,
                 // theme conversion, or scale-dependent rounding.
-                for value in 0..=255u32 {
-                    row.fill(42+value as i32,h-159,1,14,rgb(value,value,value));
-                }
+                ramp(row,|value|rgb(value,value,value));
             }
         }
         #[cfg(not(feature="slint-about"))]
@@ -87,10 +100,7 @@ pub(super) fn draw(row: &mut SceneRow<'_>, h: i32, pattern: Pattern, manager: &M
             // channels must stay exactly zero even under another RGB mask.
             if (h-159..h-144).contains(&row.y) {
                 let channel=(row.y-(h-159))/5;
-                for value in 0..=255u32 {
-                    let color=match channel{0=>rgb(value,0,0),1=>rgb(0,value,0),_=>rgb(0,0,value)};
-                    row.fill(42+value as i32,h-159+channel*5,1,5,color);
-                }
+                ramp(row,|value|match channel{0=>rgb(value,0,0),1=>rgb(0,value,0),_=>rgb(0,0,value)});
             }
         }
         #[cfg(not(feature="slint-about"))]
@@ -117,6 +127,24 @@ pub(super) fn draw(row: &mut SceneRow<'_>, h: i32, pattern: Pattern, manager: &M
                 }
             }
             caption(row,h-if large{181}else{176},b"VERT HORIZ CHECKER",ink,large);
+        }
+        #[cfg(not(feature="slint-about"))]
+        Pattern::Pixels => {
+            caption(row,h-252,b"COLOR PIXEL ALIGNMENT",ink,large);
+            if (h-227..h-189).contains(&row.y) {
+                row.fill(42,row.y,294,1,rgb(0,0,0));
+                let dy=(row.y-(h-227)) as usize;
+                for (start,step,colors) in [(42,1,[rgb(255,0,0),rgb(0,255,0),rgb(0,0,255)]),
+                                             (192,2,[rgb(0,255,255),rgb(255,0,255),rgb(255,255,0)])]{
+                    if let Some(pixels)=row.pixels.get_mut(start..){
+                        for (x,pixel) in pixels.iter_mut().take(144).enumerate(){
+                            let phase=if step==2{dy/2}else{0};
+                            *pixel=colors[(x/step+phase)%3];
+                        }
+                    }
+                }
+            }
+            caption(row,h-if large{181}else{176},b"RGB 1PX CMY 2PX",ink,large);
         }
         #[cfg(not(feature="slint-about"))]
         Pattern::Ends => {
@@ -163,6 +191,19 @@ pub(super) fn draw(row: &mut SceneRow<'_>, h: i32, pattern: Pattern, manager: &M
                 else { b"STANDARD FOCUS BAND" };
             caption(row,h-208,cue,ink,large);
             caption(row,h-184,b"NO SETTINGS ARE CHANGED",ink,large);
+            #[cfg(not(feature="slint-about"))]
+            {
+                // Announce the actual keyboard target, not the hover or
+                // current diagnostic. The choice table is the same one used
+                // by launcher focus and activation, so this cannot drift.
+                let focused=manager.launcher_focus.and_then(|i|ACTIONS.get(i))
+                    .map_or(b"NONE".as_slice(),|choice|choice.2);
+                let mut text=[0;22];
+                text[..10].copy_from_slice(b"KEY FOCUS ");
+                let n=focused.len().min(12);
+                text[10..10+n].copy_from_slice(&focused[..n]);
+                caption(row,h-160,&text[..10+n],ink,large);
+            }
         }
     }
 }
@@ -285,6 +326,21 @@ mod tests {
 
     #[cfg(not(feature="slint-about"))]
     #[test]
+    fn clipped_ramp_matches_independent_reference_and_preserves_neighbor_pixels(){
+        let sentinel=0xdeadbeefu32;
+        for width in [0,1,41,42,43,97,297,298,299,640,1280]{
+            for channel in 0..4{
+                let color=|value:u32|match channel{0=>value<<16,1=>value<<8,2=>value,_=>value*0x010101};
+                let mut actual=vec![sentinel;width];
+                ramp(&mut SceneRow{pixels:&mut actual,y:5},color);
+                let expected:Vec<_>=(0..width).map(|x|if (42..298).contains(&x){color((x-42) as u32)}else{sentinel}).collect();
+                assert_eq!(actual,expected,"width {width} channel {channel}");
+            }
+        }
+    }
+
+    #[cfg(not(feature="slint-about"))]
+    #[test]
     fn native_gradients_preserve_all_256_levels_and_channel_packing(){
         for (width,height) in [(640u16,480u16),(1280,800)] {
             let mut m=desktop_at(width,height);let windows=m.frame.windows;
@@ -392,6 +448,39 @@ mod tests {
 
     #[cfg(not(feature="slint-about"))]
     #[test]
+    fn diagnostic_focus_caption_tracks_each_actual_target_without_activation(){
+        use super::super::{font,desktop_accessibility_extra::LARGE_LABELS};
+        for (w,h) in [(640u16,480u16),(1280,800)]{
+            let mut m=desktop_at(w,h);let windows=m.frame.windows;let front=m.front();
+            m.open_settings();m.settings=Some(SettingsPage::ScreenCheck(Pattern::Focus));
+            let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+            for large in [false,true]{
+                if large{m.access_tools.apply(LARGE_LABELS,&mut m.launcher_focus);}
+                for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+                    m.access=access;m.launcher_focus=None;
+                    for (slot,label) in [b"NONE".as_slice(),b"TONES",b"LABELS",b"FOCUS",b"BACK",b"RGB",b"GRID",b"PIX",b"ENDS"].into_iter().enumerate(){
+                        if slot>0{keys(&mut m,b"\t");assert_eq!(m.launcher_focus,Some(slot-1));}
+                        let mut text=b"KEY FOCUS ".to_vec();text.extend_from_slice(label);
+                        let scale=if large{3}else{2};
+                        for dy in 0..7*scale{
+                            let mut row=vec![0;usize::from(w)];
+                            m.render_row(h-160+dy as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+                            for dx in 0..304{
+                                let i=dx/(6*scale);let x=dx%(6*scale);
+                                let lit=i<text.len()&&x<5*scale&&font::glyph(text[i])[dy/scale]&(1<<(4-x/scale))!=0;
+                                assert_eq!(row[42+dx]==ink,lit,"{w} {label:?} {dy} {dx}");
+                            }
+                        }
+                        assert!(m.settings==Some(SettingsPage::ScreenCheck(Pattern::Focus)));
+                        assert_eq!(m.access,access);assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),front);
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(not(feature="slint-about"))]
+    #[test]
     fn enlarged_diagnostic_captions_keep_exact_samples_and_full_labels(){
         use super::super::{font,desktop_accessibility_extra::LARGE_LABELS};
         for (w,h) in [(640u16,480u16),(1280,800)]{
@@ -442,6 +531,65 @@ mod tests {
 
     #[cfg(not(feature="slint-about"))]
     #[test]
+    fn diagnostic_title_stays_exact_with_new_pixel_control(){
+        use super::super::font;
+        for (w,h) in [(640u16,480u16),(1280,800)]{
+            let mut m=desktop_at(w,h);m.open_settings();
+            m.settings=Some(SettingsPage::ScreenCheck(Pattern::Tones));m.launcher_focus=Some(0);
+            let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+            let title=b"SCREEN CHECK";
+            for dy in 0..14{
+                let mut row=vec![0;usize::from(w)];
+                m.render_row(h-281+dy as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+                for dx in 0..252{
+                    let i=dx/12;let bit=dx%12;
+                    let lit=i<title.len()&&bit<10&&font::glyph(title[i])[dy/2]&(1<<(4-bit/2))!=0;
+                    assert_eq!(row[36+dx]==0x263550,lit,"{w} title {dx},{dy}");
+                }
+                let label=b"PIX";
+                for dx in 0..36{
+                    let lit=dx%12<10&&font::glyph(label[dx/12])[dy/2]&(1<<(4-dx%12/2))!=0;
+                    assert_eq!(row[298+dx]==0x263550,lit,"{w} pixel control {dx},{dy}");
+                }
+            }
+            m.activate_launcher_choice(Pattern::Pixels.index());
+            assert!(m.settings==Some(SettingsPage::ScreenCheck(Pattern::Pixels)));
+        }
+    }
+
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn channel_pixel_patterns_match_every_sample_and_both_color_masks(){
+        use super::super::desktop_accessibility_extra::LARGE_LABELS;
+        for (w,h) in [(640u16,480u16),(1280,800)]{
+            let mut m=desktop_at(w,h);let windows=m.frame.windows;let front=m.front();
+            m.open_settings();m.settings=Some(SettingsPage::ScreenCheck(Pattern::Pixels));
+            for large in [false,true]{
+                if large{m.access_tools.apply(LARGE_LABELS,&mut m.launcher_focus);}
+                for access in [0,HIGH_CONTRAST]{
+                    m.access=access;
+                    for (masks,primary,secondary) in [
+                        ([0xff0000,0xff00,0xff],[0xff0000,0xff00,0xff],[0x00ffff,0xff00ff,0xffff00]),
+                        ([0xff,0xff00,0xff0000],[0xff,0xff00,0xff0000],[0xffff00,0xff00ff,0x00ffff]),
+                    ]{
+                        for dy in 0..38{
+                            let mut row=vec![0;usize::from(w)];
+                            m.render_row(h-227+dy as u16,&mut row,masks,|_,_,_|Some(())).unwrap();
+                            for x in 0..144{
+                                assert_eq!(row[42+x],primary[x%3]);
+                                assert_eq!(row[192+x],secondary[(x/2+dy/2)%3]);
+                            }
+                            assert_eq!(&row[186..192],&[0;6]);
+                        }
+                    }
+                    assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),front);assert_eq!(m.access,access);
+                }
+            }
+        }
+    }
+
+    #[cfg(not(feature="slint-about"))]
+    #[test]
     fn near_endpoint_steps_are_exact_read_only_and_reachable(){
         // Every visible label fits even with the reading aid's 2x fallback.
         for &((_,_,width,_),_,label,_) in ACTIONS {
@@ -454,7 +602,7 @@ mod tests {
             // Reverse from Tones to the new last choice.
             keys(&mut m,b"\x10\n");
             assert!(m.settings==Some(SettingsPage::ScreenCheck(Pattern::Ends)));
-            assert_eq!(m.launcher_focus,Some(6));
+            assert_eq!(m.launcher_focus,Some(7));
             for access in [0,HIGH_CONTRAST] {
                 m.access=access;
                 for masks in [[0xff0000,0xff00,0xff],[0xff,0xff00,0xff0000]] {

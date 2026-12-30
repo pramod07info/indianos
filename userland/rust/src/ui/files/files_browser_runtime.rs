@@ -169,9 +169,13 @@ impl Pane {
             match key {
                 b'\t' => { self.page = Page::SavedViews; self.preview_len = 0; }
                 b'\n' => {
+                    let slot = self.model.views().1;
+                    let before = self.model.view_label(slot);
                     let renamed = self.model.rename_view(self.view_name);
                     self.page = Page::SavedViews;
-                    self.set_preview(if renamed { b"VIEW NAME UPDATED" } else { b"EMPTY VIEW SLOT" });
+                    self.set_preview(if !renamed { b"EMPTY VIEW SLOT" }
+                        else if before.bytes() == self.model.view_label(slot).bytes() { b"VIEW NAME UNCHANGED" }
+                        else { b"VIEW NAME UPDATED" });
                 }
                 k => self.view_name.edit(k),
             }
@@ -437,7 +441,7 @@ impl Pane {
             b'i' => { self.page = Page::ShortlistRules; self.preview_len = 0; }
             b'p' => { let status = self.model.prioritize_shortlist(); self.set_preview(status); }
             b'u' => { let status = self.model.remove_shortlist_selected(); self.set_preview(status); }
-            b'z' if self.listing_status == ListingStatus::Ready => {let status=self.model.undo_shortlist_remove(); self.set_preview(status);}
+            b'z' if self.listing_status == ListingStatus::Ready => {let status=self.model.undo_shortlist_change(); self.set_preview(status);}
             b'z' => self.set_preview(b"R RETRY LISTING"),
             b'r' => { self.preview_len = 0; self.refresh(); }
             b'f' | b'\n' if self.listing_status == ListingStatus::Unavailable => self.set_preview(b"R RETRY LISTING"),
@@ -674,6 +678,7 @@ impl Pane {
         if self.page != Page::ReaderInspect { return; }
         match key {
             b'f' => self.page = Page::ReaderInspectFilter,
+            b'c' => self.page = Page::ReaderInspectTotals,
             b'i' => self.page = Page::ReaderInspectDetail,
             b'h' => self.page = Page::ReaderInspectHelp,
             b's' | b'y' | b'r' => {
@@ -698,6 +703,20 @@ impl Pane {
             self.page = if self.page == Page::ReaderCompare { Page::Reader } else { Page::ReaderCompare };
             return;
         }
+        if self.page == Page::ReaderCompareClear {
+            if key == b'\n' && self.reader.comparison.clear() {
+                self.page=Page::ReaderCompare;
+                self.set_preview(b"BASELINE CLEARED");
+            }
+            return;
+        }
+        if self.page == Page::ReaderCompareReplace {
+            if key == b'\n' && self.reader.with_comparison(|model,bytes,clipped|model.capture(bytes,clipped,true)) {
+                self.page=Page::ReaderCompare;
+                self.set_preview(b"BASELINE REPLACED");
+            }
+            return;
+        }
         if key == b'h' {
             self.page = if self.page == Page::ReaderCompareHelp { Page::ReaderCompareMore }
                 else { Page::ReaderCompareHelp };
@@ -713,6 +732,8 @@ impl Pane {
         if self.page != Page::ReaderCompare { return; }
         if key == b'm' { self.page = Page::ReaderCompareRun; return; }
         if key == b'i' { self.page = Page::ReaderCompareInfo; return; }
+        if key == b'x' { self.page = Page::ReaderCompareReplace; return; }
+        if key == b'u' { self.page = Page::ReaderCompareClear; return; }
         if key == b'o' {
             if self.reader.comparison_jump() {
                 self.page = Page::Reader;
@@ -725,10 +746,7 @@ impl Pane {
                 b'b' => {
                     return if model.capture(bytes, clipped, false) { b"BASELINE SAVED" } else { b"BASELINE EXISTS" };
                 }
-                b'x' => {
-                    return if model.capture(bytes, clipped, true) { b"BASELINE REPLACED" } else { b"SAVE BASELINE FIRST" };
-                }
-                b'u' => return if model.clear() { b"BASELINE CLEARED" } else { b"NO BASELINE" },
+                b'y' => return if model.restore(bytes) { b"BASELINE RESTORED" } else { b"NO BASELINE TO UNDO" },
                 b'd' => model.set_filter(Filter::Differences, bytes),
                 b'c' => model.set_filter(Filter::Changed, bytes),
                 b'a' => model.set_filter(Filter::Added, bytes),
@@ -755,7 +773,7 @@ impl Pane {
     fn reader_tool_key(&mut self, key: u8) {
         self.preview_len = 0;
         if key == b'\t' {
-            self.page = if self.page == Page::ReaderMatchRange { Page::ReaderMatches } else { Page::Reader };
+            self.page = match self.page { Page::ReaderMatchRange => Page::ReaderMatches, Page::ReaderTrail(_) => Page::ReaderJump, _ => Page::Reader };
             return;
         }
         match self.page {
@@ -763,6 +781,7 @@ impl Pane {
                 b'b' => self.reader.choose_jump(JumpUnit::Byte),
                 b'r' => self.reader.choose_jump(JumpUnit::Row),
                 b'p' => self.reader.choose_jump(JumpUnit::Percent),
+                b'h' => { self.page = Page::ReaderTrail(self.reader.tools.visit_position().0.saturating_sub(1)); }
                 b'c' => { self.reader.clear_travel(); self.set_preview(b"LOCATIONS CLEARED"); }
                 b'\n' => {
                     if self.reader.submit_jump() {
@@ -772,6 +791,17 @@ impl Pane {
                 }
                 k => self.reader.digit(k),
             },
+            Page::ReaderTrail(cursor) => {
+                let last = self.reader.tools.visit_position().1.saturating_sub(1);
+                self.page = match key {
+                    0x10 => Page::ReaderTrail(cursor.saturating_sub(1)),
+                    0x0e => Page::ReaderTrail((cursor + 1).min(last)),
+                    b'g' => Page::ReaderTrail(0),
+                    b'e' => Page::ReaderTrail(last),
+                    b'\n' if self.reader.select_visit(cursor) => { self.set_preview(b"LOCATION RESTORED"); Page::Reader }
+                    _ => self.page,
+                };
+            }
             Page::ReaderSearch => match key {
                 b'x' => self.reader.toggle_case(),
                 b'a' => self.reader.change_rule(MatchRule::Anywhere),

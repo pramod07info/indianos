@@ -152,3 +152,15 @@ history for both clients as one edit; Undo and Redo recover both together.
 Live and proposed values use the enlarged fitted labels when Large Labels
 is enabled. Neither the saved reference, focus, files, client contents, nor
 the optional Slint pilot changes.
+
+Redo Reference reapplies the most recent reversed saved-reference edit, even
+while tiled, without applying window positions. A new effective Save or Forget
+supersedes redo; an unchanged Save preserves it. Move Undo/Redo remain separate.
+
+Pair Fit now offers Cascade Preview using the same clamped bounds as the
+existing Cascade command. Review both exact origins or the pair map, then
+Apply once or Back to cancel. Hidden or stale windows cannot be applied.
+
+Placement Preview includes Center, combining both axes in a single
+reviewable move. Only the selected window origin changes on Apply; the peer,
+focus and dimensions are preserved, and Move Undo restores the original.

@@ -86,6 +86,29 @@ fn main(){
         click(&mut m,112,h-86);capture(&mut m,out,"tour-reset-canceled");
         click(&mut m,269,h-86);click(&mut m,269,h-86);capture(&mut m,out,"tour-reset");
         click(&mut m,269,h-86);capture(&mut m,out,"tour-reset-undone");
+        // Navigate the genuine guided organizer route with physical-equivalent
+        // hitboxes, including the former title-band overlap and lower Cascade.
+        click(&mut m,269,h-178);click(&mut m,269,h-178);
+        capture(&mut m,out,"tour-organizer-lesson");
+        click(&mut m,270,h-115);capture(&mut m,out,"tour-organizer-practice");
+        click(&mut m,470,h-160);capture(&mut m,out,"tour-organizer-pair-empty");
+        click(&mut m,94,h-255);capture(&mut m,out,"tour-organizer-preview");
+        click(&mut m,275,h-72);capture(&mut m,out,"tour-organizer-cascade");
+        click(&mut m,94,h-72);click(&mut m,276,h-181);
+        capture(&mut m,out,"tour-organizer-return");
+
+
+        let mut m=manager(w,h);
+        click(&mut m,602,h-24);click(&mut m,471,h-255);
+        click(&mut m,475,h-72);click(&mut m,475,h-72);
+        capture(&mut m,out,"placement-preview-empty");
+        click(&mut m,475,h-295);capture(&mut m,out,"placement-map-empty");
+        click(&mut m,470,h-72);click(&mut m,350,h-295);
+        capture(&mut m,out,"placement-preview-center");
+        click(&mut m,475,h-181);capture(&mut m,out,"placement-preview-selected");
+        click(&mut m,475,h-295);capture(&mut m,out,"placement-map-selected");
+        click(&mut m,470,h-72);capture(&mut m,out,"placement-preview-return");
+        click(&mut m,272,h-218);capture(&mut m,out,"placement-preview-canceled");
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"saved positions");
@@ -144,7 +167,9 @@ fn main(){
         click(&mut m,100,h-140);click(&mut m,250,h-69);
         key(&mut m,b'\t');capture(&mut m,out,"calculator-memory-undo-preview");
         key(&mut m,b'\n');capture(&mut m,out,"calculator-memory-undo");
-        click(&mut m,310,h-274);capture(&mut m,out,"calculator-memory-undo-consumed");
+        key(&mut m,b'\t');key(&mut m,b'\t');capture(&mut m,out,"calculator-memory-redo-preview");
+        click(&mut m,310,h-274);capture(&mut m,out,"calculator-memory-redone");
+        click(&mut m,310,h-274);capture(&mut m,out,"calculator-memory-undo-again");
         click(&mut m,250,h-69);capture(&mut m,out,"calculator-memory-clear-again");
         click(&mut m,100,h-69);click(&mut m,100,h-90);
         for &byte in b"x12+3="{m.control(&[b'U',byte]).expect("calculator input");}
@@ -172,6 +197,10 @@ fn main(){
         for &byte in b"1xn"{m.control(&[b'U',byte]).expect("inert duration input");}
         capture(&mut m,out,"converter-duration-inert");
         click(&mut m,310,h-62);capture(&mut m,out,"converter-duration-return");
+        click(&mut m,310,h-124);click(&mut m,150,h-93);click(&mut m,270,h-62);
+        capture(&mut m,out,"duration-zero-applied");
+        click(&mut m,230,h-93);capture(&mut m,out,"duration-zero-undone");
+        click(&mut m,230,h-93);capture(&mut m,out,"duration-zero-redone");
         for &byte in b"nx255"{m.control(&[b'U',byte]).expect("radix input");}
         click(&mut m,310,h-186);capture(&mut m,out,"converter-radix-255");
         for &byte in b"1xht"{m.control(&[b'U',byte]).expect("inert radix input");}
@@ -326,7 +355,7 @@ fn main(){
         for _ in 0..4{key(&mut m,b'\t');}
         capture(&mut m,out,"pin-undo-preview");
         key(&mut m,b'\n');capture(&mut m,out,"pin-undo-applied");
-        click(&mut m,w-434+247,339);capture(&mut m,out,"pin-undo-consumed");
+        click(&mut m,w-434+247,339);capture(&mut m,out,"pin-redo-applied");
         click(&mut m,w-434+240,262);click(&mut m,w-434+78,302);
         capture(&mut m,out,"pin-undo-reset");
 

@@ -48,6 +48,9 @@ impl Tools {
         self.visit_cursor = self.visit_count;
         self.visit_count += 1;
     }
+    pub fn visit_at(&self, index: usize) -> Option<usize> {
+        (index < self.visit_count).then(|| self.visits[index])
+    }
     pub fn visit_position(&self) -> (usize, usize) {
         (if self.visit_count == 0 { 0 } else { self.visit_cursor + 1 }, self.visit_count)
     }
@@ -202,11 +205,14 @@ impl Reader {
         self.hit = None;
     }
     fn word_byte(b: u8) -> bool { b.is_ascii_alphanumeric() || b == b'_' }
+    fn in_query_scope(&self, start: usize) -> bool {
+        self.tools.page_scope.is_none_or(|scope| start >= scope.start() && start + self.query_len <= usize::from(scope.end))
+    }
     fn query_match(&self, start: usize) -> bool {
+        self.in_query_scope(start) && self.query_matches_bytes(start)
+    }
+    fn query_matches_bytes(&self,start:usize)->bool {
         let end = start + self.query_len;
-        if let Some(scope) = self.tools.page_scope {
-            if start < scope.start() || end > usize::from(scope.end) { return false; }
-        }
         let candidate = &self.bytes()[start..end];
         if if self.tools.exact_case { candidate != self.query() }
             else { !candidate.eq_ignore_ascii_case(self.query()) } { return false; }
@@ -290,6 +296,20 @@ impl Reader {
         if self.query_len == 0 { return 0; }
         let Some(last) = self.len.checked_sub(self.query_len) else { return 0; };
         (0..=last).filter(|&i| self.query_match(i)).count()
+    }
+    // Both totals use the same case and whole-snapshot word boundaries.
+    // Only the captured page interval differs. No scope or selection changes.
+    pub fn scope_match_counts(&self)->(usize,usize) {
+        if self.query_len == 0 { return (0,0); }
+        let Some(last)=self.len.checked_sub(self.query_len) else { return (0,0); };
+        let mut scoped=0;let mut all=0;
+        for offset in 0..=last {
+            if self.query_matches_bytes(offset) {
+                all+=1;
+                if self.in_query_scope(offset){scoped+=1;}
+            }
+        }
+        (scoped,all)
     }
     // The list cursor is separate from the reading position. Merely
     // inspecting a result must not change the selection or jump history.
@@ -416,20 +436,24 @@ impl Reader {
             _ => {}
         }
     }
-    pub fn submit_jump(&mut self) -> bool {
-        if self.tools.jump_len == 0 || self.len == 0 { return false; }
+    pub fn jump_target(&self) -> Option<usize> {
+        if self.tools.jump_len == 0 || self.len == 0 { return None; }
         let value = self.tools.jump[..self.tools.jump_len].iter()
             .fold(0usize, |n, &digit| n * 10 + usize::from(digit - b'0'));
         let offset = match self.tools.jump_unit {
             JumpUnit::Byte if value < self.len => value,
             JumpUnit::Row if value > 0 => {
                 let (rows, count) = self.spans();
-                if value > count { return false; }
+                if value > count { return None; }
                 rows[value - 1].start()
             }
             JumpUnit::Percent if value <= 100 => (self.len - 1) * value / 100,
-            _ => return false,
+            _ => return None,
         };
+        Some(offset)
+    }
+    pub fn submit_jump(&mut self) -> bool {
+        let Some(offset)=self.jump_target() else{return false;};
         self.go_to(offset);
         true
     }
@@ -439,8 +463,12 @@ impl Reader {
         let target = if forward { cursor.checked_add(1).filter(|&i| i < self.tools.visit_count) }
             else { cursor.checked_sub(1) };
         let Some(index) = target else { return false; };
+        self.select_visit(index)
+    }
+    pub fn select_visit(&mut self, index: usize) -> bool {
+        let Some(offset) = self.tools.visit_at(index).filter(|&offset| offset < self.len) else { return false; };
         self.tools.visit_cursor = index;
-        self.present_offset(self.tools.visits[index]);
+        self.present_offset(offset);
         true
     }
     pub fn clear_travel(&mut self) {

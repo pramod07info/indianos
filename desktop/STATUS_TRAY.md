@@ -68,7 +68,7 @@ the separately size-bounded Slint pilot.
 
 ### Exact aid changes and reference recovery (native desktop)
 
-From Visual Aid Values, six named groups show the saved-to-live ON/OFF status of every advanced pointer/focus and reading aid (22 flags). Back returns to the selected group. Values are live, read-only, and unavailable until a checkpoint is set. The Checkpoint page also provides single-use Undo Reference after a meaningful Set/Replace or Clear. Repeated identical capture or clearing an empty checkpoint does not overwrite the recovery point; an actual new edit replaces it. Undo restores only the session reference, never the live windows, palette, settings or held snapshot. No disk or cross-reboot restoration.
+From Visual Aid Values, six named groups show the saved-to-live ON/OFF status of every advanced pointer/focus and reading aid (22 flags). Back returns to the selected group. Values are live, read-only, and unavailable until a checkpoint is set. The Checkpoint page also provides Undo Reference and Redo Reference after a meaningful Set/Replace or Clear. Repeated identical capture or clearing an empty checkpoint does not overwrite a recovery point; an actual new edit clears redo. Each explicitly confirmed recovery changes only the recorded session reference (including an empty one), never the live windows, palette, settings or held snapshot. No disk or cross-reboot restoration.
 
 ### Preview a live header pin
 
@@ -100,11 +100,13 @@ instead of inventing distances. The opt-in Slint build is unchanged.
 On native Desktop Status, **Undo Pin** restores the previous live header
 readout after a meaningful Pin or Reset choice. Highlight the control to
 review the actual previous readout as it would appear now, even while the
-separate Hold Snapshot is frozen. Enter or pointer selection restores it
-once; choosing the same pin again does not replace the recovery point,
-whereas a subsequent meaningful change does. Recovery survives closing
-the tray, but not a new compositor session. Neither preview nor Undo
-changes the held snapshot, checkpoint, window layout or settings. The
+separate Hold Snapshot is frozen. After Undo, that same control becomes
+**Redo Pin**, with a live preview of the next readout. Enter or pointer
+selection explicitly restores the readout. Choosing the same pin again
+does not discard the recovery point; a real new edit supersedes redo.
+Recovery survives closing the tray, but not a new compositor session.
+Neither preview nor Undo/Redo changes the held snapshot, checkpoint,
+window layout or settings. The
 opt-in Slint build retains its existing controls.
 
 ### Session Changes (native)
@@ -144,3 +146,14 @@ work normally but are not added to the activity list. Resume records only
 future accepted actions, never backfills the paused interval. Changing
 this preference itself does not create an entry; compositor replacement
 resets both the preference (On) and history.
+
+**Change Summary** in History Options shows the counts of the four retained
+entries by window/focus, appearance, and access/labels. Counts describe only
+the bounded session record, not lifetime activity. Back returns to the same
+History Options control; inspection does not change the history or settings.
+
+Choose a summary category to inspect matching retained entries. Original
+newest-first entry numbers are retained even when other categories are
+hidden; Newer/Older stays within the chosen category. Back returns to the
+category and exact detail row if still current. A new recorded transition
+invalidates an opened detail rather than redirecting it to a different entry.

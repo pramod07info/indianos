@@ -188,6 +188,8 @@ pub(crate) struct Palette{
  scope:u8, matching:u8, sort:u8, aliases:bool, before_clear:Option<([u8;QUERY_LIMIT],usize)>,
  #[cfg(not(feature="slint-about"))] cursor:usize,
  #[cfg(not(feature="slint-about"))] before_clear_cursor:usize,
+ #[cfg(not(feature="slint-about"))] previous_edit:Option<([u8;QUERY_LIMIT],usize,usize)>,
+ #[cfg(not(feature="slint-about"))] edit_undone:bool,
  #[cfg(not(feature="slint-about"))]
  previous_rules:Option<(u8,u8,u8,bool)>,
  #[cfg(not(feature="slint-about"))]
@@ -201,6 +203,8 @@ impl Palette{
   let mut p=Self{bytes:[0;QUERY_LIMIT],len:0,ranked:[None;INDEX.len()],count:0,page:0,scope:0,matching:0,sort:0,aliases:true,before_clear:None,
    #[cfg(not(feature="slint-about"))] cursor:0,
    #[cfg(not(feature="slint-about"))] before_clear_cursor:0,
+   #[cfg(not(feature="slint-about"))] previous_edit:None,
+   #[cfg(not(feature="slint-about"))] edit_undone:false,
    #[cfg(not(feature="slint-about"))] previous_rules:None,
    #[cfg(not(feature="slint-about"))] rules_undone:false,
    #[cfg(not(feature="slint-about"))] relaxation:None,
@@ -247,6 +251,24 @@ impl Palette{
  pub(crate) fn query(&self)->&[u8]{&self.bytes[..self.len]}
  pub(crate) fn count(&self)->usize{self.count}
  #[cfg(not(feature="slint-about"))]
+ pub(crate) fn next_rule_preview(&self,action:Refine)->Option<[u8;15]>{
+  if self.preview.is_some(){return None;}
+  let (mut scope,mut matching,mut aliases)=(self.scope,self.matching,self.aliases);
+  let label:&[u8]=match action{
+   Refine::Scope=>{scope=(scope+1)%3;[b"ALL".as_slice(),b"APPS",b"VIEWS"][scope as usize]},
+   Refine::Match=>{matching=(matching+1)%3;[b"SMART".as_slice(),b"PREFIX",b"EXACT"][matching as usize]},
+   Refine::Alias=>{aliases=!aliases;if aliases{b"ON"}else{b"OFF"}},
+   _=>return None,
+  };
+  // Same index, score and scope policy as the live ranked results.
+  let count=INDEX.iter().filter(|&&entry|scope_allows(entry,scope)&&score(entry,self.query(),matching,aliases)>0).count();
+  let mut out=[b' ';15];out[..5].copy_from_slice(b"NEXT ");
+  out[5..5+label.len()].copy_from_slice(label);
+  let end=6+label.len();out[end]=b'0'+(count/10)as u8;out[end+1]=b'0'+(count%10)as u8;
+  Some(out)
+ }
+
+ #[cfg(not(feature="slint-about"))]
  pub(crate) fn cursor(&self)->usize{self.cursor}
  #[cfg(not(feature="slint-about"))]
  pub(crate) fn place_cursor(&mut self,position:usize){
@@ -258,8 +280,12 @@ impl Palette{
    if self.preview.is_some(){return;}
    if key==0{
     if self.len>0{self.before_clear=Some((self.bytes,self.len));self.before_clear_cursor=self.cursor;}
-    self.bytes.fill(0);self.len=0;self.cursor=0;
-   }else if query_edit(&mut self.bytes,&mut self.len,&mut self.cursor,key)!=QueryChange::Text{return;}
+    self.bytes.fill(0);self.len=0;self.cursor=0;self.previous_edit=None;self.edit_undone=false;
+   }else{
+    let prior=(self.bytes,self.len,self.cursor);
+    if query_edit(&mut self.bytes,&mut self.len,&mut self.cursor,key)!=QueryChange::Text{return;}
+    self.previous_edit=Some(prior);self.edit_undone=false;
+   }
   }
   #[cfg(feature="slint-about")]
   match key{
@@ -311,7 +337,14 @@ impl Palette{
    Refine::Sort=>[b"ORDER BEST".as_slice(),b"ORDER A TO Z",b"ORDER Z TO A"][self.sort as usize],
    Refine::Alias=>if self.aliases{b"ALIASES ON"}else{b"ALIASES OFF"},
    Refine::Word=>b"DELETE WORD",Refine::Reset=>b"RESET FILTER",
-   Refine::First=>b"FIRST PAGE",Refine::Last=>b"LAST PAGE",Refine::UndoClear=>b"UNDO CLEAR",
+   Refine::First=>b"FIRST PAGE",Refine::Last=>b"LAST PAGE",
+   Refine::UndoClear=>{
+    #[cfg(not(feature="slint-about"))] {
+     if self.len>0&&self.before_clear.is_some(){return b"SWAP QUERIES";}
+     if self.before_clear.is_none()&&self.previous_edit.is_some(){return if self.edit_undone{b"REDO EDIT"}else{b"UNDO EDIT"};}
+    }
+    b"UNDO CLEAR"
+   },
    #[cfg(not(feature="slint-about"))]
    Refine::RecoverRules=>if self.rules_undone{b"REDO FILTER"}else{b"UNDO FILTER"},
    #[cfg(not(feature="slint-about"))]
@@ -326,7 +359,10 @@ impl Palette{
    },
    Refine::Reset=>self.refined(),
    Refine::First=>self.can_page(false),Refine::Last=>self.can_page(true),
-   Refine::UndoClear=>self.before_clear.is_some(),
+   Refine::UndoClear=>{
+    #[cfg(not(feature="slint-about"))] {self.before_clear.is_some()||self.previous_edit.is_some()}
+    #[cfg(feature="slint-about")] {self.before_clear.is_some()}
+   },
    #[cfg(not(feature="slint-about"))]
    Refine::RecoverRules=>self.previous_rules.is_some(),
    #[cfg(not(feature="slint-about"))]
@@ -345,8 +381,11 @@ impl Palette{
    Refine::Sort=>self.sort=(self.sort+1)%3,
    Refine::Alias=>self.aliases=!self.aliases,
    Refine::Word=>{
-    #[cfg(not(feature="slint-about"))]
-    query_delete_word(&mut self.bytes,&mut self.len,&mut self.cursor);
+    #[cfg(not(feature="slint-about"))] {
+     let prior=(self.bytes,self.len,self.cursor);
+     query_delete_word(&mut self.bytes,&mut self.len,&mut self.cursor);
+     if (self.bytes,self.len)!= (prior.0,prior.1){self.previous_edit=Some(prior);self.edit_undone=false;}
+    }
     #[cfg(feature="slint-about")]
     {
      while self.len>0&&self.bytes[self.len-1]==b' '{self.len-=1;}
@@ -359,8 +398,20 @@ impl Palette{
    Refine::First=>{self.page=0;return;},
    Refine::Last=>{self.page=self.count.div_ceil(PAGE_SIZE).saturating_sub(1);return;},
    Refine::UndoClear=>{if let Some((bytes,len))=self.before_clear.take(){
+    #[cfg(not(feature="slint-about"))] {
+     // Restoring a cleared query from an empty field stays single-use.
+     // If a new query is already typed, swap instead of discarding work.
+     let saved_cursor=self.before_clear_cursor;
+     if self.len>0{self.before_clear=Some((self.bytes,self.len));self.before_clear_cursor=self.cursor;}
+     self.cursor=saved_cursor.min(len);self.previous_edit=None;self.edit_undone=false;
+    }
     self.bytes=bytes;self.len=len;
-    #[cfg(not(feature="slint-about"))] {self.cursor=self.before_clear_cursor.min(len);}
+   }else{
+    #[cfg(not(feature="slint-about"))]
+    if let Some((bytes,len,cursor))=self.previous_edit{
+     self.previous_edit=Some((self.bytes,self.len,self.cursor));
+     self.bytes=bytes;self.len=len;self.cursor=cursor.min(len);self.edit_undone=!self.edit_undone;
+    }
    }},
    #[cfg(not(feature="slint-about"))]
    Refine::Relax=>{
@@ -602,6 +653,51 @@ mod query_edit_tests{
   p.key(b'z');assert_eq!(p.query(),b"1234567890123456");assert_eq!(p.cursor(),2);
   p.key(8);p.key(b'z');assert_eq!(p.query(),b"1Z34567890123456");
   assert_eq!(p.cursor(),2);assert!(p.full());
+ }
+ #[test]
+ fn query_swap_preserves_both_carets_rules_and_results_until_explicit_clear(){
+  let mut p=Palette::new();p.refine(Refine::Scope);p.refine(Refine::Scope);
+  typed(&mut p,b"help");p.place_cursor(2);p.key(0);
+  assert_eq!(p.label(Refine::UndoClear),b"UNDO CLEAR");
+  typed(&mut p,b"grid");p.place_cursor(1);let current=p.count();
+  assert_eq!(p.label(Refine::UndoClear),b"SWAP QUERIES");
+  p.refine(Refine::UndoClear);assert_eq!(p.query(),b"HELP");assert_eq!(p.cursor(),2);
+  assert_eq!(p.single().unwrap().target,Target::Shortcuts);
+  p.refine(Refine::UndoClear);assert_eq!(p.query(),b"GRID");assert_eq!(p.cursor(),1);assert_eq!(p.count(),current);
+  assert_eq!(p.label(Refine::Scope),b"SCOPE VIEWS");
+  p.key(0);p.refine(Refine::UndoClear);assert_eq!(p.query(),b"GRID");assert_eq!(p.cursor(),1);
+  assert!(!p.enabled(Refine::UndoClear));
+ }
+ #[test]
+ fn next_rule_preview_uses_exact_live_ranking_and_is_read_only(){
+  for query in [b"".as_slice(),b"help",b"open",b"grid",b"not a route"]{
+   let mut p=Palette::new();typed(&mut p,query);
+   for _ in 0..3{
+    for action in [Refine::Scope,Refine::Match,Refine::Alias]{
+     let before=(p.query().to_vec(),p.cursor(),p.page_status(),p.scope,p.matching,p.aliases);
+     let preview=p.next_rule_preview(action).unwrap();
+     let mut changed=p.clone();changed.refine(action);
+     let label=core::str::from_utf8(&preview).unwrap().trim();
+     assert_eq!(label.split(' ').last().unwrap().parse::<usize>().unwrap(),changed.count());
+     assert_eq!((p.query().to_vec(),p.cursor(),p.page_status(),p.scope,p.matching,p.aliases),before);
+     p.refine(action);
+    }
+   }
+  }
+ }
+ #[test]
+ fn undo_and_redo_text_edits_restore_exact_caret_without_changing_rules(){
+  let mut p=Palette::new();typed(&mut p,b"HELP");p.place_cursor(2);p.key(b'x');
+  p.refine(Refine::Scope);p.refine(Refine::Scope);
+  assert_eq!(p.query(),b"HEXLP");assert_eq!(p.cursor(),3);assert_eq!(p.label(Refine::UndoClear),b"UNDO EDIT");
+  p.refine(Refine::UndoClear);assert_eq!(p.query(),b"HELP");assert_eq!(p.cursor(),2);
+  assert_eq!(p.single().unwrap().target,Target::Shortcuts);assert_eq!(p.label(Refine::UndoClear),b"REDO EDIT");
+  p.refine(Refine::UndoClear);assert_eq!(p.query(),b"HEXLP");assert_eq!(p.cursor(),3);
+  p.key(8);assert_eq!(p.query(),b"HELP");assert_eq!(p.label(Refine::UndoClear),b"UNDO EDIT");
+  p.refine(Refine::UndoClear);assert_eq!(p.query(),b"HEXLP");
+  p.key(0);typed(&mut p,b"GRID");assert_eq!(p.label(Refine::UndoClear),b"SWAP QUERIES");
+  p.refine(Refine::UndoClear);assert_eq!(p.query(),b"HEXLP");assert_eq!(p.label(Refine::Scope),b"SCOPE VIEWS");
+  p.key(0);p.refine(Refine::UndoClear);assert!(!p.enabled(Refine::UndoClear));
  }
  #[test]
  fn cursor_motion_preserves_page_and_rules_and_delete_word_keeps_right_text(){

@@ -449,3 +449,17 @@ directly by a committed Favorites dock pin.
 The native Hindi Labels command uses the existing view index and explicit command review. Choosing it opens the opt-in pilot only; neither independent session preference (Apps labels and Window Titles) is toggled by search, review, or focus. Search aliases: Hindi, language, Devanagari, pilot, bilingual.
 
 Session Changes opens the existing Status Tray read-only activity page; searching, previewing, and opening it do not clear or add shell history. Aliases: desktop history, activity, events.
+
+Undo Edit and Redo Edit use the existing recovery control when there is no
+cleared-query checkpoint. They restore the last actual text or word deletion
+with its exact caret, preserving the active search rules. Explicit Clear and
+Swap Queries retain priority and reset text-edit recovery.
+
+While focus rests on Scope, Match, or Aliases, the footer previews the next
+setting and its exact result count using the same ranked command index.
+No rule changes until activation; elsewhere the footer stays on current
+results and page count.
+
+App Search now has its own header Undo/Redo for the most recent text edit,
+including the exact caret. It independently preserves Clear/Undo Clear and
+the parked command query. Closing search drops only its session recovery.

@@ -644,10 +644,43 @@ fn swapping_two_presets_moves_labels_rules_and_highlight_as_units() {
     assert_eq!(b.views().0[0].unwrap().query(), b"ab");
     assert_eq!(b.views().0[1].unwrap().query(), b"a");
     assert_eq!(b.current_view().query(), b"abc");
+    assert!(b.restorable_swap());
+    b.move_view_slot(1); // Browsing another slot does not discard the origin.
+    assert_eq!(b.restore_previous_preset(), b"VIEW SWAP UNDONE");
+    assert_eq!(b.views().1, 1);
+    assert_eq!(b.view_label(0).bytes(), b"A");
+    assert_eq!(b.view_label(1).bytes(), b"B");
+    assert_eq!(b.views().0[0].unwrap().query(), b"a");
+    assert_eq!(b.views().0[1].unwrap().query(), b"ab");
+    assert_eq!(b.current_view().query(), b"abc");
+    assert!(!b.restorable_swap());
+    assert_eq!(b.restore_previous_preset(), b"NO SLOT TO RESTORE");
 
+    assert_eq!(b.swap_saved_views(), b"VIEWS SWAPPED");
     assert_eq!(b.swap_saved_views(), b"VIEWS SWAPPED");
     assert_eq!(b.views().1, 1);
     assert_eq!(b.view_label(0).bytes(), b"A");
+}
+
+#[test]
+fn swapped_view_recovery_preserves_valid_rules_and_prunes_stale_focus() {
+    use files_browser_view::saved_view_recovery_fields;
+    let mut b = Browser::new();
+    let status=ListingStatus::refresh(&mut b,b"f:alpha\nf:beta\n");
+    b.save_view();b.move_view_slot(1);b.at_edge(true);b.save_view();
+    assert_eq!(b.swap_saved_views(),b"VIEWS SWAPPED");
+    assert!(b.restorable_swap());
+    let rows=saved_view_recovery_fields(&b,status,b"");
+    assert!(rows[2].bytes().starts_with(b"U UNDO SLOT SWAP"));
+    assert!(rows[3].bytes().starts_with(b"NO VIEW WILL APPLY"));
+    b.refresh(b"f:alpha\n").unwrap();
+    let view=b.current_view();let selected=b.selected();
+    assert_eq!(b.restore_previous_preset(),b"VIEW SWAP UNDONE");
+    assert_eq!(b.current_view().query(),view.query());
+    assert_eq!(b.selected(),selected);
+    assert_eq!(b.views().1,1);
+    assert!(!b.preview_view().unwrap().2);
+    assert_eq!(b.preview_view().unwrap().1.unwrap().name.as_bytes(),b"alpha");
 }
 
 #[test]
@@ -699,14 +732,14 @@ fn recover_cleared_or_replaced_preset_without_applying_or_replaying() {
     assert_eq!(b.current_view().query(), b"b");
     assert_eq!(b.save_view(), b"VIEW UPDATED");
     b.move_view_slot(1);
-    b.save_view(); // a newer mutation invalidates the restore.
-    assert_eq!(b.restorable_slot(), None);
+    b.save_view(); // a newer mutation supersedes the old recovery.
+    assert_eq!(b.restorable_slot(), Some(1));
+    assert_eq!(b.restore_previous_preset(), b"EMPTY SLOT RESTORED");
     assert_eq!(b.restore_previous_preset(), b"NO SLOT TO RESTORE");
     b.move_view_slot(-1);
-    b.clear_view();
-    b.move_view_slot(1);
     b.copy_view_to_empty_slot();
-    assert_eq!(b.restorable_slot(), None);
+    assert_eq!(b.restorable_slot(), Some(1));
+    assert_eq!(b.restore_previous_preset(), b"EMPTY SLOT RESTORED");
 }
 
 #[test]
@@ -727,6 +760,26 @@ fn recovery_panel_and_update_comparison_show_separate_actions() {
     assert_eq!(saved_view_recovery_fields(&b, ListingStatus::Unavailable, b" ")[1].bytes(), b"LIST UNAVAILABLE");
 }
 
+#[test]
+fn no_op_saved_view_apply_preserves_previous_listing_even_after_query_edits() {
+    let mut b=Browser::new();
+    b.refresh(b"f:alpha\nf:beta\nd:docs\n").unwrap();
+    b.save_view();
+    assert_eq!(b.apply_view(),Ok(()));assert!(!b.can_return_listing());
+    b.set_scope(Scope::Files);b.filter_key(b'b');b.at_edge(true);
+    let previous=b.selected();
+    assert_eq!(b.apply_view(),Ok(()));assert!(b.can_return_listing());
+    // A cleared query may retain discarded buffer bytes internally;
+    // only the visible logical query participates in no-op comparison.
+    b.filter_key(b'a');b.filter_key(8);
+    assert_eq!(b.query(),b"");b.at_edge(false);
+    assert_eq!(b.apply_view(),Ok(()));assert!(b.can_return_listing());
+    assert_eq!(b.return_previous_listing(),Ok(()));
+    assert_eq!(b.scope(),Scope::Files);
+    assert_eq!(b.query(),b"b");
+    assert_eq!(b.selected(),previous);
+    assert!(!b.can_return_listing());
+}
 #[test]
 fn newer_applies_replace_return_point_but_failed_actions_do_not() {
     let mut b = Browser::new();
@@ -754,9 +807,11 @@ fn newer_applies_replace_return_point_but_failed_actions_do_not() {
     assert_eq!(b.restorable_slot(), Some(0));
     b.swap_saved_views();
     assert_eq!(b.restorable_slot(), None);
+    assert!(b.restorable_swap());
     b.save_view();
+    assert!(!b.restorable_swap());
     assert!(b.rename_view(files_browser::ViewLabel::empty()));
-    assert_eq!(b.restorable_slot(), None);
+    assert_eq!(b.restorable_slot(), Some(b.views().1)); // identical name preserves prior recovery
 }
 
 #[test]
@@ -920,6 +975,35 @@ fn comparison_run_details_are_exact_and_actions_preserve_invalid_ranges() {
     assert_eq!(reader_fields(&r, Page::ReaderCompareRun, None, b" ")[2].bytes(), b"NO SELECTED BYTE");
     assert!(!r.comparison_run_action(false, true));
     assert_eq!(r.selected_range(), b"XYZ");
+}
+
+#[test]
+fn comparison_replace_recovers_exact_prior_capture_without_changing_reader_location(){
+    use files_browser::reader::{Reader, compare::Filter};
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();
+    r.load(&[b'a';129],false);
+    assert!(r.with_comparison(|c,b,k|c.capture(b,k,false)));
+    assert!(!r.comparison.can_restore());
+    r.load(b"aXYZ",true);
+    r.with_comparison(|c,b,_|c.set_filter(Filter::Differences,b));
+    assert!(r.with_comparison(|c,b,k|c.capture(b,k,true)));
+    assert!(r.comparison.can_restore());
+    assert!(r.with_comparison(|c,b,k|c.capture(b,k,true))); // identical replacement keeps recovery
+    let before=r.location();let visits=r.tools.visit_position();
+    assert_eq!(reader_fields(&r,Page::ReaderCompare,None,b" ")[6].bytes(),b"Y UNDO H KEYS TAB BACK");
+    assert!(r.with_comparison(|c,b,_|c.restore(b)));
+    assert!(!r.comparison.can_restore());assert_eq!(r.comparison.baseline_len(),Some(128));
+    assert!(r.comparison.baseline_clipped());
+    let totals=r.comparison.totals(r.bytes());
+    assert_eq!((totals.changed,totals.added,totals.removed,totals.equal),(3,0,124,1));
+    assert_eq!(r.location(),before);assert_eq!(r.tools.visit_position(),visits);
+    assert!(!r.with_comparison(|c,b,_|c.restore(b)));
+    assert!(r.with_comparison(|c,b,k|c.capture(b,k,true)));
+    assert!(r.comparison.can_restore());
+    assert!(r.with_comparison(|c,_,_|c.clear()));
+    assert!(!r.comparison.can_restore());assert_eq!(r.comparison.baseline_len(),None);
+    assert!(!r.with_comparison(|c,b,_|c.restore(b)));
 }
 
 #[test]
@@ -1188,4 +1272,170 @@ fn match_range_review_preserves_live_range_location_and_query_until_confirmation
     assert_eq!(r.selected_range(),b"Alpha");
     assert_eq!(reader_fields(&r,Page::ReaderMatchRange,None,b" ")[1].bytes(),b"NO MATCH TO SELECT");
     assert_eq!(r.bytes(),b"alpha Alpha alphabet alpha");
+}
+
+#[test]
+fn class_totals_show_complete_scoped_distribution_without_mutating_reader() {
+    use files_browser::reader::{Reader, JumpUnit, inspect::{Scope, Class, class_totals}};
+    use files_browser_view::{reader_fields, Page};
+    let bytes = b"Ab12 !\t\n?\x00\xff";
+    assert_eq!(class_totals(bytes), [2, 2, 3, 2, 2]);
+    let all: Vec<u8> = (0..=255).collect();
+    assert_eq!(class_totals(&all).iter().sum::<usize>(), 256);
+    let mut r = Reader::new(); r.load(bytes, false);
+    r.inspector.class = Class::Digit; r.inspector.selected = b'1';
+    let read = |r: &Reader| reader_fields(r, Page::ReaderInspectTotals, None, b" ");
+    let rows = read(&r);
+    for (row, expected) in rows.iter().zip([b"SNAP TOTAL 11 BYTES".as_slice(), b"LETTERS 2",
+        b"DIGITS 2", b"SPACE 3", b"PUNCT 2", b"BINARY 2", b"ALL CLASSES TAB BACK"]) {
+        assert_eq!(row.bytes(), expected);
+    }
+    r.choose_jump(JumpUnit::Byte); r.digit(b'2'); assert!(r.submit_jump()); assert!(r.mark_range(false));
+    r.choose_jump(JumpUnit::Byte); r.digit(b'5'); assert!(r.submit_jump()); assert!(r.mark_range(true));
+    assert!(r.set_inspection_scope(Scope::Range));
+    let location = r.location(); let visits = r.tools.visit_position(); let selected = r.inspector.selected;
+    let rows = read(&r);
+    for (row, expected) in rows.iter().zip([b"RANGE TOTAL 4 BYTES".as_slice(), b"LETTERS 0",
+        b"DIGITS 2", b"SPACE 1", b"PUNCT 1", b"BINARY 0"]) {
+        assert_eq!(row.bytes(), expected);
+    }
+    assert_eq!(r.location(), location); assert_eq!(r.tools.visit_position(), visits);
+    assert_eq!(r.inspector.class, Class::Digit); assert_eq!(r.inspector.selected, selected);
+    r.load(b"", false); assert!(r.set_inspection_scope(Scope::Snapshot));
+    assert_eq!(read(&r)[0].bytes(), b"SNAP TOTAL 0 BYTES");
+    assert_eq!(read(&r)[5].bytes(), b"BINARY 0");
+}
+
+#[test]
+fn saved_view_rename_reuses_one_shot_slot_recovery_and_preserves_live_filters() {
+    use files_browser::ViewLabel;
+    use files_browser_view::{saved_view_fields,saved_view_recovery_fields};
+    let label = |name:&[u8]| { let mut l=ViewLabel::empty();for &key in name {l.edit(key);}l };
+    let mut b=Browser::new();b.refresh(b"f:alpha\nf:beta\n").unwrap();b.save_view();
+    assert!(b.rename_view(label(b"  work ")));assert_eq!(b.view_label(0).bytes(),b"work");
+    assert_eq!(b.restorable_slot(),Some(0));b.filter_key(b'b');
+    assert!(b.rename_view(label(b"work")));assert_eq!(b.restorable_slot(),Some(0));
+    assert_eq!(saved_view_recovery_fields(&b,ListingStatus::Ready,b" ")[2].bytes(),b"U RESTORE SLOT 1");
+    assert_eq!(b.restore_previous_preset(),b"PRESET RESTORED");assert!(b.view_label(0).bytes().is_empty());
+    assert_eq!(b.restore_previous_preset(),b"NO SLOT TO RESTORE");assert_eq!(b.query(),b"b");
+    assert_eq!(b.selected().unwrap().name.as_bytes(),b"beta");
+    assert!(b.rename_view(label(b"new")));assert!(b.rename_view(label(b"last")));
+    assert_eq!(b.restore_previous_preset(),b"PRESET RESTORED");assert_eq!(b.view_label(0).bytes(),b"new");
+    assert_eq!(saved_view_fields(&b,ListingStatus::Ready,b" ")[1].bytes(),b"> 1 new");
+    assert_eq!(b.views().0[0].unwrap().query(),b"");assert_eq!(b.query(),b"b");
+}
+
+#[test]
+fn undo_new_saved_view_and_copy_returns_only_destination_to_empty(){
+    use files_browser::ViewLabel;
+    use files_browser_view::saved_view_recovery_fields;
+    let mut b=Browser::new();b.refresh(b"f:alpha\nf:beta\n").unwrap();
+    b.filter_key(b'a');b.save_view();assert_eq!(b.restorable_slot(),Some(0));assert!(b.restorable_empty());
+    let preview=saved_view_recovery_fields(&b,ListingStatus::Ready,b" ");
+    assert_eq!(preview[3].bytes(),b"SLOT WILL BE EMPTY");
+    assert_eq!(b.restore_previous_preset(),b"EMPTY SLOT RESTORED");assert!(b.views().0[0].is_none());
+    assert_eq!(b.query(),b"a");b.save_view();
+    let mut label=ViewLabel::empty();label.edit(b'X');assert!(b.rename_view(label));
+    b.copy_view_to_empty_slot();assert_eq!(b.restorable_slot(),Some(1));assert!(b.restorable_empty());
+    assert_eq!(b.copy_view_to_empty_slot(),b"NO EMPTY VIEW SLOT");assert_eq!(b.restorable_slot(),Some(1));
+    b.filter_key(b'b');assert_eq!(b.restore_previous_preset(),b"EMPTY SLOT RESTORED");
+    assert_eq!(b.views().0[0].unwrap().query(),b"a");assert_eq!(b.view_label(0).bytes(),b"X");
+    assert!(b.views().0[1].is_none());assert!(b.view_label(1).bytes().is_empty());
+    assert_eq!(b.query(),b"ab");assert_eq!(b.restore_previous_preset(),b"NO SLOT TO RESTORE");
+}
+
+#[test]
+fn reader_trail_preview_and_direct_selection_preserve_exact_history_and_range() {
+    use files_browser::reader::{Reader, JumpUnit};
+    use files_browser_view::{reader_fields, Page};
+    let mut r=Reader::new();r.load(b"abcdefghijklmnop",false);
+    assert_eq!(reader_fields(&r,Page::ReaderTrail(0),None,b" ")[2].bytes(),b"NO RECORDED LOCATIONS");
+    for digit in b"123456789" { r.choose_jump(JumpUnit::Byte);r.digit(*digit);assert!(r.submit_jump()); }
+    assert_eq!(r.tools.visit_position(),(8,8));
+    assert_eq!(r.tools.visit_at(0),Some(2));
+    assert!(r.mark_range(false));let before=(r.location(),r.tools.visit_position(),r.tools.anchor);
+    let rows=reader_fields(&r,Page::ReaderTrail(1),None,b" ");
+    assert_eq!(rows[1].bytes(),b"VISIT 2/8");
+    assert_eq!(rows[3].bytes(),b"> 2: BYTE 3");
+    assert_eq!((r.location(),r.tools.visit_position(),r.tools.anchor),before);
+    assert!(!r.select_visit(8));assert_eq!(r.location(),9);
+    assert!(r.select_visit(1));assert_eq!(r.location(),3);assert_eq!(r.tools.visit_position(),(2,8));
+    assert_eq!(r.tools.anchor,before.2);assert!(r.travel(true));assert_eq!(r.location(),4);
+    r.load(b"short",true);assert!(!r.select_visit(0));assert_eq!(r.tools.visit_position(),(0,0));
+}
+
+#[test]
+fn reader_search_scope_counts_compare_exact_page_and_snapshot_without_mutation() {
+    use files_browser::reader::{Reader, MatchRule};
+    use files_browser_view::{reader_fields, Page};
+    let mut r=Reader::new();r.load(b"AB ab\nAB\nxxAB\nAB\nAb",false);
+    for &key in b"AB"{r.query_key(key);}
+    r.toggle_case();r.change_rule(MatchRule::Word);r.set_page_scope(true);
+    let before=(r.location(),r.tools.page_scope,r.query().to_vec(),r.hit(),r.tools.visit_position());
+    assert_eq!(r.matches(),2);assert_eq!(r.scope_match_counts(),(2,3));
+    assert_eq!(reader_fields(&r,Page::ReaderSearch,None,b" ")[4].bytes(),b"MATCHES 2 ALL 3");
+    assert_eq!((r.location(),r.tools.page_scope,r.query().to_vec(),r.hit(),r.tools.visit_position()),before);
+    r.set_page_scope(false);assert_eq!(r.scope_match_counts(),(3,3));
+    r.toggle_case();assert_eq!(r.scope_match_counts(),(5,5));
+    r.clear_query();assert_eq!(r.scope_match_counts(),(0,0));
+}
+
+#[test]
+fn baseline_replace_review_reports_exact_old_and_new_without_mutating_recovery() {
+    use files_browser::reader::Reader;
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(b"abc",false);
+    let review=reader_fields(&r,Page::ReaderCompareReplace,None,b" ");
+    assert_eq!(review[5].bytes(),b"SAVE BASELINE FIRST");assert_eq!(review[6].bytes(),b"TAB CANCEL");
+    assert!(r.with_comparison(|m,b,c|m.capture(b,c,false)));
+    r.load(b"ad",true);
+    let old=r.comparison.totals(r.bytes());
+    let review=reader_fields(&r,Page::ReaderCompareReplace,None,b" ");
+    assert_eq!(review[0].bytes(),b"REPLACE BASELINE?");
+    assert_eq!(review[1].bytes(),b"OLD 3 NEW 2");
+    assert_eq!(review[2].bytes(),b"CHANGE 1 EQUAL 1");
+    assert_eq!(review[3].bytes(),b"ADD 0 REMOVE 1");
+    assert_eq!(review[6].bytes(),b"ENTER APPLY TAB CANCEL");
+    assert_eq!(r.comparison.totals(r.bytes()),old);assert!(!r.comparison.can_restore());
+    assert!(r.with_comparison(|m,b,c|m.capture(b,c,true)));assert!(r.comparison.can_restore());
+    assert!(r.with_comparison(|m,b,_|m.restore(b)));assert_eq!(r.comparison.totals(r.bytes()),old);
+}
+
+#[test]
+fn baseline_clear_review_discards_only_explicitly_and_reports_prior_recovery() {
+    use files_browser::reader::Reader;
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(b"abc",false);
+    assert_eq!(reader_fields(&r,Page::ReaderCompareClear,None,b" ")[1].bytes(),b"NO BASELINE TO CLEAR");
+    assert!(r.with_comparison(|m,b,c|m.capture(b,c,false)));
+    r.load(b"xyz",true);assert!(r.with_comparison(|m,b,c|m.capture(b,c,true)));
+    r.choose_jump(files_browser::reader::JumpUnit::Byte);r.digit(b'1');assert!(r.submit_jump());assert!(r.mark_range(false));
+    let original=(r.location(),r.tools.anchor,r.tools.visit_position(),r.bytes().to_vec());
+    let review=reader_fields(&r,Page::ReaderCompareClear,None,b" ");
+    assert_eq!(review[1].bytes(),b"BASELINE 3 BYTES");
+    assert_eq!(review[2].bytes(),b"RECOVERY ALSO CLEARED");
+    assert_eq!(review[4].bytes(),b"NO DISK WRITE NO UNDO");
+    assert!(r.comparison.can_restore());assert!(r.comparison.clear());assert!(!r.comparison.can_restore());
+    assert!(r.comparison.baseline_len().is_none());
+    assert_eq!((r.location(),r.tools.anchor,r.tools.visit_position(),r.bytes().to_vec()),original);
+}
+
+#[test]
+fn reader_jump_preview_resolves_exact_byte_row_and_percent_without_moving() {
+    use files_browser::reader::{Reader,JumpUnit};
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(b"ab\ncde\nfgh",false);
+    for (unit,digits,offset) in [(JumpUnit::Byte,b"5".as_slice(),5),(JumpUnit::Row,b"2",3),(JumpUnit::Percent,b"100",9)] {
+      r.choose_jump(unit);for &d in digits{r.digit(d);}
+      let before=(r.location(),r.tools.visit_position(),r.hit(),r.bookmark());
+      assert_eq!(r.jump_target(),Some(offset));
+      let rows=reader_fields(&r,Page::ReaderJump,None,b" ");
+      assert_eq!(rows[5].bytes(),format!("TARGET BYTE {offset}").as_bytes());
+      assert_eq!((r.location(),r.tools.visit_position(),r.hit(),r.bookmark()),before);
+      assert!(r.submit_jump());assert_eq!(r.location(),offset);
+    }
+    r.choose_jump(JumpUnit::Percent);for &d in b"101"{r.digit(d);}
+    assert_eq!(r.jump_target(),None);assert!(!r.submit_jump());assert_eq!(r.location(),9);
+    assert_eq!(reader_fields(&r,Page::ReaderJump,None,b" ")[5].bytes(),b"TARGET OUT OF RANGE");
+    r.choose_jump(JumpUnit::Byte);assert_eq!(reader_fields(&r,Page::ReaderJump,None,b" ")[5].bytes(),b"H HISTORY C CLEAR");
 }

@@ -230,7 +230,7 @@ based on the actual window bounds rather than the scaled diagram.
 
 ### Getting started with the native Desktop Tour
 
-Open Apps, Settings, Shortcuts, Getting Started, then Desktop Tour. The ten
+Open Apps, Settings, Shortcuts, Getting Started, then Desktop Tour. The twelve
 native lessons now include Files and bookmark review, Notes and explicit save
 confirmation, the read-only session power guide, and the native Desktop Tools catalog. Use Previous/Next,
 Toggle Read, Next Unread and Details with either keyboard or pointer; progress
@@ -313,3 +313,53 @@ swatches, full hex values, ratio and the 4.50 minimum legend. Back restores
 the same role focus; closing the Studio discards any preview, never applies
 a theme, changes the windows or overwrites accessibility preferences. Normal
 label mode and the opt-in Slint pilot retain their previous behavior.
+
+Calculator Memory: after Undo, the title-band control becomes Redo. Focus
+previews the exact previous register (including empty), and only explicit
+activation changes memory. A new effective Store/Add/Subtract/Clear discards
+redo; calculation, history and current input stay unchanged.
+
+Number Converter: Duration Build Undo now offers explicit Redo for the exact
+seconds and whether a value was entered. Cancel and switching display base
+keep recovery; editing the number or a new effective Apply supersedes it.
+
+Number Converter Bit Position: OPS previews the exact unsigned hexadecimal
+result of setting, clearing, or flipping the selected bit. It never changes
+the typed word, selected bit, file, memory register, or calculator input.
+Back returns to the same bit.
+
+Data Size Fit: Usage shows whole percent used (rounded down), exact spare or
+shortfall bytes, and explicit missing, zero-limit or over-capacity states.
+It compares the two entered registers only; no actual device is read.
+
+Desktop Tour has twelve lessons across three index pages. Session Status
+opens the live status tray without changing settings or launching an app;
+its explicit Close returns to the same lesson and preserves read progress.
+
+Appearance practice also offers a dedicated Tour return, including after
+closing Theme Studio. Explicit theme choices remain in effect unless Revert
+is used; lesson position/read marks remain unchanged.
+
+Application Launcher practice keeps real Apps choices available and adds a
+temporary Tour return in its header. Keyboard and pointer return without
+launching an app or marking a lesson read. Closing Apps discards the route.
+
+Calculator Memory HIST opens a review-only picker of retained calculations.
+Choose a result to preview the existing register and exact signed candidate;
+Cancel changes nothing, while Store changes only memory and can be undone.
+The unfinished current calculation and history are preserved.
+
+The memory-history review also supports checked Add and Subtract using the
+selected historical result. Focus previews the exact new register; an
+overflowing action is unavailable, and pending calculator input stays intact.
+
+Window Organizer practice opens the real organizer, uses the existing
+preview/apply rules, and offers a dedicated Tour return. Closing the practice
+discards unconfirmed previews, retains explicit moves, and preserves the
+lesson progress without launching another app.
+
+App Search edit recovery shares the Back row only when Undo or Redo is available, keeping the entire App Search title clear and preserving the Clear and Commands locations.
+
+Screen Check PIX displays physical one-pixel RGB stripes alongside two-
+pixel CMY patterns. It supplements the grayscale grid and channel ramps,
+uses exact framebuffer values regardless of theme, and changes no settings.

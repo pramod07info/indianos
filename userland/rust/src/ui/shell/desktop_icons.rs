@@ -82,7 +82,7 @@ fn guide(page: help::Page) -> Icon {
 pub(super) fn organizer(page: OrganizerPage) -> Icon {
     match page {
         OrganizerPage::Home => Icon::Windows,
-        OrganizerPage::Placement | OrganizerPage::PlacementPreview | OrganizerPage::PlacementMap | OrganizerPage::PairFit => Icon::Bounds,
+        OrganizerPage::Placement | OrganizerPage::PlacementPreview | OrganizerPage::PlacementMap | OrganizerPage::PairFit | OrganizerPage::PairMap => Icon::Bounds,
         OrganizerPage::Memory => Icon::Save,
         OrganizerPage::Review | OrganizerPage::SavedMap => Icon::Compare,
         OrganizerPage::Precision => Icon::Move,
@@ -95,8 +95,8 @@ fn organize(action: Organize) -> Icon {
         Organize::Target(slot) => app(slot),
         Organize::Page(p) => organizer(p),
         Organize::Place(..) | Organize::PreviewPick(..) | Organize::PreviewPair(_) => Icon::Bounds,
-        Organize::Cascade | Organize::Reveal => Icon::Windows,
-        Organize::Swap => Icon::Compare,
+        Organize::Cascade | Organize::PreviewCascade | Organize::Reveal => Icon::Windows,
+        Organize::Swap | Organize::PreviewSwap => Icon::Compare,
         Organize::Save => Icon::Save,
         Organize::Apply | Organize::PreviewApply => Icon::Check,
         #[cfg(not(feature="slint-about"))]
@@ -105,6 +105,8 @@ fn organize(action: Organize) -> Icon {
         Organize::Undo => Icon::Undo,
         #[cfg(not(feature="slint-about"))]
         Organize::UndoSavedEdit => Icon::Undo,
+        #[cfg(not(feature="slint-about"))]
+        Organize::RedoSavedEdit => Icon::Redo,
         Organize::Redo => Icon::Redo,
         Organize::Close => Icon::Close,
         Organize::Return => Icon::Back,
@@ -217,6 +219,7 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
         A::Revert => Icon::Undo,
         A::Reset | A::ResetAccess => Icon::Reset,
         A::SearchClear => Icon::Erase,
+        A::SearchRecoverEdit => return None,
         A::Settings(p) => settings(p),
         A::DisplayTool(a) => match a {
             display_tools::Action::GridOff | display_tools::Action::Grid32 |
@@ -259,9 +262,9 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
             H::Previous => Icon::Previous,
             H::Next | H::SkipUnread => Icon::Next,
             H::Course | H::Read | H::Expand | H::IndexOpen | H::Lesson(_) => Icon::Guide,
-            H::IndexPage(true) => Icon::Next,
-            H::IndexPage(false) => Icon::Previous,
-            H::IndexBack | H::KeyGuideBack | H::AccessDetailBack | H::HindiPilotBack => Icon::Back,
+            H::IndexPage(_,false) => Icon::Next,
+            H::IndexPage(_,true) => Icon::Previous,
+            H::AppsTourBack | H::IndexBack | H::KeyGuideBack | H::AccessDetailBack | H::HindiPilotBack => Icon::Back,
             H::HindiAppsToggle => Icon::Palette,
             H::HindiTitlesToggle => Icon::Windows,
             H::InspectStatus => Icon::Status,
@@ -320,7 +323,7 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
             #[cfg(not(feature="slint-about"))]
             S::ContrastBack | S::ContrastDetailBack | S::ContrastSummaryBack | S::CompareRecipesBack | S::RecipeTokensBack => Icon::Back,
             #[cfg(not(feature="slint-about"))]
-            S::ContrastRole(_) | S::ContrastSummary => return None,
+            S::ContrastRole(_) | S::ContrastSummary | S::ContrastLowest(_) | S::ContrastStep(_) => return None,
             #[cfg(not(feature="slint-about"))]
             S::UndoRecipes => Icon::Previous,
             #[cfg(not(feature="slint-about"))]

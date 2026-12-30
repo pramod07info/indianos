@@ -1070,14 +1070,14 @@ fn tools_menu_and_descriptions_fit_both_sizes_contrast_and_large_labels(){
     let ink=if masks[0]==0x0000ff&&access==0{0x503526}else{ink_rgb};
     for (x,top,text,big,lane) in [
      (36,h-281,b"DESKTOP TOOLS".as_slice(),false,156),
-     (42,h-251,b"LOCAL SESSION UTILITIES",false,276),
-     (42,h-234,b"BACK CLEARS EACH TOOL",false,252),
+     (42,if large{h-265}else{h-251},b"LOCAL SESSION UTILITIES",large,306),
+     (42,if large{h-239}else{h-234},b"BACK CLEARS EACH TOOL",large,306),
      (42,if large{h-213}else{h-209},b"CALCULATOR",large,296),
-     (42,h-187,b"MATH HISTORY MEMORY",false,228),
+     (42,if large{h-188}else{h-187},b"MATH HISTORY MEMORY",large,306),
      (42,if large{h-163}else{h-159},b"CONVERTER",large,296),
-     (42,h-137,b"DEC HEX BIN SECONDS",false,228),
+     (42,if large{h-138}else{h-137},b"DEC HEX BIN SECONDS",large,306),
      (42,if large{h-113}else{h-109},b"DATA SIZE",large,296),
-     (42,h-87,b"BYTES KIB MIB GIB TIB",false,240),
+     (42,if large{h-90}else{h-87},b"BYTES KIB MIB GIB TIB",large,306),
      (42,if large{h-68}else{h-64},b"BACK",large,296),
     ]{check(&m,x,top,text,ink,big,lane,masks);}
    }
@@ -1391,7 +1391,9 @@ fn native_dock_tools_and_pin_destinations_share_hub_without_client_mutation(){
    }
    m.control(b"Ka").unwrap();
    click(&mut m,550,height-24);hit_rect(&mut m,dock_quick::pin_entry(panel));
-   hit_rect(&mut m,dock_quick::pin_cell(panel,4,false)); // Restore work preset.
+   hit_rect(&mut m,dock_quick::pin_cell(panel,4,false)); // Preview work preset.
+   assert_eq!(m.dock_pins.proposed_pair(),Some([Pin::Files,Pin::Terminal]));
+   let apply=m.dock_pins.rect(panel,1);hit_rect(&mut m,apply);
    assert_eq!(m.dock_pins.values,[Pin::Files,Pin::Terminal]);m.control(b"Ka").unwrap();
   }
  }
@@ -1691,7 +1693,8 @@ fn dock_status_and_recent_pin_destinations_share_real_modal_state_and_recovery()
    click(&mut m,60,height-24);
    assert!(!m.status_tray.is_open());assert!(!m.recent_open());assert!(!m.favorite_open());
    click(&mut m,550,height-24);hit(&mut m,dock_quick::pin_entry(panel));
-   hit(&mut m,dock_quick::pin_cell(panel,4,false));assert_eq!(m.dock_pins.values,initial);
+   hit(&mut m,dock_quick::pin_cell(panel,4,false));assert_eq!(m.dock_pins.proposed_pair(),Some(initial));
+   let apply=m.dock_pins.rect(panel,1);hit(&mut m,apply);assert_eq!(m.dock_pins.values,initial);
    m.control(b"Ka").unwrap();
   }
  }
@@ -2116,5 +2119,45 @@ fn pin_review_current_slots_and_target_are_exact_normal_and_enlarged_pixels(){
     }
    }
   }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn app_search_recovery_leaves_the_exact_title_and_distinct_pointer_rows(){
+ for (w,h) in [(640u16,480u16),(1280,800)]{
+  let mut m=manager();m.frame.width=w;m.frame.height=h;m.frame.windows[1].x=290;m.frame.windows[1].y=170;
+  app_search(&mut m);type_bytes(&mut m,b"math");
+  let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+  let title=b"APP SEARCH";
+  for dy in 0..14{
+   let mut pixels=vec![0;usize::from(w)];m.render_row(h-244+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+   for dx in 0..168{
+    let i=dx/12;let bit=dx%12;
+    let lit=i<title.len()&&bit<10&&font::glyph(title[i])[dy/2]&(1<<(4-bit/2))!=0;
+    assert_eq!(pixels[36+dx]==0x263550,lit,"title {w} {dx},{dy}");
+   }
+  }
+  m.control(b"K\n").unwrap();assert_eq!(m.app_search.as_ref().unwrap().query(),b"MATH");
+  assert!(m.command_palette().is_none());
+  click(&mut m,150,h-202);assert_eq!(m.app_search.as_ref().unwrap().query(),b"MAT");
+  click(&mut m,150,h-202);assert_eq!(m.app_search.as_ref().unwrap().query(),b"MATH");
+  click(&mut m,75,h-202);assert!(m.app_search.is_none());
+ }
+}
+#[test]
+fn app_search_text_recovery_is_independent_of_clear_and_parked_command_query(){
+ for (w,h) in [(640u16,480u16),(1280,800)]{
+  let mut m=manager();m.frame.width=w;m.frame.height=h;m.frame.windows[1].x=290;m.frame.windows[1].y=170;app_search(&mut m);type_bytes(&mut m,b"brwse");
+  let original=m.app_search.as_ref().unwrap().query().to_vec();
+  m.app_search.as_mut().unwrap().cursor=2;type_bytes(&mut m,b"o");
+  let search=m.app_search.as_ref().unwrap();assert_eq!(search.query(),b"BROWSE");assert_eq!(search.cursor,3);
+  m.launcher_focus=Some(1);m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(7));m.control(b"K\n").unwrap();
+  let search=m.app_search.as_ref().unwrap();assert_eq!(search.query(),original);assert_eq!(search.cursor,2);
+  click(&mut m,150,h-202);
+  let search=m.app_search.as_ref().unwrap();assert_eq!(search.query(),b"BROWSE");assert_eq!(search.cursor,3);
+  click(&mut m,260,h-202);assert!(m.app_search.as_ref().unwrap().can_restore_query());
+  click(&mut m,260,h-202);assert!(!m.app_search.as_ref().unwrap().can_recover_edit());
+  assert_eq!(m.app_search.as_ref().unwrap().query(),b"BROWSE");
  }
 }

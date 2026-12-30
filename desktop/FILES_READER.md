@@ -32,15 +32,20 @@ Bookmarks and search are not persisted.
 ## Jump, search options, and byte ranges
 
 L opens Go To. Choose B for zero-based byte offsets, R for one-based display
-rows, or P for a whole percentage from 0 through 100. Enter applies the
-target; Backspace edits it. An invalid target leaves the current position
+rows, or P for a whole percentage from 0 through 100. The preview resolves the exact zero-based byte or shows an out-of-range
+message without moving. Enter applies the target; Backspace edits it. An invalid target leaves the current position
 alone. While reading, Y and Z travel backward and forward between recorded
-jumps. Go To's C clears that short history.
+jumps. Go To's C clears that short history. H opens the retained location list,
+with exact byte offsets and current visit marker. Up/Down or G/E preview
+entries without changing the location; Enter travels to the selected entry
+without adding or truncating history. Tab returns to Go To without moving.
 
 W opens search options. X toggles case sensitivity. A selects anywhere,
 W whole words, P word starts, and S word ends. Y limits matches to the
 byte interval of the current display page; U restores the full captured
-snapshot. This affects both the count and J/K navigation.
+snapshot. This affects both the count and J/K navigation. While a page
+scope is active, Search Options shows both its exact match count and the
+full captured snapshot count using identical case and word-boundary rules.
 
 D opens byte range tools. S records the current starting byte; E records
 the current ending byte after moving to a second location. Tab returns
@@ -52,7 +57,10 @@ the selection. History, page scope and ranges reset on snapshot reload.
 ## Compare two snapshots
 
 T opens Snapshot Compare. B explicitly saves the current snapshot as a
-baseline; X replaces it and U clears it. Tab returns to Reader. A reload
+baseline; X reviews the proposed replacement with exact old/new lengths and
+byte change totals, then Enter replaces it (Tab cancels). U reviews clearing the baseline and any prior recovery; Enter permanently
+clears both, while Tab cancels. The current snapshot, location and range
+are retained. Tab returns to Reader. A reload
 of the same entry keeps your baseline, filter, format and nearest selected
 offset. Closing or reopening the Reader, or a service refresh that
 invalidates the pane, drops the baseline.

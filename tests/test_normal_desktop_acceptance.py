@@ -1711,6 +1711,13 @@ class NormalDesktopControls(unittest.TestCase):
                 def key(sess, key, marker=harness.ACK):
                     self.assertIs(sess, session)
                     self.assertEqual(tuple(session.position), point)
+                    # Real launcher emits a different acknowledgement for
+                    # navigation and activation. The mock must not accept
+                    # an impossible marker just because both routes agree.
+                    if key in ("tab", "up", "down", "left", "right"):
+                        self.assertEqual(marker, "desktop Apps keyboard focus advanced")
+                    if key == "ret":
+                        self.assertEqual(marker, "desktop Apps keyboard selection acknowledged")
                     sess.actions.append(("key", key, marker))
                     return len(sess.output)
                 original_typed = harness.utility_keys
@@ -1760,11 +1767,25 @@ class NormalDesktopControls(unittest.TestCase):
             # Reverse duration composition preserves Cancel; Undo adds five exact assertions.
             # Byte order adds six exact fields, one inert-input check and
             # all six bit-review fields on return.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 494)
+            # History replay adds the four staged expression fields and
+            # exact retained history after explicit Clear. Keep all earlier
+            # checks and require this new ordered sequence independently.
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 560)
+            replay=[("calculator-first","128"),("calculator-operator","DIV"),
+                    ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
+                    ("calculator-history-result","16")]
+            actual=[(check[0],check[1]) for check in new_checks]
+            self.assertTrue(any(actual[i:i+5]==replay for i in range(len(actual)-4)))
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-byte-order"],
-                ["BYTE ORDER VIEW","BIG ENDIAN","80 00 00 01","LITTLE ENDIAN","01 00 00 80","NO MEMORY READ","80 00 00 01"])
+                ["BYTE ORDER VIEW","BIG ENDIAN","80 00 00 01","LITTLE ENDIAN","01 00 00 80","NO MEMORY READ","80 00 00 01","80 00 00 01"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-bit-position"],
+                ["BIT POSITION","0","BIT VALUE","1","MASK HEX","1","1","0","2","1","31","1","80000000","SET BIT HEX","80000001","CLEAR BIT HEX","1","FLIP BIT HEX","1","80000001","31","0","1","1"])
             self.assertIn(("converter-status", "UNDO TO 4095", (0, 0), {}), new_checks)
-            self.assertIn(("converter-status", "LIVE U32 CONVERSION", (0, 0), {}), new_checks)
+            self.assertIn(("converter-status", "REDO TO 4815", (0, 0), {}), new_checks)
+            redo_duration=[("converter-input","4095"),("converter-output","1H 8M 15S"),("converter-status","REDO TO 4815"),
+                           ("converter-input","4815"),("converter-output","1H 20M 15S"),("converter-status","UNDO TO 4095"),
+                           ("converter-input","4095")]
+            self.assertTrue(any(actual[i:i+len(redo_duration)]==redo_duration for i in range(len(actual))))
             self.assertIn(("converter-transfer-status","VALUE TOO LARGE",(0,0),{}),new_checks)
             self.assertIn(("converter-transfer-status","TRANSFER READY",(0,0),{}),new_checks)
             self.assertIn(("calculator-status","CONVERSION LOADED",(0,0),{}),new_checks)
@@ -1778,8 +1799,24 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertIn(("calculator-memory-sub-label", "SUB FROM MEM", (0, 0), {}), new_checks)
             self.assertIn(("calculator-memory-undo-label","ADD TO",(0,0),{}),new_checks)
             self.assertIn(("calculator-memory-undo-value","9",(0,0),{}),new_checks)
+            history_store=[("settings-title","MEMORY HISTORY"),("settings-title","STORE RESULT?"),
+                           ("calculator-memory-register","EMPTY"),("calculator-memory-current","42"),
+                           ("settings-title","MEMORY HISTORY"),("calculator-memory-register","42"),
+                           ("calculator-memory-current","2"),("calculator-memory-register","EMPTY")]
+            self.assertTrue(any(actual[i:i+len(history_store)]==history_store for i in range(len(actual))))
+            history_math=[("calculator-memory-register","2"),("calculator-memory-undo-label","ADD TO"),
+                          ("calculator-memory-undo-value","44"),("calculator-memory-register","44"),
+                          ("calculator-memory-register","2")]
+            self.assertTrue(any(actual[i:i+len(history_math)]==history_math for i in range(len(actual))))
+
             # Memory Undo adds three exact restored fields and two post-undo checks.
             self.assertIn(("calculator-memory-status", "MEMORY RESTORED", (0, 0), {}), new_checks)
+            redo=[("calculator-memory-register","9"),("calculator-memory-undo-label","REDO TO"),
+                  ("calculator-memory-undo-value","EMPTY"),("calculator-memory-register","EMPTY"),
+                  ("calculator-memory-current","9"),("calculator-memory-status","MEMORY REDONE"),
+                  ("calculator-memory-register","9")]
+            self.assertTrue(any(actual[i:i+len(redo)]==redo for i in range(len(actual))))
+
             # Duration inspection adds six values twice and two restored fields.
             self.assertEqual([check[1] for check in new_checks if check[0] == "converter-duration-days"], ["49710"] * 2)
             self.assertEqual([check[1] for check in new_checks if check[0] == "converter-duration-seconds"], ["15"] * 2)
@@ -1793,8 +1830,10 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertIn(("capacity-all-title", "SI UNITS", (0, 0), {}), new_checks)
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-plan-unit"], ["TIB","GIB","GB"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-plan-count"], ["2","1025","1100"])
-            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-fit-status"],["CHECK COUNT INPUT","SHORTFALL B"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-fit-status"],["CHECK COUNT INPUT","CHECK COUNT INPUT","SHORTFALL B","SHORTFALL B"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-fit-limit"],["NOT AVAILABLE","2000000000","2000000000"])
+            usage=[("capacity-unit-counts",v) for v in ["USED FLOOR PERCENT","OVER CAPACITY","SHORTFALL B",str(1099511627899-2000000000),"ENTERED VALUES ONLY","NO DEVICE READ"]]
+            self.assertTrue(any(actual[i:i+len(usage)]==usage for i in range(len(actual))))
             self.assertIn(("capacity-mode", "GB COUNT", (0, 0), {}), new_checks)
             self.assertIn(("capacity-remainder", "99511627899", (0, 0), {}), new_checks)
             self.assertEqual([check[1] for check in new_checks if check[0] == "capacity-forward-family"], ["TO IEC", "TO SI"])

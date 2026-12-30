@@ -99,11 +99,13 @@ pub struct Browser {
     shortlist: [Option<Entry>; SHORTLIST_LIMIT],
     shortlist_cursor: usize,
     removed_shortlist: Option<(usize, Entry)>,
+    priority_undo: Option<u8>,
     views: [Option<SavedView>; VIEW_SLOTS],
     view_cursor: usize,
     view_labels: [ViewLabel; VIEW_SLOTS],
     previous_listing: Option<SavedView>,
-    previous_preset: Option<(usize, SavedView, ViewLabel)>,
+    previous_preset: Option<(usize, Option<SavedView>, ViewLabel)>,
+    view_swap_undo: Option<u8>,
     jump_input: [u8; 2],
     jump_len: usize,
     listing_baseline: Option<[Option<Entry>; CAPACITY]>,
@@ -115,9 +117,9 @@ impl Browser {
             entries: [None; CAPACITY], order: Order::Source,
             query: [0; MAX_NAME], query_len: 0, selected: None,
             scope: Scope::All, matching: Match::Contains, extension: None, mark: None,
-            shortlist: [None; SHORTLIST_LIMIT], shortlist_cursor: 0, removed_shortlist: None,
+            shortlist: [None; SHORTLIST_LIMIT], shortlist_cursor: 0, removed_shortlist: None, priority_undo: None,
             views: [None; VIEW_SLOTS], view_cursor: 0, view_labels: [ViewLabel::empty(); VIEW_SLOTS],
-            previous_listing: None, previous_preset: None,
+            previous_listing: None, previous_preset: None, view_swap_undo: None,
             jump_input: [0; 2], jump_len: 0, listing_baseline: None,
         }
     }
@@ -231,6 +233,7 @@ impl Browser {
         // positions are no longer reliable. Never restore an absent entry.
         if count != self.shortlist().2 || self.removed_shortlist.is_some_and(|(_,e)| !self.entries.contains(&Some(e))) {
             self.removed_shortlist=None;
+            self.priority_undo=None;
         }
         self.shortlist = kept;
         self.shortlist_cursor = focused
@@ -242,6 +245,7 @@ impl Browser {
     }
     fn remove_shortlist_at(&mut self, index: usize) {
         self.removed_shortlist=self.shortlist[index].map(|entry|(index,entry));
+        self.priority_undo=None;
         for i in index..SHORTLIST_LIMIT - 1 { self.shortlist[i] = self.shortlist[i + 1]; }
         self.shortlist[SHORTLIST_LIMIT - 1] = None;
         self.shortlist_cursor = self.shortlist_cursor.min(self.shortlist().2.saturating_sub(1));
@@ -258,6 +262,7 @@ impl Browser {
         };
         *slot = Some(entry);
         self.removed_shortlist=None;
+        self.priority_undo=None;
         b"SHORTLIST ADDED"
     }
     pub fn open_shortlist(&mut self) {
@@ -274,9 +279,19 @@ impl Browser {
         self.remove_shortlist_at(self.shortlist_cursor);
         b"SHORTLIST REMOVED"
     }
-    pub fn can_undo_shortlist(&self) -> bool { self.removed_shortlist.is_some() }
-    pub fn undo_shortlist_remove(&mut self) -> &'static [u8] {
-        let Some((index, entry))=self.removed_shortlist.take() else { return b"NO REMOVED ITEM"; };
+    pub fn can_undo_shortlist(&self) -> bool { self.removed_shortlist.is_some() || self.priority_undo.is_some() }
+    pub fn undo_shortlist_change(&mut self) -> &'static [u8] {
+        // A move-to-first recovery needs only its original bounded index:
+        // every real membership edit or stale refresh supersedes it.
+        if let Some(index)=self.priority_undo.take().map(usize::from) {
+            if index==0 || index>=self.shortlist().2 { return b"ITEM NO LONGER VALID"; }
+            let Some(entry)=self.shortlist[0] else { return b"ITEM NO LONGER VALID"; };
+            self.shortlist.copy_within(1..=index,0);
+            self.shortlist[index]=Some(entry);
+            self.shortlist_cursor=index;
+            return b"ORDER RESTORED";
+        }
+        let Some((index, entry))=self.removed_shortlist.take() else { return b"NO SHORTLIST UNDO"; };
         let count=self.shortlist().2;
         if !self.entries.contains(&Some(entry)) || self.shortlist.contains(&Some(entry)) ||
             count>=SHORTLIST_LIMIT || index>count { return b"ITEM NO LONGER VALID"; }
@@ -314,6 +329,7 @@ impl Browser {
         let Some(entry) = self.shortlist[index] else { return b"SHORTLIST EMPTY"; };
         if index == 0 { return b"ALREADY FIRST"; }
         self.removed_shortlist=None;
+        self.priority_undo=Some(index as u8);
         self.shortlist.copy_within(..index, 1);
         self.shortlist[0] = Some(entry);
         self.shortlist_cursor = 0;
@@ -327,7 +343,7 @@ impl Browser {
         if let Some(view) = &mut self.previous_listing {
             if !self.entries.contains(&view.selected) { view.selected = None; }
         }
-        if let Some((_, view, _)) = &mut self.previous_preset {
+        if let Some((_, Some(view), _)) = &mut self.previous_preset {
             if !self.entries.contains(&view.selected) { view.selected = None; }
         }
     }
@@ -343,7 +359,8 @@ impl Browser {
     pub fn save_view(&mut self) -> &'static [u8] {
         let slot = self.view_cursor;
         let replaced = self.views[slot].is_some();
-        self.previous_preset = self.views[slot].map(|view| (slot, view, self.view_labels[slot]));
+        self.view_swap_undo = None;
+        self.previous_preset = Some((slot, self.views[slot], self.view_labels[slot]));
         self.views[slot] = Some(self.current_view());
         if replaced { b"VIEW UPDATED" } else { b"VIEW SAVED" }
     }
@@ -353,7 +370,8 @@ impl Browser {
         let source = self.view_cursor;
         let Some(view) = self.views[source] else { return b"EMPTY VIEW SLOT"; };
         let Some(target) = self.views.iter().position(Option::is_none) else { return b"NO EMPTY VIEW SLOT"; };
-        self.previous_preset = None;
+        self.view_swap_undo = None;
+        self.previous_preset = Some((target, None, self.view_labels[target]));
         self.views[target] = Some(view);
         self.view_labels[target] = self.view_labels[source];
         b"VIEW COPIED"
@@ -363,6 +381,9 @@ impl Browser {
     pub fn swap_saved_views(&mut self) -> &'static [u8] {
         if self.views.iter().any(Option::is_none) { return b"NEED TWO SAVED VIEWS"; }
         self.previous_preset = None;
+        // With both slots occupied, swapping again is the exact inverse.
+        // Retain only the pre-swap cursor, not another copied listing.
+        self.view_swap_undo = Some(self.view_cursor as u8);
         self.views.swap(0, 1);
         self.view_labels.swap(0, 1);
         self.view_cursor = 1 - self.view_cursor;
@@ -387,9 +408,17 @@ impl Browser {
     pub fn view_label(&self, slot: usize) -> ViewLabel { self.view_labels[slot] }
 
     pub fn rename_view(&mut self, label: ViewLabel) -> bool {
-        if self.views[self.view_cursor].is_none() { return false; }
-        self.previous_preset = None;
-        self.view_labels[self.view_cursor] = label.trimmed();
+        let slot = self.view_cursor;
+        let Some(view) = self.views[slot] else { return false; };
+        let label = label.trimmed();
+        // The existing one-shot preset recovery owns both rules and label.
+        // A real rename is recoverable; confirming an identical name must
+        // not discard a prior recovery, nor change the current listing.
+        if self.view_labels[slot].bytes() != label.bytes() {
+            self.view_swap_undo = None;
+            self.previous_preset = Some((slot, Some(view), self.view_labels[slot]));
+            self.view_labels[slot] = label;
+        }
         true
     }
 
@@ -423,7 +452,8 @@ impl Browser {
     pub fn clear_view(&mut self) -> &'static [u8] {
         let slot = self.view_cursor;
         let Some(view) = self.views[slot].take() else { return b"EMPTY VIEW SLOT"; };
-        self.previous_preset = Some((slot, view, self.view_labels[slot]));
+        self.view_swap_undo = None;
+        self.previous_preset = Some((slot, Some(view), self.view_labels[slot]));
         self.view_labels[slot] = ViewLabel::empty();
         b"VIEW CLEARED"
     }
@@ -431,13 +461,22 @@ impl Browser {
     /// Independent, single-use snapshots of session metadata only.
     pub fn can_return_listing(&self) -> bool { self.previous_listing.is_some() }
     pub fn restorable_slot(&self) -> Option<usize> { self.previous_preset.map(|(slot, _, _)| slot) }
+    pub fn restorable_empty(&self) -> bool { self.previous_preset.is_some_and(|(_, view, _)| view.is_none()) }
+
+    pub fn restorable_swap(&self) -> bool { self.view_swap_undo.is_some() }
 
     pub fn restore_previous_preset(&mut self) -> &'static [u8] {
+        if let Some(slot) = self.view_swap_undo.take() {
+            self.views.swap(0, 1);
+            self.view_labels.swap(0, 1);
+            self.view_cursor = usize::from(slot);
+            return b"VIEW SWAP UNDONE";
+        }
         let Some((slot, view, label)) = self.previous_preset.take() else { return b"NO SLOT TO RESTORE"; };
-        self.views[slot] = Some(view);
+        self.views[slot] = view;
         self.view_labels[slot] = label;
         self.view_cursor = slot;
-        b"PRESET RESTORED"
+        if view.is_some() { b"PRESET RESTORED" } else { b"EMPTY SLOT RESTORED" }
     }
 
     pub fn return_previous_listing(&mut self) -> Result<(), &'static [u8]> {
@@ -448,8 +487,17 @@ impl Browser {
 
     pub fn apply_view(&mut self) -> Result<(), &'static [u8]> {
         let Some(saved) = self.views[self.view_cursor] else { return Err(b"EMPTY VIEW SLOT"); };
-        self.previous_listing = Some(self.current_view());
+        let before = self.current_view();
         self.use_view(saved);
+        // Compare the *actual* validated result, including the fallback
+        // selection. A repeated Apply of the active criteria must not
+        // replace the useful previous listing with an identical snapshot.
+        let after = self.current_view();
+        if before.order != after.order || before.scope != after.scope
+            || before.matching != after.matching || before.extension != after.extension
+            || before.query() != after.query() || before.selected != after.selected {
+            self.previous_listing = Some(before);
+        }
         Ok(())
     }
 
