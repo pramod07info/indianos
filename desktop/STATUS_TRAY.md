@@ -146,3 +146,8 @@ work normally but are not added to the activity list. Resume records only
 future accepted actions, never backfills the paused interval. Changing
 this preference itself does not create an entry; compositor replacement
 resets both the preference (On) and history.
+
+**Change Summary** in History Options shows the counts of the four retained
+entries by window/focus, appearance, and access/labels. Counts describe only
+the bounded session record, not lifetime activity. Back returns to the same
+History Options control; inspection does not change the history or settings.

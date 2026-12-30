@@ -7913,6 +7913,14 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     options=shot("history-options")
     line(options,panel+16,73,"HISTORY OPTIONS")
     line(options,panel+16,110,"TRACKING ON")
+    click((panel+247,262)) # Read-only summary, after explicit history clear.
+    summary=shot("history-summary-empty")
+    line(summary,panel+16,73,"CHANGE SUMMARY")
+    line(summary,panel+16,110,"WINDOW AND FOCUS  0")
+    line(summary,panel+16,133,"APPEARANCE  0")
+    line(summary,panel+16,156,"ACCESS AND LABELS  0")
+    line(summary,panel+16,179,"0 RETAINED  SESSION ONLY")
+    click((panel+78,226))
     click((panel+78,262)) # Explicit pause, not clear.
     line(shot("history-paused"),panel+16,110,"TRACKING PAUSED")
     click(status)
