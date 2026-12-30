@@ -58,6 +58,27 @@ class DesktopBootProfile(unittest.TestCase):
             self.assertIn(path, archive)
         self.assertIn("selected-volume.bin", archive)
 
+    def test_files_release_and_lock_probes_share_fixed_image_budget_preflight(self):
+        for profile_name in (None, "DESKTOP_LOCK_ACCEPTANCE", "DESKTOP_FPU_ACCEPTANCE",
+                             "DESKTOP_G7_ACCEPTANCE", "DESKTOP_G6_WRITER_ACCEPTANCE",
+                             "DESKTOP_G6_TWO_WRITERS"):
+            with self.subTest(profile=profile_name), tempfile.TemporaryDirectory() as tmp:
+                build = str(Path(tmp) / "build")
+                worker = build + "/userland/worker.elf"
+                args = ["make", "-n", "DESKTOP_SESSION=1",
+                        "DESKTOP_VOLUME_CONFIG=selected-volume.bin", "BUILD=" + build, worker]
+                if profile_name:
+                    args.append(profile_name + "=1")
+                result = subprocess.run(args, cwd=ROOT, text=True, capture_output=True, check=False)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("CARGO_PROFILE_RELEASE_OPT_LEVEL=z", result.stdout)
+                self.assertIn("--features desktop-files", result.stdout)
+                guard = "check_elf.py " + build + "/rust-user-worker-target/x86_64-unknown-none/release/indianos-user --max-pages 128"
+                self.assertIn(guard, result.stdout)
+                self.assertLess(result.stdout.index(guard), result.stdout.index("cp " + build + "/rust-user-worker-target"))
+                if profile_name == "DESKTOP_LOCK_ACCEPTANCE":
+                    self.assertIn("--features test-blocking-lock", result.stdout)
+
     def test_no_selection_is_invented_when_configuration_is_absent(self):
         result = profile("DESKTOP_SESSION=1", "DESKTOP_VOLUME_CONFIG=")
         self.assertNotEqual(result.returncode, 0)
@@ -222,10 +243,12 @@ class DesktopBootProfile(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             commands = result.stdout
             self.assertEqual(commands.count("--features slint-about --bin indianos-slint-about"), 1)
-            self.assertEqual(commands.count("experiments/slint-panel/check_elf.py"), 1)
+            slint_check = "experiments/slint-panel/check_elf.py " + str(build) + "/rust-slint-about-target/x86_64-unknown-none/release/indianos-slint-about"
+            self.assertEqual(commands.count(slint_check), 1)
+            self.assertEqual(commands.count("experiments/slint-panel/check_elf.py"), 2)
             self.assertLess(commands.index("--check-selection"),
                             commands.index("--features slint-about --bin indianos-slint-about"))
-            self.assertLess(commands.index("experiments/slint-panel/check_elf.py"),
+            self.assertLess(commands.index(slint_check),
                             commands.index("cargo build --manifest-path rust/kernel_core/Cargo.toml"))
             self.assertIn("--extra3-name /bin/compositor", commands)
             self.assertIn("xorriso -as mkisofs", commands)

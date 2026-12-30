@@ -1019,13 +1019,17 @@ $(WORKER_ELF): $(wildcard $(SLINT_PROBE)/src/*.rs) $(SLINT_PROBE)/Cargo.toml $(S
 	python3 $(SLINT_PROBE)/check_elf.py $(BUILD)/rust-slint-panel-target/x86_64-unknown-none/release/indianos-slint-panel
 	cp $(BUILD)/rust-slint-panel-target/x86_64-unknown-none/release/indianos-slint-panel $@
 else
-$(WORKER_ELF): $(wildcard userland/rust/src/*.rs) userland/rust/Cargo.toml userland/rust/Cargo.lock userland/demo/linker.ld Makefile
+# PID2 has a fixed 128-page image+stack admission limit. Build the same
+# complete Files app and its instrumented guest fixtures with size-first
+# optimization; never increase the boot allowance to accommodate probes.
+$(WORKER_ELF): $(wildcard userland/rust/src/*.rs) userland/rust/Cargo.toml userland/rust/Cargo.lock userland/demo/linker.ld Makefile experiments/slint-panel/check_elf.py
 	@mkdir -p $(@D)
 	CARGO_TARGET_DIR=$(BUILD)/rust-user-worker-target \
-	    RUSTFLAGS="$(RUST_APP_FLAGS)" \
+	    CARGO_PROFILE_RELEASE_OPT_LEVEL=z RUSTFLAGS="$(RUST_APP_FLAGS)" \
 	    $(CARGO) build --manifest-path userland/rust/Cargo.toml \
 	    --target x86_64-unknown-none --release --offline --no-default-features \
 	    --features $(RUST_WORKER_FEATURE) $(DESKTOP_FPU_FEATURE) $(DESKTOP_LOCK_FEATURE) $(PREEMPT_FPU_FEATURE)
+	python3 experiments/slint-panel/check_elf.py $(BUILD)/rust-user-worker-target/x86_64-unknown-none/release/indianos-user --max-pages 128
 	cp $(BUILD)/rust-user-worker-target/x86_64-unknown-none/release/indianos-user $@
 	@readelf -h $@ | grep -q 'Type:.*EXEC'
 endif
