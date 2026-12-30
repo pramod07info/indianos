@@ -92,16 +92,26 @@ impl Pane {
     }
 
     pub fn reader_left_from_pointer(&mut self,first:bool)->bool{
-        if !self.active||self.page!=Page::Reader||self.reader.editing(){return false;}
-        let key=if first{b'x'}else if self.reader.query().is_empty(){b'h'}else{b'a'};
-        self.reader_key(key);true
+        if !self.active||self.reader.editing(){return false;}
+        match self.page{
+            Page::Reader=>{
+                let key=if first{b'x'}else if self.reader.query().is_empty(){b'h'}else{b'a'};
+                self.reader_key(key);true
+            },
+            Page::ReaderMatches=>{
+                // Go and Review are distinct explicit actions on the
+                // highlighted captured match, not a file-open request.
+                self.reader_tool_key(if first{b'\n'}else{b'r'});true
+            },
+            _=>false,
+        }
     }
 
     pub fn reader_footer_from_pointer(&mut self){
         if !self.active{return;}
         if self.page==Page::Listing&&self.filter_draft.is_none()&&self.listing_status==ListingStatus::Ready{
             self.open_reader(false);
-        }else if self.page==Page::Reader&&!self.reader.editing(){
+        }else if matches!(self.page,Page::Reader|Page::ReaderMatches)&&!self.reader.editing(){
             // The right lane now displays BACK, not O READ. Use the same
             // listing return as physical Tab. Never interpret a query
             // editor or another tool page as an implicit close.

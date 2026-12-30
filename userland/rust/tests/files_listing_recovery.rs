@@ -1583,3 +1583,18 @@ fn reader_pointer_match_preview_uses_current_match_page_without_jumping_or_chang
     assert!(r.commit_match_cursor());assert_eq!(r.location(),12);
     assert_eq!(r.bytes(),b"ab ab ab ab ab");assert_eq!(r.query(),b"ab");
 }
+
+#[test]
+fn match_list_footer_has_distinct_go_review_back_labels_and_no_match_is_inert(){
+    use files_browser::reader::Reader;
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(b"ab ab",false);r.begin_query();r.query_key(b'a');r.finish_query();
+    r.begin_match_list();
+    let rows=reader_fields(&r,Page::ReaderMatches,None,b" ");
+    assert_eq!(rows[6].bytes(),b"GO ENT R REVIEW BACK");
+    assert_eq!(&rows[6].bytes()[..7],b"GO ENT ");
+    assert_eq!(&rows[6].bytes()[7..15],b"R REVIEW");
+    assert_eq!(&rows[6].bytes()[16..],b"BACK");
+    r.clear_query();r.begin_match_list();let origin=r.location();
+    assert!(!r.commit_match_cursor());assert!(!r.mark_match_cursor_range());assert_eq!(r.location(),origin);
+}

@@ -177,3 +177,9 @@ A single click on a displayed Reader match-list row now selects that
 match for review without jumping or marking a range. Blank rows are inert,
 and the actual read position, history and content are unchanged until
 an explicit Go or range confirmation.
+
+The match-list footer also exposes separate pointer actions for **Go**,
+**Review** and **Back**. Go explicitly moves to the highlighted captured
+match; Review opens the existing range-confirmation page without marking
+anything; Back cancels the review and preserves the reading position.
+No result means Go and Review leave the snapshot and position unchanged.

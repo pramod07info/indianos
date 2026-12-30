@@ -788,7 +788,7 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
                 }
             }
             rows[5].push(if status != b" " { status } else { b"UP/DN N/P G/E C NEAR" });
-            rows[6].push(b"ENTER GO R REVIEW TAB");
+            rows[6].push(b"GO ENT R REVIEW BACK");
         }
         Page::ReaderMatchRange => {
             rows[0].push(b"MARK MATCH RANGE");
