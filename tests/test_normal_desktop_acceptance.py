@@ -1832,7 +1832,7 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-plan-count"], ["2","1025","1100"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-fit-status"],["CHECK COUNT INPUT","CHECK COUNT INPUT","SHORTFALL B","SHORTFALL B","SHORTFALL B"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-fit-limit"],["NOT AVAILABLE","2000000000","2000000000"])
-            usage=[("capacity-unit-counts",v) for v in ["USED FLOOR PERCENT","OVER CAPACITY","SHORTFALL B",str(1099511627899-2000000000),"ENTERED VALUES ONLY","NO DEVICE READ"]]
+            usage=[("capacity-unit-counts",v) for v in ["USED FLOOR PERCENT","OVER CAPACITY","SHORTFALL B",str(1099511627899-2000000000),"COVERAGE FLOOR PERCENT","0"]]
             self.assertTrue(any(actual[i:i+len(usage)]==usage for i in range(len(actual))))
             self.assertIn(("capacity-mode", "GB COUNT", (0, 0), {}), new_checks)
             self.assertIn(("capacity-remainder", "99511627899", (0, 0), {}), new_checks)

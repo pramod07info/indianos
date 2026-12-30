@@ -176,8 +176,21 @@ impl Capacity{
   let (status,amount)=self.fit_status();show(208,status);
   if let Some(amount)=amount{let (digits,n)=decimal(amount);show(185,&digits[..n]);}
   else{show(185,b"NO DISK ACCESS");}
-  show(162,b"ENTERED VALUES ONLY");
-  show(139,b"NO DEVICE READ");
+  match self.fit_inputs(){
+   (Some(required),Some(limit)) if required>limit=>{
+    show(162,b"COVERAGE FLOOR PERCENT");
+    if let Some(percent)=Self::used_percent(limit,required){
+     let (digits,n)=decimal(u64::from(percent));show(139,&digits[..n]);
+    }
+   },
+   (Some(required),Some(limit)) if limit>0=>{
+    show(162,b"SPARE FLOOR PERCENT");
+    if let Some(percent)=Self::used_percent(limit-required,limit){
+     let (digits,n)=decimal(u64::from(percent));show(139,&digits[..n]);
+    }
+   },
+   _=>{show(162,b"ENTERED VALUES ONLY");show(139,b"NO DEVICE READ");},
+  }
  }
  // Exact rounded-up unit counts for the same byte input. Keep both
  // plans read-only and reuse checked ceiling division for each family.
@@ -548,7 +561,7 @@ mod tests{
    assert!(m.capacity.compare_units);verify(&mut m,false,&[(42,254,300,b"REQUIRED COUNT"),(42,208,300,b"KB"),(42,185,300,b"2"),(42,162,300,b"KIB"),(42,139,300,b"2")]);
    m.control(b"U9").unwrap();m.control(b"K\n").unwrap();assert_eq!(m.capacity,fit);assert_eq!(m.launcher_focus,Some(1));
    click(&mut m,100,height-94);assert!(m.capacity.fit_usage);
-   verify(&mut m,false,&[(42,254,300,b"USED FLOOR PERCENT"),(42,231,300,b"0"),(42,208,300,b"SPARE BYTES"),(42,185,300,b"6999998975"),(42,162,300,b"ENTERED VALUES ONLY"),(42,139,300,b"NO DEVICE READ")]);
+   verify(&mut m,false,&[(42,254,300,b"USED FLOOR PERCENT"),(42,231,300,b"0"),(42,208,300,b"SPARE BYTES"),(42,185,300,b"6999998975"),(42,162,300,b"SPARE FLOOR PERCENT"),(42,139,300,b"99")]);
    m.control(b"U9").unwrap();m.control(b"Us").unwrap();
    click(&mut m,100,height-62);assert_eq!(m.capacity,fit);assert_eq!(m.launcher_focus,Some(2));
 

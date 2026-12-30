@@ -368,3 +368,5 @@ Data Size Fit Limit Units compares the maximum whole decimal and binary units
 that fit inside the entered capacity, distinct from the rounded-up required
 count. It reads neither physical storage nor any file, and keeps the plan
 and both inputs unchanged.
+
+Data Size Fit Usage also reports the floor percentage of spare capacity when it fits, or the floor percentage of the requirement covered when it does not. These are derived solely from entered byte values, and zero or missing limits never become fabricated device readings.

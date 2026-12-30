@@ -5921,7 +5921,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(inert,"capacity-fit-amount",str(1099511627899-2000000000))
     click(utility_park,(100,height-94))
     usage=shot("capacity-fit-usage")
-    for offset,label in ((254,"USED FLOOR PERCENT"),(231,"OVER CAPACITY"),(208,"SHORTFALL B"),(185,str(1099511627899-2000000000)),(162,"ENTERED VALUES ONLY"),(139,"NO DEVICE READ")):
+    for offset,label in ((254,"USED FLOOR PERCENT"),(231,"OVER CAPACITY"),(208,"SHORTFALL B"),(185,str(1099511627899-2000000000)),(162,"COVERAGE FLOOR PERCENT"),(139,"0")):
         verify_text_pixels(usage,"capacity-unit-counts",label,(0,254-offset))
     click(utility_park,(100,height-62))
     verify_text_pixels(shot("capacity-fit-usage-return"),"capacity-fit-status","SHORTFALL B")
