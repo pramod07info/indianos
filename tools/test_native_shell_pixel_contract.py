@@ -203,7 +203,13 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(signed,"converter-byte-order","SIGNED WORD HALVES")
     for offset,label in ((206,"-32768"),(182,"8000"),(134,"1"),(110,"1")):
         verify_text_pixels(signed,"converter-word-half-value",label,(0,206-offset))
-    for name in ("converter-byte-order","converter-word-back"):
+    swapped=frame("converter-swap-preview")
+    verify_text_pixels(swapped,"converter-byte-order","SWAP PREVIEW ONLY")
+    for offset,label in ((206,"16777344"),(182,"1000080"),(134,"98304"),(110,"18000")):
+        verify_text_pixels(swapped,"converter-word-half-value",label,(0,206-offset))
+    for name in ("converter-byte-order","converter-word-back","converter-swap-back"):
+        verify_text_pixels(frame(name),"settings-title","CONVERTER")
+
         verify_text_pixels(frame(name),"converter-byte-order","80 00 00 01",(0,52))
     for name in ("converter-bit-review","converter-bit-review-inert"):
         verify_converter_bit_review(frame(name),2147483649)

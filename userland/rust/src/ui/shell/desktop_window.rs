@@ -2286,6 +2286,8 @@ impl Manager{
      desktop_converter::Key::BitBack=>1,
      desktop_converter::Key::WordReview=>0,
      desktop_converter::Key::WordBack=>2,
+     desktop_converter::Key::SwapReview=>0,
+     desktop_converter::Key::SwapBack=>3,
      desktop_converter::Key::BitOps=>0,
      desktop_converter::Key::BitOpsBack=>5,
      desktop_converter::Key::BackBytes=>2,

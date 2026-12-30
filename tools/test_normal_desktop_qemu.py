@@ -5750,6 +5750,14 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     enter_utility("9","x")
     click(utility_park,(310,height-62))
     verify_text_pixels(shot("converter-word-back"),"converter-byte-order","80 00 00 01",(0,52))
+    click(utility_park,(318,height-274))
+    swapped=shot("converter-swap-preview")
+    verify_text_pixels(swapped,"converter-byte-order","SWAP PREVIEW ONLY")
+    for offset,label in ((206,"16777344"),(182,"1000080"),(134,"98304"),(110,"18000")):
+        verify_text_pixels(swapped,"converter-word-half-value",label,(0,206-offset))
+    enter_utility("9","x")
+    click(utility_park,(310,height-62))
+    verify_text_pixels(shot("converter-swap-back"),"converter-byte-order","80 00 00 01",(0,52))
     # Bit position inspector stays in the typed word; no memory is accessed.
     click(utility_park,(145,height-62))
     bit_zero=shot("converter-bit-position-zero")

@@ -396,3 +396,5 @@ Notes Word Navigator previews the exact one-based column of the selected word an
 Converter WORD review can toggle signed 16-bit decimal interpretation independently for both halves while retaining their identical hexadecimal bits. The original unsigned 32-bit value and both byte orders remain unchanged; Back resets the temporary interpretation.
 
 Calculator History SUM reports the count, minimum, maximum, and exact wide signed total of the four retained results. It does not create a calculation, overwrite pending input, or change memory. Back restores History focus and the list remains editable through its existing explicit controls.
+
+Byte Order SWP previews two distinct read-only conversions of the typed 32-bit word: reversing all four bytes or exchanging its two 16-bit halves. Both decimal and hexadecimal values are shown, with no memory read, storage access, or mutation of the original input.

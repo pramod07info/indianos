@@ -210,6 +210,8 @@ fn main(){
         capture(&mut m,out,"converter-word-inert");
         click(&mut m,145,h-62);capture(&mut m,out,"converter-word-signed");
         click(&mut m,310,h-62);capture(&mut m,out,"converter-word-back");
+        click(&mut m,318,h-274);capture(&mut m,out,"converter-swap-preview");
+        click(&mut m,310,h-62);capture(&mut m,out,"converter-swap-back");
         click(&mut m,310,h-62);
         click(&mut m,310,h-62);capture(&mut m,out,"converter-bit-review-return");
         for &byte in b"nx4294967295t"{m.control(&[b'U',byte]).expect("duration input");}
