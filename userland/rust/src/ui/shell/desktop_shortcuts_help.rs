@@ -21,6 +21,7 @@ pub(super) enum Page{Start,Practice(u8),Status,Access,Course,
 #[derive(Clone,Copy)]
 pub(super) enum Action{Open(Page),Home,Apps,Search,Target,Restart,Course,CourseBack,Previous,Next,Read,SkipUnread,Reset,Expand,Demo,
  #[cfg(not(feature="slint-about"))] IndexOpen,
+ #[cfg(not(feature="slint-about"))] AppsTourBack,
  #[cfg(not(feature="slint-about"))] IndexPage(u8,bool),
  #[cfg(not(feature="slint-about"))] IndexBack,
  #[cfg(not(feature="slint-about"))] Lesson(u8),
@@ -1150,6 +1151,25 @@ mod course_tests{
    assert_eq!(m.frame.windows,windows);
    assert!(!m.open_notes);
    assert_eq!(m.help_course.lesson(),lesson);
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn launcher_practice_return_is_explicit_and_never_launches_an_app(){
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=super::tests::manager();m.frame.width=w;m.frame.height=h;m.frame.windows[1].x=290;m.frame.windows[1].y=170;
+   m.open_settings();m.settings=Some(SettingsPage::Guide(Page::Course));
+   m.help_course.apply(Action::Expand);let before=m.help_course.snapshot();let windows=m.frame.windows;
+   m.activate_launcher_choice(5);assert!(m.tour_apps_return);assert_eq!(m.launcher_mode(),1);
+   assert!(matches!(m.launcher_choices()[5].1,Help(Action::AppsTourBack)));
+   // Keyboard cycles to the dedicated safe exit without opening anything.
+   m.control(b"K\x10").unwrap();assert_eq!(m.launcher_focus,Some(5));
+   m.control(b"K\n").unwrap();assert!(m.settings==Some(SettingsPage::Guide(Page::Course)));
+   assert_eq!(m.launcher_focus,Some(5));assert_eq!(m.help_course.snapshot(),before);assert_eq!(m.frame.windows,windows);
+   m.activate_launcher_choice(5);
+   for down in [1,0]{let x=80u16;let y=h-200;m.control(&[b'M',x as u8,(x>>8)as u8,y as u8,(y>>8)as u8,down]).unwrap();}
+   assert!(m.settings==Some(SettingsPage::Guide(Page::Course)));assert_eq!(m.help_course.snapshot(),before);
+   m.activate_launcher_choice(5);m.control(b"Ka").unwrap();assert!(!m.tour_apps_return);
+   m.control(b"Ka").unwrap();assert_eq!(m.launcher_choices().len(),5);
   }
  }
  #[cfg(not(feature="slint-about"))]

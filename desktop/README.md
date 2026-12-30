@@ -339,3 +339,7 @@ its explicit Close returns to the same lesson and preserves read progress.
 Appearance practice also offers a dedicated Tour return, including after
 closing Theme Studio. Explicit theme choices remain in effect unless Revert
 is used; lesson position/read marks remain unchanged.
+
+Application Launcher practice keeps real Apps choices available and adds a
+temporary Tour return in its header. Keyboard and pointer return without
+launching an app or marking a lesson read. Closing Apps discards the route.

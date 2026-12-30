@@ -7267,6 +7267,15 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(tour, "help-tour-title", "APPLICATION LAUNCHER")
     verify_text_pixels(tour, "help-tour-progress", "1/11 0 READ")
     verify_text_pixels(tour, "help-tour-index-entry", "LESSON LIST")
+    click((270,height-115)) # Launcher practice, not an application launch.
+    acknowledged_key(session,"up","desktop Apps keyboard focus advanced")
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    intro=shot("tour-launcher-keyboard-return")
+    verify_text_pixels(intro,"help-tour-title","APPLICATION LAUNCHER")
+    verify_text_pixels(intro,"help-tour-progress","1/11 0 READ")
+    click((270,height-115))
+    click((80,height-200))
+    verify_text_pixels(shot("tour-launcher-pointer-return"),"help-tour-progress","1/11 0 READ")
     click((110, height - 150))  # Mark the lesson read.
     click((269, height - 150))  # Advance to next unread lesson.
     click((105, height - 115))  # Open details.

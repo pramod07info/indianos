@@ -261,7 +261,7 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
             H::Course | H::Read | H::Expand | H::IndexOpen | H::Lesson(_) => Icon::Guide,
             H::IndexPage(_,false) => Icon::Next,
             H::IndexPage(_,true) => Icon::Previous,
-            H::IndexBack | H::KeyGuideBack | H::AccessDetailBack | H::HindiPilotBack => Icon::Back,
+            H::AppsTourBack | H::IndexBack | H::KeyGuideBack | H::AccessDetailBack | H::HindiPilotBack => Icon::Back,
             H::HindiAppsToggle => Icon::Palette,
             H::HindiTitlesToggle => Icon::Windows,
             H::InspectStatus => Icon::Status,

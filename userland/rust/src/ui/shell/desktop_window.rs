@@ -643,6 +643,11 @@ const APPS_VIEW: &[LauncherChoice] = &[
  #[cfg(not(feature="slint-about"))]
  ((264, 69, 84, 24), LauncherAction::UtilityHub, b"TOOLS", b""),
 ];
+#[cfg(not(feature="slint-about"))]
+const APPS_TOUR_VIEW:[LauncherChoice;6]=[
+ APPS_VIEW[0],APPS_VIEW[1],APPS_VIEW[2],APPS_VIEW[3],APPS_VIEW[4],
+ ((32,214,108,27),LauncherAction::Help(help::Action::AppsTourBack),b"TOUR",b""),
+];
 const APPEARANCE_VIEW: [LauncherChoice;10] = [
  ((32, 251, 100, 32), Back, b"BACK", b""),
  ((140, 251, 100, 32), Revert, b"REVERT", b""),
@@ -1053,6 +1058,7 @@ pub struct Manager{
  #[cfg(not(feature="slint-about"))]
  tour_search_return:bool, // discard only this practice search when returning to the lesson
  #[cfg(not(feature="slint-about"))] tour_appearance_return:bool,
+ #[cfg(not(feature="slint-about"))] tour_apps_return:bool,
  #[cfg(not(feature="slint-about"))]
  tour_session_return:bool, // the Tour opens read-only power guidance, never the action menu
  #[cfg(not(feature="slint-about"))]
@@ -1107,6 +1113,7 @@ impl Manager{
  #[cfg(not(feature="slint-about"))] tour_settings_return:None,
  #[cfg(not(feature="slint-about"))] tour_search_return:false,
  #[cfg(not(feature="slint-about"))] tour_appearance_return:false,
+ #[cfg(not(feature="slint-about"))] tour_apps_return:false,
  #[cfg(not(feature="slint-about"))] tour_session_return:false,
  #[cfg(not(feature="slint-about"))] status_from_help:None,
  #[cfg(not(feature="slint-about"))] drag_origin:None,
@@ -1302,7 +1309,7 @@ impl Manager{
   self.app_search=None;
   self.settings=None;
   #[cfg(not(feature="slint-about"))]
-  {self.calculator=desktop_calculator::Calculator::new();self.converter=desktop_converter::Converter::new();self.capacity=desktop_capacity::Capacity::new();self.utility_from_history=None;self.utility_origin=None;self.tour_settings_return=None;self.tour_search_return=false;self.tour_session_return=false;self.tour_appearance_return=false;}
+  {self.calculator=desktop_calculator::Calculator::new();self.converter=desktop_converter::Converter::new();self.capacity=desktop_capacity::Capacity::new();self.utility_from_history=None;self.utility_origin=None;self.tour_settings_return=None;self.tour_search_return=false;self.tour_session_return=false;self.tour_appearance_return=false;self.tour_apps_return=false;}
   self.dock_quick=None;
   self.dock_pins.close();
   self.access_tools.close();
@@ -1645,6 +1652,7 @@ impl Manager{
    Some(SettingsPage::Capacity)=>self.capacity.choices(self.access_tools.large_labels()),
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::Utilities)=>&UTILITY_CHOICES,
+   #[cfg(not(feature="slint-about"))] None if self.tour_apps_return=>&APPS_TOUR_VIEW,
    None=>APPS_VIEW,
   }}
  }
@@ -2347,6 +2355,10 @@ impl Manager{
      self.launcher_focus=Some(1).filter(|_|self.help_course.enabled(help::Action::Next));
     },
     #[cfg(not(feature="slint-about"))]
+    help::Action::AppsTourBack=>{
+     if self.tour_apps_return&&self.launcher_mode()==1{self.tour_apps_return=false;self.settings=Some(SettingsPage::Guide(help::Page::Course));self.launcher_focus=Some(5);}
+    },
+    #[cfg(not(feature="slint-about"))]
     help::Action::IndexOpen=>{
      let (second,slot)=help::index_slot(self.help_course.lesson());
      self.settings=Some(SettingsPage::Guide(help::Page::CourseIndex(second)));
@@ -2405,7 +2417,7 @@ impl Manager{
      self.launcher_focus=Some(5);
     },
     help::Action::Demo=>match self.help_course.lesson(){
-     0=>self.set_launcher(true),
+     0=>{self.set_launcher(true);#[cfg(not(feature="slint-about"))] {self.tour_apps_return=true;}},
      1=>{
       self.set_launcher(true);self.start_app_search();
       #[cfg(not(feature="slint-about"))] {self.tour_search_return=true;}
@@ -3284,6 +3296,8 @@ impl Manager{
    }
    let mode=self.launcher_mode();
    let heading:&[u8]=match mode{
+    #[cfg(not(feature="slint-about"))]
+    1 if self.tour_apps_return=>b"",
     #[cfg(not(feature="slint-about"))]
     1 if self.hindi_label_preview=>b"APPS",
     #[cfg(not(feature="slint-about"))]
