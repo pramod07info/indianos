@@ -2007,6 +2007,18 @@ fn review_keywords_fit_every_route_and_enlarged_recents_keep_review_inert(){
   // Favorite and back never open the route or touch Recent.
   click(&mut m,270,height-273);assert_eq!(m.favorite_commands[0],Some(command));
   click(&mut m,100,height-80);assert!(m.command_preview().is_none());
+  assert_eq!(m.command_palette().unwrap().query(),b"CONVERTER");
+  assert!(m.access_tools.large_labels());
+  m.control(&[b'M',a,b,c,d,0]).unwrap();
+  for dy in 0..21{
+   let mut pixels=vec![0;usize::from(width)];
+   m.render_row(height-253+dy,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+   for dx in 0..192{
+    let(cell,bit)=(dx/18,dx%18);let label=b"CONVERTER";
+    let on=cell<label.len()&&bit<15&&font::glyph(label[cell])[usize::from(dy)/3]&(1<<(4-bit/3))!=0;
+    assert_eq!(pixels[42+dx]==0xffffff,on,"enlarged cancel query {width} {dy} {dx}");
+   }
+  }
   click(&mut m,190,height-80);click(&mut m,270,height-273);assert!(m.favorite_open());
   m.access=0;
   m.control(&[b'M',a,b,c,d,0]).unwrap();

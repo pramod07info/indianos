@@ -7172,7 +7172,9 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     verify_large_native_fields(review,((42,249,306,"CONVERTER"),(42,225,306,"OPENS VIEW ONLY"),
         (164,201,184,"EXACT MATCH"),(42,177,306,"RADIX HEX BINARY BITS"),(42,154,306,"DURATION SECONDS OCTAL"),(42,131,306,"BASES")))
     click((100,height-80))
-    verify_text_pixels(shot("command-review-large-cancel"),"search-query","CONVERTER",(0,-81))
+    # Large Labels is still enabled; review cancel preserves the exact
+    # enlarged query at its 21-row geometry, not the ordinary 14-row text.
+    verify_large_native_fields(shot("command-review-large-cancel"),((42,253,192,"CONVERTER"),))
     # A is printable search input here, not a launcher shortcut. Use the
     # visible Close dock action and verify an actual dismissed frame.
     click((65,height-25))
