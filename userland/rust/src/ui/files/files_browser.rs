@@ -387,9 +387,16 @@ impl Browser {
     pub fn view_label(&self, slot: usize) -> ViewLabel { self.view_labels[slot] }
 
     pub fn rename_view(&mut self, label: ViewLabel) -> bool {
-        if self.views[self.view_cursor].is_none() { return false; }
-        self.previous_preset = None;
-        self.view_labels[self.view_cursor] = label.trimmed();
+        let slot = self.view_cursor;
+        let Some(view) = self.views[slot] else { return false; };
+        let label = label.trimmed();
+        // The existing one-shot preset recovery owns both rules and label.
+        // A real rename is recoverable; confirming an identical name must
+        // not discard a prior recovery, nor change the current listing.
+        if self.view_labels[slot].bytes() != label.bytes() {
+            self.previous_preset = Some((slot, view, self.view_labels[slot]));
+            self.view_labels[slot] = label;
+        }
         true
     }
 

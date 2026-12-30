@@ -3546,9 +3546,25 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     expect(applied, 2, "> FILE README")
     expect(applied, 3, " ")
     expect(applied, 5, "VIEW APPLIED")
+    # Rename is session metadata only, and even a no-op confirmation keeps recovery.
+    for key in ("w","n","w","o","r","k","ret"):
+        acknowledged_key(session,key,action)
+    named=shot("saved-view-name-recoverable")
+    expect(named,2,"> 2 WORK")
+    expect(named,5,"VIEW NAME UPDATED")
+    for key in ("n","ret"):
+        acknowledged_key(session,key,action)
+    expect(shot("saved-view-name-noop"),5,"VIEW NAME UNCHANGED")
+    for key in ("o","r"):
+        acknowledged_key(session,key,action)
+    expect(shot("saved-view-name-recovery"),2,"U RESTORE SLOT 2")
+    acknowledged_key(session,"u",action)
+    expect(shot("saved-view-name-restored"),5,"PRESET RESTORED")
+    for key in ("tab","tab"):
+        acknowledged_key(session,key,action)
+    expect(shot("saved-view-name-return"),2,"> 2 SAVED")
     # Clearing slot 2 does not disturb slot 1. Empty apply stays in the panel.
-    for key in ("w", "u"):
-        acknowledged_key(session, key, action)
+    acknowledged_key(session, "u", action)
     pending_clear = shot("saved-view-confirm-clear")
     expect(pending_clear, 0, "CONFIRM VIEW CLEAR")
     expect(pending_clear, 1, "SLOT 2")

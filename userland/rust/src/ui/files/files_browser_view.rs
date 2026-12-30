@@ -508,6 +508,7 @@ pub fn saved_view_name_fields(draft: ViewLabel) -> [Field; FIELD_ROWS.len()] {
     rows[1].push(draft.bytes());
     rows[2].push(b"UP TO 12 CHARACTERS");
     rows[3].push(b"EMPTY CLEARS THE NAME");
+    rows[4].push(b"O R U RESTORES NAME");
     rows[6].push(b"ENTER NAME TAB CANCEL");
     rows
 }

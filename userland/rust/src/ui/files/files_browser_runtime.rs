@@ -169,9 +169,13 @@ impl Pane {
             match key {
                 b'\t' => { self.page = Page::SavedViews; self.preview_len = 0; }
                 b'\n' => {
+                    let slot = self.model.views().1;
+                    let before = self.model.view_label(slot);
                     let renamed = self.model.rename_view(self.view_name);
                     self.page = Page::SavedViews;
-                    self.set_preview(if renamed { b"VIEW NAME UPDATED" } else { b"EMPTY VIEW SLOT" });
+                    self.set_preview(if !renamed { b"EMPTY VIEW SLOT" }
+                        else if before.bytes() == self.model.view_label(slot).bytes() { b"VIEW NAME UNCHANGED" }
+                        else { b"VIEW NAME UPDATED" });
                 }
                 k => self.view_name.edit(k),
             }

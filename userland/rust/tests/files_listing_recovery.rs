@@ -756,7 +756,7 @@ fn newer_applies_replace_return_point_but_failed_actions_do_not() {
     assert_eq!(b.restorable_slot(), None);
     b.save_view();
     assert!(b.rename_view(files_browser::ViewLabel::empty()));
-    assert_eq!(b.restorable_slot(), None);
+    assert_eq!(b.restorable_slot(), Some(b.views().1)); // identical name preserves prior recovery
 }
 
 #[test]
@@ -1220,4 +1220,23 @@ fn class_totals_show_complete_scoped_distribution_without_mutating_reader() {
     r.load(b"", false); assert!(r.set_inspection_scope(Scope::Snapshot));
     assert_eq!(read(&r)[0].bytes(), b"SNAP TOTAL 0 BYTES");
     assert_eq!(read(&r)[5].bytes(), b"BINARY 0");
+}
+
+#[test]
+fn saved_view_rename_reuses_one_shot_slot_recovery_and_preserves_live_filters() {
+    use files_browser::ViewLabel;
+    use files_browser_view::{saved_view_fields,saved_view_recovery_fields};
+    let label = |name:&[u8]| { let mut l=ViewLabel::empty();for &key in name {l.edit(key);}l };
+    let mut b=Browser::new();b.refresh(b"f:alpha\nf:beta\n").unwrap();b.save_view();
+    assert!(b.rename_view(label(b"  work ")));assert_eq!(b.view_label(0).bytes(),b"work");
+    assert_eq!(b.restorable_slot(),Some(0));b.filter_key(b'b');
+    assert!(b.rename_view(label(b"work")));assert_eq!(b.restorable_slot(),Some(0));
+    assert_eq!(saved_view_recovery_fields(&b,ListingStatus::Ready,b" ")[2].bytes(),b"U RESTORE SLOT 1");
+    assert_eq!(b.restore_previous_preset(),b"PRESET RESTORED");assert!(b.view_label(0).bytes().is_empty());
+    assert_eq!(b.restore_previous_preset(),b"NO SLOT TO RESTORE");assert_eq!(b.query(),b"b");
+    assert_eq!(b.selected().unwrap().name.as_bytes(),b"beta");
+    assert!(b.rename_view(label(b"new")));assert!(b.rename_view(label(b"last")));
+    assert_eq!(b.restore_previous_preset(),b"PRESET RESTORED");assert_eq!(b.view_label(0).bytes(),b"new");
+    assert_eq!(saved_view_fields(&b,ListingStatus::Ready,b" ")[1].bytes(),b"> 1 new");
+    assert_eq!(b.views().0[0].unwrap().query(),b"");assert_eq!(b.query(),b"b");
 }
