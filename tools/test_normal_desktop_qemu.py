@@ -4033,12 +4033,12 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     acknowledged_key(session, "o", action)
     reader = shot("reader-text")
     expect_spacing(reader, baseline)
-    expect(reader, 0, "READER TEXT")
+    expect(reader, 0, "READER TEXT     F FIND")
     expect(reader, 1, "README")
     expect(reader, 2, "> " + PAYLOAD)
     acknowledged_key(session, "x", action)
     hexadecimal = shot("reader-hex")
-    expect(hexadecimal, 0, "READER HEX")
+    expect(hexadecimal, 0, "READER HEX      F FIND")
     expect(hexadecimal, 2, "> 0: 71 75 69 65")
     expect(hexadecimal, 4, "  8: 74 65")
     acknowledged_key(session, "down", action)
@@ -9619,8 +9619,8 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
             acknowledged_key(session, "1", "R031.1 user switched to Files app")
             acknowledged_key(session, "v", "desktop Files browser opened")
             for filename, status, heading, content in (
-                ("longnote", "FILE OVER 20 BYTES", "READER TEXT", "> ABCDEFGHIJKLMNOPQRST"),
-                ("binary", "NOT PLAIN TEXT", "READER HEX", "> 0: 00 01 7F FF"),
+                ("longnote", "FILE OVER 20 BYTES", "READER TEXT     F FIND", "> ABCDEFGHIJKLMNOPQRST"),
+                ("binary", "NOT PLAIN TEXT", "READER HEX      F FIND", "> 0: 00 01 7F FF"),
             ):
                 if filename=="longnote":
                     base=shot("find-pointer-entry")
@@ -9686,11 +9686,34 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                         selected=shot(filename+"-"+field)
                         verify_text_pixels(selected,"files-browser-3","> UVWXYZ")
                         verify_text_pixels(selected,"files-browser-1","LONGNOTE")
+                    # Native Reader Find is the same physical header lane.
+                    hx,hy,_=text_field_bounds(reader,"files-browser-0")
+                    target=(hx+16*12+30,hy+7)
+                    move_pointer(session,center,target);start=len(session.output)
+                    pointer_button(session,target,1)
+                    session.until("desktop Files filter action acknowledged",20,since=start)
+                    pointer_button(session,target,0);move_pointer(session,target,center)
+                    verify_text_pixels(shot("reader-find-edit"),"files-browser-0","READER TEXT     TAB OK")
+                    for char in "uv":acknowledged_key(session,char,action)
+                    move_pointer(session,center,target);start=len(session.output)
+                    pointer_button(session,target,1)
+                    session.until("desktop Files filter action acknowledged",20,since=start)
+                    pointer_button(session,target,0);move_pointer(session,target,center)
+                    found=shot("reader-find-applied")
+                    verify_text_pixels(found,"files-browser-5","MATCHES 1")
+                    verify_text_pixels(found,"files-browser-6","X HEX  A LIST   BACK")
+                    fx,fy,_=text_field_bounds(found,"files-browser-6");point=(fx+115,fy+7)
+                    move_pointer(session,center,point);start=len(session.output)
+                    pointer_button(session,point,1)
+                    session.until("desktop Files Reader tool acknowledged",20,since=start)
+                    pointer_button(session,point,0);move_pointer(session,point,center)
+                    verify_text_pixels(shot("reader-find-results"),"files-browser-0","READER MATCH LIST")
+                    acknowledged_key(session,"tab",action);acknowledged_key(session,"c",action)
                     verify_text_pixels(reader,"files-browser-6","X HEX  H HELP   BACK")
                     x,y,_=text_field_bounds(reader,"files-browser-6")
                     # Contextual left controls are explicit format/help
                     # actions in Reader, not an opening of Notes.
-                    for name,dx,heading in (("hex",35,"READER HEX"),("text",35,"READER TEXT"),
+                    for name,dx,heading in (("hex",35,"READER HEX      F FIND"),("text",35,"READER TEXT     F FIND"),
                                             ("help",115,"READER HELP 1/2")):
                         point=(x+dx,y+7)
                         move_pointer(session,center,point)

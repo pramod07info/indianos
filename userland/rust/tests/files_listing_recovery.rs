@@ -1551,3 +1551,17 @@ fn native_find_button_is_visible_in_the_listing_header_and_explicit_edit_state()
     assert!(!files_browser_view::can_show_find(&b,bad));
     assert_eq!(fields(&b,bad,false,b"")[0].bytes(),b"SHARED FILES");
 }
+
+#[test]
+fn reader_find_header_reflects_query_state_and_retains_clipped_snapshot_warning(){
+    use files_browser::reader::Reader;
+    use files_browser_view::{Page,reader_fields};
+    let mut r=Reader::new();r.load(b"alphabet",false);
+    assert_eq!(reader_fields(&r,Page::Reader,None,b" ")[0].bytes(),b"READER TEXT     F FIND");
+    r.begin_query();r.query_key(b'a');
+    assert_eq!(reader_fields(&r,Page::Reader,None,b" ")[0].bytes(),b"READER TEXT     TAB OK");
+    r.finish_query();assert!(r.toggle_mode());
+    assert_eq!(reader_fields(&r,Page::Reader,None,b" ")[0].bytes(),b"READER HEX      F FIND");
+    r.load(&[b'a';129],false);
+    assert_eq!(reader_fields(&r,Page::Reader,None,b" ")[0].bytes(),b"READER TEXT 128 MAX");
+}

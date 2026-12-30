@@ -646,6 +646,10 @@ pub fn reader_fields(reader: &Reader, page: Page, entry: Option<Entry>, status: 
     }
     rows[0].push(if reader.mode() == Mode::Text { b"READER TEXT" } else { b"READER HEX" });
     if reader.clipped() { rows[0].push(b" 128 MAX"); }
+    else {
+        while rows[0].len<16{rows[0].push(b" ");}
+        rows[0].push(if reader.editing(){b"TAB OK"}else{b"F FIND"});
+    }
     if let Some(f) = entry { rows[1].push(f.name.as_bytes()); }
     if count == 0 { rows[2].push(b"EMPTY FILE"); }
     let start = reader.selected() / PAGE_ROWS * PAGE_ROWS;

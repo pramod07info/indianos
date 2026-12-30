@@ -127,6 +127,8 @@ impl Pane {
         if self.active&&self.page==Page::Listing&&
             crate::files_browser_view::can_show_find(&self.model,self.listing_status){
             self.key(if self.filter_draft.is_some(){b'\t'}else{b'f'});
+        }else if self.active&&self.page==Page::Reader&&!self.reader.clipped(){
+            self.reader_key(if self.reader.editing(){b'\t'}else{b'f'});
         }
     }
 

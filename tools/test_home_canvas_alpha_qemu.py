@@ -125,7 +125,7 @@ def files_reader(session: QemuSession, folder: Path, name: str, note: str) -> No
     since = acknowledged_key(session, "v", "desktop Files browser opened")
     acknowledged_key(session, "o", FILES_ACTION)
     frame = picture(session, folder, name)
-    for row, expected in enumerate(("READER TEXT", "README", "> " + note)):
+    for row, expected in enumerate(("READER TEXT     F FIND", "README", "> " + note)):
         verify_text_pixels(frame, f"files-browser-{row}", expected)
     acknowledged_key(session, "tab", FILES_ACTION)
     acknowledged_key(session, "v", "desktop Files browser closed")

@@ -166,3 +166,9 @@ does not read file content. The existing filtered/sorted listing remains
 authoritative, including no-match recovery. The action is hidden on an
 unavailable or empty underlying listing, or when a long extension caption
 needs the full header; the keyboard filter remains available.
+
+The same native header Find/OK pointer lane also works in the ordinary
+Reader. It edits the existing bounded snapshot query, then explicitly
+accepts it; the match list remains a separate action. A clipped snapshot
+keeps its visible **128 Max** warning instead of the pointer button (the
+keyboard Find shortcut still works). No query or match list reads storage.
