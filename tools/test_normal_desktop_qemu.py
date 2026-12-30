@@ -567,6 +567,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         y = height - offset
     elif field == "organizer-memory":
         x, y, count = 42, height - 104, 320
+    elif field == "converter-byte-order":
+        x, y, count = 42, height - 254, 306
     elif field.startswith("converter-"):
         suffix = field.removeprefix("converter-")
         if suffix.startswith("radix-"):
@@ -5371,6 +5373,15 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_converter_bit_review(shot("converter-bit-review"), 2147483649)
     enter_utility("1", "x", "n")
     verify_converter_bit_review(shot("converter-bit-review-inert"), 2147483649)
+    click(utility_park, (227, height - 62))
+    byte_order=shot("converter-byte-order")
+    for offset,label in ((254,"BYTE ORDER VIEW"),(230,"BIG ENDIAN"),(202,"80 00 00 01"),
+                         (174,"LITTLE ENDIAN"),(146,"01 00 00 80"),(118,"NO MEMORY READ")):
+        verify_text_pixels(byte_order, "converter-byte-order", label, (0,254-offset))
+    enter_utility("1","x","n")
+    verify_text_pixels(shot("converter-byte-order-inert"),"converter-byte-order","80 00 00 01",(0,52))
+    click(utility_park,(310,height-62))
+    verify_converter_bit_review(shot("converter-byte-order-back"),2147483649)
     click(utility_park, (310, height - 62))
     review_return = shot("converter-bit-review-return")
     verify_text_pixels(review_return, "converter-binary-hi", "1000000000000000")

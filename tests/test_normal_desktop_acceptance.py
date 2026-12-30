@@ -1758,7 +1758,11 @@ class NormalDesktopControls(unittest.TestCase):
             # The memory subtraction label uses all 12 glyphs and condensed spacing.
             # Direct octal entry adds seven checks, including inert invalid digits.
             # Reverse duration composition preserves Cancel; Undo adds five exact assertions.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 477)
+            # Byte order adds six exact fields, one inert-input check and
+            # all six bit-review fields on return.
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 490)
+            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-byte-order"],
+                ["BYTE ORDER VIEW","BIG ENDIAN","80 00 00 01","LITTLE ENDIAN","01 00 00 80","NO MEMORY READ","80 00 00 01"])
             self.assertIn(("converter-status", "UNDO TO 4095", (0, 0), {}), new_checks)
             self.assertIn(("converter-status", "LIVE U32 CONVERSION", (0, 0), {}), new_checks)
             self.assertIn(("converter-transfer-status","VALUE TOO LARGE",(0,0),{}),new_checks)
@@ -1777,9 +1781,9 @@ class NormalDesktopControls(unittest.TestCase):
             # Duration inspection adds six values twice and two restored fields.
             self.assertEqual([check[1] for check in new_checks if check[0] == "converter-duration-days"], ["49710"] * 2)
             self.assertEqual([check[1] for check in new_checks if check[0] == "converter-duration-seconds"], ["15"] * 2)
-            self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-signed"], ["-4","-4","-2147483647","-2147483647"])
-            self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-ones"], ["30","30","2","2"])
-            self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-zeros"], ["2","2","30","30"])
+            self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-signed"], ["-4","-4","-2147483647","-2147483647","-2147483647"])
+            self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-ones"], ["30","30","2","2","2"])
+            self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-zeros"], ["2","2","30","30","30"])
             self.assertEqual([check[1] for check in new_checks if check[0] == "converter-radix-value-2"], ["377","377","377","377","37777777777"])
 
             self.assertIn(("converter-binary-hi", "1000000000000000", (0, 0), {}), new_checks)
