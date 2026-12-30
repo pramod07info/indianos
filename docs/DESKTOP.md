@@ -168,3 +168,13 @@ usual Settings Back action continues to lead to Settings Home on reopening.
 Large Labels also enlarges the lesson's full title, instructions, details
 and exact progress, including the reset review, without hiding the lesson
 index or its normal controls.
+
+**Search practice:** Try It on the App Search, Command Palette or Notes
+lesson opens the existing search. Native **To Tour** replaces only the
+outer search's Back label in those three practice routes. Command review
+and the command palette keep their existing Back behavior (including parked
+queries). Returning to the lesson discards only the temporary practice
+search, preserves the lesson/read marks/details and focuses Try It. An
+explicit app or command launch still follows the normal route and does not
+return to the Tour automatically. Dismissing Apps abandons the practice
+origin, so later ordinary search uses its original Back behavior.

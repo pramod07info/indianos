@@ -1189,4 +1189,66 @@ mod course_tests{
   }
  }
 
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn tour_search_practice_has_an_explicit_outer_return_without_launching(){
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=super::tests::manager();m.frame.width=w;m.frame.height=h;
+   m.frame.windows[1].x=290;m.frame.windows[1].y=170;
+   m.frame.pointer_x=w-30;m.frame.pointer_y=h/2;
+   let click=|m:&mut super::super::Manager,x:u16,y:u16|{for down in [1,0]{m.control(&[b'M',x as u8,(x>>8)as u8,y as u8,(y>>8)as u8,down]).unwrap();}};
+   m.open_settings();m.settings=Some(SettingsPage::Guide(Page::Course));
+   m.help_course.apply(Action::Read);m.help_course.apply(Action::Expand);
+   for lesson in [1,2,7]{
+    m.help_course.apply(Action::Lesson(lesson));let before=m.help_course.snapshot();let windows=m.frame.windows;let front=m.front();let recent=m.recent_commands;
+    m.launcher_focus=Some(5);m.control(b"K\n").unwrap();assert!(m.tour_search_return);
+    assert!(m.app_search.is_some());assert!(m.settings.is_none());
+    if lesson==2{
+     assert!(m.command_palette().is_some());
+     for &letter in b"help"{m.control(&[b'Q',letter]).unwrap();}
+     click(&mut m,285,h-57);click(&mut m,100,h-208);
+     assert!(m.command_preview().is_some());assert_eq!(m.recent_commands,recent);
+     click(&mut m,100,h-80);assert!(m.command_palette().is_some());
+     click(&mut m,100,h-273);assert!(m.command_palette().is_none());
+     assert!(m.tour_search_return);assert!(m.app_search.is_some());
+    }else{
+     for &letter in b"notes"{m.control(&[b'Q',letter]).unwrap();}
+     assert!(!m.open_notes);
+     if lesson==1{
+      use super::super::{font,HIGH_CONTRAST,desktop_accessibility_extra::LARGE_LABELS};
+      let [x1,x2]=(w-30).to_le_bytes();let [y1,y2]=(h/2).to_le_bytes();
+      m.control(&[b'M',x1,x2,y1,y2,0]).unwrap();
+      for (large,off,scale,vertical) in [(false,205,2,2),(true,209,3,3)]{
+       if large{m.access_tools.apply(LARGE_LABELS,&mut m.launcher_focus);}
+       for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+        m.access=access;
+        for dy in 0..7*vertical{
+         let mut row=vec![0;usize::from(w)];m.render_row(h-off+dy as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+         for dx in 0..scale*6*7{
+          let (i,bit)=(dx/(scale*6),dx%(scale*6));
+          let lit=bit<scale*5&&font::glyph(b"TO TOUR"[i])[dy/vertical]&(1<<(4-bit/scale))!=0;
+          assert_eq!(row[42+dx]==ink,lit,"{w} {large} {access} {dx},{dy}");
+         }
+        }
+       }
+      }
+      m.access=0;m.access_tools.apply(LARGE_LABELS,&mut m.launcher_focus);
+     }
+    }
+    // Either the ordinary Back pointer region or keyboard focus returns.
+    if lesson==7{
+     m.launcher_focus=Some(0);m.control(b"K\n").unwrap();
+    }else{click(&mut m,100,h-200);}
+    assert!(m.settings==Some(SettingsPage::Guide(Page::Course)));assert_eq!(m.launcher_focus,Some(5));
+    assert!(!m.tour_search_return);assert!(m.app_search.is_none());assert_eq!(m.help_course.snapshot(),before);
+    assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),front);assert!(!m.open_notes);assert_eq!(m.recent_commands,recent);
+   }
+   // Dismissal removes the temporary return route; normal Apps Search
+   // subsequently navigates back to Apps rather than the Tour.
+   m.help_course.apply(Action::Lesson(1));m.activate_launcher_choice(5);assert!(m.tour_search_return);
+   m.control(b"Ka").unwrap();assert!(!m.tour_search_return);
+   m.control(b"Ka").unwrap();m.control(b"Ks").unwrap();click(&mut m,100,h-200);
+   assert!(m.app_search.is_none());assert!(m.settings.is_none());assert!(m.frame.launcher);
+  }
+ }
+
 }

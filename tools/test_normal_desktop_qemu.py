@@ -722,6 +722,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 236, height - 168, 24
     elif field == "palette-query-cursor-hint":
         x, y, count = 248, height - 249, 84
+    elif field == "tour-search-back":
+        x,y,count=42,height-205,84
     elif field in ("search-query", "search-files", "search-terminal"):
         search_y = {"search-query": 168, "search-files": 132, "search-terminal": 95}[field]
         x, y, count = 42, height - search_y, 192
@@ -780,7 +782,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
     if field.startswith(("accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-")) or field in (
-            "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
+            "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
             "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
@@ -6709,6 +6711,29 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     move_pointer(session, pointer, center)
     pointer = center
     verify_text_pixels(shot("tour-index-resume-original"), "help-tour-title", "APP SEARCH")
+    # Tour search practice uses the real launcher. Reviewing a match and
+    # backing out must never launch Notes or open the selected command.
+    click((269,height-115))
+    for char in "notes":
+        acknowledged_key(session,char,"desktop Apps search query acknowledged")
+    move_pointer(session,pointer,park);pointer=park
+    practice=shot("tour-search-practice")
+    verify_text_pixels(practice,"search-query","NOTES")
+    verify_text_pixels(practice,"tour-search-back","TO TOUR")
+    click((100,height-200))
+    verify_text_pixels(shot("tour-search-return"),"help-tour-title","APP SEARCH")
+    click((269,height-178));click((269,height-115))
+    for char in "help":
+        acknowledged_key(session,char,"desktop Apps search query acknowledged")
+    click((285,height-57));click((100,height-208))
+    verify_text_pixels(shot("tour-command-practice-review"),"settings-title","COMMAND REVIEW",(0,-35))
+    click((100,height-80));click((100,height-273))
+    click((100,height-200))
+    returned=shot("tour-command-practice-return")
+    verify_text_pixels(returned,"help-tour-title","COMMAND PALETTE")
+    verify_text_pixels(returned,"help-tour-progress","3/10 1 READ")
+    click((110,height-178))
+    verify_text_pixels(shot("tour-search-practice-resume-original"),"help-tour-title","APP SEARCH")
     # Try It can explore live Display/Accessibility, then return to the
     # very same lesson without marking it read or changing its details.
     for _ in range(3):

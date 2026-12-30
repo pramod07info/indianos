@@ -956,6 +956,8 @@ pub struct Manager{
  #[cfg(not(feature="slint-about"))]
  tour_settings_return:Option<SettingsPage>, // only an explicitly entered Tour demo
  #[cfg(not(feature="slint-about"))]
+ tour_search_return:bool, // discard only this practice search when returning to the lesson
+ #[cfg(not(feature="slint-about"))]
  status_from_help:bool,
  #[cfg(not(feature="slint-about"))]
  drag_origin:Option<(usize,u16,u16)>,
@@ -1005,6 +1007,7 @@ impl Manager{
  #[cfg(not(feature="slint-about"))] utility_from_history:None,
  #[cfg(not(feature="slint-about"))] utility_origin:None,
  #[cfg(not(feature="slint-about"))] tour_settings_return:None,
+ #[cfg(not(feature="slint-about"))] tour_search_return:false,
  #[cfg(not(feature="slint-about"))] status_from_help:false,
  #[cfg(not(feature="slint-about"))] drag_origin:None,
  display_tools:display_tools::State::default(),dock_quick:None,dock_pins:dock_quick::Pins::new(),frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
@@ -1198,7 +1201,7 @@ impl Manager{
   self.app_search=None;
   self.settings=None;
   #[cfg(not(feature="slint-about"))]
-  {self.calculator=desktop_calculator::Calculator::new();self.converter=desktop_converter::Converter::new();self.capacity=desktop_capacity::Capacity::new();self.utility_from_history=None;self.utility_origin=None;self.tour_settings_return=None;}
+  {self.calculator=desktop_calculator::Calculator::new();self.converter=desktop_converter::Converter::new();self.capacity=desktop_capacity::Capacity::new();self.utility_from_history=None;self.utility_origin=None;self.tour_settings_return=None;self.tour_search_return=false;}
   self.dock_quick=None;
   self.dock_pins.close();
   self.access_tools.close();
@@ -1703,6 +1706,14 @@ impl Manager{
    Theme(theme)=>self.apply_direct_theme(theme),
    Reset=>self.apply_direct_theme(CrystalLight),
    SearchBack=>{
+    #[cfg(not(feature="slint-about"))]
+    if self.tour_search_return&&self.app_search.is_some()&&self.command_palette().is_none(){
+     // Only the outer practice search returns. The normal command/review
+     // Back paths still preserve parked queries until this explicit exit.
+     self.tour_search_return=false;self.app_search=None;
+     self.settings=Some(SettingsPage::Guide(help::Page::Course));
+     self.launcher_focus=Some(5);return;
+    }
     if let Some(search)=&mut self.app_search{
      #[cfg(feature="slint-about")]
      if search.commands.take().is_none(){self.app_search=None;}
@@ -2204,8 +2215,14 @@ impl Manager{
     },
     help::Action::Demo=>match self.help_course.lesson(){
      0=>self.set_launcher(true),
-     1=>{self.set_launcher(true);self.start_app_search();},
-     2=>{self.set_launcher(true);self.start_app_search();self.open_command_palette(false);},
+     1=>{
+      self.set_launcher(true);self.start_app_search();
+      #[cfg(not(feature="slint-about"))] {self.tour_search_return=true;}
+     },
+     2=>{
+      self.set_launcher(true);self.start_app_search();self.open_command_palette(false);
+      #[cfg(not(feature="slint-about"))] {self.tour_search_return=true;}
+     },
      3=>{self.set_launcher(true);self.appearance_entry_theme=Some(self.theme);},
      4=>{
       self.settings=Some(SettingsPage::Display);self.launcher_focus=None;
@@ -2216,7 +2233,7 @@ impl Manager{
      #[cfg(not(feature="slint-about"))]
      6=>{self.frame.windows[0].minimized=false;self.frame.front=1;self.set_launcher(false);},
      #[cfg(not(feature="slint-about"))]
-     7=>{self.set_launcher(true);self.start_app_search();},
+     7=>{self.set_launcher(true);self.start_app_search();self.tour_search_return=true;},
      #[cfg(not(feature="slint-about"))]
      8=>{self.open_session();self.session=Some(SessionPage::Guide);},
      #[cfg(not(feature="slint-about"))]
@@ -3601,6 +3618,7 @@ impl Manager{
      Focus(1) if mode==1&&self.hindi_label_preview=>b"1 FILES".as_slice(),
      LauncherAction::Help(help::Action::HindiAppsToggle) if self.hindi_label_preview=>b"APPS: ON".as_slice(),
      LauncherAction::Help(help::Action::HindiTitlesToggle) if self.hindi_title_preview=>b"WINDOW TITLES: ON".as_slice(),
+     SearchBack if self.tour_search_return&&self.command_palette().is_none()=>b"TO TOUR".as_slice(),
      SettingsBack if self.settings.is_some()&&self.settings==self.tour_settings_return=>if self.settings==Some(SettingsPage::Display){b"TOUR".as_slice()}else{b"TO TOUR"},
      SearchClear if self.app_search.as_ref().is_some_and(AppSearch::can_restore_query)=>b"UNDO CLEAR".as_slice(),
      OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::Home)&&self.organizer.from_layout_details=>b"BACK DETAILS".as_slice(),
@@ -3646,7 +3664,8 @@ impl Manager{
     if self.access_tools.large_labels()&&matches!(action,LauncherAction::RecentSlot(_)|LauncherAction::FavoriteSlot(_)){
      // Reserve the existing APP/VIEW category column and row hit areas.
      dock_quick::fitted_label(&mut r,left+10,h-bottom+(rows-21)/2,width-80,label,true,label_ink);
-    }else if matches!(action,SettingsBack)&&self.settings.is_some()&&self.settings==self.tour_settings_return{
+    }else if (matches!(action,SettingsBack)&&self.settings.is_some()&&self.settings==self.tour_settings_return)
+     ||(matches!(action,SearchBack)&&self.tour_search_return&&self.command_palette().is_none()){
      dock_quick::fitted_label(&mut r,left+10,if large{h-bottom+(rows-21)/2}else{normal_top},width-20,label,large,label_ink);
     }else if large_accent||utility_control||large_session||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||(large&&matches!(self.settings,Some(SettingsPage::DisplayTools(_)|SettingsPage::Guide(help::Page::Start|help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail|help::Page::HindiPilot|help::Page::Course|help::Page::CourseReset|help::Page::CourseIndex(_))))){
      // A 22-row button cannot fit 21px text plus both focus edges.
