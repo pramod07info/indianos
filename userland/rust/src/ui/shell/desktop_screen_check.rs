@@ -169,6 +169,19 @@ pub(super) fn draw(row: &mut SceneRow<'_>, h: i32, pattern: Pattern, manager: &M
                 else { b"STANDARD FOCUS BAND" };
             caption(row,h-208,cue,ink,large);
             caption(row,h-184,b"NO SETTINGS ARE CHANGED",ink,large);
+            #[cfg(not(feature="slint-about"))]
+            {
+                // Announce the actual keyboard target, not the hover or
+                // current diagnostic. The choice table is the same one used
+                // by launcher focus and activation, so this cannot drift.
+                let focused=manager.launcher_focus.and_then(|i|ACTIONS.get(i))
+                    .map_or(b"NONE".as_slice(),|choice|choice.2);
+                let mut text=[0;22];
+                text[..10].copy_from_slice(b"KEY FOCUS ");
+                let n=focused.len().min(12);
+                text[10..10+n].copy_from_slice(&focused[..n]);
+                caption(row,h-160,&text[..10+n],ink,large);
+            }
         }
     }
 }
@@ -407,6 +420,39 @@ mod tests {
                 assert!(m.access_tools.large_labels());
                 assert_eq!(m.frame.windows,windows);
                 assert_eq!(m.front(),1);
+            }
+        }
+    }
+
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn diagnostic_focus_caption_tracks_each_actual_target_without_activation(){
+        use super::super::{font,desktop_accessibility_extra::LARGE_LABELS};
+        for (w,h) in [(640u16,480u16),(1280,800)]{
+            let mut m=desktop_at(w,h);let windows=m.frame.windows;let front=m.front();
+            m.open_settings();m.settings=Some(SettingsPage::ScreenCheck(Pattern::Focus));
+            let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+            for large in [false,true]{
+                if large{m.access_tools.apply(LARGE_LABELS,&mut m.launcher_focus);}
+                for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+                    m.access=access;m.launcher_focus=None;
+                    for (slot,label) in [b"NONE".as_slice(),b"TONES",b"LABELS",b"FOCUS",b"BACK",b"RGB",b"GRID",b"ENDS"].into_iter().enumerate(){
+                        if slot>0{keys(&mut m,b"\t");assert_eq!(m.launcher_focus,Some(slot-1));}
+                        let mut text=b"KEY FOCUS ".to_vec();text.extend_from_slice(label);
+                        let scale=if large{3}else{2};
+                        for dy in 0..7*scale{
+                            let mut row=vec![0;usize::from(w)];
+                            m.render_row(h-160+dy as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+                            for dx in 0..304{
+                                let i=dx/(6*scale);let x=dx%(6*scale);
+                                let lit=i<text.len()&&x<5*scale&&font::glyph(text[i])[dy/scale]&(1<<(4-x/scale))!=0;
+                                assert_eq!(row[42+dx]==ink,lit,"{w} {label:?} {dy} {dx}");
+                            }
+                        }
+                        assert!(m.settings==Some(SettingsPage::ScreenCheck(Pattern::Focus)));
+                        assert_eq!(m.access,access);assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),front);
+                    }
+                }
             }
         }
     }

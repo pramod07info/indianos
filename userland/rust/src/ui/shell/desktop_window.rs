@@ -3713,7 +3713,10 @@ impl Manager{
       #[cfg(not(feature="slint-about"))]
       let start=if self.access_tools.large_labels(){254}else{252};
       #[cfg(feature="slint-about")] let start=252;
-      if (h-start..h-144).contains(&r.y){
+      #[cfg(not(feature="slint-about"))]
+      let end=if pattern==screen_check::Pattern::Focus{138}else{144};
+      #[cfg(feature="slint-about")] let end=144;
+      if (h-start..h-end).contains(&r.y){
        screen_check::draw(&mut r,h,pattern,self,[ink,title,button,white],color);
       }
      },

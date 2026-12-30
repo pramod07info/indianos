@@ -4577,6 +4577,12 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
                 for i, value in enumerate(levels):
                     if any(rgb_at(ends,x,height-offset)!=(value,)*3 for x in range(43+50*i,86+50*i)):
                         raise AssertionError("Screen Check near-endpoint step mismatch")
+            click(center, (295, height - 124)) # Focus diagnostic, not an access setting.
+            verify_text_pixels(shot("screen-check-focus-target"),"settings-title","KEY FOCUS FOCUS",(6,121))
+            acknowledged_key(session,"tab","desktop Apps keyboard focus advanced")
+            verify_text_pixels(shot("screen-check-focus-back-target"),"settings-title","KEY FOCUS BACK",(6,121))
+            acknowledged_key(session,"tab","desktop Apps keyboard focus advanced")
+            verify_text_pixels(shot("screen-check-focus-rgb-target"),"settings-title","KEY FOCUS RGB",(6,121))
             click(center, (100, height - 86))
             verify_text_pixels(shot("screen-check-back"), "settings-title", "DISPLAY AND WINDOWS")
             # The live overlap map uses the same window state, not a second compositor.
@@ -6750,6 +6756,11 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
         for i,value in enumerate(levels):
             if color_at(endpoint_large,43+50*i,height-off)!=bytes((value,)*3):
                 raise AssertionError("Enlarged endpoint captions changed diagnostic sample")
+    click((295,height-124))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("screen-check-focus-large-target"),((42,160,304,"KEY FOCUS FOCUS"),))
+    acknowledged_key(session,"tab","desktop Apps keyboard focus advanced")
+    verify_large_native_fields(shot("screen-check-focus-large-next"),((42,160,304,"KEY FOCUS BACK"),))
     click((190, height - 124))  # Labels.
     move_pointer(session, pointer, (width // 2, height - 12))
     pointer = (width // 2, height - 12)
