@@ -348,3 +348,7 @@ Calculator Memory HIST opens a review-only picker of retained calculations.
 Choose a result to preview the existing register and exact signed candidate;
 Cancel changes nothing, while Store changes only memory and can be undone.
 The unfinished current calculation and history are preserved.
+
+The memory-history review also supports checked Add and Subtract using the
+selected historical result. Focus previews the exact new register; an
+overflowing action is unavailable, and pending calculator input stays intact.

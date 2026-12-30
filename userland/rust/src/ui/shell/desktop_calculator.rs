@@ -20,7 +20,7 @@ impl Key{
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum HistoryPage{List,Detail(u8),ConfirmRemove(u8),ConfirmClear,Memory,MemoryHistory,MemoryConfirm(u8)}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Replay,Convert,ViewBits,ToCapacity,Clear,CancelClear,ConfirmClear,Remove,CancelRemove,ConfirmRemove,UndoRemove,MemoryOpen,MemoryStore,MemoryRecall,MemoryAdd,MemorySub,MemoryClear,MemoryUndo,MemoryRedo,MemoryHistory,MemoryHistoryBack,MemoryConfirm,MemoryCancel}
+pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Replay,Convert,ViewBits,ToCapacity,Clear,CancelClear,ConfirmClear,Remove,CancelRemove,ConfirmRemove,UndoRemove,MemoryOpen,MemoryStore,MemoryRecall,MemoryAdd,MemorySub,MemoryClear,MemoryUndo,MemoryRedo,MemoryHistory,MemoryHistoryBack,MemoryConfirm,MemoryCancel,MemoryHistoryAdd,MemoryHistorySub}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 struct Record{a:i32,op:Operator,b:i32,result:i32}
 const HISTORY:usize=4;
@@ -168,6 +168,16 @@ impl Calculator{
   let (number,n)=decimal(record.result);out[9..9+n].copy_from_slice(&number[..n]);
   Some((out,9+n))
  }
+ fn memory_record_preview(self,slot:u8,action:HistoryAction)->Option<i32>{
+  let value=self.history.get(usize::from(slot)).copied().flatten()?.result;
+  let base=self.memory.unwrap_or(0);
+  match action{HistoryAction::MemoryHistoryAdd=>base.checked_add(value),
+   HistoryAction::MemoryHistorySub=>base.checked_sub(value),_=>None}
+ }
+ pub(super) fn memory_update_record(&mut self,slot:u8,action:HistoryAction)->bool{
+  let Some(value)=self.memory_record_preview(slot,action)else{return false;};
+  self.change_memory(Some(value));self.memory_status=b"MEMORY UPDATED";true
+ }
  pub(super) fn memory_store_record(&mut self,slot:u8)->bool{
   let Some(record)=self.history.get(usize::from(slot)).copied().flatten()else{return false;};
   self.change_memory(Some(record.result));self.memory_status=b"MEMORY STORED";true
@@ -228,6 +238,7 @@ impl Calculator{
   match (page,action){
    (HistoryPage::List|HistoryPage::MemoryHistory,HistoryAction::Select(slot))=>self.has_record(slot),
    (HistoryPage::MemoryConfirm(slot),HistoryAction::MemoryConfirm)=>self.has_record(slot),
+   (HistoryPage::MemoryConfirm(slot),action @ (HistoryAction::MemoryHistoryAdd|HistoryAction::MemoryHistorySub))=>self.memory_record_preview(slot,action).is_some(),
    (HistoryPage::Memory,HistoryAction::MemoryHistory)=>self.has_history(),
    (HistoryPage::List,HistoryAction::Clear)|(HistoryPage::ConfirmClear,HistoryAction::ConfirmClear)=>self.has_history(),
    (HistoryPage::Detail(slot),HistoryAction::Use|HistoryAction::Replay)=>self.can_use(slot),
@@ -269,12 +280,17 @@ impl Calculator{
     field(42,249,124,b"REGISTER");
     if let Some(value)=self.memory{let (n,len)=decimal(value);field(174,249,174,&n[..len]);}
     else{field(174,249,174,b"EMPTY");}
-    field(42,226,124,b"STORE");
+    field(42,226,124,b"RESULT");
     if let Some(record)=self.history.get(usize::from(slot)).copied().flatten(){
      let (n,len)=decimal(record.result);field(174,226,174,&n[..len]);
     }else{field(174,226,174,b"UNAVAILABLE");}
-    field(42,203,306,b"CURRENT INPUT KEPT");
-    field(42,181,306,b"SESSION REGISTER ONLY");
+    if let Some(action @ (HistoryAction::MemoryHistoryAdd|HistoryAction::MemoryHistorySub))=focused{
+     if let Some(value)=self.memory_record_preview(slot,action){
+      field(42,203,124,if action==HistoryAction::MemoryHistoryAdd{b"ADD TO".as_slice()}else{b"SUB TO"});
+      let (n,len)=decimal(value);field(174,203,174,&n[..len]);
+     }else{field(42,203,306,b"MEMORY OUT OF RANGE");}
+    }else{field(42,203,306,b"STORE REPLACES MEMORY");}
+    field(42,181,306,b"CURRENT INPUT KEPT");
    },
    HistoryPage::Detail(slot)=>{
     if let Some(record)=self.history.get(usize::from(slot)).copied().flatten(){
@@ -443,9 +459,11 @@ const MEMORY_HISTORY_CHOICES:[LauncherChoice;5]=[
  HISTORY_LIST[0],HISTORY_LIST[1],HISTORY_LIST[2],HISTORY_LIST[3],
  history_choice(32,104,316,HistoryAction::MemoryHistoryBack,b"BACK TO MEMORY"),
 ];
-const MEMORY_CONFIRM_CHOICES:[LauncherChoice;2]=[
+const MEMORY_CONFIRM_CHOICES:[LauncherChoice;4]=[
  history_choice(32,104,153,HistoryAction::MemoryCancel,b"CANCEL"),
  history_choice(195,104,153,HistoryAction::MemoryConfirm,b"STORE"),
+ ((32,70,153,24),LauncherAction::CalculatorHistory(HistoryAction::MemoryHistoryAdd),b"ADD TO MEM",b""),
+ ((195,70,153,24),LauncherAction::CalculatorHistory(HistoryAction::MemoryHistorySub),b"SUB FROM MEM",b""),
 ];
 pub(super) fn history_choices(page:HistoryPage,calculator:Calculator)->&'static [LauncherChoice]{
  match page{HistoryPage::List=>&HISTORY_LIST,HistoryPage::Detail(slot) if calculator.negative_bits(slot).is_some()=>&HISTORY_DETAIL_NEGATIVE,HistoryPage::Detail(_)=>&HISTORY_DETAIL,HistoryPage::ConfirmRemove(_)=>&HISTORY_REMOVE,HistoryPage::ConfirmClear=>&HISTORY_CLEAR,HistoryPage::Memory if calculator.memory_undo.is_none()&&calculator.memory_redo.is_some()=>&MEMORY_REDO_CHOICES,HistoryPage::Memory=>&MEMORY_CHOICES,HistoryPage::MemoryHistory=>&MEMORY_HISTORY_CHOICES,HistoryPage::MemoryConfirm(_)=>&MEMORY_CONFIRM_CHOICES}
@@ -550,6 +568,18 @@ mod tests{
   }
   assert!(c.memory_action(A::MemoryClear));assert_eq!(c.memory,None);assert!(c.invalid_entry);
   assert!(!c.memory_action(A::MemoryClear));
+ }
+ #[test]fn history_memory_arithmetic_is_checked_and_never_replaces_pending_input(){
+  use HistoryAction as A;
+  let mut c=Calculator::new();digits(&mut c,b"9");c.apply(Key::Op(Operator::Sub));digits(&mut c,b"12");c.apply(Key::Equal);
+  c.memory=Some(i32::MAX);c.apply(Key::Clear);digits(&mut c,b"8");
+  let before=c;assert_eq!(c.memory_record_preview(0,A::MemoryHistorySub),None);
+  assert!(!c.memory_update_record(0,A::MemoryHistorySub));assert_eq!(c,before);
+  assert_eq!(c.memory_record_preview(0,A::MemoryHistoryAdd),Some(i32::MAX-3));
+  assert_eq!(c,before);assert!(c.memory_update_record(0,A::MemoryHistoryAdd));
+  assert_eq!((c.entry,c.first,c.history),(before.entry,before.first,before.history));
+  assert_eq!(c.memory,Some(i32::MAX-3));assert!(c.memory_action(A::MemoryUndo));assert_eq!(c.memory,Some(i32::MAX));
+  c.memory=None;assert!(c.memory_update_record(0,A::MemoryHistorySub));assert_eq!(c.memory,Some(3));
  }
  #[test]fn storing_historical_result_preserves_unfinished_expression_and_exact_undo(){
   use HistoryAction as A;

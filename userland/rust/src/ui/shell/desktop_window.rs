@@ -2312,6 +2312,9 @@ impl Manager{
      (Some(P::MemoryConfirm(slot)),A::MemoryCancel)=>{
       self.settings=Some(SettingsPage::CalculatorHistory(P::MemoryHistory));self.launcher_focus=Some(usize::from(slot));
      },
+     (Some(P::MemoryConfirm(slot)),action @ (A::MemoryHistoryAdd|A::MemoryHistorySub)) if self.calculator.memory_update_record(slot,action)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::Memory));self.launcher_focus=Some(7);
+     },
      (Some(P::MemoryConfirm(slot)),A::MemoryConfirm) if self.calculator.memory_store_record(slot)=>{
       self.settings=Some(SettingsPage::CalculatorHistory(P::Memory));self.launcher_focus=Some(7);
      },
