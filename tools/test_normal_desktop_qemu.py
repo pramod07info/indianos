@@ -554,7 +554,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                          "help-pointer-access": (245, 264)}[field]
         x, y = 42, height - offset
     elif field.startswith("placement-map-"):
-        x, offset, count = {"live": (42,269,144), "proposed": (338,269,192), "empty": (338,218,204), "legend": (42,82,252)}[field.removeprefix("placement-map-")]
+        x, offset, count = {"live": (42,269,144), "proposed": (338,269,192), "empty": (338,218,204), "legend": (42,82,252), "status": (42,104,370)}[field.removeprefix("placement-map-")]
         y = height - offset
     elif field == "organizer-title":
         x, y, count = 36, height - 298, 252
@@ -6167,6 +6167,22 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
         verify_text_pixels(swap_pair,f"organizer-pair-{slot}-live",live)
         verify_text_pixels(swap_pair,f"organizer-pair-{slot}-next",proposed)
     verify_text_pixels(swap_pair,"organizer-pair-status","REVIEW BEFORE APPLY")
+    click(470,295) # Existing normalized map, using exact pair proposal.
+    park_preview()
+    pair_map=shot("pair-fit-swap-map")
+    verify_text_pixels(pair_map,"organizer-title","PAIR MAP")
+    verify_text_pixels(pair_map,"placement-map-status","REVIEW BEFORE APPLY")
+    verify_text_pixels(pair_map,"placement-map-proposed","PROPOSED WINDOWS")
+    for left,x,y in ((32,45,75),(328,tx,ty)):
+        map_top=height-244
+        map_x=left+2+x*280//width
+        map_y=map_top+2+y*62//height
+        if color_at(pair_map,left,map_top)!=bytes((38,53,80)) or any(
+                color_at(pair_map,map_x+i,map_y)!=bytes((38,53,80)) for i in range(4)):
+            raise AssertionError("The exact swapped Files geometry is missing from the map")
+    click(470,72)
+    park_preview()
+    verify_text_pixels(shot("pair-fit-map-returned"),"organizer-pair-files-next",f"{tx} X {ty}")
     click(94,72);click(470,160) # Cancel and reopen with unchanged geometry.
     click(380, 255)  # Stacked cannot fit these actual equal-size clients.
     park_preview()

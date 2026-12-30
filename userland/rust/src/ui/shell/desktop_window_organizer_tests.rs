@@ -737,7 +737,7 @@ fn pair_fit_preserves_extents_and_nonoverlap_with_exact_undo_redo(){
   }
   click(&mut m,94,height-255);
   m.control(b"K\x10").unwrap(); // Apply is previous from first choice.
-  assert_eq!(m.launcher_focus,Some(4));
+  assert_eq!(m.launcher_focus,Some(5));
   m.control(b"K\n").unwrap();
   assert_eq!(positions(&m),expected);
   assert_eq!(m.organizer.undo,Some(original_pos));assert_eq!(m.front(),original.front);
@@ -749,6 +749,40 @@ fn pair_fit_preserves_extents_and_nonoverlap_with_exact_undo_redo(){
   click(&mut m,60,height-218);assert_eq!(positions(&m),original_pos);
   click(&mut m,260,height-218);assert_eq!(positions(&m),expected);
   click(&mut m,60,height-218);assert_eq!(state(&m).windows,original.windows);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn pair_map_reuses_projected_geometry_and_return_never_applies(){
+ for (width,height) in [(640,480),(1280,800)]{
+  let mut m=Manager::new(&fixture(width,height).wire()).unwrap();
+  let before=positions(&m);let geometry=m.frame.windows;
+  click(&mut m,602,height-25);click(&mut m,470,height-160);
+  click(&mut m,94,height-255);
+  let proposed=m.organizer.proposed_placement(&m.frame).unwrap();
+  click(&mut m,470,height-295);
+  assert_eq!(m.organizer.page,Some(OrganizerPage::PairMap));
+  assert_eq!(m.organizer.proposed_placement(&m.frame),Some(proposed));
+  assert_eq!(m.frame.windows,geometry);assert_eq!(m.organizer.undo,None);
+  // For the candidate, use the identical renderer and exact projected bounds.
+  let mut projected=m.frame;
+  WindowOrganizer::apply_positions(&mut projected,proposed);
+  for row_y in height-244..height-174{
+   let mut actual=vec![0;usize::from(width)];
+   m.render_row(row_y,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+   let mut expected=vec![0;usize::from(width)];
+   super::display_tools::draw_window_map_at(&mut super::SceneRow{y:i32::from(row_y),pixels:&mut expected},328,
+    i32::from(height)-244,284,0x263550,m.front(),projected.windows,width,height);
+   assert!(actual[328..612].iter().zip(&expected[328..612]).all(|(&a,&e)|(a==0x263550)==(e==0x263550)));
+  }
+  click(&mut m,470,height-72);
+  assert_eq!(m.organizer.page,Some(OrganizerPage::PairFit));
+  assert_eq!(m.launcher_focus,Some(3));assert_eq!(m.organizer.proposed_placement(&m.frame),Some(proposed));
+  assert_eq!(positions(&m),before);
+  click(&mut m,470,height-295);
+  m.quarantine_pointer();assert!(m.organizer.proposed_placement(&m.frame).is_none());
+  m.control(b"K\n").unwrap();assert_eq!(positions(&m),before);
  }
 }
 

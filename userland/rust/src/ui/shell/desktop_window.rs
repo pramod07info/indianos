@@ -104,6 +104,8 @@ enum OrganizerPage { Home, Placement, Memory,
  PlacementMap,
  #[cfg(not(feature="slint-about"))]
  PairFit,
+ #[cfg(not(feature="slint-about"))]
+ PairMap,
  Precision, Alignment }
 #[derive(Clone,Copy)]
 enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swap,
@@ -538,10 +540,11 @@ const ORGANIZER_HOME:[LauncherChoice;if cfg!(feature="slint-about"){11}else{12}]
  ((416,172,196,22),OrganizerAction(Organize::Page(OrganizerPage::PairFit)),b"PAIR FIT",b""),
 ];
 #[cfg(not(feature="slint-about"))]
-const ORGANIZER_PAIR_FIT:[LauncherChoice;5]=[
+const ORGANIZER_PAIR_FIT:[LauncherChoice;6]=[
  ((32,270,180,32),OrganizerAction(Organize::PreviewPair(true)),b"SIDE BY SIDE",b"SIDE BY SIDE"),
  ((224,270,180,32),OrganizerAction(Organize::PreviewPair(false)),b"STACKED",b"STACKED"),
  ((416,270,196,32),OrganizerAction(Organize::PreviewSwap),b"SWAP PREVIEW",b"SWAP PREVIEW"),
+ ((416,308,196,26),OrganizerAction(Organize::Page(OrganizerPage::PairMap)),b"COMPARE MAP",b""),
  ((32,89,180,32),OrganizerAction(Organize::Return),b"BACK",b""),
  ((416,89,196,32),OrganizerAction(Organize::PreviewApply),b"APPLY PAIR",b""),
 ];
@@ -1118,7 +1121,7 @@ impl Manager{
    self.dock_pins.cancel_draft();
    if self.command_pin_review(){self.close_command_pin_review();}
    self.reset_utility_input();
-   if matches!(self.organizer.page,Some(OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap|OrganizerPage::PairFit)){
+   if matches!(self.organizer.page,Some(OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap|OrganizerPage::PairFit|OrganizerPage::PairMap)){
     self.organizer.placement_preview=None;self.organizer.message=b"";
    }
   }
@@ -1586,7 +1589,7 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    OrganizerPage::PlacementPreview=>&ORGANIZER_PLACEMENT_PREVIEW,
    #[cfg(not(feature="slint-about"))]
-   OrganizerPage::PlacementMap=>&ORGANIZER_PLACEMENT_MAP,
+   OrganizerPage::PlacementMap|OrganizerPage::PairMap=>&ORGANIZER_PLACEMENT_MAP,
    #[cfg(not(feature="slint-about"))]
    OrganizerPage::PairFit=>&ORGANIZER_PAIR_FIT,
    OrganizerPage::Memory=>ORGANIZER_MEMORY,
@@ -2470,6 +2473,12 @@ impl Manager{
      }
     },
     #[cfg(not(feature="slint-about"))]
+    Organize::Page(OrganizerPage::PairMap)=>{
+     if self.organizer.page==Some(OrganizerPage::PairFit){
+      self.organizer.page=Some(OrganizerPage::PairMap);self.launcher_focus=Some(0);
+     }
+    },
+    #[cfg(not(feature="slint-about"))]
     Organize::Page(OrganizerPage::SavedMap)=>{
      if self.organizer.page==Some(OrganizerPage::Review){
       self.organizer.page=Some(OrganizerPage::SavedMap);self.launcher_focus=Some(0);
@@ -2497,6 +2506,10 @@ impl Manager{
       if self.organizer.page==Some(OrganizerPage::PlacementMap){
        self.organizer.page=Some(OrganizerPage::PlacementPreview);
        self.launcher_focus=Some(10);return;
+      }
+      #[cfg(not(feature="slint-about"))]
+      if self.organizer.page==Some(OrganizerPage::PairMap){
+       self.organizer.page=Some(OrganizerPage::PairFit);self.launcher_focus=Some(3);return;
       }
       #[cfg(not(feature="slint-about"))]
       if self.organizer.page==Some(OrganizerPage::PlacementPreview){
@@ -3285,6 +3298,8 @@ impl Manager{
      OrganizerPage::PlacementMap=>b"PLACEMENT MAP",
      #[cfg(not(feature="slint-about"))]
      OrganizerPage::PairFit=>b"PAIR FIT",
+     #[cfg(not(feature="slint-about"))]
+     OrganizerPage::PairMap=>b"PAIR MAP",
      OrganizerPage::Memory=>b"LAYOUT MEMORY",
      #[cfg(not(feature="slint-about"))]
      OrganizerPage::Review=>b"LAYOUT REVIEW",
@@ -3432,7 +3447,7 @@ impl Manager{
     let status=if self.floating.is_some(){b"RESTORE FLOATING TO MOVE".as_slice()}
      else if self.organizer.message.is_empty(){b"POSITIONS ONLY".as_slice()}else{self.organizer.message};
     #[cfg(not(feature="slint-about"))]
-    let status=if matches!(page,OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap|OrganizerPage::SavedMap|OrganizerPage::PairFit){b"POSITIONS ONLY".as_slice()}else{status};
+    let status=if matches!(page,OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap|OrganizerPage::SavedMap|OrganizerPage::PairFit|OrganizerPage::PairMap){b"POSITIONS ONLY".as_slice()}else{status};
     r.text(270,h-127,status,ink);
     #[cfg(not(feature="slint-about"))]
     if page==OrganizerPage::PairFit{
@@ -3466,7 +3481,7 @@ impl Manager{
      r.text(42,h-82,self.organizer.placement_status(&self.frame,self.floating.is_some()),ink);
     }
     #[cfg(not(feature="slint-about"))]
-    if matches!(page,OrganizerPage::PlacementMap|OrganizerPage::SavedMap){
+    if matches!(page,OrganizerPage::PlacementMap|OrganizerPage::SavedMap|OrganizerPage::PairMap){
      let saved_map=page==OrganizerPage::SavedMap;
      r.text(42,h-269,b"LIVE WINDOWS",ink);
      r.text(338,h-269,if saved_map{b"SAVED PROJECTION".as_slice()}else{b"PROPOSED WINDOWS"},ink);
@@ -3491,6 +3506,7 @@ impl Manager{
       r.text(338,h-218,missing,ink);
      }
      let status=if saved_map{self.organizer.review_status(&self.frame,self.floating.is_some())}
+      else if page==OrganizerPage::PairMap{self.organizer.pair_status(&self.frame,self.floating.is_some())}
       else{self.organizer.placement_status(&self.frame,self.floating.is_some())};
      r.text(42,h-104,status,ink);
      r.text(42,h-82,b"FRONT SOLID REAR DASH",ink);
@@ -3919,7 +3935,7 @@ impl Manager{
     let foreground_button=active||matches!(action,Setting(ACCESS_TOOLS));
     r.fill(left,h-bottom,width,rows,if foreground_button{button}else if !enabled{shell}else if aid(aids::SEPARATE_ROWS)&&slot%2==1{unfocused}else{title});
     #[cfg(not(feature="slint-about"))]
-    if matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::AppliedHistory)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap))|LauncherAction::UtilityHub|LauncherAction::Capacity(desktop_capacity::Key::CalculatorReview)|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open|desktop_calculator::HistoryAction::MemoryUndo)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear)|LauncherAction::Calculator(desktop_calculator::Key::ClearEntry)){
+    if matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::AppliedHistory)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap|OrganizerPage::PairMap))|LauncherAction::UtilityHub|LauncherAction::Capacity(desktop_capacity::Key::CalculatorReview)|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open|desktop_calculator::HistoryAction::MemoryUndo)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear)|LauncherAction::Calculator(desktop_calculator::Key::ClearEntry)){
      // The compact title-band history action is a visible button, not a label.
      r.fill(left,h-bottom,width,1,line);
      r.fill(left,h-bottom+rows-1,width,1,line);
@@ -4075,7 +4091,7 @@ impl Manager{
      // Display Presets occupies the former footer row. Keep the navigation
      // hint in the unused 18px band between live status and the first tool.
      r.text(42,h-213,b"TAB ENTER  A CLOSE",ink);
-    }else if matches!(self.organizer.page,Some(OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap|OrganizerPage::SavedMap|OrganizerPage::PairFit)){
+    }else if matches!(self.organizer.page,Some(OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap|OrganizerPage::SavedMap|OrganizerPage::PairFit|OrganizerPage::PairMap)){
      r.text(42,h-62,b"TAB ENTER  A CLOSE",ink);
     }else if self.organizer.page==Some(OrganizerPage::Review){
      // Two selective Apply controls occupy the former footer band.
