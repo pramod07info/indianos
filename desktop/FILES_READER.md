@@ -58,7 +58,9 @@ the selection. History, page scope and ranges reset on snapshot reload.
 
 T opens Snapshot Compare. B explicitly saves the current snapshot as a
 baseline; X reviews the proposed replacement with exact old/new lengths and
-byte change totals, then Enter replaces it (Tab cancels). U clears it. Tab returns to Reader. A reload
+byte change totals, then Enter replaces it (Tab cancels). U reviews clearing the baseline and any prior recovery; Enter permanently
+clears both, while Tab cancels. The current snapshot, location and range
+are retained. Tab returns to Reader. A reload
 of the same entry keeps your baseline, filter, format and nearest selected
 offset. Closing or reopening the Reader, or a service refresh that
 invalidates the pane, drops the baseline.

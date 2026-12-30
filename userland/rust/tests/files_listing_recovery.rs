@@ -1400,3 +1400,22 @@ fn baseline_replace_review_reports_exact_old_and_new_without_mutating_recovery()
     assert!(r.with_comparison(|m,b,c|m.capture(b,c,true)));assert!(r.comparison.can_restore());
     assert!(r.with_comparison(|m,b,_|m.restore(b)));assert_eq!(r.comparison.totals(r.bytes()),old);
 }
+
+#[test]
+fn baseline_clear_review_discards_only_explicitly_and_reports_prior_recovery() {
+    use files_browser::reader::Reader;
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(b"abc",false);
+    assert_eq!(reader_fields(&r,Page::ReaderCompareClear,None,b" ")[1].bytes(),b"NO BASELINE TO CLEAR");
+    assert!(r.with_comparison(|m,b,c|m.capture(b,c,false)));
+    r.load(b"xyz",true);assert!(r.with_comparison(|m,b,c|m.capture(b,c,true)));
+    r.choose_jump(files_browser::reader::JumpUnit::Byte);r.digit(b'1');assert!(r.submit_jump());assert!(r.mark_range(false));
+    let original=(r.location(),r.tools.anchor,r.tools.visit_position(),r.bytes().to_vec());
+    let review=reader_fields(&r,Page::ReaderCompareClear,None,b" ");
+    assert_eq!(review[1].bytes(),b"BASELINE 3 BYTES");
+    assert_eq!(review[2].bytes(),b"RECOVERY ALSO CLEARED");
+    assert_eq!(review[4].bytes(),b"NO DISK WRITE NO UNDO");
+    assert!(r.comparison.can_restore());assert!(r.comparison.clear());assert!(!r.comparison.can_restore());
+    assert!(r.comparison.baseline_len().is_none());
+    assert_eq!((r.location(),r.tools.anchor,r.tools.visit_position(),r.bytes().to_vec()),original);
+}

@@ -703,6 +703,13 @@ impl Pane {
             self.page = if self.page == Page::ReaderCompare { Page::Reader } else { Page::ReaderCompare };
             return;
         }
+        if self.page == Page::ReaderCompareClear {
+            if key == b'\n' && self.reader.comparison.clear() {
+                self.page=Page::ReaderCompare;
+                self.set_preview(b"BASELINE CLEARED");
+            }
+            return;
+        }
         if self.page == Page::ReaderCompareReplace {
             if key == b'\n' && self.reader.with_comparison(|model,bytes,clipped|model.capture(bytes,clipped,true)) {
                 self.page=Page::ReaderCompare;
@@ -726,6 +733,7 @@ impl Pane {
         if key == b'm' { self.page = Page::ReaderCompareRun; return; }
         if key == b'i' { self.page = Page::ReaderCompareInfo; return; }
         if key == b'x' { self.page = Page::ReaderCompareReplace; return; }
+        if key == b'u' { self.page = Page::ReaderCompareClear; return; }
         if key == b'o' {
             if self.reader.comparison_jump() {
                 self.page = Page::Reader;
@@ -738,7 +746,6 @@ impl Pane {
                 b'b' => {
                     return if model.capture(bytes, clipped, false) { b"BASELINE SAVED" } else { b"BASELINE EXISTS" };
                 }
-                b'u' => return if model.clear() { b"BASELINE CLEARED" } else { b"NO BASELINE" },
                 b'y' => return if model.restore(bytes) { b"BASELINE RESTORED" } else { b"NO BASELINE TO UNDO" },
                 b'd' => model.set_filter(Filter::Differences, bytes),
                 b'c' => model.set_filter(Filter::Changed, bytes),
