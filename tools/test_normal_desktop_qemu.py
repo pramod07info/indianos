@@ -6624,6 +6624,22 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((272,height-87))
     if color_at(shot("reading-preset-undone"),width-6,4)!=bytes((247,249,255)):
         raise AssertionError("Reading preset undo did not restore exact prior top bar")
+    click((272,height-87))
+    redo=shot("reading-preset-redo-review")
+    verify_text_pixels(redo,"settings-title","READING REDO")
+    verify_text_pixels(redo,"access-preset-name","REDO AIDS")
+    verify_text_pixels(redo,"access-preset-state-1","OFF > ON")
+    if color_at(redo,width-6,4)!=bytes((247,249,255)):
+        raise AssertionError("Reading redo review changed live top bar")
+    click((105,height-68))
+    verify_text_pixels(shot("reading-preset-redo-canceled"),"settings-title","READING AIDS")
+    click((272,height-87));click((270,height-68))
+    if color_at(shot("reading-preset-redone"),width-6,4)!=bytes((10,12,18)):
+        raise AssertionError("Reading redo did not restore exact applied flags")
+    click((272,height-87))
+    if color_at(shot("reading-preset-redo-undone"),width-6,4)!=bytes((247,249,255)):
+        raise AssertionError("Reading redo was not independently reversible")
+
     # A five-flag real preset is one accepted change, with a two-page
     # read-only exact history inspection, not five fabricated input events.
     click((110,height-148))  # Window Clarity.

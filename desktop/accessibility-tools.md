@@ -53,3 +53,8 @@ After Undo restores a previous session preset, Redo Last Preset opens the
 three-group exact flag review. Cancel leaves every flag unchanged. Explicit
 Apply restores only the previously applied advanced preset. A new effective
 manual change or preset replaces recovery; reading aids are independent.
+
+Reading Aids has independent Redo Aids after Undo, previewing the exact ten
+reading flag differences in the same three-group review. Cancel preserves
+flags and recovery; confirmed Apply does not change advanced pointer/focus
+flags. An effective new reading edit discards the previous redo.
