@@ -1098,7 +1098,7 @@ pub struct Manager{
  #[cfg(not(feature="slint-about"))]
  open_notes:bool,
  #[cfg(not(feature="slint-about"))]
- files_action:Option<u8>,
+ client_action:Option<u8>,
  #[cfg(not(feature="slint-about"))]
  calculator:desktop_calculator::Calculator,
  #[cfg(not(feature="slint-about"))]
@@ -1158,7 +1158,7 @@ impl Manager{
  #[cfg(not(feature="slint-about"))]
  open_notes:false,
  #[cfg(not(feature="slint-about"))]
- files_action:None,
+ client_action:None,
  #[cfg(not(feature="slint-about"))]
  calculator:desktop_calculator::Calculator::new(),
  #[cfg(not(feature="slint-about"))]
@@ -1259,7 +1259,7 @@ impl Manager{
   #[cfg(not(feature="slint-about"))]
   if self.open_notes{return desktop_launch::OPEN_NOTES;}
   #[cfg(not(feature="slint-about"))]
-  if let Some(action)=self.files_action{return action;}
+  if let Some(action)=self.client_action{return action;}
   #[cfg(not(feature="slint-about"))]
   if self.utility_active(){return desktop_launch::UTILITY_INPUT;}
   self.launcher_mode()
@@ -2879,7 +2879,7 @@ impl Manager{
  pub fn control(&mut self,request:&[u8])->Option<u8>{
   let mut next=self.clone();
   #[cfg(not(feature="slint-about"))]
-  {next.open_notes=false;next.files_action=None;}
+  {next.open_notes=false;next.client_action=None;}
   match request{
    [b'P',front @ (1|2)]=>{
     if next.switcher.is_some(){next.set_launcher(false);}
@@ -3073,9 +3073,10 @@ impl Manager{
           next.toggle_tile_layout();
          }else{
           #[cfg(not(feature="slint-about"))]
-          if index==0 && front==0{
-           if let Some(origin)=next.client_origin(0){
-            next.files_action=desktop_launch::files_pointer_result(origin,(x,y));
+          if index==front{
+           if let Some(origin)=next.client_origin(index){
+            next.client_action=if index==0{desktop_launch::files_pointer_result(origin,(x,y))}
+             else{desktop_launch::notes_menu_pointer_result(origin,(x,y))};
            }
           }
           next.frame.front=index as u8+1;

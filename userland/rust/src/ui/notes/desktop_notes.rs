@@ -10,7 +10,9 @@ use workbench::{Result as BenchResult, Workbench};
 
 const NAME_LIMIT: usize = 13; // HierVfs caps /shared/<name> at 21 bytes.
 const EDIT_HINT: &[u8] = b"ENTER SAVE UP COPY";
-const MENU_HINT: &[u8] = b"N NEW O OPEN B BROWSE";
+#[path="../shared/notes_menu_layout.rs"]
+pub mod menu_layout;
+const MENU_HINT: &[u8] = menu_layout::ENTRY_HINT;
 const RECENT_HINT: &[u8] = b"ENTER OPENS C CLEARS";
 const RECENT_LIMIT: usize = 4;
 const FAVORITES_LIMIT: usize = 4;
@@ -332,7 +334,7 @@ impl Notes {
 
     pub fn fields(&self) -> [&[u8]; 4] {
         let (heading, field): (&[u8], &[u8]) = match self.page {
-            Page::Menu => (b"HOME CANVAS NOTES", b"S SHELF H HELP TAB"),
+            Page::Menu => (b"HOME CANVAS NOTES", menu_layout::SHELF_HELP),
             Page::Name { new: true } => (b"NEW NOTE NAME", &self.name[..self.name_len]),
             Page::FilesConfirm | Page::FilesWait => (b"OPEN FILE IN NOTES", &self.name[..self.name_len]),
             Page::Name { new: false } => (b"OPEN NOTE NAME", &self.name[..self.name_len]),
@@ -425,7 +427,7 @@ impl Notes {
             Page::FilesConfirm if matches!(self.status,b"FILE OVER 20 BYTES"|b"NOT PLAIN TEXT"|b"UNREADABLE OR NOT TEXT") => b"TAB THEN O READER",
             Page::FilesConfirm | Page::FilesWait => b"TAB BACK TO FILES",
             Page::CatalogPrompt { .. } => b"TAB BACK",
-            Page::Menu => b"R RECENT P FAVORITES",
+            Page::Menu => menu_layout::RECENT_FAVORITES,
             _ => b"TAB CLOSES NOTES",
         };
         [heading, field, target, self.status]
@@ -1032,6 +1034,15 @@ impl Notes {
         self.bench.start(&self.body[..self.body_len]);
         self.page = Page::Workbench { new };
         Action::Paint
+    }
+
+    /// Physical pointer candidates may navigate visible Notes menu
+    /// controls only. They never simulate Enter, type into a draft, or
+    /// dispatch a filesystem operation. An ordinary Terminal ignores them.
+    pub fn menu_pointer(&mut self,key:u8)->bool{
+        if self.page!=Page::Menu||self.blocked||!menu_layout::allowed(key)||
+            (menu_layout::requires_entry_hint(key)&&self.status!=MENU_HINT){return false;}
+        self.key(key)==Action::Paint
     }
 
     pub fn key(&mut self, key: u8) -> Action {

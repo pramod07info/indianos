@@ -1390,9 +1390,10 @@ fn terminal_field(text:&[u8]){
 fn paint_notes(notes: Option<&desktop_notes::Notes>, registered: &mut bool) {
     let fields=notes.map_or([&b" "[..];4],desktop_notes::Notes::fields);
     let kind=if *registered {3} else {2};
-    for (i, y) in [123,143,162].into_iter().enumerate(){
+    for (i, y) in desktop_notes::menu_layout::FIELD_ROWS[..3].iter().copied().enumerate(){
         let label=if fields[i].is_empty(){b" "}else{fields[i]};
-        r029_draw(&r029_command(2,kind,24,y,270,14,0x00ffffff,label));
+        r029_draw(&r029_command(2,kind,desktop_notes::menu_layout::FIELD_X,y,
+            desktop_notes::menu_layout::FIELD_WIDTH,desktop_notes::menu_layout::FIELD_HEIGHT,0x00ffffff,label));
     }
     *registered=true;
     terminal_field(fields[3]);
@@ -1463,6 +1464,13 @@ fn terminal_service(){
                 }
                 let _=open_notes;
                 terminal_field(b"> ");suite_send(1,b"A");
+            },
+            #[cfg(feature="desktop-terminal")]
+            [b'P',key]=>{
+                if editing&&notes.as_mut().is_some_and(|form|form.menu_pointer(*key)){
+                    paint_notes(notes.as_ref(),&mut notes_registered);
+                    suite_send(1,b"A");
+                }else{suite_send(1,b"I");}
             },
             message if message.len()==2&&message[0]==b'K'&&editing=>{
                 #[cfg(feature="desktop-terminal")]
@@ -1696,6 +1704,8 @@ fn desktop_control(request:&[u8])->(u32,u8){
         }else if matches!(result,desktop_launch::FILES_NOTES_PRESS|desktop_launch::FILES_BROWSE_PRESS|desktop_launch::FILES_READER_PRESS|desktop_launch::FILES_FIRST_PRESS|desktop_launch::FILES_FILTER_PRESS)||
             desktop_launch::files_row_result(result).is_some(){
             if message[9]!=1||!desktop_launch::files_action_press(request){exit(246);}
+        }else if desktop_launch::notes_menu_action(result).is_some(){
+            if message[9]!=2||!desktop_launch::files_action_press(request){exit(246);}
         }else if result!=desktop_launch::UTILITY_INPUT&&(result>14||result>=12&&request!=b"Vp"){exit(246);}
         let acknowledged=u64::from_le_bytes(message[1..9].try_into().unwrap());
         if acknowledged==sequence{
@@ -2081,6 +2091,18 @@ fn desktop_open_notes(prior_mode:u8,request:&[u8],terminal_edit:&mut bool){
 
 
 #[cfg(feature="desktop-init")]
+fn desktop_notes_menu_pointer(key:u8){
+    // A distinct non-keyboard message cannot enter terminal_exchange,
+    // which is the only broker path allowed to process storage requests.
+    suite_send(3,&[b'P',key]);
+    let mut reply=[0u8;72];let n=terminal_receive(3,&mut reply);
+    match &reply[8..8+n]{
+        b"A"=>{if desktop_present(2)!=0{exit(216);}write(b"desktop Notes menu pointer acknowledged");},
+        b"I"=>{},
+        _=>exit(216),
+    }
+}
+#[cfg(feature="desktop-init")]
 fn desktop_files_notes(key:u8,busy:bool)->bool{
     // Query only PID2's validated foreground selection. The byte carries
     // no content and neither service receives a storage-eligible Enter.
@@ -2225,6 +2247,11 @@ fn r031_shell()->!{
             if launcher_mode==desktop_launch::OPEN_NOTES{
                 launcher_mode=0;
                 desktop_open_notes(prior_mode,&request,&mut terminal_edit);
+            }else if let Some(key)=desktop_launch::notes_menu_action(launcher_mode){
+                launcher_mode=0;
+                if prior_mode==0&&previous==2&&front==2&&terminal_edit{
+                    desktop_notes_menu_pointer(key);
+                }
             }else if launcher_mode==desktop_launch::FILES_FILTER_PRESS{
                 launcher_mode=0;
                 if prior_mode==0&&previous==1&&front==1&&files_browser_open&&!cfg!(feature="test-slint-panel-input"){

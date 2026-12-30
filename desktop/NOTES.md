@@ -280,3 +280,11 @@ and binary entries exercise the distinct Notes errors and the actual
 Files Reader text/hex fallback using physical input, with exact screenshot
 checks and a full unchanged-media comparison after synchronized shutdown.
 The ordinary golden fixture is not modified.
+
+The native Notes menu now supports clicking its visible **New**, **Open**,
+**Browse**, **Shelf**, **Help**, **Recent** and **Favorites** labels.
+The first physical press on a background Terminal only focuses it.
+PID3 admits the pointer navigation only while the corresponding menu
+label is actually visible. It cannot type into an ordinary Terminal
+command or note name/draft, send Enter, read a file or save anything.
+Browse/Open/New still require the existing separate physical confirmation.

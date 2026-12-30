@@ -9,6 +9,17 @@ pub const FILES_ROW_LAST: u8 = 21;
 pub const FILES_READER_PRESS:u8=22;
 pub const FILES_FIRST_PRESS:u8=23;
 pub const FILES_FILTER_PRESS:u8=24;
+pub const NOTES_MENU_FIRST:u8=25;
+#[path="notes_menu_layout.rs"]
+mod notes_menu_layout;
+pub fn notes_menu_pointer_result(origin:(u16,u16),point:(u16,u16))->Option<u8>{
+    notes_menu_layout::hit(origin,point).map(|slot|NOTES_MENU_FIRST+slot)
+}
+pub fn notes_menu_action(result:u8)->Option<u8>{
+    let index=result.checked_sub(NOTES_MENU_FIRST)? as usize;
+    notes_menu_layout::ACTIONS.get(index).map(|entry|entry.0)
+}
+
 
 /// Only these physical keys can enter the utility namespace. Lowercase A
 /// remains the desktop's close shortcut; uppercase A is a hex digit.

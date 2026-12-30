@@ -1418,3 +1418,18 @@ fn files_find_header_pointer_intent_is_disjoint_and_never_opens_content(){
     m.control(&pointer(x+24,y+7,true)).unwrap();
     assert_eq!(m.acknowledgement_mode(),0);assert_eq!(m.front(),1);
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn notes_menu_pointer_candidates_are_fresh_foreground_terminal_only(){
+    let mut m=Manager::new(&initial()).unwrap();let (x,y)=m.client_origin(1).unwrap();
+    let p=pointer(x+24+10,y+181+7,true);
+    m.control(&p).unwrap();assert_eq!(m.front(),2);assert_eq!(m.acknowledgement_mode(),0);
+    m.control(&pointer(x+34,y+188,false)).unwrap();
+    m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),29); // first entry: New
+    m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),0);
+    m.control(&pointer(x+34,y+188,false)).unwrap();
+    m.quarantine_pointer();m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),0);
+    m.control(&pointer(x+34,y+188,false)).unwrap();
+    m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),29);
+}

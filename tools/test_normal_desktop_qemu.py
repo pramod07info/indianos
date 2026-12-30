@@ -3542,6 +3542,16 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
             raise AssertionError("Selecting Notes replaced the pending Terminal input")
     if b"desktop Notes opened from launcher" in session.output[since:]:
         raise AssertionError("Notes opened over an active Terminal command")
+    # A pointer in an ordinary Terminal edit row is not a Notes
+    # action and must never insert or submit an editor character.
+    px,py,_=text_field_bounds(restored,"terminal");point=(px+30,py+7)
+    move_pointer(session,center,point);start=len(session.output)
+    pointer_button(session,point,1);pointer_button(session,point,0);move_pointer(session,point,center)
+    same=settled_frame(session,folder/"desktop-0-terminal-notes-pointer-ignored.ppm")
+    if frame_region(same,(x,y,x+span,y+14))!=frame_region(pending,(x,y,x+span,y+14)):
+        raise AssertionError("Notes pointer candidate altered ordinary Terminal input")
+    if b"desktop Notes menu pointer acknowledged" in session.output[start:]:
+        raise AssertionError("Ordinary Terminal admitted a Notes menu action")
     acknowledged_key(session, "tab")  # Explicitly discard the unsubmitted editor line.
     since = len(session.output)
     click_notes()
@@ -3550,7 +3560,25 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
                        "terminal", "HOME CANVAS NOTES", (0, -58))
     if NAMED_COMMIT.encode() in session.output[since:]:
         raise AssertionError("Pointer launch submitted a storage command")
-    acknowledged_key(session, "tab")  # Close the blank Notes menu.
+    # Click the menu's visible N New label; the action only changes the
+    # Notes page. A second press on the old location cannot type into it.
+    menu=settled_frame(session,folder/"desktop-0-notes-menu-pointer-before.ppm")
+    tx,ty,tw=text_field_bounds(menu,"terminal");point=(tx+30,ty+7)
+    move_pointer(session,center,point);start=len(session.output)
+    pointer_button(session,point,1)
+    session.until("desktop Notes menu pointer acknowledged",20,since=start)
+    pointer_button(session,point,0);move_pointer(session,point,center)
+    new_note=settled_frame(session,folder/"desktop-0-notes-menu-pointer-new.ppm")
+    verify_text_pixels(new_note,"terminal","NEW NOTE NAME",(0,-58))
+    move_pointer(session,center,point);ignored=len(session.output)
+    pointer_button(session,point,1);pointer_button(session,point,0);move_pointer(session,point,center)
+    unchanged=settled_frame(session,folder/"desktop-0-notes-menu-pointer-context-inert.ppm")
+    if frame_region(new_note,(tx,ty-38,tx+tw,ty+14))!=frame_region(unchanged,(tx,ty-38,tx+tw,ty+14)):
+        raise AssertionError("Stale Notes-menu pointer typed into the name form")
+    if any(mark in session.output[ignored:] for mark in
+           (b"desktop Notes menu pointer acknowledged",NAMED_COMMIT.encode(),b"desktop broker read named selected-volume file")):
+        raise AssertionError("Stale Notes pointer navigation dispatched a read or write")
+    acknowledged_key(session, "tab")  # Close the empty new-note form.
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
     # Use the ordinary Apps Search alias; the existing Notes launcher gate
     # remains responsible for the actual editor opening.

@@ -2280,3 +2280,27 @@ fn notes_failed_handoff_guides_read_only_reader_and_preserves_exact_name() {
         assert_eq!(form.key(b'\t'),N::Close);
     }
 }
+
+#[test]
+fn notes_menu_pointer_only_navigates_currently_visible_menu_without_dispatch(){
+    use desktop_notes::{Notes,Action as N};
+    for (key,heading) in [(b'n',b"NEW NOTE NAME".as_slice()),(b'o',b"OPEN NOTE NAME"),
+                          (b'b',b"BROWSE SHARED FILES"),(b's',b"DRAFT SHELF"),
+                          (b'r',b"RECENT NOTES"),(b'p',b"FAVORITE NOTES"),(b'h',b"NOTES HELP 1 OF 6")]{
+        let mut form=Notes::new();
+        assert!(form.menu_pointer(key));assert_eq!(form.fields()[0],heading);
+        let fields=form.fields().map(|v|v.to_vec());
+        for other in b"nobsrph\n\t"{assert!(!form.menu_pointer(*other));}
+        assert_eq!(form.fields().map(|v|v.to_vec()),fields);
+    }
+    let mut form=Notes::new();
+    for key in [b'\n',b'\t',b'q',b'x',0]{assert!(!form.menu_pointer(key));}
+    assert_eq!(form.key(b'n'),N::Paint);assert_eq!(form.key(b'a'),N::Paint);
+    let draft=form.fields().map(|v|v.to_vec());
+    assert!(!form.menu_pointer(b'o'));assert_eq!(form.fields().map(|v|v.to_vec()),draft);
+    assert_eq!(form.key(b'\t'),N::Paint);
+    assert_eq!(form.key(b'd'),N::Paint);
+    assert_eq!(form.fields()[0],b"HOME CANVAS NOTES");assert_eq!(form.fields()[3],b"DRAFT DISCARDED");
+    assert!(!form.menu_pointer(b'n')); // the entry hint is not currently painted
+    assert!(form.menu_pointer(b'r'));  // this menu label is still visible
+}
