@@ -4066,7 +4066,7 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     acknowledged_key(session, "y", action)
     scoped_search = shot("reader-find-page")
     expect(scoped_search, 3, "SCOPE THIS PAGE")
-    expect(scoped_search, 4, "MATCHES 1")
+    expect(scoped_search, 4, "MATCHES 1 ALL 1")
     acknowledged_key(session, "tab", action)
 
     acknowledged_key(session, "t", action)

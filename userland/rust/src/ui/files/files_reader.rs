@@ -205,11 +205,14 @@ impl Reader {
         self.hit = None;
     }
     fn word_byte(b: u8) -> bool { b.is_ascii_alphanumeric() || b == b'_' }
+    fn in_query_scope(&self, start: usize) -> bool {
+        self.tools.page_scope.is_none_or(|scope| start >= scope.start() && start + self.query_len <= usize::from(scope.end))
+    }
     fn query_match(&self, start: usize) -> bool {
+        self.in_query_scope(start) && self.query_matches_bytes(start)
+    }
+    fn query_matches_bytes(&self,start:usize)->bool {
         let end = start + self.query_len;
-        if let Some(scope) = self.tools.page_scope {
-            if start < scope.start() || end > usize::from(scope.end) { return false; }
-        }
         let candidate = &self.bytes()[start..end];
         if if self.tools.exact_case { candidate != self.query() }
             else { !candidate.eq_ignore_ascii_case(self.query()) } { return false; }
@@ -293,6 +296,20 @@ impl Reader {
         if self.query_len == 0 { return 0; }
         let Some(last) = self.len.checked_sub(self.query_len) else { return 0; };
         (0..=last).filter(|&i| self.query_match(i)).count()
+    }
+    // Both totals use the same case and whole-snapshot word boundaries.
+    // Only the captured page interval differs. No scope or selection changes.
+    pub fn scope_match_counts(&self)->(usize,usize) {
+        if self.query_len == 0 { return (0,0); }
+        let Some(last)=self.len.checked_sub(self.query_len) else { return (0,0); };
+        let mut scoped=0;let mut all=0;
+        for offset in 0..=last {
+            if self.query_matches_bytes(offset) {
+                all+=1;
+                if self.in_query_scope(offset){scoped+=1;}
+            }
+        }
+        (scoped,all)
     }
     // The list cursor is separate from the reading position. Merely
     // inspecting a result must not change the selection or jump history.

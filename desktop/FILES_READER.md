@@ -43,7 +43,9 @@ without adding or truncating history. Tab returns to Go To without moving.
 W opens search options. X toggles case sensitivity. A selects anywhere,
 W whole words, P word starts, and S word ends. Y limits matches to the
 byte interval of the current display page; U restores the full captured
-snapshot. This affects both the count and J/K navigation.
+snapshot. This affects both the count and J/K navigation. While a page
+scope is active, Search Options shows both its exact match count and the
+full captured snapshot count using identical case and word-boundary rules.
 
 D opens byte range tools. S records the current starting byte; E records
 the current ending byte after moving to a second location. Tab returns

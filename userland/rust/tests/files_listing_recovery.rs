@@ -1363,3 +1363,19 @@ fn reader_trail_preview_and_direct_selection_preserve_exact_history_and_range() 
     assert_eq!(r.tools.anchor,before.2);assert!(r.travel(true));assert_eq!(r.location(),4);
     r.load(b"short",true);assert!(!r.select_visit(0));assert_eq!(r.tools.visit_position(),(0,0));
 }
+
+#[test]
+fn reader_search_scope_counts_compare_exact_page_and_snapshot_without_mutation() {
+    use files_browser::reader::{Reader, MatchRule};
+    use files_browser_view::{reader_fields, Page};
+    let mut r=Reader::new();r.load(b"AB ab\nAB\nxxAB\nAB\nAb",false);
+    for &key in b"AB"{r.query_key(key);}
+    r.toggle_case();r.change_rule(MatchRule::Word);r.set_page_scope(true);
+    let before=(r.location(),r.tools.page_scope,r.query().to_vec(),r.hit(),r.tools.visit_position());
+    assert_eq!(r.matches(),2);assert_eq!(r.scope_match_counts(),(2,3));
+    assert_eq!(reader_fields(&r,Page::ReaderSearch,None,b" ")[4].bytes(),b"MATCHES 2 ALL 3");
+    assert_eq!((r.location(),r.tools.page_scope,r.query().to_vec(),r.hit(),r.tools.visit_position()),before);
+    r.set_page_scope(false);assert_eq!(r.scope_match_counts(),(3,3));
+    r.toggle_case();assert_eq!(r.scope_match_counts(),(5,5));
+    r.clear_query();assert_eq!(r.scope_match_counts(),(0,0));
+}

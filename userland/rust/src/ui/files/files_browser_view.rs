@@ -737,8 +737,10 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
                 MatchRule::Suffix => b"MODE WORD END",
             });
             rows[3].push(if t.page_scope.is_some() { b"SCOPE THIS PAGE" } else { b"SCOPE SNAPSHOT" });
+            let (scoped,all)=reader.scope_match_counts();
             rows[4].push(b"MATCHES ");
-            rows[4].number(reader.matches());
+            rows[4].number(scoped);
+            if t.page_scope.is_some(){rows[4].push(b" ALL ");rows[4].number(all);}
             rows[5].push(b"A ANY W WORD P/S EDGE");
             rows[6].push(b"Y PAGE U ALL TAB BACK");
         }
