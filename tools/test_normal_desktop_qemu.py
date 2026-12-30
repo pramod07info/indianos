@@ -635,6 +635,10 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                             "first-label": (42, 254, 72), "first": (114, 254, 132), "operator": (260, 254, 84),
                             "value": (114, 236, 132), "status": (42, 218, 232), "clear-entry": (288, 218, 48)}[suffix]
         y = height - offset
+    elif field.startswith("command-pin-"):
+        x, offset, count = {"target": (42,249,300), "left": (42,192,144),
+                            "right": (205,192,144), "effect": (42,108,300)}[field.removeprefix("command-pin-")]
+        y = height - offset
     elif field.startswith("organizer-pair-"):
         suffix = field.removeprefix("organizer-pair-")
         x, offset, count = {
@@ -797,7 +801,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-")) or field in (
+    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "command-pin-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
@@ -7080,7 +7084,43 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
         click((panel_x + 265, height - 230))
         park()
 
+    # Connect the indexed Data Size review to the very same session pins.
+    # Previewing and assigning never opens the tool or changes client state.
+    before_route_pin = len(session.output)
+    click((60, height - 24))
+    acknowledged_key(session, "s", "desktop Apps search opened")
+    click((260, height - 240))
+    for ch in "capacity":
+        acknowledged_key(session, ch, "desktop Apps search query acknowledged")
+    click((285, height - 57));click((100, height - 208))
+    click((270, height - 57))
+    move_pointer(session, pointer, park_at);pointer = park_at
+    route_pin = shot("command-pin-preview")
+    verify_text_pixels(route_pin, "settings-title", "PIN ROUTE?", (0,-35))
+    for field,label in (("target","DATA SIZE"),("left","FILES"),("right","TERMINAL"),("effect","NO APP WILL OPEN")):
+        verify_text_pixels(route_pin, "command-pin-"+field, label)
+    acknowledged_key(session,"ret",activate) # Safe default Cancel.
+    verify_text_pixels(shot("command-pin-canceled"),"settings-title","COMMAND REVIEW",(0,-35))
+    click((270,height-57))
+    acknowledged_key(session,"tab",focus)
+    acknowledged_key(session,"ret",activate)
+    verify_text_pixels(shot("command-pin-assigned"),"settings-title","COMMAND REVIEW",(0,-35))
+    click((270,height-57))
+    move_pointer(session,pointer,park_at);pointer=park_at
+    assigned_route=shot("command-pin-reopened")
+    verify_text_pixels(assigned_route,"command-pin-left","DATA SIZE")
+    verify_text_pixels(assigned_route,"command-pin-right","TERMINAL")
+    verify_text_pixels(assigned_route,"desktop-active-app","FILES ACTIVE")
+    acknowledged_key(session,"ret",activate)
     open_pins()
+    assigned=shot("command-pin-dock")
+    verify_dock_pin_label(assigned,False,"DATA SIZE")
+    verify_dock_pin_label(assigned,True,"TERMINAL")
+    click((panel_x+65,height-85));park()
+    verify_dock_pin_label(shot("command-pin-undone"),False,"FILES")
+    if any(marker.encode() in session.output[before_route_pin:] for marker in (ACK,NAMED_COMMIT,COMMITTED,READBACK,SHUTDOWN)):
+        raise AssertionError("Pin route leaked client input or storage action")
+    # Existing unrelated pin tests continue from their original assignments.
     pins = shot("pins")
     verify_text_pixels(pins, "dock-pins-title", "DOCK PINS")
     verify_text_pixels(pins, "dock-pins-redo", "REDO")

@@ -275,6 +275,8 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
         A::CommandReviewToggle => Icon::Search,
         A::CommandReviewBack => Icon::Back,
         A::CommandReviewOpen => Icon::Next,
+        A::CommandPinRoute | A::CommandPinSlot(_) => Icon::Save,
+        A::CommandPinCancel => Icon::Back,
         A::CommandPage(true) => Icon::Next,
         A::CommandPage(false) => Icon::Previous,
         A::CommandRefine(a) => match a {

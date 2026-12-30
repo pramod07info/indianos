@@ -470,6 +470,9 @@ enum LauncherAction{Focus(u8),
  #[cfg(not(feature="slint-about"))] CommandReviewToggle,
  #[cfg(not(feature="slint-about"))] CommandReviewBack,
  #[cfg(not(feature="slint-about"))] CommandReviewOpen,
+ #[cfg(not(feature="slint-about"))] CommandPinRoute,
+ #[cfg(not(feature="slint-about"))] CommandPinCancel,
+ #[cfg(not(feature="slint-about"))] CommandPinSlot(usize),
  #[cfg(not(feature="slint-about"))] RecentOpen,
  #[cfg(not(feature="slint-about"))] RecentBack,
  #[cfg(not(feature="slint-about"))] RecentClear,
@@ -736,8 +739,15 @@ const COMMAND_REVIEW_VIEW:&[LauncherChoice]=&[
  ((32,92,153,24),LauncherAction::CommandReviewBack,b"BACK",b""),
  ((32,286,153,26),LauncherAction::FavoriteFirst,b"MOVE FIRST",b""),
  ((195,286,153,26),LauncherAction::FavoriteToggle,b"FAVORITE",b""),
+ ((195,68,153,24),LauncherAction::CommandPinRoute,b"PIN ROUTE",b""),
  ((195,92,153,24),LauncherAction::CommandReviewOpen,b"OPEN VIEW",b""),
  ((32,68,153,24),LauncherAction::FavoriteOrder,b"ORDER",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const COMMAND_PIN_VIEW:&[LauncherChoice]=&[
+ ((32,92,316,24),LauncherAction::CommandPinCancel,b"CANCEL",b""),
+ ((32,141,153,28),LauncherAction::CommandPinSlot(0),b"PIN LEFT",b""),
+ ((195,141,153,28),LauncherAction::CommandPinSlot(1),b"PIN RIGHT",b""),
 ];
 
 #[cfg(not(feature="slint-about"))]
@@ -819,6 +829,7 @@ struct AppSearch { bytes:[u8;SEARCH_CAPACITY], len:usize, commands:Option<Action
  #[cfg(not(feature="slint-about"))] favorite_order:bool,
  #[cfg(not(feature="slint-about"))] recent_clear:bool,
  #[cfg(not(feature="slint-about"))] recent_remove:bool,
+ #[cfg(not(feature="slint-about"))] pin_review:bool,
  #[cfg(not(feature="slint-about"))] app_mask:u8,
  #[cfg(not(feature="slint-about"))] view_match:bool,
 }
@@ -836,7 +847,7 @@ impl AppSearch{
  fn key(&mut self,key:u8){
   if key==0{*self=Self::default();return;}
   #[cfg(not(feature="slint-about"))]
-  if self.recent_open||self.favorite_open{return;}
+  if self.recent_open||self.favorite_open||self.pin_review{return;}
   if let Some(palette)=self.active_commands_mut(){palette.key(key);return;}
   #[cfg(feature="slint-about")]
   match key{
@@ -1076,6 +1087,7 @@ impl Manager{
   {
    self.drag_origin=None;
    self.dock_pins.cancel_draft();
+   if self.command_pin_review(){self.close_command_pin_review();}
    self.reset_utility_input();
    if matches!(self.organizer.page,Some(OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap|OrganizerPage::PairFit)){
     self.organizer.placement_preview=None;self.organizer.message=b"";
@@ -1346,6 +1358,15 @@ impl Manager{
  #[cfg(not(feature="slint-about"))]
  fn favorite_order(&self)->bool{self.app_search.as_ref().is_some_and(|s|s.favorite_order)}
  #[cfg(not(feature="slint-about"))]
+ fn command_pin_review(&self)->bool{self.app_search.as_ref().is_some_and(|s|s.pin_review)}
+ #[cfg(not(feature="slint-about"))]
+ fn command_pin_target(&self)->Option<dock_quick::Pin>{self.command_preview().and_then(|c|dock_quick::Pin::for_command(c.target))}
+ #[cfg(not(feature="slint-about"))]
+ fn close_command_pin_review(&mut self){
+  if let Some(s)=&mut self.app_search{s.pin_review=false;}
+  self.launcher_focus=self.launcher_choices().iter().position(|c|matches!(c.1,LauncherAction::CommandPinRoute));
+ }
+ #[cfg(not(feature="slint-about"))]
  fn favorite_position(&self)->Option<usize>{
   let command=self.command_preview()?;
   self.favorite_commands.iter().position(|c|*c==Some(command))
@@ -1536,7 +1557,7 @@ impl Manager{
    OrganizerPage::Alignment=>&ORGANIZER_ALIGNMENT,
   };}
   #[cfg(not(feature="slint-about"))]
-  if self.command_preview().is_some(){return if self.favorite_order(){if self.access_tools.large_labels(){COMMAND_FAVORITE_ORDER_LARGE_VIEW}else{COMMAND_FAVORITE_ORDER_VIEW}}else if self.recent_remove(){COMMAND_RECENT_REMOVE_VIEW}else if self.recent_open(){COMMAND_RECENT_REVIEW_VIEW}else{COMMAND_REVIEW_VIEW};}
+  if self.command_preview().is_some(){return if self.command_pin_review(){COMMAND_PIN_VIEW}else if self.favorite_order(){if self.access_tools.large_labels(){COMMAND_FAVORITE_ORDER_LARGE_VIEW}else{COMMAND_FAVORITE_ORDER_VIEW}}else if self.recent_remove(){COMMAND_RECENT_REMOVE_VIEW}else if self.recent_open(){COMMAND_RECENT_REVIEW_VIEW}else{COMMAND_REVIEW_VIEW};}
   #[cfg(not(feature="slint-about"))]
   if self.favorite_open(){return if self.favorite_clear(){COMMAND_FAVORITE_CLEAR_VIEW}else{COMMAND_FAVORITE_VIEW};}
   #[cfg(not(feature="slint-about"))]
@@ -1609,6 +1630,8 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    (_,LauncherAction::FavoriteOrder)=>self.favorite_position().is_some(),
    #[cfg(not(feature="slint-about"))]
+   (_,LauncherAction::CommandPinRoute)=>self.command_pin_target().is_some(),
+   #[cfg(not(feature="slint-about"))]
    (_,LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Select(slot)))=>self.calculator.has_record(slot),
    #[cfg(not(feature="slint-about"))]
    (_,LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::UndoRemove))=>self.calculator.can_undo_remove(),
@@ -1637,6 +1660,8 @@ impl Manager{
    LauncherAction::FavoriteShift(down)=>self.favorite_shift_target(down).is_some(),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::FavoriteOrderBack=>self.favorite_order(),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::CommandPinSlot(slot)=>self.command_pin_review()&&self.command_pin_target().is_some_and(|pin|self.dock_pins.values.get(slot).is_some_and(|&v|v!=pin)),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::FavoriteOrderUndo=>self.favorite_order_undo().is_some(),
    #[cfg(not(feature="slint-about"))]
@@ -1818,6 +1843,20 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    LauncherAction::CommandReviewOpen=>{
     if let Some(command)=self.command_preview(){self.launch_indexed_command(command);}
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::CommandPinRoute=>{
+    if self.command_pin_target().is_some(){
+     if let Some(s)=&mut self.app_search{s.pin_review=true;self.launcher_focus=Some(0);}
+    }
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::CommandPinCancel=>self.close_command_pin_review(),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::CommandPinSlot(slot)=>{
+    if let Some(pin)=self.command_pin_target().filter(|_|self.command_pin_review()){
+     self.dock_pins.assign_route(slot,pin);self.close_command_pin_review();
+    }
    },
    #[cfg(not(feature="slint-about"))]
    LauncherAction::RecentOpen=>self.open_recent_commands(),
@@ -2606,7 +2645,7 @@ impl Manager{
     // Newly admitted caret keys must not even disturb the focus of a
     // Review/Recent modal or the original append-only Slint pilot.
     #[cfg(not(feature="slint-about"))]
-    let allowed=!caret_key||(!next.recent_open()&&!next.favorite_open()&&next.command_preview().is_none());
+    let allowed=(!next.command_pin_review()||*key==0)&&(!caret_key||(!next.recent_open()&&!next.favorite_open()&&next.command_preview().is_none()));
     #[cfg(feature="slint-about")]
     let allowed=!caret_key;
     if allowed {
@@ -3125,6 +3164,8 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     2 if self.favorite_order()=>b"FAVORITE ORDER",
     #[cfg(not(feature="slint-about"))]
+    2 if self.command_pin_review()=>b"PIN ROUTE?",
+    #[cfg(not(feature="slint-about"))]
     2 if self.recent_remove()=>b"REMOVE RECENT?",
     #[cfg(not(feature="slint-about"))]
     2 if self.command_preview().is_some()=>b"COMMAND REVIEW",
@@ -3402,7 +3443,18 @@ impl Manager{
     if let Some(palette)=search.active_commands(){
      #[cfg(not(feature="slint-about"))]
      if let Some(command)=palette.preview(){
-      if self.favorite_order(){
+      if self.command_pin_review(){
+       let large=self.access_tools.large_labels();
+       if let Some(target)=self.command_pin_target(){
+        dock_quick::fitted_label(&mut r,42,h-249,306,target.label(),large,ink);
+        dock_quick::fitted_label(&mut r,42,h-216,145,b"LEFT NOW",large,ink);
+        dock_quick::fitted_label(&mut r,205,h-216,145,b"RIGHT NOW",large,ink);
+        dock_quick::fitted_label(&mut r,42,h-192,145,self.dock_pins.values[0].label(),large,ink);
+        dock_quick::fitted_label(&mut r,205,h-192,145,self.dock_pins.values[1].label(),large,ink);
+        r.text(42,h-167,b"CHOOSE SLOT TO REPLACE",ink);
+        r.text(42,h-108,b"NO APP WILL OPEN",ink);
+       }
+      }else if self.favorite_order(){
        let large=self.access_tools.large_labels();
        dock_quick::fitted_label(&mut r,42,h-249,306,command.label,large,ink);
        if let Some(slot)=self.favorite_position(){

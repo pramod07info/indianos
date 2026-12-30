@@ -75,3 +75,17 @@ committed pins and undo/redo point untouched. Explicit **Swap Pins** changes
 both slots together through the existing single-edit history; Undo and Redo
 operate on the pair without opening either destination. Empty slots can move
 too, but equal slots disable Swap. The opt-in Slint pilot is unchanged.
+
+### Pin a reviewed command directly
+
+A native Command Review for a destination with an identical existing dock
+action offers **Pin Route**. The confirmation shows the exact route and the
+current left and right shortcuts. Cancel is initially focused. Choose Pin
+Left or Pin Right explicitly to replace just that slot; a slot already
+assigned to the same route is disabled. Back to the command review retains
+the selected command, search query, and favorite/recent state. The same
+session pin Undo/Redo recovers the edit through Dock Pins, without a second
+shortcut list or any new app launch authority. Unsupported views and Notes
+have no Pin Route action. Printable input, cancellation and input loss
+cannot commit a pin or open the route. No files are written; the optional
+Slint pilot remains unchanged.

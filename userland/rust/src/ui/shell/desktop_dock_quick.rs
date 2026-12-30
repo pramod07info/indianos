@@ -232,6 +232,18 @@ impl Pin {
    #[cfg(not(feature="slint-about"))] Self::Favorites=>A::Favorites,
   })
  }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn for_command(target:super::CommandTarget)->Option<Self>{
+  use super::CommandTarget as T;
+  // Only routes with identical existing quick-action semantics. Notes
+  // and other unsupported views cannot acquire a pin or new launch path.
+  Some(match target{
+   T::Files=>Self::Files,T::Terminal=>Self::Terminal,T::Settings=>Self::Settings,
+   T::Appearance=>Self::Appearance,T::Shortcuts=>Self::Help,T::Status=>Self::Status,
+   T::Calculator=>Self::Calculator,T::Converter=>Self::Converter,T::Capacity=>Self::Capacity,
+   _=>return None,
+  })
+ }
  fn cycle(self,back:bool)->Self{
   let i=Self::ALL.iter().position(|&p|p==self).unwrap_or(0);
   Self::ALL[(i+if back{Self::ALL.len()-1}else{1})%Self::ALL.len()]
@@ -265,6 +277,10 @@ impl Pins{
    self.undo=Some(self.values);self.values=values;
    #[cfg(not(feature="slint-about"))] { self.redo=None; }
   }
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn assign_route(&mut self,slot:usize,route:Pin){
+  if slot<2&&route!=Pin::Empty{let mut v=self.values;v[slot]=route;self.change(v);}
  }
  pub(super) fn count(self)->usize{
   #[cfg(not(feature="slint-about"))]

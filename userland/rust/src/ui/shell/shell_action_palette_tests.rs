@@ -1970,3 +1970,81 @@ fn review_keywords_fit_every_route_and_enlarged_recents_keep_review_inert(){
   assert_eq!(m.recent_commands,[Some(command),None,None,None]);
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn pin_review_connects_existing_command_and_pin_history_without_launching(){
+ use super::dock_quick::{Pin,PinNav};
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();let windows=m.frame.windows;let pins=m.dock_pins.values;
+  app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,b"capacity");
+  click(&mut m,285,height-57);click(&mut m,100,height-208);
+  let preview=m.command_preview().unwrap();assert_eq!(preview.target,CommandTarget::Capacity);
+  click(&mut m,270,height-57);
+  assert!(m.command_pin_review());assert_eq!(m.launcher_focus,Some(0));
+  assert_eq!(m.dock_pins.values,pins);assert_eq!(m.acknowledgement_mode(),2);
+  for c in [b'a',b'q',b'R',b'S',b'[',b'9']{m.control(&[b'Q',c]).unwrap();}
+  assert_eq!(m.launcher_focus,Some(0));assert_eq!(m.command_preview(),Some(preview));
+  m.control(b"K\n").unwrap();assert!(!m.command_pin_review());assert_eq!(m.dock_pins.values,pins);
+  assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::CommandPinRoute));
+  m.control(b"K\n").unwrap();assert!(m.command_pin_review());m.quarantine_pointer();
+  assert!(!m.command_pin_review());assert_eq!(m.dock_pins.values,pins);
+  let [a,b]=270u16.to_le_bytes();let [c,d]=(height-57).to_le_bytes();
+  m.control(&[b'M',a,b,c,d,0]).unwrap(); // Re-arm after input loss.
+  click(&mut m,270,height-57);m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+  assert_eq!(m.dock_pins.values,[Pin::Capacity,pins[1]]);
+  assert!(!m.command_pin_review());assert_eq!(m.command_preview(),Some(preview));
+  assert_eq!(m.command_palette().unwrap().query(),b"CAPACITY");
+  assert!(m.settings.is_none());assert!(!m.open_notes);assert_eq!(m.front(),1);assert_eq!(m.frame.windows,windows);
+  assert!(m.recent_commands.iter().all(Option::is_none));assert!(m.favorite_commands.iter().all(Option::is_none));
+  click(&mut m,270,height-57);
+  assert!(!m.launcher_choice_enabled(LauncherAction::CommandPinSlot(0)));
+  click(&mut m,100,height-126); // Already-filled slot, inert.
+  assert!(m.command_pin_review());assert_eq!(m.dock_pins.values,[Pin::Capacity,pins[1]]);
+  click(&mut m,265,height-126); // Explicit right replacement, no route activation.
+  assert_eq!(m.dock_pins.values,[Pin::Capacity,Pin::Capacity]);assert!(!m.command_pin_review());
+  m.control(b"Ka").unwrap();m.dock_pins.show();
+  assert!(matches!(m.dock_pins.activate(6),PinNav::Stay));assert_eq!(m.dock_pins.values,[Pin::Capacity,pins[1]]);
+  m.dock_pins.activate(8);assert_eq!(m.dock_pins.values,[Pin::Capacity,Pin::Capacity]);
+  assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),1);
+  m.dock_pins.close();app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,b"journal");
+  click(&mut m,285,height-57);click(&mut m,100,height-208);
+  assert_eq!(m.command_preview().unwrap().target,CommandTarget::Notes);
+  assert!(!m.launcher_choice_visible(LauncherAction::CommandPinRoute));
+  click(&mut m,270,height-57);assert!(!m.command_pin_review());assert!(!m.open_notes);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn pin_review_current_slots_and_target_are_exact_normal_and_enlarged_pixels(){
+ use super::{font,HIGH_CONTRAST,desktop_accessibility_extra::LARGE_LABELS};
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  m.dock_pins.assign_route(0,dock_quick::Pin::Help);
+  m.dock_pins.assign_route(1,dock_quick::Pin::Search);
+  app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,b"capacity");click(&mut m,285,height-57);
+  click(&mut m,100,height-208);click(&mut m,270,height-57);
+  let [a,b]=(width-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+  for (large,vertical) in [(false,2),(true,3)]{
+   if large{m.access_tools.apply(LARGE_LABELS,&mut m.launcher_focus);}
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (x,offset,span,label) in [(42,249,306,b"DATA SIZE".as_slice()),(42,216,145,b"LEFT NOW"),(205,216,145,b"RIGHT NOW"),
+       (42,192,145,b"GUIDED HELP"),(205,192,145,b"APP SEARCH")]{
+     let scale=if large&&label.len()*18<=span{3}else{2};let pitch=scale*6;
+     for dy in 0..7*vertical{
+      let mut row=vec![0;usize::from(width)];m.render_row(height-offset+dy as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..span{let(i,bit)=(dx/pitch,dx%pitch);let on=i<label.len()&&bit<5*scale&&font::glyph(label[i])[dy/vertical]&(1<<(4-bit/scale))!=0;
+       assert_eq!(row[x+dx]==ink,on,"{width} {large} {access} {label:?} {dx},{dy}");}
+     }
+    }
+   }
+  }
+ }
+}
