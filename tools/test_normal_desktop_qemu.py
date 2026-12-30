@@ -4227,10 +4227,19 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     acknowledged_key(session, "c", action)
     totals = shot("reader-byte-class-totals")
     for row, label in enumerate(("PAGE TOTAL 10 BYTES", "LETTERS 9", "DIGITS 0", "SPACE 1",
-                                 "PUNCT 0", "BINARY 0", "ALL CLASSES TAB BACK")):
+                                 "PUNCT 0", "BINARY 0", "P PERCENT TAB BACK")):
         expect(totals, row, label)
     acknowledged_key(session, "i", action) # Totals is read-only.
     expect(shot("reader-byte-class-totals-inert"), 0, "PAGE TOTAL 10 BYTES")
+    acknowledged_key(session, "p", action)
+    ratios = shot("reader-byte-class-percent")
+    for row, label in enumerate(("PAGE PCT 10 BYTES", "LETTERS 90 PCT", "DIGITS 0 PCT", "SPACE 10 PCT",
+                                 "PUNCT 0 PCT", "BINARY 0 PCT", "FLOOR PCT TAB BACK")):
+        expect(ratios, row, label)
+    acknowledged_key(session, "i", action)
+    expect(shot("reader-byte-class-percent-inert"), 0, "PAGE PCT 10 BYTES")
+    acknowledged_key(session, "tab", action)
+    expect(shot("reader-byte-class-percent-return"), 0, "PAGE TOTAL 10 BYTES")
     acknowledged_key(session, "tab", action)
     expect(shot("reader-byte-class-totals-return"), 2, "> 20 X1")
     acknowledged_key(session, "i", action)

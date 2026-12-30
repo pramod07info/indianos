@@ -90,13 +90,13 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderMatches, ReaderMatchRange, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectTotals, ReaderInspectHelp }
+pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderMatches, ReaderMatchRange, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
     }
     pub fn is_reader_inspect(self) -> bool {
-        matches!(self, Self::ReaderInspect | Self::ReaderInspectDetail | Self::ReaderInspectOccurrences | Self::ReaderInspectMark | Self::ReaderInspectFilter | Self::ReaderInspectTotals | Self::ReaderInspectHelp)
+        matches!(self, Self::ReaderInspect | Self::ReaderInspectDetail | Self::ReaderInspectOccurrences | Self::ReaderInspectMark | Self::ReaderInspectFilter | Self::ReaderInspectTotals | Self::ReaderInspectPercent | Self::ReaderInspectHelp)
     }
     pub fn is_reader_compare(self) -> bool {
         matches!(self, Self::ReaderCompare | Self::ReaderCompareInfo | Self::ReaderCompareReplace | Self::ReaderCompareClear | Self::ReaderCompareRun | Self::ReaderCompareHelp | Self::ReaderCompareMore)
@@ -987,18 +987,25 @@ fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD
         }
         return rows;
     }
-    if page == Page::ReaderInspectTotals {
-        rows[0].push(match model.scope {
-            InspectScope::Snapshot => b"SNAP TOTAL ".as_slice(),
-            InspectScope::Page => b"PAGE TOTAL ", InspectScope::Range => b"RANGE TOTAL ",
+    if matches!(page, Page::ReaderInspectTotals | Page::ReaderInspectPercent) {
+        let percent = page == Page::ReaderInspectPercent;
+        rows[0].push(match (model.scope, percent) {
+            (InspectScope::Snapshot, false) => b"SNAP TOTAL ".as_slice(),
+            (InspectScope::Page, false) => b"PAGE TOTAL ", (InspectScope::Range, false) => b"RANGE TOTAL ",
+            (InspectScope::Snapshot, true) => b"SNAP PCT ",
+            (InspectScope::Page, true) => b"PAGE PCT ", (InspectScope::Range, true) => b"RANGE PCT ",
         });
         rows[0].number(bytes.len()); rows[0].push(b" BYTES");
         for ((row, label), count) in rows[1..6].iter_mut()
             .zip([b"LETTERS ".as_slice(), b"DIGITS ", b"SPACE ", b"PUNCT ", b"BINARY "])
             .zip(class_totals(bytes)) {
-            row.push(label); row.number(count);
+            row.push(label);
+            if percent {
+                if bytes.is_empty() { row.push(b"N/A"); }
+                else { row.number(count * 100 / bytes.len()); row.push(b" PCT"); }
+            } else { row.number(count); }
         }
-        rows[6].push(b"ALL CLASSES TAB BACK");
+        rows[6].push(if percent { b"FLOOR PCT TAB BACK" } else { b"P PERCENT TAB BACK" });
         return rows;
     }
     if page == Page::ReaderInspectMark {

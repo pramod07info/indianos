@@ -1287,7 +1287,7 @@ fn class_totals_show_complete_scoped_distribution_without_mutating_reader() {
     let read = |r: &Reader| reader_fields(r, Page::ReaderInspectTotals, None, b" ");
     let rows = read(&r);
     for (row, expected) in rows.iter().zip([b"SNAP TOTAL 11 BYTES".as_slice(), b"LETTERS 2",
-        b"DIGITS 2", b"SPACE 3", b"PUNCT 2", b"BINARY 2", b"ALL CLASSES TAB BACK"]) {
+        b"DIGITS 2", b"SPACE 3", b"PUNCT 2", b"BINARY 2", b"P PERCENT TAB BACK"]) {
         assert_eq!(row.bytes(), expected);
     }
     r.choose_jump(JumpUnit::Byte); r.digit(b'2'); assert!(r.submit_jump()); assert!(r.mark_range(false));
@@ -1299,11 +1299,19 @@ fn class_totals_show_complete_scoped_distribution_without_mutating_reader() {
         b"DIGITS 2", b"SPACE 1", b"PUNCT 1", b"BINARY 0"]) {
         assert_eq!(row.bytes(), expected);
     }
+    let ratios = reader_fields(&r, Page::ReaderInspectPercent, None, b" ");
+    for (row, expected) in ratios.iter().zip([b"RANGE PCT 4 BYTES".as_slice(), b"LETTERS 0 PCT",
+        b"DIGITS 50 PCT", b"SPACE 25 PCT", b"PUNCT 25 PCT", b"BINARY 0 PCT", b"FLOOR PCT TAB BACK"]) {
+        assert_eq!(row.bytes(), expected);
+    }
     assert_eq!(r.location(), location); assert_eq!(r.tools.visit_position(), visits);
     assert_eq!(r.inspector.class, Class::Digit); assert_eq!(r.inspector.selected, selected);
     r.load(b"", false); assert!(r.set_inspection_scope(Scope::Snapshot));
     assert_eq!(read(&r)[0].bytes(), b"SNAP TOTAL 0 BYTES");
     assert_eq!(read(&r)[5].bytes(), b"BINARY 0");
+    let empty = reader_fields(&r, Page::ReaderInspectPercent, None, b" ");
+    assert_eq!(empty[0].bytes(), b"SNAP PCT 0 BYTES");
+    assert_eq!(empty[5].bytes(), b"BINARY N/A");
 }
 
 #[test]

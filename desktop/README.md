@@ -372,3 +372,5 @@ and both inputs unchanged.
 Data Size Fit Usage also reports the floor percentage of spare capacity when it fits, or the floor percentage of the requirement covered when it does not. These are derived solely from entered byte values, and zero or missing limits never become fabricated device readings.
 
 Number Converter Byte Order now offers a read-only WORD view of the high and low 16-bit halves in decimal and hexadecimal. Back restores the original byte view and focus; no memory is read and typed input cannot alter the reviewed value.
+
+Files Reader class totals now open a floor-percentage breakdown with P. It uses all bytes of the current snapshot, page, or selected range rather than the active class filter; empty scopes show N/A. Tab returns to counts and retains the same reader location, selection, and filter.

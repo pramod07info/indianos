@@ -629,8 +629,13 @@ impl Pane {
                 Page::ReaderInspect => Page::Reader,
                 Page::ReaderInspectOccurrences => Page::ReaderInspectDetail,
                 Page::ReaderInspectMark => Page::ReaderInspectOccurrences,
+                Page::ReaderInspectPercent => Page::ReaderInspectTotals,
                 _ => Page::ReaderInspect,
             };
+            return;
+        }
+        if self.page == Page::ReaderInspectTotals {
+            if key == b'p' { self.page = Page::ReaderInspectPercent; }
             return;
         }
         if self.page == Page::ReaderInspectMark {
