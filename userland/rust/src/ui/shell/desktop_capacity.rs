@@ -153,13 +153,19 @@ impl Capacity{
    (Some(required),Some(limit)) => (b"SPARE BYTES",Some(limit-required)),
   }
  }
- // Exact floor of a percentage, avoiding multiplication overflow.
- // The remainder is always below limit, and the addition is guarded.
+ // Exact floor of (required * 100) / limit with no wide multiply.
+ // Binary long multiplication needs only seven bounded steps rather than
+ // 100 additions for every rendered percentage. The remainder stays < limit.
  fn used_percent(required:u64,limit:u64)->Option<u8>{
   if limit==0||required>limit{return None;}
   let mut rem=0u64;let mut percent=0u8;let gap=limit-required;
-  for _ in 0..100{
-   if rem>=gap{rem-=gap;percent+=1;}else{rem+=required;}
+  for bit in (0..7).rev(){
+   percent*=2;
+   let double_gap=limit-rem;
+   if rem>=double_gap{rem-=double_gap;percent+=1;}else{rem+=rem;}
+   if 100&(1<<bit)!=0{
+    if rem>=gap{rem-=gap;percent+=1;}else{rem+=required;}
+   }
   }
   Some(percent)
  }
@@ -520,6 +526,19 @@ mod tests{
    }
   }
   assert_eq!(Capacity::used_percent(0,0),None);
+  for limit in 1..=256{
+   for required in 0..=limit{
+    assert_eq!(Capacity::used_percent(required,limit),Some((required*100/limit) as u8));
+   }
+  }
+  let mut seed=0x6a09e667f3bcc909u64;
+  for _ in 0..20_000{
+   seed=seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+   let limit=seed.max(1);
+   seed=seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+   let required=seed%limit;
+   assert_eq!(Capacity::used_percent(required,limit),Some((u128::from(required)*100/u128::from(limit)) as u8));
+  }
  }
  #[test]fn comparison_ceiling_counts_use_same_exact_input_and_keep_both_families(){
   for bytes in [0,999,1000,1001,1024,1025,1<<40,u64::MAX]{

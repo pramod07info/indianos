@@ -378,3 +378,9 @@ Files Reader class totals now open a floor-percentage breakdown with P. It uses 
 Calculator exposes UNDO in place of CE only when a valid staged operation has no second operand. It restores the first signed value without adding history or changing memory; C provides the same physical-key path. A typed or invalid second operand must be explicitly cleared before operator cancellation.
 
 Data Size Limit Units now offers PAD FIT to review whether allocation in the selected rounded SI or IEC units actually fits the separately entered capacity. It distinguishes payload fit from padded allocation shortfall, rejects out-of-range arithmetic, and preserves all entered registers and plan settings.
+
+Data Size percentage calculations use seven bounded binary scaling steps
+instead of 100 additions per percentage. The floor result is unchanged for
+every valid unsigned 64-bit input, with no wide multiplication or overflow;
+host tests compare exhaustive small inputs and deterministic 64-bit samples
+against an independent wide-integer oracle.
