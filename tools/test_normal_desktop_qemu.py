@@ -5729,6 +5729,11 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
         verify_text_pixels(words,"converter-byte-order",label,(0,254-offset))
     for offset,label in ((206,"32768"),(182,"8000"),(134,"1"),(110,"1")):
         verify_text_pixels(words,"converter-word-half-value",label,(0,206-offset))
+    click(utility_park,(145,height-62))
+    signed_words=shot("converter-word-signed")
+    verify_text_pixels(signed_words,"converter-byte-order","SIGNED WORD HALVES")
+    for offset,label in ((206,"-32768"),(182,"8000"),(134,"1"),(110,"1")):
+        verify_text_pixels(signed_words,"converter-word-half-value",label,(0,206-offset))
     enter_utility("9","x")
     click(utility_park,(310,height-62))
     verify_text_pixels(shot("converter-word-back"),"converter-byte-order","80 00 00 01",(0,52))

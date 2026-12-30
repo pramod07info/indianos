@@ -208,7 +208,8 @@ fn main(){
         click(&mut m,227,h-62);capture(&mut m,out,"converter-word-halves");
         for &byte in b"9x"{m.control(&[b'U',byte]).expect("inert word review");}
         capture(&mut m,out,"converter-word-inert");
-        key(&mut m,b'\n');capture(&mut m,out,"converter-word-back");
+        click(&mut m,145,h-62);capture(&mut m,out,"converter-word-signed");
+        click(&mut m,310,h-62);capture(&mut m,out,"converter-word-back");
         click(&mut m,310,h-62);
         click(&mut m,310,h-62);capture(&mut m,out,"converter-bit-review-return");
         for &byte in b"nx4294967295t"{m.control(&[b'U',byte]).expect("duration input");}

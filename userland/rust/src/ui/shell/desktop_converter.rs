@@ -9,7 +9,7 @@ impl Mode{
  const fn base(self)->u32{match self{Self::Hex=>16,Self::Binary=>2,Self::Octal=>8,_=>10}}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear,BitReview,TimeReview,RadixReview,BackReview,ByteReview,BackBytes,WordReview,WordBack,BitInspect,BitStep(bool),BitEdge(bool),BitBack,BitOps,BitOpsBack,ToCalculator,ComposeDuration,DurationPart(u8),DurationApply,DurationCancel,DurationZero,DurationRestore,DurationUndo,DurationRedo}
+pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear,BitReview,TimeReview,RadixReview,BackReview,ByteReview,BackBytes,WordReview,WordBack,WordSigned,BitInspect,BitStep(bool),BitEdge(bool),BitBack,BitOps,BitOpsBack,ToCalculator,ComposeDuration,DurationPart(u8),DurationApply,DurationCancel,DurationZero,DurationRestore,DurationUndo,DurationRedo}
 impl Key{
  pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
   b'0'..=b'9'=>Self::Digit(byte-b'0'),
@@ -71,11 +71,11 @@ impl DurationDraft{
  }
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) struct Converter{mode:Mode,value:u32,entered:bool,invalid:bool,review:bool,bytes:bool,words:bool,bit:Option<u8>,bit_ops:bool,draft:Option<DurationDraft>,duration_undo:Option<(u32,bool)>,duration_redo:Option<(u32,bool)>}
+pub(super) struct Converter{mode:Mode,value:u32,entered:bool,invalid:bool,review:bool,bytes:bool,words:bool,signed_words:bool,bit:Option<u8>,bit_ops:bool,draft:Option<DurationDraft>,duration_undo:Option<(u32,bool)>,duration_redo:Option<(u32,bool)>}
 impl Converter{
- pub(super) const fn new()->Self{Self{mode:Mode::Decimal,value:0,entered:false,invalid:false,review:false,bytes:false,words:false,bit:None,bit_ops:false,draft:None,duration_undo:None,duration_redo:None}}
- pub(super) const fn seeded(value:u32)->Self{Self{mode:Mode::Decimal,value,entered:true,invalid:false,review:false,bytes:false,words:false,bit:None,bit_ops:false,draft:None,duration_undo:None,duration_redo:None}}
- pub(super) const fn seeded_bit_review(value:u32)->Self{Self{mode:Mode::Binary,value,entered:true,invalid:false,review:true,bytes:false,words:false,bit:None,bit_ops:false,draft:None,duration_undo:None,duration_redo:None}}
+ pub(super) const fn new()->Self{Self{mode:Mode::Decimal,value:0,entered:false,invalid:false,review:false,bytes:false,words:false,signed_words:false,bit:None,bit_ops:false,draft:None,duration_undo:None,duration_redo:None}}
+ pub(super) const fn seeded(value:u32)->Self{Self{mode:Mode::Decimal,value,entered:true,invalid:false,review:false,bytes:false,words:false,signed_words:false,bit:None,bit_ops:false,draft:None,duration_undo:None,duration_redo:None}}
+ pub(super) const fn seeded_bit_review(value:u32)->Self{Self{mode:Mode::Binary,value,entered:true,invalid:false,review:true,bytes:false,words:false,signed_words:false,bit:None,bit_ops:false,draft:None,duration_undo:None,duration_redo:None}}
  pub(super) fn mode(self)->Mode{self.mode}
  pub(super) fn transfer_value(self)->Option<u32>{
   (self.review&&!self.bytes&&self.entered&&!self.invalid&&self.value<=i32::MAX as u32).then_some(self.value)
@@ -92,7 +92,7 @@ impl Converter{
   if self.draft.is_some(){if large{&DURATION_LARGE_CHOICES}else{&DURATION_CHOICES}}
   else if self.bit_ops{if large{&BIT_OPS_LARGE}else{&BIT_OPS_CHOICES}}
   else if self.bit.is_some(){if large{&BIT_INSPECT_LARGE}else{&BIT_INSPECT_CHOICES}}
-  else if self.words{if large{&WORDS_LARGE_CHOICES}else{&WORDS_CHOICES}}
+  else if self.words{match (large,self.signed_words){(true,true)=>&WORDS_SIGNED_LARGE,(true,false)=>&WORDS_LARGE_CHOICES,(false,true)=>&WORDS_SIGNED,(false,false)=>&WORDS_CHOICES}}
   else if self.bytes{if large{&BYTES_LARGE_CHOICES}else{&BYTES_CHOICES}}
   else if self.review&&self.mode!=Mode::Time{if large{&NUMERIC_REVIEW_LARGE_CHOICES}else{&NUMERIC_REVIEW_CHOICES}}
   else if self.review{if large{&REVIEW_LARGE_CHOICES}else{&REVIEW_CHOICES}}
@@ -111,7 +111,7 @@ impl Converter{
   };}
   if self.bit_ops{return key==Key::BitOpsBack;}
   if let Some(index)=self.bit{return match key{Key::BitBack|Key::BitOps=>true,Key::BitStep(true)|Key::BitEdge(false)=>index>0,Key::BitStep(false)|Key::BitEdge(true)=>index<31,_=>false};}
-  if self.words{return key==Key::WordBack;}
+  if self.words{return matches!(key,Key::WordBack|Key::WordSigned);}
   if self.bytes{return matches!(key,Key::BackBytes|Key::BitInspect|Key::WordReview);}
   if self.review{return key==Key::BackReview||key==Key::ToCalculator&&self.transfer_value().is_some()
     ||key==Key::ByteReview&&self.mode!=Mode::Time&&self.entered&&!self.invalid;}
@@ -126,7 +126,7 @@ impl Converter{
    Key::ComposeDuration=>self.mode==Mode::Time&&!self.invalid,
    Key::DurationUndo=>self.mode==Mode::Time&&!self.invalid&&self.duration_undo.is_some(),
    Key::DurationRedo=>self.mode==Mode::Time&&!self.invalid&&self.duration_redo.is_some(),
-   Key::BackReview|Key::ByteReview|Key::BackBytes|Key::WordReview|Key::WordBack|Key::BitInspect|Key::BitStep(_)|Key::BitEdge(_)|Key::BitBack|Key::BitOps|Key::BitOpsBack|Key::ToCalculator|Key::DurationPart(_)|Key::DurationApply|Key::DurationCancel|Key::DurationZero|Key::DurationRestore=>false,
+   Key::BackReview|Key::ByteReview|Key::BackBytes|Key::WordReview|Key::WordBack|Key::WordSigned|Key::BitInspect|Key::BitStep(_)|Key::BitEdge(_)|Key::BitBack|Key::BitOps|Key::BitOpsBack|Key::ToCalculator|Key::DurationPart(_)|Key::DurationApply|Key::DurationCancel|Key::DurationZero|Key::DurationRestore=>false,
   }
  }
  pub(super) fn apply(&mut self,key:Key){
@@ -157,7 +157,8 @@ impl Converter{
    Key::ByteReview=>self.bytes=true,
    Key::BackBytes=>self.bytes=false,
    Key::WordReview=>self.words=true,
-   Key::WordBack=>self.words=false,
+   Key::WordBack=>{self.words=false;self.signed_words=false;},
+   Key::WordSigned=>self.signed_words=!self.signed_words,
    Key::BitInspect=>self.bit=Some(0),
    Key::BitStep(back)=>if let Some(index)=self.bit{self.bit=Some(if back{index-1}else{index+1});},
    Key::BitEdge(high)=>self.bit=Some(if high{31}else{0}),
@@ -198,11 +199,15 @@ impl Converter{
   if self.words{
    use super::dock_quick::fitted_label;
    let mut digits=[0;10];
-   fitted_label(row,42,h-254,306,b"16 BIT WORD HALVES",large,ink);
+   fitted_label(row,42,h-254,306,if self.signed_words{b"SIGNED WORD HALVES"}else{b"16 BIT WORD HALVES"},large,ink);
    for (offset,label,value) in [(230,b"HIGH WORD".as_slice(),self.value>>16),(158,b"LOW WORD",self.value&0xffff)]{
     fitted_label(row,42,h-offset,306,label,large,ink);
-    let n=numeric::put_decimal(&mut digits,value);
-    fitted_label(row,42,h-offset+24,96,b"DEC",large,ink);
+    let signed=value as u16 as i16;
+    let start=usize::from(self.signed_words&&signed<0);
+    if start!=0{digits[0]=b'-';}
+    let magnitude=if self.signed_words{u32::from(signed.unsigned_abs())}else{value};
+    let n=start+numeric::put_decimal(&mut digits[start..],magnitude);
+    fitted_label(row,42,h-offset+24,96,if self.signed_words{b"S DEC"}else{b"DEC"},large,ink);
     fitted_label(row,138,h-offset+24,204,&digits[..n],large,ink);
     let (hex,n)=numeric::hexadecimal(value);
     fitted_label(row,42,h-offset+48,96,b"HEX",large,ink);
@@ -452,12 +457,15 @@ const BYTES_LARGE_CHOICES:[LauncherChoice;3]=[
  ((32,68,153,24),LauncherAction::Converter(Key::BitInspect),b"BIT POS",b""),
  ((190,68,74,24),LauncherAction::Converter(Key::WordReview),b"WORD",b""),
 ];
-const WORDS_CHOICES:[LauncherChoice;1]=[
- ((272,76,76,28),LauncherAction::Converter(Key::WordBack),b"BACK",b""),
-];
-const WORDS_LARGE_CHOICES:[LauncherChoice;1]=[
- ((272,68,76,24),LauncherAction::Converter(Key::WordBack),b"BACK",b""),
-];
+const fn word_choices(large:bool,signed:bool)->[LauncherChoice;2]{
+ let (bottom,rows)=if large{(68,24)}else{(76,28)};
+ [((272,bottom,76,rows),LauncherAction::Converter(Key::WordBack),b"BACK",b""),
+  ((32,bottom,232,rows),LauncherAction::Converter(Key::WordSigned),if signed{b"UNSIGNED DEC"}else{b"SIGNED DEC"},b"")]
+}
+const WORDS_CHOICES:[LauncherChoice;2]=word_choices(false,false);
+const WORDS_LARGE_CHOICES:[LauncherChoice;2]=word_choices(true,false);
+const WORDS_SIGNED:[LauncherChoice;2]=word_choices(false,true);
+const WORDS_SIGNED_LARGE:[LauncherChoice;2]=word_choices(true,true);
 const BIT_INSPECT_CHOICES:[LauncherChoice;6]=[
  ((272,76,76,28),LauncherAction::Converter(Key::BitBack),b"BACK",b""),
  ((32,76,112,28),LauncherAction::Converter(Key::BitStep(true)),b"PREV",b""),
@@ -958,7 +966,21 @@ mod routing_tests{
       }
      }
     }
-    m.control(b"K\n").unwrap();assert_eq!(m.converter,original);assert_eq!(m.launcher_focus,Some(2));
+    click(&mut m,145,h-60);assert!(m.converter.signed_words);
+    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+     m.access=access;
+     pointer(&mut m,w-8,h/2,false);
+     for (x,offset,width,label) in [(42,254,306,b"SIGNED WORD HALVES".as_slice()),(138,206,204,b"-32768"),(138,182,204,b"8000"),(138,134,204,b"1"),(138,110,204,b"1")]{
+      let scale=if large&&label.len()*18<=width{3}else{2};
+      for dy in 0..if large{21}else{14}{
+       let mut pixels=vec![0;usize::from(w)];m.render_row(h-offset+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+       for dx in 0..width{let i=dx/(6*scale);let bit=dx%(6*scale);let expected=i<label.len()&&bit<5*scale&&font::glyph(label[i])[dy/if large{3}else{2}]&(1<<(4-bit/scale))!=0;
+        assert_eq!(pixels[x+dx]==ink,expected,"signed word half {label:?} {w} {dy} {dx}");}
+      }
+     }
+    }
+    // Explicit Back restores the exact byte view even when signed mode remains selected.
+    click(&mut m,310,h-60);assert_eq!(m.converter,original);assert_eq!(m.launcher_focus,Some(2));
    }
    assert_eq!(m.frame.windows,windows);
   }

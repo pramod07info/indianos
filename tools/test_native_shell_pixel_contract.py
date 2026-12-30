@@ -199,6 +199,10 @@ def verify(output: Path, width: int, height: int) -> None:
             verify_text_pixels(f,"converter-byte-order",label,(0,254-offset))
         for offset,label in ((206,"32768"),(182,"8000"),(134,"1"),(110,"1")):
             verify_text_pixels(f,"converter-word-half-value",label,(0,206-offset))
+    signed=frame("converter-word-signed")
+    verify_text_pixels(signed,"converter-byte-order","SIGNED WORD HALVES")
+    for offset,label in ((206,"-32768"),(182,"8000"),(134,"1"),(110,"1")):
+        verify_text_pixels(signed,"converter-word-half-value",label,(0,206-offset))
     for name in ("converter-byte-order","converter-word-back"):
         verify_text_pixels(frame(name),"converter-byte-order","80 00 00 01",(0,52))
     for name in ("converter-bit-review","converter-bit-review-inert"):
