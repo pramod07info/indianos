@@ -699,14 +699,14 @@ fn recover_cleared_or_replaced_preset_without_applying_or_replaying() {
     assert_eq!(b.current_view().query(), b"b");
     assert_eq!(b.save_view(), b"VIEW UPDATED");
     b.move_view_slot(1);
-    b.save_view(); // a newer mutation invalidates the restore.
-    assert_eq!(b.restorable_slot(), None);
+    b.save_view(); // a newer mutation supersedes the old recovery.
+    assert_eq!(b.restorable_slot(), Some(1));
+    assert_eq!(b.restore_previous_preset(), b"EMPTY SLOT RESTORED");
     assert_eq!(b.restore_previous_preset(), b"NO SLOT TO RESTORE");
     b.move_view_slot(-1);
-    b.clear_view();
-    b.move_view_slot(1);
     b.copy_view_to_empty_slot();
-    assert_eq!(b.restorable_slot(), None);
+    assert_eq!(b.restorable_slot(), Some(1));
+    assert_eq!(b.restore_previous_preset(), b"EMPTY SLOT RESTORED");
 }
 
 #[test]
@@ -1239,4 +1239,23 @@ fn saved_view_rename_reuses_one_shot_slot_recovery_and_preserves_live_filters() 
     assert_eq!(b.restore_previous_preset(),b"PRESET RESTORED");assert_eq!(b.view_label(0).bytes(),b"new");
     assert_eq!(saved_view_fields(&b,ListingStatus::Ready,b" ")[1].bytes(),b"> 1 new");
     assert_eq!(b.views().0[0].unwrap().query(),b"");assert_eq!(b.query(),b"b");
+}
+
+#[test]
+fn undo_new_saved_view_and_copy_returns_only_destination_to_empty(){
+    use files_browser::ViewLabel;
+    use files_browser_view::saved_view_recovery_fields;
+    let mut b=Browser::new();b.refresh(b"f:alpha\nf:beta\n").unwrap();
+    b.filter_key(b'a');b.save_view();assert_eq!(b.restorable_slot(),Some(0));assert!(b.restorable_empty());
+    let preview=saved_view_recovery_fields(&b,ListingStatus::Ready,b" ");
+    assert_eq!(preview[3].bytes(),b"SLOT WILL BE EMPTY");
+    assert_eq!(b.restore_previous_preset(),b"EMPTY SLOT RESTORED");assert!(b.views().0[0].is_none());
+    assert_eq!(b.query(),b"a");b.save_view();
+    let mut label=ViewLabel::empty();label.edit(b'X');assert!(b.rename_view(label));
+    b.copy_view_to_empty_slot();assert_eq!(b.restorable_slot(),Some(1));assert!(b.restorable_empty());
+    assert_eq!(b.copy_view_to_empty_slot(),b"NO EMPTY VIEW SLOT");assert_eq!(b.restorable_slot(),Some(1));
+    b.filter_key(b'b');assert_eq!(b.restore_previous_preset(),b"EMPTY SLOT RESTORED");
+    assert_eq!(b.views().0[0].unwrap().query(),b"a");assert_eq!(b.view_label(0).bytes(),b"X");
+    assert!(b.views().0[1].is_none());assert!(b.view_label(1).bytes().is_empty());
+    assert_eq!(b.query(),b"ab");assert_eq!(b.restore_previous_preset(),b"NO SLOT TO RESTORE");
 }

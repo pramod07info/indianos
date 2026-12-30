@@ -419,7 +419,7 @@ pub fn saved_view_recovery_fields(browser: &Browser, status: ListingStatus, resu
         rows[2].push(b"U RESTORE SLOT ");
         rows[2].number(slot + 1);
     } else { rows[2].push(b"NO SLOT TO RESTORE"); }
-    rows[3].push(b"SLOT RESTORE NOT APPLY");
+    rows[3].push(if browser.restorable_empty() { b"SLOT WILL BE EMPTY" } else { b"SLOT RESTORE NOT APPLY" });
     rows[4].push(b"SESSION ONLY");
     rows[5].push(result);
     rows[6].push(b"TAB BACK");

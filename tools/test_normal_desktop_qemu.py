@@ -3528,8 +3528,23 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     expect(disk_order, 3, "  FILE A")
     expect(disk_order, 4, "  DIR DOCS")
 
+    # Copy the first saved view into the empty slot and explicitly undo
+    # that copy before the independent second save.
+    for key in ("w","s","k"):
+        acknowledged_key(session,key,action)
+    copied=shot("saved-view-copy-new")
+    expect(copied,2,"  2 SAVED")
+    expect(copied,5,"VIEW COPIED")
+    for key in ("o","r"):
+        acknowledged_key(session,key,action)
+    expect(shot("saved-view-copy-undo-review"),3,"SLOT WILL BE EMPTY")
+    acknowledged_key(session,"u",action)
+    expect(shot("saved-view-copy-undo"),5,"EMPTY SLOT RESTORED")
+    for key in ("tab","tab"):
+        acknowledged_key(session,key,action)
+    expect(shot("saved-view-copy-undo-return"),2,"> 2 EMPTY")
     # Save two independent criteria on the real /shared listing.
-    for key in ("w", "s", "tab", "s", "2", "k", "f", "r", "e", "a", "d", "tab", "w", "down", "s"):
+    for key in ("up","tab", "s", "2", "k", "f", "r", "e", "a", "d", "tab", "w", "down", "s"):
         acknowledged_key(session, key, action)
     saved = settled_frame(session, folder / "desktop-0-files-saved-views.ppm")
     expect(saved, 0, "FILES SAVED VIEWS")

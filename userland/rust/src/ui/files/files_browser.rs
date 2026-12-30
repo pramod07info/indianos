@@ -104,7 +104,7 @@ pub struct Browser {
     view_cursor: usize,
     view_labels: [ViewLabel; VIEW_SLOTS],
     previous_listing: Option<SavedView>,
-    previous_preset: Option<(usize, SavedView, ViewLabel)>,
+    previous_preset: Option<(usize, Option<SavedView>, ViewLabel)>,
     jump_input: [u8; 2],
     jump_len: usize,
     listing_baseline: Option<[Option<Entry>; CAPACITY]>,
@@ -342,7 +342,7 @@ impl Browser {
         if let Some(view) = &mut self.previous_listing {
             if !self.entries.contains(&view.selected) { view.selected = None; }
         }
-        if let Some((_, view, _)) = &mut self.previous_preset {
+        if let Some((_, Some(view), _)) = &mut self.previous_preset {
             if !self.entries.contains(&view.selected) { view.selected = None; }
         }
     }
@@ -358,7 +358,7 @@ impl Browser {
     pub fn save_view(&mut self) -> &'static [u8] {
         let slot = self.view_cursor;
         let replaced = self.views[slot].is_some();
-        self.previous_preset = self.views[slot].map(|view| (slot, view, self.view_labels[slot]));
+        self.previous_preset = Some((slot, self.views[slot], self.view_labels[slot]));
         self.views[slot] = Some(self.current_view());
         if replaced { b"VIEW UPDATED" } else { b"VIEW SAVED" }
     }
@@ -368,7 +368,7 @@ impl Browser {
         let source = self.view_cursor;
         let Some(view) = self.views[source] else { return b"EMPTY VIEW SLOT"; };
         let Some(target) = self.views.iter().position(Option::is_none) else { return b"NO EMPTY VIEW SLOT"; };
-        self.previous_preset = None;
+        self.previous_preset = Some((target, None, self.view_labels[target]));
         self.views[target] = Some(view);
         self.view_labels[target] = self.view_labels[source];
         b"VIEW COPIED"
@@ -409,7 +409,7 @@ impl Browser {
         // A real rename is recoverable; confirming an identical name must
         // not discard a prior recovery, nor change the current listing.
         if self.view_labels[slot].bytes() != label.bytes() {
-            self.previous_preset = Some((slot, view, self.view_labels[slot]));
+            self.previous_preset = Some((slot, Some(view), self.view_labels[slot]));
             self.view_labels[slot] = label;
         }
         true
@@ -445,7 +445,7 @@ impl Browser {
     pub fn clear_view(&mut self) -> &'static [u8] {
         let slot = self.view_cursor;
         let Some(view) = self.views[slot].take() else { return b"EMPTY VIEW SLOT"; };
-        self.previous_preset = Some((slot, view, self.view_labels[slot]));
+        self.previous_preset = Some((slot, Some(view), self.view_labels[slot]));
         self.view_labels[slot] = ViewLabel::empty();
         b"VIEW CLEARED"
     }
@@ -453,13 +453,14 @@ impl Browser {
     /// Independent, single-use snapshots of session metadata only.
     pub fn can_return_listing(&self) -> bool { self.previous_listing.is_some() }
     pub fn restorable_slot(&self) -> Option<usize> { self.previous_preset.map(|(slot, _, _)| slot) }
+    pub fn restorable_empty(&self) -> bool { self.previous_preset.is_some_and(|(_, view, _)| view.is_none()) }
 
     pub fn restore_previous_preset(&mut self) -> &'static [u8] {
         let Some((slot, view, label)) = self.previous_preset.take() else { return b"NO SLOT TO RESTORE"; };
-        self.views[slot] = Some(view);
+        self.views[slot] = view;
         self.view_labels[slot] = label;
         self.view_cursor = slot;
-        b"PRESET RESTORED"
+        if view.is_some() { b"PRESET RESTORED" } else { b"EMPTY SLOT RESTORED" }
     }
 
     pub fn return_previous_listing(&mut self) -> Result<(), &'static [u8]> {
