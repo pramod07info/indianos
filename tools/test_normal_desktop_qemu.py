@@ -3553,6 +3553,25 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     expect(saved, 3, "FILES A-Z PREFIX")
     expect(saved, 4, "FIND READ")
     expect(saved, 5, "VIEW SAVED")
+    for key in ("o","x"):
+        acknowledged_key(session,key,action)
+    swapped=shot("saved-view-swap")
+    expect(swapped,1,"> 1 SAVED")
+    expect(swapped,3,"FILES A-Z PREFIX")
+    expect(swapped,4,"FIND READ")
+    for key in ("o","r"):
+        acknowledged_key(session,key,action)
+    review=shot("saved-view-swap-undo-review")
+    expect(review,2,"U UNDO SLOT SWAP")
+    expect(review,3,"NO VIEW WILL APPLY")
+    acknowledged_key(session,"u",action)
+    expect(shot("saved-view-swap-undo"),5,"VIEW SWAP UNDONE")
+    for key in ("tab","tab"):
+        acknowledged_key(session,key,action)
+    restored=shot("saved-view-swap-restored")
+    expect(restored,2,"> 2 SAVED")
+    expect(restored,3,"FILES A-Z PREFIX")
+    expect(restored,4,"FIND READ")
     for key in ("up", "ret", "w", "down", "ret"):
         acknowledged_key(session, key, action)
     applied = settled_frame(session, folder / "desktop-0-files-saved-view-applied.ppm")

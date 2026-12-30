@@ -415,11 +415,13 @@ pub fn saved_view_recovery_fields(browser: &Browser, status: ListingStatus, resu
     rows[0].push(b"VIEW RECOVERY");
     rows[1].push(if status != ListingStatus::Ready { b"LIST UNAVAILABLE" }
         else if browser.can_return_listing() { b"J RETURN LAST LIST" } else { b"NO PREVIOUS VIEW" });
-    if let Some(slot) = browser.restorable_slot() {
+    if browser.restorable_swap() {
+        rows[2].push(b"U UNDO SLOT SWAP");
+    } else if let Some(slot) = browser.restorable_slot() {
         rows[2].push(b"U RESTORE SLOT ");
         rows[2].number(slot + 1);
     } else { rows[2].push(b"NO SLOT TO RESTORE"); }
-    rows[3].push(if browser.restorable_empty() { b"SLOT WILL BE EMPTY" } else { b"SLOT RESTORE NOT APPLY" });
+    rows[3].push(if browser.restorable_swap() { b"NO VIEW WILL APPLY" } else if browser.restorable_empty() { b"SLOT WILL BE EMPTY" } else { b"SLOT RESTORE NOT APPLY" });
     rows[4].push(b"SESSION ONLY");
     rows[5].push(result);
     rows[6].push(b"TAB BACK");

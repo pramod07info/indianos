@@ -644,10 +644,43 @@ fn swapping_two_presets_moves_labels_rules_and_highlight_as_units() {
     assert_eq!(b.views().0[0].unwrap().query(), b"ab");
     assert_eq!(b.views().0[1].unwrap().query(), b"a");
     assert_eq!(b.current_view().query(), b"abc");
+    assert!(b.restorable_swap());
+    b.move_view_slot(1); // Browsing another slot does not discard the origin.
+    assert_eq!(b.restore_previous_preset(), b"VIEW SWAP UNDONE");
+    assert_eq!(b.views().1, 1);
+    assert_eq!(b.view_label(0).bytes(), b"A");
+    assert_eq!(b.view_label(1).bytes(), b"B");
+    assert_eq!(b.views().0[0].unwrap().query(), b"a");
+    assert_eq!(b.views().0[1].unwrap().query(), b"ab");
+    assert_eq!(b.current_view().query(), b"abc");
+    assert!(!b.restorable_swap());
+    assert_eq!(b.restore_previous_preset(), b"NO SLOT TO RESTORE");
 
+    assert_eq!(b.swap_saved_views(), b"VIEWS SWAPPED");
     assert_eq!(b.swap_saved_views(), b"VIEWS SWAPPED");
     assert_eq!(b.views().1, 1);
     assert_eq!(b.view_label(0).bytes(), b"A");
+}
+
+#[test]
+fn swapped_view_recovery_preserves_valid_rules_and_prunes_stale_focus() {
+    use files_browser_view::saved_view_recovery_fields;
+    let mut b = Browser::new();
+    let status=ListingStatus::refresh(&mut b,b"f:alpha\nf:beta\n");
+    b.save_view();b.move_view_slot(1);b.at_edge(true);b.save_view();
+    assert_eq!(b.swap_saved_views(),b"VIEWS SWAPPED");
+    assert!(b.restorable_swap());
+    let rows=saved_view_recovery_fields(&b,status,b"");
+    assert!(rows[2].bytes().starts_with(b"U UNDO SLOT SWAP"));
+    assert!(rows[3].bytes().starts_with(b"NO VIEW WILL APPLY"));
+    b.refresh(b"f:alpha\n").unwrap();
+    let view=b.current_view();let selected=b.selected();
+    assert_eq!(b.restore_previous_preset(),b"VIEW SWAP UNDONE");
+    assert_eq!(b.current_view().query(),view.query());
+    assert_eq!(b.selected(),selected);
+    assert_eq!(b.views().1,1);
+    assert!(!b.preview_view().unwrap().2);
+    assert_eq!(b.preview_view().unwrap().1.unwrap().name.as_bytes(),b"alpha");
 }
 
 #[test]
@@ -754,7 +787,9 @@ fn newer_applies_replace_return_point_but_failed_actions_do_not() {
     assert_eq!(b.restorable_slot(), Some(0));
     b.swap_saved_views();
     assert_eq!(b.restorable_slot(), None);
+    assert!(b.restorable_swap());
     b.save_view();
+    assert!(!b.restorable_swap());
     assert!(b.rename_view(files_browser::ViewLabel::empty()));
     assert_eq!(b.restorable_slot(), Some(b.views().1)); // identical name preserves prior recovery
 }
