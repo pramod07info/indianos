@@ -2,7 +2,7 @@
 use super::{LauncherAction as L, LauncherChoice, SceneRow, SettingsPage, WindowFrame, resolution_label, bare_decimal};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Page { Home, Grid, Spotlight, WorkArea, Overlap, #[cfg(not(feature="slint-about"))] OverlapDetails, #[cfg(not(feature="slint-about"))] Presets, #[cfg(not(feature="slint-about"))] Review(Preset), #[cfg(not(feature="slint-about"))] RedoReview }
+pub(super) enum Page { Home, Grid, Spotlight, WorkArea, Overlap, #[cfg(not(feature="slint-about"))] OverlapDetails, #[cfg(not(feature="slint-about"))] Presets, #[cfg(not(feature="slint-about"))] Review(Preset), #[cfg(not(feature="slint-about"))] RedoReview, #[cfg(not(feature="slint-about"))] UndoReview }
 #[derive(Clone, Copy)]
 pub(super) enum Action { GridOff, Grid32, Grid64, SpotlightOff, SpotlightOn, WorkAreaOff, WorkAreaOn,
     #[cfg(not(feature="slint-about"))] ResetAll,
@@ -69,7 +69,10 @@ const OVERLAP:&[LauncherChoice]=&[
     link(195,108,153,Page::OverlapDetails,b"DETAILS"),
 ];
 #[cfg(not(feature="slint-about"))]
-const OVERLAP_DETAILS:&[LauncherChoice]=&[link(32,108,316,Page::Overlap,b"BACK TO MAP")];
+const OVERLAP_DETAILS:&[LauncherChoice]=&[
+    link(32,108,153,Page::Overlap,b"BACK"),
+    ((195,108,153,28),L::OpenOrganizer,b"ARRANGE",b""),
+];
 pub(super) fn returning_from_overlap_details(from:Option<SettingsPage>,to:SettingsPage)->bool{
     #[cfg(not(feature="slint-about"))]
     {from==Some(SettingsPage::DisplayTools(Page::OverlapDetails))&&to==SettingsPage::DisplayTools(Page::Overlap)}
@@ -80,9 +83,10 @@ pub(super) fn returning_from_overlap_details(from:Option<SettingsPage>,to:Settin
 const PRESETS:&[LauncherChoice]=&[
     link(32,197,316,Page::Review(Preset::Focus),b"FOCUS WORK"),
     link(32,159,316,Page::Review(Preset::Grid),b"GRID WORK"),
-    link(32,125,316,Page::Review(Preset::Quiet),b"CLEAR AIDS"),
+    link(32,125,153,Page::Review(Preset::Quiet),b"CLEAR AIDS"),
     link(32,96,153,Page::Home,b"BACK"),
     link(195,96,153,Page::RedoReview,b"REDO REVIEW"),
+    link(195,125,153,Page::UndoReview,b"UNDO REVIEW"),
 ];
 #[cfg(not(feature="slint-about"))]
 const fn review(p:Preset)->[LauncherChoice;2]{
@@ -101,10 +105,16 @@ const REDO_REVIEW:[LauncherChoice;2]=[
     ((195,96,153,28),L::DisplayTool(Action::RedoReset),b"APPLY",b""),
 ];
 #[cfg(not(feature="slint-about"))]
+const UNDO_REVIEW:[LauncherChoice;2]=[
+    link(32,96,153,Page::Presets,b"CANCEL"),
+    ((195,96,153,28),L::DisplayTool(Action::UndoReset),b"APPLY",b""),
+];
+#[cfg(not(feature="slint-about"))]
 pub(super) fn preset_focus(from:Option<SettingsPage>,to:SettingsPage)->Option<usize>{
     match (from,to){
-        (_,SettingsPage::DisplayTools(Page::Review(_)|Page::RedoReview))=>Some(0),
+        (_,SettingsPage::DisplayTools(Page::Review(_)|Page::RedoReview|Page::UndoReview))=>Some(0),
         (Some(SettingsPage::DisplayTools(Page::RedoReview)),SettingsPage::DisplayTools(Page::Presets))=>Some(4),
+        (Some(SettingsPage::DisplayTools(Page::UndoReview)),SettingsPage::DisplayTools(Page::Presets))=>Some(5),
         (Some(SettingsPage::DisplayTools(Page::Review(p))),SettingsPage::DisplayTools(Page::Presets))=>Some(p.index()),
         (Some(SettingsPage::DisplayTools(Page::Presets)),SettingsPage::DisplayTools(Page::Home))=>Some(7),
         _=>None,
@@ -119,10 +129,11 @@ impl Page {
         #[cfg(not(feature="slint-about"))] Self::Presets=>PRESETS,
         #[cfg(not(feature="slint-about"))] Self::Review(p)=>match p{Preset::Focus=>&FOCUS_REVIEW,Preset::Grid=>&GRID_REVIEW,Preset::Quiet=>&QUIET_REVIEW},
         #[cfg(not(feature="slint-about"))] Self::RedoReview=>&REDO_REVIEW,
+        #[cfg(not(feature="slint-about"))] Self::UndoReview=>&UNDO_REVIEW,
     }}
     pub(super) fn title(self)->&'static [u8]{match self{Self::Home=>b"DISPLAY TOOLS",Self::Grid=>b"WORKSPACE GRID",Self::Spotlight=>b"WINDOW SPOTLIGHT",Self::WorkArea=>b"WORK AREA GUIDE",Self::Overlap=>b"WINDOW OVERLAP",#[cfg(not(feature="slint-about"))] Self::OverlapDetails=>b"OVERLAP DETAILS",
         #[cfg(not(feature="slint-about"))] Self::Presets=>b"DISPLAY PRESETS",
-        #[cfg(not(feature="slint-about"))] Self::Review(_)|Self::RedoReview=>b"DISPLAY REVIEW",
+        #[cfg(not(feature="slint-about"))] Self::Review(_)|Self::RedoReview|Self::UndoReview=>b"DISPLAY REVIEW",
     }}
 }
 
@@ -197,13 +208,14 @@ impl State {
         #[cfg(not(feature="slint-about"))]
         Page::Presets=>{
             show(42,251,42,260,304,b"PREVIEW BEFORE APPLY");
-            show(42,229,42,237,304,if self.reset_redo.is_some(){b"REDO READY".as_slice()}else{b"SESSION ONLY"});
+            show(42,229,42,237,304,if self.reset_undo.is_some(){b"UNDO READY".as_slice()}else if self.reset_redo.is_some(){b"REDO READY".as_slice()}else{b"SESSION ONLY"});
         },
         #[cfg(not(feature="slint-about"))]
-        Page::Review(_)|Page::RedoReview=>{
+        Page::Review(_)|Page::RedoReview|Page::UndoReview=>{
             let old=self.values();
             let (label,next)=match page {
                 Page::Review(p)=>(p.label(),p.values()),
+                Page::UndoReview=>match self.reset_undo { Some(next)=>(b"UNDO DISPLAY".as_slice(),next),None=>return },
                 Page::RedoReview=>match self.reset_redo { Some(next)=>(b"REDO DISPLAY".as_slice(),next),None=>return },
                 _=>return,
             };
@@ -723,6 +735,15 @@ mod native_reset_tests {
                   (138,191,90,b"ON"),(238,191,108,b"ON"),(42,168,90,b"AREA"),(138,168,90,b"ON"),(238,168,108,b"ON"),(42,145,304,policy)]);
             }
             m.control(b"K\n").unwrap();assert_eq!(m.display_tools.values(),before);
+            click(&mut m,160,h-183);click(&mut m,270,h-82);
+            click(&mut m,270,h-111);
+            assert!(m.settings==Some(SettingsPage::DisplayTools(Page::UndoReview)));
+            for access in [0,HIGH_CONTRAST]{
+                m.access=access;verify(&mut m,&[(42,260,304,b"UNDO DISPLAY"),(138,214,90,b"OFF"),(238,214,108,b"32 PX"),
+                (138,191,90,b"ON"),(238,191,108,b"ON"),(138,168,90,b"ON"),(238,168,108,b"ON")]);
+            }
+            m.control(b"K\n").unwrap();assert_eq!(m.display_tools.values(),(0,true,true));
+            click(&mut m,270,h-111);click(&mut m,270,h-82);assert_eq!(m.display_tools.values(),before);
             click(&mut m,100,h-82);click(&mut m,270,h-111);click(&mut m,270,h-94);
             assert!(m.settings==Some(SettingsPage::DisplayTools(Page::OverlapDetails)));
             for access in [0,HIGH_CONTRAST]{
@@ -830,6 +851,26 @@ mod native_reset_tests {
             assert!(m.settings==Some(SettingsPage::DisplayTools(Page::Presets)));
             assert_eq!(m.launcher_focus,Some(3));assert_eq!(m.display_tools.values(),(0,true,true));
             assert!(!m.launcher_choice_enabled(L::Settings(SettingsPage::DisplayTools(Page::RedoReview))));
+            assert!(m.launcher_choice_enabled(L::Settings(SettingsPage::DisplayTools(Page::UndoReview))));
+            click(&mut m,270,h-111);
+            assert!(m.settings==Some(SettingsPage::DisplayTools(Page::UndoReview)));
+            assert_eq!(m.launcher_focus,Some(0));
+            pointer(&mut m,w-30,100,0);
+            for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+                m.access=access;
+                check(&m,42,251,b"UNDO DISPLAY",144,ink);
+                for (off,now,next) in [(205,b"OFF".as_slice(),b"32 PX".as_slice()),(181,b"ON",b"ON"),(157,b"ON",b"ON")]{
+                    check(&m,138,off,now,72,ink);check(&m,228,off,next,72,ink);
+                }
+            }
+            m.access=0;m.control(b"K\n").unwrap();
+            assert_eq!(m.launcher_focus,Some(5));assert_eq!(m.display_tools.values(),(0,true,true));
+            m.control(b"K\n").unwrap();
+            m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+            assert!(m.settings==Some(SettingsPage::DisplayTools(Page::Presets)));
+            assert_eq!(m.launcher_focus,Some(4));assert_eq!(m.display_tools.values(),(32,true,true));
+            assert!(!m.launcher_choice_enabled(L::Settings(SettingsPage::DisplayTools(Page::UndoReview))));
+            assert!(m.launcher_choice_enabled(L::Settings(SettingsPage::DisplayTools(Page::RedoReview))));
             assert_eq!(m.frame.windows,original);assert_eq!(m.front(),2);
         }
     }

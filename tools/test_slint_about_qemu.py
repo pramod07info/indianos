@@ -13,11 +13,11 @@ from test_home_canvas_alpha_qemu import (
     FOCUS_MOVED, SELECTION, VIEWPORTS, picture, sha256, verify_boot_windows,
     verify_read_only_input,
 )
-from test_m1_terminal_persistence_qemu import acknowledged_key
+from test_m1_terminal_persistence_qemu import ACK, COMMITTED, PERSISTED, SHUTDOWN, acknowledged_key
 from test_normal_desktop_qemu import (
     COMPOSITOR, READY, STOPPED, capture_boot_failure, close,
     end_session_with_confirmation, move_pointer, spawn, verify_boot_stack, verify_text_pixels,
-    transient_service_boot, verify_transient_restart,
+    transient_service_boot, verify_transient_restart, pointer_button, verify_pointer_ack, verify_frame_publication, NAMED_COMMIT,
 )
 from test_r029_desktop_qemu import color_at
 
@@ -202,6 +202,88 @@ def close_card(session, name: str) -> None:
     session.until(f"desktop PID4 Slint {name} closed", 15, since=left)
 
 
+ABOUT_POINTER_CAPTURES = (
+    "16-about-pointer-held.ppm",
+    "17-about-pointer-released.ppm",
+    "18-about-pointer-back.ppm",
+)
+ABOUT_POINTER_SCOPE = "physical native routing on the opt-in Slint About card; no active Slint component fault"
+
+
+def about_pointer_targets(geometry: tuple[int, int]) -> tuple[tuple[int, int], tuple[int, int]]:
+    if geometry not in VIEWPORTS.values():
+        raise AssertionError("unknown About pointer viewport")
+    height=geometry[1]
+    # Blank card body, and the far right of Back (away from its text).
+    return (300,height-180),(300,height-56)
+
+
+def verify_about_pointer_journey(data: bytes, geometry: tuple[int,int]) -> dict:
+    """Replay exact physical acknowledgments and the first card's close order."""
+    body,back=about_pointer_targets(geometry)
+    events=list(re.finditer(rb"^IndianOS user: "+HEAP_EVENT+rb"\r?$",data,re.M))
+    about=[m for m in events if m[1]==b"About"]
+    if len(about)<3 or [m[2] for m in about[:3]]!=[b"open",b"closed",b"open"]:
+        raise AssertionError("missing ordered About card visits")
+    opening,closing,next_open=about[:3]
+    if not opening.end()<closing.start()<next_open.start():
+        raise AssertionError("invalid About pointer bounds")
+    # Only the first card is used: the held press and release must be
+    # acknowledged before it closes; the fresh press closes it once,
+    # then the release is consumed by Settings, not the Terminal.
+    expected=((body,1,opening.end(),closing.start()),(back,1,opening.end(),closing.start()),
+              (back,0,opening.end(),closing.start()),(back,1,closing.end(),next_open.start()),
+              (back,0,closing.end(),next_open.start()))
+    previous=opening.end()
+    observed=[]
+    for (x,y),buttons,lo,hi in expected:
+        marker=(f"IndianOS user: desktop physical pointer x=0x{x:08x} "
+                f"y=0x{y:08x} buttons=0x{buttons:08x}").encode()
+        hits=list(re.finditer(rb"^"+re.escape(marker)+rb"\r?$",data[lo:hi],re.M))
+        if len(hits)!=1 or data[lo:hi].count(marker)!=1:
+            raise AssertionError("missing or duplicate About pointer state")
+        begin=lo+hits[0].start();end=lo+hits[0].end()+1
+        if not previous<begin or data[end-1:end]!=b"\n":
+            raise AssertionError("About pointer states out of order")
+        verify_pointer_ack(data[:end],previous,x,y,buttons)
+        frame_start=data.rfind(FRAME_PRESENTED_LINE,previous,begin)
+        if frame_start<previous:
+            raise AssertionError("About pointer state lacks fresh frame work")
+        verify_frame_publication(data[:begin],frame_start,geometry)
+        if len(observed)==3:
+            # The fresh press must be the same completed frame as the
+            # Slint close, not an unrelated prior keyboard close.
+            if not frame_start<closing.start()<begin:
+                raise AssertionError("fresh pointer press did not publish the About close")
+        observed.append({"x":x,"y":y,"buttons":buttons})
+        previous=end
+    if any(mark.encode() in data[opening.end():previous] for mark in
+           (ACK,COMMITTED,PERSISTED,NAMED_COMMIT,SHUTDOWN)):
+        raise AssertionError("About pointer input reached an unrelated client")
+    return {"scope":ABOUT_POINTER_SCOPE,"states":observed}
+
+
+def exercise_about_pointer(session,folder:Path,geometry:tuple[int,int],park:tuple[int,int])->None:
+    """Hold in inert card area, drag onto Back, release, then click afresh."""
+    body,back=about_pointer_targets(geometry)
+    since=len(session.output)
+    move_pointer(session,park,body)
+    pointer_button(session,body,1)
+    move_pointer(session,body,back,1)
+    verify_card(picture(session,folder,ABOUT_POINTER_CAPTURES[0]))
+    pointer_button(session,back,0)
+    verify_card(picture(session,folder,ABOUT_POINTER_CAPTURES[1]))
+    if b"desktop PID4 Slint About closed" in session.output[since:]:
+        raise AssertionError("held pointer or release prematurely closed About")
+    fresh=len(session.output)
+    pointer_button(session,back,1)
+    session.until("desktop PID4 Slint About closed",15,since=fresh)
+    pointer_button(session,back,0)
+    verify_text_pixels(picture(session,folder,ABOUT_POINTER_CAPTURES[2]),"settings-title","SETTINGS")
+    verify_read_only_input(session,since)
+    move_pointer(session,back,park)
+
+
 def run(args: argparse.Namespace, disk: Path) -> dict:
     folder = args.artifact_dir
     process, sock, session = spawn(args.qemu, args.iso, args.ovmf, disk, folder, "slint-about")
@@ -243,10 +325,13 @@ def run(args: argparse.Namespace, disk: Path) -> dict:
             if attempt in (0, OPENS - 1):
                 verify_card(picture(session, folder, "02-slint-about.ppm" if attempt == 0
                                     else "03-slint-about-reopened.ppm"))
-            for _ in range(3):
-                acknowledged_key(session, "tab", FOCUS_MOVED)
-            left = acknowledged_key(session, "ret", SELECTION)
-            session.until("desktop PID4 Slint About closed", 15, since=left)
+            if attempt == 0:
+                exercise_about_pointer(session,folder,VIEWPORTS[args.viewport],(width-36,52))
+            else:
+                for _ in range(3):
+                    acknowledged_key(session, "tab", FOCUS_MOVED)
+                left = acknowledged_key(session, "ret", SELECTION)
+                session.until("desktop PID4 Slint About closed", 15, since=left)
             # About's native return-focus rules let Enter reopen the same row.
         acknowledged_key(session, "a", "desktop Settings closed")
         for attempt in range(OPENS - 1):
@@ -326,6 +411,7 @@ def run(args: argparse.Namespace, disk: Path) -> dict:
         verify_text_pixels(files, "files-note", "HELLO INDIANOS", require_clear_files_canvas=True)
         verify_read_only_input(session, since)
         used = verify_samples(bytes(session.output), VIEWPORTS[args.viewport], require_pressure=True)
+        used["AboutPointer"]=verify_about_pointer_journey(bytes(session.output),VIEWPORTS[args.viewport])
         shutdown = end_session_with_confirmation(session)
         session.until(STOPPED, 30, since=shutdown)
         return used
@@ -460,7 +546,7 @@ def main() -> None:
         "shortcuts_retained_heap_bytes": used["Shortcuts"],
         "slint_peak_heap_bytes": used["Peak"], "pid4_heap_pressure": used["Pressure"], "display_open_close_cycles": 3,
         "cold_display_frame_cycles": used["ColdFrame"], "max_warm_display_frame_cycles": used["WarmFrame"],
-        "settings_card_frame_work": used["CardFrameWork"],
+        "settings_card_frame_work": used["CardFrameWork"], "about_pointer_journey": used["AboutPointer"],
         "settings_card_frame_scope": "guest whole-frame counter; includes rendering and upload, not isolated Slint time or physical latency",
         "evidence_sha256": artifacts,
         "pid4_recovery_evidence_sha256": recovery,

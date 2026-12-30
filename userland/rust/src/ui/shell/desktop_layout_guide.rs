@@ -34,7 +34,8 @@ pub(super) fn returning_from_gaps(from:Option<SettingsPage>,to:SettingsPage)->bo
 }
 #[cfg(not(feature="slint-about"))]
 pub(super) const GAP_ACTIONS:&[LauncherChoice]=&[
-    ((32,98,316,28),LauncherAction::Settings(SettingsPage::LayoutGuide),b"BACK TO GUIDE",b""),
+    ((32,98,153,28),LauncherAction::Settings(SettingsPage::LayoutGuide),b"BACK",b""),
+    ((195,98,153,28),LauncherAction::OpenOrganizer,b"ARRANGE",b""),
 ];
 
 pub(super) fn returning_from_details(from:Option<SettingsPage>,to:SettingsPage)->bool{
@@ -379,7 +380,7 @@ mod tests {
                 m.control(&[b'M',a,b,c,d,down]).unwrap();
             }
             assert_eq!(m.organizer.page,Some(OrganizerPage::Home));
-            assert_eq!(m.organizer.target,1);assert!(m.organizer.from_layout_details);
+            assert_eq!(m.organizer.target,1);assert!(m.organizer.diagnostic_origin==Some(SettingsPage::LayoutDetails));
             assert_eq!(m.frame.windows,before);assert_eq!(m.frame.front,2);
             // Open Precision, move left by one pixel via existing policies.
             m.activate_launcher_choice(9);
@@ -399,9 +400,40 @@ mod tests {
                 matches!(action,LauncherAction::OrganizerAction(super::super::Organize::Undo))).unwrap();
             m.activate_launcher_choice(undo);
             assert_eq!(m.frame.windows,before);
-            m.set_launcher(false);assert!(!m.organizer.from_layout_details);
-            m.open_organizer(true);assert!(!m.organizer.from_layout_details);
+            m.set_launcher(false);assert!(m.organizer.diagnostic_origin==None);
+            m.open_organizer(true);assert!(m.organizer.diagnostic_origin==None);
             m.activate_launcher_choice(8);assert!(m.settings==Some(SettingsPage::Home));
+        }
+    }
+
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn diagnostics_open_existing_organizer_and_return_to_live_origin(){
+        use super::super::{OrganizerPage,display_tools,WindowOrganizer};
+        for (width,height) in [(640u16,480u16),(1280,800)]{
+            for origin in [SettingsPage::LayoutGaps,SettingsPage::DisplayTools(display_tools::Page::OverlapDetails)]{
+                let mut m=desktop(width);m.frame.height=height;m.frame.front=2;
+                m.open_settings();m.settings=Some(origin);m.launcher_focus=Some(1);
+                let before=m.frame.windows;let positions=WindowOrganizer::positions(&m.frame);
+                // Enter opens but does not rearrange; existing precision
+                // action commits a movement only on its own explicit input.
+                m.control(b"K\n").unwrap();
+                assert!(m.organizer.diagnostic_origin==Some(origin));
+                assert_eq!(m.organizer.page,Some(OrganizerPage::Home));assert_eq!(m.frame.windows,before);
+                m.activate_launcher_choice(9);m.activate_launcher_choice(2);m.activate_launcher_choice(0);
+                assert_eq!(m.frame.windows[1].x,before[1].x-1);
+                assert_eq!(m.organizer.undo,Some(positions));
+                m.activate_launcher_choice(super::super::ORGANIZER_PRECISION.len()-1);
+                m.activate_launcher_choice(8);
+                assert!(m.settings==Some(origin));assert_eq!(m.launcher_focus,Some(1));assert_eq!(m.frame.front,2);
+                m.control(b"K\n").unwrap();
+                m.activate_launcher_choice(5);
+                let undo=super::super::ORGANIZER_MEMORY.iter().position(|&(_,action,_,_)|
+                    matches!(action,LauncherAction::OrganizerAction(super::super::Organize::Undo))).unwrap();
+                m.activate_launcher_choice(undo);assert_eq!(m.frame.windows,before);
+                m.set_launcher(false);assert!(m.organizer.diagnostic_origin==None);
+                m.open_organizer(true);m.activate_launcher_choice(8);assert!(m.settings==Some(SettingsPage::Home));
+            }
         }
     }
 

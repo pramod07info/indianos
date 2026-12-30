@@ -11,7 +11,7 @@ import sys
 
 from test_normal_desktop_qemu import (
     verify_layout_review_header, verify_recipe_comparison_swatches,
-    verify_text_pixels, verify_hindi_title, verify_hindi_switcher, verify_capacity_decimal, verify_utility_family_large, verify_large_capacity_primary, verify_large_converter_primary, verify_calculator_large, verify_calculator_large_history, verify_calculator_large_memory, verify_large_window_switcher, verify_large_session, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_converter_radix_review, verify_display_preset, verify_large_layout_fields, verify_large_display_fields,
+    verify_text_pixels, verify_hindi_title, verify_hindi_switcher, verify_capacity_decimal, verify_utility_family_large, verify_large_capacity_primary, verify_large_converter_primary, verify_calculator_large, verify_calculator_large_history, verify_calculator_large_memory, verify_large_window_switcher, verify_switcher_cancel_button, verify_large_session, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_converter_radix_review, verify_display_preset, verify_large_layout_fields, verify_large_display_fields,
 )
 from test_r029_desktop_qemu import parse_ppm, color_at
 
@@ -166,6 +166,7 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(capacity,"capacity-transfer","DECIMAL KB TO TB")
     verify_capacity_decimal(frame("capacity-si"),1099511627899)
     verify_large_window_switcher(frame("window-switcher-large-labels"),exact_geometry=True)
+    verify_switcher_cancel_button(frame("window-switcher-large-labels"),large=True)
     verify_text_pixels(frame("window-switcher-large-pointer-activated"),"desktop-active-app","TERMINAL ACTIVE")
     for name,page in (("menu","menu"),("confirm","confirm"),("armed","armed"),("disarmed","confirm"),("guide","guide")):
         verify_large_session(frame("session-large-"+name),page)

@@ -696,8 +696,10 @@ impl Browser {
             }
         }
         if view.order != Order::Source {
-            ranked[..count].sort_unstable_by(|a, b| {
-                let (a, b) = (a.unwrap(), b.unwrap());
+            // At most 18 entries can fit the authenticated 72-byte
+            // directory snapshot. Insertion into this fixed array avoids
+            // pulling a generic large-slice sorting implementation into PID2.
+            let compare = |a: Entry, b: Entry| {
                 let names = a.name.as_bytes().cmp(b.name.as_bytes());
                 match view.order {
                     Order::NamesDescending => names.reverse(),
@@ -708,7 +710,16 @@ impl Browser {
                     ).then(names),
                     _ => names,
                 }
-            });
+            };
+            for i in 1..count {
+                let current = ranked[i].unwrap();
+                let mut j = i;
+                while j > 0 && compare(ranked[j-1].unwrap(), current).is_gt() {
+                    ranked[j] = ranked[j-1];
+                    j -= 1;
+                }
+                ranked[j] = Some(current);
+            }
         }
         (ranked, count)
     }

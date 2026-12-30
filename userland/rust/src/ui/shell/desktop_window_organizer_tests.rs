@@ -704,3 +704,110 @@ fn saved_layout_map_reuses_projection_and_returns_to_review_without_moving(){
   }
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn pair_fit_preserves_extents_and_nonoverlap_with_exact_undo_redo(){
+ for (width,height) in [(640,480),(1280,800)]{
+  let mut m=Manager::new(&fixture(width,height).wire()).unwrap();
+  let original=state(&m);let original_pos=positions(&m);
+  click(&mut m,602,height-25);click(&mut m,470,height-160);
+  assert_eq!(m.organizer.page,Some(OrganizerPage::PairFit));
+  assert!(!m.organizer.enabled(Organize::PreviewApply,&m.frame,false));
+  m.control(b"K\n").unwrap();assert_eq!(positions(&m),original_pos);
+  click(&mut m,94,height-255); // Side by side, not Apply.
+  let gap=(width-640)/3;
+  let expected=[(gap,48+(height-90-214)/2),(gap*2+300,48+(height-90-242)/2)];
+  assert_eq!(m.organizer.proposed_placement(&m.frame),Some(expected));
+  assert_eq!(state(&m).windows,original.windows);
+  assert_eq!(m.organizer.undo,None);
+  click(&mut m,92,height-72); // Back cancels.
+  assert_eq!(m.organizer.page,Some(OrganizerPage::Home));
+  assert_eq!(m.launcher_focus,Some(11));
+  assert!(m.organizer.placement_preview.is_none());assert_eq!(positions(&m),original_pos);
+  m.control(b"K\n").unwrap(); // Reopen with restored focus.
+  click(&mut m,375,height-255); // Stacked may not fit.
+  if height-90<214+242{
+   assert_eq!(m.organizer.pair_status(&m.frame,false),b"PAIR DOES NOT FIT");
+   click(&mut m,470,height-72);assert_eq!(positions(&m),original_pos);
+  }else{
+   let gap=(height-90-214-242)/3;
+   assert_eq!(m.organizer.proposed_placement(&m.frame),Some([((width-300)/2,48+gap),((width-340)/2,48+gap*2+214)]));
+   assert_eq!(positions(&m),original_pos);
+  }
+  click(&mut m,94,height-255);
+  m.control(b"K\x10").unwrap(); // Apply is previous from first choice.
+  assert_eq!(m.launcher_focus,Some(3));
+  m.control(b"K\n").unwrap();
+  assert_eq!(positions(&m),expected);
+  assert_eq!(m.organizer.undo,Some(original_pos));assert_eq!(m.front(),original.front);
+  for i in 0..2{assert_eq!((m.frame.windows[i].width,m.frame.windows[i].height,m.frame.windows[i].minimized),
+    (original.windows[i].width,original.windows[i].height,original.windows[i].minimized));}
+  assert!(m.frame.windows[0].x+m.frame.windows[0].width<=m.frame.windows[1].x);
+  assert!(m.organizer.placement_preview.is_none());
+  click(&mut m,92,height-72);click(&mut m,470,height-218);
+  click(&mut m,60,height-218);assert_eq!(positions(&m),original_pos);
+  click(&mut m,260,height-218);assert_eq!(positions(&m),expected);
+  click(&mut m,60,height-218);assert_eq!(state(&m).windows,original.windows);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn pair_fit_rejects_stale_hidden_tiled_and_oversized_arrangements(){
+ let mut f=fixture(640,480);let mut o=WindowOrganizer::default();
+ o.act(Organize::PreviewPair(true),&mut f);
+ let initial=WindowOrganizer::positions(&f);
+ assert!(o.enabled(Organize::PreviewApply,&f,false));
+ assert!(!o.enabled(Organize::PreviewApply,&f,true));
+ f.windows[0].x+=1;o.invalidate_placement(&f);f.windows[0].x-=1;
+ assert_eq!(o.pair_status(&f,false),b"LAYOUT CHANGED PICK AGAIN");
+ assert!(!o.enabled(Organize::PreviewApply,&f,false));
+ o.act(Organize::PreviewApply,&mut f);assert_eq!(WindowOrganizer::positions(&f),initial);
+ f.windows[1].minimized=true;o.act(Organize::PreviewPair(true),&mut f);
+ assert_eq!(o.pair_status(&f,false),b"SHOW BOTH WINDOWS FIRST");
+ assert!(o.proposed_placement(&f).is_none());
+ f.windows[1].minimized=false;f.windows[0].width=301;
+ o.act(Organize::PreviewPair(true),&mut f);assert_eq!(o.pair_status(&f,false),b"PAIR DOES NOT FIT");
+ assert!(o.proposed_placement(&f).is_none());
+ let mut m=Manager::new(&fixture(640,480).wire()).unwrap();
+ click(&mut m,602,455);click(&mut m,470,320);click(&mut m,94,225);
+ assert!(m.organizer.proposed_placement(&m.frame).is_some());
+ m.quarantine_pointer();assert!(m.organizer.placement_preview.is_none());
+ click(&mut m,470,408);assert_eq!(positions(&m),initial);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn pair_fit_readouts_use_exact_coordinate_and_status_pixels(){
+ use super::{font,resolution_label,HIGH_CONTRAST,STRONG_FOCUS};
+ for (width,height) in [(640,480),(1280,800)]{
+  for (access,masks) in [(0,[0xff0000,0xff00,0xff]),(HIGH_CONTRAST|STRONG_FOCUS,[0xff,0xff00,0xff0000])]{
+   let mut m=Manager::new(&fixture(width,height).wire()).unwrap();m.access=access;
+   click(&mut m,602,height-25);click(&mut m,470,height-160);click(&mut m,94,height-255);
+   pointer(&mut m,width-8,height/2,false);
+   let projected=m.organizer.proposed_placement(&m.frame).unwrap();
+   let (a,n)=resolution_label(projected[0].0,projected[0].1);
+   let (b,k)=resolution_label(projected[1].0,projected[1].1);
+   let ink=if access!=0{0xffffff}else{(masks[0]/255)*38|(masks[1]/255)*53|(masks[2]/255)*80};
+   for large in [false,true]{
+    if large{m.access_tools.apply(super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    let fields:[(usize,u16,usize,&[u8]);6]=[(42,height-178,126,b"TERMINAL"),(174,height-201,186,b"45 X 75"),(174,height-178,186,b"240 X 145"),
+     (368,height-201,230,&a[..n]),(368,height-178,230,&b[..k]),(42,height-if large{111}else{104},370,b"REVIEW BEFORE APPLY")];
+    let vertical=if large{3}else{2};
+    for (x,y,count,label) in fields{
+     let scale=if large&&label.len()*18<=count{3}else{2};let pitch=scale*6;
+     for dy in 0..7*vertical{
+      let mut pixels=vec![0;usize::from(width)];
+      m.render_row(y+dy as u16,&mut pixels,masks,|_,_,_|Some(())).unwrap();
+      for col in 0..count{
+       let index=col/pitch;let bit=col%pitch;
+       let expected=index<label.len()&&bit<5*scale&&font::glyph(label[index])[dy/vertical]&(1<<(4-bit/scale))!=0;
+       assert_eq!(pixels[x+col]==ink,expected,"{width} {large} {x} {dy} {col}");
+      }
+     }
+    }
+   }
+  }
+ }
+}

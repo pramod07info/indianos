@@ -37,6 +37,39 @@ class SerialMarkerTests(unittest.TestCase):
                         session.drain_serial(1)
                 self.assertIn(b"IndianOS: FATAL", session.output)
 
+    def test_incremental_fatal_scan_retains_split_markers_and_full_history(self):
+        class TracedBuffer(bytearray):
+            def __init__(self, data):
+                super().__init__(data)
+                self.starts=[]
+            def find(self, marker, start=0, *args):
+                self.starts.append(start)
+                return super().find(marker,start,*args)
+        session=object.__new__(QemuSession)
+        session.serial_limit=8_000_000
+        session.output=TracedBuffer(b"a"*4_000_000)
+        session.proc=Mock()
+        session.proc.poll.return_value=None
+        session.selector=Mock()
+        session.selector.select.return_value=[(Mock(),None)]
+        def drain(data,fail=False):
+            with patch("tools.test_r029_desktop_qemu.time.monotonic",
+                       side_effect=[0.0,0.0,2.0]),patch(
+                       "tools.test_r029_desktop_qemu.os.read",return_value=data):
+                if fail:
+                    with self.assertRaisesRegex(AssertionError,"QEMU kernel fatal"):
+                        session.drain_serial(1)
+                else:session.drain_serial(1)
+        drain(b"ordinary\n")
+        n=len(session.output)
+        drain(b"IndianOS: FA")
+        drain(b"TAL next",fail=True)
+        self.assertEqual(session.output[:4_000_000],b"a"*4_000_000)
+        drain(b" more",fail=True)
+        self.assertEqual(session.output.find(QemuSession.FATAL_MARKER),n)
+        self.assertEqual(session.output.starts[:3],
+                         [0,n-len(QemuSession.FATAL_MARKER)+1,n+len(b"IndianOS: FA")-len(QemuSession.FATAL_MARKER)+1])
+
     def test_repeated_focus_ack_waits_for_new_guest_output(self):
         marker = "IndianOS: R029 keyboard focused Terminal window"
         session = object.__new__(QemuSession)

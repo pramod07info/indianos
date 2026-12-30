@@ -1064,3 +1064,128 @@ fn byte_occurrence_review_is_bounded_absolute_and_read_only_until_jump() {
     r.load(b"", false);
     assert!(!r.jump_current_occurrence());
 }
+
+#[test]
+fn frequency_buckets_match_independent_sort_for_every_class_and_distribution() {
+    use files_browser::reader::inspect::{classify, Class, Inspector, Order};
+    let mut inputs = vec![vec![], vec![0;128], (0..128u8).collect(), (128..=255u8).collect()];
+    let mut seed=57u32;
+    for len in 0..=128 {
+        let mut bytes=Vec::new();
+        for _ in 0..len {
+            seed=seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            bytes.push(((seed>>16) % (1+len as u32)).wrapping_add((len*3) as u32) as u8);
+        }
+        inputs.push(bytes);
+    }
+    for bytes in inputs {
+        for class in [Class::All,Class::Letter,Class::Digit,Class::Whitespace,Class::Punctuation,Class::Binary] {
+            let mut expected:Vec<(u8,u8)>=(0..=255u8).filter_map(|b|{
+                let count=bytes.iter().filter(|&&v|v==b).count() as u8;
+                (count>0&&(class==Class::All||classify(b)==class)).then_some((b,count))
+            }).collect();
+            expected.sort_by_key(|&(b,n)|(core::cmp::Reverse(n),b));
+            let mut model=Inspector::new();model.class=class;model.order=Order::Frequency;
+            model.edge(&bytes,false);
+            for (index,&(value,count)) in expected.iter().enumerate() {
+                let (rows,rank,total)=model.page(&bytes);
+                assert_eq!((rank,total),(index+1,expected.len()));
+                assert_eq!(model.selected, value);
+                let bucket=rows[index%3].unwrap();assert_eq!((bucket.value,bucket.count),(value,count));
+                model.move_by(&bytes,1);
+            }
+            if expected.is_empty(){assert_eq!(model.page(&bytes).2,0);}
+            else {assert_eq!(model.selected,expected.last().unwrap().0);}
+        }
+    }
+}
+
+#[test]
+fn occurrence_mark_review_preserves_old_range_until_explicit_single_byte_commit(){
+    use files_browser::reader::{Reader, JumpUnit, inspect::Scope};
+    use files_browser_view::{reader_fields, Page};
+    let mut r=Reader::new();r.load(b"xx aabaabax",false);
+    r.choose_jump(JumpUnit::Byte);r.digit(b'3');assert!(r.submit_jump());assert!(r.mark_range(false));
+    r.choose_jump(JumpUnit::Byte);r.digit(b'9');assert!(r.submit_jump());assert!(r.mark_range(true));
+    assert!(r.set_inspection_scope(Scope::Range));r.inspector.selected=b'a';r.inspector.begin_occurrences();
+    r.with_inspector(|i,b|i.step_occurrence(b,2));
+    let loc=r.location();let visits=r.tools.visit_position();let original=r.bytes().to_vec();
+    let view=reader_fields(&r,Page::ReaderInspectMark,None,b" ");
+    for (row,expected) in [(0,b"MARK BYTE RANGE".as_slice()),(1,b"BYTE 61 AT 6"),(2,b"OLD START 3"),(3,b"OLD END 9"),
+                            (4,b"NEW 6 TO 6"),(5,b"SESSION ONLY NO WRITE"),(6,b"ENTER MARK TAB CANCEL")]{
+        assert_eq!(view[row].bytes(),expected);
+    }
+    assert_eq!(r.location(),loc);assert_eq!(r.tools.visit_position(),visits);assert_eq!(r.selected_range(),b"aabaaba");
+    assert!(r.mark_current_occurrence());assert_eq!(r.location(),6);
+    assert_eq!((r.tools.anchor,r.tools.end),(Some(6),Some(6)));assert_eq!(r.selected_range(),b"a");
+    assert_eq!(r.bytes(),original.as_slice());
+    r.inspector.selected=b'z';let now=r.tools.visit_position();
+    assert!(!r.mark_current_occurrence());assert_eq!(r.tools.visit_position(),now);
+    assert_eq!(r.selected_range(),b"a");
+}
+
+#[test]
+fn bounded_listing_rank_matches_reference_across_permutations_orders_and_scopes(){
+    use files_browser::{Order,Scope};
+    let entries=[(false,"z.TXT"),(true,"d.txt"),(false,"a.txt"),(false,".hidden"),
+                 (false,"b.TAR.GZ"),(false,"tail."),(true,"alpha"),(false,"c")];
+    let ext=|name:&str|name.rsplit_once('.').filter(|(left,right)|!left.is_empty()&&!right.is_empty())
+        .map_or(String::new(),|(_,right)|right.to_ascii_lowercase());
+    let mut seed=2341u32;let mut indices=[0,1,2,3,4,5,6,7];
+    for _ in 0..150{
+        for i in (1..indices.len()).rev(){seed=seed.wrapping_mul(1664525).wrapping_add(1013904223);indices.swap(i,seed as usize%(i+1));}
+        let source:Vec<_>=indices.iter().map(|&i|entries[i]).collect();
+        let listing: String=source.iter().map(|&(dir,name)|format!("{}:{name}\n",if dir{'d'}else{'f'})).collect();
+        for scope in [Scope::All,Scope::Files,Scope::Folders]{
+            let mut b=Browser::new();b.refresh(listing.as_bytes()).unwrap();b.set_scope(scope);
+            for order in [Order::Source,Order::NamesAscending,Order::NamesDescending,Order::DirectoriesFirst,Order::ExtensionAscending]{
+                if order==Order::ExtensionAscending{b.sort_by_extension();}
+                else if order!=Order::Source{b.cycle_order();}
+                assert_eq!(b.order(),order);
+                let mut expected:Vec<_>=source.iter().copied().filter(|&(dir,_)|scope==Scope::All||(dir==(scope==Scope::Folders))).collect();
+                match order{
+                    Order::Source=>{},
+                    Order::NamesAscending=>expected.sort_by_key(|e|e.1),
+                    Order::NamesDescending=>expected.sort_by_key(|e|core::cmp::Reverse(e.1)),
+                    Order::DirectoriesFirst=>expected.sort_by_key(|e|(core::cmp::Reverse(e.0),e.1)),
+                    Order::ExtensionAscending=>expected.sort_by_key(|e|(e.0,if e.0{String::new()}else{ext(e.1)},e.1)),
+                }
+                let (ranked,n)=b.ordered_matches();assert_eq!(n,expected.len());
+                for (actual,&(dir,name)) in ranked[..n].iter().zip(&expected){let actual=actual.unwrap();assert_eq!((actual.directory,actual.name.as_bytes()),(dir,name.as_bytes()));}
+                assert!(ranked[n..].iter().all(Option::is_none));
+            }
+        }
+    }
+}
+
+
+#[test]
+fn match_range_review_preserves_live_range_location_and_query_until_confirmation() {
+    use files_browser::reader::{Reader, MatchRule};
+    use files_browser_view::{reader_fields, Page};
+    let mut r=Reader::new();
+    r.load(b"alpha Alpha alphabet alpha",false);
+    for &key in b"alpha" {r.query_key(key);}
+    r.change_rule(MatchRule::Word);
+    assert!(r.seek_match(false));
+    assert!(r.mark_range(false));
+    assert!(r.mark_range(true));
+    let prior=(r.location(),r.hit(),r.tools.visit_position(),r.tools.anchor,r.tools.end);
+    r.begin_match_list();
+    r.move_match_cursor(1);
+    assert_eq!(r.match_cursor_span(),Some((6,10)));
+    let review=reader_fields(&r,Page::ReaderMatchRange,None,b" ");
+    for (index,text) in [b"MARK MATCH RANGE".as_slice(),b"MATCH 2/3",b"OLD START 0",b"OLD END 0",b"NEW 6 TO 10",b"SESSION ONLY NO WRITE",b"ENTER MARK TAB CANCEL"].into_iter().enumerate() {
+        assert_eq!(review[index].bytes(),text);
+    }
+    assert_eq!((r.location(),r.hit(),r.tools.visit_position(),r.tools.anchor,r.tools.end),prior);
+    assert_eq!(reader_fields(&r,Page::ReaderMatches,None,b" ")[3].bytes(),b"> 2:6 Alpha");
+    assert!(r.mark_match_cursor_range());assert_eq!(r.selected_range(),b"Alpha");
+    assert_eq!(r.location(),6);assert_eq!(r.query(),b"alpha");
+    r.clear_query();
+    assert!(r.match_cursor_span().is_none());
+    assert!(!r.mark_match_cursor_range());
+    assert_eq!(r.selected_range(),b"Alpha");
+    assert_eq!(reader_fields(&r,Page::ReaderMatchRange,None,b" ")[1].bytes(),b"NO MATCH TO SELECT");
+    assert_eq!(r.bytes(),b"alpha Alpha alphabet alpha");
+}

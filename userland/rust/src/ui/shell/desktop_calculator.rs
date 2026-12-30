@@ -167,6 +167,13 @@ impl Calculator{
  fn change_memory(&mut self,next:Option<i32>){
   if self.memory!=next{self.memory_undo=Some(self.memory);self.memory=next;}
  }
+ // Use the identical checked calculation for the read-only focus preview
+ // and explicit memory mutation. Empty memory has the existing zero base.
+ fn memory_arithmetic(self,action:HistoryAction)->Option<i32>{
+  let value=self.memory_input()?;let base=self.memory.unwrap_or(0);
+  match action{HistoryAction::MemoryAdd=>base.checked_add(value),
+   HistoryAction::MemorySub=>base.checked_sub(value),_=>None}
+ }
  pub(super) fn memory_action(&mut self,action:HistoryAction)->bool{
   use HistoryAction as A;
   match action{
@@ -175,9 +182,8 @@ impl Calculator{
     self.change_memory(Some(value));self.memory_status=b"MEMORY STORED";true
    },
    A::MemoryAdd|A::MemorySub=>{
-    let Some(value)=self.memory_input()else{return false;};
-    let base=self.memory.unwrap_or(0);
-    let next=if action==A::MemoryAdd{base.checked_add(value)}else{base.checked_sub(value)};
+    if self.memory_input().is_none(){return false;}
+    let next=self.memory_arithmetic(action);
     if let Some(n)=next{self.change_memory(Some(n));self.memory_status=b"MEMORY UPDATED";true}
     else{self.memory_status=b"MEMORY OUT OF RANGE";false}
    },
@@ -259,6 +265,11 @@ impl Calculator{
      field(42,203,124,b"UNDO TO");
      if let Some(value)=previous{let (n,len)=decimal(value);field(174,203,174,&n[..len]);}
      else{field(174,203,174,b"EMPTY");}
+    }else if let Some(action @ (HistoryAction::MemoryAdd|HistoryAction::MemorySub))=focused{
+     if let Some(value)=self.memory_arithmetic(action){
+      field(42,203,124,if action==HistoryAction::MemoryAdd{b"ADD TO".as_slice()}else{b"SUB TO"});
+      let (n,len)=decimal(value);field(174,203,174,&n[..len]);
+     }else{field(42,203,306,b"MEMORY OUT OF RANGE");}
     }else{field(42,203,306,self.memory_status);}
     field(42,181,306,if self.invalid_entry{b"FIX INVALID ENTRY"}else if self.can_recall(){b"RECALL READY"}else if self.memory.is_some(){b"CURRENT ENTRY KEPT"}else{b"STORE A VALUE"});
    },
@@ -732,6 +743,46 @@ mod routing_tests{
    click(&mut m,250,h-69);click(&mut m,310,h-274);assert_eq!(m.calculator.memory,Some(15));
    assert_eq!(m.calculator.memory_status,b"MEMORY RESTORED");
    m.control(b"U\0").unwrap();assert_eq!(m.calculator,Calculator::new());
+  }
+ }
+ #[test]fn memory_arithmetic_focus_previews_checked_result_without_mutating_register(){
+  use HistoryAction as A;
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=fixture(w,h);route(&mut m);
+   for &k in b"2147483647"{m.control(&[b'U',k]).unwrap();}
+   click(&mut m,310,h-274);click(&mut m,250,h-58);click(&mut m,100,h-140);
+   click(&mut m,100,h-69);click(&mut m,100,h-90);
+   m.control(b"Ux").unwrap();m.control(b"U1").unwrap();
+   click(&mut m,310,h-274);click(&mut m,250,h-58);
+   let before=m.calculator;
+   assert_eq!(before.memory_arithmetic(A::MemoryAdd),None);
+   assert_eq!(before.memory_arithmetic(A::MemorySub),Some(i32::MAX-1));
+   for large in [false,true]{
+    if large{m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    // Advance via the existing keyboard dispatcher; disabled Recall is skipped.
+    for (target,fields) in [(2,vec![(42,306,b"MEMORY OUT OF RANGE".as_slice())]),
+        (3,vec![(42,124,b"SUB TO"),(174,174,b"2147483646")])]{
+     for _ in 0..MEMORY_CHOICES.len(){if m.launcher_focus==Some(target){break;}m.control(b"K\t").unwrap();}
+     assert_eq!(m.launcher_focus,Some(target));
+     pointer(&mut m,w-8,100,false);
+     for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+      m.access=access;
+      for &(x,span,label) in &fields{
+       let scale=if large&&label.len()*18<=span{3}else{2};
+       let pitch=if label.len()*6*scale<=span{6*scale}else{5*scale+1};
+       for dy in 0..if large{21}else{14}{
+        let mut pixels=vec![0;usize::from(w)];m.render_row(h-203+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+        for dx in 0..span{let i=dx/pitch;let bit=dx%pitch;let expected=i<label.len()&&bit<5*scale&&font::glyph(label[i])[dy/if large{3}else{2}]&(1<<(4-bit/scale))!=0;
+         assert_eq!(pixels[x+dx]==ink,expected,"{label:?} {w} {dy} {dx}");}
+       }
+      }
+     }
+     assert_eq!(m.calculator,before);
+    }
+   }
+   m.control(b"K\n").unwrap();
+   assert_eq!(m.calculator.memory,Some(i32::MAX-1));assert_eq!(m.calculator.entry,1);
+   assert_eq!(m.calculator.memory_undo,Some(Some(i32::MAX)));
   }
  }
  #[test]fn memory_undo_focus_previews_exact_value_or_empty_without_mutating(){

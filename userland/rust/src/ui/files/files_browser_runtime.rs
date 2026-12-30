@@ -624,12 +624,22 @@ impl Pane {
             self.page = match self.page {
                 Page::ReaderInspect => Page::Reader,
                 Page::ReaderInspectOccurrences => Page::ReaderInspectDetail,
+                Page::ReaderInspectMark => Page::ReaderInspectOccurrences,
                 _ => Page::ReaderInspect,
             };
             return;
         }
+        if self.page == Page::ReaderInspectMark {
+            if matches!(key, b'\r' | b'\n') && self.reader.mark_current_occurrence() {
+                self.page = Page::ReaderRange;
+                self.set_preview(b"BYTE RANGE SELECTED");
+            }
+            return;
+        }
         if self.page == Page::ReaderInspectOccurrences {
-            if key == b'\r' || key == b'\n' {
+            if key == b'm' && self.reader.current_occurrence_offset().is_some() {
+                self.page = Page::ReaderInspectMark;
+            } else if key == b'\r' || key == b'\n' {
                 if self.reader.jump_current_occurrence() {
                     self.page = Page::Reader;
                     self.set_preview(b"OCCURRENCE SELECTED");
@@ -744,7 +754,10 @@ impl Pane {
 
     fn reader_tool_key(&mut self, key: u8) {
         self.preview_len = 0;
-        if key == b'\t' { self.page = Page::Reader; return; }
+        if key == b'\t' {
+            self.page = if self.page == Page::ReaderMatchRange { Page::ReaderMatches } else { Page::Reader };
+            return;
+        }
         match self.page {
             Page::ReaderJump => match key {
                 b'b' => self.reader.choose_jump(JumpUnit::Byte),
@@ -777,8 +790,8 @@ impl Pane {
                 b'g' => self.reader.move_match_cursor(-128),
                 b'e' => self.reader.move_match_cursor(128),
                 b'r' => {
-                    if self.reader.mark_match_cursor_range() {
-                        self.page = Page::ReaderRange;
+                    if self.reader.match_cursor_span().is_some() {
+                        self.page = Page::ReaderMatchRange;
                     } else { self.set_preview(b"NO MATCH TO SELECT"); }
                 }
                 b'\n' => {
@@ -788,6 +801,12 @@ impl Pane {
                 }
                 _ => {}
             },
+            Page::ReaderMatchRange => {
+                if matches!(key, b'\r' | b'\n') && self.reader.mark_match_cursor_range() {
+                    self.page = Page::ReaderRange;
+                    self.set_preview(b"MATCH RANGE SELECTED");
+                }
+            }
             Page::ReaderRange => {
                 let message: &[u8] = match key {
                     b's' => if self.reader.mark_range(false) { b"RANGE START SET".as_slice() } else { b"NO BYTES" },

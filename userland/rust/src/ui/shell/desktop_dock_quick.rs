@@ -148,6 +148,8 @@ mod tests {
    for i in 0..pins.count(){cells.push((pin_cell(p,i,false),4,pins.label(i)));}
    pins.activate(2);
    for i in 0..pins.count(){cells.push((pin_cell(p,i,true),4,pins.label(i)));}
+   pins.activate(4);pins.activate(9);
+   for i in 0..pins.count(){cells.push((pins.rect(p,i),4,pins.label(i)));}
    for &pin in Pin::ALL{cells.push((pin_cell(p,0,false),4,pin.label()));}
    for (q,pad,label) in cells{
     let available=q.w-2*pad;
@@ -230,6 +232,18 @@ impl Pin {
    #[cfg(not(feature="slint-about"))] Self::Favorites=>A::Favorites,
   })
  }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn for_command(target:super::CommandTarget)->Option<Self>{
+  use super::CommandTarget as T;
+  // Only routes with identical existing quick-action semantics. Notes
+  // and other unsupported views cannot acquire a pin or new launch path.
+  Some(match target{
+   T::Files=>Self::Files,T::Terminal=>Self::Terminal,T::Settings=>Self::Settings,
+   T::Appearance=>Self::Appearance,T::Shortcuts=>Self::Help,T::Status=>Self::Status,
+   T::Calculator=>Self::Calculator,T::Converter=>Self::Converter,T::Capacity=>Self::Capacity,
+   _=>return None,
+  })
+ }
  fn cycle(self,back:bool)->Self{
   let i=Self::ALL.iter().position(|&p|p==self).unwrap_or(0);
   Self::ALL[(i+if back{Self::ALL.len()-1}else{1})%Self::ALL.len()]
@@ -242,6 +256,7 @@ pub(super) struct Pins{
  pub(super) values:[Pin;2],undo:Option<[Pin;2]>,
  #[cfg(not(feature="slint-about"))] redo:Option<[Pin;2]>,
  #[cfg(not(feature="slint-about"))] draft:Pin,
+ #[cfg(not(feature="slint-about"))] pub(super) swap_preview:bool,
  pub(super) open:bool,pub(super) focus:usize,pub(super) editor:Option<usize>
 }
 #[derive(Clone,Copy)]
@@ -250,9 +265,11 @@ impl Pins{
  pub(super) fn new()->Self{Self{values:[Pin::Files,Pin::Terminal],undo:None,
   #[cfg(not(feature="slint-about"))] redo:None,
   #[cfg(not(feature="slint-about"))] draft:Pin::Empty,
+  #[cfg(not(feature="slint-about"))] swap_preview:false,
   open:false,focus:0,editor:None}}
- pub(super) fn close(&mut self){self.open=false;self.editor=None;self.focus=0;}
+ pub(super) fn close(&mut self){self.open=false;self.editor=None;self.focus=0;#[cfg(not(feature="slint-about"))]{self.swap_preview=false;}}
  pub(super) fn show(&mut self){self.open=true;self.focus=0;self.editor=None;
+  #[cfg(not(feature="slint-about"))] {self.swap_preview=false;}
   #[cfg(not(feature="slint-about"))] {if !self.enabled(self.focus){self.focus=self.next(false);}}
  }
  fn change(&mut self,values:[Pin;2]){
@@ -261,24 +278,41 @@ impl Pins{
    #[cfg(not(feature="slint-about"))] { self.redo=None; }
   }
  }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn assign_route(&mut self,slot:usize,route:Pin){
+  if slot<2&&route!=Pin::Empty{let mut v=self.values;v[slot]=route;self.change(v);}
+ }
  pub(super) fn count(self)->usize{
+  #[cfg(not(feature="slint-about"))]
+  if self.swap_preview{return 2;}
   if self.editor.is_some(){if cfg!(feature="slint-about"){4}else{5}}
-  else{if cfg!(feature="slint-about"){8}else{9}}
+  else{if cfg!(feature="slint-about"){8}else{10}}
+ }
+ pub(super) fn rect(self,p:Rect,i:usize)->Rect{
+  #[cfg(not(feature="slint-about"))]
+  if self.swap_preview{return Rect{x:p.x+9+145*i as i32,y:p.y+139,w:139,h:27};}
+  pin_cell(p,i,self.editor.is_some())
  }
  #[cfg(not(feature="slint-about"))]
  pub(super) fn draft(self)->Pin{self.draft}
  #[cfg(not(feature="slint-about"))]
  pub(super) fn cancel_draft(&mut self){
+  if self.swap_preview{self.swap_preview=false;self.focus=9;}
   if let Some(slot)=self.editor.take(){self.focus=slot+2;}
  }
  pub(super) fn enabled(self,i:usize)->bool{
   if i>=self.count(){return false;}
+  #[cfg(not(feature="slint-about"))]
+  if self.swap_preview{return i==0||self.values[0]!=self.values[1];}
   if self.editor.is_some(){return true;}
   match i{0|1=>self.values[i]!=Pin::Empty,6=>self.undo.is_some(),
    #[cfg(not(feature="slint-about"))] 8=>self.redo.is_some(),
+   #[cfg(not(feature="slint-about"))] 9=>self.values[0]!=self.values[1],
    _=>true}
  }
  pub(super) fn label(self,i:usize)->&'static [u8]{
+  #[cfg(not(feature="slint-about"))]
+  if self.swap_preview{return [b"CANCEL".as_slice(),b"SWAP PINS"].get(i).copied().unwrap_or(b"");}
   if self.editor.is_some(){
    #[cfg(feature="slint-about")]
    return [b"PREVIOUS".as_slice(),b"NEXT",b"UNPIN THIS SLOT",b"DONE"].get(i).copied().unwrap_or(b"");
@@ -286,7 +320,7 @@ impl Pins{
    return [b"PREVIOUS".as_slice(),b"NEXT",b"UNPIN PREVIEW",b"APPLY PIN",b"CANCEL"].get(i).copied().unwrap_or(b"");
   }
   match i{0|1=>self.values[i].label(),2=>b"EDIT LEFT",3=>b"EDIT RIGHT",4=>b"WORK PRESET",
-   5=>b"START PRESET",6=>b"UNDO CHANGE",7=>b"BACK QUICK",#[cfg(not(feature="slint-about"))] 8=>b"REDO",_=>b""}
+   5=>b"START PRESET",6=>b"UNDO CHANGE",7=>b"BACK QUICK",#[cfg(not(feature="slint-about"))] 8=>b"REDO",#[cfg(not(feature="slint-about"))] 9=>b"SWAP",_=>b""}
  }
  pub(super) fn next(self,back:bool)->usize{
   let n=self.count();let mut i=self.focus;
@@ -295,6 +329,11 @@ impl Pins{
  }
  pub(super) fn activate(&mut self,i:usize)->PinNav{
   if !self.enabled(i){return PinNav::Stay;}
+  #[cfg(not(feature="slint-about"))]
+  if self.swap_preview{
+   if i==1{self.change([self.values[1],self.values[0]]);}
+   self.swap_preview=false;self.focus=9;return PinNav::Stay;
+  }
   if let Some(slot)=self.editor{
    #[cfg(feature="slint-about")]
    {
@@ -324,6 +363,7 @@ impl Pins{
     self.values=v;
    },
    #[cfg(not(feature="slint-about"))] 8=>if let Some(v)=self.redo.take(){self.undo=Some(self.values);self.values=v;},
+   #[cfg(not(feature="slint-about"))] 9=>{self.swap_preview=true;self.focus=0;return PinNav::Stay;},
    7=>return PinNav::Back,
    _=>{},
   }
@@ -335,6 +375,8 @@ pub(super) fn pin_cell(p:Rect,i:usize,editor:bool)->Rect{
  if editor{return Rect{x:p.x+9,y:p.y+56+27*i as i32,w:p.w-18,h:24};}
  #[cfg(not(feature="slint-about"))]
  if i==8{return Rect{x:p.x+231,y:p.y+2,w:68,h:23};}
+ #[cfg(not(feature="slint-about"))]
+ if i==9{return Rect{x:p.x+155,y:p.y+2,w:68,h:23};}
  let col=i%2;let row=i/2;
  Rect{x:p.x+9+145*col as i32,y:p.y+48+34*row as i32,w:139,h:27}
 }
@@ -380,17 +422,80 @@ mod pin_tests{
   p.focus=6;p.activate(6);assert_eq!(p.values,[Pin::Files,Pin::Terminal]);
   assert!(!p.enabled(6));assert_eq!(p.focus,7);
   p.focus=8;p.activate(8);assert_eq!(p.values,[Pin::Empty,Pin::Terminal]);
-  assert!(!p.enabled(8));assert_eq!(p.focus,1);
+  assert!(!p.enabled(8));assert_eq!(p.focus,9);
   assert!(p.enabled(p.focus));
  }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn swap_preview_is_atomic_cancelable_and_one_undoable_edit(){
+  let mut p=Pins::new();p.show();
+  let initial=p.values;
+  p.activate(9);assert!(p.swap_preview);assert_eq!(p.focus,0);assert_eq!(p.values,initial);
+  assert_eq!(p.count(),2);assert_eq!(p.label(0),b"CANCEL");assert_eq!(p.label(1),b"SWAP PINS");
+  p.activate(0);assert!(!p.swap_preview);assert_eq!(p.values,initial);assert!(!p.enabled(6));
+  p.activate(9);p.cancel_draft();assert!(!p.swap_preview);assert_eq!(p.focus,9);assert_eq!(p.values,initial);
+  p.activate(9);p.close();p.show();assert_eq!(p.values,initial);
+  p.activate(9);p.activate(1);assert_eq!(p.values,[initial[1],initial[0]]);assert!(!p.swap_preview);
+  assert_eq!(p.focus,9);assert!(p.enabled(6));assert!(!p.enabled(8));
+  p.activate(6);assert_eq!(p.values,initial);assert!(p.enabled(8));
+  p.activate(9);p.activate(0);assert!(p.enabled(8)); // cancel preserves redo
+  p.activate(8);assert_eq!(p.values,[initial[1],initial[0]]);
+  p.activate(2);p.activate(2);p.activate(3); // Empty can be swapped too.
+  assert_eq!(p.values,[Pin::Empty,Pin::Files]);
+  p.activate(9);p.activate(1);assert_eq!(p.values,[Pin::Files,Pin::Empty]);
+  p.activate(6);assert_eq!(p.values,[Pin::Empty,Pin::Files]);
+  p.values=[Pin::Files,Pin::Files];
+  assert!(!p.enabled(9));assert!(matches!(p.activate(9),PinNav::Stay));assert!(!p.swap_preview);
+ }
+
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn swap_view_uses_live_slots_and_keyboard_pointer_without_launching(){
+  use super::super::{Manager,font,HIGH_CONTRAST,desktop_accessibility_extra::LARGE_LABELS};
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut wire=[0u8;64];wire[..4].copy_from_slice(b"IWM1");wire[4..8].copy_from_slice(&1u32.to_le_bytes());
+   wire[8..10].copy_from_slice(&w.to_le_bytes());wire[10..12].copy_from_slice(&h.to_le_bytes());wire[12]=1;
+   for (at,x,y) in [(16,45u16,75u16),(32,290,170)]{
+    for (off,v) in [(0,x),(2,y),(4,320),(6,240)]{wire[at+off..at+off+2].copy_from_slice(&v.to_le_bytes());}wire[at+8]=1;
+   }
+   wire[48..50].copy_from_slice(&100u16.to_le_bytes());wire[50..52].copy_from_slice(&100u16.to_le_bytes());
+   let mut m=Manager::new(&wire).unwrap();let windows=m.frame.windows;let p=panel(w,h);
+   let click=|m:&mut Manager,x:u16,y:u16|{let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();for buttons in [1,0]{m.control(&[b'M',a,b,c,d,buttons]).unwrap();}};
+   click(&mut m,550,h-24);click(&mut m,(p.x+265)as u16,(p.y+13)as u16);assert!(m.dock_pins.open);
+   let before=m.dock_pins.values;let front=m.front();
+   click(&mut m,(p.x+185)as u16,(p.y+13)as u16);
+   assert!(m.dock_pins.swap_preview);assert_eq!(m.dock_pins.focus,0);
+   m.control(b"M\x64\x00\x64\x00\x00").unwrap();
+   for (large,vertical) in [(false,2),(true,3)]{
+    if large{m.access_tools.apply(LARGE_LABELS,&mut m.launcher_focus);}
+    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+     m.access=access;
+     for (x,top,label) in [(p.x+9,p.y+46,b"FILES".as_slice()),(p.x+154,p.y+46,b"TERMINAL"),(p.x+9,p.y+96,b"TERMINAL"),(p.x+154,p.y+96,b"FILES")]{
+      let span=139;let scale=if large&&label.len()*18<=span{3}else{2};let pitch=if scale*6*label.len()<=span{6*scale}else{5*scale+1};
+      for dy in 0..7*vertical{
+       let mut row=vec![0;usize::from(w)];m.render_row((top+dy as i32)as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+       for dx in 0..span{let (i,bit)=(dx/pitch,dx%pitch);let on=i<label.len()&&bit<5*scale&&font::glyph(label[i])[dy/vertical]&(1<<(4-bit/scale))!=0;
+        assert_eq!(row[x as usize+dx]==ink,on,"{w} {large} {access} {label:?} {dx},{dy}");}
+      }
+     }
+    }
+   }
+   m.control(b"K\n").unwrap();assert!(!m.dock_pins.swap_preview);assert_eq!(m.dock_pins.values,before);
+   m.control(b"K\n").unwrap();assert!(m.dock_pins.swap_preview);
+   m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();assert_eq!(m.dock_pins.values,[before[1],before[0]]);
+   assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),front);
+   click(&mut m,(p.x+65)as u16,(p.y+150)as u16);assert_eq!(m.dock_pins.values,before);
+   click(&mut m,(p.x+260)as u16,(p.y+13)as u16);assert_eq!(m.dock_pins.values,[before[1],before[0]]);
+   assert!(m.dock_pins.open);assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),front);
+  }
+ }
+
  #[test]
  fn pin_controls_fit_narrow_desktop(){
   let q=panel(640,480);
   for editor in [true,false]{
-   for i in 0..(if editor{if cfg!(feature="slint-about"){4}else{5}}else{if cfg!(feature="slint-about"){8}else{9}}){
+   for i in 0..(if editor{if cfg!(feature="slint-about"){4}else{5}}else{if cfg!(feature="slint-about"){8}else{10}}){
     let r=pin_cell(q,i,editor);
     assert!(q.hit(r.x as u16,r.y as u16)&&q.hit((r.x+r.w-1) as u16,(r.y+r.h-1) as u16));
-    let count=if editor{if cfg!(feature="slint-about"){4}else{5}}else{if cfg!(feature="slint-about"){8}else{9}};
+    let count=if editor{if cfg!(feature="slint-about"){4}else{5}}else{if cfg!(feature="slint-about"){8}else{10}};
     for j in i+1..count{
      let b=pin_cell(q,j,editor);
      assert!(r.x+r.w<=b.x||b.x+b.w<=r.x||r.y+r.h<=b.y||b.y+b.h<=r.y);

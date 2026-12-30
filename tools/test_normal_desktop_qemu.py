@@ -496,8 +496,16 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
             raise AssertionError("invalid preset review row")
         x, y, count = 224, height - 205 + slot * 20, 108
     elif field == "dock-pins-title":
-        # The native title ends before the separately inspected Redo control.
-        x, y, count = width - 326 + 9, height - 247 + 6, 204
+        # Verify the title independently of the two compact header actions.
+        x, y, count = width - 326 + 9, height - 247 + 6, 138
+    elif field == "dock-pins-swap":
+        x,y,count=width-326+159,height-247+7,48
+    elif field.startswith("dock-pins-swap-"):
+        side,state=field.removeprefix("dock-pins-swap-").split("-")
+        if side not in ("left","right") or state not in ("now","next"):
+            raise AssertionError("invalid swap slot")
+        x=width-326+(9 if side=="left" else 154)
+        y,count=height-247+(46 if state=="now" else 96),139
     elif field == "dock-pins-redo":
         x, y, count = width - 326 + 235, height - 247 + 7, 48
     elif field == "settings-about-contrast-title":
@@ -559,6 +567,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         y = height - offset
     elif field == "organizer-memory":
         x, y, count = 42, height - 104, 320
+    elif field == "converter-byte-order":
+        x, y, count = 42, height - 254, 306
     elif field.startswith("converter-"):
         suffix = field.removeprefix("converter-")
         if suffix.startswith("radix-"):
@@ -627,6 +637,18 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                             "first-label": (42, 254, 72), "first": (114, 254, 132), "operator": (260, 254, 84),
                             "value": (114, 236, 132), "status": (42, 218, 232), "clear-entry": (288, 218, 48)}[suffix]
         y = height - offset
+    elif field.startswith("command-pin-"):
+        x, offset, count = {"target": (42,249,300), "left": (42,192,144),
+                            "right": (205,192,144), "effect": (42,108,300)}[field.removeprefix("command-pin-")]
+        y = height - offset
+    elif field.startswith("organizer-pair-"):
+        suffix = field.removeprefix("organizer-pair-")
+        x, offset, count = {
+            "files-live": (174, 201, 168), "term-live": (174, 178, 168),
+            "files-next": (368, 201, 192), "term-next": (368, 178, 192),
+            "status": (42, 104, 336),
+        }[suffix]
+        y = height - offset
     elif field.startswith("organizer-placement-"):
         suffix = field.removeprefix("organizer-placement-")
         x, offset, count = {"live": (102, 104, 168), "next": (342, 104, 156),
@@ -657,6 +679,11 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         if side not in ("base", "next"):
             raise AssertionError("invalid contrast detail side")
         x, y, count = (42 if side == "base" else 205), height - {"ink": 164, "fill": 145, "ratio": 126}[part], {"ink": 120, "fill": 132, "ratio": 72}[part]
+    elif field.startswith("contrast-summary-"):
+        side, part = field.removeprefix("contrast-summary-").split("-")
+        if side not in ("base", "next"):
+            raise AssertionError("invalid contrast summary side")
+        x, y, count = (42 if side == "base" else 205), height - {"count": 180, "role": 134, "ratio": 111}[part], 145
     elif field.startswith("contrast-review-"):
         suffix = field.removeprefix("contrast-review-")
         if suffix in ("scope", "threshold"):
@@ -672,6 +699,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 42, height - 62, 180
     elif field == "palette-recent-detail":
         x, y, count = 42, height - 249, 300
+    elif field == "palette-match-reason":
+        x, y, count = 164, height - 190, 184
     elif field == "palette-review-effect":
         x, y, count = 42, height - 218, 300
     elif field == "palette-recovery-count":
@@ -722,6 +751,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 236, height - 168, 24
     elif field == "palette-query-cursor-hint":
         x, y, count = 248, height - 249, 84
+    elif field == "tour-search-back":
+        x,y,count=42,height-205,84
     elif field in ("search-query", "search-files", "search-terminal"):
         search_y = {"search-query": 168, "search-files": 132, "search-terminal": 95}[field]
         x, y, count = 42, height - search_y, 192
@@ -779,15 +810,15 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-")) or field in (
-            "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title",
+    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "command-pin-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-")) or field in (
+            "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
             "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
             "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
-            "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-detail-wide", "status-tray-badge", "organizer-review-live",
-            "dock-pins-title", "dock-pins-redo", "recipe-slot-a", "recipe-slot-b",
+            "palette-count", "palette-recent-detail", "palette-review-effect", "palette-match-reason", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-detail-wide", "status-tray-badge", "organizer-review-live",
+            "dock-pins-title", "dock-pins-redo", "dock-pins-swap", "recipe-slot-a", "recipe-slot-b",
             "organizer-review-saved", "organizer-review-apply"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
     files_canvas = bytes((247, 250, 255))
@@ -1640,6 +1671,13 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(selection, "terminal", "SELECT DRAFT RANGE", (0, -58))
         verify_text_pixels(selection, "terminal", "io", (0, -38))
         verify_text_pixels(selection, "terminal", "COL 02-03 LEN 02", (0, -19))
+        acknowledged_key(session, "i")
+        counts=shot("clip-selection-counts")
+        verify_text_pixels(counts,"terminal","RANGE WORDS 01",(0,-58))
+        verify_text_pixels(counts,"terminal","LETTERS 02 DIGITS 00",(0,-38))
+        verify_text_pixels(counts,"terminal","SPACES 00 SYMBOLS 00",(0,-19))
+        acknowledged_key(session,"tab")
+        verify_text_pixels(shot("clip-selection-counts-return"),"terminal","COL 02-03 LEN 02",(0,-19))
         acknowledged_key(session, "x")
         verify_text_pixels(shot("clip-cut"), "terminal", "vle", (0, -38))
         acknowledged_key(session, "u")
@@ -1653,6 +1691,18 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(pasted, "terminal", "PASTED INTO DRAFT")
         acknowledged_key(session, "u")
         verify_text_pixels(shot("clip-undo"), "terminal", "viole", (0, -38))
+        acknowledged_key(session,"c")
+        paste_preview=shot("clip-paste-preview")
+        verify_text_pixels(paste_preview,"terminal","PASTE DRAFT PREVIEW",(0,-58))
+        verify_text_pixels(paste_preview,"terminal","vioiole",(0,-38))
+        verify_text_pixels(paste_preview,"terminal","CLIP 02 AT COL 04",(0,-19))
+        acknowledged_key(session,"tab")
+        verify_text_pixels(shot("clip-paste-preview-cancel"),"terminal","viole",(0,-38))
+        for key in ("c","ret"):
+            acknowledged_key(session,key)
+        verify_text_pixels(shot("clip-paste-preview-applied"),"terminal","vioiole",(0,-38))
+        acknowledged_key(session,"u")
+        verify_text_pixels(shot("clip-paste-preview-undo"),"terminal","viole",(0,-38))
         # Replace just the selected match; preview and cancel must not edit or save.
         type_named_command(session, "5")
         type_named_command(session, "io")
@@ -1698,6 +1748,15 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(match, "terminal", "SELECTED DRAFT MATCH", (0, -58))
         verify_text_pixels(match, "terminal", "io", (0, -38))
         verify_text_pixels(match, "terminal", "02/02 COL 07 CI", (0, -19))
+        acknowledged_key(session,"s")
+        selected_match=shot("find-match-range")
+        verify_text_pixels(selected_match,"terminal","SELECT DRAFT RANGE",(0,-58))
+        verify_text_pixels(selected_match,"terminal","io",(0,-38))
+        verify_text_pixels(selected_match,"terminal","COL 07-08 LEN 02",(0,-19))
+        acknowledged_key(session,"tab")
+        match_return=shot("find-match-range-cancel")
+        verify_text_pixels(match_return,"terminal","SELECTED DRAFT MATCH",(0,-58))
+        verify_text_pixels(match_return,"terminal","02/02 COL 07 CI",(0,-19))
         for key in ("tab", "h", "a"):
             acknowledged_key(session, key)
         type_named_command(session, "ea")
@@ -1790,6 +1849,19 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         for key in ("u", "h", "8", "x", "ret"):
             edit_key(key)
         verify_text_pixels(shot("word-swap-restored-draft"), "terminal", "viole", (0, -38))
+        # Delete a selected range without touching the session clipboard.
+        for key in ("e","6","up","up","d"):
+            edit_key(key)
+        delete=shot("range-delete-preview")
+        verify_text_pixels(delete,"terminal","DELETE RANGE PREVIEW",(0,-58))
+        verify_text_pixels(delete,"terminal","vio",(0,-38))
+        edit_key("tab")
+        verify_text_pixels(shot("range-delete-cancel"),"terminal","le",(0,-38))
+        for key in ("d","ret"):
+            edit_key(key)
+        verify_text_pixels(shot("range-delete-applied"),"terminal","vio",(0,-38))
+        edit_key("u")
+        verify_text_pixels(shot("range-delete-undo"),"terminal","viole",(0,-38))
         # Range edits are previews until accepted and must stay in the draft.
         for key in ("e", "6", "h", "u"):
             edit_key(key)
@@ -2899,7 +2971,16 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
     move("tab")
     choose()  # Back to selected Shell row.
     verify_text_pixels(screen("contrast-role-returned"), "appearance-title", "CONTRAST")
-    move("up")
+    move("up", 2)
+    choose()  # Token-only summary; no theme application.
+    summary = screen("contrast-summary")
+    for side, ratio in (("base", "08.29P"), ("next", "07.55P")):
+        verify_text_pixels(summary, f"contrast-summary-{side}-count", "5/5")
+        verify_text_pixels(summary, f"contrast-summary-{side}-role", "ACTION")
+        verify_text_pixels(summary, f"contrast-summary-{side}-ratio", ratio)
+    move("tab")
+    choose()  # Back to Summary focus.
+    move("tab")
     choose()  # Return to same comparison, Ratio focused.
     verify_text_pixels(screen("contrast-returned"), "appearance-title", "THEME STUDIO")
     move("tab", 3)
@@ -3810,6 +3891,17 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     acknowledged_key(session, "a", action)
     acknowledged_key(session, "e", action)
     acknowledged_key(session, "r", action)
+    preview_match = shot("reader-match-range-review")
+    expect(preview_match, 0, "MARK MATCH RANGE")
+    expect(preview_match, 1, "MATCH 2/2")
+    expect(preview_match, 2, "OLD START NONE")
+    expect(preview_match, 3, "OLD END NONE")
+    expect(preview_match, 4, "NEW 9 TO 9")
+    expect(preview_match, 5, "SESSION ONLY NO WRITE")
+    acknowledged_key(session, "tab", action)
+    expect(shot("reader-match-range-cancel"), 3, "> 2:9 E")
+    acknowledged_key(session, "r", action)
+    acknowledged_key(session, "ret", action)
     marked_match = shot("reader-match-list-range")
     expect(marked_match, 0, "READER BYTE RANGE")
     expect(marked_match, 1, "START 9 END 9")
@@ -4004,6 +4096,25 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     expect(byte_detail, 4, "FIRST 5 LAST 5")
     acknowledged_key(session, "l", action)
     expect(shot("reader-byte-jump"), 5, "OCCURRENCE SELECTED")
+    acknowledged_key(session, "s", action)
+    acknowledged_key(session, "i", action)
+    acknowledged_key(session, "o", action)
+    acknowledged_key(session, "m", action)
+    mark = shot("reader-byte-mark-preview")
+    expect(mark, 0, "MARK BYTE RANGE")
+    expect(mark, 1, "BYTE 20 AT 5")
+    expect(mark, 4, "NEW 5 TO 5")
+    expect(mark, 5, "SESSION ONLY NO WRITE")
+    acknowledged_key(session, "tab", action)
+    expect(shot("reader-byte-mark-cancel"), 3, "OFFSET 5")
+    acknowledged_key(session, "m", action)
+    expect(shot("reader-byte-mark-review-again"), 4, "NEW 5 TO 5")
+    acknowledged_key(session, "ret", action)
+    marked=shot("reader-byte-mark-confirm")
+    expect(marked, 1, "START 5 END 5")
+    expect(marked, 2, "BYTES 1 PRINTABLE 1")
+    expect(marked, 4, "BYTE RANGE SELECTED")
+    acknowledged_key(session, "tab", action)
     acknowledged_key(session, "tab", action)
     back = shot("reader-returned")
     expect(back, 0, "SHARED FILES")
@@ -4081,6 +4192,7 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     review = shot("review-tour-preview")
     verify_text_pixels(review, "settings-title", "COMMAND REVIEW", (0, -35))
     verify_text_pixels(review, "search-query", "DESKTOP TOUR", (0, -81))
+    verify_text_pixels(review, "palette-match-reason", "NO QUERY")
     verify_text_pixels(review, "search-query", "NO ACTION TAKEN", (0, 44))
     acknowledged_key(session, "ret", selected)  # No focused action; stays in preview.
     verify_text_pixels(shot("review-inert"), "settings-title", "COMMAND REVIEW", (0, -35))
@@ -4409,6 +4521,16 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
                     raise AssertionError("Screen Check vertical pixel grid mismatch")
                 if rgb_at(geometry,160,y) != ((255,255,255) if y==height-225 else (0,0,0)):
                     raise AssertionError("Screen Check horizontal pixel grid mismatch")
+            # The scanline implementation must match every pixel of the
+            # original diagnostic geometry, including black gaps and border.
+            for yy in range(-227,-189):
+                for x in range(42,336):
+                    vertical=44<=x<136 and -225<=yy<-191 and (x-44)%2==0
+                    horizontal=144<=x<236 and -225<=yy<-191 and (yy+225)%2==0
+                    checker=244<=x<276 and -224<=yy<-192 and ((x-244)//4+(yy+224)//4)%2==0
+                    expected=(255,255,255) if vertical or horizontal or checker else (0,0,0)
+                    if rgb_at(geometry,x,height+yy)!=expected:
+                        raise AssertionError(f"Screen Check complete grid mismatch at {x},{yy}")
             click(center, (295, height - 86))
             ends = shot("screen-check-endpoints")
             for offset, levels in ((225,(0,1,2,4,8,16)),(173,(239,247,251,253,254,255))):
@@ -4465,6 +4587,15 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             for slot, (x,y) in live_origins.items():
                 for edge, gap in zip("lrtb", (x,width-ww-x,y-48,height-42-wh-y)):
                     verify_text_pixels(gaps, f"layout-gap-{slot}-{edge}", f"{edge.upper()} {gap} PX")
+            click(center,(270,height-84))
+            verify_text_pixels(shot("layout-edge-gaps-arrange"),"organizer-title","WINDOW ORGANIZER")
+            click(center,(500,height-180))
+            returned=shot("layout-edge-gaps-arrange-return")
+            verify_text_pixels(returned,"settings-title","WINDOW EDGE GAPS")
+            verify_text_pixels(returned,"desktop-active-app","FILES ACTIVE")
+            for slot,(x,y) in live_origins.items():
+                for edge,gap in zip("lrtb",(x,width-ww-x,y-48,height-42-wh-y)):
+                    verify_text_pixels(returned,f"layout-gap-{slot}-{edge}",f"{edge.upper()} {gap} PX")
             click(center, (100, height - 84))
             verify_text_pixels(shot("layout-edge-gaps-back"), "settings-title", "DESKTOP LAYOUT GUIDE")
             click(center, (100, height - 84))
@@ -4520,7 +4651,17 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             verify_text_pixels(redone,"display-tools-undo","UNDO READY")
             verify_text_pixels(redone,"display-tools-hint","TAB ENTER  A CLOSE")
             verify_text_pixels(redone,"display-tools-presets-label","DISPLAY PRESETS")
-            click(center, (290, height - 82))
+            click(center, (160, height - 55))
+            click(center, (270, height - 111))
+            verify_display_preset(shot("display-preset-undo-review"),"UNDO DISPLAY",
+                                  ("OFF","ON","ON"),("32 PX","OFF","OFF"))
+            click(center, (100, height - 82))
+            verify_text_pixels(shot("display-preset-undo-cancel"),"settings-title","DISPLAY PRESETS")
+            click(center, (270, height - 111))
+            verify_display_preset(shot("display-preset-undo-reviewed-again"),"UNDO DISPLAY",
+                                  ("OFF","ON","ON"),("32 PX","OFF","OFF"))
+            click(center, (270, height - 82))
+            click(center, (100, height - 82))
             restored=shot("display-preset-undo-after-redo")
             verify_text_pixels(restored,"display-tools-grid","GRID 32")
             verify_text_pixels(restored,"display-tools-spot","SPOT OFF")
@@ -4547,6 +4688,14 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             for name, value in (("covered",covered),("uncovered",ww*wh-covered),("total",ww*wh)):
                 verify_text_pixels(area, f"overlap-detail-{name}", str(value))
             verify_text_pixels(area, "overlap-detail-units", "PIXELS OF WINDOW BOUNDS")
+            click(center,(270,height-94))
+            verify_text_pixels(shot("window-overlap-arrange"),"organizer-title","WINDOW ORGANIZER")
+            click(center,(500,height-180))
+            returned=shot("window-overlap-arrange-return")
+            verify_text_pixels(returned,"settings-title","OVERLAP DETAILS")
+            verify_text_pixels(returned,"desktop-active-app","FILES ACTIVE")
+            for name,value in (("covered",covered),("uncovered",ww*wh-covered),("total",ww*wh)):
+                verify_text_pixels(returned,f"overlap-detail-{name}",str(value))
             click(center, (100, height - 94))
             verify_text_pixels(shot("window-overlap-details-back"), "settings-title", "WINDOW OVERLAP")
             click(center, (150, height - 94))
@@ -4610,7 +4759,15 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     removed = shot("recent-removed")
     verify_text_pixels(removed, "search-files", "WINDOW OVERLAP", (0, -85))
     verify_text_pixels(removed, "desktop-active-app", "FILES ACTIVE")
-    click(center, (250, height - 57))
+    click(center, (100, height - 57))
+    restore_preview=shot("recent-restore-preview")
+    verify_text_pixels(restore_preview,"settings-title","REMOVED ROUTE",(0,-35))
+    verify_text_pixels(restore_preview,"search-query","DISPLAY TOOLS",(0,-81))
+    verify_text_pixels(restore_preview,"palette-review-effect","RESTORE TO SLOT 1")
+    click(center,(100,height-80))
+    verify_text_pixels(shot("recent-restore-canceled"),"search-files","WINDOW OVERLAP",(0,-85))
+    click(center,(100,height-57))
+    click(center,(260,height-80))
     restored = shot("recent-remove-restored")
     verify_text_pixels(restored, "search-files", "DISPLAY TOOLS", (0, -85))
     verify_text_pixels(restored, "search-files", "WINDOW OVERLAP", (0, -53))
@@ -4701,6 +4858,7 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(note_review, "settings-title", "COMMAND REVIEW", (0, -35))
     verify_text_pixels(note_review, "search-query", "OPEN NOTES", (0, -81))
     verify_text_pixels(note_review, "palette-review-effect", "OPENS NOTES IF IDLE")
+    verify_text_pixels(note_review, "palette-match-reason", "ALIAS MATCH")
     verify_text_pixels(note_review, "search-query", "BUSY EDITOR KEPT", (0, 16))
     verify_text_pixels(note_review, "search-query", "NO ACTION TAKEN", (0, 44))
     acknowledged_key(session, "ret", selected)
@@ -5015,7 +5173,14 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     blocked = shot("calculator-memory-busy")
     verify_text_pixels(blocked, "calculator-memory-current", "7")
     verify_text_pixels(blocked, "calculator-memory-policy", "CURRENT ENTRY KEPT")
-    click(utility_park, (100, height - 105))
+    press("tab","desktop Apps keyboard focus advanced")
+    press("tab","desktop Apps keyboard focus advanced")  # Recall disabled; Add is next.
+    preview_add=shot("calculator-memory-add-preview")
+    verify_text_pixels(preview_add,"calculator-memory-register","2")
+    verify_text_pixels(preview_add,"calculator-memory-current","7")
+    verify_text_pixels(preview_add,"calculator-memory-undo-label","ADD TO")
+    verify_text_pixels(preview_add,"calculator-memory-undo-value","9")
+    press("ret",selected)
     updated = shot("calculator-memory-added")
     verify_text_pixels(updated, "calculator-memory-register", "9")
     verify_text_pixels(updated, "calculator-memory-current", "7")
@@ -5227,6 +5392,15 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_converter_bit_review(shot("converter-bit-review"), 2147483649)
     enter_utility("1", "x", "n")
     verify_converter_bit_review(shot("converter-bit-review-inert"), 2147483649)
+    click(utility_park, (227, height - 62))
+    byte_order=shot("converter-byte-order")
+    for offset,label in ((254,"BYTE ORDER VIEW"),(230,"BIG ENDIAN"),(202,"80 00 00 01"),
+                         (174,"LITTLE ENDIAN"),(146,"01 00 00 80"),(118,"NO MEMORY READ")):
+        verify_text_pixels(byte_order, "converter-byte-order", label, (0,254-offset))
+    enter_utility("1","x","n")
+    verify_text_pixels(shot("converter-byte-order-inert"),"converter-byte-order","80 00 00 01",(0,52))
+    click(utility_park,(310,height-62))
+    verify_converter_bit_review(shot("converter-byte-order-back"),2147483649)
     click(utility_park, (310, height - 62))
     review_return = shot("converter-bit-review-return")
     verify_text_pixels(review_return, "converter-binary-hi", "1000000000000000")
@@ -5838,6 +6012,53 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
         raise AssertionError("Reference recovery moved the restored Files origin")
     click(465, 254)  # Forget again; preserve original clean end state.
     verify_text_pixels(shot("forgotten-again"), "organizer-memory", "NO SAVED POSITIONS")
+    click(470, 218)  # Home.
+    click(470, 160)  # Pair Fit, preserving floating geometry.
+    park_preview()
+    empty_pair = shot("pair-fit-empty")
+    verify_text_pixels(empty_pair, "organizer-title", "PAIR FIT")
+    verify_text_pixels(empty_pair, "organizer-pair-files-next", "NONE")
+    verify_text_pixels(empty_pair, "organizer-pair-status", "CHOOSE AN ARRANGEMENT")
+    tx, ty = width - win_w - 36, height - win_h - 65
+    click(380, 255)  # Stacked cannot fit these actual equal-size clients.
+    park_preview()
+    stacked = shot("pair-fit-stacked")
+    if 2 * win_h > height - 90:
+        verify_text_pixels(stacked, "organizer-pair-status", "PAIR DOES NOT FIT")
+        verify_text_pixels(stacked, "organizer-pair-term-next", "NONE")
+    click(94, 255)  # Preview side by side.
+    park_preview()
+    pair = shot("pair-fit-preview")
+    verify_text_pixels(pair, "organizer-pair-files-live", "45 X 75")
+    verify_text_pixels(pair, "organizer-pair-term-live", f"{tx} X {ty}")
+    if 2 * win_w <= width:
+        gap = (width - 2 * win_w) // 3
+        y = 48 + (height - 90 - win_h) // 2
+        proposed = (f"{gap} X {y}", f"{2 * gap + win_w} X {y}")
+        for slot, label in zip(("files", "term"), proposed):
+            verify_text_pixels(pair, f"organizer-pair-{slot}-next", label)
+        verify_text_pixels(pair, "organizer-pair-status", "REVIEW BEFORE APPLY")
+        click(94, 72)  # Cancel; no change to baseline.
+        click(470, 160)
+        click(94, 255)
+        acknowledged_key(session, "up", "desktop Apps keyboard focus advanced")
+        acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+        park_preview()
+        applied_pair = shot("pair-fit-applied")
+        for slot, label in zip(("files", "term"), proposed):
+            verify_text_pixels(applied_pair, f"organizer-pair-{slot}-live", label)
+            verify_text_pixels(applied_pair, f"organizer-pair-{slot}-next", "NONE")
+        verify_text_pixels(applied_pair, "organizer-pair-status", "WINDOW POSITIONS UPDATED")
+        verify_text_pixels(applied_pair, "desktop-active-app", "FILES ACTIVE")
+        click(94, 72);click(470, 218);click(85, 218)  # One Undo restores both.
+    else:
+        verify_text_pixels(pair, "organizer-pair-status", "PAIR DOES NOT FIT")
+        verify_text_pixels(pair, "organizer-pair-files-next", "NONE")
+        click(475, 72)  # Impossible Apply is inert.
+        park_preview()
+        rejected = shot("pair-fit-rejected")
+        verify_text_pixels(rejected, "organizer-pair-files-live", "45 X 75")
+        verify_text_pixels(rejected, "organizer-pair-term-live", f"{tx} X {ty}")
     click(602, 24)
     move_pointer(session, pointer, center)
     closed = shot("closed")
@@ -6218,7 +6439,11 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     acknowledged_key(session,"tab","desktop Window Switcher opened")
     large_chooser=shot("window-switcher-large-labels")
     verify_large_window_switcher(large_chooser)
+    verify_switcher_cancel_button(large_chooser,large=True)
     verify_text_pixels(large_chooser,"desktop-active-app","FILES ACTIVE")
+    click(((width-432)//2+370,(height-204)//2+20))
+    verify_text_pixels(shot("window-switcher-large-pointer-canceled"),"desktop-active-app","FILES ACTIVE")
+    acknowledged_key(session,"tab","desktop Window Switcher opened")
     click(((width-432)//2+100,(height-204)//2+149))
     verify_text_pixels(shot("window-switcher-large-pointer-activated"),"desktop-active-app","TERMINAL ACTIVE")
     acknowledged_key(session,"1","R031.1 user switched to Files app")
@@ -6267,7 +6492,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     contrast=shot("contrast-review-large")
     contrast_fields=[(42,249,120,"TOKENS"),(42,226,120,"MIN 4.50"),
                      (166,249,90,"BASE"),(264,249,90,"NEXT"),
-                     (166,226,90,"LIGHT"),(264,226,90,"DARK"),(205,67,145,"P PASS F FAIL")]
+                     (166,226,90,"LIGHT"),(264,226,90,"DARK")]
     for i,(base,next_value) in enumerate((("11.68P","15.17P"),("10.87P","13.53P"),
                                           ("09.37P","09.63P"),("10.48P","12.15P"),("08.29P","07.55P"))):
         contrast_fields.extend(((166,203-24*i,90,base),(264,203-24*i,90,next_value)))
@@ -6291,6 +6516,15 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((84,height-57))
     move_pointer(session,pointer,park);pointer=park
     verify_large_native_fields(shot("contrast-large-returned"),contrast_fields)
+    click((270,height-57))
+    move_pointer(session,pointer,park);pointer=park
+    summary=shot("contrast-summary-large")
+    verify_large_native_fields(summary,((42,180,145,"5/5"),(205,180,145,"5/5"),
+        (42,134,145,"ACTION"),(205,134,145,"ACTION"),(42,111,145,"08.29P"),(205,111,145,"07.55P"),
+        (42,90,306,"TOKENS ONLY MIN 4.50"),(205,67,145,"P PASS F FAIL")))
+    click((84,height-57))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("contrast-summary-large-returned"),contrast_fields)
     acknowledged_key(session,"a","R031.1 application launcher CLOSED")
     verify_crystal_light(shot("contrast-large-unchanged"))
     # Long indexed keywords must stay readable without executing the route.
@@ -6304,7 +6538,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     move_pointer(session,pointer,park);pointer=park
     review=shot("command-review-large-keywords")
     verify_large_native_fields(review,((42,249,306,"CONVERTER"),(42,225,306,"OPENS VIEW ONLY"),
-        (42,177,306,"RADIX HEX BINARY BITS"),(42,154,306,"DURATION SECONDS OCTAL"),(42,131,306,"BASES")))
+        (164,201,184,"EXACT MATCH"),(42,177,306,"RADIX HEX BINARY BITS"),(42,154,306,"DURATION SECONDS OCTAL"),(42,131,306,"BASES")))
     click((100,height-80))
     verify_text_pixels(shot("command-review-large-cancel"),"search-query","CONVERTER",(0,-81))
     # A is printable search input here, not a launcher shortcut. Use the
@@ -6317,6 +6551,39 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     # Large Labels is still active. Verify every reference line on the real
     # 21-row renderer and the relocated pointer targets at both viewports.
     click((460, height - 25))
+    click((90,height-58))  # About with the actual active Large Labels setting.
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("about-large-overview"),((36,281,308,"ABOUT INDIANOS"),
+        (42,249,304,"INDIANOS HOME CANVAS"),(42,226,304,"NATIVE RUST DESKTOP"),
+        (42,203,304,"QEMU ALPHA SCOPE"),(42,176,90,"DISPLAY"),(138,176,208,f"{width} X {height}")))
+    click((100,height-125))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("about-large-scope"),((36,281,308,"RELEASE SCOPE"),
+        (42,249,304,"QEMU DESKTOP ALPHA"),(42,226,304,"LAPTOPS NOT QUALIFIED"),
+        (42,203,304,"FILES IS READ ONLY"),(42,180,304,"WORKSTATION AND SERVER"),(42,157,304,"NOT IN THIS ALPHA")))
+    click((90,height-58));click((90,height-93))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("about-large-support"),((36,281,308,"DESKTOP HELP"),
+        (42,247,304,"FIND DESKTOP HELP"),(42,224,304,"CHOOSE A TOPIC BELOW")))
+    click((90,height-58));click((90,height-58))
+    click((115,height-237));click((275,height-274));click((110,height-163))
+    click((110,height-237))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("pointer-preset-large-review"),((42,256,304,"POINTER VISIBILITY"),
+        (42,233,236,"POINTER MARKS"),(286,233,60,"1/3"),
+        (42,210,176,"LOCATOR"),(224,210,120,"OFF > ON"),(42,187,176,"AXIS GUIDES"),(224,187,120,"OFF > OFF"),
+        (42,164,176,"ARROW"),(224,164,120,"OFF > ON"),(42,141,176,"TARGET"),(224,141,120,"OFF > OFF")))
+    click((270,height-107));click((270,height-107))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("pointer-preset-large-labels"),((42,233,236,"FOCUS AND LABELS"),
+        (42,187,176,"LARGE LABELS"),(224,187,120,"ON > OFF"),(42,164,176,"COOL ACCENT"),(224,164,120,"ON > OFF")))
+    click((105,height-68));click((105,height-87))
+    click((110,height-124));click((110,height-179))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("reading-preset-large-review"),((42,256,304,"SHELL CLARITY"),
+        (42,233,236,"DESKTOP AIDS"),(286,233,60,"1/3"),(42,210,176,"DIM WALLPAPER"),(224,210,120,"OFF > OFF"),
+        (42,187,176,"TOP BAR CONTR"),(224,187,120,"OFF > ON")))
+    click((105,height-68));click((104,height-87));click((104,height-87));click((100,height-57))
     click((100, height - 165))  # Shortcuts
     click((100, height - 216))  # Getting Started
     click((249,height-81))  # Tour, with large labels enabled.
@@ -6397,11 +6664,29 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     verify_large_layout_fields(shot("layout-gaps-large"),"gaps")
     click((100,height-84));click((100,height-84))
     click((270, height - 127))  # Screen Check.
+    move_pointer(session,pointer,park);pointer=park
+    tone_large=shot("screen-check-large-tone")
+    verify_large_native_fields(tone_large,((42,252,304,"SIX TONE STEPS"),(42,181,304,"DARK TO LIGHT")))
+    for value in range(256):
+        if color_at(tone_large,42+value,height-157)!=bytes((value,)*3):
+            raise AssertionError("Enlarged caption changed grayscale ramp")
+    click((190,height-86))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("screen-check-large-colors"),((42,252,304,"SIX COLOR CHANNELS"),(42,181,304,"R G B C M Y")))
+    click((295,height-86))
+    move_pointer(session,pointer,park);pointer=park
+    endpoint_large=shot("screen-check-large-endpoints")
+    verify_large_native_fields(endpoint_large,((42,254,304,"NEAR BLACK 0 TO 16"),(42,202,304,"NEAR WHITE 239 TO 255")))
+    for off,levels in ((225,(0,1,2,4,8,16)),(173,(239,247,251,253,254,255))):
+        for i,value in enumerate(levels):
+            if color_at(endpoint_large,43+50*i,height-off)!=bytes((value,)*3):
+                raise AssertionError("Enlarged endpoint captions changed diagnostic sample")
     click((190, height - 124))  # Labels.
     move_pointer(session, pointer, (width // 2, height - 12))
     pointer = (width // 2, height - 12)
     labels_large = shot("screen-check-large-labels")
     verify_text_pixels(labels_large, "settings-title", "SCREEN CHECK")
+    verify_large_native_fields(labels_large,((42,252,304,"LARGE LABEL SAMPLE"),))
     # Full-scale samples are deliberately short. Inspect independent glyph
     # masks in the real 3x renderer, not an isolated host-generated image.
     for text, y, ink in (("PANEL ABC 123", height - 223, bytes((38, 53, 80))),
@@ -6462,6 +6747,13 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     pins_large = shot("dock-pins-large-labels")
     quick_glyphs(pins_large, panel + 158, height - 128, 131, "START PRESET")
     verify_text_pixels(pins_large, "desktop-active-app", "FILES ACTIVE")
+    click((panel+185,height-234))
+    move_pointer(session,pointer,(width//2,height-12));pointer=(width//2,height-12)
+    swap_large=shot("dock-pins-swap-large-preview")
+    for x,offset,label in ((panel+9,201,"FILES"),(panel+154,201,"TERMINAL"),
+                           (panel+9,151,"TERMINAL"),(panel+154,151,"FILES")):
+        quick_glyphs(swap_large,x,height-offset,139,label)
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged") # Safe default Cancel.
     click((547, height - 25))
     # Short utility controls keep their full normal-height glyphs and both
     # focus edges when the actual enlarged-label preference is active.
@@ -6709,6 +7001,29 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     move_pointer(session, pointer, center)
     pointer = center
     verify_text_pixels(shot("tour-index-resume-original"), "help-tour-title", "APP SEARCH")
+    # Tour search practice uses the real launcher. Reviewing a match and
+    # backing out must never launch Notes or open the selected command.
+    click((269,height-115))
+    for char in "notes":
+        acknowledged_key(session,char,"desktop Apps search query acknowledged")
+    move_pointer(session,pointer,park);pointer=park
+    practice=shot("tour-search-practice")
+    verify_text_pixels(practice,"search-query","NOTES")
+    verify_text_pixels(practice,"tour-search-back","TO TOUR")
+    click((100,height-200))
+    verify_text_pixels(shot("tour-search-return"),"help-tour-title","APP SEARCH")
+    click((269,height-178));click((269,height-115))
+    for char in "help":
+        acknowledged_key(session,char,"desktop Apps search query acknowledged")
+    click((285,height-57));click((100,height-208))
+    verify_text_pixels(shot("tour-command-practice-review"),"settings-title","COMMAND REVIEW",(0,-35))
+    click((100,height-80));click((100,height-273))
+    click((100,height-200))
+    returned=shot("tour-command-practice-return")
+    verify_text_pixels(returned,"help-tour-title","COMMAND PALETTE")
+    verify_text_pixels(returned,"help-tour-progress","3/10 1 READ")
+    click((110,height-178))
+    verify_text_pixels(shot("tour-search-practice-resume-original"),"help-tour-title","APP SEARCH")
     # Try It can explore live Display/Accessibility, then return to the
     # very same lesson without marking it read or changing its details.
     for _ in range(3):
@@ -6755,6 +7070,20 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(power_lesson, "help-tour-title", "SESSION AND POWER")
     verify_text_pixels(power_lesson, "help-tour-detail", "POWER NEEDS CONFIRMATION")
     verify_text_pixels(power_lesson, "help-tour-progress", "9/10 3 READ")
+    no_power=len(session.output)
+    click((270,height-115))
+    guide=shot("tour-power-guide")
+    verify_text_pixels(guide,"settings-title","SESSION POWER GUIDE",(0,-11))
+    click((180,height-75))
+    verify_text_pixels(shot("tour-power-input-guide"),"settings-title","INPUT SAFETY",(0,-11))
+    for k in ("y","p","backspace"):
+        acknowledged_key(session,k,"desktop Session controls input acknowledged")
+    click((100,height-215))
+    returned=shot("tour-power-return")
+    verify_text_pixels(returned,"help-tour-title","SESSION AND POWER")
+    verify_text_pixels(returned,"help-tour-progress","9/10 3 READ")
+    if SHUTDOWN.encode() in session.output[no_power:]:
+        raise AssertionError("Tour power practice submitted an action")
     click((269, height - 178))
     move_pointer(session, pointer, (width - 30, height // 2))
     pointer = (width - 30, height // 2)
@@ -6985,12 +7314,72 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
         click((panel_x + 265, height - 230))
         park()
 
+    # Connect the indexed Data Size review to the very same session pins.
+    # Previewing and assigning never opens the tool or changes client state.
+    before_route_pin = len(session.output)
+    click((60, height - 24))
+    acknowledged_key(session, "s", "desktop Apps search opened")
+    click((260, height - 240))
+    for ch in "capacity":
+        acknowledged_key(session, ch, "desktop Apps search query acknowledged")
+    click((285, height - 57));click((100, height - 208))
+    click((270, height - 57))
+    move_pointer(session, pointer, park_at);pointer = park_at
+    route_pin = shot("command-pin-preview")
+    verify_text_pixels(route_pin, "settings-title", "PIN ROUTE?", (0,-35))
+    for field,label in (("target","DATA SIZE"),("left","FILES"),("right","TERMINAL"),("effect","NO APP WILL OPEN")):
+        verify_text_pixels(route_pin, "command-pin-"+field, label)
+    acknowledged_key(session,"ret",activate) # Safe default Cancel.
+    verify_text_pixels(shot("command-pin-canceled"),"settings-title","COMMAND REVIEW",(0,-35))
+    click((270,height-57))
+    acknowledged_key(session,"tab",focus)
+    acknowledged_key(session,"ret",activate)
+    verify_text_pixels(shot("command-pin-assigned"),"settings-title","COMMAND REVIEW",(0,-35))
+    click((270,height-57))
+    move_pointer(session,pointer,park_at);pointer=park_at
+    assigned_route=shot("command-pin-reopened")
+    verify_text_pixels(assigned_route,"command-pin-left","DATA SIZE")
+    verify_text_pixels(assigned_route,"command-pin-right","TERMINAL")
+    verify_text_pixels(assigned_route,"desktop-active-app","FILES ACTIVE")
+    acknowledged_key(session,"ret",activate)
     open_pins()
+    assigned=shot("command-pin-dock")
+    verify_dock_pin_label(assigned,False,"DATA SIZE")
+    verify_dock_pin_label(assigned,True,"TERMINAL")
+    click((panel_x+65,height-85));park()
+    verify_dock_pin_label(shot("command-pin-undone"),False,"FILES")
+    if any(marker.encode() in session.output[before_route_pin:] for marker in (ACK,NAMED_COMMIT,COMMITTED,READBACK,SHUTDOWN)):
+        raise AssertionError("Pin route leaked client input or storage action")
+    # Existing unrelated pin tests continue from their original assignments.
     pins = shot("pins")
     verify_text_pixels(pins, "dock-pins-title", "DOCK PINS")
     verify_text_pixels(pins, "dock-pins-redo", "REDO")
     verify_dock_pin_label(pins, False, "FILES")
     verify_dock_pin_label(pins, True, "TERMINAL")
+    verify_text_pixels(pins,"dock-pins-swap","SWAP")
+    click((panel_x+185,height-234))
+    outside=(panel_x-20,height//2)
+    move_pointer(session,pointer,outside);pointer=outside
+    swap=shot("pins-swap-preview")
+    verify_text_pixels(swap,"dock-pins-title","SWAP PINS?")
+    for field,label in (("left-now","FILES"),("right-now","TERMINAL"),
+                        ("left-next","TERMINAL"),("right-next","FILES")):
+        verify_text_pixels(swap,"dock-pins-swap-"+field,label)
+    acknowledged_key(session,"ret",activate) # Explicitly focused Cancel, not Apply.
+    verify_dock_pin_label(shot("pins-swap-cancel"),False,"FILES")
+    click((panel_x+185,height-234))
+    acknowledged_key(session,"tab",focus)
+    acknowledged_key(session,"ret",activate)
+    applied=shot("pins-swap-applied")
+    verify_dock_pin_label(applied,False,"TERMINAL")
+    verify_dock_pin_label(applied,True,"FILES")
+    verify_text_pixels(applied,"desktop-active-app","FILES ACTIVE")
+    click((panel_x+65,height-85));park()
+    verify_dock_pin_label(shot("pins-swap-undone"),False,"FILES")
+    click((panel_x+260,height-233));park()
+    verify_dock_pin_label(shot("pins-swap-redone"),False,"TERMINAL")
+    click((panel_x+65,height-85));park()
+    verify_dock_pin_label(shot("pins-swap-restored"),False,"FILES")
     click((panel_x + 65, height - 152))  # Edit Left
     for _ in range(2):
         click((panel_x + 100, height - 153))
@@ -7523,7 +7912,7 @@ def verify_large_window_switcher(frame, *, exact_geometry: bool=False) -> None:
     width,height=frame[:2]
     left,top=(width-432)//2,(height-204)//2
     ink,white=bytes((38,53,80)),bytes((255,255,255))
-    labels=[(left+18,top+10,396,"WINDOW SWITCHER",ink),
+    labels=[(left+18,top+10,300,"WINDOW SWITCHER",ink),
             (left+23,top+51,248,"1 FILES",ink),
             (left+280,top+51,132,"ACTIVE",ink),
             (left+23,top+107,248,"2 TERMINAL",white),
@@ -7559,6 +7948,20 @@ def verify_switcher_geometry(frame: tuple[int, int, bytes], selected: int,
         state = "selected" if selected == index else "open"
         verify_text_pixels(frame, f"switcher-{app}-geometry-{state}",
                            f"X {x} Y {y} W {ww} H {wh}")
+
+
+def verify_switcher_cancel_button(frame, *, large: bool=False) -> None:
+    width,height=frame[:2]
+    left,top=(width-432)//2,(height-(204 if large else 176))//2
+    x,y=left+(332 if large else 336),top+(10 if large else 13)
+    # The enlarged label uses a 2-pixel horizontal and 3-pixel vertical font.
+    for dy in range(21 if large else 14):
+        for dx in range(72):
+            i,bit=divmod(dx,12)
+            lit=bit<10 and GLYPHS["CANCEL"[i]][dy//(3 if large else 2)]&(1<<(4-bit//2))
+            expected=bytes((255,255,255) if lit else (83,65,145))
+            if color_at(frame,x+dx,y+dy)!=expected:
+                raise AssertionError("Switcher Cancel control lost a glyph or its background")
 
 
 def exercise_window_switcher(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
@@ -7612,6 +8015,17 @@ def exercise_window_switcher(session: QemuSession, folder: Path, size: tuple[int
     verify_text_pixels(changed_selection, "desktop-active-app", "FILES ACTIVE")
     acknowledged_key(session, "a", canceled)
     verify_text_pixels(shot("cancel"), "desktop-active-app", "FILES ACTIVE")
+    # Exercise the explicit native Cancel control, not a click-away.
+    acknowledged_key(session, "tab", opened)
+    verify_switcher_cancel_button(shot("explicit-cancel-ready"))
+    target=((width-432)//2+370,(height-176)//2+20)
+    move_pointer(session,park,target)
+    pointer_button(session,target,1)
+    since=len(session.output)
+    pointer_button(session,target,0)
+    session.until("desktop Window Switcher pointer closed",20,since=since)
+    move_pointer(session,target,park)
+    verify_text_pixels(shot("explicit-cancel-closed"),"desktop-active-app","FILES ACTIVE")
 
     acknowledged_key(session, "m", "R031.1 Terminal minimized")
     acknowledged_key(session, "tab", opened)

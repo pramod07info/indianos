@@ -8,7 +8,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 try:
     from test_slint_about_qemu import (verify_recovery_card_events, card_frame_work, recovery_card_frame_work,
-        FRAME_PRESENTED_LINE, FRAME_PUBLISHED_LINE)
+        FRAME_PRESENTED_LINE, FRAME_PUBLISHED_LINE, verify_about_pointer_journey, about_pointer_targets, ABOUT_POINTER_SCOPE, exercise_about_pointer, ABOUT_POINTER_CAPTURES)
     from test_slint_panel_qemu import (ACK, HEAP_RECOVERY, PROBE, verify_heap_recovery,
                                        verify_rejected_surface, verify_terminal_isolation,
                                        interaction_sample, interaction_observations, exercise_input,
@@ -72,6 +72,66 @@ class SettingsFrameWorkEvidence(unittest.TestCase):
             truncated=before[:-len(self.published)]
             with self.assertRaises(AssertionError):
                 recovery_card_frame_work(truncated+self.published+after,len(truncated),geometry)
+
+    def test_about_native_pointer_cancel_and_fresh_close_are_independently_replayable(self):
+        for geometry in ((640,480),(1280,800)):
+            body,back=about_pointer_targets(geometry)
+            def frame(event=b""):
+                return self.presented+self.metrics(*geometry,calls=1000)+event+self.published
+            def pointer(target,buttons):
+                x,y=target
+                return (f"IndianOS user: desktop physical pointer x=0x{x:08x} "
+                        f"y=0x{y:08x} buttons=0x{buttons:08x}\n").encode()
+            press=pointer(body,1)
+            held=pointer(back,1)
+            release=pointer(back,0)
+            good=(frame(self.opened)+frame()+pointer(body,0)+frame()+press+
+                  frame()+held+frame()+release+frame(self.closed)+held+
+                  frame()+release+frame(self.opened))
+            actual=verify_about_pointer_journey(good,geometry)
+            self.assertEqual(actual["scope"],ABOUT_POINTER_SCOPE)
+            self.assertEqual([row["buttons"] for row in actual["states"]],[1,1,0,1,0])
+            self.assertEqual([row["y"] for row in actual["states"]],[body[1],back[1],back[1],back[1],back[1]])
+            bad=(
+                good.replace(press,b"",1), # missing press
+                good.replace(press,press+press,1), # duplicate
+                good.replace(frame()+held,held,1), # stale/absent presented frame
+                good.replace(frame()+held,self.presented+self.metrics(800,600,calls=1000)+self.published+held,1), # wrong viewport
+                good.replace(frame()+release+frame(self.closed),frame(self.closed)+release,1), # close before release
+                good.replace(frame(self.closed)+held,frame(self.closed)+frame()+held,1), # close from a different frame
+                good.replace(frame()+press,frame()+press+b"prefix "+press,1), # forged exact marker
+                good.replace(frame()+release,frame()+release+b"IndianOS user: "+ACK.encode()+b"\n",1),
+                good.replace(held, pointer((back[0]-1,back[1]),1),1),
+            )
+            for index,data in enumerate(bad):
+                with self.subTest(geometry=geometry,index=index),self.assertRaises(AssertionError):
+                    verify_about_pointer_journey(data,geometry)
+
+    def test_about_physical_route_uses_one_fresh_click_after_the_inert_hold(self):
+        from types import SimpleNamespace
+        for geometry in ((640,480),(1280,800)):
+            body,back=about_pointer_targets(geometry);park=(geometry[0]-36,52)
+            session=SimpleNamespace(output=bytearray(),until=lambda *a,**k: None)
+            calls=[]
+            def move(_session,previous,target,buttons=0):
+                calls.append(("move",previous,target,buttons))
+            def button(_session,target,buttons):
+                calls.append(("button",target,buttons))
+            def capture(_session,folder,name):
+                calls.append(("capture",name));return geometry
+            with patch("test_slint_about_qemu.move_pointer",side_effect=move), \
+                 patch("test_slint_about_qemu.pointer_button",side_effect=button), \
+                 patch("test_slint_about_qemu.picture",side_effect=capture), \
+                 patch("test_slint_about_qemu.verify_card") as cards, \
+                 patch("test_slint_about_qemu.verify_text_pixels") as settings, \
+                 patch("test_slint_about_qemu.verify_read_only_input"):
+                exercise_about_pointer(session,Path("."),geometry,park)
+            self.assertEqual(calls,[("move",park,body,0),("button",body,1),
+                ("move",body,back,1),("capture",ABOUT_POINTER_CAPTURES[0]),("button",back,0),
+                ("capture",ABOUT_POINTER_CAPTURES[1]),("button",back,1),("button",back,0),
+                ("capture",ABOUT_POINTER_CAPTURES[2]),("move",back,park,0)])
+            self.assertEqual(cards.call_count,2)
+            settings.assert_called_once_with(geometry,"settings-title","SETTINGS")
 
 
 class SlintPid4RecoveryEvidence(unittest.TestCase):

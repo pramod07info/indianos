@@ -43,17 +43,28 @@ pub(super) const ACTIONS: &[LauncherChoice] = &[
 
 const GRAYS: [u32; 6] = [0, 32, 80, 144, 208, 255];
 
+// Enlarge the descriptive labels without scaling any diagnostic sample.
+fn caption(row:&mut SceneRow<'_>,y:i32,text:&[u8],ink:u32,large:bool){
+    #[cfg(not(feature="slint-about"))]
+    if large { super::dock_quick::fitted_label(row,42,y,304,text,true,ink);return; }
+    #[cfg(feature="slint-about")] let _=large;
+    row.text(42,y,text,ink);
+}
+
+
 pub(super) fn draw(row: &mut SceneRow<'_>, h: i32, pattern: Pattern, manager: &Manager,
     [ink, title, button, white]: [u32; 4], rgb: impl Fn(u32, u32, u32) -> u32) {
+    #[cfg(not(feature="slint-about"))] let large=manager.access_tools.large_labels();
+    #[cfg(feature="slint-about")] let large=false;
     match pattern {
         Pattern::Tones => {
-            row.text(42,h-252,b"SIX TONE STEPS",ink);
+            caption(row,h-252,b"SIX TONE STEPS",ink,large);
             for (i, level) in GRAYS.into_iter().enumerate() {
                 let x = 42 + 50*i as i32;
                 row.fill(x,h-227,45,37,ink);
                 row.fill(x+1,h-226,43,35,rgb(level,level,level));
             }
-            row.text(42,h-176,b"DARK TO LIGHT",ink);
+            caption(row,h-if large{181}else{176},b"DARK TO LIGHT",ink,large);
             #[cfg(not(feature="slint-about"))]
             if (h-159..h-145).contains(&row.y) {
                 // One framebuffer pixel per integer level: no interpolation,
@@ -65,13 +76,13 @@ pub(super) fn draw(row: &mut SceneRow<'_>, h: i32, pattern: Pattern, manager: &M
         }
         #[cfg(not(feature="slint-about"))]
         Pattern::Colors => {
-            row.text(42,h-252,b"SIX COLOR CHANNELS",ink);
+            caption(row,h-252,b"SIX COLOR CHANNELS",ink,large);
             for (i,(r,g,b)) in [(255,0,0),(0,255,0),(0,0,255),(0,255,255),(255,0,255),(255,255,0)].into_iter().enumerate() {
                 let x=42+50*i as i32;
                 row.fill(x,h-227,45,37,ink);
                 row.fill(x+1,h-226,43,35,rgb(r,g,b));
             }
-            row.text(42,h-176,b"R G B C M Y",ink);
+            caption(row,h-if large{181}else{176},b"R G B C M Y",ink,large);
             // Three independent full 8-bit primary ramps. The unlit
             // channels must stay exactly zero even under another RGB mask.
             if (h-159..h-144).contains(&row.y) {
@@ -84,23 +95,28 @@ pub(super) fn draw(row: &mut SceneRow<'_>, h: i32, pattern: Pattern, manager: &M
         }
         #[cfg(not(feature="slint-about"))]
         Pattern::Geometry => {
-            row.text(42,h-252,b"ONE PIXEL GRID",ink);
+            caption(row,h-252,b"ONE PIXEL GRID",ink,large);
             let black=rgb(0,0,0);let white=rgb(255,255,255);
             // Fixed framebuffer pixels, independent of theme and reading aids.
             row.fill(42,h-227,294,38,black);
-            for i in 0..92 {
-                row.fill(44+i,h-225,1,34,if i%2==0 {white}else{black});
-            }
-            for i in 0..34 {
-                row.fill(144,h-225+i,92,1,if i%2==0 {white}else{black});
-            }
-            for y in 0..8 {
-                for x in 0..8 {
-                    let c=if (x+y)%2==0 {white}else{black};
-                    row.fill(244+x*4,h-224+y*4,4,4,c);
+            // The black rectangle is already painted. Each scanline
+            // emits only the visible white runs, not 190 off-row rectangles
+            // and redundant black writes. Geometry remains physical pixels.
+            if (h-225..h-191).contains(&row.y) {
+                for i in (0..92).step_by(2) {
+                    row.fill(44+i,row.y,1,1,white);
+                }
+                if (row.y-(h-225))%2==0 {
+                    row.fill(144,row.y,92,1,white);
                 }
             }
-            row.text(42,h-176,b"VERT HORIZ CHECKER",ink);
+            if (h-224..h-192).contains(&row.y) {
+                let parity=((row.y-(h-224))/4)%2;
+                for x in (parity..8).step_by(2) {
+                    row.fill(244+x*4,row.y,4,1,white);
+                }
+            }
+            caption(row,h-if large{181}else{176},b"VERT HORIZ CHECKER",ink,large);
         }
         #[cfg(not(feature="slint-about"))]
         Pattern::Ends => {
@@ -110,7 +126,7 @@ pub(super) fn draw(row: &mut SceneRow<'_>, h: i32, pattern: Pattern, manager: &M
                 (b"NEAR BLACK 0 TO 16".as_slice(),h-252,[0,1,2,4,8,16]),
                 (b"NEAR WHITE 239 TO 255".as_slice(),h-200,[239,247,251,253,254,255]),
             ] {
-                row.text(42,top,caption,ink);
+                self::caption(row,top-if large{2}else{0},caption,ink,large);
                 for (i,level) in levels.into_iter().enumerate(){
                     let x=42+50*i as i32;
                     row.fill(x,top+20,45,29,ink);
@@ -123,7 +139,7 @@ pub(super) fn draw(row: &mut SceneRow<'_>, h: i32, pattern: Pattern, manager: &M
             if manager.access_tools.large_labels() {
                 // Same bounded glyph renderer and active shell colors as
                 // native controls. Short samples fit at full 3x scale.
-                row.text(42,h-252,b"LARGE LABEL SAMPLE",ink);
+                caption(row,h-252,b"LARGE LABEL SAMPLE",ink,true);
                 row.fill(42,h-226,294,27,title);
                 super::desktop_accessibility_extra::label(row,53,h-223,272,b"PANEL ABC 123",ink);
                 row.fill(42,h-191,294,27,button);
@@ -137,16 +153,16 @@ pub(super) fn draw(row: &mut SceneRow<'_>, h: i32, pattern: Pattern, manager: &M
             row.text(53,h-185,b"BUTTON LABEL ABCXYZ",white);
         }
         Pattern::Focus => {
-            row.text(42,h-252,b"TAB TO CHECK FOCUS",ink);
-            row.text(42,h-230,if manager.access & HIGH_CONTRAST != 0 {
+            caption(row,h-252,b"TAB TO CHECK FOCUS",ink,large);
+            caption(row,h-230,if manager.access & HIGH_CONTRAST != 0 {
                 b"HIGH CONTRAST ON"
-            } else { b"HIGH CONTRAST OFF" },ink);
+            } else { b"HIGH CONTRAST OFF" },ink,large);
             let cue: &[u8] = if manager.access_tools.outline_focus() { b"FOCUS OUTLINE" }
                 else if manager.access_tools.large_labels() { b"FOCUS UNDERLINE" }
                 else if manager.access & STRONG_FOCUS != 0 { b"STRONG FOCUS BAND" }
                 else { b"STANDARD FOCUS BAND" };
-            row.text(42,h-208,cue,ink);
-            row.text(42,h-184,b"NO SETTINGS ARE CHANGED",ink);
+            caption(row,h-208,cue,ink,large);
+            caption(row,h-184,b"NO SETTINGS ARE CHANGED",ink,large);
         }
     }
 }
@@ -239,6 +255,31 @@ mod tests {
             assert_eq!(manager.launcher_focus,Some(DISPLAY_ENTRY_INDEX));
             assert_eq!(manager.frame.windows,windows);
             assert_eq!(manager.access,access);
+        }
+    }
+
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn scanline_grid_matches_independent_pixel_predicate_for_entire_rectangle(){
+        for (w,h) in [(640u16,480u16),(1280,800)]{
+            let mut m=desktop_at(w,h);m.open_settings();
+            m.settings=Some(SettingsPage::ScreenCheck(Pattern::Geometry));
+            let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+            for access in [0,HIGH_CONTRAST]{
+                m.access=access;
+                for mask in [[0xff0000,0xff00,0xff],[0xff,0xff00,0xff0000]]{
+                    for y in h-227..h-189 {
+                        let mut pixels=vec![0;w as usize];m.render_row(y,&mut pixels,mask,|_,_,_|Some(())).unwrap();
+                        let yy=i32::from(y)-i32::from(h);
+                        for x in 42..336usize {
+                            let vertical=(44..136).contains(&x)&&(-225..-191).contains(&yy)&&(x-44)%2==0;
+                            let horizontal=(144..236).contains(&x)&&(-225..-191).contains(&yy)&&(yy+225)%2==0;
+                            let checker=(244..276).contains(&x)&&(-224..-192).contains(&yy)&&((x-244)/4+(yy+224)as usize/4)%2==0;
+                            assert_eq!(pixels[x],if vertical||horizontal||checker{0xffffff}else{0},"{w} {access} {x} {yy}");
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -345,6 +386,56 @@ mod tests {
                 assert!(m.access_tools.large_labels());
                 assert_eq!(m.frame.windows,windows);
                 assert_eq!(m.front(),1);
+            }
+        }
+    }
+
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn enlarged_diagnostic_captions_keep_exact_samples_and_full_labels(){
+        use super::super::{font,desktop_accessibility_extra::LARGE_LABELS};
+        for (w,h) in [(640u16,480u16),(1280,800)]{
+            let mut m=desktop_at(w,h);let old=m.frame.windows;let active=m.front();m.open_settings();
+            let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+            m.access_tools.apply(LARGE_LABELS,&mut m.launcher_focus);
+            for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+                m.access=access;
+                for (pattern,labels) in [
+                    (Pattern::Tones,vec![(252,b"SIX TONE STEPS".as_slice()),(181,b"DARK TO LIGHT")]),
+                    (Pattern::Colors,vec![(252,b"SIX COLOR CHANNELS".as_slice()),(181,b"R G B C M Y")]),
+                    (Pattern::Geometry,vec![(252,b"ONE PIXEL GRID".as_slice()),(181,b"VERT HORIZ CHECKER")]),
+                    (Pattern::Ends,vec![(254,b"NEAR BLACK 0 TO 16".as_slice()),(202,b"NEAR WHITE 239 TO 255")]),
+                    (Pattern::Labels,vec![(252,b"LARGE LABEL SAMPLE".as_slice())]),
+                    (Pattern::Focus,vec![(252,b"TAB TO CHECK FOCUS".as_slice()),(230,if access==0{b"HIGH CONTRAST OFF"}else{b"HIGH CONTRAST ON"}),
+                         (208,b"FOCUS UNDERLINE"),(184,b"NO SETTINGS ARE CHANGED")]),
+                ]{
+                    m.settings=Some(SettingsPage::ScreenCheck(pattern));
+                    for (off,text) in labels{
+                        let span=304;let scale=if text.len()*18<=span{3}else{2};
+                        let pitch=if text.len()*6*scale<=span{6*scale}else{5*scale+1};
+                        assert!((text.len()-1)*pitch+5*scale<=span);
+                        for dy in 0..21{
+                            let mut row=vec![0;w as usize];m.render_row(h-off+dy as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+                            for dx in 0..span{
+                                let (i,l)=(dx/pitch,dx%pitch);
+                                let lit=i<text.len()&&l<5*scale&&font::glyph(text[i])[dy/3]&(1<<(4-l/scale))!=0;
+                                assert_eq!(row[42+dx]==ink,lit,"{w} {text:?} {dx},{dy}");
+                            }
+                        }
+                    }
+                    let mut row=vec![0;w as usize];
+                    if matches!(pattern,Pattern::Tones|Pattern::Colors){
+                        m.render_row(h-157,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+                        for v in 0..256 {assert_eq!(row[42+v],if pattern==Pattern::Tones{v as u32*0x010101}else{(v as u32)<<16});}
+                    }
+                    if pattern==Pattern::Ends{
+                        for (off,levels) in [(225,[0,1,2,4,8,16]),(173,[239,247,251,253,254,255])]{
+                            m.render_row(h-off,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+                            for (i,v) in levels.into_iter().enumerate(){assert_eq!(row[43+50*i],v*0x010101);}
+                        }
+                    }
+                    assert_eq!(m.access,access);assert!(m.access_tools.large_labels());assert_eq!(m.frame.windows,old);assert_eq!(m.front(),active);
+                }
             }
         }
     }

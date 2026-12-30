@@ -809,3 +809,72 @@ at audit time. B06, D04, D05 and D08 remain In progress; actual fatal
 component allocation failure, active gesture interruption, physical
 latency, graphics/asset release licensing and real hardware qualification
 remain open. Native default and Slint opt-in are unchanged.
+
+### Exact #1098 merged-main and #1100 PR Settings replay (2026-12-30)
+
+**Owner:** IndianOS project maintenance. **Checked:** 2026-12-30 00:33 UTC.
+Independent offline replay checked both exact revisions, all six ZIP sizes,
+CRC and SHA-256 digests, matrix summaries against the independently parsed
+viewport receipts, actual G4 recovery sources and the controlled allocator
+pressure proofs.
+
+| Source | Viewport or matrix | Artifact / run | Bytes | SHA-256 |
+| --- | --- | --- | ---: | --- |
+| [24773f8](https://github.com/pramod07info/indianos/commit/24773f828177048e49d7d40b65bce266767918a9) (merged #1098) | 1280×800 | [18195467652](https://github.com/pramod07info/indianos/actions/runs/52642365048/artifacts/18195467652) | 1,477,772 | `b1dbe736f10a4198c32d1cc04ad7e3bd36ddaedb74ff69cfe1f1a276ae0f128c` |
+| Same | 640×480 | [18196028402](https://github.com/pramod07info/indianos/actions/runs/52642365048/artifacts/18196028402) | 1,328,586 | `1d894e2d3572ef2a9eade50c534c15acf6559d1fa3285d2bb6e0b851f0c53821` |
+| Same | matrix | [18197195599](https://github.com/pramod07info/indianos/actions/runs/52642365048/artifacts/18197195599) | 1,513 | `1ec1aecce872c7c532afa3f6a03495096c3583a8cb5544cc2ff827c9488d20cd` |
+| [dc71720](https://github.com/pramod07info/indianos/commit/dc71720b2b92900e4d6fb8d79d5e1f2afc34009f) (PR #1100) | 1280×800 | [18196636725](https://github.com/pramod07info/indianos/actions/runs/52642609749/artifacts/18196636725) | 1,478,722 | `d23c65ee688213adcece2a78bb90fe471f7392e0365cb6cfbf7c4ae9b70fea2f` |
+| Same | 640×480 | [18195864565](https://github.com/pramod07info/indianos/actions/runs/52642609749/artifacts/18195864565) | 1,329,383 | `2d7daf3b50b977cf87170e2567ed4ea8b9f0b5f377d0e327325c48d60c59e1fd` |
+| Same | matrix | [18197280326](https://github.com/pramod07info/indianos/actions/runs/52642609749/artifacts/18197280326) | 1,508 | `7a597531c7313b6e80e90c6e40bfc3e1fcafe40d4e77679d7dd7f7ac2acbb29c` |
+
+Each of the four actual healthy guests recorded 46 card transitions, 3,352
+retained bytes and a 4,688-byte ordinary peak. Each controlled pressure
+probe (healthy, pre-fault and replacement) reclaimed exactly 4,056 live
+bytes after reaching 32,728 bytes. Final Files frames, exact recovery ELF
+and initramfs identities and bounded frame-work receipts all passed.
+These older receipts correctly fail the newer explicit About pointer
+evidence requirement; no pointer proof is retroactively awarded.
+
+**D01/D02 subsequent local implementation, not yet guest-verified:** the
+opt-in Slint About CI journey now uses a genuine native pointer sequence
+for its first visit in place of one keyboard exit. It presses an inert
+card-body area, holds across the Back control, verifies the card remains
+visible while held and after release, then performs a fresh click to Back.
+The native renderer's usual fallback and action index are unchanged.
+The independent archive audit must replay the exact acknowledged
+button sequence and geometry, associate the fresh press with the same
+published close frame, verify the held/released pictures are still the
+Slint card and the third picture is Settings, and reject unrelated Terminal
+input or a stale, duplicate or misordered pointer receipt. Both viewport
+CI replays require this evidence; older archives remain replayable only
+without the new strict requirement. The existing 46 transition contract,
+recovery and pressure tests are preserved. Local negative-control tests
+passed; real new QEMU evidence is pending. This tests native routing
+on the opt-in painted Slint card, not a fault inside an active Slint
+component gesture or a production Slint application. D01, D02, B06, D04,
+D05 and D08 remain in progress; no default promotion or hardware claim.
+
+### Repaired #1100 exact-head Settings pilot replay (2026-12-30)
+
+**Owner:** IndianOS project maintenance. **Checked:** 2026-12-30 02:34 UTC.
+The replacement PR head
+[53a0794e](https://github.com/pramod07info/indianos/commit/53a0794e25040dcf0f210948054f16f7f578e3b9)
+passed the opt-in Slint pilot. Independently replayed the actual
+[run 52655372426](https://github.com/pramod07info/indianos/actions/runs/52655372426)
+with required final Files, recovery frame work, indexed recovery sources,
+heap pressure and the matrix summary. All three downloaded ZIPs passed
+size, CRC and SHA-256 checks.
+
+| Viewport | Artifact | Bytes | SHA-256 |
+| --- | --- | ---: | --- |
+| 1280×800 | [18200388970](https://github.com/pramod07info/indianos/actions/runs/52655372426/artifacts/18200388970) | 1,478,687 | `19be2ff028dc804f9f86a5482f69897ef07e08cfc324e1a6bb67a34103019ddd` |
+| 640×480 | [18202220217](https://github.com/pramod07info/indianos/actions/runs/52655372426/artifacts/18202220217) | 1,329,294 | `3b4f030067b08b2f33443169fb8c3f345f80e419305cc28964fc774a3f8a1ee2` |
+| Matrix | [18200094823](https://github.com/pramod07info/indianos/actions/runs/52655372426/artifacts/18200094823) | 1,510 | `658df3aa87cf38f9cf8e9e5acf8e36e5bd17592f5e7704d6d2154d4632d19803` |
+
+Both guests recorded the same 46-transition contract, 3,352 retained bytes
+and 4,688 ordinary peak. Healthy and both recovery pressure probes reached
+32,728 bytes and reclaimed to 4,056. Shared recovery source identities and
+matrix-to-viewport bindings passed. This is the repaired head's evidence
+only, not the new held-pointer test or an active Slint gesture fault. The
+native renderer remains the default and D01, D02, B06, D04, D05 and D08
+remain in progress.

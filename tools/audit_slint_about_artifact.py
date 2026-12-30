@@ -14,7 +14,7 @@ from test_normal_desktop_qemu import retained_service, executable_bytes, unique_
 from test_slint_about_qemu import (
     OPENS, VIEWPORTS, verify_card, verify_display, verify_shortcuts_card,
     verify_samples, recovery_card_frame_work, verify_transient_restart, verify_recovery_pressure,
-    verify_boot_windows, verify_text_pixels, color_at,
+    verify_boot_windows, verify_text_pixels, color_at, ABOUT_POINTER_CAPTURES, verify_about_pointer_journey,
 )
 
 RECOVERY = "pid4-recovery/"
@@ -152,7 +152,11 @@ def audit(path: Path, revision: str, digest: str, viewport: str) -> dict:
         # Older receipts lacked the final unobstructed Files capture. Do not
         # award that proof to those artifacts; require and verify it if present.
         final_files = "06-native-files-restored.ppm"
-        if healthy not in (HEALTHY, HEALTHY | {final_files}):
+        pointer_indexed = "about_pointer_journey" in receipt
+        expected_healthy = HEALTHY | {final_files} | set(ABOUT_POINTER_CAPTURES)
+        if (pointer_indexed and healthy != expected_healthy) or (
+            not pointer_indexed and healthy not in (HEALTHY, HEALTHY | {final_files})
+        ):
             raise AssertionError("unexpected healthy capture inventory")
         recovery = {name for name in names if name.startswith(RECOVERY)
                     and "/" not in name[len(RECOVERY):] and name.endswith((".ppm", ".log"))}
@@ -206,7 +210,15 @@ def audit(path: Path, revision: str, digest: str, viewport: str) -> dict:
             f = frame(final_files)
             verify_text_pixels(f, "desktop-active-app", "FILES ACTIVE")
             verify_text_pixels(f, "files-note", "HELLO INDIANOS", require_clear_files_canvas=True)
-        actual = compare_measurements(receipt, evidence("slint-about.serial.log"), geometry)
+        healthy_serial = evidence("slint-about.serial.log")
+        actual = compare_measurements(receipt, healthy_serial, geometry)
+        if pointer_indexed:
+            pointer = verify_about_pointer_journey(healthy_serial, geometry)
+            if receipt["about_pointer_journey"] != pointer:
+                raise AssertionError("receipt disagrees with replayed About pointer journey")
+            for name in ABOUT_POINTER_CAPTURES[:2]:
+                verify_card(frame(name))
+            verify_text_pixels(frame(ABOUT_POINTER_CAPTURES[2]),"settings-title","SETTINGS")
         serial = evidence(RECOVERY + "transient-compositor.serial.log")
         debugger = evidence(RECOVERY + "transient-compositor-debugger.log")
         boundary = fault_boundary(debugger)
@@ -235,6 +247,8 @@ def audit(path: Path, revision: str, digest: str, viewport: str) -> dict:
                 "retained_heap_bytes": actual["About"], "peak_heap_bytes": actual["Peak"],
                 "cold_display_frame_cycles": actual["ColdFrame"], "max_warm_display_frame_cycles": actual["WarmFrame"],
                 "frame_scope": FRAME_SCOPE, "recovery_scope": RECOVERY_SCOPE}
+        if pointer_indexed:
+            result["about_pointer_journey"] = pointer
         if "Pressure" in actual:
             result["pid4_heap_pressure"] = actual["Pressure"]
         if "pid4_recovery_heap_pressure" in receipt:
@@ -323,6 +337,8 @@ def main():
                         help="require indexed source binaries and replay their debugger symbols")
     parser.add_argument("--require-heap-pressure", action="store_true",
                         help="require exact controlled pressure/reclaim receipts in healthy and replacement PID4 sessions")
+    parser.add_argument("--require-about-pointer", action="store_true",
+                        help="require exact healthy About held/released/fresh native pointer evidence")
     parser.add_argument("--peer-artifact", type=Path,
                         help="replay a distinct archive for the other supported viewport")
     parser.add_argument("--peer-sha256", help="known digest of the peer archive")
@@ -339,6 +355,8 @@ def main():
         if args.require_heap_pressure and any(not view.get("pid4_heap_pressure") or not view.get("pid4_recovery_heap_pressure")
                                               for view in result["viewports"].values()):
             raise AssertionError("matrix missing healthy or replacement PID4 pressure receipt")
+        if args.require_about_pointer and any(not view.get("about_pointer_journey") for view in result["viewports"].values()):
+            raise AssertionError("matrix missing About pointer journey")
         if args.matrix_summary is not None:
             verify_matrix_summary(args.matrix_summary,args.matrix_summary_sha256,result)
         print(json.dumps(result, indent=2, sort_keys=True))
@@ -352,6 +370,8 @@ def main():
         raise AssertionError("missing indexed recovery source bundle")
     if args.require_heap_pressure and (not result.get("pid4_heap_pressure") or not result.get("pid4_recovery_heap_pressure")):
         raise AssertionError("missing healthy or replacement PID4 pressure receipt")
+    if args.require_about_pointer and not result.get("about_pointer_journey"):
+        raise AssertionError("missing About pointer journey")
     print(json.dumps(result, indent=2, sort_keys=True))
 
 

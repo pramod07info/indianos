@@ -1069,6 +1069,28 @@ fn switcher_modal_mouse_dismissal_and_drag_out_never_click_through(){
 }
 
 #[test]
+fn native_switcher_explicit_pointer_cancel_preserves_both_windows_and_focus(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut frame=initial();
+  for (at,value) in [(8,width),(10,height),(32,290),(34,170),(48,width-30),(50,100)]{
+   frame[at..at+2].copy_from_slice(&value.to_le_bytes());
+  }
+  let mut m=Manager::new(&frame).unwrap();
+  m.control(b"Km").unwrap();
+  let before=m.wire();
+  let target=((width-432)/2+370,(height-176)/2+20);
+  m.control(b"WO").unwrap();
+  m.control(&pointer(target.0,target.1,true)).unwrap();
+  assert_eq!(m.launcher_mode(),4);
+  m.control(&pointer(target.0,target.1,false)).unwrap();
+  assert_eq!(m.launcher_mode(),0);
+  assert_eq!(m.front(),1);
+  assert_eq!(&m.wire()[16..48],&before[16..48]);
+  assert_eq!(m.wire()[40],before[40]);
+ }
+}
+
+#[test]
 fn switcher_invalid_messages_are_atomic_and_input_loss_closes_only_this_modal(){
  let mut m=Manager::new(&initial()).unwrap();
  m.control(b"Ka").unwrap();

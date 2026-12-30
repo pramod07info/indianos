@@ -135,3 +135,20 @@ blank with an explicit explanation. Back Review returns to Compare Map
 focus. Both maps are read-only; existing explicit Apply Saved / Apply
 Files / Apply Terminal controls remain the only restore operations.
 No new history, persistence or separate compositor is introduced.
+
+### Fit two floating windows without resizing
+
+Choose **Pair Fit** in the native Window Organizer. Side by Side and Stacked
+preview exact proposed origins for both visible windows, preserving their
+widths and heights. Spare space on the chosen axis is distributed across
+the two outer margins and one inner gap; the perpendicular axis centers
+each client. This is floating placement, not the existing tiled mode.
+A pair that does not fit, a minimized client, or tiled mode explicitly
+prevents Apply rather than resizing, restoring or overlapping a window.
+The preview is invalidated by changed window geometry or input loss; Back
+cancels and returns focus to Pair Fit. Enter on a focused orientation
+only selects a proposal. Explicit Apply Pair uses the same position-only
+history for both clients as one edit; Undo and Redo recover both together.
+Live and proposed values use the enlarged fitted labels when Large Labels
+is enabled. Neither the saved reference, focus, files, client contents, nor
+the optional Slint pilot changes.
