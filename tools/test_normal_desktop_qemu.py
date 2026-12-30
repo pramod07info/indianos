@@ -176,6 +176,54 @@ def verify_large_native_fields(image, fields, ink: bytes = bytes((38, 53, 80))) 
                     raise AssertionError(f"Enlarged native utility field clipped or obscured: {text!r} at {dx},{dy}")
 
 
+def verify_large_layout_fields(image, page: str) -> None:
+    """Read exact geometry and edge gaps with the enlarged native labels."""
+    width,height=image[:2]
+    ww=min(max(width*49//100,338),786,width-80)
+    wh=min(max(height*50//100,294),822,height-110)
+    origins=((45,75),(width-ww-36,height-wh-65))
+    fields=[]
+    for slot,(app,state) in enumerate((("FILES","ACTIVE"),("TERMINAL","VISIBLE"))):
+        offset=262-slot*(22 if page=="guide" else 46)
+        fields.extend(((42,offset,144,app),(190,offset,156,state)))
+        x,y=origins[slot]
+        if page=="details":
+            fields.extend(((42,offset-23,144,f"X{x} Y{y}"),(190,offset-23,156,f"W{ww} H{wh}")))
+        elif page=="gaps":
+            fields.extend(((42,offset-23,144,f"L{x} R{width-ww-x}"),
+                           (190,offset-23,156,f"T{y-48} B{height-42-y-wh}")))
+    if page=="guide":
+        fields.append((42,218,304,"TILING AVAILABLE" if width>=2*ww else "TILING NEEDS MORE SPACE"))
+    elif page=="gaps":
+        fields.append((42,170,304,"DISTANCES IN PX"))
+    verify_large_native_fields(image,fields)
+
+
+def verify_large_display_fields(image, page: str) -> None:
+    """Independent enlarged text oracle for live aids, preview and rear area."""
+    if page=="home":
+        fields=[(42,260,144,"GRID OFF"),(190,260,156,"SPOT OFF"),(42,237,144,"AREA OFF"),(190,237,156,"SESSION ONLY")]
+        # A prior, unrelated valid Undo receipt may survive this route.
+        fields=fields[:3]
+    elif page=="review":
+        fields=[(42,260,304,"FOCUS WORK"),(138,237,90,"NOW"),(238,237,108,"NEXT"),
+                (42,214,90,"GRID"),(138,214,90,"OFF"),(238,214,108,"OFF"),
+                (42,191,90,"SPOT"),(138,191,90,"OFF"),(238,191,108,"ON"),
+                (42,168,90,"AREA"),(138,168,90,"OFF"),(238,168,108,"ON"),
+                (42,145,304,"NO WINDOW MOVEMENT")]
+    elif page=="overlap":
+        width,height=image[:2]
+        ww=min(max(width*49//100,338),786,width-80)
+        wh=min(max(height*50//100,294),822,height-110)
+        tx,ty=width-ww-36,height-wh-65
+        covered=max(0,min(45+ww,tx+ww)-max(45,tx))*max(0,min(75+wh,ty+wh)-max(75,ty))
+        fields=[(42,260,144,"FRONT"),(190,260,156,"FILES"),(42,237,144,"REAR"),(190,237,156,"TERMINAL"),
+                (42,214,144,"COVERED"),(190,214,156,str(covered)),(42,191,144,"UNCOVERED"),(190,191,156,str(ww*wh-covered)),
+                (42,168,144,"REAR TOTAL"),(190,168,156,str(ww*wh)),(42,145,304,"PIXELS OF WINDOW BOUNDS")]
+    else:raise AssertionError("unknown enlarged display page")
+    verify_large_native_fields(image,fields)
+
+
 def verify_calculator_large_history(image) -> None:
     verify_large_native_fields(image, (
         (42,250,124,"FIRST"),(174,250,174,"15"),
@@ -543,6 +591,11 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
             x, offset, count = (42 if category == "label" else 102), 214 - 35 * row - (15 if category == "rem" else 0), (60 if category == "label" else 240)
         else:
             x, offset, count = {"title": (36, 281, 120), "bytes": (42, 254, 300),
+                                "plan-title": (222, 281, 108), "plan-input": (42, 231, 300),
+                                "plan-unit": (138, 208, 204), "plan-count": (138, 185, 204),
+                                "plan-padding": (138, 162, 204), "plan-total": (42, 139, 300),
+                                "fit-title": (222, 281, 108), "fit-required": (42, 231, 300), "fit-limit": (42, 185, 300),
+                                "fit-status": (42, 162, 300), "fit-amount": (42, 139, 300),
                                 "calculator-value": (42, 226, 300), "calculator-status": (42, 170, 300), "unit": (42, 236, 60), "whole": (102, 236, 240),
                                 "remainder": (102, 218, 144), "mode": (162, 281, 108),
                                 "status": (42, 218, 180), "family": (240, 218, 96), "forward-family": (260, 218, 84), "copy": (282, 281, 48),
@@ -564,7 +617,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         else:
             x, offset, count = {"first": (174, 250, 132), "operator": (174, 226, 132),
                                 "second": (174, 202, 132), "result": (174, 178, 132),
-                                "status": (42, 143, 300), "copy-policy": (42, 123, 132), "convert": (205, 123, 84), "empty": (42, 247, 300),
+                                "status": (42, 143, 300), "copy-policy": (42, 123, 132), "convert": (205, 123, 132), "empty": (42, 247, 300),
                                 "confirm": (42, 249, 300), "retained": (42, 226, 300), "remove-record": (42, 226, 300), "remove-undo": (42, 65, 132),
                                 "entry": (288, 280, 48)}[suffix]
         y = height - offset
@@ -749,6 +802,29 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                 raise AssertionError(f"{field} pixels do not display exact {expected!r}")
             if require_clear_files_canvas and field != "terminal" and not ink and pixel != files_canvas:
                 raise AssertionError(f"{field} has a stray pixel on the Crystal Light canvas")
+
+
+def verify_session_entry_title(image: tuple[int, int, bytes],
+                               listing: tuple[int, int, bytes],
+                               title: str, slot: int) -> None:
+    """Bind the detail ordinal to the contiguous numbered rows of its list."""
+    x, y, _ = text_field_bounds(listing, "status-tray-detail")
+    ink = bytes((38, 53, 80))
+    total = 0
+    for i in range(4):
+        glyph = GLYPHS[str(i + 1)]
+        numbered = all(
+            (color_at(listing, x + dx, y + i * 23 + dy) == ink)
+            == bool(dx < 10 and glyph[dy // 2] & (1 << (4 - dx // 2)))
+            for dy in range(14) for dx in range(12)
+        )
+        if numbered:
+            if total != i:
+                raise AssertionError("session history numbering has a gap")
+            total += 1
+    if not 1 <= slot <= total:
+        raise AssertionError("session detail has no matching retained list entry")
+    verify_text_pixels(image, "status-tray-title", f"{title}  ENTRY {slot}/{total}")
 
 
 def verify_layout_review_header(image: tuple[int,int,bytes]) -> None:
@@ -2958,14 +3034,14 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
     verify_text_pixels(changes, "status-tray-detail", "2 STYLE APPLIED", (0, 23))
     history_click((panel + 247, 262))  # latest accepted reset
     detail = screen("applied-style-reset-detail")
-    verify_text_pixels(detail, "status-tray-title", "STYLE CHANGE")
+    verify_session_entry_title(detail, changes, "STYLE CHANGE", 1)
     for row, label in enumerate(("ACCENT MINT TO AMBER", "WALL GRAD TO WALL GRAD",
                                  "CHROME STD TO CHROME STD", "DOCK STD TO DOCK STD")):
         verify_text_pixels(detail, "status-tray-detail", label, (0, row * 23))
     history_click((panel + 78, 226))
     history_click((panel + 78, 302))  # preceding accepted redo
     earlier = screen("applied-style-redo-detail")
-    verify_text_pixels(earlier, "status-tray-title", "STYLE CHANGE")
+    verify_session_entry_title(earlier, changes, "STYLE CHANGE", 2)
     verify_text_pixels(earlier, "status-tray-detail", "ACCENT AMBER TO MINT")
     history_click(status)
     move_pointer(session, pointer, center)
@@ -4868,6 +4944,24 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(typed, "calculator-status", "RESULT")
     enter_utility("x", "s", "9", "slash", "2", "equal")
     verify_text_pixels(shot("calculator-signed-keyboard"), "calculator-value", "-4")
+    click(utility_park, (310, height - 274))  # Completed signed history.
+    click(utility_park, (100, height - 237))
+    negative = shot("calculator-signed-history")
+    verify_text_pixels(negative, "calculator-history-result", "-4")
+    verify_text_pixels(negative, "calculator-history-convert", "VIEW BITS")
+    click(utility_park, (260, height - 116))  # Explicit bit-pattern review, not magnitude conversion.
+    bits = shot("calculator-signed-bit-review")
+    verify_converter_bit_review(bits, 4294967292)
+    verify_text_pixels(bits, "converter-transfer-status", "VALUE TOO LARGE")
+    enter_utility("1", "x", "n")
+    verify_converter_bit_review(shot("calculator-signed-bit-review-inert"), 4294967292)
+    click(utility_park, (310, height - 62))  # Back directly to the original signed record.
+    signed_return = shot("calculator-signed-history-return")
+    verify_text_pixels(signed_return, "calculator-history-result", "-4")
+    verify_text_pixels(signed_return, "calculator-history-convert", "VIEW BITS")
+    click(utility_park, (100, height - 90))
+    click(utility_park, (100, height - 90))
+    verify_text_pixels(shot("calculator-signed-kept"), "calculator-value", "-4")
     enter_utility("x", "7", "shift-8", "6", "equal")
     verify_text_pixels(shot("calculator-multiply-keyboard"), "calculator-value", "42")
     enter_utility("shift-5", "5", "equal")
@@ -5034,6 +5128,16 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     built=shot("converter-duration-build-applied")
     verify_text_pixels(built,"converter-input","4815")
     verify_text_pixels(built,"converter-output","1H 20M 15S")
+    verify_text_pixels(built,"converter-status","UNDO TO 4095")
+    for _ in range(3):
+        press("tab", "desktop Apps keyboard focus advanced")
+    press("ret", selected)
+    restored=shot("converter-duration-build-undo-keyboard")
+    verify_text_pixels(restored,"converter-input","4095")
+    verify_text_pixels(restored,"converter-output","1H 8M 15S")
+    verify_text_pixels(restored,"converter-status","LIVE U32 CONVERSION")
+    click(utility_park,(230,height-93)) # Consumed undo is inert.
+    verify_text_pixels(shot("converter-duration-build-undo-consumed"),"converter-input","4095")
     click(utility_park, (310, height - 274))  # CLR keeps the selected mode.
     for x, bottom in ((230, 124), (230, 155), (230, 155)):
         click(utility_park, (x, height - bottom))
@@ -5235,14 +5339,46 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
         verify_text_pixels(all_units, f"capacity-all-whole-{index}", str(n))
         verify_text_pixels(all_units, f"capacity-all-rem-{index}", "123")
     verify_text_pixels(all_units, "capacity-transfer", "DECIMAL KB TO TB")
+    click(utility_park,(200,height-229))
+    planned_bytes=1099511627899
+    def check_plan(frame,unit,scale):
+        # Independent ceiling math: use Python arbitrary precision so an
+        # accidental wrapping target cannot satisfy its own oracle.
+        count=(planned_bytes+scale-1)//scale
+        verify_text_pixels(frame,"capacity-plan-title","ROUND UP")
+        verify_text_pixels(frame,"capacity-plan-input",str(planned_bytes))
+        verify_text_pixels(frame,"capacity-plan-unit",unit)
+        verify_text_pixels(frame,"capacity-plan-count",str(count))
+        verify_text_pixels(frame,"capacity-plan-padding",str(count*scale-planned_bytes))
+        verify_text_pixels(frame,"capacity-plan-total",f"TOT {count*scale}")
+    check_plan(shot("capacity-plan-tib"),"TIB",1<<40)
+    click(utility_park,(100,height-98)) # Previous unit only in the read-only plan.
+    check_plan(shot("capacity-plan-gib"),"GIB",1<<30)
+    click(utility_park,(100,height-62))
+    check_plan(shot("capacity-plan-gb"),"GB",10**9)
+    click(utility_park,(166,height-62))
+    missing=shot("capacity-fit-missing")
+    verify_text_pixels(missing,"capacity-fit-title","FIT CHECK")
+    verify_text_pixels(missing,"capacity-fit-required",str(planned_bytes))
+    verify_text_pixels(missing,"capacity-fit-limit","NOT AVAILABLE")
+    verify_text_pixels(missing,"capacity-fit-status","CHECK COUNT INPUT")
+    verify_text_pixels(missing,"capacity-fit-amount","NO DISK ACCESS")
+    press("ret",selected)
+    verify_text_pixels(shot("capacity-fit-plan-back"),"capacity-plan-total","TOT 1100000000000")
+    click(utility_park,(260,height-62))
+    plan_returned=shot("capacity-plan-return")
+    verify_text_pixels(plan_returned,"capacity-all-title","ALL UNITS")
+    verify_text_pixels(plan_returned,"capacity-bytes",str(planned_bytes))
+    verify_text_pixels(plan_returned,"capacity-all-whole-3","1")
+    verify_text_pixels(plan_returned,"capacity-all-rem-3","123")
     click(utility_park,(299,height-229))
     oversized=shot("capacity-calculator-oversized")
     verify_text_pixels(oversized,"capacity-calculator-value","1099511627899")
     verify_text_pixels(oversized,"capacity-calculator-status","VALUE TOO LARGE")
     click(utility_park,(100,height-62))
-    # Cancel restored the CALC review focus; two tabs select the existing decimal overview.
-    press("tab", "desktop Apps keyboard focus advanced")
-    press("tab", "desktop Apps keyboard focus advanced")
+    # Cancel restored CALC; PLAN is now a separate reachable choice.
+    for _ in range(3):
+        press("tab", "desktop Apps keyboard focus advanced")
     press("ret", selected)
     verify_capacity_decimal(shot("capacity-si-units"), 1099511627899)
     click(utility_park, (100, height - 62))
@@ -5290,6 +5426,21 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(decimal_reverse, "capacity-family", "SET IEC")
     click(utility_park, (155, height - 62))
     verify_capacity_decimal(shot("capacity-reverse-si-review"), 2000000000, "BYTE INPUT BUSY")
+    click(utility_park,(200,height-229))
+    press("tab","desktop Apps keyboard focus advanced") # Back -> Fit
+    press("ret",selected)
+    fit=shot("capacity-fit-shortfall")
+    verify_text_pixels(fit,"capacity-fit-title","FIT CHECK")
+    verify_text_pixels(fit,"capacity-fit-required","1099511627899")
+    verify_text_pixels(fit,"capacity-fit-limit","2000000000")
+    verify_text_pixels(fit,"capacity-fit-status","SHORTFALL B")
+    verify_text_pixels(fit,"capacity-fit-amount",str(1099511627899-2000000000))
+    enter_utility("9","s")
+    inert=shot("capacity-fit-inert")
+    verify_text_pixels(inert,"capacity-fit-limit","2000000000")
+    verify_text_pixels(inert,"capacity-fit-amount",str(1099511627899-2000000000))
+    click(utility_park,(250,height-62))
+    click(utility_park,(260,height-62))
     click(utility_park, (310, height - 62))
     click(utility_park, (280, height - 213))
     verify_text_pixels(shot("capacity-reverse-iec-restored"), "capacity-whole", "2147483648")
@@ -5982,19 +6133,20 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click(status)
     click((panel+78,339))
     click((panel+78,339))
-    verify_text_pixels(shot("reading-session-change"), "status-tray-detail", "1 VISUAL AIDS CHANGED")
+    reading_history = shot("reading-session-change")
+    verify_text_pixels(reading_history, "status-tray-detail", "1 VISUAL AIDS CHANGED")
     click((panel+247,262))
     page1=shot("reading-session-aids-first")
-    verify_text_pixels(page1, "status-tray-title", "AIDS 1 OF 2")
+    verify_session_entry_title(page1, reading_history, "AIDS 1 OF 2", 1)
     for row,label in enumerate(("TITLE CONTRAST OFF TO ON", "BOLD TITLES OFF TO ON",
                                 "TITLE BUTTON EDGE OFF TO ON", "WINDOW EDGE OFF TO ON")):
         verify_text_pixels(page1, "status-tray-detail-wide", label, (0,row*23))
     click((panel+247,262))
     page2=shot("reading-session-aids-second")
-    verify_text_pixels(page2, "status-tray-title", "AIDS 2 OF 2")
+    verify_session_entry_title(page2, reading_history, "AIDS 2 OF 2", 1)
     verify_text_pixels(page2, "status-tray-detail-wide", "FILES PATH CONTRAST OFF TO ON")
     click((panel+78,262))
-    verify_text_pixels(shot("reading-session-aids-return"), "status-tray-title", "AIDS 1 OF 2")
+    verify_session_entry_title(shot("reading-session-aids-return"), reading_history, "AIDS 1 OF 2", 1)
     click(status)
     click((460,height-25))
     click((115,height-237))
@@ -6127,7 +6279,27 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     large_tools=shot("display-tools-large-labels")
     verify_text_pixels(large_tools,"display-tools-hint","TAB ENTER  A CLOSE")
     verify_text_pixels(large_tools,"display-tools-presets-label","DISPLAY PRESETS")
+    verify_large_display_fields(large_tools,"home")
+    click((160,height-55));click((160,height-183))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_display_fields(shot("display-preset-large-review"),"review")
+    click((100,height-82));click((100,height-82)) # Cancel; back to tools, not Apply.
+    click((270,height-111));click((270,height-94))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_display_fields(shot("display-overlap-large-details"),"overlap")
+    click((100,height-94));click((100,height-94))
     click((75,height-82))  # Back to Display and Windows
+    click((190,height-88))  # Existing Layout Guide in the enlarged-label session.
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_layout_fields(shot("layout-guide-large"),"guide")
+    click((270,height-84))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_layout_fields(shot("layout-details-large"),"details")
+    click((100,height-84))
+    click((270,height-117))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_layout_fields(shot("layout-gaps-large"),"gaps")
+    click((100,height-84));click((100,height-84))
     click((270, height - 127))  # Screen Check.
     click((190, height - 124))  # Labels.
     move_pointer(session, pointer, (width // 2, height - 12))
@@ -6206,6 +6378,16 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     verify_utility_family_large(shot("utility-family-large-labels"))
     utility_keys(session,*"18446744073709551615","t")
     verify_large_capacity_primary(shot("capacity-large-max-byte-input"),"18446744073709551615","TB","18446744","REM","73709551615")
+    click((155,height-62)) # Existing overview, preserving the exact u64 input.
+    click((100,height-92)) # PLAN in enlarged overview.
+    move_pointer(session,pointer,park);pointer=park
+    max_input=2**64-1
+    rounded=(max_input+10**12-1)//10**12
+    verify_large_native_fields(shot("capacity-plan-large-overflow"),
+        [(42,231,300,str(max_input)),(138,208,204,"TB"),(138,185,204,str(rounded)),
+         (138,162,204,str(rounded*10**12-max_input)),(42,139,300,"TOTAL OUT OF RANGE")])
+    click((260,height-62));click((310,height-62))
+    verify_large_capacity_primary(shot("capacity-plan-large-restored"),"18446744073709551615","TB","18446744","REM","73709551615")
     utility_keys(session,"s","t","2")
     verify_large_capacity_primary(shot("capacity-large-reverse-exact"),"2","BYTES","2199023255552","EXACT")
     utility_keys(session,"f")
@@ -6949,9 +7131,31 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     line(session_changes,panel+16,133,"2 FOCUS TERMINAL")
     click((panel+247,262)) # exact before/after focus, without switching windows
     focus_detail=shot("session-focus-detail")
+    verify_session_entry_title(focus_detail, session_changes, "CHANGE DETAIL", 1)
     line(focus_detail,panel+16,110,"1 FOCUS FILES")
     line(focus_detail,panel+16,133,"BEFORE  TERMINAL")
     line(focus_detail,panel+16,156,"AFTER   FILES")
+    # Traverse existing retained details in-place; this is review only,
+    # not a restoration of the earlier window focus.
+    since = len(session.output)
+    for _ in range(4):
+        acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    older = shot("session-older-detail")
+    verify_session_entry_title(older, session_changes, "CHANGE DETAIL", 2)
+    line(older, panel+16, 110, "2 FOCUS TERMINAL")
+    line(older, panel+16, 133, "BEFORE  FILES")
+    line(older, panel+16, 156, "AFTER   TERMINAL")
+    verify_text_pixels(older, "desktop-active-app", "FILES ACTIVE")
+    click((panel+78,262))  # newer entry through the same visible control
+    newer = shot("session-newer-detail")
+    verify_session_entry_title(newer, session_changes, "CHANGE DETAIL", 1)
+    line(newer, panel+16, 110, "1 FOCUS FILES")
+    line(newer, panel+16, 133, "BEFORE  TERMINAL")
+    line(newer, panel+16, 156, "AFTER   FILES")
+    verify_text_pixels(newer, "desktop-active-app", "FILES ACTIVE")
+    if any(marker.encode() in session.output[since:] for marker in (ACK, NAMED_COMMIT, COMMITTED, READBACK, SHUTDOWN)):
+        raise AssertionError("Session detail navigation leaked client input or storage action")
     click((panel+78,226))
     click((panel+78,262)) # Clear only after separate confirmation.
     line(shot("session-clear-review"),panel+16,73,"CLEAR CHANGES?")
@@ -7112,7 +7316,7 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     line(moved, panel + 16, 133, "2 FOCUS FILES")
     click((panel + 247, 262))  # inspect the exact retained movement
     detail = shot("session-movement-detail")
-    line(detail, panel + 16, 73, "CHANGE DETAIL")
+    verify_session_entry_title(detail, moved, "CHANGE DETAIL", 1)
     line(detail, panel + 16, 110, "1 FILES MOVED")
     line(detail, panel + 16, 133, "FROM X Y  45 75")
     line(detail, panel + 16, 156, "TO X Y    85 95")

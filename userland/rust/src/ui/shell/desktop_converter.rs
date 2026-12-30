@@ -9,7 +9,7 @@ impl Mode{
  const fn base(self)->u32{match self{Self::Hex=>16,Self::Binary=>2,Self::Octal=>8,_=>10}}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear,BitReview,TimeReview,RadixReview,BackReview,ToCalculator,ComposeDuration,DurationPart(u8),DurationApply,DurationCancel,DurationZero,DurationRestore}
+pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear,BitReview,TimeReview,RadixReview,BackReview,ToCalculator,ComposeDuration,DurationPart(u8),DurationApply,DurationCancel,DurationZero,DurationRestore,DurationUndo}
 impl Key{
  pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
   b'0'..=b'9'=>Self::Digit(byte-b'0'),
@@ -71,10 +71,11 @@ impl DurationDraft{
  }
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) struct Converter{mode:Mode,value:u32,entered:bool,invalid:bool,review:bool,draft:Option<DurationDraft>}
+pub(super) struct Converter{mode:Mode,value:u32,entered:bool,invalid:bool,review:bool,draft:Option<DurationDraft>,duration_undo:Option<(u32,bool)>}
 impl Converter{
- pub(super) const fn new()->Self{Self{mode:Mode::Decimal,value:0,entered:false,invalid:false,review:false,draft:None}}
- pub(super) const fn seeded(value:u32)->Self{Self{mode:Mode::Decimal,value,entered:true,invalid:false,review:false,draft:None}}
+ pub(super) const fn new()->Self{Self{mode:Mode::Decimal,value:0,entered:false,invalid:false,review:false,draft:None,duration_undo:None}}
+ pub(super) const fn seeded(value:u32)->Self{Self{mode:Mode::Decimal,value,entered:true,invalid:false,review:false,draft:None,duration_undo:None}}
+ pub(super) const fn seeded_bit_review(value:u32)->Self{Self{mode:Mode::Binary,value,entered:true,invalid:false,review:true,draft:None,duration_undo:None}}
  pub(super) fn mode(self)->Mode{self.mode}
  pub(super) fn transfer_value(self)->Option<u32>{
   (self.review&&self.entered&&!self.invalid&&self.value<=i32::MAX as u32).then_some(self.value)
@@ -112,6 +113,7 @@ impl Converter{
    Key::TimeReview=>self.mode==Mode::Time&&!self.invalid,
    Key::RadixReview=>matches!(self.mode,Mode::Decimal|Mode::Hex|Mode::Octal)&&!self.invalid,
    Key::ComposeDuration=>self.mode==Mode::Time&&!self.invalid,
+   Key::DurationUndo=>self.mode==Mode::Time&&!self.invalid&&self.duration_undo.is_some(),
    Key::BackReview|Key::ToCalculator|Key::DurationPart(_)|Key::DurationApply|Key::DurationCancel|Key::DurationZero|Key::DurationRestore=>false,
   }
  }
@@ -119,7 +121,10 @@ impl Converter{
   if !self.enabled(key){return;}
   if let Some(mut draft)=self.draft{
    match key{
-    Key::DurationApply=>{if let Some(total)=draft.total(){self.value=total;self.entered=true;self.draft=None;}},
+    Key::DurationApply=>{if let Some(total)=draft.total(){
+     if (total,true)!=(self.value,self.entered){self.duration_undo=Some((self.value,self.entered));}
+     self.value=total;self.entered=true;self.draft=None;
+    }},
     Key::DurationCancel=>self.draft=None,
     Key::DurationZero=>{draft.parts=[0;4];draft.rejected=false;self.draft=Some(draft);},
     Key::DurationRestore=>{draft.parts=DurationDraft::from_seconds(self.value).parts;draft.rejected=false;self.draft=Some(draft);},
@@ -128,15 +133,18 @@ impl Converter{
    return;
   }
   match key{
-   Key::Digit(d)=>if let Some(value)=numeric::append(self.value,self.mode.base(),d){self.value=value;self.entered=true;}
-    else{self.invalid=true;},
+   Key::Digit(d)=>{self.duration_undo=None;
+    if let Some(value)=numeric::append(self.value,self.mode.base(),d){self.value=value;self.entered=true;}
+    else{self.invalid=true;}
+   },
    Key::Mode(mode)=>self.mode=mode, // Preserve the same exact numeric value.
-   Key::Delete=>if self.invalid{self.invalid=false;}else{self.value/=self.mode.base();},
-   Key::Clear=>{self.value=0;self.entered=false;self.invalid=false;},
+   Key::Delete=>{self.duration_undo=None;if self.invalid{self.invalid=false;}else{self.value/=self.mode.base();}},
+   Key::Clear=>{self.duration_undo=None;self.value=0;self.entered=false;self.invalid=false;},
    Key::BitReview|Key::TimeReview|Key::RadixReview=>self.review=true,
    Key::BackReview=>self.review=false,
    Key::ToCalculator=>{}, // Manager owns explicit, checked handoff.
    Key::ComposeDuration=>self.draft=Some(DurationDraft::from_seconds(self.value)),
+   Key::DurationUndo=>if let Some((previous,entered))=self.duration_undo.take(){self.value=previous;self.entered=entered;},
    Key::DurationPart(_)|Key::DurationApply|Key::DurationCancel|Key::DurationZero|Key::DurationRestore=>{},
   }
  }
@@ -233,6 +241,15 @@ impl Converter{
   }
   // Hex's optional Bases control begins at x272; rejected input hides it.
   let status_width=if self.mode==Mode::Hex&&!self.invalid{230}else{300};
+  if self.mode==Mode::Time&&!self.invalid{
+   if let Some((previous,entered))=self.duration_undo{
+    if entered{
+     let mut text=[0;18];text[..8].copy_from_slice(b"UNDO TO ");
+     let n=numeric::put_decimal(&mut text[8..],previous);show(42,bottom,status_width,&text[..8+n]);
+    }else{show(42,bottom,status_width,b"UNDO TO EMPTY");}
+    return;
+   }
+  }
   show(42,bottom,status_width,if self.invalid{b"OUT OF RANGE DEL OR CLR"}else if history_copy{b"HISTORY COPY"}else if self.entered{b"LIVE U32 CONVERSION"}else{b"ENTER U32 VALUE"});
  }
 }
@@ -275,11 +292,13 @@ const BINARY_CHOICES:[LauncherChoice;23]={
  choices
 };
 pub(super) const DURATION_ENTRY:usize=11;
+const DURATION_UNDO_ENTRY:usize=14;
 const TIME_CHOICES:[LauncherChoice;23]={
  let mut choices=CHOICES;
  choices[OCTAL_ENTRY]=key(112,107,28,Key::Mode(Mode::Octal),b"OCT");
  choices[REVIEW_ENTRY]=key(272,200,28,Key::TimeReview,b"DAYS");
  choices[DURATION_ENTRY]=key(272,138,28,Key::ComposeDuration,b"BUILD");
+ choices[DURATION_UNDO_ENTRY]=key(192,107,28,Key::DurationUndo,b"UNDO");
  choices
 };
 // The title-band DEL/CLR/BIN buttons retain their original rectangles.
@@ -377,6 +396,23 @@ mod tests{
   c.apply(Key::DurationPart(1));c.apply(Key::Clear);c.apply(Key::Digit(2));c.apply(Key::Digit(3));
   assert!(c.draft.unwrap().total().is_none());assert!(!c.enabled(Key::DurationApply));
   c.apply(Key::DurationCancel);assert_eq!(c.value,u32::MAX);
+ }
+ #[test]fn duration_undo_is_one_shot_preserves_cancel_and_invalidates_on_edit(){
+  let mut c=Converter::seeded(4095);c.apply(Key::Mode(Mode::Time));let original=c;
+  c.apply(Key::ComposeDuration);c.apply(Key::DurationZero);c.apply(Key::DurationApply);
+  assert_eq!(c.value,0);assert_eq!(c.duration_undo,Some((4095,true)));
+  c.apply(Key::ComposeDuration);c.apply(Key::DurationApply); // identical Apply keeps previous recovery
+  c.apply(Key::ComposeDuration);c.apply(Key::DurationZero);c.apply(Key::DurationCancel);
+  assert!(c.enabled(Key::DurationUndo));c.apply(Key::Mode(Mode::Decimal));assert!(!c.enabled(Key::DurationUndo));
+  c.apply(Key::Mode(Mode::Time));c.apply(Key::DurationUndo);assert_eq!(c,original);
+  c.apply(Key::DurationUndo);assert_eq!(c,original);
+  c.apply(Key::ComposeDuration);c.apply(Key::DurationZero);c.apply(Key::DurationApply);
+  c.apply(Key::Digit(1));assert_eq!(c.value,1);assert!(!c.enabled(Key::DurationUndo));
+  c.apply(Key::Clear);c.apply(Key::ComposeDuration);c.apply(Key::DurationApply);
+  assert!(c.entered);assert_eq!(c.duration_undo,Some((0,false)));
+  c.apply(Key::DurationUndo);assert!(!c.entered);assert_eq!(c.value,0);
+  c.apply(Key::ComposeDuration);c.apply(Key::DurationApply);
+  c.apply(Key::Delete);assert!(!c.enabled(Key::DurationUndo));
  }
  #[test]fn overflow_hides_conversion_until_explicit_delete_or_clear(){
   let mut c=Converter::new();c.apply(Key::Mode(Mode::Hex));
@@ -557,6 +593,22 @@ mod routing_tests{
    click(&mut m,100,h-62);assert_eq!(m.converter,before);assert_eq!(m.launcher_focus,Some(DURATION_ENTRY));
    click(&mut m,310,h-124);click(&mut m,310,h-124);m.control(b"Ux").unwrap();m.control(b"U2").unwrap();m.control(b"U0").unwrap();
    click(&mut m,270,h-62);assert_eq!(m.converter.value,4815);assert!(m.converter.draft.is_none());
+   pointer(&mut m,w-8,h/2,false);
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for dy in 0..14{
+     let mut pixels=vec![0;usize::from(w)];m.render_row(h-218+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     let label=b"UNDO TO 4095";
+     for dx in 0..300{let i=dx/12;let bit=dx%12;let lit=i<label.len()&&bit<10&&font::glyph(label[i])[dy/2]&(1<<(4-bit/2))!=0;
+      assert_eq!(pixels[42+dx]==ink,lit);}
+    }
+   }
+   for _ in 0..3{m.control(b"K\t").unwrap();}
+   assert_eq!(m.launcher_focus,Some(DURATION_UNDO_ENTRY));
+   m.control(b"K\n").unwrap();assert_eq!(m.converter,before);assert_eq!(m.launcher_focus,Some(DURATION_ENTRY));
+   click(&mut m,230,h-93);assert_eq!(m.converter,before);
+   click(&mut m,310,h-124);click(&mut m,310,h-124);m.control(b"Ux").unwrap();m.control(b"U2").unwrap();m.control(b"U0").unwrap();
+   click(&mut m,270,h-62);click(&mut m,230,h-93);assert_eq!(m.converter,before);
    assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),1);
   }
  }
@@ -587,6 +639,20 @@ mod routing_tests{
    click(&mut m,230,h-92);assert_eq!(m.converter.draft.unwrap().total(),Some(4095));
    assert_eq!(m.converter.duration_field(),Some(2));
    click(&mut m,100,h-62);assert_eq!(m.converter.value,4095);assert!(m.converter.draft.is_none());
+   m.control(b"Ux").unwrap();for &byte in b"4294967295"{m.control(&[b'U',byte]).unwrap();}
+   click(&mut m,310,h-124);click(&mut m,150,h-92);click(&mut m,270,h-62);
+   assert_eq!(m.converter.value,0);assert_eq!(m.converter.duration_undo,Some((u32::MAX,true)));
+   pointer(&mut m,w-8,h/2,false);
+   let label=b"UNDO TO 4294967295";
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for dy in 0..21{
+     let mut pixels=vec![0;usize::from(w)];m.render_row(h-214+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     for dx in 0..300{let i=dx/12;let bit=dx%12;let lit=i<label.len()&&bit<10&&font::glyph(label[i])[dy/3]&(1<<(4-bit/2))!=0;
+      assert_eq!(pixels[42+dx]==ink,lit,"full unsigned undo preview");}
+    }
+   }
+   click(&mut m,230,h-104);assert_eq!(m.converter.value,u32::MAX);assert!(m.converter.duration_undo.is_none());
   }
  }
  #[test]fn direct_hex_and_numeric_keys_keep_modes_and_recovery_scoped(){

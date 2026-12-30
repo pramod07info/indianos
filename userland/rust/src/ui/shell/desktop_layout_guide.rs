@@ -63,8 +63,41 @@ fn position(x:u16,y:u16)->([u8;15],usize){
     (text,n)
 }
 
+// Compact bounded axis pairs keep all four live values readable even
+// with enlarged labels and the unchanged native control hit rectangles.
+#[cfg(not(feature="slint-about"))]
+fn compact_pair(a:u8,x:u16,b:u8,y:u16)->([u8;13],usize){
+    let mut out=[b' ';13];out[0]=a;
+    let mut n=1+super::bare_decimal(x,&mut out[1..]);
+    n+=1;out[n]=b;n+=1;n+=super::bare_decimal(y,&mut out[n..]);
+    (out,n)
+}
+#[cfg(not(feature="slint-about"))]
+fn large_window_row(row:&mut SceneRow<'_>,top:i32,m:&Manager,slot:usize,ink:u32){
+    use super::dock_quick::fitted_label;
+    fitted_label(row,42,top,144,if slot==0{b"FILES"}else{b"TERMINAL"},true,ink);
+    fitted_label(row,190,top,156,status(m,slot),true,ink);
+}
+#[cfg(not(feature="slint-about"))]
+fn large_pair(row:&mut SceneRow<'_>,top:i32,left:(u8,u16,u8,u16),right:(u8,u16,u8,u16),ink:u32){
+    use super::dock_quick::fitted_label;
+    for (x,span,(a,v,b,w)) in [(42,144,left),(190,156,right)]{
+        let (text,n)=compact_pair(a,v,b,w);fitted_label(row,x,top,span,&text[..n],true,ink);
+    }
+}
+
 #[cfg(not(feature="slint-about"))]
 pub(super) fn draw_details(row:&mut SceneRow<'_>,h:i32,manager:&Manager,ink:u32){
+    if manager.access_tools.large_labels(){
+        if (h-262..h-155).contains(&row.y){
+            for (slot,w) in manager.frame.windows.iter().enumerate(){
+                let top=h-262+slot as i32*46;
+                large_window_row(row,top,manager,slot,ink);
+                large_pair(row,top+23,(b'X',w.x,b'Y',w.y),(b'W',w.width,b'H',w.height),ink);
+            }
+        }
+        return;
+    }
     if !(h-252..h-154).contains(&row.y){return;}
     for (slot,app) in [b"FILES".as_slice(),b"TERMINAL"].into_iter().enumerate(){
         let w=manager.frame.windows[slot];
@@ -89,6 +122,20 @@ fn edge_gaps(frame:&super::DesktopFrame,slot:usize)->Option<[u16;4]>{
 }
 #[cfg(not(feature="slint-about"))]
 pub(super) fn draw_gaps(row:&mut SceneRow<'_>,h:i32,m:&Manager,ink:u32){
+    if m.access_tools.large_labels(){
+        use super::dock_quick::fitted_label;
+        if (h-262..h-149).contains(&row.y){
+            for slot in 0..2{
+                let top=h-262+slot as i32*46;
+                large_window_row(row,top,m,slot,ink);
+                if let Some([l,r,t,b])=edge_gaps(&m.frame,slot){
+                    large_pair(row,top+23,(b'L',l,b'R',r),(b'T',t,b'B',b),ink);
+                }else{fitted_label(row,42,top+23,304,b"BOUNDS UNAVAILABLE",true,ink);}
+            }
+            fitted_label(row,42,h-170,304,b"DISTANCES IN PX",true,ink);
+        }
+        return;
+    }
     if !(h-252..h-154).contains(&row.y){return;}
     for (slot,app) in [b"FILES".as_slice(),b"TERMINAL"].into_iter().enumerate(){
         let top=h-252+slot as i32*50;
@@ -117,6 +164,15 @@ fn layout(manager: &Manager) -> &'static [u8] {
 }
 
 pub(super) fn draw(row: &mut SceneRow<'_>, height: i32, manager: &Manager, ink: u32) {
+    #[cfg(not(feature="slint-about"))]
+    if manager.access_tools.large_labels(){
+        if (height-262..height-197).contains(&row.y){
+            large_window_row(row,height-262,manager,0,ink);
+            large_window_row(row,height-240,manager,1,ink);
+            super::dock_quick::fitted_label(row,42,height-218,304,layout(manager),true,ink);
+        }
+        return;
+    }
     if !(height - 252..height - 202).contains(&row.y) { return; }
     row.text(42, height - 252, b"FILES", ink);
     row.text(150, height - 252, status(manager, 0), ink);
@@ -219,6 +275,58 @@ mod tests {
             }
         }
     }
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn enlarged_layout_live_geometry_and_gaps_have_complete_labels_and_safe_navigation(){
+        use super::super::{desktop_accessibility_extra,font,HIGH_CONTRAST};
+        for (width,height) in [(640u16,480u16),(1280,800)]{
+            let mut m=desktop(width);m.frame.height=height;m.minimize_terminal();
+            let windows=m.frame.windows;let front=m.front();
+            m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+            open(&mut m);
+            let verify=|m:&mut Manager,fields:&[(usize,u16,usize,&[u8])]|{
+                for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+                    m.access=access;
+                    for &(x,off,span,label) in fields{
+                        let scale=if label.len()*18<=span{3}else{2};
+                        let pitch=if label.len()*6*scale<=span{scale*6}else{scale*5+1};
+                        assert!((label.len()-1)*pitch+5*scale<=span);
+                        for dy in 0..21{
+                            let mut actual=vec![0;width as usize];
+                            m.render_row(height-off+dy as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+                            for dx in 0..span{
+                                let (i,local)=(dx/pitch,dx%pitch);
+                                let lit=i<label.len()&&local<5*scale&&font::glyph(label[i])[dy/3]&(1<<(4-local/scale))!=0;
+                                assert_eq!(actual[x+dx]==ink,lit,"{width} {label:?} {dx},{dy}");
+                            }
+                        }
+                    }
+                }
+            };
+            verify(&mut m,&[(42,262,144,b"FILES"),(190,262,156,b"ACTIVE"),(42,240,144,b"TERMINAL"),
+                (190,240,156,b"MINIMIZED"),(42,218,304,if width==640{b"TILING NEEDS MORE SPACE"}else{b"TILING AVAILABLE"})]);
+            // Keyboard reaches Details using the existing menu, and pointer
+            // Back returns to the exact originating control.
+            m.launcher_focus=Some(DETAIL_ENTRY_INDEX);m.control(b"K\n").unwrap();
+            verify(&mut m,&[(42,262,144,b"FILES"),(190,262,156,b"ACTIVE"),(42,239,144,b"X45 Y75"),(190,239,156,b"W320 H240"),
+                (42,216,144,b"TERMINAL"),(190,216,156,b"MINIMIZED"),(42,193,144,b"X300 Y170"),(190,193,156,b"W320 H240")]);
+            let click=|m:&mut Manager,x:u16,y:u16|{let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();
+                for buttons in [1,0]{m.control(&[b'M',a,b,c,d,buttons]).unwrap();}};
+            click(&mut m,100,height-84);assert_eq!(m.launcher_focus,Some(DETAIL_ENTRY_INDEX));
+            click(&mut m,270,height-117);
+            let left=format!("L45 R{}",width-365);let right=format!("T27 B{}",height-357);
+            let term_left=format!("L300 R{}",width-620);let term_right=format!("T122 B{}",height-452);
+            verify(&mut m,&[(42,262,144,b"FILES"),(190,262,156,b"ACTIVE"),(42,239,144,left.as_bytes()),(190,239,156,right.as_bytes()),
+                (42,216,144,b"TERMINAL"),(190,216,156,b"MINIMIZED"),(42,193,144,term_left.as_bytes()),(190,193,156,term_right.as_bytes()),
+                (42,170,304,b"DISTANCES IN PX")]);
+            // The guide remains read-only on return and the windows are unchanged.
+            m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();assert_eq!(m.launcher_focus,Some(GAP_ENTRY_INDEX));
+            assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),front);
+        }
+        let (pair,n)=compact_pair(b'X',u16::MAX,b'Y',u16::MAX);assert_eq!(&pair[..n],b"X65535 Y65535");
+        assert!(n*11<=144);
+    }
+
     #[cfg(not(feature="slint-about"))]
     #[test]
     fn details_show_actual_geometry_and_activate_existing_windows_without_leaving_guide(){

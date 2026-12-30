@@ -1501,7 +1501,7 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::Calculator)=>&desktop_calculator::CHOICES,
    #[cfg(not(feature="slint-about"))]
-   Some(SettingsPage::CalculatorHistory(page))=>desktop_calculator::history_choices(page),
+   Some(SettingsPage::CalculatorHistory(page))=>desktop_calculator::history_choices(page,self.calculator),
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::Converter)=>self.converter.choices(self.access_tools.large_labels()),
    #[cfg(not(feature="slint-about"))]
@@ -1990,12 +1990,23 @@ impl Manager{
     }
    },
    #[cfg(not(feature="slint-about"))]
+   LauncherAction::Converter(desktop_converter::Key::BackReview)
+    if self.utility_from_history.is_some_and(|slot|self.calculator.negative_bits(slot).is_some())=>{
+    // Signed history is a read-only bit inspection, not an editable
+    // unsigned conversion. Back returns directly to that exact record.
+    if let Some(slot)=self.utility_from_history.take(){
+     self.converter=desktop_converter::Converter::new();
+     self.settings=Some(SettingsPage::CalculatorHistory(desktop_calculator::HistoryPage::Detail(slot)));
+     self.launcher_focus=Some(desktop_calculator::CONVERT_ENTRY);
+    }
+   },
+   #[cfg(not(feature="slint-about"))]
    LauncherAction::Converter(key)=>{
     self.converter.apply(key);self.launcher_focus=Some(match key{
      desktop_converter::Key::BitReview|desktop_converter::Key::TimeReview|desktop_converter::Key::RadixReview=>0,
      desktop_converter::Key::BackReview=>self.converter.review_entry(),
      desktop_converter::Key::ComposeDuration=>3,
-     desktop_converter::Key::DurationApply|desktop_converter::Key::DurationCancel=>desktop_converter::DURATION_ENTRY,
+     desktop_converter::Key::DurationApply|desktop_converter::Key::DurationCancel|desktop_converter::Key::DurationUndo=>desktop_converter::DURATION_ENTRY,
      _=>choice,
     });
    },
@@ -2014,6 +2025,10 @@ impl Manager{
     self.launcher_focus=Some(match key{
      desktop_capacity::Key::Overview|desktop_capacity::Key::CalculatorReview=>0,
      desktop_capacity::Key::CalculatorCancel=>2,
+     desktop_capacity::Key::PlanOpen=>3,
+     desktop_capacity::Key::FitReview=>0,
+     desktop_capacity::Key::FitBack=>4,
+     desktop_capacity::Key::PlanClose=>if self.access_tools.large_labels(){5}else{3},
      desktop_capacity::Key::BackOverview|desktop_capacity::Key::UseBytes=>desktop_capacity::OVERVIEW_ENTRY,
      _=>choice,
     });
@@ -2052,6 +2067,13 @@ impl Manager{
         self.capacity=desktop_capacity::Capacity::seeded(u64::from(value));self.settings=Some(SettingsPage::Capacity);
        }
        self.utility_from_history=Some(slot);self.launcher_focus=None;
+      }
+     },
+     (Some(P::Detail(slot)),A::ViewBits)=>{
+      if let Some(bits)=self.calculator.negative_bits(slot){
+       self.converter=desktop_converter::Converter::seeded_bit_review(bits);
+       self.settings=Some(SettingsPage::Converter);
+       self.utility_from_history=Some(slot);self.launcher_focus=Some(0);
       }
      },
      (Some(P::List),A::MemoryOpen)=>{
@@ -3404,7 +3426,11 @@ impl Manager{
      Some(SettingsPage::LayoutDetails)=>layout_guide::draw_details(&mut r,h,self,ink),
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::LayoutGaps)=>layout_guide::draw_gaps(&mut r,h,self,ink),
-     Some(SettingsPage::DisplayTools(page))=>self.display_tools.draw(&mut r,h,page,ink,self.access&HIGH_CONTRAST!=0,self.frame.front,self.frame.windows,self.frame.width),
+     Some(SettingsPage::DisplayTools(page))=>{
+      #[cfg(not(feature="slint-about"))] let large=self.access_tools.large_labels();
+      #[cfg(feature="slint-about")] let large=false;
+      self.display_tools.draw(&mut r,h,page,ink,self.access&HIGH_CONTRAST!=0,self.frame.front,self.frame.windows,self.frame.width,large);
+     },
      Some(SettingsPage::ScreenCheck(pattern))=>{
       if (h-252..h-144).contains(&r.y){
        screen_check::draw(&mut r,h,pattern,self,[ink,title,button,white],color);

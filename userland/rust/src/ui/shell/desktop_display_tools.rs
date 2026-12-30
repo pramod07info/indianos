@@ -175,21 +175,29 @@ impl State {
     if before!=self.values(){self.reset_undo=None;self.reset_redo=None;}
     }
 
-    pub(super) fn draw(self,r:&mut SceneRow<'_>,h:i32,page:Page,ink:u32,contrast:bool,front:u8,windows:[WindowFrame;2],_screen_width:u16){match page{
+    pub(super) fn draw(self,r:&mut SceneRow<'_>,h:i32,page:Page,ink:u32,contrast:bool,front:u8,windows:[WindowFrame;2],_screen_width:u16,large:bool){
+        // Shared live data and policy; only the raster lane changes.
+        let mut show=|x,off,large_x,large_off,span,text:&[u8]|{
+            #[cfg(not(feature="slint-about"))]
+            if large{super::dock_quick::fitted_label(r,large_x,h-large_off,span,text,true,ink);return;}
+            #[cfg(feature="slint-about")] let _=(large,large_x,large_off,span);
+            r.text(x,h-off,text,ink);
+        };
+        match page{
         #[cfg(feature="slint-about")]
-        Page::Home=>r.text(42,h-245,b"SESSION ONLY",ink),
+        Page::Home=>show(42,245,42,245,304,b"SESSION ONLY"),
         #[cfg(not(feature="slint-about"))]
         Page::Home=>{
             let grid:&[u8]=match self.spacing{32=>b"GRID 32",64=>b"GRID 64",_=>b"GRID OFF"};
-            r.text(42,h-251,grid,ink);
-            r.text(162,h-251,if !self.spotlight{b"SPOT OFF"}else if contrast{b"SPOT PAUSED"}else{b"SPOT ON"},ink);
-            r.text(42,h-229,if !self.work_area{b"AREA OFF"}else if contrast{b"AREA PAUSED"}else{b"AREA ON"},ink);
-            r.text(198,h-229,if self.reset_undo.is_some(){b"UNDO READY"}else if self.reset_redo.is_some(){b"REDO READY"}else{b"SESSION ONLY"},ink);
+            show(42,251,42,260,144,grid);
+            show(162,251,190,260,156,if !self.spotlight{b"SPOT OFF"}else if contrast{b"SPOT PAUSED"}else{b"SPOT ON"});
+            show(42,229,42,237,144,if !self.work_area{b"AREA OFF"}else if contrast{b"AREA PAUSED"}else{b"AREA ON"});
+            show(198,229,190,237,156,if self.reset_undo.is_some(){b"UNDO READY"}else if self.reset_redo.is_some(){b"REDO READY"}else{b"SESSION ONLY"});
         },
         #[cfg(not(feature="slint-about"))]
         Page::Presets=>{
-            r.text(42,h-251,b"PREVIEW BEFORE APPLY",ink);
-            r.text(42,h-229,if self.reset_redo.is_some(){b"REDO READY".as_slice()}else{b"SESSION ONLY"},ink);
+            show(42,251,42,260,304,b"PREVIEW BEFORE APPLY");
+            show(42,229,42,237,304,if self.reset_redo.is_some(){b"REDO READY".as_slice()}else{b"SESSION ONLY"});
         },
         #[cfg(not(feature="slint-about"))]
         Page::Review(_)|Page::RedoReview=>{
@@ -199,55 +207,55 @@ impl State {
                 Page::RedoReview=>match self.reset_redo { Some(next)=>(b"REDO DISPLAY".as_slice(),next),None=>return },
                 _=>return,
             };
-            r.text(42,h-251,label,ink);
-            r.text(138,h-229,b"NOW",ink);r.text(228,h-229,b"NEXT",ink);
+            show(42,251,42,260,304,label);
+            show(138,229,138,237,90,b"NOW");show(228,229,238,237,108,b"NEXT");
             let grid=|v|match v{32=>b"32 PX".as_slice(),64=>b"64 PX",_=>b"OFF"};
             let on=|v|if v{b"ON".as_slice()}else{b"OFF"};
             for (i,(label,from,to)) in [(b"GRID".as_slice(),grid(old.0),grid(next.0)),
                 (b"SPOT",on(old.1),on(next.1)),(b"AREA",on(old.2),on(next.2))].into_iter().enumerate(){
-                let y=h-205+24*i as i32;r.text(42,y,label,ink);
-                r.text(138,y,from,ink);r.text(228,y,to,ink);
+                let off=205-24*i as i32;let enlarged=214-23*i as i32;show(42,off,42,enlarged,90,label);
+                show(138,off,138,enlarged,90,from);show(228,off,238,enlarged,108,to);
             }
-            r.text(42,h-130,if contrast{b"SPOT AREA PAUSED IN HC".as_slice()}else{b"NO WINDOW MOVEMENT"},ink);
+            show(42,130,42,145,304,if contrast{b"SPOT AREA PAUSED IN HC".as_slice()}else{b"NO WINDOW MOVEMENT"});
         },
         Page::Grid=>{
             let status:&[u8]=match self.spacing{32=>b"GRID EVERY 32 PIXELS",64=>b"GRID EVERY 64 PIXELS",_=>b"GRID OFF"};
-            r.text(42,h-244,status,ink);
-            r.text(42,h-218,b"LINES BEHIND WINDOWS",ink);
-            r.text(42,h-192,b"DOES NOT SNAP WINDOWS",ink);
+            show(42,244,42,255,304,status);
+            show(42,218,42,232,304,b"LINES BEHIND WINDOWS");
+            show(42,192,42,209,304,b"DOES NOT SNAP WINDOWS");
         },
         Page::Spotlight=>{
             let status:&[u8]=if !self.spotlight{b"SPOTLIGHT OFF"}else if contrast{b"PAUSED IN HIGH CONTRAST"}else{b"SPOTLIGHT ON"};
-            r.text(42,h-244,status,ink);
-            r.text(42,h-218,b"DIMS INACTIVE WINDOW",ink);
-            r.text(42,h-192,b"DOES NOT CHANGE FOCUS",ink);
+            show(42,244,42,255,304,status);
+            show(42,218,42,232,304,b"DIMS INACTIVE WINDOW");
+            show(42,192,42,209,304,b"DOES NOT CHANGE FOCUS");
         },
         Page::WorkArea=>{
             let status:&[u8]=if !self.work_area{b"WORK AREA GUIDE OFF"}
                 else if contrast{b"PAUSED IN HIGH CONTRAST"}else{b"WORK AREA GUIDE ON"};
-            r.text(42,h-244,status,ink);
-            r.text(42,h-218,b"16 PX INSIDE WORK AREA",ink);
-            r.text(42,h-192,b"WINDOWS DO NOT MOVE",ink);
+            show(42,244,42,255,304,status);
+            show(42,218,42,232,304,b"16 PX INSIDE WORK AREA");
+            show(42,192,42,209,304,b"WINDOWS DO NOT MOVE");
         },
         Page::Overlap=>{
             if let Some((width,height,percent))=overlap(front,windows){
                 if width==0||height==0{
-                    r.text(42,h-244,b"NO WINDOW OVERLAP",ink);
+                    show(42,244,42,255,304,b"NO WINDOW OVERLAP");
                 }else{
                     let (size,n)=resolution_label(width,height);
-                    r.text(42,h-244,&size[..n],ink);
+                    show(42,244,42,255,304,&size[..n]);
                     let mut status=*b"REAR COVERED        ";
                     let n=13+bare_decimal(percent as u16,&mut status[13..]);
                     status[n..n+4].copy_from_slice(b" PCT");
-                    r.text(42,h-218,&status[..n+4],ink);
+                    show(42,218,42,232,304,&status[..n+4]);
                 }
-            }else{r.text(42,h-244,b"NEEDS TWO VISIBLE WINDOWS",ink);}
+            }else{show(42,244,42,255,304,b"NEEDS TWO VISIBLE WINDOWS");}
             #[cfg(feature="slint-about")]
-            r.text(42,h-192,b"WINDOW BOUNDS ONLY",ink);
+            show(42,192,42,209,304,b"WINDOW BOUNDS ONLY");
             #[cfg(not(feature="slint-about"))]
             {
                 // The diagram is a live, read-only view, not a drag target.
-                r.text(42,h-192,b"FRONT SOLID REAR DASH",ink);
+                show(42,192,42,209,304,b"FRONT SOLID REAR DASH");
                 draw_window_map(r,h,ink,front,windows,_screen_width);
             }
         },
@@ -256,18 +264,18 @@ impl State {
             if let Some((covered,visible,total))=rear_areas(front,windows){
                 let (front_app,rear_app)=if front==1{(b"FILES".as_slice(),b"TERMINAL".as_slice())}
                     else{(b"TERMINAL".as_slice(),b"FILES".as_slice())};
-                r.text(42,h-248,b"FRONT",ink);r.text(138,h-248,front_app,ink);
-                r.text(42,h-228,b"REAR",ink);r.text(138,h-228,rear_app,ink);
+                show(42,248,42,260,144,b"FRONT");show(138,248,190,260,156,front_app);
+                show(42,228,42,237,144,b"REAR");show(138,228,190,237,156,rear_app);
                 for (i,(label,area)) in [(b"COVERED".as_slice(),covered),(b"UNCOVERED",visible),(b"REAR TOTAL",total)].into_iter().enumerate(){
-                    let y=h-210+20*i as i32;
-                    r.text(42,y,label,ink);
+                    let off=210-20*i as i32;let enlarged=214-23*i as i32;
+                    show(42,off,42,enlarged,144,label);
                     let (digits,n)=super::desktop_capacity::decimal(u64::from(area));
-                    r.text(186,y,&digits[..n],ink);
+                    show(186,off,190,enlarged,156,&digits[..n]);
                 }
-                r.text(42,h-150,b"PIXELS OF WINDOW BOUNDS",ink);
+                show(42,150,42,145,304,b"PIXELS OF WINDOW BOUNDS");
             }else{
-                r.text(42,h-244,b"NEEDS TWO VISIBLE WINDOWS",ink);
-                r.text(42,h-218,b"NO REAR AREA REPORTED",ink);
+                show(42,244,42,255,304,b"NEEDS TWO VISIBLE WINDOWS");
+                show(42,218,42,232,304,b"NO REAR AREA REPORTED");
             }
         },
     }}
@@ -662,6 +670,67 @@ mod native_reset_tests {
         s.apply(Action::ResetAll);s.apply(Action::UndoReset);assert!(s.enabled(Action::RedoReset));
         s.apply(Action::RedoReset);assert_eq!(s.values(),(0,false,false));
         s.apply(Action::UndoReset);assert_eq!(s.values(),(64,true,true));
+    }
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn enlarged_display_diagnostics_and_preset_confirmation_remain_exact_and_read_only(){
+        use super::super::{desktop_accessibility_extra,font};
+        for (w,h) in [(640u16,480u16),(1280,800)]{
+            let mut raw=[0u8;64];raw[..4].copy_from_slice(b"IWM1");raw[4]=1;raw[12]=2;
+            raw[8..10].copy_from_slice(&w.to_le_bytes());raw[10..12].copy_from_slice(&h.to_le_bytes());
+            for (at,x,y) in [(16,45u16,75u16),(32,240,150)]{
+                for (offset,value) in [(0,x),(2,y),(4,320u16),(6,240u16)]{
+                    raw[at+offset..at+offset+2].copy_from_slice(&value.to_le_bytes());
+                }raw[at+8]=1;
+            }
+            let mut m=Manager::new(&raw).unwrap();
+            let windows=m.frame.windows;
+            m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+            m.open_settings();m.activate_launcher_choice(1);m.activate_launcher_choice(DISPLAY_INDEX);
+            let click=|m:&mut Manager,x:u16,y:u16|{let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();
+                for buttons in [1,0]{m.control(&[b'M',a,b,c,d,buttons]).unwrap();}};
+            let verify=|m:&mut Manager,fields:&[(usize,u16,usize,&[u8])]|{
+                let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+                let ink=if m.access&HIGH_CONTRAST!=0{0xffffff}else{0x263550};
+                for &(x,off,span,label) in fields{
+                    let scale=if label.len()*18<=span{3}else{2};
+                    let pitch=if label.len()*6*scale<=span{scale*6}else{scale*5+1};
+                    assert!((label.len()-1)*pitch+5*scale<=span);
+                    for dy in 0..21{
+                        let mut actual=vec![0;w as usize];m.render_row(h-off+dy as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+                        for dx in 0..span{
+                            let (i,loc)=(dx/pitch,dx%pitch);
+                            let lit=i<label.len()&&loc<5*scale&&font::glyph(label[i])[dy/3]&(1<<(4-loc/scale))!=0;
+                            assert_eq!(actual[x+dx]==ink,lit,"{w} {label:?} {dx},{dy}");
+                        }
+                    }
+                }
+            };
+            // Select existing aids by pointer. High contrast pauses visuals
+            // but never changes the logical setting or the undo state.
+            click(&mut m,100,h-183);click(&mut m,190,h-133);click(&mut m,100,h-94);
+            click(&mut m,100,h-145);click(&mut m,250,h-133);click(&mut m,100,h-94);
+            click(&mut m,100,h-111);click(&mut m,250,h-133);click(&mut m,100,h-94);
+            let before=m.display_tools.values();assert_eq!(before,(32,true,true));
+            for (access,spot,area) in [(0,b"SPOT ON".as_slice(),b"AREA ON".as_slice()),(HIGH_CONTRAST,b"SPOT PAUSED",b"AREA PAUSED")]{
+                m.access=access;verify(&mut m,&[(42,260,144,b"GRID 32"),(190,260,156,spot),(42,237,144,area),(190,237,156,b"SESSION ONLY")]);
+            }
+            click(&mut m,160,h-55);click(&mut m,160,h-183);
+            assert!(m.settings==Some(SettingsPage::DisplayTools(Page::Review(Preset::Focus))));
+            for (access,policy) in [(0,b"NO WINDOW MOVEMENT".as_slice()),(HIGH_CONTRAST,b"SPOT AREA PAUSED IN HC")]{
+                m.access=access;verify(&mut m,&[(42,260,304,b"FOCUS WORK"),(138,237,90,b"NOW"),(238,237,108,b"NEXT"),
+                  (42,214,90,b"GRID"),(138,214,90,b"32 PX"),(238,214,108,b"OFF"),(42,191,90,b"SPOT"),
+                  (138,191,90,b"ON"),(238,191,108,b"ON"),(42,168,90,b"AREA"),(138,168,90,b"ON"),(238,168,108,b"ON"),(42,145,304,policy)]);
+            }
+            m.control(b"K\n").unwrap();assert_eq!(m.display_tools.values(),before);
+            click(&mut m,100,h-82);click(&mut m,270,h-111);click(&mut m,270,h-94);
+            assert!(m.settings==Some(SettingsPage::DisplayTools(Page::OverlapDetails)));
+            for access in [0,HIGH_CONTRAST]{
+                m.access=access;verify(&mut m,&[(42,260,144,b"FRONT"),(190,260,156,b"TERMINAL"),(42,237,144,b"REAR"),(190,237,156,b"FILES"),
+                  (42,214,144,b"COVERED"),(190,214,156,b"20625"),(42,191,144,b"UNCOVERED"),(190,191,156,b"56175"),(42,168,144,b"REAR TOTAL"),(190,168,156,b"76800"),(42,145,304,b"PIXELS OF WINDOW BOUNDS")]);
+            }
+            assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),2);assert_eq!(m.display_tools.values(),before);
+        }
     }
     #[test]
     fn native_home_reports_actual_settings_and_reset_restore_leave_windows_unchanged(){

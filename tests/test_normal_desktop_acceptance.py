@@ -21,6 +21,41 @@ finally:
     sys.path.pop(0)
 
 
+class SessionEntryTitleEvidence(unittest.TestCase):
+    @staticmethod
+    def frame(size, titles):
+        w, h = size
+        pixels = bytearray(w * h * 3)
+        for x, y, label in titles:
+            for i, char in enumerate(label):
+                for dy in range(14):
+                    for dx in range(10):
+                        if harness.GLYPHS[char][dy // 2] & (1 << (4 - dx // 2)):
+                            offset = ((y + dy) * w + x + i * 12 + dx) * 3
+                            pixels[offset:offset+3] = bytes((38, 53, 80))
+        return w, h, bytes(pixels)
+
+    def test_exact_position_and_page_are_independent_at_both_viewports(self):
+        for size in ((640, 480), (1280, 800)):
+            x = size[0] - 418
+            listing = self.frame(size, [(x, 110, "1 VISUAL AIDS CHANGED"),
+                                        (x, 133, "2 FOCUS FILES"),
+                                        (x, 156, "3 STYLE APPLIED")])
+            detail = self.frame(size, [(x, 73, "AIDS 2 OF 2  ENTRY 1/3")])
+            harness.verify_session_entry_title(detail, listing, "AIDS 2 OF 2", 1)
+            for wrong in ("AIDS 2 OF 2  ENTRY 1/4", "AIDS 2 OF 2  ENTRY 2/3",
+                          "AIDS 1 OF 2  ENTRY 1/3"):
+                with self.assertRaises(AssertionError):
+                    harness.verify_session_entry_title(self.frame(size, [(x, 73, wrong)]),
+                                                       listing, "AIDS 2 OF 2", 1)
+            with self.assertRaisesRegex(AssertionError, "no matching retained"):
+                harness.verify_session_entry_title(detail, listing, "AIDS 2 OF 2", 4)
+            gap = self.frame(size, [(x, 110, "1 VISUAL AIDS CHANGED"),
+                                    (x, 156, "3 STYLE APPLIED")])
+            with self.assertRaisesRegex(AssertionError, "numbering has a gap"):
+                harness.verify_session_entry_title(detail, gap, "AIDS 2 OF 2", 1)
+
+
 class DesktopPhaseTimings(unittest.TestCase):
     def test_success_preserves_return_value_and_reports_host_time(self):
         output = io.StringIO()
@@ -1722,8 +1757,10 @@ class NormalDesktopControls(unittest.TestCase):
             # Forward SI adds 23 checks through exact conversion, overview and restore.
             # The memory subtraction label uses all 12 glyphs and condensed spacing.
             # Direct octal entry adds seven checks, including inert invalid digits.
-            # Reverse duration composition adds four assertions, including Cancel's unchanged seconds.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 416)
+            # Reverse duration composition preserves Cancel; Undo adds five exact assertions.
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 474)
+            self.assertIn(("converter-status", "UNDO TO 4095", (0, 0), {}), new_checks)
+            self.assertIn(("converter-status", "LIVE U32 CONVERSION", (0, 0), {}), new_checks)
             self.assertIn(("converter-transfer-status","VALUE TOO LARGE",(0,0),{}),new_checks)
             self.assertIn(("converter-transfer-status","TRANSFER READY",(0,0),{}),new_checks)
             self.assertIn(("calculator-status","CONVERSION LOADED",(0,0),{}),new_checks)
@@ -1740,14 +1777,18 @@ class NormalDesktopControls(unittest.TestCase):
             # Duration inspection adds six values twice and two restored fields.
             self.assertEqual([check[1] for check in new_checks if check[0] == "converter-duration-days"], ["49710"] * 2)
             self.assertEqual([check[1] for check in new_checks if check[0] == "converter-duration-seconds"], ["15"] * 2)
-            self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-signed"], ["-2147483647"] * 2)
-            self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-ones"], ["2"] * 2)
-            self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-zeros"], ["30"] * 2)
+            self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-signed"], ["-4","-4","-2147483647","-2147483647"])
+            self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-ones"], ["30","30","2","2"])
+            self.assertEqual([check[1] for check in new_checks if check[0] == "converter-review-zeros"], ["2","2","30","30"])
             self.assertEqual([check[1] for check in new_checks if check[0] == "converter-radix-value-2"], ["377","377","377","377","37777777777"])
 
             self.assertIn(("converter-binary-hi", "1000000000000000", (0, 0), {}), new_checks)
             self.assertEqual([check[1] for check in new_checks if check[0] == "capacity-all-label-0"], ["KB"] * 3)
             self.assertIn(("capacity-all-title", "SI UNITS", (0, 0), {}), new_checks)
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-plan-unit"], ["TIB","GIB","GB"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-plan-count"], ["2","1025","1100"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-fit-status"],["CHECK COUNT INPUT","SHORTFALL B"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-fit-limit"],["NOT AVAILABLE","2000000000","2000000000"])
             self.assertIn(("capacity-mode", "GB COUNT", (0, 0), {}), new_checks)
             self.assertIn(("capacity-remainder", "99511627899", (0, 0), {}), new_checks)
             self.assertEqual([check[1] for check in new_checks if check[0] == "capacity-forward-family"], ["TO IEC", "TO SI"])

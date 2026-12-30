@@ -20,7 +20,7 @@ impl Key{
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum HistoryPage{List,Detail(u8),ConfirmRemove(u8),ConfirmClear,Memory}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Convert,ToCapacity,Clear,CancelClear,ConfirmClear,Remove,CancelRemove,ConfirmRemove,UndoRemove,MemoryOpen,MemoryStore,MemoryRecall,MemoryAdd,MemorySub,MemoryClear,MemoryUndo}
+pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Convert,ViewBits,ToCapacity,Clear,CancelClear,ConfirmClear,Remove,CancelRemove,ConfirmRemove,UndoRemove,MemoryOpen,MemoryStore,MemoryRecall,MemoryAdd,MemorySub,MemoryClear,MemoryUndo}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 struct Record{a:i32,op:Operator,b:i32,result:i32}
 const HISTORY:usize=4;
@@ -130,6 +130,12 @@ impl Calculator{
  pub(super) fn converted_value(self,slot:u8)->Option<u32>{
   u32::try_from(self.history.get(usize::from(slot)).copied().flatten()?.result).ok()
  }
+ // A signed negative result is not an unsigned magnitude. Only the
+ // explicit bit-pattern review action can copy its two's-complement bits.
+ pub(super) fn negative_bits(self,slot:u8)->Option<u32>{
+  let result=self.history.get(usize::from(slot)).copied().flatten()?.result;
+  (result<0).then_some(result as u32)
+ }
  pub(super) fn clear_history(&mut self){self.history=[None;HISTORY];self.removed=None;self.repeat=None;}
  pub(super) fn can_undo_remove(self)->bool{self.removed.is_some()}
  pub(super) fn remove_record(&mut self,slot:u8)->bool{
@@ -202,6 +208,7 @@ impl Calculator{
    (HistoryPage::Detail(slot),HistoryAction::Remove)|(HistoryPage::ConfirmRemove(slot),HistoryAction::ConfirmRemove)=>self.has_record(slot),
    (HistoryPage::List,HistoryAction::UndoRemove)=>self.can_undo_remove(),
    (HistoryPage::Detail(slot),HistoryAction::Convert|HistoryAction::ToCapacity)=>self.converted_value(slot).is_some(),
+   (HistoryPage::Detail(slot),HistoryAction::ViewBits)=>self.negative_bits(slot).is_some(),
    (HistoryPage::Memory,HistoryAction::MemoryStore|HistoryAction::MemoryAdd|HistoryAction::MemorySub)=>self.memory_input().is_some(),
    (HistoryPage::Memory,HistoryAction::MemoryRecall)=>self.can_recall(),
    (HistoryPage::Memory,HistoryAction::MemoryClear)=>self.memory.is_some(),
@@ -352,6 +359,11 @@ const HISTORY_DETAIL:[LauncherChoice;5]=[
  ((32,70,153,24),LauncherAction::CalculatorHistory(HistoryAction::Remove),b"REMOVE",b""),
  ((195,127,153,22),LauncherAction::CalculatorHistory(HistoryAction::Convert),b"CONVERT",b""),
 ];
+const HISTORY_DETAIL_NEGATIVE:[LauncherChoice;5]={
+ let mut choices=HISTORY_DETAIL;
+ choices[CONVERT_ENTRY]=((195,127,153,22),LauncherAction::CalculatorHistory(HistoryAction::ViewBits),b"VIEW BITS",b"");
+ choices
+};
 const HISTORY_REMOVE:[LauncherChoice;2]=[
  history_choice(32,104,153,HistoryAction::CancelRemove,b"CANCEL"),
  history_choice(195,104,153,HistoryAction::ConfirmRemove,b"REMOVE"),
@@ -369,8 +381,8 @@ const MEMORY_CHOICES:[LauncherChoice;7]=[
  history_choice(195,83,153,HistoryAction::MemoryClear,b"CLEAR MEM"),
  ((278,289,70,30),LauncherAction::CalculatorHistory(HistoryAction::MemoryUndo),b"UNDO",b""),
 ];
-pub(super) fn history_choices(page:HistoryPage)->&'static [LauncherChoice]{
- match page{HistoryPage::List=>&HISTORY_LIST,HistoryPage::Detail(_)=>&HISTORY_DETAIL,HistoryPage::ConfirmRemove(_)=>&HISTORY_REMOVE,HistoryPage::ConfirmClear=>&HISTORY_CLEAR,HistoryPage::Memory=>&MEMORY_CHOICES}
+pub(super) fn history_choices(page:HistoryPage,calculator:Calculator)->&'static [LauncherChoice]{
+ match page{HistoryPage::List=>&HISTORY_LIST,HistoryPage::Detail(slot) if calculator.negative_bits(slot).is_some()=>&HISTORY_DETAIL_NEGATIVE,HistoryPage::Detail(_)=>&HISTORY_DETAIL,HistoryPage::ConfirmRemove(_)=>&HISTORY_REMOVE,HistoryPage::ConfirmClear=>&HISTORY_CLEAR,HistoryPage::Memory=>&MEMORY_CHOICES}
 }
 pub(super) fn history_heading(page:HistoryPage)->&'static [u8]{
  match page{HistoryPage::List=>b"CALC HISTORY",HistoryPage::Detail(_)=>b"CALC HISTORY ITEM",HistoryPage::ConfirmRemove(_)=>b"REMOVE CALC ITEM",HistoryPage::ConfirmClear=>b"CLEAR CALC HISTORY",HistoryPage::Memory=>b"CALC MEMORY"}
@@ -922,7 +934,14 @@ mod routing_tests{
   assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::Detail(0))));
   let original=m.calculator;
   assert!(!m.launcher_choice_enabled(LauncherAction::CalculatorHistory(HistoryAction::Convert)));
-  click(&mut m,260,484);assert_eq!(m.calculator,original);assert!(m.utility_from_history.is_none());
+  assert!(!m.launcher_choice_enabled(LauncherAction::CalculatorHistory(HistoryAction::ToCapacity)));
+  assert_eq!(m.calculator.negative_bits(0),Some(u32::MAX));
+  assert_eq!(m.calculator.negative_bits(1),None);assert_eq!(m.calculator.negative_bits(255),None);
+  click(&mut m,260,484);assert_eq!(m.calculator,original);assert_eq!(m.utility_from_history,Some(0));
+  assert_eq!(m.converter,Converter::seeded_bit_review(u32::MAX));
+  assert!(m.converter.transfer_value().is_none()); // Never import a negative pattern as magnitude.
+  click(&mut m,310,538); // Directly return to the exact original history item.
+  assert_eq!(m.calculator,original);assert_eq!(m.converter,Converter::new());assert!(m.utility_from_history.is_none());
   click(&mut m,100,510);click(&mut m,100,510); // Back through list to calculator.
   m.calculator.apply(Key::Clear);
   for key in [Key::Digit(2),Key::Op(Operator::Sub),Key::Digit(2),Key::Equal]{m.calculator.apply(key);}
@@ -931,6 +950,54 @@ mod routing_tests{
   assert_eq!(m.converter,Converter::seeded(0));
   m.quarantine_pointer();assert!(m.utility_from_history.is_none());assert_eq!(m.converter,Converter::new());
   assert_eq!(m.calculator,Calculator::new());assert!(m.settings==Some(SettingsPage::Calculator));
+ }
+ #[test]fn signed_minimum_bit_review_is_explicit_and_never_displaces_busy_calculator(){
+  use super::super::desktop_converter::Converter;
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);route(&mut m);
+   for &byte in b"s2147483648+0="{m.control(&[b'U',byte]).unwrap();}
+   assert_eq!(m.calculator.entry,i32::MIN);
+   m.control(b"U7").unwrap();let busy=m.calculator;
+   click(&mut m,310,h-274);click(&mut m,100,h-237);
+   assert_eq!(m.calculator.converted_value(0),None);
+   assert_eq!(m.calculator.negative_bits(0),Some(0x8000_0000));
+   assert!(!m.launcher_choice_enabled(LauncherAction::CalculatorHistory(HistoryAction::ToCapacity)));
+   pointer(&mut m,w-8,h/2,false);
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    let label=b"VIEW BITS";
+    for dy in 0..14{
+     let mut pixels=vec![0;usize::from(w)];m.render_row(h-123+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     for dx in 0..133{let i=dx/12;let bit=dx%12;let lit=i<label.len()&&bit<10&&font::glyph(label[i])[dy/2]&(1<<(4-bit/2))!=0;
+      assert_eq!(pixels[205+dx]==ink,lit);}
+    }
+   }
+   m.control(&[b'K',0x10]).unwrap();assert_eq!(m.launcher_focus,Some(CONVERT_ENTRY));
+   m.control(b"K\n").unwrap();
+   assert_eq!(m.converter,Converter::seeded_bit_review(0x8000_0000));
+   assert_eq!(m.calculator,busy);assert!(m.converter.transfer_value().is_none());
+   for large in [false,true]{
+    if large{m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+     m.access=access;
+     for (off,label) in [(if large{230}else{226},b"2147483648".as_slice()),(if large{202}else{198},b"-2147483648") ]{
+      let scale=if large&&label.len()*18<=192{3}else{2};let pitch=6*scale;
+      for dy in 0..if large{21}else{14}{
+       let mut pixels=vec![0;usize::from(w)];m.render_row(h-off+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+       for dx in 0..192{let i=dx/pitch;let bit=dx%pitch;let lit=i<label.len()&&bit<5*scale&&font::glyph(label[i])[dy/if large{3}else{2}]&(1<<(4-bit/scale))!=0;
+        assert_eq!(pixels[150+dx]==ink,lit,"signed bit review full label");}
+      }
+     }
+    }
+   }
+   m.control(b"U1").unwrap();assert_eq!(m.converter,Converter::seeded_bit_review(0x8000_0000));
+   click(&mut m,310,h-62);
+   assert!(matches!(m.settings,Some(SettingsPage::CalculatorHistory(HistoryPage::Detail(0)))));
+   assert_eq!(m.launcher_focus,Some(CONVERT_ENTRY));assert_eq!(m.calculator,busy);
+   assert_eq!(m.converter,Converter::new());assert!(m.utility_from_history.is_none());
+   m.control(b"K\n").unwrap();assert_eq!(m.converter,Converter::seeded_bit_review(0x8000_0000));
+   m.quarantine_pointer();assert_eq!(m.calculator,Calculator::new());assert_eq!(m.converter,Converter::new());
+  }
  }
  #[test]fn capacity_copy_preserves_busy_calculator_and_both_directions(){
   use super::super::desktop_capacity::Capacity;

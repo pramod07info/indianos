@@ -687,3 +687,78 @@ replay verifies all six topic titles and exact text rows. Host harness and
 synthetic archive negative controls pass; real early-guest acceptance
 remains pending on the next exact PR. Do not count it as a new qualified
 gate or replace the full physical desktop regression.
+
+### Exact #1096 PID4 allocator pressure replay (2026-12-29)
+
+**Owner:** IndianOS project maintenance. **Checked:** 2026-12-29 18:32 UTC.
+**Exact PR source:** [4a56da869c818e40ca9c3f8f4c219415437a978b](https://github.com/pramod07info/indianos/commit/4a56da869c818e40ca9c3f8f4c219415437a978b),
+[Slint About QEMU run 52582492271](https://github.com/pramod07info/indianos/actions/runs/52582492271).
+All three ZIP sizes, digests and CRCs checked. Independent offline replay
+required final Files captures, exact recovery sources and frame-work records,
+and controlled heap pressure, with the two viewport receipts cross-checked
+against the CI matrix.
+
+| Artifact | Bytes | SHA-256 |
+| --- | ---: | --- |
+| [1280×800](https://github.com/pramod07info/indianos/actions/runs/52582492271/artifacts/18171232036) | 1,477,778 | `dac8958a8e2fb58c77486c342e8d6e5ebfc0da1fc4fcee2c97c3ed184b7cc375` |
+| [640×480](https://github.com/pramod07info/indianos/actions/runs/52582492271/artifacts/18171440814) | 1,328,462 | `4cc33d2f78d167c356e8efa2bd9dd8f1963736a478192cb1a35ae29980344745` |
+| [Matrix](https://github.com/pramod07info/indianos/actions/runs/52582492271/artifacts/18172012152) | 1,509 | `03a6c2fc4a1884319a85a3193d822bd32f60a7163b8edde08f559cd3ae70f592` |
+
+Both independent guests recorded 4,056 live bytes immediately before the
+controlled pressure probe, 32,728-byte pressure peak and exactly 4,056
+bytes after release. This held in the healthy pilot, in the incarnation
+before the injected PID4 fault, and in the replacement incarnation. Both
+normal receipts separately retained 3,352 bytes across 46 card transitions
+with a 4,688-byte ordinary peak; final Files readback and indexed before/after
+About frame receipts also passed.
+
+The result narrows **B06**: actual bounded pressure and reclamation are now
+observed in QEMU at both sizes. It does not exercise a fatal allocation
+error inside a rendered Slint component or prove a general controlled OOM
+exit. **B06, D04, D05 and D08 remain In progress**. Exact merged-main replay,
+active Slint gesture interruption, release licensing and real hardware
+qualification remain separate; the opt-in status and native fallback are
+unchanged. At this audit the PR kernel and combined regressions were still
+running. The earlier pending statement refers to the pre-PR local evidence.
+
+
+### Exact #1096 focus-repair pilot replay (2026-12-29)
+
+**Owner:** IndianOS project maintenance. **Checked:** 2026-12-29 19:31 UTC.
+**Exact repaired PR source:** [dd8ca35e6e3b3eb2343959755aeba80c68eb0ee0](https://github.com/pramod07info/indianos/commit/dd8ca35e6e3b3eb2343959755aeba80c68eb0ee0).
+The previous combined run's primary and independent repeat both caught a
+misordered focused-title assertion in the dock journey. The retained
+screens showed active Terminal, not Files, before the physical Files key.
+The correction verifies Terminal before that key and separately verifies
+Files afterward. It changes only the guest oracle, not desktop code.
+
+The repaired [Slint About run 52592369139](https://github.com/pramod07info/indianos/actions/runs/52592369139)
+passed at both sizes. New exact-head archives and the matrix were
+independently replayed with all strict requirements (including heap pressure).
+
+| Artifact | Bytes | SHA-256 |
+| --- | ---: | --- |
+| [1280×800](https://github.com/pramod07info/indianos/actions/runs/52592369139/artifacts/18174472893) | 1,477,699 | `e719a43bbf2638acae5488a1478d6d39edec74cb57c0e9e6d73de6e0afa084` |
+| [640×480](https://github.com/pramod07info/indianos/actions/runs/52592369139/artifacts/18175597398) | 1,328,380 | `aa6fa29fa76f7a42e50f0b982c034a4fe89694df03cea88ae57c0ddeee551ae2` |
+| [Matrix](https://github.com/pramod07info/indianos/actions/runs/52592369139/artifacts/18176225657) | 1,517 | `d89fecc9d10f2c65d82554621a9835b96a6e67290f010c61df6582facbc288a6` |
+
+Both guests independently reproduced 46 normal card transitions,
+3,352 retained and 4,688 ordinary peak heap bytes. Each healthy,
+pre-fault and replacement pressure probe returned from 32,728 peak
+bytes to the same 4,056 live bytes. The final Files capture, exact recovery
+sources and before/after frame work were also validated.
+
+The exact repaired [native pilot run 52592369134](https://github.com/pramod07info/indianos/actions/runs/52592369134),
+[artifact 18176205497](https://github.com/pramod07info/indianos/actions/runs/52592369134/artifacts/18176205497)
+(769,176 bytes, SHA-256
+`56ff78d539f91dcf9a2616548c0c52a152574730f2b4f7589fb42cab05f13c66`)
+also passed independent exact framebuffer/serial replay, including the
+Hindi title pilot, restoration to English, Calculator Clear Entry and
+separate read-only Notes Help interval.
+
+The combined physical-input regression (including the corrective focus
+oracle) and exact merged-main replay were not yet complete at this audit.
+B06, D04, D05 and D08 remain **In progress** for the same bounded scope;
+none of these receipts proves a fatal allocation error, active Slint
+gesture interruption, broad localization, hardware qualification or release
+licensing. The native fallback and opt-in policy are unchanged.
