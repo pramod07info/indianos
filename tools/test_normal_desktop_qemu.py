@@ -8028,11 +8028,17 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     line(shot("checkpoint-replaced"), panel + 16, 110, "WINDOWS  SAME")
     click((panel + 78, 339))  # Undo replacement, live Terminal stays active.
     line(shot("checkpoint-undo-replace"), panel + 16, 110, "WINDOWS  CHANGED")
+    click((panel+247,339)) # Redo replacement, never change live state.
+    line(shot("checkpoint-redo-replace"),panel+16,110,"WINDOWS  SAME")
+    click((panel+78,339))
+    line(shot("checkpoint-undo-replace-again"),panel+16,110,"WINDOWS  CHANGED")
     click((panel + 247, 302))  # Clear
     line(shot("checkpoint-cleared"), panel + 16, 110, "NO CHECKPOINT")
     click((panel + 78, 339))  # Undo Clear.
     line(shot("checkpoint-undo-clear"), panel + 16, 110, "WINDOWS  CHANGED")
-    click((panel + 247, 302))  # Leave no checkpoint as before.
+    click((panel+247,339)) # Redo exact empty reference.
+    line(shot("checkpoint-redo-clear"),panel+16,110,"NO CHECKPOINT")
+    click((panel + 247, 302))  # No-op clear leaves no checkpoint as before.
     click(status)
     move(center)
     acknowledged_key(session, "1", "R031.1 user switched to Files app")

@@ -68,7 +68,7 @@ the separately size-bounded Slint pilot.
 
 ### Exact aid changes and reference recovery (native desktop)
 
-From Visual Aid Values, six named groups show the saved-to-live ON/OFF status of every advanced pointer/focus and reading aid (22 flags). Back returns to the selected group. Values are live, read-only, and unavailable until a checkpoint is set. The Checkpoint page also provides single-use Undo Reference after a meaningful Set/Replace or Clear. Repeated identical capture or clearing an empty checkpoint does not overwrite the recovery point; an actual new edit replaces it. Undo restores only the session reference, never the live windows, palette, settings or held snapshot. No disk or cross-reboot restoration.
+From Visual Aid Values, six named groups show the saved-to-live ON/OFF status of every advanced pointer/focus and reading aid (22 flags). Back returns to the selected group. Values are live, read-only, and unavailable until a checkpoint is set. The Checkpoint page also provides Undo Reference and Redo Reference after a meaningful Set/Replace or Clear. Repeated identical capture or clearing an empty checkpoint does not overwrite a recovery point; an actual new edit clears redo. Each explicitly confirmed recovery changes only the recorded session reference (including an empty one), never the live windows, palette, settings or held snapshot. No disk or cross-reboot restoration.
 
 ### Preview a live header pin
 

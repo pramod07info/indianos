@@ -27,7 +27,7 @@ pub(super) enum Page{Overview,Windows,Display,Input,Pins,Diagnostics,Geometry,Vi
  #[cfg(not(feature="slint-about"))] CompareAidGroup(u8),
 }
 #[derive(Clone,Copy,PartialEq,Eq)]
-pub(super) enum Action{Open(Page),Back,Freeze,Resume,#[cfg(not(feature="slint-about"))] BeginSessionClear,#[cfg(not(feature="slint-about"))] InspectSessionChange(u8),#[cfg(not(feature="slint-about"))] StepSessionAid(bool),#[cfg(not(feature="slint-about"))] StepSessionEntry(bool),#[cfg(not(feature="slint-about"))] ToggleHistory,#[cfg(not(feature="slint-about"))] ConfirmSessionClear,#[cfg(not(feature="slint-about"))] CancelSessionClear,SetPin(Pin),ResetPin,CaptureCheckpoint,ClearCheckpoint,#[cfg(not(feature="slint-about"))] UndoCheckpoint,#[cfg(not(feature="slint-about"))] UndoPin,Close}
+pub(super) enum Action{Open(Page),Back,Freeze,Resume,#[cfg(not(feature="slint-about"))] BeginSessionClear,#[cfg(not(feature="slint-about"))] InspectSessionChange(u8),#[cfg(not(feature="slint-about"))] StepSessionAid(bool),#[cfg(not(feature="slint-about"))] StepSessionEntry(bool),#[cfg(not(feature="slint-about"))] ToggleHistory,#[cfg(not(feature="slint-about"))] ConfirmSessionClear,#[cfg(not(feature="slint-about"))] CancelSessionClear,SetPin(Pin),ResetPin,CaptureCheckpoint,ClearCheckpoint,#[cfg(not(feature="slint-about"))] UndoCheckpoint,#[cfg(not(feature="slint-about"))] RedoCheckpoint,#[cfg(not(feature="slint-about"))] UndoPin,Close}
 #[derive(Clone,Copy)]
 struct Button{label:&'static [u8],action:Action}
 const HOME:[Button;7]=[
@@ -92,9 +92,10 @@ const CHECKPOINT:[Button;6]=[
  Button{label:b"CLEAR CHECKPT",action:Action::ClearCheckpoint},
 ];
 #[cfg(not(feature="slint-about"))]
-const CHECKPOINT_NATIVE:[Button;7]=[
+const CHECKPOINT_NATIVE:[Button;8]=[
  CHECKPOINT[0],CHECKPOINT[1],CHECKPOINT[2],CHECKPOINT[3],CHECKPOINT[4],CHECKPOINT[5],
  Button{label:b"UNDO REFERENCE",action:Action::UndoCheckpoint},
+ Button{label:b"REDO REFERENCE",action:Action::RedoCheckpoint},
 ];
 const COMPARE:[Button;2]=[
  Button{label:b"BACK",action:Action::Back},
@@ -190,6 +191,7 @@ pub(super) struct Tray {
  frozen:Option<Snapshot>,
  checkpoint:Option<Snapshot>,
  #[cfg(not(feature="slint-about"))] checkpoint_undo:Option<Option<Snapshot>>,
+ #[cfg(not(feature="slint-about"))] checkpoint_redo:Option<Option<Snapshot>>,
  pin:Pin,
  #[cfg(not(feature="slint-about"))] pin_undo:Option<Pin>,
  #[cfg(not(feature="slint-about"))] changes:[Option<SessionChange>;4],
@@ -492,19 +494,21 @@ impl Tray{
    Action::CaptureCheckpoint=>{
     #[cfg(not(feature="slint-about"))] {
      if self.checkpoint.is_some_and(|prior|same_reference(prior,live)){return;}
-     self.checkpoint_undo=Some(self.checkpoint);
+     self.checkpoint_undo=Some(self.checkpoint);self.checkpoint_redo=None;
     }
     self.checkpoint=Some(live);
    },
    Action::ClearCheckpoint=>{
     #[cfg(not(feature="slint-about"))] {
      if self.checkpoint.is_none(){return;}
-     self.checkpoint_undo=Some(self.checkpoint);
+     self.checkpoint_undo=Some(self.checkpoint);self.checkpoint_redo=None;
     }
     self.checkpoint=None;
    },
    #[cfg(not(feature="slint-about"))]
-   Action::UndoCheckpoint=>{if let Some(prior)=self.checkpoint_undo.take(){self.checkpoint=prior;}},
+   Action::UndoCheckpoint=>{if let Some(prior)=self.checkpoint_undo.take(){self.checkpoint_redo=Some(self.checkpoint);self.checkpoint=prior;}},
+   #[cfg(not(feature="slint-about"))]
+   Action::RedoCheckpoint=>{if let Some(next)=self.checkpoint_redo.take(){self.checkpoint_undo=Some(self.checkpoint);self.checkpoint=next;}},
    Action::Close=>self.close(),
   }
  }
@@ -626,6 +630,7 @@ impl Tray{
     Action::Resume=>b"RESUME LIVE",
     Action::CaptureCheckpoint if self.checkpoint.is_some()=>b"REPLACE CHECKPT",
     #[cfg(not(feature="slint-about"))] Action::UndoCheckpoint if self.checkpoint_undo.is_none()=>b"NO UNDO",
+    #[cfg(not(feature="slint-about"))] Action::RedoCheckpoint if self.checkpoint_redo.is_none()=>b"NO REDO",
     #[cfg(not(feature="slint-about"))] Action::UndoPin if self.pin_undo.is_none()=>b"NO PIN UNDO",
     #[cfg(not(feature="slint-about"))] Action::ToggleHistory if self.history_paused=>b"RESUME HISTORY",
     #[cfg(not(feature="slint-about"))] Action::StepSessionAid(true) if self.aid_page==0=>b"NO PREVIOUS",
@@ -1668,6 +1673,28 @@ mod tests {
   t.apply(Action::ClearCheckpoint,live);t.apply(Action::ClearCheckpoint,live);
   assert!(t.checkpoint.is_none());t.apply(Action::UndoCheckpoint,live);
   assert_eq!(t.checkpoint.unwrap().front,1);
+  assert_eq!(checkpoint_details(Page::Checkpoint,t.checkpoint,live)[0].bytes(),b"WINDOWS  CHANGED");
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn checkpoint_redo_restores_exact_reference_including_empty_without_replaying_live(){
+  let old=snapshot();let mut live=old;live.front=2;
+  let mut t=Tray::default();t.open();
+  t.apply(Action::SetPin(Pin::Resolution),old);
+  t.apply(Action::Freeze,old);
+  t.apply(Action::CaptureCheckpoint,old);
+  t.apply(Action::CaptureCheckpoint,live);
+  t.apply(Action::UndoCheckpoint,live);assert_eq!(t.checkpoint.unwrap().front,1);
+  let mut motion=old;motion.pointer=(300,100);motion.primary=true;
+  t.apply(Action::CaptureCheckpoint,motion); // identical reference retains redo.
+  assert_eq!(t.checkpoint_redo.unwrap().unwrap().front,2);
+  t.apply(Action::RedoCheckpoint,motion);assert_eq!(t.checkpoint.unwrap().front,2);
+  assert!(t.checkpoint_redo.is_none());
+  t.apply(Action::ClearCheckpoint,live);t.apply(Action::UndoCheckpoint,live);
+  assert_eq!(t.checkpoint.unwrap().front,2);assert!(matches!(t.checkpoint_redo,Some(None)));
+  t.apply(Action::RedoCheckpoint,live);assert!(t.checkpoint.is_none());
+  t.apply(Action::UndoCheckpoint,live);assert_eq!(t.checkpoint.unwrap().front,2);
+  t.apply(Action::CaptureCheckpoint,old);assert!(t.checkpoint_redo.is_none());
+  assert_eq!(t.frozen.unwrap().front,1);assert!(t.pin==Pin::Resolution);
   assert_eq!(checkpoint_details(Page::Checkpoint,t.checkpoint,live)[0].bytes(),b"WINDOWS  CHANGED");
  }
  #[test]fn checkpoint_navigation_returns_to_origin_and_preserves_pin(){
