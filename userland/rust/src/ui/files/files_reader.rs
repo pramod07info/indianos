@@ -181,6 +181,16 @@ impl Reader {
         self.hit = None;
         self.mode_anchor = None;
     }
+    /// The three displayed rows select only a captured text/hex row on
+    /// the current page. Blank rows and a query edit are inert.
+    pub fn select_visible_row(&mut self,slot:usize)->bool{
+        if self.editing||slot>=PAGE_ROWS{return false;}
+        let count=self.spans().1;
+        let rank=self.current/PAGE_ROWS*PAGE_ROWS+slot;
+        if rank>=count{return false;}
+        if rank!=self.current{self.move_by(rank as i32-self.current as i32);}
+        true
+    }
     pub fn jump_edge(&mut self, last: bool) {
         self.current = if last { self.spans().1.saturating_sub(1) } else { 0 };
         self.hit = None;

@@ -9648,6 +9648,18 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                 verify_text_pixels(reader,"files-browser-1",filename.upper())
                 verify_text_pixels(reader,"files-browser-2",content)
                 if filename=="longnote":
+                    # Same visible-row pointer intent, now owned by the Reader.
+                    center=(reader[0]//2,reader[1]//2)
+                    for field in ("files-browser-3","files-browser-4"):
+                        sx,sy,_=text_field_bounds(reader,field);point=(sx+60,sy+7)
+                        move_pointer(session,center,point)
+                        boundary=len(session.output)
+                        pointer_button(session,point,1)
+                        session.until("desktop Files pointer selection acknowledged",20,since=boundary)
+                        pointer_button(session,point,0);move_pointer(session,point,center)
+                        selected=shot(filename+"-"+field)
+                        verify_text_pixels(selected,"files-browser-3","> UVWXYZ")
+                        verify_text_pixels(selected,"files-browser-1","LONGNOTE")
                     verify_text_pixels(reader,"files-browser-6","H HELP TAB      BACK")
                     x,y,_=text_field_bounds(reader,"files-browser-6")
                     point=(x+16*12+35,y+7)

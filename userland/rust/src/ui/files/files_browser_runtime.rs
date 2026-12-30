@@ -104,10 +104,14 @@ impl Pane {
     }
 
     pub fn select_visible_row(&mut self,row:u8){
-        if self.active&&self.page==Page::Listing&&self.filter_draft.is_none()&&
-            self.listing_status==ListingStatus::Ready&&self.model.select_visible_row(usize::from(row)){
-            self.preview_len=0;
-        }
+        if !self.active{return;}
+        let selected=match self.page{
+            Page::Listing if self.filter_draft.is_none()&&self.listing_status==ListingStatus::Ready=>
+                self.model.select_visible_row(usize::from(row)),
+            Page::Reader=>self.reader.select_visible_row(usize::from(row)),
+            _=>false,
+        };
+        if selected{self.preview_len=0;}
     }
 
     pub fn key(&mut self, key: u8) {

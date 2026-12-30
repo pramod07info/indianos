@@ -140,3 +140,8 @@ Inside the ordinary Reader, the same right-hand footer lane displays
 Tab does. The pointer Back action is inactive while editing the search
 field or on any other Reader tool page. It does not reopen the file, issue
 a storage request or change the originating filter.
+
+A physical click on one of the ordinary Reader's three displayed content
+rows now selects that text or hex row in the already captured snapshot.
+It does not reacquire the file or change the originating Files selection,
+query, bookmark, or range. Blank rows and a query edit remain inert.

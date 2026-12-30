@@ -1514,3 +1514,26 @@ fn reader_back_pointer_label_occupies_the_read_action_lane_only_when_not_editing
     assert_eq!(rows[6].bytes(),b"A RESULTS H HELP BACK");
     assert_eq!(&rows[6].bytes()[16..],b" BACK");
 }
+
+#[test]
+fn reader_pointer_rows_select_current_text_or_hex_page_and_preserve_snapshot(){
+    use files_browser::reader::{Reader,Mode};
+    let mut r=Reader::new();
+    let bytes=b"abcdefghijklmnopqrstuvwx";
+    r.load(bytes,false);
+    assert!(r.set_bookmark());
+    assert!(r.select_visible_row(1));assert_eq!(r.selected_offset(),20);
+    assert!(!r.select_visible_row(2));assert_eq!(r.selected_offset(),20);
+    assert_eq!(r.bookmark(),Some(0));
+    assert!(r.toggle_mode());assert_eq!(r.mode(),Mode::Hex);
+    assert_eq!(r.selected_offset(),20);
+    assert!(r.select_visible_row(0));assert_eq!(r.selected_offset(),12);
+    assert!(r.select_visible_row(1));assert_eq!(r.selected_offset(),16);
+    r.begin_query();r.query_key(b'a');
+    assert!(!r.select_visible_row(2));assert_eq!(r.selected_offset(),16);
+    r.finish_query();assert_eq!(r.query(),b"a");
+    assert!(r.select_visible_row(2));assert_eq!(r.selected_offset(),20);
+    assert_eq!(r.bytes(),bytes);
+    assert_eq!(r.bookmark(),Some(0));
+    assert!(!r.select_visible_row(3));assert_eq!(r.selected_offset(),20);
+}
