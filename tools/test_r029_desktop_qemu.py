@@ -93,6 +93,7 @@ def check_two_windows(image:tuple[int,int,bytes])->None:
 
 class QemuSession:
     DEFAULT_SERIAL_LIMIT = 2_000_000
+    FATAL_MARKER = b"IndianOS: FATAL"
 
     def __init__(self,proc:subprocess.Popen,sock:socket.socket, *,
                  serial_limit:int=DEFAULT_SERIAL_LIMIT):
@@ -102,6 +103,7 @@ class QemuSession:
         self.proc=proc
         self.sock=sock
         self.output=bytearray()
+        self._fatal_checked_len=0
         self.selector=selectors.DefaultSelector()
         assert proc.stdout is not None
         self.selector.register(proc.stdout,selectors.EVENT_READ)
@@ -112,8 +114,15 @@ class QemuSession:
             for key,_ in self.selector.select(0.08):
                 data=os.read(key.fileobj.fileno(),8192)
                 if data:self.output.extend(data)
-            if b"IndianOS: FATAL" in self.output:
+            # The transcript is append-only until the session closes. Scan
+            # the newly appended suffix plus the longest possible split
+            # marker, not every earlier megabyte at each input acknowledgement.
+            checked=getattr(self,"_fatal_checked_len",0)
+            if checked>len(self.output):checked=0
+            start=max(0,checked-len(self.FATAL_MARKER)+1)
+            if self.output.find(self.FATAL_MARKER,start)>=0:
                 raise AssertionError("QEMU kernel fatal\n"+self.output[-9000:].decode("utf8","replace"))
+            self._fatal_checked_len=len(self.output)
             if len(self.output)>self.serial_limit:
                 raise AssertionError(f"serial output larger than {self.serial_limit} bytes")
             if self.proc.poll() is not None:
@@ -123,7 +132,8 @@ class QemuSession:
         # A repeated acknowledgement must be received *after* its input event.
         # Earlier matching text in the cumulative serial transcript is stale.
         timeout=time.monotonic()+deadline
-        while marker.encode() not in self.output[since:]:
+        encoded=marker.encode()
+        while self.output.find(encoded,since)<0:
             if time.monotonic()>timeout:
                 raise AssertionError("missing serial marker "+marker+"\n"+
                     self.output[-8000:].decode("utf8","replace"))
