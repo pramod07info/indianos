@@ -1814,6 +1814,19 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         for key in ("u", "h", "8", "x", "ret"):
             edit_key(key)
         verify_text_pixels(shot("word-swap-restored-draft"), "terminal", "viole", (0, -38))
+        # Delete a selected range without touching the session clipboard.
+        for key in ("e","6","up","up","d"):
+            edit_key(key)
+        delete=shot("range-delete-preview")
+        verify_text_pixels(delete,"terminal","DELETE RANGE PREVIEW",(0,-58))
+        verify_text_pixels(delete,"terminal","vio",(0,-38))
+        edit_key("tab")
+        verify_text_pixels(shot("range-delete-cancel"),"terminal","le",(0,-38))
+        for key in ("d","ret"):
+            edit_key(key)
+        verify_text_pixels(shot("range-delete-applied"),"terminal","vio",(0,-38))
+        edit_key("u")
+        verify_text_pixels(shot("range-delete-undo"),"terminal","viole",(0,-38))
         # Range edits are previews until accepted and must stay in the draft.
         for key in ("e", "6", "h", "u"):
             edit_key(key)

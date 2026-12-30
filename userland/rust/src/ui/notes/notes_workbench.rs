@@ -86,7 +86,7 @@ impl Transform {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum RangeEdit { Upper, Lower, Compact }
+enum RangeEdit { Upper, Lower, Compact, Delete }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum HistorySource { Undo, Redo, Entry }
@@ -131,7 +131,7 @@ const KEYS: &[(&[u8], &[u8], &[u8])] = &[
     (b"EDIT KEYS 9 OF 17", b"8 DRAFT WORD TOOLS", b"D DUPLICATE X DELETE"),
     (b"EDIT KEYS 10 OF 17", b"9 WORD NAV 0 SEPARATOR", b"ARROWS PICK ENTER USE"),
     (b"EDIT KEYS 11 OF 17", b"8 THEN S SWAPS WORDS", b"TAB CANCEL ENTER USE"),
-    (b"EDIT KEYS 12 OF 17", b"6 THEN U L OR S", b"RANGE CASE OR SPACING"),
+    (b"EDIT KEYS 12 OF 17", b"6 THEN U/L/S/D", b"CASE SPACES OR DELETE"),
     (b"EDIT KEYS 13 OF 17", b"7 THEN D COMPARES", b"ENTER JUMP TAB BACK"),
     (b"EDIT KEYS 14 OF 17", b"FIND H FIRST L LAST", b"M MATCH A REPLACE ALL"),
     (b"EDIT KEYS 15 OF 17", b"W WHOLE WORD ON/OFF", b"C CASE E EDIT QUERY"),
@@ -224,6 +224,7 @@ impl Workbench {
                     RangeEdit::Upper => b"RANGE UPPERCASE",
                     RangeEdit::Lower => b"RANGE LOWERCASE",
                     RangeEdit::Compact => b"RANGE COMPACT SPACES",
+                    RangeEdit::Delete => b"DELETE RANGE PREVIEW",
                 },
                 self.preview.slice(), b"ENTER APPLY TAB BACK", b"DRAFT ONLY NOT SAVED"],
             Page::HistoryReview(source) => {
@@ -594,6 +595,7 @@ impl Workbench {
                 RangeEdit::Lower => next.push(byte.to_ascii_lowercase()),
                 RangeEdit::Compact if byte == b' ' && previous_space => {},
                 RangeEdit::Compact => next.push(byte),
+                RangeEdit::Delete => {},
             }
             previous_space = byte == b' ';
         }
@@ -855,6 +857,7 @@ impl Workbench {
                 b'u' => self.preview_range_edit(RangeEdit::Upper),
                 b'l' => self.preview_range_edit(RangeEdit::Lower),
                 b's' => self.preview_range_edit(RangeEdit::Compact),
+                b'd' => self.preview_range_edit(RangeEdit::Delete),
                 0x10 => self.selection_end = self.selection_end.saturating_sub(1),
                 0x0e => self.selection_end = (self.selection_end + 1).min(self.text.len),
                 b'h' => self.selection_end = 0,
@@ -1064,7 +1067,7 @@ impl Workbench {
                 b'6' => {
                     self.selection_end = self.text.cursor;
                     self.page = Page::SelectRange;
-                    self.hint = b"ARROWS Y COPY X CUT";
+                    self.hint = b"Y COPY X CUT D DELETE";
                 }
                 b'7' => {
                     self.page = Page::Checkpoint;
@@ -1826,6 +1829,27 @@ mod tests {
         w.key(b'6');
         w.key(b's');
         assert_eq!(w.fields()[3], b"SELECT TEXT FIRST");
+    }
+
+    #[test]
+    fn range_delete_preview_does_not_change_clipboard_and_is_atomic(){
+        let mut w=Workbench::empty();w.start(b"abcd ef");
+        // Seed an independent clipboard using the existing Copy action.
+        w.key(b'h');w.key(b'6');w.key(0x0e);w.key(b'y');
+        assert_eq!(w.clip.slice(),b"a");
+        w.key(b'e');w.key(b'6');w.key(0x10);w.key(0x10);
+        let before=w.text;let undo=w.undo;let redo=w.redo;
+        w.key(b'd');assert_eq!(w.fields()[0],b"DELETE RANGE PREVIEW");
+        assert_eq!(w.fields()[1],b"abcd ");assert_eq!(w.text,before);
+        w.key(b'x');assert_eq!(w.text,before);assert_eq!(w.clip.slice(),b"a");
+        w.key(b'\t');assert_eq!(w.text,before);assert_eq!(w.undo,undo);assert_eq!(w.redo,redo);
+        assert_eq!(w.fields()[1],b"ef");
+        w.key(b'd');assert_eq!(w.key(b'\n'),Result::Paint);
+        assert_eq!(w.text(),b"abcd ");assert_eq!(w.text.cursor,5);assert_eq!(w.clip.slice(),b"a");
+        w.key(b'u');assert_eq!(w.text,before);w.key(b'y');assert_eq!(w.text(),b"abcd ");
+        w.key(b'h');w.key(b'6');w.key(b'd');assert_eq!(w.fields()[3],b"SELECT TEXT FIRST");
+        w.key(b'e');w.key(b'd');w.key(b'\n');assert!(w.text().is_empty());assert_eq!(w.clip.slice(),b"a");
+        w.key(b'u');assert_eq!(w.text(),b"abcd ");
     }
 
     #[test]
