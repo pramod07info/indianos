@@ -853,3 +853,28 @@ passed; real new QEMU evidence is pending. This tests native routing
 on the opt-in painted Slint card, not a fault inside an active Slint
 component gesture or a production Slint application. D01, D02, B06, D04,
 D05 and D08 remain in progress; no default promotion or hardware claim.
+
+### Repaired #1100 exact-head Settings pilot replay (2026-12-30)
+
+**Owner:** IndianOS project maintenance. **Checked:** 2026-12-30 02:34 UTC.
+The replacement PR head
+[53a0794e](https://github.com/pramod07info/indianos/commit/53a0794e25040dcf0f210948054f16f7f578e3b9)
+passed the opt-in Slint pilot. Independently replayed the actual
+[run 52655372426](https://github.com/pramod07info/indianos/actions/runs/52655372426)
+with required final Files, recovery frame work, indexed recovery sources,
+heap pressure and the matrix summary. All three downloaded ZIPs passed
+size, CRC and SHA-256 checks.
+
+| Viewport | Artifact | Bytes | SHA-256 |
+| --- | --- | ---: | --- |
+| 1280×800 | [18200388970](https://github.com/pramod07info/indianos/actions/runs/52655372426/artifacts/18200388970) | 1,478,687 | `19be2ff028dc804f9f86a5482f69897ef07e08cfc324e1a6bb67a34103019ddd` |
+| 640×480 | [18202220217](https://github.com/pramod07info/indianos/actions/runs/52655372426/artifacts/18202220217) | 1,329,294 | `3b4f030067b08b2f33443169fb8c3f345f80e419305cc28964fc774a3f8a1ee2` |
+| Matrix | [18200094823](https://github.com/pramod07info/indianos/actions/runs/52655372426/artifacts/18200094823) | 1,510 | `658df3aa87cf38f9cf8e9e5acf8e36e5bd17592f5e7704d6d2154d4632d19803` |
+
+Both guests recorded the same 46-transition contract, 3,352 retained bytes
+and 4,688 ordinary peak. Healthy and both recovery pressure probes reached
+32,728 bytes and reclaimed to 4,056. Shared recovery source identities and
+matrix-to-viewport bindings passed. This is the repaired head's evidence
+only, not the new held-pointer test or an active Slint gesture fault. The
+native renderer remains the default and D01, D02, B06, D04, D05 and D08
+remain in progress.
