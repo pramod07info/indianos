@@ -6108,7 +6108,7 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     win_h = min(max(height * 50 // 100, 294), 822, height - 110)
     positioned_x = width - win_w + 4
     positioned_y = height - 42 - win_h + 1
-    # Preview uses the same eight presets without moving either app. Keep the
+    # Preview uses nine presets without moving either app. Keep the
     # cursor off the inspected coordinate/status lanes while retaining every glyph check.
     def park_preview():
         nonlocal pointer
@@ -6138,7 +6138,12 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     if color_at(empty_map, 328, height - 244) == bytes((38, 53, 80)):
         raise AssertionError("Empty proposal rendered a misleading map")
     click(470, 72)  # Back, no candidate created.
-
+    click(275,295)
+    park_preview()
+    centered=shot("placement-preview-center")
+    verify_text_pixels(centered,"organizer-placement-live","45 X 75")
+    verify_text_pixels(centered,"organizer-placement-next",f"{(width-win_w)//2} X {48+(height-90-win_h)//2}")
+    verify_text_pixels(centered,"organizer-placement-status","REVIEW BEFORE APPLY")
     click(475, 181)
     park_preview()
     planned = shot("placement-preview-selected")

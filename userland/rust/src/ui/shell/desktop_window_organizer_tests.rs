@@ -433,7 +433,7 @@ fn placement_preview_cancel_and_explicit_apply_preserve_focus_other_window_and_h
 fn placement_preview_reuses_all_direct_targets_and_rejects_stale_or_tiled_apply(){
  for (width,height) in [(640,480),(1280,800)]{
   for target in 0..2 {
-   for (x,y) in [(0,0),(1,0),(2,0),(0,1),(2,1),(0,2),(1,2),(2,2)]{
+   for (x,y) in [(0,0),(1,0),(2,0),(0,1),(1,1),(2,1),(0,2),(1,2),(2,2)]{
     let mut frame=fixture(width,height);
     frame.windows[1].minimized=target==1;
     let original=frame;
@@ -914,5 +914,25 @@ fn cascade_preview_uses_same_exact_bounds_as_direct_cascade_and_is_atomic(){
   o.act(Organize::PreviewCascade,&mut frame);frame.windows[1].minimized=true;
   assert!(o.proposed_placement(&frame).is_none());
   o.act(Organize::PreviewApply,&mut frame);assert_eq!(WindowOrganizer::positions(&frame),before);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn center_preview_applies_both_axes_only_for_selected_window(){
+ for (w,h) in [(640,480),(1280,800)] {
+  let mut m=Manager::new(&fixture(w,h).wire()).unwrap();
+  let original=m.frame;
+  m.organizer.page=Some(OrganizerPage::PlacementPreview);m.organizer.target=1;
+  m.activate_launcher_choice(10);
+  let win=original.windows[1];
+  let want=((w-win.width)/2,48+(h-90-win.height)/2);
+  assert_eq!(m.organizer.proposed_placement(&m.frame),Some([WindowOrganizer::positions(&original)[0],want]));
+  assert_eq!(m.frame,original);
+  m.activate_launcher_choice(9);
+  assert_eq!(WindowOrganizer::positions(&m.frame)[1],want);
+  assert_eq!(m.frame.windows[0],original.windows[0]);
+  assert_eq!(m.frame.front,original.front);
+  m.organizer.act(Organize::Undo,&mut m.frame);assert_eq!(m.frame,original);
  }
 }

@@ -345,7 +345,7 @@ impl WindowOrganizer {
    #[cfg(not(feature="slint-about"))]
    Organize::ApplyWindow(slot)=>!tiled&&slot<2&&self.saved.is_some_and(|saved|Self::projected_positions(frame,saved)[slot]!=Self::positions(frame)[slot]),
    #[cfg(not(feature="slint-about"))]
-   Organize::PreviewPick(x,y)=>x<=2&&y<=2&&(x,y)!=(1,1),
+   Organize::PreviewPick(x,y)=>x<=2&&y<=2,
    #[cfg(not(feature="slint-about"))]
    Organize::PreviewPair(_)|Organize::PreviewSwap|Organize::PreviewCascade=>!tiled,
    #[cfg(not(feature="slint-about"))]
@@ -375,7 +375,7 @@ impl WindowOrganizer {
     }
    },
    #[cfg(not(feature="slint-about"))]
-   PreviewPick(x,y) if x<=2&&y<=2&&(x,y)!=(1,1)=>{
+   PreviewPick(x,y) if x<=2&&y<=2=>{
     self.placement_preview=Some(PlacementPreview{preset:PlacementIntent::Single(x,y),target:self.target,windows:frame.windows,extent:(frame.width,frame.height),stale:false});
     self.message=b"";
    },
@@ -621,11 +621,12 @@ const fn preview_pick(choice:LauncherChoice)->LauncherChoice{
  }
 }
 #[cfg(not(feature="slint-about"))]
-const ORGANIZER_PLACEMENT_PREVIEW:[LauncherChoice;11]=[
+const ORGANIZER_PLACEMENT_PREVIEW:[LauncherChoice;12]=[
  preview_pick(ORGANIZER_PLACE[0]),preview_pick(ORGANIZER_PLACE[1]),preview_pick(ORGANIZER_PLACE[2]),
  preview_pick(ORGANIZER_PLACE[3]),preview_pick(ORGANIZER_PLACE[4]),preview_pick(ORGANIZER_PLACE[5]),
  preview_pick(ORGANIZER_PLACE[6]),preview_pick(ORGANIZER_PLACE[7]),preview_pick(ORGANIZER_PLACE[8]),
  ((416,89,196,32),OrganizerAction(Organize::PreviewApply),b"APPLY MOVE",b""),
+ ((224,308,180,26),OrganizerAction(Organize::PreviewPick(1,1)),b"CENTER",b"CENTER"),
  ((416,308,196,26),OrganizerAction(Organize::Page(OrganizerPage::PlacementMap)),b"COMPARE MAP",b""),
 ];
 #[cfg(not(feature="slint-about"))]

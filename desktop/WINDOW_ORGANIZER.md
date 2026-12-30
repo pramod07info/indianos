@@ -160,3 +160,7 @@ supersedes redo; an unchanged Save preserves it. Move Undo/Redo remain separate.
 Pair Fit now offers Cascade Preview using the same clamped bounds as the
 existing Cascade command. Review both exact origins or the pair map, then
 Apply once or Back to cancel. Hidden or stale windows cannot be applied.
+
+Placement Preview includes Center, combining both axes in a single
+reviewable move. Only the selected window origin changes on Apply; the peer,
+focus and dimensions are preserved, and Move Undo restores the original.
