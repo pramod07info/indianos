@@ -105,6 +105,8 @@ fn organize(action: Organize) -> Icon {
         Organize::Undo => Icon::Undo,
         #[cfg(not(feature="slint-about"))]
         Organize::UndoSavedEdit => Icon::Undo,
+        #[cfg(not(feature="slint-about"))]
+        Organize::RedoSavedEdit => Icon::Redo,
         Organize::Redo => Icon::Redo,
         Organize::Close => Icon::Close,
         Organize::Return => Icon::Back,

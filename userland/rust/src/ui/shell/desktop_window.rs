@@ -113,6 +113,8 @@ enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swa
  #[cfg(not(feature="slint-about"))]
  UndoSavedEdit,
  #[cfg(not(feature="slint-about"))]
+ RedoSavedEdit,
+ #[cfg(not(feature="slint-about"))]
  ApplyWindow(usize),
  #[cfg(not(feature="slint-about"))]
  PreviewPick(u16,u16),
@@ -154,6 +156,8 @@ struct WindowOrganizer {
  saved: Option<Positions>,
  #[cfg(not(feature="slint-about"))]
  saved_edit: Option<Option<Positions>>,
+ #[cfg(not(feature="slint-about"))]
+ saved_redo: Option<Option<Positions>>,
  #[cfg(not(feature="slint-about"))]
  placement_preview: Option<PlacementPreview>,
  precision_step:u16,
@@ -197,7 +201,7 @@ impl WindowOrganizer {
  }
  #[cfg(not(feature="slint-about"))]
  fn edit_saved(&mut self,next:Option<Positions>){
-  if self.saved!=next{self.saved_edit=Some(self.saved);self.saved=next;}
+  if self.saved!=next{self.saved_edit=Some(self.saved);self.saved_redo=None;self.saved=next;}
  }
  fn replace(&mut self,frame:&mut DesktopFrame,positions:Positions){
   let before=Self::positions(frame);
@@ -326,6 +330,8 @@ impl WindowOrganizer {
    #[cfg(not(feature="slint-about"))]
    Organize::UndoSavedEdit=>self.saved_edit.is_some(),
    #[cfg(not(feature="slint-about"))]
+   Organize::RedoSavedEdit=>self.saved_redo.is_some(),
+   #[cfg(not(feature="slint-about"))]
    Organize::ApplyWindow(slot)=>!tiled&&slot<2&&self.saved.is_some_and(|saved|Self::projected_positions(frame,saved)[slot]!=Self::positions(frame)[slot]),
    #[cfg(not(feature="slint-about"))]
    Organize::PreviewPick(x,y)=>x<=2&&y<=2&&(x,y)!=(1,1),
@@ -407,7 +413,11 @@ impl WindowOrganizer {
    },
    #[cfg(not(feature="slint-about"))]
    UndoSavedEdit=>{if let Some(previous)=self.saved_edit.take(){
-    self.saved=previous;self.message=b"SAVED EDIT UNDONE";
+    self.saved_redo=Some(self.saved);self.saved=previous;self.message=b"SAVED EDIT UNDONE";
+   }},
+   #[cfg(not(feature="slint-about"))]
+   RedoSavedEdit=>{if let Some(next)=self.saved_redo.take(){
+    self.saved_edit=Some(self.saved);self.saved=next;self.message=b"SAVED EDIT REDONE";
    }},
    Undo=>{if let Some(previous)=self.undo.take(){
     Self::apply_positions(frame,previous);self.redo=Some(before);
@@ -620,6 +630,8 @@ const ORGANIZER_MEMORY:&[LauncherChoice]=&[
  ((32,196,180,32),OrganizerAction(Organize::Page(OrganizerPage::Review)),b"REVIEW SAVED",b""),
  #[cfg(not(feature="slint-about"))]
  ((224,196,180,32),OrganizerAction(Organize::UndoSavedEdit),b"UNDO REFERENCE",b""),
+ #[cfg(not(feature="slint-about"))]
+ ((416,196,196,32),OrganizerAction(Organize::RedoSavedEdit),b"REDO REFERENCE",b""),
 ];
 #[cfg(not(feature="slint-about"))]
 const ORGANIZER_REVIEW:[LauncherChoice;6]=[

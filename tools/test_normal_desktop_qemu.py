@@ -6265,6 +6265,12 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(recovered, "organizer-memory", "SAVED POSITIONS AVAILABLE")
     if color_at(recovered, 49, 76) != bytes((255, 255, 255)):
         raise AssertionError("Reference recovery moved the restored Files origin")
+    click(465,181) # Redo reference clear; live windows remain unchanged.
+    redone=shot("reference-redone")
+    verify_text_pixels(redone,"organizer-memory","NO SAVED POSITIONS")
+    if color_at(redone,49,76)!=bytes((255,255,255)):
+        raise AssertionError("Reference redo moved live Files origin")
+    click(276,181) # Undo again, then explicitly clear.
     click(465, 254)  # Forget again; preserve original clean end state.
     verify_text_pixels(shot("forgotten-again"), "organizer-memory", "NO SAVED POSITIONS")
     click(470, 218)  # Home.

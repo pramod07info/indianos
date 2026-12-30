@@ -319,6 +319,25 @@ fn reference_recovery_while_tiled_never_moves_or_applies_the_reference(){
 
 #[cfg(not(feature="slint-about"))]
 #[test]
+fn reference_redo_changes_only_saved_pair_and_new_actual_edit_supersedes(){
+ for (w,h) in [(640,480),(1280,800)]{
+  let mut m=Manager::new(&fixture(w,h).wire()).unwrap();
+  let live=positions(&m);
+  let saved=[(0,48),(100,90)];
+  m.organizer.edit_saved(Some(saved));m.organizer.edit_saved(None);
+  m.organizer.page=Some(OrganizerPage::Memory);
+  m.activate_launcher_choice(7);assert_eq!(m.organizer.saved,Some(saved));
+  m.organizer.edit_saved(Some(saved));assert!(m.organizer.saved_redo.is_some());
+  m.activate_launcher_choice(8);assert_eq!(m.organizer.saved,None);
+  assert_eq!(positions(&m),live);assert!(m.organizer.undo.is_none());assert!(m.organizer.redo.is_none());
+  m.activate_launcher_choice(7);assert_eq!(m.organizer.saved,Some(saved));
+  m.organizer.edit_saved(Some(live));assert!(m.organizer.saved_redo.is_none());
+  m.activate_launcher_choice(8);assert_eq!(m.organizer.saved,Some(live));assert_eq!(positions(&m),live);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
 fn selective_layout_application_changes_only_chosen_origin_and_is_undoable(){
  for (width,height) in [(640,480),(1280,800)]{
   let mut m=Manager::new(&fixture(width,height).wire()).unwrap();

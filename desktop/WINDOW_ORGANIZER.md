@@ -152,3 +152,7 @@ history for both clients as one edit; Undo and Redo recover both together.
 Live and proposed values use the enlarged fitted labels when Large Labels
 is enabled. Neither the saved reference, focus, files, client contents, nor
 the optional Slint pilot changes.
+
+Redo Reference reapplies the most recent reversed saved-reference edit, even
+while tiled, without applying window positions. A new effective Save or Forget
+supersedes redo; an unchanged Save preserves it. Move Undo/Redo remain separate.
