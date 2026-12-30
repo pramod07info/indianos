@@ -13,16 +13,16 @@ pub(super) enum Action { GridOff, Grid32, Grid64, #[cfg(not(feature="slint-about
 
 #[cfg(not(feature="slint-about"))]
 #[derive(Clone,Copy,PartialEq,Eq)]
-pub(super) enum Preset { Focus, Grid, Quiet }
+pub(super) enum Preset { Focus, Grid, Quiet, Fine }
 #[cfg(not(feature="slint-about"))]
 impl Preset {
     const fn values(self)->(u16,bool,bool){match self{
-        Self::Focus=>(0,true,true),Self::Grid=>(32,false,true),Self::Quiet=>(0,false,false),
+        Self::Focus=>(0,true,true),Self::Grid=>(32,false,true),Self::Quiet=>(0,false,false),Self::Fine=>(16,false,true),
     }}
     const fn label(self)->&'static [u8]{match self{
-        Self::Focus=>b"FOCUS WORK",Self::Grid=>b"GRID WORK",Self::Quiet=>b"CLEAR AIDS",
+        Self::Focus=>b"FOCUS WORK",Self::Grid=>b"GRID WORK",Self::Quiet=>b"CLEAR AIDS",Self::Fine=>b"FINE WORK",
     }}
-    const fn index(self)->usize{match self{Self::Focus=>0,Self::Grid=>1,Self::Quiet=>2}}
+    const fn index(self)->usize{match self{Self::Focus=>0,Self::Grid=>1,Self::Quiet=>2,Self::Fine=>6}}
 }
 pub(super) const DISPLAY_INDEX: usize = 6;
 pub(super) const DISPLAY_ENTRY: LauncherChoice = ((248,104,100,32),L::Settings(SettingsPage::DisplayTools(Page::Home)),b"TOOLS",b"");
@@ -88,11 +88,12 @@ pub(super) fn returning_from_overlap_details(from:Option<SettingsPage>,to:Settin
 #[cfg(not(feature="slint-about"))]
 const PRESETS:&[LauncherChoice]=&[
     link(32,197,316,Page::Review(Preset::Focus),b"FOCUS WORK"),
-    link(32,159,316,Page::Review(Preset::Grid),b"GRID WORK"),
+    link(32,159,153,Page::Review(Preset::Grid),b"GRID WORK"),
     link(32,125,153,Page::Review(Preset::Quiet),b"CLEAR AIDS"),
     link(32,96,153,Page::Home,b"BACK"),
     link(195,96,153,Page::RedoReview,b"REDO REVIEW"),
     link(195,125,153,Page::UndoReview,b"UNDO REVIEW"),
+    link(195,159,153,Page::Review(Preset::Fine),b"FINE WORK"),
 ];
 #[cfg(not(feature="slint-about"))]
 const fn review(p:Preset)->[LauncherChoice;2]{
@@ -105,6 +106,8 @@ const FOCUS_REVIEW:[LauncherChoice;2]=review(Preset::Focus);
 const GRID_REVIEW:[LauncherChoice;2]=review(Preset::Grid);
 #[cfg(not(feature="slint-about"))]
 const QUIET_REVIEW:[LauncherChoice;2]=review(Preset::Quiet);
+#[cfg(not(feature="slint-about"))]
+const FINE_REVIEW:[LauncherChoice;2]=review(Preset::Fine);
 #[cfg(not(feature="slint-about"))]
 const REDO_REVIEW:[LauncherChoice;2]=[
     link(32,96,153,Page::Presets,b"CANCEL"),
@@ -133,7 +136,7 @@ pub(super) fn applied_focus(preset:Preset)->(SettingsPage,usize){
 impl Page {
     pub(super) fn choices(self)->&'static [LauncherChoice]{match self{Self::Home=>HOME,Self::Grid=>GRID,Self::Spotlight=>SPOT,Self::WorkArea=>AREA,Self::Overlap=>OVERLAP,#[cfg(not(feature="slint-about"))] Self::OverlapDetails=>OVERLAP_DETAILS,
         #[cfg(not(feature="slint-about"))] Self::Presets=>PRESETS,
-        #[cfg(not(feature="slint-about"))] Self::Review(p)=>match p{Preset::Focus=>&FOCUS_REVIEW,Preset::Grid=>&GRID_REVIEW,Preset::Quiet=>&QUIET_REVIEW},
+        #[cfg(not(feature="slint-about"))] Self::Review(p)=>match p{Preset::Focus=>&FOCUS_REVIEW,Preset::Grid=>&GRID_REVIEW,Preset::Quiet=>&QUIET_REVIEW,Preset::Fine=>&FINE_REVIEW},
         #[cfg(not(feature="slint-about"))] Self::RedoReview=>&REDO_REVIEW,
         #[cfg(not(feature="slint-about"))] Self::UndoReview=>&UNDO_REVIEW,
     }}
@@ -431,6 +434,20 @@ mod tests {
         {row.fill(0);s.apply(Action::Grid16);s.grid(&mut row,49,480,0xffffff,MASKS);
          assert_eq!(row[16],0x3f3f3f);assert_eq!(row[17],0);assert_eq!(row[48],0x3f3f3f);}
         row.fill(0);s.grid(&mut row,438,480,0xffffff,MASKS);assert_eq!(row,[0;128]);
+    }
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn fine_work_preset_reuses_exact_atomic_preview_and_recovery(){
+        let mut state=State::default();state.apply(Action::Grid64);state.apply(Action::SpotlightOn);
+        let original=state.values();
+        assert_eq!(Preset::Fine.values(),(16,false,true));
+        assert_eq!(Preset::Fine.label(),b"FINE WORK");
+        assert_eq!(Preset::Fine.index(),6);
+        assert!(applied_focus(Preset::Fine)==(SettingsPage::DisplayTools(Page::Presets),6));
+        state.apply(Action::ApplyPreset(Preset::Fine));assert_eq!(state.values(),(16,false,true));
+        state.apply(Action::ApplyPreset(Preset::Fine));assert!(state.enabled(Action::UndoReset));
+        state.apply(Action::UndoReset);assert_eq!(state.values(),original);
+        state.apply(Action::RedoReset);assert_eq!(state.values(),(16,false,true));
     }
     #[cfg(not(feature="slint-about"))]
     #[test]
@@ -773,6 +790,27 @@ mod native_reset_tests {
                   (42,214,144,b"COVERED"),(190,214,156,b"20625"),(42,191,144,b"UNCOVERED"),(190,191,156,b"56175"),(42,168,144,b"REAR TOTAL"),(190,168,156,b"76800"),(42,145,304,b"PIXELS OF WINDOW BOUNDS")]);
             }
             assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),2);assert_eq!(m.display_tools.values(),before);
+        }
+    }
+    #[test]
+    fn fine_work_preview_cancel_apply_and_return_preserve_windows(){
+        use super::super::Manager;
+        for (w,h) in [(640u16,480u16),(1280,800)]{
+            let mut raw=[0u8;64];raw[..4].copy_from_slice(b"IWM1");raw[4]=1;raw[12]=2;
+            raw[8..10].copy_from_slice(&w.to_le_bytes());raw[10..12].copy_from_slice(&h.to_le_bytes());
+            for (at,x,y) in [(16,45u16,75u16),(32,240,150)]{
+                for (offset,value) in [(0,x),(2,y),(4,320u16),(6,240u16)]{raw[at+offset..at+offset+2].copy_from_slice(&value.to_le_bytes());}raw[at+8]=1;
+            }
+            let mut m=Manager::new(&raw).unwrap();let original=m.frame.windows;
+            let click=|m:&mut Manager,x:u16,y:u16|{let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();for down in [1,0]{m.control(&[b'M',a,b,c,d,down]).unwrap();}};
+            m.open_settings();m.activate_launcher_choice(1);m.activate_launcher_choice(DISPLAY_INDEX);
+            click(&mut m,160,h-55);click(&mut m,270,h-145);
+            assert!(m.settings==Some(SettingsPage::DisplayTools(Page::Review(Preset::Fine))));
+            assert_eq!(m.display_tools.values(),(0,false,false));
+            m.control(b"K\n").unwrap();assert_eq!(m.launcher_focus,Some(6));
+            m.control(b"K\n").unwrap();m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+            assert_eq!(m.display_tools.values(),(16,false,true));assert_eq!(m.launcher_focus,Some(6));
+            assert_eq!(m.frame.windows,original);
         }
     }
     #[test]

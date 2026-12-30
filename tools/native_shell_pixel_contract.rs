@@ -353,6 +353,12 @@ fn main(){
         click(&mut m,190,h-82);capture(&mut m,out,"display-grid-fine-reset");
         click(&mut m,290,h-82);capture(&mut m,out,"display-grid-fine-undo");
         click(&mut m,100,h-183);click(&mut m,190,h-133);click(&mut m,100,h-94);
+        click(&mut m,160,h-55);click(&mut m,270,h-145);
+        capture(&mut m,out,"display-fine-preset-review");
+        key(&mut m,b'\n');capture(&mut m,out,"display-fine-preset-cancel");
+        click(&mut m,270,h-145);click(&mut m,270,h-82);
+        click(&mut m,100,h-82);capture(&mut m,out,"display-fine-preset-applied");
+        click(&mut m,290,h-82);capture(&mut m,out,"display-fine-preset-undo");
         click(&mut m,160,h-55);click(&mut m,160,h-183);
         capture(&mut m,out,"display-preset-review");
         key(&mut m,b'\n');capture(&mut m,out,"display-preset-cancel");

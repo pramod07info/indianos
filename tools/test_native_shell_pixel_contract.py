@@ -332,6 +332,11 @@ def verify(output: Path, width: int, height: int) -> None:
         raise AssertionError("host 16-pixel grid spacing mismatch")
     for name,grid in (("display-grid-fine-home","GRID 16"),("display-grid-fine-reset","GRID OFF"),("display-grid-fine-undo","GRID 16")):
         verify_text_pixels(frame(name),"display-tools-grid",grid)
+    verify_display_preset(frame("display-fine-preset-review"),"FINE WORK",("32 PX","OFF","OFF"),("16 PX","OFF","ON"))
+    verify_text_pixels(frame("display-fine-preset-cancel"),"settings-title","DISPLAY PRESETS")
+    verify_text_pixels(frame("display-fine-preset-applied"),"display-tools-grid","GRID 16")
+    verify_text_pixels(frame("display-fine-preset-applied"),"display-tools-area","AREA ON")
+    verify_text_pixels(frame("display-fine-preset-undo"),"display-tools-grid","GRID 32")
     verify_display_preset(frame("display-preset-review"),"FOCUS WORK",
                           ("32 PX","OFF","OFF"),("OFF","ON","ON"))
     verify_text_pixels(frame("display-preset-cancel"),"settings-title","DISPLAY PRESETS")
