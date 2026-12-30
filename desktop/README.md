@@ -386,3 +386,5 @@ host tests compare exhaustive small inputs and deterministic 64-bit samples
 against an independent wide-integer oracle.
 
 Theme Studio contrast comparison now opens CHANGE to show signed differences between the displayed baseline and candidate token ratios, plus whether each role gained, lost, or retained its threshold status. It uses the same five token pairs, does not apply a theme, and returns to the original comparison.
+
+Native Workspace Grid offers a 16-pixel spacing alongside Off, 32 and 64. It remains an exact physical-pixel guide behind windows, does not snap or move them, and participates in existing display reset/preset undo and redo. The optional Slint pilot retains its established controls.

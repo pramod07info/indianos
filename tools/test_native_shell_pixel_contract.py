@@ -324,6 +324,14 @@ def verify(output: Path, width: int, height: int) -> None:
     covered=max(0,min(45+ww,tx+ww)-max(45,tx))*max(0,min(75+wh,ty+wh)-max(75,ty))
     for name,value in (("covered",covered),("uncovered",ww*wh-covered),("total",ww*wh)):
         verify_text_pixels(area,f"overlap-detail-{name}",str(value))
+    fine=frame("display-grid-fine")
+    off=frame("display-grid-fine-off")
+    verify_text_pixels(fine,"settings-title","GRID EVERY 16 PIXELS",(6,37))
+    x=width-16
+    if color_at(fine,x,49)==color_at(off,x,49) or color_at(fine,x+1,49)!=color_at(off,x+1,49):
+        raise AssertionError("host 16-pixel grid spacing mismatch")
+    for name,grid in (("display-grid-fine-home","GRID 16"),("display-grid-fine-reset","GRID OFF"),("display-grid-fine-undo","GRID 16")):
+        verify_text_pixels(frame(name),"display-tools-grid",grid)
     verify_display_preset(frame("display-preset-review"),"FOCUS WORK",
                           ("32 PX","OFF","OFF"),("OFF","ON","ON"))
     verify_text_pixels(frame("display-preset-cancel"),"settings-title","DISPLAY PRESETS")

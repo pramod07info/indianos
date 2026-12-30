@@ -347,6 +347,11 @@ fn main(){
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b'g');click(&mut m,170,h-200);click(&mut m,295,h-88);
+        click(&mut m,100,h-183);capture(&mut m,out,"display-grid-fine-off");
+        click(&mut m,270,h-94);capture(&mut m,out,"display-grid-fine");
+        click(&mut m,100,h-94);capture(&mut m,out,"display-grid-fine-home");
+        click(&mut m,190,h-82);capture(&mut m,out,"display-grid-fine-reset");
+        click(&mut m,290,h-82);capture(&mut m,out,"display-grid-fine-undo");
         click(&mut m,100,h-183);click(&mut m,190,h-133);click(&mut m,100,h-94);
         click(&mut m,160,h-55);click(&mut m,160,h-183);
         capture(&mut m,out,"display-preset-review");

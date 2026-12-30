@@ -4,7 +4,7 @@ use super::{LauncherAction as L, LauncherChoice, SceneRow, SettingsPage, WindowF
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Page { Home, Grid, Spotlight, WorkArea, Overlap, #[cfg(not(feature="slint-about"))] OverlapDetails, #[cfg(not(feature="slint-about"))] Presets, #[cfg(not(feature="slint-about"))] Review(Preset), #[cfg(not(feature="slint-about"))] RedoReview, #[cfg(not(feature="slint-about"))] UndoReview }
 #[derive(Clone, Copy)]
-pub(super) enum Action { GridOff, Grid32, Grid64, SpotlightOff, SpotlightOn, WorkAreaOff, WorkAreaOn,
+pub(super) enum Action { GridOff, Grid32, Grid64, #[cfg(not(feature="slint-about"))] Grid16, SpotlightOff, SpotlightOn, WorkAreaOff, WorkAreaOn,
     #[cfg(not(feature="slint-about"))] ResetAll,
     #[cfg(not(feature="slint-about"))] UndoReset,
     #[cfg(not(feature="slint-about"))] ApplyPreset(Preset),
@@ -51,7 +51,13 @@ const HOME:&[LauncherChoice]=&[
 ];
 const GRID:&[LauncherChoice]=&[
     button(32,100,Action::GridOff,b"OFF"),button(140,100,Action::Grid32,b"32 PX"),
-    button(248,100,Action::Grid64,b"64 PX"),BACK,
+    button(248,100,Action::Grid64,b"64 PX"),
+    #[cfg(not(feature="slint-about"))]
+    ((195,108,153,28),L::DisplayTool(Action::Grid16),b"16 PX",b""),
+    #[cfg(not(feature="slint-about"))]
+    link(32,108,153,Page::Home,b"BACK"),
+    #[cfg(feature="slint-about")]
+    BACK,
 ];
 const SPOT:&[LauncherChoice]=&[
     button(32,153,Action::SpotlightOff,b"OFF"),button(195,153,Action::SpotlightOn,b"ON"),BACK,
@@ -157,6 +163,7 @@ impl State {
         let before=self.values();
         match action {
         Action::GridOff=>self.spacing=0,Action::Grid32=>self.spacing=32,Action::Grid64=>self.spacing=64,
+        #[cfg(not(feature="slint-about"))] Action::Grid16=>self.spacing=16,
         Action::SpotlightOff=>self.spotlight=false,Action::SpotlightOn=>self.spotlight=true,
         Action::WorkAreaOff=>self.work_area=false,Action::WorkAreaOn=>self.work_area=true,
         #[cfg(not(feature="slint-about"))]
@@ -199,7 +206,7 @@ impl State {
         Page::Home=>show(42,245,42,245,304,b"SESSION ONLY"),
         #[cfg(not(feature="slint-about"))]
         Page::Home=>{
-            let grid:&[u8]=match self.spacing{32=>b"GRID 32",64=>b"GRID 64",_=>b"GRID OFF"};
+            let grid:&[u8]=match self.spacing{16=>b"GRID 16",32=>b"GRID 32",64=>b"GRID 64",_=>b"GRID OFF"};
             show(42,251,42,260,144,grid);
             show(162,251,190,260,156,if !self.spotlight{b"SPOT OFF"}else if contrast{b"SPOT PAUSED"}else{b"SPOT ON"});
             show(42,229,42,237,144,if !self.work_area{b"AREA OFF"}else if contrast{b"AREA PAUSED"}else{b"AREA ON"});
@@ -221,7 +228,7 @@ impl State {
             };
             show(42,251,42,260,304,label);
             show(138,229,138,237,90,b"NOW");show(228,229,238,237,108,b"NEXT");
-            let grid=|v|match v{32=>b"32 PX".as_slice(),64=>b"64 PX",_=>b"OFF"};
+            let grid=|v|match v{16=>b"16 PX".as_slice(),32=>b"32 PX",64=>b"64 PX",_=>b"OFF"};
             let on=|v|if v{b"ON".as_slice()}else{b"OFF"};
             for (i,(label,from,to)) in [(b"GRID".as_slice(),grid(old.0),grid(next.0)),
                 (b"SPOT",on(old.1),on(next.1)),(b"AREA",on(old.2),on(next.2))].into_iter().enumerate(){
@@ -231,7 +238,7 @@ impl State {
             show(42,130,42,145,304,if contrast{b"SPOT AREA PAUSED IN HC".as_slice()}else{b"NO WINDOW MOVEMENT"});
         },
         Page::Grid=>{
-            let status:&[u8]=match self.spacing{32=>b"GRID EVERY 32 PIXELS",64=>b"GRID EVERY 64 PIXELS",_=>b"GRID OFF"};
+            let status:&[u8]=match self.spacing{#[cfg(not(feature="slint-about"))] 16=>b"GRID EVERY 16 PIXELS",32=>b"GRID EVERY 32 PIXELS",64=>b"GRID EVERY 64 PIXELS",_=>b"GRID OFF"};
             show(42,244,42,255,304,status);
             show(42,218,42,232,304,b"LINES BEHIND WINDOWS");
             show(42,192,42,209,304,b"DOES NOT SNAP WINDOWS");
@@ -415,20 +422,35 @@ mod tests {
     use super::*;
     const MASKS:[u32;3]=[0xff0000,0xff00,0xff];
     #[test]
-    fn grid_is_off_by_default_bounded_and_has_two_spacings(){
+    fn grid_is_off_by_default_bounded_and_has_exact_spacings(){
         let mut s=State::default();let mut row=[0;128];
         s.grid(&mut row,49,480,0xffffff,MASKS);assert_eq!(row,[0;128]);
         s.apply(Action::Grid32);s.grid(&mut row,49,480,0xffffff,MASKS);assert_eq!(row[32],0x3f3f3f);assert_eq!(row[33],0);
         row.fill(0);s.apply(Action::Grid64);s.grid(&mut row,49,480,0xffffff,MASKS);assert_eq!(row[32],0);assert_eq!(row[64],0x3f3f3f);
+        #[cfg(not(feature="slint-about"))]
+        {row.fill(0);s.apply(Action::Grid16);s.grid(&mut row,49,480,0xffffff,MASKS);
+         assert_eq!(row[16],0x3f3f3f);assert_eq!(row[17],0);assert_eq!(row[48],0x3f3f3f);}
         row.fill(0);s.grid(&mut row,438,480,0xffffff,MASKS);assert_eq!(row,[0;128]);
     }
     #[cfg(not(feature="slint-about"))]
     #[test]
+    fn fine_grid_survives_reset_undo_redo_and_preset_recovery(){
+        let mut s=State::default();s.apply(Action::Grid16);
+        assert_eq!(s.values(),(16,false,false));
+        s.apply(Action::ResetAll);assert_eq!(s.values(),(0,false,false));
+        s.apply(Action::UndoReset);assert_eq!(s.values(),(16,false,false));
+        s.apply(Action::RedoReset);assert_eq!(s.values(),(0,false,false));
+        s.apply(Action::UndoReset);s.apply(Action::ApplyPreset(Preset::Grid));
+        assert_eq!(s.values(),(32,false,true));s.apply(Action::UndoReset);
+        assert_eq!(s.values(),(16,false,false));
+    }
+    #[cfg(not(feature="slint-about"))]
+    #[test]
     fn native_grid_stride_matches_every_original_pixel_and_reserved_bits(){
-        for width in [0usize,1,31,32,33,63,64,65,640,1280,1600]{
+        for width in [0usize,1,15,16,17,31,32,33,63,64,65,640,1280,1600]{
             for height in [40u16,90,480,800,1600]{
                 for y in [0,47,48,49,79,80,111,112,height.saturating_sub(43),height.saturating_sub(42),height]{
-                    for spacing in [0,32,64]{
+                    for spacing in [0,16,32,64]{
                         let mut s=State::default();s.spacing=spacing;
                         for masks in [[0xff0000,0xff00,0xff],[0xff,0xff00,0xff0000],[0xff000000,0xff0000,0xff00]]{
                             let mut row:Vec<u32>=(0..width).map(|i|0xb1432578u32.wrapping_mul(i as u32+1)).collect();
