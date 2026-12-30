@@ -129,6 +129,11 @@ fn main(){
         capture(&mut m,out,"recipe-tokens");
         click(&mut m,86,h-76);
         capture(&mut m,out,"recipe-comparison-return");
+        let mut m=manager(w,h);
+        key(&mut m,b'a');click(&mut m,84,h-90);click(&mut m,84,h-57);click(&mut m,155,h-211);
+        click(&mut m,190,h-57);capture(&mut m,out,"contrast-delta");
+        key(&mut m,b'\t');key(&mut m,b'\n');capture(&mut m,out,"contrast-delta-return");
+
 
         let mut m=manager(w,h);
         for term in [b"grid spotlight".as_slice(),b"live map"]{

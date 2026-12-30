@@ -683,6 +683,14 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         if side not in ("base", "next"):
             raise AssertionError("invalid contrast detail side")
         x, y, count = (42 if side == "base" else 205), height - {"ink": 164, "fill": 145, "ratio": 126}[part], {"ink": 120, "fill": 132, "ratio": 72}[part]
+    elif field.startswith("contrast-delta-"):
+        suffix = field.removeprefix("contrast-delta-")
+        if suffix == "header":
+            x, y, count = 42, height - 249, 306
+        else:
+            part, index = suffix.split("-")
+            x, count = {"role":(42,120),"value":(168,96),"pass":(266,82)}[part]
+            y = height - 203 + 23 * int(index)
     elif field.startswith("contrast-summary-"):
         side, part = field.removeprefix("contrast-summary-").split("-")
         if side not in ("base", "next"):
@@ -814,7 +822,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "command-pin-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-")) or field in (
+    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "command-pin-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
@@ -2999,8 +3007,20 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
     verify_text_pixels(screen("contrast-summary-base-return"),"contrast-summary-base-role","ACTION")
     move("tab",2)
     choose()  # Back to Summary focus.
+    move("up")  # CHANGE is before Summary; both read-only routes preserve the candidate.
+    choose()
+    delta=screen("contrast-delta")
+    verify_text_pixels(delta,"appearance-title","RATIO CHANGES")
+    verify_text_pixels(delta,"contrast-delta-header","NEXT MINUS BASE")
+    for i,(role,value) in enumerate(zip(("SHELL","DOCK","ACTIVE","INACTIVE","ACTION"),("UP 03.49","UP 02.66","UP 00.26","UP 01.67","DN 00.74"))):
+        verify_text_pixels(delta,f"contrast-delta-role-{i}",role)
+        verify_text_pixels(delta,f"contrast-delta-value-{i}",value)
+        verify_text_pixels(delta,f"contrast-delta-pass-{i}","SAME")
     move("tab")
+    choose()
+    move("tab",2)
     choose()  # Return to same comparison, Ratio focused.
+
     verify_text_pixels(screen("contrast-returned"), "appearance-title", "THEME STUDIO")
     move("tab", 3)
     choose()  # Inspect the candidate on the real desktop.
@@ -6931,6 +6951,14 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((84,height-57))
     move_pointer(session,pointer,park);pointer=park
     verify_large_native_fields(shot("contrast-summary-large-returned"),contrast_fields)
+    click((190,height-57))
+    move_pointer(session,pointer,park);pointer=park
+    delta=shot("contrast-delta-large")
+    fields=[(42,249,306,"NEXT MINUS BASE")]
+    for i,(role,value) in enumerate(zip(("SHELL","DOCK","ACTIVE","INACTIVE","ACTION"),("UP 03.49","UP 02.66","UP 00.26","UP 01.67","DN 00.74"))):
+        fields.extend(((42,203-23*i,120,role),(168,203-23*i,96,value),(266,203-23*i,82,"SAME")))
+    verify_large_native_fields(delta,fields)
+    click((84,height-57))
     acknowledged_key(session,"a","R031.1 application launcher CLOSED")
     verify_crystal_light(shot("contrast-large-unchanged"))
     # Long indexed keywords must stay readable without executing the route.

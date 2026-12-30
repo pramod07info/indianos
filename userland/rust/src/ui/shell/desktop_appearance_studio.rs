@@ -3,7 +3,7 @@ use super::{LauncherAction,LauncherChoice,SceneRow,ShellPalette,ShellTheme,Rgb};
 use super::ShellTheme::*;
 
 #[derive(Clone,Copy,PartialEq,Eq,Debug)]
-pub(super) enum Page { Compare, Style, Recipes, Gallery, #[cfg(not(feature="slint-about"))] AppliedHistory, #[cfg(not(feature="slint-about"))] AccentGallery, #[cfg(not(feature="slint-about"))] AccentDetail, #[cfg(not(feature="slint-about"))] StyleHistory, #[cfg(not(feature="slint-about"))] StyleCompare, #[cfg(not(feature="slint-about"))] RecipeRecovery, #[cfg(not(feature="slint-about"))] RecipeCompare, #[cfg(not(feature="slint-about"))] RecipeTokens, #[cfg(not(feature="slint-about"))] Contrast, #[cfg(not(feature="slint-about"))] ContrastDetail(u8), #[cfg(not(feature="slint-about"))] ContrastSummaryDetail(u8,bool), #[cfg(not(feature="slint-about"))] ContrastSummary }
+pub(super) enum Page { Compare, Style, Recipes, Gallery, #[cfg(not(feature="slint-about"))] AppliedHistory, #[cfg(not(feature="slint-about"))] AccentGallery, #[cfg(not(feature="slint-about"))] AccentDetail, #[cfg(not(feature="slint-about"))] StyleHistory, #[cfg(not(feature="slint-about"))] StyleCompare, #[cfg(not(feature="slint-about"))] RecipeRecovery, #[cfg(not(feature="slint-about"))] RecipeCompare, #[cfg(not(feature="slint-about"))] RecipeTokens, #[cfg(not(feature="slint-about"))] Contrast, #[cfg(not(feature="slint-about"))] ContrastDetail(u8), #[cfg(not(feature="slint-about"))] ContrastSummaryDetail(u8,bool), #[cfg(not(feature="slint-about"))] ContrastSummary, #[cfg(not(feature="slint-about"))] ContrastDelta }
 #[derive(Clone,Copy,PartialEq,Eq)]
 pub(super) enum Action {
  Open, Previous, Next, Inspect, ShowBaseline, Pin, Swap, ApplyTheme, ResetTheme, Back, Style,
@@ -43,6 +43,8 @@ pub(super) enum Action {
  #[cfg(not(feature="slint-about"))] ContrastSummary,
  #[cfg(not(feature="slint-about"))] ContrastSummaryBack,
  #[cfg(not(feature="slint-about"))] ContrastLowest(bool),
+ #[cfg(not(feature="slint-about"))] ContrastDelta,
+ #[cfg(not(feature="slint-about"))] ContrastDeltaBack,
 }
 use self::Action::*;
 
@@ -173,7 +175,7 @@ impl Studio{
   #[cfg(not(feature="slint-about"))]
   if self.page==Page::AppliedHistory{return self.applied_preview.map_or(applied,|r|r.theme);}
   #[cfg(not(feature="slint-about"))]
-  if matches!(self.page,Page::Contrast|Page::ContrastDetail(_)|Page::ContrastSummaryDetail(_,_)|Page::ContrastSummary){return if self.inspect{self.candidate}else if self.baseline_on{self.baseline}else{applied};}
+  if matches!(self.page,Page::Contrast|Page::ContrastDetail(_)|Page::ContrastSummaryDetail(_,_)|Page::ContrastSummary|Page::ContrastDelta){return if self.inspect{self.candidate}else if self.baseline_on{self.baseline}else{applied};}
   if self.page==Page::Recipes{self.preview.map_or(applied,|r|r.theme)}
   else if self.page==Page::Gallery&&self.gallery_preview{self.gallery_theme()}
   else if self.page==Page::Compare&&self.inspect{self.candidate}
@@ -241,6 +243,8 @@ impl Studio{
    },
    #[cfg(not(feature="slint-about"))] Contrast=>{self.page=Page::Contrast;},
    #[cfg(not(feature="slint-about"))] ContrastBack=>{self.page=Page::Compare;},
+   #[cfg(not(feature="slint-about"))] ContrastDelta=>{if self.page==Page::Contrast{self.page=Page::ContrastDelta;}},
+   #[cfg(not(feature="slint-about"))] ContrastDeltaBack=>{if self.page==Page::ContrastDelta{self.page=Page::Contrast;}},
    #[cfg(not(feature="slint-about"))] ContrastSummary=>{if self.page==Page::Contrast{self.page=Page::ContrastSummary;}},
    #[cfg(not(feature="slint-about"))] ContrastSummaryBack=>{if self.page==Page::ContrastSummary{self.page=Page::Contrast;}},
    #[cfg(not(feature="slint-about"))] ContrastLowest(next)=>{
@@ -338,7 +342,7 @@ impl Studio{
   }
  }
  pub(super) fn choices(self)->&'static [LauncherChoice]{
-  match self.page{Page::Compare=>&COMPARE,#[cfg(not(feature="slint-about"))] Page::AppliedHistory=>&APPLIED_HISTORY,#[cfg(feature="slint-about")] Page::Style=>&STYLE,#[cfg(not(feature="slint-about"))] Page::Style=>&STYLE_NATIVE,#[cfg(not(feature="slint-about"))] Page::AccentGallery=>&ACCENT_GALLERY,#[cfg(not(feature="slint-about"))] Page::AccentDetail=>&ACCENT_DETAIL,#[cfg(not(feature="slint-about"))] Page::StyleHistory=>&STYLE_HISTORY,#[cfg(not(feature="slint-about"))] Page::StyleCompare=>&STYLE_COMPARE,Page::Recipes=>RECIPES,Page::Gallery=>if self.dark{&GALLERY_DARK}else{&GALLERY_LIGHT}, #[cfg(not(feature="slint-about"))] Page::RecipeRecovery=>&RECOVERY, #[cfg(not(feature="slint-about"))] Page::RecipeCompare=>&RECIPE_COMPARE, #[cfg(not(feature="slint-about"))] Page::RecipeTokens=>&RECIPE_TOKENS, #[cfg(not(feature="slint-about"))] Page::Contrast=>&CONTRAST, #[cfg(not(feature="slint-about"))] Page::ContrastDetail(_)|Page::ContrastSummaryDetail(_,_)=>&CONTRAST_DETAIL, #[cfg(not(feature="slint-about"))] Page::ContrastSummary=>&CONTRAST_SUMMARY}
+  match self.page{Page::Compare=>&COMPARE,#[cfg(not(feature="slint-about"))] Page::AppliedHistory=>&APPLIED_HISTORY,#[cfg(feature="slint-about")] Page::Style=>&STYLE,#[cfg(not(feature="slint-about"))] Page::Style=>&STYLE_NATIVE,#[cfg(not(feature="slint-about"))] Page::AccentGallery=>&ACCENT_GALLERY,#[cfg(not(feature="slint-about"))] Page::AccentDetail=>&ACCENT_DETAIL,#[cfg(not(feature="slint-about"))] Page::StyleHistory=>&STYLE_HISTORY,#[cfg(not(feature="slint-about"))] Page::StyleCompare=>&STYLE_COMPARE,Page::Recipes=>RECIPES,Page::Gallery=>if self.dark{&GALLERY_DARK}else{&GALLERY_LIGHT}, #[cfg(not(feature="slint-about"))] Page::RecipeRecovery=>&RECOVERY, #[cfg(not(feature="slint-about"))] Page::RecipeCompare=>&RECIPE_COMPARE, #[cfg(not(feature="slint-about"))] Page::RecipeTokens=>&RECIPE_TOKENS, #[cfg(not(feature="slint-about"))] Page::Contrast=>&CONTRAST, #[cfg(not(feature="slint-about"))] Page::ContrastDetail(_)|Page::ContrastSummaryDetail(_,_)=>&CONTRAST_DETAIL, #[cfg(not(feature="slint-about"))] Page::ContrastSummary=>&CONTRAST_SUMMARY, #[cfg(not(feature="slint-about"))] Page::ContrastDelta=>&CONTRAST_DELTA}
  }
  #[cfg(not(feature="slint-about"))]
  pub(super) fn choices_for_access(self,large:bool)->&'static [LauncherChoice]{
@@ -443,6 +447,18 @@ impl Studio{
   use super::dock_quick::fitted_label;
   if let Page::ContrastDetail(role)|Page::ContrastSummaryDetail(role,_)=self.page{self.render_contrast_detail(row,h,ink,style,role,rgb,large);return;}
   let (base,candidate)=(contrast_pairs(self.baseline,style),contrast_pairs(self.candidate,style));
+  if self.page==Page::ContrastDelta{
+   fitted_label(row,42,h-249,306,b"NEXT MINUS BASE",large,ink);
+   for (x,width,label) in [(42,120,b"ROLE".as_slice()),(168,96,b"DELTA"),(266,82,b"PASS")]{fitted_label(row,x,h-226,width,label,large,ink);}
+   for (i,((before,after),role)) in base.into_iter().zip(candidate).zip(CONTRAST_ROLES).enumerate(){
+    let y=h-203+23*i as i32;
+    fitted_label(row,42,y,120,role,large,ink);
+    fitted_label(row,168,y,96,&delta_label(before.0,after.0),large,ink);
+    fitted_label(row,266,y,82,pass_change(before.1,after.1),large,ink);
+   }
+   fitted_label(row,42,h-90,306,b"TOKEN RATIOS ONLY",large,ink);
+   return;
+  }
   if self.page==Page::ContrastSummary{
    // Summarize only the five existing opaque token-pair measurements.
    // A tie uses the first displayed role; no accessibility certification.
@@ -639,9 +655,14 @@ const fn contrast_cell(role:u8)->LauncherChoice{
  ((32,195-18*role as i32,126,18),LauncherAction::Studio(ContrastRole(role)),CONTRAST_ROLES[role as usize],b"")
 }
 #[cfg(not(feature="slint-about"))]
-const CONTRAST:[LauncherChoice;7]=[
- contrast_cell(0),contrast_cell(1),contrast_cell(2),contrast_cell(3),contrast_cell(4),c(195,69,ContrastSummary,b"SUMMARY",b""),c(32,69,ContrastBack,b"BACK",b""),
+const CONTRAST:[LauncherChoice;8]=[
+ contrast_cell(0),contrast_cell(1),contrast_cell(2),contrast_cell(3),contrast_cell(4),
+ ((140,69,100,24),LauncherAction::Studio(ContrastDelta),b"CHANGE",b""),
+ ((248,69,100,24),LauncherAction::Studio(ContrastSummary),b"SUMMARY",b""),
+ ((32,69,100,24),LauncherAction::Studio(ContrastBack),b"BACK",b""),
 ];
+#[cfg(not(feature="slint-about"))]
+const CONTRAST_DELTA:[LauncherChoice;1]=[c(32,69,ContrastDeltaBack,b"BACK",b"")];
 #[cfg(not(feature="slint-about"))]
 const CONTRAST_DETAIL:[LauncherChoice;3]=[
  ((32,69,90,24),LauncherAction::Studio(ContrastDetailBack),b"BACK",b""),
@@ -655,7 +676,7 @@ const CONTRAST_SUMMARY:[LauncherChoice;3]=[
  ((240,69,108,24),LauncherAction::Studio(ContrastLowest(true)),b"NEXT LOW",b""),
 ];
 #[cfg(not(feature="slint-about"))]
-const CONTRAST_LARGE:[LauncherChoice;7]={
+const CONTRAST_LARGE:[LauncherChoice;8]={
  let mut choices=CONTRAST;let mut role=0;
  while role<5{
   choices[role].0=(32,204-24*role as i32,126,24);
@@ -697,6 +718,16 @@ fn contrast_summary(pairs:[(u16,bool);5])->(usize,u8){
   passing+=u8::from(pass);
  }
  (weakest,passing)
+}
+#[cfg(not(feature="slint-about"))]
+fn delta_label(before:u16,after:u16)->[u8;8]{
+ let sign=if after>before{*b"UP "}else if after<before{*b"DN "}else{*b"EQ "};
+ let ratio=ratio_label((before.abs_diff(after),true));
+ [sign[0],sign[1],sign[2],ratio[0],ratio[1],ratio[2],ratio[3],ratio[4]]
+}
+#[cfg(not(feature="slint-about"))]
+fn pass_change(before:bool,after:bool)->&'static [u8]{
+ match (before,after){(false,true)=>b"GAIN",(true,false)=>b"LOSS",_=>b"SAME"}
 }
 #[cfg(not(feature="slint-about"))]
 fn ratio_label((value,pass):(u16,bool))->[u8;6]{
@@ -1023,7 +1054,7 @@ mod contrast_tests{
   studio.action(Contrast,&mut theme,&mut style);
   assert_eq!(studio.page,Page::Contrast);
   assert!(studio.shown_theme(theme)==CrystalDark);
-  assert_eq!(studio.choices().len(),7);
+  assert_eq!(studio.choices().len(),8);
   studio.action(ContrastSummary,&mut theme,&mut style);assert_eq!(studio.page,Page::ContrastSummary);
   assert!(studio.shown_theme(theme)==CrystalDark);
   studio.action(ContrastSummaryBack,&mut theme,&mut style);assert_eq!(studio.page,Page::Contrast);
@@ -1434,6 +1465,36 @@ mod contrast_tests{
      assert_eq!(m.studio.unwrap().page,Page::ContrastSummary);assert_eq!(m.launcher_focus,Some(focus));
     }
     click(&mut m,84,h-57);
+    assert_eq!(m.studio.unwrap().page,Page::Contrast);assert_eq!(m.launcher_focus,Some(6));
+   }
+   assert_eq!(m.frame.windows,windows);assert!(m.style==original&&m.theme==CrystalLight);
+  }
+ }
+ #[test]
+ fn contrast_delta_shows_signed_ratio_movement_and_threshold_changes_without_apply(){
+  use super::super::desktop_accessibility_extra::LARGE_LABELS;
+  assert_eq!(delta_label(1168,1517),*b"UP 03.49");assert_eq!(delta_label(829,755),*b"DN 00.74");
+  assert_eq!(delta_label(450,450),*b"EQ 00.00");assert_eq!(pass_change(false,true),b"GAIN");
+  assert_eq!(pass_change(true,false),b"LOSS");assert_eq!(pass_change(false,false),b"SAME");
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=fixture(w,h);let windows=m.frame.windows;let original=m.style;
+   m.control(b"Ka").unwrap();click(&mut m,84,h-90);click(&mut m,84,h-57);click(&mut m,155,h-211);
+   for large in [false,true]{
+    if large{m.access_tools.apply(LARGE_LABELS,&mut m.launcher_focus);}
+    click(&mut m,190,h-57);assert_eq!(m.studio.unwrap().page,Page::ContrastDelta);
+    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+     m.access=access;
+     for (i,label) in [b"UP 03.49",b"UP 02.66",b"UP 00.26",b"UP 01.67",b"DN 00.74"].into_iter().enumerate(){
+      let off=203-23*i as u16;
+      for dy in 0..if large{21}else{14}{
+       let mut expected=vec![0;w as usize];let mut actual=vec![0;w as usize];
+       super::super::dock_quick::fitted_label(&mut SceneRow{y:i32::from(h-off)+dy,pixels:&mut expected},168,i32::from(h-off),96,label,large,ink);
+       m.render_row(h-off+dy as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+       assert!(actual[168..264].iter().zip(&expected[168..264]).all(|(&a,&b)|(a==ink)==(b==ink)));
+      }
+     }
+    }
+    m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
     assert_eq!(m.studio.unwrap().page,Page::Contrast);assert_eq!(m.launcher_focus,Some(5));
    }
    assert_eq!(m.frame.windows,windows);assert!(m.style==original&&m.theme==CrystalLight);

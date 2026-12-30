@@ -384,3 +384,5 @@ instead of 100 additions per percentage. The floor result is unchanged for
 every valid unsigned 64-bit input, with no wide multiplication or overflow;
 host tests compare exhaustive small inputs and deterministic 64-bit samples
 against an independent wide-integer oracle.
+
+Theme Studio contrast comparison now opens CHANGE to show signed differences between the displayed baseline and candidate token ratios, plus whether each role gained, lost, or retained its threshold status. It uses the same five token pairs, does not apply a theme, and returns to the original comparison.

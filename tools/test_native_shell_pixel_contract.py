@@ -89,6 +89,14 @@ def verify(output: Path, width: int, height: int) -> None:
     ):
         for i,value in enumerate(values):
             verify_text_pixels(tokens, f"recipe-token-{side}-{i}", value)
+    delta=frame("contrast-delta")
+    verify_text_pixels(delta,"appearance-title","RATIO CHANGES")
+    verify_text_pixels(delta,"contrast-delta-header","NEXT MINUS BASE")
+    for i,(role,value) in enumerate(zip(("SHELL","DOCK","ACTIVE","INACTIVE","ACTION"),("UP 03.49","UP 02.66","UP 00.26","UP 01.67","DN 00.74"))):
+        verify_text_pixels(delta,f"contrast-delta-role-{i}",role)
+        verify_text_pixels(delta,f"contrast-delta-value-{i}",value)
+        verify_text_pixels(delta,f"contrast-delta-pass-{i}","SAME")
+    verify_text_pixels(frame("contrast-delta-return"),"appearance-title","CONTRAST")
     recent = frame("recent-routes")
     verify_text_pixels(recent, "settings-title", "RECENT COMMANDS", (0,-35))
     verify_text_pixels(recent, "search-files", "WINDOW OVERLAP", (0,-85))
