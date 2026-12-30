@@ -90,7 +90,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderMatches, ReaderMatchRange, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectTotals, ReaderInspectHelp }
+pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderMatches, ReaderMatchRange, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareReplace, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectTotals, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -99,7 +99,7 @@ impl Page {
         matches!(self, Self::ReaderInspect | Self::ReaderInspectDetail | Self::ReaderInspectOccurrences | Self::ReaderInspectMark | Self::ReaderInspectFilter | Self::ReaderInspectTotals | Self::ReaderInspectHelp)
     }
     pub fn is_reader_compare(self) -> bool {
-        matches!(self, Self::ReaderCompare | Self::ReaderCompareInfo | Self::ReaderCompareRun | Self::ReaderCompareHelp | Self::ReaderCompareMore)
+        matches!(self, Self::ReaderCompare | Self::ReaderCompareInfo | Self::ReaderCompareReplace | Self::ReaderCompareRun | Self::ReaderCompareHelp | Self::ReaderCompareMore)
     }
     pub fn is_reader_tool(self) -> bool {
         matches!(self, Self::ReaderJump | Self::ReaderTrail(_) | Self::ReaderSearch | Self::ReaderMatches | Self::ReaderMatchRange | Self::ReaderRange)
@@ -827,7 +827,7 @@ fn comparison_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIEL
     let current = reader.bytes();
     if matches!(page, Page::ReaderCompareHelp | Page::ReaderCompareMore) {
         let labels: [&[u8]; 7] = if page == Page::ReaderCompareHelp {
-            [b"COMPARE KEYS 1/2", b"B SAVE X REPLACE",
+            [b"COMPARE KEYS 1/2", b"B SAVE X REVIEW",
              b"U CLEAR Y UNDO F FMT", b"D DIFF C CHANGE",
              b"A ADDED R REMOVED", b"S ALL E EQUAL", b"H MORE TAB BACK"]
         } else {
@@ -858,8 +858,9 @@ fn comparison_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIEL
         rows[6].push(if reader.clipped() || model.baseline_clipped() { b"128 LIMIT TAB BACK" } else { b"TAB BACK" });
         return rows;
     }
-    if page == Page::ReaderCompareInfo {
-        rows[0].push(b"COMPARISON SUMMARY");
+    if matches!(page,Page::ReaderCompareInfo|Page::ReaderCompareReplace) {
+        let replacing=page==Page::ReaderCompareReplace;
+        rows[0].push(if replacing {b"REPLACE BASELINE?"} else {b"COMPARISON SUMMARY"});
         rows[1].push(b"OLD ");
         if let Some(n) = model.baseline_len() { rows[1].number(n); }
         else { rows[1].push(b"NONE"); }
@@ -879,8 +880,13 @@ fn comparison_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIEL
             rows[2].push(b"NO BASELINE");
         }
         rows[4].push(if reader.clipped() || model.baseline_clipped() { b"FIRST 128 ONLY" } else { b"COMPLETE SNAPSHOTS" });
-        rows[5].push(b"MATCH BY BYTE OFFSET");
-        rows[6].push(if model.can_restore() { b"UNDO READY TAB BACK" } else { b"TAB BACK" });
+        if replacing {
+            rows[5].push(if model.baseline_len().is_some(){b"READ ONLY  SESSION ONLY"}else{b"SAVE BASELINE FIRST"});
+            rows[6].push(if model.baseline_len().is_some(){b"ENTER APPLY TAB CANCEL"}else{b"TAB CANCEL"});
+        }else{
+            rows[5].push(b"MATCH BY BYTE OFFSET");
+            rows[6].push(if model.can_restore() { b"UNDO READY TAB BACK" } else { b"TAB BACK" });
+        }
         return rows;
     }
     rows[0].push(b"SNAPSHOT COMPARE");

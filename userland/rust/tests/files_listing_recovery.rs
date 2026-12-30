@@ -1379,3 +1379,24 @@ fn reader_search_scope_counts_compare_exact_page_and_snapshot_without_mutation()
     r.toggle_case();assert_eq!(r.scope_match_counts(),(5,5));
     r.clear_query();assert_eq!(r.scope_match_counts(),(0,0));
 }
+
+#[test]
+fn baseline_replace_review_reports_exact_old_and_new_without_mutating_recovery() {
+    use files_browser::reader::Reader;
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(b"abc",false);
+    let review=reader_fields(&r,Page::ReaderCompareReplace,None,b" ");
+    assert_eq!(review[5].bytes(),b"SAVE BASELINE FIRST");assert_eq!(review[6].bytes(),b"TAB CANCEL");
+    assert!(r.with_comparison(|m,b,c|m.capture(b,c,false)));
+    r.load(b"ad",true);
+    let old=r.comparison.totals(r.bytes());
+    let review=reader_fields(&r,Page::ReaderCompareReplace,None,b" ");
+    assert_eq!(review[0].bytes(),b"REPLACE BASELINE?");
+    assert_eq!(review[1].bytes(),b"OLD 3 NEW 2");
+    assert_eq!(review[2].bytes(),b"CHANGE 1 EQUAL 1");
+    assert_eq!(review[3].bytes(),b"ADD 0 REMOVE 1");
+    assert_eq!(review[6].bytes(),b"ENTER APPLY TAB CANCEL");
+    assert_eq!(r.comparison.totals(r.bytes()),old);assert!(!r.comparison.can_restore());
+    assert!(r.with_comparison(|m,b,c|m.capture(b,c,true)));assert!(r.comparison.can_restore());
+    assert!(r.with_comparison(|m,b,_|m.restore(b)));assert_eq!(r.comparison.totals(r.bytes()),old);
+}
