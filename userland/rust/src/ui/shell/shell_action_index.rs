@@ -251,6 +251,24 @@ impl Palette{
  pub(crate) fn query(&self)->&[u8]{&self.bytes[..self.len]}
  pub(crate) fn count(&self)->usize{self.count}
  #[cfg(not(feature="slint-about"))]
+ pub(crate) fn next_rule_preview(&self,action:Refine)->Option<[u8;15]>{
+  if self.preview.is_some(){return None;}
+  let (mut scope,mut matching,mut aliases)=(self.scope,self.matching,self.aliases);
+  let label:&[u8]=match action{
+   Refine::Scope=>{scope=(scope+1)%3;[b"ALL".as_slice(),b"APPS",b"VIEWS"][scope as usize]},
+   Refine::Match=>{matching=(matching+1)%3;[b"SMART".as_slice(),b"PREFIX",b"EXACT"][matching as usize]},
+   Refine::Alias=>{aliases=!aliases;if aliases{b"ON"}else{b"OFF"}},
+   _=>return None,
+  };
+  // Same index, score and scope policy as the live ranked results.
+  let count=INDEX.iter().filter(|&&entry|scope_allows(entry,scope)&&score(entry,self.query(),matching,aliases)>0).count();
+  let mut out=[b' ';15];out[..5].copy_from_slice(b"NEXT ");
+  out[5..5+label.len()].copy_from_slice(label);
+  let end=6+label.len();out[end]=b'0'+(count/10)as u8;out[end+1]=b'0'+(count%10)as u8;
+  Some(out)
+ }
+
+ #[cfg(not(feature="slint-about"))]
  pub(crate) fn cursor(&self)->usize{self.cursor}
  #[cfg(not(feature="slint-about"))]
  pub(crate) fn place_cursor(&mut self,position:usize){
@@ -649,6 +667,23 @@ mod query_edit_tests{
   assert_eq!(p.label(Refine::Scope),b"SCOPE VIEWS");
   p.key(0);p.refine(Refine::UndoClear);assert_eq!(p.query(),b"GRID");assert_eq!(p.cursor(),1);
   assert!(!p.enabled(Refine::UndoClear));
+ }
+ #[test]
+ fn next_rule_preview_uses_exact_live_ranking_and_is_read_only(){
+  for query in [b"".as_slice(),b"help",b"open",b"grid",b"not a route"]{
+   let mut p=Palette::new();typed(&mut p,query);
+   for _ in 0..3{
+    for action in [Refine::Scope,Refine::Match,Refine::Alias]{
+     let before=(p.query().to_vec(),p.cursor(),p.page_status(),p.scope,p.matching,p.aliases);
+     let preview=p.next_rule_preview(action).unwrap();
+     let mut changed=p.clone();changed.refine(action);
+     let label=core::str::from_utf8(&preview).unwrap().trim();
+     assert_eq!(label.split(' ').last().unwrap().parse::<usize>().unwrap(),changed.count());
+     assert_eq!((p.query().to_vec(),p.cursor(),p.page_status(),p.scope,p.matching,p.aliases),before);
+     p.refine(action);
+    }
+   }
+  }
  }
  #[test]
  fn undo_and_redo_text_edits_restore_exact_caret_without_changing_rules(){

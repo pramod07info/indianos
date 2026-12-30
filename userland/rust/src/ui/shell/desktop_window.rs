@@ -4153,7 +4153,13 @@ impl Manager{
     else if self.recent_restore_review(){/* The review body explains session-only recovery. */}
     else if self.recent_open()&&self.recent_removal.is_some()&&!self.recent_clear(){r.text(42,h-281,b"SESSION ONLY",ink);}
     else if self.recent_open()||self.favorite_open(){r.text(42,h-62,b"SESSION ONLY",ink);}
-    else{r.text(42,h-62,&palette.page_status(),ink);}
+    else if (h-62..h-48).contains(&r.y){
+     let rule=self.launcher_focus.and_then(|i|self.launcher_choices().get(i)).and_then(|choice|
+      if let LauncherAction::CommandRefine(action)=choice.1{Some(action)}else{None});
+     if let Some(preview)=rule.and_then(|rule|palette.next_rule_preview(rule)){
+      r.text(42,h-62,&preview,ink);
+     }else{r.text(42,h-62,&palette.page_status(),ink);}
+    }
     #[cfg(feature="slint-about")]
     r.text(42,h-62,&palette.page_status(),ink);
    }else if !access_page&&!tour_index&&self.appearance_entry_theme.is_none()

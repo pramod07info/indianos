@@ -4483,10 +4483,12 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     click(park, (90, height - 423))
     apps = shot("scope-apps")
     verify_text_pixels(apps, "palette-refine-left", "SCOPE APPS")
+    verify_text_pixels(apps,"palette-count","NEXT VIEWS 25")
     verify_text_pixels(apps, "search-files", "OPEN FILES", (0, -85))
     click(park, (90, height - 423))
     views = shot("scope-views")
     verify_text_pixels(views, "palette-refine-left", "SCOPE VIEWS")
+    verify_text_pixels(views,"palette-count","NEXT ALL 28")
     verify_text_pixels(views, "search-files", "OPEN SETTINGS", (0, -85))
     for char in "hlep":
         acknowledged_key(session, char, query_ack)

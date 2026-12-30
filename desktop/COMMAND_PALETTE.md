@@ -454,3 +454,8 @@ Undo Edit and Redo Edit use the existing recovery control when there is no
 cleared-query checkpoint. They restore the last actual text or word deletion
 with its exact caret, preserving the active search rules. Explicit Clear and
 Swap Queries retain priority and reset text-edit recovery.
+
+While focus rests on Scope, Match, or Aliases, the footer previews the next
+setting and its exact result count using the same ranked command index.
+No rule changes until activation; elsewhere the footer stays on current
+results and page count.
