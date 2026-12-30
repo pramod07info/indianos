@@ -193,6 +193,15 @@ def verify(output: Path, width: int, height: int) -> None:
     busy=frame("calculator-cancel-op-busy")
     verify_text_pixels(busy,"calculator-first","12")
     verify_text_pixels(busy,"calculator-value","9")
+    summary=frame("calculator-history-summary")
+    verify_text_pixels(summary,"settings-title","CALC SUMMARY")
+    for field,value in (("count","2"),("min","5"),("max","9"),("total","14")):
+        verify_text_pixels(summary,"calculator-summary-"+field,value)
+    stats=frame("calculator-history-statistics")
+    verify_text_pixels(stats,"settings-title","CALC STATISTICS")
+    for i,value in enumerate(("7","0","2","7","0","2")):
+        verify_text_pixels(stats,f"calculator-stats-{i}",value)
+    verify_text_pixels(frame("calculator-statistics-back"),"settings-title","CALC SUMMARY")
     for name in ("converter-word-halves","converter-word-inert"):
         f=frame(name)
         for offset,label in ((254,"16 BIT WORD HALVES"),(230,"HIGH WORD"),(158,"LOW WORD")):

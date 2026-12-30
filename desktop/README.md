@@ -400,3 +400,5 @@ Calculator History SUM reports the count, minimum, maximum, and exact wide signe
 Byte Order SWP previews two distinct read-only conversions of the typed 32-bit word: reversing all four bytes or exchanging its two 16-bit halves. Both decimal and hexadecimal values are shown, with no memory read, storage access, or mutation of the original input.
 
 Files Reader Byte Detail offers N NEAR to inspect the nearest occurrence of the selected byte to the current reader location, restricted to the active scope and class. Equal distances resolve to the lower byte offset. Enter still explicitly jumps; cancel does not change the location, range, or navigation history.
+
+Calculator History EXACT STATS shows the mean and median of retained signed results as exact integer quotients, signed remainders, and denominators. It uses wide intermediates, does not round away fractional values, and preserves the original result sequence, current expression and memory.

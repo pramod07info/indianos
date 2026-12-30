@@ -197,6 +197,13 @@ fn main(){
         capture(&mut m,out,"calculator-cancel-op-busy");
         for &byte in b"ec"{m.control(&[b'U',byte]).expect("explicit clear then cancel");}
         capture(&mut m,out,"calculator-cancel-op-key");
+        let mut m=manager(w,h);
+        key(&mut m,b'a');key(&mut m,0x10);key(&mut m,b'\n');click(&mut m,250,h-202);
+        for &byte in b"2+3=x4+5="{m.control(&[b'U',byte]).expect("retained calculation");}
+        click(&mut m,310,h-274);click(&mut m,318,h-274);capture(&mut m,out,"calculator-history-summary");
+        click(&mut m,270,h-90);capture(&mut m,out,"calculator-history-statistics");
+        click(&mut m,100,h-90);capture(&mut m,out,"calculator-statistics-back");
+
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,0x10);key(&mut m,b'\n');click(&mut m,250,h-152);

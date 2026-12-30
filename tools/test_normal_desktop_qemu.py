@@ -621,6 +621,11 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                             "current": (174, 226, 132), "status": (42, 203, 300),
                             "policy": (42, 181, 300), "sub-label": (205, 113, 133), "undo-label": (42, 203, 132), "undo-value": (174, 203, 132)}[suffix]
         y = height - offset
+    elif field.startswith("calculator-stats-"):
+        index=int(field.removeprefix("calculator-stats-"))
+        if not 0<=index<6:
+            raise AssertionError("invalid exact statistics field")
+        x,y,count=174,height-249+23*index,174
     elif field.startswith("calculator-summary-"):
         suffix = field.removeprefix("calculator-summary-")
         x, offset, count = (174,{"count":249,"min":226,"max":203,"total":180}[suffix],174)
@@ -5308,7 +5313,14 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(summary,"settings-title","CALC SUMMARY")
     for field,value in (("count","1"),("min","16"),("max","16"),("total","16")):
         verify_text_pixels(summary,"calculator-summary-"+field,value)
+    click(utility_park,(270,height-90))
+    stats=shot("calculator-history-statistics")
+    verify_text_pixels(stats,"settings-title","CALC STATISTICS")
+    for i,value in enumerate(("16","0","1","16","0","1")):
+        verify_text_pixels(stats,f"calculator-stats-{i}",value)
     enter_utility("9","x")
+    click(utility_park,(100,height-90))
+    verify_text_pixels(shot("calculator-statistics-back"),"settings-title","CALC SUMMARY")
     click(utility_park,(100,height-90))
     verify_text_pixels(shot("calculator-summary-back"),"calculator-history-row-0","1 RESULT 16")
     press("tab","desktop Apps keyboard focus advanced")

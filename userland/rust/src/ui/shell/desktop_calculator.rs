@@ -18,9 +18,9 @@ impl Key{
 }
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum HistoryPage{List,Summary,Detail(u8),ConfirmRemove(u8),ConfirmClear,Memory,MemoryHistory,MemoryConfirm(u8)}
+pub(super) enum HistoryPage{List,Summary,Stats,Detail(u8),ConfirmRemove(u8),ConfirmClear,Memory,MemoryHistory,MemoryConfirm(u8)}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Replay,Convert,ViewBits,ToCapacity,Clear,CancelClear,ConfirmClear,Remove,CancelRemove,ConfirmRemove,UndoRemove,MemoryOpen,MemoryStore,MemoryRecall,MemoryAdd,MemorySub,MemoryClear,MemoryUndo,MemoryRedo,MemoryHistory,MemoryHistoryBack,MemoryConfirm,MemoryCancel,MemoryHistoryAdd,MemoryHistorySub,Summary,SummaryBack}
+pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Replay,Convert,ViewBits,ToCapacity,Clear,CancelClear,ConfirmClear,Remove,CancelRemove,ConfirmRemove,UndoRemove,MemoryOpen,MemoryStore,MemoryRecall,MemoryAdd,MemorySub,MemoryClear,MemoryUndo,MemoryRedo,MemoryHistory,MemoryHistoryBack,MemoryConfirm,MemoryCancel,MemoryHistoryAdd,MemoryHistorySub,Summary,SummaryBack,Stats,StatsBack}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 struct Record{a:i32,op:Operator,b:i32,result:i32}
 const HISTORY:usize=4;
@@ -131,6 +131,18 @@ impl Calculator{
   Some((count,min,max,total))
  }
 
+ // Each result is i32, so the exact mean and median numerator may use
+ // i64; their integral quotients and small signed remainders fit i32.
+ fn history_stats(self)->Option<[i32;6]>{
+  let (count,_,_,total)=self.history_summary()?;
+  let mut values=[0i32;HISTORY];let n=usize::from(count);
+  for (slot,record) in values.iter_mut().zip(self.history.iter().flatten()){*slot=record.result;}
+  values[..n].sort_unstable();
+  let (median,denom)=if n%2==0{(i64::from(values[n/2-1])+i64::from(values[n/2]),2)}else{(i64::from(values[n/2]),1)};
+  let divisor=i64::from(count);
+  Some([(total/divisor) as i32,(total%divisor) as i32,i32::from(count),
+        (median/denom) as i32,(median%denom) as i32,denom as i32])
+ }
  pub(super) fn can_use(self,slot:u8)->bool{
   self.has_record(slot)&&self.import_available()
  }
@@ -284,6 +296,7 @@ impl Calculator{
   // formatting and raster dispatch on rows owned only by the keypad.
   let visible=match page{
    HistoryPage::Summary=>(h-249..h-136).contains(&row.y),
+   HistoryPage::Stats=>(h-249..h-113).contains(&row.y),
    HistoryPage::List|HistoryPage::MemoryHistory=>(h-247..h-if large{226}else{233}).contains(&row.y)||(h-67..h-if large{46}else{53}).contains(&row.y),
    HistoryPage::Detail(_)=>(h-250..h-if large{105}else{109}).contains(&row.y),
    HistoryPage::Memory|HistoryPage::MemoryConfirm(_)=>(h-249..h-if large{160}else{167}).contains(&row.y),
@@ -308,6 +321,14 @@ impl Calculator{
      let mut signed=[0;21];let start=usize::from(total<0);if start!=0{signed[0]=b'-';}
      signed[start..start+n].copy_from_slice(&number[..n]);field(174,180,174,&signed[..start+n]);
      field(42,157,306,b"LAST 4 RESULTS ONLY");
+    }else{field(42,249,306,b"NO CALCULATIONS");}
+   },
+   HistoryPage::Stats=>{
+    if let Some(values)=self.history_stats(){
+     for (i,(label,value)) in [b"MEAN INT".as_slice(),b"MEAN REM",b"MEAN DEN",b"MED INT",b"MED REM",b"MED DEN"].into_iter().zip(values).enumerate(){
+      let y=249-i as i32*23;let (digits,n)=decimal(value);
+      field(42,y,124,label);field(174,y,174,&digits[..n]);
+     }
     }else{field(42,249,306,b"NO CALCULATIONS");}
    },
    HistoryPage::MemoryHistory=>{
@@ -459,7 +480,11 @@ const HISTORY_LIST:[LauncherChoice;9]=[
  ((32,70,153,24),LauncherAction::CalculatorHistory(HistoryAction::UndoRemove),b"UNDO REMOVE",b""),
  ((288,285,60,22),LauncherAction::CalculatorHistory(HistoryAction::Summary),b"SUM",b""),
 ];
-const HISTORY_SUMMARY:[LauncherChoice;1]=[history_choice(32,104,316,HistoryAction::SummaryBack,b"BACK TO HISTORY")];
+const HISTORY_SUMMARY:[LauncherChoice;2]=[
+ history_choice(32,104,153,HistoryAction::SummaryBack,b"BACK"),
+ history_choice(195,104,153,HistoryAction::Stats,b"EXACT STATS"),
+];
+const HISTORY_STATS:[LauncherChoice;1]=[history_choice(32,104,316,HistoryAction::StatsBack,b"BACK TO SUMMARY")];
 pub(super) const MEMORY_ENTRY:usize=6;
 pub(super) const CAPACITY_ENTRY:usize=2;
 pub(super) const CONVERT_ENTRY:usize=5;
@@ -511,10 +536,10 @@ const MEMORY_CONFIRM_CHOICES:[LauncherChoice;4]=[
  ((195,70,153,24),LauncherAction::CalculatorHistory(HistoryAction::MemoryHistorySub),b"SUB FROM MEM",b""),
 ];
 pub(super) fn history_choices(page:HistoryPage,calculator:Calculator)->&'static [LauncherChoice]{
- match page{HistoryPage::List=>&HISTORY_LIST,HistoryPage::Summary=>&HISTORY_SUMMARY,HistoryPage::Detail(slot) if calculator.negative_bits(slot).is_some()=>&HISTORY_DETAIL_NEGATIVE,HistoryPage::Detail(_)=>&HISTORY_DETAIL,HistoryPage::ConfirmRemove(_)=>&HISTORY_REMOVE,HistoryPage::ConfirmClear=>&HISTORY_CLEAR,HistoryPage::Memory if calculator.memory_undo.is_none()&&calculator.memory_redo.is_some()=>&MEMORY_REDO_CHOICES,HistoryPage::Memory=>&MEMORY_CHOICES,HistoryPage::MemoryHistory=>&MEMORY_HISTORY_CHOICES,HistoryPage::MemoryConfirm(_)=>&MEMORY_CONFIRM_CHOICES}
+ match page{HistoryPage::List=>&HISTORY_LIST,HistoryPage::Summary=>&HISTORY_SUMMARY,HistoryPage::Stats=>&HISTORY_STATS,HistoryPage::Detail(slot) if calculator.negative_bits(slot).is_some()=>&HISTORY_DETAIL_NEGATIVE,HistoryPage::Detail(_)=>&HISTORY_DETAIL,HistoryPage::ConfirmRemove(_)=>&HISTORY_REMOVE,HistoryPage::ConfirmClear=>&HISTORY_CLEAR,HistoryPage::Memory if calculator.memory_undo.is_none()&&calculator.memory_redo.is_some()=>&MEMORY_REDO_CHOICES,HistoryPage::Memory=>&MEMORY_CHOICES,HistoryPage::MemoryHistory=>&MEMORY_HISTORY_CHOICES,HistoryPage::MemoryConfirm(_)=>&MEMORY_CONFIRM_CHOICES}
 }
 pub(super) fn history_heading(page:HistoryPage)->&'static [u8]{
- match page{HistoryPage::List=>b"CALC HISTORY",HistoryPage::Summary=>b"CALC SUMMARY",HistoryPage::Detail(_)=>b"CALC HISTORY ITEM",HistoryPage::ConfirmRemove(_)=>b"REMOVE CALC ITEM",HistoryPage::ConfirmClear=>b"CLEAR CALC HISTORY",HistoryPage::Memory=>b"CALC MEMORY",HistoryPage::MemoryHistory=>b"MEMORY HISTORY",HistoryPage::MemoryConfirm(_)=>b"STORE RESULT?"}
+ match page{HistoryPage::List=>b"CALC HISTORY",HistoryPage::Summary=>b"CALC SUMMARY",HistoryPage::Stats=>b"CALC STATISTICS",HistoryPage::Detail(_)=>b"CALC HISTORY ITEM",HistoryPage::ConfirmRemove(_)=>b"REMOVE CALC ITEM",HistoryPage::ConfirmClear=>b"CLEAR CALC HISTORY",HistoryPage::Memory=>b"CALC MEMORY",HistoryPage::MemoryHistory=>b"MEMORY HISTORY",HistoryPage::MemoryConfirm(_)=>b"STORE RESULT?"}
 }
 
 #[cfg(test)]
@@ -671,6 +696,14 @@ mod tests{
   assert_eq!(c.memory,Some(-14));assert!(!c.memory_action(A::MemoryRedo));
   assert!(c.memory_action(A::MemoryUndo));assert_eq!(c.memory,Some(-7));
  }
+ #[test]fn retained_mean_and_median_preserve_signed_remainders_and_extreme_values(){
+  let mut c=Calculator::new();assert_eq!(c.history_stats(),None);
+  for (slot,result) in [-5,-4].into_iter().enumerate(){c.history[slot]=Some(Record{a:result,op:Operator::Add,b:0,result});}
+  assert_eq!(c.history_stats(),Some([-4,-1,2,-4,-1,2]));
+  for (slot,result) in [i32::MAX,i32::MIN,8,4].into_iter().enumerate(){c.history[slot]=Some(Record{a:result,op:Operator::Add,b:0,result});}
+  assert_eq!(c.history_stats(),Some([2,3,4,6,0,2]));
+  c.history[3]=None;assert_eq!(c.history_stats(),Some([2,1,3,8,0,1]));
+ }
  #[test]fn retained_summary_handles_empty_extreme_and_removed_results_exactly(){
   let mut c=Calculator::new();assert_eq!(c.history_summary(),None);
   for result in [i32::MIN,i32::MAX,i32::MAX,i32::MAX]{
@@ -788,6 +821,12 @@ mod routing_tests{
    click(&mut m,310,h-274);click(&mut m,318,h-274);
    assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::Summary)));
    assert_eq!(m.calculator.history_summary(),Some((1,16,16,16)));
+   click(&mut m,270,h-90);assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::Stats)));
+   assert_eq!(m.calculator.history_stats(),Some([16,0,1,16,0,1]));
+   m.control(b"K\n").unwrap();assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::Summary)));
+   assert_eq!(m.launcher_focus,Some(1));
+   click(&mut m,100,h-90);assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::List)));
+   click(&mut m,318,h-274);assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::Summary)));
    for &key in b"9xc="{m.control(&[b'U',key]).unwrap();}
    assert_eq!(m.calculator,saved);assert_eq!(m.frame.windows,windows);
    m.control(b"K\n").unwrap();

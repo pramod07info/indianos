@@ -2341,6 +2341,12 @@ impl Manager{
      (Some(P::List),A::Summary)=>{
       self.settings=Some(SettingsPage::CalculatorHistory(P::Summary));self.launcher_focus=Some(0);
      },
+     (Some(P::Summary),A::Stats)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::Stats));self.launcher_focus=Some(0);
+     },
+     (Some(P::Stats),A::StatsBack)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::Summary));self.launcher_focus=Some(1);
+     },
      (Some(P::Summary),A::SummaryBack)=>{
       self.settings=Some(SettingsPage::CalculatorHistory(P::List));self.launcher_focus=Some(8);
      },
