@@ -496,7 +496,7 @@ fn review_layout_renders_clean_labels_in_both_sizes_and_high_contrast(){
    m.access=access;
    for (x,offset,label) in [
     (42,249,b"OPEN TERMINAL".as_slice()),(42,218,b"FOCUSES EXISTING APP"),
-    (42,190,b"KEYWORDS"),(42,171,b"CONSOLE SHELL COMMAND"),
+    (42,190,b"KEYWORDS"),(164,190,b"ALIAS MATCH"),(42,171,b"CONSOLE SHELL COMMAND"),
     (42,152,b"LINE"),(42,124,b"NO ACTION TAKEN"),(205,87,b"OPEN APP"),
    ]{
     let top=i32::from(height)-offset;
@@ -765,7 +765,7 @@ fn notes_review_effect_and_busy_editor_hint_fit_compact_and_wide(){
    m.access=access;
    for (offset,label,count) in [
     (249,b"OPEN NOTES".as_slice(),300usize),(218,b"OPENS NOTES IF IDLE",300),
-    (190,b"KEYWORDS",300),(171,b"NOTE EDITOR JOURNAL",300),
+    (190,b"KEYWORDS",120),(171,b"NOTE EDITOR JOURNAL",300),
     (152,b"BUSY EDITOR KEPT",300),(124,b"NO ACTION TAKEN",300),
    ]{
     let top=i32::from(height)-offset;let x=42usize;
@@ -1916,6 +1916,18 @@ fn review_keywords_fit_every_route_and_enlarged_recents_keep_review_inert(){
    m.access=access;
    for (enlarged,fields) in [(false,normal.as_slice()),(true,large.as_slice())]{
     if m.access_tools.large_labels()!=enlarged{m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    let reason=b"EXACT MATCH";
+    let scale=if enlarged&&reason.len()*18<=184{3}else{2};
+    let v=if enlarged{3}else{2};
+    for dy in 0..7*v{
+     let mut pixels=vec![0;usize::from(width)];
+     m.render_row(height-if enlarged{201}else{190}+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     for dx in 0..184{
+      let(cell,bit)=(dx/(6*scale),dx%(6*scale));
+      let on=cell<reason.len()&&bit<5*scale&&font::glyph(reason[cell])[dy/v]&(1<<(4-bit/scale))!=0;
+      assert_eq!(pixels[164+dx]==ink,on,"match reason {width} {access} {enlarged} {dy} {dx}");
+     }
+    }
     for &(off,label) in fields{
      let scale=if enlarged&&label.len()*18<=306{3}else{2};
      let pitch=scale*6;let vertical=if enlarged{3}else{2};

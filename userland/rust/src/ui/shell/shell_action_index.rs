@@ -133,11 +133,24 @@ fn trim_spaces(q:&[u8])->&[u8]{
 fn contains(hay:&[u8],needle:&[u8])->bool{
  needle.is_empty()||hay.windows(needle.len()).any(|bytes|bytes==needle)
 }
+// The same per-word source is used for eligibility and the preview label.
+// Precedence picks a title match first when a word occurs in multiple fields.
+#[cfg(not(feature="slint-about"))]
+fn word_source(row:Command,word:&[u8],aliases:bool)->u8{
+ if contains(row.label,word){1}
+ else if aliases&&contains(row.keywords,word){2}
+ else if aliases&&contains(row.category,word){4}
+ else{0}
+}
 fn score(row:Command,query:&[u8],matching:u8,aliases:bool)->u8{
  let q=trim_spaces(query);
  if q.is_empty(){return 1;}
  if matching==1{return if row.label.starts_with(q){3}else{0};}
  if matching==2{return if row.label==q{4}else{0};}
+ #[cfg(not(feature="slint-about"))]
+ if !q.split(|&b|b==b' ').filter(|w|!w.is_empty()).all(|w|
+     word_source(row,w,aliases)!=0){return 0;}
+ #[cfg(feature="slint-about")]
  if !q.split(|&b|b==b' ').filter(|w|!w.is_empty()).all(|w|
      contains(row.label,w)||(aliases&&(contains(row.keywords,w)||contains(row.category,w)))){return 0;}
  if row.label==q{4}
@@ -201,6 +214,23 @@ impl Palette{
  pub(crate) fn toggle_review(&mut self){if self.preview.is_none(){self.review=!self.review;}}
  #[cfg(not(feature="slint-about"))]
  pub(crate) fn preview(&self)->Option<Command>{self.preview}
+ #[cfg(not(feature="slint-about"))]
+ pub(crate) fn preview_match_reason(&self)->Option<&'static [u8]>{
+  let row=self.preview?;
+  if !self.ranked[..self.count].contains(&Some(row)){return None;}
+  let query=trim_spaces(self.query());
+  if query.is_empty(){return Some(b"NO QUERY");}
+  if row.label==query{return Some(b"EXACT MATCH");}
+  if row.label.starts_with(query){return Some(b"PREFIX MATCH");}
+  let sources=query.split(|&b|b==b' ').filter(|w|!w.is_empty())
+   .fold(0,|mask,w|mask|word_source(row,w,self.aliases));
+  Some(match sources{
+   1=>b"TITLE MATCH",
+   2=>b"ALIAS MATCH",
+   4=>b"TYPE MATCH",
+   _=>b"MIXED MATCH",
+  })
+ }
  #[cfg(not(feature="slint-about"))]
  pub(crate) fn select(&mut self,command:Command)->Option<Command>{
   if self.preview.is_some() || !self.ranked[..self.count].contains(&Some(command)){return None;}
@@ -592,5 +622,38 @@ mod query_edit_tests{
   p.place_cursor(0);typed(&mut p,b"{]x");p.key(8);
   assert_eq!(p.query(),b"HELP");assert_eq!(p.cursor(),2);assert_eq!(p.preview(),Some(target));
   p.cancel_preview();p.key(b']');assert_eq!(p.cursor(),3);
+ }
+}
+
+
+#[cfg(all(test,not(feature="slint-about")))]
+mod match_reason {
+ use super::*;
+ #[test]
+ fn preview_reasons_come_from_the_active_ranked_index_and_not_a_second_search(){
+  for (query,target,reason) in [
+   (b"".as_slice(),Target::Files,b"NO QUERY".as_slice()),
+   (b"  CONVERTER ",Target::Converter,b"EXACT MATCH"),
+   (b"OPEN TER",Target::Terminal,b"PREFIX MATCH"),
+   (b"TERMINAL",Target::Terminal,b"TITLE MATCH"),
+   (b"CONSOLE",Target::Terminal,b"ALIAS MATCH"),
+   (b"APP",Target::Terminal,b"TYPE MATCH"),
+   (b"TERMINAL SHELL",Target::Terminal,b"MIXED MATCH"),
+   (b"VIEW CONTRAST",Target::Accessibility,b"MIXED MATCH"),
+  ]{
+   let mut p=Palette::new();
+   for &b in query{p.key(b);}
+   let row=p.ranked[..p.count].iter().flatten().find(|r|r.target==target).copied().unwrap();
+   p.toggle_review();assert_eq!(p.select(row),None);
+   assert_eq!(p.preview_match_reason(),Some(reason));
+   assert_eq!(p.query(),query);
+   p.key(b'x');assert_eq!(p.preview_match_reason(),Some(reason));
+   p.cancel_preview();assert_eq!(p.preview_match_reason(),None);
+  }
+  let mut p=Palette::new();for &b in b"CONSOLE"{p.key(b);}
+  p.refine(Refine::Alias);assert_eq!(p.count(),0);
+  p.preview_recent(INDEX[1]);assert_eq!(p.preview_match_reason(),None);
+  p.cancel_preview();p.refine(Refine::Alias);p.refine(Refine::Match);
+  assert_eq!(p.count(),0);
  }
 }

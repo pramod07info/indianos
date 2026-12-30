@@ -3485,7 +3485,13 @@ impl Manager{
        let large=self.access_tools.large_labels();
        dock_quick::fitted_label(&mut r,42,h-249,306,command.label,large,ink);
        dock_quick::fitted_label(&mut r,42,h-if large{225}else{218},306,command.effect(),large,ink);
-       r.text(42,h-if large{201}else{190},b"KEYWORDS",ink);
+       let match_reason=if self.favorite_open(){b"FAVORITE ROUTE".as_slice()}
+        else if self.recent_open(){b"RECENT ROUTE".as_slice()}
+        else{palette.preview_match_reason().unwrap_or(b"INDEXED ROUTE")};
+       let reason_top=h-if large{201}else{190};
+       r.text(42,reason_top,b"KEYWORDS",ink);
+       // Both labels use disjoint lanes, even at the minimum viewport.
+       dock_quick::fitted_label(&mut r,164,reason_top,184,match_reason,large,ink);
        let mut aliases=command.aliases();
        let mut lines=0;
        // Wrap on word boundaries without dropping any indexed keyword.

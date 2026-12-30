@@ -692,6 +692,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 42, height - 62, 180
     elif field == "palette-recent-detail":
         x, y, count = 42, height - 249, 300
+    elif field == "palette-match-reason":
+        x, y, count = 164, height - 190, 184
     elif field == "palette-review-effect":
         x, y, count = 42, height - 218, 300
     elif field == "palette-recovery-count":
@@ -808,7 +810,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
             "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
-            "palette-count", "palette-recent-detail", "palette-review-effect", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-detail-wide", "status-tray-badge", "organizer-review-live",
+            "palette-count", "palette-recent-detail", "palette-review-effect", "palette-match-reason", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-detail-wide", "status-tray-badge", "organizer-review-live",
             "dock-pins-title", "dock-pins-redo", "dock-pins-swap", "recipe-slot-a", "recipe-slot-b",
             "organizer-review-saved", "organizer-review-apply"):
         foreground = bytes((38, 53, 80))  # Crystal Light shell ink.
@@ -4103,6 +4105,7 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     review = shot("review-tour-preview")
     verify_text_pixels(review, "settings-title", "COMMAND REVIEW", (0, -35))
     verify_text_pixels(review, "search-query", "DESKTOP TOUR", (0, -81))
+    verify_text_pixels(review, "palette-match-reason", "NO QUERY")
     verify_text_pixels(review, "search-query", "NO ACTION TAKEN", (0, 44))
     acknowledged_key(session, "ret", selected)  # No focused action; stays in preview.
     verify_text_pixels(shot("review-inert"), "settings-title", "COMMAND REVIEW", (0, -35))
@@ -4723,6 +4726,7 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(note_review, "settings-title", "COMMAND REVIEW", (0, -35))
     verify_text_pixels(note_review, "search-query", "OPEN NOTES", (0, -81))
     verify_text_pixels(note_review, "palette-review-effect", "OPENS NOTES IF IDLE")
+    verify_text_pixels(note_review, "palette-match-reason", "ALIAS MATCH")
     verify_text_pixels(note_review, "search-query", "BUSY EDITOR KEPT", (0, 16))
     verify_text_pixels(note_review, "search-query", "NO ACTION TAKEN", (0, 44))
     acknowledged_key(session, "ret", selected)
@@ -6377,7 +6381,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     move_pointer(session,pointer,park);pointer=park
     review=shot("command-review-large-keywords")
     verify_large_native_fields(review,((42,249,306,"CONVERTER"),(42,225,306,"OPENS VIEW ONLY"),
-        (42,177,306,"RADIX HEX BINARY BITS"),(42,154,306,"DURATION SECONDS OCTAL"),(42,131,306,"BASES")))
+        (164,201,184,"EXACT MATCH"),(42,177,306,"RADIX HEX BINARY BITS"),(42,154,306,"DURATION SECONDS OCTAL"),(42,131,306,"BASES")))
     click((100,height-80))
     verify_text_pixels(shot("command-review-large-cancel"),"search-query","CONVERTER",(0,-81))
     # A is printable search input here, not a launcher shortcut. Use the
