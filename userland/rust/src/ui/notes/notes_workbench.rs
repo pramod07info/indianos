@@ -95,6 +95,9 @@ enum HistorySource { Undo, Redo, Entry }
 enum DiffSource { History(HistorySource), Checkpoint }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SelectionReturn { Match(usize), Word(usize) }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page { Edit, Insert, Cleanup, Counts, Composition, Clear, Keys(u8), FindQuery, FindResults, MatchInfo, ReplaceText, ReplacePreview, ReplaceAllText, ReplaceAllPreview, SelectRange, RangeCounts, PastePreview, Checkpoint, WordTools, WordPreview(bool), WordNav, Separators, SeparatorPreview, SwapPreview, RangePreview(RangeEdit), CheckpointCompare, HistoryReview(HistorySource), HistoryCompare(HistorySource), DiffInspect(DiffSource) }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,7 +117,7 @@ pub(super) struct Workbench {
     find: Find,
     replacement: Text,
     selection_end: usize,
-    selection_return: Option<usize>,
+    selection_return: Option<SelectionReturn>,
     clip: Text,
     nav_index: usize,
     checkpoint: Option<Text>,
@@ -130,7 +133,7 @@ const KEYS: &[(&[u8], &[u8], &[u8])] = &[
     (b"EDIT KEYS 7 OF 17", b"6 SELECT Y COPY X CUT", b"V PASTE C PREVIEW"),
     (b"EDIT KEYS 8 OF 17", b"7 DRAFT CHECKPOINT", b"S KEEP ENTER RESTORE"),
     (b"EDIT KEYS 9 OF 17", b"8 DRAFT WORD TOOLS", b"D DUPLICATE X DELETE"),
-    (b"EDIT KEYS 10 OF 17", b"9 WORD NAV 0 SEPARATOR", b"ARROWS PICK ENTER USE"),
+    (b"EDIT KEYS 10 OF 17", b"9 WORD NAV 0 SEPARATOR", b"ARROWS S SELECT ENTER"),
     (b"EDIT KEYS 11 OF 17", b"8 THEN S SWAPS WORDS", b"TAB CANCEL ENTER USE"),
     (b"EDIT KEYS 12 OF 17", b"6 I INFO U/L/S/D", b"CASE SPACES OR DELETE"),
     (b"EDIT KEYS 13 OF 17", b"7 THEN D COMPARES", b"ENTER JUMP TAB BACK"),
@@ -261,7 +264,7 @@ impl Workbench {
                 self.checkpoint.as_ref().map_or(&b""[..], Text::slice), &self.stats[0]],
             Page::WordNav => [b"DRAFT WORD NAVIGATOR",
                 self.indexed_word(self.nav_index).map_or(&b"NO WORDS IN DRAFT"[..], |(lo, hi)| &self.text()[lo..hi]),
-                &self.stats[0], b"ARROWS ENTER JUMP"],
+                &self.stats[0], b"S SELECT ENTER JUMP"],
             Page::Separators => [b"INSERT SEPARATOR", b"1 DASH 2 SLASH 3 COLON", &self.indicator, self.hint],
             Page::SeparatorPreview => [b"SEPARATOR PREVIEW", self.preview.slice(),
                 b"ENTER APPLY TAB BACK", b"DRAFT ONLY NOT SAVED"],
@@ -627,8 +630,18 @@ impl Workbench {
         self.diff_column(DiffSource::Checkpoint, 0).1
     }
 
+    fn select_exact_range(&mut self, start: usize, end: usize, origin: SelectionReturn) {
+        if start < end && end <= self.text.len {
+            self.selection_return = Some(origin);
+            self.text.cursor = start;
+            self.selection_end = end;
+            self.page = Page::SelectRange;
+            self.hint = b"I INFO Y COPY X CUT";
+        }
+    }
+
     fn finish_selection(&mut self) {
-        if self.selection_return.take().is_some() {
+        if matches!(self.selection_return.take(), Some(SelectionReturn::Match(_))) {
             self.find = Find::EMPTY;
             self.replacement = Text::EMPTY;
         }
@@ -753,6 +766,9 @@ impl Workbench {
                         self.nav_index = (self.nav_index + delta) % total;
                     }
                 }
+                b's' => if let Some((start, end)) = self.indexed_word(self.nav_index) {
+                    self.select_exact_range(start, end, SelectionReturn::Word(self.text.cursor));
+                },
                 _ if enter => if let Some((start, _)) = self.indexed_word(self.nav_index) {
                     self.text.cursor = start;
                     self.page = Page::Edit;
@@ -913,9 +929,13 @@ impl Workbench {
                 b'y' => self.copy_range(false),
                 b'x' => self.copy_range(true),
                 b'\t' | b'q' => {
-                    if let Some(cursor) = self.selection_return.take() {
+                    if let Some(origin) = self.selection_return.take() {
+                        let (cursor, page) = match origin {
+                            SelectionReturn::Match(cursor) => (cursor, Page::MatchInfo),
+                            SelectionReturn::Word(cursor) => (cursor, Page::WordNav),
+                        };
                         self.text.cursor = cursor;
-                        self.page = Page::MatchInfo;
+                        self.page = page;
                     } else {
                         self.page = Page::Edit;
                         self.hint = b"SELECTION CANCELED";
@@ -955,13 +975,7 @@ impl Workbench {
                 b's' => {
                     if let Some(start) = self.find.offset() {
                         let end = start + self.find.query.len;
-                        if start < end && end <= self.text.len {
-                            self.selection_return = Some(self.text.cursor);
-                            self.text.cursor = start;
-                            self.selection_end = end;
-                            self.page = Page::SelectRange;
-                            self.hint = b"I INFO Y COPY X CUT";
-                        }
+                        self.select_exact_range(start, end, SelectionReturn::Match(self.text.cursor));
                     }
                 }
                 // Enter remains inert; S explicitly creates a draft range.
@@ -1420,6 +1434,29 @@ mod tests {
         b.start(b"  ");
         b.key(b'9'); b.key(0x0e); b.key(b'\r');
         assert_eq!(b.fields()[1], b"NO WORDS IN DRAFT");
+    }
+
+    #[test]
+    fn word_nav_selects_exact_word_reuses_range_tools_and_cancels_to_origin() {
+        let mut b = bench(b"one  Two three");
+        b.key(b'e'); let cursor = b.text.cursor;
+        b.key(b'9'); b.key(0x0e); b.key(b's');
+        assert_eq!(b.page,Page::SelectRange); assert_eq!(b.selection(),(5,8));
+        assert_eq!(b.fields()[1],b"Two");
+        b.key(b'i'); assert_eq!(b.page,Page::RangeCounts);
+        b.key(b'\t'); b.key(b'\t'); assert_eq!(b.page,Page::WordNav);
+        assert_eq!(b.fields()[1],b"Two"); assert_eq!(b.text.cursor,cursor);
+        assert!(b.undo.is_none()); assert!(b.clip.slice().is_empty());
+        b.key(b's'); b.key(b'u'); assert_eq!(b.fields()[1],b"one  TWO three");
+        b.key(b'\t'); b.key(b'\t'); assert_eq!(b.page,Page::WordNav);
+        assert_eq!(b.text.cursor,cursor);
+        b.key(b's'); b.key(b'y'); assert_eq!(b.page,Page::Edit);
+        assert_eq!(b.clip.slice(),b"Two"); assert_eq!(b.text(),b"one  Two three");
+        assert!(b.undo.is_none()); assert!(b.selection_return.is_none());
+        b.key(b'9'); b.key(0x0e); b.key(b's'); b.key(b'd'); b.key(b'\n');
+        assert_eq!(b.text(),b"one   three"); b.key(b'u'); assert_eq!(b.text(),b"one  Two three");
+        b.start(b"   "); b.key(b'9'); b.key(b's'); assert_eq!(b.page,Page::WordNav);
+        assert!(b.selection_return.is_none());
     }
 
     #[test]

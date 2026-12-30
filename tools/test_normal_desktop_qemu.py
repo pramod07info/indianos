@@ -1829,6 +1829,12 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         navigator = shot("word-navigator")
         verify_text_pixels(navigator, "terminal", "DRAFT WORD NAVIGATOR", (0, -58))
         verify_text_pixels(navigator, "terminal", "WORD 01 OF 01", (0, -19))
+        acknowledged_key(session, "s")
+        word_selection = shot("word-navigation-selected")
+        verify_text_pixels(word_selection, "terminal", "SELECT DRAFT RANGE", (0, -58))
+        verify_text_pixels(word_selection, "terminal", "viole", (0, -38))
+        acknowledged_key(session, "tab")
+        verify_text_pixels(shot("word-navigation-selection-cancel"), "terminal", "WORD 01 OF 01", (0, -19))
         acknowledged_key(session, "ret")
         verify_text_pixels(shot("word-navigation-jump"), "terminal", "CURSOR AT WORD")
         for key in ("0", "3"):
