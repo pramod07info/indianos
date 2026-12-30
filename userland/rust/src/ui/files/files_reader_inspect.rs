@@ -22,10 +22,11 @@ pub struct Inspector {
     pub order: Order,
     pub class: Class,
     pub selected: u8,
+    occurrence_index: u8,
 }
 impl Inspector {
     pub const fn new() -> Self {
-        Self { scope: Scope::Snapshot, order: Order::Frequency, class: Class::All, selected: 0 }
+        Self { scope: Scope::Snapshot, order: Order::Frequency, class: Class::All, selected: 0, occurrence_index: 0 }
     }
     fn counts(bytes: &[u8]) -> [u8; 256] {
         let mut counts = [0u8; 256];
@@ -99,6 +100,19 @@ impl Inspector {
         let n = bytes.iter().filter(|&&b| b == self.selected).count();
         if n == 0 || (self.class != Class::All && self.class != classify(self.selected)) { return None; }
         Some(Bucket { value: self.selected, count: n as u8 })
+    }
+    pub fn begin_occurrences(&mut self) { self.occurrence_index = 0; }
+    pub fn step_occurrence(&mut self, bytes: &[u8], delta: i16) {
+        if let Some(bucket) = self.selected(bytes) {
+            self.occurrence_index = (i16::from(self.occurrence_index).saturating_add(delta))
+                .clamp(0, i16::from(bucket.count) - 1) as u8;
+        }
+    }
+    pub fn current_occurrence(&self, bytes: &[u8]) -> Option<(usize, usize, usize)> {
+        let bucket = self.selected(bytes)?;
+        let index = usize::from(self.occurrence_index);
+        let offset = bytes.iter().enumerate().filter(|&(_, b)| *b == bucket.value).nth(index)?.0;
+        Some((index + 1, usize::from(bucket.count), offset))
     }
     pub fn occurrence(&self, bytes: &[u8], last: bool) -> Option<usize> {
         let s = self.selected(bytes)?;

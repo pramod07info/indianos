@@ -621,11 +621,30 @@ impl Pane {
     fn inspector_key(&mut self, key: u8) {
         self.preview_len = 0;
         if key == b'\t' {
-            self.page = if self.page == Page::ReaderInspect { Page::Reader } else { Page::ReaderInspect };
+            self.page = match self.page {
+                Page::ReaderInspect => Page::Reader,
+                Page::ReaderInspectOccurrences => Page::ReaderInspectDetail,
+                _ => Page::ReaderInspect,
+            };
+            return;
+        }
+        if self.page == Page::ReaderInspectOccurrences {
+            if key == b'\r' || key == b'\n' {
+                if self.reader.jump_current_occurrence() {
+                    self.page = Page::Reader;
+                    self.set_preview(b"OCCURRENCE SELECTED");
+                }
+            } else {
+                let delta = match key { 0x10 => -1, 0x0e => 1, b'g' => -128, b'e' => 128, _ => return };
+                self.reader.with_inspector(|model, bytes| model.step_occurrence(bytes, delta));
+            }
             return;
         }
         if self.page == Page::ReaderInspectDetail {
-            if matches!(key, b'g' | b'l') {
+            if key == b'o' {
+                self.reader.inspector.begin_occurrences();
+                self.page = Page::ReaderInspectOccurrences;
+            } else if matches!(key, b'g' | b'l') {
                 if self.reader.jump_occurrence(key == b'l') {
                     self.page = Page::Reader;
                     self.set_preview(b"OCCURRENCE SELECTED");
