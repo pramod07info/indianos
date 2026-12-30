@@ -327,3 +327,7 @@ Number Converter Bit Position: OPS previews the exact unsigned hexadecimal
 result of setting, clearing, or flipping the selected bit. It never changes
 the typed word, selected bit, file, memory register, or calculator input.
 Back returns to the same bit.
+
+Data Size Fit: Usage shows whole percent used (rounded down), exact spare or
+shortfall bytes, and explicit missing, zero-limit or over-capacity states.
+It compares the two entered registers only; no actual device is read.
