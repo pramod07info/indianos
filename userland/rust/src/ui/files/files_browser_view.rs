@@ -706,7 +706,10 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
             rows[4].number(position);
             rows[4].push(b"/");
             rows[4].number(total);
-            rows[5].push(if status != b" " { status } else { b"H HISTORY C CLEAR" });
+            if status != b" " { rows[5].push(status); }
+            else if t.jump_len==0 { rows[5].push(b"H HISTORY C CLEAR"); }
+            else if let Some(offset)=reader.jump_target() { rows[5].push(b"TARGET BYTE ");rows[5].number(offset); }
+            else { rows[5].push(b"TARGET OUT OF RANGE"); }
             rows[6].push(b"ENTER GO  TAB BACK");
         }
         Page::ReaderTrail(cursor) => {

@@ -1419,3 +1419,23 @@ fn baseline_clear_review_discards_only_explicitly_and_reports_prior_recovery() {
     assert!(r.comparison.baseline_len().is_none());
     assert_eq!((r.location(),r.tools.anchor,r.tools.visit_position(),r.bytes().to_vec()),original);
 }
+
+#[test]
+fn reader_jump_preview_resolves_exact_byte_row_and_percent_without_moving() {
+    use files_browser::reader::{Reader,JumpUnit};
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(b"ab\ncde\nfgh",false);
+    for (unit,digits,offset) in [(JumpUnit::Byte,b"5".as_slice(),5),(JumpUnit::Row,b"2",3),(JumpUnit::Percent,b"100",9)] {
+      r.choose_jump(unit);for &d in digits{r.digit(d);}
+      let before=(r.location(),r.tools.visit_position(),r.hit(),r.bookmark());
+      assert_eq!(r.jump_target(),Some(offset));
+      let rows=reader_fields(&r,Page::ReaderJump,None,b" ");
+      assert_eq!(rows[5].bytes(),format!("TARGET BYTE {offset}").as_bytes());
+      assert_eq!((r.location(),r.tools.visit_position(),r.hit(),r.bookmark()),before);
+      assert!(r.submit_jump());assert_eq!(r.location(),offset);
+    }
+    r.choose_jump(JumpUnit::Percent);for &d in b"101"{r.digit(d);}
+    assert_eq!(r.jump_target(),None);assert!(!r.submit_jump());assert_eq!(r.location(),9);
+    assert_eq!(reader_fields(&r,Page::ReaderJump,None,b" ")[5].bytes(),b"TARGET OUT OF RANGE");
+    r.choose_jump(JumpUnit::Byte);assert_eq!(reader_fields(&r,Page::ReaderJump,None,b" ")[5].bytes(),b"H HISTORY C CLEAR");
+}

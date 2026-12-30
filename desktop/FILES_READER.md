@@ -32,8 +32,8 @@ Bookmarks and search are not persisted.
 ## Jump, search options, and byte ranges
 
 L opens Go To. Choose B for zero-based byte offsets, R for one-based display
-rows, or P for a whole percentage from 0 through 100. Enter applies the
-target; Backspace edits it. An invalid target leaves the current position
+rows, or P for a whole percentage from 0 through 100. The preview resolves the exact zero-based byte or shows an out-of-range
+message without moving. Enter applies the target; Backspace edits it. An invalid target leaves the current position
 alone. While reading, Y and Z travel backward and forward between recorded
 jumps. Go To's C clears that short history. H opens the retained location list,
 with exact byte offsets and current visit marker. Up/Down or G/E preview

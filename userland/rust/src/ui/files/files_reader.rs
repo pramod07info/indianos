@@ -436,20 +436,24 @@ impl Reader {
             _ => {}
         }
     }
-    pub fn submit_jump(&mut self) -> bool {
-        if self.tools.jump_len == 0 || self.len == 0 { return false; }
+    pub fn jump_target(&self) -> Option<usize> {
+        if self.tools.jump_len == 0 || self.len == 0 { return None; }
         let value = self.tools.jump[..self.tools.jump_len].iter()
             .fold(0usize, |n, &digit| n * 10 + usize::from(digit - b'0'));
         let offset = match self.tools.jump_unit {
             JumpUnit::Byte if value < self.len => value,
             JumpUnit::Row if value > 0 => {
                 let (rows, count) = self.spans();
-                if value > count { return false; }
+                if value > count { return None; }
                 rows[value - 1].start()
             }
             JumpUnit::Percent if value <= 100 => (self.len - 1) * value / 100,
-            _ => return false,
+            _ => return None,
         };
+        Some(offset)
+    }
+    pub fn submit_jump(&mut self) -> bool {
+        let Some(offset)=self.jump_target() else{return false;};
         self.go_to(offset);
         true
     }
