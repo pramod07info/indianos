@@ -152,6 +152,12 @@ def verify(output: Path, width: int, height: int) -> None:
     returned=frame("converter-duration-return")
     verify_text_pixels(returned,"converter-input","4294967295")
     verify_text_pixels(returned,"converter-output","1193046H 28M 15S")
+    for name,value,status in (("duration-zero-applied","0","UNDO TO 4294967295"),
+                              ("duration-zero-undone","4294967295","REDO TO 0"),
+                              ("duration-zero-redone","0","UNDO TO 4294967295")):
+        f=frame(name)
+        verify_text_pixels(f,"converter-input",value)
+        verify_text_pixels(f,"converter-status",status)
     for name,value in (("converter-radix-255",255),("converter-radix-inert",255),("converter-radix-max",4294967295)):
         verify_converter_radix_review(frame(name),value)
     verify_text_pixels(frame("converter-radix-return"),"converter-input","255")

@@ -318,3 +318,7 @@ Calculator Memory: after Undo, the title-band control becomes Redo. Focus
 previews the exact previous register (including empty), and only explicit
 activation changes memory. A new effective Store/Add/Subtract/Clear discards
 redo; calculation, history and current input stay unchanged.
+
+Number Converter: Duration Build Undo now offers explicit Redo for the exact
+seconds and whether a value was entered. Cancel and switching display base
+keep recovery; editing the number or a new effective Apply supersedes it.

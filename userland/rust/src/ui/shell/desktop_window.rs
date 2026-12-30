@@ -2207,7 +2207,7 @@ impl Manager{
      desktop_converter::Key::BackBytes=>2,
      desktop_converter::Key::BackReview=>self.converter.review_entry(),
      desktop_converter::Key::ComposeDuration=>3,
-     desktop_converter::Key::DurationApply|desktop_converter::Key::DurationCancel|desktop_converter::Key::DurationUndo=>desktop_converter::DURATION_ENTRY,
+     desktop_converter::Key::DurationApply|desktop_converter::Key::DurationCancel|desktop_converter::Key::DurationUndo|desktop_converter::Key::DurationRedo=>desktop_converter::DURATION_ENTRY,
      _=>choice,
     });
    },

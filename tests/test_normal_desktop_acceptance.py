@@ -1770,7 +1770,7 @@ class NormalDesktopControls(unittest.TestCase):
             # History replay adds the four staged expression fields and
             # exact retained history after explicit Clear. Keep all earlier
             # checks and require this new ordered sequence independently.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 529)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 532)
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
                     ("calculator-history-result","16")]
@@ -1781,7 +1781,11 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-bit-position"],
                 ["BIT POSITION","0","BIT VALUE","1","MASK HEX","1","1","0","2","1","31","1","80000000","0","1","1"])
             self.assertIn(("converter-status", "UNDO TO 4095", (0, 0), {}), new_checks)
-            self.assertIn(("converter-status", "LIVE U32 CONVERSION", (0, 0), {}), new_checks)
+            self.assertIn(("converter-status", "REDO TO 4815", (0, 0), {}), new_checks)
+            redo_duration=[("converter-input","4095"),("converter-output","1H 8M 15S"),("converter-status","REDO TO 4815"),
+                           ("converter-input","4815"),("converter-output","1H 20M 15S"),("converter-status","UNDO TO 4095"),
+                           ("converter-input","4095")]
+            self.assertTrue(any(actual[i:i+len(redo_duration)]==redo_duration for i in range(len(actual))))
             self.assertIn(("converter-transfer-status","VALUE TOO LARGE",(0,0),{}),new_checks)
             self.assertIn(("converter-transfer-status","TRANSFER READY",(0,0),{}),new_checks)
             self.assertIn(("calculator-status","CONVERSION LOADED",(0,0),{}),new_checks)

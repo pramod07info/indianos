@@ -174,6 +174,10 @@ fn main(){
         for &byte in b"1xn"{m.control(&[b'U',byte]).expect("inert duration input");}
         capture(&mut m,out,"converter-duration-inert");
         click(&mut m,310,h-62);capture(&mut m,out,"converter-duration-return");
+        click(&mut m,310,h-124);click(&mut m,150,h-93);click(&mut m,270,h-62);
+        capture(&mut m,out,"duration-zero-applied");
+        click(&mut m,230,h-93);capture(&mut m,out,"duration-zero-undone");
+        click(&mut m,230,h-93);capture(&mut m,out,"duration-zero-redone");
         for &byte in b"nx255"{m.control(&[b'U',byte]).expect("radix input");}
         click(&mut m,310,h-186);capture(&mut m,out,"converter-radix-255");
         for &byte in b"1xht"{m.control(&[b'U',byte]).expect("inert radix input");}
