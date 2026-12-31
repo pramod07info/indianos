@@ -207,3 +207,9 @@ exact text body, not a mutation. Tests include insertion and erasure at
 byte 256, the final hard-break row, unchanged-state restoration and
 over-capacity rejection. Existing native Notes still uses the 40-byte
 type; no separate duplicate editor or unqualified larger mode is enabled.
+
+The candidate fragmented mutation now borrows the existing authenticated-key
+`Exchange` for its entire collection. Only its first Begin consumes the single
+request admission; subsequent frames are staged in RAM, not new requests.
+Malformed, incomplete, cancelled or replayed transactions cannot hand off a
+document. The candidate does not yet receive native IPC or issue storage calls.

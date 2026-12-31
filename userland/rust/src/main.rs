@@ -38,7 +38,7 @@ mod files_browser_view;
 #[cfg(feature="desktop-files")]
 #[path = "ui/files/files_browser_runtime.rs"]
 mod files_browser_runtime;
-#[cfg(feature="desktop-init")]
+#[cfg(any(feature="desktop-init",test))]
 #[path = "ui/terminal/terminal_broker.rs"]
 mod terminal_broker;
 #[cfg(any(feature="desktop-init",feature="desktop-terminal"))]

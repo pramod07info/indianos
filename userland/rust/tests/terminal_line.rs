@@ -805,6 +805,7 @@ fn workbench_cannot_resume_after_input_loss_and_opens_from_existing_draft_review
 
 #[path="../src/ui/terminal/terminal_broker.rs"]
 mod notes_input_broker;
+use notes_input_broker as terminal_broker;
 
 #[test]
 fn discard_stays_in_the_edit_session_until_a_physical_tab_closes_it() {
