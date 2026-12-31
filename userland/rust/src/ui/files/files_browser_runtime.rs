@@ -255,7 +255,18 @@ impl Pane {
                 if first{self.reader_key(b'h');}
                 true
             },
-            Page::ReaderInfo=>true,
+            Page::ReaderInfo=>{
+                if first{self.reader_key(b'c');}
+                true
+            },
+            Page::ReaderRange=>{
+                self.reader_tool_key(if first{b's'}else{b'e'});
+                true
+            },
+            Page::ReaderChecksum{range,..}=>{
+                if first{self.reader_tool_key(if range{b's'}else{b'r'});}
+                true
+            },
             Page::ReaderJump=>{
                 self.reader_tool_key(if first{b'\n'}else{b'h'});
                 true
@@ -297,7 +308,7 @@ impl Pane {
             self.open_reader(false);
         }else if matches!(self.page,Page::Bookmark|Page::BookmarkRules|Page::ShortlistRules|Page::Shortlist|Page::ShortlistHelp|Page::ShortlistBatch(_)|Page::ShortlistOrder(_)|Page::Overview|Page::ViewChoices(_)|Page::SavedViews|Page::SavedViewPreview|Page::SavedViewImpact|Page::SavedViewShown|Page::SavedViewHidden|Page::SavedViewChange{..}|Page::ExtensionGroups|Page::ListingChanges|Page::ListingChangeSummary|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_,_)){
             self.key(b'\t');
-        }else if (matches!(self.page,Page::Reader|Page::ReaderHelp|Page::ReaderMore|Page::ReaderInfo|Page::ReaderJump|Page::ReaderTrail(_)|Page::ReaderSearch|Page::ReaderSearchRules(_)|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange)||self.page.is_reader_compare()||self.page.is_reader_inspect())&&!self.reader.editing(){
+        }else if (matches!(self.page,Page::Reader|Page::ReaderHelp|Page::ReaderMore|Page::ReaderInfo|Page::ReaderJump|Page::ReaderTrail(_)|Page::ReaderSearch|Page::ReaderSearchRules(_)|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange|Page::ReaderChecksum{..})||self.page.is_reader_compare()||self.page.is_reader_inspect())&&!self.reader.editing(){
             // The right lane now displays BACK, not O READ. Use the same
             // listing return as physical Tab. Never interpret a query
             // editor or another tool page as an implicit close.
@@ -948,7 +959,8 @@ impl Pane {
         if self.page.is_reader_compare() { self.comparison_key(key); return; }
         if self.page.is_reader_tool() { self.reader_tool_key(key); return; }
         if self.page != Page::Reader {
-            if matches!(key, b'\t' | b'\n') { self.page = Page::Reader; }
+            if self.page==Page::ReaderInfo&&key==b'c'{self.page=Page::ReaderChecksum{range:false,from_range:false};}
+            else if matches!(key, b'\t' | b'\n') { self.page = Page::Reader; }
             else if key == b'h' {
                 self.page = if self.page == Page::ReaderHelp { Page::ReaderMore } else { Page::ReaderHelp };
             }
@@ -1173,7 +1185,7 @@ impl Pane {
     fn reader_tool_key(&mut self, key: u8) {
         self.preview_len = 0;
         if key == b'\t' {
-            self.page = match self.page { Page::ReaderMatchRange => Page::ReaderMatches, Page::ReaderTrail(_) => Page::ReaderJump, Page::ReaderSearchRules(_)=>Page::ReaderSearch, _ => Page::Reader };
+            self.page = match self.page { Page::ReaderMatchRange => Page::ReaderMatches, Page::ReaderTrail(_) => Page::ReaderJump, Page::ReaderSearchRules(_)=>Page::ReaderSearch, Page::ReaderChecksum{from_range,..}=>if from_range{Page::ReaderRange}else{Page::ReaderInfo}, _ => Page::Reader };
             return;
         }
         match self.page {
@@ -1244,7 +1256,11 @@ impl Pane {
                     self.set_preview(b"MATCH RANGE SELECTED");
                 }
             }
+            Page::ReaderChecksum{from_range,..}=>{
+                if matches!(key,b'r'|b's'){self.page=Page::ReaderChecksum{range:key==b'r',from_range};}
+            }
             Page::ReaderRange => {
+                if key==b'i'{self.page=Page::ReaderChecksum{range:true,from_range:true};return;}
                 let message: &[u8] = match key {
                     b's' => if self.reader.mark_range(false) { b"RANGE START SET".as_slice() } else { b"NO BYTES" },
                     b'e' => if self.reader.mark_range(true) { b"RANGE END SET".as_slice() } else { b"SET START FIRST" },

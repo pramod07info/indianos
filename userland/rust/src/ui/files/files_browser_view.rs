@@ -103,7 +103,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Bookmark, Shortlist, ShortlistBatch(ShortlistPlan), ShortlistOrder(ShortlistOrderPlan), ShortlistHelp, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewRuleDetail(bool,bool), SavedViewShown, SavedViewHidden, Overview, ViewChoices(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderSearchRules(bool), ReaderMatches, ReaderMatchRange, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectFilterMore, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
+pub enum Page { Listing, Bookmark, Shortlist, ShortlistBatch(ShortlistPlan), ShortlistOrder(ShortlistOrderPlan), ShortlistHelp, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewRuleDetail(bool,bool), SavedViewShown, SavedViewHidden, Overview, ViewChoices(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderSearchRules(bool), ReaderMatches, ReaderMatchRange, ReaderRange, ReaderChecksum{range:bool,from_range:bool}, ReaderCompare, ReaderCompareInfo, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectFilterMore, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -115,7 +115,7 @@ impl Page {
         matches!(self, Self::ReaderCompare | Self::ReaderCompareInfo | Self::ReaderCompareReplace | Self::ReaderCompareClear | Self::ReaderCompareRun | Self::ReaderCompareHelp | Self::ReaderCompareMore)
     }
     pub fn is_reader_tool(self) -> bool {
-        matches!(self, Self::ReaderJump | Self::ReaderTrail(_) | Self::ReaderSearch | Self::ReaderSearchRules(_) | Self::ReaderMatches | Self::ReaderMatchRange | Self::ReaderRange)
+        matches!(self, Self::ReaderJump | Self::ReaderTrail(_) | Self::ReaderSearch | Self::ReaderSearchRules(_) | Self::ReaderMatches | Self::ReaderMatchRange | Self::ReaderRange | Self::ReaderChecksum{..})
     }
 }
 
@@ -818,7 +818,7 @@ pub fn reader_fields(reader: &Reader, page: Page, entry: Option<Entry>, status: 
         rows[5].push(b"BOOKMARK ");
         if let Some(offset) = reader.bookmark() { rows[5].push(b"BYTE "); rows[5].number(offset); }
         else { rows[5].push(b"NONE"); }
-        rows[6].push(b"                BACK");
+        rows[6].push(b"C CRC           BACK");
         return rows;
     }
     rows[0].push(if reader.mode() == Mode::Text { b"READER TEXT" } else { b"READER HEX" });
@@ -1023,8 +1023,24 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
                 put_hex(&mut rows[3], last);
             }
             rows[4].push(if status == b" " { b"S/E SET X SWAP C CLEAR" } else { status });
-            rows[5].push(b"G GO START L GO END");
-            rows[6].push(b"TAB             BACK");
+            rows[5].push(b"I CRC G/L GO ENDS");
+            rows[6].push(b"S START E END   BACK");
+        }
+        Page::ReaderChecksum{range,..}=>{
+            rows[0].push(if range{b"RANGE CRC32"}else{b"CAPTURE CRC32"});
+            if let Some(checksum)=reader.capture_checksum(range){
+                rows[1].push(if range{b"RANGE "}else{b"CAPTURE "});
+                rows[1].number(checksum.len);rows[1].push(b" BYTES");
+                rows[2].push(b"CRC32 ");
+                for byte in checksum.crc32.to_be_bytes(){put_hex(&mut rows[2],byte);}
+                write_span(&mut rows[3],checksum.start,checksum.len);
+                rows[4].push(if checksum.clipped{b"FIRST 128 ONLY"}else{b"COMPLETE CAPTURE"});
+                rows[5].push(b"NOT CRYPTOGRAPHIC");
+            }else{
+                rows[1].push(b"SET BOTH RANGE ENDS");
+                rows[5].push(b"NO CRC UNTIL MARKED");
+            }
+            rows[6].push(if range{b"S SNAP          BACK"}else{b"R RANGE         BACK"});
         }
         _ => {}
     }

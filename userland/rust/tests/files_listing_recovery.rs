@@ -2341,3 +2341,21 @@ fn captured_crc32_matches_reference_vectors_and_reversed_ranges_without_reads(){
     assert_eq!((clipped.len,clipped.crc32,clipped.clipped),(128,0xf12b_368c,true));
     assert!(r.capture_checksum(true).is_none());
 }
+
+#[test]
+fn crc32_native_view_labels_bounds_clipping_and_unavailable_ranges_truthfully(){
+    use files_browser::reader::Reader;
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(&[b'a';129],false);
+    let view=reader_fields(&r,Page::ReaderChecksum{range:false,from_range:false},None,b" ");
+    assert_eq!(view[0].bytes(),b"CAPTURE CRC32");
+    assert_eq!(view[1].bytes(),b"CAPTURE 128 BYTES");
+    assert_eq!(view[2].bytes(),b"CRC32 F12B368C");
+    assert_eq!(view[3].bytes(),b"SPAN 0 TO 127");
+    assert_eq!(view[4].bytes(),b"FIRST 128 ONLY");
+    assert_eq!(view[5].bytes(),b"NOT CRYPTOGRAPHIC");
+    let range=reader_fields(&r,Page::ReaderChecksum{range:true,from_range:true},None,b" ");
+    assert_eq!(range[1].bytes(),b"SET BOTH RANGE ENDS");
+    assert_eq!(range[2].bytes(),b" ");
+    assert_eq!(range[5].bytes(),b"NO CRC UNTIL MARKED");
+}
