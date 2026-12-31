@@ -413,6 +413,12 @@ impl Tray{
   let left=Self::left(width);
   (left..left+WIDTH).contains(&i32::from(x))&&(TOP..TOP+HEIGHT).contains(&i32::from(y))
  }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn held_for_focus_review(&self)->Option<Snapshot>{self.frozen}
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn return_from_focus_review(&mut self,held:Option<Snapshot>){
+  self.open();self.page=Some(Page::Windows);self.frozen=held;self.focus=Some(3);
+ }
  fn controls(&self)->&'static [Button]{
   match self.page{#[cfg(feature="slint-about")] Some(Page::Overview)=>&HOME,
    #[cfg(not(feature="slint-about"))] Some(Page::Overview)=>&HOME_NATIVE,Some(Page::Pins)=>&PINS,
@@ -1962,10 +1968,16 @@ mod tests {
    let left=Tray::left(w);
    let (x,y)=Tray::button_origin(0);click(&mut m,(left+x+30)as u16,(y+12)as u16);
    assert!(m.status_tray.page==Some(Page::Windows));
+   let before=m.status_snapshot();m.status_tray.apply(Action::Freeze,before);
    let (x,y)=Tray::button_origin(3);click(&mut m,(left+x+30)as u16,(y+12)as u16);
    assert!(!m.status_tray.is_open());assert_eq!(m.organizer.page,Some(OrganizerPage::FocusMode));
    assert_eq!(m.frame.windows,focused);assert_eq!(m.frame.front,2);
    assert!(!m.organizer.focus_layout.has_review());
+   click(&mut m,94,h-255);assert!(m.organizer.focus_layout.has_review());
+   click(&mut m,94,h-72);
+   assert!(m.status_tray.page==Some(Page::Windows));assert_eq!(m.status_tray.focus,Some(3));
+   assert_eq!(m.status_tray.frozen.unwrap().windows,before.windows);
+   assert_eq!(m.frame.windows,focused);assert!(!m.organizer.focus_layout.has_review());
    m.control(b"Ka").unwrap();click(&mut m,w-100,18);
    let held=m.status_snapshot();m.status_tray.apply(Action::Freeze,held);
    m.control(&[b'P',1]).unwrap();

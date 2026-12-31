@@ -1157,6 +1157,8 @@ pub struct Manager{
  #[cfg(not(feature="slint-about"))]
  status_from_help:Option<help::Page>,
  #[cfg(not(feature="slint-about"))]
+ focus_from_status:Option<(Option<StatusSnapshot>,Option<help::Page>)>,
+ #[cfg(not(feature="slint-about"))]
  drag_origin:Option<(usize,u16,u16)>,
  display_tools:display_tools::State,dock_quick:Option<dock_quick::Menu>,dock_pins:dock_quick::Pins,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,help_course:help::Course,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>,switcher:Option<Switcher>}
 impl Manager{
@@ -1210,6 +1212,7 @@ impl Manager{
  #[cfg(not(feature="slint-about"))] tour_organizer_return:false,
  #[cfg(not(feature="slint-about"))] tour_session_return:false,
  #[cfg(not(feature="slint-about"))] status_from_help:None,
+ #[cfg(not(feature="slint-about"))] focus_from_status:None,
  #[cfg(not(feature="slint-about"))] drag_origin:None,
  display_tools:display_tools::State::default(),dock_quick:None,dock_pins:dock_quick::Pins::new(),frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
    appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,help_course:help::Course::new(),access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default(),status_tray:StatusTray::default(),session:None,switcher:None})
@@ -1412,7 +1415,7 @@ impl Manager{
   #[cfg(not(feature="slint-about"))]
   {self.organizer.placement_preview=None;self.organizer.diagnostic_origin=None;self.organizer.focus_layout.cancel();}
   self.status_tray.close();
-  #[cfg(not(feature="slint-about"))] {self.status_from_help=None;}
+  #[cfg(not(feature="slint-about"))] {self.status_from_help=None;self.focus_from_status=None;}
   self.session=None;
   self.switcher=None;
  }
@@ -1448,7 +1451,9 @@ impl Manager{
  fn status_action(&mut self,action:StatusAction){
   #[cfg(not(feature="slint-about"))]
   if action==StatusAction::FocusLayout{
-   self.open_organizer(false);self.organizer.page=Some(OrganizerPage::FocusMode);return;
+   let origin=(self.status_tray.held_for_focus_review(),self.status_from_help);
+   self.open_organizer(false);self.organizer.page=Some(OrganizerPage::FocusMode);
+   self.focus_from_status=Some(origin);return;
   }
   if action==StatusAction::Close{
    #[cfg(not(feature="slint-about"))]
@@ -2728,6 +2733,13 @@ impl Manager{
        return;
       }
       let previous=self.organizer.page;
+      #[cfg(not(feature="slint-about"))]
+      if previous==Some(OrganizerPage::FocusMode){
+       if let Some((held,help))=self.focus_from_status.take(){
+        self.set_launcher(true);self.status_tray.return_from_focus_review(held);
+        self.status_from_help=help;return;
+       }
+      }
       #[cfg(not(feature="slint-about"))]
       {if previous==Some(OrganizerPage::PairFit){self.organizer.placement_preview=None;}
        if previous==Some(OrganizerPage::FocusMode){self.organizer.focus_layout.cancel();}}
@@ -4228,6 +4240,7 @@ impl Manager{
      LauncherAction::SearchRecoverEdit if self.app_search.as_ref().is_some_and(|s|s.edit_undone)=>b"REDO".as_slice(),
      SearchClear if self.app_search.as_ref().is_some_and(AppSearch::can_restore_query)=>b"UNDO CLEAR".as_slice(),
      OrganizerAction(Organize::Close) if self.tour_organizer_return=>b"TO TOUR".as_slice(),
+     OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::FocusMode)&&self.focus_from_status.is_some()=>b"TO STATUS".as_slice(),
      OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::Home)&&self.organizer.diagnostic_origin.is_some()=>match self.organizer.diagnostic_origin{
       Some(SettingsPage::LayoutGaps)=>b"BACK GAPS".as_slice(),
       Some(SettingsPage::DisplayTools(display_tools::Page::OverlapDetails))=>b"BACK OVERLAP".as_slice(),

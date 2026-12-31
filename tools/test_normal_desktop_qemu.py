@@ -6895,13 +6895,20 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     panel=width-434
     click(panel+42,height-228);park_preview()
     verify_text_pixels(shot("focus-layout-status-windows"),"status-tray-title","WINDOW DETAILS")
+    click(panel+242,height-228);park_preview()
+    verify_text_pixels(shot("focus-layout-status-held"),"status-tray-badge","HELD")
     click(panel+242,height-265);park_preview()
     reopened=shot("focus-layout-status-reopened")
     verify_text_pixels(reopened,"organizer-title","FOCUS LAYOUT")
     verify_text_pixels(reopened,"desktop-active-app","FILES ACTIVE")
     verify_text_pixels(reopened,"organizer-focus-files-live",focus_center)
     verify_text_pixels(reopened,"organizer-focus-status","SWITCH OR RESTORE")
-    click(470,72);click(602,24)
+    click(278,255);click(94,72);park_preview()
+    returned_status=shot("focus-layout-return-held-status")
+    verify_text_pixels(returned_status,"status-tray-title","WINDOW DETAILS")
+    verify_text_pixels(returned_status,"status-tray-badge","HELD")
+    verify_text_pixels(returned_status,"desktop-active-app","FILES ACTIVE")
+    click(panel+242,height-265);click(470,72);click(602,24)
     move_pointer(session,pointer,center);pointer=center
     if shot("focus-layout-baseline-restored")!=baseline:
         raise AssertionError("Focus Layout restore did not recover exact original visible layout")
