@@ -1050,3 +1050,27 @@ fn focus_layout_existing_native_controls_switch_peer_and_preserve_exact_original
         assert!(!m.organizer.focus_layout.has_reference());
     }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn focus_review_cancel_keeps_the_original_reference_and_restore_requires_the_baseline_table(){
+    for (w,h) in [(640,480),(1280,800)]{
+        let mut m=Manager::new(&fixture(w,h).wire()).unwrap();
+        let baseline=state(&m);
+        click(&mut m,602,h-24);click(&mut m,94,h-72);click(&mut m,278,h-255);
+        assert!(m.organizer.enabled(Organize::ForgetFocus,&m.frame,false));
+        click(&mut m,470,h-255);assert_eq!(m.organizer.page,Some(OrganizerPage::FocusMode));
+        assert!(!m.organizer.focus_layout.has_review());assert_eq!(state(&m).windows,baseline.windows);
+        click(&mut m,278,h-255);click(&mut m,278,h-72);
+        let focus=state(&m);
+        click(&mut m,94,h-255);
+        assert!(!m.organizer.enabled(Organize::RestoreFocus,&m.frame,false));
+        click(&mut m,470,h-72);assert_eq!(state(&m).windows,focus.windows);
+        assert!(m.organizer.focus_layout.has_review());
+        click(&mut m,470,h-255);
+        assert_eq!(state(&m).windows,focus.windows);
+        assert!(!m.organizer.focus_layout.has_review());assert!(m.organizer.focus_layout.can_restore(&m.frame,false));
+        assert!(m.organizer.enabled(Organize::RestoreFocus,&m.frame,false));
+        click(&mut m,470,h-72);assert_eq!(state(&m).windows,baseline.windows);
+    }
+}

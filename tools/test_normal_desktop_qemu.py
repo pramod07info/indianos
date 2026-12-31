@@ -6863,6 +6863,11 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
                         ("term-next",original_term),("files-state","ACTIVE"),("term-state","HIDDEN"),
                         ("status","REVIEW SWITCH")):
         verify_text_pixels(switch,"organizer-focus-"+field,value)
+    click(470,72);park_preview()
+    verify_text_pixels(shot("focus-layout-restore-blocked-by-review"),"organizer-focus-status","REVIEW SWITCH")
+    click(470,255);park_preview()
+    verify_text_pixels(shot("focus-layout-inline-review-cancel"),"organizer-focus-status","SWITCH OR RESTORE")
+    click(94,255)
     click(94,72);click(94,72);park_preview()
     canceled=shot("focus-layout-switch-cancelled")
     verify_text_pixels(canceled,"desktop-active-app","TERMINAL ACTIVE")

@@ -370,9 +370,9 @@ impl WindowOrganizer {
    #[cfg(not(feature="slint-about"))]
    Organize::ApplyFocus=>self.focus_layout.proposed(frame,tiled).is_some(),
    #[cfg(not(feature="slint-about"))]
-   Organize::RestoreFocus=>self.focus_layout.can_restore(frame,tiled),
+   Organize::RestoreFocus=>!self.focus_layout.has_review()&&self.focus_layout.can_restore(frame,tiled),
    #[cfg(not(feature="slint-about"))]
-   Organize::ForgetFocus=>self.focus_layout.has_reference(),
+   Organize::ForgetFocus=>self.focus_layout.has_review()||self.focus_layout.has_reference(),
    Organize::Undo=>!tiled&&self.undo.is_some()&&self.observed==Some(Self::positions(frame)),
    Organize::Redo=>!tiled&&self.redo.is_some()&&self.observed==Some(Self::positions(frame)),
   }
@@ -2784,7 +2784,11 @@ impl Manager{
      }
     },
     #[cfg(not(feature="slint-about"))]
-    Organize::ForgetFocus=>{self.organizer.focus_layout.forget();self.launcher_focus=Some(0);},
+    Organize::ForgetFocus=>{
+     if self.organizer.focus_layout.has_review(){self.organizer.focus_layout.cancel();}
+     else{self.organizer.focus_layout.forget();}
+     self.launcher_focus=Some(if self.organizer.focus_layout.can_restore(&self.frame,self.floating.is_some()){5}else if self.organizer.focus_layout.has_reference(){2}else{0});
+    },
     _=>self.organizer.act(op,&mut self.frame),
    },
    LauncherAction::Session(SessionAction::Back)=>{
@@ -4241,6 +4245,7 @@ impl Manager{
      SearchClear if self.app_search.as_ref().is_some_and(AppSearch::can_restore_query)=>b"UNDO CLEAR".as_slice(),
      OrganizerAction(Organize::Close) if self.tour_organizer_return=>b"TO TOUR".as_slice(),
      OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::FocusMode)&&self.focus_from_status.is_some()=>b"TO STATUS".as_slice(),
+     OrganizerAction(Organize::ForgetFocus) if self.organizer.focus_layout.has_review()=>b"CANCEL REVIEW".as_slice(),
      OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::Home)&&self.organizer.diagnostic_origin.is_some()=>match self.organizer.diagnostic_origin{
       Some(SettingsPage::LayoutGaps)=>b"BACK GAPS".as_slice(),
       Some(SettingsPage::DisplayTools(display_tools::Page::OverlapDetails))=>b"BACK OVERLAP".as_slice(),
