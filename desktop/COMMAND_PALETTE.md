@@ -192,8 +192,14 @@ prefix. Overflow and zero-divisor errors retain the staged operands.
 **Int** returns to the original signed integer calculator, preserving its
 unfinished expression, four-entry history and memory register. Decimal
 mode retains its own temporary entry while switching within the same
-calculator session; it does not alter integer records/memory or provide
-a separate persistent history. Leaving the calculator, closing the launcher,
+calculator session. Its **Hist** retains up to four successful decimal
+calculations, marking truncated entries as TRUNC. Choose a row to review
+the exact scaled operands, operator, result and accuracy label. Use Result
+or Replay explicitly restores a completed value or stages the original
+operands only when no unfinished input would be replaced. Replay requires
+a separate Equal. Clear List has a separate confirmation and keeps the
+current value; CLR keeps the history. This is independent, volatile decimal
+history, not integer history, memory sharing, or persistent storage. Leaving the calculator, closing the launcher,
 or authenticated input loss clears both modes. The same bounded native
 keypad geometry, keyboard dispatcher and focus/contrast rules are reused.
 Host tests cover both viewport sizes and complete glyphs; real QEMU input
