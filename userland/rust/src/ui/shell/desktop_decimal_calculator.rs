@@ -233,7 +233,7 @@ impl DecimalCalculator{
    _=>false,
   }
  }
- pub(super) fn draw_history(self,row:&mut SceneRow<'_>,h:i32,ink:u32,page:HistoryPage,large:bool){
+ pub(super) fn draw_history(self,row:&mut SceneRow<'_>,h:i32,ink:u32,page:HistoryPage,focused:Option<HistoryAction>,large:bool){
   if !(h-249..h-136).contains(&row.y){return;}
   let mut field=|x,y,span,text:&[u8]|super::dock_quick::fitted_label(row,x,h-y,span,text,large,ink);
   match page{
@@ -254,7 +254,22 @@ impl DecimalCalculator{
      if let Some(value)=value{let (digits,n)=format_value(value,value<0,used_places(value));field(174,off,174,&digits[..n]);}
      else{field(174,off,174,b"EMPTY");}
     }
-    field(42,203,306,self.memory_status);
+    use MemoryAction::*;
+    let preview=match focused{
+     Some(HistoryAction::Memory(action @ (Store|Add|Sub)))=>self.memory_candidate(action).map(Some),
+     Some(HistoryAction::Memory(Undo))=>self.memory_undo,
+     Some(HistoryAction::Memory(Redo))=>self.memory_redo,
+     Some(HistoryAction::Memory(Clear)) if self.memory.is_some()=>Some(None),
+     _=>None,
+    };
+    if let Some(value)=preview{
+     field(42,203,124,b"NEXT");
+     if let Some(value)=value{let (digits,n)=format_value(value,value<0,used_places(value));field(174,203,174,&digits[..n]);}
+     else{field(174,203,174,b"EMPTY");}
+    }else if matches!(focused,Some(HistoryAction::Memory(Add|Sub)))&&self.memory_input().is_some(){
+     field(42,203,306,b"MEMORY OUT OF RANGE");
+    }else{field(42,203,306,self.memory_status);}
+
    },
   }
  }
@@ -533,6 +548,46 @@ mod tests{
   assert_eq!(c.history,records);type_keys(&mut c,b"=");assert!(c.record(0).unwrap().truncated);
   let mut same=c;same.history=[None;HISTORY];same.repeat=None;c.clear_history();assert_eq!(c,same);
   assert_eq!(text(c),b"2.333");assert!(!c.has_history());
+ }
+
+ #[test]fn decimal_memory_preview_uses_exact_values_and_never_mutates_on_focus(){
+  use super::super::{font,HIGH_CONTRAST,STRONG_FOCUS};
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=native_fixture(w,h);click_native(&mut m,205,h-274);
+   for k in b"s999999.999"{m.control(&[b'U',*k]).unwrap();}
+   click_native(&mut m,310,h-274);click_native(&mut m,100,h-58);
+   m.control(b"K\n").unwrap();
+   click_native(&mut m,100,h-61);click_native(&mut m,100,h-90);
+   for k in b"x0.001"{m.control(&[b'U',*k]).unwrap();}
+   click_native(&mut m,310,h-274);click_native(&mut m,100,h-58);
+   let before=m.decimal_calculator;
+   let [x1,x2]=(w-8).to_le_bytes();let [y1,y2]=100u16.to_le_bytes();m.control(&[b'M',x1,x2,y1,y2,0]).unwrap();
+   let check=|m:&super::super::Manager,large:bool,ink:u32,x:usize,off:u16,span:usize,text:&[u8]|{
+    let scale=if large&&text.len()*18<=span{3}else{2};
+    let pitch=if text.len()*6*scale<=span{6*scale}else{5*scale+1};
+    assert!((text.len()-1)*pitch+5*scale<=span);
+    for dy in 0..if large{21}else{14}{let mut pixels=vec![0;usize::from(w)];
+     m.render_row(h-off+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     for dx in 0..span{let i=dx/pitch;let bit=dx%pitch;let lit=i<text.len()&&bit<5*scale&&font::glyph(text[i])[dy/if large{3}else{2}]&(1<<(4-bit/scale))!=0;
+      assert_eq!(pixels[x+dx]==ink,lit,"{text:?} {w}x{h} {dx} {dy}");}
+    }
+   };
+   for large in [false,true]{
+    if large{m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    for(access,ink)in[(0,0x263550),(HIGH_CONTRAST|STRONG_FOCUS,0xffffff)]{
+     m.access=access;
+     m.launcher_focus=Some(2);
+     check(&m,large,ink,174,249,174,b"-999999.999");
+     check(&m,large,ink,174,226,174,b"0.001");
+     check(&m,large,ink,174,203,174,b"-999999.998");
+     m.launcher_focus=Some(3);
+     check(&m,large,ink,42,203,306,b"MEMORY OUT OF RANGE");
+     m.launcher_focus=Some(7);
+     check(&m,large,ink,174,203,174,b"EMPTY");
+    }
+   }
+   assert_eq!(m.decimal_calculator,before);
+  }
  }
 
  #[test]fn native_decimal_memory_page_routes_preserve_integer_and_pending_decimal_work(){

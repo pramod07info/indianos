@@ -4221,7 +4221,9 @@ impl Manager{
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::Calculator)=>self.calculator.draw(&mut r,h,ink,self.access_tools.large_labels()),
      #[cfg(not(feature="slint-about"))] Some(SettingsPage::DecimalCalculator)=>self.decimal_calculator.draw(&mut r,h,ink,self.access_tools.large_labels()),
-     #[cfg(not(feature="slint-about"))] Some(SettingsPage::DecimalHistory(page))=>self.decimal_calculator.draw_history(&mut r,h,ink,page,self.access_tools.large_labels()),
+     #[cfg(not(feature="slint-about"))] Some(SettingsPage::DecimalHistory(page))=>self.decimal_calculator.draw_history(&mut r,h,ink,page,
+      self.launcher_focus.and_then(|slot|self.launcher_choices().get(slot)).and_then(|&(_,action,_,_)|
+       if let LauncherAction::DecimalHistory(action)=action{Some(action)}else{None}),self.access_tools.large_labels()),
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::CalculatorHistory(page))=>self.calculator.draw_history(&mut r,h,ink,page,
       self.launcher_focus.and_then(|slot|self.launcher_choices().get(slot)).and_then(|&(_,action,_,_)|
