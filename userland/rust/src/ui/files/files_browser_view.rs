@@ -103,7 +103,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewRuleDetail(bool), SavedViewShown, SavedViewHidden, Overview, ViewChoices(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderMatches, ReaderMatchRange, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
+pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewRuleDetail(bool,bool), SavedViewShown, SavedViewHidden, Overview, ViewChoices(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderMatches, ReaderMatchRange, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -643,16 +643,27 @@ pub fn saved_view_update_rules_fields(browser: &Browser) -> [Field; FIELD_ROWS.l
 
 /// Exact values for the previously combined scope/sort and match-rule
 /// comparisons. These are bounded labels, not a new preset or apply action.
-pub fn saved_view_rule_detail_fields(browser:&Browser,updating:bool)->[Field;FIELD_ROWS.len()]{
+pub fn saved_view_rule_detail_fields(browser:&Browser,updating:bool,filters:bool)->[Field;FIELD_ROWS.len()]{
     let mut rows=[Field::new();FIELD_ROWS.len()];
-    rows[0].push(if updating{b"UPDATE ORDER AND SCOPE"}else{b"VIEW ORDER AND SCOPE"});
-    rows[6].push(b"                BACK");
+    rows[0].push(match(updating,filters){
+        (true,true)=>b"UPDATE NAME AND EXT",(false,true)=>b"VIEW NAME AND EXT",
+        (true,false)=>b"UPDATE ORDER AND SCOPE",(false,false)=>b"VIEW ORDER AND SCOPE",
+    });
+    rows[6].push(if filters{b"P ORDER         BACK"}else{b"P NAMES         BACK"});
     let (slots,slot)=browser.views();
     let Some(saved)=slots[slot]else{rows[1].push(b"EMPTY VIEW SLOT");return rows;};
     append_saved_view_slot(&mut rows[1],browser);
     for (i,view) in [browser.current_view(),saved].into_iter().enumerate(){
         let prefix:&[u8]=if i==0{b"NOW "}else{b"SAVED "};
         rows[2+i].push(prefix);
+        if filters{
+            rows[2+i].push(if view.query().is_empty(){b"ANY NAME"}else{view.query()});
+            rows[4+i].push(if i==0{b"NOW EXT "}else{b"SVD EXT "});
+            rows[4+i].push(match view.extension_filter(){
+                None=>b"ANY",Some(ext) if ext.is_empty()=>b"NONE",Some(ext)=>ext,
+            });
+            continue;
+        }
         rows[2+i].push(match view.scope{Scope::All=>b"ALL ",Scope::Files=>b"FILES ",Scope::Folders=>b"DIRS "});
         rows[2+i].push(match view.order{
             Order::Source=>b"DISK",Order::NamesAscending=>b"NAME A-Z",Order::NamesDescending=>b"NAME Z-A",

@@ -1858,18 +1858,42 @@ fn saved_rule_details_show_exact_current_and_saved_scope_sort_and_match_without_
     use files_browser::{Match,Order,Scope,ViewChoice};
     use files_browser_view::saved_view_rule_detail_fields;
     let mut b=Browser::new();b.refresh(b"f:file2\nd:files\nf:file10\n").unwrap();
-    assert_eq!(saved_view_rule_detail_fields(&b,false)[1].bytes(),b"EMPTY VIEW SLOT");
+    assert_eq!(saved_view_rule_detail_fields(&b,false,false)[1].bytes(),b"EMPTY VIEW SLOT");
     b.choose_view(ViewChoice::Scope(Scope::Files));b.choose_order(Order::FoldedAscending);
     b.choose_view(ViewChoice::Matching(Match::Prefix));b.save_view();
     b.choose_view(ViewChoice::Scope(Scope::Folders));b.choose_order(Order::NaturalDescending);
     b.choose_view(ViewChoice::Matching(Match::Exact));let current=b.current_view();let chosen=b.selected();
-    let rows=saved_view_rule_detail_fields(&b,false);
+    let rows=saved_view_rule_detail_fields(&b,false,false);
     assert_eq!(rows[0].bytes(),b"VIEW ORDER AND SCOPE");
     assert_eq!(rows[2].bytes(),b"NOW DIRS NUM DESC");
     assert_eq!(rows[3].bytes(),b"SAVED FILES FOLD A-Z");
     assert_eq!(rows[4].bytes(),b"NOW MATCH EXACT");
     assert_eq!(rows[5].bytes(),b"SAVED MATCH PREFIX");
-    assert_eq!(saved_view_rule_detail_fields(&b,true)[0].bytes(),b"UPDATE ORDER AND SCOPE");
+    assert_eq!(saved_view_rule_detail_fields(&b,true,false)[0].bytes(),b"UPDATE ORDER AND SCOPE");
     assert_eq!(b.current_view().order,current.order);assert_eq!(b.selected(),chosen);
     assert_eq!(b.return_previous_listing(),Ok(()));assert_eq!(b.matching(),Match::Prefix);
+}
+
+
+#[test]
+fn saved_name_and_extension_values_are_complete_and_distinguish_none_from_any(){
+    use files_browser_view::saved_view_rule_detail_fields;
+    let mut b=Browser::new();
+    b.refresh(b"f:a.1234567890123\nf:noext\n").unwrap();
+    for &c in b"a.1234567890123"{b.filter_key(c);}
+    let (_,group)=b.extension_group(0);assert!(group.is_some());
+    // Only the matching long extension appears in the existing group tool.
+    assert!(b.filter_extension_group(0));b.save_view();
+    b.reset_filter();for &c in b"noext"{b.filter_key(c);}
+    assert!(b.filter_extension_group(0));
+    let before=b.current_view();let selected=b.selected();
+    let rows=saved_view_rule_detail_fields(&b,false,true);
+    assert_eq!(rows[0].bytes(),b"VIEW NAME AND EXT");
+    assert_eq!(rows[2].bytes(),b"NOW noext");
+    assert_eq!(rows[3].bytes(),b"SAVED a.1234567890123");
+    assert_eq!(rows[4].bytes(),b"NOW EXT NONE");
+    assert_eq!(rows[5].bytes(),b"SVD EXT 1234567890123");
+    assert_eq!(b.current_view().query(),before.query());assert_eq!(b.selected(),selected);
+    b.clear_extension_filter();
+    assert_eq!(saved_view_rule_detail_fields(&b,true,true)[4].bytes(),b"NOW EXT ANY");
 }

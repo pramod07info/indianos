@@ -111,7 +111,7 @@ impl Pane {
                 else if self.page==Page::SavedViewCriteria{self.key(b'l');}
                 true
             },
-            Page::SavedViewRuleDetail(_)=>true,
+            Page::SavedViewRuleDetail(_,_)=>{if first{self.key(b'p');}true},
             Page::Reader=>{
                 let key=if first{b'x'}else if self.reader.query().is_empty(){b'h'}else{b'a'};
                 self.reader_key(key);true
@@ -135,7 +135,7 @@ impl Pane {
         if !self.active{return;}
         if self.page==Page::Listing&&self.filter_draft.is_none()&&self.listing_status==ListingStatus::Ready{
             self.open_reader(false);
-        }else if matches!(self.page,Page::Overview|Page::ViewChoices(_)|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_)){
+        }else if matches!(self.page,Page::Overview|Page::ViewChoices(_)|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_,_)){
             self.key(b'\t');
         }else if matches!(self.page,Page::Reader|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange)&&!self.reader.editing(){
             // The right lane now displays BACK, not O READ. Use the same
@@ -236,9 +236,13 @@ impl Pane {
             }
         } else if self.page == Page::SavedViewUpdateRules {
             if key == b'\t' { self.page = Page::SavedViewChange { clear: false, done: false }; }
-            else if key==b'd'{self.page=Page::SavedViewRuleDetail(true);}
-        } else if let Page::SavedViewRuleDetail(updating)=self.page{
-            if key==b'\t'{self.page=if updating{Page::SavedViewUpdateRules}else{Page::SavedViewCriteria};}
+            else if key==b'd'{self.page=Page::SavedViewRuleDetail(true,false);}
+        } else if let Page::SavedViewRuleDetail(updating,filters)=self.page{
+            match key{
+                b'\t'=>self.page=if updating{Page::SavedViewUpdateRules}else{Page::SavedViewCriteria},
+                b'p'=>self.page=Page::SavedViewRuleDetail(updating,!filters),
+                _=>{}
+            }
         } else if self.page == Page::SavedViewCurrent {
             if key == b'\t' { self.page = Page::SavedViews; self.preview_len = 0; }
         } else if let Page::SavedViewChange { clear, done } = self.page {
@@ -281,7 +285,7 @@ impl Pane {
             match key {
                 b'\t' => self.page = Page::SavedViewImpact,
                 b'l' => self.leave_saved_view_inspection(),
-                b'd'=>self.page=Page::SavedViewRuleDetail(false),
+                b'd'=>self.page=Page::SavedViewRuleDetail(false,false),
                 _ => {}
             }
         } else if matches!(self.page, Page::SavedViewShown | Page::SavedViewHidden) {
@@ -1048,7 +1052,7 @@ impl Pane {
                 Page::SavedViewChange { clear, done } => saved_view_change_fields(&self.model, clear, done),
                 Page::SavedViewImpact => saved_view_impact_fields(&self.model, self.listing_status),
                 Page::SavedViewCriteria => saved_view_criteria_fields(&self.model),
-                Page::SavedViewRuleDetail(updating)=>saved_view_rule_detail_fields(&self.model,updating),
+                Page::SavedViewRuleDetail(updating,filters)=>saved_view_rule_detail_fields(&self.model,updating,filters),
                 page @ (Page::SavedViewShown | Page::SavedViewHidden) =>
                     saved_view_entry_fields(&self.model, self.listing_status, page == Page::SavedViewShown, self.listing_tool_index),
                 Page::Overview => overview_fields(&self.model, self.listing_status),
