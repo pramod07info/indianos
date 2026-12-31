@@ -1274,11 +1274,15 @@ fn desktop_named_command(command:terminal_fs::Command){
     desktop_publish_named_mutation(b"O");
 }
 #[cfg(feature="desktop-init")]
+fn desktop_refresh_files(){
+    suite_send(2,b"REFRESH");let mut updated=[0u8;72];let n=terminal_receive(2,&mut updated);
+    if &updated[8..8+n]!=b"UPDATED"{exit(218);}
+}
+#[cfg(feature="desktop-init")]
 fn desktop_publish_named_mutation(reply:&[u8]){
     // Publication is complete before any redraw; a failed syscall is never
     // retried or turned into a different mutation based on a generic error.
-    suite_send(2,b"REFRESH");let mut updated=[0u8;72];let n=terminal_receive(2,&mut updated);
-    if &updated[8..8+n]!=b"UPDATED"{exit(218);}
+    desktop_refresh_files();
     suite_send(3,reply);write(b"desktop broker committed named selected-volume mutation and refreshed Files");
 }
 #[cfg(any(feature="desktop-init",feature="desktop-terminal"))]
