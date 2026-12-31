@@ -1437,6 +1437,7 @@ impl Manager{
    contrast:self.access&HIGH_CONTRAST!=0,
    aids:self.access_tools.count() as u16,large_labels:self.access_tools.large_labels(),
    focus_outline:self.access_tools.outline_focus(),cool_focus:self.access_tools.cool(),
+   #[cfg(not(feature="slint-about"))] focus_reference:self.organizer.focus_layout.reference_state(&self.frame,self.floating.is_some()),
    #[cfg(not(feature="slint-about"))] access_flags:{let (a,b)=self.access_tools.checkpoint_masks();(self.access,a,b)},
    palette:match self.studio.map_or(self.theme,|s|s.shown_theme(self.theme)){
     CrystalLight=>b"CRYSTAL LIGHT",CrystalDark=>b"CRYSTAL DARK",MinimalPearl=>b"MINIMAL PEARL",
@@ -1445,6 +1446,10 @@ impl Manager{
   }
  }
  fn status_action(&mut self,action:StatusAction){
+  #[cfg(not(feature="slint-about"))]
+  if action==StatusAction::FocusLayout{
+   self.open_organizer(false);self.organizer.page=Some(OrganizerPage::FocusMode);return;
+  }
   if action==StatusAction::Close{
    #[cfg(not(feature="slint-about"))]
    if let Some(origin)=self.status_from_help{

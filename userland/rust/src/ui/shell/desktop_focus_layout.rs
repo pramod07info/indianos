@@ -12,6 +12,8 @@ impl Layout{
 }
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 struct Review{original:Layout,proposed:Layout,stale:bool}
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+pub(super) enum ReferenceState{None,Ready,Stale}
 #[derive(Clone,Copy,Default)]
 pub(super) struct FocusLayout{review:Option<Review>,applied:Option<Review>}
 impl FocusLayout{
@@ -75,6 +77,11 @@ impl FocusLayout{
     }
     pub(super) fn original(&self,frame:&DesktopFrame,tiled:bool)->Option<Layout>{
         self.applied.filter(|_|self.can_restore(frame,tiled)).map(|r|r.original)
+    }
+    pub(super) fn reference_state(&self,frame:&DesktopFrame,tiled:bool)->ReferenceState{
+        if self.can_restore(frame,tiled){ReferenceState::Ready}
+        else if self.applied.is_some(){ReferenceState::Stale}
+        else{ReferenceState::None}
     }
     pub(super) fn has_reference(&self)->bool{self.applied.is_some()}
     pub(super) fn restore(&mut self,frame:&mut DesktopFrame,tiled:bool)->bool{
