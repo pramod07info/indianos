@@ -24,6 +24,12 @@ class LongerNotesReceiptTests(unittest.TestCase):
             pixels=bytearray(bytes((20,30,52))*(size[0]*size[1]))
             frame=(*size,bytes(pixels))
             x,y,span=harness.text_field_bounds(frame,"terminal")
+            if name=="larger-document-cold-1-selected-tail.ppm":
+                for col in range(11,16):
+                    for dy in range(14):
+                        at=((y-38+dy)*size[0]+x+col*12)*3
+                        pixels[at:at+36]=harness.DOCUMENT_SELECTION_RGB*12
+
             for label,dy,document in fields:
                 glyphs=harness.DOCUMENT_GLYPHS if document else harness.GLYPHS
                 for index,char in enumerate(label if document else label.upper()):
@@ -76,6 +82,18 @@ class LongerNotesReceiptTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             manifest,revision=self.fixture(Path(d),larger=True)
             receipt.verify_larger(manifest,revision,"640x480","d"*64)
+            selected=manifest.parent/"larger-document-cold-1-selected-tail.ppm"
+            original_pixels=selected.read_bytes()
+            changed=bytearray(original_pixels)
+            x,y,_=harness.text_field_bounds((640,480,original_pixels[15:]),"terminal")
+            # The trailing space has no glyph; tamper only its background
+            # selection pixel, then rehash. Glyph checks alone cannot catch it.
+            at=len(b"P6\n640 480\n255\n")+((y-38)*640+x+15*12)*3
+            changed[at:at+3]=b"\x14\x1e\x34";selected.write_bytes(changed)
+            self.index(manifest,revision,larger=True)
+            with self.assertRaises(AssertionError):
+                receipt.verify_larger(manifest,revision,"640x480","d"*64)
+            selected.write_bytes(original_pixels);self.index(manifest,revision,larger=True)
             with self.assertRaises(ValueError):
                 receipt.verify_larger(manifest,revision,"640x480","e"*64)
             p=manifest.parent/"larger-document-cold-2-exact-readback.json"

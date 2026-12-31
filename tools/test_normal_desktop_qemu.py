@@ -896,6 +896,26 @@ def verify_document_text_pixels(image, expected: str, offset: tuple[int,int]) ->
     verify_text_pixels(image,"terminal",expected,offset,document_face=True)
 
 
+DOCUMENT_SELECTION_RGB = bytes((40,85,122))
+
+def verify_document_selection(image, expected: str, offset: tuple[int,int], mask:int) -> None:
+    """Check every background pixel as well as the exact native glyphs."""
+    verify_document_text_pixels(image,expected,offset)
+    if mask<0 or mask>>22 or mask&1:
+        raise AssertionError("invalid document selection expectation")
+    x,y,_=text_field_bounds(image,"terminal")
+    x+=offset[0];y+=offset[1]
+    for col in range(22):
+        glyph=DOCUMENT_GLYPHS[expected[col]] if col<len(expected) else [0]*7
+        for dy in range(14):
+            for dx in range(12):
+                ink=dx<10 and glyph[dy//2]&(1<<(4-dx//2))
+                if ink:continue
+                selected=bool(mask&(1<<col))
+                if (color_at(image,x+col*12+dx,y+dy)==DOCUMENT_SELECTION_RGB)!=selected:
+                    raise AssertionError(f"document selection pixels differ at column {col+1}")
+
+
 def verify_session_entry_title(image: tuple[int, int, bytes],
                                listing: tuple[int, int, bytes],
                                title: str, slot: int) -> None:
@@ -10291,6 +10311,7 @@ def larger_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                     for _ in range(5):acknowledged_key(session,"l")
                     selected=shot("selected-tail")
                     verify_text_pixels(selected,"terminal","SEL 251-256 C COPY",(0,-58))
+                    verify_document_selection(selected,">"+body[-15:].decode(),(0,-38),31<<11)
                     acknowledged_key(session,"x")
                     verify_text_pixels(shot("cut-local"),"terminal","RANGE CUT LOCAL")
                     no_commit(start)
@@ -10299,7 +10320,7 @@ def larger_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                     acknowledged_key(session,"tab")
                     restored=shot("clipboard-restored")
                     verify_document_text_pixels(restored,"EDIT longdoc C16",(0,-58))
-                    verify_document_text_pixels(restored,">"+body[-15:].decode(),(0,-38))
+                    verify_document_selection(restored,">"+body[-15:].decode(),(0,-38),0)
                     no_commit(start)
                     acknowledged_key(session,"ret")
                     preview=shot("preview")
