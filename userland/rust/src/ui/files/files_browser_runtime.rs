@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, ChangeKind, Entry, Scope, NO_CHANGE_SELECTION, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_entry_fields, overview_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
+    files_browser::{Browser, ChangeKind, Entry, Scope, NO_CHANGE_SELECTION, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_entry_fields, overview_fields, sort_choice, sort_mode_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -96,10 +96,14 @@ impl Pane {
         match self.page{
             Page::Overview=>{
                 if first{
-                    if self.listing_status==ListingStatus::Ready{self.key(b'n');}
+                    if self.listing_status==ListingStatus::Ready{self.key(b's');}
                 }else if self.listing_status==ListingStatus::Ready&&self.model.can_return_listing(){
                     self.key(b'u');
                 }else{self.key(b'r');}
+                true
+            },
+            Page::SortModes(_)=>{
+                if first{self.key(b'p');}
                 true
             },
             Page::Reader=>{
@@ -125,7 +129,7 @@ impl Pane {
         if !self.active{return;}
         if self.page==Page::Listing&&self.filter_draft.is_none()&&self.listing_status==ListingStatus::Ready{
             self.open_reader(false);
-        }else if self.page==Page::Overview{
+        }else if matches!(self.page,Page::Overview|Page::SortModes(_)){
             self.key(b'\t');
         }else if matches!(self.page,Page::Reader|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange)&&!self.reader.editing(){
             // The right lane now displays BACK, not O READ. Use the same
@@ -137,6 +141,10 @@ impl Pane {
 
     pub fn select_visible_row(&mut self,row:u8){
         if !self.active{return;}
+        if let Page::SortModes(second)=self.page{
+            self.choose_sort(second,usize::from(row));
+            return;
+        }
         let selected=match self.page{
             Page::Listing if self.filter_draft.is_none()&&self.listing_status==ListingStatus::Ready=>
                 self.model.select_visible_row(usize::from(row)),
@@ -293,6 +301,7 @@ impl Pane {
             match key {
                 b'v' => *self = Self::new(),
                 b'\t' => { self.page = Page::Listing; self.preview_len = 0; }
+                b's' if self.listing_status==ListingStatus::Ready=>self.page=Page::SortModes(false),
                 b'n' if self.listing_status==ListingStatus::Ready => {
                     self.model.sort_by_natural_name();self.page=Page::Listing;
                     self.set_preview(b"NATURAL SORT APPLIED");
@@ -301,6 +310,15 @@ impl Pane {
                 b'r' => self.refresh(),
                 b'y' | b'z' => self.open_listing_tool(key),
                 _ => {}
+            }
+        } else if let Page::SortModes(second)=self.page{
+            match key{
+                b'\t'=>self.page=Page::Overview,
+                b'p'=>self.page=Page::SortModes(!second),
+                b'1'..=b'3'=>self.choose_sort(second,usize::from(key-b'1')),
+                b'r'=>self.refresh(),
+                b'v'=>*self=Self::new(),
+                _=>{}
             }
         } else if self.page == Page::JumpResult {
             self.jump_result_key(key);
@@ -394,6 +412,14 @@ impl Pane {
                 _ => {}
             }
         }
+    }
+
+    fn choose_sort(&mut self,second:bool,row:usize){
+        if self.listing_status!=ListingStatus::Ready{return;}
+        let Some(order)=sort_choice(second,row)else{return;};
+        let changed=self.model.choose_order(order);
+        self.page=Page::Listing;
+        self.set_preview(if changed{b"SORT APPLIED"}else{b"SORT UNCHANGED"});
     }
 
     fn restore_previous_view(&mut self){
@@ -1009,6 +1035,7 @@ impl Pane {
                 page @ (Page::SavedViewShown | Page::SavedViewHidden) =>
                     saved_view_entry_fields(&self.model, self.listing_status, page == Page::SavedViewShown, self.listing_tool_index),
                 Page::Overview => overview_fields(&self.model, self.listing_status),
+                Page::SortModes(second)=>sort_mode_fields(&self.model,self.listing_status,second),
                 Page::JumpResult => jump_result_fields(&self.model, self.listing_status, preview),
                 Page::ExtensionGroups => extension_group_fields(&self.model, self.listing_status, self.listing_tool_index),
                 Page::ListingChanges => listing_change_fields(&self.model, self.listing_status, self.listing_tool_index),

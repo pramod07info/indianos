@@ -181,10 +181,10 @@ pub fn overview_fields(browser: &Browser, status: ListingStatus) -> [Field; FIEL
             row.push(label);
             row.number(count);
         }
-        rows[5].push(if browser.can_return_listing(){b"R REFRESH KEY"}else{b"CURRENT FILTERS APPLY"});
+        rows[5].push(if browser.can_return_listing(){b"N NUM R REFRESH KEYS"}else{b"N NUM KEY"});
     }
     rows[6].push(if status==ListingStatus::Ready{
-        if browser.can_return_listing(){b"N NUM  U UNDO   BACK"}else{b"N NUM  R REFRESH BACK"}
+        if browser.can_return_listing(){b"S SORT U UNDO   BACK"}else{b"S SORT R REFRESH BACK"}
     }else{b"       R REFRESH BACK"});
     rows
 }

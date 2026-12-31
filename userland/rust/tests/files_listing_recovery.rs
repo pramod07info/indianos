@@ -1650,11 +1650,11 @@ fn overview_numeric_sort_label_and_saved_view_preview_have_exact_readonly_fields
     use files_browser_view::{overview_fields,ListingStatus,saved_view_current_fields,saved_view_fields};
     let mut b=Browser::new();b.refresh(b"f:file10\nf:file2\n").unwrap();
     let fields=overview_fields(&b,ListingStatus::Ready);
-    assert_eq!(fields[6].bytes(),b"N NUM  R REFRESH BACK");
+    assert_eq!(fields[6].bytes(),b"S SORT R REFRESH BACK");
     assert_eq!(overview_fields(&b,ListingStatus::Unavailable)[6].bytes(),b"       R REFRESH BACK");
     b.sort_by_natural_name();
     let fields=overview_fields(&b,ListingStatus::Ready);
-    assert_eq!(fields[5].bytes(),b"R REFRESH KEY");assert_eq!(fields[6].bytes(),b"N NUM  U UNDO   BACK");
+    assert_eq!(fields[5].bytes(),b"N NUM R REFRESH KEYS");assert_eq!(fields[6].bytes(),b"S SORT U UNDO   BACK");
     assert_eq!(b.save_view(),b"VIEW SAVED");
     let rows=saved_view_current_fields(&b,ListingStatus::Ready);
     assert_eq!(rows[2].bytes(),b"ALL NATURAL SORT");
