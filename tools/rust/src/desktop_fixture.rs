@@ -80,9 +80,11 @@ fn image()->Result<Image,String>{
 // A separate disposable content fixture for the real Notes/Reader journey.
 // It uses the identical selected GPT identity but never modifies the golden
 // normal-desktop fixture, production storage, or any caller-provided image.
-const CONTENT_CASES:[(&str,&[u8]);2]=[
+const CONTENT_CASES:[(&str,&[u8]);6]=[
     ("/shared/longnote",b"abcdefghijklmnopqrstuvwxyz"),
     ("/shared/binary",b"\x00\x01\x7f\xff"),
+    ("/shared/file10",b"ten"),("/shared/file2",b"two"),
+    ("/shared/file02",b"zero two"),("/shared/file1",b"one"),
 ];
 fn notes_content_image()->Result<Image,String>{
     let mut disk=image()?;

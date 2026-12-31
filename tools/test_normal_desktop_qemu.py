@@ -10053,6 +10053,36 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                     verify_text_pixels(shot(filename+"-back-selection"),"files-browser-2","> FILE LONGNOTE")
                 else:
                     acknowledged_key(session,"tab",action)
+            # This independent read-only fixture also has four numeric names
+            # in intentionally nonnumeric source order. Sort through the
+            # actual Overview pointer lane, without opening any captured file.
+            start=len(session.output)
+            for key in ("c","f",*"file","tab","a"):
+                acknowledged_key(session,key,action)
+            numeric=shot("numeric-overview")
+            verify_text_pixels(numeric,"files-browser-0","FILES LISTING OVERVIEW")
+            verify_text_pixels(numeric,"files-browser-3","MATCHED FILES 4")
+            verify_text_pixels(numeric,"files-browser-6","N NUM  R REFRESH BACK")
+            center=(numeric[0]//2,numeric[1]//2)
+            x,y,_=text_field_bounds(numeric,"files-browser-6");point=(x+30,y+7)
+            move_pointer(session,center,point);boundary=len(session.output)
+            pointer_button(session,point,1)
+            session.until("desktop Files Reader tool acknowledged",20,since=boundary)
+            pointer_button(session,point,0);move_pointer(session,point,center)
+            sorted_view=shot("numeric-sort-applied")
+            verify_text_pixels(sorted_view,"files-browser-1","NATURAL NAME 4/4")
+            verify_text_pixels(sorted_view,"files-browser-2","> FILE FILE10")
+            verify_text_pixels(sorted_view,"files-browser-5","NATURAL SORT APPLIED")
+            acknowledged_key(session,"g",action)
+            first=shot("numeric-first-page")
+            verify_text_pixels(first,"files-browser-1","NATURAL NAME 1/4")
+            verify_text_pixels(first,"files-browser-2","> FILE FILE1")
+            verify_text_pixels(first,"files-browser-3","  FILE FILE02")
+            verify_text_pixels(first,"files-browser-4","  FILE FILE2")
+            acknowledged_key(session,"e",action)
+            verify_text_pixels(shot("numeric-last"),"files-browser-2","> FILE FILE10")
+            if any(marker.encode() in session.output[start:] for marker in (NAMED_COMMIT,COMMITTED,READBACK,SHUTDOWN)):
+                raise AssertionError("Natural filename sort issued an unrelated storage or power action")
             acknowledged_key(session,"v","desktop Files browser closed")
             shutdown_at=end_session_with_confirmation(session)
             session.until(STOPPED,20,since=shutdown_at)
