@@ -12,6 +12,7 @@ const BODY_AT:usize=24;
 const _:()=assert!(BODY_AT+BODY_LIMIT==WIRE_BYTES);
 
 pub mod document_view;
+pub mod draft;
 fn body_bytes_valid(text:&[u8])->bool{
     text.len()<=BODY_LIMIT&&text.iter().all(|b|matches!(b,b'\n'|0x20..=0x7e))
 }

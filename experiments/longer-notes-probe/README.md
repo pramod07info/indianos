@@ -67,3 +67,11 @@ selects a two-row page without dropping bytes. Host tests reconstruct the
 exact body for every single-newline placement and every cursor offset up
 to the 40-byte limit, plus the all-newline case. This is a display/caret
 model only, still not a rendered or editable shipping Notes surface.
+
+The bounded draft now supplies insertion and deletion at an exact byte
+cursor, literal newline editing, row navigation preserving the preferred
+column, single-step undo/redo and restore-opened behavior. The save body
+is a pure validated value; editing, cursor motion and undo cannot send a
+storage request. Invalid input, empty-save rejection and capacity handling
+are covered by host tests. The isolated library also builds for
+x86_64-unknown-none; it is not linked into Terminal or the compositor.
