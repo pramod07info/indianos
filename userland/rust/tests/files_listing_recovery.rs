@@ -2312,7 +2312,7 @@ fn direct_reader_search_rule_choices_preserve_query_scope_and_existing_match_on_
             assert_eq!(r.query(),b"alpha");
         }
     }
-    assert_eq!(r.tools.rule,MatchRule::Suffix);
+    assert!(r.tools.rule==MatchRule::Suffix);
     assert!(r.tools.exact_case);
     assert_eq!(r.bytes(),b"alpha Alpha alphabet alpha");
 }
