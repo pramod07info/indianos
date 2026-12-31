@@ -23,6 +23,47 @@ pub(super) enum HistoryPage{List,Summary,Stats,Detail(u8),ConfirmRemove(u8),Conf
 pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Replay,Convert,ViewBits,ToCapacity,Clear,CancelClear,ConfirmClear,Remove,CancelRemove,ConfirmRemove,UndoRemove,MemoryOpen,MemoryStore,MemoryRecall,MemoryAdd,MemorySub,MemoryClear,MemoryUndo,MemoryRedo,MemoryHistory,MemoryHistoryBack,MemoryConfirm,MemoryCancel,MemoryHistoryAdd,MemoryHistorySub,Summary,SummaryBack,Stats,StatsBack}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 struct Record{a:i32,op:Operator,b:i32,result:i32}
+/// Exact interpretation of a committed integer division. The signed
+/// quotient/remainder retain the calculator's existing truncation rule;
+/// the reduced rational and bounded decimal are read-only explanations.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+struct DivisionReview{
+ quotient:i32,remainder:i32,numerator:i64,denominator:u64,
+ decimal:[u8;24],len:usize,exact:bool,
+}
+impl DivisionReview{
+ fn from_record(record:Record)->Option<Self>{
+  if record.op!=Operator::Div{return None;}
+  let quotient=record.a.checked_div(record.b)?;
+  if quotient!=record.result{return None;}
+  let remainder=record.a.checked_rem(record.b)?;
+  let (a,b)=(u64::from(record.a.unsigned_abs()),u64::from(record.b.unsigned_abs()));
+  let (mut x,mut y)=(a,b);
+  while y!=0{let rem=x%y;x=y;y=rem;}
+  let divisor=x;
+  let negative=record.a!=0&&((record.a<0)!=(record.b<0));
+  let magnitude=(a/divisor) as i64;
+  let numerator=if negative{-magnitude}else{magnitude};
+  let denominator=b/divisor;
+  // u64 holds the unsigned magnitudes, including abs(i32::MIN).
+  // The remainder is strictly smaller than b, so multiplying by 10
+  // cannot overflow; do not round or claim a truncated decimal is exact.
+  let (whole,n)=super::desktop_capacity::decimal(a/b);
+  let mut decimal=[0;24];let mut len=usize::from(negative);
+  if negative{decimal[0]=b'-';}
+  decimal[len..len+n].copy_from_slice(&whole[..n]);len+=n;
+  let mut rem=a%b;
+  if rem!=0{
+   decimal[len]=b'.';len+=1;
+   for _ in 0..8{
+    rem*=10;decimal[len]=b'0'+(rem/b) as u8;len+=1;rem%=b;
+    if rem==0{break;}
+   }
+  }
+  Some(Self{quotient,remainder,numerator,denominator,decimal,len,exact:rem==0})
+ }
+ fn decimal(&self)->&[u8]{&self.decimal[..self.len]}
+}
 const HISTORY:usize=4;
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) struct Calculator {
@@ -119,6 +160,9 @@ impl Calculator{
  }
  pub(super) fn has_record(self,slot:u8)->bool{
   self.history.get(usize::from(slot)).is_some_and(Option::is_some)
+ }
+ fn division_review(self,slot:u8)->Option<DivisionReview>{
+  DivisionReview::from_record(self.history.get(usize::from(slot)).copied().flatten()?)
  }
  pub(super) fn has_history(self)->bool{self.history[0].is_some()}
  /// Summary of retained results only. Four i32 results fit into i64,
@@ -1521,4 +1565,34 @@ mod history_remove_tests{
   c.apply(Key::Delete);c.apply(Key::Digit(2));c.apply(Key::Equal);assert!(!c.can_undo_remove());
   assert!(c.remove_record(0));c.clear_history();assert!(!c.can_undo_remove());
  }
+ #[test]
+ fn integer_division_review_preserves_signed_quotient_and_exact_rational(){
+  for (a,b,q,r,num,den,decimal,exact) in [
+   (7,3,2,1,7,3,b"2.33333333".as_slice(),false),
+   (-7,3,-2,-1,-7,3,b"-2.33333333",false),
+   (7,-3,-2,1,-7,3,b"-2.33333333",false),
+   (-7,-3,2,-1,7,3,b"2.33333333",false),
+   (1,8,0,1,1,8,b"0.125",true),
+   (-1,8,0,-1,-1,8,b"-0.125",true),
+   (0,-3,0,0,0,1,b"0",true),
+   (i32::MIN,1,i32::MIN,0,i64::from(i32::MIN),1,b"-2147483648",true),
+   (i32::MIN,-2,1073741824,0,1073741824,1,b"1073741824",true),
+   (1,i32::MIN,0,1,-1,2147483648,b"-0.00000000",false),
+  ]{
+   let record=Record{a,op:Operator::Div,b,result:q};
+   let view=DivisionReview::from_record(record).unwrap();
+   assert_eq!((view.quotient,view.remainder,view.numerator,view.denominator),(q,r,num,den));
+   assert_eq!(view.decimal(),decimal);assert_eq!(view.exact,exact);
+   assert_eq!(i64::from(q)*i64::from(b)+i64::from(r),i64::from(a));
+  }
+  for record in [Record{a:1,op:Operator::Div,b:0,result:0},
+   Record{a:i32::MIN,op:Operator::Div,b:-1,result:i32::MIN},
+   Record{a:7,op:Operator::Div,b:3,result:3},Record{a:7,op:Operator::Rem,b:3,result:1}]{
+   assert!(DivisionReview::from_record(record).is_none());
+  }
+  let mut c=Calculator::new();for key in [Key::Digit(7),Key::Op(Operator::Div),Key::Digit(3),Key::Equal]{c.apply(key);}
+  let before=c;assert_eq!(c.division_review(0).unwrap().decimal(),b"2.33333333");assert_eq!(c,before);
+  assert!(c.division_review(4).is_none());
+ }
+
 }
