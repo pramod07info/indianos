@@ -687,6 +687,15 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, offset, count = {"target": (42,249,300), "left": (42,192,144),
                             "right": (205,192,144), "effect": (42,108,300)}[field.removeprefix("command-pin-")]
         y = height - offset
+    elif field.startswith("organizer-focus-"):
+        suffix=field.removeprefix("organizer-focus-")
+        x,offset,count={
+            "files-live":(174,200,168),"term-live":(174,177,168),
+            "files-next":(350,200,132),"term-next":(350,177,132),
+            "files-state":(496,200,120),"term-state":(496,177,120),
+            "status":(270,127,336),
+        }[suffix]
+        y=height-offset
     elif field.startswith("organizer-pair-"):
         suffix = field.removeprefix("organizer-pair-")
         x, offset, count = {
@@ -867,7 +876,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "command-pin-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
+    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
