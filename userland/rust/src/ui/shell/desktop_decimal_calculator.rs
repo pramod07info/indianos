@@ -13,6 +13,8 @@ pub(super) enum DecimalKey{Key(Key),Point}
 pub(super) enum HistoryPage{List,Detail(u8),Clear}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Replay,Clear,ConfirmClear,CancelClear}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) enum MemoryAction{Store,Recall,Add,Sub,Clear,Undo,Redo}
 impl DecimalKey{
  pub(super) fn physical(key:u8)->Option<Self>{
   if key==b'.'{Some(Self::Point)}
@@ -27,6 +29,7 @@ pub(super) struct DecimalCalculator{
  units:i64,typed:bool,negative:bool,places:Option<u8>,invalid:bool,result:bool,
  first:Option<(i64,Operator)>,repeat:Option<(Operator,i64)>,status:&'static[u8],
  history:[Option<DecimalRecord>;HISTORY],
+ memory:Option<i64>,memory_undo:Option<Option<i64>>,memory_redo:Option<Option<i64>>,memory_status:&'static[u8],
 }
 fn bounded(value:i64)->bool{value.unsigned_abs()<=LIMIT as u64}
 fn place(n:u8)->i64{match n{0=>1000,1=>100,2=>10,_=>1}}
@@ -70,7 +73,7 @@ fn format_value(units:i64,negative:bool,places:Option<u8>)->([u8;12],usize){
  (out,len)
 }
 impl DecimalCalculator{
- pub(super) const fn new()->Self{Self{units:0,typed:false,negative:false,places:None,invalid:false,result:false,first:None,repeat:None,status:b"ENTER A NUMBER",history:[None;HISTORY]}}
+ pub(super) const fn new()->Self{Self{units:0,typed:false,negative:false,places:None,invalid:false,result:false,first:None,repeat:None,status:b"ENTER A NUMBER",history:[None;HISTORY],memory:None,memory_undo:None,memory_redo:None,memory_status:b"SESSION ONLY"}}
  fn prompt(self)->&'static[u8]{if !self.typed{if self.first.is_some(){b"ENTER SECOND NUMBER"}else{b"ENTER A NUMBER"}}
   else if self.first.is_some(){b"PRESS EQUAL"}else{b"CHOOSE AN OPERATOR"}}
  fn clear_entry(&mut self){
@@ -153,6 +156,32 @@ impl DecimalCalculator{
     (None,true) if self.result&&self.repeat.is_some()=>{let (op,b)=self.repeat.unwrap();self.finish(self.units,op,b,true);}
     _=>self.status=b"CHOOSE AN OPERATOR",
    },
+  }
+ }
+ fn memory_input(self)->Option<i64>{(self.typed&&!self.invalid).then_some(self.units)}
+ fn can_recall(self)->bool{self.memory.is_some()&&self.first.is_none()&&!self.invalid&&(self.result||(!self.typed&&!self.negative))}
+ fn memory_candidate(self,action:MemoryAction)->Option<i64>{
+  let value=self.memory_input()?;let base=self.memory.unwrap_or(0);
+  match action{MemoryAction::Store=>Some(value),MemoryAction::Add=>base.checked_add(value),MemoryAction::Sub=>base.checked_sub(value),_=>None}.filter(|&v|bounded(v))
+ }
+ fn change_memory(&mut self,next:Option<i64>){
+  if self.memory!=next{self.memory_undo=Some(self.memory);self.memory_redo=None;self.memory=next;}
+ }
+ pub(super) fn memory_action(&mut self,action:MemoryAction)->bool{
+  use MemoryAction::*;
+  match action{
+   Store|Add|Sub=>{
+    if self.memory_input().is_none(){return false;}
+    let Some(value)=self.memory_candidate(action)else{self.memory_status=b"MEMORY OUT OF RANGE";return false;};
+    self.change_memory(Some(value));self.memory_status=if action==Store{b"MEMORY STORED"}else{b"MEMORY UPDATED"};true
+   }
+   Recall=>{
+    if !self.can_recall(){return false;}
+    let value=self.memory.unwrap();self.clear_entry();self.units=value;self.typed=true;self.negative=value<0;self.places=used_places(value);self.result=true;self.status=b"MEMORY RECALLED";self.memory_status=b"MEMORY RECALLED";true
+   }
+   Clear=>{if self.memory.is_none(){return false;}self.change_memory(None);self.memory_status=b"MEMORY CLEARED";true}
+   Undo=>{let Some(previous)=self.memory_undo.take()else{return false;};self.memory_redo=Some(self.memory);self.memory=previous;self.memory_status=b"MEMORY RESTORED";true}
+   Redo=>{let Some(next)=self.memory_redo.take()else{return false;};self.memory_undo=Some(self.memory);self.memory=next;self.memory_status=b"MEMORY REDONE";true}
   }
  }
  fn record(self,slot:u8)->Option<DecimalRecord>{self.history.get(usize::from(slot)).copied().flatten()}
@@ -292,6 +321,26 @@ mod tests{
  use super::*;
  fn type_keys(c:&mut DecimalCalculator,keys:&[u8]){for &k in keys{c.apply(DecimalKey::physical(k).unwrap());}}
  fn text(c:DecimalCalculator)->Vec<u8>{let (v,n)=c.value();v[..n].to_vec()}
+ #[test]fn decimal_memory_is_checked_volatile_and_never_replaces_busy_work(){
+  use MemoryAction::*;
+  let mut c=DecimalCalculator::new();assert!(!c.memory_action(Store));assert!(!c.memory_action(Recall));
+  type_keys(&mut c,b"0.1+0.2=");let history=c.history;
+  assert!(c.memory_action(Store));assert_eq!(c.memory,Some(300));assert_eq!(c.history,history);
+  type_keys(&mut c,b"x0.002");let expression=(c.units,c.places,c.first,c.history);
+  assert!(c.memory_action(Add));assert_eq!(c.memory,Some(302));
+  assert_eq!((c.units,c.places,c.first,c.history),expression);
+  let busy=c;assert!(!c.memory_action(Recall));assert_eq!(c,busy);
+  assert!(c.memory_action(Undo));assert_eq!(c.memory,Some(300));assert!(c.memory_action(Redo));assert_eq!(c.memory,Some(302));
+  type_keys(&mut c,b"x");assert!(c.memory_action(Recall));assert_eq!(text(c),b"0.302");assert_eq!(c.history,history);
+  assert!(c.memory_action(Sub));assert_eq!(c.memory,Some(0));assert!(c.memory_action(Clear));assert_eq!(c.memory,None);
+  assert!(c.memory_action(Undo));assert_eq!(c.memory,Some(0));
+  assert!(c.memory_action(Redo));assert_eq!(c.memory,None);
+  type_keys(&mut c,b"x999999.999");assert!(c.memory_action(Store));
+  type_keys(&mut c,b"x0.001");let old=c.memory;assert!(!c.memory_action(Add));assert_eq!(c.memory,old);
+  assert_eq!(c.memory_status,b"MEMORY OUT OF RANGE");
+  type_keys(&mut c,b"1");assert!(c.invalid);let invalid=c;assert!(!c.memory_action(Store));assert_eq!(c,invalid);
+  assert_eq!(DecimalCalculator::new().memory,None);
+ }
  #[test]fn exact_decimal_math_and_truncation_are_truthful_without_binary_float(){
   for (keys,expected,status) in [
    (b"0.1+0.2=".as_slice(),b"0.3".as_slice(),b"RESULT".as_slice()),
