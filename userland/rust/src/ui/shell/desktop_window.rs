@@ -2373,7 +2373,13 @@ impl Manager{
      (Some(P::List),A::UnitOpen)=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::UnitMenu));self.launcher_focus=Some(0);
      },
-     (Some(P::UnitMenu),A::UnitSelect(pair))=>{
+     (Some(P::UnitMenu),A::UnitNext)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::UnitMore));self.launcher_focus=Some(0);
+     },
+     (Some(P::UnitMore),A::UnitPrevious)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::UnitMenu));self.launcher_focus=Some(5);
+     },
+     (Some(P::UnitMenu|P::UnitMore),A::UnitSelect(pair))=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::UnitDetail(pair,false)));self.launcher_focus=Some(0);
      },
      (Some(P::UnitDetail(pair,reverse)),A::UnitUse) if self.decimal_calculator.use_conversion(pair,reverse)=>{
@@ -2383,8 +2389,9 @@ impl Manager{
       self.settings=Some(SettingsPage::DecimalHistory(P::UnitDetail(pair,!reverse)));self.launcher_focus=Some(choice);
      },
      (Some(P::UnitDetail(pair,_)),A::Back)=>{
-      self.settings=Some(SettingsPage::DecimalHistory(P::UnitMenu));
-      self.launcher_focus=desktop_decimal_calculator::UnitPair::ALL.iter().position(|&p|p==pair);
+      let slot=desktop_decimal_calculator::UnitPair::ALL.iter().position(|&p|p==pair).unwrap_or(0);
+      self.settings=Some(SettingsPage::DecimalHistory(if slot<4{P::UnitMenu}else{P::UnitMore}));
+      self.launcher_focus=Some(slot%4);
      },
      (Some(P::UnitMenu),A::Back)=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::List));self.launcher_focus=Some(7);
