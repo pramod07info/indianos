@@ -6,6 +6,8 @@ pub(crate) enum UnitPair{Temperature,MetresFeet,KilometresMiles,KilogramsPounds,
 pub(super) enum UnitError{Negative,AbsoluteZero,Range}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) struct Conversion{pub(super) units:i64,pub(super) truncated:bool}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) struct Formula{pub(super) before:i64,pub(super) numerator:i64,pub(super) denominator:i64,pub(super) after:i64}
 const LIMIT:i64=999_999_999; // scaled thousandths; ±999999.999.
 
 impl UnitPair{
@@ -24,35 +26,38 @@ impl UnitPair{
   };
   if reverse{(second,first)}else{(first,second)}
  }
+ pub(super) fn formula(self,reverse:bool)->Formula{
+  if self==Self::Temperature{
+   return if reverse{Formula{before:-32000,numerator:5,denominator:9,after:0}}
+    else{Formula{before:0,numerator:9,denominator:5,after:32000}};
+  }
+  let (n,d)=match self{
+   Self::MetresFeet=>(1250,381), // 1 foot = 0.3048 m
+   Self::KilometresMiles|Self::Speed=>(15625,25146), // 1 mile = 1.609344 km
+   Self::KilogramsPounds=>(100_000_000,45_359_237), // 1 lb = 0.45359237 kg
+   Self::CentimetresInches=>(50,127), // 1 inch = 2.54 cm
+   Self::LitresUsGallons=>(125_000_000,473_176_473), // 1 US gal = 3.785411784 L
+   Self::Area=>(1_562_500,145_161), // 1 square foot = 0.09290304 m²
+   _=>unreachable!(),
+  };
+  let (numerator,denominator)=if reverse{(d,n)}else{(n,d)};
+  Formula{before:0,numerator,denominator,after:0}
+ }
  pub(super) fn convert(self,input:i64,reverse:bool)->Result<Conversion,UnitError>{
   if input.unsigned_abs()>LIMIT as u64{return Err(UnitError::Range);}
-  let (numerator,denominator)=if self==Self::Temperature{
-   if reverse{
-    if input< -459_670{return Err(UnitError::AbsoluteZero);}
-    ((input-32_000)*5,9)
-   }else{
-    if input< -273_150{return Err(UnitError::AbsoluteZero);}
-    (input*9+160_000,5)
-   }
-  }else{
-   if input<0{return Err(UnitError::Negative);}
-   // International foot, statute mile and avoirdupois pound; exact definitions.
-   let (numerator,denominator)=match self{
-    Self::MetresFeet=>(1250,381), // 1 foot = 0.3048 m
-    Self::KilometresMiles|Self::Speed=>(15625,25146), // 1 mile = 1.609344 km
-    Self::KilogramsPounds=>(100_000_000,45_359_237), // 1 lb = 0.45359237 kg
-    Self::CentimetresInches=>(50,127), // 1 inch = 2.54 cm
-    Self::LitresUsGallons=>(125_000_000,473_176_473), // 1 US gal = 3.785411784 L
-    Self::Area=>(1_562_500,145_161), // 1 square foot = 0.09290304 m²
-    _=>unreachable!(),
-   };
-   if reverse{(input*denominator,numerator)}else{(input*numerator,denominator)}
-  };
-  // Products are within i64 for the admitted range, including US gallons and kg/lb.
-  let units=numerator/denominator;
+  if self==Self::Temperature{
+   if (reverse&&input< -459_670)||(!reverse&&input< -273_150){return Err(UnitError::AbsoluteZero);}
+  }else if input<0{return Err(UnitError::Negative);}
+  let f=self.formula(reverse);
+  // Keep the entire affine numerator until the final division, including
+  // the temperature offset. Truncating the product first would corrupt
+  // exact negative fractions crossing zero after adding 32.
+  let numerator=(input+f.before)*f.numerator+f.after*f.denominator;
+  let units=numerator/f.denominator;
   if units.unsigned_abs()>LIMIT as u64{return Err(UnitError::Range);}
-  Ok(Conversion{units,truncated:numerator%denominator!=0})
+  Ok(Conversion{units,truncated:numerator%f.denominator!=0})
  }
+
 }
 impl UnitError{
  pub(super) const fn label(self)->&'static[u8]{match self{
@@ -104,6 +109,19 @@ mod tests{
    else{Ok(Conversion{units:(n/d)as i64,truncated:n%d!=0})});
    assert_eq!(pair.convert(input,reverse),expected,"{pair:?}, {input}, {reverse}");
   }}}
+ }
+ #[test]fn formula_is_the_single_source_of_truth_and_truncates_only_after_affine_offset(){
+  use UnitPair::*;
+  assert_eq!(Temperature.convert(-1,false),Ok(Conversion{units:31998,truncated:true}));
+  assert_eq!(Temperature.convert(1,false),Ok(Conversion{units:32001,truncated:true}));
+  assert_eq!(Temperature.formula(false),Formula{before:0,numerator:9,denominator:5,after:32000});
+  assert_eq!(Temperature.formula(true),Formula{before:-32000,numerator:5,denominator:9,after:0});
+  for p in UnitPair::ALL.into_iter().filter(|p|*p!=Temperature){
+   let f=p.formula(false);let r=p.formula(true);
+   assert_eq!((f.before,f.after,r.before,r.after),(0,0,0,0));
+   assert_eq!((f.numerator,f.denominator),(r.denominator,r.numerator));
+   assert!(f.numerator>0&&f.denominator>0);
+  }
  }
  #[test]fn bounds_and_invalid_physical_values_are_explicit(){
   use UnitPair::*;
