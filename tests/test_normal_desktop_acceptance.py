@@ -182,6 +182,20 @@ def literal_physical_key_errors(source):
             if recorder.hmp.call_args_list != [unittest.mock.call(f"sendkey {value} 80")]:
                 errors.append(f"line {line}: {value!r}: incorrect physical key command")
 
+    def literal_values(node):
+        if isinstance(node, (ast.Tuple, ast.List)):
+            values = []
+            for child in node.elts:
+                if isinstance(child, ast.Starred):
+                    expanded = literal_values(child.value)
+                    if not isinstance(expanded, (str, tuple, list)):
+                        raise ValueError("nonliteral starred key sequence")
+                    values.extend(expanded)
+                else:
+                    values.append(literal_values(child))
+            return values
+        return ast.literal_eval(node)
+
     class StaticCalls(ast.NodeVisitor):
         def __init__(self):
             self.bindings = {}
@@ -193,7 +207,7 @@ def literal_physical_key_errors(source):
             for name in names:
                 self.bindings.pop(name, None)
             try:
-                values = ast.literal_eval(node.iter)
+                values = literal_values(node.iter)
             except (ValueError, TypeError):
                 values = None
             if isinstance(values, (str, tuple, list)) and names:
@@ -431,6 +445,37 @@ class SearchDigitControls(unittest.TestCase):
                 harness.query_digit_key(session, invalid)
         session.hmp.assert_not_called()
         session.until.assert_not_called()
+
+
+class FilesDigitControls(unittest.TestCase):
+    def test_every_fixed_digit_requires_fresh_files_ack_and_publication(self):
+        for digit in "0123456789":
+            session = Mock()
+            session.output = bytearray(b"stale")
+            with self.subTest(digit=digit), patch.object(harness, "verify_frame_publication") as published:
+                harness.files_digit_key(session, digit)
+            session.hmp.assert_called_once_with(f"sendkey {digit} 80")
+            session.until.assert_called_once_with(
+                "desktop Files browser action acknowledged", 20, since=5)
+            published.assert_called_once_with(b"stale", 5)
+
+    def test_unapproved_files_input_is_not_injected(self):
+        session = Mock()
+        for invalid in ("", "12", "a", "0;quit", "０", "0\n"):
+            with self.subTest(invalid=invalid), self.assertRaises(AssertionError):
+                harness.files_digit_key(session, invalid)
+        session.hmp.assert_not_called()
+        session.until.assert_not_called()
+
+    def test_literal_preflight_expands_starred_strings_and_lists(self):
+        source = """
+for key in ("f", *"file02", *["tab", "3"]):
+    acknowledged_key(session, key)
+"""
+        errors = literal_physical_key_errors(source)
+        self.assertEqual(len(errors), 2, errors)
+        self.assertIn("'0'", errors[0])
+        self.assertIn("'3'", errors[1])
 
 
 class HealthyBootSchedulingControls(unittest.TestCase):

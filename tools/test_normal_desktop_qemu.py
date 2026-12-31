@@ -3425,6 +3425,16 @@ def query_digit_key(session: QemuSession, digit: str) -> None:
     verify_frame_publication(bytes(session.output), boundary)
 
 
+def files_digit_key(session: QemuSession, digit: str) -> None:
+    """Inject one fixed physical digit only in the foreground Files browser."""
+    if len(digit) != 1 or digit not in "0123456789":
+        raise AssertionError("unapproved physical Files digit")
+    boundary = len(session.output)
+    session.hmp(f"sendkey {digit} 80")
+    session.until("desktop Files browser action acknowledged", 20, since=boundary)
+    verify_frame_publication(bytes(session.output), boundary)
+
+
 def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
     center = (width // 2, height // 2)
@@ -10685,7 +10695,10 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
             # in intentionally nonnumeric source order. Sort through the
             # actual Overview pointer lane, without opening any captured file.
             start=len(session.output)
-            for key in ("c","f",*"file","tab","g","b","c","f",*"file02","tab","q"):
+            for key in ("c","f",*"file","tab","g","b","c","f",*"file"):
+                acknowledged_key(session,key,action)
+            files_digit_key(session,"0")
+            for key in ("2","tab","q"):
                 acknowledged_key(session,key,action)
             bookmark=shot("bookmark-pointer-hidden")
             verify_text_pixels(bookmark,"files-browser-1","FILE10")
