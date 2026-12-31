@@ -176,7 +176,13 @@ Neither client extent, content, permissions, nor running process is changed.
 
 Back cancels the proposal and restores the originating Focus Layout entry.
 After Apply, the same table shows the exact original layout and Restore
-Exact becomes available. It restores both previous origins, visibility and
+Exact becomes available. To work in the other existing app without losing
+this reference, choose the peer's Focus control. Review Switch shows the
+candidate centered peer and the original hidden app's baseline origin.
+Apply Focus switches the visible/focused app. Back cancels the switch,
+not the active focus session. Repeated switches always derive from the
+initial layout and never accumulate moved origins. Restore Exact clears
+any pending review and restores both initial origins, visibility and
 focus together. If a subsequent accepted geometry/focus/visibility change
 or tiled layout intervenes, the reference is permanently stale even if
 the same coordinates are later recreated; Restore is disabled and only
