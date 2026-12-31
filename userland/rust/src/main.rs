@@ -1294,6 +1294,51 @@ fn desktop_send_fragmented(peer:u32,family:long_document::fragmented_transport::
         ack.matches(&response[8..8+n])
     })
 }
+#[cfg(feature="desktop-terminal")]
+fn desktop_receive_fragmented(
+    family:long_document::fragmented_transport::Family,
+    accept:impl FnMut(&[u8;long_document::WIRE_BYTES])->Option<bool>)->bool{
+    use core::cell::Cell;
+    let peer_error=Cell::new(false);
+    let complete=long_document::fragmented_transport::receive_acked(family,||{
+        let mut response=[0u8;72];let n=terminal_receive(1,&mut response);
+        if &response[8..8+n]==b"E"{peer_error.set(true);return None;}
+        response[8..8+n].try_into().ok()
+    },accept,|ack|suite_send(1,ack));
+    if !complete&&!peer_error.get(){
+        // Cancel a malformed stream instead of reporting partial text or
+        // success. The broker will fail closed on this interrupted receipt.
+        suite_send(1,b"E");
+    }
+    complete
+}
+#[cfg(feature="desktop-terminal")]
+fn desktop_execute_large(request:long_document::large_request::Request)->long_document::large_request::Reply{
+    use long_document::{large_request::{Request,Reply},fragmented::{Packets},
+        fragmented_transport::Family,fragmented_read::ReadReceipt,
+        fragmented_receipt::{Receipt,Outcome},snapshot::Snapshot};
+    match request{
+        Request::Read(query)=>{
+            suite_send(1,&query.encode());
+            let mut read=ReadReceipt::new(query);
+            let complete=desktop_receive_fragmented(Family::Read,|packet|
+                read.observe(packet).then(||read.is_complete()));
+            Reply::Read(query,if complete{read.finish()}else{Snapshot::Unavailable})
+        },
+        Request::Write(mutation)=>{
+            let header=mutation.header();let mode=header.mode();let name=header.name();let id=header.id();
+            let bytes=mutation.bytes();
+            let packets=Packets::new(mode,name,id,bytes).expect("immutable mutation");
+            if !desktop_send_fragmented(1,Family::Mutation,packets){
+                return Reply::Write(mutation,Outcome::Uncertain);
+            }
+            let mut receipt=Receipt::new(mode,name,id,bytes).expect("immutable mutation");
+            let complete=desktop_receive_fragmented(Family::Receipt,|packet|
+                receipt.observe(packet).then(||receipt.is_complete()));
+            Reply::Write(mutation,if complete{receipt.finish()}else{Outcome::Uncertain})
+        }
+    }
+}
 #[cfg(feature="desktop-init")]
 fn desktop_snapshot_document(name:terminal_fs::Name)->long_document::snapshot::Snapshot{
     use long_document::snapshot::{Probe,Snapshot};
