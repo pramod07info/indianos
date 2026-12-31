@@ -2270,3 +2270,25 @@ fn inspector_pointer_lanes_show_exact_span_and_read_only_mark_confirmation() {
     assert!(r.mark_current_occurrence());
     assert_eq!(r.selected_range(),b"a");
 }
+
+#[test]
+fn inspector_class_menu_maps_every_visible_pointer_row_to_exact_class() {
+    use files_browser::reader::{Reader,inspect::Class};
+    use files_browser_view::{byte_class_choices,reader_fields,Page};
+    let mut r=Reader::new();r.load(b"a1 !\0",false);
+    let mut applied=Vec::new();
+    for (second,page) in [(false,Page::ReaderInspectFilter),(true,Page::ReaderInspectFilterMore)] {
+        let choices=byte_class_choices(second);
+        for (slot,(_,class,label)) in choices.into_iter().enumerate(){
+            r.with_inspector(|m,b|{m.class=class;m.reconcile(b);});
+            let rows=reader_fields(&r,page,None,b" ");
+            assert!(rows[slot+2].bytes().starts_with(b"> "));
+            assert_eq!(&rows[slot+2].bytes()[2..],label);
+            assert_eq!(rows[6].bytes(),b"NEXT            BACK");
+            applied.push(class);
+        }
+    }
+    assert_eq!(applied,[Class::All,Class::Letter,Class::Digit,Class::Whitespace,Class::Punctuation,Class::Binary]);
+    assert_eq!(r.bytes(),b"a1 !\0");
+    assert_eq!(r.location(),0);
+}

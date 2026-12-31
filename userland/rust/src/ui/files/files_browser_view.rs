@@ -103,13 +103,13 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Bookmark, Shortlist, ShortlistBatch(ShortlistPlan), ShortlistOrder(ShortlistOrderPlan), ShortlistHelp, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewRuleDetail(bool,bool), SavedViewShown, SavedViewHidden, Overview, ViewChoices(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderMatches, ReaderMatchRange, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
+pub enum Page { Listing, Bookmark, Shortlist, ShortlistBatch(ShortlistPlan), ShortlistOrder(ShortlistOrderPlan), ShortlistHelp, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewRuleDetail(bool,bool), SavedViewShown, SavedViewHidden, Overview, ViewChoices(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderMatches, ReaderMatchRange, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectFilterMore, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
     }
     pub fn is_reader_inspect(self) -> bool {
-        matches!(self, Self::ReaderInspect | Self::ReaderInspectDetail | Self::ReaderInspectOccurrences | Self::ReaderInspectMark | Self::ReaderInspectFilter | Self::ReaderInspectTotals | Self::ReaderInspectPercent | Self::ReaderInspectHelp)
+        matches!(self, Self::ReaderInspect | Self::ReaderInspectDetail | Self::ReaderInspectOccurrences | Self::ReaderInspectMark | Self::ReaderInspectFilter | Self::ReaderInspectFilterMore | Self::ReaderInspectTotals | Self::ReaderInspectPercent | Self::ReaderInspectHelp)
     }
     pub fn is_reader_compare(self) -> bool {
         matches!(self, Self::ReaderCompare | Self::ReaderCompareInfo | Self::ReaderCompareReplace | Self::ReaderCompareClear | Self::ReaderCompareRun | Self::ReaderCompareHelp | Self::ReaderCompareMore)
@@ -1165,23 +1165,31 @@ fn write_span(row: &mut Field, start: usize, len: usize) {
     row.number(start + len - 1);
 }
 
+/// Exact rendered class order is also the pointer dispatch table.
+pub fn byte_class_choices(second:bool)->[(u8,Class,&'static [u8]);3]{
+    if second{[(b'w',Class::Whitespace,b"W WHITESPACE"),(b'p',Class::Punctuation,b"P PUNCTUATION"),(b'b',Class::Binary,b"B BINARY")]}
+    else{[(b'a',Class::All,b"A ALL"),(b'l',Class::Letter,b"L LETTERS"),(b'd',Class::Digit,b"D DIGITS")]}
+}
+
 fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS.len()] {
     let mut rows = [Field::new(); FIELD_ROWS.len()];
     let model = &reader.inspector;
     let (bytes, start) = reader.inspection();
-    if matches!(page, Page::ReaderInspectFilter | Page::ReaderInspectHelp) {
-        let labels: [&[u8]; 7] = if page == Page::ReaderInspectFilter {
-            [b"BYTE CLASS FILTER", b"A ALL L LETTERS", b"D DIGITS W WHITESPACE",
-             b"P PUNCTUATION B BINARY", b"ACTIVE ", b"", b"                BACK"]
-        } else {
-            [b"INSPECTOR KEYS", b"S FULL Y PAGE R RANGE", b"O SORT F FILTER",
-             b"UP DOWN N/P PAGE", b"G FIRST E LAST", b"I DETAIL C TOTALS", b"                BACK"]
-        };
-        for (row, label) in rows.iter_mut().zip(labels) { row.push(label); }
-        if page == Page::ReaderInspectFilter {
-            rows[4].push(class_name(model.class));
-            write_span(&mut rows[5], start, bytes.len());
+    if matches!(page,Page::ReaderInspectFilter|Page::ReaderInspectFilterMore){
+        let second=page==Page::ReaderInspectFilterMore;
+        rows[0].push(if second{b"BYTE CLASS FILTER 2/2"}else{b"BYTE CLASS FILTER 1/2"});
+        rows[1].push(b"ACTIVE ");rows[1].push(class_name(model.class));
+        for (line,(_,class,label)) in rows[2..5].iter_mut().zip(byte_class_choices(second)){
+            line.push(if model.class==class{b"> "}else{b"  "});line.push(label);
         }
+        write_span(&mut rows[5],start,bytes.len());
+        rows[6].push(b"NEXT            BACK");
+        return rows;
+    }
+    if page==Page::ReaderInspectHelp{
+        let labels:[&[u8];7]=[b"INSPECTOR KEYS",b"S FULL Y PAGE R RANGE",b"O SORT F FILTER",b"UP DOWN N/P PAGE",
+            b"G FIRST E LAST",b"I DETAIL C TOTALS",b"                BACK"];
+        for (row,label) in rows.iter_mut().zip(labels){row.push(label);}
         return rows;
     }
     if matches!(page, Page::ReaderInspectTotals | Page::ReaderInspectPercent) {

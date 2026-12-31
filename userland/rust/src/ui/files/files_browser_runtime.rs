@@ -223,7 +223,11 @@ impl Pane {
                 if first{self.reader_key(b'p');}
                 true
             },
-            Page::ReaderInspectPercent|Page::ReaderInspectHelp|Page::ReaderInspectFilter=>true,
+            Page::ReaderInspectFilter|Page::ReaderInspectFilterMore=>{
+                if first{self.reader_key(b'n');}
+                true
+            },
+            Page::ReaderInspectPercent|Page::ReaderInspectHelp=>true,
             Page::ReaderCompare=>{
                 let model=&self.reader.comparison;
                 let key=if model.baseline_len().is_none(){if first{b'b'}else{b'h'}}
@@ -330,6 +334,13 @@ impl Pane {
             if let Some(index)=self.reader.tools.visible_visit(cursor,row as usize){
                 self.page=Page::ReaderTrail(index);
                 self.preview_len=0;
+            }
+            return;
+        }
+        if matches!(self.page,Page::ReaderInspectFilter|Page::ReaderInspectFilterMore){
+            let second=self.page==Page::ReaderInspectFilterMore;
+            if let Some((key,_,_))=crate::files_browser_view::byte_class_choices(second).get(row as usize){
+                self.reader_key(*key);
             }
             return;
         }
@@ -1032,7 +1043,11 @@ impl Pane {
             }
             return;
         }
-        if self.page == Page::ReaderInspectFilter {
+        if matches!(self.page,Page::ReaderInspectFilter|Page::ReaderInspectFilterMore) {
+            if key==b'n'{
+                self.page=if self.page==Page::ReaderInspectFilter{Page::ReaderInspectFilterMore}else{Page::ReaderInspectFilter};
+                return;
+            }
             let class = match key {
                 b'a' => Class::All, b'l' => Class::Letter, b'd' => Class::Digit,
                 b'w' => Class::Whitespace, b'p' => Class::Punctuation, b'b' => Class::Binary,
