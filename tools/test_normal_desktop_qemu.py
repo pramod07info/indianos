@@ -3865,6 +3865,26 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     expect(original,1,"DISK ORDER  1/3")
     expect(original,2,"> FILE README")
     expect(original,5,"PREVIOUS VIEW RETURNED")
+    # Review the actual two sets of rules without applying or updating a slot.
+    for key in ("w","p","i","c","d"):
+        acknowledged_key(session,key,action)
+    values=shot("saved-view-exact-rules")
+    expect(values,0,"VIEW ORDER AND SCOPE")
+    expect(values,2,"NOW ALL DISK")
+    expect(values,3,"SAVED FILES NAME A-Z")
+    expect(values,4,"NOW MATCH CONTAINS")
+    expect(values,5,"SAVED MATCH PREFIX")
+    acknowledged_key(session,"ret",action)
+    expect(shot("saved-view-rule-enter-inert"),0,"VIEW ORDER AND SCOPE")
+    for key in ("tab","l","w","s","i","d"):
+        acknowledged_key(session,key,action)
+    update_values=shot("saved-view-update-exact-rules")
+    expect(update_values,0,"UPDATE ORDER AND SCOPE")
+    expect(update_values,2,"NOW ALL DISK")
+    expect(update_values,3,"SAVED FILES NAME A-Z")
+    for key in ("tab","tab","tab","tab"):
+        acknowledged_key(session,key,action)
+    expect(shot("saved-view-update-review-canceled"),1,"DISK ORDER  1/3")
     for key in ("w","ret"):
         acknowledged_key(session,key,action)
     expect(shot("saved-view-noop-reapply"),1,"NAME A TO Z 1/1")
