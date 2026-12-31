@@ -200,12 +200,15 @@ pub fn sort_mode_fields(browser:&Browser,status:ListingStatus,second:bool)->[Fie
     let mut rows=[Field::new();FIELD_ROWS.len()];
     rows[0].push(if second{b"FILES SORT 2/2"}else{b"FILES SORT 1/2"});
     if status==ListingStatus::Ready{
-        rows[1].push(b"CURRENT ORDER MARKED");
-        let labels:[&[u8];3]=if second{[b"1 FOLDERS FIRST",b"2 EXTENSION A-Z",b"3 NATURAL NUMBER"]}
+        rows[1].push(b"ACTIVE >  RESULT RANK");
+        let labels:[&[u8];3]=if second{[b"1 FOLDERS",b"2 EXTENSION",b"3 NATURAL"]}
             else{[b"1 DISK ORDER",b"2 NAME A-Z",b"3 NAME Z-A"]};
         for (i,label) in labels.into_iter().enumerate(){
             rows[i+2].push(if sort_choice(second,i)==Some(browser.order()){b"> "}else{b"  "});
             rows[i+2].push(label);
+            let (rank,count)=browser.order_preview(sort_choice(second,i).unwrap());
+            rows[i+2].push(b" ");rows[i+2].number(rank);
+            rows[i+2].push(b"/");rows[i+2].number(count);
         }
         rows[5].push(b"CHOOSE ROW OR 1-3");
     }else{rows[1].push(b"LIST UNAVAILABLE");rows[5].push(b"R REFRESH KEY");}

@@ -720,6 +720,14 @@ impl Browser {
         true
     }
 
+    /// Read-only destination rank for the current exact entry under an
+    /// alternate order, with all current criteria retained.
+    pub fn order_preview(&self,order:Order)->(usize,usize){
+        let mut view=self.current_view();view.order=order;
+        let (ranked,count)=self.rank_view(&view,true);
+        (self.index(&ranked).map_or(0,|i|i+1),count)
+    }
+
     pub fn sort_by_extension(&mut self) {
         self.order = Order::ExtensionAscending;
         self.revalidate_selection();

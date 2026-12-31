@@ -1723,3 +1723,23 @@ fn direct_sort_chooser_maps_each_visible_row_and_marks_only_the_active_mode(){
         assert!(unavailable[2..5].iter().all(|f|f.bytes()==b" "));
     }
 }
+
+#[test]
+fn sort_chooser_rank_previews_are_exact_and_never_mutate_the_current_view(){
+    use files_browser::Order;
+    use files_browser_view::{sort_mode_fields,ListingStatus};
+    let mut b=Browser::new();
+    b.refresh(b"f:file10\nf:file2\nf:file02\nd:docs\n").unwrap();
+    for &c in b"file"{b.filter_key(c);}
+    let selected=b.selected();let order=b.order();
+    assert_eq!(b.order_preview(Order::Source),(1,3));
+    assert_eq!(b.order_preview(Order::NaturalAscending),(3,3));
+    assert_eq!(b.order_preview(Order::NamesDescending),(2,3));
+    let fields=sort_mode_fields(&b,ListingStatus::Ready,true);
+    assert_eq!(fields[4].bytes(),b"  3 NATURAL 3/3");
+    assert_eq!(b.order(),order);assert_eq!(b.selected(),selected);
+    assert!(!b.can_return_listing());
+    b.filter_key(b'z');assert_eq!(b.order_preview(Order::NaturalAscending),(0,0));
+    assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,true)[4].bytes(),b"  3 NATURAL 0/0");
+    assert_eq!(b.selected(),None);assert!(!b.can_return_listing());
+}
