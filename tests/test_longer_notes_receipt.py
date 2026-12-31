@@ -17,10 +17,10 @@ finally:
 
 
 class LongerNotesReceiptTests(unittest.TestCase):
-    def fixture(self,folder):
+    def fixture(self,folder,larger=False):
         revision="a"*40
         size=(640,480)
-        for name,fields in receipt.PIXELS.items():
+        for name,fields in (receipt.LARGE_PIXELS if larger else receipt.PIXELS).items():
             pixels=bytearray(bytes((20,30,52))*(size[0]*size[1]))
             frame=(*size,bytes(pixels))
             x,y,span=harness.text_field_bounds(frame,"terminal")
@@ -35,6 +35,19 @@ class LongerNotesReceiptTests(unittest.TestCase):
                                         at=((y+dy+row*2+a)*size[0]+x+index*12+col*2+b)*3
                                         pixels[at:at+3]=b"\xff\xff\xff"
             (folder/name).write_bytes(b"P6\n640 480\n255\n"+pixels)
+        if larger:
+            for i in (1,2):
+                prefix=f"larger-document-cold-{i}"
+                (folder/(prefix+"-exact-readback.json")).write_text(json.dumps({
+                    "revision":revision,"viewport":list(size),"boot":i,"bytes":256,
+                    "body_sha256":receipt.digest(receipt.LARGER_NOTE_BODY),
+                    "exact_selected_volume_readback":True,"read_only_boot":i==2,"fixture_sha256":"c"*64,
+                }))
+                (folder/(prefix+".serial.log")).write_text(harness.READY+"\n"+
+                    (harness.LARGER_COMMIT if i==1 else harness.LARGER_READ)+"\n"+harness.STOPPED+"\n")
+            manifest=folder/"larger-document-manifest.json"
+            self.index(manifest,revision,larger=True)
+            return manifest,revision
         for i,body in enumerate((receipt.FIRST,receipt.SECOND,receipt.SECOND),start=1):
             prefix=f"longer-document-cold-{i}"
             (folder/(prefix+"-exact-readback.json")).write_text(json.dumps({
@@ -52,13 +65,28 @@ class LongerNotesReceiptTests(unittest.TestCase):
         self.index(manifest,revision)
         return manifest,revision
 
-    def index(self,manifest,revision):
+    def index(self,manifest,revision,larger=False):
         manifest.write_text(json.dumps({
-            "revision":revision,"viewport":[640,480],"boots":3,"iso_sha256":"d"*64,
+            "revision":revision,"viewport":[640,480],"boots":2 if larger else 3,"iso_sha256":"d"*64,
             "artifacts":[{"name":p.name,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()}
-                         for p in sorted(manifest.parent.glob("longer-document-cold-*"))],
+                         for p in sorted(manifest.parent.glob("larger-document-cold-*" if larger else "longer-document-cold-*"))],
         }))
 
+    def test_larger_exact_body_and_readonly_continuity_rejects_rehashed_tampering(self):
+        with tempfile.TemporaryDirectory() as d:
+            manifest,revision=self.fixture(Path(d),larger=True)
+            receipt.verify_larger(manifest,revision,"640x480","d"*64)
+            with self.assertRaises(ValueError):
+                receipt.verify_larger(manifest,revision,"640x480","e"*64)
+            p=manifest.parent/"larger-document-cold-2-exact-readback.json"
+            original=json.loads(p.read_text())
+            for field,value in (("body_sha256",receipt.digest(receipt.LARGER_NOTE_BODY[:-1])),
+                                ("bytes",255),("fixture_sha256","e"*64)):
+                wrong=dict(original);wrong[field]=value;p.write_text(json.dumps(wrong));self.index(manifest,revision,larger=True)
+                with self.assertRaises(ValueError):
+                    receipt.verify_larger(manifest,revision,"640x480","d"*64)
+            p.write_text(json.dumps(original));self.index(manifest,revision,larger=True)
+            receipt.verify_larger(manifest,revision,"640x480","d"*64)
     def test_mixed_case_fixture_uses_only_fixed_physical_keys_and_fresh_acks(self):
         session=Mock();session.output=bytearray()
         def send(_):session.output.extend((harness.ACK+"\n").encode())

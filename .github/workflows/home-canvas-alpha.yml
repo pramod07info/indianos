@@ -127,8 +127,10 @@ jobs:
             --longer-document-revision "$EXPECTED_SHA" --longer-document-viewport "$EXPECTED_VIEWPORT"
           mapfile -t manifests < <(find build/longer-notes-evidence -type f -name longer-document-manifest.json)
           test "${#manifests[@]}" -eq 1
+          mapfile -t larger < <(find build/longer-notes-evidence -type f -name larger-document-manifest.json)
+          test "${#larger[@]}" -eq 1
           python3 tools/verify_longer_notes_receipt.py --manifest "${manifests[0]}" \
-            --revision "$EXPECTED_SHA" --expected-viewport "$EXPECTED_VIEWPORT"
+            --larger-manifest "${larger[0]}" --revision "$EXPECTED_SHA" --expected-viewport "$EXPECTED_VIEWPORT"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

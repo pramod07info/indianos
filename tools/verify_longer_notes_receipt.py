@@ -10,7 +10,8 @@ import re
 
 from verify_home_canvas_alpha_receipt import unique_object, HEX_SHA256
 from test_normal_desktop_qemu import (NAMED_COMMIT, READY, STOPPED, verify_text_pixels, verify_document_text_pixels,
-                                      LONGER_NOTE_FIRST, LONGER_NOTE_SECOND, LONGER_NOTE_COPY)
+                                      LONGER_NOTE_FIRST, LONGER_NOTE_SECOND, LONGER_NOTE_COPY,
+                                      LARGER_NOTE_BODY, LARGER_COMMIT, LARGER_READ)
 from test_r029_desktop_qemu import parse_ppm
 
 VIEWPORTS = {"640x480": (640, 480), "1280x800": (1280, 800)}
@@ -47,12 +48,62 @@ PIXELS = {
 }
 
 
+LARGE_PIXELS={
+    "larger-document-cold-1-mode.ppm": (("UP 256 BYTE EDITOR",-19,False),),
+    "larger-document-cold-1-full-draft.ppm": (("EDIT longdoc C16",-58,True),
+        (">"+LARGER_NOTE_BODY[-15:].decode(),-38,True)),
+    "larger-document-cold-1-limit.ppm": (("256 BYTE LIMIT",0,False),),
+    "larger-document-cold-1-preview.ppm": (("SAVE longdoc",-58,True),
+        ("ENT SAVE TAB L007/007R",0,False)),
+    "larger-document-cold-1-cancelled.ppm": (("EDIT longdoc C16",-58,True),),
+    "larger-document-cold-1-saved.ppm": (("SAVED longdoc",-58,True),
+        (" "+LARGER_NOTE_BODY[:20].decode(),-38,True)),
+    "larger-document-cold-2-confirm.ppm": (("OPEN 256 BYTE NOTE",-58,False),
+        ("longdoc",-38,True)),
+    "larger-document-cold-2-opened.ppm": (("EDIT longdoc C01",-58,True),
+        (">"+LARGER_NOTE_BODY[:20].decode(),-38,True)),
+    "larger-document-cold-2-last-row-tools.ppm": (("TOOLS R013 C01 C COPY",-58,False),),
+    "larger-document-cold-2-last-row.ppm": ((">"+LARGER_NOTE_BODY[-15:].decode(),-38,True),),
+    "larger-document-cold-2-unchanged.ppm": (("NO CHANGES TO SAVE",0,False),),
+}
+
+
 def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
 def load(path: Path):
     return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+
+
+def verify_index(manifest,result,geometry,prefix,pixels):
+    files = result.get("artifacts")
+    if not isinstance(files, list):
+        raise ValueError("missing artifacts")
+    indexed = {}
+    for entry in files:
+        if not isinstance(entry, dict) or set(entry) != {"name", "sha256"}:
+            raise ValueError("invalid artifact entry")
+        name, sha = entry["name"], entry["sha256"]
+        if (not isinstance(name, str) or Path(name).name != name
+                or not name.startswith(prefix) or name in indexed
+                or not isinstance(sha, str) or not HEX_SHA256.fullmatch(sha)):
+            raise ValueError("noncanonical artifact")
+        path = manifest.parent / name
+        if path.is_symlink() or not path.is_file() or digest(path.read_bytes()) != sha:
+            raise ValueError(f"missing or changed artifact: {name}")
+        indexed[name] = path
+        if name.endswith(".ppm") and parse_ppm(path)[:2] != geometry:
+            raise ValueError(f"wrong screenshot viewport: {name}")
+    actual = {p.name for p in manifest.parent.iterdir() if p.is_file() and p.name.startswith(prefix)}
+    if set(indexed) != actual or not set(pixels).issubset(indexed):
+        raise ValueError("incomplete artifact set")
+    for name, fields in pixels.items():
+        frame = parse_ppm(indexed[name])
+        for label,dy,document in fields:
+            if document:verify_document_text_pixels(frame,label,(0,dy))
+            else:verify_text_pixels(frame,"terminal",label,(0,dy))
+    return indexed
 
 
 def verify(manifest: Path, revision: str, viewport: str) -> None:
@@ -63,32 +114,7 @@ def verify(manifest: Path, revision: str, viewport: str) -> None:
         raise ValueError("incorrect revision, viewport or boot count")
     if not HEX_SHA256.fullmatch(str(result.get("iso_sha256", ""))):
         raise ValueError("missing ISO digest")
-    files = result.get("artifacts")
-    if not isinstance(files, list):
-        raise ValueError("missing artifacts")
-    indexed = {}
-    for entry in files:
-        if not isinstance(entry, dict) or set(entry) != {"name", "sha256"}:
-            raise ValueError("invalid artifact entry")
-        name, sha = entry["name"], entry["sha256"]
-        if (not isinstance(name, str) or Path(name).name != name
-                or not name.startswith("longer-document-cold-") or name in indexed
-                or not isinstance(sha, str) or not HEX_SHA256.fullmatch(sha)):
-            raise ValueError("noncanonical artifact")
-        path = manifest.parent / name
-        if path.is_symlink() or not path.is_file() or digest(path.read_bytes()) != sha:
-            raise ValueError(f"missing or changed artifact: {name}")
-        indexed[name] = path
-        if name.endswith(".ppm") and parse_ppm(path)[:2] != geometry:
-            raise ValueError(f"wrong screenshot viewport: {name}")
-    actual = {p.name for p in manifest.parent.iterdir() if p.is_file() and p.name.startswith("longer-document-cold-")}
-    if set(indexed) != actual or not set(PIXELS).issubset(indexed):
-        raise ValueError("incomplete artifact set")
-    for name, fields in PIXELS.items():
-        frame = parse_ppm(indexed[name])
-        for label,dy,document in fields:
-            if document:verify_document_text_pixels(frame,label,(0,dy))
-            else:verify_text_pixels(frame,"terminal",label,(0,dy))
+    indexed = verify_index(manifest,result,geometry,"longer-document-cold-",PIXELS)
     disks = []
     for i, body in enumerate((FIRST, SECOND, SECOND), start=1):
         prefix = f"longer-document-cold-{i}"
@@ -117,14 +143,48 @@ def verify(manifest: Path, revision: str, viewport: str) -> None:
         raise ValueError("incorrect replace or read-only fixture digest")
 
 
+def verify_larger(manifest:Path,revision:str,viewport:str,iso_sha256:str)->None:
+    result=load(manifest);geometry=VIEWPORTS[viewport]
+    if (not re.fullmatch(r"[0-9a-f]{40}",revision) or result.get("revision")!=revision
+            or result.get("viewport")!=list(geometry) or result.get("boots")!=2
+            or result.get("iso_sha256")!=iso_sha256 or not HEX_SHA256.fullmatch(iso_sha256)):
+        raise ValueError("incorrect larger revision, viewport, ISO or boot count")
+    indexed=verify_index(manifest,result,geometry,"larger-document-cold-",LARGE_PIXELS)
+    disks=[]
+    for i in (1,2):
+        prefix=f"larger-document-cold-{i}"
+        try:
+            boot=load(indexed[prefix+"-exact-readback.json"])
+            serial=indexed[prefix+".serial.log"].read_bytes().replace(b"\r",b"")
+        except KeyError as exc:
+            raise ValueError("missing larger cold boot evidence") from exc
+        if (boot.get("revision")!=revision or boot.get("viewport")!=list(geometry)
+                or boot.get("boot")!=i or boot.get("bytes")!=256
+                or boot.get("body_sha256")!=digest(LARGER_NOTE_BODY)
+                or boot.get("exact_selected_volume_readback") is not True
+                or boot.get("read_only_boot") is not (i==2)
+                or not HEX_SHA256.fullmatch(str(boot.get("fixture_sha256","")))):
+            raise ValueError(f"invalid larger exact readback receipt: {i}")
+        disks.append(boot["fixture_sha256"])
+        lines=serial.splitlines()
+        if (lines.count(READY.encode())!=1 or lines.count(STOPPED.encode())!=1
+                or serial.count(LARGER_COMMIT.encode())!=(1 if i==1 else 0)
+                or serial.count(LARGER_READ.encode())!=(0 if i==1 else 1)
+                or NAMED_COMMIT.encode() in serial or b"FATAL" in serial or b"FAULTED" in serial):
+            raise ValueError(f"invalid larger guest storage evidence: {i}")
+    if disks[0]!=disks[1]:raise ValueError("larger read-only fixture changed")
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", required=True, type=Path)
+    parser.add_argument("--larger-manifest", type=Path)
     parser.add_argument("--revision", required=True)
     parser.add_argument("--expected-viewport", required=True, choices=VIEWPORTS)
     args = parser.parse_args()
     try:
         verify(args.manifest, args.revision, args.expected_viewport)
+        if args.larger_manifest:
+            verify_larger(args.larger_manifest,args.revision,args.expected_viewport,load(args.manifest)["iso_sha256"])
     except (OSError, ValueError, AssertionError) as error:
         parser.exit(1, f"Invalid longer Notes evidence: {error}\n")
     print(f"Verified exact longer Notes cold boot evidence: {args.revision} {args.expected_viewport}")
