@@ -503,7 +503,6 @@ impl Calculator{
    fitted_label(row,42,h-223,232,self.status,true,ink);
    return;
   }
-  row.text(162,h-281,b"TYPE TAB",ink);
   if !(h-254..h-204).contains(&row.y){return;}
   if let Some((op,b))=self.repeat.filter(|_|self.first.is_none()&&self.result){
    row.text(42,h-254,b"REPEAT",ink);
@@ -528,7 +527,7 @@ impl Calculator{
 const fn key(x:i32,bottom:i32,action:Key,label:&'static [u8])->LauncherChoice{
  ((x,bottom,76,28),LauncherAction::Calculator(action),label,b"")
 }
-pub(super) const CHOICES:[LauncherChoice;22]=[
+pub(super) const CHOICES:[LauncherChoice;23]=[
  key(32,200,Key::Digit(7),b"7"),key(112,200,Key::Digit(8),b"8"),key(192,200,Key::Digit(9),b"9"),key(272,200,Key::Op(Operator::Div),b"DIV"),
  key(32,169,Key::Digit(4),b"4"),key(112,169,Key::Digit(5),b"5"),key(192,169,Key::Digit(6),b"6"),key(272,169,Key::Op(Operator::Mul),b"MUL"),
  key(32,138,Key::Digit(1),b"1"),key(112,138,Key::Digit(2),b"2"),key(192,138,Key::Digit(3),b"3"),key(272,138,Key::Op(Operator::Sub),b"SUB"),
@@ -537,13 +536,15 @@ pub(super) const CHOICES:[LauncherChoice;22]=[
  ((272,76,76,28),LauncherAction::Settings(SettingsPage::Home),b"BACK",b""),
  ((278,289,70,30),LauncherAction::CalculatorHistory(HistoryAction::Open),b"HIST",b""),
  ((278,222,70,22),LauncherAction::Calculator(Key::ClearEntry),b"CE",b""),
+ ((158,289,116,22),LauncherAction::DecimalMode(true),b"DECIMAL",b""),
 ];
-const CANCEL_OP_CHOICES:[LauncherChoice;22]={
+const CANCEL_OP_CHOICES:[LauncherChoice;23]={
  let mut choices=CHOICES;
  choices[21]=((278,222,70,22),LauncherAction::Calculator(Key::CancelOp),b"UNDO",b"");
  choices
 };
 pub(super) const HISTORY_ENTRY:usize=20;
+pub(super) const DECIMAL_ENTRY:usize=22;
 const fn history_choice(x:i32,bottom:i32,width:i32,action:HistoryAction,label:&'static [u8])->LauncherChoice{
  ((x,bottom,width,28),LauncherAction::CalculatorHistory(action),label,b"")
 }
@@ -884,6 +885,7 @@ mod routing_tests{
    for _ in 0..3{m.control(b"K\t").unwrap();}
    assert_eq!(m.launcher_focus,Some(21));
    m.control(b"K\n").unwrap();assert_eq!(m.calculator.first,Some((128,Operator::Div)));assert!(!m.calculator.typed);
+   m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(DECIMAL_ENTRY));
    for _ in 0..2{m.control(b"K\t").unwrap();}
    assert_eq!(m.launcher_focus,Some(1));
    m.control(b"K\n").unwrap();

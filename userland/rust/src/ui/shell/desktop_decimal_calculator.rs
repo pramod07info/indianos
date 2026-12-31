@@ -1,6 +1,7 @@
 //! Native bounded fixed-point arithmetic, separate from retained integer
 //! calculator input and history. No floating-point, storage or app dispatch.
-use super::desktop_calculator::{Key,Operator,ArithmeticError};
+use super::desktop_calculator::{self,Key,Operator,ArithmeticError};
+use super::{LauncherAction,LauncherChoice,SceneRow};
 const SCALE:i64=1000;
 const LIMIT:i64=999_999_999; // 999999.999; two scaled operands multiply in i64.
 const PLACES:u8=3;
@@ -145,7 +146,51 @@ impl DecimalCalculator{
   }
  }
  pub(super) fn value(self)->([u8;12],usize){format_value(self.units,self.negative,self.places)}
+ pub(super) fn choices(self)->&'static[LauncherChoice]{
+  if self.can_cancel_op(){&CANCEL_CHOICES}else{&CHOICES}
+ }
+ pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,large:bool){
+  let top=if large{266}else{254};let second=if large{244}else{236};let status=if large{223}else{218};
+  if !(h-top..h-status+if large{21}else{14}).contains(&row.y){return;}
+  let mut field=|x,y,span,text:&[u8]|super::dock_quick::fitted_label(row,x,h-y,span,text,large,ink);
+  let repeat=self.repeat.filter(|_|self.result&&self.first.is_none());
+  let operand=repeat.map(|(op,b)|(b,op)).or(self.first);
+  field(42,top,76,if repeat.is_some(){b"REPEAT"}else{b"FIRST"});
+  if let Some((value,op))=operand{
+   let (digits,n)=format_value(value,value<0,used_places(value));
+   field(124,top,136,&digits[..n]);field(268,if large{second}else{top},80,op.label());
+  }else{field(124,top,136,b"NONE");}
+  field(42,second,76,b"VALUE");
+  let (digits,n)=self.value();field(124,second,136,&digits[..n]);
+  field(42,status,232,self.status);
+ }
+
 }
+
+// Reuse the existing native calculator keypad geometry. The integer
+// remainder key becomes the decimal point; back returns to the same
+// integer calculator session, and the current-entry clear is retained.
+const fn page_choices()->[LauncherChoice;21]{
+ let mut choices=[((0,0,0,0),LauncherAction::DecimalMode(false),b"" as &[u8],b"" as &[u8]);21];
+ let mut i=0;
+ while i<19{
+  let (rect,action,label,selected)=desktop_calculator::CHOICES[i];
+  if let LauncherAction::Calculator(key)=action{
+   choices[i]=(rect,LauncherAction::DecimalCalculator(DecimalKey::Key(key)),label,selected);
+  }
+  i+=1;
+ }
+ choices[17]=(desktop_calculator::CHOICES[17].0,LauncherAction::DecimalCalculator(DecimalKey::Point),b".",b"");
+ choices[19]=(desktop_calculator::CHOICES[19].0,LauncherAction::DecimalMode(false),b"INT",b"");
+ choices[20]=(desktop_calculator::CHOICES[21].0,LauncherAction::DecimalCalculator(DecimalKey::Key(Key::ClearEntry)),b"CE",b"");
+ choices
+}
+const CHOICES:[LauncherChoice;21]=page_choices();
+const CANCEL_CHOICES:[LauncherChoice;21]={
+ let mut choices=CHOICES;
+ choices[20]=(desktop_calculator::CHOICES[21].0,LauncherAction::DecimalCalculator(DecimalKey::Key(Key::CancelOp)),b"UNDO",b"");
+ choices
+};
 
 #[cfg(test)]
 mod tests{
@@ -187,4 +232,42 @@ mod tests{
   type_keys(&mut c,b"e2=");assert_eq!(text(c),b"1.25");
   type_keys(&mut c,b".5");assert_eq!(text(c),b"0.5");
  }
+ #[test]fn native_decimal_mode_is_an_explicit_modal_and_preserves_the_integer_session(){
+  use super::super::{Manager,SettingsPage,desktop_launch};
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut wire=[0u8;64];wire[..4].copy_from_slice(b"IWM1");wire[4..8].copy_from_slice(&1u32.to_le_bytes());
+   wire[8..10].copy_from_slice(&w.to_le_bytes());wire[10..12].copy_from_slice(&h.to_le_bytes());wire[12]=1;
+   for (at,x,y) in [(16,45u16,75u16),(32,290,170)]{
+    for (off,v) in [(0,x),(2,y),(4,320),(6,240)]{wire[at+off..at+off+2].copy_from_slice(&v.to_le_bytes());}
+    wire[at+8]=1;
+   }
+   let mut m=Manager::new(&wire).unwrap();let original=m.frame.windows;
+   let click=|m:&mut Manager,x:u16,y:u16|{
+    let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();
+    m.control(&[b'M',a,b,c,d,1]).unwrap();m.control(&[b'M',a,b,c,d,0]).unwrap();
+   };
+   m.control(b"Ka").unwrap();m.control(b"Ks").unwrap();
+   for k in b"commands"{m.control(&[b'Q',*k]).unwrap();}m.control(b"K\n").unwrap();
+   for k in b"math"{m.control(&[b'Q',*k]).unwrap();}m.control(b"K\n").unwrap();
+   for k in b"7+"{m.control(&[b'U',*k]).unwrap();}
+   let integer=m.calculator;
+   click(&mut m,205,h-274);
+   assert!(m.settings==Some(SettingsPage::DecimalCalculator));
+   assert_eq!(m.acknowledgement_mode(),desktop_launch::UTILITY_INPUT);
+   for k in b"0.1+0.2="{m.control(&[b'U',*k]).unwrap();}
+   assert_eq!(text(m.decimal_calculator),b"0.3");assert_eq!(m.calculator,integer);
+   // Real point button begins a fresh fractional entry after the result.
+   click(&mut m,150,h-62);click(&mut m,150,h-124);
+   assert_eq!(text(m.decimal_calculator),b"0.2");
+   let decimal=m.decimal_calculator;
+   click(&mut m,310,h-62);assert!(m.settings==Some(SettingsPage::Calculator));
+   assert_eq!(m.launcher_focus,Some(desktop_calculator::DECIMAL_ENTRY));assert_eq!(m.calculator,integer);
+   m.control(b"K\n").unwrap();assert_eq!(m.decimal_calculator,decimal);
+   // Authenticated input loss resets both registers, not focus/windows.
+   m.control(b"U\0").unwrap();assert_eq!(m.decimal_calculator,DecimalCalculator::new());
+   assert_eq!(m.calculator,desktop_calculator::Calculator::new());assert_eq!(m.frame.windows,original);
+   assert_eq!(m.front(),1);assert!(!m.open_notes);
+  }
+ }
+
 }

@@ -663,6 +663,11 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         suffix = field.removeprefix("calculator-summary-")
         x, offset, count = (174,{"count":249,"min":226,"max":203,"total":180}[suffix],174)
         y=height-offset
+    elif field.startswith("decimal-calc-"):
+        suffix=field.removeprefix("decimal-calc-")
+        x,offset,count={"title":(36,281,144),"first":(124,254,136),"operator":(268,254,80),
+                        "value":(124,236,136),"status":(42,218,232),"point":(122,71,56)}[suffix]
+        y=height-offset
     elif field.startswith("calculator-division-"):
         suffix=field.removeprefix("calculator-division-")
         if suffix in ("quotient","remainder","numerator","denominator"):
@@ -686,7 +691,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         y = height - offset
     elif field.startswith("calculator-"):
         suffix = field.removeprefix("calculator-")
-        x, offset, count = {"title": (36, 281, 120), "hint": (162, 281, 108),
+        x, offset, count = {"title": (36, 281, 120), "hint": (162, 281, 108), "mode": (168, 285, 92),
                             "first-label": (42, 254, 72), "first": (114, 254, 132), "operator": (260, 254, 84),
                             "value": (114, 236, 132), "status": (42, 218, 232), "clear-entry": (288, 218, 48)}[suffix]
         y = height - offset
@@ -5495,7 +5500,7 @@ def utility_keys(session: QemuSession, *keys: str) -> None:
     # Direct physical key presses through the authenticated PID1 modal;
     # no UART typing or injection into the calculator model.
     allowed = {"shift-equal", "shift-a", "shift-8", "shift-5", "minus", "slash",
-               "equal", "backspace", "s", "x", "e", "c", "n", "h", "t", "f", "k", "m", "g", "i", *"0123456789"}
+               "equal", "backspace", "dot", "s", "x", "e", "c", "n", "h", "t", "f", "k", "m", "g", "i", *"0123456789"}
     for key in keys:
         if key not in allowed:
             raise AssertionError("unapproved physical utility key")
@@ -5563,7 +5568,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     press("ret", selected)
     opened_calc = shot("calculator-open")
     verify_text_pixels(opened_calc, "calculator-title", "CALCULATOR")
-    verify_text_pixels(opened_calc, "calculator-hint", "TYPE TAB")
+    verify_text_pixels(opened_calc, "calculator-mode", "DECIMAL")
     verify_text_pixels(opened_calc, "calculator-history-entry", "HIST")
     verify_text_pixels(opened_calc, "calculator-first", "NONE")
     verify_text_pixels(opened_calc, "calculator-value", "0")
@@ -5583,8 +5588,8 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     for _ in range(3):
         press("tab", "desktop Apps keyboard focus advanced")
     press("ret", selected)
-    # The next two focus steps reach 7 and 8; Enter stages 8.
-    for _ in range(2):
+    # Decimal mode is appended after CE; wrap from there to 7 and 8.
+    for _ in range(3):
         press("tab", "desktop Apps keyboard focus advanced")
     press("ret", selected)
     click(utility_park, (230, height - 62))
@@ -5930,6 +5935,38 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     press("ret",selected)
     click(utility_park,(100,height-90));click(utility_park,(100,height-90))
     verify_text_pixels(shot("calculator-truncated-review-kept"),"calculator-value","2")
+    enter_utility("x","9","shift-equal") # Integer expression remains pending across mode review.
+    click(utility_park,(205,height-274))
+    dec=shot("decimal-mode-open")
+    for field,value in (("title","DECIMAL CALC"),("first","NONE"),("value","0"),("point",".")):
+        verify_text_pixels(dec,"decimal-calc-"+field,value)
+    enter_utility("0","dot","1","shift-equal","0","dot","2","equal")
+    exact_decimal=shot("decimal-mode-exact-add")
+    verify_text_pixels(exact_decimal,"decimal-calc-value","0.3")
+    verify_text_pixels(exact_decimal,"decimal-calc-status","RESULT")
+    click(utility_park,(150,height-62)) # Pointer decimal point starts a fresh entry.
+    verify_text_pixels(shot("decimal-mode-pointer-point"),"decimal-calc-value","0.")
+    enter_utility("5","1","2","3")
+    invalid_decimal=shot("decimal-mode-rejected-fourth-place")
+    verify_text_pixels(invalid_decimal,"decimal-calc-value","0.512")
+    verify_text_pixels(invalid_decimal,"decimal-calc-status","THREE PLACES MAX")
+    enter_utility("equal")
+    inert_decimal=shot("decimal-mode-invalid-equal-inert")
+    verify_text_pixels(inert_decimal,"decimal-calc-value","0.512")
+    verify_text_pixels(inert_decimal,"decimal-calc-status","THREE PLACES MAX")
+    enter_utility("backspace")
+    recovered_decimal=shot("decimal-mode-rejection-recovered")
+    verify_text_pixels(recovered_decimal,"decimal-calc-value","0.512")
+    verify_text_pixels(recovered_decimal,"decimal-calc-status","CHOOSE AN OPERATOR")
+    enter_utility("x","7","slash","3","equal")
+    truncated_decimal=shot("decimal-mode-truncated-result")
+    verify_text_pixels(truncated_decimal,"decimal-calc-value","2.333")
+    verify_text_pixels(truncated_decimal,"decimal-calc-status","RESULT TRUNCATED")
+    click(utility_park,(310,height-62)) # Return to the original integer entry.
+    integer_again=shot("decimal-mode-integer-return")
+    for field,value in (("title","CALCULATOR"),("first","9"),("operator","ADD"),
+                        ("value","0"),("status","ENTER SECOND NUMBER")):
+        verify_text_pixels(integer_again,"calculator-"+field,value)
     click(utility_park, (310, height - 62))  # Back to Settings.
     verify_text_pixels(shot("calculator-back"), "settings-title", "SETTINGS")
     click(utility_park, (60, height - 24))

@@ -1836,7 +1836,7 @@ class NormalDesktopControls(unittest.TestCase):
             # exact retained history after explicit Clear. Keep all earlier
             # checks and require this new ordered sequence independently.
             # Division/remainder adds 33 actual quotient/rational/decimal and return checks.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 648)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 668)
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
                     ("calculator-history-result","16")]
@@ -1849,6 +1849,12 @@ class NormalDesktopControls(unittest.TestCase):
                 division=[("calculator-division-"+field,value) for field,value in zip(
                     ("quotient","remainder","numerator","denominator","decimal-mode","decimal-value"),values)]
                 self.assertTrue(any(actual[i:i+len(division)]==division for i in range(len(actual))))
+            decimal=[("decimal-calc-value","0.3"),("decimal-calc-status","RESULT")]
+            self.assertTrue(any(actual[i:i+len(decimal)]==decimal for i in range(len(actual))))
+            blocked=[("decimal-calc-value","0.512"),("decimal-calc-status","THREE PLACES MAX")]
+            self.assertEqual(sum(actual[i:i+len(blocked)]==blocked for i in range(len(actual))),2)
+            truncated=[("decimal-calc-value","2.333"),("decimal-calc-status","RESULT TRUNCATED")]
+            self.assertTrue(any(actual[i:i+len(truncated)]==truncated for i in range(len(actual))))
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-byte-order"],
                 ["BYTE ORDER VIEW","BIG ENDIAN","80 00 00 01","LITTLE ENDIAN","01 00 00 80","NO MEMORY READ","80 00 00 01","16 BIT WORD HALVES","HIGH WORD","LOW WORD","SIGNED WORD HALVES","80 00 00 01","SWAP PREVIEW ONLY","80 00 00 01","80 00 00 01"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-word-half-value"],["32768","8000","1","1","-32768","8000","1","1","16777344","1000080","98304","18000"])
