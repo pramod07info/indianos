@@ -663,6 +663,13 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         suffix = field.removeprefix("calculator-summary-")
         x, offset, count = (174,{"count":249,"min":226,"max":203,"total":180}[suffix],174)
         y=height-offset
+    elif field.startswith("decimal-history-"):
+        suffix=field.removeprefix("decimal-history-")
+        if suffix=="accuracy":
+            x,offset,count=42,157,306
+        else:
+            x,offset,count=174,{"first":249,"operator":226,"second":203,"result":180}[suffix],174
+        y=height-offset
     elif field.startswith("decimal-calc-"):
         suffix=field.removeprefix("decimal-calc-")
         x,offset,count={"title":(36,281,144),"first":(124,254,136),"operator":(268,254,80),
@@ -888,7 +895,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
+    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-history-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
@@ -5962,6 +5969,24 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     truncated_decimal=shot("decimal-mode-truncated-result")
     verify_text_pixels(truncated_decimal,"decimal-calc-value","2.333")
     verify_text_pixels(truncated_decimal,"decimal-calc-status","RESULT TRUNCATED")
+    click(utility_park,(310,height-274))
+    decimal_list=shot("decimal-history-list")
+    verify_text_pixels(decimal_list,"settings-title","DECIMAL HISTORY")
+    verify_text_pixels(decimal_list,"calculator-history-row-0","1 TRUNC 2.333")
+    click(utility_park,(100,height-236))
+    decimal_record=shot("decimal-history-item")
+    verify_text_pixels(decimal_record,"settings-title","DECIMAL ITEM")
+    for field,value in (("first","7"),("operator","DIV"),("second","3"),("result","2.333"),
+                        ("accuracy","TRUNCATED 3 PLACES")):
+        verify_text_pixels(decimal_record,"decimal-history-"+field,value)
+    enter_utility("9","x","equal")
+    verify_text_pixels(shot("decimal-history-inert"),"decimal-history-result","2.333")
+    click(utility_park,(100,height-58))
+    staged_decimal=shot("decimal-history-replay-staged")
+    for field,value in (("first","7"),("operator","DIV"),("value","3"),("status","PRESS EQUAL")):
+        verify_text_pixels(staged_decimal,"decimal-calc-"+field,value)
+    press("ret",selected)
+    verify_text_pixels(shot("decimal-history-replay-kept"),"decimal-calc-value","2.333")
     click(utility_park,(310,height-62)) # Return to the original integer entry.
     integer_again=shot("decimal-mode-integer-return")
     for field,value in (("title","CALCULATOR"),("first","9"),("operator","ADD"),

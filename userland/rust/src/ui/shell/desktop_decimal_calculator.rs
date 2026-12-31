@@ -9,6 +9,10 @@ const HISTORY:usize=4;
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum DecimalKey{Key(Key),Point}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) enum HistoryPage{List,Detail(u8),Clear}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Replay,Clear,ConfirmClear,CancelClear}
 impl DecimalKey{
  pub(super) fn physical(key:u8)->Option<Self>{
   if key==b'.'{Some(Self::Point)}
@@ -177,12 +181,39 @@ impl DecimalCalculator{
  pub(super) fn history_label(self,slot:u8)->Option<([u8;20],usize)>{
   let record=self.record(slot)?;
   let (digits,n)=format_value(record.result,record.result<0,used_places(record.result));
-  let mut out=[0u8;20];out[..9].copy_from_slice(b"1 RESULT ");out[0]+=slot;
-  out[9..9+n].copy_from_slice(&digits[..n]);Some((out,9+n))
+  let prefix:&[u8]=if record.truncated{b"1 TRUNC "}else{b"1 RESULT "};
+  let mut out=[0u8;20];out[..prefix.len()].copy_from_slice(prefix);out[0]+=slot;
+  out[prefix.len()..prefix.len()+n].copy_from_slice(&digits[..n]);Some((out,prefix.len()+n))
  }
  pub(super) fn value(self)->([u8;12],usize){format_value(self.units,self.negative,self.places)}
  pub(super) fn choices(self)->&'static[LauncherChoice]{
   if self.can_cancel_op(){&CANCEL_CHOICES}else{&CHOICES}
+ }
+ pub(super) fn history_enabled(self,page:HistoryPage,action:HistoryAction)->bool{
+  match (page,action){
+   (HistoryPage::List,HistoryAction::Select(slot))=>self.has_record(slot),
+   (HistoryPage::List,HistoryAction::Clear)|(HistoryPage::Clear,HistoryAction::ConfirmClear)=>self.has_history(),
+   (HistoryPage::Detail(slot),HistoryAction::Use|HistoryAction::Replay)=>self.can_use(slot),
+   (HistoryPage::List|HistoryPage::Detail(_),HistoryAction::Back)|(HistoryPage::Clear,HistoryAction::CancelClear)=>true,
+   _=>false,
+  }
+ }
+ pub(super) fn draw_history(self,row:&mut SceneRow<'_>,h:i32,ink:u32,page:HistoryPage,large:bool){
+  if !(h-249..h-136).contains(&row.y){return;}
+  let mut field=|x,y,span,text:&[u8]|super::dock_quick::fitted_label(row,x,h-y,span,text,large,ink);
+  match page{
+   HistoryPage::List=>if !self.has_history(){field(42,249,306,b"NO CALCULATIONS");},
+   HistoryPage::Detail(slot)=>{
+    if let Some(record)=self.record(slot){
+     for (off,label,value) in [(249,b"FIRST".as_slice(),record.first),(203,b"SECOND",record.second),(180,b"RESULT",record.result)]{
+      let (digits,n)=format_value(value,value<0,used_places(value));field(42,off,124,label);field(174,off,174,&digits[..n]);
+     }
+     field(42,226,124,b"OPERATOR");field(174,226,174,record.operator.label());
+     field(42,157,306,if record.truncated{b"TRUNCATED 3 PLACES"}else{b"EXACT RESULT"});
+    }else{field(42,249,306,b"NO SUCH CALCULATION");}
+   },
+   HistoryPage::Clear=>{field(42,249,306,b"FORGET CALCULATIONS");field(42,226,306,b"CURRENT VALUE KEPT");},
+  }
  }
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,large:bool){
   let top=if large{266}else{254};let second=if large{244}else{236};let status=if large{223}else{218};
@@ -205,8 +236,9 @@ impl DecimalCalculator{
 // Reuse the existing native calculator keypad geometry. The integer
 // remainder key becomes the decimal point; back returns to the same
 // integer calculator session, and the current-entry clear is retained.
-const fn page_choices()->[LauncherChoice;21]{
- let mut choices=[((0,0,0,0),LauncherAction::DecimalMode(false),b"" as &[u8],b"" as &[u8]);21];
+pub(super) const HISTORY_ENTRY:usize=21;
+const fn page_choices()->[LauncherChoice;22]{
+ let mut choices=[((0,0,0,0),LauncherAction::DecimalMode(false),b"" as &[u8],b"" as &[u8]);22];
  let mut i=0;
  while i<19{
   let (rect,action,label,selected)=desktop_calculator::CHOICES[i];
@@ -218,14 +250,42 @@ const fn page_choices()->[LauncherChoice;21]{
  choices[17]=(desktop_calculator::CHOICES[17].0,LauncherAction::DecimalCalculator(DecimalKey::Point),b".",b"");
  choices[19]=(desktop_calculator::CHOICES[19].0,LauncherAction::DecimalMode(false),b"INT",b"");
  choices[20]=(desktop_calculator::CHOICES[21].0,LauncherAction::DecimalCalculator(DecimalKey::Key(Key::ClearEntry)),b"CE",b"");
+ choices[21]=(desktop_calculator::CHOICES[20].0,LauncherAction::DecimalHistory(HistoryAction::Open),b"HIST",b"");
  choices
 }
-const CHOICES:[LauncherChoice;21]=page_choices();
-const CANCEL_CHOICES:[LauncherChoice;21]={
+const CHOICES:[LauncherChoice;22]=page_choices();
+const CANCEL_CHOICES:[LauncherChoice;22]={
  let mut choices=CHOICES;
  choices[20]=(desktop_calculator::CHOICES[21].0,LauncherAction::DecimalCalculator(DecimalKey::Key(Key::CancelOp)),b"UNDO",b"");
  choices
 };
+
+const fn history_choice(x:i32,bottom:i32,width:i32,action:HistoryAction,label:&'static[u8])->LauncherChoice{
+ ((x,bottom,width,28),LauncherAction::DecimalHistory(action),label,b"")
+}
+const HISTORY_LIST:[LauncherChoice;6]=[
+ history_choice(32,250,316,HistoryAction::Select(0),b""),
+ history_choice(32,216,316,HistoryAction::Select(1),b""),
+ history_choice(32,182,316,HistoryAction::Select(2),b""),
+ history_choice(32,148,316,HistoryAction::Select(3),b""),
+ history_choice(32,104,153,HistoryAction::Back,b"BACK"),
+ history_choice(195,104,153,HistoryAction::Clear,b"CLEAR LIST"),
+];
+const HISTORY_DETAIL:[LauncherChoice;3]=[
+ history_choice(32,104,153,HistoryAction::Back,b"BACK"),
+ history_choice(195,104,153,HistoryAction::Use,b"USE RESULT"),
+ ((32,70,316,24),LauncherAction::DecimalHistory(HistoryAction::Replay),b"REPLAY EXPRESSION",b""),
+];
+const HISTORY_CLEAR:[LauncherChoice;2]=[
+ history_choice(32,104,153,HistoryAction::CancelClear,b"CANCEL"),
+ history_choice(195,104,153,HistoryAction::ConfirmClear,b"CLEAR LIST"),
+];
+pub(super) fn history_choices(page:HistoryPage)->&'static[LauncherChoice]{
+ match page{HistoryPage::List=>&HISTORY_LIST,HistoryPage::Detail(_)=>&HISTORY_DETAIL,HistoryPage::Clear=>&HISTORY_CLEAR}
+}
+pub(super) fn history_heading(page:HistoryPage)->&'static[u8]{
+ match page{HistoryPage::List=>b"DECIMAL HISTORY",HistoryPage::Detail(_)=>b"DECIMAL ITEM",HistoryPage::Clear=>b"CLEAR DEC HISTORY"}
+}
 
 #[cfg(test)]
 mod tests{
@@ -399,6 +459,68 @@ mod tests{
   assert_eq!(c.history,records);type_keys(&mut c,b"=");assert!(c.record(0).unwrap().truncated);
   let mut same=c;same.history=[None;HISTORY];same.repeat=None;c.clear_history();assert_eq!(c,same);
   assert_eq!(text(c),b"2.333");assert!(!c.has_history());
+ }
+
+ #[test]fn native_decimal_history_review_blocks_busy_replacement_and_replay_needs_new_equal(){
+  use super::super::SettingsPage;
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=native_fixture(w,h);let original=m.frame.windows;
+   for k in b"8+"{m.control(&[b'U',*k]).unwrap();}
+   let integer=m.calculator;click_native(&mut m,205,h-274);
+   for k in b"7/3=x0.1+0.2=x9+"{m.control(&[b'U',*k]).unwrap();}
+   let busy=m.decimal_calculator;
+   click_native(&mut m,310,h-274);assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::List)));
+   click_native(&mut m,100,h-203);assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::Detail(1))));
+   for key in b"9x="{m.control(&[b'U',*key]).unwrap();}
+   click_native(&mut m,250,h-90);click_native(&mut m,100,h-58);
+   assert_eq!(m.decimal_calculator,busy);
+   click_native(&mut m,100,h-90);click_native(&mut m,100,h-90);
+   assert!(m.settings==Some(SettingsPage::DecimalCalculator));
+   m.control(b"Ux").unwrap();click_native(&mut m,310,h-274);click_native(&mut m,100,h-203);
+   let before=m.decimal_calculator.history;click_native(&mut m,100,h-58);
+   assert!(m.settings==Some(SettingsPage::DecimalCalculator));assert_eq!(m.decimal_calculator.first,Some((7000,Operator::Div)));
+   assert_eq!(text(m.decimal_calculator),b"3");assert_eq!(m.decimal_calculator.history,before);
+   m.control(b"K\n").unwrap();assert_eq!(text(m.decimal_calculator),b"2.333");assert!(m.decimal_calculator.record(0).unwrap().truncated);
+   click_native(&mut m,310,h-274);click_native(&mut m,100,h-203);
+   let recorded=m.decimal_calculator.history;click_native(&mut m,250,h-90);
+   assert_eq!(text(m.decimal_calculator),b"0.3");assert_eq!(m.decimal_calculator.history,recorded);
+   click_native(&mut m,310,h-274);click_native(&mut m,250,h-90);
+   assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::Clear)));
+   m.control(b"K\n").unwrap();assert_eq!(m.decimal_calculator.history,recorded);
+   click_native(&mut m,250,h-90);click_native(&mut m,250,h-90);
+   assert!(!m.decimal_calculator.has_history());assert_eq!(text(m.decimal_calculator),b"0.3");
+   click_native(&mut m,100,h-90);click_native(&mut m,310,h-62);assert_eq!(m.calculator,integer);
+   assert_eq!(m.frame.windows,original);
+  }
+ }
+
+ #[test]fn decimal_history_exact_record_has_complete_glyphs_in_compact_and_enlarged_modes(){
+  use super::super::{font,HIGH_CONTRAST,STRONG_FOCUS};
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=native_fixture(w,h);click_native(&mut m,205,h-274);
+   for k in b"s999999.999/7="{m.control(&[b'U',*k]).unwrap();}
+   let before=m.decimal_calculator;
+   click_native(&mut m,310,h-274);click_native(&mut m,100,h-236);
+   let [x1,x2]=(w-8).to_le_bytes();let [y1,y2]=100u16.to_le_bytes();
+   m.control(&[b'M',x1,x2,y1,y2,0]).unwrap();
+   for large in [false,true]{
+    if large{m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST|STRONG_FOCUS,0xffffff)]{
+     m.access=access;
+     for (x,off,span,text) in [(174usize,249u16,174usize,b"-999999.999".as_slice()),(174,226,174,b"DIV"),(174,203,174,b"7"),
+       (174,180,174,b"-142857.142"),(42,157,306,b"TRUNCATED 3 PLACES")]{
+      let scale=if large&&text.len()*18<=span{3}else{2};
+      let pitch=if text.len()*6*scale<=span{6*scale}else{5*scale+1};
+      for dy in 0..if large{21}else{14}{
+       let mut pixels=vec![0;usize::from(w)];m.render_row(h-off+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+       for dx in 0..span{let i=dx/pitch;let bit=dx%pitch;let lit=i<text.len()&&bit<5*scale&&font::glyph(text[i])[dy/if large{3}else{2}]&(1<<(4-bit/scale))!=0;
+        assert_eq!(pixels[x+dx]==ink,lit,"{text:?} {w}x{h} {dx} {dy}");}
+      }
+     }
+    }
+   }
+   assert_eq!(m.decimal_calculator,before);
+  }
  }
 
 }

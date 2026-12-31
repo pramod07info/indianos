@@ -60,7 +60,7 @@ pub(super) fn settings(page: SettingsPage) -> Icon {
         SettingsPage::AboutSupport => Icon::Guide,
         SettingsPage::Guide(p) => guide(p),
         SettingsPage::Utilities => Icon::Tools,
-        SettingsPage::Calculator | SettingsPage::DecimalCalculator | SettingsPage::CalculatorHistory(_) => Icon::Calculator,
+        SettingsPage::Calculator | SettingsPage::DecimalCalculator | SettingsPage::DecimalHistory(_) | SettingsPage::CalculatorHistory(_) => Icon::Calculator,
         SettingsPage::Converter => Icon::Converter,
         SettingsPage::Capacity => Icon::DataSize,
     }
@@ -218,7 +218,7 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
         A::Focus(1) => Icon::Files,
         A::Focus(_) => Icon::Terminal,
         A::Notes => Icon::Guide,
-        A::UtilityHub | A::Calculator(_) | A::DecimalCalculator(_) | A::DecimalMode(_) | A::CalculatorHistory(_) | A::Converter(_) | A::Capacity(_) => return None, // The narrow keypad reserves its complete label lane.
+        A::UtilityHub | A::Calculator(_) | A::DecimalCalculator(_) | A::DecimalMode(_) | A::DecimalHistory(_) | A::CalculatorHistory(_) | A::Converter(_) | A::Capacity(_) => return None, // The narrow keypad reserves its complete label lane.
         A::Appearance => Icon::Appearance,
         A::Theme(_) => return None, // Preserve the three existing swatches.
         A::Back | A::SearchBack | A::SettingsBack => Icon::Back,

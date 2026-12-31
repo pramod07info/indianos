@@ -477,6 +477,7 @@ impl WindowOrganizer {
 enum SettingsPage { Home, Accessibility, Display, LayoutGuide, #[cfg(not(feature="slint-about"))] LayoutDetails, #[cfg(not(feature="slint-about"))] LayoutGaps, ScreenCheck(screen_check::Pattern), DisplayTools(display_tools::Page), Shortcuts, About, AboutScope, AboutSupport, Guide(help::Page),
  #[cfg(not(feature="slint-about"))] Calculator,
  #[cfg(not(feature="slint-about"))] DecimalCalculator,
+ #[cfg(not(feature="slint-about"))] DecimalHistory(desktop_decimal_calculator::HistoryPage),
  #[cfg(not(feature="slint-about"))] CalculatorHistory(desktop_calculator::HistoryPage),
  #[cfg(not(feature="slint-about"))] Converter,
  #[cfg(not(feature="slint-about"))] Capacity,
@@ -566,6 +567,7 @@ enum LauncherAction{Focus(u8),
  #[cfg(not(feature="slint-about"))] Calculator(desktop_calculator::Key),
  #[cfg(not(feature="slint-about"))] DecimalCalculator(desktop_decimal_calculator::DecimalKey),
  #[cfg(not(feature="slint-about"))] DecimalMode(bool),
+ #[cfg(not(feature="slint-about"))] DecimalHistory(desktop_decimal_calculator::HistoryAction),
  #[cfg(not(feature="slint-about"))] CalculatorHistory(desktop_calculator::HistoryAction),
  #[cfg(not(feature="slint-about"))] Converter(desktop_converter::Key),
  #[cfg(not(feature="slint-about"))] Capacity(desktop_capacity::Key),
@@ -1252,13 +1254,14 @@ impl Manager{
   if matches!(self.settings,Some(SettingsPage::CalculatorHistory(_)))||self.utility_from_history.take().is_some(){
    self.settings=Some(SettingsPage::Calculator);
   }
+  if matches!(self.settings,Some(SettingsPage::DecimalHistory(_))){self.settings=Some(SettingsPage::DecimalCalculator);}
   self.utility_from_history=None;
   // Only clear focus if a utility actually owns the input.
   if matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::DecimalCalculator|SettingsPage::Converter|SettingsPage::Capacity)){self.launcher_focus=None;}
  }
  #[cfg(not(feature="slint-about"))]
  fn utility_active(&self)->bool{
-  self.frame.launcher&&matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::DecimalCalculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity))&&
+  self.frame.launcher&&matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::DecimalCalculator|SettingsPage::DecimalHistory(_)|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity))&&
    self.dock_quick.is_none()&&self.switcher.is_none()&&!self.status_tray.is_open()&&
    self.organizer.page.is_none()&&self.session.is_none()&&self.app_search.is_none()&&
    self.appearance_entry_theme.is_none()&&self.studio.is_none()
@@ -1770,6 +1773,8 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::DecimalCalculator)=>self.decimal_calculator.choices(),
    #[cfg(not(feature="slint-about"))]
+   Some(SettingsPage::DecimalHistory(page))=>desktop_decimal_calculator::history_choices(page),
+   #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::CalculatorHistory(page))=>desktop_calculator::history_choices(page,self.calculator),
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::Converter)=>self.converter.choices(self.access_tools.large_labels()),
@@ -1817,6 +1822,8 @@ impl Manager{
    (_,LauncherAction::CommandPinRoute)=>self.command_pin_target().is_some(),
    #[cfg(not(feature="slint-about"))]
    (_,LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Select(slot)))=>self.calculator.has_record(slot),
+   #[cfg(not(feature="slint-about"))]
+   (_,LauncherAction::DecimalHistory(desktop_decimal_calculator::HistoryAction::Select(slot)))=>self.decimal_calculator.has_record(slot),
    #[cfg(not(feature="slint-about"))]
    (_,LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::UndoRemove))=>self.calculator.can_undo_remove(),
    (_,OrganizerAction(Organize::Return)) if self.organizer.page==Some(OrganizerPage::Home)=>self.organizer.from_settings,
@@ -1872,6 +1879,12 @@ impl Manager{
     self.capacity.transfer_value().is_some_and(|v|self.calculator.can_import_unsigned(v)),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::Capacity(key)=>self.capacity.enabled(key),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::DecimalHistory(a)=>match self.settings{
+    Some(SettingsPage::DecimalCalculator)=>matches!(a,desktop_decimal_calculator::HistoryAction::Open),
+    Some(SettingsPage::DecimalHistory(page))=>self.decimal_calculator.history_enabled(page,a),
+    _=>false,
+   },
    #[cfg(not(feature="slint-about"))]
    LauncherAction::CalculatorHistory(a)=>match self.settings{
     Some(SettingsPage::Calculator)=>matches!(a,desktop_calculator::HistoryAction::Open),
@@ -2262,7 +2275,7 @@ impl Manager{
      }
      if let Some(origin)=self.utility_origin{
       match self.settings{
-       Some(SettingsPage::Calculator|SettingsPage::DecimalCalculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity)=>{
+       Some(SettingsPage::Calculator|SettingsPage::DecimalCalculator|SettingsPage::DecimalHistory(_)|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity)=>{
         let slot=match self.settings{Some(SettingsPage::Converter)=>1,Some(SettingsPage::Capacity)=>2,_=>0};
         self.calculator=desktop_calculator::Calculator::new();self.decimal_calculator=desktop_decimal_calculator::DecimalCalculator::new();
         self.converter=desktop_converter::Converter::new();self.capacity=desktop_capacity::Capacity::new();
@@ -2280,7 +2293,7 @@ impl Manager{
      }
     }
     #[cfg(not(feature="slint-about"))]
-    if matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::DecimalCalculator|SettingsPage::CalculatorHistory(_))){self.calculator=desktop_calculator::Calculator::new();self.decimal_calculator=desktop_decimal_calculator::DecimalCalculator::new();}
+    if matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::DecimalCalculator|SettingsPage::DecimalHistory(_)|SettingsPage::CalculatorHistory(_))){self.calculator=desktop_calculator::Calculator::new();self.decimal_calculator=desktop_decimal_calculator::DecimalCalculator::new();}
     #[cfg(not(feature="slint-about"))]
     if self.settings==Some(SettingsPage::Converter){self.converter=desktop_converter::Converter::new();}
     #[cfg(not(feature="slint-about"))]
@@ -2346,6 +2359,41 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    LauncherAction::DecimalCalculator(key)=>{
     if self.settings==Some(SettingsPage::DecimalCalculator){self.decimal_calculator.apply(key);self.launcher_focus=Some(choice);}
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::DecimalHistory(action)=>{
+    use desktop_decimal_calculator::{HistoryPage as P,HistoryAction as A,HISTORY_ENTRY};
+    let page=match self.settings{Some(SettingsPage::DecimalHistory(p))=>Some(p),_=>None};
+    match (page,action){
+     (None,A::Open) if self.settings==Some(SettingsPage::DecimalCalculator)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::List));self.launcher_focus=Some(if self.decimal_calculator.has_history(){0}else{4});
+     },
+     (Some(P::List),A::Select(slot)) if self.decimal_calculator.has_record(slot)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::Detail(slot)));self.launcher_focus=Some(0);
+     },
+     (Some(P::List),A::Back)=>{
+      self.settings=Some(SettingsPage::DecimalCalculator);self.launcher_focus=Some(HISTORY_ENTRY);
+     },
+     (Some(P::Detail(slot)),A::Back)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::List));self.launcher_focus=Some(usize::from(slot));
+     },
+     (Some(P::Detail(slot)),A::Use) if self.decimal_calculator.use_result(slot)=>{
+      self.settings=Some(SettingsPage::DecimalCalculator);self.launcher_focus=Some(HISTORY_ENTRY);
+     },
+     (Some(P::Detail(slot)),A::Replay) if self.decimal_calculator.replay(slot)=>{
+      self.settings=Some(SettingsPage::DecimalCalculator);self.launcher_focus=Some(desktop_calculator::EQUAL_ENTRY);
+     },
+     (Some(P::List),A::Clear)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::Clear));self.launcher_focus=Some(0);
+     },
+     (Some(P::Clear),A::CancelClear)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::List));self.launcher_focus=Some(5);
+     },
+     (Some(P::Clear),A::ConfirmClear)=>{
+      self.decimal_calculator.clear_history();self.settings=Some(SettingsPage::DecimalHistory(P::List));self.launcher_focus=Some(4);
+     },
+     _=>{},
+    }
    },
    #[cfg(not(feature="slint-about"))]
    LauncherAction::Converter(desktop_converter::Key::ToCalculator)=>{
@@ -3623,6 +3671,7 @@ impl Manager{
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::Calculator)=>b"CALCULATOR",
      #[cfg(not(feature="slint-about"))] Some(SettingsPage::DecimalCalculator)=>b"DECIMAL CALC",
+     #[cfg(not(feature="slint-about"))] Some(SettingsPage::DecimalHistory(page))=>desktop_decimal_calculator::history_heading(page),
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::CalculatorHistory(page))=>desktop_calculator::history_heading(page),
      #[cfg(not(feature="slint-about"))]
@@ -4161,6 +4210,7 @@ impl Manager{
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::Calculator)=>self.calculator.draw(&mut r,h,ink,self.access_tools.large_labels()),
      #[cfg(not(feature="slint-about"))] Some(SettingsPage::DecimalCalculator)=>self.decimal_calculator.draw(&mut r,h,ink,self.access_tools.large_labels()),
+     #[cfg(not(feature="slint-about"))] Some(SettingsPage::DecimalHistory(page))=>self.decimal_calculator.draw_history(&mut r,h,ink,page,self.access_tools.large_labels()),
      #[cfg(not(feature="slint-about"))]
      Some(SettingsPage::CalculatorHistory(page))=>self.calculator.draw_history(&mut r,h,ink,page,
       self.launcher_focus.and_then(|slot|self.launcher_choices().get(slot)).and_then(|&(_,action,_,_)|
@@ -4301,9 +4351,11 @@ impl Manager{
       Setting(code) if code>=ACCESS_TOOLS=>b"NO PRESET TO UNDO",_=>label}
     }else{label};
     #[cfg(not(feature="slint-about"))]
-    let history_label=if let LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Select(slot))=action{
-     self.calculator.history_label(slot)
-    }else{None};
+    let history_label=match action{
+     LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Select(slot))=>self.calculator.history_label(slot),
+     LauncherAction::DecimalHistory(desktop_decimal_calculator::HistoryAction::Select(slot))=>self.decimal_calculator.history_label(slot),
+     _=>None,
+    };
     #[cfg(not(feature="slint-about"))]
     let label=history_label.as_ref().map_or(label,|(bytes,n)|&bytes[..*n]);
     let foreground_button=active||matches!(action,Setting(ACCESS_TOOLS));
@@ -4323,7 +4375,7 @@ impl Manager{
     let lesson=if let LauncherAction::Help(help::Action::Lesson(slot))=action{Some(slot)}else{None};
     let normal_top=h-bottom+if rows>=30{9}else{if rows<=18{1}else if rows==22{4}else{5}};
     #[cfg(not(feature="slint-about"))]
-    let utility_control=matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::DecimalCalculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity));
+    let utility_control=matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::DecimalCalculator|SettingsPage::DecimalHistory(_)|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity));
     #[cfg(not(feature="slint-about"))]
     if self.access_tools.large_labels()&&matches!(action,LauncherAction::RecentSlot(_)|LauncherAction::FavoriteSlot(_)){
      // Reserve the existing APP/VIEW category column and row hit areas.
@@ -4399,7 +4451,7 @@ impl Manager{
      // Paired light and dark bands keep focus visible on both light and dark choices.
      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
      #[cfg(not(feature="slint-about"))]
-     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::RecentSlot(_)|LauncherAction::FavoriteSlot(_))&&self.access_tools.large_labels()||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastSummary|StudioAction::ContrastSummaryBack|StudioAction::ContrastDelta|StudioAction::ContrastDeltaBack|StudioAction::ContrastLowest(_)|StudioAction::ContrastBack|StudioAction::ContrastDetailBack|StudioAction::ContrastStep(_)|StudioAction::AccentGallery|StudioAction::AccentPick(_)|StudioAction::AccentUse|StudioAction::AccentCancel|StudioAction::AccentInfo|StudioAction::AccentInfoBack|StudioAction::StyleHistory|StudioAction::StyleHistoryBack|StudioAction::StyleUndo|StudioAction::StyleRedo|StudioAction::StyleCompare|StudioAction::StyleCompareBack|StudioAction::AppliedHistory|StudioAction::AppliedHistoryBack|StudioAction::AppliedUndo|StudioAction::AppliedRedo|StudioAction::AppliedPreview))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(..)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::DecimalCalculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::DisplayTools(_)));
+     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::RecentSlot(_)|LauncherAction::FavoriteSlot(_))&&self.access_tools.large_labels()||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastSummary|StudioAction::ContrastSummaryBack|StudioAction::ContrastDelta|StudioAction::ContrastDeltaBack|StudioAction::ContrastLowest(_)|StudioAction::ContrastBack|StudioAction::ContrastDetailBack|StudioAction::ContrastStep(_)|StudioAction::AccentGallery|StudioAction::AccentPick(_)|StudioAction::AccentUse|StudioAction::AccentCancel|StudioAction::AccentInfo|StudioAction::AccentInfoBack|StudioAction::StyleHistory|StudioAction::StyleHistoryBack|StudioAction::StyleUndo|StudioAction::StyleRedo|StudioAction::StyleCompare|StudioAction::StyleCompareBack|StudioAction::AppliedHistory|StudioAction::AppliedHistoryBack|StudioAction::AppliedUndo|StudioAction::AppliedRedo|StudioAction::AppliedPreview))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(..)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::DecimalCalculator|SettingsPage::DecimalHistory(_)|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::DisplayTools(_)));
      #[cfg(feature="slint-about")]
      let lesson_row=false;
      if matches!(action,LauncherAction::CommandRefine(_))||lesson_row&&!self.access_tools.outline_focus(){
@@ -4428,7 +4480,7 @@ impl Manager{
    let help_owns_footer=false;
    let access_page=self.appearance_entry_theme.is_none()&&self.settings==Some(SettingsPage::Accessibility);
    #[cfg(not(feature="slint-about"))]
-   let tour_index=matches!(self.settings,Some(SettingsPage::Guide(help::Page::CourseIndex(_))|SettingsPage::Calculator|SettingsPage::DecimalCalculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::Utilities));
+   let tour_index=matches!(self.settings,Some(SettingsPage::Guide(help::Page::CourseIndex(_))|SettingsPage::Calculator|SettingsPage::DecimalCalculator|SettingsPage::DecimalHistory(_)|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::Utilities));
    #[cfg(feature="slint-about")]
    let tour_index=false;
    if self.session.is_some(){
