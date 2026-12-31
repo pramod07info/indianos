@@ -82,7 +82,7 @@ fn guide(page: help::Page) -> Icon {
 pub(super) fn organizer(page: OrganizerPage) -> Icon {
     match page {
         OrganizerPage::Home => Icon::Windows,
-        OrganizerPage::Placement | OrganizerPage::PlacementPreview | OrganizerPage::PlacementMap | OrganizerPage::PairFit | OrganizerPage::PairMap => Icon::Bounds,
+        OrganizerPage::Placement | OrganizerPage::PlacementPreview | OrganizerPage::PlacementMap | OrganizerPage::PairFit | OrganizerPage::PairMap | OrganizerPage::FocusMode => Icon::Bounds,
         OrganizerPage::Memory => Icon::Save,
         OrganizerPage::Review | OrganizerPage::SavedMap => Icon::Compare,
         OrganizerPage::Precision => Icon::Move,
@@ -101,6 +101,10 @@ fn organize(action: Organize) -> Icon {
         Organize::Apply | Organize::PreviewApply => Icon::Check,
         #[cfg(not(feature="slint-about"))]
         Organize::ApplyWindow(_) => Icon::Check,
+        Organize::PreviewFocus(slot) => app(slot),
+        Organize::ApplyFocus => Icon::Check,
+        Organize::RestoreFocus => Icon::Undo,
+        Organize::ForgetFocus => Icon::Erase,
         Organize::Forget => Icon::Erase,
         Organize::Undo => Icon::Undo,
         #[cfg(not(feature="slint-about"))]
