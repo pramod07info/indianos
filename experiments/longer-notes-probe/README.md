@@ -183,3 +183,12 @@ byte, and an explicit success/failure indicator. Both outcomes require
 the entire matching ordered stream. A stale, corrupted, missing,
 mismatched or extra packet yields uncertainty, not a claimed write
 result. No digest or truncated prefix is treated as exact text.
+
+A candidate Q3 read request and D3 complete reply stream bind the same
+validated name and correlation ID. Text snapshots reuse the exact
+contiguous assembly validator; Empty, TooLong, Unsupported and
+Unavailable have no body and still require a matching final marker.
+Incomplete, stale, reordered or malformed reply streams become
+Unavailable rather than an editable prefix. This is a tested pure
+protocol, not a native broker feature or a change to current 40-byte
+Notes acceptance.

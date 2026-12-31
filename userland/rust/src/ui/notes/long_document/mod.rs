@@ -18,6 +18,7 @@ pub mod editor;
 pub mod fragmented;
 pub mod snapshot;
 pub mod fragmented_receipt;
+pub mod fragmented_read;
 fn supported_text_bytes(text:&[u8])->bool{
     text.iter().all(|b|matches!(b,b'\n'|0x20..=0x7e))
 }
