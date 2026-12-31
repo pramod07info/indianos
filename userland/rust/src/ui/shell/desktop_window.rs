@@ -3602,6 +3602,10 @@ impl Manager{
    };
    #[cfg(not(feature="slint-about"))]
    let large_session=self.session.is_some()&&self.access_tools.large_labels();
+   #[cfg(not(feature="slint-about"))]
+   let large_focus=self.organizer.page==Some(OrganizerPage::FocusMode)&&self.access_tools.large_labels();
+   #[cfg(feature="slint-about")]
+   let large_focus=false;
    #[cfg(feature="slint-about")]
    let large_session=false;
    #[cfg(not(feature="slint-about"))]
@@ -3611,8 +3615,8 @@ impl Manager{
    let large_about=self.access_tools.large_labels()&&matches!(self.settings,Some(SettingsPage::About|SettingsPage::AboutScope|SettingsPage::AboutSupport));
    #[cfg(feature="slint-about")] let large_about=false;
    #[cfg(not(feature="slint-about"))]
-   if large_session||large_accent||large_about{dock_quick::fitted_label(&mut r,36,h-bottom+18,if large_accent{156}else{width-32},heading,true,ink);}
-   if !large_session&&!large_accent&&!large_about{r.text(36,h-bottom+18,heading,ink);}
+   if large_session||large_accent||large_about||large_focus{dock_quick::fitted_label(&mut r,36,h-bottom+18,if large_accent{156}else if large_focus{252}else{width-32},heading,true,ink);}
+   if !large_session&&!large_accent&&!large_about&&!large_focus{r.text(36,h-bottom+18,heading,ink);}
    // Appearance reserves this band's trailing space for the session-only badge.
    #[cfg(not(feature="slint-about"))]
    if let Some(ix)=(self.appearance_entry_theme.is_none()&&!large_session&&!large_about)
@@ -3684,12 +3688,22 @@ impl Manager{
      let name:&[u8]=if slot==0{b"FILES"}else{b"TERMINAL"};
      let w=self.frame.windows[slot];
      let state:&[u8]=if w.minimized{b"MINIMIZED"}else if self.frame.front as usize==slot+1{b"ACTIVE"}else{b"VISIBLE"};
-     r.text(x,h-149,name,ink);r.text(x+108,h-149,state,ink);
+     #[cfg(not(feature="slint-about"))]
+     if large_focus{
+      dock_quick::fitted_label(&mut r,x,h-154,106,name,true,ink);
+      dock_quick::fitted_label(&mut r,x+108,h-154,150,state,true,ink);
+     }else{r.text(x,h-149,name,ink);r.text(x+108,h-149,state,ink);}
+     #[cfg(feature="slint-about")]
+     {r.text(x,h-149,name,ink);r.text(x+108,h-149,state,ink);}
     }
     let target=b"TARGET FILES";let other=b"TARGET TERMINAL";
     let target_label=if self.organizer.target==0{target.as_slice()}else{other.as_slice()};
     #[cfg(not(feature="slint-about"))]
     let target_label=if page==OrganizerPage::PairFit{b"BOTH WINDOWS".as_slice()}else if page==OrganizerPage::FocusMode{b"FIXED CLIENT SIZE"}else{target_label};
+    #[cfg(not(feature="slint-about"))]
+    if large_focus{dock_quick::fitted_label(&mut r,42,h-131,220,target_label,true,ink);}
+    else{r.text(42,h-127,target_label,ink);}
+    #[cfg(feature="slint-about")]
     r.text(42,h-127,target_label,ink);
     let status=if self.floating.is_some(){b"RESTORE FLOATING TO MOVE".as_slice()}
      else if self.organizer.message.is_empty(){b"POSITIONS ONLY".as_slice()}else{self.organizer.message};
@@ -3705,6 +3719,10 @@ impl Manager{
      else if mode.has_reference(){b"STALE RESTORE REF"}
      else{b"CHOOSE FOCUS APP"}
     }else{status};
+    #[cfg(not(feature="slint-about"))]
+    if large_focus{dock_quick::fitted_label(&mut r,270,h-131,336,status,true,ink);}
+    else{r.text(270,h-127,status,ink);}
+    #[cfg(feature="slint-about")]
     r.text(270,h-127,status,ink);
     #[cfg(not(feature="slint-about"))]
     if page==OrganizerPage::FocusMode{
@@ -4253,7 +4271,7 @@ impl Manager{
     }else if (matches!(action,SettingsBack)&&self.settings.is_some()&&self.settings==self.tour_settings_return)
      ||(matches!(action,SearchBack)&&self.tour_search_return&&self.command_palette().is_none()){
      dock_quick::fitted_label(&mut r,left+10,if large{h-bottom+(rows-21)/2}else{normal_top},width-20,label,large,label_ink);
-    }else if large_accent||utility_control||large_session||large_about||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||(large&&matches!(self.settings,Some(SettingsPage::DisplayTools(_)|SettingsPage::Guide(help::Page::Start|help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail|help::Page::HindiPilot|help::Page::Course|help::Page::CourseReset|help::Page::CourseIndex(_))))){
+    }else if large_accent||utility_control||large_session||large_about||large_focus||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||(large&&matches!(self.settings,Some(SettingsPage::DisplayTools(_)|SettingsPage::Guide(help::Page::Start|help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail|help::Page::HindiPilot|help::Page::Course|help::Page::CourseReset|help::Page::CourseIndex(_))))){
      // A 22-row button cannot fit 21px text plus both focus edges.
      // Keep the complete normal-height label there. On taller controls
      // retain enlarged height and use the dock's shared condensed spacing
