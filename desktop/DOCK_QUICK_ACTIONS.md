@@ -93,3 +93,10 @@ shortcut list or any new app launch authority. Unsupported views and Notes
 have no Pin Route action. Printable input, cancellation and input loss
 cannot commit a pin or open the route. No files are written; the optional
 Slint pilot remains unchanged.
+
+**Focus Layout** is a native session-only pin destination for the same
+Window Organizer review opened by the Command Palette. It is appended to
+the existing candidate cycle. Provisioning, cancel, apply pin, undo/redo
+and activation use existing pin state only. Launching the pin never
+automatically hides or focuses an application; the separate explicit
+Focus Layout proposal and Apply Focus are still required.

@@ -470,3 +470,14 @@ in 12-pixel cells. Both use 21-pixel-tall glyphs. The insertion caret and
 physical pointer mapping use the same pitch, with the count/limit lane
 unchanged. This applies to App Search and the existing Command Palette,
 without changing matching, authorization, or the optional Slint pilot.
+
+### Focus Layout route
+
+The native index appends Focus Layout (aliases Solo, Single App,
+Workspace) after Session Changes. It opens the existing Window Organizer
+review, not an immediate focus or hide action. The default native index
+now has 29 routes on eight pages, with all previous route ordering intact.
+The bounded Slint pilot's eight-entry index is unchanged. A reviewed
+Focus Layout command may be pinned to either dock shortcut using the
+existing Pin Route confirmation; neither pinning nor opening it applies
+the layout.
