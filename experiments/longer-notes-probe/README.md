@@ -125,3 +125,12 @@ the existing operation succeeds or rejects it. No new kernel syscall,
 write grant or fallback mutation is introduced. PID3's on-screen longer
 editor still needs to be integrated and guest-qualified; this broker hook
 alone is not a delivered user workflow.
+
+The longer editor has a native four-field page model with two exact
+visible text lanes, active-row indicator, bounded caret controls,
+literal LF via Down, backspace, Up edit tools, undo/redo and paged
+read-only Save preview. Enter prepares the preview; another physical
+Enter commits; Tab cancels. A dirty draft requires an explicit discard.
+Receipt and uncertain states have distinct titles and local recovery
+actions. The host tests exercise these exact fields and input routes;
+PID3 integration and real guest evidence are still required.

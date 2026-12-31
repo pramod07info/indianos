@@ -14,6 +14,7 @@ pub mod document_view;
 pub mod draft;
 pub mod receipt;
 pub mod save_flow;
+pub mod editor;
 fn body_bytes_valid(text:&[u8])->bool{
     text.len()<=BODY_LIMIT&&text.iter().all(|b|matches!(b,b'\n'|0x20..=0x7e))
 }
