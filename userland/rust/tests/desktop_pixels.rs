@@ -321,3 +321,38 @@ fn canvas_scanline_matches_independent_reference_across_all_tile_boundaries(){
  let mut tile=[0xdecafbad;257];
  assert!(!state.row(0,8,&mut tile));assert_eq!(tile,[0xdecafbad;257]);
 }
+
+#[test]
+fn document_glyph_style_is_exactly_scoped_and_clears_on_legacy_replacement(){
+    let mut terminal=State::new(2);
+    let fill=command(2,FILL,0,0,320,240,0x142234,b"");
+    terminal.prepare(&fill).unwrap();
+    let text=command(2,TEXT,24,143,270,14,0xffffff,b"aA<");
+    let dirty=terminal.prepare_document_text(&text).unwrap();
+    let mut canvas=vec![0;320*240];
+    assert!(terminal.raster_canvas(dirty,&mut canvas,320));
+    let expected=[[0,0,14,1,15,17,15],[14,17,17,31,17,17,17],[1,2,4,8,4,2,1]];
+    for (index,glyph) in expected.iter().enumerate(){
+        for (row,mask) in glyph.iter().copied().enumerate(){
+            for cell in 0..12{
+                let ink=cell<10&&mask&(1<<(4-cell/2))!=0;
+                for dy in 0..2{
+                    let at=(143+row*2+dy)*320+24+index*12+cell;
+                    assert_eq!(canvas[at],if ink{0xffff_ffff}else{0xff14_2234});
+                }
+            }
+        }
+    }
+    let saved=canvas.clone();
+    assert!(terminal.prepare_document_text(&command(2,TEXT,24,181,270,14,0xffffff,b"bad")).is_none());
+    assert!(terminal.prepare_document_text(&command(2,FILL,24,143,270,14,0xffffff,b"")).is_none());
+    assert!(State::new(1).prepare_document_text(&command(1,TEXT,24,143,270,14,0xffffff,b"a")).is_none());
+    assert!(terminal.raster_canvas(dirty,&mut canvas,320));assert_eq!(canvas,saved);
+    let legacy=terminal.prepare(&command(2,REPLACE_TEXT,24,143,270,14,0xffffff,b"a")).unwrap();
+    assert!(terminal.raster_canvas(legacy,&mut canvas,320));
+    // Native legacy uppercase A, then all old styled cells cleared.
+    assert_eq!(&canvas[143*320+24..143*320+36],
+               &[0xff14_2234,0xff14_2234,0xffff_ffff,0xffff_ffff,0xffff_ffff,0xffff_ffff,
+                 0xffff_ffff,0xffff_ffff,0xff14_2234,0xff14_2234,0xff14_2234,0xff14_2234]);
+    assert!(canvas[143*320+36..143*320+294].iter().all(|&pixel|pixel==0xff14_2234));
+}
