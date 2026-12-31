@@ -4,7 +4,7 @@
 use crate::terminal_fs;
 pub use crate::terminal_fs::Name;
 pub const WIRE_BYTES:usize=64;  // existing IPC payload, never enlarged
-pub const NAME_LIMIT:usize=13;  // existing Notes/VFS shared leaf limit
+pub const NAME_LIMIT:usize=crate::terminal_fs::NOTE_NAME_LIMIT;
 pub const BODY_LIMIT:usize=40;  // two 20-cell rows; includes explicit LF
 const NAME_AT:usize=8;
 const BODY_AT:usize=24;

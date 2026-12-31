@@ -10058,7 +10058,7 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                         acknowledged_key(session,"down")
                         for _ in range(19):
                             acknowledged_key(session,"r")
-                        verify_text_pixels(shot("cursor-tools"),"terminal","TOOLS R02 C20",(0,-58))
+                        verify_text_pixels(shot("cursor-tools"),"terminal","TOOLS R02 C20 C COPY",(0,-58))
                         acknowledged_key(session,"tab")
                         acknowledged_key(session,"backspace")
                         acknowledged_key(session,"x")

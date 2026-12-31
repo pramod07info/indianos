@@ -2519,3 +2519,30 @@ fn files_to_longer_note_keeps_exact_name_and_requires_physical_tab_for_return(){
     assert_eq!(f.key(b'\n'),N::Paint);
     assert_eq!(f.key(b'\t'),N::Close);
 }
+
+#[test]
+fn native_longer_copy_receipt_remembers_copy_and_leaves_original_editing(){
+    use desktop_notes::{Notes,Action as N};
+    use long_document::{Name,Request,Body,ReadReply,receipt::MutationReceipt};
+    let original=Name::parse(b"original").unwrap();
+    let copy=Name::parse(b"copy").unwrap();
+    let mut n=Notes::new();
+    for &key in b"ooriginal"{n.key(key);}
+    n.key(0x0e);assert_eq!(n.key(b'\n'),N::LongSubmit(Request::Read(original)));
+    n.reply_long(&ReadReply::Text(Body::parse(b"old\ntext").unwrap()).encode());
+    n.key(b'x');n.key(0x10);n.key(b'c');
+    for &key in b"copy"{n.key(key);}
+    assert_eq!(n.key(b'\n'),N::Paint);
+    let request=Request::Create(copy,Body::parse(b"xold\ntext").unwrap());
+    assert_eq!(n.key(b'\n'),N::LongSubmit(request));
+    n.reply_long(&MutationReceipt::new(request,true).unwrap().encode());
+    assert_eq!(n.fields()[0],b"COPIED copy");
+    assert_eq!(n.key(b'\t'),N::Paint);
+    assert_eq!(n.fields()[0],b"EDIT original");
+    assert_eq!(n.fields()[1],b">xold");
+    assert_eq!(n.key(b'\t'),N::Paint);assert_eq!(n.key(b'd'),N::Paint);
+    assert_eq!(n.key(b'r'),N::Paint);
+    assert_eq!(n.fields()[1],b"copy");
+    assert_eq!(n.key(0x0e),N::Paint);
+    assert_eq!(n.fields()[1],b"original");
+}

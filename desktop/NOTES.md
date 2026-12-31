@@ -345,7 +345,11 @@ previews the full proposed mutation, then a second physical **Enter**
 confirms it; Tab cancels. Failed saves retain the draft. An uncertain
 acknowledgement requires explicit exact readback; no blind retry.
 Existing short Notes, Save a Copy and Files Reader are unchanged.
-Long-mode Save a Copy is not implemented yet. Files handoff now allows
+In longer mode, Up opens Tools and C enters **Copy Long Note**. Choose a distinct
+valid name, preview the exact current draft, and confirm with Enter. The
+copy is always a create, never a replace; a duplicate is rejected. Return
+from the copy receipt to the original unchanged draft; copying does not
+mark that draft saved. Files handoff now allows
 Down on its exact-name confirmation to select the longer reader/editor;
 a second Enter opens it, and a physical Tab returns to the same Files
 selection/filter. Discarding a dirty longer draft first presents a local

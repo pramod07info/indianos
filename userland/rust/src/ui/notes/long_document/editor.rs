@@ -1,12 +1,13 @@
 //! Native four-field multiline Notes page model. Physical keys are the
 //! existing bounded input codes; no new keyboard or renderer authority.
-use super::{save_flow::{SaveFlow,Phase,ResultState},Name,Request,BODY_LIMIT};
+use super::{save_flow::{SaveFlow,Phase,ResultState},Name,Request,BODY_LIMIT,NAME_LIMIT};
+use crate::terminal_fs::edit_note_name;
 
 const CELLS:usize=22;
 const UP:u8=0x10;
 const DOWN:u8=0x0e;
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
-enum Screen{Edit,Tools,Preview,Waiting,Receipt,Uncertain,Verifying,Discard(bool)}
+enum Screen{Edit,Tools,CopyName,Preview,Waiting,Receipt,Uncertain,Verifying,Discard(bool)}
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub enum Action{Paint,Request(Request),Return}
 
@@ -28,40 +29,55 @@ impl Fields{
 fn two(n:usize)->[u8;2]{[b'0'+(n/10%10) as u8,b'0'+(n%10) as u8]}
 
 pub struct Editor{
-    flow:SaveFlow,screen:Screen,view_page:usize,
+    flow:SaveFlow,copy:Option<SaveFlow>,copy_name:[u8;NAME_LIMIT],copy_len:usize,
+    copy_blocked:bool,screen:Screen,view_page:usize,
     message:Option<&'static [u8]>,fields:Fields,
 }
 impl Editor{
     pub fn open(name:Name,new:bool,bytes:&[u8])->Option<Self>{
-        let mut editor=Self{flow:SaveFlow::open(name,new,bytes)?,screen:Screen::Edit,
+        let mut editor=Self{flow:SaveFlow::open(name,new,bytes)?,copy:None,
+            copy_name:[0;NAME_LIMIT],copy_len:0,copy_blocked:false,screen:Screen::Edit,
             view_page:0,message:None,fields:Fields::empty()};
         editor.render();Some(editor)
     }
     pub fn fields(&self)->[&[u8];4]{self.fields.fields()}
-    pub fn phase(&self)->Phase{self.flow.phase()}
+    pub fn phase(&self)->Phase{self.copy.as_ref().unwrap_or(&self.flow).phase()}
     pub fn bytes(&self)->&[u8]{self.flow.draft().bytes()}
     fn start_review(&mut self){
-        let layout=self.flow.draft().layout();
-        let (row,_)=layout.locate(self.flow.draft().cursor()).expect("cursor invariant");
+        let flow=self.copy.as_ref().unwrap_or(&self.flow);
+        let layout=flow.draft().layout();
+        let (row,_)=layout.locate(flow.draft().cursor()).expect("cursor invariant");
         self.view_page=row/2;
     }
     fn change_page(&mut self,key:u8){
-        let count=self.flow.draft().layout().rows().len().div_ceil(2);
+        let count=self.copy.as_ref().unwrap_or(&self.flow).draft().layout().rows().len().div_ceil(2);
         self.view_page=if key==UP{self.view_page.saturating_sub(1)}
             else{(self.view_page+1).min(count-1)};
     }
     fn render(&mut self){
-        let name=self.flow.name();
+        if self.screen==Screen::CopyName{
+            self.fields.set(0,b"COPY LONG NOTE");
+            self.fields.set(1,&self.copy_name[..self.copy_len]);
+            self.fields.set(2,b"ORIGINAL STAYS OPEN");
+            self.fields.set(3,self.message.unwrap_or(b"ENTER REVIEW TAB BACK"));
+            return;
+        }
+        let is_copy=self.copy.is_some();
+        let flow=self.copy.as_ref().unwrap_or(&self.flow);
+        let name=flow.name();
         let title=match self.screen{
-            Screen::Edit=>b"EDIT ".as_slice(),Screen::Preview|Screen::Waiting=>b"SAVE ",
+            Screen::Edit=>b"EDIT ".as_slice(),
+            Screen::Preview|Screen::Waiting if is_copy=>b"COPY ",
+            Screen::Preview|Screen::Waiting=>b"SAVE ",
+            Screen::Receipt if is_copy=>b"COPIED ",
             Screen::Receipt=>b"SAVED ",Screen::Uncertain=>b"UNKNOWN ",Screen::Verifying=>b"VERIFY ",
-            Screen::Discard(_)=>b"DISCARD ",Screen::Tools=>b"",
+            Screen::Discard(_)=>b"DISCARD ",Screen::Tools|Screen::CopyName=>b"",
         };
-        let draft=self.flow.draft();
+        let draft=flow.draft();
         let layout=draft.layout();
         let (row,col)=layout.locate(draft.cursor()).expect("cursor invariant");
         if self.screen==Screen::Tools{
-            let mut title=*b"TOOLS R00 C00";title[7..9].copy_from_slice(&two(row+1));
+            let mut title=*b"TOOLS R00 C00 C COPY";title[7..9].copy_from_slice(&two(row+1));
             title[11..13].copy_from_slice(&two(col+1));
             self.fields.set(0,&title);
             self.fields.set(1,b"L LEFT R RIGHT");
@@ -88,12 +104,13 @@ impl Editor{
                 self.fields.set(3,&footer);
             },
             Screen::Waiting=>self.fields.set(3,b"SAVING EXACT BODY"),
+            Screen::Receipt if is_copy=>self.fields.set(3,b"TAB BACK TO DRAFT"),
             Screen::Receipt=>self.fields.set(3,b"TAB BACK UP EDIT DN PG"),
             Screen::Uncertain=>self.fields.set(3,b"ENTER VERIFY TAB BACK"),
             Screen::Verifying=>self.fields.set(3,b"READING EXACT BODY"),
             Screen::Discard(false)=>self.fields.set(3,b"D DISCARD TAB KEEP"),
             Screen::Discard(true)=>self.fields.set(3,b"D DROP LOCAL TAB KEEP"),
-            Screen::Tools=>unreachable!(),
+            Screen::Tools|Screen::CopyName=>unreachable!(),
         }
     }
     pub fn key(&mut self,key:u8)->Action{
@@ -119,6 +136,13 @@ impl Editor{
             },
             Screen::Tools=>{
                 if key==b'\t'{self.screen=Screen::Edit;}
+                else if matches!(key,b'c'|b'C'){
+                    if self.bytes().is_empty(){self.message=Some(b"ENTER SOME TEXT");}
+                    else{
+                        self.copy_name.fill(0);self.copy_len=0;self.copy_blocked=false;
+                        self.screen=Screen::CopyName;
+                    }
+                }
                 else if let Some(d)=self.flow.edit(){
                     match key{
                         b'l'|b'L'=>{let n=d.cursor().saturating_sub(1);d.place(n);},
@@ -129,39 +153,67 @@ impl Editor{
                     }
                 }
             },
+            Screen::CopyName=>{
+                if matches!(key,b'\t'|UP){self.screen=Screen::Edit;}
+                else if self.copy_blocked{
+                    if matches!(key,8|127){self.copy_blocked=false;}
+                }else if enter{
+                    if let Some(name)=Name::parse(&self.copy_name[..self.copy_len]){
+                        if name==self.flow.name(){self.message=Some(b"USE A DIFFERENT NAME");}
+                        else if let Some(mut copy)=SaveFlow::open(name,true,self.bytes()){
+                            if copy.preview(){self.copy=Some(copy);self.start_review();self.screen=Screen::Preview;}
+                        }
+                    }else{self.message=Some(b"ENTER A VALID NAME");}
+                }else if let Err(status)=edit_note_name(&mut self.copy_name,&mut self.copy_len,key){
+                    self.copy_blocked=true;self.message=Some(status);
+                }
+            },
             Screen::Preview=>{
                 if enter{
-                    if let Some(request)=self.flow.confirm(key){self.screen=Screen::Waiting;action=Action::Request(request);}
-                }else if key==b'\t'{self.flow.cancel_preview();self.screen=Screen::Edit;}
-                else if matches!(key,UP|DOWN){self.change_page(key);}
+                    if let Some(request)=self.copy.as_mut().unwrap_or(&mut self.flow).confirm(key){
+                        self.screen=Screen::Waiting;action=Action::Request(request);
+                    }
+                }else if key==b'\t'{
+                    self.copy.as_mut().unwrap_or(&mut self.flow).cancel_preview();
+                    self.screen=if self.copy.take().is_some(){Screen::CopyName}else{Screen::Edit};
+                }else if matches!(key,UP|DOWN){self.change_page(key);}
             },
             Screen::Waiting|Screen::Verifying=>{},
             Screen::Receipt=>{
-                if key==b'\t'{action=Action::Return;}
-                else if key==UP{self.flow.edit();self.screen=Screen::Edit;}
+                if key==b'\t'{
+                    if self.copy.take().is_some(){self.screen=Screen::Edit;}
+                    else{action=Action::Return;}
+                }else if key==UP&&self.copy.is_none(){self.flow.edit();self.screen=Screen::Edit;}
                 else if key==DOWN{
-                    let pages=self.flow.draft().layout().rows().len().div_ceil(2);
+                    let pages=self.copy.as_ref().unwrap_or(&self.flow).draft().layout().rows().len().div_ceil(2);
                     self.view_page=(self.view_page+1)%pages;
                 }
             },
             Screen::Uncertain=>{
                 if enter{
-                    if let Some(request)=self.flow.begin_verify(key){self.screen=Screen::Verifying;action=Action::Request(request);}
+                    if let Some(request)=self.copy.as_mut().unwrap_or(&mut self.flow).begin_verify(key){
+                        self.screen=Screen::Verifying;action=Action::Request(request);
+                    }
                 }else if key==b'\t'{self.screen=Screen::Discard(true);}
             },
             Screen::Discard(uncertain)=>{
-                if matches!(key,b'd'|b'D'){action=Action::Return;}
+                if matches!(key,b'd'|b'D'){
+                    if self.copy.take().is_some(){self.screen=Screen::Edit;}
+                    else{action=Action::Return;}
+                }
                 else if key==b'\t'{self.screen=if uncertain{Screen::Uncertain}else{Screen::Edit};}
                 else if matches!(key,UP|DOWN){self.change_page(key);}
             },
         }
         self.render();action
     }
-    pub fn reply(&mut self,wire:&[u8])->bool{
+    pub fn reply(&mut self,wire:&[u8])->Option<Name>{
+        let flow=self.copy.as_mut().unwrap_or(&mut self.flow);
+        let name=flow.name();
         let outcome=match self.screen{
-            Screen::Waiting=>self.flow.receipt(wire),
-            Screen::Verifying=>self.flow.verified(wire),
-            _=>return false,
+            Screen::Waiting=>flow.receipt(wire),
+            Screen::Verifying=>flow.verified(wire),
+            _=>return None,
         };
         self.message=None;
         match outcome{
@@ -169,12 +221,16 @@ impl Editor{
                 self.screen=Screen::Receipt;self.view_page=0;
                 if outcome==ResultState::VerifiedExact{self.message=Some(b"EXACT MATCH TAB BACK");}
             },
-            ResultState::Failed=>{self.screen=Screen::Edit;self.message=Some(b"NOT SAVED DRAFT KEPT");},
+            ResultState::Failed=>{
+                if self.copy.take().is_some(){
+                    self.screen=Screen::CopyName;self.message=Some(b"COPY NOT SAVED");
+                }else{self.screen=Screen::Edit;self.message=Some(b"NOT SAVED DRAFT KEPT");}
+            },
             ResultState::Uncertain=>{self.screen=Screen::Uncertain;},
-            ResultState::Ignored=>return false,
+            ResultState::Ignored=>return None,
         }
         self.render();
-        matches!(outcome,ResultState::Committed|ResultState::VerifiedExact)
+        matches!(outcome,ResultState::Committed|ResultState::VerifiedExact).then_some(name)
     }
 }
 const _:()=assert!(BODY_LIMIT==40);
@@ -195,7 +251,7 @@ mod tests{
         assert_eq!(e.bytes(),b"first\nsecond  ");
         assert_eq!(e.fields()[1],b" first");
         assert_eq!(e.fields()[2],b">second  ");
-        assert_eq!(e.key(UP),Action::Paint);assert_eq!(e.fields()[0],b"TOOLS R02 C09");
+        assert_eq!(e.key(UP),Action::Paint);assert_eq!(e.fields()[0],b"TOOLS R02 C09 C COPY");
         e.key(b'l');e.key(b'\t');assert_eq!(e.key(b'!'),Action::Paint);
         assert_eq!(e.bytes(),b"first\nsecond ! ");
         assert_eq!(e.key(b'\n'),Action::Paint);
@@ -206,7 +262,7 @@ mod tests{
         let Action::Request(request)=e.key(b'\n')else{panic!("no explicit save")};
         assert_eq!(request,Request::Create(name(),Body::parse(e.bytes()).unwrap()));
         assert_eq!(e.key(b'\n'),Action::Paint);
-        assert!(e.reply(&MutationReceipt::new(request,true).unwrap().encode()));
+        assert_eq!(e.reply(&MutationReceipt::new(request,true).unwrap().encode()),Some(name()));
         assert_eq!(e.fields()[0],b"SAVED draft");
         assert_eq!(e.key(b'\t'),Action::Return);
     }
@@ -215,15 +271,15 @@ mod tests{
         let mut e=Editor::open(name(),true,b"").unwrap();
         e.key(b'a');e.key(DOWN);e.key(b'b');
         e.key(b'\n');let Action::Request(request)=e.key(b'\n')else{panic!()};
-        assert!(!e.reply(&MutationReceipt::new(request,false).unwrap().encode()));
+        assert_eq!(e.reply(&MutationReceipt::new(request,false).unwrap().encode()),None);
         assert_eq!(e.fields()[3],b"NOT SAVED DRAFT KEPT");
         e.key(b'\n');assert!(matches!(e.key(b'\n'),Action::Request(_)));
-        assert!(!e.reply(b"E"));assert_eq!(e.phase(),Phase::Uncertain);
+        assert_eq!(e.reply(b"E"),None);assert_eq!(e.phase(),Phase::Uncertain);
         e.key(b'c');assert_eq!(e.bytes(),b"a\nb");
         assert_eq!(e.key(b'\t'),Action::Paint);assert_eq!(e.fields()[3],b"D DROP LOCAL TAB KEEP");
         e.key(b'\t');assert_eq!(e.key(b'\n'),Action::Request(Request::Read(name())));
         assert_eq!(e.key(b'\n'),Action::Paint);
-        assert!(e.reply(&ReadReply::Text(Body::parse(b"a\nb").unwrap()).encode()));
+        assert_eq!(e.reply(&ReadReply::Text(Body::parse(b"a\nb").unwrap()).encode()),Some(name()));
         assert_eq!(e.fields()[3],b"EXACT MATCH TAB BACK");
     }
     #[test]
@@ -241,4 +297,32 @@ mod tests{
         assert_eq!(e.key(b'\n'),Action::Paint);
         assert_eq!(e.key(b'd'),Action::Return);
     }
+    #[test]
+    fn longer_save_copy_uses_separate_create_and_preserves_original_unsaved_draft(){
+        let mut e=Editor::open(name(),false,b"a\nb").unwrap();
+        e.key(b'x');let original=e.bytes().to_vec();
+        e.key(UP);e.key(b'c');
+        assert_eq!(e.fields()[0],b"COPY LONG NOTE");
+        for &key in b"draft"{e.key(key);}
+        assert_eq!(e.key(b'\n'),Action::Paint);
+        assert_eq!(e.fields()[3],b"USE A DIFFERENT NAME");
+        for _ in 0..5{e.key(8);}for &key in b"copy"{e.key(key);}
+        assert_eq!(e.key(b'\n'),Action::Paint);
+        assert_eq!(e.fields()[0],b"COPY copy");
+        assert_eq!(e.key(b'\t'),Action::Paint);assert_eq!(e.fields()[0],b"COPY LONG NOTE");
+        assert_eq!(e.key(b'\n'),Action::Paint);
+        let Action::Request(request)=e.key(b'\n')else{panic!()};
+        let copy=Name::parse(b"copy").unwrap();
+        assert_eq!(request,Request::Create(copy,Body::parse(&original).unwrap()));
+        assert_eq!(e.reply(&MutationReceipt::new(request,false).unwrap().encode()),None);
+        assert_eq!(e.fields()[3],b"COPY NOT SAVED");assert_eq!(e.bytes(),&original);
+        e.key(b'\n');assert_eq!(e.key(b'\n'),Action::Request(request));
+        assert_eq!(e.reply(&MutationReceipt::new(request,true).unwrap().encode()),Some(copy));
+        assert_eq!(e.fields()[0],b"COPIED copy");
+        assert_eq!(e.key(b'\t'),Action::Paint);assert_eq!(e.fields()[0],b"EDIT draft");
+        assert_eq!(e.bytes(),&original);
+        assert_eq!(e.key(b'\n'),Action::Paint);
+        assert_eq!(e.key(b'\n'),Action::Request(Request::Replace(name(),Body::parse(&original).unwrap())));
+    }
+
 }

@@ -1,6 +1,6 @@
 //! A bounded form in Terminal's own window. Only the existing physical-Enter
 //! broker may dispatch its typed request. The form never opens a descriptor.
-use crate::terminal_fs::{Command, Name, MAX_DATA};
+use crate::terminal_fs::{Command, Name, MAX_DATA, NOTE_NAME_LIMIT as NAME_LIMIT, edit_note_name as edit_name};
 use crate::long_document::{self,editor::Editor as LongEditor};
 #[path = "notes_workbench.rs"]
 mod workbench;
@@ -9,7 +9,6 @@ mod catalog;
 use catalog::{Catalog, Query};
 use workbench::{Result as BenchResult, Workbench};
 
-const NAME_LIMIT: usize = 13; // HierVfs caps /shared/<name> at 21 bytes.
 const EDIT_HINT: &[u8] = b"ENTER SAVE UP COPY";
 #[path="../shared/notes_menu_layout.rs"]
 pub mod menu_layout;
@@ -197,21 +196,6 @@ fn recovery_position(index: usize, len: usize) -> &'static [u8] {
     }
 }
 
-fn edit_name(buf: &mut [u8; NAME_LIMIT], len: &mut usize, key: u8) -> Result<(), &'static [u8]> {
-    if matches!(key, 8 | 127) {
-        *len = len.saturating_sub(1);
-        buf[*len] = 0;
-    } else if key.is_ascii_alphanumeric() || matches!(key, b'.' | b'-' | b'_') {
-        if *len == NAME_LIMIT {
-            return Err(b"MAX 13 USE BACKSPACE");
-        }
-        buf[*len] = key;
-        *len += 1;
-    } else {
-        return Err(b"INVALID USE BACKSPACE");
-    }
-    Ok(())
-}
 
 const HELP: &[(&[u8], &[u8], &[u8])] = &[
     (b"NOTES HELP 1 OF 6 BACK", b"N NEW B BROWSE", b"O OPEN BY NAME"),
@@ -1466,7 +1450,9 @@ impl Notes {
     /// submitted it. Legacy reply handling and short drafts remain separate.
     pub fn reply_long(&mut self,reply:&[u8]){
         if self.page==Page::LongActive{
-            if self.long.as_mut().expect("long editor invariant").reply(reply){self.remember_current();}
+            if let Some(saved)=self.long.as_mut().expect("long editor invariant").reply(reply){
+                self.recent.remember(saved);
+            }
             return;
         }
         if self.page!=Page::LongOpenWait{return;}

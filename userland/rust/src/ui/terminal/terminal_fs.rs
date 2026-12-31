@@ -4,6 +4,18 @@
 pub mod shared_listing;
 
 pub const MAX_NAME: usize = 15;
+// HierVfs caps /shared/<leaf> at 21 bytes. Both native Notes modes
+// use the same filename input constraints and final Name validation.
+pub const NOTE_NAME_LIMIT:usize=13;
+pub fn edit_note_name(buf:&mut [u8;NOTE_NAME_LIMIT],len:&mut usize,key:u8)->Result<(),&'static [u8]>{
+    if matches!(key,8|127){
+        *len=len.saturating_sub(1);buf[*len]=0;
+    }else if key.is_ascii_alphanumeric()||matches!(key,b'.'|b'-'|b'_'){
+        if *len==NOTE_NAME_LIMIT{return Err(b"MAX 13 USE BACKSPACE");}
+        buf[*len]=key;*len+=1;
+    }else{return Err(b"INVALID USE BACKSPACE");}
+    Ok(())
+}
 pub const MAX_DATA: usize = 20;
 pub const WIRE_BYTES: usize = 64;
 
