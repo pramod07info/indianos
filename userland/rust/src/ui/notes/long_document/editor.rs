@@ -230,7 +230,7 @@ impl<F:Flow> Editor<F>{
     /// cursor. It never changes bytes, exits, types a key or submits storage.
     /// Treat the prefix marker as the start and an extra cell as the end.
     pub fn place_visible_cursor(&mut self,row:u8,column:u8)->bool{
-        if self.screen!=Screen::Edit||self.copy.is_some()||!(1..=2).contains(&row){return false;}
+        if !matches!(self.screen,Screen::Edit|Screen::Select)||self.copy.is_some()||!(1..=2).contains(&row){return false;}
         let draft=self.flow.draft();
         let layout=draft.layout();
         let Some((start,_))=layout.page(draft.cursor())else{return false;};
@@ -238,12 +238,16 @@ impl<F:Flow> Editor<F>{
         let Some(offset)=layout.offset(target,usize::from(column.saturating_sub(1)))else{return false;};
         let Some(draft)=self.flow.edit()else{return false;};
         if !draft.place(offset){return false;}
+        if self.screen==Screen::Select{
+            let Some(selection)=self.selection.as_mut()else{return false;};
+            if !selection.extend(offset,draft.bytes().len()){return false;}
+        }
         self.message=None;self.render();true
     }
     /// Local pointer controls are page-scoped. In particular the displayed
     /// WRITE/VERIFY confirmation never takes an Enter from a pointer.
     pub fn pointer_cell(&mut self,row:u8,column:u8)->bool{
-        if row<=2&&self.screen==Screen::Edit{return self.place_visible_cursor(row,column);}
+        if (1..=2).contains(&row)&&matches!(self.screen,Screen::Edit|Screen::Select){return self.place_visible_cursor(row,column);}
         // A transient validation/result message replaces footer labels.
         // Its pixels must not reuse formerly visible control coordinates.
         if row==3&&self.message.is_some(){return false;}
@@ -260,6 +264,20 @@ impl<F:Flow> Editor<F>{
             (Screen::Tools,3,0..=3) if !self.display_large=>UP,
             (Screen::Tools,3,5..=8) if !self.display_large=>DOWN,
             (Screen::Tools,3,10..=17) if !self.display_large=>b'\t',
+            (Screen::Tools,3,0..=1) if self.display_large=>UP,
+            (Screen::Tools,3,3..=4) if self.display_large=>DOWN,
+            (Screen::Tools,3,6..=10) if self.display_large=>b's',
+            (Screen::Tools,3,12..=16) if self.display_large=>b'p',
+            (Screen::Tools,3,18..=20) if self.display_large=>b'\t',
+            // Selection actions are local and never send a read, write or
+            // draft discard. Copy lives in the title; cut is an undoable edit.
+            (Screen::Select,0,12..=17)=>b'c',
+            (Screen::Select,3,0)=>b'l',
+            (Screen::Select,3,2)=>b'r',
+            (Screen::Select,3,4..=5)=>UP,
+            (Screen::Select,3,7..=8)=>DOWN,
+            (Screen::Select,3,10..=14)=>b'x',
+            (Screen::Select,3,16..=18)=>b'\t',
             // Copy name may review only; no pointer will issue the create.
             (Screen::CopyName,3,0..=11)=>b'\n',
             (Screen::CopyName,3,13..=20)=>b'\t',
@@ -442,6 +460,23 @@ mod tests{
     use super::*;
     use super::super::{Body,ReadReply,receipt::MutationReceipt};
     fn name()->Name{Name::parse(b"draft").unwrap()}
+    #[test]
+    fn native_selection_pointer_uses_exact_cells_and_never_saves_or_changes_on_cancel(){
+        let mut e=LargeEditor::open_large(name(),true,b"hello world").unwrap();
+        e.key(UP);assert!(e.pointer_cell(3,6));
+        assert!(e.pointer_cell(1,6));assert_eq!(e.fields()[0],b"SEL 000-005 C COPY");
+        assert!(!e.pointer_cell(2,6));assert_eq!(e.bytes(),b"hello world");
+        assert!(e.pointer_cell(0,12));assert_eq!(e.bytes(),b"hello world");
+        // Transient local confirmation replaces the footer and its input.
+        assert!(!e.pointer_cell(3,12));
+        e.key(b'p');assert_eq!(e.bytes(),b"hellohello world");e.key(b'u');
+        assert!(e.pointer_cell(3,6));assert!(e.pointer_cell(1,1));
+        assert!(e.pointer_cell(3,16));assert_eq!(e.bytes(),b"hello world");
+        assert!(e.pointer_cell(3,6));assert!(e.pointer_cell(1,6));
+        assert_eq!(e.fields()[0],b"SEL 000-005 C COPY");
+        assert!(e.pointer_cell(3,10));assert_eq!(e.bytes(),b" world");
+        e.key(b'u');assert_eq!(e.bytes(),b"hello world");
+    }
     #[test]
     fn larger_local_selection_cut_copy_and_paste_never_emits_storage(){
         let mut e=LargeEditor::open_large(name(),true,b"first\nsecond  ").unwrap();
