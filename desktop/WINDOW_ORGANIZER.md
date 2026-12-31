@@ -191,6 +191,12 @@ a pending proposal, not a valid applied reference. Pointer motion and a
 non-changing modal view do not invalidate it. The reference is session-only,
 not persistent, and separate from position-only Move Undo/Redo.
 
+Desktop Status reports whether the exact focus restore reference is ready
+or stale. Holding a Status snapshot preserves that captured readout, while
+the live focus reference continues to reflect geometry changes. **Window
+Details → Focus Layout** opens the same live review (including when
+the snapshot is held); it never restores or switches an app implicitly.
+
 The full native title, controls, state and exact coordinate fields use
 the shared large-label fitted text and High Contrast palette. Host and
 actual native compositor link checks are present; real physical QEMU
