@@ -111,3 +111,10 @@ saved-view restore. The existing separate read-only Notes/Files QEMU
 fixture contains four numeric filenames for actual pointer sorting,
 visible row order, and unchanged media checks; guest results remain
 pending on the exact future PR.
+
+
+A new effective numeric sort records the prior validated listing in the
+existing one-shot View Recovery. W → O → R → J returns that exact previous
+order, filters and selection, with the same missing-entry fallback as an
+ordinary saved view. Repeating numeric sort while already active cannot
+replace that reference. This is session memory only.

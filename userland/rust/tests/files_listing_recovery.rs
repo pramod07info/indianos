@@ -1658,3 +1658,17 @@ fn overview_numeric_sort_label_and_saved_view_preview_have_exact_readonly_fields
     let slots=saved_view_fields(&b,ListingStatus::Ready,b"");
     assert!(slots.iter().any(|field|field.bytes().windows(3).any(|v|v==b"NUM")));
 }
+
+#[test]
+fn numeric_sort_uses_existing_one_shot_previous_listing_and_preserves_reference_on_noop(){
+    use files_browser::Order;
+    let mut b=Browser::new();b.refresh(b"f:file10\nf:file2\nd:docs\n").unwrap();
+    b.set_scope(Scope::Files);
+    for &c in b"file"{b.filter_key(c);}
+    let before=b.current_view();let selected=b.selected();b.sort_by_natural_name();b.sort_by_natural_name();
+    assert!(b.can_return_listing());
+    assert_eq!(b.order(),Order::NaturalAscending);assert_eq!(b.selected(),selected);
+    assert_eq!(b.return_previous_listing(),Ok(()));assert_eq!(b.order(),before.order);
+    assert_eq!(b.query(),before.query());assert_eq!(b.selected(),selected);
+    assert!(!b.can_return_listing());assert_eq!(b.return_previous_listing(),Err(b"NO PREVIOUS VIEW".as_slice()));
+}

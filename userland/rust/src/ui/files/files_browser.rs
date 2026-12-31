@@ -706,6 +706,10 @@ impl Browser {
     /// Numeric runs are ordered by magnitude, never by integer parsing.
     /// Preserve the exact selected identity and all active filters.
     pub fn sort_by_natural_name(&mut self) {
+        if self.order==Order::NaturalAscending{return;}
+        // Reuse the exact previous-listing recovery, not another history
+        // buffer. A repeated no-op sort preserves the useful reference.
+        self.previous_listing=Some(self.current_view());
         self.order=Order::NaturalAscending;
         self.revalidate_selection();
     }
