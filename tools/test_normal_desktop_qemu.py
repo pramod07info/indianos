@@ -8168,6 +8168,14 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
 
 
+def dock_pin_capture_label(label: str) -> str:
+    """Keep user-visible multiword names out of HMP filename tokens."""
+    token = "-".join(label.lower().split())
+    if not token or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789-" for c in token):
+        raise AssertionError("invalid dock pin screenshot label")
+    return "pins-" + token
+
+
 def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
     center = (width // 2, height // 2)
@@ -8398,18 +8406,19 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     # transaction. Empty -> Previous wraps to Focus Layout, Favorites, Status, Recent, then Data Size.
     before_utility_pin = len(session.output)
     for steps, label in ((1,"FOCUS LAYOUT"),(2,"FAVORITES"),(3,"STATUS"),(4,"RECENT")):
+        capture = dock_pin_capture_label(label)
         click((panel_x + 65, height - 152))  # Edit Left
         click((panel_x + 100, height - 126))  # Unpin Preview
         for _ in range(steps):
             click((panel_x + 100, height - 180))
         park()
-        verify_text_pixels(shot("pins-" + label.lower() + "-preview"), "settings-title", "PREVIEW " + label, (width - 353, 66))
+        verify_text_pixels(shot(capture + "-preview"), "settings-title", "PREVIEW " + label, (width - 353, 66))
         click((panel_x + 100, height - 100))  # Apply Pin, never launch.
         park()
-        verify_dock_pin_label(shot("pins-" + label.lower() + "-applied"), False, label)
+        verify_dock_pin_label(shot(capture + "-applied"), False, label)
         click((panel_x + 65, height - 185))
         park()
-        opened = shot("pins-" + label.lower() + "-open")
+        opened = shot(capture + "-open")
         if label == "STATUS":
             verify_text_pixels(opened, "status-tray-title", "DESKTOP STATUS")
         elif label == "FOCUS LAYOUT":
@@ -8422,7 +8431,7 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
         open_pins()
         click((panel_x + 65, height - 85))  # Undo just this shortcut.
         park()
-        verify_dock_pin_label(shot("pins-" + label.lower() + "-undo"), False, "APP SEARCH")
+        verify_dock_pin_label(shot(capture + "-undo"), False, "APP SEARCH")
     click((panel_x + 65, height - 152))  # Edit Left
     click((panel_x + 100, height - 126))  # Unpin Preview
     for _ in range(5):

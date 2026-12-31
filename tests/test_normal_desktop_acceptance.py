@@ -21,6 +21,20 @@ finally:
     sys.path.pop(0)
 
 
+class DockPinCaptureLabelEvidence(unittest.TestCase):
+    def test_multiword_pin_names_are_single_hmp_filename_tokens(self):
+        labels=("FOCUS LAYOUT","FAVORITES","STATUS","RECENT")
+        names=[harness.dock_pin_capture_label(label) for label in labels]
+        self.assertEqual(names,["pins-focus-layout","pins-favorites","pins-status","pins-recent"])
+        self.assertEqual(len(set(names)),len(labels))
+        for name in names:
+            for phase in ("preview","applied","open","undo"):
+                self.assertNotRegex(name+"-"+phase,r"\s")
+        for label in ("","../outside","focus;shutdown"):
+            with self.assertRaises(AssertionError):
+                harness.dock_pin_capture_label(label)
+
+
 class NativePaletteScopeInventory(unittest.TestCase):
     def test_independent_source_inventory_catches_stale_scope_counts(self):
         apps,views,total=harness.native_palette_scope_counts()
