@@ -6773,6 +6773,48 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     if baseline != closed:
         raise AssertionError("Organizer left changes after returning to the original desktop")
 
+    # Independent native Focus Layout route: pinned extents and client
+    # contents stay intact, and neither review nor cancel changes focus.
+    pointer=center
+    isolated=len(session.output)
+    focus_center=f"{(width-win_w)//2} X {48+(height-90-win_h)//2}"
+    original_term=f"{tx} X {ty}"
+    click(602,24);click(94,72);park_preview()
+    verify_text_pixels(shot("focus-layout-home"),"organizer-title","FOCUS LAYOUT")
+    click(278,255);park_preview()
+    review=shot("focus-layout-terminal-review")
+    for field,value in (("files-live","45 X 75"),("term-live",original_term),("files-next","45 X 75"),
+                        ("term-next",focus_center),("files-state","HIDDEN"),("term-state","ACTIVE"),
+                        ("status","REVIEW BEFORE APPLY")):
+        verify_text_pixels(review,"organizer-focus-"+field,value)
+    verify_text_pixels(review,"desktop-active-app","FILES ACTIVE")
+    click(94,72);click(602,24)
+    move_pointer(session,pointer,center);pointer=center
+    if shot("focus-layout-cancelled")!=baseline:
+        raise AssertionError("Focus Layout preview or cancel changed live window geometry")
+    click(602,24);click(94,72);click(278,255);click(278,72);park_preview()
+    applied=shot("focus-layout-terminal-applied")
+    verify_text_pixels(applied,"desktop-active-app","TERMINAL ACTIVE")
+    verify_text_pixels(applied,"organizer-focus-term-live",focus_center)
+    verify_text_pixels(applied,"organizer-focus-term-next",original_term)
+    verify_text_pixels(applied,"organizer-focus-status","RESTORE ORIGINAL")
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    park_preview()
+    restored=shot("focus-layout-exact-restored")
+    verify_text_pixels(restored,"desktop-active-app","FILES ACTIVE")
+    verify_text_pixels(restored,"organizer-focus-files-live","45 X 75")
+    verify_text_pixels(restored,"organizer-focus-term-live",original_term)
+    click(94,255);park_preview()
+    verify_text_pixels(shot("focus-layout-files-review"),"organizer-focus-term-state","HIDDEN")
+    click(278,72);park_preview()
+    verify_text_pixels(shot("focus-layout-files-applied"),"organizer-focus-files-live",focus_center)
+    click(470,72);click(602,24)
+    move_pointer(session,pointer,center);pointer=center
+    if shot("focus-layout-baseline-restored")!=baseline:
+        raise AssertionError("Focus Layout restore did not recover exact original visible layout")
+    if any(marker.encode() in session.output[isolated:] for marker in (ACK,NAMED_COMMIT,COMMITTED,READBACK,SHUTDOWN)):
+        raise AssertionError("Focus Layout leaked input or storage/power action")
+
 
 def exercise_session_controls(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     _, height = size
