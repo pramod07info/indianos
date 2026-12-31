@@ -972,13 +972,14 @@ $(USER_ELF): $(SLINT_INPUT_SOURCE) $(wildcard userland/rust/src/*.rs) userland/r
 	@readelf -h $@ | grep -q 'Type:.*EXEC'
 
 ifneq ($(filter 1,$(R029_DESKTOP_SUITE_TEST) $(DESKTOP_SESSION)),)
-# PID3 shares the same fixed 128-page admission limit. Its instrumented
-# writer images must pass the same guard before packaging; legacy R029
-# suite builds keep their original profile.
+# PID3 shares the same fixed 128-page admission limit. Native Terminal
+# and Notes use size optimization plus whole-program LTO to retain space
+# for the desktop applications. All instrumented writer images must pass
+# the unchanged guard; legacy R029 suite builds retain their old profile.
 $(THIRD_ELF): $(wildcard userland/rust/src/*.rs) userland/rust/Cargo.toml userland/rust/Cargo.lock userland/demo/linker.ld Makefile $(if $(filter 1,$(DESKTOP_SESSION)),experiments/slint-panel/check_elf.py)
 	@mkdir -p $(@D)
 	CARGO_TARGET_DIR=$(BUILD)/rust-user-third-target \
-	    $(if $(filter 1,$(DESKTOP_SESSION)),CARGO_PROFILE_RELEASE_OPT_LEVEL=z) RUSTFLAGS="$(RUST_APP_FLAGS)" \
+	    $(if $(filter 1,$(DESKTOP_SESSION)),CARGO_PROFILE_RELEASE_OPT_LEVEL=z CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1) RUSTFLAGS="$(RUST_APP_FLAGS)" \
 	    $(CARGO) build --manifest-path userland/rust/Cargo.toml \
 	    --target x86_64-unknown-none --release --offline --no-default-features \
 	    --features $(RUST_THIRD_FEATURE) $(DESKTOP_FPU_FEATURE) $(DESKTOP_LOCK_FEATURE)

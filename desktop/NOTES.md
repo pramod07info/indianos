@@ -310,3 +310,23 @@ local name-filter editor and its explicit Enter/Tab apply/cancel; never
 read a note or issue another directory request. A click when the list is
 unavailable or empty, or when a text input has already opened, cannot
 invoke these listing actions.
+
+### Native Terminal and Notes executable size
+
+The normal desktop's PID3 build now selects whole-program LTO and one
+code-generation unit in addition to its existing `opt-level=z`.
+On the same source, both tested bare-metal Rust toolchains produced:
+
+| Build | Rust 1.101 before / after | Rust 1.96 before / after |
+| --- | --- | --- |
+| Normal Terminal | 127 / 119 pages | 126 / 119 pages |
+| Blocking-lock fixture | 127 / 120 pages | 127 / 120 pages |
+| Two-writers fixture | 127 / 120 pages | 127 / 120 pages |
+
+Each total includes the unchanged sixteen stack pages; the existing
+128-page ELF admission check and zero-unresolved-import policy are
+unchanged. This allows more development within the budget, not an
+increase in application authority or document size. Legacy suite builds
+and the other service targets keep their profiles. Actual QEMU UI,
+physical-input and storage regressions must still qualify the resulting
+ELFs before release. No speed improvement is claimed from ELF size alone.
