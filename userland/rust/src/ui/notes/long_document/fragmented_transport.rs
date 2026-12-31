@@ -47,11 +47,22 @@ pub fn send_acked(
 /// complete that validator; a maximum packet count is not completion.
 pub fn receive_acked(
     family:Family,
+    receive:impl FnMut()->Option<[u8;WIRE_BYTES]>,
+    accept:impl FnMut(&[u8;WIRE_BYTES])->Option<bool>,
+    send_ack:impl FnMut(&[u8;ACK_BYTES]),
+)->bool{
+    receive_acked_from(family,0,receive,accept,send_ack)
+}
+/// Used only when the existing broker has already admitted and validated
+/// a first Begin frame within the same physical Enter exchange.
+pub(super) fn receive_acked_from(
+    family:Family,start:usize,
     mut receive:impl FnMut()->Option<[u8;WIRE_BYTES]>,
     mut accept:impl FnMut(&[u8;WIRE_BYTES])->Option<bool>,
     mut send_ack:impl FnMut(&[u8;ACK_BYTES]),
 )->bool{
-    for index in 0..MAX_PACKETS{
+    if start>1{return false;}
+    for index in start..MAX_PACKETS{
         let Some(frame)=receive()else{return false;};
         let Some(ack)=Ack::for_frame(family,index,&frame)else{return false;};
         let Some(done)=accept(&frame)else{return false;};

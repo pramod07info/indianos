@@ -2,11 +2,12 @@
 //! provide the existing authenticated physical-key exchange and first frame.
 //! This module does not receive IPC, issue VFS calls or grant permissions.
 use crate::terminal_broker::{Decision,Exchange};
-use super::fragmented::{Event,Frame,ReadyDocument,Stage};
+use super::{fragmented::{Event,Frame,ReadyDocument,Stage},fragmented_transport::{Ack,Family,ACK_BYTES,receive_acked_from},WIRE_BYTES};
 
 pub struct Collection<'turn>{
     _turn:&'turn mut Exchange,
     stage:Stage,
+    begin_ack:Option<Ack>,
 }
 impl<'turn> Collection<'turn>{
     pub fn begin(turn:&'turn mut Exchange,first:&[u8])->Option<Self>{
@@ -16,7 +17,17 @@ impl<'turn> Collection<'turn>{
         if !matches!(Frame::decode(first),Some(Frame::Begin(_))){return None;}
         let mut stage=Stage::new();
         if stage.observe(first)!= (Event::Staged{next_offset:0}){return None;}
-        Some(Self{_turn:turn,stage})
+        Some(Self{_turn:turn,stage,begin_ack:Some(Ack::for_frame(Family::Mutation,0,first)?)})
+    }
+    pub fn receive_remaining(&mut self,receive:impl FnMut()->Option<[u8;WIRE_BYTES]>,
+        mut send_ack:impl FnMut(&[u8;ACK_BYTES]))->bool{
+        let Some(first)=self.begin_ack.take()else{self.cancel();return false;};
+        send_ack(&first.encode());
+        let ok=receive_acked_from(Family::Mutation,1,receive,|packet|match self.stage.observe(packet){
+            Event::Staged{..}=>Some(false),Event::Ready=>Some(true),Event::Rejected=>None
+        },send_ack);
+        if !ok{self.cancel();}
+        ok
     }
     pub fn observe(&mut self,packet:&[u8])->Event{self.stage.observe(packet)}
     pub fn take_ready(&mut self)->Option<ReadyDocument>{self.stage.take_ready()}
@@ -34,6 +45,26 @@ mod tests{
     use super::super::{Name,fragmented::{Mode,Packets,MAX_DOCUMENT}};
     fn packets()->Vec<[u8;64]>{
         Packets::new(Mode::Replace,Name::parse(b"document").unwrap(),42,&[b'Q';MAX_DOCUMENT]).unwrap().collect()
+    }
+    #[test]
+    fn acknowledged_collection_preserves_one_enter_and_poison_on_interruption(){
+        let frames=packets();
+        for n in 1..=frames.len(){
+            let mut turn=Exchange::new(b'\n',false);
+            let mut c=Collection::begin(&mut turn,&frames[0]).unwrap();let mut i=1;
+            let mut acks=0;
+            let result=c.receive_remaining(||{
+                if i==n{return None;}
+                let packet=frames[i];i+=1;Some(packet)
+            },|ack|{
+                assert!(Ack::for_frame(Family::Mutation,acks,&frames[acks]).unwrap().matches(ack));
+                acks+=1;
+            });
+            assert_eq!(result,n==frames.len());
+            assert_eq!(acks,n);
+            assert_eq!(c.take_ready().is_some(),result);
+            assert!(!c.receive_remaining(||None,|_|panic!("no second begin ACK")));
+        }
     }
     #[test]
     fn existing_exchange_admits_only_submitted_enter_and_only_one_mutation(){
