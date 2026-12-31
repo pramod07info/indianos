@@ -1971,3 +1971,47 @@ fn shortlist_batch_labels_show_exact_names_capacity_and_no_write() {
     assert_eq!(denied[2].bytes(),b"TOO MANY ITEMS");
     assert_eq!(denied[6].bytes(),b"TAB             BACK");
 }
+
+#[test]
+fn shortlist_batch_never_replaces_existing_order_or_partially_fills() {
+    use files_browser::Order;
+    let raw=b"f:c\nf:a\nf:b\nd:docs\n";
+    // Every prior subset of up to three names, each scope and ordering.
+    for prior in 0u8..16 {
+        if prior.count_ones()>3 {continue;}
+        for scope in [Scope::All,Scope::Files,Scope::Folders] {
+            let mut b=Browser::new();
+            b.refresh(raw).unwrap();
+            for i in 0..4 {
+                if prior & (1<<i)!=0 { b.at_edge(false); b.move_by(i); b.toggle_shortlist(); }
+            }
+            b.set_scope(scope);
+            for order in [Order::Source,Order::NamesAscending,Order::NamesDescending] {
+                let mut state=b.clone();
+                state.choose_order(order);
+                let before=*state.shortlist().0;
+                let expected:Vec<_>=state.ordered_matches().0.into_iter().flatten()
+                    .filter(|e|!before.contains(&Some(*e))).collect();
+                let plan=state.shortlist_plan();
+                assert_eq!(plan.missing,expected.len());
+                assert_eq!(plan.free,3-before.iter().flatten().count());
+                if expected.is_empty()||expected.len()>plan.free{
+                    state.apply_shortlist_plan(plan);
+                    assert_eq!(*state.shortlist().0,before);
+                }else{
+                    let cursor=state.shortlist().1;
+                    let selection=state.selected();
+                    assert_eq!(state.apply_shortlist_plan(plan),b"VISIBLE ITEMS ADDED");
+                    let expected:Vec<_>=before.into_iter().flatten().chain(expected).collect();
+                    assert_eq!(state.shortlist().0.iter().flatten().copied().collect::<Vec<_>>(),expected);
+                    assert_eq!(state.selected(),selection);
+                    let empty=state.shortlist_plan();
+                    assert_eq!(state.apply_shortlist_plan(empty),b"NOTHING TO ADD");
+                    assert_eq!(state.undo_shortlist_change(),b"SHORTLIST RESTORED");
+                    assert_eq!(*state.shortlist().0,before);
+                    assert_eq!(state.shortlist().1,cursor);
+                }
+            }
+        }
+    }
+}
