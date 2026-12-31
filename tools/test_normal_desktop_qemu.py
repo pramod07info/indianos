@@ -10284,6 +10284,23 @@ def larger_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                     no_commit(start)
                     if LARGER_READ.encode() in session.output[start:]:
                         raise AssertionError("Creating a larger draft requested a read")
+                    # Select a backwards range of the last five bytes, cut
+                    # only in RAM, then paste at the same exact cursor.
+                    acknowledged_key(session,"up")
+                    acknowledged_key(session,"s")
+                    for _ in range(5):acknowledged_key(session,"l")
+                    selected=shot("selected-tail")
+                    verify_text_pixels(selected,"terminal","SEL 251-256 C COPY",(0,-58))
+                    acknowledged_key(session,"x")
+                    verify_text_pixels(shot("cut-local"),"terminal","RANGE CUT LOCAL")
+                    no_commit(start)
+                    acknowledged_key(session,"p")
+                    verify_text_pixels(shot("pasted-local"),"terminal","PASTED LOCAL TEXT")
+                    acknowledged_key(session,"tab")
+                    restored=shot("clipboard-restored")
+                    verify_document_text_pixels(restored,"EDIT longdoc C16",(0,-58))
+                    verify_document_text_pixels(restored,">"+body[-15:].decode(),(0,-38))
+                    no_commit(start)
                     acknowledged_key(session,"ret")
                     preview=shot("preview")
                     verify_document_text_pixels(preview,"SAVE longdoc",(0,-58))
