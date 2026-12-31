@@ -4,7 +4,7 @@ The normal desktop currently has a safe 20-byte, single-line Notes editor.
 A practical desktop needs longer documents. This isolated prototype investigates
 one bounded next step without changing the kernel, default Notes service,
 Terminal command grammar, existing broker, or filesystem permission model.
-Nothing in production imports this crate. It is not a usable text editor yet.
+The production native services now import the same shared candidate source; the isolated crate remains a host/target harness. Full live guest qualification is pending.
 
 ## Candidate request shape
 
@@ -101,7 +101,7 @@ capabilities. The target's sole syscall is the existing process exit ABI.
 
 The candidate codec, row layout and draft now have one shared source
 under `userland/rust/src/ui/notes/long_document`; the standalone harness
-imports those exact files. No native service imports them yet. A distinct
+imports those exact files. The original isolated implementation was moved without duplicating it. A distinct
 canonical S2 mutation receipt echoes the complete N2 create/replace
 operation and its outcome. It rejects legacy or read replies, wrong
 lengths, invalid outcome bytes, noncanonical padding and malformed
@@ -122,9 +122,7 @@ shared-name validator, selected-volume read/create/replace syscalls and
 Files-refresh publication helper as existing Notes. A valid read produces
 the complete classified D2 reply; a mutation returns exact S2 only after
 the existing operation succeeds or rejects it. No new kernel syscall,
-write grant or fallback mutation is introduced. PID3's on-screen longer
-editor still needs to be integrated and guest-qualified; this broker hook
-alone is not a delivered user workflow.
+write grant or fallback mutation is introduced. The on-screen longer editor was subsequently connected to PID3. The broker hook alone was not a delivered user workflow, and live guest qualification remains pending.
 
 The longer editor has a native four-field page model with two exact
 visible text lanes, active-row indicator, bounded caret controls,
@@ -133,4 +131,4 @@ read-only Save preview. Enter prepares the preview; another physical
 Enter commits; Tab cancels. A dirty draft requires an explicit discard.
 Receipt and uncertain states have distinct titles and local recovery
 actions. The host tests exercise these exact fields and input routes;
-PID3 integration and real guest evidence are still required.
+PID3 integration was subsequently added; real guest evidence is still required.

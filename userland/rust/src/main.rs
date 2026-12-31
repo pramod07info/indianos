@@ -41,7 +41,7 @@ mod files_browser_runtime;
 #[cfg(feature="desktop-init")]
 #[path = "ui/terminal/terminal_broker.rs"]
 mod terminal_broker;
-#[cfg(feature="desktop-init")]
+#[cfg(any(feature="desktop-init",feature="desktop-terminal"))]
 #[path = "ui/notes/long_document/mod.rs"]
 mod long_document;
 #[cfg(feature="desktop-init")]
@@ -1541,6 +1541,12 @@ fn terminal_service(){
                             suite_send(1,&request[..n]);
                             let len=terminal_receive(1,&mut response);
                             form.reply(&response[8..8+len]);
+                        },
+                        desktop_notes::Action::LongSubmit(request)=>{
+                            let Some(packet)=long_document::encode(request)else{exit(220);};
+                            suite_send(1,&packet);
+                            let len=terminal_receive(1,&mut response);
+                            form.reply_long(&response[8..8+len]);
                         },
                         desktop_notes::Action::ListShared=>{
                             suite_send(1,terminal_fs::shared_listing::CATALOG_REQUEST);

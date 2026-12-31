@@ -817,7 +817,7 @@ fn discard_stays_in_the_edit_session_until_a_physical_tab_closes_it() {
         let (reply, expected): (&[u8], _) = match action {
             NotesAction::Paint => (b"A", Decision::Complete(true)),
             NotesAction::Close => (b"C", Decision::Complete(false)),
-            NotesAction::Submit(_) | NotesAction::ListShared => panic!("discard cannot dispatch storage"),
+            NotesAction::Submit(_) | NotesAction::LongSubmit(_) | NotesAction::ListShared => panic!("discard cannot dispatch storage"),
         };
         assert_eq!(Exchange::new(key, false).observe(reply), Ok(expected));
     }
@@ -2433,4 +2433,61 @@ fn longer_document_request_still_requires_one_authenticated_enter_exchange(){
         assert_eq!(authorized.observe(b"A"),Ok(Decision::Complete(true)));
         assert_eq!(authorized.observe(&packet),Err(()));
     }
+}
+
+
+#[test]
+fn native_notes_long_document_route_preserves_legacy_enter_and_requires_exact_confirmation(){
+    use desktop_notes::{Notes,Action as N};
+    use long_document::{Name,Body,Request,ReadReply,receipt::MutationReceipt};
+    let name=Name::parse(b"longdoc").unwrap();
+    let full=b"abcdefghijklmnopqrst\nsecond line here   ";
+    let mut f=Notes::new();
+    for &b in b"nlongdoc"{assert_eq!(f.key(b),N::Paint);}
+    assert_eq!(f.fields()[3],b"ENTER SHORT DOWN LONG");
+    assert_eq!(f.key(0x0e),N::Paint);
+    assert_eq!(f.fields()[0],b"EDIT longdoc");
+    for &b in full{
+        assert_eq!(f.key(if b==b'\n'{0x0e}else{b}),N::Paint);
+    }
+    assert_eq!(f.fields()[1],b" abcdefghijklmnopqrst");
+    assert_eq!(f.fields()[2],b">second line here   ");
+    assert!(!f.menu_pointer(b'n'));assert!(!f.menu_close_from_pointer());
+    assert_eq!(f.key(b'\n'),N::Paint);assert_eq!(f.fields()[0],b"SAVE longdoc");
+    assert_eq!(f.key(b'\t'),N::Paint);assert_eq!(f.fields()[0],b"EDIT longdoc");
+    assert_eq!(f.key(b'\n'),N::Paint);
+    let request=Request::Create(name,Body::parse(full).unwrap());
+    assert_eq!(f.key(b'\n'),N::LongSubmit(request));
+    assert_eq!(f.key(b'\n'),N::Paint);
+    f.reply_long(&MutationReceipt::new(request,true).unwrap().encode());
+    assert_eq!(f.fields()[0],b"SAVED longdoc");
+    assert_eq!(f.key(b'\t'),N::Paint);assert_eq!(f.fields()[0],b"HOME CANVAS NOTES");
+    for &b in b"olongdoc"{assert_eq!(f.key(b),N::Paint);}
+    assert_eq!(f.key(0x0e),N::Paint);assert_eq!(f.fields()[0],b"OPEN LONG NOTE");
+    assert_eq!(f.key(b'\n'),N::LongSubmit(Request::Read(name)));
+    f.reply_long(&ReadReply::Text(Body::parse(full).unwrap()).encode());
+    assert_eq!(f.fields()[0],b"EDIT longdoc");
+    assert_eq!(f.fields()[1],b">abcdefghijklmnopqrst");
+    assert_eq!(f.fields()[2],b" second line here   ");
+    assert_eq!(f.key(b'\n'),N::Paint);assert_eq!(f.fields()[3],b"NO CHANGES TO SAVE");
+    assert_eq!(f.key(b'\t'),N::Paint);
+    assert_eq!(f.key(b'r'),N::Paint);assert_eq!(f.fields()[1],b"longdoc");
+}
+
+#[test]
+fn longer_note_open_rejects_unsupported_data_and_lost_input_never_submits(){
+    use desktop_notes::{Notes,Action as N};
+    use long_document::{Name,Request,ReadReply};
+    let mut f=Notes::new();f.key(b'o');f.key(b'a');
+    assert_eq!(f.key(0x0e),N::Paint);
+    assert_eq!(f.key(b'\n'),N::LongSubmit(Request::Read(Name::parse(b"a").unwrap())));
+    f.reply_long(&ReadReply::TooLong.encode());assert_eq!(f.fields()[3],b"FILE OVER 40 BYTES");
+    assert_eq!(f.key(b'\n'),N::LongSubmit(Request::Read(Name::parse(b"a").unwrap())));
+    f.reply_long(&ReadReply::Unsupported.encode());assert_eq!(f.fields()[3],b"NOT SUPPORTED TEXT");
+    assert_eq!(f.key(b'\t'),N::Paint);assert_eq!(f.fields()[0],b"OPEN NOTE NAME");
+    assert_eq!(f.key(b'\t'),N::Close);
+    let mut f=Notes::new();for &b in b"na"{f.key(b);}
+    assert_eq!(f.key(0x0e),N::Paint);f.key(b'x');
+    assert_eq!(f.key(0),N::Paint);assert_eq!(f.fields()[0],b"NOTES PAUSED");
+    assert_eq!(f.key(b'\n'),N::Paint);assert_eq!(f.fields()[0],b"HOME CANVAS NOTES");
 }

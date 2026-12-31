@@ -330,3 +330,23 @@ increase in application authority or document size. Legacy suite builds
 and the other service targets keep their profiles. Actual QEMU UI,
 physical-input and storage regressions must still qualify the resulting
 ELFs before release. No speed improvement is claimed from ELF size alone.
+
+### Longer multiline mode (native implementation, qualification pending)
+
+On a valid New/Open Note Name screen, **Down** selects the longer mode;
+**Enter** retains the existing short editor/read behavior. Opening a
+longer document first shows the exact name and requires a separate Enter.
+The candidate supports at most 40 printable ASCII bytes including
+literal LF, not general Unicode or multi-kilobyte documents. Binary or
+over-capacity content is refused rather than shortened. Newline is
+**Down**; **Up** opens local cursor/undo/redo tools. Two text rows and a
+paged preview preserve hard newlines and exact trailing spaces. **Enter**
+previews the full proposed mutation, then a second physical **Enter**
+confirms it; Tab cancels. Failed saves retain the draft. An uncertain
+acknowledgement requires explicit exact readback; no blind retry.
+Existing short Notes, Save a Copy and Files Reader are unchanged.
+Long-mode Save a Copy and direct longer opening through Files are not
+implemented yet. The current native PID3 links on both tested
+toolchains at 122–123/128 pages, including the existing sixteen stack
+pages. Host state/codec tests are green; live QEMU persistence and
+interaction qualification are still pending.
