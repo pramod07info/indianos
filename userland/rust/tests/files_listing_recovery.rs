@@ -1736,10 +1736,10 @@ fn sort_chooser_rank_previews_are_exact_and_never_mutate_the_current_view(){
     assert_eq!(b.order_preview(Order::NaturalAscending),(3,3));
     assert_eq!(b.order_preview(Order::NamesDescending),(2,3));
     let fields=sort_mode_fields(&b,ListingStatus::Ready,true);
-    assert_eq!(fields[4].bytes(),b"  3 NATURAL 3/3");
+    assert_eq!(fields[4].bytes(),b"  C NATURAL 3/3");
     assert_eq!(b.order(),order);assert_eq!(b.selected(),selected);
     assert!(!b.can_return_listing());
     b.filter_key(b'z');assert_eq!(b.order_preview(Order::NaturalAscending),(0,0));
-    assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,true)[4].bytes(),b"  3 NATURAL 0/0");
+    assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,true)[4].bytes(),b"  C NATURAL 0/0");
     assert_eq!(b.selected(),None);assert!(!b.can_return_listing());
 }

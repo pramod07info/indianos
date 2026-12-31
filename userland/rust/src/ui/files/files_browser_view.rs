@@ -201,8 +201,8 @@ pub fn sort_mode_fields(browser:&Browser,status:ListingStatus,second:bool)->[Fie
     rows[0].push(if second{b"FILES SORT 2/2"}else{b"FILES SORT 1/2"});
     if status==ListingStatus::Ready{
         rows[1].push(b"ACTIVE >  RESULT RANK");
-        let labels:[&[u8];3]=if second{[b"1 FOLDERS",b"2 EXTENSION",b"3 NATURAL"]}
-            else{[b"1 DISK ORDER",b"2 NAME A-Z",b"3 NAME Z-A"]};
+        let labels:[&[u8];3]=if second{[b"A FOLDERS",b"B EXTENSION",b"C NATURAL"]}
+            else{[b"A DISK ORDER",b"B NAME A-Z",b"C NAME Z-A"]};
         for (i,label) in labels.into_iter().enumerate(){
             rows[i+2].push(if sort_choice(second,i)==Some(browser.order()){b"> "}else{b"  "});
             rows[i+2].push(label);
@@ -210,7 +210,7 @@ pub fn sort_mode_fields(browser:&Browser,status:ListingStatus,second:bool)->[Fie
             rows[i+2].push(b" ");rows[i+2].number(rank);
             rows[i+2].push(b"/");rows[i+2].number(count);
         }
-        rows[5].push(b"CHOOSE ROW OR 1-3");
+        rows[5].push(b"CHOOSE ROW OR A-C");
     }else{rows[1].push(b"LIST UNAVAILABLE");rows[5].push(b"R REFRESH KEY");}
     rows[6].push(if second{b"P PREV          BACK"}else{b"P MORE          BACK"});
     rows

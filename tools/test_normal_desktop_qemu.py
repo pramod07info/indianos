@@ -10071,7 +10071,7 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
             pointer_button(session,point,0);move_pointer(session,point,center)
             menu=shot("numeric-sort-chooser")
             verify_text_pixels(menu,"files-browser-0","FILES SORT 1/2")
-            verify_text_pixels(menu,"files-browser-2","> 1 DISK ORDER 1/4")
+            verify_text_pixels(menu,"files-browser-2","> A DISK ORDER 1/4")
             x,y,_=text_field_bounds(menu,"files-browser-6");point=(x+30,y+7)
             move_pointer(session,center,point);boundary=len(session.output)
             pointer_button(session,point,1)
@@ -10079,7 +10079,7 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
             pointer_button(session,point,0);move_pointer(session,point,center)
             second=shot("numeric-sort-chooser-2")
             verify_text_pixels(second,"files-browser-0","FILES SORT 2/2")
-            verify_text_pixels(second,"files-browser-4","  3 NATURAL 4/4")
+            verify_text_pixels(second,"files-browser-4","  C NATURAL 4/4")
             x,y,_=text_field_bounds(second,"files-browser-4");point=(x+60,y+7)
             move_pointer(session,center,point);boundary=len(session.output)
             pointer_button(session,point,1)
@@ -10113,6 +10113,28 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
             session.until("desktop Files Reader tool acknowledged",20,since=boundary)
             pointer_button(session,point,0);move_pointer(session,point,center)
             verify_text_pixels(shot("numeric-pointer-undo"),"files-browser-1","DISK ORDER  1/4")
+            # A review never changes the visible order, even across pages.
+            for key in ("a","s","p","tab","tab"):
+                acknowledged_key(session,key,action)
+            canceled=shot("sort-review-canceled")
+            verify_text_pixels(canceled,"files-browser-1","DISK ORDER  1/4")
+            verify_text_pixels(canceled,"files-browser-2","> FILE FILE10")
+            # Direct keyboard rules use the same exact previous view.
+            for key in ("a","s","c"):
+                acknowledged_key(session,key,action)
+            desc=shot("direct-name-descending")
+            verify_text_pixels(desc,"files-browser-1","NAME Z TO A 1/4")
+            verify_text_pixels(desc,"files-browser-3","> FILE FILE10")
+            verify_text_pixels(desc,"files-browser-5","SORT APPLIED")
+            for key in ("a","s","c"):
+                acknowledged_key(session,key,action)
+            no_change=shot("direct-sort-no-change")
+            verify_text_pixels(no_change,"files-browser-5","SORT UNCHANGED")
+            for key in ("a","u"):
+                acknowledged_key(session,key,action)
+            restored=shot("direct-sort-undo")
+            verify_text_pixels(restored,"files-browser-1","DISK ORDER  1/4")
+            verify_text_pixels(restored,"files-browser-2","> FILE FILE10")
             if any(marker.encode() in session.output[start:] for marker in (NAMED_COMMIT,COMMITTED,READBACK,SHUTDOWN)):
                 raise AssertionError("Natural filename sort issued an unrelated storage or power action")
             acknowledged_key(session,"v","desktop Files browser closed")

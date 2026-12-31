@@ -315,7 +315,7 @@ impl Pane {
             match key{
                 b'\t'=>self.page=Page::Overview,
                 b'p'=>self.page=Page::SortModes(!second),
-                b'1'..=b'3'=>self.choose_sort(second,usize::from(key-b'1')),
+                b'a'..=b'c'=>self.choose_sort(second,usize::from(key-b'a')),
                 b'r'=>self.refresh(),
                 b'v'=>*self=Self::new(),
                 _=>{}
