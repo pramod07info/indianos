@@ -11,7 +11,7 @@ impl Layout{
     fn apply(self,frame:&mut DesktopFrame){frame.windows=self.windows;frame.front=self.front;}
 }
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
-struct Review{original:Layout,proposed:Layout}
+struct Review{original:Layout,proposed:Layout,stale:bool}
 #[derive(Clone,Copy,Default)]
 pub(super) struct FocusLayout{review:Option<Review>,applied:Option<Review>}
 impl FocusLayout{
@@ -31,11 +31,17 @@ impl FocusLayout{
     }
     pub(super) fn preview(&mut self,frame:&DesktopFrame,target:usize,tiled:bool)->bool{
         if !self.can_preview(frame,target,tiled){return false;}
-        self.review=Some(Review{original:Layout::read(frame),proposed:Self::proposal(frame,target).unwrap()});
+        self.review=Some(Review{original:Layout::read(frame),proposed:Self::proposal(frame,target).unwrap(),stale:false});
         true
     }
     pub(super) fn proposed(&self,frame:&DesktopFrame,tiled:bool)->Option<Layout>{
-        self.review.filter(|r|!tiled&&r.original.matches(frame)).map(|r|r.proposed)
+        self.review.filter(|r|!r.stale&&!tiled&&r.original.matches(frame)).map(|r|r.proposed)
+    }
+    /// Invalidate on each accepted geometry change, even if another
+    /// operation later recreates identical positions (ABA protection).
+    pub(super) fn observe(&mut self,frame:&DesktopFrame,tiled:bool){
+        if let Some(r)=&mut self.review{r.stale|=tiled||!r.original.matches(frame);}
+        if let Some(r)=&mut self.applied{r.stale|=tiled||!r.proposed.matches(frame);}
     }
     pub(super) fn has_review(&self)->bool{self.review.is_some()}
     pub(super) fn cancel(&mut self){self.review=None;}
@@ -45,7 +51,7 @@ impl FocusLayout{
         self.review=None;r.proposed.apply(frame);self.applied=Some(r);true
     }
     pub(super) fn can_restore(&self,frame:&DesktopFrame,tiled:bool)->bool{
-        self.applied.is_some_and(|r|!tiled&&r.proposed.matches(frame))
+        self.applied.is_some_and(|r|!r.stale&&!tiled&&r.proposed.matches(frame))
     }
     pub(super) fn original(&self,frame:&DesktopFrame,tiled:bool)->Option<Layout>{
         self.applied.filter(|_|self.can_restore(frame,tiled)).map(|r|r.original)
@@ -83,6 +89,17 @@ mod tests{
             assert_eq!(f.pointer_x,before.pointer_x);assert_eq!(f.launcher,before.launcher);
             assert!(focus.restore(&mut f,false));assert_eq!(f,before);
         }}
+    }
+    #[test]
+    fn accepted_change_then_identical_return_never_revives_review_or_reference(){
+        let mut f=frame(640,480);let mut focus=FocusLayout::default();
+        assert!(focus.preview(&f,1,false));
+        f.windows[0].x+=1;focus.observe(&f,false);f.windows[0].x-=1;focus.observe(&f,false);
+        assert!(!focus.apply(&mut f,false));
+        assert!(focus.preview(&f,1,false));assert!(focus.apply(&mut f,false));
+        let original=f;
+        f.front=1;f.windows[0].minimized=false;focus.observe(&f,false);f=original;focus.observe(&f,false);
+        assert!(!focus.can_restore(&f,false));assert!(!focus.restore(&mut f,false));assert!(focus.has_reference());
     }
     #[test]
     fn stale_preview_and_restore_never_override_later_user_window_changes(){
