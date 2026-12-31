@@ -65,6 +65,9 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
         Order::DirectoriesFirst => b"FOLDERS FIRST ",
         Order::ExtensionAscending => b"EXT A TO Z ",
         Order::NaturalAscending => b"NATURAL NAME ",
+        Order::NaturalDescending => b"NATURAL DESC ",
+        Order::FoldedAscending => b"CASELESS A-Z ",
+        Order::FoldedDescending => b"CASELESS Z-A ",
     }); }
     if filtering { lines[1].push(browser.query()); }
     else if total > 0 {
@@ -422,7 +425,7 @@ pub fn saved_view_fields(browser: &Browser, status: ListingStatus, preview: &[u8
     } else if let Some(view) = slots[selected] {
         rows[3].push(match view.scope { Scope::All => b"ALL ", Scope::Files => b"FILES ", Scope::Folders => b"DIRS " });
         rows[3].push(match view.order { Order::Source => b"DISK ", Order::NamesAscending => b"A-Z ",
-            Order::NamesDescending => b"Z-A ", Order::DirectoriesFirst => b"DIRS ", Order::ExtensionAscending => b"EXT ", Order::NaturalAscending=>b"NUM " });
+            Order::NamesDescending => b"Z-A ", Order::DirectoriesFirst => b"DIRS ", Order::ExtensionAscending => b"EXT ", Order::NaturalAscending=>b"NUM ",Order::NaturalDescending=>b"REV ",Order::FoldedAscending=>b"CA-Z ",Order::FoldedDescending=>b"CZ-A " });
         rows[3].push(match view.matching { Match::Contains => b"CONTAINS", Match::Prefix => b"PREFIX",
             Match::Suffix => b"SUFFIX", Match::Exact => b"EXACT" });
         if view.extension_filter().is_some() { rows[3].push(b" +EXT"); }
@@ -477,7 +480,7 @@ pub fn saved_view_current_fields(browser: &Browser, status: ListingStatus) -> [F
     rows[2].push(match view.scope { Scope::All => b"ALL ", Scope::Files => b"FILES ", Scope::Folders => b"DIRS " });
     rows[2].push(match view.order {
         Order::Source => b"DISK", Order::NamesAscending => b"A-Z", Order::NamesDescending => b"Z-A",
-        Order::DirectoriesFirst => b"DIRS FIRST", Order::ExtensionAscending => b"EXT SORT", Order::NaturalAscending=>b"NATURAL SORT",
+        Order::DirectoriesFirst => b"DIRS FIRST", Order::ExtensionAscending => b"EXT SORT", Order::NaturalAscending=>b"NATURAL SORT",Order::NaturalDescending=>b"NATURAL DESC",Order::FoldedAscending=>b"CASELESS A-Z",Order::FoldedDescending=>b"CASELESS Z-A",
     });
     rows[3].push(match view.matching { Match::Contains => b"CONTAINS", Match::Prefix => b"PREFIX",
         Match::Suffix => b"SUFFIX", Match::Exact => b"EXACT" });

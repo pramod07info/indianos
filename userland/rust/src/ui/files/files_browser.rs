@@ -14,7 +14,7 @@ pub const VIEW_LABEL_LIMIT: usize = 12;
 pub const NO_CHANGE_SELECTION: usize = usize::MAX;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Order { Source, NamesAscending, NamesDescending, DirectoriesFirst, ExtensionAscending, NaturalAscending }
+pub enum Order { Source, NamesAscending, NamesDescending, DirectoriesFirst, ExtensionAscending, NaturalAscending, NaturalDescending, FoldedAscending, FoldedDescending }
 
 pub fn natural_name_cmp(a:&[u8],b:&[u8])->core::cmp::Ordering{
     use core::cmp::Ordering;
@@ -756,7 +756,7 @@ impl Browser {
             Order::Source => Order::NamesAscending,
             Order::NamesAscending => Order::NamesDescending,
             Order::NamesDescending => Order::DirectoriesFirst,
-            Order::DirectoriesFirst | Order::ExtensionAscending | Order::NaturalAscending => Order::Source,
+            Order::DirectoriesFirst | Order::ExtensionAscending | Order::NaturalAscending | Order::NaturalDescending | Order::FoldedAscending | Order::FoldedDescending => Order::Source,
         };
         self.revalidate_selection();
     }
@@ -799,6 +799,12 @@ impl Browser {
                 let names = a.name.as_bytes().cmp(b.name.as_bytes());
                 match view.order {
                     Order::NaturalAscending => natural_name_cmp(a.name.as_bytes(),b.name.as_bytes()),
+                    Order::NaturalDescending => natural_name_cmp(b.name.as_bytes(),a.name.as_bytes()),
+                    Order::FoldedAscending | Order::FoldedDescending =>{
+                        let folded=a.name.as_bytes().iter().map(u8::to_ascii_lowercase)
+                            .cmp(b.name.as_bytes().iter().map(u8::to_ascii_lowercase)).then(names);
+                        if view.order==Order::FoldedAscending{folded}else{folded.reverse()}
+                    },
                     Order::NamesDescending => names.reverse(),
                     Order::DirectoriesFirst => b.directory.cmp(&a.directory).then(names),
                     Order::ExtensionAscending => a.directory.cmp(&b.directory).then_with(||

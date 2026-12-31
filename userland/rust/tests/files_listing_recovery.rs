@@ -1265,7 +1265,7 @@ fn bounded_listing_rank_matches_reference_across_permutations_orders_and_scopes(
                     Order::NamesDescending=>expected.sort_by_key(|e|core::cmp::Reverse(e.1)),
                     Order::DirectoriesFirst=>expected.sort_by_key(|e|(core::cmp::Reverse(e.0),e.1)),
                     Order::ExtensionAscending=>expected.sort_by_key(|e|(e.0,if e.0{String::new()}else{ext(e.1)},e.1)),
-                    Order::NaturalAscending=>unreachable!("covered by natural ordering test"),
+                    Order::NaturalAscending|Order::NaturalDescending|Order::FoldedAscending|Order::FoldedDescending=>unreachable!("covered by direct ordering tests"),
                 }
                 let (ranked,n)=b.ordered_matches();assert_eq!(n,expected.len());
                 for (actual,&(dir,name)) in ranked[..n].iter().zip(&expected){let actual=actual.unwrap();assert_eq!((actual.directory,actual.name.as_bytes()),(dir,name.as_bytes()));}
@@ -1742,4 +1742,28 @@ fn sort_chooser_rank_previews_are_exact_and_never_mutate_the_current_view(){
     b.filter_key(b'z');assert_eq!(b.order_preview(Order::NaturalAscending),(0,0));
     assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,true)[4].bytes(),b"  C NATURAL 0/0");
     assert_eq!(b.selected(),None);assert!(!b.can_return_listing());
+}
+
+
+#[test]
+fn reverse_natural_and_casefold_modes_are_total_exact_and_preserve_file_identity(){
+    use files_browser::Order;
+    let mut b=Browser::new();
+    b.refresh(b"f:file10\nf:File2\nf:file02\nf:FILE1\nf:file2\n").unwrap();
+    let before=b.current_view();let chosen=b.selected();
+    for (order,expected) in [
+        (Order::NaturalDescending,["file10","file2","file02","File2","FILE1"]),
+        (Order::FoldedAscending,["file02","FILE1","file10","File2","file2"]),
+        (Order::FoldedDescending,["file2","File2","file10","FILE1","file02"]),
+    ]{
+        assert!(b.choose_order(order));assert_eq!(b.selected(),chosen);
+        let (rows,n)=b.ordered_matches();assert_eq!(n,expected.len());
+        for (row,name) in rows[..n].iter().zip(expected){
+            assert_eq!(row.unwrap().name.as_bytes(),name.as_bytes());
+        }
+        assert_eq!(b.return_previous_listing(),Ok(()));assert_eq!(b.order(),before.order);
+    }
+    assert!(b.choose_order(Order::FoldedAscending));assert_eq!(b.save_view(),b"VIEW SAVED");
+    b.cycle_order();assert_eq!(b.order(),Order::Source);
+    assert_eq!(b.apply_view(),Ok(()));assert_eq!(b.order(),Order::FoldedAscending);assert_eq!(b.selected(),chosen);
 }
