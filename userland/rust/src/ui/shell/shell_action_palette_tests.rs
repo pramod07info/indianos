@@ -1,5 +1,5 @@
 use super::*;
-const ROUTE_COUNT:usize=if cfg!(feature="slint-about"){8}else{28};
+const ROUTE_COUNT:usize=if cfg!(feature="slint-about"){8}else{29};
 fn manager()->Manager{
  let mut bytes=[0u8;64];
  bytes[..4].copy_from_slice(b"IWM1");
@@ -33,36 +33,38 @@ fn palette_ranks_exact_titles_and_combined_keywords_and_bounds_pages(){
  assert_eq!(p.count(),ROUTE_COUNT);
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Files);
  assert!(p.item(4).is_none());
- assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  1/2 "}else{b"28 RESULTS 1/7 "});
+ assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  1/2 "}else{b"29 RESULTS 1/8 "});
  assert!(!p.move_page(false));
  assert!(p.move_page(true));
- assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  2/2 "}else{b"28 RESULTS 2/7 "});
+ assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  2/2 "}else{b"29 RESULTS 2/8 "});
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Accessibility);
  #[cfg(not(feature="slint-about"))]
  {
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"28 RESULTS 3/7 ");
+  assert_eq!(&p.page_status(),b"29 RESULTS 3/8 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::Organizer);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::ScreenCheck);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"28 RESULTS 4/7 ");
+  assert_eq!(&p.page_status(),b"29 RESULTS 4/8 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::LayoutReview);
   assert_eq!(p.item(1).unwrap().target,CommandTarget::Checkpoint);
   assert_eq!(p.item(2).unwrap().target,CommandTarget::ThemeStudio);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::ThemeRecipes);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"28 RESULTS 5/7 ");
+  assert_eq!(&p.page_status(),b"29 RESULTS 5/8 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::DesktopTour);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::WindowOverlap);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"28 RESULTS 6/7 ");
+  assert_eq!(&p.page_status(),b"29 RESULTS 6/8 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::Notes);
   assert_eq!(p.item(1).unwrap().target,CommandTarget::Calculator);
   assert_eq!(p.item(2).unwrap().target,CommandTarget::Converter);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::Capacity);
-  assert!(p.move_page(true));assert_eq!(&p.page_status(),b"28 RESULTS 7/7 ");
+  assert!(p.move_page(true));assert_eq!(&p.page_status(),b"29 RESULTS 7/8 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::DockQuick);
   assert_eq!(p.item(1).unwrap().target,CommandTarget::DockPins);assert_eq!(p.item(2).unwrap().target,CommandTarget::HindiLabels);assert_eq!(p.item(3).unwrap().target,CommandTarget::SessionChanges);
+  assert!(p.move_page(true));assert_eq!(&p.page_status(),b"29 RESULTS 8/8 ");
+  assert_eq!(p.item(0).unwrap().target,CommandTarget::FocusLayout);assert!(p.item(1).is_none());
  }
  assert!(!p.move_page(true));
  for &b in b"view contrast"{p.key(b);}
@@ -110,7 +112,12 @@ fn typed_mode_unique_keyboard_action_and_disabled_choices_do_not_activate_an_app
  assert_eq!(m.launcher_mode(),2);
  click(&mut m,298,520); // Next page.
  assert_eq!(m.command_palette().unwrap().item(0).unwrap().target,CommandTarget::Accessibility);
- type_bytes(&mut m,b"layout");
+ #[cfg(not(feature="slint-about"))]
+ {
+  type_bytes(&mut m,b"layout");assert_eq!(m.command_palette().unwrap().count(),2);
+  for _ in 0..6{m.control(&[b'Q',8]).unwrap();}
+ }
+ type_bytes(&mut m,b"display layout");
  assert_eq!(m.command_palette().unwrap().single().unwrap().target,CommandTarget::Display);
  m.control(b"K\n").unwrap();
  assert_eq!(m.launcher_mode(),4);
@@ -2289,4 +2296,17 @@ fn rounded_dock_preserves_hit_rectangles_and_readability_aid_square_edges(){
   m.access_tools.apply(desktop_accessibility_extra::DOCK_FOCUS,&mut m.launcher_focus);
   let square=render(&m,h-34);assert_eq!(square[20],square[22]);
  }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn command_focus_layout_alias_opens_only_the_existing_review_route(){
+    let mut m=manager();let frame=DesktopFrame::parse(&m.wire()).unwrap();
+    app_search(&mut m);click(&mut m,260,360);
+    type_bytes(&mut m,b"solo");assert_eq!(m.command_palette().unwrap().single().unwrap().target,CommandTarget::FocusLayout);
+    m.control(b"K\n").unwrap();
+    assert_eq!(m.organizer.page,Some(OrganizerPage::FocusMode));
+    assert_eq!(DesktopFrame::parse(&m.wire()).unwrap().windows,frame.windows);
+    assert_eq!(m.front(),frame.front);
+    assert!(!m.organizer.focus_layout.has_review());
 }

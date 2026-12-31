@@ -1597,6 +1597,10 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    CommandTarget::Organizer=>self.open_organizer(false),
    #[cfg(not(feature="slint-about"))]
+   CommandTarget::FocusLayout=>{
+    self.open_organizer(false);self.organizer.page=Some(OrganizerPage::FocusMode);
+   },
+   #[cfg(not(feature="slint-about"))]
    CommandTarget::DockQuick|CommandTarget::DockPins=>{
     self.open_quick_dock();
     if command.target==CommandTarget::DockPins{self.quick_dock_cell(dock_quick::PIN_ENTRY);}
