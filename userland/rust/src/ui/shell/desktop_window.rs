@@ -1273,6 +1273,25 @@ impl Manager{
   if !desktop_launch::utility_input(key){return;}
   // Reuse the visible keypad actions, including their enabled predicates
   // and focus behavior. A history review is never a typing target.
+  let choices=self.launcher_choices();
+  let shortcut=match (self.settings,key){
+   (Some(SettingsPage::Calculator),b'd')=>Some(LauncherAction::DecimalMode(true)),
+   (Some(SettingsPage::Calculator),b'h')=>Some(LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open)),
+   (Some(SettingsPage::DecimalCalculator),b'h')=>Some(LauncherAction::DecimalHistory(desktop_decimal_calculator::HistoryAction::Open)),
+   (Some(SettingsPage::DecimalCalculator),b'i')=>Some(LauncherAction::DecimalMode(false)),
+   (Some(SettingsPage::DecimalHistory(desktop_decimal_calculator::HistoryPage::List)),b'm')=>
+    Some(LauncherAction::DecimalHistory(desktop_decimal_calculator::HistoryAction::MemoryOpen)),
+   _=>None,
+  };
+  if let Some(action)=shortcut{
+   if let Some(slot)=choices.iter().position(|&(_,candidate,_,_)|match (candidate,action){
+    (LauncherAction::DecimalMode(a),LauncherAction::DecimalMode(b))=>a==b,
+    (LauncherAction::CalculatorHistory(a),LauncherAction::CalculatorHistory(b))=>a==b,
+    (LauncherAction::DecimalHistory(a),LauncherAction::DecimalHistory(b))=>a==b,
+    _=>false,
+   }){self.activate_launcher_choice(slot);}
+   return;
+  }
   let choice=match self.settings{
    Some(SettingsPage::Calculator)=>desktop_calculator::Key::physical(key).and_then(|target|
     self.launcher_choices().iter().position(|&(_,action,_,_)|matches!(action,LauncherAction::Calculator(k) if k==target))),

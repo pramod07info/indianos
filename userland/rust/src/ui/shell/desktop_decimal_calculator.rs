@@ -675,6 +675,24 @@ mod tests{
   }
  }
 
+ #[test]fn utility_keyboard_shortcuts_reuse_visible_actions_and_never_type_into_review(){
+  use super::super::SettingsPage;
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=native_fixture(w,h);let windows=m.frame.windows;
+   for k in b"7+"{m.control(&[b'U',*k]).unwrap();}let integer=m.calculator;
+   m.control(b"Ud").unwrap();assert!(m.settings==Some(SettingsPage::DecimalCalculator));
+   for k in b"0.1+0.2="{m.control(&[b'U',*k]).unwrap();}let decimal=m.decimal_calculator;
+   m.control(b"Uh").unwrap();assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::List)));
+   m.control(b"Um").unwrap();assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::Memory)));
+   for k in b"9x=dhi"{m.control(&[b'U',*k]).unwrap();}assert_eq!(m.decimal_calculator,decimal);
+   click_native(&mut m,100,h-61);click_native(&mut m,100,h-90);
+   m.control(b"Ui").unwrap();assert!(m.settings==Some(SettingsPage::Calculator));
+   assert_eq!(m.calculator,integer);assert_eq!(m.frame.windows,windows);
+   m.control(b"Uh").unwrap();assert!(matches!(m.settings,Some(SettingsPage::CalculatorHistory(_))));
+   for k in b"9xd"{m.control(&[b'U',*k]).unwrap();}assert_eq!(m.calculator,integer);
+  }
+ }
+
  #[test]fn secondary_unit_menu_preserves_rank_return_and_read_only_source(){
   use super::super::SettingsPage;
   for (w,h) in [(640u16,480u16),(1280,800)]{
