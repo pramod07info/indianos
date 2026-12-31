@@ -384,7 +384,8 @@ def files_notes_high_contrast(session: QemuSession, folder: Path, note: str) -> 
     verify_text_pixels(impact, "files-browser-2", "SAVED MATCHES 1")
     verify_text_pixels(impact, "files-browser-3", "WOULD SHOW 1")
     verify_text_pixels(impact, "files-browser-4", "WOULD HIDE 0")
-    verify_text_pixels(impact, "files-browser-5", "SLOT 1 work")
+    # The compact slot row also exposes the new explicit Rules action.
+    verify_text_pixels(impact, "files-browser-5", "SLOT 1 work C RULES")
     for key in ("c", "ret"):
         acknowledged_key(session, key, FILES_ACTION)
     rules = picture(session, folder, "files-view-rule-differences.ppm")
