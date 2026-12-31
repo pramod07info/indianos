@@ -663,6 +663,13 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         suffix = field.removeprefix("calculator-summary-")
         x, offset, count = (174,{"count":249,"min":226,"max":203,"total":180}[suffix],174)
         y=height-offset
+    elif field.startswith("calculator-division-"):
+        suffix=field.removeprefix("calculator-division-")
+        if suffix in ("quotient","remainder","numerator","denominator"):
+            x,offset,count=174,{"quotient":249,"remainder":226,"numerator":203,"denominator":180}[suffix],174
+        else:
+            x,offset,count={"decimal-mode":(42,157,306),"decimal-value":(42,134,306)}[suffix]
+        y=height-offset
     elif field.startswith("calculator-history-"):
         suffix = field.removeprefix("calculator-history-")
         if suffix.startswith("row-"):
@@ -5618,6 +5625,16 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(detail, "calculator-history-second", "8")
     verify_text_pixels(detail, "calculator-history-result", "16")
     verify_text_pixels(detail, "calculator-history-status", "USE RESULT TO START")
+    click(utility_park,(100,height-116))
+    exact=shot("calculator-exact-division")
+    verify_text_pixels(exact,"settings-title","EXACT DIVISION")
+    for field,value in (("quotient","16"),("remainder","0"),("numerator","16"),("denominator","1"),
+                        ("decimal-mode","DECIMAL EXACT"),("decimal-value","16")):
+        verify_text_pixels(exact,"calculator-division-"+field,value)
+    enter_utility("9","x","equal")
+    verify_text_pixels(shot("calculator-exact-review-inert"),"calculator-division-quotient","16")
+    press("ret",selected)
+    verify_text_pixels(shot("calculator-exact-return"),"calculator-history-result","16")
     click(utility_park,(290,height-274)) # Explicitly stage the historical expression.
     staged_replay=shot("calculator-history-replay-staged")
     verify_text_pixels(staged_replay,"calculator-first","128")
@@ -5644,7 +5661,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(shot("calculator-history-keyboard-inert"), "calculator-history-result", "16")
     click(utility_park, (260, height - 90))  # Disabled Use Result cannot replace 7.
     verify_text_pixels(shot("calculator-history-busy-kept"), "calculator-history-status", "CLEAR CURRENT FIRST")
-    verify_text_pixels(shot("calculator-history-busy-kept"), "calculator-history-copy-policy", "COPY ONLY")
+    verify_text_pixels(shot("calculator-history-busy-kept"), "calculator-history-copy-policy", "EXACT DIV")
     verify_text_pixels(shot("calculator-history-busy-kept"), "calculator-history-convert", "CONVERT")
     click(utility_park, (260, height - 116))  # Copy the completed record, not the unfinished 7.
     copied = shot("calculator-history-converted")
@@ -5717,6 +5734,13 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     negative = shot("calculator-signed-history")
     verify_text_pixels(negative, "calculator-history-result", "-4")
     verify_text_pixels(negative, "calculator-history-convert", "VIEW BITS")
+    click(utility_park,(100,height-116))
+    signed_exact=shot("calculator-exact-division-signed")
+    for field,value in (("quotient","-4"),("remainder","-1"),("numerator","-9"),("denominator","2"),
+                        ("decimal-mode","DECIMAL EXACT"),("decimal-value","-4.5")):
+        verify_text_pixels(signed_exact,"calculator-division-"+field,value)
+    press("ret",selected)
+    verify_text_pixels(shot("calculator-exact-signed-return"),"calculator-history-result","-4")
     click(utility_park, (260, height - 116))  # Explicit bit-pattern review, not magnitude conversion.
     bits = shot("calculator-signed-bit-review")
     verify_converter_bit_review(bits, 4294967292)
