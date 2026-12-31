@@ -1,5 +1,5 @@
-//! Isolated candidate for longer native Notes documents. This codec is not
-//! imported by PID1 or PID3 and cannot dispatch a filesystem request.
+//! Shared native longer Notes codecs and document model. The codecs do not
+//! dispatch filesystem requests; existing authenticated PID1/PID3 routes do.
 #[cfg(test)]
 use crate::terminal_fs;
 pub use crate::terminal_fs::Name;

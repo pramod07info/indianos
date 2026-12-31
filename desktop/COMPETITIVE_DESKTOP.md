@@ -43,19 +43,19 @@ claim superiority without comparable real workloads.
 
 ## Current document module checkpoint
 
-The 40-byte multiline mode is integrated into the actual native Notes
-service, not a separate mock editor. Its evidence level is host and
-target build, **not live QEMU acceptance or market readiness**.
+The native 20-byte, 40-byte multiline and optional 256-byte document
+routes now share the existing Ring 3 desktop, not a separate mock editor.
+The two multiline capacities reuse one actual renderer and editor model.
+The 256-byte route is integrated and host/target-link tested, **not live
+QEMU acceptance or market readiness**.
 
 | Existing priority | Current result | Next real acceptance work |
 | --- | --- | --- |
-| P0 documents | Native multiline draft, exact named read, explicit Save and Save a Copy, and Files handoff are implemented with unchanged shared-leaf authority. The legacy 20-byte editor remains available. | Complete the independent, exact-version QEMU cold boots at both viewports, verify raw original/copy bytes and no-write cancellation. |
-| P0 recovery | Immutable review, duplicate-create rejection, dirty discard and uncertain-save explicit readback are covered by host tests. | Verify candidate guest behavior and existing power-loss scenarios independently; no physical durability claim. |
-| P1 graphics/resource use | Scoped LTO reduced Terminal's native footprint from 126–127 pages to 119–120 before integration; the larger editor and copy now fit at 122–123/128. | Measure actual guest latency; continue native fallback and preserve service limits. |
-| P1 everyday usability | Notes Help Prev/Next and Browse Filter/Clear now have visible pointer controls. Multiline mode reuses the existing physical input path. | Add precise local caret/selection controls, accessible copy/preview navigation, and plan Unicode/font and larger document support without bypassing the broker. |
+| P0 documents | Enter for the short editor, Down for the existing 40-byte editor, Up for the 256-byte editor from a validated Notes name or Files confirmation. Native multiline text, exact named read, explicit Save and Save a Copy, and Files handoff preserve shared-leaf authority. | Complete independent, exact-revision QEMU cold boots at both viewports, verify raw original/copy bytes and no-write cancellation. |
+| P0 recovery | Immutable review, one actual authenticated Enter admission, bounded ACK transport, duplicate-create rejection, dirty discard and uncertain-save explicit readback. The new route stages a complete document before one selected-volume create/replace; it never writes fragments. | Verify guest behavior and existing storage fault scenarios independently; no physical durability claim. |
+| P1 graphics/resource use | Scoped LTO and single native multiline editor eliminate duplicate code; both tested Rust compilers fit the unchanged 128-page PID3 normal, lock and two-writer profiles (126–127 pages). | Measure guest latency; preserve native fallback and service budgets. |
+| P1 everyday usability | Actual pointer caret, navigation, clickable local controls, exact printable ASCII case/punctuation; page counts cover all 257 rows. Names retain existing validation. | Add selection, larger working surfaces, general Unicode and broader application workflows with measured memory and security boundaries. |
 
-A forty-byte note is still an early document capability, not a competitive
-general-purpose editor. Extending beyond it requires a deliberate bounded
-input/IPC/storage transaction design, exact atomic replacement and recovery
-tests, and an accessible scrolling/selection model. Do not inflate the
-overall UI percentage from this small milestone.
+A 256-byte editor is still a bounded early document capability, not a
+competitive general-purpose word processor. Progress is a usable, tested
+workflow rather than a percent derived from code lines or commit counts.

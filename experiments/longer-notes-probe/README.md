@@ -3,8 +3,9 @@
 The legacy normal desktop Notes mode supports a safe 20-byte single line.
 The optional native longer mode now connects a 40-byte multiline editor to
 the existing PID3/PID1 broker, unchanged kernel syscalls and shared-name
-authority. The isolated crate remains a host/target harness for the same
-shared source. Legacy short Notes behavior is retained. Full live guest
+authority. The optional 256-byte mode is now linked through the same native editor,
+PID3, and authenticated PID1 broker. The isolated crate remains a
+host/target harness for the same shared source. Legacy short Notes behavior is retained. Full live guest
 qualification, not host and target-link evidence, is the remaining
 release criterion.
 
@@ -154,11 +155,10 @@ credential or a claim of cross-session replay protection. Neither N2 nor
 legacy F parses N3.
 
 All 1–256-byte lengths and LF/whitespace were exercised in host tests.
-This is an isolated protocol candidate; the native broker does not yet
-admit N3. Before integrating it, qualify a bounded same-Enter exchange,
-a held-lease exact multi-chunk read/receipt, and actual single atomic
-selected-volume write/readback. Never implement larger documents as
-a sequence of partially persisted positioned writes.
+The isolated protocol was subsequently integrated into the native broker.
+The remaining qualification is a live same-Enter exchange, held-lease
+complete read/receipt, single atomic selected-volume mutation and cold
+readback. Never implement larger documents as partially persisted writes.
 
 Actual kernel host proof: the selected-path 256-byte create and replace each
 consume exactly one write operation; PID2 write and a 257-byte write reject
@@ -189,9 +189,8 @@ validated name and correlation ID. Text snapshots reuse the exact
 contiguous assembly validator; Empty, TooLong, Unsupported and
 Unavailable have no body and still require a matching final marker.
 Incomplete, stale, reordered or malformed reply streams become
-Unavailable rather than an editable prefix. This is a tested pure
-protocol, not a native broker feature or a change to current 40-byte
-Notes acceptance.
+Unavailable rather than an editable prefix. The previously pure protocol is now wired to the native read-only
+descriptor route; the current 40-byte acceptance journey is retained.
 
 The 256-byte candidate reuses the same native two-row wrapping and caret
 implementation, not a second editor layout. Row endpoints now use u16
@@ -217,3 +216,27 @@ document. The candidate does not yet receive native IPC or issue storage calls.
 Stop-and-wait acknowledgements bind each complete packet family, transaction
 identity, ordinal and kind. They are flow-control only; they never prove a
 mutation. No packet is sent merely because another packet was queued.
+
+### Current integrated 256-byte route (guest evidence pending)
+
+* Up at a validated Notes name or Files confirmation opens the larger mode.
+  Existing Enter/Down routes and the N2 40-byte protocol are preserved via
+  a lossless adapter to the single native multiline editor.
+* N3 uses the same authenticated physical Enter Exchange. Begin reserves
+  the one request; the broker acknowledges each exact fragment with A3
+  before accepting the next. Complete canonical Commit permits exactly
+  one existing create/replace syscall, no fallback or partial write.
+* Q3 read acquires only a read-only handle to the shared leaf. D3 reports
+  a complete snapshot only after genuine EOF and successful close; S3
+  echoes the full mutation. Both use bounded stop-and-wait ACKs. PID3
+  assigns fresh nonwrapping wire IDs for every request within its process.
+* A3 proves transport progress only; it cannot acknowledge durable save.
+  A fully matching S3 outcome, or separate exact readback, is required.
+* The separate QEMU journey maintains the older three 40-byte cold boots
+  and adds two 256-byte cold boots on a different disposable image at
+  both viewport sizes. The independent fixture verifier checks full raw
+  bytes, namespace, guard, per-artifact digests and identical read-only
+  media. Actual guest results remain pending; the synthetic verifier
+  fixtures and linked ELFs are not screenshots or guest acceptance.
+* No new kernel syscall, shared path root, privilege, Files write grant,
+  Slint default change or physical-device qualification is introduced.
