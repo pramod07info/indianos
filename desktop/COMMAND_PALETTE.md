@@ -175,6 +175,30 @@ memory register, or history; Back returns to the same item and its review
 button. The integer arithmetic and conversion permissions are unchanged.
 These are real native UI and host/target-link tests, not yet guest acceptance.
 
+### Decimal mode
+Choose **Decimal** beside Hist to open the native three-place fixed-point
+calculator. It supports values from -999999.999 to 999999.999, physical digits,
+the period key or the point button, sign, Add/Sub/Mul/Div, explicit Equal,
+repeated Equal, Clear, Clear Entry, Delete and canceling an empty pending
+operator. It uses scaled checked integers, not binary floating point:
+0.1 + 0.2 is exactly 0.3. If multiplication or division would require more
+than three fractional places, the result truncates toward zero and displays
+**Result Truncated** (7 / 3 → 2.333). This is an explicitly bounded
+precision mode, not an unrestricted scientific calculator. A fourth typed
+fraction digit is rejected; Delete acknowledges that rejected digit or
+Clear Entry discards the entry. Equal cannot operate on a silently cut
+prefix. Overflow and zero-divisor errors retain the staged operands.
+
+**Int** returns to the original signed integer calculator, preserving its
+unfinished expression, four-entry history and memory register. Decimal
+mode retains its own temporary entry while switching within the same
+calculator session; it does not alter integer records/memory or provide
+a separate persistent history. Leaving the calculator, closing the launcher,
+or authenticated input loss clears both modes. The same bounded native
+keypad geometry, keyboard dispatcher and focus/contrast rules are reused.
+Host tests cover both viewport sizes and complete glyphs; real QEMU input
+and recovery evidence remain pending on the exact future PR.
+
 The calculator also has a session-only **Memory** register under **Hist → Memory**.
 Store or add/subtract the current valid signed number using checked 32-bit arithmetic.
 An overflowing memory operation leaves the previous register unchanged. Recall is
