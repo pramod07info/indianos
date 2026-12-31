@@ -10215,6 +10215,24 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
             for key in ("a","u"):
                 acknowledged_key(session,key,action)
             verify_text_pixels(shot("direct-filter-recovered"),"files-browser-2","> FILE FILE10")
+            for key in ("a","f","b","a","f","p","p","b"):
+                acknowledged_key(session,key,action)
+            cleared_query=shot("direct-filter-clear-query")
+            verify_text_pixels(cleared_query,"files-browser-1","DISK ORDER  4/7")
+            verify_text_pixels(cleared_query,"files-browser-2","> FILE FILE10")
+            for key in ("a","f"):
+                acknowledged_key(session,key,action)
+            verify_text_pixels(shot("direct-filter-scope-retained"),"files-browser-1","NOW FILES")
+            for key in ("tab","u","a","f","p","p","c"):
+                acknowledged_key(session,key,action)
+            reset=shot("direct-filter-reset")
+            verify_text_pixels(reset,"files-browser-1","DISK ORDER  4/7")
+            for key in ("a","f"):
+                acknowledged_key(session,key,action)
+            verify_text_pixels(shot("direct-filter-scope-reset"),"files-browser-1","NOW ALL")
+            for key in ("tab","u"):
+                acknowledged_key(session,key,action)
+            verify_text_pixels(shot("direct-filter-reset-undo"),"files-browser-1","DISK ORDER  1/4")
             if any(marker.encode() in session.output[start:] for marker in (NAMED_COMMIT,COMMITTED,READBACK,SHUTDOWN)):
                 raise AssertionError("Natural filename sort issued an unrelated storage or power action")
             acknowledged_key(session,"v","desktop Files browser closed")
