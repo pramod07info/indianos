@@ -663,6 +663,11 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         suffix = field.removeprefix("calculator-summary-")
         x, offset, count = (174,{"count":249,"min":226,"max":203,"total":180}[suffix],174)
         y=height-offset
+    elif field.startswith("unit-formula-"):
+        suffix=field.removeprefix("unit-formula-")
+        if suffix=="policy":x,offset,count=42,157,306
+        else:x,offset,count=174,{"before":249,"numerator":226,"denominator":203,"after":180}[suffix],174
+        y=height-offset
     elif field.startswith("unit-review-"):
         suffix=field.removeprefix("unit-review-")
         x,offset,count=42,{"source":249,"input":226,"destination":203,"result":180,"accuracy":157}[suffix],306
@@ -904,7 +909,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-history-", "decimal-memory-", "unit-review-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
+    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
@@ -6032,11 +6037,22 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     for field,value in (("source","CELSIUS"),("input","100"),("destination","FAHRENHEIT"),
                         ("result","212"),("accuracy","EXACT CONVERSION")):
         verify_text_pixels(temp,"unit-review-"+field,value)
+    click(utility_park,(250,height-58))
+    c_formula=shot("unit-celsius-formula")
+    verify_text_pixels(c_formula,"settings-title","UNIT FORMULA")
+    for field,value in (("before","0"),("numerator","9"),("denominator","5"),("after","32"),("policy","TRUNCATE AT END")):
+        verify_text_pixels(c_formula,"unit-formula-"+field,value)
+    click(utility_park,(100,height-90))
     click(utility_park,(250,height-90))
     temp_reverse=shot("unit-review-fahrenheit")
     for field,value in (("source","FAHRENHEIT"),("destination","CELSIUS"),("result","37.777"),
                         ("accuracy","TRUNCATED 3 PLACES")):
         verify_text_pixels(temp_reverse,"unit-review-"+field,value)
+    click(utility_park,(250,height-58))
+    f_formula=shot("unit-fahrenheit-formula")
+    for field,value in (("before","-32"),("numerator","5"),("denominator","9"),("after","0")):
+        verify_text_pixels(f_formula,"unit-formula-"+field,value)
+    click(utility_park,(100,height-90))
     click(utility_park,(100,height-90));click(utility_park,(100,height-203))
     verify_text_pixels(shot("unit-review-metres"),"unit-review-result","328.083")
     click(utility_park,(100,height-90));click(utility_park,(100,height-169))
@@ -6052,6 +6068,11 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
         click(utility_park,(100,height-offset))
         verify_text_pixels(shot("unit-review-"+name),"unit-review-result",expected)
         if name=="litres":
+            click(utility_park,(250,height-58))
+            gallon_formula=shot("unit-gallon-formula")
+            verify_text_pixels(gallon_formula,"unit-formula-numerator","125000000")
+            verify_text_pixels(gallon_formula,"unit-formula-denominator","473176473")
+            click(utility_park,(100,height-90))
             click(utility_park,(250,height-90))
             verify_text_pixels(shot("unit-review-us-gallons"),"unit-review-result","378.541")
         click(utility_park,(100,height-90))
