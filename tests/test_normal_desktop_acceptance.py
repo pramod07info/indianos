@@ -1836,7 +1836,7 @@ class NormalDesktopControls(unittest.TestCase):
             # exact retained history after explicit Clear. Keep all earlier
             # checks and require this new ordered sequence independently.
             # Division/remainder adds 33 actual quotient/rational/decimal and return checks.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 709)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 714)
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
                     ("calculator-history-result","16")]
@@ -1870,6 +1870,9 @@ class NormalDesktopControls(unittest.TestCase):
                              ["212","37.777","328.083","62.137","220.462"])
             self.assertEqual([entry[1] for entry in actual if entry[0]=="unit-review-accuracy"],
                              ["EXACT CONVERSION","TRUNCATED 3 PLACES"])
+            self.assertIn(("decimal-calc-status","CONVERTED EXACT"),actual)
+            self.assertTrue(any(actual[i:i+2]==[("decimal-calc-first","9"),("decimal-calc-value","1")] for i in range(len(actual))))
+
 
 
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-byte-order"],
