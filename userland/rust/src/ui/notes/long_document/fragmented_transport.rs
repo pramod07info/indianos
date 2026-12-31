@@ -42,11 +42,57 @@ pub fn send_acked(
     count>=2
 }
 
+/// Receive a bounded stream, accepting the next packet only after the
+/// application validator accepts its semantics. The final frame has to
+/// complete that validator; a maximum packet count is not completion.
+pub fn receive_acked(
+    family:Family,
+    mut receive:impl FnMut()->Option<[u8;WIRE_BYTES]>,
+    mut accept:impl FnMut(&[u8;WIRE_BYTES])->Option<bool>,
+    mut send_ack:impl FnMut(&[u8;ACK_BYTES]),
+)->bool{
+    for index in 0..MAX_PACKETS{
+        let Some(frame)=receive()else{return false;};
+        let Some(ack)=Ack::for_frame(family,index,&frame)else{return false;};
+        let Some(done)=accept(&frame)else{return false;};
+        if done&&(index==0){return false;}
+        send_ack(&ack.encode());
+        if done{return true;}
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests{
     extern crate std;
     use super::*;
     use super::super::{Name,fragmented::{Mode,Packets},fragmented_receipt::ReceiptPackets,fragmented_read::{Query,ReplyPackets},snapshot::{Snapshot,Text}};
+    #[test]
+    fn receiver_never_acknowledges_invalid_or_missing_data_and_requires_commit(){
+        use super::super::fragmented::{Stage,Event};
+        let name=Name::parse(b"draft").unwrap();let body=[b'!';256];
+        let frames:std::vec::Vec<_>=Packets::new(Mode::Create,name,5,&body).unwrap().collect();
+        for end in 0..=MAX_PACKETS{
+            for corrupted in [false,true]{
+                let mut stage=Stage::new();let mut received=0;let mut acked=0;
+                let success=receive_acked(Family::Mutation,||{
+                    if received==end{return None;}
+                    let mut f=frames[received];received+=1;
+                    if corrupted&&received==end{f[8]^=1;}
+                    Some(f)
+                },|f|match stage.observe(f){Event::Staged{..}=>Some(false),Event::Ready=>Some(true),Event::Rejected=>None},|_|acked+=1);
+                // A changed Begin is canonical by itself. Only its exact
+                // subsequent identity can complete it; here no such data follows.
+                let expected=if corrupted&&end>1{end-1}else{end};
+                assert_eq!(acked,expected);
+                assert_eq!(success,end==MAX_PACKETS&&!corrupted);
+                assert_eq!(stage.take_ready().is_some(),success);
+            }
+        }
+        let mut acked=0;
+        assert!(!receive_acked(Family::Mutation,||Some(frames[0]),|_|Some(true),|_|acked+=1));
+        assert_eq!(acked,0);
+    }
     #[test]
     fn failed_ack_prevents_all_later_frames_including_commit(){
         let name=Name::parse(b"draft").unwrap();let body=[b'!';256];
