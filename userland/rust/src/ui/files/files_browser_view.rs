@@ -223,12 +223,27 @@ fn choice_active(browser:&Browser,choice:ViewChoice)->bool{
     }
 }
 
+fn scope_name(scope:Scope)->&'static[u8]{
+    match scope{Scope::All=>b"ALL",Scope::Files=>b"FILES",Scope::Folders=>b"DIRS"}
+}
+fn short_order_name(order:Order)->&'static[u8]{
+    match order{
+        Order::Source=>b"DISK",Order::NamesAscending=>b"NAME A-Z",Order::NamesDescending=>b"NAME Z-A",
+        Order::DirectoriesFirst=>b"DIRS FIRST",Order::ExtensionAscending=>b"EXT A-Z",
+        Order::NaturalAscending=>b"NATURAL",Order::NaturalDescending=>b"NUM DESC",
+        Order::FoldedAscending=>b"FOLD A-Z",Order::FoldedDescending=>b"FOLD Z-A",
+    }
+}
+
 pub fn sort_mode_fields(browser:&Browser,status:ListingStatus,page:u8)->[Field;FIELD_ROWS.len()]{
     let mut rows=[Field::new();FIELD_ROWS.len()];
     rows[0].push(match page{0=>b"FILES SORT 1/3",1=>b"FILES SORT 2/3",2=>b"FILES SORT 3/3",
         3=>b"FILES FILTER 1/3",4=>b"FILES FILTER 2/3",5=>b"FILES FILTER 3/3",_=>b"FILES VIEW ERROR"});
     if status==ListingStatus::Ready&&page<6{
-        rows[1].push(if page<3{b"ACTIVE >  RESULT RANK"}else{b"ACTIVE >  KEEP RANK"});
+        rows[1].push(b"NOW ");
+        if page<3{rows[1].push(short_order_name(browser.order()));}
+        else if page==3{rows[1].push(scope_name(browser.scope()));}
+        else{rows[1].push(extra_fields::match_label(browser.matching()));}
         let labels:[&[u8];3]=match page{
             0=>[b"A DISK ORDER",b"B NAME A-Z",b"C NAME Z-A"],
             1=>[b"A FOLDERS",b"B EXTENSION",b"C NATURAL"],
@@ -245,7 +260,7 @@ pub fn sort_mode_fields(browser:&Browser,status:ListingStatus,page:u8)->[Field;F
             rows[i+2].push(b" ");rows[i+2].number(rank);
             rows[i+2].push(b"/");rows[i+2].number(count);
         }
-        rows[5].push(if page<3{b"CHOOSE ROW OR A-C"}else{b"0 NO RETAINED ROW"});
+        rows[5].push(if page<3{b"A-C APPLY RANK/COUNT"}else{b"0 PICKS FIRST IF ANY"});
     }else{rows[1].push(b"LIST UNAVAILABLE");rows[5].push(b"R REFRESH KEY");}
     rows[6].push(if page==2||page==5{b"P FIRST         BACK"}else{b"P MORE          BACK"});
     rows
@@ -664,13 +679,8 @@ pub fn saved_view_rule_detail_fields(browser:&Browser,updating:bool,filters:bool
             });
             continue;
         }
-        rows[2+i].push(match view.scope{Scope::All=>b"ALL ",Scope::Files=>b"FILES ",Scope::Folders=>b"DIRS "});
-        rows[2+i].push(match view.order{
-            Order::Source=>b"DISK",Order::NamesAscending=>b"NAME A-Z",Order::NamesDescending=>b"NAME Z-A",
-            Order::DirectoriesFirst=>b"DIRS FIRST",Order::ExtensionAscending=>b"EXT A-Z",
-            Order::NaturalAscending=>b"NATURAL",Order::NaturalDescending=>b"NUM DESC",
-            Order::FoldedAscending=>b"FOLD A-Z",Order::FoldedDescending=>b"FOLD Z-A",
-        });
+        rows[2+i].push(scope_name(view.scope));rows[2+i].push(b" ");
+        rows[2+i].push(short_order_name(view.order));
         rows[4+i].push(prefix);
         rows[4+i].push(extra_fields::match_label(view.matching));
     }

@@ -1897,3 +1897,18 @@ fn saved_name_and_extension_values_are_complete_and_distinguish_none_from_any(){
     b.clear_extension_filter();
     assert_eq!(saved_view_rule_detail_fields(&b,true,true)[4].bytes(),b"NOW EXT ANY");
 }
+
+#[test]
+fn paged_view_chooser_names_the_current_rule_when_its_active_row_is_on_another_page(){
+    use files_browser_view::{sort_mode_fields,ListingStatus};
+    use files_browser::{Match,Order,Scope,ViewChoice};
+    let mut b=Browser::new();b.refresh(b"f:file2\nd:files\n").unwrap();
+    b.choose_order(Order::FoldedDescending);
+    b.choose_view(ViewChoice::Scope(Scope::Folders));
+    b.choose_view(ViewChoice::Matching(Match::Exact));
+    assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,0)[1].bytes(),b"NOW FOLD Z-A");
+    assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,1)[1].bytes(),b"NOW FOLD Z-A");
+    assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,3)[1].bytes(),b"NOW DIRS");
+    assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,4)[1].bytes(),b"NOW MATCH EXACT");
+    assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,4)[5].bytes(),b"0 PICKS FIRST IF ANY");
+}
