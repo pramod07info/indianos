@@ -98,3 +98,12 @@ standalone footprint, not the incremental size inside PID3; Terminal's
 existing near-full memory budget remains an integration blocker. Neither
 binary was booted, assigned a PID, or granted filesystem/input/display
 capabilities. The target's sole syscall is the existing process exit ABI.
+
+The candidate codec, row layout and draft now have one shared source
+under `userland/rust/src/ui/notes/long_document`; the standalone harness
+imports those exact files. No native service imports them yet. A distinct
+canonical S2 mutation receipt echoes the complete N2 create/replace
+operation and its outcome. It rejects legacy or read replies, wrong
+lengths, invalid outcome bytes, noncanonical padding and malformed
+requests. A caller can check exact filename, operation and every byte
+before treating an authenticated acknowledgement as a save result.
