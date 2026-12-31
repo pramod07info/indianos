@@ -1912,3 +1912,43 @@ fn paged_view_chooser_names_the_current_rule_when_its_active_row_is_on_another_p
     assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,4)[1].bytes(),b"NOW MATCH EXACT");
     assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,4)[5].bytes(),b"0 PICKS FIRST IF ANY");
 }
+
+#[test]
+fn shortlist_batch_preview_is_atomic_with_exact_order_and_undo() {
+    let mut b=Browser::new();
+    b.refresh(b"f:b\nf:a\nd:docs\n").unwrap();
+    assert_eq!(b.toggle_shortlist(),b"SHORTLIST ADDED");
+    b.set_scope(Scope::Files);
+    let plan=b.shortlist_plan();
+    assert_eq!((plan.missing,plan.free),(1,2));
+    assert_eq!(plan.additions[0].unwrap().name.as_bytes(),b"a");
+    assert_eq!(b.shortlist().2,1);
+    assert_eq!(b.apply_shortlist_plan(plan),b"VISIBLE ITEMS ADDED");
+    assert_eq!(b.shortlist().2,2);
+    assert_eq!(b.undo_shortlist_change(),b"SHORTLIST RESTORED");
+    assert_eq!(b.shortlist().2,1);
+    assert_eq!(b.shortlist().0[0].unwrap().name.as_bytes(),b"b");
+    assert_eq!(b.scope(),Scope::Files);
+    assert_eq!(b.selected().unwrap().name.as_bytes(),b"b");
+}
+
+#[test]
+fn shortlist_batch_refuses_partial_admission_and_stale_proposals() {
+    let mut b=Browser::new();
+    b.refresh(b"f:a\nf:b\nf:c\nf:d\n").unwrap();
+    let full=b.shortlist_plan();
+    assert_eq!((full.missing,full.free),(4,3));
+    assert_eq!(b.apply_shortlist_plan(full),b"FILTER TO FEWER ITEMS");
+    assert_eq!(b.shortlist().2,0);
+    b.filter_key(b'a');
+    let one=b.shortlist_plan();
+    assert_eq!(b.apply_shortlist_plan(full),b"REVIEW CHANGED");
+    b.refresh(b"d:a\nf:b\n").unwrap();
+    assert_eq!(b.apply_shortlist_plan(one),b"REVIEW CHANGED");
+    assert_eq!(b.shortlist().2,0);
+    let now=b.shortlist_plan();
+    assert_eq!(b.apply_shortlist_plan(now),b"VISIBLE ITEMS ADDED");
+    b.refresh(b"f:b\n").unwrap();
+    assert!(!b.can_undo_shortlist());
+    assert_eq!(b.shortlist().2,0);
+}
