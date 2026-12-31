@@ -3588,6 +3588,19 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
     pointer_button(session,point,0);move_pointer(session,point,center)
     help_page=settled_frame(session,folder/"desktop-0-notes-menu-pointer-help.ppm")
     verify_text_pixels(help_page,"terminal","NOTES HELP 1 OF 6 BACK",(0,-58))
+    verify_text_pixels(help_page,"terminal","PREV  NEXT   1-6 KEYS")
+    help_start=len(session.output)
+    for col,topic,label in ((6,2,"next"),(0,1,"prev"),(0,1,"first-boundary")):
+        point=(tx+col*12+20,ty+7)
+        move_pointer(session,center,point);start=len(session.output)
+        pointer_button(session,point,1)
+        session.until("desktop Notes menu pointer acknowledged",20,since=start)
+        pointer_button(session,point,0);move_pointer(session,point,center)
+        page=settled_frame(session,folder/f"desktop-0-notes-help-pointer-{label}.ppm")
+        verify_text_pixels(page,"terminal",f"NOTES HELP {topic} OF 6 BACK",(0,-58))
+    if any(marker in session.output[help_start:] for marker in
+           (NAMED_COMMIT.encode(),b"desktop broker read named selected-volume file")):
+        raise AssertionError("Help navigation touched storage")
     point=(tx+18*12+20,ty-58+7)
     move_pointer(session,center,point);start=len(session.output)
     pointer_button(session,point,1)

@@ -15,7 +15,7 @@ runs in Terminal's existing window. It is keyboard-driven, not a separate app.
 - **Down** on a changed note previews the saved text. Press **Down** again to
   compare it with the draft. **R** restores saved text locally; **Enter** keeps
   the draft. Neither preview writes to disk.
-- **H** on the Notes menu opens three keyboard-help pages. Use **Up** and
+- **H** on the Notes menu opens six read-only help pages. Click **PREV** / **NEXT** or use **Up** and
   **Down** to browse, and **Enter** to return.
 - **R** on the menu opens up to four recent note names, newest first. Use
   **Up** or **Down** and **Enter** to reopen a note through the normal read

@@ -1052,6 +1052,11 @@ impl Notes {
             // Only these titles actually paint BACK. Their Tab handlers
             // are local navigation, never the dirty-draft close path.
             if !matches!(self.page,Page::Help(_)|Page::Recent|Page::Favorites|Page::Shelf|Page::Catalog){return false;}
+        }else if matches!(self.page,Page::Help(_)){
+            // Only the displayed PREV/NEXT footer lanes navigate help.
+            // No click can execute the teaching examples or enter a draft.
+            let Some(direction)=menu_layout::help_direction(key)else{return false;};
+            return self.key(direction)==Action::Paint;
         }else if self.page!=Page::Menu||!menu_layout::allowed(key)||
             (menu_layout::requires_entry_hint(key)&&self.status!=MENU_HINT){return false;}
         self.key(key)==Action::Paint
@@ -1267,7 +1272,7 @@ impl Notes {
             }
             Page::Menu if matches!(key, b'h' | b'H') => {
                 self.page = Page::Help(0);
-                self.status = b"1-6 ARROWS ENTER BACK";
+                self.status = menu_layout::HELP_HINT;
             }
             Page::Menu if matches!(key, b'n' | b'N' | b'o' | b'O') => {
                 self.forget();

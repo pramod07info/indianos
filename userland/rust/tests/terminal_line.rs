@@ -666,7 +666,7 @@ fn notes_review_and_help_navigation_never_issue_storage_requests() {
     let mut form = desktop_notes::Notes::new();
     form.key(b'h');
     assert_eq!(form.fields()[0], b"NOTES HELP 1 OF 6 BACK");
-    assert_eq!(form.fields()[3], b"1-6 ARROWS ENTER BACK");
+    assert_eq!(form.fields()[3], b"PREV  NEXT   1-6 KEYS");
     for _ in 0..8 { assert_eq!(form.key(0x0e), N::Paint); }
     assert_eq!(form.fields()[0], b"NOTES HELP 6 OF 6 BACK");
     assert_eq!(form.key(0x10), N::Paint);
@@ -2290,7 +2290,10 @@ fn notes_menu_pointer_only_navigates_currently_visible_menu_without_dispatch(){
         let mut form=Notes::new();
         assert!(form.menu_pointer(key));assert_eq!(form.fields()[0],heading);
         let fields=form.fields().map(|v|v.to_vec());
-        for other in b"nobsrph\n"{assert!(!form.menu_pointer(*other));}
+        for other in b"nobsrph\n"{
+            if key==b'h'&&matches!(*other,b'n'|b'o'){continue;}
+            assert!(!form.menu_pointer(*other));
+        }
         assert_eq!(form.fields().map(|v|v.to_vec()),fields);
     }
     let mut form=Notes::new();
@@ -2344,4 +2347,30 @@ fn notes_explicit_pointer_close_only_closes_the_visible_main_menu_and_preserves_
     assert_eq!(form.fields().map(|v|v.to_vec()),before);
     assert_eq!(form.key(b'\t'),N::Paint);
     assert!(!form.menu_close_from_pointer()); // even during discard review
+}
+
+
+#[test]
+fn notes_help_pointer_prev_next_stays_local_and_saturates(){
+    use desktop_notes::{Notes,Action as N};
+    let mut note=Notes::new();
+    successful_note_open(&mut note,b"readme");
+    let mut form=Notes::with_recents(note.recents());
+    assert!(form.menu_pointer(b'h'));
+    assert_eq!(form.fields()[3],b"PREV  NEXT   1-6 KEYS");
+    assert!(form.menu_pointer(b'n'));
+    assert_eq!(form.fields()[0],b"NOTES HELP 1 OF 6 BACK");
+    for _ in 0..7{assert!(form.menu_pointer(b'o'));}
+    assert_eq!(form.fields()[0],b"NOTES HELP 6 OF 6 BACK");
+    let before=form.fields().map(|v|v.to_vec());
+    for key in [b'b',b'r',b'p',b's',b'h',b'\n',b'1']{
+        assert!(!form.menu_pointer(key));
+    }
+    assert_eq!(form.fields().map(|v|v.to_vec()),before);
+    assert!(form.menu_pointer(b'n'));
+    assert_eq!(form.fields()[0],b"NOTES HELP 5 OF 6 BACK");
+    assert_eq!(form.key(b'2'),N::Paint);
+    assert!(form.menu_pointer(b'\t'));
+    assert!(form.menu_pointer(b'r'));
+    assert_eq!(form.fields()[1],b"readme");
 }

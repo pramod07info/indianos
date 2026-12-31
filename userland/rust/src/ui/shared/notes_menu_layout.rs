@@ -8,6 +8,12 @@ pub const FIELD_ROWS:[u16;4]=[123,143,162,181];
 pub const SHELF_HELP:&[u8]=b"S SHELF H HELP TAB";
 pub const RECENT_FAVORITES:&[u8]=b"R RECENT P FAVORITES";
 pub const ENTRY_HINT:&[u8]=b"N NEW O OPEN B BROWSE";
+// Help uses the same first and second footer lanes. The authenticated
+// receiver, not compositor geometry, interprets them against its page.
+pub const HELP_HINT:&[u8]=b"PREV  NEXT   1-6 KEYS";
+pub fn help_direction(candidate:u8)->Option<u8>{
+    match candidate{b'n'=>Some(0x10),b'o'=>Some(0x0e),_=>None}
+}
 // Uppercase C is a distinct close-menu intent, never keyboard C.
 pub const CLOSE_MENU:u8=b'C';
 pub const ACTIONS:[(u8,usize,u16,u16);9]=[
@@ -40,5 +46,9 @@ fn pointer_lanes_match_every_displayed_title_and_are_disjoint(){
         assert_eq!(hit(origin,(x+width*12-1,y+13)),Some(slot as u8));
         for p in [(x-1,y),(x+width*12,y),(x,y-1),(x,y+14)]{assert_eq!(hit(origin,p),None);}
     }
-    for key in [b'\n',b'\t',b'q',b'v',0]{assert!(!allowed(key));}
+    assert_eq!(&HELP_HINT[..4],b"PREV");
+    assert_eq!(&HELP_HINT[6..10],b"NEXT");
+    assert_eq!(help_direction(ACTIONS[4].0),Some(0x10));
+    assert_eq!(help_direction(ACTIONS[5].0),Some(0x0e));
+    for key in [b'\n',b'\t',b'q',b'v',0]{assert!(!allowed(key));assert_eq!(help_direction(key),None);}
 }
