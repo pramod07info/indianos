@@ -103,7 +103,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, SortModes(bool), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderMatches, ReaderMatchRange, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
+pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, SortModes(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderMatches, ReaderMatchRange, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -192,30 +192,39 @@ pub fn overview_fields(browser: &Browser, status: ListingStatus) -> [Field; FIEL
     rows
 }
 
-/// A two-page direct chooser over the existing six ordering rules.
-pub fn sort_choice(second:bool,row:usize)->Option<Order>{
-    let page=if second{[Order::DirectoriesFirst,Order::ExtensionAscending,Order::NaturalAscending]}
-        else{[Order::Source,Order::NamesAscending,Order::NamesDescending]};
-    page.get(row).copied()
+/// Three pages over the same bounded order model. No extra listing or
+/// file-open action is created by reviewing any option.
+pub fn sort_choice(page:u8,row:usize)->Option<Order>{
+    let choices=match page{
+        0=>[Order::Source,Order::NamesAscending,Order::NamesDescending],
+        1=>[Order::DirectoriesFirst,Order::ExtensionAscending,Order::NaturalAscending],
+        2=>[Order::NaturalDescending,Order::FoldedAscending,Order::FoldedDescending],
+        _=>return None,
+    };
+    choices.get(row).copied()
 }
 
-pub fn sort_mode_fields(browser:&Browser,status:ListingStatus,second:bool)->[Field;FIELD_ROWS.len()]{
+pub fn sort_mode_fields(browser:&Browser,status:ListingStatus,page:u8)->[Field;FIELD_ROWS.len()]{
     let mut rows=[Field::new();FIELD_ROWS.len()];
-    rows[0].push(if second{b"FILES SORT 2/2"}else{b"FILES SORT 1/2"});
-    if status==ListingStatus::Ready{
+    rows[0].push(match page{0=>b"FILES SORT 1/3",1=>b"FILES SORT 2/3",2=>b"FILES SORT 3/3",_=>b"FILES SORT ERROR"});
+    if status==ListingStatus::Ready&&page<3{
         rows[1].push(b"ACTIVE >  RESULT RANK");
-        let labels:[&[u8];3]=if second{[b"A FOLDERS",b"B EXTENSION",b"C NATURAL"]}
-            else{[b"A DISK ORDER",b"B NAME A-Z",b"C NAME Z-A"]};
+        let labels:[&[u8];3]=match page{
+            0=>[b"A DISK ORDER",b"B NAME A-Z",b"C NAME Z-A"],
+            1=>[b"A FOLDERS",b"B EXTENSION",b"C NATURAL"],
+            _=>[b"A NUM DESC",b"B CASELESS A-Z",b"C CASELESS Z-A"],
+        };
         for (i,label) in labels.into_iter().enumerate(){
-            rows[i+2].push(if sort_choice(second,i)==Some(browser.order()){b"> "}else{b"  "});
+            let order=sort_choice(page,i).unwrap();
+            rows[i+2].push(if order==browser.order(){b"> "}else{b"  "});
             rows[i+2].push(label);
-            let (rank,count)=browser.order_preview(sort_choice(second,i).unwrap());
+            let (rank,count)=browser.order_preview(order);
             rows[i+2].push(b" ");rows[i+2].number(rank);
             rows[i+2].push(b"/");rows[i+2].number(count);
         }
         rows[5].push(b"CHOOSE ROW OR A-C");
     }else{rows[1].push(b"LIST UNAVAILABLE");rows[5].push(b"R REFRESH KEY");}
-    rows[6].push(if second{b"P PREV          BACK"}else{b"P MORE          BACK"});
+    rows[6].push(if page==2{b"P FIRST         BACK"}else{b"P MORE          BACK"});
     rows
 }
 

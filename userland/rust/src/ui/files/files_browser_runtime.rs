@@ -301,7 +301,7 @@ impl Pane {
             match key {
                 b'v' => *self = Self::new(),
                 b'\t' => { self.page = Page::Listing; self.preview_len = 0; }
-                b's' if self.listing_status==ListingStatus::Ready=>self.page=Page::SortModes(false),
+                b's' if self.listing_status==ListingStatus::Ready=>self.page=Page::SortModes(0),
                 b'n' if self.listing_status==ListingStatus::Ready => {
                     let changed=self.model.sort_by_natural_name();self.page=Page::Listing;
                     self.set_preview(if changed{b"NATURAL SORT APPLIED"}else{b"SORT UNCHANGED"});
@@ -314,7 +314,7 @@ impl Pane {
         } else if let Page::SortModes(second)=self.page{
             match key{
                 b'\t'=>self.page=Page::Overview,
-                b'p'=>self.page=Page::SortModes(!second),
+                b'p'=>self.page=Page::SortModes((second+1)%3),
                 b'a'..=b'c'=>self.choose_sort(second,usize::from(key-b'a')),
                 b'r'=>self.refresh(),
                 b'v'=>*self=Self::new(),
@@ -414,7 +414,7 @@ impl Pane {
         }
     }
 
-    fn choose_sort(&mut self,second:bool,row:usize){
+    fn choose_sort(&mut self,second:u8,row:usize){
         if self.listing_status!=ListingStatus::Ready{return;}
         let Some(order)=sort_choice(second,row)else{return;};
         let changed=self.model.choose_order(order);

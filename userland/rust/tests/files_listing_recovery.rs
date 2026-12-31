@@ -1704,8 +1704,9 @@ fn direct_sort_chooser_maps_each_visible_row_and_marks_only_the_active_mode(){
     let mut b=Browser::new();
     b.refresh(b"f:file10\nf:file2\n").unwrap();
     let expected=[Order::Source,Order::NamesAscending,Order::NamesDescending,
-        Order::DirectoriesFirst,Order::ExtensionAscending,Order::NaturalAscending];
-    for second in [false,true]{
+        Order::DirectoriesFirst,Order::ExtensionAscending,Order::NaturalAscending,
+        Order::NaturalDescending,Order::FoldedAscending,Order::FoldedDescending];
+    for second in 0..3u8{
         for row in 0..3{
             let order=expected[usize::from(second)*3+row];
             assert_eq!(sort_choice(second,row),Some(order));b.choose_order(order);
@@ -1714,7 +1715,7 @@ fn direct_sort_chooser_maps_each_visible_row_and_marks_only_the_active_mode(){
                 assert_eq!(fields[other+2].bytes().starts_with(b"> "),row==other);
                 assert!(fields[other+2].bytes().len()<=22);
             }
-            let other=sort_mode_fields(&b,ListingStatus::Ready,!second);
+            let other=sort_mode_fields(&b,ListingStatus::Ready,(second+1)%3);
             assert!(other[2..5].iter().all(|f|!f.bytes().starts_with(b"> ")));
         }
         assert_eq!(sort_choice(second,3),None);
@@ -1735,12 +1736,12 @@ fn sort_chooser_rank_previews_are_exact_and_never_mutate_the_current_view(){
     assert_eq!(b.order_preview(Order::Source),(1,3));
     assert_eq!(b.order_preview(Order::NaturalAscending),(3,3));
     assert_eq!(b.order_preview(Order::NamesDescending),(2,3));
-    let fields=sort_mode_fields(&b,ListingStatus::Ready,true);
+    let fields=sort_mode_fields(&b,ListingStatus::Ready,1);
     assert_eq!(fields[4].bytes(),b"  C NATURAL 3/3");
     assert_eq!(b.order(),order);assert_eq!(b.selected(),selected);
     assert!(!b.can_return_listing());
     b.filter_key(b'z');assert_eq!(b.order_preview(Order::NaturalAscending),(0,0));
-    assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,true)[4].bytes(),b"  C NATURAL 0/0");
+    assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,1)[4].bytes(),b"  C NATURAL 0/0");
     assert_eq!(b.selected(),None);assert!(!b.can_return_listing());
 }
 
