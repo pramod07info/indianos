@@ -72,13 +72,28 @@ class DesktopBootProfile(unittest.TestCase):
                 result = subprocess.run(args, cwd=ROOT, text=True, capture_output=True, check=False)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn("CARGO_PROFILE_RELEASE_OPT_LEVEL=z", result.stdout)
-                self.assertNotIn("CARGO_PROFILE_RELEASE_LTO=fat", result.stdout)
+                self.assertIn("CARGO_PROFILE_RELEASE_LTO=fat", result.stdout)
+                self.assertIn("CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1", result.stdout)
                 self.assertIn("--features desktop-files", result.stdout)
                 guard = "check_elf.py " + build + "/rust-user-worker-target/x86_64-unknown-none/release/indianos-user --max-pages 128"
                 self.assertIn(guard, result.stdout)
                 self.assertLess(result.stdout.index(guard), result.stdout.index("cp " + build + "/rust-user-worker-target"))
                 if profile_name == "DESKTOP_LOCK_ACCEPTANCE":
                     self.assertIn("--features test-blocking-lock", result.stdout)
+
+    def test_legacy_r029_files_keeps_its_original_non_desktop_build_profile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = str(Path(tmp) / "build")
+            result = subprocess.run(
+                ["make", "-n", "R029_DESKTOP_SUITE_TEST=1", "BUILD=" + build,
+                 build + "/userland/worker.elf"], cwd=ROOT, text=True,
+                capture_output=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("--features r029-suite-files", result.stdout)
+            self.assertNotIn("CARGO_PROFILE_RELEASE_LTO=fat", result.stdout)
+            self.assertNotIn("CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1", result.stdout)
+            self.assertIn("CARGO_PROFILE_RELEASE_OPT_LEVEL=z", result.stdout)
+            self.assertIn("--max-pages 128", result.stdout)
 
     def test_terminal_and_instrumented_writers_use_fixed_native_image_preflight(self):
         for profile_name in (None, "DESKTOP_LOCK_ACCEPTANCE", "DESKTOP_FPU_ACCEPTANCE",
