@@ -2368,6 +2368,17 @@ impl Manager{
      (None,A::Open) if self.settings==Some(SettingsPage::DecimalCalculator)=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::List));self.launcher_focus=Some(if self.decimal_calculator.has_history(){0}else{4});
      },
+     (Some(P::List),A::MemoryOpen)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::Memory));self.launcher_focus=Some(0);
+     },
+     (Some(P::Memory),A::Back)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::List));self.launcher_focus=Some(6);
+     },
+     (Some(P::Memory),A::Memory(action))=>{
+      if self.decimal_calculator.memory_action(action)&&action==desktop_decimal_calculator::MemoryAction::Recall{
+       self.settings=Some(SettingsPage::DecimalCalculator);self.launcher_focus=Some(HISTORY_ENTRY);
+      }else{self.launcher_focus=Some(choice);}
+     },
      (Some(P::List),A::Select(slot)) if self.decimal_calculator.has_record(slot)=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::Detail(slot)));self.launcher_focus=Some(0);
      },

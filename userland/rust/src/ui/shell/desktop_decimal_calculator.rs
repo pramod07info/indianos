@@ -10,9 +10,9 @@ const HISTORY:usize=4;
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum DecimalKey{Key(Key),Point}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum HistoryPage{List,Detail(u8),Clear}
+pub(super) enum HistoryPage{List,Detail(u8),Clear,Memory}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Replay,Clear,ConfirmClear,CancelClear}
+pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Replay,Clear,ConfirmClear,CancelClear,MemoryOpen,Memory(MemoryAction)}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum MemoryAction{Store,Recall,Add,Sub,Clear,Undo,Redo}
 impl DecimalKey{
@@ -221,9 +221,15 @@ impl DecimalCalculator{
  pub(super) fn history_enabled(self,page:HistoryPage,action:HistoryAction)->bool{
   match (page,action){
    (HistoryPage::List,HistoryAction::Select(slot))=>self.has_record(slot),
+   (HistoryPage::List,HistoryAction::MemoryOpen)=>true,
+   (HistoryPage::Memory,HistoryAction::Memory(action))=>match action{
+    MemoryAction::Store|MemoryAction::Add|MemoryAction::Sub=>self.memory_input().is_some(),
+    MemoryAction::Recall=>self.can_recall(),MemoryAction::Clear=>self.memory.is_some(),
+    MemoryAction::Undo=>self.memory_undo.is_some(),MemoryAction::Redo=>self.memory_redo.is_some(),
+   },
    (HistoryPage::List,HistoryAction::Clear)|(HistoryPage::Clear,HistoryAction::ConfirmClear)=>self.has_history(),
    (HistoryPage::Detail(slot),HistoryAction::Use|HistoryAction::Replay)=>self.can_use(slot),
-   (HistoryPage::List|HistoryPage::Detail(_),HistoryAction::Back)|(HistoryPage::Clear,HistoryAction::CancelClear)=>true,
+   (HistoryPage::List|HistoryPage::Detail(_)|HistoryPage::Memory,HistoryAction::Back)|(HistoryPage::Clear,HistoryAction::CancelClear)=>true,
    _=>false,
   }
  }
@@ -242,6 +248,14 @@ impl DecimalCalculator{
     }else{field(42,249,306,b"NO SUCH CALCULATION");}
    },
    HistoryPage::Clear=>{field(42,249,306,b"FORGET CALCULATIONS");field(42,226,306,b"CURRENT VALUE KEPT");},
+   HistoryPage::Memory=>{
+    for (off,label,value) in [(249,b"MEMORY".as_slice(),self.memory),(226,b"INPUT",self.memory_input())]{
+     field(42,off,124,label);
+     if let Some(value)=value{let (digits,n)=format_value(value,value<0,used_places(value));field(174,off,174,&digits[..n]);}
+     else{field(174,off,174,b"EMPTY");}
+    }
+    field(42,203,306,self.memory_status);
+   },
   }
  }
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,large:bool){
@@ -292,13 +306,14 @@ const CANCEL_CHOICES:[LauncherChoice;22]={
 const fn history_choice(x:i32,bottom:i32,width:i32,action:HistoryAction,label:&'static[u8])->LauncherChoice{
  ((x,bottom,width,28),LauncherAction::DecimalHistory(action),label,b"")
 }
-const HISTORY_LIST:[LauncherChoice;6]=[
+const HISTORY_LIST:[LauncherChoice;7]=[
  history_choice(32,250,316,HistoryAction::Select(0),b""),
  history_choice(32,216,316,HistoryAction::Select(1),b""),
  history_choice(32,182,316,HistoryAction::Select(2),b""),
  history_choice(32,148,316,HistoryAction::Select(3),b""),
  history_choice(32,104,153,HistoryAction::Back,b"BACK"),
  history_choice(195,104,153,HistoryAction::Clear,b"CLEAR LIST"),
+ ((32,70,316,24),LauncherAction::DecimalHistory(HistoryAction::MemoryOpen),b"MEMORY",b""),
 ];
 const HISTORY_DETAIL:[LauncherChoice;3]=[
  history_choice(32,104,153,HistoryAction::Back,b"BACK"),
@@ -309,11 +324,21 @@ const HISTORY_CLEAR:[LauncherChoice;2]=[
  history_choice(32,104,153,HistoryAction::CancelClear,b"CANCEL"),
  history_choice(195,104,153,HistoryAction::ConfirmClear,b"CLEAR LIST"),
 ];
+const MEMORY_CHOICES:[LauncherChoice;8]=[
+ history_choice(32,180,153,HistoryAction::Memory(MemoryAction::Store),b"STORE"),
+ history_choice(195,180,153,HistoryAction::Memory(MemoryAction::Recall),b"RECALL"),
+ history_choice(32,145,153,HistoryAction::Memory(MemoryAction::Add),b"ADD TO MEM"),
+ history_choice(195,145,153,HistoryAction::Memory(MemoryAction::Sub),b"SUB FROM MEM"),
+ history_choice(32,110,153,HistoryAction::Memory(MemoryAction::Undo),b"UNDO"),
+ history_choice(195,110,153,HistoryAction::Memory(MemoryAction::Redo),b"REDO"),
+ history_choice(32,75,153,HistoryAction::Back,b"BACK"),
+ history_choice(195,75,153,HistoryAction::Memory(MemoryAction::Clear),b"CLEAR MEM"),
+];
 pub(super) fn history_choices(page:HistoryPage)->&'static[LauncherChoice]{
- match page{HistoryPage::List=>&HISTORY_LIST,HistoryPage::Detail(_)=>&HISTORY_DETAIL,HistoryPage::Clear=>&HISTORY_CLEAR}
+ match page{HistoryPage::List=>&HISTORY_LIST,HistoryPage::Detail(_)=>&HISTORY_DETAIL,HistoryPage::Clear=>&HISTORY_CLEAR,HistoryPage::Memory=>&MEMORY_CHOICES}
 }
 pub(super) fn history_heading(page:HistoryPage)->&'static[u8]{
- match page{HistoryPage::List=>b"DECIMAL HISTORY",HistoryPage::Detail(_)=>b"DECIMAL ITEM",HistoryPage::Clear=>b"CLEAR DEC HISTORY"}
+ match page{HistoryPage::List=>b"DECIMAL HISTORY",HistoryPage::Detail(_)=>b"DECIMAL ITEM",HistoryPage::Clear=>b"CLEAR DEC HISTORY",HistoryPage::Memory=>b"DECIMAL MEMORY"}
 }
 
 #[cfg(test)]
@@ -508,6 +533,33 @@ mod tests{
   assert_eq!(c.history,records);type_keys(&mut c,b"=");assert!(c.record(0).unwrap().truncated);
   let mut same=c;same.history=[None;HISTORY];same.repeat=None;c.clear_history();assert_eq!(c,same);
   assert_eq!(text(c),b"2.333");assert!(!c.has_history());
+ }
+
+ #[test]fn native_decimal_memory_page_routes_preserve_integer_and_pending_decimal_work(){
+  use super::super::SettingsPage;
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=native_fixture(w,h);let original=m.frame.windows;
+   for k in b"8+"{m.control(&[b'U',*k]).unwrap();}
+   let integer=m.calculator;click_native(&mut m,205,h-274);
+   for k in b"0.1+0.2="{m.control(&[b'U',*k]).unwrap();}
+   click_native(&mut m,310,h-274);click_native(&mut m,100,h-58);
+   assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::Memory)));
+   assert_eq!(m.launcher_focus,Some(0));m.control(b"K\n").unwrap();assert_eq!(m.decimal_calculator.memory,Some(300));
+   click_native(&mut m,100,h-131);assert_eq!(m.decimal_calculator.memory,Some(600));
+   click_native(&mut m,100,h-96);assert_eq!(m.decimal_calculator.memory,Some(300));
+   click_native(&mut m,250,h-96);assert_eq!(m.decimal_calculator.memory,Some(600));
+   click_native(&mut m,100,h-61);assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::List)));
+   click_native(&mut m,100,h-90);assert!(m.settings==Some(SettingsPage::DecimalCalculator));
+   for k in b"x9+"{m.control(&[b'U',*k]).unwrap();}
+   let busy=m.decimal_calculator;click_native(&mut m,310,h-274);click_native(&mut m,100,h-58);
+   click_native(&mut m,250,h-166);assert_eq!(m.decimal_calculator,busy);
+   click_native(&mut m,100,h-61);click_native(&mut m,100,h-90);
+   m.control(b"Ux").unwrap();click_native(&mut m,310,h-274);click_native(&mut m,100,h-58);
+   click_native(&mut m,250,h-166);assert_eq!(text(m.decimal_calculator),b"0.6");
+   assert!(m.settings==Some(SettingsPage::DecimalCalculator));
+   click_native(&mut m,310,h-62);assert_eq!(m.calculator,integer);assert_eq!(m.frame.windows,original);
+   m.control(b"U\0").unwrap();assert_eq!(m.decimal_calculator,DecimalCalculator::new());
+  }
  }
 
  #[test]fn native_decimal_history_review_blocks_busy_replacement_and_replay_needs_new_equal(){
