@@ -9,38 +9,41 @@ from pathlib import Path
 import re
 
 from verify_home_canvas_alpha_receipt import unique_object, HEX_SHA256
-from test_normal_desktop_qemu import NAMED_COMMIT, READY, STOPPED, verify_text_pixels
+from test_normal_desktop_qemu import (NAMED_COMMIT, READY, STOPPED, verify_text_pixels, verify_document_text_pixels,
+                                      LONGER_NOTE_FIRST, LONGER_NOTE_SECOND, LONGER_NOTE_COPY)
 from test_r029_desktop_qemu import parse_ppm
 
 VIEWPORTS = {"640x480": (640, 480), "1280x800": (1280, 800)}
-FIRST = b"abcdefghijklmnopqrst\nsecond line here   "
-SECOND = FIRST[:-1] + b"x"
-COPY = b"z" + FIRST[1:]
+FIRST,SECOND,COPY=LONGER_NOTE_FIRST,LONGER_NOTE_SECOND,LONGER_NOTE_COPY
+# Third field distinguishes the new private document face from unchanged
+# legacy labels. Exact mixed-case name/body pixels are mandatory evidence.
 PIXELS = {
-    "longer-document-cold-1-save-preview.ppm": (("SAVE LONGDOC", -58),),
-    "longer-document-cold-1-saved.ppm": (("SAVED LONGDOC", -58),),
-    "longer-document-cold-1-copy-saved.ppm": (("COPIED LONGCOPY", -58),),
+    "longer-document-cold-1-multiline-draft.ppm": (
+        (" "+FIRST[:20].decode(), -38, True), (">"+FIRST[21:].decode(), -19, True)),
+    "longer-document-cold-1-save-preview.ppm": (("SAVE longdoc", -58, True),),
+    "longer-document-cold-1-saved.ppm": (("SAVED longdoc", -58, True),),
+    "longer-document-cold-1-copy-saved.ppm": (("COPIED longcopy", -58, True),),
     "longer-document-cold-1-copy-returned-original.ppm": (
-        ("EDIT LONGDOC C02", -58), (">ZBCDEFGHIJKLMNOPQRST", -38)),
-    "longer-document-cold-1-duplicate-refused.ppm": (("NOT SAVED DRAFT KEPT", 0),),
+        ("EDIT longdoc C02", -58, True), (">"+COPY[:20].decode(), -38, True)),
+    "longer-document-cold-1-duplicate-refused.ppm": (("NOT SAVED DRAFT KEPT", 0, False),),
     "longer-document-cold-2-original-opened.ppm": (
-        ("EDIT LONGDOC C01", -58), (">ABCDEFGHIJKLMNOPQRST", -38), (" SECOND LINE HERE   ", -19)),
-    "longer-document-cold-2-first-row-cursor-tools.ppm": (("TOOLS R01 C06 C COPY", -58),),
-    "longer-document-cold-2-second-row-end-caret-after.ppm": ((">SECOND LINE HERE   ", -19),),
-    "longer-document-cold-2-cursor-tools.ppm": (("TOOLS R02 C20 C COPY", -58),),
+        ("EDIT longdoc C01", -58, True), (">"+FIRST[:20].decode(), -38, True), (" "+FIRST[21:].decode(), -19, True)),
+    "longer-document-cold-2-first-row-cursor-tools.ppm": (("TOOLS R01 C06 C COPY", -58, False),),
+    "longer-document-cold-2-second-row-end-caret-after.ppm": ((">"+FIRST[21:].decode(), -19, True),),
+    "longer-document-cold-2-cursor-tools.ppm": (("TOOLS R02 C20 C COPY", -58, False),),
     "longer-document-cold-2-preview-text-cell-inert-after.ppm": (
-        ("SAVE LONGDOC", -58), ("ENT WRITE TAB L01/01R", 0)),
-    "longer-document-cold-2-pointer-save-preview-after.ppm": (("SAVE LONGDOC", -58),),
-    "longer-document-cold-2-pointer-write-inert-after.ppm": (("SAVE LONGDOC", -58),),
-    "longer-document-cold-2-pointer-save-cancel-after.ppm": (("EDIT LONGDOC C20", -58),),
-    "longer-document-cold-2-first-row-caret-after.ppm": (("EDIT LONGDOC C06", -58),),
-    "longer-document-cold-2-review-page-next-after.ppm": (("ENT WRITE TAB L01/01R", 0),),
-    "longer-document-cold-2-review-page-prev-after.ppm": (("ENT WRITE TAB L01/01R", 0),),
-    "longer-document-cold-2-saved.ppm": (("SAVED LONGDOC", -58),),
+        ("SAVE longdoc", -58, True), ("ENT WRITE TAB L01/01R", 0, False)),
+    "longer-document-cold-2-pointer-save-preview-after.ppm": (("SAVE longdoc", -58, True),),
+    "longer-document-cold-2-pointer-write-inert-after.ppm": (("SAVE longdoc", -58, True),),
+    "longer-document-cold-2-pointer-save-cancel-after.ppm": (("EDIT longdoc C20", -58, True),),
+    "longer-document-cold-2-first-row-caret-after.ppm": (("EDIT longdoc C06", -58, True),),
+    "longer-document-cold-2-review-page-next-after.ppm": (("ENT WRITE TAB L01/01R", 0, False),),
+    "longer-document-cold-2-review-page-prev-after.ppm": (("ENT WRITE TAB L01/01R", 0, False),),
+    "longer-document-cold-2-saved.ppm": (("SAVED longdoc", -58, True),),
     "longer-document-cold-3-original-opened.ppm": (
-        ("EDIT LONGDOC C01", -58), (">ABCDEFGHIJKLMNOPQRST", -38), (" SECOND LINE HERE  X", -19)),
+        ("EDIT longdoc C01", -58, True), (">"+SECOND[:20].decode(), -38, True), (" "+SECOND[21:].decode(), -19, True)),
     "longer-document-cold-3-copy-opened.ppm": (
-        ("EDIT LONGCOPY C01", -58), (">ZBCDEFGHIJKLMNOPQRST", -38), (" SECOND LINE HERE   ", -19)),
+        ("EDIT longcopy C01", -58, True), (">"+COPY[:20].decode(), -38, True), (" "+COPY[21:].decode(), -19, True)),
 }
 
 
@@ -83,8 +86,9 @@ def verify(manifest: Path, revision: str, viewport: str) -> None:
         raise ValueError("incomplete artifact set")
     for name, fields in PIXELS.items():
         frame = parse_ppm(indexed[name])
-        for label, dy in fields:
-            verify_text_pixels(frame, "terminal", label, (0, dy))
+        for label,dy,document in fields:
+            if document:verify_document_text_pixels(frame,label,(0,dy))
+            else:verify_text_pixels(frame,"terminal",label,(0,dy))
     disks = []
     for i, body in enumerate((FIRST, SECOND, SECOND), start=1):
         prefix = f"longer-document-cold-{i}"

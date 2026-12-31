@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
@@ -23,11 +24,12 @@ class LongerNotesReceiptTests(unittest.TestCase):
             pixels=bytearray(bytes((20,30,52))*(size[0]*size[1]))
             frame=(*size,bytes(pixels))
             x,y,span=harness.text_field_bounds(frame,"terminal")
-            for label,dy in fields:
-                for index,char in enumerate(label.upper()):
+            for label,dy,document in fields:
+                glyphs=harness.DOCUMENT_GLYPHS if document else harness.GLYPHS
+                for index,char in enumerate(label if document else label.upper()):
                     for row in range(7):
                         for col in range(5):
-                            if harness.GLYPHS[char][row] & (1<<(4-col)):
+                            if glyphs[char][row] & (1<<(4-col)):
                                 for a in range(2):
                                     for b in range(2):
                                         at=((y+dy+row*2+a)*size[0]+x+index*12+col*2+b)*3
@@ -57,6 +59,23 @@ class LongerNotesReceiptTests(unittest.TestCase):
                          for p in sorted(manifest.parent.glob("longer-document-cold-*"))],
         }))
 
+    def test_mixed_case_fixture_uses_only_fixed_physical_keys_and_fresh_acks(self):
+        session=Mock();session.output=bytearray()
+        def send(_):session.output.extend((harness.ACK+"\n").encode())
+        session.hmp.side_effect=send
+        def until(marker,timeout,since=0):
+            self.assertIn(marker.encode(),session.output[since:])
+        session.until.side_effect=until
+        harness.type_longer_document_text(session,"Ab+")
+        self.assertEqual([c.args[0] for c in session.hmp.call_args_list],
+                         ["sendkey shift-a 80","sendkey b 80","sendkey shift-equal 80"])
+        before=session.hmp.call_count
+        with self.assertRaises(AssertionError):
+            harness.type_longer_document_text(session,"x;system")
+        self.assertEqual(session.hmp.call_count,before)
+        self.assertEqual(set(harness.DOCUMENT_GLYPHS),set(map(chr,range(32,127))))
+        self.assertEqual(len(set(harness.DOCUMENT_GLYPHS.values())),95)
+
     def test_complete_fixture_and_rehashed_wrong_copy_rejected(self):
         with tempfile.TemporaryDirectory() as d:
             manifest,revision=self.fixture(Path(d))
@@ -65,6 +84,27 @@ class LongerNotesReceiptTests(unittest.TestCase):
             body=json.loads(readback.read_text());body["copy_sha256"]="0"*64
             readback.write_text(json.dumps(body));self.index(manifest,revision)
             with self.assertRaises(ValueError):
+                receipt.verify(manifest,revision,"640x480")
+
+    def test_case_sensitive_document_pixels_reject_legacy_uppercase_even_if_rehashed(self):
+        with tempfile.TemporaryDirectory() as d:
+            manifest,revision=self.fixture(Path(d))
+            name="longer-document-cold-1-copy-saved.ppm"
+            path=manifest.parent/name
+            dimensions=(640,480)
+            pixels=bytearray(bytes((20,30,52))*(640*480))
+            x,y,_=harness.text_field_bounds((*dimensions,bytes(pixels)),"terminal")
+            for index,char in enumerate("COPIED LONGCOPY"):
+                for row,mask in enumerate(harness.GLYPHS[char]):
+                    for col in range(5):
+                        if mask&(1<<(4-col)):
+                            for dy in range(2):
+                                for dx in range(2):
+                                    at=((y-58+row*2+dy)*640+x+index*12+col*2+dx)*3
+                                    pixels[at:at+3]=b"\xff\xff\xff"
+            path.write_bytes(b"P6\n640 480\n255\n"+pixels)
+            self.index(manifest,revision)
+            with self.assertRaises(AssertionError):
                 receipt.verify(manifest,revision,"640x480")
 
     def test_tampering_and_rehashed_bad_pixels_rejected(self):

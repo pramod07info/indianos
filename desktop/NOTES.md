@@ -377,3 +377,10 @@ to the filename. The active row indicator identifies the current line.
 Save preview displays its page count with L/R controls; either click L/R
 or use the corresponding keys to review other pages without changing the
 draft or committing. Only Enter confirms the actual write.
+
+Longer Notes document names and body rows use the existing PID3 private
+canvas with a local case-sensitive 5×7 face for all 95 printable ASCII
+characters. This keeps lowercase and punctuation distinguishable, without
+changing the kernel font, renderer authority, old short Notes glyphs or
+Terminal shell appearance. The independent cold-boot verifier expects
+mixed-case text and punctuation pixels as well as exact persisted bytes.

@@ -2567,3 +2567,24 @@ fn longer_text_pointer_is_page_scoped_and_preserves_exact_body_until_typed_edit(
     assert!(f.long_text_pointer(menu_layout::TEXT_CELL_FIRST+1));
     assert_eq!(f.key(b'Y'),N::Paint);assert_eq!(f.fields()[1],b">Yalpha");
 }
+
+#[test]
+fn native_document_font_policy_is_scoped_to_the_visible_longer_fields(){
+    use desktop_notes::{Notes,Action as N,Recents};
+    use long_document::{Name,ReadReply,Body};
+    let mut f=Notes::new();
+    assert_eq!(f.document_rows(),[false;3]);
+    f.key(b'n');f.key(b'a');assert_eq!(f.document_rows(),[false;3]);
+    f.key(0x0e);assert_eq!(f.document_rows(),[true;3]);f.key(b'x');
+    f.key(0x10);assert_eq!(f.document_rows(),[false;3]);
+    f.key(b'c');assert_eq!(f.document_rows(),[false,true,false]);
+    f.key(b'\t');assert_eq!(f.document_rows(),[true;3]);
+    assert_eq!(f.key(b'\n'),N::Paint);assert_eq!(f.document_rows(),[true;3]);
+    f.key(0);assert_eq!(f.document_rows(),[false;3]);
+    let name=Name::parse(b"Doc").unwrap();
+    let mut f=Notes::from_files(Recents::new(),name).unwrap();
+    f.key(0x0e);assert_eq!(f.document_rows(),[false,true,false]);
+    f.key(b'\n');f.reply_long(&ReadReply::Text(Body::parse(b"Ab+").unwrap()).encode());
+    assert_eq!(f.document_rows(),[true;3]);assert_eq!(f.fields()[1],b">Ab+");
+    assert_eq!(f.key(b'\t'),N::Close);assert_eq!(f.document_rows(),[false;3]);
+}

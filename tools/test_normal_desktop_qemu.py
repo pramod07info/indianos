@@ -143,6 +143,36 @@ GLYPHS = {
     ">": (16,8,4,2,4,8,16), "/": (1,1,2,4,8,16,16), "-": (0,0,0,31,0,0,0),
 }
 
+# Exact printable case-sensitive reference for the private longer Notes
+# renderer. The legacy shell verifier still folds its labels to uppercase.
+DOCUMENT_GLYPHS = {**GLYPHS,
+    "_": (0,0,0,0,0,0,31), "!": (4,4,4,4,4,0,4), "=": (0,31,0,31,0,0,0),
+    "a": (0,0,14,1,15,17,15), "b": (16,16,30,17,17,17,30),
+    "c": (0,0,14,16,16,17,14), "d": (1,1,15,17,17,17,15),
+    "e": (0,0,14,17,31,16,14), "f": (6,9,8,28,8,8,8),
+    "g": (0,0,15,17,15,1,14), "h": (16,16,30,17,17,17,17),
+    "i": (4,0,12,4,4,4,14), "j": (2,0,6,2,2,18,12),
+    "k": (16,16,18,20,24,20,18), "l": (12,4,4,4,4,4,14),
+    "m": (0,0,26,21,21,21,21), "n": (0,0,30,17,17,17,17),
+    "o": (0,0,14,17,17,17,14), "p": (0,0,30,17,30,16,16),
+    "q": (0,0,15,17,15,1,1), "r": (0,0,22,25,16,16,16),
+    "s": (0,0,15,16,14,1,30), "t": (8,8,30,8,8,9,6),
+    "u": (0,0,17,17,17,19,13), "v": (0,0,17,17,17,10,4),
+    "w": (0,0,17,17,21,21,10), "x": (0,0,17,10,4,10,17),
+    "y": (0,0,17,17,15,1,14), "z": (0,0,31,2,4,8,31),
+    '"': (10,10,10,0,0,0,0), "#": (10,10,31,10,31,10,10),
+    "$": (4,15,20,14,5,30,4), "%": (25,26,2,4,8,11,19),
+    "&": (12,18,20,8,21,18,13), "'": (4,4,8,0,0,0,0),
+    "(": (2,4,8,8,8,4,2), ")": (8,4,2,2,2,4,8),
+    "*": (0,21,14,31,14,21,0), "+": (0,4,4,31,4,4,0),
+    ",": (0,0,0,0,0,4,8), ";": (0,4,4,0,4,4,8),
+    "<": (1,2,4,8,4,2,1), "@": (14,17,23,21,23,16,14),
+    "\\": (16,16,8,4,2,1,1), "^": (4,10,17,0,0,0,0),
+    "`": (8,4,2,0,0,0,0), "{": (2,4,4,8,4,4,2),
+    "|": (4,4,4,4,4,4,4), "}": (8,4,4,2,4,4,8),
+    "~": (0,0,9,22,0,0,0),
+}
+
 
 def verify_utility_family_large(image) -> None:
     height = image[1]
@@ -811,7 +841,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
 
 def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                        offset: tuple[int, int] = (0, 0), *,
-                       require_clear_files_canvas: bool = False) -> None:
+                       require_clear_files_canvas: bool = False, document_face: bool = False) -> None:
     """Require exact glyph pixels and cleared trailing cells in a fresh shot.
 
     Callers acquire the shot only after a fresh physical-key acknowledgement.
@@ -824,8 +854,11 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     pitch = 11 if field in ("calculator-memory-sub-label","converter-hex-bases") else 12
     if not expected or not expected.isascii() or ((len(expected) - 1) * pitch + 10 if pitch == 11 else len(expected) * 12) > count:
         raise AssertionError("unsupported graphical text expectation")
-    text = expected.upper()
-    if any(char not in GLYPHS for char in text):
+    if document_face and (field!="terminal" or offset not in ((0,-58),(0,-38),(0,-19))):
+        raise AssertionError("case-sensitive document face outside permitted rows")
+    text = expected if document_face else expected.upper()
+    glyphs = DOCUMENT_GLYPHS if document_face else GLYPHS
+    if any(char not in glyphs for char in text):
         raise AssertionError("unsupported graphical glyph expectation")
     width, _, pixels = image
     white_ink = field in ("terminal", "files-browse-button", "dock-apps", "dock-terminal", "appearance-light", "appearance-dark",
@@ -850,13 +883,17 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
         for column in range(count):
             character, inside = divmod(column, pitch)
             ink = (character < len(text) and inside < 10 and
-                   GLYPHS[text[character]][row // 2] & (1 << (4 - inside // 2)) != 0)
+                   glyphs[text[character]][row // 2] & (1 << (4 - inside // 2)) != 0)
             offset = ((y + row) * width + x + column) * 3
             pixel = pixels[offset:offset + 3]
             if (pixel == foreground) != ink:
                 raise AssertionError(f"{field} pixels do not display exact {expected!r}")
             if require_clear_files_canvas and field != "terminal" and not ink and pixel != files_canvas:
                 raise AssertionError(f"{field} has a stray pixel on the Crystal Light canvas")
+
+
+def verify_document_text_pixels(image, expected: str, offset: tuple[int,int]) -> None:
+    verify_text_pixels(image,"terminal",expected,offset,document_face=True)
 
 
 def verify_session_entry_title(image: tuple[int, int, bytes],
@@ -9777,15 +9814,15 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                     verify_text_pixels(shot("longnote-mode-choice"),"terminal","ENTER SHORT DOWN LONG")
                     acknowledged_key(session,"down")
                     verify_text_pixels(shot("longnote-long-confirm"),"terminal","OPEN LONG NOTE",(0,-58))
-                    verify_text_pixels(shot("longnote-long-name"),"terminal","LONGNOTE",(0,-38))
+                    verify_document_text_pixels(shot("longnote-long-name"),"longnote",(0,-38))
                     if b"desktop broker longer document read attempted" in session.output[long_boundary:]:
                         raise AssertionError("Longer Files handoff read before explicit confirmation")
                     read_at=acknowledged_key(session,"ret")
                     session.until("desktop broker longer document read attempted",20,since=read_at)
                     long_editor=shot("longnote-long-editor")
-                    verify_text_pixels(long_editor,"terminal","EDIT LONGNOTE C01",(0,-58))
-                    verify_text_pixels(long_editor,"terminal",">ABCDEFGHIJKLMNOPQRST",(0,-38))
-                    verify_text_pixels(long_editor,"terminal"," UVWXYZ",(0,-19))
+                    verify_document_text_pixels(long_editor,"EDIT longnote C01",(0,-58))
+                    verify_document_text_pixels(long_editor,">abcdefghijklmnopqrst",(0,-38))
+                    verify_document_text_pixels(long_editor," uvwxyz",(0,-19))
                     acknowledged_key(session,"tab","desktop Notes returned to Files")
                     returned=shot("longnote-long-returned")
                     verify_text_pixels(returned,"files-browser-2","> FILE LONGNOTE")
@@ -9953,13 +9990,35 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
 
 
 
+LONGER_NOTE_FIRST = b"Abcdefghij+klmnopqrs\nsecond line here   "
+LONGER_NOTE_SECOND = LONGER_NOTE_FIRST[:-1] + b"x"
+LONGER_NOTE_COPY = b"z" + LONGER_NOTE_FIRST[1:]
+
+
+def type_longer_document_text(session: QemuSession, text: str) -> None:
+    # Fixed physical HMP key map, not an injected serial/text command.
+    keys={**{c:c for c in "abcdefghijklmnopqrstuvwxyz"},
+          **{c:"shift-"+c.lower() for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"},
+          " ":"spc","+":"shift-equal"}
+    if not text or any(c not in keys for c in text):
+        raise AssertionError("unsupported physical document text")
+    for char in text:
+        token=keys[char]
+        if token.startswith("shift-"):
+            start=len(session.output)
+            session.hmp(f"sendkey {token} 80")
+            session.until(ACK,20,since=start)
+            if SHUTDOWN.encode() in session.output[start:]:
+                raise AssertionError("document key escaped into shutdown")
+        else:
+            acknowledged_key(session,token)
+
+
 def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: Path,
                                original: bytes, folder: Path, revision: str,
                                viewport: tuple[int,int]) -> None:
     """Real native editor and exact healthy-VFS cold readback on separate media."""
-    first = b"abcdefghijklmnopqrst\nsecond line here   "
-    second = first[:-1] + b"x"
-    copy = b"z" + first[1:]
+    first,second,copy=LONGER_NOTE_FIRST,LONGER_NOTE_SECOND,LONGER_NOTE_COPY
     assert len(first) == len(second) == len(copy) == 40
     read_marker = "desktop broker longer document read attempted"
     with tempfile.TemporaryDirectory(prefix="longer-document-") as temporary:
@@ -10002,7 +10061,7 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                 type_named_command(session,"longdoc")
                 verify_text_pixels(shot(label+"-name"),"terminal","ENTER SHORT DOWN LONG")
                 acknowledged_key(session,"down")
-                verify_text_pixels(shot(label+"-editor"),"terminal","EDIT LONGDOC C01",(0,-58))
+                verify_document_text_pixels(shot(label+"-editor"),"EDIT longdoc C01",(0,-58))
             def open_mode(label, name, body):
                 acknowledged_key(session,"o")
                 type_named_command(session,name)
@@ -10010,46 +10069,46 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                 acknowledged_key(session,"down")
                 confirm=shot(label+"-open-confirm")
                 verify_text_pixels(confirm,"terminal","OPEN LONG NOTE",(0,-58))
-                verify_text_pixels(confirm,"terminal",name.upper(),(0,-38))
+                verify_document_text_pixels(confirm,name,(0,-38))
                 if read_marker.encode() in session.output[start:]:
                     raise AssertionError("Longer document mode read before explicit Enter")
                 start=acknowledged_key(session,"ret")
                 session.until(read_marker,20,since=start)
                 opened=shot(label+"-opened")
-                verify_text_pixels(opened,"terminal","EDIT "+name.upper()+" C01",(0,-58))
-                verify_text_pixels(opened,"terminal",">"+body[:20].decode().upper(),(0,-38))
-                verify_text_pixels(opened,"terminal"," "+body[21:].decode().upper(),(0,-19))
+                verify_document_text_pixels(opened,"EDIT "+name+" C01",(0,-58))
+                verify_document_text_pixels(opened,">"+body[:20].decode(),(0,-38))
+                verify_document_text_pixels(opened," "+body[21:].decode(),(0,-19))
             def save():
                 start=len(session.output)
                 if index==1:
                     local=click_text_cell("pointer-save-preview",3,4)
-                    verify_text_pixels(local,"terminal","SAVE LONGDOC",(0,-58))
+                    verify_document_text_pixels(local,"SAVE longdoc",(0,-58))
                     inert=click_text_cell("pointer-write-inert",3,4,accepted=False)
-                    verify_text_pixels(inert,"terminal","SAVE LONGDOC",(0,-58))
+                    verify_document_text_pixels(inert,"SAVE longdoc",(0,-58))
                     cancelled=click_text_cell("pointer-save-cancel",3,10)
-                    verify_text_pixels(cancelled,"terminal","EDIT LONGDOC C20",(0,-58))
+                    verify_document_text_pixels(cancelled,"EDIT longdoc C20",(0,-58))
                 acknowledged_key(session,"ret")
                 preview=shot("save-preview")
-                verify_text_pixels(preview,"terminal","SAVE LONGDOC",(0,-58))
+                verify_document_text_pixels(preview,"SAVE longdoc",(0,-58))
                 verify_text_pixels(preview,"terminal","ENT WRITE TAB L01/01R")
                 if NAMED_COMMIT.encode() in session.output[start:]:
                     raise AssertionError("Longer-note preview committed content")
                 if index==1:
                     frozen=click_text_cell("preview-text-cell-inert",1,3,accepted=False)
-                    verify_text_pixels(frozen,"terminal","SAVE LONGDOC",(0,-58))
+                    verify_document_text_pixels(frozen,"SAVE longdoc",(0,-58))
                     verify_text_pixels(frozen,"terminal","ENT WRITE TAB L01/01R")
                     for label,cell in (("review-page-next",20),("review-page-prev",14)):
                         boundary=click_text_cell(label,3,cell)
                         verify_text_pixels(boundary,"terminal","ENT WRITE TAB L01/01R")
                 acknowledged_key(session,"tab")
-                verify_text_pixels(shot("save-cancel"),"terminal","EDIT LONGDOC C20",(0,-58))
+                verify_document_text_pixels(shot("save-cancel"),"EDIT longdoc C20",(0,-58))
                 if NAMED_COMMIT.encode() in session.output[start:]:
                     raise AssertionError("Cancel wrote a longer note")
                 acknowledged_key(session,"ret")
-                verify_text_pixels(shot("save-review-again"),"terminal","SAVE LONGDOC",(0,-58))
+                verify_document_text_pixels(shot("save-review-again"),"SAVE longdoc",(0,-58))
                 start=acknowledged_key(session,"ret")
                 session.until(NAMED_COMMIT,20,since=start)
-                verify_text_pixels(shot("saved"),"terminal","SAVED LONGDOC",(0,-58))
+                verify_document_text_pixels(shot("saved"),"SAVED longdoc",(0,-58))
             try:
                 session.until(READY,45)
                 acknowledged_key(session,"2","R031.1 user switched to Terminal app")
@@ -10057,12 +10116,12 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                 if index==0:
                     new_mode("creation")
                     start=len(session.output)
-                    type_named_command(session,first[:20].decode())
+                    type_longer_document_text(session,first[:20].decode())
                     acknowledged_key(session,"down")
-                    type_named_command(session,first[21:].decode())
+                    type_longer_document_text(session,first[21:].decode())
                     draft=shot("multiline-draft")
-                    verify_text_pixels(draft,"terminal"," ABCDEFGHIJKLMNOPQRST",(0,-38))
-                    verify_text_pixels(draft,"terminal",">SECOND LINE HERE   ",(0,-19))
+                    verify_document_text_pixels(draft," "+first[:20].decode(),(0,-38))
+                    verify_document_text_pixels(draft,">"+first[21:].decode(),(0,-19))
                     if any(marker in session.output[start:] for marker in
                            (NAMED_COMMIT.encode(),read_marker.encode())):
                         raise AssertionError("Longer draft editing issued a storage request")
@@ -10076,22 +10135,22 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                     acknowledged_key(session,"tab")
                     acknowledged_key(session,"backspace")
                     acknowledged_key(session,"z")
-                    verify_text_pixels(shot("copy-unsaved-draft"),"terminal",">ZBCDEFGHIJKLMNOPQRST",(0,-38))
+                    verify_document_text_pixels(shot("copy-unsaved-draft"),">"+copy[:20].decode(),(0,-38))
                     acknowledged_key(session,"up")
                     acknowledged_key(session,"c")
                     verify_text_pixels(shot("copy-name"),"terminal","COPY LONG NOTE",(0,-58))
                     type_named_command(session,"longcopy")
                     copy_begin=acknowledged_key(session,"ret")
-                    verify_text_pixels(shot("copy-preview"),"terminal","COPY LONGCOPY",(0,-58))
+                    verify_document_text_pixels(shot("copy-preview"),"COPY longcopy",(0,-58))
                     if NAMED_COMMIT.encode() in session.output[copy_begin:]:
                         raise AssertionError("Copy preview wrote before explicit Enter")
                     copy_begin=acknowledged_key(session,"ret")
                     session.until(NAMED_COMMIT,20,since=copy_begin)
-                    verify_text_pixels(shot("copy-saved"),"terminal","COPIED LONGCOPY",(0,-58))
+                    verify_document_text_pixels(shot("copy-saved"),"COPIED longcopy",(0,-58))
                     acknowledged_key(session,"tab")
                     original_draft=shot("copy-returned-original")
-                    verify_text_pixels(original_draft,"terminal","EDIT LONGDOC C02",(0,-58))
-                    verify_text_pixels(original_draft,"terminal",">ZBCDEFGHIJKLMNOPQRST",(0,-38))
+                    verify_document_text_pixels(original_draft,"EDIT longdoc C02",(0,-58))
+                    verify_document_text_pixels(original_draft,">"+copy[:20].decode(),(0,-38))
                     # Discarding the original unsaved change must leave its
                     # persisted body and the separate copy unchanged.
                     acknowledged_key(session,"tab")
@@ -10117,19 +10176,19 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                         raise AssertionError("Unchanged longer document committed content")
                     if index==1:
                         first_caret=click_text_cell("first-row-caret",1,6)
-                        verify_text_pixels(first_caret,"terminal","EDIT LONGDOC C06",(0,-58))
+                        verify_document_text_pixels(first_caret,"EDIT longdoc C06",(0,-58))
                         acknowledged_key(session,"up")
                         verify_text_pixels(shot("first-row-cursor-tools"),"terminal","TOOLS R01 C06 C COPY",(0,-58))
                         acknowledged_key(session,"tab")
                         moved=click_text_cell("second-row-end-caret",2,20)
-                        verify_text_pixels(moved,"terminal","EDIT LONGDOC C20",(0,-58))
-                        verify_text_pixels(moved,"terminal",">SECOND LINE HERE   ",(0,-19))
+                        verify_document_text_pixels(moved,"EDIT longdoc C20",(0,-58))
+                        verify_document_text_pixels(moved,">"+first[21:].decode(),(0,-19))
                         acknowledged_key(session,"up")
                         verify_text_pixels(shot("cursor-tools"),"terminal","TOOLS R02 C20 C COPY",(0,-58))
                         acknowledged_key(session,"tab")
                         acknowledged_key(session,"backspace")
                         acknowledged_key(session,"x")
-                        verify_text_pixels(shot("updated-draft"),"terminal",">SECOND LINE HERE  X",(0,-19))
+                        verify_document_text_pixels(shot("updated-draft"),">"+second[21:].decode(),(0,-19))
                         save()
                     acknowledged_key(session,"tab")
                     if index==2:

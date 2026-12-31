@@ -324,6 +324,16 @@ impl Notes {
 
     pub fn recents(&self) -> Recents { self.recent }
 
+    /// Select the case-sensitive private font only for the actual longer
+    /// document's visible name/body, not short Notes or the Terminal shell.
+    pub fn document_rows(&self)->[bool;3]{
+        match self.page{
+            Page::LongActive=>self.long.as_ref().expect("long editor invariant").document_rows(),
+            Page::LongOpenConfirm|Page::LongOpenWait|Page::LongFilesDone=>[false,true,false],
+            _=>[false;3],
+        }
+    }
+
     pub fn fields(&self) -> [&[u8]; 4] {
         let (heading, field): (&[u8], &[u8]) = match self.page {
             Page::Menu => (b"HOME CANVAS NOTES", menu_layout::SHELF_HELP),
@@ -1098,7 +1108,7 @@ impl Notes {
                         // PID1 only closes an editing exchange on actual Tab.
                         // Explicit dirty-draft discard first shows a local
                         // receipt; its next Tab restores Files focus/filter.
-                        if key==b'\t'{self.forget();Action::Close}
+                        if key==b'\t'{self.forget();self.page=Page::Menu;self.status=MENU_HINT;Action::Close}
                         else{self.long=None;self.page=Page::LongFilesDone;
                             self.status=b"TAB BACK TO FILES";Action::Paint}
                     }else{
@@ -1109,7 +1119,7 @@ impl Notes {
             };
         }
         if self.page==Page::LongFilesDone{
-            if key==b'\t'{self.forget();return Action::Close;}
+            if key==b'\t'{self.forget();self.page=Page::Menu;self.status=MENU_HINT;return Action::Close;}
             return Action::Paint;
         }
         if self.page==Page::LongOpenConfirm{

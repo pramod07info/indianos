@@ -438,7 +438,7 @@ fn r029_command(window:u32,kind:u32,x:u16,y:u16,width:u16,height:u16,
 fn r029_draw(cmd:&[u8;64]){
     if call(18,cmd.as_ptr() as u64,64)!=0{exit(91);}
     #[cfg(any(feature="desktop-files",feature="desktop-terminal"))]
-    if !app_pixel_upload(cmd){exit(91);}
+    if !app_pixel_upload(cmd,false){exit(91);}
 }
 #[cfg(any(feature="desktop-files",feature="desktop-terminal"))]
 #[repr(C, align(4096))]
@@ -506,12 +506,16 @@ fn app_pixel_register(window:u32)->bool{
     true
 }
 #[cfg(any(feature="desktop-files",feature="desktop-terminal"))]
-fn app_pixel_upload(command:&[u8;64])->bool{
+fn app_pixel_upload(command:&[u8;64],document:bool)->bool{
     use pixel_protocol::{Request, PUBLISH_CANVAS};
     let window=match call(4,0,0){2=>1,3=>2,_=>return false};
     if !unsafe{APP_PIXELS_REGISTERED}&&!app_pixel_register(window){return false;}
     let mut next=unsafe{APP_PIXEL_STATE};
-    let Some(dirty)=next.prepare(command)else{return false;};
+    #[cfg(feature="desktop-terminal")]
+    let dirty=if document{next.prepare_document_text(command)}else{next.prepare(command)};
+    #[cfg(not(feature="desktop-terminal"))]
+    let dirty=if document{return false;}else{next.prepare(command)};
+    let Some(dirty)=dirty else{return false;};
     let payload = unsafe { &mut *core::ptr::addr_of_mut!(APP_CANVAS.pixels) };
     if !next.raster_canvas(dirty, payload, pixel_protocol::NATIVE_CANVAS_WIDTH) {
         return false;
@@ -1430,11 +1434,17 @@ fn terminal_field(text:&[u8]){
 #[cfg(feature="desktop-terminal")]
 fn paint_notes(notes: Option<&desktop_notes::Notes>, registered: &mut bool) {
     let fields=notes.map_or([&b" "[..];4],desktop_notes::Notes::fields);
+    let document_rows=notes.map_or([false;3],desktop_notes::Notes::document_rows);
     let kind=if *registered {3} else {2};
     for (i, y) in desktop_notes::menu_layout::FIELD_ROWS[..3].iter().copied().enumerate(){
         let label=if fields[i].is_empty(){b" "}else{fields[i]};
-        r029_draw(&r029_command(2,kind,desktop_notes::menu_layout::FIELD_X,y,
-            desktop_notes::menu_layout::FIELD_WIDTH,desktop_notes::menu_layout::FIELD_HEIGHT,0x00ffffff,label));
+        let command=r029_command(2,kind,desktop_notes::menu_layout::FIELD_X,y,
+            desktop_notes::menu_layout::FIELD_WIDTH,desktop_notes::menu_layout::FIELD_HEIGHT,0x00ffffff,label);
+        if document_rows[i]{
+            // Retain the existing validated GUI field and upload only the
+            // private PID3 canvas. Document typography is a Ring-3 style.
+            if call(18,command.as_ptr() as u64,64)!=0||!app_pixel_upload(&command,true){exit(91);}
+        }else{r029_draw(&command);}
     }
     *registered=true;
     terminal_field(fields[3]);

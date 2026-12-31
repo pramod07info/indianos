@@ -41,6 +41,13 @@ impl Editor{
         editor.render();Some(editor)
     }
     pub fn fields(&self)->[&[u8];4]{self.fields.fields()}
+    pub fn document_rows(&self)->[bool;3]{
+        match self.screen{
+            Screen::Tools=>[false;3],
+            Screen::CopyName=>[false,true,false],
+            _=>[true;3],
+        }
+    }
     pub fn phase(&self)->Phase{self.copy.as_ref().unwrap_or(&self.flow).phase()}
     pub fn bytes(&self)->&[u8]{self.flow.draft().bytes()}
     fn start_review(&mut self){
