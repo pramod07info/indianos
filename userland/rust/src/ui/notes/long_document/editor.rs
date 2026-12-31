@@ -2,6 +2,71 @@
 //! existing bounded input codes; no new keyboard or renderer authority.
 use super::{save_flow::{SaveFlow,Phase,ResultState},Name,Request,BODY_LIMIT,NAME_LIMIT};
 use crate::terminal_fs::edit_note_name;
+use super::{draft::BoundedDraft,document_view::{BoundedLayout,Row},large_save,large_request::{self,Ids}};
+
+pub trait LayoutAccess{
+    fn rows(&self)->&[Row];
+    fn locate(&self,offset:usize)->Option<(usize,usize)>;
+    fn offset(&self,row:usize,column:usize)->Option<usize>;
+    fn page(&self,cursor:usize)->Option<(usize,&[Row])>;
+}
+impl<const N:usize> LayoutAccess for BoundedLayout<N>{
+    fn rows(&self)->&[Row]{self.rows()}
+    fn locate(&self,offset:usize)->Option<(usize,usize)>{self.locate(offset)}
+    fn offset(&self,row:usize,column:usize)->Option<usize>{self.offset(row,column)}
+    fn page(&self,cursor:usize)->Option<(usize,&[Row])>{self.page(cursor)}
+}
+pub trait DraftAccess{
+    type Layout:LayoutAccess;
+    fn layout(&self)->Self::Layout;fn bytes(&self)->&[u8];fn cursor(&self)->usize;
+    fn dirty(&self)->bool;fn place(&mut self,n:usize)->bool;fn insert(&mut self,b:u8)->bool;
+    fn erase(&mut self,back:bool)->bool;fn undo(&mut self)->bool;fn redo(&mut self)->bool;
+    fn vertical(&mut self,delta:i32)->bool;
+}
+impl<const CAP:usize,const ROWS:usize> DraftAccess for BoundedDraft<CAP,ROWS>{
+    type Layout=BoundedLayout<ROWS>;
+    fn layout(&self)->Self::Layout{self.layout()}
+    fn bytes(&self)->&[u8]{self.bytes()}fn cursor(&self)->usize{self.cursor()}
+    fn dirty(&self)->bool{self.dirty()}fn place(&mut self,n:usize)->bool{self.place(n)}
+    fn insert(&mut self,b:u8)->bool{self.insert(b)}fn erase(&mut self,back:bool)->bool{self.erase(back)}
+    fn undo(&mut self)->bool{self.undo()}fn redo(&mut self)->bool{self.redo()}
+    fn vertical(&mut self,delta:i32)->bool{self.vertical(delta)}
+}
+pub trait Flow{
+    type Draft:DraftAccess;type Request:Copy+PartialEq;type Reply:?Sized;
+    const LARGE:bool;
+    fn open(name:Name,new:bool,bytes:&[u8])->Option<Self> where Self:Sized;
+    fn name(&self)->Name;fn draft(&self)->&Self::Draft;
+    fn edit(&mut self)->Option<&mut Self::Draft>;fn phase(&self)->Phase;
+    fn preview(&mut self,id:u64)->bool;fn cancel_preview(&mut self)->bool;
+    fn confirm(&mut self,key:u8)->Option<Self::Request>;
+    fn begin_verify(&mut self,key:u8,id:u64)->Option<Self::Request>;
+    fn receipt(&mut self,reply:&Self::Reply)->ResultState;
+    fn verified(&mut self,reply:&Self::Reply)->ResultState;
+}
+impl Flow for SaveFlow{
+    type Draft=super::draft::Draft;type Request=Request;type Reply=[u8];const LARGE:bool=false;
+    fn open(name:Name,new:bool,bytes:&[u8])->Option<Self>{Self::open(name,new,bytes)}
+    fn name(&self)->Name{self.name()}fn draft(&self)->&Self::Draft{self.draft()}
+    fn edit(&mut self)->Option<&mut Self::Draft>{self.edit()}fn phase(&self)->Phase{self.phase()}
+    fn preview(&mut self,_:u64)->bool{self.preview()}fn cancel_preview(&mut self)->bool{self.cancel_preview()}
+    fn confirm(&mut self,key:u8)->Option<Request>{self.confirm(key)}
+    fn begin_verify(&mut self,key:u8,_:u64)->Option<Request>{self.begin_verify(key)}
+    fn receipt(&mut self,reply:&[u8])->ResultState{self.receipt(reply)}
+    fn verified(&mut self,reply:&[u8])->ResultState{self.verified(reply)}
+}
+impl Flow for large_save::Save{
+    type Draft=super::draft::LargerDraft;type Request=large_request::Request;
+    type Reply=large_request::Reply;const LARGE:bool=true;
+    fn open(name:Name,new:bool,bytes:&[u8])->Option<Self>{Self::open(name,new,bytes)}
+    fn name(&self)->Name{self.name()}fn draft(&self)->&Self::Draft{self.draft()}
+    fn edit(&mut self)->Option<&mut Self::Draft>{self.edit()}fn phase(&self)->Phase{self.phase()}
+    fn preview(&mut self,id:u64)->bool{self.preview(id)}fn cancel_preview(&mut self)->bool{self.cancel_preview()}
+    fn confirm(&mut self,key:u8)->Option<Self::Request>{self.confirm(key)}
+    fn begin_verify(&mut self,key:u8,id:u64)->Option<Self::Request>{self.begin_verify(key,id)}
+    fn receipt(&mut self,reply:&Self::Reply)->ResultState{self.receipt(*reply)}
+    fn verified(&mut self,reply:&Self::Reply)->ResultState{self.verified(*reply)}
+}
 
 const CELLS:usize=22;
 const UP:u8=0x10;
@@ -9,7 +74,7 @@ const DOWN:u8=0x0e;
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 enum Screen{Edit,Tools,CopyName,Preview,Waiting,Receipt,Uncertain,Verifying,Discard(bool)}
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
-pub enum Action{Paint,Request(Request),Return}
+pub enum Action<R=Request>{Paint,Request(R),Return}
 
 struct Fields{bytes:[[u8;CELLS];4],len:[usize;4]}
 impl Fields{
@@ -27,15 +92,23 @@ impl Fields{
     fn fields(&self)->[&[u8];4]{core::array::from_fn(|row|&self.bytes[row][..self.len[row]])}
 }
 fn two(n:usize)->[u8;2]{[b'0'+(n/10%10) as u8,b'0'+(n%10) as u8]}
+fn three(n:usize)->[u8;3]{[b'0'+(n/100%10) as u8,b'0'+(n/10%10) as u8,b'0'+(n%10) as u8]}
 
-pub struct Editor{
-    flow:SaveFlow,copy:Option<SaveFlow>,copy_name:[u8;NAME_LIMIT],copy_len:usize,
+pub struct Editor<F:Flow=SaveFlow>{
+    flow:F,copy:Option<F>,ids:Ids,copy_name:[u8;NAME_LIMIT],copy_len:usize,
     copy_blocked:bool,screen:Screen,view_page:usize,
     message:Option<&'static [u8]>,fields:Fields,
 }
-impl Editor{
-    pub fn open(name:Name,new:bool,bytes:&[u8])->Option<Self>{
-        let mut editor=Self{flow:SaveFlow::open(name,new,bytes)?,copy:None,
+impl Editor<SaveFlow>{
+    pub fn open(name:Name,new:bool,bytes:&[u8])->Option<Self>{Self::start(name,new,bytes)}
+}
+pub type LargeEditor=Editor<large_save::Save>;
+impl LargeEditor{
+    pub fn open_large(name:Name,new:bool,bytes:&[u8])->Option<Self>{Self::start(name,new,bytes)}
+}
+impl<F:Flow> Editor<F>{
+    fn start(name:Name,new:bool,bytes:&[u8])->Option<Self>{
+        let mut editor=Self{flow:F::open(name,new,bytes)?,copy:None,ids:Ids::new(),
             copy_name:[0;NAME_LIMIT],copy_len:0,copy_blocked:false,screen:Screen::Edit,
             view_page:0,message:None,fields:Fields::empty()};
         editor.render();Some(editor)
@@ -84,9 +157,14 @@ impl Editor{
         let layout=draft.layout();
         let (row,col)=layout.locate(draft.cursor()).expect("cursor invariant");
         if self.screen==Screen::Tools{
-            let mut title=*b"TOOLS R00 C00 C COPY";title[7..9].copy_from_slice(&two(row+1));
-            title[11..13].copy_from_slice(&two(col+1));
-            self.fields.set(0,&title);
+            if F::LARGE{
+                let mut title=*b"TOOLS R000 C00 C COPY";
+                title[7..10].copy_from_slice(&three(row+1));title[12..14].copy_from_slice(&two(col+1));
+                self.fields.set(0,&title);
+            }else{
+                let mut title=*b"TOOLS R00 C00 C COPY";title[7..9].copy_from_slice(&two(row+1));
+                title[11..13].copy_from_slice(&two(col+1));self.fields.set(0,&title);
+            }
             self.fields.set(1,b"L LEFT R RIGHT");
             self.fields.set(2,b"U UNDO Y REDO");
             self.fields.set(3,self.message.unwrap_or(b"PREV NEXT TAB EDIT"));
@@ -113,10 +191,16 @@ impl Editor{
         match self.screen{
             Screen::Edit=>self.fields.set(3,b"ENT SAVE DN LF UP TOOL"),
             Screen::Preview=>{
-                let mut footer=*b"ENT WRITE TAB L00/00R";
-                footer[15..17].copy_from_slice(&two(page+1));
-                footer[18..20].copy_from_slice(&two(layout.rows().len().div_ceil(2)));
-                self.fields.set(3,&footer);
+                if F::LARGE{
+                    let mut footer=*b"ENT SAVE TAB L000/000R";
+                    footer[14..17].copy_from_slice(&three(page+1));
+                    footer[18..21].copy_from_slice(&three(layout.rows().len().div_ceil(2)));
+                    self.fields.set(3,&footer);
+                }else{
+                    let mut footer=*b"ENT WRITE TAB L00/00R";
+                    footer[15..17].copy_from_slice(&two(page+1));
+                    footer[18..20].copy_from_slice(&two(layout.rows().len().div_ceil(2)));self.fields.set(3,&footer);
+                }
             },
             Screen::Waiting=>self.fields.set(3,b"SAVING EXACT BODY"),
             Screen::Receipt if is_copy=>self.fields.set(3,b"TAB BACK TO DRAFT"),
@@ -166,9 +250,12 @@ impl Editor{
             (Screen::CopyName,3,0..=11)=>b'\n',
             (Screen::CopyName,3,13..=20)=>b'\t',
             // Save preview: tab cancellation only (never WRITE).
-            (Screen::Preview,3,10..=12)=>b'\t',
-            (Screen::Preview,3,14)=>UP,
-            (Screen::Preview,3,20)=>DOWN,
+            (Screen::Preview,3,9..=11) if F::LARGE=>b'\t',
+            (Screen::Preview,3,13) if F::LARGE=>UP,
+            (Screen::Preview,3,21) if F::LARGE=>DOWN,
+            (Screen::Preview,3,10..=12) if !F::LARGE=>b'\t',
+            (Screen::Preview,3,14) if !F::LARGE=>UP,
+            (Screen::Preview,3,20) if !F::LARGE=>DOWN,
             // Receipt: only a local next page/edit, not return-to-Files.
             (Screen::Receipt,3,9..=15) if self.copy.is_none()=>UP,
             (Screen::Receipt,3,17..=21) if self.copy.is_none()=>DOWN,
@@ -181,14 +268,14 @@ impl Editor{
         self.key(key)==Action::Paint
     }
 
-    pub fn key(&mut self,key:u8)->Action{
+    pub fn key(&mut self,key:u8)->Action<F::Request>{
         let enter=matches!(key,b'\n'|b'\r');
         self.message=None;
         let mut action=Action::Paint;
         match self.screen{
             Screen::Edit=>{
                 if enter{
-                    if self.flow.preview(){self.start_review();self.screen=Screen::Preview;}
+                    if self.ids.next().is_some_and(|id|self.flow.preview(id)){self.start_review();self.screen=Screen::Preview;}
                     else{self.message=Some(if self.bytes().is_empty(){b"ENTER SOME TEXT"}else{b"NO CHANGES TO SAVE"});}
                 }else if key==b'\t'{
                     if self.flow.draft().dirty(){self.start_review();self.screen=Screen::Discard(false);}
@@ -198,7 +285,7 @@ impl Editor{
                     let draft=self.flow.edit().expect("edit screen invariant");
                     if matches!(key,8|127){draft.erase(true);}
                     else if !draft.insert(if key==DOWN{b'\n'}else{key}){
-                        self.message=Some(b"40 BYTE LIMIT");
+                        self.message=Some(if F::LARGE{b"256 BYTE LIMIT"}else{b"40 BYTE LIMIT"});
                     }
                 }
             },
@@ -228,8 +315,8 @@ impl Editor{
                 }else if enter{
                     if let Some(name)=Name::parse(&self.copy_name[..self.copy_len]){
                         if name==self.flow.name(){self.message=Some(b"USE A DIFFERENT NAME");}
-                        else if let Some(mut copy)=SaveFlow::open(name,true,self.bytes()){
-                            if copy.preview(){self.copy=Some(copy);self.start_review();self.screen=Screen::Preview;}
+                        else if let Some(mut copy)=F::open(name,true,self.bytes()){
+                            if self.ids.next().is_some_and(|id|copy.preview(id)){self.copy=Some(copy);self.start_review();self.screen=Screen::Preview;}
                         }
                     }else{self.message=Some(b"ENTER A VALID NAME");}
                 }else if let Err(status)=edit_note_name(&mut self.copy_name,&mut self.copy_len,key){
@@ -260,7 +347,7 @@ impl Editor{
             },
             Screen::Uncertain=>{
                 if enter{
-                    if let Some(request)=self.copy.as_mut().unwrap_or(&mut self.flow).begin_verify(key){
+                    if let Some(request)=self.ids.next().and_then(|id|self.copy.as_mut().unwrap_or(&mut self.flow).begin_verify(key,id)){
                         self.screen=Screen::Verifying;action=Action::Request(request);
                     }
                 }else if key==b'\t'{self.screen=Screen::Discard(true);}
@@ -276,7 +363,7 @@ impl Editor{
         }
         self.render();action
     }
-    pub fn reply(&mut self,wire:&[u8])->Option<Name>{
+    pub fn reply(&mut self,wire:&F::Reply)->Option<Name>{
         let flow=self.copy.as_mut().unwrap_or(&mut self.flow);
         let name=flow.name();
         let outcome=match self.screen{
