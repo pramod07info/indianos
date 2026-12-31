@@ -882,6 +882,14 @@ fn command_alias_line(bytes:&[u8])->usize{
  bytes[..24].iter().rposition(|&b|b==b' ').filter(|&n|n>0).unwrap_or(23)
 }
 
+// One bounded editable lane: native large labels use 18px cells when
+// the entire query fits, otherwise 12px cells with 21px-tall glyphs.
+// The cursor and pointer mapping share the same horizontal pitch.
+#[cfg(not(feature="slint-about"))]
+fn search_query_pitch(len:usize,large:bool)->usize{
+ if large&&len<=10{18}else{12}
+}
+
 const SEARCH_CAPACITY:usize=16;
 #[derive(Clone, Default)]
 struct AppSearch { bytes:[u8;SEARCH_CAPACITY], len:usize, commands:Option<ActionPalette>,
@@ -967,15 +975,16 @@ impl AppSearch{
   }
  }
  #[cfg(not(feature="slint-about"))]
- fn place_query_cursor(&mut self,x:u16,y:u16,h:u16)->bool{
+ fn place_query_cursor(&mut self,x:u16,y:u16,h:u16,large:bool)->bool{
   if self.recent_open||self.favorite_open{return false;}
   let command=self.active_commands().is_some();
   if self.active_commands().is_some_and(|p|p.preview().is_some()){return false;}
   // The text lane deliberately excludes the count/limit labels and all
-  // action rows. Clicks snap to the nearest fixed 12-pixel insertion stop.
+  // action rows. Clicks snap to the nearest displayed insertion stop.
   let rect=if command{(32,255,206,27)}else{(32,177,206,32)};
   if !launcher_hit(rect,x,y,h){return false;}
-  let stop=usize::from(x.saturating_sub(42)).saturating_add(6)/12;
+  let pitch=search_query_pitch(self.active_commands().map_or(self.len,|p|p.query().len()),large);
+  let stop=usize::from(x.saturating_sub(42)).saturating_add(pitch/2)/pitch;
   if let Some(p)=self.active_commands_mut(){p.place_cursor(stop);}
   else{self.cursor=stop.min(self.len);}
   true
@@ -1089,7 +1098,7 @@ pub struct Manager{
  #[cfg(not(feature="slint-about"))]
  open_notes:bool,
  #[cfg(not(feature="slint-about"))]
- files_notes_press:bool,
+ client_action:Option<u8>,
  #[cfg(not(feature="slint-about"))]
  calculator:desktop_calculator::Calculator,
  #[cfg(not(feature="slint-about"))]
@@ -1149,7 +1158,7 @@ impl Manager{
  #[cfg(not(feature="slint-about"))]
  open_notes:false,
  #[cfg(not(feature="slint-about"))]
- files_notes_press:false,
+ client_action:None,
  #[cfg(not(feature="slint-about"))]
  calculator:desktop_calculator::Calculator::new(),
  #[cfg(not(feature="slint-about"))]
@@ -1250,7 +1259,7 @@ impl Manager{
   #[cfg(not(feature="slint-about"))]
   if self.open_notes{return desktop_launch::OPEN_NOTES;}
   #[cfg(not(feature="slint-about"))]
-  if self.files_notes_press{return desktop_launch::FILES_NOTES_PRESS;}
+  if let Some(action)=self.client_action{return action;}
   #[cfg(not(feature="slint-about"))]
   if self.utility_active(){return desktop_launch::UTILITY_INPUT;}
   self.launcher_mode()
@@ -1692,7 +1701,7 @@ impl Manager{
    Some(SettingsPage::Guide(help::Page::KeyGuide(apps)))=>help::key_guide_choices(apps,self.access_tools.large_labels()),
    Some(SettingsPage::Guide(page))=>help::choices(page),
    #[cfg(not(feature="slint-about"))]
-   Some(SettingsPage::Calculator)=>&desktop_calculator::CHOICES,
+   Some(SettingsPage::Calculator)=>self.calculator.choices(),
    #[cfg(not(feature="slint-about"))]
    Some(SettingsPage::CalculatorHistory(page))=>desktop_calculator::history_choices(page,self.calculator),
    #[cfg(not(feature="slint-about"))]
@@ -1888,7 +1897,9 @@ impl Manager{
      studio.action(action,&mut self.theme,&mut self.style);
      if previous!=studio.page{self.launcher_focus=None;
       #[cfg(not(feature="slint-about"))]
-      if action==StudioAction::ContrastSummaryBack{self.launcher_focus=Some(5);}
+      if action==StudioAction::ContrastSummaryBack{self.launcher_focus=Some(6);}
+      #[cfg(not(feature="slint-about"))]
+      if action==StudioAction::ContrastDeltaBack{self.launcher_focus=Some(5);}
       #[cfg(not(feature="slint-about"))]
       if action==StudioAction::ContrastBack{self.launcher_focus=Some(appearance_studio::CONTRAST_INDEX);}
       #[cfg(not(feature="slint-about"))]
@@ -2282,6 +2293,10 @@ impl Manager{
     self.converter.apply(key);self.launcher_focus=Some(match key{
      desktop_converter::Key::BitReview|desktop_converter::Key::TimeReview|desktop_converter::Key::RadixReview|desktop_converter::Key::ByteReview|desktop_converter::Key::BitInspect=>0,
      desktop_converter::Key::BitBack=>1,
+     desktop_converter::Key::WordReview=>0,
+     desktop_converter::Key::WordBack=>2,
+     desktop_converter::Key::SwapReview=>0,
+     desktop_converter::Key::SwapBack=>3,
      desktop_converter::Key::BitOps=>0,
      desktop_converter::Key::BitOpsBack=>5,
      desktop_converter::Key::BackBytes=>2,
@@ -2311,6 +2326,10 @@ impl Manager{
      desktop_capacity::Key::CompareBack=>1,
      desktop_capacity::Key::FitUsage=>0,
      desktop_capacity::Key::UsageBack=>2,
+     desktop_capacity::Key::FitLimitUnits=>0,
+     desktop_capacity::Key::LimitBack=>3,
+     desktop_capacity::Key::PaddedFit=>0,
+     desktop_capacity::Key::PaddedBack=>1,
      desktop_capacity::Key::FitBack=>4,
      desktop_capacity::Key::PlanClose=>if self.access_tools.large_labels(){5}else{3},
      desktop_capacity::Key::BackOverview|desktop_capacity::Key::UseBytes=>desktop_capacity::OVERVIEW_ENTRY,
@@ -2327,6 +2346,18 @@ impl Manager{
      (None,A::Open)=>{
       self.settings=Some(SettingsPage::CalculatorHistory(P::List));
       self.launcher_focus=Some(if self.calculator.has_history(){0}else{4});
+     },
+     (Some(P::List),A::Summary)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::Summary));self.launcher_focus=Some(0);
+     },
+     (Some(P::Summary),A::Stats)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::Stats));self.launcher_focus=Some(0);
+     },
+     (Some(P::Stats),A::StatsBack)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::Summary));self.launcher_focus=Some(1);
+     },
+     (Some(P::Summary),A::SummaryBack)=>{
+      self.settings=Some(SettingsPage::CalculatorHistory(P::List));self.launcher_focus=Some(8);
      },
      (Some(P::List),A::Select(slot)) if self.calculator.has_record(slot)=>{
       self.settings=Some(SettingsPage::CalculatorHistory(P::Detail(slot)));
@@ -2848,7 +2879,7 @@ impl Manager{
  pub fn control(&mut self,request:&[u8])->Option<u8>{
   let mut next=self.clone();
   #[cfg(not(feature="slint-about"))]
-  {next.open_notes=false;next.files_notes_press=false;}
+  {next.open_notes=false;next.client_action=None;}
   match request{
    [b'P',front @ (1|2)]=>{
     if next.switcher.is_some(){next.set_launcher(false);}
@@ -3011,7 +3042,7 @@ impl Manager{
           (next.command_refinements_visible()&&launcher_hit(COMMAND_REFINE_PANEL,x,y,next.frame.height)))=>{
        next.launcher_focus=None;
        #[cfg(not(feature="slint-about"))]
-       let query_hit=next.app_search.as_mut().is_some_and(|s|s.place_query_cursor(x,y,next.frame.height));
+       let query_hit=next.app_search.as_mut().is_some_and(|s|s.place_query_cursor(x,y,next.frame.height,next.access_tools.large_labels()));
        #[cfg(feature="slint-about")]
        let query_hit=false;
        if !query_hit {
@@ -3042,9 +3073,11 @@ impl Manager{
           next.toggle_tile_layout();
          }else{
           #[cfg(not(feature="slint-about"))]
-          if index==0 && front==0 && next.client_origin(0)
-            .is_some_and(|origin| desktop_launch::files_notes_hit(origin,(x,y))){
-           next.files_notes_press=true;
+          if index==front{
+           if let Some(origin)=next.client_origin(index){
+            next.client_action=if index==0{desktop_launch::files_pointer_result(origin,(x,y))}
+             else{desktop_launch::notes_menu_pointer_result(origin,(x,y))};
+           }
           }
           next.frame.front=index as u8+1;
           if next.floating.is_none()&&y<w.y+35{
@@ -3211,27 +3244,31 @@ impl Manager{
     r.fill(0,h-42,i32::from(width),2,color(16,19,28));
     r.fill(0,h-40,i32::from(width),2,white);
    }
+   #[cfg(not(feature="slint-about"))]
+   let soft_dock=self.access&HIGH_CONTRAST==0&&!aid(aids::DOCK_KEYS)&&!self.access_tools.dock_focus();
+   #[cfg(feature="slint-about")]
+   let soft_dock=false;
    let (apps_x,apps_width)=DOCK_LAUNCHER;
-   r.fill(apps_x,h-DOCK_TOP,apps_width,DOCK_HEIGHT,button);
-   if self.frame.launcher{r.fill(apps_x,h-11,apps_width,2,highlight);}
+   r.dock_tile(apps_x,h-DOCK_TOP,apps_width,DOCK_HEIGHT,button,soft_dock);
+   if self.frame.launcher{r.dock_indicator(apps_x,h-11,apps_width,highlight,soft_dock);}
    r.text(apps_x+10,h-29,if self.frame.launcher{b"CLOSE"}else{b"A APPS"},action_ink);
    let (sx,sy,sw,sh)=SETTINGS_DOCK;
-   r.fill(sx,h-sy,sw,sh,if self.settings.is_some(){button}else{shell});
+   r.dock_tile(sx,h-sy,sw,sh,if self.settings.is_some(){button}else{shell},soft_dock);
    r.text(sx+7,h-29,b"SETTINGS",if self.settings.is_some(){action_ink}else{ink});
    let (ox,oy,ow,oh)=ORGANIZER_DOCK;
    let organized=self.organizer.page.is_some();
-   r.fill(ox,h-oy,ow,oh,if organized{button}else{shell});
+   r.dock_tile(ox,h-oy,ow,oh,if organized{button}else{shell},soft_dock);
    r.text(ox+2,h-29,b"WINS",if organized{action_ink}else{ink});
-   if organized{r.fill(ox,h-11,ow,2,highlight);}
+   if organized{r.dock_indicator(ox,h-11,ow,highlight,soft_dock);}
    // Use the same app tile bounds for drawing and physical hit testing.
    let (more_x,more_y,more_w,more_h)=DOCK_MORE;
-   r.fill(more_x,h-more_y,more_w,more_h,if self.dock_quick.is_some(){button}else{shell});
+   r.dock_tile(more_x,h-more_y,more_w,more_h,if self.dock_quick.is_some(){button}else{shell},soft_dock);
    r.text(more_x+1,h-29,b"MORE",if self.dock_quick.is_some(){action_ink}else{ink});
    for (slot,(x,w,label)) in DOCK_APPS.into_iter().enumerate(){
     let minimized=self.frame.windows[slot].minimized;
     let focused=!minimized&&usize::from(self.frame.front)==slot+1;
-    r.fill(x,h-DOCK_TOP,w,DOCK_HEIGHT,if focused{button}else{shell});
-    if focused{r.fill(x,h-11,w,2,highlight);}
+    r.dock_tile(x,h-DOCK_TOP,w,DOCK_HEIGHT,if focused{button}else{shell},soft_dock);
+    if focused{r.dock_indicator(x,h-11,w,highlight,soft_dock);}
     if focused&&self.access_tools.dock_focus(){
      r.fill(x,h-DOCK_TOP,5,DOCK_HEIGHT,color(16,19,28));
      r.fill(x+1,h-DOCK_TOP,2,DOCK_HEIGHT,color(105,216,255));
@@ -3381,9 +3418,23 @@ impl Manager{
    // focus treatments; conservatively leave all rows below its top.
    let cover=if self.command_refinements_visible(){bottom.max(COMMAND_REFINE_PANEL.1)}else{bottom};
    if !cull||i32::from(y)>=h-cover-32{
-   r.fill(left,h-bottom,width,rows,line);
-   r.fill(left+1,h-bottom+1,width-2,rows-2,shell);
-   r.fill(left+6,h-bottom+10,width-12,30,title);
+   #[cfg(not(feature="slint-about"))]
+   let softened=self.access&HIGH_CONTRAST==0&&!self.command_refinements_visible();
+   #[cfg(feature="slint-about")]
+   let softened=false;
+   if softened{
+    // Only the non-interactive panel outline changes; the modal keeps its
+    // original rectangular hit/occlusion fence (no corner click-through).
+    #[cfg(not(feature="slint-about"))] {
+     r.rounded(left,h-bottom,width,rows,&[4,2,1,1,0,0],line);
+     r.rounded(left+1,h-bottom+1,width-2,rows-2,&[3,1,1,0,0],shell);
+     r.rounded(left+6,h-bottom+10,width-12,30,&[2,1,0,0],title);
+    }
+   }else{
+    r.fill(left,h-bottom,width,rows,line);
+    r.fill(left+1,h-bottom+1,width-2,rows-2,shell);
+    r.fill(left+6,h-bottom+10,width-12,30,title);
+   }
    if self.command_refinements_visible(){
     let (x,y,w,rows)=COMMAND_REFINE_PANEL;
     r.fill(x,h-y,w,rows,line);
@@ -3473,6 +3524,7 @@ impl Manager{
     #[cfg(not(feature="slint-about"))] Some(StudioPage::Contrast)=>b"CONTRAST",
     #[cfg(not(feature="slint-about"))] Some(StudioPage::ContrastDetail(_)|StudioPage::ContrastSummaryDetail(_,_))=>b"ROLE DETAIL",
     #[cfg(not(feature="slint-about"))] Some(StudioPage::ContrastSummary)=>b"RATIO SUMMARY",
+    #[cfg(not(feature="slint-about"))] Some(StudioPage::ContrastDelta)=>b"RATIO CHANGES",
     #[cfg(not(feature="slint-about"))] Some(StudioPage::RecipeRecovery)=>b"RECIPE UNDO",
     #[cfg(not(feature="slint-about"))] Some(StudioPage::RecipeCompare)=>b"SLOT COMPARE",#[cfg(not(feature="slint-about"))] Some(StudioPage::RecipeTokens)=>b"RECIPE TOKENS",Some(StudioPage::Gallery)=>b"THEME GALLERY",None=>heading,
    };
@@ -3486,7 +3538,7 @@ impl Manager{
    #[cfg(feature="slint-about")]
    let large_session=false;
    #[cfg(not(feature="slint-about"))]
-   let large_accent=self.access_tools.large_labels()&&self.studio.is_some_and(|s|matches!(s.page,StudioPage::AccentGallery|StudioPage::AccentDetail|StudioPage::StyleHistory|StudioPage::StyleCompare|StudioPage::AppliedHistory|StudioPage::Contrast|StudioPage::ContrastDetail(_)|StudioPage::ContrastSummaryDetail(_,_)|StudioPage::ContrastSummary));
+   let large_accent=self.access_tools.large_labels()&&self.studio.is_some_and(|s|matches!(s.page,StudioPage::AccentGallery|StudioPage::AccentDetail|StudioPage::StyleHistory|StudioPage::StyleCompare|StudioPage::AppliedHistory|StudioPage::Contrast|StudioPage::ContrastDetail(_)|StudioPage::ContrastSummaryDetail(_,_)|StudioPage::ContrastSummary|StudioPage::ContrastDelta));
    #[cfg(feature="slint-about")] let large_accent=false;
    #[cfg(not(feature="slint-about"))]
    let large_about=self.access_tools.large_labels()&&matches!(self.settings,Some(SettingsPage::About|SettingsPage::AboutScope|SettingsPage::AboutSupport));
@@ -3775,7 +3827,10 @@ impl Manager{
      }else{
       r.fill(32,h-255,316,27,title);
       let query=palette.query();
-      r.text(42,h-249,if query.is_empty(){b"TYPE COMMAND OR KEYWORD"}else{query},ink);
+      let large=self.access_tools.large_labels();
+      if large{
+       dock_quick::fitted_label(&mut r,42,h-253,if query.is_empty(){306}else{192},if query.is_empty(){b"TYPE COMMAND OR KEYWORD"}else{query},true,ink);
+      }else{r.text(42,h-249,if query.is_empty(){b"TYPE COMMAND OR KEYWORD"}else{query},ink);}
       if palette.count()==0{
        r.text(42,h-212,b"NO COMMAND MATCH",ink);
        if let Some(plan)=palette.relaxation(){
@@ -3785,7 +3840,9 @@ impl Manager{
       }
       if palette.full(){r.text(240,h-249,b"MAX 16",ink);}
       else if !query.is_empty(){r.text(248,h-249,b"[] MOVE",ink);}
-      if !query.is_empty(){r.fill(41+12*palette.cursor() as i32,h-233,3,3,ink);}
+      if !query.is_empty(){
+       r.fill(41+(search_query_pitch(query.len(),large)*palette.cursor()) as i32,h-if large{231}else{233},3,3,ink);
+      }
      }
      #[cfg(feature="slint-about")]
      {
@@ -3806,12 +3863,17 @@ impl Manager{
       r.text(cx+9,h-offset+7,b"COMMANDS",white);
      }
      r.fill(32,h-177,316,32,title);
+     #[cfg(feature="slint-about")]
      r.text(42,h-168,if search.len==0{b"TYPE TO FILTER"}else{search.query()},ink);
      #[cfg(not(feature="slint-about"))]
      {
+      let large=self.access_tools.large_labels();
+      if large{
+       dock_quick::fitted_label(&mut r,42,h-173,192,if search.len==0{b"TYPE TO FILTER"}else{search.query()},true,ink);
+      }else{r.text(42,h-168,if search.len==0{b"TYPE TO FILTER"}else{search.query()},ink);}
       if !search.query().is_empty(){
        r.text(236,h-168,b"[]",ink);
-       r.fill(41+12*search.cursor as i32,h-152,3,3,ink);
+       r.fill(41+(search_query_pitch(search.len,large)*search.cursor) as i32,h-if large{151}else{152},3,3,ink);
       }
       if search.query()!=b"COMMANDS"{r.text(260,h-168,&search.count_label(),ink);}
      }
@@ -3949,7 +4011,7 @@ impl Manager{
    }
    if let Some(studio)=self.studio{
     #[cfg(not(feature="slint-about"))]
-    if matches!(studio.page,StudioPage::Contrast|StudioPage::ContrastDetail(_)|StudioPage::ContrastSummaryDetail(_,_)|StudioPage::ContrastSummary){studio.render_contrast(&mut r,h,ink,self.style,rgb,large_accent);}
+    if matches!(studio.page,StudioPage::Contrast|StudioPage::ContrastDetail(_)|StudioPage::ContrastSummaryDetail(_,_)|StudioPage::ContrastSummary|StudioPage::ContrastDelta){studio.render_contrast(&mut r,h,ink,self.style,rgb,large_accent);}
     else if studio.page==StudioPage::StyleHistory{
      let focused=self.launcher_focus.and_then(|index|self.launcher_choices().get(index))
       .and_then(|c|if let LauncherAction::Studio(a)=c.1{Some(a)}else{None});
@@ -4068,7 +4130,7 @@ impl Manager{
     let foreground_button=active||matches!(action,Setting(ACCESS_TOOLS));
     r.fill(left,h-bottom,width,rows,if foreground_button{button}else if !enabled{shell}else if aid(aids::SEPARATE_ROWS)&&slot%2==1{unfocused}else{title});
     #[cfg(not(feature="slint-about"))]
-    if matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::AppliedHistory)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap|OrganizerPage::PairMap))|LauncherAction::UtilityHub|LauncherAction::Capacity(desktop_capacity::Key::CalculatorReview)|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open|desktop_calculator::HistoryAction::MemoryUndo|desktop_calculator::HistoryAction::MemoryRedo|desktop_calculator::HistoryAction::MemoryHistory|desktop_calculator::HistoryAction::Replay)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear|desktop_converter::Key::BitOps)|LauncherAction::Calculator(desktop_calculator::Key::ClearEntry)){
+    if matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::AppliedHistory)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap|OrganizerPage::PairMap))|LauncherAction::UtilityHub|LauncherAction::Capacity(desktop_capacity::Key::CalculatorReview)|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open|desktop_calculator::HistoryAction::MemoryUndo|desktop_calculator::HistoryAction::MemoryRedo|desktop_calculator::HistoryAction::MemoryHistory|desktop_calculator::HistoryAction::Replay)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear|desktop_converter::Key::BitOps)|LauncherAction::Calculator(desktop_calculator::Key::ClearEntry|desktop_calculator::Key::CancelOp)){
      // The compact title-band history action is a visible button, not a label.
      r.fill(left,h-bottom,width,1,line);
      r.fill(left,h-bottom+rows-1,width,1,line);
@@ -4158,7 +4220,7 @@ impl Manager{
      // Paired light and dark bands keep focus visible on both light and dark choices.
      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
      #[cfg(not(feature="slint-about"))]
-     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::RecentSlot(_)|LauncherAction::FavoriteSlot(_))&&self.access_tools.large_labels()||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastSummary|StudioAction::ContrastSummaryBack|StudioAction::ContrastLowest(_)|StudioAction::ContrastBack|StudioAction::ContrastDetailBack|StudioAction::ContrastStep(_)|StudioAction::AccentGallery|StudioAction::AccentPick(_)|StudioAction::AccentUse|StudioAction::AccentCancel|StudioAction::AccentInfo|StudioAction::AccentInfoBack|StudioAction::StyleHistory|StudioAction::StyleHistoryBack|StudioAction::StyleUndo|StudioAction::StyleRedo|StudioAction::StyleCompare|StudioAction::StyleCompareBack|StudioAction::AppliedHistory|StudioAction::AppliedHistoryBack|StudioAction::AppliedUndo|StudioAction::AppliedRedo|StudioAction::AppliedPreview))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(..)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::DisplayTools(_)));
+     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::RecentSlot(_)|LauncherAction::FavoriteSlot(_))&&self.access_tools.large_labels()||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastSummary|StudioAction::ContrastSummaryBack|StudioAction::ContrastDelta|StudioAction::ContrastDeltaBack|StudioAction::ContrastLowest(_)|StudioAction::ContrastBack|StudioAction::ContrastDetailBack|StudioAction::ContrastStep(_)|StudioAction::AccentGallery|StudioAction::AccentPick(_)|StudioAction::AccentUse|StudioAction::AccentCancel|StudioAction::AccentInfo|StudioAction::AccentInfoBack|StudioAction::StyleHistory|StudioAction::StyleHistoryBack|StudioAction::StyleUndo|StudioAction::StyleRedo|StudioAction::StyleCompare|StudioAction::StyleCompareBack|StudioAction::AppliedHistory|StudioAction::AppliedHistoryBack|StudioAction::AppliedUndo|StudioAction::AppliedRedo|StudioAction::AppliedPreview))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(..)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::DisplayTools(_)));
      #[cfg(feature="slint-about")]
      let lesson_row=false;
      if matches!(action,LauncherAction::CommandRefine(_))||lesson_row&&!self.access_tools.outline_focus(){
@@ -4418,6 +4480,28 @@ impl SceneRow<'_>{
   let left=i64::from(x).clamp(0,self.pixels.len() as i64) as usize;
   let right=(i64::from(x)+i64::from(width)).clamp(0,self.pixels.len() as i64) as usize;
   if left<right{self.pixels[left..right].fill(color);}
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn rounded(&mut self,x:i32,y:i32,width:i32,height:i32,insets:&[i32],color:u32){
+  let offset=self.y-y;
+  if offset<0||offset>=height||width<=0{return;}
+  let edge=offset.min(height-1-offset) as usize;
+  let inset=insets.get(edge).copied().unwrap_or(0).min(width/2);
+  self.fill(x+inset,self.y,width-2*inset,1,color);
+ }
+ // The normal native dock keeps its original full hit rectangles.
+ // High Contrast and the explicit focus/box aids retain square tiles.
+ fn dock_tile(&mut self,x:i32,y:i32,width:i32,height:i32,color:u32,soft:bool){
+  #[cfg(not(feature="slint-about"))] if soft{
+   self.rounded(x,y,width,height,&[2,1,0,0],color);return;
+  }
+  let _=soft;self.fill(x,y,width,height,color);
+ }
+ fn dock_indicator(&mut self,x:i32,top:i32,width:i32,color:u32,soft:bool){
+  if soft{
+   self.fill(x+1,top,width-2,1,color);
+   self.fill(x+2,top+1,width-4,1,color);
+  }else{self.fill(x,top,width,2,color);}
  }
  fn text(&mut self,x:i32,y:i32,bytes:&[u8],color:u32){
   let dy=self.y-y;if !(0..14).contains(&dy){return;}

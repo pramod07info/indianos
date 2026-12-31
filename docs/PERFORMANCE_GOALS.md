@@ -33,3 +33,15 @@ Phase 4: desktop frame times, power behavior and accessibility.
 Phase 5: controlled side-by-side comparisons on the same hardware, workload and configuration.
 
 Do not publish claimed performance improvements without raw measurements, test setup, variance and reproducible methodology.
+
+## Native desktop startup evidence
+
+The normal-desktop QEMU acceptance harness measures host monotonic time from
+QEMU launch to the observed readiness marker and separately reports native
+PID4 frame cycles, drawing calls and pixels before the first physical user
+input. The retained startup-cost receipt binds the exact pre-input serial
+prefix by length and SHA-256; G4 replays the measurements from that prefix
+and validates the resolution against the initial PPM screenshot. This does
+not turn two emulator boots into a benchmark against other operating systems.
+Compare repeated runs only with an identical machine, runner, guest profile,
+viewport and workload; present sample counts and distributions separately.

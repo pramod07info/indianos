@@ -75,8 +75,8 @@ impl Command {
 }
 const INDEX_SIZE:usize=if cfg!(feature="slint-about"){8}else{28};
 const INDEX:[Command;INDEX_SIZE]=[
- Command{target:Target::Files,label:b"OPEN FILES",category:b"APP",keywords:b"FILE MANAGER BROWSE FOLDER"},
- Command{target:Target::Terminal,label:b"OPEN TERMINAL",category:b"APP",keywords:b"CONSOLE SHELL COMMAND LINE"},
+ Command{target:Target::Files,label:b"OPEN FILES",category:b"APP",keywords:b"FILE MANAGER BROWSE FOLDER DOCUMENTS"},
+ Command{target:Target::Terminal,label:b"OPEN TERMINAL",category:b"APP",keywords:b"CONSOLE SHELL COMMAND LINE PROMPT"},
  Command{target:Target::Settings,label:b"OPEN SETTINGS",category:b"VIEW",keywords:b"PREFERENCES CONFIG"},
  Command{target:Target::Appearance,label:b"APPEARANCE",category:b"VIEW",keywords:b"THEME COLOR PALETTE"},
  Command{target:Target::Accessibility,label:b"ACCESSIBILITY",category:b"VIEW",keywords:b"CONTRAST POINTER FOCUS"},
@@ -108,7 +108,7 @@ const INDEX:[Command;INDEX_SIZE]=[
  #[cfg(not(feature="slint-about"))]
  Command{target:Target::WindowOverlap,label:b"WINDOW OVERLAP",category:b"VIEW",keywords:b"LIVE MAP"},
  #[cfg(not(feature="slint-about"))]
- Command{target:Target::Notes,label:b"OPEN NOTES",category:b"APP",keywords:b"NOTE EDITOR JOURNAL"},
+ Command{target:Target::Notes,label:b"OPEN NOTES",category:b"APP",keywords:b"TEXT EDITOR JOURNAL"},
  #[cfg(not(feature="slint-about"))]
  Command{target:Target::Calculator,label:b"CALCULATOR",category:b"VIEW",keywords:b"ARITHMETIC INTEGER MATH"},
  #[cfg(not(feature="slint-about"))]
@@ -725,6 +725,25 @@ mod query_edit_tests{
 #[cfg(all(test,not(feature="slint-about")))]
 mod match_reason {
  use super::*;
+ #[test]
+ fn everyday_app_terms_reuse_exact_existing_app_routes(){
+  for (query,target,mask) in [
+   (b"DOCUMENTS".as_slice(),Target::Files,1),
+   (b"COMMAND PROMPT",Target::Terminal,2),
+   (b"TEXT EDITOR",Target::Notes,4),
+   (b"JOURNAL",Target::Notes,4),
+  ]{
+   assert_eq!(app_search_mask(query),mask);
+   let mut p=Palette::new();for &b in query{p.key(b);}
+   let route=p.single().unwrap();assert_eq!(route.target,target);
+   p.toggle_review();assert_eq!(p.select(route),None);
+   assert_eq!(p.preview_match_reason(),Some(b"ALIAS MATCH".as_slice()));
+   p.cancel_preview();p.refine(Refine::Alias);assert_eq!(p.count(),0);
+  }
+  for unsupported in [b"WORD PROCESSOR".as_slice(),b"WEB BROWSER",b"SPREADSHEET"]{
+   assert_eq!(app_search_mask(unsupported),0);
+  }
+ }
  #[test]
  fn preview_reasons_come_from_the_active_ranked_index_and_not_a_second_search(){
   for (query,target,reason) in [

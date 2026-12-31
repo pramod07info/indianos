@@ -24,6 +24,27 @@ fn shell_palettes_and_icons_keep_exact_shell_pixels() {
             let mut hash=0xcbf29ce484222325u64;
             for y in 0..height {
                 policy.render_row(y,&mut row,masks,|_,_,_|Some(())).unwrap();
+                // Intentional native dock polish removes only the four
+                // tiny corners, including the focused indicator corners.
+                // Independently check their new dock-color values, then
+                // reconstruct precisely those old corner pixels so the
+                // historical full-frame fingerprint still guards every
+                // other pixel. High Contrast keeps the old square geometry.
+                if i<6{
+                    let offset=i32::from(height-y);
+                    let inset=match offset{34|10=>2,33|11=>1,_=>0};
+                    if inset!=0{
+                        let p=theme.palette();let rgb=|(r,g,b):(u32,u32,u32)|r<<16|g<<8|b;
+                        for (left,w,focused,button) in [(20,90,false,true),(120,122,true,true),
+                                (252,150,false,false),(412,110,false,false),(528,50,false,false),(582,50,false,false)]{
+                            let legacy=if focused&&offset<=11{p.highlight}else if button{p.button}else{p.shell};
+                            for x in (left..left+inset).chain(left+w-inset..left+w){
+                                assert_eq!(row[x],rgb(p.dock),"dock corner {x},{y}");
+                                row[x]=rgb(legacy);
+                            }
+                        }
+                    }
+                }
                 for byte in row.iter().flat_map(|c|c.to_le_bytes()) {
                     hash=(hash^u64::from(byte)).wrapping_mul(0x100000001b3);
                 }

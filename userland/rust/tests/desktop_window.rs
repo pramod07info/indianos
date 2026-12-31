@@ -1279,7 +1279,7 @@ fn notes_click_restores_terminal_once_even_when_the_button_is_held() {
 fn files_notes_pointer_intent_is_bound_to_a_fresh_foreground_press() {
     let mut manager = Manager::new(&initial()).unwrap();
     let (x, y) = manager.client_origin(0).unwrap();
-    let point = (x + 24, y + 100);
+    let point = (x + 120, y + 100);
     let pressed = pointer(point.0, point.1, true);
     let released = pointer(point.0, point.1, false);
     assert_eq!(manager.control(&pressed), Some(1));
@@ -1300,6 +1300,25 @@ fn files_notes_pointer_intent_is_bound_to_a_fresh_foreground_press() {
     assert_eq!(manager.acknowledgement_mode(), 16);
 }
 
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn files_browse_badge_is_a_fresh_foreground_press_and_never_a_notes_open(){
+    let mut m=Manager::new(&initial()).unwrap();
+    let (x,y)=m.client_origin(0).unwrap();
+    let press=pointer(x+24,y+115,true);
+    let release=pointer(x+24,y+115,false);
+    assert_eq!(m.control(&press),Some(1));
+    assert_eq!(m.acknowledgement_mode(),18);
+    m.control(&press).unwrap();assert_eq!(m.acknowledgement_mode(),0);
+    m.control(&release).unwrap();
+    m.control(b"K2").unwrap();
+    m.control(&press).unwrap();assert_eq!(m.front(),1);assert_eq!(m.acknowledgement_mode(),0);
+    m.control(&release).unwrap();
+    m.quarantine_pointer();m.control(&press).unwrap();assert_eq!(m.acknowledgement_mode(),0);
+    m.control(&release).unwrap();m.control(&press).unwrap();assert_eq!(m.acknowledgement_mode(),18);
+    m.control(&release).unwrap();m.control(b"Ka").unwrap();
+    m.control(&press).unwrap();assert_ne!(m.acknowledgement_mode(),18);
+}
 #[cfg(not(feature="slint-about"))]
 #[test]
 fn appearance_recipe_shelf_reentry_recovery_and_previews_through_pointer(){
@@ -1332,4 +1351,85 @@ fn appearance_recipe_shelf_reentry_recovery_and_previews_through_pointer(){
   click(&mut m,86,130);click(&mut m,86,130);
   assert_eq!(header(&m,&mut row),0xf7f9ff);
  }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn files_pointer_rows_emit_exact_one_shot_selection_without_opening_or_typing(){
+    let mut m=Manager::new(&initial()).unwrap();
+    let (x,y)=m.client_origin(0).unwrap();
+    for (row,offset) in [32u16,48,64].into_iter().enumerate(){
+        let pressed=pointer(x+24,y+offset,true);
+        let released=pointer(x+24,y+offset,false);
+        assert_eq!(m.control(&pressed),Some(1));
+        assert_eq!(m.acknowledgement_mode(),19+row as u8);
+        assert_eq!(m.launcher_mode(),0);
+        m.control(&pressed).unwrap();assert_eq!(m.acknowledgement_mode(),0);
+        m.control(&released).unwrap();assert_eq!(m.acknowledgement_mode(),0);
+    }
+    m.control(b"K2").unwrap();
+    let p=pointer(x+24,y+48,true);
+    m.control(&p).unwrap();assert_eq!(m.front(),1);assert_eq!(m.acknowledgement_mode(),0);
+    m.control(&pointer(x+24,y+48,false)).unwrap();
+    m.quarantine_pointer();m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),0);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn files_reader_pointer_action_is_distinct_from_notes_and_fresh_only(){
+    let mut m=Manager::new(&initial()).unwrap();
+    let (x,y)=m.client_origin(0).unwrap();
+    let read=pointer(x+240,y+100,true);
+    let release=pointer(x+240,y+100,false);
+    m.control(&read).unwrap();assert_eq!(m.acknowledgement_mode(),22);
+    m.control(&read).unwrap();assert_eq!(m.acknowledgement_mode(),0);
+    m.control(&release).unwrap();
+    m.control(&pointer(x+120,y+100,true)).unwrap();assert_eq!(m.acknowledgement_mode(),16);
+    m.control(&pointer(x+120,y+100,false)).unwrap();
+    m.control(b"K2").unwrap();
+    m.control(&read).unwrap();assert_eq!(m.acknowledgement_mode(),0);assert_eq!(m.front(),1);
+    m.control(&release).unwrap();m.quarantine_pointer();
+    m.control(&read).unwrap();assert_eq!(m.acknowledgement_mode(),0);
+}
+
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn reader_left_controls_have_distinct_pointer_intents_without_opening_notes_in_policy(){
+    let mut m=Manager::new(&initial()).unwrap();
+    let (x,y)=m.client_origin(0).unwrap();
+    for (dx,code) in [(24,23),(120,16),(240,22)]{
+        let p=pointer(x+dx,y+100,true);
+        m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),code);
+        m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),0);
+        m.control(&pointer(x+dx,y+100,false)).unwrap();
+        assert_eq!(m.launcher_mode(),0);assert_eq!(m.front(),1);
+    }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn files_find_header_pointer_intent_is_disjoint_and_never_opens_content(){
+    let mut m=Manager::new(&initial()).unwrap();let (x,y)=m.client_origin(0).unwrap();
+    let p=pointer(x+240,y+7,true);
+    m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),24);
+    m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),0);
+    m.control(&pointer(x+240,y+7,false)).unwrap();
+    m.control(&pointer(x+24,y+7,true)).unwrap();
+    assert_eq!(m.acknowledgement_mode(),0);assert_eq!(m.front(),1);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn notes_menu_pointer_candidates_are_fresh_foreground_terminal_only(){
+    let mut m=Manager::new(&initial()).unwrap();let (x,y)=m.client_origin(1).unwrap();
+    let p=pointer(x+24+10,y+181+7,true);
+    m.control(&p).unwrap();assert_eq!(m.front(),2);assert_eq!(m.acknowledgement_mode(),0);
+    m.control(&pointer(x+34,y+188,false)).unwrap();
+    m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),29); // first entry: New
+    m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),0);
+    m.control(&pointer(x+34,y+188,false)).unwrap();
+    m.quarantine_pointer();m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),0);
+    m.control(&pointer(x+34,y+188,false)).unwrap();
+    m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),29);
 }

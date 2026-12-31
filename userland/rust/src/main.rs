@@ -1173,12 +1173,26 @@ fn terminal_receive(sender:u32,out:&mut[u8;72])->usize{
 }
 #[cfg(feature="desktop-init")]
 fn desktop_files_browser(key:u8,front:u32)->bool{
-    suite_send(2,&[b'V',key]);
+    desktop_files_pane(&[b'V',key],front)
+}
+#[cfg(feature="desktop-init")]
+fn desktop_files_pane(request:&[u8],front:u32)->bool{
+    suite_send(2,request);
     let mut reply=[0u8;72];
     let n=terminal_receive(2,&mut reply);
     let open=match &reply[8..8+n]{b"VIEWOPEN"=>true,b"VIEWCLOSED"=>false,_=>exit(216)};
     if desktop_present(front)!=0{exit(216);}
     open
+}
+#[cfg(feature="desktop-init")]
+fn desktop_files_browser_action(request:&[u8],front:u32,open:&mut bool){
+    let was_open=*open;
+    *open=desktop_files_pane(request,front);
+    write(match (was_open,*open){
+        (false,true)=>b"desktop Files browser opened".as_slice(),
+        (true,false)=>b"desktop Files browser closed".as_slice(),
+        _=>b"desktop Files browser action acknowledged".as_slice(),
+    });
 }
 #[cfg(feature="desktop-init")]
 fn desktop_child_kind(name:&terminal_fs::Name)->Option<u8>{
@@ -1198,11 +1212,11 @@ fn desktop_named_command(command:terminal_fs::Command){
     let result=match command{
         Command::Read(name)=>{
             let len=name.path(&mut path);let n=vfs_call(4,&path[..len],b"",&mut data,0);
-            if n>20||data[..n as usize].iter().any(|b|!(0x20..=0x7e).contains(b)){
-                suite_send(3,b"E");return;
-            }
-            let mut reply=[0u8;21];reply[0]=b'D';reply[1..1+n as usize].copy_from_slice(&data[..n as usize]);
-            suite_send(3,&reply[..1+n as usize]);write(b"desktop broker read named selected-volume file");return;
+            let mut reply=[0u8;terminal_fs::MAX_DATA+1];
+            let message=terminal_fs::named_text_reply(&data,n,&mut reply);
+            suite_send(3,message);
+            if message.first()==Some(&b'D'){write(b"desktop broker read named selected-volume file");}
+            return;
         },
         Command::Touch(name)=>{let len=name.path(&mut path);vfs_call(3,&path[..len],b"",&mut data,0)},
         Command::CreateNote{name,bytes,len}=>{
@@ -1376,12 +1390,24 @@ fn terminal_field(text:&[u8]){
 fn paint_notes(notes: Option<&desktop_notes::Notes>, registered: &mut bool) {
     let fields=notes.map_or([&b" "[..];4],desktop_notes::Notes::fields);
     let kind=if *registered {3} else {2};
-    for (i, y) in [123,143,162].into_iter().enumerate(){
+    for (i, y) in desktop_notes::menu_layout::FIELD_ROWS[..3].iter().copied().enumerate(){
         let label=if fields[i].is_empty(){b" "}else{fields[i]};
-        r029_draw(&r029_command(2,kind,24,y,270,14,0x00ffffff,label));
+        r029_draw(&r029_command(2,kind,desktop_notes::menu_layout::FIELD_X,y,
+            desktop_notes::menu_layout::FIELD_WIDTH,desktop_notes::menu_layout::FIELD_HEIGHT,0x00ffffff,label));
     }
     *registered=true;
     terminal_field(fields[3]);
+}
+
+#[cfg(feature="desktop-terminal")]
+fn finish_notes_session(notes:&mut Option<desktop_notes::Notes>,recent:&mut desktop_notes::Recents,
+                        registered:&mut bool,editing:&mut bool){
+    let Some(form)=notes.take()else{exit(222);};
+    *recent=form.recents();
+    *editing=false;
+    paint_notes(None,registered);
+    terminal_field(b"TERMINAL READY N NOTES");
+    suite_send(1,b"C");
 }
 
 #[cfg(any(feature="desktop-terminal",feature="test-g6-two-writers"))]
@@ -1450,15 +1476,22 @@ fn terminal_service(){
                 let _=open_notes;
                 terminal_field(b"> ");suite_send(1,b"A");
             },
+            #[cfg(feature="desktop-terminal")]
+            [b'P',key]=>{
+                if editing&&*key==desktop_notes::menu_layout::CLOSE_MENU&&
+                    notes.as_mut().is_some_and(desktop_notes::Notes::menu_close_from_pointer){
+                    finish_notes_session(&mut notes,&mut recent_notes,&mut notes_registered,&mut editing);
+                }else if editing&&notes.as_mut().is_some_and(|form|form.menu_pointer(*key)){
+                    paint_notes(notes.as_ref(),&mut notes_registered);
+                    suite_send(1,b"A");
+                }else{suite_send(1,b"I");}
+            },
             message if message.len()==2&&message[0]==b'K'&&editing=>{
                 #[cfg(feature="desktop-terminal")]
                 if let Some(form)=notes.as_mut(){
                     match form.key(message[1]){
                         desktop_notes::Action::Close=>{
-                            recent_notes=form.recents();
-                            notes=None;editing=false;
-                            paint_notes(None,&mut notes_registered);
-                            terminal_field(if cfg!(feature="desktop-terminal"){b"TERMINAL READY N NOTES"}else{b"TERMINAL READY"});suite_send(1,b"C");
+                            finish_notes_session(&mut notes,&mut recent_notes,&mut notes_registered,&mut editing);
                             continue;
                         },
                         desktop_notes::Action::Submit(command)=>{
@@ -1546,6 +1579,12 @@ fn terminal_service(){
                         let size=terminal_receive(1,&mut response);
                         match &response[8..8+size]{
                             b"O"=>terminal_field(b"SAVED"),
+                            b"XL" | b"XB"=>{
+                                #[cfg(feature="desktop-terminal")]
+                                terminal_field(if &response[8..8+size]==b"XL"{b"FILE OVER 20 BYTES"}else{b"NOT PLAIN TEXT"});
+                                #[cfg(not(feature="desktop-terminal"))]
+                                terminal_field(b"IO ERROR");
+                            },
                             b"E"=>{
                                 terminal_field(b"IO ERROR");
                                 #[cfg(feature="desktop-terminal")]
@@ -1673,8 +1712,11 @@ fn desktop_control(request:&[u8])->(u32,u8){
         let result=message[10];
         if result==desktop_launch::OPEN_NOTES{
             if message[9]!=2||!desktop_launch::notes_input(request){exit(246);}
-        }else if result==desktop_launch::FILES_NOTES_PRESS{
-            if message[9]!=1||!desktop_launch::files_notes_press(request){exit(246);}
+        }else if matches!(result,desktop_launch::FILES_NOTES_PRESS|desktop_launch::FILES_BROWSE_PRESS|desktop_launch::FILES_READER_PRESS|desktop_launch::FILES_FIRST_PRESS|desktop_launch::FILES_FILTER_PRESS)||
+            desktop_launch::files_row_result(result).is_some(){
+            if message[9]!=1||!desktop_launch::files_action_press(request){exit(246);}
+        }else if desktop_launch::notes_menu_action(result).is_some(){
+            if message[9]!=2||!desktop_launch::files_action_press(request){exit(246);}
         }else if result!=desktop_launch::UTILITY_INPUT&&(result>14||result>=12&&request!=b"Vp"){exit(246);}
         let acknowledged=u64::from_le_bytes(message[1..9].try_into().unwrap());
         if acknowledged==sequence{
@@ -2060,15 +2102,28 @@ fn desktop_open_notes(prior_mode:u8,request:&[u8],terminal_edit:&mut bool){
 
 
 #[cfg(feature="desktop-init")]
-fn desktop_files_notes(keyboard:bool,busy:bool)->bool{
+fn desktop_notes_menu_pointer(key:u8)->bool{
+    // A distinct non-keyboard message cannot enter terminal_exchange,
+    // which is the only broker path allowed to process storage requests.
+    suite_send(3,&[b'P',key]);
+    let mut reply=[0u8;72];let n=terminal_receive(3,&mut reply);
+    match &reply[8..8+n]{
+        b"A"=>{if desktop_present(2)!=0{exit(216);}write(b"desktop Notes menu pointer acknowledged");false},
+        b"C" if key==b'C'=>true,
+        b"I"=>false,
+        _=>exit(216),
+    }
+}
+#[cfg(feature="desktop-init")]
+fn desktop_files_notes(key:u8,busy:bool)->bool{
     // Query only PID2's validated foreground selection. The byte carries
     // no content and neither service receives a storage-eligible Enter.
-    suite_send(2,&[b'V',if keyboard{b'd'}else{0xff},u8::from(busy)]);
+    suite_send(2,&[b'V',key,u8::from(busy)]);
     let mut reply=[0u8;72];let n=terminal_receive(2,&mut reply);
     let body=&reply[8..8+n];
-    if body==b"VIEWOPEN"{
+    if matches!(body,b"VIEWOPEN"|b"VIEWTOOL"){
         if desktop_present(1)!=0{exit(216);}
-        write(b"desktop Files Notes action kept Files open");
+        write(if body==b"VIEWTOOL"{b"desktop Files Reader tool acknowledged"}else{b"desktop Files Notes action kept Files open"});
         return false;
     }
     let Some(raw)=body.strip_prefix(b"FNOTE")else{exit(216);};
@@ -2204,9 +2259,44 @@ fn r031_shell()->!{
             if launcher_mode==desktop_launch::OPEN_NOTES{
                 launcher_mode=0;
                 desktop_open_notes(prior_mode,&request,&mut terminal_edit);
-            }else if launcher_mode==desktop_launch::FILES_NOTES_PRESS{
+            }else if let Some(key)=desktop_launch::notes_menu_action(launcher_mode){
                 launcher_mode=0;
-                if prior_mode==0&&previous==1&&files_browser_open&&desktop_files_notes(false,terminal_edit){
+                if prior_mode==0&&previous==2&&front==2&&terminal_edit&&desktop_notes_menu_pointer(key){
+                    terminal_edit=false;
+                    if notes_return_to_files{
+                        notes_return_to_files=false;front=1;
+                        write(b"desktop Notes returned to Files");
+                    }
+                    if desktop_present(front)!=0{exit(216);}
+                    write(b"desktop Notes menu pointer closed");
+                }
+            }else if launcher_mode==desktop_launch::FILES_FILTER_PRESS{
+                launcher_mode=0;
+                if prior_mode==0&&previous==1&&front==1&&files_browser_open&&!cfg!(feature="test-slint-panel-input"){
+                    files_browser_open=desktop_files_pane(b"FILTER",front);
+                    write(b"desktop Files filter action acknowledged");
+                }
+            }else if launcher_mode==desktop_launch::FILES_READER_PRESS{
+                launcher_mode=0;
+                if prior_mode==0&&previous==1&&front==1&&files_browser_open&&!cfg!(feature="test-slint-panel-input"){
+                    files_browser_open=desktop_files_pane(b"READER",front);
+                    write(b"desktop Files Reader action acknowledged");
+                }
+            }else if let Some(row)=desktop_launch::files_row_result(launcher_mode){
+                launcher_mode=0;
+                if prior_mode==0&&previous==1&&front==1&&files_browser_open&&!cfg!(feature="test-slint-panel-input"){
+                    files_browser_open=desktop_files_pane(&[b'J',row],front);
+                    write(b"desktop Files pointer selection acknowledged");
+                }
+            }else if launcher_mode==desktop_launch::FILES_BROWSE_PRESS{
+                launcher_mode=0;
+                if prior_mode==0&&previous==1&&front==1&&!cfg!(feature="test-slint-panel-input"){
+                    desktop_files_browser_action(b"BROWSE",front,&mut files_browser_open);
+                }
+            }else if matches!(launcher_mode,desktop_launch::FILES_NOTES_PRESS|desktop_launch::FILES_FIRST_PRESS){
+                let key=if launcher_mode==desktop_launch::FILES_FIRST_PRESS{0xfe}else{0xff};
+                launcher_mode=0;
+                if prior_mode==0&&previous==1&&files_browser_open&&desktop_files_notes(key,terminal_edit){
                     terminal_edit=true;
                     notes_return_to_files=true;
                     front=2;
@@ -2465,7 +2555,7 @@ fn r031_shell()->!{
                 continue;
             }
             if files_browser_open && key==b'd'{
-                if desktop_files_notes(true,terminal_edit){
+                if desktop_files_notes(b'd',terminal_edit){
                     terminal_edit=true;
                     notes_return_to_files=true;
                     front=2;
@@ -2473,13 +2563,7 @@ fn r031_shell()->!{
                 write(b"desktop Files browser action acknowledged");
                 continue;
             }
-            let was_open=files_browser_open;
-            files_browser_open=desktop_files_browser(key,front);
-            write(match (was_open,files_browser_open){
-                (false,true)=>b"desktop Files browser opened".as_slice(),
-                (true,false)=>b"desktop Files browser closed".as_slice(),
-                _=>b"desktop Files browser action acknowledged".as_slice(),
-            });
+            desktop_files_browser_action(&[b'V',key],front,&mut files_browser_open);
             continue;
         }
         #[cfg(feature="desktop-init")]
@@ -2639,8 +2723,8 @@ fn r031_files()->!{
     if call(18,foreign.as_ptr() as u64,64)!=u64::MAX{exit(188);}
     #[cfg(feature="desktop-files")]
     {
-        r029_draw(&r029_command(1,1,15,files_browser_view::OVERLAY_HEIGHT,264,files_browser_view::BADGE_HEIGHT,0x0045967c,&[]));
-        r029_draw(&r029_command(1,2,18,files_browser_view::BADGE_TEXT_Y,240,14,0x00ffffff,b"FILES SERVICE PID2"));
+        r029_draw(&r029_command(1,1,files_browser_view::BADGE_X,files_browser_view::OVERLAY_HEIGHT,files_browser_view::BADGE_WIDTH,files_browser_view::BADGE_HEIGHT,0x0045967c,&[]));
+        r029_draw(&r029_command(1,2,18,files_browser_view::BADGE_TEXT_Y,240,14,0x00ffffff,files_browser_view::BADGE_LABEL));
     }
     #[cfg(not(feature="desktop-files"))]
     {
@@ -2713,16 +2797,42 @@ fn r031_files()->!{
                     suite_send(1,b"UPDATED");
                 }
                 #[cfg(feature="desktop-files")]
-                [b'V',key @ (b'd'|0xff),busy @ (0|1)]=>{
-                    let selection=browse.notes_handoff(*key==b'd',*busy==1);
+                [b'V',key @ (b'd'|0xff|0xfe),busy @ (0|1)]=>{
+                    let tool=*key!=b'd'&&browse.reader_left_from_pointer(*key==0xfe);
+                    let selection=if tool{None}else{browse.notes_handoff(*key==b'd',*busy==1)};
                     if !browse.active||!browse.publish(){exit(91);}
-                    if let Some(name)=selection{
+                    if tool{suite_send(1,b"VIEWTOOL");}
+                    else if let Some(name)=selection{
                         let raw=name.as_bytes();
                         let mut reply=[0u8;18];
                         reply[..5].copy_from_slice(b"FNOTE");
                         reply[5..5+raw.len()].copy_from_slice(raw);
                         suite_send(1,&reply[..5+raw.len()]);
                     }else{suite_send(1,b"VIEWOPEN");}
+                }
+                #[cfg(feature="desktop-files")]
+                b"FILTER"=>{
+                    browse.filter_from_pointer();
+                    if !browse.publish(){exit(91);}
+                    suite_send(1,if browse.active{b"VIEWOPEN"}else{b"VIEWCLOSED"});
+                }
+                #[cfg(feature="desktop-files")]
+                b"BROWSE"=>{
+                    browse.toggle_browser_from_pointer();
+                    if !browse.publish(){exit(91);}
+                    suite_send(1,if browse.active{b"VIEWOPEN"}else{b"VIEWCLOSED"});
+                }
+                #[cfg(feature="desktop-files")]
+                b"READER"=>{
+                    browse.reader_footer_from_pointer();
+                    if !browse.publish(){exit(91);}
+                    suite_send(1,if browse.active{b"VIEWOPEN"}else{b"VIEWCLOSED"});
+                }
+                #[cfg(feature="desktop-files")]
+                [b'J',row @ 0..=2]=>{
+                    browse.select_visible_row(*row);
+                    if !browse.publish(){exit(91);}
+                    suite_send(1,if browse.active{b"VIEWOPEN"}else{b"VIEWCLOSED"});
                 }
                 #[cfg(feature="desktop-files")]
                 [b'V',key]=>{

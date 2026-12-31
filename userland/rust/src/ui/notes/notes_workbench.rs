@@ -133,7 +133,7 @@ const KEYS: &[(&[u8], &[u8], &[u8])] = &[
     (b"EDIT KEYS 7 OF 17", b"6 SELECT Y COPY X CUT", b"V PASTE C PREVIEW"),
     (b"EDIT KEYS 8 OF 17", b"7 DRAFT CHECKPOINT", b"S KEEP ENTER RESTORE"),
     (b"EDIT KEYS 9 OF 17", b"8 DRAFT WORD TOOLS", b"D DUPLICATE X DELETE"),
-    (b"EDIT KEYS 10 OF 17", b"9 WORD NAV 0 SEPARATOR", b"ARROWS S SELECT ENTER"),
+    (b"EDIT KEYS 10 OF 17", b"9 WORD NAV 0 SEPARATOR", b"H/E ARROWS S ENTER"),
     (b"EDIT KEYS 11 OF 17", b"8 THEN S SWAPS WORDS", b"TAB CANCEL ENTER USE"),
     (b"EDIT KEYS 12 OF 17", b"6 I INFO U/L/S/D", b"CASE SPACES OR DELETE"),
     (b"EDIT KEYS 13 OF 17", b"7 THEN D COMPARES", b"ENTER JUMP TAB BACK"),
@@ -264,7 +264,7 @@ impl Workbench {
                 self.checkpoint.as_ref().map_or(&b""[..], Text::slice), &self.stats[0]],
             Page::WordNav => [b"DRAFT WORD NAVIGATOR",
                 self.indexed_word(self.nav_index).map_or(&b"NO WORDS IN DRAFT"[..], |(lo, hi)| &self.text()[lo..hi]),
-                &self.stats[0], b"S SELECT ENTER JUMP"],
+                &self.stats[0], b"H/E ENDS S SEL ENTER"],
             Page::Separators => [b"INSERT SEPARATOR", b"1 DASH 2 SLASH 3 COLON", &self.indicator, self.hint],
             Page::SeparatorPreview => [b"SEPARATOR PREVIEW", self.preview.slice(),
                 b"ENTER APPLY TAB BACK", b"DRAFT ONLY NOT SAVED"],
@@ -304,8 +304,10 @@ impl Workbench {
         decimal(&mut self.indicator, 12, self.text.len);
         if self.page == Page::WordNav {
             let total = self.word_total();
-            self.stats[0] = pair(b"WORD 00 OF 00", 5, if total == 0 { 0 } else { self.nav_index + 1 });
+            self.stats[0] = pair(b"WORD 00 OF 00 COL 00", 5, if total == 0 { 0 } else { self.nav_index + 1 });
             decimal(&mut self.stats[0], 11, total);
+            let column=self.indexed_word(self.nav_index).map_or(0, |(start,_)|start+1);
+            decimal(&mut self.stats[0], 18, column);
         } else if self.page == Page::SelectRange {
             let (start, end) = self.selection();
             self.stats[0] = if end == start { *b"NO TEXT SELECTED      " } else {
@@ -766,6 +768,8 @@ impl Workbench {
                         self.nav_index = (self.nav_index + delta) % total;
                     }
                 }
+                b'h' => self.nav_index=0,
+                b'e' => self.nav_index=self.word_total().saturating_sub(1),
                 b's' => if let Some((start, end)) = self.indexed_word(self.nav_index) {
                     self.select_exact_range(start, end, SelectionReturn::Word(self.text.cursor));
                 },
@@ -1422,7 +1426,10 @@ mod tests {
         assert_eq!(b.fields()[1], b"three");
         b.key(0x0e); b.key(0x0e);
         assert_eq!(b.fields()[1], b"Two");
-        assert_eq!(&b.fields()[2][..13], b"WORD 02 OF 03");
+        assert_eq!(&b.fields()[2][..20], b"WORD 02 OF 03 COL 06");
+        b.key(b'e');assert_eq!(&b.fields()[2][..20],b"WORD 03 OF 03 COL 10");
+        b.key(b'h');assert_eq!(&b.fields()[2][..20],b"WORD 01 OF 03 COL 01");
+        b.key(0x0e);assert_eq!(b.fields()[1],b"Two");
         assert_eq!(b.text.cursor, 0);
         b.key(b'\t');
         assert_eq!(b.text.cursor, 0);
@@ -1432,8 +1439,9 @@ mod tests {
         assert_eq!(b.text(), b"one  Two three");
         assert!(b.undo.is_none());
         b.start(b"  ");
-        b.key(b'9'); b.key(0x0e); b.key(b'\r');
+        b.key(b'9'); b.key(0x0e); b.key(b'e'); b.key(b'h'); b.key(b'\r');
         assert_eq!(b.fields()[1], b"NO WORDS IN DRAFT");
+        assert_eq!(&b.fields()[2][..20],b"WORD 00 OF 00 COL 00");
     }
 
     #[test]

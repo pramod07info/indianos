@@ -5,7 +5,7 @@ use crate::files_browser::{filename_extension, Browser, Entry, ListingChange, Or
 const WIDTH: usize = 22;
 #[path = "../shared/files_browser_layout.rs"]
 mod layout;
-pub use layout::{FIELD_HEIGHT, FIELD_ROWS, FIELD_X, FIELD_WIDTH, OVERLAY_HEIGHT, BADGE_HEIGHT, BADGE_TEXT_Y};
+pub use layout::{FIELD_HEIGHT, FIELD_ROWS, FIELD_X, FIELD_WIDTH, OVERLAY_HEIGHT, BADGE_HEIGHT, BADGE_TEXT_Y, BADGE_X, BADGE_WIDTH, BADGE_LABEL};
 
 #[derive(Clone, Copy)]
 pub struct Field { text: [u8; WIDTH], len: usize }
@@ -39,6 +39,11 @@ impl ListingStatus {
     }
 }
 
+pub fn can_show_find(browser:&Browser,status:ListingStatus)->bool{
+    if status!=ListingStatus::Ready||browser.stats().2==0{return false;}
+    browser.extension_filter().is_none_or(|ext|4+if ext.is_empty(){4}else{ext.len()}<=16)
+}
+
 pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview: &[u8]) -> [Field; FIELD_ROWS.len()] {
     let mut lines = [Field::new(); FIELD_ROWS.len()];
     let (rows, first, total) = browser.page();
@@ -47,6 +52,10 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
         lines[0].push(if ext.is_empty() { b"NONE" } else { ext });
     } else {
         lines[0].push(b"SHARED FILES");
+    }
+    if can_show_find(browser,status){
+        while lines[0].len<16{lines[0].push(b" ");}
+        lines[0].push(if filtering{b"TAB OK"}else{b"F FIND"});
     }
     if filtering { lines[1].push(b"FIND "); }
     else { lines[1].push(match browser.order() {
@@ -85,18 +94,18 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
         else if !has_entries { b"R REFRESH V CLOSE" }
         else if preview==b"BOOKMARK FILTERED" { b"Q BOOKMARK REVIEW" }
         else if total == 0 { b"X RESET FILTERS" }
-        else { b"D OPEN IN NOTES" });
+        else { layout::LISTING_ACTIONS });
     lines
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderMatches, ReaderMatchRange, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectTotals, ReaderInspectHelp }
+pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderMatches, ReaderMatchRange, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
     }
     pub fn is_reader_inspect(self) -> bool {
-        matches!(self, Self::ReaderInspect | Self::ReaderInspectDetail | Self::ReaderInspectOccurrences | Self::ReaderInspectMark | Self::ReaderInspectFilter | Self::ReaderInspectTotals | Self::ReaderInspectHelp)
+        matches!(self, Self::ReaderInspect | Self::ReaderInspectDetail | Self::ReaderInspectOccurrences | Self::ReaderInspectMark | Self::ReaderInspectFilter | Self::ReaderInspectTotals | Self::ReaderInspectPercent | Self::ReaderInspectHelp)
     }
     pub fn is_reader_compare(self) -> bool {
         matches!(self, Self::ReaderCompare | Self::ReaderCompareInfo | Self::ReaderCompareReplace | Self::ReaderCompareClear | Self::ReaderCompareRun | Self::ReaderCompareHelp | Self::ReaderCompareMore)
@@ -637,6 +646,10 @@ pub fn reader_fields(reader: &Reader, page: Page, entry: Option<Entry>, status: 
     }
     rows[0].push(if reader.mode() == Mode::Text { b"READER TEXT" } else { b"READER HEX" });
     if reader.clipped() { rows[0].push(b" 128 MAX"); }
+    else {
+        while rows[0].len<16{rows[0].push(b" ");}
+        rows[0].push(if reader.editing(){b"TAB OK"}else{b"F FIND"});
+    }
     if let Some(f) = entry { rows[1].push(f.name.as_bytes()); }
     if count == 0 { rows[2].push(b"EMPTY FILE"); }
     let start = reader.selected() / PAGE_ROWS * PAGE_ROWS;
@@ -676,7 +689,10 @@ pub fn reader_fields(reader: &Reader, page: Page, entry: Option<Entry>, status: 
             rows[5].push(b"/");
             rows[5].number(count);
         }
-        rows[6].push(if reader.query().is_empty() { b"H HELP  TAB FILES" } else { b"A RESULTS H HELP TAB" });
+        rows[6].push(if !reader.text_available(){layout::READER_HEX_ONLY_LABEL}
+            else if reader.mode()==Mode::Text{layout::READER_HEX_LABEL}else{layout::READER_TEXT_LABEL});
+        rows[6].push(if reader.query().is_empty(){layout::READER_HELP_LABEL}else{layout::READER_RESULTS_LABEL});
+        rows[6].push(layout::READER_BACK_LABEL);
     }
     rows
 }
@@ -771,8 +787,8 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
                     row.push(&reader.bytes()[offset..offset + reader.query().len()]);
                 }
             }
-            rows[5].push(if status != b" " { status } else { b"UP/DN N/P G/E MOVE" });
-            rows[6].push(b"ENTER GO R REVIEW TAB");
+            rows[5].push(if status != b" " { status } else { b"UP/DN N/P G/E C NEAR" });
+            rows[6].push(b"GO ENT R REVIEW BACK");
         }
         Page::ReaderMatchRange => {
             rows[0].push(b"MARK MATCH RANGE");
@@ -785,10 +801,10 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
                 }
                 rows[4].push(b"NEW "); rows[4].number(start); rows[4].push(b" TO "); rows[4].number(end);
                 rows[5].push(b"SESSION ONLY NO WRITE");
-                rows[6].push(b"ENTER MARK TAB CANCEL");
+                rows[6].push(b"MARK            CANCEL");
             } else {
                 rows[1].push(b"NO MATCH TO SELECT");
-                rows[6].push(b"TAB CANCEL");
+                rows[6].push(b"                CANCEL");
             }
         }
         Page::ReaderRange => {
@@ -812,7 +828,7 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
             }
             rows[4].push(if status == b" " { b"S/E SET X SWAP C CLEAR" } else { status });
             rows[5].push(b"G GO START L GO END");
-            rows[6].push(b"TAB BACK");
+            rows[6].push(b"TAB             BACK");
         }
         _ => {}
     }
@@ -987,18 +1003,25 @@ fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD
         }
         return rows;
     }
-    if page == Page::ReaderInspectTotals {
-        rows[0].push(match model.scope {
-            InspectScope::Snapshot => b"SNAP TOTAL ".as_slice(),
-            InspectScope::Page => b"PAGE TOTAL ", InspectScope::Range => b"RANGE TOTAL ",
+    if matches!(page, Page::ReaderInspectTotals | Page::ReaderInspectPercent) {
+        let percent = page == Page::ReaderInspectPercent;
+        rows[0].push(match (model.scope, percent) {
+            (InspectScope::Snapshot, false) => b"SNAP TOTAL ".as_slice(),
+            (InspectScope::Page, false) => b"PAGE TOTAL ", (InspectScope::Range, false) => b"RANGE TOTAL ",
+            (InspectScope::Snapshot, true) => b"SNAP PCT ",
+            (InspectScope::Page, true) => b"PAGE PCT ", (InspectScope::Range, true) => b"RANGE PCT ",
         });
         rows[0].number(bytes.len()); rows[0].push(b" BYTES");
         for ((row, label), count) in rows[1..6].iter_mut()
             .zip([b"LETTERS ".as_slice(), b"DIGITS ", b"SPACE ", b"PUNCT ", b"BINARY "])
             .zip(class_totals(bytes)) {
-            row.push(label); row.number(count);
+            row.push(label);
+            if percent {
+                if bytes.is_empty() { row.push(b"N/A"); }
+                else { row.number(count * 100 / bytes.len()); row.push(b" PCT"); }
+            } else { row.number(count); }
         }
-        rows[6].push(b"ALL CLASSES TAB BACK");
+        rows[6].push(if percent { b"FLOOR PCT TAB BACK" } else { b"P PERCENT TAB BACK" });
         return rows;
     }
     if page == Page::ReaderInspectMark {
@@ -1051,7 +1074,7 @@ fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD
             rows[4].push(b" LAST ");
             rows[4].number(start + model.occurrence(bytes, true).unwrap_or(0));
         } else { rows[1].push(b"NO MATCHING BYTE"); }
-        rows[5].push(if status == b" " { b"G/L JUMP O ALL TAB" } else { status });
+        rows[5].push(if status == b" " { b"G/L JUMP N NEAR O ALL" } else { status });
         write_span(&mut rows[6], start, bytes.len());
         return rows;
     }

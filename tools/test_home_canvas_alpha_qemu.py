@@ -125,7 +125,7 @@ def files_reader(session: QemuSession, folder: Path, name: str, note: str) -> No
     since = acknowledged_key(session, "v", "desktop Files browser opened")
     acknowledged_key(session, "o", FILES_ACTION)
     frame = picture(session, folder, name)
-    for row, expected in enumerate(("READER TEXT", "README", "> " + note)):
+    for row, expected in enumerate(("READER TEXT     F FIND", "README", "> " + note)):
         verify_text_pixels(frame, f"files-browser-{row}", expected)
     acknowledged_key(session, "tab", FILES_ACTION)
     acknowledged_key(session, "v", "desktop Files browser closed")
@@ -513,7 +513,7 @@ def files_notes_high_contrast(session: QemuSession, folder: Path, note: str) -> 
     visible = picture(session, folder, "files-notes-high-contrast-action.ppm")
     if color_at(visible, visible[0] - 6, 4) != bytes((10, 12, 18)):
         raise AssertionError("Files handoff did not run in High Contrast")
-    verify_text_pixels(visible, "files-browser-6", "D OPEN IN NOTES")
+    verify_text_pixels(visible, "files-browser-6", "D OPEN IN NOTES O READ")
     acknowledged_key(session, "d", "desktop Files selected name presented for Notes confirmation")
     confirm = picture(session, folder, "files-notes-high-contrast-confirm.ppm")
     verify_text_pixels(confirm, "terminal", "OPEN FILE IN NOTES", (0, -58))

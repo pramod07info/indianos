@@ -222,6 +222,8 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
         A::SearchRecoverEdit => return None,
         A::Settings(p) => settings(p),
         A::DisplayTool(a) => match a {
+            #[cfg(not(feature="slint-about"))]
+            display_tools::Action::Grid16 => Icon::Grid,
             display_tools::Action::GridOff | display_tools::Action::Grid32 |
             display_tools::Action::Grid64 => Icon::Grid,
             display_tools::Action::SpotlightOff | display_tools::Action::SpotlightOn => Icon::Spotlight,
@@ -321,9 +323,9 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
             #[cfg(not(feature="slint-about"))]
             S::RecipeRecovery | S::Contrast | S::CompareRecipes | S::RecipeTokens => Icon::Compare,
             #[cfg(not(feature="slint-about"))]
-            S::ContrastBack | S::ContrastDetailBack | S::ContrastSummaryBack | S::CompareRecipesBack | S::RecipeTokensBack => Icon::Back,
+            S::ContrastBack | S::ContrastDetailBack | S::ContrastSummaryBack | S::ContrastDeltaBack | S::CompareRecipesBack | S::RecipeTokensBack => Icon::Back,
             #[cfg(not(feature="slint-about"))]
-            S::ContrastRole(_) | S::ContrastSummary | S::ContrastLowest(_) | S::ContrastStep(_) => return None,
+            S::ContrastRole(_) | S::ContrastSummary | S::ContrastDelta | S::ContrastLowest(_) | S::ContrastStep(_) => return None,
             #[cfg(not(feature="slint-about"))]
             S::UndoRecipes => Icon::Previous,
             #[cfg(not(feature="slint-about"))]

@@ -5,6 +5,8 @@ the native Files (PID2) and Terminal (PID3) clients. See the
 [graphics architecture](GRAPHICS_ARCHITECTURE.md) and the separate
 [implementation and evidence ledger](GRAPHICS_TASK_LEDGER.md) for the
 Rust/Slint direction. Slint and tiny-skia remain target compatibility candidates.
+See [competitive desktop priorities](COMPETITIVE_DESKTOP.md) for the
+user-outcome sequencing and evidence requirements.
 
 The earlier R029 demo was a privileged kernel experiment, distinct from the
 normal Ring 3 desktop. See its [QEMU graphics evidence](../docs/R029_GRAPHICAL_DESKTOP.md)
@@ -363,3 +365,67 @@ App Search edit recovery shares the Back row only when Undo or Redo is available
 Screen Check PIX displays physical one-pixel RGB stripes alongside two-
 pixel CMY patterns. It supplements the grayscale grid and channel ramps,
 uses exact framebuffer values regardless of theme, and changes no settings.
+
+Data Size Fit Limit Units compares the maximum whole decimal and binary units
+that fit inside the entered capacity, distinct from the rounded-up required
+count. It reads neither physical storage nor any file, and keeps the plan
+and both inputs unchanged.
+
+Data Size Fit Usage also reports the floor percentage of spare capacity when it fits, or the floor percentage of the requirement covered when it does not. These are derived solely from entered byte values, and zero or missing limits never become fabricated device readings.
+
+Number Converter Byte Order now offers a read-only WORD view of the high and low 16-bit halves in decimal and hexadecimal. Back restores the original byte view and focus; no memory is read and typed input cannot alter the reviewed value.
+
+Files Reader class totals now open a floor-percentage breakdown with P. It uses all bytes of the current snapshot, page, or selected range rather than the active class filter; empty scopes show N/A. Tab returns to counts and retains the same reader location, selection, and filter.
+
+Calculator exposes UNDO in place of CE only when a valid staged operation has no second operand. It restores the first signed value without adding history or changing memory; C provides the same physical-key path. A typed or invalid second operand must be explicitly cleared before operator cancellation.
+
+Data Size Limit Units now offers PAD FIT to review whether allocation in the selected rounded SI or IEC units actually fits the separately entered capacity. It distinguishes payload fit from padded allocation shortfall, rejects out-of-range arithmetic, and preserves all entered registers and plan settings.
+
+Data Size percentage calculations use seven bounded binary scaling steps
+instead of 100 additions per percentage. The floor result is unchanged for
+every valid unsigned 64-bit input, with no wide multiplication or overflow;
+host tests compare exhaustive small inputs and deterministic 64-bit samples
+against an independent wide-integer oracle.
+
+Theme Studio contrast comparison now opens CHANGE to show signed differences between the displayed baseline and candidate token ratios, plus whether each role gained, lost, or retained its threshold status. It uses the same five token pairs, does not apply a theme, and returns to the original comparison.
+
+Native Workspace Grid offers a 16-pixel spacing alongside Off, 32 and 64. It remains an exact physical-pixel guide behind windows, does not snap or move them, and participates in existing display reset/preset undo and redo. The optional Slint pilot retains its established controls.
+
+Display Presets now includes Fine Work: a 16-pixel workspace grid plus work area guide, with spotlight off. Its review explains the exact changes before Apply; Cancel changes nothing, and existing undo/redo restores the prior settings atomically.
+
+Notes Word Navigator previews the exact one-based column of the selected word and provides H/E shortcuts to the first and last words. Navigation stays read-only until Enter jumps or S selects; cancel preserves the original cursor and draft, including empty drafts.
+
+Converter WORD review can toggle signed 16-bit decimal interpretation independently for both halves while retaining their identical hexadecimal bits. The original unsigned 32-bit value and both byte orders remain unchanged; Back resets the temporary interpretation.
+
+Calculator History SUM reports the count, minimum, maximum, and exact wide signed total of the four retained results. It does not create a calculation, overwrite pending input, or change memory. Back restores History focus and the list remains editable through its existing explicit controls.
+
+Byte Order SWP previews two distinct read-only conversions of the typed 32-bit word: reversing all four bytes or exchanging its two 16-bit halves. Both decimal and hexadecimal values are shown, with no memory read, storage access, or mutation of the original input.
+
+Files Reader Byte Detail offers N NEAR to inspect the nearest occurrence of the selected byte to the current reader location, restricted to the active scope and class. Equal distances resolve to the lower byte offset. Enter still explicitly jumps; cancel does not change the location, range, or navigation history.
+
+Calculator History EXACT STATS shows the mean and median of retained signed results as exact integer quotients, signed remainders, and denominators. It uses wide intermediates, does not round away fractional values, and preserves the original result sequence, current expression and memory.
+
+Files Reader text-match listing now has C NEAR to review the exact match start closest to the current reader location, using the same lower-offset tie rule as Byte Detail. Search rule and scope are preserved; Enter is still needed to jump.
+
+The native Apps, Settings and other ordinary shell-modal panels now use a
+small rounded outline and heading, without changing their rectangular input
+fence or window geometry. High Contrast retains square high-visibility
+edges, and joined command refinements retain their original rectangle.
+The independent host pixel contract checks both supported viewport sizes;
+the ordinary QEMU launcher scenario also checks the exact corner/background
+and border pixels. This is native software chrome, not a Slint or GPU change.
+
+Native dock tiles now use softly rounded corners and a matching active
+underline. Their keyboard shortcuts, full pointer hit rectangles and
+focus behavior are unchanged. High Contrast, the dock focus marker and
+outlined dock-key aids retain the original square tiles. The historical
+full-frame palette fingerprints still verify every pixel outside the
+independently checked dock corners, including all six palettes.
+
+The native Files service's green **V Browse/Close** badge is now a real
+pointer target as well as a visible shortcut: click it while Files is
+foreground or press V to toggle the same read-only browser. An initial
+click on a background Files window only focuses it. A held or quarantined
+pointer cannot toggle it repeatedly, and an open shell modal still owns
+the press. The PID1 broker reuses the existing browser action; there is no
+new filesystem or physical-input authority for Files.

@@ -41,7 +41,7 @@ For future reviews, keep task IDs stable. Use **Planned**, **In progress**, **Bl
 | E05 | A4 | Verify viewport, focus order and visual accessibility | E04 | Minimum viewport examples, keyboard walkthrough and contrast checks | Verified |
 | E06 | A4 | Ship the pilot with measurable opt-in/promotion criteria | E05 | Exact-main evidence, owner and rollback test; default remains explicit | In progress |
 | E07 | A4 | Define Orbit reuse and Ops Plane headless boundary | E03 | Shared interface inventory and dependency isolation check | In progress |
-| F01 | A5 | Benchmark tiny-skia for a defined vector drawing gap | D05 | Pinned no-std/alloc feasibility, visual parity and comparative measurements | Planned |
+| F01 | A5 | Benchmark tiny-skia for a defined vector drawing gap | D05 | Pinned no-std/alloc feasibility, visual parity and comparative measurements | In progress |
 | F02 | A5 | Decide whether to retain, integrate or defer tiny-skia | F01 | Evidence-backed decision; no duplicate always-on renderer | Deferred |
 | F03 | A5 | Design the future GPU backend and submission interface | D08 | Separate architecture, target hardware list, resource/lifecycle boundaries | Planned |
 | F04 | A5 | Prototype WGSL validation and software fallback behavior | F03 | Pinned toolchain, deterministic fixtures, CPU fallback kept functional | Planned |
@@ -878,3 +878,86 @@ matrix-to-viewport bindings passed. This is the repaired head's evidence
 only, not the new held-pointer test or an active Slint gesture fault. The
 native renderer remains the default and D01, D02, B06, D04, D05 and D08
 remain in progress.
+
+### F01 isolated rounded geometry evaluation (local candidate)
+
+The [standalone tiny-skia probe](../experiments/tiny-skia-probe/README.md)
+pins the candidate already present in the optional Slint lockfile. It
+compares an opaque integer rectangle with an equivalent scalar row fill
+and separately tests bounded antialiased rounded geometry, with no
+dependency changes to the native desktop, console, or Slint runtime.
+Host timing and target rlib build are intentionally scoped evidence;
+allocator/link/runtime/QEMU qualification, release licensing, and a
+production renderer decision are not inferred from them. Local Rust 1.101.0 release/offline host tests passed both cases; the
+`x86_64-unknown-none` rlib built with only the candidate's no-std-float
+feature. The 320 × 240 pinned buffer control matched every byte. Five
+300-frame host runs (clear + draw, rotating order) observed median
+5.86 ms for scalar rectangle, 4.32 ms candidate rectangle, and
+27.29 ms rounded path. The scalar byte-fill control is not a timing
+benchmark of the production u32 scanline compositor. The new rlib is
+metadata/code, not a linked resident guest footprint; no target allocator,
+FPU, active input, or physical-device claim is made. F01 remains In
+progress and F02 Deferred.
+
+The separate host counting allocator measured 5,935 peak temporary requested
+bytes (9 alloc/free calls per rounded draw, no retained bytes after each of
+300 draws); both rectangle controls allocated zero temporary bytes. Its
+caller-owned 307,200-byte raster is reported separately. This is useful
+allocation evidence for F01, not a guest allocator qualification for B06
+or D05; the target link/runtime and controlled guest proof remain open.
+
+The local candidate evidence replay now rejects duplicate or incomplete
+benchmark observations, disabled-feature violations, and heap retention,
+and binds observations to the supplied lockfile and rlib archive digests.
+Its negative controls also check the probe is absent from the desktop,
+Slint and Make profiles. This is reproducible evidence organization;
+it does not approve a candidate renderer or satisfy the missing guest
+execution requirement.
+
+A separately opted-in host bounded allocator now exercises the exact
+`linked_list_allocator 0.10.5` algorithm used by the current Slint pilot.
+On its disposable 32 KiB heap the rounded path reached 5,944 bytes
+occupancy and each of 300 draws reclaimed the entire arena. The rectangle
+controls occupied zero; the caller's full raster was kept outside the
+arena. The default candidate no-std target rlib rebuilt with that host
+feature disabled. This narrows F01 allocator feasibility without treating
+the host result as B06 target heap, FPU, or QEMU qualification.
+
+**F01 link-only finding:** the isolated full-raster candidate linked with the
+existing x86_64 loader script and pinned allocator (two segments, zero
+imports), but the unchanged 128-page checker rejected 141 image pages +
+16 stack pages = 157. It exceeds the budget by 29 pages. No boot image
+or process slot was changed. Evaluate a smaller bounded raster before
+considering target execution; F01 remains In progress and F02 Deferred.
+
+**F01 clipped link follow-up:** a one-pixel-gutter 182 × 74 tile (53,872
+bytes) reconstructs both original transparent 320 × 240 rectangle and
+rounded rasters byte-for-byte in local host tests. The full target link
+still fails at 157/128; the clipped link passed the exact same checker
+at 80 image pages + 16 stack = 96/128, zero unresolved imports. This
+is a real 61-page isolated link reduction. The linked binary is not
+in a bootable image and has not executed in an authorized guest slot.
+F01 stays In progress and F02 Deferred pending integration/runtime
+evidence, with the existing renderer remaining default.
+
+The clipped result is also reproducible with the pinned Slint compiler
+Rust 1.96.0: full 158/128 rejected, clipped 97/128 passed, zero imports,
+61 mapped pages saved. Three host geometry tests and the default
+no-std-float feature tree matched the scoped proof on both pinned compilers.
+No production slot or guest qualification follows.
+
+The isolated candidate now passes its premultiplied tile through a
+validated flatten-to-opaque-RGB step and the existing private-canvas
+software adapter in host tests. A nonuniform opaque backdrop proves
+exact zero/full-coverage endpoints and unchanged outside pixels, with
+partial coverage within one byte per channel of independent candidate
+pixmap composition. All eight host tests and the target library build
+pass; no translucent wire format, registration, publication or guest
+execution was added.
+
+The isolated candidate also supports exact row-sized opaque conversion
+(546-byte RGB background and output scratch spans), matching the complete
+tile conversion in nine local host tests. Adding the row conversion to
+the link-only clipped candidate preserves the actual 96/128 and 97/128
+page footprints on 1.101.0 and 1.96.0, zero imports. No canvas ownership,
+target stack high-water, guest execution, or Slint promotion is inferred.

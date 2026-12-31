@@ -263,3 +263,43 @@ A missing byte is shown as `--`, distinct from a space (`20`).
 Equal text shows No Text Difference. Enter does nothing in the inspector;
 Tab returns to the same comparison. Only the existing explicit restore or
 apply controls change the draft, and only a separate Save writes a file.
+
+If an explicitly confirmed named read succeeds but the returned content
+exceeds the existing 20-byte editor capacity or contains non-printable
+bytes, Notes reports the corresponding limitation rather than silently
+truncating it. Failed, denied or out-of-range VFS reads remain generic
+errors. A failed Files handoff retains the exact selected name and displays
+**Tab then O Reader**: return to the original Files selection and open its
+existing read-only Reader if permitted. No read occurs on Tab or from the
+error hint; retry still requires Enter. There is no new writer, permission
+or storage capacity.
+
+The normal-desktop acceptance matrix includes a separate disposable
+GPT content fixture created by the real COW/VFS host tool. Its long text
+and binary entries exercise the distinct Notes errors and the actual
+Files Reader text/hex fallback using physical input, with exact screenshot
+checks and a full unchanged-media comparison after synchronized shutdown.
+The ordinary golden fixture is not modified.
+
+The native Notes menu now supports clicking its visible **New**, **Open**,
+**Browse**, **Shelf**, **Help**, **Recent** and **Favorites** labels.
+The first physical press on a background Terminal only focuses it.
+PID3 admits the pointer navigation only while the corresponding menu
+label is actually visible. It cannot type into an ordinary Terminal
+command or note name/draft, send Enter, read a file or save anything.
+Browse/Open/New still require the existing separate physical confirmation.
+
+Notes Help, Recent, Favorites, Shelf and the ordinary shared-name Browse
+screen display a separate **Back** pointer label in the title's right
+lane. These local navigation paths reuse the existing Tab return behavior,
+including the original pin/list context when applicable. The button is
+not rendered or admitted in an active name/text draft, a waiting state,
+or the main menu, and cannot close or submit a draft.
+
+Clicking the visible **Tab** label in the main Notes menu now closes
+that menu, preserving its session Recents, just like the existing
+keyboard close. It is a separate explicit close intent: clicking that
+position in a note name, draft, confirmation or ordinary Terminal is
+inert. The broker never treats menu close as Enter or a storage request;
+if a Notes handoff had originated in Files, the existing return-focus
+rule still applies.

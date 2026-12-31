@@ -10,7 +10,9 @@ use workbench::{Result as BenchResult, Workbench};
 
 const NAME_LIMIT: usize = 13; // HierVfs caps /shared/<name> at 21 bytes.
 const EDIT_HINT: &[u8] = b"ENTER SAVE UP COPY";
-const MENU_HINT: &[u8] = b"N NEW O OPEN B BROWSE";
+#[path="../shared/notes_menu_layout.rs"]
+pub mod menu_layout;
+const MENU_HINT: &[u8] = menu_layout::ENTRY_HINT;
 const RECENT_HINT: &[u8] = b"ENTER OPENS C CLEARS";
 const RECENT_LIMIT: usize = 4;
 const FAVORITES_LIMIT: usize = 4;
@@ -211,12 +213,12 @@ fn edit_name(buf: &mut [u8; NAME_LIMIT], len: &mut usize, key: u8) -> Result<(),
 }
 
 const HELP: &[(&[u8], &[u8], &[u8])] = &[
-    (b"NOTES HELP 1 OF 6", b"N NEW B BROWSE", b"O OPEN BY NAME"),
-    (b"NOTES HELP 2 OF 6", b"R RECENT P FAVORITES", b"ENTER OPENS CHOSEN"),
-    (b"NOTES HELP 3 OF 6", b"ENTER SAVES CHANGES", b"UP COPIES OPEN NOTE"),
-    (b"NOTES HELP 4 OF 6", b"DOWN REVIEWS CHANGES", b"REVIEW T OPENS TOOLS"),
-    (b"NOTES HELP 5 OF 6", b"TAB THEN S SHELVES", b"S SHELF SESSION ONLY"),
-    (b"NOTES HELP 6 OF 6", b"V REVIEW SAVED TEXT", b"ENTER CHECKS READBACK"),
+    (b"NOTES HELP 1 OF 6 BACK", b"N NEW B BROWSE", b"O OPEN BY NAME"),
+    (b"NOTES HELP 2 OF 6 BACK", b"R RECENT P FAVORITES", b"ENTER OPENS CHOSEN"),
+    (b"NOTES HELP 3 OF 6 BACK", b"ENTER SAVES CHANGES", b"UP COPIES OPEN NOTE"),
+    (b"NOTES HELP 4 OF 6 BACK", b"DOWN REVIEWS CHANGES", b"REVIEW T OPENS TOOLS"),
+    (b"NOTES HELP 5 OF 6 BACK", b"TAB THEN S SHELVES", b"S SHELF SESSION ONLY"),
+    (b"NOTES HELP 6 OF 6 BACK", b"V REVIEW SAVED TEXT", b"ENTER CHECKS READBACK"),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -332,7 +334,7 @@ impl Notes {
 
     pub fn fields(&self) -> [&[u8]; 4] {
         let (heading, field): (&[u8], &[u8]) = match self.page {
-            Page::Menu => (b"HOME CANVAS NOTES", b"S SHELF H HELP TAB"),
+            Page::Menu => (b"HOME CANVAS NOTES", menu_layout::SHELF_HELP),
             Page::Name { new: true } => (b"NEW NOTE NAME", &self.name[..self.name_len]),
             Page::FilesConfirm | Page::FilesWait => (b"OPEN FILE IN NOTES", &self.name[..self.name_len]),
             Page::Name { new: false } => (b"OPEN NOTE NAME", &self.name[..self.name_len]),
@@ -348,9 +350,9 @@ impl Notes {
             Page::VerifySaved { .. } => (b"VERIFY SAVED TEXT", b"READ ONLY"),
             Page::VerifyResult { .. } => (b"SAVE CHECK RESULT", b"TAB BACK TO RECEIPT"),
             Page::Help(index) => (HELP[index].0, HELP[index].1),
-            Page::Recent | Page::RecentWait => (b"RECENT NOTES", self.recent.at(self.recent_index)
+            Page::Recent | Page::RecentWait => (if self.page==Page::Recent{b"RECENT NOTES      BACK"}else{b"RECENT NOTES".as_slice()}, self.recent.at(self.recent_index)
                 .map_or(b"NO RECENT NOTES", Name::as_bytes)),
-            Page::Favorites | Page::FavoriteWait => (b"FAVORITE NOTES", self.recent.favorite(self.favorite_index)
+            Page::Favorites | Page::FavoriteWait => (if self.page==Page::Favorites{b"FAVORITE NOTES    BACK"}else{b"FAVORITE NOTES".as_slice()}, self.recent.favorite(self.favorite_index)
                 .map_or(b"NO FAVORITE NOTES", Name::as_bytes)),
             Page::PinInspect { catalog } => (b"NOTE PIN STATUS",
                 self.pin_target(catalog).map_or(b"NO NOTE", Name::as_bytes)),
@@ -364,7 +366,7 @@ impl Notes {
                 if favorite { b"FAVORITE RECOVERY" } else { b"RECENT RECOVERY" },
                 self.recent.recovery(favorite).map_or(b"NO LIST RECOVERY".as_slice(), |r|
                     r.names.get(preview).and_then(Option::as_ref).map_or(b"EMPTY LIST", Name::as_bytes))),
-            Page::Shelf => (b"DRAFT SHELF", self.recent.shelf.as_ref()
+            Page::Shelf => (b"DRAFT SHELF       BACK", self.recent.shelf.as_ref()
                 .map_or(b"NO SHELVED DRAFT".as_slice(), |draft| &draft.body[..draft.len])),
             Page::ClearShelf => (b"CLEAR DRAFT SHELF", self.recent.shelf.as_ref()
                 .map_or(b"NO SHELVED DRAFT".as_slice(), |draft| &draft.body[..draft.len])),
@@ -373,7 +375,7 @@ impl Notes {
             Page::ShelfReview { incoming: true, .. } => (b"INCOMING DRAFT", &self.body[..self.body_len]),
             Page::ReplaceShelf { .. } => (b"REPLACE DRAFT SHELF", &self.body[..self.body_len]),
             Page::CatalogPrompt { .. } | Page::CatalogWait => (b"BROWSE SHARED FILES", b"NAMES ONLY"),
-            Page::Catalog | Page::CatalogOpen => (b"FIND SHARED NOTES", self.catalog.selected()
+            Page::Catalog | Page::CatalogOpen => (if self.page==Page::Catalog{b"FIND SHARED NOTES BACK"}else{b"FIND SHARED NOTES".as_slice()}, self.catalog.selected()
                 .map_or(if !self.catalog_ready { b"LIST UNAVAILABLE" }
                     else if self.catalog.is_empty() { b"NO BROWSABLE FILES" }
                     else { b"NO MATCHING FILES" }, Name::as_bytes)),
@@ -422,9 +424,10 @@ impl Notes {
             Page::CatalogPrevious { target: true } => self.catalog.previous_position(),
             Page::Name { new: false } if self.named_from_catalog => b"TAB BACK TO BROWSE",
             Page::CatalogFind => b"TAB KEEPS OLD FILTER",
+            Page::FilesConfirm if matches!(self.status,b"FILE OVER 20 BYTES"|b"NOT PLAIN TEXT"|b"UNREADABLE OR NOT TEXT") => b"TAB THEN O READER",
             Page::FilesConfirm | Page::FilesWait => b"TAB BACK TO FILES",
             Page::CatalogPrompt { .. } => b"TAB BACK",
-            Page::Menu => b"R RECENT P FAVORITES",
+            Page::Menu => menu_layout::RECENT_FAVORITES,
             _ => b"TAB CLOSES NOTES",
         };
         [heading, field, target, self.status]
@@ -1033,6 +1036,27 @@ impl Notes {
         Action::Paint
     }
 
+    /// Physical pointer candidates may navigate visible Notes menu
+    /// controls only. They never simulate Enter, type into a draft, or
+    /// dispatch a filesystem operation. An ordinary Terminal ignores them.
+    pub fn menu_close_from_pointer(&mut self)->bool{
+        // Only the main menu paints the explicit TAB close label. An
+        // active name, draft or confirmation never uses this route.
+        if self.page!=Page::Menu||self.blocked{return false;}
+        self.key(b'\t')==Action::Close
+    }
+
+    pub fn menu_pointer(&mut self,key:u8)->bool{
+        if self.blocked{return false;}
+        if key==b'\t'{
+            // Only these titles actually paint BACK. Their Tab handlers
+            // are local navigation, never the dirty-draft close path.
+            if !matches!(self.page,Page::Help(_)|Page::Recent|Page::Favorites|Page::Shelf|Page::Catalog){return false;}
+        }else if self.page!=Page::Menu||!menu_layout::allowed(key)||
+            (menu_layout::requires_entry_hint(key)&&self.status!=MENU_HINT){return false;}
+        self.key(key)==Action::Paint
+    }
+
     pub fn key(&mut self, key: u8) -> Action {
         if key == 0 {
             // A dropped stream cannot append to or save a previous draft.
@@ -1347,6 +1371,13 @@ impl Notes {
         }
     }
 
+    /// Only the broker can classify content after a successful authorized
+    /// read. All other malformed/denied/unavailable responses retain the
+    /// original generic failure and never populate the editor.
+    fn read_failure(reply:&[u8],fallback:&'static [u8])->&'static [u8]{
+        match reply { b"XL"=>b"FILE OVER 20 BYTES", b"XB"=>b"NOT PLAIN TEXT", _=>fallback }
+    }
+
     /// Called only on a validated reply from PID1. Never retries an operation.
     pub fn reply(&mut self, reply: &[u8]) {
         if let Page::VerifySaved { copy, waiting: true } = self.page {
@@ -1354,14 +1385,14 @@ impl Notes {
             self.status = match reply.strip_prefix(b"D") {
                 Some(data) if data == &self.body[..self.body_len] => b"EXACT TEXT MATCH",
                 Some(_) => b"SAVED TEXT DIFFERS",
-                None => b"CANNOT READ SAVED TEXT",
+                None => Self::read_failure(reply,b"CANNOT READ SAVED TEXT"),
             };
             return;
         }
         if self.page == Page::FilesWait {
             if !self.opened(reply) {
                 self.page = Page::FilesConfirm;
-                self.status = b"UNREADABLE OR NOT TEXT";
+                self.status = Self::read_failure(reply,b"UNREADABLE OR NOT TEXT");
             }
             return;
         }
@@ -1374,21 +1405,21 @@ impl Notes {
         if self.page == Page::CatalogOpen {
             if !self.opened(reply) {
                 self.page = Page::Catalog;
-                self.status = b"CANNOT OPEN R REFRESH";
+                self.status = Self::read_failure(reply,b"CANNOT OPEN R REFRESH");
             }
             return;
         }
         if self.page == Page::FavoriteWait {
             if !self.opened(reply) {
                 self.page = Page::Favorites;
-                self.status = b"COULD NOT OPEN NOTE";
+                self.status = Self::read_failure(reply,b"COULD NOT OPEN NOTE");
             }
             return;
         }
         if self.page == Page::RecentWait {
             if !self.opened(reply) {
                 self.page = Page::Recent;
-                self.status = b"COULD NOT OPEN NOTE";
+                self.status = Self::read_failure(reply,b"COULD NOT OPEN NOTE");
             }
             return;
         }
@@ -1408,7 +1439,7 @@ impl Notes {
         if opening {
             if !self.opened(reply) {
                 self.page = Page::Name { new: false };
-                self.status = b"COULD NOT OPEN NOTE";
+                self.status = Self::read_failure(reply,b"COULD NOT OPEN NOTE");
             }
         } else if reply == b"O" {
             // Consume the snapshot only after an explicit successful new

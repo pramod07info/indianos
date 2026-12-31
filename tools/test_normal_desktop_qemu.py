@@ -12,6 +12,7 @@ import argparse
 import contextlib
 import hashlib
 import multiprocessing
+import math
 import os
 import json
 from pathlib import Path
@@ -25,7 +26,7 @@ import time
 import traceback
 import zlib
 
-from test_r029_desktop_qemu import QemuSession, open_monitor, check_two_windows, check_compact_windows, color_at, differences
+from test_r029_desktop_qemu import QemuSession, open_monitor, check_two_windows, check_compact_windows, color_at, differences, parse_ppm
 from test_boot_recovery_qemu import checked_run
 from test_r031_files_gui_qemu import physical_key, PHYSICAL
 from test_m1_terminal_persistence_qemu import (
@@ -426,6 +427,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 45 + 9 + 18, 75 + 44 + (0, 16, 32, 48, 64, 80, 96)[row], 264
     elif field == "files-lock":
         x, y, count = 45 + 9 + 18, 75 + 44 + 211, 240
+    elif field == "files-browse-button":
+        x, y, count = 45 + 9 + 18, 75 + 44 + 115, 240
     elif field in ("appearance-light", "appearance-dark"):
         x, y, count = (42 if field == "appearance-light" else 205), height - 95, 104
     elif field in ("appearance-prism", "appearance-workgrid"):
@@ -569,6 +572,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         y = height - offset
     elif field == "organizer-memory":
         x, y, count = 42, height - 104, 320
+    elif field == "converter-word-half-value":
+        x, y, count = 138, height - 206, 204
     elif field in ("converter-byte-order", "converter-bit-position"):
         x, y, count = 42, height - 254, 306
     elif field.startswith("converter-"):
@@ -619,6 +624,15 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                             "current": (174, 226, 132), "status": (42, 203, 300),
                             "policy": (42, 181, 300), "sub-label": (205, 113, 133), "undo-label": (42, 203, 132), "undo-value": (174, 203, 132)}[suffix]
         y = height - offset
+    elif field.startswith("calculator-stats-"):
+        index=int(field.removeprefix("calculator-stats-"))
+        if not 0<=index<6:
+            raise AssertionError("invalid exact statistics field")
+        x,y,count=174,height-249+23*index,174
+    elif field.startswith("calculator-summary-"):
+        suffix = field.removeprefix("calculator-summary-")
+        x, offset, count = (174,{"count":249,"min":226,"max":203,"total":180}[suffix],174)
+        y=height-offset
     elif field.startswith("calculator-history-"):
         suffix = field.removeprefix("calculator-history-")
         if suffix.startswith("row-"):
@@ -681,6 +695,14 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         if side not in ("base", "next"):
             raise AssertionError("invalid contrast detail side")
         x, y, count = (42 if side == "base" else 205), height - {"ink": 164, "fill": 145, "ratio": 126}[part], {"ink": 120, "fill": 132, "ratio": 72}[part]
+    elif field.startswith("contrast-delta-"):
+        suffix = field.removeprefix("contrast-delta-")
+        if suffix == "header":
+            x, y, count = 42, height - 249, 306
+        else:
+            part, index = suffix.split("-")
+            x, count = {"role":(42,120),"value":(168,96),"pass":(266,82)}[part]
+            y = height - 203 + 23 * int(index)
     elif field.startswith("contrast-summary-"):
         side, part = field.removeprefix("contrast-summary-").split("-")
         if side not in ("base", "next"):
@@ -806,13 +828,13 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     if any(char not in GLYPHS for char in text):
         raise AssertionError("unsupported graphical glyph expectation")
     width, _, pixels = image
-    white_ink = field in ("terminal", "dock-apps", "dock-terminal", "appearance-light", "appearance-dark",
+    white_ink = field in ("terminal", "files-browse-button", "dock-apps", "dock-terminal", "appearance-light", "appearance-dark",
                           "appearance-pearl", "appearance-aurora", "appearance-prism", "appearance-workgrid",
                           "settings-accessibility-contrast-title", "settings-about-contrast-title",
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "command-pin-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-")) or field in (
+    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "command-pin-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
@@ -991,11 +1013,47 @@ def verify_frame_publication(output: bytes, since: int = 0,
 
 def retain_frame_cost(session: QemuSession, path: Path,
                       geometry: tuple[int, int]) -> None:
-    records = verify_frame_publication(bytes(session.output), 0, geometry)
+    output = bytes(session.output)
+    records = verify_frame_publication(output, 0, geometry)
     seconds = session.ready_observed - session.boot_started
-    if seconds <= 0:
+    if not math.isfinite(seconds) or seconds <= 0:
         raise AssertionError("startup wall-clock sample is invalid")
-    path.write_text(json.dumps(dict(startup_seconds=seconds, frames=records), indent=2) + "\n")
+    path.write_text(json.dumps(dict(schema=2, startup_seconds=seconds,
+                                    viewport=list(geometry), serial_bytes=len(output),
+                                    serial_sha256=hashlib.sha256(output).hexdigest(),
+                                    frames=records), indent=2) + "\n")
+
+
+def verify_retained_startup_cost(cost: dict, output: bytes,
+                                 geometry: tuple[int, int]) -> None:
+    """Replay the measured frame list from the exact pre-input serial prefix.
+
+    The wall-clock time is a host observation, not a guest cycle conversion
+    or a bare-metal benchmark. A prefix digest binds the measurement to this
+    boot's retained serial log; the screenshot supplies independent geometry.
+    """
+    if not isinstance(cost, dict) or cost.get("schema") != 2:
+        raise AssertionError("startup cost schema is missing or obsolete")
+    seconds = cost.get("startup_seconds")
+    if type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds <= 0:
+        raise AssertionError("startup wall-clock sample is invalid")
+    boundary = cost.get("serial_bytes")
+    if type(boundary) is not int or not 0 < boundary <= len(output):
+        raise AssertionError("startup cost has invalid serial boundary")
+    prefix = output[:boundary]
+    if cost.get("serial_sha256") != hashlib.sha256(prefix).hexdigest():
+        raise AssertionError("startup cost serial prefix digest differs")
+    lines = prefix.replace(b"\r", b"").split(b"\n")[:-1]
+    if lines.count(READY.encode()) != 1 or PHYSICAL.encode() in prefix:
+        raise AssertionError("startup cost must be measured after readiness and before physical input")
+    if cost.get("viewport") != list(geometry):
+        raise AssertionError("startup cost viewport differs from initial screenshot")
+    records = verify_frame_publication(prefix, 0, geometry)
+    frames = cost.get("frames")
+    if (not isinstance(frames, list) or any(
+            not isinstance(frame, dict) or any(type(value) is not int for value in frame.values())
+            for frame in frames) or frames != records):
+        raise AssertionError("startup cost frames differ from exact serial measurements")
 
 
 def verify_runtime(output: bytes, shutdown_at: int) -> None:
@@ -1394,12 +1452,12 @@ def pointer_focus_acceptance(session: QemuSession, folder: Path, index: int,
 
 
 NOTES_HELP_TOPICS = (
-    ("NOTES HELP 1 OF 6", "N NEW B BROWSE", "O OPEN BY NAME"),
-    ("NOTES HELP 2 OF 6", "R RECENT P FAVORITES", "ENTER OPENS CHOSEN"),
-    ("NOTES HELP 3 OF 6", "ENTER SAVES CHANGES", "UP COPIES OPEN NOTE"),
-    ("NOTES HELP 4 OF 6", "DOWN REVIEWS CHANGES", "REVIEW T OPENS TOOLS"),
-    ("NOTES HELP 5 OF 6", "TAB THEN S SHELVES", "S SHELF SESSION ONLY"),
-    ("NOTES HELP 6 OF 6", "V REVIEW SAVED TEXT", "ENTER CHECKS READBACK"),
+    ("NOTES HELP 1 OF 6 BACK", "N NEW B BROWSE", "O OPEN BY NAME"),
+    ("NOTES HELP 2 OF 6 BACK", "R RECENT P FAVORITES", "ENTER OPENS CHOSEN"),
+    ("NOTES HELP 3 OF 6 BACK", "ENTER SAVES CHANGES", "UP COPIES OPEN NOTE"),
+    ("NOTES HELP 4 OF 6 BACK", "DOWN REVIEWS CHANGES", "REVIEW T OPENS TOOLS"),
+    ("NOTES HELP 5 OF 6 BACK", "TAB THEN S SHELVES", "S SHELF SESSION ONLY"),
+    ("NOTES HELP 6 OF 6 BACK", "V REVIEW SAVED TEXT", "ENTER CHECKS READBACK"),
 )
 
 
@@ -1453,17 +1511,17 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
             raise AssertionError("Launching Notes read or modified storage before explicit input")
     if boot_index == 0:
         acknowledged_key(session, "h")
-        verify_text_pixels(shot("help-first"), "terminal", "NOTES HELP 1 OF 6", (0, -58))
+        verify_text_pixels(shot("help-first"), "terminal", "NOTES HELP 1 OF 6 BACK", (0, -58))
         # Actual digits jump directly while arrows remain available. The
         # reference must never dispatch a filesystem or editor transaction.
         help_start=len(session.output)
         exercise_notes_help_topics(session, shot)
         acknowledged_key(session, "down")
-        verify_text_pixels(shot("help-last"), "terminal", "NOTES HELP 6 OF 6", (0,-58))
+        verify_text_pixels(shot("help-last"), "terminal", "NOTES HELP 6 OF 6 BACK", (0,-58))
         acknowledged_key(session, "up")
-        verify_text_pixels(shot("help-copy"), "terminal", "NOTES HELP 5 OF 6", (0,-58))
+        verify_text_pixels(shot("help-copy"), "terminal", "NOTES HELP 5 OF 6 BACK", (0,-58))
         acknowledged_key(session, "1")
-        verify_text_pixels(shot("help-first-again"), "terminal", "NOTES HELP 1 OF 6", (0,-58))
+        verify_text_pixels(shot("help-first-again"), "terminal", "NOTES HELP 1 OF 6 BACK", (0,-58))
         acknowledged_key(session, "ret")
         verify_text_pixels(shot("help-returned"), "terminal", "HOME CANVAS NOTES", (0,-58))
         for forbidden in (NAMED_COMMIT.encode(), b"desktop Notes received complete shared names",
@@ -1489,7 +1547,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         listing = acknowledged_key(session, "ret")
         session.until(listed.decode(), 20, since=listing)
         catalog = shot("catalog")
-        verify_text_pixels(catalog, "terminal", "FIND SHARED NOTES", (0, -58))
+        verify_text_pixels(catalog, "terminal", "FIND SHARED NOTES BACK", (0, -58))
         verify_text_pixels(catalog, "terminal", "a", (0, -38))
         acknowledged_key(session, "i")
         verify_text_pixels(shot("catalog-options"), "terminal", "BROWSE OPTIONS", (0, -58))
@@ -1544,7 +1602,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         for key in ("e", "a", "ret"):
             acknowledged_key(session, key)
         filtered = shot("catalog-filtered")
-        verify_text_pixels(filtered, "terminal", "FIND SHARED NOTES", (0, -58))
+        verify_text_pixels(filtered, "terminal", "FIND SHARED NOTES BACK", (0, -58))
         verify_text_pixels(filtered, "terminal", "readme", (0, -38))
         for key in ("i", "q", "p", "x"):
             acknowledged_key(session, key)
@@ -1819,6 +1877,15 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         applied = shot("word-duplicated")
         verify_text_pixels(applied, "terminal", "viole viole", (0, -38))
         verify_text_pixels(applied, "terminal", "WORD DUPLICATED")
+        for key in ("9","e"):
+            edit_key(key)
+        last=shot("word-navigation-last")
+        verify_text_pixels(last,"terminal","WORD 02 OF 02 COL 07",(0,-19))
+        acknowledged_key(session,"h")
+        first=shot("word-navigation-first")
+        verify_text_pixels(first,"terminal","WORD 01 OF 02 COL 01",(0,-19))
+        acknowledged_key(session,"tab")
+        verify_text_pixels(shot("word-navigation-edge-cancel"),"terminal","viole viole",(0,-38))
         for key in ("u", "8", "x"):
             edit_key(key)
         verify_text_pixels(shot("word-delete-preview"), "terminal", "DELETE WORD PREVIEW", (0, -58))
@@ -1830,13 +1897,13 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
             edit_key(key)
         navigator = shot("word-navigator")
         verify_text_pixels(navigator, "terminal", "DRAFT WORD NAVIGATOR", (0, -58))
-        verify_text_pixels(navigator, "terminal", "WORD 01 OF 01", (0, -19))
+        verify_text_pixels(navigator, "terminal", "WORD 01 OF 01 COL 01", (0, -19))
         acknowledged_key(session, "s")
         word_selection = shot("word-navigation-selected")
         verify_text_pixels(word_selection, "terminal", "SELECT DRAFT RANGE", (0, -58))
         verify_text_pixels(word_selection, "terminal", "viole", (0, -38))
         acknowledged_key(session, "tab")
-        verify_text_pixels(shot("word-navigation-selection-cancel"), "terminal", "WORD 01 OF 01", (0, -19))
+        verify_text_pixels(shot("word-navigation-selection-cancel"), "terminal", "WORD 01 OF 01 COL 01", (0, -19))
         acknowledged_key(session, "ret")
         verify_text_pixels(shot("word-navigation-jump"), "terminal", "CURSOR AT WORD")
         for key in ("0", "3"):
@@ -1918,7 +1985,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(shot("draft-shelved"), "terminal", "DRAFT SHELVED")
         acknowledged_key(session, "s")
         shelf = shot("draft-shelf-preview")
-        verify_text_pixels(shelf, "terminal", "DRAFT SHELF", (0, -58))
+        verify_text_pixels(shelf, "terminal", "DRAFT SHELF       BACK", (0, -58))
         verify_text_pixels(shelf, "terminal", G1_DRAFT, (0, -38))
         verify_text_pixels(shelf, "terminal", "tmp", (0, -19))
         acknowledged_key(session, "ret")  # Preview is not a read or save.
@@ -2017,7 +2084,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(shot("reopened-before-edit"), "terminal", G1_DRAFT, (0, -38))
         back = acknowledged_key(session, "tab")
         returned = shot("browse-return-after-read")
-        verify_text_pixels(returned, "terminal", "FIND SHARED NOTES", (0, -58))
+        verify_text_pixels(returned, "terminal", "FIND SHARED NOTES BACK", (0, -58))
         verify_text_pixels(returned, "terminal", "tmp", (0, -38))
         if any(mark in session.output[back:] for mark in (
                 b"desktop broker read named selected-volume file", NAMED_COMMIT.encode(),
@@ -2089,7 +2156,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         acknowledged_key(session, "ret")
         acknowledged_key(session, "r")
         recent = shot("recent-copies")
-        verify_text_pixels(recent, "terminal", "RECENT NOTES", (0, -58))
+        verify_text_pixels(recent, "terminal", "RECENT NOTES      BACK", (0, -58))
         verify_text_pixels(recent, "terminal", "fork", (0, -38))
         local_list_start = acknowledged_key(session, "i")
         verify_text_pixels(shot("recent-options"), "terminal", "RECENT OPTIONS", (0, -58))
@@ -2106,7 +2173,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(shot("favorite-inspected-pin"), "terminal", "NOTE PINNED")
         acknowledged_key(session, "g")
         jump=shot("favorite-inspected-go")
-        verify_text_pixels(jump,"terminal","FAVORITE NOTES",(0,-58))
+        verify_text_pixels(jump,"terminal","FAVORITE NOTES    BACK",(0,-58))
         verify_text_pixels(jump,"terminal","fork",(0,-38))
         acknowledged_key(session,"tab")
         back=shot("favorite-inspected-go-return")
@@ -2213,7 +2280,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(shot("edit-saved"), "terminal", "SAVED V VERIFY")
         acknowledged_key(session, "tab")
         favorite_return = shot("favorite-return-after-save")
-        verify_text_pixels(favorite_return, "terminal", "FAVORITE NOTES", (0, -58))
+        verify_text_pixels(favorite_return, "terminal", "FAVORITE NOTES    BACK", (0, -58))
         verify_text_pixels(favorite_return, "terminal", "tmp", (0, -38))
         clear_pins_start = acknowledged_key(session, "i")
         acknowledged_key(session, "c")
@@ -2239,7 +2306,7 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(shot("discard-reboot-draft"), "terminal", "DISCARD THIS DRAFT", (0, -58))
         acknowledged_key(session, "d")
         discarded = shot("discarded-to-browse")
-        verify_text_pixels(discarded, "terminal", "FIND SHARED NOTES", (0, -58))
+        verify_text_pixels(discarded, "terminal", "FIND SHARED NOTES BACK", (0, -58))
         verify_text_pixels(discarded, "terminal", "a", (0, -38))
         verify_text_pixels(discarded, "terminal", "DRAFT DISCARDED")
         acknowledged_key(session, "tab")
@@ -2635,6 +2702,20 @@ def exercise_launcher_app_rows(session: QemuSession, folder: Path, size: tuple[i
         if app == "Terminal":
             icons = session.shot(folder / "desktop-0-native-launcher-icons.ppm")
             verify_text_pixels(icons, "launcher-title", "APPLICATIONS")
+            for tile in (20,120,252,412,528,582):
+                if color_at(icons,tile,height-34)!=bytes((236,241,253)):
+                    raise AssertionError("Native dock corner did not retain the dock background")
+            if color_at(icons,22,height-34)!=bytes((83,65,145)) or color_at(icons,22,height-10)!=bytes((255,255,255)):
+                raise AssertionError("Rounded dock button or active indicator lost its interior")
+            # The native rounded outline preserves the underlying exact
+            # pixels outside its top corners and its full border within.
+            top = height - 225
+            for x in (*range(20, 24), *range(356, 360)):
+                if color_at(icons, x, top) != color_at(original, x, top):
+                    raise AssertionError("Rounded launcher corner did not preserve underlying pixels")
+            for x in (24, 100, 355):
+                if color_at(icons, x, top) != bytes((155, 171, 204)):
+                    raise AssertionError("Rounded launcher top border is missing")
             # At local row two, the folder has a short tab, while Terminal
             # has a complete top edge. Require the clear padding as well.
             ink, background = bytes((38, 53, 80)), bytes((215, 224, 255))
@@ -2997,8 +3078,20 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
     verify_text_pixels(screen("contrast-summary-base-return"),"contrast-summary-base-role","ACTION")
     move("tab",2)
     choose()  # Back to Summary focus.
+    move("up")  # CHANGE is before Summary; both read-only routes preserve the candidate.
+    choose()
+    delta=screen("contrast-delta")
+    verify_text_pixels(delta,"appearance-title","RATIO CHANGES")
+    verify_text_pixels(delta,"contrast-delta-header","NEXT MINUS BASE")
+    for i,(role,value) in enumerate(zip(("SHELL","DOCK","ACTIVE","INACTIVE","ACTION"),("UP 03.49","UP 02.66","UP 00.26","UP 01.67","DN 00.74"))):
+        verify_text_pixels(delta,f"contrast-delta-role-{i}",role)
+        verify_text_pixels(delta,f"contrast-delta-value-{i}",value)
+        verify_text_pixels(delta,f"contrast-delta-pass-{i}","SAME")
     move("tab")
+    choose()
+    move("tab",2)
     choose()  # Return to same comparison, Ratio focused.
+
     verify_text_pixels(screen("contrast-returned"), "appearance-title", "THEME STUDIO")
     move("tab", 3)
     choose()  # Inspect the candidate on the real desktop.
@@ -3361,6 +3454,13 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
     verify_text_pixels(alias, "app-search-count", "1 APP")
     verify_text_pixels(alias, "search-files", "FILE MANAGER")
     clear_query("browse")
+    for char in "documents":
+        acknowledged_key(session, char, query)
+    documents = session.shot(folder / "desktop-0-app-search-documents-alias.ppm")
+    verify_text_pixels(documents, "search-query", "DOCUMENTS")
+    verify_text_pixels(documents, "app-search-count", "1 APP")
+    verify_text_pixels(documents, "search-files", "FILE MANAGER")
+    clear_query("documents")
     for char in "open":
         acknowledged_key(session, char, query)
     ambiguous = session.shot(folder / "desktop-0-app-search-ambiguous.ppm")
@@ -3442,6 +3542,16 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
             raise AssertionError("Selecting Notes replaced the pending Terminal input")
     if b"desktop Notes opened from launcher" in session.output[since:]:
         raise AssertionError("Notes opened over an active Terminal command")
+    # A pointer in an ordinary Terminal edit row is not a Notes
+    # action and must never insert or submit an editor character.
+    px,py,_=text_field_bounds(restored,"terminal");point=(px+30,py+7)
+    move_pointer(session,center,point);start=len(session.output)
+    pointer_button(session,point,1);pointer_button(session,point,0);move_pointer(session,point,center)
+    same=settled_frame(session,folder/"desktop-0-terminal-notes-pointer-ignored.ppm")
+    if frame_region(same,(x,y,x+span,y+14))!=frame_region(pending,(x,y,x+span,y+14)):
+        raise AssertionError("Notes pointer candidate altered ordinary Terminal input")
+    if b"desktop Notes menu pointer acknowledged" in session.output[start:]:
+        raise AssertionError("Ordinary Terminal admitted a Notes menu action")
     acknowledged_key(session, "tab")  # Explicitly discard the unsubmitted editor line.
     since = len(session.output)
     click_notes()
@@ -3450,7 +3560,51 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
                        "terminal", "HOME CANVAS NOTES", (0, -58))
     if NAMED_COMMIT.encode() in session.output[since:]:
         raise AssertionError("Pointer launch submitted a storage command")
-    acknowledged_key(session, "tab")  # Close the blank Notes menu.
+    # Click the menu's visible N New label; the action only changes the
+    # Notes page. A second press on the old location cannot type into it.
+    menu=settled_frame(session,folder/"desktop-0-notes-menu-pointer-before.ppm")
+    tx,ty,tw=text_field_bounds(menu,"terminal");point=(tx+30,ty+7)
+    move_pointer(session,center,point);start=len(session.output)
+    pointer_button(session,point,1)
+    session.until("desktop Notes menu pointer acknowledged",20,since=start)
+    pointer_button(session,point,0);move_pointer(session,point,center)
+    new_note=settled_frame(session,folder/"desktop-0-notes-menu-pointer-new.ppm")
+    verify_text_pixels(new_note,"terminal","NEW NOTE NAME",(0,-58))
+    move_pointer(session,center,point);ignored=len(session.output)
+    pointer_button(session,point,1);pointer_button(session,point,0);move_pointer(session,point,center)
+    unchanged=settled_frame(session,folder/"desktop-0-notes-menu-pointer-context-inert.ppm")
+    if frame_region(new_note,(tx,ty-38,tx+tw,ty+14))!=frame_region(unchanged,(tx,ty-38,tx+tw,ty+14)):
+        raise AssertionError("Stale Notes-menu pointer typed into the name form")
+    if any(mark in session.output[ignored:] for mark in
+           (b"desktop Notes menu pointer acknowledged",NAMED_COMMIT.encode(),b"desktop broker read named selected-volume file")):
+        raise AssertionError("Stale Notes pointer navigation dispatched a read or write")
+    acknowledged_key(session, "tab")  # Close the empty new-note form.
+    start=len(session.output);click_notes()
+    session.until("desktop Notes opened from launcher",20,since=start)
+    point=(tx+8*12+25,ty-38+7)
+    move_pointer(session,center,point);start=len(session.output)
+    pointer_button(session,point,1)
+    session.until("desktop Notes menu pointer acknowledged",20,since=start)
+    pointer_button(session,point,0);move_pointer(session,point,center)
+    help_page=settled_frame(session,folder/"desktop-0-notes-menu-pointer-help.ppm")
+    verify_text_pixels(help_page,"terminal","NOTES HELP 1 OF 6 BACK",(0,-58))
+    point=(tx+18*12+20,ty-58+7)
+    move_pointer(session,center,point);start=len(session.output)
+    pointer_button(session,point,1)
+    session.until("desktop Notes menu pointer acknowledged",20,since=start)
+    pointer_button(session,point,0);move_pointer(session,point,center)
+    verify_text_pixels(settled_frame(session,folder/"desktop-0-notes-menu-pointer-back.ppm"),
+                       "terminal","HOME CANVAS NOTES",(0,-58))
+    point=(tx+15*12+18,ty-38+7)
+    move_pointer(session,center,point);start=len(session.output)
+    pointer_button(session,point,1)
+    session.until("desktop Notes menu pointer closed",20,since=start)
+    pointer_button(session,point,0);move_pointer(session,point,center)
+    verify_text_pixels(settled_frame(session,folder/"desktop-0-notes-menu-pointer-close.ppm"),
+                       "terminal","TERMINAL READY N NOTES")
+    if any(marker in session.output[start:] for marker in
+           (NAMED_COMMIT.encode(),b"desktop broker read named selected-volume file")):
+        raise AssertionError("Menu close touched storage")
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
     # Use the ordinary Apps Search alias; the existing Notes launcher gate
     # remains responsible for the actual editor opening.
@@ -3534,7 +3688,7 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     before = acknowledged_key(session, "v", opened)
     disk_order = shot("open")
     expect_spacing(disk_order, baseline)
-    expect(disk_order, 0, "SHARED FILES")
+    expect(disk_order, 0, "SHARED FILES    F FIND")
     expect(disk_order, 1, "DISK ORDER  1/3")
     expect(disk_order, 2, "> FILE README")
     expect(disk_order, 3, "  FILE A")
@@ -3587,7 +3741,7 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     for key in ("up", "ret", "w", "down", "ret"):
         acknowledged_key(session, key, action)
     applied = settled_frame(session, folder / "desktop-0-files-saved-view-applied.ppm")
-    expect(applied, 0, "SHARED FILES")
+    expect(applied, 0, "SHARED FILES    F FIND")
     expect(applied, 1, "NAME A TO Z 1/1")
     expect(applied, 2, "> FILE README")
     expect(applied, 3, " ")
@@ -3679,7 +3833,7 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     acknowledged_key(session, "g", action)
     acknowledged_key(session, "ret", action)
     selected = settled_frame(session, folder / "desktop-0-files-shortlist-selected.ppm")
-    expect(selected, 0, "SHARED FILES")
+    expect(selected, 0, "SHARED FILES    F FIND")
     expect(selected, 2, "> FILE README")
     expect(selected, 5, "SHORTLIST SELECTED")
     scope_changed = len(session.output)
@@ -3853,7 +4007,7 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     for key in ("z", "f"):
         acknowledged_key(session, key, action)
     ext_filter = shot("extension-filter")
-    expect(ext_filter, 0, "EXT NONE")
+    expect(ext_filter, 0, "EXT NONE        F FIND")
     expect(ext_filter, 1, "NAME A TO Z 1/2")
     expect(ext_filter, 2, "> FILE A")
     expect(ext_filter, 3, "  FILE README")
@@ -3865,7 +4019,7 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     expect(active, 3, "ACTIVE FILTER FILES 2")
     acknowledged_key(session, "c", action)
     cleared = shot("extension-filter-cleared")
-    expect(cleared, 0, "SHARED FILES")
+    expect(cleared, 0, "SHARED FILES    F FIND")
     expect(cleared, 3, "  DIR DOCS")
     expect(cleared, 5, "EXT FILTER CLEARED")
     for key in ("z", "s"):
@@ -3933,12 +4087,12 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     acknowledged_key(session, "o", action)
     reader = shot("reader-text")
     expect_spacing(reader, baseline)
-    expect(reader, 0, "READER TEXT")
+    expect(reader, 0, "READER TEXT     F FIND")
     expect(reader, 1, "README")
     expect(reader, 2, "> " + PAYLOAD)
     acknowledged_key(session, "x", action)
     hexadecimal = shot("reader-hex")
-    expect(hexadecimal, 0, "READER HEX")
+    expect(hexadecimal, 0, "READER HEX      F FIND")
     expect(hexadecimal, 2, "> 0: 71 75 69 65")
     expect(hexadecimal, 4, "  8: 74 65")
     acknowledged_key(session, "down", action)
@@ -3972,6 +4126,9 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     expect(matches, 2, "> 1:3 E")
     acknowledged_key(session, "down", action)
     expect(shot("reader-match-list-preview"), 3, "> 2:9 E")
+    acknowledged_key(session,"c",action)
+    expect(shot("reader-match-list-nearest"),2,"> 1:3 E")
+    acknowledged_key(session,"down",action)
     acknowledged_key(session, "tab", action)
     expect(shot("reader-match-list-cancel"), 5, "MATCHES 2 AT BYTE 3")
     acknowledged_key(session, "a", action)
@@ -4210,6 +4367,13 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     acknowledged_key(session, "tab", action)
     acknowledged_key(session, "s", action)
     expect(shot("reader-byte-occurrence-return"), 2, "> 65 X2")
+    acknowledged_key(session,"i",action)
+    acknowledged_key(session,"n",action)
+    nearest=shot("reader-byte-occurrence-nearest")
+    expect(nearest,2,"OCC 2 OF 2")
+    expect(nearest,3,"OFFSET 9")
+    acknowledged_key(session,"tab",action)
+    acknowledged_key(session,"tab",action)
     acknowledged_key(session, "y", action)
     expect(shot("reader-byte-page"), 1, "PAGE FREQ ALL")
     acknowledged_key(session, "o", action)
@@ -4225,10 +4389,19 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     acknowledged_key(session, "c", action)
     totals = shot("reader-byte-class-totals")
     for row, label in enumerate(("PAGE TOTAL 10 BYTES", "LETTERS 9", "DIGITS 0", "SPACE 1",
-                                 "PUNCT 0", "BINARY 0", "ALL CLASSES TAB BACK")):
+                                 "PUNCT 0", "BINARY 0", "P PERCENT TAB BACK")):
         expect(totals, row, label)
     acknowledged_key(session, "i", action) # Totals is read-only.
     expect(shot("reader-byte-class-totals-inert"), 0, "PAGE TOTAL 10 BYTES")
+    acknowledged_key(session, "p", action)
+    ratios = shot("reader-byte-class-percent")
+    for row, label in enumerate(("PAGE PCT 10 BYTES", "LETTERS 90 PCT", "DIGITS 0 PCT", "SPACE 10 PCT",
+                                 "PUNCT 0 PCT", "BINARY 0 PCT", "FLOOR PCT TAB BACK")):
+        expect(ratios, row, label)
+    acknowledged_key(session, "i", action)
+    expect(shot("reader-byte-class-percent-inert"), 0, "PAGE PCT 10 BYTES")
+    acknowledged_key(session, "tab", action)
+    expect(shot("reader-byte-class-percent-return"), 0, "PAGE TOTAL 10 BYTES")
     acknowledged_key(session, "tab", action)
     expect(shot("reader-byte-class-totals-return"), 2, "> 20 X1")
     acknowledged_key(session, "i", action)
@@ -4262,7 +4435,7 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     acknowledged_key(session, "tab", action)
     acknowledged_key(session, "tab", action)
     back = shot("reader-returned")
-    expect(back, 0, "SHARED FILES")
+    expect(back, 0, "SHARED FILES    F FIND")
     expect(back, 4, "> FILE README")
     verify_text_pixels(back, "files-note", PAYLOAD)
     acknowledged_key(session, "v", closed)
@@ -4793,6 +4966,20 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             click(center, (295, height - 88))
             verify_text_pixels(shot("display-tools"), "settings-title", "DISPLAY TOOLS")
             click(center, (100, height - 183))
+            off=shot("display-grid-fine-off")
+            click(center,(270,height-94))
+            fine=shot("display-grid-fine")
+            verify_text_pixels(fine,"settings-title","GRID EVERY 16 PIXELS",(6,37))
+            x=width-16
+            if color_at(fine,x,49)==color_at(off,x,49) or color_at(fine,x+1,49)!=color_at(off,x+1,49):
+                raise AssertionError("16-pixel grid did not preserve exact line spacing")
+            click(center,(100,height-94))
+            verify_text_pixels(shot("display-grid-fine-home"),"display-tools-grid","GRID 16")
+            click(center,(190,height-82))
+            verify_text_pixels(shot("display-grid-fine-reset"),"display-tools-grid","GRID OFF")
+            click(center,(290,height-82))
+            verify_text_pixels(shot("display-grid-fine-undo"),"display-tools-grid","GRID 16")
+            click(center,(100,height-183))
             click(center, (190, height - 133))
             click(center, (100, height - 94))
             verify_text_pixels(shot("display-tools-grid-on"), "display-tools-grid", "GRID 32")
@@ -4806,6 +4993,19 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
             verify_text_pixels(restored, "display-tools-undo", "REDO READY")
             click(center, (160, height - 55))
             verify_text_pixels(shot("display-presets"), "settings-title", "DISPLAY PRESETS")
+            click(center,(270,height-145))
+            verify_display_preset(shot("display-fine-preset-review"),"FINE WORK",("32 PX","OFF","OFF"),("16 PX","OFF","ON"))
+            click(center,(100,height-82))
+            verify_text_pixels(shot("display-fine-preset-cancel"),"settings-title","DISPLAY PRESETS")
+            click(center,(270,height-145));click(center,(270,height-82))
+            click(center,(100,height-82))
+            fine=shot("display-fine-preset-applied")
+            verify_text_pixels(fine,"display-tools-grid","GRID 16")
+            verify_text_pixels(fine,"display-tools-area","AREA ON")
+            click(center,(290,height-82))
+            verify_text_pixels(shot("display-fine-preset-undo"),"display-tools-grid","GRID 32")
+            click(center,(160,height-55))
+
             click(center, (160, height - 183))
             verify_display_preset(shot("display-preset-review"), "FOCUS WORK",
                                   ("32 PX","OFF","OFF"), ("OFF","ON","ON"))
@@ -5119,7 +5319,7 @@ def utility_keys(session: QemuSession, *keys: str) -> None:
     # Direct physical key presses through the authenticated PID1 modal;
     # no UART typing or injection into the calculator model.
     allowed = {"shift-equal", "shift-a", "shift-8", "shift-5", "minus", "slash",
-               "equal", "backspace", "s", "x", "e", "n", "h", "t", "f", "k", "m", "g", "i", *"0123456789"}
+               "equal", "backspace", "s", "x", "e", "c", "n", "h", "t", "f", "k", "m", "g", "i", *"0123456789"}
     for key in keys:
         if key not in allowed:
             raise AssertionError("unapproved physical utility key")
@@ -5225,6 +5425,22 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     history = shot("calculator-history-list")
     verify_text_pixels(history, "settings-title", "CALC HISTORY")
     verify_text_pixels(history, "calculator-history-row-0", "1 RESULT 16")
+    click(utility_park,(318,height-274))
+    summary=shot("calculator-history-summary")
+    verify_text_pixels(summary,"settings-title","CALC SUMMARY")
+    for field,value in (("count","1"),("min","16"),("max","16"),("total","16")):
+        verify_text_pixels(summary,"calculator-summary-"+field,value)
+    click(utility_park,(270,height-90))
+    stats=shot("calculator-history-statistics")
+    verify_text_pixels(stats,"settings-title","CALC STATISTICS")
+    for i,value in enumerate(("16","0","1","16","0","1")):
+        verify_text_pixels(stats,f"calculator-stats-{i}",value)
+    enter_utility("9","x")
+    click(utility_park,(100,height-90))
+    verify_text_pixels(shot("calculator-statistics-back"),"settings-title","CALC SUMMARY")
+    click(utility_park,(100,height-90))
+    verify_text_pixels(shot("calculator-summary-back"),"calculator-history-row-0","1 RESULT 16")
+    press("tab","desktop Apps keyboard focus advanced")
     press("ret", selected)
     detail = shot("calculator-history-detail")
     verify_text_pixels(detail, "calculator-history-detail-title", "CALC HISTORY ITEM")
@@ -5484,6 +5700,22 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(ce,"calculator-status","ENTER SECOND NUMBER")
     enter_utility("3","equal")
     verify_text_pixels(shot("calculator-clear-entry-result"),"calculator-value","15")
+    enter_utility("x","1","2","shift-equal")
+    pending=shot("calculator-cancel-op-ready")
+    verify_text_pixels(pending,"calculator-clear-entry","UNDO")
+    click(utility_park,(310,height-213))
+    restored=shot("calculator-cancel-op-pointer")
+    verify_text_pixels(restored,"calculator-first","NONE")
+    verify_text_pixels(restored,"calculator-value","12")
+    verify_text_pixels(restored,"calculator-status","OPERATOR CANCELED")
+    enter_utility("shift-8","9","c")
+    busy=shot("calculator-cancel-op-busy")
+    verify_text_pixels(busy,"calculator-first","12")
+    verify_text_pixels(busy,"calculator-value","9")
+    enter_utility("e","c")
+    restored=shot("calculator-cancel-op-key")
+    verify_text_pixels(restored,"calculator-first","NONE")
+    verify_text_pixels(restored,"calculator-value","12")
     click(utility_park, (310, height - 62))  # Back to Settings.
     verify_text_pixels(shot("calculator-back"), "settings-title", "SETTINGS")
     click(utility_park, (60, height - 24))
@@ -5640,6 +5872,28 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
         verify_text_pixels(byte_order, "converter-byte-order", label, (0,254-offset))
     enter_utility("1","x","n")
     verify_text_pixels(shot("converter-byte-order-inert"),"converter-byte-order","80 00 00 01",(0,52))
+    click(utility_park,(227,height-62))
+    words=shot("converter-word-halves")
+    for offset,label in ((254,"16 BIT WORD HALVES"),(230,"HIGH WORD"),(158,"LOW WORD")):
+        verify_text_pixels(words,"converter-byte-order",label,(0,254-offset))
+    for offset,label in ((206,"32768"),(182,"8000"),(134,"1"),(110,"1")):
+        verify_text_pixels(words,"converter-word-half-value",label,(0,206-offset))
+    click(utility_park,(145,height-62))
+    signed_words=shot("converter-word-signed")
+    verify_text_pixels(signed_words,"converter-byte-order","SIGNED WORD HALVES")
+    for offset,label in ((206,"-32768"),(182,"8000"),(134,"1"),(110,"1")):
+        verify_text_pixels(signed_words,"converter-word-half-value",label,(0,206-offset))
+    enter_utility("9","x")
+    click(utility_park,(310,height-62))
+    verify_text_pixels(shot("converter-word-back"),"converter-byte-order","80 00 00 01",(0,52))
+    click(utility_park,(318,height-274))
+    swapped=shot("converter-swap-preview")
+    verify_text_pixels(swapped,"converter-byte-order","SWAP PREVIEW ONLY")
+    for offset,label in ((206,"16777344"),(182,"1000080"),(134,"98304"),(110,"18000")):
+        verify_text_pixels(swapped,"converter-word-half-value",label,(0,206-offset))
+    enter_utility("9","x")
+    click(utility_park,(310,height-62))
+    verify_text_pixels(shot("converter-swap-back"),"converter-byte-order","80 00 00 01",(0,52))
     # Bit position inspector stays in the typed word; no memory is accessed.
     click(utility_park,(145,height-62))
     bit_zero=shot("converter-bit-position-zero")
@@ -5921,10 +6175,23 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(inert,"capacity-fit-amount",str(1099511627899-2000000000))
     click(utility_park,(100,height-94))
     usage=shot("capacity-fit-usage")
-    for offset,label in ((254,"USED FLOOR PERCENT"),(231,"OVER CAPACITY"),(208,"SHORTFALL B"),(185,str(1099511627899-2000000000)),(162,"ENTERED VALUES ONLY"),(139,"NO DEVICE READ")):
+    for offset,label in ((254,"USED FLOOR PERCENT"),(231,"OVER CAPACITY"),(208,"SHORTFALL B"),(185,str(1099511627899-2000000000)),(162,"COVERAGE FLOOR PERCENT"),(139,"0")):
         verify_text_pixels(usage,"capacity-unit-counts",label,(0,254-offset))
     click(utility_park,(100,height-62))
     verify_text_pixels(shot("capacity-fit-usage-return"),"capacity-fit-status","SHORTFALL B")
+    click(utility_park,(270,height-94))
+    limit_units=shot("capacity-fit-limit-units")
+    for offset,label in ((254,"LIMIT UNIT COUNT"),(231,"WHOLE UNITS ONLY"),(208,"GB"),(185,"2"),(162,"GIB"),(139,"1")):
+        verify_text_pixels(limit_units,"capacity-unit-counts",label,(0,254-offset))
+    click(utility_park,(270,height-62))
+    pad_fit=shot("capacity-rounded-limit-fit")
+    for offset,label in ((254,"ROUNDED LIMIT FIT"),(231,"GB"),(208,"PADDED BYTES"),(185,"1100000000000"),(162,"PADDED SHORTFALL"),(139,"1098000000000")):
+        verify_text_pixels(pad_fit,"capacity-unit-counts",label,(0,254-offset))
+    enter_utility("9","s")
+    click(utility_park,(100,height-62))
+    verify_text_pixels(shot("capacity-rounded-limit-return"),"capacity-unit-counts","LIMIT UNIT COUNT")
+    click(utility_park,(100,height-62))
+    verify_text_pixels(shot("capacity-fit-limit-units-return"),"capacity-fit-status","SHORTFALL B")
     click(utility_park,(250,height-62))
     click(utility_park,(260,height-62))
     click(utility_park, (310, height - 62))
@@ -6882,6 +7149,14 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((84,height-57))
     move_pointer(session,pointer,park);pointer=park
     verify_large_native_fields(shot("contrast-summary-large-returned"),contrast_fields)
+    click((190,height-57))
+    move_pointer(session,pointer,park);pointer=park
+    delta=shot("contrast-delta-large")
+    fields=[(42,249,306,"NEXT MINUS BASE")]
+    for i,(role,value) in enumerate(zip(("SHELL","DOCK","ACTIVE","INACTIVE","ACTION"),("UP 03.49","UP 02.66","UP 00.26","UP 01.67","DN 00.74"))):
+        fields.extend(((42,203-23*i,120,role),(168,203-23*i,96,value),(266,203-23*i,82,"SAME")))
+    verify_large_native_fields(delta,fields)
+    click((84,height-57))
     acknowledged_key(session,"a","R031.1 application launcher CLOSED")
     verify_crystal_light(shot("contrast-large-unchanged"))
     # Long indexed keywords must stay readable without executing the route.
@@ -6897,7 +7172,9 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     verify_large_native_fields(review,((42,249,306,"CONVERTER"),(42,225,306,"OPENS VIEW ONLY"),
         (164,201,184,"EXACT MATCH"),(42,177,306,"RADIX HEX BINARY BITS"),(42,154,306,"DURATION SECONDS OCTAL"),(42,131,306,"BASES")))
     click((100,height-80))
-    verify_text_pixels(shot("command-review-large-cancel"),"search-query","CONVERTER",(0,-81))
+    # Large Labels is still enabled; review cancel preserves the exact
+    # enlarged query at its 21-row geometry, not the ordinary 14-row text.
+    verify_large_native_fields(shot("command-review-large-cancel"),((42,253,192,"CONVERTER"),))
     # A is printable search input here, not a launcher shortcut. Use the
     # visible Close dock action and verify an actual dismissed frame.
     click((65,height-25))
@@ -6990,6 +7267,19 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
                 if (color_at(advanced_status,42+dx,height-245+i*26+dy)==bytes((38,53,80)))!=bool(lit):
                     raise AssertionError(f"Advanced access status does not reflect the live setting: {label}")
     acknowledged_key(session, "a", "desktop Settings closed")
+    # Large search input uses the same real query lane and caret hit
+    # geometry. Verify the entire rendered query and pointer-selected stop.
+    acknowledged_key(session, "a", "R031.1 application launcher OPEN")
+    acknowledged_key(session, "s", "desktop Apps search opened")
+    for char in "documents":
+        acknowledged_key(session, char, "desktop Apps search query acknowledged")
+    click((96,height-164))
+    move_pointer(session,pointer,park);pointer=park
+    large_search=shot("app-search-large-query")
+    verify_large_native_fields(large_search,((42,173,192,"DOCUMENTS"),))
+    if any(color_at(large_search,x,height-151)!=bytes((38,53,80)) for x in range(95,98)):
+        raise AssertionError("Large App Search caret does not match its physical insertion stop")
+    click((60,height-25))  # Close Apps via its real dock action.
     click((460, height - 25))  # Settings; do not change any reading aid.
     click((115, height - 200))  # Display and Windows.
     click((295,height-88))  # Display Tools
@@ -8717,15 +9007,51 @@ def exercise_files_to_notes(session: QemuSession, folder: Path, index: int) -> N
         verify_text_pixels(shot(f"row-{row}"), f"files-browser-{row}", label)
 
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
-    acknowledged_key(session, "v", "desktop Files browser opened")
-    for key in ("down", "down", "d"):
-        acknowledged_key(session, key, action)
+    if index == 0:
+        baseline=shot("browse-entry")
+        verify_text_pixels(baseline,"files-browse-button","V BROWSE/CLOSE")
+        pointer=re.findall(rb"desktop physical pointer x=0x([0-9a-f]{8}) y=0x([0-9a-f]{8})",session.output)
+        if not pointer:raise AssertionError("No current pointer before Files browse action")
+        previous=tuple(int(coordinate,16) for coordinate in pointer[-1])
+        x,y,_=text_field_bounds(baseline,"files-browse-button")
+        target=(x+50,y+7)
+        move_pointer(session,previous,target)
+        for step,expected in enumerate(("desktop Files browser opened","desktop Files browser closed","desktop Files browser opened")):
+            if step==1:
+                # Unlike a typed V inside a filter, an explicit close
+                # button must close the private Files pane, not edit text.
+                for key in ("f","z"):
+                    acknowledged_key(session,key,action)
+                verify_text_pixels(shot("filter-before-pointer-close"),"files-browser-1","FIND Z")
+            start=len(session.output)
+            pointer_button(session,target,1);session.until(expected,20,since=start)
+            pointer_button(session,target,0)
+        center=(baseline[0]//2,baseline[1]//2)
+        move_pointer(session,target,center)
+        opened=shot("browse-pointer-open")
+        verify_text_pixels(opened,"files-browser-0","SHARED FILES    F FIND")
+        verify_text_pixels(opened,"files-browser-1","DISK ORDER  1/3")
+        x,y,_=text_field_bounds(opened,"files-browser-4")
+        row=(x+80,y+7)
+        move_pointer(session,center,row)
+        boundary=len(session.output)
+        pointer_button(session,row,1)
+        session.until("desktop Files pointer selection acknowledged",20,since=boundary)
+        pointer_button(session,row,0);move_pointer(session,row,center)
+        verify_text_pixels(shot("pointer-folder-selected"),"files-browser-4","> DIR DOCS")
+        if any(marker in session.output[boundary:] for marker in (NAMED_COMMIT.encode(),named_read.encode(),open_confirm.encode())):
+            raise AssertionError("Single-click Files selection opened or mutated an entry")
+        acknowledged_key(session,"d",action)
+    else:
+        acknowledged_key(session, "v", "desktop Files browser opened")
+        for key in ("down", "down", "d"):
+            acknowledged_key(session, key, action)
     expect(5, "FOLDERS CANNOT OPEN")
     for key in ("up", "f", "a", "tab"):
         acknowledged_key(session, key, action)
     launch = shot("action")
     verify_text_pixels(launch, "files-browser-3", "> FILE A")
-    verify_text_pixels(launch, "files-browser-6", "D OPEN IN NOTES")
+    verify_text_pixels(launch, "files-browser-6", "D OPEN IN NOTES O READ")
     begin = acknowledged_key(session, "d", open_confirm)
     confirm = shot("confirm")
     verify_text_pixels(confirm, "terminal", "OPEN FILE IN NOTES", (0, -58))
@@ -9328,6 +9654,234 @@ def rejected_namespaces(qemu: str, iso: Path, ovmf: Path, fixture_tool: Path,
         checked_run([str(fixture_tool), "--namespace-fault", kind, "--output", str(disk)])
         verify_guard(original, disk.read_bytes())
         denied_boot(qemu, iso, ovmf, disk, folder, f"namespace-{kind}")
+
+
+def verify_notes_content_rejection(frame, status: str) -> None:
+    """Exact retained Notes rejection footer and read-only Reader hint.
+
+    The Notes field starts at client y=162 and the Terminal footer at 181.
+    Preserve the exact 19-row displacement; no tolerance or glyph skipping.
+    """
+    verify_text_pixels(frame,"terminal",status)
+    verify_text_pixels(frame,"terminal","TAB THEN O READER",(0,-19))
+
+
+def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Path,
+                              original: bytes, folder: Path) -> None:
+    # Independent healthy GPT fixture with ordinary accessible bytes which
+    # the bounded Notes editor cannot represent. The default golden medium
+    # and ordinary persistence journey are unchanged.
+    with tempfile.TemporaryDirectory(prefix="notes-content-") as temporary:
+        disk = Path(temporary) / "notes-content.raw"
+        checked_run([str(fixture_tool), "--notes-content", "--output", str(disk)])
+        before = disk.read_bytes()
+        verify_guard(original, before)
+        process, sock, session = spawn(qemu, iso, ovmf, disk, folder, "notes-content")
+        action = "desktop Files browser action acknowledged"
+        def shot(name):
+            return settled_frame(session, folder / f"notes-content-{name}.ppm")
+        try:
+            session.until(READY, 45)
+            acknowledged_key(session, "1", "R031.1 user switched to Files app")
+            acknowledged_key(session, "v", "desktop Files browser opened")
+            for filename, status, heading, content in (
+                ("longnote", "FILE OVER 20 BYTES", "READER TEXT     F FIND", "> ABCDEFGHIJKLMNOPQRST"),
+                ("binary", "NOT PLAIN TEXT", "READER HEX      F FIND", "> 0: 00 01 7F FF"),
+            ):
+                if filename=="longnote":
+                    base=shot("find-pointer-entry")
+                    verify_text_pixels(base,"files-browser-0","SHARED FILES    F FIND")
+                    center=(base[0]//2,base[1]//2)
+                    x,y,_=text_field_bounds(base,"files-browser-0")
+                    target=(x+16*12+30,y+7)
+                    move_pointer(session,center,target)
+                    start=len(session.output)
+                    pointer_button(session,target,1)
+                    session.until("desktop Files filter action acknowledged",20,since=start)
+                    pointer_button(session,target,0);move_pointer(session,target,center)
+                    verify_text_pixels(shot("find-pointer-edit"),"files-browser-0","SHARED FILES    TAB OK")
+                    for char in filename:acknowledged_key(session,char,action)
+                    move_pointer(session,center,target);start=len(session.output)
+                    pointer_button(session,target,1)
+                    session.until("desktop Files filter action acknowledged",20,since=start)
+                    pointer_button(session,target,0);move_pointer(session,target,center)
+                    verify_text_pixels(shot("find-pointer-applied"),"files-browser-0","SHARED FILES    F FIND")
+                else:
+                    for key in ("c", "f", *filename, "tab"):
+                        acknowledged_key(session, key, action)
+                verify_text_pixels(shot(filename+"-selection"), "files-browser-2", "> FILE "+filename.upper())
+                boundary = acknowledged_key(session, "d", "desktop Files selected name presented for Notes confirmation")
+                verify_text_pixels(shot(filename+"-confirmation"), "terminal", filename.upper(), (0,-38))
+                acknowledged_key(session,"ret")
+                failed=shot(filename+"-limit")
+                verify_notes_content_rejection(failed,status)
+                if any(marker in session.output[boundary:] for marker in (
+                        NAMED_COMMIT.encode(), b"desktop broker read named selected-volume file")):
+                    raise AssertionError("Unsupported Notes content was committed or accepted as editable")
+                acknowledged_key(session,"tab","desktop Notes returned to Files")
+                returned=shot(filename+"-returned")
+                verify_text_pixels(returned,"files-browser-2","> FILE "+filename.upper())
+                if filename=="longnote":
+                    verify_text_pixels(returned,"files-browser-6","D OPEN IN NOTES O READ")
+                    x,y,_=text_field_bounds(returned,"files-browser-6")
+                    point=(x+16*12+35,y+7)
+                    center=(returned[0]//2,returned[1]//2)
+                    move_pointer(session,center,point)
+                    start=len(session.output)
+                    pointer_button(session,point,1)
+                    session.until("desktop Files Reader action acknowledged",20,since=start)
+                    pointer_button(session,point,0)
+                    move_pointer(session,point,center)
+                else:
+                    acknowledged_key(session,"o",action)
+                reader=shot(filename+"-reader")
+                verify_text_pixels(reader,"files-browser-0",heading)
+                verify_text_pixels(reader,"files-browser-1",filename.upper())
+                verify_text_pixels(reader,"files-browser-2",content)
+                if filename=="longnote":
+                    # Same visible-row pointer intent, now owned by the Reader.
+                    center=(reader[0]//2,reader[1]//2)
+                    for field in ("files-browser-3","files-browser-4"):
+                        sx,sy,_=text_field_bounds(reader,field);point=(sx+60,sy+7)
+                        move_pointer(session,center,point)
+                        boundary=len(session.output)
+                        pointer_button(session,point,1)
+                        session.until("desktop Files pointer selection acknowledged",20,since=boundary)
+                        pointer_button(session,point,0);move_pointer(session,point,center)
+                        selected=shot(filename+"-"+field)
+                        verify_text_pixels(selected,"files-browser-3","> UVWXYZ")
+                        verify_text_pixels(selected,"files-browser-1","LONGNOTE")
+                    # Native Reader Find is the same physical header lane.
+                    hx,hy,_=text_field_bounds(reader,"files-browser-0")
+                    target=(hx+16*12+30,hy+7)
+                    move_pointer(session,center,target);start=len(session.output)
+                    pointer_button(session,target,1)
+                    session.until("desktop Files filter action acknowledged",20,since=start)
+                    pointer_button(session,target,0);move_pointer(session,target,center)
+                    verify_text_pixels(shot("reader-find-edit"),"files-browser-0","READER TEXT     TAB OK")
+                    for char in "bc":acknowledged_key(session,char,action)
+                    move_pointer(session,center,target);start=len(session.output)
+                    pointer_button(session,target,1)
+                    session.until("desktop Files filter action acknowledged",20,since=start)
+                    pointer_button(session,target,0);move_pointer(session,target,center)
+                    found=shot("reader-find-applied")
+                    verify_text_pixels(found,"files-browser-5","MATCHES 1")
+                    verify_text_pixels(found,"files-browser-6","X HEX  A LIST   BACK")
+                    fx,fy,_=text_field_bounds(found,"files-browser-6");point=(fx+115,fy+7)
+                    move_pointer(session,center,point);start=len(session.output)
+                    pointer_button(session,point,1)
+                    session.until("desktop Files Reader tool acknowledged",20,since=start)
+                    pointer_button(session,point,0);move_pointer(session,point,center)
+                    results=shot("reader-find-results")
+                    verify_text_pixels(results,"files-browser-0","READER MATCH LIST")
+                    for field in ("files-browser-2","files-browser-3"):
+                        mx,my,_=text_field_bounds(results,field);point=(mx+60,my+7)
+                        move_pointer(session,center,point);start=len(session.output)
+                        pointer_button(session,point,1)
+                        session.until("desktop Files pointer selection acknowledged",20,since=start)
+                        pointer_button(session,point,0);move_pointer(session,point,center)
+                        reviewed=shot("reader-match-"+field)
+                        verify_text_pixels(reviewed,"files-browser-2","> 1:1 BC")
+                        verify_text_pixels(reviewed,"files-browser-0","READER MATCH LIST")
+                    verify_text_pixels(results,"files-browser-6","GO ENT R REVIEW BACK")
+                    rx,ry,_=text_field_bounds(results,"files-browser-6");point=(rx+16*12+30,ry+7)
+                    move_pointer(session,center,point);start=len(session.output)
+                    pointer_button(session,point,1)
+                    session.until("desktop Files Reader action acknowledged",20,since=start)
+                    pointer_button(session,point,0);move_pointer(session,point,center)
+                    verify_text_pixels(shot("reader-match-cancel-retains-row"),"files-browser-3","> UVWXYZ")
+                    # A second explicitly selected match can Go, unlike
+                    # the review pointer clicks above.
+                    point=(rx+115,ry+7);move_pointer(session,center,point);start=len(session.output)
+                    pointer_button(session,point,1)
+                    session.until("desktop Files Reader tool acknowledged",20,since=start)
+                    pointer_button(session,point,0);move_pointer(session,point,center)
+                    verify_text_pixels(shot("reader-match-go-review"),"files-browser-2","> 1:1 BC")
+                    point=(rx+115,ry+7);move_pointer(session,center,point);start=len(session.output)
+                    pointer_button(session,point,1)
+                    session.until("desktop Files Reader tool acknowledged",20,since=start)
+                    pointer_button(session,point,0);move_pointer(session,point,center)
+                    preview_range=shot("reader-range-pointer-preview")
+                    verify_text_pixels(preview_range,"files-browser-0","MARK MATCH RANGE")
+                    verify_text_pixels(preview_range,"files-browser-4","NEW 1 TO 2")
+                    verify_text_pixels(preview_range,"files-browser-6","MARK            CANCEL")
+                    point=(rx+16*12+30,ry+7);move_pointer(session,center,point);start=len(session.output)
+                    pointer_button(session,point,1)
+                    session.until("desktop Files Reader action acknowledged",20,since=start)
+                    pointer_button(session,point,0);move_pointer(session,point,center)
+                    verify_text_pixels(shot("reader-range-pointer-cancel"),"files-browser-0","READER MATCH LIST")
+                    point=(rx+35,ry+7);move_pointer(session,center,point);start=len(session.output)
+                    pointer_button(session,point,1)
+                    session.until("desktop Files Reader tool acknowledged",20,since=start)
+                    pointer_button(session,point,0);move_pointer(session,point,center)
+                    jumped=shot("reader-match-go")
+                    verify_text_pixels(jumped,"files-browser-2","> ABCDEFGHIJKLMNOPQRST")
+                    verify_text_pixels(jumped,"files-browser-5","MATCHES 1 AT BYTE 1")
+                    for dx,heading in ((115,"READER MATCH LIST"),(115,"MARK MATCH RANGE"),(35,"READER BYTE RANGE")):
+                        point=(rx+dx,ry+7);move_pointer(session,center,point);start=len(session.output)
+                        pointer_button(session,point,1)
+                        session.until("desktop Files Reader tool acknowledged",20,since=start)
+                        pointer_button(session,point,0);move_pointer(session,point,center)
+                        marked=shot("reader-range-pointer-"+heading.lower().replace(" ","-"))
+                        verify_text_pixels(marked,"files-browser-0",heading)
+                    verify_text_pixels(marked,"files-browser-1","START 1 END 2")
+                    verify_text_pixels(marked,"files-browser-2","BYTES 2 PRINTABLE 2")
+                    point=(rx+16*12+30,ry+7);move_pointer(session,center,point);start=len(session.output)
+                    pointer_button(session,point,1)
+                    session.until("desktop Files Reader action acknowledged",20,since=start)
+                    pointer_button(session,point,0);move_pointer(session,point,center)
+                    verify_text_pixels(shot("reader-range-pointer-back"),"files-browser-0","READER TEXT     F FIND")
+                    sx,sy,_=text_field_bounds(jumped,"files-browser-3");point=(sx+60,sy+7)
+                    move_pointer(session,center,point);start=len(session.output)
+                    pointer_button(session,point,1)
+                    session.until("desktop Files pointer selection acknowledged",20,since=start)
+                    pointer_button(session,point,0);move_pointer(session,point,center)
+                    acknowledged_key(session,"c",action)
+                    verify_text_pixels(reader,"files-browser-6","X HEX  H HELP   BACK")
+                    x,y,_=text_field_bounds(reader,"files-browser-6")
+                    # Contextual left controls are explicit format/help
+                    # actions in Reader, not an opening of Notes.
+                    for name,dx,heading in (("hex",35,"READER HEX      F FIND"),("text",35,"READER TEXT     F FIND"),
+                                            ("help",115,"READER HELP 1/2")):
+                        point=(x+dx,y+7)
+                        move_pointer(session,center,point)
+                        start=len(session.output)
+                        pointer_button(session,point,1)
+                        session.until("desktop Files Reader tool acknowledged",20,since=start)
+                        pointer_button(session,point,0);move_pointer(session,point,center)
+                        viewed=shot(filename+"-pointer-"+name)
+                        verify_text_pixels(viewed,"files-browser-0",heading)
+                        if name=="hex":
+                            verify_text_pixels(viewed,"files-browser-4","> 20: 75 76 77 78")
+                        elif name=="text":
+                            verify_text_pixels(viewed,"files-browser-3","> UVWXYZ")
+                        if b"desktop Files selected name presented for Notes confirmation" in session.output[start:]:
+                            raise AssertionError("Reader pointer tool launched Notes")
+                    acknowledged_key(session,"tab",action)
+                    verify_text_pixels(shot(filename+"-help-return"),"files-browser-3","> UVWXYZ")
+                    point=(x+16*12+35,y+7)
+                    center=(reader[0]//2,reader[1]//2)
+                    move_pointer(session,center,point)
+                    start=len(session.output)
+                    pointer_button(session,point,1)
+                    session.until("desktop Files Reader action acknowledged",20,since=start)
+                    pointer_button(session,point,0);move_pointer(session,point,center)
+                    verify_text_pixels(shot(filename+"-back-selection"),"files-browser-2","> FILE LONGNOTE")
+                else:
+                    acknowledged_key(session,"tab",action)
+            acknowledged_key(session,"v","desktop Files browser closed")
+            shutdown_at=end_session_with_confirmation(session)
+            session.until(STOPPED,20,since=shutdown_at)
+            session.drain_serial(0.1)
+            verify_runtime(bytes(session.output),shutdown_at)
+        except Exception as error:
+            capture_boot_failure(session,folder,"notes-content",error)
+            raise
+        finally:
+            close(process,sock,session,folder/"notes-content.serial.log")
+        if disk.read_bytes()!=before:
+            raise AssertionError("Read-only Notes/Reader fallback changed disposable media")
+        print("Notes content boundaries and exact Files Reader fallback PASS",flush=True)
 
 
 def write_failure_config(folder: Path) -> Path:
@@ -10573,9 +11127,10 @@ def verify_g4_retained_evidence(artifact_root: Path, revision: str) -> Path:
             raise AssertionError("G4 boot is missing a distinct-role authority denial")
         verify_pixel_startup(b"\n".join(startup) + b"\n")
         cost = json.loads(retained(f"{prefix}-startup-cost.json"))
-        if cost["startup_seconds"] <= 0 or not cost["frames"]:
-            raise AssertionError("G4 boot is missing measured full-frame presentation")
-        retained(f"{prefix}-initial.ppm")
+        image_name = f"{prefix}-initial.ppm"
+        retained(image_name)
+        geometry = parse_ppm(run / image_name)[:2]
+        verify_retained_startup_cost(cost, output, geometry)
 
     def recovery_case(name: str) -> tuple[bytes, str, int]:
         output = retained(f"{name}.serial.log")
@@ -10995,6 +11550,12 @@ def main() -> None:
         parallel = args.parallel_preview_repeat and can_parallel_preview_repeat()
         print("Healthy desktop schedule: " + ("independent preview repeat parallel" if parallel
                                               else "sequential"), flush=True)
+        # The Notes content fixture is independent of the selected healthy
+        # disk. Qualify its short rejection/Reader journey before the
+        # expensive full physical pair; retain all the same assertions,
+        # fixture, screenshots and deadlines.
+        timed_phase("notes-content-limits", notes_content_limits_boot, args.qemu, args.iso.resolve(), args.ovmf.resolve(),
+                    args.fixture_tool.resolve(), original, artifacts)
         timed_phase("healthy-and-repeat", healthy_desktop_boots, args.qemu, args.iso.resolve(), args.ovmf.resolve(),
                               disk, artifacts, original, parallel)
         disk.write_bytes(original)

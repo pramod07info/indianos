@@ -7,6 +7,18 @@ pub const MAX_NAME: usize = 15;
 pub const MAX_DATA: usize = 20;
 pub const WIRE_BYTES: usize = 64;
 
+/// Named reads stay bounded to the existing editor. Distinguish unsupported
+/// content only after an authorized successful read into the 72-byte broker
+/// buffer. Missing, denied, incomplete or out-of-range results stay generic.
+pub fn named_text_reply<'a>(data:&[u8],read:u64,out:&'a mut [u8;MAX_DATA+1])->&'a [u8]{
+    if read>72||read>data.len() as u64{return b"E";}
+    if read>MAX_DATA as u64{return b"XL";}
+    let text=&data[..read as usize];
+    if text.iter().any(|byte|!(0x20..=0x7e).contains(byte)){return b"XB";}
+    out[0]=b'D';out[1..1+text.len()].copy_from_slice(text);
+    &out[..1+text.len()]
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Name {
     bytes: [u8; MAX_NAME],

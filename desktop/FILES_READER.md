@@ -118,3 +118,74 @@ The browser, Reader, Compare, and Byte Inspector use the same layout with
 clear space after each heading and before the final row. The read-only
 service badge, directory, note, and lease status stay outside the overlay.
 Closing the browser restores the original Files pane.
+
+The native Files listing supports a physical single click on any of its
+three displayed file or folder rows. It selects the exact entry in the
+current filtered/sorted page; empty rows, row gaps, editing the filter,
+unavailable listings and other tool pages ignore the selection. The first
+press on a background Files window only focuses it. The press cannot open a
+file, start Notes, write data or repeat while held. Use the existing Enter,
+O Reader or D Notes action separately to open selected content.
+
+The native listing footer has two separate explicit actions, **D Open in
+Notes** and **O Read**. Click O Read to open the selected file in Reader
+through the same existing read-only descriptor and lease path as the O
+shortcut. The pointer targets use the actual two label lanes; the gap,
+row selection, and Notes action cannot trigger Reader. Other tool pages,
+filter editing, and unavailable listings do not dispatch the pointer Read
+action. Folder preview still reports its existing rejection.
+
+Inside the ordinary Reader, the same right-hand footer lane displays
+**Back** and returns to the previously selected Files listing, just as
+Tab does. The pointer Back action is inactive while editing the search
+field or on any other Reader tool page. It does not reopen the file, issue
+a storage request or change the originating filter.
+
+A physical click on one of the ordinary Reader's three displayed content
+rows now selects that text or hex row in the already captured snapshot.
+It does not reacquire the file or change the originating Files selection,
+query, bookmark, or range. Blank rows and a query edit remain inert.
+
+The Reader footer also has separate clickable **X Hex/Text** and
+**H Help / A List** lanes. They use the same existing in-memory mode,
+help and match-list routes and preserve the selected byte across a mode
+switch. Binary content remains hex-only. In the Files listing both
+left-hand lanes still belong to the same Open in Notes action; the
+authenticated Files page, not the screen coordinates alone, resolves
+the contextual action. Editing and unrelated tool pages remain inert.
+
+Clicking the Browse/Close badge during a filter or Reader query is an
+explicit close of the read-only browser session, not a simulated V
+keystroke. Reopening starts with the normal fresh listing; the private
+filter/query cannot receive a spurious character and Terminal/Notes
+drafts are unaffected.
+
+The normal native Files listing header now includes **F Find** and, while
+editing the filter, **Tab OK** as the same visible pointer target. This
+does not read file content. The existing filtered/sorted listing remains
+authoritative, including no-match recovery. The action is hidden on an
+unavailable or empty underlying listing, or when a long extension caption
+needs the full header; the keyboard filter remains available.
+
+The same native header Find/OK pointer lane also works in the ordinary
+Reader. It edits the existing bounded snapshot query, then explicitly
+accepts it; the match list remains a separate action. A clipped snapshot
+keeps its visible **128 Max** warning instead of the pointer button (the
+keyboard Find shortcut still works). No query or match list reads storage.
+
+A single click on a displayed Reader match-list row now selects that
+match for review without jumping or marking a range. Blank rows are inert,
+and the actual read position, history and content are unchanged until
+an explicit Go or range confirmation.
+
+The match-list footer also exposes separate pointer actions for **Go**,
+**Review** and **Back**. Go explicitly moves to the highlighted captured
+match; Review opens the existing range-confirmation page without marking
+anything; Back cancels the review and preserves the reading position.
+No result means Go and Review leave the snapshot and position unchanged.
+
+The range-review page has separate physical **Mark** and **Cancel**
+controls, and the resulting byte-range page has a **Back** control.
+Mark commits the existing checked match range only after that separate
+action; Cancel returns to the match list without replacing the old range.
+An unavailable candidate has no Mark label and cannot commit.

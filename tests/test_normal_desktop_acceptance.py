@@ -214,6 +214,35 @@ for key in runtime_choices():
         self.assertTrue(any("'q;quit'" in e for e in errors), errors)
 
 
+class NotesContentRejectionPixels(unittest.TestCase):
+    def test_reader_hint_uses_exact_native_field_geometry_and_status(self):
+        # Derive the relative row from the actual production Notes layout,
+        # not a generous band or a second guessed screenshot coordinate.
+        source=(ROOT/"userland/rust/src/ui/shared/notes_menu_layout.rs").read_text()
+        rows=tuple(map(int,source.split("FIELD_ROWS:[u16;4]=[",1)[1].split("]",1)[0].split(",")))
+        self.assertEqual(rows,(123,143,162,181))
+        for width,height in ((640,480),(1280,800)):
+            for status in ("FILE OVER 20 BYTES","NOT PLAIN TEXT","UNREADABLE OR NOT TEXT"):
+                for shift in (0,1,-1):
+                    pixels=bytearray(width*height*3)
+                    x,footer,_=harness.text_field_bounds((width,height,pixels),"terminal")
+                    for y,label in ((footer,status),(footer+rows[2]-rows[3]+shift,"TAB THEN O READER")):
+                        for column,char in enumerate(label):
+                            for dy in range(14):
+                                for dx in range(10):
+                                    if harness.GLYPHS[char][dy//2]&(1<<(4-dx//2)):
+                                        at=((y+dy)*width+x+column*12+dx)*3
+                                        pixels[at:at+3]=b"\xff\xff\xff"
+                    frame=(width,height,bytes(pixels))
+                    if shift==0:
+                        harness.verify_notes_content_rejection(frame,status)
+                        with self.assertRaises(AssertionError):
+                            harness.verify_notes_content_rejection(frame,"WRONG STATUS")
+                    else:
+                        with self.assertRaises(AssertionError):
+                            harness.verify_notes_content_rejection(frame,status)
+
+
 class NotesHelpPhysicalInput(unittest.TestCase):
     def test_all_early_help_rows_match_the_existing_native_notes_reference(self):
         import re
@@ -244,7 +273,7 @@ class NotesHelpPhysicalInput(unittest.TestCase):
                          [f"help-topic-{digit}" for digit in "23456"])
         self.assertEqual(verify.call_count, 15)
         for digit, call in zip("23456", verify.call_args_list[::3]):
-            self.assertEqual(call.args[2], f"NOTES HELP {digit} OF 6")
+            self.assertEqual(call.args[2], f"NOTES HELP {digit} OF 6 BACK")
         session.serial.assert_not_called()
 
     def test_missing_or_escaped_ack_stops_before_pixel_checks(self):
@@ -1517,9 +1546,11 @@ class NormalDesktopControls(unittest.TestCase):
             cold = self.pixel_startup() + denied + harness.READY.encode() + b"\n"
             for index in range(2):
                 (run / f"desktop-{index}.serial.log").write_bytes(cold)
-                (run / f"desktop-{index}-startup-cost.json").write_text(
-                    '{"startup_seconds":1,"frames":[{"pixels":307200}]}')
-                (run / f"desktop-{index}-initial.ppm").write_bytes(b"retained fixture")
+                session = SimpleNamespace(output=cold, boot_started=1.0, ready_observed=2.0)
+                harness.retain_frame_cost(session, run / f"desktop-{index}-startup-cost.json",
+                                          (640, 480))
+                (run / f"desktop-{index}-initial.ppm").write_bytes(
+                    b"P6\n640 480\n255\n" + bytes(640 * 480 * 3))
             prefix = "transient-compositor"
             trace, offset = self.transient_trace()
             diag = f"G4 fault serial boundary: {offset}\n"
@@ -1770,14 +1801,15 @@ class NormalDesktopControls(unittest.TestCase):
             # History replay adds the four staged expression fields and
             # exact retained history after explicit Clear. Keep all earlier
             # checks and require this new ordered sequence independently.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 560)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 615)
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
                     ("calculator-history-result","16")]
             actual=[(check[0],check[1]) for check in new_checks]
             self.assertTrue(any(actual[i:i+5]==replay for i in range(len(actual)-4)))
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-byte-order"],
-                ["BYTE ORDER VIEW","BIG ENDIAN","80 00 00 01","LITTLE ENDIAN","01 00 00 80","NO MEMORY READ","80 00 00 01","80 00 00 01"])
+                ["BYTE ORDER VIEW","BIG ENDIAN","80 00 00 01","LITTLE ENDIAN","01 00 00 80","NO MEMORY READ","80 00 00 01","16 BIT WORD HALVES","HIGH WORD","LOW WORD","SIGNED WORD HALVES","80 00 00 01","SWAP PREVIEW ONLY","80 00 00 01","80 00 00 01"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-word-half-value"],["32768","8000","1","1","-32768","8000","1","1","16777344","1000080","98304","18000"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-bit-position"],
                 ["BIT POSITION","0","BIT VALUE","1","MASK HEX","1","1","0","2","1","31","1","80000000","SET BIT HEX","80000001","CLEAR BIT HEX","1","FLIP BIT HEX","1","80000001","31","0","1","1"])
             self.assertIn(("converter-status", "UNDO TO 4095", (0, 0), {}), new_checks)
@@ -1830,9 +1862,9 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertIn(("capacity-all-title", "SI UNITS", (0, 0), {}), new_checks)
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-plan-unit"], ["TIB","GIB","GB"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-plan-count"], ["2","1025","1100"])
-            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-fit-status"],["CHECK COUNT INPUT","CHECK COUNT INPUT","SHORTFALL B","SHORTFALL B"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-fit-status"],["CHECK COUNT INPUT","CHECK COUNT INPUT","SHORTFALL B","SHORTFALL B","SHORTFALL B"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-fit-limit"],["NOT AVAILABLE","2000000000","2000000000"])
-            usage=[("capacity-unit-counts",v) for v in ["USED FLOOR PERCENT","OVER CAPACITY","SHORTFALL B",str(1099511627899-2000000000),"ENTERED VALUES ONLY","NO DEVICE READ"]]
+            usage=[("capacity-unit-counts",v) for v in ["USED FLOOR PERCENT","OVER CAPACITY","SHORTFALL B",str(1099511627899-2000000000),"COVERAGE FLOOR PERCENT","0"]]
             self.assertTrue(any(actual[i:i+len(usage)]==usage for i in range(len(actual))))
             self.assertIn(("capacity-mode", "GB COUNT", (0, 0), {}), new_checks)
             self.assertIn(("capacity-remainder", "99511627899", (0, 0), {}), new_checks)
@@ -2228,6 +2260,35 @@ class NormalDesktopControls(unittest.TestCase):
             session.ready_observed = 12.5
             with self.assertRaises(AssertionError):
                 harness.retain_frame_cost(session, path, (640, 480))
+
+    def test_startup_cost_replays_exact_preinput_serial_and_geometry(self):
+        frame = self.pixel_startup() + harness.READY.encode() + b"\n"
+        session = SimpleNamespace(output=frame, boot_started=1.0, ready_observed=4.5)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "cost.json"
+            harness.retain_frame_cost(session, path, (640, 480))
+            cost = json.loads(path.read_text())
+        suffix = harness.PHYSICAL.encode() + b"\n"
+        harness.verify_retained_startup_cost(cost, frame + suffix, (640, 480))
+        for patch in ({"schema": 1}, {"serial_bytes": True}, {"serial_bytes": len(frame) + 100},
+                      {"serial_sha256": "0" * 64}, {"startup_seconds": float("nan")},
+                      {"startup_seconds": float("inf")}, {"startup_seconds": True},
+                      {"startup_seconds": 0}, {"viewport": [1280, 800]},
+                      {"frames": [{"cycles": 999, "calls": 500, "pixels": 307200}]},
+                      {"frames": []}):
+            with self.subTest(patch=patch), self.assertRaises(AssertionError):
+                harness.verify_retained_startup_cost({**cost, **patch}, frame + suffix, (640, 480))
+        with self.assertRaises(AssertionError):
+            harness.verify_retained_startup_cost(cost, frame, (1280, 800))
+        with self.assertRaises(AssertionError):
+            harness.verify_retained_startup_cost(cost, frame.replace(b"00000000000003e8", b"00000000000003e9"), (640, 480))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "cost.json"
+            session.output = frame + suffix
+            harness.retain_frame_cost(session, path, (640, 480))
+            with self.assertRaisesRegex(AssertionError, "before physical input"):
+                harness.verify_retained_startup_cost(json.loads(path.read_text()),
+                                                     session.output, (640, 480))
 
     def test_debugger_inspects_only_file_backed_executable_bytes(self):
         elf = bytearray(4098)

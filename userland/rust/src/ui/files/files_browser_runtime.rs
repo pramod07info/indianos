@@ -91,6 +91,68 @@ impl Pane {
         Some(entry.name)
     }
 
+    pub fn reader_left_from_pointer(&mut self,first:bool)->bool{
+        if !self.active||self.reader.editing(){return false;}
+        match self.page{
+            Page::Reader=>{
+                let key=if first{b'x'}else if self.reader.query().is_empty(){b'h'}else{b'a'};
+                self.reader_key(key);true
+            },
+            Page::ReaderMatches=>{
+                // Go and Review are distinct explicit actions on the
+                // highlighted captured match, not a file-open request.
+                self.reader_tool_key(if first{b'\n'}else{b'r'});true
+            },
+            Page::ReaderMatchRange if first=>{
+                // This is the explicit confirmation, not the list preview.
+                // The same checked action marks only the captured bytes.
+                if self.reader.match_cursor_span().is_some(){self.reader_tool_key(b'\n');}
+                true
+            },
+            _=>false,
+        }
+    }
+
+    pub fn reader_footer_from_pointer(&mut self){
+        if !self.active{return;}
+        if self.page==Page::Listing&&self.filter_draft.is_none()&&self.listing_status==ListingStatus::Ready{
+            self.open_reader(false);
+        }else if matches!(self.page,Page::Reader|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange)&&!self.reader.editing(){
+            // The right lane now displays BACK, not O READ. Use the same
+            // listing return as physical Tab. Never interpret a query
+            // editor or another tool page as an implicit close.
+            self.reader_key(b'\t');
+        }
+    }
+
+    pub fn select_visible_row(&mut self,row:u8){
+        if !self.active{return;}
+        let selected=match self.page{
+            Page::Listing if self.filter_draft.is_none()&&self.listing_status==ListingStatus::Ready=>
+                self.model.select_visible_row(usize::from(row)),
+            Page::Reader=>self.reader.select_visible_row(usize::from(row)),
+            Page::ReaderMatches=>self.reader.select_visible_match(usize::from(row)),
+            _=>false,
+        };
+        if selected{self.preview_len=0;}
+    }
+
+    /// The visible Browse/Close button is an explicit surface action,
+    /// not a simulated character. Closing discards the read-only pane's
+    /// private session state, never types V into a filter or Reader query.
+    pub fn filter_from_pointer(&mut self){
+        if self.active&&self.page==Page::Listing&&
+            crate::files_browser_view::can_show_find(&self.model,self.listing_status){
+            self.key(if self.filter_draft.is_some(){b'\t'}else{b'f'});
+        }else if self.active&&self.page==Page::Reader&&!self.reader.clipped(){
+            self.reader_key(if self.reader.editing(){b'\t'}else{b'f'});
+        }
+    }
+
+    pub fn toggle_browser_from_pointer(&mut self){
+        if self.active{*self=Self::new();}else{self.key(b'v');}
+    }
+
     pub fn key(&mut self, key: u8) {
         if !self.active {
             if key == b'v' {
@@ -629,8 +691,13 @@ impl Pane {
                 Page::ReaderInspect => Page::Reader,
                 Page::ReaderInspectOccurrences => Page::ReaderInspectDetail,
                 Page::ReaderInspectMark => Page::ReaderInspectOccurrences,
+                Page::ReaderInspectPercent => Page::ReaderInspectTotals,
                 _ => Page::ReaderInspect,
             };
+            return;
+        }
+        if self.page == Page::ReaderInspectTotals {
+            if key == b'p' { self.page = Page::ReaderInspectPercent; }
             return;
         }
         if self.page == Page::ReaderInspectMark {
@@ -658,6 +725,9 @@ impl Pane {
             if key == b'o' {
                 self.reader.inspector.begin_occurrences();
                 self.page = Page::ReaderInspectOccurrences;
+            } else if key == b'n' {
+                if self.reader.review_nearest_occurrence() { self.page = Page::ReaderInspectOccurrences; }
+                else { self.set_preview(b"NO MATCHING BYTE"); }
             } else if matches!(key, b'g' | b'l') {
                 if self.reader.jump_occurrence(key == b'l') {
                     self.page = Page::Reader;
@@ -819,6 +889,9 @@ impl Pane {
                 b'p' => self.reader.move_match_cursor(-(PAGE_ROWS as i32)),
                 b'g' => self.reader.move_match_cursor(-128),
                 b'e' => self.reader.move_match_cursor(128),
+                b'c' => {
+                    if !self.reader.nearest_match_cursor(){self.set_preview(b"NO MATCH TO SELECT");}
+                },
                 b'r' => {
                     if self.reader.match_cursor_span().is_some() {
                         self.page = Page::ReaderMatchRange;

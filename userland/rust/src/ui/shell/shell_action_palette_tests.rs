@@ -765,7 +765,7 @@ fn notes_review_effect_and_busy_editor_hint_fit_compact_and_wide(){
    m.access=access;
    for (offset,label,count) in [
     (249,b"OPEN NOTES".as_slice(),300usize),(218,b"OPENS NOTES IF IDLE",300),
-    (190,b"KEYWORDS",120),(171,b"NOTE EDITOR JOURNAL",300),
+    (190,b"KEYWORDS",120),(171,b"TEXT EDITOR JOURNAL",300),
     (152,b"BUSY EDITOR KEPT",300),(124,b"NO ACTION TAKEN",300),
    ]{
     let top=i32::from(height)-offset;let x=42usize;
@@ -2007,6 +2007,18 @@ fn review_keywords_fit_every_route_and_enlarged_recents_keep_review_inert(){
   // Favorite and back never open the route or touch Recent.
   click(&mut m,270,height-273);assert_eq!(m.favorite_commands[0],Some(command));
   click(&mut m,100,height-80);assert!(m.command_preview().is_none());
+  assert_eq!(m.command_palette().unwrap().query(),b"CONVERTER");
+  assert!(m.access_tools.large_labels());
+  m.control(&[b'M',a,b,c,d,0]).unwrap();
+  for dy in 0..21{
+   let mut pixels=vec![0;usize::from(width)];
+   m.render_row(height-253+dy,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+   for dx in 0..192{
+    let(cell,bit)=(dx/18,dx%18);let label=b"CONVERTER";
+    let on=cell<label.len()&&bit<15&&font::glyph(label[cell])[usize::from(dy)/3]&(1<<(4-bit/3))!=0;
+    assert_eq!(pixels[42+dx]==0xffffff,on,"enlarged cancel query {width} {dy} {dx}");
+   }
+  }
   click(&mut m,190,height-80);click(&mut m,270,height-273);assert!(m.favorite_open());
   m.access=0;
   m.control(&[b'M',a,b,c,d,0]).unwrap();
@@ -2159,5 +2171,122 @@ fn app_search_text_recovery_is_independent_of_clear_and_parked_command_query(){
   click(&mut m,260,h-202);assert!(m.app_search.as_ref().unwrap().can_restore_query());
   click(&mut m,260,h-202);assert!(!m.app_search.as_ref().unwrap().can_recover_edit());
   assert_eq!(m.app_search.as_ref().unwrap().query(),b"BROWSE");
+ }
+}
+
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn native_menu_rounding_preserves_inner_and_high_contrast_pixels(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&width.to_le_bytes());
+  wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());
+  wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  wire[48..50].copy_from_slice(&(width-30).to_le_bytes());
+  wire[50..52].copy_from_slice(&100u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  let (left,bottom,w,rows)=LAUNCHER_PANEL;let top=i32::from(height)-bottom;
+  let render=|m:&Manager,y:i32|{
+   let mut row=vec![0;width as usize];
+   m.render_row(y as u16,&mut row,[0x00ff0000,0x0000ff00,0x000000ff],|_,_,_|Some(())).unwrap();
+   row
+  };
+  let before=render(&m,top);
+  m.control(b"Ka").unwrap();
+  assert!(m.frame.launcher);
+  let rounded=render(&m,top);
+  let left=left as usize;let right=left+w as usize;
+  assert_eq!(&rounded[left..left+4],&before[left..left+4]);
+  assert_eq!(&rounded[right-4..right],&before[right-4..right]);
+  assert_ne!(rounded[left+4],before[left+4]);
+  assert_eq!(rounded[left+4],rounded[right-5]);
+  let center=render(&m,top+rows/2);
+  assert_ne!(center[left],center[left+1]);
+  assert_eq!(center[left],center[right-1]);
+  m.access=HIGH_CONTRAST;
+  let square=render(&m,top);
+  assert_eq!(square[left],square[left+4]);
+  assert_eq!(square[right-1],square[left]);
+  // The outer rectangle remains the original modal geometry. Clicking
+  // its transparent looking corner must not dismiss/focus/drag anything.
+  assert_eq!(m.launcher_panel(),LAUNCHER_PANEL);
+  m.access=0;let prior=m.frame.windows;let front=m.frame.front;
+  click(&mut m,left as u16,top as u16);
+  assert!(m.frame.launcher);assert_eq!(m.frame.front,front);
+  assert_eq!(m.frame.windows,prior);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn large_search_queries_use_full_glyphs_and_matching_pointer_caret_stops(){
+ for (w,h) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&w.to_le_bytes());wire[10..12].copy_from_slice(&h.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  m.access=HIGH_CONTRAST;
+  m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+  app_search(&mut m);
+  for (command,query) in [(false,b"DOCUMENTS".as_slice()),(false,b"1234567890ABCDE"),(true,b"CONSOLE"),(true,b"1234567890ABCDEF")]{
+   if command && m.command_palette().is_none(){click(&mut m,260,h-240);}
+   if command{m.app_search.as_mut().unwrap().active_commands_mut().unwrap().key(0);}
+   else{m.app_search.as_mut().unwrap().clear_query();}
+   type_bytes(&mut m,query);
+   let pitch=if query.len()<=10{18}else{12};
+   let start=if command{h-253}else{h-173};
+   let caret=if command{h-231}else{h-151};
+   // Click the midpoint nearest to the third displayed insertion stop.
+   click(&mut m,42+3*pitch as u16,start+9);
+   let s=m.app_search.as_ref().unwrap();
+   assert_eq!(if command{s.active_commands().unwrap().cursor()}else{s.cursor},3);
+   let px=w-30;m.control(&[b'M',px as u8,(px>>8) as u8,100,0,0]).unwrap();
+   for dy in 0..21u16{
+    let mut row=vec![0;w as usize];
+    m.render_row(start+dy,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+    let scale=pitch/6;
+    for (i,&ch) in query.iter().enumerate(){
+     let bits=font::glyph(ch)[usize::from(dy/3)];
+     for k in 0..pitch{
+      let expected=k<scale*5&&(bits&(1<<(4-k/scale))!=0);
+      assert_eq!(row[42+i*pitch+k]==0xffffff,expected,"query {query:?}, row {dy}, cell {i} at {w}x{h}");
+     }
+    }
+   }
+   let mut row=vec![0;w as usize];
+   m.render_row(caret,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+   let x=41+3*pitch;
+   assert_eq!(&row[x..x+3],&[0xffffff;3]);
+  }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn rounded_dock_preserves_hit_rectangles_and_readability_aid_square_edges(){
+ for (w,h) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&w.to_le_bytes());wire[10..12].copy_from_slice(&h.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  let render=|m:&Manager,y:u16|{
+   let mut row=vec![0;w as usize];m.render_row(y,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();row
+  };
+  let row=render(&m,h-34);
+  assert_eq!(&row[20..22],&[0xecf1fd;2]);assert_eq!(row[22],0x534191);
+  // Even the visually rounded corner remains inside the existing tile.
+  click(&mut m,252,h-34);assert_eq!(m.front(),2);
+  click(&mut m,20,h-34);assert!(m.frame.launcher);
+  let row=render(&m,h-10);
+  assert_eq!(&row[20..22],&[0xecf1fd;2]);assert_eq!(row[22],0xffffff);
+  click(&mut m,20,h-34);assert!(!m.frame.launcher);
+  let x=w-30;m.control(&[b'M',x as u8,(x>>8) as u8,100,0,0]).unwrap();
+  m.access=HIGH_CONTRAST;
+  let square=render(&m,h-34);assert_eq!(square[20],square[22]);
+  m.access=0;
+  m.access_tools.apply(desktop_accessibility_extra::DOCK_FOCUS,&mut m.launcher_focus);
+  let square=render(&m,h-34);assert_eq!(square[20],square[22]);
  }
 }

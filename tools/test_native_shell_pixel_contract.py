@@ -11,7 +11,7 @@ import sys
 
 from test_normal_desktop_qemu import (
     verify_layout_review_header, verify_recipe_comparison_swatches,
-    verify_text_pixels, verify_hindi_title, verify_hindi_switcher, verify_capacity_decimal, verify_utility_family_large, verify_large_capacity_primary, verify_large_converter_primary, verify_calculator_large, verify_calculator_large_history, verify_calculator_large_memory, verify_large_window_switcher, verify_switcher_cancel_button, verify_large_session, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_converter_radix_review, verify_display_preset, verify_large_layout_fields, verify_large_display_fields,
+    verify_text_pixels, verify_hindi_title, verify_hindi_switcher, verify_capacity_decimal, verify_utility_family_large, verify_large_capacity_primary, verify_large_converter_primary, verify_calculator_large, verify_calculator_large_history, verify_calculator_large_memory, verify_large_window_switcher, verify_switcher_cancel_button, verify_large_session, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_converter_radix_review, verify_display_preset, verify_large_layout_fields, verify_large_display_fields, verify_large_native_fields,
 )
 from test_r029_desktop_qemu import parse_ppm, color_at
 
@@ -47,6 +47,22 @@ def verify(output: Path, width: int, height: int) -> None:
         verify_text_pixels(frame(name),"organizer-title","PLACEMENT MAP")
     verify_text_pixels(frame("placement-map-empty"),"placement-map-empty","NO VALID PROPOSAL")
     verify_text_pixels(frame("placement-preview-canceled"),"organizer-title","PLACE WINDOW")
+    old, rounded = frame("launcher-before"), frame("launcher-soft-panel")
+    for tile in (20,120,252,412,528,582):
+        if color_at(old,tile,height-34)!=bytes((236,241,253)):
+            raise AssertionError("Native dock corner did not retain the dock background")
+    if color_at(old,22,height-34)!=bytes((83,65,145)) or color_at(old,122,height-10)!=bytes((255,255,255)):
+        raise AssertionError("Rounded dock button or active indicator lost its interior")
+    for x in (*range(20, 24), *range(356, 360)):
+        if color_at(old, x, height - 225) != color_at(rounded, x, height - 225):
+            raise AssertionError("Soft panel rounded corner changed underlying pixels")
+    for x in (24, 100, 355):
+        if color_at(rounded, x, height - 225) != bytes((155, 171, 204)):
+            raise AssertionError("Soft panel border is missing")
+    large_query=frame("app-search-large-query")
+    verify_large_native_fields(large_query,((42,173,192,"DOCUMENTS"),))
+    if any(color_at(large_query,x,height-151)!=bytes((38,53,80)) for x in range(95,98)):
+        raise AssertionError("Host large App Search caret did not match pointer stop")
     verify_hindi_title(frame("hindi-files-title"),"FILES",enabled=True)
     verify_hindi_switcher(frame("hindi-window-switcher"),enabled=True)
     verify_hindi_title(frame("hindi-terminal-title"),"TERMINAL",enabled=True)
@@ -89,6 +105,14 @@ def verify(output: Path, width: int, height: int) -> None:
     ):
         for i,value in enumerate(values):
             verify_text_pixels(tokens, f"recipe-token-{side}-{i}", value)
+    delta=frame("contrast-delta")
+    verify_text_pixels(delta,"appearance-title","RATIO CHANGES")
+    verify_text_pixels(delta,"contrast-delta-header","NEXT MINUS BASE")
+    for i,(role,value) in enumerate(zip(("SHELL","DOCK","ACTIVE","INACTIVE","ACTION"),("UP 03.49","UP 02.66","UP 00.26","UP 01.67","DN 00.74"))):
+        verify_text_pixels(delta,f"contrast-delta-role-{i}",role)
+        verify_text_pixels(delta,f"contrast-delta-value-{i}",value)
+        verify_text_pixels(delta,f"contrast-delta-pass-{i}","SAME")
+    verify_text_pixels(frame("contrast-delta-return"),"appearance-title","CONTRAST")
     recent = frame("recent-routes")
     verify_text_pixels(recent, "settings-title", "RECENT COMMANDS", (0,-35))
     verify_text_pixels(recent, "search-files", "WINDOW OVERLAP", (0,-85))
@@ -113,6 +137,17 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(restored,"favorite-undo","NO UNDO")
     tones = frame("screen-tones")
     colors = frame("screen-colors")
+    # Same exact title-strip oracle as Home Canvas, including trailing blank cells.
+    for f in (tones, colors, frame("screen-pixels"), frame("screen-endpoints")):
+        verify_text_pixels(f,"settings-title","SCREEN CHECK")
+    channels=frame("screen-pixels")
+    verify_text_pixels(channels,"settings-title","COLOR PIXEL ALIGNMENT",(6,29))
+    prim=(bytes((255,0,0)),bytes((0,255,0)),bytes((0,0,255)))
+    sec=(bytes((0,255,255)),bytes((255,0,255)),bytes((255,255,0)))
+    for dy in range(38):
+        for x in range(144):
+            if color_at(channels,42+x,height-227+dy)!=prim[x%3] or color_at(channels,192+x,height-227+dy)!=sec[(x//2+dy//2)%3]:
+                raise AssertionError("host color pixel alignment mismatch")
     for value in range(256):
         if color_at(tones,42+value,height-157)!=bytes((value,)*3):
             raise AssertionError("host grayscale ramp pixel mismatch")
@@ -165,6 +200,42 @@ def verify(output: Path, width: int, height: int) -> None:
         verify_text_pixels(f,"calculator-value","0")
         verify_text_pixels(f,"calculator-status","ENTER SECOND NUMBER")
     verify_text_pixels(frame("calculator-clear-entry-result"),"calculator-value","15")
+    verify_text_pixels(frame("calculator-cancel-op-ready"),"calculator-clear-entry","UNDO")
+    for name in ("calculator-cancel-op-pointer","calculator-cancel-op-key"):
+        f=frame(name)
+        verify_text_pixels(f,"calculator-first","NONE")
+        verify_text_pixels(f,"calculator-value","12")
+        verify_text_pixels(f,"calculator-status","OPERATOR CANCELED")
+    busy=frame("calculator-cancel-op-busy")
+    verify_text_pixels(busy,"calculator-first","12")
+    verify_text_pixels(busy,"calculator-value","9")
+    summary=frame("calculator-history-summary")
+    verify_text_pixels(summary,"settings-title","CALC SUMMARY")
+    for field,value in (("count","2"),("min","5"),("max","9"),("total","14")):
+        verify_text_pixels(summary,"calculator-summary-"+field,value)
+    stats=frame("calculator-history-statistics")
+    verify_text_pixels(stats,"settings-title","CALC STATISTICS")
+    for i,value in enumerate(("7","0","2","7","0","2")):
+        verify_text_pixels(stats,f"calculator-stats-{i}",value)
+    verify_text_pixels(frame("calculator-statistics-back"),"settings-title","CALC SUMMARY")
+    for name in ("converter-word-halves","converter-word-inert"):
+        f=frame(name)
+        for offset,label in ((254,"16 BIT WORD HALVES"),(230,"HIGH WORD"),(158,"LOW WORD")):
+            verify_text_pixels(f,"converter-byte-order",label,(0,254-offset))
+        for offset,label in ((206,"32768"),(182,"8000"),(134,"1"),(110,"1")):
+            verify_text_pixels(f,"converter-word-half-value",label,(0,206-offset))
+    signed=frame("converter-word-signed")
+    verify_text_pixels(signed,"converter-byte-order","SIGNED WORD HALVES")
+    for offset,label in ((206,"-32768"),(182,"8000"),(134,"1"),(110,"1")):
+        verify_text_pixels(signed,"converter-word-half-value",label,(0,206-offset))
+    swapped=frame("converter-swap-preview")
+    verify_text_pixels(swapped,"converter-byte-order","SWAP PREVIEW ONLY")
+    for offset,label in ((206,"16777344"),(182,"1000080"),(134,"98304"),(110,"18000")):
+        verify_text_pixels(swapped,"converter-word-half-value",label,(0,206-offset))
+    for name in ("converter-byte-order","converter-word-back","converter-swap-back"):
+        verify_text_pixels(frame(name),"settings-title","CONVERTER")
+
+        verify_text_pixels(frame(name),"converter-byte-order","80 00 00 01",(0,52))
     for name in ("converter-bit-review","converter-bit-review-inert"):
         verify_converter_bit_review(frame(name),2147483649)
     returned=frame("converter-bit-review-return")
@@ -251,6 +322,16 @@ def verify(output: Path, width: int, height: int) -> None:
         for field,value in (("title","FIT CHECK"),("required","1099511627899"),("limit","2000000000"),
                             ("status","SHORTFALL B"),("amount",str(1099511627899-2000000000))):
             verify_text_pixels(frame(name),"capacity-fit-"+field,value)
+    for name,rows in (
+        ("capacity-fit-usage",("USED FLOOR PERCENT","OVER CAPACITY","SHORTFALL B",str(1099511627899-2000000000),"COVERAGE FLOOR PERCENT","0")),
+        ("capacity-fit-limit-units",("LIMIT UNIT COUNT","WHOLE UNITS ONLY","GB","2","GIB","1")),
+        ("capacity-rounded-limit-fit",("ROUNDED LIMIT FIT","GB","PADDED BYTES","1100000000000","PADDED SHORTFALL","1098000000000")),
+        ("capacity-rounded-limit-inert",("ROUNDED LIMIT FIT","GB","PADDED BYTES","1100000000000","PADDED SHORTFALL","1098000000000")),
+        ("capacity-rounded-limit-return",("LIMIT UNIT COUNT","WHOLE UNITS ONLY","GB","2","GIB","1")),
+    ):
+        f=frame(name)
+        for offset,label in zip((254,231,208,185,162,139),rows):
+            verify_text_pixels(f,"capacity-unit-counts",label,(0,254-offset))
     for name,value,action in (("capacity-reverse-iec-boundary","18446744073709550592","SET SI"),
                               ("capacity-reverse-si-boundary","18014398509481983000","SET IEC")):
         verify_text_pixels(frame(name),"capacity-whole",value)
@@ -278,6 +359,19 @@ def verify(output: Path, width: int, height: int) -> None:
     covered=max(0,min(45+ww,tx+ww)-max(45,tx))*max(0,min(75+wh,ty+wh)-max(75,ty))
     for name,value in (("covered",covered),("uncovered",ww*wh-covered),("total",ww*wh)):
         verify_text_pixels(area,f"overlap-detail-{name}",str(value))
+    fine=frame("display-grid-fine")
+    off=frame("display-grid-fine-off")
+    verify_text_pixels(fine,"settings-title","GRID EVERY 16 PIXELS",(6,37))
+    x=width-16
+    if color_at(fine,x,49)==color_at(off,x,49) or color_at(fine,x+1,49)!=color_at(off,x+1,49):
+        raise AssertionError("host 16-pixel grid spacing mismatch")
+    for name,grid in (("display-grid-fine-home","GRID 16"),("display-grid-fine-reset","GRID OFF"),("display-grid-fine-undo","GRID 16")):
+        verify_text_pixels(frame(name),"display-tools-grid",grid)
+    verify_display_preset(frame("display-fine-preset-review"),"FINE WORK",("32 PX","OFF","OFF"),("16 PX","OFF","ON"))
+    verify_text_pixels(frame("display-fine-preset-cancel"),"settings-title","DISPLAY PRESETS")
+    verify_text_pixels(frame("display-fine-preset-applied"),"display-tools-grid","GRID 16")
+    verify_text_pixels(frame("display-fine-preset-applied"),"display-tools-area","AREA ON")
+    verify_text_pixels(frame("display-fine-preset-undo"),"display-tools-grid","GRID 32")
     verify_display_preset(frame("display-preset-review"),"FOCUS WORK",
                           ("32 PX","OFF","OFF"),("OFF","ON","ON"))
     verify_text_pixels(frame("display-preset-cancel"),"settings-title","DISPLAY PRESETS")

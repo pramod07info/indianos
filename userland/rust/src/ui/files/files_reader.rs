@@ -181,6 +181,16 @@ impl Reader {
         self.hit = None;
         self.mode_anchor = None;
     }
+    /// The three displayed rows select only a captured text/hex row on
+    /// the current page. Blank rows and a query edit are inert.
+    pub fn select_visible_row(&mut self,slot:usize)->bool{
+        if self.editing||slot>=PAGE_ROWS{return false;}
+        let count=self.spans().1;
+        let rank=self.current/PAGE_ROWS*PAGE_ROWS+slot;
+        if rank>=count{return false;}
+        if rank!=self.current{self.move_by(rank as i32-self.current as i32);}
+        true
+    }
     pub fn jump_edge(&mut self, last: bool) {
         self.current = if last { self.spans().1.saturating_sub(1) } else { 0 };
         self.hit = None;
@@ -261,6 +271,11 @@ impl Reader {
         self.with_inspector(|model, bytes| model.reconcile(bytes));
         true
     }
+    pub fn review_nearest_occurrence(&mut self) -> bool {
+        let scope = self.inspection_range();
+        let target = self.location().saturating_sub(scope.start);
+        self.inspector.nearest_occurrence(&self.bytes[scope], target)
+    }
     pub fn jump_current_occurrence(&mut self) -> bool {
         let Some(offset) = self.current_occurrence_offset() else { return false; };
         self.go_to(offset);
@@ -327,9 +342,28 @@ impl Reader {
         self.match_cursor = if before < total { before } else { 0 };
     }
     pub fn match_cursor(&self) -> usize { self.match_cursor }
+    /// Recenter the reviewed text-match start nearest the actual reader
+    /// cursor, not the currently highlighted review row. Scope and query
+    /// rule remain unchanged; ties reuse the byte-inspector ordinal rule.
+    pub fn nearest_match_cursor(&mut self)->bool {
+        if self.query_len==0{return false;}
+        let Some(last)=self.len.checked_sub(self.query_len)else{return false;};
+        let Some(rank)=inspect::nearest_rank((0..=last).filter(|&offset|self.query_match(offset)),self.location())else{return false;};
+        self.match_cursor=rank;
+        true
+    }
+
     pub fn move_match_cursor(&mut self, delta: i32) {
         self.match_cursor = (self.match_cursor as i32).saturating_add(delta)
             .clamp(0, self.matches().saturating_sub(1) as i32) as usize;
+    }
+    /// Preview only a real match row in the currently displayed page.
+    /// Do not change the reading position, matched offset or travel history.
+    pub fn select_visible_match(&mut self,slot:usize)->bool{
+        if slot>=PAGE_ROWS{return false;}
+        let rank=self.match_cursor/PAGE_ROWS*PAGE_ROWS+slot;
+        if self.match_offset(rank).is_none(){return false;}
+        self.match_cursor=rank;true
     }
     pub fn commit_match_cursor(&mut self) -> bool {
         let Some(offset) = self.match_offset(self.match_cursor) else { return false; };
