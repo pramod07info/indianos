@@ -67,6 +67,26 @@ mod tests{
    (KilogramsPounds,1000,false,2204,true),(KilogramsPounds,1000,true,453,true),
   ]{assert_eq!(p.convert(input,reverse),Ok(Conversion{units:result,truncated:trunc}));}
  }
+ #[test]fn unit_scaled_results_agree_with_independent_wide_reference_at_extreme_and_fractional_values(){
+  let inputs=[-999_999_999,-459_671,-459_670,-273_151,-273_150,-40_000,-1,0,1,381,999,1000,15625,25146,123456789,999999999];
+  for pair in UnitPair::ALL{for input in inputs{for reverse in [false,true]{
+   let value=i128::from(input);
+   let expected=match (pair,reverse){
+    (UnitPair::Temperature,false) if input>= -273150=>Ok((value*18+320000,10)),
+    (UnitPair::Temperature,true) if input>= -459670=>Ok(((value-32000)*100,180)),
+    (UnitPair::Temperature,_)=>Err(UnitError::AbsoluteZero),
+    (_,_) if input<0=>Err(UnitError::Negative),
+    (UnitPair::MetresFeet,false)=>Ok((value*10000,3048)),
+    (UnitPair::MetresFeet,true)=>Ok((value*3048,10000)),
+    (UnitPair::KilometresMiles,false)=>Ok((value*1000000,1609344)),
+    (UnitPair::KilometresMiles,true)=>Ok((value*1609344,1000000)),
+    (UnitPair::KilogramsPounds,false)=>Ok((value*100000000,45359237)),
+    (UnitPair::KilogramsPounds,true)=>Ok((value*45359237,100000000)),
+   }.and_then(|(n,d)|if (n/d).abs()>i128::from(LIMIT){Err(UnitError::Range)}
+   else{Ok(Conversion{units:(n/d)as i64,truncated:n%d!=0})});
+   assert_eq!(pair.convert(input,reverse),expected,"{pair:?}, {input}, {reverse}");
+  }}}
+ }
  #[test]fn bounds_and_invalid_physical_values_are_explicit(){
   use UnitPair::*;
   for p in UnitPair::ALL{

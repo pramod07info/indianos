@@ -606,6 +606,35 @@ mod tests{
   }
  }
 
+ #[test]fn unit_review_renders_exact_units_values_and_precision_in_both_access_modes(){
+  use super::super::{font,HIGH_CONTRAST,STRONG_FOCUS};
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=native_fixture(w,h);click_native(&mut m,205,h-274);
+   for k in b"1"{m.control(&[b'U',*k]).unwrap();}
+   click_native(&mut m,310,h-274);click_native(&mut m,250,h-58);click_native(&mut m,100,h-169);
+   let [x1,x2]=(w-8).to_le_bytes();let [y1,y2]=100u16.to_le_bytes();m.control(&[b'M',x1,x2,y1,y2,0]).unwrap();
+   let check=|m:&super::super::Manager,large:bool,ink:u32,off:u16,text:&[u8]|{
+    let scale=if large&&text.len()*18<=306{3}else{2};
+    let pitch=if text.len()*6*scale<=306{6*scale}else{5*scale+1};
+    assert!((text.len()-1)*pitch+5*scale<=306);
+    for dy in 0..if large{21}else{14}{let mut pixels=vec![0;usize::from(w)];
+     m.render_row(h-off+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     for dx in 0..306{let i=dx/pitch;let bit=dx%pitch;let lit=i<text.len()&&bit<5*scale&&font::glyph(text[i])[dy/if large{3}else{2}]&(1<<(4-bit/scale))!=0;
+      assert_eq!(pixels[42+dx]==ink,lit,"{text:?} {w}x{h} {dx} {dy}");}
+    }
+   };
+   let decimal=m.decimal_calculator;
+   for large in [false,true]{
+    if large{m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    for(access,ink)in[(0,0x263550),(HIGH_CONTRAST|STRONG_FOCUS,0xffffff)]{
+     m.access=access;
+     for (off,value) in [(249,b"KILOMETRES".as_slice()),(226,b"1"),(203,b"MILES"),(180,b"0.621"),(157,b"TRUNCATED 3 PLACES")]{check(&m,large,ink,off,value);}
+    }
+   }
+   assert_eq!(m.decimal_calculator,decimal);
+  }
+ }
+
  #[test]fn decimal_memory_preview_uses_exact_values_and_never_mutates_on_focus(){
   use super::super::{font,HIGH_CONTRAST,STRONG_FOCUS};
   for (w,h) in [(640u16,480u16),(1280,800)]{
