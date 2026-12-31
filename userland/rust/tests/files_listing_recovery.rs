@@ -2391,3 +2391,25 @@ fn exact_range_pages_cover_every_selected_byte_once_without_moving_reader(){
         assert_eq!((r.location(),r.tools.visit_position(),r.tools.anchor,r.tools.end),before);
     }
 }
+
+#[test]
+fn native_range_view_shows_exact_absolute_offsets_in_hex_and_decimal(){
+    use files_browser::reader::{Reader,RangeEncoding,JumpUnit};
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(b"abcdefghijklmnopqrstuvwxyz",false);
+    let empty=reader_fields(&r,Page::ReaderRangePreview(RangeEncoding::Hex,0),None,b" ");
+    assert_eq!(empty[1].bytes(),b"SET BOTH RANGE ENDS");
+    assert_eq!(empty[6].bytes(),b"                BACK");
+    r.choose_jump(JumpUnit::Byte);r.digit(b'1');assert!(r.submit_jump());assert!(r.mark_range(false));
+    r.choose_jump(JumpUnit::Byte);r.digit(b'2');r.digit(b'2');assert!(r.submit_jump());assert!(r.mark_range(true));
+    let hex=reader_fields(&r,Page::ReaderRangePreview(RangeEncoding::Hex,0),None,b" ");
+    assert_eq!(hex[1].bytes(),b"PAGE 1/2");
+    assert_eq!(hex[2].bytes(),b"1: 62 63 64 65 66 67");
+    let last=reader_fields(&r,Page::ReaderRangePreview(RangeEncoding::Hex,1),None,b" ");
+    assert_eq!(last[2].bytes(),b"19: 74 75 76 77");
+    assert_eq!(last[3].bytes(),b" ");
+    let decimal=reader_fields(&r,Page::ReaderRangePreview(RangeEncoding::Decimal,0),None,b" ");
+    assert_eq!(decimal[2].bytes(),b"1: 98 99 100 101");
+    assert_eq!(decimal[6].bytes(),b"X MODE N NEXT   BACK");
+    assert_eq!(r.location(),22);
+}

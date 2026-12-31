@@ -1,6 +1,6 @@
 //! Text fields for the existing PID2-owned client surface.
 //! These fields avoid the note, directory summary and lease evidence rows.
-use crate::files_browser::{filename_extension, Browser, Entry, ListingChange, Match as NameMatch, Order, Scope, ShortlistOrderPlan, ShortlistPlan, ViewChoice, ViewLabel, reader::{JumpUnit, MatchRule, Reader, Mode, PAGE_ROWS, compare::{Filter, Format, Kind}, inspect::{classify, class_totals, Class, Order as InspectOrder, Scope as InspectScope}}};
+use crate::files_browser::{filename_extension, Browser, Entry, ListingChange, Match as NameMatch, Order, Scope, ShortlistOrderPlan, ShortlistPlan, ViewChoice, ViewLabel, reader::{JumpUnit, MatchRule, RangeEncoding, Reader, Mode, PAGE_ROWS, compare::{Filter, Format, Kind}, inspect::{classify, class_totals, Class, Order as InspectOrder, Scope as InspectScope}}};
 
 const WIDTH: usize = 22;
 #[path = "../shared/files_browser_layout.rs"]
@@ -103,7 +103,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Bookmark, Shortlist, ShortlistBatch(ShortlistPlan), ShortlistOrder(ShortlistOrderPlan), ShortlistHelp, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewRuleDetail(bool,bool), SavedViewShown, SavedViewHidden, Overview, ViewChoices(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderSearchRules(bool), ReaderMatches, ReaderMatchRange, ReaderRange, ReaderChecksum{range:bool,from_range:bool}, ReaderCompare, ReaderCompareInfo, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectFilterMore, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
+pub enum Page { Listing, Bookmark, Shortlist, ShortlistBatch(ShortlistPlan), ShortlistOrder(ShortlistOrderPlan), ShortlistHelp, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewRuleDetail(bool,bool), SavedViewShown, SavedViewHidden, Overview, ViewChoices(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderSearchRules(bool), ReaderMatches, ReaderMatchRange, ReaderRange, ReaderRangePreview(RangeEncoding,usize), ReaderChecksum{range:bool,from_range:bool}, ReaderCompare, ReaderCompareInfo, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectFilterMore, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -115,7 +115,7 @@ impl Page {
         matches!(self, Self::ReaderCompare | Self::ReaderCompareInfo | Self::ReaderCompareReplace | Self::ReaderCompareClear | Self::ReaderCompareRun | Self::ReaderCompareHelp | Self::ReaderCompareMore)
     }
     pub fn is_reader_tool(self) -> bool {
-        matches!(self, Self::ReaderJump | Self::ReaderTrail(_) | Self::ReaderSearch | Self::ReaderSearchRules(_) | Self::ReaderMatches | Self::ReaderMatchRange | Self::ReaderRange | Self::ReaderChecksum{..})
+        matches!(self, Self::ReaderJump | Self::ReaderTrail(_) | Self::ReaderSearch | Self::ReaderSearchRules(_) | Self::ReaderMatches | Self::ReaderMatchRange | Self::ReaderRange | Self::ReaderRangePreview(..) | Self::ReaderChecksum{..})
     }
 }
 
@@ -1023,8 +1023,28 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
                 put_hex(&mut rows[3], last);
             }
             rows[4].push(if status == b" " { b"S/E SET X SWAP C CLEAR" } else { status });
-            rows[5].push(b"I CRC G/L GO ENDS");
+            rows[5].push(b"P VIEW I CRC G/L GO");
             rows[6].push(b"S START E END   BACK");
+        }
+        Page::ReaderRangePreview(encoding,page)=>{
+            rows[0].push(match encoding{RangeEncoding::Hex=>b"RANGE HEX PREVIEW",RangeEncoding::Decimal=>b"RANGE DECIMAL VIEW"});
+            if let Some(window)=reader.range_window(encoding,page){
+                rows[1].push(b"PAGE ");rows[1].number(window.page+1);rows[1].push(b"/");rows[1].number(window.pages);
+                if reader.clipped(){rows[1].push(b" 128 LIMIT");}
+                for (line,span) in rows[2..5].iter_mut().zip(window.rows){
+                    let Some(span)=span else{continue;};
+                    line.number(span.start());line.push(b":");
+                    for &byte in &reader.bytes()[span.range()]{
+                        line.push(b" ");
+                        if encoding==RangeEncoding::Hex{put_hex(line,byte);}else{line.number(byte as usize);}
+                    }
+                }
+                rows[5].push(b"P PREV G FIRST E LAST");
+                rows[6].push(b"X MODE N NEXT   BACK");
+            }else{
+                rows[1].push(b"SET BOTH RANGE ENDS");
+                rows[6].push(b"                BACK");
+            }
         }
         Page::ReaderChecksum{range,..}=>{
             rows[0].push(if range{b"RANGE CRC32"}else{b"CAPTURE CRC32"});

@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, ChangeKind, Entry, ListingChange, Scope, NO_CHANGE_SELECTION, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, shortlist_batch_fields, shortlist_order_fields, shortlist_help_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_rule_detail_fields, saved_view_entry_fields, overview_fields, view_choice, sort_mode_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
+    files_browser::{Browser, ChangeKind, Entry, ListingChange, Scope, NO_CHANGE_SELECTION, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, RangeEncoding, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, shortlist_batch_fields, shortlist_order_fields, shortlist_help_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_rule_detail_fields, saved_view_entry_fields, overview_fields, view_choice, sort_mode_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -263,6 +263,10 @@ impl Pane {
                 self.reader_tool_key(if first{b's'}else{b'e'});
                 true
             },
+            Page::ReaderRangePreview(..)=>{
+                self.reader_tool_key(if first{b'x'}else{b'n'});
+                true
+            },
             Page::ReaderChecksum{range,..}=>{
                 if first{self.reader_tool_key(if range{b's'}else{b'r'});}
                 true
@@ -308,7 +312,7 @@ impl Pane {
             self.open_reader(false);
         }else if matches!(self.page,Page::Bookmark|Page::BookmarkRules|Page::ShortlistRules|Page::Shortlist|Page::ShortlistHelp|Page::ShortlistBatch(_)|Page::ShortlistOrder(_)|Page::Overview|Page::ViewChoices(_)|Page::SavedViews|Page::SavedViewPreview|Page::SavedViewImpact|Page::SavedViewShown|Page::SavedViewHidden|Page::SavedViewChange{..}|Page::ExtensionGroups|Page::ListingChanges|Page::ListingChangeSummary|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_,_)){
             self.key(b'\t');
-        }else if (matches!(self.page,Page::Reader|Page::ReaderHelp|Page::ReaderMore|Page::ReaderInfo|Page::ReaderJump|Page::ReaderTrail(_)|Page::ReaderSearch|Page::ReaderSearchRules(_)|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange|Page::ReaderChecksum{..})||self.page.is_reader_compare()||self.page.is_reader_inspect())&&!self.reader.editing(){
+        }else if (matches!(self.page,Page::Reader|Page::ReaderHelp|Page::ReaderMore|Page::ReaderInfo|Page::ReaderJump|Page::ReaderTrail(_)|Page::ReaderSearch|Page::ReaderSearchRules(_)|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange|Page::ReaderRangePreview(..)|Page::ReaderChecksum{..})||self.page.is_reader_compare()||self.page.is_reader_inspect())&&!self.reader.editing(){
             // The right lane now displays BACK, not O READ. Use the same
             // listing return as physical Tab. Never interpret a query
             // editor or another tool page as an implicit close.
@@ -1185,7 +1189,7 @@ impl Pane {
     fn reader_tool_key(&mut self, key: u8) {
         self.preview_len = 0;
         if key == b'\t' {
-            self.page = match self.page { Page::ReaderMatchRange => Page::ReaderMatches, Page::ReaderTrail(_) => Page::ReaderJump, Page::ReaderSearchRules(_)=>Page::ReaderSearch, Page::ReaderChecksum{from_range,..}=>if from_range{Page::ReaderRange}else{Page::ReaderInfo}, _ => Page::Reader };
+            self.page = match self.page { Page::ReaderMatchRange => Page::ReaderMatches, Page::ReaderTrail(_) => Page::ReaderJump, Page::ReaderSearchRules(_)=>Page::ReaderSearch, Page::ReaderRangePreview(..)=>Page::ReaderRange, Page::ReaderChecksum{from_range,..}=>if from_range{Page::ReaderRange}else{Page::ReaderInfo}, _ => Page::Reader };
             return;
         }
         match self.page {
@@ -1256,11 +1260,28 @@ impl Pane {
                     self.set_preview(b"MATCH RANGE SELECTED");
                 }
             }
+            Page::ReaderRangePreview(encoding,page)=>{
+                if let Some(window)=self.reader.range_window(encoding,page){
+                    let next=match key{
+                        b'n'|0x0e=>Page::ReaderRangePreview(encoding,(window.page+1)%window.pages),
+                        b'p'|0x10=>Page::ReaderRangePreview(encoding,window.page.saturating_sub(1)),
+                        b'g'=>Page::ReaderRangePreview(encoding,0),
+                        b'e'=>Page::ReaderRangePreview(encoding,window.pages-1),
+                        b'x'=>{
+                            let mode=if encoding==RangeEncoding::Hex{RangeEncoding::Decimal}else{RangeEncoding::Hex};
+                            Page::ReaderRangePreview(mode,window.page*encoding.page_bytes()/mode.page_bytes())
+                        }
+                        _=>self.page,
+                    };
+                    self.page=next;
+                }
+            }
             Page::ReaderChecksum{from_range,..}=>{
                 if matches!(key,b'r'|b's'){self.page=Page::ReaderChecksum{range:key==b'r',from_range};}
             }
             Page::ReaderRange => {
                 if key==b'i'{self.page=Page::ReaderChecksum{range:true,from_range:true};return;}
+                if key==b'p'{self.page=Page::ReaderRangePreview(RangeEncoding::Hex,0);return;}
                 let message: &[u8] = match key {
                     b's' => if self.reader.mark_range(false) { b"RANGE START SET".as_slice() } else { b"NO BYTES" },
                     b'e' => if self.reader.mark_range(true) { b"RANGE END SET".as_slice() } else { b"SET START FIRST" },
