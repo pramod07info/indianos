@@ -199,6 +199,23 @@ impl Pane {
                 true
             },
             Page::SavedViewRuleDetail(_,_)=>{if first{self.key(b'p');}true},
+            Page::ReaderHelp|Page::ReaderMore=>{
+                if first{self.reader_key(b'h');}
+                true
+            },
+            Page::ReaderInfo=>true,
+            Page::ReaderJump=>{
+                self.reader_tool_key(if first{b'\n'}else{b'h'});
+                true
+            },
+            Page::ReaderTrail(_)=>{
+                self.reader_tool_key(if first{b'\n'}else{b'n'});
+                true
+            },
+            Page::ReaderSearch=>{
+                self.reader_tool_key(if first{b'y'}else{b'u'});
+                true
+            },
             Page::Reader=>{
                 let key=if first{b'x'}else if self.reader.query().is_empty(){b'h'}else{b'a'};
                 self.reader_key(key);true
@@ -224,7 +241,7 @@ impl Pane {
             self.open_reader(false);
         }else if matches!(self.page,Page::Bookmark|Page::BookmarkRules|Page::ShortlistRules|Page::Shortlist|Page::ShortlistHelp|Page::ShortlistBatch(_)|Page::ShortlistOrder(_)|Page::Overview|Page::ViewChoices(_)|Page::SavedViews|Page::SavedViewPreview|Page::SavedViewImpact|Page::SavedViewShown|Page::SavedViewHidden|Page::SavedViewChange{..}|Page::ExtensionGroups|Page::ListingChanges|Page::ListingChangeSummary|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_,_)){
             self.key(b'\t');
-        }else if matches!(self.page,Page::Reader|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange)&&!self.reader.editing(){
+        }else if matches!(self.page,Page::Reader|Page::ReaderHelp|Page::ReaderMore|Page::ReaderInfo|Page::ReaderJump|Page::ReaderTrail(_)|Page::ReaderSearch|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange)&&!self.reader.editing(){
             // The right lane now displays BACK, not O READ. Use the same
             // listing return as physical Tab. Never interpret a query
             // editor or another tool page as an implicit close.
@@ -258,6 +275,13 @@ impl Pane {
                         }
                     }
                 }
+            }
+            return;
+        }
+        if let Page::ReaderTrail(cursor)=self.page{
+            if let Some(index)=self.reader.tools.visible_visit(cursor,row as usize){
+                self.page=Page::ReaderTrail(index);
+                self.preview_len=0;
             }
             return;
         }
@@ -1088,6 +1112,8 @@ impl Pane {
                 self.page = match key {
                     0x10 => Page::ReaderTrail(cursor.saturating_sub(1)),
                     0x0e => Page::ReaderTrail((cursor + 1).min(last)),
+                    b'n' => Page::ReaderTrail((cursor+PAGE_ROWS).min(last)),
+                    b'p' => Page::ReaderTrail(cursor.saturating_sub(PAGE_ROWS)),
                     b'g' => Page::ReaderTrail(0),
                     b'e' => Page::ReaderTrail(last),
                     b'\n' if self.reader.select_visit(cursor) => { self.set_preview(b"LOCATION RESTORED"); Page::Reader }

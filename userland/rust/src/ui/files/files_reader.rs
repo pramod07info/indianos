@@ -51,6 +51,12 @@ impl Tools {
     pub fn visit_at(&self, index: usize) -> Option<usize> {
         (index < self.visit_count).then(|| self.visits[index])
     }
+    /// Resolve one visible history row without mutating the reader or history.
+    pub fn visible_visit(&self,cursor:usize,row:usize)->Option<usize>{
+        if row>=PAGE_ROWS||cursor>=self.visit_count{return None;}
+        let index=cursor/PAGE_ROWS*PAGE_ROWS+row;
+        self.visit_at(index).map(|_|index)
+    }
     pub fn visit_position(&self) -> (usize, usize) {
         (if self.visit_count == 0 { 0 } else { self.visit_cursor + 1 }, self.visit_count)
     }

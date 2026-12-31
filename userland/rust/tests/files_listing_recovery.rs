@@ -2202,3 +2202,25 @@ fn extension_and_listing_change_pointer_controls_reflect_actual_targets() {
     assert_eq!(listing_change_summary_fields(&b,ready)[6].bytes(),b"                BACK");
     assert_eq!(listing_change_fields(&b,ready,1)[4].bytes(),b"REMOVED NO TARGET");
 }
+
+#[test]
+fn reader_history_pointer_focus_does_not_travel_until_explicit_go() {
+    use files_browser::reader::{Reader,JumpUnit};
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(b"abcdefghijklmnopqrstuvwxyz",false);
+    for digit in [b'2',b'4',b'6',b'8']{
+        r.choose_jump(JumpUnit::Byte);r.digit(digit);assert!(r.submit_jump());
+    }
+    let location=r.location();
+    let current=r.tools.visit_position();
+    assert_eq!(r.tools.visible_visit(0,2),Some(2));
+    assert_eq!(r.tools.visible_visit(3,1),Some(4));
+    assert_eq!(r.tools.visible_visit(3,2),None);
+    assert_eq!(r.tools.visible_visit(999,0),None);
+    assert_eq!(r.location(),location);
+    assert_eq!(r.tools.visit_position(),current);
+    let view=reader_fields(&r,Page::ReaderTrail(2),None,b" ");
+    assert_eq!(view[6].bytes(),b"GO ENT N PAGE   BACK");
+    assert!(r.select_visit(2));
+    assert_eq!(r.location(),4);
+}

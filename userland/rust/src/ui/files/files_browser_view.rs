@@ -794,11 +794,11 @@ pub fn reader_fields(reader: &Reader, page: Page, entry: Option<Entry>, status: 
     if matches!(page, Page::ReaderHelp | Page::ReaderMore) {
         let labels: [&[u8]; 7] = if page == Page::ReaderHelp {
             [b"READER HELP 1/2", b"UP DOWN SELECT ROW", b"N NEXT P PREV PAGE", b"G FIRST E LAST",
-             b"X HEX S INSPECTOR", b"I INFO R RELOAD", b"H MORE  TAB BACK"]
+             b"X HEX S INSPECTOR", b"I INFO R RELOAD", b"H MORE          BACK"]
         } else {
             [b"READER HELP 2/2", b"F FIND C CLEAR QUERY", b"J/K MATCH A RESULTS",
              b"B MARK M JUMP U CLEAR", b"Y/Z TRAIL T COMPARE", b"L JUMP W FIND D RANGE",
-             b"H FIRST  TAB BACK"]
+             b"H FIRST         BACK"]
         };
         for (row, label) in rows.iter_mut().zip(labels) { row.push(label); }
         return rows;
@@ -818,7 +818,7 @@ pub fn reader_fields(reader: &Reader, page: Page, entry: Option<Entry>, status: 
         rows[5].push(b"BOOKMARK ");
         if let Some(offset) = reader.bookmark() { rows[5].push(b"BYTE "); rows[5].number(offset); }
         else { rows[5].push(b"NONE"); }
-        rows[6].push(b"TAB BACK");
+        rows[6].push(b"                BACK");
         return rows;
     }
     rows[0].push(if reader.mode() == Mode::Text { b"READER TEXT" } else { b"READER HEX" });
@@ -903,7 +903,7 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
             else if t.jump_len==0 { rows[5].push(b"H HISTORY C CLEAR"); }
             else if let Some(offset)=reader.jump_target() { rows[5].push(b"TARGET BYTE ");rows[5].number(offset); }
             else { rows[5].push(b"TARGET OUT OF RANGE"); }
-            rows[6].push(b"ENTER GO  TAB BACK");
+            rows[6].push(b"GO ENT H HIST   BACK");
         }
         Page::ReaderTrail(cursor) => {
             let (current, total) = t.visit_position();
@@ -921,7 +921,7 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
                 }
             }
             rows[5].push(b"UP/DN G/E MOVE");
-            rows[6].push(b"ENTER GO TAB CANCEL");
+            rows[6].push(if total>0{b"GO ENT N PAGE   BACK"}else{b"                BACK"});
         }
         Page::ReaderSearch => {
             rows[0].push(b"READER SEARCH OPTIONS");
@@ -938,7 +938,7 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
             rows[4].number(scoped);
             if t.page_scope.is_some(){rows[4].push(b" ALL ");rows[4].number(all);}
             rows[5].push(b"A ANY W WORD P/S EDGE");
-            rows[6].push(b"Y PAGE U ALL TAB BACK");
+            rows[6].push(b"Y PAGE U ALL    BACK");
         }
         Page::ReaderMatches => {
             rows[0].push(b"READER MATCH LIST");
