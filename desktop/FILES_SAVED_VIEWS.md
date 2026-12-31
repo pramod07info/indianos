@@ -118,3 +118,9 @@ existing one-shot View Recovery. W → O → R → J returns that exact previous
 order, filters and selection, with the same missing-entry fallback as an
 ordinary saved view. Repeating numeric sort while already active cannot
 replace that reference. This is session memory only.
+
+When a previous listing is available, Overview's middle footer becomes
+**U Undo** (keyboard or pointer); R remains available as a key-only
+refresh. This calls the same one-shot listing recovery as W → O → R → J.
+When no prior listing is retained, the middle footer is Refresh again;
+when a listing is unavailable, sort and undo cannot apply.
