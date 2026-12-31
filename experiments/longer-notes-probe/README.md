@@ -136,3 +136,26 @@ Enter commits; Tab cancels. A dirty draft requires an explicit discard.
 Receipt and uncertain states have distinct titles and local recovery
 actions. The host tests exercise these exact fields and input routes;
 PID3 integration was subsequently added; real guest evidence is still required.
+
+### Next atomic document-size boundary (N3 staging candidate)
+
+The actual kernel path-operation copy-in limit is 256 bytes and the
+selected VFS already performs a single atomic create/replace at that
+limit; its copy-out limit is 72 bytes. The existing IPC payload is still
+64 bytes. A candidate N3 protocol uses one canonical Begin (same shared
+leaf and explicit create/replace, 1–256 bytes), at most six 48-byte
+contiguous data packets, and one exact matching final marker. A transient
+RAM-only receiver validates every offset, expected chunk size, padding,
+identifier and supported byte before exposing a complete body exactly
+once. Incorrect, duplicate, missing, out-of-order or abandoned fragments
+poison and clear the stage. Nothing in this stage can dispatch storage.
+The transaction identifier is a local correlation field, not a security
+credential or a claim of cross-session replay protection. Neither N2 nor
+legacy F parses N3.
+
+All 1–256-byte lengths and LF/whitespace were exercised in host tests.
+This is an isolated protocol candidate; the native broker does not yet
+admit N3. Before integrating it, qualify a bounded same-Enter exchange,
+a held-lease exact multi-chunk read/receipt, and actual single atomic
+selected-volume write/readback. Never implement larger documents as
+a sequence of partially persisted positioned writes.

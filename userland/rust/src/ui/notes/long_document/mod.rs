@@ -15,8 +15,12 @@ pub mod draft;
 pub mod receipt;
 pub mod save_flow;
 pub mod editor;
+pub mod fragmented;
+fn supported_text_bytes(text:&[u8])->bool{
+    text.iter().all(|b|matches!(b,b'\n'|0x20..=0x7e))
+}
 fn body_bytes_valid(text:&[u8])->bool{
-    text.len()<=BODY_LIMIT&&text.iter().all(|b|matches!(b,b'\n'|0x20..=0x7e))
+    text.len()<=BODY_LIMIT&&supported_text_bytes(text)
 }
 
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
