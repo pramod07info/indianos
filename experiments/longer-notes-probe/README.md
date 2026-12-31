@@ -175,3 +175,11 @@ extra byte at the 256-byte capacity boundary, rejects impossible counts
 and missing/failed close, and never exposes an editable prefix for
 unsupported or oversized content. All supported lengths 0–256 and
 boundary/failure cases passed host and both no_std target builds.
+
+The N3 candidate's S3 mutation receipt reuses the same canonical packet
+layout under a distinct reply-only magic. It echoes the exact create or
+replace header (name, length and local correlation ID), every document
+byte, and an explicit success/failure indicator. Both outcomes require
+the entire matching ordered stream. A stale, corrupted, missing,
+mismatched or extra packet yields uncertainty, not a claimed write
+result. No digest or truncated prefix is treated as exact text.
