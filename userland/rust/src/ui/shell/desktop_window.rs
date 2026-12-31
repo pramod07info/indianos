@@ -2374,6 +2374,9 @@ impl Manager{
      (Some(P::UnitMenu),A::UnitSelect(pair))=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::UnitDetail(pair,false)));self.launcher_focus=Some(0);
      },
+     (Some(P::UnitDetail(pair,reverse)),A::UnitUse) if self.decimal_calculator.use_conversion(pair,reverse)=>{
+      self.settings=Some(SettingsPage::DecimalCalculator);self.launcher_focus=Some(HISTORY_ENTRY);
+     },
      (Some(P::UnitDetail(pair,reverse)),A::UnitSwitch)=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::UnitDetail(pair,!reverse)));self.launcher_focus=Some(choice);
      },

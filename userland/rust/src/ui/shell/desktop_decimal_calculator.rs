@@ -15,7 +15,7 @@ pub(super) enum DecimalKey{Key(Key),Point}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum HistoryPage{List,Detail(u8),Clear,Memory,UnitMenu,UnitDetail(UnitPair,bool)}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Replay,Clear,ConfirmClear,CancelClear,MemoryOpen,Memory(MemoryAction),UnitOpen,UnitSelect(UnitPair),UnitSwitch}
+pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Replay,Clear,ConfirmClear,CancelClear,MemoryOpen,Memory(MemoryAction),UnitOpen,UnitSelect(UnitPair),UnitSwitch,UnitUse}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum MemoryAction{Store,Recall,Add,Sub,Clear,Undo,Redo}
 impl DecimalKey{
@@ -187,6 +187,16 @@ impl DecimalCalculator{
    Redo=>{let Some(next)=self.memory_redo.take()else{return false;};self.memory_undo=Some(self.memory);self.memory=next;self.memory_status=b"MEMORY REDONE";true}
   }
  }
+ pub(super) fn can_use_conversion(self,pair:UnitPair,reverse:bool)->bool{
+  self.first.is_none()&&self.memory_input().is_some_and(|input|pair.convert(input,reverse).is_ok())
+ }
+ pub(super) fn use_conversion(&mut self,pair:UnitPair,reverse:bool)->bool{
+  if !self.can_use_conversion(pair,reverse){return false;}
+  let value=pair.convert(self.units,reverse).unwrap();
+  self.clear_entry();self.units=value.units;self.typed=true;self.places=used_places(self.units);
+  self.negative=self.units<0;self.result=true;self.status=if value.truncated{b"CONVERTED TRUNCATED"}else{b"CONVERTED EXACT"};
+  true
+ }
  fn record(self,slot:u8)->Option<DecimalRecord>{self.history.get(usize::from(slot)).copied().flatten()}
  pub(super) fn has_record(self,slot:u8)->bool{self.record(slot).is_some()}
  pub(super) fn has_history(self)->bool{self.has_record(0)}
@@ -226,6 +236,7 @@ impl DecimalCalculator{
    (HistoryPage::List,HistoryAction::Select(slot))=>self.has_record(slot),
    (HistoryPage::List,HistoryAction::MemoryOpen|HistoryAction::UnitOpen)=>true,
    (HistoryPage::UnitMenu,HistoryAction::UnitSelect(_))|(HistoryPage::UnitDetail(..),HistoryAction::UnitSwitch)=>true,
+   (HistoryPage::UnitDetail(pair,reverse),HistoryAction::UnitUse)=>self.can_use_conversion(pair,reverse),
    (HistoryPage::Memory,HistoryAction::Memory(action))=>match action{
     MemoryAction::Store|MemoryAction::Add|MemoryAction::Sub=>self.memory_input().is_some(),
     MemoryAction::Recall=>self.can_recall(),MemoryAction::Clear=>self.memory.is_some(),
@@ -374,9 +385,10 @@ const UNIT_MENU:[LauncherChoice;5]=[
  history_choice(32,148,316,HistoryAction::UnitSelect(UnitPair::KilogramsPounds),b"KILOGRAMS / POUNDS"),
  history_choice(32,104,316,HistoryAction::Back,b"BACK"),
 ];
-const UNIT_DETAIL:[LauncherChoice;2]=[
+const UNIT_DETAIL:[LauncherChoice;3]=[
  history_choice(32,104,153,HistoryAction::Back,b"BACK"),
  history_choice(195,104,153,HistoryAction::UnitSwitch,b"REVERSE"),
+ ((32,70,316,24),LauncherAction::DecimalHistory(HistoryAction::UnitUse),b"USE RESULT",b""),
 ];
 pub(super) fn history_choices(page:HistoryPage)->&'static[LauncherChoice]{
  match page{HistoryPage::List=>&HISTORY_LIST,HistoryPage::Detail(_)=>&HISTORY_DETAIL,HistoryPage::Clear=>&HISTORY_CLEAR,HistoryPage::Memory=>&MEMORY_CHOICES,HistoryPage::UnitMenu=>&UNIT_MENU,HistoryPage::UnitDetail(..)=>&UNIT_DETAIL}
@@ -603,6 +615,32 @@ mod tests{
    click_native(&mut m,100,h-90);click_native(&mut m,100,h-90);click_native(&mut m,100,h-90);
    assert!(m.settings==Some(SettingsPage::DecimalCalculator));assert_eq!(m.decimal_calculator,decimal);
    click_native(&mut m,310,h-62);assert_eq!(m.calculator,integer);assert_eq!(m.frame.windows,windows);
+  }
+ }
+
+ #[test]fn conversion_use_is_explicit_and_preserves_records_memory_and_pending_expressions(){
+  use super::super::SettingsPage;
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=native_fixture(w,h);click_native(&mut m,205,h-274);
+   for k in b"1+2=x9+1"{m.control(&[b'U',*k]).unwrap();}
+   let busy=m.decimal_calculator;
+   click_native(&mut m,310,h-274);click_native(&mut m,250,h-58);click_native(&mut m,100,h-203);
+   assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitDetail(UnitPair::MetresFeet,false))));
+   click_native(&mut m,100,h-58);assert_eq!(m.decimal_calculator,busy);
+   click_native(&mut m,100,h-90);click_native(&mut m,100,h-90);click_native(&mut m,100,h-90);
+   for k in b"x1"{m.control(&[b'U',*k]).unwrap();}
+   let before=m.decimal_calculator;
+   click_native(&mut m,310,h-274);click_native(&mut m,250,h-58);click_native(&mut m,100,h-203);
+   assert_eq!(m.decimal_calculator,before);
+   click_native(&mut m,100,h-58);assert!(m.settings==Some(SettingsPage::DecimalCalculator));
+   assert_eq!(text(m.decimal_calculator),b"3.28");assert_eq!(m.decimal_calculator.status,b"CONVERTED TRUNCATED");
+   assert_eq!(m.decimal_calculator.history,before.history);assert_eq!(m.decimal_calculator.memory,before.memory);
+   // No stale repeat operation from the previous integer/decimal history.
+   m.control(b"U=").unwrap();assert_eq!(text(m.decimal_calculator),b"3.28");
+   m.control(b"Ux").unwrap();for k in b"100"{m.control(&[b'U',*k]).unwrap();}
+   click_native(&mut m,310,h-274);click_native(&mut m,250,h-58);m.control(b"K\n").unwrap();
+   click_native(&mut m,100,h-58);assert_eq!(text(m.decimal_calculator),b"212");
+   assert_eq!(m.decimal_calculator.status,b"CONVERTED EXACT");
   }
  }
 
