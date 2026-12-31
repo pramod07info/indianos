@@ -10413,14 +10413,14 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                     reader_click(16*12+30,True)
                     verify_text_pixels(shot(filename+"-help-return"),"files-browser-3","> UVWXYZ")
 
-                    for key in ("l","c","b","3"):
+                    for key in ("l","c","b","1"):
                         acknowledged_key(session,key,action)
                     go_preview=shot("reader-pointer-go-preview")
                     verify_text_pixels(go_preview,"files-browser-0","READER GO TO")
-                    verify_text_pixels(go_preview,"files-browser-5","TARGET BYTE 3")
+                    verify_text_pixels(go_preview,"files-browser-5","TARGET BYTE 1")
                     verify_text_pixels(go_preview,"files-browser-6","GO ENT H HIST   BACK")
                     reader_click(30)
-                    for key in ("l","b","8"):
+                    for key in ("l","b","2"):
                         acknowledged_key(session,key,action)
                     reader_click(30)
                     acknowledged_key(session,"l",action)
@@ -10428,7 +10428,7 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                     history=shot("reader-pointer-history")
                     verify_text_pixels(history,"files-browser-0","READER HISTORY")
                     verify_text_pixels(history,"files-browser-1","VISIT 3/3")
-                    verify_text_pixels(history,"files-browser-3","  2: BYTE 3")
+                    verify_text_pixels(history,"files-browser-3","  2: BYTE 1")
                     hx,hy,_=text_field_bounds(history,"files-browser-3");point=(hx+60,hy+7)
                     move_pointer(session,center,point);boundary=len(session.output)
                     pointer_button(session,point,1)
@@ -10436,9 +10436,9 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                     pointer_button(session,point,0);move_pointer(session,point,center)
                     selected_history=shot("reader-pointer-history-selected")
                     verify_text_pixels(selected_history,"files-browser-1","VISIT 2/3")
-                    verify_text_pixels(selected_history,"files-browser-3","> 2: BYTE 3")
+                    verify_text_pixels(selected_history,"files-browser-3","> 2: BYTE 1")
                     reader_click(16*12+30,True)
-                    verify_text_pixels(shot("reader-pointer-history-cancel"),"files-browser-3","CURRENT BYTE 8")
+                    verify_text_pixels(shot("reader-pointer-history-cancel"),"files-browser-3","CURRENT BYTE 2")
                     reader_click(9*12+8)
                     move_pointer(session,center,point);boundary=len(session.output)
                     pointer_button(session,point,1)
@@ -10446,7 +10446,7 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                     pointer_button(session,point,0);move_pointer(session,point,center)
                     reader_click(30)
                     acknowledged_key(session,"l",action)
-                    verify_text_pixels(shot("reader-pointer-history-go"),"files-browser-3","CURRENT BYTE 3")
+                    verify_text_pixels(shot("reader-pointer-history-go"),"files-browser-3","CURRENT BYTE 1")
                     reader_click(16*12+30,True)
                     for key in ("f","b","c","tab","w"):
                         acknowledged_key(session,key,action)
