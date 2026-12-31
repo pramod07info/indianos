@@ -2401,6 +2401,12 @@ impl Manager{
      (Some(P::UnitMenu|P::UnitMore),A::UnitSelect(pair))=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::UnitDetail(pair,false)));self.launcher_focus=Some(0);
      },
+     (Some(P::UnitDetail(pair,reverse)),A::UnitFormula)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::UnitFormula(pair,reverse)));self.launcher_focus=Some(0);
+     },
+     (Some(P::UnitFormula(pair,reverse)),A::Back)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::UnitDetail(pair,reverse)));self.launcher_focus=Some(3);
+     },
      (Some(P::UnitDetail(pair,reverse)),A::UnitUse) if self.decimal_calculator.use_conversion(pair,reverse)=>{
       self.settings=Some(SettingsPage::DecimalCalculator);self.launcher_focus=Some(HISTORY_ENTRY);
      },

@@ -13,9 +13,9 @@ const HISTORY:usize=4;
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum DecimalKey{Key(Key),Point}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum HistoryPage{List,Detail(u8),Clear,Memory,UnitMenu,UnitMore,UnitDetail(UnitPair,bool)}
+pub(super) enum HistoryPage{List,Detail(u8),Clear,Memory,UnitMenu,UnitMore,UnitDetail(UnitPair,bool),UnitFormula(UnitPair,bool)}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Replay,Clear,ConfirmClear,CancelClear,MemoryOpen,Memory(MemoryAction),UnitOpen,UnitSelect(UnitPair),UnitSwitch,UnitUse,UnitNext,UnitPrevious}
+pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Replay,Clear,ConfirmClear,CancelClear,MemoryOpen,Memory(MemoryAction),UnitOpen,UnitSelect(UnitPair),UnitSwitch,UnitUse,UnitNext,UnitPrevious,UnitFormula}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum MemoryAction{Store,Recall,Add,Sub,Clear,Undo,Redo}
 impl DecimalKey{
@@ -238,6 +238,7 @@ impl DecimalCalculator{
    (HistoryPage::UnitMenu,HistoryAction::UnitSelect(pair))=>UnitPair::ALL[..4].contains(&pair),
    (HistoryPage::UnitMore,HistoryAction::UnitSelect(pair))=>UnitPair::ALL[4..].contains(&pair),
    (HistoryPage::UnitMenu,HistoryAction::UnitNext)|(HistoryPage::UnitMore,HistoryAction::UnitPrevious)|(HistoryPage::UnitDetail(..),HistoryAction::UnitSwitch)=>true,
+   (HistoryPage::UnitDetail(..),HistoryAction::UnitFormula)=>true,
    (HistoryPage::UnitDetail(pair,reverse),HistoryAction::UnitUse)=>self.can_use_conversion(pair,reverse),
    (HistoryPage::Memory,HistoryAction::Memory(action))=>match action{
     MemoryAction::Store|MemoryAction::Add|MemoryAction::Sub=>self.memory_input().is_some(),
@@ -246,7 +247,7 @@ impl DecimalCalculator{
    },
    (HistoryPage::List,HistoryAction::Clear)|(HistoryPage::Clear,HistoryAction::ConfirmClear)=>self.has_history(),
    (HistoryPage::Detail(slot),HistoryAction::Use|HistoryAction::Replay)=>self.can_use(slot),
-   (HistoryPage::List|HistoryPage::Detail(_)|HistoryPage::Memory|HistoryPage::UnitMenu|HistoryPage::UnitDetail(..),HistoryAction::Back)|(HistoryPage::Clear,HistoryAction::CancelClear)=>true,
+   (HistoryPage::List|HistoryPage::Detail(_)|HistoryPage::Memory|HistoryPage::UnitMenu|HistoryPage::UnitDetail(..)|HistoryPage::UnitFormula(..),HistoryAction::Back)|(HistoryPage::Clear,HistoryAction::CancelClear)=>true,
    _=>false,
   }
  }
@@ -266,6 +267,16 @@ impl DecimalCalculator{
    },
    HistoryPage::Clear=>{field(42,249,306,b"FORGET CALCULATIONS");field(42,226,306,b"CURRENT VALUE KEPT");},
    HistoryPage::UnitMenu|HistoryPage::UnitMore=>{},
+   HistoryPage::UnitFormula(pair,reverse)=>{
+    let f=pair.formula(reverse);
+    for (off,label,value) in [(249,b"ADD BEFORE".as_slice(),f.before),(180,b"ADD AFTER",f.after)]{
+     let (digits,n)=format_value(value,value<0,used_places(value));field(42,off,124,label);field(174,off,174,&digits[..n]);
+    }
+    for (off,label,value) in [(226,b"MULTIPLY".as_slice(),f.numerator),(203,b"DIVIDE",f.denominator)]{
+     let (digits,n)=super::desktop_capacity::decimal(value as u64);field(42,off,124,label);field(174,off,174,&digits[..n]);
+    }
+    field(42,157,306,b"TRUNCATE AT END");
+   },
    HistoryPage::UnitDetail(pair,reverse)=>{
     let (source,dest)=pair.labels(reverse);
     field(42,249,306,source);field(42,203,306,dest);
@@ -395,16 +406,20 @@ const UNIT_MORE:[LauncherChoice;5]=[
  history_choice(32,148,316,HistoryAction::UnitSelect(UnitPair::Area),b"SQUARE METRES / FEET"),
  history_choice(32,104,316,HistoryAction::UnitPrevious,b"PREVIOUS UNITS"),
 ];
-const UNIT_DETAIL:[LauncherChoice;3]=[
+const UNIT_DETAIL:[LauncherChoice;4]=[
  history_choice(32,104,153,HistoryAction::Back,b"BACK"),
  history_choice(195,104,153,HistoryAction::UnitSwitch,b"REVERSE"),
- ((32,70,316,24),LauncherAction::DecimalHistory(HistoryAction::UnitUse),b"USE RESULT",b""),
+ ((32,70,153,24),LauncherAction::DecimalHistory(HistoryAction::UnitUse),b"USE RESULT",b""),
+ ((195,70,153,24),LauncherAction::DecimalHistory(HistoryAction::UnitFormula),b"FORMULA",b""),
+]; 
+const UNIT_FORMULA:[LauncherChoice;1]=[
+ history_choice(32,104,316,HistoryAction::Back,b"BACK TO REVIEW"),
 ];
 pub(super) fn history_choices(page:HistoryPage)->&'static[LauncherChoice]{
- match page{HistoryPage::List=>&HISTORY_LIST,HistoryPage::Detail(_)=>&HISTORY_DETAIL,HistoryPage::Clear=>&HISTORY_CLEAR,HistoryPage::Memory=>&MEMORY_CHOICES,HistoryPage::UnitMenu=>&UNIT_MENU,HistoryPage::UnitMore=>&UNIT_MORE,HistoryPage::UnitDetail(..)=>&UNIT_DETAIL}
+ match page{HistoryPage::List=>&HISTORY_LIST,HistoryPage::Detail(_)=>&HISTORY_DETAIL,HistoryPage::Clear=>&HISTORY_CLEAR,HistoryPage::Memory=>&MEMORY_CHOICES,HistoryPage::UnitMenu=>&UNIT_MENU,HistoryPage::UnitMore=>&UNIT_MORE,HistoryPage::UnitDetail(..)=>&UNIT_DETAIL,HistoryPage::UnitFormula(..)=>&UNIT_FORMULA}
 }
 pub(super) fn history_heading(page:HistoryPage)->&'static[u8]{
- match page{HistoryPage::List=>b"DECIMAL HISTORY",HistoryPage::Detail(_)=>b"DECIMAL ITEM",HistoryPage::Clear=>b"CLEAR DEC HISTORY",HistoryPage::Memory=>b"DECIMAL MEMORY",HistoryPage::UnitMenu=>b"UNIT CONVERTER",HistoryPage::UnitMore=>b"MORE UNITS",HistoryPage::UnitDetail(..)=>b"UNIT REVIEW"}
+ match page{HistoryPage::List=>b"DECIMAL HISTORY",HistoryPage::Detail(_)=>b"DECIMAL ITEM",HistoryPage::Clear=>b"CLEAR DEC HISTORY",HistoryPage::Memory=>b"DECIMAL MEMORY",HistoryPage::UnitMenu=>b"UNIT CONVERTER",HistoryPage::UnitMore=>b"MORE UNITS",HistoryPage::UnitDetail(..)=>b"UNIT REVIEW",HistoryPage::UnitFormula(..)=>b"UNIT FORMULA"}
 }
 
 #[cfg(test)]
@@ -715,6 +730,41 @@ mod tests{
    assert_eq!(m.decimal_calculator,before);
   }
  }
+ #[test]fn unit_formula_is_read_only_reversible_and_draws_exact_factor_at_both_sizes(){
+  use super::super::{SettingsPage,font,HIGH_CONTRAST,STRONG_FOCUS};
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=native_fixture(w,h);click_native(&mut m,205,h-274);
+   m.control(b"U1").unwrap();let before=m.decimal_calculator;
+   click_native(&mut m,310,h-274);click_native(&mut m,250,h-58);click_native(&mut m,250,h-90);
+   click_native(&mut m,100,h-203);click_native(&mut m,250,h-58);
+   assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitFormula(UnitPair::LitresUsGallons,false))));
+   let [x1,x2]=(w-8).to_le_bytes();let [y1,y2]=100u16.to_le_bytes();m.control(&[b'M',x1,x2,y1,y2,0]).unwrap();
+   let check=|m:&super::super::Manager,large:bool,ink:u32,x:usize,off:u16,span:usize,text:&[u8]|{
+    let scale=if large&&text.len()*18<=span{3}else{2};let pitch=if text.len()*6*scale<=span{6*scale}else{5*scale+1};
+    for dy in 0..if large{21}else{14}{let mut pixels=vec![0;usize::from(w)];
+     m.render_row(h-off+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     for dx in 0..span{let i=dx/pitch;let bit=dx%pitch;let lit=i<text.len()&&bit<5*scale&&font::glyph(text[i])[dy/if large{3}else{2}]&(1<<(4-bit/scale))!=0;
+      assert_eq!(pixels[x+dx]==ink,lit,"{text:?} {w}x{h} {dx} {dy}");}
+    }
+   };
+   for large in [false,true]{
+    if large{m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    for(access,ink)in[(0,0x263550),(HIGH_CONTRAST|STRONG_FOCUS,0xffffff)]{
+     m.access=access;check(&m,large,ink,174,226,174,b"125000000");check(&m,large,ink,174,203,174,b"473176473");
+     check(&m,large,ink,42,157,306,b"TRUNCATE AT END");
+    }
+   }
+   for k in b"9x=dm"{m.control(&[b'U',*k]).unwrap();}
+   assert_eq!(m.decimal_calculator,before);
+   click_native(&mut m,100,h-90);assert_eq!(m.launcher_focus,Some(3));
+   assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitDetail(UnitPair::LitresUsGallons,false))));
+   click_native(&mut m,250,h-90);click_native(&mut m,250,h-58);
+   assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitFormula(UnitPair::LitresUsGallons,true))));
+   check(&m,true,0xffffff,174,226,174,b"473176473");check(&m,true,0xffffff,174,203,174,b"125000000");
+   assert_eq!(m.decimal_calculator,before);
+  }
+ }
+
  #[test]fn unit_review_renders_exact_units_values_and_precision_in_both_access_modes(){
   use super::super::{font,HIGH_CONTRAST,STRONG_FOCUS};
   for (w,h) in [(640u16,480u16),(1280,800)]{
