@@ -171,6 +171,22 @@ read-only Files permissions; it does not edit, execute, or descend into
 directories. Press **V** again to return to the original Files view. Sorting,
 filtering, and selection do not change what is stored on disk.
 
+### Collect visible Files into a shortlist
+
+Press **L** to open the session-only shortlist and **A** to review all
+visible entries not already saved. The preview shows the number to add,
+free slots, and complete eligible names in the current sort order. A
+shortlist holds at most three entries. If the entire group cannot fit,
+nothing is added; return and narrow the existing filter instead.
+
+Choose **Enter** (or the visible **ADD** control) to append the complete
+reviewed group. **Tab** or **BACK** cancels; refreshing dismisses the held
+review so a stale name or changed type cannot be silently accepted.
+**Z** restores the previous shortlist, order and cursor in one step.
+A subsequent real shortlist edit or stale listing supersedes that recovery.
+The listing selection, active filters, file contents and permissions are
+unchanged. The shortlist does not survive a new Files session or reboot.
+
 ### Theme and Style Studio
 
 From **Apps → Appearance**, open **Theme Studio** by pointer or cycle to it with Tab or the arrow keys. Compare the real baseline and candidate swatches, navigate the palette list in either direction, pin or swap the comparison, and preview either side on the desktop. **Apply Theme** changes the session's live palette; dismissing an uncommitted preview leaves it unchanged. **Reset Pair** resets only the comparison and **Back** returns focus to Theme Studio in Appearance.
