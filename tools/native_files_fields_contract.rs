@@ -88,7 +88,7 @@ fn main()->io::Result<()> {
       Page::ReaderTrail(0),Page::ReaderSearch,Page::ReaderSearchRules(false),Page::ReaderSearchRules(true),
       Page::ReaderMatches,Page::ReaderMatchRange,Page::ReaderRange,Page::ReaderChecksum{range:false,from_range:false},
       Page::ReaderChecksum{range:true,from_range:true},Page::ReaderRangePreview(RangeEncoding::Hex,0),
-      Page::ReaderRangePreview(RangeEncoding::Decimal,0),Page::ReaderCompare,Page::ReaderCompareInfo,
+      Page::ReaderRangePreview(RangeEncoding::Decimal,0),Page::ReaderCompare,Page::ReaderCompareInfo,Page::ReaderCompareChecksum,
       Page::ReaderCompareReplace,Page::ReaderCompareClear,Page::ReaderCompareRun,Page::ReaderCompareHelp,
       Page::ReaderCompareMore,Page::ReaderInspect,Page::ReaderInspectDetail,Page::ReaderInspectOccurrences,
       Page::ReaderInspectMark,Page::ReaderInspectFilter,Page::ReaderInspectFilterMore,Page::ReaderInspectTotals,
