@@ -115,3 +115,13 @@ acknowledgement is **uncertain**, never an automatic retry or discarded
 draft; a separate Enter may request exact readback, and only matching
 authorized complete bytes clear that uncertainty. This is a pure UI
 state model, not an actual broker or a new persistence guarantee.
+
+The native PID1 broker now recognizes canonical N2 only inside the existing
+authenticated, single-request physical-Enter exchange. It uses the same
+shared-name validator, selected-volume read/create/replace syscalls and
+Files-refresh publication helper as existing Notes. A valid read produces
+the complete classified D2 reply; a mutation returns exact S2 only after
+the existing operation succeeds or rejects it. No new kernel syscall,
+write grant or fallback mutation is introduced. PID3's on-screen longer
+editor still needs to be integrated and guest-qualified; this broker hook
+alone is not a delivered user workflow.

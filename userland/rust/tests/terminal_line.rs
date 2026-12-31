@@ -2406,3 +2406,31 @@ fn notes_browse_pointer_filter_and_clear_follow_visible_context_only(){
     assert_eq!(n.fields()[1],b"NO BROWSABLE FILES");
     assert!(!n.menu_pointer(b'r'));assert!(!n.menu_pointer(b'p'));
 }
+
+
+#[path="../src/ui/notes/long_document/mod.rs"]
+mod long_document;
+
+#[test]
+fn longer_document_request_still_requires_one_authenticated_enter_exchange(){
+    use notes_input_broker::{Decision,Exchange};
+    use long_document::{Name,Request,Body,encode,decode};
+    let name=Name::parse(b"doc").unwrap();
+    let body=Body::parse(b"abcdefghijklmnopqrst\nsecond line here   ").unwrap();
+    for request in [Request::Read(name),Request::Create(name,body),Request::Replace(name,body)]{
+        let packet=encode(request).unwrap();
+        assert_eq!(decode(&packet),Some(request));
+        for key in [b'n',b'o',b'x',b'\t',0x0e,0]{
+            let mut transaction=Exchange::new(key,false);
+            assert_eq!(transaction.observe(&packet),Ok(Decision::Denied));
+            assert_eq!(transaction.observe(&packet),Err(()));
+        }
+        let mut begin=Exchange::new(b'\n',true);
+        assert_eq!(begin.observe(&packet),Ok(Decision::Denied));
+        let mut authorized=Exchange::new(b'\n',false);
+        assert_eq!(authorized.observe(&packet),Ok(Decision::Dispatch));
+        assert_eq!(authorized.observe(&packet),Err(()));
+        assert_eq!(authorized.observe(b"A"),Ok(Decision::Complete(true)));
+        assert_eq!(authorized.observe(&packet),Err(()));
+    }
+}

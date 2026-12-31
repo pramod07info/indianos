@@ -42,6 +42,9 @@ mod files_browser_runtime;
 #[path = "ui/terminal/terminal_broker.rs"]
 mod terminal_broker;
 #[cfg(feature="desktop-init")]
+#[path = "ui/notes/long_document/mod.rs"]
+mod long_document;
+#[cfg(feature="desktop-init")]
 #[path="ui/shared/desktop_launch.rs"]
 mod desktop_launch;
 #[cfg(feature="desktop-terminal")]
@@ -1264,11 +1267,42 @@ fn desktop_named_command(command:terminal_fs::Command){
         },
     };
     if result!=0{suite_send(3,b"E");return;}
+    desktop_publish_named_mutation(b"O");
+}
+#[cfg(feature="desktop-init")]
+fn desktop_publish_named_mutation(reply:&[u8]){
     // Publication is complete before any redraw; a failed syscall is never
     // retried or turned into a different mutation based on a generic error.
     suite_send(2,b"REFRESH");let mut updated=[0u8;72];let n=terminal_receive(2,&mut updated);
     if &updated[8..8+n]!=b"UPDATED"{exit(218);}
-    suite_send(3,b"O");write(b"desktop broker committed named selected-volume mutation and refreshed Files");
+    suite_send(3,reply);write(b"desktop broker committed named selected-volume mutation and refreshed Files");
+}
+#[cfg(feature="desktop-init")]
+fn desktop_long_document(request:long_document::Request){
+    use long_document::{Request,ReadReply,receipt::MutationReceipt};
+    let mut path=[0u8;24];let mut data=[0u8;256];
+    match request{
+        Request::Read(name)=>{
+            let len=name.path(&mut path);
+            let n=vfs_call(4,&path[..len],b"",&mut data,0);
+            let reply=ReadReply::from_read(&data,n).encode();
+            suite_send(3,&reply);
+            write(b"desktop broker longer document read attempted");
+        },
+        Request::Create(name,body)|Request::Replace(name,body)=>{
+            // The same shared-leaf Name, selected-volume operations and
+            // existing PID1 authority as legacy Notes; no partial writes,
+            // arbitrary paths, authority changes or create-to-replace fallback.
+            let path_len=name.path(&mut path);
+            let bytes=body.as_bytes();
+            data[..bytes.len()].copy_from_slice(bytes);
+            let op=if matches!(request,Request::Create(_, _)){3}else{5};
+            let result=vfs_call(op,&path[..path_len],b"",&mut data,bytes.len());
+            let reply=MutationReceipt::new(request,result==0).expect("validated request").encode();
+            if result==0{desktop_publish_named_mutation(&reply);}
+            else{suite_send(3,&reply);}
+        }
+    }
 }
 #[cfg(any(feature="r031-files-shell",feature="desktop-init"))]
 fn terminal_exchange(byte:u8,begin:bool)->bool{
@@ -1342,6 +1376,13 @@ fn terminal_exchange_with_start(byte:u8,begin:bool,start:Option<&[u8]>)->bool{
                     suite_send(3,&reply);
                     write(b"R055 PID1 measured persistent note through bounded broker");
                 }
+            },
+            #[cfg(feature="desktop-init")]
+            message if message.starts_with(b"N2")=>{
+                // This branch is only reached after the existing authenticated
+                // PID3 exchange admits one physical Enter transaction.
+                if let Some(request)=long_document::decode(message){desktop_long_document(request);}
+                else{suite_send(3,b"E");}
             },
             message if message.first()==Some(&b'F')=>{
                 #[cfg(feature="desktop-init")]
