@@ -26,6 +26,9 @@ impl Draft{
     pub fn dirty(&self)->bool{self.live.bytes()!=self.original.bytes()}
     pub fn layout(&self)->Layout{Layout::new(self.bytes()).expect("draft invariant")}
     pub fn save_body(&self)->Option<Body>{Body::parse(self.bytes())}
+    pub(super) fn mark_saved(&mut self){
+        self.original=self.live;self.undo=None;self.redo=None;self.vertical_column=None;
+    }
     fn changed(&mut self,prior:State){
         self.undo=Some(prior);self.redo=None;self.vertical_column=None;
     }

@@ -107,3 +107,11 @@ operation and its outcome. It rejects legacy or read replies, wrong
 lengths, invalid outcome bytes, noncanonical padding and malformed
 requests. A caller can check exact filename, operation and every byte
 before treating an authenticated acknowledgement as a save result.
+
+The local save controller now stages an immutable whole-document preview,
+then permits one request only for explicit Enter. An exact failure
+retains the draft for intentional retry. A stale, malformed or missing
+acknowledgement is **uncertain**, never an automatic retry or discarded
+draft; a separate Enter may request exact readback, and only matching
+authorized complete bytes clear that uncertainty. This is a pure UI
+state model, not an actual broker or a new persistence guarantee.
