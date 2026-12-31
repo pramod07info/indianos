@@ -90,3 +90,24 @@ it. Confirming an identical name does not discard recovery. If the listing is un
 refresh succeeds. Both recovery points are session-only and independent.
 
 The native Files browser uses two clear pixel rows between each text line. Its opaque upper client strip masks the fallback header, including the left margin; closing the browser clears only that strip. The service badge retains its lower edge, and Open in Notes uses the same shared geometry for drawing and pointer input.
+
+## Numeric filename order
+
+In the read-only Files listing, **A** opens Listing Overview. Choose
+**N NUM** by keyboard or its visible left footer lane to apply natural
+filename order to the same validated directory names. For example file1,
+file02, file2, file10 appears in numeric-run order, with exact raw-name
+order breaking equal-number ties. No integer-size limit or metadata
+lookup is introduced. Filters, scope and the exact selected item remain
+unchanged if still present. **S** from this mode returns to the existing
+disk-order cycle. The mode is included in ordinary saved-view snapshots
+and current-view readouts, and preview/apply/recovery retain existing
+session-only semantics. The middle Overview footer is Refresh, the
+right is Back; unready listings cannot apply numeric sort.
+
+Existing PID2 read-only authority is unchanged. Independent host tests
+cover ordering, deterministic equal-number ties, filters/selection and
+saved-view restore. The existing separate read-only Notes/Files QEMU
+fixture contains four numeric filenames for actual pointer sorting,
+visible row order, and unchanged media checks; guest results remain
+pending on the exact future PR.
