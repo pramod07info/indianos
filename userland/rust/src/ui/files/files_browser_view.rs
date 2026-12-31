@@ -288,7 +288,7 @@ pub fn jump_result_fields(browser: &Browser, status: ListingStatus, feedback: &[
 pub fn extension_group_fields(browser: &Browser, status: ListingStatus, index: usize) -> [Field; FIELD_ROWS.len()] {
     let mut rows = [Field::new(); FIELD_ROWS.len()];
     rows[0].push(b"FILE EXTENSION GROUPS");
-    let mut select_hint = b"ENTER SELECT TAB BACK".as_slice();
+    let mut select_hint = b"R LIST          BACK".as_slice();
     if status == ListingStatus::Unavailable {
         rows[1].push(b"LIST UNAVAILABLE");
     } else if let (total, Some(group)) = browser.extension_group(index) {
@@ -300,7 +300,7 @@ pub fn extension_group_fields(browser: &Browser, status: ListingStatus, index: u
         rows[2].push(b"EXT ");
         rows[2].push(if ext.is_empty() { b"NONE" } else { ext });
         let in_listing = browser.group_is_in_listing(&group);
-        if !in_listing { select_hint = b"F TO SWITCH TAB BACK"; }
+        select_hint=if in_listing{b"SELECT NEXT     BACK"}else{b"FILTER NEXT     BACK"};
         let active = in_listing && browser.extension_filter().is_some();
         rows[3].push(if active { b"ACTIVE FILTER FILES " } else { b"FILES IN GROUP " });
         rows[3].number(group.count);
@@ -354,7 +354,7 @@ pub fn listing_change_fields(browser: &Browser, status: ListingStatus, index: us
     }
     if rows[4].bytes() == b" " { rows[4].push(b"NAMES AND TYPES ONLY"); }
     rows[5].push(b"UP DOWN R REF I INFO");
-    rows[6].push(b"S SAVE C CLEAR TAB");
+    rows[6].push(if status==ListingStatus::Ready&&browser.listing_changes(0).is_some_and(|(count,_)|count>0){b"PREV   NEXT     BACK"}else{b"R LIST I INFO   BACK"});
     rows
 }
 
@@ -370,7 +370,7 @@ pub fn listing_change_summary_fields(browser:&Browser,status:ListingStatus)->[Fi
         }
         rows[5].push(b"A ADD R REMOVE T TYPE");
     } else { rows[1].push(b"NO SAVED BASELINE"); }
-    rows[6].push(b"TAB BACK TO CHANGES");
+    rows[6].push(b"                BACK");
     rows
 }
 

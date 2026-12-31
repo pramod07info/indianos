@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, ChangeKind, Entry, Scope, NO_CHANGE_SELECTION, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, shortlist_batch_fields, shortlist_order_fields, shortlist_help_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_rule_detail_fields, saved_view_entry_fields, overview_fields, view_choice, sort_mode_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
+    files_browser::{Browser, ChangeKind, Entry, ListingChange, Scope, NO_CHANGE_SELECTION, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, shortlist_batch_fields, shortlist_order_fields, shortlist_help_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_rule_detail_fields, saved_view_entry_fields, overview_fields, view_choice, sort_mode_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -139,6 +139,26 @@ impl Pane {
                 if first{self.key(b'p');}
                 true
             },
+            Page::ExtensionGroups=>{
+                let (count,group)=self.model.extension_group(self.listing_tool_index);
+                if self.listing_status==ListingStatus::Ready&&count>0{
+                    if first{
+                        if let Some(group)=group{
+                            self.key(if self.model.group_is_in_listing(&group){b'\n'}else{b'f'});
+                        }
+                    }else{
+                        self.listing_tool_index=(self.listing_tool_index+1)%count;
+                    }
+                }else if first{self.key(b'r');}
+                true
+            },
+            Page::ListingChanges=>{
+                if self.listing_status==ListingStatus::Ready&&self.model.listing_changes(0).is_some_and(|(count,_)|count>0){
+                    self.key(if first{0x10}else{0x0e});
+                }else{self.key(if first{b'r'}else{b'i'});}
+                true
+            },
+            Page::ListingChangeSummary=>true,
             Page::SavedViews=>{
                 if self.listing_status==ListingStatus::Ready{
                     if first{
@@ -202,7 +222,7 @@ impl Pane {
         if !self.active{return;}
         if self.page==Page::Listing&&self.filter_draft.is_none()&&self.listing_status==ListingStatus::Ready{
             self.open_reader(false);
-        }else if matches!(self.page,Page::Bookmark|Page::BookmarkRules|Page::ShortlistRules|Page::Shortlist|Page::ShortlistHelp|Page::ShortlistBatch(_)|Page::ShortlistOrder(_)|Page::Overview|Page::ViewChoices(_)|Page::SavedViews|Page::SavedViewPreview|Page::SavedViewImpact|Page::SavedViewShown|Page::SavedViewHidden|Page::SavedViewChange{..}|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_,_)){
+        }else if matches!(self.page,Page::Bookmark|Page::BookmarkRules|Page::ShortlistRules|Page::Shortlist|Page::ShortlistHelp|Page::ShortlistBatch(_)|Page::ShortlistOrder(_)|Page::Overview|Page::ViewChoices(_)|Page::SavedViews|Page::SavedViewPreview|Page::SavedViewImpact|Page::SavedViewShown|Page::SavedViewHidden|Page::SavedViewChange{..}|Page::ExtensionGroups|Page::ListingChanges|Page::ListingChangeSummary|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_,_)){
             self.key(b'\t');
         }else if matches!(self.page,Page::Reader|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange)&&!self.reader.editing(){
             // The right lane now displays BACK, not O READ. Use the same
@@ -220,6 +240,25 @@ impl Pane {
         }
         if let Page::ShortlistOrder(plan)=self.page{
             self.page=Page::ShortlistOrder(plan.with_destination(row as usize));
+            return;
+        }
+        if self.page==Page::ListingChangeSummary{
+            if let Some(key)=[b'a',b'r',b't'].get(row as usize){self.key(*key);}
+            return;
+        }
+        if self.page==Page::ListingChanges{
+            // Only the displayed action lane of a concrete change can select
+            // or reveal; removed/stale rows and every other row stay inert.
+            if row==2&&self.listing_status==ListingStatus::Ready{
+                if let Some((count,Some(change)))=self.model.listing_changes(self.listing_tool_index){
+                    if self.listing_tool_index<count{
+                        let entry=match change{ListingChange::Added(e)|ListingChange::Retyped(e)=>Some(e),_=>None};
+                        if let Some(blocks)=entry.and_then(|e|self.model.entry_blocks(e)){
+                            self.key(if blocks.any(){b'p'}else{b'\n'});
+                        }
+                    }
+                }
+            }
             return;
         }
         let selected=match self.page{

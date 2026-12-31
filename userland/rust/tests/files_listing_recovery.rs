@@ -396,7 +396,7 @@ fn extension_switch_keeps_name_scope_and_saved_view() {
     b.save_view();
     assert_eq!(b.active_extension_group_index(), 1);
     assert_eq!(extension_group_fields(&b, status, 1)[3].bytes(), b"ACTIVE FILTER FILES 1");
-    assert_eq!(extension_group_fields(&b, status, 0)[6].bytes(), b"F TO SWITCH TAB BACK");
+    assert_eq!(extension_group_fields(&b, status, 0)[6].bytes(), b"FILTER NEXT     BACK");
     assert!(!b.select_extension_group(0));
     assert_eq!(b.selected().unwrap().name.as_bytes(), b"a.log");
     assert!(b.filter_extension_group(0));
@@ -2184,4 +2184,21 @@ fn saved_view_pointer_impact_inspection_never_applies_or_opens_rows() {
     assert_eq!(saved_view_entry_fields(&b,ListingStatus::Unavailable,true,0)[6].bytes(),b"                BACK");
     assert_eq!(b.current_view().query(),before.query());
     assert_eq!(b.current_view().scope,before.scope);
+}
+
+#[test]
+fn extension_and_listing_change_pointer_controls_reflect_actual_targets() {
+    use files_browser_view::{extension_group_fields,listing_change_fields,listing_change_summary_fields};
+    let mut b=Browser::new();
+    let ready=ListingStatus::refresh(&mut b,b"f:a.txt\nf:b.log\n");
+    assert_eq!(extension_group_fields(&b,ready,0)[6].bytes(),b"SELECT NEXT     BACK");
+    assert!(b.filter_extension_group(0));
+    assert_eq!(extension_group_fields(&b,ready,1)[6].bytes(),b"FILTER NEXT     BACK");
+    assert_eq!(extension_group_fields(&b,ListingStatus::Unavailable,0)[6].bytes(),b"R LIST          BACK");
+    assert_eq!(listing_change_fields(&b,ready,0)[6].bytes(),b"R LIST I INFO   BACK");
+    b.capture_listing_baseline();
+    b.refresh(b"f:a.txt\nf:new.log\n").unwrap();
+    assert_eq!(listing_change_fields(&b,ready,0)[6].bytes(),b"PREV   NEXT     BACK");
+    assert_eq!(listing_change_summary_fields(&b,ready)[6].bytes(),b"                BACK");
+    assert_eq!(listing_change_fields(&b,ready,1)[4].bytes(),b"REMOVED NO TARGET");
 }
