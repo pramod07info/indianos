@@ -213,3 +213,7 @@ The candidate fragmented mutation now borrows the existing authenticated-key
 request admission; subsequent frames are staged in RAM, not new requests.
 Malformed, incomplete, cancelled or replayed transactions cannot hand off a
 document. The candidate does not yet receive native IPC or issue storage calls.
+
+Stop-and-wait acknowledgements bind each complete packet family, transaction
+identity, ordinal and kind. They are flow-control only; they never prove a
+mutation. No packet is sent merely because another packet was queued.

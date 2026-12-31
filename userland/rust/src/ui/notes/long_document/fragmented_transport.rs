@@ -1,0 +1,58 @@
+//! Bounded stop-and-wait transport for the existing authenticated 64-byte IPC.
+//! A transport acknowledgement is not a commit result or a storage grant.
+use super::{fragmented::MAX_PACKETS,WIRE_BYTES};
+pub const ACK_BYTES:usize=16;
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+pub enum Family{Mutation,Receipt,Read}
+impl Family{
+    fn wire(self)->[u8;2]{match self{Self::Mutation=>*b"N3",Self::Receipt=>*b"S3",Self::Read=>*b"D3"}}
+    fn code(self)->u8{match self{Self::Mutation=>1,Self::Receipt=>2,Self::Read=>3}}
+}
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+pub struct Ack{family:Family,id:u64,index:u8,kind:u8}
+impl Ack{
+    pub fn for_frame(family:Family,index:usize,frame:&[u8])->Option<Self>{
+        if index>=MAX_PACKETS||frame.len()!=WIRE_BYTES||frame[..2]!=family.wire(){return None;}
+        let id=u64::from_le_bytes(frame[8..16].try_into().ok()?);
+        let kind=frame[2];
+        if id==0||kind==0{return None;}
+        Some(Self{family,id,index:index as u8,kind})
+    }
+    pub fn encode(self)->[u8;ACK_BYTES]{
+        let mut out=[0;ACK_BYTES];out[..2].copy_from_slice(b"A3");
+        out[2]=self.family.code();out[3]=self.index;out[4]=self.kind;
+        out[8..].copy_from_slice(&self.id.to_le_bytes());out
+    }
+    pub fn matches(self,reply:&[u8])->bool{reply==self.encode()}
+}
+
+#[cfg(test)]
+mod tests{
+    extern crate std;
+    use super::*;
+    use super::super::{Name,fragmented::{Mode,Packets},fragmented_receipt::ReceiptPackets,fragmented_read::{Query,ReplyPackets},snapshot::{Snapshot,Text}};
+    #[test]
+    fn every_fragment_requires_its_exact_family_id_kind_and_ordinal_ack(){
+        let name=Name::parse(b"draft").unwrap();let b=[b'x';256];
+        let snapshot=Snapshot::Text(Text::new(&b).unwrap());
+        let mut count=0;
+        for family in [Family::Mutation,Family::Receipt,Family::Read]{
+            let frames:std::vec::Vec<_>=match family{
+                Family::Mutation=>Packets::new(Mode::Create,name,1,&b).unwrap().collect(),
+                Family::Receipt=>ReceiptPackets::new(Mode::Create,name,1,&b,true).unwrap().collect(),
+                Family::Read=>ReplyPackets::new(Query::new(name,1).unwrap(),&snapshot).collect(),
+            };
+            for (i,f) in frames.iter().enumerate(){
+                let ack=Ack::for_frame(family,i,f).unwrap();let encoded=ack.encode();
+                assert!(ack.matches(&encoded));assert!(!ack.matches(b"A"));assert!(!ack.matches(b"E"));
+                for bit in 0..ACK_BYTES{
+                    let mut corrupted=encoded;corrupted[bit]^=1;assert!(!ack.matches(&corrupted));
+                }
+                if i>0{assert!(!ack.matches(&Ack::for_frame(family,i-1,&frames[i-1]).unwrap().encode()));}
+                assert!(Ack::for_frame(family,MAX_PACKETS,f).is_none());
+                count+=1;
+            }
+        }
+        assert_eq!(count,MAX_PACKETS*3);
+    }
+}
