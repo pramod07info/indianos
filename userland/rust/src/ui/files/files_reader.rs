@@ -91,6 +91,18 @@ fn capture_crc32(bytes:&[u8])->u32{
     !crc
 }
 
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum RangeEncoding{Hex,Decimal}
+impl RangeEncoding{
+    pub const fn row_bytes(self)->usize{match self{Self::Hex=>6,Self::Decimal=>4}}
+    pub const fn page_bytes(self)->usize{self.row_bytes()*PAGE_ROWS}
+}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub struct RangeWindow{
+    pub page:usize,
+    pub pages:usize,
+    pub rows:[Option<Span>;PAGE_ROWS],
+}
 pub struct Reader {
     bytes: [u8; LIMIT],
     len: usize,
@@ -567,6 +579,23 @@ impl Reader {
             (start,self.bytes().get(start..end)?)
         }else{(0,self.bytes())};
         Some(CaptureChecksum{start,len:bytes.len(),crc32:capture_crc32(bytes),clipped:self.clipped})
+    }
+    /// A page of complete exact bytes within the existing marked endpoints;
+    /// the reader cursor, history and selected range are never moved.
+    pub fn range_window(&self,encoding:RangeEncoding,page:usize)->Option<RangeWindow>{
+        let (a,b)=(self.tools.anchor?,self.tools.end?);
+        let start=a.min(b);let end=a.max(b).checked_add(1)?;
+        let bytes=self.bytes().get(start..end)?;
+        let pages=bytes.len().div_ceil(encoding.page_bytes());
+        if pages==0{return None;}
+        let page=page.min(pages-1);
+        let mut rows=[None;PAGE_ROWS];
+        for (line,row) in rows.iter_mut().enumerate(){
+            let at=start+page*encoding.page_bytes()+line*encoding.row_bytes();
+            if at>=end{break;}
+            *row=Some(Span{start:at as u8,end:(at+encoding.row_bytes()).min(end) as u8});
+        }
+        Some(RangeWindow{page,pages,rows})
     }
     pub fn selected_range(&self) -> &[u8] {
         let (Some(a), Some(b)) = (self.tools.anchor, self.tools.end) else { return b""; };

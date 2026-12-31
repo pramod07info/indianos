@@ -2359,3 +2359,35 @@ fn crc32_native_view_labels_bounds_clipping_and_unavailable_ranges_truthfully(){
     assert_eq!(range[2].bytes(),b" ");
     assert_eq!(range[5].bytes(),b"NO CRC UNTIL MARKED");
 }
+
+#[test]
+fn exact_range_pages_cover_every_selected_byte_once_without_moving_reader(){
+    use files_browser::reader::{Reader,RangeEncoding,JumpUnit};
+    let bytes:Vec<_>=(0..128u8).collect();
+    let mut r=Reader::new();r.load(&bytes,false);
+    assert!(r.range_window(RangeEncoding::Hex,0).is_none());
+    for (start,end) in [(0,0),(1,22),(127,127),(0,127),(97,13)]{
+        for (offset,mark_end) in [(start,false),(end,true)]{
+            r.choose_jump(JumpUnit::Byte);
+            for digit in offset.to_string().bytes(){r.digit(digit);}
+            assert!(r.submit_jump());assert!(r.mark_range(mark_end));
+        }
+        let before=(r.location(),r.tools.visit_position(),r.tools.anchor,r.tools.end);
+        let expected=&bytes[start.min(end)..=start.max(end)];
+        for encoding in [RangeEncoding::Hex,RangeEncoding::Decimal]{
+            let pages=r.range_window(encoding,0).unwrap().pages;
+            let mut actual=Vec::new();
+            for page in 0..pages{
+                let window=r.range_window(encoding,page).unwrap();
+                assert_eq!(window.page,page);
+                for span in window.rows.into_iter().flatten(){
+                    assert!(span.range().len()<=encoding.row_bytes());
+                    actual.extend_from_slice(&r.bytes()[span.range()]);
+                }
+            }
+            assert_eq!(actual,expected);
+            assert_eq!(r.range_window(encoding,usize::MAX).unwrap().page,pages-1);
+        }
+        assert_eq!((r.location(),r.tools.visit_position(),r.tools.anchor,r.tools.end),before);
+    }
+}
