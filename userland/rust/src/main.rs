@@ -1528,7 +1528,7 @@ fn terminal_service(){
                     finish_notes_session(&mut notes,&mut recent_notes,&mut notes_registered,&mut editing);
                 }else if editing&&*kind==b'T'&&notes.as_mut().is_some_and(|form|form.long_text_pointer(*value)){
                     paint_notes(notes.as_ref(),&mut notes_registered);
-                    write(b"desktop Notes longer cursor pointer acknowledged");
+                    write(b"desktop Notes longer local pointer acknowledged");
                     suite_send(1,b"A");
                 }else if editing&&notes.as_mut().is_some_and(|form|key.is_some_and(|key|form.menu_pointer(key))){
                     paint_notes(notes.as_ref(),&mut notes_registered);

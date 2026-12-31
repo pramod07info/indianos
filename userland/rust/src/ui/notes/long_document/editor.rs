@@ -82,7 +82,7 @@ impl Editor{
             self.fields.set(0,&title);
             self.fields.set(1,b"L LEFT R RIGHT");
             self.fields.set(2,b"U UNDO Y REDO");
-            self.fields.set(3,self.message.unwrap_or(b"UP/DN ROW TAB EDIT"));
+            self.fields.set(3,self.message.unwrap_or(b"PREV NEXT TAB EDIT"));
             return;
         }
         self.fields.prefixed(0,title,name.as_bytes());
@@ -127,6 +127,43 @@ impl Editor{
         if !draft.place(offset){return false;}
         self.message=None;self.render();true
     }
+    /// Local pointer controls are page-scoped. In particular the displayed
+    /// WRITE/VERIFY confirmation never takes an Enter from a pointer.
+    pub fn pointer_cell(&mut self,row:u8,column:u8)->bool{
+        if row<=2&&self.screen==Screen::Edit{return self.place_visible_cursor(row,column);}
+        // A transient validation/result message replaces footer labels.
+        // Its pixels must not reuse formerly visible control coordinates.
+        if row==3&&self.message.is_some(){return false;}
+        let key=match (self.screen,row,column){
+            // Edit: preview save, insert a local line feed, open tools.
+            (Screen::Edit,3,0..=7)=>b'\n',
+            (Screen::Edit,3,9..=13)=>DOWN,
+            (Screen::Edit,3,15..=21)=>UP,
+            // Tools: the printed, nonoverlapping local action buttons.
+            (Screen::Tools,1,0..=5)=>b'l',
+            (Screen::Tools,1,7..=13)=>b'r',
+            (Screen::Tools,2,0..=5)=>b'u',
+            (Screen::Tools,2,7..=12)=>b'y',
+            (Screen::Tools,3,0..=3)=>UP,
+            (Screen::Tools,3,5..=8)=>DOWN,
+            (Screen::Tools,3,10..=17)=>b'\t',
+            // Copy name may review only; no pointer will issue the create.
+            (Screen::CopyName,3,0..=11)=>b'\n',
+            (Screen::CopyName,3,13..=20)=>b'\t',
+            // Save preview: tab cancellation only (never WRITE).
+            (Screen::Preview,3,10..=12)=>b'\t',
+            // Receipt: only a local next page/edit, not return-to-Files.
+            (Screen::Receipt,3,9..=15) if self.copy.is_none()=>UP,
+            (Screen::Receipt,3,17..=21) if self.copy.is_none()=>DOWN,
+            (Screen::Receipt,3,0..=16) if self.copy.is_some()=>b'\t',
+            // Discard review: allow KEEP only, never discard a draft.
+            (Screen::Discard(false),3,10..=17)=>b'\t',
+            (Screen::Discard(true),3,13..=20)=>b'\t',
+            _=>return false,
+        };
+        self.key(key)==Action::Paint
+    }
+
     pub fn key(&mut self,key:u8)->Action{
         let enter=matches!(key,b'\n'|b'\r');
         self.message=None;
@@ -357,6 +394,37 @@ mod tests{
         assert!(e.place_visible_cursor(1,1));
         assert_eq!(e.key(b'Y'),Action::Paint);
         assert_eq!(e.bytes(),b"Yalpha\nbeXta  ");
+    }
+
+    #[test]
+    fn pointer_tools_and_preview_controls_never_submit_or_discard(){
+        let mut e=Editor::open(name(),false,b"alpha").unwrap();
+        assert!(e.pointer_cell(3,9)); // explicit LF is local
+        assert_eq!(e.bytes(),b"\nalpha");
+        assert!(e.pointer_cell(3,15)); // tools
+        assert_eq!(e.fields()[3],b"PREV NEXT TAB EDIT");
+        assert!(e.pointer_cell(2,0)); // undo
+        assert_eq!(e.bytes(),b"alpha");
+        assert!(e.pointer_cell(2,7)); // redo
+        assert_eq!(e.bytes(),b"\nalpha");
+        assert!(!e.pointer_cell(1,6)); // deliberate gap
+        assert!(e.pointer_cell(3,10)); // return to edit
+        assert!(e.pointer_cell(3,4)); // local save preview
+        let before=e.bytes().to_vec();
+        assert!(!e.pointer_cell(3,4)); // WRITE needs actual Enter
+        assert_eq!(e.bytes(),&before);
+        assert!(e.pointer_cell(3,10)); // cancel
+        assert_eq!(e.phase(),Phase::Editing);
+        assert_eq!(e.key(b'\t'),Action::Paint); // dirty discard review
+        assert!(!e.pointer_cell(3,0)); // must not discard on accidental click
+        assert!(e.pointer_cell(3,10)); // keep
+        assert_eq!(e.bytes(),&before);
+        let mut full=Editor::open(name(),false,&[b'x';40]).unwrap();
+        full.key(b'x');
+        assert_eq!(full.fields()[3],b"40 BYTE LIMIT");
+        assert!(!full.pointer_cell(3,4)); // no visible SAVE label
+        assert!(full.pointer_cell(1,1)); // restore local caret/control display
+        assert_eq!(full.phase(),Phase::Editing);
     }
 
 }

@@ -9979,17 +9979,17 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                 before=shot(label+"-before")
                 center=(before[0]//2,before[1]//2)
                 x,y,_=text_field_bounds(before,"terminal")
-                point=(x+column*12+5,y+(-38 if row==1 else -19)+7)
+                point=(x+column*12+5,y+({1:-38,2:-19,3:0}[row])+7)
                 move_pointer(session,center,point)
                 start=len(session.output)
                 pointer_button(session,point,1)
                 if accepted:
-                    session.until("desktop Notes longer cursor pointer acknowledged",20,since=start)
+                    session.until("desktop Notes longer local pointer acknowledged",20,since=start)
                     session.until("desktop Notes menu pointer acknowledged",20,since=start)
                 pointer_button(session,point,0)
                 move_pointer(session,point,center)
                 result=shot(label+"-after")
-                if not accepted and b"desktop Notes longer cursor pointer acknowledged" in session.output[start:]:
+                if not accepted and b"desktop Notes longer local pointer acknowledged" in session.output[start:]:
                     raise AssertionError("Read-only preview accepted a text-cell edit")
                 if NAMED_COMMIT.encode() in session.output[start:]:
                     raise AssertionError("Pointer-only cursor placement committed storage")
@@ -10021,6 +10021,13 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                 verify_text_pixels(opened,"terminal"," "+body[21:].decode().upper(),(0,-19))
             def save():
                 start=len(session.output)
+                if index==1:
+                    local=click_text_cell("pointer-save-preview",3,4)
+                    verify_text_pixels(local,"terminal","SAVE LONGDOC",(0,-58))
+                    inert=click_text_cell("pointer-write-inert",3,4,accepted=False)
+                    verify_text_pixels(inert,"terminal","SAVE LONGDOC",(0,-58))
+                    cancelled=click_text_cell("pointer-save-cancel",3,10)
+                    verify_text_pixels(cancelled,"terminal","EDIT LONGDOC",(0,-58))
                 acknowledged_key(session,"ret")
                 preview=shot("save-preview")
                 verify_text_pixels(preview,"terminal","SAVE LONGDOC",(0,-58))

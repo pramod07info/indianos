@@ -32,10 +32,10 @@ pub fn hit(origin:(u16,u16),point:(u16,u16))->Option<u8>{
         (x..x+12*width).contains(&dx)&&(y..y+FIELD_HEIGHT).contains(&dy)
     }).map(|slot|slot as u8)
 }
-// These two client rows may hold menu buttons or actual document text.
-// Preserve exact cell geometry through the authenticated pointer exchange;
-// PID3 interprets against its current page instead of trusting compositor
-// guesses about what a click means. The old title/footer lanes remain.
+// These three client rows may hold menu buttons, document text or local
+// editor controls. Preserve precise cell geometry through the authenticated
+// pointer exchange; PID3 interprets its current page. The title lane remains
+// distinct for ordinary Back navigation.
 pub const TEXT_CELL_FIRST:u8=64;
 pub const TEXT_CELL_COLUMNS:u8=22;
 pub fn text_cell(origin:(u16,u16),point:(u16,u16))->Option<u8>{
@@ -43,14 +43,14 @@ pub fn text_cell(origin:(u16,u16),point:(u16,u16))->Option<u8>{
     let y=point.1.checked_sub(origin.1)?;
     let col=x/12;
     if col>=u16::from(TEXT_CELL_COLUMNS){return None;}
-    let row=(1..=2).find(|&row|{
+    let row=(1..=3).find(|&row|{
         let top=FIELD_ROWS[row];(top..top+FIELD_HEIGHT).contains(&y)
     })?;
     Some(TEXT_CELL_FIRST+(row as u8-1)*TEXT_CELL_COLUMNS+col as u8)
 }
 pub fn text_cell_coordinates(code:u8)->Option<(u8,u8)>{
     let slot=code.checked_sub(TEXT_CELL_FIRST)?;
-    if slot>=2*TEXT_CELL_COLUMNS{return None;}
+    if slot>=3*TEXT_CELL_COLUMNS{return None;}
     Some((1+slot/TEXT_CELL_COLUMNS,slot%TEXT_CELL_COLUMNS))
 }
 pub fn text_cell_candidate(code:u8)->Option<u8>{
@@ -64,7 +64,7 @@ pub fn text_cell_candidate(code:u8)->Option<u8>{
 #[test]
 fn exact_text_cell_geometry_matches_existing_menu_lanes_and_rejects_gutters(){
     let origin=(30,45);
-    for row in 1..=2{
+    for row in 1..=3{
         for col in 0..TEXT_CELL_COLUMNS{
             let x=origin.0+FIELD_X+u16::from(col)*12;
             let y=origin.1+FIELD_ROWS[row];
@@ -80,7 +80,7 @@ fn exact_text_cell_geometry_matches_existing_menu_lanes_and_rejects_gutters(){
         }
     }
     for code in 0..=255u8{
-        assert_eq!(text_cell_coordinates(code).is_some(),(64..108).contains(&code));
+        assert_eq!(text_cell_coordinates(code).is_some(),(64..130).contains(&code));
     }
 }
 #[cfg(test)]

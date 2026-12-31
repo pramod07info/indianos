@@ -1426,12 +1426,12 @@ fn notes_menu_pointer_candidates_are_fresh_foreground_terminal_only(){
     let p=pointer(x+24+10,y+181+7,true);
     m.control(&p).unwrap();assert_eq!(m.front(),2);assert_eq!(m.acknowledgement_mode(),0);
     m.control(&pointer(x+34,y+188,false)).unwrap();
-    m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),29); // first entry: New
+    m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),108); // first footer cell: New
     m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),0);
     m.control(&pointer(x+34,y+188,false)).unwrap();
     m.quarantine_pointer();m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),0);
     m.control(&pointer(x+34,y+188,false)).unwrap();
-    m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),29);
+    m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),108);
 }
 
 #[cfg(not(feature="slint-about"))]

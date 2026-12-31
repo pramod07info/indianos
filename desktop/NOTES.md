@@ -365,3 +365,9 @@ a row. This is a separate authenticated physical pointer message, never an
 Enter or a storage request. Blank space beyond the row and immutable save
 previews reject cursor placement; the ordinary Terminal/name input and
 legacy Notes menu controls retain their existing page guards.
+
+Visible longer-editor local controls also support clicks: display the
+Save preview, insert a line break, open Tools, move the cursor, undo/redo,
+review a copy name, and cancel or keep a draft. The actual WRITE and
+VERIFY confirmation labels deliberately remain physical-Enter-only.
+Clicking a confirmation cannot issue either a read or a mutation.
