@@ -10087,6 +10087,16 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
             verify_text_pixels(recovered,"files-browser-1","DISK ORDER  1/4")
             verify_text_pixels(recovered,"files-browser-2","> FILE FILE10")
             verify_text_pixels(recovered,"files-browser-5","PREVIOUS VIEW RETURNED")
+            for key in ("a","n","a"):
+                acknowledged_key(session,key,action)
+            undo_view=shot("numeric-overview-undo")
+            verify_text_pixels(undo_view,"files-browser-6","N NUM  U UNDO   BACK")
+            x,y,_=text_field_bounds(undo_view,"files-browser-6");point=(x+8*12+20,y+7)
+            move_pointer(session,center,point);boundary=len(session.output)
+            pointer_button(session,point,1)
+            session.until("desktop Files Reader tool acknowledged",20,since=boundary)
+            pointer_button(session,point,0);move_pointer(session,point,center)
+            verify_text_pixels(shot("numeric-pointer-undo"),"files-browser-1","DISK ORDER  1/4")
             if any(marker.encode() in session.output[start:] for marker in (NAMED_COMMIT,COMMITTED,READBACK,SHUTDOWN)):
                 raise AssertionError("Natural filename sort issued an unrelated storage or power action")
             acknowledged_key(session,"v","desktop Files browser closed")

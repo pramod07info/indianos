@@ -1652,7 +1652,10 @@ fn overview_numeric_sort_label_and_saved_view_preview_have_exact_readonly_fields
     let fields=overview_fields(&b,ListingStatus::Ready);
     assert_eq!(fields[6].bytes(),b"N NUM  R REFRESH BACK");
     assert_eq!(overview_fields(&b,ListingStatus::Unavailable)[6].bytes(),b"       R REFRESH BACK");
-    b.sort_by_natural_name();assert_eq!(b.save_view(),b"VIEW SAVED");
+    b.sort_by_natural_name();
+    let fields=overview_fields(&b,ListingStatus::Ready);
+    assert_eq!(fields[5].bytes(),b"R REFRESH KEY");assert_eq!(fields[6].bytes(),b"N NUM  U UNDO   BACK");
+    assert_eq!(b.save_view(),b"VIEW SAVED");
     let rows=saved_view_current_fields(&b,ListingStatus::Ready);
     assert_eq!(rows[2].bytes(),b"ALL NATURAL SORT");
     let slots=saved_view_fields(&b,ListingStatus::Ready,b"");

@@ -97,6 +97,8 @@ impl Pane {
             Page::Overview=>{
                 if first{
                     if self.listing_status==ListingStatus::Ready{self.key(b'n');}
+                }else if self.listing_status==ListingStatus::Ready&&self.model.can_return_listing(){
+                    self.key(b'u');
                 }else{self.key(b'r');}
                 true
             },
@@ -209,10 +211,7 @@ impl Pane {
             match key {
                 b'\t' => { self.page = Page::SavedViewOptions; self.preview_len = 0; }
                 b'j' if self.listing_status == ListingStatus::Ready => {
-                    match self.model.return_previous_listing() {
-                        Ok(()) => { self.page = Page::Listing; self.set_preview(b"PREVIOUS VIEW RETURNED"); }
-                        Err(label) => self.set_preview(label),
-                    }
+                    self.restore_previous_view();
                 }
                 b'j' => self.set_preview(b"R RETRY LISTING"),
                 b'u' => { let label = self.model.restore_previous_preset(); self.set_preview(label); }
@@ -298,6 +297,7 @@ impl Pane {
                     self.model.sort_by_natural_name();self.page=Page::Listing;
                     self.set_preview(b"NATURAL SORT APPLIED");
                 },
+                b'u' if self.listing_status==ListingStatus::Ready => self.restore_previous_view(),
                 b'r' => self.refresh(),
                 b'y' | b'z' => self.open_listing_tool(key),
                 _ => {}
@@ -393,6 +393,13 @@ impl Pane {
                 b'\n' => self.open_preview(),
                 _ => {}
             }
+        }
+    }
+
+    fn restore_previous_view(&mut self){
+        match self.model.return_previous_listing(){
+            Ok(())=>{self.page=Page::Listing;self.set_preview(b"PREVIOUS VIEW RETURNED");},
+            Err(label)=>self.set_preview(label),
         }
     }
 
