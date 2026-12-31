@@ -1,10 +1,12 @@
 # Longer native Notes candidate — isolated host/target probe
 
-The normal desktop currently has a safe 20-byte, single-line Notes editor.
-A practical desktop needs longer documents. This isolated prototype investigates
-one bounded next step without changing the kernel, default Notes service,
-Terminal command grammar, existing broker, or filesystem permission model.
-The production native services now import the same shared candidate source; the isolated crate remains a host/target harness. Full live guest qualification is pending.
+The legacy normal desktop Notes mode supports a safe 20-byte single line.
+The optional native longer mode now connects a 40-byte multiline editor to
+the existing PID3/PID1 broker, unchanged kernel syscalls and shared-name
+authority. The isolated crate remains a host/target harness for the same
+shared source. Legacy short Notes behavior is retained. Full live guest
+qualification, not host and target-link evidence, is the remaining
+release criterion.
 
 ## Candidate request shape
 
@@ -21,29 +23,30 @@ The proposed separate N2 envelope occupies exactly 64 bytes:
   NUL, tab, other controls or non-ASCII bytes; unused bytes must be zero.
   Read requests carry no body. Create and replace require nonempty body.
 * The existing F decoder rejects N2 rather than interpreting it as a legacy
-  20-byte request. Until explicitly integrated and qualified the actual
-  production broker rejects it too.
+  20-byte request. The desktop PID1 recognizes N2 separately, only inside
+  the existing authenticated single-request Enter exchange.
 
 The proposed two-row budget is not an app-support claim. Existing VFS
 `MAX_TRANSFER` is 256 bytes; normal authenticated syscall32's read buffer
 ceiling is 72 bytes. That suggests a single 40-byte atomic save could fit the
 existing descriptor boundary; it does not prove end-to-end guest acceptance.
-The probe deliberately has no storage dispatch or UI authority.
+The harness itself has no storage dispatch or UI authority; the actual
+desktop integration reuses the native broker and existing renderer.
 
 ## Evidence and next steps
 
 - Host: exact roundtrip for a 40-byte LF/trailing-space body and reused
   `Name::path`; refuse legacy packets, every invalid length, dirty padding,
   forged controls and traversal/overlong names.
-- Build the actual no_std target library. No linked or booted service yet.
-- Next: study reply framing, verify create/replace with the actual authenticated
-  selected-volume host operations, and prototype a bounded display/cursor
-  adapter. Preserve one explicit physical Enter transaction, one mutation,
-  exact readback, existing access rights, failure recovery, and strict 128-page
-  service budgets. Avoid multi-command partial writes. The existing 20-byte
-  Notes module must continue to regress green until a separate reviewed
-  integration and real QEMU boot/persistence/fault scenario prove the larger
-  document behavior.
+- Host selected-volume operations verify exact 40-byte create/replace and
+  cold remount readback; actual native PID1 and PID3 target builds fit the
+  fixed 128-page service limits on both tested Rust compilers.
+- The live QEMU acceptance is configured for three separate cold boots at
+  each of 640×480 and 1280×800 with exact original/copy bytes, cancelled
+  preview, duplicate-create rejection and unchanged read-only media.
+  Preserve one explicit physical Enter transaction, one mutation, failure
+  recovery and existing access rights. The live checks and prior short
+  Notes regression must pass before qualifying the longer mode.
 
 This addresses the known normal-user document capacity limitation in
 [competitive desktop priorities](../../desktop/COMPETITIVE_DESKTOP.md)
@@ -56,8 +59,7 @@ authorized over-capacity result, unsupported content, or unavailable/error.
 It never converts a failed read to an empty draft, and never exposes a
 partial editable prefix. The old Notes D reply parser cannot interpret
 a 64-byte D2 packet as its 20-byte text. Read classification stays pure;
-only the existing authorized broker would be able to provide the source
-bytes in a possible future integration.
+the existing authorized PID1 broker provides the source bytes.
 
 The isolated document layout now resolves the entire validated body into
 20-cell rows with distinct soft-wrap, literal-newline and end-of-document
@@ -66,15 +68,15 @@ including a trailing empty line and the exact soft-wrap boundary, and
 selects a two-row page without dropping bytes. Host tests reconstruct the
 exact body for every single-newline placement and every cursor offset up
 to the 40-byte limit, plus the all-newline case. This is a display/caret
-model only, still not a rendered or editable shipping Notes surface.
+model was initially tested in isolation before its native editor integration.
 
 The bounded draft now supplies insertion and deletion at an exact byte
 cursor, literal newline editing, row navigation preserving the preferred
 column, single-step undo/redo and restore-opened behavior. The save body
 is a pure validated value; editing, cursor motion and undo cannot send a
 storage request. Invalid input, empty-save rejection and capacity handling
-are covered by host tests. The isolated library also builds for
-x86_64-unknown-none; it is not linked into Terminal or the compositor.
+are covered by host tests. The isolated library also builds for x86_64-unknown-none; the shared
+source is now linked into the existing Terminal, not a new compositor.
 
 One actual selected-volume host test now verifies a complete forty-byte
 create, exact read, overwrite, and cold mount/readback, including literal
@@ -94,8 +96,10 @@ native ELF checker accepted both Rust 1.101 and 1.96 linked executables:
 3 image pages + 16 stack pages = 19/128, zero unresolved imports. Build
 with the existing `userland/demo/linker.ld`, static relocation, no PIE
 and 4 KiB maximum link page size as in the tiny-skia probe. This is a
-standalone footprint, not the incremental size inside PID3; Terminal's
-existing near-full memory budget remains an integration blocker. Neither
+standalone footprint, not the incremental size inside PID3. The later
+Terminal-only LTO reclaimed space and the integrated native service now
+fits in 122–123 pages including the existing stack. The standalone
+probe does not itself prove that result. Neither
 binary was booted, assigned a PID, or granted filesystem/input/display
 capabilities. The target's sole syscall is the existing process exit ABI.
 

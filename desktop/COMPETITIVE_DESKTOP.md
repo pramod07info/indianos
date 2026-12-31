@@ -40,3 +40,22 @@ product capability. For each delivered user journey, retain an exact revision,
 input and pixel evidence, negative tests, and a clear explanation of gaps.
 Use [performance goals](../docs/PERFORMANCE_GOALS.md) for measurement; do not
 claim superiority without comparable real workloads.
+
+## Current document module checkpoint
+
+The 40-byte multiline mode is integrated into the actual native Notes
+service, not a separate mock editor. Its evidence level is host and
+target build, **not live QEMU acceptance or market readiness**.
+
+| Existing priority | Current result | Next real acceptance work |
+| --- | --- | --- |
+| P0 documents | Native multiline draft, exact named read, explicit Save and Save a Copy, and Files handoff are implemented with unchanged shared-leaf authority. The legacy 20-byte editor remains available. | Complete the independent, exact-version QEMU cold boots at both viewports, verify raw original/copy bytes and no-write cancellation. |
+| P0 recovery | Immutable review, duplicate-create rejection, dirty discard and uncertain-save explicit readback are covered by host tests. | Verify candidate guest behavior and existing power-loss scenarios independently; no physical durability claim. |
+| P1 graphics/resource use | Scoped LTO reduced Terminal's native footprint from 126–127 pages to 119–120 before integration; the larger editor and copy now fit at 122–123/128. | Measure actual guest latency; continue native fallback and preserve service limits. |
+| P1 everyday usability | Notes Help Prev/Next and Browse Filter/Clear now have visible pointer controls. Multiline mode reuses the existing physical input path. | Add precise local caret/selection controls, accessible copy/preview navigation, and plan Unicode/font and larger document support without bypassing the broker. |
+
+A forty-byte note is still an early document capability, not a competitive
+general-purpose editor. Extending beyond it requires a deliberate bounded
+input/IPC/storage transaction design, exact atomic replacement and recovery
+tests, and an accessible scrolling/selection model. Do not inflate the
+overall UI percentage from this small milestone.
