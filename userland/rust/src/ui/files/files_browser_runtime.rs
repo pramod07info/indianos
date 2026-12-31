@@ -199,6 +199,31 @@ impl Pane {
                 true
             },
             Page::SavedViewRuleDetail(_,_)=>{if first{self.key(b'p');}true},
+            Page::ReaderInspect=>{
+                self.reader_key(if first{b'i'}else{b'c'});
+                true
+            },
+            Page::ReaderInspectDetail=>{
+                if self.reader.inspector.selected(self.reader.inspection().0).is_some(){
+                    self.reader_key(if first{b'o'}else{b'n'});
+                }
+                true
+            },
+            Page::ReaderInspectOccurrences=>{
+                if self.reader.current_occurrence_offset().is_some(){
+                    self.reader_key(if first{b'\n'}else{b'm'});
+                }
+                true
+            },
+            Page::ReaderInspectMark=>{
+                if first&&self.reader.current_occurrence_offset().is_some(){self.reader_key(b'\n');}
+                true
+            },
+            Page::ReaderInspectTotals=>{
+                if first{self.reader_key(b'p');}
+                true
+            },
+            Page::ReaderInspectPercent|Page::ReaderInspectHelp|Page::ReaderInspectFilter=>true,
             Page::ReaderCompare=>{
                 let model=&self.reader.comparison;
                 let key=if model.baseline_len().is_none(){if first{b'b'}else{b'h'}}
@@ -264,7 +289,7 @@ impl Pane {
             self.open_reader(false);
         }else if matches!(self.page,Page::Bookmark|Page::BookmarkRules|Page::ShortlistRules|Page::Shortlist|Page::ShortlistHelp|Page::ShortlistBatch(_)|Page::ShortlistOrder(_)|Page::Overview|Page::ViewChoices(_)|Page::SavedViews|Page::SavedViewPreview|Page::SavedViewImpact|Page::SavedViewShown|Page::SavedViewHidden|Page::SavedViewChange{..}|Page::ExtensionGroups|Page::ListingChanges|Page::ListingChangeSummary|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_,_)){
             self.key(b'\t');
-        }else if (matches!(self.page,Page::Reader|Page::ReaderHelp|Page::ReaderMore|Page::ReaderInfo|Page::ReaderJump|Page::ReaderTrail(_)|Page::ReaderSearch|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange)||self.page.is_reader_compare())&&!self.reader.editing(){
+        }else if (matches!(self.page,Page::Reader|Page::ReaderHelp|Page::ReaderMore|Page::ReaderInfo|Page::ReaderJump|Page::ReaderTrail(_)|Page::ReaderSearch|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange)||self.page.is_reader_compare()||self.page.is_reader_inspect())&&!self.reader.editing(){
             // The right lane now displays BACK, not O READ. Use the same
             // listing return as physical Tab. Never interpret a query
             // editor or another tool page as an implicit close.

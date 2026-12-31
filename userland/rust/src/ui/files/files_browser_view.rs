@@ -1172,10 +1172,10 @@ fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD
     if matches!(page, Page::ReaderInspectFilter | Page::ReaderInspectHelp) {
         let labels: [&[u8]; 7] = if page == Page::ReaderInspectFilter {
             [b"BYTE CLASS FILTER", b"A ALL L LETTERS", b"D DIGITS W WHITESPACE",
-             b"P PUNCTUATION B BINARY", b"ACTIVE ", b"", b"TAB BACK"]
+             b"P PUNCTUATION B BINARY", b"ACTIVE ", b"", b"                BACK"]
         } else {
             [b"INSPECTOR KEYS", b"S FULL Y PAGE R RANGE", b"O SORT F FILTER",
-             b"UP DOWN N/P PAGE", b"G FIRST E LAST", b"I DETAIL C TOTALS", b"TAB BACK"]
+             b"UP DOWN N/P PAGE", b"G FIRST E LAST", b"I DETAIL C TOTALS", b"                BACK"]
         };
         for (row, label) in rows.iter_mut().zip(labels) { row.push(label); }
         if page == Page::ReaderInspectFilter {
@@ -1202,7 +1202,7 @@ fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD
                 else { row.number(count * 100 / bytes.len()); row.push(b" PCT"); }
             } else { row.number(count); }
         }
-        rows[6].push(if percent { b"FLOOR PCT TAB BACK" } else { b"P PERCENT TAB BACK" });
+        rows[6].push(if percent { b"FLOOR PCT       BACK" } else { b"P PCT           BACK" });
         return rows;
     }
     if page == Page::ReaderInspectMark {
@@ -1217,8 +1217,8 @@ fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD
             }
             rows[4].push(b"NEW "); rows[4].number(offset); rows[4].push(b" TO "); rows[4].number(offset);
             rows[5].push(b"SESSION ONLY NO WRITE");
-            rows[6].push(b"ENTER MARK TAB CANCEL");
-        } else { rows[1].push(b"NO MATCHING BYTE"); rows[6].push(b"TAB CANCEL"); }
+            rows[6].push(b"MARK            BACK");
+        } else { rows[1].push(b"NO MATCHING BYTE"); rows[6].push(b"                BACK"); }
         return rows;
     }
     if page == Page::ReaderInspectOccurrences {
@@ -1229,9 +1229,9 @@ fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD
             rows[3].push(b"OFFSET "); rows[3].number(start + offset);
             write_span(&mut rows[4], start, bytes.len());
             rows[5].push(b"UP/DN G/E M MARK BYTE");
-            rows[6].push(b"ENTER JUMP TAB BACK");
+            rows[6].push(b"GO ENT M MARK   BACK");
         } else {
-            rows[1].push(b"NO MATCHING BYTE"); rows[6].push(b"TAB BACK");
+            rows[1].push(b"NO MATCHING BYTE"); rows[6].push(b"                BACK");
         }
         return rows;
     }
@@ -1255,8 +1255,8 @@ fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD
             rows[4].push(b" LAST ");
             rows[4].number(start + model.occurrence(bytes, true).unwrap_or(0));
         } else { rows[1].push(b"NO MATCHING BYTE"); }
-        rows[5].push(if status == b" " { b"G/L JUMP N NEAR O ALL" } else { status });
-        write_span(&mut rows[6], start, bytes.len());
+        if status==b" "{write_span(&mut rows[5],start,bytes.len());}else{rows[5].push(status);}
+        rows[6].push(if model.selected(bytes).is_some(){b"O ALL  N NEAR   BACK"}else{b"                BACK"});
         return rows;
     }
     rows[0].push(b"BYTE INSPECTOR");
@@ -1287,6 +1287,6 @@ fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD
             rows[5].number(usize::from(top.count));
         }
     }
-    rows[6].push(b"I DETAIL C TOTALS TAB");
+    rows[6].push(b"I INFO C TOTAL  BACK");
     rows
 }

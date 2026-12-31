@@ -1233,7 +1233,7 @@ fn occurrence_mark_review_preserves_old_range_until_explicit_single_byte_commit(
     let loc=r.location();let visits=r.tools.visit_position();let original=r.bytes().to_vec();
     let view=reader_fields(&r,Page::ReaderInspectMark,None,b" ");
     for (row,expected) in [(0,b"MARK BYTE RANGE".as_slice()),(1,b"BYTE 61 AT 6"),(2,b"OLD START 3"),(3,b"OLD END 9"),
-                            (4,b"NEW 6 TO 6"),(5,b"SESSION ONLY NO WRITE"),(6,b"ENTER MARK TAB CANCEL")]{
+                            (4,b"NEW 6 TO 6"),(5,b"SESSION ONLY NO WRITE"),(6,b"MARK            BACK")]{
         assert_eq!(view[row].bytes(),expected);
     }
     assert_eq!(r.location(),loc);assert_eq!(r.tools.visit_position(),visits);assert_eq!(r.selected_range(),b"aabaaba");
@@ -1325,7 +1325,7 @@ fn class_totals_show_complete_scoped_distribution_without_mutating_reader() {
     let read = |r: &Reader| reader_fields(r, Page::ReaderInspectTotals, None, b" ");
     let rows = read(&r);
     for (row, expected) in rows.iter().zip([b"SNAP TOTAL 11 BYTES".as_slice(), b"LETTERS 2",
-        b"DIGITS 2", b"SPACE 3", b"PUNCT 2", b"BINARY 2", b"P PERCENT TAB BACK"]) {
+        b"DIGITS 2", b"SPACE 3", b"PUNCT 2", b"BINARY 2", b"P PCT           BACK"]) {
         assert_eq!(row.bytes(), expected);
     }
     r.choose_jump(JumpUnit::Byte); r.digit(b'2'); assert!(r.submit_jump()); assert!(r.mark_range(false));
@@ -1339,7 +1339,7 @@ fn class_totals_show_complete_scoped_distribution_without_mutating_reader() {
     }
     let ratios = reader_fields(&r, Page::ReaderInspectPercent, None, b" ");
     for (row, expected) in ratios.iter().zip([b"RANGE PCT 4 BYTES".as_slice(), b"LETTERS 0 PCT",
-        b"DIGITS 50 PCT", b"SPACE 25 PCT", b"PUNCT 25 PCT", b"BINARY 0 PCT", b"FLOOR PCT TAB BACK"]) {
+        b"DIGITS 50 PCT", b"SPACE 25 PCT", b"PUNCT 25 PCT", b"BINARY 0 PCT", b"FLOOR PCT       BACK"]) {
         assert_eq!(row.bytes(), expected);
     }
     assert_eq!(r.location(), location); assert_eq!(r.tools.visit_position(), visits);
@@ -2250,4 +2250,23 @@ fn compare_and_inspector_pointer_focus_are_scoped_to_visible_captured_rows() {
     assert_eq!(r.location(),location);
     assert_eq!(r.tools.visit_position(),visits);
     assert_eq!(r.bytes(),b"aXcd");
+}
+
+#[test]
+fn inspector_pointer_lanes_show_exact_span_and_read_only_mark_confirmation() {
+    use files_browser::reader::Reader;
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(b"aa b",false);
+    r.with_inspector(|m,b|m.reconcile(b));
+    let ready=reader_fields(&r,Page::ReaderInspect,None,b" ");
+    assert_eq!(ready[6].bytes(),b"I INFO C TOTAL  BACK");
+    let detail=reader_fields(&r,Page::ReaderInspectDetail,None,b" ");
+    assert_eq!(detail[5].bytes(),b"SPAN 0 TO 3");
+    assert_eq!(detail[6].bytes(),b"O ALL  N NEAR   BACK");
+    let before=r.location();
+    assert_eq!(reader_fields(&r,Page::ReaderInspectOccurrences,None,b" ")[6].bytes(),b"GO ENT M MARK   BACK");
+    assert_eq!(reader_fields(&r,Page::ReaderInspectMark,None,b" ")[6].bytes(),b"MARK            BACK");
+    assert_eq!(r.location(),before);assert!(r.selected_range().is_empty());
+    assert!(r.mark_current_occurrence());
+    assert_eq!(r.selected_range(),b"a");
 }
