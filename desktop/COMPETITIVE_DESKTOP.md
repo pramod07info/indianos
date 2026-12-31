@@ -54,8 +54,12 @@ QEMU acceptance or market readiness**.
 | P0 documents | Enter for the short editor, Down for the existing 40-byte editor, Up for the 256-byte editor from a validated Notes name or Files confirmation. Native multiline text, exact named read, explicit Save and Save a Copy, and Files handoff preserve shared-leaf authority. | Complete independent, exact-revision QEMU cold boots at both viewports, verify raw original/copy bytes and no-write cancellation. |
 | P0 recovery | Immutable review, one actual authenticated Enter admission, bounded ACK transport, duplicate-create rejection, dirty discard and uncertain-save explicit readback. The new route stages a complete document before one selected-volume create/replace; it never writes fragments. | Verify guest behavior and existing storage fault scenarios independently; no physical durability claim. |
 | P1 graphics/resource use | Scoped LTO and single native multiline editor eliminate duplicate code; both tested Rust compilers fit the unchanged 128-page PID3 normal, lock and two-writer profiles (126–127 pages). | Measure guest latency; preserve native fallback and service budgets. |
-| P1 everyday usability | Actual pointer caret, navigation, clickable local controls, exact printable ASCII case/punctuation; page counts cover all 257 rows. Names retain existing validation. | Add selection, larger working surfaces, general Unicode and broader application workflows with measured memory and security boundaries. |
+| P1 everyday usability | The 256-byte editor has keyboard/pointer range selection, contrast-safe native highlights, private copy/cut/paste with single-step undo, exact case/whole-word Find, ranked match review and explicit match selection. The 20/40-byte modes, name validation and exact printable ASCII face remain intact. | Qualify the new local editing journeys in live QEMU at both viewports. General Unicode/font/input support, larger working surfaces and broader application workflows require measured memory and security boundaries. |
 
 A 256-byte editor is still a bounded early document capability, not a
 competitive general-purpose word processor. Progress is a usable, tested
 workflow rather than a percent derived from code lines or commit counts.
+
+The larger editor currently reaches the unchanged 128-page service limit
+in the lock and two-writer builds. Do not add more PID3 code without
+measuring the actual link footprint and retaining all service checks.
