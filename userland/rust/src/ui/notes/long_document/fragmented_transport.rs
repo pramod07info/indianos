@@ -26,11 +26,46 @@ impl Ack{
     pub fn matches(self,reply:&[u8])->bool{reply==self.encode()}
 }
 
+/// Send exactly one frame at a time and require the corresponding
+/// acknowledgement before obtaining the next one. A failed or stale ACK
+/// never permits a later Commit frame to be emitted.
+pub fn send_acked(
+    family:Family,frames:impl IntoIterator<Item=[u8;WIRE_BYTES]>,
+    mut exchange:impl FnMut(&[u8;WIRE_BYTES],Ack)->bool,
+)->bool{
+    let mut count=0;
+    for (index,frame) in frames.into_iter().enumerate(){
+        let Some(ack)=Ack::for_frame(family,index,&frame)else{return false;};
+        if !exchange(&frame,ack){return false;}
+        count+=1;
+    }
+    count>=2
+}
+
 #[cfg(test)]
 mod tests{
     extern crate std;
     use super::*;
     use super::super::{Name,fragmented::{Mode,Packets},fragmented_receipt::ReceiptPackets,fragmented_read::{Query,ReplyPackets},snapshot::{Snapshot,Text}};
+    #[test]
+    fn failed_ack_prevents_all_later_frames_including_commit(){
+        let name=Name::parse(b"draft").unwrap();let body=[b'!';256];
+        for fail in 0..MAX_PACKETS{
+            let mut sent=0;
+            let result=send_acked(Family::Mutation,Packets::new(Mode::Replace,name,5,&body).unwrap(),|_,ack|{
+                let index=sent;sent+=1;
+                if index==fail{return ack.matches(b"E");}
+                ack.matches(&ack.encode())
+            });
+            assert!(!result);assert_eq!(sent,fail+1);
+        }
+        let mut sent=0;
+        assert!(send_acked(Family::Mutation,Packets::new(Mode::Create,name,6,&body).unwrap(),|_,a|{
+            sent+=1;a.matches(&a.encode())
+        }));
+        assert_eq!(sent,MAX_PACKETS);
+        assert!(!send_acked(Family::Read,core::iter::empty(),|_,_|panic!("empty stream")));
+    }
     #[test]
     fn every_fragment_requires_its_exact_family_id_kind_and_ordinal_ack(){
         let name=Name::parse(b"draft").unwrap();let b=[b'x';256];
