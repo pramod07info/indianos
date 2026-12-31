@@ -2,7 +2,7 @@
 //! existing bounded input codes; no new keyboard or renderer authority.
 use super::{save_flow::{SaveFlow,Phase,ResultState},Name,Request,BODY_LIMIT,NAME_LIMIT};
 use crate::terminal_fs::edit_note_name;
-use super::{draft::BoundedDraft,document_view::{BoundedLayout,Row},large_save,large_request::{self,Ids},selection::{Selection,Clipboard}};
+use super::{draft::BoundedDraft,document_view::{BoundedLayout,Row},large_save,large_request::{self,Ids},selection::{Selection,Clipboard},find::Find};
 
 pub trait LayoutAccess{
     fn rows(&self)->&[Row];
@@ -74,7 +74,7 @@ const CELLS:usize=22;
 const UP:u8=0x10;
 const DOWN:u8=0x0e;
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
-enum Screen{Edit,Tools,Select,CopyName,Preview,Waiting,Receipt,Uncertain,Verifying,Discard(bool)}
+enum Screen{Edit,Tools,Select,FindQuery,FindReview,CopyName,Preview,Waiting,Receipt,Uncertain,Verifying,Discard(bool)}
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub enum Action<R=Request>{Paint,Request(R),Return}
 
@@ -97,7 +97,7 @@ fn two(n:usize)->[u8;2]{[b'0'+(n/10%10) as u8,b'0'+(n%10) as u8]}
 fn three(n:usize)->[u8;3]{[b'0'+(n/100%10) as u8,b'0'+(n/10%10) as u8,b'0'+(n%10) as u8]}
 
 pub struct Editor<F:Flow=SaveFlow>{
-    flow:F,copy:Option<F>,ids:Ids,display_large:bool,selection:Option<Selection>,clipboard:Clipboard,copy_name:[u8;NAME_LIMIT],copy_len:usize,
+    flow:F,copy:Option<F>,ids:Ids,display_large:bool,selection:Option<Selection>,clipboard:Clipboard,find:Find,copy_name:[u8;NAME_LIMIT],copy_len:usize,
     copy_blocked:bool,screen:Screen,view_page:usize,
     message:Option<&'static [u8]>,fields:Fields,
 }
@@ -115,7 +115,7 @@ impl LargeEditor{
 }
 impl<F:Flow> Editor<F>{
     fn start(name:Name,new:bool,bytes:&[u8])->Option<Self>{
-        let mut editor=Self{flow:F::open(name,new,bytes)?,copy:None,ids:Ids::new(),display_large:F::LARGE,selection:None,clipboard:Clipboard::new(),
+        let mut editor=Self{flow:F::open(name,new,bytes)?,copy:None,ids:Ids::new(),display_large:F::LARGE,selection:None,clipboard:Clipboard::new(),find:Find::new(),
             copy_name:[0;NAME_LIMIT],copy_len:0,copy_blocked:false,screen:Screen::Edit,
             view_page:0,message:None,fields:Fields::empty()};
         editor.render();Some(editor)
@@ -123,7 +123,7 @@ impl<F:Flow> Editor<F>{
     pub fn fields(&self)->[&[u8];4]{self.fields.fields()}
     pub fn document_rows(&self)->[bool;3]{
         match self.screen{
-            Screen::Tools=>[false;3],Screen::Select=>[false,true,true],
+            Screen::Tools=>[false;3],Screen::Select=>[false,true,true],Screen::FindQuery|Screen::FindReview=>[false,true,false],
             Screen::CopyName=>[false,true,false],
             _=>[true;3],
         }
@@ -155,6 +155,25 @@ impl<F:Flow> Editor<F>{
             else{(self.view_page+1).min(count-1)};
     }
     fn render(&mut self){
+        if matches!(self.screen,Screen::FindQuery|Screen::FindReview){
+            let text=self.flow.draft().bytes();let count=self.find.count(text);
+            self.fields.set(1,self.find.query());
+            if self.screen==Screen::FindQuery{
+                self.fields.set(0,b"FIND IN DRAFT");
+                let mut label=*b"MATCHES 000";label[8..11].copy_from_slice(&three(count));self.fields.set(2,&label);
+                self.fields.set(3,self.message.unwrap_or(b"ENT REVIEW TAB BACK"));
+            }else{
+                let mut title=*b"FIND 000/000";title[5..8].copy_from_slice(&three(self.find.rank(text)));
+                title[9..12].copy_from_slice(&three(count));self.fields.set(0,&title);
+                let mut label=*b"AT --- C OFF W OFF";
+                if let Some((start,_))=self.find.selected(text){label[3..6].copy_from_slice(&three(start));}
+                if self.find.exact(){label[9..12].copy_from_slice(b"ON ");}
+                if self.find.whole_word(){label[15..18].copy_from_slice(b"ON ");}
+                self.fields.set(2,&label);
+                self.fields.set(3,self.message.unwrap_or(b"UP DN ENT SELECT TAB"));
+            }
+            return;
+        }
         if self.screen==Screen::CopyName{
             self.fields.set(0,b"COPY LONG NOTE");
             self.fields.set(1,&self.copy_name[..self.copy_len]);
@@ -171,7 +190,7 @@ impl<F:Flow> Editor<F>{
             Screen::Preview|Screen::Waiting=>b"SAVE ",
             Screen::Receipt if is_copy=>b"COPIED ",
             Screen::Receipt=>b"SAVED ",Screen::Uncertain=>b"UNKNOWN ",Screen::Verifying=>b"VERIFY ",
-            Screen::Discard(_)=>b"DISCARD ",Screen::Tools|Screen::Select|Screen::CopyName=>b"",
+            Screen::Discard(_)=>b"DISCARD ",Screen::Tools|Screen::Select|Screen::FindQuery|Screen::FindReview|Screen::CopyName=>b"",
         };
         let draft=flow.draft();
         let layout=draft.layout();
@@ -186,7 +205,7 @@ impl<F:Flow> Editor<F>{
                 title[11..13].copy_from_slice(&two(col+1));self.fields.set(0,&title);
             }
             self.fields.set(1,b"L LEFT R RIGHT");
-            self.fields.set(2,b"U UNDO Y REDO");
+            self.fields.set(2,if self.display_large{b"U UNDO Y REDO F FIND"}else{b"U UNDO Y REDO"});
             self.fields.set(3,self.message.unwrap_or(if self.display_large{b"UP/DN S SEL P PST TAB"}else{b"PREV NEXT TAB EDIT"}));
             return;
         }
@@ -236,7 +255,7 @@ impl<F:Flow> Editor<F>{
             Screen::Verifying=>self.fields.set(3,b"READING EXACT BODY"),
             Screen::Discard(false)=>self.fields.set(3,b"D DISCARD TAB KEEP"),
             Screen::Discard(true)=>self.fields.set(3,b"D DROP LOCAL TAB KEEP"),
-            Screen::Tools|Screen::CopyName=>unreachable!(),
+            Screen::Tools|Screen::FindQuery|Screen::FindReview|Screen::CopyName=>unreachable!(),
         }
     }
     /// A click on an actual visible document cell places the insertion
@@ -274,6 +293,7 @@ impl<F:Flow> Editor<F>{
             (Screen::Tools,1,7..=13)=>b'r',
             (Screen::Tools,2,0..=5)=>b'u',
             (Screen::Tools,2,7..=12)=>b'y',
+            (Screen::Tools,2,14..=19) if self.display_large=>b'f',
             (Screen::Tools,3,0..=3) if !self.display_large=>UP,
             (Screen::Tools,3,5..=8) if !self.display_large=>DOWN,
             (Screen::Tools,3,10..=17) if !self.display_large=>b'\t',
@@ -282,6 +302,14 @@ impl<F:Flow> Editor<F>{
             (Screen::Tools,3,6..=10) if self.display_large=>b's',
             (Screen::Tools,3,12..=16) if self.display_large=>b'p',
             (Screen::Tools,3,18..=20) if self.display_large=>b'\t',
+            (Screen::FindQuery,3,0..=9)=>b'\n',
+            (Screen::FindQuery,3,11..=18)=>b'\t',
+            (Screen::FindReview,2,7..=11)=>b'c',
+            (Screen::FindReview,2,13..=17)=>b'w',
+            (Screen::FindReview,3,0..=1)=>UP,
+            (Screen::FindReview,3,3..=4)=>DOWN,
+            (Screen::FindReview,3,6..=15)=>b'\n',
+            (Screen::FindReview,3,17..=19)=>b'\t',
             // Selection actions are local and never send a read, write or
             // draft discard. Copy lives in the title; cut is an undoable edit.
             (Screen::Select,0,12..=17)=>b'c',
@@ -344,6 +372,9 @@ impl<F:Flow> Editor<F>{
                         self.screen=Screen::CopyName;
                     }
                 }
+                else if self.display_large&&matches!(key,b'f'|b'F'){
+                    self.find=Find::new();self.screen=Screen::FindQuery;
+                }
                 else if self.display_large&&matches!(key,b's'|b'S'){
                     let draft=self.flow.draft();
                     self.selection=Selection::new(draft.cursor(),draft.bytes().len());
@@ -362,6 +393,29 @@ impl<F:Flow> Editor<F>{
                         b'y'|b'Y'=>{if !d.redo(){self.message=Some(b"NO EDIT TO REDO");}},
                         UP=>{d.vertical(-1);},DOWN=>{d.vertical(1);},_=>{},
                     }
+                }
+            },
+            Screen::FindQuery=>{
+                if key==b'\t'{self.find=Find::new();self.screen=Screen::Tools;}
+                else if enter{
+                    if self.find.query().is_empty(){self.message=Some(b"TYPE SEARCH TEXT");}
+                    else{self.screen=Screen::FindReview;}
+                }else{self.find.edit(key);}
+            },
+            Screen::FindReview=>{
+                if key==b'\t'{self.screen=Screen::FindQuery;}
+                else if matches!(key,b'c'|b'C'){self.find.toggle_case();}
+                else if matches!(key,b'w'|b'W'){self.find.toggle_word();}
+                else if matches!(key,UP|DOWN){self.find.seek(self.flow.draft().bytes(),key==UP);}
+                else if enter{
+                    if let Some((start,end))=self.find.selected(self.flow.draft().bytes()){
+                        let draft=self.flow.edit().expect("read-only find invariant");
+                        if let Some(mut s)=Selection::new(start,draft.bytes().len()){
+                            if s.extend(end,draft.bytes().len())&&draft.place(end){
+                                self.selection=Some(s);self.find=Find::new();self.screen=Screen::Select;
+                            }
+                        }
+                    }else{self.message=Some(b"NO MATCH TO SELECT");}
                 }
             },
             Screen::Select=>{
@@ -473,6 +527,22 @@ mod tests{
     use super::*;
     use super::super::{Body,ReadReply,receipt::MutationReceipt};
     fn name()->Name{Name::parse(b"draft").unwrap()}
+    #[test]
+    fn native_larger_find_is_readonly_until_explicit_match_selection(){
+        let text=b"Cat CAT cats cat";
+        let mut e=LargeEditor::open_large(name(),true,text).unwrap();
+        e.key(UP);assert_eq!(e.fields()[2],b"U UNDO Y REDO F FIND");
+        assert!(e.pointer_cell(2,14));assert_eq!(e.fields()[0],b"FIND IN DRAFT");
+        for &b in b"cat"{assert_eq!(e.key(b),Action::Paint);}
+        assert_eq!(e.fields()[2],b"MATCHES 004");
+        assert!(e.pointer_cell(3,1));assert_eq!(e.fields()[0],b"FIND 001/004");
+        e.key(b'w');assert_eq!(e.fields()[0],b"FIND 001/003");
+        e.key(b'c');assert_eq!(e.fields()[2],b"AT 013 C ON  W ON ");
+        assert!(e.pointer_cell(3,7));assert_eq!(e.fields()[0],b"SEL 013-016 C COPY");
+        assert_eq!(e.bytes(),text);
+        assert_eq!(e.selection_masks(),[0,7<<14,0]);
+        e.key(b'\t');assert_eq!(e.selection_masks(),[0;3]);
+    }
     #[test]
     fn visible_selection_masks_follow_cursor_pages_and_clear_on_cancel(){
         let mut e=LargeEditor::open_large(name(),true,b"abcdefghijklmnopqrstZ\nend").unwrap();
