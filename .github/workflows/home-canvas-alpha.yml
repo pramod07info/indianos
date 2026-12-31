@@ -17,6 +17,12 @@ on:
       - 'userland/rust/tests/files_listing_recovery.rs'
       - 'userland/rust/src/ui/files/files_browser_runtime.rs'
       - 'userland/rust/src/ui/files/files_browser_view.rs'
+      - 'userland/rust/src/ui/notes/**'
+      - 'userland/rust/src/main.rs'
+      - 'tools/rust/src/desktop_fixture.rs'
+      - 'tools/test_normal_desktop_qemu.py'
+      - 'tools/verify_longer_notes_receipt.py'
+      - 'Makefile'
   push:
     branches: [main]
     paths:
@@ -28,6 +34,9 @@ on:
       - 'userland/rust/src/ui/shell/desktop_icon*.rs'
       - 'desktop/HOME_CANVAS_ALPHA.md'
       - 'tools/test_home_canvas_alpha_qemu.py'
+      - 'tools/test_normal_desktop_qemu.py'
+      - 'tools/verify_longer_notes_receipt.py'
+      - 'tools/rust/src/desktop_fixture.rs'
       - 'boot/limine-desktop.conf'
       - 'tools/verify_home_canvas_alpha_receipt.py'
       - 'userland/rust/**'
@@ -39,7 +48,7 @@ permissions:
 jobs:
   home-canvas-alpha:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix:
@@ -104,6 +113,31 @@ jobs:
           test "${#receipts[@]}" -eq 1
           python3 tools/verify_home_canvas_alpha_receipt.py --receipt "${receipts[0]}" --revision "$EXPECTED_SHA" \
             --expected-viewport "$EXPECTED_VIEWPORT"
+      - name: Exercise separate native longer Notes cold boots
+        run: |
+          set -euo pipefail
+          OVMF_PATH=""
+          for path in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/ovmf/OVMF_CODE_4M.fd /usr/share/edk2/ovmf/OVMF_CODE.fd; do
+            if test -s "$path"; then OVMF_PATH="$path"; break; fi
+          done
+          test -n "$OVMF_PATH"
+          python3 -u tools/test_normal_desktop_qemu.py --qemu qemu-system-x86_64 \
+            --iso build/home-canvas-alpha-image/indianos.iso --disk build/home-canvas-alpha-fixture/volume.raw \
+            --ovmf "$OVMF_PATH" --artifact-dir build/longer-notes-evidence \
+            --longer-document-revision "$EXPECTED_SHA" --longer-document-viewport "$EXPECTED_VIEWPORT"
+          mapfile -t manifests < <(find build/longer-notes-evidence -type f -name longer-document-manifest.json)
+          test "${#manifests[@]}" -eq 1
+          mapfile -t larger < <(find build/longer-notes-evidence -type f -name larger-document-manifest.json)
+          test "${#larger[@]}" -eq 1
+          python3 tools/verify_longer_notes_receipt.py --manifest "${manifests[0]}" \
+            --larger-manifest "${larger[0]}" --revision "$EXPECTED_SHA" --expected-viewport "$EXPECTED_VIEWPORT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: indianos-longer-notes-${{ env.EXPECTED_SHA }}${{ matrix.suffix }}
+          path: build/longer-notes-evidence/
+          if-no-files-found: ignore
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:

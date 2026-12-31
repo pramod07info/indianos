@@ -1,0 +1,22 @@
+[package]
+name = "indianos-longer-notes-probe"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[profile.release]
+opt-level = "z"
+lto = true
+panic = "abort"
+codegen-units = 1
+
+[features]
+target-link = []
+
+[[bin]]
+name = "longer_notes_link_probe"
+path = "src/bin/longer_notes_link_probe.rs"
+required-features = ["target-link"]

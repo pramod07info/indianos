@@ -4226,6 +4226,128 @@ mod r106_checked_partition_authenticated_file_api_tests{
   assert!(table.selected_volume.is_none());
  }
 
+ // Feasibility for the isolated longer Notes request candidate: use the
+ // existing selected-path operation, actual COW device and credentials,
+ // without introducing any new syscall, write grant or IPC handler.
+ #[test]fn longer_note_candidate_40_byte_create_replace_and_cold_read_preserve_authority(){
+  const FIRST:&[u8;40]=b"abcdefghijklmnopqrst\nsecond line here   ";
+  const SECOND:&[u8;40]=b"ABCDEFGHIJKLMNOPQRST\nsecond line rev2   ";
+  let (mut disk,receipt)=disk();let mut table=FileHandles::new();
+  prepare_selected_volume_kernel(&mut table,&mut disk,receipt).unwrap();
+  let admin=table.bind_process(1).unwrap();let files=table.bind_process(2).unwrap();
+  assert_eq!(table.bind_process(3),Err(FsError::InvalidName));
+  let path="/shared/doc";
+  let before=(disk.reads,disk.writes);
+  assert_eq!(selected_path_operation_on_device(&mut table,files,3,path,
+   "",0,&mut FIRST.to_vec(),40,&mut disk),Err(FsError::InvalidName));
+  assert_eq!((disk.reads,disk.writes),before);
+  assert_eq!(selected_path_operation_on_device(&mut table,admin,3,path,
+   "",0,&mut FIRST.to_vec(),40,&mut disk),Ok(0));
+  let mut body=[0xa5;72];
+  assert_eq!(selected_path_operation_on_device(&mut table,files,4,path,
+   "",0,&mut body,0,&mut disk),Ok(40));
+  assert_eq!(&body[..40],FIRST);
+  let writes=disk.writes;
+  assert!(selected_path_operation_on_device(&mut table,admin,3,path,
+   "",0,&mut SECOND.to_vec(),40,&mut disk).is_err());
+  assert_eq!(disk.writes,writes);
+  let token=operation_on_selected_volume(&mut table,1,files,0,READ,
+   path,&mut[],&mut disk,receipt).unwrap();
+  let before=(disk.reads,disk.writes);
+  assert_eq!(selected_path_operation_on_device(&mut table,admin,5,path,
+   "",0,&mut SECOND.to_vec(),40,&mut disk),Err(FsError::InvalidName));
+  assert_eq!((disk.reads,disk.writes),before);
+  assert_eq!(operation_on_selected_volume(&mut table,5,files,token,0,"",
+   &mut[],&mut disk,receipt),Ok(0));
+  assert_eq!(selected_path_operation_on_device(&mut table,admin,5,path,
+   "",0,&mut SECOND.to_vec(),40,&mut disk),Ok(0));
+  let mut reboot=FileHandles::new();
+  prepare_selected_volume_kernel(&mut reboot,&mut disk,receipt).unwrap();
+  let reader=reboot.bind_process(2).unwrap();
+  body.fill(0xa5);
+  assert_eq!(selected_path_operation_on_device(&mut reboot,reader,4,path,
+   "",0,&mut body,0,&mut disk),Ok(40));
+  assert_eq!(&body[..40],SECOND);
+ }
+
+ // A larger document is assembled in RAM before one selected-path
+ // create/replace. Prove the full copy-in boundary and exact held-handle
+ // readback through the existing COW mount; no new kernel operation.
+ #[test]fn longer_note_candidate_256_byte_atomic_create_replace_and_held_readback(){
+  let mut first=[0u8;256];
+  for (i,b) in first.iter_mut().enumerate(){*b=if i%23==22{b'\n'}else{32+(i%95) as u8};}
+  first[253..].copy_from_slice(b"   ");
+  let mut second=first;second[0]=b'Z';second[255]=b'x';
+  let (mut disk,receipt)=disk();let mut table=FileHandles::new();
+  prepare_selected_volume_kernel(&mut table,&mut disk,receipt).unwrap();
+  let admin=table.bind_process(1).unwrap();let files=table.bind_process(2).unwrap();
+  let path="/shared/doc";
+  let before=(disk.reads,disk.writes);
+  assert_eq!(selected_path_operation_on_device(&mut table,files,3,path,
+   "",0,&mut first.clone(),256,&mut disk),Err(FsError::InvalidName));
+  assert_eq!((disk.reads,disk.writes),before);
+  assert_eq!(selected_path_operation_on_device(&mut table,admin,3,path,
+   "",0,&mut [b'z';257],257,&mut disk),Err(FsError::TooLarge));
+  assert_eq!((disk.reads,disk.writes),before);
+  let initial=table.security_statistics().completed_writes;
+  assert_eq!(selected_path_operation_on_device(&mut table,admin,3,path,
+   "",0,&mut first.clone(),256,&mut disk),Ok(0));
+  assert_eq!(table.security_statistics().completed_writes,initial+1);
+  let writes=disk.writes;
+  assert!(selected_path_operation_on_device(&mut table,admin,3,path,
+   "",0,&mut second.clone(),256,&mut disk).is_err());
+  assert_eq!(disk.writes,writes);
+  // Direct copy-out of 72 bytes cannot pretend a 256-byte document is
+  // complete. The existing descriptor supports sequential exact reads.
+  let mut small=[0xa5;72];
+  assert!(selected_path_operation_on_device(&mut table,files,4,path,
+   "",0,&mut small,0,&mut disk).is_err());
+  assert_eq!(small,[0xa5;72]);
+  let token=operation_on_selected_volume(&mut table,1,files,0,READ,
+   path,&mut[],&mut disk,receipt).unwrap();
+  let before=(disk.reads,disk.writes);
+  assert_eq!(selected_path_operation_on_device(&mut table,admin,5,path,
+   "",0,&mut second.clone(),256,&mut disk),Err(FsError::InvalidName));
+  assert_eq!((disk.reads,disk.writes),before);
+  let mut readback=[0;256];let mut used=0;
+  for wanted in [72,72,72,40]{
+   small.fill(0xa5);
+   let n=operation_on_selected_volume(&mut table,2,files,token,0,"",
+    &mut small,&mut disk,receipt).unwrap() as usize;
+   assert_eq!(n,wanted);readback[used..used+n].copy_from_slice(&small[..n]);used+=n;
+  }
+  assert_eq!(readback,first);
+  assert_eq!(operation_on_selected_volume(&mut table,2,files,token,0,"",
+   &mut small,&mut disk,receipt),Ok(0));
+  assert_eq!(operation_on_selected_volume(&mut table,5,files,token,0,"",
+   &mut[],&mut disk,receipt),Ok(0));
+  let before=(disk.reads,disk.writes);
+  assert_eq!(operation_on_selected_volume(&mut table,2,files,token,0,"",
+   &mut small,&mut disk,receipt),Err(FsError::InvalidName));
+  assert_eq!((disk.reads,disk.writes),before);
+  assert_eq!(selected_path_operation_on_device(&mut table,admin,5,path,
+   "",0,&mut second.clone(),256,&mut disk),Ok(0));
+  assert_eq!(table.security_statistics().completed_writes,initial+2);
+  // Reopen through a new process incarnation and pinned healthy volume.
+  let mut reboot=FileHandles::new();
+  prepare_selected_volume_kernel(&mut reboot,&mut disk,receipt).unwrap();
+  let reader=reboot.bind_process(2).unwrap();
+  let token=operation_on_selected_volume(&mut reboot,1,reader,0,READ,
+   path,&mut[],&mut disk,receipt).unwrap();
+  let prior_writes=disk.writes;let mut used=0;
+  for wanted in [72,72,72,40]{
+   let n=operation_on_selected_volume(&mut reboot,2,reader,token,0,"",
+    &mut small,&mut disk,receipt).unwrap() as usize;
+   assert_eq!(n,wanted);readback[used..used+n].copy_from_slice(&small[..n]);used+=n;
+  }
+  assert_eq!(readback,second);
+  assert_eq!(operation_on_selected_volume(&mut reboot,2,reader,token,0,"",
+   &mut small,&mut disk,receipt),Ok(0));
+  assert_eq!(operation_on_selected_volume(&mut reboot,5,reader,token,0,"",
+   &mut[],&mut disk,receipt),Ok(0));
+  assert_eq!(disk.writes,prior_writes);
+ }
+
  #[test]fn desktop_selected_path_crud_range_and_reboot_share_one_real_volume(){
   let (mut disk,receipt)=disk();let mut table=FileHandles::new();
   prepare_selected_volume_kernel(&mut table,&mut disk,receipt).unwrap();

@@ -948,6 +948,9 @@ RUST_FEATURES += --features normal-init
 endif
 endif
 endif
+# Native UI modules are nested below src/ui; depending only on src/*.rs
+# can reuse a stale ELF after a local UI edit even though Cargo tracks it.
+RUST_USER_SOURCES := $(shell find userland/rust/src -type f -name '*.rs' | LC_ALL=C sort)
 RUST_APP_FLAGS := -C relocation-model=static -C link-arg=-T$(CURDIR)/userland/demo/linker.ld -C link-arg=--no-pie -C link-arg=-z -C link-arg=max-page-size=0x1000
 PREEMPT_FPU_ACCEPTANCE ?= 0
 PREEMPT_FPU_FEATURE = $(if $(filter 11,$(PREEMPT_SELFTEST)$(PREEMPT_FPU_ACCEPTANCE)),--features test-preempt-fpu)
@@ -961,7 +964,7 @@ DESKTOP_G7_ACCEPTANCE ?= 0
 DESKTOP_G6_WRITER_ACCEPTANCE ?= 0
 DESKTOP_G6_TWO_WRITERS ?= 0
 DESKTOP_LOCK_FEATURE = $(if $(filter 11,$(DESKTOP_SESSION)$(DESKTOP_LOCK_ACCEPTANCE)),--features test-blocking-lock) $(if $(filter 11,$(DESKTOP_SESSION)$(DESKTOP_G7_ACCEPTANCE)),--features test-g7-native-files) $(if $(filter 11,$(DESKTOP_SESSION)$(DESKTOP_G6_WRITER_ACCEPTANCE)),--features test-g6-writer) $(if $(filter 11,$(DESKTOP_SESSION)$(DESKTOP_G6_TWO_WRITERS)),--features test-g6-two-writers)
-$(USER_ELF): $(SLINT_INPUT_SOURCE) $(wildcard userland/rust/src/*.rs) userland/rust/Cargo.toml userland/rust/Cargo.lock userland/demo/linker.ld Makefile
+$(USER_ELF): $(SLINT_INPUT_SOURCE) $(RUST_USER_SOURCES) userland/rust/Cargo.toml userland/rust/Cargo.lock userland/demo/linker.ld Makefile
 	@mkdir -p $(@D)
 	CARGO_TARGET_DIR=$(BUILD)/rust-user-init-target \
 	    RUSTFLAGS="$(RUST_APP_FLAGS)" \
@@ -972,13 +975,14 @@ $(USER_ELF): $(SLINT_INPUT_SOURCE) $(wildcard userland/rust/src/*.rs) userland/r
 	@readelf -h $@ | grep -q 'Type:.*EXEC'
 
 ifneq ($(filter 1,$(R029_DESKTOP_SUITE_TEST) $(DESKTOP_SESSION)),)
-# PID3 shares the same fixed 128-page admission limit. Its instrumented
-# writer images must pass the same guard before packaging; legacy R029
-# suite builds keep their original profile.
-$(THIRD_ELF): $(wildcard userland/rust/src/*.rs) userland/rust/Cargo.toml userland/rust/Cargo.lock userland/demo/linker.ld Makefile $(if $(filter 1,$(DESKTOP_SESSION)),experiments/slint-panel/check_elf.py)
+# PID3 shares the same fixed 128-page admission limit. Native Terminal
+# and Notes use size optimization plus whole-program LTO to retain space
+# for the desktop applications. All instrumented writer images must pass
+# the unchanged guard; legacy R029 suite builds retain their old profile.
+$(THIRD_ELF): $(RUST_USER_SOURCES) userland/rust/Cargo.toml userland/rust/Cargo.lock userland/demo/linker.ld Makefile $(if $(filter 1,$(DESKTOP_SESSION)),experiments/slint-panel/check_elf.py)
 	@mkdir -p $(@D)
 	CARGO_TARGET_DIR=$(BUILD)/rust-user-third-target \
-	    $(if $(filter 1,$(DESKTOP_SESSION)),CARGO_PROFILE_RELEASE_OPT_LEVEL=z) RUSTFLAGS="$(RUST_APP_FLAGS)" \
+	    $(if $(filter 1,$(DESKTOP_SESSION)),CARGO_PROFILE_RELEASE_OPT_LEVEL=z CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1) RUSTFLAGS="$(RUST_APP_FLAGS)" \
 	    $(CARGO) build --manifest-path userland/rust/Cargo.toml \
 	    --target x86_64-unknown-none --release --offline --no-default-features \
 	    --features $(RUST_THIRD_FEATURE) $(DESKTOP_FPU_FEATURE) $(DESKTOP_LOCK_FEATURE)
@@ -992,7 +996,7 @@ endif
 ifeq ($(DESKTOP_SESSION),1)
 ifeq ($(DESKTOP_SLINT_ABOUT),1)
 SLINT_ABOUT_DIR := experiments/slint-panel
-$(FOURTH_ELF): $(wildcard userland/rust/src/*.rs) $(wildcard $(SLINT_ABOUT_DIR)/src/*.rs) $(SLINT_ABOUT_DIR)/about.slint $(SLINT_ABOUT_DIR)/Cargo.toml $(SLINT_ABOUT_DIR)/Cargo.lock $(SLINT_ABOUT_DIR)/build.rs $(SLINT_ABOUT_DIR)/check_elf.py userland/demo/linker.ld Makefile
+$(FOURTH_ELF): $(RUST_USER_SOURCES) $(wildcard $(SLINT_ABOUT_DIR)/src/*.rs) $(SLINT_ABOUT_DIR)/about.slint $(SLINT_ABOUT_DIR)/Cargo.toml $(SLINT_ABOUT_DIR)/Cargo.lock $(SLINT_ABOUT_DIR)/build.rs $(SLINT_ABOUT_DIR)/check_elf.py userland/demo/linker.ld Makefile
 	@mkdir -p $(@D)
 	CARGO_TARGET_DIR=$(BUILD)/rust-slint-about-target \
 	    RUSTFLAGS="$(RUST_APP_FLAGS) -C overflow-checks=yes" \
@@ -1001,7 +1005,7 @@ $(FOURTH_ELF): $(wildcard userland/rust/src/*.rs) $(wildcard $(SLINT_ABOUT_DIR)/
 	python3 $(SLINT_ABOUT_DIR)/check_elf.py $(BUILD)/rust-slint-about-target/x86_64-unknown-none/release/indianos-slint-about
 	cp $(BUILD)/rust-slint-about-target/x86_64-unknown-none/release/indianos-slint-about $@
 else
-$(FOURTH_ELF): $(wildcard userland/rust/src/*.rs) userland/rust/Cargo.toml userland/rust/Cargo.lock userland/demo/linker.ld Makefile
+$(FOURTH_ELF): $(RUST_USER_SOURCES) userland/rust/Cargo.toml userland/rust/Cargo.lock userland/demo/linker.ld Makefile
 	@mkdir -p $(@D)
 	CARGO_TARGET_DIR=$(BUILD)/rust-user-compositor-target \
 	    RUSTFLAGS="$(RUST_APP_FLAGS)" \
@@ -1028,7 +1032,7 @@ else
 # PID2 has a fixed 128-page image+stack admission limit. Build the same
 # complete Files app and its instrumented guest fixtures with size-first
 # optimization; never increase the boot allowance to accommodate probes.
-$(WORKER_ELF): $(wildcard userland/rust/src/*.rs) userland/rust/Cargo.toml userland/rust/Cargo.lock userland/demo/linker.ld Makefile experiments/slint-panel/check_elf.py
+$(WORKER_ELF): $(RUST_USER_SOURCES) userland/rust/Cargo.toml userland/rust/Cargo.lock userland/demo/linker.ld Makefile experiments/slint-panel/check_elf.py
 	@mkdir -p $(@D)
 	CARGO_TARGET_DIR=$(BUILD)/rust-user-worker-target \
 	    CARGO_PROFILE_RELEASE_OPT_LEVEL=z RUSTFLAGS="$(RUST_APP_FLAGS)" \

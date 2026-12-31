@@ -1,0 +1,145 @@
+//! Isolated layout of a bounded document in native 20-cell text lanes.
+//! No renderer, storage access, or kernel authority.
+use super::{BODY_LIMIT,supported_text_bytes,fragmented::MAX_DOCUMENT};
+pub const ROW_WIDTH:usize=20;
+pub const PAGE_ROWS:usize=2;
+
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+pub enum End{Soft,Hard,Document}
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+pub struct Row{pub start:u16,pub end:u16,pub kind:End}
+const EMPTY:Row=Row{start:0,end:0,kind:End::Document};
+#[derive(Clone,Copy)]
+pub struct BoundedLayout<const ROWS:usize>{rows:[Row;ROWS],count:usize,length:usize}
+/// Existing native editor keeps its 40-byte limit and exact two-row behavior.
+pub type Layout=BoundedLayout<{BODY_LIMIT+1}>;
+/// Larger candidate uses the same wrapping/caret algorithm, with u16 offsets
+/// so byte 256 and the trailing empty row cannot wrap or disappear.
+pub type LargerLayout=BoundedLayout<{MAX_DOCUMENT+1}>;
+impl<const ROWS:usize> BoundedLayout<ROWS>{
+    pub fn new(bytes:&[u8])->Option<Self>{
+        if bytes.len()>=ROWS||bytes.len()>u16::MAX as usize||!supported_text_bytes(bytes){return None;}
+        let mut out=Self{rows:[EMPTY;ROWS],count:0,length:bytes.len()};
+        let mut start=0usize;
+        loop{
+            let logical_end=bytes[start..].iter().position(|&b|b==b'\n')
+                .map_or(bytes.len(),|offset|start+offset);
+            let end=(start+ROW_WIDTH).min(logical_end);
+            let kind=if end<logical_end{End::Soft}
+                else if logical_end<bytes.len(){End::Hard}
+                else{End::Document};
+            out.rows[out.count]=Row{start:start as u16,end:end as u16,kind};
+            out.count+=1;
+            if kind==End::Document{break;}
+            start=end+usize::from(kind==End::Hard);
+        }
+        Some(out)
+    }
+    pub fn rows(&self)->&[Row]{&self.rows[..self.count]}
+    /// At a shared soft-wrap boundary use the next visible row; a cursor
+    /// before an actual LF stays at the previous row's end.
+    pub fn locate(&self,offset:usize)->Option<(usize,usize)>{
+        if offset>self.length{return None;}
+        self.rows().iter().rposition(|r|usize::from(r.start)<=offset)
+            .map(|row|(row,offset-usize::from(self.rows[row].start)))
+    }
+    pub fn offset(&self,row:usize,column:usize)->Option<usize>{
+        let span=self.rows().get(row)?;
+        let width=usize::from(span.end-span.start);
+        if column>width{return None;}
+        Some(usize::from(span.start)+column)
+    }
+    /// The two-row viewport containing the cursor. More hard line breaks
+    /// do not delete text: the caller can navigate every page.
+    pub fn page(&self,cursor:usize)->Option<(usize,&[Row])>{
+        let (row,_)=self.locate(cursor)?;
+        let start=(row/PAGE_ROWS)*PAGE_ROWS;
+        Some((start,&self.rows()[start..(start+PAGE_ROWS).min(self.count)]))
+    }
+}
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+    #[test]
+    fn hard_newlines_and_soft_boundary_choose_the_correct_caret_row(){
+        let doc=b"abcdefghijklmnopqrst\nsecond line here   ";
+        let l=Layout::new(doc).unwrap();
+        assert_eq!(l.rows(),&[Row{start:0,end:20,kind:End::Hard},Row{start:21,end:40,kind:End::Document}]);
+        assert_eq!(l.locate(20),Some((0,20)));
+        assert_eq!(l.locate(21),Some((1,0)));
+        assert_eq!(l.locate(40),Some((1,19)));
+        let l=Layout::new(&[b'a';40]).unwrap();
+        assert_eq!(l.rows()[0].kind,End::Soft);
+        assert_eq!(l.locate(20),Some((1,0)));
+        assert_eq!(l.locate(40),Some((1,20)));
+        assert_eq!(l.offset(1,21),None);
+        assert_eq!(l.locate(41),None);
+    }
+    #[test]
+    fn reconstruct_every_one_break_placement_and_boundary_cursor_exactly(){
+        for n in 0..=40usize{
+            for split in 0..=n{
+                let mut bytes=[b'x';40];
+                if split<n{bytes[split]=b'\n';}
+                let bytes=&bytes[..n];
+                let l=Layout::new(bytes).unwrap();
+                let mut reconstructed=[0u8;40];let mut count=0;
+                for r in l.rows(){
+                    let span=&bytes[usize::from(r.start)..usize::from(r.end)];
+                    reconstructed[count..count+span.len()].copy_from_slice(span);
+                    count+=span.len();
+                    if r.kind==End::Hard{reconstructed[count]=b'\n';count+=1;}
+                }
+                assert_eq!(&reconstructed[..count],bytes);
+                for i in 0..=n{
+                    let (row,col)=l.locate(i).unwrap();
+                    assert_eq!(l.offset(row,col),Some(i));
+                    let (base,page)=l.page(i).unwrap();
+                    assert!(page.len()<=2&&row>=base&&row<base+page.len());
+                }
+            }
+        }
+        let l=Layout::new(&[b'\n';40]).unwrap();
+        assert_eq!(l.rows().len(),41);assert_eq!(l.locate(40),Some((40,0)));
+        assert_eq!(l.page(40).unwrap().0,40);
+        assert!(Layout::new(&[b'a';41]).is_none());
+        assert!(Layout::new(b"invalid\0").is_none());
+    }
+    #[test]
+    fn larger_layout_reuses_wrap_and_caret_contract_without_u8_truncation(){
+        let mut bytes=[b'x';MAX_DOCUMENT];
+        for (i,byte) in bytes.iter_mut().enumerate(){
+            *byte=if i%19==18{b'\n'}else{32+(i%95) as u8};
+        }
+        bytes[255]=b' ';
+        for length in 0..=MAX_DOCUMENT{
+            let l=LargerLayout::new(&bytes[..length]).unwrap();
+            let mut reconstructed=[0;MAX_DOCUMENT];let mut used=0;
+            for r in l.rows(){
+                let span=&bytes[usize::from(r.start)..usize::from(r.end)];
+                reconstructed[used..used+span.len()].copy_from_slice(span);used+=span.len();
+                if r.kind==End::Hard{reconstructed[used]=b'\n';used+=1;}
+            }
+            assert_eq!(&reconstructed[..used],&bytes[..length]);
+            for offset in 0..=length{
+                let (row,col)=l.locate(offset).unwrap();
+                assert_eq!(l.offset(row,col),Some(offset));
+                let (start,page)=l.page(offset).unwrap();
+                assert!(row>=start&&row<start+page.len()&&page.len()<=2);
+            }
+        }
+        let all=LargerLayout::new(&[b'\n';MAX_DOCUMENT]).unwrap();
+        assert_eq!(all.rows().len(),257);
+        assert_eq!(all.locate(256),Some((256,0)));
+        assert_eq!(all.offset(256,0),Some(256));
+        assert_eq!(all.page(256).unwrap().0,256);
+        assert_eq!(all.rows()[256].end,256);
+        let wrapped=LargerLayout::new(&[b'x';MAX_DOCUMENT]).unwrap();
+        assert_eq!(wrapped.locate(256),Some((12,16)));
+        assert!(LargerLayout::new(&[b'x';MAX_DOCUMENT+1]).is_none());
+        assert!(LargerLayout::new(b"x\0").is_none());
+        assert!(Layout::new(&[b'x';41]).is_none());
+    }
+
+}

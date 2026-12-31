@@ -15,7 +15,7 @@ runs in Terminal's existing window. It is keyboard-driven, not a separate app.
 - **Down** on a changed note previews the saved text. Press **Down** again to
   compare it with the draft. **R** restores saved text locally; **Enter** keeps
   the draft. Neither preview writes to disk.
-- **H** on the Notes menu opens three keyboard-help pages. Use **Up** and
+- **H** on the Notes menu opens six read-only help pages. Click **PREV** / **NEXT** or use **Up** and
   **Down** to browse, and **Enter** to return.
 - **R** on the menu opens up to four recent note names, newest first. Use
   **Up** or **Down** and **Enter** to reopen a note through the normal read
@@ -303,3 +303,84 @@ position in a note name, draft, confirmation or ordinary Terminal is
 inert. The broker never treats menu close as Enter or a storage request;
 if a Notes handoff had originated in Files, the existing return-focus
 rule still applies.
+
+The shared-name Browse screen's **Filter** and no-match **Clear** /
+**Filter** labels respond to a physical click. They use the existing
+local name-filter editor and its explicit Enter/Tab apply/cancel; never
+read a note or issue another directory request. A click when the list is
+unavailable or empty, or when a text input has already opened, cannot
+invoke these listing actions.
+
+### Native Terminal and Notes executable size
+
+The normal desktop's PID3 build now selects whole-program LTO and one
+code-generation unit in addition to its existing `opt-level=z`.
+On the same source, both tested bare-metal Rust toolchains produced:
+
+| Build | Rust 1.101 before / after | Rust 1.96 before / after |
+| --- | --- | --- |
+| Normal Terminal | 127 / 119 pages | 126 / 119 pages |
+| Blocking-lock fixture | 127 / 120 pages | 127 / 120 pages |
+| Two-writers fixture | 127 / 120 pages | 127 / 120 pages |
+
+Each total includes the unchanged sixteen stack pages; the existing
+128-page ELF admission check and zero-unresolved-import policy are
+unchanged. This allows more development within the budget, not an
+increase in application authority or document size. Legacy suite builds
+and the other service targets keep their profiles. Actual QEMU UI,
+physical-input and storage regressions must still qualify the resulting
+ELFs before release. No speed improvement is claimed from ELF size alone.
+
+### Longer multiline mode (native implementation, qualification pending)
+
+On a valid New/Open Note Name screen, **Down** selects the longer mode;
+**Enter** retains the existing short editor/read behavior. Opening a
+longer document first shows the exact name and requires a separate Enter.
+The candidate supports at most 40 printable ASCII bytes including
+literal LF, not general Unicode or multi-kilobyte documents. Binary or
+over-capacity content is refused rather than shortened. Newline is
+**Down**; **Up** opens local cursor/undo/redo tools. Two text rows and a
+paged preview preserve hard newlines and exact trailing spaces. **Enter**
+previews the full proposed mutation, then a second physical **Enter**
+confirms it; Tab cancels. Failed saves retain the draft. An uncertain
+acknowledgement requires explicit exact readback; no blind retry.
+Existing short Notes, Save a Copy and Files Reader are unchanged.
+In longer mode, Up opens Tools and C enters **Copy Long Note**. Choose a distinct
+valid name, preview the exact current draft, and confirm with Enter. The
+copy is always a create, never a replace; a duplicate is rejected. Return
+from the copy receipt to the original unchanged draft; copying does not
+mark that draft saved. Files handoff now allows
+Down on its exact-name confirmation to select the longer reader/editor;
+a second Enter opens it, and a physical Tab returns to the same Files
+selection/filter. Discarding a dirty longer draft first presents a local
+receipt, then Tab returns without a write. The current native PID3 links on both tested
+toolchains at 122–123/128 pages, including the existing sixteen stack
+pages. Host state/codec tests are green; live QEMU persistence and
+interaction qualification are still pending.
+
+
+The longer editor accepts a precise click on a visible text cell to position
+the local insertion caret, including in the second row and at the end of
+a row. This is a separate authenticated physical pointer message, never an
+Enter or a storage request. Blank space beyond the row and immutable save
+previews reject cursor placement; the ordinary Terminal/name input and
+legacy Notes menu controls retain their existing page guards.
+
+Visible longer-editor local controls also support clicks: display the
+Save preview, insert a line break, open Tools, move the cursor, undo/redo,
+review a copy name, and cancel or keep a draft. The actual WRITE and
+VERIFY confirmation labels deliberately remain physical-Enter-only.
+Clicking a confirmation cannot issue either a read or a mutation.
+
+The longer editor's title shows the exact one-based insertion column next
+to the filename. The active row indicator identifies the current line.
+Save preview displays its page count with L/R controls; either click L/R
+or use the corresponding keys to review other pages without changing the
+draft or committing. Only Enter confirms the actual write.
+
+Longer Notes document names and body rows use the existing PID3 private
+canvas with a local case-sensitive 5×7 face for all 95 printable ASCII
+characters. This keeps lowercase and punctuation distinguishable, without
+changing the kernel font, renderer authority, old short Notes glyphs or
+Terminal shell appearance. The independent cold-boot verifier expects
+mixed-case text and punctuation pixels as well as exact persisted bytes.

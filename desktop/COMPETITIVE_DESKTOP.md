@@ -40,3 +40,22 @@ product capability. For each delivered user journey, retain an exact revision,
 input and pixel evidence, negative tests, and a clear explanation of gaps.
 Use [performance goals](../docs/PERFORMANCE_GOALS.md) for measurement; do not
 claim superiority without comparable real workloads.
+
+## Current document module checkpoint
+
+The native 20-byte, 40-byte multiline and optional 256-byte document
+routes now share the existing Ring 3 desktop, not a separate mock editor.
+The two multiline capacities reuse one actual renderer and editor model.
+The 256-byte route is integrated and host/target-link tested, **not live
+QEMU acceptance or market readiness**.
+
+| Existing priority | Current result | Next real acceptance work |
+| --- | --- | --- |
+| P0 documents | Enter for the short editor, Down for the existing 40-byte editor, Up for the 256-byte editor from a validated Notes name or Files confirmation. Native multiline text, exact named read, explicit Save and Save a Copy, and Files handoff preserve shared-leaf authority. | Complete independent, exact-revision QEMU cold boots at both viewports, verify raw original/copy bytes and no-write cancellation. |
+| P0 recovery | Immutable review, one actual authenticated Enter admission, bounded ACK transport, duplicate-create rejection, dirty discard and uncertain-save explicit readback. The new route stages a complete document before one selected-volume create/replace; it never writes fragments. | Verify guest behavior and existing storage fault scenarios independently; no physical durability claim. |
+| P1 graphics/resource use | Scoped LTO and single native multiline editor eliminate duplicate code; both tested Rust compilers fit the unchanged 128-page PID3 normal, lock and two-writer profiles (126–127 pages). | Measure guest latency; preserve native fallback and service budgets. |
+| P1 everyday usability | Actual pointer caret, navigation, clickable local controls, exact printable ASCII case/punctuation; page counts cover all 257 rows. Names retain existing validation. | Add selection, larger working surfaces, general Unicode and broader application workflows with measured memory and security boundaries. |
+
+A 256-byte editor is still a bounded early document capability, not a
+competitive general-purpose word processor. Progress is a usable, tested
+workflow rather than a percent derived from code lines or commit counts.

@@ -1,6 +1,7 @@
 //! A bounded form in Terminal's own window. Only the existing physical-Enter
 //! broker may dispatch its typed request. The form never opens a descriptor.
-use crate::terminal_fs::{Command, Name, MAX_DATA};
+use crate::terminal_fs::{Command, Name, MAX_DATA, NOTE_NAME_LIMIT as NAME_LIMIT, edit_note_name as edit_name};
+use crate::long_document::{self,editor::LargeEditor,large_request::{Request as LargeRequest,Reply as LargeReply}};
 #[path = "notes_workbench.rs"]
 mod workbench;
 #[path = "notes_catalog.rs"]
@@ -8,7 +9,6 @@ mod catalog;
 use catalog::{Catalog, Query};
 use workbench::{Result as BenchResult, Workbench};
 
-const NAME_LIMIT: usize = 13; // HierVfs caps /shared/<name> at 21 bytes.
 const EDIT_HINT: &[u8] = b"ENTER SAVE UP COPY";
 #[path="../shared/notes_menu_layout.rs"]
 pub mod menu_layout;
@@ -196,21 +196,6 @@ fn recovery_position(index: usize, len: usize) -> &'static [u8] {
     }
 }
 
-fn edit_name(buf: &mut [u8; NAME_LIMIT], len: &mut usize, key: u8) -> Result<(), &'static [u8]> {
-    if matches!(key, 8 | 127) {
-        *len = len.saturating_sub(1);
-        buf[*len] = 0;
-    } else if key.is_ascii_alphanumeric() || matches!(key, b'.' | b'-' | b'_') {
-        if *len == NAME_LIMIT {
-            return Err(b"MAX 13 USE BACKSPACE");
-        }
-        buf[*len] = key;
-        *len += 1;
-    } else {
-        return Err(b"INVALID USE BACKSPACE");
-    }
-    Ok(())
-}
 
 const HELP: &[(&[u8], &[u8], &[u8])] = &[
     (b"NOTES HELP 1 OF 6 BACK", b"N NEW B BROWSE", b"O OPEN BY NAME"),
@@ -226,6 +211,8 @@ pub enum Action {
     Paint,
     Close,
     Submit(Command),
+    LongSubmit(long_document::Request),
+    LargeSubmit(LargeRequest),
     ListShared,
 }
 
@@ -266,6 +253,13 @@ enum Page {
     FilesConfirm,
     FilesWait,
     Workbench { new: bool },
+    LongOpenConfirm,
+    LongOpenWait,
+    LargeOpenConfirm,
+    LargeOpenWait,
+    LongActive,
+    LargeActive,
+    LongFilesDone,
     Saved,
     InputLost,
 }
@@ -301,6 +295,10 @@ pub struct Notes {
     favorite_index: usize,
     favorite_return: Option<(bool, Name)>, // exact Pin Inspect source (catalog vs recent)
     bench: Workbench,
+    large: Option<LargeEditor>,
+    compatible_pending: Option<LargeRequest>,
+    large_query: Option<long_document::fragmented_read::Query>,
+    long_from_files: bool,
     catalog: Catalog,
     catalog_query: Option<Query>,
     catalog_ready: bool,
@@ -316,7 +314,7 @@ impl Notes {
                body: [0; MAX_DATA], body_len: 0, original: [0; MAX_DATA], original_len: 0,
                status: MENU_HINT, blocked: false, previous_status: b"",
                copy: [0; NAME_LIMIT], copy_len: 0, copy_blocked: false, show_saved: true,
-               recent, recent_index: 0, favorite_index: 0, favorite_return: None, bench: Workbench::empty(), catalog: Catalog::new(),
+               recent, recent_index: 0, favorite_index: 0, favorite_return: None, bench: Workbench::empty(), large: None, compatible_pending: None, large_query: None, long_from_files: false, catalog: Catalog::new(),
                catalog_query: None, catalog_ready: false, named_from_catalog: false }
     }
 
@@ -326,11 +324,21 @@ impl Notes {
         form.name_len = name.as_bytes().len();
         form.name[..form.name_len].copy_from_slice(name.as_bytes());
         form.page = Page::FilesConfirm;
-        form.status = b"ENTER OPENS NOTE";
+        form.status = b"ENTER SHORT DOWN LONG";
         Some(form)
     }
 
     pub fn recents(&self) -> Recents { self.recent }
+
+    /// Select the case-sensitive private font only for the actual longer
+    /// document's visible name/body, not short Notes or the Terminal shell.
+    pub fn document_rows(&self)->[bool;3]{
+        match self.page{
+            Page::LongActive|Page::LargeActive=>self.large.as_ref().expect("large editor invariant").document_rows(),
+            Page::LongOpenConfirm|Page::LongOpenWait|Page::LargeOpenConfirm|Page::LargeOpenWait|Page::LongFilesDone=>[false,true,false],
+            _=>[false;3],
+        }
+    }
 
     pub fn fields(&self) -> [&[u8]; 4] {
         let (heading, field): (&[u8], &[u8]) = match self.page {
@@ -338,6 +346,10 @@ impl Notes {
             Page::Name { new: true } => (b"NEW NOTE NAME", &self.name[..self.name_len]),
             Page::FilesConfirm | Page::FilesWait => (b"OPEN FILE IN NOTES", &self.name[..self.name_len]),
             Page::Name { new: false } => (b"OPEN NOTE NAME", &self.name[..self.name_len]),
+            Page::LongOpenConfirm | Page::LongOpenWait => (b"OPEN LONG NOTE", &self.name[..self.name_len]),
+            Page::LongActive|Page::LargeActive => return self.large.as_ref().expect("large editor invariant").fields(),
+            Page::LargeOpenConfirm | Page::LargeOpenWait => (b"OPEN 256 BYTE NOTE", &self.name[..self.name_len]),
+            Page::LongFilesDone => (b"LONG DRAFT DISCARDED", &self.name[..self.name_len]),
             Page::Body { .. } | Page::Wait { opening: false, .. } => (b"NOTE TEXT", &self.body[..self.body_len]),
             Page::Wait { opening: true, .. } => (b"OPEN NOTE NAME", &self.name[..self.name_len]),
             Page::Confirm { revert: false, .. } => (b"DISCARD THIS DRAFT", b"D DISCARD S SHELVE"),
@@ -417,16 +429,21 @@ impl Notes {
             Page::ListRecovery { favorite, preview } => self.recent.recovery(favorite)
                 .map_or(b"SESSION ONLY".as_slice(), |r| recovery_position(preview, r.len)),
             Page::Catalog if !self.catalog_ready || self.catalog.is_empty() => b"O OPEN BY NAME",
-            Page::Catalog if self.catalog.selected().is_none() => b"C CLEAR F FILTER",
+            Page::Catalog if self.catalog.selected().is_none() => b"C CLEAR  F FILTER",
             Page::Catalog => b"F FILTER I OPT V PIN",
             Page::CatalogOptions | Page::CatalogDetails => self.catalog.rules(),
             Page::CatalogPrevious { target: false } => self.catalog.previous_rules(),
             Page::CatalogPrevious { target: true } => self.catalog.previous_position(),
-            Page::Name { new: false } if self.named_from_catalog => b"TAB BACK TO BROWSE",
+            Page::Name { new: false } if self.named_from_catalog => if self.status==b"ENTER SHORT DOWN LONG"{b"UP 256 TAB BROWSE"}else{b"TAB BACK TO BROWSE"},
             Page::CatalogFind => b"TAB KEEPS OLD FILTER",
             Page::FilesConfirm if matches!(self.status,b"FILE OVER 20 BYTES"|b"NOT PLAIN TEXT"|b"UNREADABLE OR NOT TEXT") => b"TAB THEN O READER",
+            Page::FilesConfirm if self.status==b"ENTER SHORT DOWN LONG" => b"UP 256 TAB FILES",
             Page::FilesConfirm | Page::FilesWait => b"TAB BACK TO FILES",
             Page::CatalogPrompt { .. } => b"TAB BACK",
+            Page::LongOpenConfirm | Page::LongOpenWait => b"40 BYTES LF TEXT",
+            Page::LargeOpenConfirm | Page::LargeOpenWait => b"256 BYTES LF TEXT",
+            Page::Name {..} if self.status==b"ENTER SHORT DOWN LONG" => b"UP 256 BYTE EDITOR",
+            Page::LongFilesDone => b"NO STORAGE REQUEST",
             Page::Menu => menu_layout::RECENT_FAVORITES,
             _ => b"TAB CLOSES NOTES",
         };
@@ -471,6 +488,8 @@ impl Notes {
         self.resumed_shelf = false;
         self.named_from_catalog = false;
         self.bench = Workbench::empty();
+        self.large = None;self.compatible_pending=None;self.large_query=None;
+        self.long_from_files = false;
         self.clear_copy();
         self.name.fill(0);
         self.body.fill(0);
@@ -1000,7 +1019,7 @@ impl Notes {
                 self.blocked = false;
                 self.named_from_catalog = true;
                 self.page = Page::Name { new: false };
-                self.status = b"ENTER OPENS NOTE";
+                self.status = b"ENTER SHORT DOWN LONG";
             }
             Page::Catalog if self.catalog_ready && key.eq_ignore_ascii_case(&b'c') => {
                 self.catalog.apply(Query::new());
@@ -1046,12 +1065,46 @@ impl Notes {
         self.key(b'\t')==Action::Close
     }
 
+    fn return_long_editor(&mut self,key:u8)->Action{
+        if self.long_from_files{
+            // Only actual Tab can close the authenticated editing exchange.
+            if key==b'\t'{self.forget();self.page=Page::Menu;self.status=MENU_HINT;Action::Close}
+            else{self.large=None;self.compatible_pending=None;self.page=Page::LongFilesDone;
+                self.status=b"TAB BACK TO FILES";Action::Paint}
+        }else{
+            if !self.resume_list(){*self=Self::with_recents(self.recent);}
+            Action::Paint
+        }
+    }
+    pub fn long_text_pointer(&mut self,cell:u8)->bool{
+        let Some((row,column))=menu_layout::text_cell_coordinates(cell)else{return false;};
+        match self.page{
+            Page::LongActive|Page::LargeActive=>self.large.as_mut().is_some_and(|editor|editor.pointer_cell(row,column)),
+            _=>false,
+        }
+    }
+
     pub fn menu_pointer(&mut self,key:u8)->bool{
         if self.blocked{return false;}
         if key==b'\t'{
             // Only these titles actually paint BACK. Their Tab handlers
             // are local navigation, never the dirty-draft close path.
             if !matches!(self.page,Page::Help(_)|Page::Recent|Page::Favorites|Page::Shelf|Page::Catalog){return false;}
+        }else if matches!(self.page,Page::Help(_)){
+            // Only the displayed PREV/NEXT footer lanes navigate help.
+            // No click can execute the teaching examples or enter a draft.
+            let Some(direction)=menu_layout::help_direction(key)else{return false;};
+            return self.key(direction)==Action::Paint;
+        }else if self.page==Page::Catalog{
+            // Existing row-two candidates identify the first and second
+            // visible label lanes; never pass a pointer through as a key.
+            if !self.catalog_ready||self.catalog.is_empty(){return false;}
+            let action=match (self.catalog.selected().is_some(),key){
+                (true,b'r')|(false,b'p')=>b'f',
+                (false,b'r')=>b'c',
+                _=>return false,
+            };
+            return self.key(action)==Action::Paint;
         }else if self.page!=Page::Menu||!menu_layout::allowed(key)||
             (menu_layout::requires_entry_hint(key)&&self.status!=MENU_HINT){return false;}
         self.key(key)==Action::Paint
@@ -1067,9 +1120,62 @@ impl Notes {
             return Action::Paint;
         }
         let enter = matches!(key, b'\n' | b'\r');
+        if matches!(self.page,Page::LongActive|Page::LargeActive){
+            use long_document::editor::Action as LongAction;
+            let action=self.large.as_mut().expect("document editor invariant").key(key);
+            return match action{
+                LongAction::Paint=>Action::Paint,
+                LongAction::Request(request) if self.page==Page::LongActive=>{
+                    let Some(legacy)=request.legacy()else{return Action::Paint;};
+                    self.compatible_pending=Some(request);Action::LongSubmit(legacy)
+                },
+                LongAction::Request(request)=>Action::LargeSubmit(request),
+                LongAction::Return=>self.return_long_editor(key),
+            };
+        }
+        if self.page==Page::LongFilesDone{
+            if key==b'\t'{self.forget();self.page=Page::Menu;self.status=MENU_HINT;return Action::Close;}
+            return Action::Paint;
+        }
+        if self.page==Page::LargeOpenConfirm{
+            if key==b'\t'{
+                self.page=if self.long_from_files{self.long_from_files=false;Page::FilesConfirm}
+                    else{Page::Name{new:false}};
+                self.status=b"ENTER SHORT DOWN LONG";
+            }else if enter{
+                if let Some(query)=Name::parse(&self.name[..self.name_len]).and_then(|n|long_document::fragmented_read::Query::new(n,1)){
+                    self.large_query=Some(query);self.page=Page::LargeOpenWait;self.status=b"READING 256 BYTE NOTE";
+                    return Action::LargeSubmit(LargeRequest::Read(query));
+                }
+            }
+            return Action::Paint;
+        }
+        if self.page==Page::LargeOpenWait{return Action::Paint;}
+        if self.page==Page::LongOpenConfirm{
+            if key==b'\t'{
+                self.page=if self.long_from_files{self.long_from_files=false;Page::FilesConfirm}
+                    else{Page::Name{new:false}};
+                self.status=b"ENTER SHORT DOWN LONG";
+            }else if enter{
+                if let Some(name)=Name::parse(&self.name[..self.name_len]){
+                    self.page=Page::LongOpenWait;self.status=b"READING LONG NOTE";
+                    return Action::LongSubmit(long_document::Request::Read(name));
+                }
+            }
+            return Action::Paint;
+        }
+        if self.page==Page::LongOpenWait{return Action::Paint;}
         if let Some(action) = self.verify_saved_key(key, enter) { return action; }
         if self.page == Page::FilesConfirm {
             if key == b'\t' { self.forget(); return Action::Close; }
+            if key==0x10{
+                self.long_from_files=true;self.page=Page::LargeOpenConfirm;
+                self.status=b"ENTER READS TAB BACK";return Action::Paint;
+            }
+            if key==0x0e{
+                self.long_from_files=true;self.page=Page::LongOpenConfirm;
+                self.status=b"ENTER READS TAB BACK";return Action::Paint;
+            }
             if enter {
                 if let Some(name) = Name::parse(&self.name[..self.name_len]) {
                     self.page = Page::FilesWait;
@@ -1267,12 +1373,32 @@ impl Notes {
             }
             Page::Menu if matches!(key, b'h' | b'H') => {
                 self.page = Page::Help(0);
-                self.status = b"1-6 ARROWS ENTER BACK";
+                self.status = menu_layout::HELP_HINT;
             }
             Page::Menu if matches!(key, b'n' | b'N' | b'o' | b'O') => {
                 self.forget();
                 self.page = Page::Name { new: matches!(key, b'n' | b'N') };
-                self.status = b"ENTER TO CONTINUE";
+                self.status = b"ENTER SHORT DOWN LONG";
+            }
+            Page::Name { new } if key==0x10=>{
+                if let Some(name)=Name::parse(&self.name[..self.name_len]){
+                    if new{
+                        if let Some(editor)=LargeEditor::open_large(name,true,b""){
+                            self.large=Some(editor);self.page=Page::LargeActive;
+                        }
+                    }else{self.page=Page::LargeOpenConfirm;self.status=b"ENTER READS TAB BACK";}
+                }else{self.status=b"ENTER A VALID NAME";}
+            }
+            Page::Name { new } if key==0x0e=>{
+                if let Some(name)=Name::parse(&self.name[..self.name_len]){
+                    if new{
+                        if let Some(editor)=LargeEditor::open_compatible(name,true,b""){
+                            self.large=Some(editor);self.page=Page::LongActive;
+                        }
+                    }else{
+                        self.page=Page::LongOpenConfirm;self.status=b"ENTER READS TAB BACK";
+                    }
+                }else{self.status=b"ENTER A VALID NAME";}
             }
             Page::Name { new } if enter => {
                 if let Some(name) = Name::parse(&self.name[..self.name_len]) {
@@ -1288,13 +1414,13 @@ impl Notes {
             }
             Page::Name { .. } => {
                 match edit_name(&mut self.name, &mut self.name_len, key) {
-                    Ok(()) => self.status = b"ENTER TO CONTINUE",
+                    Ok(()) => self.status = b"ENTER SHORT DOWN LONG",
                     Err(status) => { self.blocked = true; self.status = status; }
                 }
             }
             Page::Body { new: true } if key == 0x10 => {
                 self.page = Page::Name { new: true };
-                self.status = b"ENTER TO CONTINUE";
+                self.status = b"ENTER SHORT DOWN LONG";
             }
             Page::Body { new: false } if key == 0x10 => {
                 if self.body_len == 0 {
@@ -1376,6 +1502,65 @@ impl Notes {
     /// original generic failure and never populate the editor.
     fn read_failure(reply:&[u8],fallback:&'static [u8])->&'static [u8]{
         match reply { b"XL"=>b"FILE OVER 20 BYTES", b"XB"=>b"NOT PLAIN TEXT", _=>fallback }
+    }
+
+    /// D2/S2 is consumed only by the longer-document page that explicitly
+    /// submitted it. Legacy reply handling and short drafts remain separate.
+    pub fn reply_large(&mut self,reply:LargeReply){
+        if self.page==Page::LargeActive{
+            if let Some(saved)=self.large.as_mut().expect("large editor invariant").reply(&reply){
+                self.recent.remember(saved);
+            }
+            return;
+        }
+        if self.page!=Page::LargeOpenWait{return;}
+        use long_document::snapshot::Snapshot;
+        let Some(expected)=self.large_query.take()else{return;};
+        let result=match reply{LargeReply::Read(query,snapshot) if query==expected=>snapshot,_=>Snapshot::Unavailable};
+        let editor=match result{
+            Snapshot::Text(body)=>LargeEditor::open_large(expected.name(),false,body.as_bytes()),
+            Snapshot::Empty=>LargeEditor::open_large(expected.name(),false,b""),_=>None,
+        };
+        if let Some(editor)=editor{
+            self.large=Some(editor);
+            self.origin=if self.named_from_catalog{Some(ListOrigin::Browse)}else{None};
+            self.named_from_catalog=false;self.page=Page::LargeActive;self.remember_current();
+        }else{
+            self.page=Page::LargeOpenConfirm;self.status=match result{
+                Snapshot::TooLong=>b"FILE OVER 256 BYTES",
+                Snapshot::Unsupported=>b"NOT SUPPORTED TEXT",_=>b"CANNOT READ LONG NOTE",
+            };
+        }
+    }
+    pub fn reply_long(&mut self,reply:&[u8]){
+        if self.page==Page::LongActive{
+            let Some(request)=self.compatible_pending.take()else{return;};
+            if let Some(saved)=self.large.as_mut().expect("document editor invariant").reply(&request.legacy_reply(reply)){
+                self.recent.remember(saved);
+            }
+            return;
+        }
+        if self.page!=Page::LongOpenWait{return;}
+        use long_document::ReadReply;
+        let result=ReadReply::decode(reply);
+        let name=Name::parse(&self.name[..self.name_len]);
+        let editor=match (name,result){
+            (Some(name),Some(ReadReply::Text(body)))=>LargeEditor::open_compatible(name,false,body.as_bytes()),
+            (Some(name),Some(ReadReply::Empty))=>LargeEditor::open_compatible(name,false,b""),
+            _=>None,
+        };
+        if let Some(editor)=editor{
+            self.large=Some(editor);
+            self.origin=if self.named_from_catalog{Some(ListOrigin::Browse)}else{None};
+            self.named_from_catalog=false;self.page=Page::LongActive;self.remember_current();
+        }else{
+            self.page=Page::LongOpenConfirm;
+            self.status=match result{
+                Some(ReadReply::TooLong)=>b"FILE OVER 40 BYTES",
+                Some(ReadReply::Unsupported)=>b"NOT SUPPORTED TEXT",
+                _=>b"CANNOT READ LONG NOTE",
+            };
+        }
     }
 
     /// Called only on a validated reply from PID1. Never retries an operation.

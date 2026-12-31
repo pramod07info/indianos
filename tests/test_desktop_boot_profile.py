@@ -72,6 +72,7 @@ class DesktopBootProfile(unittest.TestCase):
                 result = subprocess.run(args, cwd=ROOT, text=True, capture_output=True, check=False)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn("CARGO_PROFILE_RELEASE_OPT_LEVEL=z", result.stdout)
+                self.assertNotIn("CARGO_PROFILE_RELEASE_LTO=fat", result.stdout)
                 self.assertIn("--features desktop-files", result.stdout)
                 guard = "check_elf.py " + build + "/rust-user-worker-target/x86_64-unknown-none/release/indianos-user --max-pages 128"
                 self.assertIn(guard, result.stdout)
@@ -93,12 +94,40 @@ class DesktopBootProfile(unittest.TestCase):
                 result = subprocess.run(args, cwd=ROOT, text=True, capture_output=True, check=False)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn("CARGO_PROFILE_RELEASE_OPT_LEVEL=z", result.stdout)
+                self.assertIn("CARGO_PROFILE_RELEASE_LTO=fat", result.stdout)
+                self.assertIn("CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1", result.stdout)
                 self.assertIn("--features desktop-terminal", result.stdout)
                 guard = "check_elf.py " + build + "/rust-user-third-target/x86_64-unknown-none/release/indianos-user --max-pages 128"
                 self.assertIn(guard, result.stdout)
                 self.assertLess(result.stdout.index(guard), result.stdout.index("cp " + build + "/rust-user-third-target"))
                 if profile_name == "DESKTOP_G6_TWO_WRITERS":
                     self.assertIn("--features test-g6-two-writers", result.stdout)
+
+    def test_nested_ui_source_change_invalidates_existing_native_elf(self):
+        # A nonempty existing ELF newer than the sources must be considered
+        # current, then a hypothetical nested source edit must rebuild it.
+        # Dry-run recipes only: no disk image or compiler is invoked.
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp) / "build"
+            terminal = build / "userland" / "terminal.elf"
+            terminal.parent.mkdir(parents=True)
+            terminal.write_bytes(b"fixture")
+            # The profile stamp uses FORCE and only changes its mtime when
+            # actual content changes. A dry run cannot execute that cmp;
+            # pin the already-established profile to isolate source edges.
+            stamp = build / "boot-profile.state"
+            stamp.write_text("same selected profile")
+            args = ["make", "-n", "-o", str(stamp), "DESKTOP_SESSION=1",
+                    "DESKTOP_VOLUME_CONFIG=selected-volume.bin", "BUILD=" + str(build)]
+            before = subprocess.run([*args, str(terminal)], cwd=ROOT, text=True, capture_output=True)
+            self.assertEqual(before.returncode, 0, before.stderr)
+            self.assertNotIn("rust-user-third-target", before.stdout)
+            after = subprocess.run([*args, "-W", "userland/rust/src/ui/notes/long_document/mod.rs",
+                                    str(terminal)], cwd=ROOT, text=True, capture_output=True)
+            self.assertEqual(after.returncode, 0, after.stderr)
+            self.assertIn("rust-user-third-target", after.stdout)
+            self.assertIn("check_elf.py", after.stdout)
+            self.assertIn("--max-pages 128", after.stdout)
 
     def test_no_selection_is_invented_when_configuration_is_absent(self):
         result = profile("DESKTOP_SESSION=1", "DESKTOP_VOLUME_CONFIG=")

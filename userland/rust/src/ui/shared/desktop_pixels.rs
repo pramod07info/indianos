@@ -3,14 +3,27 @@
 use crate::gui_protocol::{Command,COMMAND_LIMIT,FILL,TEXT,REPLACE_TEXT};
 #[path="../../../../../rust/kernel_core/src/font5x7.rs"]
 mod font5x7;
+#[cfg(any(test,feature="desktop-terminal"))]
+#[path="document_font.rs"]
+mod document_font;
+#[cfg(any(test,feature="desktop-terminal"))]
+#[path="notes_menu_layout.rs"]
+mod notes_menu_layout;
 pub const MAX_EXTENT:u16=crate::pixel_protocol::MAX_WIDTH as u16;
 pub const ROW_PIXELS:usize=crate::pixel_protocol::TILE_PIXELS as usize;
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub struct Dirty{pub x:u16,pub y:u16,pub width:u16,pub height:u16}
 #[derive(Clone,Copy)]
-pub struct State{window:u32,commands:[Command;COMMAND_LIMIT],count:usize}
+pub struct State{
+ window:u32,commands:[Command;COMMAND_LIMIT],count:usize,
+ #[cfg(any(test,feature="desktop-terminal"))]
+ document_mask:u8,
+}
 impl State{
- pub const fn new(window:u32)->Self{Self{window,commands:[Command::EMPTY;COMMAND_LIMIT],count:0}}
+ pub const fn new(window:u32)->Self{Self{window,commands:[Command::EMPTY;COMMAND_LIMIT],count:0,
+  #[cfg(any(test,feature="desktop-terminal"))]
+  document_mask:0,
+ }}
  pub fn from_commands(window:u32,commands:&[Command])->Option<Self>{
   if !matches!(window,1|2)||commands.len()>COMMAND_LIMIT{return None;}
   let mut state=Self::new(window);
@@ -22,9 +35,21 @@ impl State{
  }
  /// Validate the next retained command before changing the private model.
  /// A replacement changes only its existing field, including old glyph pixels.
- pub fn prepare(&mut self,wire:&[u8;64])->Option<Dirty>{
+ pub fn prepare(&mut self,wire:&[u8;64])->Option<Dirty>{self.prepare_style(wire,false)}
+ /// Only PID3's exact Notes header/text fields may select the local
+ /// case-sensitive face. Kernel command and canvas authority stay unchanged.
+ #[cfg(any(test,feature="desktop-terminal"))]
+ pub fn prepare_document_text(&mut self,wire:&[u8;64])->Option<Dirty>{self.prepare_style(wire,true)}
+ fn prepare_style(&mut self,wire:&[u8;64],document:bool)->Option<Dirty>{
   let mut command=Command::parse(wire).ok()?;
   if !valid(command,self.window){return None;}
+  #[cfg(any(test,feature="desktop-terminal"))]
+  if document && !(self.window==2&&matches!(command.operation,TEXT|REPLACE_TEXT)&&
+    command.x==notes_menu_layout::FIELD_X&&notes_menu_layout::FIELD_ROWS[..3].contains(&command.y)&&
+    command.width==notes_menu_layout::FIELD_WIDTH&&command.height==notes_menu_layout::FIELD_HEIGHT&&
+    command.rgb==0xffffff){return None;}
+  #[cfg(not(any(test,feature="desktop-terminal")))]
+  let _=document;
   let index=if command.operation==REPLACE_TEXT{
    let index=self.commands[..self.count].iter().position(|old|
     old.operation==TEXT&&old.x==command.x&&old.y==command.y&&
@@ -32,6 +57,11 @@ impl State{
    command.operation=TEXT;index
   }else{if self.count==COMMAND_LIMIT{return None;}self.count};
   self.commands[index]=command;
+  #[cfg(any(test,feature="desktop-terminal"))]
+  {
+   const _:()=assert!(COMMAND_LIMIT<=8);
+   if document{self.document_mask|=1<<index;}else{self.document_mask&=!(1<<index);}
+  }
   if index==self.count{self.count+=1;}
   Some(Dirty{x:command.x,y:command.y,width:command.width,height:command.height})
  }
@@ -69,7 +99,7 @@ impl State{
   out.fill(0);
   let start=x as usize;
   let end=start+out.len();
-  for command in &self.commands[..self.count]{
+  for (_index,command) in self.commands[..self.count].iter().enumerate(){
    let cy=y as usize;
    let left=command.x as usize;
    let top=command.y as usize;
@@ -89,6 +119,10 @@ impl State{
    let first=(from-left)/12;
    let last=((to-left-1)/12+1).min(command.text_len as usize);
    for character in first..last {
+    #[cfg(any(test,feature="desktop-terminal"))]
+    let bits=if self.document_mask&(1<<_index)!=0{document_font::glyph(command.text[character])[ty/2]}
+        else{font5x7::glyph(command.text[character])[ty/2]};
+    #[cfg(not(any(test,feature="desktop-terminal")))]
     let bits=font5x7::glyph(command.text[character])[ty/2];
     let glyph_x=left+character*12;
     for column in 0..5 {

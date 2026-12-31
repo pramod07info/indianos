@@ -38,9 +38,12 @@ mod files_browser_view;
 #[cfg(feature="desktop-files")]
 #[path = "ui/files/files_browser_runtime.rs"]
 mod files_browser_runtime;
-#[cfg(feature="desktop-init")]
+#[cfg(any(feature="desktop-init",test))]
 #[path = "ui/terminal/terminal_broker.rs"]
 mod terminal_broker;
+#[cfg(any(feature="desktop-init",feature="desktop-terminal"))]
+#[path = "ui/notes/long_document/mod.rs"]
+mod long_document;
 #[cfg(feature="desktop-init")]
 #[path="ui/shared/desktop_launch.rs"]
 mod desktop_launch;
@@ -435,7 +438,7 @@ fn r029_command(window:u32,kind:u32,x:u16,y:u16,width:u16,height:u16,
 fn r029_draw(cmd:&[u8;64]){
     if call(18,cmd.as_ptr() as u64,64)!=0{exit(91);}
     #[cfg(any(feature="desktop-files",feature="desktop-terminal"))]
-    if !app_pixel_upload(cmd){exit(91);}
+    if !app_pixel_upload(cmd,false){exit(91);}
 }
 #[cfg(any(feature="desktop-files",feature="desktop-terminal"))]
 #[repr(C, align(4096))]
@@ -503,12 +506,16 @@ fn app_pixel_register(window:u32)->bool{
     true
 }
 #[cfg(any(feature="desktop-files",feature="desktop-terminal"))]
-fn app_pixel_upload(command:&[u8;64])->bool{
+fn app_pixel_upload(command:&[u8;64],document:bool)->bool{
     use pixel_protocol::{Request, PUBLISH_CANVAS};
     let window=match call(4,0,0){2=>1,3=>2,_=>return false};
     if !unsafe{APP_PIXELS_REGISTERED}&&!app_pixel_register(window){return false;}
     let mut next=unsafe{APP_PIXEL_STATE};
-    let Some(dirty)=next.prepare(command)else{return false;};
+    #[cfg(feature="desktop-terminal")]
+    let dirty=if document{next.prepare_document_text(command)}else{next.prepare(command)};
+    #[cfg(not(feature="desktop-terminal"))]
+    let dirty=if document{return false;}else{next.prepare(command)};
+    let Some(dirty)=dirty else{return false;};
     let payload = unsafe { &mut *core::ptr::addr_of_mut!(APP_CANVAS.pixels) };
     if !next.raster_canvas(dirty, payload, pixel_protocol::NATIVE_CANVAS_WIDTH) {
         return false;
@@ -1264,11 +1271,147 @@ fn desktop_named_command(command:terminal_fs::Command){
         },
     };
     if result!=0{suite_send(3,b"E");return;}
-    // Publication is complete before any redraw; a failed syscall is never
-    // retried or turned into a different mutation based on a generic error.
+    desktop_publish_named_mutation(b"O");
+}
+#[cfg(feature="desktop-init")]
+fn desktop_refresh_files(){
     suite_send(2,b"REFRESH");let mut updated=[0u8;72];let n=terminal_receive(2,&mut updated);
     if &updated[8..8+n]!=b"UPDATED"{exit(218);}
-    suite_send(3,b"O");write(b"desktop broker committed named selected-volume mutation and refreshed Files");
+}
+#[cfg(feature="desktop-init")]
+fn desktop_publish_named_mutation(reply:&[u8]){
+    // Publication is complete before any redraw; a failed syscall is never
+    // retried or turned into a different mutation based on a generic error.
+    desktop_refresh_files();
+    suite_send(3,reply);write(b"desktop broker committed named selected-volume mutation and refreshed Files");
+}
+#[cfg(any(feature="desktop-init",feature="desktop-terminal"))]
+fn desktop_send_fragmented(peer:u32,family:long_document::fragmented_transport::Family,
+    frames:impl IntoIterator<Item=[u8;long_document::WIRE_BYTES]>)->bool{
+    long_document::fragmented_transport::send_acked(family,frames,|frame,ack|{
+        suite_send(peer,frame);
+        let mut response=[0u8;72];let n=terminal_receive(peer,&mut response);
+        ack.matches(&response[8..8+n])
+    })
+}
+#[cfg(feature="desktop-terminal")]
+fn desktop_receive_fragmented(
+    family:long_document::fragmented_transport::Family,
+    accept:impl FnMut(&[u8;long_document::WIRE_BYTES])->Option<bool>)->bool{
+    use core::cell::Cell;
+    let peer_error=Cell::new(false);
+    let complete=long_document::fragmented_transport::receive_acked(family,||{
+        let mut response=[0u8;72];let n=terminal_receive(1,&mut response);
+        if &response[8..8+n]==b"E"{peer_error.set(true);return None;}
+        response[8..8+n].try_into().ok()
+    },accept,|ack|suite_send(1,ack));
+    if !complete&&!peer_error.get(){
+        // Cancel a malformed stream instead of reporting partial text or
+        // success. The broker will fail closed on this interrupted receipt.
+        suite_send(1,b"E");
+    }
+    complete
+}
+#[cfg(feature="desktop-terminal")]
+fn desktop_execute_large(request:long_document::large_request::Request,ids:&mut long_document::large_request::Ids)->long_document::large_request::Reply{
+    use long_document::{large_request::{Request,Reply},fragmented::{Packets},
+        fragmented_transport::Family,fragmented_read::{Query,ReadReceipt},
+        fragmented_receipt::{Receipt,Outcome},snapshot::Snapshot};
+    match request{
+        Request::Read(query)=>{
+            let Some(wire)=ids.next().and_then(|id|Query::new(query.name(),id))else{return Reply::Read(query,Snapshot::Unavailable);};
+            suite_send(1,&wire.encode());
+            let mut read=ReadReceipt::new(wire);
+            let complete=desktop_receive_fragmented(Family::Read,|packet|
+                read.observe(packet).then(||read.is_complete()));
+            Reply::Read(query,if complete{read.finish()}else{Snapshot::Unavailable})
+        },
+        Request::Write(mutation)=>{
+            let header=mutation.header();let mode=header.mode();let name=header.name();
+            let Some(id)=ids.next()else{return Reply::Write(mutation,Outcome::Uncertain);};
+            let bytes=mutation.bytes();
+            let packets=Packets::new(mode,name,id,bytes).expect("immutable mutation");
+            if !desktop_send_fragmented(1,Family::Mutation,packets){
+                return Reply::Write(mutation,Outcome::Uncertain);
+            }
+            let mut receipt=Receipt::new(mode,name,id,bytes).expect("immutable mutation");
+            let complete=desktop_receive_fragmented(Family::Receipt,|packet|
+                receipt.observe(packet).then(||receipt.is_complete()));
+            Reply::Write(mutation,if complete{receipt.finish()}else{Outcome::Uncertain})
+        }
+    }
+}
+#[cfg(feature="desktop-init")]
+fn desktop_snapshot_document(name:terminal_fs::Name)->long_document::snapshot::Snapshot{
+    use long_document::snapshot::{Probe,Snapshot};
+    let mut path=[0u8;24];let len=name.path(&mut path);let mut buffer=[0u8;256];
+    // Only the selected shared leaf and a held read-only descriptor.
+    // Probe requires actual EOF (even at the exact capacity) and close.
+    let token=file_handle_call(1,&path[..len],0,1,&mut buffer,0);
+    if token==0||token==u64::MAX{return Snapshot::Unavailable;}
+    let mut probe=Probe::new();
+    while let Some(amount)=probe.next_capacity(){
+        let count=file_handle_call(2,b"",token,0,&mut buffer,amount);
+        if !probe.observe(count,&buffer){break;}
+    }
+    let closed=file_handle_call(5,b"",token,0,&mut buffer,0)==0;
+    probe.finish(closed)
+}
+#[cfg(feature="desktop-init")]
+fn desktop_long_query(query:long_document::fragmented_read::Query){
+    use long_document::{fragmented_read::ReplyPackets,fragmented_transport::Family};
+    let snapshot=desktop_snapshot_document(query.name());
+    if !desktop_send_fragmented(3,Family::Read,ReplyPackets::new(query,&snapshot)){
+        // Do not reinterpret an interrupted stream as another command.
+        write(b"desktop broker rejected interrupted long read response");
+        exit(219);
+    }
+    write(b"desktop broker complete bounded descriptor snapshot");
+}
+#[cfg(feature="desktop-init")]
+fn desktop_long_mutation(ready:long_document::fragmented::ReadyDocument){
+    use long_document::{fragmented::Mode,fragmented_receipt::ReceiptPackets,fragmented_transport::Family};
+    let header=ready.header();let bytes=ready.bytes();
+    let mut path=[0u8;24];let mut data=[0u8;256];
+    let len=header.name().path(&mut path);data[..bytes.len()].copy_from_slice(bytes);
+    // The staged whole document is the only VFS call. Same selected leaf
+    // and PID1 create/replace authority as existing Notes. No fallback.
+    let op=if header.mode()==Mode::Create{3}else{5};
+    let success=vfs_call(op,&path[..len],b"",&mut data,bytes.len())==0;
+    if success{desktop_refresh_files();}
+    let packets=ReceiptPackets::new(header.mode(),header.name(),header.id(),bytes,success)
+        .expect("validated complete document");
+    if !desktop_send_fragmented(3,Family::Receipt,packets){
+        write(b"desktop broker interrupted long mutation receipt");exit(219);
+    }
+    if success{write(b"desktop broker committed complete fragmented named mutation and refreshed Files");}
+}
+#[cfg(feature="desktop-init")]
+fn desktop_long_document(request:long_document::Request){
+    use long_document::{Request,ReadReply,receipt::MutationReceipt};
+    let mut path=[0u8;24];let mut data=[0u8;256];
+    match request{
+        Request::Read(name)=>{
+            let len=name.path(&mut path);
+            let n=vfs_call(4,&path[..len],b"",&mut data,0);
+            let reply=ReadReply::from_read(&data,n).encode();
+            suite_send(3,&reply);
+            write(b"desktop broker longer document read attempted");
+        },
+        Request::Create(name,body)|Request::Replace(name,body)=>{
+            // The same shared-leaf Name, selected-volume operations and
+            // existing PID1 authority as legacy Notes; no partial writes,
+            // arbitrary paths, authority changes or create-to-replace fallback.
+            let path_len=name.path(&mut path);
+            let bytes=body.as_bytes();
+            data[..bytes.len()].copy_from_slice(bytes);
+            let op=if matches!(request,Request::Create(_, _)){3}else{5};
+            let result=vfs_call(op,&path[..path_len],b"",&mut data,bytes.len());
+            let reply=MutationReceipt::new(request,result==0).expect("validated request").encode();
+            if result==0{desktop_publish_named_mutation(&reply);}
+            else{suite_send(3,&reply);}
+        }
+    }
 }
 #[cfg(any(feature="r031-files-shell",feature="desktop-init"))]
 fn terminal_exchange(byte:u8,begin:bool)->bool{
@@ -1285,6 +1428,25 @@ fn terminal_exchange_with_start(byte:u8,begin:bool,start:Option<&[u8]>)->bool{
     loop{
         let len=terminal_receive(3,&mut response);
         let message=&response[8..8+len];
+        #[cfg(feature="desktop-init")]
+        if message.starts_with(b"N3"){
+            // Collection reserves this turn's one authenticated physical
+            // Enter request before any frame is accepted. No other message
+            // may borrow that admission or cause a partial VFS operation.
+            use long_document::fragmented_exchange::Collection;
+            let Some(mut collected)=Collection::begin(&mut exchange,message)else{
+                suite_send(3,b"E");continue;
+            };
+            let complete=collected.receive_remaining(||{
+                let mut packet=[0u8;72];let n=terminal_receive(3,&mut packet);
+                packet[8..8+n].try_into().ok()
+            },|ack|suite_send(3,ack));
+            if !complete{suite_send(3,b"E");continue;}
+            let ready=collected.take_ready().expect("complete transaction");
+            drop(collected);
+            desktop_long_mutation(ready);
+            continue;
+        }
         #[cfg(feature="desktop-init")]
         match exchange.observe(message){
             Ok(terminal_broker::Decision::Complete(editing))=>return editing,
@@ -1343,6 +1505,18 @@ fn terminal_exchange_with_start(byte:u8,begin:bool,start:Option<&[u8]>)->bool{
                     write(b"R055 PID1 measured persistent note through bounded broker");
                 }
             },
+            #[cfg(feature="desktop-init")]
+            message if message.starts_with(b"Q3")=>{
+                if let Some(query)=long_document::fragmented_read::Query::decode(message){desktop_long_query(query);}
+                else{suite_send(3,b"E");}
+            },
+            #[cfg(feature="desktop-init")]
+            message if message.starts_with(b"N2")=>{
+                // This branch is only reached after the existing authenticated
+                // PID3 exchange admits one physical Enter transaction.
+                if let Some(request)=long_document::decode(message){desktop_long_document(request);}
+                else{suite_send(3,b"E");}
+            },
             message if message.first()==Some(&b'F')=>{
                 #[cfg(feature="desktop-init")]
                 if let Some(command)=terminal_fs::decode(message){desktop_named_command(command);}
@@ -1389,11 +1563,17 @@ fn terminal_field(text:&[u8]){
 #[cfg(feature="desktop-terminal")]
 fn paint_notes(notes: Option<&desktop_notes::Notes>, registered: &mut bool) {
     let fields=notes.map_or([&b" "[..];4],desktop_notes::Notes::fields);
+    let document_rows=notes.map_or([false;3],desktop_notes::Notes::document_rows);
     let kind=if *registered {3} else {2};
     for (i, y) in desktop_notes::menu_layout::FIELD_ROWS[..3].iter().copied().enumerate(){
         let label=if fields[i].is_empty(){b" "}else{fields[i]};
-        r029_draw(&r029_command(2,kind,desktop_notes::menu_layout::FIELD_X,y,
-            desktop_notes::menu_layout::FIELD_WIDTH,desktop_notes::menu_layout::FIELD_HEIGHT,0x00ffffff,label));
+        let command=r029_command(2,kind,desktop_notes::menu_layout::FIELD_X,y,
+            desktop_notes::menu_layout::FIELD_WIDTH,desktop_notes::menu_layout::FIELD_HEIGHT,0x00ffffff,label);
+        if document_rows[i]{
+            // Retain the existing validated GUI field and upload only the
+            // private PID3 canvas. Document typography is a Ring-3 style.
+            if call(18,command.as_ptr() as u64,64)!=0||!app_pixel_upload(&command,true){exit(91);}
+        }else{r029_draw(&command);}
     }
     *registered=true;
     terminal_field(fields[3]);
@@ -1437,6 +1617,8 @@ fn terminal_service(){
     let (mut notes, mut notes_registered)=(None::<desktop_notes::Notes>,false);
     #[cfg(feature="desktop-terminal")]
     let mut recent_notes=desktop_notes::Recents::new();
+    #[cfg(feature="desktop-terminal")]
+    let mut large_ids=long_document::large_request::Ids::new();
     let mut response=[0u8;72];
     loop{
         let len=terminal_receive(1,&mut response);
@@ -1477,11 +1659,19 @@ fn terminal_service(){
                 terminal_field(b"> ");suite_send(1,b"A");
             },
             #[cfg(feature="desktop-terminal")]
-            [b'P',key]=>{
-                if editing&&*key==desktop_notes::menu_layout::CLOSE_MENU&&
+            [kind @ (b'P'|b'T'),value]=>{
+                // T is a precise client cell, not a keyboard event. Legacy
+                // controls are resolved only against PID3's current page.
+                let key=if *kind==b'P'{Some(*value)}
+                    else{desktop_notes::menu_layout::text_cell_candidate(*value)};
+                if editing&&key==Some(desktop_notes::menu_layout::CLOSE_MENU)&&
                     notes.as_mut().is_some_and(desktop_notes::Notes::menu_close_from_pointer){
                     finish_notes_session(&mut notes,&mut recent_notes,&mut notes_registered,&mut editing);
-                }else if editing&&notes.as_mut().is_some_and(|form|form.menu_pointer(*key)){
+                }else if editing&&*kind==b'T'&&notes.as_mut().is_some_and(|form|form.long_text_pointer(*value)){
+                    paint_notes(notes.as_ref(),&mut notes_registered);
+                    write(b"desktop Notes longer local pointer acknowledged");
+                    suite_send(1,b"A");
+                }else if editing&&notes.as_mut().is_some_and(|form|key.is_some_and(|key|form.menu_pointer(key))){
                     paint_notes(notes.as_ref(),&mut notes_registered);
                     suite_send(1,b"A");
                 }else{suite_send(1,b"I");}
@@ -1500,6 +1690,15 @@ fn terminal_service(){
                             suite_send(1,&request[..n]);
                             let len=terminal_receive(1,&mut response);
                             form.reply(&response[8..8+len]);
+                        },
+                        desktop_notes::Action::LargeSubmit(request)=>{
+                            form.reply_large(desktop_execute_large(request,&mut large_ids));
+                        },
+                        desktop_notes::Action::LongSubmit(request)=>{
+                            let Some(packet)=long_document::encode(request)else{exit(220);};
+                            suite_send(1,&packet);
+                            let len=terminal_receive(1,&mut response);
+                            form.reply_long(&response[8..8+len]);
                         },
                         desktop_notes::Action::ListShared=>{
                             suite_send(1,terminal_fs::shared_listing::CATALOG_REQUEST);
@@ -1715,7 +1914,8 @@ fn desktop_control(request:&[u8])->(u32,u8){
         }else if matches!(result,desktop_launch::FILES_NOTES_PRESS|desktop_launch::FILES_BROWSE_PRESS|desktop_launch::FILES_READER_PRESS|desktop_launch::FILES_FIRST_PRESS|desktop_launch::FILES_FILTER_PRESS)||
             desktop_launch::files_row_result(result).is_some(){
             if message[9]!=1||!desktop_launch::files_action_press(request){exit(246);}
-        }else if desktop_launch::notes_menu_action(result).is_some(){
+        }else if desktop_launch::notes_menu_action(result).is_some()||
+                  desktop_launch::notes_text_cell_result(result).is_some(){
             if message[9]!=2||!desktop_launch::files_action_press(request){exit(246);}
         }else if result!=desktop_launch::UTILITY_INPUT&&(result>14||result>=12&&request!=b"Vp"){exit(246);}
         let acknowledged=u64::from_le_bytes(message[1..9].try_into().unwrap());
@@ -2102,14 +2302,16 @@ fn desktop_open_notes(prior_mode:u8,request:&[u8],terminal_edit:&mut bool){
 
 
 #[cfg(feature="desktop-init")]
-fn desktop_notes_menu_pointer(key:u8)->bool{
+fn desktop_notes_menu_pointer(kind:u8,value:u8)->bool{
     // A distinct non-keyboard message cannot enter terminal_exchange,
     // which is the only broker path allowed to process storage requests.
-    suite_send(3,&[b'P',key]);
+    let may_close=(kind==b'P'&&value==b'C')||
+        (kind==b'T'&&desktop_launch::notes_text_cell_may_close(value));
+    suite_send(3,&[kind,value]);
     let mut reply=[0u8;72];let n=terminal_receive(3,&mut reply);
     match &reply[8..8+n]{
         b"A"=>{if desktop_present(2)!=0{exit(216);}write(b"desktop Notes menu pointer acknowledged");false},
-        b"C" if key==b'C'=>true,
+        b"C" if may_close=>true,
         b"I"=>false,
         _=>exit(216),
     }
@@ -2259,9 +2461,10 @@ fn r031_shell()->!{
             if launcher_mode==desktop_launch::OPEN_NOTES{
                 launcher_mode=0;
                 desktop_open_notes(prior_mode,&request,&mut terminal_edit);
-            }else if let Some(key)=desktop_launch::notes_menu_action(launcher_mode){
+            }else if let Some((kind,value))=desktop_launch::notes_menu_action(launcher_mode).map(|key|(b'P',key))
+                .or_else(||desktop_launch::notes_text_cell_result(launcher_mode).map(|cell|(b'T',cell))){
                 launcher_mode=0;
-                if prior_mode==0&&previous==2&&front==2&&terminal_edit&&desktop_notes_menu_pointer(key){
+                if prior_mode==0&&previous==2&&front==2&&terminal_edit&&desktop_notes_menu_pointer(kind,value){
                     terminal_edit=false;
                     if notes_return_to_files{
                         notes_return_to_files=false;front=1;

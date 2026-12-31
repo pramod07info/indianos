@@ -666,7 +666,7 @@ fn notes_review_and_help_navigation_never_issue_storage_requests() {
     let mut form = desktop_notes::Notes::new();
     form.key(b'h');
     assert_eq!(form.fields()[0], b"NOTES HELP 1 OF 6 BACK");
-    assert_eq!(form.fields()[3], b"1-6 ARROWS ENTER BACK");
+    assert_eq!(form.fields()[3], b"PREV  NEXT   1-6 KEYS");
     for _ in 0..8 { assert_eq!(form.key(0x0e), N::Paint); }
     assert_eq!(form.fields()[0], b"NOTES HELP 6 OF 6 BACK");
     assert_eq!(form.key(0x10), N::Paint);
@@ -805,6 +805,7 @@ fn workbench_cannot_resume_after_input_loss_and_opens_from_existing_draft_review
 
 #[path="../src/ui/terminal/terminal_broker.rs"]
 mod notes_input_broker;
+use notes_input_broker as terminal_broker;
 
 #[test]
 fn discard_stays_in_the_edit_session_until_a_physical_tab_closes_it() {
@@ -817,7 +818,7 @@ fn discard_stays_in_the_edit_session_until_a_physical_tab_closes_it() {
         let (reply, expected): (&[u8], _) = match action {
             NotesAction::Paint => (b"A", Decision::Complete(true)),
             NotesAction::Close => (b"C", Decision::Complete(false)),
-            NotesAction::Submit(_) | NotesAction::ListShared => panic!("discard cannot dispatch storage"),
+            NotesAction::Submit(_) | NotesAction::LongSubmit(_) | NotesAction::LargeSubmit(_) | NotesAction::ListShared => panic!("discard cannot dispatch storage"),
         };
         assert_eq!(Exchange::new(key, false).observe(reply), Ok(expected));
     }
@@ -1121,7 +1122,7 @@ fn notes_browse_empty_no_match_and_failed_list_have_distinct_recovery() {
     form.reply(b"Jf:readme\n");
     for key in [b'f', b'z', b'\n'] { assert_eq!(form.key(key), N::Paint); }
     assert_eq!(form.fields()[1], b"NO MATCHING FILES");
-    assert_eq!(form.fields()[2], b"C CLEAR F FILTER");
+    assert_eq!(form.fields()[2], b"C CLEAR  F FILTER");
     assert_eq!(form.key(b'C'), N::Paint);
     assert_eq!(form.fields()[1], b"readme");
     form.key(b'r');
@@ -2290,7 +2291,10 @@ fn notes_menu_pointer_only_navigates_currently_visible_menu_without_dispatch(){
         let mut form=Notes::new();
         assert!(form.menu_pointer(key));assert_eq!(form.fields()[0],heading);
         let fields=form.fields().map(|v|v.to_vec());
-        for other in b"nobsrph\n"{assert!(!form.menu_pointer(*other));}
+        for other in b"nobsrph\n"{
+            if key==b'h'&&matches!(*other,b'n'|b'o'){continue;}
+            assert!(!form.menu_pointer(*other));
+        }
         assert_eq!(form.fields().map(|v|v.to_vec()),fields);
     }
     let mut form=Notes::new();
@@ -2344,4 +2348,289 @@ fn notes_explicit_pointer_close_only_closes_the_visible_main_menu_and_preserves_
     assert_eq!(form.fields().map(|v|v.to_vec()),before);
     assert_eq!(form.key(b'\t'),N::Paint);
     assert!(!form.menu_close_from_pointer()); // even during discard review
+}
+
+
+#[test]
+fn notes_help_pointer_prev_next_stays_local_and_saturates(){
+    use desktop_notes::{Notes,Action as N};
+    let mut note=Notes::new();
+    successful_note_open(&mut note,b"readme");
+    let mut form=Notes::with_recents(note.recents());
+    assert!(form.menu_pointer(b'h'));
+    assert_eq!(form.fields()[3],b"PREV  NEXT   1-6 KEYS");
+    assert!(form.menu_pointer(b'n'));
+    assert_eq!(form.fields()[0],b"NOTES HELP 1 OF 6 BACK");
+    for _ in 0..7{assert!(form.menu_pointer(b'o'));}
+    assert_eq!(form.fields()[0],b"NOTES HELP 6 OF 6 BACK");
+    let before=form.fields().map(|v|v.to_vec());
+    for key in [b'b',b'r',b'p',b's',b'h',b'\n',b'1']{
+        assert!(!form.menu_pointer(key));
+    }
+    assert_eq!(form.fields().map(|v|v.to_vec()),before);
+    assert!(form.menu_pointer(b'n'));
+    assert_eq!(form.fields()[0],b"NOTES HELP 5 OF 6 BACK");
+    assert_eq!(form.key(b'2'),N::Paint);
+    assert!(form.menu_pointer(b'\t'));
+    assert!(form.menu_pointer(b'r'));
+    assert_eq!(form.fields()[1],b"readme");
+}
+
+
+#[test]
+fn notes_browse_pointer_filter_and_clear_follow_visible_context_only(){
+    use desktop_notes::{Notes,Action as N};
+    let mut n=Notes::new();n.key(b'b');
+    for key in [b'r',b'p']{assert!(!n.menu_pointer(key));}
+    assert_eq!(n.key(b'\n'),N::ListShared);
+    assert!(!n.menu_pointer(b'r'));
+    n.reply(b"Jf:alpha\nf:beta\n");
+    assert_eq!(n.fields()[1],b"alpha");
+    assert!(n.menu_pointer(b'r'));
+    assert_eq!(n.fields()[0],b"FILTER NOTE NAMES");
+    for key in [b'r',b'p',b'\n']{assert!(!n.menu_pointer(key));}
+    assert_eq!(n.key(b'z'),N::Paint);
+    assert_eq!(n.key(b'\n'),N::Paint);
+    assert_eq!(n.fields()[1],b"NO MATCHING FILES");
+    assert_eq!(n.fields()[2],b"C CLEAR  F FILTER");
+    assert!(n.menu_pointer(b'p'));
+    assert_eq!(n.fields()[0],b"FILTER NOTE NAMES");
+    assert_eq!(n.fields()[1],b"z");
+    assert_eq!(n.key(b'\t'),N::Paint);
+    assert_eq!(n.fields()[1],b"NO MATCHING FILES");
+    assert!(n.menu_pointer(b'r'));
+    assert_eq!(n.fields()[1],b"alpha");
+    assert!(!n.menu_pointer(b'p'));
+    assert_eq!(n.key(b'r'),N::Paint);
+    assert_eq!(n.key(b'\n'),N::ListShared);
+    n.reply(b"J");
+    assert_eq!(n.fields()[1],b"NO BROWSABLE FILES");
+    assert!(!n.menu_pointer(b'r'));assert!(!n.menu_pointer(b'p'));
+}
+
+
+#[path="../src/ui/notes/long_document/mod.rs"]
+mod long_document;
+
+#[test]
+fn longer_document_request_still_requires_one_authenticated_enter_exchange(){
+    use notes_input_broker::{Decision,Exchange};
+    use long_document::{Name,Request,Body,encode,decode};
+    let name=Name::parse(b"doc").unwrap();
+    let body=Body::parse(b"abcdefghijklmnopqrst\nsecond line here   ").unwrap();
+    for request in [Request::Read(name),Request::Create(name,body),Request::Replace(name,body)]{
+        let packet=encode(request).unwrap();
+        assert_eq!(decode(&packet),Some(request));
+        for key in [b'n',b'o',b'x',b'\t',0x0e,0]{
+            let mut transaction=Exchange::new(key,false);
+            assert_eq!(transaction.observe(&packet),Ok(Decision::Denied));
+            assert_eq!(transaction.observe(&packet),Err(()));
+        }
+        let mut begin=Exchange::new(b'\n',true);
+        assert_eq!(begin.observe(&packet),Ok(Decision::Denied));
+        let mut authorized=Exchange::new(b'\n',false);
+        assert_eq!(authorized.observe(&packet),Ok(Decision::Dispatch));
+        assert_eq!(authorized.observe(&packet),Err(()));
+        assert_eq!(authorized.observe(b"A"),Ok(Decision::Complete(true)));
+        assert_eq!(authorized.observe(&packet),Err(()));
+    }
+}
+
+
+#[test]
+fn native_notes_long_document_route_preserves_legacy_enter_and_requires_exact_confirmation(){
+    use desktop_notes::{Notes,Action as N};
+    use long_document::{Name,Body,Request,ReadReply,receipt::MutationReceipt};
+    let name=Name::parse(b"longdoc").unwrap();
+    let full=b"abcdefghijklmnopqrst\nsecond line here   ";
+    let mut f=Notes::new();
+    for &b in b"nlongdoc"{assert_eq!(f.key(b),N::Paint);}
+    assert_eq!(f.fields()[3],b"ENTER SHORT DOWN LONG");
+    assert_eq!(f.key(0x0e),N::Paint);
+    assert_eq!(f.fields()[0],b"EDIT longdoc C01");
+    for &b in full{
+        assert_eq!(f.key(if b==b'\n'{0x0e}else{b}),N::Paint);
+    }
+    assert_eq!(f.fields()[1],b" abcdefghijklmnopqrst");
+    assert_eq!(f.fields()[2],b">second line here   ");
+    assert!(!f.menu_pointer(b'n'));assert!(!f.menu_close_from_pointer());
+    assert_eq!(f.key(b'\n'),N::Paint);assert_eq!(f.fields()[0],b"SAVE longdoc");
+    assert_eq!(f.key(b'\t'),N::Paint);assert_eq!(f.fields()[0],b"EDIT longdoc C20");
+    assert_eq!(f.key(b'\n'),N::Paint);
+    let request=Request::Create(name,Body::parse(full).unwrap());
+    assert_eq!(f.key(b'\n'),N::LongSubmit(request));
+    assert_eq!(f.key(b'\n'),N::Paint);
+    f.reply_long(&MutationReceipt::new(request,true).unwrap().encode());
+    assert_eq!(f.fields()[0],b"SAVED longdoc");
+    assert_eq!(f.key(b'\t'),N::Paint);assert_eq!(f.fields()[0],b"HOME CANVAS NOTES");
+    for &b in b"olongdoc"{assert_eq!(f.key(b),N::Paint);}
+    assert_eq!(f.key(0x0e),N::Paint);assert_eq!(f.fields()[0],b"OPEN LONG NOTE");
+    assert_eq!(f.key(b'\n'),N::LongSubmit(Request::Read(name)));
+    f.reply_long(&ReadReply::Text(Body::parse(full).unwrap()).encode());
+    assert_eq!(f.fields()[0],b"EDIT longdoc C01");
+    assert_eq!(f.fields()[1],b">abcdefghijklmnopqrst");
+    assert_eq!(f.fields()[2],b" second line here   ");
+    assert_eq!(f.key(b'\n'),N::Paint);assert_eq!(f.fields()[3],b"NO CHANGES TO SAVE");
+    assert_eq!(f.key(b'\t'),N::Paint);
+    assert_eq!(f.key(b'r'),N::Paint);assert_eq!(f.fields()[1],b"longdoc");
+}
+
+#[test]
+fn longer_note_open_rejects_unsupported_data_and_lost_input_never_submits(){
+    use desktop_notes::{Notes,Action as N};
+    use long_document::{Name,Request,ReadReply};
+    let mut f=Notes::new();f.key(b'o');f.key(b'a');
+    assert_eq!(f.key(0x0e),N::Paint);
+    assert_eq!(f.key(b'\n'),N::LongSubmit(Request::Read(Name::parse(b"a").unwrap())));
+    f.reply_long(&ReadReply::TooLong.encode());assert_eq!(f.fields()[3],b"FILE OVER 40 BYTES");
+    assert_eq!(f.key(b'\n'),N::LongSubmit(Request::Read(Name::parse(b"a").unwrap())));
+    f.reply_long(&ReadReply::Unsupported.encode());assert_eq!(f.fields()[3],b"NOT SUPPORTED TEXT");
+    assert_eq!(f.key(b'\t'),N::Paint);assert_eq!(f.fields()[0],b"OPEN NOTE NAME");
+    assert_eq!(f.key(b'\t'),N::Close);
+    let mut f=Notes::new();for &b in b"na"{f.key(b);}
+    assert_eq!(f.key(0x0e),N::Paint);f.key(b'x');
+    assert_eq!(f.key(0),N::Paint);assert_eq!(f.fields()[0],b"NOTES PAUSED");
+    assert_eq!(f.key(b'\n'),N::Paint);assert_eq!(f.fields()[0],b"HOME CANVAS NOTES");
+}
+
+
+#[test]
+fn files_to_longer_note_keeps_exact_name_and_requires_physical_tab_for_return(){
+    use desktop_notes::{Notes,Recents,Action as N};
+    use long_document::{Name,Request,ReadReply,Body};
+    let name=Name::parse(b"longnote").unwrap();
+    let body=Body::parse(b"abcdefghijklmnopqrstuvwxyza").unwrap();
+    let mut f=Notes::from_files(Recents::new(),name).unwrap();
+    assert_eq!(f.fields()[3],b"ENTER SHORT DOWN LONG");
+    assert_eq!(f.key(0x0e),N::Paint);
+    assert_eq!(f.fields()[0],b"OPEN LONG NOTE");assert_eq!(f.fields()[1],b"longnote");
+    assert_eq!(f.key(b'\t'),N::Paint);
+    assert_eq!(f.fields()[0],b"OPEN FILE IN NOTES");
+    assert_eq!(f.key(0x0e),N::Paint);
+    assert_eq!(f.key(b'\n'),N::LongSubmit(Request::Read(name)));
+    f.reply_long(&ReadReply::Text(body).encode());
+    assert_eq!(f.fields()[0],b"EDIT longnote C01");
+    assert_eq!(f.key(b'\t'),N::Close);
+    let mut f=Notes::from_files(Recents::new(),name).unwrap();
+    f.key(0x0e);f.key(b'\n');f.reply_long(&ReadReply::Text(body).encode());
+    assert_eq!(f.key(b'z'),N::Paint);
+    assert_eq!(f.key(b'\t'),N::Paint);
+    assert_eq!(f.key(b'd'),N::Paint);
+    assert_eq!(f.fields()[0],b"LONG DRAFT DISCARDED");
+    assert_eq!(f.key(b'\n'),N::Paint);
+    assert_eq!(f.key(b'\t'),N::Close);
+}
+
+#[test]
+fn native_longer_copy_receipt_remembers_copy_and_leaves_original_editing(){
+    use desktop_notes::{Notes,Action as N};
+    use long_document::{Name,Request,Body,ReadReply,receipt::MutationReceipt};
+    let original=Name::parse(b"original").unwrap();
+    let copy=Name::parse(b"copy").unwrap();
+    let mut n=Notes::new();
+    for &key in b"ooriginal"{n.key(key);}
+    n.key(0x0e);assert_eq!(n.key(b'\n'),N::LongSubmit(Request::Read(original)));
+    n.reply_long(&ReadReply::Text(Body::parse(b"old\ntext").unwrap()).encode());
+    n.key(b'x');n.key(0x10);n.key(b'c');
+    for &key in b"copy"{n.key(key);}
+    assert_eq!(n.key(b'\n'),N::Paint);
+    let request=Request::Create(copy,Body::parse(b"xold\ntext").unwrap());
+    assert_eq!(n.key(b'\n'),N::LongSubmit(request));
+    n.reply_long(&MutationReceipt::new(request,true).unwrap().encode());
+    assert_eq!(n.fields()[0],b"COPIED copy");
+    assert_eq!(n.key(b'\t'),N::Paint);
+    assert_eq!(n.fields()[0],b"EDIT original C02");
+    assert_eq!(n.fields()[1],b">xold");
+    assert_eq!(n.key(b'\t'),N::Paint);assert_eq!(n.key(b'd'),N::Paint);
+    assert_eq!(n.key(b'r'),N::Paint);
+    assert_eq!(n.fields()[1],b"copy");
+    assert_eq!(n.key(0x0e),N::Paint);
+    assert_eq!(n.fields()[1],b"original");
+}
+
+#[test]
+fn longer_text_pointer_is_page_scoped_and_preserves_exact_body_until_typed_edit(){
+    use desktop_notes::{Notes,Action as N,menu_layout};
+    let mut f=Notes::new();
+    let cell=menu_layout::TEXT_CELL_FIRST+menu_layout::TEXT_CELL_COLUMNS+3;
+    assert!(!f.long_text_pointer(cell));f.key(b'n');f.key(b'a');
+    assert!(!f.long_text_pointer(cell));f.key(0x0e);
+    for &b in b"alpha"{f.key(b);}f.key(0x0e);for &b in b"beta"{f.key(b);}
+    let before=f.fields()[1].to_vec();
+    assert!(f.long_text_pointer(cell));assert_eq!(f.fields()[1],before);
+    assert_eq!(f.fields()[2],b">beta");
+    assert_eq!(f.key(b'X'),N::Paint);
+    assert_eq!(f.fields()[2],b">beXta");
+    assert_eq!(f.key(b'\n'),N::Paint);
+    assert!(!f.long_text_pointer(cell));
+    assert_eq!(f.fields()[2],b" beXta");
+    assert_eq!(f.key(b'\t'),N::Paint);
+    assert!(f.long_text_pointer(menu_layout::TEXT_CELL_FIRST+1));
+    assert_eq!(f.key(b'Y'),N::Paint);assert_eq!(f.fields()[1],b">Yalpha");
+}
+
+#[test]
+fn native_document_font_policy_is_scoped_to_the_visible_longer_fields(){
+    use desktop_notes::{Notes,Action as N,Recents};
+    use long_document::{Name,ReadReply,Body};
+    let mut f=Notes::new();
+    assert_eq!(f.document_rows(),[false;3]);
+    f.key(b'n');f.key(b'a');assert_eq!(f.document_rows(),[false;3]);
+    f.key(0x0e);assert_eq!(f.document_rows(),[true;3]);f.key(b'x');
+    f.key(0x10);assert_eq!(f.document_rows(),[false;3]);
+    f.key(b'c');assert_eq!(f.document_rows(),[false,true,false]);
+    f.key(b'\t');assert_eq!(f.document_rows(),[true;3]);
+    assert_eq!(f.key(b'\n'),N::Paint);assert_eq!(f.document_rows(),[true;3]);
+    f.key(0);assert_eq!(f.document_rows(),[false;3]);
+    let name=Name::parse(b"Doc").unwrap();
+    let mut f=Notes::from_files(Recents::new(),name).unwrap();
+    f.key(0x0e);assert_eq!(f.document_rows(),[false,true,false]);
+    f.key(b'\n');f.reply_long(&ReadReply::Text(Body::parse(b"Ab+").unwrap()).encode());
+    assert_eq!(f.document_rows(),[true;3]);assert_eq!(f.fields()[1],b">Ab+");
+    assert_eq!(f.key(b'\t'),N::Close);assert_eq!(f.document_rows(),[false;3]);
+}
+
+#[test]
+fn native_256_byte_notes_mode_is_explicit_and_does_not_replace_the_short_or_40_byte_path(){
+    use desktop_notes::{Action as N,Notes};
+    use long_document::{large_request::{Request,Reply},fragmented_receipt::Outcome};
+    let mut f=Notes::new();
+    f.key(b'n');for &key in b"large"{f.key(key);}
+    assert_eq!(f.fields()[2],b"UP 256 BYTE EDITOR");
+    assert_eq!(f.key(0x10),N::Paint);
+    for _ in 0..255{assert_eq!(f.key(b'x'),N::Paint);}
+    assert_eq!(f.key(b' '),N::Paint);
+    assert_eq!(f.key(b'Q'),N::Paint);assert_eq!(f.fields()[3],b"256 BYTE LIMIT");
+    assert_eq!(f.key(b'\n'),N::Paint);assert_eq!(f.fields()[3],b"ENT SAVE TAB L007/007R");
+    let N::LargeSubmit(Request::Write(m))=f.key(b'\n')else{panic!("explicit second Enter")};
+    assert_eq!(m.bytes().len(),256);assert_eq!(m.bytes()[255],b' ');
+    f.reply_large(Reply::Write(m,Outcome::Committed));
+    assert_eq!(f.fields()[0],b"SAVED large");
+    assert_eq!(f.key(b'\t'),N::Paint);
+    assert_eq!(f.fields()[0],b"HOME CANVAS NOTES");
+    f.key(b'n');f.key(b'a');assert_eq!(f.key(0x0e),N::Paint);
+    assert_eq!(f.fields()[3],b"ENT SAVE DN LF UP TOOL");
+    let mut short=Notes::new();short.key(b'n');short.key(b'a');assert_eq!(short.key(b'\n'),N::Paint);
+    assert_eq!(short.fields()[0],b"NOTE TEXT");
+}
+#[test]
+fn native_256_byte_files_handoff_requires_confirmation_and_exact_read_identity(){
+    use desktop_notes::{Action as N,Notes,Recents};
+    use long_document::{large_request::{Request,Reply},fragmented_read::Query,snapshot::{Snapshot,Text}};
+    let name=terminal_fs::Name::parse(b"large").unwrap();
+    let mut notes=Notes::from_files(Recents::new(),name).unwrap();
+    assert_eq!(notes.key(0x10),N::Paint);
+    assert_eq!(notes.fields()[0],b"OPEN 256 BYTE NOTE");
+    assert_eq!(notes.key(b'\t'),N::Paint);
+    assert_eq!(notes.fields()[0],b"OPEN FILE IN NOTES");
+    assert_eq!(notes.key(0x10),N::Paint);
+    let N::LargeSubmit(Request::Read(q))=notes.key(b'\n')else{panic!("read confirmation")};
+    let body=[b'A';256];
+    notes.reply_large(Reply::Read(Query::new(name,2).unwrap(),Snapshot::Text(Text::new(&body).unwrap())));
+    assert_eq!(notes.fields()[3],b"CANNOT READ LONG NOTE");
+    let N::LargeSubmit(Request::Read(next))=notes.key(b'\n')else{panic!("explicit retry")};
+    assert_eq!(q,next);
+    notes.reply_large(Reply::Read(next,Snapshot::Text(Text::new(&body).unwrap())));
+    assert_eq!(notes.fields()[0],b"EDIT large C01");
+    assert_eq!(notes.key(b'\t'),N::Close);
 }
