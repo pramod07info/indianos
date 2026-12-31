@@ -1,6 +1,6 @@
 //! Session-private multiline selection and clipboard. These operations only
 //! update a bounded draft or RAM clipboard; no file or broker authority.
-use super::{draft::BoundedDraft,fragmented::MAX_DOCUMENT};
+use super::{editor::DraftAccess,fragmented::MAX_DOCUMENT};
 
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub struct Selection{anchor:usize,focus:usize}
@@ -32,15 +32,15 @@ impl Clipboard{
         if !super::supported_text_bytes(bytes){return false;}
         self.clear();self.bytes[..bytes.len()].copy_from_slice(bytes);self.len=bytes.len();true
     }
-    pub fn cut<const CAP:usize,const ROWS:usize>(
-        &mut self,draft:&mut BoundedDraft<CAP,ROWS>,selection:Selection)->bool{
+    pub fn cut<D:DraftAccess>(
+        &mut self,draft:&mut D,selection:Selection)->bool{
         let Some((start,end))=selection.range(draft.bytes().len())else{return false;};
         let mut next=Self::new();
         if !next.copy(draft.bytes(),selection)||!draft.replace_range(start,end,b""){return false;}
         self.clear();core::mem::swap(self,&mut next);true
     }
-    pub fn paste<const CAP:usize,const ROWS:usize>(
-        &self,draft:&mut BoundedDraft<CAP,ROWS>,selection:Option<Selection>)->bool{
+    pub fn paste<D:DraftAccess>(
+        &self,draft:&mut D,selection:Option<Selection>)->bool{
         if self.len==0{return false;}
         let (start,end)=match selection{
             Some(s)=>match s.range(draft.bytes().len()){Some(pair)=>pair,None=>return false,},
