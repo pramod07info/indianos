@@ -5758,6 +5758,17 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(shot("calculator-multiply-keyboard"), "calculator-value", "42")
     enter_utility("shift-5", "5", "equal")
     verify_text_pixels(shot("calculator-remainder-keyboard"), "calculator-value", "2")
+    click(utility_park,(310,height-274));click(utility_park,(100,height-237))
+    verify_text_pixels(shot("calculator-remainder-item"),"calculator-history-copy-policy","EXACT REM")
+    click(utility_park,(100,height-116))
+    remainder=shot("calculator-exact-remainder")
+    verify_text_pixels(remainder,"settings-title","EXACT REMAINDER")
+    for field,value in (("quotient","8"),("remainder","2"),("numerator","42"),("denominator","5"),
+                        ("decimal-mode","DECIMAL EXACT"),("decimal-value","8.4")):
+        verify_text_pixels(remainder,"calculator-division-"+field,value)
+    press("ret",selected)
+    click(utility_park,(100,height-90));click(utility_park,(100,height-90))
+    verify_text_pixels(shot("calculator-exact-remainder-kept"),"calculator-value","2")
     # Memory is a bounded calculator-session register, not another app or a file.
     def memory_page():
         click(utility_park, (310, height - 274))
@@ -5909,6 +5920,16 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     restored=shot("calculator-cancel-op-key")
     verify_text_pixels(restored,"calculator-first","NONE")
     verify_text_pixels(restored,"calculator-value","12")
+    enter_utility("x","7","slash","3","equal")
+    click(utility_park,(310,height-274));click(utility_park,(100,height-237));click(utility_park,(100,height-116))
+    repeating=shot("calculator-exact-division-repeating")
+    verify_text_pixels(repeating,"settings-title","EXACT DIVISION")
+    for field,value in (("quotient","2"),("remainder","1"),("numerator","7"),("denominator","3"),
+                        ("decimal-mode","DECIMAL TRUNCATED"),("decimal-value","2.33333333")):
+        verify_text_pixels(repeating,"calculator-division-"+field,value)
+    press("ret",selected)
+    click(utility_park,(100,height-90));click(utility_park,(100,height-90))
+    verify_text_pixels(shot("calculator-truncated-review-kept"),"calculator-value","2")
     click(utility_park, (310, height - 62))  # Back to Settings.
     verify_text_pixels(shot("calculator-back"), "settings-title", "SETTINGS")
     click(utility_park, (60, height - 24))

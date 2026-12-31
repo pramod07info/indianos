@@ -2420,9 +2420,9 @@ impl Manager{
       self.settings=Some(SettingsPage::Calculator);self.launcher_focus=Some(HISTORY_ENTRY);
      },
      (Some(P::Detail(slot)),A::Division)=>{
-      self.settings=Some(SettingsPage::CalculatorHistory(P::Division(slot)));self.launcher_focus=Some(0);
+      self.settings=Some(SettingsPage::CalculatorHistory(if self.calculator.review_remainder(slot){P::Remainder(slot)}else{P::Division(slot)}));self.launcher_focus=Some(0);
      },
-     (Some(P::Division(slot)),A::DivisionBack)=>{
+     (Some(P::Division(slot)|P::Remainder(slot)),A::DivisionBack)=>{
       self.settings=Some(SettingsPage::CalculatorHistory(P::Detail(slot)));self.launcher_focus=Some(desktop_calculator::DIVISION_ENTRY);
      },
      (Some(P::Detail(slot)),A::Back)=>{
@@ -4260,6 +4260,7 @@ impl Manager{
      LauncherAction::FavoriteToggle if self.command_preview().is_some_and(|c|self.favorite_commands.contains(&Some(c)))=>b"UNFAVORITE".as_slice(),
      LauncherAction::FavoriteToggle if self.favorite_commands[3].is_some()=>b"LIST FULL".as_slice(),
      LauncherAction::FavoriteUndo if self.favorite_undo.is_none()=>b"NO UNDO".as_slice(),
+     LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Division) if matches!(self.settings,Some(SettingsPage::CalculatorHistory(desktop_calculator::HistoryPage::Detail(slot))) if self.calculator.review_remainder(slot))=>b"EXACT REM".as_slice(),
      LauncherAction::CommandReviewToggle if self.command_palette().is_some_and(ActionPalette::review_mode)=>b"DIRECT".as_slice(),
      LauncherAction::CommandReviewOpen if self.command_preview().is_some_and(|p|p.category==b"APP")=>b"OPEN APP".as_slice(),
      _=>label,
