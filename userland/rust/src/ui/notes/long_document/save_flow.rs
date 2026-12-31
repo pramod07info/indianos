@@ -6,13 +6,40 @@ use super::{draft::Draft,receipt::MutationReceipt,note_name,Name,Request,ReadRep
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub enum Phase{Editing,Preview,Waiting,Uncertain,Verifying,Saved}
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
-enum State{
-    Editing,Preview(Request),Waiting(Request),Uncertain(Request),Verifying(Request),Saved,
+pub(super) enum State<R>{
+    Editing,Preview(R),Waiting(R),Uncertain(R),Verifying(R),Saved,
+}
+impl<R:Copy> State<R>{
+    pub(super) fn phase(self)->Phase{
+        match self{
+            Self::Editing=>Phase::Editing,Self::Preview(_)=>Phase::Preview,
+            Self::Waiting(_)=>Phase::Waiting,Self::Uncertain(_)=>Phase::Uncertain,
+            Self::Verifying(_)=>Phase::Verifying,Self::Saved=>Phase::Saved,
+        }
+    }
+    pub(super) fn begin_edit(&mut self)->bool{
+        if !matches!(self,Self::Editing|Self::Saved){return false;}
+        *self=Self::Editing;true
+    }
+    pub(super) fn cancel_preview(&mut self)->bool{
+        if !matches!(self,Self::Preview(_)){return false;}
+        *self=Self::Editing;true
+    }
+    pub(super) fn confirm(&mut self,key:u8)->Option<R>{
+        if !matches!(key,b'\r'|b'\n'){return None;}
+        let Self::Preview(request)=*self else{return None;};
+        *self=Self::Waiting(request);Some(request)
+    }
+    pub(super) fn begin_verify(&mut self,key:u8)->Option<R>{
+        if !matches!(key,b'\r'|b'\n'){return None;}
+        let Self::Uncertain(expected)=*self else{return None;};
+        *self=Self::Verifying(expected);Some(expected)
+    }
 }
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub enum ResultState{Ignored,Failed,Committed,Uncertain,VerifiedExact}
 pub struct SaveFlow{
-    name:Name,new:bool,draft:Draft,state:State,
+    name:Name,new:bool,draft:Draft,state:State<Request>,
 }
 impl SaveFlow{
     pub fn open(name:Name,new:bool,bytes:&[u8])->Option<Self>{
@@ -22,17 +49,12 @@ impl SaveFlow{
     pub fn name(&self)->Name{self.name}
     pub fn draft(&self)->&Draft{&self.draft}
     pub fn phase(&self)->Phase{
-        match self.state{
-            State::Editing=>Phase::Editing,State::Preview(_)=>Phase::Preview,
-            State::Waiting(_)=>Phase::Waiting,State::Uncertain(_)=>Phase::Uncertain,
-            State::Verifying(_)=>Phase::Verifying,State::Saved=>Phase::Saved,
-        }
+        self.state.phase()
     }
     /// No caller can edit an immutable preview, an in-flight save or a
     /// transaction with an unknown result. A saved note can be edited again.
     pub fn edit(&mut self)->Option<&mut Draft>{
-        if !matches!(self.state,State::Editing|State::Saved){return None;}
-        self.state=State::Editing;
+        if !self.state.begin_edit(){return None;}
         Some(&mut self.draft)
     }
     pub fn preview(&mut self)->bool{
@@ -43,13 +65,10 @@ impl SaveFlow{
         true
     }
     pub fn cancel_preview(&mut self)->bool{
-        if !matches!(self.state,State::Preview(_)){return false;}
-        self.state=State::Editing;true
+        self.state.cancel_preview()
     }
     pub fn confirm(&mut self,key:u8)->Option<Request>{
-        if !matches!(key,b'\r'|b'\n'){return None;}
-        let State::Preview(request)=self.state else{return None;};
-        self.state=State::Waiting(request);Some(request)
+        self.state.confirm(key)
     }
     fn finish_saved(&mut self){
         self.new=false;
@@ -72,9 +91,7 @@ impl SaveFlow{
         ResultState::Uncertain
     }
     pub fn begin_verify(&mut self,key:u8)->Option<Request>{
-        if !matches!(key,b'\r'|b'\n'){return None;}
-        let State::Uncertain(expected)=self.state else{return None;};
-        self.state=State::Verifying(expected);Some(Request::Read(self.name))
+        self.state.begin_verify(key)?;Some(Request::Read(self.name))
     }
     pub fn verified(&mut self,wire:&[u8])->ResultState{
         let State::Verifying(expected)=self.state else{return ResultState::Ignored;};
