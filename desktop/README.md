@@ -212,6 +212,36 @@ Recover, without applying the restored preset. An unavailable listing
 does not admit an update or Apply.
 
 
+### Reader inspection and exact range diagnostics
+
+Open an eligible read-only file with **O**. Reader Help, byte Go To
+(**L**) and history now have pointer controls: a history row only
+highlights that saved location; **GO** travels there. **BACK** returns
+without changing the current location. Search Options (**W**) lets you
+switch between page and snapshot scope; click the displayed mode row
+(or press **M**) to choose exact word matching and case behavior from
+the two rule pages.
+
+Byte Inspector (**S**) offers Detail, Totals and the byte-class filter
+(**F**), with two pages of three class choices. Clicking a visible
+byte or comparison row only focuses the captured result. Occurrence
+review and range marking require a separate explicit choice. Snapshot
+Compare (**T**) has pointer Save, Run, and clear/replace confirmation;
+the saved baseline is session-only and never modifies the file.
+
+The Range panel (**D**) lets you mark both inclusive endpoints, then
+**P** reviews just those bytes, in absolute-offset hex or decimal pages.
+**X MODE** changes representation, **N NEXT** advances, and **P/G/E**
+move to a previous/first/last page. The cursor and range remain intact.
+From Range, **I CRC** computes CRC-32 of the exact marked bytes; **Reader
+Info** (**I**, then **C CRC**) calculates the current capture CRC.
+**Compare Summary** (**T**, **I**, then **C CRC**) shows the baseline
+and current capture checksums with their independent capture limits.
+CRC-32 is a non-cryptographic diagnostic, not proof of equality.
+A clipped snapshot clearly says FIRST 128 ONLY, and an incomplete
+range never presents a checksum. These controls do not expand the
+reader's capture limit, read again, write files, or grant any authority.
+
 ### Theme and Style Studio
 
 From **Apps → Appearance**, open **Theme Studio** by pointer or cycle to it with Tab or the arrow keys. Compare the real baseline and candidate swatches, navigate the palette list in either direction, pin or swap the comparison, and preview either side on the desktop. **Apply Theme** changes the session's live palette; dismissing an uncommitted preview leaves it unchanged. **Reset Pair** resets only the comparison and **Back** returns focus to Theme Studio in Appearance.
