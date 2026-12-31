@@ -95,6 +95,17 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(review,"organizer-focus-files-next",center)
     verify_text_pixels(review,"organizer-focus-term-state","HIDDEN")
     verify_text_pixels(frame("focus-layout-cancelled"),"organizer-title","WINDOW ORGANIZER")
+    for scenario,fields in [
+        ("decimal-mode-open",(("title","DECIMAL CALC"),("first","NONE"),("value","0"))),
+        ("decimal-mode-exact",(("value","0.3"),("status","RESULT"))),
+        ("decimal-mode-truncated",(("value","2.333"),("status","RESULT TRUNCATED"))),
+    ]:
+        for field,value in fields:
+            verify_text_pixels(frame(scenario),"decimal-calc-"+field,value)
+    integer=frame("decimal-mode-integer-return")
+    for field,value in (("first","9"),("operator","ADD"),("value","0"),("status","ENTER SECOND NUMBER")):
+        verify_text_pixels(integer,"calculator-"+field,value)
+
     ready=frame("focus-status-ready")
     verify_text_pixels(ready,"status-tray-title","DESKTOP STATUS")
     verify_text_pixels(ready,"status-tray-detail","FOCUS RESTORE READY",(0,69))
