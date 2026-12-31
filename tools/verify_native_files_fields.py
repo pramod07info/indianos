@@ -29,8 +29,10 @@ def parse_receipt(data: bytes) -> int:
     return count // FIELD_COUNT
 
 
-def compare(left: bytes, right: bytes) -> dict:
+def compare(left: bytes, right: bytes, expected_count: int | None = None) -> dict:
     count = parse_receipt(left)
+    if expected_count is not None and count != expected_count:
+        raise ValueError(f"expected {expected_count} complete Files field sets, got {count}")
     if parse_receipt(right) != count or left != right:
         raise ValueError("native Files field receipts differ")
     return {"field_sets": count, "bytes": len(left),
@@ -41,9 +43,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline", type=Path)
     parser.add_argument("candidate", type=Path)
+    parser.add_argument("--expected-field-sets", type=int, help="reject equal but incomplete coverage")
     args = parser.parse_args()
     try:
-        print(json.dumps(compare(args.baseline.read_bytes(), args.candidate.read_bytes()), sort_keys=True))
+        print(json.dumps(compare(args.baseline.read_bytes(), args.candidate.read_bytes(), args.expected_field_sets), sort_keys=True))
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
 

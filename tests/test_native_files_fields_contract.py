@@ -17,6 +17,12 @@ class NativeFilesFieldsContract(unittest.TestCase):
         self.assertEqual(result["bytes"], 14)
         self.assertEqual(len(result["sha256"]), 64)
 
+    def test_equal_partial_coverage_cannot_claim_the_expected_count(self):
+        receipt = (bytes([1]) + b"A") * MODULE.FIELD_COUNT
+        with self.assertRaisesRegex(ValueError, "expected 2 complete"):
+            MODULE.compare(receipt, receipt, expected_count=2)
+        self.assertEqual(MODULE.compare(receipt*2, receipt*2, expected_count=2)["field_sets"],2)
+
     def test_rejects_malformed_or_different_receipts(self):
         good = bytes([1]) + b"A"
         good *= MODULE.FIELD_COUNT
