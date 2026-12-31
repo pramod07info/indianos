@@ -200,3 +200,10 @@ The 40-byte native editor still has the original independent 41-row
 capacity. All candidate lengths, reconstructable exact row bytes, every
 caret boundary, trailing empty row and the two-row page mapping are
 host-tested; a larger native draft and live N3 integration remain pending.
+
+The 256-byte candidate also shares the same bounded draft/cursor/undo/redo
+implementation. It has separate storage capacity and returns a validated
+exact text body, not a mutation. Tests include insertion and erasure at
+byte 256, the final hard-break row, unchanged-state restoration and
+over-capacity rejection. Existing native Notes still uses the 40-byte
+type; no separate duplicate editor or unqualified larger mode is enabled.

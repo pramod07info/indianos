@@ -1,35 +1,36 @@
 //! Minimal in-memory multiline document editing candidate. No broker,
 //! filesystem, renderer, or application authority. Reuse the shared
 //! validated body and exact document row model.
-use super::{body_bytes_valid,Body,BODY_LIMIT,document_view::Layout};
+use super::{supported_text_bytes,Body,BODY_LIMIT,document_view::BoundedLayout,fragmented::MAX_DOCUMENT,snapshot::Text};
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
-struct State{bytes:[u8;BODY_LIMIT],len:usize,cursor:usize}
-impl State{
+struct State<const CAP:usize>{bytes:[u8;CAP],len:usize,cursor:usize}
+impl<const CAP:usize> State<CAP>{
     fn from_bytes(bytes:&[u8])->Self{
-        let mut state=Self{bytes:[0;BODY_LIMIT],len:bytes.len(),cursor:0};
+        let mut state=Self{bytes:[0;CAP],len:bytes.len(),cursor:0};
         state.bytes[..bytes.len()].copy_from_slice(bytes);state
     }
     fn bytes(&self)->&[u8]{&self.bytes[..self.len]}
 }
-pub struct Draft{
-    live:State,original:State,undo:Option<State>,redo:Option<State>,
+pub struct BoundedDraft<const CAP:usize,const ROWS:usize>{
+    live:State<CAP>,original:State<CAP>,undo:Option<State<CAP>>,redo:Option<State<CAP>>,
     vertical_column:Option<usize>,
 }
-impl Draft{
+pub type Draft=BoundedDraft<BODY_LIMIT,{BODY_LIMIT+1}>;
+pub type LargerDraft=BoundedDraft<MAX_DOCUMENT,{MAX_DOCUMENT+1}>;
+impl<const CAP:usize,const ROWS:usize> BoundedDraft<CAP,ROWS>{
     pub fn open(bytes:&[u8])->Option<Self>{
-        if !body_bytes_valid(bytes){return None;}
+        if CAP>=ROWS||CAP>u16::MAX as usize||bytes.len()>CAP||!supported_text_bytes(bytes){return None;}
         let original=State::from_bytes(bytes);
         Some(Self{live:original,original,undo:None,redo:None,vertical_column:None})
     }
     pub fn bytes(&self)->&[u8]{self.live.bytes()}
     pub fn cursor(&self)->usize{self.live.cursor}
     pub fn dirty(&self)->bool{self.live.bytes()!=self.original.bytes()}
-    pub fn layout(&self)->Layout{Layout::new(self.bytes()).expect("draft invariant")}
-    pub fn save_body(&self)->Option<Body>{Body::parse(self.bytes())}
+    pub fn layout(&self)->BoundedLayout<ROWS>{BoundedLayout::new(self.bytes()).expect("draft invariant")}
     pub(super) fn mark_saved(&mut self){
         self.original=self.live;self.undo=None;self.redo=None;self.vertical_column=None;
     }
-    fn changed(&mut self,prior:State){
+    fn changed(&mut self,prior:State<CAP>){
         self.undo=Some(prior);self.redo=None;self.vertical_column=None;
     }
     pub fn place(&mut self,offset:usize)->bool{
@@ -54,7 +55,7 @@ impl Draft{
         true
     }
     pub fn insert(&mut self,byte:u8)->bool{
-        if self.live.len==BODY_LIMIT||!body_bytes_valid(&[byte]){return false;}
+        if self.live.len==CAP||!supported_text_bytes(&[byte]){return false;}
         let prior=self.live;
         self.live.bytes.copy_within(self.live.cursor..self.live.len,self.live.cursor+1);
         self.live.bytes[self.live.cursor]=byte;self.live.cursor+=1;self.live.len+=1;
@@ -82,6 +83,14 @@ impl Draft{
     pub fn restore_opened(&mut self){
         if self.dirty(){let prior=self.live;self.live=self.original;self.changed(prior);}
     }
+}
+impl Draft{
+    pub fn save_body(&self)->Option<Body>{Body::parse(self.bytes())}
+}
+impl LargerDraft{
+    /// This is merely the exact bounded body; production N3 admission is
+    /// not enabled, and this operation cannot dispatch any write.
+    pub fn save_text(&self)->Option<Text>{Text::new(self.bytes())}
 }
 #[cfg(test)]
 mod tests{
@@ -125,4 +134,32 @@ mod tests{
         assert_eq!(d.layout().locate(d.cursor()),Some((2,0)));
         assert!(!d.dirty());
     }
+    #[test]
+    fn full_256_candidate_reuses_exact_edits_and_history_at_wide_offsets(){
+        let mut d=LargerDraft::open(&[b'x';255]).unwrap();
+        assert!(d.place(255));assert!(d.insert(b'\n'));
+        assert_eq!(d.cursor(),256);assert_eq!(d.bytes().len(),256);
+        assert!(!d.insert(b'q'));assert!(!d.place(257));assert!(!d.insert(0));
+        assert_eq!(d.save_text().unwrap().as_bytes(),d.bytes());
+        assert!(d.undo());assert_eq!(d.cursor(),255);assert_eq!(d.bytes(),&[b'x';255]);
+        assert!(d.redo());assert_eq!(d.cursor(),256);
+        assert!(d.erase(true));assert_eq!(d.bytes(),&[b'x';255]);
+        assert!(!d.dirty());
+        assert!(d.undo());assert_eq!(d.cursor(),256);
+        d.restore_opened();assert!(!d.dirty());assert_eq!(d.bytes(),&[b'x';255]);
+        assert!(LargerDraft::open(&[b'x';257]).is_none());
+        assert!(Draft::open(&[b'x';41]).is_none()); // current native bound remains
+    }
+    #[test]
+    fn larger_draft_all_newlines_and_last_row_are_navigable_without_wrapping(){
+        let mut d=LargerDraft::open(&[b'\n';256]).unwrap();
+        assert!(d.place_row(256,0));assert_eq!(d.cursor(),256);
+        assert!(d.vertical(-1));assert_eq!(d.cursor(),255);
+        assert!(d.vertical(1));assert_eq!(d.cursor(),256);
+        assert!(!d.vertical(1));assert!(!d.place_row(257,0));
+        assert!(d.erase(true));assert_eq!(d.bytes().len(),255);
+        assert!(d.undo());assert_eq!(d.layout().locate(d.cursor()),Some((256,0)));
+        assert!(d.redo());assert_eq!(d.cursor(),255);
+    }
+
 }
