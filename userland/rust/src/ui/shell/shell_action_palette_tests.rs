@@ -1679,7 +1679,7 @@ fn dock_status_and_recent_pin_destinations_share_real_modal_state_and_recovery()
   hit(&mut m,dock_quick::cell(panel,8));
   assert!(m.status_tray.is_open());assert_eq!(m.front(),2);assert_eq!(m.frame.windows,windows);
   m.control(b"Ka").unwrap();assert!(!m.status_tray.is_open());
-  for (steps,pin) in [(1,Pin::FocusLayout),(2,Pin::Favorites),(3,Pin::Status),(4,Pin::Recent)]{
+  for (steps,pin) in [(1,Pin::DecimalMode),(2,Pin::FocusLayout),(3,Pin::Favorites),(4,Pin::Status),(5,Pin::Recent)]{
    click(&mut m,550,height-24);hit(&mut m,dock_quick::pin_entry(panel));
    hit(&mut m,dock_quick::pin_cell(panel,2,false));hit(&mut m,dock_quick::pin_cell(panel,2,true));
    for _ in 0..steps{hit(&mut m,dock_quick::pin_cell(panel,0,true));}
@@ -1694,6 +1694,7 @@ fn dock_status_and_recent_pin_destinations_share_real_modal_state_and_recovery()
    hit(&mut m,dock_quick::pin_cell(panel,8,false));assert_eq!(m.dock_pins.values[0],pin);
    hit(&mut m,dock_quick::pin_cell(panel,0,false));
    assert_eq!(m.status_tray.is_open(),pin==Pin::Status);assert_eq!(m.recent_open(),pin==Pin::Recent);assert_eq!(m.favorite_open(),pin==Pin::Favorites);assert_eq!(m.organizer.page==Some(OrganizerPage::FocusMode),pin==Pin::FocusLayout);
+   assert_eq!(m.settings==Some(SettingsPage::DecimalCalculator),pin==Pin::DecimalMode);
    assert_eq!(m.recent_commands,history);assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),2);
    assert!(!m.open_notes);
    // Pointer click at the existing dock Close tile dismisses either view.
@@ -2321,4 +2322,25 @@ fn command_focus_layout_pin_uses_same_modal_route_and_does_not_apply_focus(){
     assert_eq!(m.organizer.page,Some(OrganizerPage::FocusMode));
     assert!(!m.organizer.focus_layout.has_review());
     assert_eq!(m.frame.windows,before);assert_eq!(m.front(),1);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn confirmed_decimal_command_pin_opens_the_same_native_mode_without_launching_an_app(){
+    use dock_quick::Pin;
+    let mut m=manager();let before=m.frame.windows;let initial=m.dock_pins.values;
+    app_search(&mut m);click(&mut m,260,360);let h=m.frame.height;click(&mut m,290,h-56);
+    type_bytes(&mut m,b"temperature");
+    m.control(b"K\n").unwrap();assert_eq!(m.command_preview().unwrap().target,CommandTarget::DecimalMode);
+    assert_eq!(Pin::for_command(CommandTarget::DecimalMode),Some(Pin::DecimalMode));
+    assert_eq!(m.dock_pins.values,initial);
+    click(&mut m,250,h-56);assert!(m.command_pin_review());
+    click(&mut m,100,h-80); // Cancel preview using the existing bottom review control.
+    assert_eq!(m.dock_pins.values,initial);assert!(!m.command_pin_review());
+    click(&mut m,250,h-56);assert!(m.command_pin_review());
+    click(&mut m,100,h-127);assert_eq!(m.dock_pins.values[0],Pin::DecimalMode);
+    assert!(m.settings.is_none());assert_eq!(m.frame.windows,before);
+    m.run_quick_action(Pin::DecimalMode.action().unwrap());
+    assert!(m.settings==Some(SettingsPage::DecimalCalculator));assert_eq!(m.frame.windows,before);
+    assert!(!m.open_notes);assert_eq!(m.front(),1);
 }

@@ -3049,13 +3049,14 @@ impl Manager{
    Action::Tile=>self.toggle_tile_layout(),
    Action::Minimize=>self.minimize_terminal(),
    #[cfg(not(feature="slint-about"))]
-   Action::Tools|Action::Calculator|Action::Converter|Action::Capacity=>{
+   Action::Tools|Action::Calculator|Action::Converter|Action::Capacity|Action::DecimalMode=>{
     // The existing native utility hub owns navigation and temporary state.
     // A shortcut opens a clean utility, never dispatches an app action.
     self.set_launcher(true);
     self.utility_origin=Some(UtilityOrigin::Apps);
     self.settings=Some(match action{
      Action::Calculator=>SettingsPage::Calculator,
+     Action::DecimalMode=>SettingsPage::DecimalCalculator,
      Action::Converter=>SettingsPage::Converter,
      Action::Capacity=>SettingsPage::Capacity,
      _=>SettingsPage::Utilities,
