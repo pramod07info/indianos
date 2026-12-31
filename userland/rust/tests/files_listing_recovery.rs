@@ -1265,6 +1265,7 @@ fn bounded_listing_rank_matches_reference_across_permutations_orders_and_scopes(
                     Order::NamesDescending=>expected.sort_by_key(|e|core::cmp::Reverse(e.1)),
                     Order::DirectoriesFirst=>expected.sort_by_key(|e|(core::cmp::Reverse(e.0),e.1)),
                     Order::ExtensionAscending=>expected.sort_by_key(|e|(e.0,if e.0{String::new()}else{ext(e.1)},e.1)),
+                    Order::NaturalAscending=>unreachable!("covered by natural ordering test"),
                 }
                 let (ranked,n)=b.ordered_matches();assert_eq!(n,expected.len());
                 for (actual,&(dir,name)) in ranked[..n].iter().zip(&expected){let actual=actual.unwrap();assert_eq!((actual.directory,actual.name.as_bytes()),(dir,name.as_bytes()));}
@@ -1615,4 +1616,31 @@ fn match_range_pointer_footer_has_explicit_mark_and_cancel_without_a_hidden_midd
     r.clear_query();
     assert_eq!(&reader_fields(&r,Page::ReaderMatchRange,None,b" ")[6].bytes()[..7],b"       ");
     assert!(!r.mark_match_cursor_range());assert_eq!(r.selected_range(),b"b");
+}
+
+#[test]
+fn natural_name_order_is_exact_total_and_survives_saved_view_restore(){
+    use files_browser::{natural_name_cmp,Order,Scope};
+    let names=["file1","file02","file2","file10","file10a","file002b","file3","file000"];
+    let mut sorted=names;sorted.sort_by(|a,b|natural_name_cmp(a.as_bytes(),b.as_bytes()));
+    assert_eq!(sorted,["file000","file1","file02","file2","file002b","file3","file10","file10a"]);
+    for a in names{for b in names{
+        let ab=natural_name_cmp(a.as_bytes(),b.as_bytes());
+        assert_eq!(ab,natural_name_cmp(b.as_bytes(),a.as_bytes()).reverse());
+        for c in names{if ab.is_le()&&natural_name_cmp(b.as_bytes(),c.as_bytes()).is_le(){
+            assert!(natural_name_cmp(a.as_bytes(),c.as_bytes()).is_le());
+        }}
+    }}
+    let mut b=files_browser::Browser::new();
+    b.refresh(b"f:file10\nf:file2\nd:file1\nf:file02\n").unwrap();
+    let selected=b.selected();
+    b.sort_by_natural_name();assert_eq!(b.selected(),selected);assert_eq!(b.order(),Order::NaturalAscending);
+    let (r,n)=b.ordered_matches();
+    assert_eq!(n,4);assert_eq!(r[..n].iter().map(|e|e.unwrap().name.as_bytes().to_vec()).collect::<Vec<_>>(),
+        [b"file1".to_vec(),b"file02".to_vec(),b"file2".to_vec(),b"file10".to_vec()]);
+    b.set_scope(Scope::Files);assert_eq!(b.order(),Order::NaturalAscending);
+    assert_eq!(b.save_view(),b"VIEW SAVED");
+    b.cycle_order();assert_eq!(b.order(),Order::Source);
+    assert_eq!(b.apply_view(),Ok(()));assert_eq!(b.order(),Order::NaturalAscending);
+    assert_eq!(b.scope(),Scope::Files);assert_eq!(b.selected(),selected);
 }

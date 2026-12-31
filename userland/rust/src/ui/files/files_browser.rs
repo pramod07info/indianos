@@ -14,7 +14,30 @@ pub const VIEW_LABEL_LIMIT: usize = 12;
 pub const NO_CHANGE_SELECTION: usize = usize::MAX;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Order { Source, NamesAscending, NamesDescending, DirectoriesFirst, ExtensionAscending }
+pub enum Order { Source, NamesAscending, NamesDescending, DirectoriesFirst, ExtensionAscending, NaturalAscending }
+
+pub fn natural_name_cmp(a:&[u8],b:&[u8])->core::cmp::Ordering{
+    use core::cmp::Ordering;
+    let (mut left,mut right)=(a,b);
+    while !left.is_empty()&&!right.is_empty(){
+        if left[0].is_ascii_digit()&&right[0].is_ascii_digit(){
+            let n=left.iter().take_while(|v|v.is_ascii_digit()).count();
+            let m=right.iter().take_while(|v|v.is_ascii_digit()).count();
+            let x=&left[..n];let y=&right[..m];
+            let x=&x[x.iter().position(|&v|v!=b'0').unwrap_or(n)..];
+            let y=&y[y.iter().position(|&v|v!=b'0').unwrap_or(m)..];
+            let order=x.len().cmp(&y.len()).then(x.cmp(y));
+            if order!=Ordering::Equal{return order;}
+            left=&left[n..];right=&right[m..];
+        }else{
+            let order=left[0].cmp(&right[0]);if order!=Ordering::Equal{return order;}
+            left=&left[1..];right=&right[1..];
+        }
+    }
+    // Equal numeric runs defer to the rest of the filename. Exact raw
+    // name order breaks ties (e.g. report02/report2), avoiding unstable rank.
+    left.len().cmp(&right.len()).then(a.cmp(b))
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scope { All, Files, Folders }
@@ -680,6 +703,13 @@ impl Browser {
         cleared
     }
 
+    /// Numeric runs are ordered by magnitude, never by integer parsing.
+    /// Preserve the exact selected identity and all active filters.
+    pub fn sort_by_natural_name(&mut self) {
+        self.order=Order::NaturalAscending;
+        self.revalidate_selection();
+    }
+
     pub fn sort_by_extension(&mut self) {
         self.order = Order::ExtensionAscending;
         self.revalidate_selection();
@@ -708,7 +738,7 @@ impl Browser {
             Order::Source => Order::NamesAscending,
             Order::NamesAscending => Order::NamesDescending,
             Order::NamesDescending => Order::DirectoriesFirst,
-            Order::DirectoriesFirst | Order::ExtensionAscending => Order::Source,
+            Order::DirectoriesFirst | Order::ExtensionAscending | Order::NaturalAscending => Order::Source,
         };
         self.revalidate_selection();
     }
@@ -750,6 +780,7 @@ impl Browser {
             let compare = |a: Entry, b: Entry| {
                 let names = a.name.as_bytes().cmp(b.name.as_bytes());
                 match view.order {
+                    Order::NaturalAscending => natural_name_cmp(a.name.as_bytes(),b.name.as_bytes()),
                     Order::NamesDescending => names.reverse(),
                     Order::DirectoriesFirst => b.directory.cmp(&a.directory).then(names),
                     Order::ExtensionAscending => a.directory.cmp(&b.directory).then_with(||
