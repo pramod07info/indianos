@@ -95,7 +95,7 @@ fn two(n:usize)->[u8;2]{[b'0'+(n/10%10) as u8,b'0'+(n%10) as u8]}
 fn three(n:usize)->[u8;3]{[b'0'+(n/100%10) as u8,b'0'+(n/10%10) as u8,b'0'+(n%10) as u8]}
 
 pub struct Editor<F:Flow=SaveFlow>{
-    flow:F,copy:Option<F>,ids:Ids,copy_name:[u8;NAME_LIMIT],copy_len:usize,
+    flow:F,copy:Option<F>,ids:Ids,display_large:bool,copy_name:[u8;NAME_LIMIT],copy_len:usize,
     copy_blocked:bool,screen:Screen,view_page:usize,
     message:Option<&'static [u8]>,fields:Fields,
 }
@@ -105,10 +105,15 @@ impl Editor<SaveFlow>{
 pub type LargeEditor=Editor<large_save::Save>;
 impl LargeEditor{
     pub fn open_large(name:Name,new:bool,bytes:&[u8])->Option<Self>{Self::start(name,new,bytes)}
+    pub fn open_compatible(name:Name,new:bool,bytes:&[u8])->Option<Self>{
+        if bytes.len()>BODY_LIMIT{return None;}
+        let mut editor=Self::start(name,new,bytes)?;
+        editor.display_large=false;editor.render();Some(editor)
+    }
 }
 impl<F:Flow> Editor<F>{
     fn start(name:Name,new:bool,bytes:&[u8])->Option<Self>{
-        let mut editor=Self{flow:F::open(name,new,bytes)?,copy:None,ids:Ids::new(),
+        let mut editor=Self{flow:F::open(name,new,bytes)?,copy:None,ids:Ids::new(),display_large:F::LARGE,
             copy_name:[0;NAME_LIMIT],copy_len:0,copy_blocked:false,screen:Screen::Edit,
             view_page:0,message:None,fields:Fields::empty()};
         editor.render();Some(editor)
@@ -157,7 +162,7 @@ impl<F:Flow> Editor<F>{
         let layout=draft.layout();
         let (row,col)=layout.locate(draft.cursor()).expect("cursor invariant");
         if self.screen==Screen::Tools{
-            if F::LARGE{
+            if self.display_large{
                 let mut title=*b"TOOLS R000 C00 C COPY";
                 title[7..10].copy_from_slice(&three(row+1));title[12..14].copy_from_slice(&two(col+1));
                 self.fields.set(0,&title);
@@ -191,7 +196,7 @@ impl<F:Flow> Editor<F>{
         match self.screen{
             Screen::Edit=>self.fields.set(3,b"ENT SAVE DN LF UP TOOL"),
             Screen::Preview=>{
-                if F::LARGE{
+                if self.display_large{
                     let mut footer=*b"ENT SAVE TAB L000/000R";
                     footer[14..17].copy_from_slice(&three(page+1));
                     footer[18..21].copy_from_slice(&three(layout.rows().len().div_ceil(2)));
@@ -250,12 +255,12 @@ impl<F:Flow> Editor<F>{
             (Screen::CopyName,3,0..=11)=>b'\n',
             (Screen::CopyName,3,13..=20)=>b'\t',
             // Save preview: tab cancellation only (never WRITE).
-            (Screen::Preview,3,9..=11) if F::LARGE=>b'\t',
-            (Screen::Preview,3,13) if F::LARGE=>UP,
-            (Screen::Preview,3,21) if F::LARGE=>DOWN,
-            (Screen::Preview,3,10..=12) if !F::LARGE=>b'\t',
-            (Screen::Preview,3,14) if !F::LARGE=>UP,
-            (Screen::Preview,3,20) if !F::LARGE=>DOWN,
+            (Screen::Preview,3,9..=11) if self.display_large=>b'\t',
+            (Screen::Preview,3,13) if self.display_large=>UP,
+            (Screen::Preview,3,21) if self.display_large=>DOWN,
+            (Screen::Preview,3,10..=12) if !self.display_large=>b'\t',
+            (Screen::Preview,3,14) if !self.display_large=>UP,
+            (Screen::Preview,3,20) if !self.display_large=>DOWN,
             // Receipt: only a local next page/edit, not return-to-Files.
             (Screen::Receipt,3,9..=15) if self.copy.is_none()=>UP,
             (Screen::Receipt,3,17..=21) if self.copy.is_none()=>DOWN,
@@ -284,8 +289,9 @@ impl<F:Flow> Editor<F>{
                 else if key==DOWN||matches!(key,0x20..=0x7e|8|127){
                     let draft=self.flow.edit().expect("edit screen invariant");
                     if matches!(key,8|127){draft.erase(true);}
-                    else if !draft.insert(if key==DOWN{b'\n'}else{key}){
-                        self.message=Some(if F::LARGE{b"256 BYTE LIMIT"}else{b"40 BYTE LIMIT"});
+                    else if (!self.display_large&&draft.bytes().len()>=BODY_LIMIT)||
+                        !draft.insert(if key==DOWN{b'\n'}else{key}){
+                        self.message=Some(if self.display_large{b"256 BYTE LIMIT"}else{b"40 BYTE LIMIT"});
                     }
                 }
             },

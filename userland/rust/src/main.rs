@@ -1313,20 +1313,22 @@ fn desktop_receive_fragmented(
     complete
 }
 #[cfg(feature="desktop-terminal")]
-fn desktop_execute_large(request:long_document::large_request::Request)->long_document::large_request::Reply{
+fn desktop_execute_large(request:long_document::large_request::Request,ids:&mut long_document::large_request::Ids)->long_document::large_request::Reply{
     use long_document::{large_request::{Request,Reply},fragmented::{Packets},
-        fragmented_transport::Family,fragmented_read::ReadReceipt,
+        fragmented_transport::Family,fragmented_read::{Query,ReadReceipt},
         fragmented_receipt::{Receipt,Outcome},snapshot::Snapshot};
     match request{
         Request::Read(query)=>{
-            suite_send(1,&query.encode());
-            let mut read=ReadReceipt::new(query);
+            let Some(wire)=ids.next().and_then(|id|Query::new(query.name(),id))else{return Reply::Read(query,Snapshot::Unavailable);};
+            suite_send(1,&wire.encode());
+            let mut read=ReadReceipt::new(wire);
             let complete=desktop_receive_fragmented(Family::Read,|packet|
                 read.observe(packet).then(||read.is_complete()));
             Reply::Read(query,if complete{read.finish()}else{Snapshot::Unavailable})
         },
         Request::Write(mutation)=>{
-            let header=mutation.header();let mode=header.mode();let name=header.name();let id=header.id();
+            let header=mutation.header();let mode=header.mode();let name=header.name();
+            let Some(id)=ids.next()else{return Reply::Write(mutation,Outcome::Uncertain);};
             let bytes=mutation.bytes();
             let packets=Packets::new(mode,name,id,bytes).expect("immutable mutation");
             if !desktop_send_fragmented(1,Family::Mutation,packets){
@@ -1615,6 +1617,8 @@ fn terminal_service(){
     let (mut notes, mut notes_registered)=(None::<desktop_notes::Notes>,false);
     #[cfg(feature="desktop-terminal")]
     let mut recent_notes=desktop_notes::Recents::new();
+    #[cfg(feature="desktop-terminal")]
+    let mut large_ids=long_document::large_request::Ids::new();
     let mut response=[0u8;72];
     loop{
         let len=terminal_receive(1,&mut response);
@@ -1686,6 +1690,9 @@ fn terminal_service(){
                             suite_send(1,&request[..n]);
                             let len=terminal_receive(1,&mut response);
                             form.reply(&response[8..8+len]);
+                        },
+                        desktop_notes::Action::LargeSubmit(request)=>{
+                            form.reply_large(desktop_execute_large(request,&mut large_ids));
                         },
                         desktop_notes::Action::LongSubmit(request)=>{
                             let Some(packet)=long_document::encode(request)else{exit(220);};

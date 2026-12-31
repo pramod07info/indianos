@@ -16,6 +16,37 @@ impl Mutation{
 pub enum Request{Read(Query),Write(Mutation)}
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub enum Reply{Read(Query,Snapshot),Write(Mutation,Outcome)}
+impl Request{
+    /// Compatibility adapter for the established 40-byte N2 path. It is
+    /// deliberately lossless: a longer value cannot enter this broker.
+    pub fn legacy(self)->Option<super::Request>{
+        match self{
+            Self::Read(query)=>Some(super::Request::Read(query.name())),
+            Self::Write(m)=>{
+                let body=super::Body::parse(m.bytes())?;let header=m.header();
+                Some(match header.mode(){Mode::Create=>super::Request::Create(header.name(),body),
+                    Mode::Replace=>super::Request::Replace(header.name(),body)})
+            }
+        }
+    }
+    pub fn legacy_reply(self,wire:&[u8])->Reply{
+        use super::{ReadReply,receipt::MutationReceipt};
+        match self{
+            Self::Read(query)=>Reply::Read(query,match ReadReply::decode(wire){
+                Some(ReadReply::Text(body))=>Snapshot::Text(Text::new(body.as_bytes()).expect("valid body")),
+                Some(ReadReply::Empty)=>Snapshot::Empty,Some(ReadReply::TooLong)=>Snapshot::TooLong,
+                Some(ReadReply::Unsupported)=>Snapshot::Unsupported,_=>Snapshot::Unavailable,
+            }),
+            Self::Write(m)=>{
+                let outcome=match MutationReceipt::decode(wire){
+                    Some(r) if Some(r.request())==self.legacy()=>if r.success(){Outcome::Committed}else{Outcome::Rejected},
+                    _=>Outcome::Uncertain,
+                };
+                Reply::Write(m,outcome)
+            },
+        }
+    }
+}
 /// The process owns its IDs and never wraps or repeats one while alive.
 /// Exhausting IDs disables further requests instead of reusing an old ACK.
 #[derive(Default)]

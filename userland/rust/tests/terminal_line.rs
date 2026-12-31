@@ -818,7 +818,7 @@ fn discard_stays_in_the_edit_session_until_a_physical_tab_closes_it() {
         let (reply, expected): (&[u8], _) = match action {
             NotesAction::Paint => (b"A", Decision::Complete(true)),
             NotesAction::Close => (b"C", Decision::Complete(false)),
-            NotesAction::Submit(_) | NotesAction::LongSubmit(_) | NotesAction::ListShared => panic!("discard cannot dispatch storage"),
+            NotesAction::Submit(_) | NotesAction::LongSubmit(_) | NotesAction::LargeSubmit(_) | NotesAction::ListShared => panic!("discard cannot dispatch storage"),
         };
         assert_eq!(Exchange::new(key, false).observe(reply), Ok(expected));
     }
@@ -2588,4 +2588,49 @@ fn native_document_font_policy_is_scoped_to_the_visible_longer_fields(){
     f.key(b'\n');f.reply_long(&ReadReply::Text(Body::parse(b"Ab+").unwrap()).encode());
     assert_eq!(f.document_rows(),[true;3]);assert_eq!(f.fields()[1],b">Ab+");
     assert_eq!(f.key(b'\t'),N::Close);assert_eq!(f.document_rows(),[false;3]);
+}
+
+#[test]
+fn native_256_byte_notes_mode_is_explicit_and_does_not_replace_the_short_or_40_byte_path(){
+    use desktop_notes::{Action as N,Notes};
+    use long_document::{large_request::{Request,Reply},fragmented_receipt::Outcome};
+    let mut f=Notes::new();
+    f.key(b'n');for &key in b"large"{f.key(key);}
+    assert_eq!(f.fields()[2],b"UP 256 BYTE EDITOR");
+    assert_eq!(f.key(0x10),N::Paint);
+    for _ in 0..255{assert_eq!(f.key(b'x'),N::Paint);}
+    assert_eq!(f.key(b' '),N::Paint);
+    assert_eq!(f.key(b'Q'),N::Paint);assert_eq!(f.fields()[3],b"256 BYTE LIMIT");
+    assert_eq!(f.key(b'\n'),N::Paint);assert_eq!(f.fields()[3],b"ENT SAVE TAB L007/007R");
+    let N::LargeSubmit(Request::Write(m))=f.key(b'\n')else{panic!("explicit second Enter")};
+    assert_eq!(m.bytes().len(),256);assert_eq!(m.bytes()[255],b' ');
+    f.reply_large(Reply::Write(m,Outcome::Committed));
+    assert_eq!(f.fields()[0],b"SAVED large");
+    assert_eq!(f.key(b'\t'),N::Paint);
+    assert_eq!(f.fields()[0],b"HOME CANVAS NOTES");
+    f.key(b'n');f.key(b'a');assert_eq!(f.key(0x0e),N::Paint);
+    assert_eq!(f.fields()[3],b"ENT SAVE DN LF UP TOOL");
+    let mut short=Notes::new();short.key(b'n');short.key(b'a');assert_eq!(short.key(b'\n'),N::Paint);
+    assert_eq!(short.fields()[0],b"NOTE TEXT");
+}
+#[test]
+fn native_256_byte_files_handoff_requires_confirmation_and_exact_read_identity(){
+    use desktop_notes::{Action as N,Notes,Recents};
+    use long_document::{large_request::{Request,Reply},fragmented_read::Query,snapshot::{Snapshot,Text}};
+    let name=terminal_fs::Name::parse(b"large").unwrap();
+    let mut notes=Notes::from_files(Recents::new(),name).unwrap();
+    assert_eq!(notes.key(0x10),N::Paint);
+    assert_eq!(notes.fields()[0],b"OPEN 256 BYTE NOTE");
+    assert_eq!(notes.key(b'\t'),N::Paint);
+    assert_eq!(notes.fields()[0],b"OPEN FILE IN NOTES");
+    assert_eq!(notes.key(0x10),N::Paint);
+    let N::LargeSubmit(Request::Read(q))=notes.key(b'\n')else{panic!("read confirmation")};
+    let body=[b'A';256];
+    notes.reply_large(Reply::Read(Query::new(name,2).unwrap(),Snapshot::Text(Text::new(&body).unwrap())));
+    assert_eq!(notes.fields()[3],b"CANNOT READ LONG NOTE");
+    let N::LargeSubmit(Request::Read(next))=notes.key(b'\n')else{panic!("explicit retry")};
+    assert_eq!(q,next);
+    notes.reply_large(Reply::Read(next,Snapshot::Text(Text::new(&body).unwrap())));
+    assert_eq!(notes.fields()[0],b"EDIT large C01");
+    assert_eq!(notes.key(b'\t'),N::Close);
 }
