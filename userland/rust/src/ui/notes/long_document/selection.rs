@@ -1,6 +1,6 @@
 //! Session-private multiline selection and clipboard. These operations only
 //! update a bounded draft or RAM clipboard; no file or broker authority.
-use super::{editor::DraftAccess,fragmented::MAX_DOCUMENT};
+use super::{editor::DraftAccess,fragmented::MAX_DOCUMENT,document_view::{Row,End,ROW_WIDTH}};
 
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub struct Selection{anchor:usize,focus:usize}
@@ -18,6 +18,18 @@ impl Selection{
     }
     pub fn focus(self)->usize{self.focus}
     pub fn anchor(self)->usize{self.anchor}
+}
+
+/// Exact selected cells for one displayed row. Bit zero is the caret
+/// marker, never text. A literal selected newline occupies the next blank
+/// cell; a soft wrap does not invent a selected byte.
+pub fn row_mask(row:Row,start:usize,end:usize)->u32{
+    let left=usize::from(row.start);let right=usize::from(row.end);
+    if right<left||right-left>ROW_WIDTH||start>=end{return 0;}
+    let first=start.max(left);let last=end.min(right+usize::from(row.kind==End::Hard));
+    if first>=last{return 0;}
+    let a=first-left+1;let b=last-left+1;
+    ((1u32<<b)-1)&!((1u32<<a)-1)
 }
 
 pub struct Clipboard{bytes:[u8;MAX_DOCUMENT],len:usize}
@@ -55,6 +67,19 @@ impl Drop for Clipboard{fn drop(&mut self){self.clear();}}
 mod tests{
     use super::*;
     use super::super::draft::{Draft,LargerDraft};
+    #[test]
+    fn selected_rows_include_real_newline_without_inventing_soft_wrap_bytes(){
+        use super::super::document_view::LargerLayout;
+        let layout=LargerLayout::new(b"abcdefghijklmnopqrstZ\n\nend").unwrap();
+        let rows=layout.rows();
+        assert_eq!(row_mask(rows[0],18,23),(1<<19)|(1<<20));
+        assert_eq!(row_mask(rows[1],18,23),(1<<1)|(1<<2)); // Z + LF
+        assert_eq!(row_mask(rows[2],18,23),1<<1); // empty line LF
+        assert_eq!(row_mask(rows[3],18,23),0);
+        assert_eq!(row_mask(rows[0],20,21),0);
+        assert_eq!(row_mask(rows[1],20,21),1<<1);
+        assert_eq!(row_mask(rows[1],22,22),0);
+    }
     #[test]
     fn backwards_range_cut_and_paste_preserve_whitespace_and_undo(){
         let mut draft=LargerDraft::open(b"first\nsecond  ").unwrap();

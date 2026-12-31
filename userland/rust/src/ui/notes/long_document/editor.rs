@@ -128,6 +128,19 @@ impl<F:Flow> Editor<F>{
             _=>[true;3],
         }
     }
+    /// Highlight only the selected bytes of the current two visible rows.
+    /// No selection styling survives leaving the local selection screen.
+    pub fn selection_masks(&self)->[u32;3]{
+        let mut masks=[0;3];
+        if self.screen!=Screen::Select{return masks;}
+        let draft=self.flow.draft();
+        let Some((start,end))=self.selection.and_then(|s|s.range(draft.bytes().len()))else{return masks;};
+        let layout=draft.layout();
+        if let Some((_,rows))=layout.page(draft.cursor()){
+            for (index,&row) in rows.iter().enumerate(){masks[index+1]=super::selection::row_mask(row,start,end);}
+        }
+        masks
+    }
     pub fn phase(&self)->Phase{self.copy.as_ref().unwrap_or(&self.flow).phase()}
     pub fn bytes(&self)->&[u8]{self.flow.draft().bytes()}
     fn start_review(&mut self){
@@ -460,6 +473,17 @@ mod tests{
     use super::*;
     use super::super::{Body,ReadReply,receipt::MutationReceipt};
     fn name()->Name{Name::parse(b"draft").unwrap()}
+    #[test]
+    fn visible_selection_masks_follow_cursor_pages_and_clear_on_cancel(){
+        let mut e=LargeEditor::open_large(name(),true,b"abcdefghijklmnopqrstZ\nend").unwrap();
+        e.key(UP);e.key(b's');
+        assert_eq!(e.selection_masks(),[0;3]);
+        for _ in 0..22{e.key(b'r');}
+        assert_eq!(e.selection_masks(),[0,0,0]); // cursor begins page two after LF
+        e.key(b'l');
+        assert_eq!(e.selection_masks(),[0,(1<<21)-2,1<<1]); // page one, Z
+        e.key(b'\t');assert_eq!(e.selection_masks(),[0;3]);
+    }
     #[test]
     fn native_selection_pointer_uses_exact_cells_and_never_saves_or_changes_on_cancel(){
         let mut e=LargeEditor::open_large(name(),true,b"hello world").unwrap();
