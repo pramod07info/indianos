@@ -58,3 +58,12 @@ partial editable prefix. The old Notes D reply parser cannot interpret
 a 64-byte D2 packet as its 20-byte text. Read classification stays pure;
 only the existing authorized broker would be able to provide the source
 bytes in a possible future integration.
+
+The isolated document layout now resolves the entire validated body into
+20-cell rows with distinct soft-wrap, literal-newline and end-of-document
+boundaries. It maps every byte insertion position to a row/column,
+including a trailing empty line and the exact soft-wrap boundary, and
+selects a two-row page without dropping bytes. Host tests reconstruct the
+exact body for every single-newline placement and every cursor offset up
+to the 40-byte limit, plus the all-newline case. This is a display/caret
+model only, still not a rendered or editable shipping Notes surface.

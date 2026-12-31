@@ -11,12 +11,16 @@ const NAME_AT:usize=8;
 const BODY_AT:usize=24;
 const _:()=assert!(BODY_AT+BODY_LIMIT==WIRE_BYTES);
 
+pub mod document_view;
+fn body_bytes_valid(text:&[u8])->bool{
+    text.len()<=BODY_LIMIT&&text.iter().all(|b|matches!(b,b'\n'|0x20..=0x7e))
+}
+
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub struct Body{bytes:[u8;BODY_LIMIT],len:u8}
 impl Body{
     pub fn parse(text:&[u8])->Option<Self>{
-        if text.is_empty()||text.len()>BODY_LIMIT||
-            text.iter().any(|b| !matches!(b, b'\n'|0x20..=0x7e)){return None;}
+        if text.is_empty()||!body_bytes_valid(text){return None;}
         let mut body=Self{bytes:[0;BODY_LIMIT],len:text.len() as u8};
         body.bytes[..text.len()].copy_from_slice(text);
         Some(body)
