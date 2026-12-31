@@ -10417,7 +10417,52 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
             # in intentionally nonnumeric source order. Sort through the
             # actual Overview pointer lane, without opening any captured file.
             start=len(session.output)
-            for key in ("c","f",*"file","tab","l","a"):
+            for key in ("c","f",*"file","tab","g","b","c","f",*"file02","tab","q"):
+                acknowledged_key(session,key,action)
+            bookmark=shot("bookmark-pointer-hidden")
+            verify_text_pixels(bookmark,"files-browser-1","FILE10")
+            verify_text_pixels(bookmark,"files-browser-3","BOOKMARK HIDDEN")
+            verify_text_pixels(bookmark,"files-browser-6","GO ENT F SHOW   BACK")
+            center=(bookmark[0]//2,bookmark[1]//2)
+            x,y,_=text_field_bounds(bookmark,"files-browser-6")
+            for dx in (30,9*12+8):
+                point=(x+dx,y+7)
+                move_pointer(session,center,point);boundary=len(session.output)
+                pointer_button(session,point,1)
+                session.until("desktop Files Reader tool acknowledged",20,since=boundary)
+                pointer_button(session,point,0);move_pointer(session,point,center)
+                if dx==30:
+                    refused=shot("bookmark-pointer-refused")
+                    verify_text_pixels(refused,"files-browser-0","FILES BOOKMARK")
+                    verify_text_pixels(refused,"files-browser-5","BOOKMARK FILTERED")
+                else:
+                    revealed=shot("bookmark-pointer-revealed")
+                    verify_text_pixels(revealed,"files-browser-2","> FILE FILE10")
+                    verify_text_pixels(revealed,"files-browser-5","REVEALED W O R J BACK")
+            for key in ("w","o","r","j","q","i"):
+                acknowledged_key(session,key,action)
+            rules=shot("bookmark-pointer-rules")
+            verify_text_pixels(rules,"files-browser-4","NAME RULE BLOCKS")
+            verify_text_pixels(rules,"files-browser-6","P SHOW R LIST   BACK")
+            point=(x+16*12+30,y+7)
+            move_pointer(session,center,point);boundary=len(session.output)
+            pointer_button(session,point,1)
+            session.until("desktop Files Reader action acknowledged",20,since=boundary)
+            pointer_button(session,point,0);move_pointer(session,point,center)
+            verify_text_pixels(shot("bookmark-pointer-rules-back"),"files-browser-0","FILES BOOKMARK")
+            acknowledged_key(session,"i",action)
+            point=(x+30,y+7)
+            move_pointer(session,center,point);boundary=len(session.output)
+            pointer_button(session,point,1)
+            session.until("desktop Files Reader tool acknowledged",20,since=boundary)
+            pointer_button(session,point,0);move_pointer(session,point,center)
+            minimal=shot("bookmark-pointer-minimal")
+            verify_text_pixels(minimal,"files-browser-2","> FILE FILE10")
+            verify_text_pixels(minimal,"files-browser-5","MINIMAL W O R J BACK")
+            for key in ("w","o","r","j"):
+                acknowledged_key(session,key,action)
+            verify_text_pixels(shot("bookmark-pointer-restored"),"files-browser-2","> FILE FILE02")
+            for key in ("c","f",*"file","tab","g","l","a"):
                 acknowledged_key(session,key,action)
             blocked=shot("shortlist-capacity-blocked")
             verify_text_pixels(blocked,"files-browser-1","ADD 4 FREE 3")
