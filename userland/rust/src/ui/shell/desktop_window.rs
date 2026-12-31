@@ -1690,6 +1690,8 @@ impl Manager{
      #[cfg(not(feature="slint-about"))]
      CommandTarget::Calculator=>SettingsPage::Calculator,
      #[cfg(not(feature="slint-about"))]
+     CommandTarget::DecimalMode=>SettingsPage::DecimalCalculator,
+     #[cfg(not(feature="slint-about"))]
      CommandTarget::Converter=>SettingsPage::Converter,
      #[cfg(not(feature="slint-about"))]
      CommandTarget::Capacity=>SettingsPage::Capacity,

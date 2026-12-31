@@ -168,7 +168,7 @@ fn command(target: CommandTarget) -> Icon {
         CommandTarget::AccessTools => Icon::Access,
         CommandTarget::DisplayTools => Icon::Display,
         CommandTarget::WindowOverlap => Icon::Windows,
-        CommandTarget::Calculator => Icon::Calculator,
+        CommandTarget::Calculator | CommandTarget::DecimalMode => Icon::Calculator,
         CommandTarget::Converter => Icon::Converter,
         CommandTarget::Capacity => Icon::DataSize,
         CommandTarget::DockQuick => Icon::Apps,

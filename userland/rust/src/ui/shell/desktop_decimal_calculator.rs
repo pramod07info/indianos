@@ -457,7 +457,7 @@ mod tests{
   type_keys(&mut c,b"e2=");assert_eq!(text(c),b"1.25");
   type_keys(&mut c,b".5");assert_eq!(text(c),b"0.5");
  }
- fn native_fixture(w:u16,h:u16)->super::super::Manager{
+ fn native_base(w:u16,h:u16)->super::super::Manager{
   use super::super::Manager;
   let mut wire=[0u8;64];wire[..4].copy_from_slice(b"IWM1");wire[4..8].copy_from_slice(&1u32.to_le_bytes());
   wire[8..10].copy_from_slice(&w.to_le_bytes());wire[10..12].copy_from_slice(&h.to_le_bytes());wire[12]=1;
@@ -465,7 +465,10 @@ mod tests{
    for (off,v) in [(0,x),(2,y),(4,320),(6,240)]{wire[at+off..at+off+2].copy_from_slice(&v.to_le_bytes());}
    wire[at+8]=1;
   }
-  let mut m=Manager::new(&wire).unwrap();
+  Manager::new(&wire).unwrap()
+ }
+ fn native_fixture(w:u16,h:u16)->super::super::Manager{
+  let mut m=native_base(w,h);
   m.control(b"Ka").unwrap();m.control(b"Ks").unwrap();
   for k in b"commands"{m.control(&[b'Q',*k]).unwrap();}m.control(b"K\n").unwrap();
   for k in b"math"{m.control(&[b'Q',*k]).unwrap();}m.control(b"K\n").unwrap();
@@ -618,6 +621,24 @@ mod tests{
   }
  }
 
+ #[test]fn decimal_search_alias_opens_existing_native_keypad_only_after_review(){
+  use super::super::{CommandTarget,SettingsPage};
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=native_base(w,h);let original=m.frame.windows;
+   m.control(b"Ka").unwrap();m.control(b"Ks").unwrap();
+   for k in b"commands"{m.control(&[b'Q',*k]).unwrap();}m.control(b"K\n").unwrap();
+   click_native(&mut m,290,h-56);assert!(m.command_palette().unwrap().review_mode());
+   for k in b"temperature"{m.control(&[b'Q',*k]).unwrap();}
+   assert_eq!(m.command_palette().unwrap().single().unwrap().target,CommandTarget::DecimalMode);
+   m.control(b"K\n").unwrap();
+   assert_eq!(m.command_preview().unwrap().target,CommandTarget::DecimalMode);
+   assert!(m.settings!=Some(SettingsPage::DecimalCalculator));
+   assert_eq!(m.frame.windows,original);
+   click_native(&mut m,250,h-80);
+   assert!(m.settings==Some(SettingsPage::DecimalCalculator));assert_eq!(m.frame.windows,original);
+   assert!(!m.open_notes);assert_eq!(m.decimal_calculator,DecimalCalculator::new());
+  }
+ }
  #[test]fn conversion_use_is_explicit_and_preserves_records_memory_and_pending_expressions(){
   use super::super::SettingsPage;
   for (w,h) in [(640u16,480u16),(1280,800)]{
