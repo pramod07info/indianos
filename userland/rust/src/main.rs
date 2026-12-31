@@ -1281,6 +1281,42 @@ fn desktop_publish_named_mutation(reply:&[u8]){
     if &updated[8..8+n]!=b"UPDATED"{exit(218);}
     suite_send(3,reply);write(b"desktop broker committed named selected-volume mutation and refreshed Files");
 }
+#[cfg(any(feature="desktop-init",feature="desktop-terminal"))]
+fn desktop_send_fragmented(peer:u32,family:long_document::fragmented_transport::Family,
+    frames:impl IntoIterator<Item=[u8;long_document::WIRE_BYTES]>)->bool{
+    long_document::fragmented_transport::send_acked(family,frames,|frame,ack|{
+        suite_send(peer,frame);
+        let mut response=[0u8;72];let n=terminal_receive(peer,&mut response);
+        ack.matches(&response[8..8+n])
+    })
+}
+#[cfg(feature="desktop-init")]
+fn desktop_snapshot_document(name:terminal_fs::Name)->long_document::snapshot::Snapshot{
+    use long_document::snapshot::{Probe,Snapshot};
+    let mut path=[0u8;24];let len=name.path(&mut path);let mut buffer=[0u8;256];
+    // Only the selected shared leaf and a held read-only descriptor.
+    // Probe requires actual EOF (even at the exact capacity) and close.
+    let token=file_handle_call(1,&path[..len],0,1,&mut buffer,0);
+    if token==0||token==u64::MAX{return Snapshot::Unavailable;}
+    let mut probe=Probe::new();
+    while let Some(amount)=probe.next_capacity(){
+        let count=file_handle_call(2,b"",token,0,&mut buffer,amount);
+        if !probe.observe(count,&buffer){break;}
+    }
+    let closed=file_handle_call(5,b"",token,0,&mut buffer,0)==0;
+    probe.finish(closed)
+}
+#[cfg(feature="desktop-init")]
+fn desktop_long_query(query:long_document::fragmented_read::Query){
+    use long_document::{fragmented_read::ReplyPackets,fragmented_transport::Family};
+    let snapshot=desktop_snapshot_document(query.name());
+    if !desktop_send_fragmented(3,Family::Read,ReplyPackets::new(query,&snapshot)){
+        // Do not reinterpret an interrupted stream as another command.
+        write(b"desktop broker rejected interrupted long read response");
+        exit(219);
+    }
+    write(b"desktop broker complete bounded descriptor snapshot");
+}
 #[cfg(feature="desktop-init")]
 fn desktop_long_document(request:long_document::Request){
     use long_document::{Request,ReadReply,receipt::MutationReceipt};
@@ -1380,6 +1416,11 @@ fn terminal_exchange_with_start(byte:u8,begin:bool,start:Option<&[u8]>)->bool{
                     suite_send(3,&reply);
                     write(b"R055 PID1 measured persistent note through bounded broker");
                 }
+            },
+            #[cfg(feature="desktop-init")]
+            message if message.starts_with(b"Q3")=>{
+                if let Some(query)=long_document::fragmented_read::Query::decode(message){desktop_long_query(query);}
+                else{suite_send(3,b"E");}
             },
             #[cfg(feature="desktop-init")]
             message if message.starts_with(b"N2")=>{
