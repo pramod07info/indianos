@@ -98,6 +98,19 @@ impl Pane {
     pub fn reader_left_from_pointer(&mut self,first:bool)->bool{
         if !self.active||self.reader.editing(){return false;}
         match self.page{
+            Page::Bookmark=>{
+                if self.listing_status==ListingStatus::Ready&&self.model.mark_present(){
+                    self.key(if first{b'\n'}else{b'f'});
+                }else if first{self.key(b'r');}
+                true
+            },
+            Page::BookmarkRules|Page::ShortlistRules=>{
+                let entry=if self.page==Page::BookmarkRules{self.model.marked()}else{self.model.focused_shortlist_entry()};
+                if self.listing_status==ListingStatus::Ready&&entry.is_some_and(|item|self.model.entry_blocks(item).is_some()){
+                    self.key(if first{b'p'}else{b'r'});
+                }else if first{self.key(b'r');}
+                true
+            },
             Page::Shortlist=>{
                 if self.listing_status==ListingStatus::Ready{
                     self.key(if first {b'a'}else{b'\n'});
@@ -150,7 +163,7 @@ impl Pane {
         if !self.active{return;}
         if self.page==Page::Listing&&self.filter_draft.is_none()&&self.listing_status==ListingStatus::Ready{
             self.open_reader(false);
-        }else if matches!(self.page,Page::Shortlist|Page::ShortlistHelp|Page::ShortlistBatch(_)|Page::Overview|Page::ViewChoices(_)|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_,_)){
+        }else if matches!(self.page,Page::Bookmark|Page::BookmarkRules|Page::ShortlistRules|Page::Shortlist|Page::ShortlistHelp|Page::ShortlistBatch(_)|Page::Overview|Page::ViewChoices(_)|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_,_)){
             self.key(b'\t');
         }else if matches!(self.page,Page::Reader|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange)&&!self.reader.editing(){
             // The right lane now displays BACK, not O READ. Use the same

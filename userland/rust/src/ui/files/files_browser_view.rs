@@ -387,8 +387,9 @@ pub fn bookmark_fields(browser:&Browser,status:ListingStatus,preview:&[u8])->[Fi
         lines[4].push(b"I RULES U CLEAR R");
     } else { lines[1].push(b"NO BOOKMARK"); }
     lines[5].push(preview);
-    lines[6].push(if status==ListingStatus::Unavailable { b"R RETRY TAB BACK" }
-        else { b"ENTER GO F SHOW TAB" });
+    lines[6].push(if status==ListingStatus::Unavailable { b"R RETRY         BACK" }
+        else if !browser.mark_present(){b"R LIST          BACK"}
+        else { b"GO ENT F SHOW   BACK" });
     lines
 }
 
@@ -486,7 +487,9 @@ pub fn entry_rule_fields(browser: &Browser, status: ListingStatus, bookmark: boo
         lines[5] = Field::new();
         lines[5].push(preview);
     }
-    lines[6].push(b"TAB BACK R REFRESH");
+    lines[6].push(if status==ListingStatus::Unavailable{b"R RETRY         BACK"}
+        else if entry.is_some_and(|item|browser.entry_blocks(item).is_some()){b"P SHOW R LIST   BACK"}
+        else{b"R LIST          BACK"});
     lines
 }
 

@@ -2055,3 +2055,24 @@ fn shortlist_pointer_controls_fit_exact_lanes_and_help_preserves_commands() {
     assert_eq!(&unavailable[6].bytes()[..7],b"R RETRY");
     assert_eq!(&unavailable[6].bytes()[16..],b"BACK");
 }
+
+#[test]
+fn bookmark_and_rule_pointer_lanes_admit_only_valid_reviewed_targets() {
+    use files_browser_view::{bookmark_fields,entry_rule_fields};
+    let mut b=Browser::new();
+    let ready=ListingStatus::refresh(&mut b,b"f:readme\nd:docs\n");
+    assert_eq!(bookmark_fields(&b,ready,b"")[6].bytes(),b"R LIST          BACK");
+    assert!(b.remember());
+    assert_eq!(bookmark_fields(&b,ready,b"")[6].bytes(),b"GO ENT F SHOW   BACK");
+    b.toggle_shortlist();
+    b.set_scope(Scope::Folders);
+    let rule=entry_rule_fields(&b,ready,true,b"");
+    assert_eq!(rule[2].bytes(),b"SCOPE BLOCKS");
+    assert_eq!(rule[5].bytes(),b"P MINIMAL REVEAL");
+    assert_eq!(rule[6].bytes(),b"P SHOW R LIST   BACK");
+    assert_eq!(entry_rule_fields(&b,ready,false,b"")[6].bytes(),b"P SHOW R LIST   BACK");
+    b.refresh(b"d:docs\n").unwrap();
+    assert_eq!(bookmark_fields(&b,ready,b"")[6].bytes(),b"R LIST          BACK");
+    assert_eq!(entry_rule_fields(&b,ready,true,b"")[6].bytes(),b"R LIST          BACK");
+    assert_eq!(entry_rule_fields(&b,ListingStatus::Unavailable,true,b"")[6].bytes(),b"R RETRY         BACK");
+}
