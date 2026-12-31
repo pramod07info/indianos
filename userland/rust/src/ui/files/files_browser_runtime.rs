@@ -199,6 +199,29 @@ impl Pane {
                 true
             },
             Page::SavedViewRuleDetail(_,_)=>{if first{self.key(b'p');}true},
+            Page::ReaderCompare=>{
+                let model=&self.reader.comparison;
+                let key=if model.baseline_len().is_none(){if first{b'b'}else{b'h'}}
+                    else if model.can_restore(){if first{b'y'}else{b'h'}}
+                    else if first{b'h'}else{b'm'};
+                self.reader_key(key);
+                true
+            },
+            Page::ReaderCompareRun=>{
+                if self.reader.comparison.selected_run(self.reader.bytes()).is_some_and(|run|run.current_bounds().is_some()){
+                    self.reader_key(if first{b'o'}else{b'e'});
+                }
+                true
+            },
+            Page::ReaderCompareClear|Page::ReaderCompareReplace=>{
+                if first&&self.reader.comparison.baseline_len().is_some(){self.reader_key(b'\n');}
+                true
+            },
+            Page::ReaderCompareHelp|Page::ReaderCompareMore=>{
+                if first{self.reader_key(b'h');}
+                true
+            },
+            Page::ReaderCompareInfo=>true,
             Page::ReaderHelp|Page::ReaderMore=>{
                 if first{self.reader_key(b'h');}
                 true
@@ -241,7 +264,7 @@ impl Pane {
             self.open_reader(false);
         }else if matches!(self.page,Page::Bookmark|Page::BookmarkRules|Page::ShortlistRules|Page::Shortlist|Page::ShortlistHelp|Page::ShortlistBatch(_)|Page::ShortlistOrder(_)|Page::Overview|Page::ViewChoices(_)|Page::SavedViews|Page::SavedViewPreview|Page::SavedViewImpact|Page::SavedViewShown|Page::SavedViewHidden|Page::SavedViewChange{..}|Page::ExtensionGroups|Page::ListingChanges|Page::ListingChangeSummary|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_,_)){
             self.key(b'\t');
-        }else if matches!(self.page,Page::Reader|Page::ReaderHelp|Page::ReaderMore|Page::ReaderInfo|Page::ReaderJump|Page::ReaderTrail(_)|Page::ReaderSearch|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange)&&!self.reader.editing(){
+        }else if (matches!(self.page,Page::Reader|Page::ReaderHelp|Page::ReaderMore|Page::ReaderInfo|Page::ReaderJump|Page::ReaderTrail(_)|Page::ReaderSearch|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange)||self.page.is_reader_compare())&&!self.reader.editing(){
             // The right lane now displays BACK, not O READ. Use the same
             // listing return as physical Tab. Never interpret a query
             // editor or another tool page as an implicit close.
@@ -292,6 +315,8 @@ impl Pane {
                 self.model.focus_shortlist_row(usize::from(row)),
             Page::Reader=>self.reader.select_visible_row(usize::from(row)),
             Page::ReaderMatches=>self.reader.select_visible_match(usize::from(row)),
+            Page::ReaderCompare=>self.reader.with_comparison(|model,bytes,_|model.focus_visible_row(bytes,row as usize)),
+            Page::ReaderInspect=>self.reader.with_inspector(|model,bytes|model.focus_visible_row(bytes,row as usize)),
             _=>false,
         };
         if selected{self.preview_len=0;}

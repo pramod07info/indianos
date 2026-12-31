@@ -995,7 +995,7 @@ fn comparison_replace_recovers_exact_prior_capture_without_changing_reader_locat
     assert!(r.comparison.can_restore());
     assert!(r.with_comparison(|c,b,k|c.capture(b,k,true))); // identical replacement keeps recovery
     let before=r.location();let visits=r.tools.visit_position();
-    assert_eq!(reader_fields(&r,Page::ReaderCompare,None,b" ")[6].bytes(),b"Y UNDO H KEYS TAB BACK");
+    assert_eq!(reader_fields(&r,Page::ReaderCompare,None,b" ")[6].bytes(),b"Y UNDO H KEYS   BACK");
     assert!(r.with_comparison(|c,b,_|c.restore(b)));
     assert!(!r.comparison.can_restore());assert_eq!(r.comparison.baseline_len(),Some(128));
     assert!(r.comparison.baseline_clipped());
@@ -1030,7 +1030,8 @@ fn compare_runs_split_at_each_kind_and_never_extend_past_capture_limit() {
     let run = r.comparison.selected_run(r.bytes()).unwrap();
     assert_eq!((run.first.offset,run.last.offset,run.len()), (0,127,128));
     let rows = reader_fields(&r, Page::ReaderCompareRun, None, b" ");
-    assert_eq!(rows[6].bytes(), b"128 LIMIT TAB BACK");
+    assert_eq!(rows[5].bytes(), b"128 LIMIT R MARK");
+    assert_eq!(rows[6].bytes(), b"O FIRST E LAST  BACK");
     assert!(r.comparison_run_action(false, true)); assert_eq!(r.selected_range().len(), 128);
     r.load(b"new file", false);
     assert!(!r.comparison_run_action(false, true));
@@ -1431,7 +1432,7 @@ fn baseline_replace_review_reports_exact_old_and_new_without_mutating_recovery()
     use files_browser_view::{reader_fields,Page};
     let mut r=Reader::new();r.load(b"abc",false);
     let review=reader_fields(&r,Page::ReaderCompareReplace,None,b" ");
-    assert_eq!(review[5].bytes(),b"SAVE BASELINE FIRST");assert_eq!(review[6].bytes(),b"TAB CANCEL");
+    assert_eq!(review[5].bytes(),b"SAVE BASELINE FIRST");assert_eq!(review[6].bytes(),b"                BACK");
     assert!(r.with_comparison(|m,b,c|m.capture(b,c,false)));
     r.load(b"ad",true);
     let old=r.comparison.totals(r.bytes());
@@ -1440,7 +1441,7 @@ fn baseline_replace_review_reports_exact_old_and_new_without_mutating_recovery()
     assert_eq!(review[1].bytes(),b"OLD 3 NEW 2");
     assert_eq!(review[2].bytes(),b"CHANGE 1 EQUAL 1");
     assert_eq!(review[3].bytes(),b"ADD 0 REMOVE 1");
-    assert_eq!(review[6].bytes(),b"ENTER APPLY TAB CANCEL");
+    assert_eq!(review[6].bytes(),b"APPLY           BACK");
     assert_eq!(r.comparison.totals(r.bytes()),old);assert!(!r.comparison.can_restore());
     assert!(r.with_comparison(|m,b,c|m.capture(b,c,true)));assert!(r.comparison.can_restore());
     assert!(r.with_comparison(|m,b,_|m.restore(b)));assert_eq!(r.comparison.totals(r.bytes()),old);
@@ -2223,4 +2224,30 @@ fn reader_history_pointer_focus_does_not_travel_until_explicit_go() {
     assert_eq!(view[6].bytes(),b"GO ENT N PAGE   BACK");
     assert!(r.select_visit(2));
     assert_eq!(r.location(),4);
+}
+
+#[test]
+fn compare_and_inspector_pointer_focus_are_scoped_to_visible_captured_rows() {
+    use files_browser::reader::{Reader,compare::Filter};
+    let mut r=Reader::new();r.load(b"abc",false);
+    r.with_comparison(|model,bytes,clipped|assert!(model.capture(bytes,clipped,false)));
+    r.load(b"aXcd",true);
+    r.with_comparison(|model,bytes,_|{
+        model.set_filter(Filter::Differences,bytes);
+        assert!(model.focus_visible_row(bytes,1));
+        assert_eq!(model.selected,3);
+        assert!(!model.focus_visible_row(bytes,2));
+        assert_eq!(model.selected,3);
+    });
+    let location=r.location();
+    let visits=r.tools.visit_position();
+    r.with_inspector(|model,bytes|{
+        let expected=model.page(bytes).0[1].unwrap().value;
+        assert!(model.focus_visible_row(bytes,1));
+        assert_eq!(model.selected,expected);
+        assert!(!model.focus_visible_row(bytes,3));
+    });
+    assert_eq!(r.location(),location);
+    assert_eq!(r.tools.visit_position(),visits);
+    assert_eq!(r.bytes(),b"aXcd");
 }

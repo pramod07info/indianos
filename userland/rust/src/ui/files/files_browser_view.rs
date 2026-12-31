@@ -1025,11 +1025,11 @@ fn comparison_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIEL
         let labels: [&[u8]; 7] = if page == Page::ReaderCompareHelp {
             [b"COMPARE KEYS 1/2", b"B SAVE X REVIEW",
              b"U CLEAR Y UNDO F FMT", b"D DIFF C CHANGE",
-             b"A ADDED R REMOVED", b"S ALL E EQUAL", b"H MORE TAB BACK"]
+             b"A ADDED R REMOVED", b"S ALL E EQUAL", b"H MORE          BACK"]
         } else {
             [b"COMPARE KEYS 2/2", b"UP DOWN SELECT",
              b"N NEXT P PREV PAGE", b"G FIRST L LAST", b"J/K NEXT/PREV REGION",
-             b"O JUMP I INFO M RUN", b"H FIRST TAB BACK"]
+             b"O JUMP I INFO M RUN", b"H FIRST         BACK"]
         };
         for (row, label) in rows.iter_mut().zip(labels) { row.push(label); }
         return rows;
@@ -1049,9 +1049,13 @@ fn comparison_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIEL
                 rows[i].push(label); optional_hex(&mut rows[i],a);
                 rows[i].push(b" TO "); optional_hex(&mut rows[i],b);
             }
-            rows[5].push(if run.current_bounds().is_some() { b"O FIRST E LAST R MARK" } else { b"NO CURRENT BYTES" });
-        } else { rows[2].push(b"NO SELECTED BYTE"); }
-        rows[6].push(if reader.clipped() || model.baseline_clipped() { b"128 LIMIT TAB BACK" } else { b"TAB BACK" });
+            rows[5].push(if reader.clipped()||model.baseline_clipped(){
+                if run.current_bounds().is_some(){b"128 LIMIT R MARK"}else{b"128 LIMIT NO CURRENT"}
+            }else if run.current_bounds().is_some(){b"O FIRST E LAST R MARK"}else{b"NO CURRENT BYTES"});
+        } else { rows[2].push(b"NO SELECTED BYTE");
+            if reader.clipped()||model.baseline_clipped(){rows[5].push(b"128 LIMIT");}
+        }
+        rows[6].push(if model.selected_run(current).is_some_and(|run|run.current_bounds().is_some()){b"O FIRST E LAST  BACK"}else{b"                BACK"});
         return rows;
     }
     if page==Page::ReaderCompareClear {
@@ -1061,9 +1065,9 @@ fn comparison_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIEL
             rows[2].push(if model.can_restore(){b"RECOVERY ALSO CLEARED"}else{b"NO PRIOR BASELINE"});
             rows[3].push(b"CURRENT READER KEPT");
             rows[4].push(b"NO DISK WRITE NO UNDO");
-            rows[6].push(b"ENTER CLEAR TAB CANCEL");
+            rows[6].push(b"CLEAR           BACK");
         }else{
-            rows[1].push(b"NO BASELINE TO CLEAR");rows[6].push(b"TAB BACK");
+            rows[1].push(b"NO BASELINE TO CLEAR");rows[6].push(b"                BACK");
         }
         return rows;
     }
@@ -1091,10 +1095,10 @@ fn comparison_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIEL
         rows[4].push(if reader.clipped() || model.baseline_clipped() { b"FIRST 128 ONLY" } else { b"COMPLETE SNAPSHOTS" });
         if replacing {
             rows[5].push(if model.baseline_len().is_some(){b"READ ONLY  SESSION ONLY"}else{b"SAVE BASELINE FIRST"});
-            rows[6].push(if model.baseline_len().is_some(){b"ENTER APPLY TAB CANCEL"}else{b"TAB CANCEL"});
+            rows[6].push(if model.baseline_len().is_some(){b"APPLY           BACK"}else{b"                BACK"});
         }else{
             rows[5].push(b"MATCH BY BYTE OFFSET");
-            rows[6].push(if model.can_restore() { b"UNDO READY TAB BACK" } else { b"TAB BACK" });
+            rows[6].push(if model.can_restore() { b"UNDO READY      BACK" } else { b"                BACK" });
         }
         return rows;
     }
@@ -1143,7 +1147,7 @@ fn comparison_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIEL
         rows[5].push(b"/");
         rows[5].number(total);
     } else if reader.clipped() || model.baseline_clipped() { rows[5].push(b"FIRST 128 ONLY"); }
-    rows[6].push(if model.can_restore() { b"Y UNDO H KEYS TAB BACK" } else { b"H KEYS M RUN TAB BACK" });
+    rows[6].push(if model.baseline_len().is_none(){b"B SAVE H KEYS   BACK"}else if model.can_restore(){b"Y UNDO H KEYS   BACK"}else{b"H KEYS M RUN    BACK"});
     rows
 }
 

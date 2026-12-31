@@ -133,6 +133,11 @@ impl Compare {
         let i = list[..n].iter().position(|&x| x == self.selected).unwrap_or(0) as i32;
         self.selected = list[i.saturating_add(delta).clamp(0, n as i32 - 1) as usize];
     }
+    pub fn focus_visible_row(&mut self,current:&[u8],row:usize)->bool{
+        let Some(delta)=self.page(current).0.get(row).copied().flatten()else{return false;};
+        self.selected=delta.offset;
+        true
+    }
     pub fn edge(&mut self, current: &[u8], last: bool) {
         let (list, n) = self.offsets(current);
         if n > 0 { self.selected = list[if last { n - 1 } else { 0 }]; }
