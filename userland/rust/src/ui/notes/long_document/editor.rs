@@ -397,6 +397,42 @@ mod tests{
     use super::super::{Body,ReadReply,receipt::MutationReceipt};
     fn name()->Name{Name::parse(b"draft").unwrap()}
     #[test]
+    fn full_large_editor_page_count_and_pointer_navigation_remain_exact(){
+        use super::super::{fragmented_receipt::Outcome,large_request::{Request as LargeRequest,Reply}};
+        let mut e=LargeEditor::open_large(name(),true,b"").unwrap();
+        for _ in 0..256{assert_eq!(e.key(DOWN),Action::Paint);}
+        assert_eq!(e.bytes(),&[b'\n';256]);
+        e.key(b'x');assert_eq!(e.fields()[3],b"256 BYTE LIMIT");
+        e.key(UP);assert_eq!(e.fields()[0],b"TOOLS R257 C01 C COPY");
+        e.key(b'\t');e.key(b'\n');
+        assert_eq!(e.fields()[3],b"ENT SAVE TAB L129/129R");
+        assert!(e.pointer_cell(3,13));assert_eq!(e.fields()[3],b"ENT SAVE TAB L128/129R");
+        for _ in 0..128{e.key(UP);}
+        assert_eq!(e.fields()[3],b"ENT SAVE TAB L001/129R");
+        assert!(e.pointer_cell(3,21));assert_eq!(e.fields()[3],b"ENT SAVE TAB L002/129R");
+        assert!(!e.pointer_cell(3,0));
+        let Action::Request(LargeRequest::Write(m))=e.key(b'\n')else{panic!("physical Enter required")};
+        assert_eq!(m.bytes(),&[b'\n';256]);
+        assert_eq!(e.reply(&Reply::Write(m,Outcome::Committed)),Some(name()));
+        assert_eq!(e.fields()[0],b"SAVED draft");
+    }
+    #[test]
+    fn larger_copy_does_not_replace_original_draft_and_uncertainty_requires_exact_receipt(){
+        use super::super::{fragmented::Mode,fragmented_receipt::Outcome,large_request::{Request as LargeRequest,Reply},snapshot::{Snapshot,Text}};
+        let mut b=[b'A';256];b[255]=b' ';
+        let mut e=LargeEditor::open_large(name(),false,&b).unwrap();
+        e.key(UP);e.key(b'c');for &k in b"copy"{e.key(k);}
+        e.key(b'\n');let Action::Request(LargeRequest::Write(m))=e.key(b'\n')else{panic!("copy confirmation")};
+        assert_eq!(m.header().mode(),Mode::Create);assert_eq!(m.header().name(),Name::parse(b"copy").unwrap());
+        assert_eq!(m.bytes(),&b);
+        e.reply(&Reply::Write(m,Outcome::Uncertain));assert_eq!(e.phase(),Phase::Uncertain);
+        let Action::Request(LargeRequest::Read(q))=e.key(b'\n')else{panic!("verify copy")};
+        e.reply(&Reply::Read(q,Snapshot::Text(Text::new(&b).unwrap())));
+        assert_eq!(e.fields()[0],b"COPIED copy");
+        assert_eq!(e.key(b'\t'),Action::Paint);assert_eq!(e.fields()[0],b"EDIT draft C01");
+        assert_eq!(e.bytes(),&b);
+    }
+    #[test]
     fn actual_four_fields_and_physical_keys_share_exact_multiline_draft(){
         let mut e=Editor::open(name(),true,b"").unwrap();
         assert_eq!(e.fields()[0],b"EDIT draft C01");
