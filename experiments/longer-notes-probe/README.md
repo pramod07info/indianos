@@ -192,3 +192,11 @@ Incomplete, stale, reordered or malformed reply streams become
 Unavailable rather than an editable prefix. This is a tested pure
 protocol, not a native broker feature or a change to current 40-byte
 Notes acceptance.
+
+The 256-byte candidate reuses the same native two-row wrapping and caret
+implementation, not a second editor layout. Row endpoints now use u16
+so byte 256 and the 257th row of an all-newline document are representable.
+The 40-byte native editor still has the original independent 41-row
+capacity. All candidate lengths, reconstructable exact row bytes, every
+caret boundary, trailing empty row and the two-row page mapping are
+host-tested; a larger native draft and live N3 integration remain pending.
