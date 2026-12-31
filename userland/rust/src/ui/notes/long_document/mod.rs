@@ -20,7 +20,7 @@ pub mod snapshot;
 pub mod fragmented_receipt;
 pub mod fragmented_read;
 pub mod fragmented_transport;
-#[cfg(test)]
+#[cfg(any(test,feature="desktop-init"))]
 pub mod fragmented_exchange;
 fn supported_text_bytes(text:&[u8])->bool{
     text.iter().all(|b|matches!(b,b'\n'|0x20..=0x7e))

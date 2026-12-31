@@ -1322,6 +1322,24 @@ fn desktop_long_query(query:long_document::fragmented_read::Query){
     write(b"desktop broker complete bounded descriptor snapshot");
 }
 #[cfg(feature="desktop-init")]
+fn desktop_long_mutation(ready:long_document::fragmented::ReadyDocument){
+    use long_document::{fragmented::Mode,fragmented_receipt::ReceiptPackets,fragmented_transport::Family};
+    let header=ready.header();let bytes=ready.bytes();
+    let mut path=[0u8;24];let mut data=[0u8;256];
+    let len=header.name().path(&mut path);data[..bytes.len()].copy_from_slice(bytes);
+    // The staged whole document is the only VFS call. Same selected leaf
+    // and PID1 create/replace authority as existing Notes. No fallback.
+    let op=if header.mode()==Mode::Create{3}else{5};
+    let success=vfs_call(op,&path[..len],b"",&mut data,bytes.len())==0;
+    if success{desktop_refresh_files();}
+    let packets=ReceiptPackets::new(header.mode(),header.name(),header.id(),bytes,success)
+        .expect("validated complete document");
+    if !desktop_send_fragmented(3,Family::Receipt,packets){
+        write(b"desktop broker interrupted long mutation receipt");exit(219);
+    }
+    if success{write(b"desktop broker committed complete fragmented named mutation and refreshed Files");}
+}
+#[cfg(feature="desktop-init")]
 fn desktop_long_document(request:long_document::Request){
     use long_document::{Request,ReadReply,receipt::MutationReceipt};
     let mut path=[0u8;24];let mut data=[0u8;256];
@@ -1363,6 +1381,25 @@ fn terminal_exchange_with_start(byte:u8,begin:bool,start:Option<&[u8]>)->bool{
     loop{
         let len=terminal_receive(3,&mut response);
         let message=&response[8..8+len];
+        #[cfg(feature="desktop-init")]
+        if message.starts_with(b"N3"){
+            // Collection reserves this turn's one authenticated physical
+            // Enter request before any frame is accepted. No other message
+            // may borrow that admission or cause a partial VFS operation.
+            use long_document::fragmented_exchange::Collection;
+            let Some(mut collected)=Collection::begin(&mut exchange,message)else{
+                suite_send(3,b"E");continue;
+            };
+            let complete=collected.receive_remaining(||{
+                let mut packet=[0u8;72];let n=terminal_receive(3,&mut packet);
+                packet[8..8+n].try_into().ok()
+            },|ack|suite_send(3,ack));
+            if !complete{suite_send(3,b"E");continue;}
+            let ready=collected.take_ready().expect("complete transaction");
+            drop(collected);
+            desktop_long_mutation(ready);
+            continue;
+        }
         #[cfg(feature="desktop-init")]
         match exchange.observe(message){
             Ok(terminal_broker::Decision::Complete(editing))=>return editing,
