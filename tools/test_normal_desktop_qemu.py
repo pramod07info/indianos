@@ -9656,6 +9656,16 @@ def rejected_namespaces(qemu: str, iso: Path, ovmf: Path, fixture_tool: Path,
         denied_boot(qemu, iso, ovmf, disk, folder, f"namespace-{kind}")
 
 
+def verify_notes_content_rejection(frame, status: str) -> None:
+    """Exact retained Notes rejection footer and read-only Reader hint.
+
+    The Notes field starts at client y=162 and the Terminal footer at 181.
+    Preserve the exact 19-row displacement; no tolerance or glyph skipping.
+    """
+    verify_text_pixels(frame,"terminal",status)
+    verify_text_pixels(frame,"terminal","TAB THEN O READER",(0,-19))
+
+
 def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Path,
                               original: bytes, folder: Path) -> None:
     # Independent healthy GPT fixture with ordinary accessible bytes which
@@ -9704,8 +9714,7 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                 verify_text_pixels(shot(filename+"-confirmation"), "terminal", filename.upper(), (0,-38))
                 acknowledged_key(session,"ret")
                 failed=shot(filename+"-limit")
-                verify_text_pixels(failed,"terminal",status)
-                verify_text_pixels(failed,"terminal","TAB THEN O READER",(0,-18))
+                verify_notes_content_rejection(failed,status)
                 if any(marker in session.output[boundary:] for marker in (
                         NAMED_COMMIT.encode(), b"desktop broker read named selected-volume file")):
                     raise AssertionError("Unsupported Notes content was committed or accepted as editable")
@@ -11541,10 +11550,14 @@ def main() -> None:
         parallel = args.parallel_preview_repeat and can_parallel_preview_repeat()
         print("Healthy desktop schedule: " + ("independent preview repeat parallel" if parallel
                                               else "sequential"), flush=True)
-        timed_phase("healthy-and-repeat", healthy_desktop_boots, args.qemu, args.iso.resolve(), args.ovmf.resolve(),
-                              disk, artifacts, original, parallel)
+        # The Notes content fixture is independent of the selected healthy
+        # disk. Qualify its short rejection/Reader journey before the
+        # expensive full physical pair; retain all the same assertions,
+        # fixture, screenshots and deadlines.
         timed_phase("notes-content-limits", notes_content_limits_boot, args.qemu, args.iso.resolve(), args.ovmf.resolve(),
                     args.fixture_tool.resolve(), original, artifacts)
+        timed_phase("healthy-and-repeat", healthy_desktop_boots, args.qemu, args.iso.resolve(), args.ovmf.resolve(),
+                              disk, artifacts, original, parallel)
         disk.write_bytes(original)
         timed_phase("abrupt-reboot", abrupt_reboot, args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk, artifacts)
         disk.write_bytes(original)

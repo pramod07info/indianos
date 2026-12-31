@@ -214,6 +214,35 @@ for key in runtime_choices():
         self.assertTrue(any("'q;quit'" in e for e in errors), errors)
 
 
+class NotesContentRejectionPixels(unittest.TestCase):
+    def test_reader_hint_uses_exact_native_field_geometry_and_status(self):
+        # Derive the relative row from the actual production Notes layout,
+        # not a generous band or a second guessed screenshot coordinate.
+        source=(ROOT/"userland/rust/src/ui/shared/notes_menu_layout.rs").read_text()
+        rows=tuple(map(int,source.split("FIELD_ROWS:[u16;4]=[",1)[1].split("]",1)[0].split(",")))
+        self.assertEqual(rows,(123,143,162,181))
+        for width,height in ((640,480),(1280,800)):
+            for status in ("FILE OVER 20 BYTES","NOT PLAIN TEXT","UNREADABLE OR NOT TEXT"):
+                for shift in (0,1,-1):
+                    pixels=bytearray(width*height*3)
+                    x,footer,_=harness.text_field_bounds((width,height,pixels),"terminal")
+                    for y,label in ((footer,status),(footer+rows[2]-rows[3]+shift,"TAB THEN O READER")):
+                        for column,char in enumerate(label):
+                            for dy in range(14):
+                                for dx in range(10):
+                                    if harness.GLYPHS[char][dy//2]&(1<<(4-dx//2)):
+                                        at=((y+dy)*width+x+column*12+dx)*3
+                                        pixels[at:at+3]=b"\xff\xff\xff"
+                    frame=(width,height,bytes(pixels))
+                    if shift==0:
+                        harness.verify_notes_content_rejection(frame,status)
+                        with self.assertRaises(AssertionError):
+                            harness.verify_notes_content_rejection(frame,"WRONG STATUS")
+                    else:
+                        with self.assertRaises(AssertionError):
+                            harness.verify_notes_content_rejection(frame,status)
+
+
 class NotesHelpPhysicalInput(unittest.TestCase):
     def test_all_early_help_rows_match_the_existing_native_notes_reference(self):
         import re
