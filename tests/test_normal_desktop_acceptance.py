@@ -1835,12 +1835,49 @@ class NormalDesktopControls(unittest.TestCase):
             # History replay adds the four staged expression fields and
             # exact retained history after explicit Clear. Keep all earlier
             # checks and require this new ordered sequence independently.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 615)
+            # Division/remainder adds 33 actual quotient/rational/decimal and return checks.
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 737)
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
                     ("calculator-history-result","16")]
             actual=[(check[0],check[1]) for check in new_checks]
             self.assertTrue(any(actual[i:i+5]==replay for i in range(len(actual)-4)))
+            for values in [("16","0","16","1","DECIMAL EXACT","16"),
+                           ("-4","-1","-9","2","DECIMAL EXACT","-4.5"),
+                           ("8","2","42","5","DECIMAL EXACT","8.4"),
+                           ("2","1","7","3","DECIMAL TRUNCATED","2.33333333")]:
+                division=[("calculator-division-"+field,value) for field,value in zip(
+                    ("quotient","remainder","numerator","denominator","decimal-mode","decimal-value"),values)]
+                self.assertTrue(any(actual[i:i+len(division)]==division for i in range(len(actual))))
+            decimal=[("decimal-calc-value","0.3"),("decimal-calc-status","RESULT")]
+            self.assertTrue(any(actual[i:i+len(decimal)]==decimal for i in range(len(actual))))
+            blocked=[("decimal-calc-value","0.512"),("decimal-calc-status","THREE PLACES MAX")]
+            self.assertEqual(sum(actual[i:i+len(blocked)]==blocked for i in range(len(actual))),2)
+            truncated=[("decimal-calc-value","2.333"),("decimal-calc-status","RESULT TRUNCATED")]
+            self.assertTrue(any(actual[i:i+len(truncated)]==truncated for i in range(len(actual))))
+            history=[("decimal-history-"+field,value) for field,value in
+                     (("first","7"),("operator","DIV"),("second","3"),("result","2.333"),("accuracy","TRUNCATED 3 PLACES"))]
+            self.assertTrue(any(actual[i:i+len(history)]==history for i in range(len(actual))))
+            memory=[("decimal-memory-register","EMPTY"),("decimal-memory-input","2.333"),
+                    ("decimal-memory-next","2.333"),("decimal-memory-register","2.333"),
+                    ("decimal-memory-register","4.666"),("decimal-memory-next","6.999"),
+                    ("decimal-memory-register","2.333"),("decimal-memory-register","4.666"),
+                    ("decimal-memory-register","4.666"),("decimal-calc-first","9"),
+                    ("decimal-calc-value","4.666")]
+            relevant=[i for i in actual if i[0].startswith("decimal-memory-") or i in memory[-2:]]
+            self.assertTrue(any(relevant[i:i+len(memory)]==memory for i in range(len(relevant))))
+            self.assertEqual([entry[1] for entry in actual if entry[0]=="unit-review-result"],
+                             ["212","37.777","328.083","62.137","220.462","39.37","26.417","378.541","62.137","1076.391"])
+            self.assertEqual([entry[1] for entry in actual if entry[0]=="unit-review-accuracy"],
+                             ["EXACT CONVERSION","TRUNCATED 3 PLACES"])
+            self.assertIn(("decimal-calc-status","CONVERTED EXACT"),actual)
+            self.assertEqual([entry[1] for entry in actual if entry[0]=="unit-formula-numerator"],["9","5","125000000"])
+            self.assertEqual([entry[1] for entry in actual if entry[0]=="unit-formula-denominator"],["5","9","473176473"])
+
+            self.assertTrue(any(actual[i:i+2]==[("decimal-calc-first","9"),("decimal-calc-value","1")] for i in range(len(actual))))
+
+
+
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-byte-order"],
                 ["BYTE ORDER VIEW","BIG ENDIAN","80 00 00 01","LITTLE ENDIAN","01 00 00 80","NO MEMORY READ","80 00 00 01","16 BIT WORD HALVES","HIGH WORD","LOW WORD","SIGNED WORD HALVES","80 00 00 01","SWAP PREVIEW ONLY","80 00 00 01","80 00 00 01"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-word-half-value"],["32768","8000","1","1","-32768","8000","1","1","16777344","1000080","98304","18000"])

@@ -1,5 +1,5 @@
 use super::*;
-const ROUTE_COUNT:usize=if cfg!(feature="slint-about"){8}else{29};
+const ROUTE_COUNT:usize=if cfg!(feature="slint-about"){8}else{30};
 fn manager()->Manager{
  let mut bytes=[0u8;64];
  bytes[..4].copy_from_slice(b"IWM1");
@@ -33,38 +33,38 @@ fn palette_ranks_exact_titles_and_combined_keywords_and_bounds_pages(){
  assert_eq!(p.count(),ROUTE_COUNT);
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Files);
  assert!(p.item(4).is_none());
- assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  1/2 "}else{b"29 RESULTS 1/8 "});
+ assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  1/2 "}else{b"30 RESULTS 1/8 "});
  assert!(!p.move_page(false));
  assert!(p.move_page(true));
- assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  2/2 "}else{b"29 RESULTS 2/8 "});
+ assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  2/2 "}else{b"30 RESULTS 2/8 "});
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Accessibility);
  #[cfg(not(feature="slint-about"))]
  {
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"29 RESULTS 3/8 ");
+  assert_eq!(&p.page_status(),b"30 RESULTS 3/8 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::Organizer);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::ScreenCheck);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"29 RESULTS 4/8 ");
+  assert_eq!(&p.page_status(),b"30 RESULTS 4/8 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::LayoutReview);
   assert_eq!(p.item(1).unwrap().target,CommandTarget::Checkpoint);
   assert_eq!(p.item(2).unwrap().target,CommandTarget::ThemeStudio);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::ThemeRecipes);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"29 RESULTS 5/8 ");
+  assert_eq!(&p.page_status(),b"30 RESULTS 5/8 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::DesktopTour);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::WindowOverlap);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"29 RESULTS 6/8 ");
+  assert_eq!(&p.page_status(),b"30 RESULTS 6/8 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::Notes);
   assert_eq!(p.item(1).unwrap().target,CommandTarget::Calculator);
   assert_eq!(p.item(2).unwrap().target,CommandTarget::Converter);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::Capacity);
-  assert!(p.move_page(true));assert_eq!(&p.page_status(),b"29 RESULTS 7/8 ");
+  assert!(p.move_page(true));assert_eq!(&p.page_status(),b"30 RESULTS 7/8 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::DockQuick);
   assert_eq!(p.item(1).unwrap().target,CommandTarget::DockPins);assert_eq!(p.item(2).unwrap().target,CommandTarget::HindiLabels);assert_eq!(p.item(3).unwrap().target,CommandTarget::SessionChanges);
-  assert!(p.move_page(true));assert_eq!(&p.page_status(),b"29 RESULTS 8/8 ");
-  assert_eq!(p.item(0).unwrap().target,CommandTarget::FocusLayout);assert!(p.item(1).is_none());
+  assert!(p.move_page(true));assert_eq!(&p.page_status(),b"30 RESULTS 8/8 ");
+  assert_eq!(p.item(0).unwrap().target,CommandTarget::FocusLayout);assert_eq!(p.item(1).unwrap().target,CommandTarget::DecimalMode);assert!(p.item(2).is_none());
  }
  assert!(!p.move_page(true));
  for &b in b"view contrast"{p.key(b);}
@@ -1679,7 +1679,7 @@ fn dock_status_and_recent_pin_destinations_share_real_modal_state_and_recovery()
   hit(&mut m,dock_quick::cell(panel,8));
   assert!(m.status_tray.is_open());assert_eq!(m.front(),2);assert_eq!(m.frame.windows,windows);
   m.control(b"Ka").unwrap();assert!(!m.status_tray.is_open());
-  for (steps,pin) in [(1,Pin::FocusLayout),(2,Pin::Favorites),(3,Pin::Status),(4,Pin::Recent)]{
+  for (steps,pin) in [(1,Pin::DecimalMode),(2,Pin::FocusLayout),(3,Pin::Favorites),(4,Pin::Status),(5,Pin::Recent)]{
    click(&mut m,550,height-24);hit(&mut m,dock_quick::pin_entry(panel));
    hit(&mut m,dock_quick::pin_cell(panel,2,false));hit(&mut m,dock_quick::pin_cell(panel,2,true));
    for _ in 0..steps{hit(&mut m,dock_quick::pin_cell(panel,0,true));}
@@ -1694,6 +1694,7 @@ fn dock_status_and_recent_pin_destinations_share_real_modal_state_and_recovery()
    hit(&mut m,dock_quick::pin_cell(panel,8,false));assert_eq!(m.dock_pins.values[0],pin);
    hit(&mut m,dock_quick::pin_cell(panel,0,false));
    assert_eq!(m.status_tray.is_open(),pin==Pin::Status);assert_eq!(m.recent_open(),pin==Pin::Recent);assert_eq!(m.favorite_open(),pin==Pin::Favorites);assert_eq!(m.organizer.page==Some(OrganizerPage::FocusMode),pin==Pin::FocusLayout);
+   assert_eq!(m.settings==Some(SettingsPage::DecimalCalculator),pin==Pin::DecimalMode);
    assert_eq!(m.recent_commands,history);assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),2);
    assert!(!m.open_notes);
    // Pointer click at the existing dock Close tile dismisses either view.
@@ -2321,4 +2322,25 @@ fn command_focus_layout_pin_uses_same_modal_route_and_does_not_apply_focus(){
     assert_eq!(m.organizer.page,Some(OrganizerPage::FocusMode));
     assert!(!m.organizer.focus_layout.has_review());
     assert_eq!(m.frame.windows,before);assert_eq!(m.front(),1);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn confirmed_decimal_command_pin_opens_the_same_native_mode_without_launching_an_app(){
+    use dock_quick::Pin;
+    let mut m=manager();let before=m.frame.windows;let initial=m.dock_pins.values;
+    app_search(&mut m);click(&mut m,260,360);let h=m.frame.height;click(&mut m,290,h-56);
+    type_bytes(&mut m,b"temperature");
+    m.control(b"K\n").unwrap();assert_eq!(m.command_preview().unwrap().target,CommandTarget::DecimalMode);
+    assert_eq!(Pin::for_command(CommandTarget::DecimalMode),Some(Pin::DecimalMode));
+    assert_eq!(m.dock_pins.values,initial);
+    click(&mut m,250,h-56);assert!(m.command_pin_review());
+    click(&mut m,100,h-80); // Cancel preview using the existing bottom review control.
+    assert_eq!(m.dock_pins.values,initial);assert!(!m.command_pin_review());
+    click(&mut m,250,h-56);assert!(m.command_pin_review());
+    click(&mut m,100,h-127);assert_eq!(m.dock_pins.values[0],Pin::DecimalMode);
+    assert!(m.settings.is_none());assert_eq!(m.frame.windows,before);
+    m.run_quick_action(Pin::DecimalMode.action().unwrap());
+    assert!(m.settings==Some(SettingsPage::DecimalCalculator));assert_eq!(m.frame.windows,before);
+    assert!(!m.open_notes);assert_eq!(m.front(),1);
 }

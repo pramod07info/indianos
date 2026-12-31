@@ -1,5 +1,7 @@
 //! Optional native desktop status tray; only compositor-owned facts enter it.
 use super::{SceneRow, WindowFrame};
+#[cfg(not(feature="slint-about"))]
+use super::focus_layout::ReferenceState;
 
 #[derive(Clone,Copy)]
 pub(super) struct Snapshot {
@@ -7,6 +9,7 @@ pub(super) struct Snapshot {
  pub tiled:bool,pub pointer:(u16,u16),pub primary:bool,
  pub large_pointer:bool,pub mono_pointer:bool,pub contrast:bool,pub palette:&'static [u8],
  pub aids:u16,pub large_labels:bool,pub focus_outline:bool,pub cool_focus:bool,
+ #[cfg(not(feature="slint-about"))] pub focus_reference:ReferenceState,
  #[cfg(not(feature="slint-about"))] pub access_flags:(u8,u16,u16),
 }
 #[derive(Clone,Copy,PartialEq,Eq,Default)]
@@ -29,7 +32,7 @@ pub(super) enum Page{Overview,Windows,Display,Input,Pins,Diagnostics,Geometry,Vi
  #[cfg(not(feature="slint-about"))] CompareAidGroup(u8),
 }
 #[derive(Clone,Copy,PartialEq,Eq)]
-pub(super) enum Action{Open(Page),Back,Freeze,Resume,#[cfg(not(feature="slint-about"))] BeginSessionClear,#[cfg(not(feature="slint-about"))] InspectSessionChange(u8),#[cfg(not(feature="slint-about"))] StepSessionAid(bool),#[cfg(not(feature="slint-about"))] StepSessionEntry(bool),#[cfg(not(feature="slint-about"))] ToggleHistory,#[cfg(not(feature="slint-about"))] ConfirmSessionClear,#[cfg(not(feature="slint-about"))] CancelSessionClear,SetPin(Pin),ResetPin,CaptureCheckpoint,ClearCheckpoint,#[cfg(not(feature="slint-about"))] UndoCheckpoint,#[cfg(not(feature="slint-about"))] RedoCheckpoint,#[cfg(not(feature="slint-about"))] UndoPin,#[cfg(not(feature="slint-about"))] RedoPin,Close}
+pub(super) enum Action{Open(Page),Back,Freeze,Resume,#[cfg(not(feature="slint-about"))] FocusLayout,#[cfg(not(feature="slint-about"))] BeginSessionClear,#[cfg(not(feature="slint-about"))] InspectSessionChange(u8),#[cfg(not(feature="slint-about"))] StepSessionAid(bool),#[cfg(not(feature="slint-about"))] StepSessionEntry(bool),#[cfg(not(feature="slint-about"))] ToggleHistory,#[cfg(not(feature="slint-about"))] ConfirmSessionClear,#[cfg(not(feature="slint-about"))] CancelSessionClear,SetPin(Pin),ResetPin,CaptureCheckpoint,ClearCheckpoint,#[cfg(not(feature="slint-about"))] UndoCheckpoint,#[cfg(not(feature="slint-about"))] RedoCheckpoint,#[cfg(not(feature="slint-about"))] UndoPin,#[cfg(not(feature="slint-about"))] RedoPin,Close}
 #[derive(Clone,Copy)]
 struct Button{label:&'static [u8],action:Action}
 const HOME:[Button;7]=[
@@ -50,6 +53,10 @@ const DETAIL:[Button;3]=[
  Button{label:b"BACK",action:Action::Back},
  Button{label:b"HOLD SNAPSHOT",action:Action::Freeze},
  Button{label:b"CLOSE",action:Action::Close},
+];
+#[cfg(not(feature="slint-about"))]
+const WINDOW_DETAILS:[Button;4]=[
+ DETAIL[0],DETAIL[1],DETAIL[2],Button{label:b"FOCUS LAYOUT",action:Action::FocusLayout},
 ];
 #[cfg(not(feature="slint-about"))]
 const POINTER_EDGES:Button=Button{label:b"POINTER EDGES",action:Action::Open(Page::PointerEdges)};
@@ -406,6 +413,12 @@ impl Tray{
   let left=Self::left(width);
   (left..left+WIDTH).contains(&i32::from(x))&&(TOP..TOP+HEIGHT).contains(&i32::from(y))
  }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn held_for_focus_review(&self)->Option<Snapshot>{self.frozen}
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn return_from_focus_review(&mut self,held:Option<Snapshot>){
+  self.open();self.page=Some(Page::Windows);self.frozen=held;self.focus=Some(3);
+ }
  fn controls(&self)->&'static [Button]{
   match self.page{#[cfg(feature="slint-about")] Some(Page::Overview)=>&HOME,
    #[cfg(not(feature="slint-about"))] Some(Page::Overview)=>&HOME_NATIVE,Some(Page::Pins)=>&PINS,
@@ -427,6 +440,7 @@ impl Tray{
    #[cfg(not(feature="slint-about"))] Some(Page::CompareVisual)=>&VISUAL_COMPARE,
    #[cfg(feature="slint-about")] Some(Page::CompareWindows|Page::CompareVisual)=>&COMPARE,
    Some(Page::CompareDisplay)=>&COMPARE,
+   #[cfg(not(feature="slint-about"))] Some(Page::Windows)=>&WINDOW_DETAILS,
    #[cfg(not(feature="slint-about"))] Some(Page::Input) if self.frozen.is_some()=>&HELD_INPUT,
    #[cfg(not(feature="slint-about"))] Some(Page::Input)=>&LIVE_INPUT,
    #[cfg(not(feature="slint-about"))] Some(Page::CompareHeldInput)=>&COMPARE,
@@ -580,6 +594,7 @@ impl Tray{
    Action::UndoCheckpoint=>{if let Some(prior)=self.checkpoint_undo.take(){self.checkpoint_redo=Some(self.checkpoint);self.checkpoint=prior;}},
    #[cfg(not(feature="slint-about"))]
    Action::RedoCheckpoint=>{if let Some(next)=self.checkpoint_redo.take(){self.checkpoint_undo=Some(self.checkpoint);self.checkpoint=next;}},
+   #[cfg(not(feature="slint-about"))] Action::FocusLayout=>{}, // Manager opens the existing live review.
    Action::Close=>self.close(),
   }
  }
@@ -610,7 +625,14 @@ impl Tray{
   let mut line=Line::new();
   match pin{
    Pin::Active=>line.push(if live.front==1{b"FILES ACTIVE"}else{b"TERMINAL ACTIVE"}),
-   Pin::Layout=>line.push(if live.tiled{b"TILED LAYOUT"}else{b"FLOATING LAYOUT"}),
+   Pin::Layout=>{
+    #[cfg(not(feature="slint-about"))]
+    if live.focus_reference==ReferenceState::Ready{
+     line.push(if live.front==1{b"FOCUS FILES"}else{b"FOCUS TERMINAL"});
+     return line;
+    }
+    line.push(if live.tiled{b"TILED LAYOUT"}else{b"FLOATING LAYOUT"});
+   },
    Pin::Pointer=>{line.push(b"XY ");line.pair(live.pointer,b" ");},
    Pin::WorkArea=>{line.push(b"AREA ");line.pair((live.width,live.height.saturating_sub(90)),b" X ");},
    Pin::Visible=>{line.number(live.visible());line.push(b" VISIBLE");},
@@ -783,7 +805,14 @@ fn details(page:Page,s:Snapshot,pin:Pin)->[Line;4]{
    rows[0].push(b"ACTIVE APP  ");rows[0].push(if s.front==1{b"FILES"}else{b"TERMINAL"});
    rows[1].push(b"VISIBLE WINDOWS  ");rows[1].number(s.visible());
    rows[2].push(b"LAYOUT  ");rows[2].push(if s.tiled{b"TILED"}else{b"FLOATING"});
+   #[cfg(feature="slint-about")]
    rows[3].push(b"TAB OR ARROWS  ENTER SELECT");
+   #[cfg(not(feature="slint-about"))]
+   rows[3].push(match s.focus_reference{
+    ReferenceState::None=>b"TAB OR ARROWS  ENTER SELECT",
+    ReferenceState::Ready=>b"FOCUS RESTORE READY",
+    ReferenceState::Stale=>b"FOCUS REFERENCE STALE",
+   });
   },
   Page::Windows=>{
    for (slot,name) in [(0,b"FILES".as_slice()),(1,b"TERMINAL".as_slice())]{
@@ -992,6 +1021,7 @@ mod tests {
   Snapshot{width:640,height:480,front:1,tiled:false,pointer:(11,99),primary:false,
    large_pointer:false,mono_pointer:false,contrast:false,palette:b"CRYSTAL LIGHT",
    aids:0,large_labels:false,focus_outline:false,cool_focus:false,
+   #[cfg(not(feature="slint-about"))] focus_reference:ReferenceState::None,
    #[cfg(not(feature="slint-about"))] access_flags:(0,0,0),windows:[
     WindowFrame{x:12,y:61,width:340,height:230,minimized:false},
     WindowFrame{x:28,y:70,width:340,height:230,minimized:true},
@@ -1921,6 +1951,61 @@ mod tests {
   assert!(m.status_tray.is_open());assert_eq!(m.organizer.page,None);
   m.control(b"Ka").unwrap();
   assert_eq!(&m.wire()[12..48],&wire[12..48]);
+ }
+
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn focus_reference_status_is_truthful_and_window_details_opens_only_the_existing_live_review(){
+  use super::super::{DesktopFrame,Manager,OrganizerPage};
+  for (w,h) in [(640,480),(1280,800)]{
+   let s=snapshot();
+   let mut m=Manager::new(&DesktopFrame{width:w,height:h,front:1,launcher:false,
+    windows:s.windows,pointer_x:10,pointer_y:20}.wire()).unwrap();
+   let click=|m:&mut Manager,x:u16,y:u16|{
+    let [xl,xh]=x.to_le_bytes();let [yl,yh]=y.to_le_bytes();
+    assert!(m.control(&[b'M',xl,xh,yl,yh,1]).is_some());
+    assert!(m.control(&[b'M',xl,xh,yl,yh,0]).is_some());
+   };
+   assert_eq!(m.status_snapshot().focus_reference,ReferenceState::None);
+   click(&mut m,602,h-24);click(&mut m,94,h-72);
+   click(&mut m,278,h-255);click(&mut m,278,h-72);
+   let focused=m.frame.windows;
+   assert_eq!(m.status_snapshot().focus_reference,ReferenceState::Ready);
+   assert_eq!(details(Page::Overview,m.status_snapshot(),Pin::Active)[3].bytes(),b"FOCUS RESTORE READY");
+   m.control(b"Ka").unwrap();click(&mut m,w-100,18);
+   let left=Tray::left(w);
+   let (x,y)=Tray::button_origin(0);click(&mut m,(left+x+30)as u16,(y+12)as u16);
+   assert!(m.status_tray.page==Some(Page::Windows));
+   let before=m.status_snapshot();m.status_tray.apply(Action::Freeze,before);
+   let (x,y)=Tray::button_origin(3);click(&mut m,(left+x+30)as u16,(y+12)as u16);
+   assert!(!m.status_tray.is_open());assert_eq!(m.organizer.page,Some(OrganizerPage::FocusMode));
+   assert_eq!(m.frame.windows,focused);assert_eq!(m.frame.front,2);
+   assert!(!m.organizer.focus_layout.has_review());
+   click(&mut m,94,h-255);assert!(m.organizer.focus_layout.has_review());
+   click(&mut m,94,h-72);
+   assert!(m.status_tray.page==Some(Page::Windows));assert_eq!(m.status_tray.focus,Some(3));
+   assert_eq!(m.status_tray.frozen.unwrap().windows,before.windows);
+   assert_eq!(m.frame.windows,focused);assert!(!m.organizer.focus_layout.has_review());
+   m.control(b"Ka").unwrap();click(&mut m,w-100,18);
+   let held=m.status_snapshot();m.status_tray.apply(Action::Freeze,held);
+   m.control(&[b'P',1]).unwrap();
+   let live=m.status_snapshot();assert_eq!(live.focus_reference,ReferenceState::Stale);
+   assert_eq!(details(Page::Overview,live,Pin::Active)[3].bytes(),b"FOCUS REFERENCE STALE");
+   assert_eq!(details(Page::Overview,m.status_tray.frozen.unwrap(),Pin::Active)[3].bytes(),b"FOCUS RESTORE READY");
+  }
+ }
+
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn pinned_layout_readout_uses_only_the_live_valid_focus_reference(){
+  let mut tray=Tray::default();let mut s=snapshot();tray.open();tray.apply(Action::SetPin(Pin::Layout),s);
+  assert_eq!(tray.readout(s).bytes(),b"FLOATING LAYOUT");
+  s.focus_reference=ReferenceState::Ready;assert_eq!(tray.readout(s).bytes(),b"FOCUS FILES");
+  tray.apply(Action::Freeze,s);
+  s.front=2;assert_eq!(tray.readout(s).bytes(),b"FOCUS TERMINAL");
+  assert_eq!(tray.frozen.unwrap().front,1);
+  s.focus_reference=ReferenceState::Stale;s.windows[0].minimized=false;s.windows[1].minimized=false;
+  assert_eq!(tray.readout(s).bytes(),b"FLOATING LAYOUT");
+  s.tiled=true;assert_eq!(tray.readout(s).bytes(),b"TILED LAYOUT");
+  assert_eq!(tray.frozen.unwrap().focus_reference,ReferenceState::Ready);
  }
 
 }

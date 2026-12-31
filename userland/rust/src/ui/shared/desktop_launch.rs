@@ -32,7 +32,7 @@ pub fn notes_text_cell_may_close(result:u8)->bool{
 /// remains the desktop's close shortcut; uppercase A is a hex digit.
 pub fn utility_input(key: u8) -> bool {
     matches!(key, b'0'..=b'9' | b'b'..=b'f' | b'A'..=b'F' |
-        b'+' | b'-' | b'*' | b'/' | b'%' | b'=' | b's' | b'x' |
+        b'+' | b'-' | b'*' | b'/' | b'%' | b'=' | b'.' | b's' | b'x' |
         b'h' | b'n' | b't' | b'i' | b'k' | b'm' | b'g' | 8 | 127)
 }
 
@@ -138,7 +138,7 @@ fn utility_keyboard_has_no_global_power_focus_or_activation_shortcut() {
     for key in [b'a', b'q', b'R', b'S', b'j', b'p', b'y', b'\n', b'\t', 0] {
         assert!(!utility_input(key));
     }
-    for &key in b"0123456789ABCDEFbcdef+-*/%=sxhntikmg" {
+    for &key in b"0123456789ABCDEFbcdef+-*/%=.sxhntikmg" {
         assert!(utility_input(key));
     }
     assert!(utility_input(8));

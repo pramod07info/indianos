@@ -35,9 +35,17 @@ fn capture(m:&mut Manager,out:&Path,name:&str){
     pointer(m,w-8,100,0);
     if std::env::args_os().nth(2).as_deref()==Some(std::ffi::OsStr::new("--benchmark")){
         // Host-only opt-in measurement: no screenshot I/O in timed loop.
+        // Optional exact scenario names allow paired runs over the same
+        // representative workload without timing unrelated screenshots.
+        if let Ok(only)=std::env::var("INDIANOS_NATIVE_BENCHMARK_FILTER"){
+            if !only.split(',').any(|scenario|scenario==name){return;}
+        }
+        let frames=std::env::var("INDIANOS_NATIVE_BENCHMARK_FRAMES").ok()
+            .map(|v|v.parse::<usize>().expect("numeric benchmark frame count")).unwrap_or(24);
+        assert!((1..=240).contains(&frames),"benchmark frame count must be 1 through 240");
         let mut row=vec![0;w as usize];
         let start=std::time::Instant::now();
-        for _ in 0..24{
+        for _ in 0..frames{
             for y in 0..h{
                 m.render_row(y,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).expect("rendered host shell scanline");
                 std::hint::black_box(&row);
@@ -68,9 +76,36 @@ fn main(){
         capture(&mut focus,out,"focus-layout-empty");
         click(&mut focus,278,h-255);capture(&mut focus,out,"focus-layout-terminal-review");
         click(&mut focus,278,h-72);capture(&mut focus,out,"focus-layout-terminal-applied");
+        click(&mut focus,94,h-255);capture(&mut focus,out,"focus-layout-switch-review");
+        click(&mut focus,278,h-72);capture(&mut focus,out,"focus-layout-switch-applied");
+        click(&mut focus,278,h-255);click(&mut focus,278,h-72);
         click(&mut focus,470,h-72);capture(&mut focus,out,"focus-layout-restored");
         click(&mut focus,94,h-255);capture(&mut focus,out,"focus-layout-files-review");
         click(&mut focus,94,h-72);capture(&mut focus,out,"focus-layout-cancelled");
+
+        let mut status=manager(w,h);
+        click(&mut status,602,h-24);click(&mut status,94,h-72);
+        click(&mut status,278,h-255);click(&mut status,278,h-72);
+        key(&mut status,b'a');click(&mut status,w-90,22);
+        capture(&mut status,out,"focus-status-ready");
+        let panel=w-434;
+        click(&mut status,panel+242,265);click(&mut status,panel+42,228);
+        capture(&mut status,out,"focus-layout-pin-live");
+        click(&mut status,panel+242,302);
+        status.control(&[b'P',1]).expect("real focus invalidation");
+        capture(&mut status,out,"focus-layout-pin-stale");
+
+        let mut decimal=manager(w,h);
+        key(&mut decimal,b'a');key(&mut decimal,b's');click(&mut decimal,260,h-240);
+        query(&mut decimal,b"math");key(&mut decimal,b'\n');
+        for &k in b"9+"{decimal.control(&[b'U',k]).expect("integer pending");}
+        click(&mut decimal,205,h-274);
+        capture(&mut decimal,out,"decimal-mode-open");
+        for &k in b"0.1+0.2="{decimal.control(&[b'U',k]).expect("physical decimal action");}
+        capture(&mut decimal,out,"decimal-mode-exact");
+        for &k in b"x7/3="{decimal.control(&[b'U',k]).expect("physical decimal action");}
+        capture(&mut decimal,out,"decimal-mode-truncated");
+        click(&mut decimal,310,h-62);capture(&mut decimal,out,"decimal-mode-integer-return");
 
         let mut m=manager(w,h);
         capture(&mut m,out,"launcher-before");

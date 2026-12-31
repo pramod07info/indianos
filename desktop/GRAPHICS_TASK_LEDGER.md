@@ -961,3 +961,20 @@ tile conversion in nine local host tests. Adding the row conversion to
 the link-only clipped candidate preserves the actual 96/128 and 97/128
 page footprints on 1.101.0 and 1.96.0, zero imports. No canvas ownership,
 target stack high-water, guest execution, or Slint promotion is inferred.
+
+
+### Native decimal, memory and units acceptance ledger (post-alpha candidate)
+
+| Connected module | Local implementation and proof | Required guest acceptance |
+| --- | --- | --- |
+| Decimal keypad and independent history | Exact scaled arithmetic, independent wide reference, bounded rejection/recovery, complete glyphs, native keyboard and pointer Manager | Physical typing, exact 0.1 + 0.2, truncation, busy and replay checks at both viewports |
+| Decimal memory | Store/Add/Sub/Clear and one undo/redo, checked preview, safe Recall, no change to integer register; native high contrast and Large Labels | Physical memory changes, busy Recall blocked and exact value |
+| Two-page unit catalog | Eight exact unit pairs, domain/range checks, direction and selected-row recovery, explicit result transfer; shared exact formula and all viewports host pixel assertions | Both directions, exact factors including US gallon, physical cancel/transfer and no app/storage dispatch |
+| Decimal Mode discovery | Shared command index, confirmed dock pin, scoped keyboard shortcuts; no second launcher | Actual index row, pin/undo, mode/history keyboard routes |
+| Native PID4 performance | Measured LTO footprint reduction on same image/stack cap; byte-identical host frames, raw paired timing receipts; host-only performance evidence | Existing full guest reliability job and actual screenshot captures, no claim of general OS latency |
+
+All modules extend the native Ring 3 compositor. No authority is added
+to Files, Notes or storage; the frozen Home Canvas alpha and opt-in Slint
+default remain unchanged. Local host and link tests do not qualify real
+QEMU or physical hardware. The corresponding exact-head guest workflows
+must pass before branch merge; captures must be tied to that revision.

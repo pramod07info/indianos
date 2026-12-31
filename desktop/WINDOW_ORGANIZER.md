@@ -176,7 +176,17 @@ Neither client extent, content, permissions, nor running process is changed.
 
 Back cancels the proposal and restores the originating Focus Layout entry.
 After Apply, the same table shows the exact original layout and Restore
-Exact becomes available. It restores both previous origins, visibility and
+Exact becomes available. To work in the other existing app without losing
+this reference, choose the peer's Focus control. Review Switch shows the
+candidate centered peer and the original hidden app's baseline origin.
+Apply Focus switches the visible/focused app. Cancel Review discards
+only the current proposal and stays in Focus Layout; it never forgets the
+original reference. Restore Exact is enabled only when the table shows
+the original baseline, not an in-progress switch proposal. Back cancels
+the switch and returns to the originating page, not the active focus
+session. Repeated switches always derive from the
+initial layout and never accumulate moved origins. Restore Exact clears
+any pending review and restores both initial origins, visibility and
 focus together. If a subsequent accepted geometry/focus/visibility change
 or tiled layout intervenes, the reference is permanently stale even if
 the same coordinates are later recreated; Restore is disabled and only
@@ -184,6 +194,18 @@ Forget Ref can remove that local reference. Closing the organizer cancels
 a pending proposal, not a valid applied reference. Pointer motion and a
 non-changing modal view do not invalidate it. The reference is session-only,
 not persistent, and separate from position-only Move Undo/Redo.
+
+Desktop Status reports whether the exact focus restore reference is ready
+or stale. Holding a Status snapshot preserves that captured readout, while
+the live focus reference continues to reflect geometry changes. **Window
+Details → Focus Layout** opens the same live review (including when
+the snapshot is held); it never restores or switches an app implicitly.
+**To Status** cancels only a proposed switch and returns to Window Details
+with its previous held data and keyboard focus. Any accepted changes
+within the review remain live. A whole-modal close drops that return context.
+The Layout pin shows FOCUS FILES or FOCUS TERMINAL while the live exact
+reference is valid; once stale or restored it shows the actual floating or
+tiled layout. Held data never freezes this live pin.
 
 The full native title, controls, state and exact coordinate fields use
 the shared large-label fitted text and High Contrast palette. Host and

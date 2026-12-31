@@ -76,8 +76,17 @@ def verify(output: Path, width: int, height: int) -> None:
         verify_text_pixels(review,"organizer-focus-"+field,value)
     applied=frame("focus-layout-terminal-applied")
     for field,value in (("term-live",center),("term-next",live_term),("files-state","ACTIVE"),
-                        ("term-state","VISIBLE"),("status","RESTORE ORIGINAL")):
+                        ("term-state","VISIBLE"),("status","SWITCH OR RESTORE")):
         verify_text_pixels(applied,"organizer-focus-"+field,value)
+    switch=frame("focus-layout-switch-review")
+    for field,value in (("files-live",live_files),("term-live",center),("files-next",center),
+                        ("term-next",live_term),("files-state","ACTIVE"),("term-state","HIDDEN"),
+                        ("status","REVIEW SWITCH")):
+        verify_text_pixels(switch,"organizer-focus-"+field,value)
+    switched=frame("focus-layout-switch-applied")
+    for field,value in (("files-live",center),("term-live",live_term),("files-next",live_files),
+                        ("term-next",live_term),("status","SWITCH OR RESTORE")):
+        verify_text_pixels(switched,"organizer-focus-"+field,value)
     restored=frame("focus-layout-restored")
     for field,value in (("files-live",live_files),("term-live",live_term),("files-next","NONE"),
                         ("term-next","NONE"),("status","CHOOSE FOCUS APP")):
@@ -86,6 +95,25 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(review,"organizer-focus-files-next",center)
     verify_text_pixels(review,"organizer-focus-term-state","HIDDEN")
     verify_text_pixels(frame("focus-layout-cancelled"),"organizer-title","WINDOW ORGANIZER")
+    for scenario,fields in [
+        ("decimal-mode-open",(("title","DECIMAL CALC"),("first","NONE"),("value","0"))),
+        ("decimal-mode-exact",(("value","0.3"),("status","RESULT"))),
+        ("decimal-mode-truncated",(("value","2.333"),("status","RESULT TRUNCATED"))),
+    ]:
+        for field,value in fields:
+            verify_text_pixels(frame(scenario),"decimal-calc-"+field,value)
+    integer=frame("decimal-mode-integer-return")
+    for field,value in (("first","9"),("operator","ADD"),("value","0"),("status","ENTER SECOND NUMBER")):
+        verify_text_pixels(integer,"calculator-"+field,value)
+
+    ready=frame("focus-status-ready")
+    verify_text_pixels(ready,"status-tray-title","DESKTOP STATUS")
+    verify_text_pixels(ready,"status-tray-detail","FOCUS RESTORE READY",(0,69))
+    pin_live=frame("focus-layout-pin-live")
+    verify_text_pixels(pin_live,"desktop-active-app","FOCUS TERMINAL")
+    stale=frame("focus-layout-pin-stale")
+    verify_text_pixels(stale,"desktop-active-app","FLOATING LAYOUT")
+    verify_text_pixels(stale,"status-tray-detail","FOCUS REFERENCE STALE",(0,69))
     verify_hindi_title(frame("hindi-files-title"),"FILES",enabled=True)
     verify_hindi_switcher(frame("hindi-window-switcher"),enabled=True)
     verify_hindi_title(frame("hindi-terminal-title"),"TERMINAL",enabled=True)

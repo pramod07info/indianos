@@ -161,6 +161,94 @@ initially focused and remains inert. Use Result explicitly restores a value
 only when no unfinished entry or expression would be replaced. Review and
 Clear List preserve current input, and clearing history requires a separate
 confirmation. Failed or overflowed arithmetic never enters the list.
+
+For a committed DIV or REM item, **Exact Div** or **Exact Rem** opens a
+read-only identity review. It shows the existing signed integer quotient
+(truncating towards zero), signed remainder, reduced rational numerator and
+positive denominator, and the decimal expansion. The decimal is exact only
+if it terminates within eight fractional places; otherwise it is explicitly
+marked **Decimal Truncated**, never silently rounded. For example, 7 / 3
+shows quotient 2, remainder 1, fraction 7/3 and 2.33333333 (truncated).
+-9 REM 2 stays -1 in the original calculator, with quotient -4 and remainder
+-1 in review. Neither reviewing nor typing in the review alters an expression,
+memory register, or history; Back returns to the same item and its review
+button. The integer arithmetic and conversion permissions are unchanged.
+These are real native UI and host/target-link tests, not yet guest acceptance.
+
+### Decimal mode
+Choose **Decimal** beside Hist to open the native three-place fixed-point
+calculator. It supports values from -999999.999 to 999999.999, physical digits,
+the period key or the point button, sign, Add/Sub/Mul/Div, explicit Equal,
+repeated Equal, Clear, Clear Entry, Delete and canceling an empty pending
+operator. It uses scaled checked integers, not binary floating point:
+0.1 + 0.2 is exactly 0.3. If multiplication or division would require more
+than three fractional places, the result truncates toward zero and displays
+**Result Truncated** (7 / 3 → 2.333). This is an explicitly bounded
+precision mode, not an unrestricted scientific calculator. A fourth typed
+fraction digit is rejected; Delete acknowledges that rejected digit or
+Clear Entry discards the entry. Equal cannot operate on a silently cut
+prefix. Overflow and zero-divisor errors retain the staged operands.
+
+**Int** returns to the original signed integer calculator, preserving its
+unfinished expression, four-entry history and memory register. Decimal
+mode retains its own temporary entry while switching within the same
+calculator session. Its **Hist** retains up to four successful decimal
+calculations, marking truncated entries as TRUNC. Choose a row to review
+the exact scaled operands, operator, result and accuracy label. Use Result
+or Replay explicitly restores a completed value or stages the original
+operands only when no unfinished input would be replaced. Replay requires
+a separate Equal. Clear List has a separate confirmation and keeps the
+current value; CLR keeps the history. This is independent, volatile decimal
+history, not integer history, memory sharing, or persistent storage.
+The decimal History page also opens **Memory**. Store, Add and Sub use the
+current valid three-place input without changing it or the retained expression.
+The preview shows the exact next register value (or an out-of-range message)
+without performing the operation. Clear affects only that register; Undo and
+Redo recover one actual register change. Recall requires an idle/result
+calculator and returns to the keypad, preserving unfinished expressions and
+rejected input. The register and its recovery are separate from integer memory.
+The native two-resolution focused glyph and route tests cover this behavior;
+the physical QEMU memory journey must still run on the merged candidate. Leaving the calculator, closing the launcher,
+or authenticated input loss clears both modes. The same bounded native
+keypad geometry, keyboard dispatcher and focus/contrast rules are reused.
+Host tests cover both viewport sizes and complete glyphs; real QEMU input
+and recovery evidence remain pending on the exact future PR.
+
+### Native unit converter and Decimal Mode route
+
+Search the existing command index for **Decimal Mode**, Fractions,
+Temperature or Metric. The native index now contains 30 routes on eight
+pages; existing order, Apps matching, and the optional eight-route Slint
+pilot remain unchanged. Direct or reviewed opening reaches the same native
+decimal keypad. The existing Pin Route transaction can assign this exact
+destination to either dock slot; Preview does not launch, Apply does not
+activate, and Undo restores the prior pair. Opening a committed shortcut
+does not focus or start another app.
+
+Within the authenticated calculator keypad, lowercase **D** opens Decimal
+mode, **H** opens the current mode's history and **I** returns from Decimal
+to Integer. On the Decimal history list, **M** reviews its independent
+memory. These keys are existing admitted utility input; other typed
+letters or digits are inert in the review panes. All controls also retain
+normal focus/Enter/pointer navigation.
+
+From Decimal mode enter a value, choose Hist → Units, select a pair and
+Reverse if needed. The first catalog page covers Celsius/Fahrenheit,
+metres/feet, kilometres/miles and kilograms/pounds. More Units covers
+centimetres/inches, litres/US gallons, km/h/mph and square metres/square
+feet. The two pages return to the exact selected row. All eight directions
+use exact international unit ratios, bounded scaled integers, and truncate
+toward zero only at the final result when necessary. Temperature rejects
+values below absolute zero; other measurements reject negative input;
+out-of-range values never silently saturate. Formula shows the actual
+pre-offset, multiplier, divisor and post-offset used by the shared
+calculation, and always returns to the same direction. Reverse only
+changes interpretation of the reviewed source; the calculator input and
+history are unchanged until explicit **Use Result**. This controls a
+standalone valid input only; a pending operation, invalid input or
+unrepresentable result cannot overwrite the expression. No formula review
+or conversion writes a file, invokes another app, or shares registers.
+
 The calculator also has a session-only **Memory** register under **Hist → Memory**.
 Store or add/subtract the current valid signed number using checked 32-bit arithmetic.
 An overflowing memory operation leaves the previous register unchanged. Recall is
@@ -476,7 +564,7 @@ without changing matching, authorization, or the optional Slint pilot.
 The native index appends Focus Layout (aliases Solo, Single App,
 Workspace) after Session Changes. It opens the existing Window Organizer
 review, not an immediate focus or hide action. The default native index
-now has 29 routes on eight pages, with all previous route ordering intact.
+now has 30 routes on eight pages, with all previous route ordering intact.
 The bounded Slint pilot's eight-entry index is unchanged. A reviewed
 Focus Layout command may be pinned to either dock shortcut using the
 existing Pin Route confirmation; neither pinning nor opening it applies

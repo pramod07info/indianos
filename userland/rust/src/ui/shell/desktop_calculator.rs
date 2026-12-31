@@ -1,7 +1,8 @@
 //! Session-only, bounded native calculator. No input is dispatched to an app.
 #[path="../shared/integer_calculator.rs"]
 mod arithmetic;
-use arithmetic::{Operator,ArithmeticError,calculate,decimal};
+pub(super) use arithmetic::{Operator,ArithmeticError};
+use arithmetic::{calculate,decimal};
 use super::{LauncherAction,LauncherChoice,SceneRow,SettingsPage};
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
@@ -18,11 +19,57 @@ impl Key{
 }
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum HistoryPage{List,Summary,Stats,Detail(u8),ConfirmRemove(u8),ConfirmClear,Memory,MemoryHistory,MemoryConfirm(u8)}
+pub(super) enum HistoryPage{List,Summary,Stats,Detail(u8),Division(u8),Remainder(u8),ConfirmRemove(u8),ConfirmClear,Memory,MemoryHistory,MemoryConfirm(u8)}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Replay,Convert,ViewBits,ToCapacity,Clear,CancelClear,ConfirmClear,Remove,CancelRemove,ConfirmRemove,UndoRemove,MemoryOpen,MemoryStore,MemoryRecall,MemoryAdd,MemorySub,MemoryClear,MemoryUndo,MemoryRedo,MemoryHistory,MemoryHistoryBack,MemoryConfirm,MemoryCancel,MemoryHistoryAdd,MemoryHistorySub,Summary,SummaryBack,Stats,StatsBack}
+pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Replay,Convert,ViewBits,ToCapacity,Clear,CancelClear,ConfirmClear,Remove,CancelRemove,ConfirmRemove,UndoRemove,MemoryOpen,MemoryStore,MemoryRecall,MemoryAdd,MemorySub,MemoryClear,MemoryUndo,MemoryRedo,MemoryHistory,MemoryHistoryBack,MemoryConfirm,MemoryCancel,MemoryHistoryAdd,MemoryHistorySub,Summary,SummaryBack,Stats,StatsBack,Division,DivisionBack}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 struct Record{a:i32,op:Operator,b:i32,result:i32}
+impl Record{
+ fn division_identity(self)->Option<(i32,i32)>{
+  let quotient=self.a.checked_div(self.b)?;
+  let remainder=self.a.checked_rem(self.b)?;
+  let expected=match self.op{Operator::Div=>quotient,Operator::Rem=>remainder,_=>return None};
+  (expected==self.result).then_some((quotient,remainder))
+ }
+}
+/// Exact interpretation of a committed integer division. The signed
+/// quotient/remainder retain the calculator's existing truncation rule;
+/// the reduced rational and bounded decimal are read-only explanations.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+struct DivisionReview{
+ quotient:i32,remainder:i32,numerator:i64,denominator:u64,
+ decimal:[u8;24],len:usize,exact:bool,
+}
+impl DivisionReview{
+ fn from_record(record:Record)->Option<Self>{
+  let (quotient,remainder)=record.division_identity()?;
+  let (a,b)=(u64::from(record.a.unsigned_abs()),u64::from(record.b.unsigned_abs()));
+  let (mut x,mut y)=(a,b);
+  while y!=0{let rem=x%y;x=y;y=rem;}
+  let divisor=x;
+  let negative=record.a!=0&&((record.a<0)!=(record.b<0));
+  let magnitude=(a/divisor) as i64;
+  let numerator=if negative{-magnitude}else{magnitude};
+  let denominator=b/divisor;
+  // u64 holds the unsigned magnitudes, including abs(i32::MIN).
+  // The remainder is strictly smaller than b, so multiplying by 10
+  // cannot overflow; do not round or claim a truncated decimal is exact.
+  let (whole,n)=super::desktop_capacity::decimal(a/b);
+  let mut decimal=[0;24];let mut len=usize::from(negative);
+  if negative{decimal[0]=b'-';}
+  decimal[len..len+n].copy_from_slice(&whole[..n]);len+=n;
+  let mut rem=a%b;
+  if rem!=0{
+   decimal[len]=b'.';len+=1;
+   for _ in 0..8{
+    rem*=10;decimal[len]=b'0'+(rem/b) as u8;len+=1;rem%=b;
+    if rem==0{break;}
+   }
+  }
+  Some(Self{quotient,remainder,numerator,denominator,decimal,len,exact:rem==0})
+ }
+ fn decimal(&self)->&[u8]{&self.decimal[..self.len]}
+}
 const HISTORY:usize=4;
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) struct Calculator {
@@ -119,6 +166,18 @@ impl Calculator{
  }
  pub(super) fn has_record(self,slot:u8)->bool{
   self.history.get(usize::from(slot)).is_some_and(Option::is_some)
+ }
+ fn division_record(self,slot:u8)->Option<Record>{
+  let record=self.history.get(usize::from(slot)).copied().flatten()?;
+  // Test validity without constructing the decimal in per-scanline menus.
+  record.division_identity().is_some().then_some(record)
+ }
+ fn can_review_division(self,slot:u8)->bool{self.division_record(slot).is_some()}
+ pub(super) fn review_remainder(self,slot:u8)->bool{
+  self.division_record(slot).is_some_and(|record|record.op==Operator::Rem)
+ }
+ fn division_review(self,slot:u8)->Option<DivisionReview>{
+  DivisionReview::from_record(self.division_record(slot)?)
  }
  pub(super) fn has_history(self)->bool{self.history[0].is_some()}
  /// Summary of retained results only. Four i32 results fit into i64,
@@ -283,6 +342,8 @@ impl Calculator{
    (HistoryPage::List,HistoryAction::UndoRemove)=>self.can_undo_remove(),
    (HistoryPage::Detail(slot),HistoryAction::Convert|HistoryAction::ToCapacity)=>self.converted_value(slot).is_some(),
    (HistoryPage::Detail(slot),HistoryAction::ViewBits)=>self.negative_bits(slot).is_some(),
+   (HistoryPage::Detail(slot),HistoryAction::Division)=>self.can_review_division(slot),
+   (_,HistoryAction::Division)=>false,
    (HistoryPage::Memory,HistoryAction::MemoryStore|HistoryAction::MemoryAdd|HistoryAction::MemorySub)=>self.memory_input().is_some(),
    (HistoryPage::Memory,HistoryAction::MemoryRecall)=>self.can_recall(),
    (HistoryPage::Memory,HistoryAction::MemoryClear)=>self.memory.is_some(),
@@ -296,7 +357,7 @@ impl Calculator{
   // formatting and raster dispatch on rows owned only by the keypad.
   let visible=match page{
    HistoryPage::Summary=>(h-249..h-136).contains(&row.y),
-   HistoryPage::Stats=>(h-249..h-113).contains(&row.y),
+   HistoryPage::Stats|HistoryPage::Division(_)|HistoryPage::Remainder(_)=>(h-249..h-113).contains(&row.y),
    HistoryPage::List|HistoryPage::MemoryHistory=>(h-247..h-if large{226}else{233}).contains(&row.y)||(h-67..h-if large{46}else{53}).contains(&row.y),
    HistoryPage::Detail(_)=>(h-250..h-if large{105}else{109}).contains(&row.y),
    HistoryPage::Memory|HistoryPage::MemoryConfirm(_)=>(h-249..h-if large{160}else{167}).contains(&row.y),
@@ -360,8 +421,25 @@ impl Calculator{
      // The Copy/negative explanation stays left of the separate Convert
      // hit rectangle. The enlarged action explanation ends above it.
      field(42,if large{150}else{143},306,if self.can_use(slot){b"USE RESULT TO START"}else{b"CLEAR CURRENT FIRST"});
-     field(42,if large{126}else{123},145,if self.converted_value(slot).is_some(){b"COPY ONLY"}else{b"NEGATIVE"});
+     if !self.can_review_division(slot){
+      field(42,if large{126}else{123},145,if self.converted_value(slot).is_some(){b"COPY ONLY"}else{b"NEGATIVE"});
+     }
     }else{field(42,250,306,b"NO SUCH CALCULATION");}
+   },
+   HistoryPage::Division(slot)|HistoryPage::Remainder(slot)=>{
+    if let Some(review)=self.division_review(slot){
+     for (y,label,value) in [(249,b"QUOTIENT".as_slice(),review.quotient),(226,b"REMAINDER",review.remainder)]{
+      let (n,len)=decimal(value);field(42,y,124,label);field(174,y,174,&n[..len]);
+     }
+     let (num,n)=super::desktop_capacity::decimal(review.numerator.unsigned_abs());
+     let mut signed=[0;21];let start=usize::from(review.numerator<0);
+     if start!=0{signed[0]=b'-';}signed[start..start+n].copy_from_slice(&num[..n]);
+     field(42,203,124,b"NUMERATOR");field(174,203,174,&signed[..start+n]);
+     let (den,n)=super::desktop_capacity::decimal(review.denominator);
+     field(42,180,124,b"DENOM");field(174,180,174,&den[..n]);
+     field(42,157,306,if review.exact{b"DECIMAL EXACT"}else{b"DECIMAL TRUNCATED"});
+     field(42,134,306,review.decimal());
+    }else{field(42,249,306,b"NO DIVISION RECORD");}
    },
    HistoryPage::Memory=>{
     field(42,249,124,b"REGISTER");
@@ -425,7 +503,6 @@ impl Calculator{
    fitted_label(row,42,h-223,232,self.status,true,ink);
    return;
   }
-  row.text(162,h-281,b"TYPE TAB",ink);
   if !(h-254..h-204).contains(&row.y){return;}
   if let Some((op,b))=self.repeat.filter(|_|self.first.is_none()&&self.result){
    row.text(42,h-254,b"REPEAT",ink);
@@ -450,7 +527,7 @@ impl Calculator{
 const fn key(x:i32,bottom:i32,action:Key,label:&'static [u8])->LauncherChoice{
  ((x,bottom,76,28),LauncherAction::Calculator(action),label,b"")
 }
-pub(super) const CHOICES:[LauncherChoice;22]=[
+pub(super) const CHOICES:[LauncherChoice;23]=[
  key(32,200,Key::Digit(7),b"7"),key(112,200,Key::Digit(8),b"8"),key(192,200,Key::Digit(9),b"9"),key(272,200,Key::Op(Operator::Div),b"DIV"),
  key(32,169,Key::Digit(4),b"4"),key(112,169,Key::Digit(5),b"5"),key(192,169,Key::Digit(6),b"6"),key(272,169,Key::Op(Operator::Mul),b"MUL"),
  key(32,138,Key::Digit(1),b"1"),key(112,138,Key::Digit(2),b"2"),key(192,138,Key::Digit(3),b"3"),key(272,138,Key::Op(Operator::Sub),b"SUB"),
@@ -459,13 +536,15 @@ pub(super) const CHOICES:[LauncherChoice;22]=[
  ((272,76,76,28),LauncherAction::Settings(SettingsPage::Home),b"BACK",b""),
  ((278,289,70,30),LauncherAction::CalculatorHistory(HistoryAction::Open),b"HIST",b""),
  ((278,222,70,22),LauncherAction::Calculator(Key::ClearEntry),b"CE",b""),
+ ((158,289,116,22),LauncherAction::DecimalMode(true),b"DECIMAL",b""),
 ];
-const CANCEL_OP_CHOICES:[LauncherChoice;22]={
+const CANCEL_OP_CHOICES:[LauncherChoice;23]={
  let mut choices=CHOICES;
  choices[21]=((278,222,70,22),LauncherAction::Calculator(Key::CancelOp),b"UNDO",b"");
  choices
 };
 pub(super) const HISTORY_ENTRY:usize=20;
+pub(super) const DECIMAL_ENTRY:usize=22;
 const fn history_choice(x:i32,bottom:i32,width:i32,action:HistoryAction,label:&'static [u8])->LauncherChoice{
  ((x,bottom,width,28),LauncherAction::CalculatorHistory(action),label,b"")
 }
@@ -503,6 +582,15 @@ const HISTORY_DETAIL_NEGATIVE:[LauncherChoice;6]={
  choices[CONVERT_ENTRY]=((195,127,153,22),LauncherAction::CalculatorHistory(HistoryAction::ViewBits),b"VIEW BITS",b"");
  choices
 };
+pub(super) const DIVISION_ENTRY:usize=6;
+const DIVISION_CHOICE:LauncherChoice=((32,127,153,22),LauncherAction::CalculatorHistory(HistoryAction::Division),b"EXACT DIV",b"");
+const HISTORY_DETAIL_DIVISION:[LauncherChoice;7]=[
+ HISTORY_DETAIL[0],HISTORY_DETAIL[1],HISTORY_DETAIL[2],HISTORY_DETAIL[3],HISTORY_DETAIL[4],HISTORY_DETAIL[5],DIVISION_CHOICE,
+];
+const HISTORY_DETAIL_NEGATIVE_DIVISION:[LauncherChoice;7]=[
+ HISTORY_DETAIL[0],HISTORY_DETAIL[1],HISTORY_DETAIL[2],HISTORY_DETAIL[3],HISTORY_DETAIL[4],HISTORY_DETAIL_NEGATIVE[5],DIVISION_CHOICE,
+];
+const HISTORY_DIVISION:[LauncherChoice;1]=[history_choice(32,104,316,HistoryAction::DivisionBack,b"BACK TO ITEM")];
 const HISTORY_REMOVE:[LauncherChoice;2]=[
  history_choice(32,104,153,HistoryAction::CancelRemove,b"CANCEL"),
  history_choice(195,104,153,HistoryAction::ConfirmRemove,b"REMOVE"),
@@ -536,10 +624,10 @@ const MEMORY_CONFIRM_CHOICES:[LauncherChoice;4]=[
  ((195,70,153,24),LauncherAction::CalculatorHistory(HistoryAction::MemoryHistorySub),b"SUB FROM MEM",b""),
 ];
 pub(super) fn history_choices(page:HistoryPage,calculator:Calculator)->&'static [LauncherChoice]{
- match page{HistoryPage::List=>&HISTORY_LIST,HistoryPage::Summary=>&HISTORY_SUMMARY,HistoryPage::Stats=>&HISTORY_STATS,HistoryPage::Detail(slot) if calculator.negative_bits(slot).is_some()=>&HISTORY_DETAIL_NEGATIVE,HistoryPage::Detail(_)=>&HISTORY_DETAIL,HistoryPage::ConfirmRemove(_)=>&HISTORY_REMOVE,HistoryPage::ConfirmClear=>&HISTORY_CLEAR,HistoryPage::Memory if calculator.memory_undo.is_none()&&calculator.memory_redo.is_some()=>&MEMORY_REDO_CHOICES,HistoryPage::Memory=>&MEMORY_CHOICES,HistoryPage::MemoryHistory=>&MEMORY_HISTORY_CHOICES,HistoryPage::MemoryConfirm(_)=>&MEMORY_CONFIRM_CHOICES}
+ match page{HistoryPage::List=>&HISTORY_LIST,HistoryPage::Summary=>&HISTORY_SUMMARY,HistoryPage::Stats=>&HISTORY_STATS,HistoryPage::Division(_)|HistoryPage::Remainder(_)=>&HISTORY_DIVISION,HistoryPage::Detail(slot) if calculator.can_review_division(slot)&&calculator.negative_bits(slot).is_some()=>&HISTORY_DETAIL_NEGATIVE_DIVISION,HistoryPage::Detail(slot) if calculator.can_review_division(slot)=>&HISTORY_DETAIL_DIVISION,HistoryPage::Detail(slot) if calculator.negative_bits(slot).is_some()=>&HISTORY_DETAIL_NEGATIVE,HistoryPage::Detail(_)=>&HISTORY_DETAIL,HistoryPage::ConfirmRemove(_)=>&HISTORY_REMOVE,HistoryPage::ConfirmClear=>&HISTORY_CLEAR,HistoryPage::Memory if calculator.memory_undo.is_none()&&calculator.memory_redo.is_some()=>&MEMORY_REDO_CHOICES,HistoryPage::Memory=>&MEMORY_CHOICES,HistoryPage::MemoryHistory=>&MEMORY_HISTORY_CHOICES,HistoryPage::MemoryConfirm(_)=>&MEMORY_CONFIRM_CHOICES}
 }
 pub(super) fn history_heading(page:HistoryPage)->&'static [u8]{
- match page{HistoryPage::List=>b"CALC HISTORY",HistoryPage::Summary=>b"CALC SUMMARY",HistoryPage::Stats=>b"CALC STATISTICS",HistoryPage::Detail(_)=>b"CALC HISTORY ITEM",HistoryPage::ConfirmRemove(_)=>b"REMOVE CALC ITEM",HistoryPage::ConfirmClear=>b"CLEAR CALC HISTORY",HistoryPage::Memory=>b"CALC MEMORY",HistoryPage::MemoryHistory=>b"MEMORY HISTORY",HistoryPage::MemoryConfirm(_)=>b"STORE RESULT?"}
+ match page{HistoryPage::List=>b"CALC HISTORY",HistoryPage::Summary=>b"CALC SUMMARY",HistoryPage::Stats=>b"CALC STATISTICS",HistoryPage::Detail(_)=>b"CALC HISTORY ITEM",HistoryPage::Division(_)=>b"EXACT DIVISION",HistoryPage::Remainder(_)=>b"EXACT REMAINDER",HistoryPage::ConfirmRemove(_)=>b"REMOVE CALC ITEM",HistoryPage::ConfirmClear=>b"CLEAR CALC HISTORY",HistoryPage::Memory=>b"CALC MEMORY",HistoryPage::MemoryHistory=>b"MEMORY HISTORY",HistoryPage::MemoryConfirm(_)=>b"STORE RESULT?"}
 }
 
 #[cfg(test)]
@@ -797,6 +885,7 @@ mod routing_tests{
    for _ in 0..3{m.control(b"K\t").unwrap();}
    assert_eq!(m.launcher_focus,Some(21));
    m.control(b"K\n").unwrap();assert_eq!(m.calculator.first,Some((128,Operator::Div)));assert!(!m.calculator.typed);
+   m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(DECIMAL_ENTRY));
    for _ in 0..2{m.control(b"K\t").unwrap();}
    assert_eq!(m.launcher_focus,Some(1));
    m.control(b"K\n").unwrap();
@@ -1254,6 +1343,7 @@ mod routing_tests{
    click(&mut m,310,h-274);click(&mut m,100,h-237);
    let pending=m.calculator;assert_eq!(pending.entry,7);assert!(!pending.can_use(0));
    assert_eq!(m.launcher_focus,Some(0));
+   m.control(&[b'K',0x10]).unwrap();assert_eq!(m.launcher_focus,Some(DIVISION_ENTRY));
    m.control(&[b'K',0x10]).unwrap();assert_eq!(m.launcher_focus,Some(CONVERT_ENTRY));
    m.control(b"K\n").unwrap();
    assert!(m.settings==Some(SettingsPage::Converter));assert_eq!(m.utility_from_history,Some(0));
@@ -1413,7 +1503,7 @@ mod routing_tests{
    m.control(b"K\n").unwrap();
    for (y,label) in [(250,b"128".as_slice()),(226,b"DIV"),(202,b"8"),(178,b"16")]{verify(&m,174,h-y,132,label);}
    verify(&m,42,h-143,300,b"USE RESULT TO START");
-   verify(&m,42,h-123,132,b"COPY ONLY");
+   verify(&m,42,h-123,132,b"EXACT DIV");
    verify(&m,205,h-123,84,b"CONVERT");
   }
  }
@@ -1440,6 +1530,76 @@ mod routing_tests{
    for &((x,y,width,rows),_,label,_) in &CHOICES{
     assert!(x>=32&&x+width<=348&&y<=289&&y-rows>=42&&label.len()*12<=(width-20) as usize);
    }
+  }
+ }
+ #[test]fn exact_division_review_is_available_only_for_committed_division_and_never_replaces_busy_input(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);let windows=m.frame.windows;route(&mut m);
+   for &key in b"s7/3=x2+3=x9+"{m.control(&[b'U',key]).unwrap();}
+   let before=m.calculator;
+   click(&mut m,310,h-274);click(&mut m,100,h-236);
+   assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::Detail(0))));
+   assert!(!m.calculator.history_enabled(HistoryPage::Detail(0),HistoryAction::Division));
+   click(&mut m,100,h-116);assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::Detail(0))));
+   click(&mut m,100,h-90);click(&mut m,100,h-203);
+   assert!(m.calculator.history_enabled(HistoryPage::Detail(1),HistoryAction::Division));
+   assert_eq!(history_choices(HistoryPage::Detail(1),m.calculator).len(),7);
+   click(&mut m,100,h-116);
+   assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::Division(1))));
+   assert_eq!(m.calculator,before);assert_eq!(m.frame.windows,windows);
+   assert_eq!(m.calculator.division_review(1).unwrap().decimal(),b"-2.33333333");
+   m.control(b"K\n").unwrap();
+   assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::Detail(1))));
+   assert_eq!(m.launcher_focus,Some(DIVISION_ENTRY));assert_eq!(m.calculator,before);
+  }
+ }
+ #[test]fn exact_remainder_review_reuses_native_identity_and_preserves_history_and_signed_register(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);route(&mut m);
+   for &key in b"s9%2="{m.control(&[b'U',key]).unwrap();}
+   let before=m.calculator;assert_eq!(before.entry,-1);
+   click(&mut m,310,h-274);click(&mut m,100,h-236);click(&mut m,100,h-116);
+   assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::Remainder(0))));
+   let review=m.calculator.division_review(0).unwrap();
+   assert_eq!((review.quotient,review.remainder,review.numerator,review.denominator),(-4,-1,-9,2));
+   assert_eq!(review.decimal(),b"-4.5");
+   assert_eq!(m.calculator,before);m.control(b"K\n").unwrap();
+   assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::Detail(0))));
+   assert_eq!(m.launcher_focus,Some(DIVISION_ENTRY));assert_eq!(m.calculator,before);
+  }
+ }
+ #[test]fn exact_division_glyphs_fit_extreme_signed_values_in_both_access_modes(){
+  for (w,h) in [(640,480),(1280,800)]{
+   let mut m=fixture(w,h);route(&mut m);
+   for &key in b"s2147483648/3="{m.control(&[b'U',key]).unwrap();}
+   let before=m.calculator;
+   click(&mut m,310,h-274);click(&mut m,100,h-236);click(&mut m,100,h-116);
+   assert!(m.settings==Some(SettingsPage::CalculatorHistory(HistoryPage::Division(0))));
+   pointer(&mut m,w-8,100,false);
+   let fields:[(usize,u16,usize,&[u8]);10]=[
+    (42,249,124,b"QUOTIENT"),(174,249,174,b"-715827882"),
+    (42,226,124,b"REMAINDER"),(174,226,174,b"-2"),
+    (42,203,124,b"NUMERATOR"),(174,203,174,b"-2147483648"),
+    (42,180,124,b"DENOM"),(174,180,174,b"3"),
+    (42,157,306,b"DECIMAL TRUNCATED"),(42,134,306,b"-715827882.66666666"),
+   ];
+   for large in [false,true]{
+    if large{m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST|STRONG_FOCUS,0xffffff)]{
+     m.access=access;
+     for &(x,off,span,text) in &fields{
+      let scale=if large&&text.len()*18<=span{3}else{2};
+      let pitch=if text.len()*6*scale<=span{6*scale}else{5*scale+1};
+      assert!((text.len()-1)*pitch+5*scale<=span);
+      for dy in 0..if large{21}else{14}{
+       let mut pixels=vec![0;usize::from(w)];m.render_row(h-off+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+       for dx in 0..span{let i=dx/pitch;let bit=dx%pitch;let lit=i<text.len()&&bit<5*scale&&font::glyph(text[i])[dy/if large{3}else{2}]&(1<<(4-bit/scale))!=0;
+        assert_eq!(pixels[x+dx]==ink,lit,"{text:?} {w} {dy} {dx}");}
+      }
+     }
+    }
+   }
+   assert_eq!(m.calculator,before);
   }
  }
  #[test]fn history_replay_stages_exact_expression_requires_equal_and_preserves_busy_work(){
@@ -1521,4 +1681,63 @@ mod history_remove_tests{
   c.apply(Key::Delete);c.apply(Key::Digit(2));c.apply(Key::Equal);assert!(!c.can_undo_remove());
   assert!(c.remove_record(0));c.clear_history();assert!(!c.can_undo_remove());
  }
+ #[test]
+ fn integer_division_review_preserves_signed_quotient_and_exact_rational(){
+  for (a,b,q,r,num,den,decimal,exact) in [
+   (7,3,2,1,7,3,b"2.33333333".as_slice(),false),
+   (-7,3,-2,-1,-7,3,b"-2.33333333",false),
+   (7,-3,-2,1,-7,3,b"-2.33333333",false),
+   (-7,-3,2,-1,7,3,b"2.33333333",false),
+   (1,8,0,1,1,8,b"0.125",true),
+   (-1,8,0,-1,-1,8,b"-0.125",true),
+   (0,-3,0,0,0,1,b"0",true),
+   (i32::MIN,1,i32::MIN,0,i64::from(i32::MIN),1,b"-2147483648",true),
+   (i32::MIN,-2,1073741824,0,1073741824,1,b"1073741824",true),
+   (1,i32::MIN,0,1,-1,2147483648,b"-0.00000000",false),
+  ]{
+   let record=Record{a,op:Operator::Div,b,result:q};
+   let view=DivisionReview::from_record(record).unwrap();
+   assert_eq!((view.quotient,view.remainder,view.numerator,view.denominator),(q,r,num,den));
+   assert_eq!(view.decimal(),decimal);assert_eq!(view.exact,exact);
+   assert_eq!(i64::from(q)*i64::from(b)+i64::from(r),i64::from(a));
+  }
+  for record in [Record{a:1,op:Operator::Div,b:0,result:0},
+   Record{a:i32::MIN,op:Operator::Div,b:-1,result:i32::MIN},
+   Record{a:7,op:Operator::Div,b:3,result:3},Record{a:7,op:Operator::Rem,b:3,result:2}]{
+   assert!(DivisionReview::from_record(record).is_none());
+  }
+  let mut c=Calculator::new();for key in [Key::Digit(7),Key::Op(Operator::Div),Key::Digit(3),Key::Equal]{c.apply(key);}
+  let before=c;assert_eq!(c.division_review(0).unwrap().decimal(),b"2.33333333");assert_eq!(c,before);
+  assert!(c.division_review(4).is_none());
+ }
+
+ #[test]
+ fn division_identity_and_decimal_prefix_agree_with_independent_integer_arithmetic(){
+  for a in -128i32..=128{
+   for b in -64i32..=64{
+    if b==0{continue;}
+    let (q,r)=(a/b,a%b);
+    for record in [Record{a,op:Operator::Div,b,result:q},Record{a,op:Operator::Rem,b,result:r}]{
+     let view=DivisionReview::from_record(record).unwrap();
+     assert_eq!((view.quotient,view.remainder),(q,r));
+     assert_eq!(view.numerator*i64::from(b),i64::from(a)*view.denominator as i64);
+     assert!(view.denominator>0);
+     for divisor in 2..=view.denominator{assert!(view.denominator%divisor!=0||view.numerator.unsigned_abs()%divisor!=0);}
+     let decimal=core::str::from_utf8(view.decimal()).unwrap();
+     let (sign,body)=if let Some(rest)=decimal.strip_prefix('-'){(-1i128,rest)}else{(1,decimal)};
+     let (whole,frac)=body.split_once('.').unwrap_or((body,""));
+     assert!(frac.len()<=8);
+     assert_eq!(sign<0,a!=0&&((a<0)!=(b<0)));
+     let scale=10i128.pow(frac.len() as u32);
+     let fraction=if frac.is_empty(){0}else{frac.parse::<i128>().unwrap()};
+     let scaled=whole.parse::<i128>().unwrap()*scale+fraction;
+     let actual=i128::from(a.unsigned_abs())*scale;
+     assert_eq!(scaled,actual/i128::from(b.unsigned_abs()));
+     assert_eq!(view.exact,actual%i128::from(b.unsigned_abs())==0);
+     if !view.exact{assert_eq!(frac.len(),8);}
+    }
+   }
+  }
+ }
+
 }

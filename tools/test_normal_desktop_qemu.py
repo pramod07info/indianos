@@ -663,6 +663,39 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         suffix = field.removeprefix("calculator-summary-")
         x, offset, count = (174,{"count":249,"min":226,"max":203,"total":180}[suffix],174)
         y=height-offset
+    elif field.startswith("unit-formula-"):
+        suffix=field.removeprefix("unit-formula-")
+        if suffix=="policy":x,offset,count=42,157,306
+        else:x,offset,count=174,{"before":249,"numerator":226,"denominator":203,"after":180}[suffix],174
+        y=height-offset
+    elif field.startswith("unit-review-"):
+        suffix=field.removeprefix("unit-review-")
+        x,offset,count=42,{"source":249,"input":226,"destination":203,"result":180,"accuracy":157}[suffix],306
+        y=height-offset
+    elif field.startswith("decimal-memory-"):
+        suffix=field.removeprefix("decimal-memory-")
+        x,offset,count={"register":(174,249,174),"input":(174,226,174),"next":(174,203,174),
+                        "next-label":(42,203,124),"status":(42,203,306)}[suffix]
+        y=height-offset
+    elif field.startswith("decimal-history-"):
+        suffix=field.removeprefix("decimal-history-")
+        if suffix=="accuracy":
+            x,offset,count=42,157,306
+        else:
+            x,offset,count=174,{"first":249,"operator":226,"second":203,"result":180}[suffix],174
+        y=height-offset
+    elif field.startswith("decimal-calc-"):
+        suffix=field.removeprefix("decimal-calc-")
+        x,offset,count={"title":(36,281,144),"first":(124,254,136),"operator":(268,254,80),
+                        "value":(124,236,136),"status":(42,218,232),"point":(122,71,56)}[suffix]
+        y=height-offset
+    elif field.startswith("calculator-division-"):
+        suffix=field.removeprefix("calculator-division-")
+        if suffix in ("quotient","remainder","numerator","denominator"):
+            x,offset,count=174,{"quotient":249,"remainder":226,"numerator":203,"denominator":180}[suffix],174
+        else:
+            x,offset,count={"decimal-mode":(42,157,306),"decimal-value":(42,134,306)}[suffix]
+        y=height-offset
     elif field.startswith("calculator-history-"):
         suffix = field.removeprefix("calculator-history-")
         if suffix.startswith("row-"):
@@ -679,7 +712,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         y = height - offset
     elif field.startswith("calculator-"):
         suffix = field.removeprefix("calculator-")
-        x, offset, count = {"title": (36, 281, 120), "hint": (162, 281, 108),
+        x, offset, count = {"title": (36, 281, 120), "hint": (162, 281, 108), "mode": (168, 285, 92),
                             "first-label": (42, 254, 72), "first": (114, 254, 132), "operator": (260, 254, 84),
                             "value": (114, 236, 132), "status": (42, 218, 232), "clear-entry": (288, 218, 48)}[suffix]
         y = height - offset
@@ -876,7 +909,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
+    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
@@ -4650,23 +4683,23 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     opened = shot("pointer-open")
     verify_text_pixels(opened, "settings-title", "COMMAND PALETTE", (0, -35))
     verify_text_pixels(opened, "search-files", "OPEN FILES", (0, -85))
-    verify_text_pixels(opened, "palette-count", "29 RESULTS 1/8 ")
+    verify_text_pixels(opened, "palette-count", "30 RESULTS 1/8 ")
     click(park, (250, height - 80))
     second = shot("next-page")
     verify_text_pixels(second, "search-files", "ACCESSIBILITY", (0, -85))
-    verify_text_pixels(second, "palette-count", "29 RESULTS 2/8 ")
+    verify_text_pixels(second, "palette-count", "30 RESULTS 2/8 ")
     click(park, (250, height - 80))
     third = shot("third-page")
     verify_text_pixels(third, "search-files", "WINDOW ORGANIZER", (0, -85))
-    verify_text_pixels(third, "palette-count", "29 RESULTS 3/8 ")
+    verify_text_pixels(third, "palette-count", "30 RESULTS 3/8 ")
     click(park, (250, height - 80))
     fourth = shot("fourth-page")
     verify_text_pixels(fourth, "search-files", "REVIEW SAVED", (0, -85))
-    verify_text_pixels(fourth, "palette-count", "29 RESULTS 4/8 ")
+    verify_text_pixels(fourth, "palette-count", "30 RESULTS 4/8 ")
     click(park, (250, height - 80))
     fifth = shot("fifth-page")
     verify_text_pixels(fifth, "search-files", "DESKTOP TOUR", (0, -85))
-    verify_text_pixels(fifth, "palette-count", "29 RESULTS 5/8 ")
+    verify_text_pixels(fifth, "palette-count", "30 RESULTS 5/8 ")
     click(park, (285, height - 57))  # Opt into review without changing page.
     verify_text_pixels(shot("review-mode"), "settings-title", "REVIEW RESULTS", (0, -35))
     click(park, (100, height - 210))
@@ -4678,7 +4711,7 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     acknowledged_key(session, "ret", selected)  # No focused action; stays in preview.
     verify_text_pixels(shot("review-inert"), "settings-title", "COMMAND REVIEW", (0, -35))
     click(park, (100, height - 80))
-    verify_text_pixels(shot("review-canceled"), "palette-count", "29 RESULTS 5/8 ")
+    verify_text_pixels(shot("review-canceled"), "palette-count", "30 RESULTS 5/8 ")
     click(park, (285, height - 57))  # Return to ordinary direct selection.
     click(park, (250, height - 80))
     last_page = shot("sixth-page")
@@ -4686,18 +4719,19 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     verify_text_pixels(last_page, "search-files", "CALCULATOR", (0, -53))
     verify_text_pixels(last_page, "search-files", "CONVERTER", (0, -21))
     verify_text_pixels(last_page, "search-files", "DATA SIZE", (0, 11))
-    verify_text_pixels(last_page, "palette-count", "29 RESULTS 6/8 ")
+    verify_text_pixels(last_page, "palette-count", "30 RESULTS 6/8 ")
     click(park, (250, height - 80))
     dock_page = shot("seventh-page")
     verify_text_pixels(dock_page, "search-files", "DOCK QUICK", (0, -85))
     verify_text_pixels(dock_page, "search-files", "DOCK PINS", (0, -53))
     verify_text_pixels(dock_page, "search-files", "HINDI LABELS", (0, -21))
     verify_text_pixels(dock_page, "search-files", "SESSION CHANGES", (0, 11))
-    verify_text_pixels(dock_page, "palette-count", "29 RESULTS 7/8 ")
+    verify_text_pixels(dock_page, "palette-count", "30 RESULTS 7/8 ")
     click(park,(250,height-80))
     focus_page=shot("eighth-page")
     verify_text_pixels(focus_page,"search-files","FOCUS LAYOUT",(0,-85))
-    verify_text_pixels(focus_page,"palette-count","29 RESULTS 8/8 ")
+    verify_text_pixels(focus_page,"search-files","DECIMAL MODE",(0,-53))
+    verify_text_pixels(focus_page,"palette-count","30 RESULTS 8/8 ")
 
     click(park, (90, height - 273))
     returned = shot("query-restored")
@@ -5488,7 +5522,7 @@ def utility_keys(session: QemuSession, *keys: str) -> None:
     # Direct physical key presses through the authenticated PID1 modal;
     # no UART typing or injection into the calculator model.
     allowed = {"shift-equal", "shift-a", "shift-8", "shift-5", "minus", "slash",
-               "equal", "backspace", "s", "x", "e", "c", "n", "h", "t", "f", "k", "m", "g", "i", *"0123456789"}
+               "equal", "backspace", "dot", "s", "x", "e", "c", "d", "n", "h", "t", "f", "k", "m", "g", "i", *"0123456789"}
     for key in keys:
         if key not in allowed:
             raise AssertionError("unapproved physical utility key")
@@ -5556,7 +5590,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     press("ret", selected)
     opened_calc = shot("calculator-open")
     verify_text_pixels(opened_calc, "calculator-title", "CALCULATOR")
-    verify_text_pixels(opened_calc, "calculator-hint", "TYPE TAB")
+    verify_text_pixels(opened_calc, "calculator-mode", "DECIMAL")
     verify_text_pixels(opened_calc, "calculator-history-entry", "HIST")
     verify_text_pixels(opened_calc, "calculator-first", "NONE")
     verify_text_pixels(opened_calc, "calculator-value", "0")
@@ -5576,8 +5610,8 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     for _ in range(3):
         press("tab", "desktop Apps keyboard focus advanced")
     press("ret", selected)
-    # The next two focus steps reach 7 and 8; Enter stages 8.
-    for _ in range(2):
+    # Decimal mode is appended after CE; wrap from there to 7 and 8.
+    for _ in range(3):
         press("tab", "desktop Apps keyboard focus advanced")
     press("ret", selected)
     click(utility_park, (230, height - 62))
@@ -5618,6 +5652,16 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(detail, "calculator-history-second", "8")
     verify_text_pixels(detail, "calculator-history-result", "16")
     verify_text_pixels(detail, "calculator-history-status", "USE RESULT TO START")
+    click(utility_park,(100,height-116))
+    exact=shot("calculator-exact-division")
+    verify_text_pixels(exact,"settings-title","EXACT DIVISION")
+    for field,value in (("quotient","16"),("remainder","0"),("numerator","16"),("denominator","1"),
+                        ("decimal-mode","DECIMAL EXACT"),("decimal-value","16")):
+        verify_text_pixels(exact,"calculator-division-"+field,value)
+    enter_utility("9","x","equal")
+    verify_text_pixels(shot("calculator-exact-review-inert"),"calculator-division-quotient","16")
+    press("ret",selected)
+    verify_text_pixels(shot("calculator-exact-return"),"calculator-history-result","16")
     click(utility_park,(290,height-274)) # Explicitly stage the historical expression.
     staged_replay=shot("calculator-history-replay-staged")
     verify_text_pixels(staged_replay,"calculator-first","128")
@@ -5644,7 +5688,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(shot("calculator-history-keyboard-inert"), "calculator-history-result", "16")
     click(utility_park, (260, height - 90))  # Disabled Use Result cannot replace 7.
     verify_text_pixels(shot("calculator-history-busy-kept"), "calculator-history-status", "CLEAR CURRENT FIRST")
-    verify_text_pixels(shot("calculator-history-busy-kept"), "calculator-history-copy-policy", "COPY ONLY")
+    verify_text_pixels(shot("calculator-history-busy-kept"), "calculator-history-copy-policy", "EXACT DIV")
     verify_text_pixels(shot("calculator-history-busy-kept"), "calculator-history-convert", "CONVERT")
     click(utility_park, (260, height - 116))  # Copy the completed record, not the unfinished 7.
     copied = shot("calculator-history-converted")
@@ -5717,6 +5761,13 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     negative = shot("calculator-signed-history")
     verify_text_pixels(negative, "calculator-history-result", "-4")
     verify_text_pixels(negative, "calculator-history-convert", "VIEW BITS")
+    click(utility_park,(100,height-116))
+    signed_exact=shot("calculator-exact-division-signed")
+    for field,value in (("quotient","-4"),("remainder","-1"),("numerator","-9"),("denominator","2"),
+                        ("decimal-mode","DECIMAL EXACT"),("decimal-value","-4.5")):
+        verify_text_pixels(signed_exact,"calculator-division-"+field,value)
+    press("ret",selected)
+    verify_text_pixels(shot("calculator-exact-signed-return"),"calculator-history-result","-4")
     click(utility_park, (260, height - 116))  # Explicit bit-pattern review, not magnitude conversion.
     bits = shot("calculator-signed-bit-review")
     verify_converter_bit_review(bits, 4294967292)
@@ -5734,6 +5785,17 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(shot("calculator-multiply-keyboard"), "calculator-value", "42")
     enter_utility("shift-5", "5", "equal")
     verify_text_pixels(shot("calculator-remainder-keyboard"), "calculator-value", "2")
+    click(utility_park,(310,height-274));click(utility_park,(100,height-237))
+    verify_text_pixels(shot("calculator-remainder-item"),"calculator-history-copy-policy","EXACT REM")
+    click(utility_park,(100,height-116))
+    remainder=shot("calculator-exact-remainder")
+    verify_text_pixels(remainder,"settings-title","EXACT REMAINDER")
+    for field,value in (("quotient","8"),("remainder","2"),("numerator","42"),("denominator","5"),
+                        ("decimal-mode","DECIMAL EXACT"),("decimal-value","8.4")):
+        verify_text_pixels(remainder,"calculator-division-"+field,value)
+    press("ret",selected)
+    click(utility_park,(100,height-90));click(utility_park,(100,height-90))
+    verify_text_pixels(shot("calculator-exact-remainder-kept"),"calculator-value","2")
     # Memory is a bounded calculator-session register, not another app or a file.
     def memory_page():
         click(utility_park, (310, height - 274))
@@ -5885,6 +5947,164 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     restored=shot("calculator-cancel-op-key")
     verify_text_pixels(restored,"calculator-first","NONE")
     verify_text_pixels(restored,"calculator-value","12")
+    enter_utility("x","7","slash","3","equal")
+    click(utility_park,(310,height-274));click(utility_park,(100,height-237));click(utility_park,(100,height-116))
+    repeating=shot("calculator-exact-division-repeating")
+    verify_text_pixels(repeating,"settings-title","EXACT DIVISION")
+    for field,value in (("quotient","2"),("remainder","1"),("numerator","7"),("denominator","3"),
+                        ("decimal-mode","DECIMAL TRUNCATED"),("decimal-value","2.33333333")):
+        verify_text_pixels(repeating,"calculator-division-"+field,value)
+    press("ret",selected)
+    click(utility_park,(100,height-90));click(utility_park,(100,height-90))
+    verify_text_pixels(shot("calculator-truncated-review-kept"),"calculator-value","2")
+    enter_utility("x","9","shift-equal") # Integer expression remains pending across mode review.
+    click(utility_park,(205,height-274))
+    dec=shot("decimal-mode-open")
+    for field,value in (("title","DECIMAL CALC"),("first","NONE"),("value","0"),("point",".")):
+        verify_text_pixels(dec,"decimal-calc-"+field,value)
+    enter_utility("0","dot","1","shift-equal","0","dot","2","equal")
+    exact_decimal=shot("decimal-mode-exact-add")
+    verify_text_pixels(exact_decimal,"decimal-calc-value","0.3")
+    verify_text_pixels(exact_decimal,"decimal-calc-status","RESULT")
+    click(utility_park,(150,height-62)) # Pointer decimal point starts a fresh entry.
+    verify_text_pixels(shot("decimal-mode-pointer-point"),"decimal-calc-value","0.")
+    enter_utility("5","1","2","3")
+    invalid_decimal=shot("decimal-mode-rejected-fourth-place")
+    verify_text_pixels(invalid_decimal,"decimal-calc-value","0.512")
+    verify_text_pixels(invalid_decimal,"decimal-calc-status","THREE PLACES MAX")
+    enter_utility("equal")
+    inert_decimal=shot("decimal-mode-invalid-equal-inert")
+    verify_text_pixels(inert_decimal,"decimal-calc-value","0.512")
+    verify_text_pixels(inert_decimal,"decimal-calc-status","THREE PLACES MAX")
+    enter_utility("backspace")
+    recovered_decimal=shot("decimal-mode-rejection-recovered")
+    verify_text_pixels(recovered_decimal,"decimal-calc-value","0.512")
+    verify_text_pixels(recovered_decimal,"decimal-calc-status","CHOOSE AN OPERATOR")
+    enter_utility("x","7","slash","3","equal")
+    truncated_decimal=shot("decimal-mode-truncated-result")
+    verify_text_pixels(truncated_decimal,"decimal-calc-value","2.333")
+    verify_text_pixels(truncated_decimal,"decimal-calc-status","RESULT TRUNCATED")
+    click(utility_park,(310,height-274))
+    decimal_list=shot("decimal-history-list")
+    verify_text_pixels(decimal_list,"settings-title","DECIMAL HISTORY")
+    verify_text_pixels(decimal_list,"calculator-history-row-0","1 TRUNC 2.333")
+    click(utility_park,(100,height-236))
+    decimal_record=shot("decimal-history-item")
+    verify_text_pixels(decimal_record,"settings-title","DECIMAL ITEM")
+    for field,value in (("first","7"),("operator","DIV"),("second","3"),("result","2.333"),
+                        ("accuracy","TRUNCATED 3 PLACES")):
+        verify_text_pixels(decimal_record,"decimal-history-"+field,value)
+    enter_utility("9","x","equal")
+    verify_text_pixels(shot("decimal-history-inert"),"decimal-history-result","2.333")
+    click(utility_park,(100,height-58))
+    staged_decimal=shot("decimal-history-replay-staged")
+    for field,value in (("first","7"),("operator","DIV"),("value","3"),("status","PRESS EQUAL")):
+        verify_text_pixels(staged_decimal,"decimal-calc-"+field,value)
+    press("ret",selected)
+    verify_text_pixels(shot("decimal-history-replay-kept"),"decimal-calc-value","2.333")
+    click(utility_park,(310,height-274));click(utility_park,(100,height-58))
+    memory_open=shot("decimal-memory-open")
+    verify_text_pixels(memory_open,"settings-title","DECIMAL MEMORY")
+    verify_text_pixels(memory_open,"decimal-memory-register","EMPTY")
+    verify_text_pixels(memory_open,"decimal-memory-input","2.333")
+    verify_text_pixels(memory_open,"decimal-memory-next","2.333")
+    press("ret",selected)
+    verify_text_pixels(shot("decimal-memory-stored"),"decimal-memory-register","2.333")
+    click(utility_park,(100,height-131))
+    memory_added=shot("decimal-memory-added")
+    verify_text_pixels(memory_added,"decimal-memory-register","4.666")
+    verify_text_pixels(memory_added,"decimal-memory-next","6.999")
+    click(utility_park,(100,height-96))
+    verify_text_pixels(shot("decimal-memory-undone"),"decimal-memory-register","2.333")
+    click(utility_park,(250,height-96))
+    verify_text_pixels(shot("decimal-memory-redone"),"decimal-memory-register","4.666")
+    click(utility_park,(100,height-61));click(utility_park,(100,height-90))
+    enter_utility("x","9","shift-equal")
+    click(utility_park,(310,height-274));click(utility_park,(100,height-58));click(utility_park,(250,height-166))
+    memory_busy=shot("decimal-memory-recall-blocked")
+    verify_text_pixels(memory_busy,"settings-title","DECIMAL MEMORY")
+    verify_text_pixels(memory_busy,"decimal-memory-register","4.666")
+    click(utility_park,(100,height-61));click(utility_park,(100,height-90))
+    verify_text_pixels(shot("decimal-memory-pending-kept"),"decimal-calc-first","9")
+    enter_utility("x")
+    click(utility_park,(310,height-274));click(utility_park,(100,height-58));click(utility_park,(250,height-166))
+    verify_text_pixels(shot("decimal-memory-recalled"),"decimal-calc-value","4.666")
+    enter_utility("x","1","0","0")
+    click(utility_park,(310,height-274));click(utility_park,(250,height-58))
+    verify_text_pixels(shot("unit-review-menu"),"settings-title","UNIT CONVERTER")
+    press("ret",selected)
+    temp=shot("unit-review-celsius")
+    for field,value in (("source","CELSIUS"),("input","100"),("destination","FAHRENHEIT"),
+                        ("result","212"),("accuracy","EXACT CONVERSION")):
+        verify_text_pixels(temp,"unit-review-"+field,value)
+    click(utility_park,(250,height-58))
+    c_formula=shot("unit-celsius-formula")
+    verify_text_pixels(c_formula,"settings-title","UNIT FORMULA")
+    for field,value in (("before","0"),("numerator","9"),("denominator","5"),("after","32"),("policy","TRUNCATE AT END")):
+        verify_text_pixels(c_formula,"unit-formula-"+field,value)
+    click(utility_park,(100,height-90))
+    click(utility_park,(250,height-90))
+    temp_reverse=shot("unit-review-fahrenheit")
+    for field,value in (("source","FAHRENHEIT"),("destination","CELSIUS"),("result","37.777"),
+                        ("accuracy","TRUNCATED 3 PLACES")):
+        verify_text_pixels(temp_reverse,"unit-review-"+field,value)
+    click(utility_park,(250,height-58))
+    f_formula=shot("unit-fahrenheit-formula")
+    for field,value in (("before","-32"),("numerator","5"),("denominator","9"),("after","0")):
+        verify_text_pixels(f_formula,"unit-formula-"+field,value)
+    click(utility_park,(100,height-90))
+    click(utility_park,(100,height-90));click(utility_park,(100,height-203))
+    verify_text_pixels(shot("unit-review-metres"),"unit-review-result","328.083")
+    click(utility_park,(100,height-90));click(utility_park,(100,height-169))
+    verify_text_pixels(shot("unit-review-kilometres"),"unit-review-result","62.137")
+    click(utility_park,(100,height-90));click(utility_park,(100,height-135))
+    verify_text_pixels(shot("unit-review-kilograms"),"unit-review-result","220.462")
+    click(utility_park,(100,height-90));click(utility_park,(100,height-90));click(utility_park,(100,height-90))
+    verify_text_pixels(shot("unit-review-input-kept"),"decimal-calc-value","100")
+    click(utility_park,(310,height-274));click(utility_park,(250,height-58));click(utility_park,(250,height-90))
+    verify_text_pixels(shot("unit-review-more-menu"),"settings-title","MORE UNITS")
+    for name,offset,expected in (("centimetres",236,"39.37"),("litres",203,"26.417"),
+                                 ("speed",169,"62.137"),("area",135,"1076.391")):
+        click(utility_park,(100,height-offset))
+        verify_text_pixels(shot("unit-review-"+name),"unit-review-result",expected)
+        if name=="litres":
+            click(utility_park,(250,height-58))
+            gallon_formula=shot("unit-gallon-formula")
+            verify_text_pixels(gallon_formula,"unit-formula-numerator","125000000")
+            verify_text_pixels(gallon_formula,"unit-formula-denominator","473176473")
+            click(utility_park,(100,height-90))
+            click(utility_park,(250,height-90))
+            verify_text_pixels(shot("unit-review-us-gallons"),"unit-review-result","378.541")
+        click(utility_park,(100,height-90))
+    click(utility_park,(100,height-90));click(utility_park,(100,height-90));click(utility_park,(100,height-90))
+    verify_text_pixels(shot("unit-review-more-input-kept"),"decimal-calc-value","100")
+    click(utility_park,(310,height-274));click(utility_park,(250,height-58));press("ret",selected)
+    click(utility_park,(100,height-58))
+    loaded_unit=shot("unit-review-use-result")
+    verify_text_pixels(loaded_unit,"decimal-calc-value","212")
+    verify_text_pixels(loaded_unit,"decimal-calc-status","CONVERTED EXACT")
+    enter_utility("x","9","shift-equal","1")
+    click(utility_park,(310,height-274));click(utility_park,(250,height-58));click(utility_park,(100,height-203))
+    click(utility_park,(100,height-58))
+    verify_text_pixels(shot("unit-review-busy-use-blocked"),"settings-title","UNIT REVIEW")
+    click(utility_park,(100,height-90));click(utility_park,(100,height-90));click(utility_park,(100,height-90))
+    busy_unit=shot("unit-review-busy-input-kept")
+    verify_text_pixels(busy_unit,"decimal-calc-first","9")
+    verify_text_pixels(busy_unit,"decimal-calc-value","1")
+    click(utility_park,(310,height-62)) # Return to the original integer entry.
+    integer_again=shot("decimal-mode-integer-return")
+    for field,value in (("title","CALCULATOR"),("first","9"),("operator","ADD"),
+                        ("value","0"),("status","ENTER SECOND NUMBER")):
+        verify_text_pixels(integer_again,"calculator-"+field,value)
+    enter_utility("d")
+    keyboard_decimal=shot("decimal-keyboard-mode")
+    verify_text_pixels(keyboard_decimal,"decimal-calc-title","DECIMAL CALC")
+    verify_text_pixels(keyboard_decimal,"decimal-calc-first","9")
+    enter_utility("h","m")
+    verify_text_pixels(shot("decimal-keyboard-memory"),"settings-title","DECIMAL MEMORY")
+    click(utility_park,(100,height-61));click(utility_park,(100,height-90))
+    enter_utility("i")
+    verify_text_pixels(shot("decimal-keyboard-integer"),"calculator-first","9")
     click(utility_park, (310, height - 62))  # Back to Settings.
     verify_text_pixels(shot("calculator-back"), "settings-title", "SETTINGS")
     click(utility_park, (60, height - 24))
@@ -6853,7 +7073,34 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(applied,"desktop-active-app","TERMINAL ACTIVE")
     verify_text_pixels(applied,"organizer-focus-term-live",focus_center)
     verify_text_pixels(applied,"organizer-focus-term-next",original_term)
-    verify_text_pixels(applied,"organizer-focus-status","RESTORE ORIGINAL")
+    verify_text_pixels(applied,"organizer-focus-status","SWITCH OR RESTORE")
+    # Switch focus within the existing session without replacing the
+    # original geometry reference. Preview/cancel leaves Terminal focused.
+    click(94,255);park_preview()
+    switch=shot("focus-layout-switch-review")
+    verify_text_pixels(switch,"desktop-active-app","TERMINAL ACTIVE")
+    for field,value in (("files-live","45 X 75"),("term-live",focus_center),("files-next",focus_center),
+                        ("term-next",original_term),("files-state","ACTIVE"),("term-state","HIDDEN"),
+                        ("status","REVIEW SWITCH")):
+        verify_text_pixels(switch,"organizer-focus-"+field,value)
+    click(470,72);park_preview()
+    verify_text_pixels(shot("focus-layout-restore-blocked-by-review"),"organizer-focus-status","REVIEW SWITCH")
+    click(470,255);park_preview()
+    verify_text_pixels(shot("focus-layout-inline-review-cancel"),"organizer-focus-status","SWITCH OR RESTORE")
+    click(94,255)
+    click(94,72);click(94,72);park_preview()
+    canceled=shot("focus-layout-switch-cancelled")
+    verify_text_pixels(canceled,"desktop-active-app","TERMINAL ACTIVE")
+    verify_text_pixels(canceled,"organizer-focus-term-live",focus_center)
+    click(94,255);click(278,72);park_preview()
+    switched=shot("focus-layout-switch-files")
+    verify_text_pixels(switched,"desktop-active-app","FILES ACTIVE")
+    verify_text_pixels(switched,"organizer-focus-files-live",focus_center)
+    verify_text_pixels(switched,"organizer-focus-term-live",original_term)
+    click(278,255);click(278,72);park_preview()
+    again=shot("focus-layout-switch-terminal")
+    verify_text_pixels(again,"desktop-active-app","TERMINAL ACTIVE")
+    verify_text_pixels(again,"organizer-focus-term-live",focus_center)
     acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
     park_preview()
     restored=shot("focus-layout-exact-restored")
@@ -6864,7 +7111,29 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(shot("focus-layout-files-review"),"organizer-focus-term-state","HIDDEN")
     click(278,72);park_preview()
     verify_text_pixels(shot("focus-layout-files-applied"),"organizer-focus-files-live",focus_center)
-    click(470,72);click(602,24)
+    # The live status tray exposes the retained reference and can open the
+    # same review directly from Window Details, without restoring or moving.
+    click(602,24);click(width-90,height-22);park_preview()
+    status_focus=shot("focus-layout-status-ready")
+    verify_text_pixels(status_focus,"status-tray-title","DESKTOP STATUS")
+    verify_text_pixels(status_focus,"status-tray-detail","FOCUS RESTORE READY",(0,69))
+    panel=width-434
+    click(panel+42,height-228);park_preview()
+    verify_text_pixels(shot("focus-layout-status-windows"),"status-tray-title","WINDOW DETAILS")
+    click(panel+242,height-228);park_preview()
+    verify_text_pixels(shot("focus-layout-status-held"),"status-tray-badge","HELD")
+    click(panel+242,height-265);park_preview()
+    reopened=shot("focus-layout-status-reopened")
+    verify_text_pixels(reopened,"organizer-title","FOCUS LAYOUT")
+    verify_text_pixels(reopened,"desktop-active-app","FILES ACTIVE")
+    verify_text_pixels(reopened,"organizer-focus-files-live",focus_center)
+    verify_text_pixels(reopened,"organizer-focus-status","SWITCH OR RESTORE")
+    click(278,255);click(94,72);park_preview()
+    returned_status=shot("focus-layout-return-held-status")
+    verify_text_pixels(returned_status,"status-tray-title","WINDOW DETAILS")
+    verify_text_pixels(returned_status,"status-tray-badge","HELD")
+    verify_text_pixels(returned_status,"desktop-active-app","FILES ACTIVE")
+    click(panel+242,height-265);click(470,72);click(602,24)
     move_pointer(session,pointer,center);pointer=center
     if shot("focus-layout-baseline-restored")!=baseline:
         raise AssertionError("Focus Layout restore did not recover exact original visible layout")
@@ -8403,9 +8672,9 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     verify_dock_pin_label(restored, True, "TERMINAL")
 
     # Native diagnostic and utility pins reuse the same preview/apply
-    # transaction. Empty -> Previous wraps to Focus Layout, Favorites, Status, Recent, then Data Size.
+    # transaction. Empty -> Previous wraps to Decimal Mode, Focus Layout, Favorites, Status, Recent, then Data Size.
     before_utility_pin = len(session.output)
-    for steps, label in ((1,"FOCUS LAYOUT"),(2,"FAVORITES"),(3,"STATUS"),(4,"RECENT")):
+    for steps, label in ((1,"DECIMAL MODE"),(2,"FOCUS LAYOUT"),(3,"FAVORITES"),(4,"STATUS"),(5,"RECENT")):
         capture = dock_pin_capture_label(label)
         click((panel_x + 65, height - 152))  # Edit Left
         click((panel_x + 100, height - 126))  # Unpin Preview
@@ -8424,6 +8693,9 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
         elif label == "FOCUS LAYOUT":
             verify_text_pixels(opened,"organizer-title","FOCUS LAYOUT")
             verify_text_pixels(opened,"organizer-focus-status","CHOOSE FOCUS APP")
+        elif label == "DECIMAL MODE":
+            verify_text_pixels(opened,"decimal-calc-title","DECIMAL CALC")
+            verify_text_pixels(opened,"decimal-calc-value","0")
         else:
             verify_text_pixels(opened, "settings-title", "FAVORITE COMMANDS" if label == "FAVORITES" else "RECENT COMMANDS", (0, -35))
         verify_text_pixels(opened, "desktop-active-app", "FILES ACTIVE")
@@ -8434,7 +8706,7 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
         verify_dock_pin_label(shot(capture + "-undo"), False, "APP SEARCH")
     click((panel_x + 65, height - 152))  # Edit Left
     click((panel_x + 100, height - 126))  # Unpin Preview
-    for _ in range(5):
+    for _ in range(6):
         click((panel_x + 100, height - 180))  # Previous -> Data Size
     park()
     verify_text_pixels(shot("pins-utility-preview"), "settings-title", "PREVIEW DATA SIZE", (width - 353, 66))

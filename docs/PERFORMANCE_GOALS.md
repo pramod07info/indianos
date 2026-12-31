@@ -45,3 +45,50 @@ and validates the resolution against the initial PPM screenshot. This does
 not turn two emulator boots into a benchmark against other operating systems.
 Compare repeated runs only with an identical machine, runner, guest profile,
 viewport and workload; present sample counts and distributions separately.
+
+## Native compositor link-size comparison (local host and target)
+
+In the post-alpha native desktop sequence, whole-program fat LTO keeps the
+compositor's existing `opt-level=s`, checked arithmetic, abort-on-panic
+profile and fixed 128-page image plus stack limit. It applies only to the
+native PID4 Make target, not the optional Slint compositor, PID1, PID2, or
+PID3. Native release builds on Rust 1.101.0 and 1.96.0 for the same
+production UI source reduced the ordinary compositor from 126/128 to
+116/128 admitted pages (40 KiB fewer admitted pages), with zero unresolved
+imports. Instrumented profiles also retain the same fixed guard; the
+highest observed candidate profile was 117/128.
+
+This is a local comparison of the same source and rendering behavior,
+not a QEMU or hardware latency measurement. The production native Manager
+rendered 378 whole host PPM frames at 640×480 and 1280×800 with identical
+SHA-256 digests under opt-s without LTO and opt-s with fat LTO. Both passed
+the native text/pixel contract. A paired host-only scanline benchmark used
+seven representative scenarios (desktop, focus switch, decimal calculator,
+large calculator, grid, app search and live pointer edges) at both sizes:
+seven alternating baseline/candidate pairs, 120 frames for each case per
+sample. Across the 14 per-case medians, summed host time was 2.09% lower
+with LTO; individual medians ranged from -8.24% to +6.03%. These timings
+are susceptible to host noise, do not include guest IPC/input/device
+costs, and are not a claim of universal speed improvement. Actual QEMU
+guest behavior still requires the exact future PR acceptance suite.
+
+Reproduce with the same Rust version and identical source:
+
+```sh
+rustc +1.101.0 --edition=2021 -C opt-level=s -C lto=no -C codegen-units=1 \
+  -C overflow-checks=yes -C panic=abort tools/native_shell_pixel_contract.rs -o /tmp/native-baseline
+rustc +1.101.0 --edition=2021 -C opt-level=s -C lto=fat -C codegen-units=1 \
+  -C overflow-checks=yes -C panic=abort tools/native_shell_pixel_contract.rs -o /tmp/native-lto
+mkdir -p /tmp/native-baseline-frames /tmp/native-lto-frames
+/tmp/native-baseline /tmp/native-baseline-frames
+/tmp/native-lto /tmp/native-lto-frames
+python3 tools/compare_native_shell_profiles.py --baseline /tmp/native-baseline \
+  --candidate /tmp/native-lto --baseline-frames /tmp/native-baseline-frames \
+  --candidate-frames /tmp/native-lto-frames --pairs 7 --frames 120 \
+  --output /tmp/native-profile-report.json
+```
+
+The comparison validates all case names/times, alternates run order, retains
+raw samples and SHA-256 identities of both binaries, and rejects differing
+or missing host frame files. It does not silently accept missing cases or
+use a fastest-single-run number.

@@ -60,7 +60,7 @@ pub(super) fn settings(page: SettingsPage) -> Icon {
         SettingsPage::AboutSupport => Icon::Guide,
         SettingsPage::Guide(p) => guide(p),
         SettingsPage::Utilities => Icon::Tools,
-        SettingsPage::Calculator | SettingsPage::CalculatorHistory(_) => Icon::Calculator,
+        SettingsPage::Calculator | SettingsPage::DecimalCalculator | SettingsPage::DecimalHistory(_) | SettingsPage::CalculatorHistory(_) => Icon::Calculator,
         SettingsPage::Converter => Icon::Converter,
         SettingsPage::Capacity => Icon::DataSize,
     }
@@ -168,7 +168,7 @@ fn command(target: CommandTarget) -> Icon {
         CommandTarget::AccessTools => Icon::Access,
         CommandTarget::DisplayTools => Icon::Display,
         CommandTarget::WindowOverlap => Icon::Windows,
-        CommandTarget::Calculator => Icon::Calculator,
+        CommandTarget::Calculator | CommandTarget::DecimalMode => Icon::Calculator,
         CommandTarget::Converter => Icon::Converter,
         CommandTarget::Capacity => Icon::DataSize,
         CommandTarget::DockQuick => Icon::Apps,
@@ -204,7 +204,7 @@ pub(super) fn quick(action: dock_quick::Action, minimized: bool, floating: bool)
         Q::FocusLayout => Icon::Focus,
         #[cfg(not(feature="slint-about"))]
         Q::Status => Icon::Status,
-        Q::Calculator => Icon::Calculator,
+        Q::Calculator | Q::DecimalMode => Icon::Calculator,
         Q::Converter => Icon::Converter,
         Q::Capacity => Icon::DataSize,
     }
@@ -218,7 +218,7 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
         A::Focus(1) => Icon::Files,
         A::Focus(_) => Icon::Terminal,
         A::Notes => Icon::Guide,
-        A::UtilityHub | A::Calculator(_) | A::CalculatorHistory(_) | A::Converter(_) | A::Capacity(_) => return None, // The narrow keypad reserves its complete label lane.
+        A::UtilityHub | A::Calculator(_) | A::DecimalCalculator(_) | A::DecimalMode(_) | A::DecimalHistory(_) | A::CalculatorHistory(_) | A::Converter(_) | A::Capacity(_) => return None, // The narrow keypad reserves its complete label lane.
         A::Appearance => Icon::Appearance,
         A::Theme(_) => return None, // Preserve the three existing swatches.
         A::Back | A::SearchBack | A::SettingsBack => Icon::Back,
