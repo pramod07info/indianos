@@ -1768,3 +1768,25 @@ fn reverse_natural_and_casefold_modes_are_total_exact_and_preserve_file_identity
     b.cycle_order();assert_eq!(b.order(),Order::Source);
     assert_eq!(b.apply_view(),Ok(()));assert_eq!(b.order(),Order::FoldedAscending);assert_eq!(b.selected(),chosen);
 }
+
+#[test]
+fn direct_filter_choices_preview_exclusion_and_reuse_exact_shared_recovery(){
+    use files_browser::{Match,Order,Scope,ViewChoice};
+    let mut b=Browser::new();b.refresh(b"f:file.txt\nd:files\nf:tailfile\n").unwrap();
+    b.choose_order(Order::NamesAscending);b.return_previous_listing().unwrap();
+    for &c in b"file"{b.filter_key(c);}
+    let chosen=b.selected();let prior=b.current_view();
+    assert_eq!(b.preview_view_choice(ViewChoice::Scope(Scope::Folders)),(0,1));
+    assert_eq!(b.preview_view_choice(ViewChoice::Matching(Match::Prefix)),(1,2));
+    assert_eq!(b.preview_view_choice(ViewChoice::Matching(Match::Suffix)),(0,1));
+    assert_eq!(b.preview_view_choice(ViewChoice::Matching(Match::Exact)),(0,0));
+    assert_eq!(b.selected(),chosen);assert!(!b.can_return_listing());
+    assert!(b.choose_view(ViewChoice::Matching(Match::Exact)));assert_eq!(b.selected(),None);
+    assert!(!b.choose_view(ViewChoice::Matching(Match::Exact)));
+    b.return_previous_listing().unwrap();assert_eq!(b.selected(),chosen);assert_eq!(b.query(),prior.query());
+    assert!(b.choose_view(ViewChoice::Scope(Scope::Folders)));assert!(b.selected().unwrap().directory);
+    b.return_previous_listing().unwrap();assert_eq!(b.selected(),chosen);
+    assert!(b.choose_view(ViewChoice::ClearFilters));assert!(b.query().is_empty());
+    assert!(!b.choose_view(ViewChoice::ClearFilters));b.return_previous_listing().unwrap();
+    assert_eq!(b.query(),b"file");assert_eq!(b.selected(),chosen);assert_eq!(b.scope(),Scope::All);
+}

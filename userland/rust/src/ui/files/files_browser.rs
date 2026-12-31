@@ -45,6 +45,11 @@ pub enum Scope { All, Files, Folders }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Match { Contains, Prefix, Suffix, Exact }
 
+/// One direct view choice, never file data or an open/write operation.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum ViewChoice { Order(Order), Scope(Scope), Matching(Match), ClearFilters }
+
+
 /// Which active view criteria exclude a present entry. All three are
 /// evaluated independently so a minimal reveal need not discard matching rules.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -510,18 +515,21 @@ impl Browser {
 
     pub fn apply_view(&mut self) -> Result<(), &'static [u8]> {
         let Some(saved) = self.views[self.view_cursor] else { return Err(b"EMPTY VIEW SLOT"); };
+        self.apply_view_with_recovery(saved);
+        Ok(())
+    }
+
+    fn apply_view_with_recovery(&mut self,saved:SavedView)->bool{
         let before = self.current_view();
         self.use_view(saved);
         // Compare the *actual* validated result, including the fallback
-        // selection. A repeated Apply of the active criteria must not
-        // replace the useful previous listing with an identical snapshot.
+        // selection. A no-op never replaces the useful previous listing.
         let after = self.current_view();
-        if before.order != after.order || before.scope != after.scope
+        let changed=before.order != after.order || before.scope != after.scope
             || before.matching != after.matching || before.extension != after.extension
-            || before.query() != after.query() || before.selected != after.selected {
-            self.previous_listing = Some(before);
-        }
-        Ok(())
+            || before.query() != after.query() || before.selected != after.selected;
+        if changed{self.previous_listing=Some(before);}
+        changed
     }
 
     fn use_view(&mut self, saved: SavedView) {
@@ -713,19 +721,39 @@ impl Browser {
     /// view only on an effective change, including its selected identity.
     /// Legacy cycle/extension tools retain their established semantics.
     pub fn choose_order(&mut self,order:Order)->bool{
-        if self.order==order{return false;}
-        self.previous_listing=Some(self.current_view());
-        self.order=order;
-        self.revalidate_selection();
-        true
+        self.choose_view(ViewChoice::Order(order))
     }
 
-    /// Read-only destination rank for the current exact entry under an
-    /// alternate order, with all current criteria retained.
-    pub fn order_preview(&self,order:Order)->(usize,usize){
-        let mut view=self.current_view();view.order=order;
+    fn proposed_view(&self,choice:ViewChoice)->SavedView{
+        let mut view=self.current_view();
+        match choice{
+            ViewChoice::Order(order)=>view.order=order,
+            ViewChoice::Scope(scope)=>view.scope=scope,
+            ViewChoice::Matching(matching)=>view.matching=matching,
+            ViewChoice::ClearFilters=>{
+                view.scope=Scope::All;view.matching=Match::Contains;
+                view.extension=None;view.query_len=0;
+            }
+        }
+        view
+    }
+
+    /// Every direct choice shares the saved-view validation and exact
+    /// one-shot recovery; selection falls back only if no longer visible.
+    pub fn choose_view(&mut self,choice:ViewChoice)->bool{
+        self.apply_view_with_recovery(self.proposed_view(choice))
+    }
+
+    /// Exact rank of the currently selected entry (zero if excluded), and
+    /// result count under an alternate rule without applying the rule.
+    pub fn preview_view_choice(&self,choice:ViewChoice)->(usize,usize){
+        let view=self.proposed_view(choice);
         let (ranked,count)=self.rank_view(&view,true);
         (self.index(&ranked).map_or(0,|i|i+1),count)
+    }
+
+    pub fn order_preview(&self,order:Order)->(usize,usize){
+        self.preview_view_choice(ViewChoice::Order(order))
     }
 
     pub fn sort_by_extension(&mut self) {
