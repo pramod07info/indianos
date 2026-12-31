@@ -417,7 +417,7 @@ impl Notes {
             Page::ListRecovery { favorite, preview } => self.recent.recovery(favorite)
                 .map_or(b"SESSION ONLY".as_slice(), |r| recovery_position(preview, r.len)),
             Page::Catalog if !self.catalog_ready || self.catalog.is_empty() => b"O OPEN BY NAME",
-            Page::Catalog if self.catalog.selected().is_none() => b"C CLEAR F FILTER",
+            Page::Catalog if self.catalog.selected().is_none() => b"C CLEAR  F FILTER",
             Page::Catalog => b"F FILTER I OPT V PIN",
             Page::CatalogOptions | Page::CatalogDetails => self.catalog.rules(),
             Page::CatalogPrevious { target: false } => self.catalog.previous_rules(),
@@ -1057,6 +1057,16 @@ impl Notes {
             // No click can execute the teaching examples or enter a draft.
             let Some(direction)=menu_layout::help_direction(key)else{return false;};
             return self.key(direction)==Action::Paint;
+        }else if self.page==Page::Catalog{
+            // Existing row-two candidates identify the first and second
+            // visible label lanes; never pass a pointer through as a key.
+            if !self.catalog_ready||self.catalog.is_empty(){return false;}
+            let action=match (self.catalog.selected().is_some(),key){
+                (true,b'r')|(false,b'p')=>b'f',
+                (false,b'r')=>b'c',
+                _=>return false,
+            };
+            return self.key(action)==Action::Paint;
         }else if self.page!=Page::Menu||!menu_layout::allowed(key)||
             (menu_layout::requires_entry_hint(key)&&self.status!=MENU_HINT){return false;}
         self.key(key)==Action::Paint

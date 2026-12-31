@@ -303,3 +303,10 @@ position in a note name, draft, confirmation or ordinary Terminal is
 inert. The broker never treats menu close as Enter or a storage request;
 if a Notes handoff had originated in Files, the existing return-focus
 rule still applies.
+
+The shared-name Browse screen's **Filter** and no-match **Clear** /
+**Filter** labels respond to a physical click. They use the existing
+local name-filter editor and its explicit Enter/Tab apply/cancel; never
+read a note or issue another directory request. A click when the list is
+unavailable or empty, or when a text input has already opened, cannot
+invoke these listing actions.

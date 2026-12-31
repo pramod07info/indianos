@@ -1121,7 +1121,7 @@ fn notes_browse_empty_no_match_and_failed_list_have_distinct_recovery() {
     form.reply(b"Jf:readme\n");
     for key in [b'f', b'z', b'\n'] { assert_eq!(form.key(key), N::Paint); }
     assert_eq!(form.fields()[1], b"NO MATCHING FILES");
-    assert_eq!(form.fields()[2], b"C CLEAR F FILTER");
+    assert_eq!(form.fields()[2], b"C CLEAR  F FILTER");
     assert_eq!(form.key(b'C'), N::Paint);
     assert_eq!(form.fields()[1], b"readme");
     form.key(b'r');
@@ -2373,4 +2373,36 @@ fn notes_help_pointer_prev_next_stays_local_and_saturates(){
     assert!(form.menu_pointer(b'\t'));
     assert!(form.menu_pointer(b'r'));
     assert_eq!(form.fields()[1],b"readme");
+}
+
+
+#[test]
+fn notes_browse_pointer_filter_and_clear_follow_visible_context_only(){
+    use desktop_notes::{Notes,Action as N};
+    let mut n=Notes::new();n.key(b'b');
+    for key in [b'r',b'p']{assert!(!n.menu_pointer(key));}
+    assert_eq!(n.key(b'\n'),N::ListShared);
+    assert!(!n.menu_pointer(b'r'));
+    n.reply(b"Jf:alpha\nf:beta\n");
+    assert_eq!(n.fields()[1],b"alpha");
+    assert!(n.menu_pointer(b'r'));
+    assert_eq!(n.fields()[0],b"FILTER NOTE NAMES");
+    for key in [b'r',b'p',b'\n']{assert!(!n.menu_pointer(key));}
+    assert_eq!(n.key(b'z'),N::Paint);
+    assert_eq!(n.key(b'\n'),N::Paint);
+    assert_eq!(n.fields()[1],b"NO MATCHING FILES");
+    assert_eq!(n.fields()[2],b"C CLEAR  F FILTER");
+    assert!(n.menu_pointer(b'p'));
+    assert_eq!(n.fields()[0],b"FILTER NOTE NAMES");
+    assert_eq!(n.fields()[1],b"z");
+    assert_eq!(n.key(b'\t'),N::Paint);
+    assert_eq!(n.fields()[1],b"NO MATCHING FILES");
+    assert!(n.menu_pointer(b'r'));
+    assert_eq!(n.fields()[1],b"alpha");
+    assert!(!n.menu_pointer(b'p'));
+    assert_eq!(n.key(b'r'),N::Paint);
+    assert_eq!(n.key(b'\n'),N::ListShared);
+    n.reply(b"J");
+    assert_eq!(n.fields()[1],b"NO BROWSABLE FILES");
+    assert!(!n.menu_pointer(b'r'));assert!(!n.menu_pointer(b'p'));
 }

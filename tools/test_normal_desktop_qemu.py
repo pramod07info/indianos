@@ -3608,6 +3608,40 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
     pointer_button(session,point,0);move_pointer(session,point,center)
     verify_text_pixels(settled_frame(session,folder/"desktop-0-notes-menu-pointer-back.ppm"),
                        "terminal","HOME CANVAS NOTES",(0,-58))
+    # Browse's filter controls operate on already received names only.
+    acknowledged_key(session,"b")
+    listing_start=acknowledged_key(session,"ret")
+    session.until("desktop Notes received complete shared names",20,since=listing_start)
+    before_filter=settled_frame(session,folder/"desktop-0-notes-pointer-catalog.ppm")
+    verify_text_pixels(before_filter,"terminal","F FILTER I OPT V PIN",(0,-19))
+    def catalog_pointer(col):
+        p=(tx+col*12+18,ty-19+7)
+        move_pointer(session,center,p);since=len(session.output)
+        pointer_button(session,p,1)
+        session.until("desktop Notes menu pointer acknowledged",20,since=since)
+        pointer_button(session,p,0);move_pointer(session,p,center)
+    catalog_pointer(0)
+    verify_text_pixels(settled_frame(session,folder/"desktop-0-notes-pointer-filter.ppm"),
+                       "terminal","FILTER NOTE NAMES",(0,-58))
+    for key in ("z","z","z","ret"):
+        acknowledged_key(session,key)
+    missing=settled_frame(session,folder/"desktop-0-notes-pointer-filter-empty.ppm")
+    verify_text_pixels(missing,"terminal","NO MATCHING FILES",(0,-38))
+    verify_text_pixels(missing,"terminal","C CLEAR  F FILTER",(0,-19))
+    catalog_pointer(9)
+    verify_text_pixels(settled_frame(session,folder/"desktop-0-notes-pointer-filter-reopen.ppm"),
+                       "terminal","FILTER NOTE NAMES",(0,-58))
+    acknowledged_key(session,"tab")
+    catalog_pointer(0)
+    restored=settled_frame(session,folder/"desktop-0-notes-pointer-filter-clear.ppm")
+    verify_text_pixels(restored,"terminal","F FILTER I OPT V PIN",(0,-19))
+    if frame_region(restored,(tx,ty-38,tx+tw,ty-24))!=frame_region(before_filter,(tx,ty-38,tx+tw,ty-24)):
+        raise AssertionError("Clearing the filter failed to restore the original selected name")
+    if session.output[listing_start:].count(b"desktop Notes received complete shared names")!=1 or any(
+        marker in session.output[listing_start:] for marker in
+        (NAMED_COMMIT.encode(),b"desktop broker read named selected-volume file")):
+        raise AssertionError("Pointer-only filter controls issued unexpected storage requests")
+    acknowledged_key(session,"tab")
     point=(tx+15*12+18,ty-38+7)
     move_pointer(session,center,point);start=len(session.output)
     pointer_button(session,point,1)
