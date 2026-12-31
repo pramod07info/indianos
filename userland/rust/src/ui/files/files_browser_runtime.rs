@@ -156,6 +156,16 @@ impl Pane {
                 }
                 true
             },
+            Page::SavedViewImpact=>{
+                if self.listing_status==ListingStatus::Ready{
+                    self.key(if first{b's'}else{b'h'});
+                }
+                true
+            },
+            Page::SavedViewShown|Page::SavedViewHidden=>{
+                self.key(if first{0x10}else{0x0e});
+                true
+            },
             Page::SavedViewCriteria|Page::SavedViewUpdateRules=>{
                 if first{self.key(b'd');}
                 else if self.page==Page::SavedViewCriteria{self.key(b'l');}
@@ -185,7 +195,7 @@ impl Pane {
         if !self.active{return;}
         if self.page==Page::Listing&&self.filter_draft.is_none()&&self.listing_status==ListingStatus::Ready{
             self.open_reader(false);
-        }else if matches!(self.page,Page::Bookmark|Page::BookmarkRules|Page::ShortlistRules|Page::Shortlist|Page::ShortlistHelp|Page::ShortlistBatch(_)|Page::ShortlistOrder(_)|Page::Overview|Page::ViewChoices(_)|Page::SavedViews|Page::SavedViewPreview|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_,_)){
+        }else if matches!(self.page,Page::Bookmark|Page::BookmarkRules|Page::ShortlistRules|Page::Shortlist|Page::ShortlistHelp|Page::ShortlistBatch(_)|Page::ShortlistOrder(_)|Page::Overview|Page::ViewChoices(_)|Page::SavedViews|Page::SavedViewPreview|Page::SavedViewImpact|Page::SavedViewShown|Page::SavedViewHidden|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_,_)){
             self.key(b'\t');
         }else if matches!(self.page,Page::Reader|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange)&&!self.reader.editing(){
             // The right lane now displays BACK, not O READ. Use the same

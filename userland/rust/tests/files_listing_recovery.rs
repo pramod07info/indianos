@@ -2158,3 +2158,26 @@ fn saved_view_pointer_review_controls_never_claim_empty_or_unavailable_apply() {
     assert_eq!(saved_view_preview_fields(&b,ListingStatus::Unavailable)[6].bytes(),b"                BACK");
     assert_eq!(b.current_view().query(),b"");
 }
+
+#[test]
+fn saved_view_pointer_impact_inspection_never_applies_or_opens_rows() {
+    use files_browser_view::{saved_view_impact_fields,saved_view_entry_fields};
+    let mut b=Browser::new();
+    b.refresh(b"f:a\nf:b\nf:bee\n").unwrap();
+    b.filter_key(b'a');
+    b.save_view();
+    b.filter_key(0);
+    b.filter_key(b'b');
+    let before=b.current_view();
+    let ready=ListingStatus::Ready;
+    let impact=saved_view_impact_fields(&b,ready);
+    assert_eq!(impact[6].bytes(),b"S SHOW H HIDE   BACK");
+    let shown=saved_view_entry_fields(&b,ready,true,0);
+    assert_eq!(shown[2].bytes(),b"a");
+    assert_eq!(shown[6].bytes(),b"PREV   NEXT     BACK");
+    let hidden=saved_view_entry_fields(&b,ready,false,1);
+    assert_eq!(hidden[2].bytes(),b"bee");
+    assert_eq!(saved_view_entry_fields(&b,ListingStatus::Unavailable,true,0)[6].bytes(),b"                BACK");
+    assert_eq!(b.current_view().query(),before.query());
+    assert_eq!(b.current_view().scope,before.scope);
+}

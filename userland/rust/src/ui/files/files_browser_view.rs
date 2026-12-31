@@ -668,7 +668,7 @@ pub fn saved_view_name_fields(draft: ViewLabel) -> [Field; FIELD_ROWS.len()] {
 pub fn saved_view_impact_fields(browser: &Browser, status: ListingStatus) -> [Field; FIELD_ROWS.len()] {
     let mut rows = [Field::new(); FIELD_ROWS.len()];
     rows[0].push(b"FILES VIEW IMPACT");
-    rows[6].push(b"TAB BACK");
+    rows[6].push(b"                BACK");
     if status != ListingStatus::Ready {
         rows[1].push(b"LIST UNAVAILABLE");
     } else if let Some(counts) = browser.view_impact() {
@@ -677,8 +677,9 @@ pub fn saved_view_impact_fields(browser: &Browser, status: ListingStatus) -> [Fi
             rows[i + 1].number(counts[i]);
         }
         append_saved_view_slot(&mut rows[5], browser);
+        if rows[5].bytes().len()+8<=WIDTH{rows[5].push(b" C RULES");}
         rows[6] = Field::new();
-        rows[6].push(b"S SHOW H HIDE C RULES");
+        rows[6].push(b"S SHOW H HIDE   BACK");
     } else { rows[1].push(b"EMPTY VIEW SLOT"); }
     rows
 }
@@ -761,7 +762,7 @@ fn append_saved_view_slot(field: &mut Field, browser: &Browser) {
 pub fn saved_view_entry_fields(browser: &Browser, status: ListingStatus, shown: bool, cursor: usize) -> [Field; FIELD_ROWS.len()] {
     let mut rows = [Field::new(); FIELD_ROWS.len()];
     rows[0].push(if shown { b"WOULD SHOW ENTRIES" } else { b"WOULD HIDE ENTRIES" });
-    rows[6].push(b"UP DOWN TAB BACK");
+    rows[6].push(b"                BACK");
     if status != ListingStatus::Ready {
         rows[1].push(b"LIST UNAVAILABLE");
     } else if let Some((count, entry)) = browser.view_impact_entry(shown, cursor) {
@@ -770,6 +771,7 @@ pub fn saved_view_entry_fields(browser: &Browser, status: ListingStatus, shown: 
             rows[1].number(cursor.min(count - 1) + 1);
             rows[1].push(b" OF ");
             rows[1].number(count);
+            rows[6]=Field::new();rows[6].push(b"PREV   NEXT     BACK");
             rows[2].push(entry.name.as_bytes());
             rows[3].push(if entry.directory { b"FOLDER" } else { b"FILE" });
         } else { rows[1].push(b"NO ENTRIES"); }
