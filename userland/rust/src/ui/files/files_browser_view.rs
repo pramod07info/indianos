@@ -539,8 +539,11 @@ pub fn saved_view_fields(browser: &Browser, status: ListingStatus, preview: &[u8
         rows[3].push(b"WHILE BROWSER IS OPEN");
         rows[4].push(b"SAVE THE CURRENT VIEW");
     }
-    rows[5].push(if preview.iter().all(|b| *b == b' ') { b"P PREVIEW O OPTIONS" } else { preview });
-    rows[6].push(if status == ListingStatus::Unavailable { b"R RETRY TAB BACK" } else { if slots[selected].is_some() { b"S UPDATE ENTER APPLY" } else { b"S SAVE ENTER APPLY" } });
+    rows[5].push(if preview.iter().all(|b| *b == b' ') {
+        if slots[selected].is_some(){b"S UPDATE O OPTIONS"}else{b"S SAVE O OPTIONS"}
+    } else { preview });
+    rows[6].push(if status==ListingStatus::Unavailable{b"R RETRY         BACK"}
+        else{b"NEXT   P VIEW   BACK"});
     rows
 }
 
@@ -602,7 +605,7 @@ pub fn saved_view_preview_fields(browser: &Browser, status: ListingStatus) -> [F
     rows[0].push(b"SAVED VIEW PREVIEW");
     rows[1].push(b"SLOT ");
     rows[1].number(index + 1);
-    rows[6].push(b"TAB BACK");
+    rows[6].push(b"                BACK");
     if status != ListingStatus::Ready {
         rows[2].push(b"LIST UNAVAILABLE");
         return rows;
@@ -629,7 +632,7 @@ pub fn saved_view_preview_fields(browser: &Browser, status: ListingStatus) -> [F
         rows[4].push(b"NO MATCHING ENTRIES");
     }
     rows[6] = Field::new();
-    rows[6].push(b"ENTER APPLY I COMPARE");
+    rows[6].push(b"APPLY  I COMP   BACK");
     rows
 }
 

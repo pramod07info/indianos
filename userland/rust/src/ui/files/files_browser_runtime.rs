@@ -139,6 +139,23 @@ impl Pane {
                 if first{self.key(b'p');}
                 true
             },
+            Page::SavedViews=>{
+                if self.listing_status==ListingStatus::Ready{
+                    if first{
+                        let current=self.model.views().1;
+                        self.model.move_view_slot(if current==0{1}else{-1});
+                        self.preview_len=0;
+                    }else{self.key(b'p');}
+                }else if first{self.key(b'r');}
+                true
+            },
+            Page::SavedViewPreview=>{
+                let (slots,current)=self.model.views();
+                if self.listing_status==ListingStatus::Ready&&slots[current].is_some(){
+                    self.key(if first{b'\n'}else{b'i'});
+                }
+                true
+            },
             Page::SavedViewCriteria|Page::SavedViewUpdateRules=>{
                 if first{self.key(b'd');}
                 else if self.page==Page::SavedViewCriteria{self.key(b'l');}
@@ -168,7 +185,7 @@ impl Pane {
         if !self.active{return;}
         if self.page==Page::Listing&&self.filter_draft.is_none()&&self.listing_status==ListingStatus::Ready{
             self.open_reader(false);
-        }else if matches!(self.page,Page::Bookmark|Page::BookmarkRules|Page::ShortlistRules|Page::Shortlist|Page::ShortlistHelp|Page::ShortlistBatch(_)|Page::ShortlistOrder(_)|Page::Overview|Page::ViewChoices(_)|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_,_)){
+        }else if matches!(self.page,Page::Bookmark|Page::BookmarkRules|Page::ShortlistRules|Page::Shortlist|Page::ShortlistHelp|Page::ShortlistBatch(_)|Page::ShortlistOrder(_)|Page::Overview|Page::ViewChoices(_)|Page::SavedViews|Page::SavedViewPreview|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_,_)){
             self.key(b'\t');
         }else if matches!(self.page,Page::Reader|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange)&&!self.reader.editing(){
             // The right lane now displays BACK, not O READ. Use the same

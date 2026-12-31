@@ -122,7 +122,7 @@ fn saved_view_panel_shows_the_actual_slot_filters_and_unavailable_state() {
     assert_eq!(saved[5].bytes(), b"VIEW SAVED");
     let unavailable = saved_view_fields(&b, ListingStatus::Unavailable, b"");
     assert_eq!(unavailable[3].bytes(), b"LIST UNAVAILABLE");
-    assert_eq!(unavailable[6].bytes(), b"R RETRY TAB BACK");
+    assert_eq!(unavailable[6].bytes(), b"R RETRY         BACK");
 }
 
 
@@ -466,11 +466,11 @@ fn preview_disambiguates_empty_slot_unavailable_listing_and_zero_matches() {
     let no_matches = saved_view_preview_fields(&b, ListingStatus::Ready);
     assert_eq!(no_matches[1].bytes(), b"SLOT 1 MATCHES 0");
     assert_eq!(no_matches[4].bytes(), b"NO MATCHING ENTRIES");
-    assert_eq!(no_matches[6].bytes(), b"ENTER APPLY I COMPARE");
+    assert_eq!(no_matches[6].bytes(), b"APPLY  I COMP   BACK");
     let status = ListingStatus::refresh(&mut b, b"f:../bad\n");
     let invalid = saved_view_preview_fields(&b, status);
     assert_eq!(invalid[2].bytes(), b"LIST UNAVAILABLE");
-    assert_eq!(invalid[6].bytes(), b"TAB BACK");
+    assert_eq!(invalid[6].bytes(), b"                BACK");
 }
 
 #[test]
@@ -2139,4 +2139,22 @@ fn shortlist_order_review_displays_the_complete_proposed_order_before_apply() {
     assert_eq!(fields[4].bytes(),b"> FILE 123456789012345");
     assert_eq!(fields[6].bytes(),b"APPLY  N NEXT   BACK");
     assert_eq!(b.shortlist().0[0].unwrap().name.as_bytes(),b"123456789012345");
+}
+
+#[test]
+fn saved_view_pointer_review_controls_never_claim_empty_or_unavailable_apply() {
+    use files_browser_view::{saved_view_fields,saved_view_preview_fields};
+    let mut b=Browser::new();
+    b.refresh(b"f:a\nf:b\n").unwrap();
+    let ready=ListingStatus::Ready;
+    assert_eq!(saved_view_fields(&b,ready,b"")[6].bytes(),b"NEXT   P VIEW   BACK");
+    assert_eq!(saved_view_preview_fields(&b,ready)[6].bytes(),b"                BACK");
+    assert_eq!(b.save_view(),b"VIEW SAVED");
+    b.move_view_slot(1);
+    assert_eq!(b.views().1,1);
+    assert_eq!(saved_view_preview_fields(&b,ready)[2].bytes(),b"EMPTY VIEW SLOT");
+    b.move_view_slot(-1);
+    assert_eq!(saved_view_preview_fields(&b,ready)[6].bytes(),b"APPLY  I COMP   BACK");
+    assert_eq!(saved_view_preview_fields(&b,ListingStatus::Unavailable)[6].bytes(),b"                BACK");
+    assert_eq!(b.current_view().query(),b"");
 }
