@@ -636,7 +636,7 @@ pub fn saved_view_preview_fields(browser: &Browser, status: ListingStatus) -> [F
     rows
 }
 
-pub fn saved_view_change_fields(browser: &Browser, clear: bool, done: bool) -> [Field; FIELD_ROWS.len()] {
+pub fn saved_view_change_fields(browser: &Browser, status: ListingStatus, clear: bool, done: bool) -> [Field; FIELD_ROWS.len()] {
     let mut rows = [Field::new(); FIELD_ROWS.len()];
     let (_, slot) = browser.views();
     rows[0].push(match (clear, done) {
@@ -646,10 +646,14 @@ pub fn saved_view_change_fields(browser: &Browser, clear: bool, done: bool) -> [
         (false, true) => b"VIEW UPDATED",
     });
     append_saved_view_slot(&mut rows[1], browser);
-    rows[2].push(if clear { b"NO FILES DELETED" } else { b"USE CURRENT FILTERS" });
+    let blocked=!clear&&!done&&status==ListingStatus::Unavailable;
+    rows[2].push(if blocked{b"LIST UNAVAILABLE"}else if clear { b"NO FILES DELETED" } else { b"USE CURRENT FILTERS" });
     if !done { rows[3].push(if clear { b"SLOT NAME ALSO CLEARS" } else { b"SLOT NAME STAYS" }); }
-    if !clear && !done { rows[4].push(b"I REVIEW RULE CHANGES"); }
-    rows[6].push(if done { b"R RECOVERY TAB BACK" } else { b"ENTER YES TAB CANCEL" });
+    if !clear && !done && !blocked { rows[4].push(b"I REVIEW RULE CHANGES"); }
+    rows[6].push(if done{b"R RECOV         BACK"}
+        else if blocked{b"                BACK"}
+        else if clear{b"YES ENT         BACK"}
+        else{b"YES ENT I RULES BACK"});
     rows
 }
 

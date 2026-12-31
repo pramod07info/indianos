@@ -556,16 +556,20 @@ fn saved_view_change_confirmation_shows_slot_and_distinguishes_completion() {
     let mut label = files_browser::ViewLabel::empty();
     for key in b"work" { label.edit(*key); }
     assert!(b.rename_view(label));
-    let update = saved_view_change_fields(&b, false, false);
+    let update = saved_view_change_fields(&b, ListingStatus::Ready, false, false);
     assert_eq!(update[0].bytes(), b"CONFIRM VIEW UPDATE");
     assert_eq!(update[1].bytes(), b"SLOT 1 work");
-    assert_eq!(update[6].bytes(), b"ENTER YES TAB CANCEL");
-    let clear = saved_view_change_fields(&b, true, false);
+    assert_eq!(update[6].bytes(), b"YES ENT I RULES BACK");
+    let clear = saved_view_change_fields(&b, ListingStatus::Ready, true, false);
     assert_eq!(clear[0].bytes(), b"CONFIRM VIEW CLEAR");
     assert_eq!(clear[2].bytes(), b"NO FILES DELETED");
-    let done = saved_view_change_fields(&b, false, true);
+    assert_eq!(clear[6].bytes(),b"YES ENT         BACK");
+    let blocked=saved_view_change_fields(&b,ListingStatus::Unavailable,false,false);
+    assert_eq!(blocked[2].bytes(),b"LIST UNAVAILABLE");
+    assert_eq!(blocked[6].bytes(),b"                BACK");
+    let done = saved_view_change_fields(&b, ListingStatus::Ready, false, true);
     assert_eq!(done[0].bytes(), b"VIEW UPDATED");
-    assert_eq!(done[6].bytes(), b"R RECOVERY TAB BACK");
+    assert_eq!(done[6].bytes(), b"R RECOV         BACK");
 }
 
 #[test]

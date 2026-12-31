@@ -166,6 +166,13 @@ impl Pane {
                 self.key(if first{0x10}else{0x0e});
                 true
             },
+            Page::SavedViewChange{clear,done}=>{
+                if done{if first{self.key(b'r');}}
+                else if clear||self.listing_status==ListingStatus::Ready{
+                    if first{self.key(b'\n');}else if !clear{self.key(b'i');}
+                }
+                true
+            },
             Page::SavedViewCriteria|Page::SavedViewUpdateRules=>{
                 if first{self.key(b'd');}
                 else if self.page==Page::SavedViewCriteria{self.key(b'l');}
@@ -195,7 +202,7 @@ impl Pane {
         if !self.active{return;}
         if self.page==Page::Listing&&self.filter_draft.is_none()&&self.listing_status==ListingStatus::Ready{
             self.open_reader(false);
-        }else if matches!(self.page,Page::Bookmark|Page::BookmarkRules|Page::ShortlistRules|Page::Shortlist|Page::ShortlistHelp|Page::ShortlistBatch(_)|Page::ShortlistOrder(_)|Page::Overview|Page::ViewChoices(_)|Page::SavedViews|Page::SavedViewPreview|Page::SavedViewImpact|Page::SavedViewShown|Page::SavedViewHidden|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_,_)){
+        }else if matches!(self.page,Page::Bookmark|Page::BookmarkRules|Page::ShortlistRules|Page::Shortlist|Page::ShortlistHelp|Page::ShortlistBatch(_)|Page::ShortlistOrder(_)|Page::Overview|Page::ViewChoices(_)|Page::SavedViews|Page::SavedViewPreview|Page::SavedViewImpact|Page::SavedViewShown|Page::SavedViewHidden|Page::SavedViewChange{..}|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_,_)){
             self.key(b'\t');
         }else if matches!(self.page,Page::Reader|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange)&&!self.reader.editing(){
             // The right lane now displays BACK, not O READ. Use the same
@@ -1163,7 +1170,7 @@ impl Pane {
                 Page::SavedViewCurrent => saved_view_current_fields(&self.model, self.listing_status),
                 Page::SavedViewPreview => saved_view_preview_fields(&self.model, self.listing_status),
                 Page::SavedViewName => saved_view_name_fields(self.view_name),
-                Page::SavedViewChange { clear, done } => saved_view_change_fields(&self.model, clear, done),
+                Page::SavedViewChange { clear, done } => saved_view_change_fields(&self.model, self.listing_status, clear, done),
                 Page::SavedViewImpact => saved_view_impact_fields(&self.model, self.listing_status),
                 Page::SavedViewCriteria => saved_view_criteria_fields(&self.model),
                 Page::SavedViewRuleDetail(updating,filters)=>saved_view_rule_detail_fields(&self.model,updating,filters),
