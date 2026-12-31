@@ -10135,6 +10135,27 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
             restored=shot("direct-sort-undo")
             verify_text_pixels(restored,"files-browser-1","DISK ORDER  1/4")
             verify_text_pixels(restored,"files-browser-2","> FILE FILE10")
+            for key in ("a","s","p","p"):
+                acknowledged_key(session,key,action)
+            third=shot("sort-extra-modes")
+            verify_text_pixels(third,"files-browser-0","FILES SORT 3/3")
+            verify_text_pixels(third,"files-browser-2","  A NUM DESC 1/4")
+            verify_text_pixels(third,"files-browser-3","  B CASELESS A-Z 3/4")
+            verify_text_pixels(third,"files-browser-4","  C CASELESS Z-A 2/4")
+            acknowledged_key(session,"a",action)
+            reversed_view=shot("direct-reverse-numeric")
+            verify_text_pixels(reversed_view,"files-browser-1","NATURAL DESC 1/4")
+            verify_text_pixels(reversed_view,"files-browser-2","> FILE FILE10")
+            verify_text_pixels(reversed_view,"files-browser-3","  FILE FILE2")
+            verify_text_pixels(reversed_view,"files-browser-4","  FILE FILE02")
+            for key in ("a","u","a","s","p","p","b"):
+                acknowledged_key(session,key,action)
+            folded=shot("direct-caseless")
+            verify_text_pixels(folded,"files-browser-1","CASELESS A-Z 1/4")
+            verify_text_pixels(folded,"files-browser-4","> FILE FILE10")
+            for key in ("a","u"):
+                acknowledged_key(session,key,action)
+            verify_text_pixels(shot("direct-extra-undo"),"files-browser-1","DISK ORDER  1/4")
             if any(marker.encode() in session.output[start:] for marker in (NAMED_COMMIT,COMMITTED,READBACK,SHUTDOWN)):
                 raise AssertionError("Natural filename sort issued an unrelated storage or power action")
             acknowledged_key(session,"v","desktop Files browser closed")
