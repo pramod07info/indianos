@@ -1696,3 +1696,30 @@ fn direct_sort_all_modes_preserve_identity_and_undo_only_effective_changes(){
     assert!(b.choose_order(Order::NamesAscending));assert!(b.choose_order(Order::Source));
     assert_eq!(b.return_previous_listing(),Ok(()));assert_eq!(b.order(),Order::NamesAscending);
 }
+
+#[test]
+fn direct_sort_chooser_maps_each_visible_row_and_marks_only_the_active_mode(){
+    use files_browser::Order;
+    use files_browser_view::{sort_choice,sort_mode_fields,ListingStatus};
+    let mut b=Browser::new();
+    b.refresh(b"f:file10\nf:file2\n").unwrap();
+    let expected=[Order::Source,Order::NamesAscending,Order::NamesDescending,
+        Order::DirectoriesFirst,Order::ExtensionAscending,Order::NaturalAscending];
+    for second in [false,true]{
+        for row in 0..3{
+            let order=expected[usize::from(second)*3+row];
+            assert_eq!(sort_choice(second,row),Some(order));b.choose_order(order);
+            let fields=sort_mode_fields(&b,ListingStatus::Ready,second);
+            for other in 0..3{
+                assert_eq!(fields[other+2].bytes().starts_with(b"> "),row==other);
+                assert!(fields[other+2].bytes().len()<=22);
+            }
+            let other=sort_mode_fields(&b,ListingStatus::Ready,!second);
+            assert!(other[2..5].iter().all(|f|!f.bytes().starts_with(b"> ")));
+        }
+        assert_eq!(sort_choice(second,3),None);
+        let unavailable=sort_mode_fields(&b,ListingStatus::Unavailable,second);
+        assert_eq!(unavailable[1].bytes(),b"LIST UNAVAILABLE");
+        assert!(unavailable[2..5].iter().all(|f|f.bytes()==b" "));
+    }
+}

@@ -100,7 +100,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderMatches, ReaderMatchRange, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
+pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, SortModes(bool), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderMatches, ReaderMatchRange, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -186,6 +186,30 @@ pub fn overview_fields(browser: &Browser, status: ListingStatus) -> [Field; FIEL
     rows[6].push(if status==ListingStatus::Ready{
         if browser.can_return_listing(){b"N NUM  U UNDO   BACK"}else{b"N NUM  R REFRESH BACK"}
     }else{b"       R REFRESH BACK"});
+    rows
+}
+
+/// A two-page direct chooser over the existing six ordering rules.
+pub fn sort_choice(second:bool,row:usize)->Option<Order>{
+    let page=if second{[Order::DirectoriesFirst,Order::ExtensionAscending,Order::NaturalAscending]}
+        else{[Order::Source,Order::NamesAscending,Order::NamesDescending]};
+    page.get(row).copied()
+}
+
+pub fn sort_mode_fields(browser:&Browser,status:ListingStatus,second:bool)->[Field;FIELD_ROWS.len()]{
+    let mut rows=[Field::new();FIELD_ROWS.len()];
+    rows[0].push(if second{b"FILES SORT 2/2"}else{b"FILES SORT 1/2"});
+    if status==ListingStatus::Ready{
+        rows[1].push(b"CURRENT ORDER MARKED");
+        let labels:[&[u8];3]=if second{[b"1 FOLDERS FIRST",b"2 EXTENSION A-Z",b"3 NATURAL NUMBER"]}
+            else{[b"1 DISK ORDER",b"2 NAME A-Z",b"3 NAME Z-A"]};
+        for (i,label) in labels.into_iter().enumerate(){
+            rows[i+2].push(if sort_choice(second,i)==Some(browser.order()){b"> "}else{b"  "});
+            rows[i+2].push(label);
+        }
+        rows[5].push(b"CHOOSE ROW OR 1-3");
+    }else{rows[1].push(b"LIST UNAVAILABLE");rows[5].push(b"R REFRESH KEY");}
+    rows[6].push(if second{b"P PREV          BACK"}else{b"P MORE          BACK"});
     rows
 }
 
