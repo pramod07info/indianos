@@ -201,6 +201,7 @@ pub(super) fn quick(action: dock_quick::Action, minimized: bool, floating: bool)
         Q::Recent => Icon::Search,
         #[cfg(not(feature="slint-about"))]
         Q::Favorites => Icon::Pin,
+        Q::FocusLayout => Icon::Focus,
         #[cfg(not(feature="slint-about"))]
         Q::Status => Icon::Status,
         Q::Calculator => Icon::Calculator,

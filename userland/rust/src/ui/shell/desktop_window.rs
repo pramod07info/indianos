@@ -2871,6 +2871,8 @@ impl Manager{
    },
    #[cfg(not(feature="slint-about"))]
    Action::Status=>{self.set_launcher(true);self.status_tray.open();},
+   #[cfg(not(feature="slint-about"))]
+   Action::FocusLayout=>{self.open_organizer(false);self.organizer.page=Some(OrganizerPage::FocusMode);},
    Action::Appearance=>{self.set_launcher(true);self.appearance_entry_theme=Some(self.theme);},
    Action::Focus(front)=>{
     self.frame.windows[usize::from(front-1)].minimized=false;
