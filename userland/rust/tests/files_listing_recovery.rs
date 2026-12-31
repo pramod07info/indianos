@@ -133,7 +133,7 @@ fn overview_counts_match_live_scope_and_never_claim_an_unavailable_snapshot() {
     let status = ListingStatus::refresh(&mut b, b"f:readme\nd:run\nf:note\n");
     b.filter_key(b'r');
     let rows = overview_fields(&b, status);
-    assert_eq!(rows[0].bytes(), b"FILES LISTING OVERVIEW");
+    assert_eq!(rows[0].bytes(), b"FILES OVERVIEW  F RULE");
     assert_eq!(rows[1].bytes(), b"ALL FILES 2");
     assert_eq!(rows[2].bytes(), b"ALL FOLDERS 1");
     assert_eq!(rows[3].bytes(), b"MATCHED FILES 1");

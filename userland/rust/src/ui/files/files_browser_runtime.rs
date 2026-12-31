@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, ChangeKind, Entry, Scope, NO_CHANGE_SELECTION, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_entry_fields, overview_fields, sort_choice, sort_mode_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
+    files_browser::{Browser, ChangeKind, Entry, Scope, NO_CHANGE_SELECTION, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_entry_fields, overview_fields, view_choice, sort_mode_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -102,7 +102,7 @@ impl Pane {
                 }else{self.key(b'r');}
                 true
             },
-            Page::SortModes(_)=>{
+            Page::ViewChoices(_)=>{
                 if first{self.key(b'p');}
                 true
             },
@@ -129,7 +129,7 @@ impl Pane {
         if !self.active{return;}
         if self.page==Page::Listing&&self.filter_draft.is_none()&&self.listing_status==ListingStatus::Ready{
             self.open_reader(false);
-        }else if matches!(self.page,Page::Overview|Page::SortModes(_)){
+        }else if matches!(self.page,Page::Overview|Page::ViewChoices(_)){
             self.key(b'\t');
         }else if matches!(self.page,Page::Reader|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange)&&!self.reader.editing(){
             // The right lane now displays BACK, not O READ. Use the same
@@ -141,8 +141,8 @@ impl Pane {
 
     pub fn select_visible_row(&mut self,row:u8){
         if !self.active{return;}
-        if let Page::SortModes(second)=self.page{
-            self.choose_sort(second,usize::from(row));
+        if let Page::ViewChoices(second)=self.page{
+            self.choose_view_rule(second,usize::from(row));
             return;
         }
         let selected=match self.page{
@@ -159,7 +159,9 @@ impl Pane {
     /// not a simulated character. Closing discards the read-only pane's
     /// private session state, never types V into a filter or Reader query.
     pub fn filter_from_pointer(&mut self){
-        if self.active&&self.page==Page::Listing&&
+        if self.active&&self.page==Page::Overview&&self.listing_status==ListingStatus::Ready{
+            self.key(b'f');
+        }else if self.active&&self.page==Page::Listing&&
             crate::files_browser_view::can_show_find(&self.model,self.listing_status){
             self.key(if self.filter_draft.is_some(){b'\t'}else{b'f'});
         }else if self.active&&self.page==Page::Reader&&!self.reader.clipped(){
@@ -301,7 +303,8 @@ impl Pane {
             match key {
                 b'v' => *self = Self::new(),
                 b'\t' => { self.page = Page::Listing; self.preview_len = 0; }
-                b's' if self.listing_status==ListingStatus::Ready=>self.page=Page::SortModes(0),
+                b's' if self.listing_status==ListingStatus::Ready=>self.page=Page::ViewChoices(0),
+                b'f' if self.listing_status==ListingStatus::Ready=>self.page=Page::ViewChoices(3),
                 b'n' if self.listing_status==ListingStatus::Ready => {
                     let changed=self.model.sort_by_natural_name();self.page=Page::Listing;
                     self.set_preview(if changed{b"NATURAL SORT APPLIED"}else{b"SORT UNCHANGED"});
@@ -311,11 +314,11 @@ impl Pane {
                 b'y' | b'z' => self.open_listing_tool(key),
                 _ => {}
             }
-        } else if let Page::SortModes(second)=self.page{
+        } else if let Page::ViewChoices(second)=self.page{
             match key{
                 b'\t'=>self.page=Page::Overview,
-                b'p'=>self.page=Page::SortModes((second+1)%3),
-                b'a'..=b'c'=>self.choose_sort(second,usize::from(key-b'a')),
+                b'p'=>self.page=Page::ViewChoices(match second{2=>0,5=>3,_=>second+1}),
+                b'a'..=b'c'=>self.choose_view_rule(second,usize::from(key-b'a')),
                 b'r'=>self.refresh(),
                 b'v'=>*self=Self::new(),
                 _=>{}
@@ -414,12 +417,15 @@ impl Pane {
         }
     }
 
-    fn choose_sort(&mut self,second:u8,row:usize){
+    fn choose_view_rule(&mut self,second:u8,row:usize){
         if self.listing_status!=ListingStatus::Ready{return;}
-        let Some(order)=sort_choice(second,row)else{return;};
-        let changed=self.model.choose_order(order);
+        let Some(choice)=view_choice(second,row)else{return;};
+        let changed=self.model.choose_view(choice);
         self.page=Page::Listing;
-        self.set_preview(if changed{b"SORT APPLIED"}else{b"SORT UNCHANGED"});
+        self.set_preview(match(second<3,changed){
+            (true,true)=>b"SORT APPLIED",(true,false)=>b"SORT UNCHANGED",
+            (false,true)=>b"FILTER APPLIED",(false,false)=>b"FILTER UNCHANGED",
+        });
     }
 
     fn restore_previous_view(&mut self){
@@ -1035,7 +1041,7 @@ impl Pane {
                 page @ (Page::SavedViewShown | Page::SavedViewHidden) =>
                     saved_view_entry_fields(&self.model, self.listing_status, page == Page::SavedViewShown, self.listing_tool_index),
                 Page::Overview => overview_fields(&self.model, self.listing_status),
-                Page::SortModes(second)=>sort_mode_fields(&self.model,self.listing_status,second),
+                Page::ViewChoices(second)=>sort_mode_fields(&self.model,self.listing_status,second),
                 Page::JumpResult => jump_result_fields(&self.model, self.listing_status, preview),
                 Page::ExtensionGroups => extension_group_fields(&self.model, self.listing_status, self.listing_tool_index),
                 Page::ListingChanges => listing_change_fields(&self.model, self.listing_status, self.listing_tool_index),

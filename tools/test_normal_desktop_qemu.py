@@ -4179,7 +4179,7 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
 
     acknowledged_key(session, "a", action)
     overview = shot("listing-overview")
-    expect(overview, 0, "FILES LISTING OVERVIEW")
+    expect(overview, 0, "FILES OVERVIEW  F RULE")
     expect(overview, 1, "ALL FILES 2")
     expect(overview, 2, "ALL FOLDERS 1")
     expect(overview, 3, "MATCHED FILES 2")
@@ -10060,7 +10060,7 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
             for key in ("c","f",*"file","tab","a"):
                 acknowledged_key(session,key,action)
             numeric=shot("numeric-overview")
-            verify_text_pixels(numeric,"files-browser-0","FILES LISTING OVERVIEW")
+            verify_text_pixels(numeric,"files-browser-0","FILES OVERVIEW  F RULE")
             verify_text_pixels(numeric,"files-browser-3","MATCHED FILES 4")
             verify_text_pixels(numeric,"files-browser-6","S SORT R REFRESH BACK")
             center=(numeric[0]//2,numeric[1]//2)
