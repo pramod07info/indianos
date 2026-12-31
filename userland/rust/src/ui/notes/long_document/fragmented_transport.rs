@@ -68,6 +68,36 @@ mod tests{
     use super::*;
     use super::super::{Name,fragmented::{Mode,Packets},fragmented_receipt::ReceiptPackets,fragmented_read::{Query,ReplyPackets},snapshot::{Snapshot,Text}};
     #[test]
+    fn real_read_and_mutation_receivers_ack_only_valid_complete_streams(){
+        use super::super::{fragmented_receipt::{Receipt,Outcome},fragmented_read::ReadReceipt};
+        let name=Name::parse(b"draft").unwrap();let body=[b'X';256];
+        let query=Query::new(name,7).unwrap();
+        let snapshot=Snapshot::Text(Text::new(&body).unwrap());
+        for reply_failure in [false,true]{
+            let mut packets:std::vec::Vec<_>=ReplyPackets::new(query,&snapshot).collect();
+            if reply_failure{packets.pop();}
+            let mut packets=packets.into_iter();
+            let mut receiver=ReadReceipt::new(query);let mut n=0;
+            let result=receive_acked(Family::Read,||packets.next(),
+                |f|receiver.observe(f).then(||receiver.is_complete()),|_|n+=1);
+            assert_eq!(result,!reply_failure);
+            assert_eq!(n,MAX_PACKETS-usize::from(reply_failure));
+            assert_eq!(receiver.finish(),if reply_failure{Snapshot::Unavailable}else{snapshot});
+        }
+        for success in [false,true]{
+            for partial in [false,true]{
+                let mut frames:std::vec::Vec<_>=ReceiptPackets::new(Mode::Replace,name,7,&body,success).unwrap().collect();
+                if partial{frames.pop();}
+                let mut frames=frames.into_iter();
+                let mut receiver=Receipt::new(Mode::Replace,name,7,&body).unwrap();
+                let result=receive_acked(Family::Receipt,||frames.next(),
+                    |f|receiver.observe(f).then(||receiver.is_complete()),|_|{});
+                assert_eq!(result,!partial);
+                assert_eq!(receiver.finish(),if partial{Outcome::Uncertain}else if success{Outcome::Committed}else{Outcome::Rejected});
+            }
+        }
+    }
+    #[test]
     fn receiver_never_acknowledges_invalid_or_missing_data_and_requires_commit(){
         use super::super::fragmented::{Stage,Event};
         let name=Name::parse(b"draft").unwrap();let body=[b'!';256];

@@ -70,6 +70,7 @@ impl<'a> Receipt<'a>{
             Event::Rejected=>self.poison(),
         }
     }
+    pub fn is_complete(&self)->bool{matches!(self.state,State::Complete(_))}
     pub fn finish(self)->Outcome{
         match self.state{State::Complete(outcome)=>outcome,_=>Outcome::Uncertain}
     }

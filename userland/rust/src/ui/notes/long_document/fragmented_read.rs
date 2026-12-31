@@ -133,6 +133,7 @@ impl ReadReceipt{
             State::Complete(_)|State::Poisoned=>self.poison(),
         }
     }
+    pub fn is_complete(&self)->bool{matches!(self.state,State::Complete(_))}
     pub fn finish(self)->Snapshot{
         match self.state{State::Complete(snapshot)=>snapshot,_=>Snapshot::Unavailable}
     }
