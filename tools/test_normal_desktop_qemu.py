@@ -10462,7 +10462,69 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
             for key in ("w","o","r","j"):
                 acknowledged_key(session,key,action)
             verify_text_pixels(shot("bookmark-pointer-restored"),"files-browser-2","> FILE FILE02")
-            for key in ("c","f",*"file","tab","g","l","a"):
+
+            def view_click(frame,dx,right=False):
+                fx,fy,_=text_field_bounds(frame,"files-browser-6")
+                target=(fx+dx,fy+7)
+                move_pointer(session,center,target);boundary=len(session.output)
+                pointer_button(session,target,1)
+                session.until("desktop Files Reader action acknowledged" if right
+                    else "desktop Files Reader tool acknowledged",20,since=boundary)
+                pointer_button(session,target,0);move_pointer(session,target,center)
+
+            # Save the narrow current view, then preview that preset against
+            # four live matches. Empty slot and empty impact rows are inert.
+            for key in ("w","s","tab","c","f",*"file","tab","g","w"):
+                acknowledged_key(session,key,action)
+            list_view=shot("saved-view-pointer-list")
+            verify_text_pixels(list_view,"files-browser-1","> 1 SAVED")
+            verify_text_pixels(list_view,"files-browser-6","NEXT   P VIEW   BACK")
+            view_click(list_view,30)
+            next_slot=shot("saved-view-pointer-next")
+            verify_text_pixels(next_slot,"files-browser-2","> 2 EMPTY")
+            view_click(next_slot,9*12+8)
+            empty_view=shot("saved-view-pointer-empty")
+            verify_text_pixels(empty_view,"files-browser-2","EMPTY VIEW SLOT")
+            view_click(empty_view,30)
+            verify_text_pixels(shot("saved-view-pointer-empty-inert"),"files-browser-2","EMPTY VIEW SLOT")
+            view_click(empty_view,16*12+30,True)
+            view_click(next_slot,30)
+            view_click(list_view,9*12+8)
+            preview_view=shot("saved-view-pointer-preview")
+            verify_text_pixels(preview_view,"files-browser-1","SLOT 1 MATCHES 1")
+            verify_text_pixels(preview_view,"files-browser-5","FILE02")
+            view_click(preview_view,9*12+8)
+            impact_view=shot("saved-view-pointer-impact")
+            verify_text_pixels(impact_view,"files-browser-1","CURRENT MATCHES 4")
+            verify_text_pixels(impact_view,"files-browser-2","SAVED MATCHES 1")
+            verify_text_pixels(impact_view,"files-browser-3","WOULD SHOW 0")
+            verify_text_pixels(impact_view,"files-browser-4","WOULD HIDE 3")
+            view_click(impact_view,30)
+            no_shown=shot("saved-view-pointer-no-shown")
+            verify_text_pixels(no_shown,"files-browser-1","NO ENTRIES")
+            view_click(no_shown,16*12+30,True)
+            view_click(impact_view,9*12+8)
+            hidden_view=shot("saved-view-pointer-hidden-first")
+            verify_text_pixels(hidden_view,"files-browser-1","ENTRY 1 OF 3")
+            verify_text_pixels(hidden_view,"files-browser-2","FILE10")
+            view_click(hidden_view,9*12+8)
+            next_hidden=shot("saved-view-pointer-hidden-second")
+            verify_text_pixels(next_hidden,"files-browser-1","ENTRY 2 OF 3")
+            verify_text_pixels(next_hidden,"files-browser-2","FILE2")
+            view_click(next_hidden,30)
+            verify_text_pixels(shot("saved-view-pointer-hidden-prev"),"files-browser-2","FILE10")
+            view_click(hidden_view,16*12+30,True)
+            view_click(impact_view,16*12+30,True)
+            # Only the explicit Apply returns to the narrow actual listing.
+            view_click(preview_view,30)
+            applied_view=shot("saved-view-pointer-applied")
+            verify_text_pixels(applied_view,"files-browser-2","> FILE FILE02")
+            verify_text_pixels(applied_view,"files-browser-5","VIEW APPLIED")
+            for key in ("w","o","r","j"):
+                acknowledged_key(session,key,action)
+            verify_text_pixels(shot("saved-view-pointer-original"),"files-browser-2","> FILE FILE10")
+
+            for key in ("l","a"):
                 acknowledged_key(session,key,action)
             blocked=shot("shortlist-capacity-blocked")
             verify_text_pixels(blocked,"files-browser-1","ADD 4 FREE 3")
