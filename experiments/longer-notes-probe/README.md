@@ -1,0 +1,51 @@
+# Longer native Notes candidate — isolated host/target probe
+
+The normal desktop currently has a safe 20-byte, single-line Notes editor.
+A practical desktop needs longer documents. This isolated prototype investigates
+one bounded next step without changing the kernel, default Notes service,
+Terminal command grammar, existing broker, or filesystem permission model.
+Nothing in production imports this crate. It is not a usable text editor yet.
+
+## Candidate request shape
+
+The current authenticated IPC body limit is 64 bytes
+(`rust/kernel_core/src/ipc.rs`, `MAX_PAYLOAD`); receive copy-out is 72 bytes.
+The proposed separate N2 envelope occupies exactly 64 bytes:
+
+* Bytes 0–1: N2, not the existing F request family; byte 2 is read, create, or
+  replace. Byte 3 is name length, byte 4 body length, bytes 5–7 zero.
+* Bytes 8–23: one existing validated `Name`, up to the existing Notes 13-byte
+  leaf limit, with canonical padding. No caller-selected directory, PID,
+  capability, pointer, descriptor, offset, or device.
+* Bytes 24–63: up to 40 printable ASCII bytes including literal LF, no CR,
+  NUL, tab, other controls or non-ASCII bytes; unused bytes must be zero.
+  Read requests carry no body. Create and replace require nonempty body.
+* The existing F decoder rejects N2 rather than interpreting it as a legacy
+  20-byte request. Until explicitly integrated and qualified the actual
+  production broker rejects it too.
+
+The proposed two-row budget is not an app-support claim. Existing VFS
+`MAX_TRANSFER` is 256 bytes; normal authenticated syscall32's read buffer
+ceiling is 72 bytes. That suggests a single 40-byte atomic save could fit the
+existing descriptor boundary; it does not prove end-to-end guest acceptance.
+The probe deliberately has no storage dispatch or UI authority.
+
+## Evidence and next steps
+
+- Host: exact roundtrip for a 40-byte LF/trailing-space body and reused
+  `Name::path`; refuse legacy packets, every invalid length, dirty padding,
+  forged controls and traversal/overlong names.
+- Build the actual no_std target library. No linked or booted service yet.
+- Next: study reply framing, verify create/replace with the actual authenticated
+  selected-volume host operations, and prototype a bounded display/cursor
+  adapter. Preserve one explicit physical Enter transaction, one mutation,
+  exact readback, existing access rights, failure recovery, and strict 128-page
+  service budgets. Avoid multi-command partial writes. The existing 20-byte
+  Notes module must continue to regress green until a separate reviewed
+  integration and real QEMU boot/persistence/fault scenario prove the larger
+  document behavior.
+
+This addresses the known normal-user document capacity limitation in
+[competitive desktop priorities](../../desktop/COMPETITIVE_DESKTOP.md)
+without pretending that general document editing or app compatibility
+has already shipped.
