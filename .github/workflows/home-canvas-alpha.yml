@@ -21,6 +21,7 @@ on:
       - 'userland/rust/src/main.rs'
       - 'tools/rust/src/desktop_fixture.rs'
       - 'tools/test_normal_desktop_qemu.py'
+      - 'tools/verify_longer_notes_receipt.py'
       - 'Makefile'
   push:
     branches: [main]
@@ -34,6 +35,7 @@ on:
       - 'desktop/HOME_CANVAS_ALPHA.md'
       - 'tools/test_home_canvas_alpha_qemu.py'
       - 'tools/test_normal_desktop_qemu.py'
+      - 'tools/verify_longer_notes_receipt.py'
       - 'tools/rust/src/desktop_fixture.rs'
       - 'boot/limine-desktop.conf'
       - 'tools/verify_home_canvas_alpha_receipt.py'
@@ -123,6 +125,10 @@ jobs:
             --iso build/home-canvas-alpha-image/indianos.iso --disk build/home-canvas-alpha-fixture/volume.raw \
             --ovmf "$OVMF_PATH" --artifact-dir build/longer-notes-evidence \
             --longer-document-revision "$EXPECTED_SHA" --longer-document-viewport "$EXPECTED_VIEWPORT"
+          mapfile -t manifests < <(find build/longer-notes-evidence -type f -name longer-document-manifest.json)
+          test "${#manifests[@]}" -eq 1
+          python3 tools/verify_longer_notes_receipt.py --manifest "${manifests[0]}" \
+            --revision "$EXPECTED_SHA" --expected-viewport "$EXPECTED_VIEWPORT"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
