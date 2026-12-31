@@ -313,6 +313,10 @@ impl Reader {
         self.hit = None;
     }
     pub fn toggle_case(&mut self) { self.tools.exact_case = !self.tools.exact_case; self.hit = None; }
+    pub fn choose_case(&mut self,exact:bool){
+        if self.tools.exact_case!=exact{self.toggle_case();}
+    }
+
     pub fn matches(&self) -> usize {
         if self.query_len == 0 { return 0; }
         let Some(last) = self.len.checked_sub(self.query_len) else { return 0; };

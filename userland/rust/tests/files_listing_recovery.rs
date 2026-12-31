@@ -2292,3 +2292,27 @@ fn inspector_class_menu_maps_every_visible_pointer_row_to_exact_class() {
     assert_eq!(r.bytes(),b"a1 !\0");
     assert_eq!(r.location(),0);
 }
+
+#[test]
+fn direct_reader_search_rule_choices_preserve_query_scope_and_existing_match_on_noop(){
+    use files_browser::reader::{Reader,MatchRule};
+    use files_browser_view::{reader_fields,Page,search_choices,SearchChoice};
+    let mut r=Reader::new();r.load(b"alpha Alpha alphabet alpha",false);
+    r.begin_query();for &k in b"alpha"{r.query_key(k);}r.finish_query();
+    assert!(r.seek_match(false));
+    let hit=r.hit();
+    r.choose_case(false);
+    assert_eq!(r.hit(),hit);
+    for (second,page) in [(false,Page::ReaderSearchRules(false)),(true,Page::ReaderSearchRules(true))]{
+        for (slot,(choice,label)) in search_choices(second).into_iter().enumerate(){
+            match choice{SearchChoice::Rule(rule)=>r.change_rule(rule),SearchChoice::Case(exact)=>r.choose_case(exact)}
+            let rows=reader_fields(&r,page,None,b" ");
+            assert_eq!(&rows[slot+2].bytes()[2..],label);
+            assert!(rows[slot+2].bytes().starts_with(b"> "));
+            assert_eq!(r.query(),b"alpha");
+        }
+    }
+    assert_eq!(r.tools.rule,MatchRule::Suffix);
+    assert!(r.tools.exact_case);
+    assert_eq!(r.bytes(),b"alpha Alpha alphabet alpha");
+}

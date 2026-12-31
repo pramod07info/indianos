@@ -264,6 +264,10 @@ impl Pane {
                 self.reader_tool_key(if first{b'\n'}else{b'n'});
                 true
             },
+            Page::ReaderSearchRules(_)=>{
+                if first{self.reader_tool_key(b'n');}
+                true
+            },
             Page::ReaderSearch=>{
                 self.reader_tool_key(if first{b'y'}else{b'u'});
                 true
@@ -293,7 +297,7 @@ impl Pane {
             self.open_reader(false);
         }else if matches!(self.page,Page::Bookmark|Page::BookmarkRules|Page::ShortlistRules|Page::Shortlist|Page::ShortlistHelp|Page::ShortlistBatch(_)|Page::ShortlistOrder(_)|Page::Overview|Page::ViewChoices(_)|Page::SavedViews|Page::SavedViewPreview|Page::SavedViewImpact|Page::SavedViewShown|Page::SavedViewHidden|Page::SavedViewChange{..}|Page::ExtensionGroups|Page::ListingChanges|Page::ListingChangeSummary|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_,_)){
             self.key(b'\t');
-        }else if (matches!(self.page,Page::Reader|Page::ReaderHelp|Page::ReaderMore|Page::ReaderInfo|Page::ReaderJump|Page::ReaderTrail(_)|Page::ReaderSearch|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange)||self.page.is_reader_compare()||self.page.is_reader_inspect())&&!self.reader.editing(){
+        }else if (matches!(self.page,Page::Reader|Page::ReaderHelp|Page::ReaderMore|Page::ReaderInfo|Page::ReaderJump|Page::ReaderTrail(_)|Page::ReaderSearch|Page::ReaderSearchRules(_)|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange)||self.page.is_reader_compare()||self.page.is_reader_inspect())&&!self.reader.editing(){
             // The right lane now displays BACK, not O READ. Use the same
             // listing return as physical Tab. Never interpret a query
             // editor or another tool page as an implicit close.
@@ -327,6 +331,21 @@ impl Pane {
                         }
                     }
                 }
+            }
+            return;
+        }
+        if self.page==Page::ReaderSearch{
+            if row==0{self.page=Page::ReaderSearchRules(false);}
+            return;
+        }
+        if let Page::ReaderSearchRules(second)=self.page{
+            if let Some((choice,_))=crate::files_browser_view::search_choices(second).get(row as usize){
+                use crate::files_browser_view::SearchChoice;
+                match *choice{
+                    SearchChoice::Rule(rule)=>{if self.reader.tools.rule!=rule{self.reader.change_rule(rule);}}
+                    SearchChoice::Case(exact)=>self.reader.choose_case(exact),
+                }
+                self.page=Page::ReaderSearch;
             }
             return;
         }
@@ -1154,7 +1173,7 @@ impl Pane {
     fn reader_tool_key(&mut self, key: u8) {
         self.preview_len = 0;
         if key == b'\t' {
-            self.page = match self.page { Page::ReaderMatchRange => Page::ReaderMatches, Page::ReaderTrail(_) => Page::ReaderJump, _ => Page::Reader };
+            self.page = match self.page { Page::ReaderMatchRange => Page::ReaderMatches, Page::ReaderTrail(_) => Page::ReaderJump, Page::ReaderSearchRules(_)=>Page::ReaderSearch, _ => Page::Reader };
             return;
         }
         match self.page {
@@ -1185,7 +1204,9 @@ impl Pane {
                     _ => self.page,
                 };
             }
+            Page::ReaderSearchRules(second)=>if key==b'n'{self.page=Page::ReaderSearchRules(!second);},
             Page::ReaderSearch => match key {
+                b'm'=>self.page=Page::ReaderSearchRules(false),
                 b'x' => self.reader.toggle_case(),
                 b'a' => self.reader.change_rule(MatchRule::Anywhere),
                 b'w' => self.reader.change_rule(MatchRule::Word),
