@@ -92,3 +92,39 @@ The comparison validates all case names/times, alternates run order, retains
 raw samples and SHA-256 identities of both binaries, and rejects differing
 or missing host frame files. It does not silently accept missing cases or
 use a fastest-single-run number.
+
+### Native Files image profile (post-alpha local candidate)
+
+Native desktop PID2 retains the existing `opt-level=z` and the fixed
+128-page image-plus-stack admission rule. Whole-program LTO and one
+code generation unit now apply only to the native desktop worker.
+Legacy suites and the opt-in Slint probe are not changed.
+
+The same Files code built with both Rust 1.101 and Rust 1.96 measured
+126 pages at the prior profile and 119 pages with LTO (28 KiB less).
+The actual Make normal, FPU, G7, lock, scoped writer and two-writer
+fixtures passed on both compilers: 119 pages normally, 120 for the
+lock and scoped-writer fixtures, no unresolved imports. Both host
+compilers passed all 77 Files listing/recovery tests.
+
+Reproduce the host equivalence check by compiling
+`tools/native_files_fields_contract.rs` using `rustc --edition=2021
+-C opt-level=z`, then again with `-C lto=fat -C codegen-units=1`.
+Run each executable to a separate binary receipt and compare them with
+`python3 tools/verify_native_files_fields.py baseline.bin candidate.bin`.
+The actual 36,180 complete seven-field sets produced 3,744,375
+byte-identical bytes, SHA-256
+`2e6d6941430f59b74381156a36429af1d829be363f3d7a75603ddd27422e090b`.
+The host field generator exercises the same native listing, sort,
+overview, bookmark, shortlist and saved-view field renderers. It is not
+a framebuffer or physical-input screenshot oracle.
+
+Seven alternating host samples, each eight runs with output discarded
+to /dev/null, had median 39.67 ms/run baseline versus 42.77 ms/run
+LTO (+7.8%). These timings include process startup and serialization,
+not guest latency; the variability and slight median slowdown mean
+this is a memory-footprint optimization, not a speedup claim.
+Keep the headroom to permit useful Files improvements and independently
+measure future rendering optimizations. Full guest QEMU file/recovery
+checks remain mandatory on the exact future PR, without relaxing
+read-only Files permissions or admission limits.
