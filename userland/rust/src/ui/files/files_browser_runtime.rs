@@ -303,8 +303,8 @@ impl Pane {
                 b'\t' => { self.page = Page::Listing; self.preview_len = 0; }
                 b's' if self.listing_status==ListingStatus::Ready=>self.page=Page::SortModes(false),
                 b'n' if self.listing_status==ListingStatus::Ready => {
-                    self.model.sort_by_natural_name();self.page=Page::Listing;
-                    self.set_preview(b"NATURAL SORT APPLIED");
+                    let changed=self.model.sort_by_natural_name();self.page=Page::Listing;
+                    self.set_preview(if changed{b"NATURAL SORT APPLIED"}else{b"SORT UNCHANGED"});
                 },
                 b'u' if self.listing_status==ListingStatus::Ready => self.restore_previous_view(),
                 b'r' => self.refresh(),

@@ -705,8 +705,8 @@ impl Browser {
 
     /// Numeric runs are ordered by magnitude, never by integer parsing.
     /// Preserve the exact selected identity and all active filters.
-    pub fn sort_by_natural_name(&mut self) {
-        self.choose_order(Order::NaturalAscending);
+    pub fn sort_by_natural_name(&mut self)->bool {
+        self.choose_order(Order::NaturalAscending)
     }
 
     /// Direct, explicit selection of an ordering. Retain the exact prior

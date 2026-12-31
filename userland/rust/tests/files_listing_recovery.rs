@@ -1668,7 +1668,7 @@ fn numeric_sort_uses_existing_one_shot_previous_listing_and_preserves_reference_
     let mut b=Browser::new();b.refresh(b"f:file10\nf:file2\nd:docs\n").unwrap();
     b.set_scope(Scope::Files);
     for &c in b"file"{b.filter_key(c);}
-    let before=b.current_view();let selected=b.selected();b.sort_by_natural_name();b.sort_by_natural_name();
+    let before=b.current_view();let selected=b.selected();assert!(b.sort_by_natural_name());assert!(!b.sort_by_natural_name());
     assert!(b.can_return_listing());
     assert_eq!(b.order(),Order::NaturalAscending);assert_eq!(b.selected(),selected);
     assert_eq!(b.return_previous_listing(),Ok(()));assert_eq!(b.order(),before.order);
