@@ -120,7 +120,10 @@ fn verify_long_note_image(disk:&mut Image,expected:Option<&[u8]>,copy:Option<&[u
     let prior=disk.sectors.clone();
     {
         let mut fs=mount_gpt_selected_healthy(disk,pin).map_err(|e|format!("selected mount: {e:?}"))?;
-        let mut data=[0u8;72];
+        // The exact longer document bound is 256 bytes. The same
+        // read-only verifier still requires every pre-existing namespace
+        // entry and rejects any prefix, extra byte or changed whitespace.
+        let mut data=[0u8;256];
         let n=fs.read("/shared/readme",&mut data).map_err(|e|format!("readme: {e:?}"))?;
         if &data[..n]!=NOTE{return Err("readme changed".into());}
         let n=fs.list_dir("/shared",&mut data).map_err(|e|format!("listing: {e:?}"))?;
@@ -149,8 +152,8 @@ fn verify_long_note_image(disk:&mut Image,expected:Option<&[u8]>,copy:Option<&[u
 fn expected_long_note(raw:&str)->Result<Option<Vec<u8>>,String>{
     if raw=="absent"{return Ok(None);}
     let hex=raw.as_bytes();
-    if hex.is_empty()||hex.len()>80||hex.len()%2!=0||!hex.iter().all(u8::is_ascii_hexdigit){
-        return Err("expected one to forty exact bytes as hex or absent".into());
+    if hex.is_empty()||hex.len()>512||hex.len()%2!=0||!hex.iter().all(u8::is_ascii_hexdigit){
+        return Err("expected one to 256 exact bytes as hex or absent".into());
     }
     let bytes:Vec<u8>=hex.chunks_exact(2).map(|pair|u8::from_str_radix(std::str::from_utf8(pair).unwrap(),16).unwrap()).collect();
     if !bytes.iter().all(|b|matches!(b,b'\n'|0x20..=0x7e)){
@@ -324,6 +327,23 @@ fn main(){
         assert_eq!(disk.sectors,original);
         assert_eq!(expected_long_note("610a6220").unwrap(),Some(b"a\nb ".to_vec()));
         for invalid in ["", "a", "ff", "0d", "hello"]{assert!(expected_long_note(invalid).is_err());}
+    }
+    #[test]fn maximum_document_fixture_distinguishes_full_body_and_truncated_prefix(){
+        let mut disk=image().unwrap();let pin=inspect_partition_receipt(&mut disk,0).unwrap().gpt.unwrap();
+        let mut body=[b'Q';256];body[20]=b'\n';body[255]=b' ';
+        {
+            let mut fs=mount_gpt_selected_healthy(&mut disk,pin).unwrap();
+            fs.create("/shared/longdoc",&body).unwrap();fs.sync().unwrap();
+        }
+        let before=disk.sectors.clone();
+        assert!(verify_long_note_image(&mut disk,Some(&body),None).is_ok());
+        assert!(verify_long_note_image(&mut disk,Some(&body[..255]),None).is_err());
+        let mut wrong=body;wrong[255]=b'Z';
+        assert!(verify_long_note_image(&mut disk,Some(&wrong),None).is_err());
+        assert_eq!(disk.sectors,before);
+        let encoded=body.iter().map(|b|format!("{b:02x}")).collect::<String>();
+        assert_eq!(expected_long_note(&encoded).unwrap(),Some(body.to_vec()));
+        assert!(expected_long_note(&(encoded+"20")).is_err());
     }
     #[test]fn notes_content_fixture_preserves_pin_and_every_sector_outside_selected_volume(){
         let golden=image().unwrap();let mut disk=notes_content_image().unwrap();
