@@ -196,6 +196,12 @@ or stale. Holding a Status snapshot preserves that captured readout, while
 the live focus reference continues to reflect geometry changes. **Window
 Details → Focus Layout** opens the same live review (including when
 the snapshot is held); it never restores or switches an app implicitly.
+**To Status** cancels only a proposed switch and returns to Window Details
+with its previous held data and keyboard focus. Any accepted changes
+within the review remain live. A whole-modal close drops that return context.
+The Layout pin shows FOCUS FILES or FOCUS TERMINAL while the live exact
+reference is valid; once stale or restored it shows the actual floating or
+tiled layout. Held data never freezes this live pin.
 
 The full native title, controls, state and exact coordinate fields use
 the shared large-label fitted text and High Contrast palette. Host and
