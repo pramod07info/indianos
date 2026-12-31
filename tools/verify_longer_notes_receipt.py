@@ -70,6 +70,11 @@ LARGE_PIXELS={
         (">"+LARGER_NOTE_BODY[:20].decode(),-38,True)),
     "larger-document-cold-2-last-row-tools.ppm": (("TOOLS R013 C01 C COPY",-58,False),),
     "larger-document-cold-2-last-row.ppm": ((">"+LARGER_NOTE_BODY[-15:].decode(),-38,True),),
+    "larger-document-cold-2-find-review.ppm": (("FIND 001/001",-58,False),
+        ("fifteenletters",-38,True),("AT 241 C OFF W OFF",-19,False)),
+    "larger-document-cold-2-find-selected.ppm": (("SEL 241-255 C COPY",-58,False),
+        (">"+LARGER_NOTE_BODY[-15:].decode(),-38,True)),
+    "larger-document-cold-2-find-cancelled.ppm": ((">"+LARGER_NOTE_BODY[-15:].decode(),-38,True),),
     "larger-document-cold-2-unchanged.ppm": (("NO CHANGES TO SAVE",0,False),),
 }
 
@@ -156,8 +161,9 @@ def verify_larger(manifest:Path,revision:str,viewport:str,iso_sha256:str)->None:
             or result.get("iso_sha256")!=iso_sha256 or not HEX_SHA256.fullmatch(iso_sha256)):
         raise ValueError("incorrect larger revision, viewport, ISO or boot count")
     indexed=verify_index(manifest,result,geometry,"larger-document-cold-",LARGE_PIXELS)
-    for label,mask in (("selected-tail",31<<11),("clipboard-restored",0)):
-        frame=parse_ppm(indexed[f"larger-document-cold-1-{label}.ppm"])
+    for boot,label,mask in ((1,"selected-tail",31<<11),(1,"clipboard-restored",0),
+                            (2,"find-selected",(1<<15)-2),(2,"find-cancelled",0)):
+        frame=parse_ppm(indexed[f"larger-document-cold-{boot}-{label}.ppm"])
         verify_document_selection(frame,">"+LARGER_NOTE_BODY[-15:].decode(),(0,-38),mask)
 
     disks=[]
