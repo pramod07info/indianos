@@ -5,6 +5,7 @@ use super::{LauncherAction,LauncherChoice,SceneRow};
 const SCALE:i64=1000;
 const LIMIT:i64=999_999_999; // 999999.999; two scaled operands multiply in i64.
 const PLACES:u8=3;
+const HISTORY:usize=4;
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum DecimalKey{Key(Key),Point}
@@ -16,9 +17,12 @@ impl DecimalKey{
 }
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
+struct DecimalRecord{first:i64,operator:Operator,second:i64,result:i64,truncated:bool}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) struct DecimalCalculator{
  units:i64,typed:bool,negative:bool,places:Option<u8>,invalid:bool,result:bool,
  first:Option<(i64,Operator)>,repeat:Option<(Operator,i64)>,status:&'static[u8],
+ history:[Option<DecimalRecord>;HISTORY],
 }
 fn bounded(value:i64)->bool{value.unsigned_abs()<=LIMIT as u64}
 fn place(n:u8)->i64{match n{0=>1000,1=>100,2=>10,_=>1}}
@@ -62,7 +66,7 @@ fn format_value(units:i64,negative:bool,places:Option<u8>)->([u8;12],usize){
  (out,len)
 }
 impl DecimalCalculator{
- pub(super) const fn new()->Self{Self{units:0,typed:false,negative:false,places:None,invalid:false,result:false,first:None,repeat:None,status:b"ENTER A NUMBER"}}
+ pub(super) const fn new()->Self{Self{units:0,typed:false,negative:false,places:None,invalid:false,result:false,first:None,repeat:None,status:b"ENTER A NUMBER",history:[None;HISTORY]}}
  fn prompt(self)->&'static[u8]{if !self.typed{if self.first.is_some(){b"ENTER SECOND NUMBER"}else{b"ENTER A NUMBER"}}
   else if self.first.is_some(){b"PRESS EQUAL"}else{b"CHOOSE AN OPERATOR"}}
  fn clear_entry(&mut self){
@@ -73,6 +77,8 @@ impl DecimalCalculator{
  fn finish(&mut self,a:i64,op:Operator,b:i64,repeated:bool){
   match evaluate(a,op,b){
    Ok((value,truncated))=>{
+    self.history.copy_within(..HISTORY-1,1);
+    self.history[0]=Some(DecimalRecord{first:a,operator:op,second:b,result:value,truncated});
     self.first=None;self.units=value;self.negative=value<0;self.typed=true;
     self.places=used_places(value);self.result=true;self.repeat=Some((op,b));
     self.status=if truncated{b"RESULT TRUNCATED"}else if repeated{b"REPEAT RESULT"}else{b"RESULT"};
@@ -96,7 +102,7 @@ impl DecimalCalculator{
  }
  fn apply_key(&mut self,key:Key){
   match key{
-   Key::Clear=>*self=Self::new(),
+   Key::Clear=>{self.clear_entry();self.first=None;self.status=self.prompt();},
    Key::ClearEntry=>{self.clear_entry();self.status=self.prompt();},
    Key::CancelOp=>{
     if self.can_cancel_op(){
@@ -144,6 +150,35 @@ impl DecimalCalculator{
     _=>self.status=b"CHOOSE AN OPERATOR",
    },
   }
+ }
+ fn record(self,slot:u8)->Option<DecimalRecord>{self.history.get(usize::from(slot)).copied().flatten()}
+ pub(super) fn has_record(self,slot:u8)->bool{self.record(slot).is_some()}
+ pub(super) fn has_history(self)->bool{self.has_record(0)}
+ pub(super) fn can_use(self,slot:u8)->bool{
+  self.has_record(slot)&&self.first.is_none()&&!self.invalid&&(self.result||(!self.typed&&!self.negative))
+ }
+ pub(super) fn use_result(&mut self,slot:u8)->bool{
+  if !self.can_use(slot){return false;}
+  let record=self.record(slot).unwrap();
+  self.clear_entry();self.units=record.result;self.negative=self.units<0;
+  self.typed=true;self.places=used_places(self.units);self.result=true;
+  self.status=if record.truncated{b"LOADED TRUNCATED"}else{b"RESULT LOADED"};
+  true
+ }
+ pub(super) fn replay(&mut self,slot:u8)->bool{
+  if !self.can_use(slot){return false;}
+  let record=self.record(slot).unwrap();
+  self.clear_entry();self.first=Some((record.first,record.operator));
+  self.units=record.second;self.negative=self.units<0;self.typed=true;
+  self.places=used_places(self.units);self.status=b"PRESS EQUAL";
+  true
+ }
+ pub(super) fn clear_history(&mut self){self.history=[None;HISTORY];self.repeat=None;}
+ pub(super) fn history_label(self,slot:u8)->Option<([u8;20],usize)>{
+  let record=self.record(slot)?;
+  let (digits,n)=format_value(record.result,record.result<0,used_places(record.result));
+  let mut out=[0u8;20];out[..9].copy_from_slice(b"1 RESULT ");out[0]+=slot;
+  out[9..9+n].copy_from_slice(&digits[..n]);Some((out,9+n))
  }
  pub(super) fn value(self)->([u8;12],usize){format_value(self.units,self.negative,self.places)}
  pub(super) fn choices(self)->&'static[LauncherChoice]{
@@ -346,6 +381,24 @@ mod tests{
    click_native(&mut m,310,h-62);assert!(m.settings==Some(SettingsPage::Calculator));
    assert_eq!(text(m.decimal_calculator),b"-999999.998");
   }
+ }
+
+ #[test]fn decimal_history_records_only_success_and_preserves_unfinished_input_and_accuracy(){
+  let mut c=DecimalCalculator::new();
+  for keys in [b"1+2=".as_slice(),b"x7/3=",b"x0.1+0.2=",b"x2*3=",b"x5-1="]{type_keys(&mut c,keys);}
+  assert_eq!(c.history.iter().flatten().count(),4);
+  assert_eq!(c.record(0).unwrap().result,4000);
+  assert!(c.record(3).unwrap().truncated);assert_eq!(c.record(3).unwrap().result,2333);
+  let records=c.history;type_keys(&mut c,b"x9/0=");assert_eq!(c.history,records);
+  assert!(!c.can_use(0));let busy=c;
+  assert!(!c.use_result(0));assert!(!c.replay(0));assert_eq!(c,busy);
+  type_keys(&mut c,b"x");assert_eq!(c.history,records);
+  assert!(c.use_result(3));assert_eq!(text(c),b"2.333");assert_eq!(c.status,b"LOADED TRUNCATED");
+  assert_eq!(c.history,records);
+  assert!(c.replay(3));assert_eq!(c.first,Some((7000,Operator::Div)));assert_eq!(text(c),b"3");
+  assert_eq!(c.history,records);type_keys(&mut c,b"=");assert!(c.record(0).unwrap().truncated);
+  let mut same=c;same.history=[None;HISTORY];same.repeat=None;c.clear_history();assert_eq!(c,same);
+  assert_eq!(text(c),b"2.333");assert!(!c.has_history());
  }
 
 }
