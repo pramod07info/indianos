@@ -411,7 +411,7 @@ const UNIT_DETAIL:[LauncherChoice;4]=[
  history_choice(195,104,153,HistoryAction::UnitSwitch,b"REVERSE"),
  ((32,70,153,24),LauncherAction::DecimalHistory(HistoryAction::UnitUse),b"USE RESULT",b""),
  ((195,70,153,24),LauncherAction::DecimalHistory(HistoryAction::UnitFormula),b"FORMULA",b""),
-]; 
+];
 const UNIT_FORMULA:[LauncherChoice;1]=[
  history_choice(32,104,316,HistoryAction::Back,b"BACK TO REVIEW"),
 ];

@@ -214,6 +214,41 @@ keypad geometry, keyboard dispatcher and focus/contrast rules are reused.
 Host tests cover both viewport sizes and complete glyphs; real QEMU input
 and recovery evidence remain pending on the exact future PR.
 
+### Native unit converter and Decimal Mode route
+
+Search the existing command index for **Decimal Mode**, Fractions,
+Temperature or Metric. The native index now contains 30 routes on eight
+pages; existing order, Apps matching, and the optional eight-route Slint
+pilot remain unchanged. Direct or reviewed opening reaches the same native
+decimal keypad. The existing Pin Route transaction can assign this exact
+destination to either dock slot; Preview does not launch, Apply does not
+activate, and Undo restores the prior pair. Opening a committed shortcut
+does not focus or start another app.
+
+Within the authenticated calculator keypad, lowercase **D** opens Decimal
+mode, **H** opens the current mode's history and **I** returns from Decimal
+to Integer. On the Decimal history list, **M** reviews its independent
+memory. These keys are existing admitted utility input; other typed
+letters or digits are inert in the review panes. All controls also retain
+normal focus/Enter/pointer navigation.
+
+From Decimal mode enter a value, choose Hist → Units, select a pair and
+Reverse if needed. The first catalog page covers Celsius/Fahrenheit,
+metres/feet, kilometres/miles and kilograms/pounds. More Units covers
+centimetres/inches, litres/US gallons, km/h/mph and square metres/square
+feet. The two pages return to the exact selected row. All eight directions
+use exact international unit ratios, bounded scaled integers, and truncate
+toward zero only at the final result when necessary. Temperature rejects
+values below absolute zero; other measurements reject negative input;
+out-of-range values never silently saturate. Formula shows the actual
+pre-offset, multiplier, divisor and post-offset used by the shared
+calculation, and always returns to the same direction. Reverse only
+changes interpretation of the reviewed source; the calculator input and
+history are unchanged until explicit **Use Result**. This controls a
+standalone valid input only; a pending operation, invalid input or
+unrepresentable result cannot overwrite the expression. No formula review
+or conversion writes a file, invokes another app, or shares registers.
+
 The calculator also has a session-only **Memory** register under **Hist → Memory**.
 Store or add/subtract the current valid signed number using checked 32-bit arithmetic.
 An overflowing memory operation leaves the previous register unchanged. Recall is
@@ -529,7 +564,7 @@ without changing matching, authorization, or the optional Slint pilot.
 The native index appends Focus Layout (aliases Solo, Single App,
 Workspace) after Session Changes. It opens the existing Window Organizer
 review, not an immediate focus or hide action. The default native index
-now has 29 routes on eight pages, with all previous route ordering intact.
+now has 30 routes on eight pages, with all previous route ordering intact.
 The bounded Slint pilot's eight-entry index is unchanged. A reviewed
 Focus Layout command may be pinned to either dock shortcut using the
 existing Pin Route confirmation; neither pinning nor opening it applies
