@@ -822,8 +822,8 @@ fn shortlist_labels_visibility_and_safe_reveal_action() {
     b.toggle_shortlist();b.open_shortlist();
     let visible=shortlist_fields(&b,ready,b"");
     assert_eq!(visible[1].bytes(),b"1 OF 3 SAVED VISIBLE");
-    assert_eq!(visible[5].bytes(),b"A ADD I RULES P FIRST");
-    assert_eq!(visible[6].bytes(),b"ENTER GO F SHOW U RM");
+    assert_eq!(visible[5].bytes(),b"F SHOW I RULES H HELP");
+    assert_eq!(visible[6].bytes(),b"A ADD  ENTER GO BACK");
     b.set_scope(Scope::Folders);
     let hidden=shortlist_fields(&b,ready,b"SHORTLIST FILTERED");
     assert_eq!(hidden[1].bytes(),b"1 OF 3 SAVED HIDDEN");
@@ -832,7 +832,7 @@ fn shortlist_labels_visibility_and_safe_reveal_action() {
     let failed=shortlist_fields(&b,unavailable,b"");
     assert_eq!(failed[1].bytes(),b"0 OF 3 SAVED");
     assert_eq!(failed[2].bytes(),b"LIST UNAVAILABLE");
-    assert_eq!(failed[6].bytes(),b"R RETRY TAB BACK");
+    assert_eq!(failed[6].bytes(),b"R RETRY         BACK");
 }
 
 #[test]
@@ -2033,4 +2033,25 @@ fn shortlist_pointer_focus_preserves_live_selection_and_recovery() {
     assert_eq!(b.undo_shortlist_change(),b"SHORTLIST RESTORED");
     assert!(!b.focus_shortlist_row(0));
     assert_eq!(b.selected(),live);
+}
+
+#[test]
+fn shortlist_pointer_controls_fit_exact_lanes_and_help_preserves_commands() {
+    use files_browser_view::{shortlist_fields,shortlist_help_fields};
+    let mut b=Browser::new();
+    let ready=ListingStatus::refresh(&mut b,b"f:a\nf:b\n");
+    let lines=shortlist_fields(&b,ready,b"");
+    let footer=lines[6].bytes();
+    assert_eq!(&footer[..7],b"A ADD  ");
+    assert_eq!(&footer[7..15],b"ENTER GO");
+    assert_eq!(&footer[16..],b"BACK");
+    let help=shortlist_help_fields();
+    assert_eq!(help[0].bytes(),b"FILES SHORTLIST HELP");
+    assert_eq!(help[2].bytes(),b"ENTER GO F SHOW");
+    assert_eq!(help[3].bytes(),b"P FIRST U REMOVE");
+    assert_eq!(help[4].bytes(),b"I RULES Z UNDO");
+    assert_eq!(help[5].bytes(),b"G FIRST E LAST R LIST");
+    let unavailable=shortlist_fields(&b,ListingStatus::Unavailable,b"");
+    assert_eq!(&unavailable[6].bytes()[..7],b"R RETRY");
+    assert_eq!(&unavailable[6].bytes()[16..],b"BACK");
 }
