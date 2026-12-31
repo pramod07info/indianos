@@ -706,12 +706,18 @@ impl Browser {
     /// Numeric runs are ordered by magnitude, never by integer parsing.
     /// Preserve the exact selected identity and all active filters.
     pub fn sort_by_natural_name(&mut self) {
-        if self.order==Order::NaturalAscending{return;}
-        // Reuse the exact previous-listing recovery, not another history
-        // buffer. A repeated no-op sort preserves the useful reference.
+        self.choose_order(Order::NaturalAscending);
+    }
+
+    /// Direct, explicit selection of an ordering. Retain the exact prior
+    /// view only on an effective change, including its selected identity.
+    /// Legacy cycle/extension tools retain their established semantics.
+    pub fn choose_order(&mut self,order:Order)->bool{
+        if self.order==order{return false;}
         self.previous_listing=Some(self.current_view());
-        self.order=Order::NaturalAscending;
+        self.order=order;
         self.revalidate_selection();
+        true
     }
 
     pub fn sort_by_extension(&mut self) {

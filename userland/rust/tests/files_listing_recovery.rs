@@ -1675,3 +1675,24 @@ fn numeric_sort_uses_existing_one_shot_previous_listing_and_preserves_reference_
     assert_eq!(b.query(),before.query());assert_eq!(b.selected(),selected);
     assert!(!b.can_return_listing());assert_eq!(b.return_previous_listing(),Err(b"NO PREVIOUS VIEW".as_slice()));
 }
+
+#[test]
+fn direct_sort_all_modes_preserve_identity_and_undo_only_effective_changes(){
+    use files_browser::{Order,Scope};
+    let mut b=Browser::new();
+    b.refresh(b"f:file10\nf:file2\nd:docs\nf:file02\n").unwrap();
+    b.set_scope(Scope::Files);
+    for &c in b"file"{b.filter_key(c);}
+    let selected=b.selected();let before=b.current_view();
+    assert!(!b.choose_order(Order::Source));assert!(!b.can_return_listing());
+    for order in [Order::NamesAscending,Order::NamesDescending,Order::DirectoriesFirst,
+        Order::ExtensionAscending,Order::NaturalAscending]{
+        assert!(b.choose_order(order));assert!(!b.choose_order(order));
+        assert_eq!(b.order(),order);assert_eq!(b.selected(),selected);assert_eq!(b.query(),b"file");
+        assert_eq!(b.scope(),Scope::Files);assert_eq!(b.stats().1,3);
+        assert_eq!(b.return_previous_listing(),Ok(()));assert_eq!(b.order(),before.order);
+        assert_eq!(b.selected(),selected);assert!(!b.can_return_listing());
+    }
+    assert!(b.choose_order(Order::NamesAscending));assert!(b.choose_order(Order::Source));
+    assert_eq!(b.return_previous_listing(),Ok(()));assert_eq!(b.order(),Order::NamesAscending);
+}
