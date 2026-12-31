@@ -113,6 +113,20 @@ impl Editor{
             Screen::Tools|Screen::CopyName=>unreachable!(),
         }
     }
+    /// A click on an actual visible document cell places the insertion
+    /// cursor. It never changes bytes, exits, types a key or submits storage.
+    /// Treat the prefix marker as the start and an extra cell as the end.
+    pub fn place_visible_cursor(&mut self,row:u8,column:u8)->bool{
+        if self.screen!=Screen::Edit||self.copy.is_some()||!(1..=2).contains(&row){return false;}
+        let draft=self.flow.draft();
+        let layout=draft.layout();
+        let Some((start,_))=layout.page(draft.cursor())else{return false;};
+        let target=start+usize::from(row-1);
+        let Some(offset)=layout.offset(target,usize::from(column.saturating_sub(1)))else{return false;};
+        let Some(draft)=self.flow.edit()else{return false;};
+        if !draft.place(offset){return false;}
+        self.message=None;self.render();true
+    }
     pub fn key(&mut self,key:u8)->Action{
         let enter=matches!(key,b'\n'|b'\r');
         self.message=None;
@@ -323,6 +337,26 @@ mod tests{
         assert_eq!(e.bytes(),&original);
         assert_eq!(e.key(b'\n'),Action::Paint);
         assert_eq!(e.key(b'\n'),Action::Request(Request::Replace(name(),Body::parse(&original).unwrap())));
+    }
+
+    #[test]
+    fn clicked_visible_cells_place_precise_caret_without_dispatch_or_mutation(){
+        let mut e=Editor::open(name(),false,b"alpha\nbeta  ").unwrap();
+        let original=e.bytes().to_vec();
+        assert!(e.place_visible_cursor(2,3));
+        assert_eq!(e.bytes(),&original);
+        assert_eq!(e.fields()[1],b" alpha");
+        assert_eq!(e.fields()[2],b">beta  ");
+        assert!(!e.place_visible_cursor(2,8)); // beyond even the end cell
+        assert!(!e.place_visible_cursor(0,0));
+        assert_eq!(e.key(b'X'),Action::Paint);
+        assert_eq!(e.bytes(),b"alpha\nbeXta  ");
+        assert_eq!(e.key(b'\n'),Action::Paint);
+        assert!(!e.place_visible_cursor(1,1)); // immutable preview
+        assert_eq!(e.key(b'\t'),Action::Paint);
+        assert!(e.place_visible_cursor(1,1));
+        assert_eq!(e.key(b'Y'),Action::Paint);
+        assert_eq!(e.bytes(),b"Yalpha\nbeXta  ");
     }
 
 }

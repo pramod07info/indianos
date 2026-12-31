@@ -1433,3 +1433,25 @@ fn notes_menu_pointer_candidates_are_fresh_foreground_terminal_only(){
     m.control(&pointer(x+34,y+188,false)).unwrap();
     m.control(&p).unwrap();assert_eq!(m.acknowledgement_mode(),29);
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn notes_precise_cell_pointer_is_one_shot_and_foreground_only(){
+    let mut m=Manager::new(&initial()).unwrap();
+    let (x,y)=m.client_origin(1).unwrap();
+    let p=(x+24+12*6+5,y+143+7);
+    m.control(&pointer(p.0,p.1,true)).unwrap();
+    assert_eq!(m.front(),2);assert_eq!(m.acknowledgement_mode(),0);
+    m.control(&pointer(p.0,p.1,false)).unwrap();
+    m.control(&pointer(p.0,p.1,true)).unwrap();
+    assert_eq!(m.acknowledgement_mode(),70);
+    m.control(&pointer(p.0,p.1,true)).unwrap();
+    assert_eq!(m.acknowledgement_mode(),0);
+    m.control(&pointer(p.0,p.1,false)).unwrap();
+    m.quarantine_pointer();m.control(&pointer(p.0,p.1,true)).unwrap();
+    assert_eq!(m.acknowledgement_mode(),0);
+    m.control(&pointer(p.0,p.1,false)).unwrap();
+    let row2=(x+24+12*20+5,y+162+7);
+    m.control(&pointer(row2.0,row2.1,true)).unwrap();
+    assert_eq!(m.acknowledgement_mode(),106);
+}

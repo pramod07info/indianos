@@ -1045,6 +1045,12 @@ impl Notes {
         self.key(b'\t')==Action::Close
     }
 
+    pub fn long_text_pointer(&mut self,cell:u8)->bool{
+        if self.page!=Page::LongActive{return false;}
+        let Some((row,column))=menu_layout::text_cell_coordinates(cell)else{return false;};
+        self.long.as_mut().is_some_and(|editor|editor.place_visible_cursor(row,column))
+    }
+
     pub fn menu_pointer(&mut self,key:u8)->bool{
         if self.blocked{return false;}
         if key==b'\t'{

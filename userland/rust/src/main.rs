@@ -1518,11 +1518,19 @@ fn terminal_service(){
                 terminal_field(b"> ");suite_send(1,b"A");
             },
             #[cfg(feature="desktop-terminal")]
-            [b'P',key]=>{
-                if editing&&*key==desktop_notes::menu_layout::CLOSE_MENU&&
+            [kind @ (b'P'|b'T'),value]=>{
+                // T is a precise client cell, not a keyboard event. Legacy
+                // controls are resolved only against PID3's current page.
+                let key=if *kind==b'P'{Some(*value)}
+                    else{desktop_notes::menu_layout::text_cell_candidate(*value)};
+                if editing&&key==Some(desktop_notes::menu_layout::CLOSE_MENU)&&
                     notes.as_mut().is_some_and(desktop_notes::Notes::menu_close_from_pointer){
                     finish_notes_session(&mut notes,&mut recent_notes,&mut notes_registered,&mut editing);
-                }else if editing&&notes.as_mut().is_some_and(|form|form.menu_pointer(*key)){
+                }else if editing&&*kind==b'T'&&notes.as_mut().is_some_and(|form|form.long_text_pointer(*value)){
+                    paint_notes(notes.as_ref(),&mut notes_registered);
+                    write(b"desktop Notes longer cursor pointer acknowledged");
+                    suite_send(1,b"A");
+                }else if editing&&notes.as_mut().is_some_and(|form|key.is_some_and(|key|form.menu_pointer(key))){
                     paint_notes(notes.as_ref(),&mut notes_registered);
                     suite_send(1,b"A");
                 }else{suite_send(1,b"I");}
@@ -1762,7 +1770,8 @@ fn desktop_control(request:&[u8])->(u32,u8){
         }else if matches!(result,desktop_launch::FILES_NOTES_PRESS|desktop_launch::FILES_BROWSE_PRESS|desktop_launch::FILES_READER_PRESS|desktop_launch::FILES_FIRST_PRESS|desktop_launch::FILES_FILTER_PRESS)||
             desktop_launch::files_row_result(result).is_some(){
             if message[9]!=1||!desktop_launch::files_action_press(request){exit(246);}
-        }else if desktop_launch::notes_menu_action(result).is_some(){
+        }else if desktop_launch::notes_menu_action(result).is_some()||
+                  desktop_launch::notes_text_cell_result(result).is_some(){
             if message[9]!=2||!desktop_launch::files_action_press(request){exit(246);}
         }else if result!=desktop_launch::UTILITY_INPUT&&(result>14||result>=12&&request!=b"Vp"){exit(246);}
         let acknowledged=u64::from_le_bytes(message[1..9].try_into().unwrap());
@@ -2149,14 +2158,16 @@ fn desktop_open_notes(prior_mode:u8,request:&[u8],terminal_edit:&mut bool){
 
 
 #[cfg(feature="desktop-init")]
-fn desktop_notes_menu_pointer(key:u8)->bool{
+fn desktop_notes_menu_pointer(kind:u8,value:u8)->bool{
     // A distinct non-keyboard message cannot enter terminal_exchange,
     // which is the only broker path allowed to process storage requests.
-    suite_send(3,&[b'P',key]);
+    let may_close=(kind==b'P'&&value==b'C')||
+        (kind==b'T'&&desktop_launch::notes_text_cell_may_close(value));
+    suite_send(3,&[kind,value]);
     let mut reply=[0u8;72];let n=terminal_receive(3,&mut reply);
     match &reply[8..8+n]{
         b"A"=>{if desktop_present(2)!=0{exit(216);}write(b"desktop Notes menu pointer acknowledged");false},
-        b"C" if key==b'C'=>true,
+        b"C" if may_close=>true,
         b"I"=>false,
         _=>exit(216),
     }
@@ -2306,9 +2317,10 @@ fn r031_shell()->!{
             if launcher_mode==desktop_launch::OPEN_NOTES{
                 launcher_mode=0;
                 desktop_open_notes(prior_mode,&request,&mut terminal_edit);
-            }else if let Some(key)=desktop_launch::notes_menu_action(launcher_mode){
+            }else if let Some((kind,value))=desktop_launch::notes_menu_action(launcher_mode).map(|key|(b'P',key))
+                .or_else(||desktop_launch::notes_text_cell_result(launcher_mode).map(|cell|(b'T',cell))){
                 launcher_mode=0;
-                if prior_mode==0&&previous==2&&front==2&&terminal_edit&&desktop_notes_menu_pointer(key){
+                if prior_mode==0&&previous==2&&front==2&&terminal_edit&&desktop_notes_menu_pointer(kind,value){
                     terminal_edit=false;
                     if notes_return_to_files{
                         notes_return_to_files=false;front=1;

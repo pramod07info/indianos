@@ -13,11 +13,18 @@ pub const NOTES_MENU_FIRST:u8=25;
 #[path="notes_menu_layout.rs"]
 mod notes_menu_layout;
 pub fn notes_menu_pointer_result(origin:(u16,u16),point:(u16,u16))->Option<u8>{
-    notes_menu_layout::hit(origin,point).map(|slot|NOTES_MENU_FIRST+slot)
+    notes_menu_layout::text_cell(origin,point)
+        .or_else(||notes_menu_layout::hit(origin,point).map(|slot|NOTES_MENU_FIRST+slot))
 }
 pub fn notes_menu_action(result:u8)->Option<u8>{
     let index=result.checked_sub(NOTES_MENU_FIRST)? as usize;
     notes_menu_layout::ACTIONS.get(index).map(|entry|entry.0)
+}
+pub fn notes_text_cell_result(result:u8)->Option<u8>{
+    notes_menu_layout::text_cell_coordinates(result).map(|_|result)
+}
+pub fn notes_text_cell_may_close(result:u8)->bool{
+    notes_menu_layout::text_cell_candidate(result)==Some(notes_menu_layout::CLOSE_MENU)
 }
 
 

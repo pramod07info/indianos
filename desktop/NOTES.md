@@ -357,3 +357,11 @@ receipt, then Tab returns without a write. The current native PID3 links on both
 toolchains at 122–123/128 pages, including the existing sixteen stack
 pages. Host state/codec tests are green; live QEMU persistence and
 interaction qualification are still pending.
+
+
+The longer editor accepts a precise click on a visible text cell to position
+the local insertion caret, including in the second row and at the end of
+a row. This is a separate authenticated physical pointer message, never an
+Enter or a storage request. Blank space beyond the row and immutable save
+previews reject cursor placement; the ordinary Terminal/name input and
+legacy Notes menu controls retain their existing page guards.

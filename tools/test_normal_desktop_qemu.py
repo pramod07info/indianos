@@ -9975,6 +9975,25 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                 if frame[:2]!=viewport:
                     raise AssertionError(f"Longer-document capture has wrong viewport: {frame[:2]}")
                 return frame
+            def click_text_cell(label,row,column,accepted=True):
+                before=shot(label+"-before")
+                center=(before[0]//2,before[1]//2)
+                x,y,_=text_field_bounds(before,"terminal")
+                point=(x+column*12+5,y+(-38 if row==1 else -19)+7)
+                move_pointer(session,center,point)
+                start=len(session.output)
+                pointer_button(session,point,1)
+                if accepted:
+                    session.until("desktop Notes longer cursor pointer acknowledged",20,since=start)
+                    session.until("desktop Notes menu pointer acknowledged",20,since=start)
+                pointer_button(session,point,0)
+                move_pointer(session,point,center)
+                result=shot(label+"-after")
+                if not accepted and b"desktop Notes longer cursor pointer acknowledged" in session.output[start:]:
+                    raise AssertionError("Read-only preview accepted a text-cell edit")
+                if NAMED_COMMIT.encode() in session.output[start:]:
+                    raise AssertionError("Pointer-only cursor placement committed storage")
+                return result
             def menu():
                 acknowledged_key(session,"n")
                 verify_text_pixels(shot("menu"),"terminal","HOME CANVAS NOTES",(0,-58))
@@ -10008,6 +10027,10 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                 verify_text_pixels(preview,"terminal","ENT WRITE TAB P01/01")
                 if NAMED_COMMIT.encode() in session.output[start:]:
                     raise AssertionError("Longer-note preview committed content")
+                if index==1:
+                    frozen=click_text_cell("preview-text-cell-inert",1,3,accepted=False)
+                    verify_text_pixels(frozen,"terminal","SAVE LONGDOC",(0,-58))
+                    verify_text_pixels(frozen,"terminal","ENT WRITE TAB P01/01")
                 acknowledged_key(session,"tab")
                 verify_text_pixels(shot("save-cancel"),"terminal","EDIT LONGDOC",(0,-58))
                 if NAMED_COMMIT.encode() in session.output[start:]:
@@ -10083,10 +10106,13 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                     if NAMED_COMMIT.encode() in session.output[start:]:
                         raise AssertionError("Unchanged longer document committed content")
                     if index==1:
+                        click_text_cell("first-row-caret",1,6)
                         acknowledged_key(session,"up")
-                        acknowledged_key(session,"down")
-                        for _ in range(19):
-                            acknowledged_key(session,"r")
+                        verify_text_pixels(shot("first-row-cursor-tools"),"terminal","TOOLS R01 C06 C COPY",(0,-58))
+                        acknowledged_key(session,"tab")
+                        moved=click_text_cell("second-row-end-caret",2,20)
+                        verify_text_pixels(moved,"terminal",">SECOND LINE HERE   ",(0,-19))
+                        acknowledged_key(session,"up")
                         verify_text_pixels(shot("cursor-tools"),"terminal","TOOLS R02 C20 C COPY",(0,-58))
                         acknowledged_key(session,"tab")
                         acknowledged_key(session,"backspace")

@@ -2546,3 +2546,24 @@ fn native_longer_copy_receipt_remembers_copy_and_leaves_original_editing(){
     assert_eq!(n.key(0x0e),N::Paint);
     assert_eq!(n.fields()[1],b"original");
 }
+
+#[test]
+fn longer_text_pointer_is_page_scoped_and_preserves_exact_body_until_typed_edit(){
+    use desktop_notes::{Notes,Action as N,menu_layout};
+    let mut f=Notes::new();
+    let cell=menu_layout::TEXT_CELL_FIRST+menu_layout::TEXT_CELL_COLUMNS+3;
+    assert!(!f.long_text_pointer(cell));f.key(b'n');f.key(b'a');
+    assert!(!f.long_text_pointer(cell));f.key(0x0e);
+    for &b in b"alpha"{f.key(b);}f.key(0x0e);for &b in b"beta"{f.key(b);}
+    let before=f.fields()[1].to_vec();
+    assert!(f.long_text_pointer(cell));assert_eq!(f.fields()[1],before);
+    assert_eq!(f.fields()[2],b">beta");
+    assert_eq!(f.key(b'X'),N::Paint);
+    assert_eq!(f.fields()[2],b">beXta");
+    assert_eq!(f.key(b'\n'),N::Paint);
+    assert!(!f.long_text_pointer(cell));
+    assert_eq!(f.fields()[2],b" beXta");
+    assert_eq!(f.key(b'\t'),N::Paint);
+    assert!(f.long_text_pointer(menu_layout::TEXT_CELL_FIRST+1));
+    assert_eq!(f.key(b'Y'),N::Paint);assert_eq!(f.fields()[1],b">Yalpha");
+}

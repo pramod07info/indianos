@@ -32,6 +32,57 @@ pub fn hit(origin:(u16,u16),point:(u16,u16))->Option<u8>{
         (x..x+12*width).contains(&dx)&&(y..y+FIELD_HEIGHT).contains(&dy)
     }).map(|slot|slot as u8)
 }
+// These two client rows may hold menu buttons or actual document text.
+// Preserve exact cell geometry through the authenticated pointer exchange;
+// PID3 interprets against its current page instead of trusting compositor
+// guesses about what a click means. The old title/footer lanes remain.
+pub const TEXT_CELL_FIRST:u8=64;
+pub const TEXT_CELL_COLUMNS:u8=22;
+pub fn text_cell(origin:(u16,u16),point:(u16,u16))->Option<u8>{
+    let x=point.0.checked_sub(origin.0)?.checked_sub(FIELD_X)?;
+    let y=point.1.checked_sub(origin.1)?;
+    let col=x/12;
+    if col>=u16::from(TEXT_CELL_COLUMNS){return None;}
+    let row=(1..=2).find(|&row|{
+        let top=FIELD_ROWS[row];(top..top+FIELD_HEIGHT).contains(&y)
+    })?;
+    Some(TEXT_CELL_FIRST+(row as u8-1)*TEXT_CELL_COLUMNS+col as u8)
+}
+pub fn text_cell_coordinates(code:u8)->Option<(u8,u8)>{
+    let slot=code.checked_sub(TEXT_CELL_FIRST)?;
+    if slot>=2*TEXT_CELL_COLUMNS{return None;}
+    Some((1+slot/TEXT_CELL_COLUMNS,slot%TEXT_CELL_COLUMNS))
+}
+pub fn text_cell_candidate(code:u8)->Option<u8>{
+    let (row,col)=text_cell_coordinates(code)?;
+    ACTIONS.iter().find(|&&(_,lane,start,width)|{
+        lane==usize::from(row)&&(start..start+width).contains(&u16::from(col))
+    }).map(|entry|entry.0)
+}
+
+#[cfg(test)]
+#[test]
+fn exact_text_cell_geometry_matches_existing_menu_lanes_and_rejects_gutters(){
+    let origin=(30,45);
+    for row in 1..=2{
+        for col in 0..TEXT_CELL_COLUMNS{
+            let x=origin.0+FIELD_X+u16::from(col)*12;
+            let y=origin.1+FIELD_ROWS[row];
+            let code=text_cell(origin,(x,y)).unwrap();
+            assert_eq!(text_cell(origin,(x+11,y+13)),Some(code));
+            assert_eq!(text_cell_coordinates(code),Some((row as u8,col)));
+            assert_eq!(text_cell_candidate(code),hit(origin,(x,y)).map(|i|ACTIONS[usize::from(i)].0));
+        }
+        let y=origin.1+FIELD_ROWS[row];
+        for p in [(origin.0+FIELD_X-1,y),(origin.0+FIELD_X+264,y),
+            (origin.0+FIELD_X,y-1),(origin.0+FIELD_X,y+14)]{
+            assert_eq!(text_cell(origin,p),None);
+        }
+    }
+    for code in 0..=255u8{
+        assert_eq!(text_cell_coordinates(code).is_some(),(64..108).contains(&code));
+    }
+}
 #[cfg(test)]
 #[test]
 fn pointer_lanes_match_every_displayed_title_and_are_disjoint(){
