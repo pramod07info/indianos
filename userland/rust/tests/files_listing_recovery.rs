@@ -2015,3 +2015,22 @@ fn shortlist_batch_never_replaces_existing_order_or_partially_fills() {
         }
     }
 }
+
+#[test]
+fn shortlist_pointer_focus_preserves_live_selection_and_recovery() {
+    let mut b=Browser::new();
+    b.refresh(b"f:alpha\nf:beta\nd:docs\n").unwrap();
+    let plan=b.shortlist_plan();
+    assert_eq!(b.apply_shortlist_plan(plan),b"VISIBLE ITEMS ADDED");
+    let live=b.selected();
+    assert!(b.focus_shortlist_row(2));
+    assert_eq!(b.focused_shortlist_entry().unwrap().name.as_bytes(),b"docs");
+    assert_eq!(b.selected(),live);
+    assert!(b.can_undo_shortlist());
+    assert!(!b.focus_shortlist_row(3));
+    assert!(!b.focus_shortlist_row(usize::MAX));
+    assert_eq!(b.shortlist().1,2);
+    assert_eq!(b.undo_shortlist_change(),b"SHORTLIST RESTORED");
+    assert!(!b.focus_shortlist_row(0));
+    assert_eq!(b.selected(),live);
+}

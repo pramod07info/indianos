@@ -314,6 +314,13 @@ impl Browser {
             .and_then(|entry| self.shortlist.iter().position(|saved| *saved == Some(entry)))
             .unwrap_or(0);
     }
+    /// A physical row click only focuses an existing saved entry.
+    /// It does not select a live file, reveal filters, or perform I/O.
+    pub fn focus_shortlist_row(&mut self, slot: usize) -> bool {
+        if self.shortlist.get(slot).is_none_or(Option::is_none) { return false; }
+        self.shortlist_cursor=slot;
+        true
+    }
     pub fn move_shortlist(&mut self, rows: isize) {
         self.shortlist_cursor = self.shortlist_cursor.saturating_add_signed(rows)
             .min(self.shortlist().2.saturating_sub(1));

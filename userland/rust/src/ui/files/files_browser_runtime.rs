@@ -162,6 +162,8 @@ impl Pane {
         let selected=match self.page{
             Page::Listing if self.filter_draft.is_none()&&self.listing_status==ListingStatus::Ready=>
                 self.model.select_visible_row(usize::from(row)),
+            Page::Shortlist if self.listing_status==ListingStatus::Ready=>
+                self.model.focus_shortlist_row(usize::from(row)),
             Page::Reader=>self.reader.select_visible_row(usize::from(row)),
             Page::ReaderMatches=>self.reader.select_visible_match(usize::from(row)),
             _=>false,
