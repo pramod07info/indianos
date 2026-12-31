@@ -38,6 +38,13 @@ impl Compare {
     }
     pub fn baseline_len(&self) -> Option<usize> { self.len }
     pub fn baseline_clipped(&self) -> bool { self.clipped }
+    /// Inspect the held baseline, including its independent capture extent.
+    /// Reuses the Reader checksum implementation; no additional file read.
+    pub fn baseline_checksum(&self)->Option<super::CaptureChecksum>{
+        let len=self.len?;
+        Some(super::CaptureChecksum{start:0,len,crc32:super::capture_crc32(&self.baseline[..len]),clipped:self.clipped})
+    }
+
     pub fn capture(&mut self, current: &[u8], clipped: bool, replace: bool) -> bool {
         if !replace && self.len.is_some() { return false; }
         if replace && self.len.is_none() { return false; }

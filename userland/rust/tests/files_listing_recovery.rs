@@ -2413,3 +2413,24 @@ fn native_range_view_shows_exact_absolute_offsets_in_hex_and_decimal(){
     assert_eq!(decimal[6].bytes(),b"X MODE N NEXT   BACK");
     assert_eq!(r.location(),22);
 }
+
+#[test]
+fn comparison_crc_retains_baseline_extent_and_exact_bytes_through_replace_undo(){
+    use files_browser::reader::Reader;
+    let mut r=Reader::new();r.load(&[b'a';129],false);
+    assert!(r.comparison.baseline_checksum().is_none());
+    r.with_comparison(|m,b,c|assert!(m.capture(b,c,false)));
+    let old=r.comparison.baseline_checksum().unwrap();
+    assert_eq!((old.len,old.crc32,old.clipped),(128,0xf12b_368c,true));
+    r.load(b"123456789",true);
+    let current=r.capture_checksum(false).unwrap();
+    assert_eq!((current.len,current.crc32,current.clipped),(9,0xcbf4_3926,false));
+    assert_eq!(r.comparison.baseline_checksum(),Some(old));
+    r.with_comparison(|m,b,c|assert!(m.capture(b,c,true)));
+    assert_eq!(r.comparison.baseline_checksum(),Some(current));
+    assert!(r.comparison.can_restore());
+    r.with_comparison(|m,b,_|assert!(m.restore(b)));
+    assert_eq!(r.comparison.baseline_checksum(),Some(old));
+    assert_eq!(r.capture_checksum(false),Some(current));
+    assert!(!r.comparison.can_restore());
+}
