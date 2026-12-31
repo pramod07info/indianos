@@ -49,3 +49,12 @@ This addresses the known normal-user document capacity limitation in
 [competitive desktop priorities](../../desktop/COMPETITIVE_DESKTOP.md)
 without pretending that general document editing or app compatibility
 has already shipped.
+
+The candidate read reply now uses a distinct canonical D2 64-byte envelope.
+It can represent a complete supported body, an actual empty file, an
+authorized over-capacity result, unsupported content, or unavailable/error.
+It never converts a failed read to an empty draft, and never exposes a
+partial editable prefix. The old Notes D reply parser cannot interpret
+a 64-byte D2 packet as its 20-byte text. Read classification stays pure;
+only the existing authorized broker would be able to provide the source
+bytes in a possible future integration.
