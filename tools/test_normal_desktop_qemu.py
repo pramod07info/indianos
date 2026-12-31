@@ -5517,7 +5517,7 @@ def utility_keys(session: QemuSession, *keys: str) -> None:
     # Direct physical key presses through the authenticated PID1 modal;
     # no UART typing or injection into the calculator model.
     allowed = {"shift-equal", "shift-a", "shift-8", "shift-5", "minus", "slash",
-               "equal", "backspace", "dot", "s", "x", "e", "c", "n", "h", "t", "f", "k", "m", "g", "i", *"0123456789"}
+               "equal", "backspace", "dot", "s", "x", "e", "c", "d", "n", "h", "t", "f", "k", "m", "g", "i", *"0123456789"}
     for key in keys:
         if key not in allowed:
             raise AssertionError("unapproved physical utility key")
@@ -6075,6 +6075,15 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     for field,value in (("title","CALCULATOR"),("first","9"),("operator","ADD"),
                         ("value","0"),("status","ENTER SECOND NUMBER")):
         verify_text_pixels(integer_again,"calculator-"+field,value)
+    enter_utility("d")
+    keyboard_decimal=shot("decimal-keyboard-mode")
+    verify_text_pixels(keyboard_decimal,"decimal-calc-title","DECIMAL CALC")
+    verify_text_pixels(keyboard_decimal,"decimal-calc-first","9")
+    enter_utility("h","m")
+    verify_text_pixels(shot("decimal-keyboard-memory"),"settings-title","DECIMAL MEMORY")
+    click(utility_park,(100,height-61));click(utility_park,(100,height-90))
+    enter_utility("i")
+    verify_text_pixels(shot("decimal-keyboard-integer"),"calculator-first","9")
     click(utility_park, (310, height - 62))  # Back to Settings.
     verify_text_pixels(shot("calculator-back"), "settings-title", "SETTINGS")
     click(utility_park, (60, height - 24))
