@@ -63,6 +63,29 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_large_native_fields(large_query,((42,173,192,"DOCUMENTS"),))
     if any(color_at(large_query,x,height-151)!=bytes((38,53,80)) for x in range(95,98)):
         raise AssertionError("Host large App Search caret did not match pointer stop")
+    ww,wh,tx,ty=(338,294,266,121) if width==640 else (627,400,617,335)
+    center=f"{(width-ww)//2} X {48+(height-90-wh)//2}"
+    live_files="45 X 75";live_term=f"{tx} X {ty}"
+    for label in ("focus-layout-empty","focus-layout-terminal-review","focus-layout-terminal-applied",
+                  "focus-layout-restored","focus-layout-files-review"):
+        verify_text_pixels(frame(label),"organizer-title","FOCUS LAYOUT")
+    review=frame("focus-layout-terminal-review")
+    for field,value in (("files-live",live_files),("term-live",live_term),("files-next",live_files),
+                        ("term-next",center),("files-state","HIDDEN"),("term-state","ACTIVE"),
+                        ("status","REVIEW BEFORE APPLY")):
+        verify_text_pixels(review,"organizer-focus-"+field,value)
+    applied=frame("focus-layout-terminal-applied")
+    for field,value in (("term-live",center),("term-next",live_term),("files-state","ACTIVE"),
+                        ("term-state","VISIBLE"),("status","RESTORE ORIGINAL")):
+        verify_text_pixels(applied,"organizer-focus-"+field,value)
+    restored=frame("focus-layout-restored")
+    for field,value in (("files-live",live_files),("term-live",live_term),("files-next","NONE"),
+                        ("term-next","NONE"),("status","CHOOSE FOCUS APP")):
+        verify_text_pixels(restored,"organizer-focus-"+field,value)
+    review=frame("focus-layout-files-review")
+    verify_text_pixels(review,"organizer-focus-files-next",center)
+    verify_text_pixels(review,"organizer-focus-term-state","HIDDEN")
+    verify_text_pixels(frame("focus-layout-cancelled"),"organizer-title","WINDOW ORGANIZER")
     verify_hindi_title(frame("hindi-files-title"),"FILES",enabled=True)
     verify_hindi_switcher(frame("hindi-window-switcher"),enabled=True)
     verify_hindi_title(frame("hindi-terminal-title"),"TERMINAL",enabled=True)

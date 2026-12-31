@@ -687,6 +687,15 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, offset, count = {"target": (42,249,300), "left": (42,192,144),
                             "right": (205,192,144), "effect": (42,108,300)}[field.removeprefix("command-pin-")]
         y = height - offset
+    elif field.startswith("organizer-focus-"):
+        suffix=field.removeprefix("organizer-focus-")
+        x,offset,count={
+            "files-live":(174,200,168),"term-live":(174,177,168),
+            "files-next":(350,200,132),"term-next":(350,177,132),
+            "files-state":(496,200,120),"term-state":(496,177,120),
+            "status":(270,127,336),
+        }[suffix]
+        y=height-offset
     elif field.startswith("organizer-pair-"):
         suffix = field.removeprefix("organizer-pair-")
         x, offset, count = {
@@ -867,7 +876,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "command-pin-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
+    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
@@ -894,6 +903,26 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
 
 def verify_document_text_pixels(image, expected: str, offset: tuple[int,int]) -> None:
     verify_text_pixels(image,"terminal",expected,offset,document_face=True)
+
+
+DOCUMENT_SELECTION_RGB = bytes((40,85,122))
+
+def verify_document_selection(image, expected: str, offset: tuple[int,int], mask:int) -> None:
+    """Check every background pixel as well as the exact native glyphs."""
+    verify_document_text_pixels(image,expected,offset)
+    if mask<0 or mask>>22 or mask&1:
+        raise AssertionError("invalid document selection expectation")
+    x,y,_=text_field_bounds(image,"terminal")
+    x+=offset[0];y+=offset[1]
+    for col in range(22):
+        glyph=DOCUMENT_GLYPHS[expected[col]] if col<len(expected) else [0]*7
+        for dy in range(14):
+            for dx in range(12):
+                ink=dx<10 and glyph[dy//2]&(1<<(4-dx//2))
+                if ink:continue
+                selected=bool(mask&(1<<col))
+                if (color_at(image,x+col*12+dx,y+dy)==DOCUMENT_SELECTION_RGB)!=selected:
+                    raise AssertionError(f"document selection pixels differ at column {col+1}")
 
 
 def verify_session_entry_title(image: tuple[int, int, bytes],
@@ -3836,6 +3865,35 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     expect(original,1,"DISK ORDER  1/3")
     expect(original,2,"> FILE README")
     expect(original,5,"PREVIOUS VIEW RETURNED")
+    # Review the actual two sets of rules without applying or updating a slot.
+    for key in ("w","p","i","c","d"):
+        acknowledged_key(session,key,action)
+    values=shot("saved-view-exact-rules")
+    expect(values,0,"VIEW ORDER AND SCOPE")
+    expect(values,2,"NOW ALL DISK")
+    expect(values,3,"SAVED FILES NAME A-Z")
+    expect(values,4,"NOW MATCH CONTAINS")
+    expect(values,5,"SAVED MATCH PREFIX")
+    acknowledged_key(session,"ret",action)
+    expect(shot("saved-view-rule-enter-inert"),0,"VIEW ORDER AND SCOPE")
+    acknowledged_key(session,"p",action)
+    names=shot("saved-view-exact-name-rules")
+    expect(names,0,"VIEW NAME AND EXT")
+    expect(names,2,"NOW ANY NAME")
+    expect(names,3,"SAVED READ")
+    expect(names,4,"NOW EXT ANY")
+    expect(names,5,"SVD EXT ANY")
+    acknowledged_key(session,"p",action)
+    expect(shot("saved-view-exact-rule-return"),0,"VIEW ORDER AND SCOPE")
+    for key in ("tab","l","w","s","i","d"):
+        acknowledged_key(session,key,action)
+    update_values=shot("saved-view-update-exact-rules")
+    expect(update_values,0,"UPDATE ORDER AND SCOPE")
+    expect(update_values,2,"NOW ALL DISK")
+    expect(update_values,3,"SAVED FILES NAME A-Z")
+    for key in ("tab","tab","tab","tab"):
+        acknowledged_key(session,key,action)
+    expect(shot("saved-view-update-review-canceled"),1,"DISK ORDER  1/3")
     for key in ("w","ret"):
         acknowledged_key(session,key,action)
     expect(shot("saved-view-noop-reapply"),1,"NAME A TO Z 1/1")
@@ -4150,7 +4208,7 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
 
     acknowledged_key(session, "a", action)
     overview = shot("listing-overview")
-    expect(overview, 0, "FILES LISTING OVERVIEW")
+    expect(overview, 0, "FILES OVERVIEW  F RULE")
     expect(overview, 1, "ALL FILES 2")
     expect(overview, 2, "ALL FOLDERS 1")
     expect(overview, 3, "MATCHED FILES 2")
@@ -4539,6 +4597,27 @@ def command_search_pointer_park(size: tuple[int, int]) -> tuple[int, int]:
     return utility_pointer_park(size) if size[0] >= 1000 else (size[0]//2,size[1]//2)
 
 
+def native_palette_scope_counts(source: str | None = None) -> tuple[int,int,int]:
+    """Independent native catalog inventory for exact empty-query scope receipts.
+
+    This reads the pinned source declarations, not the displayed result or
+    the Rust ranking implementation. Any missing/unknown or duplicate
+    entry fails before the physical pixel oracle runs.
+    """
+    if source is None:
+        source = (Path(__file__).resolve().parents[1] / "userland/rust/src/ui/shell/shell_action_index.rs").read_text()
+    declared = re.search(r'const INDEX_SIZE:usize=if cfg!\(feature="slint-about"\)\{\d+\}else\{(\d+)\};', source)
+    body = re.search(r'const INDEX:\[Command;INDEX_SIZE\]=\[(.*?)\n\];', source, re.S)
+    if declared is None or body is None:
+        raise AssertionError("Missing exact native command catalog declaration")
+    rows = re.findall(r'Command\s*\{\s*target:\s*Target::(\w+),\s*label:\s*b"[^"]+",\s*category:\s*b"(APP|VIEW)"', body[1])
+    total = int(declared[1])
+    if len(rows) != total or len(set(target for target,_ in rows)) != total:
+        raise AssertionError("Native command catalog has a missing, unknown or duplicate entry")
+    apps = sum(category=="APP" for _,category in rows)
+    return apps,total-apps,total
+
+
 def exercise_app_command_palette_search(session: QemuSession, folder: Path, size: tuple[int, int],
                                         park: tuple[int, int] | None = None) -> None:
     width, height = size
@@ -4571,23 +4650,23 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     opened = shot("pointer-open")
     verify_text_pixels(opened, "settings-title", "COMMAND PALETTE", (0, -35))
     verify_text_pixels(opened, "search-files", "OPEN FILES", (0, -85))
-    verify_text_pixels(opened, "palette-count", "28 RESULTS 1/7 ")
+    verify_text_pixels(opened, "palette-count", "29 RESULTS 1/8 ")
     click(park, (250, height - 80))
     second = shot("next-page")
     verify_text_pixels(second, "search-files", "ACCESSIBILITY", (0, -85))
-    verify_text_pixels(second, "palette-count", "28 RESULTS 2/7 ")
+    verify_text_pixels(second, "palette-count", "29 RESULTS 2/8 ")
     click(park, (250, height - 80))
     third = shot("third-page")
     verify_text_pixels(third, "search-files", "WINDOW ORGANIZER", (0, -85))
-    verify_text_pixels(third, "palette-count", "28 RESULTS 3/7 ")
+    verify_text_pixels(third, "palette-count", "29 RESULTS 3/8 ")
     click(park, (250, height - 80))
     fourth = shot("fourth-page")
     verify_text_pixels(fourth, "search-files", "REVIEW SAVED", (0, -85))
-    verify_text_pixels(fourth, "palette-count", "28 RESULTS 4/7 ")
+    verify_text_pixels(fourth, "palette-count", "29 RESULTS 4/8 ")
     click(park, (250, height - 80))
     fifth = shot("fifth-page")
     verify_text_pixels(fifth, "search-files", "DESKTOP TOUR", (0, -85))
-    verify_text_pixels(fifth, "palette-count", "28 RESULTS 5/7 ")
+    verify_text_pixels(fifth, "palette-count", "29 RESULTS 5/8 ")
     click(park, (285, height - 57))  # Opt into review without changing page.
     verify_text_pixels(shot("review-mode"), "settings-title", "REVIEW RESULTS", (0, -35))
     click(park, (100, height - 210))
@@ -4599,7 +4678,7 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     acknowledged_key(session, "ret", selected)  # No focused action; stays in preview.
     verify_text_pixels(shot("review-inert"), "settings-title", "COMMAND REVIEW", (0, -35))
     click(park, (100, height - 80))
-    verify_text_pixels(shot("review-canceled"), "palette-count", "28 RESULTS 5/7 ")
+    verify_text_pixels(shot("review-canceled"), "palette-count", "29 RESULTS 5/8 ")
     click(park, (285, height - 57))  # Return to ordinary direct selection.
     click(park, (250, height - 80))
     last_page = shot("sixth-page")
@@ -4607,14 +4686,19 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     verify_text_pixels(last_page, "search-files", "CALCULATOR", (0, -53))
     verify_text_pixels(last_page, "search-files", "CONVERTER", (0, -21))
     verify_text_pixels(last_page, "search-files", "DATA SIZE", (0, 11))
-    verify_text_pixels(last_page, "palette-count", "28 RESULTS 6/7 ")
+    verify_text_pixels(last_page, "palette-count", "29 RESULTS 6/8 ")
     click(park, (250, height - 80))
     dock_page = shot("seventh-page")
     verify_text_pixels(dock_page, "search-files", "DOCK QUICK", (0, -85))
     verify_text_pixels(dock_page, "search-files", "DOCK PINS", (0, -53))
     verify_text_pixels(dock_page, "search-files", "HINDI LABELS", (0, -21))
     verify_text_pixels(dock_page, "search-files", "SESSION CHANGES", (0, 11))
-    verify_text_pixels(dock_page, "palette-count", "28 RESULTS 7/7 ")
+    verify_text_pixels(dock_page, "palette-count", "29 RESULTS 7/8 ")
+    click(park,(250,height-80))
+    focus_page=shot("eighth-page")
+    verify_text_pixels(focus_page,"search-files","FOCUS LAYOUT",(0,-85))
+    verify_text_pixels(focus_page,"palette-count","29 RESULTS 8/8 ")
+
     click(park, (90, height - 273))
     returned = shot("query-restored")
     verify_text_pixels(returned, "search-title", "APP SEARCH")
@@ -4750,12 +4834,13 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     click(park, (90, height - 423))
     apps = shot("scope-apps")
     verify_text_pixels(apps, "palette-refine-left", "SCOPE APPS")
-    verify_text_pixels(apps,"palette-count","NEXT VIEWS 25")
+    _,native_views,native_total=native_palette_scope_counts()
+    verify_text_pixels(apps,"palette-count",f"NEXT VIEWS {native_views}")
     verify_text_pixels(apps, "search-files", "OPEN FILES", (0, -85))
     click(park, (90, height - 423))
     views = shot("scope-views")
     verify_text_pixels(views, "palette-refine-left", "SCOPE VIEWS")
-    verify_text_pixels(views,"palette-count","NEXT ALL 28")
+    verify_text_pixels(views,"palette-count",f"NEXT ALL {native_total}")
     verify_text_pixels(views, "search-files", "OPEN SETTINGS", (0, -85))
     for char in "hlep":
         acknowledged_key(session, char, query_ack)
@@ -6744,6 +6829,48 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     if baseline != closed:
         raise AssertionError("Organizer left changes after returning to the original desktop")
 
+    # Independent native Focus Layout route: pinned extents and client
+    # contents stay intact, and neither review nor cancel changes focus.
+    pointer=center
+    isolated=len(session.output)
+    focus_center=f"{(width-win_w)//2} X {48+(height-90-win_h)//2}"
+    original_term=f"{tx} X {ty}"
+    click(602,24);click(94,72);park_preview()
+    verify_text_pixels(shot("focus-layout-home"),"organizer-title","FOCUS LAYOUT")
+    click(278,255);park_preview()
+    review=shot("focus-layout-terminal-review")
+    for field,value in (("files-live","45 X 75"),("term-live",original_term),("files-next","45 X 75"),
+                        ("term-next",focus_center),("files-state","HIDDEN"),("term-state","ACTIVE"),
+                        ("status","REVIEW BEFORE APPLY")):
+        verify_text_pixels(review,"organizer-focus-"+field,value)
+    verify_text_pixels(review,"desktop-active-app","FILES ACTIVE")
+    click(94,72);click(602,24)
+    move_pointer(session,pointer,center);pointer=center
+    if shot("focus-layout-cancelled")!=baseline:
+        raise AssertionError("Focus Layout preview or cancel changed live window geometry")
+    click(602,24);click(94,72);click(278,255);click(278,72);park_preview()
+    applied=shot("focus-layout-terminal-applied")
+    verify_text_pixels(applied,"desktop-active-app","TERMINAL ACTIVE")
+    verify_text_pixels(applied,"organizer-focus-term-live",focus_center)
+    verify_text_pixels(applied,"organizer-focus-term-next",original_term)
+    verify_text_pixels(applied,"organizer-focus-status","RESTORE ORIGINAL")
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    park_preview()
+    restored=shot("focus-layout-exact-restored")
+    verify_text_pixels(restored,"desktop-active-app","FILES ACTIVE")
+    verify_text_pixels(restored,"organizer-focus-files-live","45 X 75")
+    verify_text_pixels(restored,"organizer-focus-term-live",original_term)
+    click(94,255);park_preview()
+    verify_text_pixels(shot("focus-layout-files-review"),"organizer-focus-term-state","HIDDEN")
+    click(278,72);park_preview()
+    verify_text_pixels(shot("focus-layout-files-applied"),"organizer-focus-files-live",focus_center)
+    click(470,72);click(602,24)
+    move_pointer(session,pointer,center);pointer=center
+    if shot("focus-layout-baseline-restored")!=baseline:
+        raise AssertionError("Focus Layout restore did not recover exact original visible layout")
+    if any(marker.encode() in session.output[isolated:] for marker in (ACK,NAMED_COMMIT,COMMITTED,READBACK,SHUTDOWN)):
+        raise AssertionError("Focus Layout leaked input or storage/power action")
+
 
 def exercise_session_controls(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     _, height = size
@@ -8041,6 +8168,14 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     acknowledged_key(session, "1", "R031.1 user switched to Files app")
 
 
+def dock_pin_capture_label(label: str) -> str:
+    """Keep user-visible multiword names out of HMP filename tokens."""
+    token = "-".join(label.lower().split())
+    if not token or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789-" for c in token):
+        raise AssertionError("invalid dock pin screenshot label")
+    return "pins-" + token
+
+
 def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     width, height = size
     center = (width // 2, height // 2)
@@ -8268,23 +8403,27 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     verify_dock_pin_label(restored, True, "TERMINAL")
 
     # Native diagnostic and utility pins reuse the same preview/apply
-    # transaction. Empty -> Previous wraps to Favorites, Status, Recent, then Data Size.
+    # transaction. Empty -> Previous wraps to Focus Layout, Favorites, Status, Recent, then Data Size.
     before_utility_pin = len(session.output)
-    for steps, label in ((1, "FAVORITES"), (2, "STATUS"), (3, "RECENT")):
+    for steps, label in ((1,"FOCUS LAYOUT"),(2,"FAVORITES"),(3,"STATUS"),(4,"RECENT")):
+        capture = dock_pin_capture_label(label)
         click((panel_x + 65, height - 152))  # Edit Left
         click((panel_x + 100, height - 126))  # Unpin Preview
         for _ in range(steps):
             click((panel_x + 100, height - 180))
         park()
-        verify_text_pixels(shot("pins-" + label.lower() + "-preview"), "settings-title", "PREVIEW " + label, (width - 353, 66))
+        verify_text_pixels(shot(capture + "-preview"), "settings-title", "PREVIEW " + label, (width - 353, 66))
         click((panel_x + 100, height - 100))  # Apply Pin, never launch.
         park()
-        verify_dock_pin_label(shot("pins-" + label.lower() + "-applied"), False, label)
+        verify_dock_pin_label(shot(capture + "-applied"), False, label)
         click((panel_x + 65, height - 185))
         park()
-        opened = shot("pins-" + label.lower() + "-open")
+        opened = shot(capture + "-open")
         if label == "STATUS":
             verify_text_pixels(opened, "status-tray-title", "DESKTOP STATUS")
+        elif label == "FOCUS LAYOUT":
+            verify_text_pixels(opened,"organizer-title","FOCUS LAYOUT")
+            verify_text_pixels(opened,"organizer-focus-status","CHOOSE FOCUS APP")
         else:
             verify_text_pixels(opened, "settings-title", "FAVORITE COMMANDS" if label == "FAVORITES" else "RECENT COMMANDS", (0, -35))
         verify_text_pixels(opened, "desktop-active-app", "FILES ACTIVE")
@@ -8292,10 +8431,10 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
         open_pins()
         click((panel_x + 65, height - 85))  # Undo just this shortcut.
         park()
-        verify_dock_pin_label(shot("pins-" + label.lower() + "-undo"), False, "APP SEARCH")
+        verify_dock_pin_label(shot(capture + "-undo"), False, "APP SEARCH")
     click((panel_x + 65, height - 152))  # Edit Left
     click((panel_x + 100, height - 126))  # Unpin Preview
-    for _ in range(4):
+    for _ in range(5):
         click((panel_x + 100, height - 180))  # Previous -> Data Size
     park()
     verify_text_pixels(shot("pins-utility-preview"), "settings-title", "PREVIEW DATA SIZE", (width - 353, 66))
@@ -9974,6 +10113,159 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                     verify_text_pixels(shot(filename+"-back-selection"),"files-browser-2","> FILE LONGNOTE")
                 else:
                     acknowledged_key(session,"tab",action)
+            # This independent read-only fixture also has four numeric names
+            # in intentionally nonnumeric source order. Sort through the
+            # actual Overview pointer lane, without opening any captured file.
+            start=len(session.output)
+            for key in ("c","f",*"file","tab","a"):
+                acknowledged_key(session,key,action)
+            numeric=shot("numeric-overview")
+            verify_text_pixels(numeric,"files-browser-0","FILES OVERVIEW  F RULE")
+            verify_text_pixels(numeric,"files-browser-3","MATCHED FILES 4")
+            verify_text_pixels(numeric,"files-browser-6","S SORT R REFRESH BACK")
+            center=(numeric[0]//2,numeric[1]//2)
+            x,y,_=text_field_bounds(numeric,"files-browser-6");point=(x+30,y+7)
+            move_pointer(session,center,point);boundary=len(session.output)
+            pointer_button(session,point,1)
+            session.until("desktop Files Reader tool acknowledged",20,since=boundary)
+            pointer_button(session,point,0);move_pointer(session,point,center)
+            menu=shot("numeric-sort-chooser")
+            verify_text_pixels(menu,"files-browser-0","FILES SORT 1/3")
+            verify_text_pixels(menu,"files-browser-2","> A DISK ORDER 1/4")
+            x,y,_=text_field_bounds(menu,"files-browser-6");point=(x+30,y+7)
+            move_pointer(session,center,point);boundary=len(session.output)
+            pointer_button(session,point,1)
+            session.until("desktop Files Reader tool acknowledged",20,since=boundary)
+            pointer_button(session,point,0);move_pointer(session,point,center)
+            second=shot("numeric-sort-chooser-2")
+            verify_text_pixels(second,"files-browser-0","FILES SORT 2/3")
+            verify_text_pixels(second,"files-browser-4","  C NATURAL 4/4")
+            x,y,_=text_field_bounds(second,"files-browser-4");point=(x+60,y+7)
+            move_pointer(session,center,point);boundary=len(session.output)
+            pointer_button(session,point,1)
+            session.until("desktop Files pointer selection acknowledged",20,since=boundary)
+            pointer_button(session,point,0);move_pointer(session,point,center)
+            sorted_view=shot("numeric-sort-applied")
+            verify_text_pixels(sorted_view,"files-browser-1","NATURAL NAME 4/4")
+            verify_text_pixels(sorted_view,"files-browser-2","> FILE FILE10")
+            verify_text_pixels(sorted_view,"files-browser-5","SORT APPLIED")
+            acknowledged_key(session,"g",action)
+            first=shot("numeric-first-page")
+            verify_text_pixels(first,"files-browser-1","NATURAL NAME 1/4")
+            verify_text_pixels(first,"files-browser-2","> FILE FILE1")
+            verify_text_pixels(first,"files-browser-3","  FILE FILE02")
+            verify_text_pixels(first,"files-browser-4","  FILE FILE2")
+            acknowledged_key(session,"e",action)
+            verify_text_pixels(shot("numeric-last"),"files-browser-2","> FILE FILE10")
+            for key in ("w","o","r","j"):
+                acknowledged_key(session,key,action)
+            recovered=shot("numeric-source-restored")
+            verify_text_pixels(recovered,"files-browser-1","DISK ORDER  1/4")
+            verify_text_pixels(recovered,"files-browser-2","> FILE FILE10")
+            verify_text_pixels(recovered,"files-browser-5","PREVIOUS VIEW RETURNED")
+            for key in ("a","n","a"):
+                acknowledged_key(session,key,action)
+            undo_view=shot("numeric-overview-undo")
+            verify_text_pixels(undo_view,"files-browser-6","S SORT U UNDO   BACK")
+            x,y,_=text_field_bounds(undo_view,"files-browser-6");point=(x+8*12+20,y+7)
+            move_pointer(session,center,point);boundary=len(session.output)
+            pointer_button(session,point,1)
+            session.until("desktop Files Reader tool acknowledged",20,since=boundary)
+            pointer_button(session,point,0);move_pointer(session,point,center)
+            verify_text_pixels(shot("numeric-pointer-undo"),"files-browser-1","DISK ORDER  1/4")
+            # A review never changes the visible order, even across pages.
+            for key in ("a","s","p","tab","tab"):
+                acknowledged_key(session,key,action)
+            canceled=shot("sort-review-canceled")
+            verify_text_pixels(canceled,"files-browser-1","DISK ORDER  1/4")
+            verify_text_pixels(canceled,"files-browser-2","> FILE FILE10")
+            # Direct keyboard rules use the same exact previous view.
+            for key in ("a","s","c"):
+                acknowledged_key(session,key,action)
+            desc=shot("direct-name-descending")
+            verify_text_pixels(desc,"files-browser-1","NAME Z TO A 1/4")
+            verify_text_pixels(desc,"files-browser-3","> FILE FILE10")
+            verify_text_pixels(desc,"files-browser-5","SORT APPLIED")
+            for key in ("a","s","c"):
+                acknowledged_key(session,key,action)
+            no_change=shot("direct-sort-no-change")
+            verify_text_pixels(no_change,"files-browser-5","SORT UNCHANGED")
+            for key in ("a","u"):
+                acknowledged_key(session,key,action)
+            restored=shot("direct-sort-undo")
+            verify_text_pixels(restored,"files-browser-1","DISK ORDER  1/4")
+            verify_text_pixels(restored,"files-browser-2","> FILE FILE10")
+            for key in ("a","s","p","p"):
+                acknowledged_key(session,key,action)
+            third=shot("sort-extra-modes")
+            verify_text_pixels(third,"files-browser-0","FILES SORT 3/3")
+            verify_text_pixels(third,"files-browser-2","  A NUM DESC 1/4")
+            verify_text_pixels(third,"files-browser-3","  B CASELESS A-Z 3/4")
+            verify_text_pixels(third,"files-browser-4","  C CASELESS Z-A 2/4")
+            acknowledged_key(session,"a",action)
+            reversed_view=shot("direct-reverse-numeric")
+            verify_text_pixels(reversed_view,"files-browser-1","NATURAL DESC 1/4")
+            verify_text_pixels(reversed_view,"files-browser-2","> FILE FILE10")
+            verify_text_pixels(reversed_view,"files-browser-3","  FILE FILE2")
+            verify_text_pixels(reversed_view,"files-browser-4","  FILE FILE02")
+            for key in ("a","u","a","s","p","p","b"):
+                acknowledged_key(session,key,action)
+            folded=shot("direct-caseless")
+            verify_text_pixels(folded,"files-browser-1","CASELESS A-Z 1/4")
+            verify_text_pixels(folded,"files-browser-4","> FILE FILE10")
+            for key in ("a","u"):
+                acknowledged_key(session,key,action)
+            verify_text_pixels(shot("direct-extra-undo"),"files-browser-1","DISK ORDER  1/4")
+            acknowledged_key(session,"a",action)
+            overview=shot("filter-rules-entry")
+            x,y,_=text_field_bounds(overview,"files-browser-0");point=(x+16*12+30,y+7)
+            move_pointer(session,center,point);boundary=len(session.output)
+            pointer_button(session,point,1)
+            session.until("desktop Files filter action acknowledged",20,since=boundary)
+            pointer_button(session,point,0);move_pointer(session,point,center)
+            rules=shot("direct-filter-rules")
+            verify_text_pixels(rules,"files-browser-0","FILES FILTER 1/3")
+            verify_text_pixels(rules,"files-browser-2","> A ALL ENTRIES 1/4")
+            verify_text_pixels(rules,"files-browser-3","  B FILES ONLY 1/4")
+            verify_text_pixels(rules,"files-browser-4","  C FOLDERS ONLY 0/0")
+            x,y,_=text_field_bounds(rules,"files-browser-4");point=(x+60,y+7)
+            move_pointer(session,center,point);boundary=len(session.output)
+            pointer_button(session,point,1)
+            session.until("desktop Files pointer selection acknowledged",20,since=boundary)
+            pointer_button(session,point,0);move_pointer(session,point,center)
+            filtered=shot("direct-filter-no-visible-selection")
+            verify_text_pixels(filtered,"files-browser-2","NO MATCH IN THIS VIEW")
+            verify_text_pixels(filtered,"files-browser-5","FILTER APPLIED")
+            for key in ("a","u","a","f","p","p"):
+                acknowledged_key(session,key,action)
+            exact=shot("direct-filter-exact-preview")
+            verify_text_pixels(exact,"files-browser-0","FILES FILTER 3/3")
+            verify_text_pixels(exact,"files-browser-2","  A EXACT 0/0")
+            acknowledged_key(session,"a",action)
+            verify_text_pixels(shot("direct-filter-exact"),"files-browser-2","NO MATCH")
+            for key in ("a","u"):
+                acknowledged_key(session,key,action)
+            verify_text_pixels(shot("direct-filter-recovered"),"files-browser-2","> FILE FILE10")
+            for key in ("a","f","b","a","f","p","p","b"):
+                acknowledged_key(session,key,action)
+            cleared_query=shot("direct-filter-clear-query")
+            verify_text_pixels(cleared_query,"files-browser-1","DISK ORDER  4/7")
+            verify_text_pixels(cleared_query,"files-browser-2","> FILE FILE10")
+            for key in ("a","f"):
+                acknowledged_key(session,key,action)
+            verify_text_pixels(shot("direct-filter-scope-retained"),"files-browser-1","NOW FILES")
+            for key in ("tab","u","a","f","p","p","c"):
+                acknowledged_key(session,key,action)
+            reset=shot("direct-filter-reset")
+            verify_text_pixels(reset,"files-browser-1","DISK ORDER  4/7")
+            for key in ("a","f"):
+                acknowledged_key(session,key,action)
+            verify_text_pixels(shot("direct-filter-scope-reset"),"files-browser-1","NOW ALL")
+            for key in ("tab","u"):
+                acknowledged_key(session,key,action)
+            verify_text_pixels(shot("direct-filter-reset-undo"),"files-browser-1","DISK ORDER  1/4")
+            if any(marker.encode() in session.output[start:] for marker in (NAMED_COMMIT,COMMITTED,READBACK,SHUTDOWN)):
+                raise AssertionError("Natural filename sort issued an unrelated storage or power action")
             acknowledged_key(session,"v","desktop Files browser closed")
             shutdown_at=end_session_with_confirmation(session)
             session.until(STOPPED,20,since=shutdown_at)
@@ -10284,6 +10576,24 @@ def larger_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                     no_commit(start)
                     if LARGER_READ.encode() in session.output[start:]:
                         raise AssertionError("Creating a larger draft requested a read")
+                    # Select a backwards range of the last five bytes, cut
+                    # only in RAM, then paste at the same exact cursor.
+                    acknowledged_key(session,"up")
+                    acknowledged_key(session,"s")
+                    for _ in range(5):acknowledged_key(session,"l")
+                    selected=shot("selected-tail")
+                    verify_text_pixels(selected,"terminal","SEL 251-256 C COPY",(0,-58))
+                    verify_document_selection(selected,">"+body[-15:].decode(),(0,-38),31<<11)
+                    acknowledged_key(session,"x")
+                    verify_text_pixels(shot("cut-local"),"terminal","RANGE CUT LOCAL")
+                    no_commit(start)
+                    acknowledged_key(session,"p")
+                    verify_text_pixels(shot("pasted-local"),"terminal","PASTED LOCAL TEXT")
+                    acknowledged_key(session,"tab")
+                    restored=shot("clipboard-restored")
+                    verify_document_text_pixels(restored,"EDIT longdoc C16",(0,-58))
+                    verify_document_selection(restored,">"+body[-15:].decode(),(0,-38),0)
+                    no_commit(start)
                     acknowledged_key(session,"ret")
                     preview=shot("preview")
                     verify_document_text_pixels(preview,"SAVE longdoc",(0,-58))
@@ -10318,6 +10628,27 @@ def larger_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                     last=shot("last-row")
                     verify_document_text_pixels(last,">"+body[-15:].decode(),(0,-38))
                     no_commit(start)
+                    # Local Find previews an exact match and highlights only
+                    # its selected bytes; it neither reads nor writes storage.
+                    local_start=len(session.output)
+                    acknowledged_key(session,"up")
+                    acknowledged_key(session,"f")
+                    type_longer_document_text(session,"fifteenletters")
+                    acknowledged_key(session,"ret")
+                    review=shot("find-review")
+                    verify_text_pixels(review,"terminal","FIND 001/001",(0,-58))
+                    verify_document_text_pixels(review,"fifteenletters",(0,-38))
+                    verify_text_pixels(review,"terminal","AT 241 C OFF W OFF",(0,-19))
+                    acknowledged_key(session,"ret")
+                    located=shot("find-selected")
+                    verify_text_pixels(located,"terminal","SEL 241-255 C COPY",(0,-58))
+                    verify_document_selection(located,">"+body[-15:].decode(),(0,-38),(1<<15)-2)
+                    acknowledged_key(session,"tab")
+                    acknowledged_key(session,"tab")
+                    verify_document_selection(shot("find-cancelled"),">"+body[-15:].decode(),(0,-38),0)
+                    if LARGER_READ.encode() in session.output[local_start:]:
+                        raise AssertionError("Find unexpectedly read a file")
+                    no_commit(local_start)
                     acknowledged_key(session,"ret")
                     verify_text_pixels(shot("unchanged"),"terminal","NO CHANGES TO SAVE")
                     no_commit(start)

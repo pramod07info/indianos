@@ -4,6 +4,9 @@ mod wire;
 #[path="../shared/desktop_launch.rs"]
 mod desktop_launch;
 use wire::{DesktopFrame,WindowFrame};
+#[cfg(not(feature="slint-about"))]
+#[path="desktop_focus_layout.rs"]
+mod focus_layout;
 #[path="desktop_status_tray.rs"]
 mod desktop_status_tray;
 use self::desktop_status_tray::{Tray as StatusTray,Snapshot as StatusSnapshot,Action as StatusAction};
@@ -106,6 +109,8 @@ enum OrganizerPage { Home, Placement, Memory,
  PairFit,
  #[cfg(not(feature="slint-about"))]
  PairMap,
+ #[cfg(not(feature="slint-about"))]
+ FocusMode,
  Precision, Alignment }
 #[derive(Clone,Copy)]
 enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swap,
@@ -126,6 +131,14 @@ enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swa
  PreviewCascade,
  #[cfg(not(feature="slint-about"))]
  PreviewApply,
+ #[cfg(not(feature="slint-about"))]
+ PreviewFocus(usize),
+ #[cfg(not(feature="slint-about"))]
+ ApplyFocus,
+ #[cfg(not(feature="slint-about"))]
+ RestoreFocus,
+ #[cfg(not(feature="slint-about"))]
+ ForgetFocus,
  Nudge(i16,i16), Step(u16), Align(u8), Center(bool),
  #[cfg(not(feature="slint-about"))] SnapAxis(bool),
 }
@@ -162,6 +175,8 @@ struct WindowOrganizer {
  saved_redo: Option<Option<Positions>>,
  #[cfg(not(feature="slint-about"))]
  placement_preview: Option<PlacementPreview>,
+ #[cfg(not(feature="slint-about"))]
+ focus_layout:focus_layout::FocusLayout,
  precision_step:u16,
  message: &'static [u8],
 }
@@ -350,6 +365,14 @@ impl WindowOrganizer {
    Organize::PreviewPair(_)|Organize::PreviewSwap|Organize::PreviewCascade=>!tiled,
    #[cfg(not(feature="slint-about"))]
    Organize::PreviewApply=>!tiled&&self.proposed_placement(frame).is_some_and(|p|p!=Self::positions(frame)),
+   #[cfg(not(feature="slint-about"))]
+   Organize::PreviewFocus(slot)=>self.focus_layout.can_preview(frame,slot,tiled),
+   #[cfg(not(feature="slint-about"))]
+   Organize::ApplyFocus=>self.focus_layout.proposed(frame,tiled).is_some(),
+   #[cfg(not(feature="slint-about"))]
+   Organize::RestoreFocus=>self.focus_layout.can_restore(frame,tiled),
+   #[cfg(not(feature="slint-about"))]
+   Organize::ForgetFocus=>self.focus_layout.has_reference(),
    Organize::Undo=>!tiled&&self.undo.is_some()&&self.observed==Some(Self::positions(frame)),
    Organize::Redo=>!tiled&&self.redo.is_some()&&self.observed==Some(Self::positions(frame)),
   }
@@ -443,6 +466,8 @@ impl WindowOrganizer {
    Nudge(..)|Center(_)|Align(_)=>if let Some(position)=self.precision_position(op,frame){let mut next=before;next[self.target]=position;self.replace(frame,next);},
    #[cfg(not(feature="slint-about"))]
    SnapAxis(_)=>if let Some(position)=self.precision_position(op,frame){let mut next=before;next[self.target]=position;self.replace(frame,next);},
+   #[cfg(not(feature="slint-about"))]
+   PreviewFocus(_)|ApplyFocus|RestoreFocus|ForgetFocus=>{}, // Manager owns focus-layout/tiled policy
    Page(_)|Close|Return=>{},
   }
  }
@@ -548,7 +573,7 @@ use self::appearance_studio::{Action as StudioAction,Page as StudioPage,Studio,S
 
 type LauncherChoice = (LauncherRect, LauncherAction, &'static [u8], &'static [u8]);
 use self::LauncherAction::{OpenOrganizer,OrganizerAction};
-const ORGANIZER_HOME:[LauncherChoice;if cfg!(feature="slint-about"){11}else{12}]=[
+const ORGANIZER_HOME:[LauncherChoice;if cfg!(feature="slint-about"){11}else{13}]=[
  ((32,270,180,32),OrganizerAction(Organize::Target(0)),b"TARGET FILES",b"FILES SELECTED"),
  ((224,270,180,32),OrganizerAction(Organize::Target(1)),b"TARGET TERMINAL",b"TERM SELECTED"),
  ((416,270,196,32),OrganizerAction(Organize::Page(OrganizerPage::Placement)),b"PLACE WINDOW",b""),
@@ -562,6 +587,17 @@ const ORGANIZER_HOME:[LauncherChoice;if cfg!(feature="slint-about"){11}else{12}]
  ((224,172,180,22),OrganizerAction(Organize::Page(OrganizerPage::Alignment)),b"PEER ALIGNMENT",b""),
  #[cfg(not(feature="slint-about"))]
  ((416,172,196,22),OrganizerAction(Organize::Page(OrganizerPage::PairFit)),b"PAIR FIT",b""),
+ #[cfg(not(feature="slint-about"))]
+ ((32,89,180,32),OrganizerAction(Organize::Page(OrganizerPage::FocusMode)),b"FOCUS LAYOUT",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const ORGANIZER_FOCUS:[LauncherChoice;6]=[
+ ((32,270,180,32),OrganizerAction(Organize::PreviewFocus(0)),b"FOCUS FILES",b""),
+ ((224,270,180,32),OrganizerAction(Organize::PreviewFocus(1)),b"FOCUS TERMINAL",b""),
+ ((416,270,196,32),OrganizerAction(Organize::ForgetFocus),b"FORGET REF",b""),
+ ((32,89,180,32),OrganizerAction(Organize::Return),b"BACK",b""),
+ ((224,89,180,32),OrganizerAction(Organize::ApplyFocus),b"APPLY FOCUS",b""),
+ ((416,89,196,32),OrganizerAction(Organize::RestoreFocus),b"RESTORE EXACT",b""),
 ];
 #[cfg(not(feature="slint-about"))]
 const ORGANIZER_PAIR_FIT:[LauncherChoice;7]=[
@@ -1185,6 +1221,7 @@ impl Manager{
   #[cfg(not(feature="slint-about"))]
   {
    self.drag_origin=None;
+   self.organizer.focus_layout.cancel();
    self.dock_pins.cancel_draft();
    if self.command_pin_review(){self.close_command_pin_review();}
    self.reset_utility_input();
@@ -1373,7 +1410,7 @@ impl Manager{
   self.access_tools.close();
   self.organizer.page=None;
   #[cfg(not(feature="slint-about"))]
-  {self.organizer.placement_preview=None;self.organizer.diagnostic_origin=None;}
+  {self.organizer.placement_preview=None;self.organizer.diagnostic_origin=None;self.organizer.focus_layout.cancel();}
   self.status_tray.close();
   #[cfg(not(feature="slint-about"))] {self.status_from_help=None;}
   self.session=None;
@@ -1560,6 +1597,10 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    CommandTarget::Organizer=>self.open_organizer(false),
    #[cfg(not(feature="slint-about"))]
+   CommandTarget::FocusLayout=>{
+    self.open_organizer(false);self.organizer.page=Some(OrganizerPage::FocusMode);
+   },
+   #[cfg(not(feature="slint-about"))]
    CommandTarget::DockQuick|CommandTarget::DockPins=>{
     self.open_quick_dock();
     if command.target==CommandTarget::DockPins{self.quick_dock_cell(dock_quick::PIN_ENTRY);}
@@ -1659,6 +1700,8 @@ impl Manager{
    OrganizerPage::PlacementMap|OrganizerPage::PairMap=>&ORGANIZER_PLACEMENT_MAP,
    #[cfg(not(feature="slint-about"))]
    OrganizerPage::PairFit=>&ORGANIZER_PAIR_FIT,
+   #[cfg(not(feature="slint-about"))]
+   OrganizerPage::FocusMode=>&ORGANIZER_FOCUS,
    OrganizerPage::Memory=>ORGANIZER_MEMORY,
    #[cfg(not(feature="slint-about"))]
    OrganizerPage::Review=>&ORGANIZER_REVIEW,
@@ -2681,7 +2724,8 @@ impl Manager{
       }
       let previous=self.organizer.page;
       #[cfg(not(feature="slint-about"))]
-      if previous==Some(OrganizerPage::PairFit){self.organizer.placement_preview=None;}
+      {if previous==Some(OrganizerPage::PairFit){self.organizer.placement_preview=None;}
+       if previous==Some(OrganizerPage::FocusMode){self.organizer.focus_layout.cancel();}}
       self.organizer.page=Some(OrganizerPage::Home);self.organizer.message=b"";
       self.launcher_focus=ORGANIZER_HOME.iter().position(|&(_,a,_,_)|match a{
        OrganizerAction(Organize::Page(page))=>Some(page)==previous,_=>false,
@@ -2705,6 +2749,25 @@ impl Manager{
       _=>false,
      });
     },
+    #[cfg(not(feature="slint-about"))]
+    Organize::PreviewFocus(slot)=>{
+     self.organizer.focus_layout.preview(&self.frame,slot,self.floating.is_some());
+     self.launcher_focus=Some(choice);
+    },
+    #[cfg(not(feature="slint-about"))]
+    Organize::ApplyFocus=>{
+     if self.organizer.focus_layout.apply(&mut self.frame,self.floating.is_some()){
+      self.organizer.synchronize(&self.frame);self.drag=None;self.launcher_focus=Some(5);
+     }
+    },
+    #[cfg(not(feature="slint-about"))]
+    Organize::RestoreFocus=>{
+     if self.organizer.focus_layout.restore(&mut self.frame,self.floating.is_some()){
+      self.organizer.synchronize(&self.frame);self.drag=None;self.launcher_focus=Some(0);
+     }
+    },
+    #[cfg(not(feature="slint-about"))]
+    Organize::ForgetFocus=>{self.organizer.focus_layout.forget();self.launcher_focus=Some(0);},
     _=>self.organizer.act(op,&mut self.frame),
    },
    LauncherAction::Session(SessionAction::Back)=>{
@@ -2808,6 +2871,8 @@ impl Manager{
    },
    #[cfg(not(feature="slint-about"))]
    Action::Status=>{self.set_launcher(true);self.status_tray.open();},
+   #[cfg(not(feature="slint-about"))]
+   Action::FocusLayout=>{self.open_organizer(false);self.organizer.page=Some(OrganizerPage::FocusMode);},
    Action::Appearance=>{self.set_launcher(true);self.appearance_entry_theme=Some(self.theme);},
    Action::Focus(front)=>{
     self.frame.windows[usize::from(front-1)].minimized=false;
@@ -3112,7 +3177,7 @@ impl Manager{
   #[cfg(not(feature="slint-about"))]
   if next.open_notes&&!desktop_launch::notes_activation(self.launcher_mode(),request){return None;}
   #[cfg(not(feature="slint-about"))]
-  next.organizer.invalidate_placement(&next.frame);
+  {next.organizer.invalidate_placement(&next.frame);next.organizer.focus_layout.observe(&next.frame,next.floating.is_some());}
   #[cfg(not(feature="slint-about"))]
   {
    // Compare only successfully accepted states. Pointer movement, focus
@@ -3478,6 +3543,8 @@ impl Manager{
      #[cfg(not(feature="slint-about"))]
      OrganizerPage::PairFit=>b"PAIR FIT",
      #[cfg(not(feature="slint-about"))]
+     OrganizerPage::FocusMode=>b"FOCUS LAYOUT",
+     #[cfg(not(feature="slint-about"))]
      OrganizerPage::PairMap=>b"PAIR MAP",
      OrganizerPage::Memory=>b"LAYOUT MEMORY",
      #[cfg(not(feature="slint-about"))]
@@ -3535,6 +3602,10 @@ impl Manager{
    };
    #[cfg(not(feature="slint-about"))]
    let large_session=self.session.is_some()&&self.access_tools.large_labels();
+   #[cfg(not(feature="slint-about"))]
+   let large_focus=self.organizer.page==Some(OrganizerPage::FocusMode)&&self.access_tools.large_labels();
+   #[cfg(feature="slint-about")]
+   let large_focus=false;
    #[cfg(feature="slint-about")]
    let large_session=false;
    #[cfg(not(feature="slint-about"))]
@@ -3544,8 +3615,8 @@ impl Manager{
    let large_about=self.access_tools.large_labels()&&matches!(self.settings,Some(SettingsPage::About|SettingsPage::AboutScope|SettingsPage::AboutSupport));
    #[cfg(feature="slint-about")] let large_about=false;
    #[cfg(not(feature="slint-about"))]
-   if large_session||large_accent||large_about{dock_quick::fitted_label(&mut r,36,h-bottom+18,if large_accent{156}else{width-32},heading,true,ink);}
-   if !large_session&&!large_accent&&!large_about{r.text(36,h-bottom+18,heading,ink);}
+   if large_session||large_accent||large_about||large_focus{dock_quick::fitted_label(&mut r,36,h-bottom+18,if large_accent{156}else if large_focus{252}else{width-32},heading,true,ink);}
+   if !large_session&&!large_accent&&!large_about&&!large_focus{r.text(36,h-bottom+18,heading,ink);}
    // Appearance reserves this band's trailing space for the session-only badge.
    #[cfg(not(feature="slint-about"))]
    if let Some(ix)=(self.appearance_entry_theme.is_none()&&!large_session&&!large_about)
@@ -3617,18 +3688,66 @@ impl Manager{
      let name:&[u8]=if slot==0{b"FILES"}else{b"TERMINAL"};
      let w=self.frame.windows[slot];
      let state:&[u8]=if w.minimized{b"MINIMIZED"}else if self.frame.front as usize==slot+1{b"ACTIVE"}else{b"VISIBLE"};
-     r.text(x,h-149,name,ink);r.text(x+108,h-149,state,ink);
+     #[cfg(not(feature="slint-about"))]
+     if large_focus{
+      dock_quick::fitted_label(&mut r,x,h-154,106,name,true,ink);
+      dock_quick::fitted_label(&mut r,x+108,h-154,150,state,true,ink);
+     }else{r.text(x,h-149,name,ink);r.text(x+108,h-149,state,ink);}
+     #[cfg(feature="slint-about")]
+     {r.text(x,h-149,name,ink);r.text(x+108,h-149,state,ink);}
     }
     let target=b"TARGET FILES";let other=b"TARGET TERMINAL";
     let target_label=if self.organizer.target==0{target.as_slice()}else{other.as_slice()};
     #[cfg(not(feature="slint-about"))]
-    let target_label=if page==OrganizerPage::PairFit{b"BOTH WINDOWS".as_slice()}else{target_label};
+    let target_label=if page==OrganizerPage::PairFit{b"BOTH WINDOWS".as_slice()}else if page==OrganizerPage::FocusMode{b"FIXED CLIENT SIZE"}else{target_label};
+    #[cfg(not(feature="slint-about"))]
+    if large_focus{dock_quick::fitted_label(&mut r,42,h-131,220,target_label,true,ink);}
+    else{r.text(42,h-127,target_label,ink);}
+    #[cfg(feature="slint-about")]
     r.text(42,h-127,target_label,ink);
     let status=if self.floating.is_some(){b"RESTORE FLOATING TO MOVE".as_slice()}
      else if self.organizer.message.is_empty(){b"POSITIONS ONLY".as_slice()}else{self.organizer.message};
     #[cfg(not(feature="slint-about"))]
     let status=if matches!(page,OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap|OrganizerPage::SavedMap|OrganizerPage::PairFit|OrganizerPage::PairMap){b"POSITIONS ONLY".as_slice()}else{status};
+    #[cfg(not(feature="slint-about"))]
+    let status:&[u8]=if page==OrganizerPage::FocusMode{
+     let mode=&self.organizer.focus_layout;let tiled=self.floating.is_some();
+     if tiled{b"RESTORE FLOATING".as_slice()}
+     else if mode.proposed(&self.frame,tiled).is_some(){b"REVIEW BEFORE APPLY"}
+     else if mode.has_review(){b"LAYOUT CHANGED"}
+     else if mode.can_restore(&self.frame,tiled){b"RESTORE ORIGINAL"}
+     else if mode.has_reference(){b"STALE RESTORE REF"}
+     else{b"CHOOSE FOCUS APP"}
+    }else{status};
+    #[cfg(not(feature="slint-about"))]
+    if large_focus{dock_quick::fitted_label(&mut r,270,h-131,336,status,true,ink);}
+    else{r.text(270,h-127,status,ink);}
+    #[cfg(feature="slint-about")]
     r.text(270,h-127,status,ink);
+    #[cfg(not(feature="slint-about"))]
+    if page==OrganizerPage::FocusMode{
+     let mode=&self.organizer.focus_layout;let tiled=self.floating.is_some();
+     let candidate=mode.proposed(&self.frame,tiled).or_else(||mode.original(&self.frame,tiled));
+     let large=self.access_tools.large_labels();
+     for (x,w,label) in [(42,126,b"WINDOW".as_slice()),(174,170,b"LIVE X Y"),(350,140,b"NEXT X Y"),(496,120,b"NEXT STATE")]{
+      dock_quick::fitted_label(&mut r,x,h-222,w,label,large,ink);
+     }
+     for (slot,name) in [(0,b"FILES".as_slice()),(1,b"TERMINAL".as_slice())]{
+      let y=h-200+slot as i32*23;
+      dock_quick::fitted_label(&mut r,42,y,126,name,large,ink);
+      let before=self.frame.windows[slot];let (label,n)=resolution_label(before.x,before.y);
+      dock_quick::fitted_label(&mut r,174,y,170,&label[..n],large,ink);
+      if let Some(next)=candidate{
+       let after=next.windows[slot];let (label,n)=resolution_label(after.x,after.y);
+       dock_quick::fitted_label(&mut r,350,y,140,&label[..n],large,ink);
+       let state:&[u8]=if after.minimized{b"HIDDEN"}else if next.front==slot as u8+1{b"ACTIVE"}else{b"VISIBLE"};
+       dock_quick::fitted_label(&mut r,496,y,120,state,large,ink);
+      }else{
+       dock_quick::fitted_label(&mut r,350,y,140,b"NONE",large,ink);
+       dock_quick::fitted_label(&mut r,496,y,120,b"NONE",large,ink);
+      }
+     }
+    }
     #[cfg(not(feature="slint-about"))]
     if page==OrganizerPage::PairFit{
      let large=self.access_tools.large_labels();
@@ -4152,7 +4271,7 @@ impl Manager{
     }else if (matches!(action,SettingsBack)&&self.settings.is_some()&&self.settings==self.tour_settings_return)
      ||(matches!(action,SearchBack)&&self.tour_search_return&&self.command_palette().is_none()){
      dock_quick::fitted_label(&mut r,left+10,if large{h-bottom+(rows-21)/2}else{normal_top},width-20,label,large,label_ink);
-    }else if large_accent||utility_control||large_session||large_about||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||(large&&matches!(self.settings,Some(SettingsPage::DisplayTools(_)|SettingsPage::Guide(help::Page::Start|help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail|help::Page::HindiPilot|help::Page::Course|help::Page::CourseReset|help::Page::CourseIndex(_))))){
+    }else if large_accent||utility_control||large_session||large_about||large_focus||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||(large&&matches!(self.settings,Some(SettingsPage::DisplayTools(_)|SettingsPage::Guide(help::Page::Start|help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail|help::Page::HindiPilot|help::Page::Course|help::Page::CourseReset|help::Page::CourseIndex(_))))){
      // A 22-row button cannot fit 21px text plus both focus edges.
      // Keep the complete normal-height label there. On taller controls
      // retain enlarged height and use the dock's shared condensed spacing

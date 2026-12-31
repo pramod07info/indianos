@@ -936,3 +936,86 @@ fn center_preview_applies_both_axes_only_for_selected_window(){
   m.organizer.act(Organize::Undo,&mut m.frame);assert_eq!(m.frame,original);
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn native_focus_layout_review_apply_and_exact_restore_through_visible_controls(){
+    for (w,h) in [(640,480),(1280,800)]{
+        let mut m=Manager::new(&fixture(w,h).wire()).unwrap();
+        let original=state(&m);
+        click(&mut m,602,h-24);click(&mut m,94,h-72);
+        assert_eq!(m.organizer.page,Some(OrganizerPage::FocusMode));
+        assert!(!m.organizer.enabled(Organize::ApplyFocus,&m.frame,false));
+        click(&mut m,278,h-255); // Review Terminal only, no action yet.
+        assert_eq!(state(&m).windows,original.windows);assert_eq!(m.front(),original.front);
+        assert_eq!(m.organizer.focus_layout.proposed(&m.frame,false).unwrap().front,2);
+        click(&mut m,94,h-72); // Back cancels.
+        assert!(!m.organizer.focus_layout.has_review());assert_eq!(state(&m).windows,original.windows);
+        assert_eq!(m.launcher_focus,Some(12));
+        m.control(b"K\n").unwrap(); // Reopen via keyboard at retained focus.
+        click(&mut m,278,h-255);
+        click(&mut m,278,h-72); // Apply explicitly.
+        let focused=state(&m);
+        assert_eq!(focused.front,2);assert!(focused.windows[0].minimized);assert!(!focused.windows[1].minimized);
+        assert_eq!((focused.windows[1].x,focused.windows[1].y),((w-340)/2,48+(h-90-242)/2));
+        assert_eq!((focused.windows[1].width,focused.windows[1].height),(340,242));
+        assert_eq!(m.launcher_focus,Some(5));
+        m.control(b"K\n").unwrap(); // Exact Restore with keyboard.
+        assert_eq!(state(&m).windows,original.windows);assert_eq!(m.front(),original.front);
+        assert!(!m.organizer.focus_layout.has_reference());
+        click(&mut m,94,h-255); // Files-only focus also supported.
+        click(&mut m,278,h-72);
+        assert!(state(&m).windows[1].minimized);assert_eq!(m.front(),1);
+        click(&mut m,470,h-72);assert_eq!(state(&m).windows,original.windows);
+    }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn focus_layout_never_restores_over_later_accepted_focus_or_geometry(){
+    let (w,h)=(640,480);
+    let mut m=Manager::new(&fixture(w,h).wire()).unwrap();
+    click(&mut m,602,h-24);click(&mut m,94,h-72);click(&mut m,278,h-255);click(&mut m,278,h-72);
+    let focused=state(&m);assert_eq!(focused.front,2);
+    // Close modal; direct app focus restores Files, making reference stale.
+    m.control(b"Ka").unwrap();m.control(b"K1").unwrap();
+    let changed=state(&m);
+    click(&mut m,602,h-24);click(&mut m,94,h-72);
+    assert!(m.organizer.focus_layout.has_reference());assert!(!m.organizer.focus_layout.can_restore(&m.frame,false));
+    click(&mut m,470,h-72);assert_eq!(state(&m).windows,changed.windows);assert_eq!(m.front(),changed.front);
+    click(&mut m,470,h-255);assert!(!m.organizer.focus_layout.has_reference());
+    assert_eq!(state(&m).windows,changed.windows);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn focus_layout_full_large_labels_remain_readable_with_high_contrast(){
+    use super::{font,HIGH_CONTRAST,STRONG_FOCUS};
+    for (width,height) in [(640,480),(1280,800)]{
+        for access in [0,HIGH_CONTRAST|STRONG_FOCUS]{
+            let mut m=Manager::new(&fixture(width,height).wire()).unwrap();m.access=access;
+            m.access_tools.apply(super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+            click(&mut m,602,height-25);click(&mut m,94,height-72);click(&mut m,278,height-255);
+            pointer(&mut m,width-8,height/2,false);
+            let ink=if access==0{0x263550}else{0xffffff};
+            let fields:[(usize,u16,usize,&[u8]);6]=[
+                (36,height-298,252,b"FOCUS LAYOUT"),(42,height-265,160,b"FOCUS FILES"),
+                (496,height-200,120,b"HIDDEN"),(496,height-177,120,b"ACTIVE"),
+                (42,height-131,220,b"FIXED CLIENT SIZE"),(270,height-131,336,b"REVIEW BEFORE APPLY"),
+            ];
+            for (x,y,count,label) in fields{
+                let scale=if label.len()*18<=count{3}else{2};
+                let pitch=if label.len()*scale*6<=count{scale*6}else{scale*5+1};
+                for dy in 0..21{
+                    let mut pixels=vec![0;usize::from(width)];
+                    m.render_row(y+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+                    for col in 0..count{
+                        let index=col/pitch;let local=col%pitch;
+                        let expected=index<label.len()&&local<5*scale&&font::glyph(label[index])[dy/3]&(1<<(4-local/scale))!=0;
+                        assert_eq!(pixels[x+col]==ink,expected,"{width} {access} {x} {dy} {col}");
+                    }
+                }
+            }
+        }
+    }
+}

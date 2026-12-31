@@ -133,7 +133,7 @@ fn overview_counts_match_live_scope_and_never_claim_an_unavailable_snapshot() {
     let status = ListingStatus::refresh(&mut b, b"f:readme\nd:run\nf:note\n");
     b.filter_key(b'r');
     let rows = overview_fields(&b, status);
-    assert_eq!(rows[0].bytes(), b"FILES LISTING OVERVIEW");
+    assert_eq!(rows[0].bytes(), b"FILES OVERVIEW  F RULE");
     assert_eq!(rows[1].bytes(), b"ALL FILES 2");
     assert_eq!(rows[2].bytes(), b"ALL FOLDERS 1");
     assert_eq!(rows[3].bytes(), b"MATCHED FILES 1");
@@ -751,7 +751,7 @@ fn recovery_panel_and_update_comparison_show_separate_actions() {
     let rules = saved_view_update_rules_fields(&b);
     assert_eq!(rules[0].bytes(), b"UPDATE RULE CHANGES");
     assert_eq!(rules[2].bytes(), b"NAME FILTER DIFFERS");
-    assert_eq!(rules[6].bytes(), b"TAB BACK TO CONFIRM");
+    assert_eq!(rules[6].bytes(), b"D RULES         BACK");
     b.apply_view().unwrap();
     b.clear_view();
     let panel = saved_view_recovery_fields(&b, ListingStatus::Ready, b" ");
@@ -1265,6 +1265,7 @@ fn bounded_listing_rank_matches_reference_across_permutations_orders_and_scopes(
                     Order::NamesDescending=>expected.sort_by_key(|e|core::cmp::Reverse(e.1)),
                     Order::DirectoriesFirst=>expected.sort_by_key(|e|(core::cmp::Reverse(e.0),e.1)),
                     Order::ExtensionAscending=>expected.sort_by_key(|e|(e.0,if e.0{String::new()}else{ext(e.1)},e.1)),
+                    Order::NaturalAscending|Order::NaturalDescending|Order::FoldedAscending|Order::FoldedDescending=>unreachable!("covered by direct ordering tests"),
                 }
                 let (ranked,n)=b.ordered_matches();assert_eq!(n,expected.len());
                 for (actual,&(dir,name)) in ranked[..n].iter().zip(&expected){let actual=actual.unwrap();assert_eq!((actual.directory,actual.name.as_bytes()),(dir,name.as_bytes()));}
@@ -1615,4 +1616,299 @@ fn match_range_pointer_footer_has_explicit_mark_and_cancel_without_a_hidden_midd
     r.clear_query();
     assert_eq!(&reader_fields(&r,Page::ReaderMatchRange,None,b" ")[6].bytes()[..7],b"       ");
     assert!(!r.mark_match_cursor_range());assert_eq!(r.selected_range(),b"b");
+}
+
+#[test]
+fn natural_name_order_is_exact_total_and_survives_saved_view_restore(){
+    use files_browser::{natural_name_cmp,Order,Scope};
+    let names=["file1","file02","file2","file10","file10a","file002b","file3","file000"];
+    let mut sorted=names;sorted.sort_by(|a,b|natural_name_cmp(a.as_bytes(),b.as_bytes()));
+    assert_eq!(sorted,["file000","file1","file02","file2","file002b","file3","file10","file10a"]);
+    for a in names{for b in names{
+        let ab=natural_name_cmp(a.as_bytes(),b.as_bytes());
+        assert_eq!(ab,natural_name_cmp(b.as_bytes(),a.as_bytes()).reverse());
+        for c in names{if ab.is_le()&&natural_name_cmp(b.as_bytes(),c.as_bytes()).is_le(){
+            assert!(natural_name_cmp(a.as_bytes(),c.as_bytes()).is_le());
+        }}
+    }}
+    let mut b=files_browser::Browser::new();
+    b.refresh(b"f:file10\nf:file2\nd:file1\nf:file02\n").unwrap();
+    let selected=b.selected();
+    b.sort_by_natural_name();assert_eq!(b.selected(),selected);assert_eq!(b.order(),Order::NaturalAscending);
+    let (r,n)=b.ordered_matches();
+    assert_eq!(n,4);assert_eq!(r[..n].iter().map(|e|e.unwrap().name.as_bytes().to_vec()).collect::<Vec<_>>(),
+        [b"file1".to_vec(),b"file02".to_vec(),b"file2".to_vec(),b"file10".to_vec()]);
+    b.set_scope(Scope::Files);assert_eq!(b.order(),Order::NaturalAscending);
+    assert_eq!(b.save_view(),b"VIEW SAVED");
+    b.cycle_order();assert_eq!(b.order(),Order::Source);
+    assert_eq!(b.apply_view(),Ok(()));assert_eq!(b.order(),Order::NaturalAscending);
+    assert_eq!(b.scope(),Scope::Files);assert_eq!(b.selected(),selected);
+}
+
+#[test]
+fn overview_numeric_sort_label_and_saved_view_preview_have_exact_readonly_fields(){
+    use files_browser_view::{overview_fields,ListingStatus,saved_view_current_fields,saved_view_fields};
+    let mut b=Browser::new();b.refresh(b"f:file10\nf:file2\n").unwrap();
+    let fields=overview_fields(&b,ListingStatus::Ready);
+    assert_eq!(fields[6].bytes(),b"S SORT R REFRESH BACK");
+    assert_eq!(overview_fields(&b,ListingStatus::Unavailable)[6].bytes(),b"       R REFRESH BACK");
+    b.sort_by_natural_name();
+    let fields=overview_fields(&b,ListingStatus::Ready);
+    assert_eq!(fields[5].bytes(),b"N NUM R REFRESH KEYS");assert_eq!(fields[6].bytes(),b"S SORT U UNDO   BACK");
+    assert_eq!(b.save_view(),b"VIEW SAVED");
+    let rows=saved_view_current_fields(&b,ListingStatus::Ready);
+    assert_eq!(rows[2].bytes(),b"ALL NATURAL SORT");
+    let slots=saved_view_fields(&b,ListingStatus::Ready,b"");
+    assert!(slots.iter().any(|field|field.bytes().windows(3).any(|v|v==b"NUM")));
+}
+
+#[test]
+fn numeric_sort_uses_existing_one_shot_previous_listing_and_preserves_reference_on_noop(){
+    use files_browser::Order;
+    let mut b=Browser::new();b.refresh(b"f:file10\nf:file2\nd:docs\n").unwrap();
+    b.set_scope(Scope::Files);
+    for &c in b"file"{b.filter_key(c);}
+    let before=b.current_view();let selected=b.selected();assert!(b.sort_by_natural_name());assert!(!b.sort_by_natural_name());
+    assert!(b.can_return_listing());
+    assert_eq!(b.order(),Order::NaturalAscending);assert_eq!(b.selected(),selected);
+    assert_eq!(b.return_previous_listing(),Ok(()));assert_eq!(b.order(),before.order);
+    assert_eq!(b.query(),before.query());assert_eq!(b.selected(),selected);
+    assert!(!b.can_return_listing());assert_eq!(b.return_previous_listing(),Err(b"NO PREVIOUS VIEW".as_slice()));
+}
+
+#[test]
+fn direct_sort_all_modes_preserve_identity_and_undo_only_effective_changes(){
+    use files_browser::{Order,Scope};
+    let mut b=Browser::new();
+    b.refresh(b"f:file10\nf:file2\nd:docs\nf:file02\n").unwrap();
+    b.set_scope(Scope::Files);
+    for &c in b"file"{b.filter_key(c);}
+    let selected=b.selected();let before=b.current_view();
+    assert!(!b.choose_order(Order::Source));assert!(!b.can_return_listing());
+    for order in [Order::NamesAscending,Order::NamesDescending,Order::DirectoriesFirst,
+        Order::ExtensionAscending,Order::NaturalAscending]{
+        assert!(b.choose_order(order));assert!(!b.choose_order(order));
+        assert_eq!(b.order(),order);assert_eq!(b.selected(),selected);assert_eq!(b.query(),b"file");
+        assert_eq!(b.scope(),Scope::Files);assert_eq!(b.stats().1,3);
+        assert_eq!(b.return_previous_listing(),Ok(()));assert_eq!(b.order(),before.order);
+        assert_eq!(b.selected(),selected);assert!(!b.can_return_listing());
+    }
+    assert!(b.choose_order(Order::NamesAscending));assert!(b.choose_order(Order::Source));
+    assert_eq!(b.return_previous_listing(),Ok(()));assert_eq!(b.order(),Order::NamesAscending);
+}
+
+#[test]
+fn direct_sort_chooser_maps_each_visible_row_and_marks_only_the_active_mode(){
+    use files_browser::Order;
+    use files_browser_view::{sort_choice,sort_mode_fields,ListingStatus};
+    let mut b=Browser::new();
+    b.refresh(b"f:file10\nf:file2\n").unwrap();
+    let expected=[Order::Source,Order::NamesAscending,Order::NamesDescending,
+        Order::DirectoriesFirst,Order::ExtensionAscending,Order::NaturalAscending,
+        Order::NaturalDescending,Order::FoldedAscending,Order::FoldedDescending];
+    for second in 0..3u8{
+        for row in 0..3{
+            let order=expected[usize::from(second)*3+row];
+            assert_eq!(sort_choice(second,row),Some(order));b.choose_order(order);
+            let fields=sort_mode_fields(&b,ListingStatus::Ready,second);
+            for other in 0..3{
+                assert_eq!(fields[other+2].bytes().starts_with(b"> "),row==other);
+                assert!(fields[other+2].bytes().len()<=22);
+            }
+            let other=sort_mode_fields(&b,ListingStatus::Ready,(second+1)%3);
+            assert!(other[2..5].iter().all(|f|!f.bytes().starts_with(b"> ")));
+        }
+        assert_eq!(sort_choice(second,3),None);
+        let unavailable=sort_mode_fields(&b,ListingStatus::Unavailable,second);
+        assert_eq!(unavailable[1].bytes(),b"LIST UNAVAILABLE");
+        assert!(unavailable[2..5].iter().all(|f|f.bytes()==b" "));
+    }
+}
+
+#[test]
+fn sort_chooser_rank_previews_are_exact_and_never_mutate_the_current_view(){
+    use files_browser::Order;
+    use files_browser_view::{sort_mode_fields,ListingStatus};
+    let mut b=Browser::new();
+    b.refresh(b"f:file10\nf:file2\nf:file02\nd:docs\n").unwrap();
+    for &c in b"file"{b.filter_key(c);}
+    let selected=b.selected();let order=b.order();
+    assert_eq!(b.order_preview(Order::Source),(1,3));
+    assert_eq!(b.order_preview(Order::NaturalAscending),(3,3));
+    assert_eq!(b.order_preview(Order::NamesDescending),(2,3));
+    let fields=sort_mode_fields(&b,ListingStatus::Ready,1);
+    assert_eq!(fields[4].bytes(),b"  C NATURAL 3/3");
+    assert_eq!(b.order(),order);assert_eq!(b.selected(),selected);
+    assert!(!b.can_return_listing());
+    b.filter_key(b'z');assert_eq!(b.order_preview(Order::NaturalAscending),(0,0));
+    assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,1)[4].bytes(),b"  C NATURAL 0/0");
+    assert_eq!(b.selected(),None);assert!(!b.can_return_listing());
+}
+
+
+#[test]
+fn reverse_natural_and_casefold_modes_are_total_exact_and_preserve_file_identity(){
+    use files_browser::Order;
+    let mut b=Browser::new();
+    b.refresh(b"f:file10\nf:File2\nf:file02\nf:FILE1\nf:file2\n").unwrap();
+    let before=b.current_view();let chosen=b.selected();
+    for (order,expected) in [
+        (Order::NaturalDescending,["file10","file2","file02","File2","FILE1"]),
+        (Order::FoldedAscending,["file02","FILE1","file10","File2","file2"]),
+        (Order::FoldedDescending,["file2","File2","file10","FILE1","file02"]),
+    ]{
+        assert!(b.choose_order(order));assert_eq!(b.selected(),chosen);
+        let (rows,n)=b.ordered_matches();assert_eq!(n,expected.len());
+        for (row,name) in rows[..n].iter().zip(expected){
+            assert_eq!(row.unwrap().name.as_bytes(),name.as_bytes());
+        }
+        assert_eq!(b.return_previous_listing(),Ok(()));assert_eq!(b.order(),before.order);
+    }
+    assert!(b.choose_order(Order::FoldedAscending));assert_eq!(b.save_view(),b"VIEW SAVED");
+    b.cycle_order();assert_eq!(b.order(),Order::Source);
+    assert_eq!(b.apply_view(),Ok(()));assert_eq!(b.order(),Order::FoldedAscending);assert_eq!(b.selected(),chosen);
+}
+
+#[test]
+fn direct_filter_choices_preview_exclusion_and_reuse_exact_shared_recovery(){
+    use files_browser::{Match,Order,Scope,ViewChoice};
+    let mut b=Browser::new();b.refresh(b"f:file.txt\nd:files\nf:tailfile\n").unwrap();
+    b.choose_order(Order::NamesAscending);b.return_previous_listing().unwrap();
+    for &c in b"file"{b.filter_key(c);}
+    let chosen=b.selected();let prior=b.current_view();
+    assert_eq!(b.preview_view_choice(ViewChoice::Scope(Scope::Folders)),(0,1));
+    assert_eq!(b.preview_view_choice(ViewChoice::Matching(Match::Prefix)),(1,2));
+    assert_eq!(b.preview_view_choice(ViewChoice::Matching(Match::Suffix)),(0,1));
+    assert_eq!(b.preview_view_choice(ViewChoice::Matching(Match::Exact)),(0,0));
+    assert_eq!(b.selected(),chosen);assert!(!b.can_return_listing());
+    assert!(b.choose_view(ViewChoice::Matching(Match::Exact)));assert_eq!(b.selected(),None);
+    assert!(!b.choose_view(ViewChoice::Matching(Match::Exact)));
+    b.return_previous_listing().unwrap();assert_eq!(b.selected(),chosen);assert_eq!(b.query(),prior.query());
+    assert!(b.choose_view(ViewChoice::Scope(Scope::Folders)));assert!(b.selected().unwrap().directory);
+    b.return_previous_listing().unwrap();assert_eq!(b.selected(),chosen);
+    assert!(b.choose_view(ViewChoice::ClearFilters));assert!(b.query().is_empty());
+    assert!(!b.choose_view(ViewChoice::ClearFilters));b.return_previous_listing().unwrap();
+    assert_eq!(b.query(),b"file");assert_eq!(b.selected(),chosen);assert_eq!(b.scope(),Scope::All);
+}
+
+#[test]
+fn shared_filter_chooser_reports_actual_counts_even_when_selection_is_excluded(){
+    use files_browser_view::{sort_mode_fields,view_choice,ListingStatus};
+    use files_browser::{ViewChoice,Scope,Match};
+    let mut b=Browser::new();b.refresh(b"f:file.txt\nd:files\nf:tailfile\n").unwrap();
+    for &c in b"file"{b.filter_key(c);}
+    let fields=sort_mode_fields(&b,ListingStatus::Ready,3);
+    assert_eq!(fields[2].bytes(),b"> A ALL ENTRIES 1/3");
+    assert_eq!(fields[3].bytes(),b"  B FILES ONLY 1/2");
+    assert_eq!(fields[4].bytes(),b"  C FOLDERS ONLY 0/1");
+    assert_eq!(view_choice(3,2),Some(ViewChoice::Scope(Scope::Folders)));
+    assert_eq!(view_choice(4,1),Some(ViewChoice::Matching(Match::Prefix)));
+    assert_eq!(view_choice(5,0),Some(ViewChoice::Matching(Match::Exact)));
+    assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,5)[2].bytes(),b"  A EXACT 0/0");
+    assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,5)[3].bytes(),b"  B CLEAR QUERY 1/3");
+    b.choose_view(ViewChoice::Scope(Scope::Folders));b.choose_view(ViewChoice::Matching(Match::Prefix));
+    b.choose_view(ViewChoice::ClearQuery);
+    assert!(b.query().is_empty());assert_eq!(b.scope(),Scope::Folders);assert_eq!(b.matching(),Match::Prefix);
+    assert_eq!(b.return_previous_listing(),Ok(()));assert_eq!(b.query(),b"file");
+    assert_eq!(view_choice(6,2),None);assert_eq!(view_choice(3,3),None);
+}
+
+#[test]
+fn direct_view_preview_matches_every_applied_choice_across_scopes_and_query_modes(){
+    use files_browser::{Match,Order,Scope,ViewChoice};
+    use files_browser_view::{sort_mode_fields,view_choice,ListingStatus};
+    for scope in [Scope::All,Scope::Files,Scope::Folders]{
+        for query in [b"".as_slice(),b"file",b"txt",b"no-match"]{
+            let mut b=Browser::new();
+            b.refresh(b"f:file2.txt\nf:File10.txt\nd:files\nf:file02\nf:z.TXT\n").unwrap();
+            b.set_scope(scope);for &c in query{b.filter_key(c);}
+            for matching in [Match::Contains,Match::Prefix,Match::Suffix,Match::Exact]{
+                while b.matching()!=matching{b.cycle_matching();}
+                for order in [Order::Source,Order::NaturalDescending,Order::FoldedAscending]{
+                    b.choose_order(order);
+                    for page in 0..6{
+                        let fields=sort_mode_fields(&b,ListingStatus::Ready,page);
+                        for row in 0..3{
+                            let choice=view_choice(page,row).unwrap();
+                            let old=b.selected();let before=b.current_view();
+                            let (rank,count)=b.preview_view_choice(choice);
+                            let mut applied=b.clone();let changed=applied.choose_view(choice);
+                            let (ranked,n)=applied.ordered_matches();assert_eq!(count,n);
+                            let actual=old.and_then(|e|ranked[..n].iter().position(|v|*v==Some(e))).map_or(0,|i|i+1);
+                            assert_eq!(rank,actual);assert_eq!(applied.selected(),if rank>0{old}else{ranked[0]});
+                            if changed{applied.return_previous_listing().unwrap();assert_eq!(applied.selected(),old);}
+                            assert_eq!(before.order,b.order());assert_eq!(before.query(),b.query());assert_eq!(old,b.selected());
+                            assert!(fields[2+row].bytes().len()<=22);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Eighteen minimal names fit the real bounded snapshot; ensure two-
+    // digit ranks and counts fit the longest row, with no suffix clipping.
+    let mut b=Browser::new();b.refresh(b"f:a\nf:b\nf:c\nf:d\nf:e\nf:f\nf:g\nf:h\nf:i\nf:j\nf:k\nf:l\nf:m\nf:n\nf:o\nf:p\nf:q\nf:r\n").unwrap();
+    b.at_edge(true);
+    assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,2)[3].bytes(),b"  B CASELESS A-Z 18/18");
+    assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,3)[2].bytes(),b"> A ALL ENTRIES 18/18");
+}
+
+#[test]
+fn saved_rule_details_show_exact_current_and_saved_scope_sort_and_match_without_apply(){
+    use files_browser::{Match,Order,Scope,ViewChoice};
+    use files_browser_view::saved_view_rule_detail_fields;
+    let mut b=Browser::new();b.refresh(b"f:file2\nd:files\nf:file10\n").unwrap();
+    assert_eq!(saved_view_rule_detail_fields(&b,false,false)[1].bytes(),b"EMPTY VIEW SLOT");
+    b.choose_view(ViewChoice::Scope(Scope::Files));b.choose_order(Order::FoldedAscending);
+    b.choose_view(ViewChoice::Matching(Match::Prefix));b.save_view();
+    b.choose_view(ViewChoice::Scope(Scope::Folders));b.choose_order(Order::NaturalDescending);
+    b.choose_view(ViewChoice::Matching(Match::Exact));let current=b.current_view();let chosen=b.selected();
+    let rows=saved_view_rule_detail_fields(&b,false,false);
+    assert_eq!(rows[0].bytes(),b"VIEW ORDER AND SCOPE");
+    assert_eq!(rows[2].bytes(),b"NOW DIRS NUM DESC");
+    assert_eq!(rows[3].bytes(),b"SAVED FILES FOLD A-Z");
+    assert_eq!(rows[4].bytes(),b"NOW MATCH EXACT");
+    assert_eq!(rows[5].bytes(),b"SAVED MATCH PREFIX");
+    assert_eq!(saved_view_rule_detail_fields(&b,true,false)[0].bytes(),b"UPDATE ORDER AND SCOPE");
+    assert_eq!(b.current_view().order,current.order);assert_eq!(b.selected(),chosen);
+    assert_eq!(b.return_previous_listing(),Ok(()));assert_eq!(b.matching(),Match::Prefix);
+}
+
+
+#[test]
+fn saved_name_and_extension_values_are_complete_and_distinguish_none_from_any(){
+    use files_browser_view::saved_view_rule_detail_fields;
+    let mut b=Browser::new();
+    b.refresh(b"f:a.1234567890123\nf:noext\n").unwrap();
+    for &c in b"a.1234567890123"{b.filter_key(c);}
+    let (_,group)=b.extension_group(0);assert!(group.is_some());
+    // Only the matching long extension appears in the existing group tool.
+    assert!(b.filter_extension_group(0));b.save_view();
+    b.reset_filter();for &c in b"noext"{b.filter_key(c);}
+    assert!(b.filter_extension_group(0));
+    let before=b.current_view();let selected=b.selected();
+    let rows=saved_view_rule_detail_fields(&b,false,true);
+    assert_eq!(rows[0].bytes(),b"VIEW NAME AND EXT");
+    assert_eq!(rows[2].bytes(),b"NOW noext");
+    assert_eq!(rows[3].bytes(),b"SAVED a.1234567890123");
+    assert_eq!(rows[4].bytes(),b"NOW EXT NONE");
+    assert_eq!(rows[5].bytes(),b"SVD EXT 1234567890123");
+    assert_eq!(b.current_view().query(),before.query());assert_eq!(b.selected(),selected);
+    b.clear_extension_filter();
+    assert_eq!(saved_view_rule_detail_fields(&b,true,true)[4].bytes(),b"NOW EXT ANY");
+}
+
+#[test]
+fn paged_view_chooser_names_the_current_rule_when_its_active_row_is_on_another_page(){
+    use files_browser_view::{sort_mode_fields,ListingStatus};
+    use files_browser::{Match,Order,Scope,ViewChoice};
+    let mut b=Browser::new();b.refresh(b"f:file2\nd:files\n").unwrap();
+    b.choose_order(Order::FoldedDescending);
+    b.choose_view(ViewChoice::Scope(Scope::Folders));
+    b.choose_view(ViewChoice::Matching(Match::Exact));
+    assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,0)[1].bytes(),b"NOW FOLD Z-A");
+    assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,1)[1].bytes(),b"NOW FOLD Z-A");
+    assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,3)[1].bytes(),b"NOW DIRS");
+    assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,4)[1].bytes(),b"NOW MATCH EXACT");
+    assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,4)[5].bytes(),b"0 PICKS FIRST IF ANY");
 }

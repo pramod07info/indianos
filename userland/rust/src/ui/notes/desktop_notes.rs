@@ -340,6 +340,12 @@ impl Notes {
         }
     }
 
+    pub fn selection_masks(&self)->[u32;3]{
+        if self.page==Page::LargeActive{
+            self.large.as_ref().map_or([0;3],LargeEditor::selection_masks)
+        }else{[0;3]}
+    }
+
     pub fn fields(&self) -> [&[u8]; 4] {
         let (heading, field): (&[u8], &[u8]) = match self.page {
             Page::Menu => (b"HOME CANVAS NOTES", menu_layout::SHELF_HELP),

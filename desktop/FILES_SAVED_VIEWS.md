@@ -58,7 +58,11 @@ also work directly in Saved Views.
 From View Impact, press **C** for Rule Differences. It compares the saved and
 active name filter, match rule, extension filter, and scope/sort, even if
 both views currently show the same entries. Selection and file contents are
-not compared. **Tab** returns to Impact; **L** returns to the unchanged listing.
+not compared. **D Rules** opens exact current/saved scope, sort and match values.
+**P Names** shows exact name and extension criteria, distinguishing any
+extension from extensionless. P returns to order/scope. Enter is inert on
+these review pages; Tab returns to Rule Differences. **Tab** from Rule
+Differences returns to Impact; **L** returns to the unchanged listing.
 
 When both slots are occupied, **O**, then **X**, swaps their order. Names,
 criteria and saved selection move together, and the highlight follows the
@@ -79,7 +83,9 @@ useful recovery point. Returning consumes it.
 
 Before confirming an update to an occupied slot, **I** reviews which rules
 would change (including name/extension criteria, matching and scope/sort).
-**Tab** goes back to the confirmation without applying or updating it.
+**D Rules** offers the same exact values while reviewing an update.
+Tab returns from details to the rule comparison, and again to confirmation,
+without applying or updating it.
 
 After confirming an update or clear, **R** opens recovery (also available via
 W, O, R). **U** restores the previous preset and its label without applying
@@ -90,3 +96,49 @@ it. Confirming an identical name does not discard recovery. If the listing is un
 refresh succeeds. Both recovery points are session-only and independent.
 
 The native Files browser uses two clear pixel rows between each text line. Its opaque upper client strip masks the fallback header, including the left margin; closing the browser clears only that strip. The service badge retains its lower edge, and Open in Notes uses the same shared geometry for drawing and pointer input.
+
+## Direct sorting and filter review
+
+In the read-only Files listing, **A** opens Overview. Choose **S Sort** by
+keyboard or the left footer button. **P More** cycles three pages of
+existing disk, name, folders-first, extension, natural numeric ascending
+or descending, and ASCII case-insensitive ascending or descending order.
+The active mode is marked, the current mode stays visible even on another
+page, and A/B/C or a visible row click explicitly selects a mode. Each
+row reports the retained selection's exact prospective rank and the number
+of results. Tab or Back cancels without applying. The original **N**
+shortcut still applies natural ascending directly; the old listing **S**
+cycle is unchanged (special modes return to disk order).
+
+Numeric runs compare by magnitude without integer conversion (file1,
+file02, file2, file10). Exact raw name bytes break numeric or case-folded
+ties. Identity and all active filters stay unchanged. Every effective
+direct order records the prior validated listing; a no-op preserves its
+existing useful recovery point and reports that no sort changed.
+
+**F Rule**, on Overview's right header or via keyboard, opens three filter
+pages using the same chooser: all/files/folders, contains/prefix/suffix,
+exact match, clear only the name query, and reset all filter criteria
+(including the extension). Exact rank zero indicates the currently selected
+entry would not be retained; after an explicit apply the first current
+match is selected if any. Clear Query leaves scope, extension, matching
+and ordering intact; Reset Rules still preserves the selected sort order.
+No filter is applied during review or pagination. Existing listing controls
+and saved-view behavior remain intact.
+
+When a previous listing is available, Overview's middle footer becomes
+**U Undo** (keyboard or pointer); R remains a key-only refresh. This calls
+the same one-shot listing recovery as W → O → R → J, restoring exact order,
+filters and selection if still present. A missing selection uses the first
+current match. When no reference remains, the middle footer is Refresh;
+unavailable listings cannot apply or undo.
+
+All operations are session-only on the validated PID2 read-only listing;
+no file data is read, written, renamed, or removed. Host tests compare every
+direct choice preview with actual model application and exact recovery,
+including eighteen maximum-density entries, case and numeric ties and
+long name/extension fields. The independent read-only VFS fixture proves
+all seven actual names fit both catalog bounds with four numeric names in
+nonnumeric source order. Physical QEMU acceptance is planned for pointer
+sort/rule selection, visible ranking, cancellation, exact undo and unchanged
+media. These are pending actual execution against the future PR.

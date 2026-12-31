@@ -21,6 +21,40 @@ finally:
     sys.path.pop(0)
 
 
+class DockPinCaptureLabelEvidence(unittest.TestCase):
+    def test_multiword_pin_names_are_single_hmp_filename_tokens(self):
+        labels=("FOCUS LAYOUT","FAVORITES","STATUS","RECENT")
+        names=[harness.dock_pin_capture_label(label) for label in labels]
+        self.assertEqual(names,["pins-focus-layout","pins-favorites","pins-status","pins-recent"])
+        self.assertEqual(len(set(names)),len(labels))
+        for name in names:
+            for phase in ("preview","applied","open","undo"):
+                self.assertNotRegex(name+"-"+phase,r"\s")
+        for label in ("","../outside","focus;shutdown"):
+            with self.assertRaises(AssertionError):
+                harness.dock_pin_capture_label(label)
+
+
+class NativePaletteScopeInventory(unittest.TestCase):
+    def test_independent_source_inventory_catches_stale_scope_counts(self):
+        apps,views,total=harness.native_palette_scope_counts()
+        self.assertGreaterEqual(apps,3)
+        self.assertGreaterEqual(views,26)
+        self.assertEqual(apps+views,total)
+
+    def test_catalog_parser_rejects_missing_duplicate_and_unknown_rows(self):
+        source = ('const INDEX_SIZE:usize=if cfg!(feature="slint-about"){1}else{2};\n'
+                  'const INDEX:[Command;INDEX_SIZE]=[\n'
+                  ' Command{target:Target::Files,label:b"OPEN FILES",category:b"APP",keywords:b"FILES"},\n'
+                  ' Command{target:Target::FocusLayout,label:b"FOCUS LAYOUT",category:b"VIEW",keywords:b"WORKSPACE"},\n'
+                  '];\n')
+        self.assertEqual(harness.native_palette_scope_counts(source),(1,1,2))
+        for invalid in (source.replace("FocusLayout","Files"),source.replace('category:b"VIEW"','category:b"UNKNOWN"'),
+                        source.replace('else{2}','else{3}')):
+            with self.assertRaisesRegex(AssertionError,"missing, unknown or duplicate"):
+                harness.native_palette_scope_counts(invalid)
+
+
 class SessionEntryTitleEvidence(unittest.TestCase):
     @staticmethod
     def frame(size, titles):

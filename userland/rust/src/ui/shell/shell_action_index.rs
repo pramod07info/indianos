@@ -60,6 +60,7 @@ pub(crate) enum Target { Files, Terminal, Settings, Appearance, Accessibility, D
  #[cfg(not(feature="slint-about"))] DockPins,
  #[cfg(not(feature="slint-about"))] HindiLabels,
  #[cfg(not(feature="slint-about"))] SessionChanges,
+ #[cfg(not(feature="slint-about"))] FocusLayout,
 }
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub(crate) struct Command {
@@ -73,7 +74,7 @@ impl Command {
  pub(crate) fn aliases(self)->&'static [u8]{self.keywords}
  pub(crate) fn effect(self)->&'static [u8]{if self.target==Target::Notes{b"OPENS NOTES IF IDLE"}else if self.target==Target::Capacity{b"BYTE CONVERSION ONLY"}else if self.category==b"APP"{b"FOCUSES EXISTING APP"}else{b"OPENS VIEW ONLY"}}
 }
-const INDEX_SIZE:usize=if cfg!(feature="slint-about"){8}else{28};
+const INDEX_SIZE:usize=if cfg!(feature="slint-about"){8}else{29};
 const INDEX:[Command;INDEX_SIZE]=[
  Command{target:Target::Files,label:b"OPEN FILES",category:b"APP",keywords:b"FILE MANAGER BROWSE FOLDER DOCUMENTS"},
  Command{target:Target::Terminal,label:b"OPEN TERMINAL",category:b"APP",keywords:b"CONSOLE SHELL COMMAND LINE PROMPT"},
@@ -123,6 +124,8 @@ const INDEX:[Command;INDEX_SIZE]=[
  Command{target:Target::HindiLabels,label:b"HINDI LABELS",category:b"VIEW",keywords:b"LANGUAGE DEVANAGARI PILOT BILINGUAL"},
  #[cfg(not(feature="slint-about"))]
  Command{target:Target::SessionChanges,label:b"SESSION CHANGES",category:b"VIEW",keywords:b"DESKTOP HISTORY ACTIVITY EVENTS"},
+ #[cfg(not(feature="slint-about"))]
+ Command{target:Target::FocusLayout,label:b"FOCUS LAYOUT",category:b"VIEW",keywords:b"SOLO SINGLE APP WORKSPACE"},
 
 ];
 fn trim_spaces(q:&[u8])->&[u8]{
@@ -473,7 +476,7 @@ mod refinements {
   assert_eq!(p.count(),if cfg!(feature="slint-about"){2}else{3});
   assert_eq!(p.item(0).unwrap().target,Target::Files);
   p.refine(Refine::Scope);
-  assert_eq!(p.count(),if cfg!(feature="slint-about"){6}else{25});
+  assert_eq!(p.count(),if cfg!(feature="slint-about"){6}else{26});
   p.refine(Refine::Sort);
   assert_eq!(p.item(0).unwrap().target,Target::About);
   p.refine(Refine::Sort);
@@ -483,7 +486,7 @@ mod refinements {
   assert_eq!(p.item(0).unwrap().target,Target::Shortcuts);
   p.refine(Refine::Last);assert!(p.can_page(false));
   #[cfg(not(feature="slint-about"))]
-  {assert_eq!(p.item(0).unwrap().target,Target::About);assert!(p.item(1).is_none());assert!(p.move_page(false));assert_eq!(p.item(0).unwrap().target,Target::Calculator);assert_eq!(p.item(3).unwrap().target,Target::AccessTools);}
+  {assert_eq!(p.item(0).unwrap().target,Target::AccessTools);assert_eq!(p.item(1).unwrap().target,Target::About);assert!(p.item(2).is_none());assert!(p.move_page(false));assert_eq!(p.item(0).unwrap().target,Target::Checkpoint);assert_eq!(p.item(3).unwrap().target,Target::Accessibility);}
   #[cfg(feature="slint-about")]
   {assert_eq!(p.item(1).unwrap().target,Target::About);assert!(p.item(2).is_none());}
   p.refine(Refine::First);assert!(!p.can_page(false));

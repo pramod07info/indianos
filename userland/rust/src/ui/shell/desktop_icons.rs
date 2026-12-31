@@ -82,7 +82,7 @@ fn guide(page: help::Page) -> Icon {
 pub(super) fn organizer(page: OrganizerPage) -> Icon {
     match page {
         OrganizerPage::Home => Icon::Windows,
-        OrganizerPage::Placement | OrganizerPage::PlacementPreview | OrganizerPage::PlacementMap | OrganizerPage::PairFit | OrganizerPage::PairMap => Icon::Bounds,
+        OrganizerPage::Placement | OrganizerPage::PlacementPreview | OrganizerPage::PlacementMap | OrganizerPage::PairFit | OrganizerPage::PairMap | OrganizerPage::FocusMode => Icon::Bounds,
         OrganizerPage::Memory => Icon::Save,
         OrganizerPage::Review | OrganizerPage::SavedMap => Icon::Compare,
         OrganizerPage::Precision => Icon::Move,
@@ -101,6 +101,10 @@ fn organize(action: Organize) -> Icon {
         Organize::Apply | Organize::PreviewApply => Icon::Check,
         #[cfg(not(feature="slint-about"))]
         Organize::ApplyWindow(_) => Icon::Check,
+        Organize::PreviewFocus(slot) => app(slot),
+        Organize::ApplyFocus => Icon::Check,
+        Organize::RestoreFocus => Icon::Undo,
+        Organize::ForgetFocus => Icon::Erase,
         Organize::Forget => Icon::Erase,
         Organize::Undo => Icon::Undo,
         #[cfg(not(feature="slint-about"))]
@@ -171,6 +175,7 @@ fn command(target: CommandTarget) -> Icon {
         CommandTarget::DockPins => Icon::Pin,
         CommandTarget::HindiLabels => Icon::Guide,
         CommandTarget::SessionChanges => Icon::Status,
+        CommandTarget::FocusLayout => Icon::Focus,
     }
 }
 
@@ -196,6 +201,7 @@ pub(super) fn quick(action: dock_quick::Action, minimized: bool, floating: bool)
         Q::Recent => Icon::Search,
         #[cfg(not(feature="slint-about"))]
         Q::Favorites => Icon::Pin,
+        Q::FocusLayout => Icon::Focus,
         #[cfg(not(feature="slint-about"))]
         Q::Status => Icon::Status,
         Q::Calculator => Icon::Calculator,

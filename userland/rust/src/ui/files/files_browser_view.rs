@@ -1,6 +1,6 @@
 //! Text fields for the existing PID2-owned client surface.
 //! These fields avoid the note, directory summary and lease evidence rows.
-use crate::files_browser::{filename_extension, Browser, Entry, ListingChange, Order, Scope, ViewLabel, reader::{JumpUnit, MatchRule, Reader, Mode, PAGE_ROWS, compare::{Filter, Format, Kind}, inspect::{classify, class_totals, Class, Order as InspectOrder, Scope as InspectScope}}};
+use crate::files_browser::{filename_extension, Browser, Entry, ListingChange, Match as NameMatch, Order, Scope, ViewChoice, ViewLabel, reader::{JumpUnit, MatchRule, Reader, Mode, PAGE_ROWS, compare::{Filter, Format, Kind}, inspect::{classify, class_totals, Class, Order as InspectOrder, Scope as InspectScope}}};
 
 const WIDTH: usize = 22;
 #[path = "../shared/files_browser_layout.rs"]
@@ -64,6 +64,10 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
         Order::NamesDescending => b"NAME Z TO A ",
         Order::DirectoriesFirst => b"FOLDERS FIRST ",
         Order::ExtensionAscending => b"EXT A TO Z ",
+        Order::NaturalAscending => b"NATURAL NAME ",
+        Order::NaturalDescending => b"NATURAL DESC ",
+        Order::FoldedAscending => b"CASELESS A-Z ",
+        Order::FoldedDescending => b"CASELESS Z-A ",
     }); }
     if filtering { lines[1].push(browser.query()); }
     else if total > 0 {
@@ -99,7 +103,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderMatches, ReaderMatchRange, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
+pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewRuleDetail(bool,bool), SavedViewShown, SavedViewHidden, Overview, ViewChoices(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderMatches, ReaderMatchRange, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -171,7 +175,7 @@ pub mod extra_fields {
 
 pub fn overview_fields(browser: &Browser, status: ListingStatus) -> [Field; FIELD_ROWS.len()] {
     let mut rows = [Field::new(); FIELD_ROWS.len()];
-    rows[0].push(b"FILES LISTING OVERVIEW");
+    rows[0].push(if status==ListingStatus::Ready{b"FILES OVERVIEW  F RULE"}else{b"FILES OVERVIEW"});
     if status == ListingStatus::Unavailable {
         rows[1].push(b"LIST UNAVAILABLE");
     } else {
@@ -180,9 +184,85 @@ pub fn overview_fields(browser: &Browser, status: ListingStatus) -> [Field; FIEL
             row.push(label);
             row.number(count);
         }
-        rows[5].push(b"CURRENT FILTERS APPLY");
+        rows[5].push(if browser.can_return_listing(){b"N NUM R REFRESH KEYS"}else{b"N NUM KEY"});
     }
-    rows[6].push(b"R REFRESH TAB BACK");
+    rows[6].push(if status==ListingStatus::Ready{
+        if browser.can_return_listing(){b"S SORT U UNDO   BACK"}else{b"S SORT R REFRESH BACK"}
+    }else{b"       R REFRESH BACK"});
+    rows
+}
+
+/// Same bounded three-row review for order and filter choices. The
+/// current filter or order is marked, and alternate ranks never apply.
+pub fn view_choice(page:u8,row:usize)->Option<ViewChoice>{
+    use ViewChoice::*;
+    let choices=match page{
+        0=>[Order(crate::files_browser::Order::Source),Order(crate::files_browser::Order::NamesAscending),Order(crate::files_browser::Order::NamesDescending)],
+        1=>[Order(crate::files_browser::Order::DirectoriesFirst),Order(crate::files_browser::Order::ExtensionAscending),Order(crate::files_browser::Order::NaturalAscending)],
+        2=>[Order(crate::files_browser::Order::NaturalDescending),Order(crate::files_browser::Order::FoldedAscending),Order(crate::files_browser::Order::FoldedDescending)],
+        3=>[Scope(crate::files_browser::Scope::All),Scope(crate::files_browser::Scope::Files),Scope(crate::files_browser::Scope::Folders)],
+        4=>[Matching(NameMatch::Contains),Matching(NameMatch::Prefix),Matching(NameMatch::Suffix)],
+        5=>[Matching(NameMatch::Exact),ClearQuery,ClearFilters],
+        _=>return None,
+    };
+    choices.get(row).copied()
+}
+
+#[cfg(test)]
+pub fn sort_choice(page:u8,row:usize)->Option<Order>{
+    match view_choice(page,row)?{ViewChoice::Order(order)=>Some(order),_=>None}
+}
+fn choice_active(browser:&Browser,choice:ViewChoice)->bool{
+    match choice{
+        ViewChoice::Order(order)=>browser.order()==order,
+        ViewChoice::Scope(scope)=>browser.scope()==scope,
+        ViewChoice::Matching(matching)=>browser.matching()==matching,
+        ViewChoice::ClearQuery=>browser.query().is_empty(),
+        ViewChoice::ClearFilters=>browser.query().is_empty()&&browser.extension_filter().is_none()
+            &&browser.scope()==Scope::All&&browser.matching()==NameMatch::Contains,
+    }
+}
+
+fn scope_name(scope:Scope)->&'static[u8]{
+    match scope{Scope::All=>b"ALL",Scope::Files=>b"FILES",Scope::Folders=>b"DIRS"}
+}
+fn short_order_name(order:Order)->&'static[u8]{
+    match order{
+        Order::Source=>b"DISK",Order::NamesAscending=>b"NAME A-Z",Order::NamesDescending=>b"NAME Z-A",
+        Order::DirectoriesFirst=>b"DIRS FIRST",Order::ExtensionAscending=>b"EXT A-Z",
+        Order::NaturalAscending=>b"NATURAL",Order::NaturalDescending=>b"NUM DESC",
+        Order::FoldedAscending=>b"FOLD A-Z",Order::FoldedDescending=>b"FOLD Z-A",
+    }
+}
+
+pub fn sort_mode_fields(browser:&Browser,status:ListingStatus,page:u8)->[Field;FIELD_ROWS.len()]{
+    let mut rows=[Field::new();FIELD_ROWS.len()];
+    rows[0].push(match page{0=>b"FILES SORT 1/3",1=>b"FILES SORT 2/3",2=>b"FILES SORT 3/3",
+        3=>b"FILES FILTER 1/3",4=>b"FILES FILTER 2/3",5=>b"FILES FILTER 3/3",_=>b"FILES VIEW ERROR"});
+    if status==ListingStatus::Ready&&page<6{
+        rows[1].push(b"NOW ");
+        if page<3{rows[1].push(short_order_name(browser.order()));}
+        else if page==3{rows[1].push(scope_name(browser.scope()));}
+        else{rows[1].push(extra_fields::match_label(browser.matching()));}
+        let labels:[&[u8];3]=match page{
+            0=>[b"A DISK ORDER",b"B NAME A-Z",b"C NAME Z-A"],
+            1=>[b"A FOLDERS",b"B EXTENSION",b"C NATURAL"],
+            2=>[b"A NUM DESC",b"B CASELESS A-Z",b"C CASELESS Z-A"],
+            3=>[b"A ALL ENTRIES",b"B FILES ONLY",b"C FOLDERS ONLY"],
+            4=>[b"A CONTAINS",b"B PREFIX",b"C SUFFIX"],
+            _=>[b"A EXACT",b"B CLEAR QUERY",b"C RESET RULES"],
+        };
+        for (i,label) in labels.into_iter().enumerate(){
+            let choice=view_choice(page,i).unwrap();
+            rows[i+2].push(if choice_active(browser,choice){b"> "}else{b"  "});
+            rows[i+2].push(label);
+            let (rank,count)=browser.preview_view_choice(choice);
+            rows[i+2].push(b" ");rows[i+2].number(rank);
+            rows[i+2].push(b"/");rows[i+2].number(count);
+        }
+        rows[5].push(if page<3{b"A-C APPLY RANK/COUNT"}else{b"0 PICKS FIRST IF ANY"});
+    }else{rows[1].push(b"LIST UNAVAILABLE");rows[5].push(b"R REFRESH KEY");}
+    rows[6].push(if page==2||page==5{b"P FIRST         BACK"}else{b"P MORE          BACK"});
     rows
 }
 
@@ -392,7 +472,7 @@ pub fn saved_view_fields(browser: &Browser, status: ListingStatus, preview: &[u8
     } else if let Some(view) = slots[selected] {
         rows[3].push(match view.scope { Scope::All => b"ALL ", Scope::Files => b"FILES ", Scope::Folders => b"DIRS " });
         rows[3].push(match view.order { Order::Source => b"DISK ", Order::NamesAscending => b"A-Z ",
-            Order::NamesDescending => b"Z-A ", Order::DirectoriesFirst => b"DIRS ", Order::ExtensionAscending => b"EXT " });
+            Order::NamesDescending => b"Z-A ", Order::DirectoriesFirst => b"DIRS ", Order::ExtensionAscending => b"EXT ", Order::NaturalAscending=>b"NUM ",Order::NaturalDescending=>b"REV ",Order::FoldedAscending=>b"CA-Z ",Order::FoldedDescending=>b"CZ-A " });
         rows[3].push(match view.matching { Match::Contains => b"CONTAINS", Match::Prefix => b"PREFIX",
             Match::Suffix => b"SUFFIX", Match::Exact => b"EXACT" });
         if view.extension_filter().is_some() { rows[3].push(b" +EXT"); }
@@ -447,7 +527,7 @@ pub fn saved_view_current_fields(browser: &Browser, status: ListingStatus) -> [F
     rows[2].push(match view.scope { Scope::All => b"ALL ", Scope::Files => b"FILES ", Scope::Folders => b"DIRS " });
     rows[2].push(match view.order {
         Order::Source => b"DISK", Order::NamesAscending => b"A-Z", Order::NamesDescending => b"Z-A",
-        Order::DirectoriesFirst => b"DIRS FIRST", Order::ExtensionAscending => b"EXT SORT",
+        Order::DirectoriesFirst => b"DIRS FIRST", Order::ExtensionAscending => b"EXT SORT", Order::NaturalAscending=>b"NATURAL SORT",Order::NaturalDescending=>b"NATURAL DESC",Order::FoldedAscending=>b"CASELESS A-Z",Order::FoldedDescending=>b"CASELESS Z-A",
     });
     rows[3].push(match view.matching { Match::Contains => b"CONTAINS", Match::Prefix => b"PREFIX",
         Match::Suffix => b"SUFFIX", Match::Exact => b"EXACT" });
@@ -547,7 +627,7 @@ pub fn saved_view_impact_fields(browser: &Browser, status: ListingStatus) -> [Fi
 pub fn saved_view_criteria_fields(browser: &Browser) -> [Field; FIELD_ROWS.len()] {
     let mut rows = [Field::new(); FIELD_ROWS.len()];
     rows[0].push(b"VIEW RULE DIFFERENCES");
-    rows[6].push(b"TAB BACK L LIST");
+    rows[6].push(b"D RULES L LIST  BACK");
     let (slots, slot) = browser.views();
     let Some(saved) = slots[slot] else {
         rows[1].push(b"EMPTY VIEW SLOT");
@@ -572,7 +652,38 @@ pub fn saved_view_update_rules_fields(browser: &Browser) -> [Field; FIELD_ROWS.l
     rows[0] = Field::new();
     rows[0].push(b"UPDATE RULE CHANGES");
     rows[6] = Field::new();
-    rows[6].push(b"TAB BACK TO CONFIRM");
+    rows[6].push(b"D RULES         BACK");
+    rows
+}
+
+/// Exact values for the previously combined scope/sort and match-rule
+/// comparisons. These are bounded labels, not a new preset or apply action.
+pub fn saved_view_rule_detail_fields(browser:&Browser,updating:bool,filters:bool)->[Field;FIELD_ROWS.len()]{
+    let mut rows=[Field::new();FIELD_ROWS.len()];
+    rows[0].push(match(updating,filters){
+        (true,true)=>b"UPDATE NAME AND EXT",(false,true)=>b"VIEW NAME AND EXT",
+        (true,false)=>b"UPDATE ORDER AND SCOPE",(false,false)=>b"VIEW ORDER AND SCOPE",
+    });
+    rows[6].push(if filters{b"P ORDER         BACK"}else{b"P NAMES         BACK"});
+    let (slots,slot)=browser.views();
+    let Some(saved)=slots[slot]else{rows[1].push(b"EMPTY VIEW SLOT");return rows;};
+    append_saved_view_slot(&mut rows[1],browser);
+    for (i,view) in [browser.current_view(),saved].into_iter().enumerate(){
+        let prefix:&[u8]=if i==0{b"NOW "}else{b"SAVED "};
+        rows[2+i].push(prefix);
+        if filters{
+            rows[2+i].push(if view.query().is_empty(){b"ANY NAME"}else{view.query()});
+            rows[4+i].push(if i==0{b"NOW EXT "}else{b"SVD EXT "});
+            rows[4+i].push(match view.extension_filter(){
+                None=>b"ANY",Some(ext) if ext.is_empty()=>b"NONE",Some(ext)=>ext,
+            });
+            continue;
+        }
+        rows[2+i].push(scope_name(view.scope));rows[2+i].push(b" ");
+        rows[2+i].push(short_order_name(view.order));
+        rows[4+i].push(prefix);
+        rows[4+i].push(extra_fields::match_label(view.matching));
+    }
     rows
 }
 

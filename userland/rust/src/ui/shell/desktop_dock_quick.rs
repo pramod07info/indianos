@@ -10,6 +10,7 @@ pub(super) enum Action {
  #[cfg(not(feature="slint-about"))] Recent,
  #[cfg(not(feature="slint-about"))] Status,
  #[cfg(not(feature="slint-about"))] Favorites,
+ #[cfg(not(feature="slint-about"))] FocusLayout,
  #[cfg(not(feature="slint-about"))] Calculator,
  #[cfg(not(feature="slint-about"))] Converter,
  #[cfg(not(feature="slint-about"))] Capacity,
@@ -196,6 +197,7 @@ pub(super) enum Pin { Empty, Files, Terminal, Search, Appearance, Help, Settings
  #[cfg(not(feature="slint-about"))] Recent,
  #[cfg(not(feature="slint-about"))] Status,
  #[cfg(not(feature="slint-about"))] Favorites,
+ #[cfg(not(feature="slint-about"))] FocusLayout,
 }
 impl Pin {
  // Preserve the existing forward order, appending native utilities.
@@ -207,6 +209,7 @@ impl Pin {
   #[cfg(not(feature="slint-about"))] Self::Recent,
   #[cfg(not(feature="slint-about"))] Self::Status,
   #[cfg(not(feature="slint-about"))] Self::Favorites,
+  #[cfg(not(feature="slint-about"))] Self::FocusLayout,
  ];
  pub(super) fn label(self)->&'static [u8]{
   match self{Self::Empty=>b"EMPTY",Self::Files=>b"FILES",Self::Terminal=>b"TERMINAL",Self::Search=>b"APP SEARCH",
@@ -218,6 +221,7 @@ impl Pin {
    #[cfg(not(feature="slint-about"))] Self::Recent=>b"RECENT",
    #[cfg(not(feature="slint-about"))] Self::Status=>b"STATUS",
    #[cfg(not(feature="slint-about"))] Self::Favorites=>b"FAVORITES",
+   #[cfg(not(feature="slint-about"))] Self::FocusLayout=>b"FOCUS LAYOUT",
   }
  }
  pub(super) fn action(self)->Option<Action>{
@@ -230,6 +234,7 @@ impl Pin {
    #[cfg(not(feature="slint-about"))] Self::Recent=>A::Recent,
    #[cfg(not(feature="slint-about"))] Self::Status=>A::Status,
    #[cfg(not(feature="slint-about"))] Self::Favorites=>A::Favorites,
+   #[cfg(not(feature="slint-about"))] Self::FocusLayout=>A::FocusLayout,
   })
  }
  #[cfg(not(feature="slint-about"))]
@@ -241,6 +246,7 @@ impl Pin {
    T::Files=>Self::Files,T::Terminal=>Self::Terminal,T::Settings=>Self::Settings,
    T::Appearance=>Self::Appearance,T::Shortcuts=>Self::Help,T::Status=>Self::Status,
    T::Calculator=>Self::Calculator,T::Converter=>Self::Converter,T::Capacity=>Self::Capacity,
+   T::FocusLayout=>Self::FocusLayout,
    _=>return None,
   })
  }

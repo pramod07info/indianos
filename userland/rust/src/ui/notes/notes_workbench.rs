@@ -175,14 +175,8 @@ impl Find {
         self.count = 0;
         self.selected = 0;
         if query.is_empty() { return; }
-        for (offset, candidate) in draft.windows(query.len()).enumerate() {
-            let matches = if self.exact_case { candidate == query }
-                else { candidate.eq_ignore_ascii_case(query) };
-            let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
-            let boundary = !self.whole_word ||
-                (offset.checked_sub(1).is_none_or(|i| !word(draft[i])) &&
-                    draft.get(offset + query.len()).is_none_or(|&b| !word(b)));
-            if matches && boundary {
+        for (offset, _) in draft.windows(query.len()).enumerate() {
+            if crate::long_document::ascii_match::at(draft,query,offset,self.exact_case,self.whole_word) {
                 self.offsets[self.count] = offset as u8;
                 self.count += 1;
             }

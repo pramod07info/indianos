@@ -240,3 +240,24 @@ mutation. No packet is sent merely because another packet was queued.
   fixtures and linked ELFs are not screenshots or guest acceptance.
 * No new kernel syscall, shared path root, privilege, Files write grant,
   Slint default change or physical-device qualification is introduced.
+
+
+### Private range selection and read-only Find
+
+The 256-byte editor's Tools page now provides S selection, P paste and
+F Find. Range endpoints are zero-based byte offsets (end-exclusive).
+Keyboard and pointer controls move only the local selection; C copies,
+X cuts as one undoable draft edit, and P pastes only if the complete result
+fits. Clipboard bytes have editor-session scope; they never become a
+filesystem request or another app's data. Selected cells have a dark
+blue background and retain their exact white document glyphs, including
+a separate blank cell for a selected literal newline (not a soft wrap).
+The same validated PID3 private canvas publishes this local highlight.
+
+Find uses the existing exact ASCII predicate shared with the short
+Workbench, with case/whole-word review, ordered literal byte offsets, and
+explicit Enter to select a match. It never reads a file or changes the
+draft. Cancel removes selection pixels and does not change the saved file.
+The separate cold boot QEMU journey now checks local cut/paste restoration,
+exact highlight colors, Find selection and no pre-save/read-only mutations;
+these are configured acceptance tests, not claimed guest runs.

@@ -63,6 +63,15 @@ fn main(){
     let out=std::env::args_os().nth(1).expect("output directory");
     let out=Path::new(&out);
     for (w,h) in [(640u16,480u16),(1280,800)]{
+        let mut focus=manager(w,h);
+        click(&mut focus,602,h-24);click(&mut focus,94,h-72);
+        capture(&mut focus,out,"focus-layout-empty");
+        click(&mut focus,278,h-255);capture(&mut focus,out,"focus-layout-terminal-review");
+        click(&mut focus,278,h-72);capture(&mut focus,out,"focus-layout-terminal-applied");
+        click(&mut focus,470,h-72);capture(&mut focus,out,"focus-layout-restored");
+        click(&mut focus,94,h-255);capture(&mut focus,out,"focus-layout-files-review");
+        click(&mut focus,94,h-72);capture(&mut focus,out,"focus-layout-cancelled");
+
         let mut m=manager(w,h);
         capture(&mut m,out,"launcher-before");
         key(&mut m,b'a');capture(&mut m,out,"launcher-soft-panel");

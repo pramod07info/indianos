@@ -356,3 +356,27 @@ fn document_glyph_style_is_exactly_scoped_and_clears_on_legacy_replacement(){
                  0xffff_ffff,0xffff_ffff,0xff14_2234,0xff14_2234,0xff14_2234,0xff14_2234]);
     assert!(canvas[143*320+36..143*320+294].iter().all(|&pixel|pixel==0xff14_2234));
 }
+
+#[test]
+fn private_document_selection_paints_only_selected_cells_and_clears_when_replaced(){
+    let mut terminal=State::new(2);
+    terminal.prepare(&command(2,FILL,0,0,320,240,0x142234,b"")).unwrap();
+    let text=command(2,TEXT,24,143,270,14,0xffffff,b">Ab");
+    let dirty=terminal.prepare_document_highlight(&text,(1<<2)|(1<<3)).unwrap();
+    let mut canvas=vec![0;320*240];assert!(terminal.raster_canvas(dirty,&mut canvas,320));
+    // Prefix and A maintain original canvas; b and selected LF blank use
+    // contrast-safe blue underneath the same white case-sensitive glyph.
+    for row in 143..157{
+        assert!(canvas[row*320+24..row*320+48].iter().all(|p|matches!(*p,0xff142234|0xffffffff)));
+        assert!(canvas[row*320+48..row*320+60].iter().all(|p|matches!(*p,0xff28557a|0xffffffff)));
+        assert!(canvas[row*320+60..row*320+72].iter().all(|&p|p==0xff28557a));
+        assert!(canvas[row*320+72..row*320+294].iter().all(|&p|p==0xff142234));
+    }
+    let old=canvas.clone();
+    for bad in [1,1<<4,1<<22]{assert!(terminal.prepare_document_highlight(&text,bad).is_none());}
+    assert!(terminal.prepare_document_highlight(&command(2,TEXT,24,123,270,14,0xffffff,b"heading"),2).is_none());
+    assert!(State::new(1).prepare_document_highlight(&command(1,TEXT,24,143,270,14,0xffffff,b">Ab"),2).is_none());
+    assert!(terminal.raster_canvas(dirty,&mut canvas,320));assert_eq!(canvas,old);
+    let cleared=terminal.prepare_document_text(&command(2,REPLACE_TEXT,24,143,270,14,0xffffff,b">Ab")).unwrap();
+    assert!(terminal.raster_canvas(cleared,&mut canvas,320));assert!(!canvas.contains(&0xff28557a));
+}

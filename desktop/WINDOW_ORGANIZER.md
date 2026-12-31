@@ -164,3 +164,31 @@ Apply once or Back to cancel. Hidden or stale windows cannot be applied.
 Placement Preview includes Center, combining both axes in a single
 reviewable move. Only the selected window origin changes on Apply; the peer,
 focus and dimensions are preserved, and Move Undo restores the original.
+
+### Focus Layout (one existing app, exact restore)
+
+Open **Window Organizer → Focus Layout**, or find Focus Layout / Solo
+in the native Command Palette. Choose **Focus Files** or **Focus Terminal**.
+The live and proposed coordinates and the next visibility/focus of both
+clients are shown before any change. Apply Focus explicitly centers only the
+selected window, minimizes its peer, and focuses the selected existing app.
+Neither client extent, content, permissions, nor running process is changed.
+
+Back cancels the proposal and restores the originating Focus Layout entry.
+After Apply, the same table shows the exact original layout and Restore
+Exact becomes available. It restores both previous origins, visibility and
+focus together. If a subsequent accepted geometry/focus/visibility change
+or tiled layout intervenes, the reference is permanently stale even if
+the same coordinates are later recreated; Restore is disabled and only
+Forget Ref can remove that local reference. Closing the organizer cancels
+a pending proposal, not a valid applied reference. Pointer motion and a
+non-changing modal view do not invalidate it. The reference is session-only,
+not persistent, and separate from position-only Move Undo/Redo.
+
+The full native title, controls, state and exact coordinate fields use
+the shared large-label fitted text and High Contrast palette. Host and
+actual native compositor link checks are present; real physical QEMU
+review/cancel/apply/restore and baseline comparison remain pending on
+the exact future PR. The frozen Home Canvas alpha and optional Slint
+pilot are unchanged. This is presentation focus, not a client resize,
+OS power mode, or application isolation claim.
