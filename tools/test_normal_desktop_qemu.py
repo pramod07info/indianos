@@ -9959,7 +9959,8 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
     """Real native editor and exact healthy-VFS cold readback on separate media."""
     first = b"abcdefghijklmnopqrst\nsecond line here   "
     second = first[:-1] + b"x"
-    assert len(first) == len(second) == 40
+    copy = b"z" + first[1:]
+    assert len(first) == len(second) == len(copy) == 40
     read_marker = "desktop broker longer document read attempted"
     with tempfile.TemporaryDirectory(prefix="longer-document-") as temporary:
         disk = Path(temporary) / "longer-document.raw"
@@ -9983,22 +9984,22 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                 verify_text_pixels(shot(label+"-name"),"terminal","ENTER SHORT DOWN LONG")
                 acknowledged_key(session,"down")
                 verify_text_pixels(shot(label+"-editor"),"terminal","EDIT LONGDOC",(0,-58))
-            def open_mode():
+            def open_mode(label, name, body):
                 acknowledged_key(session,"o")
-                type_named_command(session,"longdoc")
+                type_named_command(session,name)
                 start=len(session.output)
                 acknowledged_key(session,"down")
-                confirm=shot("open-confirm")
+                confirm=shot(label+"-open-confirm")
                 verify_text_pixels(confirm,"terminal","OPEN LONG NOTE",(0,-58))
-                verify_text_pixels(confirm,"terminal","LONGDOC",(0,-38))
+                verify_text_pixels(confirm,"terminal",name.upper(),(0,-38))
                 if read_marker.encode() in session.output[start:]:
                     raise AssertionError("Longer document mode read before explicit Enter")
                 start=acknowledged_key(session,"ret")
                 session.until(read_marker,20,since=start)
-                opened=shot("opened")
-                verify_text_pixels(opened,"terminal","EDIT LONGDOC",(0,-58))
-                verify_text_pixels(opened,"terminal",">ABCDEFGHIJKLMNOPQRST",(0,-38))
-                verify_text_pixels(opened,"terminal"," "+(first if index==1 else second)[21:].decode().upper(),(0,-19))
+                opened=shot(label+"-opened")
+                verify_text_pixels(opened,"terminal","EDIT "+name.upper(),(0,-58))
+                verify_text_pixels(opened,"terminal",">"+body[:20].decode().upper(),(0,-38))
+                verify_text_pixels(opened,"terminal"," "+body[21:].decode().upper(),(0,-19))
             def save():
                 start=len(session.output)
                 acknowledged_key(session,"ret")
@@ -10034,6 +10035,34 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                         raise AssertionError("Longer draft editing issued a storage request")
                     save()
                     acknowledged_key(session,"tab")  # receipt -> Notes menu
+                    open_mode("copy-source","longdoc",first)
+                    # Change the unsaved original locally; copy must contain
+                    # that draft, not the previously saved original bytes.
+                    acknowledged_key(session,"up")
+                    acknowledged_key(session,"r")
+                    acknowledged_key(session,"tab")
+                    acknowledged_key(session,"backspace")
+                    acknowledged_key(session,"z")
+                    verify_text_pixels(shot("copy-unsaved-draft"),"terminal",">ZBCDEFGHIJKLMNOPQRST",(0,-38))
+                    acknowledged_key(session,"up")
+                    acknowledged_key(session,"c")
+                    verify_text_pixels(shot("copy-name"),"terminal","COPY LONG NOTE",(0,-58))
+                    type_named_command(session,"longcopy")
+                    copy_begin=acknowledged_key(session,"ret")
+                    verify_text_pixels(shot("copy-preview"),"terminal","COPY LONGCOPY",(0,-58))
+                    if NAMED_COMMIT.encode() in session.output[copy_begin:]:
+                        raise AssertionError("Copy preview wrote before explicit Enter")
+                    copy_begin=acknowledged_key(session,"ret")
+                    session.until(NAMED_COMMIT,20,since=copy_begin)
+                    verify_text_pixels(shot("copy-saved"),"terminal","COPIED LONGCOPY",(0,-58))
+                    acknowledged_key(session,"tab")
+                    original_draft=shot("copy-returned-original")
+                    verify_text_pixels(original_draft,"terminal","EDIT LONGDOC",(0,-58))
+                    verify_text_pixels(original_draft,"terminal",">ZBCDEFGHIJKLMNOPQRST",(0,-38))
+                    # Discarding the original unsaved change must leave its
+                    # persisted body and the separate copy unchanged.
+                    acknowledged_key(session,"tab")
+                    acknowledged_key(session,"d")
                     # A second Create with the same name must refuse to
                     # overwrite, retain the unsaved draft and require discard.
                     new_mode("duplicate")
@@ -10047,7 +10076,7 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                     verify_text_pixels(shot("duplicate-discard-review"),"terminal","D DISCARD TAB KEEP")
                     acknowledged_key(session,"d")
                 else:
-                    open_mode()
+                    open_mode("original","longdoc",first if index==1 else second)
                     start=len(session.output)
                     acknowledged_key(session,"ret")
                     verify_text_pixels(shot("unchanged-inert"),"terminal","NO CHANGES TO SAVE")
@@ -10065,11 +10094,14 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                         verify_text_pixels(shot("updated-draft"),"terminal",">SECOND LINE HERE  X",(0,-19))
                         save()
                     acknowledged_key(session,"tab")
+                    if index==2:
+                        open_mode("copy","longcopy",copy)
+                        acknowledged_key(session,"tab")
                 verify_text_pixels(shot("returned-menu"),"terminal","HOME CANVAS NOTES",(0,-58))
                 acknowledged_key(session,"tab")
                 verify_text_pixels(shot("closed"),"terminal","TERMINAL READY N NOTES")
                 commits=session.output.count(NAMED_COMMIT.encode())
-                if commits != (0 if index==2 else 1):
+                if commits != (2 if index==0 else 1 if index==1 else 0):
                     raise AssertionError(f"Unexpected longer-document commit count: {commits}")
                 shutdown_at=end_session_with_confirmation(session)
                 session.until(STOPPED,20,since=shutdown_at)
@@ -10086,10 +10118,11 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                 raise AssertionError("Read-only cold verification changed media")
             # Exact raw bytes, including LF, case and trailing spaces, are
             # verified through the real healthy GPT/COW VFS host mount.
-            checked_run([str(fixture_tool),"--verify-long-note",str(disk),expected.hex()])
+            checked_run([str(fixture_tool),"--verify-long-note",str(disk),expected.hex(),copy.hex()])
             (folder/f"{boot_name}-exact-readback.json").write_text(json.dumps({
                 "revision":revision,"viewport":list(viewport),
                 "boot":index+1,"bytes":len(expected),"body_sha256":hashlib.sha256(expected).hexdigest(),
+                "copy_sha256":hashlib.sha256(copy).hexdigest(),
                 "fixture_sha256":hashlib.sha256(actual).hexdigest(),
                 "exact_selected_volume_readback":True,"read_only_boot":index==2,
             },sort_keys=True)+"\n")
@@ -10101,7 +10134,7 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
             "artifacts":[{"name":p.name,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()}
                          for p in files]}
         (folder/"longer-document-manifest.json").write_text(json.dumps(manifest,sort_keys=True,indent=2)+"\n")
-        print("Longer Notes: explicit create/replace, duplicate rejection, exact 40-byte cold readback and unchanged read-only media PASS",flush=True)
+        print("Longer Notes: explicit create/replace/copy, duplicate rejection, exact 40-byte cold readback and unchanged read-only media PASS",flush=True)
 
 
 def write_failure_config(folder: Path) -> Path:

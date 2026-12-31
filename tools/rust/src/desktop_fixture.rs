@@ -107,7 +107,7 @@ fn notes_content_image()->Result<Image,String>{
 // Read-only, host-side verification of the independent multiline Notes
 // QEMU fixture. It uses the existing healthy GPT/COW mount implementation,
 // compares the complete namespace and exact bytes, and never writes a file.
-fn verify_long_note_image(disk:&mut Image,expected:Option<&[u8]>)->Result<(),String>{
+fn verify_long_note_image(disk:&mut Image,expected:Option<&[u8]>,copy:Option<&[u8]>)->Result<(),String>{
     let mut golden=image()?;
     if disk.sectors.len()!=SECTORS{return Err("wrong fixture geometry".into());}
     for lba in 0..SECTORS{
@@ -126,16 +126,21 @@ fn verify_long_note_image(disk:&mut Image,expected:Option<&[u8]>)->Result<(),Str
         let n=fs.list_dir("/shared",&mut data).map_err(|e|format!("listing: {e:?}"))?;
         let mut names:Vec<&[u8]>=data[..n].split(|&b|b==b'\n').filter(|n|!n.is_empty()).collect();
         names.sort_unstable();
-        let expected_names:Vec<&[u8]>=if expected.is_some(){vec![b"f:longdoc",b"f:readme"]}else{vec![b"f:readme"]};
+        let mut expected_names:Vec<&[u8]>=Vec::new();
+        if copy.is_some(){expected_names.push(b"f:longcopy");}
+        if expected.is_some(){expected_names.push(b"f:longdoc");}
+        expected_names.push(b"f:readme");
         if names!=expected_names{return Err("long note fixture namespace differs".into());}
-        match expected{
-            Some(bytes)=>{
-                let n=fs.read("/shared/longdoc",&mut data).map_err(|e|format!("long note readback: {e:?}"))?;
-                if &data[..n]!=bytes{return Err("long note exact bytes differ".into());}
-            },
-            None=>if fs.read("/shared/longdoc",&mut data)!=Err(indianos_kernel_core::durablefs::FsError::NotFound){
-                return Err("cancelled long note unexpectedly exists".into());
-            },
+        for (path,expected) in [("/shared/longdoc",expected),("/shared/longcopy",copy)]{
+            match expected{
+                Some(bytes)=>{
+                    let n=fs.read(path,&mut data).map_err(|e|format!("long note readback: {e:?}"))?;
+                    if &data[..n]!=bytes{return Err(format!("long note exact bytes differ: {path}"));}
+                },
+                None=>if fs.read(path,&mut data)!=Err(indianos_kernel_core::durablefs::FsError::NotFound){
+                    return Err(format!("unexpected long note: {path}"));
+                },
+            }
         }
     }
     if disk.sectors!=prior{return Err("verification changed in-memory fixture".into());}
@@ -153,8 +158,8 @@ fn expected_long_note(raw:&str)->Result<Option<Vec<u8>>,String>{
     }
     Ok(Some(bytes))
 }
-fn verify_long_note_file(path:&Path,raw:&str)->Result<(),String>{
-    let expected=expected_long_note(raw)?;
+fn verify_long_note_file(path:&Path,raw:&str,copy:&str)->Result<(),String>{
+    let expected=expected_long_note(raw)?;let copy=expected_long_note(copy)?;
     let file=OpenOptions::new().read(true).open(path).map_err(|e|e.to_string())?;
     let info=file.metadata().map_err(|e|e.to_string())?;
     if !info.is_file()||info.len()!=(SECTORS*SECTOR_BYTES) as u64{
@@ -165,7 +170,7 @@ fn verify_long_note_file(path:&Path,raw:&str)->Result<(),String>{
     file.take((SECTORS*SECTOR_BYTES+1) as u64).read_to_end(&mut bytes).map_err(|e|e.to_string())?;
     if bytes.len()!=SECTORS*SECTOR_BYTES{return Err("fixture length changed".into());}
     let sectors=bytes.chunks_exact(SECTOR_BYTES).map(|chunk|chunk.try_into().unwrap()).collect();
-    verify_long_note_image(&mut Image{sectors},expected.as_deref())?;
+    verify_long_note_image(&mut Image{sectors},expected.as_deref(),copy.as_deref())?;
     println!("Exact longer-note namespace and payload verified read-only.");
     Ok(())
 }
@@ -271,9 +276,12 @@ fn main(){
     let args:Vec<_>=std::env::args_os().collect();
     let result=if args.len()==5&&args[1]=="--output"&&args[3]=="--selection-output"{
         provision_selected(Path::new(&args[2]),Path::new(&args[4]))
-    }else if args.len()==4&&args[1]=="--verify-long-note"{
+    }else if matches!(args.len(),4|5)&&args[1]=="--verify-long-note"{
         args[3].to_str().ok_or_else(||"invalid expected hex".to_string())
-            .and_then(|text|verify_long_note_file(Path::new(&args[2]),text))
+            .and_then(|text|{
+                let copy=args.get(4).map_or(Some("absent"),|arg|arg.to_str()).ok_or("invalid copy hex")?;
+                verify_long_note_file(Path::new(&args[2]),text,copy)
+            })
     }else if args.len()==4&&args[1]=="--notes-content"&&args[2]=="--output"{
         notes_content_image().and_then(|disk|write_image(Path::new(&args[3]),disk))
     }else if args.len()==5&&args[1]=="--namespace-fault"&&args[3]=="--output"{
@@ -282,14 +290,14 @@ fn main(){
     }else if args.len()==5&&args[1]=="--partition-fault"&&args[3]=="--output"{
         args[2].to_str().ok_or_else(||"invalid fault name".to_string())
             .and_then(partition_fault).and_then(|disk|write_image(Path::new(&args[4]),disk))
-    }else{Err("usage: indianos-desktop-fixture --output NEW.raw --selection-output NEW.bin; or --namespace-fault KIND --output NEW.raw; or --partition-fault KIND --output NEW.raw; or --notes-content --output NEW.raw; or --verify-long-note IMAGE.raw HEX|absent".into())};
+    }else{Err("usage: indianos-desktop-fixture --output NEW.raw --selection-output NEW.bin; or --namespace-fault KIND --output NEW.raw; or --partition-fault KIND --output NEW.raw; or --notes-content --output NEW.raw; or --verify-long-note IMAGE.raw HEX|absent [COPY_HEX|absent]".into())};
     if let Err(error)=result{eprintln!("desktop fixture: {error}");std::process::exit(1);}
 }
 #[cfg(test)]mod tests{
     use super::*;
     #[test]fn long_document_verifier_checks_exact_namespace_and_payload_without_mutating_media(){
         let mut disk=image().unwrap();
-        assert!(verify_long_note_image(&mut disk,None).is_ok());
+        assert!(verify_long_note_image(&mut disk,None,None).is_ok());
         let body=b"abcdefghijklmnopqrst\nsecond line here   ";
         let pin=inspect_partition_receipt(&mut disk,0).unwrap().gpt.unwrap();
         {
@@ -298,11 +306,21 @@ fn main(){
             fs.sync().unwrap();
         }
         let original=disk.sectors.clone();
-        assert!(verify_long_note_image(&mut disk,Some(body)).is_ok());
-        assert!(verify_long_note_image(&mut disk,None).is_err());
-        assert!(verify_long_note_image(&mut disk,Some(&body[..39])).is_err());
+        assert!(verify_long_note_image(&mut disk,Some(body),None).is_ok());
+        assert!(verify_long_note_image(&mut disk,None,None).is_err());
+        assert!(verify_long_note_image(&mut disk,Some(&body[..39]),None).is_err());
         let mut changed=*body;changed[20]=b' ';
-        assert!(verify_long_note_image(&mut disk,Some(&changed)).is_err());
+        assert!(verify_long_note_image(&mut disk,Some(&changed),None).is_err());
+        assert_eq!(disk.sectors,original);
+        let mut copy=*body;copy[0]=b'z';
+        {
+            let mut fs=mount_gpt_selected_healthy(&mut disk,pin).unwrap();
+            fs.create("/shared/longcopy",&copy).unwrap();fs.sync().unwrap();
+        }
+        let original=disk.sectors.clone();
+        assert!(verify_long_note_image(&mut disk,Some(body),Some(&copy)).is_ok());
+        assert!(verify_long_note_image(&mut disk,Some(body),Some(body)).is_err());
+        assert!(verify_long_note_image(&mut disk,Some(&copy),Some(&copy)).is_err());
         assert_eq!(disk.sectors,original);
         assert_eq!(expected_long_note("610a6220").unwrap(),Some(b"a\nb ".to_vec()));
         for invalid in ["", "a", "ff", "0d", "hello"]{assert!(expected_long_note(invalid).is_err());}
