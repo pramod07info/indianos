@@ -1836,7 +1836,7 @@ class NormalDesktopControls(unittest.TestCase):
             # exact retained history after explicit Clear. Keep all earlier
             # checks and require this new ordered sequence independently.
             # Division/remainder adds 33 actual quotient/rational/decimal and return checks.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 682)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 695)
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
                     ("calculator-history-result","16")]
@@ -1858,6 +1858,15 @@ class NormalDesktopControls(unittest.TestCase):
             history=[("decimal-history-"+field,value) for field,value in
                      (("first","7"),("operator","DIV"),("second","3"),("result","2.333"),("accuracy","TRUNCATED 3 PLACES"))]
             self.assertTrue(any(actual[i:i+len(history)]==history for i in range(len(actual))))
+            memory=[("decimal-memory-register","EMPTY"),("decimal-memory-input","2.333"),
+                    ("decimal-memory-next","2.333"),("decimal-memory-register","2.333"),
+                    ("decimal-memory-register","4.666"),("decimal-memory-next","6.999"),
+                    ("decimal-memory-register","2.333"),("decimal-memory-register","4.666"),
+                    ("decimal-memory-register","4.666"),("decimal-calc-first","9"),
+                    ("decimal-calc-value","4.666")]
+            relevant=[i for i in actual if i[0].startswith("decimal-memory-") or i in memory[-2:]]
+            self.assertTrue(any(relevant[i:i+len(memory)]==memory for i in range(len(relevant))))
+
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-byte-order"],
                 ["BYTE ORDER VIEW","BIG ENDIAN","80 00 00 01","LITTLE ENDIAN","01 00 00 80","NO MEMORY READ","80 00 00 01","16 BIT WORD HALVES","HIGH WORD","LOW WORD","SIGNED WORD HALVES","80 00 00 01","SWAP PREVIEW ONLY","80 00 00 01","80 00 00 01"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-word-half-value"],["32768","8000","1","1","-32768","8000","1","1","16777344","1000080","98304","18000"])

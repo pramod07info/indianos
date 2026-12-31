@@ -663,6 +663,11 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         suffix = field.removeprefix("calculator-summary-")
         x, offset, count = (174,{"count":249,"min":226,"max":203,"total":180}[suffix],174)
         y=height-offset
+    elif field.startswith("decimal-memory-"):
+        suffix=field.removeprefix("decimal-memory-")
+        x,offset,count={"register":(174,249,174),"input":(174,226,174),"next":(174,203,174),
+                        "next-label":(42,203,124),"status":(42,203,306)}[suffix]
+        y=height-offset
     elif field.startswith("decimal-history-"):
         suffix=field.removeprefix("decimal-history-")
         if suffix=="accuracy":
@@ -895,7 +900,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-history-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
+    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-history-", "decimal-memory-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
@@ -5987,6 +5992,33 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
         verify_text_pixels(staged_decimal,"decimal-calc-"+field,value)
     press("ret",selected)
     verify_text_pixels(shot("decimal-history-replay-kept"),"decimal-calc-value","2.333")
+    click(utility_park,(310,height-274));click(utility_park,(100,height-58))
+    memory_open=shot("decimal-memory-open")
+    verify_text_pixels(memory_open,"settings-title","DECIMAL MEMORY")
+    verify_text_pixels(memory_open,"decimal-memory-register","EMPTY")
+    verify_text_pixels(memory_open,"decimal-memory-input","2.333")
+    verify_text_pixels(memory_open,"decimal-memory-next","2.333")
+    press("ret",selected)
+    verify_text_pixels(shot("decimal-memory-stored"),"decimal-memory-register","2.333")
+    click(utility_park,(100,height-131))
+    memory_added=shot("decimal-memory-added")
+    verify_text_pixels(memory_added,"decimal-memory-register","4.666")
+    verify_text_pixels(memory_added,"decimal-memory-next","6.999")
+    click(utility_park,(100,height-96))
+    verify_text_pixels(shot("decimal-memory-undone"),"decimal-memory-register","2.333")
+    click(utility_park,(250,height-96))
+    verify_text_pixels(shot("decimal-memory-redone"),"decimal-memory-register","4.666")
+    click(utility_park,(100,height-61));click(utility_park,(100,height-90))
+    enter_utility("x","9","shift-equal")
+    click(utility_park,(310,height-274));click(utility_park,(100,height-58));click(utility_park,(250,height-166))
+    memory_busy=shot("decimal-memory-recall-blocked")
+    verify_text_pixels(memory_busy,"settings-title","DECIMAL MEMORY")
+    verify_text_pixels(memory_busy,"decimal-memory-register","4.666")
+    click(utility_park,(100,height-61));click(utility_park,(100,height-90))
+    verify_text_pixels(shot("decimal-memory-pending-kept"),"decimal-calc-first","9")
+    enter_utility("x")
+    click(utility_park,(310,height-274));click(utility_park,(100,height-58));click(utility_park,(250,height-166))
+    verify_text_pixels(shot("decimal-memory-recalled"),"decimal-calc-value","4.666")
     click(utility_park,(310,height-62)) # Return to the original integer entry.
     integer_again=shot("decimal-mode-integer-return")
     for field,value in (("title","CALCULATOR"),("first","9"),("operator","ADD"),
