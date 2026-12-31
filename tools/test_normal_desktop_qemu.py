@@ -6854,6 +6854,28 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(applied,"organizer-focus-term-live",focus_center)
     verify_text_pixels(applied,"organizer-focus-term-next",original_term)
     verify_text_pixels(applied,"organizer-focus-status","SWITCH OR RESTORE")
+    # Switch focus within the existing session without replacing the
+    # original geometry reference. Preview/cancel leaves Terminal focused.
+    click(94,255);park_preview()
+    switch=shot("focus-layout-switch-review")
+    verify_text_pixels(switch,"desktop-active-app","TERMINAL ACTIVE")
+    for field,value in (("files-live","45 X 75"),("term-live",focus_center),("files-next",focus_center),
+                        ("term-next",original_term),("files-state","ACTIVE"),("term-state","HIDDEN"),
+                        ("status","REVIEW SWITCH")):
+        verify_text_pixels(switch,"organizer-focus-"+field,value)
+    click(94,72);click(94,72);park_preview()
+    canceled=shot("focus-layout-switch-cancelled")
+    verify_text_pixels(canceled,"desktop-active-app","TERMINAL ACTIVE")
+    verify_text_pixels(canceled,"organizer-focus-term-live",focus_center)
+    click(94,255);click(278,72);park_preview()
+    switched=shot("focus-layout-switch-files")
+    verify_text_pixels(switched,"desktop-active-app","FILES ACTIVE")
+    verify_text_pixels(switched,"organizer-focus-files-live",focus_center)
+    verify_text_pixels(switched,"organizer-focus-term-live",original_term)
+    click(278,255);click(278,72);park_preview()
+    again=shot("focus-layout-switch-terminal")
+    verify_text_pixels(again,"desktop-active-app","TERMINAL ACTIVE")
+    verify_text_pixels(again,"organizer-focus-term-live",focus_center)
     acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
     park_preview()
     restored=shot("focus-layout-exact-restored")
