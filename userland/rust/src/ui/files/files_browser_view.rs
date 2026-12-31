@@ -103,7 +103,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewShown, SavedViewHidden, Overview, ViewChoices(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderMatches, ReaderMatchRange, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
+pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewRuleDetail(bool), SavedViewShown, SavedViewHidden, Overview, ViewChoices(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderMatches, ReaderMatchRange, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -612,7 +612,7 @@ pub fn saved_view_impact_fields(browser: &Browser, status: ListingStatus) -> [Fi
 pub fn saved_view_criteria_fields(browser: &Browser) -> [Field; FIELD_ROWS.len()] {
     let mut rows = [Field::new(); FIELD_ROWS.len()];
     rows[0].push(b"VIEW RULE DIFFERENCES");
-    rows[6].push(b"TAB BACK L LIST");
+    rows[6].push(b"D RULES L LIST  BACK");
     let (slots, slot) = browser.views();
     let Some(saved) = slots[slot] else {
         rows[1].push(b"EMPTY VIEW SLOT");
@@ -637,7 +637,32 @@ pub fn saved_view_update_rules_fields(browser: &Browser) -> [Field; FIELD_ROWS.l
     rows[0] = Field::new();
     rows[0].push(b"UPDATE RULE CHANGES");
     rows[6] = Field::new();
-    rows[6].push(b"TAB BACK TO CONFIRM");
+    rows[6].push(b"D RULES         BACK");
+    rows
+}
+
+/// Exact values for the previously combined scope/sort and match-rule
+/// comparisons. These are bounded labels, not a new preset or apply action.
+pub fn saved_view_rule_detail_fields(browser:&Browser,updating:bool)->[Field;FIELD_ROWS.len()]{
+    let mut rows=[Field::new();FIELD_ROWS.len()];
+    rows[0].push(if updating{b"UPDATE ORDER AND SCOPE"}else{b"VIEW ORDER AND SCOPE"});
+    rows[6].push(b"                BACK");
+    let (slots,slot)=browser.views();
+    let Some(saved)=slots[slot]else{rows[1].push(b"EMPTY VIEW SLOT");return rows;};
+    append_saved_view_slot(&mut rows[1],browser);
+    for (i,view) in [browser.current_view(),saved].into_iter().enumerate(){
+        let prefix:&[u8]=if i==0{b"NOW "}else{b"SAVED "};
+        rows[2+i].push(prefix);
+        rows[2+i].push(match view.scope{Scope::All=>b"ALL ",Scope::Files=>b"FILES ",Scope::Folders=>b"DIRS "});
+        rows[2+i].push(match view.order{
+            Order::Source=>b"DISK",Order::NamesAscending=>b"NAME A-Z",Order::NamesDescending=>b"NAME Z-A",
+            Order::DirectoriesFirst=>b"DIRS FIRST",Order::ExtensionAscending=>b"EXT A-Z",
+            Order::NaturalAscending=>b"NATURAL",Order::NaturalDescending=>b"NUM DESC",
+            Order::FoldedAscending=>b"FOLD A-Z",Order::FoldedDescending=>b"FOLD Z-A",
+        });
+        rows[4+i].push(prefix);
+        rows[4+i].push(extra_fields::match_label(view.matching));
+    }
     rows
 }
 

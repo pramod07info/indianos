@@ -751,7 +751,7 @@ fn recovery_panel_and_update_comparison_show_separate_actions() {
     let rules = saved_view_update_rules_fields(&b);
     assert_eq!(rules[0].bytes(), b"UPDATE RULE CHANGES");
     assert_eq!(rules[2].bytes(), b"NAME FILTER DIFFERS");
-    assert_eq!(rules[6].bytes(), b"TAB BACK TO CONFIRM");
+    assert_eq!(rules[6].bytes(), b"D RULES         BACK");
     b.apply_view().unwrap();
     b.clear_view();
     let panel = saved_view_recovery_fields(&b, ListingStatus::Ready, b" ");
@@ -1851,4 +1851,25 @@ fn direct_view_preview_matches_every_applied_choice_across_scopes_and_query_mode
     b.at_edge(true);
     assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,2)[3].bytes(),b"  B CASELESS A-Z 18/18");
     assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,3)[2].bytes(),b"> A ALL ENTRIES 18/18");
+}
+
+#[test]
+fn saved_rule_details_show_exact_current_and_saved_scope_sort_and_match_without_apply(){
+    use files_browser::{Match,Order,Scope,ViewChoice};
+    use files_browser_view::saved_view_rule_detail_fields;
+    let mut b=Browser::new();b.refresh(b"f:file2\nd:files\nf:file10\n").unwrap();
+    assert_eq!(saved_view_rule_detail_fields(&b,false)[1].bytes(),b"EMPTY VIEW SLOT");
+    b.choose_view(ViewChoice::Scope(Scope::Files));b.choose_order(Order::FoldedAscending);
+    b.choose_view(ViewChoice::Matching(Match::Prefix));b.save_view();
+    b.choose_view(ViewChoice::Scope(Scope::Folders));b.choose_order(Order::NaturalDescending);
+    b.choose_view(ViewChoice::Matching(Match::Exact));let current=b.current_view();let chosen=b.selected();
+    let rows=saved_view_rule_detail_fields(&b,false);
+    assert_eq!(rows[0].bytes(),b"VIEW ORDER AND SCOPE");
+    assert_eq!(rows[2].bytes(),b"NOW DIRS NUM DESC");
+    assert_eq!(rows[3].bytes(),b"SAVED FILES FOLD A-Z");
+    assert_eq!(rows[4].bytes(),b"NOW MATCH EXACT");
+    assert_eq!(rows[5].bytes(),b"SAVED MATCH PREFIX");
+    assert_eq!(saved_view_rule_detail_fields(&b,true)[0].bytes(),b"UPDATE ORDER AND SCOPE");
+    assert_eq!(b.current_view().order,current.order);assert_eq!(b.selected(),chosen);
+    assert_eq!(b.return_previous_listing(),Ok(()));assert_eq!(b.matching(),Match::Prefix);
 }

@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, ChangeKind, Entry, Scope, NO_CHANGE_SELECTION, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_entry_fields, overview_fields, view_choice, sort_mode_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
+    files_browser::{Browser, ChangeKind, Entry, Scope, NO_CHANGE_SELECTION, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_rule_detail_fields, saved_view_entry_fields, overview_fields, view_choice, sort_mode_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -106,6 +106,12 @@ impl Pane {
                 if first{self.key(b'p');}
                 true
             },
+            Page::SavedViewCriteria|Page::SavedViewUpdateRules=>{
+                if first{self.key(b'd');}
+                else if self.page==Page::SavedViewCriteria{self.key(b'l');}
+                true
+            },
+            Page::SavedViewRuleDetail(_)=>true,
             Page::Reader=>{
                 let key=if first{b'x'}else if self.reader.query().is_empty(){b'h'}else{b'a'};
                 self.reader_key(key);true
@@ -129,7 +135,7 @@ impl Pane {
         if !self.active{return;}
         if self.page==Page::Listing&&self.filter_draft.is_none()&&self.listing_status==ListingStatus::Ready{
             self.open_reader(false);
-        }else if matches!(self.page,Page::Overview|Page::ViewChoices(_)){
+        }else if matches!(self.page,Page::Overview|Page::ViewChoices(_)|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_)){
             self.key(b'\t');
         }else if matches!(self.page,Page::Reader|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange)&&!self.reader.editing(){
             // The right lane now displays BACK, not O READ. Use the same
@@ -230,6 +236,9 @@ impl Pane {
             }
         } else if self.page == Page::SavedViewUpdateRules {
             if key == b'\t' { self.page = Page::SavedViewChange { clear: false, done: false }; }
+            else if key==b'd'{self.page=Page::SavedViewRuleDetail(true);}
+        } else if let Page::SavedViewRuleDetail(updating)=self.page{
+            if key==b'\t'{self.page=if updating{Page::SavedViewUpdateRules}else{Page::SavedViewCriteria};}
         } else if self.page == Page::SavedViewCurrent {
             if key == b'\t' { self.page = Page::SavedViews; self.preview_len = 0; }
         } else if let Page::SavedViewChange { clear, done } = self.page {
@@ -272,6 +281,7 @@ impl Pane {
             match key {
                 b'\t' => self.page = Page::SavedViewImpact,
                 b'l' => self.leave_saved_view_inspection(),
+                b'd'=>self.page=Page::SavedViewRuleDetail(false),
                 _ => {}
             }
         } else if matches!(self.page, Page::SavedViewShown | Page::SavedViewHidden) {
@@ -1038,6 +1048,7 @@ impl Pane {
                 Page::SavedViewChange { clear, done } => saved_view_change_fields(&self.model, clear, done),
                 Page::SavedViewImpact => saved_view_impact_fields(&self.model, self.listing_status),
                 Page::SavedViewCriteria => saved_view_criteria_fields(&self.model),
+                Page::SavedViewRuleDetail(updating)=>saved_view_rule_detail_fields(&self.model,updating),
                 page @ (Page::SavedViewShown | Page::SavedViewHidden) =>
                     saved_view_entry_fields(&self.model, self.listing_status, page == Page::SavedViewShown, self.listing_tool_index),
                 Page::Overview => overview_fields(&self.model, self.listing_status),
