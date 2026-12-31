@@ -625,7 +625,14 @@ impl Tray{
   let mut line=Line::new();
   match pin{
    Pin::Active=>line.push(if live.front==1{b"FILES ACTIVE"}else{b"TERMINAL ACTIVE"}),
-   Pin::Layout=>line.push(if live.tiled{b"TILED LAYOUT"}else{b"FLOATING LAYOUT"}),
+   Pin::Layout=>{
+    #[cfg(not(feature="slint-about"))]
+    if live.focus_reference==ReferenceState::Ready{
+     line.push(if live.front==1{b"FOCUS FILES"}else{b"FOCUS TERMINAL"});
+     return line;
+    }
+    line.push(if live.tiled{b"TILED LAYOUT"}else{b"FLOATING LAYOUT"});
+   },
    Pin::Pointer=>{line.push(b"XY ");line.pair(live.pointer,b" ");},
    Pin::WorkArea=>{line.push(b"AREA ");line.pair((live.width,live.height.saturating_sub(90)),b" X ");},
    Pin::Visible=>{line.number(live.visible());line.push(b" VISIBLE");},
@@ -1985,6 +1992,20 @@ mod tests {
    assert_eq!(details(Page::Overview,live,Pin::Active)[3].bytes(),b"FOCUS REFERENCE STALE");
    assert_eq!(details(Page::Overview,m.status_tray.frozen.unwrap(),Pin::Active)[3].bytes(),b"FOCUS RESTORE READY");
   }
+ }
+
+ #[cfg(not(feature="slint-about"))]
+ #[test]fn pinned_layout_readout_uses_only_the_live_valid_focus_reference(){
+  let mut tray=Tray::default();let mut s=snapshot();tray.open();tray.apply(Action::SetPin(Pin::Layout),s);
+  assert_eq!(tray.readout(s).bytes(),b"FLOATING LAYOUT");
+  s.focus_reference=ReferenceState::Ready;assert_eq!(tray.readout(s).bytes(),b"FOCUS FILES");
+  tray.apply(Action::Freeze,s);
+  s.front=2;assert_eq!(tray.readout(s).bytes(),b"FOCUS TERMINAL");
+  assert_eq!(tray.frozen.unwrap().front,1);
+  s.focus_reference=ReferenceState::Stale;s.windows[0].minimized=false;s.windows[1].minimized=false;
+  assert_eq!(tray.readout(s).bytes(),b"FLOATING LAYOUT");
+  s.tiled=true;assert_eq!(tray.readout(s).bytes(),b"TILED LAYOUT");
+  assert_eq!(tray.frozen.unwrap().focus_reference,ReferenceState::Ready);
  }
 
 }

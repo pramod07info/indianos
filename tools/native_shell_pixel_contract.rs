@@ -75,6 +75,18 @@ fn main(){
         click(&mut focus,94,h-255);capture(&mut focus,out,"focus-layout-files-review");
         click(&mut focus,94,h-72);capture(&mut focus,out,"focus-layout-cancelled");
 
+        let mut status=manager(w,h);
+        click(&mut status,602,h-24);click(&mut status,94,h-72);
+        click(&mut status,278,h-255);click(&mut status,278,h-72);
+        key(&mut status,b'a');click(&mut status,w-90,22);
+        capture(&mut status,out,"focus-status-ready");
+        let panel=w-434;
+        click(&mut status,panel+242,265);click(&mut status,panel+42,228);
+        capture(&mut status,out,"focus-layout-pin-live");
+        click(&mut status,panel+242,302);
+        status.control(&[b'P',1]).expect("real focus invalidation");
+        capture(&mut status,out,"focus-layout-pin-stale");
+
         let mut m=manager(w,h);
         capture(&mut m,out,"launcher-before");
         key(&mut m,b'a');capture(&mut m,out,"launcher-soft-panel");
