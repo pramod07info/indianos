@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, ChangeKind, Entry, Scope, NO_CHANGE_SELECTION, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, shortlist_batch_fields, shortlist_help_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_rule_detail_fields, saved_view_entry_fields, overview_fields, view_choice, sort_mode_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
+    files_browser::{Browser, ChangeKind, Entry, Scope, NO_CHANGE_SELECTION, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, shortlist_batch_fields, shortlist_order_fields, shortlist_help_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_rule_detail_fields, saved_view_entry_fields, overview_fields, view_choice, sort_mode_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -42,7 +42,7 @@ impl Pane {
             self.page = Page::Listing;
             self.set_preview(b"READER NEEDS REOPEN");
         }
-        if matches!(self.page,Page::ShortlistBatch(_)){
+        if matches!(self.page,Page::ShortlistBatch(_)|Page::ShortlistOrder(_)){
             self.page=Page::Shortlist;
             self.set_preview(b"REVIEW AGAIN");
         }
@@ -118,6 +118,11 @@ impl Pane {
                 true
             },
             Page::ShortlistHelp=>true,
+            Page::ShortlistOrder(plan)=>{
+                if first{if plan.applicable(){self.key(b'\n');}}
+                else{self.key(b'n');}
+                true
+            },
             Page::ShortlistBatch(plan)=>{
                 if first&&plan.applicable(){self.key(b'\n');}
                 true
@@ -163,7 +168,7 @@ impl Pane {
         if !self.active{return;}
         if self.page==Page::Listing&&self.filter_draft.is_none()&&self.listing_status==ListingStatus::Ready{
             self.open_reader(false);
-        }else if matches!(self.page,Page::Bookmark|Page::BookmarkRules|Page::ShortlistRules|Page::Shortlist|Page::ShortlistHelp|Page::ShortlistBatch(_)|Page::Overview|Page::ViewChoices(_)|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_,_)){
+        }else if matches!(self.page,Page::Bookmark|Page::BookmarkRules|Page::ShortlistRules|Page::Shortlist|Page::ShortlistHelp|Page::ShortlistBatch(_)|Page::ShortlistOrder(_)|Page::Overview|Page::ViewChoices(_)|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_,_)){
             self.key(b'\t');
         }else if matches!(self.page,Page::Reader|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange)&&!self.reader.editing(){
             // The right lane now displays BACK, not O READ. Use the same
@@ -177,6 +182,10 @@ impl Pane {
         if !self.active{return;}
         if let Page::ViewChoices(second)=self.page{
             self.choose_view_rule(second,usize::from(row));
+            return;
+        }
+        if let Page::ShortlistOrder(plan)=self.page{
+            self.page=Page::ShortlistOrder(plan.with_destination(row as usize));
             return;
         }
         let selected=match self.page{
@@ -243,6 +252,20 @@ impl Pane {
                     self.page=Page::Shortlist;
                     let status=self.model.apply_shortlist_plan(plan);
                     self.set_preview(status);
+                }
+                _=>{}
+            }
+        } else if let Page::ShortlistOrder(plan)=self.page {
+            match key{
+                b'v'=>*self=Self::new(),
+                b'\t'=>{self.page=Page::Shortlist;self.preview_len=0;}
+                b'r'=>self.refresh(),
+                b'n'|0x0e=>self.page=Page::ShortlistOrder(plan.step(true)),
+                b'p'|0x10=>self.page=Page::ShortlistOrder(plan.step(false)),
+                b'\n' if self.listing_status==ListingStatus::Ready&&plan.applicable()=>{
+                    self.page=Page::Shortlist;
+                    let result=self.model.apply_shortlist_order(plan);
+                    self.set_preview(result);
                 }
                 _=>{}
             }
@@ -618,6 +641,13 @@ impl Pane {
                 self.preview_len=0;
             }
             b'a'=>self.set_preview(b"R RETRY LISTING"),
+            b'o' if self.listing_status==ListingStatus::Ready=>{
+                if let Some(plan)=self.model.order_shortlist_plan(){
+                    self.page=Page::ShortlistOrder(plan);
+                    self.preview_len=0;
+                }else{self.set_preview(b"NEED TWO SAVED ITEMS");}
+            }
+            b'o'=>self.set_preview(b"R RETRY LISTING"),
             b'h'=>{self.page=Page::ShortlistHelp;self.preview_len=0;}
             b'i' => { self.page = Page::ShortlistRules; self.preview_len = 0; }
             b'p' => { let status = self.model.prioritize_shortlist(); self.set_preview(status); }
@@ -1096,6 +1126,7 @@ impl Pane {
                 Page::Bookmark => bookmark_fields(&self.model, self.listing_status, preview),
                 Page::Shortlist => shortlist_fields(&self.model, self.listing_status, preview),
                 Page::ShortlistBatch(plan)=>shortlist_batch_fields(plan,self.listing_status),
+                Page::ShortlistOrder(plan)=>shortlist_order_fields(plan),
                 Page::ShortlistHelp=>shortlist_help_fields(),
                 Page::BookmarkRules | Page::ShortlistRules => entry_rule_fields(&self.model, self.listing_status, self.page == Page::BookmarkRules, preview),
                 Page::SavedViews => saved_view_fields(&self.model, self.listing_status, preview),

@@ -822,7 +822,7 @@ fn shortlist_labels_visibility_and_safe_reveal_action() {
     b.toggle_shortlist();b.open_shortlist();
     let visible=shortlist_fields(&b,ready,b"");
     assert_eq!(visible[1].bytes(),b"1 OF 3 SAVED VISIBLE");
-    assert_eq!(visible[5].bytes(),b"F SHOW I RULES H HELP");
+    assert_eq!(visible[5].bytes(),b"O ORDER I RULES H HELP");
     assert_eq!(visible[6].bytes(),b"A ADD  ENTER GO BACK");
     b.set_scope(Scope::Folders);
     let hidden=shortlist_fields(&b,ready,b"SHORTLIST FILTERED");
@@ -2119,4 +2119,24 @@ fn shortlist_priority_review_matches_stable_move_for_every_source_and_destinatio
     let stale=b.order_shortlist_plan().unwrap().step(true);
     b.refresh(b"f:a\nf:b\nf:docs\n").unwrap();
     assert_eq!(b.apply_shortlist_order(stale),b"REVIEW CHANGED");
+}
+
+#[test]
+fn shortlist_order_review_displays_the_complete_proposed_order_before_apply() {
+    use files_browser_view::shortlist_order_fields;
+    let mut b=Browser::new();
+    b.refresh(b"f:123456789012345\nf:b\nd:docs\n").unwrap();
+    assert!(b.order_shortlist_plan().is_none());
+    b.apply_shortlist_plan(b.shortlist_plan());
+    let initial=b.order_shortlist_plan().unwrap();
+    assert_eq!(shortlist_order_fields(initial)[6].bytes(),b"       N NEXT   BACK");
+    let proposed=initial.with_destination(2);
+    let fields=shortlist_order_fields(proposed);
+    assert_eq!(fields[0].bytes(),b"SHORTLIST ORDER?");
+    assert_eq!(fields[1].bytes(),b"MOVE 1 TO 3");
+    assert_eq!(fields[2].bytes(),b"  FILE b");
+    assert_eq!(fields[3].bytes(),b"  DIR docs");
+    assert_eq!(fields[4].bytes(),b"> FILE 123456789012345");
+    assert_eq!(fields[6].bytes(),b"APPLY  N NEXT   BACK");
+    assert_eq!(b.shortlist().0[0].unwrap().name.as_bytes(),b"123456789012345");
 }
