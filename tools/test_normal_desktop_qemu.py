@@ -6045,6 +6045,18 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(shot("unit-review-kilograms"),"unit-review-result","220.462")
     click(utility_park,(100,height-90));click(utility_park,(100,height-90));click(utility_park,(100,height-90))
     verify_text_pixels(shot("unit-review-input-kept"),"decimal-calc-value","100")
+    click(utility_park,(310,height-274));click(utility_park,(250,height-58));click(utility_park,(250,height-90))
+    verify_text_pixels(shot("unit-review-more-menu"),"settings-title","MORE UNITS")
+    for name,offset,expected in (("centimetres",236,"39.37"),("litres",203,"26.417"),
+                                 ("speed",169,"62.137"),("area",135,"1076.391")):
+        click(utility_park,(100,height-offset))
+        verify_text_pixels(shot("unit-review-"+name),"unit-review-result",expected)
+        if name=="litres":
+            click(utility_park,(250,height-90))
+            verify_text_pixels(shot("unit-review-us-gallons"),"unit-review-result","378.541")
+        click(utility_park,(100,height-90))
+    click(utility_park,(100,height-90));click(utility_park,(100,height-90));click(utility_park,(100,height-90))
+    verify_text_pixels(shot("unit-review-more-input-kept"),"decimal-calc-value","100")
     click(utility_park,(310,height-274));click(utility_park,(250,height-58));press("ret",selected)
     click(utility_park,(100,height-58))
     loaded_unit=shot("unit-review-use-result")
