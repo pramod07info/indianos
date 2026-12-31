@@ -1,7 +1,8 @@
 //! Session-only, bounded native calculator. No input is dispatched to an app.
 #[path="../shared/integer_calculator.rs"]
 mod arithmetic;
-use arithmetic::{Operator,ArithmeticError,calculate,decimal};
+pub(super) use arithmetic::{Operator,ArithmeticError};
+use arithmetic::{calculate,decimal};
 use super::{LauncherAction,LauncherChoice,SceneRow,SettingsPage};
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]

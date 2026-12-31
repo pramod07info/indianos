@@ -485,6 +485,9 @@ enum SettingsPage { Home, Accessibility, Display, LayoutGuide, #[cfg(not(feature
 #[path="desktop_calculator.rs"]
 mod desktop_calculator;
 #[cfg(not(feature="slint-about"))]
+#[path="desktop_decimal_calculator.rs"]
+mod desktop_decimal_calculator;
+#[cfg(not(feature="slint-about"))]
 #[path="desktop_converter.rs"]
 mod desktop_converter;
 #[cfg(not(feature="slint-about"))]
