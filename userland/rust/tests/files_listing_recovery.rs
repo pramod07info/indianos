@@ -1790,3 +1790,25 @@ fn direct_filter_choices_preview_exclusion_and_reuse_exact_shared_recovery(){
     assert!(!b.choose_view(ViewChoice::ClearFilters));b.return_previous_listing().unwrap();
     assert_eq!(b.query(),b"file");assert_eq!(b.selected(),chosen);assert_eq!(b.scope(),Scope::All);
 }
+
+#[test]
+fn shared_filter_chooser_reports_actual_counts_even_when_selection_is_excluded(){
+    use files_browser_view::{sort_mode_fields,view_choice,ListingStatus};
+    use files_browser::{ViewChoice,Scope,Match};
+    let mut b=Browser::new();b.refresh(b"f:file.txt\nd:files\nf:tailfile\n").unwrap();
+    for &c in b"file"{b.filter_key(c);}
+    let fields=sort_mode_fields(&b,ListingStatus::Ready,3);
+    assert_eq!(fields[2].bytes(),b"> A ALL ENTRIES 1/3");
+    assert_eq!(fields[3].bytes(),b"  B FILES ONLY 1/2");
+    assert_eq!(fields[4].bytes(),b"  C FOLDERS ONLY 0/1");
+    assert_eq!(view_choice(3,2),Some(ViewChoice::Scope(Scope::Folders)));
+    assert_eq!(view_choice(4,1),Some(ViewChoice::Matching(Match::Prefix)));
+    assert_eq!(view_choice(5,0),Some(ViewChoice::Matching(Match::Exact)));
+    assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,5)[2].bytes(),b"  A EXACT 0/0");
+    assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,5)[3].bytes(),b"  B CLEAR QUERY 1/3");
+    b.choose_view(ViewChoice::Scope(Scope::Folders));b.choose_view(ViewChoice::Matching(Match::Prefix));
+    b.choose_view(ViewChoice::ClearQuery);
+    assert!(b.query().is_empty());assert_eq!(b.scope(),Scope::Folders);assert_eq!(b.matching(),Match::Prefix);
+    assert_eq!(b.return_previous_listing(),Ok(()));assert_eq!(b.query(),b"file");
+    assert_eq!(view_choice(6,2),None);assert_eq!(view_choice(3,3),None);
+}

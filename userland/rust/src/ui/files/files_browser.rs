@@ -47,7 +47,7 @@ pub enum Match { Contains, Prefix, Suffix, Exact }
 
 /// One direct view choice, never file data or an open/write operation.
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub enum ViewChoice { Order(Order), Scope(Scope), Matching(Match), ClearFilters }
+pub enum ViewChoice { Order(Order), Scope(Scope), Matching(Match), ClearQuery, ClearFilters }
 
 
 /// Which active view criteria exclude a present entry. All three are
@@ -730,6 +730,7 @@ impl Browser {
             ViewChoice::Order(order)=>view.order=order,
             ViewChoice::Scope(scope)=>view.scope=scope,
             ViewChoice::Matching(matching)=>view.matching=matching,
+            ViewChoice::ClearQuery=>view.query_len=0,
             ViewChoice::ClearFilters=>{
                 view.scope=Scope::All;view.matching=Match::Contains;
                 view.extension=None;view.query_len=0;

@@ -1,6 +1,6 @@
 //! Text fields for the existing PID2-owned client surface.
 //! These fields avoid the note, directory summary and lease evidence rows.
-use crate::files_browser::{filename_extension, Browser, Entry, ListingChange, Order, Scope, ViewLabel, reader::{JumpUnit, MatchRule, Reader, Mode, PAGE_ROWS, compare::{Filter, Format, Kind}, inspect::{classify, class_totals, Class, Order as InspectOrder, Scope as InspectScope}}};
+use crate::files_browser::{filename_extension, Browser, Entry, ListingChange, Match as NameMatch, Order, Scope, ViewChoice, ViewLabel, reader::{JumpUnit, MatchRule, Reader, Mode, PAGE_ROWS, compare::{Filter, Format, Kind}, inspect::{classify, class_totals, Class, Order as InspectOrder, Scope as InspectScope}}};
 
 const WIDTH: usize = 22;
 #[path = "../shared/files_browser_layout.rs"]
@@ -192,39 +192,61 @@ pub fn overview_fields(browser: &Browser, status: ListingStatus) -> [Field; FIEL
     rows
 }
 
-/// Three pages over the same bounded order model. No extra listing or
-/// file-open action is created by reviewing any option.
-pub fn sort_choice(page:u8,row:usize)->Option<Order>{
+/// Same bounded three-row review for order and filter choices. The
+/// current filter or order is marked, and alternate ranks never apply.
+pub fn view_choice(page:u8,row:usize)->Option<ViewChoice>{
+    use ViewChoice::*;
     let choices=match page{
-        0=>[Order::Source,Order::NamesAscending,Order::NamesDescending],
-        1=>[Order::DirectoriesFirst,Order::ExtensionAscending,Order::NaturalAscending],
-        2=>[Order::NaturalDescending,Order::FoldedAscending,Order::FoldedDescending],
+        0=>[Order(crate::files_browser::Order::Source),Order(crate::files_browser::Order::NamesAscending),Order(crate::files_browser::Order::NamesDescending)],
+        1=>[Order(crate::files_browser::Order::DirectoriesFirst),Order(crate::files_browser::Order::ExtensionAscending),Order(crate::files_browser::Order::NaturalAscending)],
+        2=>[Order(crate::files_browser::Order::NaturalDescending),Order(crate::files_browser::Order::FoldedAscending),Order(crate::files_browser::Order::FoldedDescending)],
+        3=>[Scope(crate::files_browser::Scope::All),Scope(crate::files_browser::Scope::Files),Scope(crate::files_browser::Scope::Folders)],
+        4=>[Matching(NameMatch::Contains),Matching(NameMatch::Prefix),Matching(NameMatch::Suffix)],
+        5=>[Matching(NameMatch::Exact),ClearQuery,ClearFilters],
         _=>return None,
     };
     choices.get(row).copied()
 }
 
+pub fn sort_choice(page:u8,row:usize)->Option<Order>{
+    match view_choice(page,row)?{ViewChoice::Order(order)=>Some(order),_=>None}
+}
+fn choice_active(browser:&Browser,choice:ViewChoice)->bool{
+    match choice{
+        ViewChoice::Order(order)=>browser.order()==order,
+        ViewChoice::Scope(scope)=>browser.scope()==scope,
+        ViewChoice::Matching(matching)=>browser.matching()==matching,
+        ViewChoice::ClearQuery=>browser.query().is_empty(),
+        ViewChoice::ClearFilters=>browser.query().is_empty()&&browser.extension_filter().is_none()
+            &&browser.scope()==Scope::All&&browser.matching()==NameMatch::Contains,
+    }
+}
+
 pub fn sort_mode_fields(browser:&Browser,status:ListingStatus,page:u8)->[Field;FIELD_ROWS.len()]{
     let mut rows=[Field::new();FIELD_ROWS.len()];
-    rows[0].push(match page{0=>b"FILES SORT 1/3",1=>b"FILES SORT 2/3",2=>b"FILES SORT 3/3",_=>b"FILES SORT ERROR"});
-    if status==ListingStatus::Ready&&page<3{
-        rows[1].push(b"ACTIVE >  RESULT RANK");
+    rows[0].push(match page{0=>b"FILES SORT 1/3",1=>b"FILES SORT 2/3",2=>b"FILES SORT 3/3",
+        3=>b"FILES FILTER 1/3",4=>b"FILES FILTER 2/3",5=>b"FILES FILTER 3/3",_=>b"FILES VIEW ERROR"});
+    if status==ListingStatus::Ready&&page<6{
+        rows[1].push(if page<3{b"ACTIVE >  RESULT RANK"}else{b"ACTIVE >  KEEP RANK"});
         let labels:[&[u8];3]=match page{
             0=>[b"A DISK ORDER",b"B NAME A-Z",b"C NAME Z-A"],
             1=>[b"A FOLDERS",b"B EXTENSION",b"C NATURAL"],
-            _=>[b"A NUM DESC",b"B CASELESS A-Z",b"C CASELESS Z-A"],
+            2=>[b"A NUM DESC",b"B CASELESS A-Z",b"C CASELESS Z-A"],
+            3=>[b"A ALL ENTRIES",b"B FILES ONLY",b"C FOLDERS ONLY"],
+            4=>[b"A CONTAINS",b"B PREFIX",b"C SUFFIX"],
+            _=>[b"A EXACT",b"B CLEAR QUERY",b"C RESET RULES"],
         };
         for (i,label) in labels.into_iter().enumerate(){
-            let order=sort_choice(page,i).unwrap();
-            rows[i+2].push(if order==browser.order(){b"> "}else{b"  "});
+            let choice=view_choice(page,i).unwrap();
+            rows[i+2].push(if choice_active(browser,choice){b"> "}else{b"  "});
             rows[i+2].push(label);
-            let (rank,count)=browser.order_preview(order);
+            let (rank,count)=browser.preview_view_choice(choice);
             rows[i+2].push(b" ");rows[i+2].number(rank);
             rows[i+2].push(b"/");rows[i+2].number(count);
         }
-        rows[5].push(b"CHOOSE ROW OR A-C");
+        rows[5].push(if page<3{b"CHOOSE ROW OR A-C"}else{b"0 NO RETAINED ROW"});
     }else{rows[1].push(b"LIST UNAVAILABLE");rows[5].push(b"R REFRESH KEY");}
-    rows[6].push(if page==2{b"P FIRST         BACK"}else{b"P MORE          BACK"});
+    rows[6].push(if page==2||page==5{b"P FIRST         BACK"}else{b"P MORE          BACK"});
     rows
 }
 
