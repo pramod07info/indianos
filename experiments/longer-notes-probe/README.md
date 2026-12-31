@@ -159,3 +159,19 @@ admit N3. Before integrating it, qualify a bounded same-Enter exchange,
 a held-lease exact multi-chunk read/receipt, and actual single atomic
 selected-volume write/readback. Never implement larger documents as
 a sequence of partially persisted positioned writes.
+
+Actual kernel host proof: the selected-path 256-byte create and replace each
+consume exactly one write operation; PID2 write and a 257-byte write reject
+before device I/O, duplicate create refuses, and a held foreign reader
+blocks overwrite until closed. A bounded handle reads exact 72/72/72/40
+bytes plus EOF with no partial-prefix claim; stale closed token rejects
+before I/O. A new process after healthy remount reads the entire replacement
+including LF and trailing spaces, without touching media. This is a host
+test using the existing kernel COW path and credentials, not a live N3
+broker integration. The actual userland copy-out limit remains 72 bytes.
+
+A separate RAM snapshot collector now requires explicit EOF, checks one
+extra byte at the 256-byte capacity boundary, rejects impossible counts
+and missing/failed close, and never exposes an editable prefix for
+unsupported or oversized content. All supported lengths 0–256 and
+boundary/failure cases passed host and both no_std target builds.
