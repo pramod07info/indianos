@@ -198,6 +198,48 @@ jobs:
               G5:"Verify G5 retained live PS/2 input and loss recovery",
               G7:"Verify G7 retained native file matrix and cold reboot"
             };
+            const desktopPrimarySteps=[
+              "Verify exact source revision",
+              "Normal desktop host, freestanding and harness regression checks",
+              "Build the normal four-service desktop without experimental feature flags",
+              "Actual physical input, selected GPT reboot, compositor and recovery evidence",
+              "Retain real screenshots and serial evidence even on failure"
+            ];
+            const desktopStorageSteps=[
+              "Verify exact source revision",
+              "Explicitly provision new disposable GPT media with the actual filesystem",
+              "Build the normal four-service desktop without experimental feature flags",
+              "Resolve native OVMF on the independent gate runner",
+              "Verify four real user x87 SSE contexts across scheduling yields",
+              "Build and verify separate ownership revocation and blocking lock guest fixture",
+              "Verify G6 independent live writer evidence",
+              "Verify G8 partial native IDE admission evidence",
+              "Verify G8 native desktop service recovery evidence",
+              "Verify G8 guest firmware restart and power-off evidence",
+              "Verify G8 mixed PS/2 and ATA workload evidence",
+              "Verify G8 sampled PID1 ATA trap-stack headroom",
+              "Retain real screenshots and serial evidence even on failure"
+            ];
+            function desktopEvidence(jobs,artifacts,sha,runId) {
+              const primary="normal-desktop-primary-qemu",storage="normal-desktop-storage-qemu",aggregate="normal-desktop-qemu";
+              const split=jobs.some(j=>j.name===primary||j.name===storage);
+              const primaryJob=split?primary:aggregate, storageJob=split?storage:aggregate;
+              const artifactFor=(prefix,job)=>verifyArtifact(artifacts,prefix+sha,sha,jobs.find(j=>j.name===job),runId);
+              const first=artifactFor("normal-desktop-acceptance-",primaryJob);
+              const second=split?artifactFor("normal-desktop-storage-acceptance-",storageJob):first;
+              // A partial split can never fall back to the older, single-job
+              // proof. Both lane conclusions and same-job artifacts must exist.
+              const ok=verifyJob(jobs,primaryJob,desktopPrimarySteps)&&!!first&&!!second&&
+                (!split||verifyJob(jobs,storageJob,desktopStorageSteps)&&
+                  verifyJob(jobs,aggregate,["Verify both desktop QEMU lanes completed successfully"]));
+              const proof={};
+              if(ok){
+                for(const [gate,step] of Object.entries(gateSteps))
+                  proof[gate]=verifyJob(jobs,gate==="G7"?storageJob:primaryJob,[step]);
+                proof.G6=verifyJob(jobs,storageJob,g6Steps);
+              }
+              return {ok,proof,ids:ok?[first.id,...(split?[second.id]:[])]:[]};
+            }
             function decideGates(subject, ready, proof) {
               const rows=[];
               const countable=!subject.number && ready;
@@ -313,6 +355,30 @@ jobs:
               assert.equal(verifyArtifact([artifact],artifact.name,sha,job,1),artifact);
               for(const bad of [{expired:true},{size_in_bytes:0},{created_at:"2025-12-31T23:59:59Z"},{workflow_run:{id:2,head_sha:sha}},{workflow_run:{id:1,head_sha:"stale"}}])
                 assert.equal(verifyArtifact([{...artifact,...bad}],artifact.name,sha,job,1),undefined);
+              const lane=(name,steps)=>({...job,name,steps:steps.map(name=>({name,status:"completed",conclusion:"success"}))});
+              const primary=lane("normal-desktop-primary-qemu",[...desktopPrimarySteps,...Object.entries(gateSteps).filter(([g])=>g!=="G7").map(([,step])=>step)]);
+              const storage=lane("normal-desktop-storage-qemu",[...desktopStorageSteps,...g6Steps,gateSteps.G7]);
+              const aggregate=lane("normal-desktop-qemu",["Verify both desktop QEMU lanes completed successfully"]);
+              const first={...artifact,id:1,name:"normal-desktop-acceptance-"+sha};
+              const second={...artifact,id:2,name:"normal-desktop-storage-acceptance-"+sha};
+              const complete=[primary,storage,aggregate], evidence=[first,second];
+              const actual=desktopEvidence(complete,evidence,sha,1);
+              assert.equal(actual.ok,true);
+              assert.deepEqual(actual.ids,[1,2]);
+              for(const gate of ["G2","G3","G4","G5","G6","G7"])assert.equal(actual.proof[gate],true);
+              for(const missing of complete)
+                assert.equal(desktopEvidence(complete.filter(j=>j!==missing),evidence,sha,1).ok,false);
+              for(const failed of complete)
+                for(const conclusion of ["cancelled","skipped","failure"])
+                  assert.equal(desktopEvidence(complete.map(j=>j===failed?{...j,conclusion}:j),evidence,sha,1).ok,false);
+              for(const absent of evidence)
+                assert.equal(desktopEvidence(complete,evidence.filter(a=>a!==absent),sha,1).ok,false);
+              assert.equal(desktopEvidence(complete,[first,{...second,workflow_run:{id:1,head_sha:"stale"}}],sha,1).ok,false);
+              const old=lane("normal-desktop-qemu",[...desktopPrimarySteps,...Object.values(gateSteps),...g6Steps]);
+              assert.equal(desktopEvidence([old],[first],sha,1).ok,true);
+              assert.equal(desktopEvidence([old,storage],evidence,sha,1).ok,false);
+              const missingG6={...storage,steps:storage.steps.filter(step=>step.name!==g6Steps[0])};
+              assert.equal(desktopEvidence([primary,missingG6,aggregate],evidence,sha,1).proof.G6,false);
             }
             const specs=[
               [
@@ -335,16 +401,6 @@ jobs:
                       "Real physical input, Terminal persistence and reboot readback",
                       "Read-only boot recovery with damaged init media",
                       "Native descriptor truncate and five-boot durable VFS recovery"
-                    ]
-                  ],
-                  [
-                    "normal-desktop-qemu",
-                    [
-                      "Verify exact source revision",
-                      "Normal desktop host, freestanding and harness regression checks",
-                      "Build the normal four-service desktop without experimental feature flags",
-                      "Actual physical input, selected GPT reboot, compositor and recovery evidence",
-                      "Retain real screenshots and serial evidence even on failure"
                     ]
                   ]
                 ]
@@ -428,13 +484,11 @@ jobs:
                     if(missing.length){ok=false;detail+="; missing/failed required jobs or steps: "+missing.join(", ");}
                     if(path.endsWith("m1-reliability-integration.yml")&&ok){
                       const artifacts=await github.paginate(github.rest.actions.listWorkflowRunArtifacts,{owner,repo,run_id:r.id,per_page:100});
-                      const artifact=verifyArtifact(artifacts,"normal-desktop-acceptance-"+s.sha,s.sha,jobs.find(j=>j.name==="normal-desktop-qemu"),r.id);
-                      if(!artifact){ok=false;detail+="; missing/expired/stale desktop artifact";}
+                      const desktop=desktopEvidence(jobs,artifacts,s.sha,r.id);
+                      if(!desktop.ok){ok=false;detail+="; missing/failed desktop job, step or exact-revision same-job artifact";}
                       else {
-                        detail+="; artifact "+artifact.id;
-                        for(const [gate,step] of Object.entries(gateSteps))
-                          proof[gate]=verifyJob(jobs,"normal-desktop-qemu",[step]);
-                        proof.G6=verifyJob(jobs,"normal-desktop-qemu",g6Steps);
+                        detail+="; artifact "+desktop.ids.join(", ");
+                        Object.assign(proof,desktop.proof);
                       }
                     }
                   }

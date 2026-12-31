@@ -232,6 +232,10 @@ captures; it excludes the independent repeat and subsequent gate fixtures.
 Use `tools/audit_native_capture_archive.py --archive <zip> --revision <sha>
 --sha256 <digest> --capture <primary-ppm-name> --require-index` to verify a
 selected frame against the archive, lifecycle, and indexed bytes. The full
-`normal-desktop-acceptance-<sha>` artifact and all existing gate checks remain
-unchanged; earlier screenshots do not imply that the combined job or milestone
-passed. If early publication fails, the full evidence upload remains the fallback.
+`normal-desktop-acceptance-<sha>` artifact retains the primary journey and
+G2–G5 receipts; the separate `normal-desktop-storage-acceptance-<sha>`
+artifact retains the FPU, locks, G6/G7/G8 receipts on its own disposable
+fixture. The existing `normal-desktop-qemu` check fails unless both real
+guest jobs succeed. All original named gate verifications remain; earlier
+screenshots do not imply that the combined check or milestone passed.
+If early publication fails, the primary lane's full evidence is the fallback.
