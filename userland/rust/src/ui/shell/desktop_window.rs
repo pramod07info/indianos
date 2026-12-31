@@ -4,6 +4,9 @@ mod wire;
 #[path="../shared/desktop_launch.rs"]
 mod desktop_launch;
 use wire::{DesktopFrame,WindowFrame};
+#[cfg(not(feature="slint-about"))]
+#[path="desktop_focus_layout.rs"]
+mod focus_layout;
 #[path="desktop_status_tray.rs"]
 mod desktop_status_tray;
 use self::desktop_status_tray::{Tray as StatusTray,Snapshot as StatusSnapshot,Action as StatusAction};
