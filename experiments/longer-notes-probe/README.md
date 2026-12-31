@@ -84,3 +84,17 @@ foreign live reader prevents replacement until closed. The legacy handle
 table rejects PID3 binding outright; this test does not claim live
 Terminal-to-Init IPC admission or any changed permissions. No production
 kernel operation has been modified.
+
+### Independent native link probe
+
+The optional `target-link` binary exercises the same draft, request,
+reply, undo/redo and row-layout roundtrip in a host process and a
+freestanding link. The host path was executed and passed. The unchanged
+native ELF checker accepted both Rust 1.101 and 1.96 linked executables:
+3 image pages + 16 stack pages = 19/128, zero unresolved imports. Build
+with the existing `userland/demo/linker.ld`, static relocation, no PIE
+and 4 KiB maximum link page size as in the tiny-skia probe. This is a
+standalone footprint, not the incremental size inside PID3; Terminal's
+existing near-full memory budget remains an integration blocker. Neither
+binary was booted, assigned a PID, or granted filesystem/input/display
+capabilities. The target's sole syscall is the existing process exit ABI.
