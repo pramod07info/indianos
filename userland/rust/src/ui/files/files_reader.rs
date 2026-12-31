@@ -71,6 +71,26 @@ impl Span {
     pub fn range(self) -> core::ops::Range<usize> { self.start()..usize::from(self.end) }
 }
 
+/// A diagnostic CRC-32/ISO-HDLC of captured bytes only. This is not a
+/// cryptographic proof, and a clipped capture never claims a whole-file hash.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub struct CaptureChecksum{
+    pub start:usize,
+    pub len:usize,
+    pub crc32:u32,
+    pub clipped:bool,
+}
+fn capture_crc32(bytes:&[u8])->u32{
+    let mut crc=u32::MAX;
+    for &byte in bytes{
+        crc^=u32::from(byte);
+        for _ in 0..8{
+            crc=(crc>>1)^(0xedb8_8320 & 0u32.wrapping_sub(crc&1));
+        }
+    }
+    !crc
+}
+
 pub struct Reader {
     bytes: [u8; LIMIT],
     len: usize,
@@ -538,6 +558,16 @@ impl Reader {
         true
     }
     pub fn clear_range(&mut self) { self.tools.anchor = None; self.tools.end = None; }
+    /// Inspect either the exact existing capture or its inclusive marked range.
+    /// No lease, read, selection, or range mutation is performed.
+    pub fn capture_checksum(&self,range:bool)->Option<CaptureChecksum>{
+        let (start,bytes)=if range{
+            let (a,b)=(self.tools.anchor?,self.tools.end?);
+            let start=a.min(b);let end=a.max(b).checked_add(1)?;
+            (start,self.bytes().get(start..end)?)
+        }else{(0,self.bytes())};
+        Some(CaptureChecksum{start,len:bytes.len(),crc32:capture_crc32(bytes),clipped:self.clipped})
+    }
     pub fn selected_range(&self) -> &[u8] {
         let (Some(a), Some(b)) = (self.tools.anchor, self.tools.end) else { return b""; };
         &self.bytes()[a.min(b)..=a.max(b)]

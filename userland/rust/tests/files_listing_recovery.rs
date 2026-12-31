@@ -2316,3 +2316,28 @@ fn direct_reader_search_rule_choices_preserve_query_scope_and_existing_match_on_
     assert!(r.tools.exact_case);
     assert_eq!(r.bytes(),b"alpha Alpha alphabet alpha");
 }
+
+#[test]
+fn captured_crc32_matches_reference_vectors_and_reversed_ranges_without_reads(){
+    use files_browser::reader::{Reader,JumpUnit};
+    let mut r=Reader::new();
+    assert_eq!(r.capture_checksum(false).unwrap().crc32,0);
+    r.load(b"123456789",false);
+    assert_eq!(r.capture_checksum(false).unwrap().crc32,0xcbf4_3926);
+    assert!(r.capture_checksum(true).is_none());
+    r.load(b"abcdefghijklmnopqrstuvwxyz",false);
+    assert_eq!(r.capture_checksum(false).unwrap().crc32,0x4c27_50bd);
+    r.choose_jump(JumpUnit::Byte);r.digit(b'2');assert!(r.submit_jump());assert!(r.mark_range(false));
+    r.choose_jump(JumpUnit::Byte);r.digit(b'1');assert!(r.submit_jump());assert!(r.mark_range(true));
+    let before=(r.location(),r.tools.visit_position(),r.tools.anchor,r.tools.end);
+    let range=r.capture_checksum(true).unwrap();
+    assert_eq!((range.start,range.len,range.crc32,range.clipped),(1,2,0xc2a9_2b38,false));
+    assert_eq!((r.location(),r.tools.visit_position(),r.tools.anchor,r.tools.end),before);
+    let bytes:Vec<_>=(0..128u8).collect();
+    r.load(&bytes,false);
+    assert_eq!(r.capture_checksum(false).unwrap().crc32,0x2465_0d57);
+    r.load(&[b'a';129],false);
+    let clipped=r.capture_checksum(false).unwrap();
+    assert_eq!((clipped.len,clipped.crc32,clipped.clipped),(128,0xf12b_368c,true));
+    assert!(r.capture_checksum(true).is_none());
+}
