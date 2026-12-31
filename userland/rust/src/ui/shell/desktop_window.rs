@@ -2368,6 +2368,22 @@ impl Manager{
      (None,A::Open) if self.settings==Some(SettingsPage::DecimalCalculator)=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::List));self.launcher_focus=Some(if self.decimal_calculator.has_history(){0}else{4});
      },
+     (Some(P::List),A::UnitOpen)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::UnitMenu));self.launcher_focus=Some(0);
+     },
+     (Some(P::UnitMenu),A::UnitSelect(pair))=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::UnitDetail(pair,false)));self.launcher_focus=Some(0);
+     },
+     (Some(P::UnitDetail(pair,reverse)),A::UnitSwitch)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::UnitDetail(pair,!reverse)));self.launcher_focus=Some(choice);
+     },
+     (Some(P::UnitDetail(pair,_)),A::Back)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::UnitMenu));
+      self.launcher_focus=desktop_decimal_calculator::UnitPair::ALL.iter().position(|&p|p==pair);
+     },
+     (Some(P::UnitMenu),A::Back)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::List));self.launcher_focus=Some(7);
+     },
      (Some(P::List),A::MemoryOpen)=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::Memory));self.launcher_focus=Some(0);
      },

@@ -1,7 +1,7 @@
 //! Exact, bounded three-place unit conversions for native Ring 3 utilities.
 //! Constants are integer ratios, not binary floats. No timers or storage.
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum UnitPair{Temperature,MetresFeet,KilometresMiles,KilogramsPounds}
+pub(crate) enum UnitPair{Temperature,MetresFeet,KilometresMiles,KilogramsPounds}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum UnitError{Negative,AbsoluteZero,Range}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
@@ -9,7 +9,7 @@ pub(super) struct Conversion{pub(super) units:i64,pub(super) truncated:bool}
 const LIMIT:i64=999_999_999; // scaled thousandths; ±999999.999.
 
 impl UnitPair{
- pub(super) const ALL:[Self;4]=[Self::Temperature,Self::MetresFeet,Self::KilometresMiles,Self::KilogramsPounds];
+ pub(crate) const ALL:[Self;4]=[Self::Temperature,Self::MetresFeet,Self::KilometresMiles,Self::KilogramsPounds];
  pub(super) const fn labels(self,reverse:bool)->(&'static[u8],&'static[u8]){
   let (first,second)=match self{
    Self::Temperature=>(b"CELSIUS".as_slice(),b"FAHRENHEIT".as_slice()),

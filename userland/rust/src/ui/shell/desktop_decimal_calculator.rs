@@ -2,6 +2,9 @@
 //! calculator input and history. No floating-point, storage or app dispatch.
 use super::desktop_calculator::{self,Key,Operator,ArithmeticError};
 use super::{LauncherAction,LauncherChoice,SceneRow};
+#[path="desktop_decimal_units.rs"]
+mod units;
+pub(super) use units::UnitPair;
 const SCALE:i64=1000;
 const LIMIT:i64=999_999_999; // 999999.999; two scaled operands multiply in i64.
 const PLACES:u8=3;
@@ -10,9 +13,9 @@ const HISTORY:usize=4;
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum DecimalKey{Key(Key),Point}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum HistoryPage{List,Detail(u8),Clear,Memory}
+pub(super) enum HistoryPage{List,Detail(u8),Clear,Memory,UnitMenu,UnitDetail(UnitPair,bool)}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Replay,Clear,ConfirmClear,CancelClear,MemoryOpen,Memory(MemoryAction)}
+pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Replay,Clear,ConfirmClear,CancelClear,MemoryOpen,Memory(MemoryAction),UnitOpen,UnitSelect(UnitPair),UnitSwitch}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum MemoryAction{Store,Recall,Add,Sub,Clear,Undo,Redo}
 impl DecimalKey{
@@ -221,7 +224,8 @@ impl DecimalCalculator{
  pub(super) fn history_enabled(self,page:HistoryPage,action:HistoryAction)->bool{
   match (page,action){
    (HistoryPage::List,HistoryAction::Select(slot))=>self.has_record(slot),
-   (HistoryPage::List,HistoryAction::MemoryOpen)=>true,
+   (HistoryPage::List,HistoryAction::MemoryOpen|HistoryAction::UnitOpen)=>true,
+   (HistoryPage::UnitMenu,HistoryAction::UnitSelect(_))|(HistoryPage::UnitDetail(..),HistoryAction::UnitSwitch)=>true,
    (HistoryPage::Memory,HistoryAction::Memory(action))=>match action{
     MemoryAction::Store|MemoryAction::Add|MemoryAction::Sub=>self.memory_input().is_some(),
     MemoryAction::Recall=>self.can_recall(),MemoryAction::Clear=>self.memory.is_some(),
@@ -229,7 +233,7 @@ impl DecimalCalculator{
    },
    (HistoryPage::List,HistoryAction::Clear)|(HistoryPage::Clear,HistoryAction::ConfirmClear)=>self.has_history(),
    (HistoryPage::Detail(slot),HistoryAction::Use|HistoryAction::Replay)=>self.can_use(slot),
-   (HistoryPage::List|HistoryPage::Detail(_)|HistoryPage::Memory,HistoryAction::Back)|(HistoryPage::Clear,HistoryAction::CancelClear)=>true,
+   (HistoryPage::List|HistoryPage::Detail(_)|HistoryPage::Memory|HistoryPage::UnitMenu|HistoryPage::UnitDetail(..),HistoryAction::Back)|(HistoryPage::Clear,HistoryAction::CancelClear)=>true,
    _=>false,
   }
  }
@@ -248,6 +252,19 @@ impl DecimalCalculator{
     }else{field(42,249,306,b"NO SUCH CALCULATION");}
    },
    HistoryPage::Clear=>{field(42,249,306,b"FORGET CALCULATIONS");field(42,226,306,b"CURRENT VALUE KEPT");},
+   HistoryPage::UnitMenu=>{},
+   HistoryPage::UnitDetail(pair,reverse)=>{
+    let (source,dest)=pair.labels(reverse);
+    field(42,249,306,source);field(42,203,306,dest);
+    if let Some(input)=self.memory_input(){
+     let (digits,n)=format_value(input,input<0,used_places(input));field(42,226,306,&digits[..n]);
+     match pair.convert(input,reverse){
+      Ok(value)=>{let (digits,n)=format_value(value.units,value.units<0,used_places(value.units));field(42,180,306,&digits[..n]);
+       field(42,157,306,if value.truncated{b"TRUNCATED 3 PLACES"}else{b"EXACT CONVERSION"});},
+      Err(error)=>field(42,180,306,error.label()),
+     }
+    }else{field(42,226,306,b"ENTER VALUE FIRST");}
+   },
    HistoryPage::Memory=>{
     for (off,label,value) in [(249,b"MEMORY".as_slice(),self.memory),(226,b"INPUT",self.memory_input())]{
      field(42,off,124,label);
@@ -321,14 +338,15 @@ const CANCEL_CHOICES:[LauncherChoice;22]={
 const fn history_choice(x:i32,bottom:i32,width:i32,action:HistoryAction,label:&'static[u8])->LauncherChoice{
  ((x,bottom,width,28),LauncherAction::DecimalHistory(action),label,b"")
 }
-const HISTORY_LIST:[LauncherChoice;7]=[
+const HISTORY_LIST:[LauncherChoice;8]=[
  history_choice(32,250,316,HistoryAction::Select(0),b""),
  history_choice(32,216,316,HistoryAction::Select(1),b""),
  history_choice(32,182,316,HistoryAction::Select(2),b""),
  history_choice(32,148,316,HistoryAction::Select(3),b""),
  history_choice(32,104,153,HistoryAction::Back,b"BACK"),
  history_choice(195,104,153,HistoryAction::Clear,b"CLEAR LIST"),
- ((32,70,316,24),LauncherAction::DecimalHistory(HistoryAction::MemoryOpen),b"MEMORY",b""),
+ ((32,70,153,24),LauncherAction::DecimalHistory(HistoryAction::MemoryOpen),b"MEMORY",b""),
+ ((195,70,153,24),LauncherAction::DecimalHistory(HistoryAction::UnitOpen),b"UNITS",b""),
 ];
 const HISTORY_DETAIL:[LauncherChoice;3]=[
  history_choice(32,104,153,HistoryAction::Back,b"BACK"),
@@ -349,11 +367,22 @@ const MEMORY_CHOICES:[LauncherChoice;8]=[
  history_choice(32,75,153,HistoryAction::Back,b"BACK"),
  history_choice(195,75,153,HistoryAction::Memory(MemoryAction::Clear),b"CLEAR MEM"),
 ];
+const UNIT_MENU:[LauncherChoice;5]=[
+ history_choice(32,250,316,HistoryAction::UnitSelect(UnitPair::Temperature),b"TEMPERATURE"),
+ history_choice(32,216,316,HistoryAction::UnitSelect(UnitPair::MetresFeet),b"METRES / FEET"),
+ history_choice(32,182,316,HistoryAction::UnitSelect(UnitPair::KilometresMiles),b"KILOMETRES / MILES"),
+ history_choice(32,148,316,HistoryAction::UnitSelect(UnitPair::KilogramsPounds),b"KILOGRAMS / POUNDS"),
+ history_choice(32,104,316,HistoryAction::Back,b"BACK"),
+];
+const UNIT_DETAIL:[LauncherChoice;2]=[
+ history_choice(32,104,153,HistoryAction::Back,b"BACK"),
+ history_choice(195,104,153,HistoryAction::UnitSwitch,b"REVERSE"),
+];
 pub(super) fn history_choices(page:HistoryPage)->&'static[LauncherChoice]{
- match page{HistoryPage::List=>&HISTORY_LIST,HistoryPage::Detail(_)=>&HISTORY_DETAIL,HistoryPage::Clear=>&HISTORY_CLEAR,HistoryPage::Memory=>&MEMORY_CHOICES}
+ match page{HistoryPage::List=>&HISTORY_LIST,HistoryPage::Detail(_)=>&HISTORY_DETAIL,HistoryPage::Clear=>&HISTORY_CLEAR,HistoryPage::Memory=>&MEMORY_CHOICES,HistoryPage::UnitMenu=>&UNIT_MENU,HistoryPage::UnitDetail(..)=>&UNIT_DETAIL}
 }
 pub(super) fn history_heading(page:HistoryPage)->&'static[u8]{
- match page{HistoryPage::List=>b"DECIMAL HISTORY",HistoryPage::Detail(_)=>b"DECIMAL ITEM",HistoryPage::Clear=>b"CLEAR DEC HISTORY",HistoryPage::Memory=>b"DECIMAL MEMORY"}
+ match page{HistoryPage::List=>b"DECIMAL HISTORY",HistoryPage::Detail(_)=>b"DECIMAL ITEM",HistoryPage::Clear=>b"CLEAR DEC HISTORY",HistoryPage::Memory=>b"DECIMAL MEMORY",HistoryPage::UnitMenu=>b"UNIT CONVERTER",HistoryPage::UnitDetail(..)=>b"UNIT REVIEW"}
 }
 
 #[cfg(test)]
@@ -548,6 +577,33 @@ mod tests{
   assert_eq!(c.history,records);type_keys(&mut c,b"=");assert!(c.record(0).unwrap().truncated);
   let mut same=c;same.history=[None;HISTORY];same.repeat=None;c.clear_history();assert_eq!(c,same);
   assert_eq!(text(c),b"2.333");assert!(!c.has_history());
+ }
+
+ #[test]fn native_unit_converter_is_read_only_and_switches_exact_units_with_physical_routes(){
+  use super::super::SettingsPage;
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=native_fixture(w,h);let windows=m.frame.windows;
+   for k in b"8+"{m.control(&[b'U',*k]).unwrap();}let integer=m.calculator;
+   click_native(&mut m,205,h-274);
+   for k in b"100"{m.control(&[b'U',*k]).unwrap();}
+   let decimal=m.decimal_calculator;
+   click_native(&mut m,310,h-274);click_native(&mut m,250,h-58);
+   assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitMenu)));
+   m.control(b"K\n").unwrap();
+   assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitDetail(UnitPair::Temperature,false))));
+   assert_eq!(UnitPair::Temperature.convert(decimal.memory_input().unwrap(),false).unwrap().units,212000);
+   click_native(&mut m,250,h-90);
+   assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitDetail(UnitPair::Temperature,true))));
+   for k in b"9x="{m.control(&[b'U',*k]).unwrap();}
+   assert_eq!(m.decimal_calculator,decimal);
+   click_native(&mut m,100,h-90);
+   assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitMenu)));
+   click_native(&mut m,100,h-203);
+   assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitDetail(UnitPair::MetresFeet,false))));
+   click_native(&mut m,100,h-90);click_native(&mut m,100,h-90);click_native(&mut m,100,h-90);
+   assert!(m.settings==Some(SettingsPage::DecimalCalculator));assert_eq!(m.decimal_calculator,decimal);
+   click_native(&mut m,310,h-62);assert_eq!(m.calculator,integer);assert_eq!(m.frame.windows,windows);
+  }
  }
 
  #[test]fn decimal_memory_preview_uses_exact_values_and_never_mutates_on_focus(){
