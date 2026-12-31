@@ -21,23 +21,26 @@ PIXELS = {
     "longer-document-cold-1-saved.ppm": (("SAVED LONGDOC", -58),),
     "longer-document-cold-1-copy-saved.ppm": (("COPIED LONGCOPY", -58),),
     "longer-document-cold-1-copy-returned-original.ppm": (
-        ("EDIT LONGDOC", -58), (">ZBCDEFGHIJKLMNOPQRST", -38)),
+        ("EDIT LONGDOC C02", -58), (">ZBCDEFGHIJKLMNOPQRST", -38)),
     "longer-document-cold-1-duplicate-refused.ppm": (("NOT SAVED DRAFT KEPT", 0),),
     "longer-document-cold-2-original-opened.ppm": (
-        ("EDIT LONGDOC", -58), (">ABCDEFGHIJKLMNOPQRST", -38), (" SECOND LINE HERE   ", -19)),
+        ("EDIT LONGDOC C01", -58), (">ABCDEFGHIJKLMNOPQRST", -38), (" SECOND LINE HERE   ", -19)),
     "longer-document-cold-2-first-row-cursor-tools.ppm": (("TOOLS R01 C06 C COPY", -58),),
     "longer-document-cold-2-second-row-end-caret-after.ppm": ((">SECOND LINE HERE   ", -19),),
     "longer-document-cold-2-cursor-tools.ppm": (("TOOLS R02 C20 C COPY", -58),),
     "longer-document-cold-2-preview-text-cell-inert-after.ppm": (
-        ("SAVE LONGDOC", -58), ("ENT WRITE TAB P01/01", 0)),
+        ("SAVE LONGDOC", -58), ("ENT WRITE TAB L01/01R", 0)),
     "longer-document-cold-2-pointer-save-preview-after.ppm": (("SAVE LONGDOC", -58),),
     "longer-document-cold-2-pointer-write-inert-after.ppm": (("SAVE LONGDOC", -58),),
-    "longer-document-cold-2-pointer-save-cancel-after.ppm": (("EDIT LONGDOC", -58),),
+    "longer-document-cold-2-pointer-save-cancel-after.ppm": (("EDIT LONGDOC C20", -58),),
+    "longer-document-cold-2-first-row-caret-after.ppm": (("EDIT LONGDOC C06", -58),),
+    "longer-document-cold-2-review-page-next-after.ppm": (("ENT WRITE TAB L01/01R", 0),),
+    "longer-document-cold-2-review-page-prev-after.ppm": (("ENT WRITE TAB L01/01R", 0),),
     "longer-document-cold-2-saved.ppm": (("SAVED LONGDOC", -58),),
     "longer-document-cold-3-original-opened.ppm": (
-        ("EDIT LONGDOC", -58), (">ABCDEFGHIJKLMNOPQRST", -38), (" SECOND LINE HERE  X", -19)),
+        ("EDIT LONGDOC C01", -58), (">ABCDEFGHIJKLMNOPQRST", -38), (" SECOND LINE HERE  X", -19)),
     "longer-document-cold-3-copy-opened.ppm": (
-        ("EDIT LONGCOPY", -58), (">ZBCDEFGHIJKLMNOPQRST", -38), (" SECOND LINE HERE   ", -19)),
+        ("EDIT LONGCOPY C01", -58), (">ZBCDEFGHIJKLMNOPQRST", -38), (" SECOND LINE HERE   ", -19)),
 }
 
 
@@ -104,7 +107,7 @@ def verify(manifest: Path, revision: str, viewport: str) -> None:
                 or serial.count(NAMED_COMMIT.encode()) != (2 if i == 1 else 1 if i == 2 else 0)
                 or b"FATAL" in serial or b"FAULTED" in serial):
             raise ValueError(f"incomplete or contradictory guest log: {i}")
-        if serial.count(b"desktop Notes longer local pointer acknowledged") != (4 if i == 2 else 0):
+        if serial.count(b"desktop Notes longer local pointer acknowledged") != (6 if i == 2 else 0):
             raise ValueError(f"missing or unexpected longer Notes local pointer acknowledgement: {i}")
     if disks[0] == disks[1] or disks[1] != disks[2]:
         raise ValueError("incorrect replace or read-only fixture digest")

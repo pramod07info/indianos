@@ -2446,7 +2446,7 @@ fn native_notes_long_document_route_preserves_legacy_enter_and_requires_exact_co
     for &b in b"nlongdoc"{assert_eq!(f.key(b),N::Paint);}
     assert_eq!(f.fields()[3],b"ENTER SHORT DOWN LONG");
     assert_eq!(f.key(0x0e),N::Paint);
-    assert_eq!(f.fields()[0],b"EDIT longdoc");
+    assert_eq!(f.fields()[0],b"EDIT longdoc C01");
     for &b in full{
         assert_eq!(f.key(if b==b'\n'{0x0e}else{b}),N::Paint);
     }
@@ -2454,7 +2454,7 @@ fn native_notes_long_document_route_preserves_legacy_enter_and_requires_exact_co
     assert_eq!(f.fields()[2],b">second line here   ");
     assert!(!f.menu_pointer(b'n'));assert!(!f.menu_close_from_pointer());
     assert_eq!(f.key(b'\n'),N::Paint);assert_eq!(f.fields()[0],b"SAVE longdoc");
-    assert_eq!(f.key(b'\t'),N::Paint);assert_eq!(f.fields()[0],b"EDIT longdoc");
+    assert_eq!(f.key(b'\t'),N::Paint);assert_eq!(f.fields()[0],b"EDIT longdoc C20");
     assert_eq!(f.key(b'\n'),N::Paint);
     let request=Request::Create(name,Body::parse(full).unwrap());
     assert_eq!(f.key(b'\n'),N::LongSubmit(request));
@@ -2466,7 +2466,7 @@ fn native_notes_long_document_route_preserves_legacy_enter_and_requires_exact_co
     assert_eq!(f.key(0x0e),N::Paint);assert_eq!(f.fields()[0],b"OPEN LONG NOTE");
     assert_eq!(f.key(b'\n'),N::LongSubmit(Request::Read(name)));
     f.reply_long(&ReadReply::Text(Body::parse(full).unwrap()).encode());
-    assert_eq!(f.fields()[0],b"EDIT longdoc");
+    assert_eq!(f.fields()[0],b"EDIT longdoc C01");
     assert_eq!(f.fields()[1],b">abcdefghijklmnopqrst");
     assert_eq!(f.fields()[2],b" second line here   ");
     assert_eq!(f.key(b'\n'),N::Paint);assert_eq!(f.fields()[3],b"NO CHANGES TO SAVE");
@@ -2508,7 +2508,7 @@ fn files_to_longer_note_keeps_exact_name_and_requires_physical_tab_for_return(){
     assert_eq!(f.key(0x0e),N::Paint);
     assert_eq!(f.key(b'\n'),N::LongSubmit(Request::Read(name)));
     f.reply_long(&ReadReply::Text(body).encode());
-    assert_eq!(f.fields()[0],b"EDIT longnote");
+    assert_eq!(f.fields()[0],b"EDIT longnote C01");
     assert_eq!(f.key(b'\t'),N::Close);
     let mut f=Notes::from_files(Recents::new(),name).unwrap();
     f.key(0x0e);f.key(b'\n');f.reply_long(&ReadReply::Text(body).encode());
@@ -2538,7 +2538,7 @@ fn native_longer_copy_receipt_remembers_copy_and_leaves_original_editing(){
     n.reply_long(&MutationReceipt::new(request,true).unwrap().encode());
     assert_eq!(n.fields()[0],b"COPIED copy");
     assert_eq!(n.key(b'\t'),N::Paint);
-    assert_eq!(n.fields()[0],b"EDIT original");
+    assert_eq!(n.fields()[0],b"EDIT original C02");
     assert_eq!(n.fields()[1],b">xold");
     assert_eq!(n.key(b'\t'),N::Paint);assert_eq!(n.key(b'd'),N::Paint);
     assert_eq!(n.key(b'r'),N::Paint);

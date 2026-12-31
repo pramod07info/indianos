@@ -44,7 +44,7 @@ class LongerNotesReceiptTests(unittest.TestCase):
             count=2 if i==1 else 1 if i==2 else 0
             (folder/(prefix+".serial.log")).write_text(harness.READY+"\n"+
                 (harness.NAMED_COMMIT+"\n")*count+
-                ("desktop Notes longer local pointer acknowledged\n"*(4 if i==2 else 0))+
+                ("desktop Notes longer local pointer acknowledged\n"*(6 if i==2 else 0))+
                 harness.STOPPED+"\n")
         manifest=folder/"longer-document-manifest.json"
         self.index(manifest,revision)

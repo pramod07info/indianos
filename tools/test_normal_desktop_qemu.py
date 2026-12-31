@@ -9783,7 +9783,7 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                     read_at=acknowledged_key(session,"ret")
                     session.until("desktop broker longer document read attempted",20,since=read_at)
                     long_editor=shot("longnote-long-editor")
-                    verify_text_pixels(long_editor,"terminal","EDIT LONGNOTE",(0,-58))
+                    verify_text_pixels(long_editor,"terminal","EDIT LONGNOTE C01",(0,-58))
                     verify_text_pixels(long_editor,"terminal",">ABCDEFGHIJKLMNOPQRST",(0,-38))
                     verify_text_pixels(long_editor,"terminal"," UVWXYZ",(0,-19))
                     acknowledged_key(session,"tab","desktop Notes returned to Files")
@@ -10002,7 +10002,7 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                 type_named_command(session,"longdoc")
                 verify_text_pixels(shot(label+"-name"),"terminal","ENTER SHORT DOWN LONG")
                 acknowledged_key(session,"down")
-                verify_text_pixels(shot(label+"-editor"),"terminal","EDIT LONGDOC",(0,-58))
+                verify_text_pixels(shot(label+"-editor"),"terminal","EDIT LONGDOC C01",(0,-58))
             def open_mode(label, name, body):
                 acknowledged_key(session,"o")
                 type_named_command(session,name)
@@ -10016,7 +10016,7 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                 start=acknowledged_key(session,"ret")
                 session.until(read_marker,20,since=start)
                 opened=shot(label+"-opened")
-                verify_text_pixels(opened,"terminal","EDIT "+name.upper(),(0,-58))
+                verify_text_pixels(opened,"terminal","EDIT "+name.upper()+" C01",(0,-58))
                 verify_text_pixels(opened,"terminal",">"+body[:20].decode().upper(),(0,-38))
                 verify_text_pixels(opened,"terminal"," "+body[21:].decode().upper(),(0,-19))
             def save():
@@ -10027,19 +10027,22 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                     inert=click_text_cell("pointer-write-inert",3,4,accepted=False)
                     verify_text_pixels(inert,"terminal","SAVE LONGDOC",(0,-58))
                     cancelled=click_text_cell("pointer-save-cancel",3,10)
-                    verify_text_pixels(cancelled,"terminal","EDIT LONGDOC",(0,-58))
+                    verify_text_pixels(cancelled,"terminal","EDIT LONGDOC C20",(0,-58))
                 acknowledged_key(session,"ret")
                 preview=shot("save-preview")
                 verify_text_pixels(preview,"terminal","SAVE LONGDOC",(0,-58))
-                verify_text_pixels(preview,"terminal","ENT WRITE TAB P01/01")
+                verify_text_pixels(preview,"terminal","ENT WRITE TAB L01/01R")
                 if NAMED_COMMIT.encode() in session.output[start:]:
                     raise AssertionError("Longer-note preview committed content")
                 if index==1:
                     frozen=click_text_cell("preview-text-cell-inert",1,3,accepted=False)
                     verify_text_pixels(frozen,"terminal","SAVE LONGDOC",(0,-58))
-                    verify_text_pixels(frozen,"terminal","ENT WRITE TAB P01/01")
+                    verify_text_pixels(frozen,"terminal","ENT WRITE TAB L01/01R")
+                    for label,cell in (("review-page-next",20),("review-page-prev",14)):
+                        boundary=click_text_cell(label,3,cell)
+                        verify_text_pixels(boundary,"terminal","ENT WRITE TAB L01/01R")
                 acknowledged_key(session,"tab")
-                verify_text_pixels(shot("save-cancel"),"terminal","EDIT LONGDOC",(0,-58))
+                verify_text_pixels(shot("save-cancel"),"terminal","EDIT LONGDOC C20",(0,-58))
                 if NAMED_COMMIT.encode() in session.output[start:]:
                     raise AssertionError("Cancel wrote a longer note")
                 acknowledged_key(session,"ret")
@@ -10087,7 +10090,7 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                     verify_text_pixels(shot("copy-saved"),"terminal","COPIED LONGCOPY",(0,-58))
                     acknowledged_key(session,"tab")
                     original_draft=shot("copy-returned-original")
-                    verify_text_pixels(original_draft,"terminal","EDIT LONGDOC",(0,-58))
+                    verify_text_pixels(original_draft,"terminal","EDIT LONGDOC C02",(0,-58))
                     verify_text_pixels(original_draft,"terminal",">ZBCDEFGHIJKLMNOPQRST",(0,-38))
                     # Discarding the original unsaved change must leave its
                     # persisted body and the separate copy unchanged.
@@ -10113,11 +10116,13 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                     if NAMED_COMMIT.encode() in session.output[start:]:
                         raise AssertionError("Unchanged longer document committed content")
                     if index==1:
-                        click_text_cell("first-row-caret",1,6)
+                        first_caret=click_text_cell("first-row-caret",1,6)
+                        verify_text_pixels(first_caret,"terminal","EDIT LONGDOC C06",(0,-58))
                         acknowledged_key(session,"up")
                         verify_text_pixels(shot("first-row-cursor-tools"),"terminal","TOOLS R01 C06 C COPY",(0,-58))
                         acknowledged_key(session,"tab")
                         moved=click_text_cell("second-row-end-caret",2,20)
+                        verify_text_pixels(moved,"terminal","EDIT LONGDOC C20",(0,-58))
                         verify_text_pixels(moved,"terminal",">SECOND LINE HERE   ",(0,-19))
                         acknowledged_key(session,"up")
                         verify_text_pixels(shot("cursor-tools"),"terminal","TOOLS R02 C20 C COPY",(0,-58))

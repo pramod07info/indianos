@@ -371,3 +371,9 @@ Save preview, insert a line break, open Tools, move the cursor, undo/redo,
 review a copy name, and cancel or keep a draft. The actual WRITE and
 VERIFY confirmation labels deliberately remain physical-Enter-only.
 Clicking a confirmation cannot issue either a read or a mutation.
+
+The longer editor's title shows the exact one-based insertion column next
+to the filename. The active row indicator identifies the current line.
+Save preview displays its page count with L/R controls; either click L/R
+or use the corresponding keys to review other pages without changing the
+draft or committing. Only Enter confirms the actual write.

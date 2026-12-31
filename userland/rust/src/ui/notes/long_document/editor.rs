@@ -86,6 +86,14 @@ impl Editor{
             return;
         }
         self.fields.prefixed(0,title,name.as_bytes());
+        if self.screen==Screen::Edit{
+            // Keep the exact name and a one-based insertion column visible;
+            // the active row marker identifies which displayed line owns it.
+            let at=self.fields.len[0];
+            self.fields.bytes[0][at..at+2].copy_from_slice(b" C");
+            self.fields.bytes[0][at+2..at+4].copy_from_slice(&two(col+1));
+            self.fields.len[0]+=4;
+        }
         let page=if self.screen==Screen::Edit{row/2}else{self.view_page};
         let start=(page*2).min(layout.rows().len()-1);
         for slot in 0..2{
@@ -98,7 +106,7 @@ impl Editor{
         match self.screen{
             Screen::Edit=>self.fields.set(3,b"ENT SAVE DN LF UP TOOL"),
             Screen::Preview=>{
-                let mut footer=*b"ENT WRITE TAB P00/00";
+                let mut footer=*b"ENT WRITE TAB L00/00R";
                 footer[15..17].copy_from_slice(&two(page+1));
                 footer[18..20].copy_from_slice(&two(layout.rows().len().div_ceil(2)));
                 self.fields.set(3,&footer);
@@ -152,6 +160,8 @@ impl Editor{
             (Screen::CopyName,3,13..=20)=>b'\t',
             // Save preview: tab cancellation only (never WRITE).
             (Screen::Preview,3,10..=12)=>b'\t',
+            (Screen::Preview,3,14)=>UP,
+            (Screen::Preview,3,20)=>DOWN,
             // Receipt: only a local next page/edit, not return-to-Files.
             (Screen::Receipt,3,9..=15) if self.copy.is_none()=>UP,
             (Screen::Receipt,3,17..=21) if self.copy.is_none()=>DOWN,
@@ -227,7 +237,8 @@ impl Editor{
                 }else if key==b'\t'{
                     self.copy.as_mut().unwrap_or(&mut self.flow).cancel_preview();
                     self.screen=if self.copy.take().is_some(){Screen::CopyName}else{Screen::Edit};
-                }else if matches!(key,UP|DOWN){self.change_page(key);}
+                }else if matches!(key,UP|b'l'|b'L'){self.change_page(UP);}
+                else if matches!(key,DOWN|b'r'|b'R'){self.change_page(DOWN);}
             },
             Screen::Waiting|Screen::Verifying=>{},
             Screen::Receipt=>{
@@ -294,7 +305,7 @@ mod tests{
     #[test]
     fn actual_four_fields_and_physical_keys_share_exact_multiline_draft(){
         let mut e=Editor::open(name(),true,b"").unwrap();
-        assert_eq!(e.fields()[0],b"EDIT draft");
+        assert_eq!(e.fields()[0],b"EDIT draft C01");
         assert_eq!(e.fields()[3],b"ENT SAVE DN LF UP TOOL");
         for &b in b"first"{assert_eq!(e.key(b),Action::Paint);}
         e.key(DOWN);
@@ -307,7 +318,7 @@ mod tests{
         assert_eq!(e.bytes(),b"first\nsecond ! ");
         assert_eq!(e.key(b'\n'),Action::Paint);
         assert_eq!(e.fields()[0],b"SAVE draft");
-        assert_eq!(e.fields()[3],b"ENT WRITE TAB P01/01");
+        assert_eq!(e.fields()[3],b"ENT WRITE TAB L01/01R");
         assert_eq!(e.key(b'\t'),Action::Paint);assert_eq!(e.phase(),Phase::Editing);
         assert_eq!(e.key(b'\n'),Action::Paint);
         let Action::Request(request)=e.key(b'\n')else{panic!("no explicit save")};
@@ -339,9 +350,13 @@ mod tests{
         for _ in 0..40{assert_eq!(e.key(DOWN),Action::Paint);}
         assert_eq!(e.bytes(),&[b'\n';40]);
         e.key(b'x');assert_eq!(e.fields()[3],b"40 BYTE LIMIT");
-        e.key(b'\n');assert_eq!(e.fields()[3],b"ENT WRITE TAB P21/21");
+        e.key(b'\n');assert_eq!(e.fields()[3],b"ENT WRITE TAB L21/21R");
         for _ in 0..21{e.key(UP);}
-        assert_eq!(e.fields()[3],b"ENT WRITE TAB P01/21");
+        assert_eq!(e.fields()[3],b"ENT WRITE TAB L01/21R");
+        assert!(e.pointer_cell(3,20));assert_eq!(e.fields()[3],b"ENT WRITE TAB L02/21R");
+        assert!(e.pointer_cell(3,14));assert_eq!(e.fields()[3],b"ENT WRITE TAB L01/21R");
+        assert!(e.pointer_cell(3,14));assert_eq!(e.fields()[3],b"ENT WRITE TAB L01/21R");
+        assert_eq!(e.bytes(),&[b'\n';40]);
         assert_eq!(e.key(b'\t'),Action::Paint);
         assert_eq!(e.key(b'\t'),Action::Paint);
         assert_eq!(e.fields()[3],b"D DISCARD TAB KEEP");
@@ -370,7 +385,7 @@ mod tests{
         e.key(b'\n');assert_eq!(e.key(b'\n'),Action::Request(request));
         assert_eq!(e.reply(&MutationReceipt::new(request,true).unwrap().encode()),Some(copy));
         assert_eq!(e.fields()[0],b"COPIED copy");
-        assert_eq!(e.key(b'\t'),Action::Paint);assert_eq!(e.fields()[0],b"EDIT draft");
+        assert_eq!(e.key(b'\t'),Action::Paint);assert_eq!(e.fields()[0],b"EDIT draft C02");
         assert_eq!(e.bytes(),&original);
         assert_eq!(e.key(b'\n'),Action::Paint);
         assert_eq!(e.key(b'\n'),Action::Request(Request::Replace(name(),Body::parse(&original).unwrap())));
@@ -425,6 +440,15 @@ mod tests{
         assert!(!full.pointer_cell(3,4)); // no visible SAVE label
         assert!(full.pointer_cell(1,1)); // restore local caret/control display
         assert_eq!(full.phase(),Phase::Editing);
+    }
+
+    #[test]
+    fn maximum_name_and_exact_cursor_column_fit_native_title(){
+        let mut e=Editor::open(Name::parse(b"abcdefghijklm").unwrap(),false,b"abcdefghijklmnopqrst").unwrap();
+        assert_eq!(e.fields()[0],b"EDIT abcdefghijklm C01");
+        assert!(e.place_visible_cursor(1,21));
+        assert_eq!(e.fields()[0],b"EDIT abcdefghijklm C21");
+        assert_eq!(e.fields()[0].len(),22);
     }
 
 }
