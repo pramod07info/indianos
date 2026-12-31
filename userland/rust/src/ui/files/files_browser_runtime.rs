@@ -250,7 +250,11 @@ impl Pane {
                 if first{self.reader_key(b'h');}
                 true
             },
-            Page::ReaderCompareInfo=>true,
+            Page::ReaderCompareInfo=>{
+                if first{self.reader_key(b'c');}
+                true
+            },
+            Page::ReaderCompareChecksum=>true,
             Page::ReaderHelp|Page::ReaderMore=>{
                 if first{self.reader_key(b'h');}
                 true
@@ -1116,9 +1120,10 @@ impl Pane {
     fn comparison_key(&mut self, key: u8) {
         self.preview_len = 0;
         if key == b'\t' {
-            self.page = if self.page == Page::ReaderCompare { Page::Reader } else { Page::ReaderCompare };
+            self.page = match self.page{Page::ReaderCompare=>Page::Reader,Page::ReaderCompareChecksum=>Page::ReaderCompareInfo,_=>Page::ReaderCompare};
             return;
         }
+        if self.page==Page::ReaderCompareInfo&&key==b'c'{self.page=Page::ReaderCompareChecksum;return;}
         if self.page == Page::ReaderCompareClear {
             if key == b'\n' && self.reader.comparison.clear() {
                 self.page=Page::ReaderCompare;

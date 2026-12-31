@@ -2434,3 +2434,22 @@ fn comparison_crc_retains_baseline_extent_and_exact_bytes_through_replace_undo()
     assert_eq!(r.capture_checksum(false),Some(current));
     assert!(!r.comparison.can_restore());
 }
+
+#[test]
+fn comparison_crc_native_view_names_old_and_new_limits_without_claiming_equality(){
+    use files_browser::reader::Reader;
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(&[b'a';129],false);
+    let empty=reader_fields(&r,Page::ReaderCompareChecksum,None,b" ");
+    assert_eq!(empty[2].bytes(),b"OLD CRC NONE");
+    assert_eq!(empty[3].bytes(),b"NEW CRC F12B368C");
+    assert_eq!(empty[4].bytes(),b"NEW FIRST 128 ONLY");
+    r.with_comparison(|m,b,c|assert!(m.capture(b,c,false)));
+    r.load(b"123456789",true);
+    let view=reader_fields(&r,Page::ReaderCompareChecksum,None,b" ");
+    assert_eq!(view[1].bytes(),b"OLD 128 NEW 9");
+    assert_eq!(view[2].bytes(),b"OLD CRC F12B368C");
+    assert_eq!(view[3].bytes(),b"NEW CRC CBF43926");
+    assert_eq!(view[4].bytes(),b"OLD FIRST 128 ONLY");
+    assert_eq!(view[5].bytes(),b"NOT PROOF OF EQUALITY");
+}
