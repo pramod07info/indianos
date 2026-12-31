@@ -271,6 +271,7 @@ enum Page {
     LongOpenConfirm,
     LongOpenWait,
     LongActive,
+    LongFilesDone,
     Saved,
     InputLost,
 }
@@ -307,6 +308,7 @@ pub struct Notes {
     favorite_return: Option<(bool, Name)>, // exact Pin Inspect source (catalog vs recent)
     bench: Workbench,
     long: Option<LongEditor>,
+    long_from_files: bool,
     catalog: Catalog,
     catalog_query: Option<Query>,
     catalog_ready: bool,
@@ -322,7 +324,7 @@ impl Notes {
                body: [0; MAX_DATA], body_len: 0, original: [0; MAX_DATA], original_len: 0,
                status: MENU_HINT, blocked: false, previous_status: b"",
                copy: [0; NAME_LIMIT], copy_len: 0, copy_blocked: false, show_saved: true,
-               recent, recent_index: 0, favorite_index: 0, favorite_return: None, bench: Workbench::empty(), long: None, catalog: Catalog::new(),
+               recent, recent_index: 0, favorite_index: 0, favorite_return: None, bench: Workbench::empty(), long: None, long_from_files: false, catalog: Catalog::new(),
                catalog_query: None, catalog_ready: false, named_from_catalog: false }
     }
 
@@ -332,7 +334,7 @@ impl Notes {
         form.name_len = name.as_bytes().len();
         form.name[..form.name_len].copy_from_slice(name.as_bytes());
         form.page = Page::FilesConfirm;
-        form.status = b"ENTER OPENS NOTE";
+        form.status = b"ENTER SHORT DOWN LONG";
         Some(form)
     }
 
@@ -346,6 +348,7 @@ impl Notes {
             Page::Name { new: false } => (b"OPEN NOTE NAME", &self.name[..self.name_len]),
             Page::LongOpenConfirm | Page::LongOpenWait => (b"OPEN LONG NOTE", &self.name[..self.name_len]),
             Page::LongActive => return self.long.as_ref().expect("long editor invariant").fields(),
+            Page::LongFilesDone => (b"LONG DRAFT DISCARDED", &self.name[..self.name_len]),
             Page::Body { .. } | Page::Wait { opening: false, .. } => (b"NOTE TEXT", &self.body[..self.body_len]),
             Page::Wait { opening: true, .. } => (b"OPEN NOTE NAME", &self.name[..self.name_len]),
             Page::Confirm { revert: false, .. } => (b"DISCARD THIS DRAFT", b"D DISCARD S SHELVE"),
@@ -436,6 +439,7 @@ impl Notes {
             Page::FilesConfirm | Page::FilesWait => b"TAB BACK TO FILES",
             Page::CatalogPrompt { .. } => b"TAB BACK",
             Page::LongOpenConfirm | Page::LongOpenWait => b"40 BYTES LF TEXT",
+            Page::LongFilesDone => b"NO STORAGE REQUEST",
             Page::Menu => menu_layout::RECENT_FAVORITES,
             _ => b"TAB CLOSES NOTES",
         };
@@ -481,6 +485,7 @@ impl Notes {
         self.named_from_catalog = false;
         self.bench = Workbench::empty();
         self.long = None;
+        self.long_from_files = false;
         self.clear_copy();
         self.name.fill(0);
         self.body.fill(0);
@@ -1099,14 +1104,29 @@ impl Notes {
                 LongAction::Paint=>Action::Paint,
                 LongAction::Request(request)=>Action::LongSubmit(request),
                 LongAction::Return=>{
-                    if !self.resume_list(){*self=Self::with_recents(self.recent);}
-                    Action::Paint
+                    if self.long_from_files{
+                        // PID1 only closes an editing exchange on actual Tab.
+                        // Explicit dirty-draft discard first shows a local
+                        // receipt; its next Tab restores Files focus/filter.
+                        if key==b'\t'{self.forget();Action::Close}
+                        else{self.long=None;self.page=Page::LongFilesDone;
+                            self.status=b"TAB BACK TO FILES";Action::Paint}
+                    }else{
+                        if !self.resume_list(){*self=Self::with_recents(self.recent);}
+                        Action::Paint
+                    }
                 },
             };
         }
+        if self.page==Page::LongFilesDone{
+            if key==b'\t'{self.forget();return Action::Close;}
+            return Action::Paint;
+        }
         if self.page==Page::LongOpenConfirm{
             if key==b'\t'{
-                self.page=Page::Name{new:false};self.status=b"ENTER SHORT DOWN LONG";
+                self.page=if self.long_from_files{self.long_from_files=false;Page::FilesConfirm}
+                    else{Page::Name{new:false}};
+                self.status=b"ENTER SHORT DOWN LONG";
             }else if enter{
                 if let Some(name)=Name::parse(&self.name[..self.name_len]){
                     self.page=Page::LongOpenWait;self.status=b"READING LONG NOTE";
@@ -1119,6 +1139,10 @@ impl Notes {
         if let Some(action) = self.verify_saved_key(key, enter) { return action; }
         if self.page == Page::FilesConfirm {
             if key == b'\t' { self.forget(); return Action::Close; }
+            if key==0x0e{
+                self.long_from_files=true;self.page=Page::LongOpenConfirm;
+                self.status=b"ENTER READS TAB BACK";return Action::Paint;
+            }
             if enter {
                 if let Some(name) = Name::parse(&self.name[..self.name_len]) {
                     self.page = Page::FilesWait;

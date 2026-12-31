@@ -9769,7 +9769,28 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                 returned=shot(filename+"-returned")
                 verify_text_pixels(returned,"files-browser-2","> FILE "+filename.upper())
                 if filename=="longnote":
+                    # The legacy 20-byte rejection must remain truthful, but
+                    # the separate longer mode can now authenticate/read this
+                    # exact selected file. Cancel returns to the same filter.
                     verify_text_pixels(returned,"files-browser-6","D OPEN IN NOTES O READ")
+                    long_boundary=acknowledged_key(session,"d","desktop Files selected name presented for Notes confirmation")
+                    verify_text_pixels(shot("longnote-mode-choice"),"terminal","ENTER SHORT DOWN LONG")
+                    acknowledged_key(session,"down")
+                    verify_text_pixels(shot("longnote-long-confirm"),"terminal","OPEN LONG NOTE",(0,-58))
+                    verify_text_pixels(shot("longnote-long-name"),"terminal","LONGNOTE",(0,-38))
+                    if b"desktop broker longer document read attempted" in session.output[long_boundary:]:
+                        raise AssertionError("Longer Files handoff read before explicit confirmation")
+                    read_at=acknowledged_key(session,"ret")
+                    session.until("desktop broker longer document read attempted",20,since=read_at)
+                    long_editor=shot("longnote-long-editor")
+                    verify_text_pixels(long_editor,"terminal","EDIT LONGNOTE",(0,-58))
+                    verify_text_pixels(long_editor,"terminal",">ABCDEFGHIJKLMNOPQRST",(0,-38))
+                    verify_text_pixels(long_editor,"terminal"," UVWXYZ",(0,-19))
+                    acknowledged_key(session,"tab","desktop Notes returned to Files")
+                    returned=shot("longnote-long-returned")
+                    verify_text_pixels(returned,"files-browser-2","> FILE LONGNOTE")
+                    if NAMED_COMMIT.encode() in session.output[long_boundary:]:
+                        raise AssertionError("Longer Files read changed storage")
                     x,y,_=text_field_bounds(returned,"files-browser-6")
                     point=(x+16*12+35,y+7)
                     center=(returned[0]//2,returned[1]//2)

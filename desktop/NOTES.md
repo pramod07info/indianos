@@ -345,8 +345,11 @@ previews the full proposed mutation, then a second physical **Enter**
 confirms it; Tab cancels. Failed saves retain the draft. An uncertain
 acknowledgement requires explicit exact readback; no blind retry.
 Existing short Notes, Save a Copy and Files Reader are unchanged.
-Long-mode Save a Copy and direct longer opening through Files are not
-implemented yet. The current native PID3 links on both tested
+Long-mode Save a Copy is not implemented yet. Files handoff now allows
+Down on its exact-name confirmation to select the longer reader/editor;
+a second Enter opens it, and a physical Tab returns to the same Files
+selection/filter. Discarding a dirty longer draft first presents a local
+receipt, then Tab returns without a write. The current native PID3 links on both tested
 toolchains at 122–123/128 pages, including the existing sixteen stack
 pages. Host state/codec tests are green; live QEMU persistence and
 interaction qualification are still pending.
