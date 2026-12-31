@@ -1,6 +1,6 @@
 //! Text fields for the existing PID2-owned client surface.
 //! These fields avoid the note, directory summary and lease evidence rows.
-use crate::files_browser::{filename_extension, Browser, Entry, ListingChange, Match as NameMatch, Order, Scope, ViewChoice, ViewLabel, reader::{JumpUnit, MatchRule, Reader, Mode, PAGE_ROWS, compare::{Filter, Format, Kind}, inspect::{classify, class_totals, Class, Order as InspectOrder, Scope as InspectScope}}};
+use crate::files_browser::{filename_extension, Browser, Entry, ListingChange, Match as NameMatch, Order, Scope, ShortlistPlan, ViewChoice, ViewLabel, reader::{JumpUnit, MatchRule, Reader, Mode, PAGE_ROWS, compare::{Filter, Format, Kind}, inspect::{classify, class_totals, Class, Order as InspectOrder, Scope as InspectScope}}};
 
 const WIDTH: usize = 22;
 #[path = "../shared/files_browser_layout.rs"]
@@ -103,7 +103,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewRuleDetail(bool,bool), SavedViewShown, SavedViewHidden, Overview, ViewChoices(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderMatches, ReaderMatchRange, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
+pub enum Page { Listing, Bookmark, Shortlist, ShortlistBatch(ShortlistPlan), BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewRuleDetail(bool,bool), SavedViewShown, SavedViewHidden, Overview, ViewChoices(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderMatches, ReaderMatchRange, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -420,11 +420,35 @@ pub fn shortlist_fields(browser: &Browser, status: ListingStatus, preview: &[u8]
         }
     }
     lines[5].push(if preview.iter().all(|b| *b == b' ') {
-        if browser.can_undo_shortlist() { b"I RULES Z UNDO P FIRST" } else { b"I RULES P FIRST G E" }
+        if browser.can_undo_shortlist() { b"A ADD I RULES Z UNDO" } else { b"A ADD I RULES P FIRST" }
     } else if browser.can_undo_shortlist() && preview==b"SHORTLIST REMOVED" { b"REMOVED Z UNDO" }
-    else if browser.can_undo_shortlist() && preview==b"MOVED TO FIRST" { b"MOVED FIRST Z UNDO" } else { preview });
+    else if browser.can_undo_shortlist() && preview==b"MOVED TO FIRST" { b"MOVED FIRST Z UNDO" }
+    else if browser.can_undo_shortlist() && preview==b"VISIBLE ITEMS ADDED" {b"ADDED ALL Z UNDO"} else { preview });
     lines[6].push(if status == ListingStatus::Unavailable { b"R RETRY TAB BACK" }
         else { b"ENTER GO F SHOW U RM" });
+    lines
+}
+
+/// All names are complete; overflow is an explicit no-op, not a partial plan.
+pub fn shortlist_batch_fields(plan:ShortlistPlan,status:ListingStatus)->[Field;FIELD_ROWS.len()]{
+    let mut lines=[Field::new();FIELD_ROWS.len()];
+    lines[0].push(b"ADD VISIBLE ITEMS?");
+    lines[1].push(b"ADD ");lines[1].number(plan.missing);
+    lines[1].push(b" FREE ");lines[1].number(plan.free);
+    if status!=ListingStatus::Ready{
+        lines[2].push(b"LIST UNAVAILABLE");
+    }else if plan.missing==0{
+        lines[2].push(b"NOTHING TO ADD");
+    }else if !plan.applicable(){
+        lines[2].push(b"TOO MANY ITEMS");
+        lines[3].push(b"FILTER TO FEWER ITEMS");
+    }else{
+        for (line,entry) in lines[2..5].iter_mut().zip(plan.additions.into_iter().flatten()){
+            line.push(if entry.directory{b"DIR "}else{b"FILE "});line.push(entry.name.as_bytes());
+        }
+        lines[5].push(b"NO FILES WILL CHANGE");
+    }
+    lines[6].push(if status==ListingStatus::Ready&&plan.applicable(){b"ADD ENT         BACK"}else{b"TAB             BACK"});
     lines
 }
 

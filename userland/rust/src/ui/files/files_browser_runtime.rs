@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, ChangeKind, Entry, Scope, NO_CHANGE_SELECTION, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_rule_detail_fields, saved_view_entry_fields, overview_fields, view_choice, sort_mode_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
+    files_browser::{Browser, ChangeKind, Entry, Scope, NO_CHANGE_SELECTION, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, shortlist_batch_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_rule_detail_fields, saved_view_entry_fields, overview_fields, view_choice, sort_mode_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -41,6 +41,10 @@ impl Pane {
             self.reader = Reader::new();
             self.page = Page::Listing;
             self.set_preview(b"READER NEEDS REOPEN");
+        }
+        if matches!(self.page,Page::ShortlistBatch(_)){
+            self.page=Page::Shortlist;
+            self.set_preview(b"REVIEW AGAIN");
         }
         let inspecting_changes=matches!(self.page,Page::ListingChanges|Page::ListingChangeSummary);
         let prior=if inspecting_changes && self.listing_status==ListingStatus::Ready {
@@ -94,6 +98,10 @@ impl Pane {
     pub fn reader_left_from_pointer(&mut self,first:bool)->bool{
         if !self.active||self.reader.editing(){return false;}
         match self.page{
+            Page::ShortlistBatch(plan)=>{
+                if first&&plan.applicable(){self.key(b'\n');}
+                true
+            },
             Page::Overview=>{
                 if first{
                     if self.listing_status==ListingStatus::Ready{self.key(b's');}
@@ -135,7 +143,7 @@ impl Pane {
         if !self.active{return;}
         if self.page==Page::Listing&&self.filter_draft.is_none()&&self.listing_status==ListingStatus::Ready{
             self.open_reader(false);
-        }else if matches!(self.page,Page::Overview|Page::ViewChoices(_)|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_,_)){
+        }else if matches!(self.page,Page::ShortlistBatch(_)|Page::Overview|Page::ViewChoices(_)|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_,_)){
             self.key(b'\t');
         }else if matches!(self.page,Page::Reader|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange)&&!self.reader.editing(){
             // The right lane now displays BACK, not O READ. Use the same
@@ -204,6 +212,18 @@ impl Pane {
             self.entry_rule_key(key);
         } else if self.page == Page::Bookmark {
             self.bookmark_key(key);
+        } else if let Page::ShortlistBatch(plan)=self.page {
+            match key{
+                b'v'=>*self=Self::new(),
+                b'\t'=>{self.page=Page::Shortlist;self.preview_len=0;}
+                b'r'=>self.refresh(),
+                b'\n' if self.listing_status==ListingStatus::Ready&&plan.applicable()=>{
+                    self.page=Page::Shortlist;
+                    let status=self.model.apply_shortlist_plan(plan);
+                    self.set_preview(status);
+                }
+                _=>{}
+            }
         } else if self.page == Page::Shortlist {
             self.shortlist_key(key);
         } else if self.page == Page::SavedViews {
@@ -565,6 +585,11 @@ impl Pane {
                 self.model.move_shortlist(if key == b'g' { -3 } else { 3 });
                 self.preview_len = 0;
             }
+            b'a' if self.listing_status==ListingStatus::Ready=>{
+                self.page=Page::ShortlistBatch(self.model.shortlist_plan());
+                self.preview_len=0;
+            }
+            b'a'=>self.set_preview(b"R RETRY LISTING"),
             b'i' => { self.page = Page::ShortlistRules; self.preview_len = 0; }
             b'p' => { let status = self.model.prioritize_shortlist(); self.set_preview(status); }
             b'u' => { let status = self.model.remove_shortlist_selected(); self.set_preview(status); }
@@ -1041,6 +1066,7 @@ impl Pane {
                 Page::Listing => fields(&self.model, self.listing_status, self.filter_draft.is_some(), preview),
                 Page::Bookmark => bookmark_fields(&self.model, self.listing_status, preview),
                 Page::Shortlist => shortlist_fields(&self.model, self.listing_status, preview),
+                Page::ShortlistBatch(plan)=>shortlist_batch_fields(plan,self.listing_status),
                 Page::BookmarkRules | Page::ShortlistRules => entry_rule_fields(&self.model, self.listing_status, self.page == Page::BookmarkRules, preview),
                 Page::SavedViews => saved_view_fields(&self.model, self.listing_status, preview),
                 Page::SavedViewOptions => saved_view_options_fields(&self.model),

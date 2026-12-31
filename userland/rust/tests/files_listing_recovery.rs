@@ -822,7 +822,7 @@ fn shortlist_labels_visibility_and_safe_reveal_action() {
     b.toggle_shortlist();b.open_shortlist();
     let visible=shortlist_fields(&b,ready,b"");
     assert_eq!(visible[1].bytes(),b"1 OF 3 SAVED VISIBLE");
-    assert_eq!(visible[5].bytes(),b"I RULES P FIRST G E");
+    assert_eq!(visible[5].bytes(),b"A ADD I RULES P FIRST");
     assert_eq!(visible[6].bytes(),b"ENTER GO F SHOW U RM");
     b.set_scope(Scope::Folders);
     let hidden=shortlist_fields(&b,ready,b"SHORTLIST FILTERED");
@@ -1951,4 +1951,23 @@ fn shortlist_batch_refuses_partial_admission_and_stale_proposals() {
     b.refresh(b"f:b\n").unwrap();
     assert!(!b.can_undo_shortlist());
     assert_eq!(b.shortlist().2,0);
+}
+
+#[test]
+fn shortlist_batch_labels_show_exact_names_capacity_and_no_write() {
+    use files_browser_view::shortlist_batch_fields;
+    let mut b=Browser::new();
+    let status=ListingStatus::refresh(&mut b,b"f:123456789012345\nd:docs\n");
+    let view=shortlist_batch_fields(b.shortlist_plan(),status);
+    assert_eq!(view[0].bytes(),b"ADD VISIBLE ITEMS?");
+    assert_eq!(view[1].bytes(),b"ADD 2 FREE 3");
+    assert_eq!(view[2].bytes(),b"FILE 123456789012345");
+    assert_eq!(view[3].bytes(),b"DIR docs");
+    assert_eq!(view[5].bytes(),b"NO FILES WILL CHANGE");
+    assert_eq!(view[6].bytes(),b"ADD ENT         BACK");
+    b.refresh(b"f:a\nf:b\nf:c\nf:d\n").unwrap();
+    let denied=shortlist_batch_fields(b.shortlist_plan(),status);
+    assert_eq!(denied[1].bytes(),b"ADD 4 FREE 3");
+    assert_eq!(denied[2].bytes(),b"TOO MANY ITEMS");
+    assert_eq!(denied[6].bytes(),b"TAB             BACK");
 }
