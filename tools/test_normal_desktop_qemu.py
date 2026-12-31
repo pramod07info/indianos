@@ -4597,6 +4597,27 @@ def command_search_pointer_park(size: tuple[int, int]) -> tuple[int, int]:
     return utility_pointer_park(size) if size[0] >= 1000 else (size[0]//2,size[1]//2)
 
 
+def native_palette_scope_counts(source: str | None = None) -> tuple[int,int,int]:
+    """Independent native catalog inventory for exact empty-query scope receipts.
+
+    This reads the pinned source declarations, not the displayed result or
+    the Rust ranking implementation. Any missing/unknown or duplicate
+    entry fails before the physical pixel oracle runs.
+    """
+    if source is None:
+        source = (Path(__file__).resolve().parents[1] / "userland/rust/src/ui/shell/shell_action_index.rs").read_text()
+    declared = re.search(r'const INDEX_SIZE:usize=if cfg!\(feature="slint-about"\)\{\d+\}else\{(\d+)\};', source)
+    body = re.search(r'const INDEX:\[Command;INDEX_SIZE\]=\[(.*?)\n\];', source, re.S)
+    if declared is None or body is None:
+        raise AssertionError("Missing exact native command catalog declaration")
+    rows = re.findall(r'Command\s*\{\s*target:\s*Target::(\w+),\s*label:\s*b"[^"]+",\s*category:\s*b"(APP|VIEW)"', body[1])
+    total = int(declared[1])
+    if len(rows) != total or len(set(target for target,_ in rows)) != total:
+        raise AssertionError("Native command catalog has a missing, unknown or duplicate entry")
+    apps = sum(category=="APP" for _,category in rows)
+    return apps,total-apps,total
+
+
 def exercise_app_command_palette_search(session: QemuSession, folder: Path, size: tuple[int, int],
                                         park: tuple[int, int] | None = None) -> None:
     width, height = size
@@ -4813,12 +4834,13 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     click(park, (90, height - 423))
     apps = shot("scope-apps")
     verify_text_pixels(apps, "palette-refine-left", "SCOPE APPS")
-    verify_text_pixels(apps,"palette-count","NEXT VIEWS 25")
+    _,native_views,native_total=native_palette_scope_counts()
+    verify_text_pixels(apps,"palette-count",f"NEXT VIEWS {native_views}")
     verify_text_pixels(apps, "search-files", "OPEN FILES", (0, -85))
     click(park, (90, height - 423))
     views = shot("scope-views")
     verify_text_pixels(views, "palette-refine-left", "SCOPE VIEWS")
-    verify_text_pixels(views,"palette-count","NEXT ALL 28")
+    verify_text_pixels(views,"palette-count",f"NEXT ALL {native_total}")
     verify_text_pixels(views, "search-files", "OPEN SETTINGS", (0, -85))
     for char in "hlep":
         acknowledged_key(session, char, query_ack)
