@@ -2076,3 +2076,47 @@ fn bookmark_and_rule_pointer_lanes_admit_only_valid_reviewed_targets() {
     assert_eq!(entry_rule_fields(&b,ready,true,b"")[6].bytes(),b"R LIST          BACK");
     assert_eq!(entry_rule_fields(&b,ListingStatus::Unavailable,true,b"")[6].bytes(),b"R RETRY         BACK");
 }
+
+#[test]
+fn shortlist_priority_review_matches_stable_move_for_every_source_and_destination() {
+    let mut b=Browser::new();
+    b.refresh(b"f:a\nf:b\nd:docs\n").unwrap();
+    let append=b.shortlist_plan();
+    b.apply_shortlist_plan(append);
+    let entries=*b.shortlist().0;
+    for from in 0..3{
+        for to in 0..3{
+            let mut state=b.clone();
+            assert!(state.focus_shortlist_row(from));
+            let plan=state.order_shortlist_plan().unwrap().with_destination(to);
+            let mut expected=entries.to_vec();
+            let item=expected.remove(from);
+            expected.insert(to,item);
+            assert_eq!(plan.proposed().as_slice(),expected);
+            assert_eq!(*state.shortlist().0,entries);
+            let live=state.selected();
+            if from==to {
+                assert_eq!(state.apply_shortlist_order(plan),b"NO ORDER CHANGE");
+                assert!(state.can_undo_shortlist());
+            }else{
+                assert_eq!(state.apply_shortlist_order(plan),b"SHORTLIST REORDERED");
+                assert_eq!(state.shortlist().0.as_slice(),expected);
+                assert_eq!(state.shortlist().1,to);
+                assert_eq!(state.undo_shortlist_change(),b"SHORTLIST RESTORED");
+                assert_eq!(*state.shortlist().0,entries);
+                assert_eq!(state.shortlist().1,from);
+            }
+            assert_eq!(state.selected(),live);
+        }
+    }
+    let plan=b.order_shortlist_plan().unwrap();
+    assert_eq!(plan.step(true).positions(),(0,1));
+    assert_eq!(plan.step(false).positions(),(0,2));
+    assert_eq!(plan.with_destination(9),plan);
+    assert!(b.focus_shortlist_row(1));
+    assert_eq!(b.apply_shortlist_order(plan.step(true)),b"REVIEW CHANGED");
+    assert_eq!(*b.shortlist().0,entries);
+    let stale=b.order_shortlist_plan().unwrap().step(true);
+    b.refresh(b"f:a\nf:b\nf:docs\n").unwrap();
+    assert_eq!(b.apply_shortlist_order(stale),b"REVIEW CHANGED");
+}
