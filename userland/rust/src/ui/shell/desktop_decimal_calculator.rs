@@ -270,4 +270,37 @@ mod tests{
   }
  }
 
+ #[test]fn fixed_point_checked_bounds_and_truncation_match_independent_wide_integer_reference(){
+  let values=[i64::MIN,-LIMIT-1,-LIMIT,-123456789,-1001,-1000,-999,-1,0,1,997,1000,1001,123456789,LIMIT,LIMIT+1,i64::MAX];
+  for a in values{for b in values{for op in [Operator::Add,Operator::Sub,Operator::Mul,Operator::Div]{
+   use ArithmeticError::*;
+   let expected=if a.unsigned_abs()>LIMIT as u64||b.unsigned_abs()>LIMIT as u64{Err(Overflow)}
+   else if op==Operator::Div&&b==0{Err(DivideByZero)}
+   else{
+    let (a,b)=(i128::from(a),i128::from(b));
+    let (n,d)=match op{Operator::Add=>(a+b,1),Operator::Sub=>(a-b,1),Operator::Mul=>(a*b,1000),Operator::Div=>(a*1000,b),_=>unreachable!()};
+    let quotient=n/d;
+    if quotient.abs()>i128::from(LIMIT){Err(Overflow)}else{Ok((quotient as i64,n%d!=0))}
+   };
+   assert_eq!(evaluate(a,op,b),expected,"{a} {op:?} {b}");
+  }}}
+ }
+ #[test]fn formatted_decimal_values_roundtrip_every_representable_fraction_and_keep_typed_zeroes(){
+  for whole in [0,1,42,999999]{for fractional in 0..1000i64{for negative in [false,true]{
+   let magnitude=whole*SCALE+fractional;
+   let units=if negative{-magnitude}else{magnitude};
+   for places in [used_places(units),Some(3)]{
+    let (bytes,n)=format_value(units,negative,places);
+    let value=core::str::from_utf8(&bytes[..n]).unwrap();assert!(n<=11);
+    let body=value.strip_prefix('-').unwrap_or(value);
+    assert_eq!(value.starts_with('-'),negative);
+    let (w,f)=body.split_once('.').unwrap_or((body,""));
+    let abs=w.parse::<i64>().unwrap()*1000+if f.is_empty(){0}else{f.parse::<i64>().unwrap()*10i64.pow((3-f.len())as u32)};
+    assert_eq!(abs,magnitude);
+    assert_eq!(f.len(),usize::from(places.unwrap_or(0)));
+   }
+  }}}
+  assert_eq!(format_value(0,true,Some(0)).0[..3],*b"-0.");
+ }
+
 }
