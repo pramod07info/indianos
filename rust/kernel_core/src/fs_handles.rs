@@ -4226,6 +4226,50 @@ mod r106_checked_partition_authenticated_file_api_tests{
   assert!(table.selected_volume.is_none());
  }
 
+ // Feasibility for the isolated longer Notes request candidate: use the
+ // existing selected-path operation, actual COW device and credentials,
+ // without introducing any new syscall, write grant or IPC handler.
+ #[test]fn longer_note_candidate_40_byte_create_replace_and_cold_read_preserve_authority(){
+  const FIRST:&[u8;40]=b"abcdefghijklmnopqrst\nsecond line here   ";
+  const SECOND:&[u8;40]=b"ABCDEFGHIJKLMNOPQRST\nsecond line rev2   ";
+  let (mut disk,receipt)=disk();let mut table=FileHandles::new();
+  prepare_selected_volume_kernel(&mut table,&mut disk,receipt).unwrap();
+  let admin=table.bind_process(1).unwrap();let files=table.bind_process(2).unwrap();
+  assert_eq!(table.bind_process(3),Err(FsError::InvalidName));
+  let path="/shared/doc";
+  let before=(disk.reads,disk.writes);
+  assert_eq!(selected_path_operation_on_device(&mut table,files,3,path,
+   "",0,&mut FIRST.to_vec(),40,&mut disk),Err(FsError::InvalidName));
+  assert_eq!((disk.reads,disk.writes),before);
+  assert_eq!(selected_path_operation_on_device(&mut table,admin,3,path,
+   "",0,&mut FIRST.to_vec(),40,&mut disk),Ok(0));
+  let mut body=[0xa5;72];
+  assert_eq!(selected_path_operation_on_device(&mut table,files,4,path,
+   "",0,&mut body,0,&mut disk),Ok(40));
+  assert_eq!(&body[..40],FIRST);
+  let writes=disk.writes;
+  assert!(selected_path_operation_on_device(&mut table,admin,3,path,
+   "",0,&mut SECOND.to_vec(),40,&mut disk).is_err());
+  assert_eq!(disk.writes,writes);
+  let token=operation_on_selected_volume(&mut table,1,files,0,READ,
+   path,&mut[],&mut disk,receipt).unwrap();
+  let before=(disk.reads,disk.writes);
+  assert_eq!(selected_path_operation_on_device(&mut table,admin,5,path,
+   "",0,&mut SECOND.to_vec(),40,&mut disk),Err(FsError::InvalidName));
+  assert_eq!((disk.reads,disk.writes),before);
+  assert_eq!(operation_on_selected_volume(&mut table,5,files,token,0,"",
+   &mut[],&mut disk,receipt),Ok(0));
+  assert_eq!(selected_path_operation_on_device(&mut table,admin,5,path,
+   "",0,&mut SECOND.to_vec(),40,&mut disk),Ok(0));
+  let mut reboot=FileHandles::new();
+  prepare_selected_volume_kernel(&mut reboot,&mut disk,receipt).unwrap();
+  let reader=reboot.bind_process(2).unwrap();
+  body.fill(0xa5);
+  assert_eq!(selected_path_operation_on_device(&mut reboot,reader,4,path,
+   "",0,&mut body,0,&mut disk),Ok(40));
+  assert_eq!(&body[..40],SECOND);
+ }
+
  #[test]fn desktop_selected_path_crud_range_and_reboot_share_one_real_volume(){
   let (mut disk,receipt)=disk();let mut table=FileHandles::new();
   prepare_selected_volume_kernel(&mut table,&mut disk,receipt).unwrap();

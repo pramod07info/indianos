@@ -75,3 +75,12 @@ is a pure validated value; editing, cursor motion and undo cannot send a
 storage request. Invalid input, empty-save rejection and capacity handling
 are covered by host tests. The isolated library also builds for
 x86_64-unknown-none; it is not linked into Terminal or the compositor.
+
+One actual selected-volume host test now verifies a complete forty-byte
+create, exact read, overwrite, and cold mount/readback, including literal
+LF and trailing spaces. It uses the existing COW disk and PID1/PID2
+credentials: PID2 cannot create, a duplicate create is refused, and a
+foreign live reader prevents replacement until closed. The legacy handle
+table rejects PID3 binding outright; this test does not claim live
+Terminal-to-Init IPC admission or any changed permissions. No production
+kernel operation has been modified.
