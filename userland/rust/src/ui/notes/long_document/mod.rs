@@ -22,6 +22,7 @@ pub mod fragmented_read;
 pub mod fragmented_transport;
 pub mod large_request;
 pub mod large_save;
+pub mod selection;
 #[cfg(any(test,feature="desktop-init"))]
 pub mod fragmented_exchange;
 fn supported_text_bytes(text:&[u8])->bool{
