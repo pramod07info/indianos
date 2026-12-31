@@ -3713,9 +3713,11 @@ impl Manager{
     let status:&[u8]=if page==OrganizerPage::FocusMode{
      let mode=&self.organizer.focus_layout;let tiled=self.floating.is_some();
      if tiled{b"RESTORE FLOATING".as_slice()}
-     else if mode.proposed(&self.frame,tiled).is_some(){b"REVIEW BEFORE APPLY"}
+     else if mode.proposed(&self.frame,tiled).is_some(){
+      if mode.has_reference(){b"REVIEW SWITCH"}else{b"REVIEW BEFORE APPLY"}
+     }
      else if mode.has_review(){b"LAYOUT CHANGED"}
-     else if mode.can_restore(&self.frame,tiled){b"RESTORE ORIGINAL"}
+     else if mode.can_restore(&self.frame,tiled){b"SWITCH OR RESTORE"}
      else if mode.has_reference(){b"STALE RESTORE REF"}
      else{b"CHOOSE FOCUS APP"}
     }else{status};

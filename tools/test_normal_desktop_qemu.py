@@ -6853,7 +6853,7 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(applied,"desktop-active-app","TERMINAL ACTIVE")
     verify_text_pixels(applied,"organizer-focus-term-live",focus_center)
     verify_text_pixels(applied,"organizer-focus-term-next",original_term)
-    verify_text_pixels(applied,"organizer-focus-status","RESTORE ORIGINAL")
+    verify_text_pixels(applied,"organizer-focus-status","SWITCH OR RESTORE")
     acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
     park_preview()
     restored=shot("focus-layout-exact-restored")

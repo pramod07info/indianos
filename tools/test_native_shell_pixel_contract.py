@@ -76,8 +76,17 @@ def verify(output: Path, width: int, height: int) -> None:
         verify_text_pixels(review,"organizer-focus-"+field,value)
     applied=frame("focus-layout-terminal-applied")
     for field,value in (("term-live",center),("term-next",live_term),("files-state","ACTIVE"),
-                        ("term-state","VISIBLE"),("status","RESTORE ORIGINAL")):
+                        ("term-state","VISIBLE"),("status","SWITCH OR RESTORE")):
         verify_text_pixels(applied,"organizer-focus-"+field,value)
+    switch=frame("focus-layout-switch-review")
+    for field,value in (("files-live",live_files),("term-live",center),("files-next",center),
+                        ("term-next",live_term),("files-state","ACTIVE"),("term-state","HIDDEN"),
+                        ("status","REVIEW SWITCH")):
+        verify_text_pixels(switch,"organizer-focus-"+field,value)
+    switched=frame("focus-layout-switch-applied")
+    for field,value in (("files-live",center),("term-live",live_term),("files-next",live_files),
+                        ("term-next",live_term),("status","SWITCH OR RESTORE")):
+        verify_text_pixels(switched,"organizer-focus-"+field,value)
     restored=frame("focus-layout-restored")
     for field,value in (("files-live",live_files),("term-live",live_term),("files-next","NONE"),
                         ("term-next","NONE"),("status","CHOOSE FOCUS APP")):

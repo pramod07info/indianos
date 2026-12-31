@@ -68,6 +68,9 @@ fn main(){
         capture(&mut focus,out,"focus-layout-empty");
         click(&mut focus,278,h-255);capture(&mut focus,out,"focus-layout-terminal-review");
         click(&mut focus,278,h-72);capture(&mut focus,out,"focus-layout-terminal-applied");
+        click(&mut focus,94,h-255);capture(&mut focus,out,"focus-layout-switch-review");
+        click(&mut focus,278,h-72);capture(&mut focus,out,"focus-layout-switch-applied");
+        click(&mut focus,278,h-255);click(&mut focus,278,h-72);
         click(&mut focus,470,h-72);capture(&mut focus,out,"focus-layout-restored");
         click(&mut focus,94,h-255);capture(&mut focus,out,"focus-layout-files-review");
         click(&mut focus,94,h-72);capture(&mut focus,out,"focus-layout-cancelled");
