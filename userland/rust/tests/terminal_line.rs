@@ -2634,3 +2634,15 @@ fn native_256_byte_files_handoff_requires_confirmation_and_exact_read_identity()
     assert_eq!(notes.fields()[0],b"EDIT large C01");
     assert_eq!(notes.key(b'\t'),N::Close);
 }
+
+#[test]
+fn native_larger_note_selection_marks_only_actual_visible_document_cells(){
+    use desktop_notes::{Action as N,Notes};
+    let mut f=Notes::new();f.key(b'n');f.key(b'a');f.key(0x10);
+    for &k in b"hello world"{f.key(k);}
+    f.key(0x10);f.key(b's');for _ in 0..5{f.key(b'l');}
+    assert_eq!(f.selection_masks(),[0,0b11111<<7,0]);
+    assert_eq!(f.document_rows(),[false,true,true]);
+    assert_eq!(f.key(b'\t'),N::Paint);assert_eq!(f.selection_masks(),[0;3]);
+    f.key(b'\t');assert_eq!(f.selection_masks(),[0;3]);
+}
