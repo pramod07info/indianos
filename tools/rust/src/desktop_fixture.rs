@@ -361,6 +361,12 @@ fn main(){
             let mut buf=[0u8;72];let n=fs.read(name,&mut buf).unwrap();
             assert_eq!(&buf[..n],data);
         }
+        // Use the narrower Notes catalog budget as well as Files' 72-byte
+        // ABI. Real source order must be deliberately different from numeric
+        // order, and every expected entry must fit without truncation.
+        let mut listing=[0u8;63];
+        let n=fs.list_dir("/shared",&mut listing).unwrap();
+        assert_eq!(&listing[..n],b"f:readme\nf:longnote\nf:binary\nf:file10\nf:file2\nf:file02\nf:file1\n");
         drop(fs);assert_eq!(disk.sectors,prior);
     }
     #[test]fn partition_faults_are_crc_valid_isolated_and_rejected_for_the_named_reason(){
