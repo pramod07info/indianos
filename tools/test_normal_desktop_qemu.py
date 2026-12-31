@@ -663,6 +663,10 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         suffix = field.removeprefix("calculator-summary-")
         x, offset, count = (174,{"count":249,"min":226,"max":203,"total":180}[suffix],174)
         y=height-offset
+    elif field.startswith("unit-review-"):
+        suffix=field.removeprefix("unit-review-")
+        x,offset,count=42,{"source":249,"input":226,"destination":203,"result":180,"accuracy":157}[suffix],306
+        y=height-offset
     elif field.startswith("decimal-memory-"):
         suffix=field.removeprefix("decimal-memory-")
         x,offset,count={"register":(174,249,174),"input":(174,226,174),"next":(174,203,174),
@@ -900,7 +904,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-history-", "decimal-memory-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
+    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-history-", "decimal-memory-", "unit-review-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
@@ -6019,6 +6023,27 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     enter_utility("x")
     click(utility_park,(310,height-274));click(utility_park,(100,height-58));click(utility_park,(250,height-166))
     verify_text_pixels(shot("decimal-memory-recalled"),"decimal-calc-value","4.666")
+    enter_utility("x","1","0","0")
+    click(utility_park,(310,height-274));click(utility_park,(250,height-58))
+    verify_text_pixels(shot("unit-review-menu"),"settings-title","UNIT CONVERTER")
+    press("ret",selected)
+    temp=shot("unit-review-celsius")
+    for field,value in (("source","CELSIUS"),("input","100"),("destination","FAHRENHEIT"),
+                        ("result","212"),("accuracy","EXACT CONVERSION")):
+        verify_text_pixels(temp,"unit-review-"+field,value)
+    click(utility_park,(250,height-90))
+    temp_reverse=shot("unit-review-fahrenheit")
+    for field,value in (("source","FAHRENHEIT"),("destination","CELSIUS"),("result","37.777"),
+                        ("accuracy","TRUNCATED 3 PLACES")):
+        verify_text_pixels(temp_reverse,"unit-review-"+field,value)
+    click(utility_park,(100,height-90));click(utility_park,(100,height-203))
+    verify_text_pixels(shot("unit-review-metres"),"unit-review-result","328.083")
+    click(utility_park,(100,height-90));click(utility_park,(100,height-169))
+    verify_text_pixels(shot("unit-review-kilometres"),"unit-review-result","62.137")
+    click(utility_park,(100,height-90));click(utility_park,(100,height-135))
+    verify_text_pixels(shot("unit-review-kilograms"),"unit-review-result","220.462")
+    click(utility_park,(100,height-90));click(utility_park,(100,height-90));click(utility_park,(100,height-90))
+    verify_text_pixels(shot("unit-review-input-kept"),"decimal-calc-value","100")
     click(utility_park,(310,height-62)) # Return to the original integer entry.
     integer_again=shot("decimal-mode-integer-return")
     for field,value in (("title","CALCULATOR"),("first","9"),("operator","ADD"),

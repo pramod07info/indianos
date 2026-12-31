@@ -1836,7 +1836,7 @@ class NormalDesktopControls(unittest.TestCase):
             # exact retained history after explicit Clear. Keep all earlier
             # checks and require this new ordered sequence independently.
             # Division/remainder adds 33 actual quotient/rational/decimal and return checks.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 695)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 709)
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
                     ("calculator-history-result","16")]
@@ -1866,6 +1866,11 @@ class NormalDesktopControls(unittest.TestCase):
                     ("decimal-calc-value","4.666")]
             relevant=[i for i in actual if i[0].startswith("decimal-memory-") or i in memory[-2:]]
             self.assertTrue(any(relevant[i:i+len(memory)]==memory for i in range(len(relevant))))
+            self.assertEqual([entry[1] for entry in actual if entry[0]=="unit-review-result"],
+                             ["212","37.777","328.083","62.137","220.462"])
+            self.assertEqual([entry[1] for entry in actual if entry[0]=="unit-review-accuracy"],
+                             ["EXACT CONVERSION","TRUNCATED 3 PLACES"])
+
 
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-byte-order"],
                 ["BYTE ORDER VIEW","BIG ENDIAN","80 00 00 01","LITTLE ENDIAN","01 00 00 80","NO MEMORY READ","80 00 00 01","16 BIT WORD HALVES","HIGH WORD","LOW WORD","SIGNED WORD HALVES","80 00 00 01","SWAP PREVIEW ONLY","80 00 00 01","80 00 00 01"])
