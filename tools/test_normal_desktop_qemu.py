@@ -10234,6 +10234,124 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
         print("Longer Notes: explicit create/replace/copy, duplicate rejection, exact 40-byte cold readback and unchanged read-only media PASS",flush=True)
 
 
+LARGER_NOTE_BODY = LONGER_NOTE_FIRST[:21] + b"abcdefghijklmnopqrst" * 11 + b"fifteenletters "
+LARGER_COMMIT = "desktop broker committed complete fragmented named mutation and refreshed Files"
+LARGER_READ = "desktop broker complete bounded descriptor snapshot"
+
+
+def larger_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: Path,
+                              original: bytes, folder: Path, revision: str,
+                              viewport: tuple[int,int]) -> None:
+    """Physical 256-byte Notes create, explicit save, and read-only cold reopen."""
+    body=LARGER_NOTE_BODY
+    assert len(body)==256 and body[-1:]==b" "
+    with tempfile.TemporaryDirectory(prefix="larger-document-") as temporary:
+        disk=Path(temporary)/"larger-document.raw"
+        disk.write_bytes(original)
+        checked_run([str(fixture_tool),"--verify-long-note",str(disk),"absent"])
+        for index in range(2):
+            name=f"larger-document-cold-{index+1}"
+            before=disk.read_bytes()
+            proc,sock,session=spawn(qemu,iso,ovmf,disk,folder,name)
+            def shot(label):
+                frame=settled_frame(session,folder/f"{name}-{label}.ppm")
+                if frame[:2]!=viewport:raise AssertionError("Larger document viewport mismatch")
+                return frame
+            def no_commit(since):
+                if any(marker.encode() in session.output[since:] for marker in (NAMED_COMMIT,LARGER_COMMIT)):
+                    raise AssertionError("Larger Notes issued a mutation without explicitly submitted save")
+            try:
+                session.until(READY,45)
+                acknowledged_key(session,"2","R031.1 user switched to Terminal app")
+                acknowledged_key(session,"n")
+                verify_text_pixels(shot("menu"),"terminal","HOME CANVAS NOTES",(0,-58))
+                acknowledged_key(session,"n" if index==0 else "o")
+                type_named_command(session,"longdoc")
+                choice=shot("mode")
+                verify_text_pixels(choice,"terminal","UP 256 BYTE EDITOR",(0,-19))
+                start=len(session.output)
+                acknowledged_key(session,"up")
+                if index==0:
+                    verify_document_text_pixels(shot("editor"),"EDIT longdoc C01",(0,-58))
+                    type_longer_document_text(session,body[:20].decode())
+                    acknowledged_key(session,"down")
+                    type_longer_document_text(session,body[21:].decode())
+                    draft=shot("full-draft")
+                    verify_document_text_pixels(draft,"EDIT longdoc C16",(0,-58))
+                    verify_document_text_pixels(draft,">"+body[-15:].decode(),(0,-38))
+                    acknowledged_key(session,"x")
+                    verify_text_pixels(shot("limit"),"terminal","256 BYTE LIMIT")
+                    no_commit(start)
+                    if LARGER_READ.encode() in session.output[start:]:
+                        raise AssertionError("Creating a larger draft requested a read")
+                    acknowledged_key(session,"ret")
+                    preview=shot("preview")
+                    verify_document_text_pixels(preview,"SAVE longdoc",(0,-58))
+                    verify_text_pixels(preview,"terminal","ENT SAVE TAB L007/007R")
+                    no_commit(start)
+                    acknowledged_key(session,"tab")
+                    verify_document_text_pixels(shot("cancelled"),"EDIT longdoc C16",(0,-58))
+                    no_commit(start)
+                    acknowledged_key(session,"ret")
+                    start=acknowledged_key(session,"ret")
+                    session.until(LARGER_COMMIT,30,since=start)
+                    saved=shot("saved")
+                    verify_document_text_pixels(saved,"SAVED longdoc",(0,-58))
+                    verify_document_text_pixels(saved," "+body[:20].decode(),(0,-38))
+                else:
+                    confirm=shot("confirm")
+                    verify_text_pixels(confirm,"terminal","OPEN 256 BYTE NOTE",(0,-58))
+                    verify_document_text_pixels(confirm,"longdoc",(0,-38))
+                    if LARGER_READ.encode() in session.output[start:]:
+                        raise AssertionError("Larger document read before explicit Enter")
+                    start=acknowledged_key(session,"ret")
+                    session.until(LARGER_READ,30,since=start)
+                    opened=shot("opened")
+                    verify_document_text_pixels(opened,"EDIT longdoc C01",(0,-58))
+                    verify_document_text_pixels(opened,">"+body[:20].decode(),(0,-38))
+                    # Walk the actual cursor vertically through every wrapped
+                    # page without typing or dispatching another storage read.
+                    acknowledged_key(session,"up")
+                    for _ in range(12):acknowledged_key(session,"down")
+                    verify_text_pixels(shot("last-row-tools"),"terminal","TOOLS R013 C01 C COPY",(0,-58))
+                    acknowledged_key(session,"tab")
+                    last=shot("last-row")
+                    verify_document_text_pixels(last,">"+body[-15:].decode(),(0,-38))
+                    no_commit(start)
+                    acknowledged_key(session,"ret")
+                    verify_text_pixels(shot("unchanged"),"terminal","NO CHANGES TO SAVE")
+                    no_commit(start)
+                acknowledged_key(session,"tab")
+                verify_text_pixels(shot("returned-menu"),"terminal","HOME CANVAS NOTES",(0,-58))
+                acknowledged_key(session,"tab")
+                verify_text_pixels(shot("closed"),"terminal","TERMINAL READY N NOTES")
+                commits=session.output.count(LARGER_COMMIT.encode())
+                if commits!=(1 if index==0 else 0) or session.output.count(NAMED_COMMIT.encode())!=0:
+                    raise AssertionError("Unexpected larger document mutation count")
+                shutdown_at=end_session_with_confirmation(session)
+                session.until(STOPPED,20,since=shutdown_at)
+                session.drain_serial(0.1);verify_runtime(bytes(session.output),shutdown_at)
+            except Exception as error:
+                capture_boot_failure(session,folder,name,error);raise
+            finally:
+                close(proc,sock,session,folder/f"{name}.serial.log")
+            actual=disk.read_bytes()
+            verify_guard(original,actual)
+            if index==1 and actual!=before:raise AssertionError("Larger read-only cold boot changed media")
+            checked_run([str(fixture_tool),"--verify-long-note",str(disk),body.hex()])
+            (folder/f"{name}-exact-readback.json").write_text(json.dumps({
+                 "revision":revision,"viewport":list(viewport),"boot":index+1,"bytes":len(body),
+                 "body_sha256":hashlib.sha256(body).hexdigest(),"fixture_sha256":hashlib.sha256(actual).hexdigest(),
+                 "exact_selected_volume_readback":True,"read_only_boot":index==1,
+            },sort_keys=True)+"\n")
+        files=sorted(p for p in folder.iterdir() if p.is_file() and p.name.startswith("larger-document-cold-"))
+        manifest={"revision":revision,"viewport":list(viewport),"boots":2,
+            "iso_sha256":hashlib.sha256(iso.read_bytes()).hexdigest(),
+            "artifacts":[{"name":p.name,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()} for p in files]}
+        (folder/"larger-document-manifest.json").write_text(json.dumps(manifest,sort_keys=True,indent=2)+"\n")
+        print("Larger Notes: explicit 256-byte create, exact cold readback and unchanged read-only media PASS",flush=True)
+
+
 def write_failure_config(folder: Path) -> Path:
     path = folder / "reject-storage-writes.ini"
     path.write_text('[inject-error]\nevent = "write_aio"\nerrno = "5"\n'
@@ -11907,6 +12025,9 @@ def main() -> None:
         if longer_revision is not None:
             viewport=tuple(map(int,args.longer_document_viewport.split("x")))
             timed_phase("longer-document-cold-boots",longer_document_cold_boots,args.qemu,
+                        args.iso.resolve(),args.ovmf.resolve(),args.fixture_tool.resolve(),
+                        original,artifacts,longer_revision,viewport)
+            timed_phase("larger-document-cold-boots",larger_document_cold_boots,args.qemu,
                         args.iso.resolve(),args.ovmf.resolve(),args.fixture_tool.resolve(),
                         original,artifacts,longer_revision,viewport)
             return
