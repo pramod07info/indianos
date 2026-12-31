@@ -199,7 +199,16 @@ or Replay explicitly restores a completed value or stages the original
 operands only when no unfinished input would be replaced. Replay requires
 a separate Equal. Clear List has a separate confirmation and keeps the
 current value; CLR keeps the history. This is independent, volatile decimal
-history, not integer history, memory sharing, or persistent storage. Leaving the calculator, closing the launcher,
+history, not integer history, memory sharing, or persistent storage.
+The decimal History page also opens **Memory**. Store, Add and Sub use the
+current valid three-place input without changing it or the retained expression.
+The preview shows the exact next register value (or an out-of-range message)
+without performing the operation. Clear affects only that register; Undo and
+Redo recover one actual register change. Recall requires an idle/result
+calculator and returns to the keypad, preserving unfinished expressions and
+rejected input. The register and its recovery are separate from integer memory.
+The native two-resolution focused glyph and route tests cover this behavior;
+the physical QEMU memory journey must still run on the merged candidate. Leaving the calculator, closing the launcher,
 or authenticated input loss clears both modes. The same bounded native
 keypad geometry, keyboard dispatcher and focus/contrast rules are reused.
 Host tests cover both viewport sizes and complete glyphs; real QEMU input
