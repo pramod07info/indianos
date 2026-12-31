@@ -94,6 +94,12 @@ impl Pane {
     pub fn reader_left_from_pointer(&mut self,first:bool)->bool{
         if !self.active||self.reader.editing(){return false;}
         match self.page{
+            Page::Overview=>{
+                if first{
+                    if self.listing_status==ListingStatus::Ready{self.key(b'n');}
+                }else{self.key(b'r');}
+                true
+            },
             Page::Reader=>{
                 let key=if first{b'x'}else if self.reader.query().is_empty(){b'h'}else{b'a'};
                 self.reader_key(key);true
@@ -117,6 +123,8 @@ impl Pane {
         if !self.active{return;}
         if self.page==Page::Listing&&self.filter_draft.is_none()&&self.listing_status==ListingStatus::Ready{
             self.open_reader(false);
+        }else if self.page==Page::Overview{
+            self.key(b'\t');
         }else if matches!(self.page,Page::Reader|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange)&&!self.reader.editing(){
             // The right lane now displays BACK, not O READ. Use the same
             // listing return as physical Tab. Never interpret a query
@@ -286,6 +294,10 @@ impl Pane {
             match key {
                 b'v' => *self = Self::new(),
                 b'\t' => { self.page = Page::Listing; self.preview_len = 0; }
+                b'n' if self.listing_status==ListingStatus::Ready => {
+                    self.model.sort_by_natural_name();self.page=Page::Listing;
+                    self.set_preview(b"NATURAL SORT APPLIED");
+                },
                 b'r' => self.refresh(),
                 b'y' | b'z' => self.open_listing_tool(key),
                 _ => {}

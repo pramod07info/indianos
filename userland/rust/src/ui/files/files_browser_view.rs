@@ -183,7 +183,7 @@ pub fn overview_fields(browser: &Browser, status: ListingStatus) -> [Field; FIEL
         }
         rows[5].push(b"CURRENT FILTERS APPLY");
     }
-    rows[6].push(b"R REFRESH TAB BACK");
+    rows[6].push(if status==ListingStatus::Ready{b"N NUM  R REFRESH BACK"}else{b"       R REFRESH BACK"});
     rows
 }
 

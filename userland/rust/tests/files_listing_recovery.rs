@@ -1644,3 +1644,17 @@ fn natural_name_order_is_exact_total_and_survives_saved_view_restore(){
     assert_eq!(b.apply_view(),Ok(()));assert_eq!(b.order(),Order::NaturalAscending);
     assert_eq!(b.scope(),Scope::Files);assert_eq!(b.selected(),selected);
 }
+
+#[test]
+fn overview_numeric_sort_label_and_saved_view_preview_have_exact_readonly_fields(){
+    use files_browser_view::{overview_fields,ListingStatus,saved_view_current_fields,saved_view_fields};
+    let mut b=Browser::new();b.refresh(b"f:file10\nf:file2\n").unwrap();
+    let fields=overview_fields(&b,ListingStatus::Ready);
+    assert_eq!(fields[6].bytes(),b"N NUM  R REFRESH BACK");
+    assert_eq!(overview_fields(&b,ListingStatus::Unavailable)[6].bytes(),b"       R REFRESH BACK");
+    b.sort_by_natural_name();assert_eq!(b.save_view(),b"VIEW SAVED");
+    let rows=saved_view_current_fields(&b,ListingStatus::Ready);
+    assert_eq!(rows[2].bytes(),b"ALL NATURAL SORT");
+    let slots=saved_view_fields(&b,ListingStatus::Ready,b"");
+    assert!(slots.iter().any(|field|field.bytes().windows(3).any(|v|v==b"NUM")));
+}
