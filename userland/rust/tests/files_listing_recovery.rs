@@ -1812,3 +1812,43 @@ fn shared_filter_chooser_reports_actual_counts_even_when_selection_is_excluded()
     assert_eq!(b.return_previous_listing(),Ok(()));assert_eq!(b.query(),b"file");
     assert_eq!(view_choice(6,2),None);assert_eq!(view_choice(3,3),None);
 }
+
+#[test]
+fn direct_view_preview_matches_every_applied_choice_across_scopes_and_query_modes(){
+    use files_browser::{Match,Order,Scope,ViewChoice};
+    use files_browser_view::{sort_mode_fields,view_choice,ListingStatus};
+    for scope in [Scope::All,Scope::Files,Scope::Folders]{
+        for query in [b"".as_slice(),b"file",b"txt",b"no-match"]{
+            let mut b=Browser::new();
+            b.refresh(b"f:file2.txt\nf:File10.txt\nd:files\nf:file02\nf:z.TXT\n").unwrap();
+            b.set_scope(scope);for &c in query{b.filter_key(c);}
+            for matching in [Match::Contains,Match::Prefix,Match::Suffix,Match::Exact]{
+                while b.matching()!=matching{b.cycle_matching();}
+                for order in [Order::Source,Order::NaturalDescending,Order::FoldedAscending]{
+                    b.choose_order(order);
+                    for page in 0..6{
+                        let fields=sort_mode_fields(&b,ListingStatus::Ready,page);
+                        for row in 0..3{
+                            let choice=view_choice(page,row).unwrap();
+                            let old=b.selected();let before=b.current_view();
+                            let (rank,count)=b.preview_view_choice(choice);
+                            let mut applied=b.clone();let changed=applied.choose_view(choice);
+                            let (ranked,n)=applied.ordered_matches();assert_eq!(count,n);
+                            let actual=old.and_then(|e|ranked[..n].iter().position(|v|*v==Some(e))).map_or(0,|i|i+1);
+                            assert_eq!(rank,actual);assert_eq!(applied.selected(),if rank>0{old}else{ranked[0]});
+                            if changed{applied.return_previous_listing().unwrap();assert_eq!(applied.selected(),old);}
+                            assert_eq!(before.order,b.order());assert_eq!(before.query(),b.query());assert_eq!(old,b.selected());
+                            assert!(fields[2+row].bytes().len()<=22);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Eighteen minimal names fit the real bounded snapshot; ensure two-
+    // digit ranks and counts fit the longest row, with no suffix clipping.
+    let mut b=Browser::new();b.refresh(b"f:a\nf:b\nf:c\nf:d\nf:e\nf:f\nf:g\nf:h\nf:i\nf:j\nf:k\nf:l\nf:m\nf:n\nf:o\nf:p\nf:q\nf:r\n").unwrap();
+    b.at_edge(true);
+    assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,2)[3].bytes(),b"  B CASELESS A-Z 18/18");
+    assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,3)[2].bytes(),b"> A ALL ENTRIES 18/18");
+}
