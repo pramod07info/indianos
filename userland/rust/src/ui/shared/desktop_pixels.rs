@@ -18,11 +18,15 @@ pub struct State{
  window:u32,commands:[Command;COMMAND_LIMIT],count:usize,
  #[cfg(any(test,feature="desktop-terminal"))]
  document_mask:u8,
+ #[cfg(any(test,feature="desktop-terminal"))]
+ selection_masks:[u32;COMMAND_LIMIT],
 }
 impl State{
  pub const fn new(window:u32)->Self{Self{window,commands:[Command::EMPTY;COMMAND_LIMIT],count:0,
   #[cfg(any(test,feature="desktop-terminal"))]
   document_mask:0,
+  #[cfg(any(test,feature="desktop-terminal"))]
+  selection_masks:[0;COMMAND_LIMIT],
  }}
  pub fn from_commands(window:u32,commands:&[Command])->Option<Self>{
   if !matches!(window,1|2)||commands.len()>COMMAND_LIMIT{return None;}
@@ -35,12 +39,16 @@ impl State{
  }
  /// Validate the next retained command before changing the private model.
  /// A replacement changes only its existing field, including old glyph pixels.
- pub fn prepare(&mut self,wire:&[u8;64])->Option<Dirty>{self.prepare_style(wire,false)}
+ pub fn prepare(&mut self,wire:&[u8;64])->Option<Dirty>{self.prepare_style(wire,false,0)}
  /// Only PID3's exact Notes header/text fields may select the local
  /// case-sensitive face. Kernel command and canvas authority stay unchanged.
  #[cfg(any(test,feature="desktop-terminal"))]
- pub fn prepare_document_text(&mut self,wire:&[u8;64])->Option<Dirty>{self.prepare_style(wire,true)}
- fn prepare_style(&mut self,wire:&[u8;64],document:bool)->Option<Dirty>{
+ pub fn prepare_document_text(&mut self,wire:&[u8;64])->Option<Dirty>{self.prepare_style(wire,true,0)}
+ #[cfg(any(test,feature="desktop-terminal"))]
+ pub fn prepare_document_highlight(&mut self,wire:&[u8;64],mask:u32)->Option<Dirty>{
+  self.prepare_style(wire,true,mask)
+ }
+ fn prepare_style(&mut self,wire:&[u8;64],document:bool,highlight:u32)->Option<Dirty>{
   let mut command=Command::parse(wire).ok()?;
   if !valid(command,self.window){return None;}
   #[cfg(any(test,feature="desktop-terminal"))]
@@ -48,8 +56,12 @@ impl State{
     command.x==notes_menu_layout::FIELD_X&&notes_menu_layout::FIELD_ROWS[..3].contains(&command.y)&&
     command.width==notes_menu_layout::FIELD_WIDTH&&command.height==notes_menu_layout::FIELD_HEIGHT&&
     command.rgb==0xffffff){return None;}
+  #[cfg(any(test,feature="desktop-terminal"))]
+  if highlight!=0&&(!document||!notes_menu_layout::FIELD_ROWS[1..3].contains(&command.y)||
+      command.text_len>21||highlight&1!=0||highlight>>22!=0||
+      highlight>>(u32::from(command.text_len)+1)!=0){return None;}
   #[cfg(not(any(test,feature="desktop-terminal")))]
-  let _=document;
+  let _=(document,highlight);
   let index=if command.operation==REPLACE_TEXT{
    let index=self.commands[..self.count].iter().position(|old|
     old.operation==TEXT&&old.x==command.x&&old.y==command.y&&
@@ -61,6 +73,7 @@ impl State{
   {
    const _:()=assert!(COMMAND_LIMIT<=8);
    if document{self.document_mask|=1<<index;}else{self.document_mask&=!(1<<index);}
+   self.selection_masks[index]=highlight;
   }
   if index==self.count{self.count+=1;}
   Some(Dirty{x:command.x,y:command.y,width:command.width,height:command.height})
@@ -114,6 +127,18 @@ impl State{
    }
    let ty=cy-top;
    if ty>=14{continue;}
+   #[cfg(any(test,feature="desktop-terminal"))]
+   {
+    let mask=self.selection_masks[_index];
+    if mask!=0{
+     let first=(from-left)/12;let last=((to-left-1)/12+1).min(22);
+     for cell in first..last{
+      if mask&(1<<cell)==0{continue;}
+      let a=from.max(left+cell*12);let b=to.min(left+(cell+1)*12);
+      if a<b{out[a-start..b-start].fill(0xff28557a);}
+     }
+    }
+   }
    // Look up each intersecting glyph once, then paint only its occupied
    // two-pixel runs. Transparent glyph gaps retain preceding commands.
    let first=(from-left)/12;
