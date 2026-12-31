@@ -6886,6 +6886,21 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(shot("focus-layout-files-review"),"organizer-focus-term-state","HIDDEN")
     click(278,72);park_preview()
     verify_text_pixels(shot("focus-layout-files-applied"),"organizer-focus-files-live",focus_center)
+    # The live status tray exposes the retained reference and can open the
+    # same review directly from Window Details, without restoring or moving.
+    click(602,24);click(width-90,height-22);park_preview()
+    status_focus=shot("focus-layout-status-ready")
+    verify_text_pixels(status_focus,"status-tray-title","DESKTOP STATUS")
+    verify_text_pixels(status_focus,"status-tray-detail","FOCUS RESTORE READY",(0,69))
+    panel=width-434
+    click(panel+42,height-228);park_preview()
+    verify_text_pixels(shot("focus-layout-status-windows"),"status-tray-title","WINDOW DETAILS")
+    click(panel+242,height-265);park_preview()
+    reopened=shot("focus-layout-status-reopened")
+    verify_text_pixels(reopened,"organizer-title","FOCUS LAYOUT")
+    verify_text_pixels(reopened,"desktop-active-app","FILES ACTIVE")
+    verify_text_pixels(reopened,"organizer-focus-files-live",focus_center)
+    verify_text_pixels(reopened,"organizer-focus-status","SWITCH OR RESTORE")
     click(470,72);click(602,24)
     move_pointer(session,pointer,center);pointer=center
     if shot("focus-layout-baseline-restored")!=baseline:
