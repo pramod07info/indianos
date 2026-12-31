@@ -232,35 +232,40 @@ mod tests{
   type_keys(&mut c,b"e2=");assert_eq!(text(c),b"1.25");
   type_keys(&mut c,b".5");assert_eq!(text(c),b"0.5");
  }
+ fn native_fixture(w:u16,h:u16)->super::super::Manager{
+  use super::super::Manager;
+  let mut wire=[0u8;64];wire[..4].copy_from_slice(b"IWM1");wire[4..8].copy_from_slice(&1u32.to_le_bytes());
+  wire[8..10].copy_from_slice(&w.to_le_bytes());wire[10..12].copy_from_slice(&h.to_le_bytes());wire[12]=1;
+  for (at,x,y) in [(16,45u16,75u16),(32,290,170)]{
+   for (off,v) in [(0,x),(2,y),(4,320),(6,240)]{wire[at+off..at+off+2].copy_from_slice(&v.to_le_bytes());}
+   wire[at+8]=1;
+  }
+  let mut m=Manager::new(&wire).unwrap();
+  m.control(b"Ka").unwrap();m.control(b"Ks").unwrap();
+  for k in b"commands"{m.control(&[b'Q',*k]).unwrap();}m.control(b"K\n").unwrap();
+  for k in b"math"{m.control(&[b'Q',*k]).unwrap();}m.control(b"K\n").unwrap();
+  m
+ }
+ fn click_native(m:&mut super::super::Manager,x:u16,y:u16){
+  let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();
+  m.control(&[b'M',a,b,c,d,1]).unwrap();m.control(&[b'M',a,b,c,d,0]).unwrap();
+ }
  #[test]fn native_decimal_mode_is_an_explicit_modal_and_preserves_the_integer_session(){
-  use super::super::{Manager,SettingsPage,desktop_launch};
+  use super::super::{SettingsPage,desktop_launch};
   for (w,h) in [(640u16,480u16),(1280,800)]{
-   let mut wire=[0u8;64];wire[..4].copy_from_slice(b"IWM1");wire[4..8].copy_from_slice(&1u32.to_le_bytes());
-   wire[8..10].copy_from_slice(&w.to_le_bytes());wire[10..12].copy_from_slice(&h.to_le_bytes());wire[12]=1;
-   for (at,x,y) in [(16,45u16,75u16),(32,290,170)]{
-    for (off,v) in [(0,x),(2,y),(4,320),(6,240)]{wire[at+off..at+off+2].copy_from_slice(&v.to_le_bytes());}
-    wire[at+8]=1;
-   }
-   let mut m=Manager::new(&wire).unwrap();let original=m.frame.windows;
-   let click=|m:&mut Manager,x:u16,y:u16|{
-    let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();
-    m.control(&[b'M',a,b,c,d,1]).unwrap();m.control(&[b'M',a,b,c,d,0]).unwrap();
-   };
-   m.control(b"Ka").unwrap();m.control(b"Ks").unwrap();
-   for k in b"commands"{m.control(&[b'Q',*k]).unwrap();}m.control(b"K\n").unwrap();
-   for k in b"math"{m.control(&[b'Q',*k]).unwrap();}m.control(b"K\n").unwrap();
+   let mut m=native_fixture(w,h);let original=m.frame.windows;
    for k in b"7+"{m.control(&[b'U',*k]).unwrap();}
    let integer=m.calculator;
-   click(&mut m,205,h-274);
+   click_native(&mut m,205,h-274);
    assert!(m.settings==Some(SettingsPage::DecimalCalculator));
    assert_eq!(m.acknowledgement_mode(),desktop_launch::UTILITY_INPUT);
    for k in b"0.1+0.2="{m.control(&[b'U',*k]).unwrap();}
    assert_eq!(text(m.decimal_calculator),b"0.3");assert_eq!(m.calculator,integer);
    // Real point button begins a fresh fractional entry after the result.
-   click(&mut m,150,h-62);click(&mut m,150,h-124);
+   click_native(&mut m,150,h-62);click_native(&mut m,150,h-124);
    assert_eq!(text(m.decimal_calculator),b"0.2");
    let decimal=m.decimal_calculator;
-   click(&mut m,310,h-62);assert!(m.settings==Some(SettingsPage::Calculator));
+   click_native(&mut m,310,h-62);assert!(m.settings==Some(SettingsPage::Calculator));
    assert_eq!(m.launcher_focus,Some(desktop_calculator::DECIMAL_ENTRY));assert_eq!(m.calculator,integer);
    m.control(b"K\n").unwrap();assert_eq!(m.decimal_calculator,decimal);
    // Authenticated input loss resets both registers, not focus/windows.
@@ -301,6 +306,46 @@ mod tests{
    }
   }}}
   assert_eq!(format_value(0,true,Some(0)).0[..3],*b"-0.");
+ }
+
+ #[test]fn native_decimal_glyphs_fit_both_viewports_contrast_and_large_labels_without_clipping(){
+  use super::super::{Manager,font,HIGH_CONTRAST,STRONG_FOCUS,SettingsPage};
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=native_fixture(w,h);click_native(&mut m,205,h-274);
+   for k in b"s999999.999+0.001"{m.control(&[b'U',*k]).unwrap();}
+   let before=m.decimal_calculator;
+   let [x1,x2]=(w-8).to_le_bytes();let [y1,y2]=100u16.to_le_bytes();
+   m.control(&[b'M',x1,x2,y1,y2,0]).unwrap();
+   let check=|m:&Manager,large:bool,ink:u32,x:usize,off:u16,span:usize,text:&[u8]|{
+    let scale=if large&&text.len()*18<=span{3}else{2};
+    let pitch=if text.len()*6*scale<=span{6*scale}else{5*scale+1};
+    assert!((text.len()-1)*pitch+5*scale<=span);
+    for dy in 0..if large{21}else{14}{
+     let mut pixels=vec![0;usize::from(w)];m.render_row(h-off+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     for dx in 0..span{let i=dx/pitch;let bit=dx%pitch;let lit=i<text.len()&&bit<5*scale&&font::glyph(text[i])[dy/if large{3}else{2}]&(1<<(4-bit/scale))!=0;
+      assert_eq!(pixels[x+dx]==ink,lit,"{text:?} {w}x{h} {dx} {dy}");
+     }
+    }
+   };
+   for large in [false,true]{
+    if large{m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    for(access,ink)in[(0,0x263550),(HIGH_CONTRAST|STRONG_FOCUS,0xffffff)]{
+     m.access=access;
+     let (top,second,status)=if large{(266,244,223)}else{(254,236,218)};
+     check(&m,large,ink,42,top,76,b"FIRST");
+     check(&m,large,ink,124,top,136,b"-999999.999");
+     check(&m,large,ink,268,if large{second}else{top},80,b"ADD");
+     check(&m,large,ink,124,second,136,b"0.001");
+     check(&m,large,ink,42,status,232,b"PRESS EQUAL");
+    }
+   }
+   assert_eq!(m.decimal_calculator,before);
+   m.control(b"U=").unwrap();
+   check(&m,true,0xffffff,124,244,136,b"-999999.998");
+   check(&m,true,0xffffff,42,223,232,b"RESULT");
+   click_native(&mut m,310,h-62);assert!(m.settings==Some(SettingsPage::Calculator));
+   assert_eq!(text(m.decimal_calculator),b"-999999.998");
+  }
  }
 
 }
