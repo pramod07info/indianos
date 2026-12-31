@@ -161,6 +161,20 @@ initially focused and remains inert. Use Result explicitly restores a value
 only when no unfinished entry or expression would be replaced. Review and
 Clear List preserve current input, and clearing history requires a separate
 confirmation. Failed or overflowed arithmetic never enters the list.
+
+For a committed DIV or REM item, **Exact Div** or **Exact Rem** opens a
+read-only identity review. It shows the existing signed integer quotient
+(truncating towards zero), signed remainder, reduced rational numerator and
+positive denominator, and the decimal expansion. The decimal is exact only
+if it terminates within eight fractional places; otherwise it is explicitly
+marked **Decimal Truncated**, never silently rounded. For example, 7 / 3
+shows quotient 2, remainder 1, fraction 7/3 and 2.33333333 (truncated).
+-9 REM 2 stays -1 in the original calculator, with quotient -4 and remainder
+-1 in review. Neither reviewing nor typing in the review alters an expression,
+memory register, or history; Back returns to the same item and its review
+button. The integer arithmetic and conversion permissions are unchanged.
+These are real native UI and host/target-link tests, not yet guest acceptance.
+
 The calculator also has a session-only **Memory** register under **Hist → Memory**.
 Store or add/subtract the current valid signed number using checked 32-bit arithmetic.
 An overflowing memory operation leaves the previous register unchanged. Recall is
