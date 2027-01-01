@@ -4751,8 +4751,11 @@ impl Manager{
      _=>None,
     };
     #[cfg(not(feature="slint-about"))]
+    let hindi_search=mode==2&&self.hindi_label_preview&&self.command_palette().is_none();
+    #[cfg(not(feature="slint-about"))]
     let label=match action{
      Focus(1) if mode==1&&self.hindi_label_preview=>b"1 FILES".as_slice(),
+     Focus(1) if hindi_search=>b"FILES".as_slice(),
      LauncherAction::Help(help::Action::HindiAppsToggle) if self.hindi_label_preview=>b"APPS: ON".as_slice(),
      LauncherAction::Help(help::Action::HindiTitlesToggle) if self.hindi_title_preview=>b"WINDOW TITLES: ON".as_slice(),
      SearchBack if self.tour_search_return&&self.command_palette().is_none()=>if self.app_search.as_ref().is_some_and(AppSearch::can_recover_edit){b"TOUR".as_slice()}else{b"TO TOUR".as_slice()},
@@ -4859,14 +4862,20 @@ impl Manager{
      help::draw_hindi_label(&mut r,if settings{205}else{160},h-bottom,rows,if settings{help::HindiLabel::Settings}else{help::HindiLabel::Files},large,label_ink);
     }
     #[cfg(not(feature="slint-about"))]
-    if mode==1&&self.hindi_label_preview{
+    if (mode==1&&self.hindi_label_preview)||hindi_search{
      let sample=match action{
       Focus(1)=>Some((210,help::HindiLabel::Files)),
       Focus(2)=>Some((240,help::HindiLabel::Terminal)),
       LauncherAction::Notes=>Some((302,help::HindiLabel::Notes)),
       _=>None,
      };
-     if let Some((x,label))=sample{help::draw_hindi_label(&mut r,x,h-bottom,rows,label,self.access_tools.large_labels(),label_ink);}
+     if let Some((x,label))=sample{
+      // Packed Search rows keep the same English identity and hitbox.
+      // Use the established short Hindi raster on a 24px result row;
+      // reserve a distinct lane before the existing trailing icon.
+      help::draw_hindi_label(&mut r,if hindi_search{left+width-90}else{x},h-bottom,rows,label,
+          self.access_tools.large_labels()&&(!hindi_search||rows>=27),label_ink);
+     }
     }
     if let Some(command)=indexed{
      r.text(left+width-62,h-bottom+5,command.category,ink);

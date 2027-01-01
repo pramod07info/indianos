@@ -481,6 +481,47 @@ mod tests{
   }
  }
  #[cfg(not(feature="slint-about"))]
+ #[test]fn bilingual_app_search_labels_follow_visible_packed_rows_and_restore_english(){
+  use super::super::{Manager,HIGH_CONTRAST,desktop_accessibility_extra};
+  for (width,height) in [(640u16,480u16),(1280,800)]{
+   for large in [false,true]{
+    let mut wire=manager().wire();wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+    wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+    let mut m=Manager::new(&wire).unwrap();let windows=m.frame.windows;
+    if large{m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    m.control(b"Ka").unwrap();m.control(b"Ks").unwrap();
+    let [a,b]=(width-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+    let baseline=|m:&Manager|{let mut out=Vec::new();for y in height-141..height-45{
+       let mut p=vec![0;usize::from(width)];m.render_row(y,&mut p,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();out.extend_from_slice(&p[32..348]);
+      }out};
+    let english=baseline(&m);m.hindi_label_preview=true;
+    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+     m.access=access;
+     for (bottom,rows,label) in [(141,32,HindiLabel::Files),(104,32,HindiLabel::Terminal),(69,24,HindiLabel::Notes)]{
+      let (mask,n)=hindi_mask(label,large&&rows>=27);let top=height-bottom+(rows-mask.len()as u16)/2;
+      for (dy,&bits) in mask.iter().enumerate(){
+       let mut pixels=vec![0;usize::from(width)];m.render_row(top+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+       for dx in 0..n as usize{assert_eq!(pixels[258+dx]==ink,bits&(1<<dx)!=0,"search {width} {large} {bottom} {dy} {dx}");}
+      }
+     }
+    }
+    m.access=0;m.hindi_label_preview=false;assert_eq!(baseline(&m),english);
+    m.hindi_label_preview=true;
+    for &key in b"journal"{m.control(&[b'Q',key]).unwrap();}
+    let (mask,n)=hindi_mask(HindiLabel::Notes,large);let top=height-141+(32-mask.len()as u16)/2;
+    for (dy,&bits) in mask.iter().enumerate(){
+     let mut pixels=vec![0;usize::from(width)];m.render_row(top+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     for dx in 0..n as usize{assert_eq!(pixels[258+dx]==0x263550,bits&(1<<dx)!=0,"packed Notes {width} {large} {dy} {dx}");}
+    }
+    assert!(!m.open_notes);assert_eq!(m.frame.windows,windows);
+    let [xl,xh]=140u16.to_le_bytes();let [yl,yh]=(height-125).to_le_bytes();
+    m.control(&[b'M',xl,xh,yl,yh,1]).unwrap();assert!(m.open_notes);
+    assert!(!m.hindi_title_preview);
+    let restored=Manager::new(&m.wire()).unwrap();assert!(!restored.hindi_label_preview);
+   }
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
  #[test]fn key_guide_is_read_only_and_restores_start_focus(){
   let mut m=manager();shortcuts(&mut m);click(&mut m,100,380);
   let frame=m.frame.clone();let progress=m.help_course.snapshot();
