@@ -309,14 +309,25 @@ were recovered at full precision. The summary and stats are read-only,
 preserve unfinished expressions, and follow the existing integer
 history's checked summary and rational statistics model.
 
+A successful decimal division has an **Exact Ratio** review. The
+original scaled operands give a reduced signed fraction with positive
+denominator, independently of the recorded three-place answer. The
+separate signed residual is a reduced fraction of one thousandth.
+For 7 / 3 the recorded 2.333 has exact ratio 7/3 and residual +1/3
+of .001; for −7 / 3 the residual is −1/3. An exact result has zero
+residual. Review cannot replay the calculation, and a separate Back
+returns to the same history record with its Ratio button focused.
+
 A completed Decimal History item also has **Memory**. Inspect the
 recorded value and its exact/truncated status, then focus Store, Add or
 Subtract to review the prospective register. An explicit action uses
 the same checked decimal memory arithmetic, without loading or
 replaying the record or replacing an unfinished expression. Out-of-range
 results are refused; the old register and undo point are preserved.
-The normal Memory page can recover the latest register change without
-altering the history or current entry.
+Undo and Redo on the record review preview the exact prior or next
+register (including empty) before a separate action; the same recovery
+point is available in the normal Memory page. Neither changes the
+history or current entry.
 
 From Decimal History, inspect a particular record and explicitly choose
 **Remove** in its title band. The separate confirmation displays the exact

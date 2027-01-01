@@ -747,10 +747,16 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x,offset,count={"register":(174,249,174),"input":(174,226,174),"next":(174,203,174),
                         "next-label":(42,203,124),"status":(42,203,306)}[suffix]
         y=height-offset
+    elif field.startswith("decimal-ratio-"):
+        suffix=field.removeprefix("decimal-ratio-")
+        x,offset,count={"result":(174,249,174),"numerator":(174,226,174),"denominator":(174,203,174),
+                        "remainder":(174,180,174),"remainder-den":(174,157,174),
+                        "accuracy":(42,134,306),"units":(42,111,306)}[suffix]
+        y=height-offset
     elif field.startswith("decimal-record-memory-"):
         suffix=field.removeprefix("decimal-record-memory-")
         x,offset,count={"register":(174,249,174),"record":(174,226,174),"next":(174,203,174),
-                        "accuracy":(42,180,306),"note":(42,157,306)}[suffix]
+                        "accuracy":(42,180,306),"note":(42,157,306),"next-label":(42,203,124)}[suffix]
         y=height-offset
     elif field.startswith("decimal-summary-"):
         suffix=field.removeprefix("decimal-summary-")
@@ -1003,7 +1009,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected", "organizer-drag-snap-on", "organizer-drag-lock-files-on", "drag-settings-snap-on", "drag-settings-files-locked", "drag-settings-term-locked")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-record-memory-", "decimal-summary-", "decimal-stats-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "percent-review-", "percent-summary-", "transform-recovery-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
+    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-ratio-", "decimal-record-memory-", "decimal-summary-", "decimal-stats-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "percent-review-", "percent-summary-", "transform-recovery-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "palette-visibility-result",
@@ -6196,6 +6202,15 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
         verify_text_pixels(decimal_record,"decimal-history-"+field,value)
     enter_utility("9","x","equal")
     verify_text_pixels(shot("decimal-history-inert"),"decimal-history-result","2.333")
+    click(utility_park,(100,height-120))
+    exact_ratio=shot("decimal-exact-ratio")
+    verify_text_pixels(exact_ratio,"settings-title","DEC EXACT RATIO")
+    for field,value in (("result","2.333"),("numerator","7"),("denominator","3"),("remainder","1"),
+                        ("remainder-den","3"),("accuracy","TRUNCATED 3 PLACES"),("units","REM IN .001 UNITS")):
+        verify_text_pixels(exact_ratio,"decimal-ratio-"+field,value)
+    enter_utility("9","x","equal")
+    click(utility_park,(100,height-66))
+    verify_text_pixels(shot("decimal-exact-ratio-back"),"decimal-history-title","DECIMAL ITEM")
     click(utility_park,(100,height-58))
     staged_decimal=shot("decimal-history-replay-staged")
     for field,value in (("first","7"),("operator","DIV"),("value","3"),("status","PRESS EQUAL")):
@@ -6400,6 +6415,14 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(shot("decimal-record-memory-add"),"decimal-record-memory-register","4.666")
     click(utility_park,(250,height-56))
     verify_text_pixels(shot("decimal-record-memory-subtract"),"decimal-record-memory-register","2.333")
+    press("tab","desktop Apps keyboard focus advanced")
+    memory_undo_preview=shot("decimal-record-memory-undo-preview")
+    verify_text_pixels(memory_undo_preview,"decimal-record-memory-next-label","UNDO TO")
+    verify_text_pixels(memory_undo_preview,"decimal-record-memory-next","4.666")
+    press("ret",selected)
+    verify_text_pixels(shot("decimal-record-memory-direct-undo"),"decimal-record-memory-register","4.666")
+    click(utility_park,(250,height-120))
+    verify_text_pixels(shot("decimal-record-memory-direct-redo"),"decimal-record-memory-register","2.333")
     click(utility_park,(100,height-90));click(utility_park,(100,height-90));click(utility_park,(100,height-58))
     click(utility_park,(100,height-96))
     verify_text_pixels(shot("decimal-record-memory-undo"),"decimal-memory-register","4.666")

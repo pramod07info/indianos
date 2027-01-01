@@ -1882,7 +1882,7 @@ class NormalDesktopControls(unittest.TestCase):
             # checks and require this new ordered sequence independently.
             # Division/remainder adds 33 actual quotient/rational/decimal and return checks.
             # Percentage tools add fourteen review/cancellation/use, fourteen compare-all and eleven value recovery assertions.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 818)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 831)
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
                     ("calculator-history-result","16")]
@@ -1904,6 +1904,11 @@ class NormalDesktopControls(unittest.TestCase):
             history=[("decimal-history-"+field,value) for field,value in
                      (("first","7"),("operator","DIV"),("second","3"),("result","2.333"),("accuracy","TRUNCATED 3 PLACES"))]
             self.assertTrue(any(actual[i:i+len(history)]==history for i in range(len(actual))))
+            ratio=[("settings-title","DEC EXACT RATIO"),("decimal-ratio-result","2.333"),
+                ("decimal-ratio-numerator","7"),("decimal-ratio-denominator","3"),("decimal-ratio-remainder","1"),
+                ("decimal-ratio-remainder-den","3"),("decimal-ratio-accuracy","TRUNCATED 3 PLACES"),
+                ("decimal-ratio-units","REM IN .001 UNITS"),("decimal-history-title","DECIMAL ITEM")]
+            self.assertTrue(any(actual[i:i+len(ratio)]==ratio for i in range(len(actual))))
             memory=[("decimal-memory-register","EMPTY"),("decimal-memory-input","2.333"),
                     ("decimal-memory-next","2.333"),("decimal-memory-register","2.333"),
                     ("decimal-memory-register","4.666"),("decimal-memory-next","6.999"),
@@ -1957,6 +1962,8 @@ class NormalDesktopControls(unittest.TestCase):
                 ("decimal-record-memory-record","2.333"),("decimal-record-memory-accuracy","TRUNCATED RECORD"),
                 ("decimal-record-memory-note","CURRENT ENTRY KEPT"),("decimal-record-memory-next","2.333"),
                 ("decimal-record-memory-register","2.333"),("decimal-record-memory-register","4.666"),
+                ("decimal-record-memory-register","2.333"),("decimal-record-memory-next-label","UNDO TO"),
+                ("decimal-record-memory-next","4.666"),("decimal-record-memory-register","4.666"),
                 ("decimal-record-memory-register","2.333"),("decimal-memory-register","4.666"),
                 ("decimal-calc-first","9"),("decimal-calc-value","1")]
             self.assertTrue(any(actual[i:i+len(record_memory)]==record_memory for i in range(len(actual))))
