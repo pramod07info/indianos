@@ -2720,3 +2720,31 @@ fn scoped_byte_runs_match_independent_groups_and_preserve_read_only_state() {
     assert_eq!(r.current_occurrence_run(),None);assert!(!r.mark_current_occurrence_run());
     assert_eq!(r.selected_range(),b"aa");assert_eq!(r.tools.visit_position(),old);assert_eq!(r.bytes(),bytes);
 }
+
+#[test]
+fn byte_run_preview_skips_duplicate_occurrences_and_clamps_at_scope_edges() {
+    use files_browser::reader::{Reader,inspect::{Inspector,Class,Scope},JumpUnit};
+    let span=b"aaabaacaa";
+    let mut i=Inspector::new();i.selected=b'a';i.step_occurrence(span,1);
+    assert_eq!(i.current_run(span),Some((0,2)));
+    assert!(!i.step_run(span,false));assert_eq!(i.current_occurrence(span),Some((2,7,1)));
+    assert!(i.step_run(span,true));assert_eq!(i.current_run(span),Some((4,5)));
+    assert_eq!(i.current_occurrence(span),Some((4,7,4)));
+    assert!(i.step_run(span,true));assert_eq!(i.current_run(span),Some((7,8)));
+    assert!(!i.step_run(span,true));assert_eq!(i.current_occurrence(span),Some((6,7,7)));
+    assert!(i.step_run(span,false));assert_eq!(i.current_occurrence(span),Some((4,7,4)));
+    assert!(i.step_run(span,false));assert_eq!(i.current_occurrence(span),Some((1,7,0)));
+    assert!(!i.step_run(span,false));i.class=Class::Digit;assert!(!i.step_run(span,true));
+    let mut r=Reader::new();r.load(span,false);
+    r.choose_jump(JumpUnit::Byte);r.digit(b'1');assert!(r.submit_jump());assert!(r.mark_range(false));
+    r.choose_jump(JumpUnit::Byte);r.digit(b'7');assert!(r.submit_jump());assert!(r.mark_range(true));
+    assert!(r.set_inspection_scope(Scope::Range));r.inspector.selected=b'a';r.inspector.begin_occurrences();
+    let range=r.selected_range().to_vec();let location=r.location();let history=r.tools.visit_position();
+    assert_eq!(r.current_occurrence_run(),Some((1,2)));
+    assert!(r.with_inspector(|m,b|m.step_run(b,true)));assert_eq!(r.current_occurrence_run(),Some((4,5)));
+    assert!(r.with_inspector(|m,b|m.step_run(b,true)));assert_eq!(r.current_occurrence_run(),Some((7,7)));
+    assert!(!r.with_inspector(|m,b|m.step_run(b,true)));
+    assert_eq!(r.selected_range(),range);assert_eq!(r.location(),location);assert_eq!(r.tools.visit_position(),history);
+    assert!(r.with_inspector(|m,b|m.step_run(b,false)));assert_eq!(r.current_occurrence_run(),Some((4,5)));
+    assert!(r.mark_current_occurrence_run());assert_eq!(r.selected_range(),b"aa");assert_eq!(r.location(),4);
+}

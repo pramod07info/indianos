@@ -174,6 +174,21 @@ impl Inspector {
         while last + 1 < bytes.len() && bytes[last + 1] == self.selected { last += 1; }
         Some((first, last))
     }
+    /// Preview the adjacent distinct run of the same byte. Moving backward
+    /// selects its first occurrence rather than the last byte of that run.
+    /// Edges, absent buckets and empty scopes preserve the current ordinal.
+    pub fn step_run(&mut self, bytes: &[u8], next: bool) -> bool {
+        let Some((first,last)) = self.current_run(bytes) else { return false; };
+        let target = if next {
+            bytes[last+1..].iter().position(|&byte| byte==self.selected).map(|offset|last+1+offset)
+        } else {
+            bytes[..first].iter().rposition(|&byte| byte==self.selected)
+        };
+        let Some(mut target)=target else{return false;};
+        while target>0&&bytes[target-1]==self.selected{target-=1;}
+        self.occurrence_index=bytes[..target].iter().filter(|&&byte|byte==self.selected).count() as u8;
+        true
+    }
     pub fn occurrence(&self, bytes: &[u8], last: bool) -> Option<usize> {
         let s = self.selected(bytes)?;
         if last { bytes.iter().rposition(|&b| b == s.value) }
