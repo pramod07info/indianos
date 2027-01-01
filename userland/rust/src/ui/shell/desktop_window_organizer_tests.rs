@@ -1138,3 +1138,22 @@ fn native_drag_snap_opt_in_only_moves_on_real_held_motion_and_is_undoable(){
  click(&mut m,602,575);click(&mut m,275,528);click(&mut m,602,575);
  assert!(!m.organizer.drag_snap);
 }
+
+#[test]
+fn magnetic_snap_cue_is_transient_axis_specific_and_never_paints_client_content(){
+ let mut m=Manager::new(&fixture(800,600).wire()).unwrap();
+ m.organizer.drag_snap=true;
+ pointer(&mut m,60,85,true);pointer(&mut m,17,74,true);
+ assert_eq!(m.drag_snap_axes,1);
+ assert_eq!(positions(&m)[0],(0,64));
+ let mut row=[0u32;800];
+ assert!(m.render_row(74,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).is_some());
+ assert_eq!(row[1],0x69d8ff);
+ pointer(&mut m,17,74,false);
+ assert_eq!(m.drag_snap_axes,0);
+ assert!(m.render_row(74,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).is_some());
+ assert_ne!(row[1],0x69d8ff);
+ pointer(&mut m,17,74,true);pointer(&mut m,19,74,true);
+ m.quarantine_pointer();
+ assert_eq!(m.drag_snap_axes,0);
+}

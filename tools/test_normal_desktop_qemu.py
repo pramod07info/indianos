@@ -7132,11 +7132,17 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
         raise AssertionError("Stationary title press snapped without motion")
     near_edge=(17,74)
     move_pointer(session,center,start_drag);pointer_button(session,start_drag,1)
-    move_pointer(session,start_drag,near_edge);pointer_button(session,near_edge,0)
+    move_pointer(session,start_drag,near_edge)
+    held_snap=shot("drag-snap-held-cue")
+    if color_at(held_snap,1,74)!=bytes((105,216,255)):
+        raise AssertionError("Active snap did not render its transient axis cue")
+    pointer_button(session,near_edge,0)
     move_pointer(session,near_edge,center);pointer=center
     snapped=shot("drag-snap-exact-edge")
     if color_at(snapped,4,65)!=bytes((255,255,255)):
         raise AssertionError("Magnetic drag did not attract to the exact legal left edge")
+    if color_at(snapped,1,74)==bytes((105,216,255)):
+        raise AssertionError("Snap cue survived release")
     click(602,24);click(467,218);click(85,218);click(470,218)
     click(275,72);park_preview()
     verify_text_pixels(shot("drag-snap-disabled"),"organizer-drag-snap-off","DRAG SNAP OFF")

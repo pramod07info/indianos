@@ -1193,6 +1193,8 @@ pub struct Manager{
  focus_from_status:Option<(Option<StatusSnapshot>,Option<help::Page>)>,
  #[cfg(not(feature="slint-about"))]
  drag_origin:Option<(usize,u16,u16)>,
+ #[cfg(not(feature="slint-about"))]
+ drag_snap_axes:u8,
  display_tools:display_tools::State,dock_quick:Option<dock_quick::Menu>,dock_pins:dock_quick::Pins,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,help_course:help::Course,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>,switcher:Option<Switcher>}
 impl Manager{
  pub fn new(bytes:&[u8;64])->Option<Self>{
@@ -1249,6 +1251,7 @@ impl Manager{
  #[cfg(not(feature="slint-about"))] status_from_help:None,
  #[cfg(not(feature="slint-about"))] focus_from_status:None,
  #[cfg(not(feature="slint-about"))] drag_origin:None,
+ #[cfg(not(feature="slint-about"))] drag_snap_axes:0,
  display_tools:display_tools::State::default(),dock_quick:None,dock_pins:dock_quick::Pins::new(),frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
    appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,help_course:help::Course::new(),access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default(),status_tray:StatusTray::default(),session:None,switcher:None})
  }
@@ -1258,7 +1261,7 @@ impl Manager{
   self.drag=None;self.down=true;self.recovery_release=true;
   #[cfg(not(feature="slint-about"))]
   {
-   self.drag_origin=None;
+   self.drag_origin=None;self.drag_snap_axes=0;
    self.organizer.focus_layout.cancel();
    self.dock_pins.cancel_draft();
    if self.command_pin_review(){self.close_command_pin_review();}
@@ -3356,8 +3359,12 @@ impl Manager{
       #[cfg(not(feature="slint-about"))]
       let position=if next.organizer.drag_snap&&self.drag.is_some(){
        if (x,y)==(self.frame.pointer_x,self.frame.pointer_y){(w.x,w.y)}
-       else{drag_snap::position(raw,(next.frame.width,next.frame.height),w,next.frame.windows[1-index])}
-      }else{position};
+       else{
+        let snapped=drag_snap::position(raw,(next.frame.width,next.frame.height),w,next.frame.windows[1-index]);
+        next.drag_snap_axes=u8::from(snapped.0!=position.0)|(u8::from(snapped.1!=position.1)<<1);
+        snapped
+       }
+      }else{next.drag_snap_axes=0;position};
       let w=&mut next.frame.windows[index];(w.x,w.y)=position;
      }
     }else{next.drag=None;}
@@ -3416,7 +3423,7 @@ impl Manager{
      if origin!=(current.x,current.y){next.status_tray.record_move(name,origin,(current.x,current.y));}
     }
    }
-   if next.drag.is_none(){next.drag_origin=None;}
+   if next.drag.is_none(){next.drag_origin=None;next.drag_snap_axes=0;}
    if self.theme!=next.theme{next.status_tray.record_transition(b"THEME",appearance_studio::theme_name(self.theme),appearance_studio::theme_name(next.theme));}
    if self.style!=next.style{next.status_tray.record_style(self.style,next.style);}
    if self.access!=next.access||self.access_tools.checkpoint_masks()!=next.access_tools.checkpoint_masks(){
@@ -3589,6 +3596,15 @@ impl Manager{
      r.fill(x+2,wy+1,ww-4,2,color(105,216,255));
      r.fill(x,wy+5,4,30,color(16,19,28));
      r.fill(x+1,wy+6,2,27,color(105,216,255));
+    }
+    #[cfg(not(feature="slint-about"))]
+    if self.drag.is_some_and(|(index,_,_)|index==slot)&&self.drag_snap_axes!=0{
+     // A temporary two-tone title-frame cue tracks only axes actually
+     // attracted to a legal edge. It neither paints client content nor
+     // creates another input target, and disappears with the drag.
+     let cue=color(105,216,255);let edge=color(16,19,28);
+     if self.drag_snap_axes&1!=0{r.fill(x,wy+5,4,27,edge);r.fill(x+1,wy+6,2,25,cue);}
+     if self.drag_snap_axes&2!=0{r.fill(x+5,wy,ww-10,4,edge);r.fill(x+6,wy+1,ww-12,2,cue);}
     }
     let control_edge=aid(aids::CONTROL_BORDERS);
     let action_fill=if control_edge{color(12,16,22)}else if slot==front{button}else{line};
