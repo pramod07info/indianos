@@ -151,8 +151,16 @@ between occurrences, G/E reach the edges and never wrap. Previewing does not
 move the Reader, change its range or add to location history. Enter explicitly
 jumps to the selected byte using the existing Reader location route; Tab
 returns to detail without a jump. Reopening begins at the first occurrence.
-No match or empty scope cannot jump. The navigator performs no file reads or
-writes; all offsets refer to the same bounded snapshot.
+No match or empty scope cannot jump. From an occurrence, M reviews a
+single-byte mark. **R Run** (middle footer) switches to an explicit preview
+of the maximal consecutive sequence of that exact byte value within the
+currently selected Snapshot, Page, or Range; it never extends beyond that
+captured scope. **B Byte** switches back. Both previews show the existing
+range and exact proposed absolute endpoints. Tab or Back cancels without
+changing the reading position, range or location history. Separate Enter
+or Mark applies the chosen range and navigates to its first byte. The
+navigator performs no file reads or writes; all offsets refer to the same
+bounded snapshot.
 
 ## Readability
 

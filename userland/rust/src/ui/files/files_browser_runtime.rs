@@ -215,8 +215,10 @@ impl Pane {
                 }
                 true
             },
-            Page::ReaderInspectMark=>{
-                if first&&self.reader.current_occurrence_offset().is_some(){self.reader_key(b'\n');}
+            Page::ReaderInspectMark|Page::ReaderInspectRun=>{
+                if self.reader.current_occurrence_offset().is_some(){
+                    self.reader_key(if first{b'\n'}else if self.page==Page::ReaderInspectRun{b'b'}else{b'r'});
+                }
                 true
             },
             Page::ReaderInspectTotals=>{
@@ -1057,7 +1059,7 @@ impl Pane {
             self.page = match self.page {
                 Page::ReaderInspect => Page::Reader,
                 Page::ReaderInspectOccurrences => Page::ReaderInspectDetail,
-                Page::ReaderInspectMark => Page::ReaderInspectOccurrences,
+                Page::ReaderInspectMark | Page::ReaderInspectRun => Page::ReaderInspectOccurrences,
                 Page::ReaderInspectPercent => Page::ReaderInspectTotals,
                 _ => Page::ReaderInspect,
             };
@@ -1067,10 +1069,16 @@ impl Pane {
             if key == b'p' { self.page = Page::ReaderInspectPercent; }
             return;
         }
-        if self.page == Page::ReaderInspectMark {
-            if matches!(key, b'\r' | b'\n') && self.reader.mark_current_occurrence() {
-                self.page = Page::ReaderRange;
-                self.set_preview(b"BYTE RANGE SELECTED");
+        if matches!(self.page, Page::ReaderInspectMark | Page::ReaderInspectRun) {
+            let run=self.page==Page::ReaderInspectRun;
+            if self.reader.current_occurrence_offset().is_some() {
+                if !run&&key==b'r'{self.page=Page::ReaderInspectRun;}
+                else if run&&key==b'b'{self.page=Page::ReaderInspectMark;}
+                else if matches!(key, b'\r' | b'\n') &&
+                    if run{self.reader.mark_current_occurrence_run()}else{self.reader.mark_current_occurrence()} {
+                    self.page = Page::ReaderRange;
+                    self.set_preview(b"BYTE RANGE SELECTED");
+                }
             }
             return;
         }

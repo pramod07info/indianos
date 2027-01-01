@@ -1233,7 +1233,7 @@ fn occurrence_mark_review_preserves_old_range_until_explicit_single_byte_commit(
     let loc=r.location();let visits=r.tools.visit_position();let original=r.bytes().to_vec();
     let view=reader_fields(&r,Page::ReaderInspectMark,None,b" ");
     for (row,expected) in [(0,b"MARK BYTE RANGE".as_slice()),(1,b"BYTE 61 AT 6"),(2,b"OLD START 3"),(3,b"OLD END 9"),
-                            (4,b"NEW 6 TO 6"),(5,b"SESSION ONLY NO WRITE"),(6,b"MARK            BACK")]{
+                            (4,b"NEW 6 TO 6"),(5,b"SESSION ONLY NO WRITE"),(6,b"MARK   R RUN    BACK")]{
         assert_eq!(view[row].bytes(),expected);
     }
     assert_eq!(r.location(),loc);assert_eq!(r.tools.visit_position(),visits);assert_eq!(r.selected_range(),b"aabaaba");
@@ -2265,7 +2265,7 @@ fn inspector_pointer_lanes_show_exact_span_and_read_only_mark_confirmation() {
     assert_eq!(detail[6].bytes(),b"O ALL  N NEAR   BACK");
     let before=r.location();
     assert_eq!(reader_fields(&r,Page::ReaderInspectOccurrences,None,b" ")[6].bytes(),b"GO ENT M MARK   BACK");
-    assert_eq!(reader_fields(&r,Page::ReaderInspectMark,None,b" ")[6].bytes(),b"MARK            BACK");
+    assert_eq!(reader_fields(&r,Page::ReaderInspectMark,None,b" ")[6].bytes(),b"MARK   R RUN    BACK");
     assert_eq!(r.location(),before);assert!(r.selected_range().is_empty());
     assert!(r.mark_current_occurrence());
     assert_eq!(r.selected_range(),b"a");
@@ -2705,6 +2705,15 @@ fn scoped_byte_runs_match_independent_groups_and_preserve_read_only_state() {
     assert_eq!(r.current_occurrence_run(),Some((5,6)));
     assert_eq!(r.location(),location);assert_eq!(r.tools.visit_position(),travel);
     assert_eq!(r.selected_range(),range);assert_eq!(r.bytes(),bytes);
+    use files_browser_view::{reader_fields,Page};
+    let run=reader_fields(&r,Page::ReaderInspectRun,None,b" ");
+    for (row,expected) in [(0,b"MARK BYTE RUN".as_slice()),(1,b"BYTE 61 AT 6"),(2,b"OLD START 2"),(3,b"OLD END 6"),(4,b"NEW 5 TO 6"),(5,b"RUN 2 B NO WRITE"),(6,b"MARK   B BYTE   BACK")] {
+        assert_eq!(run[row].bytes(),expected);
+    }
+    let single=reader_fields(&r,Page::ReaderInspectMark,None,b" ");
+    assert_eq!(single[4].bytes(),b"NEW 6 TO 6");assert_eq!(single[6].bytes(),b"MARK   R RUN    BACK");
+    assert_eq!(r.location(),location);assert_eq!(r.tools.visit_position(),travel);
+    assert_eq!(r.selected_range(),range);
     assert!(r.mark_current_occurrence_run());assert_eq!(r.location(),5);
     assert_eq!((r.tools.anchor,r.tools.end),(Some(5),Some(6)));assert_eq!(r.selected_range(),b"aa");
     r.inspector.class=Class::Digit;let old=r.tools.visit_position();

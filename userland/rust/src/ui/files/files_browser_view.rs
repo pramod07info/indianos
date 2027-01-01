@@ -103,13 +103,13 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Bookmark, Shortlist, ShortlistBatch(ShortlistPlan), ShortlistOrder(ShortlistOrderPlan), ShortlistHelp, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewRuleDetail(bool,bool), SavedViewShown, SavedViewHidden, Overview, ViewChoices(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderLines, ReaderLineList(usize), ReaderLineRange(usize), ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderSearchRules(u8), ReaderMatches, ReaderMatchRange, ReaderRange, ReaderRangePreview(RangeEncoding,usize), ReaderChecksum{range:bool,from_range:bool}, ReaderCompare, ReaderCompareInfo, ReaderCompareChecksum, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectFilterMore, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
+pub enum Page { Listing, Bookmark, Shortlist, ShortlistBatch(ShortlistPlan), ShortlistOrder(ShortlistOrderPlan), ShortlistHelp, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewRuleDetail(bool,bool), SavedViewShown, SavedViewHidden, Overview, ViewChoices(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderLines, ReaderLineList(usize), ReaderLineRange(usize), ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderSearchRules(u8), ReaderMatches, ReaderMatchRange, ReaderRange, ReaderRangePreview(RangeEncoding,usize), ReaderChecksum{range:bool,from_range:bool}, ReaderCompare, ReaderCompareInfo, ReaderCompareChecksum, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectRun, ReaderInspectFilter, ReaderInspectFilterMore, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
     }
     pub fn is_reader_inspect(self) -> bool {
-        matches!(self, Self::ReaderInspect | Self::ReaderInspectDetail | Self::ReaderInspectOccurrences | Self::ReaderInspectMark | Self::ReaderInspectFilter | Self::ReaderInspectFilterMore | Self::ReaderInspectTotals | Self::ReaderInspectPercent | Self::ReaderInspectHelp)
+        matches!(self, Self::ReaderInspect | Self::ReaderInspectDetail | Self::ReaderInspectOccurrences | Self::ReaderInspectMark | Self::ReaderInspectRun | Self::ReaderInspectFilter | Self::ReaderInspectFilterMore | Self::ReaderInspectTotals | Self::ReaderInspectPercent | Self::ReaderInspectHelp)
     }
     pub fn is_reader_compare(self) -> bool {
         matches!(self, Self::ReaderCompare | Self::ReaderCompareInfo | Self::ReaderCompareChecksum | Self::ReaderCompareReplace | Self::ReaderCompareClear | Self::ReaderCompareRun | Self::ReaderCompareHelp | Self::ReaderCompareMore)
@@ -1345,9 +1345,11 @@ fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD
         rows[6].push(if percent { b"FLOOR PCT       BACK" } else { b"P PCT           BACK" });
         return rows;
     }
-    if page == Page::ReaderInspectMark {
-        rows[0].push(b"MARK BYTE RANGE");
+    if matches!(page, Page::ReaderInspectMark | Page::ReaderInspectRun) {
+        let run = page == Page::ReaderInspectRun;
+        rows[0].push(if run { b"MARK BYTE RUN".as_slice() } else { b"MARK BYTE RANGE" });
         if let Some(offset) = reader.current_occurrence_offset() {
+            let (first,last) = if run { reader.current_occurrence_run().unwrap_or((offset,offset)) } else { (offset,offset) };
             rows[1].push(b"BYTE "); put_hex(&mut rows[1], model.selected);
             rows[1].push(b" AT "); rows[1].number(offset);
             for (row, label, value) in [(2, b"OLD START ".as_slice(), reader.tools.anchor),
@@ -1355,9 +1357,11 @@ fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD
                 rows[row].push(label);
                 if let Some(value) = value { rows[row].number(value); } else { rows[row].push(b"NONE"); }
             }
-            rows[4].push(b"NEW "); rows[4].number(offset); rows[4].push(b" TO "); rows[4].number(offset);
-            rows[5].push(b"SESSION ONLY NO WRITE");
-            rows[6].push(b"MARK            BACK");
+            rows[4].push(b"NEW "); rows[4].number(first); rows[4].push(b" TO "); rows[4].number(last);
+            if run {
+                rows[5].push(b"RUN "); rows[5].number(last-first+1); rows[5].push(b" B NO WRITE");
+            } else { rows[5].push(b"SESSION ONLY NO WRITE"); }
+            rows[6].push(if run { b"MARK   B BYTE   BACK" } else { b"MARK   R RUN    BACK" });
         } else { rows[1].push(b"NO MATCHING BYTE"); rows[6].push(b"                BACK"); }
         return rows;
     }

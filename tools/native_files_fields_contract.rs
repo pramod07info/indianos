@@ -91,7 +91,7 @@ fn main()->io::Result<()> {
       Page::ReaderRangePreview(RangeEncoding::Decimal,0),Page::ReaderCompare,Page::ReaderCompareInfo,Page::ReaderCompareChecksum,
       Page::ReaderCompareReplace,Page::ReaderCompareClear,Page::ReaderCompareRun,Page::ReaderCompareHelp,
       Page::ReaderCompareMore,Page::ReaderInspect,Page::ReaderInspectDetail,Page::ReaderInspectOccurrences,
-      Page::ReaderInspectMark,Page::ReaderInspectFilter,Page::ReaderInspectFilterMore,Page::ReaderInspectTotals,
+      Page::ReaderInspectMark,Page::ReaderInspectRun,Page::ReaderInspectFilter,Page::ReaderInspectFilterMore,Page::ReaderInspectTotals,
       Page::ReaderInspectPercent,Page::ReaderInspectHelp];
   for page in pages{emit(&mut out,files_browser_view::reader_fields(&r,page,None,b" "))?;count+=1;}
   if !r.bytes().is_empty(){
