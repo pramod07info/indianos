@@ -59,7 +59,12 @@ range. A clipped line marks only its captured prefix, labeled as such.
 ## Jump, search options, and byte ranges
 
 L opens Go To. Choose B for zero-based byte offsets, R for one-based display
-rows, or P for a whole percentage from 0 through 100. The preview resolves the exact zero-based byte or shows an out-of-range
+rows, L for one-based logical text lines or P for a whole percentage from
+0 through 100. A fourth typed digit blocks navigation until Backspace
+acknowledges the rejection or choosing a mode resets the entry; the
+accepted prefix is never submitted silently. Logical lines ignore visual
+wrapping, even while the Reader is in hex mode; binary-only captures
+reject logical-line targets. The preview resolves the exact zero-based byte or shows an out-of-range
 message without moving. Enter applies the target; Backspace edits it. An invalid target leaves the current position
 alone. While reading, Y and Z travel backward and forward between recorded
 jumps. Go To's C clears that short history. H opens the retained location list,
