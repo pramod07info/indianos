@@ -2563,11 +2563,19 @@ impl Manager{
        self.settings=Some(SettingsPage::DecimalHistory(P::List));self.launcher_focus=Some(usize::from(slot));
       }
      },
+     (Some(P::Detail(slot)),A::RatioOpen)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::Ratio(slot)));self.launcher_focus=Some(0);
+     },
+     (Some(P::Ratio(slot)),A::Back)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::Detail(slot)));self.launcher_focus=Some(5);
+     },
      (Some(P::Detail(slot)),A::RecordMemoryOpen)=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::RecordMemory(slot)));self.launcher_focus=Some(0);
      },
      (Some(P::RecordMemory(slot)),A::Memory(action))=>{
-      self.decimal_calculator.update_record_memory(slot,action);self.launcher_focus=Some(choice);
+      if matches!(action,desktop_decimal_calculator::MemoryAction::Undo|desktop_decimal_calculator::MemoryAction::Redo){
+       if self.decimal_calculator.memory_action(action){self.launcher_focus=Some(0);}
+      }else{self.decimal_calculator.update_record_memory(slot,action);self.launcher_focus=Some(choice);}
      },
      (Some(P::RecordMemory(slot)),A::Back)=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::Detail(slot)));self.launcher_focus=Some(4);
