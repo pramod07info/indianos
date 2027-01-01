@@ -3029,3 +3029,32 @@ fn reviewed_line_and_match_crc_use_exact_sources_without_changing_existing_mark(
     let tail=r.preview_checksum(RangeSource::Line(0,LineFilter::NoBreak)).unwrap();
     assert_eq!((tail.start,tail.len,tail.crc32,tail.clipped),(0,128,reference(&[b'a';128]),true));
 }
+
+#[test]
+fn exact_review_crc_has_own_scope_title_and_one_page_pointer_action(){
+    use files_browser::reader::{Reader,RangeEncoding,RangeSource,lines::LineFilter};
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(b"123456789\r\n\nAbC",false);
+    assert!(r.mark_range(false));assert!(r.mark_range(true));
+    let original=r.selected_range().to_vec();
+    let source=RangeSource::Line(0,LineFilter::CrLf);
+    let view=reader_fields(&r,Page::ReaderRangePreview(RangeEncoding::Hex,0,source),None,b" ");
+    assert_eq!(view[6].bytes(),b"X MODE I CRC    BACK");
+    let crc=reader_fields(&r,Page::ReaderPreviewChecksum(RangeEncoding::Hex,0,source),None,b" ");
+    assert_eq!(crc[0].bytes(),b"LINE CRC32");assert_eq!(crc[1].bytes(),b"LINE 9 BYTES");
+    assert_eq!(crc[2].bytes(),b"CRC32 CBF43926");
+    assert_eq!(crc[5].bytes(),b"NOT CRYPTOGRAPHIC");assert_eq!(crc[6].bytes(),b"                BACK");
+    r.begin_query();for &k in b"abc"{r.query_key(k);}assert!(r.finish_query());r.begin_match_list();
+    let crc=reader_fields(&r,Page::ReaderPreviewChecksum(RangeEncoding::Decimal,0,RangeSource::Match),None,b" ");
+    assert_eq!(crc[0].bytes(),b"MATCH CRC32");assert_eq!(crc[1].bytes(),b"MATCH 3 BYTES");
+    assert_eq!(r.selected_range(),original);
+    r.clear_query();let absent=reader_fields(&r,Page::ReaderPreviewChecksum(RangeEncoding::Decimal,0,RangeSource::Match),None,b" ");
+    assert_eq!(absent[1].bytes(),b"NO SOURCE TO VIEW");
+    assert_eq!(absent[6].bytes(),b"                BACK");
+    r.load(&[b'x';129],false);
+    let tail=RangeSource::Line(0,LineFilter::NoBreak);
+    let multi=reader_fields(&r,Page::ReaderRangePreview(RangeEncoding::Hex,4,tail),None,b" ");
+    assert_eq!(multi[6].bytes(),b"X MODE N NEXT   BACK");assert_eq!(multi[5].bytes(),b"P PREV G/E I CRC");
+    let crc=reader_fields(&r,Page::ReaderPreviewChecksum(RangeEncoding::Hex,4,tail),None,b" ");
+    assert_eq!(crc[1].bytes(),b"LINE 128 BYTES");assert_eq!(crc[4].bytes(),b"CAPTURE CLIPPED");
+}

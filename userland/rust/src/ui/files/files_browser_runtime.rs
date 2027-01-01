@@ -289,10 +289,13 @@ impl Pane {
                 self.reader_tool_key(if first{b's'}else{b'e'});
                 true
             },
-            Page::ReaderRangePreview(..)=>{
-                self.reader_tool_key(if first{b'x'}else{b'n'});
+            Page::ReaderRangePreview(encoding,page,source)=>{
+                if let Some(window)=self.reader.preview_window(source,encoding,page){
+                    self.reader_tool_key(if first{b'x'}else if source!=RangeSource::Marked&&window.pages==1{b'i'}else{b'n'});
+                }
                 true
             },
+            Page::ReaderPreviewChecksum(..)=>true,
             Page::ReaderChecksum{range,..}=>{
                 if first{self.reader_tool_key(if range{b's'}else{b'r'});}
                 true
@@ -1244,7 +1247,7 @@ impl Pane {
     fn reader_tool_key(&mut self, key: u8) {
         self.preview_len = 0;
         if key == b'\t' {
-            self.page = match self.page { Page::ReaderMatchRange => Page::ReaderMatches, Page::ReaderLines=>Page::ReaderInfo, Page::ReaderLineFilter(_,origin)=>match origin{Some((rank,filter))=>Page::ReaderLineList(rank,filter),None=>Page::ReaderLines}, Page::ReaderLineList(..)=>Page::ReaderLines, Page::ReaderLineRange(index,filter)=>Page::ReaderLineList(self.reader.filtered_line_near(filter,index),filter), Page::ReaderTrail(_) => Page::ReaderJump, Page::ReaderSearchRules(_)=>Page::ReaderSearch, Page::ReaderRangePreview(_,_,source)=>match source{RangeSource::Line(index,filter)=>Page::ReaderLineRange(index,filter),RangeSource::Match=>Page::ReaderMatchRange,RangeSource::Marked=>Page::ReaderRange}, Page::ReaderChecksum{from_range,..}=>if from_range{Page::ReaderRange}else{Page::ReaderInfo}, _ => Page::Reader };
+            self.page = match self.page { Page::ReaderMatchRange => Page::ReaderMatches, Page::ReaderLines=>Page::ReaderInfo, Page::ReaderLineFilter(_,origin)=>match origin{Some((rank,filter))=>Page::ReaderLineList(rank,filter),None=>Page::ReaderLines}, Page::ReaderLineList(..)=>Page::ReaderLines, Page::ReaderLineRange(index,filter)=>Page::ReaderLineList(self.reader.filtered_line_near(filter,index),filter), Page::ReaderTrail(_) => Page::ReaderJump, Page::ReaderSearchRules(_)=>Page::ReaderSearch, Page::ReaderRangePreview(_,_,source)=>match source{RangeSource::Line(index,filter)=>Page::ReaderLineRange(index,filter),RangeSource::Match=>Page::ReaderMatchRange,RangeSource::Marked=>Page::ReaderRange}, Page::ReaderChecksum{from_range,..}=>if from_range{Page::ReaderRange}else{Page::ReaderInfo}, Page::ReaderPreviewChecksum(encoding,page,source)=>Page::ReaderRangePreview(encoding,page,source), _ => Page::Reader };
             return;
         }
         match self.page {
@@ -1371,6 +1374,7 @@ impl Pane {
                         b'p'|0x10=>Page::ReaderRangePreview(encoding,window.page.saturating_sub(1),source),
                         b'g'=>Page::ReaderRangePreview(encoding,0,source),
                         b'e'=>Page::ReaderRangePreview(encoding,window.pages-1,source),
+                        b'i' if source!=RangeSource::Marked=>Page::ReaderPreviewChecksum(encoding,window.page,source),
                         b'x'=>{
                             let mode=if encoding==RangeEncoding::Hex{RangeEncoding::Decimal}else{RangeEncoding::Hex};
                             Page::ReaderRangePreview(mode,window.page*encoding.page_bytes()/mode.page_bytes(),source)
