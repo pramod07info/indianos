@@ -76,6 +76,11 @@ fn main(){
         click(&mut snap,470,h-72);capture(&mut snap,out,"drag-snap-wide");
         snap.control(b"K\n").unwrap();capture(&mut snap,out,"drag-snap-fine");
         snap.control(b"K\n").unwrap();capture(&mut snap,out,"drag-snap-standard");
+        click(&mut snap,275,h-161);capture(&mut snap,out,"drag-scope-both");
+        click(&mut snap,275,h-179);capture(&mut snap,out,"drag-scope-area");
+        snap.control(b"K\n").unwrap();capture(&mut snap,out,"drag-scope-peer");
+        snap.control(b"K\n").unwrap();capture(&mut snap,out,"drag-scope-restored");
+        click(&mut snap,94,h-179);
         click(&mut snap,275,h-72);capture(&mut snap,out,"drag-snap-on");
         click(&mut snap,602,h-24);
         pointer(&mut snap,60,85,1);pointer(&mut snap,17,74,1);pointer(&mut snap,17,74,0);

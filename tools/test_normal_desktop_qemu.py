@@ -593,6 +593,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         y = height - offset
     elif field in ("organizer-drag-snap-off","organizer-drag-snap-on"):
         x,y,count=234,height-80,144 if field.endswith("-on") else 156
+    elif field == "organizer-drag-scope":
+        x,y,count=234,height-187,108
     elif field == "organizer-drag-strength":
         x,y,count=426,height-80,120
     elif field == "organizer-title":
@@ -918,7 +920,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
             "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
-            "organizer-drag-snap-off", "organizer-drag-strength", "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
+            "organizer-drag-snap-off", "organizer-drag-strength", "organizer-drag-scope", "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-match-reason", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-detail-wide", "status-tray-badge", "organizer-review-live",
             "dock-pins-title", "dock-preset-title", "dock-pins-redo", "dock-pins-swap", "recipe-slot-a", "recipe-slot-b",
@@ -7130,6 +7132,15 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(shot("drag-snap-fine"),"organizer-drag-strength","SNAP 4 PX")
     click(470,72);park_preview()
     verify_text_pixels(shot("drag-snap-standard"),"organizer-drag-strength","SNAP 8 PX")
+    click(275,161);park_preview()
+    verify_text_pixels(shot("drag-scope-both"),"organizer-drag-scope","SNAP BOTH")
+    click(275,179);park_preview()
+    verify_text_pixels(shot("drag-scope-area"),"organizer-drag-scope","SNAP AREA")
+    click(275,179);park_preview()
+    verify_text_pixels(shot("drag-scope-peer"),"organizer-drag-scope","SNAP PEER")
+    click(275,179);park_preview()
+    verify_text_pixels(shot("drag-scope-restored"),"organizer-drag-scope","SNAP BOTH")
+    click(94,179)
     click(275,72);park_preview()
     verify_text_pixels(shot("drag-snap-on"),"organizer-drag-snap-on","DRAG SNAP ON")
     click(602,24);move_pointer(session,pointer,center);pointer=center
