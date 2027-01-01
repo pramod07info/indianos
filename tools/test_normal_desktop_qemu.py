@@ -651,7 +651,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 42, height - 104, 320
     elif field == "converter-word-half-value":
         x, y, count = 138, height - 206, 204
-    elif field in ("converter-byte-order", "converter-bit-position"):
+    elif field in ("converter-byte-order", "converter-bit-position", "converter-bit-edit"):
         x, y, count = 42, height - 254, 306
     elif field.startswith("converter-"):
         suffix = field.removeprefix("converter-")
@@ -6753,6 +6753,39 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
         verify_text_pixels(operations,"converter-bit-position",label,(0,254-offset))
     enter_utility("x","9")
     verify_text_pixels(shot("converter-bit-operations-inert"),"converter-bit-position","80000001",(0,23))
+    # Ordinary unsigned conversion owns only its local value. Set/Clear/
+    # Flip are separate explicit edit reviews with a single recovery point.
+    click(utility_park,(100,height-62))
+    edit=shot("converter-bit-edit")
+    verify_text_pixels(edit,"converter-bit-edit","EDIT LOCAL BIT")
+    verify_text_pixels(edit,"converter-bit-edit","BIT POSITION 31",(0,23))
+    verify_text_pixels(edit,"converter-bit-edit","80000001",(0,69))
+    click(utility_park,(190,height-144))
+    pending=shot("converter-bit-edit-preview")
+    for offset,label in ((254,"REVIEW BIT EDIT"),(231,"CLEAR BIT"),(208,"BIT 31 CURRENT HEX"),
+                         (185,"80000001"),(162,"PROPOSED HEX"),(139,"1")):
+        verify_text_pixels(pending,"converter-bit-edit",label,(0,254-offset))
+    enter_utility("9","x")
+    verify_text_pixels(shot("converter-bit-edit-inert"),"converter-bit-edit","80000001",(0,69))
+    press("ret",selected) # Cancel is initially focused.
+    verify_text_pixels(shot("converter-bit-edit-cancel"),"converter-bit-edit","80000001",(0,69))
+    click(utility_park,(190,height-144));click(utility_park,(100,height-62))
+    verify_text_pixels(shot("converter-bit-edit-applied"),"converter-bit-edit","1",(0,69))
+    click(utility_park,(100,height-104))
+    undo=shot("converter-bit-edit-undo")
+    verify_text_pixels(undo,"converter-bit-edit","UNDO BIT EDIT",(0,23))
+    verify_text_pixels(undo,"converter-bit-edit","80000001",(0,115))
+    click(utility_park,(100,height-62))
+    verify_text_pixels(shot("converter-bit-edit-undone"),"converter-bit-edit","80000001",(0,69))
+    click(utility_park,(100,height-104))
+    redo=shot("converter-bit-edit-redo")
+    verify_text_pixels(redo,"converter-bit-edit","REDO BIT EDIT",(0,23))
+    verify_text_pixels(redo,"converter-bit-edit","1",(0,115))
+    click(utility_park,(100,height-62))
+    verify_text_pixels(shot("converter-bit-edit-redone"),"converter-bit-edit","1",(0,69))
+    click(utility_park,(100,height-104));click(utility_park,(100,height-62))
+    verify_text_pixels(shot("converter-bit-edit-restored"),"converter-bit-edit","80000001",(0,69))
+    click(utility_park,(310,height-62)) # Back to read-only Ops
     click(utility_park,(310,height-62))
     verify_text_pixels(shot("converter-bit-operations-back"),"converter-bit-position","31",(0,23))
     click(utility_park,(100,height-94))

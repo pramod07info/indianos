@@ -1959,7 +1959,8 @@ class NormalDesktopControls(unittest.TestCase):
             # checks and require this new ordered sequence independently.
             # Division/remainder adds 33 actual quotient/rational/decimal and return checks.
             # Percentage tools add fourteen review/cancellation/use, fourteen compare-all and eleven value recovery assertions.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 831)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 850)
+            # Bit edits add 19 exact preview/cancel/apply/undo/redo fields.
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
                     ("calculator-history-result","16")]
@@ -2053,6 +2054,12 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-word-half-value"],["32768","8000","1","1","-32768","8000","1","1","16777344","1000080","98304","18000"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-bit-position"],
                 ["BIT POSITION","0","BIT VALUE","1","MASK HEX","1","1","0","2","1","31","1","80000000","SET BIT HEX","80000001","CLEAR BIT HEX","1","FLIP BIT HEX","1","80000001","31","0","1","1"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-bit-edit"],
+                ["EDIT LOCAL BIT","BIT POSITION 31","80000001",
+                 "REVIEW BIT EDIT","CLEAR BIT","BIT 31 CURRENT HEX","80000001","PROPOSED HEX","1",
+                 "80000001","80000001","1","UNDO BIT EDIT","80000001","80000001",
+                 "REDO BIT EDIT","1","1","80000001"])
+
             self.assertIn(("converter-status", "UNDO TO 4095", (0, 0), {}), new_checks)
             self.assertIn(("converter-status", "REDO TO 4815", (0, 0), {}), new_checks)
             redo_duration=[("converter-input","4095"),("converter-output","1H 8M 15S"),("converter-status","REDO TO 4815"),
