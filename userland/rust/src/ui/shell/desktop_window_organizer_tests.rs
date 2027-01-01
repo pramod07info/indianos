@@ -1488,3 +1488,28 @@ fn native_per_window_drag_lock_blocks_only_title_motion_and_preserves_explicit_c
   assert_eq!(Manager::new(&fixture(width,height).wire()).unwrap().organizer.drag_lock,[false,false]);
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn drag_lock_pin_cue_uses_only_reserved_title_pixels_and_clears_on_unlock(){
+ use super::HIGH_CONTRAST;
+ const PIN:[u16;12]=[0x000,0x1f8,0x088,0x090,0x090,0x090,0x108,0x3fc,0x020,0x020,0x020,0x000];
+ for (width,height) in [(640,480),(1280,800)]{
+  for access in [0,HIGH_CONTRAST]{
+   let mut m=Manager::new(&fixture(width,height).wire()).unwrap();m.access=access;
+   let w=m.frame.windows[0];let x=usize::from(w.x+w.width-76);let top=w.y+12;
+   let mut before=Vec::new();
+   for dy in 0..12{let mut pixels=vec![0;usize::from(width)];m.render_row(top+dy,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();before.push(pixels);}
+   m.organizer.drag_lock[0]=true;
+   let ink=if access==0{0x263550}else{0xffffff};
+   for dy in 0..12{let mut pixels=vec![0;usize::from(width)];m.render_row(top+dy,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+    for col in 0..usize::from(width){
+     let lit=(x..x+12).contains(&col)&&PIN[usize::from(dy)]&(1<<(col-x))!=0;
+     assert_eq!(pixels[col],if lit{ink}else{before[usize::from(dy)][col]});
+    }
+   }
+   m.organizer.drag_lock[0]=false;
+   for dy in 0..12{let mut pixels=vec![0;usize::from(width)];m.render_row(top+dy,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();assert_eq!(pixels,before[usize::from(dy)]);}
+  }
+ }
+}

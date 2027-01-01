@@ -3768,13 +3768,21 @@ impl Manager{
     r.text(x+18,wy+11,window_title,window_ink);
     if aid(aids::TITLE_WEIGHT){r.text(x+19,wy+11,window_title,window_ink);}
     #[cfg(not(feature="slint-about"))]
+    let show_drag_pin=self.organizer.drag_lock[slot]&&w.width>=200;
+    #[cfg(not(feature="slint-about"))]
+    if show_drag_pin{
+     // Decorative pin, not another hitbox or security boundary. Reserve
+     // a separate lane before the existing minimize/tile controls.
+     icons::draw(&mut r,x+ww-76,wy+12,Icon::Pin,window_ink);
+    }
+    #[cfg(not(feature="slint-about"))]
     if self.hindi_title_preview{
      let large=self.access_tools.large_labels();
      let label=if slot==0{help::HindiLabel::Files}else{help::HindiLabel::Terminal};
      let start=x+18+12*window_title.len() as i32+12;
      // Reserve the existing tile/minimize action lane even when that
      // action is unavailable. Narrow frames retain their English title.
-     let controls=tile_action_right(slot).max(Self::minimize_action_right(slot,w).unwrap_or(0));
+     let controls=tile_action_right(slot).max(Self::minimize_action_right(slot,w).unwrap_or(0)).max(if show_drag_pin{80}else{0});
      let end=x+ww-controls-6;
      if start+help::hindi_width(label,large)<=end{
       help::draw_hindi_label(&mut r,start,wy+2,32,label,large,window_ink);
