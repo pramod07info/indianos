@@ -386,6 +386,9 @@ def verify_hindi_search_rows(image,names:tuple[str,...]) -> None:
 def verify_hindi_command_rows(image,names:tuple[str,...]) -> None:
     verify_hindi_result_rows(image,names,216,((222,28),(190,28),(158,28),(126,28)))
 
+def verify_hindi_review(image,name:str) -> None:
+    verify_hindi_result_rows(image,(name,),280,((249,24),))
+
 
 def verify_drag_lock_pin(before, locked, files_width: int) -> None:
     """Only the reserved title pin glyph may differ in a locked desktop."""
@@ -5184,6 +5187,19 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     verify_text_pixels(command,"hindi-command-english","OPEN NOTES")
     verify_text_pixels(command,"hindi-command-category","APP")
     verify_hindi_command_rows(command,("NOTES",))
+    click(park,(285,height-57)) # Review mode; no app activation.
+    click(park,(100,height-210))
+    review=shot("help-hindi-command-review")
+    verify_text_pixels(review,"settings-title","COMMAND REVIEW",(0,-35))
+    verify_text_pixels(review,"search-query","OPEN NOTES",(0,-81))
+    verify_hindi_review(review,"NOTES")
+    acknowledged_key(session,"ret",selected)
+    verify_text_pixels(shot("help-hindi-review-inert"),"settings-title","COMMAND REVIEW",(0,-35))
+    click(park,(100,height-80))
+    returned=shot("help-hindi-review-return")
+    verify_text_pixels(returned,"settings-title","REVIEW RESULTS",(0,-35))
+    verify_hindi_command_rows(returned,("NOTES",))
+    click(park,(285,height-57)) # Restore direct mode without selecting.
     click(park,(90,height-273))
     restored=shot("help-hindi-command-return")
     verify_text_pixels(restored,"search-title","APP SEARCH")

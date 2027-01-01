@@ -2305,6 +2305,7 @@ class NormalDesktopControls(unittest.TestCase):
                      patch.object(harness,"verify_hindi_apps_files",side_effect=lambda image:checks.append(("hindi-apps",))), \
                      patch.object(harness,"verify_hindi_search_rows",side_effect=lambda image,names:checks.append(("hindi-search",names))), \
                      patch.object(harness,"verify_hindi_command_rows",side_effect=lambda image,names:checks.append(("hindi-command",names))), \
+                     patch.object(harness,"verify_hindi_review",side_effect=lambda image,name:checks.append(("hindi-review",name))), \
                      patch.object(harness,"verify_hindi_title",side_effect=lambda image,app,enabled:checks.append(("hindi-title",app,enabled))), \
                      patch.object(harness,"verify_hindi_switcher",side_effect=lambda image,enabled:checks.append(("hindi-switcher",enabled))), \
                      patch.object(harness,"launcher_has_focus",side_effect=focus):
@@ -2329,8 +2330,8 @@ class NormalDesktopControls(unittest.TestCase):
             ]
             start=new_checks.index(overflow_checks[0])
             self.assertEqual(new_checks[start:start+len(overflow_checks)],overflow_checks)
-            self.assertEqual(len(new.actions),267)
-            self.assertEqual(len(new_checks),151)
+            self.assertEqual(len(new.actions),276)
+            self.assertEqual(len(new_checks),157)
             bilingual_checks=[
                 ("text","search-title","APP SEARCH",(0,0),{}),
                 ("text","search-files","FILES",(0,0),{}),
@@ -2343,6 +2344,12 @@ class NormalDesktopControls(unittest.TestCase):
                 ("text","settings-title","COMMAND PALETTE",(0,-35),{}),
                 ("text","hindi-command-english","OPEN NOTES",(0,0),{}),
                 ("text","hindi-command-category","APP",(0,0),{}),
+                ("hindi-command",("NOTES",)),
+                ("text","settings-title","COMMAND REVIEW",(0,-35),{}),
+                ("text","search-query","OPEN NOTES",(0,-81),{}),
+                ("hindi-review","NOTES"),
+                ("text","settings-title","COMMAND REVIEW",(0,-35),{}),
+                ("text","settings-title","REVIEW RESULTS",(0,-35),{}),
                 ("hindi-command",("NOTES",)),
                 ("text","search-title","APP SEARCH",(0,0),{}),
                 ("text","search-files","NOTES",(0,0),{}),
