@@ -2397,18 +2397,18 @@ fn native_range_view_shows_exact_absolute_offsets_in_hex_and_decimal(){
     use files_browser::reader::{Reader,RangeEncoding,JumpUnit};
     use files_browser_view::{reader_fields,Page};
     let mut r=Reader::new();r.load(b"abcdefghijklmnopqrstuvwxyz",false);
-    let empty=reader_fields(&r,Page::ReaderRangePreview(RangeEncoding::Hex,0),None,b" ");
+    let empty=reader_fields(&r,Page::ReaderRangePreview(RangeEncoding::Hex,0,None),None,b" ");
     assert_eq!(empty[1].bytes(),b"SET BOTH RANGE ENDS");
     assert_eq!(empty[6].bytes(),b"                BACK");
     r.choose_jump(JumpUnit::Byte);r.digit(b'1');assert!(r.submit_jump());assert!(r.mark_range(false));
     r.choose_jump(JumpUnit::Byte);r.digit(b'2');r.digit(b'2');assert!(r.submit_jump());assert!(r.mark_range(true));
-    let hex=reader_fields(&r,Page::ReaderRangePreview(RangeEncoding::Hex,0),None,b" ");
+    let hex=reader_fields(&r,Page::ReaderRangePreview(RangeEncoding::Hex,0,None),None,b" ");
     assert_eq!(hex[1].bytes(),b"PAGE 1/2");
     assert_eq!(hex[2].bytes(),b"1: 62 63 64 65 66 67");
-    let last=reader_fields(&r,Page::ReaderRangePreview(RangeEncoding::Hex,1),None,b" ");
+    let last=reader_fields(&r,Page::ReaderRangePreview(RangeEncoding::Hex,1,None),None,b" ");
     assert_eq!(last[2].bytes(),b"19: 74 75 76 77");
     assert_eq!(last[3].bytes(),b" ");
-    let decimal=reader_fields(&r,Page::ReaderRangePreview(RangeEncoding::Decimal,0),None,b" ");
+    let decimal=reader_fields(&r,Page::ReaderRangePreview(RangeEncoding::Decimal,0,None),None,b" ");
     assert_eq!(decimal[2].bytes(),b"1: 98 99 100 101");
     assert_eq!(decimal[6].bytes(),b"X MODE N NEXT   BACK");
     assert_eq!(r.location(),22);
@@ -2906,4 +2906,29 @@ fn logical_line_content_windows_exclude_endings_and_preserve_marked_capture() {
             assert_eq!((r.location(),r.tools.visit_position(),r.selected_range().to_vec()),old);
         }
     }
+}
+
+#[test]
+fn native_line_content_preview_has_absolute_bytes_and_a_distinct_read_only_title(){
+    use files_browser::reader::{Reader,RangeEncoding,lines::LineFilter};
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(b"old\nabcdefghi\r\n\nlast",false);
+    assert!(r.mark_range(false));assert!(r.mark_range(true));
+    let before=(r.location(),r.tools.visit_position(),r.selected_range().to_vec());
+    let source=Some((1,LineFilter::CrLf));
+    let review=reader_fields(&r,Page::ReaderLineRange(1,LineFilter::CrLf),None,b" ");
+    assert_eq!(review[6].bytes(),b"MARK    I VIEW  CANCEL");
+    let hex=reader_fields(&r,Page::ReaderRangePreview(RangeEncoding::Hex,0,source),None,b" ");
+    assert_eq!(hex[0].bytes(),b"LINE HEX PREVIEW");assert_eq!(hex[1].bytes(),b"L2 PAGE 1/1");
+    assert_eq!(hex[2].bytes(),b"4: 61 62 63 64 65 66");assert_eq!(hex[3].bytes(),b"10: 67 68 69");
+    let dec=reader_fields(&r,Page::ReaderRangePreview(RangeEncoding::Decimal,0,source),None,b" ");
+    assert_eq!(dec[0].bytes(),b"LINE DECIMAL VIEW");assert_eq!(dec[2].bytes(),b"4: 97 98 99 100");
+    assert_eq!(dec[4].bytes(),b"12: 105");
+    assert_eq!((r.location(),r.tools.visit_position(),r.selected_range().to_vec()),before);
+    let empty=reader_fields(&r,Page::ReaderRangePreview(RangeEncoding::Hex,0,Some((2,LineFilter::Empty))),None,b" ");
+    assert_eq!(empty[1].bytes(),b"NO LINE CONTENT");assert_eq!(empty[6].bytes(),b"                BACK");
+    r.load(&[b'x';129],false);
+    let clipped=reader_fields(&r,Page::ReaderRangePreview(RangeEncoding::Hex,99,Some((0,LineFilter::NoBreak))),None,b" ");
+    assert_eq!(clipped[1].bytes(),b"L1 PAGE 8/8 CLIPPED");
+    assert_eq!(clipped[2].bytes(),b"126: 78 78");
 }
