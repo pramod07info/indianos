@@ -135,6 +135,9 @@ fn main()->io::Result<()> {
     for filter in [LineFilter::Content,LineFilter::Empty,LineFilter::Lf,LineFilter::CrLf,LineFilter::NoBreak]{
         for rank in 0..=reader.filtered_line_count(filter){
             emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineList(rank,filter),None,b" "))?;count+=1;
+            for group in 0..2{
+                emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineFilter(group,Some((rank,filter))),None,b" "))?;count+=1;
+            }
             if let Some((index,_))=reader.filtered_line(filter,rank){
                 emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineRange(index,filter),None,b" "))?;count+=1;
             }
