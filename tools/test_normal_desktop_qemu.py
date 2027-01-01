@@ -715,6 +715,18 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         if suffix=="policy":x,offset,count=42,157,306
         else:x,offset,count=174,{"before":249,"numerator":226,"denominator":203,"after":180}[suffix],174
         y=height-offset
+    elif field.startswith("percent-summary-"):
+        suffix=field.removeprefix("percent-summary-")
+        if suffix in ("base","input"):
+            x,offset,count=150,{"base":249,"input":226}[suffix],132
+        else:
+            kind,slot=suffix.split("-")
+            index=int(slot)
+            if not 0<=index<5 or kind not in ("value","accuracy"):
+                raise AssertionError("invalid percentage summary field")
+            x,count=(150,132) if kind=="value" else (286,62)
+            offset=203-index*23
+        y=height-offset
     elif field.startswith("percent-review-"):
         suffix=field.removeprefix("percent-review-")
         x,offset,count={"base":(174,249,174),"input":(174,226,174),
@@ -964,7 +976,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected", "organizer-drag-snap-on", "organizer-drag-lock-files-on", "drag-settings-snap-on", "drag-settings-files-locked", "drag-settings-term-locked")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "percent-review-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
+    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "percent-review-", "percent-summary-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "palette-visibility-result",
@@ -6218,7 +6230,19 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     click(utility_park,(310,height-274));click(utility_park,(100,height-58));press("ret",selected)
     click(utility_park,(100,height-61));click(utility_park,(100,height-90))
     enter_utility("x","1","5")
-    click(utility_park,(310,height-274));click(utility_park,(190,height-58));press("ret",selected)
+    click(utility_park,(310,height-274));click(utility_park,(190,height-58))
+    click(utility_park,(250,height-66))
+    all_percent=shot("percent-compare-all")
+    verify_text_pixels(all_percent,"settings-title","PERCENT SUMMARY")
+    verify_text_pixels(all_percent,"percent-summary-base","200")
+    verify_text_pixels(all_percent,"percent-summary-input","15")
+    for slot,value in enumerate(("30","7.5","-92.5","230","170")):
+        verify_text_pixels(all_percent,f"percent-summary-value-{slot}",value)
+        verify_text_pixels(all_percent,f"percent-summary-accuracy-{slot}","EXACT")
+    enter_utility("9","x","equal") # No typing or result transfer from Compare All.
+    verify_text_pixels(shot("percent-summary-input-kept"),"percent-summary-input","15")
+    press("ret",selected)
+    click(utility_park,(100,height-236))
     percent_of=shot("percent-of-base")
     for field,value in (("base","200"),("input","15"),("result","30"),("accuracy","EXACT RESULT"),
                         ("formula","BASE X RATE / 100")):

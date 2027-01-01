@@ -269,6 +269,12 @@ scaled integer arithmetic truncates toward zero only once, at the final
 three-place result, with an explicit accuracy label. Missing memory,
 rejected input, divisor zero and out-of-range results cannot apply.
 
+Choose **Compare All** from the percentage menu to inspect the base and
+input with all five prospective results together. Every row independently
+reports EXACT, TRUNC or ERR; failed share/change calculations retain the
+other valid results. The summary provides no Apply control; Back returns
+to Compare All and a separate individual review is still required.
+
 Back is initially focused. Inspect or cancel without altering the live
 expression, memory or history. A separate **Use Result** loads only a
 valid standalone calculation, never a pending operator or invalid input;

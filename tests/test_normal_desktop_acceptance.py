@@ -1881,8 +1881,8 @@ class NormalDesktopControls(unittest.TestCase):
             # exact retained history after explicit Clear. Keep all earlier
             # checks and require this new ordered sequence independently.
             # Division/remainder adds 33 actual quotient/rational/decimal and return checks.
-            # Percentage tools add fourteen exact review, cancellation and application assertions.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 751)
+            # Percentage tools add fourteen review/cancellation/use and fourteen compare-all assertions.
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 765)
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
                     ("calculator-history-result","16")]
@@ -1923,7 +1923,10 @@ class NormalDesktopControls(unittest.TestCase):
             percent=[
                 ("settings-title","PERCENT TOOLS"),("settings-title","PERCENT OF"),
                 ("percent-review-formula","PENDING EXPRESSION KEPT"),("settings-title","PERCENT OF"),
-                ("decimal-calc-first","9"),("percent-review-base","200"),("percent-review-input","15"),
+                ("decimal-calc-first","9"),("settings-title","PERCENT SUMMARY"),("percent-summary-base","200"),("percent-summary-input","15"),
+                *[(field,value) for slot,val in enumerate(("30","7.5","-92.5","230","170"))
+                   for field,value in ((f"percent-summary-value-{slot}",val),(f"percent-summary-accuracy-{slot}","EXACT"))],
+                ("percent-summary-input","15"),("percent-review-base","200"),("percent-review-input","15"),
                 ("percent-review-result","30"),("percent-review-accuracy","EXACT RESULT"),
                 ("percent-review-formula","BASE X RATE / 100"),("settings-title","PERCENT SUBTRACT"),
                 ("percent-review-result","170"),("decimal-calc-value","170"),("decimal-calc-status","PERCENT EXACT"),
