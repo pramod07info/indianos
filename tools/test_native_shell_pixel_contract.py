@@ -34,6 +34,13 @@ def verify(output: Path, width: int, height: int) -> None:
         raise AssertionError("Files minimize did not hide its frame")
     if files_restored!=files_before:
         raise AssertionError("Files Dock restore changed the actual native host frame")
+    result=frame("visibility-command-result")
+    verify_text_pixels(result,"palette-visibility-result","WINDOW VISIBILITY")
+    verify_text_pixels(result,"palette-count","1 RESULTS  1/1 ")
+    view=frame("visibility-command-open")
+    verify_text_pixels(view,"organizer-title","WINDOW VISIBILITY")
+    verify_text_pixels(view,"organizer-visibility-files-state","ACTIVE")
+    verify_text_pixels(view,"organizer-visibility-term-state","VISIBLE")
     for name,files_state,term_state in (("visibility-open","ACTIVE","VISIBLE"),
                                         ("visibility-files-hidden","MINIMIZED","ACTIVE"),
                                         ("visibility-files-restored","ACTIVE","VISIBLE"),

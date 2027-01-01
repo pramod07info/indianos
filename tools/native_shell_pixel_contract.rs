@@ -77,6 +77,14 @@ fn main(){
         click(&mut files,ww,91);capture(&mut files,out,"files-title-minimized");
         click(&mut files,145,h-25);capture(&mut files,out,"files-title-restored");
 
+        let mut indexed_visibility=manager(w,h);
+        key(&mut indexed_visibility,b'a');key(&mut indexed_visibility,b's');
+        query(&mut indexed_visibility,b"commands");key(&mut indexed_visibility,b'\n');
+        query(&mut indexed_visibility,b"visibility");
+        capture(&mut indexed_visibility,out,"visibility-command-result");
+        key(&mut indexed_visibility,b'\n');
+        capture(&mut indexed_visibility,out,"visibility-command-open");
+
         let mut visibility=manager(w,h);
         capture(&mut visibility,out,"visibility-baseline");
         click(&mut visibility,602,h-24);click(&mut visibility,500,h-296);
