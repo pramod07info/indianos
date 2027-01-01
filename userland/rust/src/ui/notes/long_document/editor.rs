@@ -170,7 +170,7 @@ impl<F:Flow> Editor<F>{
                     self.fields.set(2,&preview);
                 }else{self.fields.set(2,b"OFFSET OUT OF RANGE");}
             }else{self.fields.set(2,if self.goto.overflow(){b"MAX THREE DIGITS"}else if digits.is_empty(){b"TYPE BYTE OFFSET"}else{b"OFFSET OUT OF RANGE"});}
-            self.fields.set(3,self.message.unwrap_or(b"ENT GO TAB BACK"));return;
+            self.fields.set(3,self.message.unwrap_or(b"ENT GO TAB BACK UP DN"));return;
         }
         if matches!(self.screen,Screen::FindQuery|Screen::FindReview){
             let text=self.flow.draft().bytes();let count=self.find.count(text);
@@ -314,6 +314,8 @@ impl<F:Flow> Editor<F>{
             (Screen::GoTo,1,16..=20)=>b'e',
             (Screen::GoTo,3,0..=5)=>b'\n',
             (Screen::GoTo,3,7..=14)=>b'\t',
+            (Screen::GoTo,3,16..=17)=>UP,
+            (Screen::GoTo,3,19..=20)=>DOWN,
             (Screen::Tools,2,0..=5)=>b'u',
             (Screen::Tools,2,7..=12)=>b'y',
             (Screen::Tools,2,14..=19) if self.display_large=>b'f',
@@ -429,6 +431,18 @@ impl<F:Flow> Editor<F>{
                     }
                 }else if matches!(key,b'h'|b'H'){self.goto.set(0);}
                 else if matches!(key,b'e'|b'E'){self.goto.set(self.flow.draft().bytes().len());}
+                else if matches!(key,UP|DOWN){
+                    let draft=self.flow.draft();let layout=draft.layout();
+                    // Empty input starts at the actual caret. A mistyped
+                    // target is never silently replaced by an arrow.
+                    let selected=if self.goto.digits().is_empty()&&!self.goto.overflow(){Some(draft.cursor())}else{self.goto.target(draft.bytes().len())};
+                    if let Some((row,col))=selected.and_then(|n|layout.locate(n)){
+                        let next=if key==UP{row.checked_sub(1)}else{row.checked_add(1)};
+                        if let Some(span)=next.and_then(|i|layout.rows().get(i)){
+                            self.goto.set(usize::from(span.start)+col.min(usize::from(span.end-span.start)));
+                        }
+                    }
+                }
                 else{self.goto.edit(key);}
             },
             Screen::FindQuery=>{
@@ -584,6 +598,25 @@ mod tests{
         assert!(e.pointer_cell(3,1));assert_eq!(e.flow.draft().cursor(),text.len());
         assert_eq!(e.bytes(),text);
         assert_eq!(e.phase(),Phase::Editing);
+    }
+    #[test]
+    fn goto_adjacent_visual_row_preview_clamps_columns_never_mutates_caret(){
+        let original=b"abcdefghijklmnopqrstZ\nend";
+        let mut e=LargeEditor::open_large(name(),true,original).unwrap();
+        assert!(e.flow.edit().unwrap().place(18));
+        e.key(UP);e.key(b'g');assert_eq!(e.fields()[3],b"ENT GO TAB BACK UP DN");
+        // Next visual row contains only Z followed by a hard LF.
+        assert!(e.pointer_cell(3,19));
+        assert_eq!(e.fields()[1],b"BYTE 021 H HOME E END");
+        assert_eq!(e.fields()[2],b"ROW 002 COL 02");
+        assert_eq!(e.flow.draft().cursor(),18);
+        e.key(DOWN);assert_eq!(e.fields()[1],b"BYTE 023 H HOME E END");
+        assert_eq!(e.fields()[2],b"ROW 003 COL 02");
+        e.key(b'\t');assert_eq!(e.flow.draft().cursor(),18);assert_eq!(e.bytes(),original);
+        e.key(b'g');for &b in b"999"{e.key(b);}
+        e.key(UP);assert_eq!(e.fields()[1],b"BYTE 999 H HOME E END");assert_eq!(e.fields()[2],b"OFFSET OUT OF RANGE");
+        e.key(b'h');e.key(DOWN);e.key(b'\n');assert_eq!(e.flow.draft().cursor(),20);
+        assert_eq!(e.bytes(),original);
     }
     #[test]
     fn compact_multiline_goto_preserves_draft_undo_and_legacy_confirmation(){
