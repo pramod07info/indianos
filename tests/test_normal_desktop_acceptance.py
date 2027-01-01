@@ -1881,7 +1881,8 @@ class NormalDesktopControls(unittest.TestCase):
             # exact retained history after explicit Clear. Keep all earlier
             # checks and require this new ordered sequence independently.
             # Division/remainder adds 33 actual quotient/rational/decimal and return checks.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 737)
+            # Percentage tools add fourteen exact review, cancellation and application assertions.
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 751)
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
                     ("calculator-history-result","16")]
@@ -1919,6 +1920,15 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertEqual([entry[1] for entry in actual if entry[0]=="unit-formula-numerator"],["9","5","125000000"])
             self.assertEqual([entry[1] for entry in actual if entry[0]=="unit-formula-denominator"],["5","9","473176473"])
 
+            percent=[
+                ("settings-title","PERCENT TOOLS"),("settings-title","PERCENT OF"),
+                ("percent-review-formula","PENDING EXPRESSION KEPT"),("settings-title","PERCENT OF"),
+                ("decimal-calc-first","9"),("percent-review-base","200"),("percent-review-input","15"),
+                ("percent-review-result","30"),("percent-review-accuracy","EXACT RESULT"),
+                ("percent-review-formula","BASE X RATE / 100"),("settings-title","PERCENT SUBTRACT"),
+                ("percent-review-result","170"),("decimal-calc-value","170"),("decimal-calc-status","PERCENT EXACT"),
+            ]
+            self.assertTrue(any(actual[i:i+len(percent)]==percent for i in range(len(actual))))
             self.assertTrue(any(actual[i:i+2]==[("decimal-calc-first","9"),("decimal-calc-value","1")] for i in range(len(actual))))
 
 

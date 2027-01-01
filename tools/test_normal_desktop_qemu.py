@@ -715,6 +715,12 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         if suffix=="policy":x,offset,count=42,157,306
         else:x,offset,count=174,{"before":249,"numerator":226,"denominator":203,"after":180}[suffix],174
         y=height-offset
+    elif field.startswith("percent-review-"):
+        suffix=field.removeprefix("percent-review-")
+        x,offset,count={"base":(174,249,174),"input":(174,226,174),
+                        "result":(174,203,174),"accuracy":(42,180,306),
+                        "formula":(42,157,306)}[suffix]
+        y=height-offset
     elif field.startswith("unit-review-"):
         suffix=field.removeprefix("unit-review-")
         x,offset,count=42,{"source":249,"input":226,"destination":203,"result":180,"accuracy":157}[suffix],306
@@ -958,7 +964,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected", "organizer-drag-snap-on", "organizer-drag-lock-files-on", "drag-settings-snap-on", "drag-settings-files-locked", "drag-settings-term-locked")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
+    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "percent-review-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "palette-visibility-result",
@@ -6196,6 +6202,38 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     busy_unit=shot("unit-review-busy-input-kept")
     verify_text_pixels(busy_unit,"decimal-calc-first","9")
     verify_text_pixels(busy_unit,"decimal-calc-value","1")
+    # Native percentage tools re-use the existing memory register, not a
+    # separate calculator. Keep the pending decimal expression until clear.
+    click(utility_park,(310,height-274));click(utility_park,(190,height-58))
+    verify_text_pixels(shot("percent-menu"),"settings-title","PERCENT TOOLS")
+    press("ret",selected)
+    busy_percent=shot("percent-busy-review")
+    verify_text_pixels(busy_percent,"settings-title","PERCENT OF")
+    verify_text_pixels(busy_percent,"percent-review-formula","PENDING EXPRESSION KEPT")
+    click(utility_park,(250,height-90))
+    verify_text_pixels(shot("percent-busy-use-blocked"),"settings-title","PERCENT OF")
+    click(utility_park,(100,height-90));click(utility_park,(100,height-66));click(utility_park,(100,height-90))
+    verify_text_pixels(shot("percent-busy-input-kept"),"decimal-calc-first","9")
+    enter_utility("x","2","0","0")
+    click(utility_park,(310,height-274));click(utility_park,(100,height-58));press("ret",selected)
+    click(utility_park,(100,height-61));click(utility_park,(100,height-90))
+    enter_utility("x","1","5")
+    click(utility_park,(310,height-274));click(utility_park,(190,height-58));press("ret",selected)
+    percent_of=shot("percent-of-base")
+    for field,value in (("base","200"),("input","15"),("result","30"),("accuracy","EXACT RESULT"),
+                        ("formula","BASE X RATE / 100")):
+        verify_text_pixels(percent_of,"percent-review-"+field,value)
+    press("ret",selected) # Back is focused, not Use Result.
+    click(utility_park,(100,height-100))
+    discount=shot("percent-discount")
+    verify_text_pixels(discount,"settings-title","PERCENT SUBTRACT")
+    verify_text_pixels(discount,"percent-review-result","170")
+    click(utility_park,(250,height-90))
+    applied_percent=shot("percent-explicit-use")
+    verify_text_pixels(applied_percent,"decimal-calc-value","170")
+    verify_text_pixels(applied_percent,"decimal-calc-status","PERCENT EXACT")
+    # Restore the independent decimal expression expected by the later mode test.
+    enter_utility("x","9","shift-equal","1")
     click(utility_park,(310,height-62)) # Return to the original integer entry.
     integer_again=shot("decimal-mode-integer-return")
     for field,value in (("title","CALCULATOR"),("first","9"),("operator","ADD"),
