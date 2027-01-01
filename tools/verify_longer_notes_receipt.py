@@ -56,8 +56,11 @@ FILE_RUN_PIXELS={
     "longer-document-cold-3-byte-run-single.ppm": ((1,"BYTE 20 AT 39"),(4,"NEW 39 TO 39")),
     "longer-document-cold-3-byte-run-preview.ppm": tuple(enumerate((
         "MARK BYTE RUN","BYTE 20 AT 39","OLD START NONE","OLD END NONE",
-        "NEW 37 TO 39","RUN 3 B NO WRITE","MARK   B BYTE   BACK"))),
+        "NEW 37 TO 39","3B UP/DN NO WRITE","MARK   B BYTE   BACK"))),
     "longer-document-cold-3-byte-run-cancel.ppm": ((0,"BYTE OCCURRENCES"),(3,"OFFSET 39")),
+    "longer-document-cold-3-byte-run-prior.ppm": ((1,"BYTE 20 AT 32"),(4,"NEW 32 TO 32")),
+    "longer-document-cold-3-byte-run-first-clamped.ppm": ((1,"BYTE 20 AT 27"),(4,"NEW 27 TO 27")),
+    "longer-document-cold-3-byte-run-last-clamped.ppm": ((1,"BYTE 20 AT 37"),(2,"OLD START NONE"),(4,"NEW 37 TO 39")),
     "longer-document-cold-3-byte-run-marked.ppm": ((0,"READER BYTE RANGE"),(1,"START 37 END 39"),
         (2,"BYTES 3 PRINTABLE 3"),(4,"BYTE RANGE SELECTED")),
 }
