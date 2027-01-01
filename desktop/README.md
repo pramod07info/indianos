@@ -314,6 +314,20 @@ when space permits; it is decorative and does not grant file or
 security authority. Unlocking restores normal dragging without changing
 a window's geometry. Both clients start unlocked on a fresh session.
 
+**Peer Alignment** also offers **AXIS FREE**, **AXIS X** and **AXIS Y**.
+An axis constraint fixes the perpendicular coordinate at the actual
+title-drag capture origin, including while magnetic attraction is on.
+Motion confined to the disallowed pointer axis cannot trigger a snap.
+
+For all drag preferences in one place, open **PRECISION MOVE → DRAG SETTINGS**.
+It exposes the same snap toggle, strength, target scope, axis and the two
+client locks without changing window positions. **RESET DRAG** restores
+the session defaults; **UNDO RESET** recovers the exact preceding
+preference values. Any new drag-preference edit expires that undo.
+Neither reset nor undo alters keyboard precision or window placement
+history. Back returns to the original Precision control.
+
+
 
 ## Native UI source and host checks
 
