@@ -2258,6 +2258,7 @@ class NormalDesktopControls(unittest.TestCase):
                      patch.object(harness,"verify_query_caret",side_effect=caret), \
                      patch.object(harness,"verify_hindi_files",side_effect=lambda image:checks.append(("hindi-files",))), \
                      patch.object(harness,"verify_hindi_apps_files",side_effect=lambda image:checks.append(("hindi-apps",))), \
+                     patch.object(harness,"verify_hindi_search_rows",side_effect=lambda image,names:checks.append(("hindi-search",names))), \
                      patch.object(harness,"verify_hindi_title",side_effect=lambda image,app,enabled:checks.append(("hindi-title",app,enabled))), \
                      patch.object(harness,"verify_hindi_switcher",side_effect=lambda image,enabled:checks.append(("hindi-switcher",enabled))), \
                      patch.object(harness,"launcher_has_focus",side_effect=focus):
@@ -2282,8 +2283,21 @@ class NormalDesktopControls(unittest.TestCase):
             ]
             start=new_checks.index(overflow_checks[0])
             self.assertEqual(new_checks[start:start+len(overflow_checks)],overflow_checks)
-            self.assertEqual(len(new.actions),246)
-            self.assertEqual(len(new_checks),135)
+            self.assertEqual(len(new.actions),256)
+            self.assertEqual(len(new_checks),144)
+            bilingual_checks=[
+                ("text","search-title","APP SEARCH",(0,0),{}),
+                ("text","search-files","FILES",(0,0),{}),
+                ("text","search-terminal","TERMINAL",(0,0),{}),
+                ("text","search-notes","NOTES",(0,0),{}),
+                ("hindi-search",("FILES","TERMINAL","NOTES")),
+                ("text","app-search-count","1 APP ",(0,0),{}),
+                ("text","search-files","NOTES",(0,0),{}),
+                ("hindi-search",("NOTES",)),
+                ("text","launcher-title","APPS",(0,0),{}),
+            ]
+            start=new_checks.index(bilingual_checks[0], new_checks.index(("hindi-apps",)))
+            self.assertEqual(new_checks[start:start+len(bilingual_checks)],bilingual_checks)
             expected_keys=[("key",key,"desktop Apps search query acknowledged")
                            for key in (*"visibility", *("spc",)*6,"x")]
             first=new.actions.index(expected_keys[0],new.actions.index(("digit","9")))

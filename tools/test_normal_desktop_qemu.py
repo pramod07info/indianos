@@ -362,6 +362,22 @@ HINDI_TITLE_MASKS={
 }
 
 
+def verify_hindi_search_rows(image, names: tuple[str,...]) -> None:
+    # Existing licensed static masks; search packs the actual matching
+    # app identities into the same visible row rectangles.
+    masks={**HINDI_TITLE_MASKS, "NOTES":(28,(0x1c0,0x300,0x200,0x200,0xfffffff,
+        0x2208660,0x2208660,0x238e660,0x3f8367e,0x2181666,0x2101660,0x2603660,
+        0x241e660,0,0x38000,0x60000,0x80000,0))}
+    height=image[1]
+    for name,(bottom,rows) in zip(names,((141,32),(104,32),(69,24))):
+        width,mask=masks[name]
+        top=height-bottom+(rows-len(mask))//2
+        for dy,bits in enumerate(mask):
+            for dx in range(width):
+                if (color_at(image,258+dx,top+dy)==bytes((38,53,80)))!=bool(bits&(1<<dx)):
+                    raise AssertionError(f"Packed Hindi Search label differs from shaped {name} asset")
+
+
 def verify_drag_lock_pin(before, locked, files_width: int) -> None:
     """Only the reserved title pin glyph may differ in a locked desktop."""
     width,height,pixels=before
@@ -5138,6 +5154,20 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     preview=shot("help-hindi-apps-preview")
     verify_text_pixels(preview,"launcher-title","APPS")
     verify_hindi_apps_files(preview)
+    acknowledged_key(session,"s","desktop Apps search opened")
+    bilingual=shot("help-hindi-search-all")
+    verify_text_pixels(bilingual,"search-title","APP SEARCH")
+    verify_text_pixels(bilingual,"search-files","FILES")
+    verify_text_pixels(bilingual,"search-terminal","TERMINAL")
+    verify_text_pixels(bilingual,"search-notes","NOTES")
+    verify_hindi_search_rows(bilingual,("FILES","TERMINAL","NOTES"))
+    for char in "journal":acknowledged_key(session,char,query_ack)
+    packed=shot("help-hindi-search-packed")
+    verify_text_pixels(packed,"app-search-count","1 APP ")
+    verify_text_pixels(packed,"search-files","NOTES")
+    verify_hindi_search_rows(packed,("NOTES",))
+    click(park,(100,height-202))
+    verify_text_pixels(shot("help-hindi-search-back"),"launcher-title","APPS")
     acknowledged_key(session,"a","R031.1 application launcher CLOSED")
     acknowledged_key(session,"1","R031.1 user switched to Files app")
     verify_hindi_title(shot("help-hindi-files-title"),"FILES",enabled=True)
