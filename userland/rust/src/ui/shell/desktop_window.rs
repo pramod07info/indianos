@@ -2534,6 +2534,15 @@ impl Manager{
      (None,A::Open) if self.settings==Some(SettingsPage::DecimalCalculator)=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::List));self.launcher_focus=Some(if self.decimal_calculator.has_history(){0}else{4});
      },
+     (Some(P::List),A::TransformOpen)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::Transform));self.launcher_focus=Some(0);
+     },
+     (Some(P::Transform),A::TransformApply) if self.decimal_calculator.recover_transform()=>{
+      self.launcher_focus=Some(0);
+     },
+     (Some(P::Transform),A::Back)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::List));self.launcher_focus=Some(9);
+     },
      (Some(P::List),A::PercentOpen)=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::PercentMenu));self.launcher_focus=Some(0);
      },
@@ -4717,7 +4726,7 @@ impl Manager{
     let foreground_button=active||matches!(action,Setting(ACCESS_TOOLS));
     r.fill(left,h-bottom,width,rows,if foreground_button{button}else if !enabled{shell}else if aid(aids::SEPARATE_ROWS)&&slot%2==1{unfocused}else{title});
     #[cfg(not(feature="slint-about"))]
-    if matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::AppliedHistory)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap|OrganizerPage::PairMap))|LauncherAction::UtilityHub|LauncherAction::Capacity(desktop_capacity::Key::CalculatorReview)|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open|desktop_calculator::HistoryAction::MemoryUndo|desktop_calculator::HistoryAction::MemoryRedo|desktop_calculator::HistoryAction::MemoryHistory|desktop_calculator::HistoryAction::Replay)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear|desktop_converter::Key::BitOps)|LauncherAction::Calculator(desktop_calculator::Key::ClearEntry|desktop_calculator::Key::CancelOp)|LauncherAction::DecimalMode(true)){
+    if matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::AppliedHistory)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap|OrganizerPage::PairMap))|LauncherAction::UtilityHub|LauncherAction::Capacity(desktop_capacity::Key::CalculatorReview)|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open|desktop_calculator::HistoryAction::MemoryUndo|desktop_calculator::HistoryAction::MemoryRedo|desktop_calculator::HistoryAction::MemoryHistory|desktop_calculator::HistoryAction::Replay)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear|desktop_converter::Key::BitOps)|LauncherAction::Calculator(desktop_calculator::Key::ClearEntry|desktop_calculator::Key::CancelOp)|LauncherAction::DecimalMode(true)|LauncherAction::DecimalHistory(desktop_decimal_calculator::HistoryAction::TransformOpen)){
      // The compact title-band history action is a visible button, not a label.
      r.fill(left,h-bottom,width,1,line);
      r.fill(left,h-bottom+rows-1,width,1,line);
