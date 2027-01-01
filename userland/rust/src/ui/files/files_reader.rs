@@ -670,7 +670,15 @@ impl Reader {
     /// the reader cursor, history and selected range are never moved.
     pub fn range_window(&self,encoding:RangeEncoding,page:usize)->Option<RangeWindow>{
         let (a,b)=(self.tools.anchor?,self.tools.end?);
-        let start=a.min(b);let end=a.max(b).checked_add(1)?;
+        self.slice_window(a.min(b),a.max(b).checked_add(1)?,encoding,page)
+    }
+    /// Preview a logical line's captured content (never its terminator)
+    /// independently of the user's current marked range and travel history.
+    pub fn line_window(&self,index:usize,encoding:RangeEncoding,page:usize)->Option<RangeWindow>{
+        let (start,end)=self.logical_line_span(index)?;
+        self.slice_window(start,end.checked_add(1)?,encoding,page)
+    }
+    fn slice_window(&self,start:usize,end:usize,encoding:RangeEncoding,page:usize)->Option<RangeWindow>{
         let bytes=self.bytes().get(start..end)?;
         let pages=bytes.len().div_ceil(encoding.page_bytes());
         if pages==0{return None;}

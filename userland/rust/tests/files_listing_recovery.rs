@@ -2873,3 +2873,37 @@ fn logical_line_filter_fields_preserve_absolute_numbers_and_nonmutating_preview(
     assert_eq!(none[6].bytes(),b"                BACK");
     assert_eq!(r.current_occurrence_offset(),None);
 }
+
+#[test]
+fn logical_line_content_windows_exclude_endings_and_preserve_marked_capture() {
+    use files_browser::reader::{Reader,JumpUnit,RangeEncoding};
+    let mut r=Reader::new();
+    for clipped in [false,true] {
+        for len in 1..=120 {
+            let mut bytes=b"abc\r\n\n".to_vec();
+            bytes.extend((0..len).map(|i|b'A'+(i%26) as u8));
+            r.load(&bytes,clipped);
+            r.choose_jump(JumpUnit::Byte);r.digit(b'0');assert!(r.submit_jump());assert!(r.mark_range(false));
+            r.choose_jump(JumpUnit::Byte);r.digit(b'2');assert!(r.submit_jump());assert!(r.mark_range(true));
+            let old=(r.location(),r.tools.visit_position(),r.selected_range().to_vec());
+            for encoding in [RangeEncoding::Hex,RangeEncoding::Decimal] {
+                for (index,first,last) in [(0,0,3),(2,6,6+len)] {
+                    let mut seen=Vec::new();
+                    let pages=r.line_window(index,encoding,0).unwrap().pages;
+                    for page in 0..pages {
+                        let window=r.line_window(index,encoding,page).unwrap();
+                        assert_eq!((window.page,window.pages),(page,pages));
+                        for span in window.rows.into_iter().flatten() {
+                            assert_eq!(span.start(),first+seen.len());
+                            seen.extend_from_slice(&r.bytes()[span.range()]);
+                        }
+                    }
+                    assert_eq!(seen,&bytes[first..last]);
+                    assert_eq!(r.line_window(index,encoding,usize::MAX).unwrap().page,pages-1);
+                }
+                for index in [1,3,usize::MAX] {assert!(r.line_window(index,encoding,0).is_none());}
+            }
+            assert_eq!((r.location(),r.tools.visit_position(),r.selected_range().to_vec()),old);
+        }
+    }
+}
