@@ -229,6 +229,16 @@ impl WindowOrganizer {
    self.message=b"WINDOW POSITIONS UPDATED";
   }else{self.message=b"ALREADY IN POSITION";}
  }
+ #[cfg(not(feature="slint-about"))]
+ fn record_completed_drag(&mut self,frame:&DesktopFrame,target:usize,origin:(u16,u16)){
+  let now=Self::positions(frame);
+  let Some(_)=now.get(target)else{return;};
+  let mut before=now;before[target]=origin;
+  if before!=now{
+   self.undo=Some(before);self.redo=None;self.observed=Some(now);
+   self.message=b"WINDOW POSITIONS UPDATED";
+  }
+ }
  fn step(&self)->u16{if self.precision_step==0{8}else{self.precision_step}}
  #[cfg(not(feature="slint-about"))]
  fn snap_axis(value:i32,origin:i32,max:i32,step:i32)->i32{
@@ -3362,6 +3372,15 @@ impl Manager{
    if next.drag.is_some()&&self.drag.is_none(){
     if let Some((index,_,_))=next.drag{
      let w=self.frame.windows[index];next.drag_origin=Some((index,w.x,w.y));
+    }
+   }
+   // Admit one organizer undo only for a completed physical title drag.
+   // A no-op return, quarantine or interrupted keyboard transition must not
+   // replace the latest confirmed placement history.
+   if matches!(request,[b'M',_,_,_,_,buttons] if buttons&1==0)&&self.drag.is_some()
+      &&next.drag.is_none()&&next.floating.is_none()&&!self.recovery_release{
+    if let Some((index,x,y))=self.drag_origin{
+     next.organizer.record_completed_drag(&next.frame,index,(x,y));
     }
    }
    if self.floating.is_some()!=next.floating.is_some(){

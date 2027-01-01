@@ -1074,3 +1074,39 @@ fn focus_review_cancel_keeps_the_original_reference_and_restore_requires_the_bas
         click(&mut m,470,h-72);assert_eq!(state(&m).windows,baseline.windows);
     }
 }
+
+#[test]
+fn native_completed_drag_records_one_exact_undo_and_redo_without_focus_replay(){
+ for (w,h) in [(640,480),(1280,800)]{
+  let mut m=Manager::new(&fixture(w,h).wire()).unwrap();
+  let base=positions(&m);
+  pointer(&mut m,60,85,true);
+  pointer(&mut m,80,95,true);
+  assert_eq!(m.organizer.undo,None);
+  pointer(&mut m,140,130,true);
+  pointer(&mut m,140,130,false);
+  let moved=positions(&m);assert_ne!(base,moved);
+  assert_eq!(m.organizer.undo,Some(base));
+  assert_eq!(m.organizer.observed,Some(moved));
+  click(&mut m,602,h-25);
+  click(&mut m,445,h-217);
+  click(&mut m,55,h-217);
+  assert_eq!(positions(&m),base);
+  click(&mut m,255,h-217);
+  assert_eq!(positions(&m),moved);
+  assert_eq!(m.front(),1);
+ }
+}
+
+#[test]
+fn native_drag_return_and_interruption_do_not_create_fake_placement_undo(){
+ let mut m=Manager::new(&fixture(800,600).wire()).unwrap();
+ let base=positions(&m);
+ pointer(&mut m,60,85,true);pointer(&mut m,100,125,true);
+ pointer(&mut m,60,85,true);pointer(&mut m,60,85,false);
+ assert_eq!(positions(&m),base);
+ assert_eq!(m.organizer.undo,None);
+ pointer(&mut m,60,85,true);pointer(&mut m,100,125,true);
+ m.control(b"Ka").unwrap();pointer(&mut m,100,125,false);
+ assert_eq!(m.organizer.undo,None);
+}
