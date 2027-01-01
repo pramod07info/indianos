@@ -2540,6 +2540,26 @@ impl Manager{
      (Some(P::Transform),A::TransformApply) if self.decimal_calculator.recover_transform()=>{
       self.launcher_focus=Some(0);
      },
+     (Some(P::Transform),A::RemovedOpen)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::Removed));self.launcher_focus=Some(0);
+     },
+     (Some(P::Removed),A::Back)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::Transform));self.launcher_focus=Some(2);
+     },
+     (Some(P::Removed),A::RestoreRemoved)=>{
+      if let Some(slot)=self.decimal_calculator.restore_removed(){
+       self.settings=Some(SettingsPage::DecimalHistory(P::List));self.launcher_focus=Some(usize::from(slot));
+      }
+     },
+     (Some(P::Detail(slot)),A::Remove)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::ConfirmRemove(slot)));self.launcher_focus=Some(0);
+     },
+     (Some(P::ConfirmRemove(slot)),A::CancelRemove)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::Detail(slot)));self.launcher_focus=Some(3);
+     },
+     (Some(P::ConfirmRemove(slot)),A::ConfirmRemove) if self.decimal_calculator.remove_record(slot)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::List));self.launcher_focus=Some(9);
+     },
      (Some(P::Transform),A::Back)=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::List));self.launcher_focus=Some(9);
      },
@@ -4726,7 +4746,7 @@ impl Manager{
     let foreground_button=active||matches!(action,Setting(ACCESS_TOOLS));
     r.fill(left,h-bottom,width,rows,if foreground_button{button}else if !enabled{shell}else if aid(aids::SEPARATE_ROWS)&&slot%2==1{unfocused}else{title});
     #[cfg(not(feature="slint-about"))]
-    if matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::AppliedHistory)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap|OrganizerPage::PairMap))|LauncherAction::UtilityHub|LauncherAction::Capacity(desktop_capacity::Key::CalculatorReview)|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open|desktop_calculator::HistoryAction::MemoryUndo|desktop_calculator::HistoryAction::MemoryRedo|desktop_calculator::HistoryAction::MemoryHistory|desktop_calculator::HistoryAction::Replay)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear|desktop_converter::Key::BitOps)|LauncherAction::Calculator(desktop_calculator::Key::ClearEntry|desktop_calculator::Key::CancelOp)|LauncherAction::DecimalMode(true)|LauncherAction::DecimalHistory(desktop_decimal_calculator::HistoryAction::TransformOpen)){
+    if matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::AppliedHistory)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap|OrganizerPage::PairMap))|LauncherAction::UtilityHub|LauncherAction::Capacity(desktop_capacity::Key::CalculatorReview)|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open|desktop_calculator::HistoryAction::MemoryUndo|desktop_calculator::HistoryAction::MemoryRedo|desktop_calculator::HistoryAction::MemoryHistory|desktop_calculator::HistoryAction::Replay)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear|desktop_converter::Key::BitOps)|LauncherAction::Calculator(desktop_calculator::Key::ClearEntry|desktop_calculator::Key::CancelOp)|LauncherAction::DecimalMode(true)|LauncherAction::DecimalHistory(desktop_decimal_calculator::HistoryAction::TransformOpen|desktop_decimal_calculator::HistoryAction::Remove)){
      // The compact title-band history action is a visible button, not a label.
      r.fill(left,h-bottom,width,1,line);
      r.fill(left,h-bottom+rows-1,width,1,line);
