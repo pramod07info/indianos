@@ -79,7 +79,11 @@ entries without changing the location; Enter travels to the selected entry
 without adding or truncating history. Tab returns to Go To without moving.
 
 W opens search options. X toggles case sensitivity. A selects anywhere,
-W whole words, P word starts, and S word ends. Y limits matches to the
+W whole words, P word starts, and S word ends. L selects whole logical
+lines, B line starts, and E line ends, also available on the third
+Search Rules page. These three text modes use real LF/CRLF boundaries
+rather than visual row wraps; a clipped tail is never claimed as a
+complete line ending and binary-only captures cannot match line rules. Y limits matches to the
 byte interval of the current display page; U restores the full captured
 snapshot. This affects both the count and J/K navigation. While a page
 scope is active, Search Options shows both its exact match count and the
