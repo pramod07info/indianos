@@ -431,6 +431,16 @@ supersedes that recovery; changing radix or reviewing an edit does not.
 The special signed Calculator History bit inspection remains read-only
 and does not expose Edit Local Bit.
 
+The same Bit Ops page also offers **Range**, including on an immutable
+signed history inspection. Select Low End or High End, then Previous/Next
+or Min/Max to adjust one inclusive endpoint without crossing the other.
+The review shows both indices, width from 1 to 32, the exact mask in the
+original word, extracted unsigned decimal and two's-complement signed
+decimal of precisely that field. For the word 80000001 hex, range 31–31
+has mask 80000000, unsigned 1, signed −1; range 0–30 has mask 7FFFFFFF,
+unsigned and signed 1. Back restores the same bit position and exact
+word; no read, write, edit, or transfer is performed.
+
 In TIME mode, **Days** opens a read-only breakdown of the entered literal
 into total seconds and exact whole days, remaining hours, minutes, and seconds.
 For the maximum unsigned 32-bit value, the breakdown is 49,710 days,

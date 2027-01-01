@@ -1,6 +1,8 @@
 //! Native bounded, session-only number converter. No clock or storage access.
 #[path="../shared/numeric_converter.rs"]
 mod numeric;
+#[path="desktop_bit_range.rs"]
+mod bit_range;
 use super::{LauncherAction,LauncherChoice,SceneRow,SettingsPage};
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
@@ -28,7 +30,7 @@ impl BitChange{
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 enum BitEdit{Choose,Preview(BitOperation),Recover}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear,BitReview,TimeReview,RadixReview,BackReview,ByteReview,BackBytes,WordReview,WordBack,WordSigned,SwapReview,SwapBack,BitInspect,BitStep(bool),BitEdge(bool),BitBack,BitOps,BitOpsBack,BitEdit,BitEditBack,BitChoose(BitOperation),BitRecover,BitApply,BitCancel,ToCalculator,ComposeDuration,DurationPart(u8),DurationApply,DurationCancel,DurationZero,DurationRestore,DurationUndo,DurationRedo}
+pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear,BitReview,TimeReview,RadixReview,BackReview,ByteReview,BackBytes,WordReview,WordBack,WordSigned,SwapReview,SwapBack,BitInspect,BitStep(bool),BitEdge(bool),BitBack,BitOps,BitOpsBack,BitEdit,BitEditBack,BitChoose(BitOperation),BitRecover,BitApply,BitCancel,BitRange,RangeBack,RangeEndpoint(bool),RangeMove(bool,bool),ToCalculator,ComposeDuration,DurationPart(u8),DurationApply,DurationCancel,DurationZero,DurationRestore,DurationUndo,DurationRedo}
 impl Key{
  pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
   b'0'..=b'9'=>Self::Digit(byte-b'0'),
@@ -90,11 +92,11 @@ impl DurationDraft{
  }
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) struct Converter{mode:Mode,value:u32,entered:bool,invalid:bool,review:bool,bytes:bool,words:bool,signed_words:bool,swapped:bool,bit:Option<u8>,bit_ops:bool,locked_word:bool,bit_edit:Option<BitEdit>,bit_change:Option<BitChange>,draft:Option<DurationDraft>,duration_undo:Option<(u32,bool)>,duration_redo:Option<(u32,bool)>}
+pub(super) struct Converter{mode:Mode,value:u32,entered:bool,invalid:bool,review:bool,bytes:bool,words:bool,signed_words:bool,swapped:bool,bit:Option<u8>,bit_ops:bool,locked_word:bool,bit_edit:Option<BitEdit>,bit_change:Option<BitChange>,range:Option<bit_range::BitRange>,draft:Option<DurationDraft>,duration_undo:Option<(u32,bool)>,duration_redo:Option<(u32,bool)>}
 impl Converter{
- pub(super) const fn new()->Self{Self{mode:Mode::Decimal,value:0,entered:false,invalid:false,review:false,bytes:false,words:false,signed_words:false,swapped:false,bit:None,bit_ops:false,locked_word:false,bit_edit:None,bit_change:None,draft:None,duration_undo:None,duration_redo:None}}
- pub(super) const fn seeded(value:u32)->Self{Self{mode:Mode::Decimal,value,entered:true,invalid:false,review:false,bytes:false,words:false,signed_words:false,swapped:false,bit:None,bit_ops:false,locked_word:false,bit_edit:None,bit_change:None,draft:None,duration_undo:None,duration_redo:None}}
- pub(super) const fn seeded_bit_review(value:u32)->Self{Self{mode:Mode::Binary,value,entered:true,invalid:false,review:true,bytes:false,words:false,signed_words:false,swapped:false,bit:None,bit_ops:false,locked_word:true,bit_edit:None,bit_change:None,draft:None,duration_undo:None,duration_redo:None}}
+ pub(super) const fn new()->Self{Self{mode:Mode::Decimal,value:0,entered:false,invalid:false,review:false,bytes:false,words:false,signed_words:false,swapped:false,bit:None,bit_ops:false,locked_word:false,bit_edit:None,bit_change:None,range:None,draft:None,duration_undo:None,duration_redo:None}}
+ pub(super) const fn seeded(value:u32)->Self{Self{mode:Mode::Decimal,value,entered:true,invalid:false,review:false,bytes:false,words:false,signed_words:false,swapped:false,bit:None,bit_ops:false,locked_word:false,bit_edit:None,bit_change:None,range:None,draft:None,duration_undo:None,duration_redo:None}}
+ pub(super) const fn seeded_bit_review(value:u32)->Self{Self{mode:Mode::Binary,value,entered:true,invalid:false,review:true,bytes:false,words:false,signed_words:false,swapped:false,bit:None,bit_ops:false,locked_word:true,bit_edit:None,bit_change:None,range:None,draft:None,duration_undo:None,duration_redo:None}}
  pub(super) fn mode(self)->Mode{self.mode}
  pub(super) fn transfer_value(self)->Option<u32>{
   (self.review&&!self.bytes&&!self.locked_word&&self.entered&&!self.invalid&&self.value<=i32::MAX as u32).then_some(self.value)
@@ -107,6 +109,8 @@ impl Converter{
  }
  pub(super) fn review_entry(self)->usize{if self.mode==Mode::Hex{HEX_REVIEW_ENTRY}else{REVIEW_ENTRY}}
  pub(super) fn duration_field(self)->Option<u8>{self.draft.map(|d|d.field)}
+ pub(super) fn range_high(self)->Option<bool>{self.range.map(|r|r.high_active())}
+ pub(super) fn range_entry(self)->usize{if self.locked_word{1}else{2}}
  fn bit_candidate(self)->Option<(u8,u32,&'static [u8])>{
   if self.locked_word||self.invalid||!self.entered{return None;}
   match self.bit_edit?{
@@ -117,6 +121,7 @@ impl Converter{
  }
  pub(super) fn choices(self,large:bool)->&'static [LauncherChoice]{
   if self.draft.is_some(){if large{&DURATION_LARGE_CHOICES}else{&DURATION_CHOICES}}
+  else if self.range.is_some(){if large{&BIT_RANGE_LARGE}else{&BIT_RANGE_CHOICES}}
   else if let Some(edit)=self.bit_edit{if edit==BitEdit::Choose{if large{&BIT_EDIT_LARGE}else{&BIT_EDIT_CHOICES}}else if large{&BIT_CONFIRM_LARGE}else{&BIT_CONFIRM_CHOICES}}
   else if self.bit_ops{if self.locked_word{if large{&BIT_OPS_LARGE}else{&BIT_OPS_CHOICES}}else if large{&BIT_EDIT_ENTRY_LARGE}else{&BIT_EDIT_ENTRY}}
   else if self.bit.is_some(){if large{&BIT_INSPECT_LARGE}else{&BIT_INSPECT_CHOICES}}
@@ -138,13 +143,16 @@ impl Converter{
    Key::DurationRestore=>draft.parts!=DurationDraft::from_seconds(self.value).parts||draft.rejected,
    _=>draft.enabled(key),
   };}
+  if let Some(range)=self.range{
+   return match key{Key::RangeBack|Key::RangeEndpoint(_)=>true,Key::RangeMove(up,_)=>range.can_move(up),_=>false};
+  }
   if let Some(edit)=self.bit_edit{
    return if edit==BitEdit::Choose{match key{
     Key::BitEditBack=>true,Key::BitChoose(op)=>self.bit.is_some_and(|index|op.apply(self.value,index)!=self.value),
     Key::BitRecover=>self.bit_change.is_some_and(|change|change.target(self.value).is_some()),_=>false,
    }}else{key==Key::BitCancel||key==Key::BitApply&&self.bit_candidate().is_some_and(|(_,value,_)|value!=self.value)};
   }
-  if self.bit_ops{return key==Key::BitOpsBack||key==Key::BitEdit&&!self.locked_word;}
+  if self.bit_ops{return matches!(key,Key::BitOpsBack|Key::BitRange)||key==Key::BitEdit&&!self.locked_word;}
   if let Some(index)=self.bit{return match key{Key::BitBack|Key::BitOps=>true,Key::BitStep(true)|Key::BitEdge(false)=>index>0,Key::BitStep(false)|Key::BitEdge(true)=>index<31,_=>false};}
   if self.swapped{return key==Key::SwapBack;}
   if self.words{return matches!(key,Key::WordBack|Key::WordSigned);}
@@ -163,7 +171,7 @@ impl Converter{
    Key::ComposeDuration=>self.mode==Mode::Time&&!self.invalid,
    Key::DurationUndo=>self.mode==Mode::Time&&!self.invalid&&self.duration_undo.is_some(),
    Key::DurationRedo=>self.mode==Mode::Time&&!self.invalid&&self.duration_redo.is_some(),
-   Key::BackReview|Key::ByteReview|Key::BackBytes|Key::WordReview|Key::WordBack|Key::WordSigned|Key::SwapReview|Key::SwapBack|Key::BitInspect|Key::BitStep(_)|Key::BitEdge(_)|Key::BitBack|Key::BitOps|Key::BitOpsBack|Key::BitEdit|Key::BitEditBack|Key::BitChoose(_)|Key::BitRecover|Key::BitApply|Key::BitCancel|Key::ToCalculator|Key::DurationPart(_)|Key::DurationApply|Key::DurationCancel|Key::DurationZero|Key::DurationRestore=>false,
+   Key::BackReview|Key::ByteReview|Key::BackBytes|Key::WordReview|Key::WordBack|Key::WordSigned|Key::SwapReview|Key::SwapBack|Key::BitInspect|Key::BitStep(_)|Key::BitEdge(_)|Key::BitBack|Key::BitOps|Key::BitOpsBack|Key::BitEdit|Key::BitEditBack|Key::BitChoose(_)|Key::BitRecover|Key::BitApply|Key::BitCancel|Key::BitRange|Key::RangeBack|Key::RangeEndpoint(_)|Key::RangeMove(..)|Key::ToCalculator|Key::DurationPart(_)|Key::DurationApply|Key::DurationCancel|Key::DurationZero|Key::DurationRestore=>false,
   }
  }
  pub(super) fn apply(&mut self,key:Key){
@@ -204,6 +212,10 @@ impl Converter{
    Key::BitBack=>self.bit=None,
    Key::BitOps=>self.bit_ops=true,
    Key::BitOpsBack=>self.bit_ops=false,
+   Key::BitRange=>self.range=self.bit.and_then(bit_range::BitRange::at),
+   Key::RangeBack=>self.range=None,
+   Key::RangeEndpoint(high)=>if let Some(range)=self.range.as_mut(){range.choose(high);},
+   Key::RangeMove(up,edge)=>if let Some(range)=self.range.as_mut(){range.move_by(up,edge);},
    Key::BitEdit=>self.bit_edit=Some(BitEdit::Choose),
    Key::BitEditBack=>self.bit_edit=None,
    Key::BitChoose(op)=>self.bit_edit=Some(BitEdit::Preview(op)),
@@ -225,6 +237,24 @@ impl Converter{
  }
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool,large:bool,calculator_available:bool){
   if let Some(draft)=self.draft{draft.draw(row,h,ink,large);return;}
+  if let Some(range)=self.range{
+   if !(h-254..h-141).contains(&row.y){return;}
+   use super::dock_quick::fitted_label;
+   let mut show=|x,off,width,text:&[u8]|fitted_label(row,x,h-off,width,text,large,ink);
+   let (low,high)=range.endpoints();let field=range.inspect(self.value);
+   show(42,254,306,b"BIT RANGE REVIEW");
+   let mut endpoints=*b"LOW 00 HIGH 00 WIDTH 00";
+   for (at,value) in [(4,low),(12,high),(21,field.width)]{
+    endpoints[at]=b'0'+value/10;endpoints[at+1]=b'0'+value%10;
+   }
+   show(42,231,306,&endpoints);
+   for (off,label) in [(208,b"MASK HEX".as_slice()),(185,b"U DEC"),(162,b"S DEC")]{show(42,off,96,label);}
+   let (hex,n)=numeric::hexadecimal(field.mask);show(138,208,204,&hex[..n]);
+   let mut digits=[0;11];let n=numeric::put_decimal(&mut digits,field.unsigned);show(138,185,204,&digits[..n]);
+   let start=usize::from(field.signed<0);if start!=0{digits[0]=b'-';}
+   let n=start+numeric::put_decimal(&mut digits[start..],field.signed.unsigned_abs());show(138,162,204,&digits[..n]);
+   return;
+  }
   if let Some(edit)=self.bit_edit{
    use super::dock_quick::fitted_label;
    let mut show=|off,text:&[u8]|fitted_label(row,42,h-off,306,text,large,ink);
@@ -573,18 +603,34 @@ const BIT_INSPECT_LARGE:[LauncherChoice;6]=[
  ((278,289,70,30),LauncherAction::Converter(Key::BitOps),b"OPS",b""),
 ];
 
-const BIT_OPS_CHOICES:[LauncherChoice;1]=[
+const BIT_OPS_CHOICES:[LauncherChoice;2]=[
  ((272,76,76,28),LauncherAction::Converter(Key::BitOpsBack),b"BACK",b""),
+ ((32,76,232,28),LauncherAction::Converter(Key::BitRange),b"BIT RANGE",b""),
 ];
-const BIT_OPS_LARGE:[LauncherChoice;1]=[
+const BIT_OPS_LARGE:[LauncherChoice;2]=[
  ((272,68,76,24),LauncherAction::Converter(Key::BitOpsBack),b"BACK",b""),
+ ((32,68,232,24),LauncherAction::Converter(Key::BitRange),b"BIT RANGE",b""),
 ];
-const BIT_EDIT_ENTRY:[LauncherChoice;2]=[
- BIT_OPS_CHOICES[0],((32,76,232,28),LauncherAction::Converter(Key::BitEdit),b"EDIT LOCAL BIT",b""),
+const BIT_EDIT_ENTRY:[LauncherChoice;3]=[
+ BIT_OPS_CHOICES[0],((32,76,153,28),LauncherAction::Converter(Key::BitEdit),b"EDIT BIT",b""),
+ ((190,76,74,28),LauncherAction::Converter(Key::BitRange),b"RANGE",b""),
 ];
-const BIT_EDIT_ENTRY_LARGE:[LauncherChoice;2]=[
- BIT_OPS_LARGE[0],((32,68,232,24),LauncherAction::Converter(Key::BitEdit),b"EDIT LOCAL BIT",b""),
+const BIT_EDIT_ENTRY_LARGE:[LauncherChoice;3]=[
+ BIT_OPS_LARGE[0],((32,68,153,24),LauncherAction::Converter(Key::BitEdit),b"EDIT BIT",b""),
+ ((190,68,74,24),LauncherAction::Converter(Key::BitRange),b"RANGE",b""),
 ];
+const fn bit_range_choices(large:bool)->[LauncherChoice;7]{
+ let (bottom,rows)=if large{(68,24)}else{(76,28)};
+ [((272,bottom,76,rows),LauncherAction::Converter(Key::RangeBack),b"BACK",b""),
+  ((32,bottom,112,rows),LauncherAction::Converter(Key::RangeMove(false,false)),b"PREV",b""),
+  ((150,bottom,114,rows),LauncherAction::Converter(Key::RangeMove(true,false)),b"NEXT",b""),
+  ((32,108,153,24),LauncherAction::Converter(Key::RangeMove(false,true)),b"MIN",b""),
+  ((195,108,153,24),LauncherAction::Converter(Key::RangeMove(true,true)),b"MAX",b""),
+  ((32,137,153,26),LauncherAction::Converter(Key::RangeEndpoint(false)),b"LOW END",b""),
+  ((195,137,153,26),LauncherAction::Converter(Key::RangeEndpoint(true)),b"HIGH END",b"")]
+}
+const BIT_RANGE_CHOICES:[LauncherChoice;7]=bit_range_choices(false);
+const BIT_RANGE_LARGE:[LauncherChoice;7]=bit_range_choices(true);
 const fn bit_edit_choices(large:bool)->[LauncherChoice;5]{
  let (bottom,rows)=if large{(68,24)}else{(76,28)};
  [((272,bottom,76,rows),LauncherAction::Converter(Key::BitEditBack),b"BACK",b""),
@@ -1040,7 +1086,7 @@ mod routing_tests{
    let mut c=Converter::seeded_bit_review(value);c.apply(Key::ByteReview);c.apply(Key::BitInspect);c.apply(Key::BitOps);
    let before=c;
    for key in [Key::BitEdit,Key::BitChoose(BitOperation::Flip),Key::BitApply,Key::BitRecover,Key::Clear]{c.apply(key);}
-   assert_eq!(c,before);assert_eq!(c.choices(false).len(),1);
+   assert_eq!(c,before);assert_eq!(c.choices(false).len(),2);assert!(!c.enabled(Key::BitEdit));
    for key in [Key::BitOpsBack,Key::BitBack,Key::BackBytes,Key::BackReview,Key::Clear]{c.apply(key);}
    assert_eq!(c.value,value);assert!(c.transfer_value().is_none());
   }
@@ -1138,6 +1184,55 @@ mod routing_tests{
     click(&mut m,310,y);assert_eq!(m.converter,original);assert_eq!(m.launcher_focus,Some(2));
    }
   }
+ }
+ #[test]fn bit_range_review_supports_real_keyboard_pointer_and_preserves_full_word(){
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   for large in [false,true]{
+    let mut m=fixture(w,h);route_for(&mut m,b"binary");let windows=m.frame.windows;
+    m.converter=Converter::seeded(0x80000001);m.converter.apply(Key::RadixReview);
+    for key in [Key::ByteReview,Key::BitInspect,Key::BitEdge(true),Key::BitOps]{m.converter.apply(key);}
+    let original=m.converter;
+    if large{m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    let footer=h-if large{56}else{62};
+    click(&mut m,227,footer);assert_eq!(m.launcher_focus,Some(0));
+    assert_eq!(m.converter.range.unwrap().endpoints(),(31,31));
+    assert_eq!(m.converter.range.unwrap().inspect(original.value).signed,-1);
+    click(&mut m,100,h-124);click(&mut m,100,h-96);
+    assert_eq!(m.converter.range.unwrap().endpoints(),(0,31));
+    assert_eq!(m.converter.range_high(),Some(false));
+    pointer(&mut m,w-8,h/2,false);
+    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+     m.access=access;
+     for (x,off,width,label) in [(42,254,306,b"BIT RANGE REVIEW".as_slice()),
+       (42,231,306,b"LOW 00 HIGH 31 WIDTH 32"),(42,208,96,b"MASK HEX"),(138,208,204,b"FFFFFFFF"),
+       (42,185,96,b"U DEC"),(138,185,204,b"2147483649"),(42,162,96,b"S DEC"),(138,162,204,b"-2147483647")]{
+      let sx=if large&&label.len()*18<=width{3}else{2};let sy=if large{3}else{2};
+      for dy in 0..7*sy{
+       let mut pixels=vec![0;usize::from(w)];m.render_row(h-off+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+       for dx in 0..width{let i=dx/(6*sx);let bit=dx%(6*sx);
+        let expected=i<label.len()&&bit<5*sx&&font::glyph(label[i])[dy/sy]&(1<<(4-bit/sx))!=0;
+        assert_eq!(pixels[x+dx]==ink,expected,"range {label:?} {w} {dy} {dx}");
+       }
+      }
+     }
+    }
+    click(&mut m,270,h-124);click(&mut m,100,footer);
+    assert_eq!(m.converter.range.unwrap().endpoints(),(0,30));
+    m.control(b"K\n").unwrap();assert_eq!(m.converter.range.unwrap().endpoints(),(0,29));
+    m.control(b"U9").unwrap();m.control(b"Ux").unwrap();
+    assert_eq!(m.converter.value,original.value);assert!(m.converter.transfer_value().is_none());
+    click(&mut m,310,footer);assert_eq!(m.converter,original);assert_eq!(m.launcher_focus,Some(2));
+    assert_eq!(m.frame.windows,windows);assert!(!m.open_notes);
+   }
+  }
+  let mut signed=Converter::seeded_bit_review(0x80000001);
+  for key in [Key::ByteReview,Key::BitInspect,Key::BitOps]{signed.apply(key);}
+  let before=signed;signed.apply(Key::BitRange);
+  assert!(signed.range.is_some());assert!(!signed.enabled(Key::BitEdit));
+  signed.apply(Key::RangeEndpoint(true));signed.apply(Key::RangeMove(true,true));
+  assert_eq!(signed.range.unwrap().inspect(signed.value).signed,-2147483647);
+  signed.apply(Key::BitApply);assert_eq!(signed.value,before.value);
+  signed.apply(Key::RangeBack);assert_eq!(signed,before);
  }
  #[test]fn swap_preview_preserves_typed_word_across_two_exact_orders(){
   for (w,h) in [(640u16,480u16),(1280,800)]{
