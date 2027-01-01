@@ -2707,7 +2707,7 @@ fn scoped_byte_runs_match_independent_groups_and_preserve_read_only_state() {
     assert_eq!(r.selected_range(),range);assert_eq!(r.bytes(),bytes);
     use files_browser_view::{reader_fields,Page};
     let run=reader_fields(&r,Page::ReaderInspectRun,None,b" ");
-    for (row,expected) in [(0,b"MARK BYTE RUN".as_slice()),(1,b"BYTE 61 AT 6"),(2,b"OLD START 2"),(3,b"OLD END 6"),(4,b"NEW 5 TO 6"),(5,b"2B UP/DN NO WRITE"),(6,b"MARK   B BYTE   BACK")] {
+    for (row,expected) in [(0,b"MARK RANGE EDGE RUN".as_slice()),(1,b"BYTE 61 AT 6"),(2,b"OLD START 2"),(3,b"OLD END 6"),(4,b"NEW 5 TO 6"),(5,b"2B UP/DN NO WRITE"),(6,b"MARK   B BYTE   BACK")] {
         assert_eq!(run[row].bytes(),expected);
     }
     let single=reader_fields(&r,Page::ReaderInspectMark,None,b" ");
@@ -2747,4 +2747,27 @@ fn byte_run_preview_skips_duplicate_occurrences_and_clamps_at_scope_edges() {
     assert_eq!(r.selected_range(),range);assert_eq!(r.location(),location);assert_eq!(r.tools.visit_position(),history);
     assert!(r.with_inspector(|m,b|m.step_run(b,false)));assert_eq!(r.current_occurrence_run(),Some((4,5)));
     assert!(r.mark_current_occurrence_run());assert_eq!(r.selected_range(),b"aa");assert_eq!(r.location(),4);
+}
+
+#[test]
+fn byte_run_heading_distinguishes_scope_boundary_and_unknown_capture_tail() {
+    use files_browser::reader::{Reader,JumpUnit,inspect::Scope};
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(&[b'a';129],false);
+    r.inspector.selected=b'a';r.inspector.begin_occurrences();
+    assert_eq!(r.current_occurrence_run(),Some((0,127)));
+    assert_eq!(r.occurrence_run_boundary(0,127),(false,true));
+    assert_eq!(reader_fields(&r,Page::ReaderInspectRun,None,b" ")[0].bytes(),b"MARK CAP LIMIT RUN");
+    assert!(r.set_inspection_scope(Scope::Page));let (first,last)=r.current_occurrence_run().unwrap();
+    assert_eq!(r.occurrence_run_boundary(first,last),(true,false));
+    assert_eq!(reader_fields(&r,Page::ReaderInspectRun,None,b" ")[0].bytes(),b"MARK PAGE EDGE RUN");
+    r.load(b"xaaabay",false);r.choose_jump(JumpUnit::Byte);r.digit(b'2');assert!(r.submit_jump());assert!(r.mark_range(false));
+    r.choose_jump(JumpUnit::Byte);r.digit(b'5');assert!(r.submit_jump());assert!(r.mark_range(true));
+    assert!(r.set_inspection_scope(Scope::Range));r.inspector.selected=b'a';r.inspector.begin_occurrences();
+    assert_eq!(r.current_occurrence_run(),Some((2,3)));
+    assert_eq!(r.occurrence_run_boundary(2,3),(true,false));
+    assert_eq!(reader_fields(&r,Page::ReaderInspectRun,None,b" ")[0].bytes(),b"MARK RANGE EDGE RUN");
+    assert!(r.with_inspector(|i,b|i.step_run(b,true)));assert_eq!(r.current_occurrence_run(),Some((5,5)));
+    assert_eq!(r.occurrence_run_boundary(5,5),(false,false));
+    assert_eq!(reader_fields(&r,Page::ReaderInspectRun,None,b" ")[0].bytes(),b"MARK RANGE RUN");
 }

@@ -1347,9 +1347,18 @@ fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD
     }
     if matches!(page, Page::ReaderInspectMark | Page::ReaderInspectRun) {
         let run = page == Page::ReaderInspectRun;
-        rows[0].push(if run { b"MARK BYTE RUN".as_slice() } else { b"MARK BYTE RANGE" });
         if let Some(offset) = reader.current_occurrence_offset() {
             let (first,last) = if run { reader.current_occurrence_run().unwrap_or((offset,offset)) } else { (offset,offset) };
+            let (scope_limited,capture_limited)=if run{reader.occurrence_run_boundary(first,last)}else{(false,false)};
+            rows[0].push(if !run{b"MARK BYTE RANGE".as_slice()}else if capture_limited{b"MARK CAP LIMIT RUN"}else{
+                match (model.scope,scope_limited){
+                    (InspectScope::Snapshot,_)=>b"MARK BYTE RUN",
+                    (InspectScope::Page,false)=>b"MARK PAGE RUN",
+                    (InspectScope::Page,true)=>b"MARK PAGE EDGE RUN",
+                    (InspectScope::Range,false)=>b"MARK RANGE RUN",
+                    (InspectScope::Range,true)=>b"MARK RANGE EDGE RUN",
+                }
+            });
             rows[1].push(b"BYTE "); put_hex(&mut rows[1], model.selected);
             rows[1].push(b" AT "); rows[1].number(offset);
             for (row, label, value) in [(2, b"OLD START ".as_slice(), reader.tools.anchor),
@@ -1362,7 +1371,10 @@ fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD
                 rows[5].number(last-first+1); rows[5].push(b"B UP/DN NO WRITE");
             } else { rows[5].push(b"SESSION ONLY NO WRITE"); }
             rows[6].push(if run { b"MARK   B BYTE   BACK" } else { b"MARK   R RUN    BACK" });
-        } else { rows[1].push(b"NO MATCHING BYTE"); rows[6].push(b"                BACK"); }
+        } else {
+            rows[0].push(if run { b"MARK BYTE RUN".as_slice() } else { b"MARK BYTE RANGE" });
+            rows[1].push(b"NO MATCHING BYTE"); rows[6].push(b"                BACK");
+        }
         return rows;
     }
     if page == Page::ReaderInspectOccurrences {

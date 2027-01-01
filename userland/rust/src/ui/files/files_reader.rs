@@ -383,6 +383,16 @@ impl Reader {
         let (bytes, start) = self.inspection();
         self.inspector.current_run(bytes).map(|(first, last)| (start + first, start + last))
     }
+    /// A matching captured neighbor outside the selected inspection scope
+    /// proves that the preview is scope-limited. A clipped capture ending
+    /// at the run reports uncertainty instead of asserting a complete run.
+    pub fn occurrence_run_boundary(&self, first:usize, last:usize) -> (bool,bool) {
+        let scope=self.inspection_range();
+        let value=self.inspector.selected;
+        let scope_limited=(first==scope.start&&first>0&&self.bytes[first-1]==value)||
+            (last+1==scope.end&&last+1<self.len&&self.bytes[last+1]==value);
+        (scope_limited,self.clipped()&&last+1==self.len)
+    }
     /// Resolve both endpoints before replacing a range which might also be
     /// the inspection scope. This only navigates the captured reader bytes.
     pub fn mark_current_occurrence_run(&mut self) -> bool {
