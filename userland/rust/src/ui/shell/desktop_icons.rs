@@ -121,6 +121,7 @@ fn organize(action: Organize) -> Icon {
         #[cfg(not(feature="slint-about"))]
         Organize::SnapAxis(_) | Organize::ToggleDragSnap | Organize::CycleDragStrength | Organize::CycleDragScope | Organize::CycleDragAxis => Icon::Align,
         Organize::ToggleDragLock(_) => Icon::Pin,
+        Organize::ResetDrag => Icon::Reset,
     }
 }
 

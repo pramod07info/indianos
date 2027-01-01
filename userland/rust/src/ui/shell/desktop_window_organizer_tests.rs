@@ -1546,3 +1546,29 @@ fn native_drag_axis_controls_use_capture_origin_and_never_snap_disallowed_motion
   assert_eq!(positions(&m),base);
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn reset_drag_preferences_is_reversible_and_independent_of_placement_history_and_step(){
+ for (width,height) in [(640,480),(1280,800)]{
+  let mut m=Manager::new(&fixture(width,height).wire()).unwrap();
+  let baseline=positions(&m);
+  click(&mut m,602,height-24);click(&mut m,275,height-72);click(&mut m,475,height-72);
+  click(&mut m,275,height-161);click(&mut m,275,height-179);click(&mut m,475,height-179);
+  click(&mut m,94,height-179);click(&mut m,94,height-161);
+  click(&mut m,475,height-254); // precision step 1
+  click(&mut m,94,height-72);
+  let before=m.organizer.drag_preferences();assert!(before.enabled);assert_eq!(before.locked,[true,false]);
+  assert_eq!(m.organizer.step(),1);assert_eq!(positions(&m),baseline);
+  click(&mut m,475,height-72);assert_eq!(m.organizer.drag_preferences(),drag_snap::Preferences::default());
+  assert_eq!(m.organizer.step(),1);assert_eq!(positions(&m),baseline);
+  assert!(m.organizer.drag_reset.can_undo(m.organizer.drag_preferences()));
+  m.control(b"K\n").unwrap();assert_eq!(m.organizer.drag_preferences(),before);
+  assert_eq!(m.organizer.step(),1);assert_eq!(positions(&m),baseline);
+  click(&mut m,475,height-72);assert_eq!(m.organizer.drag_preferences(),drag_snap::Preferences::default());
+  click(&mut m,275,height-72);assert!(!m.organizer.drag_reset.can_undo(m.organizer.drag_preferences()));
+  click(&mut m,475,height-72);m.control(b"K\n").unwrap();
+  assert_eq!(m.organizer.drag_preferences().locked,[false,true]);
+  assert!(!m.organizer.drag_preferences().enabled);assert_eq!(positions(&m),baseline);
+ }
+}

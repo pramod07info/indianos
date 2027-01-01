@@ -155,6 +155,7 @@ enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swa
  #[cfg(not(feature="slint-about"))] VisibilityReplay(bool),
  #[cfg(not(feature="slint-about"))] ToggleDragLock(usize),
  #[cfg(not(feature="slint-about"))] CycleDragAxis,
+ #[cfg(not(feature="slint-about"))] ResetDrag,
 }
 type Positions = [(u16,u16);2];
 #[cfg(not(feature="slint-about"))]
@@ -203,6 +204,8 @@ struct WindowOrganizer {
  drag_lock:[bool;2],
  #[cfg(not(feature="slint-about"))]
  drag_axis:drag_snap::Axis,
+ #[cfg(not(feature="slint-about"))]
+ drag_reset:drag_snap::Reset,
  precision_step:u16,
  message: &'static [u8],
 }
@@ -378,6 +381,14 @@ impl WindowOrganizer {
    Some(_)=>b"REVIEW BEFORE APPLY",
   }
  }
+ #[cfg(not(feature="slint-about"))]
+ fn drag_preferences(&self)->drag_snap::Preferences{
+  drag_snap::Preferences{enabled:self.drag_snap,strength:self.drag_strength,scope:self.drag_scope,axis:self.drag_axis,locked:self.drag_lock}
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn set_drag_preferences(&mut self,p:drag_snap::Preferences){
+  self.drag_snap=p.enabled;self.drag_strength=p.strength;self.drag_scope=p.scope;self.drag_axis=p.axis;self.drag_lock=p.locked;
+ }
  fn enabled(&self,op:Organize,frame:&DesktopFrame,tiled:bool)->bool{
   match op{
    Organize::Target(_)|Organize::Page(_)|Organize::Step(_)|Organize::Close=>true,
@@ -388,6 +399,8 @@ impl WindowOrganizer {
    Organize::ToggleDragSnap|Organize::CycleDragStrength|Organize::CycleDragScope|Organize::CycleDragAxis=>true,
    #[cfg(not(feature="slint-about"))]
    Organize::ToggleDragLock(slot)=>slot<2,
+   #[cfg(not(feature="slint-about"))]
+   Organize::ResetDrag=>self.drag_reset.enabled(self.drag_preferences()),
    #[cfg(not(feature="slint-about"))]
    Organize::SetVisibility(slot,show)=>frame.windows.get(slot).is_some_and(|w|if show{w.minimized||frame.front as usize!=slot+1}else{!w.minimized}),
    #[cfg(not(feature="slint-about"))]
@@ -508,15 +521,20 @@ impl WindowOrganizer {
    }},
    Step(step)=>if matches!(step,1|8|24){self.precision_step=step;self.message=b"PRECISION STEP UPDATED";},
    #[cfg(not(feature="slint-about"))]
-   ToggleDragSnap=>{self.drag_snap=!self.drag_snap;self.message=if self.drag_snap{b"DRAG SNAP ENABLED"}else{b"DRAG SNAP DISABLED"};},
+   ToggleDragSnap=>{self.drag_snap=!self.drag_snap;self.drag_reset.changed();self.message=if self.drag_snap{b"DRAG SNAP ENABLED"}else{b"DRAG SNAP DISABLED"};},
    #[cfg(not(feature="slint-about"))]
-   CycleDragStrength=>{self.drag_strength=self.drag_strength.next();self.message=b"DRAG RANGE UPDATED";},
+   CycleDragStrength=>{self.drag_strength=self.drag_strength.next();self.drag_reset.changed();self.message=b"DRAG RANGE UPDATED";},
    #[cfg(not(feature="slint-about"))]
-   CycleDragScope=>{self.drag_scope=self.drag_scope.next();self.message=b"DRAG TARGET UPDATED";},
+   CycleDragScope=>{self.drag_scope=self.drag_scope.next();self.drag_reset.changed();self.message=b"DRAG TARGET UPDATED";},
    #[cfg(not(feature="slint-about"))]
-   CycleDragAxis=>{self.drag_axis=self.drag_axis.next();self.message=b"DRAG AXIS UPDATED";},
+   CycleDragAxis=>{self.drag_axis=self.drag_axis.next();self.drag_reset.changed();self.message=b"DRAG AXIS UPDATED";},
    #[cfg(not(feature="slint-about"))]
-   ToggleDragLock(slot)=>if let Some(locked)=self.drag_lock.get_mut(slot){*locked=!*locked;self.message=b"DRAG LOCK UPDATED";},
+   ToggleDragLock(slot)=>if let Some(locked)=self.drag_lock.get_mut(slot){*locked=!*locked;self.drag_reset.changed();self.message=b"DRAG LOCK UPDATED";},
+   #[cfg(not(feature="slint-about"))]
+   ResetDrag=>if let Some((prefs,undo))=self.drag_reset.apply(self.drag_preferences()){
+    self.set_drag_preferences(prefs);
+    self.message=if undo{b"DRAG PREFS RESTORED"}else{b"DRAG PREFS RESET"};
+   },
    Nudge(..)|Center(_)|Align(_)=>if let Some(position)=self.precision_position(op,frame){let mut next=before;next[self.target]=position;self.replace(frame,next);},
    #[cfg(not(feature="slint-about"))]
    SnapAxis(_)=>if let Some(position)=self.precision_position(op,frame){let mut next=before;next[self.target]=position;self.replace(frame,next);},
@@ -698,7 +716,7 @@ const ORGANIZER_PAIR_FIT:[LauncherChoice;7]=[
 const fn precision_choice(x:i32,y:i32,op:Organize,label:&'static [u8],selected:&'static [u8])->LauncherChoice{
  ((x,y,180,32),OrganizerAction(op),label,selected)
 }
-const ORGANIZER_PRECISION:[LauncherChoice;if cfg!(feature="slint-about"){10}else{14}]=[
+const ORGANIZER_PRECISION:[LauncherChoice;if cfg!(feature="slint-about"){10}else{15}]=[
  precision_choice(32,270,Organize::Nudge(-1,0),b"MOVE LEFT",b""),
  precision_choice(224,270,Organize::Nudge(1,0),b"MOVE RIGHT",b""),
  precision_choice(416,270,Organize::Step(1),b"STEP 1 PX",b"STEP 1 PX ON"),
@@ -716,6 +734,8 @@ const ORGANIZER_PRECISION:[LauncherChoice;if cfg!(feature="slint-about"){10}else
  ((32,89,180,32),OrganizerAction(Organize::ToggleDragLock(0)),b"FILES DRAG ON",b"FILES LOCKED"),
  #[cfg(not(feature="slint-about"))]
  ((224,89,180,32),OrganizerAction(Organize::ToggleDragLock(1)),b"TERM DRAG ON",b"TERM LOCKED"),
+ #[cfg(not(feature="slint-about"))]
+ ((416,89,196,32),OrganizerAction(Organize::ResetDrag),b"RESET DRAG",b""),
  ((32,172,180,22),OrganizerAction(Organize::Return),b"BACK",b""),
 ];
 const ORGANIZER_ALIGNMENT:[LauncherChoice;if cfg!(feature="slint-about"){7}else{9}]=[
@@ -3073,7 +3093,7 @@ impl Manager{
      }
     },
     #[cfg(not(feature="slint-about"))]
-    Organize::ToggleDragSnap|Organize::CycleDragStrength|Organize::CycleDragScope|Organize::CycleDragAxis|Organize::ToggleDragLock(_)=>{
+    Organize::ToggleDragSnap|Organize::CycleDragStrength|Organize::CycleDragScope|Organize::CycleDragAxis|Organize::ToggleDragLock(_)|Organize::ResetDrag=>{
      self.organizer.act(op,&mut self.frame);self.launcher_focus=Some(choice);
     },
     _=>self.organizer.act(op,&mut self.frame),
@@ -4608,6 +4628,7 @@ impl Manager{
      OrganizerAction(Organize::CycleDragStrength)=>self.organizer.drag_strength.label(),
      OrganizerAction(Organize::CycleDragScope)=>self.organizer.drag_scope.label(),
      OrganizerAction(Organize::CycleDragAxis)=>self.organizer.drag_axis.label(),
+     OrganizerAction(Organize::ResetDrag) if self.organizer.drag_reset.can_undo(self.organizer.drag_preferences())=>b"UNDO RESET".as_slice(),
      OrganizerAction(Organize::Close) if self.tour_organizer_return=>b"TO TOUR".as_slice(),
      OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::Visibility)&&self.tour_organizer_return&&self.help_course.lesson()==12=>b"TO TOUR".as_slice(),
      OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::FocusMode)&&self.focus_from_status.is_some()=>b"TO STATUS".as_slice(),
