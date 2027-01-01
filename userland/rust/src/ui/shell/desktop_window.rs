@@ -2537,6 +2537,12 @@ impl Manager{
      (Some(P::List),A::PercentOpen)=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::PercentMenu));self.launcher_focus=Some(0);
      },
+     (Some(P::PercentMenu),A::PercentSummary)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::PercentSummary));self.launcher_focus=Some(0);
+     },
+     (Some(P::PercentSummary),A::Back)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::PercentMenu));self.launcher_focus=Some(6);
+     },
      (Some(P::PercentMenu),A::PercentSelect(mode))=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::PercentReview(mode)));self.launcher_focus=Some(0);
      },
