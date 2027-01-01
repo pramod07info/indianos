@@ -552,6 +552,51 @@ class HealthyBootSchedulingControls(unittest.TestCase):
                     context.assert_not_called()
             return records
 
+    def test_healthy_repeat_and_content_keep_independent_storage_and_propagate_content_failure(self):
+        original=bytes(harness.TOTAL*512)
+        for parallel,content_failure in [(False,False),(True,False),(False,True),(True,True)]:
+            with self.subTest(parallel=parallel,content_failure=content_failure), tempfile.TemporaryDirectory() as d:
+                root=Path(d);disk=root/"selected.raw";artifacts=root/"artifacts"
+                disk.write_bytes(original);artifacts.mkdir();calls=[];processes=[]
+                def fake_boot(qemu,iso,ovmf,volume,folder,index):
+                    repeat=folder.name=="native-preview-repeat"
+                    before=volume.read_bytes();calls.append(("repeat" if repeat else "primary",index,volume))
+                    if index==0:
+                        self.assertEqual(before,original)
+                        altered=bytearray(before);altered[harness.START*512]=2 if repeat else 1
+                        volume.write_bytes(altered)
+                    else:
+                        self.assertEqual(before[harness.START*512],1)
+                def fake_content(qemu,iso,ovmf,tool,initial,destination):
+                    self.assertEqual((qemu,iso,ovmf,tool,initial,destination),
+                                     ("qemu",root/"iso",root/"ovmf",root/"fixture",original,artifacts))
+                    calls.append(("content",0,None))
+                    if content_failure:raise AssertionError("content failed")
+                class FakeProcess:
+                    def __init__(self,target,args,name):
+                        self.target=target;self.args=args;self.exitcode=None;self.joined=False;processes.append(self)
+                    def start(self):
+                        try:self.target(*self.args)
+                        except SystemExit as exc:self.exitcode=exc.code
+                        else:self.exitcode=0
+                    def join(self):self.joined=True
+                with patch.object(harness,"boot",side_effect=fake_boot), \
+                     patch.object(harness,"notes_content_limits_boot",side_effect=fake_content), \
+                     patch.object(harness.multiprocessing,"get_context",return_value=SimpleNamespace(Process=FakeProcess)), \
+                     contextlib.redirect_stdout(io.StringIO()):
+                    args=("qemu",root/"iso",root/"ovmf",disk,artifacts,original,parallel,root/"fixture")
+                    if content_failure:
+                        with self.assertRaises(AssertionError):harness.healthy_desktop_boots(*args)
+                    else:harness.healthy_desktop_boots(*args)
+                    expected=[("repeat",0),("content",0),("primary",0),("primary",1)] if parallel else [
+                        ("primary",0),("primary",1),("repeat",0),("content",0)]
+                    self.assertEqual([(name,index) for name,index,_ in calls],expected)
+                    if parallel:
+                        self.assertTrue(processes[0].joined)
+                        self.assertNotEqual(calls[0][2],calls[2][2])
+                        self.assertEqual(calls[2][2],calls[3][2])
+                    self.assertEqual(sum(name=="content" for name,_,_ in calls),1)
+
     def test_document_suites_retain_exact_arguments_both_manifests_and_required_failures(self):
         original=bytes(harness.TOTAL*512)
         revision="a"*40;viewport=(640,480)

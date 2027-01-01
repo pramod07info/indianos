@@ -14044,7 +14044,9 @@ def native_preview_repeat(qemu: str, iso: Path, ovmf: Path, disk: Path,
 
 
 def preview_repeat_worker(qemu: str, iso: Path, ovmf: Path, disk: Path,
-                          repeated: Path, original: bytes, log: Path) -> None:
+                          repeated: Path, original: bytes, log: Path,
+                          content_fixture_tool: Path | None = None,
+                          content_artifacts: Path | None = None) -> None:
     # The second process has private serial/monitor sockets, screenshots,
     # disk and log. Keep its exact receipt lines separate until it finishes,
     # preserving the existing combined workflow's grep-based evidence.
@@ -14055,20 +14057,33 @@ def preview_repeat_worker(qemu: str, iso: Path, ovmf: Path, disk: Path,
                 native_preview_repeat(qemu, iso, ovmf, disk, repeated, original)
                 print(f"Independent native preview repeat elapsed: {time.monotonic()-began:.2f}s", flush=True)
                 print("Independent native preview repeat PASS", flush=True)
+                if content_fixture_tool is not None:
+                    # The content-limit suite allocates its own fresh selected
+                    # volume; it never uses either healthy persistence disk.
+                    if content_artifacts is None:
+                        raise AssertionError("Missing independent Notes evidence destination")
+                    timed_phase("notes-content-limits",notes_content_limits_boot,
+                                qemu,iso,ovmf,content_fixture_tool,original,content_artifacts)
+                    print("Independent Notes content limits PASS",flush=True)
             except Exception:
                 traceback.print_exc()
                 raise SystemExit(1)
 
 
 def healthy_desktop_boots(qemu: str, iso: Path, ovmf: Path, disk: Path,
-                          artifacts: Path, original: bytes, parallel: bool) -> None:
-    """Run the same three healthy boots; only independent timing may change."""
+                          artifacts: Path, original: bytes, parallel: bool,
+                          content_fixture_tool: Path | None = None) -> None:
+    """Preserve all required boots; only independent timing may change."""
+
     repeated = artifacts / "native-preview-repeat"
     if not parallel:
         primary_healthy_boots(qemu, iso, ovmf, disk, artifacts, original)
         disk.write_bytes(original)
         repeated.mkdir()
         native_preview_repeat(qemu, iso, ovmf, disk, repeated, original)
+        if content_fixture_tool is not None:
+            timed_phase("notes-content-limits",notes_content_limits_boot,
+                        qemu,iso,ovmf,content_fixture_tool,original,artifacts)
         return
 
     repeated.mkdir()
@@ -14080,7 +14095,8 @@ def healthy_desktop_boots(qemu: str, iso: Path, ovmf: Path, disk: Path,
     log = repeated / "parallel-guest.log"
     process = multiprocessing.get_context("spawn").Process(
         target=preview_repeat_worker,
-        args=(qemu, iso, ovmf, repeat_disk, repeated, original, log),
+        args=(qemu, iso, ovmf, repeat_disk, repeated, original, log,
+              content_fixture_tool, artifacts if content_fixture_tool is not None else None),
         name="indianos-native-preview-repeat",
     )
     process.start()
@@ -14105,6 +14121,9 @@ def healthy_desktop_boots(qemu: str, iso: Path, ovmf: Path, disk: Path,
     if not log.is_file() or log.read_text(encoding="utf8", errors="replace").splitlines().count(
             "Independent native preview repeat PASS") != 1:
         raise AssertionError("Independent native preview repeat lacks one fresh completion receipt")
+    if content_fixture_tool is not None and log.read_text(encoding="utf8",errors="replace").splitlines().count(
+            "Independent Notes content limits PASS")!=1:
+        raise AssertionError("Independent Notes content limits lacks one fresh completion receipt")
     verify_guard(original, repeat_disk.read_bytes())
 
 
@@ -14255,14 +14274,8 @@ def main() -> None:
         parallel = args.parallel_preview_repeat and can_parallel_preview_repeat()
         print("Healthy desktop schedule: " + ("independent preview repeat parallel" if parallel
                                               else "sequential"), flush=True)
-        # The Notes content fixture is independent of the selected healthy
-        # disk. Qualify its short rejection/Reader journey before the
-        # expensive full physical pair; retain all the same assertions,
-        # fixture, screenshots and deadlines.
-        timed_phase("notes-content-limits", notes_content_limits_boot, args.qemu, args.iso.resolve(), args.ovmf.resolve(),
-                    args.fixture_tool.resolve(), original, artifacts)
-        timed_phase("healthy-and-repeat", healthy_desktop_boots, args.qemu, args.iso.resolve(), args.ovmf.resolve(),
-                              disk, artifacts, original, parallel)
+        timed_phase("healthy-repeat-and-content",healthy_desktop_boots,args.qemu,args.iso.resolve(),args.ovmf.resolve(),
+                    disk,artifacts,original,parallel,args.fixture_tool.resolve())
         disk.write_bytes(original)
         timed_phase("abrupt-reboot", abrupt_reboot, args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk, artifacts)
         disk.write_bytes(original)

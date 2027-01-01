@@ -273,3 +273,16 @@ at identical optimization settings. Seven alternating measurements of
 1.19–2.35× on the tested host (Rust 1.96.0 and 1.101.0). These are scoped
 host measurements, not QEMU frame time, kernel throughput, or hardware
 performance claims.
+
+The native reliability journey still requires the complete independent
+Notes-content limits fixture and all earlier physical control checks.
+When the existing preview-repeat resource admission permits two
+concurrent guests, the private repeat worker completes its unchanged
+full boot and then runs the independent fresh Notes-content fixture
+while the main process finishes the original persistence pair. The
+two persistence boots remain sequential on the same selected volume.
+The repeat and content checks use separate disposable disks and retained
+logs/screenshots, with a fresh completion required for both. Without
+sufficient resources, the identical three phases remain sequential.
+Host scheduling tests establish retained work and failure propagation,
+not an elapsed guest or device speed claim.
