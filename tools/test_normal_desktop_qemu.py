@@ -7087,6 +7087,33 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     if baseline != closed:
         raise AssertionError("Organizer left changes after returning to the original desktop")
 
+    # One completed physical title drag records an exact prior position,
+    # even if many motion packets were needed. Undo/redo must preserve
+    # the visible client, extents and focus and restore the baseline.
+    start_drag=(60,85)
+    end_drag=(100,105)
+    move_pointer(session,center,start_drag)
+    pointer_button(session,start_drag,1)
+    move_pointer(session,start_drag,end_drag)
+    pointer_button(session,end_drag,0)
+    pointer=end_drag
+    move_pointer(session,pointer,center);pointer=center
+    dragged=shot("physical-drag-completed")
+    if color_at(dragged,89,96)!=bytes((255,255,255)):
+        raise AssertionError("Physical Files title drag did not reach the expected origin")
+    verify_text_pixels(dragged,"desktop-active-app","FILES ACTIVE")
+    click(602,24);click(467,218);click(85,218)
+    click(602,24);move_pointer(session,pointer,center);pointer=center
+    if shot("physical-drag-undone")!=baseline:
+        raise AssertionError("One Organizer Undo did not restore the exact pre-drag desktop")
+    click(602,24);click(467,218);click(275,218)
+    click(602,24);move_pointer(session,pointer,center);pointer=center
+    if shot("physical-drag-redone")!=dragged:
+        raise AssertionError("Redo did not restore the exact completed drag")
+    click(602,24);click(467,218);click(85,218)
+    click(602,24);move_pointer(session,pointer,center);pointer=center
+    if shot("physical-drag-final-restored")!=baseline:
+        raise AssertionError("Physical drag recovery changed the original desktop")
     # Independent native Focus Layout route: pinned extents and client
     # contents stay intact, and neither review nor cancel changes focus.
     pointer=center
