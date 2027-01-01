@@ -154,6 +154,7 @@ enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swa
  #[cfg(not(feature="slint-about"))] SetVisibility(usize,bool),
  #[cfg(not(feature="slint-about"))] VisibilityReplay(bool),
  #[cfg(not(feature="slint-about"))] ToggleDragLock(usize),
+ #[cfg(not(feature="slint-about"))] CycleDragAxis,
 }
 type Positions = [(u16,u16);2];
 #[cfg(not(feature="slint-about"))]
@@ -200,6 +201,8 @@ struct WindowOrganizer {
  drag_scope:drag_snap::Scope,
  #[cfg(not(feature="slint-about"))]
  drag_lock:[bool;2],
+ #[cfg(not(feature="slint-about"))]
+ drag_axis:drag_snap::Axis,
  precision_step:u16,
  message: &'static [u8],
 }
@@ -382,7 +385,7 @@ impl WindowOrganizer {
    #[cfg(not(feature="slint-about"))]
    Organize::SnapAxis(_)=>!tiled&&self.precision_position(op,frame).is_some_and(|p|p!=Self::positions(frame)[self.target]),
    #[cfg(not(feature="slint-about"))]
-   Organize::ToggleDragSnap|Organize::CycleDragStrength|Organize::CycleDragScope=>true,
+   Organize::ToggleDragSnap|Organize::CycleDragStrength|Organize::CycleDragScope|Organize::CycleDragAxis=>true,
    #[cfg(not(feature="slint-about"))]
    Organize::ToggleDragLock(slot)=>slot<2,
    #[cfg(not(feature="slint-about"))]
@@ -510,6 +513,8 @@ impl WindowOrganizer {
    CycleDragStrength=>{self.drag_strength=self.drag_strength.next();self.message=b"DRAG RANGE UPDATED";},
    #[cfg(not(feature="slint-about"))]
    CycleDragScope=>{self.drag_scope=self.drag_scope.next();self.message=b"DRAG TARGET UPDATED";},
+   #[cfg(not(feature="slint-about"))]
+   CycleDragAxis=>{self.drag_axis=self.drag_axis.next();self.message=b"DRAG AXIS UPDATED";},
    #[cfg(not(feature="slint-about"))]
    ToggleDragLock(slot)=>if let Some(locked)=self.drag_lock.get_mut(slot){*locked=!*locked;self.message=b"DRAG LOCK UPDATED";},
    Nudge(..)|Center(_)|Align(_)=>if let Some(position)=self.precision_position(op,frame){let mut next=before;next[self.target]=position;self.replace(frame,next);},
@@ -713,7 +718,7 @@ const ORGANIZER_PRECISION:[LauncherChoice;if cfg!(feature="slint-about"){10}else
  ((224,89,180,32),OrganizerAction(Organize::ToggleDragLock(1)),b"TERM DRAG ON",b"TERM LOCKED"),
  ((32,172,180,22),OrganizerAction(Organize::Return),b"BACK",b""),
 ];
-const ORGANIZER_ALIGNMENT:[LauncherChoice;if cfg!(feature="slint-about"){7}else{8}]=[
+const ORGANIZER_ALIGNMENT:[LauncherChoice;if cfg!(feature="slint-about"){7}else{9}]=[
  precision_choice(32,270,Organize::Align(0),b"ALIGN LEFT",b""),
  precision_choice(224,270,Organize::Align(1),b"ALIGN RIGHT",b""),
  precision_choice(416,270,Organize::Align(2),b"ALIGN TOP",b""),
@@ -723,6 +728,8 @@ const ORGANIZER_ALIGNMENT:[LauncherChoice;if cfg!(feature="slint-about"){7}else{
  precision_choice(32,196,Organize::Return,b"BACK",b""),
  #[cfg(not(feature="slint-about"))]
  precision_choice(224,196,Organize::CycleDragScope,b"SNAP BOTH",b""),
+ #[cfg(not(feature="slint-about"))]
+ precision_choice(416,196,Organize::CycleDragAxis,b"AXIS FREE",b""),
 ];
 const ORGANIZER_PLACE:[LauncherChoice;if cfg!(feature="slint-about"){9}else{10}]=[
  ((32,270,180,32),OrganizerAction(Organize::Place(0,0)),b"TOP LEFT",b""),
@@ -3066,7 +3073,7 @@ impl Manager{
      }
     },
     #[cfg(not(feature="slint-about"))]
-    Organize::ToggleDragSnap|Organize::CycleDragStrength|Organize::CycleDragScope|Organize::ToggleDragLock(_)=>{
+    Organize::ToggleDragSnap|Organize::CycleDragStrength|Organize::CycleDragScope|Organize::CycleDragAxis|Organize::ToggleDragLock(_)=>{
      self.organizer.act(op,&mut self.frame);self.launcher_focus=Some(choice);
     },
     _=>self.organizer.act(op,&mut self.frame),
@@ -3466,13 +3473,21 @@ impl Manager{
       let raw=(x as i32-dx,y as i32-dy);
       let position=(raw.0.clamp(0,(next.frame.width-w.width) as i32) as u16,
                     raw.1.clamp(48,(next.frame.height-42-w.height) as i32) as u16);
-      // Only real movement after capture attracts an edge; a stationary
-      // title press never moves a window merely because it is near an edge.
+      // Constrain the disallowed axis to the actual capture origin.
+      // It remains fixed even when the allowed axis attracts to an edge.
+      #[cfg(not(feature="slint-about"))]
+      let origin=self.drag_origin.filter(|(slot,_,_)|*slot==index).map_or((w.x,w.y),|(_,ox,oy)|(ox,oy));
+      #[cfg(not(feature="slint-about"))]
+      let position=next.organizer.drag_axis.restrict(position,origin);
+      // Only actual movement on an allowed axis after capture attracts
+      // an edge; neither a stationary press nor perpendicular movement
+      // can move a window merely because it is close to a snap edge.
       #[cfg(not(feature="slint-about"))]
       let position=if next.organizer.drag_snap&&self.drag.is_some(){
-       if (x,y)==(self.frame.pointer_x,self.frame.pointer_y){(w.x,w.y)}
+       if !next.organizer.drag_axis.moved((self.frame.pointer_x,self.frame.pointer_y),(x,y)){(w.x,w.y)}
        else{
         let snapped=drag_snap::position(raw,(next.frame.width,next.frame.height),w,next.frame.windows[1-index],next.organizer.drag_strength,next.organizer.drag_scope);
+        let snapped=next.organizer.drag_axis.restrict(snapped,origin);
         next.drag_snap_axes=u8::from(snapped.0!=position.0)|(u8::from(snapped.1!=position.1)<<1);
         snapped
        }
@@ -4592,6 +4607,7 @@ impl Manager{
      SearchClear if self.app_search.as_ref().is_some_and(AppSearch::can_restore_query)=>b"UNDO CLEAR".as_slice(),
      OrganizerAction(Organize::CycleDragStrength)=>self.organizer.drag_strength.label(),
      OrganizerAction(Organize::CycleDragScope)=>self.organizer.drag_scope.label(),
+     OrganizerAction(Organize::CycleDragAxis)=>self.organizer.drag_axis.label(),
      OrganizerAction(Organize::Close) if self.tour_organizer_return=>b"TO TOUR".as_slice(),
      OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::Visibility)&&self.tour_organizer_return&&self.help_course.lesson()==12=>b"TO TOUR".as_slice(),
      OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::FocusMode)&&self.focus_from_status.is_some()=>b"TO STATUS".as_slice(),

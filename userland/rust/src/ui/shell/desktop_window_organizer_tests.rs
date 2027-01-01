@@ -1513,3 +1513,36 @@ fn drag_lock_pin_cue_uses_only_reserved_title_pixels_and_clears_on_unlock(){
   }
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn native_drag_axis_controls_use_capture_origin_and_never_snap_disallowed_motion(){
+ for (width,height) in [(640,480),(1280,800)]{
+  let mut m=Manager::new(&fixture(width,height).wire()).unwrap();
+  let base=positions(&m);
+  click(&mut m,602,height-24);click(&mut m,275,height-161);
+  click(&mut m,475,height-179);assert_eq!(m.organizer.drag_axis,drag_snap::Axis::Horizontal);
+  assert_eq!(positions(&m),base);
+  click(&mut m,94,height-179);click(&mut m,275,height-72);click(&mut m,602,height-24);
+  assert!(m.organizer.drag_snap);
+  // Diagonal motion may attract X near the legal left edge, but Y stays
+  // at the actual capture origin even across subsequent packets.
+  pointer(&mut m,60,85,true);pointer(&mut m,17,59,true);
+  assert_eq!(positions(&m)[0],(0,75));assert_eq!(m.drag_snap_axes,1);
+  pointer(&mut m,17,100,true);assert_eq!(positions(&m)[0],(0,75));
+  pointer(&mut m,17,100,false);assert_eq!(positions(&m)[0],(0,75));
+  assert_eq!(m.organizer.undo,Some(base));
+  click(&mut m,602,height-24);click(&mut m,467,height-218);click(&mut m,85,height-218);
+  click(&mut m,470,height-218);click(&mut m,275,height-161);
+  click(&mut m,475,height-179);assert_eq!(m.organizer.drag_axis,drag_snap::Axis::Vertical);
+  click(&mut m,94,height-179);click(&mut m,602,height-24);
+  pointer(&mut m,60,85,true);pointer(&mut m,17,59,true);
+  assert_eq!(positions(&m)[0],(45,48));assert_eq!(m.drag_snap_axes,2);
+  pointer(&mut m,100,59,true);assert_eq!(positions(&m)[0],(45,48));
+  pointer(&mut m,100,59,false);
+  click(&mut m,602,height-24);click(&mut m,467,height-218);click(&mut m,85,height-218);
+  click(&mut m,470,height-218);click(&mut m,275,height-161);
+  click(&mut m,475,height-179);assert_eq!(m.organizer.drag_axis,drag_snap::Axis::Free);
+  assert_eq!(positions(&m),base);
+ }
+}
