@@ -25,6 +25,9 @@ impl Live {
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 struct Visibility {hidden:[bool;2],front:u8}
 impl Visibility {
+    fn state(self,slot:usize)->&'static [u8]{
+        if self.hidden[slot]{b"MINIMIZED"}else if usize::from(self.front)==slot+1{b"ACTIVE"}else{b"VISIBLE"}
+    }
     fn apply(self,frame:&mut DesktopFrame)->bool {
         if !(1..=2).contains(&self.front)||self.hidden[usize::from(self.front-1)]{return false;}
         for (w,hidden) in frame.windows.iter_mut().zip(self.hidden){w.minimized=hidden;}
@@ -58,6 +61,13 @@ impl History {
     }
     pub(super) fn can_replay(&self,redo:bool,frame:&DesktopFrame,tiled:bool)->bool{
         self.observed==Some(Live::from(frame,tiled))&&(if redo{self.redo}else{self.undo}).is_some()
+    }
+    /// Preview only the retained flags and active client. Never mutate
+    /// live geometry or offer a stale/unavailable target.
+    pub(super) fn preview(&self,redo:bool,frame:&DesktopFrame,tiled:bool)->Option<[&'static [u8];2]>{
+        if !self.can_replay(redo,frame,tiled){return None;}
+        let target=(if redo{self.redo}else{self.undo})?;
+        Some([target.state(0),target.state(1)])
     }
     pub(super) fn replay(&mut self,redo:bool,frame:&mut DesktopFrame,tiled:bool)->bool{
         if !self.can_replay(redo,frame,tiled){return false;}
@@ -101,6 +111,20 @@ mod tests{
         h.record(&before,false,&after,false);
         after.front=2;after.windows[1].minimized=false;h.observe(&after,false);
         assert!(!h.can_replay(false,&after,false));
+    }
+    #[test]
+    fn preview_shows_exact_future_visibility_and_focus_without_mutation(){
+        let before=fixture();let mut after=before;
+        after.windows[0].minimized=true;after.front=2;
+        let mut h=History::default();h.record(&before,false,&after,false);
+        let expected=after;
+        assert_eq!(h.preview(false,&after,false),Some([b"ACTIVE".as_slice(),b"VISIBLE".as_slice()]));
+        assert_eq!(h.preview(true,&after,false),None);assert_eq!(after,expected);
+        assert!(h.replay(false,&mut after,false));
+        assert_eq!(h.preview(true,&after,false),Some([b"MINIMIZED".as_slice(),b"ACTIVE".as_slice()]));
+        assert_eq!(after,before);
+        after.windows[0].x+=1;
+        assert_eq!(h.preview(true,&after,false),None);assert!(!h.replay(true,&mut after,false));
     }
     #[test]
     fn tiling_transition_does_not_fabricate_a_visibility_undo(){
