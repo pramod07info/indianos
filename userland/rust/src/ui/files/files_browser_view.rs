@@ -946,17 +946,19 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
                 JumpUnit::Byte => b"BYTE > ",
                 JumpUnit::Row => b"ROW > ",
                 JumpUnit::Percent => b"PERCENT > ",
+                JumpUnit::Line=>b"LINE > ",
             });
             rows[1].push(&t.jump[..t.jump_len]);
-            rows[2].push(b"B BYTE R ROW P PERCENT");
+            rows[2].push(b"B BYTE R ROW L LINE");
             rows[3].push(b"CURRENT BYTE ");
             rows[3].number(reader.location());
             rows[4].push(b"HISTORY ");
             let (position, total) = t.visit_position();
             rows[4].number(position);
             rows[4].push(b"/");
-            rows[4].number(total);
-            if status != b" " { rows[5].push(status); }
+            rows[4].number(total);rows[4].push(b" P PCT");
+            if t.jump_invalid{rows[5].push(b"3 DIGITS MAX BS FIX");}
+            else if status != b" " { rows[5].push(status); }
             else if t.jump_len==0 { rows[5].push(b"H HISTORY C CLEAR"); }
             else if let Some(offset)=reader.jump_target() { rows[5].push(b"TARGET BYTE ");rows[5].number(offset); }
             else { rows[5].push(b"TARGET OUT OF RANGE"); }

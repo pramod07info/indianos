@@ -13,7 +13,7 @@ const HEX_WIDTH: usize = 4;
 const VISITS: usize = 8;
 
 #[derive(Clone, Copy, Eq, PartialEq)]
-pub enum JumpUnit { Byte, Row, Percent }
+pub enum JumpUnit { Byte, Row, Percent, Line }
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub enum MatchRule { Anywhere, Word, Prefix, Suffix }
 
@@ -21,6 +21,7 @@ pub struct Tools {
     pub jump_unit: JumpUnit,
     pub jump: [u8; 3],
     pub jump_len: usize,
+    pub jump_invalid:bool,
     pub exact_case: bool,
     pub rule: MatchRule,
     pub page_scope: Option<Span>,
@@ -33,7 +34,7 @@ pub struct Tools {
 
 impl Tools {
     const fn new() -> Self {
-        Self { jump_unit: JumpUnit::Byte, jump: [0; 3], jump_len: 0, exact_case: false,
+        Self { jump_unit: JumpUnit::Byte, jump: [0; 3], jump_len: 0, jump_invalid:false, exact_case: false,
             rule: MatchRule::Anywhere, page_scope: None, anchor: None, end: None,
             visits: [0; VISITS], visit_count: 0, visit_cursor: 0 }
     }
@@ -520,20 +521,25 @@ impl Reader {
 
     pub fn choose_jump(&mut self, unit: JumpUnit) {
         self.tools.jump_unit = unit;
-        self.tools.jump_len = 0;
+        self.tools.jump_len = 0;self.tools.jump_invalid=false;
     }
     pub fn digit(&mut self, key: u8) {
         match key {
-            8 | 127 => { self.tools.jump_len = self.tools.jump_len.saturating_sub(1); }
+            8 | 127 => {
+                if self.tools.jump_invalid{self.tools.jump_invalid=false;}
+                else{self.tools.jump_len=self.tools.jump_len.saturating_sub(1);}
+            }
+            b'0'..=b'9' if self.tools.jump_invalid=>{},
             b'0'..=b'9' if self.tools.jump_len < self.tools.jump.len() => {
                 self.tools.jump[self.tools.jump_len] = key;
                 self.tools.jump_len += 1;
             }
+            b'0'..=b'9'=>self.tools.jump_invalid=true,
             _ => {}
         }
     }
     pub fn jump_target(&self) -> Option<usize> {
-        if self.tools.jump_len == 0 || self.len == 0 { return None; }
+        if self.tools.jump_invalid||self.tools.jump_len == 0 || self.len == 0 { return None; }
         let value = self.tools.jump[..self.tools.jump_len].iter()
             .fold(0usize, |n, &digit| n * 10 + usize::from(digit - b'0'));
         let offset = match self.tools.jump_unit {
@@ -544,6 +550,7 @@ impl Reader {
                 rows[value - 1].start()
             }
             JumpUnit::Percent if value <= 100 => (self.len - 1) * value / 100,
+            JumpUnit::Line if value>0=>self.logical_line(value-1)?.content.start(),
             _ => return None,
         };
         Some(offset)

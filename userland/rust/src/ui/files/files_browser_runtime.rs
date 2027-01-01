@@ -1247,6 +1247,7 @@ impl Pane {
                 b'b' => self.reader.choose_jump(JumpUnit::Byte),
                 b'r' => self.reader.choose_jump(JumpUnit::Row),
                 b'p' => self.reader.choose_jump(JumpUnit::Percent),
+                b'l' => self.reader.choose_jump(JumpUnit::Line),
                 b'h' => { self.page = Page::ReaderTrail(self.reader.tools.visit_position().0.saturating_sub(1)); }
                 b'c' => { self.reader.clear_travel(); self.set_preview(b"LOCATIONS CLEARED"); }
                 b'\n' => {

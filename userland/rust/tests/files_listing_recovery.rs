@@ -2533,3 +2533,31 @@ fn line_content_range_review_marks_only_exact_valid_bytes_and_preserves_old_sele
     assert!(r.mark_logical_line(0));assert_eq!(r.selected_range(),&[b'x';127]);
     assert_eq!(r.bytes().len(),128);
 }
+
+#[test]
+fn reader_go_to_logical_line_is_distinct_from_wrapped_rows_and_rejects_truncated_digits(){
+    use files_browser::reader::{Reader,JumpUnit,Mode};
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(b"abcdefghijklmnopqrstuvwxyz\r\n\nlast",false);
+    r.choose_jump(JumpUnit::Row);r.digit(b'2');assert_eq!(r.jump_target(),Some(20));
+    r.choose_jump(JumpUnit::Line);for key in b"0020"{r.digit(*key);}
+    let before=(r.location(),r.tools.visit_position());
+    assert!(r.tools.jump_invalid);assert_eq!(r.jump_target(),None);assert!(!r.submit_jump());
+    assert_eq!(reader_fields(&r,Page::ReaderJump,None,b"TARGET OUT OF RANGE")[5].bytes(),b"3 DIGITS MAX BS FIX");
+    r.digit(b'1');assert_eq!(&r.tools.jump[..r.tools.jump_len],b"002");
+    r.digit(8);assert_eq!(r.jump_target(),Some(28));assert_eq!(reader_fields(&r,Page::ReaderJump,None,b" ")[1].bytes(),b"LINE > 002");
+    assert_eq!((r.location(),r.tools.visit_position()),before);
+    assert!(r.submit_jump());assert_eq!(r.location(),28);
+    assert!(r.toggle_mode());assert_eq!(r.mode(),Mode::Hex);
+    r.choose_jump(JumpUnit::Line);r.digit(b'3');assert_eq!(r.jump_target(),Some(29));assert!(r.submit_jump());assert_eq!(r.location(),29);
+    for unit in [JumpUnit::Byte,JumpUnit::Row,JumpUnit::Percent,JumpUnit::Line]{
+        r.choose_jump(unit);for key in b"0010"{r.digit(*key);}assert!(!r.submit_jump());assert_eq!(r.location(),29);
+        r.digit(127);assert!(r.jump_target().is_some());
+        r.choose_jump(unit);assert!(!r.tools.jump_invalid);assert_eq!(r.jump_target(),None);
+    }
+    r.load(&[b'\n';129],false);r.choose_jump(JumpUnit::Line);for key in b"128"{r.digit(*key);}
+    assert_eq!(r.jump_target(),Some(127));assert!(r.submit_jump());
+    r.choose_jump(JumpUnit::Line);r.digit(b'0');assert!(!r.submit_jump());
+    r.load(b"\0abc",false);r.choose_jump(JumpUnit::Line);r.digit(b'1');
+    assert!(!r.submit_jump());assert_eq!(r.location(),0);
+}
