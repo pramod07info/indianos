@@ -183,6 +183,8 @@ struct WindowOrganizer {
  drag_snap:bool,
  #[cfg(not(feature="slint-about"))]
  drag_strength:drag_snap::Strength,
+ #[cfg(not(feature="slint-about"))]
+ drag_scope:drag_snap::Scope,
  precision_step:u16,
  message: &'static [u8],
 }
@@ -3371,7 +3373,7 @@ impl Manager{
       let position=if next.organizer.drag_snap&&self.drag.is_some(){
        if (x,y)==(self.frame.pointer_x,self.frame.pointer_y){(w.x,w.y)}
        else{
-        let snapped=drag_snap::position(raw,(next.frame.width,next.frame.height),w,next.frame.windows[1-index],next.organizer.drag_strength);
+        let snapped=drag_snap::position(raw,(next.frame.width,next.frame.height),w,next.frame.windows[1-index],next.organizer.drag_strength,next.organizer.drag_scope);
         next.drag_snap_axes=u8::from(snapped.0!=position.0)|(u8::from(snapped.1!=position.1)<<1);
         snapped
        }
