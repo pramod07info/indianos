@@ -384,3 +384,12 @@ characters. This keeps lowercase and punctuation distinguishable, without
 changing the kernel font, renderer authority, old short Notes glyphs or
 Terminal shell appearance. The independent cold-boot verifier expects
 mixed-case text and punctuation pixels as well as exact persisted bytes.
+
+
+In the 256-byte editor, Tools → Find accepts at most 20 printable ASCII
+characters. A twenty-first printable character displays **Max 20 Use
+Backspace**, blocks Review and selection (including the former pointer
+target), and does not search the silently truncated prefix. Backspace
+first explicitly accepts the retained 20 characters; a second Backspace
+deletes one character. Tab cancels and restores the local cursor and
+draft unchanged. No rejected or canceled query reads or writes storage.
