@@ -2453,3 +2453,54 @@ fn comparison_crc_native_view_names_old_and_new_limits_without_claiming_equality
     assert_eq!(view[4].bytes(),b"OLD FIRST 128 ONLY");
     assert_eq!(view[5].bytes(),b"NOT PROOF OF EQUALITY");
 }
+
+#[test]
+fn native_logical_line_views_distinguish_wrapping_endings_and_exact_jumps(){
+    use files_browser::reader::{Reader,Mode};
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();
+    let bytes=b"abcdefghijklmnopqrstuvwxyz\r\n\nlast\tline";
+    r.load(bytes,false);
+    r.move_by(1);assert_eq!(r.location(),20);
+    let before=(r.location(),r.tools.visit_position(),r.mode());
+    let summary=reader_fields(&r,Page::ReaderLines,None,b" ");
+    assert_eq!(summary.map(|f|f.bytes().to_vec()),[
+        b"READER TEXT LINES".to_vec(),b"LINES 3 ROWS 4".to_vec(),b"LF 1 CRLF 1".to_vec(),
+        b"EMPTY 1 TABS 1".to_vec(),b"LONGEST 26 BYTES".to_vec(),b"CAPTURE COMPLETE".to_vec(),
+        b"L LIST          BACK".to_vec(),
+    ]);
+    assert_eq!(r.logical_line_at_location(),0);
+    let list=reader_fields(&r,Page::ReaderLineList(2),None,b" ");
+    assert_eq!(list[1].bytes(),b"LINE 3/3 BYTE/LEN");assert_eq!(list[2].bytes(),b"  1:0/26 CRLF");
+    assert_eq!(list[3].bytes(),b"  2:28/0 LF");assert_eq!(list[4].bytes(),b"> 3:29/9 EOF");
+    assert_eq!((r.location(),r.tools.visit_position(),r.mode()),before);
+    assert!(!r.jump_logical_line(3));assert_eq!((r.location(),r.tools.visit_position(),r.mode()),before);
+    assert!(r.jump_logical_line(2));assert_eq!(r.location(),29);assert_eq!(r.mode(),Mode::Text);
+    assert_eq!(r.tools.visit_position(),(2,2));assert!(r.travel(false));assert_eq!(r.location(),20);
+    assert!(r.toggle_mode());assert_eq!(r.mode(),Mode::Hex);assert_eq!(r.logical_line_at_location(),0);
+    assert_eq!(reader_fields(&r,Page::ReaderLines,None,b" ").map(|f|f.bytes().to_vec()),summary.map(|f|f.bytes().to_vec()));
+    assert!(r.jump_logical_line(1));assert_eq!(r.location(),28);assert_eq!(r.mode(),Mode::Hex);
+    assert_eq!(r.bytes(),bytes);
+}
+
+#[test]
+fn logical_line_views_are_bounded_read_only_on_empty_binary_and_clipped_snapshots(){
+    use files_browser::reader::Reader;
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(&[b'x';129],false);
+    let view=reader_fields(&r,Page::ReaderLines,None,b" ");
+    assert_eq!(view[1].bytes(),b"LINES 1 ROWS 7");assert_eq!(view[4].bytes(),b"LONGEST 128 BYTES");
+    assert_eq!(view[5].bytes(),b"CLIPPED TAIL PARTIAL");
+    let list=reader_fields(&r,Page::ReaderLineList(0),None,b" ");assert_eq!(list[2].bytes(),b"> 1:0/128 TAIL");
+    r.load(&[b'\n';129],false);
+    let view=reader_fields(&r,Page::ReaderLines,None,b" ");assert_eq!(view[1].bytes(),b"LINES 128 ROWS 128");assert_eq!(view[5].bytes(),b"CAPTURE CLIPPED");
+    let last=reader_fields(&r,Page::ReaderLineList(127),None,b" ");assert_eq!(last[1].bytes(),b"LINE 128/128 BYTE/LEN");assert_eq!(last[3].bytes(),b"> 128:127/0 LF");
+    let mut partial=[b'x';129];partial[127]=b'\r';partial[128]=b'\n';r.load(&partial,false);
+    let view=reader_fields(&r,Page::ReaderLines,None,b" ");assert_eq!(view[2].bytes(),b"LF 0 CRLF 0");assert_eq!(view[4].bytes(),b"LONGEST 127 BYTES");assert_eq!(view[5].bytes(),b"CLIPPED TAIL PARTIAL");
+    for bytes in [b"".as_slice(),b"\x00\x01"]{
+        r.load(bytes,false);let view=reader_fields(&r,Page::ReaderLines,None,b" ");
+        assert_eq!(view[6].bytes(),b"                BACK");
+        let list=reader_fields(&r,Page::ReaderLineList(0),None,b" ");assert_eq!(list[2].bytes(),b"NO LINE SELECTED");
+        assert!(!r.jump_logical_line(0));
+    }
+}

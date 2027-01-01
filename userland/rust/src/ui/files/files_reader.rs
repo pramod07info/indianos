@@ -3,6 +3,8 @@
 pub mod compare;
 #[path = "files_reader_inspect.rs"]
 pub mod inspect;
+#[path = "files_reader_lines.rs"]
+pub mod lines;
 pub const LIMIT: usize = 128;
 pub const SEARCH_LIMIT: usize = 12;
 pub const TEXT_WIDTH: usize = 20;
@@ -176,25 +178,33 @@ impl Reader {
             }
             return (out, count);
         }
-        let bytes = self.bytes();
-        let mut line = 0;
-        while line < self.len {
-            let end = bytes[line..].iter().position(|&b| b == b'\n').map_or(self.len, |n| line + n);
-            let content_end = if end > line && bytes[end - 1] == b'\r' { end - 1 } else { end };
-            if line == content_end {
-                out[count] = Span { start: line as u8, end: line as u8 };
-                count += 1;
-            } else {
-                for start in (line..content_end).step_by(TEXT_WIDTH) {
-                    out[count] = Span { start: start as u8, end: (start + TEXT_WIDTH).min(content_end) as u8 };
-                    count += 1;
+        for line in lines::Lines::new(self.bytes(),self.clipped) {
+            let Span{start,end}=line.content;
+            if start==end{out[count]=line.content;count+=1;}
+            else{
+                for column in (usize::from(start)..usize::from(end)).step_by(TEXT_WIDTH){
+                    out[count]=Span{start:column as u8,end:(column+TEXT_WIDTH).min(usize::from(end))as u8};count+=1;
                 }
             }
-            line = end + 1;
         }
         (out, count)
     }
 
+    pub fn line_summary(&self)->Option<lines::LineSummary>{
+        self.text.then(||lines::summary(self.bytes(),self.clipped))
+    }
+    pub fn logical_line(&self,index:usize)->Option<lines::Line>{
+        if !self.text{return None;}lines::Lines::new(self.bytes(),self.clipped).nth(index)
+    }
+    pub fn logical_line_at_location(&self)->usize{
+        if !self.text{return 0;}
+        let current=self.location();
+        lines::Lines::new(self.bytes(),self.clipped).enumerate().take_while(|(_,l)|l.content.start()<=current).last().map_or(0,|(i,_)|i)
+    }
+    pub fn jump_logical_line(&mut self,index:usize)->bool{
+        let Some(line)=self.logical_line(index)else{return false;};
+        self.go_to(line.content.start());true
+    }
     pub fn selected_offset(&self) -> usize {
         self.spans().0[self.current].start()
     }
