@@ -859,6 +859,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 248, height - 249, 84
     elif field == "tour-search-back":
         x,y,count=42,height-205,48
+    elif field == "palette-visibility-result":
+        x,y,count=42,height-217,204
     elif field in ("search-query", "search-files", "search-terminal"):
         search_y = {"search-query": 168, "search-files": 132, "search-terminal": 95}[field]
         x, y, count = 42, height - search_y, 192
@@ -922,7 +924,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
-            "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
+            "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "palette-visibility-result",
             "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
             "organizer-drag-snap-off", "organizer-drag-strength", "organizer-drag-scope", "organizer-visibility-files-state", "organizer-visibility-term-state", "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
@@ -4748,23 +4750,23 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     opened = shot("pointer-open")
     verify_text_pixels(opened, "settings-title", "COMMAND PALETTE", (0, -35))
     verify_text_pixels(opened, "search-files", "OPEN FILES", (0, -85))
-    verify_text_pixels(opened, "palette-count", "30 RESULTS 1/8 ")
+    verify_text_pixels(opened, "palette-count", "31 RESULTS 1/8 ")
     click(park, (250, height - 80))
     second = shot("next-page")
     verify_text_pixels(second, "search-files", "ACCESSIBILITY", (0, -85))
-    verify_text_pixels(second, "palette-count", "30 RESULTS 2/8 ")
+    verify_text_pixels(second, "palette-count", "31 RESULTS 2/8 ")
     click(park, (250, height - 80))
     third = shot("third-page")
     verify_text_pixels(third, "search-files", "WINDOW ORGANIZER", (0, -85))
-    verify_text_pixels(third, "palette-count", "30 RESULTS 3/8 ")
+    verify_text_pixels(third, "palette-count", "31 RESULTS 3/8 ")
     click(park, (250, height - 80))
     fourth = shot("fourth-page")
     verify_text_pixels(fourth, "search-files", "REVIEW SAVED", (0, -85))
-    verify_text_pixels(fourth, "palette-count", "30 RESULTS 4/8 ")
+    verify_text_pixels(fourth, "palette-count", "31 RESULTS 4/8 ")
     click(park, (250, height - 80))
     fifth = shot("fifth-page")
     verify_text_pixels(fifth, "search-files", "DESKTOP TOUR", (0, -85))
-    verify_text_pixels(fifth, "palette-count", "30 RESULTS 5/8 ")
+    verify_text_pixels(fifth, "palette-count", "31 RESULTS 5/8 ")
     click(park, (285, height - 57))  # Opt into review without changing page.
     verify_text_pixels(shot("review-mode"), "settings-title", "REVIEW RESULTS", (0, -35))
     click(park, (100, height - 210))
@@ -4776,7 +4778,7 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     acknowledged_key(session, "ret", selected)  # No focused action; stays in preview.
     verify_text_pixels(shot("review-inert"), "settings-title", "COMMAND REVIEW", (0, -35))
     click(park, (100, height - 80))
-    verify_text_pixels(shot("review-canceled"), "palette-count", "30 RESULTS 5/8 ")
+    verify_text_pixels(shot("review-canceled"), "palette-count", "31 RESULTS 5/8 ")
     click(park, (285, height - 57))  # Return to ordinary direct selection.
     click(park, (250, height - 80))
     last_page = shot("sixth-page")
@@ -4784,19 +4786,20 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     verify_text_pixels(last_page, "search-files", "CALCULATOR", (0, -53))
     verify_text_pixels(last_page, "search-files", "CONVERTER", (0, -21))
     verify_text_pixels(last_page, "search-files", "DATA SIZE", (0, 11))
-    verify_text_pixels(last_page, "palette-count", "30 RESULTS 6/8 ")
+    verify_text_pixels(last_page, "palette-count", "31 RESULTS 6/8 ")
     click(park, (250, height - 80))
     dock_page = shot("seventh-page")
     verify_text_pixels(dock_page, "search-files", "DOCK QUICK", (0, -85))
     verify_text_pixels(dock_page, "search-files", "DOCK PINS", (0, -53))
     verify_text_pixels(dock_page, "search-files", "HINDI LABELS", (0, -21))
     verify_text_pixels(dock_page, "search-files", "SESSION CHANGES", (0, 11))
-    verify_text_pixels(dock_page, "palette-count", "30 RESULTS 7/8 ")
+    verify_text_pixels(dock_page, "palette-count", "31 RESULTS 7/8 ")
     click(park,(250,height-80))
     focus_page=shot("eighth-page")
     verify_text_pixels(focus_page,"search-files","FOCUS LAYOUT",(0,-85))
     verify_text_pixels(focus_page,"search-files","DECIMAL MODE",(0,-53))
-    verify_text_pixels(focus_page,"palette-count","30 RESULTS 8/8 ")
+    verify_text_pixels(focus_page,"palette-visibility-result","WINDOW VISIBILITY",(0,64))
+    verify_text_pixels(focus_page,"palette-count","31 RESULTS 8/8 ")
 
     click(park, (90, height - 273))
     returned = shot("query-restored")
