@@ -775,6 +775,8 @@ const LESSONS:&[(&[u8],&[u8],&[u8])]=&[
  (b"SESSION STATUS",b"TOP BAR SHOWS LIVE STATUS",b"REVIEW WITHOUT EDITING"),
  #[cfg(not(feature="slint-about"))]
  (b"WINDOW ORGANIZER",b"PAIR FIT REVIEWS POSITIONS",b"BACK CANCELS A PREVIEW"),
+ #[cfg(not(feature="slint-about"))]
+ (b"WINDOW VISIBILITY",b"HIDE OR SHOW WITHOUT CLOSE",b"UNDO VIS RESTORES STATE"),
 ];
 // The index reuses the authoritative lesson titles and read mask. It changes
 // only the lesson cursor on explicit selection, never opens a demo or marks read.
@@ -796,8 +798,8 @@ const INDEX_SECOND:[LauncherChoice;8]=[
  pair(248,90,100,Action::IndexBack,b"BACK"),
 ];
 #[cfg(not(feature="slint-about"))]
-const INDEX_THIRD:[LauncherChoice;4]=[
- lesson_row(10,250),lesson_row(11,218),
+const INDEX_THIRD:[LauncherChoice;5]=[
+ lesson_row(10,250),lesson_row(11,218),lesson_row(12,186),
  pair(32,90,154,Action::IndexPage(1,true),b"PREV PAGE"),
  pair(194,90,154,Action::IndexBack,b"BACK TOUR"),
 ];
@@ -1089,7 +1091,7 @@ mod course_tests{
   }
  }
  #[cfg(not(feature="slint-about"))]
- #[test]fn twelve_lesson_progress_fits_both_viewports_and_adjacent_index(){
+ #[test]fn thirteen_lesson_progress_fits_both_viewports_and_adjacent_index(){
   use super::super::{font,HIGH_CONTRAST};
   for (w,h) in [(640u16,480u16),(1280,800)]{
    let mut m=super::tests::manager();m.frame.width=w;m.frame.height=h;
@@ -1097,10 +1099,10 @@ mod course_tests{
    m.frame.pointer_x=w-30;m.frame.pointer_y=h/2;
    m.open_settings();m.settings=Some(SettingsPage::Guide(Page::Course));
    for _ in 0..LESSONS.len(){m.help_course.apply(Action::Read);m.help_course.apply(Action::Next);}
-   assert_eq!(m.help_course.read,ALL);assert_eq!(m.help_course.lesson(),11);
+   assert_eq!(m.help_course.read,ALL);assert_eq!(m.help_course.lesson(),12);
    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
     m.access=access;
-    for (page,x,offset,label,span) in [(Page::Course,32,64,b"12/12 12 READ".as_slice(),162),(Page::CourseIndex(1),42,60,b"2/3  12 READ",144),(Page::CourseIndex(2),42,60,b"3/3  12 READ",144)]{
+    for (page,x,offset,label,span) in [(Page::Course,32,64,b"13/13 13 READ".as_slice(),162),(Page::CourseIndex(1),42,60,b"2/3  13 READ",144),(Page::CourseIndex(2),42,60,b"3/3  13 READ",144)]{
      m.settings=Some(SettingsPage::Guide(page));
      for dy in 0..14{
       let mut row=vec![0;usize::from(w)];m.render_row(h-offset+dy as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
@@ -1116,7 +1118,7 @@ mod course_tests{
  }
  #[cfg(not(feature="slint-about"))]
  #[test]fn new_tour_demos_reuse_safe_routes_and_never_submit_power_or_notes(){
-  for lesson in 6..12{
+  for lesson in 6..13{
    let mut m=super::tests::manager();
    m.frame.front=2;
    m.open_settings();
@@ -1159,6 +1161,16 @@ mod course_tests{
      m.activate_launcher_choice(INDEX_OPEN_SLOT);
      assert!(m.settings==Some(SettingsPage::Guide(Page::CourseIndex(2))));assert_eq!(m.launcher_focus,Some(1));
      m.activate_launcher_choice(1);assert_eq!(m.help_course.lesson(),11);
+    },
+    12=>{
+     assert_eq!(m.organizer.page,Some(super::super::OrganizerPage::Visibility));
+     assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),before);
+     m.activate_launcher_choice(5); // Direct practice return to same lesson.
+     assert!(m.settings==Some(SettingsPage::Guide(Page::Course)));
+     assert_eq!(m.launcher_focus,Some(5));
+     m.activate_launcher_choice(INDEX_OPEN_SLOT);
+     assert!(m.settings==Some(SettingsPage::Guide(Page::CourseIndex(2))));
+     assert_eq!(m.launcher_focus,Some(2));m.activate_launcher_choice(2);
     },
     _=>unreachable!(),
    }
@@ -1222,7 +1234,7 @@ mod course_tests{
     m.access=access;
     for (slot,&(title,short,detail)) in LESSONS.iter().enumerate(){
      m.help_course.apply(Action::Lesson(slot as u8));
-     let progress=format!("{}/12 1 READ",slot+1);
+     let progress=format!("{}/13 1 READ",slot+1);
      for (off,label,span,x) in [(261,title,306,42),(237,short,306,42),(214,detail,306,42),(64,progress.as_bytes(),154,32)]{
       let scale=if label.len()*18<=span{3}else{2};
       let pitch=if label.len()*scale*6<=span{scale*6}else{scale*5+1};

@@ -2844,6 +2844,8 @@ impl Manager{
      10=>{self.set_launcher(true);self.status_tray.open();self.status_from_help=Some(help::Page::Course);},
      #[cfg(not(feature="slint-about"))]
      11=>{self.open_organizer(false);self.tour_organizer_return=true;},
+     #[cfg(not(feature="slint-about"))]
+     12=>{self.open_organizer(false);self.organizer.page=Some(OrganizerPage::Visibility);self.tour_organizer_return=true;},
      _=>{self.settings=Some(SettingsPage::Accessibility);self.launcher_focus=None;},
     },
     #[cfg(feature="slint-about")]
@@ -2921,6 +2923,10 @@ impl Manager{
      {self.organizer.placement_preview=None;}
     },
     Organize::Return=>{
+     #[cfg(not(feature="slint-about"))]
+     if self.organizer.page==Some(OrganizerPage::Visibility)&&self.tour_organizer_return&&self.help_course.lesson()==12{
+      self.set_launcher(true);self.settings=Some(SettingsPage::Guide(help::Page::Course));self.launcher_focus=Some(5);return;
+     }
      if self.organizer.page==Some(OrganizerPage::Home){
       #[cfg(not(feature="slint-about"))]
       if let Some(origin)=self.organizer.diagnostic_origin{
@@ -4549,6 +4555,7 @@ impl Manager{
      OrganizerAction(Organize::CycleDragStrength)=>self.organizer.drag_strength.label(),
      OrganizerAction(Organize::CycleDragScope)=>self.organizer.drag_scope.label(),
      OrganizerAction(Organize::Close) if self.tour_organizer_return=>b"TO TOUR".as_slice(),
+     OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::Visibility)&&self.tour_organizer_return&&self.help_course.lesson()==12=>b"TO TOUR".as_slice(),
      OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::FocusMode)&&self.focus_from_status.is_some()=>b"TO STATUS".as_slice(),
      OrganizerAction(Organize::ForgetFocus) if self.organizer.focus_layout.has_review()=>b"CANCEL REVIEW".as_slice(),
      OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::Home)&&self.organizer.diagnostic_origin.is_some()=>match self.organizer.diagnostic_origin{

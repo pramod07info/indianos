@@ -7889,7 +7889,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     tour_large=shot("tour-large-lesson")
     verify_large_native_fields(tour_large,((42,261,306,"APPLICATION LAUNCHER"),
         (42,237,306,"A OPENS OR CLOSES APPS"),(42,214,306,"LESSON NOT YET READ"),
-        (32,64,154,"1/12 0 READ")))
+        (32,64,154,"1/13 0 READ")))
     click((100,height-86))  # Return to Getting Started, preserving lesson.
     click((250, height - 216))  # Key Guide
     for apps, labels in ((False, ("IDLE DESKTOP ONLY", "A  OPEN APPS", "1  SHOW FILES",
@@ -8294,17 +8294,17 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     tour = shot("tour-start")
     verify_text_pixels(tour, "settings-title", "DESKTOP TOUR")
     verify_text_pixels(tour, "help-tour-title", "APPLICATION LAUNCHER")
-    verify_text_pixels(tour, "help-tour-progress", "1/12 0 READ")
+    verify_text_pixels(tour, "help-tour-progress", "1/13 0 READ")
     verify_text_pixels(tour, "help-tour-index-entry", "LESSON LIST")
     click((270,height-115)) # Launcher practice, not an application launch.
     acknowledged_key(session,"up","desktop Apps keyboard focus advanced")
     acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
     intro=shot("tour-launcher-keyboard-return")
     verify_text_pixels(intro,"help-tour-title","APPLICATION LAUNCHER")
-    verify_text_pixels(intro,"help-tour-progress","1/12 0 READ")
+    verify_text_pixels(intro,"help-tour-progress","1/13 0 READ")
     click((270,height-115))
     click((80,height-200))
-    verify_text_pixels(shot("tour-launcher-pointer-return"),"help-tour-progress","1/12 0 READ")
+    verify_text_pixels(shot("tour-launcher-pointer-return"),"help-tour-progress","1/13 0 READ")
     click((110, height - 150))  # Mark the lesson read.
     click((269, height - 150))  # Advance to next unread lesson.
     click((105, height - 115))  # Open details.
@@ -8345,7 +8345,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     returned = shot("tour-index-canceled")
     verify_text_pixels(returned, "help-tour-title", "APP SEARCH")
     verify_text_pixels(returned, "help-tour-detail", "TYPE FILE OR TERMINAL")
-    verify_text_pixels(returned, "help-tour-progress", "2/12 1 READ")
+    verify_text_pixels(returned, "help-tour-progress", "2/13 1 READ")
     # Direct selection of another lesson does not execute Try It or mark it read.
     click((260, height - 58))
     click((105, height - 78))
@@ -8355,7 +8355,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     chosen = shot("tour-index-direct-notes")
     verify_text_pixels(chosen, "settings-title", "DESKTOP TOUR")
     verify_text_pixels(chosen, "help-tour-title", "NOTES AND SAFE SAVING")
-    verify_text_pixels(chosen, "help-tour-progress", "8/12 1 READ")
+    verify_text_pixels(chosen, "help-tour-progress", "8/13 1 READ")
     click((260, height - 58))
     click((105, height - 78))
     click((110, height - 204))
@@ -8382,7 +8382,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((100,height-200))
     returned=shot("tour-command-practice-return")
     verify_text_pixels(returned,"help-tour-title","COMMAND PALETTE")
-    verify_text_pixels(returned,"help-tour-progress","3/12 1 READ")
+    verify_text_pixels(returned,"help-tour-progress","3/13 1 READ")
     click((110,height-178))
     verify_text_pixels(shot("tour-search-practice-resume-original"),"help-tour-title","APP SEARCH")
     # Appearance practice retains explicit changes but offers a safe return.
@@ -8401,7 +8401,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     move_pointer(session,pointer,park);pointer=park
     returned_theme=shot("tour-appearance-return")
     verify_text_pixels(returned_theme,"help-tour-title","APPEARANCE")
-    verify_text_pixels(returned_theme,"help-tour-progress","4/12 1 READ")
+    verify_text_pixels(returned_theme,"help-tour-progress","4/13 1 READ")
     click((269,height-178))
     click((269,height-115))
     verify_text_pixels(shot("tour-display-demo"),"settings-title","DISPLAY AND WINDOWS")
@@ -8411,14 +8411,14 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     move_pointer(session,pointer,park);pointer=park
     displayed=shot("tour-display-return")
     verify_text_pixels(displayed,"help-tour-title","DISPLAY AND WINDOWS")
-    verify_text_pixels(displayed,"help-tour-progress","5/12 1 READ")
+    verify_text_pixels(displayed,"help-tour-progress","5/13 1 READ")
     click((269,height-178));click((269,height-115))
     verify_text_pixels(shot("tour-access-demo"),"settings-title","ACCESSIBILITY")
     click((100,height-57))
     move_pointer(session,pointer,park);pointer=park
     returned_access=shot("tour-access-return")
     verify_text_pixels(returned_access,"help-tour-title","ACCESSIBILITY")
-    verify_text_pixels(returned_access,"help-tour-progress","6/12 1 READ")
+    verify_text_pixels(returned_access,"help-tour-progress","6/13 1 READ")
     click((260,height-58));click((105,height-78));click((110,height-204))
     move_pointer(session,pointer,center);pointer=center
     verify_text_pixels(shot("tour-demo-resume-original"),"help-tour-title","APP SEARCH")
@@ -8444,7 +8444,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     power_lesson = shot("tour-session-power")
     verify_text_pixels(power_lesson, "help-tour-title", "SESSION AND POWER")
     verify_text_pixels(power_lesson, "help-tour-detail", "POWER NEEDS CONFIRMATION")
-    verify_text_pixels(power_lesson, "help-tour-progress", "9/12 3 READ")
+    verify_text_pixels(power_lesson, "help-tour-progress", "9/13 3 READ")
     no_power=len(session.output)
     click((270,height-115))
     guide=shot("tour-power-guide")
@@ -8456,7 +8456,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((100,height-215))
     returned=shot("tour-power-return")
     verify_text_pixels(returned,"help-tour-title","SESSION AND POWER")
-    verify_text_pixels(returned,"help-tour-progress","9/12 3 READ")
+    verify_text_pixels(returned,"help-tour-progress","9/13 3 READ")
     if SHUTDOWN.encode() in session.output[no_power:]:
         raise AssertionError("Tour power practice submitted an action")
     click((269, height - 178))
@@ -8465,7 +8465,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     tools_lesson = shot("tour-tools-lesson")
     verify_text_pixels(tools_lesson, "help-tour-title", "DESKTOP TOOLS")
     verify_text_pixels(tools_lesson, "help-tour-detail", "MATH RADIX AND DATA SIZE")
-    verify_text_pixels(tools_lesson, "help-tour-progress", "10/12 3 READ")
+    verify_text_pixels(tools_lesson, "help-tour-progress", "10/13 3 READ")
     click((270, height - 115))  # Try It: open only the utility catalog.
     verify_text_pixels(shot("tour-tools-catalog"), "settings-title", "DESKTOP TOOLS")
     click((230, height - 102))  # Enter the existing Data Size tool.
@@ -8476,25 +8476,26 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     pointer = (width - 30, height // 2)
     tour_return = shot("tour-tools-return")
     verify_text_pixels(tour_return, "help-tour-title", "DESKTOP TOOLS")
-    verify_text_pixels(tour_return, "help-tour-progress", "10/12 3 READ")
+    verify_text_pixels(tour_return, "help-tour-progress", "10/13 3 READ")
     click((269,height-178)) # New session status lesson.
     next_lesson=shot("tour-session-status")
     verify_text_pixels(next_lesson,"help-tour-title","SESSION STATUS")
-    verify_text_pixels(next_lesson,"help-tour-progress","11/12 3 READ")
+    verify_text_pixels(next_lesson,"help-tour-progress","11/13 3 READ")
     click((270,height-115)) # Read-only live status tray, no action executed.
     panel=width-434
     verify_text_pixels(shot("tour-status-tray"),"status-tray-title","DESKTOP STATUS")
     click((panel+247,302)) # Explicit tray close returns to course.
-    verify_text_pixels(shot("tour-status-return"),"help-tour-progress","11/12 3 READ")
+    verify_text_pixels(shot("tour-status-return"),"help-tour-progress","11/13 3 READ")
     click((260,height-58))
     extra=shot("tour-index-third")
     verify_text_pixels(extra,"help-tour-index-page","3/3  3 READ")
     verify_text_pixels(extra,"help-tour-index-lesson-0","SESSION STATUS")
     verify_text_pixels(extra,"help-tour-index-lesson-1","WINDOW ORGANIZER")
+    verify_text_pixels(extra,"help-tour-index-lesson-2","WINDOW VISIBILITY")
     click((110,height-204)) # New lesson.
     organizer_lesson=shot("tour-window-organizer")
     verify_text_pixels(organizer_lesson,"help-tour-title","WINDOW ORGANIZER")
-    verify_text_pixels(organizer_lesson,"help-tour-progress","12/12 3 READ")
+    verify_text_pixels(organizer_lesson,"help-tour-progress","12/13 3 READ")
     click((270,height-115))
     verify_text_pixels(shot("tour-organizer-practice"),"organizer-title","WINDOW ORGANIZER")
     click((470,height-160))
@@ -8507,34 +8508,46 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(shot("tour-organizer-preview"),"organizer-title","PAIR FIT")
     click((94,height-72)) # Cancel, never Apply.
     click((276,height-181)) # Guided return.
-    verify_text_pixels(shot("tour-organizer-return"),"help-tour-progress","12/12 3 READ")
-    click((112,height-178));click((112,height-178)) # Return to Tools for prior reset checks.
+    verify_text_pixels(shot("tour-organizer-return"),"help-tour-progress","12/13 3 READ")
+    click((269,height-178))
+    vis_lesson=shot("tour-visibility-lesson")
+    verify_text_pixels(vis_lesson,"help-tour-title","WINDOW VISIBILITY")
+    verify_text_pixels(vis_lesson,"help-tour-progress","13/13 3 READ")
+    click((270,height-115))
+    practice=shot("tour-visibility-practice")
+    verify_text_pixels(practice,"organizer-title","WINDOW VISIBILITY")
+    verify_text_pixels(practice,"organizer-visibility-files-state","ACTIVE")
+    verify_text_pixels(practice,"organizer-visibility-term-state","VISIBLE")
+    click((94,height-72))
+    verify_text_pixels(shot("tour-visibility-return"),"help-tour-progress","13/13 3 READ")
+    click((112,height-178));click((112,height-178));click((112,height-178)) # Return to Tools.
+
     click((269, height - 86))  # Review reset without changing progress.
     move_pointer(session, pointer, center)
     pointer = center
     reset_preview = shot("tour-reset-preview")
     verify_text_pixels(reset_preview, "settings-title", "RESET TOUR?")
     verify_text_pixels(reset_preview, "help-tour-title", "RESET SESSION PROGRESS")
-    verify_text_pixels(reset_preview, "help-tour-detail", "10/12 3 READ")
+    verify_text_pixels(reset_preview, "help-tour-detail", "10/13 3 READ")
     click((112, height - 86))  # Cancel; exact prior lesson and read marks remain.
     move_pointer(session, pointer, center)
     pointer = center
     reset_cancel = shot("tour-reset-canceled")
     verify_text_pixels(reset_cancel, "help-tour-title", "DESKTOP TOOLS")
-    verify_text_pixels(reset_cancel, "help-tour-progress", "10/12 3 READ")
+    verify_text_pixels(reset_cancel, "help-tour-progress", "10/13 3 READ")
     click((269, height - 86));click((269, height - 86))  # Explicit confirm.
     move_pointer(session, pointer, center)
     pointer = center
     reset = shot("tour-reset")
     verify_text_pixels(reset, "help-tour-title", "APPLICATION LAUNCHER")
-    verify_text_pixels(reset, "help-tour-progress", "1/12 0 READ")
+    verify_text_pixels(reset, "help-tour-progress", "1/13 0 READ")
     click((269, height - 86))  # Undo the confirmed reset once.
     move_pointer(session, pointer, center)
     pointer = center
     restored_tour = shot("tour-reset-undone")
     verify_text_pixels(restored_tour, "help-tour-title", "DESKTOP TOOLS")
     verify_text_pixels(restored_tour, "help-tour-detail", "MATH RADIX AND DATA SIZE")
-    verify_text_pixels(restored_tour, "help-tour-progress", "10/12 3 READ")
+    verify_text_pixels(restored_tour, "help-tour-progress", "10/13 3 READ")
     click((269, height - 86));click((269, height - 86))  # Restore initial state for later help checks.
     click((112, height - 86))
     click((110, height - 81))  # Return to shortcuts.
