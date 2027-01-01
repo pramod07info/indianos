@@ -890,10 +890,15 @@ pub fn search_choices(page:u8)->[(SearchChoice,&'static [u8]);3]{
     }
 }
 
+fn line_filter_name(filter:LineFilter)->&'static [u8]{
+    use LineFilter::*;
+    match filter{All=>b"ALL",Content=>b"CONTENT",Empty=>b"EMPTY",Lf=>b"LF",CrLf=>b"CRLF",NoBreak=>b"NO BREAK"}
+}
 pub fn line_filter_choices(group:u8)->[(LineFilter,u8,&'static [u8]);PAGE_ROWS] {
     use LineFilter::*;
-    if group==0 { [(All,b'a',b"ALL"),(Content,b'c',b"CONTENT"),(Empty,b'e',b"EMPTY")] }
-    else { [(Lf,b'l',b"LF"),(CrLf,b'r',b"CRLF"),(NoBreak,b't',b"NO BREAK")] }
+    let choices=if group==0{[(All,b'a'),(Content,b'c'),(Empty,b'e')]}
+        else{[(Lf,b'l'),(CrLf,b'r'),(NoBreak,b't')]};
+    choices.map(|(filter,key)|(filter,key,line_filter_name(filter)))
 }
 fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS.len()] {
     let mut rows = [Field::new(); FIELD_ROWS.len()];
@@ -925,7 +930,10 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
             for ((filter,key,label),row) in line_filter_choices(group).into_iter().zip(rows[2..5].iter_mut()){
                 row.push(&[key.to_ascii_uppercase(),b' ']);row.push(label);row.push(b" ");row.number(reader.filtered_line_count(filter));
             }
-            rows[5].push(if reader.clipped(){b"CAPTURE CLIPPED"}else{b"PREVIEW ONLY"});
+            if let Some((_,filter))=origin{
+                rows[5].push(b"ACTIVE ");rows[5].push(line_filter_name(filter));
+                if reader.clipped(){rows[5].push(b" CLIP");}
+            }else{rows[5].push(if reader.clipped(){b"CAPTURE CLIPPED"}else{b"PREVIEW ONLY"});}
             rows[6].push(if group==0{b"N NEXT          BACK"}else{b"P PREV          BACK"});
         }
         Page::ReaderLineList(cursor,filter) => {

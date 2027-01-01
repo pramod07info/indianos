@@ -2941,11 +2941,11 @@ fn filtered_line_chooser_names_the_pending_absolute_source_without_moving_reader
     let old=(r.location(),r.tools.visit_position());
     for group in 0..2 {
         let origin=reader_fields(&r,Page::ReaderLineFilter(group,Some((1,LineFilter::Content))),None,b" ");
-        assert_eq!(origin[1].bytes(),b"FROM LINE 3");
+        assert_eq!(origin[1].bytes(),b"FROM LINE 3");assert_eq!(origin[5].bytes(),b"ACTIVE CONTENT");
         let missing=reader_fields(&r,Page::ReaderLineFilter(group,Some((0,LineFilter::NoBreak))),None,b" ");
-        assert_eq!(missing[1].bytes(),b"FROM LINE 4");
+        assert_eq!(missing[1].bytes(),b"FROM LINE 4");assert_eq!(missing[5].bytes(),b"ACTIVE NO BREAK");
         let empty=reader_fields(&r,Page::ReaderLineFilter(group,Some((9,LineFilter::Empty))),None,b" ");
-        assert_eq!(empty[1].bytes(),b"FROM NO LINE");
+        assert_eq!(empty[1].bytes(),b"FROM NO LINE");assert_eq!(empty[5].bytes(),b"ACTIVE EMPTY");
     }
     assert_eq!((r.location(),r.tools.visit_position()),old);
 }
