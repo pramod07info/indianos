@@ -164,7 +164,7 @@ impl<F:Flow> Editor<F>{
             let digits=self.goto.digits();input[5..5+digits.len()].copy_from_slice(digits);
             self.fields.set(1,&input);
             if let Some(target)=self.goto.target(length){
-                if let Some((row,col))=draft.layout().locate(target){
+                if let Some((row,col))=super::document_view::locate_direct(draft.bytes(),target){
                     let mut preview=*b"ROW 000 COL 00";
                     preview[4..7].copy_from_slice(&three(row+1));preview[12..14].copy_from_slice(&two(col+1));
                     self.fields.set(2,&preview);
