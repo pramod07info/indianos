@@ -130,6 +130,21 @@ fn main()->io::Result<()> {
      reader.digit(8);emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderJump,None,b" "))?;count+=1;
     }
  }
+ // Query edits remain bounded and cancel restores the previous capture hit.
+ for bytes in [b"alpha alpha".as_slice(),&[b'a';129],b"\0",b""]{
+    let mut reader=Reader::new();reader.load(bytes,false);
+    reader.begin_query();for &k in b"alpha"{reader.query_key(k);}reader.finish_query();reader.seek_match(false);
+    reader.begin_query();
+    emit(&mut out,files_browser_view::reader_fields(&reader,Page::Reader,None,b" "))?;count+=1;
+    for &k in b"abcdefgh"{reader.query_key(k);}
+    emit(&mut out,files_browser_view::reader_fields(&reader,Page::Reader,None,b" "))?;count+=1;
+    assert!(!reader.finish_query());
+    emit(&mut out,files_browser_view::reader_fields(&reader,Page::Reader,None,b" "))?;count+=1;
+    reader.cancel_query();
+    emit(&mut out,files_browser_view::reader_fields(&reader,Page::Reader,None,b" "))?;count+=1;
+    reader.begin_query();for &k in b"abcdefgh"{reader.query_key(k);}reader.query_key(8);assert!(reader.finish_query());
+    emit(&mut out,files_browser_view::reader_fields(&reader,Page::Reader,None,b" "))?;count+=1;
+ }
  out.flush()?;
  eprintln!("{count} native Files field sets");
  Ok(())

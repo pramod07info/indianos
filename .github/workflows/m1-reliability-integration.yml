@@ -186,7 +186,7 @@ jobs:
           rustc --edition=2021 -C opt-level=z -C lto=fat -C codegen-units=1 tools/native_files_fields_contract.rs -o build/native-files-fields-lto 2>&1 | tee build/normal-desktop-logs/files-fields-lto-build.log
           build/native-files-fields-baseline > build/native-files-fields-baseline.bin
           build/native-files-fields-lto > build/native-files-fields-lto.bin
-          python3 tools/verify_native_files_fields.py build/native-files-fields-baseline.bin build/native-files-fields-lto.bin --expected-field-sets 44077 | tee build/normal-desktop-logs/files-field-contract.json
+          python3 tools/verify_native_files_fields.py build/native-files-fields-baseline.bin build/native-files-fields-lto.bin --expected-field-sets 44097 | tee build/normal-desktop-logs/files-field-contract.json
           python3 -m unittest discover -s tests -p 'test_native_files_fields_contract.py' -v 2>&1 | tee build/normal-desktop-logs/files-field-contract-tests.log
           # The four-field Notes receipt uses the same strict verified
           # host contract, including exact expected coverage.
