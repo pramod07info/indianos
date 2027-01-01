@@ -111,10 +111,13 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(frame("tour-organizer-return"),"help-tour-title","WINDOW ORGANIZER")
     verify_text_pixels(frame("tour-visibility-lesson"),"help-tour-title","WINDOW VISIBILITY")
     verify_text_pixels(frame("tour-visibility-lesson"),"help-tour-progress","13/13 0 READ")
+    verify_text_pixels(frame("tour-visibility-lesson"),"desktop-active-app","FILES ACTIVE")
     practice=frame("tour-visibility-practice")
     verify_text_pixels(practice,"organizer-title","WINDOW VISIBILITY")
+    verify_text_pixels(practice,"desktop-active-app","FILES ACTIVE")
     verify_text_pixels(practice,"organizer-visibility-files-state","ACTIVE")
     verify_text_pixels(practice,"organizer-visibility-term-state","VISIBLE")
+    verify_text_pixels(frame("tour-visibility-return"),"desktop-active-app","FILES ACTIVE")
     verify_text_pixels(frame("tour-visibility-return"),"help-tour-title","WINDOW VISIBILITY")
     verify_text_pixels(frame("tour-visibility-return"),"help-tour-progress","13/13 0 READ")
     for name in ("placement-preview-empty","placement-preview-center","placement-preview-selected","placement-preview-return"):

@@ -8635,13 +8635,19 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     vis_lesson=shot("tour-visibility-lesson")
     verify_text_pixels(vis_lesson,"help-tour-title","WINDOW VISIBILITY")
     verify_text_pixels(vis_lesson,"help-tour-progress","13/13 3 READ")
+    # This boot journey enters the tutorial with Terminal in front; the
+    # guided practice must inspect that live state, not force Files active.
+    verify_text_pixels(vis_lesson,"desktop-active-app","TERMINAL ACTIVE")
     click((270,height-115))
     practice=shot("tour-visibility-practice")
     verify_text_pixels(practice,"organizer-title","WINDOW VISIBILITY")
-    verify_text_pixels(practice,"organizer-visibility-files-state","ACTIVE")
-    verify_text_pixels(practice,"organizer-visibility-term-state","VISIBLE")
+    verify_text_pixels(practice,"desktop-active-app","TERMINAL ACTIVE")
+    verify_text_pixels(practice,"organizer-visibility-files-state","VISIBLE")
+    verify_text_pixels(practice,"organizer-visibility-term-state","ACTIVE")
     click((94,height-72))
-    verify_text_pixels(shot("tour-visibility-return"),"help-tour-progress","13/13 3 READ")
+    returned=shot("tour-visibility-return")
+    verify_text_pixels(returned,"help-tour-progress","13/13 3 READ")
+    verify_text_pixels(returned,"desktop-active-app","TERMINAL ACTIVE")
     click((112,height-178));click((112,height-178));click((112,height-178)) # Return to Tools.
 
     click((269, height - 86))  # Review reset without changing progress.
