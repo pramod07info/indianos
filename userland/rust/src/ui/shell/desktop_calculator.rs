@@ -244,20 +244,8 @@ impl Calculator{
  }
  pub(super) fn clear_history(&mut self){self.history=[None;HISTORY];self.removed=None;self.repeat=None;}
  pub(super) fn can_undo_remove(self)->bool{self.removed.is_some()}
- pub(super) fn remove_record(&mut self,slot:u8)->bool{
-  let i=usize::from(slot);
-  let Some(record)=self.history.get(i).copied().flatten()else{return false;};
-  self.history.copy_within(i+1..HISTORY,i);self.history[HISTORY-1]=None;
-  self.removed=Some((slot,record));true
- }
- pub(super) fn undo_remove(&mut self)->Option<u8>{
-  let (slot,record)=self.removed.take()?;
-  let i=usize::from(slot);
-  // Only this removal can have changed the bounded list since the snapshot.
-  if i>=HISTORY||self.history[HISTORY-1].is_some(){return None;}
-  self.history.copy_within(i..HISTORY-1,i+1);self.history[i]=Some(record);
-  Some(slot)
- }
+ pub(super) fn remove_record(&mut self,slot:u8)->bool{remove_history_record(&mut self.history,&mut self.removed,slot)}
+ pub(super) fn undo_remove(&mut self)->Option<u8>{restore_history_record(&mut self.history,&mut self.removed)}
  pub(super) fn history_label(self,slot:u8)->Option<([u8;20],usize)>{
   let record=self.history.get(usize::from(slot)).copied().flatten()?;
   let mut out=[0;20];out[..9].copy_from_slice(b"1 RESULT ");out[0]+=slot;
@@ -543,6 +531,17 @@ const CANCEL_OP_CHOICES:[LauncherChoice;23]={
  choices[21]=((278,222,70,22),LauncherAction::Calculator(Key::CancelOp),b"UNDO",b"");
  choices
 };
+/// Shared bounded result-history mutation used by both native calculators.
+/// No entry, memory or repeat state is passed to these operations.
+pub(super) fn remove_history_record<T:Copy,const N:usize>(history:&mut [Option<T>;N],removed:&mut Option<(u8,T)>,slot:u8)->bool{
+ let i=usize::from(slot);let Some(record)=history.get(i).copied().flatten()else{return false;};
+ history.copy_within(i+1..N,i);history[N-1]=None;*removed=Some((slot,record));true
+}
+pub(super) fn restore_history_record<T:Copy,const N:usize>(history:&mut [Option<T>;N],removed:&mut Option<(u8,T)>)->Option<u8>{
+ let (slot,record)=removed.take()?;let i=usize::from(slot);
+ if i>=N||history[N-1].is_some(){return None;}
+ history.copy_within(i..N-1,i+1);history[i]=Some(record);Some(slot)
+}
 pub(super) const HISTORY_ENTRY:usize=20;
 pub(super) const DECIMAL_ENTRY:usize=22;
 const fn history_choice(x:i32,bottom:i32,width:i32,action:HistoryAction,label:&'static [u8])->LauncherChoice{
