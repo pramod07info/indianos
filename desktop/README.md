@@ -256,6 +256,20 @@ In Apps, click **Session Controls** or press **J**. The panel reports the active
 
 Selecting an action opens a confirmation with **Cancel** focused. Press **Y** or click **Arm Action**, then press **P** deliberately to submit. Enter alone never submits power. Use **Cancel**, Backspace, **A**, or click outside to abandon the request. The panel does not forward its input to Terminal or the legacy power shortcuts. Input loss and compositor replacement discard pending consent. The original non-modal **q**, **Shift+R** and **Shift+S** paths remain available; a trailing power key when leaving Session is ignored until a regular desktop key.
 
+### Reversible window dragging
+
+Dragging a window title now records one Organizer Undo for the completed
+placement; Layout Memory also supports Redo. Returning to the starting
+position or interrupting the drag does not create a fake placement
+operation. Focus, visibility and client sizes are not replayed by Undo.
+
+The native **WINS → DRAG SNAP** control is off by default. When enabled,
+held title motion attracts a window within eight pixels of a legal
+work-area or visible peer edge. A temporary contrasting title-frame cue
+identifies the attracted axis and disappears on release or interruption.
+A stationary click never moves a window; minimized peers are ignored.
+Turn the session-only option off to restore precise unsnapped dragging.
+
 ## Native UI source and host checks
 
 The Rust sources are grouped by owner under [`userland/rust/src/ui`](../userland/rust/src/ui):
