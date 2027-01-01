@@ -2612,7 +2612,10 @@ fn streamed_reader_navigation_matches_independent_full_row_table_at_every_offset
                     r.choose_jump(JumpUnit::Byte);for k in offset.to_string().bytes(){r.digit(k);}assert!(r.submit_jump());
                     let rank=expected.iter().rposition(|s|s.start()<=offset).unwrap_or(0);
                     assert_eq!(r.selected(),rank);assert_eq!(r.selected_offset(),expected[rank].start());assert_eq!(r.location(),offset);
-                    r.set_page_scope(true);let start=rank/3*3;let end=(start+3).min(expected.len())-1;
+                    r.set_page_scope(true);let start=rank/3*3;let end=(start+3).min(expected.len())-1;let (visible,total)=r.visible_rows();
+                    assert_eq!(total,expected.len());
+                    assert_eq!(&visible[..end-start+1],&expected[start..=end]);
+                    assert!(visible[end-start+1..].iter().all(|span|*span==Span::default()));
                     assert_eq!(r.tools.page_scope,Some(Span{start:expected[start].start,end:expected[end].end}));
                 }
                 for (rank,row) in expected.iter().enumerate(){

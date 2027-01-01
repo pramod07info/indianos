@@ -175,6 +175,17 @@ impl Reader {
         for row in self.rows(){out[count]=row;count+=1;}
         (out,count)
     }
+    /// Collect just the active three visible visual rows plus total count.
+    pub fn visible_rows(&self)->([Span;PAGE_ROWS],usize){
+        let mut visible=[Span::default();PAGE_ROWS];
+        let start=self.current/PAGE_ROWS*PAGE_ROWS;
+        let mut count=0;
+        for span in self.rows(){
+            if count>=start&&count-start<PAGE_ROWS{visible[count-start]=span;}
+            count+=1;
+        }
+        (visible,count)
+    }
     fn row_count(&self)->usize{self.rows().count()}
     fn row_at(&self,rank:usize)->Option<Span>{self.rows().nth(rank)}
     fn row_rank(&self,offset:usize)->usize{

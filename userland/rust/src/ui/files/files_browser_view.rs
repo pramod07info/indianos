@@ -803,7 +803,7 @@ pub fn reader_fields(reader: &Reader, page: Page, entry: Option<Entry>, status: 
         for (row, label) in rows.iter_mut().zip(labels) { row.push(label); }
         return rows;
     }
-    let (spans, count) = reader.spans();
+    let (spans, count) = reader.visible_rows();
     if page == Page::ReaderInfo {
         rows[0].push(b"READER INFO");
         if let Some(f) = entry { rows[1].push(f.name.as_bytes()); }
@@ -830,9 +830,9 @@ pub fn reader_fields(reader: &Reader, page: Page, entry: Option<Entry>, status: 
     if let Some(f) = entry { rows[1].push(f.name.as_bytes()); }
     if count == 0 { rows[2].push(b"EMPTY FILE"); }
     let start = reader.selected() / PAGE_ROWS * PAGE_ROWS;
-    for (i, span) in spans[..count].iter().copied().enumerate().skip(start).take(PAGE_ROWS) {
-        let row = &mut rows[i - start + 2];
-        row.push(if i == reader.selected() { b"> " } else { b"  " });
+    for (i, span) in spans.iter().copied().enumerate().take(count.saturating_sub(start).min(PAGE_ROWS)) {
+        let row = &mut rows[i + 2];
+        row.push(if start+i == reader.selected() { b"> " } else { b"  " });
         let content = &reader.bytes()[span.range()];
         if reader.mode() == Mode::Hex {
             row.number(span.start());
