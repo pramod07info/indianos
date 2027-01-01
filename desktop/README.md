@@ -266,6 +266,21 @@ existing keyboard Files selector to restore the exact retained window.
 In tiled mode, minimizing first restores the original floating positions.
 Undersized experimental windows omit the control and its hit target.
 
+For keyboard-friendly control, open **WINS → VISIBILITY**, or search
+**visibility** in the Command Palette. The dedicated view provides
+Hide/Show for each existing client and Show Both. It exposes the live
+active/minimized status and never closes or launches an app. The same
+view can be selected as a **VISIBILITY** dock pin; applying a pin only
+changes the shortcut, not the workspace.
+
+**UNDO VIS** and **REDO VIS** recover the last ordinary visibility and
+focus change without replaying window coordinates. Pointer movement and
+closing the view do not invalidate them. External focus, visibility,
+position, extent or tiled-layout changes invalidate the reference;
+a hide that exits tiling does not pretend to undo the previous layout.
+Position Undo/Redo and Focus Layout's reviewed placement are independent.
+
+
 ### Reversible window dragging
 
 Dragging a window title now records one Organizer Undo for the completed
