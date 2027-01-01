@@ -49,7 +49,12 @@ separate Go lane jumps to the selected line's first captured byte via
 the existing location-history route. Tab cancels and returns to the
 summary, then Reader Info; neither review changes the current byte,
 bookmark, search, marked range, snapshot or file. Text-mode wrapping and
-hex-mode location use the same existing bounded Reader.
+hex-mode location use the same existing bounded Reader. **R Review** on
+a nonempty logical line displays the old marked range and the proposed
+inclusive content bytes, explicitly excluding LF/CRLF. Tab cancels;
+separate Mark selects that exact line content through the existing Range
+Info tools. Empty lines and stale selections cannot replace an old
+range. A clipped line marks only its captured prefix, labeled as such.
 
 ## Jump, search options, and byte ranges
 
