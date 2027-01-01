@@ -14078,6 +14078,65 @@ def healthy_desktop_boots(qemu: str, iso: Path, ovmf: Path, disk: Path,
     verify_guard(original, repeat_disk.read_bytes())
 
 
+def larger_document_worker(qemu: str, iso: Path, ovmf: Path, fixture_tool: Path,
+                           original: bytes, artifacts: Path, revision: str,
+                           viewport: tuple[int,int], log: Path) -> None:
+    # Two distinct suites each allocate their own fresh temporary selected
+    # disk and sockets. Their screenshot and manifest prefixes never overlap.
+    with log.open("x", buffering=1, encoding="utf8") as stream:
+        with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
+            try:
+                timed_phase("larger-document-cold-boots",larger_document_cold_boots,
+                            qemu,iso,ovmf,fixture_tool,original,artifacts,revision,viewport)
+                print("Independent larger document suite PASS",flush=True)
+            except Exception:
+                traceback.print_exc()
+                raise SystemExit(1)
+
+
+def native_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: Path,
+                               original: bytes, artifacts: Path, revision: str,
+                               viewport: tuple[int,int], parallel: bool) -> None:
+    """Preserve both required cold-boot suite bodies; overlap only their timing."""
+    common=(qemu,iso,ovmf,fixture_tool,original,artifacts,revision,viewport)
+    longer_manifest=artifacts/"longer-document-manifest.json"
+    larger_manifest=artifacts/"larger-document-manifest.json"
+    if longer_manifest.exists() or larger_manifest.exists():
+        raise AssertionError("Document suites require fresh evidence names")
+    if not parallel:
+        timed_phase("longer-document-cold-boots",longer_document_cold_boots,*common)
+        timed_phase("larger-document-cold-boots",larger_document_cold_boots,*common)
+    else:
+        log=artifacts/"parallel-larger-document.log"
+        process=multiprocessing.get_context("spawn").Process(
+            target=larger_document_worker,args=(*common,log),
+            name="indianos-native-larger-document",
+        )
+        process.start()
+        primary_error=None
+        try:
+            timed_phase("longer-document-cold-boots",longer_document_cold_boots,*common)
+        except Exception as error:
+            primary_error=error
+        finally:
+            process.join()
+            if log.is_file():
+                print(log.read_text(encoding="utf8",errors="replace"),end="",flush=True)
+        if primary_error is not None:
+            if process.exitcode!=0:
+                raise AssertionError(f"Both native document suites failed: {process.exitcode}") from primary_error
+            raise primary_error
+        if process.exitcode!=0:
+            raise AssertionError(f"Independent larger document suite failed: {process.exitcode}")
+        if not log.is_file() or log.read_text(encoding="utf8",errors="replace").splitlines().count(
+                "Independent larger document suite PASS")!=1:
+            raise AssertionError("Independent larger document suite has no fresh completion")
+    # The workflow independently verifies exact revision, viewport, disk
+    # readback and indexed frame hashes/pixels from BOTH manifests afterwards.
+    if not longer_manifest.is_file() or not larger_manifest.is_file():
+        raise AssertionError("Both independent document manifests are required")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--iso", type=Path, required=True)
@@ -14101,6 +14160,8 @@ def main() -> None:
     parser.add_argument("--longer-document-revision",
                         help="Run only the separate longer-document cold boot journey at the exact revision")
     parser.add_argument("--longer-document-viewport",choices=("640x480","1280x800"))
+    parser.add_argument("--parallel-document-boots",action="store_true",
+                        help="overlap the independent 40-byte and 256-byte cold-boot suites when resources permit")
     args = parser.parse_args()
     revision = args.g5_irq_recovery_revision
     longer_revision=args.longer_document_revision
@@ -14111,6 +14172,8 @@ def main() -> None:
             parser.error("Longer document qualification requires an exclusive exact revision and viewport")
     elif args.longer_document_viewport is not None:
         parser.error("Longer document viewport requires its exclusive revision")
+    if args.parallel_document_boots and longer_revision is None:
+        parser.error("parallel document boots requires the exclusive exact document revision")
     if args.parallel_preview_repeat and (args.unready_compositor_only or revision is not None):
         parser.error("parallel preview repeat requires the full normal desktop journey")
     if revision is not None and (args.unready_compositor_only or not re.fullmatch(r"[0-9a-f]{40}", revision)
@@ -14143,12 +14206,11 @@ def main() -> None:
             return
         if longer_revision is not None:
             viewport=tuple(map(int,args.longer_document_viewport.split("x")))
-            timed_phase("longer-document-cold-boots",longer_document_cold_boots,args.qemu,
-                        args.iso.resolve(),args.ovmf.resolve(),args.fixture_tool.resolve(),
-                        original,artifacts,longer_revision,viewport)
-            timed_phase("larger-document-cold-boots",larger_document_cold_boots,args.qemu,
-                        args.iso.resolve(),args.ovmf.resolve(),args.fixture_tool.resolve(),
-                        original,artifacts,longer_revision,viewport)
+            parallel=args.parallel_document_boots and can_parallel_preview_repeat()
+            print("Native document schedule: "+("parallel independent suites" if parallel else "sequential"),flush=True)
+            native_document_cold_boots(args.qemu,args.iso.resolve(),args.ovmf.resolve(),
+                                      args.fixture_tool.resolve(),original,artifacts,
+                                      longer_revision,viewport,parallel)
             return
         # The shutdown fixture used to fail only after hours of physical
         # desktop testing. Start it with the untouched selected-volume

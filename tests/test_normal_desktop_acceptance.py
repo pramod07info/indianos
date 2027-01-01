@@ -552,6 +552,56 @@ class HealthyBootSchedulingControls(unittest.TestCase):
                     context.assert_not_called()
             return records
 
+    def test_document_suites_retain_exact_arguments_both_manifests_and_required_failures(self):
+        original=bytes(harness.TOTAL*512)
+        revision="a"*40;viewport=(640,480)
+        for parallel, primary_failure, worker_failure, missing_receipt in (
+            (False,False,False,False),(True,False,False,False),(True,True,False,False),
+            (True,False,True,False),(True,True,True,False),(True,False,False,True),
+        ):
+            with self.subTest(parallel=parallel,primary_failure=primary_failure,worker_failure=worker_failure,
+                              missing_receipt=missing_receipt), tempfile.TemporaryDirectory() as directory:
+                root=Path(directory);calls=[];processes=[]
+                args=("qemu",root/"iso",root/"ovmf",root/"fixture",original,root,revision,viewport)
+                def run(name,failure,*received):
+                    self.assertEqual(received,args)
+                    calls.append(name)
+                    if failure:raise AssertionError(name+" failed")
+                    (root/(name+"-document-manifest.json")).write_text(name)
+                class FakeProcess:
+                    def __init__(self,target,args,name):
+                        self.target=target;self.args=args;self.exitcode=None;self.joined=False;processes.append(self)
+                    def start(self):
+                        if missing_receipt:self.exitcode=0;return
+                        try:self.target(*self.args)
+                        except SystemExit as exc:self.exitcode=exc.code
+                        else:self.exitcode=0
+                    def join(self):self.joined=True
+                with patch.object(harness,"longer_document_cold_boots",side_effect=lambda *a:run("longer",primary_failure,*a)), \
+                     patch.object(harness,"larger_document_cold_boots",side_effect=lambda *a:run("larger",worker_failure,*a)), \
+                     patch.object(harness.multiprocessing,"get_context",return_value=SimpleNamespace(Process=FakeProcess)) as context, \
+                     contextlib.redirect_stdout(io.StringIO()):
+                    if primary_failure or worker_failure or missing_receipt:
+                        with self.assertRaises(AssertionError):harness.native_document_cold_boots(*args,parallel)
+                    else:harness.native_document_cold_boots(*args,parallel)
+                    if parallel:
+                        context.assert_called_once_with("spawn");self.assertEqual(len(processes),1);self.assertTrue(processes[0].joined)
+                        self.assertEqual(calls,["longer"] if missing_receipt else ["larger","longer"])
+                    else:
+                        context.assert_not_called();self.assertEqual(calls,["longer","larger"])
+                    # A successful rerun may not accept older evidence.
+                    if not (primary_failure or worker_failure or missing_receipt):
+                        with self.assertRaisesRegex(AssertionError,"fresh evidence"):
+                          harness.native_document_cold_boots(*args,parallel)
+                    self.assertEqual(original,bytes(harness.TOTAL*512))
+
+    def test_document_parallel_flag_is_exclusive_to_exact_revision_mode(self):
+        with patch.object(sys,"argv",["qemu-test","--iso","x","--disk","x","--qemu","qemu","--ovmf","x",
+                                      "--artifact-dir","x","--parallel-document-boots"]), \
+             contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+            harness.main()
+        self.assertEqual(error.exception.code,2)
+
     def test_original_sequential_path_keeps_pair_and_fresh_repeat(self):
         calls = self.schedule(False)
         self.assertEqual([(repeat,index) for repeat,index,_,_ in calls],
