@@ -142,6 +142,7 @@ enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swa
  Nudge(i16,i16), Step(u16), Align(u8), Center(bool),
  #[cfg(not(feature="slint-about"))] SnapAxis(bool),
  #[cfg(not(feature="slint-about"))] ToggleDragSnap,
+ #[cfg(not(feature="slint-about"))] CycleDragStrength,
 }
 type Positions = [(u16,u16);2];
 #[cfg(not(feature="slint-about"))]
@@ -364,7 +365,7 @@ impl WindowOrganizer {
    #[cfg(not(feature="slint-about"))]
    Organize::SnapAxis(_)=>!tiled&&self.precision_position(op,frame).is_some_and(|p|p!=Self::positions(frame)[self.target]),
    #[cfg(not(feature="slint-about"))]
-   Organize::ToggleDragSnap=>true,
+   Organize::ToggleDragSnap|Organize::CycleDragStrength=>true,
    Organize::Return=>self.from_settings||self.page!=Some(OrganizerPage::Home),
    Organize::Reveal=>!tiled&&frame.windows.iter().any(|w|w.minimized),
    Organize::Place(..)|Organize::Cascade|Organize::Swap|Organize::Save=>!tiled,
@@ -482,6 +483,8 @@ impl WindowOrganizer {
    Step(step)=>if matches!(step,1|8|24){self.precision_step=step;self.message=b"PRECISION STEP UPDATED";},
    #[cfg(not(feature="slint-about"))]
    ToggleDragSnap=>{self.drag_snap=!self.drag_snap;self.message=if self.drag_snap{b"DRAG SNAP ENABLED"}else{b"DRAG SNAP DISABLED"};},
+   #[cfg(not(feature="slint-about"))]
+   CycleDragStrength=>{self.drag_strength=self.drag_strength.next();self.message=b"DRAG RANGE UPDATED";},
    Nudge(..)|Center(_)|Align(_)=>if let Some(position)=self.precision_position(op,frame){let mut next=before;next[self.target]=position;self.replace(frame,next);},
    #[cfg(not(feature="slint-about"))]
    SnapAxis(_)=>if let Some(position)=self.precision_position(op,frame){let mut next=before;next[self.target]=position;self.replace(frame,next);},
@@ -604,7 +607,7 @@ use self::appearance_studio::{Action as StudioAction,Page as StudioPage,Studio,S
 
 type LauncherChoice = (LauncherRect, LauncherAction, &'static [u8], &'static [u8]);
 use self::LauncherAction::{OpenOrganizer,OrganizerAction};
-const ORGANIZER_HOME:[LauncherChoice;if cfg!(feature="slint-about"){11}else{14}]=[
+const ORGANIZER_HOME:[LauncherChoice;if cfg!(feature="slint-about"){11}else{15}]=[
  ((32,270,180,32),OrganizerAction(Organize::Target(0)),b"TARGET FILES",b"FILES SELECTED"),
  ((224,270,180,32),OrganizerAction(Organize::Target(1)),b"TARGET TERMINAL",b"TERM SELECTED"),
  ((416,270,196,32),OrganizerAction(Organize::Page(OrganizerPage::Placement)),b"PLACE WINDOW",b""),
@@ -622,6 +625,8 @@ const ORGANIZER_HOME:[LauncherChoice;if cfg!(feature="slint-about"){11}else{14}]
  ((32,89,180,32),OrganizerAction(Organize::Page(OrganizerPage::FocusMode)),b"FOCUS LAYOUT",b""),
  #[cfg(not(feature="slint-about"))]
  ((224,89,180,32),OrganizerAction(Organize::ToggleDragSnap),b"DRAG SNAP OFF",b"DRAG SNAP ON"),
+ #[cfg(not(feature="slint-about"))]
+ ((416,89,196,32),OrganizerAction(Organize::CycleDragStrength),b"SNAP 8 PX",b""),
 ];
 #[cfg(not(feature="slint-about"))]
 const ORGANIZER_FOCUS:[LauncherChoice;6]=[
@@ -2961,6 +2966,10 @@ impl Manager{
      else{self.organizer.focus_layout.forget();}
      self.launcher_focus=Some(if self.organizer.focus_layout.can_restore(&self.frame,self.floating.is_some()){5}else if self.organizer.focus_layout.has_reference(){2}else{0});
     },
+    #[cfg(not(feature="slint-about"))]
+    Organize::ToggleDragSnap|Organize::CycleDragStrength=>{
+     self.organizer.act(op,&mut self.frame);self.launcher_focus=Some(choice);
+    },
     _=>self.organizer.act(op,&mut self.frame),
    },
    LauncherAction::Session(SessionAction::Back)=>{
@@ -4454,6 +4463,7 @@ impl Manager{
      SettingsBack if self.settings.is_some()&&self.settings==self.tour_settings_return=>if self.settings==Some(SettingsPage::Display){b"TOUR".as_slice()}else{b"TO TOUR"},
      LauncherAction::SearchRecoverEdit if self.app_search.as_ref().is_some_and(|s|s.edit_undone)=>b"REDO".as_slice(),
      SearchClear if self.app_search.as_ref().is_some_and(AppSearch::can_restore_query)=>b"UNDO CLEAR".as_slice(),
+     OrganizerAction(Organize::CycleDragStrength)=>self.organizer.drag_strength.label(),
      OrganizerAction(Organize::Close) if self.tour_organizer_return=>b"TO TOUR".as_slice(),
      OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::FocusMode)&&self.focus_from_status.is_some()=>b"TO STATUS".as_slice(),
      OrganizerAction(Organize::ForgetFocus) if self.organizer.focus_layout.has_review()=>b"CANCEL REVIEW".as_slice(),

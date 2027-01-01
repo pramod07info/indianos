@@ -1,5 +1,7 @@
 //! Exercise native Window Organizer controls through the same wire as PID1.
 use super::{DesktopFrame, Manager, Organize, OrganizerPage, WindowFrame, WindowOrganizer};
+#[cfg(not(feature="slint-about"))]
+use super::drag_snap;
 
 fn fixture(width:u16,height:u16)->DesktopFrame{
  DesktopFrame{width,height,front:1,launcher:false,pointer_x:400,pointer_y:200,windows:[
@@ -1156,4 +1158,36 @@ fn magnetic_snap_cue_is_transient_axis_specific_and_never_paints_client_content(
  pointer(&mut m,17,74,true);pointer(&mut m,19,74,true);
  m.quarantine_pointer();
  assert_eq!(m.drag_snap_axes,0);
+}
+
+#[test]
+#[cfg(not(feature="slint-about"))]
+fn native_drag_strength_control_is_session_only_and_independent_of_snap_enable_and_precision(){
+ for (w,h) in [(640,480),(1280,800)]{
+  let mut m=Manager::new(&fixture(w,h).wire()).unwrap();
+  let base=positions(&m);
+  click(&mut m,602,h-24);
+  assert_eq!(m.organizer.drag_strength,drag_snap::Strength::Standard);
+  assert!(!m.organizer.drag_snap);
+  click(&mut m,470,h-72);
+  assert_eq!(m.organizer.drag_strength,drag_snap::Strength::Wide);
+  assert!(!m.organizer.drag_snap);
+  assert_eq!(positions(&m),base);assert_eq!(m.organizer.undo,None);
+  // Activate the same focus using keyboard.
+  m.control(b"K\n").unwrap();
+  assert_eq!(m.organizer.drag_strength,drag_snap::Strength::Fine);
+  assert_eq!(m.organizer.step(),8);
+  click(&mut m,275,h-72);click(&mut m,602,h-24);
+  // 6px lies outside Fine but inside Standard.
+  pointer(&mut m,60,85,true);pointer(&mut m,21,85,true);pointer(&mut m,21,85,false);
+  assert_eq!(positions(&m)[0].0,6);
+  click(&mut m,602,h-24);click(&mut m,467,h-218);click(&mut m,85,h-218);
+  click(&mut m,470,h-218);click(&mut m,470,h-72);
+  assert_eq!(m.organizer.drag_strength,drag_snap::Strength::Standard);
+  click(&mut m,602,h-24);
+  pointer(&mut m,60,85,true);pointer(&mut m,21,85,true);pointer(&mut m,21,85,false);
+  assert_eq!(positions(&m)[0].0,0);
+  let fresh=Manager::new(&fixture(w,h).wire()).unwrap();
+  assert!(!fresh.organizer.drag_snap);assert_eq!(fresh.organizer.drag_strength,drag_snap::Strength::Standard);
+ }
 }
