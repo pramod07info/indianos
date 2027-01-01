@@ -1882,7 +1882,7 @@ class NormalDesktopControls(unittest.TestCase):
             # checks and require this new ordered sequence independently.
             # Division/remainder adds 33 actual quotient/rational/decimal and return checks.
             # Percentage tools add fourteen review/cancellation/use, fourteen compare-all and eleven value recovery assertions.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 789)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 806)
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
                     ("calculator-history-result","16")]
@@ -1946,6 +1946,13 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertTrue(any(actual[i:i+len(removal)]==removal for i in range(len(actual))))
             self.assertIn(("decimal-history-recover-label","RECOVER"),actual)
             self.assertIn(("decimal-history-remove-label","REMOVE"),actual)
+            decimal_summary=[("settings-title","DECIMAL SUMMARY"),("decimal-summary-count","3"),
+                ("decimal-summary-min","0.3"),("decimal-summary-max","2.333"),("decimal-summary-total","4.966"),
+                ("decimal-summary-truncated","2"),("decimal-summary-policy","RECORDED VALUES ONLY"),
+                ("settings-title","DEC EXACT STATS"),
+                *[(f"decimal-stats-{i}",value) for i,value in enumerate(("1.655","1","3","2.333","0","1"))],
+                ("decimal-stats-policy","REM IN .001 UNITS"),("decimal-calc-first","9"),("decimal-calc-value","1")]
+            self.assertTrue(any(actual[i:i+len(decimal_summary)]==decimal_summary for i in range(len(actual))))
             self.assertTrue(any(actual[i:i+2]==[("decimal-calc-first","9"),("decimal-calc-value","1")] for i in range(len(actual))))
 
 

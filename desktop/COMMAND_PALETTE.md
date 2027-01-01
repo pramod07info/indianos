@@ -297,6 +297,18 @@ repeat reference. A newer actual transformation supersedes the old
 recovery. A missing point is shown explicitly and Restore is disabled.
 There is no disk history or persistence.
 
+In Decimal History, **Summary** reports the exact retained count,
+minimum, maximum, and sum of the last four recorded scaled values,
+including totals outside the individual-input range. A separate count
+identifies truncated source results. **Exact Stats** shows the mean
+and median at three fractional places together with signed remainder
+and denominator in thousandth units; for example, 3.777 with remainder
+2/3 describes 3.777666… exactly as a rational value. These are statistics
+of the recorded values, not a claim that previously truncated expressions
+were recovered at full precision. The summary and stats are read-only,
+preserve unfinished expressions, and follow the existing integer
+history's checked summary and rational statistics model.
+
 From Decimal History, inspect a particular record and explicitly choose
 **Remove** in its title band. The separate confirmation displays the exact
 operands, operation, result and accuracy; Cancel is initially selected.

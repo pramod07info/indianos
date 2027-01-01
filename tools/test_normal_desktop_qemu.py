@@ -747,6 +747,19 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x,offset,count={"register":(174,249,174),"input":(174,226,174),"next":(174,203,174),
                         "next-label":(42,203,124),"status":(42,203,306)}[suffix]
         y=height-offset
+    elif field.startswith("decimal-summary-"):
+        suffix=field.removeprefix("decimal-summary-")
+        if suffix=="policy":x,offset,count=42,134,306
+        else:x,offset,count=174,{"count":249,"min":226,"max":203,"total":180,"truncated":157}[suffix],174
+        y=height-offset
+    elif field.startswith("decimal-stats-"):
+        suffix=field.removeprefix("decimal-stats-")
+        if suffix=="policy":x,offset,count=42,111,306
+        else:
+            index=int(suffix)
+            if not 0<=index<6:raise AssertionError("invalid decimal exact statistic")
+            x,offset,count=174,249-index*23,174
+        y=height-offset
     elif field=="decimal-history-title":
         x,y,count=36,height-281,204
     elif field in ("decimal-history-recover-label","decimal-history-remove-label"):
@@ -985,7 +998,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected", "organizer-drag-snap-on", "organizer-drag-lock-files-on", "drag-settings-snap-on", "drag-settings-files-locked", "drag-settings-term-locked")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "percent-review-", "percent-summary-", "transform-recovery-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
+    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-summary-", "decimal-stats-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "percent-review-", "percent-summary-", "transform-recovery-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "palette-visibility-result",
@@ -6353,6 +6366,22 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     retained_decimal=shot("decimal-history-remove-pending-kept")
     verify_text_pixels(retained_decimal,"decimal-calc-first","9")
     verify_text_pixels(retained_decimal,"decimal-calc-value","1")
+    click(utility_park,(310,height-274));click(utility_park,(190,height-90))
+    decimal_summary=shot("decimal-summary-recorded")
+    verify_text_pixels(decimal_summary,"settings-title","DECIMAL SUMMARY")
+    for field,value in (("count","3"),("min","0.3"),("max","2.333"),("total","4.966"),("truncated","2"),("policy","RECORDED VALUES ONLY")):
+        verify_text_pixels(decimal_summary,"decimal-summary-"+field,value)
+    click(utility_park,(250,height-90))
+    decimal_stats=shot("decimal-summary-exact-stats")
+    verify_text_pixels(decimal_stats,"settings-title","DEC EXACT STATS")
+    for slot,value in enumerate(("1.655","1","3","2.333","0","1")):
+        verify_text_pixels(decimal_stats,f"decimal-stats-{slot}",value)
+    verify_text_pixels(decimal_stats,"decimal-stats-policy","REM IN .001 UNITS")
+    enter_utility("9","x","equal")
+    click(utility_park,(100,height-66));click(utility_park,(100,height-90));click(utility_park,(100,height-90))
+    preserved_summary=shot("decimal-summary-entry-kept")
+    verify_text_pixels(preserved_summary,"decimal-calc-first","9")
+    verify_text_pixels(preserved_summary,"decimal-calc-value","1")
     click(utility_park,(310,height-62)) # Return to the original integer entry.
     integer_again=shot("decimal-mode-integer-return")
     for field,value in (("title","CALCULATOR"),("first","9"),("operator","ADD"),
