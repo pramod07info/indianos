@@ -4052,6 +4052,17 @@ impl Manager{
     #[cfg(feature="slint-about")]
     r.text(270,h-127,status,ink);
     #[cfg(not(feature="slint-about"))]
+    if page==OrganizerPage::Visibility{
+     let large=self.access_tools.large_labels();
+     for (row,redo) in [(0,false),(1,true)]{
+      let y=h-198+row*23;
+      let states=self.organizer.visibility_history.preview(redo,&self.frame,self.floating.is_some()).unwrap_or([b"NONE",b"NONE"]);
+      for (x,width,label) in [(42,132,if redo{b"REDO FILES".as_slice()}else{b"UNDO FILES".as_slice()}),(180,130,states[0]),(312,106,b"TERM"),(420,150,states[1])]{
+       dock_quick::fitted_label(&mut r,x,y,width,label,large,ink);
+      }
+     }
+    }
+    #[cfg(not(feature="slint-about"))]
     if page==OrganizerPage::FocusMode{
      let mode=&self.organizer.focus_layout;let tiled=self.floating.is_some();
      let candidate=mode.proposed(&self.frame,tiled).or_else(||mode.original(&self.frame,tiled));

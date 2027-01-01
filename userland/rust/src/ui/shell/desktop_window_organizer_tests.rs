@@ -1418,3 +1418,41 @@ fn enlarged_visibility_history_labels_and_states_fit_both_palettes_and_viewports
   }
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn visibility_history_preview_fields_are_exact_for_available_and_missing_targets(){
+ use super::{font,HIGH_CONTRAST,STRONG_FOCUS};
+ for (width,height) in [(640,480),(1280,800)]{
+  for (large,access) in [(false,0),(true,0),(true,HIGH_CONTRAST|STRONG_FOCUS)]{
+   let mut m=Manager::new(&fixture(width,height).wire()).unwrap();m.access=access;
+   if large{m.access_tools.apply(super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+   click(&mut m,602,height-24);click(&mut m,500,height-296);
+   let verify=|m:&mut Manager,expected:[[&[u8];2];2]|{
+    pointer(m,width-8,100,false);
+    let ink=if access==0{0x263550}else{0xffffff};
+    for line in 0..2{
+     let y=height-198+line as u16*23;
+     for (x,span,label) in [(42usize,132usize,if line==0{b"UNDO FILES".as_slice()}else{b"REDO FILES".as_slice()}),(180,130,expected[line][0]),(312,106,b"TERM"),(420,150,expected[line][1])]{
+      let scale=if large&&label.len()*18<=span{3}else{2};let vertical=if large{3}else{2};
+      let pitch=if label.len()*6*scale<=span{6*scale}else{5*scale+1};
+      for dy in 0..7*vertical{
+       let mut pixels=vec![0u32;width as usize];
+       m.render_row(y+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+       for col in 0..span{
+        let i=col/pitch;let bit=col%pitch;
+        let lit=i<label.len()&&bit<5*scale&&font::glyph(label[i])[dy/vertical]&(1<<(4-bit/scale))!=0;
+        assert_eq!(pixels[x+col]==ink,lit,"{width} {access} line {line} x {x} dy {dy} col {col}");
+       }
+      }
+     }
+    }
+   };
+   verify(&mut m,[[b"NONE",b"NONE"],[b"NONE",b"NONE"]]);
+   click(&mut m,94,height-254);
+   verify(&mut m,[[b"ACTIVE",b"VISIBLE"],[b"NONE",b"NONE"]]);
+   click(&mut m,275,height-72);
+   verify(&mut m,[[b"NONE",b"NONE"],[b"MINIMIZED",b"ACTIVE"]]);
+  }
+ }
+}
