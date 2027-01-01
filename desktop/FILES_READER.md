@@ -158,7 +158,7 @@ currently selected Snapshot, Page, or Range; it never extends beyond that
 captured scope. The preview labels **Page Edge Run** or **Range Edge Run**
 when the same captured byte continues beyond the selected scope; **Cap
 Limit Run** means the final captured byte may continue outside the capture.
-It does not claim the entire on-disk run. While reviewing a run, Up/Down moves directly between
+**Edge+Cap Run** discloses both limitations simultaneously. It does not claim the entire on-disk run. While reviewing a run, Up/Down moves directly between
 distinct runs of the same byte value, skipping all duplicate occurrences
 inside a run and clamping at the first and last runs. **B Byte** switches back. Both previews show the existing
 range and exact proposed absolute endpoints. Tab or Back cancels without

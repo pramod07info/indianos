@@ -2761,6 +2761,12 @@ fn byte_run_heading_distinguishes_scope_boundary_and_unknown_capture_tail() {
     assert!(r.set_inspection_scope(Scope::Page));let (first,last)=r.current_occurrence_run().unwrap();
     assert_eq!(r.occurrence_run_boundary(first,last),(true,false));
     assert_eq!(reader_fields(&r,Page::ReaderInspectRun,None,b" ")[0].bytes(),b"MARK PAGE EDGE RUN");
+    r.choose_jump(JumpUnit::Byte);r.digit(b'1');assert!(r.submit_jump());assert!(r.mark_range(false));
+    r.choose_jump(JumpUnit::Byte);for &key in b"127"{r.digit(key);}assert!(r.submit_jump());assert!(r.mark_range(true));
+    assert!(r.set_inspection_scope(Scope::Range));r.inspector.begin_occurrences();
+    assert_eq!(r.current_occurrence_run(),Some((1,127)));
+    assert_eq!(r.occurrence_run_boundary(1,127),(true,true));
+    assert_eq!(reader_fields(&r,Page::ReaderInspectRun,None,b" ")[0].bytes(),b"MARK EDGE+CAP RUN");
     r.load(b"xaaabay",false);r.choose_jump(JumpUnit::Byte);r.digit(b'2');assert!(r.submit_jump());assert!(r.mark_range(false));
     r.choose_jump(JumpUnit::Byte);r.digit(b'5');assert!(r.submit_jump());assert!(r.mark_range(true));
     assert!(r.set_inspection_scope(Scope::Range));r.inspector.selected=b'a';r.inspector.begin_occurrences();

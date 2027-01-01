@@ -1350,7 +1350,7 @@ fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD
         if let Some(offset) = reader.current_occurrence_offset() {
             let (first,last) = if run { reader.current_occurrence_run().unwrap_or((offset,offset)) } else { (offset,offset) };
             let (scope_limited,capture_limited)=if run{reader.occurrence_run_boundary(first,last)}else{(false,false)};
-            rows[0].push(if !run{b"MARK BYTE RANGE".as_slice()}else if capture_limited{b"MARK CAP LIMIT RUN"}else{
+            rows[0].push(if !run{b"MARK BYTE RANGE".as_slice()}else if capture_limited&&scope_limited{b"MARK EDGE+CAP RUN"}else if capture_limited{b"MARK CAP LIMIT RUN"}else{
                 match (model.scope,scope_limited){
                     (InspectScope::Snapshot,_)=>b"MARK BYTE RUN",
                     (InspectScope::Page,false)=>b"MARK PAGE RUN",

@@ -157,7 +157,7 @@ fn main()->io::Result<()> {
  }
  // Independently retain the exact run-preview fields for every edge
  // across whole-capture and deliberately clipped selected-range scopes.
- for bytes in [b"aaabaacaa".as_slice(),&[b'a';128],b"\0\0a\0\0",b""]{
+ for bytes in [b"aaabaacaa".as_slice(),&[b'a';129],b"\0\0a\0\0",b""]{
     let mut reader=Reader::new();reader.load(bytes,false);
     for range in [false,true]{
       if range{
