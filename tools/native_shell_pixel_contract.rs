@@ -188,6 +188,9 @@ fn main(){
         click(&mut m,275,h-72);capture(&mut m,out,"tour-organizer-cascade");
         click(&mut m,94,h-72);click(&mut m,276,h-181);
         capture(&mut m,out,"tour-organizer-return");
+        click(&mut m,269,h-178);capture(&mut m,out,"tour-visibility-lesson");
+        click(&mut m,270,h-115);capture(&mut m,out,"tour-visibility-practice");
+        click(&mut m,94,h-72);capture(&mut m,out,"tour-visibility-return");
 
 
         let mut m=manager(w,h);
