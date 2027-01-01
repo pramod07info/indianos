@@ -61,6 +61,14 @@ inclusive content bytes, explicitly excluding LF/CRLF. Tab cancels;
 separate Mark selects that exact line content through the existing Range
 Info tools. Empty lines and stale selections cannot replace an old
 range. A clipped line marks only its captured prefix, labeled as such.
+**I View** opens the exact proposed line content in hexadecimal without
+marking it. X Mode switches to decimal, N/P page through the bytes and
+G/E show the first/last page. Each row retains the absolute capture
+offset; LF/CRLF are excluded, and a clipped capture is labeled. Enter
+does nothing in the preview. Tab or Back restores the same Mark review,
+including its old endpoints, before a separate explicit Mark or Cancel.
+The preview never reads from storage, changes the travel history or
+writes to a file.
 
 The summary's **F Filter** label (the Longest row) opens a two-page
 chooser with exact captured counts: All, Content, Empty, LF, CRLF, and
@@ -70,8 +78,11 @@ the group, but each visible row retains the original absolute logical
 line number and byte offset. Empty means a complete empty line, not a
 zero-byte partial capture. **C Near** previews the closest eligible line
 to the actual reading position (earlier line wins a tie); **F Filter**
-opens the chooser again. Go and Mark still require separate explicit
-confirmation. Canceling a mark restores the same filtered rank; a group
+opens the chooser again, showing the absolute source line when available.
+Cancel/Back returns to exactly the previous filtered rank even after
+paging the chooser; choosing a new filter previews the nearest match to
+that selected absolute line, not to an unrelated reading position. Go and
+Mark still require separate explicit confirmation. Canceling a mark restores the same filtered rank; a group
 without a match never jumps or clears the existing marked range.
 
 ## Jump, search options, and byte ranges

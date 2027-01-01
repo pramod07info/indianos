@@ -2842,12 +2842,12 @@ fn logical_line_filter_fields_preserve_absolute_numbers_and_nonmutating_preview(
     r.choose_jump(JumpUnit::Byte);r.digit(b'0');assert!(r.submit_jump());assert!(r.mark_range(false));
     r.choose_jump(JumpUnit::Byte);r.digit(b'2');assert!(r.submit_jump());assert!(r.mark_range(true));
     let location=r.location();let history=r.tools.visit_position();let old=r.selected_range().to_vec();
-    let first=reader_fields(&r,Page::ReaderLineFilter(0),None,b" ");
+    let first=reader_fields(&r,Page::ReaderLineFilter(0,None),None,b" ");
     for (row,expected) in [(0,b"LINE FILTER 1/2".as_slice()),(1,b"SELECT CAPTURED LINES"),
                            (2,b"A ALL 4"),(3,b"C CONTENT 3"),(4,b"E EMPTY 1"),(5,b"PREVIEW ONLY"),(6,b"N NEXT          BACK")] {
         assert_eq!(first[row].bytes(),expected);
     }
-    let second=reader_fields(&r,Page::ReaderLineFilter(1),None,b" ");
+    let second=reader_fields(&r,Page::ReaderLineFilter(1,None),None,b" ");
     assert_eq!(second[0].bytes(),b"LINE FILTER 2/2");
     assert_eq!(second[2].bytes(),b"L LF 2");assert_eq!(second[3].bytes(),b"R CRLF 1");assert_eq!(second[4].bytes(),b"T NO BREAK 1");
     assert_eq!(line_filter_choices(0).map(|(f,k,_)|(f,k)),[(All,b'a'),(Content,b'c'),(Empty,b'e')]);
@@ -2931,4 +2931,21 @@ fn native_line_content_preview_has_absolute_bytes_and_a_distinct_read_only_title
     let clipped=reader_fields(&r,Page::ReaderRangePreview(RangeEncoding::Hex,99,Some((0,LineFilter::NoBreak))),None,b" ");
     assert_eq!(clipped[1].bytes(),b"L1 PAGE 8/8 CLIPPED");
     assert_eq!(clipped[2].bytes(),b"126: 78 78");
+}
+
+#[test]
+fn filtered_line_chooser_names_the_pending_absolute_source_without_moving_reader(){
+    use files_browser::reader::{Reader,lines::LineFilter};
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(b"first\n\nsecond\r\nlast",false);
+    let old=(r.location(),r.tools.visit_position());
+    for group in 0..2 {
+        let origin=reader_fields(&r,Page::ReaderLineFilter(group,Some((1,LineFilter::Content))),None,b" ");
+        assert_eq!(origin[1].bytes(),b"FROM LINE 3");
+        let missing=reader_fields(&r,Page::ReaderLineFilter(group,Some((0,LineFilter::NoBreak))),None,b" ");
+        assert_eq!(missing[1].bytes(),b"FROM LINE 4");
+        let empty=reader_fields(&r,Page::ReaderLineFilter(group,Some((9,LineFilter::Empty))),None,b" ");
+        assert_eq!(empty[1].bytes(),b"FROM NO LINE");
+    }
+    assert_eq!((r.location(),r.tools.visit_position()),old);
 }

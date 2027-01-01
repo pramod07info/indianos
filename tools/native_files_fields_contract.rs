@@ -130,7 +130,7 @@ fn main()->io::Result<()> {
     }
     use files_browser::reader::lines::LineFilter;
     for group in 0..2{
-        emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineFilter(group),None,b" "))?;count+=1;
+        emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineFilter(group,None),None,b" "))?;count+=1;
     }
     for filter in [LineFilter::Content,LineFilter::Empty,LineFilter::Lf,LineFilter::CrLf,LineFilter::NoBreak]{
         for rank in 0..=reader.filtered_line_count(filter){

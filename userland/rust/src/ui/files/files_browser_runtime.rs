@@ -269,7 +269,7 @@ impl Pane {
                 self.reader_tool_key(if first{b'l'}else{b'g'});
                 true
             },
-            Page::ReaderLineFilter(group)=>{
+            Page::ReaderLineFilter(group,_)=>{
                 if first{self.reader_tool_key(if group==0{b'n'}else{b'p'});}
                 true
             },
@@ -387,10 +387,10 @@ impl Pane {
             return;
         }
         if self.page==Page::ReaderLines{
-            if row==2&&self.reader.line_summary().is_some(){self.page=Page::ReaderLineFilter(0);}
+            if row==2&&self.reader.line_summary().is_some(){self.page=Page::ReaderLineFilter(0,None);}
             return;
         }
-        if let Page::ReaderLineFilter(group)=self.page{
+        if let Page::ReaderLineFilter(group,_)=self.page{
             if let Some((_,key,_))=crate::files_browser_view::line_filter_choices(group).get(row as usize){
                 self.reader_tool_key(*key);
             }
@@ -1240,7 +1240,7 @@ impl Pane {
     fn reader_tool_key(&mut self, key: u8) {
         self.preview_len = 0;
         if key == b'\t' {
-            self.page = match self.page { Page::ReaderMatchRange => Page::ReaderMatches, Page::ReaderLines=>Page::ReaderInfo, Page::ReaderLineFilter(_)|Page::ReaderLineList(..)=>Page::ReaderLines, Page::ReaderLineRange(index,filter)=>Page::ReaderLineList(self.reader.filtered_line_near(filter,index),filter), Page::ReaderTrail(_) => Page::ReaderJump, Page::ReaderSearchRules(_)=>Page::ReaderSearch, Page::ReaderRangePreview(_,_,line)=>match line{Some((index,filter))=>Page::ReaderLineRange(index,filter),None=>Page::ReaderRange}, Page::ReaderChecksum{from_range,..}=>if from_range{Page::ReaderRange}else{Page::ReaderInfo}, _ => Page::Reader };
+            self.page = match self.page { Page::ReaderMatchRange => Page::ReaderMatches, Page::ReaderLines=>Page::ReaderInfo, Page::ReaderLineFilter(_,origin)=>match origin{Some((rank,filter))=>Page::ReaderLineList(rank,filter),None=>Page::ReaderLines}, Page::ReaderLineList(..)=>Page::ReaderLines, Page::ReaderLineRange(index,filter)=>Page::ReaderLineList(self.reader.filtered_line_near(filter,index),filter), Page::ReaderTrail(_) => Page::ReaderJump, Page::ReaderSearchRules(_)=>Page::ReaderSearch, Page::ReaderRangePreview(_,_,line)=>match line{Some((index,filter))=>Page::ReaderLineRange(index,filter),None=>Page::ReaderRange}, Page::ReaderChecksum{from_range,..}=>if from_range{Page::ReaderRange}else{Page::ReaderInfo}, _ => Page::Reader };
             return;
         }
         match self.page {
@@ -1248,17 +1248,18 @@ impl Pane {
                 if let Some(summary)=self.reader.line_summary(){
                     if key==b'l'&&summary.lines>0{self.page=Page::ReaderLineList(self.reader.logical_line_at_location(),LineFilter::All);}
                     if key==b'g'{if let Some(index)=summary.longest_index{self.page=Page::ReaderLineList(index,LineFilter::All);}}
-                    if key==b'f'{self.page=Page::ReaderLineFilter(0);}
+                    if key==b'f'{self.page=Page::ReaderLineFilter(0,None);}
                 }
             },
-            Page::ReaderLineFilter(group)=>{
-                if (group==0&&key==b'n')||(group!=0&&key==b'p'){self.page=Page::ReaderLineFilter(if group==0{1}else{0});}
+            Page::ReaderLineFilter(group,origin)=>{
+                if (group==0&&key==b'n')||(group!=0&&key==b'p'){self.page=Page::ReaderLineFilter(if group==0{1}else{0},origin);}
                 else if let Some((filter,_,_))=crate::files_browser_view::line_filter_choices(group).into_iter().find(|&(_,k,_)|k==key){
-                    self.page=Page::ReaderLineList(self.reader.filtered_line_near(filter,self.reader.logical_line_at_location()),filter);
+                    let index=origin.and_then(|(rank,old)|self.reader.filtered_line(old,rank)).map_or_else(||self.reader.logical_line_at_location(),|(index,_)|index);
+                    self.page=Page::ReaderLineList(self.reader.filtered_line_near(filter,index),filter);
                 }
             },
             Page::ReaderLineList(cursor,filter)=>{
-                if key==b'f'{self.page=Page::ReaderLineFilter(0);return;}
+                if key==b'f'{self.page=Page::ReaderLineFilter(0,Some((cursor,filter)));return;}
                 let total=self.reader.filtered_line_count(filter);
                 if total==0{return;}
                 let last=total-1;
