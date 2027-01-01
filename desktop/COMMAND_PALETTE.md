@@ -17,6 +17,14 @@ Search is case-insensitive. Use more than one word to narrow the results, for ex
   motion does not change matching rules, ordering, or the result page.
   Review, Recent and other modal views never edit the underlying query.
   The opt-in Slint About pilot retains the original append-only search.
+- The native query has a 16-character bound. Attempting a seventeenth character
+  displays **Query Too Long / Backspace to Fix**, hides all matches, and prevents
+  keyboard or pointer activation of the truncated prefix. The first Backspace
+  explicitly accepts the retained query without deleting a character. Subsequent
+  Backspace edits normally. Clear and edit recovery retain the rejected state
+  when restoring an overlong query; App Search and parked Commands remain
+  independent. The opt-in Slint pilot retains its existing behavior.
+
 - The palette displays up to four commands per page and shows how many were found. Use **Previous** and **Next** to change pages. Editing a query goes back to page one.
 - Click a result, or press Tab or an arrow to give it focus and then Enter. Enter without a highlighted result runs only a unique match. The focused app remains underneath a Settings view; choosing Files or Terminal switches focus and closes the palette; Open Notes uses the existing protected launcher route.
 

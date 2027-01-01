@@ -78,6 +78,7 @@ fn palette_ranks_exact_titles_and_combined_keywords_and_bounds_pages(){
  assert_eq!(p.count(),0);
  assert_eq!(&p.page_status(),b"0 RESULTS  0/0 ");
  p.key(8);
+ #[cfg(not(feature="slint-about"))] {assert_eq!(p.query().len(),16);assert!(!p.rejected());p.key(8);}
  assert_eq!(p.query().len(),15);
 }
 
@@ -883,6 +884,49 @@ fn app_alias_search_renders_exact_counts_and_uses_existing_physical_routes(){
    assert_eq!(m.acknowledgement_mode(),2);
    m.control(b"K
 ").unwrap();assert_eq!(m.acknowledgement_mode(),desktop_launch::OPEN_NOTES);
+  }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn native_query_overflow_blocks_actual_keyboard_and_pointer_routes_at_both_sizes(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  for large in [false,true]{
+   let mut wire=manager().wire();wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+   wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST|STRONG_FOCUS,0xffffff)]{
+    let mut m=Manager::new(&wire).unwrap();m.access=access;
+    if large{m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}app_search(&mut m);
+    let [x1,x2]=(width-30).to_le_bytes();let cursor=[b'M',x1,x2,100,0,0];m.control(&cursor).unwrap();let baseline=m.frame.windows;
+    let check=|m:&Manager,offset:u16,label:&[u8]|{
+     let scale=if large&&label.len()*18<=306{3}else{2};let pitch=if label.len()*6*scale<=306{scale*6}else{scale*5+1};
+     for dy in 0..if large{21}else{14}{
+      let mut pixels=vec![0;usize::from(width)];m.render_row(height-offset+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for dx in 0..306{let i=dx/pitch;let bit=dx%pitch;let lit=i<label.len()&&bit<5*scale&&font::glyph(label[i])[dy/if large{3}else{2}]&(1<<(4-bit/scale))!=0;
+       assert_eq!(pixels[42+dx]==ink,lit,"{label:?} {width}x{height} {dx} {dy}");
+      }
+     }
+    };
+    type_bytes(&mut m,b"journal         x");
+    assert!(m.app_search.as_ref().unwrap().rejected);
+    check(&m,132,b"QUERY TOO LONG");check(&m,109,b"BACKSPACE TO FIX");
+    click(&mut m,100,height-120);m.control(b"K\n").unwrap();
+    assert!(!m.open_notes);assert_eq!(m.acknowledgement_mode(),2);assert_eq!(m.frame.windows,baseline);
+    m.control(b"Q\x08").unwrap();assert_eq!(m.app_search.as_ref().unwrap().app_count(),1);
+    m.control(b"K\n").unwrap();assert_eq!(m.acknowledgement_mode(),desktop_launch::OPEN_NOTES);
+    // An independent command query may be parked and resumed without clearing its rejected prefix.
+    m=Manager::new(&wire).unwrap();m.access=access;
+    if large{m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}app_search(&mut m);m.open_command_palette(false);
+    type_bytes(&mut m,b"visibility      x");m.control(&cursor).unwrap();
+    assert!(m.command_palette().unwrap().rejected());
+    check(&m,212,b"QUERY TOO LONG");check(&m,if large{189}else{193},b"BACKSPACE TO FIX");
+    click(&mut m,100,height-205);m.control(b"K\n").unwrap();assert!(m.organizer.page.is_none());assert_eq!(m.frame.windows,baseline);
+    m.activate_launcher_choice(0); // Command Back parks the rejected query.
+    assert!(m.command_palette().is_none());m.open_command_palette(false);assert!(m.command_palette().unwrap().rejected());
+    m.control(b"Q\x08").unwrap();assert_eq!(m.command_palette().unwrap().single().unwrap().target,CommandTarget::WindowVisibility);
+    m.control(b"K\n").unwrap();assert_eq!(m.organizer.page,Some(OrganizerPage::Visibility));assert_eq!(m.frame.windows,baseline);
+   }
   }
  }
 }
