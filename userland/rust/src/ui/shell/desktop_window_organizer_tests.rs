@@ -1456,3 +1456,35 @@ fn visibility_history_preview_fields_are_exact_for_available_and_missing_targets
   }
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn native_per_window_drag_lock_blocks_only_title_motion_and_preserves_explicit_controls(){
+ for (width,height) in [(640,480),(1280,800)]{
+  let mut m=Manager::new(&fixture(width,height).wire()).unwrap();
+  let baseline=positions(&m);
+  click(&mut m,602,height-24);click(&mut m,94,height-161);
+  assert_eq!(m.organizer.page,Some(OrganizerPage::Precision));
+  click(&mut m,94,height-72);assert_eq!(m.organizer.drag_lock,[true,false]);
+  assert_eq!(positions(&m),baseline);
+  click(&mut m,602,height-24);
+  pointer(&mut m,60,85,true);pointer(&mut m,120,105,true);pointer(&mut m,120,105,false);
+  assert_eq!(positions(&m),baseline);assert!(m.drag.is_none());assert!(m.organizer.undo.is_none());
+  // The peer remains freely movable; the locked Files client can focus.
+  pointer(&mut m,400,160,true);pointer(&mut m,420,175,true);pointer(&mut m,420,175,false);
+  assert_eq!(m.front(),2);assert_ne!(positions(&m)[1],baseline[1]);assert_eq!(positions(&m)[0],baseline[0]);
+  click(&mut m,60,85);assert_eq!(m.front(),1);
+  // Explicit keyboard/Organizer positioning is allowed despite drag lock.
+  click(&mut m,602,height-24);click(&mut m,94,height-161);
+  click(&mut m,278,height-254);
+  assert_eq!(positions(&m)[0].0,baseline[0].0+8);
+  click(&mut m,275,height-72);assert_eq!(m.organizer.drag_lock,[true,true]);
+  m.control(b"K\n").unwrap();assert_eq!(m.organizer.drag_lock,[true,false]);
+  click(&mut m,94,height-72);assert_eq!(m.organizer.drag_lock,[false,false]);
+  click(&mut m,602,height-24);
+  let before=positions(&m);let w=m.frame.windows[0];
+  pointer(&mut m,w.x+15,w.y+10,true);pointer(&mut m,w.x+35,w.y+20,true);pointer(&mut m,w.x+35,w.y+20,false);
+  assert_eq!(positions(&m)[0],(before[0].0+20,before[0].1+10));
+  assert_eq!(Manager::new(&fixture(width,height).wire()).unwrap().organizer.drag_lock,[false,false]);
+ }
+}

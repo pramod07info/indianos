@@ -120,6 +120,7 @@ fn organize(action: Organize) -> Icon {
         Organize::Center(_) => Icon::Center,
         #[cfg(not(feature="slint-about"))]
         Organize::SnapAxis(_) | Organize::ToggleDragSnap | Organize::CycleDragStrength | Organize::CycleDragScope => Icon::Align,
+        Organize::ToggleDragLock(_) => Icon::Pin,
     }
 }
 
