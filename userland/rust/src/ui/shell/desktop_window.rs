@@ -2534,6 +2534,22 @@ impl Manager{
      (None,A::Open) if self.settings==Some(SettingsPage::DecimalCalculator)=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::List));self.launcher_focus=Some(if self.decimal_calculator.has_history(){0}else{4});
      },
+     (Some(P::List),A::PercentOpen)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::PercentMenu));self.launcher_focus=Some(0);
+     },
+     (Some(P::PercentMenu),A::PercentSelect(mode))=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::PercentReview(mode)));self.launcher_focus=Some(0);
+     },
+     (Some(P::PercentReview(mode)),A::PercentUse) if self.decimal_calculator.use_percent(mode)=>{
+      self.settings=Some(SettingsPage::DecimalCalculator);self.launcher_focus=Some(HISTORY_ENTRY);
+     },
+     (Some(P::PercentReview(mode)),A::Back)=>{
+      let slot=desktop_decimal_calculator::PercentMode::ALL.iter().position(|&m|m==mode).unwrap_or(0);
+      self.settings=Some(SettingsPage::DecimalHistory(P::PercentMenu));self.launcher_focus=Some(slot);
+     },
+     (Some(P::PercentMenu),A::Back)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::List));self.launcher_focus=Some(8);
+     },
      (Some(P::List),A::UnitOpen)=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::UnitMenu));self.launcher_focus=Some(0);
      },
