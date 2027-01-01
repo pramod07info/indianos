@@ -67,8 +67,12 @@ G/E show the first/last page. Each row retains the absolute capture
 offset; LF/CRLF are excluded, and a clipped capture is labeled. Enter
 does nothing in the preview. Tab or Back restores the same Mark review,
 including its old endpoints, before a separate explicit Mark or Cancel.
-The preview never reads from storage, changes the travel history or
-writes to a file.
+**I CRC** computes CRC32 across the entire exact reviewed content range,
+not only the displayed page; on a single page it is also the middle
+pointer action. The checksum shows the absolute span, byte count and
+capture completeness. Back restores the prior notation and page. CRC32
+is not cryptographic. The preview never reads from storage, changes the
+travel history or writes to a file.
 
 The summary's **F Filter** label (the Longest row) opens a two-page
 chooser with exact captured counts: All, Content, Empty, LF, CRLF, and
@@ -116,7 +120,7 @@ full captured snapshot count using identical case and word-boundary rules.
 In the match list, R Review shows the exact proposed inclusive span.
 **I View** reveals the original captured bytes (including their original
 case) with the shared hexadecimal/decimal preview. X switches notation,
-Enter is inert, and Back restores the proposed Mark review without moving
+I CRC checks exactly that captured match without marking it, Enter is inert, and Back restores the proposed Mark review without moving
 the reading position or replacing the old range. An absent or stale match
 has no view or mark action; a separate Mark confirmation is still required.
 

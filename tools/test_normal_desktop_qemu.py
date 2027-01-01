@@ -4590,6 +4590,12 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     expect(match_hex,2,"9: 65")
     acknowledged_key(session,"x",action)
     expect(shot("reader-match-content-decimal"),2,"9: 101")
+    acknowledged_key(session,"i",action)
+    crc=shot("reader-match-content-crc")
+    for row,text in ((0,"MATCH CRC32"),(1,"MATCH 1 BYTES"),(2,"CRC32 EFDA7A5A"),(3,"SPAN 9 TO 9"),(5,"NOT CRYPTOGRAPHIC")):
+        expect(crc,row,text)
+    acknowledged_key(session,"tab",action)
+    expect(shot("reader-match-content-crc-back"),2,"9: 101")
     acknowledged_key(session,"ret",action)
     expect(shot("reader-match-content-inert"),0,"MATCH DECIMAL VIEW")
     acknowledged_key(session,"tab",action)
@@ -4661,6 +4667,12 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     line_decimal=shot("reader-logical-filter-content-decimal")
     for row,text in ((0,"LINE DECIMAL VIEW"),(2,"0: 113 117 105 101"),(4,"8: 116 101")):
         expect(line_decimal,row,text)
+    acknowledged_key(session,"i",action)
+    line_crc=shot("reader-logical-filter-content-crc")
+    for row,text in ((0,"LINE CRC32"),(1,"LINE 10 BYTES"),(2,"CRC32 E9949D43"),(3,"SPAN 0 TO 9")):
+        expect(line_crc,row,text)
+    acknowledged_key(session,"tab",action)
+    expect(shot("reader-logical-filter-content-crc-back"),0,"LINE DECIMAL VIEW")
     acknowledged_key(session,"ret",action)
     expect(shot("reader-logical-filter-content-inert"),0,"LINE DECIMAL VIEW")
     acknowledged_key(session,"tab",action)
@@ -11154,6 +11166,8 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                     for dx,right,name,column,value in (
                         (115,False,"hex",0,"MATCH HEX PREVIEW"),
                         (35,False,"decimal",0,"MATCH DECIMAL VIEW"),
+                        (115,False,"crc",0,"MATCH CRC32"),
+                        (16*12+30,True,"crc-back",0,"MATCH DECIMAL VIEW"),
                         (16*12+30,True,"back",0,"MARK MATCH RANGE"),
                     ):
                         point=(rx+dx,ry+7);move_pointer(session,center,point);start=len(session.output)
@@ -11164,7 +11178,10 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                         screen=shot("reader-match-content-pointer-"+name)
                         verify_text_pixels(screen,"files-browser-"+str(column),value)
                         if name=="hex":verify_text_pixels(screen,"files-browser-2","1: 62 63")
-                        elif name=="decimal":verify_text_pixels(screen,"files-browser-2","1: 98 99")
+                        elif name in ("decimal","crc-back"):verify_text_pixels(screen,"files-browser-2","1: 98 99")
+                        elif name=="crc":
+                            verify_text_pixels(screen,"files-browser-2","CRC32 C2A92B38")
+                            verify_text_pixels(screen,"files-browser-3","SPAN 1 TO 2")
                         else:verify_text_pixels(screen,"files-browser-4","NEW 1 TO 2")
                     point=(rx+16*12+30,ry+7);move_pointer(session,center,point);start=len(session.output)
                     pointer_button(session,point,1)
@@ -11587,7 +11604,17 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                     verify_text_pixels(final_line,"files-browser-1","L1 PAGE 2/2")
                     verify_text_pixels(final_line,"files-browser-3","24: 79 7A")
                     reader_click(30)
-                    verify_text_pixels(shot("reader-pointer-line-content-decimal"),"files-browser-0","LINE DECIMAL VIEW")
+                    decimal=shot("reader-pointer-line-content-decimal")
+                    verify_text_pixels(decimal,"files-browser-0","LINE DECIMAL VIEW")
+                    verify_text_pixels(decimal,"files-browser-1","L1 PAGE 2/3")
+                    acknowledged_key(session,"i",action)
+                    crc=shot("reader-pointer-line-content-crc")
+                    verify_text_pixels(crc,"files-browser-0","LINE CRC32")
+                    verify_text_pixels(crc,"files-browser-1","LINE 26 BYTES")
+                    verify_text_pixels(crc,"files-browser-2","CRC32 4C2750BD")
+                    verify_text_pixels(crc,"files-browser-3","SPAN 0 TO 25")
+                    reader_click(16*12+30,True)
+                    verify_text_pixels(shot("reader-pointer-line-content-crc-back"),"files-browser-1","L1 PAGE 2/3")
                     reader_click(16*12+30,True)
                     line_back=shot("reader-pointer-line-content-back")
                     verify_text_pixels(line_back,"files-browser-0","MARK LINE CONTENT")
