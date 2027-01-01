@@ -7,7 +7,7 @@ mod files_browser;
 mod files_browser_view;
 #[path="../userland/rust/src/ui/terminal/terminal_fs.rs"]
 mod terminal_fs;
-use files_browser::{Browser,Scope,reader::{Reader,JumpUnit,RangeEncoding,compare::Filter}};
+use files_browser::{Browser,Scope,reader::{Reader,JumpUnit,RangeEncoding,MatchRule,compare::Filter}};
 use files_browser_view::{Field,ListingStatus,Page,extra_fields};
 use std::io::{self,Write};
 fn emit(out:&mut impl Write, fields:[Field;files_browser_view::FIELD_ROWS.len()])->io::Result<()> {
@@ -85,7 +85,7 @@ fn main()->io::Result<()> {
  for bytes in [b"".as_slice(),b"alpha Alpha alphabet alpha\n",b"abcdefghijklmnopqrstuvwxyz",binary.as_slice()]{
   let mut r=Reader::new();r.load(bytes,false);
   let pages=[Page::Reader,Page::ReaderInfo,Page::ReaderLines,Page::ReaderLineList(0),Page::ReaderLineRange(0),Page::ReaderHelp,Page::ReaderMore,Page::ReaderJump,
-      Page::ReaderTrail(0),Page::ReaderSearch,Page::ReaderSearchRules(false),Page::ReaderSearchRules(true),
+      Page::ReaderTrail(0),Page::ReaderSearch,Page::ReaderSearchRules(0),Page::ReaderSearchRules(1),Page::ReaderSearchRules(2),
       Page::ReaderMatches,Page::ReaderMatchRange,Page::ReaderRange,Page::ReaderChecksum{range:false,from_range:false},
       Page::ReaderChecksum{range:true,from_range:true},Page::ReaderRangePreview(RangeEncoding::Hex,0),
       Page::ReaderRangePreview(RangeEncoding::Decimal,0),Page::ReaderCompare,Page::ReaderCompareInfo,Page::ReaderCompareChecksum,
@@ -144,6 +144,16 @@ fn main()->io::Result<()> {
     emit(&mut out,files_browser_view::reader_fields(&reader,Page::Reader,None,b" "))?;count+=1;
     reader.begin_query();for &k in b"abcdefgh"{reader.query_key(k);}reader.query_key(8);assert!(reader.finish_query());
     emit(&mut out,files_browser_view::reader_fields(&reader,Page::Reader,None,b" "))?;count+=1;
+ }
+ for bytes in [b"alpha\r\nalphabet\nbetaalpha\nALPHA".as_slice(),b"alpha",b"alpha\0alpha",&[b'a';129]]{
+    let mut reader=Reader::new();reader.load(bytes,false);reader.begin_query();
+    for &key in b"alpha"{reader.query_key(key);}reader.finish_query();
+    for rule in [MatchRule::WholeLine,MatchRule::LineStart,MatchRule::LineEnd]{
+       reader.change_rule(rule);
+       for page in [Page::ReaderSearch,Page::ReaderSearchRules(2),Page::ReaderMatches]{
+           emit(&mut out,files_browser_view::reader_fields(&reader,page,None,b" "))?;count+=1;
+       }
+    }
  }
  out.flush()?;
  eprintln!("{count} native Files field sets");
