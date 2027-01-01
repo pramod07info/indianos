@@ -183,24 +183,12 @@ impl Calculator{
  /// Summary of retained results only. Four i32 results fit into i64,
  /// so even extreme values never overflow or modify the calculator.
  fn history_summary(self)->Option<(u8,i32,i32,i64)>{
-  let mut records=self.history.iter().flatten();
-  let first=records.next()?.result;
-  let (mut count,mut min,mut max,mut total)=(1,first,first,i64::from(first));
-  for record in records{count+=1;min=min.min(record.result);max=max.max(record.result);total+=i64::from(record.result);}
-  Some((count,min,max,total))
+  let summary=summarize_history(&self.history,|record|i64::from(record.result))?;
+  Some((summary.count as u8,summary.min as i32,summary.max as i32,summary.total))
  }
-
- // Each result is i32, so the exact mean and median numerator may use
- // i64; their integral quotients and small signed remainders fit i32.
+ // Each result is i32; signed quotient/remainder fit i32.
  fn history_stats(self)->Option<[i32;6]>{
-  let (count,_,_,total)=self.history_summary()?;
-  let mut values=[0i32;HISTORY];let n=usize::from(count);
-  for (slot,record) in values.iter_mut().zip(self.history.iter().flatten()){*slot=record.result;}
-  values[..n].sort_unstable();
-  let (median,denom)=if n%2==0{(i64::from(values[n/2-1])+i64::from(values[n/2]),2)}else{(i64::from(values[n/2]),1)};
-  let divisor=i64::from(count);
-  Some([(total/divisor) as i32,(total%divisor) as i32,i32::from(count),
-        (median/denom) as i32,(median%denom) as i32,denom as i32])
+  Some(history_statistics(&self.history,|record|i64::from(record.result))?.map(|value|value as i32))
  }
  pub(super) fn can_use(self,slot:u8)->bool{
   self.has_record(slot)&&self.import_available()
@@ -531,6 +519,25 @@ const CANCEL_OP_CHOICES:[LauncherChoice;23]={
  choices[21]=((278,222,70,22),LauncherAction::Calculator(Key::CancelOp),b"UNDO",b"");
  choices
 };
+/// Shared exact summary of the retained native result list. Values use
+/// caller units (whole integers or decimal thousandths), never binary float.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) struct HistorySummary{pub count:usize,pub min:i64,pub max:i64,pub total:i64}
+pub(super) fn summarize_history<T,const N:usize>(history:&[Option<T>;N],value:impl Fn(&T)->i64)->Option<HistorySummary>{
+ let mut records=history.iter().flatten();let first=value(records.next()?);
+ let mut summary=HistorySummary{count:1,min:first,max:first,total:first};
+ for record in records{let v=value(record);summary.count+=1;summary.min=summary.min.min(v);summary.max=summary.max.max(v);summary.total=summary.total.checked_add(v)?;}
+ Some(summary)
+}
+pub(super) fn history_statistics<T,const N:usize>(history:&[Option<T>;N],value:impl Fn(&T)->i64)->Option<[i64;6]>{
+ let summary=summarize_history(history,&value)?;let n=summary.count;
+ let mut values=[0i64;N];
+ for (slot,record) in values.iter_mut().zip(history.iter().flatten()){*slot=value(record);}
+ values[..n].sort_unstable();
+ let (median,denom)=if n%2==0{(values[n/2-1].checked_add(values[n/2])?,2)}else{(values[n/2],1)};
+ let divisor=n as i64;
+ Some([summary.total/divisor,summary.total%divisor,divisor,median/denom,median%denom,denom])
+}
 /// Shared bounded result-history mutation used by both native calculators.
 /// No entry, memory or repeat state is passed to these operations.
 pub(super) fn remove_history_record<T:Copy,const N:usize>(history:&mut [Option<T>;N],removed:&mut Option<(u8,T)>,slot:u8)->bool{
