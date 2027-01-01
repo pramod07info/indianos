@@ -83,7 +83,9 @@ Cancel/Back returns to exactly the previous filtered rank even after
 paging the chooser; choosing a new filter previews the nearest match to
 that selected absolute line, not to an unrelated reading position. Go and
 Mark still require separate explicit confirmation. Canceling a mark restores the same filtered rank; a group
-without a match never jumps or clears the existing marked range.
+without a match never jumps or clears the existing marked range. The
+empty-result footer also provides a visible F Filter pointer action to
+recover directly; Enter remains inert until an actual line is selected.
 
 ## Jump, search options, and byte ranges
 
