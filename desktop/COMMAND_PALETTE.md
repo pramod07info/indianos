@@ -309,6 +309,15 @@ were recovered at full precision. The summary and stats are read-only,
 preserve unfinished expressions, and follow the existing integer
 history's checked summary and rational statistics model.
 
+A completed Decimal History item also has **Memory**. Inspect the
+recorded value and its exact/truncated status, then focus Store, Add or
+Subtract to review the prospective register. An explicit action uses
+the same checked decimal memory arithmetic, without loading or
+replaying the record or replacing an unfinished expression. Out-of-range
+results are refused; the old register and undo point are preserved.
+The normal Memory page can recover the latest register change without
+altering the history or current entry.
+
 From Decimal History, inspect a particular record and explicitly choose
 **Remove** in its title band. The separate confirmation displays the exact
 operands, operation, result and accuracy; Cancel is initially selected.
