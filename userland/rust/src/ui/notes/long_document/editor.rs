@@ -633,6 +633,42 @@ mod tests{
         assert_eq!(e.phase(),Phase::Preview);
     }
     #[test]
+    fn all_exact_multiline_cursor_offsets_preview_independent_wrapping_oracle_without_storage(){
+        fn expected(text:&[u8],target:usize)->(usize,usize){
+            let mut row=1;let mut start=0;
+            for i in 0..target{
+                if text[i]==b'\n'{
+                    row+=1;start=i+1;
+                }else if i+1-start==20&&i+1<text.len()&&text[i+1]!=b'\n'{
+                    row+=1;start=i+1;
+                }
+            }
+            (row,target-start+1)
+        }
+        fn verify<F:Flow>(mut e:Editor<F>,text:&[u8]) where F::Request:core::fmt::Debug{
+            e.key(UP);
+            for target in 0..=text.len(){
+                let previous=e.flow.draft().cursor();
+                assert_eq!(e.key(b'g'),Action::Paint);
+                for &b in format!("{target:03}").as_bytes(){assert_eq!(e.key(b),Action::Paint);}
+                let (row,col)=expected(text,target);
+                assert_eq!(e.fields()[2],format!("ROW {row:03} COL {col:02}").as_bytes());
+                assert_eq!(e.flow.draft().cursor(),previous);
+                assert_eq!(e.bytes(),text);
+                assert_eq!(e.key(b'\n'),Action::Paint);
+                assert_eq!(e.flow.draft().cursor(),target);
+                assert_eq!(e.bytes(),text);
+                assert_eq!(e.phase(),Phase::Editing);
+            }
+        }
+        let compact=b"abcdefghijklmnopqrst\nsecond row   ";
+        verify(Editor::open(name(),true,compact).unwrap(),compact);
+        for text in [&[b'x';256][..],&[b'\n';256][..],b"abcdefghijklmnopqrstZ\n\nspaces   and wraps here more words\n".as_slice()]{
+            verify(LargeEditor::open_large(name(),true,text).unwrap(),text);
+        }
+        verify(LargeEditor::open_large(name(),true,b"").unwrap(),b"");
+    }
+    #[test]
     fn native_larger_find_is_readonly_until_explicit_match_selection(){
         let text=b"Cat CAT cats cat";
         let mut e=LargeEditor::open_large(name(),true,text).unwrap();
