@@ -120,6 +120,21 @@ class LongerNotesReceiptTests(unittest.TestCase):
                     receipt.verify_larger(manifest,revision,"640x480","d"*64)
             p.write_text(json.dumps(original));self.index(manifest,revision,larger=True)
             receipt.verify_larger(manifest,revision,"640x480","d"*64)
+    def test_larger_find_overflow_requires_distinct_rejected_and_recovered_frames(self):
+        with tempfile.TemporaryDirectory() as d:
+            manifest,revision=self.fixture(Path(d),larger=True)
+            receipt.verify_larger(manifest,revision,"640x480","d"*64)
+            blocked=manifest.parent/"larger-document-cold-2-find-overflow-pointer.ppm"
+            valid=manifest.parent/"larger-document-cold-2-find-overflow-recovered.ppm"
+            original=blocked.read_bytes()
+            blocked.write_bytes(valid.read_bytes());self.index(manifest,revision,larger=True)
+            with self.assertRaises(AssertionError):
+                receipt.verify_larger(manifest,revision,"640x480","d"*64)
+            blocked.write_bytes(original);self.index(manifest,revision,larger=True)
+            receipt.verify_larger(manifest,revision,"640x480","d"*64)
+            blocked.unlink();self.index(manifest,revision,larger=True)
+            with self.assertRaises(ValueError):
+                receipt.verify_larger(manifest,revision,"640x480","d"*64)
     def test_mixed_case_fixture_uses_only_fixed_physical_keys_and_fresh_acks(self):
         session=Mock();session.output=bytearray()
         def send(_):session.output.extend((harness.ACK+"\n").encode())
