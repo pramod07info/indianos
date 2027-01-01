@@ -13,7 +13,11 @@ a marker, and represents tabs as single spaces. Hex rows show byte offsets
 and up to four bytes. Non-text snapshots stay in hex.
 
 F edits an ASCII query (at most 12 letters, digits or filename punctuation).
-Enter or Tab leaves editing. J/K jump to the next/previous case-insensitive
+Enter or Tab accepts a valid query. If typing exceeds twelve characters,
+the next digit/letter is rejected and the prefix cannot be accepted
+silently; Backspace acknowledges the rejection or Up cancels the edit,
+restoring the prior exact query and search hit. J/K jump to the
+next/previous case-insensitive
 byte match; C clears the query. A opens the match list: inspect ranked
 results as rank:offset, with zero-based byte offsets and captured match
 text. Up/Down move one result, N/P page and G/E go to first/last. The preview
@@ -29,10 +33,44 @@ to the listing and reopen the Reader to obtain a new snapshot.
 H opens contextual help. Tab returns to Files. V closes the entire pane.
 Bookmarks and search are not persisted.
 
+## Logical lines and exact byte navigation
+
+Open Reader Info with I, then **L Lines** (the middle footer lane), to
+review the actual logical lines and wrapped text rows in the same bounded
+capture. LF and CRLF are counted separately; complete empty lines, tabs,
+and the longest captured content line in bytes are reported. A clipped
+partial last line is explicitly labeled, and a clipped capture ending in
+LF remains clipped even though its final visible line is complete. A
+trailing captured CR without the matching LF is not counted as a full
+separator. Binary snapshots show the existing HEX ONLY explanation.
+
+**L List** opens a separate logical line navigator at the current byte
+location. **G Long** previews the first longest captured content line,
+with earlier lines winning ties; C Near returns the preview to the
+actual reading location without jumping. The rows show one-based logical line rank, exact zero-based
+start byte, content length excluding line terminators, and LF, CRLF, EOF
+or TAIL. Up/Down and N/P move through the bounded list, G/E select the
+edges, and a visible row click only changes the preview. Enter or the
+separate Go lane jumps to the selected line's first captured byte via
+the existing location-history route. Tab cancels and returns to the
+summary, then Reader Info; neither review changes the current byte,
+bookmark, search, marked range, snapshot or file. Text-mode wrapping and
+hex-mode location use the same existing bounded Reader. **R Review** on
+a nonempty logical line displays the old marked range and the proposed
+inclusive content bytes, explicitly excluding LF/CRLF. Tab cancels;
+separate Mark selects that exact line content through the existing Range
+Info tools. Empty lines and stale selections cannot replace an old
+range. A clipped line marks only its captured prefix, labeled as such.
+
 ## Jump, search options, and byte ranges
 
 L opens Go To. Choose B for zero-based byte offsets, R for one-based display
-rows, or P for a whole percentage from 0 through 100. The preview resolves the exact zero-based byte or shows an out-of-range
+rows, L for one-based logical text lines or P for a whole percentage from
+0 through 100. A fourth typed digit blocks navigation until Backspace
+acknowledges the rejection or choosing a mode resets the entry; the
+accepted prefix is never submitted silently. Logical lines ignore visual
+wrapping, even while the Reader is in hex mode; binary-only captures
+reject logical-line targets. The preview resolves the exact zero-based byte or shows an out-of-range
 message without moving. Enter applies the target; Backspace edits it. An invalid target leaves the current position
 alone. While reading, Y and Z travel backward and forward between recorded
 jumps. Go To's C clears that short history. H opens the retained location list,
@@ -41,7 +79,11 @@ entries without changing the location; Enter travels to the selected entry
 without adding or truncating history. Tab returns to Go To without moving.
 
 W opens search options. X toggles case sensitivity. A selects anywhere,
-W whole words, P word starts, and S word ends. Y limits matches to the
+W whole words, P word starts, and S word ends. L selects whole logical
+lines, B line starts, and E line ends, also available on the third
+Search Rules page. These three text modes use real LF/CRLF boundaries
+rather than visual row wraps; a clipped tail is never claimed as a
+complete line ending and binary-only captures cannot match line rules. Y limits matches to the
 byte interval of the current display page; U restores the full captured
 snapshot. This affects both the count and J/K navigation. While a page
 scope is active, Search Options shows both its exact match count and the
@@ -189,3 +231,20 @@ controls, and the resulting byte-range page has a **Back** control.
 Mark commits the existing checked match range only after that separate
 action; Cancel returns to the match list without replacing the old range.
 An unavailable candidate has no Mark label and cannot commit.
+
+The Reader now streams visual-row navigation and collects only the three
+displayed rows for rendering, rather than materializing the full row table
+for every selection, search scope, or page. The full compatibility table
+still derives from the same stream. The host oracle exhaustively checks
+every byte and visual row against the independent previous layout over
+empty, dense-LF, CRLF, wide and mixed captures. All 44,077 native Files
+field sets are byte-identical before and after this refactor across both
+Rust compilers and optimization profiles.
+
+The reproducible host microbenchmark `tools/native_files_row_benchmark.rs`
+compares the production navigation operations and deterministic checksum
+at identical optimization settings. Seven alternating measurements of
+40,000 operations per snapshot gave median speedups of approximately
+1.19–2.35× on the tested host (Rust 1.96.0 and 1.101.0). These are scoped
+host measurements, not QEMU frame time, kernel throughput, or hardware
+performance claims.

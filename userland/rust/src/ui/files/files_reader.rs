@@ -3,6 +3,8 @@
 pub mod compare;
 #[path = "files_reader_inspect.rs"]
 pub mod inspect;
+#[path = "files_reader_lines.rs"]
+pub mod lines;
 pub const LIMIT: usize = 128;
 pub const SEARCH_LIMIT: usize = 12;
 pub const TEXT_WIDTH: usize = 20;
@@ -11,14 +13,15 @@ const HEX_WIDTH: usize = 4;
 const VISITS: usize = 8;
 
 #[derive(Clone, Copy, Eq, PartialEq)]
-pub enum JumpUnit { Byte, Row, Percent }
+pub enum JumpUnit { Byte, Row, Percent, Line }
 #[derive(Clone, Copy, Eq, PartialEq)]
-pub enum MatchRule { Anywhere, Word, Prefix, Suffix }
+pub enum MatchRule { Anywhere, Word, Prefix, Suffix, WholeLine, LineStart, LineEnd }
 
 pub struct Tools {
     pub jump_unit: JumpUnit,
     pub jump: [u8; 3],
     pub jump_len: usize,
+    pub jump_invalid:bool,
     pub exact_case: bool,
     pub rule: MatchRule,
     pub page_scope: Option<Span>,
@@ -31,7 +34,7 @@ pub struct Tools {
 
 impl Tools {
     const fn new() -> Self {
-        Self { jump_unit: JumpUnit::Byte, jump: [0; 3], jump_len: 0, exact_case: false,
+        Self { jump_unit: JumpUnit::Byte, jump: [0; 3], jump_len: 0, jump_invalid:false, exact_case: false,
             rule: MatchRule::Anywhere, page_scope: None, anchor: None, end: None,
             visits: [0; VISITS], visit_count: 0, visit_cursor: 0 }
     }
@@ -112,6 +115,8 @@ pub struct Reader {
     current: usize,
     query: [u8; SEARCH_LIMIT],
     query_len: usize,
+    query_backup:Option<([u8;SEARCH_LIMIT],usize,Option<usize>)>,
+    query_invalid:bool,
     editing: bool,
     hit: Option<usize>,
     match_cursor: usize,
@@ -125,14 +130,14 @@ pub struct Reader {
 impl Reader {
     pub const fn new() -> Self {
         Self { bytes: [0; LIMIT], len: 0, clipped: false, text: true, mode: Mode::Text,
-            current: 0, query: [0; SEARCH_LIMIT], query_len: 0, editing: false,
+            current: 0, query: [0; SEARCH_LIMIT], query_len: 0, query_backup:None, query_invalid:false, editing: false,
             hit: None, match_cursor: 0, mode_anchor: None, mark: None, tools: Tools::new(), comparison: compare::Compare::new(), inspector: inspect::Inspector::new() }
     }
 
     pub fn load(&mut self, input: &[u8], reload: bool) {
         let old_mode = self.mode;
         let offset = self.mode_anchor.unwrap_or_else(|| self.selected_offset());
-        let query = if reload { (self.query, self.query_len) } else { ([0; SEARCH_LIMIT], 0) };
+        let query=if reload{self.query_backup.map(|(q,n,_)|(q,n)).unwrap_or((self.query,self.query_len))}else{([0;SEARCH_LIMIT],0)};
         let old_case = self.tools.exact_case;
         let old_rule = self.tools.rule;
         let comparison = if reload {
@@ -163,45 +168,64 @@ impl Reader {
     pub fn selected(&self) -> usize { self.current }
     pub fn query(&self) -> &[u8] { &self.query[..self.query_len] }
     pub fn editing(&self) -> bool { self.editing }
+    pub fn query_invalid(&self)->bool{self.query_invalid}
     pub fn hit(&self) -> Option<usize> { self.hit }
     pub fn bookmark(&self) -> Option<usize> { self.mark }
 
+    fn rows(&self)->lines::Rows<'_>{lines::Rows::new(self.bytes(),self.clipped,self.mode==Mode::Hex)}
     pub fn spans(&self) -> ([Span; LIMIT], usize) {
-        let mut out = [Span::default(); LIMIT];
-        let mut count = 0;
-        if self.mode == Mode::Hex {
-            for start in (0..self.len).step_by(HEX_WIDTH) {
-                out[count] = Span { start: start as u8, end: (start + HEX_WIDTH).min(self.len) as u8 };
-                count += 1;
-            }
-            return (out, count);
+        let mut out=[Span::default();LIMIT];let mut count=0;
+        for row in self.rows(){out[count]=row;count+=1;}
+        (out,count)
+    }
+    /// Collect just the active three visible visual rows plus total count.
+    pub fn visible_rows(&self)->([Span;PAGE_ROWS],usize){
+        let mut visible=[Span::default();PAGE_ROWS];
+        let start=self.current/PAGE_ROWS*PAGE_ROWS;
+        let mut count=0;
+        for span in self.rows(){
+            if count>=start&&count-start<PAGE_ROWS{visible[count-start]=span;}
+            count+=1;
         }
-        let bytes = self.bytes();
-        let mut line = 0;
-        while line < self.len {
-            let end = bytes[line..].iter().position(|&b| b == b'\n').map_or(self.len, |n| line + n);
-            let content_end = if end > line && bytes[end - 1] == b'\r' { end - 1 } else { end };
-            if line == content_end {
-                out[count] = Span { start: line as u8, end: line as u8 };
-                count += 1;
-            } else {
-                for start in (line..content_end).step_by(TEXT_WIDTH) {
-                    out[count] = Span { start: start as u8, end: (start + TEXT_WIDTH).min(content_end) as u8 };
-                    count += 1;
-                }
-            }
-            line = end + 1;
-        }
-        (out, count)
+        (visible,count)
+    }
+    fn row_count(&self)->usize{self.rows().count()}
+    fn row_at(&self,rank:usize)->Option<Span>{self.rows().nth(rank)}
+    fn row_rank(&self,offset:usize)->usize{
+        self.rows().enumerate().take_while(|(_,row)|row.start()<=offset).last().map_or(0,|(rank,_)|rank)
     }
 
+    pub fn line_summary(&self)->Option<lines::LineSummary>{
+        self.text.then(||lines::summary(self.bytes(),self.clipped))
+    }
+    pub fn logical_line(&self,index:usize)->Option<lines::Line>{
+        if !self.text{return None;}lines::Lines::new(self.bytes(),self.clipped).nth(index)
+    }
+    pub fn logical_line_at_location(&self)->usize{
+        if !self.text{return 0;}
+        let current=self.location();
+        lines::Lines::new(self.bytes(),self.clipped).enumerate().take_while(|(_,l)|l.content.start()<=current).last().map_or(0,|(i,_)|i)
+    }
+    pub fn jump_logical_line(&mut self,index:usize)->bool{
+        let Some(line)=self.logical_line(index)else{return false;};
+        self.go_to(line.content.start());true
+    }
+    /// A line's content excludes LF/CRLF. An empty line cannot replace
+    /// an existing closed range; clipped tails mark only captured content.
+    pub fn logical_line_span(&self,index:usize)->Option<(usize,usize)>{
+        let line=self.logical_line(index)?;let range=line.content.range();
+        (!range.is_empty()).then(||(range.start,range.end-1))
+    }
+    pub fn mark_logical_line(&mut self,index:usize)->bool{
+        let Some((start,end))=self.logical_line_span(index)else{return false;};
+        self.go_to(start);self.tools.anchor=Some(start);self.tools.end=Some(end);true
+    }
     pub fn selected_offset(&self) -> usize {
-        self.spans().0[self.current].start()
+        self.row_at(self.current).map_or(0,Span::start)
     }
 
     fn seek_offset(&mut self, offset: usize) {
-        let (rows, count) = self.spans();
-        self.current = rows[..count].iter().rposition(|row| row.start() <= offset).unwrap_or(0);
+        self.current=self.row_rank(offset);
     }
 
     pub fn toggle_mode(&mut self) -> bool {
@@ -214,7 +238,7 @@ impl Reader {
     }
 
     pub fn move_by(&mut self, delta: i32) {
-        let count = self.spans().1;
+        let count=self.row_count();
         self.current = (self.current as i32).saturating_add(delta).clamp(0, count.saturating_sub(1) as i32) as usize;
         self.hit = None;
         self.mode_anchor = None;
@@ -223,34 +247,49 @@ impl Reader {
     /// the current page. Blank rows and a query edit are inert.
     pub fn select_visible_row(&mut self,slot:usize)->bool{
         if self.editing||slot>=PAGE_ROWS{return false;}
-        let count=self.spans().1;
+        let count=self.row_count();
         let rank=self.current/PAGE_ROWS*PAGE_ROWS+slot;
         if rank>=count{return false;}
         if rank!=self.current{self.move_by(rank as i32-self.current as i32);}
         true
     }
     pub fn jump_edge(&mut self, last: bool) {
-        self.current = if last { self.spans().1.saturating_sub(1) } else { 0 };
+        self.current = if last { self.row_count().saturating_sub(1) } else { 0 };
         self.hit = None;
         self.mode_anchor = None;
     }
 
-    pub fn begin_query(&mut self) { self.editing = true; self.hit = None; }
-    pub fn finish_query(&mut self) { self.editing = false; }
-    pub fn query_key(&mut self, key: u8) {
-        match key {
-            8 | 127 => { self.query_len = self.query_len.saturating_sub(1); self.query[self.query_len] = 0; }
-            k if self.query_len < SEARCH_LIMIT && (k.is_ascii_alphanumeric() || matches!(k,b'.'|b'-'|b'_')) => {
-                self.query[self.query_len] = k;
-                self.query_len += 1;
-            }
-            _ => {}
+    pub fn begin_query(&mut self){
+        if self.editing{return;}
+        self.query_backup=Some((self.query,self.query_len,self.hit));
+        self.editing=true;self.query_invalid=false;self.hit=None;
+    }
+    pub fn finish_query(&mut self)->bool{
+        if self.query_invalid{return false;}
+        self.editing=false;self.query_backup=None;true
+    }
+    pub fn cancel_query(&mut self){
+        if let Some((query,len,hit))=self.query_backup.take(){self.query=query;self.query_len=len;self.hit=hit;}
+        self.editing=false;self.query_invalid=false;
+    }
+    pub fn query_key(&mut self,key:u8){
+        match key{
+            8|127=>{
+                if self.query_invalid{self.query_invalid=false;}
+                else{self.query_len=self.query_len.saturating_sub(1);self.query[self.query_len]=0;}
+            },
+            k if k.is_ascii_alphanumeric()||matches!(k,b'.'|b'-'|b'_')=>{
+                if self.query_invalid{return;}
+                if self.query_len==SEARCH_LIMIT{self.query_invalid=true;}
+                else{self.query[self.query_len]=k;self.query_len+=1;}
+            },
+            _=>{},
         }
     }
     pub fn clear_query(&mut self) {
         self.query.fill(0);
-        self.query_len = 0;
-        self.hit = None;
+        self.query_len=0;self.query_invalid=false;self.query_backup=None;self.editing=false;
+        self.hit=None;
     }
     fn word_byte(b: u8) -> bool { b.is_ascii_alphanumeric() || b == b'_' }
     fn in_query_scope(&self, start: usize) -> bool {
@@ -260,6 +299,7 @@ impl Reader {
         self.in_query_scope(start) && self.query_matches_bytes(start)
     }
     fn query_matches_bytes(&self,start:usize)->bool {
+        if self.query_invalid{return false;}
         let end = start + self.query_len;
         let candidate = &self.bytes()[start..end];
         if if self.tools.exact_case { candidate != self.query() }
@@ -271,6 +311,13 @@ impl Reader {
             MatchRule::Word => begins && ends,
             MatchRule::Prefix => begins,
             MatchRule::Suffix => ends,
+            rule=>{
+                if !self.text{return false;}
+                let line_start=start==0||self.bytes[start-1]==b'\n';
+                let line_end=if end==self.len{!self.clipped}
+                    else{self.bytes[end]==b'\n'||self.bytes[end]==b'\r'&&end+1<self.len&&self.bytes[end+1]==b'\n'};
+                match rule{MatchRule::WholeLine=>line_start&&line_end,MatchRule::LineStart=>line_start,MatchRule::LineEnd=>line_end,_=>false}
+            },
         }
     }
     pub fn set_page_scope(&mut self, use_page: bool) {
@@ -279,11 +326,10 @@ impl Reader {
         self.tools.page_scope = Some(self.visible_page_span());
     }
     fn visible_page_span(&self) -> Span {
-        let (rows, count) = self.spans();
-        let start = self.current / PAGE_ROWS * PAGE_ROWS;
-        if count == 0 { Span::default() } else {
-            Span { start: rows[start].start, end: rows[(start + PAGE_ROWS).min(count) - 1].end }
-        }
+        let start=self.current/PAGE_ROWS*PAGE_ROWS;
+        let mut rows=self.rows().skip(start).take(PAGE_ROWS);
+        let Some(first)=rows.next()else{return Span::default();};
+        Span{start:first.start,end:rows.last().map_or(first.end,|last|last.end)}
     }
     fn inspection_range(&self) -> core::ops::Range<usize> {
         match self.inspector.scope {
@@ -500,30 +546,32 @@ impl Reader {
 
     pub fn choose_jump(&mut self, unit: JumpUnit) {
         self.tools.jump_unit = unit;
-        self.tools.jump_len = 0;
+        self.tools.jump_len = 0;self.tools.jump_invalid=false;
     }
     pub fn digit(&mut self, key: u8) {
         match key {
-            8 | 127 => { self.tools.jump_len = self.tools.jump_len.saturating_sub(1); }
+            8 | 127 => {
+                if self.tools.jump_invalid{self.tools.jump_invalid=false;}
+                else{self.tools.jump_len=self.tools.jump_len.saturating_sub(1);}
+            }
+            b'0'..=b'9' if self.tools.jump_invalid=>{},
             b'0'..=b'9' if self.tools.jump_len < self.tools.jump.len() => {
                 self.tools.jump[self.tools.jump_len] = key;
                 self.tools.jump_len += 1;
             }
+            b'0'..=b'9'=>self.tools.jump_invalid=true,
             _ => {}
         }
     }
     pub fn jump_target(&self) -> Option<usize> {
-        if self.tools.jump_len == 0 || self.len == 0 { return None; }
+        if self.tools.jump_invalid||self.tools.jump_len == 0 || self.len == 0 { return None; }
         let value = self.tools.jump[..self.tools.jump_len].iter()
             .fold(0usize, |n, &digit| n * 10 + usize::from(digit - b'0'));
         let offset = match self.tools.jump_unit {
             JumpUnit::Byte if value < self.len => value,
-            JumpUnit::Row if value > 0 => {
-                let (rows, count) = self.spans();
-                if value > count { return None; }
-                rows[value - 1].start()
-            }
+            JumpUnit::Row if value > 0=>self.row_at(value-1)?.start(),
             JumpUnit::Percent if value <= 100 => (self.len - 1) * value / 100,
+            JumpUnit::Line if value>0=>self.logical_line(value-1)?.content.start(),
             _ => return None,
         };
         Some(offset)

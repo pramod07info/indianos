@@ -144,7 +144,7 @@ def literal_pixel_expectation_errors(source):
             yield f"{prefix}: {exc}"
             continue
         # The explicitly condensed Memory and Hex review controls use 11px pitch.
-        required = (len(label)-1)*11+10 if field.value in ("calculator-memory-sub-label","converter-hex-bases") else len(label)*12
+        required = (len(label)-1)*11+10 if field.value in ("calculator-memory-sub-label","converter-hex-bases","decimal-history-recover-label") else len(label)*12
         if required > count:
             yield f"{prefix}: label exceeds {field.value} width"
         offset = node.args[3] if len(node.args) > 3 else None
@@ -1209,6 +1209,83 @@ class NormalDesktopControls(unittest.TestCase):
             close.assert_called_once()
             self.assertEqual(disk.read_bytes(), b"unchanged")
 
+    def test_shutdown_fixture_preflight_preserves_remaining_matrix_and_propagates_failure(self):
+        qemu, iso, ovmf, disk = "qemu", Path("normal.iso"), Path("OVMF.fd"), Path("disk.raw")
+        artifacts, scratch, fixture = Path("receipts"), Path("scratch"), Path("stall.elf")
+        stall = ("shutdown-exhaustion", Path("shutdown-exhaustion.iso"), harness.FAILED_SESSION)
+        rest = [("missing-files", Path("missing-files.iso"), "missing"),
+                ("unready-compositor", Path("unready-compositor.iso"), harness.FAILED_SESSION)]
+        args = (qemu, iso, ovmf, disk, artifacts, scratch, "xorriso", fixture)
+        with patch.object(harness, "bad_service_images", side_effect=lambda *a: iter([stall, *rest])) as images,              patch.object(harness, "shutdown_exhaustion_boot") as boot:
+            remaining = harness.begin_service_fault_matrix(*args)
+            images.assert_called_once_with(iso, scratch, "xorriso", fixture)
+            boot.assert_called_once_with(qemu, stall[1], ovmf, disk, artifacts)
+            self.assertEqual(list(remaining), rest)
+
+        for failure in (TimeoutError("fixture cannot boot"), AssertionError("wrong shutdown receipt")):
+            with patch.object(harness, "bad_service_images", return_value=iter([stall, *rest])),                  patch.object(harness, "shutdown_exhaustion_boot", side_effect=failure) as boot:
+                with self.assertRaises(type(failure)) as issued:
+                    harness.begin_service_fault_matrix(*args)
+                self.assertIs(issued.exception, failure)
+                boot.assert_called_once()
+
+        for cases in ([], rest, [(stall[0], stall[1], "wrong recovery")]):
+            with patch.object(harness, "bad_service_images", return_value=iter(cases)),                  patch.object(harness, "shutdown_exhaustion_boot") as boot:
+                with self.assertRaisesRegex(AssertionError, "missing its leading shutdown fixture"):
+                    harness.begin_service_fault_matrix(*args)
+                boot.assert_not_called()
+
+        with patch.object(harness, "bad_service_images", return_value=iter(rest)),              patch.object(harness, "shutdown_exhaustion_boot") as boot:
+            self.assertEqual(list(harness.begin_service_fault_matrix(*args[:-1], None)), rest)
+            boot.assert_not_called()
+
+    def test_shutdown_fixture_generation_order_and_full_main_consumption(self):
+        # Exercise the real generator scheduling with an isolated synthetic
+        # archive writer, not a guest readiness or shutdown oracle.
+        with tempfile.TemporaryDirectory() as temporary:
+            scratch = Path(temporary)
+            fixture = scratch / "stall.elf"
+            fixture.write_bytes(b"shutdown-stall")
+            written = []
+            def xorriso(command):
+                if "-extract" in command:
+                    root = Path(command[-1])
+                    (root / "boot").mkdir(parents=True)
+                    (root / "boot/initramfs.img").write_bytes(b"original")
+                else:
+                    target = Path(command[-1])
+                    written.append(target.stem)
+                    self.assertEqual((scratch / "fault-iso-tree/boot/initramfs.img").read_bytes(), b"rewritten")
+            with patch.object(harness, "checked_run", side_effect=xorriso),                  patch.object(harness, "rewrite_initramfs", return_value=b"rewritten") as rewrite,                  patch.object(harness, "faulting_service", return_value=b"fault"),                  patch.object(harness, "service_entry_code", return_value=b"entry"):
+                cases = harness.bad_service_images(Path("normal.iso"), scratch, "xorriso", fixture)
+                self.assertEqual(next(cases)[0], "shutdown-exhaustion")
+                self.assertEqual(written, ["shutdown-exhaustion"])
+                rewrite.assert_called_once_with(b"original", b"/bin/compositor", b"shutdown-stall")
+                self.assertEqual((scratch / "fault-iso-tree/boot/initramfs.img").read_bytes(), b"original")
+                remaining = [name for name, _, _ in cases]
+                self.assertEqual(remaining, ["missing-files", "invalid-files", "missing-terminal",
+                    "invalid-terminal", "missing-compositor", "invalid-compositor", "invalid-selection",
+                    "crashed-compositor", "premature-init", "premature-files", "premature-terminal",
+                    "premature-compositor", "unready-compositor"])
+                self.assertEqual(written, ["shutdown-exhaustion", *remaining])
+                self.assertEqual((scratch / "fault-iso-tree/boot/initramfs.img").read_bytes(), b"original")
+
+        main = next(node for node in ast.parse(Path(harness.__file__).read_text()).body
+                    if isinstance(node, ast.FunctionDef) and node.name == "main")
+        calls = [node for node in ast.walk(main) if isinstance(node, ast.Call)
+                 and isinstance(node.func, ast.Name)]
+        early, = [node for node in calls if node.func.id == "begin_service_fault_matrix"]
+        healthy, = [node for node in calls if node.func.id == "timed_phase" and len(node.args) > 1
+                    and isinstance(node.args[1], ast.Name) and node.args[1].id == "healthy_desktop_boots"]
+        remaining, = [node for node in ast.walk(main) if isinstance(node, ast.For)
+                      and isinstance(node.iter, ast.Name) and node.iter.id == "service_faults"]
+        self.assertLess(early.lineno, healthy.lineno)
+        self.assertLess(healthy.lineno, remaining.lineno)
+        self.assertFalse(any(node.func.id == "bad_service_images" for node in calls))
+        self.assertFalse(any(node.func.id == "timed_phase" and len(node.args) > 1
+                             and isinstance(node.args[1], ast.Name) and node.args[1].id == "shutdown_exhaustion_boot"
+                             for node in calls))
+
     def test_shutdown_exhaustion_requires_two_armed_attempts_and_one_restart(self):
         attempt = [harness.READY, harness.DURABLE_SHUTDOWN, harness.SHUTDOWN_STALL,
                    harness.SHUTDOWN_EXHAUSTED, harness.RESTART_SAFE]
@@ -1881,7 +1958,8 @@ class NormalDesktopControls(unittest.TestCase):
             # exact retained history after explicit Clear. Keep all earlier
             # checks and require this new ordered sequence independently.
             # Division/remainder adds 33 actual quotient/rational/decimal and return checks.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 737)
+            # Percentage tools add fourteen review/cancellation/use, fourteen compare-all and eleven value recovery assertions.
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 831)
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
                     ("calculator-history-result","16")]
@@ -1903,6 +1981,11 @@ class NormalDesktopControls(unittest.TestCase):
             history=[("decimal-history-"+field,value) for field,value in
                      (("first","7"),("operator","DIV"),("second","3"),("result","2.333"),("accuracy","TRUNCATED 3 PLACES"))]
             self.assertTrue(any(actual[i:i+len(history)]==history for i in range(len(actual))))
+            ratio=[("settings-title","DEC EXACT RATIO"),("decimal-ratio-result","2.333"),
+                ("decimal-ratio-numerator","7"),("decimal-ratio-denominator","3"),("decimal-ratio-remainder","1"),
+                ("decimal-ratio-remainder-den","3"),("decimal-ratio-accuracy","TRUNCATED 3 PLACES"),
+                ("decimal-ratio-units","REM IN .001 UNITS"),("decimal-history-title","DECIMAL ITEM")]
+            self.assertTrue(any(actual[i:i+len(ratio)]==ratio for i in range(len(actual))))
             memory=[("decimal-memory-register","EMPTY"),("decimal-memory-input","2.333"),
                     ("decimal-memory-next","2.333"),("decimal-memory-register","2.333"),
                     ("decimal-memory-register","4.666"),("decimal-memory-next","6.999"),
@@ -1919,6 +2002,48 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertEqual([entry[1] for entry in actual if entry[0]=="unit-formula-numerator"],["9","5","125000000"])
             self.assertEqual([entry[1] for entry in actual if entry[0]=="unit-formula-denominator"],["5","9","473176473"])
 
+            percent=[
+                ("settings-title","PERCENT TOOLS"),("settings-title","PERCENT OF"),
+                ("percent-review-formula","PENDING EXPRESSION KEPT"),("settings-title","PERCENT OF"),
+                ("decimal-calc-first","9"),("settings-title","PERCENT SUMMARY"),("percent-summary-base","200"),("percent-summary-input","15"),
+                *[(field,value) for slot,val in enumerate(("30","7.5","-92.5","230","170"))
+                   for field,value in ((f"percent-summary-value-{slot}",val),(f"percent-summary-accuracy-{slot}","EXACT"))],
+                ("percent-summary-input","15"),("percent-review-base","200"),("percent-review-input","15"),
+                ("percent-review-result","30"),("percent-review-accuracy","EXACT RESULT"),
+                ("percent-review-formula","BASE X RATE / 100"),("settings-title","PERCENT SUBTRACT"),
+                ("percent-review-result","170"),("decimal-calc-value","170"),("decimal-calc-status","PERCENT EXACT"),
+                ("settings-title","VALUE RECOVERY"),("transform-recovery-current","170"),
+                ("transform-recovery-next-label","UNDO TO"),("transform-recovery-next","15"),
+                ("transform-recovery-note","MEMORY AND HISTORY KEPT"),("transform-recovery-current","15"),
+                ("transform-recovery-next-label","REDO TO"),("transform-recovery-next","170"),
+                ("transform-recovery-current","170"),("transform-recovery-next-label","UNDO TO"),
+                ("decimal-calc-value","170"),
+            ]
+            self.assertTrue(any(actual[i:i+len(percent)]==percent for i in range(len(actual))))
+            removal=[("settings-title","REMOVE DEC ITEM"),("decimal-history-result","2.333"),
+                     ("decimal-history-accuracy","TRUNCATED 3 PLACES"),("decimal-history-title","DECIMAL ITEM"),
+                     ("calculator-history-row-1","2 RESULT 0.3"),("settings-title","REMOVED DEC ITEM"),
+                     ("decimal-history-result","2.333"),("decimal-history-accuracy","TRUNCATED 3 PLACES"),
+                     ("calculator-history-row-1","2 TRUNC 2.333"),("decimal-calc-first","9"),("decimal-calc-value","1")]
+            self.assertTrue(any(actual[i:i+len(removal)]==removal for i in range(len(actual))))
+            self.assertIn(("decimal-history-recover-label","RECOVER"),actual)
+            self.assertIn(("decimal-history-remove-label","REMOVE"),actual)
+            decimal_summary=[("settings-title","DECIMAL SUMMARY"),("decimal-summary-count","3"),
+                ("decimal-summary-min","0.3"),("decimal-summary-max","2.333"),("decimal-summary-total","4.966"),
+                ("decimal-summary-truncated","2"),("decimal-summary-policy","RECORDED VALUES ONLY"),
+                ("settings-title","DEC EXACT STATS"),
+                *[(f"decimal-stats-{i}",value) for i,value in enumerate(("1.655","1","3","2.333","0","1"))],
+                ("decimal-stats-policy","REM IN .001 UNITS"),("decimal-calc-first","9"),("decimal-calc-value","1")]
+            self.assertTrue(any(actual[i:i+len(decimal_summary)]==decimal_summary for i in range(len(actual))))
+            record_memory=[("settings-title","DEC RECORD MEMORY"),("decimal-record-memory-register","200"),
+                ("decimal-record-memory-record","2.333"),("decimal-record-memory-accuracy","TRUNCATED RECORD"),
+                ("decimal-record-memory-note","CURRENT ENTRY KEPT"),("decimal-record-memory-next","2.333"),
+                ("decimal-record-memory-register","2.333"),("decimal-record-memory-register","4.666"),
+                ("decimal-record-memory-register","2.333"),("decimal-record-memory-next-label","UNDO TO"),
+                ("decimal-record-memory-next","4.666"),("decimal-record-memory-register","4.666"),
+                ("decimal-record-memory-register","2.333"),("decimal-memory-register","4.666"),
+                ("decimal-calc-first","9"),("decimal-calc-value","1")]
+            self.assertTrue(any(actual[i:i+len(record_memory)]==record_memory for i in range(len(actual))))
             self.assertTrue(any(actual[i:i+2]==[("decimal-calc-first","9"),("decimal-calc-value","1")] for i in range(len(actual))))
 
 

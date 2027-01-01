@@ -539,6 +539,15 @@ Display Presets now includes Fine Work: a 16-pixel workspace grid plus work area
 
 Notes Word Navigator previews the exact one-based column of the selected word and provides H/E shortcuts to the first and last words. Navigation stays read-only until Enter jumps or S selects; cancel preserves the original cursor and draft, including empty drafts.
 
+In the native 40-byte and 256-byte multiline Notes editors, open Tools
+with Up and choose **G GO**. Enter an exact zero-based byte offset, or
+choose **H HOME** / **E END** to preview the beginning or end. The page
+shows the target's one-based visual row and insertion column, including
+soft-wrap and actual line-feed boundaries. Enter moves the cursor only;
+Tab cancels without changing text, cursor or edit history. An out-of-range
+or overlong number cannot silently truncate or dispatch a save.
+
+
 Converter WORD review can toggle signed 16-bit decimal interpretation independently for both halves while retaining their identical hexadecimal bits. The original unsigned 32-bit value and both byte orders remain unchanged; Back resets the temporary interpretation.
 
 Calculator History SUM reports the count, minimum, maximum, and exact wide signed total of the four retained results. It does not create a calculation, overwrite pending input, or change memory. Back restores History focus and the list remains editable through its existing explicit controls.

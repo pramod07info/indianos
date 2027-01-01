@@ -23,6 +23,16 @@ class NativeFilesFieldsContract(unittest.TestCase):
             MODULE.compare(receipt, receipt, expected_count=2)
         self.assertEqual(MODULE.compare(receipt*2, receipt*2, expected_count=2)["field_sets"],2)
 
+    def test_notes_four_field_receipts_use_same_strict_width_and_coverage(self):
+        receipt=(bytes([1])+b"A")*4
+        self.assertEqual(MODULE.compare(receipt,receipt,1,4)["field_sets"],1)
+        with self.assertRaises(ValueError):
+            MODULE.compare(receipt,receipt,field_count=7)
+        with self.assertRaises(ValueError):
+            MODULE.compare(receipt,receipt,2,4)
+        with self.assertRaises(ValueError):
+            MODULE.compare(receipt,receipt,field_count=0)
+
     def test_rejects_malformed_or_different_receipts(self):
         good = bytes([1]) + b"A"
         good *= MODULE.FIELD_COUNT

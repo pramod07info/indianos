@@ -24,6 +24,7 @@ pub mod large_request;
 pub mod large_save;
 pub mod selection;
 pub mod find;
+mod navigation;
 #[path="../../shared/ascii_match.rs"]
 pub mod ascii_match;
 #[cfg(any(test,feature="desktop-init"))]

@@ -4,6 +4,21 @@ use super::{BODY_LIMIT,supported_text_bytes,fragmented::MAX_DOCUMENT};
 pub const ROW_WIDTH:usize=20;
 pub const PAGE_ROWS:usize=2;
 
+/// Locate one insertion offset directly in the already validated draft.
+/// This bounded prefix scan needs no materialized 257-row layout on the
+/// stack; for a shared soft-wrap boundary, the next visible row owns it.
+pub(super) fn locate_direct(bytes:&[u8],offset:usize)->Option<(usize,usize)>{
+    if offset>bytes.len(){return None;}
+    let mut row=0usize;let mut start=0usize;
+    for i in 0..offset{
+        if bytes[i]==b'\n'||(i+1-start==ROW_WIDTH&&i+1<bytes.len()&&bytes[i+1]!=b'\n'){
+            row+=1;start=i+1;
+        }
+    }
+    Some((row,offset-start))
+}
+
+
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub enum End{Soft,Hard,Document}
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
@@ -61,6 +76,36 @@ impl<const ROWS:usize> BoundedLayout<ROWS>{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn direct_navigation_matches_complete_layout_at_every_offset(){
+        for text in [b"".as_slice(),b"abc",b"abcdefghijklmnopqrst\nsecond line here   ",&[b'x';256],&[b'\n';256],b"abcdefghijklmnopqrstZ\n\nspaces  and hard rows\n"]{
+            let layout=LargerLayout::new(text).unwrap();
+            for offset in 0..=text.len(){assert_eq!(locate_direct(text,offset),layout.locate(offset));}
+            assert_eq!(locate_direct(text,text.len()+1),None);
+        }
+    }
+    #[test]
+    #[ignore = "explicit host-only timing; never used for guest acceptance"]
+    fn compare_direct_navigation_work_against_materialized_layout(){
+        use std::{hint::black_box,time::Instant};
+        for (name,text) in [("soft",&[b'x';256][..]),("hard",&[b'\n';256][..])]{
+            let loops=40_000usize;
+            let start=Instant::now();let mut a=0usize;
+            for i in 0..loops{
+                let (row,col)=black_box(LargerLayout::new(black_box(text))).unwrap().locate(black_box(i%257)).unwrap();
+                a=a.wrapping_add(row*301+col);
+            }
+            let layout=start.elapsed();
+            let start=Instant::now();let mut b=0usize;
+            for i in 0..loops{
+                let (row,col)=locate_direct(black_box(text),black_box(i%257)).unwrap();
+                b=b.wrapping_add(row*301+col);
+            }
+            let direct=start.elapsed();
+            assert_eq!(a,b);
+            println!("{name}: materialized={}us direct={}us checksum={a}",layout.as_micros(),direct.as_micros());
+        }
+    }
     #[test]
     fn hard_newlines_and_soft_boundary_choose_the_correct_caret_row(){
         let doc=b"abcdefghijklmnopqrst\nsecond line here   ";

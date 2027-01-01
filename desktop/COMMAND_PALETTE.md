@@ -217,7 +217,7 @@ and recovery evidence remain pending on the exact future PR.
 ### Native unit converter and Decimal Mode route
 
 Search the existing command index for **Decimal Mode**, Fractions,
-Temperature or Metric. The native index now contains 30 routes on eight
+Temperature, Metric, Percent or Discount. The native index now contains 30 routes on eight
 pages; existing order, Apps matching, and the optional eight-route Slint
 pilot remain unchanged. Direct or reviewed opening reaches the same native
 decimal keypad. The existing Pin Route transaction can assign this exact
@@ -248,6 +248,98 @@ history are unchanged until explicit **Use Result**. This controls a
 standalone valid input only; a pending operation, invalid input or
 unrepresentable result cannot overwrite the expression. No formula review
 or conversion writes a file, invokes another app, or shares registers.
+
+### Native percentage tools
+
+Enter a base value in Decimal mode and explicitly store it using Hist →
+Memory → Store. Return to the keypad, type the current amount or percentage
+rate, and open Hist → Percent. The five native review modes show the actual
+saved base, current input and prospective result:
+
+- **Percent of Base** computes base × rate / 100.
+- **Share of Base** computes amount × 100 / base.
+- **Change from Base** computes (amount − base) × 100 / base.
+- **Add Percent** computes base × (100 + rate) / 100.
+- **Subtract Percent** computes base × (100 − rate) / 100.
+
+For example, a base of 200 and input 15 gives 30, 7.5%, −92.5%, 230,
+and 170 respectively. Signed arithmetic follows the displayed formulas
+even for negative base values; share/change refuse a zero base. Exact
+scaled integer arithmetic truncates toward zero only once, at the final
+three-place result, with an explicit accuracy label. Missing memory,
+rejected input, divisor zero and out-of-range results cannot apply.
+
+Choose **Compare All** from the percentage menu to inspect the base and
+input with all five prospective results together. Every row independently
+reports EXACT, TRUNC or ERR; failed share/change calculations retain the
+other valid results. The summary provides no Apply control; Back returns
+to Compare All and a separate individual review is still required.
+
+Back is initially focused. Inspect or cancel without altering the live
+expression, memory or history. A separate **Use Result** loads only a
+valid standalone calculation, never a pending operator or invalid input;
+the result is not automatically placed in history and the old repeat
+operation is cleared. Returning restores the previous choice, and input
+loss clears the same temporary calculator state. No new app, authority,
+file operation or separate compositor is introduced. The optional Slint
+pilot is unchanged. Host and target-link evidence is not actual guest
+acceptance; exact physical QEMU review/use remains pending on the future PR.
+
+After an explicit **Use Result** from a unit or percentage review, open
+Hist → **Recover**. Value Recovery shows the live entry and exact Undo
+(or Redo) target, including trailing fractional zeroes, signed zero,
+entry status and the prior repeat state. Only a separate **Restore**
+swaps the two entry states; Back is initially focused and never applies
+recovery. Restoration leaves both history lists and memory registers
+untouched, and can be reversed until another entry changes, a separate
+history result or memory recall replaces it, or Clear List removes its
+repeat reference. A newer actual transformation supersedes the old
+recovery. A missing point is shown explicitly and Restore is disabled.
+There is no disk history or persistence.
+
+In Decimal History, **Summary** reports the exact retained count,
+minimum, maximum, and sum of the last four recorded scaled values,
+including totals outside the individual-input range. A separate count
+identifies truncated source results. **Exact Stats** shows the mean
+and median at three fractional places together with signed remainder
+and denominator in thousandth units; for example, 3.777 with remainder
+2/3 describes 3.777666… exactly as a rational value. These are statistics
+of the recorded values, not a claim that previously truncated expressions
+were recovered at full precision. The summary and stats are read-only,
+preserve unfinished expressions, and follow the existing integer
+history's checked summary and rational statistics model.
+
+A successful decimal division has an **Exact Ratio** review. The
+original scaled operands give a reduced signed fraction with positive
+denominator, independently of the recorded three-place answer. The
+separate signed residual is a reduced fraction of one thousandth.
+For 7 / 3 the recorded 2.333 has exact ratio 7/3 and residual +1/3
+of .001; for −7 / 3 the residual is −1/3. An exact result has zero
+residual. Review cannot replay the calculation, and a separate Back
+returns to the same history record with its Ratio button focused.
+
+A completed Decimal History item also has **Memory**. Inspect the
+recorded value and its exact/truncated status, then focus Store, Add or
+Subtract to review the prospective register. An explicit action uses
+the same checked decimal memory arithmetic, without loading or
+replaying the record or replacing an unfinished expression. Out-of-range
+results are refused; the old register and undo point are preserved.
+Undo and Redo on the record review preview the exact prior or next
+register (including empty) before a separate action; the same recovery
+point is available in the normal Memory page. Neither changes the
+history or current entry.
+
+From Decimal History, inspect a particular record and explicitly choose
+**Remove** in its title band. The separate confirmation displays the exact
+operands, operation, result and accuracy; Cancel is initially selected.
+Removal compacts only this four-entry list. Neither the pending calculation
+nor current value, conversion recovery or memory changes. In Hist →
+Recover → **History Undo**, inspect the most recent removed record and
+explicitly Restore it at its original slot once. Another actual removal,
+successful calculation or Clear List supersedes the recovery point; an
+unsuccessful calculation or preview/cancel does not. The same bounded
+record-list mutation is shared with the Integer calculator, but the lists
+and recovery are separate.
 
 The calculator also has a session-only **Memory** register under **Hist → Memory**.
 Store or add/subtract the current valid signed number using checked 32-bit arithmetic.

@@ -129,7 +129,7 @@ const INDEX:[Command;INDEX_SIZE]=[
  #[cfg(not(feature="slint-about"))]
  Command{target:Target::FocusLayout,label:b"FOCUS LAYOUT",category:b"VIEW",keywords:b"SOLO SINGLE APP WORKSPACE"},
  #[cfg(not(feature="slint-about"))]
- Command{target:Target::DecimalMode,label:b"DECIMAL MODE",category:b"VIEW",keywords:b"FRACTIONS TEMPERATURE METRIC"},
+ Command{target:Target::DecimalMode,label:b"DECIMAL MODE",category:b"VIEW",keywords:b"FRACTIONS TEMPERATURE METRIC PERCENT DISCOUNT"},
  #[cfg(not(feature="slint-about"))]
  Command{target:Target::WindowVisibility,label:b"WINDOW VISIBILITY",category:b"VIEW",keywords:b"HIDE SHOW MINIMIZE RESTORE"},
 

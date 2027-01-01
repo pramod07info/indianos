@@ -260,7 +260,19 @@ impl Pane {
                 true
             },
             Page::ReaderInfo=>{
-                if first{self.reader_key(b'c');}
+                self.reader_key(if first{b'c'}else{b'l'});
+                true
+            },
+            Page::ReaderLines=>{
+                self.reader_tool_key(if first{b'l'}else{b'g'});
+                true
+            },
+            Page::ReaderLineList(cursor)=>{
+                self.reader_tool_key(if first{b'\n'}else if self.reader.logical_line_span(cursor).is_some(){b'r'}else{b'n'});
+                true
+            },
+            Page::ReaderLineRange(index)=>{
+                if first&&self.reader.logical_line_span(index).is_some(){self.reader_tool_key(b'\n');}
                 true
             },
             Page::ReaderRange=>{
@@ -316,7 +328,7 @@ impl Pane {
             self.open_reader(false);
         }else if matches!(self.page,Page::Bookmark|Page::BookmarkRules|Page::ShortlistRules|Page::Shortlist|Page::ShortlistHelp|Page::ShortlistBatch(_)|Page::ShortlistOrder(_)|Page::Overview|Page::ViewChoices(_)|Page::SavedViews|Page::SavedViewPreview|Page::SavedViewImpact|Page::SavedViewShown|Page::SavedViewHidden|Page::SavedViewChange{..}|Page::ExtensionGroups|Page::ListingChanges|Page::ListingChangeSummary|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_,_)){
             self.key(b'\t');
-        }else if (matches!(self.page,Page::Reader|Page::ReaderHelp|Page::ReaderMore|Page::ReaderInfo|Page::ReaderJump|Page::ReaderTrail(_)|Page::ReaderSearch|Page::ReaderSearchRules(_)|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange|Page::ReaderRangePreview(..)|Page::ReaderChecksum{..})||self.page.is_reader_compare()||self.page.is_reader_inspect())&&!self.reader.editing(){
+        }else if self.page.is_reader()&&!self.reader.editing(){
             // The right lane now displays BACK, not O READ. Use the same
             // listing return as physical Tab. Never interpret a query
             // editor or another tool page as an implicit close.
@@ -354,7 +366,7 @@ impl Pane {
             return;
         }
         if self.page==Page::ReaderSearch{
-            if row==0{self.page=Page::ReaderSearchRules(false);}
+            if row==0{self.page=Page::ReaderSearchRules(0);}
             return;
         }
         if let Page::ReaderSearchRules(second)=self.page{
@@ -365,6 +377,13 @@ impl Pane {
                     SearchChoice::Case(exact)=>self.reader.choose_case(exact),
                 }
                 self.page=Page::ReaderSearch;
+            }
+            return;
+        }
+        if let Page::ReaderLineList(cursor)=self.page{
+            if row< PAGE_ROWS as u8{
+                let index=cursor/PAGE_ROWS*PAGE_ROWS+usize::from(row);
+                if self.reader.logical_line(index).is_some(){self.page=Page::ReaderLineList(index);}
             }
             return;
         }
@@ -958,8 +977,9 @@ impl Pane {
 
     fn reader_key(&mut self, key: u8) {
         if self.reader.editing() {
-            if matches!(key, b'\t' | b'\n') { self.reader.finish_query(); }
-            else { self.reader.query_key(key); }
+            if matches!(key,b'\t'|b'\n'){self.reader.finish_query();}
+            else if key==0x10{self.reader.cancel_query();}
+            else{self.reader.query_key(key);}
             return;
         }
         if key == b'v' { *self = Self::new(); return; }
@@ -968,6 +988,7 @@ impl Pane {
         if self.page.is_reader_tool() { self.reader_tool_key(key); return; }
         if self.page != Page::Reader {
             if self.page==Page::ReaderInfo&&key==b'c'{self.page=Page::ReaderChecksum{range:false,from_range:false};}
+            else if self.page==Page::ReaderInfo&&key==b'l'{self.page=Page::ReaderLines;}
             else if matches!(key, b'\t' | b'\n') { self.page = Page::Reader; }
             else if key == b'h' {
                 self.page = if self.page == Page::ReaderHelp { Page::ReaderMore } else { Page::ReaderHelp };
@@ -1194,14 +1215,41 @@ impl Pane {
     fn reader_tool_key(&mut self, key: u8) {
         self.preview_len = 0;
         if key == b'\t' {
-            self.page = match self.page { Page::ReaderMatchRange => Page::ReaderMatches, Page::ReaderTrail(_) => Page::ReaderJump, Page::ReaderSearchRules(_)=>Page::ReaderSearch, Page::ReaderRangePreview(..)=>Page::ReaderRange, Page::ReaderChecksum{from_range,..}=>if from_range{Page::ReaderRange}else{Page::ReaderInfo}, _ => Page::Reader };
+            self.page = match self.page { Page::ReaderMatchRange => Page::ReaderMatches, Page::ReaderLines=>Page::ReaderInfo, Page::ReaderLineList(_)=>Page::ReaderLines, Page::ReaderLineRange(index)=>Page::ReaderLineList(index), Page::ReaderTrail(_) => Page::ReaderJump, Page::ReaderSearchRules(_)=>Page::ReaderSearch, Page::ReaderRangePreview(..)=>Page::ReaderRange, Page::ReaderChecksum{from_range,..}=>if from_range{Page::ReaderRange}else{Page::ReaderInfo}, _ => Page::Reader };
             return;
         }
         match self.page {
+            Page::ReaderLines=>{
+                if let Some(summary)=self.reader.line_summary(){
+                    if key==b'l'&&summary.lines>0{self.page=Page::ReaderLineList(self.reader.logical_line_at_location());}
+                    if key==b'g'{if let Some(index)=summary.longest_index{self.page=Page::ReaderLineList(index);}}
+                }
+            },
+            Page::ReaderLineList(cursor)=>{
+                let total=self.reader.line_summary().map_or(0,|s|s.lines);
+                if total==0{return;}
+                let last=total-1;
+                self.page=match key{
+                    0x10=>Page::ReaderLineList(cursor.saturating_sub(1)),
+                    0x0e=>Page::ReaderLineList((cursor+1).min(last)),
+                    b'n'=>Page::ReaderLineList((cursor+PAGE_ROWS).min(last)),
+                    b'p'=>Page::ReaderLineList(cursor.saturating_sub(PAGE_ROWS)),
+                    b'g'=>Page::ReaderLineList(0),b'e'=>Page::ReaderLineList(last),b'c'=>Page::ReaderLineList(self.reader.logical_line_at_location()),
+                    b'r' if self.reader.logical_line_span(cursor).is_some()=>Page::ReaderLineRange(cursor),
+                    b'\n' if self.reader.jump_logical_line(cursor)=>{self.set_preview(b"LINE SELECTED");Page::Reader},
+                    _=>self.page,
+                };
+            },
+            Page::ReaderLineRange(index)=>{
+                if matches!(key,b'\r'|b'\n')&&self.reader.mark_logical_line(index){
+                    self.page=Page::ReaderRange;self.set_preview(b"LINE RANGE SELECTED");
+                }
+            },
             Page::ReaderJump => match key {
                 b'b' => self.reader.choose_jump(JumpUnit::Byte),
                 b'r' => self.reader.choose_jump(JumpUnit::Row),
                 b'p' => self.reader.choose_jump(JumpUnit::Percent),
+                b'l' => self.reader.choose_jump(JumpUnit::Line),
                 b'h' => { self.page = Page::ReaderTrail(self.reader.tools.visit_position().0.saturating_sub(1)); }
                 b'c' => { self.reader.clear_travel(); self.set_preview(b"LOCATIONS CLEARED"); }
                 b'\n' => {
@@ -1225,14 +1273,21 @@ impl Pane {
                     _ => self.page,
                 };
             }
-            Page::ReaderSearchRules(second)=>if key==b'n'{self.page=Page::ReaderSearchRules(!second);},
+            Page::ReaderSearchRules(page)=>{
+                if key==b'n'{self.page=Page::ReaderSearchRules((page+1)%3);}
+                else if page==2{
+                    let rule=match key{b'l'=>Some(MatchRule::WholeLine),b'b'=>Some(MatchRule::LineStart),b'e'=>Some(MatchRule::LineEnd),_=>None};
+                    if let Some(rule)=rule{self.reader.change_rule(rule);self.page=Page::ReaderSearch;}
+                }
+            },
             Page::ReaderSearch => match key {
-                b'm'=>self.page=Page::ReaderSearchRules(false),
+                b'm'=>self.page=Page::ReaderSearchRules(0),
                 b'x' => self.reader.toggle_case(),
                 b'a' => self.reader.change_rule(MatchRule::Anywhere),
                 b'w' => self.reader.change_rule(MatchRule::Word),
                 b'p' => self.reader.change_rule(MatchRule::Prefix),
                 b's' => self.reader.change_rule(MatchRule::Suffix),
+                b'l'=>self.reader.change_rule(MatchRule::WholeLine),b'b'=>self.reader.change_rule(MatchRule::LineStart),b'e'=>self.reader.change_rule(MatchRule::LineEnd),
                 b'y' => self.reader.set_page_scope(true),
                 b'u' => self.reader.set_page_scope(false),
                 _ => {}

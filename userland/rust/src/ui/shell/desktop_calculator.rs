@@ -44,13 +44,8 @@ impl DivisionReview{
  fn from_record(record:Record)->Option<Self>{
   let (quotient,remainder)=record.division_identity()?;
   let (a,b)=(u64::from(record.a.unsigned_abs()),u64::from(record.b.unsigned_abs()));
-  let (mut x,mut y)=(a,b);
-  while y!=0{let rem=x%y;x=y;y=rem;}
-  let divisor=x;
   let negative=record.a!=0&&((record.a<0)!=(record.b<0));
-  let magnitude=(a/divisor) as i64;
-  let numerator=if negative{-magnitude}else{magnitude};
-  let denominator=b/divisor;
+  let (numerator,denominator)=reduced_ratio(i64::from(record.a),i64::from(record.b))?;
   // u64 holds the unsigned magnitudes, including abs(i32::MIN).
   // The remainder is strictly smaller than b, so multiplying by 10
   // cannot overflow; do not round or claim a truncated decimal is exact.
@@ -183,24 +178,12 @@ impl Calculator{
  /// Summary of retained results only. Four i32 results fit into i64,
  /// so even extreme values never overflow or modify the calculator.
  fn history_summary(self)->Option<(u8,i32,i32,i64)>{
-  let mut records=self.history.iter().flatten();
-  let first=records.next()?.result;
-  let (mut count,mut min,mut max,mut total)=(1,first,first,i64::from(first));
-  for record in records{count+=1;min=min.min(record.result);max=max.max(record.result);total+=i64::from(record.result);}
-  Some((count,min,max,total))
+  let summary=summarize_history(&self.history,|record|i64::from(record.result))?;
+  Some((summary.count as u8,summary.min as i32,summary.max as i32,summary.total))
  }
-
- // Each result is i32, so the exact mean and median numerator may use
- // i64; their integral quotients and small signed remainders fit i32.
+ // Each result is i32; signed quotient/remainder fit i32.
  fn history_stats(self)->Option<[i32;6]>{
-  let (count,_,_,total)=self.history_summary()?;
-  let mut values=[0i32;HISTORY];let n=usize::from(count);
-  for (slot,record) in values.iter_mut().zip(self.history.iter().flatten()){*slot=record.result;}
-  values[..n].sort_unstable();
-  let (median,denom)=if n%2==0{(i64::from(values[n/2-1])+i64::from(values[n/2]),2)}else{(i64::from(values[n/2]),1)};
-  let divisor=i64::from(count);
-  Some([(total/divisor) as i32,(total%divisor) as i32,i32::from(count),
-        (median/denom) as i32,(median%denom) as i32,denom as i32])
+  Some(history_statistics(&self.history,|record|i64::from(record.result))?.map(|value|value as i32))
  }
  pub(super) fn can_use(self,slot:u8)->bool{
   self.has_record(slot)&&self.import_available()
@@ -244,20 +227,8 @@ impl Calculator{
  }
  pub(super) fn clear_history(&mut self){self.history=[None;HISTORY];self.removed=None;self.repeat=None;}
  pub(super) fn can_undo_remove(self)->bool{self.removed.is_some()}
- pub(super) fn remove_record(&mut self,slot:u8)->bool{
-  let i=usize::from(slot);
-  let Some(record)=self.history.get(i).copied().flatten()else{return false;};
-  self.history.copy_within(i+1..HISTORY,i);self.history[HISTORY-1]=None;
-  self.removed=Some((slot,record));true
- }
- pub(super) fn undo_remove(&mut self)->Option<u8>{
-  let (slot,record)=self.removed.take()?;
-  let i=usize::from(slot);
-  // Only this removal can have changed the bounded list since the snapshot.
-  if i>=HISTORY||self.history[HISTORY-1].is_some(){return None;}
-  self.history.copy_within(i..HISTORY-1,i+1);self.history[i]=Some(record);
-  Some(slot)
- }
+ pub(super) fn remove_record(&mut self,slot:u8)->bool{remove_history_record(&mut self.history,&mut self.removed,slot)}
+ pub(super) fn undo_remove(&mut self)->Option<u8>{restore_history_record(&mut self.history,&mut self.removed)}
  pub(super) fn history_label(self,slot:u8)->Option<([u8;20],usize)>{
   let record=self.history.get(usize::from(slot)).copied().flatten()?;
   let mut out=[0;20];out[..9].copy_from_slice(b"1 RESULT ");out[0]+=slot;
@@ -543,6 +514,47 @@ const CANCEL_OP_CHOICES:[LauncherChoice;23]={
  choices[21]=((278,222,70,22),LauncherAction::Calculator(Key::CancelOp),b"UNDO",b"");
  choices
 };
+/// Reduce a signed ratio with a positive denominator. No multiplication,
+/// floating point, or unchecked abs of the signed minimum is necessary.
+pub(super) fn reduced_ratio(first:i64,second:i64)->Option<(i64,u64)>{
+ if second==0{return None;}
+ let (a,b)=(first.unsigned_abs(),second.unsigned_abs());let (mut x,mut y)=(a,b);
+ while y!=0{let rem=x%y;x=y;y=rem;}
+ let magnitude=a/x;let negative=first!=0&&((first<0)!=(second<0));
+ let numerator=if negative&&magnitude==(1u64<<63){i64::MIN}
+  else{let v=i64::try_from(magnitude).ok()?;if negative{-v}else{v}};
+ Some((numerator,b/x))
+}
+/// Shared exact summary of the retained native result list. Values use
+/// caller units (whole integers or decimal thousandths), never binary float.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) struct HistorySummary{pub count:usize,pub min:i64,pub max:i64,pub total:i64}
+pub(super) fn summarize_history<T,const N:usize>(history:&[Option<T>;N],value:impl Fn(&T)->i64)->Option<HistorySummary>{
+ let mut records=history.iter().flatten();let first=value(records.next()?);
+ let mut summary=HistorySummary{count:1,min:first,max:first,total:first};
+ for record in records{let v=value(record);summary.count+=1;summary.min=summary.min.min(v);summary.max=summary.max.max(v);summary.total=summary.total.checked_add(v)?;}
+ Some(summary)
+}
+pub(super) fn history_statistics<T,const N:usize>(history:&[Option<T>;N],value:impl Fn(&T)->i64)->Option<[i64;6]>{
+ let summary=summarize_history(history,&value)?;let n=summary.count;
+ let mut values=[0i64;N];
+ for (slot,record) in values.iter_mut().zip(history.iter().flatten()){*slot=value(record);}
+ values[..n].sort_unstable();
+ let (median,denom)=if n%2==0{(values[n/2-1].checked_add(values[n/2])?,2)}else{(values[n/2],1)};
+ let divisor=n as i64;
+ Some([summary.total/divisor,summary.total%divisor,divisor,median/denom,median%denom,denom])
+}
+/// Shared bounded result-history mutation used by both native calculators.
+/// No entry, memory or repeat state is passed to these operations.
+pub(super) fn remove_history_record<T:Copy,const N:usize>(history:&mut [Option<T>;N],removed:&mut Option<(u8,T)>,slot:u8)->bool{
+ let i=usize::from(slot);let Some(record)=history.get(i).copied().flatten()else{return false;};
+ history.copy_within(i+1..N,i);history[N-1]=None;*removed=Some((slot,record));true
+}
+pub(super) fn restore_history_record<T:Copy,const N:usize>(history:&mut [Option<T>;N],removed:&mut Option<(u8,T)>)->Option<u8>{
+ let (slot,record)=removed.take()?;let i=usize::from(slot);
+ if i>=N||history[N-1].is_some(){return None;}
+ history.copy_within(i..N-1,i+1);history[i]=Some(record);Some(slot)
+}
 pub(super) const HISTORY_ENTRY:usize=20;
 pub(super) const DECIMAL_ENTRY:usize=22;
 const fn history_choice(x:i32,bottom:i32,width:i32,action:HistoryAction,label:&'static [u8])->LauncherChoice{
@@ -783,6 +795,12 @@ mod tests{
   assert!(c.memory_action(A::MemoryUndo));assert!(c.memory_action(A::MemoryAdd));
   assert_eq!(c.memory,Some(-14));assert!(!c.memory_action(A::MemoryRedo));
   assert!(c.memory_action(A::MemoryUndo));assert_eq!(c.memory,Some(-7));
+ }
+ #[test]fn shared_reduced_ratio_handles_all_signed_boundaries_without_wrap(){
+  assert_eq!(reduced_ratio(6,9),Some((2,3)));assert_eq!(reduced_ratio(-7,-3),Some((7,3)));
+  assert_eq!(reduced_ratio(7,-3),Some((-7,3)));assert_eq!(reduced_ratio(0,-5),Some((0,1)));
+  assert_eq!(reduced_ratio(i64::MIN,1),Some((i64::MIN,1)));assert_eq!(reduced_ratio(i64::MIN,-1),None);
+  assert_eq!(reduced_ratio(1,0),None);assert_eq!(reduced_ratio(i64::MIN,i64::MIN),Some((1,1)));
  }
  #[test]fn retained_mean_and_median_preserve_signed_remainders_and_extreme_values(){
   let mut c=Calculator::new();assert_eq!(c.history_stats(),None);

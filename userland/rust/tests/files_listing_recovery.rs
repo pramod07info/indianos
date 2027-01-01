@@ -1514,7 +1514,7 @@ fn reader_back_pointer_label_occupies_the_read_action_lane_only_when_not_editing
     assert_eq!(&rows[6].bytes()[16..],b"BACK");
     reader.begin_query();
     let rows=reader_fields(&reader,Page::Reader,b.selected(),b" ");
-    assert_eq!(rows[6].bytes(),b"ENTER OK  BS DELETE");
+    assert_eq!(rows[6].bytes(),b"ENT OK BS DEL UP BACK");
     reader.query_key(b's');reader.finish_query();
     let rows=reader_fields(&reader,Page::Reader,b.selected(),b" ");
     assert_eq!(rows[6].bytes(),b"X HEX  A LIST   BACK");
@@ -2303,7 +2303,7 @@ fn direct_reader_search_rule_choices_preserve_query_scope_and_existing_match_on_
     let hit=r.hit();
     r.choose_case(false);
     assert_eq!(r.hit(),hit);
-    for (second,page) in [(false,Page::ReaderSearchRules(false)),(true,Page::ReaderSearchRules(true))]{
+    for (second,page) in [(0,Page::ReaderSearchRules(0)),(1,Page::ReaderSearchRules(1)),(2,Page::ReaderSearchRules(2))]{
         for (slot,(choice,label)) in search_choices(second).into_iter().enumerate(){
             match choice{SearchChoice::Rule(rule)=>r.change_rule(rule),SearchChoice::Case(exact)=>r.choose_case(exact)}
             let rows=reader_fields(&r,page,None,b" ");
@@ -2312,7 +2312,7 @@ fn direct_reader_search_rule_choices_preserve_query_scope_and_existing_match_on_
             assert_eq!(r.query(),b"alpha");
         }
     }
-    assert!(r.tools.rule==MatchRule::Suffix);
+    assert!(r.tools.rule==MatchRule::LineEnd);
     assert!(r.tools.exact_case);
     assert_eq!(r.bytes(),b"alpha Alpha alphabet alpha");
 }
@@ -2452,4 +2452,218 @@ fn comparison_crc_native_view_names_old_and_new_limits_without_claiming_equality
     assert_eq!(view[3].bytes(),b"NEW CRC CBF43926");
     assert_eq!(view[4].bytes(),b"OLD FIRST 128 ONLY");
     assert_eq!(view[5].bytes(),b"NOT PROOF OF EQUALITY");
+}
+
+#[test]
+fn native_logical_line_views_distinguish_wrapping_endings_and_exact_jumps(){
+    use files_browser::reader::{Reader,Mode};
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();
+    let bytes=b"abcdefghijklmnopqrstuvwxyz\r\n\nlast\tline";
+    r.load(bytes,false);
+    r.move_by(1);assert_eq!(r.location(),20);
+    let before=(r.location(),r.tools.visit_position(),r.mode());
+    let summary=reader_fields(&r,Page::ReaderLines,None,b" ");
+    assert_eq!(summary.map(|f|f.bytes().to_vec()),[
+        b"READER TEXT LINES".to_vec(),b"LINES 3 ROWS 4".to_vec(),b"LF 1 CRLF 1".to_vec(),
+        b"EMPTY 1 TABS 1".to_vec(),b"LONGEST 26 BYTES".to_vec(),b"CAPTURE COMPLETE".to_vec(),
+        b"L LIST G LONG   BACK".to_vec(),
+    ]);
+    assert_eq!(r.logical_line_at_location(),0);
+    let list=reader_fields(&r,Page::ReaderLineList(2),None,b" ");
+    assert_eq!(list[1].bytes(),b"LINE 3/3 BYTE/LEN");assert_eq!(list[2].bytes(),b"  1:0/26 CRLF");
+    assert_eq!(list[3].bytes(),b"  2:28/0 LF");assert_eq!(list[4].bytes(),b"> 3:29/9 EOF");
+    assert_eq!((r.location(),r.tools.visit_position(),r.mode()),before);
+    assert!(!r.jump_logical_line(3));assert_eq!((r.location(),r.tools.visit_position(),r.mode()),before);
+    assert!(r.jump_logical_line(2));assert_eq!(r.location(),29);assert_eq!(r.mode(),Mode::Text);
+    assert_eq!(r.tools.visit_position(),(2,2));assert!(r.travel(false));assert_eq!(r.location(),20);
+    assert!(r.toggle_mode());assert_eq!(r.mode(),Mode::Hex);assert_eq!(r.logical_line_at_location(),0);
+    assert_eq!(reader_fields(&r,Page::ReaderLines,None,b" ").map(|f|f.bytes().to_vec()),summary.map(|f|f.bytes().to_vec()));
+    assert!(r.jump_logical_line(1));assert_eq!(r.location(),28);assert_eq!(r.mode(),Mode::Hex);
+    assert_eq!(r.bytes(),bytes);
+}
+
+#[test]
+fn logical_line_views_are_bounded_read_only_on_empty_binary_and_clipped_snapshots(){
+    use files_browser::reader::Reader;
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(&[b'x';129],false);
+    let view=reader_fields(&r,Page::ReaderLines,None,b" ");
+    assert_eq!(view[1].bytes(),b"LINES 1 ROWS 7");assert_eq!(view[4].bytes(),b"LONGEST 128 BYTES");
+    assert_eq!(view[5].bytes(),b"CLIPPED TAIL PARTIAL");
+    let list=reader_fields(&r,Page::ReaderLineList(0),None,b" ");assert_eq!(list[2].bytes(),b"> 1:0/128 TAIL");
+    r.load(&[b'\n';129],false);
+    let view=reader_fields(&r,Page::ReaderLines,None,b" ");assert_eq!(view[1].bytes(),b"LINES 128 ROWS 128");assert_eq!(view[5].bytes(),b"CAPTURE CLIPPED");
+    let last=reader_fields(&r,Page::ReaderLineList(127),None,b" ");assert_eq!(last[1].bytes(),b"LINE 128/128 BYTE/LEN");assert_eq!(last[3].bytes(),b"> 128:127/0 LF");
+    let mut partial=[b'x';129];partial[127]=b'\r';partial[128]=b'\n';r.load(&partial,false);
+    let view=reader_fields(&r,Page::ReaderLines,None,b" ");assert_eq!(view[2].bytes(),b"LF 0 CRLF 0");assert_eq!(view[4].bytes(),b"LONGEST 127 BYTES");assert_eq!(view[5].bytes(),b"CLIPPED TAIL PARTIAL");
+    for bytes in [b"".as_slice(),b"\x00\x01"]{
+        r.load(bytes,false);let view=reader_fields(&r,Page::ReaderLines,None,b" ");
+        assert_eq!(view[6].bytes(),b"                BACK");
+        let list=reader_fields(&r,Page::ReaderLineList(0),None,b" ");assert_eq!(list[2].bytes(),b"NO LINE SELECTED");
+        assert!(!r.jump_logical_line(0));
+    }
+}
+
+#[test]
+fn line_content_range_review_marks_only_exact_valid_bytes_and_preserves_old_selection(){
+    use files_browser::reader::{Reader,JumpUnit};
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();let bytes=b"first\r\n\nsecond\nthird";
+    r.load(bytes,false);
+    r.choose_jump(JumpUnit::Byte);r.digit(b'1');assert!(r.submit_jump());assert!(r.mark_range(false));
+    r.choose_jump(JumpUnit::Byte);r.digit(b'2');assert!(r.submit_jump());assert!(r.mark_range(true));
+    let before=(r.location(),r.tools.visit_position(),r.tools.anchor,r.tools.end);
+    let review=reader_fields(&r,Page::ReaderLineRange(2),None,b" ");
+    assert_eq!(review[0].bytes(),b"MARK LINE CONTENT");
+    assert_eq!(review[2].bytes(),b"OLD START 1");assert_eq!(review[3].bytes(),b"OLD END 2");
+    assert_eq!(review[4].bytes(),b"NEW 8 TO 13");assert_eq!(review[5].bytes(),b"LINE CONTENT ONLY");
+    assert_eq!((r.location(),r.tools.visit_position(),r.tools.anchor,r.tools.end),before);
+    let empty=reader_fields(&r,Page::ReaderLineRange(1),None,b" ");
+    assert_eq!(empty[1].bytes(),b"NO CONTENT TO MARK");assert_eq!(empty[6].bytes(),b"                CANCEL");
+    assert!(!r.mark_logical_line(1));assert!(!r.mark_logical_line(4));
+    assert_eq!((r.location(),r.tools.visit_position(),r.tools.anchor,r.tools.end),before);
+    assert!(r.mark_logical_line(2));assert_eq!(r.selected_range(),b"second");assert_eq!(r.location(),8);
+    assert_eq!(r.bytes(),bytes);assert!(r.travel(false));assert_eq!(r.location(),2);
+    assert!(r.mark_logical_line(0));assert_eq!(r.selected_range(),b"first");
+    let mut clipped=[b'x';129];clipped[127]=b'\r';clipped[128]=b'\n';
+    r.load(&clipped,false);
+    let view=reader_fields(&r,Page::ReaderLineRange(0),None,b" ");
+    assert_eq!(view[4].bytes(),b"NEW 0 TO 126");assert_eq!(view[5].bytes(),b"CAPTURED PREFIX ONLY");
+    assert!(r.mark_logical_line(0));assert_eq!(r.selected_range(),&[b'x';127]);
+    assert_eq!(r.bytes().len(),128);
+}
+
+#[test]
+fn reader_go_to_logical_line_is_distinct_from_wrapped_rows_and_rejects_truncated_digits(){
+    use files_browser::reader::{Reader,JumpUnit,Mode};
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(b"abcdefghijklmnopqrstuvwxyz\r\n\nlast",false);
+    r.choose_jump(JumpUnit::Row);r.digit(b'2');assert_eq!(r.jump_target(),Some(20));
+    r.choose_jump(JumpUnit::Line);for key in b"0020"{r.digit(*key);}
+    let before=(r.location(),r.tools.visit_position());
+    assert!(r.tools.jump_invalid);assert_eq!(r.jump_target(),None);assert!(!r.submit_jump());
+    assert_eq!(reader_fields(&r,Page::ReaderJump,None,b"TARGET OUT OF RANGE")[5].bytes(),b"3 DIGITS MAX BS FIX");
+    r.digit(b'1');assert_eq!(&r.tools.jump[..r.tools.jump_len],b"002");
+    r.digit(8);assert_eq!(r.jump_target(),Some(28));assert_eq!(reader_fields(&r,Page::ReaderJump,None,b" ")[1].bytes(),b"LINE > 002");
+    assert_eq!((r.location(),r.tools.visit_position()),before);
+    assert!(r.submit_jump());assert_eq!(r.location(),28);
+    assert!(r.toggle_mode());assert_eq!(r.mode(),Mode::Hex);
+    r.choose_jump(JumpUnit::Line);r.digit(b'3');assert_eq!(r.jump_target(),Some(29));assert!(r.submit_jump());assert_eq!(r.location(),29);
+    for unit in [JumpUnit::Byte,JumpUnit::Row,JumpUnit::Percent,JumpUnit::Line]{
+        r.choose_jump(unit);for key in b"0010"{r.digit(*key);}assert!(!r.submit_jump());assert_eq!(r.location(),29);
+        r.digit(127);assert!(r.jump_target().is_some());
+        r.choose_jump(unit);assert!(!r.tools.jump_invalid);assert_eq!(r.jump_target(),None);
+    }
+    r.load(&[b'\n';129],false);r.choose_jump(JumpUnit::Line);for key in b"128"{r.digit(*key);}
+    assert_eq!(r.jump_target(),Some(127));assert!(r.submit_jump());
+    r.choose_jump(JumpUnit::Line);r.digit(b'0');assert!(!r.submit_jump());
+    r.load(b"\0abc",false);r.choose_jump(JumpUnit::Line);r.digit(b'1');
+    assert!(!r.submit_jump());assert_eq!(r.location(),0);
+}
+
+#[test]
+fn longest_line_preview_selects_first_tie_and_nearest_uses_real_read_location(){
+    use files_browser::reader::{Reader,JumpUnit};
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(b"aa\nlongest\r\nlongest\nlast",false);
+    let summary=r.line_summary().unwrap();assert_eq!(summary.longest,7);assert_eq!(summary.longest_index,Some(1));
+    r.choose_jump(JumpUnit::Byte);for key in b"20"{r.digit(*key);}assert!(r.submit_jump());
+    let before=(r.location(),r.tools.visit_position(),r.tools.anchor,r.tools.end);
+    assert_eq!(r.logical_line_at_location(),3);
+    let longest=reader_fields(&r,Page::ReaderLineList(summary.longest_index.unwrap()),None,b" ");
+    assert_eq!(longest[1].bytes(),b"LINE 2/4 BYTE/LEN");assert_eq!(longest[3].bytes(),b"> 2:3/7 CRLF");
+    let nearest=reader_fields(&r,Page::ReaderLineList(r.logical_line_at_location()),None,b" ");
+    assert_eq!(nearest[1].bytes(),b"LINE 4/4 BYTE/LEN");
+    assert_eq!((r.location(),r.tools.visit_position(),r.tools.anchor,r.tools.end),before);
+    r.load(b"\n\r\n",false);assert_eq!(r.line_summary().unwrap().longest_index,Some(0));
+    r.load(b"",false);assert_eq!(r.line_summary().unwrap().longest_index,None);
+    r.load(b"\0",false);assert!(r.line_summary().is_none());
+}
+
+#[test]
+fn streamed_reader_navigation_matches_independent_full_row_table_at_every_offset(){
+    use files_browser::reader::{Reader,Mode,JumpUnit,Span};
+    fn legacy(bytes:&[u8],hex:bool)->Vec<Span>{
+        if hex{return (0..bytes.len()).step_by(4).map(|start|Span{start:start as u8,end:(start+4).min(bytes.len())as u8}).collect();}
+        let mut out=Vec::new();let mut line=0;
+        while line<bytes.len(){
+            let end=bytes[line..].iter().position(|&b|b==b'\n').map_or(bytes.len(),|n|line+n);
+            let content_end=if end>line&&bytes[end-1]==b'\r'{end-1}else{end};
+            if line==content_end{out.push(Span{start:line as u8,end:line as u8});}
+            else{for start in (line..content_end).step_by(20){out.push(Span{start:start as u8,end:(start+20).min(content_end)as u8});}}
+            line=end+1;
+        }
+        out
+    }
+    for size in 0..=129{
+        for kind in 0..4{
+            let bytes:Vec<_>=(0..size).map(|i|match kind{
+                0=>b'x',1=>b'\n',2=>if i%2==0{b'\r'}else{b'\n'},_=>if i%21==20{b'\n'}else{b'\t'},
+            }).collect();
+            let mut r=Reader::new();r.load(&bytes,false);
+            for hex in [false,true]{
+                if !hex&&!r.text_available(){continue;}
+                if (r.mode()==Mode::Hex)!=hex{assert!(r.toggle_mode());}
+                let expected=legacy(r.bytes(),hex);let (rows,count)=r.spans();
+                assert_eq!(&rows[..count],expected);
+                r.jump_edge(true);assert_eq!(r.selected(),expected.len().saturating_sub(1));
+                for offset in 0..r.bytes().len(){
+                    r.choose_jump(JumpUnit::Byte);for k in offset.to_string().bytes(){r.digit(k);}assert!(r.submit_jump());
+                    let rank=expected.iter().rposition(|s|s.start()<=offset).unwrap_or(0);
+                    assert_eq!(r.selected(),rank);assert_eq!(r.selected_offset(),expected[rank].start());assert_eq!(r.location(),offset);
+                    r.set_page_scope(true);let start=rank/3*3;let end=(start+3).min(expected.len())-1;let (visible,total)=r.visible_rows();
+                    assert_eq!(total,expected.len());
+                    assert_eq!(&visible[..end-start+1],&expected[start..=end]);
+                    assert!(visible[end-start+1..].iter().all(|span|*span==Span::default()));
+                    assert_eq!(r.tools.page_scope,Some(Span{start:expected[start].start,end:expected[end].end}));
+                }
+                for (rank,row) in expected.iter().enumerate(){
+                    r.choose_jump(JumpUnit::Row);for k in (rank+1).to_string().bytes(){r.digit(k);}
+                    assert_eq!(r.jump_target(),Some(row.start()));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn reader_query_overflow_never_applies_a_truncated_prefix_and_up_restores_exact_prior_search(){
+    use files_browser::reader::Reader;
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(b"abc abc abcdefghijkl",false);
+    r.begin_query();for key in b"abc"{r.query_key(*key);}assert!(r.finish_query());
+    assert!(r.seek_match(false));let old=(r.query().to_vec(),r.hit(),r.location(),r.tools.visit_position());
+    r.begin_query();for key in b"defghijklX"{r.query_key(*key);}
+    assert_eq!(r.query(),b"abcdefghijkl");assert!(r.query_invalid());assert_eq!(r.matches(),0);assert_eq!(r.scope_match_counts(),(0,0));
+    assert!(!r.finish_query());assert!(r.editing());
+    let view=reader_fields(&r,Page::Reader,None,b" ");assert_eq!(view[0].bytes(),b"READER TEXT     BS FIX");
+    assert_eq!(view[6].bytes(),b"MAX 12 BS FIX UP BACK");
+    r.query_key(b'Y');assert_eq!(r.query(),b"abcdefghijkl");
+    r.cancel_query();assert!(!r.editing());assert!(!r.query_invalid());
+    assert_eq!((r.query().to_vec(),r.hit(),r.location(),r.tools.visit_position()),old);
+    r.begin_query();for key in b"defghijklX"{r.query_key(*key);}
+    r.query_key(8);assert_eq!(r.query(),b"abcdefghijkl");assert!(!r.query_invalid());
+    assert!(r.finish_query());assert_eq!(r.matches(),1);
+    r.begin_query();r.query_key(8);r.cancel_query();assert_eq!(r.query(),b"abcdefghijkl");
+    r.begin_query();r.query_key(b'X');assert!(r.query_invalid());
+    r.load(b"new",true);assert!(!r.editing());assert!(!r.query_invalid());assert_eq!(r.query(),b"abcdefghijkl");
+}
+
+#[test]
+fn logical_line_search_modes_match_complete_separators_and_never_claim_clipped_line_ends(){
+    use files_browser::reader::{Reader,MatchRule};
+    let mut r=Reader::new();r.load(b"cat\r\ncatfish\nfishcat\nCAT\ncat",false);
+    r.begin_query();for k in b"cat"{r.query_key(*k);}r.finish_query();
+    for (rule,offsets) in [(MatchRule::WholeLine,vec![0,21,25]),(MatchRule::LineStart,vec![0,5,21,25]),(MatchRule::LineEnd,vec![0,17,21,25])]{
+        r.change_rule(rule);assert_eq!((0..r.matches()).map(|rank|r.match_offset(rank).unwrap()).collect::<Vec<_>>(),offsets);
+    }
+    r.choose_case(true);r.change_rule(MatchRule::WholeLine);assert_eq!(r.matches(),2);
+    let mut clipped=[b'x';129];clipped[124]=b'\n';clipped[125]=b'c';clipped[126]=b'a';clipped[127]=b't';
+    r.load(&clipped,true);assert_eq!(r.matches(),0);
+    r.change_rule(MatchRule::LineStart);assert_eq!(r.match_offset(0),Some(125));
+    r.change_rule(MatchRule::LineEnd);assert_eq!(r.matches(),0);
+    let mut split=[b'x';129];split[123]=b'\n';split[124]=b'c';split[125]=b'a';split[126]=b't';split[127]=b'\r';split[128]=b'\n';
+    r.load(&split,true);r.change_rule(MatchRule::WholeLine);assert_eq!(r.matches(),0);
+    r.load(b"cat\0cat",true);r.change_rule(MatchRule::LineStart);assert_eq!(r.matches(),0);
 }

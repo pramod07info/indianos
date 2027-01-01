@@ -2,7 +2,7 @@
 //! existing bounded input codes; no new keyboard or renderer authority.
 use super::{save_flow::{SaveFlow,Phase,ResultState},Name,Request,BODY_LIMIT,NAME_LIMIT};
 use crate::terminal_fs::edit_note_name;
-use super::{draft::BoundedDraft,document_view::{BoundedLayout,Row},large_save,large_request::{self,Ids},selection::{Selection,Clipboard},find::Find};
+use super::{draft::BoundedDraft,document_view::{BoundedLayout,Row},large_save,large_request::{self,Ids},selection::{Selection,Clipboard},find::Find,navigation::GoTo};
 
 pub trait LayoutAccess{
     fn rows(&self)->&[Row];
@@ -74,7 +74,7 @@ const CELLS:usize=22;
 const UP:u8=0x10;
 const DOWN:u8=0x0e;
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
-enum Screen{Edit,Tools,Select,FindQuery,FindReview,CopyName,Preview,Waiting,Receipt,Uncertain,Verifying,Discard(bool)}
+enum Screen{Edit,Tools,GoTo,Select,FindQuery,FindReview,CopyName,Preview,Waiting,Receipt,Uncertain,Verifying,Discard(bool)}
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub enum Action<R=Request>{Paint,Request(R),Return}
 
@@ -97,7 +97,7 @@ fn two(n:usize)->[u8;2]{[b'0'+(n/10%10) as u8,b'0'+(n%10) as u8]}
 fn three(n:usize)->[u8;3]{[b'0'+(n/100%10) as u8,b'0'+(n/10%10) as u8,b'0'+(n%10) as u8]}
 
 pub struct Editor<F:Flow=SaveFlow>{
-    flow:F,copy:Option<F>,ids:Ids,display_large:bool,selection:Option<Selection>,clipboard:Clipboard,find:Find,copy_name:[u8;NAME_LIMIT],copy_len:usize,
+    flow:F,copy:Option<F>,ids:Ids,display_large:bool,selection:Option<Selection>,clipboard:Clipboard,find:Find,goto:GoTo,copy_name:[u8;NAME_LIMIT],copy_len:usize,
     copy_blocked:bool,screen:Screen,view_page:usize,
     message:Option<&'static [u8]>,fields:Fields,
 }
@@ -115,7 +115,7 @@ impl LargeEditor{
 }
 impl<F:Flow> Editor<F>{
     fn start(name:Name,new:bool,bytes:&[u8])->Option<Self>{
-        let mut editor=Self{flow:F::open(name,new,bytes)?,copy:None,ids:Ids::new(),display_large:F::LARGE,selection:None,clipboard:Clipboard::new(),find:Find::new(),
+        let mut editor=Self{flow:F::open(name,new,bytes)?,copy:None,ids:Ids::new(),display_large:F::LARGE,selection:None,clipboard:Clipboard::new(),find:Find::new(),goto:GoTo::new(),
             copy_name:[0;NAME_LIMIT],copy_len:0,copy_blocked:false,screen:Screen::Edit,
             view_page:0,message:None,fields:Fields::empty()};
         editor.render();Some(editor)
@@ -123,7 +123,7 @@ impl<F:Flow> Editor<F>{
     pub fn fields(&self)->[&[u8];4]{self.fields.fields()}
     pub fn document_rows(&self)->[bool;3]{
         match self.screen{
-            Screen::Tools=>[false;3],Screen::Select=>[false,true,true],Screen::FindQuery|Screen::FindReview=>[false,true,false],
+            Screen::Tools|Screen::GoTo=>[false;3],Screen::Select=>[false,true,true],Screen::FindQuery|Screen::FindReview=>[false,true,false],
             Screen::CopyName=>[false,true,false],
             _=>[true;3],
         }
@@ -155,6 +155,23 @@ impl<F:Flow> Editor<F>{
             else{(self.view_page+1).min(count-1)};
     }
     fn render(&mut self){
+        if self.screen==Screen::GoTo{
+            let draft=self.flow.draft();let length=draft.bytes().len();
+            let mut title=*b"GO BYTE 000/000";
+            title[8..11].copy_from_slice(&three(draft.cursor()));title[12..15].copy_from_slice(&three(length));
+            self.fields.set(0,&title);
+            let mut input=*b"BYTE --- H HOME E END";
+            let digits=self.goto.digits();input[5..5+digits.len()].copy_from_slice(digits);
+            self.fields.set(1,&input);
+            if let Some(target)=self.goto.target(length){
+                if let Some((row,col))=super::document_view::locate_direct(draft.bytes(),target){
+                    let mut preview=*b"ROW 000 COL 00";
+                    preview[4..7].copy_from_slice(&three(row+1));preview[12..14].copy_from_slice(&two(col+1));
+                    self.fields.set(2,&preview);
+                }else{self.fields.set(2,b"OFFSET OUT OF RANGE");}
+            }else{self.fields.set(2,if self.goto.overflow(){b"MAX THREE DIGITS"}else if digits.is_empty(){b"TYPE BYTE OFFSET"}else{b"OFFSET OUT OF RANGE"});}
+            self.fields.set(3,self.message.unwrap_or(b"ENT GO TAB BACK UP DN"));return;
+        }
         if matches!(self.screen,Screen::FindQuery|Screen::FindReview){
             let text=self.flow.draft().bytes();let count=self.find.count(text);
             self.fields.set(1,self.find.query());
@@ -190,7 +207,7 @@ impl<F:Flow> Editor<F>{
             Screen::Preview|Screen::Waiting=>b"SAVE ",
             Screen::Receipt if is_copy=>b"COPIED ",
             Screen::Receipt=>b"SAVED ",Screen::Uncertain=>b"UNKNOWN ",Screen::Verifying=>b"VERIFY ",
-            Screen::Discard(_)=>b"DISCARD ",Screen::Tools|Screen::Select|Screen::FindQuery|Screen::FindReview|Screen::CopyName=>b"",
+            Screen::Discard(_)=>b"DISCARD ",Screen::Tools|Screen::GoTo|Screen::Select|Screen::FindQuery|Screen::FindReview|Screen::CopyName=>b"",
         };
         let draft=flow.draft();
         let layout=draft.layout();
@@ -204,7 +221,7 @@ impl<F:Flow> Editor<F>{
                 let mut title=*b"TOOLS R00 C00 C COPY";title[7..9].copy_from_slice(&two(row+1));
                 title[11..13].copy_from_slice(&two(col+1));self.fields.set(0,&title);
             }
-            self.fields.set(1,b"L LEFT R RIGHT");
+            self.fields.set(1,b"L LEFT R RIGHT G GO");
             self.fields.set(2,if self.display_large{b"U UNDO Y REDO F FIND"}else{b"U UNDO Y REDO"});
             self.fields.set(3,self.message.unwrap_or(if self.display_large{b"UP/DN S SEL P PST TAB"}else{b"PREV NEXT TAB EDIT"}));
             return;
@@ -255,7 +272,7 @@ impl<F:Flow> Editor<F>{
             Screen::Verifying=>self.fields.set(3,b"READING EXACT BODY"),
             Screen::Discard(false)=>self.fields.set(3,b"D DISCARD TAB KEEP"),
             Screen::Discard(true)=>self.fields.set(3,b"D DROP LOCAL TAB KEEP"),
-            Screen::Tools|Screen::FindQuery|Screen::FindReview|Screen::CopyName=>unreachable!(),
+            Screen::Tools|Screen::GoTo|Screen::FindQuery|Screen::FindReview|Screen::CopyName=>unreachable!(),
         }
     }
     /// A click on an actual visible document cell places the insertion
@@ -291,6 +308,14 @@ impl<F:Flow> Editor<F>{
             // Tools: the printed, nonoverlapping local action buttons.
             (Screen::Tools,1,0..=5)=>b'l',
             (Screen::Tools,1,7..=13)=>b'r',
+            (Screen::Tools,1,15..=18)=>b'g',
+            // Local Go To: preview endpoints and confirm cursor only.
+            (Screen::GoTo,1,9..=14)=>b'h',
+            (Screen::GoTo,1,16..=20)=>b'e',
+            (Screen::GoTo,3,0..=5)=>b'\n',
+            (Screen::GoTo,3,7..=14)=>b'\t',
+            (Screen::GoTo,3,16..=17)=>UP,
+            (Screen::GoTo,3,19..=20)=>DOWN,
             (Screen::Tools,2,0..=5)=>b'u',
             (Screen::Tools,2,7..=12)=>b'y',
             (Screen::Tools,2,14..=19) if self.display_large=>b'f',
@@ -365,6 +390,7 @@ impl<F:Flow> Editor<F>{
             },
             Screen::Tools=>{
                 if key==b'\t'{self.screen=Screen::Edit;}
+                else if matches!(key,b'g'|b'G'){self.goto=GoTo::new();self.screen=Screen::GoTo;}
                 else if matches!(key,b'c'|b'C'){
                     if self.bytes().is_empty(){self.message=Some(b"ENTER SOME TEXT");}
                     else{
@@ -394,6 +420,30 @@ impl<F:Flow> Editor<F>{
                         UP=>{d.vertical(-1);},DOWN=>{d.vertical(1);},_=>{},
                     }
                 }
+            },
+            Screen::GoTo=>{
+                if key==b'\t'{self.goto=GoTo::new();self.screen=Screen::Tools;}
+                else if enter{
+                    if let Some(offset)=self.goto.target(self.flow.draft().bytes().len()){
+                        if self.flow.edit().is_some_and(|d|d.place(offset)){
+                            self.goto=GoTo::new();self.screen=Screen::Tools;self.message=Some(b"CURSOR MOVED");
+                        }
+                    }
+                }else if matches!(key,b'h'|b'H'){self.goto.set(0);}
+                else if matches!(key,b'e'|b'E'){self.goto.set(self.flow.draft().bytes().len());}
+                else if matches!(key,UP|DOWN){
+                    let draft=self.flow.draft();let layout=draft.layout();
+                    // Empty input starts at the actual caret. A mistyped
+                    // target is never silently replaced by an arrow.
+                    let selected=if self.goto.digits().is_empty()&&!self.goto.overflow(){Some(draft.cursor())}else{self.goto.target(draft.bytes().len())};
+                    if let Some((row,col))=selected.and_then(|n|layout.locate(n)){
+                        let next=if key==UP{row.checked_sub(1)}else{row.checked_add(1)};
+                        if let Some(span)=next.and_then(|i|layout.rows().get(i)){
+                            self.goto.set(usize::from(span.start)+col.min(usize::from(span.end-span.start)));
+                        }
+                    }
+                }
+                else{self.goto.edit(key);}
             },
             Screen::FindQuery=>{
                 if key==b'\t'{self.find=Find::new();self.screen=Screen::Tools;}
@@ -527,6 +577,97 @@ mod tests{
     use super::*;
     use super::super::{Body,ReadReply,receipt::MutationReceipt};
     fn name()->Name{Name::parse(b"draft").unwrap()}
+    #[test]
+    fn long_note_goto_previews_soft_wrap_boundary_and_rejects_out_of_range_without_writing(){
+        let text=b"abcdefghijklmnopqrstZ\nend  ";
+        let mut e=LargeEditor::open_large(name(),true,text).unwrap();
+        e.key(UP);assert_eq!(e.fields()[1],b"L LEFT R RIGHT G GO");
+        assert!(e.pointer_cell(1,15));assert_eq!(e.fields()[0],b"GO BYTE 000/027");
+        assert_eq!(e.fields()[2],b"TYPE BYTE OFFSET");
+        assert_eq!(e.document_rows(),[false;3]);assert_eq!(e.selection_masks(),[0;3]);
+        for &b in b"20"{assert_eq!(e.key(b),Action::Paint);}
+        assert_eq!(e.fields()[2],b"ROW 002 COL 01");
+        assert_eq!(e.flow.draft().cursor(),0);
+        e.key(b'\t');assert_eq!(e.flow.draft().cursor(),0);assert_eq!(e.bytes(),text);
+        e.key(b'g');for &b in b"999"{e.key(b);}
+        assert_eq!(e.fields()[2],b"OFFSET OUT OF RANGE");
+        assert_eq!(e.key(b'\n'),Action::Paint);assert_eq!(e.flow.draft().cursor(),0);
+        e.key(b'4');assert_eq!(e.fields()[2],b"MAX THREE DIGITS");
+        e.key(b'\n');assert_eq!(e.flow.draft().cursor(),0);
+        assert!(e.pointer_cell(1,16));assert_eq!(e.fields()[2],b"ROW 003 COL 06");
+        assert!(e.pointer_cell(3,1));assert_eq!(e.flow.draft().cursor(),text.len());
+        assert_eq!(e.bytes(),text);
+        assert_eq!(e.phase(),Phase::Editing);
+    }
+    #[test]
+    fn goto_adjacent_visual_row_preview_clamps_columns_never_mutates_caret(){
+        let original=b"abcdefghijklmnopqrstZ\nend";
+        let mut e=LargeEditor::open_large(name(),true,original).unwrap();
+        assert!(e.flow.edit().unwrap().place(18));
+        e.key(UP);e.key(b'g');assert_eq!(e.fields()[3],b"ENT GO TAB BACK UP DN");
+        // Next visual row contains only Z followed by a hard LF.
+        assert!(e.pointer_cell(3,19));
+        assert_eq!(e.fields()[1],b"BYTE 021 H HOME E END");
+        assert_eq!(e.fields()[2],b"ROW 002 COL 02");
+        assert_eq!(e.flow.draft().cursor(),18);
+        e.key(DOWN);assert_eq!(e.fields()[1],b"BYTE 023 H HOME E END");
+        assert_eq!(e.fields()[2],b"ROW 003 COL 02");
+        e.key(b'\t');assert_eq!(e.flow.draft().cursor(),18);assert_eq!(e.bytes(),original);
+        e.key(b'g');for &b in b"999"{e.key(b);}
+        e.key(UP);assert_eq!(e.fields()[1],b"BYTE 999 H HOME E END");assert_eq!(e.fields()[2],b"OFFSET OUT OF RANGE");
+        e.key(b'h');e.key(DOWN);e.key(b'\n');assert_eq!(e.flow.draft().cursor(),20);
+        assert_eq!(e.bytes(),original);
+    }
+    #[test]
+    fn compact_multiline_goto_preserves_draft_undo_and_legacy_confirmation(){
+        let text=b"one\ntwo";
+        let mut e=Editor::open(name(),true,text).unwrap();
+        assert_eq!(e.key(b'!'),Action::Paint);
+        let edited=e.bytes().to_vec();assert_eq!(edited,b"!one\ntwo");
+        e.key(UP);e.key(b'g');e.key(b'e');assert_eq!(e.fields()[1],b"BYTE 008 H HOME E END");
+        assert_eq!(e.key(b'\n'),Action::Paint);assert_eq!(e.flow.draft().cursor(),8);
+        assert_eq!(e.bytes(),edited.as_slice());
+        e.key(b'u');assert_eq!(e.bytes(),text);assert_eq!(e.flow.draft().cursor(),0);
+        e.key(b'y');assert_eq!(e.bytes(),edited.as_slice());assert_eq!(e.flow.draft().cursor(),8);
+        e.key(b'\t');assert_eq!(e.key(b'\n'),Action::Paint);
+        assert_eq!(e.phase(),Phase::Preview);
+    }
+    #[test]
+    fn all_exact_multiline_cursor_offsets_preview_independent_wrapping_oracle_without_storage(){
+        fn expected(text:&[u8],target:usize)->(usize,usize){
+            let mut row=1;let mut start=0;
+            for i in 0..target{
+                if text[i]==b'\n'{
+                    row+=1;start=i+1;
+                }else if i+1-start==20&&i+1<text.len()&&text[i+1]!=b'\n'{
+                    row+=1;start=i+1;
+                }
+            }
+            (row,target-start+1)
+        }
+        fn verify<F:Flow>(mut e:Editor<F>,text:&[u8]) where F::Request:core::fmt::Debug{
+            e.key(UP);
+            for target in 0..=text.len(){
+                let previous=e.flow.draft().cursor();
+                assert_eq!(e.key(b'g'),Action::Paint);
+                for &b in format!("{target:03}").as_bytes(){assert_eq!(e.key(b),Action::Paint);}
+                let (row,col)=expected(text,target);
+                assert_eq!(e.fields()[2],format!("ROW {row:03} COL {col:02}").as_bytes());
+                assert_eq!(e.flow.draft().cursor(),previous);
+                assert_eq!(e.bytes(),text);
+                assert_eq!(e.key(b'\n'),Action::Paint);
+                assert_eq!(e.flow.draft().cursor(),target);
+                assert_eq!(e.bytes(),text);
+                assert_eq!(e.phase(),Phase::Editing);
+            }
+        }
+        let compact=b"abcdefghijklmnopqrst\nsecond row   ";
+        verify(Editor::open(name(),true,compact).unwrap(),compact);
+        for text in [&[b'x';256][..],&[b'\n';256][..],b"abcdefghijklmnopqrstZ\n\nspaces   and wraps here more words\n".as_slice()]{
+            verify(LargeEditor::open_large(name(),true,text).unwrap(),text);
+        }
+        verify(LargeEditor::open_large(name(),true,b"").unwrap(),b"");
+    }
     #[test]
     fn native_larger_find_is_readonly_until_explicit_match_selection(){
         let text=b"Cat CAT cats cat";

@@ -715,6 +715,29 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         if suffix=="policy":x,offset,count=42,157,306
         else:x,offset,count=174,{"before":249,"numerator":226,"denominator":203,"after":180}[suffix],174
         y=height-offset
+    elif field.startswith("transform-recovery-"):
+        suffix=field.removeprefix("transform-recovery-")
+        x,offset,count={"current":(174,249,174),"next":(174,203,174),
+                        "next-label":(42,203,124),"note":(42,157,306)}[suffix]
+        y=height-offset
+    elif field.startswith("percent-summary-"):
+        suffix=field.removeprefix("percent-summary-")
+        if suffix in ("base","input"):
+            x,offset,count=150,{"base":249,"input":226}[suffix],132
+        else:
+            kind,slot=suffix.split("-")
+            index=int(slot)
+            if not 0<=index<5 or kind not in ("value","accuracy"):
+                raise AssertionError("invalid percentage summary field")
+            x,count=(150,132) if kind=="value" else (286,62)
+            offset=203-index*23
+        y=height-offset
+    elif field.startswith("percent-review-"):
+        suffix=field.removeprefix("percent-review-")
+        x,offset,count={"base":(174,249,174),"input":(174,226,174),
+                        "result":(174,203,174),"accuracy":(42,180,306),
+                        "formula":(42,157,306)}[suffix]
+        y=height-offset
     elif field.startswith("unit-review-"):
         suffix=field.removeprefix("unit-review-")
         x,offset,count=42,{"source":249,"input":226,"destination":203,"result":180,"accuracy":157}[suffix],306
@@ -724,6 +747,34 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x,offset,count={"register":(174,249,174),"input":(174,226,174),"next":(174,203,174),
                         "next-label":(42,203,124),"status":(42,203,306)}[suffix]
         y=height-offset
+    elif field.startswith("decimal-ratio-"):
+        suffix=field.removeprefix("decimal-ratio-")
+        x,offset,count={"result":(174,249,174),"numerator":(174,226,174),"denominator":(174,203,174),
+                        "remainder":(174,180,174),"remainder-den":(174,157,174),
+                        "accuracy":(42,134,306),"units":(42,111,306)}[suffix]
+        y=height-offset
+    elif field.startswith("decimal-record-memory-"):
+        suffix=field.removeprefix("decimal-record-memory-")
+        x,offset,count={"register":(174,249,174),"record":(174,226,174),"next":(174,203,174),
+                        "accuracy":(42,180,306),"note":(42,157,306),"next-label":(42,203,124)}[suffix]
+        y=height-offset
+    elif field.startswith("decimal-summary-"):
+        suffix=field.removeprefix("decimal-summary-")
+        if suffix=="policy":x,offset,count=42,134,306
+        else:x,offset,count=174,{"count":249,"min":226,"max":203,"total":180,"truncated":157}[suffix],174
+        y=height-offset
+    elif field.startswith("decimal-stats-"):
+        suffix=field.removeprefix("decimal-stats-")
+        if suffix=="policy":x,offset,count=42,111,306
+        else:
+            index=int(suffix)
+            if not 0<=index<6:raise AssertionError("invalid decimal exact statistic")
+            x,offset,count=174,249-index*23,174
+        y=height-offset
+    elif field=="decimal-history-title":
+        x,y,count=36,height-281,204
+    elif field in ("decimal-history-recover-label","decimal-history-remove-label"):
+        x,y,count=258,height-284,80
     elif field.startswith("decimal-history-"):
         suffix=field.removeprefix("decimal-history-")
         if suffix=="accuracy":
@@ -942,7 +993,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     x, y = x + offset[0], y + offset[1]
     if x < 0 or y < 0 or x + count > image[0] or y + 14 > image[1]:
         raise AssertionError("translated graphical text field exceeds framebuffer")
-    pitch = 11 if field in ("calculator-memory-sub-label","converter-hex-bases") else 12
+    pitch = 11 if field in ("calculator-memory-sub-label","converter-hex-bases","decimal-history-recover-label") else 12
     if not expected or not expected.isascii() or ((len(expected) - 1) * pitch + 10 if pitch == 11 else len(expected) * 12) > count:
         raise AssertionError("unsupported graphical text expectation")
     if document_face and (field!="terminal" or offset not in ((0,-58),(0,-38),(0,-19))):
@@ -958,7 +1009,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected", "organizer-drag-snap-on", "organizer-drag-lock-files-on", "drag-settings-snap-on", "drag-settings-files-locked", "drag-settings-term-locked")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
+    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-ratio-", "decimal-record-memory-", "decimal-summary-", "decimal-stats-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "percent-review-", "percent-summary-", "transform-recovery-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "palette-visibility-result",
@@ -4390,6 +4441,17 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     acknowledged_key(session, "ret", action)
     acknowledged_key(session, "j", action)
     expect(shot("reader-search-hit"), 5, "MATCHES 1 AT BYTE 0")
+    acknowledged_key(session,"f",action)
+    for key in "qqqqqqqq":acknowledged_key(session,key,action)
+    long_query=shot("reader-search-too-long")
+    expect(long_query,0,"READER TEXT     BS FIX")
+    expect(long_query,5,"FIND QUIETQQQQQQQ")
+    expect(long_query,6,"MAX 12 BS FIX UP BACK")
+    acknowledged_key(session,"ret",action)
+    expect(shot("reader-search-rejected-inert"),6,"MAX 12 BS FIX UP BACK")
+    acknowledged_key(session,"up",action)
+    expect(shot("reader-search-cancel-exact"),5,"MATCHES 1 AT BYTE 0")
+
     # Match list is a read-only preview of the captured snapshot. It moves
     # the reader only after Enter, and includes the exact byte offset.
     acknowledged_key(session, "c", action)
@@ -4448,6 +4510,28 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     expect(info, 0, "READER INFO")
     expect(info, 2, "SIZE 10 BYTES")
     expect(info, 5, "BOOKMARK BYTE 4")
+    acknowledged_key(session,"l",action)
+    lines=shot("reader-logical-lines")
+    for row,label in ((0,"READER TEXT LINES"),(1,"LINES 1 ROWS 1"),(2,"LF 0 CRLF 0"),
+                      (3,"EMPTY 0 TABS 0"),(4,"LONGEST 10 BYTES"),(5,"CAPTURE COMPLETE")):
+        expect(lines,row,label)
+    acknowledged_key(session,"g",action)
+    logical=shot("reader-logical-line-list")
+    expect(logical,0,"LOGICAL LINES")
+    expect(logical,1,"LINE 1/1 BYTE/LEN")
+    expect(logical,2,"> 1:0/10 EOF")
+    for key in ("down","n","e","up","c"):
+        acknowledged_key(session,key,action)
+    expect(shot("reader-logical-line-bounded"),2,"> 1:0/10 EOF")
+    acknowledged_key(session,"r",action)
+    line_range=shot("reader-logical-mark-review")
+    expect(line_range,0,"MARK LINE CONTENT")
+    expect(line_range,4,"NEW 0 TO 9")
+    expect(line_range,5,"LINE CONTENT ONLY")
+    acknowledged_key(session,"tab",action)
+    expect(shot("reader-logical-mark-cancel"),2,"> 1:0/10 EOF")
+    for _ in range(2):acknowledged_key(session,"tab",action)
+    expect(shot("reader-logical-line-info-return"),5,"BOOKMARK BYTE 4")
     acknowledged_key(session, "tab", action)
     acknowledged_key(session, "h", action)
     expect(shot("reader-help"), 0, "READER HELP 1/2")
@@ -4459,6 +4543,21 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
 
     acknowledged_key(session, "l", action)
     expect(shot("reader-go-to"), 0, "READER GO TO")
+    # The foreground Files pane admits ASCII digits, including 0, while
+    # acknowledged_key intentionally retains its narrower Terminal-key
+    # contract. Require the same real PID2 acknowledgement for each digit.
+    for digit in ("0","0","1","0"):
+        boundary=len(session.output)
+        session.hmp(f"sendkey {digit} 80")
+        session.until(action,20,since=boundary)
+    rejected=shot("reader-go-to-digit-rejected")
+    expect(rejected,1,"BYTE > 001")
+    expect(rejected,5,"3 DIGITS MAX BS FIX")
+    acknowledged_key(session,"ret",action)
+    expect(shot("reader-go-to-rejected-inert"),5,"3 DIGITS MAX BS FIX")
+    acknowledged_key(session,"backspace",action)
+    expect(shot("reader-go-to-rejected-recovered"),5,"TARGET BYTE 1")
+    acknowledged_key(session,"b",action)
     acknowledged_key(session, "1", action)
     target=shot("reader-go-to-byte")
     expect(target, 1, "BYTE > 1")
@@ -4953,7 +5052,12 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     verify_text_pixels(shot("help-hindi-return"),"settings-title","GETTING STARTED")
     click(park, (100, height - 82))  # Back to Shortcuts.
     click(park, (115, height - 180))  # Open the actual Guided Help practice topic.
+    # Compact center obscures the rightmost feedback glyph. Retain the
+    # full independent text oracle before resuming the original search park.
+    practice_park = (width - 8, height // 2) if width < 1000 else park
+    move_pointer(session, park, practice_park)
     practice = shot("help-practice")
+    move_pointer(session, practice_park, park)
     verify_text_pixels(practice, "settings-title", "INPUT PRACTICE")
     verify_text_pixels(practice, "help-feedback", "TRY KEYS AND TARGET BELOW")
     focus_ack = "desktop Apps keyboard focus advanced"
@@ -6091,16 +6195,27 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(truncated_decimal,"decimal-calc-status","RESULT TRUNCATED")
     click(utility_park,(310,height-274))
     decimal_list=shot("decimal-history-list")
-    verify_text_pixels(decimal_list,"settings-title","DECIMAL HISTORY")
+    verify_text_pixels(decimal_list,"decimal-history-title","DECIMAL HISTORY")
+    verify_text_pixels(decimal_list,"decimal-history-recover-label","RECOVER")
     verify_text_pixels(decimal_list,"calculator-history-row-0","1 TRUNC 2.333")
     click(utility_park,(100,height-236))
     decimal_record=shot("decimal-history-item")
-    verify_text_pixels(decimal_record,"settings-title","DECIMAL ITEM")
+    verify_text_pixels(decimal_record,"decimal-history-title","DECIMAL ITEM")
+    verify_text_pixels(decimal_record,"decimal-history-remove-label","REMOVE")
     for field,value in (("first","7"),("operator","DIV"),("second","3"),("result","2.333"),
                         ("accuracy","TRUNCATED 3 PLACES")):
         verify_text_pixels(decimal_record,"decimal-history-"+field,value)
     enter_utility("9","x","equal")
     verify_text_pixels(shot("decimal-history-inert"),"decimal-history-result","2.333")
+    click(utility_park,(100,height-120))
+    exact_ratio=shot("decimal-exact-ratio")
+    verify_text_pixels(exact_ratio,"settings-title","DEC EXACT RATIO")
+    for field,value in (("result","2.333"),("numerator","7"),("denominator","3"),("remainder","1"),
+                        ("remainder-den","3"),("accuracy","TRUNCATED 3 PLACES"),("units","REM IN .001 UNITS")):
+        verify_text_pixels(exact_ratio,"decimal-ratio-"+field,value)
+    enter_utility("9","x","equal")
+    click(utility_park,(100,height-66))
+    verify_text_pixels(shot("decimal-exact-ratio-back"),"decimal-history-title","DECIMAL ITEM")
     click(utility_park,(100,height-58))
     staged_decimal=shot("decimal-history-replay-staged")
     for field,value in (("first","7"),("operator","DIV"),("value","3"),("status","PRESS EQUAL")):
@@ -6196,6 +6311,130 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     busy_unit=shot("unit-review-busy-input-kept")
     verify_text_pixels(busy_unit,"decimal-calc-first","9")
     verify_text_pixels(busy_unit,"decimal-calc-value","1")
+    # Native percentage tools re-use the existing memory register, not a
+    # separate calculator. Keep the pending decimal expression until clear.
+    click(utility_park,(310,height-274));click(utility_park,(190,height-58))
+    verify_text_pixels(shot("percent-menu"),"settings-title","PERCENT TOOLS")
+    press("ret",selected)
+    busy_percent=shot("percent-busy-review")
+    verify_text_pixels(busy_percent,"settings-title","PERCENT OF")
+    verify_text_pixels(busy_percent,"percent-review-formula","PENDING EXPRESSION KEPT")
+    click(utility_park,(250,height-90))
+    verify_text_pixels(shot("percent-busy-use-blocked"),"settings-title","PERCENT OF")
+    click(utility_park,(100,height-90));click(utility_park,(100,height-66));click(utility_park,(100,height-90))
+    verify_text_pixels(shot("percent-busy-input-kept"),"decimal-calc-first","9")
+    enter_utility("x","2","0","0")
+    click(utility_park,(310,height-274));click(utility_park,(100,height-58));press("ret",selected)
+    click(utility_park,(100,height-61));click(utility_park,(100,height-90))
+    enter_utility("x","1","5")
+    click(utility_park,(310,height-274));click(utility_park,(190,height-58))
+    click(utility_park,(250,height-66))
+    all_percent=shot("percent-compare-all")
+    verify_text_pixels(all_percent,"settings-title","PERCENT SUMMARY")
+    verify_text_pixels(all_percent,"percent-summary-base","200")
+    verify_text_pixels(all_percent,"percent-summary-input","15")
+    for slot,value in enumerate(("30","7.5","-92.5","230","170")):
+        verify_text_pixels(all_percent,f"percent-summary-value-{slot}",value)
+        verify_text_pixels(all_percent,f"percent-summary-accuracy-{slot}","EXACT")
+    enter_utility("9","x","equal") # No typing or result transfer from Compare All.
+    verify_text_pixels(shot("percent-summary-input-kept"),"percent-summary-input","15")
+    press("ret",selected)
+    click(utility_park,(100,height-236))
+    percent_of=shot("percent-of-base")
+    for field,value in (("base","200"),("input","15"),("result","30"),("accuracy","EXACT RESULT"),
+                        ("formula","BASE X RATE / 100")):
+        verify_text_pixels(percent_of,"percent-review-"+field,value)
+    press("ret",selected) # Back is focused, not Use Result.
+    click(utility_park,(100,height-100))
+    discount=shot("percent-discount")
+    verify_text_pixels(discount,"settings-title","PERCENT SUBTRACT")
+    verify_text_pixels(discount,"percent-review-result","170")
+    click(utility_park,(250,height-90))
+    applied_percent=shot("percent-explicit-use")
+    verify_text_pixels(applied_percent,"decimal-calc-value","170")
+    verify_text_pixels(applied_percent,"decimal-calc-status","PERCENT EXACT")
+    click(utility_park,(310,height-274));click(utility_park,(300,height-274))
+    recover_percent=shot("percent-value-recovery")
+    verify_text_pixels(recover_percent,"settings-title","VALUE RECOVERY")
+    for field,value in (("current","170"),("next-label","UNDO TO"),("next","15"),("note","MEMORY AND HISTORY KEPT")):
+        verify_text_pixels(recover_percent,"transform-recovery-"+field,value)
+    enter_utility("9","x","equal")
+    click(utility_park,(250,height-90))
+    undone_percent=shot("percent-value-undo")
+    for field,value in (("current","15"),("next-label","REDO TO"),("next","170")):
+        verify_text_pixels(undone_percent,"transform-recovery-"+field,value)
+    click(utility_park,(250,height-90))
+    redone_percent=shot("percent-value-redo")
+    verify_text_pixels(redone_percent,"transform-recovery-current","170")
+    verify_text_pixels(redone_percent,"transform-recovery-next-label","UNDO TO")
+    click(utility_park,(100,height-90));click(utility_park,(100,height-90))
+    verify_text_pixels(shot("percent-value-redone-kept"),"decimal-calc-value","170")
+    # Restore the independent decimal expression expected by the later mode test.
+    enter_utility("x","9","shift-equal","1")
+    click(utility_park,(310,height-274));click(utility_park,(100,height-203));click(utility_park,(300,height-274))
+    remove_decimal=shot("decimal-history-remove-preview")
+    verify_text_pixels(remove_decimal,"settings-title","REMOVE DEC ITEM")
+    verify_text_pixels(remove_decimal,"decimal-history-result","2.333")
+    verify_text_pixels(remove_decimal,"decimal-history-accuracy","TRUNCATED 3 PLACES")
+    press("ret",selected)
+    verify_text_pixels(shot("decimal-history-remove-cancel"),"decimal-history-title","DECIMAL ITEM")
+    click(utility_park,(300,height-274));click(utility_park,(250,height-90))
+    verify_text_pixels(shot("decimal-history-removed"),"calculator-history-row-1","2 RESULT 0.3")
+    click(utility_park,(300,height-274));click(utility_park,(100,height-56))
+    restore_decimal=shot("decimal-history-restore-preview")
+    verify_text_pixels(restore_decimal,"settings-title","REMOVED DEC ITEM")
+    verify_text_pixels(restore_decimal,"decimal-history-result","2.333")
+    verify_text_pixels(restore_decimal,"decimal-history-accuracy","TRUNCATED 3 PLACES")
+    click(utility_park,(250,height-90))
+    verify_text_pixels(shot("decimal-history-restored"),"calculator-history-row-1","2 TRUNC 2.333")
+    click(utility_park,(100,height-90))
+    retained_decimal=shot("decimal-history-remove-pending-kept")
+    verify_text_pixels(retained_decimal,"decimal-calc-first","9")
+    verify_text_pixels(retained_decimal,"decimal-calc-value","1")
+    click(utility_park,(310,height-274));click(utility_park,(190,height-90))
+    decimal_summary=shot("decimal-summary-recorded")
+    verify_text_pixels(decimal_summary,"settings-title","DECIMAL SUMMARY")
+    for field,value in (("count","3"),("min","0.3"),("max","2.333"),("total","4.966"),("truncated","2"),("policy","RECORDED VALUES ONLY")):
+        verify_text_pixels(decimal_summary,"decimal-summary-"+field,value)
+    click(utility_park,(250,height-90))
+    decimal_stats=shot("decimal-summary-exact-stats")
+    verify_text_pixels(decimal_stats,"settings-title","DEC EXACT STATS")
+    for slot,value in enumerate(("1.655","1","3","2.333","0","1")):
+        verify_text_pixels(decimal_stats,f"decimal-stats-{slot}",value)
+    verify_text_pixels(decimal_stats,"decimal-stats-policy","REM IN .001 UNITS")
+    enter_utility("9","x","equal")
+    click(utility_park,(100,height-66));click(utility_park,(100,height-90));click(utility_park,(100,height-90))
+    preserved_summary=shot("decimal-summary-entry-kept")
+    verify_text_pixels(preserved_summary,"decimal-calc-first","9")
+    verify_text_pixels(preserved_summary,"decimal-calc-value","1")
+    click(utility_park,(310,height-274));click(utility_park,(100,height-236));click(utility_park,(250,height-58))
+    record_memory=shot("decimal-record-memory-review")
+    verify_text_pixels(record_memory,"settings-title","DEC RECORD MEMORY")
+    for field,value in (("register","200"),("record","2.333"),("accuracy","TRUNCATED RECORD"),("note","CURRENT ENTRY KEPT")):
+        verify_text_pixels(record_memory,"decimal-record-memory-"+field,value)
+    press("tab","desktop Apps keyboard focus advanced")
+    verify_text_pixels(shot("decimal-record-memory-preview"),"decimal-record-memory-next","2.333")
+    press("ret",selected)
+    verify_text_pixels(shot("decimal-record-memory-store"),"decimal-record-memory-register","2.333")
+    click(utility_park,(100,height-56))
+    verify_text_pixels(shot("decimal-record-memory-add"),"decimal-record-memory-register","4.666")
+    click(utility_park,(250,height-56))
+    verify_text_pixels(shot("decimal-record-memory-subtract"),"decimal-record-memory-register","2.333")
+    press("tab","desktop Apps keyboard focus advanced")
+    memory_undo_preview=shot("decimal-record-memory-undo-preview")
+    verify_text_pixels(memory_undo_preview,"decimal-record-memory-next-label","UNDO TO")
+    verify_text_pixels(memory_undo_preview,"decimal-record-memory-next","4.666")
+    press("ret",selected)
+    verify_text_pixels(shot("decimal-record-memory-direct-undo"),"decimal-record-memory-register","4.666")
+    click(utility_park,(250,height-120))
+    verify_text_pixels(shot("decimal-record-memory-direct-redo"),"decimal-record-memory-register","2.333")
+    click(utility_park,(100,height-90));click(utility_park,(100,height-90));click(utility_park,(100,height-58))
+    click(utility_park,(100,height-96))
+    verify_text_pixels(shot("decimal-record-memory-undo"),"decimal-memory-register","4.666")
+    click(utility_park,(100,height-61));click(utility_park,(100,height-90))
+    kept_record_memory=shot("decimal-record-memory-entry-kept")
+    verify_text_pixels(kept_record_memory,"decimal-calc-first","9")
+    verify_text_pixels(kept_record_memory,"decimal-calc-value","1")
     click(utility_park,(310,height-62)) # Return to the original integer entry.
     integer_again=shot("decimal-mode-integer-return")
     for field,value in (("title","CALCULATOR"),("first","9"),("operator","ADD"),
@@ -9618,7 +9857,7 @@ def exercise_window_switcher(session: QemuSession, folder: Path, size: tuple[int
     # requiring every glyph and trailing cell. Restore its origin on exit.
     width, height = size
     center = (width // 2, height // 2)
-    park = (width // 2, height - 12)
+    park = (width - 8, height - 12)  # Clear the compact Terminal dock label.
     move_pointer(session, center, park)
     acknowledged_key(session, "tab", opened)
     active = shot("open")
@@ -10765,14 +11004,14 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                         pointer_button(session,pt,0);move_pointer(session,pt,center)
                     rule_row(options,2)
                     rules=shot("reader-pointer-search-rules")
-                    verify_text_pixels(rules,"files-browser-0","SEARCH RULES 1/2")
+                    verify_text_pixels(rules,"files-browser-0","SEARCH RULES 1/3")
                     rule_row(rules,3)
                     whole=shot("reader-pointer-search-whole")
                     verify_text_pixels(whole,"files-browser-2","MODE WHOLE WORD")
                     verify_text_pixels(whole,"files-browser-4","MATCHES 0")
                     rule_row(whole,2);reader_click(30)
                     mode2=shot("reader-pointer-search-rule-more")
-                    verify_text_pixels(mode2,"files-browser-0","SEARCH RULES 2/2")
+                    verify_text_pixels(mode2,"files-browser-0","SEARCH RULES 2/3")
                     rule_row(mode2,4)
                     exact=shot("reader-pointer-case-exact")
                     verify_text_pixels(exact,"files-browser-1","X CASE EXACT")
@@ -10781,7 +11020,17 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                     verify_text_pixels(folded,"files-browser-1","X CASE FOLDED")
                     rule_row(folded,2);reader_click(16*12+30,True)
                     verify_text_pixels(shot("reader-pointer-search-rule-cancel"),"files-browser-2","MODE WHOLE WORD")
-                    rule_row(folded,2);rule_row(rules,2)
+                    rule_row(folded,2);reader_click(30);reader_click(30)
+                    line_rules=shot("reader-pointer-logical-search-rules")
+                    verify_text_pixels(line_rules,"files-browser-0","SEARCH RULES 3/3")
+                    verify_text_pixels(line_rules,"files-browser-2","  WHOLE LINE")
+                    verify_text_pixels(line_rules,"files-browser-3","  LINE START")
+                    verify_text_pixels(line_rules,"files-browser-4","  LINE END")
+                    rule_row(line_rules,2)
+                    whole_line=shot("reader-pointer-search-whole-line")
+                    verify_text_pixels(whole_line,"files-browser-2","MODE WHOLE LINE")
+                    verify_text_pixels(whole_line,"files-browser-4","MATCHES 0")
+                    rule_row(whole_line,2);rule_row(rules,2)
                     anywhere=shot("reader-pointer-search-anywhere")
                     verify_text_pixels(anywhere,"files-browser-2","MODE ANYWHERE")
                     verify_text_pixels(anywhere,"files-browser-4","MATCHES 1")
@@ -10971,6 +11220,55 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                     verify_text_pixels(shot("reader-range-view-back"),"files-browser-1","START 1 END 22")
                     reader_click(16*12+30,True)
                     verify_text_pixels(shot("reader-range-view-reader-preserved"),"files-browser-3","> UVWXYZ")
+                    acknowledged_key(session,"i",action)
+                    reader_click(9*12+8)
+                    text_lines=shot("reader-pointer-logical-summary")
+                    verify_text_pixels(text_lines,"files-browser-0","READER TEXT LINES")
+                    verify_text_pixels(text_lines,"files-browser-1","LINES 1 ROWS 2")
+                    verify_text_pixels(text_lines,"files-browser-4","LONGEST 26 BYTES")
+                    verify_text_pixels(text_lines,"files-browser-6","L LIST G LONG   BACK")
+                    reader_click(9*12+8)
+                    list_line=shot("reader-pointer-logical-list")
+                    verify_text_pixels(list_line,"files-browser-1","LINE 1/1 BYTE/LEN")
+                    verify_text_pixels(list_line,"files-browser-2","> 1:0/26 EOF")
+                    lx,ly,_=text_field_bounds(list_line,"files-browser-2");line_point=(lx+60,ly+7)
+                    move_pointer(session,center,line_point);boundary=len(session.output)
+                    pointer_button(session,line_point,1)
+                    session.until("desktop Files pointer selection acknowledged",20,since=boundary)
+                    pointer_button(session,line_point,0);move_pointer(session,line_point,center)
+                    verify_text_pixels(shot("reader-pointer-logical-preview"),"files-browser-2","> 1:0/26 EOF")
+                    acknowledged_key(session,"c",action)
+                    verify_text_pixels(shot("reader-pointer-logical-nearest"),"files-browser-1","LINE 1/1 BYTE/LEN")
+                    reader_click(30)
+                    first_line=shot("reader-pointer-logical-jump")
+                    verify_text_pixels(first_line,"files-browser-2","> ABCDEFGHIJKLMNOPQRST")
+                    verify_text_pixels(first_line,"files-browser-5","LINE SELECTED")
+                    acknowledged_key(session,"y",action)
+                    verify_text_pixels(shot("reader-pointer-logical-travel-back"),"files-browser-3","> UVWXYZ")
+                    acknowledged_key(session,"i",action)
+                    reader_click(9*12+8);reader_click(30);reader_click(9*12+8)
+                    review_line=shot("reader-pointer-mark-line-review")
+                    verify_text_pixels(review_line,"files-browser-0","MARK LINE CONTENT")
+                    verify_text_pixels(review_line,"files-browser-2","OLD START 1")
+                    verify_text_pixels(review_line,"files-browser-3","OLD END 22")
+                    verify_text_pixels(review_line,"files-browser-4","NEW 0 TO 25")
+                    reader_click(16*12+30,True)
+                    verify_text_pixels(shot("reader-pointer-mark-line-cancel"),"files-browser-0","LOGICAL LINES")
+                    reader_click(9*12+8);reader_click(30)
+                    marked_line=shot("reader-pointer-mark-line-confirmed")
+                    verify_text_pixels(marked_line,"files-browser-1","START 0 END 25")
+                    verify_text_pixels(marked_line,"files-browser-2","BYTES 26 PRINTABLE 26")
+                    reader_click(16*12+30,True)
+                    acknowledged_key(session,"y",action)
+                    verify_text_pixels(shot("reader-pointer-mark-line-return"),"files-browser-3","> UVWXYZ")
+                    for key in ("l","l","1"):acknowledged_key(session,key,action)
+                    logical_target=shot("reader-logical-number-preview")
+                    verify_text_pixels(logical_target,"files-browser-1","LINE > 1")
+                    verify_text_pixels(logical_target,"files-browser-5","TARGET BYTE 0")
+                    reader_click(30)
+                    verify_text_pixels(shot("reader-logical-number-applied"),"files-browser-2","> ABCDEFGHIJKLMNOPQRST")
+                    acknowledged_key(session,"y",action)
+                    verify_text_pixels(shot("reader-logical-number-travel-back"),"files-browser-3","> UVWXYZ")
                     point=(x+16*12+35,y+7)
                     center=(reader[0]//2,reader[1]//2)
                     move_pointer(session,center,point)
@@ -11638,6 +11936,26 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                     if NAMED_COMMIT.encode() in session.output[start:]:
                         raise AssertionError("Unchanged longer document committed content")
                     if index==1:
+                        local_nav=len(session.output)
+                        acknowledged_key(session,"up")
+                        acknowledged_key(session,"g")
+                        verify_text_pixels(shot("goto-start"),"terminal","GO BYTE 000/040",(0,-58))
+                        for k in "21":acknowledged_key(session,k)
+                        verify_text_pixels(shot("goto-next-row-preview"),"terminal","ROW 002 COL 01",(0,-19))
+                        acknowledged_key(session,"up")
+                        verify_text_pixels(shot("goto-prev-row-preview"),"terminal","ROW 001 COL 01",(0,-19))
+                        verify_text_pixels(shot("goto-preview-caret-inert"),"terminal","GO BYTE 000/040",(0,-58))
+                        acknowledged_key(session,"down")
+                        verify_text_pixels(shot("goto-next-again-preview"),"terminal","ROW 002 COL 01",(0,-19))
+                        acknowledged_key(session,"tab")
+                        verify_text_pixels(shot("goto-cancelled"),"terminal","TOOLS R01 C01 C COPY",(0,-58))
+                        acknowledged_key(session,"g");acknowledged_key(session,"e")
+                        verify_text_pixels(shot("goto-end-preview"),"terminal","ROW 002 COL 20",(0,-19))
+                        acknowledged_key(session,"ret")
+                        verify_text_pixels(shot("goto-end"),"terminal","TOOLS R02 C20 C COPY",(0,-58))
+                        acknowledged_key(session,"tab")
+                        if any(marker.encode() in session.output[local_nav:] for marker in (NAMED_COMMIT,read_marker)):
+                            raise AssertionError("Go To issued storage traffic")
                         first_caret=click_text_cell("first-row-caret",1,6)
                         verify_document_text_pixels(first_caret,"EDIT longdoc C06",(0,-58))
                         acknowledged_key(session,"up")
@@ -11795,6 +12113,22 @@ def larger_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                     acknowledged_key(session,"up")
                     for _ in range(12):acknowledged_key(session,"down")
                     verify_text_pixels(shot("last-row-tools"),"terminal","TOOLS R013 C01 C COPY",(0,-58))
+                    goto_start=len(session.output)
+                    acknowledged_key(session,"g");acknowledged_key(session,"e")
+                    verify_text_pixels(shot("goto-end-preview"),"terminal","ROW 013 COL 16",(0,-19))
+                    acknowledged_key(session,"ret")
+                    verify_text_pixels(shot("goto-end"),"terminal","TOOLS R013 C16 C COPY",(0,-58))
+                    acknowledged_key(session,"g")
+                    for k in "221":acknowledged_key(session,k)
+                    verify_text_pixels(shot("goto-previous-row-preview"),"terminal","ROW 012 COL 01",(0,-19))
+                    acknowledged_key(session,"down")
+                    verify_text_pixels(shot("goto-last-row-preview"),"terminal","ROW 013 COL 01",(0,-19))
+                    verify_text_pixels(shot("goto-caret-held"),"terminal","GO BYTE 256/256",(0,-58))
+                    acknowledged_key(session,"ret")
+                    verify_text_pixels(shot("goto-last-row"),"terminal","TOOLS R013 C01 C COPY",(0,-58))
+                    no_commit(goto_start)
+                    if LARGER_READ.encode() in session.output[goto_start:]:
+                        raise AssertionError("Go To unexpectedly read a file")
                     acknowledged_key(session,"tab")
                     last=shot("last-row")
                     verify_document_text_pixels(last,">"+body[-15:].decode(),(0,-38))
@@ -13019,8 +13353,9 @@ def bad_service_images(iso: Path, folder: Path, xorriso: str,
     cases.append(("unready-compositor", b"/bin/compositor",
                   service_entry_code(original, b"/bin/compositor", UNREADY_YIELD), "desktop-session-failed"))
     if shutdown_fixture is not None:
-        cases.append(("shutdown-exhaustion", b"/bin/compositor",
-                      shutdown_fixture.read_bytes(), "desktop-session-failed"))
+        # Detect fixture admission/startup mistakes before the long UI journey.
+        cases.insert(0, ("shutdown-exhaustion", b"/bin/compositor",
+                         shutdown_fixture.read_bytes(), "desktop-session-failed"))
     if startup_client_faults:
         # Separately retained G8 regression; leave the original desktop
         # matrix and its existing PID4 fixture unchanged.
@@ -13045,6 +13380,22 @@ def bad_service_images(iso: Path, folder: Path, xorriso: str,
         finally:
             destination.write_bytes(original)
         yield name, modified, "IndianOS recovery: reason=" + reason
+
+
+def begin_service_fault_matrix(qemu: str, iso: Path, ovmf: Path, disk: Path,
+                               artifacts: Path, scratch: Path, xorriso: str,
+                               shutdown_fixture: Path | None):
+    """Run the real, short shutdown watchdog fixture early, then return all other cases."""
+    cases = iter(bad_service_images(iso, scratch, xorriso, shutdown_fixture))
+    if shutdown_fixture is not None:
+        first = next(cases, None)
+        if first is None or first[0] != "shutdown-exhaustion" or first[2] != FAILED_SESSION:
+            raise AssertionError("Full matrix is missing its leading shutdown fixture")
+        name, modified, _ = first
+        # Same artifact name, real boot/restart/negative checks and disk
+        # equality as before. Failure is terminal, never a skipped fixture.
+        timed_phase(name, shutdown_exhaustion_boot, qemu, modified, ovmf, disk, artifacts)
+    return cases
 
 
 def unready_compositor_diagnostic(qemu: str, iso: Path, ovmf: Path, disk: Path,
@@ -13533,6 +13884,12 @@ def main() -> None:
                         args.iso.resolve(),args.ovmf.resolve(),args.fixture_tool.resolve(),
                         original,artifacts,longer_revision,viewport)
             return
+        # The shutdown fixture used to fail only after hours of physical
+        # desktop testing. Start it with the untouched selected-volume
+        # fixture; the same generator retains every remaining fault case.
+        service_faults = begin_service_fault_matrix(
+            args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk,
+            artifacts, Path(temporary), args.xorriso, args.shutdown_fixture)
         # A guest-only read/unlock retirement escaped host model tests.
         # Preserve the independent full repeat, including its own disk and
         # screenshots, regardless of scheduling. Only overlap it when an
@@ -13584,11 +13941,9 @@ def main() -> None:
             timed_phase(name, denied_boot, args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk,
                         artifacts, name)
         disk.write_bytes(original)
-        for name, modified, reason in bad_service_images(
-            args.iso.resolve(), Path(temporary), args.xorriso, args.shutdown_fixture
-        ):
+        for name, modified, reason in service_faults:
             if name == "shutdown-exhaustion":
-                timed_phase(name, shutdown_exhaustion_boot, args.qemu, modified, args.ovmf.resolve(), disk, artifacts)
+                raise AssertionError("Duplicate shutdown fixture in remaining fault matrix")
             elif name == "crashed-compositor":
                 timed_phase(name, crashed_service_boot, args.qemu, modified, args.ovmf.resolve(), disk, artifacts)
             elif name.startswith("premature-") or name == "unready-compositor":
