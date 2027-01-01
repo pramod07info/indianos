@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, ChangeKind, Entry, ListingChange, Scope, NO_CHANGE_SELECTION, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, RangeEncoding, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, shortlist_batch_fields, shortlist_order_fields, shortlist_help_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_rule_detail_fields, saved_view_entry_fields, overview_fields, view_choice, sort_mode_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
+    files_browser::{Browser, ChangeKind, Entry, ListingChange, Scope, NO_CHANGE_SELECTION, ViewLabel, reader::{collect_snapshot, lines::LineFilter, JumpUnit, MatchRule, RangeEncoding, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, shortlist_batch_fields, shortlist_order_fields, shortlist_help_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_rule_detail_fields, saved_view_entry_fields, overview_fields, view_choice, sort_mode_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -269,11 +269,15 @@ impl Pane {
                 self.reader_tool_key(if first{b'l'}else{b'g'});
                 true
             },
-            Page::ReaderLineList(cursor)=>{
-                self.reader_tool_key(if first{b'\n'}else if self.reader.logical_line_span(cursor).is_some(){b'r'}else{b'n'});
+            Page::ReaderLineFilter(group)=>{
+                if first{self.reader_tool_key(if group==0{b'n'}else{b'p'});}
                 true
             },
-            Page::ReaderLineRange(index)=>{
+            Page::ReaderLineList(cursor,filter)=>{
+                self.reader_tool_key(if first{b'\n'}else if self.reader.filtered_line(filter,cursor).is_some_and(|(_,line)|line.bytes()!=0){b'r'}else{b'n'});
+                true
+            },
+            Page::ReaderLineRange(index,_)=>{
                 if first&&self.reader.logical_line_span(index).is_some(){self.reader_tool_key(b'\n');}
                 true
             },
@@ -382,10 +386,20 @@ impl Pane {
             }
             return;
         }
-        if let Page::ReaderLineList(cursor)=self.page{
-            if row< PAGE_ROWS as u8{
-                let index=cursor/PAGE_ROWS*PAGE_ROWS+usize::from(row);
-                if self.reader.logical_line(index).is_some(){self.page=Page::ReaderLineList(index);}
+        if self.page==Page::ReaderLines{
+            if row==2&&self.reader.line_summary().is_some(){self.page=Page::ReaderLineFilter(0);}
+            return;
+        }
+        if let Page::ReaderLineFilter(group)=self.page{
+            if let Some((_,key,_))=crate::files_browser_view::line_filter_choices(group).get(row as usize){
+                self.reader_tool_key(*key);
+            }
+            return;
+        }
+        if let Page::ReaderLineList(cursor,filter)=self.page{
+            if row<PAGE_ROWS as u8{
+                let rank=cursor/PAGE_ROWS*PAGE_ROWS+usize::from(row);
+                if self.reader.filtered_line(filter,rank).is_some(){self.page=Page::ReaderLineList(rank,filter);}
             }
             return;
         }
@@ -1226,32 +1240,42 @@ impl Pane {
     fn reader_tool_key(&mut self, key: u8) {
         self.preview_len = 0;
         if key == b'\t' {
-            self.page = match self.page { Page::ReaderMatchRange => Page::ReaderMatches, Page::ReaderLines=>Page::ReaderInfo, Page::ReaderLineList(_)=>Page::ReaderLines, Page::ReaderLineRange(index)=>Page::ReaderLineList(index), Page::ReaderTrail(_) => Page::ReaderJump, Page::ReaderSearchRules(_)=>Page::ReaderSearch, Page::ReaderRangePreview(..)=>Page::ReaderRange, Page::ReaderChecksum{from_range,..}=>if from_range{Page::ReaderRange}else{Page::ReaderInfo}, _ => Page::Reader };
+            self.page = match self.page { Page::ReaderMatchRange => Page::ReaderMatches, Page::ReaderLines=>Page::ReaderInfo, Page::ReaderLineFilter(_)|Page::ReaderLineList(..)=>Page::ReaderLines, Page::ReaderLineRange(index,filter)=>Page::ReaderLineList(self.reader.filtered_line_near(filter,index),filter), Page::ReaderTrail(_) => Page::ReaderJump, Page::ReaderSearchRules(_)=>Page::ReaderSearch, Page::ReaderRangePreview(..)=>Page::ReaderRange, Page::ReaderChecksum{from_range,..}=>if from_range{Page::ReaderRange}else{Page::ReaderInfo}, _ => Page::Reader };
             return;
         }
         match self.page {
             Page::ReaderLines=>{
                 if let Some(summary)=self.reader.line_summary(){
-                    if key==b'l'&&summary.lines>0{self.page=Page::ReaderLineList(self.reader.logical_line_at_location());}
-                    if key==b'g'{if let Some(index)=summary.longest_index{self.page=Page::ReaderLineList(index);}}
+                    if key==b'l'&&summary.lines>0{self.page=Page::ReaderLineList(self.reader.logical_line_at_location(),LineFilter::All);}
+                    if key==b'g'{if let Some(index)=summary.longest_index{self.page=Page::ReaderLineList(index,LineFilter::All);}}
+                    if key==b'f'{self.page=Page::ReaderLineFilter(0);}
                 }
             },
-            Page::ReaderLineList(cursor)=>{
-                let total=self.reader.line_summary().map_or(0,|s|s.lines);
+            Page::ReaderLineFilter(group)=>{
+                if (group==0&&key==b'n')||(group!=0&&key==b'p'){self.page=Page::ReaderLineFilter(if group==0{1}else{0});}
+                else if let Some((filter,_,_))=crate::files_browser_view::line_filter_choices(group).into_iter().find(|&(_,k,_)|k==key){
+                    self.page=Page::ReaderLineList(self.reader.filtered_line_near(filter,self.reader.logical_line_at_location()),filter);
+                }
+            },
+            Page::ReaderLineList(cursor,filter)=>{
+                if key==b'f'{self.page=Page::ReaderLineFilter(0);return;}
+                let total=self.reader.filtered_line_count(filter);
                 if total==0{return;}
                 let last=total-1;
+                let selected=self.reader.filtered_line(filter,cursor);
                 self.page=match key{
-                    0x10=>Page::ReaderLineList(cursor.saturating_sub(1)),
-                    0x0e=>Page::ReaderLineList((cursor+1).min(last)),
-                    b'n'=>Page::ReaderLineList((cursor+PAGE_ROWS).min(last)),
-                    b'p'=>Page::ReaderLineList(cursor.saturating_sub(PAGE_ROWS)),
-                    b'g'=>Page::ReaderLineList(0),b'e'=>Page::ReaderLineList(last),b'c'=>Page::ReaderLineList(self.reader.logical_line_at_location()),
-                    b'r' if self.reader.logical_line_span(cursor).is_some()=>Page::ReaderLineRange(cursor),
-                    b'\n' if self.reader.jump_logical_line(cursor)=>{self.set_preview(b"LINE SELECTED");Page::Reader},
+                    0x10=>Page::ReaderLineList(cursor.saturating_sub(1).min(last),filter),
+                    0x0e=>Page::ReaderLineList((cursor+1).min(last),filter),
+                    b'n'=>Page::ReaderLineList((cursor+PAGE_ROWS).min(last),filter),
+                    b'p'=>Page::ReaderLineList(cursor.saturating_sub(PAGE_ROWS).min(last),filter),
+                    b'g'=>Page::ReaderLineList(0,filter),b'e'=>Page::ReaderLineList(last,filter),
+                    b'c'=>Page::ReaderLineList(self.reader.filtered_line_near(filter,self.reader.logical_line_at_location()),filter),
+                    b'r'=>selected.filter(|(_,line)|line.bytes()!=0).map_or(self.page,|(index,_)|Page::ReaderLineRange(index,filter)),
+                    b'\n'|b'\r' if selected.is_some_and(|(index,_)|self.reader.jump_logical_line(index))=>{self.set_preview(b"LINE SELECTED");Page::Reader},
                     _=>self.page,
                 };
             },
-            Page::ReaderLineRange(index)=>{
+            Page::ReaderLineRange(index,_)=>{
                 if matches!(key,b'\r'|b'\n')&&self.reader.mark_logical_line(index){
                     self.page=Page::ReaderRange;self.set_preview(b"LINE RANGE SELECTED");
                 }

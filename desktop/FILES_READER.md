@@ -62,6 +62,18 @@ separate Mark selects that exact line content through the existing Range
 Info tools. Empty lines and stale selections cannot replace an old
 range. A clipped line marks only its captured prefix, labeled as such.
 
+The summary's **F Filter** label (the Longest row) opens a two-page
+chooser with exact captured counts: All, Content, Empty, LF, CRLF, and
+No Break (a final unterminated line or clipped tail). Select a named group
+with its displayed key or row click. Filtered lists show the rank within
+the group, but each visible row retains the original absolute logical
+line number and byte offset. Empty means a complete empty line, not a
+zero-byte partial capture. **C Near** previews the closest eligible line
+to the actual reading position (earlier line wins a tie); **F Filter**
+opens the chooser again. Go and Mark still require separate explicit
+confirmation. Canceling a mark restores the same filtered rank; a group
+without a match never jumps or clears the existing marked range.
+
 ## Jump, search options, and byte ranges
 
 L opens Go To. Choose B for zero-based byte offsets, R for one-based display

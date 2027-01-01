@@ -1,6 +1,6 @@
 //! Text fields for the existing PID2-owned client surface.
 //! These fields avoid the note, directory summary and lease evidence rows.
-use crate::files_browser::{filename_extension, Browser, Entry, ListingChange, Match as NameMatch, Order, Scope, ShortlistOrderPlan, ShortlistPlan, ViewChoice, ViewLabel, reader::{JumpUnit, MatchRule, RangeEncoding, Reader, Mode, PAGE_ROWS, compare::{Filter, Format, Kind}, inspect::{classify, class_totals, Class, Order as InspectOrder, Scope as InspectScope}}};
+use crate::files_browser::{filename_extension, Browser, Entry, ListingChange, Match as NameMatch, Order, Scope, ShortlistOrderPlan, ShortlistPlan, ViewChoice, ViewLabel, reader::{lines::LineFilter, JumpUnit, MatchRule, RangeEncoding, Reader, Mode, PAGE_ROWS, compare::{Filter, Format, Kind}, inspect::{classify, class_totals, Class, Order as InspectOrder, Scope as InspectScope}}};
 
 const WIDTH: usize = 22;
 #[path = "../shared/files_browser_layout.rs"]
@@ -103,7 +103,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Bookmark, Shortlist, ShortlistBatch(ShortlistPlan), ShortlistOrder(ShortlistOrderPlan), ShortlistHelp, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewRuleDetail(bool,bool), SavedViewShown, SavedViewHidden, Overview, ViewChoices(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderLines, ReaderLineList(usize), ReaderLineRange(usize), ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderSearchRules(u8), ReaderMatches, ReaderMatchRange, ReaderRange, ReaderRangePreview(RangeEncoding,usize), ReaderChecksum{range:bool,from_range:bool}, ReaderCompare, ReaderCompareInfo, ReaderCompareChecksum, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectRun, ReaderInspectFilter, ReaderInspectFilterMore, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
+pub enum Page { Listing, Bookmark, Shortlist, ShortlistBatch(ShortlistPlan), ShortlistOrder(ShortlistOrderPlan), ShortlistHelp, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewRuleDetail(bool,bool), SavedViewShown, SavedViewHidden, Overview, ViewChoices(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderLines, ReaderLineFilter(u8), ReaderLineList(usize,LineFilter), ReaderLineRange(usize,LineFilter), ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderSearchRules(u8), ReaderMatches, ReaderMatchRange, ReaderRange, ReaderRangePreview(RangeEncoding,usize), ReaderChecksum{range:bool,from_range:bool}, ReaderCompare, ReaderCompareInfo, ReaderCompareChecksum, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectRun, ReaderInspectFilter, ReaderInspectFilterMore, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -115,7 +115,7 @@ impl Page {
         matches!(self, Self::ReaderCompare | Self::ReaderCompareInfo | Self::ReaderCompareChecksum | Self::ReaderCompareReplace | Self::ReaderCompareClear | Self::ReaderCompareRun | Self::ReaderCompareHelp | Self::ReaderCompareMore)
     }
     pub fn is_reader_tool(self) -> bool {
-        matches!(self, Self::ReaderLines | Self::ReaderLineList(_) | Self::ReaderLineRange(_) | Self::ReaderJump | Self::ReaderTrail(_) | Self::ReaderSearch | Self::ReaderSearchRules(_) | Self::ReaderMatches | Self::ReaderMatchRange | Self::ReaderRange | Self::ReaderRangePreview(..) | Self::ReaderChecksum{..})
+        matches!(self, Self::ReaderLines | Self::ReaderLineFilter(_) | Self::ReaderLineList(..) | Self::ReaderLineRange(..) | Self::ReaderJump | Self::ReaderTrail(_) | Self::ReaderSearch | Self::ReaderSearchRules(_) | Self::ReaderMatches | Self::ReaderMatchRange | Self::ReaderRange | Self::ReaderRangePreview(..) | Self::ReaderChecksum{..})
     }
 }
 
@@ -890,6 +890,11 @@ pub fn search_choices(page:u8)->[(SearchChoice,&'static [u8]);3]{
     }
 }
 
+pub fn line_filter_choices(group:u8)->[(LineFilter,u8,&'static [u8]);PAGE_ROWS] {
+    use LineFilter::*;
+    if group==0 { [(All,b'a',b"ALL"),(Content,b'c',b"CONTENT"),(Empty,b'e',b"EMPTY")] }
+    else { [(Lf,b'l',b"LF"),(CrLf,b'r',b"CRLF"),(NoBreak,b't',b"NO BREAK")] }
+}
 fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS.len()] {
     let mut rows = [Field::new(); FIELD_ROWS.len()];
     let t = &reader.tools;
@@ -900,7 +905,7 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
                 rows[1].push(b"LINES ");rows[1].number(summary.lines);rows[1].push(b" ROWS ");rows[1].number(summary.display_rows);
                 rows[2].push(b"LF ");rows[2].number(summary.lf);rows[2].push(b" CRLF ");rows[2].number(summary.crlf);
                 rows[3].push(b"EMPTY ");rows[3].number(summary.empty);rows[3].push(b" TABS ");rows[3].number(summary.tabs);
-                rows[4].push(b"LONGEST ");rows[4].number(summary.longest);rows[4].push(b" BYTES");
+                rows[4].push(b"LONGEST ");rows[4].number(summary.longest);rows[4].push(b"B F FILTER");
                 rows[5].push(if summary.partial{b"CLIPPED TAIL PARTIAL"}else if reader.clipped(){b"CAPTURE CLIPPED"}else{b"CAPTURE COMPLETE"});
                 rows[6].push(if summary.lines>0{b"L LIST G LONG   BACK"}else{b"                BACK"});
             }else{
@@ -909,28 +914,41 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
                 rows[6].push(b"                BACK");
             }
         }
-        Page::ReaderLineList(cursor) => {
+        Page::ReaderLineFilter(group) => {
+            rows[0].push(if group==0{b"LINE FILTER 1/2"}else{b"LINE FILTER 2/2"});
+            rows[1].push(b"SELECT CAPTURED LINES");
+            for ((filter,key,label),row) in line_filter_choices(group).into_iter().zip(rows[2..5].iter_mut()){
+                row.push(&[key.to_ascii_uppercase(),b' ']);row.push(label);row.push(b" ");row.number(reader.filtered_line_count(filter));
+            }
+            rows[5].push(if reader.clipped(){b"CAPTURE CLIPPED"}else{b"PREVIEW ONLY"});
+            rows[6].push(if group==0{b"N NEXT          BACK"}else{b"P PREV          BACK"});
+        }
+        Page::ReaderLineList(cursor,filter) => {
             use crate::files_browser::reader::lines::Ending;
-            rows[0].push(b"LOGICAL LINES");
-            let total=reader.line_summary().map_or(0,|s|s.lines);
+            rows[0].push(match filter{
+                LineFilter::All=>b"LOGICAL LINES",LineFilter::Content=>b"CONTENT LINES",LineFilter::Empty=>b"EMPTY LINES",
+                LineFilter::Lf=>b"LF LINES",LineFilter::CrLf=>b"CRLF LINES",LineFilter::NoBreak=>b"NO BREAK LINES",
+            });
+            let total=reader.filtered_line_count(filter);
             let current=if cursor<total{cursor+1}else{0};
-            rows[1].push(b"LINE ");rows[1].number(current);rows[1].push(b"/");rows[1].number(total);rows[1].push(b" BYTE/LEN");
+            let can_mark=reader.filtered_line(filter,cursor).is_some_and(|(_,line)|line.bytes()!=0);
+            rows[1].push(if filter==LineFilter::All{b"LINE "}else{b"MATCH "});rows[1].number(current);rows[1].push(b"/");rows[1].number(total);rows[1].push(b" BYTE/LEN");
             if current==0{rows[2].push(b"NO LINE SELECTED");}
             else{
                 let start=cursor/PAGE_ROWS*PAGE_ROWS;
-                for index in start..(start+PAGE_ROWS).min(total){
-                    if let Some(line)=reader.logical_line(index){
-                        let row=&mut rows[index-start+2];
-                        row.push(if index==cursor{b"> "}else{b"  "});
+                for rank in start..(start+PAGE_ROWS).min(total){
+                    if let Some((index,line))=reader.filtered_line(filter,rank){
+                        let row=&mut rows[rank-start+2];
+                        row.push(if rank==cursor{b"> "}else{b"  "});
                         row.number(index+1);row.push(b":");row.number(line.content.start());row.push(b"/");row.number(line.bytes());row.push(b" ");
                         row.push(match line.ending{Ending::Lf=>b"LF",Ending::CrLf=>b"CRLF",Ending::Final=>b"EOF",Ending::Clipped=>b"TAIL"});
                     }
                 }
             }
-            rows[5].push(if status!=b" "{status}else if reader.clipped(){b"CAPTURE CLIPPED"}else if current>0&&reader.logical_line_span(cursor).is_none(){b"EMPTY LINE NO RANGE"}else{b"UP/DN N/P G/E C NEAR"});
-            rows[6].push(if current==0{b"                BACK"}else if reader.logical_line_span(cursor).is_some(){b"GO ENT R REVIEW BACK"}else{b"GO ENT N PAGE   BACK"});
+            rows[5].push(if status!=b" "{status}else if reader.clipped(){b"CAPTURE CLIPPED"}else if current>0&&!can_mark{b"EMPTY LINE NO RANGE"}else if filter!=LineFilter::All{b"F FILTER C NEAR"}else{b"UP/DN N/P G/E C NEAR"});
+            rows[6].push(if current==0{b"                BACK"}else if can_mark{b"GO ENT R REVIEW BACK"}else{b"GO ENT N PAGE   BACK"});
         }
-        Page::ReaderLineRange(index) => {
+        Page::ReaderLineRange(index,_) => {
             use crate::files_browser::reader::lines::Ending;
             rows[0].push(b"MARK LINE CONTENT");
             if let Some((start,end))=reader.logical_line_span(index){
