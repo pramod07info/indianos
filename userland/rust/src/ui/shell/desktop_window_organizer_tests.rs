@@ -1278,3 +1278,52 @@ fn magnetic_scope_switches_target_edges_without_changing_window_geometry_or_enab
   assert_eq!(positions(&m),base);
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn visibility_page_hides_and_restores_either_retained_client_without_click_through(){
+ for (width,height) in [(640,480),(1280,800)]{
+  let mut m=Manager::new(&fixture(width,height).wire()).unwrap();
+  let base=state(&m);
+  click(&mut m,602,height-24);click(&mut m,500,height-296);
+  assert_eq!(m.organizer.page,Some(OrganizerPage::Visibility));
+  assert_eq!(state(&m).windows,base.windows);
+  // Already-active Show Files is disabled. Tab wraps to valid Hide Files.
+  assert!(!m.organizer.enabled(Organize::SetVisibility(0,true),&m.frame,false));
+  click(&mut m,275,height-254);assert_eq!(state(&m).windows,base.windows);
+  click(&mut m,94,height-254);
+  assert!(m.frame.windows[0].minimized);assert_eq!(m.front(),2);
+  assert!(!m.frame.windows[1].minimized);
+  assert_eq!(m.launcher_focus,Some(1)); // Show Files
+  assert!(!m.organizer.enabled(Organize::SetVisibility(0,false),&m.frame,false));
+  m.control(b"K\n").unwrap();
+  assert_eq!(state(&m).windows,base.windows);assert_eq!(m.front(),1);
+  click(&mut m,94,height-217);assert!(m.frame.windows[1].minimized);assert_eq!(m.front(),1);
+  assert_eq!(m.launcher_focus,Some(3));
+  // Reveal both leaves currently active Files focused.
+  click(&mut m,495,height-217);assert_eq!(state(&m).windows,base.windows);assert_eq!(m.front(),1);
+  click(&mut m,94,height-254);
+  click(&mut m,94,height-217); // Hiding only visible Terminal reveals Files.
+  assert_eq!(m.front(),1);assert!(m.frame.windows[1].minimized);assert!(!m.frame.windows[0].minimized);
+  m.control(b"K\n").unwrap();assert_eq!(m.front(),2);assert_eq!(state(&m).windows,base.windows);
+  click(&mut m,94,height-72);
+  assert_eq!(m.organizer.page,Some(OrganizerPage::Home));
+  assert_eq!(m.launcher_focus,m.launcher_choices().iter().position(|&(_,a,_,_)|matches!(a,super::LauncherAction::OrganizerAction(Organize::Page(OrganizerPage::Visibility)))));
+  assert_eq!(positions(&m),WindowOrganizer::positions(&base));
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn visibility_page_hiding_a_tiled_window_restores_floating_geometry_before_minimize(){
+ let mut m=Manager::new(&fixture(1280,800).wire()).unwrap();
+ let before=state(&m);
+ m.toggle_tile_layout();assert!(m.floating.is_some());
+ click(&mut m,602,776);click(&mut m,500,504);
+ assert_eq!(m.organizer.page,Some(OrganizerPage::Visibility));
+ click(&mut m,94,546);
+ assert!(m.floating.is_none());assert!(m.frame.windows[0].minimized);assert_eq!(m.front(),2);
+ assert_eq!(positions(&m),WindowOrganizer::positions(&before));
+ m.control(b"K\n").unwrap();assert_eq!(m.frame.windows,before.windows);
+ assert_eq!(m.front(),1);
+}
