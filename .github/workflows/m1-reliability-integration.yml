@@ -204,11 +204,14 @@ jobs:
       - name: Build the shutdown exhaustion compositor fixture
         run: |
           set -euo pipefail
+          # Keep the negative fixture admissible under the same 128-page guard.
+          CARGO_PROFILE_RELEASE_OPT_LEVEL=z CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
           CARGO_TARGET_DIR="$PWD/build/desktop-shutdown-fixture" \
             RUSTFLAGS="-C relocation-model=static -C link-arg=-T$PWD/userland/demo/linker.ld -C link-arg=--no-pie -C link-arg=-z -C link-arg=max-page-size=0x1000" \
             cargo build --locked --offline --manifest-path userland/rust/Cargo.toml \
               --target x86_64-unknown-none --release --no-default-features \
               --features test-desktop-shutdown-stall
+          python3 experiments/slint-panel/check_elf.py build/desktop-shutdown-fixture/x86_64-unknown-none/release/indianos-user --max-pages 128
       - name: Actual physical input, selected GPT reboot, compositor and recovery evidence
         run: |
           set -euo pipefail

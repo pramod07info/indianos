@@ -53,6 +53,24 @@ class DesktopLaneSplit(unittest.TestCase):
         self.assertIn("NORMAL_DESKTOP_OVMF", self.storage)
         self.assertNotIn("download-artifact", self.storage)
 
+    def test_shutdown_stall_fixture_uses_bounded_native_image_profile(self):
+        start = self.primary.index("- name: Build the shutdown exhaustion compositor fixture")
+        end = self.primary.index("- name: Actual physical input", start)
+        build = self.primary[start:end]
+        for required in (
+            "set -euo pipefail",
+            "CARGO_PROFILE_RELEASE_OPT_LEVEL=z CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1",
+            'CARGO_TARGET_DIR="$PWD/build/desktop-shutdown-fixture"',
+            "--target x86_64-unknown-none --release --no-default-features",
+            "--features test-desktop-shutdown-stall",
+            "python3 experiments/slint-panel/check_elf.py build/desktop-shutdown-fixture/x86_64-unknown-none/release/indianos-user --max-pages 128",
+        ):
+            self.assertIn(required, build)
+        self.assertLess(build.index("--features test-desktop-shutdown-stall"),
+                        build.index("check_elf.py"))
+        self.assertIn("--shutdown-fixture build/desktop-shutdown-fixture/x86_64-unknown-none/release/indianos-user",
+                      self.primary[end:])
+
     def test_all_original_named_gate_verifications_stay_in_their_own_lane(self):
         for name in (
             "Verify G2 retained partition recovery and reboot receipts",
