@@ -176,6 +176,32 @@ fn main()->io::Result<()> {
        }
     }
  }
+ // Exact original-case byte views for matching, missing and clipped
+ // captures, under both whole-snapshot and current-page search scopes.
+ for bytes in [b"alpha Alpha ALPHA alphabet\n".as_slice(),b"alpha\0ALPHA",&[b'a';129],b""]{
+    let mut reader=Reader::new();reader.load(bytes,false);
+    for query in [b"a".as_slice(),b"alpha",b"missing"]{
+        reader.clear_query();reader.begin_query();for &key in query{reader.query_key(key);}assert!(reader.finish_query());
+        for case in [false,true]{
+            reader.choose_case(case);
+            for rule in [MatchRule::Anywhere,MatchRule::Word]{
+                reader.change_rule(rule);
+                for scoped in [false,true]{
+                    reader.set_page_scope(scoped);reader.begin_match_list();reader.move_match_cursor(-999);
+                    for _ in 0..reader.matches().max(1){
+                        for encoding in [RangeEncoding::Hex,RangeEncoding::Decimal]{
+                            let pages=reader.match_window(encoding,0).map_or(0,|window|window.pages);
+                            for page in 0..=pages{
+                                emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderRangePreview(encoding,page,RangeSource::Match),None,b" "))?;count+=1;
+                            }
+                        }
+                        reader.move_match_cursor(1);
+                    }
+                }
+            }
+        }
+    }
+ }
  // Independently retain the exact run-preview fields for every edge
  // across whole-capture and deliberately clipped selected-range scopes.
  for bytes in [b"aaabaacaa".as_slice(),&[b'a';129],b"\0\0a\0\0",b""]{

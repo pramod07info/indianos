@@ -113,6 +113,12 @@ byte interval of the current display page; U restores the full captured
 snapshot. This affects both the count and J/K navigation. While a page
 scope is active, Search Options shows both its exact match count and the
 full captured snapshot count using identical case and word-boundary rules.
+In the match list, R Review shows the exact proposed inclusive span.
+**I View** reveals the original captured bytes (including their original
+case) with the shared hexadecimal/decimal preview. X switches notation,
+Enter is inert, and Back restores the proposed Mark review without moving
+the reading position or replacing the old range. An absent or stale match
+has no view or mark action; a separate Mark confirmation is still required.
 
 D opens byte range tools. S records the current starting byte; E records
 the current ending byte after moving to a second location. Tab returns
