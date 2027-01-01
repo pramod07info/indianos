@@ -1596,3 +1596,40 @@ fn consolidated_drag_controls_share_real_preferences_and_return_to_precision_anc
   assert_eq!(m.organizer.drag_preferences(),expected);assert_eq!(positions(&m),before);
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn consolidated_drag_page_enlarged_labels_are_complete_and_disjoint_at_both_sizes(){
+ use super::{font,HIGH_CONTRAST,STRONG_FOCUS};
+ for (width,height) in [(640,480),(1280,800)]{
+  for access in [0,HIGH_CONTRAST|STRONG_FOCUS]{
+   let mut m=Manager::new(&fixture(width,height).wire()).unwrap();m.access=access;
+   m.access_tools.apply(super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+   click(&mut m,602,height-24);click(&mut m,94,height-161);click(&mut m,500,height-296);
+   // Read every enlarged control, status and explanation on the actual
+   // render path rather than estimating widths from label length.
+   pointer(&mut m,width-8,100,false);
+   let ink=if access==0{0x263550}else{0xffffff};
+   let fields:[(usize,u16,usize,&[u8]);10]=[
+    (36,height-298,252,b"DRAG SETTINGS"),
+    (42,height-265,160,b"DRAG SNAP OFF"),(234,height-265,160,b"SNAP 8 PX"),(426,height-265,176,b"SNAP BOTH"),
+    (42,height-228,160,b"AXIS FREE"),(234,height-228,160,b"FILES DRAG ON"),(426,height-228,176,b"TERM DRAG ON"),
+    (42,height-198,564,b"TITLE DRAG PREFERENCES"),
+    (42,height-175,564,b"EXPLICIT PLACEMENT STILL WORKS"),
+    (426,height-84,176,b"RESET DRAG"),
+   ];
+   for (x,y,span,label) in fields{
+    let scale=if label.len()*18<=span{3}else{2};
+    let pitch=if label.len()*6*scale<=span{6*scale}else{5*scale+1};
+    for dy in 0..21{
+     let mut row=vec![0u32;width as usize];m.render_row(y+dy as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     for col in 0..span{
+      let i=col/pitch;let bit=col%pitch;
+      let lit=i<label.len()&&bit<5*scale&&font::glyph(label[i])[dy/3]&(1<<(4-bit/scale))!=0;
+      assert_eq!(row[x+col]==ink,lit,"{width} {access} {x} {dy} {col}");
+     }
+    }
+   }
+  }
+ }
+}
