@@ -279,6 +279,11 @@ closing the view do not invalidate them. External focus, visibility,
 position, extent or tiled-layout changes invalidate the reference;
 a hide that exits tiling does not pretend to undo the previous layout.
 Position Undo/Redo and Focus Layout's reviewed placement are independent.
+The visibility view shows the exact upcoming Files and Terminal states
+for both Undo and Redo. An unavailable or stale reference displays NONE
+for both clients. The thirteenth Desktop Tour lesson opens this real
+view without changing client state and returns directly to the lesson.
+
 
 
 ### Reversible window dragging
