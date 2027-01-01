@@ -612,6 +612,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x,y,count=234,height-80,144 if field.endswith("-on") else 156
     elif field in ("organizer-drag-lock-files-on","organizer-drag-lock-files-off"):
         x,y,count=42,height-80,144 if field.endswith("-on") else 156
+    elif field == "organizer-drag-axis":
+        x,y,count=426,height-187,108
     elif field == "organizer-drag-scope":
         x,y,count=234,height-187,108
     elif field == "organizer-drag-strength":
@@ -951,7 +953,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "palette-visibility-result",
             "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
-            "organizer-drag-snap-off", "organizer-drag-lock-files-off", "organizer-drag-strength", "organizer-drag-scope", "organizer-visibility-files-state", "organizer-visibility-term-state", "organizer-visibility-history-status", "organizer-visibility-undo-files", "organizer-visibility-undo-term", "organizer-visibility-redo-files", "organizer-visibility-redo-term", "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
+            "organizer-drag-snap-off", "organizer-drag-lock-files-off", "organizer-drag-strength", "organizer-drag-scope", "organizer-drag-axis", "organizer-visibility-files-state", "organizer-visibility-term-state", "organizer-visibility-history-status", "organizer-visibility-undo-files", "organizer-visibility-undo-term", "organizer-visibility-redo-files", "organizer-visibility-redo-term", "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-match-reason", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-detail-wide", "status-tray-badge", "organizer-review-live",
             "dock-pins-title", "dock-preset-title", "dock-pins-redo", "dock-pins-swap", "recipe-slot-a", "recipe-slot-b",
@@ -7219,6 +7221,37 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     click(602,24);move_pointer(session,pointer,center);pointer=center
     if shot("drag-snap-final-restored")!=baseline:
         raise AssertionError("Magnetic drag recovery failed to restore initial desktop")
+
+    # Optional one-axis motion preserves the other actual capture
+    # coordinate even when magnetic attraction is enabled.
+    click(602,24);click(275,161);park_preview()
+    verify_text_pixels(shot("drag-axis-free"),"organizer-drag-axis","AXIS FREE")
+    click(475,179);park_preview()
+    verify_text_pixels(shot("drag-axis-x"),"organizer-drag-axis","AXIS X")
+    click(94,179);click(275,72);click(602,24)
+    move_pointer(session,pointer,center);pointer=center
+    axis_near=(17,59)
+    move_pointer(session,center,start_drag);pointer_button(session,start_drag,1)
+    move_pointer(session,start_drag,axis_near);pointer_button(session,axis_near,0)
+    move_pointer(session,axis_near,center);pointer=center
+    if color_at(shot("drag-axis-x-edge"),4,76)!=bytes((255,255,255)):
+        raise AssertionError("X-only drag did not preserve the initial Y")
+    click(602,24);click(467,218);click(85,218);click(470,218)
+    click(275,161);click(475,179);park_preview()
+    verify_text_pixels(shot("drag-axis-y"),"organizer-drag-axis","AXIS Y")
+    click(94,179);click(602,24);move_pointer(session,pointer,center);pointer=center
+    move_pointer(session,center,start_drag);pointer_button(session,start_drag,1)
+    move_pointer(session,start_drag,axis_near);pointer_button(session,axis_near,0)
+    move_pointer(session,axis_near,center);pointer=center
+    if color_at(shot("drag-axis-y-edge"),49,49)!=bytes((255,255,255)):
+        raise AssertionError("Y-only drag did not preserve the initial X")
+    click(602,24);click(467,218);click(85,218);click(470,218)
+    click(275,161);click(475,179);park_preview()
+    verify_text_pixels(shot("drag-axis-free-restored"),"organizer-drag-axis","AXIS FREE")
+    click(94,179);click(275,72);click(602,24)
+    move_pointer(session,pointer,center);pointer=center
+    if shot("drag-axis-final")!=baseline:
+        raise AssertionError("Axis-only drag recovery failed exact baseline")
 
     # Lock leaves both app clients in place, only blocks captured title
     # motion; the visible title pin is not an input or security boundary.

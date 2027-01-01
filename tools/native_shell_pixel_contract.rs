@@ -85,6 +85,26 @@ fn main(){
         key(&mut indexed_visibility,b'\n');
         capture(&mut indexed_visibility,out,"visibility-command-open");
 
+        let mut axis=manager(w,h);
+        capture(&mut axis,out,"drag-axis-baseline");
+        click(&mut axis,602,h-24);click(&mut axis,275,h-161);
+        capture(&mut axis,out,"drag-axis-free");
+        click(&mut axis,475,h-179);capture(&mut axis,out,"drag-axis-x");
+        click(&mut axis,94,h-179);click(&mut axis,275,h-72);click(&mut axis,602,h-24);
+        pointer(&mut axis,60,85,1);pointer(&mut axis,17,59,1);pointer(&mut axis,17,59,0);
+        capture(&mut axis,out,"drag-axis-x-edge");
+        click(&mut axis,602,h-24);click(&mut axis,467,h-218);click(&mut axis,85,h-218);
+        click(&mut axis,470,h-218);click(&mut axis,275,h-161);
+        click(&mut axis,475,h-179);capture(&mut axis,out,"drag-axis-y");
+        click(&mut axis,94,h-179);click(&mut axis,602,h-24);
+        pointer(&mut axis,60,85,1);pointer(&mut axis,17,59,1);pointer(&mut axis,17,59,0);
+        capture(&mut axis,out,"drag-axis-y-edge");
+        click(&mut axis,602,h-24);click(&mut axis,467,h-218);click(&mut axis,85,h-218);
+        click(&mut axis,470,h-218);click(&mut axis,275,h-161);click(&mut axis,475,h-179);
+        capture(&mut axis,out,"drag-axis-free-restored");
+        click(&mut axis,94,h-179);click(&mut axis,275,h-72);click(&mut axis,602,h-24);
+        capture(&mut axis,out,"drag-axis-final");
+
         let mut lock=manager(w,h);
         capture(&mut lock,out,"drag-lock-baseline");
         click(&mut lock,602,h-24);click(&mut lock,94,h-161);

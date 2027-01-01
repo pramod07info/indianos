@@ -34,6 +34,13 @@ def verify(output: Path, width: int, height: int) -> None:
         raise AssertionError("Files minimize did not hide its frame")
     if files_restored!=files_before:
         raise AssertionError("Files Dock restore changed the actual native host frame")
+    for name,label in (("drag-axis-free","AXIS FREE"),("drag-axis-x","AXIS X"),("drag-axis-y","AXIS Y"),("drag-axis-free-restored","AXIS FREE")):
+        verify_text_pixels(frame(name),"organizer-drag-axis",label)
+    for name,position in (("drag-axis-x-edge",(4,76)),("drag-axis-y-edge",(49,49))):
+        if color_at(frame(name),*position)!=bytes((255,255,255)):
+            raise AssertionError("Constrained drag did not retain its other title coordinate")
+    if frame("drag-axis-final")!=frame("drag-axis-baseline"):
+        raise AssertionError("Axis-only drag recovery changed original desktop")
     verify_text_pixels(frame("drag-lock-files-on"),"organizer-drag-lock-files-on","FILES LOCKED")
     verify_text_pixels(frame("drag-lock-files-off"),"organizer-drag-lock-files-off","FILES DRAG ON")
     verify_drag_lock_pin(frame("drag-lock-baseline"),frame("drag-lock-pin"),ww)
