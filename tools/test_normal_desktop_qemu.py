@@ -9852,7 +9852,7 @@ def exercise_window_switcher(session: QemuSession, folder: Path, size: tuple[int
     # requiring every glyph and trailing cell. Restore its origin on exit.
     width, height = size
     center = (width // 2, height // 2)
-    park = (width // 2, height - 12)
+    park = (width - 8, height - 12)  # Clear the compact Terminal dock label.
     move_pointer(session, center, park)
     acknowledged_key(session, "tab", opened)
     active = shot("open")
