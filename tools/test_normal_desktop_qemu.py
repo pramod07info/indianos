@@ -14279,6 +14279,18 @@ def healthy_desktop_boots(qemu: str, iso: Path, ovmf: Path, disk: Path,
     verify_guard(original, repeat_disk.read_bytes())
 
 
+def isolated_preview_and_content(qemu: str, iso: Path, ovmf: Path, disk: Path,
+                                 artifacts: Path, original: bytes, fixture_tool: Path) -> None:
+    """Same independent full repeat and content-limit matrix, on a separate runner."""
+    repeated = artifacts / "native-preview-repeat"
+    repeated.mkdir()
+    native_preview_repeat(qemu, iso, ovmf, disk, repeated, original)
+    print("Independent native preview repeat PASS", flush=True)
+    timed_phase("notes-content-limits", notes_content_limits_boot,
+                qemu, iso, ovmf, fixture_tool, original, artifacts)
+    print("Independent Notes content limits PASS", flush=True)
+
+
 def larger_document_worker(qemu: str, iso: Path, ovmf: Path, fixture_tool: Path,
                            original: bytes, artifacts: Path, revision: str,
                            viewport: tuple[int,int], log: Path) -> None:
@@ -14363,7 +14375,22 @@ def main() -> None:
     parser.add_argument("--longer-document-viewport",choices=("640x480","1280x800"))
     parser.add_argument("--parallel-document-boots",action="store_true",
                         help="overlap the independent 40-byte and 256-byte cold-boot suites when resources permit")
+    split = parser.add_mutually_exclusive_group()
+    split.add_argument("--separate-primary-revision",
+                       help="Run full persistence pair and fault matrix; independent preview/content is required in a distinct CI lane")
+    split.add_argument("--independent-preview-revision",
+                       help="Run the unchanged full preview repeat and content limits on a distinct exact-revision runner")
     args = parser.parse_args()
+    split_revision = args.separate_primary_revision or args.independent_preview_revision
+    if split_revision is not None:
+        if (args.unready_compositor_only or args.g5_irq_recovery_revision is not None
+                or args.longer_document_revision is not None or args.longer_document_viewport is not None
+                or args.parallel_document_boots or args.parallel_preview_repeat
+                or not re.fullmatch(r"[0-9a-f]{40}", split_revision)
+                or subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() != split_revision):
+            parser.error("Split desktop qualification requires an exclusive exact checkout revision")
+        if (args.separate_primary_revision is not None) != (args.shutdown_fixture is not None):
+            parser.error("Split primary requires its shutdown fixture; independent preview does not accept one")
     revision = args.g5_irq_recovery_revision
     longer_revision=args.longer_document_revision
     if longer_revision is not None:
@@ -14413,6 +14440,10 @@ def main() -> None:
                                       args.fixture_tool.resolve(),original,artifacts,
                                       longer_revision,viewport,parallel)
             return
+        if args.independent_preview_revision is not None:
+            isolated_preview_and_content(args.qemu, args.iso.resolve(), args.ovmf.resolve(),
+                                         disk, artifacts, original, args.fixture_tool.resolve())
+            return
         # The shutdown fixture used to fail only after hours of physical
         # desktop testing. Start it with the untouched selected-volume
         # fixture; the same generator retains every remaining fault case.
@@ -14423,11 +14454,16 @@ def main() -> None:
         # Preserve the independent full repeat, including its own disk and
         # screenshots, regardless of scheduling. Only overlap it when an
         # explicitly opted-in runner has spare CPU and memory.
-        parallel = args.parallel_preview_repeat and can_parallel_preview_repeat()
-        print("Healthy desktop schedule: " + ("independent preview repeat parallel" if parallel
-                                              else "sequential"), flush=True)
-        timed_phase("healthy-repeat-and-content",healthy_desktop_boots,args.qemu,args.iso.resolve(),args.ovmf.resolve(),
-                    disk,artifacts,original,parallel,args.fixture_tool.resolve())
+        if args.separate_primary_revision is not None:
+            print("Healthy desktop schedule: same-disk persistence pair; independent preview/content required in separate CI lane", flush=True)
+            timed_phase("primary-persistence-pair", primary_healthy_boots,
+                        args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk, artifacts, original)
+        else:
+            parallel = args.parallel_preview_repeat and can_parallel_preview_repeat()
+            print("Healthy desktop schedule: " + ("independent preview repeat parallel" if parallel
+                                                  else "sequential"), flush=True)
+            timed_phase("healthy-repeat-and-content",healthy_desktop_boots,args.qemu,args.iso.resolve(),args.ovmf.resolve(),
+                        disk,artifacts,original,parallel,args.fixture_tool.resolve())
         disk.write_bytes(original)
         timed_phase("abrupt-reboot", abrupt_reboot, args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk, artifacts)
         disk.write_bytes(original)

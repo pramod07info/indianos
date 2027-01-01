@@ -647,6 +647,65 @@ class HealthyBootSchedulingControls(unittest.TestCase):
             harness.main()
         self.assertEqual(error.exception.code,2)
 
+    def test_isolated_runner_preserves_full_repeat_and_content_and_propagates_failure(self):
+        original = bytes(harness.TOTAL * 512)
+        for failure in (None, "preview", "content"):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                disk = root / "selected.raw"
+                artifacts = root / "artifacts"
+                artifacts.mkdir()
+                disk.write_bytes(original)
+                calls = []
+                def repeat(qemu, iso, ovmf, volume, output, initial):
+                    self.assertEqual((qemu, iso, ovmf, volume, output, initial),
+                                     ("qemu", root/"iso", root/"ovmf", disk, artifacts/"native-preview-repeat", original))
+                    self.assertEqual(volume.read_bytes(), original)
+                    self.assertTrue(output.is_dir())
+                    calls.append("preview")
+                    if failure == "preview":
+                        raise AssertionError("preview failed")
+                def content(qemu, iso, ovmf, fixture, initial, output):
+                    self.assertEqual((qemu, iso, ovmf, fixture, initial, output),
+                                     ("qemu", root/"iso", root/"ovmf", root/"fixture", original, artifacts))
+                    calls.append("content")
+                    if failure == "content":
+                        raise AssertionError("content failed")
+                args = ("qemu", root/"iso", root/"ovmf", disk, artifacts, original, root/"fixture")
+                transcript = io.StringIO()
+                with patch.object(harness, "native_preview_repeat", side_effect=repeat), \
+                     patch.object(harness, "notes_content_limits_boot", side_effect=content), \
+                     contextlib.redirect_stdout(transcript):
+                    if failure:
+                        with self.assertRaises(AssertionError):
+                            harness.isolated_preview_and_content(*args)
+                    else:
+                        harness.isolated_preview_and_content(*args)
+                self.assertEqual(calls, ["preview"] if failure == "preview" else ["preview", "content"])
+                self.assertEqual(transcript.getvalue().count("Independent native preview repeat PASS"), int(failure != "preview"))
+                self.assertEqual(transcript.getvalue().count("Independent Notes content limits PASS"), int(failure is None))
+
+    def test_split_modes_reject_ambiguous_or_wrong_revision_before_boot(self):
+        base = ["qemu-test", "--iso", "x", "--disk", "x", "--qemu", "qemu", "--ovmf", "x", "--artifact-dir", "x"]
+        sha = "a" * 40
+        cases = (
+            ["--separate-primary-revision", sha, "--independent-preview-revision", sha],
+            ["--separate-primary-revision", sha],  # missing shutdown fixture
+            ["--independent-preview-revision", sha, "--shutdown-fixture", "x"],
+            ["--independent-preview-revision", sha, "--parallel-preview-repeat"],
+            ["--independent-preview-revision", sha, "--unready-compositor-only"],
+            ["--independent-preview-revision", "b"*40],
+            ["--separate-primary-revision", sha, "--shutdown-fixture", "x", "--longer-document-revision", sha],
+        )
+        for args in cases:
+            with self.subTest(args=args), patch.object(sys, "argv", base+args), \
+                 patch.object(harness.subprocess, "check_output", return_value=sha+"\n"), \
+                 patch.object(harness, "boot") as boot, contextlib.redirect_stderr(io.StringIO()), \
+                 self.assertRaises(SystemExit) as error:
+                harness.main()
+            self.assertEqual(error.exception.code, 2)
+            boot.assert_not_called()
+
     def test_original_sequential_path_keeps_pair_and_fresh_repeat(self):
         calls = self.schedule(False)
         self.assertEqual([(repeat,index) for repeat,index,_,_ in calls],
