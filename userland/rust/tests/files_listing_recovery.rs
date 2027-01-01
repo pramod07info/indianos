@@ -2504,3 +2504,32 @@ fn logical_line_views_are_bounded_read_only_on_empty_binary_and_clipped_snapshot
         assert!(!r.jump_logical_line(0));
     }
 }
+
+#[test]
+fn line_content_range_review_marks_only_exact_valid_bytes_and_preserves_old_selection(){
+    use files_browser::reader::{Reader,JumpUnit};
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();let bytes=b"first\r\n\nsecond\nthird";
+    r.load(bytes,false);
+    r.choose_jump(JumpUnit::Byte);r.digit(b'1');assert!(r.submit_jump());assert!(r.mark_range(false));
+    r.choose_jump(JumpUnit::Byte);r.digit(b'2');assert!(r.submit_jump());assert!(r.mark_range(true));
+    let before=(r.location(),r.tools.visit_position(),r.tools.anchor,r.tools.end);
+    let review=reader_fields(&r,Page::ReaderLineRange(2),None,b" ");
+    assert_eq!(review[0].bytes(),b"MARK LINE CONTENT");
+    assert_eq!(review[2].bytes(),b"OLD START 1");assert_eq!(review[3].bytes(),b"OLD END 2");
+    assert_eq!(review[4].bytes(),b"NEW 8 TO 13");assert_eq!(review[5].bytes(),b"LINE CONTENT ONLY");
+    assert_eq!((r.location(),r.tools.visit_position(),r.tools.anchor,r.tools.end),before);
+    let empty=reader_fields(&r,Page::ReaderLineRange(1),None,b" ");
+    assert_eq!(empty[1].bytes(),b"NO CONTENT TO MARK");assert_eq!(empty[6].bytes(),b"                CANCEL");
+    assert!(!r.mark_logical_line(1));assert!(!r.mark_logical_line(4));
+    assert_eq!((r.location(),r.tools.visit_position(),r.tools.anchor,r.tools.end),before);
+    assert!(r.mark_logical_line(2));assert_eq!(r.selected_range(),b"second");assert_eq!(r.location(),8);
+    assert_eq!(r.bytes(),bytes);assert!(r.travel(false));assert_eq!(r.location(),2);
+    assert!(r.mark_logical_line(0));assert_eq!(r.selected_range(),b"first");
+    let mut clipped=[b'x';129];clipped[127]=b'\r';clipped[128]=b'\n';
+    r.load(&clipped,false);
+    let view=reader_fields(&r,Page::ReaderLineRange(0),None,b" ");
+    assert_eq!(view[4].bytes(),b"NEW 0 TO 126");assert_eq!(view[5].bytes(),b"CAPTURED PREFIX ONLY");
+    assert!(r.mark_logical_line(0));assert_eq!(r.selected_range(),&[b'x';127]);
+    assert_eq!(r.bytes().len(),128);
+}

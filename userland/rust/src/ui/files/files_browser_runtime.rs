@@ -267,8 +267,12 @@ impl Pane {
                 if first{self.reader_tool_key(b'l');}
                 true
             },
-            Page::ReaderLineList(_)=>{
-                self.reader_tool_key(if first{b'\n'}else{b'n'});
+            Page::ReaderLineList(cursor)=>{
+                self.reader_tool_key(if first{b'\n'}else if self.reader.logical_line_span(cursor).is_some(){b'r'}else{b'n'});
+                true
+            },
+            Page::ReaderLineRange(index)=>{
+                if first&&self.reader.logical_line_span(index).is_some(){self.reader_tool_key(b'\n');}
                 true
             },
             Page::ReaderRange=>{
@@ -1210,7 +1214,7 @@ impl Pane {
     fn reader_tool_key(&mut self, key: u8) {
         self.preview_len = 0;
         if key == b'\t' {
-            self.page = match self.page { Page::ReaderMatchRange => Page::ReaderMatches, Page::ReaderLines=>Page::ReaderInfo, Page::ReaderLineList(_)=>Page::ReaderLines, Page::ReaderTrail(_) => Page::ReaderJump, Page::ReaderSearchRules(_)=>Page::ReaderSearch, Page::ReaderRangePreview(..)=>Page::ReaderRange, Page::ReaderChecksum{from_range,..}=>if from_range{Page::ReaderRange}else{Page::ReaderInfo}, _ => Page::Reader };
+            self.page = match self.page { Page::ReaderMatchRange => Page::ReaderMatches, Page::ReaderLines=>Page::ReaderInfo, Page::ReaderLineList(_)=>Page::ReaderLines, Page::ReaderLineRange(index)=>Page::ReaderLineList(index), Page::ReaderTrail(_) => Page::ReaderJump, Page::ReaderSearchRules(_)=>Page::ReaderSearch, Page::ReaderRangePreview(..)=>Page::ReaderRange, Page::ReaderChecksum{from_range,..}=>if from_range{Page::ReaderRange}else{Page::ReaderInfo}, _ => Page::Reader };
             return;
         }
         match self.page {
@@ -1229,9 +1233,15 @@ impl Pane {
                     b'n'=>Page::ReaderLineList((cursor+PAGE_ROWS).min(last)),
                     b'p'=>Page::ReaderLineList(cursor.saturating_sub(PAGE_ROWS)),
                     b'g'=>Page::ReaderLineList(0),b'e'=>Page::ReaderLineList(last),
+                    b'r' if self.reader.logical_line_span(cursor).is_some()=>Page::ReaderLineRange(cursor),
                     b'\n' if self.reader.jump_logical_line(cursor)=>{self.set_preview(b"LINE SELECTED");Page::Reader},
                     _=>self.page,
                 };
+            },
+            Page::ReaderLineRange(index)=>{
+                if matches!(key,b'\r'|b'\n')&&self.reader.mark_logical_line(index){
+                    self.page=Page::ReaderRange;self.set_preview(b"LINE RANGE SELECTED");
+                }
             },
             Page::ReaderJump => match key {
                 b'b' => self.reader.choose_jump(JumpUnit::Byte),

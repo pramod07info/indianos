@@ -205,6 +205,16 @@ impl Reader {
         let Some(line)=self.logical_line(index)else{return false;};
         self.go_to(line.content.start());true
     }
+    /// A line's content excludes LF/CRLF. An empty line cannot replace
+    /// an existing closed range; clipped tails mark only captured content.
+    pub fn logical_line_span(&self,index:usize)->Option<(usize,usize)>{
+        let line=self.logical_line(index)?;let range=line.content.range();
+        (!range.is_empty()).then(||(range.start,range.end-1))
+    }
+    pub fn mark_logical_line(&mut self,index:usize)->bool{
+        let Some((start,end))=self.logical_line_span(index)else{return false;};
+        self.go_to(start);self.tools.anchor=Some(start);self.tools.end=Some(end);true
+    }
     pub fn selected_offset(&self) -> usize {
         self.spans().0[self.current].start()
     }
