@@ -84,7 +84,7 @@ fn main()->io::Result<()> {
  let binary:Vec<_>=(0..=128u8).collect();
  for bytes in [b"".as_slice(),b"alpha Alpha alphabet alpha\n",b"abcdefghijklmnopqrstuvwxyz",binary.as_slice()]{
   let mut r=Reader::new();r.load(bytes,false);
-  let pages=[Page::Reader,Page::ReaderInfo,Page::ReaderHelp,Page::ReaderMore,Page::ReaderJump,
+  let pages=[Page::Reader,Page::ReaderInfo,Page::ReaderLines,Page::ReaderLineList(0),Page::ReaderLineRange(0),Page::ReaderHelp,Page::ReaderMore,Page::ReaderJump,
       Page::ReaderTrail(0),Page::ReaderSearch,Page::ReaderSearchRules(false),Page::ReaderSearchRules(true),
       Page::ReaderMatches,Page::ReaderMatchRange,Page::ReaderRange,Page::ReaderChecksum{range:false,from_range:false},
       Page::ReaderChecksum{range:true,from_range:true},Page::ReaderRangePreview(RangeEncoding::Hex,0),
@@ -108,6 +108,20 @@ fn main()->io::Result<()> {
     }
    }
   }
+ }
+ // Complete logical-line previews for dense CRLF/LF, clipped tails,
+ // blank and nontext snapshots. Every valid cursor plus one stale cursor.
+ let mut split=[b'x';129];split[127]=b'\r';split[128]=b'\n';
+ let mut crlf=[b'x';129];for pair in crlf[..128].chunks_exact_mut(2){pair.copy_from_slice(b"\r\n");}
+ for bytes in [b"".as_slice(),b"\0",b"\n",b"abc\r\n\n\t012345678901234567890\nlast",
+               &[b'\n';129],&[b'x';129],split.as_slice(),crlf.as_slice()]{
+    let mut reader=Reader::new();reader.load(bytes,false);
+    let total=reader.line_summary().map_or(0,|s|s.lines);
+    emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLines,None,b" "))?;count+=1;
+    for index in 0..=total{
+     emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineList(index),None,b" "))?;count+=1;
+     emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineRange(index),None,b" "))?;count+=1;
+    }
  }
  out.flush()?;
  eprintln!("{count} native Files field sets");
