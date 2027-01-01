@@ -678,6 +678,12 @@ impl Reader {
         let (start,end)=self.logical_line_span(index)?;
         self.slice_window(start,end.checked_add(1)?,encoding,page)
     }
+    /// Exact captured bytes of the highlighted match, including original
+    /// letter case. Do not commit the search location or alter an old mark.
+    pub fn match_window(&self,encoding:RangeEncoding,page:usize)->Option<RangeWindow>{
+        let (start,end)=self.match_cursor_span()?;
+        self.slice_window(start,end.checked_add(1)?,encoding,page)
+    }
     fn slice_window(&self,start:usize,end:usize,encoding:RangeEncoding,page:usize)->Option<RangeWindow>{
         let bytes=self.bytes().get(start..end)?;
         let pages=bytes.len().div_ceil(encoding.page_bytes());

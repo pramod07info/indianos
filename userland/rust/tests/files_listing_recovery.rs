@@ -2949,3 +2949,31 @@ fn filtered_line_chooser_names_the_pending_absolute_source_without_moving_reader
     }
     assert_eq!((r.location(),r.tools.visit_position()),old);
 }
+
+#[test]
+fn selected_match_byte_window_preserves_original_case_and_old_range(){
+    use files_browser::reader::{Reader,RangeEncoding,MatchRule};
+    let mut r=Reader::new();
+    r.load(b"alpha Alpha ALPHA alphabet",false);
+    r.begin_query();for &b in b"alpha"{r.query_key(b);}assert!(r.finish_query());
+    r.change_rule(MatchRule::Word);
+    assert!(r.seek_match(false));
+    assert!(r.mark_range(false));assert!(r.mark_range(true));
+    let old=(r.location(),r.hit(),r.tools.visit_position(),r.selected_range().to_vec());
+    r.begin_match_list();r.move_match_cursor(1);
+    let mut seen=Vec::new();
+    for encoding in [RangeEncoding::Hex,RangeEncoding::Decimal] {
+        seen.clear();
+        let window=r.match_window(encoding,0).unwrap();
+        for span in window.rows.into_iter().flatten(){
+            assert_eq!(span.start(),6+seen.len());
+            seen.extend_from_slice(&r.bytes()[span.range()]);
+        }
+        assert_eq!(seen,b"Alpha");
+    }
+    assert_eq!(r.query(),b"alpha");
+    assert_eq!((r.location(),r.hit(),r.tools.visit_position(),r.selected_range().to_vec()),old);
+    r.clear_query();
+    assert!(r.match_window(RangeEncoding::Hex,0).is_none());
+    assert_eq!(r.selected_range(),old.3);
+}
