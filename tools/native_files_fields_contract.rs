@@ -122,6 +122,13 @@ fn main()->io::Result<()> {
      emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineList(index),None,b" "))?;count+=1;
      emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineRange(index),None,b" "))?;count+=1;
     }
+    for unit in [JumpUnit::Byte,JumpUnit::Row,JumpUnit::Percent,JumpUnit::Line]{
+     for digits in [b"0".as_slice(),b"1",b"128",b"0010"]{
+      reader.choose_jump(unit);for &key in digits{reader.digit(key);}
+      emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderJump,None,b" "))?;count+=1;
+     }
+     reader.digit(8);emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderJump,None,b" "))?;count+=1;
+    }
  }
  out.flush()?;
  eprintln!("{count} native Files field sets");
