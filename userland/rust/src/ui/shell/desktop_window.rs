@@ -4417,7 +4417,9 @@ impl Manager{
        }
       }else{
        let large=self.access_tools.large_labels();
-       dock_quick::fitted_label(&mut r,42,h-249,306,command.label,large,ink);
+       let localized=if self.hindi_label_preview{help::hindi_app_label(command.target)}else{None};
+       dock_quick::fitted_label(&mut r,42,h-249,if localized.is_some(){232}else{306},command.label,large,ink);
+       if let Some(label)=localized{help::draw_hindi_label(&mut r,280,h-249,24,label,false,ink);}
        dock_quick::fitted_label(&mut r,42,h-if large{225}else{218},306,command.effect(),large,ink);
        let match_reason=if self.favorite_open(){b"FAVORITE ROUTE".as_slice()}
         else if self.recent_open(){b"RECENT ROUTE".as_slice()}
@@ -4753,13 +4755,8 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     let hindi_search=mode==2&&self.hindi_label_preview&&self.command_palette().is_none();
     #[cfg(not(feature="slint-about"))]
-    let hindi_command=if self.hindi_label_preview&&matches!(action,LauncherAction::CommandSlot(_)){
-     indexed.and_then(|command|match command.target{
-      CommandTarget::Files=>Some(help::HindiLabel::Files),
-      CommandTarget::Terminal=>Some(help::HindiLabel::Terminal),
-      CommandTarget::Notes=>Some(help::HindiLabel::Notes),
-      _=>None,
-     })
+    let hindi_command=if self.hindi_label_preview{
+     indexed.and_then(|command|help::hindi_app_label(command.target))
     }else{None};
     #[cfg(not(feature="slint-about"))]
     let label=match action{
@@ -4830,7 +4827,7 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     if self.access_tools.large_labels()&&matches!(action,LauncherAction::RecentSlot(_)|LauncherAction::FavoriteSlot(_)){
      // Reserve the existing APP/VIEW category column and row hit areas.
-     dock_quick::fitted_label(&mut r,left+10,h-bottom+(rows-21)/2,width-80,label,true,label_ink);
+     dock_quick::fitted_label(&mut r,left+10,h-bottom+(rows-21)/2,width-if hindi_command.is_some(){142}else{80},label,true,label_ink);
     }else if (matches!(action,SettingsBack)&&self.settings.is_some()&&self.settings==self.tour_settings_return)
      ||(matches!(action,SearchBack)&&self.tour_search_return&&self.command_palette().is_none()){
      dock_quick::fitted_label(&mut r,left+10,if large{h-bottom+(rows-21)/2}else{normal_top},width-20,label,large,label_ink);

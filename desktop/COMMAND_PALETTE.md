@@ -665,8 +665,11 @@ or hitbox. The smaller mask fits the short Notes row; the taller rows can
 use the larger mask. Off restores the same English-only result pixels,
 and the separate Window Titles preference is unchanged. The same preference supplies the three app labels in ordinary Commands
 result rows, while retaining the full English Open Files, Open Terminal,
-or Open Notes intent and the separate APP category. Non-app routes and
-the existing Recent/Favorites rows are unchanged. Returning to App Search
+or Open Notes intent and the separate APP category. The same app labels continue through Recent, Favorites and the command
+review heading, with condensed English text in larger list rows to
+reserve the Hindi and APP category lanes. Non-app routes, actual route
+identities, preview-only behavior and the separate explicit Open action
+are unchanged. Returning to App Search
 preserves the typed query and its bilingual packed result.
 
 Session Changes opens the existing Status Tray read-only activity page; searching, previewing, and opening it do not clear or add shell history. Aliases: desktop history, activity, events.
