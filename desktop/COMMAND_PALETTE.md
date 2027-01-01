@@ -418,6 +418,19 @@ and focused Bits control. A rejected overflowing digit disables Bits
 until explicitly recovered. Closing or losing authenticated input still
 clears the local converter state.
 
+From Bits → Bytes → Bit Pos → Ops, the ordinary unsigned converter
+also offers **Edit Local Bit**. Set, Clear and Flip preview a change to the
+selected position, with the current hexadecimal word and exact proposed
+word. Setting an already-set bit or clearing an already-cleared bit is
+disabled, and Cancel is initially focused. Only explicit Apply changes
+the converter's temporary word, not a Calculator History record, process
+memory, file, or device. Recover opens an exact Undo or Redo preview for
+the latest meaningful bit edit, including its original bit position.
+Another accepted digit, Delete, Clear, or actual duration conversion
+supersedes that recovery; changing radix or reviewing an edit does not.
+The special signed Calculator History bit inspection remains read-only
+and does not expose Edit Local Bit.
+
 In TIME mode, **Days** opens a read-only breakdown of the entered literal
 into total seconds and exact whole days, remaining hours, minutes, and seconds.
 For the maximum unsigned 32-bit value, the breakdown is 49,710 days,
