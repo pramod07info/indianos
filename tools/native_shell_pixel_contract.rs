@@ -73,6 +73,9 @@ fn main(){
     for (w,h) in [(640u16,480u16),(1280,800)]{
         let mut snap=manager(w,h);
         click(&mut snap,602,h-24);capture(&mut snap,out,"drag-snap-off");
+        click(&mut snap,470,h-72);capture(&mut snap,out,"drag-snap-wide");
+        snap.control(b"K\n").unwrap();capture(&mut snap,out,"drag-snap-fine");
+        snap.control(b"K\n").unwrap();capture(&mut snap,out,"drag-snap-standard");
         click(&mut snap,275,h-72);capture(&mut snap,out,"drag-snap-on");
         click(&mut snap,602,h-24);
         pointer(&mut snap,60,85,1);pointer(&mut snap,17,74,1);pointer(&mut snap,17,74,0);

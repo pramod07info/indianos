@@ -26,6 +26,9 @@ def verify(output: Path, width: int, height: int) -> None:
     for name in ("drag-snap-off","drag-snap-disabled"):
         verify_text_pixels(frame(name),"organizer-drag-snap-off","DRAG SNAP OFF")
     verify_text_pixels(frame("drag-snap-on"),"organizer-drag-snap-on","DRAG SNAP ON")
+    for name,label in (("drag-snap-off","SNAP 8 PX"),("drag-snap-wide","SNAP 16 PX"),
+                       ("drag-snap-fine","SNAP 4 PX"),("drag-snap-standard","SNAP 8 PX")):
+        verify_text_pixels(frame(name),"organizer-drag-strength",label)
     if color_at(frame("drag-snap-edge"),4,65)!=bytes((255,255,255)):
         raise AssertionError("Host native drag did not snap to legal edge")
     if color_at(frame("drag-snap-restored"),49,76)!=bytes((255,255,255)):

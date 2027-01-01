@@ -593,6 +593,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         y = height - offset
     elif field in ("organizer-drag-snap-off","organizer-drag-snap-on"):
         x,y,count=234,height-80,144 if field.endswith("-on") else 156
+    elif field == "organizer-drag-strength":
+        x,y,count=426,height-80,120
     elif field == "organizer-title":
         x, y, count = 36, height - 298, 252
     elif field in ("organizer-review-title", "organizer-review-session", "organizer-review-map-button"):
@@ -916,7 +918,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
             "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
-            "organizer-drag-snap-off", "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
+            "organizer-drag-snap-off", "organizer-drag-strength", "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-match-reason", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-detail-wide", "status-tray-badge", "organizer-review-live",
             "dock-pins-title", "dock-preset-title", "dock-pins-redo", "dock-pins-swap", "recipe-slot-a", "recipe-slot-b",
@@ -7119,7 +7121,15 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     # Magnetic drag remains opt-in. A stationary press is inert; a
     # movement close to the left work-area edge attracts exactly to x=0.
     click(602,24);park_preview()
-    verify_text_pixels(shot("drag-snap-off"),"organizer-drag-snap-off","DRAG SNAP OFF")
+    snap_default=shot("drag-snap-off")
+    verify_text_pixels(snap_default,"organizer-drag-snap-off","DRAG SNAP OFF")
+    verify_text_pixels(snap_default,"organizer-drag-strength","SNAP 8 PX")
+    click(470,72);park_preview()
+    verify_text_pixels(shot("drag-snap-wide"),"organizer-drag-strength","SNAP 16 PX")
+    click(470,72);park_preview()
+    verify_text_pixels(shot("drag-snap-fine"),"organizer-drag-strength","SNAP 4 PX")
+    click(470,72);park_preview()
+    verify_text_pixels(shot("drag-snap-standard"),"organizer-drag-strength","SNAP 8 PX")
     click(275,72);park_preview()
     verify_text_pixels(shot("drag-snap-on"),"organizer-drag-snap-on","DRAG SNAP ON")
     click(602,24);move_pointer(session,pointer,center);pointer=center
