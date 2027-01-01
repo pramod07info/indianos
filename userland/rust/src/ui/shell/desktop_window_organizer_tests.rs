@@ -1360,3 +1360,25 @@ fn visibility_undo_redo_routes_restore_exact_flags_and_focus_and_keep_placement_
   click(&mut m,495,height-72);assert!(!m.frame.windows[0].minimized);assert_eq!(m.front(),2);
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn visibility_history_is_invalidated_after_external_focus_or_geometry_and_tiled_hide_has_no_false_undo(){
+ let mut m=Manager::new(&fixture(1280,800).wire()).unwrap();
+ click(&mut m,602,776);click(&mut m,500,504);click(&mut m,94,546);
+ assert!(m.organizer.enabled(Organize::VisibilityReplay(false),&m.frame,false));
+ click(&mut m,602,776);m.control(b"K1").unwrap(); // External Files restore.
+ click(&mut m,602,776);click(&mut m,500,504);
+ assert!(!m.organizer.enabled(Organize::VisibilityReplay(false),&m.frame,false));
+ let current=state(&m);click(&mut m,275,728);assert_eq!(state(&m).windows,current.windows);assert_eq!(m.front(),current.front);
+ click(&mut m,94,583); // hide Terminal, record reference.
+ assert!(m.organizer.enabled(Organize::VisibilityReplay(false),&m.frame,false));
+ click(&mut m,602,776);m.control(b"Kh").unwrap(); // External Files movement.
+ click(&mut m,602,776);click(&mut m,500,504);
+ assert!(!m.organizer.enabled(Organize::VisibilityReplay(false),&m.frame,false));
+ click(&mut m,602,776);m.toggle_tile_layout();assert!(m.floating.is_some());
+ click(&mut m,602,776);click(&mut m,500,504);click(&mut m,94,546);
+ assert!(m.floating.is_none());assert!(m.frame.windows[0].minimized);
+ assert!(!m.organizer.enabled(Organize::VisibilityReplay(false),&m.frame,false));
+ assert_eq!(m.organizer.message,b"FLOATING RESTORED");
+}
