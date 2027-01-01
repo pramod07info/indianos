@@ -1,6 +1,6 @@
 //! Exact logical lines over the already validated, bounded Files snapshot.
 //! CRLF consumes both separator bytes; no extra empty line is invented at EOF.
-use super::{Span,TEXT_WIDTH};
+use super::{Span,TEXT_WIDTH,HEX_WIDTH};
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum Ending{Lf,CrLf,Final,Clipped}
@@ -26,6 +26,36 @@ impl Iterator for Lines<'_>{
             else if self.clipped{Ending::Clipped}else{Ending::Final};
         self.start=end+1;
         Some(Line{content:Span{start:start as u8,end:content_end as u8},ending})
+    }
+}
+/// The canonical visual row stream. Consumers that only need a rank,
+/// count or three-row page never need the complete 128-span array.
+pub(super) enum Rows<'a>{
+    Hex{len:usize,start:usize},
+    Text{lines:Lines<'a>,pending:Option<Span>},
+}
+impl<'a> Rows<'a>{
+    pub(super) fn new(bytes:&'a[u8],clipped:bool,hex:bool)->Self{
+        if hex{Self::Hex{len:bytes.len(),start:0}}
+        else{Self::Text{lines:Lines::new(bytes,clipped),pending:None}}
+    }
+}
+impl Iterator for Rows<'_>{
+    type Item=Span;
+    fn next(&mut self)->Option<Span>{
+        match self{
+            Self::Hex{len,start}=>{
+                if *start>=*len{return None;}
+                let end=(*start+HEX_WIDTH).min(*len);let row=Span{start:*start as u8,end:end as u8};
+                *start=end;Some(row)
+            }
+            Self::Text{lines,pending}=>{
+                let content=pending.take().or_else(||lines.next().map(|line|line.content))?;
+                let end=(content.start()+TEXT_WIDTH).min(usize::from(content.end))as u8;
+                if end<content.end{*pending=Some(Span{start:end,end:content.end});}
+                Some(Span{start:content.start,end})
+            }
+        }
     }
 }
 #[derive(Clone,Copy,Debug,Default,PartialEq,Eq)]

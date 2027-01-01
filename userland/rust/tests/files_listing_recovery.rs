@@ -2580,3 +2580,46 @@ fn longest_line_preview_selects_first_tie_and_nearest_uses_real_read_location(){
     r.load(b"",false);assert_eq!(r.line_summary().unwrap().longest_index,None);
     r.load(b"\0",false);assert!(r.line_summary().is_none());
 }
+
+#[test]
+fn streamed_reader_navigation_matches_independent_full_row_table_at_every_offset(){
+    use files_browser::reader::{Reader,Mode,JumpUnit,Span};
+    fn legacy(bytes:&[u8],hex:bool)->Vec<Span>{
+        if hex{return (0..bytes.len()).step_by(4).map(|start|Span{start:start as u8,end:(start+4).min(bytes.len())as u8}).collect();}
+        let mut out=Vec::new();let mut line=0;
+        while line<bytes.len(){
+            let end=bytes[line..].iter().position(|&b|b==b'\n').map_or(bytes.len(),|n|line+n);
+            let content_end=if end>line&&bytes[end-1]==b'\r'{end-1}else{end};
+            if line==content_end{out.push(Span{start:line as u8,end:line as u8});}
+            else{for start in (line..content_end).step_by(20){out.push(Span{start:start as u8,end:(start+20).min(content_end)as u8});}}
+            line=end+1;
+        }
+        out
+    }
+    for size in 0..=129{
+        for kind in 0..4{
+            let bytes:Vec<_>=(0..size).map(|i|match kind{
+                0=>b'x',1=>b'\n',2=>if i%2==0{b'\r'}else{b'\n'},_=>if i%21==20{b'\n'}else{b'\t'},
+            }).collect();
+            let mut r=Reader::new();r.load(&bytes,false);
+            for hex in [false,true]{
+                if !hex&&!r.text_available(){continue;}
+                if (r.mode()==Mode::Hex)!=hex{assert!(r.toggle_mode());}
+                let expected=legacy(r.bytes(),hex);let (rows,count)=r.spans();
+                assert_eq!(&rows[..count],expected);
+                r.jump_edge(true);assert_eq!(r.selected(),expected.len().saturating_sub(1));
+                for offset in 0..r.bytes().len(){
+                    r.choose_jump(JumpUnit::Byte);for k in offset.to_string().bytes(){r.digit(k);}assert!(r.submit_jump());
+                    let rank=expected.iter().rposition(|s|s.start()<=offset).unwrap_or(0);
+                    assert_eq!(r.selected(),rank);assert_eq!(r.selected_offset(),expected[rank].start());assert_eq!(r.location(),offset);
+                    r.set_page_scope(true);let start=rank/3*3;let end=(start+3).min(expected.len())-1;
+                    assert_eq!(r.tools.page_scope,Some(Span{start:expected[start].start,end:expected[end].end}));
+                }
+                for (rank,row) in expected.iter().enumerate(){
+                    r.choose_jump(JumpUnit::Row);for k in (rank+1).to_string().bytes(){r.digit(k);}
+                    assert_eq!(r.jump_target(),Some(row.start()));
+                }
+            }
+        }
+    }
+}

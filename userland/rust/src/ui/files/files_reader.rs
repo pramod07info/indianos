@@ -169,26 +169,16 @@ impl Reader {
     pub fn hit(&self) -> Option<usize> { self.hit }
     pub fn bookmark(&self) -> Option<usize> { self.mark }
 
+    fn rows(&self)->lines::Rows<'_>{lines::Rows::new(self.bytes(),self.clipped,self.mode==Mode::Hex)}
     pub fn spans(&self) -> ([Span; LIMIT], usize) {
-        let mut out = [Span::default(); LIMIT];
-        let mut count = 0;
-        if self.mode == Mode::Hex {
-            for start in (0..self.len).step_by(HEX_WIDTH) {
-                out[count] = Span { start: start as u8, end: (start + HEX_WIDTH).min(self.len) as u8 };
-                count += 1;
-            }
-            return (out, count);
-        }
-        for line in lines::Lines::new(self.bytes(),self.clipped) {
-            let Span{start,end}=line.content;
-            if start==end{out[count]=line.content;count+=1;}
-            else{
-                for column in (usize::from(start)..usize::from(end)).step_by(TEXT_WIDTH){
-                    out[count]=Span{start:column as u8,end:(column+TEXT_WIDTH).min(usize::from(end))as u8};count+=1;
-                }
-            }
-        }
-        (out, count)
+        let mut out=[Span::default();LIMIT];let mut count=0;
+        for row in self.rows(){out[count]=row;count+=1;}
+        (out,count)
+    }
+    fn row_count(&self)->usize{self.rows().count()}
+    fn row_at(&self,rank:usize)->Option<Span>{self.rows().nth(rank)}
+    fn row_rank(&self,offset:usize)->usize{
+        self.rows().enumerate().take_while(|(_,row)|row.start()<=offset).last().map_or(0,|(rank,_)|rank)
     }
 
     pub fn line_summary(&self)->Option<lines::LineSummary>{
@@ -217,12 +207,11 @@ impl Reader {
         self.go_to(start);self.tools.anchor=Some(start);self.tools.end=Some(end);true
     }
     pub fn selected_offset(&self) -> usize {
-        self.spans().0[self.current].start()
+        self.row_at(self.current).map_or(0,Span::start)
     }
 
     fn seek_offset(&mut self, offset: usize) {
-        let (rows, count) = self.spans();
-        self.current = rows[..count].iter().rposition(|row| row.start() <= offset).unwrap_or(0);
+        self.current=self.row_rank(offset);
     }
 
     pub fn toggle_mode(&mut self) -> bool {
@@ -235,7 +224,7 @@ impl Reader {
     }
 
     pub fn move_by(&mut self, delta: i32) {
-        let count = self.spans().1;
+        let count=self.row_count();
         self.current = (self.current as i32).saturating_add(delta).clamp(0, count.saturating_sub(1) as i32) as usize;
         self.hit = None;
         self.mode_anchor = None;
@@ -244,14 +233,14 @@ impl Reader {
     /// the current page. Blank rows and a query edit are inert.
     pub fn select_visible_row(&mut self,slot:usize)->bool{
         if self.editing||slot>=PAGE_ROWS{return false;}
-        let count=self.spans().1;
+        let count=self.row_count();
         let rank=self.current/PAGE_ROWS*PAGE_ROWS+slot;
         if rank>=count{return false;}
         if rank!=self.current{self.move_by(rank as i32-self.current as i32);}
         true
     }
     pub fn jump_edge(&mut self, last: bool) {
-        self.current = if last { self.spans().1.saturating_sub(1) } else { 0 };
+        self.current = if last { self.row_count().saturating_sub(1) } else { 0 };
         self.hit = None;
         self.mode_anchor = None;
     }
@@ -300,11 +289,10 @@ impl Reader {
         self.tools.page_scope = Some(self.visible_page_span());
     }
     fn visible_page_span(&self) -> Span {
-        let (rows, count) = self.spans();
-        let start = self.current / PAGE_ROWS * PAGE_ROWS;
-        if count == 0 { Span::default() } else {
-            Span { start: rows[start].start, end: rows[(start + PAGE_ROWS).min(count) - 1].end }
-        }
+        let start=self.current/PAGE_ROWS*PAGE_ROWS;
+        let mut rows=self.rows().skip(start).take(PAGE_ROWS);
+        let Some(first)=rows.next()else{return Span::default();};
+        Span{start:first.start,end:rows.last().map_or(first.end,|last|last.end)}
     }
     fn inspection_range(&self) -> core::ops::Range<usize> {
         match self.inspector.scope {
@@ -544,11 +532,7 @@ impl Reader {
             .fold(0usize, |n, &digit| n * 10 + usize::from(digit - b'0'));
         let offset = match self.tools.jump_unit {
             JumpUnit::Byte if value < self.len => value,
-            JumpUnit::Row if value > 0 => {
-                let (rows, count) = self.spans();
-                if value > count { return None; }
-                rows[value - 1].start()
-            }
+            JumpUnit::Row if value > 0=>self.row_at(value-1)?.start(),
             JumpUnit::Percent if value <= 100 => (self.len - 1) * value / 100,
             JumpUnit::Line if value>0=>self.logical_line(value-1)?.content.start(),
             _ => return None,
