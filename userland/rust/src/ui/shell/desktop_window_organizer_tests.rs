@@ -1214,3 +1214,35 @@ fn snap_guide_is_distinct_from_persistent_accessible_window_focus_at_both_viewpo
   }
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn magnetic_scope_switches_target_edges_without_changing_window_geometry_or_enabled_state(){
+ for (width,height) in [(640,480),(1280,800)]{
+  let mut m=Manager::new(&fixture(width,height).wire()).unwrap();
+  let base=positions(&m);
+  click(&mut m,602,height-24);click(&mut m,275,height-161);
+  assert_eq!(m.organizer.drag_scope,drag_snap::Scope::Both);
+  click(&mut m,275,height-179);
+  assert_eq!(m.organizer.drag_scope,drag_snap::Scope::WorkArea);
+  assert_eq!(positions(&m),base);assert!(!m.organizer.drag_snap);
+  click(&mut m,94,height-179);click(&mut m,275,height-72);click(&mut m,602,height-24);
+  pointer(&mut m,60,85,true);pointer(&mut m,252,85,true);pointer(&mut m,252,85,false);
+  assert_eq!(positions(&m)[0].0,237); // No peer attraction.
+  click(&mut m,602,height-24);click(&mut m,467,height-218);click(&mut m,85,height-218);
+  click(&mut m,470,height-218);click(&mut m,275,height-161);
+  click(&mut m,275,height-179);
+  assert_eq!(m.organizer.drag_scope,drag_snap::Scope::Peer);assert!(m.organizer.drag_snap);
+  for expected in [drag_snap::Scope::Both,drag_snap::Scope::WorkArea,drag_snap::Scope::Peer]{
+   m.control(b"K\n").unwrap();assert_eq!(m.organizer.drag_scope,expected);
+  }
+  assert_eq!(positions(&m),base);
+  click(&mut m,94,height-179);click(&mut m,602,height-24);
+  pointer(&mut m,60,85,true);pointer(&mut m,252,85,true);pointer(&mut m,252,85,false);
+  assert_eq!(positions(&m)[0].0,240); // Peer left edge.
+  click(&mut m,602,height-24);click(&mut m,467,height-218);click(&mut m,85,height-218);
+  click(&mut m,470,height-218);click(&mut m,275,height-161);click(&mut m,275,height-179);
+  assert_eq!(m.organizer.drag_scope,drag_snap::Scope::Both);
+  assert_eq!(positions(&m),base);
+ }
+}
