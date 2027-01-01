@@ -2534,6 +2534,18 @@ impl Manager{
      (None,A::Open) if self.settings==Some(SettingsPage::DecimalCalculator)=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::List));self.launcher_focus=Some(if self.decimal_calculator.has_history(){0}else{4});
      },
+     (Some(P::List),A::SummaryOpen)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::Summary));self.launcher_focus=Some(0);
+     },
+     (Some(P::Summary),A::StatsOpen)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::Stats));self.launcher_focus=Some(0);
+     },
+     (Some(P::Stats),A::Back)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::Summary));self.launcher_focus=Some(1);
+     },
+     (Some(P::Summary),A::Back)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::List));self.launcher_focus=Some(10);
+     },
      (Some(P::List),A::TransformOpen)=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::Transform));self.launcher_focus=Some(0);
      },
