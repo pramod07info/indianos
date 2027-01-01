@@ -26,6 +26,8 @@ const TITLE_ACTION_RIGHT: i32 = 30;
 const TITLE_ACTION_TOP: i32 = 8;
 const TITLE_ACTION_SIZE: i32 = 18;
 const TERMINAL_TILE_RIGHT: i32 = 54;
+#[cfg(not(feature="slint-about"))]
+const FILES_MINIMIZE_RIGHT: i32 = 54;
 const TILE_MIN_WIDTH: u16 = 720;
 const TILE_GAP: u16 = 12;
 
@@ -1461,12 +1463,19 @@ impl Manager{
  fn tile_action_available(&self, window:WindowFrame)->bool{
   window.width>=160&&(self.floating.is_some()||tile_layout(&self.frame).is_some())
  }
- fn minimize_terminal(&mut self) {
+ fn minimize_window(&mut self,slot:usize) {
   self.restore_layout();
-  self.frame.windows[1].minimized=true;
-  self.frame.windows[0].minimized=false;
-  self.frame.front=1;
+  self.frame.windows[slot].minimized=true;
+  self.frame.windows[1-slot].minimized=false;
+  self.frame.front=(2-slot) as u8;
   self.drag=None;
+ }
+ fn minimize_terminal(&mut self){self.minimize_window(1);}
+ fn minimize_action_right(slot:usize,window:WindowFrame)->Option<i32>{
+  #[cfg(not(feature="slint-about"))]
+  if slot==0{return (window.width>=160).then_some(FILES_MINIMIZE_RIGHT);}
+  #[cfg(feature="slint-about")] let _=window;
+  (slot==1).then_some(TITLE_ACTION_RIGHT)
  }
  fn close_studio(&mut self){
   #[cfg(not(feature="slint-about"))]
@@ -3342,8 +3351,8 @@ impl Manager{
         let w=next.frame.windows[index];
         if !w.minimized&&x>=w.x&&y>=w.y&&(x as u32)<w.x as u32+w.width as u32&&
            (y as u32)<w.y as u32+w.height as u32{
-         if index==1 && title_action_hit(w,TITLE_ACTION_RIGHT,x,y){
-          next.minimize_terminal();
+         if Self::minimize_action_right(index,w).is_some_and(|right|title_action_hit(w,right,x,y)){
+          next.minimize_window(index);
          }else if next.tile_action_available(w)&&title_action_hit(w,tile_action_right(index),x,y){
           next.toggle_tile_layout();
          }else{
@@ -3630,8 +3639,8 @@ impl Manager{
     let control_edge=aid(aids::CONTROL_BORDERS);
     let action_fill=if control_edge{color(12,16,22)}else if slot==front{button}else{line};
     let action_ink=if control_edge||slot==front{white}else{ink};
-    if slot==1{
-     let (left,top)=title_action(w,TITLE_ACTION_RIGHT);
+    if let Some(right)=Self::minimize_action_right(slot,w){
+     let (left,top)=title_action(w,right);
      r.fill(left,top,TITLE_ACTION_SIZE,TITLE_ACTION_SIZE,action_fill);
      if control_edge{
       r.fill(left,top,TITLE_ACTION_SIZE,1,white);
@@ -3680,7 +3689,8 @@ impl Manager{
      let start=x+18+12*window_title.len() as i32+12;
      // Reserve the existing tile/minimize action lane even when that
      // action is unavailable. Narrow frames retain their English title.
-     let end=x+ww-tile_action_right(slot)-6;
+     let controls=tile_action_right(slot).max(Self::minimize_action_right(slot,w).unwrap_or(0));
+     let end=x+ww-controls-6;
      if start+help::hindi_width(label,large)<=end{
       help::draw_hindi_label(&mut r,start,wy+2,32,label,large,window_ink);
      }

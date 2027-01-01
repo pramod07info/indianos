@@ -45,6 +45,21 @@ fn shell_palettes_and_icons_keep_exact_shell_pixels() {
                         }
                     }
                 }
+                // New Files minimize button occupies one reserved title
+                // rectangle, independently checked in every palette. Restore
+                // exactly its prior title color for the unchanged legacy hash.
+                #[cfg(not(feature="slint-about"))]
+                if (83..101).contains(&y){
+                    let p=theme.palette();
+                    let rgb=|(r,g,b):(u32,u32,u32)|r<<16|g<<8|b;
+                    let title=if i>=6{0x161c24}else{rgb(p.title)};
+                    let button=if i>=6{0x1a3260}else{rgb(p.button)};
+                    for x in 329..347{
+                        let glyph=(91..93).contains(&y)&&(334..342).contains(&x);
+                        assert_eq!(row[x],if glyph{0xffffff}else{button},"Files minimize {x},{y}");
+                        row[x]=title;
+                    }
+                }
                 for byte in row.iter().flat_map(|c|c.to_le_bytes()) {
                     hash=(hash^u64::from(byte)).wrapping_mul(0x100000001b3);
                 }
