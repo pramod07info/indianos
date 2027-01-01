@@ -23,6 +23,13 @@ def verify(output: Path, width: int, height: int) -> None:
             raise AssertionError("host shell fixture viewport mismatch")
         return image
 
+    for name in ("drag-snap-off","drag-snap-disabled"):
+        verify_text_pixels(frame(name),"organizer-drag-snap-off","DRAG SNAP OFF")
+    verify_text_pixels(frame("drag-snap-on"),"organizer-drag-snap-on","DRAG SNAP ON")
+    if color_at(frame("drag-snap-edge"),4,65)!=bytes((255,255,255)):
+        raise AssertionError("Host native drag did not snap to legal edge")
+    if color_at(frame("drag-snap-restored"),49,76)!=bytes((255,255,255)):
+        raise AssertionError("Host native snap undo did not restore original position")
     verify_text_pixels(frame("tour-organizer-lesson"),"help-tour-title","WINDOW ORGANIZER")
     verify_text_pixels(frame("tour-organizer-practice"),"organizer-title","WINDOW ORGANIZER")
     for name in ("tour-organizer-pair-empty","tour-organizer-preview","tour-organizer-cascade"):

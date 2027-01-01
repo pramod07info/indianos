@@ -591,6 +591,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
     elif field.startswith("placement-map-"):
         x, offset, count = {"live": (42,269,144), "proposed": (338,269,192), "empty": (338,218,204), "legend": (42,82,252), "status": (42,104,370)}[field.removeprefix("placement-map-")]
         y = height - offset
+    elif field in ("organizer-drag-snap-off","organizer-drag-snap-on"):
+        x,y,count=234,height-80,144 if field.endswith("-on") else 156
     elif field == "organizer-title":
         x, y, count = 36, height - 298, 252
     elif field in ("organizer-review-title", "organizer-review-session", "organizer-review-map-button"):
@@ -907,14 +909,14 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "appearance-pearl", "appearance-aurora", "appearance-prism", "appearance-workgrid",
                           "settings-accessibility-contrast-title", "settings-about-contrast-title",
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
-                          "switcher-terminal-geometry-selected")
+                          "switcher-terminal-geometry-selected", "organizer-drag-snap-on")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
     if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
             "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
-            "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
+            "organizer-drag-snap-off", "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-match-reason", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-detail-wide", "status-tray-badge", "organizer-review-live",
             "dock-pins-title", "dock-preset-title", "dock-pins-redo", "dock-pins-swap", "recipe-slot-a", "recipe-slot-b",
@@ -7114,6 +7116,34 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     click(602,24);move_pointer(session,pointer,center);pointer=center
     if shot("physical-drag-final-restored")!=baseline:
         raise AssertionError("Physical drag recovery changed the original desktop")
+    # Magnetic drag remains opt-in. A stationary press is inert; a
+    # movement close to the left work-area edge attracts exactly to x=0.
+    click(602,24);park_preview()
+    verify_text_pixels(shot("drag-snap-off"),"organizer-drag-snap-off","DRAG SNAP OFF")
+    click(275,72);park_preview()
+    verify_text_pixels(shot("drag-snap-on"),"organizer-drag-snap-on","DRAG SNAP ON")
+    click(602,24);move_pointer(session,pointer,center);pointer=center
+    if shot("drag-snap-enabled-inert")!=baseline:
+        raise AssertionError("Enabling magnetic drag moved a live window")
+    move_pointer(session,center,start_drag);pointer_button(session,start_drag,1)
+    pointer_button(session,start_drag,0)
+    move_pointer(session,start_drag,center);pointer=center
+    if shot("drag-snap-click-inert")!=baseline:
+        raise AssertionError("Stationary title press snapped without motion")
+    near_edge=(17,74)
+    move_pointer(session,center,start_drag);pointer_button(session,start_drag,1)
+    move_pointer(session,start_drag,near_edge);pointer_button(session,near_edge,0)
+    move_pointer(session,near_edge,center);pointer=center
+    snapped=shot("drag-snap-exact-edge")
+    if color_at(snapped,4,65)!=bytes((255,255,255)):
+        raise AssertionError("Magnetic drag did not attract to the exact legal left edge")
+    click(602,24);click(467,218);click(85,218);click(470,218)
+    click(275,72);park_preview()
+    verify_text_pixels(shot("drag-snap-disabled"),"organizer-drag-snap-off","DRAG SNAP OFF")
+    click(602,24);move_pointer(session,pointer,center);pointer=center
+    if shot("drag-snap-final-restored")!=baseline:
+        raise AssertionError("Magnetic drag recovery failed to restore initial desktop")
+
     # Independent native Focus Layout route: pinned extents and client
     # contents stay intact, and neither review nor cancel changes focus.
     pointer=center

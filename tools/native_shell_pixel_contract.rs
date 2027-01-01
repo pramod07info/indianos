@@ -71,6 +71,16 @@ fn main(){
     let out=std::env::args_os().nth(1).expect("output directory");
     let out=Path::new(&out);
     for (w,h) in [(640u16,480u16),(1280,800)]{
+        let mut snap=manager(w,h);
+        click(&mut snap,602,h-24);capture(&mut snap,out,"drag-snap-off");
+        click(&mut snap,275,h-72);capture(&mut snap,out,"drag-snap-on");
+        click(&mut snap,602,h-24);
+        pointer(&mut snap,60,85,1);pointer(&mut snap,17,74,1);pointer(&mut snap,17,74,0);
+        capture(&mut snap,out,"drag-snap-edge");
+        click(&mut snap,602,h-24);click(&mut snap,467,h-218);click(&mut snap,85,h-218);
+        click(&mut snap,470,h-218);click(&mut snap,275,h-72);capture(&mut snap,out,"drag-snap-disabled");
+        click(&mut snap,602,h-24);capture(&mut snap,out,"drag-snap-restored");
+
         let mut focus=manager(w,h);
         click(&mut focus,602,h-24);click(&mut focus,94,h-72);
         capture(&mut focus,out,"focus-layout-empty");
