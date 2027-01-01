@@ -71,6 +71,12 @@ fn main(){
     let out=std::env::args_os().nth(1).expect("output directory");
     let out=Path::new(&out);
     for (w,h) in [(640u16,480u16),(1280,800)]{
+        let mut files=manager(w,h);
+        capture(&mut files,out,"files-title-before-minimize");
+        let ww=if w==640{338}else{627};
+        click(&mut files,ww,91);capture(&mut files,out,"files-title-minimized");
+        click(&mut files,145,h-25);capture(&mut files,out,"files-title-restored");
+
         let mut snap=manager(w,h);
         click(&mut snap,602,h-24);capture(&mut snap,out,"drag-snap-off");
         click(&mut snap,470,h-72);capture(&mut snap,out,"drag-snap-wide");

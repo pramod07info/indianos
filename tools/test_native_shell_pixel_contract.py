@@ -23,6 +23,17 @@ def verify(output: Path, width: int, height: int) -> None:
             raise AssertionError("host shell fixture viewport mismatch")
         return image
 
+    files_before=frame("files-title-before-minimize")
+    files_hidden=frame("files-title-minimized")
+    files_restored=frame("files-title-restored")
+    ww=338 if width==640 else 627
+    if color_at(files_before,ww,91)!=bytes((255,255,255)):
+        raise AssertionError("Files title minimize glyph missing")
+    verify_text_pixels(files_hidden,"desktop-active-app","TERMINAL ACTIVE")
+    if color_at(files_hidden,49,76)==color_at(files_before,49,76):
+        raise AssertionError("Files minimize did not hide its frame")
+    if files_restored!=files_before:
+        raise AssertionError("Files Dock restore changed the actual native host frame")
     for name in ("drag-snap-off","drag-snap-disabled"):
         verify_text_pixels(frame(name),"organizer-drag-snap-off","DRAG SNAP OFF")
     verify_text_pixels(frame("drag-snap-on"),"organizer-drag-snap-on","DRAG SNAP ON")

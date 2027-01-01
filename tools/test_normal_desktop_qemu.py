@@ -1408,6 +1408,23 @@ def pointer_window_acceptance(session: QemuSession, folder: Path, index: int,
     move_pointer(session, (100, 90), center)
     restored = session.shot(folder / f"desktop-{index}-pointer-drag-restored.ppm")
     verify_text_pixels(restored, "files-note", expected)
+    # The native Files title now has its own minimize control while the
+    # existing rightmost tile action stays in the same hit rectangle.
+    files_width = min(max(width * 49 // 100, 338), 786, width - 80)
+    minimize_files=(45 + files_width - 45, 91)
+    move_pointer(session, center, minimize_files)
+    pointer_button(session, minimize_files, 1)
+    pointer_button(session, minimize_files, 0)
+    files_hidden=session.shot(folder / f"desktop-{index}-files-title-minimized.ppm")
+    verify_text_pixels(files_hidden,"desktop-active-app","TERMINAL ACTIVE")
+    if color_at(files_hidden,49,76)==color_at(restored,49,76):
+        raise AssertionError("Files title minimize did not remove the Files frame")
+    files_dock=(145,height-25)
+    physical_focus(session,minimize_files,files_dock,"Files")
+    move_pointer(session,files_dock,center)
+    files_visible=session.shot(folder / f"desktop-{index}-files-title-restored.ppm")
+    if files_visible!=restored:
+        raise AssertionError("Files Dock restore did not recover the exact prior desktop and client")
     acknowledged_key(session, "2", "R031.1 user switched to Terminal app")
     visible = session.shot(folder / f"desktop-{index}-before-minimize.ppm")
     terminal_height = min(max(height * 50 // 100, 294), 822, height - 110)
