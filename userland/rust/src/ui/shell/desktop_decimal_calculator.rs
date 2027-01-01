@@ -621,6 +621,59 @@ mod tests{
    m.control(b"U\0").unwrap();assert_eq!(m.decimal_calculator,DecimalCalculator::new());
   }
  }
+ #[test]fn percentage_glyphs_show_exact_values_formulas_and_controls_at_both_resolutions(){
+  use super::super::{Manager,font,HIGH_CONTRAST,STRONG_FOCUS};
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=native_fixture(w,h);click_native(&mut m,205,h-274);
+   for k in b"200"{m.control(&[b'U',*k]).unwrap();}
+   click_native(&mut m,310,h-274);click_native(&mut m,100,h-58);m.control(b"K\n").unwrap();
+   click_native(&mut m,100,h-61);click_native(&mut m,100,h-90);
+   for k in b"x15"{m.control(&[b'U',*k]).unwrap();}
+   click_native(&mut m,310,h-274);
+   let [x1,x2]=(w-8).to_le_bytes();let [y1,y2]=100u16.to_le_bytes();
+   m.control(&[b'M',x1,x2,y1,y2,0]).unwrap();
+   let check=|m:&Manager,large:bool,ink:u32,x:usize,off:u16,span:usize,text:&[u8]|{
+    assert!(text.iter().all(|&ch|ch==b' '||font::glyph(ch)!=font::glyph(b'?')),"unsupported formula glyph {text:?}");
+    let scale=if large&&text.len()*18<=span{3}else{2};
+    let pitch=if text.len()*6*scale<=span{6*scale}else{5*scale+1};
+    assert!((text.len()-1)*pitch+5*scale<=span,"cropped text {text:?}");
+    for dy in 0..if large{21}else{14}{let mut pixels=vec![0;usize::from(w)];
+     m.render_row(h-off+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     for dx in 0..span{let i=dx/pitch;let bit=dx%pitch;
+      let lit=i<text.len()&&bit<5*scale&&font::glyph(text[i])[dy/if large{3}else{2}]&(1<<(4-bit/scale))!=0;
+      assert_eq!(pixels[x+dx]==ink,lit,"{text:?} {w}x{h} {dx} {dy}");
+     }
+    }
+   };
+   let original=m.decimal_calculator;
+   for large in [false,true]{
+    if large{m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST|STRONG_FOCUS,0xffffff)]{
+     m.access=access;
+     let cursor=[b'M',x1,x2,y1,y2,0];
+     check(&m,large,ink,150,if large{69}else{65},81,b"PERCENT");
+     click_native(&mut m,190,h-58);m.control(&cursor).unwrap();
+     for (slot,formula,expected,input_label,result_label) in [
+      (0,b"BASE X RATE / 100".as_slice(),b"30".as_slice(),b"RATE PCT".as_slice(),b"RESULT".as_slice()),
+      (1,b"AMOUNT X 100 / BASE",b"7.5",b"AMOUNT",b"RESULT PCT"),
+      (2,b"[AMOUNT-BASE] X 100 / BASE",b"-92.5",b"AMOUNT",b"RESULT PCT"),
+      (3,b"BASE X [100 ADD RATE]/100",b"230",b"RATE PCT",b"RESULT"),
+      (4,b"BASE X [100-RATE] / 100",b"170",b"RATE PCT",b"RESULT"),
+     ]{
+      click_native(&mut m,100,h-236+34*slot);m.control(&cursor).unwrap();
+      for (x,off,span,value) in [(42,249,124,b"MEM BASE".as_slice()),(174,249,174,b"200"),
+       (42,226,124,input_label),(174,226,174,b"15"),(42,203,124,result_label),(174,203,174,expected),
+       (42,180,306,b"EXACT RESULT"),(42,157,306,formula)]{
+       check(&m,large,ink,x,off,span,value);
+      }
+      click_native(&mut m,100,h-90);
+     }
+     click_native(&mut m,100,h-66);m.control(&cursor).unwrap();
+     assert_eq!(m.decimal_calculator,original);
+    }
+   }
+  }
+ }
  #[test]fn native_decimal_mode_is_an_explicit_modal_and_preserves_the_integer_session(){
   use super::super::{SettingsPage,desktop_launch};
   for (w,h) in [(640u16,480u16),(1280,800)]{
