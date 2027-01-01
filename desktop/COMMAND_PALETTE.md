@@ -217,7 +217,7 @@ and recovery evidence remain pending on the exact future PR.
 ### Native unit converter and Decimal Mode route
 
 Search the existing command index for **Decimal Mode**, Fractions,
-Temperature or Metric. The native index now contains 30 routes on eight
+Temperature, Metric, Percent or Discount. The native index now contains 30 routes on eight
 pages; existing order, Apps matching, and the optional eight-route Slint
 pilot remain unchanged. Direct or reviewed opening reaches the same native
 decimal keypad. The existing Pin Route transaction can assign this exact
@@ -248,6 +248,36 @@ history are unchanged until explicit **Use Result**. This controls a
 standalone valid input only; a pending operation, invalid input or
 unrepresentable result cannot overwrite the expression. No formula review
 or conversion writes a file, invokes another app, or shares registers.
+
+### Native percentage tools
+
+Enter a base value in Decimal mode and explicitly store it using Hist →
+Memory → Store. Return to the keypad, type the current amount or percentage
+rate, and open Hist → Percent. The five native review modes show the actual
+saved base, current input and prospective result:
+
+- **Percent of Base** computes base × rate / 100.
+- **Share of Base** computes amount × 100 / base.
+- **Change from Base** computes (amount − base) × 100 / base.
+- **Add Percent** computes base × (100 + rate) / 100.
+- **Subtract Percent** computes base × (100 − rate) / 100.
+
+For example, a base of 200 and input 15 gives 30, 7.5%, −92.5%, 230,
+and 170 respectively. Signed arithmetic follows the displayed formulas
+even for negative base values; share/change refuse a zero base. Exact
+scaled integer arithmetic truncates toward zero only once, at the final
+three-place result, with an explicit accuracy label. Missing memory,
+rejected input, divisor zero and out-of-range results cannot apply.
+
+Back is initially focused. Inspect or cancel without altering the live
+expression, memory or history. A separate **Use Result** loads only a
+valid standalone calculation, never a pending operator or invalid input;
+the result is not automatically placed in history and the old repeat
+operation is cleared. Returning restores the previous choice, and input
+loss clears the same temporary calculator state. No new app, authority,
+file operation or separate compositor is introduced. The optional Slint
+pilot is unchanged. Host and target-link evidence is not actual guest
+acceptance; exact physical QEMU review/use remains pending on the future PR.
 
 The calculator also has a session-only **Memory** register under **Hist → Memory**.
 Store or add/subtract the current valid signed number using checked 32-bit arithmetic.

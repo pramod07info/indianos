@@ -2348,6 +2348,21 @@ fn confirmed_decimal_command_pin_opens_the_same_native_mode_without_launching_an
 
 #[cfg(not(feature="slint-about"))]
 #[test]
+fn percent_and_discount_search_open_only_existing_decimal_mode(){
+ for q in [b"percent".as_slice(),b"discount",b"temperature"]{
+  let mut m=manager();let baseline=m.frame.windows;
+  app_search(&mut m);click(&mut m,260,360);let h=m.frame.height;
+  click(&mut m,290,h-56);type_bytes(&mut m,q);
+  assert_eq!(m.command_palette().unwrap().single().unwrap().target,CommandTarget::DecimalMode);
+  m.control(b"K\n").unwrap();assert_eq!(m.command_preview().unwrap().target,CommandTarget::DecimalMode);
+  assert!(m.settings.is_none());assert_eq!(m.frame.windows,baseline);
+  click(&mut m,250,h-80);assert!(m.settings==Some(SettingsPage::DecimalCalculator));
+  assert_eq!(m.frame.windows,baseline);assert!(!m.open_notes);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
 fn command_visibility_search_opens_one_non_mutating_route(){
  let mut m=manager();let baseline=m.frame;
  app_search(&mut m);click(&mut m,260,360);
