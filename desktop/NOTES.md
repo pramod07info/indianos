@@ -70,6 +70,15 @@ existing VFS create transaction, not a two-step touch-and-replace. Opening is
 read-only, and successful saves use the existing Files refresh. Files remains
 read-only and the compositor has no write authority.
 
+For the short Notes Edit Tools, Find, Replace Match and Replace All also
+fail closed on a twenty-first printable character. They display **Max 20
+Use Backspace**, keep the retained input for review, and reject Enter
+until Backspace explicitly acknowledges that input or Tab cancels. An
+overlong replacement cannot produce even a draft mutation preview. A
+second Backspace edits the retained input, and an empty explicitly
+confirmed replacement remains valid. Prior cursor, undo and redo remain
+unchanged when the entry is canceled.
+
 ## Open from the desktop
 
 In the default desktop, choose **Apps → Notes** by mouse or keyboard. You can
