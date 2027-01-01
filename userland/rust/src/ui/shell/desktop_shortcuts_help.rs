@@ -522,6 +522,53 @@ mod tests{
   }
  }
  #[cfg(not(feature="slint-about"))]
+ #[test]fn bilingual_command_app_results_keep_english_intent_and_category_lane(){
+  use super::super::{Manager,HIGH_CONTRAST,desktop_accessibility_extra,CommandTarget,font};
+  for (width,height) in [(640u16,480u16),(1280,800)]{
+   for large in [false,true]{
+    let mut wire=manager().wire();wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+    wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+    let mut m=Manager::new(&wire).unwrap();let windows=m.frame.windows;
+    if large{m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    m.hindi_label_preview=true;m.control(b"Ka").unwrap();m.control(b"Ks").unwrap();
+    click(&mut m,260,height-240);
+    let [a,b]=(width-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+    for (query,target,label,english) in [(b"file".as_slice(),CommandTarget::Files,HindiLabel::Files,b"OPEN FILES".as_slice()),
+                                      (b"console",CommandTarget::Terminal,HindiLabel::Terminal,b"OPEN TERMINAL"),
+                                      (b"journal",CommandTarget::Notes,HindiLabel::Notes,b"OPEN NOTES")]{
+     click(&mut m,260,height-273);for &key in query{m.control(&[b'Q',key]).unwrap();}
+     assert_eq!(m.command_palette().unwrap().item(0).unwrap().target,target);
+     let (mask,n)=hindi_mask(label,large);let top=height-222+(28-mask.len()as u16)/2;
+     for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+      m.access=access;
+      for (dy,&bits) in mask.iter().enumerate(){
+       let mut p=vec![0;usize::from(width)];m.render_row(top+dy as u16,&mut p,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+       for dx in 0..n as usize{assert_eq!(p[216+dx]==ink,bits&(1<<dx)!=0,"command sample {width} {large} {dy} {dx}");}
+      }
+      // Indexed command labels retain their normal 12-cell font; the
+      // bilingual mask never replaces English or the APP class.
+      for (x,top,text) in [(42,height-217,english),(286,height-217,b"APP".as_slice())]{
+       for dy in 0..14{
+        let mut p=vec![0;usize::from(width)];m.render_row(top+dy as u16,&mut p,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+        for dx in 0..text.len()*12{let i=dx/12;let d=dx%12;
+         let lit=d<10&&font::glyph(text[i])[dy/2]&(1<<(4-d/2))!=0;
+         assert_eq!(p[x+dx]==ink,lit,"English/category {width} {large} {text:?} {dy} {dx}");
+        }
+       }
+      }
+     }
+    }
+    m.access=0;click(&mut m,260,height-273);for &key in b"resolution"{m.control(&[b'Q',key]).unwrap();}
+    let capture=|m:&Manager|{let mut out=Vec::new();for y in height-222..height-194{
+     let mut p=vec![0;usize::from(width)];m.render_row(y,&mut p,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();out.extend_from_slice(&p[32..348]);}out};
+    let bilingual=capture(&m);m.hindi_label_preview=false;assert_eq!(capture(&m),bilingual);
+    m.hindi_label_preview=true;click(&mut m,260,height-273);for &key in b"journal"{m.control(&[b'Q',key]).unwrap();}
+    assert!(!m.open_notes);assert_eq!(m.frame.windows,windows);
+    m.control(b"K\n").unwrap();assert!(m.open_notes);
+   }
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
  #[test]fn key_guide_is_read_only_and_restores_start_focus(){
   let mut m=manager();shortcuts(&mut m);click(&mut m,100,380);
   let frame=m.frame.clone();let progress=m.help_course.snapshot();

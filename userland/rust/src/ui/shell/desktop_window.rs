@@ -4753,6 +4753,15 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     let hindi_search=mode==2&&self.hindi_label_preview&&self.command_palette().is_none();
     #[cfg(not(feature="slint-about"))]
+    let hindi_command=if self.hindi_label_preview&&matches!(action,LauncherAction::CommandSlot(_)){
+     indexed.and_then(|command|match command.target{
+      CommandTarget::Files=>Some(help::HindiLabel::Files),
+      CommandTarget::Terminal=>Some(help::HindiLabel::Terminal),
+      CommandTarget::Notes=>Some(help::HindiLabel::Notes),
+      _=>None,
+     })
+    }else{None};
+    #[cfg(not(feature="slint-about"))]
     let label=match action{
      Focus(1) if mode==1&&self.hindi_label_preview=>b"1 FILES".as_slice(),
      Focus(1) if hindi_search=>b"FILES".as_slice(),
@@ -4847,7 +4856,8 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     let reserved=(matches!(action,Settings(SettingsPage::Home|SettingsPage::About))&&matches!(self.settings,Some(SettingsPage::About|SettingsPage::AboutScope|SettingsPage::AboutSupport)))
         ||matches!(action,LauncherAction::CommandRefine(_))
-        ||mode==1&&self.hindi_label_preview&&matches!(action,LauncherAction::Notes);
+        ||mode==1&&self.hindi_label_preview&&matches!(action,LauncherAction::Notes)
+        ||hindi_command.is_some();
     #[cfg(not(feature="slint-about"))]
     if enabled&&!large&&!reserved&&lesson.is_none()&&rows>=22&&!(self.access_tools.large_labels()&&matches!(action,LauncherAction::RecentSlot(_)|LauncherAction::FavoriteSlot(_))){
      let right=left+width-if indexed.is_some(){68}else{8};
@@ -4876,6 +4886,12 @@ impl Manager{
       help::draw_hindi_label(&mut r,if hindi_search{left+width-90}else{x},h-bottom,rows,label,
           self.access_tools.large_labels()&&(!hindi_search||rows>=27),label_ink);
      }
+    }
+    #[cfg(not(feature="slint-about"))]
+    if let Some(label)=hindi_command{
+     // Command rows retain their full English OPEN label and APP category.
+     // The shaped sample owns the separate middle lane, never a hit target.
+     help::draw_hindi_label(&mut r,left+width-132,h-bottom,rows,label,self.access_tools.large_labels()&&rows>=27,label_ink);
     }
     if let Some(command)=indexed{
      r.text(left+width-62,h-bottom+5,command.category,ink);
