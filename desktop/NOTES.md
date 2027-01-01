@@ -402,3 +402,15 @@ target), and does not search the silently truncated prefix. Backspace
 first explicitly accepts the retained 20 characters; a second Backspace
 deletes one character. Tab cancels and restores the local cursor and
 draft unchanged. No rejected or canceled query reads or writes storage.
+
+
+The separate exact-revision native Notes QEMU qualification keeps the
+40-byte and 256-byte cold-boot sequences on independent disposable
+volumes with separate sockets and evidence prefixes. The workflow may
+overlap the two sequences when at least three effective runner CPUs and
+the existing memory admission threshold are available. Otherwise it
+executes the same suites sequentially. The original two exact manifests,
+cold-reboot byte comparisons and independent pixel verification remain
+required; a failed worker, missing completion or stale artifact cannot
+pass or trigger a shortened retry. Host scheduling tests prove the
+resource and failure contract, not actual elapsed QEMU speed.

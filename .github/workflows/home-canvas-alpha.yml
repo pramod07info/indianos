@@ -124,7 +124,7 @@ jobs:
           python3 -u tools/test_normal_desktop_qemu.py --qemu qemu-system-x86_64 \
             --iso build/home-canvas-alpha-image/indianos.iso --disk build/home-canvas-alpha-fixture/volume.raw \
             --ovmf "$OVMF_PATH" --artifact-dir build/longer-notes-evidence \
-            --longer-document-revision "$EXPECTED_SHA" --longer-document-viewport "$EXPECTED_VIEWPORT"
+            --longer-document-revision "$EXPECTED_SHA" --longer-document-viewport "$EXPECTED_VIEWPORT" --parallel-document-boots
           mapfile -t manifests < <(find build/longer-notes-evidence -type f -name longer-document-manifest.json)
           test "${#manifests[@]}" -eq 1
           mapfile -t larger < <(find build/longer-notes-evidence -type f -name larger-document-manifest.json)
