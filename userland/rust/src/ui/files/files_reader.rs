@@ -51,6 +51,12 @@ impl Tools {
     pub fn visit_at(&self, index: usize) -> Option<usize> {
         (index < self.visit_count).then(|| self.visits[index])
     }
+    /// Resolve one visible history row without mutating the reader or history.
+    pub fn visible_visit(&self,cursor:usize,row:usize)->Option<usize>{
+        if row>=PAGE_ROWS||cursor>=self.visit_count{return None;}
+        let index=cursor/PAGE_ROWS*PAGE_ROWS+row;
+        self.visit_at(index).map(|_|index)
+    }
     pub fn visit_position(&self) -> (usize, usize) {
         (if self.visit_count == 0 { 0 } else { self.visit_cursor + 1 }, self.visit_count)
     }
@@ -65,6 +71,38 @@ impl Span {
     pub fn range(self) -> core::ops::Range<usize> { self.start()..usize::from(self.end) }
 }
 
+/// A diagnostic CRC-32/ISO-HDLC of captured bytes only. This is not a
+/// cryptographic proof, and a clipped capture never claims a whole-file hash.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub struct CaptureChecksum{
+    pub start:usize,
+    pub len:usize,
+    pub crc32:u32,
+    pub clipped:bool,
+}
+fn capture_crc32(bytes:&[u8])->u32{
+    let mut crc=u32::MAX;
+    for &byte in bytes{
+        crc^=u32::from(byte);
+        for _ in 0..8{
+            crc=(crc>>1)^(0xedb8_8320 & 0u32.wrapping_sub(crc&1));
+        }
+    }
+    !crc
+}
+
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum RangeEncoding{Hex,Decimal}
+impl RangeEncoding{
+    pub const fn row_bytes(self)->usize{match self{Self::Hex=>6,Self::Decimal=>4}}
+    pub const fn page_bytes(self)->usize{self.row_bytes()*PAGE_ROWS}
+}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub struct RangeWindow{
+    pub page:usize,
+    pub pages:usize,
+    pub rows:[Option<Span>;PAGE_ROWS],
+}
 pub struct Reader {
     bytes: [u8; LIMIT],
     len: usize,
@@ -307,6 +345,10 @@ impl Reader {
         self.hit = None;
     }
     pub fn toggle_case(&mut self) { self.tools.exact_case = !self.tools.exact_case; self.hit = None; }
+    pub fn choose_case(&mut self,exact:bool){
+        if self.tools.exact_case!=exact{self.toggle_case();}
+    }
+
     pub fn matches(&self) -> usize {
         if self.query_len == 0 { return 0; }
         let Some(last) = self.len.checked_sub(self.query_len) else { return 0; };
@@ -528,6 +570,33 @@ impl Reader {
         true
     }
     pub fn clear_range(&mut self) { self.tools.anchor = None; self.tools.end = None; }
+    /// Inspect either the exact existing capture or its inclusive marked range.
+    /// No lease, read, selection, or range mutation is performed.
+    pub fn capture_checksum(&self,range:bool)->Option<CaptureChecksum>{
+        let (start,bytes)=if range{
+            let (a,b)=(self.tools.anchor?,self.tools.end?);
+            let start=a.min(b);let end=a.max(b).checked_add(1)?;
+            (start,self.bytes().get(start..end)?)
+        }else{(0,self.bytes())};
+        Some(CaptureChecksum{start,len:bytes.len(),crc32:capture_crc32(bytes),clipped:self.clipped})
+    }
+    /// A page of complete exact bytes within the existing marked endpoints;
+    /// the reader cursor, history and selected range are never moved.
+    pub fn range_window(&self,encoding:RangeEncoding,page:usize)->Option<RangeWindow>{
+        let (a,b)=(self.tools.anchor?,self.tools.end?);
+        let start=a.min(b);let end=a.max(b).checked_add(1)?;
+        let bytes=self.bytes().get(start..end)?;
+        let pages=bytes.len().div_ceil(encoding.page_bytes());
+        if pages==0{return None;}
+        let page=page.min(pages-1);
+        let mut rows=[None;PAGE_ROWS];
+        for (line,row) in rows.iter_mut().enumerate(){
+            let at=start+page*encoding.page_bytes()+line*encoding.row_bytes();
+            if at>=end{break;}
+            *row=Some(Span{start:at as u8,end:(at+encoding.row_bytes()).min(end) as u8});
+        }
+        Some(RangeWindow{page,pages,rows})
+    }
     pub fn selected_range(&self) -> &[u8] {
         let (Some(a), Some(b)) = (self.tools.anchor, self.tools.end) else { return b""; };
         &self.bytes()[a.min(b)..=a.max(b)]

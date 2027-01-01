@@ -38,6 +38,13 @@ impl Compare {
     }
     pub fn baseline_len(&self) -> Option<usize> { self.len }
     pub fn baseline_clipped(&self) -> bool { self.clipped }
+    /// Inspect the held baseline, including its independent capture extent.
+    /// Reuses the Reader checksum implementation; no additional file read.
+    pub fn baseline_checksum(&self)->Option<super::CaptureChecksum>{
+        let len=self.len?;
+        Some(super::CaptureChecksum{start:0,len,crc32:super::capture_crc32(&self.baseline[..len]),clipped:self.clipped})
+    }
+
     pub fn capture(&mut self, current: &[u8], clipped: bool, replace: bool) -> bool {
         if !replace && self.len.is_some() { return false; }
         if replace && self.len.is_none() { return false; }
@@ -132,6 +139,11 @@ impl Compare {
         if n == 0 { return; }
         let i = list[..n].iter().position(|&x| x == self.selected).unwrap_or(0) as i32;
         self.selected = list[i.saturating_add(delta).clamp(0, n as i32 - 1) as usize];
+    }
+    pub fn focus_visible_row(&mut self,current:&[u8],row:usize)->bool{
+        let Some(delta)=self.page(current).0.get(row).copied().flatten()else{return false;};
+        self.selected=delta.offset;
+        true
     }
     pub fn edge(&mut self, current: &[u8], last: bool) {
         let (list, n) = self.offsets(current);

@@ -1,6 +1,6 @@
 //! Text fields for the existing PID2-owned client surface.
 //! These fields avoid the note, directory summary and lease evidence rows.
-use crate::files_browser::{filename_extension, Browser, Entry, ListingChange, Match as NameMatch, Order, Scope, ViewChoice, ViewLabel, reader::{JumpUnit, MatchRule, Reader, Mode, PAGE_ROWS, compare::{Filter, Format, Kind}, inspect::{classify, class_totals, Class, Order as InspectOrder, Scope as InspectScope}}};
+use crate::files_browser::{filename_extension, Browser, Entry, ListingChange, Match as NameMatch, Order, Scope, ShortlistOrderPlan, ShortlistPlan, ViewChoice, ViewLabel, reader::{JumpUnit, MatchRule, RangeEncoding, Reader, Mode, PAGE_ROWS, compare::{Filter, Format, Kind}, inspect::{classify, class_totals, Class, Order as InspectOrder, Scope as InspectScope}}};
 
 const WIDTH: usize = 22;
 #[path = "../shared/files_browser_layout.rs"]
@@ -103,19 +103,19 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Bookmark, Shortlist, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewRuleDetail(bool,bool), SavedViewShown, SavedViewHidden, Overview, ViewChoices(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderMatches, ReaderMatchRange, ReaderRange, ReaderCompare, ReaderCompareInfo, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
+pub enum Page { Listing, Bookmark, Shortlist, ShortlistBatch(ShortlistPlan), ShortlistOrder(ShortlistOrderPlan), ShortlistHelp, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewRuleDetail(bool,bool), SavedViewShown, SavedViewHidden, Overview, ViewChoices(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderSearchRules(bool), ReaderMatches, ReaderMatchRange, ReaderRange, ReaderRangePreview(RangeEncoding,usize), ReaderChecksum{range:bool,from_range:bool}, ReaderCompare, ReaderCompareInfo, ReaderCompareChecksum, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectFilterMore, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
     }
     pub fn is_reader_inspect(self) -> bool {
-        matches!(self, Self::ReaderInspect | Self::ReaderInspectDetail | Self::ReaderInspectOccurrences | Self::ReaderInspectMark | Self::ReaderInspectFilter | Self::ReaderInspectTotals | Self::ReaderInspectPercent | Self::ReaderInspectHelp)
+        matches!(self, Self::ReaderInspect | Self::ReaderInspectDetail | Self::ReaderInspectOccurrences | Self::ReaderInspectMark | Self::ReaderInspectFilter | Self::ReaderInspectFilterMore | Self::ReaderInspectTotals | Self::ReaderInspectPercent | Self::ReaderInspectHelp)
     }
     pub fn is_reader_compare(self) -> bool {
-        matches!(self, Self::ReaderCompare | Self::ReaderCompareInfo | Self::ReaderCompareReplace | Self::ReaderCompareClear | Self::ReaderCompareRun | Self::ReaderCompareHelp | Self::ReaderCompareMore)
+        matches!(self, Self::ReaderCompare | Self::ReaderCompareInfo | Self::ReaderCompareChecksum | Self::ReaderCompareReplace | Self::ReaderCompareClear | Self::ReaderCompareRun | Self::ReaderCompareHelp | Self::ReaderCompareMore)
     }
     pub fn is_reader_tool(self) -> bool {
-        matches!(self, Self::ReaderJump | Self::ReaderTrail(_) | Self::ReaderSearch | Self::ReaderMatches | Self::ReaderMatchRange | Self::ReaderRange)
+        matches!(self, Self::ReaderJump | Self::ReaderTrail(_) | Self::ReaderSearch | Self::ReaderSearchRules(_) | Self::ReaderMatches | Self::ReaderMatchRange | Self::ReaderRange | Self::ReaderRangePreview(..) | Self::ReaderChecksum{..})
     }
 }
 
@@ -288,7 +288,7 @@ pub fn jump_result_fields(browser: &Browser, status: ListingStatus, feedback: &[
 pub fn extension_group_fields(browser: &Browser, status: ListingStatus, index: usize) -> [Field; FIELD_ROWS.len()] {
     let mut rows = [Field::new(); FIELD_ROWS.len()];
     rows[0].push(b"FILE EXTENSION GROUPS");
-    let mut select_hint = b"ENTER SELECT TAB BACK".as_slice();
+    let mut select_hint = b"R LIST          BACK".as_slice();
     if status == ListingStatus::Unavailable {
         rows[1].push(b"LIST UNAVAILABLE");
     } else if let (total, Some(group)) = browser.extension_group(index) {
@@ -300,7 +300,7 @@ pub fn extension_group_fields(browser: &Browser, status: ListingStatus, index: u
         rows[2].push(b"EXT ");
         rows[2].push(if ext.is_empty() { b"NONE" } else { ext });
         let in_listing = browser.group_is_in_listing(&group);
-        if !in_listing { select_hint = b"F TO SWITCH TAB BACK"; }
+        select_hint=if in_listing{b"SELECT NEXT     BACK"}else{b"FILTER NEXT     BACK"};
         let active = in_listing && browser.extension_filter().is_some();
         rows[3].push(if active { b"ACTIVE FILTER FILES " } else { b"FILES IN GROUP " });
         rows[3].number(group.count);
@@ -354,7 +354,7 @@ pub fn listing_change_fields(browser: &Browser, status: ListingStatus, index: us
     }
     if rows[4].bytes() == b" " { rows[4].push(b"NAMES AND TYPES ONLY"); }
     rows[5].push(b"UP DOWN R REF I INFO");
-    rows[6].push(b"S SAVE C CLEAR TAB");
+    rows[6].push(if status==ListingStatus::Ready&&browser.listing_changes(0).is_some_and(|(count,_)|count>0){b"PREV   NEXT     BACK"}else{b"R LIST I INFO   BACK"});
     rows
 }
 
@@ -370,7 +370,7 @@ pub fn listing_change_summary_fields(browser:&Browser,status:ListingStatus)->[Fi
         }
         rows[5].push(b"A ADD R REMOVE T TYPE");
     } else { rows[1].push(b"NO SAVED BASELINE"); }
-    rows[6].push(b"TAB BACK TO CHANGES");
+    rows[6].push(b"                BACK");
     rows
 }
 
@@ -387,8 +387,9 @@ pub fn bookmark_fields(browser:&Browser,status:ListingStatus,preview:&[u8])->[Fi
         lines[4].push(b"I RULES U CLEAR R");
     } else { lines[1].push(b"NO BOOKMARK"); }
     lines[5].push(preview);
-    lines[6].push(if status==ListingStatus::Unavailable { b"R RETRY TAB BACK" }
-        else { b"ENTER GO F SHOW TAB" });
+    lines[6].push(if status==ListingStatus::Unavailable { b"R RETRY         BACK" }
+        else if !browser.mark_present(){b"R LIST          BACK"}
+        else { b"GO ENT F SHOW   BACK" });
     lines
 }
 
@@ -420,11 +421,65 @@ pub fn shortlist_fields(browser: &Browser, status: ListingStatus, preview: &[u8]
         }
     }
     lines[5].push(if preview.iter().all(|b| *b == b' ') {
-        if browser.can_undo_shortlist() { b"I RULES Z UNDO P FIRST" } else { b"I RULES P FIRST G E" }
+        if browser.can_undo_shortlist() { b"Z UNDO O ORDER H HELP" } else { b"O ORDER I RULES H HELP" }
     } else if browser.can_undo_shortlist() && preview==b"SHORTLIST REMOVED" { b"REMOVED Z UNDO" }
-    else if browser.can_undo_shortlist() && preview==b"MOVED TO FIRST" { b"MOVED FIRST Z UNDO" } else { preview });
-    lines[6].push(if status == ListingStatus::Unavailable { b"R RETRY TAB BACK" }
-        else { b"ENTER GO F SHOW U RM" });
+    else if browser.can_undo_shortlist() && preview==b"MOVED TO FIRST" { b"MOVED FIRST Z UNDO" }
+    else if browser.can_undo_shortlist() && preview==b"VISIBLE ITEMS ADDED" {b"ADDED ALL Z UNDO"}
+    else if browser.can_undo_shortlist() && preview==b"SHORTLIST REORDERED" {b"REORDERED Z UNDO"} else { preview });
+    lines[6].push(if status == ListingStatus::Unavailable { b"R RETRY         BACK" }
+        else { b"A ADD  ENTER GO BACK" });
+    lines
+}
+
+/// A dedicated read-only help page avoids packing the shortlist controls
+/// around the status and complete saved names.
+pub fn shortlist_help_fields()->[Field;FIELD_ROWS.len()]{
+    let mut lines=[Field::new();FIELD_ROWS.len()];
+    for (line,text) in lines.iter_mut().zip([
+        b"FILES SHORTLIST HELP".as_slice(),
+        b"A ADD VISIBLE O ORDER",b"ENTER GO F SHOW",b"P FIRST U REMOVE",
+        b"I RULES Z UNDO",b"G FIRST E LAST R LIST",b"TAB             BACK"]){
+        line.push(text);
+    }
+    lines
+}
+
+pub fn shortlist_order_fields(plan:ShortlistOrderPlan)->[Field;FIELD_ROWS.len()]{
+    let mut lines=[Field::new();FIELD_ROWS.len()];
+    let (from,to)=plan.positions();
+    lines[0].push(b"SHORTLIST ORDER?");
+    lines[1].push(b"MOVE ");lines[1].number(from+1);lines[1].push(b" TO ");lines[1].number(to+1);
+    for (i,(line,entry)) in lines[2..5].iter_mut().zip(plan.proposed()).enumerate(){
+        if let Some(entry)=entry{
+            line.push(if i==to{b"> "}else{b"  "});
+            line.push(if entry.directory{b"DIR "}else{b"FILE "});line.push(entry.name.as_bytes());
+        }
+    }
+    lines[5].push(if plan.applicable(){b"REVIEW ONLY P PREV"}else{b"NO ORDER CHANGE"});
+    lines[6].push(if plan.applicable(){b"APPLY  N NEXT   BACK"}else{b"       N NEXT   BACK"});
+    lines
+}
+
+/// All names are complete; overflow is an explicit no-op, not a partial plan.
+pub fn shortlist_batch_fields(plan:ShortlistPlan,status:ListingStatus)->[Field;FIELD_ROWS.len()]{
+    let mut lines=[Field::new();FIELD_ROWS.len()];
+    lines[0].push(b"ADD VISIBLE ITEMS?");
+    lines[1].push(b"ADD ");lines[1].number(plan.missing);
+    lines[1].push(b" FREE ");lines[1].number(plan.free);
+    if status!=ListingStatus::Ready{
+        lines[2].push(b"LIST UNAVAILABLE");
+    }else if plan.missing==0{
+        lines[2].push(b"NOTHING TO ADD");
+    }else if !plan.applicable(){
+        lines[2].push(b"TOO MANY ITEMS");
+        lines[3].push(b"FILTER TO FEWER ITEMS");
+    }else{
+        for (line,entry) in lines[2..5].iter_mut().zip(plan.additions.into_iter().flatten()){
+            line.push(if entry.directory{b"DIR "}else{b"FILE "});line.push(entry.name.as_bytes());
+        }
+        lines[5].push(b"NO FILES WILL CHANGE");
+    }
+    lines[6].push(if status==ListingStatus::Ready&&plan.applicable(){b"ADD ENT         BACK"}else{b"TAB             BACK"});
     lines
 }
 
@@ -449,7 +504,9 @@ pub fn entry_rule_fields(browser: &Browser, status: ListingStatus, bookmark: boo
         lines[5] = Field::new();
         lines[5].push(preview);
     }
-    lines[6].push(b"TAB BACK R REFRESH");
+    lines[6].push(if status==ListingStatus::Unavailable{b"R RETRY         BACK"}
+        else if entry.is_some_and(|item|browser.entry_blocks(item).is_some()){b"P SHOW R LIST   BACK"}
+        else{b"R LIST          BACK"});
     lines
 }
 
@@ -482,8 +539,11 @@ pub fn saved_view_fields(browser: &Browser, status: ListingStatus, preview: &[u8
         rows[3].push(b"WHILE BROWSER IS OPEN");
         rows[4].push(b"SAVE THE CURRENT VIEW");
     }
-    rows[5].push(if preview.iter().all(|b| *b == b' ') { b"P PREVIEW O OPTIONS" } else { preview });
-    rows[6].push(if status == ListingStatus::Unavailable { b"R RETRY TAB BACK" } else { if slots[selected].is_some() { b"S UPDATE ENTER APPLY" } else { b"S SAVE ENTER APPLY" } });
+    rows[5].push(if preview.iter().all(|b| *b == b' ') {
+        if slots[selected].is_some(){b"S UPDATE O OPTIONS"}else{b"S SAVE O OPTIONS"}
+    } else { preview });
+    rows[6].push(if status==ListingStatus::Unavailable{b"R RETRY         BACK"}
+        else{b"NEXT   P VIEW   BACK"});
     rows
 }
 
@@ -545,7 +605,7 @@ pub fn saved_view_preview_fields(browser: &Browser, status: ListingStatus) -> [F
     rows[0].push(b"SAVED VIEW PREVIEW");
     rows[1].push(b"SLOT ");
     rows[1].number(index + 1);
-    rows[6].push(b"TAB BACK");
+    rows[6].push(b"                BACK");
     if status != ListingStatus::Ready {
         rows[2].push(b"LIST UNAVAILABLE");
         return rows;
@@ -572,11 +632,11 @@ pub fn saved_view_preview_fields(browser: &Browser, status: ListingStatus) -> [F
         rows[4].push(b"NO MATCHING ENTRIES");
     }
     rows[6] = Field::new();
-    rows[6].push(b"ENTER APPLY I COMPARE");
+    rows[6].push(b"APPLY  I COMP   BACK");
     rows
 }
 
-pub fn saved_view_change_fields(browser: &Browser, clear: bool, done: bool) -> [Field; FIELD_ROWS.len()] {
+pub fn saved_view_change_fields(browser: &Browser, status: ListingStatus, clear: bool, done: bool) -> [Field; FIELD_ROWS.len()] {
     let mut rows = [Field::new(); FIELD_ROWS.len()];
     let (_, slot) = browser.views();
     rows[0].push(match (clear, done) {
@@ -586,10 +646,14 @@ pub fn saved_view_change_fields(browser: &Browser, clear: bool, done: bool) -> [
         (false, true) => b"VIEW UPDATED",
     });
     append_saved_view_slot(&mut rows[1], browser);
-    rows[2].push(if clear { b"NO FILES DELETED" } else { b"USE CURRENT FILTERS" });
+    let blocked=!clear&&!done&&status==ListingStatus::Unavailable;
+    rows[2].push(if blocked{b"LIST UNAVAILABLE"}else if clear { b"NO FILES DELETED" } else { b"USE CURRENT FILTERS" });
     if !done { rows[3].push(if clear { b"SLOT NAME ALSO CLEARS" } else { b"SLOT NAME STAYS" }); }
-    if !clear && !done { rows[4].push(b"I REVIEW RULE CHANGES"); }
-    rows[6].push(if done { b"R RECOVERY TAB BACK" } else { b"ENTER YES TAB CANCEL" });
+    if !clear && !done && !blocked { rows[4].push(b"I REVIEW RULE CHANGES"); }
+    rows[6].push(if done{b"R RECOV         BACK"}
+        else if blocked{b"                BACK"}
+        else if clear{b"YES ENT         BACK"}
+        else{b"YES ENT I RULES BACK"});
     rows
 }
 
@@ -608,7 +672,7 @@ pub fn saved_view_name_fields(draft: ViewLabel) -> [Field; FIELD_ROWS.len()] {
 pub fn saved_view_impact_fields(browser: &Browser, status: ListingStatus) -> [Field; FIELD_ROWS.len()] {
     let mut rows = [Field::new(); FIELD_ROWS.len()];
     rows[0].push(b"FILES VIEW IMPACT");
-    rows[6].push(b"TAB BACK");
+    rows[6].push(b"                BACK");
     if status != ListingStatus::Ready {
         rows[1].push(b"LIST UNAVAILABLE");
     } else if let Some(counts) = browser.view_impact() {
@@ -617,8 +681,9 @@ pub fn saved_view_impact_fields(browser: &Browser, status: ListingStatus) -> [Fi
             rows[i + 1].number(counts[i]);
         }
         append_saved_view_slot(&mut rows[5], browser);
+        if rows[5].bytes().len()+8<=WIDTH{rows[5].push(b" C RULES");}
         rows[6] = Field::new();
-        rows[6].push(b"S SHOW H HIDE C RULES");
+        rows[6].push(b"S SHOW H HIDE   BACK");
     } else { rows[1].push(b"EMPTY VIEW SLOT"); }
     rows
 }
@@ -701,7 +766,7 @@ fn append_saved_view_slot(field: &mut Field, browser: &Browser) {
 pub fn saved_view_entry_fields(browser: &Browser, status: ListingStatus, shown: bool, cursor: usize) -> [Field; FIELD_ROWS.len()] {
     let mut rows = [Field::new(); FIELD_ROWS.len()];
     rows[0].push(if shown { b"WOULD SHOW ENTRIES" } else { b"WOULD HIDE ENTRIES" });
-    rows[6].push(b"UP DOWN TAB BACK");
+    rows[6].push(b"                BACK");
     if status != ListingStatus::Ready {
         rows[1].push(b"LIST UNAVAILABLE");
     } else if let Some((count, entry)) = browser.view_impact_entry(shown, cursor) {
@@ -710,6 +775,7 @@ pub fn saved_view_entry_fields(browser: &Browser, status: ListingStatus, shown: 
             rows[1].number(cursor.min(count - 1) + 1);
             rows[1].push(b" OF ");
             rows[1].number(count);
+            rows[6]=Field::new();rows[6].push(b"PREV   NEXT     BACK");
             rows[2].push(entry.name.as_bytes());
             rows[3].push(if entry.directory { b"FOLDER" } else { b"FILE" });
         } else { rows[1].push(b"NO ENTRIES"); }
@@ -728,11 +794,11 @@ pub fn reader_fields(reader: &Reader, page: Page, entry: Option<Entry>, status: 
     if matches!(page, Page::ReaderHelp | Page::ReaderMore) {
         let labels: [&[u8]; 7] = if page == Page::ReaderHelp {
             [b"READER HELP 1/2", b"UP DOWN SELECT ROW", b"N NEXT P PREV PAGE", b"G FIRST E LAST",
-             b"X HEX S INSPECTOR", b"I INFO R RELOAD", b"H MORE  TAB BACK"]
+             b"X HEX S INSPECTOR", b"I INFO R RELOAD", b"H MORE          BACK"]
         } else {
             [b"READER HELP 2/2", b"F FIND C CLEAR QUERY", b"J/K MATCH A RESULTS",
              b"B MARK M JUMP U CLEAR", b"Y/Z TRAIL T COMPARE", b"L JUMP W FIND D RANGE",
-             b"H FIRST  TAB BACK"]
+             b"H FIRST         BACK"]
         };
         for (row, label) in rows.iter_mut().zip(labels) { row.push(label); }
         return rows;
@@ -752,7 +818,7 @@ pub fn reader_fields(reader: &Reader, page: Page, entry: Option<Entry>, status: 
         rows[5].push(b"BOOKMARK ");
         if let Some(offset) = reader.bookmark() { rows[5].push(b"BYTE "); rows[5].number(offset); }
         else { rows[5].push(b"NONE"); }
-        rows[6].push(b"TAB BACK");
+        rows[6].push(b"C CRC           BACK");
         return rows;
     }
     rows[0].push(if reader.mode() == Mode::Text { b"READER TEXT" } else { b"READER HEX" });
@@ -813,6 +879,14 @@ fn put_hex(row: &mut Field, b: u8) {
     row.push(&[HEX[(b >> 4) as usize], HEX[(b & 15) as usize]]);
 }
 
+#[derive(Clone,Copy)]
+pub enum SearchChoice{Rule(MatchRule),Case(bool)}
+/// Pointer choices and rendered labels use one exact table.
+pub fn search_choices(second:bool)->[(SearchChoice,&'static [u8]);3]{
+    if second{[(SearchChoice::Rule(MatchRule::Suffix),b"WORD END"),(SearchChoice::Case(false),b"CASE FOLDED"),(SearchChoice::Case(true),b"CASE EXACT")]}
+    else{[(SearchChoice::Rule(MatchRule::Anywhere),b"ANYWHERE"),(SearchChoice::Rule(MatchRule::Word),b"WHOLE WORD"),(SearchChoice::Rule(MatchRule::Prefix),b"WORD START")]}
+}
+
 fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS.len()] {
     let mut rows = [Field::new(); FIELD_ROWS.len()];
     let t = &reader.tools;
@@ -837,7 +911,7 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
             else if t.jump_len==0 { rows[5].push(b"H HISTORY C CLEAR"); }
             else if let Some(offset)=reader.jump_target() { rows[5].push(b"TARGET BYTE ");rows[5].number(offset); }
             else { rows[5].push(b"TARGET OUT OF RANGE"); }
-            rows[6].push(b"ENTER GO  TAB BACK");
+            rows[6].push(b"GO ENT H HIST   BACK");
         }
         Page::ReaderTrail(cursor) => {
             let (current, total) = t.visit_position();
@@ -855,7 +929,7 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
                 }
             }
             rows[5].push(b"UP/DN G/E MOVE");
-            rows[6].push(b"ENTER GO TAB CANCEL");
+            rows[6].push(if total>0{b"GO ENT N PAGE   BACK"}else{b"                BACK"});
         }
         Page::ReaderSearch => {
             rows[0].push(b"READER SEARCH OPTIONS");
@@ -871,8 +945,19 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
             rows[4].push(b"MATCHES ");
             rows[4].number(scoped);
             if t.page_scope.is_some(){rows[4].push(b" ALL ");rows[4].number(all);}
-            rows[5].push(b"A ANY W WORD P/S EDGE");
-            rows[6].push(b"Y PAGE U ALL TAB BACK");
+            rows[5].push(b"M RULES X CASE");
+            rows[6].push(b"Y PAGE U ALL    BACK");
+        }
+        Page::ReaderSearchRules(second)=>{
+            rows[0].push(if second{b"SEARCH RULES 2/2"}else{b"SEARCH RULES 1/2"});
+            rows[1].push(match t.rule{MatchRule::Anywhere=>b"NOW ANYWHERE",MatchRule::Word=>b"NOW WHOLE WORD",
+                MatchRule::Prefix=>b"NOW WORD START",MatchRule::Suffix=>b"NOW WORD END"});
+            for (line,(choice,label)) in rows[2..5].iter_mut().zip(search_choices(second)){
+                let active=match choice{SearchChoice::Rule(rule)=>t.rule==rule,SearchChoice::Case(exact)=>t.exact_case==exact};
+                line.push(if active{b"> "}else{b"  "});line.push(label);
+            }
+            rows[5].push(if t.exact_case{b"CASE EXACT"}else{b"CASE FOLDED"});
+            rows[6].push(b"NEXT            BACK");
         }
         Page::ReaderMatches => {
             rows[0].push(b"READER MATCH LIST");
@@ -938,8 +1023,44 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
                 put_hex(&mut rows[3], last);
             }
             rows[4].push(if status == b" " { b"S/E SET X SWAP C CLEAR" } else { status });
-            rows[5].push(b"G GO START L GO END");
-            rows[6].push(b"TAB             BACK");
+            rows[5].push(b"P VIEW I CRC G/L GO");
+            rows[6].push(b"S START E END   BACK");
+        }
+        Page::ReaderRangePreview(encoding,page)=>{
+            rows[0].push(match encoding{RangeEncoding::Hex=>b"RANGE HEX PREVIEW",RangeEncoding::Decimal=>b"RANGE DECIMAL VIEW"});
+            if let Some(window)=reader.range_window(encoding,page){
+                rows[1].push(b"PAGE ");rows[1].number(window.page+1);rows[1].push(b"/");rows[1].number(window.pages);
+                if reader.clipped(){rows[1].push(b" 128 LIMIT");}
+                for (line,span) in rows[2..5].iter_mut().zip(window.rows){
+                    let Some(span)=span else{continue;};
+                    line.number(span.start());line.push(b":");
+                    for &byte in &reader.bytes()[span.range()]{
+                        line.push(b" ");
+                        if encoding==RangeEncoding::Hex{put_hex(line,byte);}else{line.number(byte as usize);}
+                    }
+                }
+                rows[5].push(b"P PREV G FIRST E LAST");
+                rows[6].push(b"X MODE N NEXT   BACK");
+            }else{
+                rows[1].push(b"SET BOTH RANGE ENDS");
+                rows[6].push(b"                BACK");
+            }
+        }
+        Page::ReaderChecksum{range,..}=>{
+            rows[0].push(if range{b"RANGE CRC32"}else{b"CAPTURE CRC32"});
+            if let Some(checksum)=reader.capture_checksum(range){
+                rows[1].push(if range{b"RANGE "}else{b"CAPTURE "});
+                rows[1].number(checksum.len);rows[1].push(b" BYTES");
+                rows[2].push(b"CRC32 ");
+                for byte in checksum.crc32.to_be_bytes(){put_hex(&mut rows[2],byte);}
+                write_span(&mut rows[3],checksum.start,checksum.len);
+                rows[4].push(if checksum.clipped{b"FIRST 128 ONLY"}else{b"COMPLETE CAPTURE"});
+                rows[5].push(b"NOT CRYPTOGRAPHIC");
+            }else{
+                rows[1].push(b"SET BOTH RANGE ENDS");
+                rows[5].push(b"NO CRC UNTIL MARKED");
+            }
+            rows[6].push(if range{b"S SNAP          BACK"}else{b"R RANGE         BACK"});
         }
         _ => {}
     }
@@ -959,11 +1080,11 @@ fn comparison_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIEL
         let labels: [&[u8]; 7] = if page == Page::ReaderCompareHelp {
             [b"COMPARE KEYS 1/2", b"B SAVE X REVIEW",
              b"U CLEAR Y UNDO F FMT", b"D DIFF C CHANGE",
-             b"A ADDED R REMOVED", b"S ALL E EQUAL", b"H MORE TAB BACK"]
+             b"A ADDED R REMOVED", b"S ALL E EQUAL", b"H MORE          BACK"]
         } else {
             [b"COMPARE KEYS 2/2", b"UP DOWN SELECT",
              b"N NEXT P PREV PAGE", b"G FIRST L LAST", b"J/K NEXT/PREV REGION",
-             b"O JUMP I INFO M RUN", b"H FIRST TAB BACK"]
+             b"O JUMP I INFO M RUN", b"H FIRST         BACK"]
         };
         for (row, label) in rows.iter_mut().zip(labels) { row.push(label); }
         return rows;
@@ -983,9 +1104,13 @@ fn comparison_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIEL
                 rows[i].push(label); optional_hex(&mut rows[i],a);
                 rows[i].push(b" TO "); optional_hex(&mut rows[i],b);
             }
-            rows[5].push(if run.current_bounds().is_some() { b"O FIRST E LAST R MARK" } else { b"NO CURRENT BYTES" });
-        } else { rows[2].push(b"NO SELECTED BYTE"); }
-        rows[6].push(if reader.clipped() || model.baseline_clipped() { b"128 LIMIT TAB BACK" } else { b"TAB BACK" });
+            rows[5].push(if reader.clipped()||model.baseline_clipped(){
+                if run.current_bounds().is_some(){b"128 LIMIT R MARK"}else{b"128 LIMIT NO CURRENT"}
+            }else if run.current_bounds().is_some(){b"O FIRST E LAST R MARK"}else{b"NO CURRENT BYTES"});
+        } else { rows[2].push(b"NO SELECTED BYTE");
+            if reader.clipped()||model.baseline_clipped(){rows[5].push(b"128 LIMIT");}
+        }
+        rows[6].push(if model.selected_run(current).is_some_and(|run|run.current_bounds().is_some()){b"O FIRST E LAST  BACK"}else{b"                BACK"});
         return rows;
     }
     if page==Page::ReaderCompareClear {
@@ -995,10 +1120,31 @@ fn comparison_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIEL
             rows[2].push(if model.can_restore(){b"RECOVERY ALSO CLEARED"}else{b"NO PRIOR BASELINE"});
             rows[3].push(b"CURRENT READER KEPT");
             rows[4].push(b"NO DISK WRITE NO UNDO");
-            rows[6].push(b"ENTER CLEAR TAB CANCEL");
+            rows[6].push(b"CLEAR           BACK");
         }else{
-            rows[1].push(b"NO BASELINE TO CLEAR");rows[6].push(b"TAB BACK");
+            rows[1].push(b"NO BASELINE TO CLEAR");rows[6].push(b"                BACK");
         }
+        return rows;
+    }
+    if page==Page::ReaderCompareChecksum{
+        rows[0].push(b"COMPARE CRC32");
+        let old=model.baseline_checksum();
+        let new=reader.capture_checksum(false).expect("current capture");
+        rows[1].push(b"OLD ");
+        if let Some(old)=old{rows[1].number(old.len);}else{rows[1].push(b"NONE");}
+        rows[1].push(b" NEW ");rows[1].number(new.len);
+        rows[2].push(b"OLD CRC ");
+        if let Some(old)=old{for byte in old.crc32.to_be_bytes(){put_hex(&mut rows[2],byte);}}
+        else{rows[2].push(b"NONE");}
+        rows[3].push(b"NEW CRC ");for byte in new.crc32.to_be_bytes(){put_hex(&mut rows[3],byte);}
+        rows[4].push(match(old.is_some_and(|c|c.clipped),new.clipped){
+            (true,true)=>b"BOTH FIRST 128 ONLY",
+            (true,false)=>b"OLD FIRST 128 ONLY",
+            (false,true)=>b"NEW FIRST 128 ONLY",
+            (false,false)=>b"COMPLETE CAPTURES",
+        });
+        rows[5].push(b"NOT PROOF OF EQUALITY");
+        rows[6].push(b"                BACK");
         return rows;
     }
     if matches!(page,Page::ReaderCompareInfo|Page::ReaderCompareReplace) {
@@ -1025,10 +1171,10 @@ fn comparison_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIEL
         rows[4].push(if reader.clipped() || model.baseline_clipped() { b"FIRST 128 ONLY" } else { b"COMPLETE SNAPSHOTS" });
         if replacing {
             rows[5].push(if model.baseline_len().is_some(){b"READ ONLY  SESSION ONLY"}else{b"SAVE BASELINE FIRST"});
-            rows[6].push(if model.baseline_len().is_some(){b"ENTER APPLY TAB CANCEL"}else{b"TAB CANCEL"});
+            rows[6].push(if model.baseline_len().is_some(){b"APPLY           BACK"}else{b"                BACK"});
         }else{
             rows[5].push(b"MATCH BY BYTE OFFSET");
-            rows[6].push(if model.can_restore() { b"UNDO READY TAB BACK" } else { b"TAB BACK" });
+            rows[6].push(b"C CRC           BACK");
         }
         return rows;
     }
@@ -1077,7 +1223,7 @@ fn comparison_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIEL
         rows[5].push(b"/");
         rows[5].number(total);
     } else if reader.clipped() || model.baseline_clipped() { rows[5].push(b"FIRST 128 ONLY"); }
-    rows[6].push(if model.can_restore() { b"Y UNDO H KEYS TAB BACK" } else { b"H KEYS M RUN TAB BACK" });
+    rows[6].push(if model.baseline_len().is_none(){b"B SAVE H KEYS   BACK"}else if model.can_restore(){b"Y UNDO H KEYS   BACK"}else{b"H KEYS M RUN    BACK"});
     rows
 }
 
@@ -1095,23 +1241,31 @@ fn write_span(row: &mut Field, start: usize, len: usize) {
     row.number(start + len - 1);
 }
 
+/// Exact rendered class order is also the pointer dispatch table.
+pub fn byte_class_choices(second:bool)->[(u8,Class,&'static [u8]);3]{
+    if second{[(b'w',Class::Whitespace,b"W WHITESPACE"),(b'p',Class::Punctuation,b"P PUNCTUATION"),(b'b',Class::Binary,b"B BINARY")]}
+    else{[(b'a',Class::All,b"A ALL"),(b'l',Class::Letter,b"L LETTERS"),(b'd',Class::Digit,b"D DIGITS")]}
+}
+
 fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS.len()] {
     let mut rows = [Field::new(); FIELD_ROWS.len()];
     let model = &reader.inspector;
     let (bytes, start) = reader.inspection();
-    if matches!(page, Page::ReaderInspectFilter | Page::ReaderInspectHelp) {
-        let labels: [&[u8]; 7] = if page == Page::ReaderInspectFilter {
-            [b"BYTE CLASS FILTER", b"A ALL L LETTERS", b"D DIGITS W WHITESPACE",
-             b"P PUNCTUATION B BINARY", b"ACTIVE ", b"", b"TAB BACK"]
-        } else {
-            [b"INSPECTOR KEYS", b"S FULL Y PAGE R RANGE", b"O SORT F FILTER",
-             b"UP DOWN N/P PAGE", b"G FIRST E LAST", b"I DETAIL C TOTALS", b"TAB BACK"]
-        };
-        for (row, label) in rows.iter_mut().zip(labels) { row.push(label); }
-        if page == Page::ReaderInspectFilter {
-            rows[4].push(class_name(model.class));
-            write_span(&mut rows[5], start, bytes.len());
+    if matches!(page,Page::ReaderInspectFilter|Page::ReaderInspectFilterMore){
+        let second=page==Page::ReaderInspectFilterMore;
+        rows[0].push(if second{b"BYTE CLASS FILTER 2/2"}else{b"BYTE CLASS FILTER 1/2"});
+        rows[1].push(b"ACTIVE ");rows[1].push(class_name(model.class));
+        for (line,(_,class,label)) in rows[2..5].iter_mut().zip(byte_class_choices(second)){
+            line.push(if model.class==class{b"> "}else{b"  "});line.push(label);
         }
+        write_span(&mut rows[5],start,bytes.len());
+        rows[6].push(b"NEXT            BACK");
+        return rows;
+    }
+    if page==Page::ReaderInspectHelp{
+        let labels:[&[u8];7]=[b"INSPECTOR KEYS",b"S FULL Y PAGE R RANGE",b"O SORT F FILTER",b"UP DOWN N/P PAGE",
+            b"G FIRST E LAST",b"I DETAIL C TOTALS",b"                BACK"];
+        for (row,label) in rows.iter_mut().zip(labels){row.push(label);}
         return rows;
     }
     if matches!(page, Page::ReaderInspectTotals | Page::ReaderInspectPercent) {
@@ -1132,7 +1286,7 @@ fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD
                 else { row.number(count * 100 / bytes.len()); row.push(b" PCT"); }
             } else { row.number(count); }
         }
-        rows[6].push(if percent { b"FLOOR PCT TAB BACK" } else { b"P PERCENT TAB BACK" });
+        rows[6].push(if percent { b"FLOOR PCT       BACK" } else { b"P PCT           BACK" });
         return rows;
     }
     if page == Page::ReaderInspectMark {
@@ -1147,8 +1301,8 @@ fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD
             }
             rows[4].push(b"NEW "); rows[4].number(offset); rows[4].push(b" TO "); rows[4].number(offset);
             rows[5].push(b"SESSION ONLY NO WRITE");
-            rows[6].push(b"ENTER MARK TAB CANCEL");
-        } else { rows[1].push(b"NO MATCHING BYTE"); rows[6].push(b"TAB CANCEL"); }
+            rows[6].push(b"MARK            BACK");
+        } else { rows[1].push(b"NO MATCHING BYTE"); rows[6].push(b"                BACK"); }
         return rows;
     }
     if page == Page::ReaderInspectOccurrences {
@@ -1159,9 +1313,9 @@ fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD
             rows[3].push(b"OFFSET "); rows[3].number(start + offset);
             write_span(&mut rows[4], start, bytes.len());
             rows[5].push(b"UP/DN G/E M MARK BYTE");
-            rows[6].push(b"ENTER JUMP TAB BACK");
+            rows[6].push(b"GO ENT M MARK   BACK");
         } else {
-            rows[1].push(b"NO MATCHING BYTE"); rows[6].push(b"TAB BACK");
+            rows[1].push(b"NO MATCHING BYTE"); rows[6].push(b"                BACK");
         }
         return rows;
     }
@@ -1185,8 +1339,8 @@ fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD
             rows[4].push(b" LAST ");
             rows[4].number(start + model.occurrence(bytes, true).unwrap_or(0));
         } else { rows[1].push(b"NO MATCHING BYTE"); }
-        rows[5].push(if status == b" " { b"G/L JUMP N NEAR O ALL" } else { status });
-        write_span(&mut rows[6], start, bytes.len());
+        if status==b" "{write_span(&mut rows[5],start,bytes.len());}else{rows[5].push(status);}
+        rows[6].push(if model.selected(bytes).is_some(){b"O ALL  N NEAR   BACK"}else{b"                BACK"});
         return rows;
     }
     rows[0].push(b"BYTE INSPECTOR");
@@ -1217,6 +1371,6 @@ fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD
             rows[5].number(usize::from(top.count));
         }
     }
-    rows[6].push(b"I DETAIL C TOTALS TAB");
+    rows[6].push(b"I INFO C TOTAL  BACK");
     rows
 }

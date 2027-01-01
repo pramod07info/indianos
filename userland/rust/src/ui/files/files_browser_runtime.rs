@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, ChangeKind, Entry, Scope, NO_CHANGE_SELECTION, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_rule_detail_fields, saved_view_entry_fields, overview_fields, view_choice, sort_mode_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
+    files_browser::{Browser, ChangeKind, Entry, ListingChange, Scope, NO_CHANGE_SELECTION, ViewLabel, reader::{collect_snapshot, JumpUnit, MatchRule, RangeEncoding, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, shortlist_batch_fields, shortlist_order_fields, shortlist_help_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_rule_detail_fields, saved_view_entry_fields, overview_fields, view_choice, sort_mode_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -41,6 +41,10 @@ impl Pane {
             self.reader = Reader::new();
             self.page = Page::Listing;
             self.set_preview(b"READER NEEDS REOPEN");
+        }
+        if matches!(self.page,Page::ShortlistBatch(_)|Page::ShortlistOrder(_)){
+            self.page=Page::Shortlist;
+            self.set_preview(b"REVIEW AGAIN");
         }
         let inspecting_changes=matches!(self.page,Page::ListingChanges|Page::ListingChangeSummary);
         let prior=if inspecting_changes && self.listing_status==ListingStatus::Ready {
@@ -94,6 +98,35 @@ impl Pane {
     pub fn reader_left_from_pointer(&mut self,first:bool)->bool{
         if !self.active||self.reader.editing(){return false;}
         match self.page{
+            Page::Bookmark=>{
+                if self.listing_status==ListingStatus::Ready&&self.model.mark_present(){
+                    self.key(if first{b'\n'}else{b'f'});
+                }else if first{self.key(b'r');}
+                true
+            },
+            Page::BookmarkRules|Page::ShortlistRules=>{
+                let entry=if self.page==Page::BookmarkRules{self.model.marked()}else{self.model.focused_shortlist_entry()};
+                if self.listing_status==ListingStatus::Ready&&entry.is_some_and(|item|self.model.entry_blocks(item).is_some()){
+                    self.key(if first{b'p'}else{b'r'});
+                }else if first{self.key(b'r');}
+                true
+            },
+            Page::Shortlist=>{
+                if self.listing_status==ListingStatus::Ready{
+                    self.key(if first {b'a'}else{b'\n'});
+                }else if first{self.key(b'r');}
+                true
+            },
+            Page::ShortlistHelp=>true,
+            Page::ShortlistOrder(plan)=>{
+                if first{if plan.applicable(){self.key(b'\n');}}
+                else{self.key(b'n');}
+                true
+            },
+            Page::ShortlistBatch(plan)=>{
+                if first&&plan.applicable(){self.key(b'\n');}
+                true
+            },
             Page::Overview=>{
                 if first{
                     if self.listing_status==ListingStatus::Ready{self.key(b's');}
@@ -106,12 +139,158 @@ impl Pane {
                 if first{self.key(b'p');}
                 true
             },
+            Page::ExtensionGroups=>{
+                let (count,group)=self.model.extension_group(self.listing_tool_index);
+                if self.listing_status==ListingStatus::Ready&&count>0{
+                    if first{
+                        if let Some(group)=group{
+                            self.key(if self.model.group_is_in_listing(&group){b'\n'}else{b'f'});
+                        }
+                    }else{
+                        self.listing_tool_index=(self.listing_tool_index+1)%count;
+                    }
+                }else if first{self.key(b'r');}
+                true
+            },
+            Page::ListingChanges=>{
+                if self.listing_status==ListingStatus::Ready&&self.model.listing_changes(0).is_some_and(|(count,_)|count>0){
+                    self.key(if first{0x10}else{0x0e});
+                }else{self.key(if first{b'r'}else{b'i'});}
+                true
+            },
+            Page::ListingChangeSummary=>true,
+            Page::SavedViews=>{
+                if self.listing_status==ListingStatus::Ready{
+                    if first{
+                        let current=self.model.views().1;
+                        self.model.move_view_slot(if current==0{1}else{-1});
+                        self.preview_len=0;
+                    }else{self.key(b'p');}
+                }else if first{self.key(b'r');}
+                true
+            },
+            Page::SavedViewPreview=>{
+                let (slots,current)=self.model.views();
+                if self.listing_status==ListingStatus::Ready&&slots[current].is_some(){
+                    self.key(if first{b'\n'}else{b'i'});
+                }
+                true
+            },
+            Page::SavedViewImpact=>{
+                if self.listing_status==ListingStatus::Ready{
+                    self.key(if first{b's'}else{b'h'});
+                }
+                true
+            },
+            Page::SavedViewShown|Page::SavedViewHidden=>{
+                self.key(if first{0x10}else{0x0e});
+                true
+            },
+            Page::SavedViewChange{clear,done}=>{
+                if done{if first{self.key(b'r');}}
+                else if clear||self.listing_status==ListingStatus::Ready{
+                    if first{self.key(b'\n');}else if !clear{self.key(b'i');}
+                }
+                true
+            },
             Page::SavedViewCriteria|Page::SavedViewUpdateRules=>{
                 if first{self.key(b'd');}
                 else if self.page==Page::SavedViewCriteria{self.key(b'l');}
                 true
             },
             Page::SavedViewRuleDetail(_,_)=>{if first{self.key(b'p');}true},
+            Page::ReaderInspect=>{
+                self.reader_key(if first{b'i'}else{b'c'});
+                true
+            },
+            Page::ReaderInspectDetail=>{
+                if self.reader.inspector.selected(self.reader.inspection().0).is_some(){
+                    self.reader_key(if first{b'o'}else{b'n'});
+                }
+                true
+            },
+            Page::ReaderInspectOccurrences=>{
+                if self.reader.current_occurrence_offset().is_some(){
+                    self.reader_key(if first{b'\n'}else{b'm'});
+                }
+                true
+            },
+            Page::ReaderInspectMark=>{
+                if first&&self.reader.current_occurrence_offset().is_some(){self.reader_key(b'\n');}
+                true
+            },
+            Page::ReaderInspectTotals=>{
+                if first{self.reader_key(b'p');}
+                true
+            },
+            Page::ReaderInspectFilter|Page::ReaderInspectFilterMore=>{
+                if first{self.reader_key(b'n');}
+                true
+            },
+            Page::ReaderInspectPercent|Page::ReaderInspectHelp=>true,
+            Page::ReaderCompare=>{
+                let model=&self.reader.comparison;
+                let key=if model.baseline_len().is_none(){if first{b'b'}else{b'h'}}
+                    else if model.can_restore(){if first{b'y'}else{b'h'}}
+                    else if first{b'h'}else{b'm'};
+                self.reader_key(key);
+                true
+            },
+            Page::ReaderCompareRun=>{
+                if self.reader.comparison.selected_run(self.reader.bytes()).is_some_and(|run|run.current_bounds().is_some()){
+                    self.reader_key(if first{b'o'}else{b'e'});
+                }
+                true
+            },
+            Page::ReaderCompareClear|Page::ReaderCompareReplace=>{
+                if first&&self.reader.comparison.baseline_len().is_some(){self.reader_key(b'\n');}
+                true
+            },
+            Page::ReaderCompareHelp|Page::ReaderCompareMore=>{
+                if first{self.reader_key(b'h');}
+                true
+            },
+            Page::ReaderCompareInfo=>{
+                if first{self.reader_key(b'c');}
+                true
+            },
+            Page::ReaderCompareChecksum=>true,
+            Page::ReaderHelp|Page::ReaderMore=>{
+                if first{self.reader_key(b'h');}
+                true
+            },
+            Page::ReaderInfo=>{
+                if first{self.reader_key(b'c');}
+                true
+            },
+            Page::ReaderRange=>{
+                self.reader_tool_key(if first{b's'}else{b'e'});
+                true
+            },
+            Page::ReaderRangePreview(..)=>{
+                self.reader_tool_key(if first{b'x'}else{b'n'});
+                true
+            },
+            Page::ReaderChecksum{range,..}=>{
+                if first{self.reader_tool_key(if range{b's'}else{b'r'});}
+                true
+            },
+            Page::ReaderJump=>{
+                self.reader_tool_key(if first{b'\n'}else{b'h'});
+                true
+            },
+            Page::ReaderTrail(_)=>{
+                self.reader_tool_key(if first{b'\n'}else{b'n'});
+                true
+            },
+            Page::ReaderSearchRules(_)=>{
+                if first{self.reader_tool_key(b'n');}
+                true
+            },
+            Page::ReaderSearch=>{
+                self.reader_tool_key(if first{b'y'}else{b'u'});
+                true
+            },
             Page::Reader=>{
                 let key=if first{b'x'}else if self.reader.query().is_empty(){b'h'}else{b'a'};
                 self.reader_key(key);true
@@ -135,9 +314,9 @@ impl Pane {
         if !self.active{return;}
         if self.page==Page::Listing&&self.filter_draft.is_none()&&self.listing_status==ListingStatus::Ready{
             self.open_reader(false);
-        }else if matches!(self.page,Page::Overview|Page::ViewChoices(_)|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_,_)){
+        }else if matches!(self.page,Page::Bookmark|Page::BookmarkRules|Page::ShortlistRules|Page::Shortlist|Page::ShortlistHelp|Page::ShortlistBatch(_)|Page::ShortlistOrder(_)|Page::Overview|Page::ViewChoices(_)|Page::SavedViews|Page::SavedViewPreview|Page::SavedViewImpact|Page::SavedViewShown|Page::SavedViewHidden|Page::SavedViewChange{..}|Page::ExtensionGroups|Page::ListingChanges|Page::ListingChangeSummary|Page::SavedViewCriteria|Page::SavedViewUpdateRules|Page::SavedViewRuleDetail(_,_)){
             self.key(b'\t');
-        }else if matches!(self.page,Page::Reader|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange)&&!self.reader.editing(){
+        }else if (matches!(self.page,Page::Reader|Page::ReaderHelp|Page::ReaderMore|Page::ReaderInfo|Page::ReaderJump|Page::ReaderTrail(_)|Page::ReaderSearch|Page::ReaderSearchRules(_)|Page::ReaderMatches|Page::ReaderMatchRange|Page::ReaderRange|Page::ReaderRangePreview(..)|Page::ReaderChecksum{..})||self.page.is_reader_compare()||self.page.is_reader_inspect())&&!self.reader.editing(){
             // The right lane now displays BACK, not O READ. Use the same
             // listing return as physical Tab. Never interpret a query
             // editor or another tool page as an implicit close.
@@ -151,11 +330,67 @@ impl Pane {
             self.choose_view_rule(second,usize::from(row));
             return;
         }
+        if let Page::ShortlistOrder(plan)=self.page{
+            self.page=Page::ShortlistOrder(plan.with_destination(row as usize));
+            return;
+        }
+        if self.page==Page::ListingChangeSummary{
+            if let Some(key)=[b'a',b'r',b't'].get(row as usize){self.key(*key);}
+            return;
+        }
+        if self.page==Page::ListingChanges{
+            // Only the displayed action lane of a concrete change can select
+            // or reveal; removed/stale rows and every other row stay inert.
+            if row==2&&self.listing_status==ListingStatus::Ready{
+                if let Some((count,Some(change)))=self.model.listing_changes(self.listing_tool_index){
+                    if self.listing_tool_index<count{
+                        let entry=match change{ListingChange::Added(e)|ListingChange::Retyped(e)=>Some(e),_=>None};
+                        if let Some(blocks)=entry.and_then(|e|self.model.entry_blocks(e)){
+                            self.key(if blocks.any(){b'p'}else{b'\n'});
+                        }
+                    }
+                }
+            }
+            return;
+        }
+        if self.page==Page::ReaderSearch{
+            if row==0{self.page=Page::ReaderSearchRules(false);}
+            return;
+        }
+        if let Page::ReaderSearchRules(second)=self.page{
+            if let Some((choice,_))=crate::files_browser_view::search_choices(second).get(row as usize){
+                use crate::files_browser_view::SearchChoice;
+                match *choice{
+                    SearchChoice::Rule(rule)=>{if self.reader.tools.rule!=rule{self.reader.change_rule(rule);}}
+                    SearchChoice::Case(exact)=>self.reader.choose_case(exact),
+                }
+                self.page=Page::ReaderSearch;
+            }
+            return;
+        }
+        if let Page::ReaderTrail(cursor)=self.page{
+            if let Some(index)=self.reader.tools.visible_visit(cursor,row as usize){
+                self.page=Page::ReaderTrail(index);
+                self.preview_len=0;
+            }
+            return;
+        }
+        if matches!(self.page,Page::ReaderInspectFilter|Page::ReaderInspectFilterMore){
+            let second=self.page==Page::ReaderInspectFilterMore;
+            if let Some((key,_,_))=crate::files_browser_view::byte_class_choices(second).get(row as usize){
+                self.reader_key(*key);
+            }
+            return;
+        }
         let selected=match self.page{
             Page::Listing if self.filter_draft.is_none()&&self.listing_status==ListingStatus::Ready=>
                 self.model.select_visible_row(usize::from(row)),
+            Page::Shortlist if self.listing_status==ListingStatus::Ready=>
+                self.model.focus_shortlist_row(usize::from(row)),
             Page::Reader=>self.reader.select_visible_row(usize::from(row)),
             Page::ReaderMatches=>self.reader.select_visible_match(usize::from(row)),
+            Page::ReaderCompare=>self.reader.with_comparison(|model,bytes,_|model.focus_visible_row(bytes,row as usize)),
+            Page::ReaderInspect=>self.reader.with_inspector(|model,bytes|model.focus_visible_row(bytes,row as usize)),
             _=>false,
         };
         if selected{self.preview_len=0;}
@@ -204,6 +439,38 @@ impl Pane {
             self.entry_rule_key(key);
         } else if self.page == Page::Bookmark {
             self.bookmark_key(key);
+        } else if let Page::ShortlistBatch(plan)=self.page {
+            match key{
+                b'v'=>*self=Self::new(),
+                b'\t'=>{self.page=Page::Shortlist;self.preview_len=0;}
+                b'r'=>self.refresh(),
+                b'\n' if self.listing_status==ListingStatus::Ready&&plan.applicable()=>{
+                    self.page=Page::Shortlist;
+                    let status=self.model.apply_shortlist_plan(plan);
+                    self.set_preview(status);
+                }
+                _=>{}
+            }
+        } else if let Page::ShortlistOrder(plan)=self.page {
+            match key{
+                b'v'=>*self=Self::new(),
+                b'\t'=>{self.page=Page::Shortlist;self.preview_len=0;}
+                b'r'=>self.refresh(),
+                b'n'|0x0e=>self.page=Page::ShortlistOrder(plan.step(true)),
+                b'p'|0x10=>self.page=Page::ShortlistOrder(plan.step(false)),
+                b'\n' if self.listing_status==ListingStatus::Ready&&plan.applicable()=>{
+                    self.page=Page::Shortlist;
+                    let result=self.model.apply_shortlist_order(plan);
+                    self.set_preview(result);
+                }
+                _=>{}
+            }
+        } else if self.page == Page::ShortlistHelp {
+            match key{
+                b'v'=>*self=Self::new(),
+                b'\t'=>{self.page=Page::Shortlist;self.preview_len=0;}
+                _=>{}
+            }
         } else if self.page == Page::Shortlist {
             self.shortlist_key(key);
         } else if self.page == Page::SavedViews {
@@ -565,6 +832,19 @@ impl Pane {
                 self.model.move_shortlist(if key == b'g' { -3 } else { 3 });
                 self.preview_len = 0;
             }
+            b'a' if self.listing_status==ListingStatus::Ready=>{
+                self.page=Page::ShortlistBatch(self.model.shortlist_plan());
+                self.preview_len=0;
+            }
+            b'a'=>self.set_preview(b"R RETRY LISTING"),
+            b'o' if self.listing_status==ListingStatus::Ready=>{
+                if let Some(plan)=self.model.order_shortlist_plan(){
+                    self.page=Page::ShortlistOrder(plan);
+                    self.preview_len=0;
+                }else{self.set_preview(b"NEED TWO SAVED ITEMS");}
+            }
+            b'o'=>self.set_preview(b"R RETRY LISTING"),
+            b'h'=>{self.page=Page::ShortlistHelp;self.preview_len=0;}
             b'i' => { self.page = Page::ShortlistRules; self.preview_len = 0; }
             b'p' => { let status = self.model.prioritize_shortlist(); self.set_preview(status); }
             b'u' => { let status = self.model.remove_shortlist_selected(); self.set_preview(status); }
@@ -687,7 +967,8 @@ impl Pane {
         if self.page.is_reader_compare() { self.comparison_key(key); return; }
         if self.page.is_reader_tool() { self.reader_tool_key(key); return; }
         if self.page != Page::Reader {
-            if matches!(key, b'\t' | b'\n') { self.page = Page::Reader; }
+            if self.page==Page::ReaderInfo&&key==b'c'{self.page=Page::ReaderChecksum{range:false,from_range:false};}
+            else if matches!(key, b'\t' | b'\n') { self.page = Page::Reader; }
             else if key == b'h' {
                 self.page = if self.page == Page::ReaderHelp { Page::ReaderMore } else { Page::ReaderHelp };
             }
@@ -801,7 +1082,11 @@ impl Pane {
             }
             return;
         }
-        if self.page == Page::ReaderInspectFilter {
+        if matches!(self.page,Page::ReaderInspectFilter|Page::ReaderInspectFilterMore) {
+            if key==b'n'{
+                self.page=if self.page==Page::ReaderInspectFilter{Page::ReaderInspectFilterMore}else{Page::ReaderInspectFilter};
+                return;
+            }
             let class = match key {
                 b'a' => Class::All, b'l' => Class::Letter, b'd' => Class::Digit,
                 b'w' => Class::Whitespace, b'p' => Class::Punctuation, b'b' => Class::Binary,
@@ -835,9 +1120,10 @@ impl Pane {
     fn comparison_key(&mut self, key: u8) {
         self.preview_len = 0;
         if key == b'\t' {
-            self.page = if self.page == Page::ReaderCompare { Page::Reader } else { Page::ReaderCompare };
+            self.page = match self.page{Page::ReaderCompare=>Page::Reader,Page::ReaderCompareChecksum=>Page::ReaderCompareInfo,_=>Page::ReaderCompare};
             return;
         }
+        if self.page==Page::ReaderCompareInfo&&key==b'c'{self.page=Page::ReaderCompareChecksum;return;}
         if self.page == Page::ReaderCompareClear {
             if key == b'\n' && self.reader.comparison.clear() {
                 self.page=Page::ReaderCompare;
@@ -908,7 +1194,7 @@ impl Pane {
     fn reader_tool_key(&mut self, key: u8) {
         self.preview_len = 0;
         if key == b'\t' {
-            self.page = match self.page { Page::ReaderMatchRange => Page::ReaderMatches, Page::ReaderTrail(_) => Page::ReaderJump, _ => Page::Reader };
+            self.page = match self.page { Page::ReaderMatchRange => Page::ReaderMatches, Page::ReaderTrail(_) => Page::ReaderJump, Page::ReaderSearchRules(_)=>Page::ReaderSearch, Page::ReaderRangePreview(..)=>Page::ReaderRange, Page::ReaderChecksum{from_range,..}=>if from_range{Page::ReaderRange}else{Page::ReaderInfo}, _ => Page::Reader };
             return;
         }
         match self.page {
@@ -931,13 +1217,17 @@ impl Pane {
                 self.page = match key {
                     0x10 => Page::ReaderTrail(cursor.saturating_sub(1)),
                     0x0e => Page::ReaderTrail((cursor + 1).min(last)),
+                    b'n' => Page::ReaderTrail((cursor+PAGE_ROWS).min(last)),
+                    b'p' => Page::ReaderTrail(cursor.saturating_sub(PAGE_ROWS)),
                     b'g' => Page::ReaderTrail(0),
                     b'e' => Page::ReaderTrail(last),
                     b'\n' if self.reader.select_visit(cursor) => { self.set_preview(b"LOCATION RESTORED"); Page::Reader }
                     _ => self.page,
                 };
             }
+            Page::ReaderSearchRules(second)=>if key==b'n'{self.page=Page::ReaderSearchRules(!second);},
             Page::ReaderSearch => match key {
+                b'm'=>self.page=Page::ReaderSearchRules(false),
                 b'x' => self.reader.toggle_case(),
                 b'a' => self.reader.change_rule(MatchRule::Anywhere),
                 b'w' => self.reader.change_rule(MatchRule::Word),
@@ -975,7 +1265,28 @@ impl Pane {
                     self.set_preview(b"MATCH RANGE SELECTED");
                 }
             }
+            Page::ReaderRangePreview(encoding,page)=>{
+                if let Some(window)=self.reader.range_window(encoding,page){
+                    let next=match key{
+                        b'n'|0x0e=>Page::ReaderRangePreview(encoding,(window.page+1)%window.pages),
+                        b'p'|0x10=>Page::ReaderRangePreview(encoding,window.page.saturating_sub(1)),
+                        b'g'=>Page::ReaderRangePreview(encoding,0),
+                        b'e'=>Page::ReaderRangePreview(encoding,window.pages-1),
+                        b'x'=>{
+                            let mode=if encoding==RangeEncoding::Hex{RangeEncoding::Decimal}else{RangeEncoding::Hex};
+                            Page::ReaderRangePreview(mode,window.page*encoding.page_bytes()/mode.page_bytes())
+                        }
+                        _=>self.page,
+                    };
+                    self.page=next;
+                }
+            }
+            Page::ReaderChecksum{from_range,..}=>{
+                if matches!(key,b'r'|b's'){self.page=Page::ReaderChecksum{range:key==b'r',from_range};}
+            }
             Page::ReaderRange => {
+                if key==b'i'{self.page=Page::ReaderChecksum{range:true,from_range:true};return;}
+                if key==b'p'{self.page=Page::ReaderRangePreview(RangeEncoding::Hex,0);return;}
                 let message: &[u8] = match key {
                     b's' => if self.reader.mark_range(false) { b"RANGE START SET".as_slice() } else { b"NO BYTES" },
                     b'e' => if self.reader.mark_range(true) { b"RANGE END SET".as_slice() } else { b"SET START FIRST" },
@@ -1041,6 +1352,9 @@ impl Pane {
                 Page::Listing => fields(&self.model, self.listing_status, self.filter_draft.is_some(), preview),
                 Page::Bookmark => bookmark_fields(&self.model, self.listing_status, preview),
                 Page::Shortlist => shortlist_fields(&self.model, self.listing_status, preview),
+                Page::ShortlistBatch(plan)=>shortlist_batch_fields(plan,self.listing_status),
+                Page::ShortlistOrder(plan)=>shortlist_order_fields(plan),
+                Page::ShortlistHelp=>shortlist_help_fields(),
                 Page::BookmarkRules | Page::ShortlistRules => entry_rule_fields(&self.model, self.listing_status, self.page == Page::BookmarkRules, preview),
                 Page::SavedViews => saved_view_fields(&self.model, self.listing_status, preview),
                 Page::SavedViewOptions => saved_view_options_fields(&self.model),
@@ -1049,7 +1363,7 @@ impl Pane {
                 Page::SavedViewCurrent => saved_view_current_fields(&self.model, self.listing_status),
                 Page::SavedViewPreview => saved_view_preview_fields(&self.model, self.listing_status),
                 Page::SavedViewName => saved_view_name_fields(self.view_name),
-                Page::SavedViewChange { clear, done } => saved_view_change_fields(&self.model, clear, done),
+                Page::SavedViewChange { clear, done } => saved_view_change_fields(&self.model, self.listing_status, clear, done),
                 Page::SavedViewImpact => saved_view_impact_fields(&self.model, self.listing_status),
                 Page::SavedViewCriteria => saved_view_criteria_fields(&self.model),
                 Page::SavedViewRuleDetail(updating,filters)=>saved_view_rule_detail_fields(&self.model,updating,filters),

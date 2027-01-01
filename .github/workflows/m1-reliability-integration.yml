@@ -140,12 +140,11 @@ jobs:
           retention-days: 14
 
 
-  normal-desktop-qemu:
+  normal-desktop-primary-qemu:
     runs-on: ubuntu-24.04
-    # The full physical desktop journey can take over 214 minutes before
-    # the sequential gate matrix even starts. Keep headroom for both without
-    # changing guest deadlines, required evidence, or any individual check.
-    timeout-minutes: 330
+    # Physical input and the associated G2–G5 receipts stay on one runner.
+    # GitHub-hosted jobs have a 360 minute maximum; leave cleanup margin.
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
         with:
@@ -174,12 +173,21 @@ jobs:
           python3 -m unittest discover -s tests -p 'test_demand_stack_return.py' -v 2>&1 | tee build/normal-desktop-logs/demand-stack-return.log
           python3 -m unittest discover -s tests -p 'test_normal_desktop_acceptance.py' -v 2>&1 | tee build/normal-desktop-logs/harness.log
           python3 -m unittest discover -s tests -p 'test_native_capture_archive.py' -v 2>&1 | tee build/normal-desktop-logs/capture-audit.log
+          python3 -m unittest discover -s tests -p 'test_ci_desktop_lane_split.py' -v 2>&1 | tee build/normal-desktop-logs/lane-contract.log
           python3 -m unittest discover -s tests -p 'test_desktop_boot_profile.py' -v 2>&1 | tee build/normal-desktop-logs/profile.log
           bash tools/ci/test-desktop-ui-host.sh normal build/normal-desktop-logs
           # Run production shell rendering against the same exact pixel oracles
           # before the expensive physical-input QEMU journey. Host-only evidence.
           rustc --edition=2021 -O tools/native_shell_pixel_contract.rs -o build/native-shell-pixel-contract 2>&1 | tee build/normal-desktop-logs/shell-pixel-build.log
           python3 tools/test_native_shell_pixel_contract.py build/native-shell-pixel-contract 2>&1 | tee build/normal-desktop-logs/shell-pixel-contract.log
+          # Prove both native Files compiler profiles render the same complete
+          # bounded text-field contract before attempting the physical guest.
+          rustc --edition=2021 -C opt-level=z tools/native_files_fields_contract.rs -o build/native-files-fields-baseline 2>&1 | tee build/normal-desktop-logs/files-fields-baseline-build.log
+          rustc --edition=2021 -C opt-level=z -C lto=fat -C codegen-units=1 tools/native_files_fields_contract.rs -o build/native-files-fields-lto 2>&1 | tee build/normal-desktop-logs/files-fields-lto-build.log
+          build/native-files-fields-baseline > build/native-files-fields-baseline.bin
+          build/native-files-fields-lto > build/native-files-fields-lto.bin
+          python3 tools/verify_native_files_fields.py build/native-files-fields-baseline.bin build/native-files-fields-lto.bin --expected-field-sets 43474 | tee build/normal-desktop-logs/files-field-contract.json
+          python3 -m unittest discover -s tests -p 'test_native_files_fields_contract.py' -v 2>&1 | tee build/normal-desktop-logs/files-field-contract-tests.log
           cargo test --locked --offline --manifest-path tools/rust/Cargo.toml --features desktop-volume,desktop-fixture --bin indianos-desktop-volume --test desktop_volume_cli 2>&1 | tee build/normal-desktop-logs/volume-tool.log
       - name: Explicitly provision new disposable GPT media with the actual filesystem
         run: |
@@ -321,6 +329,61 @@ jobs:
           G4_OUTCOME: ${{ steps.g4_receipts.outcome }}
           G5_OUTCOME: ${{ steps.g5_receipts.outcome }}
         run: echo "::warning::Gate qualification did not pass for at least one gate (G2=$G2_OUTCOME, G3=$G3_OUTCOME, G4=$G4_OUTCOME, G5=$G5_OUTCOME). See distinct gate steps and retained QEMU diagnostics."
+      - name: Retain real screenshots and serial evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: normal-desktop-acceptance-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            build/normal-desktop-logs/
+            build/normal-desktop-artifacts/
+          if-no-files-found: error
+          retention-days: 14
+
+  normal-desktop-storage-qemu:
+    runs-on: ubuntu-24.04
+    # Independent fixtures start from the same provisioner, on private media.
+    # Keep the torn-sector reference and silent-loss suites in this same lane.
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact source revision
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 tools/verify_ci_sha.py --expected "$EXPECTED_SHA" --observed "$(git rev-parse HEAD)"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-none
+      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b
+        with:
+          github_access_token: ${{ github.token }}
+      - name: Install disposable GPT and OVMF acceptance dependencies
+        run: |
+          bash tools/ci/install-qemu-deps.sh
+      - name: Explicitly provision new disposable GPT media with the actual filesystem
+        run: |
+          set -euo pipefail
+          mkdir -p build/normal-desktop-fixture build/normal-desktop-logs
+          cargo run --locked --offline --release --manifest-path tools/rust/Cargo.toml --features desktop-fixture --bin indianos-desktop-fixture -- \
+            --output "$PWD/build/normal-desktop-fixture/volume.raw" \
+            --selection-output "$PWD/build/normal-desktop-fixture/volume.bin" 2>&1 | tee build/normal-desktop-logs/fixture.log
+      - name: Build the normal four-service desktop without experimental feature flags
+        run: |
+          set -euo pipefail
+          make desktop-image DESKTOP_BUILD=build/normal-desktop RUST_CORE=1 \
+            DESKTOP_VOLUME_CONFIG="$PWD/build/normal-desktop-fixture/volume.bin" 2>&1 | tee build/normal-desktop-logs/image.log
+      - name: Resolve native OVMF on the independent gate runner
+        run: |
+          set -euo pipefail
+          OVMF_PATH=""
+          for path in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/ovmf/OVMF_CODE_4M.fd /usr/share/edk2/ovmf/OVMF_CODE.fd; do
+            if test -f "$path"; then OVMF_PATH="$path"; break; fi
+          done
+          test -n "$OVMF_PATH"
+          printf 'NORMAL_DESKTOP_OVMF=%s\n' "$OVMF_PATH" >> "$GITHUB_ENV"
       - name: Build a separate opt-in x87 SSE guest fixture
         run: |
           set -euo pipefail
@@ -574,9 +637,26 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: normal-desktop-acceptance-${{ github.event.pull_request.head.sha || github.sha }}
+          name: normal-desktop-storage-acceptance-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
             build/normal-desktop-logs/
             build/normal-desktop-artifacts/
           if-no-files-found: error
           retention-days: 14
+
+  normal-desktop-qemu:
+    # Preserve the existing required check name. A failed, skipped or
+    # cancelled lane must never yield a green aggregate check.
+    needs: [normal-desktop-primary-qemu, normal-desktop-storage-qemu]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify both desktop QEMU lanes completed successfully
+        env:
+          PRIMARY_RESULT: ${{ needs.normal-desktop-primary-qemu.result }}
+          STORAGE_RESULT: ${{ needs.normal-desktop-storage-qemu.result }}
+        run: |
+          set -euo pipefail
+          test "$PRIMARY_RESULT" = success
+          test "$STORAGE_RESULT" = success

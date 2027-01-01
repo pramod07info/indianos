@@ -106,6 +106,11 @@ impl Inspector {
         let index = list[..n].iter().position(|&b| b == self.selected).unwrap_or(0) as i32;
         self.selected = list[index.saturating_add(delta).clamp(0, n as i32 - 1) as usize];
     }
+    pub fn focus_visible_row(&mut self,bytes:&[u8],row:usize)->bool{
+        let Some(bucket)=self.page(bytes).0.get(row).copied().flatten()else{return false;};
+        if self.selected!=bucket.value{self.selected=bucket.value;self.occurrence_index=0;}
+        true
+    }
     pub fn edge(&mut self, bytes: &[u8], last: bool) {
         let (list, _, n) = self.values(bytes);
         if n > 0 { self.selected = list[if last { n - 1 } else { 0 }]; }

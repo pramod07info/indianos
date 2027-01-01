@@ -1,0 +1,115 @@
+//! Deterministic native PID2 field oracle for host profile comparison.
+//! This exercises the production read-only model/field renderer, not QEMU.
+#![allow(dead_code,unused_imports)]
+#[path="../userland/rust/src/ui/files/files_browser.rs"]
+mod files_browser;
+#[path="../userland/rust/src/ui/files/files_browser_view.rs"]
+mod files_browser_view;
+#[path="../userland/rust/src/ui/terminal/terminal_fs.rs"]
+mod terminal_fs;
+use files_browser::{Browser,Scope,reader::{Reader,JumpUnit,RangeEncoding,compare::Filter}};
+use files_browser_view::{Field,ListingStatus,Page,extra_fields};
+use std::io::{self,Write};
+fn emit(out:&mut impl Write, fields:[Field;files_browser_view::FIELD_ROWS.len()])->io::Result<()> {
+ for field in fields {
+  let b=field.bytes();
+  out.write_all(&[b.len()as u8])?;
+  out.write_all(b)?;
+ }
+ Ok(())
+}
+fn main()->io::Result<()> {
+ let mut out=io::BufWriter::new(io::stdout().lock());
+ let fixture=b"f:file2\nf:file10\nf:Alpha.TXT\nd:docs\nf:z\n";
+ let mut count=0u32;
+ for order in 0..9 { for scope in [Scope::All,Scope::Files,Scope::Folders] {
+  for matching in 0..4 {for query in [b"".as_slice(),b"file",b"TXT",b"docs",b"missing"] {
+   let mut b=Browser::new();let st=ListingStatus::refresh(&mut b,fixture);
+   assert!(st==ListingStatus::Ready);
+   b.remember();b.toggle_shortlist();b.save_view();
+   for _ in 0..order {b.cycle_order();}
+   for _ in 0..matching {b.cycle_matching();}
+   b.set_scope(scope);
+   for &key in query {b.filter_key(key);}
+   for delta in [0,1,2,-1,-4]{
+    b.move_by(delta);
+    for edit in [false,true]{
+     emit(&mut out,files_browser_view::fields(&b,st,edit,b" "))?;
+     count+=1;
+    }
+    emit(&mut out,extra_fields::render(&b,Page::Details))?;count+=1;
+    emit(&mut out,files_browser_view::overview_fields(&b,st))?;count+=1;
+    for page in 0..3 {emit(&mut out,files_browser_view::sort_mode_fields(&b,st,page))?;count+=1;}
+    emit(&mut out,files_browser_view::bookmark_fields(&b,st,b" "))?;count+=1;
+    emit(&mut out,files_browser_view::shortlist_fields(&b,st,b" "))?;count+=1;
+    emit(&mut out,files_browser_view::saved_view_fields(&b,st,b" "))?;count+=1;
+    emit(&mut out,files_browser_view::saved_view_preview_fields(&b,st))?;count+=1;
+    emit(&mut out,files_browser_view::saved_view_criteria_fields(&b))?;count+=1;
+    emit(&mut out,files_browser_view::saved_view_impact_fields(&b,st))?;count+=1;
+   }
+   // Metadata-only reviews: the same exact rendered labels also drive
+   // contextual pointer actions, including unavailable/empty states.
+   for page in [false,true]{
+    emit(&mut out,files_browser_view::entry_rule_fields(&b,st,page,b" "))?;count+=1;
+   }
+   emit(&mut out,files_browser_view::shortlist_batch_fields(b.shortlist_plan(),st))?;count+=1;
+   emit(&mut out,files_browser_view::shortlist_help_fields())?;count+=1;
+   for shown in [true,false]{
+    emit(&mut out,files_browser_view::saved_view_entry_fields(&b,st,shown,0))?;count+=1;
+   }
+   for clear in [false,true]{for done in [false,true]{
+    emit(&mut out,files_browser_view::saved_view_change_fields(&b,st,clear,done))?;count+=1;
+   }}
+   for cursor in 0..3{
+    emit(&mut out,files_browser_view::extension_group_fields(&b,st,cursor))?;count+=1;
+   }
+   // Exact retained saved view, then potentially stale selections.
+   let _=b.apply_view();
+   emit(&mut out,files_browser_view::fields(&b,st,false,b" "))?;count+=1;
+   let st=ListingStatus::refresh(&mut b,b"f:../bad\n");
+   assert!(st==ListingStatus::Unavailable);
+   emit(&mut out,files_browser_view::fields(&b,st,false,b" "))?;count+=1;
+  }}
+ }}
+ // Native shortlist priority pages, including complete names.
+ let mut b=Browser::new();let ready=ListingStatus::refresh(&mut b,b"f:123456789012345\nf:b\nd:docs\n");
+ b.apply_shortlist_plan(b.shortlist_plan());
+ for from in 0..3{b.focus_shortlist_row(from);
+  for to in 0..3{emit(&mut out,files_browser_view::shortlist_order_fields(b.order_shortlist_plan().unwrap().with_destination(to)))?;count+=1;}
+ }
+ b.capture_listing_baseline();b.refresh(b"f:b\nf:docs\nf:new\n").unwrap();
+ for i in [0,1,2,99]{emit(&mut out,files_browser_view::listing_change_fields(&b,ready,i))?;count+=1;}
+ emit(&mut out,files_browser_view::listing_change_summary_fields(&b,ready))?;count+=1;
+ // Reader routes use actual bounded snapshots; never a guest or disk claim.
+ let binary:Vec<_>=(0..=128u8).collect();
+ for bytes in [b"".as_slice(),b"alpha Alpha alphabet alpha\n",b"abcdefghijklmnopqrstuvwxyz",binary.as_slice()]{
+  let mut r=Reader::new();r.load(bytes,false);
+  let pages=[Page::Reader,Page::ReaderInfo,Page::ReaderHelp,Page::ReaderMore,Page::ReaderJump,
+      Page::ReaderTrail(0),Page::ReaderSearch,Page::ReaderSearchRules(false),Page::ReaderSearchRules(true),
+      Page::ReaderMatches,Page::ReaderMatchRange,Page::ReaderRange,Page::ReaderChecksum{range:false,from_range:false},
+      Page::ReaderChecksum{range:true,from_range:true},Page::ReaderRangePreview(RangeEncoding::Hex,0),
+      Page::ReaderRangePreview(RangeEncoding::Decimal,0),Page::ReaderCompare,Page::ReaderCompareInfo,Page::ReaderCompareChecksum,
+      Page::ReaderCompareReplace,Page::ReaderCompareClear,Page::ReaderCompareRun,Page::ReaderCompareHelp,
+      Page::ReaderCompareMore,Page::ReaderInspect,Page::ReaderInspectDetail,Page::ReaderInspectOccurrences,
+      Page::ReaderInspectMark,Page::ReaderInspectFilter,Page::ReaderInspectFilterMore,Page::ReaderInspectTotals,
+      Page::ReaderInspectPercent,Page::ReaderInspectHelp];
+  for page in pages{emit(&mut out,files_browser_view::reader_fields(&r,page,None,b" "))?;count+=1;}
+  if !r.bytes().is_empty(){
+   r.choose_jump(JumpUnit::Byte);r.digit(b'0');r.submit_jump();r.mark_range(false);
+   let end=r.bytes().len()-1;
+   r.choose_jump(JumpUnit::Byte);for k in end.to_string().bytes(){r.digit(k);}r.submit_jump();r.mark_range(true);
+   r.begin_query();for key in b"alpha"{r.query_key(*key);}r.finish_query();r.begin_match_list();
+   r.with_comparison(|m,b,c|{m.capture(b,c,false);m.set_filter(Filter::All,b)});
+   r.with_inspector(|m,b|m.reconcile(b));
+   for page in pages{emit(&mut out,files_browser_view::reader_fields(&r,page,None,b" "))?;count+=1;}
+   for encoding in [RangeEncoding::Hex,RangeEncoding::Decimal]{
+    for page in 0..r.range_window(encoding,0).unwrap().pages{
+     emit(&mut out,files_browser_view::reader_fields(&r,Page::ReaderRangePreview(encoding,page),None,b" "))?;count+=1;
+    }
+   }
+  }
+ }
+ out.flush()?;
+ eprintln!("{count} native Files field sets");
+ Ok(())
+}

@@ -122,7 +122,7 @@ fn saved_view_panel_shows_the_actual_slot_filters_and_unavailable_state() {
     assert_eq!(saved[5].bytes(), b"VIEW SAVED");
     let unavailable = saved_view_fields(&b, ListingStatus::Unavailable, b"");
     assert_eq!(unavailable[3].bytes(), b"LIST UNAVAILABLE");
-    assert_eq!(unavailable[6].bytes(), b"R RETRY TAB BACK");
+    assert_eq!(unavailable[6].bytes(), b"R RETRY         BACK");
 }
 
 
@@ -396,7 +396,7 @@ fn extension_switch_keeps_name_scope_and_saved_view() {
     b.save_view();
     assert_eq!(b.active_extension_group_index(), 1);
     assert_eq!(extension_group_fields(&b, status, 1)[3].bytes(), b"ACTIVE FILTER FILES 1");
-    assert_eq!(extension_group_fields(&b, status, 0)[6].bytes(), b"F TO SWITCH TAB BACK");
+    assert_eq!(extension_group_fields(&b, status, 0)[6].bytes(), b"FILTER NEXT     BACK");
     assert!(!b.select_extension_group(0));
     assert_eq!(b.selected().unwrap().name.as_bytes(), b"a.log");
     assert!(b.filter_extension_group(0));
@@ -466,11 +466,11 @@ fn preview_disambiguates_empty_slot_unavailable_listing_and_zero_matches() {
     let no_matches = saved_view_preview_fields(&b, ListingStatus::Ready);
     assert_eq!(no_matches[1].bytes(), b"SLOT 1 MATCHES 0");
     assert_eq!(no_matches[4].bytes(), b"NO MATCHING ENTRIES");
-    assert_eq!(no_matches[6].bytes(), b"ENTER APPLY I COMPARE");
+    assert_eq!(no_matches[6].bytes(), b"APPLY  I COMP   BACK");
     let status = ListingStatus::refresh(&mut b, b"f:../bad\n");
     let invalid = saved_view_preview_fields(&b, status);
     assert_eq!(invalid[2].bytes(), b"LIST UNAVAILABLE");
-    assert_eq!(invalid[6].bytes(), b"TAB BACK");
+    assert_eq!(invalid[6].bytes(), b"                BACK");
 }
 
 #[test]
@@ -556,16 +556,20 @@ fn saved_view_change_confirmation_shows_slot_and_distinguishes_completion() {
     let mut label = files_browser::ViewLabel::empty();
     for key in b"work" { label.edit(*key); }
     assert!(b.rename_view(label));
-    let update = saved_view_change_fields(&b, false, false);
+    let update = saved_view_change_fields(&b, ListingStatus::Ready, false, false);
     assert_eq!(update[0].bytes(), b"CONFIRM VIEW UPDATE");
     assert_eq!(update[1].bytes(), b"SLOT 1 work");
-    assert_eq!(update[6].bytes(), b"ENTER YES TAB CANCEL");
-    let clear = saved_view_change_fields(&b, true, false);
+    assert_eq!(update[6].bytes(), b"YES ENT I RULES BACK");
+    let clear = saved_view_change_fields(&b, ListingStatus::Ready, true, false);
     assert_eq!(clear[0].bytes(), b"CONFIRM VIEW CLEAR");
     assert_eq!(clear[2].bytes(), b"NO FILES DELETED");
-    let done = saved_view_change_fields(&b, false, true);
+    assert_eq!(clear[6].bytes(),b"YES ENT         BACK");
+    let blocked=saved_view_change_fields(&b,ListingStatus::Unavailable,false,false);
+    assert_eq!(blocked[2].bytes(),b"LIST UNAVAILABLE");
+    assert_eq!(blocked[6].bytes(),b"                BACK");
+    let done = saved_view_change_fields(&b, ListingStatus::Ready, false, true);
     assert_eq!(done[0].bytes(), b"VIEW UPDATED");
-    assert_eq!(done[6].bytes(), b"R RECOVERY TAB BACK");
+    assert_eq!(done[6].bytes(), b"R RECOV         BACK");
 }
 
 #[test]
@@ -822,8 +826,8 @@ fn shortlist_labels_visibility_and_safe_reveal_action() {
     b.toggle_shortlist();b.open_shortlist();
     let visible=shortlist_fields(&b,ready,b"");
     assert_eq!(visible[1].bytes(),b"1 OF 3 SAVED VISIBLE");
-    assert_eq!(visible[5].bytes(),b"I RULES P FIRST G E");
-    assert_eq!(visible[6].bytes(),b"ENTER GO F SHOW U RM");
+    assert_eq!(visible[5].bytes(),b"O ORDER I RULES H HELP");
+    assert_eq!(visible[6].bytes(),b"A ADD  ENTER GO BACK");
     b.set_scope(Scope::Folders);
     let hidden=shortlist_fields(&b,ready,b"SHORTLIST FILTERED");
     assert_eq!(hidden[1].bytes(),b"1 OF 3 SAVED HIDDEN");
@@ -832,7 +836,7 @@ fn shortlist_labels_visibility_and_safe_reveal_action() {
     let failed=shortlist_fields(&b,unavailable,b"");
     assert_eq!(failed[1].bytes(),b"0 OF 3 SAVED");
     assert_eq!(failed[2].bytes(),b"LIST UNAVAILABLE");
-    assert_eq!(failed[6].bytes(),b"R RETRY TAB BACK");
+    assert_eq!(failed[6].bytes(),b"R RETRY         BACK");
 }
 
 #[test]
@@ -991,7 +995,7 @@ fn comparison_replace_recovers_exact_prior_capture_without_changing_reader_locat
     assert!(r.comparison.can_restore());
     assert!(r.with_comparison(|c,b,k|c.capture(b,k,true))); // identical replacement keeps recovery
     let before=r.location();let visits=r.tools.visit_position();
-    assert_eq!(reader_fields(&r,Page::ReaderCompare,None,b" ")[6].bytes(),b"Y UNDO H KEYS TAB BACK");
+    assert_eq!(reader_fields(&r,Page::ReaderCompare,None,b" ")[6].bytes(),b"Y UNDO H KEYS   BACK");
     assert!(r.with_comparison(|c,b,_|c.restore(b)));
     assert!(!r.comparison.can_restore());assert_eq!(r.comparison.baseline_len(),Some(128));
     assert!(r.comparison.baseline_clipped());
@@ -1026,7 +1030,8 @@ fn compare_runs_split_at_each_kind_and_never_extend_past_capture_limit() {
     let run = r.comparison.selected_run(r.bytes()).unwrap();
     assert_eq!((run.first.offset,run.last.offset,run.len()), (0,127,128));
     let rows = reader_fields(&r, Page::ReaderCompareRun, None, b" ");
-    assert_eq!(rows[6].bytes(), b"128 LIMIT TAB BACK");
+    assert_eq!(rows[5].bytes(), b"128 LIMIT R MARK");
+    assert_eq!(rows[6].bytes(), b"O FIRST E LAST  BACK");
     assert!(r.comparison_run_action(false, true)); assert_eq!(r.selected_range().len(), 128);
     r.load(b"new file", false);
     assert!(!r.comparison_run_action(false, true));
@@ -1228,7 +1233,7 @@ fn occurrence_mark_review_preserves_old_range_until_explicit_single_byte_commit(
     let loc=r.location();let visits=r.tools.visit_position();let original=r.bytes().to_vec();
     let view=reader_fields(&r,Page::ReaderInspectMark,None,b" ");
     for (row,expected) in [(0,b"MARK BYTE RANGE".as_slice()),(1,b"BYTE 61 AT 6"),(2,b"OLD START 3"),(3,b"OLD END 9"),
-                            (4,b"NEW 6 TO 6"),(5,b"SESSION ONLY NO WRITE"),(6,b"ENTER MARK TAB CANCEL")]{
+                            (4,b"NEW 6 TO 6"),(5,b"SESSION ONLY NO WRITE"),(6,b"MARK            BACK")]{
         assert_eq!(view[row].bytes(),expected);
     }
     assert_eq!(r.location(),loc);assert_eq!(r.tools.visit_position(),visits);assert_eq!(r.selected_range(),b"aabaaba");
@@ -1320,7 +1325,7 @@ fn class_totals_show_complete_scoped_distribution_without_mutating_reader() {
     let read = |r: &Reader| reader_fields(r, Page::ReaderInspectTotals, None, b" ");
     let rows = read(&r);
     for (row, expected) in rows.iter().zip([b"SNAP TOTAL 11 BYTES".as_slice(), b"LETTERS 2",
-        b"DIGITS 2", b"SPACE 3", b"PUNCT 2", b"BINARY 2", b"P PERCENT TAB BACK"]) {
+        b"DIGITS 2", b"SPACE 3", b"PUNCT 2", b"BINARY 2", b"P PCT           BACK"]) {
         assert_eq!(row.bytes(), expected);
     }
     r.choose_jump(JumpUnit::Byte); r.digit(b'2'); assert!(r.submit_jump()); assert!(r.mark_range(false));
@@ -1334,7 +1339,7 @@ fn class_totals_show_complete_scoped_distribution_without_mutating_reader() {
     }
     let ratios = reader_fields(&r, Page::ReaderInspectPercent, None, b" ");
     for (row, expected) in ratios.iter().zip([b"RANGE PCT 4 BYTES".as_slice(), b"LETTERS 0 PCT",
-        b"DIGITS 50 PCT", b"SPACE 25 PCT", b"PUNCT 25 PCT", b"BINARY 0 PCT", b"FLOOR PCT TAB BACK"]) {
+        b"DIGITS 50 PCT", b"SPACE 25 PCT", b"PUNCT 25 PCT", b"BINARY 0 PCT", b"FLOOR PCT       BACK"]) {
         assert_eq!(row.bytes(), expected);
     }
     assert_eq!(r.location(), location); assert_eq!(r.tools.visit_position(), visits);
@@ -1427,7 +1432,7 @@ fn baseline_replace_review_reports_exact_old_and_new_without_mutating_recovery()
     use files_browser_view::{reader_fields,Page};
     let mut r=Reader::new();r.load(b"abc",false);
     let review=reader_fields(&r,Page::ReaderCompareReplace,None,b" ");
-    assert_eq!(review[5].bytes(),b"SAVE BASELINE FIRST");assert_eq!(review[6].bytes(),b"TAB CANCEL");
+    assert_eq!(review[5].bytes(),b"SAVE BASELINE FIRST");assert_eq!(review[6].bytes(),b"                BACK");
     assert!(r.with_comparison(|m,b,c|m.capture(b,c,false)));
     r.load(b"ad",true);
     let old=r.comparison.totals(r.bytes());
@@ -1436,7 +1441,7 @@ fn baseline_replace_review_reports_exact_old_and_new_without_mutating_recovery()
     assert_eq!(review[1].bytes(),b"OLD 3 NEW 2");
     assert_eq!(review[2].bytes(),b"CHANGE 1 EQUAL 1");
     assert_eq!(review[3].bytes(),b"ADD 0 REMOVE 1");
-    assert_eq!(review[6].bytes(),b"ENTER APPLY TAB CANCEL");
+    assert_eq!(review[6].bytes(),b"APPLY           BACK");
     assert_eq!(r.comparison.totals(r.bytes()),old);assert!(!r.comparison.can_restore());
     assert!(r.with_comparison(|m,b,c|m.capture(b,c,true)));assert!(r.comparison.can_restore());
     assert!(r.with_comparison(|m,b,_|m.restore(b)));assert_eq!(r.comparison.totals(r.bytes()),old);
@@ -1911,4 +1916,540 @@ fn paged_view_chooser_names_the_current_rule_when_its_active_row_is_on_another_p
     assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,3)[1].bytes(),b"NOW DIRS");
     assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,4)[1].bytes(),b"NOW MATCH EXACT");
     assert_eq!(sort_mode_fields(&b,ListingStatus::Ready,4)[5].bytes(),b"0 PICKS FIRST IF ANY");
+}
+
+#[test]
+fn shortlist_batch_preview_is_atomic_with_exact_order_and_undo() {
+    let mut b=Browser::new();
+    b.refresh(b"f:b\nf:a\nd:docs\n").unwrap();
+    assert_eq!(b.toggle_shortlist(),b"SHORTLIST ADDED");
+    b.set_scope(Scope::Files);
+    let plan=b.shortlist_plan();
+    assert_eq!((plan.missing,plan.free),(1,2));
+    assert_eq!(plan.additions[0].unwrap().name.as_bytes(),b"a");
+    assert_eq!(b.shortlist().2,1);
+    assert_eq!(b.apply_shortlist_plan(plan),b"VISIBLE ITEMS ADDED");
+    assert_eq!(b.shortlist().2,2);
+    assert_eq!(b.undo_shortlist_change(),b"SHORTLIST RESTORED");
+    assert_eq!(b.shortlist().2,1);
+    assert_eq!(b.shortlist().0[0].unwrap().name.as_bytes(),b"b");
+    assert_eq!(b.scope(),Scope::Files);
+    assert_eq!(b.selected().unwrap().name.as_bytes(),b"b");
+}
+
+#[test]
+fn shortlist_batch_refuses_partial_admission_and_stale_proposals() {
+    let mut b=Browser::new();
+    b.refresh(b"f:a\nf:b\nf:c\nf:d\n").unwrap();
+    let full=b.shortlist_plan();
+    assert_eq!((full.missing,full.free),(4,3));
+    assert_eq!(b.apply_shortlist_plan(full),b"FILTER TO FEWER ITEMS");
+    assert_eq!(b.shortlist().2,0);
+    b.filter_key(b'a');
+    let one=b.shortlist_plan();
+    assert_eq!(b.apply_shortlist_plan(full),b"REVIEW CHANGED");
+    b.refresh(b"d:a\nf:b\n").unwrap();
+    assert_eq!(b.apply_shortlist_plan(one),b"REVIEW CHANGED");
+    assert_eq!(b.shortlist().2,0);
+    let now=b.shortlist_plan();
+    assert_eq!(b.apply_shortlist_plan(now),b"VISIBLE ITEMS ADDED");
+    b.refresh(b"f:b\n").unwrap();
+    assert!(!b.can_undo_shortlist());
+    assert_eq!(b.shortlist().2,0);
+}
+
+#[test]
+fn shortlist_batch_labels_show_exact_names_capacity_and_no_write() {
+    use files_browser_view::shortlist_batch_fields;
+    let mut b=Browser::new();
+    let status=ListingStatus::refresh(&mut b,b"f:123456789012345\nd:docs\n");
+    let view=shortlist_batch_fields(b.shortlist_plan(),status);
+    assert_eq!(view[0].bytes(),b"ADD VISIBLE ITEMS?");
+    assert_eq!(view[1].bytes(),b"ADD 2 FREE 3");
+    assert_eq!(view[2].bytes(),b"FILE 123456789012345");
+    assert_eq!(view[3].bytes(),b"DIR docs");
+    assert_eq!(view[5].bytes(),b"NO FILES WILL CHANGE");
+    assert_eq!(view[6].bytes(),b"ADD ENT         BACK");
+    b.refresh(b"f:a\nf:b\nf:c\nf:d\n").unwrap();
+    let denied=shortlist_batch_fields(b.shortlist_plan(),status);
+    assert_eq!(denied[1].bytes(),b"ADD 4 FREE 3");
+    assert_eq!(denied[2].bytes(),b"TOO MANY ITEMS");
+    assert_eq!(denied[6].bytes(),b"TAB             BACK");
+}
+
+#[test]
+fn shortlist_batch_never_replaces_existing_order_or_partially_fills() {
+    use files_browser::Order;
+    let raw=b"f:c\nf:a\nf:b\nd:docs\n";
+    // Every prior subset of up to three names, each scope and ordering.
+    for prior in 0u8..16 {
+        if prior.count_ones()>3 {continue;}
+        for scope in [Scope::All,Scope::Files,Scope::Folders] {
+            let mut b=Browser::new();
+            b.refresh(raw).unwrap();
+            for i in 0..4 {
+                if prior & (1<<i)!=0 { b.at_edge(false); b.move_by(i); b.toggle_shortlist(); }
+            }
+            b.set_scope(scope);
+            for order in [Order::Source,Order::NamesAscending,Order::NamesDescending] {
+                let mut state=b.clone();
+                state.choose_order(order);
+                let before=*state.shortlist().0;
+                let expected:Vec<_>=state.ordered_matches().0.into_iter().flatten()
+                    .filter(|e|!before.contains(&Some(*e))).collect();
+                let plan=state.shortlist_plan();
+                assert_eq!(plan.missing,expected.len());
+                assert_eq!(plan.free,3-before.iter().flatten().count());
+                if expected.is_empty()||expected.len()>plan.free{
+                    state.apply_shortlist_plan(plan);
+                    assert_eq!(*state.shortlist().0,before);
+                }else{
+                    let cursor=state.shortlist().1;
+                    let selection=state.selected();
+                    assert_eq!(state.apply_shortlist_plan(plan),b"VISIBLE ITEMS ADDED");
+                    let expected:Vec<_>=before.into_iter().flatten().chain(expected).collect();
+                    assert_eq!(state.shortlist().0.iter().flatten().copied().collect::<Vec<_>>(),expected);
+                    assert_eq!(state.selected(),selection);
+                    let empty=state.shortlist_plan();
+                    assert_eq!(state.apply_shortlist_plan(empty),b"NOTHING TO ADD");
+                    assert_eq!(state.undo_shortlist_change(),b"SHORTLIST RESTORED");
+                    assert_eq!(*state.shortlist().0,before);
+                    assert_eq!(state.shortlist().1,cursor);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn shortlist_pointer_focus_preserves_live_selection_and_recovery() {
+    let mut b=Browser::new();
+    b.refresh(b"f:alpha\nf:beta\nd:docs\n").unwrap();
+    let plan=b.shortlist_plan();
+    assert_eq!(b.apply_shortlist_plan(plan),b"VISIBLE ITEMS ADDED");
+    let live=b.selected();
+    assert!(b.focus_shortlist_row(2));
+    assert_eq!(b.focused_shortlist_entry().unwrap().name.as_bytes(),b"docs");
+    assert_eq!(b.selected(),live);
+    assert!(b.can_undo_shortlist());
+    assert!(!b.focus_shortlist_row(3));
+    assert!(!b.focus_shortlist_row(usize::MAX));
+    assert_eq!(b.shortlist().1,2);
+    assert_eq!(b.undo_shortlist_change(),b"SHORTLIST RESTORED");
+    assert!(!b.focus_shortlist_row(0));
+    assert_eq!(b.selected(),live);
+}
+
+#[test]
+fn shortlist_pointer_controls_fit_exact_lanes_and_help_preserves_commands() {
+    use files_browser_view::{shortlist_fields,shortlist_help_fields};
+    let mut b=Browser::new();
+    let ready=ListingStatus::refresh(&mut b,b"f:a\nf:b\n");
+    let lines=shortlist_fields(&b,ready,b"");
+    let footer=lines[6].bytes();
+    assert_eq!(&footer[..7],b"A ADD  ");
+    assert_eq!(&footer[7..15],b"ENTER GO");
+    assert_eq!(&footer[16..],b"BACK");
+    let help=shortlist_help_fields();
+    assert_eq!(help[0].bytes(),b"FILES SHORTLIST HELP");
+    assert_eq!(help[2].bytes(),b"ENTER GO F SHOW");
+    assert_eq!(help[3].bytes(),b"P FIRST U REMOVE");
+    assert_eq!(help[4].bytes(),b"I RULES Z UNDO");
+    assert_eq!(help[5].bytes(),b"G FIRST E LAST R LIST");
+    let unavailable=shortlist_fields(&b,ListingStatus::Unavailable,b"");
+    assert_eq!(&unavailable[6].bytes()[..7],b"R RETRY");
+    assert_eq!(&unavailable[6].bytes()[16..],b"BACK");
+}
+
+#[test]
+fn bookmark_and_rule_pointer_lanes_admit_only_valid_reviewed_targets() {
+    use files_browser_view::{bookmark_fields,entry_rule_fields};
+    let mut b=Browser::new();
+    let ready=ListingStatus::refresh(&mut b,b"f:readme\nd:docs\n");
+    assert_eq!(bookmark_fields(&b,ready,b"")[6].bytes(),b"R LIST          BACK");
+    assert!(b.remember());
+    assert_eq!(bookmark_fields(&b,ready,b"")[6].bytes(),b"GO ENT F SHOW   BACK");
+    b.toggle_shortlist();
+    b.set_scope(Scope::Folders);
+    let rule=entry_rule_fields(&b,ready,true,b"");
+    assert_eq!(rule[2].bytes(),b"SCOPE BLOCKS");
+    assert_eq!(rule[5].bytes(),b"P MINIMAL REVEAL");
+    assert_eq!(rule[6].bytes(),b"P SHOW R LIST   BACK");
+    assert_eq!(entry_rule_fields(&b,ready,false,b"")[6].bytes(),b"P SHOW R LIST   BACK");
+    b.refresh(b"d:docs\n").unwrap();
+    assert_eq!(bookmark_fields(&b,ready,b"")[6].bytes(),b"R LIST          BACK");
+    assert_eq!(entry_rule_fields(&b,ready,true,b"")[6].bytes(),b"R LIST          BACK");
+    assert_eq!(entry_rule_fields(&b,ListingStatus::Unavailable,true,b"")[6].bytes(),b"R RETRY         BACK");
+}
+
+#[test]
+fn shortlist_priority_review_matches_stable_move_for_every_source_and_destination() {
+    let mut b=Browser::new();
+    b.refresh(b"f:a\nf:b\nd:docs\n").unwrap();
+    let append=b.shortlist_plan();
+    b.apply_shortlist_plan(append);
+    let entries=*b.shortlist().0;
+    for from in 0..3{
+        for to in 0..3{
+            let mut state=b.clone();
+            assert!(state.focus_shortlist_row(from));
+            let plan=state.order_shortlist_plan().unwrap().with_destination(to);
+            let mut expected=entries.to_vec();
+            let item=expected.remove(from);
+            expected.insert(to,item);
+            assert_eq!(plan.proposed().as_slice(),expected);
+            assert_eq!(*state.shortlist().0,entries);
+            let live=state.selected();
+            if from==to {
+                assert_eq!(state.apply_shortlist_order(plan),b"NO ORDER CHANGE");
+                assert!(state.can_undo_shortlist());
+            }else{
+                assert_eq!(state.apply_shortlist_order(plan),b"SHORTLIST REORDERED");
+                assert_eq!(state.shortlist().0.as_slice(),expected);
+                assert_eq!(state.shortlist().1,to);
+                assert_eq!(state.undo_shortlist_change(),b"SHORTLIST RESTORED");
+                assert_eq!(*state.shortlist().0,entries);
+                assert_eq!(state.shortlist().1,from);
+            }
+            assert_eq!(state.selected(),live);
+        }
+    }
+    let plan=b.order_shortlist_plan().unwrap();
+    assert_eq!(plan.step(true).positions(),(0,1));
+    assert_eq!(plan.step(false).positions(),(0,2));
+    assert_eq!(plan.with_destination(9),plan);
+    assert!(b.focus_shortlist_row(1));
+    assert_eq!(b.apply_shortlist_order(plan.step(true)),b"REVIEW CHANGED");
+    assert_eq!(*b.shortlist().0,entries);
+    let stale=b.order_shortlist_plan().unwrap().step(true);
+    b.refresh(b"f:a\nf:b\nf:docs\n").unwrap();
+    assert_eq!(b.apply_shortlist_order(stale),b"REVIEW CHANGED");
+}
+
+#[test]
+fn shortlist_order_review_displays_the_complete_proposed_order_before_apply() {
+    use files_browser_view::shortlist_order_fields;
+    let mut b=Browser::new();
+    b.refresh(b"f:123456789012345\nf:b\nd:docs\n").unwrap();
+    assert!(b.order_shortlist_plan().is_none());
+    b.apply_shortlist_plan(b.shortlist_plan());
+    let initial=b.order_shortlist_plan().unwrap();
+    assert_eq!(shortlist_order_fields(initial)[6].bytes(),b"       N NEXT   BACK");
+    let proposed=initial.with_destination(2);
+    let fields=shortlist_order_fields(proposed);
+    assert_eq!(fields[0].bytes(),b"SHORTLIST ORDER?");
+    assert_eq!(fields[1].bytes(),b"MOVE 1 TO 3");
+    assert_eq!(fields[2].bytes(),b"  FILE b");
+    assert_eq!(fields[3].bytes(),b"  DIR docs");
+    assert_eq!(fields[4].bytes(),b"> FILE 123456789012345");
+    assert_eq!(fields[6].bytes(),b"APPLY  N NEXT   BACK");
+    assert_eq!(b.shortlist().0[0].unwrap().name.as_bytes(),b"123456789012345");
+}
+
+#[test]
+fn saved_view_pointer_review_controls_never_claim_empty_or_unavailable_apply() {
+    use files_browser_view::{saved_view_fields,saved_view_preview_fields};
+    let mut b=Browser::new();
+    b.refresh(b"f:a\nf:b\n").unwrap();
+    let ready=ListingStatus::Ready;
+    assert_eq!(saved_view_fields(&b,ready,b"")[6].bytes(),b"NEXT   P VIEW   BACK");
+    assert_eq!(saved_view_preview_fields(&b,ready)[6].bytes(),b"                BACK");
+    assert_eq!(b.save_view(),b"VIEW SAVED");
+    b.move_view_slot(1);
+    assert_eq!(b.views().1,1);
+    assert_eq!(saved_view_preview_fields(&b,ready)[2].bytes(),b"EMPTY VIEW SLOT");
+    b.move_view_slot(-1);
+    assert_eq!(saved_view_preview_fields(&b,ready)[6].bytes(),b"APPLY  I COMP   BACK");
+    assert_eq!(saved_view_preview_fields(&b,ListingStatus::Unavailable)[6].bytes(),b"                BACK");
+    assert_eq!(b.current_view().query(),b"");
+}
+
+#[test]
+fn saved_view_pointer_impact_inspection_never_applies_or_opens_rows() {
+    use files_browser_view::{saved_view_impact_fields,saved_view_entry_fields};
+    let mut b=Browser::new();
+    b.refresh(b"f:a\nf:b\nf:bee\n").unwrap();
+    b.filter_key(b'a');
+    b.save_view();
+    b.filter_key(0);
+    b.filter_key(b'b');
+    let before=b.current_view();
+    let ready=ListingStatus::Ready;
+    let impact=saved_view_impact_fields(&b,ready);
+    assert_eq!(impact[6].bytes(),b"S SHOW H HIDE   BACK");
+    let shown=saved_view_entry_fields(&b,ready,true,0);
+    assert_eq!(shown[2].bytes(),b"a");
+    assert_eq!(shown[6].bytes(),b"PREV   NEXT     BACK");
+    let hidden=saved_view_entry_fields(&b,ready,false,1);
+    assert_eq!(hidden[2].bytes(),b"bee");
+    assert_eq!(saved_view_entry_fields(&b,ListingStatus::Unavailable,true,0)[6].bytes(),b"                BACK");
+    assert_eq!(b.current_view().query(),before.query());
+    assert_eq!(b.current_view().scope,before.scope);
+}
+
+#[test]
+fn extension_and_listing_change_pointer_controls_reflect_actual_targets() {
+    use files_browser_view::{extension_group_fields,listing_change_fields,listing_change_summary_fields};
+    let mut b=Browser::new();
+    let ready=ListingStatus::refresh(&mut b,b"f:a.txt\nf:b.log\n");
+    assert_eq!(extension_group_fields(&b,ready,0)[6].bytes(),b"SELECT NEXT     BACK");
+    assert!(b.filter_extension_group(0));
+    assert_eq!(extension_group_fields(&b,ready,1)[6].bytes(),b"FILTER NEXT     BACK");
+    assert_eq!(extension_group_fields(&b,ListingStatus::Unavailable,0)[6].bytes(),b"R LIST          BACK");
+    assert_eq!(listing_change_fields(&b,ready,0)[6].bytes(),b"R LIST I INFO   BACK");
+    b.capture_listing_baseline();
+    b.refresh(b"f:a.txt\nf:new.log\n").unwrap();
+    assert_eq!(listing_change_fields(&b,ready,0)[6].bytes(),b"PREV   NEXT     BACK");
+    assert_eq!(listing_change_summary_fields(&b,ready)[6].bytes(),b"                BACK");
+    assert_eq!(listing_change_fields(&b,ready,1)[4].bytes(),b"REMOVED NO TARGET");
+}
+
+#[test]
+fn reader_history_pointer_focus_does_not_travel_until_explicit_go() {
+    use files_browser::reader::{Reader,JumpUnit};
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(b"abcdefghijklmnopqrstuvwxyz",false);
+    for digit in [b'2',b'4',b'6',b'8']{
+        r.choose_jump(JumpUnit::Byte);r.digit(digit);assert!(r.submit_jump());
+    }
+    let location=r.location();
+    let current=r.tools.visit_position();
+    assert_eq!(r.tools.visible_visit(0,2),Some(2));
+    assert_eq!(r.tools.visible_visit(3,1),Some(4));
+    assert_eq!(r.tools.visible_visit(3,2),None);
+    assert_eq!(r.tools.visible_visit(999,0),None);
+    assert_eq!(r.location(),location);
+    assert_eq!(r.tools.visit_position(),current);
+    let view=reader_fields(&r,Page::ReaderTrail(2),None,b" ");
+    assert_eq!(view[6].bytes(),b"GO ENT N PAGE   BACK");
+    assert!(r.select_visit(2));
+    assert_eq!(r.location(),4);
+}
+
+#[test]
+fn compare_and_inspector_pointer_focus_are_scoped_to_visible_captured_rows() {
+    use files_browser::reader::{Reader,compare::Filter};
+    let mut r=Reader::new();r.load(b"abc",false);
+    r.with_comparison(|model,bytes,clipped|assert!(model.capture(bytes,clipped,false)));
+    r.load(b"aXcd",true);
+    r.with_comparison(|model,bytes,_|{
+        model.set_filter(Filter::Differences,bytes);
+        assert!(model.focus_visible_row(bytes,1));
+        assert_eq!(model.selected,3);
+        assert!(!model.focus_visible_row(bytes,2));
+        assert_eq!(model.selected,3);
+    });
+    let location=r.location();
+    let visits=r.tools.visit_position();
+    r.with_inspector(|model,bytes|{
+        let expected=model.page(bytes).0[1].unwrap().value;
+        assert!(model.focus_visible_row(bytes,1));
+        assert_eq!(model.selected,expected);
+        assert!(!model.focus_visible_row(bytes,3));
+    });
+    assert_eq!(r.location(),location);
+    assert_eq!(r.tools.visit_position(),visits);
+    assert_eq!(r.bytes(),b"aXcd");
+}
+
+#[test]
+fn inspector_pointer_lanes_show_exact_span_and_read_only_mark_confirmation() {
+    use files_browser::reader::Reader;
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(b"aa b",false);
+    r.with_inspector(|m,b|m.reconcile(b));
+    let ready=reader_fields(&r,Page::ReaderInspect,None,b" ");
+    assert_eq!(ready[6].bytes(),b"I INFO C TOTAL  BACK");
+    let detail=reader_fields(&r,Page::ReaderInspectDetail,None,b" ");
+    assert_eq!(detail[5].bytes(),b"SPAN 0 TO 3");
+    assert_eq!(detail[6].bytes(),b"O ALL  N NEAR   BACK");
+    let before=r.location();
+    assert_eq!(reader_fields(&r,Page::ReaderInspectOccurrences,None,b" ")[6].bytes(),b"GO ENT M MARK   BACK");
+    assert_eq!(reader_fields(&r,Page::ReaderInspectMark,None,b" ")[6].bytes(),b"MARK            BACK");
+    assert_eq!(r.location(),before);assert!(r.selected_range().is_empty());
+    assert!(r.mark_current_occurrence());
+    assert_eq!(r.selected_range(),b"a");
+}
+
+#[test]
+fn inspector_class_menu_maps_every_visible_pointer_row_to_exact_class() {
+    use files_browser::reader::{Reader,inspect::Class};
+    use files_browser_view::{byte_class_choices,reader_fields,Page};
+    let mut r=Reader::new();r.load(b"a1 !\0",false);
+    let mut applied=Vec::new();
+    for (second,page) in [(false,Page::ReaderInspectFilter),(true,Page::ReaderInspectFilterMore)] {
+        let choices=byte_class_choices(second);
+        for (slot,(_,class,label)) in choices.into_iter().enumerate(){
+            r.with_inspector(|m,b|{m.class=class;m.reconcile(b);});
+            let rows=reader_fields(&r,page,None,b" ");
+            assert!(rows[slot+2].bytes().starts_with(b"> "));
+            assert_eq!(&rows[slot+2].bytes()[2..],label);
+            assert_eq!(rows[6].bytes(),b"NEXT            BACK");
+            applied.push(class);
+        }
+    }
+    assert_eq!(applied,[Class::All,Class::Letter,Class::Digit,Class::Whitespace,Class::Punctuation,Class::Binary]);
+    assert_eq!(r.bytes(),b"a1 !\0");
+    assert_eq!(r.location(),0);
+}
+
+#[test]
+fn direct_reader_search_rule_choices_preserve_query_scope_and_existing_match_on_noop(){
+    use files_browser::reader::{Reader,MatchRule};
+    use files_browser_view::{reader_fields,Page,search_choices,SearchChoice};
+    let mut r=Reader::new();r.load(b"alpha Alpha alphabet alpha",false);
+    r.begin_query();for &k in b"alpha"{r.query_key(k);}r.finish_query();
+    assert!(r.seek_match(false));
+    let hit=r.hit();
+    r.choose_case(false);
+    assert_eq!(r.hit(),hit);
+    for (second,page) in [(false,Page::ReaderSearchRules(false)),(true,Page::ReaderSearchRules(true))]{
+        for (slot,(choice,label)) in search_choices(second).into_iter().enumerate(){
+            match choice{SearchChoice::Rule(rule)=>r.change_rule(rule),SearchChoice::Case(exact)=>r.choose_case(exact)}
+            let rows=reader_fields(&r,page,None,b" ");
+            assert_eq!(&rows[slot+2].bytes()[2..],label);
+            assert!(rows[slot+2].bytes().starts_with(b"> "));
+            assert_eq!(r.query(),b"alpha");
+        }
+    }
+    assert!(r.tools.rule==MatchRule::Suffix);
+    assert!(r.tools.exact_case);
+    assert_eq!(r.bytes(),b"alpha Alpha alphabet alpha");
+}
+
+#[test]
+fn captured_crc32_matches_reference_vectors_and_reversed_ranges_without_reads(){
+    use files_browser::reader::{Reader,JumpUnit};
+    let mut r=Reader::new();
+    assert_eq!(r.capture_checksum(false).unwrap().crc32,0);
+    r.load(b"123456789",false);
+    assert_eq!(r.capture_checksum(false).unwrap().crc32,0xcbf4_3926);
+    assert!(r.capture_checksum(true).is_none());
+    r.load(b"abcdefghijklmnopqrstuvwxyz",false);
+    assert_eq!(r.capture_checksum(false).unwrap().crc32,0x4c27_50bd);
+    r.choose_jump(JumpUnit::Byte);r.digit(b'2');assert!(r.submit_jump());assert!(r.mark_range(false));
+    r.choose_jump(JumpUnit::Byte);r.digit(b'1');assert!(r.submit_jump());assert!(r.mark_range(true));
+    let before=(r.location(),r.tools.visit_position(),r.tools.anchor,r.tools.end);
+    let range=r.capture_checksum(true).unwrap();
+    assert_eq!((range.start,range.len,range.crc32,range.clipped),(1,2,0xc2a9_2b38,false));
+    assert_eq!((r.location(),r.tools.visit_position(),r.tools.anchor,r.tools.end),before);
+    let bytes:Vec<_>=(0..128u8).collect();
+    r.load(&bytes,false);
+    assert_eq!(r.capture_checksum(false).unwrap().crc32,0x2465_0d57);
+    r.load(&[b'a';129],false);
+    let clipped=r.capture_checksum(false).unwrap();
+    assert_eq!((clipped.len,clipped.crc32,clipped.clipped),(128,0xf12b_368c,true));
+    assert!(r.capture_checksum(true).is_none());
+}
+
+#[test]
+fn crc32_native_view_labels_bounds_clipping_and_unavailable_ranges_truthfully(){
+    use files_browser::reader::Reader;
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(&[b'a';129],false);
+    let view=reader_fields(&r,Page::ReaderChecksum{range:false,from_range:false},None,b" ");
+    assert_eq!(view[0].bytes(),b"CAPTURE CRC32");
+    assert_eq!(view[1].bytes(),b"CAPTURE 128 BYTES");
+    assert_eq!(view[2].bytes(),b"CRC32 F12B368C");
+    assert_eq!(view[3].bytes(),b"SPAN 0 TO 127");
+    assert_eq!(view[4].bytes(),b"FIRST 128 ONLY");
+    assert_eq!(view[5].bytes(),b"NOT CRYPTOGRAPHIC");
+    let range=reader_fields(&r,Page::ReaderChecksum{range:true,from_range:true},None,b" ");
+    assert_eq!(range[1].bytes(),b"SET BOTH RANGE ENDS");
+    assert_eq!(range[2].bytes(),b" ");
+    assert_eq!(range[5].bytes(),b"NO CRC UNTIL MARKED");
+}
+
+#[test]
+fn exact_range_pages_cover_every_selected_byte_once_without_moving_reader(){
+    use files_browser::reader::{Reader,RangeEncoding,JumpUnit};
+    let bytes:Vec<_>=(0..128u8).collect();
+    let mut r=Reader::new();r.load(&bytes,false);
+    assert!(r.range_window(RangeEncoding::Hex,0).is_none());
+    for (start,end) in [(0,0),(1,22),(127,127),(0,127),(97,13)]{
+        for (offset,mark_end) in [(start,false),(end,true)]{
+            r.choose_jump(JumpUnit::Byte);
+            for digit in offset.to_string().bytes(){r.digit(digit);}
+            assert!(r.submit_jump());assert!(r.mark_range(mark_end));
+        }
+        let before=(r.location(),r.tools.visit_position(),r.tools.anchor,r.tools.end);
+        let expected=&bytes[start.min(end)..=start.max(end)];
+        for encoding in [RangeEncoding::Hex,RangeEncoding::Decimal]{
+            let pages=r.range_window(encoding,0).unwrap().pages;
+            let mut actual=Vec::new();
+            for page in 0..pages{
+                let window=r.range_window(encoding,page).unwrap();
+                assert_eq!(window.page,page);
+                for span in window.rows.into_iter().flatten(){
+                    assert!(span.range().len()<=encoding.row_bytes());
+                    actual.extend_from_slice(&r.bytes()[span.range()]);
+                }
+            }
+            assert_eq!(actual,expected);
+            assert_eq!(r.range_window(encoding,usize::MAX).unwrap().page,pages-1);
+        }
+        assert_eq!((r.location(),r.tools.visit_position(),r.tools.anchor,r.tools.end),before);
+    }
+}
+
+#[test]
+fn native_range_view_shows_exact_absolute_offsets_in_hex_and_decimal(){
+    use files_browser::reader::{Reader,RangeEncoding,JumpUnit};
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(b"abcdefghijklmnopqrstuvwxyz",false);
+    let empty=reader_fields(&r,Page::ReaderRangePreview(RangeEncoding::Hex,0),None,b" ");
+    assert_eq!(empty[1].bytes(),b"SET BOTH RANGE ENDS");
+    assert_eq!(empty[6].bytes(),b"                BACK");
+    r.choose_jump(JumpUnit::Byte);r.digit(b'1');assert!(r.submit_jump());assert!(r.mark_range(false));
+    r.choose_jump(JumpUnit::Byte);r.digit(b'2');r.digit(b'2');assert!(r.submit_jump());assert!(r.mark_range(true));
+    let hex=reader_fields(&r,Page::ReaderRangePreview(RangeEncoding::Hex,0),None,b" ");
+    assert_eq!(hex[1].bytes(),b"PAGE 1/2");
+    assert_eq!(hex[2].bytes(),b"1: 62 63 64 65 66 67");
+    let last=reader_fields(&r,Page::ReaderRangePreview(RangeEncoding::Hex,1),None,b" ");
+    assert_eq!(last[2].bytes(),b"19: 74 75 76 77");
+    assert_eq!(last[3].bytes(),b" ");
+    let decimal=reader_fields(&r,Page::ReaderRangePreview(RangeEncoding::Decimal,0),None,b" ");
+    assert_eq!(decimal[2].bytes(),b"1: 98 99 100 101");
+    assert_eq!(decimal[6].bytes(),b"X MODE N NEXT   BACK");
+    assert_eq!(r.location(),22);
+}
+
+#[test]
+fn comparison_crc_retains_baseline_extent_and_exact_bytes_through_replace_undo(){
+    use files_browser::reader::Reader;
+    let mut r=Reader::new();r.load(&[b'a';129],false);
+    assert!(r.comparison.baseline_checksum().is_none());
+    r.with_comparison(|m,b,c|assert!(m.capture(b,c,false)));
+    let old=r.comparison.baseline_checksum().unwrap();
+    assert_eq!((old.len,old.crc32,old.clipped),(128,0xf12b_368c,true));
+    r.load(b"123456789",true);
+    let current=r.capture_checksum(false).unwrap();
+    assert_eq!((current.len,current.crc32,current.clipped),(9,0xcbf4_3926,false));
+    assert_eq!(r.comparison.baseline_checksum(),Some(old));
+    r.with_comparison(|m,b,c|assert!(m.capture(b,c,true)));
+    assert_eq!(r.comparison.baseline_checksum(),Some(current));
+    assert!(r.comparison.can_restore());
+    r.with_comparison(|m,b,_|assert!(m.restore(b)));
+    assert_eq!(r.comparison.baseline_checksum(),Some(old));
+    assert_eq!(r.capture_checksum(false),Some(current));
+    assert!(!r.comparison.can_restore());
+}
+
+#[test]
+fn comparison_crc_native_view_names_old_and_new_limits_without_claiming_equality(){
+    use files_browser::reader::Reader;
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(&[b'a';129],false);
+    let empty=reader_fields(&r,Page::ReaderCompareChecksum,None,b" ");
+    assert_eq!(empty[2].bytes(),b"OLD CRC NONE");
+    assert_eq!(empty[3].bytes(),b"NEW CRC F12B368C");
+    assert_eq!(empty[4].bytes(),b"NEW FIRST 128 ONLY");
+    r.with_comparison(|m,b,c|assert!(m.capture(b,c,false)));
+    r.load(b"123456789",true);
+    let view=reader_fields(&r,Page::ReaderCompareChecksum,None,b" ");
+    assert_eq!(view[1].bytes(),b"OLD 128 NEW 9");
+    assert_eq!(view[2].bytes(),b"OLD CRC F12B368C");
+    assert_eq!(view[3].bytes(),b"NEW CRC CBF43926");
+    assert_eq!(view[4].bytes(),b"OLD FIRST 128 ONLY");
+    assert_eq!(view[5].bytes(),b"NOT PROOF OF EQUALITY");
 }
