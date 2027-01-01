@@ -651,8 +651,10 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 42, height - 104, 320
     elif field == "converter-word-half-value":
         x, y, count = 138, height - 206, 204
-    elif field in ("converter-byte-order", "converter-bit-position", "converter-bit-edit"):
+    elif field in ("converter-byte-order", "converter-bit-position", "converter-bit-edit", "converter-bit-range-title"):
         x, y, count = 42, height - 254, 306
+    elif field == "converter-bit-range-value":
+        x, y, count = 138, height - 208, 204
     elif field.startswith("converter-"):
         suffix = field.removeprefix("converter-")
         if suffix.startswith("radix-"):
@@ -6786,6 +6788,26 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     click(utility_park,(100,height-104));click(utility_park,(100,height-62))
     verify_text_pixels(shot("converter-bit-edit-restored"),"converter-bit-edit","80000001",(0,69))
     click(utility_park,(310,height-62)) # Back to read-only Ops
+    click(utility_park,(227,height-62)) # Inclusive field extraction.
+    one_bit=shot("converter-bit-range-one")
+    verify_text_pixels(one_bit,"converter-bit-range-title","BIT RANGE REVIEW")
+    verify_text_pixels(one_bit,"converter-bit-range-title","LOW 31 HIGH 31 WIDTH 01",(0,23))
+    for delta,value in ((0,"80000000"),(23,"1"),(46,"-1")):
+        verify_text_pixels(one_bit,"converter-bit-range-value",value,(0,delta))
+    click(utility_park,(100,height-124));click(utility_park,(100,height-96))
+    full_word=shot("converter-bit-range-full")
+    verify_text_pixels(full_word,"converter-bit-range-title","LOW 00 HIGH 31 WIDTH 32",(0,23))
+    for delta,value in ((0,"FFFFFFFF"),(23,"2147483649"),(46,"-2147483647")):
+        verify_text_pixels(full_word,"converter-bit-range-value",value,(0,delta))
+    click(utility_park,(270,height-124));click(utility_park,(100,height-62))
+    partial=shot("converter-bit-range-partial")
+    verify_text_pixels(partial,"converter-bit-range-title","LOW 00 HIGH 30 WIDTH 31",(0,23))
+    for delta,value in ((0,"7FFFFFFF"),(23,"1"),(46,"1")):
+        verify_text_pixels(partial,"converter-bit-range-value",value,(0,delta))
+    enter_utility("x","9")
+    verify_text_pixels(shot("converter-bit-range-inert"),"converter-bit-range-value","7FFFFFFF")
+    click(utility_park,(310,height-62))
+    verify_text_pixels(shot("converter-bit-range-return"),"converter-bit-edit","80000001",(0,23))
     click(utility_park,(310,height-62))
     verify_text_pixels(shot("converter-bit-operations-back"),"converter-bit-position","31",(0,23))
     click(utility_park,(100,height-94))

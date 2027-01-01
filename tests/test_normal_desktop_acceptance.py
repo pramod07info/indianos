@@ -1959,7 +1959,7 @@ class NormalDesktopControls(unittest.TestCase):
             # checks and require this new ordered sequence independently.
             # Division/remainder adds 33 actual quotient/rational/decimal and return checks.
             # Percentage tools add fourteen review/cancellation/use, fourteen compare-all and eleven value recovery assertions.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 850)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 865)
             # Bit edits add 19 exact preview/cancel/apply/undo/redo fields.
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
@@ -2058,7 +2058,12 @@ class NormalDesktopControls(unittest.TestCase):
                 ["EDIT LOCAL BIT","BIT POSITION 31","80000001",
                  "REVIEW BIT EDIT","CLEAR BIT","BIT 31 CURRENT HEX","80000001","PROPOSED HEX","1",
                  "80000001","80000001","1","UNDO BIT EDIT","80000001","80000001",
-                 "REDO BIT EDIT","1","1","80000001"])
+                 "REDO BIT EDIT","1","1","80000001","80000001"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-bit-range-title"],
+                ["BIT RANGE REVIEW","LOW 31 HIGH 31 WIDTH 01","LOW 00 HIGH 31 WIDTH 32","LOW 00 HIGH 30 WIDTH 31"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-bit-range-value"],
+                ["80000000","1","-1","FFFFFFFF","2147483649","-2147483647","7FFFFFFF","1","1","7FFFFFFF"])
+
 
             self.assertIn(("converter-status", "UNDO TO 4095", (0, 0), {}), new_checks)
             self.assertIn(("converter-status", "REDO TO 4815", (0, 0), {}), new_checks)
