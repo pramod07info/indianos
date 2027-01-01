@@ -1327,3 +1327,36 @@ fn visibility_page_hiding_a_tiled_window_restores_floating_geometry_before_minim
  m.control(b"K\n").unwrap();assert_eq!(m.frame.windows,before.windows);
  assert_eq!(m.front(),1);
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn visibility_undo_redo_routes_restore_exact_flags_and_focus_and_keep_placement_history_separate(){
+ for (width,height) in [(640,480),(1280,800)]{
+  let mut m=Manager::new(&fixture(width,height).wire()).unwrap();
+  let base=state(&m);
+  // Establish independent position history first.
+  pointer(&mut m,60,85,true);pointer(&mut m,90,100,true);pointer(&mut m,90,100,false);
+  let moved=positions(&m);let placement_undo=m.organizer.undo;
+  assert_eq!(placement_undo,Some(WindowOrganizer::positions(&base)));
+  click(&mut m,602,height-24);click(&mut m,500,height-296);
+  assert!(!m.organizer.enabled(Organize::VisibilityReplay(false),&m.frame,false));
+  click(&mut m,94,height-254);let hidden=state(&m);
+  assert!(hidden.windows[0].minimized);assert_eq!(hidden.front,2);
+  click(&mut m,275,height-72);let restored=state(&m);
+  assert_eq!(restored.front,1);assert!(!restored.windows[0].minimized);
+  assert_eq!(positions(&m),moved);assert_eq!(m.organizer.undo,placement_undo);
+  assert_eq!(m.launcher_focus,Some(7));
+  m.control(b"K\n").unwrap();assert_eq!(state(&m).windows,hidden.windows);assert_eq!(m.front(),2);
+  assert_eq!(m.launcher_focus,Some(6));
+  // Show both creates its own undo, preserving active Terminal.
+  click(&mut m,495,height-217);
+  assert_eq!(m.front(),2);assert!(!m.frame.windows[0].minimized);
+  m.control(b"K\n").unwrap();assert_eq!(m.frame.windows,hidden.windows);
+  assert_eq!(positions(&m),moved);
+  // No pointer or launcher-only changes invalidate the exact reference.
+  click(&mut m,94,height-72);click(&mut m,602,height-24);
+  click(&mut m,602,height-24);click(&mut m,500,height-296);
+  assert!(m.organizer.enabled(Organize::VisibilityReplay(true),&m.frame,false));
+  click(&mut m,495,height-72);assert!(!m.frame.windows[0].minimized);assert_eq!(m.front(),2);
+ }
+}

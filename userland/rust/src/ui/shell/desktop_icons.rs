@@ -106,12 +106,12 @@ fn organize(action: Organize) -> Icon {
         Organize::RestoreFocus => Icon::Undo,
         Organize::ForgetFocus => Icon::Erase,
         Organize::Forget => Icon::Erase,
-        Organize::Undo => Icon::Undo,
+        Organize::Undo | Organize::VisibilityReplay(false) => Icon::Undo,
         #[cfg(not(feature="slint-about"))]
         Organize::UndoSavedEdit => Icon::Undo,
         #[cfg(not(feature="slint-about"))]
         Organize::RedoSavedEdit => Icon::Redo,
-        Organize::Redo => Icon::Redo,
+        Organize::Redo | Organize::VisibilityReplay(true) => Icon::Redo,
         Organize::Close => Icon::Close,
         Organize::Return => Icon::Back,
         Organize::Nudge(..) => Icon::Move,

@@ -7,6 +7,9 @@ use wire::{DesktopFrame,WindowFrame};
 #[cfg(not(feature="slint-about"))]
 #[path="desktop_focus_layout.rs"]
 mod focus_layout;
+#[cfg(not(feature="slint-about"))]
+#[path="desktop_visibility_history.rs"]
+mod visibility_history;
 #[path="desktop_status_tray.rs"]
 mod desktop_status_tray;
 use self::desktop_status_tray::{Tray as StatusTray,Snapshot as StatusSnapshot,Action as StatusAction};
@@ -149,6 +152,7 @@ enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swa
  #[cfg(not(feature="slint-about"))] CycleDragStrength,
  #[cfg(not(feature="slint-about"))] CycleDragScope,
  #[cfg(not(feature="slint-about"))] SetVisibility(usize,bool),
+ #[cfg(not(feature="slint-about"))] VisibilityReplay(bool),
 }
 type Positions = [(u16,u16);2];
 #[cfg(not(feature="slint-about"))]
@@ -185,6 +189,8 @@ struct WindowOrganizer {
  placement_preview: Option<PlacementPreview>,
  #[cfg(not(feature="slint-about"))]
  focus_layout:focus_layout::FocusLayout,
+ #[cfg(not(feature="slint-about"))]
+ visibility_history:visibility_history::History,
  #[cfg(not(feature="slint-about"))]
  drag_snap:bool,
  #[cfg(not(feature="slint-about"))]
@@ -376,6 +382,8 @@ impl WindowOrganizer {
    Organize::ToggleDragSnap|Organize::CycleDragStrength|Organize::CycleDragScope=>true,
    #[cfg(not(feature="slint-about"))]
    Organize::SetVisibility(slot,show)=>frame.windows.get(slot).is_some_and(|w|if show{w.minimized||frame.front as usize!=slot+1}else{!w.minimized}),
+   #[cfg(not(feature="slint-about"))]
+   Organize::VisibilityReplay(redo)=>self.visibility_history.can_replay(redo,frame,tiled),
    Organize::Return=>self.from_settings||self.page!=Some(OrganizerPage::Home),
    Organize::Reveal=>!tiled&&frame.windows.iter().any(|w|w.minimized),
    Organize::Place(..)|Organize::Cascade|Organize::Swap|Organize::Save=>!tiled,
@@ -503,7 +511,7 @@ impl WindowOrganizer {
    #[cfg(not(feature="slint-about"))]
    PreviewFocus(_)|ApplyFocus|RestoreFocus|ForgetFocus=>{}, // Manager owns focus-layout/tiled policy
    #[cfg(not(feature="slint-about"))]
-   SetVisibility(..)=>{}, // Manager owns restore-layout and focus policy.
+   SetVisibility(..)|VisibilityReplay(_)=>{}, // Manager owns restore-layout and focus policy.
    Page(_)|Close|Return=>{},
   }
  }
@@ -645,13 +653,15 @@ const ORGANIZER_HOME:[LauncherChoice;if cfg!(feature="slint-about"){11}else{16}]
  ((416,308,196,26),OrganizerAction(Organize::Page(OrganizerPage::Visibility)),b"VISIBILITY",b""),
 ];
 #[cfg(not(feature="slint-about"))]
-const ORGANIZER_VISIBILITY:[LauncherChoice;6]=[
+const ORGANIZER_VISIBILITY:[LauncherChoice;8]=[
  ((32,270,180,32),OrganizerAction(Organize::SetVisibility(0,false)),b"HIDE FILES",b""),
  ((224,270,180,32),OrganizerAction(Organize::SetVisibility(0,true)),b"SHOW FILES",b""),
  ((32,233,180,32),OrganizerAction(Organize::SetVisibility(1,false)),b"HIDE TERM",b""),
  ((224,233,180,32),OrganizerAction(Organize::SetVisibility(1,true)),b"SHOW TERM",b""),
  ((416,233,196,32),OrganizerAction(Organize::Reveal),b"SHOW BOTH",b""),
  ((32,89,180,32),OrganizerAction(Organize::Return),b"BACK",b""),
+ ((224,89,180,32),OrganizerAction(Organize::VisibilityReplay(false)),b"UNDO VIS",b""),
+ ((416,89,196,32),OrganizerAction(Organize::VisibilityReplay(true)),b"REDO VIS",b""),
 ];
 #[cfg(not(feature="slint-about"))]
 const ORGANIZER_FOCUS:[LauncherChoice;6]=[
@@ -3008,11 +3018,28 @@ impl Manager{
     },
     #[cfg(not(feature="slint-about"))]
     Organize::SetVisibility(slot,show)=>{
+     let before=self.frame;let tiled_before=self.floating.is_some();
      if show{self.show_layout_window(slot);}else{self.minimize_window(slot);}
+     self.organizer.visibility_history.record(&before,tiled_before,&self.frame,self.floating.is_some());
      // After the action, focus its now-enabled counterpart. A repeated
      // Enter may explicitly restore/hide again, never pass into an app.
      self.launcher_focus=self.launcher_choices().iter().position(|&(_,a,_,_)|matches!(a,OrganizerAction(Organize::SetVisibility(i,next)) if i==slot&&next!=show));
-     self.organizer.message=b"CLIENTS RETAINED";
+     self.organizer.message=if tiled_before&&!self.floating.is_some(){b"FLOATING RESTORED"}else{b"CLIENTS RETAINED"};
+    },
+    #[cfg(not(feature="slint-about"))]
+    Organize::Reveal if self.organizer.page==Some(OrganizerPage::Visibility)=>{
+     let before=self.frame;let tiled=self.floating.is_some();
+     self.organizer.act(op,&mut self.frame);
+     self.organizer.visibility_history.record(&before,tiled,&self.frame,tiled);
+     self.organizer.message=b"BOTH CLIENTS VISIBLE";
+     self.launcher_focus=Some(6);
+    },
+    #[cfg(not(feature="slint-about"))]
+    Organize::VisibilityReplay(redo)=>{
+     if self.organizer.visibility_history.replay(redo,&mut self.frame,self.floating.is_some()){
+      self.organizer.message=if redo{b"VISIBILITY REDONE"}else{b"VISIBILITY UNDONE"};
+      self.launcher_focus=Some(if redo{6}else{7});self.drag=None;
+     }
     },
     #[cfg(not(feature="slint-about"))]
     Organize::ToggleDragSnap|Organize::CycleDragStrength|Organize::CycleDragScope=>{
@@ -3443,7 +3470,7 @@ impl Manager{
   #[cfg(not(feature="slint-about"))]
   if next.open_notes&&!desktop_launch::notes_activation(self.launcher_mode(),request){return None;}
   #[cfg(not(feature="slint-about"))]
-  {next.organizer.invalidate_placement(&next.frame);next.organizer.focus_layout.observe(&next.frame,next.floating.is_some());}
+  {next.organizer.invalidate_placement(&next.frame);next.organizer.focus_layout.observe(&next.frame,next.floating.is_some());next.organizer.visibility_history.observe(&next.frame,next.floating.is_some());}
   #[cfg(not(feature="slint-about"))]
   {
    // Compare only successfully accepted states. Pointer movement, focus
@@ -4012,7 +4039,7 @@ impl Manager{
      else if mode.can_restore(&self.frame,tiled){b"SWITCH OR RESTORE"}
      else if mode.has_reference(){b"STALE RESTORE REF"}
      else{b"CHOOSE FOCUS APP"}
-    }else if page==OrganizerPage::Visibility{if self.floating.is_some(){b"HIDE RESTORES FLOATING"}else{b"CLIENTS RETAINED"}}else{status};
+    }else if page==OrganizerPage::Visibility{if !self.organizer.message.is_empty(){self.organizer.message}else if self.floating.is_some(){b"HIDE RESTORES FLOATING"}else{b"CLIENTS RETAINED"}}else{status};
     #[cfg(not(feature="slint-about"))]
     if large_focus{dock_quick::fitted_label(&mut r,270,h-131,336,status,true,ink);}
     else{r.text(270,h-127,status,ink);}
