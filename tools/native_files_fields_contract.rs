@@ -7,7 +7,7 @@ mod files_browser;
 mod files_browser_view;
 #[path="../userland/rust/src/ui/terminal/terminal_fs.rs"]
 mod terminal_fs;
-use files_browser::{Browser,Scope,reader::{Reader,JumpUnit,RangeEncoding,MatchRule,compare::Filter}};
+use files_browser::{Browser,Scope,reader::{Reader,JumpUnit,RangeEncoding,RangeSource,MatchRule,compare::Filter}};
 use files_browser_view::{Field,ListingStatus,Page,extra_fields};
 use std::io::{self,Write};
 fn emit(out:&mut impl Write, fields:[Field;files_browser_view::FIELD_ROWS.len()])->io::Result<()> {
@@ -87,8 +87,8 @@ fn main()->io::Result<()> {
   let pages=[Page::Reader,Page::ReaderInfo,Page::ReaderLines,Page::ReaderLineList(0,files_browser::reader::lines::LineFilter::All),Page::ReaderLineRange(0,files_browser::reader::lines::LineFilter::All),Page::ReaderHelp,Page::ReaderMore,Page::ReaderJump,
       Page::ReaderTrail(0),Page::ReaderSearch,Page::ReaderSearchRules(0),Page::ReaderSearchRules(1),Page::ReaderSearchRules(2),
       Page::ReaderMatches,Page::ReaderMatchRange,Page::ReaderRange,Page::ReaderChecksum{range:false,from_range:false},
-      Page::ReaderChecksum{range:true,from_range:true},Page::ReaderRangePreview(RangeEncoding::Hex,0,None),
-      Page::ReaderRangePreview(RangeEncoding::Decimal,0,None),Page::ReaderCompare,Page::ReaderCompareInfo,Page::ReaderCompareChecksum,
+      Page::ReaderChecksum{range:true,from_range:true},Page::ReaderRangePreview(RangeEncoding::Hex,0,RangeSource::Marked),
+      Page::ReaderRangePreview(RangeEncoding::Decimal,0,RangeSource::Marked),Page::ReaderCompare,Page::ReaderCompareInfo,Page::ReaderCompareChecksum,
       Page::ReaderCompareReplace,Page::ReaderCompareClear,Page::ReaderCompareRun,Page::ReaderCompareHelp,
       Page::ReaderCompareMore,Page::ReaderInspect,Page::ReaderInspectDetail,Page::ReaderInspectOccurrences,
       Page::ReaderInspectMark,Page::ReaderInspectRun,Page::ReaderInspectFilter,Page::ReaderInspectFilterMore,Page::ReaderInspectTotals,
@@ -104,7 +104,7 @@ fn main()->io::Result<()> {
    for page in pages{emit(&mut out,files_browser_view::reader_fields(&r,page,None,b" "))?;count+=1;}
    for encoding in [RangeEncoding::Hex,RangeEncoding::Decimal]{
     for page in 0..r.range_window(encoding,0).unwrap().pages{
-     emit(&mut out,files_browser_view::reader_fields(&r,Page::ReaderRangePreview(encoding,page,None),None,b" "))?;count+=1;
+     emit(&mut out,files_browser_view::reader_fields(&r,Page::ReaderRangePreview(encoding,page,RangeSource::Marked),None,b" "))?;count+=1;
     }
    }
   }
@@ -124,7 +124,7 @@ fn main()->io::Result<()> {
      for encoding in [RangeEncoding::Hex,RangeEncoding::Decimal]{
         let pages=reader.line_window(index,encoding,0).map_or(0,|window|window.pages);
         for page in 0..=pages{
-            emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderRangePreview(encoding,page,Some((index,files_browser::reader::lines::LineFilter::All))),None,b" "))?;count+=1;
+            emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderRangePreview(encoding,page,RangeSource::Line(index,files_browser::reader::lines::LineFilter::All)),None,b" "))?;count+=1;
         }
      }
     }

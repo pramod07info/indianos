@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, ChangeKind, Entry, ListingChange, Scope, NO_CHANGE_SELECTION, ViewLabel, reader::{collect_snapshot, lines::LineFilter, JumpUnit, MatchRule, RangeEncoding, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, shortlist_batch_fields, shortlist_order_fields, shortlist_help_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_rule_detail_fields, saved_view_entry_fields, overview_fields, view_choice, sort_mode_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
+    files_browser::{Browser, ChangeKind, Entry, ListingChange, Scope, NO_CHANGE_SELECTION, ViewLabel, reader::{collect_snapshot, lines::LineFilter, JumpUnit, MatchRule, RangeEncoding, RangeSource, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, shortlist_batch_fields, shortlist_order_fields, shortlist_help_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_rule_detail_fields, saved_view_entry_fields, overview_fields, view_choice, sort_mode_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -322,10 +322,10 @@ impl Pane {
                 // highlighted captured match, not a file-open request.
                 self.reader_tool_key(if first{b'\n'}else{b'r'});true
             },
-            Page::ReaderMatchRange if first=>{
+            Page::ReaderMatchRange=>{
                 // This is the explicit confirmation, not the list preview.
                 // The same checked action marks only the captured bytes.
-                if self.reader.match_cursor_span().is_some(){self.reader_tool_key(b'\n');}
+                if self.reader.match_cursor_span().is_some(){self.reader_tool_key(if first{b'\n'}else{b'i'});}
                 true
             },
             _=>false,
@@ -1244,7 +1244,7 @@ impl Pane {
     fn reader_tool_key(&mut self, key: u8) {
         self.preview_len = 0;
         if key == b'\t' {
-            self.page = match self.page { Page::ReaderMatchRange => Page::ReaderMatches, Page::ReaderLines=>Page::ReaderInfo, Page::ReaderLineFilter(_,origin)=>match origin{Some((rank,filter))=>Page::ReaderLineList(rank,filter),None=>Page::ReaderLines}, Page::ReaderLineList(..)=>Page::ReaderLines, Page::ReaderLineRange(index,filter)=>Page::ReaderLineList(self.reader.filtered_line_near(filter,index),filter), Page::ReaderTrail(_) => Page::ReaderJump, Page::ReaderSearchRules(_)=>Page::ReaderSearch, Page::ReaderRangePreview(_,_,line)=>match line{Some((index,filter))=>Page::ReaderLineRange(index,filter),None=>Page::ReaderRange}, Page::ReaderChecksum{from_range,..}=>if from_range{Page::ReaderRange}else{Page::ReaderInfo}, _ => Page::Reader };
+            self.page = match self.page { Page::ReaderMatchRange => Page::ReaderMatches, Page::ReaderLines=>Page::ReaderInfo, Page::ReaderLineFilter(_,origin)=>match origin{Some((rank,filter))=>Page::ReaderLineList(rank,filter),None=>Page::ReaderLines}, Page::ReaderLineList(..)=>Page::ReaderLines, Page::ReaderLineRange(index,filter)=>Page::ReaderLineList(self.reader.filtered_line_near(filter,index),filter), Page::ReaderTrail(_) => Page::ReaderJump, Page::ReaderSearchRules(_)=>Page::ReaderSearch, Page::ReaderRangePreview(_,_,source)=>match source{RangeSource::Line(index,filter)=>Page::ReaderLineRange(index,filter),RangeSource::Match=>Page::ReaderMatchRange,RangeSource::Marked=>Page::ReaderRange}, Page::ReaderChecksum{from_range,..}=>if from_range{Page::ReaderRange}else{Page::ReaderInfo}, _ => Page::Reader };
             return;
         }
         match self.page {
@@ -1282,7 +1282,7 @@ impl Pane {
             },
             Page::ReaderLineRange(index,filter)=>{
                 if key==b'i'&&self.reader.logical_line_span(index).is_some(){
-                    self.page=Page::ReaderRangePreview(RangeEncoding::Hex,0,Some((index,filter)));
+                    self.page=Page::ReaderRangePreview(RangeEncoding::Hex,0,RangeSource::Line(index,filter));
                 }else if matches!(key,b'\r'|b'\n')&&self.reader.mark_logical_line(index){
                     self.page=Page::ReaderRange;self.set_preview(b"LINE RANGE SELECTED");
                 }
@@ -1357,22 +1357,23 @@ impl Pane {
                 _ => {}
             },
             Page::ReaderMatchRange => {
-                if matches!(key, b'\r' | b'\n') && self.reader.mark_match_cursor_range() {
+                if key==b'i'&&self.reader.match_cursor_span().is_some(){
+                    self.page=Page::ReaderRangePreview(RangeEncoding::Hex,0,RangeSource::Match);
+                }else if matches!(key, b'\r' | b'\n') && self.reader.mark_match_cursor_range() {
                     self.page = Page::ReaderRange;
                     self.set_preview(b"MATCH RANGE SELECTED");
                 }
             }
-            Page::ReaderRangePreview(encoding,page,line)=>{
-                let window=match line{Some((index,_))=>self.reader.line_window(index,encoding,page),None=>self.reader.range_window(encoding,page)};
-                if let Some(window)=window{
+            Page::ReaderRangePreview(encoding,page,source)=>{
+                if let Some(window)=self.reader.preview_window(source,encoding,page){
                     let next=match key{
-                        b'n'|0x0e=>Page::ReaderRangePreview(encoding,(window.page+1)%window.pages,line),
-                        b'p'|0x10=>Page::ReaderRangePreview(encoding,window.page.saturating_sub(1),line),
-                        b'g'=>Page::ReaderRangePreview(encoding,0,line),
-                        b'e'=>Page::ReaderRangePreview(encoding,window.pages-1,line),
+                        b'n'|0x0e=>Page::ReaderRangePreview(encoding,(window.page+1)%window.pages,source),
+                        b'p'|0x10=>Page::ReaderRangePreview(encoding,window.page.saturating_sub(1),source),
+                        b'g'=>Page::ReaderRangePreview(encoding,0,source),
+                        b'e'=>Page::ReaderRangePreview(encoding,window.pages-1,source),
                         b'x'=>{
                             let mode=if encoding==RangeEncoding::Hex{RangeEncoding::Decimal}else{RangeEncoding::Hex};
-                            Page::ReaderRangePreview(mode,window.page*encoding.page_bytes()/mode.page_bytes(),line)
+                            Page::ReaderRangePreview(mode,window.page*encoding.page_bytes()/mode.page_bytes(),source)
                         }
                         _=>self.page,
                     };
@@ -1384,7 +1385,7 @@ impl Pane {
             }
             Page::ReaderRange => {
                 if key==b'i'{self.page=Page::ReaderChecksum{range:true,from_range:true};return;}
-                if key==b'p'{self.page=Page::ReaderRangePreview(RangeEncoding::Hex,0,None);return;}
+                if key==b'p'{self.page=Page::ReaderRangePreview(RangeEncoding::Hex,0,RangeSource::Marked);return;}
                 let message: &[u8] = match key {
                     b's' => if self.reader.mark_range(false) { b"RANGE START SET".as_slice() } else { b"NO BYTES" },
                     b'e' => if self.reader.mark_range(true) { b"RANGE END SET".as_slice() } else { b"SET START FIRST" },

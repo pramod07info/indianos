@@ -1,6 +1,6 @@
 //! Text fields for the existing PID2-owned client surface.
 //! These fields avoid the note, directory summary and lease evidence rows.
-use crate::files_browser::{filename_extension, Browser, Entry, ListingChange, Match as NameMatch, Order, Scope, ShortlistOrderPlan, ShortlistPlan, ViewChoice, ViewLabel, reader::{lines::LineFilter, JumpUnit, MatchRule, RangeEncoding, Reader, Mode, PAGE_ROWS, compare::{Filter, Format, Kind}, inspect::{classify, class_totals, Class, Order as InspectOrder, Scope as InspectScope}}};
+use crate::files_browser::{filename_extension, Browser, Entry, ListingChange, Match as NameMatch, Order, Scope, ShortlistOrderPlan, ShortlistPlan, ViewChoice, ViewLabel, reader::{lines::LineFilter, JumpUnit, MatchRule, RangeEncoding, RangeSource, Reader, Mode, PAGE_ROWS, compare::{Filter, Format, Kind}, inspect::{classify, class_totals, Class, Order as InspectOrder, Scope as InspectScope}}};
 
 const WIDTH: usize = 22;
 #[path = "../shared/files_browser_layout.rs"]
@@ -103,7 +103,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Bookmark, Shortlist, ShortlistBatch(ShortlistPlan), ShortlistOrder(ShortlistOrderPlan), ShortlistHelp, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewRuleDetail(bool,bool), SavedViewShown, SavedViewHidden, Overview, ViewChoices(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderLines, ReaderLineFilter(u8,Option<(usize,LineFilter)>), ReaderLineList(usize,LineFilter), ReaderLineRange(usize,LineFilter), ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderSearchRules(u8), ReaderMatches, ReaderMatchRange, ReaderRange, ReaderRangePreview(RangeEncoding,usize,Option<(usize,LineFilter)>), ReaderChecksum{range:bool,from_range:bool}, ReaderCompare, ReaderCompareInfo, ReaderCompareChecksum, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectRun, ReaderInspectFilter, ReaderInspectFilterMore, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
+pub enum Page { Listing, Bookmark, Shortlist, ShortlistBatch(ShortlistPlan), ShortlistOrder(ShortlistOrderPlan), ShortlistHelp, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewRuleDetail(bool,bool), SavedViewShown, SavedViewHidden, Overview, ViewChoices(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderLines, ReaderLineFilter(u8,Option<(usize,LineFilter)>), ReaderLineList(usize,LineFilter), ReaderLineRange(usize,LineFilter), ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderSearchRules(u8), ReaderMatches, ReaderMatchRange, ReaderRange, ReaderRangePreview(RangeEncoding,usize,RangeSource), ReaderChecksum{range:bool,from_range:bool}, ReaderCompare, ReaderCompareInfo, ReaderCompareChecksum, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectRun, ReaderInspectFilter, ReaderInspectFilterMore, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -1076,7 +1076,7 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
                 }
                 rows[4].push(b"NEW "); rows[4].number(start); rows[4].push(b" TO "); rows[4].number(end);
                 rows[5].push(b"SESSION ONLY NO WRITE");
-                rows[6].push(b"MARK            CANCEL");
+                rows[6].push(b"MARK    I VIEW  CANCEL");
             } else {
                 rows[1].push(b"NO MATCH TO SELECT");
                 rows[6].push(b"                CANCEL");
@@ -1105,16 +1105,20 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
             rows[5].push(b"P VIEW I CRC G/L GO");
             rows[6].push(b"S START E END   BACK");
         }
-        Page::ReaderRangePreview(encoding,page,line)=>{
-            rows[0].push(match (line.is_some(),encoding){
-                (false,RangeEncoding::Hex)=>b"RANGE HEX PREVIEW",(false,RangeEncoding::Decimal)=>b"RANGE DECIMAL VIEW",
-                (true,RangeEncoding::Hex)=>b"LINE HEX PREVIEW",(true,RangeEncoding::Decimal)=>b"LINE DECIMAL VIEW",
+        Page::ReaderRangePreview(encoding,page,source)=>{
+            rows[0].push(match (source,encoding){
+                (RangeSource::Marked,RangeEncoding::Hex)=>b"RANGE HEX PREVIEW",(RangeSource::Marked,RangeEncoding::Decimal)=>b"RANGE DECIMAL VIEW",
+                (RangeSource::Line(..),RangeEncoding::Hex)=>b"LINE HEX PREVIEW",(RangeSource::Line(..),RangeEncoding::Decimal)=>b"LINE DECIMAL VIEW",
+                (RangeSource::Match,RangeEncoding::Hex)=>b"MATCH HEX PREVIEW",(RangeSource::Match,RangeEncoding::Decimal)=>b"MATCH DECIMAL VIEW",
             });
-            let window=match line{Some((index,_))=>reader.line_window(index,encoding,page),None=>reader.range_window(encoding,page)};
-            if let Some(window)=window{
-                if let Some((index,_))=line{rows[1].push(b"L");rows[1].number(index+1);rows[1].push(b" ");}
+            if let Some(window)=reader.preview_window(source,encoding,page){
+                match source{
+                    RangeSource::Line(index,_)=>{rows[1].push(b"L");rows[1].number(index+1);rows[1].push(b" ");}
+                    RangeSource::Match=>{rows[1].push(b"M");rows[1].number(reader.match_cursor()+1);rows[1].push(b" ");}
+                    RangeSource::Marked=>{}
+                }
                 rows[1].push(b"PAGE ");rows[1].number(window.page+1);rows[1].push(b"/");rows[1].number(window.pages);
-                if reader.clipped(){rows[1].push(if line.is_some(){b" CLIPPED"}else{b" 128 LIMIT"});}
+                if reader.clipped(){rows[1].push(if source!=RangeSource::Marked{b" CLIPPED"}else{b" 128 LIMIT"});}
                 for (line,span) in rows[2..5].iter_mut().zip(window.rows){
                     let Some(span)=span else{continue;};
                     line.number(span.start());line.push(b":");
@@ -1126,7 +1130,7 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
                 rows[5].push(b"P PREV G FIRST E LAST");
                 rows[6].push(b"X MODE N NEXT   BACK");
             }else{
-                rows[1].push(if line.is_some(){b"NO LINE CONTENT"}else{b"SET BOTH RANGE ENDS"});
+                rows[1].push(match source{RangeSource::Line(..)=>b"NO LINE CONTENT",RangeSource::Match=>b"NO MATCH TO SELECT",RangeSource::Marked=>b"SET BOTH RANGE ENDS"});
                 rows[6].push(b"                BACK");
             }
         }

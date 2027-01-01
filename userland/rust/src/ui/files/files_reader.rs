@@ -101,6 +101,8 @@ impl RangeEncoding{
     pub const fn page_bytes(self)->usize{self.row_bytes()*PAGE_ROWS}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum RangeSource{Marked,Line(usize,lines::LineFilter),Match}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub struct RangeWindow{
     pub page:usize,
     pub pages:usize,
@@ -683,6 +685,13 @@ impl Reader {
     pub fn match_window(&self,encoding:RangeEncoding,page:usize)->Option<RangeWindow>{
         let (start,end)=self.match_cursor_span()?;
         self.slice_window(start,end.checked_add(1)?,encoding,page)
+    }
+    pub fn preview_window(&self,source:RangeSource,encoding:RangeEncoding,page:usize)->Option<RangeWindow>{
+        match source{
+            RangeSource::Marked=>self.range_window(encoding,page),
+            RangeSource::Line(index,_)=>self.line_window(index,encoding,page),
+            RangeSource::Match=>self.match_window(encoding,page),
+        }
     }
     fn slice_window(&self,start:usize,end:usize,encoding:RangeEncoding,page:usize)->Option<RangeWindow>{
         let bytes=self.bytes().get(start..end)?;
