@@ -10,6 +10,22 @@ impl Line{
     pub fn bytes(self)->usize{self.content.range().len()}
     pub fn display_rows(self)->usize{self.bytes().div_ceil(TEXT_WIDTH).max(1)}
 }
+/// Logical line filters operate on recorded LF/CRLF boundaries, not the
+/// wrapped display rows. A zero-byte clipped tail is never a complete blank.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum LineFilter { All, Content, Empty, Lf, CrLf, NoBreak }
+impl LineFilter {
+    pub fn accepts(self,line:Line)->bool {
+        match self{
+            Self::All=>true,
+            Self::Content=>line.bytes()!=0,
+            Self::Empty=>line.bytes()==0&&line.ending!=Ending::Clipped,
+            Self::Lf=>line.ending==Ending::Lf,
+            Self::CrLf=>line.ending==Ending::CrLf,
+            Self::NoBreak=>matches!(line.ending,Ending::Final|Ending::Clipped),
+        }
+    }
+}
 pub struct Lines<'a>{bytes:&'a[u8],start:usize,clipped:bool}
 impl<'a> Lines<'a>{
     pub fn new(bytes:&'a[u8],clipped:bool)->Self{Self{bytes,start:0,clipped}}

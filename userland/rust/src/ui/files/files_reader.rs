@@ -201,6 +201,21 @@ impl Reader {
     pub fn logical_line(&self,index:usize)->Option<lines::Line>{
         if !self.text{return None;}lines::Lines::new(self.bytes(),self.clipped).nth(index)
     }
+    fn filtered_lines(&self,filter:lines::LineFilter)->impl Iterator<Item=(usize,lines::Line)>+'_ {
+        let bytes=if self.text{self.bytes()}else{&[]};
+        lines::Lines::new(bytes,self.clipped).enumerate().filter(move|&(_,line)|filter.accepts(line))
+    }
+    pub fn filtered_line(&self,filter:lines::LineFilter,rank:usize)->Option<(usize,lines::Line)>{
+        self.filtered_lines(filter).nth(rank)
+    }
+    pub fn filtered_line_count(&self,filter:lines::LineFilter)->usize{
+        self.filtered_lines(filter).count()
+    }
+    /// Nearest filtered rank to an absolute logical line, stable toward
+    /// the earlier line on equal distance. No selection changes here.
+    pub fn filtered_line_near(&self,filter:lines::LineFilter,index:usize)->usize{
+        self.filtered_lines(filter).enumerate().min_by_key(|&(_, (i,_))|i.abs_diff(index)).map_or(0,|(rank,_)|rank)
+    }
     pub fn logical_line_at_location(&self)->usize{
         if !self.text{return 0;}
         let current=self.location();

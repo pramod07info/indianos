@@ -2777,3 +2777,58 @@ fn byte_run_heading_distinguishes_scope_boundary_and_unknown_capture_tail() {
     assert_eq!(r.occurrence_run_boundary(5,5),(false,false));
     assert_eq!(reader_fields(&r,Page::ReaderInspectRun,None,b" ")[0].bytes(),b"MARK RANGE RUN");
 }
+
+#[test]
+fn logical_line_filters_match_independent_absolute_rank_oracle_in_every_capture() {
+    use files_browser::reader::{Reader,lines::{Ending,LineFilter}};
+    use LineFilter::*;
+    for len in 0..=128 {
+        for pattern in 0..5 {
+            let mut bytes:Vec<u8>=(0..len).map(|i|match pattern{
+                0=>b'x',1=>b'\n',2=>if i%3==0{b'\r'}else if i%3==1{b'\n'}else{b'z'},
+                3=>if i%4==0{b'\n'}else{b' '},
+                _=>if i%2==0{b'\n'}else{b'a'},
+            }).collect();
+            for clipped in [false,true] {
+                if !clipped&&bytes.last()==Some(&b'\r'){continue;}
+                // For a clipped final CR, the Reader must see the LF sentinel.
+                let has_cr=clipped&&bytes.last()==Some(&b'\r');
+                if has_cr{bytes.push(b'\n');}
+                let mut r=Reader::new();r.load(&bytes,clipped);
+                if has_cr{bytes.pop();}
+                if r.line_summary().is_none(){continue;}
+                let mut expected=Vec::new();let mut first=0;
+                for (at,&byte) in r.bytes().iter().enumerate(){
+                    if byte!=b'\n'{continue;}
+                    let cr=at>first&&r.bytes()[at-1]==b'\r';
+                    expected.push((first,at-usize::from(cr),if cr{Ending::CrLf}else{Ending::Lf}));first=at+1;
+                }
+                if first<r.bytes().len(){
+                    let end=r.bytes().len()-usize::from(r.bytes().last()==Some(&b'\r'));
+                    expected.push((first,end,if r.clipped(){Ending::Clipped}else{Ending::Final}));
+                }
+                for filter in [All,Content,Empty,Lf,CrLf,NoBreak]{
+                    let matched:Vec<_>=expected.iter().enumerate().filter(|(_, &(start,end,ending))|match filter{
+                        All=>true,Content=>end>start,Empty=>end==start&&ending!=Ending::Clipped,
+                        Lf=>ending==Ending::Lf,CrLf=>ending==Ending::CrLf,NoBreak=>matches!(ending,Ending::Final|Ending::Clipped),
+                    }).collect();
+                    assert_eq!(r.filtered_line_count(filter),matched.len());
+                    for (rank,&(absolute,&(start,end,ending))) in matched.iter().enumerate(){
+                        let (index,line)=r.filtered_line(filter,rank).unwrap();
+                        assert_eq!((index,line.content.range(),line.ending),(absolute,start..end,ending));
+                    }
+                    assert!(r.filtered_line(filter,matched.len()).is_none());
+                    // A few current positions including every edge, and ties.
+                    for target in [0,expected.len()/2,expected.len(),127]{
+                        let rank=matched.iter().enumerate().min_by_key(|(_, (i,_))|i.abs_diff(target)).map_or(0,|(rank,_)|rank);
+                        assert_eq!(r.filtered_line_near(filter,target),rank);
+                    }
+                }
+            }
+        }
+    }
+    let mut r=Reader::new();r.load(b"x\0y",false);
+    for filter in [All,Content,Empty,Lf,CrLf,NoBreak]{
+        assert_eq!(r.filtered_line_count(filter),0);assert!(r.filtered_line(filter,0).is_none());
+    }
+}
