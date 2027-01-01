@@ -124,7 +124,10 @@ fn main()->io::Result<()> {
      for encoding in [RangeEncoding::Hex,RangeEncoding::Decimal]{
         let pages=reader.line_window(index,encoding,0).map_or(0,|window|window.pages);
         for page in 0..=pages{
-            emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderRangePreview(encoding,page,RangeSource::Line(index,files_browser::reader::lines::LineFilter::All)),None,b" "))?;count+=1;
+            let source=RangeSource::Line(index,files_browser::reader::lines::LineFilter::All);
+            for view in [Page::ReaderRangePreview(encoding,page,source),Page::ReaderPreviewChecksum(encoding,page,source)]{
+                emit(&mut out,files_browser_view::reader_fields(&reader,view,None,b" "))?;count+=1;
+            }
         }
      }
     }
@@ -192,7 +195,9 @@ fn main()->io::Result<()> {
                         for encoding in [RangeEncoding::Hex,RangeEncoding::Decimal]{
                             let pages=reader.match_window(encoding,0).map_or(0,|window|window.pages);
                             for page in 0..=pages{
-                                emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderRangePreview(encoding,page,RangeSource::Match),None,b" "))?;count+=1;
+                                for view in [Page::ReaderRangePreview(encoding,page,RangeSource::Match),Page::ReaderPreviewChecksum(encoding,page,RangeSource::Match)]{
+                                    emit(&mut out,files_browser_view::reader_fields(&reader,view,None,b" "))?;count+=1;
+                                }
                             }
                         }
                         reader.move_match_cursor(1);
