@@ -285,6 +285,18 @@ file operation or separate compositor is introduced. The optional Slint
 pilot is unchanged. Host and target-link evidence is not actual guest
 acceptance; exact physical QEMU review/use remains pending on the future PR.
 
+After an explicit **Use Result** from a unit or percentage review, open
+Hist → **Recover**. Value Recovery shows the live entry and exact Undo
+(or Redo) target, including trailing fractional zeroes, signed zero,
+entry status and the prior repeat state. Only a separate **Restore**
+swaps the two entry states; Back is initially focused and never applies
+recovery. Restoration leaves both history lists and memory registers
+untouched, and can be reversed until another entry changes, a separate
+history result or memory recall replaces it, or Clear List removes its
+repeat reference. A newer actual transformation supersedes the old
+recovery. A missing point is shown explicitly and Restore is disabled.
+There is no disk history or persistence.
+
 The calculator also has a session-only **Memory** register under **Hist → Memory**.
 Store or add/subtract the current valid signed number using checked 32-bit arithmetic.
 An overflowing memory operation leaves the previous register unchanged. Recall is

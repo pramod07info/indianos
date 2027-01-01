@@ -715,6 +715,11 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         if suffix=="policy":x,offset,count=42,157,306
         else:x,offset,count=174,{"before":249,"numerator":226,"denominator":203,"after":180}[suffix],174
         y=height-offset
+    elif field.startswith("transform-recovery-"):
+        suffix=field.removeprefix("transform-recovery-")
+        x,offset,count={"current":(174,249,174),"next":(174,203,174),
+                        "next-label":(42,203,124),"note":(42,157,306)}[suffix]
+        y=height-offset
     elif field.startswith("percent-summary-"):
         suffix=field.removeprefix("percent-summary-")
         if suffix in ("base","input"):
@@ -976,7 +981,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected", "organizer-drag-snap-on", "organizer-drag-lock-files-on", "drag-settings-snap-on", "drag-settings-files-locked", "drag-settings-term-locked")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "percent-review-", "percent-summary-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
+    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "percent-review-", "percent-summary-", "transform-recovery-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "palette-visibility-result",
@@ -6256,6 +6261,22 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     applied_percent=shot("percent-explicit-use")
     verify_text_pixels(applied_percent,"decimal-calc-value","170")
     verify_text_pixels(applied_percent,"decimal-calc-status","PERCENT EXACT")
+    click(utility_park,(310,height-274));click(utility_park,(300,height-274))
+    recover_percent=shot("percent-value-recovery")
+    verify_text_pixels(recover_percent,"settings-title","VALUE RECOVERY")
+    for field,value in (("current","170"),("next-label","UNDO TO"),("next","15"),("note","MEMORY AND HISTORY KEPT")):
+        verify_text_pixels(recover_percent,"transform-recovery-"+field,value)
+    enter_utility("9","x","equal")
+    click(utility_park,(250,height-90))
+    undone_percent=shot("percent-value-undo")
+    for field,value in (("current","15"),("next-label","REDO TO"),("next","170")):
+        verify_text_pixels(undone_percent,"transform-recovery-"+field,value)
+    click(utility_park,(250,height-90))
+    redone_percent=shot("percent-value-redo")
+    verify_text_pixels(redone_percent,"transform-recovery-current","170")
+    verify_text_pixels(redone_percent,"transform-recovery-next-label","UNDO TO")
+    click(utility_park,(100,height-90));click(utility_park,(100,height-90))
+    verify_text_pixels(shot("percent-value-redone-kept"),"decimal-calc-value","170")
     # Restore the independent decimal expression expected by the later mode test.
     enter_utility("x","9","shift-equal","1")
     click(utility_park,(310,height-62)) # Return to the original integer entry.

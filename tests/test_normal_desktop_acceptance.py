@@ -1881,8 +1881,8 @@ class NormalDesktopControls(unittest.TestCase):
             # exact retained history after explicit Clear. Keep all earlier
             # checks and require this new ordered sequence independently.
             # Division/remainder adds 33 actual quotient/rational/decimal and return checks.
-            # Percentage tools add fourteen review/cancellation/use and fourteen compare-all assertions.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 765)
+            # Percentage tools add fourteen review/cancellation/use, fourteen compare-all and eleven value recovery assertions.
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 776)
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
                     ("calculator-history-result","16")]
@@ -1930,6 +1930,12 @@ class NormalDesktopControls(unittest.TestCase):
                 ("percent-review-result","30"),("percent-review-accuracy","EXACT RESULT"),
                 ("percent-review-formula","BASE X RATE / 100"),("settings-title","PERCENT SUBTRACT"),
                 ("percent-review-result","170"),("decimal-calc-value","170"),("decimal-calc-status","PERCENT EXACT"),
+                ("settings-title","VALUE RECOVERY"),("transform-recovery-current","170"),
+                ("transform-recovery-next-label","UNDO TO"),("transform-recovery-next","15"),
+                ("transform-recovery-note","MEMORY AND HISTORY KEPT"),("transform-recovery-current","15"),
+                ("transform-recovery-next-label","REDO TO"),("transform-recovery-next","170"),
+                ("transform-recovery-current","170"),("transform-recovery-next-label","UNDO TO"),
+                ("decimal-calc-value","170"),
             ]
             self.assertTrue(any(actual[i:i+len(percent)]==percent for i in range(len(actual))))
             self.assertTrue(any(actual[i:i+2]==[("decimal-calc-first","9"),("decimal-calc-value","1")] for i in range(len(actual))))
