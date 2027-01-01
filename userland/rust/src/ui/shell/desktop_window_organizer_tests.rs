@@ -1572,3 +1572,27 @@ fn reset_drag_preferences_is_reversible_and_independent_of_placement_history_and
   assert!(!m.organizer.drag_preferences().enabled);assert_eq!(positions(&m),baseline);
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn consolidated_drag_controls_share_real_preferences_and_return_to_precision_anchor(){
+ for (width,height) in [(640,480),(1280,800)]{
+  let mut m=Manager::new(&fixture(width,height).wire()).unwrap();
+  let before=positions(&m);
+  click(&mut m,602,height-24);click(&mut m,94,height-161);click(&mut m,500,height-296);
+  assert_eq!(m.organizer.page,Some(OrganizerPage::DragSettings));
+  assert_eq!(m.organizer.drag_preferences(),drag_snap::Preferences::default());
+  for (x,y) in [(94,height-254),(275,height-254),(475,height-254),(94,height-217),(275,height-217),(475,height-217)]{
+   click(&mut m,x,y);
+  }
+  let expected=drag_snap::Preferences{enabled:true,strength:drag_snap::Strength::Wide,scope:drag_snap::Scope::WorkArea,axis:drag_snap::Axis::Horizontal,locked:[true,true]};
+  assert_eq!(m.organizer.drag_preferences(),expected);assert_eq!(positions(&m),before);
+  click(&mut m,475,height-72);assert_eq!(m.organizer.drag_preferences(),drag_snap::Preferences::default());
+  m.control(b"K\n").unwrap();assert_eq!(m.organizer.drag_preferences(),expected);
+  click(&mut m,94,height-72);
+  assert_eq!(m.organizer.page,Some(OrganizerPage::Precision));
+  assert_eq!(m.launcher_focus,m.launcher_choices().iter().position(|&(_,a,_,_)|matches!(a,super::LauncherAction::OrganizerAction(Organize::Page(OrganizerPage::DragSettings)))));
+  m.control(b"K\n").unwrap();assert_eq!(m.organizer.page,Some(OrganizerPage::DragSettings));
+  assert_eq!(m.organizer.drag_preferences(),expected);assert_eq!(positions(&m),before);
+ }
+}

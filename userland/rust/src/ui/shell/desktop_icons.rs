@@ -86,7 +86,7 @@ pub(super) fn organizer(page: OrganizerPage) -> Icon {
         OrganizerPage::Memory => Icon::Save,
         OrganizerPage::Review | OrganizerPage::SavedMap => Icon::Compare,
         OrganizerPage::Precision => Icon::Move,
-        OrganizerPage::Alignment => Icon::Align,
+        OrganizerPage::Alignment | OrganizerPage::DragSettings => Icon::Align,
     }
 }
 

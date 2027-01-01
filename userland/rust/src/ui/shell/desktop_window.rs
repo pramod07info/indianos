@@ -118,6 +118,8 @@ enum OrganizerPage { Home, Placement, Memory,
  FocusMode,
  #[cfg(not(feature="slint-about"))]
  Visibility,
+ #[cfg(not(feature="slint-about"))]
+ DragSettings,
  Precision, Alignment }
 #[derive(Clone,Copy)]
 enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swap,
@@ -716,7 +718,7 @@ const ORGANIZER_PAIR_FIT:[LauncherChoice;7]=[
 const fn precision_choice(x:i32,y:i32,op:Organize,label:&'static [u8],selected:&'static [u8])->LauncherChoice{
  ((x,y,180,32),OrganizerAction(op),label,selected)
 }
-const ORGANIZER_PRECISION:[LauncherChoice;if cfg!(feature="slint-about"){10}else{15}]=[
+const ORGANIZER_PRECISION:[LauncherChoice;if cfg!(feature="slint-about"){10}else{16}]=[
  precision_choice(32,270,Organize::Nudge(-1,0),b"MOVE LEFT",b""),
  precision_choice(224,270,Organize::Nudge(1,0),b"MOVE RIGHT",b""),
  precision_choice(416,270,Organize::Step(1),b"STEP 1 PX",b"STEP 1 PX ON"),
@@ -736,7 +738,20 @@ const ORGANIZER_PRECISION:[LauncherChoice;if cfg!(feature="slint-about"){10}else
  ((224,89,180,32),OrganizerAction(Organize::ToggleDragLock(1)),b"TERM DRAG ON",b"TERM LOCKED"),
  #[cfg(not(feature="slint-about"))]
  ((416,89,196,32),OrganizerAction(Organize::ResetDrag),b"RESET DRAG",b""),
+ #[cfg(not(feature="slint-about"))]
+ ((416,308,196,26),OrganizerAction(Organize::Page(OrganizerPage::DragSettings)),b"DRAG SETTINGS",b""),
  ((32,172,180,22),OrganizerAction(Organize::Return),b"BACK",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const ORGANIZER_DRAG_SETTINGS:[LauncherChoice;8]=[
+ ((32,270,180,32),OrganizerAction(Organize::ToggleDragSnap),b"DRAG SNAP OFF",b"DRAG SNAP ON"),
+ ((224,270,180,32),OrganizerAction(Organize::CycleDragStrength),b"SNAP 8 PX",b""),
+ ((416,270,196,32),OrganizerAction(Organize::CycleDragScope),b"SNAP BOTH",b""),
+ ((32,233,180,32),OrganizerAction(Organize::CycleDragAxis),b"AXIS FREE",b""),
+ ((224,233,180,32),OrganizerAction(Organize::ToggleDragLock(0)),b"FILES DRAG ON",b"FILES LOCKED"),
+ ((416,233,196,32),OrganizerAction(Organize::ToggleDragLock(1)),b"TERM DRAG ON",b"TERM LOCKED"),
+ ((416,89,196,32),OrganizerAction(Organize::ResetDrag),b"RESET DRAG",b""),
+ ((32,89,180,32),OrganizerAction(Organize::Return),b"BACK",b""),
 ];
 const ORGANIZER_ALIGNMENT:[LauncherChoice;if cfg!(feature="slint-about"){7}else{9}]=[
  precision_choice(32,270,Organize::Align(0),b"ALIGN LEFT",b""),
@@ -1876,6 +1891,8 @@ impl Manager{
    OrganizerPage::FocusMode=>&ORGANIZER_FOCUS,
    #[cfg(not(feature="slint-about"))]
    OrganizerPage::Visibility=>&ORGANIZER_VISIBILITY,
+   #[cfg(not(feature="slint-about"))]
+   OrganizerPage::DragSettings=>&ORGANIZER_DRAG_SETTINGS,
    OrganizerPage::Memory=>ORGANIZER_MEMORY,
    #[cfg(not(feature="slint-about"))]
    OrganizerPage::Review=>&ORGANIZER_REVIEW,
@@ -2969,6 +2986,12 @@ impl Manager{
     },
     Organize::Return=>{
      #[cfg(not(feature="slint-about"))]
+     if self.organizer.page==Some(OrganizerPage::DragSettings){
+      self.organizer.page=Some(OrganizerPage::Precision);self.organizer.message=b"";
+      self.launcher_focus=self.launcher_choices().iter().position(|&(_,a,_,_)|matches!(a,OrganizerAction(Organize::Page(OrganizerPage::DragSettings))));
+      return;
+     }
+     #[cfg(not(feature="slint-about"))]
      if self.organizer.page==Some(OrganizerPage::Visibility)&&self.tour_organizer_return&&self.help_course.lesson()==12{
       self.set_launcher(true);self.settings=Some(SettingsPage::Guide(help::Page::Course));self.launcher_focus=Some(5);return;
      }
@@ -3929,6 +3952,8 @@ impl Manager{
      #[cfg(not(feature="slint-about"))]
      OrganizerPage::Visibility=>b"WINDOW VISIBILITY",
      #[cfg(not(feature="slint-about"))]
+     OrganizerPage::DragSettings=>b"DRAG SETTINGS",
+     #[cfg(not(feature="slint-about"))]
      OrganizerPage::PairMap=>b"PAIR MAP",
      OrganizerPage::Memory=>b"LAYOUT MEMORY",
      #[cfg(not(feature="slint-about"))]
@@ -3989,7 +4014,7 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    let large_session=self.session.is_some()&&self.access_tools.large_labels();
    #[cfg(not(feature="slint-about"))]
-   let large_focus=matches!(self.organizer.page,Some(OrganizerPage::FocusMode|OrganizerPage::Visibility))&&self.access_tools.large_labels();
+   let large_focus=matches!(self.organizer.page,Some(OrganizerPage::FocusMode|OrganizerPage::Visibility|OrganizerPage::DragSettings))&&self.access_tools.large_labels();
    #[cfg(feature="slint-about")]
    let large_focus=false;
    #[cfg(feature="slint-about")]
@@ -4106,12 +4131,18 @@ impl Manager{
      else if mode.can_restore(&self.frame,tiled){b"SWITCH OR RESTORE"}
      else if mode.has_reference(){b"STALE RESTORE REF"}
      else{b"CHOOSE FOCUS APP"}
-    }else if page==OrganizerPage::Visibility{if !self.organizer.message.is_empty(){self.organizer.message}else if self.floating.is_some(){b"HIDE RESTORES FLOATING"}else{b"CLIENTS RETAINED"}}else{status};
+    }else if page==OrganizerPage::Visibility{if !self.organizer.message.is_empty(){self.organizer.message}else if self.floating.is_some(){b"HIDE RESTORES FLOATING"}else{b"CLIENTS RETAINED"}}else if page==OrganizerPage::DragSettings{if self.organizer.message.is_empty(){b"NO POSITION CHANGES"}else{self.organizer.message}}else{status};
     #[cfg(not(feature="slint-about"))]
     if large_focus{dock_quick::fitted_label(&mut r,270,h-131,336,status,true,ink);}
     else{r.text(270,h-127,status,ink);}
     #[cfg(feature="slint-about")]
     r.text(270,h-127,status,ink);
+    #[cfg(not(feature="slint-about"))]
+    if page==OrganizerPage::DragSettings{
+     let large=self.access_tools.large_labels();
+     dock_quick::fitted_label(&mut r,42,h-198,564,b"TITLE DRAG PREFERENCES",large,ink);
+     dock_quick::fitted_label(&mut r,42,h-175,564,b"EXPLICIT PLACEMENT STILL WORKS",large,ink);
+    }
     #[cfg(not(feature="slint-about"))]
     if page==OrganizerPage::Visibility{
      let large=self.access_tools.large_labels();
@@ -4828,7 +4859,7 @@ impl Manager{
      r.text(42,h-213,b"TAB ENTER  A CLOSE",ink);
     }else if matches!(self.organizer.page,Some(OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap|OrganizerPage::SavedMap|OrganizerPage::PairFit|OrganizerPage::PairMap)){
      r.text(42,h-62,b"TAB ENTER  A CLOSE",ink);
-    }else if matches!(self.organizer.page,Some(OrganizerPage::Home|OrganizerPage::Visibility|OrganizerPage::Precision)){
+    }else if matches!(self.organizer.page,Some(OrganizerPage::Home|OrganizerPage::Visibility|OrganizerPage::Precision|OrganizerPage::DragSettings)){
      // Home has three bottom-row controls. Keep the footer between
      // live status and that row; enlarged 21px labels must not share it.
      r.text(42,h-108,hint,ink);
