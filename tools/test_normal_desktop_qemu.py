@@ -747,6 +747,10 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x,offset,count={"register":(174,249,174),"input":(174,226,174),"next":(174,203,174),
                         "next-label":(42,203,124),"status":(42,203,306)}[suffix]
         y=height-offset
+    elif field=="decimal-history-title":
+        x,y,count=36,height-281,204
+    elif field in ("decimal-history-recover-label","decimal-history-remove-label"):
+        x,y,count=258,height-284,80
     elif field.startswith("decimal-history-"):
         suffix=field.removeprefix("decimal-history-")
         if suffix=="accuracy":
@@ -965,7 +969,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     x, y = x + offset[0], y + offset[1]
     if x < 0 or y < 0 or x + count > image[0] or y + 14 > image[1]:
         raise AssertionError("translated graphical text field exceeds framebuffer")
-    pitch = 11 if field in ("calculator-memory-sub-label","converter-hex-bases") else 12
+    pitch = 11 if field in ("calculator-memory-sub-label","converter-hex-bases","decimal-history-recover-label") else 12
     if not expected or not expected.isascii() or ((len(expected) - 1) * pitch + 10 if pitch == 11 else len(expected) * 12) > count:
         raise AssertionError("unsupported graphical text expectation")
     if document_face and (field!="terminal" or offset not in ((0,-58),(0,-38),(0,-19))):
@@ -6162,11 +6166,13 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(truncated_decimal,"decimal-calc-status","RESULT TRUNCATED")
     click(utility_park,(310,height-274))
     decimal_list=shot("decimal-history-list")
-    verify_text_pixels(decimal_list,"settings-title","DECIMAL HISTORY")
+    verify_text_pixels(decimal_list,"decimal-history-title","DECIMAL HISTORY")
+    verify_text_pixels(decimal_list,"decimal-history-recover-label","RECOVER")
     verify_text_pixels(decimal_list,"calculator-history-row-0","1 TRUNC 2.333")
     click(utility_park,(100,height-236))
     decimal_record=shot("decimal-history-item")
-    verify_text_pixels(decimal_record,"settings-title","DECIMAL ITEM")
+    verify_text_pixels(decimal_record,"decimal-history-title","DECIMAL ITEM")
+    verify_text_pixels(decimal_record,"decimal-history-remove-label","REMOVE")
     for field,value in (("first","7"),("operator","DIV"),("second","3"),("result","2.333"),
                         ("accuracy","TRUNCATED 3 PLACES")):
         verify_text_pixels(decimal_record,"decimal-history-"+field,value)
@@ -6327,6 +6333,26 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_text_pixels(shot("percent-value-redone-kept"),"decimal-calc-value","170")
     # Restore the independent decimal expression expected by the later mode test.
     enter_utility("x","9","shift-equal","1")
+    click(utility_park,(310,height-274));click(utility_park,(100,height-203));click(utility_park,(300,height-274))
+    remove_decimal=shot("decimal-history-remove-preview")
+    verify_text_pixels(remove_decimal,"settings-title","REMOVE DEC ITEM")
+    verify_text_pixels(remove_decimal,"decimal-history-result","2.333")
+    verify_text_pixels(remove_decimal,"decimal-history-accuracy","TRUNCATED 3 PLACES")
+    press("ret",selected)
+    verify_text_pixels(shot("decimal-history-remove-cancel"),"decimal-history-title","DECIMAL ITEM")
+    click(utility_park,(300,height-274));click(utility_park,(250,height-90))
+    verify_text_pixels(shot("decimal-history-removed"),"calculator-history-row-1","2 RESULT 0.3")
+    click(utility_park,(300,height-274));click(utility_park,(100,height-56))
+    restore_decimal=shot("decimal-history-restore-preview")
+    verify_text_pixels(restore_decimal,"settings-title","REMOVED DEC ITEM")
+    verify_text_pixels(restore_decimal,"decimal-history-result","2.333")
+    verify_text_pixels(restore_decimal,"decimal-history-accuracy","TRUNCATED 3 PLACES")
+    click(utility_park,(250,height-90))
+    verify_text_pixels(shot("decimal-history-restored"),"calculator-history-row-1","2 TRUNC 2.333")
+    click(utility_park,(100,height-90))
+    retained_decimal=shot("decimal-history-remove-pending-kept")
+    verify_text_pixels(retained_decimal,"decimal-calc-first","9")
+    verify_text_pixels(retained_decimal,"decimal-calc-value","1")
     click(utility_park,(310,height-62)) # Return to the original integer entry.
     integer_again=shot("decimal-mode-integer-return")
     for field,value in (("title","CALCULATOR"),("first","9"),("operator","ADD"),

@@ -144,7 +144,7 @@ def literal_pixel_expectation_errors(source):
             yield f"{prefix}: {exc}"
             continue
         # The explicitly condensed Memory and Hex review controls use 11px pitch.
-        required = (len(label)-1)*11+10 if field.value in ("calculator-memory-sub-label","converter-hex-bases") else len(label)*12
+        required = (len(label)-1)*11+10 if field.value in ("calculator-memory-sub-label","converter-hex-bases","decimal-history-recover-label") else len(label)*12
         if required > count:
             yield f"{prefix}: label exceeds {field.value} width"
         offset = node.args[3] if len(node.args) > 3 else None
@@ -1882,7 +1882,7 @@ class NormalDesktopControls(unittest.TestCase):
             # checks and require this new ordered sequence independently.
             # Division/remainder adds 33 actual quotient/rational/decimal and return checks.
             # Percentage tools add fourteen review/cancellation/use, fourteen compare-all and eleven value recovery assertions.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 776)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 789)
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
                     ("calculator-history-result","16")]
@@ -1938,6 +1938,14 @@ class NormalDesktopControls(unittest.TestCase):
                 ("decimal-calc-value","170"),
             ]
             self.assertTrue(any(actual[i:i+len(percent)]==percent for i in range(len(actual))))
+            removal=[("settings-title","REMOVE DEC ITEM"),("decimal-history-result","2.333"),
+                     ("decimal-history-accuracy","TRUNCATED 3 PLACES"),("decimal-history-title","DECIMAL ITEM"),
+                     ("calculator-history-row-1","2 RESULT 0.3"),("settings-title","REMOVED DEC ITEM"),
+                     ("decimal-history-result","2.333"),("decimal-history-accuracy","TRUNCATED 3 PLACES"),
+                     ("calculator-history-row-1","2 TRUNC 2.333"),("decimal-calc-first","9"),("decimal-calc-value","1")]
+            self.assertTrue(any(actual[i:i+len(removal)]==removal for i in range(len(actual))))
+            self.assertIn(("decimal-history-recover-label","RECOVER"),actual)
+            self.assertIn(("decimal-history-remove-label","REMOVE"),actual)
             self.assertTrue(any(actual[i:i+2]==[("decimal-calc-first","9"),("decimal-calc-value","1")] for i in range(len(actual))))
 
 

@@ -297,6 +297,18 @@ repeat reference. A newer actual transformation supersedes the old
 recovery. A missing point is shown explicitly and Restore is disabled.
 There is no disk history or persistence.
 
+From Decimal History, inspect a particular record and explicitly choose
+**Remove** in its title band. The separate confirmation displays the exact
+operands, operation, result and accuracy; Cancel is initially selected.
+Removal compacts only this four-entry list. Neither the pending calculation
+nor current value, conversion recovery or memory changes. In Hist →
+Recover → **History Undo**, inspect the most recent removed record and
+explicitly Restore it at its original slot once. Another actual removal,
+successful calculation or Clear List supersedes the recovery point; an
+unsuccessful calculation or preview/cancel does not. The same bounded
+record-list mutation is shared with the Integer calculator, but the lists
+and recovery are separate.
+
 The calculator also has a session-only **Memory** register under **Hist → Memory**.
 Store or add/subtract the current valid signed number using checked 32-bit arithmetic.
 An overflowing memory operation leaves the previous register unchanged. Recall is
