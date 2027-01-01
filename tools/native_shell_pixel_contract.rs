@@ -125,6 +125,17 @@ fn main(){
         click(&mut reset,475,h-72);click(&mut reset,602,h-24);
         capture(&mut reset,out,"drag-reset-final");
 
+        let mut settings=manager(w,h);
+        capture(&mut settings,out,"drag-settings-baseline");
+        click(&mut settings,602,h-24);click(&mut settings,94,h-161);click(&mut settings,500,h-296);
+        capture(&mut settings,out,"drag-settings-default");
+        for (x,y) in [(94,h-254),(275,h-254),(475,h-254),(94,h-217),(275,h-217),(475,h-217)]{click(&mut settings,x,y);}
+        capture(&mut settings,out,"drag-settings-changed");
+        click(&mut settings,475,h-72);capture(&mut settings,out,"drag-settings-reset");
+        settings.control(b"K\n").unwrap();capture(&mut settings,out,"drag-settings-undone");
+        click(&mut settings,475,h-72);click(&mut settings,94,h-72);click(&mut settings,602,h-24);
+        capture(&mut settings,out,"drag-settings-final");
+
         let mut visibility=manager(w,h);
         capture(&mut visibility,out,"visibility-baseline");
         click(&mut visibility,602,h-24);click(&mut visibility,500,h-296);

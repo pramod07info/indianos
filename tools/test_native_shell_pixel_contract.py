@@ -52,6 +52,15 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(frame("drag-reset-undone"),"organizer-drag-lock-files-on","FILES LOCKED")
     if frame("drag-reset-final")!=frame("drag-reset-baseline"):
         raise AssertionError("Reset drag preferences moved a client")
+    for name in ("drag-settings-default","drag-settings-reset","drag-settings-changed","drag-settings-undone"):
+        f=frame(name)
+        verify_text_pixels(f,"organizer-title","DRAG SETTINGS")
+        changed=name in ("drag-settings-changed","drag-settings-undone")
+        expected=(("snap-on","DRAG SNAP ON"),("range","SNAP 16 PX"),("scope","SNAP AREA"),("axis","AXIS X"),("files-locked","FILES LOCKED"),("term-locked","TERM LOCKED")) if changed else (("snap-off","DRAG SNAP OFF"),("range","SNAP 8 PX"),("scope","SNAP BOTH"),("axis","AXIS FREE"),("files-free","FILES DRAG ON"),("term-free","TERM DRAG ON"))
+        for field,label in expected:
+            verify_text_pixels(f,"drag-settings-"+field,label)
+    if frame("drag-settings-final")!=frame("drag-settings-baseline"):
+        raise AssertionError("Consolidated preferences failed exact baseline recovery")
     result=frame("visibility-command-result")
     verify_text_pixels(result,"palette-visibility-result","WINDOW VISIBILITY")
     verify_text_pixels(result,"palette-count","1 RESULTS  1/1 ")

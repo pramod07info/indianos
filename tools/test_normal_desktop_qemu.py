@@ -610,6 +610,14 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         y = height - offset
     elif field in ("organizer-drag-snap-off","organizer-drag-snap-on"):
         x,y,count=234,height-80,144 if field.endswith("-on") else 156
+    elif field.startswith("drag-settings-"):
+        x,off,count={
+            "snap-off":(42,261,156), "snap-on":(42,261,144),
+            "range":(234,261,120),"scope":(426,261,108),"axis":(42,224,108),
+            "files-free":(234,224,156),"files-locked":(234,224,144),
+            "term-free":(426,224,144),"term-locked":(426,224,132),
+        }[field.removeprefix("drag-settings-")]
+        y=height-off
     elif field == "organizer-drag-reset":
         x,y,count=426,height-80,120
     elif field in ("organizer-drag-lock-files-on","organizer-drag-lock-files-off"):
@@ -948,14 +956,14 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "appearance-pearl", "appearance-aurora", "appearance-prism", "appearance-workgrid",
                           "settings-accessibility-contrast-title", "settings-about-contrast-title",
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
-                          "switcher-terminal-geometry-selected", "organizer-drag-snap-on", "organizer-drag-lock-files-on")
+                          "switcher-terminal-geometry-selected", "organizer-drag-snap-on", "organizer-drag-lock-files-on", "drag-settings-snap-on", "drag-settings-files-locked", "drag-settings-term-locked")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
     if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "palette-visibility-result",
             "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
-            "organizer-drag-snap-off", "organizer-drag-lock-files-off", "organizer-drag-reset", "organizer-drag-strength", "organizer-drag-scope", "organizer-drag-axis", "organizer-visibility-files-state", "organizer-visibility-term-state", "organizer-visibility-history-status", "organizer-visibility-undo-files", "organizer-visibility-undo-term", "organizer-visibility-redo-files", "organizer-visibility-redo-term", "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
+            "organizer-drag-snap-off", "organizer-drag-lock-files-off", "organizer-drag-reset", "drag-settings-snap-off", "drag-settings-range", "drag-settings-scope", "drag-settings-axis", "drag-settings-files-free", "drag-settings-term-free", "organizer-drag-strength", "organizer-drag-scope", "organizer-drag-axis", "organizer-visibility-files-state", "organizer-visibility-term-state", "organizer-visibility-history-status", "organizer-visibility-undo-files", "organizer-visibility-undo-term", "organizer-visibility-redo-files", "organizer-visibility-redo-term", "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-match-reason", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-detail-wide", "status-tray-badge", "organizer-review-live",
             "dock-pins-title", "dock-preset-title", "dock-pins-redo", "dock-pins-swap", "recipe-slot-a", "recipe-slot-b",
@@ -7289,6 +7297,23 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     click(475,72);click(602,24);move_pointer(session,pointer,center);pointer=center
     if shot("drag-reset-final")!=baseline:
         raise AssertionError("Reset drag preferences changed a retained client")
+
+    # Consolidated controls expose the same drag preferences without
+    # forcing navigation among the three older quick-control pages.
+    click(602,24);click(94,161);click(500,296);park_preview()
+    settings=shot("drag-settings-default")
+    verify_text_pixels(settings,"organizer-title","DRAG SETTINGS")
+    for field,label in (("snap-off","DRAG SNAP OFF"),("range","SNAP 8 PX"),("scope","SNAP BOTH"),("axis","AXIS FREE"),("files-free","FILES DRAG ON"),("term-free","TERM DRAG ON")):
+        verify_text_pixels(settings,"drag-settings-"+field,label)
+    click(275,217);park_preview()
+    verify_text_pixels(shot("drag-settings-files-locked"),"drag-settings-files-locked","FILES LOCKED")
+    click(475,72);park_preview()
+    verify_text_pixels(shot("drag-settings-reset"),"drag-settings-files-free","FILES DRAG ON")
+    click(94,72);park_preview()
+    verify_text_pixels(shot("drag-settings-return"),"organizer-title","PRECISION MOVE")
+    click(602,24);move_pointer(session,pointer,center);pointer=center
+    if shot("drag-settings-final")!=baseline:
+        raise AssertionError("Consolidated preference controls changed desktop geometry")
 
     # Dedicated ordinary visibility controls are not a Focus Layout
     # preview. They retain client contents, preserve legal positions,
