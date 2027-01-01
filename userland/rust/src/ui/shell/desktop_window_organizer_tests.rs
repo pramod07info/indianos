@@ -1382,3 +1382,39 @@ fn visibility_history_is_invalidated_after_external_focus_or_geometry_and_tiled_
  assert!(!m.organizer.enabled(Organize::VisibilityReplay(false),&m.frame,false));
  assert_eq!(m.organizer.message,b"FLOATING RESTORED");
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn enlarged_visibility_history_labels_and_states_fit_both_palettes_and_viewports(){
+ use super::{font,HIGH_CONTRAST,STRONG_FOCUS};
+ for (width,height) in [(640,480),(1280,800)]{
+  for access in [0,HIGH_CONTRAST|STRONG_FOCUS]{
+   let mut m=Manager::new(&fixture(width,height).wire()).unwrap();m.access=access;
+   m.access_tools.apply(super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+   click(&mut m,602,height-24);click(&mut m,500,height-296);click(&mut m,94,height-254);
+   pointer(&mut m,width-8,100,false);
+   let ink=if access==0{0x263550}else{0xffffff};
+   let fields:[(usize,u16,usize,&[u8]);6]=[
+    (36,height-298,252,b"WINDOW VISIBILITY"),
+    (150,height-154,150,b"MINIMIZED"),
+    (420,height-154,150,b"ACTIVE"),
+    (234,height-84,160,b"UNDO VIS"),
+    (426,height-84,176,b"REDO VIS"),
+    (270,height-131,336,b"CLIENTS RETAINED"),
+   ];
+   for (x,y,span,label) in fields{
+    let scale=if label.len()*18<=span{3}else{2};
+    let pitch=if label.len()*6*scale<=span{6*scale}else{5*scale+1};
+    for dy in 0..21{
+     let mut row=vec![0u32;width as usize];
+     m.render_row(y+dy as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     for col in 0..span{
+      let i=col/pitch;let bit=col%pitch;
+      let expected=i<label.len()&&bit<5*scale&&font::glyph(label[i])[dy/3]&(1<<(4-bit/scale))!=0;
+      assert_eq!(row[x+col]==ink,expected,"{width} {access} {x} {dy} {col}");
+     }
+    }
+   }
+  }
+ }
+}
