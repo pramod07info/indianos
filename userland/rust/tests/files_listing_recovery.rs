@@ -2467,7 +2467,7 @@ fn native_logical_line_views_distinguish_wrapping_endings_and_exact_jumps(){
     assert_eq!(summary.map(|f|f.bytes().to_vec()),[
         b"READER TEXT LINES".to_vec(),b"LINES 3 ROWS 4".to_vec(),b"LF 1 CRLF 1".to_vec(),
         b"EMPTY 1 TABS 1".to_vec(),b"LONGEST 26 BYTES".to_vec(),b"CAPTURE COMPLETE".to_vec(),
-        b"L LIST          BACK".to_vec(),
+        b"L LIST G LONG   BACK".to_vec(),
     ]);
     assert_eq!(r.logical_line_at_location(),0);
     let list=reader_fields(&r,Page::ReaderLineList(2),None,b" ");
@@ -2560,4 +2560,23 @@ fn reader_go_to_logical_line_is_distinct_from_wrapped_rows_and_rejects_truncated
     r.choose_jump(JumpUnit::Line);r.digit(b'0');assert!(!r.submit_jump());
     r.load(b"\0abc",false);r.choose_jump(JumpUnit::Line);r.digit(b'1');
     assert!(!r.submit_jump());assert_eq!(r.location(),0);
+}
+
+#[test]
+fn longest_line_preview_selects_first_tie_and_nearest_uses_real_read_location(){
+    use files_browser::reader::{Reader,JumpUnit};
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(b"aa\nlongest\r\nlongest\nlast",false);
+    let summary=r.line_summary().unwrap();assert_eq!(summary.longest,7);assert_eq!(summary.longest_index,Some(1));
+    r.choose_jump(JumpUnit::Byte);for key in b"20"{r.digit(*key);}assert!(r.submit_jump());
+    let before=(r.location(),r.tools.visit_position(),r.tools.anchor,r.tools.end);
+    assert_eq!(r.logical_line_at_location(),3);
+    let longest=reader_fields(&r,Page::ReaderLineList(summary.longest_index.unwrap()),None,b" ");
+    assert_eq!(longest[1].bytes(),b"LINE 2/4 BYTE/LEN");assert_eq!(longest[3].bytes(),b"> 2:3/7 CRLF");
+    let nearest=reader_fields(&r,Page::ReaderLineList(r.logical_line_at_location()),None,b" ");
+    assert_eq!(nearest[1].bytes(),b"LINE 4/4 BYTE/LEN");
+    assert_eq!((r.location(),r.tools.visit_position(),r.tools.anchor,r.tools.end),before);
+    r.load(b"\n\r\n",false);assert_eq!(r.line_summary().unwrap().longest_index,Some(0));
+    r.load(b"",false);assert_eq!(r.line_summary().unwrap().longest_index,None);
+    r.load(b"\0",false);assert!(r.line_summary().is_none());
 }

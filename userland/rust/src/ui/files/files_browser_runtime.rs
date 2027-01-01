@@ -264,7 +264,7 @@ impl Pane {
                 true
             },
             Page::ReaderLines=>{
-                if first{self.reader_tool_key(b'l');}
+                self.reader_tool_key(if first{b'l'}else{b'g'});
                 true
             },
             Page::ReaderLineList(cursor)=>{
@@ -1219,8 +1219,9 @@ impl Pane {
         }
         match self.page {
             Page::ReaderLines=>{
-                if key==b'l'&&self.reader.line_summary().is_some_and(|s|s.lines>0){
-                    self.page=Page::ReaderLineList(self.reader.logical_line_at_location());
+                if let Some(summary)=self.reader.line_summary(){
+                    if key==b'l'&&summary.lines>0{self.page=Page::ReaderLineList(self.reader.logical_line_at_location());}
+                    if key==b'g'{if let Some(index)=summary.longest_index{self.page=Page::ReaderLineList(index);}}
                 }
             },
             Page::ReaderLineList(cursor)=>{
@@ -1232,7 +1233,7 @@ impl Pane {
                     0x0e=>Page::ReaderLineList((cursor+1).min(last)),
                     b'n'=>Page::ReaderLineList((cursor+PAGE_ROWS).min(last)),
                     b'p'=>Page::ReaderLineList(cursor.saturating_sub(PAGE_ROWS)),
-                    b'g'=>Page::ReaderLineList(0),b'e'=>Page::ReaderLineList(last),
+                    b'g'=>Page::ReaderLineList(0),b'e'=>Page::ReaderLineList(last),b'c'=>Page::ReaderLineList(self.reader.logical_line_at_location()),
                     b'r' if self.reader.logical_line_span(cursor).is_some()=>Page::ReaderLineRange(cursor),
                     b'\n' if self.reader.jump_logical_line(cursor)=>{self.set_preview(b"LINE SELECTED");Page::Reader},
                     _=>self.page,

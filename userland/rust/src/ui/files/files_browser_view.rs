@@ -899,7 +899,7 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
                 rows[3].push(b"EMPTY ");rows[3].number(summary.empty);rows[3].push(b" TABS ");rows[3].number(summary.tabs);
                 rows[4].push(b"LONGEST ");rows[4].number(summary.longest);rows[4].push(b" BYTES");
                 rows[5].push(if summary.partial{b"CLIPPED TAIL PARTIAL"}else if reader.clipped(){b"CAPTURE CLIPPED"}else{b"CAPTURE COMPLETE"});
-                rows[6].push(if summary.lines>0{b"L LIST          BACK"}else{b"                BACK"});
+                rows[6].push(if summary.lines>0{b"L LIST G LONG   BACK"}else{b"                BACK"});
             }else{
                 rows[1].push(b"BINARY HEX ONLY");
                 rows[5].push(if reader.clipped(){b"CAPTURE CLIPPED"}else{b"CAPTURE COMPLETE"});
@@ -924,7 +924,7 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
                     }
                 }
             }
-            rows[5].push(if status!=b" "{status}else if reader.clipped(){b"CAPTURE CLIPPED"}else if current>0&&reader.logical_line_span(cursor).is_none(){b"EMPTY LINE NO RANGE"}else{b"UP/DN N/P G/E"});
+            rows[5].push(if status!=b" "{status}else if reader.clipped(){b"CAPTURE CLIPPED"}else if current>0&&reader.logical_line_span(cursor).is_none(){b"EMPTY LINE NO RANGE"}else{b"UP/DN N/P G/E C NEAR"});
             rows[6].push(if current==0{b"                BACK"}else if reader.logical_line_span(cursor).is_some(){b"GO ENT R REVIEW BACK"}else{b"GO ENT N PAGE   BACK"});
         }
         Page::ReaderLineRange(index) => {

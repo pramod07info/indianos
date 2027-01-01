@@ -31,18 +31,18 @@ impl Iterator for Lines<'_>{
 #[derive(Clone,Copy,Debug,Default,PartialEq,Eq)]
 pub struct LineSummary{
     pub lines:usize,pub lf:usize,pub crlf:usize,pub empty:usize,pub tabs:usize,
-    pub longest:usize,pub display_rows:usize,pub partial:bool,
+    pub longest:usize,pub longest_index:Option<usize>,pub display_rows:usize,pub partial:bool,
 }
 pub fn summary(bytes:&[u8],clipped:bool)->LineSummary{
     let mut result=LineSummary::default();
     for line in Lines::new(bytes,clipped){
+        if result.longest_index.is_none()||line.bytes()>result.longest{result.longest_index=Some(result.lines);result.longest=line.bytes();}
         result.lines+=1;
         match line.ending{
             Ending::Lf=>result.lf+=1,Ending::CrLf=>result.crlf+=1,
             Ending::Clipped=>result.partial=true,Ending::Final=>{},
         }
         if line.bytes()==0&&line.ending!=Ending::Clipped{result.empty+=1;}
-        result.longest=result.longest.max(line.bytes());
         result.display_rows+=line.display_rows();
     }
     result.tabs=bytes.iter().filter(|&&b|b==b'\t').count();
@@ -57,14 +57,14 @@ mod tests{
         assert_eq!(summary(b"",false),LineSummary::default());
         let bytes=b"abc\r\n\n\t012345678901234567890\nlast";
         let result=summary(bytes,false);
-        assert_eq!(result,LineSummary{lines:4,lf:2,crlf:1,empty:1,tabs:1,longest:22,display_rows:5,partial:false});
+        assert_eq!(result,LineSummary{lines:4,lf:2,crlf:1,empty:1,tabs:1,longest:22,longest_index:Some(2),display_rows:5,partial:false});
         let lines:Vec<_>=Lines::new(bytes,false).collect();
         assert_eq!(lines.iter().map(|l|l.ending).collect::<Vec<_>>(),[Ending::CrLf,Ending::Lf,Ending::Lf,Ending::Final]);
         assert_eq!(&bytes[lines[3].content.range()],b"last");
         assert_eq!(summary(b"a\n",false).lines,1);
         assert_eq!(summary(b"\r\n",false).empty,1);
         assert_eq!(summary(b"a\n",true).partial,false); // clipped on a full separator
-        assert_eq!(summary(b"a\n\r",true),LineSummary{lines:2,lf:1,crlf:0,empty:0,tabs:0,longest:1,display_rows:2,partial:true});
+        assert_eq!(summary(b"a\n\r",true),LineSummary{lines:2,lf:1,crlf:0,empty:0,tabs:0,longest:1,longest_index:Some(0),display_rows:2,partial:true});
         assert_eq!(Lines::new(b"abc\r",true).next().unwrap().content.range(),0..3);
     }
     #[test]
@@ -85,13 +85,15 @@ mod tests{
                         if b!=b'\n'{continue;}
                         let cr=i>start&&data[i-1]==b'\r';
                         let n=i-start-usize::from(cr);
+                        if expected.longest_index.is_none()||n>expected.longest{expected.longest_index=Some(expected.lines);expected.longest=n;}
                         expected.lines+=1;expected.crlf+=usize::from(cr);expected.lf+=usize::from(!cr);
-                        expected.empty+=usize::from(n==0);expected.longest=expected.longest.max(n);
+                        expected.empty+=usize::from(n==0);
                         expected.display_rows+=(n.max(1)+19)/20;start=i+1;
                     }
                     if start<data.len(){
                         let n=data.len()-start-usize::from(data.last()==Some(&b'\r'));
-                        expected.lines+=1;expected.longest=expected.longest.max(n);
+                        if expected.longest_index.is_none()||n>expected.longest{expected.longest_index=Some(expected.lines);expected.longest=n;}
+                        expected.lines+=1;
                         expected.display_rows+=(n.max(1)+19)/20;expected.partial=clipped;
                     }
                     expected.tabs=data.iter().filter(|&&b|b==b'\t').count();
