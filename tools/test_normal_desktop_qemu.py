@@ -5052,7 +5052,12 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     verify_text_pixels(shot("help-hindi-return"),"settings-title","GETTING STARTED")
     click(park, (100, height - 82))  # Back to Shortcuts.
     click(park, (115, height - 180))  # Open the actual Guided Help practice topic.
+    # Compact center obscures the rightmost feedback glyph. Retain the
+    # full independent text oracle before resuming the original search park.
+    practice_park = (width - 8, height // 2) if width < 1000 else park
+    move_pointer(session, park, practice_park)
     practice = shot("help-practice")
+    move_pointer(session, practice_park, park)
     verify_text_pixels(practice, "settings-title", "INPUT PRACTICE")
     verify_text_pixels(practice, "help-feedback", "TRY KEYS AND TARGET BELOW")
     focus_ack = "desktop Apps keyboard focus advanced"
