@@ -20,6 +20,21 @@ impl Scope {
     fn peer(self)->bool{self!=Self::WorkArea}
 }
 
+/// Optional pointer-motion restriction. Held coordinates stay at the
+/// actual capture origin; magnetic attraction cannot move that axis.
+#[derive(Clone,Copy,Debug,Default,PartialEq,Eq)]
+pub(super) enum Axis { #[default] Free, Horizontal, Vertical }
+impl Axis{
+    pub(super) fn next(self)->Self{match self{Self::Free=>Self::Horizontal,Self::Horizontal=>Self::Vertical,Self::Vertical=>Self::Free}}
+    pub(super) fn label(self)->&'static [u8]{match self{Self::Free=>b"AXIS FREE",Self::Horizontal=>b"AXIS X",Self::Vertical=>b"AXIS Y"}}
+    pub(super) fn restrict(self,next:(u16,u16),origin:(u16,u16))->(u16,u16){
+        match self{Self::Free=>next,Self::Horizontal=>(next.0,origin.1),Self::Vertical=>(origin.0,next.1)}
+    }
+    pub(super) fn moved(self,previous:(u16,u16),next:(u16,u16))->bool {
+        match self{Self::Free=>previous!=next,Self::Horizontal=>previous.0!=next.0,Self::Vertical=>previous.1!=next.1}
+    }
+}
+
 fn axis(raw:i32,min:i32,max:i32,peer:Option<(i32,i32)>,extent:i32,strength:Strength,scope:Scope)->u16{
     let raw=raw.clamp(min,max);
     let mut best=raw;
@@ -85,6 +100,24 @@ mod tests{
             assert_eq!(mode,expected);assert_eq!(mode.label(),label);mode=mode.next();
         }
         assert_eq!(mode,Scope::default());
+    }
+    #[test]
+    fn axis_constraints_preserve_capture_origin_and_ignore_disallowed_pointer_motion(){
+        let origin=(45,75);let next=(0,48);
+        let mut mode=Axis::default();
+        for (expected,label,position,x,y) in [
+            (Axis::Free,b"AXIS FREE".as_slice(),(0,48),true,true),
+            (Axis::Horizontal,b"AXIS X",(0,75),true,false),
+            (Axis::Vertical,b"AXIS Y",(45,48),false,true),
+        ]{
+            assert_eq!(mode,expected);assert_eq!(mode.label(),label);
+            assert_eq!(mode.restrict(next,origin),position);
+            assert_eq!(mode.moved((60,85),(61,85)),x);
+            assert_eq!(mode.moved((60,85),(60,86)),y);
+            assert!(!mode.moved((60,85),(60,85)));
+            mode=mode.next();
+        }
+        assert_eq!(mode,Axis::default());
     }
     #[test]
     fn peer_snap_uses_both_edges_and_ignores_minimized_windows(){
