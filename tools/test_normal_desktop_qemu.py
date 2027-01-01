@@ -597,6 +597,10 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x,y,count=234,height-187,108
     elif field == "organizer-drag-strength":
         x,y,count=426,height-80,120
+    elif field in ("organizer-visibility-undo-files","organizer-visibility-undo-term","organizer-visibility-redo-files","organizer-visibility-redo-term"):
+        x=180 if field.endswith("-files") else 420
+        y=height-(198 if "-undo-" in field else 175)
+        count=108
     elif field == "organizer-visibility-history-status":
         x,y,count=270,height-127,336
     elif field == "organizer-visibility-files-state":
@@ -928,7 +932,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "palette-visibility-result",
             "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
-            "organizer-drag-snap-off", "organizer-drag-strength", "organizer-drag-scope", "organizer-visibility-files-state", "organizer-visibility-term-state", "organizer-visibility-history-status", "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
+            "organizer-drag-snap-off", "organizer-drag-strength", "organizer-drag-scope", "organizer-visibility-files-state", "organizer-visibility-term-state", "organizer-visibility-history-status", "organizer-visibility-undo-files", "organizer-visibility-undo-term", "organizer-visibility-redo-files", "organizer-visibility-redo-term", "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-match-reason", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-detail-wide", "status-tray-badge", "organizer-review-live",
             "dock-pins-title", "dock-preset-title", "dock-pins-redo", "dock-pins-swap", "recipe-slot-a", "recipe-slot-b",
@@ -7209,10 +7213,14 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     hidden=shot("visibility-files-hidden")
     verify_text_pixels(hidden,"organizer-visibility-files-state","MINIMIZED")
     verify_text_pixels(hidden,"organizer-visibility-term-state","ACTIVE")
+    for field,value in (("undo-files","ACTIVE"),("undo-term","VISIBLE"),("redo-files","NONE"),("redo-term","NONE")):
+        verify_text_pixels(hidden,"organizer-visibility-"+field,value)
     click(275,72);park_preview()
     undone=shot("visibility-undo")
     verify_text_pixels(undone,"organizer-visibility-files-state","ACTIVE")
     verify_text_pixels(undone,"organizer-visibility-history-status","VISIBILITY UNDONE")
+    for field,value in (("undo-files","NONE"),("undo-term","NONE"),("redo-files","MINIMIZED"),("redo-term","ACTIVE")):
+        verify_text_pixels(undone,"organizer-visibility-"+field,value)
     acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
     park_preview()
     redone=shot("visibility-redo")

@@ -52,6 +52,12 @@ def verify(output: Path, width: int, height: int) -> None:
         verify_text_pixels(visible,"organizer-title","WINDOW VISIBILITY")
         verify_text_pixels(visible,"organizer-visibility-files-state",files_state)
         verify_text_pixels(visible,"organizer-visibility-term-state",term_state)
+    for name,values in (("visibility-open",("NONE","NONE","NONE","NONE")),
+                        ("visibility-files-hidden",("ACTIVE","VISIBLE","NONE","NONE")),
+                        ("visibility-undo",("NONE","NONE","MINIMIZED","ACTIVE")),
+                        ("visibility-redo",("ACTIVE","VISIBLE","NONE","NONE"))):
+        for field,value in zip(("undo-files","undo-term","redo-files","redo-term"),values):
+            verify_text_pixels(frame(name),"organizer-visibility-"+field,value)
     verify_text_pixels(frame("visibility-undo"),"organizer-visibility-history-status","VISIBILITY UNDONE")
     verify_text_pixels(frame("visibility-redo"),"organizer-visibility-history-status","VISIBILITY REDONE")
     if frame("visibility-final")!=frame("visibility-baseline"):
