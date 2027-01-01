@@ -1191,3 +1191,26 @@ fn native_drag_strength_control_is_session_only_and_independent_of_snap_enable_a
   assert!(!fresh.organizer.drag_snap);assert_eq!(fresh.organizer.drag_strength,drag_snap::Strength::Standard);
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn snap_guide_is_distinct_from_persistent_accessible_window_focus_at_both_viewports(){
+ use super::{HIGH_CONTRAST,STRONG_FOCUS};
+ for (width,height) in [(640,480),(1280,800)]{
+  for access in [0,HIGH_CONTRAST|STRONG_FOCUS]{
+   let mut m=Manager::new(&fixture(width,height).wire()).unwrap();m.access=access;
+   // Existing accessibility window-focus control enables persistent cues.
+   m.access_tools.apply(super::desktop_accessibility_extra::WINDOW_FOCUS,&mut m.launcher_focus);
+   assert!(m.access_tools.window_focus());
+   m.organizer.drag_snap=true;
+   pointer(&mut m,60,85,true);pointer(&mut m,17,74,true);
+   let y=m.frame.windows[0].y+10;
+   let mut row=vec![0u32;width as usize];
+   m.render_row(y,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+   assert_eq!(row[1],0xffcf66);assert_eq!(row[0],0x10131c);
+   pointer(&mut m,17,74,false);
+   m.render_row(y,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+   assert_eq!(row[1],0x69d8ff); // Persistent focus remains; snap cue is gone.
+  }
+ }
+}

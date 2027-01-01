@@ -3613,7 +3613,10 @@ impl Manager{
      // A temporary two-tone title-frame cue tracks only axes actually
      // attracted to a legal edge. It neither paints client content nor
      // creates another input target, and disappears with the drag.
-     let cue=color(105,216,255);let edge=color(16,19,28);
+     // Keep the temporary cue distinguishable when the permanent
+     // accessibility window-focus outline already uses cyan.
+     let cue=if self.access_tools.window_focus(){color(255,207,102)}else{color(105,216,255)};
+     let edge=color(16,19,28);
      if self.drag_snap_axes&1!=0{r.fill(x,wy+5,4,27,edge);r.fill(x+1,wy+6,2,25,cue);}
      if self.drag_snap_axes&2!=0{r.fill(x+5,wy,ww-10,4,edge);r.fill(x+6,wy+1,ww-12,2,cue);}
     }
