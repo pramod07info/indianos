@@ -186,7 +186,7 @@ jobs:
           rustc --edition=2021 -C opt-level=z -C lto=fat -C codegen-units=1 tools/native_files_fields_contract.rs -o build/native-files-fields-lto 2>&1 | tee build/normal-desktop-logs/files-fields-lto-build.log
           build/native-files-fields-baseline > build/native-files-fields-baseline.bin
           build/native-files-fields-lto > build/native-files-fields-lto.bin
-          python3 tools/verify_native_files_fields.py build/native-files-fields-baseline.bin build/native-files-fields-lto.bin --expected-field-sets 44140 | tee build/normal-desktop-logs/files-field-contract.json
+          python3 tools/verify_native_files_fields.py build/native-files-fields-baseline.bin build/native-files-fields-lto.bin --expected-field-sets 45963 | tee build/normal-desktop-logs/files-field-contract.json
           python3 -m unittest discover -s tests -p 'test_native_files_fields_contract.py' -v 2>&1 | tee build/normal-desktop-logs/files-field-contract-tests.log
           # The four-field Notes receipt uses the same strict verified
           # host contract, including exact expected coverage.
@@ -194,7 +194,7 @@ jobs:
           rustc --edition=2021 -C opt-level=z -C lto=fat -C codegen-units=1 tools/native_notes_navigation_contract.rs -o build/native-notes-navigation-lto 2>&1 | tee build/normal-desktop-logs/notes-navigation-lto-build.log
           build/native-notes-navigation-baseline > build/native-notes-navigation-baseline.bin
           build/native-notes-navigation-lto > build/native-notes-navigation-lto.bin
-          python3 tools/verify_native_files_fields.py build/native-notes-navigation-baseline.bin build/native-notes-navigation-lto.bin --expected-field-sets 2656 --fields-per-set 4 | tee build/normal-desktop-logs/notes-navigation-contract.json
+          python3 tools/verify_native_files_fields.py build/native-notes-navigation-baseline.bin build/native-notes-navigation-lto.bin --expected-field-sets 2728 --fields-per-set 4 | tee build/normal-desktop-logs/notes-navigation-contract.json
           cargo test --locked --offline --manifest-path tools/rust/Cargo.toml --features desktop-volume,desktop-fixture --bin indianos-desktop-volume --test desktop_volume_cli 2>&1 | tee build/normal-desktop-logs/volume-tool.log
       - name: Explicitly provision new disposable GPT media with the actual filesystem
         run: |

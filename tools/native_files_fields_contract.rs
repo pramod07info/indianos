@@ -121,6 +121,12 @@ fn main()->io::Result<()> {
     for index in 0..=total{
      emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineList(index,files_browser::reader::lines::LineFilter::All),None,b" "))?;count+=1;
      emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineRange(index,files_browser::reader::lines::LineFilter::All),None,b" "))?;count+=1;
+     for encoding in [RangeEncoding::Hex,RangeEncoding::Decimal]{
+        let pages=reader.line_window(index,encoding,0).map_or(0,|window|window.pages);
+        for page in 0..=pages{
+            emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderRangePreview(encoding,page,Some((index,files_browser::reader::lines::LineFilter::All))),None,b" "))?;count+=1;
+        }
+     }
     }
     use files_browser::reader::lines::LineFilter;
     for group in 0..2{
