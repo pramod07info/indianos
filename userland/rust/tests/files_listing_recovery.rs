@@ -2998,3 +2998,34 @@ fn match_byte_preview_labels_source_and_exact_case_without_enlarging_range(){
     assert_eq!(stale[1].bytes(),b"NO MATCH TO SELECT");assert_eq!(stale[6].bytes(),b"                BACK");
     assert_eq!(r.selected_range(),old.3);
 }
+
+#[test]
+fn reviewed_line_and_match_crc_use_exact_sources_without_changing_existing_mark(){
+    use files_browser::reader::{Reader,RangeSource,lines::LineFilter,MatchRule};
+    // Independent, table-free reference using the reflected IEEE polynomial.
+    fn reference(bytes:&[u8])->u32{
+        let mut x=!0u32;
+        for &b in bytes{
+            x^=u32::from(b);
+            for _ in 0..8{x=if x&1!=0{(x>>1)^0xedb88320}else{x>>1};}
+        }
+        !x
+    }
+    let mut r=Reader::new();r.load(b"123456789\r\n\nAbC alpha",false);
+    assert!(r.mark_range(false));assert!(r.mark_range(true));
+    let old=(r.location(),r.hit(),r.tools.visit_position(),r.selected_range().to_vec());
+    let line=r.preview_checksum(RangeSource::Line(0,LineFilter::CrLf)).unwrap();
+    assert_eq!((line.start,line.len,line.crc32,line.clipped),(0,9,0xcbf4_3926,false));
+    assert!(r.preview_checksum(RangeSource::Line(1,LineFilter::Empty)).is_none());
+    assert!(r.preview_checksum(RangeSource::Line(999,LineFilter::All)).is_none());
+    assert!(r.preview_checksum(RangeSource::Match).is_none());
+    r.begin_query();for &k in b"abc"{r.query_key(k);}assert!(r.finish_query());
+    r.change_rule(MatchRule::Word);r.begin_match_list();
+    let matched=r.preview_checksum(RangeSource::Match).unwrap();
+    assert_eq!((matched.start,matched.len,matched.crc32),(12,3,reference(b"AbC")));
+    assert_eq!((r.location(),r.hit(),r.tools.visit_position(),r.selected_range().to_vec()),old);
+    assert_eq!(r.preview_checksum(RangeSource::Marked),r.capture_checksum(true));
+    r.load(&[b'a';129],false);
+    let tail=r.preview_checksum(RangeSource::Line(0,LineFilter::NoBreak)).unwrap();
+    assert_eq!((tail.start,tail.len,tail.crc32,tail.clipped),(0,128,reference(&[b'a';128]),true));
+}

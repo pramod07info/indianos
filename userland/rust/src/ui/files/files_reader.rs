@@ -661,37 +661,47 @@ impl Reader {
     /// Inspect either the exact existing capture or its inclusive marked range.
     /// No lease, read, selection, or range mutation is performed.
     pub fn capture_checksum(&self,range:bool)->Option<CaptureChecksum>{
-        let (start,bytes)=if range{
-            let (a,b)=(self.tools.anchor?,self.tools.end?);
-            let start=a.min(b);let end=a.max(b).checked_add(1)?;
-            (start,self.bytes().get(start..end)?)
-        }else{(0,self.bytes())};
+        if range {self.preview_checksum(RangeSource::Marked)}
+        else{self.checksum_slice(0,self.len)}
+    }
+    /// CRC32 of exactly the reviewed source content, not the current view
+    /// page and not an unrelated marked range. Invalid spans fail closed.
+    pub fn preview_checksum(&self,source:RangeSource)->Option<CaptureChecksum>{
+        let (start,end)=self.preview_bounds(source)?;
+        self.checksum_slice(start,end)
+    }
+    fn checksum_slice(&self,start:usize,end:usize)->Option<CaptureChecksum>{
+        let bytes=self.bytes().get(start..end)?;
         Some(CaptureChecksum{start,len:bytes.len(),crc32:capture_crc32(bytes),clipped:self.clipped})
+    }
+    fn preview_bounds(&self,source:RangeSource)->Option<(usize,usize)>{
+        let (start,end)=match source{
+            RangeSource::Marked=>{
+                let (a,b)=(self.tools.anchor?,self.tools.end?);
+                (a.min(b),a.max(b))
+            }
+            RangeSource::Line(index,_)=>self.logical_line_span(index)?,
+            RangeSource::Match=>self.match_cursor_span()?,
+        };
+        Some((start,end.checked_add(1)?))
     }
     /// A page of complete exact bytes within the existing marked endpoints;
     /// the reader cursor, history and selected range are never moved.
     pub fn range_window(&self,encoding:RangeEncoding,page:usize)->Option<RangeWindow>{
-        let (a,b)=(self.tools.anchor?,self.tools.end?);
-        self.slice_window(a.min(b),a.max(b).checked_add(1)?,encoding,page)
+        self.preview_window(RangeSource::Marked,encoding,page)
     }
-    /// Preview a logical line's captured content (never its terminator)
-    /// independently of the user's current marked range and travel history.
+    /// Preview the logical line's captured content, never its terminator.
     pub fn line_window(&self,index:usize,encoding:RangeEncoding,page:usize)->Option<RangeWindow>{
-        let (start,end)=self.logical_line_span(index)?;
-        self.slice_window(start,end.checked_add(1)?,encoding,page)
+        self.preview_window(RangeSource::Line(index,lines::LineFilter::All),encoding,page)
     }
     /// Exact captured bytes of the highlighted match, including original
     /// letter case. Do not commit the search location or alter an old mark.
     pub fn match_window(&self,encoding:RangeEncoding,page:usize)->Option<RangeWindow>{
-        let (start,end)=self.match_cursor_span()?;
-        self.slice_window(start,end.checked_add(1)?,encoding,page)
+        self.preview_window(RangeSource::Match,encoding,page)
     }
     pub fn preview_window(&self,source:RangeSource,encoding:RangeEncoding,page:usize)->Option<RangeWindow>{
-        match source{
-            RangeSource::Marked=>self.range_window(encoding,page),
-            RangeSource::Line(index,_)=>self.line_window(index,encoding,page),
-            RangeSource::Match=>self.match_window(encoding,page),
-        }
+        let (start,end)=self.preview_bounds(source)?;
+        self.slice_window(start,end,encoding,page)
     }
     fn slice_window(&self,start:usize,end:usize,encoding:RangeEncoding,page:usize)->Option<RangeWindow>{
         let bytes=self.bytes().get(start..end)?;
