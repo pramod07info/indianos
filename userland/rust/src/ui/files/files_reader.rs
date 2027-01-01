@@ -115,6 +115,8 @@ pub struct Reader {
     current: usize,
     query: [u8; SEARCH_LIMIT],
     query_len: usize,
+    query_backup:Option<([u8;SEARCH_LIMIT],usize,Option<usize>)>,
+    query_invalid:bool,
     editing: bool,
     hit: Option<usize>,
     match_cursor: usize,
@@ -128,14 +130,14 @@ pub struct Reader {
 impl Reader {
     pub const fn new() -> Self {
         Self { bytes: [0; LIMIT], len: 0, clipped: false, text: true, mode: Mode::Text,
-            current: 0, query: [0; SEARCH_LIMIT], query_len: 0, editing: false,
+            current: 0, query: [0; SEARCH_LIMIT], query_len: 0, query_backup:None, query_invalid:false, editing: false,
             hit: None, match_cursor: 0, mode_anchor: None, mark: None, tools: Tools::new(), comparison: compare::Compare::new(), inspector: inspect::Inspector::new() }
     }
 
     pub fn load(&mut self, input: &[u8], reload: bool) {
         let old_mode = self.mode;
         let offset = self.mode_anchor.unwrap_or_else(|| self.selected_offset());
-        let query = if reload { (self.query, self.query_len) } else { ([0; SEARCH_LIMIT], 0) };
+        let query=if reload{self.query_backup.map(|(q,n,_)|(q,n)).unwrap_or((self.query,self.query_len))}else{([0;SEARCH_LIMIT],0)};
         let old_case = self.tools.exact_case;
         let old_rule = self.tools.rule;
         let comparison = if reload {
@@ -166,6 +168,7 @@ impl Reader {
     pub fn selected(&self) -> usize { self.current }
     pub fn query(&self) -> &[u8] { &self.query[..self.query_len] }
     pub fn editing(&self) -> bool { self.editing }
+    pub fn query_invalid(&self)->bool{self.query_invalid}
     pub fn hit(&self) -> Option<usize> { self.hit }
     pub fn bookmark(&self) -> Option<usize> { self.mark }
 
@@ -256,22 +259,37 @@ impl Reader {
         self.mode_anchor = None;
     }
 
-    pub fn begin_query(&mut self) { self.editing = true; self.hit = None; }
-    pub fn finish_query(&mut self) { self.editing = false; }
-    pub fn query_key(&mut self, key: u8) {
-        match key {
-            8 | 127 => { self.query_len = self.query_len.saturating_sub(1); self.query[self.query_len] = 0; }
-            k if self.query_len < SEARCH_LIMIT && (k.is_ascii_alphanumeric() || matches!(k,b'.'|b'-'|b'_')) => {
-                self.query[self.query_len] = k;
-                self.query_len += 1;
-            }
-            _ => {}
+    pub fn begin_query(&mut self){
+        if self.editing{return;}
+        self.query_backup=Some((self.query,self.query_len,self.hit));
+        self.editing=true;self.query_invalid=false;self.hit=None;
+    }
+    pub fn finish_query(&mut self)->bool{
+        if self.query_invalid{return false;}
+        self.editing=false;self.query_backup=None;true
+    }
+    pub fn cancel_query(&mut self){
+        if let Some((query,len,hit))=self.query_backup.take(){self.query=query;self.query_len=len;self.hit=hit;}
+        self.editing=false;self.query_invalid=false;
+    }
+    pub fn query_key(&mut self,key:u8){
+        match key{
+            8|127=>{
+                if self.query_invalid{self.query_invalid=false;}
+                else{self.query_len=self.query_len.saturating_sub(1);self.query[self.query_len]=0;}
+            },
+            k if k.is_ascii_alphanumeric()||matches!(k,b'.'|b'-'|b'_')=>{
+                if self.query_invalid{return;}
+                if self.query_len==SEARCH_LIMIT{self.query_invalid=true;}
+                else{self.query[self.query_len]=k;self.query_len+=1;}
+            },
+            _=>{},
         }
     }
     pub fn clear_query(&mut self) {
         self.query.fill(0);
-        self.query_len = 0;
-        self.hit = None;
+        self.query_len=0;self.query_invalid=false;self.query_backup=None;self.editing=false;
+        self.hit=None;
     }
     fn word_byte(b: u8) -> bool { b.is_ascii_alphanumeric() || b == b'_' }
     fn in_query_scope(&self, start: usize) -> bool {
@@ -281,6 +299,7 @@ impl Reader {
         self.in_query_scope(start) && self.query_matches_bytes(start)
     }
     fn query_matches_bytes(&self,start:usize)->bool {
+        if self.query_invalid{return false;}
         let end = start + self.query_len;
         let candidate = &self.bytes()[start..end];
         if if self.tools.exact_case { candidate != self.query() }

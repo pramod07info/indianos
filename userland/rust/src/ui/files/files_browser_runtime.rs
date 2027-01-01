@@ -977,8 +977,9 @@ impl Pane {
 
     fn reader_key(&mut self, key: u8) {
         if self.reader.editing() {
-            if matches!(key, b'\t' | b'\n') { self.reader.finish_query(); }
-            else { self.reader.query_key(key); }
+            if matches!(key,b'\t'|b'\n'){self.reader.finish_query();}
+            else if key==0x10{self.reader.cancel_query();}
+            else{self.reader.query_key(key);}
             return;
         }
         if key == b'v' { *self = Self::new(); return; }

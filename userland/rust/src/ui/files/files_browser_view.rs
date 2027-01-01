@@ -825,7 +825,7 @@ pub fn reader_fields(reader: &Reader, page: Page, entry: Option<Entry>, status: 
     if reader.clipped() { rows[0].push(b" 128 MAX"); }
     else {
         while rows[0].len<16{rows[0].push(b" ");}
-        rows[0].push(if reader.editing(){b"TAB OK"}else{b"F FIND"});
+        rows[0].push(if reader.query_invalid(){b"BS FIX"}else if reader.editing(){b"TAB OK"}else{b"F FIND"});
     }
     if let Some(f) = entry { rows[1].push(f.name.as_bytes()); }
     if count == 0 { rows[2].push(b"EMPTY FILE"); }
@@ -850,7 +850,7 @@ pub fn reader_fields(reader: &Reader, page: Page, entry: Option<Entry>, status: 
     if reader.editing() {
         rows[5].push(b"FIND ");
         rows[5].push(reader.query());
-        rows[6].push(b"ENTER OK  BS DELETE");
+        rows[6].push(if reader.query_invalid(){b"MAX 12 BS FIX UP BACK"}else{b"ENT OK BS DEL UP BACK"});
     } else {
         if status != b" " { rows[5].push(status); }
         else if !reader.query().is_empty() {

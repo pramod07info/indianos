@@ -1514,7 +1514,7 @@ fn reader_back_pointer_label_occupies_the_read_action_lane_only_when_not_editing
     assert_eq!(&rows[6].bytes()[16..],b"BACK");
     reader.begin_query();
     let rows=reader_fields(&reader,Page::Reader,b.selected(),b" ");
-    assert_eq!(rows[6].bytes(),b"ENTER OK  BS DELETE");
+    assert_eq!(rows[6].bytes(),b"ENT OK BS DEL UP BACK");
     reader.query_key(b's');reader.finish_query();
     let rows=reader_fields(&reader,Page::Reader,b.selected(),b" ");
     assert_eq!(rows[6].bytes(),b"X HEX  A LIST   BACK");
@@ -2625,4 +2625,27 @@ fn streamed_reader_navigation_matches_independent_full_row_table_at_every_offset
             }
         }
     }
+}
+
+#[test]
+fn reader_query_overflow_never_applies_a_truncated_prefix_and_up_restores_exact_prior_search(){
+    use files_browser::reader::Reader;
+    use files_browser_view::{reader_fields,Page};
+    let mut r=Reader::new();r.load(b"abc abc abcdefghijkl",false);
+    r.begin_query();for key in b"abc"{r.query_key(*key);}assert!(r.finish_query());
+    assert!(r.seek_match(false));let old=(r.query().to_vec(),r.hit(),r.location(),r.tools.visit_position());
+    r.begin_query();for key in b"defghijklX"{r.query_key(*key);}
+    assert_eq!(r.query(),b"abcdefghijkl");assert!(r.query_invalid());assert_eq!(r.matches(),0);assert_eq!(r.scope_match_counts(),(0,0));
+    assert!(!r.finish_query());assert!(r.editing());
+    let view=reader_fields(&r,Page::Reader,None,b" ");assert_eq!(view[0].bytes(),b"READER TEXT     BS FIX");
+    assert_eq!(view[6].bytes(),b"MAX 12 BS FIX UP BACK");
+    r.query_key(b'Y');assert_eq!(r.query(),b"abcdefghijkl");
+    r.cancel_query();assert!(!r.editing());assert!(!r.query_invalid());
+    assert_eq!((r.query().to_vec(),r.hit(),r.location(),r.tools.visit_position()),old);
+    r.begin_query();for key in b"defghijklX"{r.query_key(*key);}
+    r.query_key(8);assert_eq!(r.query(),b"abcdefghijkl");assert!(!r.query_invalid());
+    assert!(r.finish_query());assert_eq!(r.matches(),1);
+    r.begin_query();r.query_key(8);r.cancel_query();assert_eq!(r.query(),b"abcdefghijkl");
+    r.begin_query();r.query_key(b'X');assert!(r.query_invalid());
+    r.load(b"new",true);assert!(!r.editing());assert!(!r.query_invalid());assert_eq!(r.query(),b"abcdefghijkl");
 }
