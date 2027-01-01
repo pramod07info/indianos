@@ -7161,7 +7161,7 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     end_drag=(100,105)
     move_pointer(session,center,start_drag)
     pointer_button(session,start_drag,1)
-    move_pointer(session,start_drag,end_drag)
+    move_pointer(session,start_drag,end_drag,buttons=1)
     pointer_button(session,end_drag,0)
     pointer=end_drag
     move_pointer(session,pointer,center);pointer=center
@@ -7214,7 +7214,7 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
         raise AssertionError("Stationary title press snapped without motion")
     near_edge=(17,74)
     move_pointer(session,center,start_drag);pointer_button(session,start_drag,1)
-    move_pointer(session,start_drag,near_edge)
+    move_pointer(session,start_drag,near_edge,buttons=1)
     held_snap=shot("drag-snap-held-cue")
     if color_at(held_snap,1,74)!=bytes((105,216,255)):
         raise AssertionError("Active snap did not render its transient axis cue")
@@ -7242,7 +7242,7 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     move_pointer(session,pointer,center);pointer=center
     axis_near=(17,59)
     move_pointer(session,center,start_drag);pointer_button(session,start_drag,1)
-    move_pointer(session,start_drag,axis_near);pointer_button(session,axis_near,0)
+    move_pointer(session,start_drag,axis_near,buttons=1);pointer_button(session,axis_near,0)
     move_pointer(session,axis_near,center);pointer=center
     if color_at(shot("drag-axis-x-edge"),4,76)!=bytes((255,255,255)):
         raise AssertionError("X-only drag did not preserve the initial Y")
@@ -7251,7 +7251,7 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(shot("drag-axis-y"),"organizer-drag-axis","AXIS Y")
     click(94,179);click(602,24);move_pointer(session,pointer,center);pointer=center
     move_pointer(session,center,start_drag);pointer_button(session,start_drag,1)
-    move_pointer(session,start_drag,axis_near);pointer_button(session,axis_near,0)
+    move_pointer(session,start_drag,axis_near,buttons=1);pointer_button(session,axis_near,0)
     move_pointer(session,axis_near,center);pointer=center
     if color_at(shot("drag-axis-y-edge"),49,49)!=bytes((255,255,255)):
         raise AssertionError("Y-only drag did not preserve the initial X")
@@ -7271,7 +7271,7 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     locked=shot("drag-lock-pin")
     verify_drag_lock_pin(baseline,locked,win_w)
     move_pointer(session,center,start_drag);pointer_button(session,start_drag,1)
-    move_pointer(session,start_drag,end_drag);pointer_button(session,end_drag,0)
+    move_pointer(session,start_drag,end_drag,buttons=1);pointer_button(session,end_drag,0)
     move_pointer(session,end_drag,center);pointer=center
     if shot("drag-lock-motion-inert")!=locked:
         raise AssertionError("Locked title moved or focused a different client")

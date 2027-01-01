@@ -2229,6 +2229,34 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertLessEqual(abs(int(x)), 100)
             self.assertLessEqual(abs(int(y)), 100)
 
+        # Guest observations during a drag retain the pressed button.
+        # Release only after the exact held-coordinate acknowledgment.
+        session.commands.clear()
+        harness.pointer_button(session, (1180, 650), 1)
+        harness.move_pointer(session, (1180, 650), (1100, 600), buttons=1)
+        self.assertEqual(session.buttons, 1)
+        harness.pointer_button(session, (1100, 600), 0)
+        self.assertEqual(session.position, [1100, 600])
+        self.assertEqual(session.commands, ["mouse_button 1", "mouse_move -80 -50", "mouse_button 0"])
+        self.assertEqual(session.buttons, 0)
+
+    def test_native_organizer_all_five_held_drag_paths_wait_for_pressed_state(self):
+        source = ast.parse((ROOT / "tools/test_normal_desktop_qemu.py").read_text())
+        organizer = next(node for node in source.body if isinstance(node, ast.FunctionDef)
+                         and node.name == "exercise_window_organizer")
+        held = []
+        for call in ast.walk(organizer):
+            if (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
+                    and call.func.id == "move_pointer" and len(call.args) >= 3
+                    and isinstance(call.args[1], ast.Name) and call.args[1].id == "start_drag"
+                    and isinstance(call.args[2], ast.Name)
+                    and call.args[2].id in ("end_drag", "near_edge", "axis_near")):
+                held.append(call.args[2].id)
+                pressed = next((kw.value for kw in call.keywords if kw.arg == "buttons"), None)
+                self.assertIsInstance(pressed, ast.Constant, f"held drag at line {call.lineno}")
+                self.assertEqual(pressed.value, 1)
+        self.assertCountEqual(held, ["end_drag", "near_edge", "axis_near", "axis_near", "end_drag"])
+
     def test_compositor_source_storage_handles_verified_scalar_split_without_guessing(self):
         pointer = 0xffff800000400000
         class Debugger:
