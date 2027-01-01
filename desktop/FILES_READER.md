@@ -41,7 +41,9 @@ trailing captured CR without the matching LF is not counted as a full
 separator. Binary snapshots show the existing HEX ONLY explanation.
 
 **L List** opens a separate logical line navigator at the current byte
-location; the rows show one-based logical line rank, exact zero-based
+location. **G Long** previews the first longest captured content line,
+with earlier lines winning ties; C Near returns the preview to the
+actual reading location without jumping. The rows show one-based logical line rank, exact zero-based
 start byte, content length excluding line terminators, and LF, CRLF, EOF
 or TAIL. Up/Down and N/P move through the bounded list, G/E select the
 edges, and a visible row click only changes the preview. Enter or the

@@ -4476,12 +4476,12 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     for row,label in ((0,"READER TEXT LINES"),(1,"LINES 1 ROWS 1"),(2,"LF 0 CRLF 0"),
                       (3,"EMPTY 0 TABS 0"),(4,"LONGEST 10 BYTES"),(5,"CAPTURE COMPLETE")):
         expect(lines,row,label)
-    acknowledged_key(session,"l",action)
+    acknowledged_key(session,"g",action)
     logical=shot("reader-logical-line-list")
     expect(logical,0,"LOGICAL LINES")
     expect(logical,1,"LINE 1/1 BYTE/LEN")
     expect(logical,2,"> 1:0/10 EOF")
-    for key in ("down","n","e","up"):
+    for key in ("down","n","e","up","c"):
         acknowledged_key(session,key,action)
     expect(shot("reader-logical-line-bounded"),2,"> 1:0/10 EOF")
     acknowledged_key(session,"r",action)
@@ -11092,7 +11092,8 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                     verify_text_pixels(text_lines,"files-browser-0","READER TEXT LINES")
                     verify_text_pixels(text_lines,"files-browser-1","LINES 1 ROWS 2")
                     verify_text_pixels(text_lines,"files-browser-4","LONGEST 26 BYTES")
-                    reader_click(30)
+                    verify_text_pixels(text_lines,"files-browser-6","L LIST G LONG   BACK")
+                    reader_click(9*12+8)
                     list_line=shot("reader-pointer-logical-list")
                     verify_text_pixels(list_line,"files-browser-1","LINE 1/1 BYTE/LEN")
                     verify_text_pixels(list_line,"files-browser-2","> 1:0/26 EOF")
@@ -11102,6 +11103,8 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                     session.until("desktop Files pointer selection acknowledged",20,since=boundary)
                     pointer_button(session,line_point,0);move_pointer(session,line_point,center)
                     verify_text_pixels(shot("reader-pointer-logical-preview"),"files-browser-2","> 1:0/26 EOF")
+                    acknowledged_key(session,"c",action)
+                    verify_text_pixels(shot("reader-pointer-logical-nearest"),"files-browser-1","LINE 1/1 BYTE/LEN")
                     reader_click(30)
                     first_line=shot("reader-pointer-logical-jump")
                     verify_text_pixels(first_line,"files-browser-2","> ABCDEFGHIJKLMNOPQRST")
