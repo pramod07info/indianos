@@ -264,8 +264,10 @@ position or interrupting the drag does not create a fake placement
 operation. Focus, visibility and client sizes are not replayed by Undo.
 
 The native **WINS → DRAG SNAP** control is off by default. When enabled,
-held title motion attracts a window within eight pixels of a legal
-work-area or visible peer edge. A temporary contrasting title-frame cue
+held title motion attracts a window near a legal work-area or visible
+peer edge. The adjacent **SNAP 8 PX** control cycles 8, 16, and 4
+pixels without moving any window or changing keyboard precision. The
+range is session-only and returns to eight pixels after restart. A temporary contrasting title-frame cue
 identifies the attracted axis and disappears on release or interruption.
 A stationary click never moves a window; minimized peers are ignored.
 Turn the session-only option off to restore precise unsnapped dragging.
