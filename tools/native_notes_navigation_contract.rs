@@ -22,6 +22,14 @@ fn verify<F:Flow>(out:&mut impl Write,mut e:Editor<F>,body:&[u8])->io::Result<us
         emit(out,e.fields())?;count+=1;
         assert!(matches!(e.key(b'\n'),Action::Paint));
         assert_eq!(e.bytes(),body);emit(out,e.fields())?;count+=1;
+        // Independently open a fresh preview from the committed caret and
+        // inspect each adjacent row. Cancel without moving the caret.
+        for key in [0x10,0x0e]{
+            assert!(matches!(e.key(b'g'),Action::Paint));
+            assert!(matches!(e.key(key),Action::Paint));
+            emit(out,e.fields())?;count+=1;
+            assert!(matches!(e.key(b'\t'),Action::Paint));assert_eq!(e.bytes(),body);
+        }
     }
     e.key(b'g');for &b in b"999"{e.key(b);}
     emit(out,e.fields())?;count+=1;
