@@ -34,6 +34,17 @@ def verify(output: Path, width: int, height: int) -> None:
         raise AssertionError("Files minimize did not hide its frame")
     if files_restored!=files_before:
         raise AssertionError("Files Dock restore changed the actual native host frame")
+    for name,files_state,term_state in (("visibility-open","ACTIVE","VISIBLE"),
+                                        ("visibility-files-hidden","MINIMIZED","ACTIVE"),
+                                        ("visibility-files-restored","ACTIVE","VISIBLE"),
+                                        ("visibility-term-hidden","ACTIVE","MINIMIZED"),
+                                        ("visibility-both-restored","ACTIVE","VISIBLE")):
+        visible=frame(name)
+        verify_text_pixels(visible,"organizer-title","WINDOW VISIBILITY")
+        verify_text_pixels(visible,"organizer-visibility-files-state",files_state)
+        verify_text_pixels(visible,"organizer-visibility-term-state",term_state)
+    if frame("visibility-final")!=frame("visibility-baseline"):
+        raise AssertionError("Visibility operations failed exact baseline recovery")
     for name in ("drag-snap-off","drag-snap-disabled"):
         verify_text_pixels(frame(name),"organizer-drag-snap-off","DRAG SNAP OFF")
     verify_text_pixels(frame("drag-snap-on"),"organizer-drag-snap-on","DRAG SNAP ON")

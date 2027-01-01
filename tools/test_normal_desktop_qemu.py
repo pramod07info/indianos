@@ -597,6 +597,10 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x,y,count=234,height-187,108
     elif field == "organizer-drag-strength":
         x,y,count=426,height-80,120
+    elif field == "organizer-visibility-files-state":
+        x,y,count=150,height-149,108
+    elif field == "organizer-visibility-term-state":
+        x,y,count=420,height-149,108
     elif field == "organizer-title":
         x, y, count = 36, height - 298, 252
     elif field in ("organizer-review-title", "organizer-review-session", "organizer-review-map-button"):
@@ -920,7 +924,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
             "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
-            "organizer-drag-snap-off", "organizer-drag-strength", "organizer-drag-scope", "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
+            "organizer-drag-snap-off", "organizer-drag-strength", "organizer-drag-scope", "organizer-visibility-files-state", "organizer-visibility-term-state", "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-match-reason", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-detail-wide", "status-tray-badge", "organizer-review-live",
             "dock-pins-title", "dock-preset-title", "dock-pins-redo", "dock-pins-swap", "recipe-slot-a", "recipe-slot-b",
@@ -7187,6 +7191,34 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     click(602,24);move_pointer(session,pointer,center);pointer=center
     if shot("drag-snap-final-restored")!=baseline:
         raise AssertionError("Magnetic drag recovery failed to restore initial desktop")
+
+    # Dedicated ordinary visibility controls are not a Focus Layout
+    # preview. They retain client contents, preserve legal positions,
+    # and make both native minimizers keyboard-accessible.
+    click(602,24);click(500,296);park_preview()
+    visibility=shot("visibility-open")
+    verify_text_pixels(visibility,"organizer-title","WINDOW VISIBILITY")
+    verify_text_pixels(visibility,"organizer-visibility-files-state","ACTIVE")
+    verify_text_pixels(visibility,"organizer-visibility-term-state","VISIBLE")
+    click(94,254);park_preview()
+    hidden=shot("visibility-files-hidden")
+    verify_text_pixels(hidden,"organizer-visibility-files-state","MINIMIZED")
+    verify_text_pixels(hidden,"organizer-visibility-term-state","ACTIVE")
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    park_preview()
+    restored_files=shot("visibility-files-restored")
+    verify_text_pixels(restored_files,"organizer-visibility-files-state","ACTIVE")
+    click(94,217);park_preview()
+    hidden_term=shot("visibility-term-hidden")
+    verify_text_pixels(hidden_term,"organizer-visibility-term-state","MINIMIZED")
+    click(495,217);park_preview()
+    both=shot("visibility-both-restored")
+    verify_text_pixels(both,"organizer-visibility-files-state","ACTIVE")
+    verify_text_pixels(both,"organizer-visibility-term-state","VISIBLE")
+    click(94,72);click(602,24)
+    move_pointer(session,pointer,center);pointer=center
+    if shot("visibility-final")!=baseline:
+        raise AssertionError("Visibility controls failed to restore the exact retained desktop")
 
     # Independent native Focus Layout route: pinned extents and client
     # contents stay intact, and neither review nor cancel changes focus.
