@@ -11153,7 +11153,14 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                     reader_click(9*12+8)
                     mark=shot("reader-pointer-byte-mark")
                     verify_text_pixels(mark,"files-browser-4","NEW 1 TO 1")
-                    verify_text_pixels(mark,"files-browser-6","MARK            BACK")
+                    verify_text_pixels(mark,"files-browser-6","MARK   R RUN    BACK")
+                    reader_click(9*12+8)
+                    run=shot("reader-pointer-byte-run")
+                    verify_text_pixels(run,"files-browser-0","MARK BYTE RUN")
+                    verify_text_pixels(run,"files-browser-4","NEW 1 TO 1")
+                    verify_text_pixels(run,"files-browser-6","MARK   B BYTE   BACK")
+                    reader_click(9*12+8)
+                    verify_text_pixels(shot("reader-pointer-byte-run-returned"),"files-browser-0","MARK BYTE RANGE")
                     reader_click(16*12+30,True)
                     verify_text_pixels(shot("reader-pointer-byte-mark-cancel"),"files-browser-0","BYTE OCCURRENCES")
                     reader_click(9*12+8)
@@ -12021,6 +12028,44 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                 verify_text_pixels(shot("returned-menu"),"terminal","HOME CANVAS NOTES",(0,-58))
                 acknowledged_key(session,"tab")
                 verify_text_pixels(shot("closed"),"terminal","TERMINAL READY N NOTES")
+                if index==2:
+                    # Inspect the exact three trailing spaces of the independently
+                    # persisted copy. Files never writes this read-only cold boot.
+                    action="desktop Files browser action acknowledged"
+                    acknowledged_key(session,"1","R031.1 user switched to Files app")
+                    acknowledged_key(session,"v","desktop Files browser opened")
+                    for k in ("f",*"longcopy","tab"):
+                        if k=="o":session.drain_serial(0.1)
+                        acknowledged_key(session,k,action)
+                    verify_text_pixels(shot("byte-run-file"),"files-browser-2","> FILE LONGCOPY")
+                    acknowledged_key(session,"o",action)
+                    verify_text_pixels(shot("byte-run-reader"),"files-browser-1","LONGCOPY")
+                    start_run=len(session.output)
+                    for k in ("s","f","w","tab","i","o","e","m"):
+                        acknowledged_key(session,k,action)
+                    single=shot("byte-run-single")
+                    verify_text_pixels(single,"files-browser-1","BYTE 20 AT 39")
+                    verify_text_pixels(single,"files-browser-4","NEW 39 TO 39")
+                    acknowledged_key(session,"r",action)
+                    run=shot("byte-run-preview")
+                    for row,value in enumerate(("MARK BYTE RUN","BYTE 20 AT 39","OLD START NONE","OLD END NONE",
+                                                "NEW 37 TO 39","RUN 3 B NO WRITE","MARK   B BYTE   BACK")):
+                        verify_text_pixels(run,f"files-browser-{row}",value)
+                    acknowledged_key(session,"tab",action)
+                    cancelled=shot("byte-run-cancel")
+                    verify_text_pixels(cancelled,"files-browser-0","BYTE OCCURRENCES")
+                    verify_text_pixels(cancelled,"files-browser-3","OFFSET 39")
+                    for k in ("m","r","ret"):acknowledged_key(session,k,action)
+                    selected=shot("byte-run-marked")
+                    verify_text_pixels(selected,"files-browser-0","READER BYTE RANGE")
+                    verify_text_pixels(selected,"files-browser-1","START 37 END 39")
+                    verify_text_pixels(selected,"files-browser-2","BYTES 3 PRINTABLE 3")
+                    verify_text_pixels(selected,"files-browser-4","BYTE RANGE SELECTED")
+                    if any(marker.encode() in session.output[start_run:] for marker in (NAMED_COMMIT,LARGER_COMMIT)):
+                        raise AssertionError("Files byte-run preview or mark committed storage")
+                    acknowledged_key(session,"tab",action)
+                    acknowledged_key(session,"tab",action)
+                    acknowledged_key(session,"v","desktop Files browser closed")
                 commits=session.output.count(NAMED_COMMIT.encode())
                 if commits != (2 if index==0 else 1 if index==1 else 0):
                     raise AssertionError(f"Unexpected longer-document commit count: {commits}")
