@@ -306,6 +306,15 @@ identifies the attracted axis and disappears on release or interruption.
 A stationary click never moves a window; minimized peers are ignored.
 Turn the session-only option off to restore precise unsnapped dragging.
 
+**WINS → PRECISION MOVE** has independent Files and Terminal drag-lock
+controls. Locking a client prevents accidental motion from its title
+bar, while allowing ordinary focus, minimize, tile and explicit
+Organizer positioning. A pin cue appears in the reserved title lane
+when space permits; it is decorative and does not grant file or
+security authority. Unlocking restores normal dragging without changing
+a window's geometry. Both clients start unlocked on a fresh session.
+
+
 ## Native UI source and host checks
 
 The Rust sources are grouped by owner under [`userland/rust/src/ui`](../userland/rust/src/ui):
