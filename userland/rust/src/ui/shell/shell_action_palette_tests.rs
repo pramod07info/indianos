@@ -1679,7 +1679,7 @@ fn dock_status_and_recent_pin_destinations_share_real_modal_state_and_recovery()
   hit(&mut m,dock_quick::cell(panel,8));
   assert!(m.status_tray.is_open());assert_eq!(m.front(),2);assert_eq!(m.frame.windows,windows);
   m.control(b"Ka").unwrap();assert!(!m.status_tray.is_open());
-  for (steps,pin) in [(1,Pin::DecimalMode),(2,Pin::FocusLayout),(3,Pin::Favorites),(4,Pin::Status),(5,Pin::Recent)]{
+  for (steps,pin) in [(1,Pin::WindowVisibility),(2,Pin::DecimalMode),(3,Pin::FocusLayout),(4,Pin::Favorites),(5,Pin::Status),(6,Pin::Recent)]{
    click(&mut m,550,height-24);hit(&mut m,dock_quick::pin_entry(panel));
    hit(&mut m,dock_quick::pin_cell(panel,2,false));hit(&mut m,dock_quick::pin_cell(panel,2,true));
    for _ in 0..steps{hit(&mut m,dock_quick::pin_cell(panel,0,true));}
@@ -1695,6 +1695,7 @@ fn dock_status_and_recent_pin_destinations_share_real_modal_state_and_recovery()
    hit(&mut m,dock_quick::pin_cell(panel,0,false));
    assert_eq!(m.status_tray.is_open(),pin==Pin::Status);assert_eq!(m.recent_open(),pin==Pin::Recent);assert_eq!(m.favorite_open(),pin==Pin::Favorites);assert_eq!(m.organizer.page==Some(OrganizerPage::FocusMode),pin==Pin::FocusLayout);
    assert_eq!(m.settings==Some(SettingsPage::DecimalCalculator),pin==Pin::DecimalMode);
+   assert_eq!(m.organizer.page==Some(OrganizerPage::Visibility),pin==Pin::WindowVisibility);
    assert_eq!(m.recent_commands,history);assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),2);
    assert!(!m.open_notes);
    // Pointer click at the existing dock Close tile dismisses either view.
@@ -2356,4 +2357,15 @@ fn command_visibility_search_opens_one_non_mutating_route(){
  assert_eq!(m.organizer.page,Some(OrganizerPage::Visibility));
  assert_eq!(m.frame.windows,baseline.windows);assert_eq!(m.front(),baseline.front);
  assert!(!m.organizer.focus_layout.has_review());
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn command_visibility_pin_reuses_exact_existing_modal_route_without_mutating_windows(){
+ use dock_quick::Pin;
+ let mut m=manager();let before=m.frame;
+ assert_eq!(Pin::for_command(CommandTarget::WindowVisibility),Some(Pin::WindowVisibility));
+ m.run_quick_action(Pin::WindowVisibility.action().unwrap());
+ assert_eq!(m.organizer.page,Some(OrganizerPage::Visibility));
+ assert_eq!(m.frame.windows,before.windows);assert_eq!(m.front(),before.front);
 }

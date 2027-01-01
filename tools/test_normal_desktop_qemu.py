@@ -8846,9 +8846,9 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     verify_dock_pin_label(restored, True, "TERMINAL")
 
     # Native diagnostic and utility pins reuse the same preview/apply
-    # transaction. Empty -> Previous wraps to Decimal Mode, Focus Layout, Favorites, Status, Recent, then Data Size.
+    # transaction. Empty -> Previous wraps to Visibility, Decimal Mode, Focus Layout, Favorites, Status, Recent, then Data Size.
     before_utility_pin = len(session.output)
-    for steps, label in ((1,"DECIMAL MODE"),(2,"FOCUS LAYOUT"),(3,"FAVORITES"),(4,"STATUS"),(5,"RECENT")):
+    for steps, label in ((1,"VISIBILITY"),(2,"DECIMAL MODE"),(3,"FOCUS LAYOUT"),(4,"FAVORITES"),(5,"STATUS"),(6,"RECENT")):
         capture = dock_pin_capture_label(label)
         click((panel_x + 65, height - 152))  # Edit Left
         click((panel_x + 100, height - 126))  # Unpin Preview
@@ -8867,6 +8867,9 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
         elif label == "FOCUS LAYOUT":
             verify_text_pixels(opened,"organizer-title","FOCUS LAYOUT")
             verify_text_pixels(opened,"organizer-focus-status","CHOOSE FOCUS APP")
+        elif label == "VISIBILITY":
+            verify_text_pixels(opened,"organizer-title","WINDOW VISIBILITY")
+            verify_text_pixels(opened,"organizer-visibility-files-state","ACTIVE")
         elif label == "DECIMAL MODE":
             verify_text_pixels(opened,"decimal-calc-title","DECIMAL CALC")
             verify_text_pixels(opened,"decimal-calc-value","0")
@@ -8880,7 +8883,7 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
         verify_dock_pin_label(shot(capture + "-undo"), False, "APP SEARCH")
     click((panel_x + 65, height - 152))  # Edit Left
     click((panel_x + 100, height - 126))  # Unpin Preview
-    for _ in range(6):
+    for _ in range(7):
         click((panel_x + 100, height - 180))  # Previous -> Data Size
     park()
     verify_text_pixels(shot("pins-utility-preview"), "settings-title", "PREVIEW DATA SIZE", (width - 353, 66))

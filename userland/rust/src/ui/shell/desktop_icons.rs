@@ -203,6 +203,7 @@ pub(super) fn quick(action: dock_quick::Action, minimized: bool, floating: bool)
         #[cfg(not(feature="slint-about"))]
         Q::Favorites => Icon::Pin,
         Q::FocusLayout => Icon::Focus,
+        Q::WindowVisibility => Icon::Windows,
         #[cfg(not(feature="slint-about"))]
         Q::Status => Icon::Status,
         Q::Calculator | Q::DecimalMode => Icon::Calculator,
