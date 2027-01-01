@@ -4504,8 +4504,13 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
 
     acknowledged_key(session, "l", action)
     expect(shot("reader-go-to"), 0, "READER GO TO")
-    for key in ("0","0","1","0"):
-        acknowledged_key(session,key,action)
+    # The foreground Files pane admits ASCII digits, including 0, while
+    # acknowledged_key intentionally retains its narrower Terminal-key
+    # contract. Require the same real PID2 acknowledgement for each digit.
+    for digit in ("0","0","1","0"):
+        boundary=len(session.output)
+        session.hmp(f"sendkey {digit} 80")
+        session.until(action,20,since=boundary)
     rejected=shot("reader-go-to-digit-rejected")
     expect(rejected,1,"BYTE > 001")
     expect(rejected,5,"3 DIGITS MAX BS FIX")
