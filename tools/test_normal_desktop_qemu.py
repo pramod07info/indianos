@@ -11816,9 +11816,11 @@ def larger_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                     acknowledged_key(session,"ret")
                     verify_text_pixels(shot("goto-end"),"terminal","TOOLS R013 C16 C COPY",(0,-58))
                     acknowledged_key(session,"g")
-                    for k in "241":acknowledged_key(session,k)
-                    verify_text_pixels(shot("goto-last-row-preview"),"terminal","ROW 013 COL 01",(0,-19))
+                    for k in "221":acknowledged_key(session,k)
+                    verify_text_pixels(shot("goto-previous-row-preview"),"terminal","ROW 012 COL 01",(0,-19))
                     acknowledged_key(session,"ret")
+                    verify_text_pixels(shot("goto-previous-row"),"terminal","TOOLS R012 C01 C COPY",(0,-58))
+                    acknowledged_key(session,"down")
                     verify_text_pixels(shot("goto-last-row"),"terminal","TOOLS R013 C01 C COPY",(0,-58))
                     no_commit(goto_start)
                     if LARGER_READ.encode() in session.output[goto_start:]:
