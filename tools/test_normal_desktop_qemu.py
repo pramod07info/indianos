@@ -13353,8 +13353,9 @@ def bad_service_images(iso: Path, folder: Path, xorriso: str,
     cases.append(("unready-compositor", b"/bin/compositor",
                   service_entry_code(original, b"/bin/compositor", UNREADY_YIELD), "desktop-session-failed"))
     if shutdown_fixture is not None:
-        cases.append(("shutdown-exhaustion", b"/bin/compositor",
-                      shutdown_fixture.read_bytes(), "desktop-session-failed"))
+        # Detect fixture admission/startup mistakes before the long UI journey.
+        cases.insert(0, ("shutdown-exhaustion", b"/bin/compositor",
+                         shutdown_fixture.read_bytes(), "desktop-session-failed"))
     if startup_client_faults:
         # Separately retained G8 regression; leave the original desktop
         # matrix and its existing PID4 fixture unchanged.
@@ -13379,6 +13380,22 @@ def bad_service_images(iso: Path, folder: Path, xorriso: str,
         finally:
             destination.write_bytes(original)
         yield name, modified, "IndianOS recovery: reason=" + reason
+
+
+def begin_service_fault_matrix(qemu: str, iso: Path, ovmf: Path, disk: Path,
+                               artifacts: Path, scratch: Path, xorriso: str,
+                               shutdown_fixture: Path | None):
+    """Run the real, short shutdown watchdog fixture early, then return all other cases."""
+    cases = iter(bad_service_images(iso, scratch, xorriso, shutdown_fixture))
+    if shutdown_fixture is not None:
+        first = next(cases, None)
+        if first is None or first[0] != "shutdown-exhaustion" or first[2] != FAILED_SESSION:
+            raise AssertionError("Full matrix is missing its leading shutdown fixture")
+        name, modified, _ = first
+        # Same artifact name, real boot/restart/negative checks and disk
+        # equality as before. Failure is terminal, never a skipped fixture.
+        timed_phase(name, shutdown_exhaustion_boot, qemu, modified, ovmf, disk, artifacts)
+    return cases
 
 
 def unready_compositor_diagnostic(qemu: str, iso: Path, ovmf: Path, disk: Path,
@@ -13867,6 +13884,12 @@ def main() -> None:
                         args.iso.resolve(),args.ovmf.resolve(),args.fixture_tool.resolve(),
                         original,artifacts,longer_revision,viewport)
             return
+        # The shutdown fixture used to fail only after hours of physical
+        # desktop testing. Start it with the untouched selected-volume
+        # fixture; the same generator retains every remaining fault case.
+        service_faults = begin_service_fault_matrix(
+            args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk,
+            artifacts, Path(temporary), args.xorriso, args.shutdown_fixture)
         # A guest-only read/unlock retirement escaped host model tests.
         # Preserve the independent full repeat, including its own disk and
         # screenshots, regardless of scheduling. Only overlap it when an
@@ -13918,11 +13941,9 @@ def main() -> None:
             timed_phase(name, denied_boot, args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk,
                         artifacts, name)
         disk.write_bytes(original)
-        for name, modified, reason in bad_service_images(
-            args.iso.resolve(), Path(temporary), args.xorriso, args.shutdown_fixture
-        ):
+        for name, modified, reason in service_faults:
             if name == "shutdown-exhaustion":
-                timed_phase(name, shutdown_exhaustion_boot, args.qemu, modified, args.ovmf.resolve(), disk, artifacts)
+                raise AssertionError("Duplicate shutdown fixture in remaining fault matrix")
             elif name == "crashed-compositor":
                 timed_phase(name, crashed_service_boot, args.qemu, modified, args.ovmf.resolve(), disk, artifacts)
             elif name.startswith("premature-") or name == "unready-compositor":

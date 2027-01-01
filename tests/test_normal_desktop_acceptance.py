@@ -1209,6 +1209,83 @@ class NormalDesktopControls(unittest.TestCase):
             close.assert_called_once()
             self.assertEqual(disk.read_bytes(), b"unchanged")
 
+    def test_shutdown_fixture_preflight_preserves_remaining_matrix_and_propagates_failure(self):
+        qemu, iso, ovmf, disk = "qemu", Path("normal.iso"), Path("OVMF.fd"), Path("disk.raw")
+        artifacts, scratch, fixture = Path("receipts"), Path("scratch"), Path("stall.elf")
+        stall = ("shutdown-exhaustion", Path("shutdown-exhaustion.iso"), harness.FAILED_SESSION)
+        rest = [("missing-files", Path("missing-files.iso"), "missing"),
+                ("unready-compositor", Path("unready-compositor.iso"), harness.FAILED_SESSION)]
+        args = (qemu, iso, ovmf, disk, artifacts, scratch, "xorriso", fixture)
+        with patch.object(harness, "bad_service_images", side_effect=lambda *a: iter([stall, *rest])) as images,              patch.object(harness, "shutdown_exhaustion_boot") as boot:
+            remaining = harness.begin_service_fault_matrix(*args)
+            images.assert_called_once_with(iso, scratch, "xorriso", fixture)
+            boot.assert_called_once_with(qemu, stall[1], ovmf, disk, artifacts)
+            self.assertEqual(list(remaining), rest)
+
+        for failure in (TimeoutError("fixture cannot boot"), AssertionError("wrong shutdown receipt")):
+            with patch.object(harness, "bad_service_images", return_value=iter([stall, *rest])),                  patch.object(harness, "shutdown_exhaustion_boot", side_effect=failure) as boot:
+                with self.assertRaises(type(failure)) as issued:
+                    harness.begin_service_fault_matrix(*args)
+                self.assertIs(issued.exception, failure)
+                boot.assert_called_once()
+
+        for cases in ([], rest, [(stall[0], stall[1], "wrong recovery")]):
+            with patch.object(harness, "bad_service_images", return_value=iter(cases)),                  patch.object(harness, "shutdown_exhaustion_boot") as boot:
+                with self.assertRaisesRegex(AssertionError, "missing its leading shutdown fixture"):
+                    harness.begin_service_fault_matrix(*args)
+                boot.assert_not_called()
+
+        with patch.object(harness, "bad_service_images", return_value=iter(rest)),              patch.object(harness, "shutdown_exhaustion_boot") as boot:
+            self.assertEqual(list(harness.begin_service_fault_matrix(*args[:-1], None)), rest)
+            boot.assert_not_called()
+
+    def test_shutdown_fixture_generation_order_and_full_main_consumption(self):
+        # Exercise the real generator scheduling with an isolated synthetic
+        # archive writer, not a guest readiness or shutdown oracle.
+        with tempfile.TemporaryDirectory() as temporary:
+            scratch = Path(temporary)
+            fixture = scratch / "stall.elf"
+            fixture.write_bytes(b"shutdown-stall")
+            written = []
+            def xorriso(command):
+                if "-extract" in command:
+                    root = Path(command[-1])
+                    (root / "boot").mkdir(parents=True)
+                    (root / "boot/initramfs.img").write_bytes(b"original")
+                else:
+                    target = Path(command[-1])
+                    written.append(target.stem)
+                    self.assertEqual((scratch / "fault-iso-tree/boot/initramfs.img").read_bytes(), b"rewritten")
+            with patch.object(harness, "checked_run", side_effect=xorriso),                  patch.object(harness, "rewrite_initramfs", return_value=b"rewritten") as rewrite,                  patch.object(harness, "faulting_service", return_value=b"fault"),                  patch.object(harness, "service_entry_code", return_value=b"entry"):
+                cases = harness.bad_service_images(Path("normal.iso"), scratch, "xorriso", fixture)
+                self.assertEqual(next(cases)[0], "shutdown-exhaustion")
+                self.assertEqual(written, ["shutdown-exhaustion"])
+                rewrite.assert_called_once_with(b"original", b"/bin/compositor", b"shutdown-stall")
+                self.assertEqual((scratch / "fault-iso-tree/boot/initramfs.img").read_bytes(), b"original")
+                remaining = [name for name, _, _ in cases]
+                self.assertEqual(remaining, ["missing-files", "invalid-files", "missing-terminal",
+                    "invalid-terminal", "missing-compositor", "invalid-compositor", "invalid-selection",
+                    "crashed-compositor", "premature-init", "premature-files", "premature-terminal",
+                    "premature-compositor", "unready-compositor"])
+                self.assertEqual(written, ["shutdown-exhaustion", *remaining])
+                self.assertEqual((scratch / "fault-iso-tree/boot/initramfs.img").read_bytes(), b"original")
+
+        main = next(node for node in ast.parse(Path(harness.__file__).read_text()).body
+                    if isinstance(node, ast.FunctionDef) and node.name == "main")
+        calls = [node for node in ast.walk(main) if isinstance(node, ast.Call)
+                 and isinstance(node.func, ast.Name)]
+        early, = [node for node in calls if node.func.id == "begin_service_fault_matrix"]
+        healthy, = [node for node in calls if node.func.id == "timed_phase" and len(node.args) > 1
+                    and isinstance(node.args[1], ast.Name) and node.args[1].id == "healthy_desktop_boots"]
+        remaining, = [node for node in ast.walk(main) if isinstance(node, ast.For)
+                      and isinstance(node.iter, ast.Name) and node.iter.id == "service_faults"]
+        self.assertLess(early.lineno, healthy.lineno)
+        self.assertLess(healthy.lineno, remaining.lineno)
+        self.assertFalse(any(node.func.id == "bad_service_images" for node in calls))
+        self.assertFalse(any(node.func.id == "timed_phase" and len(node.args) > 1
+                             and isinstance(node.args[1], ast.Name) and node.args[1].id == "shutdown_exhaustion_boot"
+                             for node in calls))
+
     def test_shutdown_exhaustion_requires_two_armed_attempts_and_one_restart(self):
         attempt = [harness.READY, harness.DURABLE_SHUTDOWN, harness.SHUTDOWN_STALL,
                    harness.SHUTDOWN_EXHAUSTED, harness.RESTART_SAFE]
