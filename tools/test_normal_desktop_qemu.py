@@ -947,6 +947,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 248, height - 249, 84
     elif field == "tour-search-back":
         x,y,count=42,height-205,48
+    elif field == "palette-overflow-hint":
+        x, y, count = 240, height - 249, 108
     elif field == "palette-visibility-result":
         x,y,count=42,height-217,204
     elif field in ("search-query", "search-files", "search-terminal"):
@@ -1013,7 +1015,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "palette-visibility-result",
-            "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
+            "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "palette-overflow-hint", "settings-title",
             "organizer-drag-snap-off", "organizer-drag-lock-files-off", "organizer-drag-reset", "drag-settings-snap-off", "drag-settings-range", "drag-settings-scope", "drag-settings-axis", "drag-settings-files-free", "drag-settings-term-free", "organizer-drag-strength", "organizer-drag-scope", "organizer-drag-axis", "organizer-visibility-files-state", "organizer-visibility-term-state", "organizer-visibility-history-status", "organizer-visibility-undo-files", "organizer-visibility-undo-term", "organizer-visibility-redo-files", "organizer-visibility-redo-term", "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-match-reason", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-detail-wide", "status-tray-badge", "organizer-review-live",
@@ -3593,6 +3595,31 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
         verify_text_pixels(session.shot(folder / f"desktop-0-app-search-{previous}-cleared.ppm"),
                            "app-search-count", "3 APPS")
 
+    # A rejected 17th character must not launch the valid 16-byte prefix.
+    for key in ("j", "o", "u", "r", "n", "a", "l", *("spc",) * 9, "x"):
+        if key == "spc":
+            session.drain_serial(0.1)
+        acknowledged_key(session, key, query)
+    overflow = session.shot(folder / "desktop-0-app-search-overflow.ppm")
+    verify_text_pixels(overflow, "app-search-count", "0 APPS")
+    verify_text_pixels(overflow, "search-files", "QUERY TOO LONG")
+    verify_text_pixels(overflow, "app-search-no-match-hint", "BACKSPACE TO FIX")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    verify_text_pixels(session.shot(folder / "desktop-0-app-search-overflow-enter.ppm"),
+                       "search-title", "APP SEARCH")
+    old_row = (100, height - 120)
+    move_pointer(session, center, old_row)
+    pointer_button(session, old_row, 1)
+    pointer_button(session, old_row, 0)
+    move_pointer(session, old_row, center)
+    verify_text_pixels(session.shot(folder / "desktop-0-app-search-overflow-pointer.ppm"),
+                       "search-title", "APP SEARCH")
+    acknowledged_key(session, "backspace", query)
+    recovered = session.shot(folder / "desktop-0-app-search-overflow-recovered.ppm")
+    verify_text_pixels(recovered, "app-search-count", "1 APP ")
+    verify_text_pixels(recovered, "search-files", "NOTES")
+    clear_query("overflow")
+
     # A real view match is discoverable from app-only Search, but does not
     # launch on bare Enter. Explicitly widen to the existing review palette.
     for char in "math":
@@ -4956,6 +4983,22 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     query_digit_key(session, "9")
     verify_text_pixels(shot("no-match"), "search-files", "NO COMMAND MATCH", (0, -80))
     acknowledged_key(session, "backspace", query_ack)
+    # An overflowing command cannot select the previously unique route.
+    for key in (*"visibility", *("spc",) * 6, "x"):
+        if key == "spc":
+            session.drain_serial(0.1)
+        acknowledged_key(session, key, query_ack)
+    rejected = shot("query-overflow")
+    verify_text_pixels(rejected, "search-files", "QUERY TOO LONG", (0, -80))
+    verify_text_pixels(rejected, "search-files", "BACKSPACE TO FIX", (0, -61))
+    verify_text_pixels(rejected, "palette-overflow-hint", "BS FIX")
+    acknowledged_key(session, "ret", selected)
+    verify_text_pixels(shot("query-overflow-enter"), "settings-title", "COMMAND PALETTE", (0, -35))
+    click(park, (100, height - 210))
+    verify_text_pixels(shot("query-overflow-pointer"), "settings-title", "COMMAND PALETTE", (0, -35))
+    acknowledged_key(session, "backspace", query_ack)
+    verify_text_pixels(shot("query-overflow-recovered"), "palette-visibility-result", "WINDOW VISIBILITY")
+    click(park, (260, height - 273))
     for char in "resolution":
         acknowledged_key(session, char, query_ack)
     alias = shot("alias")

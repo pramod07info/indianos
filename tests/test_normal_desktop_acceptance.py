@@ -2208,7 +2208,26 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertEqual(new.actions,old.actions)
             self.assertEqual(new.shots,old.shots)
             self.assertEqual(new_checks,old_checks)
-            self.assertGreater(len(new_checks),50)
+            # Exact overflow evidence must remain in the same physical
+            # sequence with both the original and optimized pointer parks.
+            overflow_checks=[
+                ("text","search-files","QUERY TOO LONG",(0,-80),{}),
+                ("text","search-files","BACKSPACE TO FIX",(0,-61),{}),
+                ("text","palette-overflow-hint","BS FIX",(0,0),{}),
+                ("text","settings-title","COMMAND PALETTE",(0,-35),{}),
+                ("text","settings-title","COMMAND PALETTE",(0,-35),{}),
+                ("text","palette-visibility-result","WINDOW VISIBILITY",(0,0),{}),
+            ]
+            start=new_checks.index(overflow_checks[0])
+            self.assertEqual(new_checks[start:start+len(overflow_checks)],overflow_checks)
+            self.assertEqual(len(new.actions),246)
+            self.assertEqual(len(new_checks),135)
+            expected_keys=[("key",key,"desktop Apps search query acknowledged")
+                           for key in (*"visibility", *("spc",)*6,"x")]
+            first=new.actions.index(expected_keys[0],new.actions.index(("digit","9")))
+            self.assertEqual(new.actions[first:first+len(expected_keys)],expected_keys)
+            self.assertEqual(new.actions[first+len(expected_keys)],
+                             ("key","ret","desktop Apps keyboard selection acknowledged"))
             if size==(1280,800):
                 self.assertLess(new.moves,old.moves*0.75)
             else:
