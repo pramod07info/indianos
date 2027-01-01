@@ -362,20 +362,29 @@ HINDI_TITLE_MASKS={
 }
 
 
-def verify_hindi_search_rows(image, names: tuple[str,...]) -> None:
-    # Existing licensed static masks; search packs the actual matching
-    # app identities into the same visible row rectangles.
-    masks={**HINDI_TITLE_MASKS, "NOTES":(28,(0x1c0,0x300,0x200,0x200,0xfffffff,
-        0x2208660,0x2208660,0x238e660,0x3f8367e,0x2181666,0x2101660,0x2603660,
-        0x241e660,0,0x38000,0x60000,0x80000,0))}
+HINDI_APP_MASKS={**HINDI_TITLE_MASKS, "NOTES":(28,(0x1c0,0x300,0x200,0x200,0xfffffff,
+    0x2208660,0x2208660,0x238e660,0x3f8367e,0x2181666,0x2101660,0x2603660,
+    0x241e660,0,0x38000,0x60000,0x80000,0))}
+
+
+def verify_hindi_result_rows(image,names:tuple[str,...],x:int,geometry:tuple[tuple[int,int],...]) -> None:
+    # Existing licensed static masks; match the actual visible result rows.
     height=image[1]
-    for name,(bottom,rows) in zip(names,((141,32),(104,32),(69,24))):
-        width,mask=masks[name]
+    for name,(bottom,rows) in zip(names,geometry):
+        width,mask=HINDI_APP_MASKS[name]
         top=height-bottom+(rows-len(mask))//2
         for dy,bits in enumerate(mask):
             for dx in range(width):
-                if (color_at(image,258+dx,top+dy)==bytes((38,53,80)))!=bool(bits&(1<<dx)):
-                    raise AssertionError(f"Packed Hindi Search label differs from shaped {name} asset")
+                if (color_at(image,x+dx,top+dy)==bytes((38,53,80)))!=bool(bits&(1<<dx)):
+                    raise AssertionError(f"Hindi result label differs from shaped {name} asset")
+
+
+def verify_hindi_search_rows(image,names:tuple[str,...]) -> None:
+    verify_hindi_result_rows(image,names,258,((141,32),(104,32),(69,24)))
+
+
+def verify_hindi_command_rows(image,names:tuple[str,...]) -> None:
+    verify_hindi_result_rows(image,names,216,((222,28),(190,28),(158,28),(126,28)))
 
 
 def verify_drag_lock_pin(before, locked, files_width: int) -> None:
@@ -969,6 +978,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 240, height - 249, 108
     elif field == "palette-visibility-result":
         x,y,count=42,height-217,204
+    elif field in ("hindi-command-english","hindi-command-category"):
+        x,y,count=(42,height-217,168) if field=="hindi-command-english" else (286,height-217,60)
     elif field in ("search-query", "search-files", "search-terminal"):
         search_y = {"search-query": 168, "search-files": 132, "search-terminal": 95}[field]
         x, y, count = 42, height - search_y, 192
@@ -1033,7 +1044,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "palette-visibility-result",
-            "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "palette-overflow-hint", "settings-title",
+            "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "palette-overflow-hint", "hindi-command-english", "hindi-command-category", "settings-title",
             "organizer-drag-snap-off", "organizer-drag-lock-files-off", "organizer-drag-reset", "drag-settings-snap-off", "drag-settings-range", "drag-settings-scope", "drag-settings-axis", "drag-settings-files-free", "drag-settings-term-free", "organizer-drag-strength", "organizer-drag-scope", "organizer-drag-axis", "organizer-visibility-files-state", "organizer-visibility-term-state", "organizer-visibility-history-status", "organizer-visibility-undo-files", "organizer-visibility-undo-term", "organizer-visibility-redo-files", "organizer-visibility-redo-term", "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-match-reason", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-detail-wide", "status-tray-badge", "organizer-review-live",
@@ -5166,6 +5177,18 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     verify_text_pixels(packed,"app-search-count","1 APP ")
     verify_text_pixels(packed,"search-files","NOTES")
     verify_hindi_search_rows(packed,("NOTES",))
+    click(park,(260,height-240))
+    verify_text_pixels(shot("help-hindi-command-open"),"settings-title","COMMAND PALETTE",(0,-35))
+    for char in "journal":acknowledged_key(session,char,query_ack)
+    command=shot("help-hindi-command-result")
+    verify_text_pixels(command,"hindi-command-english","OPEN NOTES")
+    verify_text_pixels(command,"hindi-command-category","APP")
+    verify_hindi_command_rows(command,("NOTES",))
+    click(park,(90,height-273))
+    restored=shot("help-hindi-command-return")
+    verify_text_pixels(restored,"search-title","APP SEARCH")
+    verify_text_pixels(restored,"search-files","NOTES")
+    verify_hindi_search_rows(restored,("NOTES",))
     click(park,(100,height-202))
     verify_text_pixels(shot("help-hindi-search-back"),"launcher-title","APPS")
     acknowledged_key(session,"a","R031.1 application launcher CLOSED")
