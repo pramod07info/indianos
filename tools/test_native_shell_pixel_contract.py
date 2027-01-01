@@ -43,6 +43,8 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(view,"organizer-visibility-term-state","VISIBLE")
     for name,files_state,term_state in (("visibility-open","ACTIVE","VISIBLE"),
                                         ("visibility-files-hidden","MINIMIZED","ACTIVE"),
+                                        ("visibility-undo","ACTIVE","VISIBLE"),
+                                        ("visibility-redo","MINIMIZED","ACTIVE"),
                                         ("visibility-files-restored","ACTIVE","VISIBLE"),
                                         ("visibility-term-hidden","ACTIVE","MINIMIZED"),
                                         ("visibility-both-restored","ACTIVE","VISIBLE")):
@@ -50,6 +52,8 @@ def verify(output: Path, width: int, height: int) -> None:
         verify_text_pixels(visible,"organizer-title","WINDOW VISIBILITY")
         verify_text_pixels(visible,"organizer-visibility-files-state",files_state)
         verify_text_pixels(visible,"organizer-visibility-term-state",term_state)
+    verify_text_pixels(frame("visibility-undo"),"organizer-visibility-history-status","VISIBILITY UNDONE")
+    verify_text_pixels(frame("visibility-redo"),"organizer-visibility-history-status","VISIBILITY REDONE")
     if frame("visibility-final")!=frame("visibility-baseline"):
         raise AssertionError("Visibility operations failed exact baseline recovery")
     for name in ("drag-snap-off","drag-snap-disabled"):

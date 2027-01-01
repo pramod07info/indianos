@@ -90,7 +90,9 @@ fn main(){
         click(&mut visibility,602,h-24);click(&mut visibility,500,h-296);
         capture(&mut visibility,out,"visibility-open");
         click(&mut visibility,94,h-254);capture(&mut visibility,out,"visibility-files-hidden");
-        visibility.control(b"K\n").unwrap();capture(&mut visibility,out,"visibility-files-restored");
+        click(&mut visibility,275,h-72);capture(&mut visibility,out,"visibility-undo");
+        visibility.control(b"K\n").unwrap();capture(&mut visibility,out,"visibility-redo");
+        click(&mut visibility,275,h-254);capture(&mut visibility,out,"visibility-files-restored");
         click(&mut visibility,94,h-217);capture(&mut visibility,out,"visibility-term-hidden");
         click(&mut visibility,495,h-217);capture(&mut visibility,out,"visibility-both-restored");
         click(&mut visibility,94,h-72);click(&mut visibility,602,h-24);
