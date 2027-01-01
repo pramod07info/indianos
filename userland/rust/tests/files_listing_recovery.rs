@@ -2667,3 +2667,47 @@ fn logical_line_search_modes_match_complete_separators_and_never_claim_clipped_l
     r.load(&split,true);r.change_rule(MatchRule::WholeLine);assert_eq!(r.matches(),0);
     r.load(b"cat\0cat",true);r.change_rule(MatchRule::LineStart);assert_eq!(r.matches(),0);
 }
+
+#[test]
+fn scoped_byte_runs_match_independent_groups_and_preserve_read_only_state() {
+    use files_browser::reader::{Reader, JumpUnit, inspect::{Inspector, Class, Scope}};
+    // Independent grouping oracle across every occurrence and every subspan,
+    // including both boundaries cut through a repeated captured byte run.
+    for pattern in [b"aaabaaa".as_slice(), b"\0\0a\0\0\0b", b"abcdefg", b"aaaaaaa"] {
+        for first in 0..pattern.len() {
+            for end in first+1..=pattern.len() {
+                let span=&pattern[first..end];
+                for value in [b'a',b'b',0,b'z'] {
+                    let mut i=Inspector::new();i.selected=value;
+                    let groups:Vec<(usize,usize)>=span.chunk_by(|a,b|a==b).scan(0,|start,group|{
+                        let left=*start;*start+=group.len();
+                        Some((group[0],left,*start-1))
+                    }).filter_map(|(b,left,right)|(b==value).then_some((left,right))).collect();
+                    let expected:Vec<_>=groups.iter().flat_map(|&(l,r)|(l..=r).map(move |_|(l,r))).collect();
+                    if expected.is_empty(){assert_eq!(i.current_run(span),None);}
+                    for (rank,run) in expected.into_iter().enumerate(){
+                        assert_eq!(i.current_run(span),Some(run),"{:?}",(first,end,rank,value));
+                        i.step_occurrence(span,1);
+                    }
+                }
+            }
+        }
+    }
+    let mut r=Reader::new();r.load(b"xaaabaaay",true);
+    // Mark an initial range whose boundaries split both runs.
+    r.choose_jump(JumpUnit::Byte);r.digit(b'2');assert!(r.submit_jump());assert!(r.mark_range(false));
+    r.choose_jump(JumpUnit::Byte);r.digit(b'6');assert!(r.submit_jump());assert!(r.mark_range(true));
+    assert!(r.set_inspection_scope(Scope::Range));r.inspector.selected=b'a';r.inspector.begin_occurrences();
+    let location=r.location();let travel=r.tools.visit_position();
+    let bytes=r.bytes().to_vec();let range=r.selected_range().to_vec();
+    assert_eq!(r.current_occurrence_run(),Some((2,3)));
+    r.with_inspector(|i,b|i.step_occurrence(b,3));
+    assert_eq!(r.current_occurrence_run(),Some((5,6)));
+    assert_eq!(r.location(),location);assert_eq!(r.tools.visit_position(),travel);
+    assert_eq!(r.selected_range(),range);assert_eq!(r.bytes(),bytes);
+    assert!(r.mark_current_occurrence_run());assert_eq!(r.location(),5);
+    assert_eq!((r.tools.anchor,r.tools.end),(Some(5),Some(6)));assert_eq!(r.selected_range(),b"aa");
+    r.inspector.class=Class::Digit;let old=r.tools.visit_position();
+    assert_eq!(r.current_occurrence_run(),None);assert!(!r.mark_current_occurrence_run());
+    assert_eq!(r.selected_range(),b"aa");assert_eq!(r.tools.visit_position(),old);assert_eq!(r.bytes(),bytes);
+}

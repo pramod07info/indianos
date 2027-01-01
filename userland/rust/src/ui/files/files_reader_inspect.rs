@@ -164,6 +164,16 @@ impl Inspector {
         let offset = bytes.iter().enumerate().filter(|&(_, b)| *b == bucket.value).nth(index)?.0;
         Some((index + 1, usize::from(bucket.count), offset))
     }
+    /// Maximal contiguous run of the selected byte, clipped to the active
+    /// snapshot/page/range. The returned endpoints are local and inclusive.
+    pub fn current_run(&self, bytes: &[u8]) -> Option<(usize, usize)> {
+        let (_, _, offset) = self.current_occurrence(bytes)?;
+        let mut first = offset;
+        let mut last = offset;
+        while first > 0 && bytes[first - 1] == self.selected { first -= 1; }
+        while last + 1 < bytes.len() && bytes[last + 1] == self.selected { last += 1; }
+        Some((first, last))
+    }
     pub fn occurrence(&self, bytes: &[u8], last: bool) -> Option<usize> {
         let s = self.selected(bytes)?;
         if last { bytes.iter().rposition(|&b| b == s.value) }

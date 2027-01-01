@@ -379,6 +379,19 @@ impl Reader {
         self.tools.end = Some(offset);
         true
     }
+    pub fn current_occurrence_run(&self) -> Option<(usize, usize)> {
+        let (bytes, start) = self.inspection();
+        self.inspector.current_run(bytes).map(|(first, last)| (start + first, start + last))
+    }
+    /// Resolve both endpoints before replacing a range which might also be
+    /// the inspection scope. This only navigates the captured reader bytes.
+    pub fn mark_current_occurrence_run(&mut self) -> bool {
+        let Some((first, last)) = self.current_occurrence_run() else { return false; };
+        self.go_to(first);
+        self.tools.anchor = Some(first);
+        self.tools.end = Some(last);
+        true
+    }
     pub fn jump_occurrence(&mut self, last: bool) -> bool {
         let (bytes, start) = self.inspection();
         let Some(local) = self.inspector.occurrence(bytes, last) else { return false; };
