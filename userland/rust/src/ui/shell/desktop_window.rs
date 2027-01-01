@@ -141,6 +141,7 @@ enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swa
  ForgetFocus,
  Nudge(i16,i16), Step(u16), Align(u8), Center(bool),
  #[cfg(not(feature="slint-about"))] SnapAxis(bool),
+ #[cfg(not(feature="slint-about"))] ToggleDragSnap,
 }
 type Positions = [(u16,u16);2];
 #[cfg(not(feature="slint-about"))]
@@ -177,6 +178,8 @@ struct WindowOrganizer {
  placement_preview: Option<PlacementPreview>,
  #[cfg(not(feature="slint-about"))]
  focus_layout:focus_layout::FocusLayout,
+ #[cfg(not(feature="slint-about"))]
+ drag_snap:bool,
  precision_step:u16,
  message: &'static [u8],
 }
@@ -358,6 +361,8 @@ impl WindowOrganizer {
    Organize::Nudge(..)|Organize::Align(_)|Organize::Center(_)=>!tiled&&self.precision_position(op,frame).is_some_and(|p|p!=Self::positions(frame)[self.target]),
    #[cfg(not(feature="slint-about"))]
    Organize::SnapAxis(_)=>!tiled&&self.precision_position(op,frame).is_some_and(|p|p!=Self::positions(frame)[self.target]),
+   #[cfg(not(feature="slint-about"))]
+   Organize::ToggleDragSnap=>true,
    Organize::Return=>self.from_settings||self.page!=Some(OrganizerPage::Home),
    Organize::Reveal=>!tiled&&frame.windows.iter().any(|w|w.minimized),
    Organize::Place(..)|Organize::Cascade|Organize::Swap|Organize::Save=>!tiled,
@@ -473,6 +478,8 @@ impl WindowOrganizer {
     self.observed=Some(Self::positions(frame));self.message=b"WINDOW POSITIONS REAPPLIED";
    }},
    Step(step)=>if matches!(step,1|8|24){self.precision_step=step;self.message=b"PRECISION STEP UPDATED";},
+   #[cfg(not(feature="slint-about"))]
+   ToggleDragSnap=>{self.drag_snap=!self.drag_snap;self.message=if self.drag_snap{b"DRAG SNAP ENABLED"}else{b"DRAG SNAP DISABLED"};},
    Nudge(..)|Center(_)|Align(_)=>if let Some(position)=self.precision_position(op,frame){let mut next=before;next[self.target]=position;self.replace(frame,next);},
    #[cfg(not(feature="slint-about"))]
    SnapAxis(_)=>if let Some(position)=self.precision_position(op,frame){let mut next=before;next[self.target]=position;self.replace(frame,next);},
@@ -585,13 +592,17 @@ enum LauncherAction{Focus(u8),
  Studio(StudioAction),OpenOrganizer,OrganizerAction(Organize),Session(SessionAction)}
 use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert,Reset,SearchBack,SearchClear};
 
+#[cfg(not(feature="slint-about"))]
+#[path="desktop_drag_snap.rs"]
+mod drag_snap;
+
 #[path="desktop_appearance_studio.rs"]
 mod appearance_studio;
 use self::appearance_studio::{Action as StudioAction,Page as StudioPage,Studio,StyleSpec};
 
 type LauncherChoice = (LauncherRect, LauncherAction, &'static [u8], &'static [u8]);
 use self::LauncherAction::{OpenOrganizer,OrganizerAction};
-const ORGANIZER_HOME:[LauncherChoice;if cfg!(feature="slint-about"){11}else{13}]=[
+const ORGANIZER_HOME:[LauncherChoice;if cfg!(feature="slint-about"){11}else{14}]=[
  ((32,270,180,32),OrganizerAction(Organize::Target(0)),b"TARGET FILES",b"FILES SELECTED"),
  ((224,270,180,32),OrganizerAction(Organize::Target(1)),b"TARGET TERMINAL",b"TERM SELECTED"),
  ((416,270,196,32),OrganizerAction(Organize::Page(OrganizerPage::Placement)),b"PLACE WINDOW",b""),
@@ -607,6 +618,8 @@ const ORGANIZER_HOME:[LauncherChoice;if cfg!(feature="slint-about"){11}else{13}]
  ((416,172,196,22),OrganizerAction(Organize::Page(OrganizerPage::PairFit)),b"PAIR FIT",b""),
  #[cfg(not(feature="slint-about"))]
  ((32,89,180,32),OrganizerAction(Organize::Page(OrganizerPage::FocusMode)),b"FOCUS LAYOUT",b""),
+ #[cfg(not(feature="slint-about"))]
+ ((224,89,180,32),OrganizerAction(Organize::ToggleDragSnap),b"DRAG SNAP OFF",b"DRAG SNAP ON"),
 ];
 #[cfg(not(feature="slint-about"))]
 const ORGANIZER_FOCUS:[LauncherChoice;6]=[
@@ -3334,9 +3347,18 @@ impl Manager{
     }
     if down{
      if let Some((index,dx,dy))=next.drag{
-      let w=&mut next.frame.windows[index];
-      w.x=(x as i32-dx).clamp(0,(next.frame.width-w.width) as i32) as u16;
-      w.y=(y as i32-dy).clamp(48,(next.frame.height-42-w.height) as i32) as u16;
+      let w=next.frame.windows[index];
+      let raw=(x as i32-dx,y as i32-dy);
+      let position=(raw.0.clamp(0,(next.frame.width-w.width) as i32) as u16,
+                    raw.1.clamp(48,(next.frame.height-42-w.height) as i32) as u16);
+      // Only real movement after capture attracts an edge; a stationary
+      // title press never moves a window merely because it is near an edge.
+      #[cfg(not(feature="slint-about"))]
+      let position=if next.organizer.drag_snap&&self.drag.is_some(){
+       if (x,y)==(self.frame.pointer_x,self.frame.pointer_y){(w.x,w.y)}
+       else{drag_snap::position(raw,(next.frame.width,next.frame.height),w,next.frame.windows[1-index])}
+      }else{position};
+      let w=&mut next.frame.windows[index];(w.x,w.y)=position;
      }
     }else{next.drag=None;}
     next.down=down;
@@ -4383,7 +4405,8 @@ impl Manager{
         ||matches!(action,OrganizerAction(Organize::Target(slot)) if self.organizer.target==slot)
         ||matches!(action,OrganizerAction(Organize::Step(n)) if self.organizer.step()==n);
     #[cfg(not(feature="slint-about"))]
-    let active=active||matches!(action,OrganizerAction(Organize::PreviewPick(x,y))
+    let active=active||matches!(action,OrganizerAction(Organize::ToggleDragSnap) if self.organizer.drag_snap)
+     ||matches!(action,OrganizerAction(Organize::PreviewPick(x,y))
      if self.organizer.placement_preview.is_some_and(|p|matches!(p.preset,PlacementIntent::Single(px,py) if x==px&&y==py))&&self.organizer.proposed_placement(&self.frame).is_some())
      ||matches!(action,OrganizerAction(Organize::PreviewPair(h))
      if self.organizer.placement_preview.is_some_and(|p|matches!(p.preset,PlacementIntent::Pair(ph) if h==ph))&&self.organizer.proposed_placement(&self.frame).is_some())

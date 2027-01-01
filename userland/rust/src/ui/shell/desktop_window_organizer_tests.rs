@@ -1110,3 +1110,31 @@ fn native_drag_return_and_interruption_do_not_create_fake_placement_undo(){
  m.control(b"Ka").unwrap();pointer(&mut m,100,125,false);
  assert_eq!(m.organizer.undo,None);
 }
+
+#[test]
+fn native_drag_snap_opt_in_only_moves_on_real_held_motion_and_is_undoable(){
+ let mut m=Manager::new(&fixture(800,600).wire()).unwrap();
+ let baseline=positions(&m);
+ // Unsnapped drag continues to use the exact raw position.
+ pointer(&mut m,60,85,true);pointer(&mut m,17,74,true);pointer(&mut m,17,74,false);
+ assert_eq!(positions(&m)[0],(2,64));
+ click(&mut m,602,575);click(&mut m,445,383);click(&mut m,55,383);click(&mut m,602,575);
+ assert_eq!(positions(&m),baseline);
+ // Enable without changing any geometry.
+ click(&mut m,602,575);click(&mut m,275,528);
+ assert!(m.organizer.drag_snap);assert_eq!(positions(&m),baseline);
+ click(&mut m,602,575);
+ pointer(&mut m,60,85,true);assert_eq!(positions(&m),baseline);
+ pointer(&mut m,17,74,true);assert_eq!(positions(&m)[0].0,0);
+ let snapped=positions(&m);
+ pointer(&mut m,17,74,true);assert_eq!(positions(&m),snapped);
+ pointer(&mut m,17,74,false);
+ assert_eq!(m.organizer.undo,Some(baseline));
+ assert_eq!(positions(&m)[1],baseline[1]);
+ click(&mut m,602,575);click(&mut m,445,383);click(&mut m,55,383);click(&mut m,602,575);
+ assert_eq!(positions(&m),baseline);
+ // A stationary title press near an eligible edge can't snap on its own.
+ pointer(&mut m,60,85,true);pointer(&mut m,17,74,true);pointer(&mut m,17,74,false);
+ click(&mut m,602,575);click(&mut m,275,528);click(&mut m,602,575);
+ assert!(!m.organizer.drag_snap);
+}
