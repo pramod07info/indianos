@@ -4673,6 +4673,10 @@ impl Manager{
      r.text(42,h-213,b"TAB ENTER  A CLOSE",ink);
     }else if matches!(self.organizer.page,Some(OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap|OrganizerPage::SavedMap|OrganizerPage::PairFit|OrganizerPage::PairMap)){
      r.text(42,h-62,b"TAB ENTER  A CLOSE",ink);
+    }else if self.organizer.page==Some(OrganizerPage::Home){
+     // Home has three bottom-row controls. Keep the footer between
+     // live status and that row; enlarged 21px labels must not share it.
+     r.text(42,h-108,hint,ink);
     }else if self.organizer.page==Some(OrganizerPage::Review){
      // Two selective Apply controls occupy the former footer band.
      r.text(426,h-77,b"TAB ENTER",ink);

@@ -1217,6 +1217,38 @@ fn snap_guide_is_distinct_from_persistent_accessible_window_focus_at_both_viewpo
 
 #[cfg(not(feature="slint-about"))]
 #[test]
+fn magnetic_controls_fit_all_enlarged_glyphs_in_crystal_light_and_high_contrast(){
+ use super::{font,HIGH_CONTRAST,STRONG_FOCUS};
+ for (width,height) in [(640,480),(1280,800)]{
+  for access in [0,HIGH_CONTRAST|STRONG_FOCUS]{
+   let mut m=Manager::new(&fixture(width,height).wire()).unwrap();m.access=access;
+   m.access_tools.apply(super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+   click(&mut m,602,height-24);
+   for (step,strength) in [b"SNAP 8 PX".as_slice(),b"SNAP 16 PX",b"SNAP 4 PX"].iter().enumerate(){
+    pointer(&mut m,width-8,100,false);
+    for (x,span,text,foreground) in [
+     (234usize,160usize,b"DRAG SNAP OFF".as_slice(),if access==0{0x263550}else{0xffffff}),
+     (426,176,*strength,if access==0{0x263550}else{0xffffff}),
+    ]{
+     let scale=if text.len()*18<=span{3}else{2};
+     for dy in 0..21{
+      let mut row=vec![0u32;width as usize];
+      m.render_row(height-84+dy as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for col in 0..span{
+       let i=col/(6*scale);let bit=col%(6*scale);
+       let expected=i<text.len()&&bit<5*scale&&font::glyph(text[i])[dy/3]&(1<<(4-bit/scale))!=0;
+       assert_eq!(row[x+col]==foreground,expected,"{width} {access} {step} {dy} {col}");
+      }
+     }
+    }
+    click(&mut m,470,height-72);
+   }
+  }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
 fn magnetic_scope_switches_target_edges_without_changing_window_geometry_or_enabled_state(){
  for (width,height) in [(640,480),(1280,800)]{
   let mut m=Manager::new(&fixture(width,height).wire()).unwrap();
