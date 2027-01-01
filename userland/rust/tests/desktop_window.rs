@@ -1497,3 +1497,19 @@ fn native_files_minimize_in_tiled_layout_restores_floating_geometry_and_keeps_te
  assert_eq!(window_geometry(&m.wire(),1),window_geometry(&before,1));
  m.control(b"K1").unwrap();assert_eq!(&m.wire()[16..48],&before[16..48]);
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn tiny_experimental_files_frame_reserves_its_title_and_has_no_hidden_minimize_hit(){
+ let mut wire=initial();
+ wire[20..22].copy_from_slice(&140u16.to_le_bytes());
+ let mut m=Manager::new(&wire).unwrap();
+ let before=m.wire();
+ // A 140px frame cannot fit both title text and the separate reserved
+ // minimize lane. The invisible control must not intercept title input.
+ let x=45+140-45;
+ assert_eq!(m.control(&pointer(x,91,true)),Some(1));
+ assert_eq!(m.control(&pointer(x,91,false)),Some(1));
+ assert_eq!(m.wire()[24],1);
+ assert_eq!(&m.wire()[16..48],&before[16..48]);
+}
