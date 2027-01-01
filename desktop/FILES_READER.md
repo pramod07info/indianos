@@ -29,6 +29,28 @@ to the listing and reopen the Reader to obtain a new snapshot.
 H opens contextual help. Tab returns to Files. V closes the entire pane.
 Bookmarks and search are not persisted.
 
+## Logical lines and exact byte navigation
+
+Open Reader Info with I, then **L Lines** (the middle footer lane), to
+review the actual logical lines and wrapped text rows in the same bounded
+capture. LF and CRLF are counted separately; complete empty lines, tabs,
+and the longest captured content line in bytes are reported. A clipped
+partial last line is explicitly labeled, and a clipped capture ending in
+LF remains clipped even though its final visible line is complete. A
+trailing captured CR without the matching LF is not counted as a full
+separator. Binary snapshots show the existing HEX ONLY explanation.
+
+**L List** opens a separate logical line navigator at the current byte
+location; the rows show one-based logical line rank, exact zero-based
+start byte, content length excluding line terminators, and LF, CRLF, EOF
+or TAIL. Up/Down and N/P move through the bounded list, G/E select the
+edges, and a visible row click only changes the preview. Enter or the
+separate Go lane jumps to the selected line's first captured byte via
+the existing location-history route. Tab cancels and returns to the
+summary, then Reader Info; neither review changes the current byte,
+bookmark, search, marked range, snapshot or file. Text-mode wrapping and
+hex-mode location use the same existing bounded Reader.
+
 ## Jump, search options, and byte ranges
 
 L opens Go To. Choose B for zero-based byte offsets, R for one-based display
