@@ -256,6 +256,16 @@ In Apps, click **Session Controls** or press **J**. The panel reports the active
 
 Selecting an action opens a confirmation with **Cancel** focused. Press **Y** or click **Arm Action**, then press **P** deliberately to submit. Enter alone never submits power. Use **Cancel**, Backspace, **A**, or click outside to abandon the request. The panel does not forward its input to Terminal or the legacy power shortcuts. Input loss and compositor replacement discard pending consent. The original non-modal **q**, **Shift+R** and **Shift+S** paths remain available; a trailing power key when leaving Session is ignored until a regular desktop key.
 
+### Native Files minimize and restore
+
+Files now has its own title-bar minimize button, distinct from the
+existing rightmost Tile/Restore action. Minimizing Files keeps Terminal
+visible and focused; it does not close Files, its read-only listing, or
+its existing client surface. Click the Files dock tile or use the
+existing keyboard Files selector to restore the exact retained window.
+In tiled mode, minimizing first restores the original floating positions.
+Undersized experimental windows omit the control and its hit target.
+
 ### Reversible window dragging
 
 Dragging a window title now records one Organizer Undo for the completed
