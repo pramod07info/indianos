@@ -2707,7 +2707,7 @@ fn scoped_byte_runs_match_independent_groups_and_preserve_read_only_state() {
     assert_eq!(r.selected_range(),range);assert_eq!(r.bytes(),bytes);
     use files_browser_view::{reader_fields,Page};
     let run=reader_fields(&r,Page::ReaderInspectRun,None,b" ");
-    for (row,expected) in [(0,b"MARK BYTE RUN".as_slice()),(1,b"BYTE 61 AT 6"),(2,b"OLD START 2"),(3,b"OLD END 6"),(4,b"NEW 5 TO 6"),(5,b"RUN 2 B NO WRITE"),(6,b"MARK   B BYTE   BACK")] {
+    for (row,expected) in [(0,b"MARK BYTE RUN".as_slice()),(1,b"BYTE 61 AT 6"),(2,b"OLD START 2"),(3,b"OLD END 6"),(4,b"NEW 5 TO 6"),(5,b"2B UP/DN NO WRITE"),(6,b"MARK   B BYTE   BACK")] {
         assert_eq!(run[row].bytes(),expected);
     }
     let single=reader_fields(&r,Page::ReaderInspectMark,None,b" ");

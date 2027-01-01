@@ -1074,6 +1074,9 @@ impl Pane {
             if self.reader.current_occurrence_offset().is_some() {
                 if !run&&key==b'r'{self.page=Page::ReaderInspectRun;}
                 else if run&&key==b'b'{self.page=Page::ReaderInspectMark;}
+                else if run&&matches!(key,0x10|0x0e){
+                    self.reader.with_inspector(|model,bytes|model.step_run(bytes,key==0x0e));
+                }
                 else if matches!(key, b'\r' | b'\n') &&
                     if run{self.reader.mark_current_occurrence_run()}else{self.reader.mark_current_occurrence()} {
                     self.page = Page::ReaderRange;

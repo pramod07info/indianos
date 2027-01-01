@@ -155,6 +155,31 @@ fn main()->io::Result<()> {
        }
     }
  }
+ // Independently retain the exact run-preview fields for every edge
+ // across whole-capture and deliberately clipped selected-range scopes.
+ for bytes in [b"aaabaacaa".as_slice(),&[b'a';128],b"\0\0a\0\0",b""]{
+    let mut reader=Reader::new();reader.load(bytes,false);
+    for range in [false,true]{
+      if range{
+        if bytes.len()<3{continue;}
+        reader.choose_jump(JumpUnit::Byte);reader.digit(b'1');reader.submit_jump();reader.mark_range(false);
+        reader.choose_jump(JumpUnit::Byte);for key in (bytes.len()-2).to_string().bytes(){reader.digit(key);}
+        reader.submit_jump();reader.mark_range(true);
+        assert!(reader.set_inspection_scope(files_browser::reader::inspect::Scope::Range));
+      }
+      for value in [b'a',0,b'z']{
+        reader.inspector.selected=value;reader.inspector.begin_occurrences();
+        for forward in [true,false]{
+          for _ in 0..4{
+            for page in [Page::ReaderInspectOccurrences,Page::ReaderInspectMark,Page::ReaderInspectRun]{
+              emit(&mut out,files_browser_view::reader_fields(&reader,page,None,b" "))?;count+=1;
+            }
+            reader.with_inspector(|m,b|m.step_run(b,forward));
+          }
+        }
+      }
+    }
+ }
  out.flush()?;
  eprintln!("{count} native Files field sets");
  Ok(())

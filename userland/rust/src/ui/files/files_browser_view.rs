@@ -1359,7 +1359,7 @@ fn inspector_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD
             }
             rows[4].push(b"NEW "); rows[4].number(first); rows[4].push(b" TO "); rows[4].number(last);
             if run {
-                rows[5].push(b"RUN "); rows[5].number(last-first+1); rows[5].push(b" B NO WRITE");
+                rows[5].number(last-first+1); rows[5].push(b"B UP/DN NO WRITE");
             } else { rows[5].push(b"SESSION ONLY NO WRITE"); }
             rows[6].push(if run { b"MARK   B BYTE   BACK" } else { b"MARK   R RUN    BACK" });
         } else { rows[1].push(b"NO MATCHING BYTE"); rows[6].push(b"                BACK"); }
