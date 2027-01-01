@@ -951,7 +951,7 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
                 }
             }
             rows[5].push(if status!=b" "{status}else if reader.clipped(){b"CAPTURE CLIPPED"}else if current>0&&!can_mark{b"EMPTY LINE NO RANGE"}else if filter!=LineFilter::All{b"F FILTER C NEAR"}else{b"UP/DN N/P G/E C NEAR"});
-            rows[6].push(if current==0{b"                BACK"}else if can_mark{b"GO ENT R REVIEW BACK"}else{b"GO ENT N PAGE   BACK"});
+            rows[6].push(if current==0{if reader.line_summary().is_some(){b"F FILTER        BACK"}else{b"                BACK"}}else if can_mark{b"GO ENT R REVIEW BACK"}else{b"GO ENT N PAGE   BACK"});
         }
         Page::ReaderLineRange(index,_) => {
             use crate::files_browser::reader::lines::Ending;

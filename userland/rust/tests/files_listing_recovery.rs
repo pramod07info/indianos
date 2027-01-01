@@ -2870,7 +2870,7 @@ fn logical_line_filter_fields_preserve_absolute_numbers_and_nonmutating_preview(
     let none=reader_fields(&r,Page::ReaderLineList(0,Empty),None,b" ");
     assert_eq!(none[1].bytes(),b"MATCH 0/0 BYTE/LEN");
     assert_eq!(none[2].bytes(),b"NO LINE SELECTED");
-    assert_eq!(none[6].bytes(),b"                BACK");
+    assert_eq!(none[6].bytes(),b"F FILTER        BACK");
     assert_eq!(r.current_occurrence_offset(),None);
 }
 

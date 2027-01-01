@@ -274,7 +274,11 @@ impl Pane {
                 true
             },
             Page::ReaderLineList(cursor,filter)=>{
-                self.reader_tool_key(if first{b'\n'}else if self.reader.filtered_line(filter,cursor).is_some_and(|(_,line)|line.bytes()!=0){b'r'}else{b'n'});
+                if let Some((_,line))=self.reader.filtered_line(filter,cursor){
+                    self.reader_tool_key(if first{b'\n'}else if line.bytes()!=0{b'r'}else{b'n'});
+                }else if first&&self.reader.line_summary().is_some(){
+                    self.reader_tool_key(b'f');
+                }
                 true
             },
             Page::ReaderLineRange(index,_)=>{
