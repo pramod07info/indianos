@@ -44,13 +44,8 @@ impl DivisionReview{
  fn from_record(record:Record)->Option<Self>{
   let (quotient,remainder)=record.division_identity()?;
   let (a,b)=(u64::from(record.a.unsigned_abs()),u64::from(record.b.unsigned_abs()));
-  let (mut x,mut y)=(a,b);
-  while y!=0{let rem=x%y;x=y;y=rem;}
-  let divisor=x;
   let negative=record.a!=0&&((record.a<0)!=(record.b<0));
-  let magnitude=(a/divisor) as i64;
-  let numerator=if negative{-magnitude}else{magnitude};
-  let denominator=b/divisor;
+  let (numerator,denominator)=reduced_ratio(i64::from(record.a),i64::from(record.b))?;
   // u64 holds the unsigned magnitudes, including abs(i32::MIN).
   // The remainder is strictly smaller than b, so multiplying by 10
   // cannot overflow; do not round or claim a truncated decimal is exact.
@@ -519,6 +514,17 @@ const CANCEL_OP_CHOICES:[LauncherChoice;23]={
  choices[21]=((278,222,70,22),LauncherAction::Calculator(Key::CancelOp),b"UNDO",b"");
  choices
 };
+/// Reduce a signed ratio with a positive denominator. No multiplication,
+/// floating point, or unchecked abs of the signed minimum is necessary.
+pub(super) fn reduced_ratio(first:i64,second:i64)->Option<(i64,u64)>{
+ if second==0{return None;}
+ let (a,b)=(first.unsigned_abs(),second.unsigned_abs());let (mut x,mut y)=(a,b);
+ while y!=0{let rem=x%y;x=y;y=rem;}
+ let magnitude=a/x;let negative=first!=0&&((first<0)!=(second<0));
+ let numerator=if negative&&magnitude==(1u64<<63){i64::MIN}
+  else{let v=i64::try_from(magnitude).ok()?;if negative{-v}else{v}};
+ Some((numerator,b/x))
+}
 /// Shared exact summary of the retained native result list. Values use
 /// caller units (whole integers or decimal thousandths), never binary float.
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
@@ -789,6 +795,12 @@ mod tests{
   assert!(c.memory_action(A::MemoryUndo));assert!(c.memory_action(A::MemoryAdd));
   assert_eq!(c.memory,Some(-14));assert!(!c.memory_action(A::MemoryRedo));
   assert!(c.memory_action(A::MemoryUndo));assert_eq!(c.memory,Some(-7));
+ }
+ #[test]fn shared_reduced_ratio_handles_all_signed_boundaries_without_wrap(){
+  assert_eq!(reduced_ratio(6,9),Some((2,3)));assert_eq!(reduced_ratio(-7,-3),Some((7,3)));
+  assert_eq!(reduced_ratio(7,-3),Some((-7,3)));assert_eq!(reduced_ratio(0,-5),Some((0,1)));
+  assert_eq!(reduced_ratio(i64::MIN,1),Some((i64::MIN,1)));assert_eq!(reduced_ratio(i64::MIN,-1),None);
+  assert_eq!(reduced_ratio(1,0),None);assert_eq!(reduced_ratio(i64::MIN,i64::MIN),Some((1,1)));
  }
  #[test]fn retained_mean_and_median_preserve_signed_remainders_and_extreme_values(){
   let mut c=Calculator::new();assert_eq!(c.history_stats(),None);
