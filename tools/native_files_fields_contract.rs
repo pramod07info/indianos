@@ -84,7 +84,7 @@ fn main()->io::Result<()> {
  let binary:Vec<_>=(0..=128u8).collect();
  for bytes in [b"".as_slice(),b"alpha Alpha alphabet alpha\n",b"abcdefghijklmnopqrstuvwxyz",binary.as_slice()]{
   let mut r=Reader::new();r.load(bytes,false);
-  let pages=[Page::Reader,Page::ReaderInfo,Page::ReaderLines,Page::ReaderLineList(0),Page::ReaderLineRange(0),Page::ReaderHelp,Page::ReaderMore,Page::ReaderJump,
+  let pages=[Page::Reader,Page::ReaderInfo,Page::ReaderLines,Page::ReaderLineList(0,files_browser::reader::lines::LineFilter::All),Page::ReaderLineRange(0,files_browser::reader::lines::LineFilter::All),Page::ReaderHelp,Page::ReaderMore,Page::ReaderJump,
       Page::ReaderTrail(0),Page::ReaderSearch,Page::ReaderSearchRules(0),Page::ReaderSearchRules(1),Page::ReaderSearchRules(2),
       Page::ReaderMatches,Page::ReaderMatchRange,Page::ReaderRange,Page::ReaderChecksum{range:false,from_range:false},
       Page::ReaderChecksum{range:true,from_range:true},Page::ReaderRangePreview(RangeEncoding::Hex,0),
@@ -119,8 +119,20 @@ fn main()->io::Result<()> {
     let total=reader.line_summary().map_or(0,|s|s.lines);
     emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLines,None,b" "))?;count+=1;
     for index in 0..=total{
-     emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineList(index),None,b" "))?;count+=1;
-     emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineRange(index),None,b" "))?;count+=1;
+     emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineList(index,files_browser::reader::lines::LineFilter::All),None,b" "))?;count+=1;
+     emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineRange(index,files_browser::reader::lines::LineFilter::All),None,b" "))?;count+=1;
+    }
+    use files_browser::reader::lines::LineFilter;
+    for group in 0..2{
+        emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineFilter(group),None,b" "))?;count+=1;
+    }
+    for filter in [LineFilter::Content,LineFilter::Empty,LineFilter::Lf,LineFilter::CrLf,LineFilter::NoBreak]{
+        for rank in 0..=reader.filtered_line_count(filter){
+            emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineList(rank,filter),None,b" "))?;count+=1;
+            if let Some((index,_))=reader.filtered_line(filter,rank){
+                emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineRange(index,filter),None,b" "))?;count+=1;
+            }
+        }
     }
     for unit in [JumpUnit::Byte,JumpUnit::Row,JumpUnit::Percent,JumpUnit::Line]{
      for digits in [b"0".as_slice(),b"1",b"128",b"0010"]{
