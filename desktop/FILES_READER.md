@@ -223,3 +223,20 @@ controls, and the resulting byte-range page has a **Back** control.
 Mark commits the existing checked match range only after that separate
 action; Cancel returns to the match list without replacing the old range.
 An unavailable candidate has no Mark label and cannot commit.
+
+The Reader now streams visual-row navigation and collects only the three
+displayed rows for rendering, rather than materializing the full row table
+for every selection, search scope, or page. The full compatibility table
+still derives from the same stream. The host oracle exhaustively checks
+every byte and visual row against the independent previous layout over
+empty, dense-LF, CRLF, wide and mixed captures. All 44,077 native Files
+field sets are byte-identical before and after this refactor across both
+Rust compilers and optimization profiles.
+
+The reproducible host microbenchmark `tools/native_files_row_benchmark.rs`
+compares the production navigation operations and deterministic checksum
+at identical optimization settings. Seven alternating measurements of
+40,000 operations per snapshot gave median speedups of approximately
+1.19–2.35× on the tested host (Rust 1.96.0 and 1.101.0). These are scoped
+host measurements, not QEMU frame time, kernel throughput, or hardware
+performance claims.
