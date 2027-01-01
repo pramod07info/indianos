@@ -1455,3 +1455,61 @@ fn notes_precise_cell_pointer_is_one_shot_and_foreground_only(){
     m.control(&pointer(row2.0,row2.1,true)).unwrap();
     assert_eq!(m.acknowledgement_mode(),106);
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn native_files_title_minimize_preserves_both_clients_and_restores_via_dock_or_keyboard(){
+ let mut m=Manager::new(&initial()).unwrap();
+ let before=m.wire();
+ let mut row=[0u32;800];
+ m.render_row(91,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+ assert_eq!(row[316],0xffffff);
+ assert_eq!(m.control(&pointer(319,91,true)),Some(2));
+ assert_eq!(m.wire()[24],2);assert_eq!(m.wire()[40],1);
+ assert_eq!(&m.wire()[16..24],&before[16..24]);
+ assert_eq!(&m.wire()[32..40],&before[32..40]);
+ // Held title-control press cannot drag the visible peer or click its dock.
+ assert_eq!(m.control(&pointer(145,575,true)),Some(2));
+ assert_eq!(m.control(&pointer(145,575,false)),Some(2));
+ assert_eq!(m.wire()[24],2);
+ assert_eq!(m.control(&pointer(145,575,true)),Some(1));
+ assert_eq!(m.wire()[24],1);
+ m.control(&pointer(145,575,false)).unwrap();
+ m.control(&pointer(319,91,true)).unwrap();m.control(&pointer(319,91,false)).unwrap();
+ assert_eq!(m.control(b"K1"),Some(1));
+ assert_eq!(&m.wire()[16..48],&before[16..48]);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn native_files_minimize_in_tiled_layout_restores_floating_geometry_and_keeps_terminal_visible(){
+ let mut m=Manager::new(&initial()).unwrap();
+ let before=m.wire();
+ // Existing Files tile action at the unchanged rightmost hit cell.
+ m.control(&pointer(344,91,true)).unwrap();m.control(&pointer(344,91,false)).unwrap();
+ assert_eq!(window_geometry(&m.wire(),0),[74,60,320,240]);
+ let tiled=window_geometry(&m.wire(),0);
+ let press=(tiled[0]+tiled[2]-45,tiled[1]+16);
+ assert_eq!(m.control(&pointer(press.0,press.1,true)),Some(2));
+ m.control(&pointer(press.0,press.1,false)).unwrap();
+ assert_eq!(m.wire()[24],2);assert_eq!(m.wire()[40],1);
+ assert_eq!(window_geometry(&m.wire(),0),window_geometry(&before,0));
+ assert_eq!(window_geometry(&m.wire(),1),window_geometry(&before,1));
+ m.control(b"K1").unwrap();assert_eq!(&m.wire()[16..48],&before[16..48]);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn tiny_experimental_files_frame_reserves_its_title_and_has_no_hidden_minimize_hit(){
+ let mut wire=initial();
+ wire[20..22].copy_from_slice(&140u16.to_le_bytes());
+ let mut m=Manager::new(&wire).unwrap();
+ let before=m.wire();
+ // A 140px frame cannot fit both title text and the separate reserved
+ // minimize lane. The invisible control must not intercept title input.
+ let x=45+140-45;
+ assert_eq!(m.control(&pointer(x,91,true)),Some(1));
+ assert_eq!(m.control(&pointer(x,91,false)),Some(1));
+ assert_eq!(m.wire()[24],1);
+ assert_eq!(&m.wire()[16..48],&before[16..48]);
+}

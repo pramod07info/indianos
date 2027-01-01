@@ -12,6 +12,7 @@ pub(super) enum Action {
  #[cfg(not(feature="slint-about"))] Favorites,
  #[cfg(not(feature="slint-about"))] FocusLayout,
  #[cfg(not(feature="slint-about"))] DecimalMode,
+ #[cfg(not(feature="slint-about"))] WindowVisibility,
  #[cfg(not(feature="slint-about"))] Calculator,
  #[cfg(not(feature="slint-about"))] Converter,
  #[cfg(not(feature="slint-about"))] Capacity,
@@ -200,6 +201,7 @@ pub(super) enum Pin { Empty, Files, Terminal, Search, Appearance, Help, Settings
  #[cfg(not(feature="slint-about"))] Favorites,
  #[cfg(not(feature="slint-about"))] FocusLayout,
  #[cfg(not(feature="slint-about"))] DecimalMode,
+ #[cfg(not(feature="slint-about"))] WindowVisibility,
 }
 impl Pin {
  // Preserve the existing forward order, appending native utilities.
@@ -213,6 +215,7 @@ impl Pin {
   #[cfg(not(feature="slint-about"))] Self::Favorites,
   #[cfg(not(feature="slint-about"))] Self::FocusLayout,
   #[cfg(not(feature="slint-about"))] Self::DecimalMode,
+  #[cfg(not(feature="slint-about"))] Self::WindowVisibility,
  ];
  pub(super) fn label(self)->&'static [u8]{
   match self{Self::Empty=>b"EMPTY",Self::Files=>b"FILES",Self::Terminal=>b"TERMINAL",Self::Search=>b"APP SEARCH",
@@ -226,6 +229,7 @@ impl Pin {
    #[cfg(not(feature="slint-about"))] Self::Favorites=>b"FAVORITES",
    #[cfg(not(feature="slint-about"))] Self::FocusLayout=>b"FOCUS LAYOUT",
    #[cfg(not(feature="slint-about"))] Self::DecimalMode=>b"DECIMAL MODE",
+   #[cfg(not(feature="slint-about"))] Self::WindowVisibility=>b"VISIBILITY",
   }
  }
  pub(super) fn action(self)->Option<Action>{
@@ -240,6 +244,7 @@ impl Pin {
    #[cfg(not(feature="slint-about"))] Self::Favorites=>A::Favorites,
    #[cfg(not(feature="slint-about"))] Self::FocusLayout=>A::FocusLayout,
    #[cfg(not(feature="slint-about"))] Self::DecimalMode=>A::DecimalMode,
+   #[cfg(not(feature="slint-about"))] Self::WindowVisibility=>A::WindowVisibility,
   })
  }
  #[cfg(not(feature="slint-about"))]
@@ -251,7 +256,7 @@ impl Pin {
    T::Files=>Self::Files,T::Terminal=>Self::Terminal,T::Settings=>Self::Settings,
    T::Appearance=>Self::Appearance,T::Shortcuts=>Self::Help,T::Status=>Self::Status,
    T::Calculator=>Self::Calculator,T::Converter=>Self::Converter,T::Capacity=>Self::Capacity,
-   T::FocusLayout=>Self::FocusLayout,T::DecimalMode=>Self::DecimalMode,
+   T::FocusLayout=>Self::FocusLayout,T::DecimalMode=>Self::DecimalMode,T::WindowVisibility=>Self::WindowVisibility,
    _=>return None,
   })
  }

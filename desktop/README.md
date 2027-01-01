@@ -256,6 +256,79 @@ In Apps, click **Session Controls** or press **J**. The panel reports the active
 
 Selecting an action opens a confirmation with **Cancel** focused. Press **Y** or click **Arm Action**, then press **P** deliberately to submit. Enter alone never submits power. Use **Cancel**, Backspace, **A**, or click outside to abandon the request. The panel does not forward its input to Terminal or the legacy power shortcuts. Input loss and compositor replacement discard pending consent. The original non-modal **q**, **Shift+R** and **Shift+S** paths remain available; a trailing power key when leaving Session is ignored until a regular desktop key.
 
+### Native Files minimize and restore
+
+Files now has its own title-bar minimize button, distinct from the
+existing rightmost Tile/Restore action. Minimizing Files keeps Terminal
+visible and focused; it does not close Files, its read-only listing, or
+its existing client surface. Click the Files dock tile or use the
+existing keyboard Files selector to restore the exact retained window.
+In tiled mode, minimizing first restores the original floating positions.
+Undersized experimental windows omit the control and its hit target.
+
+For keyboard-friendly control, open **WINS → VISIBILITY**, or search
+**visibility** in the Command Palette. The dedicated view provides
+Hide/Show for each existing client and Show Both. It exposes the live
+active/minimized status and never closes or launches an app. The same
+view can be selected as a **VISIBILITY** dock pin; applying a pin only
+changes the shortcut, not the workspace.
+
+**UNDO VIS** and **REDO VIS** recover the last ordinary visibility and
+focus change without replaying window coordinates. Pointer movement and
+closing the view do not invalidate them. External focus, visibility,
+position, extent or tiled-layout changes invalidate the reference;
+a hide that exits tiling does not pretend to undo the previous layout.
+Position Undo/Redo and Focus Layout's reviewed placement are independent.
+The visibility view shows the exact upcoming Files and Terminal states
+for both Undo and Redo. An unavailable or stale reference displays NONE
+for both clients. The thirteenth Desktop Tour lesson opens this real
+view without changing client state and returns directly to the lesson.
+
+
+
+### Reversible window dragging
+
+Dragging a window title now records one Organizer Undo for the completed
+placement; Layout Memory also supports Redo. Returning to the starting
+position or interrupting the drag does not create a fake placement
+operation. Focus, visibility and client sizes are not replayed by Undo.
+
+The native **WINS → DRAG SNAP** control is off by default. When enabled,
+held title motion attracts a window near a legal work-area or visible
+peer edge. The adjacent **SNAP 8 PX** control cycles 8, 16, and 4
+pixels without moving any window or changing keyboard precision. The
+range is session-only and returns to eight pixels after restart. In **Peer Alignment**,
+**SNAP BOTH** cycles **SNAP AREA**, **SNAP PEER**, and back. This filters
+attraction candidates only, never the legal work-area clamp. With a
+permanent accessibility focus outline, the temporary guide uses amber
+instead of cyan. A temporary contrasting title-frame cue
+identifies the attracted axis and disappears on release or interruption.
+A stationary click never moves a window; minimized peers are ignored.
+Turn the session-only option off to restore precise unsnapped dragging.
+
+**WINS → PRECISION MOVE** has independent Files and Terminal drag-lock
+controls. Locking a client prevents accidental motion from its title
+bar, while allowing ordinary focus, minimize, tile and explicit
+Organizer positioning. A pin cue appears in the reserved title lane
+when space permits; it is decorative and does not grant file or
+security authority. Unlocking restores normal dragging without changing
+a window's geometry. Both clients start unlocked on a fresh session.
+
+**Peer Alignment** also offers **AXIS FREE**, **AXIS X** and **AXIS Y**.
+An axis constraint fixes the perpendicular coordinate at the actual
+title-drag capture origin, including while magnetic attraction is on.
+Motion confined to the disallowed pointer axis cannot trigger a snap.
+
+For all drag preferences in one place, open **PRECISION MOVE → DRAG SETTINGS**.
+It exposes the same snap toggle, strength, target scope, axis and the two
+client locks without changing window positions. **RESET DRAG** restores
+the session defaults; **UNDO RESET** recovers the exact preceding
+preference values. Any new drag-preference edit expires that undo.
+Neither reset nor undo alters keyboard precision or window placement
+history. Back returns to the original Precision control.
+
+
+
 ## Native UI source and host checks
 
 The Rust sources are grouped by owner under [`userland/rust/src/ui`](../userland/rust/src/ui):

@@ -362,6 +362,23 @@ HINDI_TITLE_MASKS={
 }
 
 
+def verify_drag_lock_pin(before, locked, files_width: int) -> None:
+    """Only the reserved title pin glyph may differ in a locked desktop."""
+    width,height,pixels=before
+    if locked[:2]!=(width,height):
+        raise AssertionError("drag-lock viewport changed")
+    pin=(0x000,0x1f8,0x088,0x090,0x090,0x090,0x108,0x3fc,0x020,0x020,0x020,0x000)
+    expected=bytearray(pixels)
+    x,y=45+files_width-76,87
+    for dy,bits in enumerate(pin):
+        for dx in range(12):
+            if bits&(1<<dx):
+                at=((y+dy)*width+x+dx)*3
+                expected[at:at+3]=bytes((38,53,80))
+    if locked[2]!=bytes(expected):
+        raise AssertionError("Drag lock changed pixels beyond the exact native title pin")
+
+
 def verify_hindi_title(image, app: str, *, enabled: bool) -> None:
     """Locate the actual focused English title; verify the adjacent complete mask."""
     width,height,raw=image
@@ -591,6 +608,36 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
     elif field.startswith("placement-map-"):
         x, offset, count = {"live": (42,269,144), "proposed": (338,269,192), "empty": (338,218,204), "legend": (42,82,252), "status": (42,104,370)}[field.removeprefix("placement-map-")]
         y = height - offset
+    elif field in ("organizer-drag-snap-off","organizer-drag-snap-on"):
+        x,y,count=234,height-80,144 if field.endswith("-on") else 156
+    elif field.startswith("drag-settings-"):
+        x,off,count={
+            "snap-off":(42,261,156), "snap-on":(42,261,144),
+            "range":(234,261,120),"scope":(426,261,108),"axis":(42,224,108),
+            "files-free":(234,224,156),"files-locked":(234,224,144),
+            "term-free":(426,224,144),"term-locked":(426,224,132),
+        }[field.removeprefix("drag-settings-")]
+        y=height-off
+    elif field == "organizer-drag-reset":
+        x,y,count=426,height-80,120
+    elif field in ("organizer-drag-lock-files-on","organizer-drag-lock-files-off"):
+        x,y,count=42,height-80,144 if field.endswith("-on") else 156
+    elif field == "organizer-drag-axis":
+        x,y,count=426,height-187,108
+    elif field == "organizer-drag-scope":
+        x,y,count=234,height-187,108
+    elif field == "organizer-drag-strength":
+        x,y,count=426,height-80,120
+    elif field in ("organizer-visibility-undo-files","organizer-visibility-undo-term","organizer-visibility-redo-files","organizer-visibility-redo-term"):
+        x=180 if field.endswith("-files") else 420
+        y=height-(198 if "-undo-" in field else 175)
+        count=108
+    elif field == "organizer-visibility-history-status":
+        x,y,count=270,height-127,336
+    elif field == "organizer-visibility-files-state":
+        x,y,count=150,height-149,108
+    elif field == "organizer-visibility-term-state":
+        x,y,count=420,height-149,108
     elif field == "organizer-title":
         x, y, count = 36, height - 298, 252
     elif field in ("organizer-review-title", "organizer-review-session", "organizer-review-map-button"):
@@ -849,6 +896,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 248, height - 249, 84
     elif field == "tour-search-back":
         x,y,count=42,height-205,48
+    elif field == "palette-visibility-result":
+        x,y,count=42,height-217,204
     elif field in ("search-query", "search-files", "search-terminal"):
         search_y = {"search-query": 168, "search-files": 132, "search-terminal": 95}[field]
         x, y, count = 42, height - search_y, 192
@@ -907,14 +956,14 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "appearance-pearl", "appearance-aurora", "appearance-prism", "appearance-workgrid",
                           "settings-accessibility-contrast-title", "settings-about-contrast-title",
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
-                          "switcher-terminal-geometry-selected")
+                          "switcher-terminal-geometry-selected", "organizer-drag-snap-on", "organizer-drag-lock-files-on", "drag-settings-snap-on", "drag-settings-files-locked", "drag-settings-term-locked")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
     if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
-            "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal",
+            "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "palette-visibility-result",
             "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
-            "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
+            "organizer-drag-snap-off", "organizer-drag-lock-files-off", "organizer-drag-reset", "drag-settings-snap-off", "drag-settings-range", "drag-settings-scope", "drag-settings-axis", "drag-settings-files-free", "drag-settings-term-free", "organizer-drag-strength", "organizer-drag-scope", "organizer-drag-axis", "organizer-visibility-files-state", "organizer-visibility-term-state", "organizer-visibility-history-status", "organizer-visibility-undo-files", "organizer-visibility-undo-term", "organizer-visibility-redo-files", "organizer-visibility-redo-term", "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-match-reason", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-detail-wide", "status-tray-badge", "organizer-review-live",
             "dock-pins-title", "dock-preset-title", "dock-pins-redo", "dock-pins-swap", "recipe-slot-a", "recipe-slot-b",
@@ -1402,6 +1451,23 @@ def pointer_window_acceptance(session: QemuSession, folder: Path, index: int,
     move_pointer(session, (100, 90), center)
     restored = session.shot(folder / f"desktop-{index}-pointer-drag-restored.ppm")
     verify_text_pixels(restored, "files-note", expected)
+    # The native Files title now has its own minimize control while the
+    # existing rightmost tile action stays in the same hit rectangle.
+    files_width = min(max(width * 49 // 100, 338), 786, width - 80)
+    minimize_files=(45 + files_width - 45, 91)
+    move_pointer(session, center, minimize_files)
+    pointer_button(session, minimize_files, 1)
+    pointer_button(session, minimize_files, 0)
+    files_hidden=session.shot(folder / f"desktop-{index}-files-title-minimized.ppm")
+    verify_text_pixels(files_hidden,"desktop-active-app","TERMINAL ACTIVE")
+    if color_at(files_hidden,49,76)==color_at(restored,49,76):
+        raise AssertionError("Files title minimize did not remove the Files frame")
+    files_dock=(145,height-25)
+    physical_focus(session,minimize_files,files_dock,"Files")
+    move_pointer(session,files_dock,center)
+    files_visible=session.shot(folder / f"desktop-{index}-files-title-restored.ppm")
+    if files_visible!=restored:
+        raise AssertionError("Files Dock restore did not recover the exact prior desktop and client")
     acknowledged_key(session, "2", "R031.1 user switched to Terminal app")
     visible = session.shot(folder / f"desktop-{index}-before-minimize.ppm")
     terminal_height = min(max(height * 50 // 100, 294), 822, height - 110)
@@ -4721,23 +4787,23 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     opened = shot("pointer-open")
     verify_text_pixels(opened, "settings-title", "COMMAND PALETTE", (0, -35))
     verify_text_pixels(opened, "search-files", "OPEN FILES", (0, -85))
-    verify_text_pixels(opened, "palette-count", "30 RESULTS 1/8 ")
+    verify_text_pixels(opened, "palette-count", "31 RESULTS 1/8 ")
     click(park, (250, height - 80))
     second = shot("next-page")
     verify_text_pixels(second, "search-files", "ACCESSIBILITY", (0, -85))
-    verify_text_pixels(second, "palette-count", "30 RESULTS 2/8 ")
+    verify_text_pixels(second, "palette-count", "31 RESULTS 2/8 ")
     click(park, (250, height - 80))
     third = shot("third-page")
     verify_text_pixels(third, "search-files", "WINDOW ORGANIZER", (0, -85))
-    verify_text_pixels(third, "palette-count", "30 RESULTS 3/8 ")
+    verify_text_pixels(third, "palette-count", "31 RESULTS 3/8 ")
     click(park, (250, height - 80))
     fourth = shot("fourth-page")
     verify_text_pixels(fourth, "search-files", "REVIEW SAVED", (0, -85))
-    verify_text_pixels(fourth, "palette-count", "30 RESULTS 4/8 ")
+    verify_text_pixels(fourth, "palette-count", "31 RESULTS 4/8 ")
     click(park, (250, height - 80))
     fifth = shot("fifth-page")
     verify_text_pixels(fifth, "search-files", "DESKTOP TOUR", (0, -85))
-    verify_text_pixels(fifth, "palette-count", "30 RESULTS 5/8 ")
+    verify_text_pixels(fifth, "palette-count", "31 RESULTS 5/8 ")
     click(park, (285, height - 57))  # Opt into review without changing page.
     verify_text_pixels(shot("review-mode"), "settings-title", "REVIEW RESULTS", (0, -35))
     click(park, (100, height - 210))
@@ -4749,7 +4815,7 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     acknowledged_key(session, "ret", selected)  # No focused action; stays in preview.
     verify_text_pixels(shot("review-inert"), "settings-title", "COMMAND REVIEW", (0, -35))
     click(park, (100, height - 80))
-    verify_text_pixels(shot("review-canceled"), "palette-count", "30 RESULTS 5/8 ")
+    verify_text_pixels(shot("review-canceled"), "palette-count", "31 RESULTS 5/8 ")
     click(park, (285, height - 57))  # Return to ordinary direct selection.
     click(park, (250, height - 80))
     last_page = shot("sixth-page")
@@ -4757,19 +4823,20 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     verify_text_pixels(last_page, "search-files", "CALCULATOR", (0, -53))
     verify_text_pixels(last_page, "search-files", "CONVERTER", (0, -21))
     verify_text_pixels(last_page, "search-files", "DATA SIZE", (0, 11))
-    verify_text_pixels(last_page, "palette-count", "30 RESULTS 6/8 ")
+    verify_text_pixels(last_page, "palette-count", "31 RESULTS 6/8 ")
     click(park, (250, height - 80))
     dock_page = shot("seventh-page")
     verify_text_pixels(dock_page, "search-files", "DOCK QUICK", (0, -85))
     verify_text_pixels(dock_page, "search-files", "DOCK PINS", (0, -53))
     verify_text_pixels(dock_page, "search-files", "HINDI LABELS", (0, -21))
     verify_text_pixels(dock_page, "search-files", "SESSION CHANGES", (0, 11))
-    verify_text_pixels(dock_page, "palette-count", "30 RESULTS 7/8 ")
+    verify_text_pixels(dock_page, "palette-count", "31 RESULTS 7/8 ")
     click(park,(250,height-80))
     focus_page=shot("eighth-page")
     verify_text_pixels(focus_page,"search-files","FOCUS LAYOUT",(0,-85))
     verify_text_pixels(focus_page,"search-files","DECIMAL MODE",(0,-53))
-    verify_text_pixels(focus_page,"palette-count","30 RESULTS 8/8 ")
+    verify_text_pixels(focus_page,"palette-visibility-result","WINDOW VISIBILITY",(0,64))
+    verify_text_pixels(focus_page,"palette-count","31 RESULTS 8/8 ")
 
     click(park, (90, height - 273))
     returned = shot("query-restored")
@@ -7087,6 +7154,207 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     if baseline != closed:
         raise AssertionError("Organizer left changes after returning to the original desktop")
 
+    # One completed physical title drag records an exact prior position,
+    # even if many motion packets were needed. Undo/redo must preserve
+    # the visible client, extents and focus and restore the baseline.
+    start_drag=(60,85)
+    end_drag=(100,105)
+    move_pointer(session,center,start_drag)
+    pointer_button(session,start_drag,1)
+    move_pointer(session,start_drag,end_drag,buttons=1)
+    pointer_button(session,end_drag,0)
+    pointer=end_drag
+    move_pointer(session,pointer,center);pointer=center
+    dragged=shot("physical-drag-completed")
+    if color_at(dragged,89,96)!=bytes((255,255,255)):
+        raise AssertionError("Physical Files title drag did not reach the expected origin")
+    verify_text_pixels(dragged,"desktop-active-app","FILES ACTIVE")
+    click(602,24);click(467,218);click(85,218)
+    click(602,24);move_pointer(session,pointer,center);pointer=center
+    if shot("physical-drag-undone")!=baseline:
+        raise AssertionError("One Organizer Undo did not restore the exact pre-drag desktop")
+    click(602,24);click(467,218);click(275,218)
+    click(602,24);move_pointer(session,pointer,center);pointer=center
+    if shot("physical-drag-redone")!=dragged:
+        raise AssertionError("Redo did not restore the exact completed drag")
+    click(602,24);click(467,218);click(85,218)
+    click(602,24);move_pointer(session,pointer,center);pointer=center
+    if shot("physical-drag-final-restored")!=baseline:
+        raise AssertionError("Physical drag recovery changed the original desktop")
+    # Magnetic drag remains opt-in. A stationary press is inert; a
+    # movement close to the left work-area edge attracts exactly to x=0.
+    click(602,24);park_preview()
+    snap_default=shot("drag-snap-off")
+    verify_text_pixels(snap_default,"organizer-drag-snap-off","DRAG SNAP OFF")
+    verify_text_pixels(snap_default,"organizer-drag-strength","SNAP 8 PX")
+    click(470,72);park_preview()
+    verify_text_pixels(shot("drag-snap-wide"),"organizer-drag-strength","SNAP 16 PX")
+    click(470,72);park_preview()
+    verify_text_pixels(shot("drag-snap-fine"),"organizer-drag-strength","SNAP 4 PX")
+    click(470,72);park_preview()
+    verify_text_pixels(shot("drag-snap-standard"),"organizer-drag-strength","SNAP 8 PX")
+    click(275,161);park_preview()
+    verify_text_pixels(shot("drag-scope-both"),"organizer-drag-scope","SNAP BOTH")
+    click(275,179);park_preview()
+    verify_text_pixels(shot("drag-scope-area"),"organizer-drag-scope","SNAP AREA")
+    click(275,179);park_preview()
+    verify_text_pixels(shot("drag-scope-peer"),"organizer-drag-scope","SNAP PEER")
+    click(275,179);park_preview()
+    verify_text_pixels(shot("drag-scope-restored"),"organizer-drag-scope","SNAP BOTH")
+    click(94,179)
+    click(275,72);park_preview()
+    verify_text_pixels(shot("drag-snap-on"),"organizer-drag-snap-on","DRAG SNAP ON")
+    click(602,24);move_pointer(session,pointer,center);pointer=center
+    if shot("drag-snap-enabled-inert")!=baseline:
+        raise AssertionError("Enabling magnetic drag moved a live window")
+    move_pointer(session,center,start_drag);pointer_button(session,start_drag,1)
+    pointer_button(session,start_drag,0)
+    move_pointer(session,start_drag,center);pointer=center
+    if shot("drag-snap-click-inert")!=baseline:
+        raise AssertionError("Stationary title press snapped without motion")
+    near_edge=(17,74)
+    move_pointer(session,center,start_drag);pointer_button(session,start_drag,1)
+    move_pointer(session,start_drag,near_edge,buttons=1)
+    held_snap=shot("drag-snap-held-cue")
+    if color_at(held_snap,1,74)!=bytes((105,216,255)):
+        raise AssertionError("Active snap did not render its transient axis cue")
+    pointer_button(session,near_edge,0)
+    move_pointer(session,near_edge,center);pointer=center
+    snapped=shot("drag-snap-exact-edge")
+    if color_at(snapped,4,65)!=bytes((255,255,255)):
+        raise AssertionError("Magnetic drag did not attract to the exact legal left edge")
+    if color_at(snapped,1,74)==bytes((105,216,255)):
+        raise AssertionError("Snap cue survived release")
+    click(602,24);click(467,218);click(85,218);click(470,218)
+    click(275,72);park_preview()
+    verify_text_pixels(shot("drag-snap-disabled"),"organizer-drag-snap-off","DRAG SNAP OFF")
+    click(602,24);move_pointer(session,pointer,center);pointer=center
+    if shot("drag-snap-final-restored")!=baseline:
+        raise AssertionError("Magnetic drag recovery failed to restore initial desktop")
+
+    # Optional one-axis motion preserves the other actual capture
+    # coordinate even when magnetic attraction is enabled.
+    click(602,24);click(275,161);park_preview()
+    verify_text_pixels(shot("drag-axis-free"),"organizer-drag-axis","AXIS FREE")
+    click(475,179);park_preview()
+    verify_text_pixels(shot("drag-axis-x"),"organizer-drag-axis","AXIS X")
+    click(94,179);click(275,72);click(602,24)
+    move_pointer(session,pointer,center);pointer=center
+    axis_near=(17,59)
+    move_pointer(session,center,start_drag);pointer_button(session,start_drag,1)
+    move_pointer(session,start_drag,axis_near,buttons=1);pointer_button(session,axis_near,0)
+    move_pointer(session,axis_near,center);pointer=center
+    if color_at(shot("drag-axis-x-edge"),4,76)!=bytes((255,255,255)):
+        raise AssertionError("X-only drag did not preserve the initial Y")
+    click(602,24);click(467,218);click(85,218);click(470,218)
+    click(275,161);click(475,179);park_preview()
+    verify_text_pixels(shot("drag-axis-y"),"organizer-drag-axis","AXIS Y")
+    click(94,179);click(602,24);move_pointer(session,pointer,center);pointer=center
+    move_pointer(session,center,start_drag);pointer_button(session,start_drag,1)
+    move_pointer(session,start_drag,axis_near,buttons=1);pointer_button(session,axis_near,0)
+    move_pointer(session,axis_near,center);pointer=center
+    if color_at(shot("drag-axis-y-edge"),49,49)!=bytes((255,255,255)):
+        raise AssertionError("Y-only drag did not preserve the initial X")
+    click(602,24);click(467,218);click(85,218);click(470,218)
+    click(275,161);click(475,179);park_preview()
+    verify_text_pixels(shot("drag-axis-free-restored"),"organizer-drag-axis","AXIS FREE")
+    click(94,179);click(275,72);click(602,24)
+    move_pointer(session,pointer,center);pointer=center
+    if shot("drag-axis-final")!=baseline:
+        raise AssertionError("Axis-only drag recovery failed exact baseline")
+
+    # Lock leaves both app clients in place, only blocks captured title
+    # motion; the visible title pin is not an input or security boundary.
+    click(602,24);click(94,161);click(94,72);park_preview()
+    verify_text_pixels(shot("drag-lock-files-on"),"organizer-drag-lock-files-on","FILES LOCKED")
+    click(602,24);move_pointer(session,pointer,center);pointer=center
+    locked=shot("drag-lock-pin")
+    verify_drag_lock_pin(baseline,locked,win_w)
+    move_pointer(session,center,start_drag);pointer_button(session,start_drag,1)
+    move_pointer(session,start_drag,end_drag,buttons=1);pointer_button(session,end_drag,0)
+    move_pointer(session,end_drag,center);pointer=center
+    if shot("drag-lock-motion-inert")!=locked:
+        raise AssertionError("Locked title moved or focused a different client")
+    click(602,24);click(94,161);click(94,72);park_preview()
+    verify_text_pixels(shot("drag-lock-files-off"),"organizer-drag-lock-files-off","FILES DRAG ON")
+    click(602,24);move_pointer(session,pointer,center);pointer=center
+    if shot("drag-lock-restored")!=baseline:
+        raise AssertionError("Unlock did not restore exact original desktop")
+
+    # Reset retains one recoverable drag-preference snapshot; resetting
+    # or undoing does not replay any actual window placement.
+    click(602,24);click(94,161);click(94,72);park_preview()
+    verify_text_pixels(shot("drag-reset-ready"),"organizer-drag-reset","RESET DRAG")
+    click(475,72);park_preview()
+    reset=shot("drag-reset-applied")
+    verify_text_pixels(reset,"organizer-drag-reset","UNDO RESET")
+    verify_text_pixels(reset,"organizer-drag-lock-files-off","FILES DRAG ON")
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    park_preview()
+    undone_reset=shot("drag-reset-undone")
+    verify_text_pixels(undone_reset,"organizer-drag-reset","RESET DRAG")
+    verify_text_pixels(undone_reset,"organizer-drag-lock-files-on","FILES LOCKED")
+    click(475,72);click(602,24);move_pointer(session,pointer,center);pointer=center
+    if shot("drag-reset-final")!=baseline:
+        raise AssertionError("Reset drag preferences changed a retained client")
+
+    # Consolidated controls expose the same drag preferences without
+    # forcing navigation among the three older quick-control pages.
+    click(602,24);click(94,161);click(500,296);park_preview()
+    settings=shot("drag-settings-default")
+    verify_text_pixels(settings,"organizer-title","DRAG SETTINGS")
+    for field,label in (("snap-off","DRAG SNAP OFF"),("range","SNAP 8 PX"),("scope","SNAP BOTH"),("axis","AXIS FREE"),("files-free","FILES DRAG ON"),("term-free","TERM DRAG ON")):
+        verify_text_pixels(settings,"drag-settings-"+field,label)
+    click(275,217);park_preview()
+    verify_text_pixels(shot("drag-settings-files-locked"),"drag-settings-files-locked","FILES LOCKED")
+    click(475,72);park_preview()
+    verify_text_pixels(shot("drag-settings-reset"),"drag-settings-files-free","FILES DRAG ON")
+    click(94,72);park_preview()
+    verify_text_pixels(shot("drag-settings-return"),"organizer-title","PRECISION MOVE")
+    click(602,24);move_pointer(session,pointer,center);pointer=center
+    if shot("drag-settings-final")!=baseline:
+        raise AssertionError("Consolidated preference controls changed desktop geometry")
+
+    # Dedicated ordinary visibility controls are not a Focus Layout
+    # preview. They retain client contents, preserve legal positions,
+    # and make both native minimizers keyboard-accessible.
+    click(602,24);click(500,296);park_preview()
+    visibility=shot("visibility-open")
+    verify_text_pixels(visibility,"organizer-title","WINDOW VISIBILITY")
+    verify_text_pixels(visibility,"organizer-visibility-files-state","ACTIVE")
+    verify_text_pixels(visibility,"organizer-visibility-term-state","VISIBLE")
+    click(94,254);park_preview()
+    hidden=shot("visibility-files-hidden")
+    verify_text_pixels(hidden,"organizer-visibility-files-state","MINIMIZED")
+    verify_text_pixels(hidden,"organizer-visibility-term-state","ACTIVE")
+    for field,value in (("undo-files","ACTIVE"),("undo-term","VISIBLE"),("redo-files","NONE"),("redo-term","NONE")):
+        verify_text_pixels(hidden,"organizer-visibility-"+field,value)
+    click(275,72);park_preview()
+    undone=shot("visibility-undo")
+    verify_text_pixels(undone,"organizer-visibility-files-state","ACTIVE")
+    verify_text_pixels(undone,"organizer-visibility-history-status","VISIBILITY UNDONE")
+    for field,value in (("undo-files","NONE"),("undo-term","NONE"),("redo-files","MINIMIZED"),("redo-term","ACTIVE")):
+        verify_text_pixels(undone,"organizer-visibility-"+field,value)
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    park_preview()
+    redone=shot("visibility-redo")
+    verify_text_pixels(redone,"organizer-visibility-files-state","MINIMIZED")
+    verify_text_pixels(redone,"organizer-visibility-history-status","VISIBILITY REDONE")
+    click(275,254);park_preview()
+    restored_files=shot("visibility-files-restored")
+    verify_text_pixels(restored_files,"organizer-visibility-files-state","ACTIVE")
+    click(94,217);park_preview()
+    hidden_term=shot("visibility-term-hidden")
+    verify_text_pixels(hidden_term,"organizer-visibility-term-state","MINIMIZED")
+    click(495,217);park_preview()
+    both=shot("visibility-both-restored")
+    verify_text_pixels(both,"organizer-visibility-files-state","ACTIVE")
+    verify_text_pixels(both,"organizer-visibility-term-state","VISIBLE")
+    click(94,72);click(602,24)
+    move_pointer(session,pointer,center);pointer=center
+    if shot("visibility-final")!=baseline:
+        raise AssertionError("Visibility controls failed to restore the exact retained desktop")
+
     # Independent native Focus Layout route: pinned extents and client
     # contents stay intact, and neither review nor cancel changes focus.
     pointer=center
@@ -7743,7 +8011,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     tour_large=shot("tour-large-lesson")
     verify_large_native_fields(tour_large,((42,261,306,"APPLICATION LAUNCHER"),
         (42,237,306,"A OPENS OR CLOSES APPS"),(42,214,306,"LESSON NOT YET READ"),
-        (32,64,154,"1/12 0 READ")))
+        (32,64,154,"1/13 0 READ")))
     click((100,height-86))  # Return to Getting Started, preserving lesson.
     click((250, height - 216))  # Key Guide
     for apps, labels in ((False, ("IDLE DESKTOP ONLY", "A  OPEN APPS", "1  SHOW FILES",
@@ -8148,17 +8416,17 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     tour = shot("tour-start")
     verify_text_pixels(tour, "settings-title", "DESKTOP TOUR")
     verify_text_pixels(tour, "help-tour-title", "APPLICATION LAUNCHER")
-    verify_text_pixels(tour, "help-tour-progress", "1/12 0 READ")
+    verify_text_pixels(tour, "help-tour-progress", "1/13 0 READ")
     verify_text_pixels(tour, "help-tour-index-entry", "LESSON LIST")
     click((270,height-115)) # Launcher practice, not an application launch.
     acknowledged_key(session,"up","desktop Apps keyboard focus advanced")
     acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
     intro=shot("tour-launcher-keyboard-return")
     verify_text_pixels(intro,"help-tour-title","APPLICATION LAUNCHER")
-    verify_text_pixels(intro,"help-tour-progress","1/12 0 READ")
+    verify_text_pixels(intro,"help-tour-progress","1/13 0 READ")
     click((270,height-115))
     click((80,height-200))
-    verify_text_pixels(shot("tour-launcher-pointer-return"),"help-tour-progress","1/12 0 READ")
+    verify_text_pixels(shot("tour-launcher-pointer-return"),"help-tour-progress","1/13 0 READ")
     click((110, height - 150))  # Mark the lesson read.
     click((269, height - 150))  # Advance to next unread lesson.
     click((105, height - 115))  # Open details.
@@ -8199,7 +8467,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     returned = shot("tour-index-canceled")
     verify_text_pixels(returned, "help-tour-title", "APP SEARCH")
     verify_text_pixels(returned, "help-tour-detail", "TYPE FILE OR TERMINAL")
-    verify_text_pixels(returned, "help-tour-progress", "2/12 1 READ")
+    verify_text_pixels(returned, "help-tour-progress", "2/13 1 READ")
     # Direct selection of another lesson does not execute Try It or mark it read.
     click((260, height - 58))
     click((105, height - 78))
@@ -8209,7 +8477,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     chosen = shot("tour-index-direct-notes")
     verify_text_pixels(chosen, "settings-title", "DESKTOP TOUR")
     verify_text_pixels(chosen, "help-tour-title", "NOTES AND SAFE SAVING")
-    verify_text_pixels(chosen, "help-tour-progress", "8/12 1 READ")
+    verify_text_pixels(chosen, "help-tour-progress", "8/13 1 READ")
     click((260, height - 58))
     click((105, height - 78))
     click((110, height - 204))
@@ -8236,7 +8504,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((100,height-200))
     returned=shot("tour-command-practice-return")
     verify_text_pixels(returned,"help-tour-title","COMMAND PALETTE")
-    verify_text_pixels(returned,"help-tour-progress","3/12 1 READ")
+    verify_text_pixels(returned,"help-tour-progress","3/13 1 READ")
     click((110,height-178))
     verify_text_pixels(shot("tour-search-practice-resume-original"),"help-tour-title","APP SEARCH")
     # Appearance practice retains explicit changes but offers a safe return.
@@ -8255,7 +8523,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     move_pointer(session,pointer,park);pointer=park
     returned_theme=shot("tour-appearance-return")
     verify_text_pixels(returned_theme,"help-tour-title","APPEARANCE")
-    verify_text_pixels(returned_theme,"help-tour-progress","4/12 1 READ")
+    verify_text_pixels(returned_theme,"help-tour-progress","4/13 1 READ")
     click((269,height-178))
     click((269,height-115))
     verify_text_pixels(shot("tour-display-demo"),"settings-title","DISPLAY AND WINDOWS")
@@ -8265,14 +8533,14 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     move_pointer(session,pointer,park);pointer=park
     displayed=shot("tour-display-return")
     verify_text_pixels(displayed,"help-tour-title","DISPLAY AND WINDOWS")
-    verify_text_pixels(displayed,"help-tour-progress","5/12 1 READ")
+    verify_text_pixels(displayed,"help-tour-progress","5/13 1 READ")
     click((269,height-178));click((269,height-115))
     verify_text_pixels(shot("tour-access-demo"),"settings-title","ACCESSIBILITY")
     click((100,height-57))
     move_pointer(session,pointer,park);pointer=park
     returned_access=shot("tour-access-return")
     verify_text_pixels(returned_access,"help-tour-title","ACCESSIBILITY")
-    verify_text_pixels(returned_access,"help-tour-progress","6/12 1 READ")
+    verify_text_pixels(returned_access,"help-tour-progress","6/13 1 READ")
     click((260,height-58));click((105,height-78));click((110,height-204))
     move_pointer(session,pointer,center);pointer=center
     verify_text_pixels(shot("tour-demo-resume-original"),"help-tour-title","APP SEARCH")
@@ -8298,7 +8566,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     power_lesson = shot("tour-session-power")
     verify_text_pixels(power_lesson, "help-tour-title", "SESSION AND POWER")
     verify_text_pixels(power_lesson, "help-tour-detail", "POWER NEEDS CONFIRMATION")
-    verify_text_pixels(power_lesson, "help-tour-progress", "9/12 3 READ")
+    verify_text_pixels(power_lesson, "help-tour-progress", "9/13 3 READ")
     no_power=len(session.output)
     click((270,height-115))
     guide=shot("tour-power-guide")
@@ -8310,7 +8578,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((100,height-215))
     returned=shot("tour-power-return")
     verify_text_pixels(returned,"help-tour-title","SESSION AND POWER")
-    verify_text_pixels(returned,"help-tour-progress","9/12 3 READ")
+    verify_text_pixels(returned,"help-tour-progress","9/13 3 READ")
     if SHUTDOWN.encode() in session.output[no_power:]:
         raise AssertionError("Tour power practice submitted an action")
     click((269, height - 178))
@@ -8319,7 +8587,7 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     tools_lesson = shot("tour-tools-lesson")
     verify_text_pixels(tools_lesson, "help-tour-title", "DESKTOP TOOLS")
     verify_text_pixels(tools_lesson, "help-tour-detail", "MATH RADIX AND DATA SIZE")
-    verify_text_pixels(tools_lesson, "help-tour-progress", "10/12 3 READ")
+    verify_text_pixels(tools_lesson, "help-tour-progress", "10/13 3 READ")
     click((270, height - 115))  # Try It: open only the utility catalog.
     verify_text_pixels(shot("tour-tools-catalog"), "settings-title", "DESKTOP TOOLS")
     click((230, height - 102))  # Enter the existing Data Size tool.
@@ -8330,25 +8598,26 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     pointer = (width - 30, height // 2)
     tour_return = shot("tour-tools-return")
     verify_text_pixels(tour_return, "help-tour-title", "DESKTOP TOOLS")
-    verify_text_pixels(tour_return, "help-tour-progress", "10/12 3 READ")
+    verify_text_pixels(tour_return, "help-tour-progress", "10/13 3 READ")
     click((269,height-178)) # New session status lesson.
     next_lesson=shot("tour-session-status")
     verify_text_pixels(next_lesson,"help-tour-title","SESSION STATUS")
-    verify_text_pixels(next_lesson,"help-tour-progress","11/12 3 READ")
+    verify_text_pixels(next_lesson,"help-tour-progress","11/13 3 READ")
     click((270,height-115)) # Read-only live status tray, no action executed.
     panel=width-434
     verify_text_pixels(shot("tour-status-tray"),"status-tray-title","DESKTOP STATUS")
     click((panel+247,302)) # Explicit tray close returns to course.
-    verify_text_pixels(shot("tour-status-return"),"help-tour-progress","11/12 3 READ")
+    verify_text_pixels(shot("tour-status-return"),"help-tour-progress","11/13 3 READ")
     click((260,height-58))
     extra=shot("tour-index-third")
     verify_text_pixels(extra,"help-tour-index-page","3/3  3 READ")
     verify_text_pixels(extra,"help-tour-index-lesson-0","SESSION STATUS")
     verify_text_pixels(extra,"help-tour-index-lesson-1","WINDOW ORGANIZER")
+    verify_text_pixels(extra,"help-tour-index-lesson-2","WINDOW VISIBILITY")
     click((110,height-204)) # New lesson.
     organizer_lesson=shot("tour-window-organizer")
     verify_text_pixels(organizer_lesson,"help-tour-title","WINDOW ORGANIZER")
-    verify_text_pixels(organizer_lesson,"help-tour-progress","12/12 3 READ")
+    verify_text_pixels(organizer_lesson,"help-tour-progress","12/13 3 READ")
     click((270,height-115))
     verify_text_pixels(shot("tour-organizer-practice"),"organizer-title","WINDOW ORGANIZER")
     click((470,height-160))
@@ -8361,34 +8630,52 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(shot("tour-organizer-preview"),"organizer-title","PAIR FIT")
     click((94,height-72)) # Cancel, never Apply.
     click((276,height-181)) # Guided return.
-    verify_text_pixels(shot("tour-organizer-return"),"help-tour-progress","12/12 3 READ")
-    click((112,height-178));click((112,height-178)) # Return to Tools for prior reset checks.
+    verify_text_pixels(shot("tour-organizer-return"),"help-tour-progress","12/13 3 READ")
+    click((269,height-178))
+    vis_lesson=shot("tour-visibility-lesson")
+    verify_text_pixels(vis_lesson,"help-tour-title","WINDOW VISIBILITY")
+    verify_text_pixels(vis_lesson,"help-tour-progress","13/13 3 READ")
+    # This boot journey enters the tutorial with Terminal in front; the
+    # guided practice must inspect that live state, not force Files active.
+    verify_text_pixels(vis_lesson,"desktop-active-app","TERMINAL ACTIVE")
+    click((270,height-115))
+    practice=shot("tour-visibility-practice")
+    verify_text_pixels(practice,"organizer-title","WINDOW VISIBILITY")
+    verify_text_pixels(practice,"desktop-active-app","TERMINAL ACTIVE")
+    verify_text_pixels(practice,"organizer-visibility-files-state","VISIBLE")
+    verify_text_pixels(practice,"organizer-visibility-term-state","ACTIVE")
+    click((94,height-72))
+    returned=shot("tour-visibility-return")
+    verify_text_pixels(returned,"help-tour-progress","13/13 3 READ")
+    verify_text_pixels(returned,"desktop-active-app","TERMINAL ACTIVE")
+    click((112,height-178));click((112,height-178));click((112,height-178)) # Return to Tools.
+
     click((269, height - 86))  # Review reset without changing progress.
     move_pointer(session, pointer, center)
     pointer = center
     reset_preview = shot("tour-reset-preview")
     verify_text_pixels(reset_preview, "settings-title", "RESET TOUR?")
     verify_text_pixels(reset_preview, "help-tour-title", "RESET SESSION PROGRESS")
-    verify_text_pixels(reset_preview, "help-tour-detail", "10/12 3 READ")
+    verify_text_pixels(reset_preview, "help-tour-detail", "10/13 3 READ")
     click((112, height - 86))  # Cancel; exact prior lesson and read marks remain.
     move_pointer(session, pointer, center)
     pointer = center
     reset_cancel = shot("tour-reset-canceled")
     verify_text_pixels(reset_cancel, "help-tour-title", "DESKTOP TOOLS")
-    verify_text_pixels(reset_cancel, "help-tour-progress", "10/12 3 READ")
+    verify_text_pixels(reset_cancel, "help-tour-progress", "10/13 3 READ")
     click((269, height - 86));click((269, height - 86))  # Explicit confirm.
     move_pointer(session, pointer, center)
     pointer = center
     reset = shot("tour-reset")
     verify_text_pixels(reset, "help-tour-title", "APPLICATION LAUNCHER")
-    verify_text_pixels(reset, "help-tour-progress", "1/12 0 READ")
+    verify_text_pixels(reset, "help-tour-progress", "1/13 0 READ")
     click((269, height - 86))  # Undo the confirmed reset once.
     move_pointer(session, pointer, center)
     pointer = center
     restored_tour = shot("tour-reset-undone")
     verify_text_pixels(restored_tour, "help-tour-title", "DESKTOP TOOLS")
     verify_text_pixels(restored_tour, "help-tour-detail", "MATH RADIX AND DATA SIZE")
-    verify_text_pixels(restored_tour, "help-tour-progress", "10/12 3 READ")
+    verify_text_pixels(restored_tour, "help-tour-progress", "10/13 3 READ")
     click((269, height - 86));click((269, height - 86))  # Restore initial state for later help checks.
     click((112, height - 86))
     click((110, height - 81))  # Return to shortcuts.
@@ -8710,9 +8997,9 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     verify_dock_pin_label(restored, True, "TERMINAL")
 
     # Native diagnostic and utility pins reuse the same preview/apply
-    # transaction. Empty -> Previous wraps to Decimal Mode, Focus Layout, Favorites, Status, Recent, then Data Size.
+    # transaction. Empty -> Previous wraps to Visibility, Decimal Mode, Focus Layout, Favorites, Status, Recent, then Data Size.
     before_utility_pin = len(session.output)
-    for steps, label in ((1,"DECIMAL MODE"),(2,"FOCUS LAYOUT"),(3,"FAVORITES"),(4,"STATUS"),(5,"RECENT")):
+    for steps, label in ((1,"VISIBILITY"),(2,"DECIMAL MODE"),(3,"FOCUS LAYOUT"),(4,"FAVORITES"),(5,"STATUS"),(6,"RECENT")):
         capture = dock_pin_capture_label(label)
         click((panel_x + 65, height - 152))  # Edit Left
         click((panel_x + 100, height - 126))  # Unpin Preview
@@ -8731,6 +9018,9 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
         elif label == "FOCUS LAYOUT":
             verify_text_pixels(opened,"organizer-title","FOCUS LAYOUT")
             verify_text_pixels(opened,"organizer-focus-status","CHOOSE FOCUS APP")
+        elif label == "VISIBILITY":
+            verify_text_pixels(opened,"organizer-title","WINDOW VISIBILITY")
+            verify_text_pixels(opened,"organizer-visibility-files-state","ACTIVE")
         elif label == "DECIMAL MODE":
             verify_text_pixels(opened,"decimal-calc-title","DECIMAL CALC")
             verify_text_pixels(opened,"decimal-calc-value","0")
@@ -8744,7 +9034,7 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
         verify_dock_pin_label(shot(capture + "-undo"), False, "APP SEARCH")
     click((panel_x + 65, height - 152))  # Edit Left
     click((panel_x + 100, height - 126))  # Unpin Preview
-    for _ in range(6):
+    for _ in range(7):
         click((panel_x + 100, height - 180))  # Previous -> Data Size
     park()
     verify_text_pixels(shot("pins-utility-preview"), "settings-title", "PREVIEW DATA SIZE", (width - 353, 66))

@@ -62,6 +62,7 @@ pub(crate) enum Target { Files, Terminal, Settings, Appearance, Accessibility, D
  #[cfg(not(feature="slint-about"))] SessionChanges,
  #[cfg(not(feature="slint-about"))] FocusLayout,
  #[cfg(not(feature="slint-about"))] DecimalMode,
+ #[cfg(not(feature="slint-about"))] WindowVisibility,
 }
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub(crate) struct Command {
@@ -75,7 +76,7 @@ impl Command {
  pub(crate) fn aliases(self)->&'static [u8]{self.keywords}
  pub(crate) fn effect(self)->&'static [u8]{if self.target==Target::Notes{b"OPENS NOTES IF IDLE"}else if self.target==Target::Capacity{b"BYTE CONVERSION ONLY"}else if self.category==b"APP"{b"FOCUSES EXISTING APP"}else{b"OPENS VIEW ONLY"}}
 }
-const INDEX_SIZE:usize=if cfg!(feature="slint-about"){8}else{30};
+const INDEX_SIZE:usize=if cfg!(feature="slint-about"){8}else{31};
 const INDEX:[Command;INDEX_SIZE]=[
  Command{target:Target::Files,label:b"OPEN FILES",category:b"APP",keywords:b"FILE MANAGER BROWSE FOLDER DOCUMENTS"},
  Command{target:Target::Terminal,label:b"OPEN TERMINAL",category:b"APP",keywords:b"CONSOLE SHELL COMMAND LINE PROMPT"},
@@ -129,6 +130,8 @@ const INDEX:[Command;INDEX_SIZE]=[
  Command{target:Target::FocusLayout,label:b"FOCUS LAYOUT",category:b"VIEW",keywords:b"SOLO SINGLE APP WORKSPACE"},
  #[cfg(not(feature="slint-about"))]
  Command{target:Target::DecimalMode,label:b"DECIMAL MODE",category:b"VIEW",keywords:b"FRACTIONS TEMPERATURE METRIC"},
+ #[cfg(not(feature="slint-about"))]
+ Command{target:Target::WindowVisibility,label:b"WINDOW VISIBILITY",category:b"VIEW",keywords:b"HIDE SHOW MINIMIZE RESTORE"},
 
 ];
 fn trim_spaces(q:&[u8])->&[u8]{
@@ -479,17 +482,17 @@ mod refinements {
   assert_eq!(p.count(),if cfg!(feature="slint-about"){2}else{3});
   assert_eq!(p.item(0).unwrap().target,Target::Files);
   p.refine(Refine::Scope);
-  assert_eq!(p.count(),if cfg!(feature="slint-about"){6}else{27});
+  assert_eq!(p.count(),if cfg!(feature="slint-about"){6}else{28});
   p.refine(Refine::Sort);
   assert_eq!(p.item(0).unwrap().target,Target::About);
   p.refine(Refine::Sort);
   #[cfg(not(feature="slint-about"))]
-  assert_eq!(p.item(0).unwrap().target,Target::WindowOverlap);
+  assert_eq!(p.item(0).unwrap().target,Target::WindowVisibility);
   #[cfg(feature="slint-about")]
   assert_eq!(p.item(0).unwrap().target,Target::Shortcuts);
   p.refine(Refine::Last);assert!(p.can_page(false));
   #[cfg(not(feature="slint-about"))]
-  {assert_eq!(p.item(0).unwrap().target,Target::Accessibility);assert_eq!(p.item(1).unwrap().target,Target::AccessTools);assert_eq!(p.item(2).unwrap().target,Target::About);assert!(p.item(3).is_none());assert!(p.move_page(false));assert_eq!(p.item(0).unwrap().target,Target::Converter);assert_eq!(p.item(3).unwrap().target,Target::Appearance);}
+  {assert_eq!(p.item(0).unwrap().target,Target::Appearance);assert_eq!(p.item(1).unwrap().target,Target::Accessibility);assert_eq!(p.item(2).unwrap().target,Target::AccessTools);assert_eq!(p.item(3).unwrap().target,Target::About);assert!(p.move_page(false));assert_eq!(p.item(0).unwrap().target,Target::Capacity);assert_eq!(p.item(3).unwrap().target,Target::Calculator);}
   #[cfg(feature="slint-about")]
   {assert_eq!(p.item(1).unwrap().target,Target::About);assert!(p.item(2).is_none());}
   p.refine(Refine::First);assert!(!p.can_page(false));

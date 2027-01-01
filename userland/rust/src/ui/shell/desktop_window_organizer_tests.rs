@@ -1,5 +1,7 @@
 //! Exercise native Window Organizer controls through the same wire as PID1.
 use super::{DesktopFrame, Manager, Organize, OrganizerPage, WindowFrame, WindowOrganizer};
+#[cfg(not(feature="slint-about"))]
+use super::drag_snap;
 
 fn fixture(width:u16,height:u16)->DesktopFrame{
  DesktopFrame{width,height,front:1,launcher:false,pointer_x:400,pointer_y:200,windows:[
@@ -1073,4 +1075,561 @@ fn focus_review_cancel_keeps_the_original_reference_and_restore_requires_the_bas
         assert!(m.organizer.enabled(Organize::RestoreFocus,&m.frame,false));
         click(&mut m,470,h-72);assert_eq!(state(&m).windows,baseline.windows);
     }
+}
+
+#[test]
+fn native_completed_drag_records_one_exact_undo_and_redo_without_focus_replay(){
+ for (w,h) in [(640,480),(1280,800)]{
+  let mut m=Manager::new(&fixture(w,h).wire()).unwrap();
+  let base=positions(&m);
+  pointer(&mut m,60,85,true);
+  pointer(&mut m,80,95,true);
+  assert_eq!(m.organizer.undo,None);
+  pointer(&mut m,140,130,true);
+  pointer(&mut m,140,130,false);
+  let moved=positions(&m);assert_ne!(base,moved);
+  assert_eq!(m.organizer.undo,Some(base));
+  assert_eq!(m.organizer.observed,Some(moved));
+  click(&mut m,602,h-25);
+  click(&mut m,445,h-217);
+  click(&mut m,55,h-217);
+  assert_eq!(positions(&m),base);
+  click(&mut m,255,h-217);
+  assert_eq!(positions(&m),moved);
+  assert_eq!(m.front(),1);
+ }
+}
+
+#[test]
+fn native_drag_return_and_interruption_do_not_create_fake_placement_undo(){
+ let mut m=Manager::new(&fixture(800,600).wire()).unwrap();
+ let base=positions(&m);
+ pointer(&mut m,60,85,true);pointer(&mut m,100,125,true);
+ pointer(&mut m,60,85,true);pointer(&mut m,60,85,false);
+ assert_eq!(positions(&m),base);
+ assert_eq!(m.organizer.undo,None);
+ pointer(&mut m,60,85,true);pointer(&mut m,100,125,true);
+ m.control(b"Ka").unwrap();pointer(&mut m,100,125,false);
+ assert_eq!(m.organizer.undo,None);
+}
+
+#[test]
+fn native_drag_snap_opt_in_only_moves_on_real_held_motion_and_is_undoable(){
+ let mut m=Manager::new(&fixture(800,600).wire()).unwrap();
+ let baseline=positions(&m);
+ // Unsnapped drag continues to use the exact raw position.
+ pointer(&mut m,60,85,true);pointer(&mut m,17,74,true);pointer(&mut m,17,74,false);
+ assert_eq!(positions(&m)[0],(2,64));
+ click(&mut m,602,575);click(&mut m,445,383);click(&mut m,55,383);click(&mut m,602,575);
+ assert_eq!(positions(&m),baseline);
+ // Enable without changing any geometry.
+ click(&mut m,602,575);click(&mut m,275,528);
+ assert!(m.organizer.drag_snap);assert_eq!(positions(&m),baseline);
+ click(&mut m,602,575);
+ pointer(&mut m,60,85,true);assert_eq!(positions(&m),baseline);
+ pointer(&mut m,17,74,true);assert_eq!(positions(&m)[0].0,0);
+ let snapped=positions(&m);
+ pointer(&mut m,17,74,true);assert_eq!(positions(&m),snapped);
+ pointer(&mut m,17,74,false);
+ assert_eq!(m.organizer.undo,Some(baseline));
+ assert_eq!(positions(&m)[1],baseline[1]);
+ click(&mut m,602,575);click(&mut m,445,383);click(&mut m,55,383);click(&mut m,602,575);
+ assert_eq!(positions(&m),baseline);
+ // A stationary title press near an eligible edge can't snap on its own.
+ pointer(&mut m,60,85,true);pointer(&mut m,17,74,true);pointer(&mut m,17,74,false);
+ click(&mut m,602,575);click(&mut m,275,528);click(&mut m,602,575);
+ assert!(!m.organizer.drag_snap);
+}
+
+#[test]
+fn magnetic_snap_cue_is_transient_axis_specific_and_never_paints_client_content(){
+ let mut m=Manager::new(&fixture(800,600).wire()).unwrap();
+ m.organizer.drag_snap=true;
+ pointer(&mut m,60,85,true);pointer(&mut m,17,74,true);
+ assert_eq!(m.drag_snap_axes,1);
+ assert_eq!(positions(&m)[0],(0,64));
+ let mut row=[0u32;800];
+ assert!(m.render_row(74,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).is_some());
+ assert_eq!(row[1],0x69d8ff);
+ pointer(&mut m,17,74,false);
+ assert_eq!(m.drag_snap_axes,0);
+ assert!(m.render_row(74,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).is_some());
+ assert_ne!(row[1],0x69d8ff);
+ pointer(&mut m,17,74,true);pointer(&mut m,19,74,true);
+ m.quarantine_pointer();
+ assert_eq!(m.drag_snap_axes,0);
+}
+
+#[test]
+#[cfg(not(feature="slint-about"))]
+fn native_drag_strength_control_is_session_only_and_independent_of_snap_enable_and_precision(){
+ for (w,h) in [(640,480),(1280,800)]{
+  let mut m=Manager::new(&fixture(w,h).wire()).unwrap();
+  let base=positions(&m);
+  click(&mut m,602,h-24);
+  assert_eq!(m.organizer.drag_strength,drag_snap::Strength::Standard);
+  assert!(!m.organizer.drag_snap);
+  click(&mut m,470,h-72);
+  assert_eq!(m.organizer.drag_strength,drag_snap::Strength::Wide);
+  assert!(!m.organizer.drag_snap);
+  assert_eq!(positions(&m),base);assert_eq!(m.organizer.undo,None);
+  // Activate the same focus using keyboard.
+  m.control(b"K\n").unwrap();
+  assert_eq!(m.organizer.drag_strength,drag_snap::Strength::Fine);
+  assert_eq!(m.organizer.step(),8);
+  click(&mut m,275,h-72);click(&mut m,602,h-24);
+  // 6px lies outside Fine but inside Standard.
+  pointer(&mut m,60,85,true);pointer(&mut m,21,85,true);pointer(&mut m,21,85,false);
+  assert_eq!(positions(&m)[0].0,6);
+  click(&mut m,602,h-24);click(&mut m,467,h-218);click(&mut m,85,h-218);
+  click(&mut m,470,h-218);click(&mut m,470,h-72);
+  assert_eq!(m.organizer.drag_strength,drag_snap::Strength::Standard);
+  click(&mut m,602,h-24);
+  pointer(&mut m,60,85,true);pointer(&mut m,21,85,true);pointer(&mut m,21,85,false);
+  assert_eq!(positions(&m)[0].0,0);
+  let fresh=Manager::new(&fixture(w,h).wire()).unwrap();
+  assert!(!fresh.organizer.drag_snap);assert_eq!(fresh.organizer.drag_strength,drag_snap::Strength::Standard);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn snap_guide_is_distinct_from_persistent_accessible_window_focus_at_both_viewports(){
+ use super::{HIGH_CONTRAST,STRONG_FOCUS};
+ for (width,height) in [(640,480),(1280,800)]{
+  for access in [0,HIGH_CONTRAST|STRONG_FOCUS]{
+   let mut m=Manager::new(&fixture(width,height).wire()).unwrap();m.access=access;
+   // Existing accessibility window-focus control enables persistent cues.
+   m.access_tools.apply(super::desktop_accessibility_extra::WINDOW_FOCUS,&mut m.launcher_focus);
+   assert!(m.access_tools.window_focus());
+   m.organizer.drag_snap=true;
+   pointer(&mut m,60,85,true);pointer(&mut m,17,74,true);
+   let y=m.frame.windows[0].y+10;
+   let mut row=vec![0u32;width as usize];
+   m.render_row(y,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+   assert_eq!(row[1],0xffcf66);assert_eq!(row[0],0x10131c);
+   pointer(&mut m,17,74,false);
+   m.render_row(y,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+   assert_eq!(row[1],0x69d8ff); // Persistent focus remains; snap cue is gone.
+  }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn magnetic_controls_fit_all_enlarged_glyphs_in_crystal_light_and_high_contrast(){
+ use super::{font,HIGH_CONTRAST,STRONG_FOCUS};
+ for (width,height) in [(640,480),(1280,800)]{
+  for access in [0,HIGH_CONTRAST|STRONG_FOCUS]{
+   let mut m=Manager::new(&fixture(width,height).wire()).unwrap();m.access=access;
+   m.access_tools.apply(super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+   click(&mut m,602,height-24);
+   for (step,strength) in [b"SNAP 8 PX".as_slice(),b"SNAP 16 PX",b"SNAP 4 PX"].iter().enumerate(){
+    pointer(&mut m,width-8,100,false);
+    for (x,span,text,foreground) in [
+     (234usize,160usize,b"DRAG SNAP OFF".as_slice(),if access==0{0x263550}else{0xffffff}),
+     (426,176,*strength,if access==0{0x263550}else{0xffffff}),
+    ]{
+     let scale=if text.len()*18<=span{3}else{2};
+     for dy in 0..21{
+      let mut row=vec![0u32;width as usize];
+      m.render_row(height-84+dy as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      for col in 0..span{
+       let i=col/(6*scale);let bit=col%(6*scale);
+       let expected=i<text.len()&&bit<5*scale&&font::glyph(text[i])[dy/3]&(1<<(4-bit/scale))!=0;
+       assert_eq!(row[x+col]==foreground,expected,"{width} {access} {step} {dy} {col}");
+      }
+     }
+    }
+    click(&mut m,470,height-72);
+   }
+  }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn magnetic_scope_switches_target_edges_without_changing_window_geometry_or_enabled_state(){
+ for (width,height) in [(640,480),(1280,800)]{
+  let mut m=Manager::new(&fixture(width,height).wire()).unwrap();
+  let base=positions(&m);
+  click(&mut m,602,height-24);click(&mut m,275,height-161);
+  assert_eq!(m.organizer.drag_scope,drag_snap::Scope::Both);
+  click(&mut m,275,height-179);
+  assert_eq!(m.organizer.drag_scope,drag_snap::Scope::WorkArea);
+  assert_eq!(positions(&m),base);assert!(!m.organizer.drag_snap);
+  click(&mut m,94,height-179);click(&mut m,275,height-72);click(&mut m,602,height-24);
+  pointer(&mut m,60,85,true);pointer(&mut m,252,85,true);pointer(&mut m,252,85,false);
+  assert_eq!(positions(&m)[0].0,237); // No peer attraction.
+  click(&mut m,602,height-24);click(&mut m,467,height-218);click(&mut m,85,height-218);
+  click(&mut m,470,height-218);click(&mut m,275,height-161);
+  click(&mut m,275,height-179);
+  assert_eq!(m.organizer.drag_scope,drag_snap::Scope::Peer);assert!(m.organizer.drag_snap);
+  for expected in [drag_snap::Scope::Both,drag_snap::Scope::WorkArea,drag_snap::Scope::Peer]{
+   m.control(b"K\n").unwrap();assert_eq!(m.organizer.drag_scope,expected);
+  }
+  assert_eq!(positions(&m),base);
+  click(&mut m,94,height-179);click(&mut m,602,height-24);
+  pointer(&mut m,60,85,true);pointer(&mut m,252,85,true);pointer(&mut m,252,85,false);
+  assert_eq!(positions(&m)[0].0,240); // Peer left edge.
+  click(&mut m,602,height-24);click(&mut m,467,height-218);click(&mut m,85,height-218);
+  click(&mut m,470,height-218);click(&mut m,275,height-161);click(&mut m,275,height-179);
+  assert_eq!(m.organizer.drag_scope,drag_snap::Scope::Both);
+  assert_eq!(positions(&m),base);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn visibility_page_hides_and_restores_either_retained_client_without_click_through(){
+ for (width,height) in [(640,480),(1280,800)]{
+  let mut m=Manager::new(&fixture(width,height).wire()).unwrap();
+  let base=state(&m);
+  click(&mut m,602,height-24);click(&mut m,500,height-296);
+  assert_eq!(m.organizer.page,Some(OrganizerPage::Visibility));
+  assert_eq!(state(&m).windows,base.windows);
+  // Already-active Show Files is disabled. Tab wraps to valid Hide Files.
+  assert!(!m.organizer.enabled(Organize::SetVisibility(0,true),&m.frame,false));
+  click(&mut m,275,height-254);assert_eq!(state(&m).windows,base.windows);
+  click(&mut m,94,height-254);
+  assert!(m.frame.windows[0].minimized);assert_eq!(m.front(),2);
+  assert!(!m.frame.windows[1].minimized);
+  assert_eq!(m.launcher_focus,Some(1)); // Show Files
+  assert!(!m.organizer.enabled(Organize::SetVisibility(0,false),&m.frame,false));
+  m.control(b"K\n").unwrap();
+  assert_eq!(state(&m).windows,base.windows);assert_eq!(m.front(),1);
+  click(&mut m,94,height-217);assert!(m.frame.windows[1].minimized);assert_eq!(m.front(),1);
+  assert_eq!(m.launcher_focus,Some(3));
+  // Reveal both leaves currently active Files focused.
+  click(&mut m,495,height-217);assert_eq!(state(&m).windows,base.windows);assert_eq!(m.front(),1);
+  click(&mut m,94,height-254);
+  click(&mut m,94,height-217); // Hiding only visible Terminal reveals Files.
+  assert_eq!(m.front(),1);assert!(m.frame.windows[1].minimized);assert!(!m.frame.windows[0].minimized);
+  m.control(b"K\n").unwrap();assert_eq!(m.front(),2);assert_eq!(state(&m).windows,base.windows);
+  click(&mut m,94,height-72);
+  assert_eq!(m.organizer.page,Some(OrganizerPage::Home));
+  assert_eq!(m.launcher_focus,m.launcher_choices().iter().position(|&(_,a,_,_)|matches!(a,super::LauncherAction::OrganizerAction(Organize::Page(OrganizerPage::Visibility)))));
+  assert_eq!(positions(&m),WindowOrganizer::positions(&base));
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn visibility_page_hiding_a_tiled_window_restores_floating_geometry_before_minimize(){
+ let mut m=Manager::new(&fixture(1280,800).wire()).unwrap();
+ let before=state(&m);
+ m.toggle_tile_layout();assert!(m.floating.is_some());
+ click(&mut m,602,776);click(&mut m,500,504);
+ assert_eq!(m.organizer.page,Some(OrganizerPage::Visibility));
+ click(&mut m,94,546);
+ assert!(m.floating.is_none());assert!(m.frame.windows[0].minimized);assert_eq!(m.front(),2);
+ assert_eq!(positions(&m),WindowOrganizer::positions(&before));
+ m.control(b"K\n").unwrap();assert_eq!(m.frame.windows,before.windows);
+ assert_eq!(m.front(),1);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn visibility_undo_redo_routes_restore_exact_flags_and_focus_and_keep_placement_history_separate(){
+ for (width,height) in [(640,480),(1280,800)]{
+  let mut m=Manager::new(&fixture(width,height).wire()).unwrap();
+  let base=state(&m);
+  // Establish independent position history first.
+  pointer(&mut m,60,85,true);pointer(&mut m,90,100,true);pointer(&mut m,90,100,false);
+  let moved=positions(&m);let placement_undo=m.organizer.undo;
+  assert_eq!(placement_undo,Some(WindowOrganizer::positions(&base)));
+  click(&mut m,602,height-24);click(&mut m,500,height-296);
+  assert!(!m.organizer.enabled(Organize::VisibilityReplay(false),&m.frame,false));
+  click(&mut m,94,height-254);let hidden=state(&m);
+  assert!(hidden.windows[0].minimized);assert_eq!(hidden.front,2);
+  click(&mut m,275,height-72);let restored=state(&m);
+  assert_eq!(restored.front,1);assert!(!restored.windows[0].minimized);
+  assert_eq!(positions(&m),moved);assert_eq!(m.organizer.undo,placement_undo);
+  assert_eq!(m.launcher_focus,Some(7));
+  m.control(b"K\n").unwrap();assert_eq!(state(&m).windows,hidden.windows);assert_eq!(m.front(),2);
+  assert_eq!(m.launcher_focus,Some(6));
+  // Show both creates its own undo, preserving active Terminal.
+  click(&mut m,495,height-217);
+  assert_eq!(m.front(),2);assert!(!m.frame.windows[0].minimized);
+  m.control(b"K\n").unwrap();assert_eq!(m.frame.windows,hidden.windows);
+  assert_eq!(positions(&m),moved);
+  // No pointer or launcher-only changes invalidate the exact reference.
+  click(&mut m,94,height-72);click(&mut m,602,height-24);
+  click(&mut m,602,height-24);click(&mut m,500,height-296);
+  assert!(m.organizer.enabled(Organize::VisibilityReplay(true),&m.frame,false));
+  click(&mut m,495,height-72);assert!(!m.frame.windows[0].minimized);assert_eq!(m.front(),2);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn visibility_history_is_invalidated_after_external_focus_or_geometry_and_tiled_hide_has_no_false_undo(){
+ let mut m=Manager::new(&fixture(1280,800).wire()).unwrap();
+ click(&mut m,602,776);click(&mut m,500,504);click(&mut m,94,546);
+ assert!(m.organizer.enabled(Organize::VisibilityReplay(false),&m.frame,false));
+ click(&mut m,602,776);m.control(b"K1").unwrap(); // External Files restore.
+ click(&mut m,602,776);click(&mut m,500,504);
+ assert!(!m.organizer.enabled(Organize::VisibilityReplay(false),&m.frame,false));
+ let current=state(&m);click(&mut m,275,728);assert_eq!(state(&m).windows,current.windows);assert_eq!(m.front(),current.front);
+ click(&mut m,94,583); // hide Terminal, record reference.
+ assert!(m.organizer.enabled(Organize::VisibilityReplay(false),&m.frame,false));
+ click(&mut m,602,776);m.control(b"Kh").unwrap(); // External Files movement.
+ click(&mut m,602,776);click(&mut m,500,504);
+ assert!(!m.organizer.enabled(Organize::VisibilityReplay(false),&m.frame,false));
+ click(&mut m,602,776);m.toggle_tile_layout();assert!(m.floating.is_some());
+ click(&mut m,602,776);click(&mut m,500,504);click(&mut m,94,546);
+ assert!(m.floating.is_none());assert!(m.frame.windows[0].minimized);
+ assert!(!m.organizer.enabled(Organize::VisibilityReplay(false),&m.frame,false));
+ assert_eq!(m.organizer.message,b"FLOATING RESTORED");
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn enlarged_visibility_history_labels_and_states_fit_both_palettes_and_viewports(){
+ use super::{font,HIGH_CONTRAST,STRONG_FOCUS};
+ for (width,height) in [(640,480),(1280,800)]{
+  for access in [0,HIGH_CONTRAST|STRONG_FOCUS]{
+   let mut m=Manager::new(&fixture(width,height).wire()).unwrap();m.access=access;
+   m.access_tools.apply(super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+   click(&mut m,602,height-24);click(&mut m,500,height-296);click(&mut m,94,height-254);
+   pointer(&mut m,width-8,100,false);
+   let ink=if access==0{0x263550}else{0xffffff};
+   let fields:[(usize,u16,usize,&[u8]);6]=[
+    (36,height-298,252,b"WINDOW VISIBILITY"),
+    (150,height-154,150,b"MINIMIZED"),
+    (420,height-154,150,b"ACTIVE"),
+    (234,height-84,160,b"UNDO VIS"),
+    (426,height-84,176,b"REDO VIS"),
+    (270,height-131,336,b"CLIENTS RETAINED"),
+   ];
+   for (x,y,span,label) in fields{
+    let scale=if label.len()*18<=span{3}else{2};
+    let pitch=if label.len()*6*scale<=span{6*scale}else{5*scale+1};
+    for dy in 0..21{
+     let mut row=vec![0u32;width as usize];
+     m.render_row(y+dy as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     for col in 0..span{
+      let i=col/pitch;let bit=col%pitch;
+      let expected=i<label.len()&&bit<5*scale&&font::glyph(label[i])[dy/3]&(1<<(4-bit/scale))!=0;
+      assert_eq!(row[x+col]==ink,expected,"{width} {access} {x} {dy} {col}");
+     }
+    }
+   }
+  }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn visibility_history_preview_fields_are_exact_for_available_and_missing_targets(){
+ use super::{font,HIGH_CONTRAST,STRONG_FOCUS};
+ for (width,height) in [(640,480),(1280,800)]{
+  for (large,access) in [(false,0),(true,0),(true,HIGH_CONTRAST|STRONG_FOCUS)]{
+   let mut m=Manager::new(&fixture(width,height).wire()).unwrap();m.access=access;
+   if large{m.access_tools.apply(super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+   click(&mut m,602,height-24);click(&mut m,500,height-296);
+   let verify=|m:&mut Manager,expected:[[&[u8];2];2]|{
+    pointer(m,width-8,100,false);
+    let ink=if access==0{0x263550}else{0xffffff};
+    for line in 0..2{
+     let y=height-198+line as u16*23;
+     for (x,span,label) in [(42usize,132usize,if line==0{b"UNDO FILES".as_slice()}else{b"REDO FILES".as_slice()}),(180,130,expected[line][0]),(312,106,b"TERM"),(420,150,expected[line][1])]{
+      let scale=if large&&label.len()*18<=span{3}else{2};let vertical=if large{3}else{2};
+      let pitch=if label.len()*6*scale<=span{6*scale}else{5*scale+1};
+      for dy in 0..7*vertical{
+       let mut pixels=vec![0u32;width as usize];
+       m.render_row(y+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+       for col in 0..span{
+        let i=col/pitch;let bit=col%pitch;
+        let lit=i<label.len()&&bit<5*scale&&font::glyph(label[i])[dy/vertical]&(1<<(4-bit/scale))!=0;
+        assert_eq!(pixels[x+col]==ink,lit,"{width} {access} line {line} x {x} dy {dy} col {col}");
+       }
+      }
+     }
+    }
+   };
+   verify(&mut m,[[b"NONE",b"NONE"],[b"NONE",b"NONE"]]);
+   click(&mut m,94,height-254);
+   verify(&mut m,[[b"ACTIVE",b"VISIBLE"],[b"NONE",b"NONE"]]);
+   click(&mut m,275,height-72);
+   verify(&mut m,[[b"NONE",b"NONE"],[b"MINIMIZED",b"ACTIVE"]]);
+  }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn native_per_window_drag_lock_blocks_only_title_motion_and_preserves_explicit_controls(){
+ for (width,height) in [(640,480),(1280,800)]{
+  let mut m=Manager::new(&fixture(width,height).wire()).unwrap();
+  let baseline=positions(&m);
+  click(&mut m,602,height-24);click(&mut m,94,height-161);
+  assert_eq!(m.organizer.page,Some(OrganizerPage::Precision));
+  click(&mut m,94,height-72);assert_eq!(m.organizer.drag_lock,[true,false]);
+  assert_eq!(positions(&m),baseline);
+  click(&mut m,602,height-24);
+  pointer(&mut m,60,85,true);pointer(&mut m,120,105,true);pointer(&mut m,120,105,false);
+  assert_eq!(positions(&m),baseline);assert!(m.drag.is_none());assert!(m.organizer.undo.is_none());
+  // The peer remains freely movable; the locked Files client can focus.
+  pointer(&mut m,400,160,true);pointer(&mut m,420,175,true);pointer(&mut m,420,175,false);
+  assert_eq!(m.front(),2);assert_ne!(positions(&m)[1],baseline[1]);assert_eq!(positions(&m)[0],baseline[0]);
+  click(&mut m,60,85);assert_eq!(m.front(),1);
+  // Explicit keyboard/Organizer positioning is allowed despite drag lock.
+  click(&mut m,602,height-24);click(&mut m,94,height-161);
+  click(&mut m,278,height-254);
+  assert_eq!(positions(&m)[0].0,baseline[0].0+8);
+  click(&mut m,275,height-72);assert_eq!(m.organizer.drag_lock,[true,true]);
+  m.control(b"K\n").unwrap();assert_eq!(m.organizer.drag_lock,[true,false]);
+  click(&mut m,94,height-72);assert_eq!(m.organizer.drag_lock,[false,false]);
+  click(&mut m,602,height-24);
+  let before=positions(&m);let w=m.frame.windows[0];
+  pointer(&mut m,w.x+15,w.y+10,true);pointer(&mut m,w.x+35,w.y+20,true);pointer(&mut m,w.x+35,w.y+20,false);
+  assert_eq!(positions(&m)[0],(before[0].0+20,before[0].1+10));
+  assert_eq!(Manager::new(&fixture(width,height).wire()).unwrap().organizer.drag_lock,[false,false]);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn drag_lock_pin_cue_uses_only_reserved_title_pixels_and_clears_on_unlock(){
+ use super::HIGH_CONTRAST;
+ const PIN:[u16;12]=[0x000,0x1f8,0x088,0x090,0x090,0x090,0x108,0x3fc,0x020,0x020,0x020,0x000];
+ for (width,height) in [(640,480),(1280,800)]{
+  for access in [0,HIGH_CONTRAST]{
+   let mut m=Manager::new(&fixture(width,height).wire()).unwrap();m.access=access;
+   let w=m.frame.windows[0];let x=usize::from(w.x+w.width-76);let top=w.y+12;
+   let mut before=Vec::new();
+   for dy in 0..12{let mut pixels=vec![0;usize::from(width)];m.render_row(top+dy,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();before.push(pixels);}
+   m.organizer.drag_lock[0]=true;
+   let ink=if access==0{0x263550}else{0xffffff};
+   for dy in 0..12{let mut pixels=vec![0;usize::from(width)];m.render_row(top+dy,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+    for col in 0..usize::from(width){
+     let lit=(x..x+12).contains(&col)&&PIN[usize::from(dy)]&(1<<(col-x))!=0;
+     assert_eq!(pixels[col],if lit{ink}else{before[usize::from(dy)][col]});
+    }
+   }
+   m.organizer.drag_lock[0]=false;
+   for dy in 0..12{let mut pixels=vec![0;usize::from(width)];m.render_row(top+dy,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();assert_eq!(pixels,before[usize::from(dy)]);}
+  }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn native_drag_axis_controls_use_capture_origin_and_never_snap_disallowed_motion(){
+ for (width,height) in [(640,480),(1280,800)]{
+  let mut m=Manager::new(&fixture(width,height).wire()).unwrap();
+  let base=positions(&m);
+  click(&mut m,602,height-24);click(&mut m,275,height-161);
+  click(&mut m,475,height-179);assert_eq!(m.organizer.drag_axis,drag_snap::Axis::Horizontal);
+  assert_eq!(positions(&m),base);
+  click(&mut m,94,height-179);click(&mut m,275,height-72);click(&mut m,602,height-24);
+  assert!(m.organizer.drag_snap);
+  // Diagonal motion may attract X near the legal left edge, but Y stays
+  // at the actual capture origin even across subsequent packets.
+  pointer(&mut m,60,85,true);pointer(&mut m,17,59,true);
+  assert_eq!(positions(&m)[0],(0,75));assert_eq!(m.drag_snap_axes,1);
+  pointer(&mut m,17,100,true);assert_eq!(positions(&m)[0],(0,75));
+  pointer(&mut m,17,100,false);assert_eq!(positions(&m)[0],(0,75));
+  assert_eq!(m.organizer.undo,Some(base));
+  click(&mut m,602,height-24);click(&mut m,467,height-218);click(&mut m,85,height-218);
+  click(&mut m,470,height-218);click(&mut m,275,height-161);
+  click(&mut m,475,height-179);assert_eq!(m.organizer.drag_axis,drag_snap::Axis::Vertical);
+  click(&mut m,94,height-179);click(&mut m,602,height-24);
+  pointer(&mut m,60,85,true);pointer(&mut m,17,59,true);
+  assert_eq!(positions(&m)[0],(45,48));assert_eq!(m.drag_snap_axes,2);
+  pointer(&mut m,100,59,true);assert_eq!(positions(&m)[0],(45,48));
+  pointer(&mut m,100,59,false);
+  click(&mut m,602,height-24);click(&mut m,467,height-218);click(&mut m,85,height-218);
+  click(&mut m,470,height-218);click(&mut m,275,height-161);
+  click(&mut m,475,height-179);assert_eq!(m.organizer.drag_axis,drag_snap::Axis::Free);
+  assert_eq!(positions(&m),base);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn reset_drag_preferences_is_reversible_and_independent_of_placement_history_and_step(){
+ for (width,height) in [(640,480),(1280,800)]{
+  let mut m=Manager::new(&fixture(width,height).wire()).unwrap();
+  let baseline=positions(&m);
+  click(&mut m,602,height-24);click(&mut m,275,height-72);click(&mut m,475,height-72);
+  click(&mut m,275,height-161);click(&mut m,275,height-179);click(&mut m,475,height-179);
+  click(&mut m,94,height-179);click(&mut m,94,height-161);
+  click(&mut m,475,height-254); // precision step 1
+  click(&mut m,94,height-72);
+  let before=m.organizer.drag_preferences();assert!(before.enabled);assert_eq!(before.locked,[true,false]);
+  assert_eq!(m.organizer.step(),1);assert_eq!(positions(&m),baseline);
+  click(&mut m,475,height-72);assert_eq!(m.organizer.drag_preferences(),drag_snap::Preferences::default());
+  assert_eq!(m.organizer.step(),1);assert_eq!(positions(&m),baseline);
+  assert!(m.organizer.drag_reset.can_undo(m.organizer.drag_preferences()));
+  m.control(b"K\n").unwrap();assert_eq!(m.organizer.drag_preferences(),before);
+  assert_eq!(m.organizer.step(),1);assert_eq!(positions(&m),baseline);
+  click(&mut m,475,height-72);assert_eq!(m.organizer.drag_preferences(),drag_snap::Preferences::default());
+  click(&mut m,275,height-72);assert!(!m.organizer.drag_reset.can_undo(m.organizer.drag_preferences()));
+  click(&mut m,475,height-72);m.control(b"K\n").unwrap();
+  assert_eq!(m.organizer.drag_preferences().locked,[false,true]);
+  assert!(!m.organizer.drag_preferences().enabled);assert_eq!(positions(&m),baseline);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn consolidated_drag_controls_share_real_preferences_and_return_to_precision_anchor(){
+ for (width,height) in [(640,480),(1280,800)]{
+  let mut m=Manager::new(&fixture(width,height).wire()).unwrap();
+  let before=positions(&m);
+  click(&mut m,602,height-24);click(&mut m,94,height-161);click(&mut m,500,height-296);
+  assert_eq!(m.organizer.page,Some(OrganizerPage::DragSettings));
+  assert_eq!(m.organizer.drag_preferences(),drag_snap::Preferences::default());
+  for (x,y) in [(94,height-254),(275,height-254),(475,height-254),(94,height-217),(275,height-217),(475,height-217)]{
+   click(&mut m,x,y);
+  }
+  let expected=drag_snap::Preferences{enabled:true,strength:drag_snap::Strength::Wide,scope:drag_snap::Scope::WorkArea,axis:drag_snap::Axis::Horizontal,locked:[true,true]};
+  assert_eq!(m.organizer.drag_preferences(),expected);assert_eq!(positions(&m),before);
+  click(&mut m,475,height-72);assert_eq!(m.organizer.drag_preferences(),drag_snap::Preferences::default());
+  m.control(b"K\n").unwrap();assert_eq!(m.organizer.drag_preferences(),expected);
+  click(&mut m,94,height-72);
+  assert_eq!(m.organizer.page,Some(OrganizerPage::Precision));
+  assert_eq!(m.launcher_focus,m.launcher_choices().iter().position(|&(_,a,_,_)|matches!(a,super::LauncherAction::OrganizerAction(Organize::Page(OrganizerPage::DragSettings)))));
+  m.control(b"K\n").unwrap();assert_eq!(m.organizer.page,Some(OrganizerPage::DragSettings));
+  assert_eq!(m.organizer.drag_preferences(),expected);assert_eq!(positions(&m),before);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn consolidated_drag_page_enlarged_labels_are_complete_and_disjoint_at_both_sizes(){
+ use super::{font,HIGH_CONTRAST,STRONG_FOCUS};
+ for (width,height) in [(640,480),(1280,800)]{
+  for access in [0,HIGH_CONTRAST|STRONG_FOCUS]{
+   let mut m=Manager::new(&fixture(width,height).wire()).unwrap();m.access=access;
+   m.access_tools.apply(super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+   click(&mut m,602,height-24);click(&mut m,94,height-161);click(&mut m,500,height-296);
+   // Read every enlarged control, status and explanation on the actual
+   // render path rather than estimating widths from label length.
+   pointer(&mut m,width-8,100,false);
+   let ink=if access==0{0x263550}else{0xffffff};
+   let fields:[(usize,u16,usize,&[u8]);10]=[
+    (36,height-298,252,b"DRAG SETTINGS"),
+    (42,height-265,160,b"DRAG SNAP OFF"),(234,height-265,160,b"SNAP 8 PX"),(426,height-265,176,b"SNAP BOTH"),
+    (42,height-228,160,b"AXIS FREE"),(234,height-228,160,b"FILES DRAG ON"),(426,height-228,176,b"TERM DRAG ON"),
+    (42,height-198,564,b"TITLE DRAG PREFERENCES"),
+    (42,height-175,564,b"EXPLICIT PLACEMENT STILL WORKS"),
+    (426,height-84,176,b"RESET DRAG"),
+   ];
+   for (x,y,span,label) in fields{
+    let scale=if label.len()*18<=span{3}else{2};
+    let pitch=if label.len()*6*scale<=span{6*scale}else{5*scale+1};
+    for dy in 0..21{
+     let mut row=vec![0u32;width as usize];m.render_row(y+dy as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     for col in 0..span{
+      let i=col/pitch;let bit=col%pitch;
+      let lit=i<label.len()&&bit<5*scale&&font::glyph(label[i])[dy/3]&(1<<(4-bit/scale))!=0;
+      assert_eq!(row[x+col]==ink,lit,"{width} {access} {x} {dy} {col}");
+     }
+    }
+   }
+  }
+ }
 }

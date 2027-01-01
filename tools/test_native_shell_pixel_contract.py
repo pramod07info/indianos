@@ -10,7 +10,7 @@ import tempfile
 import sys
 
 from test_normal_desktop_qemu import (
-    verify_layout_review_header, verify_recipe_comparison_swatches,
+    verify_layout_review_header, verify_recipe_comparison_swatches, verify_drag_lock_pin,
     verify_text_pixels, verify_hindi_title, verify_hindi_switcher, verify_capacity_decimal, verify_utility_family_large, verify_large_capacity_primary, verify_large_converter_primary, verify_calculator_large, verify_calculator_large_history, verify_calculator_large_memory, verify_large_window_switcher, verify_switcher_cancel_button, verify_large_session, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_converter_radix_review, verify_display_preset, verify_large_layout_fields, verify_large_display_fields, verify_large_native_fields,
 )
 from test_r029_desktop_qemu import parse_ppm, color_at
@@ -23,6 +23,85 @@ def verify(output: Path, width: int, height: int) -> None:
             raise AssertionError("host shell fixture viewport mismatch")
         return image
 
+    files_before=frame("files-title-before-minimize")
+    files_hidden=frame("files-title-minimized")
+    files_restored=frame("files-title-restored")
+    ww=338 if width==640 else 627
+    if color_at(files_before,ww,91)!=bytes((255,255,255)):
+        raise AssertionError("Files title minimize glyph missing")
+    verify_text_pixels(files_hidden,"desktop-active-app","TERMINAL ACTIVE")
+    if color_at(files_hidden,49,76)==color_at(files_before,49,76):
+        raise AssertionError("Files minimize did not hide its frame")
+    if files_restored!=files_before:
+        raise AssertionError("Files Dock restore changed the actual native host frame")
+    for name,label in (("drag-axis-free","AXIS FREE"),("drag-axis-x","AXIS X"),("drag-axis-y","AXIS Y"),("drag-axis-free-restored","AXIS FREE")):
+        verify_text_pixels(frame(name),"organizer-drag-axis",label)
+    for name,position in (("drag-axis-x-edge",(4,76)),("drag-axis-y-edge",(49,49))):
+        if color_at(frame(name),*position)!=bytes((255,255,255)):
+            raise AssertionError("Constrained drag did not retain its other title coordinate")
+    if frame("drag-axis-final")!=frame("drag-axis-baseline"):
+        raise AssertionError("Axis-only drag recovery changed original desktop")
+    verify_text_pixels(frame("drag-lock-files-on"),"organizer-drag-lock-files-on","FILES LOCKED")
+    verify_text_pixels(frame("drag-lock-files-off"),"organizer-drag-lock-files-off","FILES DRAG ON")
+    verify_drag_lock_pin(frame("drag-lock-baseline"),frame("drag-lock-pin"),ww)
+    if frame("drag-lock-motion-inert")!=frame("drag-lock-pin") or frame("drag-lock-restored")!=frame("drag-lock-baseline"):
+        raise AssertionError("Drag lock motion or exact unlock recovery changed desktop")
+    for name,label in (("drag-reset-ready","RESET DRAG"),("drag-reset-applied","UNDO RESET"),("drag-reset-undone","RESET DRAG")):
+        verify_text_pixels(frame(name),"organizer-drag-reset",label)
+    verify_text_pixels(frame("drag-reset-applied"),"organizer-drag-lock-files-off","FILES DRAG ON")
+    verify_text_pixels(frame("drag-reset-undone"),"organizer-drag-lock-files-on","FILES LOCKED")
+    if frame("drag-reset-final")!=frame("drag-reset-baseline"):
+        raise AssertionError("Reset drag preferences moved a client")
+    for name in ("drag-settings-default","drag-settings-reset","drag-settings-changed","drag-settings-undone"):
+        f=frame(name)
+        verify_text_pixels(f,"organizer-title","DRAG SETTINGS")
+        changed=name in ("drag-settings-changed","drag-settings-undone")
+        expected=(("snap-on","DRAG SNAP ON"),("range","SNAP 16 PX"),("scope","SNAP AREA"),("axis","AXIS X"),("files-locked","FILES LOCKED"),("term-locked","TERM LOCKED")) if changed else (("snap-off","DRAG SNAP OFF"),("range","SNAP 8 PX"),("scope","SNAP BOTH"),("axis","AXIS FREE"),("files-free","FILES DRAG ON"),("term-free","TERM DRAG ON"))
+        for field,label in expected:
+            verify_text_pixels(f,"drag-settings-"+field,label)
+    if frame("drag-settings-final")!=frame("drag-settings-baseline"):
+        raise AssertionError("Consolidated preferences failed exact baseline recovery")
+    result=frame("visibility-command-result")
+    verify_text_pixels(result,"palette-visibility-result","WINDOW VISIBILITY")
+    verify_text_pixels(result,"palette-count","1 RESULTS  1/1 ")
+    view=frame("visibility-command-open")
+    verify_text_pixels(view,"organizer-title","WINDOW VISIBILITY")
+    verify_text_pixels(view,"organizer-visibility-files-state","ACTIVE")
+    verify_text_pixels(view,"organizer-visibility-term-state","VISIBLE")
+    for name,files_state,term_state in (("visibility-open","ACTIVE","VISIBLE"),
+                                        ("visibility-files-hidden","MINIMIZED","ACTIVE"),
+                                        ("visibility-undo","ACTIVE","VISIBLE"),
+                                        ("visibility-redo","MINIMIZED","ACTIVE"),
+                                        ("visibility-files-restored","ACTIVE","VISIBLE"),
+                                        ("visibility-term-hidden","ACTIVE","MINIMIZED"),
+                                        ("visibility-both-restored","ACTIVE","VISIBLE")):
+        visible=frame(name)
+        verify_text_pixels(visible,"organizer-title","WINDOW VISIBILITY")
+        verify_text_pixels(visible,"organizer-visibility-files-state",files_state)
+        verify_text_pixels(visible,"organizer-visibility-term-state",term_state)
+    for name,values in (("visibility-open",("NONE","NONE","NONE","NONE")),
+                        ("visibility-files-hidden",("ACTIVE","VISIBLE","NONE","NONE")),
+                        ("visibility-undo",("NONE","NONE","MINIMIZED","ACTIVE")),
+                        ("visibility-redo",("ACTIVE","VISIBLE","NONE","NONE"))):
+        for field,value in zip(("undo-files","undo-term","redo-files","redo-term"),values):
+            verify_text_pixels(frame(name),"organizer-visibility-"+field,value)
+    verify_text_pixels(frame("visibility-undo"),"organizer-visibility-history-status","VISIBILITY UNDONE")
+    verify_text_pixels(frame("visibility-redo"),"organizer-visibility-history-status","VISIBILITY REDONE")
+    if frame("visibility-final")!=frame("visibility-baseline"):
+        raise AssertionError("Visibility operations failed exact baseline recovery")
+    for name in ("drag-snap-off","drag-snap-disabled"):
+        verify_text_pixels(frame(name),"organizer-drag-snap-off","DRAG SNAP OFF")
+    verify_text_pixels(frame("drag-snap-on"),"organizer-drag-snap-on","DRAG SNAP ON")
+    for name,label in (("drag-snap-off","SNAP 8 PX"),("drag-snap-wide","SNAP 16 PX"),
+                       ("drag-snap-fine","SNAP 4 PX"),("drag-snap-standard","SNAP 8 PX")):
+        verify_text_pixels(frame(name),"organizer-drag-strength",label)
+    for name,label in (("drag-scope-both","SNAP BOTH"),("drag-scope-area","SNAP AREA"),
+                       ("drag-scope-peer","SNAP PEER"),("drag-scope-restored","SNAP BOTH")):
+        verify_text_pixels(frame(name),"organizer-drag-scope",label)
+    if color_at(frame("drag-snap-edge"),4,65)!=bytes((255,255,255)):
+        raise AssertionError("Host native drag did not snap to legal edge")
+    if color_at(frame("drag-snap-restored"),49,76)!=bytes((255,255,255)):
+        raise AssertionError("Host native snap undo did not restore original position")
     verify_text_pixels(frame("tour-organizer-lesson"),"help-tour-title","WINDOW ORGANIZER")
     verify_text_pixels(frame("tour-organizer-practice"),"organizer-title","WINDOW ORGANIZER")
     for name in ("tour-organizer-pair-empty","tour-organizer-preview","tour-organizer-cascade"):
@@ -30,6 +109,17 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(frame("tour-organizer-pair-empty"),"organizer-pair-files-next","NONE")
     verify_text_pixels(frame("tour-organizer-cascade"),"organizer-pair-status","REVIEW BEFORE APPLY")
     verify_text_pixels(frame("tour-organizer-return"),"help-tour-title","WINDOW ORGANIZER")
+    verify_text_pixels(frame("tour-visibility-lesson"),"help-tour-title","WINDOW VISIBILITY")
+    verify_text_pixels(frame("tour-visibility-lesson"),"help-tour-progress","13/13 0 READ")
+    verify_text_pixels(frame("tour-visibility-lesson"),"desktop-active-app","FILES ACTIVE")
+    practice=frame("tour-visibility-practice")
+    verify_text_pixels(practice,"organizer-title","WINDOW VISIBILITY")
+    verify_text_pixels(practice,"desktop-active-app","FILES ACTIVE")
+    verify_text_pixels(practice,"organizer-visibility-files-state","ACTIVE")
+    verify_text_pixels(practice,"organizer-visibility-term-state","VISIBLE")
+    verify_text_pixels(frame("tour-visibility-return"),"desktop-active-app","FILES ACTIVE")
+    verify_text_pixels(frame("tour-visibility-return"),"help-tour-title","WINDOW VISIBILITY")
+    verify_text_pixels(frame("tour-visibility-return"),"help-tour-progress","13/13 0 READ")
     for name in ("placement-preview-empty","placement-preview-center","placement-preview-selected","placement-preview-return"):
         f=frame(name)
         verify_text_pixels(f,"organizer-title","PLACEMENT PREVIEW")
@@ -118,24 +208,24 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_hindi_switcher(frame("hindi-window-switcher"),enabled=True)
     verify_hindi_title(frame("hindi-terminal-title"),"TERMINAL",enabled=True)
     verify_hindi_title(frame("hindi-title-restored"),"FILES",enabled=False)
-    verify_text_pixels(frame("tour-start"),"help-tour-progress","1/12 0 READ")
+    verify_text_pixels(frame("tour-start"),"help-tour-progress","1/13 0 READ")
     index=frame("tour-index-second")
     verify_text_pixels(index,"help-tour-index-lesson-4","DESKTOP TOOLS")
     verify_text_pixels(index,"help-tour-index-status-4","NEW")
     for name in ("tour-tools-lesson","tour-tools-return"):
         verify_text_pixels(frame(name),"help-tour-title","DESKTOP TOOLS")
         verify_text_pixels(frame(name),"help-tour-detail","MATH RADIX AND DATA SIZE")
-        verify_text_pixels(frame(name),"help-tour-progress","10/12 0 READ")
+        verify_text_pixels(frame(name),"help-tour-progress","10/13 0 READ")
     verify_text_pixels(frame("tour-tools-catalog"),"settings-title","DESKTOP TOOLS")
     verify_text_pixels(frame("tour-data-size"),"capacity-title","DATA SIZE")
     verify_text_pixels(frame("tour-reset-preview"),"settings-title","RESET TOUR?")
-    verify_text_pixels(frame("tour-reset-preview"),"help-tour-detail","10/12 0 READ")
-    verify_text_pixels(frame("tour-reset-canceled"),"help-tour-progress","10/12 0 READ")
+    verify_text_pixels(frame("tour-reset-preview"),"help-tour-detail","10/13 0 READ")
+    verify_text_pixels(frame("tour-reset-canceled"),"help-tour-progress","10/13 0 READ")
     verify_text_pixels(frame("tour-reset"),"help-tour-title","APPLICATION LAUNCHER")
-    verify_text_pixels(frame("tour-reset"),"help-tour-progress","1/12 0 READ")
+    verify_text_pixels(frame("tour-reset"),"help-tour-progress","1/13 0 READ")
     verify_text_pixels(frame("tour-reset-undone"),"help-tour-title","DESKTOP TOOLS")
     verify_text_pixels(frame("tour-reset-undone"),"help-tour-detail","MATH RADIX AND DATA SIZE")
-    verify_text_pixels(frame("tour-reset-undone"),"help-tour-progress","10/12 0 READ")
+    verify_text_pixels(frame("tour-reset-undone"),"help-tour-progress","10/13 0 READ")
     for name in ("layout-review", "layout-review-return"):
         f = frame(name)
         verify_layout_review_header(f)

@@ -7,6 +7,9 @@ use wire::{DesktopFrame,WindowFrame};
 #[cfg(not(feature="slint-about"))]
 #[path="desktop_focus_layout.rs"]
 mod focus_layout;
+#[cfg(not(feature="slint-about"))]
+#[path="desktop_visibility_history.rs"]
+mod visibility_history;
 #[path="desktop_status_tray.rs"]
 mod desktop_status_tray;
 use self::desktop_status_tray::{Tray as StatusTray,Snapshot as StatusSnapshot,Action as StatusAction};
@@ -26,6 +29,8 @@ const TITLE_ACTION_RIGHT: i32 = 30;
 const TITLE_ACTION_TOP: i32 = 8;
 const TITLE_ACTION_SIZE: i32 = 18;
 const TERMINAL_TILE_RIGHT: i32 = 54;
+#[cfg(not(feature="slint-about"))]
+const FILES_MINIMIZE_RIGHT: i32 = 54;
 const TILE_MIN_WIDTH: u16 = 720;
 const TILE_GAP: u16 = 12;
 
@@ -111,6 +116,10 @@ enum OrganizerPage { Home, Placement, Memory,
  PairMap,
  #[cfg(not(feature="slint-about"))]
  FocusMode,
+ #[cfg(not(feature="slint-about"))]
+ Visibility,
+ #[cfg(not(feature="slint-about"))]
+ DragSettings,
  Precision, Alignment }
 #[derive(Clone,Copy)]
 enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swap,
@@ -141,6 +150,14 @@ enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swa
  ForgetFocus,
  Nudge(i16,i16), Step(u16), Align(u8), Center(bool),
  #[cfg(not(feature="slint-about"))] SnapAxis(bool),
+ #[cfg(not(feature="slint-about"))] ToggleDragSnap,
+ #[cfg(not(feature="slint-about"))] CycleDragStrength,
+ #[cfg(not(feature="slint-about"))] CycleDragScope,
+ #[cfg(not(feature="slint-about"))] SetVisibility(usize,bool),
+ #[cfg(not(feature="slint-about"))] VisibilityReplay(bool),
+ #[cfg(not(feature="slint-about"))] ToggleDragLock(usize),
+ #[cfg(not(feature="slint-about"))] CycleDragAxis,
+ #[cfg(not(feature="slint-about"))] ResetDrag,
 }
 type Positions = [(u16,u16);2];
 #[cfg(not(feature="slint-about"))]
@@ -177,6 +194,20 @@ struct WindowOrganizer {
  placement_preview: Option<PlacementPreview>,
  #[cfg(not(feature="slint-about"))]
  focus_layout:focus_layout::FocusLayout,
+ #[cfg(not(feature="slint-about"))]
+ visibility_history:visibility_history::History,
+ #[cfg(not(feature="slint-about"))]
+ drag_snap:bool,
+ #[cfg(not(feature="slint-about"))]
+ drag_strength:drag_snap::Strength,
+ #[cfg(not(feature="slint-about"))]
+ drag_scope:drag_snap::Scope,
+ #[cfg(not(feature="slint-about"))]
+ drag_lock:[bool;2],
+ #[cfg(not(feature="slint-about"))]
+ drag_axis:drag_snap::Axis,
+ #[cfg(not(feature="slint-about"))]
+ drag_reset:drag_snap::Reset,
  precision_step:u16,
  message: &'static [u8],
 }
@@ -228,6 +259,16 @@ impl WindowOrganizer {
    self.undo=Some(before);self.redo=None;self.observed=Some(after);
    self.message=b"WINDOW POSITIONS UPDATED";
   }else{self.message=b"ALREADY IN POSITION";}
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn record_completed_drag(&mut self,frame:&DesktopFrame,target:usize,origin:(u16,u16)){
+  let now=Self::positions(frame);
+  let Some(_)=now.get(target)else{return;};
+  let mut before=now;before[target]=origin;
+  if before!=now{
+   self.undo=Some(before);self.redo=None;self.observed=Some(now);
+   self.message=b"WINDOW POSITIONS UPDATED";
+  }
  }
  fn step(&self)->u16{if self.precision_step==0{8}else{self.precision_step}}
  #[cfg(not(feature="slint-about"))]
@@ -342,12 +383,30 @@ impl WindowOrganizer {
    Some(_)=>b"REVIEW BEFORE APPLY",
   }
  }
+ #[cfg(not(feature="slint-about"))]
+ fn drag_preferences(&self)->drag_snap::Preferences{
+  drag_snap::Preferences{enabled:self.drag_snap,strength:self.drag_strength,scope:self.drag_scope,axis:self.drag_axis,locked:self.drag_lock}
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn set_drag_preferences(&mut self,p:drag_snap::Preferences){
+  self.drag_snap=p.enabled;self.drag_strength=p.strength;self.drag_scope=p.scope;self.drag_axis=p.axis;self.drag_lock=p.locked;
+ }
  fn enabled(&self,op:Organize,frame:&DesktopFrame,tiled:bool)->bool{
   match op{
    Organize::Target(_)|Organize::Page(_)|Organize::Step(_)|Organize::Close=>true,
    Organize::Nudge(..)|Organize::Align(_)|Organize::Center(_)=>!tiled&&self.precision_position(op,frame).is_some_and(|p|p!=Self::positions(frame)[self.target]),
    #[cfg(not(feature="slint-about"))]
    Organize::SnapAxis(_)=>!tiled&&self.precision_position(op,frame).is_some_and(|p|p!=Self::positions(frame)[self.target]),
+   #[cfg(not(feature="slint-about"))]
+   Organize::ToggleDragSnap|Organize::CycleDragStrength|Organize::CycleDragScope|Organize::CycleDragAxis=>true,
+   #[cfg(not(feature="slint-about"))]
+   Organize::ToggleDragLock(slot)=>slot<2,
+   #[cfg(not(feature="slint-about"))]
+   Organize::ResetDrag=>self.drag_reset.enabled(self.drag_preferences()),
+   #[cfg(not(feature="slint-about"))]
+   Organize::SetVisibility(slot,show)=>frame.windows.get(slot).is_some_and(|w|if show{w.minimized||frame.front as usize!=slot+1}else{!w.minimized}),
+   #[cfg(not(feature="slint-about"))]
+   Organize::VisibilityReplay(redo)=>self.visibility_history.can_replay(redo,frame,tiled),
    Organize::Return=>self.from_settings||self.page!=Some(OrganizerPage::Home),
    Organize::Reveal=>!tiled&&frame.windows.iter().any(|w|w.minimized),
    Organize::Place(..)|Organize::Cascade|Organize::Swap|Organize::Save=>!tiled,
@@ -463,11 +522,28 @@ impl WindowOrganizer {
     self.observed=Some(Self::positions(frame));self.message=b"WINDOW POSITIONS REAPPLIED";
    }},
    Step(step)=>if matches!(step,1|8|24){self.precision_step=step;self.message=b"PRECISION STEP UPDATED";},
+   #[cfg(not(feature="slint-about"))]
+   ToggleDragSnap=>{self.drag_snap=!self.drag_snap;self.drag_reset.changed();self.message=if self.drag_snap{b"DRAG SNAP ENABLED"}else{b"DRAG SNAP DISABLED"};},
+   #[cfg(not(feature="slint-about"))]
+   CycleDragStrength=>{self.drag_strength=self.drag_strength.next();self.drag_reset.changed();self.message=b"DRAG RANGE UPDATED";},
+   #[cfg(not(feature="slint-about"))]
+   CycleDragScope=>{self.drag_scope=self.drag_scope.next();self.drag_reset.changed();self.message=b"DRAG TARGET UPDATED";},
+   #[cfg(not(feature="slint-about"))]
+   CycleDragAxis=>{self.drag_axis=self.drag_axis.next();self.drag_reset.changed();self.message=b"DRAG AXIS UPDATED";},
+   #[cfg(not(feature="slint-about"))]
+   ToggleDragLock(slot)=>if let Some(locked)=self.drag_lock.get_mut(slot){*locked=!*locked;self.drag_reset.changed();self.message=b"DRAG LOCK UPDATED";},
+   #[cfg(not(feature="slint-about"))]
+   ResetDrag=>if let Some((prefs,undo))=self.drag_reset.apply(self.drag_preferences()){
+    self.set_drag_preferences(prefs);
+    self.message=if undo{b"DRAG PREFS RESTORED"}else{b"DRAG PREFS RESET"};
+   },
    Nudge(..)|Center(_)|Align(_)=>if let Some(position)=self.precision_position(op,frame){let mut next=before;next[self.target]=position;self.replace(frame,next);},
    #[cfg(not(feature="slint-about"))]
    SnapAxis(_)=>if let Some(position)=self.precision_position(op,frame){let mut next=before;next[self.target]=position;self.replace(frame,next);},
    #[cfg(not(feature="slint-about"))]
    PreviewFocus(_)|ApplyFocus|RestoreFocus|ForgetFocus=>{}, // Manager owns focus-layout/tiled policy
+   #[cfg(not(feature="slint-about"))]
+   SetVisibility(..)|VisibilityReplay(_)=>{}, // Manager owns restore-layout and focus policy.
    Page(_)|Close|Return=>{},
   }
  }
@@ -575,13 +651,17 @@ enum LauncherAction{Focus(u8),
  Studio(StudioAction),OpenOrganizer,OrganizerAction(Organize),Session(SessionAction)}
 use self::LauncherAction::{Focus,Appearance,Theme,Back,Revert,Reset,SearchBack,SearchClear};
 
+#[cfg(not(feature="slint-about"))]
+#[path="desktop_drag_snap.rs"]
+mod drag_snap;
+
 #[path="desktop_appearance_studio.rs"]
 mod appearance_studio;
 use self::appearance_studio::{Action as StudioAction,Page as StudioPage,Studio,StyleSpec};
 
 type LauncherChoice = (LauncherRect, LauncherAction, &'static [u8], &'static [u8]);
 use self::LauncherAction::{OpenOrganizer,OrganizerAction};
-const ORGANIZER_HOME:[LauncherChoice;if cfg!(feature="slint-about"){11}else{13}]=[
+const ORGANIZER_HOME:[LauncherChoice;if cfg!(feature="slint-about"){11}else{16}]=[
  ((32,270,180,32),OrganizerAction(Organize::Target(0)),b"TARGET FILES",b"FILES SELECTED"),
  ((224,270,180,32),OrganizerAction(Organize::Target(1)),b"TARGET TERMINAL",b"TERM SELECTED"),
  ((416,270,196,32),OrganizerAction(Organize::Page(OrganizerPage::Placement)),b"PLACE WINDOW",b""),
@@ -597,6 +677,23 @@ const ORGANIZER_HOME:[LauncherChoice;if cfg!(feature="slint-about"){11}else{13}]
  ((416,172,196,22),OrganizerAction(Organize::Page(OrganizerPage::PairFit)),b"PAIR FIT",b""),
  #[cfg(not(feature="slint-about"))]
  ((32,89,180,32),OrganizerAction(Organize::Page(OrganizerPage::FocusMode)),b"FOCUS LAYOUT",b""),
+ #[cfg(not(feature="slint-about"))]
+ ((224,89,180,32),OrganizerAction(Organize::ToggleDragSnap),b"DRAG SNAP OFF",b"DRAG SNAP ON"),
+ #[cfg(not(feature="slint-about"))]
+ ((416,89,196,32),OrganizerAction(Organize::CycleDragStrength),b"SNAP 8 PX",b""),
+ #[cfg(not(feature="slint-about"))]
+ ((416,308,196,26),OrganizerAction(Organize::Page(OrganizerPage::Visibility)),b"VISIBILITY",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const ORGANIZER_VISIBILITY:[LauncherChoice;8]=[
+ ((32,270,180,32),OrganizerAction(Organize::SetVisibility(0,false)),b"HIDE FILES",b""),
+ ((224,270,180,32),OrganizerAction(Organize::SetVisibility(0,true)),b"SHOW FILES",b""),
+ ((32,233,180,32),OrganizerAction(Organize::SetVisibility(1,false)),b"HIDE TERM",b""),
+ ((224,233,180,32),OrganizerAction(Organize::SetVisibility(1,true)),b"SHOW TERM",b""),
+ ((416,233,196,32),OrganizerAction(Organize::Reveal),b"SHOW BOTH",b""),
+ ((32,89,180,32),OrganizerAction(Organize::Return),b"BACK",b""),
+ ((224,89,180,32),OrganizerAction(Organize::VisibilityReplay(false)),b"UNDO VIS",b""),
+ ((416,89,196,32),OrganizerAction(Organize::VisibilityReplay(true)),b"REDO VIS",b""),
 ];
 #[cfg(not(feature="slint-about"))]
 const ORGANIZER_FOCUS:[LauncherChoice;6]=[
@@ -621,7 +718,7 @@ const ORGANIZER_PAIR_FIT:[LauncherChoice;7]=[
 const fn precision_choice(x:i32,y:i32,op:Organize,label:&'static [u8],selected:&'static [u8])->LauncherChoice{
  ((x,y,180,32),OrganizerAction(op),label,selected)
 }
-const ORGANIZER_PRECISION:[LauncherChoice;if cfg!(feature="slint-about"){10}else{12}]=[
+const ORGANIZER_PRECISION:[LauncherChoice;if cfg!(feature="slint-about"){10}else{16}]=[
  precision_choice(32,270,Organize::Nudge(-1,0),b"MOVE LEFT",b""),
  precision_choice(224,270,Organize::Nudge(1,0),b"MOVE RIGHT",b""),
  precision_choice(416,270,Organize::Step(1),b"STEP 1 PX",b"STEP 1 PX ON"),
@@ -635,9 +732,28 @@ const ORGANIZER_PRECISION:[LauncherChoice;if cfg!(feature="slint-about"){10}else
  ((224,172,180,22),OrganizerAction(Organize::SnapAxis(true)),b"SNAP X STEP",b""),
  #[cfg(not(feature="slint-about"))]
  ((416,172,196,22),OrganizerAction(Organize::SnapAxis(false)),b"SNAP Y STEP",b""),
+ #[cfg(not(feature="slint-about"))]
+ ((32,89,180,32),OrganizerAction(Organize::ToggleDragLock(0)),b"FILES DRAG ON",b"FILES LOCKED"),
+ #[cfg(not(feature="slint-about"))]
+ ((224,89,180,32),OrganizerAction(Organize::ToggleDragLock(1)),b"TERM DRAG ON",b"TERM LOCKED"),
+ #[cfg(not(feature="slint-about"))]
+ ((416,89,196,32),OrganizerAction(Organize::ResetDrag),b"RESET DRAG",b""),
+ #[cfg(not(feature="slint-about"))]
+ ((416,308,196,26),OrganizerAction(Organize::Page(OrganizerPage::DragSettings)),b"DRAG SETTINGS",b""),
  ((32,172,180,22),OrganizerAction(Organize::Return),b"BACK",b""),
 ];
-const ORGANIZER_ALIGNMENT:[LauncherChoice;7]=[
+#[cfg(not(feature="slint-about"))]
+const ORGANIZER_DRAG_SETTINGS:[LauncherChoice;8]=[
+ ((32,270,180,32),OrganizerAction(Organize::ToggleDragSnap),b"DRAG SNAP OFF",b"DRAG SNAP ON"),
+ ((224,270,180,32),OrganizerAction(Organize::CycleDragStrength),b"SNAP 8 PX",b""),
+ ((416,270,196,32),OrganizerAction(Organize::CycleDragScope),b"SNAP BOTH",b""),
+ ((32,233,180,32),OrganizerAction(Organize::CycleDragAxis),b"AXIS FREE",b""),
+ ((224,233,180,32),OrganizerAction(Organize::ToggleDragLock(0)),b"FILES DRAG ON",b"FILES LOCKED"),
+ ((416,233,196,32),OrganizerAction(Organize::ToggleDragLock(1)),b"TERM DRAG ON",b"TERM LOCKED"),
+ ((416,89,196,32),OrganizerAction(Organize::ResetDrag),b"RESET DRAG",b""),
+ ((32,89,180,32),OrganizerAction(Organize::Return),b"BACK",b""),
+];
+const ORGANIZER_ALIGNMENT:[LauncherChoice;if cfg!(feature="slint-about"){7}else{9}]=[
  precision_choice(32,270,Organize::Align(0),b"ALIGN LEFT",b""),
  precision_choice(224,270,Organize::Align(1),b"ALIGN RIGHT",b""),
  precision_choice(416,270,Organize::Align(2),b"ALIGN TOP",b""),
@@ -645,6 +761,10 @@ const ORGANIZER_ALIGNMENT:[LauncherChoice;7]=[
  precision_choice(224,233,Organize::Align(4),b"MATCH CENTER X",b""),
  precision_choice(416,233,Organize::Align(5),b"MATCH CENTER Y",b""),
  precision_choice(32,196,Organize::Return,b"BACK",b""),
+ #[cfg(not(feature="slint-about"))]
+ precision_choice(224,196,Organize::CycleDragScope,b"SNAP BOTH",b""),
+ #[cfg(not(feature="slint-about"))]
+ precision_choice(416,196,Organize::CycleDragAxis,b"AXIS FREE",b""),
 ];
 const ORGANIZER_PLACE:[LauncherChoice;if cfg!(feature="slint-about"){9}else{10}]=[
  ((32,270,180,32),OrganizerAction(Organize::Place(0,0)),b"TOP LEFT",b""),
@@ -1170,6 +1290,8 @@ pub struct Manager{
  focus_from_status:Option<(Option<StatusSnapshot>,Option<help::Page>)>,
  #[cfg(not(feature="slint-about"))]
  drag_origin:Option<(usize,u16,u16)>,
+ #[cfg(not(feature="slint-about"))]
+ drag_snap_axes:u8,
  display_tools:display_tools::State,dock_quick:Option<dock_quick::Menu>,dock_pins:dock_quick::Pins,frame:DesktopFrame,drag:Option<(usize,i32,i32)>,down:bool,recovery_release:bool,theme:ShellTheme,appearance_entry_theme:Option<ShellTheme>,launcher_focus:Option<usize>,floating:Option<LayoutSnapshot>,app_search:Option<AppSearch>,settings:Option<SettingsPage>,help_course:help::Course,access:u8,studio:Option<Studio>,style:StyleSpec,access_tools:AccessTools,organizer:WindowOrganizer,status_tray:StatusTray,session:Option<SessionPage>,switcher:Option<Switcher>}
 impl Manager{
  pub fn new(bytes:&[u8;64])->Option<Self>{
@@ -1226,6 +1348,7 @@ impl Manager{
  #[cfg(not(feature="slint-about"))] status_from_help:None,
  #[cfg(not(feature="slint-about"))] focus_from_status:None,
  #[cfg(not(feature="slint-about"))] drag_origin:None,
+ #[cfg(not(feature="slint-about"))] drag_snap_axes:0,
  display_tools:display_tools::State::default(),dock_quick:None,dock_pins:dock_quick::Pins::new(),frame,drag:None,down:false,recovery_release:false,theme:CrystalLight,
    appearance_entry_theme:None,launcher_focus:None,floating,app_search:None,settings:None,help_course:help::Course::new(),access:0,studio:None,style:StyleSpec::default(),access_tools:AccessTools::new(),organizer:WindowOrganizer::default(),status_tray:StatusTray::default(),session:None,switcher:None})
  }
@@ -1235,7 +1358,7 @@ impl Manager{
   self.drag=None;self.down=true;self.recovery_release=true;
   #[cfg(not(feature="slint-about"))]
   {
-   self.drag_origin=None;
+   self.drag_origin=None;self.drag_snap_axes=0;
    self.organizer.focus_layout.cancel();
    self.dock_pins.cancel_draft();
    if self.command_pin_review(){self.close_command_pin_review();}
@@ -1418,15 +1541,29 @@ impl Manager{
   self.frame.windows=tile;
   self.drag=None;
  }
+ fn title_drag_allowed(&self,slot:usize)->bool{
+  if self.floating.is_some(){return false;}
+  #[cfg(not(feature="slint-about"))]
+  {return !self.organizer.drag_lock[slot];}
+  #[cfg(feature="slint-about")]
+  {let _=slot;true}
+ }
  fn tile_action_available(&self, window:WindowFrame)->bool{
   window.width>=160&&(self.floating.is_some()||tile_layout(&self.frame).is_some())
  }
- fn minimize_terminal(&mut self) {
+ fn minimize_window(&mut self,slot:usize) {
   self.restore_layout();
-  self.frame.windows[1].minimized=true;
-  self.frame.windows[0].minimized=false;
-  self.frame.front=1;
+  self.frame.windows[slot].minimized=true;
+  self.frame.windows[1-slot].minimized=false;
+  self.frame.front=(2-slot) as u8;
   self.drag=None;
+ }
+ fn minimize_terminal(&mut self){self.minimize_window(1);}
+ fn minimize_action_right(slot:usize,window:WindowFrame)->Option<i32>{
+  #[cfg(not(feature="slint-about"))]
+  if slot==0{return (window.width>=160).then_some(FILES_MINIMIZE_RIGHT);}
+  #[cfg(feature="slint-about")] let _=window;
+  (slot==1).then_some(TITLE_ACTION_RIGHT)
  }
  fn close_studio(&mut self){
   #[cfg(not(feature="slint-about"))]
@@ -1645,6 +1782,10 @@ impl Manager{
     self.open_organizer(false);self.organizer.page=Some(OrganizerPage::FocusMode);
    },
    #[cfg(not(feature="slint-about"))]
+   CommandTarget::WindowVisibility=>{
+    self.open_organizer(false);self.organizer.page=Some(OrganizerPage::Visibility);
+   },
+   #[cfg(not(feature="slint-about"))]
    CommandTarget::DockQuick|CommandTarget::DockPins=>{
     self.open_quick_dock();
     if command.target==CommandTarget::DockPins{self.quick_dock_cell(dock_quick::PIN_ENTRY);}
@@ -1748,6 +1889,10 @@ impl Manager{
    OrganizerPage::PairFit=>&ORGANIZER_PAIR_FIT,
    #[cfg(not(feature="slint-about"))]
    OrganizerPage::FocusMode=>&ORGANIZER_FOCUS,
+   #[cfg(not(feature="slint-about"))]
+   OrganizerPage::Visibility=>&ORGANIZER_VISIBILITY,
+   #[cfg(not(feature="slint-about"))]
+   OrganizerPage::DragSettings=>&ORGANIZER_DRAG_SETTINGS,
    OrganizerPage::Memory=>ORGANIZER_MEMORY,
    #[cfg(not(feature="slint-about"))]
    OrganizerPage::Review=>&ORGANIZER_REVIEW,
@@ -2761,6 +2906,8 @@ impl Manager{
      10=>{self.set_launcher(true);self.status_tray.open();self.status_from_help=Some(help::Page::Course);},
      #[cfg(not(feature="slint-about"))]
      11=>{self.open_organizer(false);self.tour_organizer_return=true;},
+     #[cfg(not(feature="slint-about"))]
+     12=>{self.open_organizer(false);self.organizer.page=Some(OrganizerPage::Visibility);self.tour_organizer_return=true;},
      _=>{self.settings=Some(SettingsPage::Accessibility);self.launcher_focus=None;},
     },
     #[cfg(feature="slint-about")]
@@ -2838,6 +2985,16 @@ impl Manager{
      {self.organizer.placement_preview=None;}
     },
     Organize::Return=>{
+     #[cfg(not(feature="slint-about"))]
+     if self.organizer.page==Some(OrganizerPage::DragSettings){
+      self.organizer.page=Some(OrganizerPage::Precision);self.organizer.message=b"";
+      self.launcher_focus=self.launcher_choices().iter().position(|&(_,a,_,_)|matches!(a,OrganizerAction(Organize::Page(OrganizerPage::DragSettings))));
+      return;
+     }
+     #[cfg(not(feature="slint-about"))]
+     if self.organizer.page==Some(OrganizerPage::Visibility)&&self.tour_organizer_return&&self.help_course.lesson()==12{
+      self.set_launcher(true);self.settings=Some(SettingsPage::Guide(help::Page::Course));self.launcher_focus=Some(5);return;
+     }
      if self.organizer.page==Some(OrganizerPage::Home){
       #[cfg(not(feature="slint-about"))]
       if let Some(origin)=self.organizer.diagnostic_origin{
@@ -2932,6 +3089,35 @@ impl Manager{
      if self.organizer.focus_layout.has_review(){self.organizer.focus_layout.cancel();}
      else{self.organizer.focus_layout.forget();}
      self.launcher_focus=Some(if self.organizer.focus_layout.can_restore(&self.frame,self.floating.is_some()){5}else if self.organizer.focus_layout.has_reference(){2}else{0});
+    },
+    #[cfg(not(feature="slint-about"))]
+    Organize::SetVisibility(slot,show)=>{
+     let before=self.frame;let tiled_before=self.floating.is_some();
+     if show{self.show_layout_window(slot);}else{self.minimize_window(slot);}
+     self.organizer.visibility_history.record(&before,tiled_before,&self.frame,self.floating.is_some());
+     // After the action, focus its now-enabled counterpart. A repeated
+     // Enter may explicitly restore/hide again, never pass into an app.
+     self.launcher_focus=self.launcher_choices().iter().position(|&(_,a,_,_)|matches!(a,OrganizerAction(Organize::SetVisibility(i,next)) if i==slot&&next!=show));
+     self.organizer.message=if tiled_before&&!self.floating.is_some(){b"FLOATING RESTORED"}else{b"CLIENTS RETAINED"};
+    },
+    #[cfg(not(feature="slint-about"))]
+    Organize::Reveal if self.organizer.page==Some(OrganizerPage::Visibility)=>{
+     let before=self.frame;let tiled=self.floating.is_some();
+     self.organizer.act(op,&mut self.frame);
+     self.organizer.visibility_history.record(&before,tiled,&self.frame,tiled);
+     self.organizer.message=b"BOTH CLIENTS VISIBLE";
+     self.launcher_focus=Some(6);
+    },
+    #[cfg(not(feature="slint-about"))]
+    Organize::VisibilityReplay(redo)=>{
+     if self.organizer.visibility_history.replay(redo,&mut self.frame,self.floating.is_some()){
+      self.organizer.message=if redo{b"VISIBILITY REDONE"}else{b"VISIBILITY UNDONE"};
+      self.launcher_focus=Some(if redo{6}else{7});self.drag=None;
+     }
+    },
+    #[cfg(not(feature="slint-about"))]
+    Organize::ToggleDragSnap|Organize::CycleDragStrength|Organize::CycleDragScope|Organize::CycleDragAxis|Organize::ToggleDragLock(_)|Organize::ResetDrag=>{
+     self.organizer.act(op,&mut self.frame);self.launcher_focus=Some(choice);
     },
     _=>self.organizer.act(op,&mut self.frame),
    },
@@ -3038,6 +3224,8 @@ impl Manager{
    Action::Status=>{self.set_launcher(true);self.status_tray.open();},
    #[cfg(not(feature="slint-about"))]
    Action::FocusLayout=>{self.open_organizer(false);self.organizer.page=Some(OrganizerPage::FocusMode);},
+   #[cfg(not(feature="slint-about"))]
+   Action::WindowVisibility=>{self.open_organizer(false);self.organizer.page=Some(OrganizerPage::Visibility);},
    Action::Appearance=>{self.set_launcher(true);self.appearance_entry_theme=Some(self.theme);},
    Action::Focus(front)=>{
     self.frame.windows[usize::from(front-1)].minimized=false;
@@ -3298,8 +3486,8 @@ impl Manager{
         let w=next.frame.windows[index];
         if !w.minimized&&x>=w.x&&y>=w.y&&(x as u32)<w.x as u32+w.width as u32&&
            (y as u32)<w.y as u32+w.height as u32{
-         if index==1 && title_action_hit(w,TITLE_ACTION_RIGHT,x,y){
-          next.minimize_terminal();
+         if Self::minimize_action_right(index,w).is_some_and(|right|title_action_hit(w,right,x,y)){
+          next.minimize_window(index);
          }else if next.tile_action_available(w)&&title_action_hit(w,tile_action_right(index),x,y){
           next.toggle_tile_layout();
          }else{
@@ -3311,7 +3499,7 @@ impl Manager{
            }
           }
           next.frame.front=index as u8+1;
-          if next.floating.is_none()&&y<w.y+35{
+          if next.title_drag_allowed(index)&&y<w.y+35{
            next.drag=Some((index,x as i32-w.x as i32,y as i32-w.y as i32));
           }
          }
@@ -3324,9 +3512,30 @@ impl Manager{
     }
     if down{
      if let Some((index,dx,dy))=next.drag{
-      let w=&mut next.frame.windows[index];
-      w.x=(x as i32-dx).clamp(0,(next.frame.width-w.width) as i32) as u16;
-      w.y=(y as i32-dy).clamp(48,(next.frame.height-42-w.height) as i32) as u16;
+      let w=next.frame.windows[index];
+      let raw=(x as i32-dx,y as i32-dy);
+      let position=(raw.0.clamp(0,(next.frame.width-w.width) as i32) as u16,
+                    raw.1.clamp(48,(next.frame.height-42-w.height) as i32) as u16);
+      // Constrain the disallowed axis to the actual capture origin.
+      // It remains fixed even when the allowed axis attracts to an edge.
+      #[cfg(not(feature="slint-about"))]
+      let origin=self.drag_origin.filter(|(slot,_,_)|*slot==index).map_or((w.x,w.y),|(_,ox,oy)|(ox,oy));
+      #[cfg(not(feature="slint-about"))]
+      let position=next.organizer.drag_axis.restrict(position,origin);
+      // Only actual movement on an allowed axis after capture attracts
+      // an edge; neither a stationary press nor perpendicular movement
+      // can move a window merely because it is close to a snap edge.
+      #[cfg(not(feature="slint-about"))]
+      let position=if next.organizer.drag_snap&&self.drag.is_some(){
+       if !next.organizer.drag_axis.moved((self.frame.pointer_x,self.frame.pointer_y),(x,y)){(w.x,w.y)}
+       else{
+        let snapped=drag_snap::position(raw,(next.frame.width,next.frame.height),w,next.frame.windows[1-index],next.organizer.drag_strength,next.organizer.drag_scope);
+        let snapped=next.organizer.drag_axis.restrict(snapped,origin);
+        next.drag_snap_axes=u8::from(snapped.0!=position.0)|(u8::from(snapped.1!=position.1)<<1);
+        snapped
+       }
+      }else{next.drag_snap_axes=0;position};
+      let w=&mut next.frame.windows[index];(w.x,w.y)=position;
      }
     }else{next.drag=None;}
     next.down=down;
@@ -3343,7 +3552,7 @@ impl Manager{
   #[cfg(not(feature="slint-about"))]
   if next.open_notes&&!desktop_launch::notes_activation(self.launcher_mode(),request){return None;}
   #[cfg(not(feature="slint-about"))]
-  {next.organizer.invalidate_placement(&next.frame);next.organizer.focus_layout.observe(&next.frame,next.floating.is_some());}
+  {next.organizer.invalidate_placement(&next.frame);next.organizer.focus_layout.observe(&next.frame,next.floating.is_some());next.organizer.visibility_history.observe(&next.frame,next.floating.is_some());}
   #[cfg(not(feature="slint-about"))]
   {
    // Compare only successfully accepted states. Pointer movement, focus
@@ -3364,6 +3573,15 @@ impl Manager{
      let w=self.frame.windows[index];next.drag_origin=Some((index,w.x,w.y));
     }
    }
+   // Admit one organizer undo only for a completed physical title drag.
+   // A no-op return, quarantine or interrupted keyboard transition must not
+   // replace the latest confirmed placement history.
+   if matches!(request,[b'M',_,_,_,_,buttons] if buttons&1==0)&&self.drag.is_some()
+      &&next.drag.is_none()&&next.floating.is_none()&&!self.recovery_release{
+    if let Some((index,x,y))=self.drag_origin{
+     next.organizer.record_completed_drag(&next.frame,index,(x,y));
+    }
+   }
    if self.floating.is_some()!=next.floating.is_some(){
     next.status_tray.record_transition(b"LAYOUT",if self.floating.is_some(){b"TILED"}else{b"FLOATING"},if next.floating.is_some(){b"TILED"}else{b"FLOATING"});
    }else if next.drag.is_none(){
@@ -3375,7 +3593,7 @@ impl Manager{
      if origin!=(current.x,current.y){next.status_tray.record_move(name,origin,(current.x,current.y));}
     }
    }
-   if next.drag.is_none(){next.drag_origin=None;}
+   if next.drag.is_none(){next.drag_origin=None;next.drag_snap_axes=0;}
    if self.theme!=next.theme{next.status_tray.record_transition(b"THEME",appearance_studio::theme_name(self.theme),appearance_studio::theme_name(next.theme));}
    if self.style!=next.style{next.status_tray.record_style(self.style,next.style);}
    if self.access!=next.access||self.access_tools.checkpoint_masks()!=next.access_tools.checkpoint_masks(){
@@ -3549,11 +3767,23 @@ impl Manager{
      r.fill(x,wy+5,4,30,color(16,19,28));
      r.fill(x+1,wy+6,2,27,color(105,216,255));
     }
+    #[cfg(not(feature="slint-about"))]
+    if self.drag.is_some_and(|(index,_,_)|index==slot)&&self.drag_snap_axes!=0{
+     // A temporary two-tone title-frame cue tracks only axes actually
+     // attracted to a legal edge. It neither paints client content nor
+     // creates another input target, and disappears with the drag.
+     // Keep the temporary cue distinguishable when the permanent
+     // accessibility window-focus outline already uses cyan.
+     let cue=if self.access_tools.window_focus(){color(255,207,102)}else{color(105,216,255)};
+     let edge=color(16,19,28);
+     if self.drag_snap_axes&1!=0{r.fill(x,wy+5,4,27,edge);r.fill(x+1,wy+6,2,25,cue);}
+     if self.drag_snap_axes&2!=0{r.fill(x+5,wy,ww-10,4,edge);r.fill(x+6,wy+1,ww-12,2,cue);}
+    }
     let control_edge=aid(aids::CONTROL_BORDERS);
     let action_fill=if control_edge{color(12,16,22)}else if slot==front{button}else{line};
     let action_ink=if control_edge||slot==front{white}else{ink};
-    if slot==1{
-     let (left,top)=title_action(w,TITLE_ACTION_RIGHT);
+    if let Some(right)=Self::minimize_action_right(slot,w){
+     let (left,top)=title_action(w,right);
      r.fill(left,top,TITLE_ACTION_SIZE,TITLE_ACTION_SIZE,action_fill);
      if control_edge{
       r.fill(left,top,TITLE_ACTION_SIZE,1,white);
@@ -3596,13 +3826,22 @@ impl Manager{
     r.text(x+18,wy+11,window_title,window_ink);
     if aid(aids::TITLE_WEIGHT){r.text(x+19,wy+11,window_title,window_ink);}
     #[cfg(not(feature="slint-about"))]
+    let show_drag_pin=self.organizer.drag_lock[slot]&&w.width>=200;
+    #[cfg(not(feature="slint-about"))]
+    if show_drag_pin{
+     // Decorative pin, not another hitbox or security boundary. Reserve
+     // a separate lane before the existing minimize/tile controls.
+     icons::draw(&mut r,x+ww-76,wy+12,Icon::Pin,window_ink);
+    }
+    #[cfg(not(feature="slint-about"))]
     if self.hindi_title_preview{
      let large=self.access_tools.large_labels();
      let label=if slot==0{help::HindiLabel::Files}else{help::HindiLabel::Terminal};
      let start=x+18+12*window_title.len() as i32+12;
      // Reserve the existing tile/minimize action lane even when that
      // action is unavailable. Narrow frames retain their English title.
-     let end=x+ww-tile_action_right(slot)-6;
+     let controls=tile_action_right(slot).max(Self::minimize_action_right(slot,w).unwrap_or(0)).max(if show_drag_pin{80}else{0});
+     let end=x+ww-controls-6;
      if start+help::hindi_width(label,large)<=end{
       help::draw_hindi_label(&mut r,start,wy+2,32,label,large,window_ink);
      }
@@ -3711,6 +3950,10 @@ impl Manager{
      #[cfg(not(feature="slint-about"))]
      OrganizerPage::FocusMode=>b"FOCUS LAYOUT",
      #[cfg(not(feature="slint-about"))]
+     OrganizerPage::Visibility=>b"WINDOW VISIBILITY",
+     #[cfg(not(feature="slint-about"))]
+     OrganizerPage::DragSettings=>b"DRAG SETTINGS",
+     #[cfg(not(feature="slint-about"))]
      OrganizerPage::PairMap=>b"PAIR MAP",
      OrganizerPage::Memory=>b"LAYOUT MEMORY",
      #[cfg(not(feature="slint-about"))]
@@ -3771,7 +4014,7 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    let large_session=self.session.is_some()&&self.access_tools.large_labels();
    #[cfg(not(feature="slint-about"))]
-   let large_focus=self.organizer.page==Some(OrganizerPage::FocusMode)&&self.access_tools.large_labels();
+   let large_focus=matches!(self.organizer.page,Some(OrganizerPage::FocusMode|OrganizerPage::Visibility|OrganizerPage::DragSettings))&&self.access_tools.large_labels();
    #[cfg(feature="slint-about")]
    let large_focus=false;
    #[cfg(feature="slint-about")]
@@ -3888,12 +4131,29 @@ impl Manager{
      else if mode.can_restore(&self.frame,tiled){b"SWITCH OR RESTORE"}
      else if mode.has_reference(){b"STALE RESTORE REF"}
      else{b"CHOOSE FOCUS APP"}
-    }else{status};
+    }else if page==OrganizerPage::Visibility{if !self.organizer.message.is_empty(){self.organizer.message}else if self.floating.is_some(){b"HIDE RESTORES FLOATING"}else{b"CLIENTS RETAINED"}}else if page==OrganizerPage::DragSettings{if self.organizer.message.is_empty(){b"NO POSITION CHANGES"}else{self.organizer.message}}else{status};
     #[cfg(not(feature="slint-about"))]
     if large_focus{dock_quick::fitted_label(&mut r,270,h-131,336,status,true,ink);}
     else{r.text(270,h-127,status,ink);}
     #[cfg(feature="slint-about")]
     r.text(270,h-127,status,ink);
+    #[cfg(not(feature="slint-about"))]
+    if page==OrganizerPage::DragSettings{
+     let large=self.access_tools.large_labels();
+     dock_quick::fitted_label(&mut r,42,h-198,564,b"TITLE DRAG PREFERENCES",large,ink);
+     dock_quick::fitted_label(&mut r,42,h-175,564,b"EXPLICIT PLACEMENT STILL WORKS",large,ink);
+    }
+    #[cfg(not(feature="slint-about"))]
+    if page==OrganizerPage::Visibility{
+     let large=self.access_tools.large_labels();
+     for (row,redo) in [(0,false),(1,true)]{
+      let y=h-198+row*23;
+      let states=self.organizer.visibility_history.preview(redo,&self.frame,self.floating.is_some()).unwrap_or([b"NONE",b"NONE"]);
+      for (x,width,label) in [(42,132,if redo{b"REDO FILES".as_slice()}else{b"UNDO FILES".as_slice()}),(180,130,states[0]),(312,106,b"TERM"),(420,150,states[1])]{
+       dock_quick::fitted_label(&mut r,x,y,width,label,large,ink);
+      }
+     }
+    }
     #[cfg(not(feature="slint-about"))]
     if page==OrganizerPage::FocusMode{
      let mode=&self.organizer.focus_layout;let tiled=self.floating.is_some();
@@ -4364,7 +4624,9 @@ impl Manager{
         ||matches!(action,OrganizerAction(Organize::Target(slot)) if self.organizer.target==slot)
         ||matches!(action,OrganizerAction(Organize::Step(n)) if self.organizer.step()==n);
     #[cfg(not(feature="slint-about"))]
-    let active=active||matches!(action,OrganizerAction(Organize::PreviewPick(x,y))
+    let active=active||matches!(action,OrganizerAction(Organize::ToggleDragSnap) if self.organizer.drag_snap)
+     ||matches!(action,OrganizerAction(Organize::ToggleDragLock(slot)) if self.organizer.drag_lock.get(slot)==Some(&true))
+     ||matches!(action,OrganizerAction(Organize::PreviewPick(x,y))
      if self.organizer.placement_preview.is_some_and(|p|matches!(p.preset,PlacementIntent::Single(px,py) if x==px&&y==py))&&self.organizer.proposed_placement(&self.frame).is_some())
      ||matches!(action,OrganizerAction(Organize::PreviewPair(h))
      if self.organizer.placement_preview.is_some_and(|p|matches!(p.preset,PlacementIntent::Pair(ph) if h==ph))&&self.organizer.proposed_placement(&self.frame).is_some())
@@ -4394,7 +4656,12 @@ impl Manager{
      SettingsBack if self.settings.is_some()&&self.settings==self.tour_settings_return=>if self.settings==Some(SettingsPage::Display){b"TOUR".as_slice()}else{b"TO TOUR"},
      LauncherAction::SearchRecoverEdit if self.app_search.as_ref().is_some_and(|s|s.edit_undone)=>b"REDO".as_slice(),
      SearchClear if self.app_search.as_ref().is_some_and(AppSearch::can_restore_query)=>b"UNDO CLEAR".as_slice(),
+     OrganizerAction(Organize::CycleDragStrength)=>self.organizer.drag_strength.label(),
+     OrganizerAction(Organize::CycleDragScope)=>self.organizer.drag_scope.label(),
+     OrganizerAction(Organize::CycleDragAxis)=>self.organizer.drag_axis.label(),
+     OrganizerAction(Organize::ResetDrag) if self.organizer.drag_reset.can_undo(self.organizer.drag_preferences())=>b"UNDO RESET".as_slice(),
      OrganizerAction(Organize::Close) if self.tour_organizer_return=>b"TO TOUR".as_slice(),
+     OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::Visibility)&&self.tour_organizer_return&&self.help_course.lesson()==12=>b"TO TOUR".as_slice(),
      OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::FocusMode)&&self.focus_from_status.is_some()=>b"TO STATUS".as_slice(),
      OrganizerAction(Organize::ForgetFocus) if self.organizer.focus_layout.has_review()=>b"CANCEL REVIEW".as_slice(),
      OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::Home)&&self.organizer.diagnostic_origin.is_some()=>match self.organizer.diagnostic_origin{
@@ -4592,6 +4859,10 @@ impl Manager{
      r.text(42,h-213,b"TAB ENTER  A CLOSE",ink);
     }else if matches!(self.organizer.page,Some(OrganizerPage::PlacementPreview|OrganizerPage::PlacementMap|OrganizerPage::SavedMap|OrganizerPage::PairFit|OrganizerPage::PairMap)){
      r.text(42,h-62,b"TAB ENTER  A CLOSE",ink);
+    }else if matches!(self.organizer.page,Some(OrganizerPage::Home|OrganizerPage::Visibility|OrganizerPage::Precision|OrganizerPage::DragSettings)){
+     // Home has three bottom-row controls. Keep the footer between
+     // live status and that row; enlarged 21px labels must not share it.
+     r.text(42,h-108,hint,ink);
     }else if self.organizer.page==Some(OrganizerPage::Review){
      // Two selective Apply controls occupy the former footer band.
      r.text(426,h-77,b"TAB ENTER",ink);

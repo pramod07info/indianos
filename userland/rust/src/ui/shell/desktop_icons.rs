@@ -81,18 +81,18 @@ fn guide(page: help::Page) -> Icon {
 
 pub(super) fn organizer(page: OrganizerPage) -> Icon {
     match page {
-        OrganizerPage::Home => Icon::Windows,
+        OrganizerPage::Home | OrganizerPage::Visibility => Icon::Windows,
         OrganizerPage::Placement | OrganizerPage::PlacementPreview | OrganizerPage::PlacementMap | OrganizerPage::PairFit | OrganizerPage::PairMap | OrganizerPage::FocusMode => Icon::Bounds,
         OrganizerPage::Memory => Icon::Save,
         OrganizerPage::Review | OrganizerPage::SavedMap => Icon::Compare,
         OrganizerPage::Precision => Icon::Move,
-        OrganizerPage::Alignment => Icon::Align,
+        OrganizerPage::Alignment | OrganizerPage::DragSettings => Icon::Align,
     }
 }
 
 fn organize(action: Organize) -> Icon {
     match action {
-        Organize::Target(slot) => app(slot),
+        Organize::Target(slot) | Organize::SetVisibility(slot,_) => app(slot),
         Organize::Page(p) => organizer(p),
         Organize::Place(..) | Organize::PreviewPick(..) | Organize::PreviewPair(_) => Icon::Bounds,
         Organize::Cascade | Organize::PreviewCascade | Organize::Reveal => Icon::Windows,
@@ -106,12 +106,12 @@ fn organize(action: Organize) -> Icon {
         Organize::RestoreFocus => Icon::Undo,
         Organize::ForgetFocus => Icon::Erase,
         Organize::Forget => Icon::Erase,
-        Organize::Undo => Icon::Undo,
+        Organize::Undo | Organize::VisibilityReplay(false) => Icon::Undo,
         #[cfg(not(feature="slint-about"))]
         Organize::UndoSavedEdit => Icon::Undo,
         #[cfg(not(feature="slint-about"))]
         Organize::RedoSavedEdit => Icon::Redo,
-        Organize::Redo => Icon::Redo,
+        Organize::Redo | Organize::VisibilityReplay(true) => Icon::Redo,
         Organize::Close => Icon::Close,
         Organize::Return => Icon::Back,
         Organize::Nudge(..) => Icon::Move,
@@ -119,7 +119,9 @@ fn organize(action: Organize) -> Icon {
         Organize::Align(_) => Icon::Align,
         Organize::Center(_) => Icon::Center,
         #[cfg(not(feature="slint-about"))]
-        Organize::SnapAxis(_) => Icon::Align,
+        Organize::SnapAxis(_) | Organize::ToggleDragSnap | Organize::CycleDragStrength | Organize::CycleDragScope | Organize::CycleDragAxis => Icon::Align,
+        Organize::ToggleDragLock(_) => Icon::Pin,
+        Organize::ResetDrag => Icon::Reset,
     }
 }
 
@@ -176,6 +178,7 @@ fn command(target: CommandTarget) -> Icon {
         CommandTarget::HindiLabels => Icon::Guide,
         CommandTarget::SessionChanges => Icon::Status,
         CommandTarget::FocusLayout => Icon::Focus,
+        CommandTarget::WindowVisibility => Icon::Windows,
     }
 }
 
@@ -202,6 +205,7 @@ pub(super) fn quick(action: dock_quick::Action, minimized: bool, floating: bool)
         #[cfg(not(feature="slint-about"))]
         Q::Favorites => Icon::Pin,
         Q::FocusLayout => Icon::Focus,
+        Q::WindowVisibility => Icon::Windows,
         #[cfg(not(feature="slint-about"))]
         Q::Status => Icon::Status,
         Q::Calculator | Q::DecimalMode => Icon::Calculator,

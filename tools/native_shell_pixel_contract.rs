@@ -71,6 +71,102 @@ fn main(){
     let out=std::env::args_os().nth(1).expect("output directory");
     let out=Path::new(&out);
     for (w,h) in [(640u16,480u16),(1280,800)]{
+        let mut files=manager(w,h);
+        capture(&mut files,out,"files-title-before-minimize");
+        let ww=if w==640{338}else{627};
+        click(&mut files,ww,91);capture(&mut files,out,"files-title-minimized");
+        click(&mut files,145,h-25);capture(&mut files,out,"files-title-restored");
+
+        let mut indexed_visibility=manager(w,h);
+        key(&mut indexed_visibility,b'a');key(&mut indexed_visibility,b's');
+        query(&mut indexed_visibility,b"commands");key(&mut indexed_visibility,b'\n');
+        query(&mut indexed_visibility,b"visibility");
+        capture(&mut indexed_visibility,out,"visibility-command-result");
+        key(&mut indexed_visibility,b'\n');
+        capture(&mut indexed_visibility,out,"visibility-command-open");
+
+        let mut axis=manager(w,h);
+        capture(&mut axis,out,"drag-axis-baseline");
+        click(&mut axis,602,h-24);click(&mut axis,275,h-161);
+        capture(&mut axis,out,"drag-axis-free");
+        click(&mut axis,475,h-179);capture(&mut axis,out,"drag-axis-x");
+        click(&mut axis,94,h-179);click(&mut axis,275,h-72);click(&mut axis,602,h-24);
+        pointer(&mut axis,60,85,1);pointer(&mut axis,17,59,1);pointer(&mut axis,17,59,0);
+        capture(&mut axis,out,"drag-axis-x-edge");
+        click(&mut axis,602,h-24);click(&mut axis,467,h-218);click(&mut axis,85,h-218);
+        click(&mut axis,470,h-218);click(&mut axis,275,h-161);
+        click(&mut axis,475,h-179);capture(&mut axis,out,"drag-axis-y");
+        click(&mut axis,94,h-179);click(&mut axis,602,h-24);
+        pointer(&mut axis,60,85,1);pointer(&mut axis,17,59,1);pointer(&mut axis,17,59,0);
+        capture(&mut axis,out,"drag-axis-y-edge");
+        click(&mut axis,602,h-24);click(&mut axis,467,h-218);click(&mut axis,85,h-218);
+        click(&mut axis,470,h-218);click(&mut axis,275,h-161);click(&mut axis,475,h-179);
+        capture(&mut axis,out,"drag-axis-free-restored");
+        click(&mut axis,94,h-179);click(&mut axis,275,h-72);click(&mut axis,602,h-24);
+        capture(&mut axis,out,"drag-axis-final");
+
+        let mut lock=manager(w,h);
+        capture(&mut lock,out,"drag-lock-baseline");
+        click(&mut lock,602,h-24);click(&mut lock,94,h-161);
+        click(&mut lock,94,h-72);capture(&mut lock,out,"drag-lock-files-on");
+        click(&mut lock,602,h-24);capture(&mut lock,out,"drag-lock-pin");
+        pointer(&mut lock,60,85,1);pointer(&mut lock,100,105,1);pointer(&mut lock,100,105,0);
+        capture(&mut lock,out,"drag-lock-motion-inert");
+        click(&mut lock,602,h-24);click(&mut lock,94,h-161);
+        click(&mut lock,94,h-72);capture(&mut lock,out,"drag-lock-files-off");
+        click(&mut lock,602,h-24);capture(&mut lock,out,"drag-lock-restored");
+
+        let mut reset=manager(w,h);
+        capture(&mut reset,out,"drag-reset-baseline");
+        click(&mut reset,602,h-24);click(&mut reset,94,h-161);
+        click(&mut reset,94,h-72);capture(&mut reset,out,"drag-reset-ready");
+        click(&mut reset,475,h-72);capture(&mut reset,out,"drag-reset-applied");
+        reset.control(b"K\n").unwrap();capture(&mut reset,out,"drag-reset-undone");
+        click(&mut reset,475,h-72);click(&mut reset,602,h-24);
+        capture(&mut reset,out,"drag-reset-final");
+
+        let mut settings=manager(w,h);
+        capture(&mut settings,out,"drag-settings-baseline");
+        click(&mut settings,602,h-24);click(&mut settings,94,h-161);click(&mut settings,500,h-296);
+        capture(&mut settings,out,"drag-settings-default");
+        for (x,y) in [(94,h-254),(275,h-254),(475,h-254),(94,h-217),(275,h-217),(475,h-217)]{click(&mut settings,x,y);}
+        capture(&mut settings,out,"drag-settings-changed");
+        click(&mut settings,475,h-72);capture(&mut settings,out,"drag-settings-reset");
+        settings.control(b"K\n").unwrap();capture(&mut settings,out,"drag-settings-undone");
+        click(&mut settings,475,h-72);click(&mut settings,94,h-72);click(&mut settings,602,h-24);
+        capture(&mut settings,out,"drag-settings-final");
+
+        let mut visibility=manager(w,h);
+        capture(&mut visibility,out,"visibility-baseline");
+        click(&mut visibility,602,h-24);click(&mut visibility,500,h-296);
+        capture(&mut visibility,out,"visibility-open");
+        click(&mut visibility,94,h-254);capture(&mut visibility,out,"visibility-files-hidden");
+        click(&mut visibility,275,h-72);capture(&mut visibility,out,"visibility-undo");
+        visibility.control(b"K\n").unwrap();capture(&mut visibility,out,"visibility-redo");
+        click(&mut visibility,275,h-254);capture(&mut visibility,out,"visibility-files-restored");
+        click(&mut visibility,94,h-217);capture(&mut visibility,out,"visibility-term-hidden");
+        click(&mut visibility,495,h-217);capture(&mut visibility,out,"visibility-both-restored");
+        click(&mut visibility,94,h-72);click(&mut visibility,602,h-24);
+        capture(&mut visibility,out,"visibility-final");
+
+        let mut snap=manager(w,h);
+        click(&mut snap,602,h-24);capture(&mut snap,out,"drag-snap-off");
+        click(&mut snap,470,h-72);capture(&mut snap,out,"drag-snap-wide");
+        snap.control(b"K\n").unwrap();capture(&mut snap,out,"drag-snap-fine");
+        snap.control(b"K\n").unwrap();capture(&mut snap,out,"drag-snap-standard");
+        click(&mut snap,275,h-161);capture(&mut snap,out,"drag-scope-both");
+        click(&mut snap,275,h-179);capture(&mut snap,out,"drag-scope-area");
+        snap.control(b"K\n").unwrap();capture(&mut snap,out,"drag-scope-peer");
+        snap.control(b"K\n").unwrap();capture(&mut snap,out,"drag-scope-restored");
+        click(&mut snap,94,h-179);
+        click(&mut snap,275,h-72);capture(&mut snap,out,"drag-snap-on");
+        click(&mut snap,602,h-24);
+        pointer(&mut snap,60,85,1);pointer(&mut snap,17,74,1);pointer(&mut snap,17,74,0);
+        capture(&mut snap,out,"drag-snap-edge");
+        click(&mut snap,602,h-24);click(&mut snap,467,h-218);click(&mut snap,85,h-218);
+        click(&mut snap,470,h-218);click(&mut snap,275,h-72);capture(&mut snap,out,"drag-snap-disabled");
+        click(&mut snap,602,h-24);capture(&mut snap,out,"drag-snap-restored");
+
         let mut focus=manager(w,h);
         click(&mut focus,602,h-24);click(&mut focus,94,h-72);
         capture(&mut focus,out,"focus-layout-empty");
@@ -143,6 +239,9 @@ fn main(){
         click(&mut m,275,h-72);capture(&mut m,out,"tour-organizer-cascade");
         click(&mut m,94,h-72);click(&mut m,276,h-181);
         capture(&mut m,out,"tour-organizer-return");
+        click(&mut m,269,h-178);capture(&mut m,out,"tour-visibility-lesson");
+        click(&mut m,270,h-115);capture(&mut m,out,"tour-visibility-practice");
+        click(&mut m,94,h-72);capture(&mut m,out,"tour-visibility-return");
 
 
         let mut m=manager(w,h);
