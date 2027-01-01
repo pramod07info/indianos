@@ -55,6 +55,20 @@ class LongerNotesReceiptTests(unittest.TestCase):
             manifest=folder/"larger-document-manifest.json"
             self.index(manifest,revision,larger=True)
             return manifest,revision
+        for name,fields in receipt.FILE_RUN_PIXELS.items():
+            pixels=bytearray(bytes((247,250,255))*(size[0]*size[1]))
+            frame=(*size,bytes(pixels))
+            for row,label in fields:
+                x,y,_=harness.text_field_bounds(frame,f"files-browser-{row}")
+                for column,char in enumerate(label.upper()):
+                    for gy,mask in enumerate(harness.GLYPHS[char]):
+                        for gx in range(5):
+                            if mask&(1<<(4-gx)):
+                                for dy in range(2):
+                                    for dx in range(2):
+                                        at=((y+gy*2+dy)*size[0]+x+column*12+gx*2+dx)*3
+                                        pixels[at:at+3]=bytes((36,55,84))
+            (folder/name).write_bytes(b"P6\n640 480\n255\n"+pixels)
         for i,body in enumerate((receipt.FIRST,receipt.SECOND,receipt.SECOND),start=1):
             prefix=f"longer-document-cold-{i}"
             (folder/(prefix+"-exact-readback.json")).write_text(json.dumps({
@@ -164,4 +178,22 @@ class LongerNotesReceiptTests(unittest.TestCase):
             path.write_bytes(b"P6\n640 480\n255\n"+bytes(640*480*3))
             self.index(manifest,revision)
             with self.assertRaises(AssertionError):
+                receipt.verify(manifest,revision,"640x480")
+
+    def test_byte_run_manifest_cannot_accept_rehashed_wrong_or_missing_mark(self):
+        with tempfile.TemporaryDirectory() as d:
+            manifest,revision=self.fixture(Path(d))
+            receipt.verify(manifest,revision,"640x480")
+            preview=manifest.parent/"longer-document-cold-3-byte-run-preview.ppm"
+            mark=manifest.parent/"longer-document-cold-3-byte-run-marked.ppm"
+            original=mark.read_bytes()
+            # A valid preview cannot stand in for the confirmed mark, even
+            # when the caller recomputes the archive hash and revisions.
+            mark.write_bytes(preview.read_bytes());self.index(manifest,revision)
+            with self.assertRaises(AssertionError):
+                receipt.verify(manifest,revision,"640x480")
+            mark.write_bytes(original);self.index(manifest,revision)
+            receipt.verify(manifest,revision,"640x480")
+            mark.unlink();self.index(manifest,revision)
+            with self.assertRaisesRegex(ValueError,"Files byte-run"):
                 receipt.verify(manifest,revision,"640x480")

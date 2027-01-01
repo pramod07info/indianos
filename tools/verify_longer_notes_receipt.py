@@ -48,6 +48,21 @@ PIXELS = {
 }
 
 
+# The Files viewer inspects the copy's three actual trailing spaces on the
+# third cold boot. These requirements are independent of the guest journey.
+FILE_RUN_PIXELS={
+    "longer-document-cold-3-byte-run-file.ppm": ((2,"> FILE LONGCOPY"),),
+    "longer-document-cold-3-byte-run-reader.ppm": ((1,"LONGCOPY"),),
+    "longer-document-cold-3-byte-run-single.ppm": ((1,"BYTE 20 AT 39"),(4,"NEW 39 TO 39")),
+    "longer-document-cold-3-byte-run-preview.ppm": tuple(enumerate((
+        "MARK BYTE RUN","BYTE 20 AT 39","OLD START NONE","OLD END NONE",
+        "NEW 37 TO 39","RUN 3 B NO WRITE","MARK   B BYTE   BACK"))),
+    "longer-document-cold-3-byte-run-cancel.ppm": ((0,"BYTE OCCURRENCES"),(3,"OFFSET 39")),
+    "longer-document-cold-3-byte-run-marked.ppm": ((0,"READER BYTE RANGE"),(1,"START 37 END 39"),
+        (2,"BYTES 3 PRINTABLE 3"),(4,"BYTE RANGE SELECTED")),
+}
+
+
 LARGE_PIXELS={
     "larger-document-cold-1-mode.ppm": (("UP 256 BYTE EDITOR",-19,False),),
     "larger-document-cold-1-full-draft.ppm": (("EDIT longdoc C16",-58,True),
@@ -126,6 +141,12 @@ def verify(manifest: Path, revision: str, viewport: str) -> None:
     if not HEX_SHA256.fullmatch(str(result.get("iso_sha256", ""))):
         raise ValueError("missing ISO digest")
     indexed = verify_index(manifest,result,geometry,"longer-document-cold-",PIXELS)
+    if not set(FILE_RUN_PIXELS).issubset(indexed):
+        raise ValueError("missing independent Files byte-run evidence")
+    for name,fields in FILE_RUN_PIXELS.items():
+        frame=parse_ppm(indexed[name])
+        for row,label in fields:
+            verify_text_pixels(frame,f"files-browser-{row}",label)
     disks = []
     for i, body in enumerate((FIRST, SECOND, SECOND), start=1):
         prefix = f"longer-document-cold-{i}"
