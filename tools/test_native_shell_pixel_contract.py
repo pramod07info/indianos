@@ -10,7 +10,7 @@ import tempfile
 import sys
 
 from test_normal_desktop_qemu import (
-    verify_layout_review_header, verify_recipe_comparison_swatches,
+    verify_layout_review_header, verify_recipe_comparison_swatches, verify_drag_lock_pin,
     verify_text_pixels, verify_hindi_title, verify_hindi_switcher, verify_capacity_decimal, verify_utility_family_large, verify_large_capacity_primary, verify_large_converter_primary, verify_calculator_large, verify_calculator_large_history, verify_calculator_large_memory, verify_large_window_switcher, verify_switcher_cancel_button, verify_large_session, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_converter_radix_review, verify_display_preset, verify_large_layout_fields, verify_large_display_fields, verify_large_native_fields,
 )
 from test_r029_desktop_qemu import parse_ppm, color_at
@@ -34,6 +34,11 @@ def verify(output: Path, width: int, height: int) -> None:
         raise AssertionError("Files minimize did not hide its frame")
     if files_restored!=files_before:
         raise AssertionError("Files Dock restore changed the actual native host frame")
+    verify_text_pixels(frame("drag-lock-files-on"),"organizer-drag-lock-files-on","FILES LOCKED")
+    verify_text_pixels(frame("drag-lock-files-off"),"organizer-drag-lock-files-off","FILES DRAG ON")
+    verify_drag_lock_pin(frame("drag-lock-baseline"),frame("drag-lock-pin"),ww)
+    if frame("drag-lock-motion-inert")!=frame("drag-lock-pin") or frame("drag-lock-restored")!=frame("drag-lock-baseline"):
+        raise AssertionError("Drag lock motion or exact unlock recovery changed desktop")
     result=frame("visibility-command-result")
     verify_text_pixels(result,"palette-visibility-result","WINDOW VISIBILITY")
     verify_text_pixels(result,"palette-count","1 RESULTS  1/1 ")

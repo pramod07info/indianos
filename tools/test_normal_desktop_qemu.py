@@ -362,6 +362,23 @@ HINDI_TITLE_MASKS={
 }
 
 
+def verify_drag_lock_pin(before, locked, files_width: int) -> None:
+    """Only the reserved title pin glyph may differ in a locked desktop."""
+    width,height,pixels=before
+    if locked[:2]!=(width,height):
+        raise AssertionError("drag-lock viewport changed")
+    pin=(0x000,0x1f8,0x088,0x090,0x090,0x090,0x108,0x3fc,0x020,0x020,0x020,0x000)
+    expected=bytearray(pixels)
+    x,y=45+files_width-76,87
+    for dy,bits in enumerate(pin):
+        for dx in range(12):
+            if bits&(1<<dx):
+                at=((y+dy)*width+x+dx)*3
+                expected[at:at+3]=bytes((38,53,80))
+    if locked[2]!=bytes(expected):
+        raise AssertionError("Drag lock changed pixels beyond the exact native title pin")
+
+
 def verify_hindi_title(image, app: str, *, enabled: bool) -> None:
     """Locate the actual focused English title; verify the adjacent complete mask."""
     width,height,raw=image
@@ -593,6 +610,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         y = height - offset
     elif field in ("organizer-drag-snap-off","organizer-drag-snap-on"):
         x,y,count=234,height-80,144 if field.endswith("-on") else 156
+    elif field in ("organizer-drag-lock-files-on","organizer-drag-lock-files-off"):
+        x,y,count=42,height-80,144 if field.endswith("-on") else 156
     elif field == "organizer-drag-scope":
         x,y,count=234,height-187,108
     elif field == "organizer-drag-strength":
@@ -925,14 +944,14 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "appearance-pearl", "appearance-aurora", "appearance-prism", "appearance-workgrid",
                           "settings-accessibility-contrast-title", "settings-about-contrast-title",
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
-                          "switcher-terminal-geometry-selected", "organizer-drag-snap-on")
+                          "switcher-terminal-geometry-selected", "organizer-drag-snap-on", "organizer-drag-lock-files-on")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
     if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "palette-visibility-result",
             "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
-            "organizer-drag-snap-off", "organizer-drag-strength", "organizer-drag-scope", "organizer-visibility-files-state", "organizer-visibility-term-state", "organizer-visibility-history-status", "organizer-visibility-undo-files", "organizer-visibility-undo-term", "organizer-visibility-redo-files", "organizer-visibility-redo-term", "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
+            "organizer-drag-snap-off", "organizer-drag-lock-files-off", "organizer-drag-strength", "organizer-drag-scope", "organizer-visibility-files-state", "organizer-visibility-term-state", "organizer-visibility-history-status", "organizer-visibility-undo-files", "organizer-visibility-undo-term", "organizer-visibility-redo-files", "organizer-visibility-redo-term", "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-match-reason", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-detail-wide", "status-tray-badge", "organizer-review-live",
             "dock-pins-title", "dock-preset-title", "dock-pins-redo", "dock-pins-swap", "recipe-slot-a", "recipe-slot-b",
@@ -7200,6 +7219,24 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     click(602,24);move_pointer(session,pointer,center);pointer=center
     if shot("drag-snap-final-restored")!=baseline:
         raise AssertionError("Magnetic drag recovery failed to restore initial desktop")
+
+    # Lock leaves both app clients in place, only blocks captured title
+    # motion; the visible title pin is not an input or security boundary.
+    click(602,24);click(94,161);click(94,72);park_preview()
+    verify_text_pixels(shot("drag-lock-files-on"),"organizer-drag-lock-files-on","FILES LOCKED")
+    click(602,24);move_pointer(session,pointer,center);pointer=center
+    locked=shot("drag-lock-pin")
+    verify_drag_lock_pin(baseline,locked,win_w)
+    move_pointer(session,center,start_drag);pointer_button(session,start_drag,1)
+    move_pointer(session,start_drag,end_drag);pointer_button(session,end_drag,0)
+    move_pointer(session,end_drag,center);pointer=center
+    if shot("drag-lock-motion-inert")!=locked:
+        raise AssertionError("Locked title moved or focused a different client")
+    click(602,24);click(94,161);click(94,72);park_preview()
+    verify_text_pixels(shot("drag-lock-files-off"),"organizer-drag-lock-files-off","FILES DRAG ON")
+    click(602,24);move_pointer(session,pointer,center);pointer=center
+    if shot("drag-lock-restored")!=baseline:
+        raise AssertionError("Unlock did not restore exact original desktop")
 
     # Dedicated ordinary visibility controls are not a Focus Layout
     # preview. They retain client contents, preserve legal positions,

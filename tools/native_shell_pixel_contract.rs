@@ -85,6 +85,17 @@ fn main(){
         key(&mut indexed_visibility,b'\n');
         capture(&mut indexed_visibility,out,"visibility-command-open");
 
+        let mut lock=manager(w,h);
+        capture(&mut lock,out,"drag-lock-baseline");
+        click(&mut lock,602,h-24);click(&mut lock,94,h-161);
+        click(&mut lock,94,h-72);capture(&mut lock,out,"drag-lock-files-on");
+        click(&mut lock,602,h-24);capture(&mut lock,out,"drag-lock-pin");
+        pointer(&mut lock,60,85,1);pointer(&mut lock,100,105,1);pointer(&mut lock,100,105,0);
+        capture(&mut lock,out,"drag-lock-motion-inert");
+        click(&mut lock,602,h-24);click(&mut lock,94,h-161);
+        click(&mut lock,94,h-72);capture(&mut lock,out,"drag-lock-files-off");
+        click(&mut lock,602,h-24);capture(&mut lock,out,"drag-lock-restored");
+
         let mut visibility=manager(w,h);
         capture(&mut visibility,out,"visibility-baseline");
         click(&mut visibility,602,h-24);click(&mut visibility,500,h-296);
