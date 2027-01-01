@@ -4413,6 +4413,17 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     acknowledged_key(session, "ret", action)
     acknowledged_key(session, "j", action)
     expect(shot("reader-search-hit"), 5, "MATCHES 1 AT BYTE 0")
+    acknowledged_key(session,"f",action)
+    for key in "qqqqqqqq":acknowledged_key(session,key,action)
+    long_query=shot("reader-search-too-long")
+    expect(long_query,0,"READER TEXT     BS FIX")
+    expect(long_query,5,"FIND QUIETQQQQQQQ")
+    expect(long_query,6,"MAX 12 BS FIX UP BACK")
+    acknowledged_key(session,"ret",action)
+    expect(shot("reader-search-rejected-inert"),6,"MAX 12 BS FIX UP BACK")
+    acknowledged_key(session,"up",action)
+    expect(shot("reader-search-cancel-exact"),5,"MATCHES 1 AT BYTE 0")
+
     # Match list is a read-only preview of the captured snapshot. It moves
     # the reader only after Enter, and includes the exact byte offset.
     acknowledged_key(session, "c", action)

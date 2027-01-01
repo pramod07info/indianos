@@ -13,7 +13,11 @@ a marker, and represents tabs as single spaces. Hex rows show byte offsets
 and up to four bytes. Non-text snapshots stay in hex.
 
 F edits an ASCII query (at most 12 letters, digits or filename punctuation).
-Enter or Tab leaves editing. J/K jump to the next/previous case-insensitive
+Enter or Tab accepts a valid query. If typing exceeds twelve characters,
+the next digit/letter is rejected and the prefix cannot be accepted
+silently; Backspace acknowledges the rejection or Up cancels the edit,
+restoring the prior exact query and search hit. J/K jump to the
+next/previous case-insensitive
 byte match; C clears the query. A opens the match list: inspect ranked
 results as rank:offset, with zero-based byte offsets and captured match
 text. Up/Down move one result, N/P page and G/E go to first/last. The preview
