@@ -46,6 +46,12 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_drag_lock_pin(frame("drag-lock-baseline"),frame("drag-lock-pin"),ww)
     if frame("drag-lock-motion-inert")!=frame("drag-lock-pin") or frame("drag-lock-restored")!=frame("drag-lock-baseline"):
         raise AssertionError("Drag lock motion or exact unlock recovery changed desktop")
+    for name,label in (("drag-reset-ready","RESET DRAG"),("drag-reset-applied","UNDO RESET"),("drag-reset-undone","RESET DRAG")):
+        verify_text_pixels(frame(name),"organizer-drag-reset",label)
+    verify_text_pixels(frame("drag-reset-applied"),"organizer-drag-lock-files-off","FILES DRAG ON")
+    verify_text_pixels(frame("drag-reset-undone"),"organizer-drag-lock-files-on","FILES LOCKED")
+    if frame("drag-reset-final")!=frame("drag-reset-baseline"):
+        raise AssertionError("Reset drag preferences moved a client")
     result=frame("visibility-command-result")
     verify_text_pixels(result,"palette-visibility-result","WINDOW VISIBILITY")
     verify_text_pixels(result,"palette-count","1 RESULTS  1/1 ")

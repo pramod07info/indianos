@@ -610,6 +610,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         y = height - offset
     elif field in ("organizer-drag-snap-off","organizer-drag-snap-on"):
         x,y,count=234,height-80,144 if field.endswith("-on") else 156
+    elif field == "organizer-drag-reset":
+        x,y,count=426,height-80,120
     elif field in ("organizer-drag-lock-files-on","organizer-drag-lock-files-off"):
         x,y,count=42,height-80,144 if field.endswith("-on") else 156
     elif field == "organizer-drag-axis":
@@ -953,7 +955,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "palette-visibility-result",
             "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
-            "organizer-drag-snap-off", "organizer-drag-lock-files-off", "organizer-drag-strength", "organizer-drag-scope", "organizer-drag-axis", "organizer-visibility-files-state", "organizer-visibility-term-state", "organizer-visibility-history-status", "organizer-visibility-undo-files", "organizer-visibility-undo-term", "organizer-visibility-redo-files", "organizer-visibility-redo-term", "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
+            "organizer-drag-snap-off", "organizer-drag-lock-files-off", "organizer-drag-reset", "organizer-drag-strength", "organizer-drag-scope", "organizer-drag-axis", "organizer-visibility-files-state", "organizer-visibility-term-state", "organizer-visibility-history-status", "organizer-visibility-undo-files", "organizer-visibility-undo-term", "organizer-visibility-redo-files", "organizer-visibility-redo-term", "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-match-reason", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-detail-wide", "status-tray-badge", "organizer-review-live",
             "dock-pins-title", "dock-preset-title", "dock-pins-redo", "dock-pins-swap", "recipe-slot-a", "recipe-slot-b",
@@ -7270,6 +7272,23 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     click(602,24);move_pointer(session,pointer,center);pointer=center
     if shot("drag-lock-restored")!=baseline:
         raise AssertionError("Unlock did not restore exact original desktop")
+
+    # Reset retains one recoverable drag-preference snapshot; resetting
+    # or undoing does not replay any actual window placement.
+    click(602,24);click(94,161);click(94,72);park_preview()
+    verify_text_pixels(shot("drag-reset-ready"),"organizer-drag-reset","RESET DRAG")
+    click(475,72);park_preview()
+    reset=shot("drag-reset-applied")
+    verify_text_pixels(reset,"organizer-drag-reset","UNDO RESET")
+    verify_text_pixels(reset,"organizer-drag-lock-files-off","FILES DRAG ON")
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    park_preview()
+    undone_reset=shot("drag-reset-undone")
+    verify_text_pixels(undone_reset,"organizer-drag-reset","RESET DRAG")
+    verify_text_pixels(undone_reset,"organizer-drag-lock-files-on","FILES LOCKED")
+    click(475,72);click(602,24);move_pointer(session,pointer,center);pointer=center
+    if shot("drag-reset-final")!=baseline:
+        raise AssertionError("Reset drag preferences changed a retained client")
 
     # Dedicated ordinary visibility controls are not a Focus Layout
     # preview. They retain client contents, preserve legal positions,

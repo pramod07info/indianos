@@ -116,6 +116,15 @@ fn main(){
         click(&mut lock,94,h-72);capture(&mut lock,out,"drag-lock-files-off");
         click(&mut lock,602,h-24);capture(&mut lock,out,"drag-lock-restored");
 
+        let mut reset=manager(w,h);
+        capture(&mut reset,out,"drag-reset-baseline");
+        click(&mut reset,602,h-24);click(&mut reset,94,h-161);
+        click(&mut reset,94,h-72);capture(&mut reset,out,"drag-reset-ready");
+        click(&mut reset,475,h-72);capture(&mut reset,out,"drag-reset-applied");
+        reset.control(b"K\n").unwrap();capture(&mut reset,out,"drag-reset-undone");
+        click(&mut reset,475,h-72);click(&mut reset,602,h-24);
+        capture(&mut reset,out,"drag-reset-final");
+
         let mut visibility=manager(w,h);
         capture(&mut visibility,out,"visibility-baseline");
         click(&mut visibility,602,h-24);click(&mut visibility,500,h-296);
