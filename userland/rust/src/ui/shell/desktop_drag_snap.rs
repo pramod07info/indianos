@@ -35,6 +35,33 @@ impl Axis{
     }
 }
 
+/// One coherent snapshot for reset/undo. Keyboard precision and actual
+/// window geometry are deliberately not part of drag preferences.
+#[derive(Clone,Copy,Debug,Default,PartialEq,Eq)]
+pub(super) struct Preferences {
+    pub enabled:bool,
+    pub strength:Strength,
+    pub scope:Scope,
+    pub axis:Axis,
+    pub locked:[bool;2],
+}
+#[derive(Clone,Copy,Default)]
+pub(super) struct Reset { previous:Option<Preferences> }
+impl Reset{
+    pub(super) fn changed(&mut self){self.previous=None;}
+    pub(super) fn can_undo(&self,current:Preferences)->bool{
+        current==Preferences::default()&&self.previous.is_some()
+    }
+    pub(super) fn enabled(&self,current:Preferences)->bool{
+        current!=Preferences::default()||self.can_undo(current)
+    }
+    pub(super) fn apply(&mut self,current:Preferences)->Option<(Preferences,bool)>{
+        if self.can_undo(current){return self.previous.take().map(|p|(p,true));}
+        if current==Preferences::default(){return None;}
+        self.previous=Some(current);Some((Preferences::default(),false))
+    }
+}
+
 fn axis(raw:i32,min:i32,max:i32,peer:Option<(i32,i32)>,extent:i32,strength:Strength,scope:Scope)->u16{
     let raw=raw.clamp(min,max);
     let mut best=raw;
@@ -118,6 +145,22 @@ mod tests{
             mode=mode.next();
         }
         assert_eq!(mode,Axis::default());
+    }
+    #[test]
+    fn reset_captures_only_exact_nondefault_drag_settings_and_invalidates_on_new_edits(){
+        let defaults=Preferences::default();
+        let modified=Preferences{enabled:true,strength:Strength::Wide,scope:Scope::Peer,axis:Axis::Vertical,locked:[true,false]};
+        let mut reset=Reset::default();
+        assert!(!reset.enabled(defaults));assert_eq!(reset.apply(defaults),None);
+        assert_eq!(reset.apply(modified),Some((defaults,false)));
+        assert!(reset.can_undo(defaults));
+        assert_eq!(reset.apply(defaults),Some((modified,true)));
+        assert!(!reset.can_undo(defaults));
+        assert_eq!(reset.apply(modified),Some((defaults,false)));
+        reset.changed();assert!(!reset.can_undo(defaults));
+        let newer=Preferences{axis:Axis::Horizontal,..defaults};
+        assert_eq!(reset.apply(newer),Some((defaults,false)));
+        assert_eq!(reset.apply(defaults),Some((newer,true)));
     }
     #[test]
     fn peer_snap_uses_both_edges_and_ignores_minimized_windows(){
