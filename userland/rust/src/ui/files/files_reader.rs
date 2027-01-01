@@ -15,7 +15,7 @@ const VISITS: usize = 8;
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub enum JumpUnit { Byte, Row, Percent, Line }
 #[derive(Clone, Copy, Eq, PartialEq)]
-pub enum MatchRule { Anywhere, Word, Prefix, Suffix }
+pub enum MatchRule { Anywhere, Word, Prefix, Suffix, WholeLine, LineStart, LineEnd }
 
 pub struct Tools {
     pub jump_unit: JumpUnit,
@@ -311,6 +311,13 @@ impl Reader {
             MatchRule::Word => begins && ends,
             MatchRule::Prefix => begins,
             MatchRule::Suffix => ends,
+            rule=>{
+                if !self.text{return false;}
+                let line_start=start==0||self.bytes[start-1]==b'\n';
+                let line_end=if end==self.len{!self.clipped}
+                    else{self.bytes[end]==b'\n'||self.bytes[end]==b'\r'&&end+1<self.len&&self.bytes[end+1]==b'\n'};
+                match rule{MatchRule::WholeLine=>line_start&&line_end,MatchRule::LineStart=>line_start,MatchRule::LineEnd=>line_end,_=>false}
+            },
         }
     }
     pub fn set_page_scope(&mut self, use_page: bool) {

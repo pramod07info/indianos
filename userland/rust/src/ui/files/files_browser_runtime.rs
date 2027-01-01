@@ -366,7 +366,7 @@ impl Pane {
             return;
         }
         if self.page==Page::ReaderSearch{
-            if row==0{self.page=Page::ReaderSearchRules(false);}
+            if row==0{self.page=Page::ReaderSearchRules(0);}
             return;
         }
         if let Page::ReaderSearchRules(second)=self.page{
@@ -1273,14 +1273,21 @@ impl Pane {
                     _ => self.page,
                 };
             }
-            Page::ReaderSearchRules(second)=>if key==b'n'{self.page=Page::ReaderSearchRules(!second);},
+            Page::ReaderSearchRules(page)=>{
+                if key==b'n'{self.page=Page::ReaderSearchRules((page+1)%3);}
+                else if page==2{
+                    let rule=match key{b'l'=>Some(MatchRule::WholeLine),b'b'=>Some(MatchRule::LineStart),b'e'=>Some(MatchRule::LineEnd),_=>None};
+                    if let Some(rule)=rule{self.reader.change_rule(rule);self.page=Page::ReaderSearch;}
+                }
+            },
             Page::ReaderSearch => match key {
-                b'm'=>self.page=Page::ReaderSearchRules(false),
+                b'm'=>self.page=Page::ReaderSearchRules(0),
                 b'x' => self.reader.toggle_case(),
                 b'a' => self.reader.change_rule(MatchRule::Anywhere),
                 b'w' => self.reader.change_rule(MatchRule::Word),
                 b'p' => self.reader.change_rule(MatchRule::Prefix),
                 b's' => self.reader.change_rule(MatchRule::Suffix),
+                b'l'=>self.reader.change_rule(MatchRule::WholeLine),b'b'=>self.reader.change_rule(MatchRule::LineStart),b'e'=>self.reader.change_rule(MatchRule::LineEnd),
                 b'y' => self.reader.set_page_scope(true),
                 b'u' => self.reader.set_page_scope(false),
                 _ => {}

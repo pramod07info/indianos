@@ -103,7 +103,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Page { Listing, Bookmark, Shortlist, ShortlistBatch(ShortlistPlan), ShortlistOrder(ShortlistOrderPlan), ShortlistHelp, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewRuleDetail(bool,bool), SavedViewShown, SavedViewHidden, Overview, ViewChoices(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderLines, ReaderLineList(usize), ReaderLineRange(usize), ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderSearchRules(bool), ReaderMatches, ReaderMatchRange, ReaderRange, ReaderRangePreview(RangeEncoding,usize), ReaderChecksum{range:bool,from_range:bool}, ReaderCompare, ReaderCompareInfo, ReaderCompareChecksum, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectFilterMore, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
+pub enum Page { Listing, Bookmark, Shortlist, ShortlistBatch(ShortlistPlan), ShortlistOrder(ShortlistOrderPlan), ShortlistHelp, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewRuleDetail(bool,bool), SavedViewShown, SavedViewHidden, Overview, ViewChoices(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderLines, ReaderLineList(usize), ReaderLineRange(usize), ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderSearchRules(u8), ReaderMatches, ReaderMatchRange, ReaderRange, ReaderRangePreview(RangeEncoding,usize), ReaderChecksum{range:bool,from_range:bool}, ReaderCompare, ReaderCompareInfo, ReaderCompareChecksum, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectFilter, ReaderInspectFilterMore, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
 impl Page {
     pub fn is_reader(self) -> bool {
         matches!(self, Self::Reader | Self::ReaderInfo | Self::ReaderHelp | Self::ReaderMore) || self.is_reader_tool() || self.is_reader_compare() || self.is_reader_inspect()
@@ -882,9 +882,12 @@ fn put_hex(row: &mut Field, b: u8) {
 #[derive(Clone,Copy)]
 pub enum SearchChoice{Rule(MatchRule),Case(bool)}
 /// Pointer choices and rendered labels use one exact table.
-pub fn search_choices(second:bool)->[(SearchChoice,&'static [u8]);3]{
-    if second{[(SearchChoice::Rule(MatchRule::Suffix),b"WORD END"),(SearchChoice::Case(false),b"CASE FOLDED"),(SearchChoice::Case(true),b"CASE EXACT")]}
-    else{[(SearchChoice::Rule(MatchRule::Anywhere),b"ANYWHERE"),(SearchChoice::Rule(MatchRule::Word),b"WHOLE WORD"),(SearchChoice::Rule(MatchRule::Prefix),b"WORD START")]}
+pub fn search_choices(page:u8)->[(SearchChoice,&'static [u8]);3]{
+    match page{
+        1=>[(SearchChoice::Rule(MatchRule::Suffix),b"WORD END"),(SearchChoice::Case(false),b"CASE FOLDED"),(SearchChoice::Case(true),b"CASE EXACT")],
+        2=>[(SearchChoice::Rule(MatchRule::WholeLine),b"WHOLE LINE"),(SearchChoice::Rule(MatchRule::LineStart),b"LINE START"),(SearchChoice::Rule(MatchRule::LineEnd),b"LINE END")],
+        _=>[(SearchChoice::Rule(MatchRule::Anywhere),b"ANYWHERE"),(SearchChoice::Rule(MatchRule::Word),b"WHOLE WORD"),(SearchChoice::Rule(MatchRule::Prefix),b"WORD START")],
+    }
 }
 
 fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS.len()] {
@@ -990,24 +993,26 @@ fn tool_fields(reader: &Reader, page: Page, status: &[u8]) -> [Field; FIELD_ROWS
                 MatchRule::Word => b"MODE WHOLE WORD",
                 MatchRule::Prefix => b"MODE WORD START",
                 MatchRule::Suffix => b"MODE WORD END",
+                MatchRule::WholeLine=>b"MODE WHOLE LINE",MatchRule::LineStart=>b"MODE LINE START",MatchRule::LineEnd=>b"MODE LINE END",
             });
             rows[3].push(if t.page_scope.is_some() { b"SCOPE THIS PAGE" } else { b"SCOPE SNAPSHOT" });
             let (scoped,all)=reader.scope_match_counts();
             rows[4].push(b"MATCHES ");
             rows[4].number(scoped);
             if t.page_scope.is_some(){rows[4].push(b" ALL ");rows[4].number(all);}
-            rows[5].push(b"M RULES X CASE");
+            rows[5].push(if !reader.text_available()&&matches!(t.rule,MatchRule::WholeLine|MatchRule::LineStart|MatchRule::LineEnd){b"TEXT LINES ONLY"}else{b"M RULES L/B/E LINE"});
             rows[6].push(b"Y PAGE U ALL    BACK");
         }
-        Page::ReaderSearchRules(second)=>{
-            rows[0].push(if second{b"SEARCH RULES 2/2"}else{b"SEARCH RULES 1/2"});
+        Page::ReaderSearchRules(page)=>{
+            rows[0].push(match page{1=>b"SEARCH RULES 2/3",2=>b"SEARCH RULES 3/3",_=>b"SEARCH RULES 1/3"});
             rows[1].push(match t.rule{MatchRule::Anywhere=>b"NOW ANYWHERE",MatchRule::Word=>b"NOW WHOLE WORD",
-                MatchRule::Prefix=>b"NOW WORD START",MatchRule::Suffix=>b"NOW WORD END"});
-            for (line,(choice,label)) in rows[2..5].iter_mut().zip(search_choices(second)){
+                MatchRule::Prefix=>b"NOW WORD START",MatchRule::Suffix=>b"NOW WORD END",
+                MatchRule::WholeLine=>b"NOW WHOLE LINE",MatchRule::LineStart=>b"NOW LINE START",MatchRule::LineEnd=>b"NOW LINE END"});
+            for (line,(choice,label)) in rows[2..5].iter_mut().zip(search_choices(page)){
                 let active=match choice{SearchChoice::Rule(rule)=>t.rule==rule,SearchChoice::Case(exact)=>t.exact_case==exact};
                 line.push(if active{b"> "}else{b"  "});line.push(label);
             }
-            rows[5].push(if t.exact_case{b"CASE EXACT"}else{b"CASE FOLDED"});
+            rows[5].push(if page==2{b"L WHOLE B START E END"}else if t.exact_case{b"CASE EXACT"}else{b"CASE FOLDED"});
             rows[6].push(b"NEXT            BACK");
         }
         Page::ReaderMatches => {

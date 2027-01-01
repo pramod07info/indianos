@@ -2303,7 +2303,7 @@ fn direct_reader_search_rule_choices_preserve_query_scope_and_existing_match_on_
     let hit=r.hit();
     r.choose_case(false);
     assert_eq!(r.hit(),hit);
-    for (second,page) in [(false,Page::ReaderSearchRules(false)),(true,Page::ReaderSearchRules(true))]{
+    for (second,page) in [(0,Page::ReaderSearchRules(0)),(1,Page::ReaderSearchRules(1)),(2,Page::ReaderSearchRules(2))]{
         for (slot,(choice,label)) in search_choices(second).into_iter().enumerate(){
             match choice{SearchChoice::Rule(rule)=>r.change_rule(rule),SearchChoice::Case(exact)=>r.choose_case(exact)}
             let rows=reader_fields(&r,page,None,b" ");
@@ -2312,7 +2312,7 @@ fn direct_reader_search_rule_choices_preserve_query_scope_and_existing_match_on_
             assert_eq!(r.query(),b"alpha");
         }
     }
-    assert!(r.tools.rule==MatchRule::Suffix);
+    assert!(r.tools.rule==MatchRule::LineEnd);
     assert!(r.tools.exact_case);
     assert_eq!(r.bytes(),b"alpha Alpha alphabet alpha");
 }
@@ -2648,4 +2648,22 @@ fn reader_query_overflow_never_applies_a_truncated_prefix_and_up_restores_exact_
     r.begin_query();r.query_key(8);r.cancel_query();assert_eq!(r.query(),b"abcdefghijkl");
     r.begin_query();r.query_key(b'X');assert!(r.query_invalid());
     r.load(b"new",true);assert!(!r.editing());assert!(!r.query_invalid());assert_eq!(r.query(),b"abcdefghijkl");
+}
+
+#[test]
+fn logical_line_search_modes_match_complete_separators_and_never_claim_clipped_line_ends(){
+    use files_browser::reader::{Reader,MatchRule};
+    let mut r=Reader::new();r.load(b"cat\r\ncatfish\nfishcat\nCAT\ncat",false);
+    r.begin_query();for k in b"cat"{r.query_key(*k);}r.finish_query();
+    for (rule,offsets) in [(MatchRule::WholeLine,vec![0,21,25]),(MatchRule::LineStart,vec![0,5,21,25]),(MatchRule::LineEnd,vec![0,17,21,25])]{
+        r.change_rule(rule);assert_eq!((0..r.matches()).map(|rank|r.match_offset(rank).unwrap()).collect::<Vec<_>>(),offsets);
+    }
+    r.choose_case(true);r.change_rule(MatchRule::WholeLine);assert_eq!(r.matches(),2);
+    let mut clipped=[b'x';129];clipped[124]=b'\n';clipped[125]=b'c';clipped[126]=b'a';clipped[127]=b't';
+    r.load(&clipped,true);assert_eq!(r.matches(),0);
+    r.change_rule(MatchRule::LineStart);assert_eq!(r.match_offset(0),Some(125));
+    r.change_rule(MatchRule::LineEnd);assert_eq!(r.matches(),0);
+    let mut split=[b'x';129];split[123]=b'\n';split[124]=b'c';split[125]=b'a';split[126]=b't';split[127]=b'\r';split[128]=b'\n';
+    r.load(&split,true);r.change_rule(MatchRule::WholeLine);assert_eq!(r.matches(),0);
+    r.load(b"cat\0cat",true);r.change_rule(MatchRule::LineStart);assert_eq!(r.matches(),0);
 }
