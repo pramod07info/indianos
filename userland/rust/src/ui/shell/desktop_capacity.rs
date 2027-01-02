@@ -61,6 +61,22 @@ impl BlockLimit{
        available:usable.map(|(whole,_)|whole),remainder:usable.map(|(_,rem)|rem)}
  }
 }
+/// Signed display of independent payload allocation against a hypothetical
+/// capacity. A positive number is spare bytes (including exact fit +0),
+/// a negative number is shortfall, and unavailable inputs never become zero.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+enum BlockGap{Spare(u64),Short(u64),MissingPayload,MissingLimit,Overflow}
+impl BlockGap{
+ fn new(required:Option<u64>,limit:Option<u64>,size:BlockSize)->Self{
+  let Some(required)=required else{return Self::MissingPayload;};
+  let Some(total)=BlockAllocation::new(required,size).total else{return Self::Overflow;};
+  match limit{
+   None=>Self::MissingLimit,
+   Some(limit) if total>limit=>Self::Short(total-limit),
+   Some(limit)=>Self::Spare(limit-total),
+  }
+ }
+}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum BlockMetric{Count,Padding,Total}
 impl BlockMetric{
@@ -845,6 +861,28 @@ mod tests{
   c.apply(Key::BlockCustomOpen);assert!(!c.enabled(Key::BlockCustomApply));c.apply(Key::BlockCustomCancel);assert_eq!(c,custom);
   c.apply(Key::BlockCustomOpen);c.apply(Key::Clear);digits(&mut c,b"4096");c.apply(Key::BlockCustomApply);
   assert_eq!(c,original);
+ }
+ #[test]fn block_gap_compares_independent_payload_and_limit_for_every_preset(){
+  for size in BlockSize::ALL{
+   let scale=u128::from(size.bytes());
+   for payload in [None,Some(0),Some(1025),Some(65536),Some(u64::MAX)]{
+    for limit in [None,Some(0),Some(1536),Some(4096),Some(u64::MAX)]{
+     let expected=match payload{
+      None=>BlockGap::MissingPayload,
+      Some(payload)=>{
+       let total=u128::from(payload).div_ceil(scale)*scale;
+       if total>u128::from(u64::MAX){BlockGap::Overflow}
+       else{match limit{
+        None=>BlockGap::MissingLimit,
+        Some(limit) if u128::from(limit)<total=>BlockGap::Short((total-u128::from(limit)) as u64),
+        Some(limit)=>BlockGap::Spare((u128::from(limit)-total) as u64),
+       }}
+      }
+     };
+     assert_eq!(BlockGap::new(payload,limit,size),expected);
+    }
+   }
+  }
  }
  #[test]fn block_limit_counts_keep_partial_limit_separate_and_remain_exact_on_padded_overflow(){
   for size in BlockSize::ALL.into_iter().chain([BlockSize::from_bytes(3).unwrap(),BlockSize::from_bytes(1000).unwrap(),BlockSize::from_bytes(1).unwrap()]){
