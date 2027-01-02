@@ -3127,3 +3127,22 @@ fn valid_filename_search_discloses_exact_live_count_and_cancel_without_changing_
  let unavailable=fields(&b,ListingStatus::Unavailable,true,b"LIST UNAVAILABLE");
  assert_eq!(unavailable[5].bytes(),b"LIST UNAVAILABLE");
 }
+
+#[test]
+fn result_jump_preview_and_selection_share_fresh_entry_identity_after_refresh(){
+ use files_browser_view::jump_result_fields;
+ let mut b=Browser::new();b.refresh(b"f:alpha\nd:docs\nf:readme\n").unwrap();b.at_edge(false);
+ let prior=b.selected();
+ assert_eq!(jump_result_fields(&b,ListingStatus::Ready,b"")[4].bytes(),b"NO TARGET");
+ b.edit_result_jump(b'2');
+ assert_eq!(jump_result_fields(&b,ListingStatus::Ready,b"")[4].bytes(),b"DIR docs");
+ assert_eq!(b.selected(),prior);
+ b.refresh(b"f:alpha\nf:replacement\nf:readme\n").unwrap();
+ assert_eq!(jump_result_fields(&b,ListingStatus::Ready,b"")[4].bytes(),b"FILE replacement");
+ assert_eq!(b.selected(),prior);
+ let proposed=b.result_jump_target().unwrap();assert_eq!(b.select_result_jump(),Ok(()));assert_eq!(b.selected(),Some(proposed));
+ b.clear_result_jump();for key in b"029"{b.edit_result_jump(*key);}
+ assert_eq!(jump_result_fields(&b,ListingStatus::Ready,b"")[4].bytes(),b"NO TARGET");
+ assert_eq!(b.selected(),Some(proposed));assert!(b.result_jump_target().is_err());
+ assert_eq!(jump_result_fields(&b,ListingStatus::Unavailable,b"")[4].bytes(),b" ");
+}
