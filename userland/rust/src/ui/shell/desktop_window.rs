@@ -2738,7 +2738,13 @@ impl Manager{
      (Some(P::UnitMore),A::UnitPrevious)=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::UnitMenu));self.launcher_focus=Some(5);
      },
-     (Some(P::UnitMenu|P::UnitMore),A::UnitSelect(pair))=>{
+     (Some(P::UnitMore),A::UnitNext)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::UnitExtra));self.launcher_focus=Some(0);
+     },
+     (Some(P::UnitExtra),A::UnitPrevious)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::UnitMore));self.launcher_focus=Some(5);
+     },
+     (Some(P::UnitMenu|P::UnitMore|P::UnitExtra),A::UnitSelect(pair))=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::UnitDetail(pair,false)));self.launcher_focus=Some(0);
      },
      (Some(P::UnitDetail(pair,reverse)),A::UnitFormula)=>{
@@ -2755,7 +2761,7 @@ impl Manager{
      },
      (Some(P::UnitDetail(pair,_)),A::Back)=>{
       let slot=desktop_decimal_calculator::UnitPair::ALL.iter().position(|&p|p==pair).unwrap_or(0);
-      self.settings=Some(SettingsPage::DecimalHistory(if slot<4{P::UnitMenu}else{P::UnitMore}));
+      self.settings=Some(SettingsPage::DecimalHistory(if slot<4{P::UnitMenu}else if slot<8{P::UnitMore}else{P::UnitExtra}));
       self.launcher_focus=Some(slot%4);
      },
      (Some(P::UnitMenu),A::Back)=>{
