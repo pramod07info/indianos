@@ -27,6 +27,8 @@ fn journey(out:&mut impl Write,mut e:LargeEditor,body:&[u8],rows:usize)->io::Res
     for _ in 0..rows+1{paint(&mut e,0x0e);frame(&e)?;}
     for _ in 0..rows+1{paint(&mut e,0x10);frame(&e)?;}
     assert!(e.pointer_cell(1,1));frame(&e)?;
+    // Whole-document selection on every dense, wide and mixed fixture.
+    paint(&mut e,b'a');frame(&e)?;
     paint(&mut e,b'\t');frame(&e)?;paint(&mut e,b'\t');frame(&e)?;
     Ok(count)
 }
