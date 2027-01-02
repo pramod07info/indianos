@@ -249,10 +249,12 @@ fn main(){
         click(&mut m,475,h-72);click(&mut m,475,h-72);
         capture(&mut m,out,"placement-preview-empty");
         click(&mut m,475,h-295);capture(&mut m,out,"placement-map-empty");
+        click(&mut m,480,h-295);capture(&mut m,out,"placement-map-empty-free");click(&mut m,480,h-295);
         click(&mut m,470,h-72);click(&mut m,350,h-295);
         capture(&mut m,out,"placement-preview-center");
         click(&mut m,475,h-181);capture(&mut m,out,"placement-preview-selected");
         click(&mut m,475,h-295);capture(&mut m,out,"placement-map-selected");
+        click(&mut m,480,h-295);capture(&mut m,out,"placement-map-selected-free");click(&mut m,480,h-295);
         click(&mut m,470,h-72);capture(&mut m,out,"placement-preview-return");
         click(&mut m,272,h-218);capture(&mut m,out,"placement-preview-canceled");
 
@@ -262,6 +264,7 @@ fn main(){
         capture(&mut m,out,"layout-review");
         click(&mut m,475,h-295);
         capture(&mut m,out,"empty-saved-map");
+        click(&mut m,480,h-295);capture(&mut m,out,"empty-saved-map-free");click(&mut m,480,h-295);
         click(&mut m,470,h-72);
         capture(&mut m,out,"layout-review-return");
 
@@ -289,6 +292,16 @@ fn main(){
         key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"help");
         click(&mut m,190,h-80);
         capture(&mut m,out,"recent-routes");
+        click(&mut m,100,h-273);capture(&mut m,out,"query-history");
+        key(&mut m,b'\t');capture(&mut m,out,"query-history-summary");
+        key(&mut m,b'\n');capture(&mut m,out,"query-recalled");
+        click(&mut m,190,h-80);click(&mut m,100,h-273);
+        click(&mut m,100,h-273);capture(&mut m,out,"query-undo");
+        click(&mut m,190,h-80);click(&mut m,100,h-273);
+        click(&mut m,270,h-273);capture(&mut m,out,"query-clear-confirm");
+        click(&mut m,100,h-80);capture(&mut m,out,"query-clear-cancel");
+        click(&mut m,270,h-273);click(&mut m,270,h-80);capture(&mut m,out,"query-cleared");
+        click(&mut m,100,h-80);
         click(&mut m,100,h-178);capture(&mut m,out,"favorite-preview");
         click(&mut m,270,h-273);capture(&mut m,out,"favorite-added");
         click(&mut m,100,h-80);click(&mut m,100,h-209);click(&mut m,270,h-273);
@@ -554,6 +567,10 @@ fn main(){
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"live map");key(&mut m,b'\n');
         click(&mut m,270,h-94);capture(&mut m,out,"overlap-details");
+        click(&mut m,100,h-94);click(&mut m,205,h-94);capture(&mut m,out,"workspace-usage");
+        click(&mut m,270,h-94);capture(&mut m,out,"workspace-usage-arrange");
+        click(&mut m,500,h-180);capture(&mut m,out,"workspace-usage-arrange-back");
+        click(&mut m,100,h-94);capture(&mut m,out,"workspace-usage-return");
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b'g');click(&mut m,170,h-200);click(&mut m,295,h-88);

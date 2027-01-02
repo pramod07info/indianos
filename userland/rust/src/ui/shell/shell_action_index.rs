@@ -80,6 +80,7 @@ impl Command {
  pub(crate) fn effect(self)->&'static [u8]{if self.target==Target::Notes{b"OPENS NOTES IF IDLE"}else if self.target==Target::Capacity{b"BYTE CONVERSION ONLY"}else if self.category==b"APP"{b"FOCUSES EXISTING APP"}else{b"OPENS VIEW ONLY"}}
 }
 const INDEX_SIZE:usize=if cfg!(feature="slint-about"){8}else{31};
+#[cfg(not(feature="slint-about"))] const _:()=assert!(INDEX_SIZE<=u8::MAX as usize);
 const INDEX:[Command;INDEX_SIZE]=[
  Command{target:Target::Files,label:b"OPEN FILES",category:b"APP",keywords:b"FILE MANAGER BROWSE FOLDER DOCUMENTS"},
  Command{target:Target::Terminal,label:b"OPEN TERMINAL",category:b"APP",keywords:b"CONSOLE SHELL COMMAND LINE PROMPT"},
@@ -112,7 +113,7 @@ const INDEX:[Command;INDEX_SIZE]=[
  #[cfg(not(feature="slint-about"))]
  Command{target:Target::DisplayTools,label:b"DISPLAY TOOLS",category:b"VIEW",keywords:b"GRID SPOTLIGHT"},
  #[cfg(not(feature="slint-about"))]
- Command{target:Target::WindowOverlap,label:b"WINDOW OVERLAP",category:b"VIEW",keywords:b"LIVE MAP"},
+ Command{target:Target::WindowOverlap,label:b"WINDOW OVERLAP",category:b"VIEW",keywords:b"LIVE MAP WORK AREA USAGE FREE AREA"},
  #[cfg(not(feature="slint-about"))]
  Command{target:Target::Notes,label:b"OPEN NOTES",category:b"APP",keywords:b"TEXT EDITOR JOURNAL"},
  #[cfg(not(feature="slint-about"))]
@@ -194,9 +195,46 @@ pub(crate) enum Refine { Scope, Match, Sort, Alias, Word, Reset, First, Last, Un
  #[cfg(not(feature="slint-about"))] RecoverRules,
  #[cfg(not(feature="slint-about"))] Relax,
 }
+// Session-only explicit query recall. Static result IDs are never stored in
+// the history; replay always runs the same current index and filter policy.
+#[cfg(not(feature="slint-about"))]
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+pub(crate) struct QuerySnapshot{
+ bytes:[u8;QUERY_LIMIT],len:u8,cursor:u8,scope:u8,matching:u8,sort:u8,aliases:bool,rejected:bool,
+}
+#[cfg(not(feature="slint-about"))]
+impl QuerySnapshot{
+ pub(crate) fn query(&self)->&[u8]{&self.bytes[..usize::from(self.len)]}
+ pub(crate) fn summary(self)->([u8;26],usize){
+  let words=[ [b"ALL".as_slice(),b"APPS",b"VIEWS"][self.scope as usize],
+   [b"SMART".as_slice(),b"PREFIX",b"EXACT"][self.matching as usize],
+   [b"BEST".as_slice(),b"A-Z",b"Z-A"][self.sort as usize],
+   if self.aliases{b"ALIAS".as_slice()}else{b"NO ALIAS"} ];
+  let mut out=[b' ';26];let mut n=0;
+  for word in words{if n>0{n+=1;}out[n..n+word.len()].copy_from_slice(word);n+=word.len();}
+  (out,n)
+ }
+}
+#[cfg(not(feature="slint-about"))]
+#[derive(Clone,Default)]
+pub(crate) struct QueryHistory{items:[Option<QuerySnapshot>;4]}
+#[cfg(not(feature="slint-about"))]
+impl QueryHistory{
+ pub(crate) fn item(&self,slot:usize)->Option<QuerySnapshot>{self.items.get(slot).copied().flatten()}
+ pub(crate) fn remember(&mut self,entry:QuerySnapshot){
+  if entry.rejected||trim_spaces(entry.query()).is_empty(){return;}
+  let last=self.items.iter().position(|&value|value==Some(entry)).unwrap_or(3);
+  self.items.copy_within(..last,1);self.items[0]=Some(entry);
+ }
+ pub(crate) fn clear(&mut self){self.items.fill(None);}
+}
 #[derive(Clone)]
 pub(crate) struct Palette{
- bytes:[u8;QUERY_LIMIT],len:usize,ranked:[Option<Command>;INDEX.len()],count:usize,page:usize,
+ bytes:[u8;QUERY_LIMIT],len:usize,count:usize,page:usize,
+ #[cfg(feature="slint-about")] ranked:[Option<Command>;INDEX.len()],
+ // Only stable static catalog IDs are retained in native result slots.
+ // The command itself is recovered from INDEX after a count check.
+ #[cfg(not(feature="slint-about"))] ranked:[u8;INDEX.len()],
  scope:u8, matching:u8, sort:u8, aliases:bool, before_clear:Option<([u8;QUERY_LIMIT],usize)>,
  #[cfg(not(feature="slint-about"))] cursor:usize,
  #[cfg(not(feature="slint-about"))] before_clear_cursor:usize,
@@ -214,7 +252,9 @@ pub(crate) struct Palette{
 }
 impl Palette{
  pub(crate) fn new()->Self{
-  let mut p=Self{bytes:[0;QUERY_LIMIT],len:0,ranked:[None;INDEX.len()],count:0,page:0,scope:0,matching:0,sort:0,aliases:true,before_clear:None,
+  let mut p=Self{bytes:[0;QUERY_LIMIT],len:0,count:0,page:0,scope:0,matching:0,sort:0,aliases:true,before_clear:None,
+   #[cfg(feature="slint-about")] ranked:[None;INDEX.len()],
+   #[cfg(not(feature="slint-about"))] ranked:[0;INDEX.len()],
    #[cfg(not(feature="slint-about"))] cursor:0,
    #[cfg(not(feature="slint-about"))] before_clear_cursor:0,
    #[cfg(not(feature="slint-about"))] rejected:false,
@@ -237,7 +277,7 @@ impl Palette{
  #[cfg(not(feature="slint-about"))]
  pub(crate) fn preview_match_reason(&self)->Option<&'static [u8]>{
   let row=self.preview?;
-  if !self.ranked[..self.count].contains(&Some(row)){return None;}
+  if !self.has_ranked(row){return None;}
   let query=trim_spaces(self.query());
   if query.is_empty(){return Some(b"NO QUERY");}
   if row.label==query{return Some(b"EXACT MATCH");}
@@ -253,7 +293,7 @@ impl Palette{
  }
  #[cfg(not(feature="slint-about"))]
  pub(crate) fn select(&mut self,command:Command)->Option<Command>{
-  if self.preview.is_some() || !self.ranked[..self.count].contains(&Some(command)){return None;}
+  if self.preview.is_some() || !self.has_ranked(command){return None;}
   if self.review{self.preview=Some(command);None}else{Some(command)}
  }
  #[cfg(not(feature="slint-about"))]
@@ -266,6 +306,24 @@ impl Palette{
  pub(crate) fn cancel_preview(&mut self){self.preview=None;}
  pub(crate) fn query(&self)->&[u8]{&self.bytes[..self.len]}
  pub(crate) fn count(&self)->usize{self.count}
+ #[cfg(not(feature="slint-about"))]
+ pub(crate) fn snapshot(&self)->QuerySnapshot{
+  QuerySnapshot{bytes:self.bytes,len:self.len as u8,cursor:self.cursor as u8,scope:self.scope,matching:self.matching,sort:self.sort,aliases:self.aliases,rejected:self.rejected}
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(crate) fn successful_query(&self,command:Command)->Option<QuerySnapshot>{
+  if self.rejected||trim_spaces(self.query()).is_empty()||!self.has_ranked(command){return None;}
+  let mut saved=self.snapshot();saved.cursor=saved.len;Some(saved)
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(crate) fn recall_query(&mut self,saved:QuerySnapshot){
+  self.bytes=saved.bytes;self.len=usize::from(saved.len);self.cursor=usize::from(saved.cursor);
+  self.scope=saved.scope;self.matching=saved.matching;self.sort=saved.sort;
+  self.aliases=saved.aliases;self.rejected=saved.rejected;
+  self.preview=None;self.page=0;self.before_clear=None;self.previous_edit=None;
+  self.edit_undone=false;self.previous_rules=None;self.rules_undone=false;self.refresh();
+ }
+
  #[cfg(not(feature="slint-about"))]
  pub(crate) fn next_rule_preview(&self,action:Refine)->Option<[u8;15]>{
   if self.preview.is_some()||self.rejected{return None;}
@@ -320,19 +378,41 @@ impl Palette{
   self.page=0;
   self.refresh();
  }
+ #[cfg(not(feature="slint-about"))]
+ fn ranked_at(&self,index:usize)->Option<Command>{
+  if index>=self.count{return None;}
+  INDEX.get(usize::from(*self.ranked.get(index)?)).copied()
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn has_ranked(&self,command:Command)->bool{
+  self.ranked[..self.count].iter().any(|&id|INDEX[usize::from(id)]==command)
+ }
  fn refresh(&mut self){
-  self.ranked.fill(None);self.count=0;
+  self.count=0;
+  #[cfg(feature="slint-about")] self.ranked.fill(None);
   #[cfg(not(feature="slint-about"))]
   if self.rejected{self.relaxation=None;return;}
+  #[cfg(feature="slint-about")]
   for weight in (1..=4).rev(){
    for entry in INDEX{
-    #[cfg(feature="slint-about")]
-    {let app=entry.category==b"APP";if ((self.scope==1&&!app)||(self.scope==2&&app)){continue;}}
-    #[cfg(not(feature="slint-about"))]
-    if !scope_allows(entry,self.scope){continue;}
+    let app=entry.category==b"APP";
+    if (self.scope==1&&!app)||(self.scope==2&&app){continue;}
     if score(entry,self.query(),self.matching,self.aliases)==weight{
-     self.ranked[self.count]=Some(entry);
-     self.count+=1;
+     self.ranked[self.count]=Some(entry);self.count+=1;
+    }
+   }
+  }
+  #[cfg(not(feature="slint-about"))]
+  {
+   // One score per eligible catalog record. Walk the compact weight lanes
+   // in the previous descending order, retaining catalog order for ties.
+   let mut weights=[0u8;INDEX.len()];
+   for (id,entry) in INDEX.into_iter().enumerate(){
+    if scope_allows(entry,self.scope){weights[id]=score(entry,self.query(),self.matching,self.aliases);}
+   }
+   for weight in (1..=4).rev(){
+    for (id,value) in weights.into_iter().enumerate(){
+     if value==weight{self.ranked[self.count]=id as u8;self.count+=1;}
     }
    }
   }
@@ -342,7 +422,8 @@ impl Palette{
    for i in 1..self.count{
     let mut j=i;
     while j>0{
-     let (Some(a),Some(b))=(self.ranked[j-1],self.ranked[j]) else{break;};
+     #[cfg(feature="slint-about")] let (Some(a),Some(b))=(self.ranked[j-1],self.ranked[j]) else{break;};
+     #[cfg(not(feature="slint-about"))] let (a,b)=(INDEX[usize::from(self.ranked[j-1])],INDEX[usize::from(self.ranked[j])]);
      if (asc&&a.label<=b.label)||(!asc&&a.label>=b.label){break;}
      self.ranked.swap(j-1,j);j-=1;
     }
@@ -453,7 +534,8 @@ impl Palette{
  }
  pub(crate) fn item(&self,slot:usize)->Option<Command>{
   if slot>=PAGE_SIZE{return None;}
-  self.ranked.get(self.page*PAGE_SIZE+slot).copied().flatten()
+  #[cfg(feature="slint-about")] {self.ranked.get(self.page*PAGE_SIZE+slot).copied().flatten()}
+  #[cfg(not(feature="slint-about"))] {self.ranked_at(self.page*PAGE_SIZE+slot)}
  }
  pub(crate) fn single(&self)->Option<Command>{
   if self.count==1{self.item(0)}else{None}
@@ -483,6 +565,100 @@ impl Palette{
    display[13]+=self.count.div_ceil(PAGE_SIZE) as u8;
   }
   display
+ }
+}
+
+#[cfg(all(test,not(feature="slint-about")))]
+mod query_history_contract{
+ use super::*;
+ fn typed(query:&[u8])->Palette{let mut p=Palette::new();for &b in query{p.key(b);}p}
+ #[test]
+ fn successful_queries_retain_four_distinct_rules_and_never_capture_invalid_or_blank(){
+  let mut history=QueryHistory::default();
+  let blank=Palette::new();assert!(blank.successful_query(INDEX[0]).is_none());
+  let mut invalid=typed(b"12345678901234567");assert!(invalid.rejected());
+  assert!(invalid.successful_query(INDEX[0]).is_none());
+  invalid.recall_query(blank.snapshot());assert!(!invalid.rejected());
+  let mut p=typed(b"CONSOLE");let command=p.single().unwrap();
+  assert!(p.successful_query(INDEX[0]).is_none());p.place_cursor(2);
+  let first=p.successful_query(command).unwrap();assert_eq!(first.cursor,first.len);
+  history.remember(first);history.remember(first);assert!(history.item(1).is_none());
+  p.refine(Refine::Sort);let second=p.successful_query(command).unwrap();history.remember(second);
+  assert_eq!(history.item(0),Some(second));assert_eq!(history.item(1),Some(first));
+  for q in [b"HELP".as_slice(),b"JOURNAL",b"WORK AREA USAGE"]{
+   let p=typed(q);history.remember(p.successful_query(p.single().unwrap()).unwrap());
+  }
+  assert_eq!(history.items.iter().flatten().count(),4);assert!(!history.items.contains(&Some(first)));
+  assert_eq!(history.item(0).unwrap().query(),b"WORK AREA USAGE");history.clear();assert!(history.item(0).is_none());
+ }
+ #[test]
+ fn recall_recomputes_exact_results_preserving_review_preference_and_no_route(){
+  let mut source=typed(b"OPEN");source.refine(Refine::Scope);source.refine(Refine::Sort);
+  let saved=source.successful_query(source.item(0).unwrap()).unwrap();
+  let mut dest=typed(b"CONSOLE");dest.toggle_review();
+  assert_eq!(dest.select(dest.single().unwrap()),None);assert!(dest.preview().is_some());
+  dest.recall_query(saved);assert!(dest.preview().is_none()&&dest.review_mode());
+  assert_eq!(dest.snapshot(),saved);assert_eq!(dest.count(),source.count());
+  for i in 0..dest.count(){assert_eq!(dest.ranked_at(i),source.ranked_at(i));}
+  assert!(!dest.enabled(Refine::UndoClear));assert!(!dest.enabled(Refine::RecoverRules));
+  for scope in 0..3{for matching in 0..3{for sort in 0..3{for aliases in [true,false]{
+   let mut snap=saved;snap.scope=scope;snap.matching=matching;snap.sort=sort;snap.aliases=aliases;
+   let (label,n)=snap.summary();assert!(n<=label.len());assert!(label[..n].iter().all(|b|b.is_ascii_graphic()||*b==b' '));
+  }}}}
+ }
+}
+
+#[cfg(all(test,not(feature="slint-about")))]
+mod packed_rank_contract {
+ use super::*;
+ fn reference(query:&[u8],scope:u8,matching:u8,sort:u8,aliases:bool)->Vec<Command>{
+  let mut expected=Vec::new();
+  for weight in (1..=4).rev(){for entry in INDEX{
+   if scope_allows(entry,scope)&&score(entry,query,matching,aliases)==weight{expected.push(entry);}
+  }}
+  if sort!=0{expected.sort_by(|a,b|if sort==1{a.label.cmp(b.label)}else{b.label.cmp(a.label)});}
+  expected
+ }
+ #[test]
+ fn packed_ranking_matches_original_complete_stable_catalog_model(){
+  let mut queries=vec![Vec::new(),b" ".to_vec(),b"NO SUCH VIEW".to_vec(),b"VIEW CONTRAST".to_vec(),b"TERMINAL SHELL".to_vec()];
+  for command in INDEX{
+   for text in [command.label,command.keywords]{
+    queries.push(text[..text.len().min(QUERY_LIMIT)].to_vec());
+    for word in text.split(|&b|b==b' '){
+     let n=word.len().min(QUERY_LIMIT);
+     for i in 1..=n{queries.push(word[..i].to_vec());}
+    }
+   }
+  }
+  queries.sort();queries.dedup();
+  let mut p=Palette::new();
+  for query in &queries{
+   p.bytes.fill(0);p.bytes[..query.len()].copy_from_slice(query);p.len=query.len();p.cursor=p.len;
+   for scope in 0..3{for matching in 0..3{for sort in 0..3{for aliases in [true,false]{
+    p.scope=scope;p.matching=matching;p.sort=sort;p.aliases=aliases;p.page=0;p.refresh();
+    let expected=reference(query,scope,matching,sort,aliases);
+    assert_eq!(p.count,expected.len(),"query={query:?} scope={scope} matching={matching} sort={sort} aliases={aliases}");
+    assert_eq!((0..p.count).map(|i|p.ranked_at(i).unwrap()).collect::<Vec<_>>(),expected);
+    for i in 0..INDEX.len(){assert_eq!(p.has_ranked(INDEX[i]),expected.contains(&INDEX[i]));}
+    for page in 0..expected.len().div_ceil(PAGE_SIZE).max(1){
+     p.page=page;for slot in 0..PAGE_SIZE{assert_eq!(p.item(slot),expected.get(page*PAGE_SIZE+slot).copied());}
+    }
+    assert_eq!(p.ranked_at(p.count),None);
+   }}}}
+  }
+  p.rejected=true;p.refresh();assert_eq!(p.count(),0);assert!(p.ranked_at(0).is_none());assert!(!p.has_ranked(INDEX[0]));
+ }
+ #[test]
+ fn rejected_and_replaced_query_cannot_reuse_stale_catalog_ids(){
+  let mut p=Palette::new();assert!(p.has_ranked(INDEX[0]));
+  for &b in b"WORK AREA USAGE"{p.key(b);}
+  let row=p.single().unwrap();assert_eq!(row.target,Target::WindowOverlap);
+  p.key(b'X');p.key(b'Y');assert!(p.rejected());assert_eq!(p.count(),0);
+  assert_eq!(p.select(row),None);assert!(p.preview().is_none());
+  p.key(8);p.key(8);assert_eq!(p.single(),Some(row));
+  p.key(0);for &b in b"CONSOLE"{p.key(b);}
+  assert_eq!(p.single().unwrap().target,Target::Terminal);assert_eq!(p.select(row),None);
  }
 }
 
@@ -799,7 +975,7 @@ mod match_reason {
   ]{
    let mut p=Palette::new();
    for &b in query{p.key(b);}
-   let row=p.ranked[..p.count].iter().flatten().find(|r|r.target==target).copied().unwrap();
+   let row=(0..p.count()).filter_map(|i|p.ranked_at(i)).find(|r|r.target==target).unwrap();
    p.toggle_review();assert_eq!(p.select(row),None);
    assert_eq!(p.preview_match_reason(),Some(reason));
    assert_eq!(p.query(),query);

@@ -72,8 +72,9 @@ The native index contains twenty-six actions, including Open Notes. Search **sty
 open Theme Studio, **recipe shelf** to inspect existing session recipes,
 **walkthrough** for Desktop Tour, **advanced aids** for Access Tools, **grid
 spotlight** for Display Tools, or **live map** for the live overlap
-view. Both keyboard selection and pointer activation use the existing shell
-pages; Back follows each page's usual path. Opening these routes never
+view. Search **work area usage** or **free area** for the same Window Overlap
+view, then choose Usage without changing the layout. Both keyboard selection
+and pointer activation use the existing shell pages; Back follows each page's usual path. Opening these routes never
 applies a theme or recipe, marks a lesson read, toggles an accessibility or
 display setting, changes window focus/positions, or opens a file. The
 normal eight-entry Slint pilot is unchanged.

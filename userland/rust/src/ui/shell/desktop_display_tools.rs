@@ -2,7 +2,7 @@
 use super::{LauncherAction as L, LauncherChoice, SceneRow, SettingsPage, WindowFrame, resolution_label, bare_decimal};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Page { Home, Grid, Spotlight, WorkArea, Overlap, #[cfg(not(feature="slint-about"))] OverlapDetails, #[cfg(not(feature="slint-about"))] Presets, #[cfg(not(feature="slint-about"))] Review(Preset), #[cfg(not(feature="slint-about"))] RedoReview, #[cfg(not(feature="slint-about"))] UndoReview }
+pub(super) enum Page { Home, Grid, Spotlight, WorkArea, Overlap, #[cfg(not(feature="slint-about"))] OverlapDetails, #[cfg(not(feature="slint-about"))] WorkspaceUsage, #[cfg(not(feature="slint-about"))] Presets, #[cfg(not(feature="slint-about"))] Review(Preset), #[cfg(not(feature="slint-about"))] RedoReview, #[cfg(not(feature="slint-about"))] UndoReview }
 #[derive(Clone, Copy)]
 pub(super) enum Action { GridOff, Grid32, Grid64, #[cfg(not(feature="slint-about"))] Grid16, SpotlightOff, SpotlightOn, WorkAreaOff, WorkAreaOn,
     #[cfg(not(feature="slint-about"))] ResetAll,
@@ -71,8 +71,14 @@ const AREA:&[LauncherChoice]=&[
 const OVERLAP:&[LauncherChoice]=&[BACK];
 #[cfg(not(feature="slint-about"))]
 const OVERLAP:&[LauncherChoice]=&[
-    link(32,108,153,Page::Home,b"BACK"),
-    link(195,108,153,Page::OverlapDetails,b"DETAILS"),
+    link(32,108,128,Page::Home,b"BACK"),
+    link(250,108,98,Page::OverlapDetails,b"DETAILS"),
+    link(166,108,78,Page::WorkspaceUsage,b"USAGE"),
+];
+#[cfg(not(feature="slint-about"))]
+const WORKSPACE_USAGE:&[LauncherChoice]=&[
+    link(32,108,153,Page::Overlap,b"BACK"),
+    ((195,108,153,28),L::OpenOrganizer,b"ARRANGE",b""),
 ];
 #[cfg(not(feature="slint-about"))]
 const OVERLAP_DETAILS:&[LauncherChoice]=&[
@@ -121,7 +127,8 @@ const UNDO_REVIEW:[LauncherChoice;2]=[
 #[cfg(not(feature="slint-about"))]
 pub(super) fn preset_focus(from:Option<SettingsPage>,to:SettingsPage)->Option<usize>{
     match (from,to){
-        (_,SettingsPage::DisplayTools(Page::Review(_)|Page::RedoReview|Page::UndoReview))=>Some(0),
+        (_,SettingsPage::DisplayTools(Page::Review(_)|Page::RedoReview|Page::UndoReview|Page::WorkspaceUsage))=>Some(0),
+        (Some(SettingsPage::DisplayTools(Page::WorkspaceUsage)),SettingsPage::DisplayTools(Page::Overlap))=>Some(2),
         (Some(SettingsPage::DisplayTools(Page::RedoReview)),SettingsPage::DisplayTools(Page::Presets))=>Some(4),
         (Some(SettingsPage::DisplayTools(Page::UndoReview)),SettingsPage::DisplayTools(Page::Presets))=>Some(5),
         (Some(SettingsPage::DisplayTools(Page::Review(p))),SettingsPage::DisplayTools(Page::Presets))=>Some(p.index()),
@@ -135,12 +142,14 @@ pub(super) fn applied_focus(preset:Preset)->(SettingsPage,usize){
 }
 impl Page {
     pub(super) fn choices(self)->&'static [LauncherChoice]{match self{Self::Home=>HOME,Self::Grid=>GRID,Self::Spotlight=>SPOT,Self::WorkArea=>AREA,Self::Overlap=>OVERLAP,#[cfg(not(feature="slint-about"))] Self::OverlapDetails=>OVERLAP_DETAILS,
+        #[cfg(not(feature="slint-about"))] Self::WorkspaceUsage=>WORKSPACE_USAGE,
         #[cfg(not(feature="slint-about"))] Self::Presets=>PRESETS,
         #[cfg(not(feature="slint-about"))] Self::Review(p)=>match p{Preset::Focus=>&FOCUS_REVIEW,Preset::Grid=>&GRID_REVIEW,Preset::Quiet=>&QUIET_REVIEW,Preset::Fine=>&FINE_REVIEW},
         #[cfg(not(feature="slint-about"))] Self::RedoReview=>&REDO_REVIEW,
         #[cfg(not(feature="slint-about"))] Self::UndoReview=>&UNDO_REVIEW,
     }}
     pub(super) fn title(self)->&'static [u8]{match self{Self::Home=>b"DISPLAY TOOLS",Self::Grid=>b"WORKSPACE GRID",Self::Spotlight=>b"WINDOW SPOTLIGHT",Self::WorkArea=>b"WORK AREA GUIDE",Self::Overlap=>b"WINDOW OVERLAP",#[cfg(not(feature="slint-about"))] Self::OverlapDetails=>b"OVERLAP DETAILS",
+        #[cfg(not(feature="slint-about"))] Self::WorkspaceUsage=>b"WORK AREA USAGE",
         #[cfg(not(feature="slint-about"))] Self::Presets=>b"DISPLAY PRESETS",
         #[cfg(not(feature="slint-about"))] Self::Review(_)|Self::RedoReview|Self::UndoReview=>b"DISPLAY REVIEW",
     }}
@@ -282,6 +291,18 @@ impl State {
             }
         },
         #[cfg(not(feature="slint-about"))]
+        Page::WorkspaceUsage=>{
+            if let Some((total,used,free,percent))=workspace_usage(_screen_width,h as u16,windows){
+                for (i,(label,value)) in [(b"AREA PX".as_slice(),total),(b"USED PX",used),(b"FREE PX",free),(b"USED PCT",percent)].into_iter().enumerate(){
+                    let off=248-25*i as i32;let enlarged=260-23*i as i32;
+                    show(42,off,42,enlarged,144,label);
+                    let (digits,n)=super::desktop_capacity::decimal(u64::from(value));
+                    show(186,off,190,enlarged,156,&digits[..n]);
+                }
+                show(42,150,42,155,304,b"WINDOW BOUNDS ONLY");
+            }else{show(42,244,42,255,304,b"AREA UNAVAILABLE");}
+        },
+        #[cfg(not(feature="slint-about"))]
         Page::OverlapDetails=>{
             if let Some((covered,visible,total))=rear_areas(front,windows){
                 let (front_app,rear_app)=if front==1{(b"FILES".as_slice(),b"TERMINAL".as_slice())}
@@ -411,6 +432,38 @@ fn rear_areas(front:u8,windows:[WindowFrame;2])->Option<(u32,u32,u32)>{
     let total=u32::from(rear.width)*u32::from(rear.height);
     let covered=u32::from(w)*u32::from(h);
     Some((covered,total.checked_sub(covered)?,total))
+}
+/// Count the union of visible window bounds clipped to the usable work
+/// area (not content, transient overlays or detected physical pixels).
+#[cfg(not(feature="slint-about"))]
+pub(super) fn workspace_usage(width:u16,height:u16,windows:[WindowFrame;2])->Option<(u32,u32,u32,u32)>{
+    let bottom=u32::from(height.checked_sub(42)?);
+    let total=u32::from(width).checked_mul(bottom.checked_sub(48)?)?;
+    if total==0{return None;}
+    let bounds=|w:WindowFrame|{
+        let left=u32::from(w.x).min(u32::from(width));
+        let top=u32::from(w.y).clamp(48,bottom);
+        let right=(u32::from(w.x)+u32::from(w.width)).min(u32::from(width));
+        let end=(u32::from(w.y)+u32::from(w.height)).clamp(48,bottom);
+        if w.minimized{(left,top,left,top)}else{(left,top,right,end)}
+    };
+    let area=|(l,t,r,b):(u32,u32,u32,u32)|r.saturating_sub(l)*b.saturating_sub(t);
+    let a=bounds(windows[0]);let b=bounds(windows[1]);
+    let common=area((a.0.max(b.0),a.1.max(b.1),a.2.min(b.2),a.3.min(b.3)));
+    let used=area(a).checked_sub(common)?.checked_add(area(b))?;
+    let free=total.checked_sub(used)?;
+    let percent=(u64::from(used)*100/u64::from(total)) as u32;
+    Some((total,used,free,percent))
+}
+/// Shared caption for the actual live and proposed work-area maps.
+#[cfg(not(feature="slint-about"))]
+pub(super) fn free_caption(width:u16,height:u16,windows:Option<[WindowFrame;2]>)->([u8;20],usize){
+    let mut label=[b' ';20];label[..8].copy_from_slice(b"FREE PX ");
+    let n=if let Some((_,_,free,_))=windows.and_then(|w|workspace_usage(width,height,w)){
+        let (digits,n)=super::desktop_capacity::decimal(u64::from(free));
+        label[8..8+n].copy_from_slice(&digits[..n]);8+n
+    }else{label[8..12].copy_from_slice(b"NONE");12};
+    (label,n)
 }
 fn mix(a:u32,b:u32,masks:[u32;3])->u32{
     masks.into_iter().fold(a & !(masks[0]|masks[1]|masks[2]),|out,mask|{
@@ -607,6 +660,31 @@ mod tests {
     }
     #[cfg(not(feature="slint-about"))]
     #[test]
+    fn workspace_union_counts_overlap_once_and_clips_to_reserved_chrome(){
+        // Exact independent pixel predicate for a small usable area.
+        fn w(x:u16,y:u16,width:u16,height:u16,minimized:bool)->WindowFrame{
+            WindowFrame{x,y,width,height,minimized}
+        }
+        for a in [w(0,48,4,4,false),w(3,46,5,7,false),w(7,54,5,5,false),w(0,48,4,4,true)]{
+            for b in [w(1,49,4,3,false),w(7,54,2,2,false),w(0,0,10,100,false),w(0,48,8,4,true)]{
+                let expected=(48..56).flat_map(|y|(0..8).map(move|x|(x,y)))
+                    .filter(|&(x,y)|[a,b].into_iter().any(|q|!q.minimized&&x>=q.x&&x<q.x+q.width&&y>=q.y&&y<q.y+q.height)).count() as u32;
+                assert_eq!(workspace_usage(8,98,[a,b]),Some((64,expected,64-expected,expected*100/64)));
+                assert_eq!(workspace_usage(8,98,[b,a]),workspace_usage(8,98,[a,b]));
+            }
+        }
+        let both=[w(0,0,u16::MAX,u16::MAX,false);2];
+        assert_eq!(workspace_usage(u16::MAX,u16::MAX,both),Some((u32::from(u16::MAX)*(u32::from(u16::MAX)-90),u32::from(u16::MAX)*(u32::from(u16::MAX)-90),0,100)));
+        assert_eq!(workspace_usage(640,90,both),None);
+        let (label,n)=free_caption(640,480,None);assert_eq!(&label[..n],b"FREE PX NONE");
+        let (label,n)=free_caption(640,90,Some(both));assert_eq!(&label[..n],b"FREE PX NONE");
+        let (label,n)=free_caption(640,480,Some(both));assert_eq!(&label[..n],b"FREE PX 0");
+        let empty=[w(0,0,u16::MAX,u16::MAX,true);2];
+        let (label,n)=free_caption(u16::MAX,u16::MAX,Some(empty));
+        assert_eq!(&label[..n],format!("FREE PX {}",u32::from(u16::MAX)*(u32::from(u16::MAX)-90)).as_bytes());
+    }
+    #[cfg(not(feature="slint-about"))]
+    #[test]
     fn exact_rear_areas_follow_focus_and_never_change_window_state(){
         use super::super::{Manager,HIGH_CONTRAST};
         let a=WindowFrame{x:45,y:75,width:320,height:240,minimized:false};
@@ -647,6 +725,40 @@ mod tests {
             assert!(m.settings==Some(SettingsPage::DisplayTools(Page::Overlap)));
             assert_eq!(m.launcher_focus,Some(1));
             assert_eq!(m.frame.windows,original);assert_eq!(m.front(),2);
+            m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(2));m.control(b"K\n").unwrap();
+            assert!(m.settings==Some(SettingsPage::DisplayTools(Page::WorkspaceUsage)));assert_eq!(m.launcher_focus,Some(0));
+            let total=u32::from(width)*u32::from(height-90);let used=132975u32;
+            let labels=[(b"AREA PX".as_slice(),total),(b"USED PX",used),(b"FREE PX",total-used),(b"USED PCT",used*100/total)];
+            for large in [false,true]{
+                if large{m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+                for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+                    m.access=access;
+                    for (i,(label,value)) in labels.into_iter().enumerate(){
+                        let text=value.to_string();
+                        for (x,span,bytes) in [(42usize,144usize,label),(if large{190}else{186},156,text.as_bytes())]{
+                            let off=if large{260-23*i}else{248-25*i};let scale=if large&&bytes.len()*18<=span{3}else{2};let pitch=if bytes.len()*scale*6<=span{scale*6}else{scale*5+1};
+                            for dy in 0..if large{21}else{14}{
+                                let mut actual=vec![0;width as usize];m.render_row(height-off as u16+dy as u16,&mut actual,MASKS,|_,_,_|Some(())).unwrap();
+                                for dx in 0..span{
+                                    let (index,bit)=(dx/pitch,dx%pitch);
+                                    let lit=index<bytes.len()&&bit<5*scale&&super::super::font::glyph(bytes[index])[dy/if large{3}else{2}]&(1<<(4-bit/scale))!=0;
+                                    assert_eq!(actual[x+dx]==ink,lit,"workspace {width} {label:?} {dx},{dy}");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            m.control(b"K\n").unwrap();assert!(m.settings==Some(SettingsPage::DisplayTools(Page::Overlap)));assert_eq!(m.launcher_focus,Some(2));
+            let [a,b]=200u16.to_le_bytes();let [c,d]=(height-94).to_le_bytes();for buttons in [1,0]{m.control(&[b'M',a,b,c,d,buttons]).unwrap();}
+            assert!(m.settings==Some(SettingsPage::DisplayTools(Page::WorkspaceUsage)));
+            assert_eq!(m.frame.windows,original);assert_eq!(m.front(),2);
+            m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+            assert!(m.organizer.page==Some(super::super::OrganizerPage::Home));
+            let [a,b]=500u16.to_le_bytes();let [c,d]=(height-180).to_le_bytes();
+            for buttons in [1,0]{m.control(&[b'M',a,b,c,d,buttons]).unwrap();}
+            assert!(m.settings==Some(SettingsPage::DisplayTools(Page::WorkspaceUsage)));
+            assert_eq!(m.launcher_focus,Some(1));assert_eq!(m.frame.windows,original);assert_eq!(m.front(),2);
         }
     }
     #[test]

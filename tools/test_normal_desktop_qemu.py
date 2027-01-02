@@ -545,6 +545,11 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                             "covered": (186,210,144), "uncovered": (186,190,144),
                             "total": (186,170,144), "units": (42,150,294)}[name]
         y = height - offset
+    elif field.startswith("workspace-usage-"):
+        suffix=field.removeprefix("workspace-usage-")
+        x, offset, count = {"area": (186,248,156), "used": (186,223,156), "free": (186,198,156),
+                            "percent": (186,173,156), "units": (42,150,304)}[suffix]
+        y=height-offset
     elif field == "favorite-order-undo":
         x, y, count = 42, height - 225, 144
     elif field == "style-compare-changes":
@@ -634,7 +639,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                          "help-pointer-access": (245, 264)}[field]
         x, y = 42, height - offset
     elif field.startswith("placement-map-"):
-        x, offset, count = {"live": (42,269,144), "proposed": (338,269,192), "empty": (338,218,204), "legend": (42,82,252), "status": (42,104,370)}[field.removeprefix("placement-map-")]
+        x, offset, count = {"live": (42,269,144), "proposed": (338,269,192), "empty": (338,218,204), "legend": (42,82,252), "status": (42,104,370), "free-live": (36,171,276), "free-proposed": (332,171,276)}[field.removeprefix("placement-map-")]
         y = height - offset
     elif field in ("organizer-drag-snap-off","organizer-drag-snap-on"):
         x,y,count=234,height-80,144 if field.endswith("-on") else 156
@@ -1056,7 +1061,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected", "organizer-drag-snap-on", "organizer-drag-lock-files-on", "drag-settings-snap-on", "drag-settings-files-locked", "drag-settings-term-locked")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-ratio-", "decimal-record-memory-", "decimal-summary-", "decimal-stats-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "percent-review-", "percent-summary-", "transform-recovery-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
+    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "workspace-usage-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-ratio-", "decimal-record-memory-", "decimal-summary-", "decimal-stats-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "percent-review-", "percent-summary-", "transform-recovery-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "palette-visibility-result",
@@ -1126,6 +1131,34 @@ def verify_session_entry_title(image: tuple[int, int, bytes],
     if not 1 <= slot <= total:
         raise AssertionError("session detail has no matching retained list entry")
     verify_text_pixels(image, "status-tray-title", f"{title}  ENTRY {slot}/{total}")
+
+
+def free_work_area_pixels(width: int, height: int, rectangles: tuple) -> int:
+    """Independent map oracle: clipped visible union, excluding shell chrome."""
+    if width <= 0 or height <= 90 or len(rectangles) != 2:
+        raise ValueError("invalid work-area geometry")
+    clipped = []
+    for x, y, w, h, minimized in rectangles:
+        if w < 0 or h < 0:
+            raise ValueError("negative window extent")
+        if minimized:
+            continue
+        left, top = max(0, x), max(48, y)
+        right, bottom = min(width, x + w), min(height - 42, y + h)
+        if right > left and bottom > top:
+            clipped.append((left, top, right, bottom))
+    occupied = sum((r - l) * (b - t) for l, t, r, b in clipped)
+    if len(clipped) == 2:
+        a, b = clipped
+        occupied -= max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
+    return width * (height - 90) - occupied
+
+
+def verify_map_free(image, live: tuple, proposed: tuple | None) -> None:
+    w, h = image[:2]
+    for side, rectangles in (("live", live), ("proposed", proposed)):
+        value = "NONE" if rectangles is None else str(free_work_area_pixels(w, h, rectangles))
+        verify_text_pixels(image, "placement-map-free-" + side, "FREE PX " + value)
 
 
 def verify_layout_review_header(image: tuple[int,int,bytes]) -> None:
@@ -5735,6 +5768,27 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
                 verify_text_pixels(returned,f"overlap-detail-{name}",str(value))
             click(center, (100, height - 94))
             verify_text_pixels(shot("window-overlap-details-back"), "settings-title", "WINDOW OVERLAP")
+            click(center,(205,height-94))
+            work=shot("window-workspace-usage")
+            verify_text_pixels(work,"settings-title","WORK AREA USAGE")
+            # Independent rectangular geometry: both live windows are
+            # admitted within the work area, the intersection is counted once.
+            work_area=width*(height-90)
+            used=2*ww*wh-covered
+            for label,value in (("area",work_area),("used",used),("free",work_area-used),("percent",used*100//work_area)):
+                verify_text_pixels(work,"workspace-usage-"+label,str(value))
+            verify_text_pixels(work,"workspace-usage-units","WINDOW BOUNDS ONLY")
+            verify_text_pixels(work,"desktop-active-app","FILES ACTIVE")
+            click(center,(270,height-94))
+            verify_text_pixels(shot("window-workspace-usage-arrange"),"organizer-title","WINDOW ORGANIZER")
+            click(center,(500,height-180))
+            returned_usage=shot("window-workspace-usage-arrange-back")
+            verify_text_pixels(returned_usage,"settings-title","WORK AREA USAGE")
+            verify_text_pixels(returned_usage,"desktop-active-app","FILES ACTIVE")
+            for label,value in (("area",work_area),("used",used),("free",work_area-used),("percent",used*100//work_area)):
+                verify_text_pixels(returned_usage,"workspace-usage-"+label,str(value))
+            click(center,(100,height-94))
+            verify_text_pixels(shot("window-workspace-usage-back"),"settings-title","WINDOW OVERLAP")
             click(center, (150, height - 94))
             verify_text_pixels(shot("window-arrangement-back"), "settings-title", "DISPLAY TOOLS")
         acknowledged_key(session, "a", "R031.1 application launcher CLOSED" if field == "appearance-title" else "desktop Settings closed")
@@ -5751,6 +5805,39 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(recent, "settings-title", "RECENT COMMANDS", (0, -35))
     verify_text_pixels(recent, "search-files", "WINDOW OVERLAP", (0, -85))
     verify_text_pixels(recent, "search-files", "DISPLAY TOOLS", (0, -53))
+    # Recall a real prior search without dispatch, then restore the parked
+    # query. Clearing query history must not alter recent command routes.
+    click(center, (100, height - 273))
+    queries = shot("query-history")
+    verify_text_pixels(queries, "settings-title", "RECENT QUERIES", (0, -35))
+    verify_text_pixels(queries, "search-files", "LIVE MAP", (0, -85))
+    verify_text_pixels(queries, "search-files", "GRID SPOTLIGHT", (0, -53))
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
+    verify_text_pixels(shot("query-history-summary"), "palette-recent-detail", "ALL SMART BEST ALIAS")
+    acknowledged_key(session, "ret", selected)
+    recalled = shot("query-recalled")
+    verify_text_pixels(recalled, "search-query", "LIVE MAP", (0, -81))
+    verify_text_pixels(recalled, "search-files", "WINDOW OVERLAP", (0, -85))
+    verify_text_pixels(recalled, "desktop-active-app", "FILES ACTIVE")
+    click(center, (190, height - 80))
+    click(center, (100, height - 273))
+    click(center, (100, height - 273))
+    restored = shot("query-undo")
+    verify_text_pixels(restored, "search-query", "HELP", (0, -81))
+    verify_text_pixels(restored, "search-files", "SHORTCUTS", (0, -85))
+    click(center, (190, height - 80))
+    click(center, (100, height - 273))
+    click(center, (270, height - 273))
+    clear = shot("query-clear-confirm")
+    verify_text_pixels(clear, "settings-title", "CLEAR QUERIES?", (0, -35))
+    verify_text_pixels(clear, "palette-review-effect", "NO APP OR FILE CHANGES")
+    click(center, (100, height - 80))
+    verify_text_pixels(shot("query-clear-cancel"), "search-files", "LIVE MAP", (0, -85))
+    click(center, (270, height - 273))
+    click(center, (270, height - 80))
+    verify_text_pixels(shot("query-cleared"), "palette-recent-detail", "NO RECENT QUERIES")
+    click(center, (100, height - 80))
+    verify_text_pixels(shot("query-cleared-recent-preserved"), "search-files", "WINDOW OVERLAP", (0, -85))
     click(center, (100, height - 178))
     preview = shot("recent-preview")
     verify_text_pixels(preview, "settings-title", "COMMAND REVIEW", (0, -35))
@@ -7653,6 +7740,10 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     win_h = min(max(height * 50 // 100, 294), 822, height - 110)
     positioned_x = width - win_w + 4
     positioned_y = height - 42 - win_h + 1
+    term_origin = (width-win_w-36, height-win_h-65)
+    def bounds(front=(45,75), rear=term_origin):
+        return ((*front,win_w,win_h,False),(*rear,win_w,win_h,False))
+    moved_bounds=bounds((width-win_w,height-42-win_h))
     # Preview uses nine presets without moving either app. Keep the
     # cursor off the inspected coordinate/status lanes while retaining every glyph check.
     def park_preview():
@@ -7678,6 +7769,9 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(empty_map, "placement-map-proposed", "PROPOSED WINDOWS")
     verify_text_pixels(empty_map, "placement-map-empty", "NO VALID PROPOSAL")
     verify_text_pixels(empty_map, "placement-map-legend", "FRONT SOLID REAR DASH")
+    click(480,295);park_preview()
+    verify_map_free(shot("placement-map-free-empty"),bounds(),None)
+    click(480,295);park_preview()
     if color_at(empty_map, 32, height - 244) != bytes((38, 53, 80)):
         raise AssertionError("Live map border is missing")
     if color_at(empty_map, 328, height - 244) == bytes((38, 53, 80)):
@@ -7705,6 +7799,9 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(mapped, "placement-map-live", "LIVE WINDOWS")
     verify_text_pixels(mapped, "placement-map-proposed", "PROPOSED WINDOWS")
     verify_text_pixels(mapped, "placement-map-legend", "FRONT SOLID REAR DASH")
+    click(480,295);park_preview()
+    verify_map_free(shot("placement-map-free-comparison"),bounds(),moved_bounds)
+    click(480,295);park_preview()
     for left, x, y in ((32, 45, 75), (328, width-win_w, height-42-win_h)):
         map_top = height - 244
         map_x = left + 2 + x * 280 // width
@@ -7778,6 +7875,9 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(saved_map, "placement-map-live", "LIVE WINDOWS")
     verify_text_pixels(saved_map, "placement-map-proposed", "SAVED PROJECTION")
     verify_text_pixels(saved_map, "placement-map-legend", "FRONT SOLID REAR DASH")
+    click(480,295);park_preview()
+    verify_map_free(shot("saved-layout-map-free"),moved_bounds,bounds())
+    click(480,295);park_preview()
     for left, x, y in ((32, width-win_w, height-42-win_h), (328,45,75)):
         mx = left+2+x*280//width
         my = height-244+2+y*62//height
@@ -7852,6 +7952,9 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(pair_map,"organizer-title","PAIR MAP")
     verify_text_pixels(pair_map,"placement-map-status","REVIEW BEFORE APPLY")
     verify_text_pixels(pair_map,"placement-map-proposed","PROPOSED WINDOWS")
+    click(480,295);park_preview()
+    verify_map_free(shot("pair-fit-swap-map-free"),bounds(),bounds(term_origin,(45,75)))
+    click(480,295);park_preview()
     for left,x,y in ((32,45,75),(328,tx,ty)):
         map_top=height-244
         map_x=left+2+x*280//width

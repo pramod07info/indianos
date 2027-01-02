@@ -55,6 +55,28 @@ class NativePaletteScopeInventory(unittest.TestCase):
                 harness.native_palette_scope_counts(invalid)
 
 
+class FreeWorkAreaMapEvidence(unittest.TestCase):
+    def test_independent_union_matches_deduplicated_pixel_set(self):
+        cases = ((0,44,10,8,False),(4,50,8,5,False),(-5,46,10,9,False),
+                 (100,100,0,0,False),(1,50,5,5,True))
+        for a in cases:
+            for b in cases:
+                expected = {(x,y) for x in range(12) for y in range(48,58)
+                            if not any(not z[4] and z[0]<=x<z[0]+z[2] and z[1]<=y<z[1]+z[3] for z in (a,b))}
+                self.assertEqual(harness.free_work_area_pixels(12,100,(a,b)),len(expected))
+        for bad in ((0,100,cases[:2]),(12,90,cases[:2]),(12,100,cases[:1]),(12,100,((0,0,-1,1,False),cases[0]))):
+            with self.assertRaises(ValueError):
+                harness.free_work_area_pixels(*bad)
+
+    def test_no_proposal_is_not_zero_or_live_geometry(self):
+        image = (640,480,b"")
+        live = ((45,75,338,294,False),(266,121,338,294,False))
+        with patch.object(harness,"verify_text_pixels") as check:
+            harness.verify_map_free(image,live,None)
+        self.assertEqual(check.call_args_list[1].args,(image,"placement-map-free-proposed","FREE PX NONE"))
+        self.assertEqual(check.call_args_list[0].args[2],"FREE PX "+str(harness.free_work_area_pixels(640,480,live)))
+
+
 class SessionEntryTitleEvidence(unittest.TestCase):
     @staticmethod
     def frame(size, titles):

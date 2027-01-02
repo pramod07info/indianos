@@ -169,7 +169,7 @@ and the strict verifier for four named frame directories:
 python3 tools/verify_native_shell_frame_profiles.py \
   --profile rust196-s=frames-196-s --profile rust196-z=frames-196-z \
   --profile rust101-s=frames-101-s --profile rust101-z=frames-101-z \
-  --expected-per-view 289 --output native-shell-four-profiles.json
+  --expected-per-view 303 --output native-shell-four-profiles.json
 ```
 
 The measured checkpoint contained 250 scenarios per viewport; the later
@@ -181,7 +181,8 @@ including the complete block and custom-size journeys. Duration
 arithmetic adds seven further scenarios per viewport, making the current
 strict host contract 287 per viewport before Compare Fit. The latter adds
 two frames per viewport (four-preset spare/shortfall and return to Counts),
-bringing the strict receipt to 289. It is purely hypothetical arithmetic
+bringing that checkpoint to 289 per viewport. Work-area Usage and return add
+two further frames, and the Arrange/return journey then adds two more, requiring 293 per viewport. Block Fit is purely hypothetical arithmetic
 over the independently entered forward payload and reverse capacity.
 Unsigned values are spare bytes, a minus prefix means shortfall, and
 zero is exact fit; missing or overflowing values are explicit, never
@@ -198,3 +199,84 @@ guest journey and must agree with the existing baseline frame receipt.
 A missing, extra, truncated or changed frame fails early. This is
 additional host verification, never a replacement for the existing
 physical-input QEMU, recovery and selected-volume checks.
+
+### Native Notes: exact streamed document pages
+
+The private 40/256-byte multiline editor previously materialized up to
+257 row records for common caret, pointer and selection operations. The
+native path now scans bounded rows and retains only the visible two rows
+and exact page total. Navigation preserves the original cursor semantics:
+a hard LF at cell 20 is distinct from a soft wrap, the final empty row is
+retained, and a selected real LF highlights its blank cell. Invalid rows
+and columns fail before offset arithmetic. Existing Save/Verify/Copy
+confirmation and text/storage authority are unchanged.
+
+The isolated host benchmark runs real selection, pointer placement,
+vertical movement, preview, page navigation and cancel on dense LF,
+wide text and mixed 256-byte drafts, with identical complete-field and
+selection-mask checksums. Seven alternating pairs using the same source
+and `-C opt-level=z -C lto=fat -C codegen-units=1` measured:
+
+| Input | Rust 1.96 median before / after | Rust 1.101 median before / after |
+| --- | ---: | ---: |
+| Dense LF | 64,178 / 27,988 µs | 64,461 / 24,273 µs |
+| Wide text | 51,655 / 12,207 µs | 52,086 / 10,313 µs |
+| Mixed line breaks | 30,541 / 12,037 µs | 31,156 / 10,495 µs |
+
+These are 2.29–5.05× scoped host interaction speedups, not physical
+device, QEMU or OS-wide timing. The native PID3 image must still obey its
+unchanged 128-page image-and-stack limit. No page allowance is increased.
+The previous 2,728-field-set navigation receipt is retained byte-for-byte.
+The additional 954 exact page/selection records (55,518 bytes, SHA-256
+`d97b3a440a4b8cd7227d2c7cafcf33572b39211b6ce6383bb4e3afe8be1f8389`)
+retain legitimate empty rows, the document-face flags and every
+selection mask in both host profiles. CI verifies complete records and
+exact equality before the pre-existing physical-input QEMU journey.
+These host receipts are not a replacement for guest acceptance.
+
+### QEMU harness: fresh captures and bounded idle polling
+
+A screendump now has to create a fresh sibling file. The harness validates
+the complete P6 payload and only then replaces the scenario capture, so a
+missing or malformed dump cannot be satisfied by an earlier screenshot.
+The prior frame and malformed pending sample remain available on failure.
+
+The serial drain preserves the full requested settle interval, the
+append-only serial transcript, split fatal-marker checks and output cap.
+Each selector timeout is bounded by the remaining time instead of
+overshooting by an additional full poll. An idle-pipe host benchmark
+(`tools/benchmark_serial_drain.py --duration 0.1 --repeats 5`, seven
+alternating baseline/candidate pairs) measured median 160.39 ms before
+and 100.39 ms after, with every sample at least the requested 100 ms.
+This is a host-idle polling result, not a measured QEMU runtime reduction.
+The physical guest path retains fresh per-event acknowledgments, explicit
+settle times and the complete screenshot and storage checks.
+
+### Native command search: compact ranks and exact stable order
+
+The native command palette retains catalog IDs instead of copies of each
+command. The catalog is unchanged. Scoring is performed once per eligible
+entry per search; stable score ordering, case-insensitive alphabetical
+ordering, category and alias policy, match reasons and page coverage are
+preserved. Slint's opt-in path remains separate.
+
+The isolated seven-pair host benchmark uses the same checked query and
+route sequence before and after, with production-style z/fat-LTO. The
+palette value changed from 1,936 to 232 bytes (87.99% smaller). Median
+microseconds from the real host ranking loop were:
+
+| Query | Rust 1.96 before / after | Rust 1.101 before / after |
+| --- | ---: | ---: |
+| Broad | 91,364 / 37,806 | 88,024 / 33,006 |
+| Alias | 174,951 / 59,182 | 175,400 / 54,548 |
+| Missing | 164,433 / 55,937 | 151,519 / 57,508 |
+| App | 81,395 / 26,705 | 78,060 / 25,744 |
+
+This is a 2.42–3.22× scoped host improvement, not a guest or overall OS
+speed claim. The exact independent rank receipt covers 810 query/rule
+states, including overflow, empty rankings and page boundaries. Its
+237,042 bytes matched the original catalog policy across the two
+compilers and baseline/size-optimized profiles, SHA-256
+`dcde7ca19883270191c78d6c7441fe587b4c0bb03eec0114e4072efa40ce1cd1`.
+The verifier rejects missing/extra page records and wrong route IDs.
+The CI contract retains physical-input QEMU and exact rendered states.

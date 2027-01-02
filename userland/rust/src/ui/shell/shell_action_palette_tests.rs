@@ -333,6 +333,8 @@ fn new_native_command_routes_do_not_apply_settings_or_open_app_content(){
   (b"advanced aids",CommandTarget::AccessTools),
   (b"grid spotlight",CommandTarget::DisplayTools),
   (b"live map",CommandTarget::WindowOverlap),
+  (b"work area usage",CommandTarget::WindowOverlap),
+  (b"free area",CommandTarget::WindowOverlap),
  ]{
   for by_pointer in [false,true]{
    let mut m=manager();
@@ -1540,7 +1542,11 @@ fn recent_remove_confirm_restore_and_expire_never_reorder_queries_or_clients(){
   assert!(m.command_preview().is_none());assert!(m.recent_open());
   assert_eq!(m.command_palette().unwrap().query(),b"HELP");assert_eq!(m.command_palette().unwrap().page_status(),page);
   assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),front);assert!(!m.open_notes);
-  m.control(&[b'K',0x10]).unwrap();m.control(b"K\n").unwrap();
+  m.control(&[b'K',0x10]).unwrap();
+  assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::QueryOpen));
+  m.control(&[b'K',0x10]).unwrap();
+  assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::RecentRestore));
+  m.control(b"K\n").unwrap();
   assert_eq!(m.recent_commands,recent);assert!(m.recent_removal.is_none());
   // A pending request is discarded on input loss, not converted to a removal.
   click(&mut m,100,height-178);click(&mut m,250,height-57);m.control(b"Q\0").unwrap();
@@ -2427,4 +2433,142 @@ fn command_visibility_pin_reuses_exact_existing_modal_route_without_mutating_win
  m.run_quick_action(Pin::WindowVisibility.action().unwrap());
  assert_eq!(m.organizer.page,Some(OrganizerPage::Visibility));
  assert_eq!(m.frame.windows,before.windows);assert_eq!(m.front(),before.front);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn recent_query_view_records_only_explicit_route_choices_and_recalls_without_launch(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  let commands=|m:&mut Manager,q:&[u8]|{app_search(m);click(m,260,height-240);type_bytes(m,q);};
+  let history=|m:&mut Manager|{click(m,190,height-80);assert!(m.recent_open());click(m,100,height-273);assert!(m.query_open());};
+  for q in [b"help".as_slice(),b"console",b"live map"]{
+   commands(&mut m,q);m.control(b"K\n").unwrap();if m.launcher_mode()!=0{m.control(b"Ka").unwrap();}
+  }
+  assert_eq!(m.query_history.item(0).unwrap().query(),b"LIVE MAP");
+  assert_eq!(m.query_history.item(1).unwrap().query(),b"CONSOLE");
+  assert_eq!(m.query_history.item(2).unwrap().query(),b"HELP");
+  // Selecting a preview but canceling it does not record a query.
+  commands(&mut m,b"resolution");click(&mut m,285,height-57);m.control(b"K\n").unwrap();
+  assert!(m.command_preview().is_some());click(&mut m,100,height-80);m.control(b"Ka").unwrap();
+  assert_eq!(m.query_history.item(0).unwrap().query(),b"LIVE MAP");
+  commands(&mut m,b"open files");
+  let prior=m.command_palette().unwrap().snapshot();let old_page=m.command_palette().unwrap().page_status();
+  let geometry=m.frame.windows;let front=m.front();let recent=m.recent_commands;
+  history(&mut m);
+  // Unfocused Enter and direct typing are inert in the history modal.
+  m.control(b"K\n").unwrap();m.control(b"Qx").unwrap();assert!(m.query_open());
+  assert_eq!(m.command_palette().unwrap().snapshot(),prior);
+  m.control(b"K\t").unwrap();assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::QuerySlot(0)));
+  m.control(b"K\n").unwrap();
+  assert!(!m.query_open());assert_eq!(m.command_palette().unwrap().query(),b"LIVE MAP");
+  assert_eq!(m.command_palette().unwrap().single().unwrap().target,CommandTarget::WindowOverlap);
+  assert!(m.settings.is_none());assert!(!m.open_notes);
+  assert_eq!(m.frame.windows,geometry);assert_eq!(m.front(),front);assert_eq!(m.recent_commands,recent);
+  history(&mut m);assert!(m.query_can_undo());click(&mut m,100,height-273);
+  assert!(!m.query_open());assert_eq!(m.command_palette().unwrap().snapshot(),prior);assert_eq!(m.command_palette().unwrap().page_status(),old_page);
+  history(&mut m);click(&mut m,100,height-177);assert_eq!(m.command_palette().unwrap().query(),b"CONSOLE");
+  type_bytes(&mut m,b"x");history(&mut m);assert!(!m.query_can_undo());
+  click(&mut m,270,height-273);assert!(m.query_clear());
+  m.control(b"K\n").unwrap();assert!(m.query_clear());assert!(m.query_history.item(0).is_some());
+  click(&mut m,100,height-80);assert!(m.query_open()&&!m.query_clear());
+  click(&mut m,270,height-273);click(&mut m,270,height-80);
+  assert!(m.query_open()&&!m.query_clear());assert!(m.query_history.item(0).is_none());
+  assert_eq!(m.recent_commands,recent);assert_eq!(m.frame.windows,geometry);assert_eq!(m.front(),front);
+  click(&mut m,100,height-80);assert!(m.recent_open());click(&mut m,100,height-80);
+  assert_eq!(m.command_palette().unwrap().query(),b"CONSOLEX");
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn recent_query_review_glyphs_are_complete_at_both_sizes_and_contrast_modes(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  app_search(&mut m);click(&mut m,260,height-240);type_bytes(&mut m,b"work area usage");
+  m.control(b"K\n").unwrap();m.control(b"Ka").unwrap();
+  app_search(&mut m);click(&mut m,260,height-240);click(&mut m,190,height-80);click(&mut m,100,height-273);
+  m.control(b"K\t").unwrap();
+  pointer_for_query_test(&mut m,width-8,100);
+  let verify=|m:&Manager,large:bool,ink:u32,label:&[u8]|{
+   let scale=if large&&label.len()*18<=306{3}else{2};let pitch=if label.len()*scale*6<=306{scale*6}else{scale*5+1};
+   for dy in 0..if large{21}else{14}{
+    let y=height-249+dy as u16;let mut actual=vec![0;width as usize];
+    m.render_row(y,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+    for dx in 0..306{
+     let (i,bit)=(dx/pitch,dx%pitch);
+     let lit=i<label.len()&&bit<5*scale&&font::glyph(label[i])[dy/if large{3}else{2}]&(1<<(4-bit/scale))!=0;
+     assert_eq!(actual[42+dx]==ink,lit,"query summary {width} {label:?} {dx},{dy}");
+    }
+   }
+  };
+  for large in [false,true]{
+   if large{m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);m.launcher_focus=Some(0);}
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;verify(&m,large,ink,b"ALL SMART BEST ALIAS");
+   }
+  }
+  assert_eq!(m.query_history.item(0).unwrap().query(),b"WORK AREA USAGE");
+  assert!(m.query_open());assert!(m.command_preview().is_none());
+ }
+}
+#[cfg(not(feature="slint-about"))]
+fn pointer_for_query_test(m:&mut Manager,x:u16,y:u16){
+ let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn query_clear_input_loss_preserves_history_but_replacement_compositor_never_inherits_it(){
+ for (w,h) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&w.to_le_bytes());wire[10..12].copy_from_slice(&h.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  app_search(&mut m);click(&mut m,260,h-240);type_bytes(&mut m,b"console");m.control(b"K\n").unwrap();
+  if m.launcher_mode()!=0{m.control(b"Ka").unwrap();}
+  let saved=m.query_history.item(0).unwrap();let recent=m.recent_commands;
+  let windows=m.frame.windows;
+  app_search(&mut m);click(&mut m,260,h-240);type_bytes(&mut m,b"help");
+  click(&mut m,190,h-80);click(&mut m,100,h-273);click(&mut m,270,h-273);
+  assert!(m.query_clear());
+  m.control(b"Q\0").unwrap();
+  assert!(!m.query_clear()&&!m.query_open());assert_eq!(m.query_history.item(0),Some(saved));
+  assert_eq!(m.recent_commands,recent);assert_eq!(m.frame.windows,windows);
+  let replacement=Manager::new(&m.wire()).unwrap();
+  assert!(replacement.query_history.item(0).is_none());assert!(!replacement.query_open());
+  assert!(!replacement.query_can_undo());
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn query_history_keyboard_clear_has_distinct_cancel_and_commit_stops(){
+ for (w,h) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&w.to_le_bytes());wire[10..12].copy_from_slice(&h.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  app_search(&mut m);click(&mut m,260,h-240);type_bytes(&mut m,b"console");m.control(b"K\n").unwrap();
+  if m.launcher_mode()!=0{m.control(b"Ka").unwrap();}
+  let saved=m.query_history.item(0).unwrap();let recent=m.recent_commands;
+  app_search(&mut m);click(&mut m,260,h-240);type_bytes(&mut m,b"help");
+  let original=m.command_palette().unwrap().snapshot();
+  click(&mut m,190,h-80);
+  m.control(&[b'K',0x10]).unwrap();assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::QueryOpen));
+  m.control(b"K\n").unwrap();assert!(m.query_open());
+  m.control(&[b'K',0x10]).unwrap();assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::QueryClear));
+  m.control(b"K\n").unwrap();assert!(m.query_clear());
+  m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+  assert!(m.query_open()&&!m.query_clear());assert_eq!(m.query_history.item(0),Some(saved));
+  m.control(&[b'K',0x10]).unwrap();m.control(b"K\n").unwrap();
+  assert!(m.query_clear());
+  m.control(&[b'K',0x10]).unwrap();m.control(b"K\n").unwrap();
+  assert!(m.query_open()&&!m.query_clear());assert!(m.query_history.item(0).is_none());
+  assert_eq!(m.recent_commands,recent);assert_eq!(m.command_palette().unwrap().snapshot(),original);
+ }
 }

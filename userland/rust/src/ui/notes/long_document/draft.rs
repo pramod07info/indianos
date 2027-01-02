@@ -1,7 +1,7 @@
 //! Minimal in-memory multiline document editing candidate. No broker,
 //! filesystem, renderer, or application authority. Reuse the shared
 //! validated body and exact document row model.
-use super::{supported_text_bytes,Body,BODY_LIMIT,document_view::BoundedLayout,fragmented::MAX_DOCUMENT,snapshot::Text};
+use super::{supported_text_bytes,Body,BODY_LIMIT,document_view::{BoundedLayout,RowStream,locate_direct,stream_offset},fragmented::MAX_DOCUMENT,snapshot::Text};
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 struct State<const CAP:usize>{bytes:[u8;CAP],len:usize,cursor:usize}
 impl<const CAP:usize> State<CAP>{
@@ -38,19 +38,17 @@ impl<const CAP:usize,const ROWS:usize> BoundedDraft<CAP,ROWS>{
         self.live.cursor=offset;self.vertical_column=None;true
     }
     pub fn place_row(&mut self,row:usize,column:usize)->bool{
-        let Some(next)=self.layout().offset(row,column) else{return false;};
+        let Some(next)=stream_offset(self.bytes(),row,column) else{return false;};
         self.place(next)
     }
     pub fn vertical(&mut self,delta:i32)->bool{
-        let rows=self.layout();
-        let (row,col)=rows.locate(self.live.cursor).expect("cursor invariant");
+        let (row,col)=locate_direct(self.bytes(),self.live.cursor).expect("cursor invariant");
         let target=(row as i32).saturating_add(delta);
-        if target<0||target as usize>=rows.rows().len(){return false;}
-        let target=target as usize;
+        if target<0{return false;}
+        let Some(span)=RowStream::new(self.bytes()).nth(target as usize)else{return false;};
         let goal=self.vertical_column.unwrap_or(col);
-        let span=rows.rows()[target];
         let width=usize::from(span.end-span.start);
-        self.live.cursor=rows.offset(target,goal.min(width)).expect("valid row");
+        self.live.cursor=usize::from(span.start)+goal.min(width);
         self.vertical_column=Some(goal);
         true
     }

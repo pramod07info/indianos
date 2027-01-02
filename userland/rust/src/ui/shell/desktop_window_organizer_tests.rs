@@ -621,6 +621,53 @@ fn placement_map_renders_actual_projected_geometry_and_hides_invalid_proposal(){
 
 #[cfg(not(feature="slint-about"))]
 #[test]
+fn placement_map_free_area_is_exact_read_only_with_large_and_contrast_labels(){
+ use super::{HIGH_CONTRAST,font};
+ fn free(frame:DesktopFrame)->u32{
+  let mut n=0;
+  for y in 48..frame.height-42{for x in 0..frame.width{
+   if !frame.windows.iter().any(|w|!w.minimized&&x>=w.x&&y>=w.y&&u32::from(x)<u32::from(w.x)+u32::from(w.width)&&u32::from(y)<u32::from(w.y)+u32::from(w.height)){n+=1;}
+  }}
+  n
+ }
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut m=Manager::new(&fixture(width,height).wire()).unwrap();
+  click(&mut m,602,height-25);click(&mut m,470,height-255);click(&mut m,470,height-72);
+  click(&mut m,470,height-181);click(&mut m,470,height-295);
+  let live=state(&m);let mut next=live;
+  WindowOrganizer::apply_positions(&mut next,m.organizer.proposed_placement(&m.frame).unwrap());
+  let verify=|m:&Manager,large:bool,ink:u32,right:&str|{
+   let left=format!("FREE PX {}",free(live));
+   for (x,label) in [(36usize,left.as_str()),(332,right)]{
+    let off=171;let scale=if large&&label.len()*18<=276{3}else{2};let pitch=if label.len()*scale*6<=276{scale*6}else{scale*5+1};
+    for dy in 0..if large{21}else{14}{
+     let mut actual=vec![0;width as usize];m.render_row(height-off+dy as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     for dx in 0..276{
+      let (i,bit)=(dx/pitch,dx%pitch);
+      let lit=i<label.len()&&bit<5*scale&&font::glyph(label.as_bytes()[i])[dy/if large{3}else{2}]&(1<<(4-bit/scale))!=0;
+      assert_eq!(actual[x+dx]==ink,lit,"map {width} {label} {dx},{dy}");
+     }
+    }
+   }
+  };
+  assert!(!m.organizer.map_free);m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(1));m.control(b"K\n").unwrap();
+  assert!(m.organizer.map_free);
+  pointer(&mut m,width-8,100,false);
+  let expected=format!("FREE PX {}",free(next));
+  for large in [false,true]{
+   if large{m.access_tools.apply(super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{m.access=access;verify(&m,large,ink,&expected);}
+  }
+  assert_eq!(m.frame.windows,live.windows);assert_eq!(m.organizer.undo,None);
+  click(&mut m,480,height-295);assert!(!m.organizer.map_free);
+  click(&mut m,480,height-295);assert!(m.organizer.map_free);pointer(&mut m,width-8,100,false);
+  m.quarantine_pointer();assert!(m.organizer.proposed_placement(&m.frame).is_none());verify(&m,true,0xffffff,"FREE PX NONE");
+  assert_eq!(m.frame.windows,live.windows);assert_eq!(m.organizer.undo,None);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
 fn precision_snap_uses_nearest_legal_step_with_workspace_origin_and_ties(){
  for step in [1,8,24] {
   for (origin,max) in [(0,300),(48,196),(48,200),(0,940)] {

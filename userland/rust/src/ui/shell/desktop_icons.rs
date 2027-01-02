@@ -49,6 +49,8 @@ pub(super) fn settings(page: SettingsPage) -> Icon {
         #[cfg(not(feature="slint-about"))]
         SettingsPage::DisplayTools(D::OverlapDetails) => Icon::Overlap,
         #[cfg(not(feature="slint-about"))]
+        SettingsPage::DisplayTools(D::WorkspaceUsage) => Icon::Bounds,
+        #[cfg(not(feature="slint-about"))]
         SettingsPage::DisplayTools(D::Presets|D::Review(_)) => Icon::Tools,
         #[cfg(not(feature="slint-about"))]
         SettingsPage::DisplayTools(D::RedoReview) => Icon::Redo,
@@ -97,6 +99,7 @@ fn organize(action: Organize) -> Icon {
         Organize::Place(..) | Organize::PreviewPick(..) | Organize::PreviewPair(_) => Icon::Bounds,
         Organize::Cascade | Organize::PreviewCascade | Organize::Reveal => Icon::Windows,
         Organize::Swap | Organize::PreviewSwap => Icon::Compare,
+        Organize::MapFree => Icon::Compare,
         Organize::Save => Icon::Save,
         Organize::Apply | Organize::PreviewApply => Icon::Check,
         #[cfg(not(feature="slint-about"))]
@@ -282,7 +285,10 @@ pub(super) fn choice(action: LauncherAction, indexed: Option<CommandTarget>) -> 
             H::InspectStatus => Icon::Status,
         },
         A::CommandSlot(_) | A::RecentSlot(_) | A::FavoriteSlot(_) => command(indexed?),
-        A::RecentOpen | A::FavoriteOpen | A::SearchViews | A::SearchCommands | A::RecentRestoreReview => Icon::Search,
+        A::RecentOpen | A::FavoriteOpen | A::SearchViews | A::SearchCommands | A::RecentRestoreReview | A::QueryOpen | A::QuerySlot(_) => Icon::Search,
+        A::QueryBack => Icon::Back,
+        A::QueryClear => Icon::Erase,
+        A::QueryUndo => Icon::Undo,
         A::RecentBack | A::FavoriteBack | A::RecentRemoveCancel | A::RecentRestoreCancel => Icon::Back,
         A::RecentClear | A::RecentRemove | A::FavoriteClear | A::RecentForget => Icon::Erase,
         A::RecentRestore | A::FavoriteUndo | A::FavoriteOrderUndo => Icon::Undo,

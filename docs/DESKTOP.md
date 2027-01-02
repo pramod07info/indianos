@@ -178,3 +178,22 @@ search, preserves the lesson/read marks/details and focuses Try It. An
 explicit app or command launch still follows the normal route and does not
 return to the Tour automatically. Dismissing Apps abandons the practice
 origin, so later ordinary search uses its original Back behavior.
+
+## Post-alpha native desktop: repeatable search and work-area reviews
+
+These extensions reuse the native Ring 3 desktop and the existing
+Command Palette, Window Organizer and renderer. They do not change the
+frozen Home Canvas alpha or opt-in Slint policy.
+
+| Workflow | Visible controls | Safety and acceptance boundary |
+| --- | --- | --- |
+| Recall a previous command search | Apps → Search → Commands → Recent → Queries; select one of up to four successful queries | Restores text and the original scope, matching, sort and alias rules; does not open the command. Only an explicit subsequent command action can dispatch a route. |
+| Undo a recall | Reopen Queries → Undo Recall | Restores the exact prior search and page, including a review preference; editing or changing rules expires the recovery point. |
+| Clear search history | Queries → Clear List → Cancel or Clear | Clears search history only after explicit confirmation. Recent commands, favorites, open apps and files are unchanged. History is in-memory and is not transferred to a replacement compositor. |
+| Inspect free work-area | Window Organizer → placement, saved, or pair map → Free Space | Shows exact clipped unoccupied pixels for the current/candidate rectangles. Rear Cover returns to the existing coverage review; neither action applies placement or moves a client. |
+
+The native host contracts cover both 640×480 and 1280×800, keyboard and
+pointer recall, explicit clear/cancel, input loss, and exact independent
+bounds. The physical-input QEMU journey must pass on the exact PR head
+before publication; host frame or model tests alone are not guest,
+hardware, or production desktop qualification.

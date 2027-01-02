@@ -174,16 +174,24 @@ jobs:
           python3 -m unittest discover -s tests -p 'test_normal_desktop_acceptance.py' -v 2>&1 | tee build/normal-desktop-logs/harness.log
           python3 -m unittest discover -s tests -p 'test_native_capture_archive.py' -v 2>&1 | tee build/normal-desktop-logs/capture-audit.log
           python3 -m unittest discover -s tests -p 'test_ci_desktop_lane_split.py' -v 2>&1 | tee build/normal-desktop-logs/lane-contract.log
+          python3 -m unittest discover -s tests -p 'test_qemu_fresh_capture.py' -v 2>&1 | tee build/normal-desktop-logs/fresh-capture.log
           python3 -m unittest discover -s tests -p 'test_desktop_boot_profile.py' -v 2>&1 | tee build/normal-desktop-logs/profile.log
           bash tools/ci/test-desktop-ui-host.sh normal build/normal-desktop-logs
           # Run production shell rendering against the same exact pixel oracles
           # before the expensive physical-input QEMU journey. Host-only evidence.
           rustc --edition=2021 -O tools/native_shell_pixel_contract.rs -o build/native-shell-pixel-contract 2>&1 | tee build/normal-desktop-logs/shell-pixel-build.log
-          python3 tools/test_native_shell_pixel_contract.py build/native-shell-pixel-contract --expected-per-view 289 --receipt build/normal-desktop-logs/shell-pixel-baseline.json 2>&1 | tee build/normal-desktop-logs/shell-pixel-contract.log
+          python3 tools/test_native_shell_pixel_contract.py build/native-shell-pixel-contract --expected-per-view 303 --receipt build/normal-desktop-logs/shell-pixel-baseline.json 2>&1 | tee build/normal-desktop-logs/shell-pixel-contract.log
           rustc --edition=2021 -C opt-level=z -C lto=fat -C codegen-units=1 -C overflow-checks=yes -C panic=abort tools/native_shell_pixel_contract.rs -o build/native-shell-size-profile 2>&1 | tee build/normal-desktop-logs/shell-size-profile-build.log
-          python3 tools/test_native_shell_pixel_contract.py build/native-shell-size-profile --expected-per-view 289 --receipt build/normal-desktop-logs/shell-pixel-size-profile.json 2>&1 | tee build/normal-desktop-logs/shell-size-profile-contract.log
+          python3 tools/test_native_shell_pixel_contract.py build/native-shell-size-profile --expected-per-view 303 --receipt build/normal-desktop-logs/shell-pixel-size-profile.json 2>&1 | tee build/normal-desktop-logs/shell-size-profile-contract.log
           cmp build/normal-desktop-logs/shell-pixel-baseline.json build/normal-desktop-logs/shell-pixel-size-profile.json
           python3 -m unittest discover -s tests -p 'test_native_shell_frame_profiles.py' -v 2>&1 | tee build/normal-desktop-logs/shell-frame-profile-tests.log
+          # Preserve complete command ranks and preview evidence across the native profiles.
+          rustc --edition=2021 -C opt-level=z tools/native_command_rank_contract.rs -o build/command-rank-baseline 2>&1 | tee build/normal-desktop-logs/command-rank-baseline-build.log
+          rustc --edition=2021 -C opt-level=z -C lto=fat -C codegen-units=1 tools/native_command_rank_contract.rs -o build/command-rank-lto 2>&1 | tee build/normal-desktop-logs/command-rank-lto-build.log
+          build/command-rank-baseline > build/command-rank-baseline.txt
+          build/command-rank-lto > build/command-rank-lto.txt
+          python3 tools/verify_native_command_ranks.py build/command-rank-baseline.txt build/command-rank-lto.txt --expected-states 810 | tee build/normal-desktop-logs/command-rank-contract.json
+          python3 -m unittest discover -s tests -p 'test_native_command_ranks.py' -v 2>&1 | tee build/normal-desktop-logs/command-rank-contract-tests.log
           # Prove both native Files compiler profiles render the same complete
           # bounded text-field contract before attempting the physical guest.
           rustc --edition=2021 -C opt-level=z tools/native_files_fields_contract.rs -o build/native-files-fields-baseline 2>&1 | tee build/normal-desktop-logs/files-fields-baseline-build.log
@@ -199,6 +207,14 @@ jobs:
           build/native-notes-navigation-baseline > build/native-notes-navigation-baseline.bin
           build/native-notes-navigation-lto > build/native-notes-navigation-lto.bin
           python3 tools/verify_native_files_fields.py build/native-notes-navigation-baseline.bin build/native-notes-navigation-lto.bin --expected-field-sets 2728 --fields-per-set 4 | tee build/normal-desktop-logs/notes-navigation-contract.json
+          # Page receipts independently retain every real editor row, including
+          # the final empty row and selected hard-LF blank cell, before guest tests.
+          rustc --edition=2021 -C opt-level=z tools/native_notes_page_contract.rs -o build/native-notes-page-baseline 2>&1 | tee build/normal-desktop-logs/notes-page-baseline-build.log
+          rustc --edition=2021 -C opt-level=z -C lto=fat -C codegen-units=1 tools/native_notes_page_contract.rs -o build/native-notes-page-lto 2>&1 | tee build/normal-desktop-logs/notes-page-lto-build.log
+          build/native-notes-page-baseline > build/native-notes-page-baseline.bin
+          build/native-notes-page-lto > build/native-notes-page-lto.bin
+          python3 tools/verify_native_notes_pages.py build/native-notes-page-baseline.bin build/native-notes-page-lto.bin --expected-records 954 | tee build/normal-desktop-logs/notes-page-contract.json
+          python3 -m unittest discover -s tests -p 'test_native_notes_pages.py' -v 2>&1 | tee build/normal-desktop-logs/notes-page-contract-tests.log
           cargo test --locked --offline --manifest-path tools/rust/Cargo.toml --features desktop-volume,desktop-fixture --bin indianos-desktop-volume --test desktop_volume_cli 2>&1 | tee build/normal-desktop-logs/volume-tool.log
       - name: Explicitly provision new disposable GPT media with the actual filesystem
         run: |

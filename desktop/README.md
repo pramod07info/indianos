@@ -582,3 +582,14 @@ click on a background Files window only focuses it. A held or quarantined
 pointer cannot toggle it repeatedly, and an open shell modal still owns
 the press. The PID1 broker reuses the existing browser action; there is no
 new filesystem or physical-input authority for Files.
+
+
+**Display Tools → Overlap → Usage** shows the live work-area geometry:
+total usable area, occupied union of visible window bounds, remaining
+free area, and floor used percentage. The top bar and dock are excluded;
+overlap is counted once and minimized windows are omitted. This is not
+a GPU, pixel-opacity or physical-monitor measurement. The keyboard and
+pointer route is read-only, and Back returns to the same overlap panel
+without changing window positions, focus or display settings. Arrange opens
+the existing Window Organizer with a return to Usage; no move occurs until
+an organizer action is explicitly applied.

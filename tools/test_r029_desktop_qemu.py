@@ -110,8 +110,10 @@ class QemuSession:
         self.recv_monitor()
     def drain_serial(self,duration:float=0.1)->None:
         end=time.monotonic()+duration
-        while time.monotonic()<end:
-            for key,_ in self.selector.select(0.08):
+        while (remaining:=end-time.monotonic())>0:
+            # Retain the full requested drain interval, but do not add an
+            # extra 80 ms selector wait after most of it has already elapsed.
+            for key,_ in self.selector.select(min(0.08,remaining)):
                 data=os.read(key.fileobj.fileno(),8192)
                 if data:self.output.extend(data)
             # The transcript is append-only until the session closes. Scan
@@ -158,13 +160,22 @@ class QemuSession:
             raise AssertionError(f"HMP {cmd}: {result}")
         return result
     def shot(self,path:pathlib.Path)->tuple[int,int,bytes]:
-        self.hmp(f"screendump {path}")
+        # A reused scenario filename must not satisfy a new screendump.
+        # Require a fresh sibling, validate the complete P6 payload, then
+        # atomically install it. Keep prior evidence and any malformed new
+        # sample when QEMU fails rather than certifying an old screenshot.
+        pending=path.with_name(f".{path.stem}.pending{path.suffix}")
+        if os.path.lexists(pending):
+            raise AssertionError("stale pending framebuffer capture "+str(pending))
+        self.hmp(f"screendump {pending}")
         deadline=time.monotonic()+5
-        while not path.exists():
+        while not pending.exists():
             if time.monotonic()>deadline:
                 raise AssertionError("QEMU did not create framebuffer screenshot "+str(path))
             self.drain_serial(0.1)
-        return parse_ppm(path)
+        image=parse_ppm(pending)
+        os.replace(pending,path)
+        return image
     def serial(self,bytes_:bytes)->None:
         if self.proc.stdin is None:raise AssertionError("COM1 stdin missing")
         self.proc.stdin.write(bytes_)
