@@ -141,6 +141,8 @@ enum Organize { Target(usize), Page(OrganizerPage), Place(u16,u16), Cascade, Swa
  #[cfg(not(feature="slint-about"))]
  PreviewApply,
  #[cfg(not(feature="slint-about"))]
+ MapFree,
+ #[cfg(not(feature="slint-about"))]
  PreviewFocus(usize),
  #[cfg(not(feature="slint-about"))]
  ApplyFocus,
@@ -192,6 +194,8 @@ struct WindowOrganizer {
  saved_redo: Option<Option<Positions>>,
  #[cfg(not(feature="slint-about"))]
  placement_preview: Option<PlacementPreview>,
+ #[cfg(not(feature="slint-about"))]
+ map_free: bool,
  #[cfg(not(feature="slint-about"))]
  focus_layout:focus_layout::FocusLayout,
  #[cfg(not(feature="slint-about"))]
@@ -425,6 +429,8 @@ impl WindowOrganizer {
    #[cfg(not(feature="slint-about"))]
    Organize::PreviewApply=>!tiled&&self.proposed_placement(frame).is_some_and(|p|p!=Self::positions(frame)),
    #[cfg(not(feature="slint-about"))]
+   Organize::MapFree=>matches!(self.page,Some(OrganizerPage::PlacementMap|OrganizerPage::PairMap|OrganizerPage::SavedMap)),
+   #[cfg(not(feature="slint-about"))]
    Organize::PreviewFocus(slot)=>self.focus_layout.can_preview(frame,slot,tiled),
    #[cfg(not(feature="slint-about"))]
    Organize::ApplyFocus=>self.focus_layout.proposed(frame,tiled).is_some(),
@@ -541,7 +547,7 @@ impl WindowOrganizer {
    #[cfg(not(feature="slint-about"))]
    SnapAxis(_)=>if let Some(position)=self.precision_position(op,frame){let mut next=before;next[self.target]=position;self.replace(frame,next);},
    #[cfg(not(feature="slint-about"))]
-   PreviewFocus(_)|ApplyFocus|RestoreFocus|ForgetFocus=>{}, // Manager owns focus-layout/tiled policy
+   PreviewFocus(_)|ApplyFocus|RestoreFocus|ForgetFocus|MapFree=>{}, // Manager owns focus-layout/tiled policy
    #[cfg(not(feature="slint-about"))]
    SetVisibility(..)|VisibilityReplay(_)=>{}, // Manager owns restore-layout and focus policy.
    Page(_)|Close|Return=>{},
@@ -798,8 +804,9 @@ const ORGANIZER_PLACEMENT_PREVIEW:[LauncherChoice;12]=[
  ((450,308,162,26),OrganizerAction(Organize::Page(OrganizerPage::PlacementMap)),b"COMPARE MAP",b""),
 ];
 #[cfg(not(feature="slint-about"))]
-const ORGANIZER_PLACEMENT_MAP:[LauncherChoice;1]=[
+const ORGANIZER_PLACEMENT_MAP:[LauncherChoice;2]=[
  ((416,89,196,32),OrganizerAction(Organize::Return),b"BACK PREVIEW",b""),
+ ((416,308,196,26),OrganizerAction(Organize::MapFree),b"FREE SPACE",b""),
 ];
 const ORGANIZER_MEMORY:&[LauncherChoice]=&[
  ((32,270,180,32),OrganizerAction(Organize::Save),b"SAVE POSITIONS",b""),
@@ -825,8 +832,9 @@ const ORGANIZER_REVIEW:[LauncherChoice;6]=[
  ((416,308,196,26),OrganizerAction(Organize::Page(OrganizerPage::SavedMap)),b"COMPARE MAP",b""),
 ];
 #[cfg(not(feature="slint-about"))]
-const ORGANIZER_SAVED_MAP:[LauncherChoice;1]=[
+const ORGANIZER_SAVED_MAP:[LauncherChoice;2]=[
  ((416,89,196,32),OrganizerAction(Organize::Return),b"BACK REVIEW",b""),
+ ((416,308,196,26),OrganizerAction(Organize::MapFree),b"FREE SPACE",b""),
 ];
 const APPS_VIEW: &[LauncherChoice] = &[
  ((32, 177, 316, 32), Focus(1), b"1  FILE MANAGER", b""),
@@ -3065,19 +3073,19 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     Organize::Page(OrganizerPage::PlacementMap)=>{
      if self.organizer.page==Some(OrganizerPage::PlacementPreview){
-      self.organizer.page=Some(OrganizerPage::PlacementMap);self.launcher_focus=Some(0);
+      self.organizer.page=Some(OrganizerPage::PlacementMap);self.organizer.map_free=false;self.launcher_focus=Some(0);
      }
     },
     #[cfg(not(feature="slint-about"))]
     Organize::Page(OrganizerPage::PairMap)=>{
      if self.organizer.page==Some(OrganizerPage::PairFit){
-      self.organizer.page=Some(OrganizerPage::PairMap);self.launcher_focus=Some(0);
+      self.organizer.page=Some(OrganizerPage::PairMap);self.organizer.map_free=false;self.launcher_focus=Some(0);
      }
     },
     #[cfg(not(feature="slint-about"))]
     Organize::Page(OrganizerPage::SavedMap)=>{
      if self.organizer.page==Some(OrganizerPage::Review){
-      self.organizer.page=Some(OrganizerPage::SavedMap);self.launcher_focus=Some(0);
+      self.organizer.page=Some(OrganizerPage::SavedMap);self.organizer.map_free=false;self.launcher_focus=Some(0);
      }
     },
     Organize::Page(page)=>{
@@ -3155,6 +3163,12 @@ impl Manager{
     Organize::PreviewPick(..)|Organize::PreviewPair(_)|Organize::PreviewSwap|Organize::PreviewCascade=>{
      self.organizer.act(op,&mut self.frame);
      self.launcher_focus=Some(choice);
+    },
+    #[cfg(not(feature="slint-about"))]
+    Organize::MapFree=>{
+     if self.organizer.enabled(op,&self.frame,self.floating.is_some()){
+      self.organizer.map_free=!self.organizer.map_free;self.launcher_focus=Some(choice);
+     }
     },
     #[cfg(not(feature="slint-about"))]
     Organize::PreviewApply=>{
@@ -4316,9 +4330,15 @@ impl Manager{
      r.text(42,h-269,b"LIVE WINDOWS",ink);
      r.text(338,h-269,if saved_map{b"SAVED PROJECTION".as_slice()}else{b"PROPOSED WINDOWS"},ink);
      let extent=(self.frame.width,self.frame.height);
+     let free=|r:&mut SceneRow<'_>,left:i32,windows:Option<[WindowFrame;2]>|{
+      let large=self.access_tools.large_labels();
+      let (label,n)=display_tools::free_caption(extent.0,extent.1,windows);
+      dock_quick::fitted_label(r,left+4,h-171,276,&label[..n],large,ink);
+     };
      let map=|r:&mut SceneRow<'_>,left:i32,windows:[WindowFrame;2]|{
       display_tools::draw_window_map_at(r,left,h-244,284,ink,self.frame.front,windows,extent.0,extent.1);
-      if let Some((_,_,percent))=display_tools::overlap(self.frame.front,windows){
+      if self.organizer.map_free{free(r,left,Some(windows));}
+      else if let Some((_,_,percent))=display_tools::overlap(self.frame.front,windows){
        let mut label=*b"REAR COVERED        ";
        let n=13+bare_decimal(percent as u16,&mut label[13..]);
        label[n..n+4].copy_from_slice(b" PCT");r.text(left+4,h-171,&label[..n+4],ink);
@@ -4334,6 +4354,7 @@ impl Manager{
       let missing:&[u8]=if !saved_map{b"NO VALID PROPOSAL".as_slice()}
        else if self.organizer.saved.is_none(){b"NO SAVED POSITIONS"}else{b"RESTORE FLOATING"};
       r.text(338,h-218,missing,ink);
+      if self.organizer.map_free{free(&mut r,328,None);}
      }
      let status=if saved_map{self.organizer.review_status(&self.frame,self.floating.is_some())}
       else if page==OrganizerPage::PairMap{self.organizer.pair_status(&self.frame,self.floating.is_some())}
@@ -4784,6 +4805,7 @@ impl Manager{
      SettingsBack if self.settings.is_some()&&self.settings==self.tour_settings_return=>if self.settings==Some(SettingsPage::Display){b"TOUR".as_slice()}else{b"TO TOUR"},
      LauncherAction::SearchRecoverEdit if self.app_search.as_ref().is_some_and(|s|s.edit_undone)=>b"REDO".as_slice(),
      SearchClear if self.app_search.as_ref().is_some_and(AppSearch::can_restore_query)=>b"UNDO CLEAR".as_slice(),
+     OrganizerAction(Organize::MapFree) if self.organizer.map_free=>b"REAR COVER".as_slice(),
      OrganizerAction(Organize::CycleDragStrength)=>self.organizer.drag_strength.label(),
      OrganizerAction(Organize::CycleDragScope)=>self.organizer.drag_scope.label(),
      OrganizerAction(Organize::CycleDragAxis)=>self.organizer.drag_axis.label(),

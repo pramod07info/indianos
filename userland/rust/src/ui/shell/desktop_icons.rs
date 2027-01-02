@@ -99,6 +99,7 @@ fn organize(action: Organize) -> Icon {
         Organize::Place(..) | Organize::PreviewPick(..) | Organize::PreviewPair(_) => Icon::Bounds,
         Organize::Cascade | Organize::PreviewCascade | Organize::Reveal => Icon::Windows,
         Organize::Swap | Organize::PreviewSwap => Icon::Compare,
+        Organize::MapFree => Icon::Compare,
         Organize::Save => Icon::Save,
         Organize::Apply | Organize::PreviewApply => Icon::Check,
         #[cfg(not(feature="slint-about"))]
