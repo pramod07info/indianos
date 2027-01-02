@@ -66,6 +66,7 @@ pub(crate) enum Target { Files, Terminal, Settings, Appearance, Accessibility, D
  #[cfg(not(feature="slint-about"))] FocusLayout,
  #[cfg(not(feature="slint-about"))] DecimalMode,
  #[cfg(not(feature="slint-about"))] WindowVisibility,
+ #[cfg(not(feature="slint-about"))] UnitConversions,
 }
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub(crate) struct Command {
@@ -79,7 +80,7 @@ impl Command {
  pub(crate) fn aliases(self)->&'static [u8]{self.keywords}
  pub(crate) fn effect(self)->&'static [u8]{if self.target==Target::Notes{b"OPENS NOTES IF IDLE"}else if self.target==Target::Capacity{b"BYTE CONVERSION ONLY"}else if self.category==b"APP"{b"FOCUSES EXISTING APP"}else{b"OPENS VIEW ONLY"}}
 }
-const INDEX_SIZE:usize=if cfg!(feature="slint-about"){8}else{31};
+const INDEX_SIZE:usize=if cfg!(feature="slint-about"){8}else{32};
 #[cfg(not(feature="slint-about"))] const _:()=assert!(INDEX_SIZE<=u8::MAX as usize);
 const INDEX:[Command;INDEX_SIZE]=[
  Command{target:Target::Files,label:b"OPEN FILES",category:b"APP",keywords:b"FILE MANAGER BROWSE FOLDER DOCUMENTS"},
@@ -136,6 +137,8 @@ const INDEX:[Command;INDEX_SIZE]=[
  Command{target:Target::DecimalMode,label:b"DECIMAL MODE",category:b"VIEW",keywords:b"FRACTIONS TEMPERATURE METRIC PERCENT DISCOUNT"},
  #[cfg(not(feature="slint-about"))]
  Command{target:Target::WindowVisibility,label:b"WINDOW VISIBILITY",category:b"VIEW",keywords:b"HIDE SHOW MINIMIZE RESTORE"},
+ #[cfg(not(feature="slint-about"))]
+ Command{target:Target::UnitConversions,label:b"UNIT CONVERSIONS",category:b"VIEW",keywords:b"MEASURE MASS VOLUME PRESSURE ENERGY"},
 
 ];
 fn trim_spaces(q:&[u8])->&[u8]{
@@ -672,7 +675,7 @@ mod refinements {
   assert_eq!(p.count(),if cfg!(feature="slint-about"){2}else{3});
   assert_eq!(p.item(0).unwrap().target,Target::Files);
   p.refine(Refine::Scope);
-  assert_eq!(p.count(),if cfg!(feature="slint-about"){6}else{28});
+  assert_eq!(p.count(),if cfg!(feature="slint-about"){6}else{29});
   p.refine(Refine::Sort);
   assert_eq!(p.item(0).unwrap().target,Target::About);
   p.refine(Refine::Sort);
@@ -682,7 +685,7 @@ mod refinements {
   assert_eq!(p.item(0).unwrap().target,Target::Shortcuts);
   p.refine(Refine::Last);assert!(p.can_page(false));
   #[cfg(not(feature="slint-about"))]
-  {assert_eq!(p.item(0).unwrap().target,Target::Appearance);assert_eq!(p.item(1).unwrap().target,Target::Accessibility);assert_eq!(p.item(2).unwrap().target,Target::AccessTools);assert_eq!(p.item(3).unwrap().target,Target::About);assert!(p.move_page(false));assert_eq!(p.item(0).unwrap().target,Target::Capacity);assert_eq!(p.item(3).unwrap().target,Target::Calculator);}
+  {assert_eq!(p.item(0).unwrap().target,Target::About);assert!(p.item(1).is_none());assert!(p.move_page(false));assert_eq!(p.item(0).unwrap().target,Target::Calculator);assert_eq!(p.item(1).unwrap().target,Target::Appearance);assert_eq!(p.item(2).unwrap().target,Target::Accessibility);assert_eq!(p.item(3).unwrap().target,Target::AccessTools);}
   #[cfg(feature="slint-about")]
   {assert_eq!(p.item(1).unwrap().target,Target::About);assert!(p.item(2).is_none());}
   p.refine(Refine::First);assert!(!p.can_page(false));

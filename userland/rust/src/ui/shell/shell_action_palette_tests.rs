@@ -1,5 +1,5 @@
 use super::*;
-const ROUTE_COUNT:usize=if cfg!(feature="slint-about"){8}else{31};
+const ROUTE_COUNT:usize=if cfg!(feature="slint-about"){8}else{32};
 fn manager()->Manager{
  let mut bytes=[0u8;64];
  bytes[..4].copy_from_slice(b"IWM1");
@@ -33,38 +33,38 @@ fn palette_ranks_exact_titles_and_combined_keywords_and_bounds_pages(){
  assert_eq!(p.count(),ROUTE_COUNT);
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Files);
  assert!(p.item(4).is_none());
- assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  1/2 "}else{b"31 RESULTS 1/8 "});
+ assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  1/2 "}else{b"32 RESULTS 1/8 "});
  assert!(!p.move_page(false));
  assert!(p.move_page(true));
- assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  2/2 "}else{b"31 RESULTS 2/8 "});
+ assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  2/2 "}else{b"32 RESULTS 2/8 "});
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Accessibility);
  #[cfg(not(feature="slint-about"))]
  {
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"31 RESULTS 3/8 ");
+  assert_eq!(&p.page_status(),b"32 RESULTS 3/8 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::Organizer);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::ScreenCheck);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"31 RESULTS 4/8 ");
+  assert_eq!(&p.page_status(),b"32 RESULTS 4/8 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::LayoutReview);
   assert_eq!(p.item(1).unwrap().target,CommandTarget::Checkpoint);
   assert_eq!(p.item(2).unwrap().target,CommandTarget::ThemeStudio);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::ThemeRecipes);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"31 RESULTS 5/8 ");
+  assert_eq!(&p.page_status(),b"32 RESULTS 5/8 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::DesktopTour);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::WindowOverlap);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"31 RESULTS 6/8 ");
+  assert_eq!(&p.page_status(),b"32 RESULTS 6/8 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::Notes);
   assert_eq!(p.item(1).unwrap().target,CommandTarget::Calculator);
   assert_eq!(p.item(2).unwrap().target,CommandTarget::Converter);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::Capacity);
-  assert!(p.move_page(true));assert_eq!(&p.page_status(),b"31 RESULTS 7/8 ");
+  assert!(p.move_page(true));assert_eq!(&p.page_status(),b"32 RESULTS 7/8 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::DockQuick);
   assert_eq!(p.item(1).unwrap().target,CommandTarget::DockPins);assert_eq!(p.item(2).unwrap().target,CommandTarget::HindiLabels);assert_eq!(p.item(3).unwrap().target,CommandTarget::SessionChanges);
-  assert!(p.move_page(true));assert_eq!(&p.page_status(),b"31 RESULTS 8/8 ");
-  assert_eq!(p.item(0).unwrap().target,CommandTarget::FocusLayout);assert_eq!(p.item(1).unwrap().target,CommandTarget::DecimalMode);assert_eq!(p.item(2).unwrap().target,CommandTarget::WindowVisibility);assert!(p.item(3).is_none());
+  assert!(p.move_page(true));assert_eq!(&p.page_status(),b"32 RESULTS 8/8 ");
+  assert_eq!(p.item(0).unwrap().target,CommandTarget::FocusLayout);assert_eq!(p.item(1).unwrap().target,CommandTarget::DecimalMode);assert_eq!(p.item(2).unwrap().target,CommandTarget::WindowVisibility);assert_eq!(p.item(3).unwrap().target,CommandTarget::UnitConversions);
  }
  assert!(!p.move_page(true));
  for &b in b"view contrast"{p.key(b);}
