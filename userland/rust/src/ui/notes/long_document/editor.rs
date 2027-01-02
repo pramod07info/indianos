@@ -2,31 +2,16 @@
 //! existing bounded input codes; no new keyboard or renderer authority.
 use super::{save_flow::{SaveFlow,Phase,ResultState},Name,Request,BODY_LIMIT,NAME_LIMIT};
 use crate::terminal_fs::edit_note_name;
-use super::{draft::BoundedDraft,document_view::{BoundedLayout,Row},large_save,large_request::{self,Ids},selection::{Selection,Clipboard},find::Find,navigation::GoTo};
+use super::{draft::BoundedDraft,document_view::{RowStream,locate_direct,stream_page,stream_offset},large_save,large_request::{self,Ids},selection::{Selection,Clipboard},find::Find,navigation::GoTo};
 
-pub trait LayoutAccess{
-    fn rows(&self)->&[Row];
-    fn locate(&self,offset:usize)->Option<(usize,usize)>;
-    fn offset(&self,row:usize,column:usize)->Option<usize>;
-    fn page(&self,cursor:usize)->Option<(usize,&[Row])>;
-}
-impl<const N:usize> LayoutAccess for BoundedLayout<N>{
-    fn rows(&self)->&[Row]{self.rows()}
-    fn locate(&self,offset:usize)->Option<(usize,usize)>{self.locate(offset)}
-    fn offset(&self,row:usize,column:usize)->Option<usize>{self.offset(row,column)}
-    fn page(&self,cursor:usize)->Option<(usize,&[Row])>{self.page(cursor)}
-}
 pub trait DraftAccess{
-    type Layout:LayoutAccess;
-    fn layout(&self)->Self::Layout;fn bytes(&self)->&[u8];fn cursor(&self)->usize;
+    fn bytes(&self)->&[u8];fn cursor(&self)->usize;
     fn dirty(&self)->bool;fn place(&mut self,n:usize)->bool;fn insert(&mut self,b:u8)->bool;
     fn erase(&mut self,back:bool)->bool;fn undo(&mut self)->bool;fn redo(&mut self)->bool;
     fn vertical(&mut self,delta:i32)->bool;
     fn replace_range(&mut self,start:usize,end:usize,replacement:&[u8])->bool;
 }
 impl<const CAP:usize,const ROWS:usize> DraftAccess for BoundedDraft<CAP,ROWS>{
-    type Layout=BoundedLayout<ROWS>;
-    fn layout(&self)->Self::Layout{self.layout()}
     fn bytes(&self)->&[u8]{self.bytes()}fn cursor(&self)->usize{self.cursor()}
     fn dirty(&self)->bool{self.dirty()}fn place(&mut self,n:usize)->bool{self.place(n)}
     fn insert(&mut self,b:u8)->bool{self.insert(b)}fn erase(&mut self,back:bool)->bool{self.erase(back)}
@@ -135,9 +120,11 @@ impl<F:Flow> Editor<F>{
         if self.screen!=Screen::Select{return masks;}
         let draft=self.flow.draft();
         let Some((start,end))=self.selection.and_then(|s|s.range(draft.bytes().len()))else{return masks;};
-        let layout=draft.layout();
-        if let Some((_,rows))=layout.page(draft.cursor()){
-            for (index,&row) in rows.iter().enumerate(){masks[index+1]=super::selection::row_mask(row,start,end);}
+        if let Some((row,_))=locate_direct(draft.bytes(),draft.cursor()){
+            let page=stream_page(draft.bytes(),row/2*2);
+            for (index,row) in page.rows.into_iter().enumerate(){
+                if let Some(row)=row{masks[index+1]=super::selection::row_mask(row,start,end);}
+            }
         }
         masks
     }
@@ -145,12 +132,11 @@ impl<F:Flow> Editor<F>{
     pub fn bytes(&self)->&[u8]{self.flow.draft().bytes()}
     fn start_review(&mut self){
         let flow=self.copy.as_ref().unwrap_or(&self.flow);
-        let layout=flow.draft().layout();
-        let (row,_)=layout.locate(flow.draft().cursor()).expect("cursor invariant");
+        let (row,_)=locate_direct(flow.draft().bytes(),flow.draft().cursor()).expect("cursor invariant");
         self.view_page=row/2;
     }
     fn change_page(&mut self,key:u8){
-        let count=self.copy.as_ref().unwrap_or(&self.flow).draft().layout().rows().len().div_ceil(2);
+        let count=RowStream::new(self.copy.as_ref().unwrap_or(&self.flow).draft().bytes()).count().div_ceil(2);
         self.view_page=if key==UP{self.view_page.saturating_sub(1)}
             else{(self.view_page+1).min(count-1)};
     }
@@ -215,8 +201,7 @@ impl<F:Flow> Editor<F>{
             Screen::Discard(_)=>b"DISCARD ",Screen::Tools|Screen::GoTo|Screen::Select|Screen::FindQuery|Screen::FindReview|Screen::CopyName=>b"",
         };
         let draft=flow.draft();
-        let layout=draft.layout();
-        let (row,col)=layout.locate(draft.cursor()).expect("cursor invariant");
+        let (row,col)=locate_direct(draft.bytes(),draft.cursor()).expect("cursor invariant");
         if self.screen==Screen::Tools{
             if self.display_large{
                 let mut title=*b"TOOLS R000 C00 C COPY";
@@ -247,9 +232,10 @@ impl<F:Flow> Editor<F>{
             self.fields.len[0]+=4;
         }
         let page=if matches!(self.screen,Screen::Edit|Screen::Select){row/2}else{self.view_page};
-        let start=(page*2).min(layout.rows().len()-1);
+        let visible=stream_page(draft.bytes(),page*2);
+        let start=visible.start;
         for slot in 0..2{
-            if let Some(span)=layout.rows().get(start+slot){
+            if let Some(span)=visible.rows[slot]{
                 let prefix=if matches!(self.screen,Screen::Edit|Screen::Select)&&start+slot==row{b">"}else{b" "};
                 self.fields.prefixed(slot+1,prefix,&draft.bytes()[span.start as usize..span.end as usize]);
             }else{self.fields.set(slot+1,b"");}
@@ -262,12 +248,12 @@ impl<F:Flow> Editor<F>{
                 if self.display_large{
                     let mut footer=*b"ENT SAVE TAB L000/000R";
                     footer[14..17].copy_from_slice(&three(page+1));
-                    footer[18..21].copy_from_slice(&three(layout.rows().len().div_ceil(2)));
+                    footer[18..21].copy_from_slice(&three(visible.total.div_ceil(2)));
                     self.fields.set(3,&footer);
                 }else{
                     let mut footer=*b"ENT WRITE TAB L00/00R";
                     footer[15..17].copy_from_slice(&two(page+1));
-                    footer[18..20].copy_from_slice(&two(layout.rows().len().div_ceil(2)));self.fields.set(3,&footer);
+                    footer[18..20].copy_from_slice(&two(visible.total.div_ceil(2)));self.fields.set(3,&footer);
                 }
             },
             Screen::Waiting=>self.fields.set(3,b"SAVING EXACT BODY"),
@@ -286,10 +272,9 @@ impl<F:Flow> Editor<F>{
     pub fn place_visible_cursor(&mut self,row:u8,column:u8)->bool{
         if !matches!(self.screen,Screen::Edit|Screen::Select)||self.copy.is_some()||!(1..=2).contains(&row){return false;}
         let draft=self.flow.draft();
-        let layout=draft.layout();
-        let Some((start,_))=layout.page(draft.cursor())else{return false;};
-        let target=start+usize::from(row-1);
-        let Some(offset)=layout.offset(target,usize::from(column.saturating_sub(1)))else{return false;};
+        let Some((caret_row,_))=locate_direct(draft.bytes(),draft.cursor())else{return false;};
+        let target=caret_row/2*2+usize::from(row-1);
+        let Some(offset)=stream_offset(draft.bytes(),target,usize::from(column.saturating_sub(1)))else{return false;};
         let Some(draft)=self.flow.edit()else{return false;};
         if !draft.place(offset){return false;}
         if self.screen==Screen::Select{
@@ -437,13 +422,13 @@ impl<F:Flow> Editor<F>{
                 }else if matches!(key,b'h'|b'H'){self.goto.set(0);}
                 else if matches!(key,b'e'|b'E'){self.goto.set(self.flow.draft().bytes().len());}
                 else if matches!(key,UP|DOWN){
-                    let draft=self.flow.draft();let layout=draft.layout();
+                    let draft=self.flow.draft();
                     // Empty input starts at the actual caret. A mistyped
                     // target is never silently replaced by an arrow.
                     let selected=if self.goto.digits().is_empty()&&!self.goto.overflow(){Some(draft.cursor())}else{self.goto.target(draft.bytes().len())};
-                    if let Some((row,col))=selected.and_then(|n|layout.locate(n)){
+                    if let Some((row,col))=selected.and_then(|n|locate_direct(draft.bytes(),n)){
                         let next=if key==UP{row.checked_sub(1)}else{row.checked_add(1)};
-                        if let Some(span)=next.and_then(|i|layout.rows().get(i)){
+                        if let Some(span)=next.and_then(|i|RowStream::new(draft.bytes()).nth(i)){
                             self.goto.set(usize::from(span.start)+col.min(usize::from(span.end-span.start)));
                         }
                     }
@@ -527,7 +512,7 @@ impl<F:Flow> Editor<F>{
                     else{action=Action::Return;}
                 }else if key==UP&&self.copy.is_none(){self.flow.edit();self.screen=Screen::Edit;}
                 else if key==DOWN{
-                    let pages=self.copy.as_ref().unwrap_or(&self.flow).draft().layout().rows().len().div_ceil(2);
+                    let pages=RowStream::new(self.copy.as_ref().unwrap_or(&self.flow).draft().bytes()).count().div_ceil(2);
                     self.view_page=(self.view_page+1)%pages;
                 }
             },
