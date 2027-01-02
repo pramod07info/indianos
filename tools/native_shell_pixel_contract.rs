@@ -432,6 +432,20 @@ fn main(){
         click(&mut m,310,h-62);capture(&mut m,out,"capacity-block-compare-back");
         click(&mut m,317,h-278);capture(&mut m,out,"capacity-block-fit-shortfall");
         click(&mut m,100,h-62);capture(&mut m,out,"capacity-block-fit-back");
+        click(&mut m,200,h-62);capture(&mut m,out,"capacity-custom-block-seeded");
+        key(&mut m,b'\n');capture(&mut m,out,"capacity-custom-block-initial-cancel");
+        click(&mut m,200,h-62);m.control(b"Ux").expect("clear temporary block");
+        for &digit in b"1048577"{m.control(&[b'U',digit]).expect("custom block input");}
+        capture(&mut m,out,"capacity-custom-block-rejected");
+        m.control(b"U6").expect("inert rejected digit");m.control(b"U\x08").expect("recover block prefix");m.control(b"U6").expect("complete exact size");
+        capture(&mut m,out,"capacity-custom-block-recovered");
+        click(&mut m,270,h-62);capture(&mut m,out,"capacity-custom-block-applied");
+        click(&mut m,100,h-62);capture(&mut m,out,"capacity-custom-block-preset-comparison");
+        click(&mut m,310,h-62);capture(&mut m,out,"capacity-custom-block-compare-back");
+        click(&mut m,200,h-62);m.control(b"Ux").expect("clear custom block");m.control(b"U0").expect("zero custom block");
+        capture(&mut m,out,"capacity-custom-block-zero");
+        click(&mut m,100,h-62);capture(&mut m,out,"capacity-custom-block-zero-cancel");
+        click(&mut m,310,h-98);
         click(&mut m,270,h-62);capture(&mut m,out,"capacity-block-plan-back");
         click(&mut m,166,h-62);capture(&mut m,out,"capacity-fit-shortfall");
         for &byte in b"9s"{m.control(&[b'U',byte]).expect("inert capacity comparison");}

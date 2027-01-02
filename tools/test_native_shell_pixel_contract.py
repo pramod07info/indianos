@@ -496,6 +496,23 @@ def verify(output: Path, width: int, height: int) -> None:
     for i,label in enumerate(("REVERSE LIMIT","2000000000","FORWARD PADDED",str(padded),"PADDED SHORTFALL",str(padded-exact_input))):
         verify_text_pixels(fit,"capacity-block-fit-fields",label,(0,23*i))
     verify_text_pixels(frame("capacity-block-fit-back"),"capacity-block-scale","65536")
+    for name,value,status in (("seeded","65536","UNCHANGED"),("rejected","104857","DEL OR CLR"),
+                              ("recovered","1048576","READY"),("zero","0","ZERO INVALID")):
+        custom=frame("capacity-custom-block-"+name)
+        verify_text_pixels(custom,"capacity-custom-title","CUSTOM BLOCK")
+        verify_text_pixels(custom,"capacity-custom-value",value)
+        verify_text_pixels(custom,"capacity-custom-range","1-1048576")
+        verify_text_pixels(custom,"capacity-custom-status",status)
+    verify_text_pixels(frame("capacity-custom-block-initial-cancel"),"capacity-block-scale","65536")
+    custom=frame("capacity-custom-block-applied");count=(exact_input+1048575)//1048576
+    for field,value in (("scale","1048576"),("count",str(count)),("padding",str(count*1048576-exact_input)),("total",f"TOT {count*1048576}")):
+        verify_text_pixels(custom,"capacity-block-"+field,value)
+    preset=frame("capacity-custom-block-preset-comparison")
+    verify_text_pixels(preset,"capacity-block-title","BLOCK COMPARE")
+    verify_text_pixels(preset,"capacity-block-compare-heading","PRESET BLOCK BYTES")
+    verify_text_pixels(preset,"capacity-block-compare-value",str((exact_input+511)//512))
+    for name in ("compare-back","zero-cancel"):
+        verify_text_pixels(frame("capacity-custom-block-"+name),"capacity-block-scale","1048576")
     verify_text_pixels(frame("capacity-block-plan-back"),"capacity-plan-title","ROUND UP")
     for name in ("capacity-fit-shortfall","capacity-fit-inert"):
         for field,value in (("title","FIT CHECK"),("required","1099511627899"),("limit","2000000000"),
