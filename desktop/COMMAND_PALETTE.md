@@ -460,6 +460,20 @@ For the maximum unsigned 32-bit value, the breakdown is 49,710 days,
 and Days focus. Keyboard editing is inert during inspection. Overflow
 disables review until explicitly recovered. No clock or calendar is read.
 
+From Days, **Math** opens duration arithmetic for an explicitly entered
+unsigned seconds value. Add or Subtract chooses an operation, then the
+existing day/hour/minute/second editor creates a separate offset starting
+at zero. **OP** changes the operation without changing the entered
+offset. Zero clears its fields. An invalid field or out-of-range offset
+requires explicit recovery before review. **Review** shows the exact
+base seconds, offset and proposed result. Back is initially focused and
+returns to the intact offset editor; Cancel returns to Days without
+altering the original. A negative subtraction, addition beyond u32,
+or no-change result cannot Apply. Only explicit Apply replaces the
+temporary TIME value and establishes the existing exact Undo/Redo point.
+It never changes a Calculator History source, reads a clock or calendar,
+or dispatches a client command.
+
 ## Discover the desktop tools from Apps
 
 The native Apps menu now has a keyboard- and pointer-selectable **Tools**
