@@ -2724,6 +2724,8 @@ impl Manager{
      desktop_converter::Key::BitEditBack=>1,
      desktop_converter::Key::BitRange=>0,
      desktop_converter::Key::RangeBack=>self.converter.range_entry(),
+     desktop_converter::Key::RangeExtract|desktop_converter::Key::RangeApply=>0,
+     desktop_converter::Key::RangeCancel=>7,
      desktop_converter::Key::BitEdit|desktop_converter::Key::BitChoose(_)|desktop_converter::Key::BitRecover|desktop_converter::Key::BitApply|desktop_converter::Key::BitCancel=>0,
      desktop_converter::Key::BackBytes=>2,
      desktop_converter::Key::BackReview=>self.converter.review_entry(),
