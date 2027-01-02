@@ -759,11 +759,12 @@ impl Browser {
     /// Offer alternative suffixes while retaining the name query and scope.
     /// The listing itself still honors the currently applied suffix.
     fn extension_groups(&self) -> ([Option<ExtensionGroup>; CAPACITY], usize) {
-        let (entries, _) = self.rank_matches(false);
-        let mut groups = [None::<ExtensionGroup>; CAPACITY];
-        let mut len = 0;
-        for &entry in entries.iter().flatten().filter(|entry| !entry.directory) {
-            let extension = filename_extension(&entry);
+        let (ranked,total)=self.rank_ids(&self.current_view(),false);
+        let mut groups=[None::<ExtensionGroup>;CAPACITY];let mut len=0;
+        for &id in &ranked[..total]{
+            let entry=self.entries[usize::from(id)].expect("ranked entry");
+            if entry.directory{continue;}
+            let extension=filename_extension(&entry);
             if let Some(group) = groups[..len].iter_mut().flatten()
                 .find(|group| filename_extension(&group.first).eq_ignore_ascii_case(extension)) {
                 group.count += 1;
