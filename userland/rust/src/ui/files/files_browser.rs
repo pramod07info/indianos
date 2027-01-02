@@ -842,8 +842,8 @@ impl Browser {
     /// result count under an alternate rule without applying the rule.
     pub fn preview_view_choice(&self,choice:ViewChoice)->(usize,usize){
         let view=self.proposed_view(choice);
-        let (ranked,count)=self.rank_view(&view,true);
-        (self.index(&ranked).map_or(0,|i|i+1),count)
+        let (ranked,count)=self.rank_ids(&view,true);
+        (self.ranked_index(&ranked[..count]).map_or(0,|i|i+1),count)
     }
 
     pub fn order_preview(&self,order:Order)->(usize,usize){
@@ -856,12 +856,12 @@ impl Browser {
     }
 
     pub fn at_edge(&mut self, last: bool) {
-        let (ordered, count) = self.ordered_matches();
-        self.selected = if last && count > 0 { ordered[count - 1] } else { ordered[0] };
+        let (ranked,count)=self.rank_ids(&self.current_view(),true);
+        self.selected=self.entry_for_id(ranked[if last&&count>0{count-1}else{0}]);
     }
     pub fn stats(&self) -> (usize, usize, usize) {
-        let (ordered, count) = self.ordered_matches();
-        (self.index(&ordered).map_or(0, |i| i + 1), count, self.entries.iter().flatten().count())
+        let (ranked,count)=self.rank_ids(&self.current_view(),true);
+        (self.ranked_index(&ranked[..count]).map_or(0,|i|i+1),count,self.entries.iter().flatten().count())
     }
     pub fn snapshot(&self) -> ([u8; MAX_NAME], usize, Option<Entry>) {
         (self.query, self.query_len, self.selected)
@@ -963,19 +963,18 @@ impl Browser {
     }
 
     pub fn move_by(&mut self, rows: i32) {
-        let (ordered, count) = self.ordered_matches();
-        if count == 0 { self.selected = None; return; }
-        let active = self.index(&ordered).unwrap_or(0) as i32;
-        self.selected = ordered[active.saturating_add(rows).clamp(0, count as i32 - 1) as usize];
+        let (ranked,count)=self.rank_ids(&self.current_view(),true);
+        if count==0{self.selected=None;return;}
+        let active=self.ranked_index(&ranked[..count]).unwrap_or(0) as i32;
+        self.selected=self.entry_for_id(ranked[active.saturating_add(rows).clamp(0,count as i32-1) as usize]);
     }
 
     pub fn page(&self) -> ([Option<Entry>; PAGE_SIZE], usize, usize) {
-        let (ordered, count) = self.ordered_matches();
-        let mut rows = [None; PAGE_SIZE];
-        let start = self.index(&ordered).unwrap_or(0) / PAGE_SIZE * PAGE_SIZE;
-        let len = (count - start).min(PAGE_SIZE);
-        rows[..len].copy_from_slice(&ordered[start..start + len]);
-        (rows, start, count)
+        let (ranked,count)=self.rank_ids(&self.current_view(),true);
+        let mut rows=[None;PAGE_SIZE];
+        let start=self.ranked_index(&ranked[..count]).unwrap_or(0)/PAGE_SIZE*PAGE_SIZE;
+        for (slot,&id) in rows.iter_mut().zip(&ranked[start..count]){*slot=self.entry_for_id(id);}
+        (rows,start,count)
     }
 
     /// Select only a row in the currently displayed filtered/sorted page.
@@ -987,14 +986,14 @@ impl Browser {
         self.selected=Some(*entry);true
     }
 
-    fn index(&self, ordered: &[Option<Entry>]) -> Option<usize> {
-        let selected = self.selected?;
-        ordered.iter().position(|e| *e == Some(selected))
+    fn ranked_index(&self,ranked:&[u8])->Option<usize>{
+        let selected=self.selected?;
+        ranked.iter().position(|&id|self.entries[usize::from(id)]==Some(selected))
     }
 
-    fn revalidate_selection(&mut self) {
-        let (ordered, _) = self.ordered_matches();
-        if self.index(&ordered).is_none() { self.selected = ordered[0]; }
+    fn revalidate_selection(&mut self){
+        let (ranked,count)=self.rank_ids(&self.current_view(),true);
+        if self.ranked_index(&ranked[..count]).is_none(){self.selected=self.entry_for_id(ranked[0]);}
     }
 }
 
