@@ -205,6 +205,24 @@ fn main(){
         capture(&mut decimal,out,"decimal-mode-exact");
         for &k in b"x7/3="{decimal.control(&[b'U',k]).expect("physical decimal action");}
         capture(&mut decimal,out,"decimal-mode-truncated");
+        for &k in b"x100"{decimal.control(&[b'U',k]).expect("conversion input");}
+        click(&mut decimal,310,h-274);click(&mut decimal,250,h-58);
+        click(&mut decimal,250,h-90);click(&mut decimal,250,h-90);
+        capture(&mut decimal,out,"unit-extra-menu");
+        for (slot,name) in ["grams","millilitres","pressure","energy"].iter().enumerate(){
+            click(&mut decimal,100,h-236+34*slot as u16);
+            capture(&mut decimal,out,&format!("unit-extra-{name}"));
+            if *name=="energy"{
+                click(&mut decimal,250,h-58);
+                capture(&mut decimal,out,"unit-extra-energy-formula");
+                click(&mut decimal,100,h-90);
+            }
+            click(&mut decimal,250,h-90);
+            capture(&mut decimal,out,&format!("unit-extra-{name}-reverse"));
+            click(&mut decimal,100,h-90);
+        }
+        for _ in 0..4{click(&mut decimal,100,h-90);}
+        capture(&mut decimal,out,"unit-extra-input-kept");
         click(&mut decimal,310,h-62);capture(&mut decimal,out,"decimal-mode-integer-return");
 
         let mut m=manager(w,h);
