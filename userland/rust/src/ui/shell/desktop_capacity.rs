@@ -68,7 +68,7 @@ impl BlockMetric{
  fn value(self,allocation:BlockAllocation)->Option<u64>{match self{Self::Count=>Some(allocation.count),Self::Padding=>Some(allocation.padding),Self::Total=>allocation.total}}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Key{Digit(u8),Unit(Unit),Delete,Clear,Swap,Overview,BackOverview,UseBytes,ToggleDecimal,Family,CalculatorReview,CalculatorCancel,CalculatorLoad,OverviewPrevious,OverviewNext,PlanOpen,PlanClose,PlanStep(bool),PlanFamily,BlockOpen,BlockClose,BlockPick(BlockSize),BlockCompare,BlockCompareBack,BlockMetric(BlockMetric),BlockFit,BlockFitBack,BlockCustomOpen,BlockCustomApply,BlockCustomCancel,FitReview,FitBack,CompareUnits,CompareBack,FitUsage,UsageBack,FitLimitUnits,LimitBack,PaddedFit,PaddedBack}
+pub(super) enum Key{Digit(u8),Unit(Unit),Delete,Clear,Swap,Overview,BackOverview,UseBytes,ToggleDecimal,Family,CalculatorReview,CalculatorCancel,CalculatorLoad,OverviewPrevious,OverviewNext,PlanOpen,PlanClose,PlanStep(bool),PlanFamily,BlockOpen,BlockClose,BlockPick(BlockSize),BlockCompare,BlockCompareBack,BlockMetric(BlockMetric),BlockFit,BlockFitBack,BlockLimitOpen,BlockLimitBack,BlockCustomOpen,BlockCustomApply,BlockCustomCancel,FitReview,FitBack,CompareUnits,CompareBack,FitUsage,UsageBack,FitLimitUnits,LimitBack,PaddedFit,PaddedBack}
 impl Key{
  pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
   b'0'..=b'9'=>Self::Digit(byte-b'0'),8|127=>Self::Delete,b'x'=>Self::Clear,b's'=>Self::Swap,
@@ -78,9 +78,9 @@ impl Key{
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) struct Capacity{value:u64,entered:bool,invalid:bool,unit:Unit,reverse:bool,
- other:(u64,bool,bool,Unit),overview:bool,overview_unit:Unit,calculator_review:bool,decimal_overview:bool,reverse_decimal:bool,forward_decimal:bool,plan:Option<(Unit,bool)>,block:Option<BlockSize>,block_compare:Option<BlockMetric>,block_fit_review:bool,block_custom:Option<BlockDraft>,fit_review:bool,compare_units:bool,fit_usage:bool,limit_units:bool,padded_fit:bool}
+ other:(u64,bool,bool,Unit),overview:bool,overview_unit:Unit,calculator_review:bool,decimal_overview:bool,reverse_decimal:bool,forward_decimal:bool,plan:Option<(Unit,bool)>,block:Option<BlockSize>,block_compare:Option<BlockMetric>,block_fit_review:bool,block_limit_review:bool,block_custom:Option<BlockDraft>,fit_review:bool,compare_units:bool,fit_usage:bool,limit_units:bool,padded_fit:bool}
 impl Capacity{
- pub(super) const fn new()->Self{Self{value:0,entered:false,invalid:false,unit:Unit::Gib,reverse:false,other:(0,false,false,Unit::Gib),overview:false,overview_unit:Unit::Kib,calculator_review:false,decimal_overview:false,reverse_decimal:false,forward_decimal:false,plan:None,block:None,block_compare:None,block_fit_review:false,block_custom:None,fit_review:false,compare_units:false,fit_usage:false,limit_units:false,padded_fit:false}}
+ pub(super) const fn new()->Self{Self{value:0,entered:false,invalid:false,unit:Unit::Gib,reverse:false,other:(0,false,false,Unit::Gib),overview:false,overview_unit:Unit::Kib,calculator_review:false,decimal_overview:false,reverse_decimal:false,forward_decimal:false,plan:None,block:None,block_compare:None,block_fit_review:false,block_limit_review:false,block_custom:None,fit_review:false,compare_units:false,fit_usage:false,limit_units:false,padded_fit:false}}
  pub(super) fn seeded(value:u64)->Self{Self{value,entered:true,..Self::new()}}
  pub(super) fn unit(self)->Unit{self.unit}
  pub(super) fn overview(self)->bool{self.overview}
@@ -99,6 +99,7 @@ impl Capacity{
  }
  pub(super) fn choices(self,large:bool)->&'static [LauncherChoice]{
   if self.block_custom.is_some(){return &BLOCK_CUSTOM_CHOICES;}
+  if self.block_limit_review{return &BLOCK_LIMIT_CHOICES;}
   if self.block_fit_review{return &BLOCK_FIT_CHOICES;}
   if self.block_compare.is_some(){return &BLOCK_COMPARE_CHOICES;}
   if self.block.is_some(){return &BLOCK_CHOICES;}
@@ -126,7 +127,8 @@ impl Capacity{
     _=>false
    };
   }
-  if self.block_fit_review{return key==Key::BlockFitBack;}
+  if self.block_limit_review{return key==Key::BlockLimitBack;}
+  if self.block_fit_review{return matches!(key,Key::BlockFitBack|Key::BlockLimitOpen);}
   if self.block_compare.is_some(){return matches!(key,Key::BlockCompareBack|Key::BlockMetric(_));}
   if self.block.is_some(){return matches!(key,Key::BlockClose|Key::BlockPick(_)|Key::BlockCompare|Key::BlockFit|Key::BlockCustomOpen);}
   if self.padded_fit{return key==Key::PaddedBack;}
@@ -140,7 +142,7 @@ impl Capacity{
   Key::Digit(d)=>!self.invalid&&d<=9,Key::Unit(_)=>!self.invalid,
   Key::Delete|Key::Clear=>self.entered||self.invalid,Key::Swap=>true,
   Key::Family=>!self.invalid,
-  Key::Overview=>self.exact_bytes().is_some(),Key::BackOverview|Key::UseBytes|Key::ToggleDecimal|Key::CalculatorReview|Key::CalculatorCancel|Key::CalculatorLoad|Key::OverviewPrevious|Key::OverviewNext|Key::PlanOpen|Key::PlanClose|Key::PlanStep(_)|Key::PlanFamily|Key::BlockOpen|Key::BlockClose|Key::BlockPick(_)|Key::BlockCompare|Key::BlockCompareBack|Key::BlockMetric(_)|Key::BlockFit|Key::BlockFitBack|Key::BlockCustomOpen|Key::BlockCustomApply|Key::BlockCustomCancel|Key::FitReview|Key::FitBack|Key::CompareUnits|Key::CompareBack|Key::FitUsage|Key::UsageBack|Key::FitLimitUnits|Key::LimitBack|Key::PaddedFit|Key::PaddedBack=>false,
+  Key::Overview=>self.exact_bytes().is_some(),Key::BackOverview|Key::UseBytes|Key::ToggleDecimal|Key::CalculatorReview|Key::CalculatorCancel|Key::CalculatorLoad|Key::OverviewPrevious|Key::OverviewNext|Key::PlanOpen|Key::PlanClose|Key::PlanStep(_)|Key::PlanFamily|Key::BlockOpen|Key::BlockClose|Key::BlockPick(_)|Key::BlockCompare|Key::BlockCompareBack|Key::BlockMetric(_)|Key::BlockFit|Key::BlockFitBack|Key::BlockLimitOpen|Key::BlockLimitBack|Key::BlockCustomOpen|Key::BlockCustomApply|Key::BlockCustomCancel|Key::FitReview|Key::FitBack|Key::CompareUnits|Key::CompareBack|Key::FitUsage|Key::UsageBack|Key::FitLimitUnits|Key::LimitBack|Key::PaddedFit|Key::PaddedBack=>false,
  }}
  pub(super) fn apply(&mut self,key:Key){
   if !self.enabled(key){return;}
@@ -175,6 +177,8 @@ impl Capacity{
    Key::BlockMetric(metric)=>self.block_compare=Some(metric),
    Key::BlockFit=>self.block_fit_review=true,
    Key::BlockFitBack=>self.block_fit_review=false,
+   Key::BlockLimitOpen=>self.block_limit_review=true,
+   Key::BlockLimitBack=>self.block_limit_review=false,
    Key::BlockCustomOpen=>self.block_custom=self.block.map(BlockDraft::seeded),
    Key::BlockCustomApply|Key::BlockCustomCancel=>{}, // isolated draft handled above
    Key::FitReview=>self.fit_review=true,
@@ -339,6 +343,19 @@ impl Capacity{
  fn draw_padded_fit(self,row:&mut SceneRow<'_>,h:i32,ink:u32,large:bool){
   let detail=self.plan.map(|(unit,si)|if si{unit.si_label()}else{unit.label()});
   Self::draw_padded_result(row,h,ink,large,b"ROUNDED LIMIT FIT",detail,b"PADDED BYTES",self.padded_fit());
+ }
+ fn draw_block_limit(self,row:&mut SceneRow<'_>,h:i32,ink:u32,large:bool){
+  if !(h-254..h-118).contains(&row.y){return;}
+  let Some(report)=self.block_limit()else{return;};
+  use super::dock_quick::fitted_label;
+  let mut show=|off,text:&[u8]|fitted_label(row,42,h-off,300,text,large,ink);
+  for (offset,label,value) in [(254,b"REQUIRED BLOCKS".as_slice(),report.required),
+                              (208,b"LIMIT WHOLE BLOCKS",report.available),
+                              (162,b"LIMIT REM BYTES",report.remainder)]{
+   show(offset,label);
+   if let Some(value)=value{let (digits,n)=decimal(value);show(offset-23,&digits[..n]);}
+   else{show(offset-23,b"NOT AVAILABLE");}
+  }
  }
  fn draw_block_fit(self,row:&mut SceneRow<'_>,h:i32,ink:u32,large:bool){
   let (_,limit)=self.fit_inputs();
@@ -510,6 +527,7 @@ impl Capacity{
  fn total(self)->Option<u64>{if self.reverse&&!self.invalid{self.value.checked_mul(self.scale())}else{None}}
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool,calculator_available:bool,large:bool){
   if let Some(draft)=self.block_custom{row.text(162,h-281,b"CUSTOM BLOCK",ink);self.draw_block_custom(row,h,ink,large,draft);return;}
+  if self.block_limit_review{row.text(162,h-281,b"BLOCK LIMIT",ink);self.draw_block_limit(row,h,ink,large);return;}
   if self.block_fit_review{row.text(162,h-281,b"BLOCK FIT",ink);self.draw_block_fit(row,h,ink,large);return;}
   if let Some(metric)=self.block_compare{row.text(162,h-281,b"BLOCK COMPARE",ink);self.draw_block_compare(row,h,ink,large,metric);return;}
   if self.block.is_some(){row.text(162,h-281,b"BLOCK PLAN",ink);self.draw_block(row,h,ink,large);return;}
@@ -655,8 +673,12 @@ const BLOCK_CUSTOM_CHOICES:[LauncherChoice;14]=[
  key(32,138,Key::Digit(1),b"1"),key(112,138,Key::Digit(2),b"2"),key(192,138,Key::Digit(3),b"3"),
  key(112,107,Key::Digit(0),b"0")
 ];
-const BLOCK_FIT_CHOICES:[LauncherChoice;1]=[
- ((32,76,316,28),LauncherAction::Capacity(Key::BlockFitBack),b"BACK TO BLOCKS",b"")
+const BLOCK_FIT_CHOICES:[LauncherChoice;2]=[
+ ((32,76,153,28),LauncherAction::Capacity(Key::BlockFitBack),b"BACK",b""),
+ ((195,76,153,28),LauncherAction::Capacity(Key::BlockLimitOpen),b"COUNTS",b"")
+];
+const BLOCK_LIMIT_CHOICES:[LauncherChoice;1]=[
+ ((32,76,316,28),LauncherAction::Capacity(Key::BlockLimitBack),b"BACK TO FIT",b"")
 ];
 const BLOCK_COMPARE_CHOICES:[LauncherChoice;4]=[
  ((272,76,76,28),LauncherAction::Capacity(Key::BlockCompareBack),b"BACK",b""),
@@ -770,7 +792,7 @@ mod tests{
   let mut c=Capacity::seeded(1025);c.apply(Key::Swap);digits(&mut c,b"2");c.apply(Key::Unit(Unit::Kib));c.apply(Key::Family);c.apply(Key::Swap);
   c.apply(Key::Overview);c.apply(Key::PlanOpen);c.apply(Key::BlockOpen);c.apply(Key::BlockPick(BlockSize::K4));
   let prior=c;c.apply(Key::BlockFit);let review=c;
-  assert!(c.block_fit_review);assert_eq!(c.choices(false).len(),1);
+  assert!(c.block_fit_review);assert_eq!(c.choices(false).len(),2);
   assert_eq!(c.block_fit(),(b"PADDED SHORTFALL".as_slice(),Some(4096),Some(2096)));
   for key in [Key::Digit(9),Key::Delete,Key::Clear,Key::Swap,Key::BlockPick(BlockSize::B512),Key::BlockCompare,Key::BlockClose,Key::PlanClose,Key::FitReview,Key::UseBytes,Key::CalculatorLoad]{
    c.apply(key);assert_eq!(c,review);
@@ -842,6 +864,18 @@ mod tests{
   let mut full=Capacity::seeded(u64::MAX);full.apply(Key::Overview);full.apply(Key::PlanOpen);full.apply(Key::BlockOpen);
   assert_eq!(full.block_fit(),(b"TOTAL OUT OF RANGE".as_slice(),None,None));
   assert_eq!(full.block_limit(),Some(BlockLimit{required:Some(36028797018963968),available:None,remainder:None}));
+ }
+ #[test]fn block_limit_review_is_inert_and_restores_exact_fit_and_previous_block(){
+  let mut c=Capacity::seeded(1025);c.apply(Key::Swap);digits(&mut c,b"2");c.apply(Key::Unit(Unit::Kib));c.apply(Key::Family);c.apply(Key::Swap);
+  c.apply(Key::Overview);c.apply(Key::PlanOpen);c.apply(Key::BlockOpen);c.apply(Key::BlockPick(BlockSize::K4));
+  let block=c;c.apply(Key::BlockFit);let fit=c;c.apply(Key::BlockLimitOpen);let view=c;
+  assert!(c.block_limit_review);assert_eq!(c.choices(false).len(),1);
+  assert_eq!(c.block_limit(),Some(BlockLimit{required:Some(1),available:Some(0),remainder:Some(2000)}));
+  for key in [Key::Digit(9),Key::Swap,Key::Clear,Key::BlockFitBack,Key::BlockClose,Key::BlockPick(BlockSize::B512),Key::BlockCustomOpen,Key::BlockCompare]{
+   c.apply(key);assert_eq!(c,view);
+  }
+  c.apply(Key::BlockLimitBack);assert_eq!(c,fit);
+  c.apply(Key::BlockFitBack);assert_eq!(c,block);
  }
  #[test]fn padded_fit_distinguishes_payload_fit_from_allocated_capacity_without_overflow(){
   let mut c=Capacity::seeded(2_000_000_000);
