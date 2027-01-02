@@ -634,6 +634,8 @@ impl Studio{
    row.text(205,h-249,b"WALLPAPER",ink);
    let wall:&[u8]=self.draft.wallpaper_name();
    row.text(205,h-231,wall,ink);
+   #[cfg(not(feature="slint-about"))]
+   row.text(310,h-231,&[b'1'+self.draft.wallpaper,b'/',b'5'],ink);
    row.text(42,h-57,b"LIVE PREVIEW ONLY",ink);
   }
  }
