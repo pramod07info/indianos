@@ -195,3 +195,15 @@ fn valid(command:Command,window:u32)->bool{
     command.text[..command.text_len as usize].iter().all(|b|(32..=126).contains(b))&&
     command.text_len as u32*12<=command.width as u32&&command.height>=14))
 }
+
+#[cfg(test)]
+#[test]
+fn native_row_tables_preserve_every_canonical_glyph_and_fallback(){
+ for byte in 0..=255u8{
+  let shell=font5x7::glyph(byte);let document=document_font::glyph(byte);
+  for row in 0..7{
+   assert_eq!(shell_row(byte,row),shell[row],"shell byte {byte} row {row}");
+   assert_eq!(document_row(byte,row),document[row],"document byte {byte} row {row}");
+  }
+ }
+}
