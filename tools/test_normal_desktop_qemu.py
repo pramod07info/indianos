@@ -6739,6 +6739,24 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
             click(utility_park,(250,height-90))
             verify_text_pixels(shot("unit-review-us-gallons"),"unit-review-result","378.541")
         click(utility_park,(100,height-90))
+    click(utility_park,(250,height-90))
+    verify_text_pixels(shot("unit-review-extra-menu"),"settings-title","ADDITIONAL UNITS")
+    for name,offset,forward,reverse in (("grams",236,"3.527","2834.952"),
+                                       ("millilitres",203,"3.381","2957.352"),
+                                       ("pressure",169,"1","10000"),("energy",135,"360","27.777")):
+        click(utility_park,(100,height-offset))
+        verify_text_pixels(shot("unit-extra-"+name),"unit-review-result",forward)
+        if name=="energy":
+            click(utility_park,(250,height-58))
+            formula=shot("unit-extra-energy-formula")
+            verify_text_pixels(formula,"unit-formula-numerator","18")
+            verify_text_pixels(formula,"unit-formula-denominator","5")
+            click(utility_park,(100,height-90))
+        click(utility_park,(250,height-90))
+        verify_text_pixels(shot("unit-extra-"+name+"-reverse"),"unit-review-result",reverse)
+        click(utility_park,(100,height-90))
+    # Returning across all three pages preserves the exact decimal input.
+    click(utility_park,(100,height-90))
     click(utility_park,(100,height-90));click(utility_park,(100,height-90));click(utility_park,(100,height-90))
     verify_text_pixels(shot("unit-review-more-input-kept"),"decimal-calc-value","100")
     click(utility_park,(310,height-274));click(utility_park,(250,height-58));press("ret",selected)
