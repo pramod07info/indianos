@@ -47,6 +47,30 @@ impl Iterator for RowStream<'_>{
     }
 }
 
+/// Fixed two-row view and the exact document total. The old materialized
+/// layout is retained as an independent reference in local tests.
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+pub(super) struct StreamPage{
+    pub start:usize,pub rows:[Option<Row>;PAGE_ROWS],pub total:usize,
+}
+pub(super) fn stream_page(bytes:&[u8],start:usize)->StreamPage{
+    let mut page=StreamPage{start,rows:[None;PAGE_ROWS],total:0};
+    let mut last=EMPTY;
+    for (index,row) in RowStream::new(bytes).enumerate(){
+        if let Some(slot)=index.checked_sub(start).filter(|&i|i<PAGE_ROWS){
+            page.rows[slot]=Some(row);
+        }
+        page.total=index+1;last=row;
+    }
+    if start>=page.total{
+        page.start=page.total-1;page.rows=[Some(last),None];
+    }
+    page
+}
+pub(super) fn stream_offset(bytes:&[u8],row:usize,column:usize)->Option<usize>{
+    let span=RowStream::new(bytes).nth(row)?;
+    (column<=usize::from(span.end-span.start)).then_some(usize::from(span.start)+column)
+}
 #[derive(Clone,Copy)]
 pub struct BoundedLayout<const ROWS:usize>{rows:[Row;ROWS],count:usize,length:usize}
 /// Existing native editor keeps its 40-byte limit and exact two-row behavior.
@@ -111,6 +135,20 @@ mod tests{
         }
         for text in [&[b'\n';256][..],b"abcdefghijklmnopqrstZ\n\nspaces  and hard rows\n",&[b'x';256][..]]{
             assert_eq!(RowStream::new(text).collect::<Vec<_>>(),LargerLayout::new(text).unwrap().rows());
+        }
+    }
+    #[test]
+    fn streamed_page_total_visible_rows_and_pointer_offsets_match_full_layout(){
+        for text in [b"".as_slice(),b"one\n",b"abcdefghijklmnopqrst\nsecond line here   ",&[b'x';256],&[b'\n';256],b"abcdefghijklmnopqrstZ\n\nspaces  and hard rows\n"]{
+            let complete=LargerLayout::new(text).unwrap();
+            for requested in 0..=complete.rows().len()+3{
+                let page=stream_page(text,requested);let start=requested.min(complete.rows().len()-1);
+                assert_eq!(page.start,start);assert_eq!(page.total,complete.rows().len());
+                for slot in 0..PAGE_ROWS{assert_eq!(page.rows[slot],complete.rows().get(start+slot).copied());}
+            }
+            for row in 0..=complete.rows().len(){for col in 0..=21{
+                assert_eq!(stream_offset(text,row,col),complete.offset(row,col));
+            }}
         }
     }
     #[test]
