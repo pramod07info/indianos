@@ -333,6 +333,8 @@ fn new_native_command_routes_do_not_apply_settings_or_open_app_content(){
   (b"advanced aids",CommandTarget::AccessTools),
   (b"grid spotlight",CommandTarget::DisplayTools),
   (b"live map",CommandTarget::WindowOverlap),
+  (b"work area usage",CommandTarget::WindowOverlap),
+  (b"free area",CommandTarget::WindowOverlap),
  ]{
   for by_pointer in [false,true]{
    let mut m=manager();
