@@ -252,8 +252,19 @@ impl Capacity{
  // Capacity can fit the unrounded payload and still reject its allocated units.
  fn padded_fit(self)->(&'static [u8],Option<u64>,Option<u64>){
   let (required,limit)=self.fit_inputs();
-  let (Some(required),Some((unit,si)))=(required,self.plan)else{return (b"CHECK BYTE INPUT",None,None);};
+  let Some((unit,si))=self.plan else{return (b"CHECK BYTE INPUT",None,None);};
   let scale=if si{unit.si_bytes()}else{unit.bytes()};
+  Self::padded_fit_at(required,limit,scale)
+ }
+ /// The block calculation uses the independent forward byte payload and
+ /// reverse capacity registers, not the currently displayed direction.
+ fn block_fit(self)->(&'static [u8],Option<u64>,Option<u64>){
+  let Some(size)=self.block else{return (b"CHECK BYTE INPUT",None,None);};
+  let (required,limit)=self.fit_inputs();
+  Self::padded_fit_at(required,limit,size.bytes())
+ }
+ fn padded_fit_at(required:Option<u64>,limit:Option<u64>,scale:u64)->(&'static [u8],Option<u64>,Option<u64>){
+  let Some(required)=required else{return (b"CHECK BYTE INPUT",None,None);};
   let Some(padded)=Self::rounded(required,scale).2 else{return (b"TOTAL OUT OF RANGE",None,None);};
   match limit{
    None=>(b"CHECK COUNT INPUT",Some(padded),None),
@@ -630,6 +641,27 @@ mod tests{
   }
   c.apply(Key::BlockCompareBack);assert_eq!(c,original);
   c.apply(Key::BlockClose);assert!(c.plan.is_some());
+ }
+ #[test]fn hypothetical_block_limit_reuses_checked_fit_across_forward_reverse_registers(){
+  for reverse in [false,true]{
+   let mut c=Capacity::seeded(1025);c.apply(Key::Swap);
+   digits(&mut c,b"2");c.apply(Key::Unit(Unit::Kib));c.apply(Key::Family);
+   if !reverse{c.apply(Key::Swap);}
+   c.apply(Key::Overview);c.apply(Key::PlanOpen);c.apply(Key::BlockOpen);
+   let original=c;
+   assert_eq!(c.fit_inputs(),(Some(1025),Some(2000)));
+   assert_eq!(c.block_fit(),(b"PADDED SPARE".as_slice(),Some(1536),Some(464)));
+   c.apply(Key::BlockPick(BlockSize::K4));
+   assert_eq!(c.block_fit(),(b"PADDED SHORTFALL".as_slice(),Some(4096),Some(2096)));
+   c.apply(Key::BlockPick(BlockSize::B512));assert_eq!(c,original);
+  }
+  let mut no_limit=Capacity::seeded(1025);no_limit.apply(Key::Overview);no_limit.apply(Key::PlanOpen);no_limit.apply(Key::BlockOpen);
+  assert_eq!(no_limit.block_fit(),(b"CHECK COUNT INPUT".as_slice(),Some(1536),None));
+  let mut no_payload=Capacity::new();no_payload.apply(Key::Swap);digits(&mut no_payload,b"1");
+  no_payload.apply(Key::Overview);no_payload.apply(Key::PlanOpen);no_payload.apply(Key::BlockOpen);
+  assert_eq!(no_payload.block_fit(),(b"CHECK BYTE INPUT".as_slice(),None,None));
+  let mut full=Capacity::seeded(u64::MAX);full.apply(Key::Overview);full.apply(Key::PlanOpen);full.apply(Key::BlockOpen);
+  assert_eq!(full.block_fit(),(b"TOTAL OUT OF RANGE".as_slice(),None,None));
  }
  #[test]fn padded_fit_distinguishes_payload_fit_from_allocated_capacity_without_overflow(){
   let mut c=Capacity::seeded(2_000_000_000);
