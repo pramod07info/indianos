@@ -581,6 +581,13 @@ def verify(output: Path, width: int, height: int) -> None:
     covered=max(0,min(45+ww,tx+ww)-max(45,tx))*max(0,min(75+wh,ty+wh)-max(75,ty))
     for name,value in (("covered",covered),("uncovered",ww*wh-covered),("total",ww*wh)):
         verify_text_pixels(area,f"overlap-detail-{name}",str(value))
+    usage=frame("workspace-usage")
+    verify_text_pixels(usage,"settings-title","WORK AREA USAGE")
+    work_area=width*(height-90);used=2*ww*wh-covered
+    for label,value in (("area",work_area),("used",used),("free",work_area-used),("percent",used*100//work_area)):
+        verify_text_pixels(usage,"workspace-usage-"+label,str(value))
+    verify_text_pixels(usage,"workspace-usage-units","WINDOW BOUNDS ONLY")
+    verify_text_pixels(frame("workspace-usage-return"),"settings-title","WINDOW OVERLAP")
     fine=frame("display-grid-fine")
     off=frame("display-grid-fine-off")
     verify_text_pixels(fine,"settings-title","GRID EVERY 16 PIXELS",(6,37))

@@ -545,6 +545,11 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                             "covered": (186,210,144), "uncovered": (186,190,144),
                             "total": (186,170,144), "units": (42,150,294)}[name]
         y = height - offset
+    elif field.startswith("workspace-usage-"):
+        suffix=field.removeprefix("workspace-usage-")
+        x, offset, count = {"area": (186,248,156), "used": (186,223,156), "free": (186,198,156),
+                            "percent": (186,173,156), "units": (42,150,304)}[suffix]
+        y=height-offset
     elif field == "favorite-order-undo":
         x, y, count = 42, height - 225, 144
     elif field == "style-compare-changes":
@@ -1056,7 +1061,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
                           "settings-shortcuts-contrast-hint", "switcher-files-geometry-selected",
                           "switcher-terminal-geometry-selected", "organizer-drag-snap-on", "organizer-drag-lock-files-on", "drag-settings-snap-on", "drag-settings-files-locked", "drag-settings-term-locked")
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
-    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-ratio-", "decimal-record-memory-", "decimal-summary-", "decimal-stats-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "percent-review-", "percent-summary-", "transform-recovery-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
+    if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "workspace-usage-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-ratio-", "decimal-record-memory-", "decimal-summary-", "decimal-stats-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "percent-review-", "percent-summary-", "transform-recovery-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "palette-visibility-result",
@@ -5735,6 +5740,19 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
                 verify_text_pixels(returned,f"overlap-detail-{name}",str(value))
             click(center, (100, height - 94))
             verify_text_pixels(shot("window-overlap-details-back"), "settings-title", "WINDOW OVERLAP")
+            click(center,(205,height-94))
+            work=shot("window-workspace-usage")
+            verify_text_pixels(work,"settings-title","WORK AREA USAGE")
+            # Independent rectangular geometry: both live windows are
+            # admitted within the work area, the intersection is counted once.
+            work_area=width*(height-90)
+            used=2*ww*wh-covered
+            for label,value in (("area",work_area),("used",used),("free",work_area-used),("percent",used*100//work_area)):
+                verify_text_pixels(work,"workspace-usage-"+label,str(value))
+            verify_text_pixels(work,"workspace-usage-units","WINDOW BOUNDS ONLY")
+            verify_text_pixels(work,"desktop-active-app","FILES ACTIVE")
+            click(center,(100,height-94))
+            verify_text_pixels(shot("window-workspace-usage-back"),"settings-title","WINDOW OVERLAP")
             click(center, (150, height - 94))
             verify_text_pixels(shot("window-arrangement-back"), "settings-title", "DISPLAY TOOLS")
         acknowledged_key(session, "a", "R031.1 application launcher CLOSED" if field == "appearance-title" else "desktop Settings closed")

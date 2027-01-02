@@ -554,6 +554,8 @@ fn main(){
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"live map");key(&mut m,b'\n');
         click(&mut m,270,h-94);capture(&mut m,out,"overlap-details");
+        click(&mut m,100,h-94);click(&mut m,205,h-94);capture(&mut m,out,"workspace-usage");
+        key(&mut m,b'\n');capture(&mut m,out,"workspace-usage-return");
 
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b'g');click(&mut m,170,h-200);click(&mut m,295,h-88);
