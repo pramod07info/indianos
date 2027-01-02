@@ -28,6 +28,8 @@ pub(super) struct Switcher {
     selected: usize,
     pressed: Option<usize>,
     #[cfg(not(feature="slint-about"))]
+    hovered: Option<usize>,
+    #[cfg(not(feature="slint-about"))]
     access: Access,
 }
 
@@ -57,7 +59,7 @@ fn row_hit(layout:Layout,left: u16, top: u16, x: u16, y: u16) -> Option<usize> {
 
 impl Switcher {
     pub(super) fn new(front: u8) -> Self {
-        Self { selected: usize::from(front == 1), pressed: None, #[cfg(not(feature="slint-about"))] access:Access::default() }
+        Self { selected: usize::from(front == 1), pressed: None, #[cfg(not(feature="slint-about"))] hovered:None, #[cfg(not(feature="slint-about"))] access:Access::default() }
     }
 
     // Preferences cannot change while this modal owns input. Capture the
@@ -80,6 +82,7 @@ impl Switcher {
     }
     pub(super) fn key(&mut self, key: u8) -> Decision {
         self.pressed = None;
+        #[cfg(not(feature="slint-about"))] {self.hovered=None;}
         match key {
             0 | b'a' => Decision::Cancel,
             b'\n' => Decision::Activate(self.selected as u8 + 1),
@@ -93,6 +96,7 @@ impl Switcher {
                           old: bool, down: bool, quarantine: bool) -> Decision {
         if quarantine {
             self.pressed = None;
+            #[cfg(not(feature="slint-about"))] {self.hovered=None;}
             return Decision::Stay;
         }
         let layout=self.layout();
@@ -103,6 +107,10 @@ impl Switcher {
         let row=if (left+CANCEL_LEFT..left+CANCEL_LEFT+CANCEL_WIDTH).contains(&x)
             && (top+8..top+32).contains(&y){Some(CANCEL_TARGET)}else{row};
         let inside = (left..left + WIDTH).contains(&x) && (top..top + layout.height).contains(&y);
+        // A released pointer merely paints a cue. It does not select the
+        // card or establish release authority; keyboard focus is separate.
+        #[cfg(not(feature="slint-about"))]
+        {self.hovered=if !old&&!down{row}else{None};}
         match (old, down) {
             (false, true) => {
                 if !inside { return Decision::Cancel; }
@@ -147,6 +155,8 @@ impl Switcher {
             if self.pressed==Some(CANCEL_TARGET){
                 row.fill(x+1,top+9,cw-2,2,accent);
                 row.fill(x+1,top+29,cw-2,2,accent);
+            }else if self.hovered==Some(CANCEL_TARGET){
+                row.fill(x+cw-3,top+10,2,20,accent);
             }
             if self.access.large{
                 super::desktop_accessibility_extra::label(row,x+8,top+10,cw-16,b"CANCEL",white);
@@ -169,6 +179,13 @@ impl Switcher {
                     row.fill(left+12,y,2,rows,dark);
                     row.fill(left+14,y,if self.access.strong{5}else{2},rows,accent);
                 }
+            }
+            #[cfg(not(feature="slint-about"))]
+            if !focus&&self.hovered==Some(i){
+                let rows=i32::from(layout.row_height);
+                // An accent edge in the unused right gutter distinguishes
+                // hover from the existing filled keyboard-selection card.
+                row.fill(left+w-15,y+2,3,rows-4,accent);
             }
             let fg = if focus { white } else { ink };
             let status: &[u8] = if windows[i].minimized { b"MINIMIZED" }
