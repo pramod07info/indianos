@@ -280,3 +280,48 @@ compilers and baseline/size-optimized profiles, SHA-256
 `dcde7ca19883270191c78d6c7441fe587b4c0bb03eec0114e4072efa40ce1cd1`.
 The verifier rejects missing/extra page records and wrong route IDs.
 The CI contract retains physical-input QEMU and exact rendered states.
+
+### Native released pointer motion, client glyph rows and Files ranking
+
+The native PID4 fast path handles a released pointer in ordinary desktop,
+search and settings views after validating the proposed frame. Button
+edges, drag capture, input-loss quarantine and the hover-aware window
+switcher retain the complete transaction. The same placement/visibility
+observers run, and the exact guided-practice MOVE flag is retained.
+The user-facing policy and pixel contract are unchanged.
+
+The real retained PID2/PID3 rasterizer now uses compile-time row tables
+generated directly from the existing shell and case-sensitive document
+glyph definitions. All 256 input byte values and seven rows match both
+original faces, including unsupported-byte fallback. No glyph was
+redesigned. The desktop worker and Terminal retain fixed canvas extents,
+guard pages, admitted command authority and page limits.
+
+Files ranks local, ephemeral snapshot indices only and resolves the
+visible rows or selected identity as needed. Membership-only operations
+do not sort. The full record ranking is retained for independent host
+comparison; refresh never retains temporary IDs, and the broker remains
+read-only.
+
+Seven alternating baseline/candidate pairs measured real host
+interactions with the same checksums. Each row is a scoped benchmark,
+not a physical guest latency, kernel performance or competitor claim.
+
+| Host workload | Rust 1.96 median before / after | Rust 1.101 median before / after |
+| --- | ---: | ---: |
+| 640×480 desktop released motion | 77,454 / 27,720 µs | 77,768 / 29,514 µs |
+| 640×480 search modal released motion | 83,514 / 30,135 µs | 77,379 / 30,742 µs |
+| 1280×800 desktop released motion | 80,941 / 27,270 µs | 77,357 / 30,447 µs |
+| 1280×800 search modal released motion | 81,570 / 27,326 µs | 73,365 / 28,057 µs |
+| Retained legacy glyphs | 52,414 / 47,256 µs | 56,063 / 53,736 µs |
+| Retained document glyphs | 57,924 / 52,913 µs | 54,508 / 51,297 µs |
+| Retained selection glyphs | 61,275 / 50,772 µs | 57,460 / 56,409 µs |
+| Natural Files view/navigation | 127,223 / 78,403 µs | 129,626 / 87,669 µs |
+| Case-folded Files view/navigation | 75,128 / 49,470 µs | 75,320 / 55,567 µs |
+| Extension Files view/navigation | 110,349 / 60,280 µs | 101,171 / 66,467 µs |
+
+The released-pointer portion measured 2.52–2.99×; the complete
+Files navigation/overview/impact workload measured 1.36–1.83×.
+The glyph results are 1.02–1.21×. No guest timing inference follows.
+The fixed native page guard still admits all 30 tested compiler/profile
+combinations (16 PID4, 10 PID3, four PID2), with zero unresolved imports.
