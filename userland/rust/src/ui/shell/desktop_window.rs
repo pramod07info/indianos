@@ -2750,8 +2750,8 @@ impl Manager{
      desktop_capacity::Key::Overview|desktop_capacity::Key::CalculatorReview=>0,
      desktop_capacity::Key::CalculatorCancel=>2,
      desktop_capacity::Key::PlanOpen=>3,
-     desktop_capacity::Key::BlockOpen=>0,
-     desktop_capacity::Key::BlockClose=>5,
+     desktop_capacity::Key::BlockOpen|desktop_capacity::Key::BlockCompare=>0,
+     desktop_capacity::Key::BlockClose|desktop_capacity::Key::BlockCompareBack=>5,
      desktop_capacity::Key::FitReview|desktop_capacity::Key::CompareUnits=>0,
      desktop_capacity::Key::CompareBack=>1,
      desktop_capacity::Key::FitUsage=>0,
@@ -4748,7 +4748,8 @@ impl Manager{
      ||matches!(action,LauncherAction::Converter(desktop_converter::Key::RangeEndpoint(high)) if self.converter.range_high()==Some(high))
      ||matches!(action,LauncherAction::Converter(desktop_converter::Key::DurationPart(field)) if self.converter.duration_field()==Some(field))
      ||matches!(action,LauncherAction::Capacity(desktop_capacity::Key::Unit(unit)) if self.capacity.unit()==unit)
-     ||matches!(action,LauncherAction::Capacity(desktop_capacity::Key::BlockPick(size)) if self.capacity.block_size()==Some(size));
+     ||matches!(action,LauncherAction::Capacity(desktop_capacity::Key::BlockPick(size)) if self.capacity.block_size()==Some(size))
+     ||matches!(action,LauncherAction::Capacity(desktop_capacity::Key::BlockMetric(metric)) if self.capacity.block_metric()==Some(metric));
     let indexed=match action{
      LauncherAction::CommandSlot(i)=>self.command_palette().and_then(|p|p.item(i)),
      #[cfg(not(feature="slint-about"))]
