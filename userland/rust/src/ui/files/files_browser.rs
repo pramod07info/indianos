@@ -1041,6 +1041,43 @@ pub fn filename_extension(entry: &Entry) -> &[u8] {
 #[cfg(test)]
 mod compact_rank_tests{
  use super::*;
+
+ #[test]
+ fn direct_membership_counts_and_ordered_impact_match_materialized_snapshot_reference(){
+  let mut b=Browser::new();
+  b.refresh(b"f:r02\nf:R2\nd:doc\nf:r10\nf:a.txt\nf:b.TXT\nf:r1\nd:Z\n").unwrap();
+  let base=b.current_view();
+  let mut views=Vec::new();
+  for scope in [Scope::All,Scope::Files,Scope::Folders]{
+   for order in [Order::Source,Order::NamesDescending,Order::NaturalAscending,Order::ExtensionAscending]{
+    for ext in [None,Some(b"txt".as_slice()),Some(b"".as_slice())]{
+     let mut v=base;v.scope=scope;v.order=order;v.extension=ext.map(ExtensionFilter::from_slice);
+     views.push(v);
+    }
+   }
+  }
+  for active in &views{
+   b.use_view(*active);
+   let (a,n)=b.ordered_matches();
+   let all=b.entries.iter().flatten().collect::<Vec<_>>();
+   assert_eq!(b.overview_counts(),[all.iter().filter(|e|!e.directory).count(),all.iter().filter(|e|e.directory).count(),
+      a[..n].iter().flatten().filter(|e|!e.directory).count(),a[..n].iter().flatten().filter(|e|e.directory).count()]);
+   for entry in all{assert_eq!(b.entry_visible(*entry),a[..n].contains(&Some(*entry)));}
+   for saved in &views{
+    b.views[0]=Some(*saved);b.view_cursor=0;
+    let (s,m)=b.rank_view(saved,true);
+    let shown=s[..m].iter().copied().filter(|e|!a[..n].contains(e)).collect::<Vec<_>>();
+    let hidden=a[..n].iter().copied().filter(|e|!s[..m].contains(e)).collect::<Vec<_>>();
+    assert_eq!(b.view_impact(),Some([n,m,shown.len(),hidden.len()]));
+    for (is_shown,list) in [(true,shown),(false,hidden)]{
+     for cursor in 0..=list.len()+1{
+      let expected=if list.is_empty(){None}else{list[cursor.min(list.len()-1)]};
+      assert_eq!(b.view_impact_entry(is_shown,cursor),Some((list.len(),expected)));
+     }
+    }
+   }
+  }
+ }
  #[test]
  fn compact_listing_rank_and_page_match_full_record_reference_across_all_rules(){
   let listings=[b"f:r02\nf:R2\nd:doc\nf:r10\nf:a.txt\nf:b.TXT\nf:r1\nd:Z\n".as_slice(),
