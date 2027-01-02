@@ -539,6 +539,9 @@ fn main(){
         key(&mut style,b'a');key(&mut style,b'a');
         for _ in 0..3{key(&mut style,0x10);}
         key(&mut style,b'\n');key(&mut style,0x10);key(&mut style,b'\n');
+        capture(&mut style,out,"theme-large-baseline");
+        click(&mut style,100,h-143);capture(&mut style,out,"theme-large-preview");
+        click(&mut style,100,h-143);capture(&mut style,out,"theme-large-stopped");
         click(&mut style,245,h-102);capture(&mut style,out,"style-large-baseline");
         click(&mut style,245,h-168);
         for _ in 0..3{click(&mut style,100,h-142);}
@@ -556,6 +559,11 @@ fn main(){
         capture(&mut style,out,"recipe-large-draft");
         click(&mut style,100,h-116);capture(&mut style,out,"recipe-large-preview");
         click(&mut style,245,h-116);capture(&mut style,out,"recipe-large-stop");
+        click(&mut style,245,h-194);capture(&mut style,out,"recipe-large-recovery");
+        click(&mut style,100,h-103);capture(&mut style,out,"recipe-large-compare");
+        click(&mut style,245,h-70);capture(&mut style,out,"recipe-large-tokens");
+        click(&mut style,100,h-70);capture(&mut style,out,"recipe-large-compare-return");
+        click(&mut style,100,h-70);click(&mut style,100,h-130);
         click(&mut style,100,h-194);
         click(&mut style,100,h-90);key(&mut style,b'a');capture(&mut style,out,"style-large-canceled");
         let mut m=manager(w,h);

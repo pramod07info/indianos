@@ -10,7 +10,7 @@ import tempfile
 import sys
 
 from test_normal_desktop_qemu import (
-    verify_switcher_hover, verify_wallpaper_profile, verify_large_theme_gallery, verify_layout_review_header, verify_map_free, verify_recipe_comparison_swatches, verify_drag_lock_pin,
+    verify_switcher_hover, verify_wallpaper_profile, verify_large_theme_gallery, verify_large_theme_compare, verify_layout_review_header, verify_map_free, verify_recipe_comparison_swatches, verify_drag_lock_pin,
     verify_text_pixels, verify_hindi_title, verify_hindi_switcher, verify_capacity_decimal, verify_utility_family_large, verify_large_capacity_primary, verify_large_converter_primary, verify_calculator_large, verify_calculator_large_history, verify_calculator_large_memory, verify_large_window_switcher, verify_switcher_cancel_button, verify_large_session, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_converter_radix_review, verify_display_preset, verify_large_layout_fields, verify_large_display_fields, verify_large_native_fields,
 )
 from test_r029_desktop_qemu import parse_ppm, color_at
@@ -216,6 +216,9 @@ def verify(output: Path, width: int, height: int) -> None:
     for name,mode in (("wallpaper-baseline","GRADIENT"),("wallpaper-horizon","HORIZON"),("wallpaper-glow","GLOW")):
         verify_wallpaper_profile(frame(name),mode)
     verify_wallpaper_profile(frame("wallpaper-canceled"),"GRADIENT",style_ui=False)
+    verify_large_theme_compare(frame("theme-large-baseline"),False)
+    verify_large_theme_compare(frame("theme-large-preview"),True)
+    verify_large_theme_compare(frame("theme-large-stopped"),False)
     verify_large_native_fields(frame("style-large-baseline"),((42,254,145,"FOCUS ACCENT"),
         (205,254,145,"WALLPAPER"),(65,231,120,"AMBER"),(205,231,100,"GRADIENT"),(310,231,42,"1/5")))
     for name in ("style-large-horizon","style-large-return"):
@@ -233,6 +236,17 @@ def verify(output: Path, width: int, height: int) -> None:
         for x,rgb in ((152,(247,159,60)),(315,(105,215,193))):
             if color_at(f,x,height-220)!=bytes(rgb):
                 raise AssertionError("Enlarged recipe slot changed its private accent token")
+    verify_large_native_fields(frame("recipe-large-recovery"),((42,249,145,"UNDO SLOTS"),(205,249,145,"REDO SLOTS"),
+        (66,226,121,"LIGHT"),(66,203,121,"EMPTY"),(205,226,145,"NONE")))
+    for name in ("recipe-large-compare","recipe-large-compare-return"):
+        verify_large_native_fields(frame(name),((42,249,145,"SLOT A"),(205,249,145,"SLOT B"),(42,226,145,"LIGHT"),(205,226,145,"DARK"),
+            (42,180,145,"WALL GRAD"),(205,180,145,"WALL HORIZON"),(42,111,145,"APPLIED"),(205,111,145,"DIFFERS")))
+    tokens=frame("recipe-large-tokens")
+    for i,(a,b) in enumerate((("DBE7FC","0D152A"),("F6E9F8","0D152A"),("F7F9FF","141E34"),
+                             ("ECF1FD","1C2742"),("534191","395099"),("F79F3C","69D7C1"))):
+        # Horizon keeps the original palette stops; no state is applied.
+        if i==1:b="1B2644"
+        verify_large_native_fields(tokens,((162,230-24*i,90,a),(264,230-24*i,90,b)))
     verify_wallpaper_profile(frame("style-large-canceled"),"GRADIENT",style_ui=False)
 
     verify_text_pixels(frame("tour-start"),"help-tour-progress","1/13 0 READ")
