@@ -937,6 +937,10 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
             x, y, count = (180 if side == "base" else 266), height - 194 + 18 * int(slot), 72
     elif field == "appearance-session":
         x, y, count = 198, height - 281, 144
+    elif field == "wallpaper-mode":
+        x,y,count=205,height-231,105
+    elif field == "wallpaper-position":
+        x,y,count=310,height-231,36
     elif field == "palette-count":
         x, y, count = 42, height - 62, 180
     elif field == "palette-recent-detail":
@@ -1063,7 +1067,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
     if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "workspace-usage-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-ratio-", "decimal-record-memory-", "decimal-summary-", "decimal-stats-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "percent-review-", "percent-summary-", "transform-recovery-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
-            "appearance-session", "style-compare-changes", "desktop-active-app",
+            "appearance-session", "wallpaper-mode", "wallpaper-position", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "palette-visibility-result",
             "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "palette-overflow-hint", "hindi-command-english", "hindi-command-category", "settings-title",
             "organizer-drag-snap-off", "organizer-drag-lock-files-off", "organizer-drag-reset", "drag-settings-snap-off", "drag-settings-range", "drag-settings-scope", "drag-settings-axis", "drag-settings-files-free", "drag-settings-term-free", "organizer-drag-strength", "organizer-drag-scope", "organizer-drag-axis", "organizer-visibility-files-state", "organizer-visibility-term-state", "organizer-visibility-history-status", "organizer-visibility-undo-files", "organizer-visibility-undo-term", "organizer-visibility-redo-files", "organizer-visibility-redo-term", "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
@@ -3569,6 +3573,47 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
     history_click(status)
     move_pointer(session, pointer, center)
     verify_crystal_light(screen("style-detail-closed"))
+
+
+def verify_wallpaper_profile(frame, mode: str, *, style_ui: bool=True) -> None:
+    """Exact original Crystal Light gradient stops and independent row oracle."""
+    w,h=frame[:2];span=h-1
+    top=(219,231,252);bottom=(246,233,248)
+    for y in (65,h//3,h//2-1,h//2,h-66):
+        distance=min(y,span-y)
+        if mode=="HORIZON":weight=distance*span//(span//2)
+        elif mode=="GLOW":weight=span-distance*span//(span//2)
+        elif mode=="GRADIENT":weight=y
+        else:raise AssertionError("unknown native wallpaper profile")
+        expected=bytes((a*(span-weight)+b*weight)//span for a,b in zip(top,bottom))
+        if color_at(frame,w-2,y)!=expected:
+            raise AssertionError(f"wallpaper {mode} actual row {y} differs from exact stop interpolation")
+    if style_ui:
+        verify_text_pixels(frame,"wallpaper-mode",mode)
+        verify_text_pixels(frame,"wallpaper-position",{"GRADIENT":"1/5","HORIZON":"4/5","GLOW":"5/5"}[mode])
+
+
+def exercise_wallpaper_profiles(session: QemuSession, folder: Path, size: tuple[int,int]) -> None:
+    """Actual physical native style previews, then cancel to the original theme."""
+    width,height=size;pointer=(width//2,height//2);park=(width//2,height-12)
+    def click(target):
+        nonlocal pointer
+        move_pointer(session,pointer,target)
+        pointer_button(session,target,1);pointer_button(session,target,0)
+        pointer=target
+    def shot(name):
+        nonlocal pointer
+        move_pointer(session,pointer,park);pointer=park
+        return session.shot(folder/f"desktop-0-style-wallpaper-{name}.ppm")
+    acknowledged_key(session,"a","R031.1 application launcher OPEN")
+    click((84,height-90));click((84,height-57));click((245,height-102))
+    verify_wallpaper_profile(shot("baseline"),"GRADIENT")
+    for _ in range(3):click((100,height-157))
+    verify_wallpaper_profile(shot("horizon"),"HORIZON")
+    click((100,height-157));verify_wallpaper_profile(shot("glow"),"GLOW")
+    click((100,height-102))
+    verify_wallpaper_profile(shot("canceled"),"GRADIENT",style_ui=False)
+    acknowledged_key(session,"a","R031.1 application launcher CLOSED")
 
 
 def exercise_minimal_pearl(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
@@ -10653,6 +10698,7 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
             exercise_launcher_backdrop(session, folder, frame[:2])
             exercise_launcher_arrows(session, folder, frame[:2])
             exercise_theme_studio(session, folder, frame[:2])
+            exercise_wallpaper_profiles(session, folder, frame[:2])
             exercise_theme_workshop(session, folder, frame[:2])
             exercise_minimal_pearl(session, folder, frame[:2])
             exercise_app_search(session, folder, frame[:2])
