@@ -2175,12 +2175,21 @@ class NormalDesktopControls(unittest.TestCase):
             # checks and require this new ordered sequence independently.
             # Division/remainder adds 33 actual quotient/rational/decimal and return checks.
             # Percentage tools add fourteen review/cancellation/use, fourteen compare-all and eleven value recovery assertions.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 1061)
+            # Third unit page contributes one menu field, eight ordered results
+            # and two energy formula fields; every previous check is retained.
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 1072)
             # Bit edits add 19 exact preview/cancel/apply/undo/redo fields.
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
                     ("calculator-history-result","16")]
             actual=[(check[0],check[1]) for check in new_checks]
+            extra=[("settings-title","ADDITIONAL UNITS"),
+                   ("unit-review-result","3.527"),("unit-review-result","2834.952"),
+                   ("unit-review-result","3.381"),("unit-review-result","2957.352"),
+                   ("unit-review-result","1"),("unit-review-result","10000"),
+                   ("unit-review-result","360"),("unit-formula-numerator","18"),
+                   ("unit-formula-denominator","5"),("unit-review-result","27.777")]
+            self.assertTrue(any(actual[i:i+len(extra)+1]==extra+[("decimal-calc-value","100")] for i in range(len(actual))))
             self.assertTrue(any(actual[i:i+5]==replay for i in range(len(actual)-4)))
             for values in [("16","0","16","1","DECIMAL EXACT","16"),
                            ("-4","-1","-9","2","DECIMAL EXACT","-4.5"),
@@ -2212,12 +2221,12 @@ class NormalDesktopControls(unittest.TestCase):
             relevant=[i for i in actual if i[0].startswith("decimal-memory-") or i in memory[-2:]]
             self.assertTrue(any(relevant[i:i+len(memory)]==memory for i in range(len(relevant))))
             self.assertEqual([entry[1] for entry in actual if entry[0]=="unit-review-result"],
-                             ["212","37.777","328.083","62.137","220.462","39.37","26.417","378.541","62.137","1076.391"])
+                             ["212","37.777","328.083","62.137","220.462","39.37","26.417","378.541","62.137","1076.391","3.527","2834.952","3.381","2957.352","1","10000","360","27.777"])
             self.assertEqual([entry[1] for entry in actual if entry[0]=="unit-review-accuracy"],
                              ["EXACT CONVERSION","TRUNCATED 3 PLACES"])
             self.assertIn(("decimal-calc-status","CONVERTED EXACT"),actual)
-            self.assertEqual([entry[1] for entry in actual if entry[0]=="unit-formula-numerator"],["9","5","125000000"])
-            self.assertEqual([entry[1] for entry in actual if entry[0]=="unit-formula-denominator"],["5","9","473176473"])
+            self.assertEqual([entry[1] for entry in actual if entry[0]=="unit-formula-numerator"],["9","5","125000000","18"])
+            self.assertEqual([entry[1] for entry in actual if entry[0]=="unit-formula-denominator"],["5","9","473176473","5"])
 
             percent=[
                 ("settings-title","PERCENT TOOLS"),("settings-title","PERCENT OF"),
