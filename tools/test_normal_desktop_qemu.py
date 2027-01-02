@@ -207,6 +207,19 @@ def verify_large_native_fields(image, fields, ink: bytes = bytes((38, 53, 80))) 
                     raise AssertionError(f"Enlarged native utility field clipped or obscured: {text!r} at {dx},{dy}")
 
 
+def verify_large_theme_compare(image, live: bool) -> None:
+    ink=bytes((236,246,255)) if live else bytes((38,53,80))
+    verify_large_native_fields(image,((42,254,145,"BASELINE"),(205,254,145,"CANDIDATE"),
+        (42,231,100,"LIGHT"),(205,231,100,"DARK")),ink)
+    for x,colors in ((42,((219,231,252),(247,249,255),(83,65,145))),
+                     (205,((13,21,42),(20,30,52),(57,80,153)))):
+        for i,color in enumerate(colors):
+            if color_at(image,x+101+15*i,image[1]-220)!=bytes(color):
+                raise AssertionError("Theme comparison swatch does not match its exact palette token")
+    if color_at(image,image[0]-6,4)!=bytes((20,30,52) if live else (247,249,255)):
+        raise AssertionError("Theme comparison did not keep applied and preview states separate")
+
+
 def verify_large_theme_gallery(image, live: bool) -> None:
     ink=bytes((242,249,248)) if live else bytes((38,53,80))
     verify_large_native_fields(image,((42,254,306,"DARK FAMILY"),(42,231,105,"FOCUS"),
@@ -8959,6 +8972,14 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
     acknowledged_key(session,"up","desktop Apps keyboard focus advanced")
     acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_theme_compare(shot("theme-large-baseline"),False)
+    click((100,height-143))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_theme_compare(shot("theme-large-preview"),True)
+    click((100,height-143))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_theme_compare(shot("theme-large-stopped"),False)
     click((245,height-102))
     move_pointer(session,pointer,park);pointer=park
     verify_large_native_fields(shot("style-large-baseline"),((42,254,145,"FOCUS ACCENT"),
@@ -8980,6 +9001,24 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((100,height-130));click((100,height-102))
     move_pointer(session,pointer,park);pointer=park
     verify_large_native_fields(shot("gallery-large-return"),((65,231,120,"MINT"),(205,231,100,"HORIZON"),(310,231,42,"4/5")))
+    # Workshop earlier restored A and explicitly cleared B. Inspect that
+    # same shelf without capturing, undoing or applying any recipe.
+    click((100,height-64));click((245,height-194))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("recipe-large-recovery"),((42,249,145,"UNDO SLOTS"),(205,249,145,"REDO SLOTS"),
+        (66,226,121,"LIGHT"),(66,203,121,"DARK"),(205,226,145,"NONE")))
+    click((100,height-103))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("recipe-large-compare"),((42,249,145,"SLOT A"),(205,249,145,"SLOT B"),
+        (42,226,145,"LIGHT"),(205,226,145,"NONE"),(42,111,145,"APPLIED")))
+    click((245,height-70))
+    move_pointer(session,pointer,park);pointer=park
+    rgb=shot("recipe-large-tokens")
+    for i,a in enumerate(("DBE7FC","F6E9F8","F7F9FF","ECF1FD","534191","F79F3C")):
+        verify_large_native_fields(rgb,((162,230-24*i,90,a),(264,230-24*i,90,"NONE")))
+    click((100,height-70));click((100,height-70));click((100,height-130));click((100,height-194))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("recipe-large-return"),((65,231,120,"MINT"),(205,231,100,"HORIZON"),(310,231,42,"4/5")))
     click((100,height-90))
     acknowledged_key(session,"a","R031.1 application launcher CLOSED")
     verify_crystal_light(shot("style-large-canceled"))
