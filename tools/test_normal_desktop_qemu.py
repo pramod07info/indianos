@@ -5812,7 +5812,7 @@ def exercise_app_command_palette(session: QemuSession, folder: Path, size: tuple
     verify_text_pixels(queries, "settings-title", "RECENT QUERIES", (0, -35))
     verify_text_pixels(queries, "search-files", "LIVE MAP", (0, -85))
     verify_text_pixels(queries, "search-files", "GRID SPOTLIGHT", (0, -53))
-    acknowledged_key(session, "tab", selected)
+    acknowledged_key(session, "tab", "desktop Apps keyboard focus advanced")
     verify_text_pixels(shot("query-history-summary"), "palette-recent-detail", "ALL SMART BEST ALIAS")
     acknowledged_key(session, "ret", selected)
     recalled = shot("query-recalled")
