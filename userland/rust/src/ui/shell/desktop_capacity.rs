@@ -951,6 +951,20 @@ mod tests{
   c.apply(Key::BlockLimitBack);assert_eq!(c,fit);
   c.apply(Key::BlockFitBack);assert_eq!(c,block);
  }
+ #[test]fn gap_review_preserves_both_inputs_and_the_custom_selection_on_every_return(){
+  let mut c=Capacity::seeded(1025);c.apply(Key::Swap);digits(&mut c,b"2");c.apply(Key::Unit(Unit::Kib));c.apply(Key::Family);c.apply(Key::Swap);
+  c.apply(Key::Overview);c.apply(Key::PlanOpen);c.apply(Key::BlockOpen);
+  c.apply(Key::BlockPick(BlockSize::from_bytes(1000).unwrap()));
+  c.apply(Key::BlockFit);c.apply(Key::BlockLimitOpen);let before=c;
+  c.apply(Key::BlockGapOpen);let opened=c;
+  assert!(c.block_gap_review);assert_eq!(c.choices(false).len(),1);assert!(c.enabled(Key::BlockGapBack));
+  assert_eq!(BlockSize::ALL.map(|size|BlockGap::new(c.fit_inputs().0,c.fit_inputs().1,size)),
+             [BlockGap::Spare(464),BlockGap::Short(2096),BlockGap::Short(6192),BlockGap::Short(63536)]);
+  for key in [Key::Digit(9),Key::Clear,Key::Swap,Key::BlockLimitBack,Key::BlockFitBack,Key::BlockGapOpen,Key::BlockPick(BlockSize::K4),Key::BlockCustomOpen]{
+   c.apply(key);assert_eq!(c,opened);
+  }
+  c.apply(Key::BlockGapBack);assert_eq!(c,before);
+ }
  #[test]fn padded_fit_distinguishes_payload_fit_from_allocated_capacity_without_overflow(){
   let mut c=Capacity::seeded(2_000_000_000);
   c.apply(Key::Swap);c.apply(Key::Digit(2));c.apply(Key::Family);c.apply(Key::Swap);
