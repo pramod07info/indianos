@@ -113,6 +113,37 @@ Home Canvas alpha and the opt-in Slint policy unchanged.
 
 A marketing mockup is not implementation evidence. Each real UI screen needs functioning user-space services, API boundaries and tests.
 
+## Native appearance and utility refinements (post-alpha)
+
+Theme Studio's native Style preview keeps five session-only wallpaper
+profiles: Gradient, Reverse, Flat, Horizon and Glow. The last two use exact
+mirrored scanline weights and existing palette stops; the middle rows share
+one exact endpoint on even-height screens. The accessibility Flat Wallpaper
+override still takes priority. Style changes continue to require explicit
+Apply and support the existing draft/apply recovery and saved recipe slots.
+Large Labels now uses full-height Style controls, a six-theme gallery with
+exact sample colors and enlarged recipe slots; the gallery previews do not
+apply a theme and recipe preview does not modify the applied style.
+
+A released pointer can indicate an inactive window-switcher card or Cancel
+without acquiring activation authority or moving keyboard focus. Its cue
+clears on keyboard input, button press or input quarantine; click activation
+still requires a matching admitted press and release.
+
+The Decimal Calculator's Unit Converter has a third page for grams and
+ounces, millilitres and US fluid ounces, kilopascals and bar, and watt-hours
+and kilojoules. Forward/reverse calculations use bounded exact rational
+factors, independently disclose truncation and reject negative physical
+amounts. Review, formula and return preserve the original calculator
+entry; Use Result remains a distinct explicit action with existing recovery.
+No hardware measurement, storage change or extra service authority is implied.
+
+These are native Ring 3 changes. The frozen Home Canvas alpha and opt-in
+Slint renderer remain separate. Host exact-pixel contracts cover both
+640×480 and 1280×800; the guest acceptance harness includes the additional
+physical input journeys. Actual guest results must be collected from the
+exact candidate commit before advertising a QEMU-verified release.
+
 ## Windows compatibility
 
 Native IndianOS applications are the primary target. The Windows ABI/driver ecosystem is proprietary and complex; ordinary .exe files **will not run by default**. Investigate source-level ports, web apps, virtual machines or a future compatibility layer only after a stable userspace ABI exists.
