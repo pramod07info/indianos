@@ -33,6 +33,10 @@ fn capture(m:&mut Manager,out:&Path,name:&str){
     let (w,h)=m.dimensions();
     // Park clear of left desktop panels, title text and both window maps.
     pointer(m,w-8,100,0);
+    capture_scene(m,out,name);
+}
+fn capture_scene(m:&Manager,out:&Path,name:&str){
+    let (w,h)=m.dimensions();
     if std::env::args_os().nth(2).as_deref()==Some(std::ffi::OsStr::new("--benchmark")){
         // Host-only opt-in measurement: no screenshot I/O in timed loop.
         // Optional exact scenario names allow paired runs over the same
@@ -502,6 +506,15 @@ fn main(){
         click(&mut m,280,h-213);capture(&mut m,out,"capacity-reverse-si-boundary");
 
         let mut m=manager(w,h);
+        m.control(b"WO").expect("open standard switcher");
+        capture(&mut m,out,"switcher-hover-before");
+        pointer(&mut m,(w-432)/2+35,(h-176)/2+68,0);
+        capture_scene(&m,out,"switcher-hover-files");
+        pointer(&mut m,(w-432)/2+340,(h-176)/2+16,0);
+        capture_scene(&m,out,"switcher-hover-cancel");
+        capture(&mut m,out,"switcher-hover-cleared");
+
+        let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b'g');click(&mut m,115,h-237);
         click(&mut m,275,h-274);click(&mut m,110,h-200);
         click(&mut m,110,h-242);click(&mut m,110,h-118);click(&mut m,110,h-149);
@@ -510,6 +523,9 @@ fn main(){
         click(&mut m,96,h-164);capture(&mut m,out,"app-search-large-query");
         click(&mut m,60,h-25);
         m.control(b"WO").expect("open enlarged switcher");capture(&mut m,out,"window-switcher-large-labels");
+        pointer(&mut m,(w-432)/2+35,(h-204)/2+70,0);
+        capture_scene(&m,out,"switcher-hover-large-files");
+        capture(&mut m,out,"switcher-hover-large-cleared");
         click(&mut m,(w-432)/2+100,(h-204)/2+149);
         capture(&mut m,out,"window-switcher-large-pointer-activated");
         key(&mut m,b'1');key(&mut m,b'a');
