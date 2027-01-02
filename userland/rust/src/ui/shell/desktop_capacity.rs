@@ -1158,7 +1158,16 @@ mod tests{
     verify(&mut m,&[(42,254,300,b"REVERSE LIMIT"),(42,231,300,b"2000"),(42,208,300,b"FORWARD PADDED"),(42,185,300,b"1048576"),(42,162,300,b"PADDED SHORTFALL"),(42,139,300,b"1046576")]);
     let fit=m.capacity;click(&mut m,270,height-62);assert_eq!(m.launcher_focus,Some(0));assert!(m.capacity.block_limit_review);
     verify(&mut m,&[(42,254,300,b"REQUIRED BLOCKS"),(42,231,300,b"1"),(42,208,300,b"LIMIT WHOLE BLOCKS"),(42,185,300,b"0"),(42,162,300,b"LIMIT REM BYTES"),(42,139,300,b"2000")]);
+    let counts=m.capacity;
+    m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(1));m.control(b"K\n").unwrap();
+    assert!(m.capacity.block_gap_review);assert_eq!(m.launcher_focus,Some(0));
+    verify(&mut m,&[(42,254,300,b"PRESET BLOCK BYTES"),(42,231,300,b"+ SPARE / - SHORT BYTES"),
+       (42,208,66,b"512"),(108,208,234,b"+464"),(42,185,66,b"4096"),(108,185,234,b"-2096"),
+       (42,162,66,b"8192"),(108,162,234,b"-6192"),(42,139,66,b"65536"),(108,139,234,b"-63536")]);
     m.control(b"U9").unwrap();m.control(b"Us").unwrap();m.control(b"K\n").unwrap();
+    assert_eq!(m.capacity,counts);assert_eq!(m.launcher_focus,Some(1));
+    click(&mut m,270,height-62);assert!(m.capacity.block_gap_review);click(&mut m,100,height-62);
+    assert_eq!(m.capacity,counts);click(&mut m,100,height-62);
     assert_eq!(m.capacity,fit);assert_eq!(m.launcher_focus,Some(1));
     click(&mut m,100,height-62);assert_eq!(m.launcher_focus,Some(6));
     let custom=m.capacity;click(&mut m,100,height-62);
