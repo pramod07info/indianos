@@ -10,7 +10,7 @@ import tempfile
 import sys
 
 from test_normal_desktop_qemu import (
-    verify_switcher_hover, verify_launcher_hover, verify_dock_hover, verify_wallpaper_profile, verify_large_theme_gallery, verify_large_theme_compare, verify_layout_review_header, verify_map_free, verify_recipe_comparison_swatches, verify_drag_lock_pin,
+    verify_switcher_hover, verify_launcher_hover, verify_dock_hover, verify_dock_tooltip, verify_action_tooltip, verify_wallpaper_profile, verify_large_theme_gallery, verify_large_theme_compare, verify_layout_review_header, verify_map_free, verify_recipe_comparison_swatches, verify_drag_lock_pin,
     verify_text_pixels, verify_hindi_title, verify_hindi_switcher, verify_capacity_decimal, verify_utility_family_large, verify_large_capacity_primary, verify_large_converter_primary, verify_calculator_large, verify_calculator_large_history, verify_calculator_large_memory, verify_large_window_switcher, verify_switcher_cancel_button, verify_large_session, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_converter_radix_review, verify_display_preset, verify_large_layout_fields, verify_large_display_fields, verify_large_native_fields,
 )
 from test_r029_desktop_qemu import parse_ppm, color_at
@@ -30,12 +30,17 @@ def verify(output: Path, width: int, height: int) -> None:
     if color_at(frame("files-title-hover"),ww-7,97)!=bytes((247,159,60)):
         raise AssertionError("Files title hover did not paint its separate cue")
     verify_text_pixels(frame("files-title-hover"),"desktop-active-app","FILES ACTIVE")
+    verify_action_tooltip(frame("files-title-hover"),max(8,min(ww-120,width-248)),110,"MINIMIZE FILES")
     if frame("files-title-hover-cleared")!=files_before or frame("files-title-tile-cleared")!=files_before:
         raise AssertionError("Title hover changed the native window or its active state")
     tile=frame("files-title-tile-hover")
     expected=bytes((247,159,60)) if width==1280 else color_at(files_before,ww+17,97)
     if color_at(tile,ww+17,97)!=expected:
         raise AssertionError("Title cue ignored tile availability")
+    if width==1280:
+        verify_action_tooltip(tile,max(8,min(ww+24-120,width-248)),110,"TILE WINDOWS")
+    elif color_at(tile,ww+24-110,116)!=color_at(files_before,ww+24-110,116):
+        raise AssertionError("Unavailable tile action displayed a tooltip")
     if color_at(files_before,ww,91)!=bytes((255,255,255)):
         raise AssertionError("Files title minimize glyph missing")
     verify_text_pixels(files_hidden,"desktop-active-app","TERMINAL ACTIVE")
@@ -210,6 +215,11 @@ def verify(output: Path, width: int, height: int) -> None:
     for field,value in (("first","9"),("operator","ADD"),("value","0"),("status","ENTER SECOND NUMBER")):
         verify_text_pixels(integer,"calculator-"+field,value)
 
+    verify_action_tooltip(frame("status-tooltip-hover"),width-248,49,"DESKTOP STATUS")
+    verify_text_pixels(frame("status-tooltip-hover"),"desktop-active-app","FILES ACTIVE")
+    if frame("status-tooltip-cleared")!=frame("status-tooltip-before"):
+        raise AssertionError("Status tooltip changed persistent desktop state")
+    verify_text_pixels(frame("status-tooltip-open"),"status-tray-title","DESKTOP STATUS")
     ready=frame("focus-status-ready")
     verify_text_pixels(ready,"status-tray-title","DESKTOP STATUS")
     verify_text_pixels(ready,"status-tray-detail","FOCUS RESTORE READY",(0,69))
@@ -230,6 +240,13 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_launcher_hover(frame("launcher-hover-cleared"),False)
     verify_text_pixels(frame("launcher-hover-keyboard-files"),"desktop-active-app","FILES ACTIVE")
     verify_dock_hover(frame("dock-hover-terminal"),True)
+    verify_dock_tooltip(frame("dock-hover-terminal"),(252,150),"SWITCH TO TERMINAL")
+    for name,tile,label in (("dock-tooltip-active-files",(120,122),"FILES IS ACTIVE"),
+        ("dock-tooltip-restore",(252,150),"RESTORE TERMINAL"),("dock-tooltip-apps",(20,90),"OPEN APPS"),
+        ("dock-tooltip-settings",(412,110),"DESKTOP SETTINGS"),("dock-tooltip-more",(528,50),"MORE ACTIONS"),
+        ("dock-tooltip-windows",(582,50),"WINDOW ORGANIZER")):
+        verify_dock_tooltip(frame(name),tile,label)
+    verify_dock_tooltip(frame("dock-tooltip-large"),(252,150),"SWITCH TO TERMINAL",large=True)
     verify_dock_hover(frame("dock-hover-cleared"),False)
     if frame("dock-hover-cleared")!=frame("launcher-hover-keyboard-files"):
         raise AssertionError("Dock hover left a persistent frame change")

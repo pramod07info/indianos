@@ -193,6 +193,12 @@ fn main(){
         click(&mut focus,94,h-255);capture(&mut focus,out,"focus-layout-files-review");
         click(&mut focus,94,h-72);capture(&mut focus,out,"focus-layout-cancelled");
 
+        let mut tip=manager(w,h);
+        capture(&mut tip,out,"status-tooltip-before");
+        pointer(&mut tip,w-90,22,0);capture_scene(&tip,out,"status-tooltip-hover");
+        capture(&mut tip,out,"status-tooltip-cleared");
+        click(&mut tip,w-90,22);capture(&mut tip,out,"status-tooltip-open");
+
         let mut status=manager(w,h);
         click(&mut status,602,h-24);click(&mut status,94,h-72);
         click(&mut status,278,h-255);click(&mut status,278,h-72);
@@ -551,12 +557,22 @@ fn main(){
         capture(&mut hover,out,"launcher-hover-keyboard-files");
         pointer(&mut hover,320,h-25,0);capture_scene(&hover,out,"dock-hover-terminal");
         capture(&mut hover,out,"dock-hover-cleared");
+        pointer(&mut hover,180,h-25,0);capture_scene(&hover,out,"dock-tooltip-active-files");
+        key(&mut hover,b'2');key(&mut hover,b'm');
+        pointer(&mut hover,320,h-25,0);capture_scene(&hover,out,"dock-tooltip-restore");
+        capture(&mut hover,out,"dock-tooltip-restore-cleared");
+        pointer(&mut hover,95,h-25,0);capture_scene(&hover,out,"dock-tooltip-apps");
+        pointer(&mut hover,467,h-25,0);capture_scene(&hover,out,"dock-tooltip-settings");
+        pointer(&mut hover,553,h-25,0);capture_scene(&hover,out,"dock-tooltip-more");
+        pointer(&mut hover,602,h-25,0);capture_scene(&hover,out,"dock-tooltip-windows");
 
         let mut style=manager(w,h);
         key(&mut style,b'a');key(&mut style,b'g');click(&mut style,115,h-237);
         click(&mut style,275,h-274);click(&mut style,110,h-200);
         click(&mut style,110,h-242);click(&mut style,110,h-118);click(&mut style,110,h-149);
-        key(&mut style,b'a');key(&mut style,b'a');
+        key(&mut style,b'a');
+        pointer(&mut style,320,h-25,0);capture_scene(&style,out,"dock-tooltip-large");
+        key(&mut style,b'a');
         for _ in 0..3{key(&mut style,0x10);}
         key(&mut style,b'\n');key(&mut style,0x10);key(&mut style,b'\n');
         capture(&mut style,out,"theme-large-baseline");
