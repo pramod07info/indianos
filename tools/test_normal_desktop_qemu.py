@@ -4078,6 +4078,29 @@ def verify_files_browser_spacing(frame: tuple[int, int, bytes]) -> None:
         raise AssertionError("Files overlay left margin contains stale header pixels")
 
 
+def click_rejected_files_filter(session: QemuSession, rejected: tuple[int, int, bytes]) -> None:
+    # The preceding desktop journeys may leave the physical pointer parked
+    # away from center. Start from the latest complete, released guest
+    # receipt rather than calculating relative HMP motion from an assumption.
+    marker = b"IndianOS user: desktop physical pointer "
+    output = bytes(session.output)
+    start = output.rfind(marker)
+    end = output.find(b"\n", start)
+    match = re.fullmatch(
+        rb"IndianOS user: desktop physical pointer x=0x([0-9a-f]{8}) y=0x([0-9a-f]{8}) buttons=0x00000000\r?",
+        output[start:end] if start >= 0 and end >= 0 and (start == 0 or output[start-1:start] == b"\n") else b"")
+    if not match:
+        raise AssertionError("Missing complete released physical pointer before rejected Files filter click")
+    previous = tuple(int(value, 16) for value in match.groups())
+    if not (0 <= previous[0] < rejected[0] and 0 <= previous[1] < rejected[1]):
+        raise AssertionError("Physical pointer is outside the current Files framebuffer")
+    x,y,_=text_field_bounds(rejected,"files-browser-0")
+    target=(x+17*12+4,y+7)
+    move_pointer(session,previous,target)
+    pointer_button(session,target,1);pointer_button(session,target,0)
+    move_pointer(session,target,previous)
+
+
 def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     """Prove browsing the real GPT-backed /shared through physical input."""
     opened = "desktop Files browser opened"
@@ -4388,12 +4411,7 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     for key in ("ret","tab"):
         acknowledged_key(session,key,action)
         expect(shot("filter-overflow-"+key),0,"FIND REJECTED")
-    x,y,_=text_field_bounds(rejected,"files-browser-0")
-    center=(rejected[0]//2,rejected[1]//2)
-    target=(x+17*12+4,y+7)
-    move_pointer(session,center,target)
-    pointer_button(session,target,1);pointer_button(session,target,0)
-    move_pointer(session,target,center)
+    click_rejected_files_filter(session,rejected)
     expect(shot("filter-overflow-pointer"),0,"FIND REJECTED")
     acknowledged_key(session,"backspace",action)
     recovered=shot("filter-overflow-recovered")
