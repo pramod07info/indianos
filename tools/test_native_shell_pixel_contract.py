@@ -10,7 +10,7 @@ import tempfile
 import sys
 
 from test_normal_desktop_qemu import (
-    verify_switcher_hover, verify_wallpaper_profile, verify_large_theme_gallery, verify_large_theme_compare, verify_layout_review_header, verify_map_free, verify_recipe_comparison_swatches, verify_drag_lock_pin,
+    verify_switcher_hover, verify_launcher_hover, verify_dock_hover, verify_wallpaper_profile, verify_large_theme_gallery, verify_large_theme_compare, verify_layout_review_header, verify_map_free, verify_recipe_comparison_swatches, verify_drag_lock_pin,
     verify_text_pixels, verify_hindi_title, verify_hindi_switcher, verify_capacity_decimal, verify_utility_family_large, verify_large_capacity_primary, verify_large_converter_primary, verify_calculator_large, verify_calculator_large_history, verify_calculator_large_memory, verify_large_window_switcher, verify_switcher_cancel_button, verify_large_session, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_converter_radix_review, verify_display_preset, verify_large_layout_fields, verify_large_display_fields, verify_large_native_fields,
 )
 from test_r029_desktop_qemu import parse_ppm, color_at
@@ -27,6 +27,15 @@ def verify(output: Path, width: int, height: int) -> None:
     files_hidden=frame("files-title-minimized")
     files_restored=frame("files-title-restored")
     ww=338 if width==640 else 627
+    if color_at(frame("files-title-hover"),ww-7,97)!=bytes((247,159,60)):
+        raise AssertionError("Files title hover did not paint its separate cue")
+    verify_text_pixels(frame("files-title-hover"),"desktop-active-app","FILES ACTIVE")
+    if frame("files-title-hover-cleared")!=files_before or frame("files-title-tile-cleared")!=files_before:
+        raise AssertionError("Title hover changed the native window or its active state")
+    tile=frame("files-title-tile-hover")
+    expected=bytes((247,159,60)) if width==1280 else color_at(files_before,ww+17,97)
+    if color_at(tile,ww+17,97)!=expected:
+        raise AssertionError("Title cue ignored tile availability")
     if color_at(files_before,ww,91)!=bytes((255,255,255)):
         raise AssertionError("Files title minimize glyph missing")
     verify_text_pixels(files_hidden,"desktop-active-app","TERMINAL ACTIVE")
@@ -216,6 +225,14 @@ def verify(output: Path, width: int, height: int) -> None:
     for name,mode in (("wallpaper-baseline","GRADIENT"),("wallpaper-horizon","HORIZON"),("wallpaper-glow","GLOW")):
         verify_wallpaper_profile(frame(name),mode)
     verify_wallpaper_profile(frame("wallpaper-canceled"),"GRADIENT",style_ui=False)
+    verify_launcher_hover(frame("launcher-hover-before"),False)
+    verify_launcher_hover(frame("launcher-hover-terminal"),True)
+    verify_launcher_hover(frame("launcher-hover-cleared"),False)
+    verify_text_pixels(frame("launcher-hover-keyboard-files"),"desktop-active-app","FILES ACTIVE")
+    verify_dock_hover(frame("dock-hover-terminal"),True)
+    verify_dock_hover(frame("dock-hover-cleared"),False)
+    if frame("dock-hover-cleared")!=frame("launcher-hover-keyboard-files"):
+        raise AssertionError("Dock hover left a persistent frame change")
     verify_large_theme_compare(frame("theme-large-baseline"),False)
     verify_large_theme_compare(frame("theme-large-preview"),True)
     verify_large_theme_compare(frame("theme-large-stopped"),False)

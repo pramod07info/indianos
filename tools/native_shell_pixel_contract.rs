@@ -78,6 +78,16 @@ fn main(){
         let mut files=manager(w,h);
         capture(&mut files,out,"files-title-before-minimize");
         let ww=if w==640{338}else{627};
+        pointer(&mut files,ww,91,0);capture_scene(&files,out,"files-title-hover");
+        capture(&mut files,out,"files-title-hover-cleared");
+        if w==1280{
+            pointer(&mut files,ww+24,91,0);capture_scene(&files,out,"files-title-tile-hover");
+            capture(&mut files,out,"files-title-tile-cleared");
+        }else{
+            // No tile hitbox at this width, preserving the same original title.
+            pointer(&mut files,ww+24,91,0);capture_scene(&files,out,"files-title-tile-hover");
+            capture(&mut files,out,"files-title-tile-cleared");
+        }
         click(&mut files,ww,91);capture(&mut files,out,"files-title-minimized");
         click(&mut files,145,h-25);capture(&mut files,out,"files-title-restored");
 
@@ -531,6 +541,16 @@ fn main(){
         pointer(&mut m,(w-432)/2+340,(h-176)/2+16,0);
         capture_scene(&m,out,"switcher-hover-cancel");
         capture(&mut m,out,"switcher-hover-cleared");
+
+        let mut hover=manager(w,h);
+        key(&mut hover,b'a');key(&mut hover,b'\t');
+        capture(&mut hover,out,"launcher-hover-before");
+        pointer(&mut hover,100,h-130,0);capture_scene(&hover,out,"launcher-hover-terminal");
+        capture(&mut hover,out,"launcher-hover-cleared");
+        pointer(&mut hover,100,h-130,0);key(&mut hover,b'\n');
+        capture(&mut hover,out,"launcher-hover-keyboard-files");
+        pointer(&mut hover,320,h-25,0);capture_scene(&hover,out,"dock-hover-terminal");
+        capture(&mut hover,out,"dock-hover-cleared");
 
         let mut style=manager(w,h);
         key(&mut style,b'a');key(&mut style,b'g');click(&mut style,115,h-237);
