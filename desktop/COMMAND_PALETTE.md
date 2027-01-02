@@ -650,7 +650,13 @@ as capacity fit: the forward byte register is the required payload and the
 reverse unit count is the capacity limit, regardless of the direction
 currently displayed. It shows the exact reverse limit, forward padded
 payload and padded spare or shortfall. Missing or invalid registers and
-overflow are reported rather than substituted with zero. No file, actual
+overflow are reported rather than substituted with zero. **Counts** in
+the fit review separately gives the required ceiling block count, the
+number of whole selected-size blocks that actually fit the entered limit,
+and the remaining bytes too small to form a whole block. Counts remain
+mathematically exact even if the padded byte total would overflow u64;
+missing registers stay unavailable. Back first restores Fit, then the
+unchanged selected block. No file, actual
 partition, filesystem block size, physical device or storage is read or
 changed by any of these planning operations.
 

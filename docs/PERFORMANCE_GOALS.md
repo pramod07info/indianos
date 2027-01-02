@@ -169,12 +169,15 @@ and the strict verifier for four named frame directories:
 python3 tools/verify_native_shell_frame_profiles.py \
   --profile rust196-s=frames-196-s --profile rust196-z=frames-196-z \
   --profile rust101-s=frames-101-s --profile rust101-z=frames-101-z \
-  --expected-per-view 278 --output native-shell-four-profiles.json
+  --expected-per-view 280 --output native-shell-four-profiles.json
 ```
 
 The measured checkpoint contained 250 scenarios per viewport; the later
 field-extraction journey adds eight. The block allocation, comparison, fit
-and custom-size journey adds another twenty, so current CI requires 278 each.
+custom-size and whole-limit count journey adds another twenty-two, so
+current CI requires 280 each. These 560 host frames agree across baseline
+-O and the native z/LTO profile on both compilers, including the complete
+block and custom-size journeys.
 After that feature was added, all 16 native compositor configurations
 (normal, FPU, lock, two storage-writer variants, G7, Slint input and timer
 fixtures on both compilers) still passed at 120/128 or 121/128 pages,
