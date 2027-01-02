@@ -196,7 +196,11 @@ pub(crate) enum Refine { Scope, Match, Sort, Alias, Word, Reset, First, Last, Un
 }
 #[derive(Clone)]
 pub(crate) struct Palette{
- bytes:[u8;QUERY_LIMIT],len:usize,ranked:[Option<Command>;INDEX.len()],count:usize,page:usize,
+ bytes:[u8;QUERY_LIMIT],len:usize,count:usize,page:usize,
+ #[cfg(feature="slint-about")] ranked:[Option<Command>;INDEX.len()],
+ // Only stable static catalog IDs are retained in native result slots.
+ // The command itself is recovered from INDEX after a count check.
+ #[cfg(not(feature="slint-about"))] ranked:[u8;INDEX.len()],
  scope:u8, matching:u8, sort:u8, aliases:bool, before_clear:Option<([u8;QUERY_LIMIT],usize)>,
  #[cfg(not(feature="slint-about"))] cursor:usize,
  #[cfg(not(feature="slint-about"))] before_clear_cursor:usize,
@@ -214,7 +218,9 @@ pub(crate) struct Palette{
 }
 impl Palette{
  pub(crate) fn new()->Self{
-  let mut p=Self{bytes:[0;QUERY_LIMIT],len:0,ranked:[None;INDEX.len()],count:0,page:0,scope:0,matching:0,sort:0,aliases:true,before_clear:None,
+  let mut p=Self{bytes:[0;QUERY_LIMIT],len:0,count:0,page:0,scope:0,matching:0,sort:0,aliases:true,before_clear:None,
+   #[cfg(feature="slint-about")] ranked:[None;INDEX.len()],
+   #[cfg(not(feature="slint-about"))] ranked:[0;INDEX.len()],
    #[cfg(not(feature="slint-about"))] cursor:0,
    #[cfg(not(feature="slint-about"))] before_clear_cursor:0,
    #[cfg(not(feature="slint-about"))] rejected:false,
@@ -237,7 +243,7 @@ impl Palette{
  #[cfg(not(feature="slint-about"))]
  pub(crate) fn preview_match_reason(&self)->Option<&'static [u8]>{
   let row=self.preview?;
-  if !self.ranked[..self.count].contains(&Some(row)){return None;}
+  if !self.has_ranked(row){return None;}
   let query=trim_spaces(self.query());
   if query.is_empty(){return Some(b"NO QUERY");}
   if row.label==query{return Some(b"EXACT MATCH");}
@@ -253,7 +259,7 @@ impl Palette{
  }
  #[cfg(not(feature="slint-about"))]
  pub(crate) fn select(&mut self,command:Command)->Option<Command>{
-  if self.preview.is_some() || !self.ranked[..self.count].contains(&Some(command)){return None;}
+  if self.preview.is_some() || !self.has_ranked(command){return None;}
   if self.review{self.preview=Some(command);None}else{Some(command)}
  }
  #[cfg(not(feature="slint-about"))]
@@ -320,18 +326,30 @@ impl Palette{
   self.page=0;
   self.refresh();
  }
+ #[cfg(not(feature="slint-about"))]
+ fn ranked_at(&self,index:usize)->Option<Command>{
+  if index>=self.count{return None;}
+  INDEX.get(usize::from(*self.ranked.get(index)?)).copied()
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn has_ranked(&self,command:Command)->bool{
+  self.ranked[..self.count].iter().any(|&id|INDEX[usize::from(id)]==command)
+ }
  fn refresh(&mut self){
-  self.ranked.fill(None);self.count=0;
+  self.count=0;
+  #[cfg(feature="slint-about")] self.ranked.fill(None);
   #[cfg(not(feature="slint-about"))]
   if self.rejected{self.relaxation=None;return;}
   for weight in (1..=4).rev(){
-   for entry in INDEX{
+   for (id,entry) in INDEX.into_iter().enumerate(){
+    #[cfg(feature="slint-about")] let _=id;
     #[cfg(feature="slint-about")]
     {let app=entry.category==b"APP";if ((self.scope==1&&!app)||(self.scope==2&&app)){continue;}}
     #[cfg(not(feature="slint-about"))]
     if !scope_allows(entry,self.scope){continue;}
     if score(entry,self.query(),self.matching,self.aliases)==weight{
-     self.ranked[self.count]=Some(entry);
+     #[cfg(feature="slint-about")] {self.ranked[self.count]=Some(entry);}
+     #[cfg(not(feature="slint-about"))] {self.ranked[self.count]=id as u8;}
      self.count+=1;
     }
    }
@@ -342,7 +360,8 @@ impl Palette{
    for i in 1..self.count{
     let mut j=i;
     while j>0{
-     let (Some(a),Some(b))=(self.ranked[j-1],self.ranked[j]) else{break;};
+     #[cfg(feature="slint-about")] let (Some(a),Some(b))=(self.ranked[j-1],self.ranked[j]) else{break;};
+     #[cfg(not(feature="slint-about"))] let (a,b)=(INDEX[usize::from(self.ranked[j-1])],INDEX[usize::from(self.ranked[j])]);
      if (asc&&a.label<=b.label)||(!asc&&a.label>=b.label){break;}
      self.ranked.swap(j-1,j);j-=1;
     }
@@ -453,7 +472,8 @@ impl Palette{
  }
  pub(crate) fn item(&self,slot:usize)->Option<Command>{
   if slot>=PAGE_SIZE{return None;}
-  self.ranked.get(self.page*PAGE_SIZE+slot).copied().flatten()
+  #[cfg(feature="slint-about")] {self.ranked.get(self.page*PAGE_SIZE+slot).copied().flatten()}
+  #[cfg(not(feature="slint-about"))] {self.ranked_at(self.page*PAGE_SIZE+slot)}
  }
  pub(crate) fn single(&self)->Option<Command>{
   if self.count==1{self.item(0)}else{None}
@@ -799,7 +819,7 @@ mod match_reason {
   ]{
    let mut p=Palette::new();
    for &b in query{p.key(b);}
-   let row=p.ranked[..p.count].iter().flatten().find(|r|r.target==target).copied().unwrap();
+   let row=(0..p.count()).filter_map(|i|p.ranked_at(i)).find(|r|r.target==target).unwrap();
    p.toggle_review();assert_eq!(p.select(row),None);
    assert_eq!(p.preview_match_reason(),Some(reason));
    assert_eq!(p.query(),query);
