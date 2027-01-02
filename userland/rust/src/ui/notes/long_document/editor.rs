@@ -254,7 +254,7 @@ impl<F:Flow> Editor<F>{
         if let Some(message)=self.message{self.fields.set(3,message);return;}
         match self.screen{
             Screen::Edit=>self.fields.set(3,b"ENT SAVE DN LF UP TOOL"),
-            Screen::Select=>self.fields.set(3,b"L R UP DN X CUT TAB"),
+            Screen::Select=>self.fields.set(3,b"L R UP DN XCUT PST TAB"),
             Screen::Preview=>{
                 if self.display_large{
                     let mut footer=*b"ENT SAVE TAB L000/000R";
@@ -344,8 +344,9 @@ impl<F:Flow> Editor<F>{
             (Screen::Select,3,2)=>b'r',
             (Screen::Select,3,4..=5)=>UP,
             (Screen::Select,3,7..=8)=>DOWN,
-            (Screen::Select,3,10..=14)=>b'x',
-            (Screen::Select,3,16..=18)=>b'\t',
+            (Screen::Select,3,10..=13)=>b'x',
+            (Screen::Select,3,15..=17)=>b'p',
+            (Screen::Select,3,19..=21)=>b'\t',
             // Copy name may review only; no pointer will issue the create.
             (Screen::CopyName,3,0..=11)=>b'\n',
             (Screen::CopyName,3,13..=20)=>b'\t',
@@ -471,7 +472,11 @@ impl<F:Flow> Editor<F>{
             Screen::Select=>{
                 if key==b'\t'{self.selection=None;self.screen=Screen::Tools;}
                 else if let Some(selected)=self.selection{
-                    if matches!(key,b'c'|b'C'|b'x'|b'X'){
+                    if matches!(key,b'p'|b'P'){
+                        if self.flow.edit().is_some_and(|d|self.clipboard.paste(d,Some(selected))){
+                            self.selection=None;self.screen=Screen::Tools;self.message=Some(b"RANGE PASTED LOCAL");
+                        }else{self.message=Some(b"PASTE UNAVAILABLE");}
+                    }else if matches!(key,b'c'|b'C'|b'x'|b'X'){
                         let copied=if matches!(key,b'x'|b'X'){
                             self.flow.edit().is_some_and(|d|self.clipboard.cut(d,selected))
                         }else{self.clipboard.copy(self.flow.draft().bytes(),selected)};
@@ -727,7 +732,7 @@ mod tests{
         assert!(!e.pointer_cell(3,12));
         e.key(b'p');assert_eq!(e.bytes(),b"hellohello world");e.key(b'u');
         assert!(e.pointer_cell(3,6));assert!(e.pointer_cell(1,1));
-        assert!(e.pointer_cell(3,16));assert_eq!(e.bytes(),b"hello world");
+        assert!(e.pointer_cell(3,19));assert_eq!(e.bytes(),b"hello world");
         assert!(e.pointer_cell(3,6));assert!(e.pointer_cell(1,6));
         assert_eq!(e.fields()[0],b"SEL 000-005 C COPY ALL");
         assert!(e.pointer_cell(3,10));assert_eq!(e.bytes(),b" world");
