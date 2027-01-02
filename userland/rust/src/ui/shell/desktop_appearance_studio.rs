@@ -369,7 +369,7 @@ impl Studio{
  #[cfg(not(feature="slint-about"))]
  pub(super) fn choices_for_access(self,large:bool)->&'static [LauncherChoice]{
   if large{match self.page{
-   Page::AccentGallery=>&ACCENT_GALLERY_LARGE,Page::StyleHistory=>&STYLE_HISTORY_LARGE,
+   Page::Style=>&STYLE_LARGE,Page::AccentGallery=>&ACCENT_GALLERY_LARGE,Page::StyleHistory=>&STYLE_HISTORY_LARGE,
    Page::AppliedHistory=>&APPLIED_HISTORY_LARGE,Page::Contrast=>&CONTRAST_LARGE,
    Page::StyleCompare=>&STYLE_COMPARE_LARGE,_=>self.choices(),
   }}else{self.choices()}
@@ -579,6 +579,16 @@ impl Studio{
   }
   row.text(42,h-57,b"READ ONLY",ink);
  }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn render_large_style(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32){
+  use super::dock_quick::fitted_label;
+  fitted_label(row,42,h-254,145,b"FOCUS ACCENT",true,ink);
+  fitted_label(row,205,h-254,145,b"WALLPAPER",true,ink);
+  row.fill(42,h-229,16,18,rgb(self.draft.accent()));
+  fitted_label(row,65,h-231,120,accent_name(self.draft.accent),true,ink);
+  fitted_label(row,205,h-231,100,self.draft.wallpaper_name(),true,ink);
+  fitted_label(row,310,h-231,42,&[b'1'+self.draft.wallpaper,b'/',b'5'],true,ink);
+ }
  pub(super) fn render(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32){
   #[cfg(not(feature="slint-about"))]
   if self.page==Page::RecipeRecovery{
@@ -773,6 +783,22 @@ const STYLE_NATIVE:[LauncherChoice;12]=[
  STYLE[0],STYLE[1],((32,215,153,18),LauncherAction::Studio(AccentGallery),b"ACCENTS",b""),
  ((195,215,153,18),LauncherAction::Studio(StyleHistory),b"STYLE EDITS",b""),
  STYLE[2],STYLE[3],STYLE[4],STYLE[5],STYLE[6],STYLE[7],STYLE[8],STYLE[9],
+];
+// Six non-overlapping full-height rows retain the native action order,
+// and leave the live draft tokens above the first hit target.
+#[cfg(not(feature="slint-about"))]
+const fn large_style_choice(slot:usize,bottom:i32)->LauncherChoice{
+ let ((x,_,w,_),action,label,on)=STYLE_NATIVE[slot];
+ ((x,bottom,w,24),action,label,on)
+}
+#[cfg(not(feature="slint-about"))]
+const STYLE_LARGE:[LauncherChoice;12]=[
+ large_style_choice(0,179),large_style_choice(1,179),
+ large_style_choice(2,205),large_style_choice(3,205),
+ large_style_choice(4,153),large_style_choice(5,153),
+ large_style_choice(6,75),large_style_choice(7,75),
+ large_style_choice(8,127),large_style_choice(9,127),
+ large_style_choice(10,101),large_style_choice(11,101),
 ];
 #[cfg(not(feature="slint-about"))]
 pub(super) const STYLE_HISTORY_INDEX:usize=3;
@@ -1330,6 +1356,58 @@ mod contrast_tests{
    click(&mut m,100,h-76);assert_eq!(m.launcher_focus,Some(STYLE_COMPARE_INDEX));
    assert!(m.studio.unwrap().style_undo==before.style_undo);assert!(m.studio.unwrap().style_redo==before.style_redo);
    assert!(m.style==applied);assert_eq!(m.frame.windows,windows);
+  }
+ }
+ #[test]
+ fn enlarged_style_controls_fit_disjoint_hitboxes_and_preserve_every_action(){
+  for (i,&((left,bottom,width,height),action,label,on)) in STYLE_LARGE.iter().enumerate(){
+   let (_,old,old_label,old_on)=STYLE_NATIVE[i];
+   match (action,old){
+    (LauncherAction::Studio(a),LauncherAction::Studio(b))=>assert!(a==b),
+    _=>panic!("style action identity"),
+   }
+   assert_eq!((label,on),(old_label,old_on));
+   assert_eq!(height,24);assert!(bottom<=205&&bottom-height>=51);
+   for shown in [label,on]{
+    let usable=width-20;
+    let len=shown.len() as i32;let scale=if len*18<=usable{3}else{2};
+    let pitch=if len*scale*6<=usable{scale*6}else{scale*5+1};
+    assert!(len==0||(len-1)*pitch+5*scale<=usable);
+   }
+   for &((x,y,w,h),_,_,_) in &STYLE_LARGE[i+1..]{
+    assert!(left+width<=x||x+w<=left||bottom-height>=y||y-h>=bottom);
+   }
+  }
+ }
+ #[test]
+ fn enlarged_style_keyboard_mouse_draft_and_accessible_color_tokens_are_exact(){
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=fixture(w,h);let applied=m.style;let windows=m.frame.windows;
+   m.control(b"Ka").unwrap();click(&mut m,84,h-90);click(&mut m,84,h-57);
+   m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+   click(&mut m,245,h-102);
+   assert_eq!(m.studio.unwrap().page,Page::Style);
+   click(&mut m,245,h-168);assert_eq!(m.studio.unwrap().draft.accent,1);
+   for _ in 0..3{click(&mut m,100,h-142);}
+   assert_eq!(m.studio.unwrap().draft.wallpaper,3);
+   assert!(m.style==applied);
+   let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (x,off,text,span) in [(42,254,b"FOCUS ACCENT".as_slice(),145),(205,254,b"WALLPAPER",145),(65,231,b"MINT",120),(205,231,b"HORIZON",100),(310,231,b"4/5",42)]{
+     for y in h-off..h-off+21{
+      let mut pixels=vec![0;usize::from(w)];m.render_row(y,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      let mut expected=vec![0;usize::from(w)];
+      super::super::dock_quick::fitted_label(&mut SceneRow{y:y as i32,pixels:&mut expected},x as i32,(h-off)as i32,span as i32,text,true,ink);
+      assert!(pixels[x..x+span].iter().zip(&expected[x..x+span]).all(|(&a,&b)|(a==ink)==(b==ink)),"{w} {text:?} {y}");
+     }
+    }
+   }
+   click(&mut m,245,h-194);assert_eq!(m.studio.unwrap().page,Page::StyleHistory);
+   click(&mut m,100,h-90);assert_eq!(m.studio.unwrap().page,Page::Style);
+   assert_eq!(m.launcher_focus,Some(STYLE_HISTORY_INDEX));
+   click(&mut m,100,h-90);assert_eq!(m.studio.unwrap().page,Page::Compare);assert!(m.style==applied);
+   assert_eq!(m.frame.windows,windows);
   }
  }
  #[test]
