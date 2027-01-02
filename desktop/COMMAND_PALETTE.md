@@ -441,12 +441,38 @@ has mask 80000000, unsigned 1, signed −1; range 0–30 has mask 7FFFFFFF,
 unsigned and signed 1. Back restores the same bit position and exact
 word; no read, write, edit, or transfer is performed.
 
+The ordinary unsigned Converter also has **Extract** beside Min/Max.
+It previews the original and proposed hexadecimal words, using the exact
+unsigned value from the selected inclusive field (shifted to the
+least-significant bits). Cancel is the initial keyboard focus and keeps
+the previous range selection and word; a no-change extraction is disabled.
+Only Apply replaces the ordinary temporary word. It opens the existing
+Edit Local Bit page with an exact **Undo Extract** / **Redo Extract**
+recovery of that whole word, retaining the original inspected bit position.
+Later accepted edits replace or invalidate the same single recovery slot.
+The signed Calculator History review never offers Extract or Apply, and
+no path changes a history record, process memory, file or device.
+
 In TIME mode, **Days** opens a read-only breakdown of the entered literal
 into total seconds and exact whole days, remaining hours, minutes, and seconds.
 For the maximum unsigned 32-bit value, the breakdown is 49,710 days,
 6 hours, 28 minutes and 15 seconds. Back restores the original seconds
 and Days focus. Keyboard editing is inert during inspection. Overflow
 disables review until explicitly recovered. No clock or calendar is read.
+
+From Days, **Math** opens duration arithmetic for an explicitly entered
+unsigned seconds value. Add or Subtract chooses an operation, then the
+existing day/hour/minute/second editor creates a separate offset starting
+at zero. **OP** changes the operation without changing the entered
+offset. Zero clears its fields. An invalid field or out-of-range offset
+requires explicit recovery before review. **Review** shows the exact
+base seconds, offset and proposed result. Back is initially focused and
+returns to the intact offset editor; Cancel returns to Days without
+altering the original. A negative subtraction, addition beyond u32,
+or no-change result cannot Apply. Only explicit Apply replaces the
+temporary TIME value and establishes the existing exact Undo/Redo point.
+It never changes a Calculator History source, reads a clock or calendar,
+or dispatches a client command.
 
 ## Discover the desktop tools from Apps
 
@@ -613,6 +639,40 @@ transfer. Use Bytes fills the forward register with the exact result,
 retains that register's selected unit, and preserves the reverse count
 and unit for Swap. No result is copied implicitly or to another app,
 the clipboard, or disk.
+
+From **All → Plan**, choose **Block** to calculate hypothetical allocation
+in 512, 4096, 8192 or 65536-byte blocks. The exact accepted input remains
+unchanged. The planner reports the needed whole-block count, padding
+bytes and rounded total; if the padded total exceeds u64, the count and
+padding are still exact, and the total explicitly reports out of range.
+**Compare** reviews counts, padding or totals for the four presets,
+without changing the selected block size. Back preserves the exact
+previous plan, original inputs and unit preferences.
+
+**Custom** opens a separate decimal bytes-per-block draft, initially
+showing the current block size. It accepts a positive size from 1 through
+1,048,576 inclusive (not necessarily a power of two). Zero and a rejected
+over-limit digit disable Apply. The last accepted prefix is not silently
+submitted: Delete acknowledges the rejected digit before further entry,
+and Clear resets the draft. Cancel is initially focused. Only explicit
+Apply changes the hypothetical block size, never the byte input or
+parked register. Entering a standard preset selects that preset again;
+the comparison page continues to compare the four named presets.
+
+**Fit** in Block Plan uses the same independent entered-register semantics
+as capacity fit: the forward byte register is the required payload and the
+reverse unit count is the capacity limit, regardless of the direction
+currently displayed. It shows the exact reverse limit, forward padded
+payload and padded spare or shortfall. Missing or invalid registers and
+overflow are reported rather than substituted with zero. **Counts** in
+the fit review separately gives the required ceiling block count, the
+number of whole selected-size blocks that actually fit the entered limit,
+and the remaining bytes too small to form a whole block. Counts remain
+mathematically exact even if the padded byte total would overflow u64;
+missing registers stay unavailable. Back first restores Fit, then the
+unchanged selected block. No file, actual
+partition, filesystem block size, physical device or storage is read or
+changed by any of these planning operations.
 
 ### Favorite command routes
 

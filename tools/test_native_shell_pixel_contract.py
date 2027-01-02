@@ -377,6 +377,18 @@ def verify(output: Path, width: int, height: int) -> None:
         verify_text_pixels(frame(name),"settings-title","CONVERTER")
 
         verify_text_pixels(frame(name),"converter-byte-order","80 00 00 01",(0,52))
+    extraction=frame("converter-field-extract-review")
+    for offset,label in ((0,"REVIEW EXTRACT"),(23,"CURRENT HEX"),(46,"80000001"),(69,"PROPOSED HEX"),(92,"1")):
+        verify_text_pixels(extraction,"converter-bit-edit",label,(0,offset))
+    canceled=frame("converter-field-extract-canceled")
+    verify_text_pixels(canceled,"converter-bit-range-title","LOW 00 HIGH 30 WIDTH 31",(0,23))
+    verify_text_pixels(canceled,"converter-bit-range-value","7FFFFFFF")
+    for name,value in (("applied","1"),("undone","80000001"),("redone","1"),("restored","80000001")):
+        verify_text_pixels(frame("converter-field-extract-"+name),"converter-bit-edit",value,(0,69))
+    for name,label,value in (("undo","UNDO EXTRACT","80000001"),("redo","REDO EXTRACT","1")):
+        review=frame("converter-field-extract-"+name)
+        verify_text_pixels(review,"converter-bit-edit",label,(0,23))
+        verify_text_pixels(review,"converter-bit-edit",value,(0,115))
     for name in ("converter-bit-review","converter-bit-review-inert"):
         verify_converter_bit_review(frame(name),2147483649)
     returned=frame("converter-bit-review-return")
@@ -385,6 +397,18 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(returned,"converter-binary-dec","2147483649")
     for name in ("converter-duration-review","converter-duration-inert"):
         verify_converter_duration_review(frame(name),4294967295)
+    for name,heading,result,status in (("overflow","REVIEW ADD","NONE","TOTAL OUT OF RANGE"),
+                                       ("subtract","REVIEW SUB","4294967294","READY TO APPLY")):
+        review=frame("converter-duration-math-"+name)
+        verify_text_pixels(review,"converter-math-heading",heading)
+        for i,value in enumerate(("4294967295","1",result)):
+            verify_text_pixels(review,"converter-math-value",value,(0,23*i))
+        verify_text_pixels(review,"converter-math-status",status)
+        verify_text_pixels(review,"converter-math-policy","NO CLOCK READ")
+    verify_text_pixels(frame("converter-duration-math-edit-back"),"converter-math-operand-total","1")
+    for name,value in (("applied","4294967294"),("undone","4294967295"),("redone","4294967294"),("restored","4294967295")):
+        verify_text_pixels(frame("converter-duration-math-"+name),"converter-input",value)
+    verify_text_pixels(frame("converter-duration-math-applied"),"converter-status","UNDO TO 4294967295")
     returned=frame("converter-duration-return")
     verify_text_pixels(returned,"converter-input","4294967295")
     verify_text_pixels(returned,"converter-output","1193046H 28M 15S")
@@ -459,6 +483,63 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_capacity_decimal(frame("capacity-reverse-si-review"),2000000000,"BYTE INPUT BUSY")
     verify_text_pixels(frame("capacity-reverse-iec-restored"),"capacity-whole","2147483648")
     verify_text_pixels(frame("capacity-fit-button"),"capacity-plan-fit-button","FIT")
+    exact_input=2_000_000_000
+    sizes=(512,4096,8192,65536)
+    for size in sizes:
+        f=frame("capacity-block-"+str(size))
+        count=(exact_input+size-1)//size
+        for field,value in (("plan-title","BLOCK PLAN"),("input",str(exact_input)),("scale-label","BLOCK B"),
+                            ("scale",str(size)),("count",str(count)),("padding",str(count*size-exact_input)),("total",f"TOT {count*size}")):
+            verify_text_pixels(f,"capacity-block-"+field,value)
+    for name,mode in (("count","NEEDED BLOCKS"),("padding","PADDING BYTES"),("total","TOTAL BYTES")):
+        f=frame("capacity-block-compare-"+name)
+        verify_text_pixels(f,"capacity-block-title","BLOCK COMPARE")
+        verify_text_pixels(f,"capacity-block-compare-heading","PRESET BLOCK BYTES")
+        verify_text_pixels(f,"capacity-block-compare-mode",mode)
+        for i,size in enumerate(sizes):
+            count=(exact_input+size-1)//size
+            value=count if name=="count" else count*size-exact_input if name=="padding" else count*size
+            verify_text_pixels(f,"capacity-block-compare-size",str(size),(0,23*i))
+            verify_text_pixels(f,"capacity-block-compare-value",str(value),(0,23*i))
+    verify_text_pixels(frame("capacity-block-compare-back"),"capacity-block-scale","65536")
+    required=1099511627899;padded=((required+65535)//65536)*65536
+    fit=frame("capacity-block-fit-shortfall")
+    verify_text_pixels(fit,"capacity-block-title","BLOCK FIT")
+    for i,label in enumerate(("REVERSE LIMIT","2000000000","FORWARD PADDED",str(padded),"PADDED SHORTFALL",str(padded-exact_input))):
+        verify_text_pixels(fit,"capacity-block-fit-fields",label,(0,23*i))
+    limit=frame("capacity-block-limit-entered")
+    verify_text_pixels(limit,"capacity-block-title","BLOCK LIMIT")
+    whole,rem=divmod(exact_input,65536)
+    for i,label in enumerate(("REQUIRED BLOCKS",str((required+65535)//65536),"LIMIT WHOLE BLOCKS",str(whole),"LIMIT REM BYTES",str(rem))):
+        verify_text_pixels(limit,"capacity-block-limit-fields",label,(0,23*i))
+    gap=frame("capacity-block-gap-entered")
+    verify_text_pixels(gap,"capacity-block-gap-title","COMPARE FIT")
+    verify_text_pixels(gap,"capacity-block-gap-heading","PRESET BLOCK BYTES")
+    verify_text_pixels(gap,"capacity-block-gap-mode","SPARE / - SHORT BYTES")
+    for i,size in enumerate((512,4096,8192,65536)):
+        verify_text_pixels(gap,"capacity-block-gap-size",str(size),(0,23*i))
+        verify_text_pixels(gap,"capacity-block-gap-value",f"{exact_input-((required+size-1)//size)*size:d}",(0,23*i))
+    verify_text_pixels(frame("capacity-block-gap-return"),"capacity-block-limit-fields","LIMIT REM BYTES",(0,92))
+    verify_text_pixels(frame("capacity-block-limit-back"),"capacity-block-fit-fields","PADDED SHORTFALL",(0,92))
+    verify_text_pixels(frame("capacity-block-fit-back"),"capacity-block-scale","65536")
+    for name,value,status in (("seeded","65536","UNCHANGED"),("rejected","104857","DEL OR CLR"),
+                              ("recovered","1048576","READY"),("zero","0","ZERO INVALID")):
+        custom=frame("capacity-custom-block-"+name)
+        verify_text_pixels(custom,"capacity-custom-title","CUSTOM BLOCK")
+        verify_text_pixels(custom,"capacity-custom-value",value)
+        verify_text_pixels(custom,"capacity-custom-range","1-1048576")
+        verify_text_pixels(custom,"capacity-custom-status",status)
+    verify_text_pixels(frame("capacity-custom-block-initial-cancel"),"capacity-block-scale","65536")
+    custom=frame("capacity-custom-block-applied");count=(exact_input+1048575)//1048576
+    for field,value in (("scale","1048576"),("count",str(count)),("padding",str(count*1048576-exact_input)),("total",f"TOT {count*1048576}")):
+        verify_text_pixels(custom,"capacity-block-"+field,value)
+    preset=frame("capacity-custom-block-preset-comparison")
+    verify_text_pixels(preset,"capacity-block-title","BLOCK COMPARE")
+    verify_text_pixels(preset,"capacity-block-compare-heading","PRESET BLOCK BYTES")
+    verify_text_pixels(preset,"capacity-block-compare-value",str((exact_input+511)//512))
+    for name in ("compare-back","zero-cancel"):
+        verify_text_pixels(frame("capacity-custom-block-"+name),"capacity-block-scale","1048576")
+    verify_text_pixels(frame("capacity-block-plan-back"),"capacity-plan-title","ROUND UP")
     for name in ("capacity-fit-shortfall","capacity-fit-inert"):
         for field,value in (("title","FIT CHECK"),("required","1099511627899"),("limit","2000000000"),
                             ("status","SHORTFALL B"),("amount",str(1099511627899-2000000000))):
@@ -567,14 +648,39 @@ def verify(output: Path, width: int, height: int) -> None:
     print(f"Native shell host render and shared glyph/pixel oracles: {width}x{height} PASS")
 
 
+def frame_receipt(directory, expected_per_view, destination):
+    # Retain exact host evidence, not megabytes of PPM files and not a
+    # claim that the guest rendered these frames.
+    import json
+    from verify_native_shell_frame_profiles import frame_manifest
+    frames = frame_manifest(directory, expected_per_view)
+    destination.write_text(json.dumps({
+        "measurement": "native host framebuffer oracle, not QEMU",
+        "expected_per_view": expected_per_view,
+        "frame_count": len(frames),
+        "frames_sha256": frames,
+    }, sort_keys=True, indent=2) + "\n")
+    print(f"Retained {len(frames)} exact host frame hashes")
+
+
 def main():
-    if len(sys.argv)!=2:
-        raise SystemExit("usage: test_native_shell_pixel_contract.py <compiled-host-fixture>")
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("fixture")
+    parser.add_argument("--receipt", type=Path)
+    parser.add_argument("--expected-per-view", type=int)
+    args = parser.parse_args()
+    if bool(args.receipt) != (args.expected_per_view is not None):
+        parser.error("--receipt and --expected-per-view must be supplied together")
+    if args.expected_per_view is not None and args.expected_per_view <= 0:
+        parser.error("expected frame count must be positive")
     with tempfile.TemporaryDirectory(prefix="native-shell-pixel-contract-") as tmp:
         output=Path(tmp)
-        subprocess.run([sys.argv[1], str(output)], check=True, timeout=30)
+        subprocess.run([args.fixture, str(output)], check=True, timeout=30)
         for width,height in ((640,480),(1280,800)):
             verify(output,width,height)
+        if args.receipt:
+            frame_receipt(output, args.expected_per_view, args.receipt)
 
 
 if __name__=="__main__":

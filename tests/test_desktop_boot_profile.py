@@ -118,7 +118,7 @@ class DesktopBootProfile(unittest.TestCase):
                 if profile_name == "DESKTOP_G6_TWO_WRITERS":
                     self.assertIn("--features test-g6-two-writers", result.stdout)
 
-    def test_native_compositor_lto_preserves_the_same_budget_and_all_fixture_features(self):
+    def test_native_compositor_size_lto_preserves_the_same_budget_and_all_fixture_features(self):
         profiles = {
             None: None, "DESKTOP_LOCK_ACCEPTANCE": "test-blocking-lock",
             "DESKTOP_FPU_ACCEPTANCE": "test-fpu-context",
@@ -142,13 +142,25 @@ class DesktopBootProfile(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn("CARGO_PROFILE_RELEASE_LTO=fat", result.stdout)
                 self.assertIn("CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1", result.stdout)
-                self.assertNotIn("CARGO_PROFILE_RELEASE_OPT_LEVEL=z", result.stdout)
+                self.assertIn("CARGO_PROFILE_RELEASE_OPT_LEVEL=z", result.stdout)
                 self.assertIn("--features desktop-compositor", result.stdout)
                 guard = "check_elf.py " + build + "/rust-user-compositor-target/x86_64-unknown-none/release/indianos-user --max-pages 128"
                 self.assertIn(guard, result.stdout)
                 self.assertLess(result.stdout.index(guard), result.stdout.index("cp " + build + "/rust-user-compositor-target"))
                 if feature:
                     self.assertIn("--features " + feature, result.stdout)
+
+    def test_optional_slint_about_keeps_its_separate_profile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = str(Path(tmp) / "build")
+            target = build + "/userland/compositor.elf"
+            result = subprocess.run(["make", "-n", "DESKTOP_SESSION=1",
+                "DESKTOP_SLINT_ABOUT=1", "DESKTOP_VOLUME_CONFIG=selected-volume.bin",
+                "BUILD=" + build, target], cwd=ROOT, text=True, capture_output=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("rust-slint-about-target", result.stdout)
+            self.assertNotIn("CARGO_PROFILE_RELEASE_OPT_LEVEL=z", result.stdout)
+            self.assertNotIn("rust-user-compositor-target", result.stdout)
 
     def test_nested_ui_source_change_invalidates_existing_native_elf(self):
         # A nonempty existing ELF newer than the sources must be considered

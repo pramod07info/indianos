@@ -2724,10 +2724,16 @@ impl Manager{
      desktop_converter::Key::BitEditBack=>1,
      desktop_converter::Key::BitRange=>0,
      desktop_converter::Key::RangeBack=>self.converter.range_entry(),
+     desktop_converter::Key::RangeExtract|desktop_converter::Key::RangeApply=>0,
+     desktop_converter::Key::RangeCancel=>7,
      desktop_converter::Key::BitEdit|desktop_converter::Key::BitChoose(_)|desktop_converter::Key::BitRecover|desktop_converter::Key::BitApply|desktop_converter::Key::BitCancel=>0,
      desktop_converter::Key::BackBytes=>2,
      desktop_converter::Key::BackReview=>self.converter.review_entry(),
-     desktop_converter::Key::ComposeDuration=>3,
+     desktop_converter::Key::ComposeDuration|desktop_converter::Key::MathChoose(_)=>3,
+     desktop_converter::Key::MathOpen|desktop_converter::Key::MathReview=>0,
+     desktop_converter::Key::MathClose|desktop_converter::Key::MathEditCancel=>2,
+     desktop_converter::Key::MathBack=>17,
+     desktop_converter::Key::MathApply=>desktop_converter::DURATION_UNDO_ENTRY,
      desktop_converter::Key::DurationApply|desktop_converter::Key::DurationCancel|desktop_converter::Key::DurationUndo|desktop_converter::Key::DurationRedo=>desktop_converter::DURATION_ENTRY,
      _=>choice,
     });
@@ -2748,6 +2754,11 @@ impl Manager{
      desktop_capacity::Key::Overview|desktop_capacity::Key::CalculatorReview=>0,
      desktop_capacity::Key::CalculatorCancel=>2,
      desktop_capacity::Key::PlanOpen=>3,
+     desktop_capacity::Key::BlockOpen|desktop_capacity::Key::BlockCompare|desktop_capacity::Key::BlockFit|desktop_capacity::Key::BlockLimitOpen|desktop_capacity::Key::BlockGapOpen|desktop_capacity::Key::BlockCustomOpen=>0,
+     desktop_capacity::Key::BlockClose|desktop_capacity::Key::BlockCompareBack=>5,
+     desktop_capacity::Key::BlockFitBack=>6,
+     desktop_capacity::Key::BlockLimitBack|desktop_capacity::Key::BlockGapBack=>1,
+     desktop_capacity::Key::BlockCustomApply|desktop_capacity::Key::BlockCustomCancel=>7,
      desktop_capacity::Key::FitReview|desktop_capacity::Key::CompareUnits=>0,
      desktop_capacity::Key::CompareBack=>1,
      desktop_capacity::Key::FitUsage=>0,
@@ -4743,7 +4754,10 @@ impl Manager{
      ||matches!(action,LauncherAction::Converter(desktop_converter::Key::Mode(mode)) if self.converter.mode()==mode)
      ||matches!(action,LauncherAction::Converter(desktop_converter::Key::RangeEndpoint(high)) if self.converter.range_high()==Some(high))
      ||matches!(action,LauncherAction::Converter(desktop_converter::Key::DurationPart(field)) if self.converter.duration_field()==Some(field))
-     ||matches!(action,LauncherAction::Capacity(desktop_capacity::Key::Unit(unit)) if self.capacity.unit()==unit);
+     ||matches!(action,LauncherAction::Capacity(desktop_capacity::Key::Unit(unit)) if self.capacity.unit()==unit)
+     ||matches!(action,LauncherAction::Capacity(desktop_capacity::Key::BlockPick(size)) if self.capacity.block_size()==Some(size))
+     ||matches!(action,LauncherAction::Capacity(desktop_capacity::Key::BlockMetric(metric)) if self.capacity.block_metric()==Some(metric))
+     ||matches!(action,LauncherAction::Capacity(desktop_capacity::Key::BlockCustomOpen) if matches!(self.capacity.block_size(),Some(desktop_capacity::BlockSize::Custom(_))));
     let indexed=match action{
      LauncherAction::CommandSlot(i)=>self.command_palette().and_then(|p|p.item(i)),
      #[cfg(not(feature="slint-about"))]
@@ -4809,7 +4823,7 @@ impl Manager{
     let foreground_button=active||matches!(action,Setting(ACCESS_TOOLS));
     r.fill(left,h-bottom,width,rows,if foreground_button{button}else if !enabled{shell}else if aid(aids::SEPARATE_ROWS)&&slot%2==1{unfocused}else{title});
     #[cfg(not(feature="slint-about"))]
-    if matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::AppliedHistory)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap|OrganizerPage::PairMap))|LauncherAction::UtilityHub|LauncherAction::Capacity(desktop_capacity::Key::CalculatorReview)|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open|desktop_calculator::HistoryAction::MemoryUndo|desktop_calculator::HistoryAction::MemoryRedo|desktop_calculator::HistoryAction::MemoryHistory|desktop_calculator::HistoryAction::Replay)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear|desktop_converter::Key::BitOps)|LauncherAction::Calculator(desktop_calculator::Key::ClearEntry|desktop_calculator::Key::CancelOp)|LauncherAction::DecimalMode(true)|LauncherAction::DecimalHistory(desktop_decimal_calculator::HistoryAction::TransformOpen|desktop_decimal_calculator::HistoryAction::Remove)){
+    if matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::AppliedHistory)|OrganizerAction(Organize::Page(OrganizerPage::PlacementMap|OrganizerPage::SavedMap|OrganizerPage::PairMap))|LauncherAction::UtilityHub|LauncherAction::Capacity(desktop_capacity::Key::CalculatorReview|desktop_capacity::Key::BlockOpen|desktop_capacity::Key::BlockFit)|LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Open|desktop_calculator::HistoryAction::MemoryUndo|desktop_calculator::HistoryAction::MemoryRedo|desktop_calculator::HistoryAction::MemoryHistory|desktop_calculator::HistoryAction::Replay)|LauncherAction::Converter(desktop_converter::Key::Delete|desktop_converter::Key::Clear|desktop_converter::Key::BitOps)|LauncherAction::Calculator(desktop_calculator::Key::ClearEntry|desktop_calculator::Key::CancelOp)|LauncherAction::DecimalMode(true)|LauncherAction::DecimalHistory(desktop_decimal_calculator::HistoryAction::TransformOpen|desktop_decimal_calculator::HistoryAction::Remove)){
      // The compact title-band history action is a visible button, not a label.
      r.fill(left,h-bottom,width,1,line);
      r.fill(left,h-bottom+rows-1,width,1,line);

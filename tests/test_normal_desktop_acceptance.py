@@ -2113,7 +2113,7 @@ class NormalDesktopControls(unittest.TestCase):
             # checks and require this new ordered sequence independently.
             # Division/remainder adds 33 actual quotient/rational/decimal and return checks.
             # Percentage tools add fourteen review/cancellation/use, fourteen compare-all and eleven value recovery assertions.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 865)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 1061)
             # Bit edits add 19 exact preview/cancel/apply/undo/redo fields.
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
@@ -2212,13 +2212,25 @@ class NormalDesktopControls(unittest.TestCase):
                 ["EDIT LOCAL BIT","BIT POSITION 31","80000001",
                  "REVIEW BIT EDIT","CLEAR BIT","BIT 31 CURRENT HEX","80000001","PROPOSED HEX","1",
                  "80000001","80000001","1","UNDO BIT EDIT","80000001","80000001",
-                 "REDO BIT EDIT","1","1","80000001","80000001"])
+                 "REDO BIT EDIT","1","1","80000001",
+                 "REVIEW EXTRACT","80000001","1","1","UNDO EXTRACT","80000001","80000001",
+                 "REDO EXTRACT","1","1","80000001"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-bit-range-title"],
-                ["BIT RANGE REVIEW","LOW 31 HIGH 31 WIDTH 01","LOW 00 HIGH 31 WIDTH 32","LOW 00 HIGH 30 WIDTH 31"])
+                ["BIT RANGE REVIEW","LOW 31 HIGH 31 WIDTH 01","LOW 00 HIGH 31 WIDTH 32","LOW 00 HIGH 30 WIDTH 31",
+                 "LOW 00 HIGH 30 WIDTH 31"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-bit-range-value"],
-                ["80000000","1","-1","FFFFFFFF","2147483649","-2147483647","7FFFFFFF","1","1","7FFFFFFF"])
+                ["80000000","1","-1","FFFFFFFF","2147483649","-2147483647","7FFFFFFF","1","1","7FFFFFFF","7FFFFFFF"])
 
 
+            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-math-heading"],["REVIEW ADD","REVIEW ADD","REVIEW SUB","REVIEW SUB"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-math-value"],
+                             ["3661","65","3726","4294967295","1","NONE","4294967295","1","4294967294","0","1","NONE"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-math-status"],["READY TO APPLY","TOTAL OUT OF RANGE","READY TO APPLY","NEGATIVE RESULT"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-math-operand-total"],["1"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-math-policy"],["NO CLOCK READ"]*4)
+            self.assertIn(("converter-status","UNDO TO 3661",(0,0),{}),new_checks)
+            self.assertIn(("converter-duration-total","0",(0,0),{}),new_checks)
+            self.assertIn(("converter-status","UNDO TO 4294967295",(0,0),{}),new_checks)
             self.assertIn(("converter-status", "UNDO TO 4095", (0, 0), {}), new_checks)
             self.assertIn(("converter-status", "REDO TO 4815", (0, 0), {}), new_checks)
             redo_duration=[("converter-input","4095"),("converter-output","1H 8M 15S"),("converter-status","REDO TO 4815"),
@@ -2267,8 +2279,42 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertIn(("converter-binary-hi", "1000000000000000", (0, 0), {}), new_checks)
             self.assertEqual([check[1] for check in new_checks if check[0] == "capacity-all-label-0"], ["KB"] * 3)
             self.assertIn(("capacity-all-title", "SI UNITS", (0, 0), {}), new_checks)
-            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-plan-unit"], ["TIB","GIB","GB"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-plan-unit"], ["TIB","GIB","GB","GB"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-plan-count"], ["2","1025","1100"])
+            payload=1099511627899
+            block_sizes=(512,4096,8192,65536)
+            block_counts=[(payload+size-1)//size for size in block_sizes]
+            block_pads=[count*size-payload for count,size in zip(block_counts,block_sizes)]
+            block_totals=[count*size for count,size in zip(block_counts,block_sizes)]
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-plan-title"],["BLOCK PLAN"]*4)
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-title"],["BLOCK COMPARE"]*3+["BLOCK FIT","BLOCK LIMIT","BLOCK COMPARE","BLOCK FIT","BLOCK LIMIT"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-input"],[str(payload)]*5+["2000000000"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-scale"],
+                             [str(size) for size in block_sizes]+["65536","65536","65536","65536","1048576","1048576","1048576","65536","65536"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-count"],list(map(str,block_counts))+[str((payload+1048575)//1048576)])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-padding"],list(map(str,block_pads))+[str(((payload+1048575)//1048576)*1048576-payload)])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-total"],
+                             [f"TOT {value}" for value in block_totals]+[f"TOT {block_totals[-1]}",f"TOT {((payload+1048575)//1048576)*1048576}"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-compare-mode"],
+                             ["NEEDED BLOCKS","PADDING BYTES","TOTAL BYTES"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-compare-size"],list(map(str,block_sizes))*3)
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-compare-value"],
+                             list(map(str,block_counts+block_pads+block_totals))+[str(block_counts[0])])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-custom-value"],["65536","104857","104857","1048576","0"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-custom-status"],["UNCHANGED","DEL OR CLR","READY","ZERO INVALID"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-fit-fields"],
+                ["REVERSE LIMIT","NOT AVAILABLE","FORWARD PADDED",str(block_totals[-1]),"CHECK COUNT INPUT","NO DEVICE READ","CHECK COUNT INPUT",
+                 "REVERSE LIMIT","2000000000","FORWARD PADDED",str(block_totals[-1]),"PADDED SHORTFALL",
+                 str(block_totals[-1]-2000000000),str(block_totals[-1]-2000000000),"PADDED SHORTFALL"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-limit-fields"],
+                ["REQUIRED BLOCKS",str(block_counts[-1]),"LIMIT WHOLE BLOCKS","NOT AVAILABLE","LIMIT REM BYTES","NOT AVAILABLE","NOT AVAILABLE",
+                 "REQUIRED BLOCKS",str(block_counts[-1]),"LIMIT WHOLE BLOCKS",str(2000000000//65536),"LIMIT REM BYTES",str(2000000000%65536),str(2000000000%65536)])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-gap-title"],["COMPARE FIT"]*2)
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-gap-heading"],["PRESET BLOCK BYTES"]*2)
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-gap-mode"],["SPARE / - SHORT BYTES"]*2)
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-gap-size"],list(map(str,block_sizes))*2)
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-gap-value"],
+                ["CHECK COUNT INPUT"]*4+[f"{2000000000-total:d}" for total in block_totals]+[f"{2000000000-block_totals[-1]:d}"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-fit-status"],["CHECK COUNT INPUT","CHECK COUNT INPUT","SHORTFALL B","SHORTFALL B","SHORTFALL B"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-fit-limit"],["NOT AVAILABLE","2000000000","2000000000"])
             usage=[("capacity-unit-counts",v) for v in ["USED FLOOR PERCENT","OVER CAPACITY","SHORTFALL B",str(1099511627899-2000000000),"COVERAGE FLOOR PERCENT","0"]]
