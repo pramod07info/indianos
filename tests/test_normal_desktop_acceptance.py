@@ -2113,7 +2113,7 @@ class NormalDesktopControls(unittest.TestCase):
             # checks and require this new ordered sequence independently.
             # Division/remainder adds 33 actual quotient/rational/decimal and return checks.
             # Percentage tools add fourteen review/cancellation/use, fourteen compare-all and eleven value recovery assertions.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 1036)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 1061)
             # Bit edits add 19 exact preview/cancel/apply/undo/redo fields.
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
@@ -2307,8 +2307,14 @@ class NormalDesktopControls(unittest.TestCase):
                  "REVERSE LIMIT","2000000000","FORWARD PADDED",str(block_totals[-1]),"PADDED SHORTFALL",
                  str(block_totals[-1]-2000000000),str(block_totals[-1]-2000000000),"PADDED SHORTFALL"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-limit-fields"],
-                ["REQUIRED BLOCKS",str(block_counts[-1]),"LIMIT WHOLE BLOCKS","NOT AVAILABLE","LIMIT REM BYTES","NOT AVAILABLE",
-                 "REQUIRED BLOCKS",str(block_counts[-1]),"LIMIT WHOLE BLOCKS",str(2000000000//65536),"LIMIT REM BYTES",str(2000000000%65536)])
+                ["REQUIRED BLOCKS",str(block_counts[-1]),"LIMIT WHOLE BLOCKS","NOT AVAILABLE","LIMIT REM BYTES","NOT AVAILABLE","NOT AVAILABLE",
+                 "REQUIRED BLOCKS",str(block_counts[-1]),"LIMIT WHOLE BLOCKS",str(2000000000//65536),"LIMIT REM BYTES",str(2000000000%65536),str(2000000000%65536)])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-gap-title"],["COMPARE FIT"]*2)
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-gap-heading"],["PRESET BLOCK BYTES"]*2)
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-gap-mode"],["+ SPARE / - SHORT BYTES"]*2)
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-gap-size"],list(map(str,block_sizes))*2)
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-gap-value"],
+                ["CHECK COUNT INPUT"]*4+[f"{2000000000-total:+d}" for total in block_totals]+[f"{2000000000-block_totals[-1]:+d}"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-fit-status"],["CHECK COUNT INPUT","CHECK COUNT INPUT","SHORTFALL B","SHORTFALL B","SHORTFALL B"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-fit-limit"],["NOT AVAILABLE","2000000000","2000000000"])
             usage=[("capacity-unit-counts",v) for v in ["USED FLOOR PERCENT","OVER CAPACITY","SHORTFALL B",str(1099511627899-2000000000),"COVERAGE FLOOR PERCENT","0"]]
