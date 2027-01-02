@@ -127,6 +127,22 @@ mod tests{
    assert_eq!(pair.convert(input,reverse),expected,"{pair:?}, {input}, {reverse}");
   }}}
  }
+ #[test]fn additional_units_cover_exact_and_truncated_results_both_directions(){
+  for (p,input,reverse,units,truncated) in [
+   (UnitPair::GramsOunces,1000,false,35,true),(UnitPair::GramsOunces,1000,true,28349,true),
+   (UnitPair::MillilitresUsOunces,1000,false,33,true),(UnitPair::MillilitresUsOunces,1000,true,29573,true),
+   (UnitPair::KilopascalsBar,1000,false,10,false),(UnitPair::KilopascalsBar,1000,true,100000,false),
+   (UnitPair::WattHoursKilojoules,1000,false,3600,false),(UnitPair::WattHoursKilojoules,1000,true,277,true),
+   (UnitPair::GramsOunces,45359237,false,1600000,false),
+   (UnitPair::MillilitresUsOunces,473176473,false,16000000,false),
+  ]{assert_eq!(p.convert(input,reverse),Ok(Conversion{units,truncated}));}
+  for pair in UnitPair::ALL[8..].iter().copied(){
+   for reverse in [false,true]{
+    assert_eq!(pair.convert(-1,reverse),Err(UnitError::Negative));
+    assert_eq!(pair.convert(0,reverse),Ok(Conversion{units:0,truncated:false}));
+   }
+  }
+ }
  #[test]fn formula_is_the_single_source_of_truth_and_truncates_only_after_affine_offset(){
   use UnitPair::*;
   assert_eq!(Temperature.convert(-1,false),Ok(Conversion{units:31998,truncated:true}));
