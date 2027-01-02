@@ -905,14 +905,22 @@ impl Browser {
         self.revalidate_selection();
     }
 
+    pub fn matched_count(&self)->usize{
+        let view=self.current_view();
+        self.entries.iter().flatten().filter(|entry|!view_blocks(&view,entry,true).any()).count()
+    }
+
+    #[cfg(test)]
     pub fn ordered_matches(&self) -> ([Option<Entry>; CAPACITY], usize) {
         self.rank_matches(true)
     }
 
+    #[cfg(test)]
     fn rank_matches(&self, filter_extension: bool) -> ([Option<Entry>; CAPACITY], usize) {
         self.rank_view(&self.current_view(), filter_extension)
     }
 
+    #[cfg(test)]
     fn rank_view(&self, view: &SavedView, filter_extension: bool) -> ([Option<Entry>; CAPACITY], usize) {
         let (ranked,count)=self.rank_ids(view,filter_extension);
         (ranked.map(|id|self.entry_for_id(id)),count)

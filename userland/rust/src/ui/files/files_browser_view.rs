@@ -583,7 +583,7 @@ pub fn saved_view_current_fields(browser: &Browser, status: ListingStatus) -> [F
     let view = browser.current_view();
     rows[0].push(b"CURRENT FILES VIEW");
     rows[1].push(if status == ListingStatus::Ready { b"MATCHES " } else { b"LIST UNAVAILABLE" });
-    if status == ListingStatus::Ready { rows[1].number(browser.ordered_matches().1); }
+    if status == ListingStatus::Ready { rows[1].number(browser.matched_count()); }
     rows[2].push(match view.scope { Scope::All => b"ALL ", Scope::Files => b"FILES ", Scope::Folders => b"DIRS " });
     rows[2].push(match view.order {
         Order::Source => b"DISK", Order::NamesAscending => b"A-Z", Order::NamesDescending => b"Z-A",
