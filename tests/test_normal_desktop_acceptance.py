@@ -2113,7 +2113,7 @@ class NormalDesktopControls(unittest.TestCase):
             # checks and require this new ordered sequence independently.
             # Division/remainder adds 33 actual quotient/rational/decimal and return checks.
             # Percentage tools add fourteen review/cancellation/use, fourteen compare-all and eleven value recovery assertions.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 962)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 984)
             # Bit edits add 19 exact preview/cancel/apply/undo/redo fields.
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
@@ -2278,19 +2278,21 @@ class NormalDesktopControls(unittest.TestCase):
             block_pads=[count*size-payload for count,size in zip(block_counts,block_sizes)]
             block_totals=[count*size for count,size in zip(block_counts,block_sizes)]
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-plan-title"],["BLOCK PLAN"]*4)
-            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-title"],["BLOCK COMPARE"]*3+["BLOCK FIT"]*2)
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-title"],["BLOCK COMPARE"]*3+["BLOCK FIT","BLOCK COMPARE","BLOCK FIT"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-input"],[str(payload)]*5+["2000000000"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-scale"],
-                             [str(size) for size in block_sizes]+["65536","65536","65536","65536"])
-            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-count"],list(map(str,block_counts)))
-            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-padding"],list(map(str,block_pads)))
+                             [str(size) for size in block_sizes]+["65536","65536","65536","65536","1048576","1048576","1048576","65536","65536"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-count"],list(map(str,block_counts))+[str((payload+1048575)//1048576)])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-padding"],list(map(str,block_pads))+[str(((payload+1048575)//1048576)*1048576-payload)])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-total"],
-                             [f"TOT {value}" for value in block_totals]+[f"TOT {block_totals[-1]}"])
+                             [f"TOT {value}" for value in block_totals]+[f"TOT {block_totals[-1]}",f"TOT {((payload+1048575)//1048576)*1048576}"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-compare-mode"],
                              ["NEEDED BLOCKS","PADDING BYTES","TOTAL BYTES"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-compare-size"],list(map(str,block_sizes))*3)
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-compare-value"],
-                             list(map(str,block_counts+block_pads+block_totals)))
+                             list(map(str,block_counts+block_pads+block_totals))+[str(block_counts[0])])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-custom-value"],["65536","104857","104857","1048576","0"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-custom-status"],["UNCHANGED","DEL OR CLR","READY","ZERO INVALID"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-fit-fields"],
                 ["REVERSE LIMIT","NOT AVAILABLE","FORWARD PADDED",str(block_totals[-1]),"CHECK COUNT INPUT","NO DEVICE READ",
                  "REVERSE LIMIT","2000000000","FORWARD PADDED",str(block_totals[-1]),"PADDED SHORTFALL",

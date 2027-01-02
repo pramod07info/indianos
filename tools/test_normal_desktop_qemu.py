@@ -724,6 +724,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                                 "block-total": (42, 139, 300), "block-compare-heading": (42, 254, 300),
                                 "block-compare-mode": (42, 231, 300), "block-compare-size": (42, 208, 96),
                                 "block-compare-value": (138, 208, 204), "block-fit-fields": (42, 254, 300),
+                                "custom-title": (162, 281, 144), "custom-value": (174, 254, 168),
+                                "custom-range": (42, 230, 144), "custom-status": (186, 230, 156),
                                 "unit-counts": (42, 254, 300), "fit-title": (222, 281, 108), "fit-required": (42, 231, 300), "fit-limit": (42, 185, 300),
                                 "fit-status": (42, 162, 300), "fit-amount": (42, 139, 300),
                                 "calculator-value": (42, 226, 300), "calculator-status": (42, 170, 300), "unit": (42, 236, 60), "whole": (102, 236, 240),
@@ -7167,6 +7169,46 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
         verify_text_pixels(missing_block,"capacity-block-fit-fields",label,(0,23*i))
     press("ret",selected)
     verify_text_pixels(shot("capacity-block-fit-missing-back"),"capacity-block-scale","65536")
+    click(utility_park,(200,height-62))
+    draft=shot("capacity-custom-block-seeded")
+    verify_text_pixels(draft,"capacity-custom-title","CUSTOM BLOCK")
+    verify_text_pixels(draft,"capacity-custom-value","65536")
+    verify_text_pixels(draft,"capacity-custom-range","1-1048576")
+    verify_text_pixels(draft,"capacity-custom-status","UNCHANGED")
+    press("ret",selected)
+    verify_text_pixels(shot("capacity-custom-block-initial-cancel"),"capacity-block-scale","65536")
+    click(utility_park,(200,height-62));enter_utility("x",*"1048577")
+    rejected=shot("capacity-custom-block-rejected")
+    verify_text_pixels(rejected,"capacity-custom-value","104857")
+    verify_text_pixels(rejected,"capacity-custom-status","DEL OR CLR")
+    enter_utility("6")
+    verify_text_pixels(shot("capacity-custom-block-prefix-inert"),"capacity-custom-value","104857")
+    enter_utility("backspace","6")
+    recovered=shot("capacity-custom-block-recovered")
+    verify_text_pixels(recovered,"capacity-custom-value","1048576")
+    verify_text_pixels(recovered,"capacity-custom-status","READY")
+    click(utility_park,(270,height-62))
+    custom=shot("capacity-custom-block-applied")
+    custom_count=(planned_bytes+1048575)//1048576
+    verify_text_pixels(custom,"capacity-block-scale","1048576")
+    verify_text_pixels(custom,"capacity-block-count",str(custom_count))
+    verify_text_pixels(custom,"capacity-block-padding",str(custom_count*1048576-planned_bytes))
+    verify_text_pixels(custom,"capacity-block-total",f"TOT {custom_count*1048576}")
+    click(utility_park,(100,height-62))
+    preset=shot("capacity-custom-block-preset-comparison")
+    verify_text_pixels(preset,"capacity-block-title","BLOCK COMPARE")
+    verify_text_pixels(preset,"capacity-block-compare-heading","PRESET BLOCK BYTES")
+    verify_text_pixels(preset,"capacity-block-compare-value",str((planned_bytes+511)//512))
+    click(utility_park,(310,height-62))
+    verify_text_pixels(shot("capacity-custom-block-compare-back"),"capacity-block-scale","1048576")
+    click(utility_park,(200,height-62));enter_utility("x","0")
+    zero=shot("capacity-custom-block-zero")
+    verify_text_pixels(zero,"capacity-custom-value","0")
+    verify_text_pixels(zero,"capacity-custom-status","ZERO INVALID")
+    click(utility_park,(100,height-62))
+    verify_text_pixels(shot("capacity-custom-block-zero-cancel"),"capacity-block-scale","1048576")
+    click(utility_park,(310,height-98))
+    verify_text_pixels(shot("capacity-custom-block-preset-restored"),"capacity-block-scale","65536")
     click(utility_park,(270,height-62))
     returned_plan=shot("capacity-block-plan-back")
     verify_text_pixels(returned_plan,"capacity-plan-unit","GB")
