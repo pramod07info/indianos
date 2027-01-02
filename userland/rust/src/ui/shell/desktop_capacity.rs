@@ -9,6 +9,23 @@ impl Unit{
  const fn si_label(self)->&'static [u8]{match self{Self::Kib=>b"KB",Self::Mib=>b"MB",Self::Gib=>b"GB",Self::Tib=>b"TB"}}
  const fn label(self)->&'static [u8]{match self{Self::Kib=>b"KIB",Self::Mib=>b"MIB",Self::Gib=>b"GIB",Self::Tib=>b"TIB"}}
 }
+/// Hypothetical allocation sizes only. They do not describe any detected
+/// disk, partition, filesystem or device.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) enum BlockSize{B512,K4,K8,K64}
+impl BlockSize{
+ const ALL:[Self;4]=[Self::B512,Self::K4,Self::K8,Self::K64];
+ const fn bytes(self)->u64{match self{Self::B512=>512,Self::K4=>4096,Self::K8=>8192,Self::K64=>65536}}
+ const fn label(self)->&'static [u8]{match self{Self::B512=>b"512",Self::K4=>b"4K",Self::K8=>b"8K",Self::K64=>b"64K"}}
+}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+struct BlockAllocation{size:BlockSize,input:u64,count:u64,padding:u64,total:Option<u64>}
+impl BlockAllocation{
+ fn new(input:u64,size:BlockSize)->Self{
+  let (count,padding,total)=Capacity::rounded(input,size.bytes());
+  Self{size,input,count,padding,total}
+ }
+}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum Key{Digit(u8),Unit(Unit),Delete,Clear,Swap,Overview,BackOverview,UseBytes,ToggleDecimal,Family,CalculatorReview,CalculatorCancel,CalculatorLoad,OverviewPrevious,OverviewNext,PlanOpen,PlanClose,PlanStep(bool),PlanFamily,FitReview,FitBack,CompareUnits,CompareBack,FitUsage,UsageBack,FitLimitUnits,LimitBack,PaddedFit,PaddedBack}
 impl Key{
@@ -495,6 +512,23 @@ const COMPARE_CHOICES:[LauncherChoice;1]=[((32,76,316,28),LauncherAction::Capaci
 mod tests{
  use super::*;
  fn digits(c:&mut Capacity,s:&[u8]){for &b in s{c.apply(Key::Digit(b-b'0'));}}
+ #[test]fn hypothetical_block_sizes_reuse_checked_rounding_across_full_u64_boundaries(){
+  for size in BlockSize::ALL{
+   let scale=u128::from(size.bytes());
+   for input in [0,1,size.bytes()-1,size.bytes(),size.bytes()+1,1025,4097,u64::MAX-size.bytes(),u64::MAX-1,u64::MAX]{
+    let actual=BlockAllocation::new(input,size);
+    let count=u128::from(input).div_ceil(scale);
+    let padded=count*scale;
+    assert_eq!(actual.size,size);assert_eq!(actual.input,input);
+    assert_eq!(actual.count,u64::try_from(count).unwrap());
+    assert_eq!(actual.padding,u64::try_from(padded-u128::from(input)).unwrap());
+    assert_eq!(actual.total,u64::try_from(padded).ok());
+   }
+  }
+  assert_eq!(BlockAllocation::new(1025,BlockSize::B512),BlockAllocation{size:BlockSize::B512,input:1025,count:3,padding:511,total:Some(1536)});
+  assert_eq!(BlockAllocation::new(1025,BlockSize::K4).padding,3071);
+  assert_eq!(BlockAllocation::new(u64::MAX,BlockSize::K64).total,None);
+ }
  #[test]fn padded_fit_distinguishes_payload_fit_from_allocated_capacity_without_overflow(){
   let mut c=Capacity::seeded(2_000_000_000);
   c.apply(Key::Swap);c.apply(Key::Digit(2));c.apply(Key::Family);c.apply(Key::Swap);
