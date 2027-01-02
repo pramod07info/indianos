@@ -2520,3 +2520,27 @@ fn recent_query_review_glyphs_are_complete_at_both_sizes_and_contrast_modes(){
 fn pointer_for_query_test(m:&mut Manager,x:u16,y:u16){
  let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn query_clear_input_loss_preserves_history_but_replacement_compositor_never_inherits_it(){
+ for (w,h) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&w.to_le_bytes());wire[10..12].copy_from_slice(&h.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  app_search(&mut m);click(&mut m,260,h-240);type_bytes(&mut m,b"console");m.control(b"K\n").unwrap();
+  if m.launcher_mode()!=0{m.control(b"Ka").unwrap();}
+  let saved=m.query_history.item(0).unwrap();let recent=m.recent_commands;
+  let windows=m.frame.windows;
+  app_search(&mut m);click(&mut m,260,h-240);type_bytes(&mut m,b"help");
+  click(&mut m,190,h-80);click(&mut m,100,h-273);click(&mut m,270,h-273);
+  assert!(m.query_clear());
+  m.control(b"Q\0").unwrap();
+  assert!(!m.query_clear()&&!m.query_open());assert_eq!(m.query_history.item(0),Some(saved));
+  assert_eq!(m.recent_commands,recent);assert_eq!(m.frame.windows,windows);
+  let replacement=Manager::new(&m.wire()).unwrap();
+  assert!(replacement.query_history.item(0).is_none());assert!(!replacement.query_open());
+  assert!(!replacement.query_can_undo());
+ }
+}
