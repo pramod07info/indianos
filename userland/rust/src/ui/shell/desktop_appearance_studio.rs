@@ -676,7 +676,7 @@ impl Studio{
  }
 }
 
-const fn c(x:i32,y:i32,a:Action,label:&'static [u8],selected:&'static [u8])->LauncherChoice{
+const fn c(x:i16,y:i16,a:Action,label:&'static [u8],selected:&'static [u8])->LauncherChoice{
  ((x,y,153,24),LauncherAction::Studio(a),label,selected)
 }
 const COMPARE:[LauncherChoice;if cfg!(feature="slint-about"){10}else{12}]=[
@@ -708,7 +708,7 @@ const APPLIED_HISTORY_LARGE:[LauncherChoice;4]=[
 const CONTRAST_ROLES:[&[u8];5]=[b"SHELL",b"DOCK",b"ACTIVE",b"INACTIVE",b"ACTION"];
 #[cfg(not(feature="slint-about"))]
 const fn contrast_cell(role:u8)->LauncherChoice{
- ((32,195-18*role as i32,126,18),LauncherAction::Studio(ContrastRole(role)),CONTRAST_ROLES[role as usize],b"")
+ ((32,195-18*role as i16,126,18),LauncherAction::Studio(ContrastRole(role)),CONTRAST_ROLES[role as usize],b"")
 }
 #[cfg(not(feature="slint-about"))]
 const CONTRAST:[LauncherChoice;8]=[
@@ -735,7 +735,7 @@ const CONTRAST_SUMMARY:[LauncherChoice;3]=[
 const CONTRAST_LARGE:[LauncherChoice;8]={
  let mut choices=CONTRAST;let mut role=0;
  while role<5{
-  choices[role].0=(32,204-24*role as i32,126,24);
+  choices[role].0=(32,204-24*role as i16,126,24);
   role+=1;
  }
  choices
@@ -809,7 +809,7 @@ const STYLE_NATIVE:[LauncherChoice;12]=[
 // Six non-overlapping full-height rows retain the native action order,
 // and leave the live draft tokens above the first hit target.
 #[cfg(not(feature="slint-about"))]
-const fn large_style_choice(slot:usize,bottom:i32)->LauncherChoice{
+const fn large_style_choice(slot:usize,bottom:i16)->LauncherChoice{
  let ((x,_,w,_),action,label,on)=STYLE_NATIVE[slot];
  ((x,bottom,w,24),action,label,on)
 }
@@ -847,7 +847,7 @@ const STYLE_COMPARE_LARGE:[LauncherChoice;1]=[
  ((32,91,153,24),LauncherAction::Studio(StyleCompareBack),b"BACK EDITS",b""),
 ];
 #[cfg(not(feature="slint-about"))]
-const fn accent_pick(x:i32,y:i32,index:u8)->LauncherChoice{
+const fn accent_pick(x:i16,y:i16,index:u8)->LauncherChoice{
  ((x,y,100,24),LauncherAction::Studio(AccentPick(index)),ACCENTS[index as usize].0,ACCENTS[index as usize].0)
 }
 #[cfg(not(feature="slint-about"))]
@@ -892,7 +892,7 @@ const RECIPES_LARGE:[LauncherChoice;12]={
  let mut result=[RECIPES[0];12];let mut i=0;
  let offsets=[179,179,153,153,127,127,101,101,75,75,205,205];
  while i<12{
-  let (_,action,label,on)=RECIPES[i];let x=32+163*(i%2) as i32;
+  let (_,action,label,on)=RECIPES[i];let x=32+163*(i%2) as i16;
   result[i]=((x,offsets[i],153,24),action,label,on);i+=1;
  }
  result
@@ -1470,7 +1470,7 @@ mod contrast_tests{
    assert_eq!((label,on),(old_label,old_on));
    assert_eq!(height,24);assert!(bottom<=205&&bottom-height>=51);
    for shown in [label,on]{
-    let usable=width-20;
+    let usable=i32::from(width)-20;
     let len=shown.len() as i32;let scale=if len*18<=usable{3}else{2};
     let pitch=if len*scale*6<=usable{scale*6}else{scale*5+1};
     assert!(len==0||(len-1)*pitch+5*scale<=usable);

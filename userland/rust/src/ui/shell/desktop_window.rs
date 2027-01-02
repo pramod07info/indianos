@@ -84,7 +84,8 @@ const APPEARANCE_PANEL: LauncherRect = (20, 299, 340, 257);
 const SEARCH_PANEL: LauncherRect = (20, 262, 340, 220);
 const COMMAND_PANEL: LauncherRect = (20, 334, 340, 292);
 const COMMAND_REFINE_PANEL: LauncherRect = (20, 434, 340, 100);
-const COMMAND_ENTRY: LauncherRect = (226, 252, 122, 27);
+const COMMAND_CHOICE_RECT:ChoiceRect=(226,252,122,27);
+const COMMAND_ENTRY: LauncherRect = expand_choice_rect(COMMAND_CHOICE_RECT);
 #[path="shell_action_index.rs"]
 mod shell_action_index;
 use self::shell_action_index::{Command as IndexedCommand,Palette as ActionPalette,Target as CommandTarget,Refine as CommandRefine};
@@ -670,7 +671,13 @@ mod drag_snap;
 mod appearance_studio;
 use self::appearance_studio::{Action as StudioAction,Page as StudioPage,Studio,StyleSpec};
 
-type LauncherChoice = (LauncherRect, LauncherAction, &'static [u8], &'static [u8]);
+// Choice tables contain only bounded, compile-time panel coordinates. Keep
+// them compact; expand before all dynamic hit-test and rendering arithmetic.
+type ChoiceRect = (i16, i16, i16, i16);
+const fn expand_choice_rect((x,bottom,w,h):ChoiceRect)->LauncherRect{
+ (x as i32,bottom as i32,w as i32,h as i32)
+}
+type LauncherChoice = (ChoiceRect, LauncherAction, &'static [u8], &'static [u8]);
 use self::LauncherAction::{OpenOrganizer,OrganizerAction};
 const ORGANIZER_HOME:[LauncherChoice;if cfg!(feature="slint-about"){11}else{16}]=[
  ((32,270,180,32),OrganizerAction(Organize::Target(0)),b"TARGET FILES",b"FILES SELECTED"),
@@ -726,7 +733,7 @@ const ORGANIZER_PAIR_FIT:[LauncherChoice;7]=[
  ((224,89,180,32),OrganizerAction(Organize::PreviewCascade),b"CASCADE",b"CASCADE"),
  ((416,89,196,32),OrganizerAction(Organize::PreviewApply),b"APPLY PAIR",b""),
 ];
-const fn precision_choice(x:i32,y:i32,op:Organize,label:&'static [u8],selected:&'static [u8])->LauncherChoice{
+const fn precision_choice(x:i16,y:i16,op:Organize,label:&'static [u8],selected:&'static [u8])->LauncherChoice{
  ((x,y,180,32),OrganizerAction(op),label,selected)
 }
 const ORGANIZER_PRECISION:[LauncherChoice;if cfg!(feature="slint-about"){10}else{16}]=[
@@ -926,7 +933,7 @@ const SEARCH_VIEW: &[LauncherChoice] = &[
  #[cfg(not(feature="slint-about"))]
  ((32, 69, 316, 24), LauncherAction::Notes, b"NOTES", b""),
  #[cfg(not(feature="slint-about"))]
- (COMMAND_ENTRY, LauncherAction::SearchCommands, b"COMMANDS", b""),
+ (COMMAND_CHOICE_RECT, LauncherAction::SearchCommands, b"COMMANDS", b""),
  #[cfg(not(feature="slint-about"))]
  ((32, 104, 316, 32), LauncherAction::SearchViews, b"FIND IN COMMANDS", b""),
  #[cfg(not(feature="slint-about"))]
@@ -2013,16 +2020,16 @@ impl Manager{
   }}
  }
  #[cfg(not(feature="slint-about"))]
- fn app_result_rect(&self,rect:LauncherRect,action:LauncherAction)->LauncherRect{
-  let Some(search)=self.app_search.as_ref().filter(|s|s.active_commands().is_none())else{return rect;};
+ fn app_result_rect(&self,rect:ChoiceRect,action:LauncherAction)->LauncherRect{
+  let Some(search)=self.app_search.as_ref().filter(|s|s.active_commands().is_none())else{return expand_choice_rect(rect);};
   // Keep the exact App Search title lane free. When recovery is visible,
   // split only the ordinary Back row; the Clear and Commands targets stay put.
   if matches!(action,SearchBack)&&rect==SEARCH_VIEW[0].0&&search.can_recover_edit(){return (32,214,76,32);}
-  let bit=match action{Focus(1)=>1,Focus(2)=>2,LauncherAction::Notes=>4,_=>return rect};
+  let bit=match action{Focus(1)=>1,Focus(2)=>2,LauncherAction::Notes=>4,_=>return expand_choice_rect(rect)};
   // Keep app identity/focus slots stable, but draw and hit-test visible
   // results consecutively. No second index or mutable geometry cache.
   let rank=(search.visible_mask()&(bit-1)).count_ones() as usize;
-  SEARCH_VIEW[2+rank].0
+  expand_choice_rect(SEARCH_VIEW[2+rank].0)
  }
  fn launcher_choice_visible(&self,action:LauncherAction)->bool{
   match (&self.app_search,action){
@@ -3718,6 +3725,8 @@ impl Manager{
          .position(|&(rect,action,_,_)|{
           #[cfg(not(feature="slint-about"))]
           let rect=next.app_result_rect(rect,action);
+          #[cfg(feature="slint-about")]
+          let rect=expand_choice_rect(rect);
           next.launcher_choice_visible(action)&&launcher_hit(rect,x,y,next.frame.height)
          }){
         if next.help_activation_target(slot){next.note_help_input(help::CLICK);}
@@ -4876,6 +4885,8 @@ impl Manager{
     if !self.launcher_choice_visible(action){continue;}
     #[cfg(not(feature="slint-about"))]
     let (left,bottom,width,rows)=self.app_result_rect((left,bottom,width,rows),action);
+    #[cfg(feature="slint-about")]
+    let (left,bottom,width,rows)=expand_choice_rect((left,bottom,width,rows));
     // Preserve a conservative margin for enlarged labels, all focus
     // outlines and the dedicated sample/icon cells. No other row can
     // receive a pixel from this choice, and hit testing is unchanged.
@@ -5514,3 +5525,33 @@ mod organizer_tests;
 #[cfg(test)]
 #[path="desktop_theme_token_tests.rs"]
 mod desktop_theme_token_tests;
+
+#[cfg(test)]
+mod compact_choice_geometry_tests{
+ use super::*;
+ #[test]
+ fn packed_static_rectangles_preserve_signed_expansion_and_exact_hit_edges(){
+  assert_eq!(core::mem::size_of::<ChoiceRect>(),8);
+  assert!(core::mem::size_of::<LauncherChoice>()<core::mem::size_of::<(LauncherRect,LauncherAction,&[u8],&[u8])>());
+  assert_eq!(expand_choice_rect((i16::MIN,i16::MAX,0,1)),(-32768,32767,0,1));
+  // Independent half-open edge oracle on real tables, including compact
+  // header rows and the full-width organizer panel.
+  for height in [480u16,800]{
+   for choices in [SEARCH_VIEW,COMMAND_VIEW,APPS_VIEW,&ORGANIZER_HOME[..],&SETTINGS_HOME[..],&APPEARANCE_VIEW[..]]{
+    for &(packed,_,_,_) in choices{
+     let (left,bottom,width,rows)=packed;
+     assert!(left>=0&&bottom>0&&width>0&&rows>0);
+     let rect=expand_choice_rect(packed);
+     let (x,y)=(i32::from(left),i32::from(height)-i32::from(bottom));
+     let (w,h)=(i32::from(width),i32::from(rows));
+     for px in [x-1,x,x+w-1,x+w]{for py in [y-1,y,y+h-1,y+h]{
+      if let (Ok(px),Ok(py))=(u16::try_from(px),u16::try_from(py)){
+       let inside=i32::from(px)>=x&&i32::from(px)<x+w&&i32::from(py)>=y&&i32::from(py)<y+h;
+       assert_eq!(launcher_hit(rect,px,py,height),inside);
+      }
+     }}
+    }
+   }
+  }
+ }
+}

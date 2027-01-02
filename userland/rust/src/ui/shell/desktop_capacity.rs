@@ -632,7 +632,7 @@ pub(super) fn decimal(mut value:u64)->([u8;20],usize){
  loop{start-=1;out[start]=b'0'+(value%10) as u8;value/=10;if value==0{break;}}
  let n=20-start;out.copy_within(start..,0);(out,n)
 }
-const fn key(x:i32,bottom:i32,action:Key,label:&'static [u8])->LauncherChoice{
+const fn key(x:i16,bottom:i16,action:Key,label:&'static [u8])->LauncherChoice{
  ((x,bottom,76,28),LauncherAction::Capacity(action),label,label)
 }
 pub(super) const OVERVIEW_ENTRY:usize=17;
@@ -705,7 +705,7 @@ const fn plan_choices(family:&'static [u8])->[LauncherChoice;6]{
 const PLAN_IEC:[LauncherChoice;6]=plan_choices(b"TO SI");
 const PLAN_SI:[LauncherChoice;6]=plan_choices(b"TO IEC");
 const fn block_pick(index:usize,size:BlockSize)->LauncherChoice{
- ((32+index as i32*80,112,76,28),LauncherAction::Capacity(Key::BlockPick(size)),size.label(),b"")
+ ((32+index as i16*80,112,76,28),LauncherAction::Capacity(Key::BlockPick(size)),size.label(),b"")
 }
 const BLOCK_CHOICES:[LauncherChoice;8]=[
  ((252,76,96,28),LauncherAction::Capacity(Key::BlockClose),b"BACK",b""),

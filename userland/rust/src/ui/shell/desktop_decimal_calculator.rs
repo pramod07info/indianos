@@ -545,7 +545,7 @@ const CANCEL_CHOICES:[LauncherChoice;22]={
  choices
 };
 
-const fn history_choice(x:i32,bottom:i32,width:i32,action:HistoryAction,label:&'static[u8])->LauncherChoice{
+const fn history_choice(x:i16,bottom:i16,width:i16,action:HistoryAction,label:&'static[u8])->LauncherChoice{
  ((x,bottom,width,28),LauncherAction::DecimalHistory(action),label,b"")
 }
 const HISTORY_LIST:[LauncherChoice;11]=[

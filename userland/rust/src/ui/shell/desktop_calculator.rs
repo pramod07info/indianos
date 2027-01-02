@@ -495,7 +495,7 @@ impl Calculator{
   row.text(42,h-218,self.status,ink);
  }
 }
-const fn key(x:i32,bottom:i32,action:Key,label:&'static [u8])->LauncherChoice{
+const fn key(x:i16,bottom:i16,action:Key,label:&'static [u8])->LauncherChoice{
  ((x,bottom,76,28),LauncherAction::Calculator(action),label,b"")
 }
 pub(super) const CHOICES:[LauncherChoice;23]=[
@@ -557,7 +557,7 @@ pub(super) fn restore_history_record<T:Copy,const N:usize>(history:&mut [Option<
 }
 pub(super) const HISTORY_ENTRY:usize=20;
 pub(super) const DECIMAL_ENTRY:usize=22;
-const fn history_choice(x:i32,bottom:i32,width:i32,action:HistoryAction,label:&'static [u8])->LauncherChoice{
+const fn history_choice(x:i16,bottom:i16,width:i16,action:HistoryAction,label:&'static [u8])->LauncherChoice{
  ((x,bottom,width,28),LauncherAction::CalculatorHistory(action),label,b"")
 }
 const HISTORY_LIST:[LauncherChoice;9]=[

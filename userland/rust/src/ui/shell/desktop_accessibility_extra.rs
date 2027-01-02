@@ -428,7 +428,7 @@ mod tests {
     }
 }
 
-const fn aid(y:i32,code:u8,off:&'static [u8],on:&'static [u8])->LauncherChoice{
+const fn aid(y:i16,code:u8,off:&'static [u8],on:&'static [u8])->LauncherChoice{
  ((32,y,316,24),Setting(code),off,on)
 }
 fn reading_preset_mask(code:u8)->u16{
@@ -489,7 +489,7 @@ mod reading_aid_tests{
   for rows in [&READING_HOME[..],&READING_DESKTOP_ROWS[..],&READING_WINDOW_ROWS[..]] {
    for &((x,bottom,width,height),_,off,on) in rows{
     assert!(x>=20&&x+width<=360&&bottom<=255&&bottom-height>=42);
-    assert!((off.len().max(on.len())*12) as i32<=width-20);
+    assert!((off.len().max(on.len())*12) as i32<=i32::from(width)-20);
    }
   }
  }

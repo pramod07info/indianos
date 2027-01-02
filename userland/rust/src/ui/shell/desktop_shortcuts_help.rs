@@ -39,7 +39,7 @@ pub(super) enum Action{Open(Page),Home,Apps,Search,Target,Restart,Course,CourseB
 use self::Action::{Open,Home,Apps,Search,Target,Restart};
 use self::LauncherAction::{Help,Focus,Settings,SettingsBack};
 
-const fn row(bottom:i32,action:LauncherAction,label:&'static [u8])->LauncherChoice{
+const fn row(bottom:i16,action:LauncherAction,label:&'static [u8])->LauncherChoice{
  ((32,bottom,316,28),action,label,b"")
 }
 pub(super) const TOPICS:[LauncherChoice;5]=[
@@ -878,7 +878,7 @@ pub(super) fn draw(scene:&mut super::SceneRow<'_>,h:i32,manager:&super::Manager,
  }
 }
 
-const fn pair(x:i32,bottom:i32,width:i32,action:Action,label:&'static [u8])->LauncherChoice {
+const fn pair(x:i16,bottom:i16,width:i16,action:Action,label:&'static [u8])->LauncherChoice {
  ((x,bottom,width,27),Help(action),label,b"")
 }
 #[cfg(feature="slint-about")]
@@ -934,7 +934,7 @@ const LESSONS:&[(&[u8],&[u8],&[u8])]=&[
 // The index reuses the authoritative lesson titles and read mask. It changes
 // only the lesson cursor on explicit selection, never opens a demo or marks read.
 #[cfg(not(feature="slint-about"))]
-const fn lesson_row(slot:u8,top:i32)->LauncherChoice{
+const fn lesson_row(slot:u8,top:i16)->LauncherChoice{
  row(top,Help(Action::Lesson(slot)),LESSONS[slot as usize].0)
 }
 #[cfg(not(feature="slint-about"))]

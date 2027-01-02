@@ -945,7 +945,7 @@ fn compact_app_result_geometry_is_shared_for_all_nonzero_match_masks(){
    if mask&(1<<(slot-2))==0{assert!(!m.launcher_choice_visible(action));continue;}
    assert!(m.launcher_choice_visible(action));
    let actual=m.app_result_rect(rect,action);
-   assert_eq!(actual,SEARCH_VIEW[2+rank].0);
+   assert_eq!(actual,expand_choice_rect(SEARCH_VIEW[2+rank].0));
    rank+=1;
   }
   // Focused app identity remains stable, but a query edit invalidates the

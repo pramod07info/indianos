@@ -68,7 +68,7 @@ impl Page{
  }
 }
 use self::{Action::*,Power::*};
-const fn item(y:i32,a:Action,label:&'static [u8])->LauncherChoice{
+const fn item(y:i16,a:Action,label:&'static [u8])->LauncherChoice{
  ((32,y,316,30),LauncherAction::Session(a),label,b"")
 }
 const MENU:[LauncherChoice;5]=[
