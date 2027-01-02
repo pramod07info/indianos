@@ -718,7 +718,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                                 "plan-title": (162, 281, 96), "plan-input": (42, 231, 300), "plan-fit-button": (150, 71, 45),
                                 "plan-unit": (138, 208, 204), "plan-count": (138, 185, 204),
                                 "plan-padding": (138, 162, 204), "plan-total": (42, 139, 300),
-                                "block-title": (162, 281, 156), "block-input": (42, 231, 300),
+                                "block-title": (162, 281, 156), "block-plan-title": (162, 281, 120), "block-input": (42, 231, 300),
                                 "block-scale-label": (42, 208, 96), "block-scale": (138, 208, 204),
                                 "block-count": (138, 185, 204), "block-padding": (138, 162, 204),
                                 "block-total": (42, 139, 300), "block-compare-heading": (42, 254, 300),
@@ -7125,7 +7125,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     blocks=(512,4096,8192,65536)
     def check_block(frame, size):
         count=(planned_bytes+size-1)//size
-        verify_text_pixels(frame,"capacity-block-title","BLOCK PLAN")
+        verify_text_pixels(frame,"capacity-block-plan-title","BLOCK PLAN")
         verify_text_pixels(frame,"capacity-block-input",str(planned_bytes))
         verify_text_pixels(frame,"capacity-block-scale-label","BLOCK B")
         verify_text_pixels(frame,"capacity-block-scale",str(size))

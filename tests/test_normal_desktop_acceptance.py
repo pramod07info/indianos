@@ -2277,8 +2277,8 @@ class NormalDesktopControls(unittest.TestCase):
             block_counts=[(payload+size-1)//size for size in block_sizes]
             block_pads=[count*size-payload for count,size in zip(block_counts,block_sizes)]
             block_totals=[count*size for count,size in zip(block_counts,block_sizes)]
-            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-title"],
-                             ["BLOCK PLAN"]*4+["BLOCK COMPARE"]*3)
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-plan-title"],["BLOCK PLAN"]*4)
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-title"],["BLOCK COMPARE"]*3)
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-input"],[str(payload)]*5)
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-scale"],
                              [str(size) for size in block_sizes]+["65536","65536"])

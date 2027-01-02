@@ -476,7 +476,7 @@ def verify(output: Path, width: int, height: int) -> None:
     for size in sizes:
         f=frame("capacity-block-"+str(size))
         count=(exact_input+size-1)//size
-        for field,value in (("title","BLOCK PLAN"),("input",str(exact_input)),("scale-label","BLOCK B"),
+        for field,value in (("plan-title","BLOCK PLAN"),("input",str(exact_input)),("scale-label","BLOCK B"),
                             ("scale",str(size)),("count",str(count)),("padding",str(count*size-exact_input)),("total",f"TOT {count*size}")):
             verify_text_pixels(f,"capacity-block-"+field,value)
     for name,mode in (("count","NEEDED BLOCKS"),("padding","PADDING BYTES"),("total","TOTAL BYTES")):
