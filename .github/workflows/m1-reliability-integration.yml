@@ -180,9 +180,9 @@ jobs:
           # Run production shell rendering against the same exact pixel oracles
           # before the expensive physical-input QEMU journey. Host-only evidence.
           rustc --edition=2021 -O tools/native_shell_pixel_contract.rs -o build/native-shell-pixel-contract 2>&1 | tee build/normal-desktop-logs/shell-pixel-build.log
-          python3 tools/test_native_shell_pixel_contract.py build/native-shell-pixel-contract --expected-per-view 307 --receipt build/normal-desktop-logs/shell-pixel-baseline.json 2>&1 | tee build/normal-desktop-logs/shell-pixel-contract.log
+          python3 tools/test_native_shell_pixel_contract.py build/native-shell-pixel-contract --expected-per-view 313 --receipt build/normal-desktop-logs/shell-pixel-baseline.json 2>&1 | tee build/normal-desktop-logs/shell-pixel-contract.log
           rustc --edition=2021 -C opt-level=z -C lto=fat -C codegen-units=1 -C overflow-checks=yes -C panic=abort tools/native_shell_pixel_contract.rs -o build/native-shell-size-profile 2>&1 | tee build/normal-desktop-logs/shell-size-profile-build.log
-          python3 tools/test_native_shell_pixel_contract.py build/native-shell-size-profile --expected-per-view 307 --receipt build/normal-desktop-logs/shell-pixel-size-profile.json 2>&1 | tee build/normal-desktop-logs/shell-size-profile-contract.log
+          python3 tools/test_native_shell_pixel_contract.py build/native-shell-size-profile --expected-per-view 313 --receipt build/normal-desktop-logs/shell-pixel-size-profile.json 2>&1 | tee build/normal-desktop-logs/shell-size-profile-contract.log
           cmp build/normal-desktop-logs/shell-pixel-baseline.json build/normal-desktop-logs/shell-pixel-size-profile.json
           python3 -m unittest discover -s tests -p 'test_native_shell_frame_profiles.py' -v 2>&1 | tee build/normal-desktop-logs/shell-frame-profile-tests.log
           # Preserve complete command ranks and preview evidence across the native profiles.
