@@ -380,6 +380,15 @@ def verify(output: Path, width: int, height: int) -> None:
     for i,value in enumerate(("7","0","2","7","0","2")):
         verify_text_pixels(stats,f"calculator-stats-{i}",value)
     verify_text_pixels(frame("calculator-statistics-back"),"settings-title","CALC SUMMARY")
+    verify_text_pixels(frame("unit-extra-menu"),"settings-title","ADDITIONAL UNITS")
+    for name,forward,reverse in (("grams","3.527","2834.952"),("millilitres","3.381","2957.352"),
+                                 ("pressure","1","10000"),("energy","360","27.777")):
+        verify_text_pixels(frame("unit-extra-"+name),"unit-review-result",forward)
+        verify_text_pixels(frame("unit-extra-"+name+"-reverse"),"unit-review-result",reverse)
+    formula=frame("unit-extra-energy-formula")
+    verify_text_pixels(formula,"unit-formula-numerator","18")
+    verify_text_pixels(formula,"unit-formula-denominator","5")
+    verify_text_pixels(frame("unit-extra-input-kept"),"decimal-calc-value","100")
     for name in ("converter-word-halves","converter-word-inert"):
         f=frame(name)
         for offset,label in ((254,"16 BIT WORD HALVES"),(230,"HIGH WORD"),(158,"LOW WORD")):
