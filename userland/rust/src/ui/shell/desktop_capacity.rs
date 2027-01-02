@@ -70,6 +70,9 @@ impl BlockGap{
  fn new(required:Option<u64>,limit:Option<u64>,size:BlockSize)->Self{
   let Some(required)=required else{return Self::MissingPayload;};
   let Some(total)=BlockAllocation::new(required,size).total else{return Self::Overflow;};
+  Self::from_total(total,limit)
+ }
+ fn from_total(total:u64,limit:Option<u64>)->Self{
   match limit{
    None=>Self::MissingLimit,
    Some(limit) if total>limit=>Self::Short(total-limit),
@@ -350,10 +353,11 @@ impl Capacity{
  fn padded_fit_at(required:Option<u64>,limit:Option<u64>,scale:u64)->(&'static [u8],Option<u64>,Option<u64>){
   let Some(required)=required else{return (b"CHECK BYTE INPUT",None,None);};
   let Some(padded)=Self::rounded(required,scale).2 else{return (b"TOTAL OUT OF RANGE",None,None);};
-  match limit{
-   None=>(b"CHECK COUNT INPUT",Some(padded),None),
-   Some(limit) if padded>limit=>(b"PADDED SHORTFALL",Some(padded),Some(padded-limit)),
-   Some(limit)=>(b"PADDED SPARE",Some(padded),Some(limit-padded)),
+  match BlockGap::from_total(padded,limit){
+   BlockGap::MissingLimit=>(b"CHECK COUNT INPUT",Some(padded),None),
+   BlockGap::Short(bytes)=>(b"PADDED SHORTFALL",Some(padded),Some(bytes)),
+   BlockGap::Spare(bytes)=>(b"PADDED SPARE",Some(padded),Some(bytes)),
+   _=>(b"CHECK BYTE INPUT",None,None),
   }
  }
  fn draw_padded_fit(self,row:&mut SceneRow<'_>,h:i32,ink:u32,large:bool){
