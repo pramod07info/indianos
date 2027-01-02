@@ -138,6 +138,24 @@ amounts. Review, formula and return preserve the original calculator
 entry; Use Result remains a distinct explicit action with existing recovery.
 No hardware measurement, storage change or extra service authority is implied.
 
+Native menu, titlebar and dock hover cues remain separate from keyboard
+focus and active app indicators. Title hints share the actual topmost
+window hit policy, so occluded, minimized or unavailable controls cannot
+advertise an action. Dock and title tooltips show the exact existing
+action (including Restore and active window state); header status
+hover names the existing tray. Labels respect Large Labels. Tooltips
+are non-interactive, clipped to the viewport, and disappear when a
+modal opens or the primary pointer is held or quarantined.
+
+The native command catalog now has 32 bounded routes. Searching
+**Unit Conversions** uses the existing exact-ranked command index and
+review policy; the same route can be explicitly pinned in the session
+dock. The decimal calculator exposes a separate Units header control,
+and all three unit menus provide Edit Number, preserving the input
+within the current utility session. Closing the launcher still resets
+its private calculator state. Neither a search preview nor a conversion
+review writes a result until the existing explicit Use Result action.
+
 These are native Ring 3 changes. The frozen Home Canvas alpha and opt-in
 Slint renderer remain separate. Host exact-pixel contracts cover both
 640×480 and 1280×800; the guest acceptance harness includes the additional
