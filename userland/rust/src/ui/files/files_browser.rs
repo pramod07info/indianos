@@ -1028,3 +1028,68 @@ pub fn filename_extension(entry: &Entry) -> &[u8] {
         .filter(|&i| i > 0 && i + 1 < name.len())
         .map_or(b"", |i| &name[i + 1..])
 }
+
+#[cfg(test)]
+mod compact_rank_tests{
+ use super::*;
+ #[test]
+ fn compact_listing_rank_and_page_match_full_record_reference_across_all_rules(){
+  let listings=[b"f:r02\nf:R2\nd:doc\nf:r10\nf:a.txt\nf:b.TXT\nf:r1\nd:Z\n".as_slice(),
+                b"d:Z\nf:r1\nf:b.TXT\nf:a.txt\nf:r10\nd:doc\nf:R2\nf:r02\n",b""];
+  let orders=[Order::Source,Order::NamesAscending,Order::NamesDescending,Order::DirectoriesFirst,Order::ExtensionAscending,
+              Order::NaturalAscending,Order::NaturalDescending,Order::FoldedAscending,Order::FoldedDescending];
+  for listing in listings{
+   for order in orders{
+    for scope in [Scope::All,Scope::Files,Scope::Folders]{
+     for rule in [Match::Contains,Match::Prefix,Match::Suffix,Match::Exact]{
+      for query in [b"".as_slice(),b"r",b"txt",b"doc",b"missing"]{
+       for extension in [None,Some(b"txt".as_slice()),Some(b"".as_slice())]{
+        let mut browser=Browser::new();browser.refresh(listing).unwrap();
+        browser.order=order;browser.scope=scope;browser.matching=rule;
+        for &key in query{browser.filter_key(key);}
+        browser.extension=extension.map(ExtensionFilter::from_slice);browser.revalidate_selection();
+        let view=browser.current_view();
+        let mut expected:Vec<Entry>=browser.entries.iter().flatten().copied().filter(|e|!view_blocks(&view,e,true).any()).collect();
+        if order!=Order::Source{
+         expected.sort_by(|a,b|{
+          let names=a.name.as_bytes().cmp(b.name.as_bytes());
+          match order{
+           Order::NaturalAscending=>natural_name_cmp(a.name.as_bytes(),b.name.as_bytes()),
+           Order::NaturalDescending=>natural_name_cmp(b.name.as_bytes(),a.name.as_bytes()),
+           Order::FoldedAscending|Order::FoldedDescending=>{
+            let l:Vec<_>=a.name.as_bytes().iter().map(u8::to_ascii_lowercase).collect();
+            let r:Vec<_>=b.name.as_bytes().iter().map(u8::to_ascii_lowercase).collect();
+            let cmp=l.cmp(&r).then(names);if order==Order::FoldedAscending{cmp}else{cmp.reverse()}
+           },
+           Order::NamesDescending=>names.reverse(),
+           Order::DirectoriesFirst=>b.directory.cmp(&a.directory).then(names),
+           Order::ExtensionAscending=>{
+            let l:Vec<_>=filename_extension(a).iter().map(u8::to_ascii_lowercase).collect();
+            let r:Vec<_>=filename_extension(b).iter().map(u8::to_ascii_lowercase).collect();
+            a.directory.cmp(&b.directory).then(l.cmp(&r)).then(names)
+           },
+           _=>names,
+          }
+         });
+        }
+        let (ids,count)=browser.rank_ids(&view,true);assert_eq!(count,expected.len());
+        assert!(ids[count..].iter().all(|&id|id==u8::MAX));
+        assert_eq!(ids[..count].iter().map(|&id|browser.entry_for_id(id).unwrap()).collect::<Vec<_>>(),expected);
+        let (entries,count2)=browser.ordered_matches();assert_eq!(count2,count);
+        assert_eq!(entries.into_iter().flatten().collect::<Vec<_>>(),expected);
+        browser.at_edge(false);
+        for pos in 0..count.max(1){
+         assert_eq!(browser.selected(),expected.get(pos).copied());let (rows,start,total)=browser.page();
+         assert_eq!(total,count);assert_eq!(start,pos/PAGE_SIZE*PAGE_SIZE);
+         assert_eq!(rows.into_iter().flatten().collect::<Vec<_>>(),expected[start..(start+PAGE_SIZE).min(count)]);
+         assert_eq!(browser.stats().0,if count==0{0}else{pos+1});
+         browser.move_by(1);
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}
