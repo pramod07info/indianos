@@ -3518,6 +3518,24 @@ impl Manager{
   self.organizer.visibility_history.observe(&self.frame,self.floating.is_some());
  }
  pub fn control(&mut self,request:&[u8])->Option<u8>{
+  // Unpressed motion changes only the small validated frame and
+  // the existing guided-help movement flag. Button edges, drag,
+  // quarantine and the hover-aware Switcher keep the full transaction.
+  #[cfg(not(feature="slint-about"))]
+  if let [b'M',xl,xh,yl,yh,0]=request{
+   if !self.down&&!self.recovery_release&&self.drag.is_none()&&self.drag_origin.is_none()
+      &&self.switcher.is_none(){
+    let x=u16::from_le_bytes([*xl,*xh]);let y=u16::from_le_bytes([*yl,*yh]);
+    let mut proposed=self.frame;proposed.pointer_x=x;proposed.pointer_y=y;
+    DesktopFrame::parse(&proposed.wire())?;
+    if (x,y)!=(self.frame.pointer_x,self.frame.pointer_y)&&launcher_hit(SETTINGS_PANEL,x,y,self.frame.height){
+     self.note_help_input(help::MOVE);
+    }
+    self.frame=proposed;self.open_notes=false;self.client_action=None;
+    self.drag_snap_axes=0;self.observe_accepted_geometry();
+    return Some(self.front());
+   }
+  }
   self.control_transaction(request)
  }
  fn control_transaction(&mut self,request:&[u8])->Option<u8>{
