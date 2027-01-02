@@ -639,7 +639,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                          "help-pointer-access": (245, 264)}[field]
         x, y = 42, height - offset
     elif field.startswith("placement-map-"):
-        x, offset, count = {"live": (42,269,144), "proposed": (338,269,192), "empty": (338,218,204), "legend": (42,82,252), "status": (42,104,370)}[field.removeprefix("placement-map-")]
+        x, offset, count = {"live": (42,269,144), "proposed": (338,269,192), "empty": (338,218,204), "legend": (42,82,252), "status": (42,104,370), "free-live": (36,171,276), "free-proposed": (332,171,276)}[field.removeprefix("placement-map-")]
         y = height - offset
     elif field in ("organizer-drag-snap-off","organizer-drag-snap-on"):
         x,y,count=234,height-80,144 if field.endswith("-on") else 156
@@ -1131,6 +1131,34 @@ def verify_session_entry_title(image: tuple[int, int, bytes],
     if not 1 <= slot <= total:
         raise AssertionError("session detail has no matching retained list entry")
     verify_text_pixels(image, "status-tray-title", f"{title}  ENTRY {slot}/{total}")
+
+
+def free_work_area_pixels(width: int, height: int, rectangles: tuple) -> int:
+    """Independent map oracle: clipped visible union, excluding shell chrome."""
+    if width <= 0 or height <= 90 or len(rectangles) != 2:
+        raise ValueError("invalid work-area geometry")
+    clipped = []
+    for x, y, w, h, minimized in rectangles:
+        if w < 0 or h < 0:
+            raise ValueError("negative window extent")
+        if minimized:
+            continue
+        left, top = max(0, x), max(48, y)
+        right, bottom = min(width, x + w), min(height - 42, y + h)
+        if right > left and bottom > top:
+            clipped.append((left, top, right, bottom))
+    occupied = sum((r - l) * (b - t) for l, t, r, b in clipped)
+    if len(clipped) == 2:
+        a, b = clipped
+        occupied -= max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
+    return width * (height - 90) - occupied
+
+
+def verify_map_free(image, live: tuple, proposed: tuple | None) -> None:
+    w, h = image[:2]
+    for side, rectangles in (("live", live), ("proposed", proposed)):
+        value = "NONE" if rectangles is None else str(free_work_area_pixels(w, h, rectangles))
+        verify_text_pixels(image, "placement-map-free-" + side, "FREE PX " + value)
 
 
 def verify_layout_review_header(image: tuple[int,int,bytes]) -> None:
@@ -7679,6 +7707,10 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     win_h = min(max(height * 50 // 100, 294), 822, height - 110)
     positioned_x = width - win_w + 4
     positioned_y = height - 42 - win_h + 1
+    term_origin = (width-win_w-36, height-win_h-65)
+    def bounds(front=(45,75), rear=term_origin):
+        return ((*front,win_w,win_h,False),(*rear,win_w,win_h,False))
+    moved_bounds=bounds((width-win_w,height-42-win_h))
     # Preview uses nine presets without moving either app. Keep the
     # cursor off the inspected coordinate/status lanes while retaining every glyph check.
     def park_preview():
@@ -7704,6 +7736,9 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(empty_map, "placement-map-proposed", "PROPOSED WINDOWS")
     verify_text_pixels(empty_map, "placement-map-empty", "NO VALID PROPOSAL")
     verify_text_pixels(empty_map, "placement-map-legend", "FRONT SOLID REAR DASH")
+    click(480,295);park_preview()
+    verify_map_free(shot("placement-map-free-empty"),bounds(),None)
+    click(480,295);park_preview()
     if color_at(empty_map, 32, height - 244) != bytes((38, 53, 80)):
         raise AssertionError("Live map border is missing")
     if color_at(empty_map, 328, height - 244) == bytes((38, 53, 80)):
@@ -7731,6 +7766,9 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(mapped, "placement-map-live", "LIVE WINDOWS")
     verify_text_pixels(mapped, "placement-map-proposed", "PROPOSED WINDOWS")
     verify_text_pixels(mapped, "placement-map-legend", "FRONT SOLID REAR DASH")
+    click(480,295);park_preview()
+    verify_map_free(shot("placement-map-free-comparison"),bounds(),moved_bounds)
+    click(480,295);park_preview()
     for left, x, y in ((32, 45, 75), (328, width-win_w, height-42-win_h)):
         map_top = height - 244
         map_x = left + 2 + x * 280 // width
@@ -7804,6 +7842,9 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(saved_map, "placement-map-live", "LIVE WINDOWS")
     verify_text_pixels(saved_map, "placement-map-proposed", "SAVED PROJECTION")
     verify_text_pixels(saved_map, "placement-map-legend", "FRONT SOLID REAR DASH")
+    click(480,295);park_preview()
+    verify_map_free(shot("saved-layout-map-free"),moved_bounds,bounds())
+    click(480,295);park_preview()
     for left, x, y in ((32, width-win_w, height-42-win_h), (328,45,75)):
         mx = left+2+x*280//width
         my = height-244+2+y*62//height
@@ -7878,6 +7919,9 @@ def exercise_window_organizer(session: QemuSession, folder: Path, size: tuple[in
     verify_text_pixels(pair_map,"organizer-title","PAIR MAP")
     verify_text_pixels(pair_map,"placement-map-status","REVIEW BEFORE APPLY")
     verify_text_pixels(pair_map,"placement-map-proposed","PROPOSED WINDOWS")
+    click(480,295);park_preview()
+    verify_map_free(shot("pair-fit-swap-map-free"),bounds(),bounds(term_origin,(45,75)))
+    click(480,295);park_preview()
     for left,x,y in ((32,45,75),(328,tx,ty)):
         map_top=height-244
         map_x=left+2+x*280//width
