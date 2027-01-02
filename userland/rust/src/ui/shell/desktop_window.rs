@@ -1596,6 +1596,32 @@ impl Manager{
   #[cfg(feature="slint-about")]
   {let _=slot;true}
  }
+ #[cfg(not(feature="slint-about"))]
+ fn tooltip_allowed(&self)->bool{
+  self.frame.width>=256&&!self.down&&!self.recovery_release&&!self.frame.launcher&&self.switcher.is_none()
+     &&self.dock_quick.is_none()&&!self.status_tray.is_open()
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn dock_tooltip(&self)->Option<(i32,&'static [u8])>{
+  if !self.tooltip_allowed(){return None;}
+  let (x,y,h)=(self.frame.pointer_x,self.frame.pointer_y,self.frame.height);
+  let bounds=|left,w|launcher_hit((left,DOCK_TOP,w,DOCK_HEIGHT),x,y,h);
+  let (left,w,label):(i32,i32,&[u8])=if bounds(DOCK_LAUNCHER.0,DOCK_LAUNCHER.1){
+   (DOCK_LAUNCHER.0,DOCK_LAUNCHER.1,b"OPEN APPS".as_slice())
+  }else if let Some((slot,(left,w,_)))=DOCK_APPS.into_iter().enumerate().find(|(_,c)|bounds(c.0,c.1)){
+   let app=self.frame.windows[slot];
+   let label:&[u8]=match (slot,app.minimized,self.frame.front as usize==slot+1){
+    (0,true,_)=>b"RESTORE FILES",(1,true,_)=>b"RESTORE TERMINAL",
+    (0,false,true)=>b"FILES IS ACTIVE",(1,false,true)=>b"TERMINAL IS ACTIVE",
+    (0,false,false)=>b"SWITCH TO FILES",_=>b"SWITCH TO TERMINAL",
+   };
+   (left,w,label)
+  }else if bounds(SETTINGS_DOCK.0,SETTINGS_DOCK.2){(SETTINGS_DOCK.0,SETTINGS_DOCK.2,b"DESKTOP SETTINGS")}
+  else if bounds(DOCK_MORE.0,DOCK_MORE.2){(DOCK_MORE.0,DOCK_MORE.2,b"MORE ACTIONS")}
+  else if bounds(ORGANIZER_DOCK.0,ORGANIZER_DOCK.2){(ORGANIZER_DOCK.0,ORGANIZER_DOCK.2,b"WINDOW ORGANIZER")}
+  else{return None;};
+  Some(((left+w/2-120).clamp(8,i32::from(self.frame.width)-248),label))
+ }
  fn window_at(&self,x:u16,y:u16)->Option<usize>{
   let front=usize::from(self.frame.front-1);
   [front,1-front].into_iter().find(|&index|{
@@ -4152,6 +4178,14 @@ impl Manager{
    if slot!=front&&self.access&HIGH_CONTRAST==0{self.display_tools.dim(pixels,y,w.x,w.y,w.width,w.height,masks);}
   }
   let mut r=SceneRow{y:i32::from(y),pixels};
+  #[cfg(not(feature="slint-about"))]
+  if (h-73..h-47).contains(&r.y){
+   if let Some((left,label))=self.dock_tooltip(){
+    r.fill(left,h-73,240,26,line);r.fill(left+1,h-72,238,24,shell);
+    if self.access_tools.large_labels(){dock_quick::fitted_label(&mut r,left+10,h-70,220,label,true,ink);}
+    else{r.text(left+10,h-67,label,ink);}
+   }
+  }
   if let Some(switcher)=self.switcher{
    if !cull||switcher.row_visible(width,height,y){
     #[cfg(not(feature="slint-about"))]

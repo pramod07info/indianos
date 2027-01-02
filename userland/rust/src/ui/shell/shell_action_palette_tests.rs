@@ -2675,3 +2675,39 @@ fn dock_hover_keeps_active_marker_and_minimized_window_unchanged_until_click(){
  assert!(m.frame.windows[1].minimized);click(&mut m,300,h-25);
  assert_eq!(m.front(),2);assert!(!m.frame.windows[1].minimized);
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn dock_tooltips_are_stable_exact_action_descriptions_with_no_new_input_authority(){
+ for (w,h) in [(640u16,480u16),(1280,800)]{
+  let mut m=manager();let mut frame=m.frame;frame.width=w;frame.height=h;
+  for (i,window) in frame.windows.iter_mut().enumerate(){window.x=40+220*i as u16;window.y=75+100*i as u16;window.width=320;window.height=240;}
+  frame.pointer_x=w-8;frame.pointer_y=100;
+  m=Manager::new(&frame.wire()).unwrap();
+  let motion=|m:&mut Manager,x:u16,y:u16,buttons:u8|{let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();m.control(&[b'M',a,b,c,d,buttons]).unwrap();};
+  let windows=m.frame.windows;
+  for (x,wc,label) in [(20,90,b"OPEN APPS".as_slice()),(120,122,b"FILES IS ACTIVE"),(252,150,b"SWITCH TO TERMINAL"),
+     (412,110,b"DESKTOP SETTINGS"),(528,50,b"MORE ACTIONS"),(582,50,b"WINDOW ORGANIZER")]{
+   motion(&mut m,(x+wc/2)as u16,h-25,0);
+   let (left,shown)=m.dock_tooltip().unwrap();assert_eq!(shown,label);
+   assert!(left>=8&&left+240<=i32::from(w)-8);
+   motion(&mut m,(x+1)as u16,h-25,0);assert_eq!(m.dock_tooltip(),Some((left,label)));
+   assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),1);
+  }
+  m.control(b"K2").unwrap();m.control(b"Km").unwrap();motion(&mut m,320,h-25,0);
+  let (left,label)=m.dock_tooltip().unwrap();assert_eq!(label,b"RESTORE TERMINAL");
+  for large in [false,true]{
+   if large{m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);m.access=HIGH_CONTRAST;}
+   let ink=if large{0xffffff}else{0x263550};let off=if large{70}else{67};
+   for dy in 0..if large{21}else{14}{
+    let y=h-off+dy;let mut actual=vec![0;usize::from(w)];m.render_row(y,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+    let mut expected=vec![0;usize::from(w)];
+    super::dock_quick::fitted_label(&mut SceneRow{y:y as i32,pixels:&mut expected},left+10,(h-off)as i32,220,label,large,ink);
+    let start=(left+10)as usize;assert!(actual[start..start+220].iter().zip(&expected[start..start+220]).all(|(&a,&b)|(a==ink)==(b==ink)));
+   }
+  }
+  m.control(b"Ka").unwrap();assert!(m.dock_tooltip().is_none());m.control(b"Ka").unwrap();
+  m.quarantine_pointer();assert!(m.dock_tooltip().is_none());motion(&mut m,320,h-25,0);assert!(m.dock_tooltip().is_some());
+  click(&mut m,320,h-25);assert_eq!(m.front(),2);assert!(!m.frame.windows[1].minimized);
+ }
+}
