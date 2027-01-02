@@ -3146,3 +3146,23 @@ fn result_jump_preview_and_selection_share_fresh_entry_identity_after_refresh(){
  assert_eq!(b.selected(),Some(proposed));assert!(b.result_jump_target().is_err());
  assert_eq!(jump_result_fields(&b,ListingStatus::Unavailable,b"")[4].bytes(),b" ");
 }
+
+#[test]
+fn clearing_files_search_draft_is_reversible_and_never_accepts_a_truncated_filter(){
+ use files_browser::{FilterDraft,FilterEdit};
+ let mut b=Browser::new();b.refresh(b"f:readme\nf:report\nf:alpha\n").unwrap();
+ for ch in b"re"{b.filter_key(*ch);}
+ b.at_edge(true);let original=b.selected();
+ let mut d=FilterDraft::begin(&b);
+ assert!(d.edit(&mut b,0x0e)==FilterEdit::Continue);
+ assert_eq!(b.query(),b"");assert_eq!(b.stats().1,3);
+ assert!(d.edit(&mut b,0x10)==FilterEdit::Canceled);
+ assert_eq!(b.query(),b"re");assert_eq!(b.selected(),original);
+ let mut d=FilterDraft::begin(&b);
+ for ch in b"abcdefghijklmnop"{d.edit(&mut b,*ch);}
+ assert!(d.rejected());
+ assert!(d.edit(&mut b,0x0e)==FilterEdit::Continue);assert!(!d.rejected());
+ assert_eq!(b.query(),b"");assert_eq!(b.stats().1,3);
+ assert!(d.edit(&mut b,b'\t')==FilterEdit::Accepted);
+ assert_eq!(b.query(),b"");assert_eq!(b.stats().1,3);
+}
