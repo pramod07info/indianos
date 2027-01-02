@@ -490,6 +490,12 @@ def verify(output: Path, width: int, height: int) -> None:
             verify_text_pixels(f,"capacity-block-compare-size",str(size),(0,23*i))
             verify_text_pixels(f,"capacity-block-compare-value",str(value),(0,23*i))
     verify_text_pixels(frame("capacity-block-compare-back"),"capacity-block-scale","65536")
+    required=1099511627899;padded=((required+65535)//65536)*65536
+    fit=frame("capacity-block-fit-shortfall")
+    verify_text_pixels(fit,"capacity-block-title","BLOCK FIT")
+    for i,label in enumerate(("REVERSE LIMIT","2000000000","FORWARD PADDED",str(padded),"PADDED SHORTFALL",str(padded-exact_input))):
+        verify_text_pixels(fit,"capacity-block-fit-fields",label,(0,23*i))
+    verify_text_pixels(frame("capacity-block-fit-back"),"capacity-block-scale","65536")
     verify_text_pixels(frame("capacity-block-plan-back"),"capacity-plan-title","ROUND UP")
     for name in ("capacity-fit-shortfall","capacity-fit-inert"):
         for field,value in (("title","FIT CHECK"),("required","1099511627899"),("limit","2000000000"),
