@@ -26,6 +26,7 @@ impl FilterDraft{
     pub fn edit(&mut self,browser:&mut Browser,key:u8)->FilterEdit{
         match key{
             0x10=>{browser.restore(self.before);FilterEdit::Canceled},
+            0x0e=>{browser.filter_key(0);self.rejected=false;FilterEdit::Continue},
             b'\t'|b'\n' if !self.rejected=>FilterEdit::Accepted,
             8|127 if self.rejected=>{self.rejected=false;FilterEdit::Continue},
             _=>{

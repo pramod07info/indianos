@@ -95,7 +95,7 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
     if filtering&&status==ListingStatus::Ready{
         lines[5].push(b"MATCHES ");lines[5].number(total);lines[5].push(b" UP CANCEL");
     }else{lines[5].push(preview);}
-    lines[6].push(if filtering { b"TAB DONE  BS DELETE" }
+    lines[6].push(if filtering { b"TAB OK BS DEL DN CLEAR" }
         else if status == ListingStatus::Unavailable { b"R RETRY V CLOSE" }
         else if !has_entries { b"R REFRESH V CLOSE" }
         else if preview==b"BOOKMARK FILTERED" { b"Q BOOKMARK REVIEW" }
@@ -112,6 +112,7 @@ pub fn rejected_filter_fields(browser:&Browser)->[Field;FIELD_ROWS.len()]{
     rows[1].push(b"FIND ");rows[1].push(browser.query());
     rows[2].push(b"MAX 15 CHARACTERS");
     rows[3].push(b"NO RESULTS ACCEPTED");
+    rows[5].push(b"DN CLEAR DRAFT");
     rows[6].push(b"BS RECOVER UP CANCEL");
     rows
 }

@@ -45,7 +45,7 @@ fn filtered_empty_list_suggests_reset_only_after_find_edit() {
 
     let editing = fields(&browser, status, true, b" ");
     assert_eq!(editing[5].bytes(),b"MATCHES 0 UP CANCEL");
-    assert_eq!(editing[6].bytes(), b"TAB DONE  BS DELETE");
+    assert_eq!(editing[6].bytes(), b"TAB OK BS DEL DN CLEAR");
 
     browser.reset_filter();
     let recovered = fields(&browser, status, false, b" ");
@@ -3079,7 +3079,7 @@ fn native_files_filter_overflow_never_accepts_valid_prefix_or_opens_a_row(){
  assert_eq!(rows[0].bytes(),b"FIND REJECTED");
  assert_eq!(rows[1].bytes(),b"FIND abcdefghijklmno");
  assert_eq!(rows[2].bytes(),b"MAX 15 CHARACTERS");assert_eq!(rows[3].bytes(),b"NO RESULTS ACCEPTED");
- assert_eq!(rows[4].bytes(),b" ");assert_eq!(rows[5].bytes(),b" ");
+ assert_eq!(rows[4].bytes(),b" ");assert_eq!(rows[5].bytes(),b"DN CLEAR DRAFT");
  assert_eq!(rows[6].bytes(),b"BS RECOVER UP CANCEL");
  assert!(draft.edit(&mut browser,8)==FilterEdit::Continue);assert!(!draft.rejected());
  assert_eq!(browser.query(),b"abcdefghijklmno");
