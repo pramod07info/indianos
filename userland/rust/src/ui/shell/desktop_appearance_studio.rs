@@ -1154,6 +1154,36 @@ mod contrast_tests{
   for down in [1,0]{let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();m.control(&[b'M',a,b,c,d,down]).unwrap();}
  }
  #[test]
+ fn symmetric_wallpaper_actual_frame_preserves_window_geometry_and_flat_accessibility(){
+  use super::super::FLAT_WALLPAPER;
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=fixture(w,h);let geometry=m.frame.windows;
+   m.control(b"Ka").unwrap();click(&mut m,84,h-90);click(&mut m,84,h-57);
+   click(&mut m,245,h-102);assert_eq!(m.studio.unwrap().page,Page::Style);
+   for _ in 0..3{click(&mut m,100,h-157);}
+   assert_eq!(m.studio.unwrap().draft.wallpaper,3);
+   let color=|m:&Manager,y:u16|{let mut line=vec![0;usize::from(w)];
+    m.render_row(y,&mut line,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();line[usize::from(w-2)]};
+   let top=m.theme.palette().top;let bottom=m.theme.palette().bottom;
+   let rgb=|(r,g,b):Rgb|(r<<16)|(g<<8)|b;
+   assert_eq!(color(&m,h/2),rgb(bottom));
+   assert_eq!(color(&m,65),color(&m,h-66));
+   let old=color(&m,h/2);
+   click(&mut m,100,h-157);assert_eq!(m.studio.unwrap().draft.wallpaper,4);
+   assert_eq!(color(&m,h/2),rgb(top));assert_ne!(color(&m,h/2),old);
+   assert_eq!(color(&m,65),color(&m,h-66));
+   m.access|=FLAT_WALLPAPER;
+   for row in [65,h/2,h-66]{assert_eq!(color(&m,row),rgb(top));}
+   m.access&=!FLAT_WALLPAPER;assert_eq!(color(&m,h/2),rgb(top));
+   assert_eq!(m.frame.windows,geometry);assert_eq!(m.style.wallpaper,0);
+   click(&mut m,100,h-102);assert_eq!(m.style.wallpaper,0);
+   click(&mut m,245,h-102);
+   for _ in 0..3{click(&mut m,100,h-157);}
+   click(&mut m,245,h-102);assert_eq!(m.style.wallpaper,3);
+   assert_eq!(color(&m,h/2),rgb(bottom));assert_eq!(m.frame.windows,geometry);
+  }
+ }
+ #[test]
  fn accent_gallery_native_swatches_preview_and_cancel_fit_both_viewports(){
   for (w,h) in [(640u16,480u16),(1280,800)]{
    let mut m=fixture(w,h);let windows=m.frame.windows;
