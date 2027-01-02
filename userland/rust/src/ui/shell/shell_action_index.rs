@@ -340,17 +340,27 @@ impl Palette{
   #[cfg(feature="slint-about")] self.ranked.fill(None);
   #[cfg(not(feature="slint-about"))]
   if self.rejected{self.relaxation=None;return;}
+  #[cfg(feature="slint-about")]
   for weight in (1..=4).rev(){
-   for (id,entry) in INDEX.into_iter().enumerate(){
-    #[cfg(feature="slint-about")] let _=id;
-    #[cfg(feature="slint-about")]
-    {let app=entry.category==b"APP";if ((self.scope==1&&!app)||(self.scope==2&&app)){continue;}}
-    #[cfg(not(feature="slint-about"))]
-    if !scope_allows(entry,self.scope){continue;}
+   for entry in INDEX{
+    let app=entry.category==b"APP";
+    if (self.scope==1&&!app)||(self.scope==2&&app){continue;}
     if score(entry,self.query(),self.matching,self.aliases)==weight{
-     #[cfg(feature="slint-about")] {self.ranked[self.count]=Some(entry);}
-     #[cfg(not(feature="slint-about"))] {self.ranked[self.count]=id as u8;}
-     self.count+=1;
+     self.ranked[self.count]=Some(entry);self.count+=1;
+    }
+   }
+  }
+  #[cfg(not(feature="slint-about"))]
+  {
+   // One score per eligible catalog record. Walk the compact weight lanes
+   // in the previous descending order, retaining catalog order for ties.
+   let mut weights=[0u8;INDEX.len()];
+   for (id,entry) in INDEX.into_iter().enumerate(){
+    if scope_allows(entry,self.scope){weights[id]=score(entry,self.query(),self.matching,self.aliases);}
+   }
+   for weight in (1..=4).rev(){
+    for (id,value) in weights.into_iter().enumerate(){
+     if value==weight{self.ranked[self.count]=id as u8;self.count+=1;}
     }
    }
   }
