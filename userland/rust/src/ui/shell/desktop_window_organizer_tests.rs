@@ -1735,3 +1735,32 @@ fn hover_optimization_never_reinterprets_held_drag_or_quarantine_release(){
  step(&mut a,&mut b,950,550,0);assert_eq!(a.frame.windows,before);
  assert!(!a.recovery_release&&!a.down);
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn released_modal_motion_preserves_guided_move_evidence_and_switcher_hover(){
+ use super::{SettingsPage,help};
+ for (w,h) in [(640,480),(1280,800)]{
+  let mut a=Manager::new(&fixture(w,h).wire()).unwrap();
+  a.set_launcher(true);a.settings=Some(SettingsPage::Guide(help::Page::Practice(0)));
+  let mut b=a.clone();
+  for (x,y) in [(w-1,0),(100,h-160),(100,h-160),(w/2,h/2)]{
+   let [xl,xh]=x.to_le_bytes();let [yl,yh]=y.to_le_bytes();let req=[b'M',xl,xh,yl,yh,0];
+   assert_eq!(a.control(&req),b.control_transaction(&req));assert_eq!(a.wire(),b.wire());
+   assert!(a.settings==b.settings);
+  }
+  assert!(matches!(a.settings,Some(SettingsPage::Guide(help::Page::Practice(bits))) if bits&help::MOVE!=0));
+  a.set_launcher(false);b.set_launcher(false);
+  assert_eq!(a.control(b"WO"),b.control_transaction(b"WO"));
+  for (x,y) in [(w/2-85,h/2),(w/2+85,h/2),(2,2)]{
+   let [xl,xh]=x.to_le_bytes();let [yl,yh]=y.to_le_bytes();let req=[b'M',xl,xh,yl,yh,0];
+   assert_eq!(a.control(&req),b.control_transaction(&req));
+   for row in [h/2-70,h/2,h/2+70]{
+    let mut left=vec![0;w as usize];let mut right=left.clone();
+    a.render_row(row,&mut left,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+    b.render_row(row,&mut right,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+    assert_eq!(left,right);
+   }
+  }
+ }
+}
