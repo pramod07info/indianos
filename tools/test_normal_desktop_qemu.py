@@ -1615,6 +1615,14 @@ def pointer_window_acceptance(session: QemuSession, folder: Path, index: int,
     files_width = min(max(width * 49 // 100, 338), 786, width - 80)
     minimize_files=(45 + files_width - 45, 91)
     move_pointer(session, center, minimize_files)
+    hovered=session.shot(folder / f"desktop-{index}-files-title-hover.ppm")
+    if color_at(hovered,minimize_files[0]-7,97)!=bytes((247,159,60)):
+        raise AssertionError("Released pointer did not show the native Files title-control cue")
+    verify_text_pixels(hovered,"desktop-active-app","FILES ACTIVE")
+    move_pointer(session,minimize_files,center)
+    if session.shot(folder / f"desktop-{index}-files-title-hover-cleared.ppm")!=restored:
+        raise AssertionError("Leaving the title control changed the actual Files desktop")
+    move_pointer(session,center,minimize_files)
     pointer_button(session, minimize_files, 1)
     pointer_button(session, minimize_files, 0)
     files_hidden=session.shot(folder / f"desktop-{index}-files-title-minimized.ppm")
@@ -3090,6 +3098,42 @@ def exercise_launcher_app_rows(session: QemuSession, folder: Path, size: tuple[i
             raise AssertionError(f"launcher did not dismiss after selecting {app}")
         verify_text_pixels(frame, "files-note", "HELLO INDIANOS")
     move_pointer(session, previous, center)
+    acknowledged_key(session,"a","R031.1 application launcher OPEN")
+    acknowledged_key(session,"tab","desktop Apps keyboard focus advanced")
+    park=(width-8,100);target=(100,height-130)
+    move_pointer(session,center,park)
+    verify_launcher_hover(session.shot(folder/"desktop-0-launcher-hover-before.ppm"),False)
+    move_pointer(session,park,target)
+    verify_launcher_hover(session.shot(folder/"desktop-0-launcher-hover-terminal.ppm"),True)
+    move_pointer(session,target,park)
+    verify_launcher_hover(session.shot(folder/"desktop-0-launcher-hover-cleared.ppm"),False)
+    move_pointer(session,park,target)
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    verify_text_pixels(session.shot(folder/"desktop-0-launcher-hover-keyboard-files.ppm"),"desktop-active-app","FILES ACTIVE")
+    move_pointer(session,target,center)
+    dock=(320,height-25)
+    move_pointer(session,center,dock)
+    verify_dock_hover(session.shot(folder/"desktop-0-dock-hover-terminal.ppm"),True)
+    move_pointer(session,dock,center)
+    verify_dock_hover(session.shot(folder/"desktop-0-dock-hover-cleared.ppm"),False)
+
+
+def verify_dock_hover(frame,hovered:bool) -> None:
+    height=frame[1]
+    if color_at(frame,272,height-14)!=bytes((247,159,60) if hovered else (247,249,255)):
+        raise AssertionError("Dock released-pointer cue changed independently of its hover target")
+    if color_at(frame,140,height-11)!=bytes((255,255,255)):
+        raise AssertionError("Dock hover displaced the actual active application marker")
+    verify_text_pixels(frame,"desktop-active-app","FILES ACTIVE")
+
+
+def verify_launcher_hover(frame,hovered:bool) -> None:
+    height=frame[1]
+    if color_at(frame,34,height-130)!=bytes((247,159,60) if hovered else (215,224,255)):
+        raise AssertionError("Released launcher pointer cue did not match the hovered row")
+    if not launcher_has_focus(frame,40,height-177):
+        raise AssertionError("Released launcher pointer motion changed keyboard focus")
+    verify_text_pixels(frame,"desktop-active-app","FILES ACTIVE")
 
 
 def launcher_has_focus(frame: tuple[int, int, bytes], x: int, y: int) -> bool:
