@@ -211,7 +211,7 @@ pub(super) fn quick(action: dock_quick::Action, minimized: bool, floating: bool)
         Q::WindowVisibility => Icon::Windows,
         #[cfg(not(feature="slint-about"))]
         Q::Status => Icon::Status,
-        Q::Calculator | Q::DecimalMode => Icon::Calculator,
+        Q::Calculator | Q::DecimalMode | Q::UnitConversions => Icon::Calculator,
         Q::Converter => Icon::Converter,
         Q::Capacity => Icon::DataSize,
     }

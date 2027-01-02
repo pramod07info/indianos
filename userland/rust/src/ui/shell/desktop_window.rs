@@ -3519,6 +3519,8 @@ impl Manager{
     self.frame.front=front;
    },
    Action::Place(front,position)=>{
+   #[cfg(not(feature="slint-about"))]
+   Action::UnitConversions=>{self.open_settings();self.settings=Some(SettingsPage::DecimalHistory(desktop_decimal_calculator::HistoryPage::UnitMenu));},
     let w=&mut self.frame.windows[usize::from(front-1)];
     let right=self.frame.width-w.width;
     let bottom=self.frame.height-42-w.height;
