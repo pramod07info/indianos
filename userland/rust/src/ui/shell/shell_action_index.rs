@@ -205,13 +205,14 @@ pub(crate) struct QuerySnapshot{
 #[cfg(not(feature="slint-about"))]
 impl QuerySnapshot{
  pub(crate) fn query(&self)->&[u8]{&self.bytes[..usize::from(self.len)]}
- pub(crate) fn summary(self)->[u8;13]{
-  let mut out=*b"A S B ALIASES";
-  out[0]=b"APV"[self.scope as usize];
-  out[2]=b"SPE"[self.matching as usize];
-  out[4]=b"BAZ"[self.sort as usize];
-  if !self.aliases{out[6..].copy_from_slice(b"NO ALIA");}
-  out
+ pub(crate) fn summary(self)->([u8;26],usize){
+  let words=[ [b"ALL".as_slice(),b"APPS",b"VIEWS"][self.scope as usize],
+   [b"SMART".as_slice(),b"PREFIX",b"EXACT"][self.matching as usize],
+   [b"BEST".as_slice(),b"A-Z",b"Z-A"][self.sort as usize],
+   if self.aliases{b"ALS ON".as_slice()}else{b"ALS OFF"} ];
+  let mut out=[b' ';26];let mut n=0;
+  for word in words{if n>0{n+=1;}out[n..n+word.len()].copy_from_slice(word);n+=word.len();}
+  (out,n)
  }
 }
 #[cfg(not(feature="slint-about"))]
