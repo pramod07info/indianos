@@ -441,6 +441,18 @@ has mask 80000000, unsigned 1, signed −1; range 0–30 has mask 7FFFFFFF,
 unsigned and signed 1. Back restores the same bit position and exact
 word; no read, write, edit, or transfer is performed.
 
+The ordinary unsigned Converter also has **Extract** beside Min/Max.
+It previews the original and proposed hexadecimal words, using the exact
+unsigned value from the selected inclusive field (shifted to the
+least-significant bits). Cancel is the initial keyboard focus and keeps
+the previous range selection and word; a no-change extraction is disabled.
+Only Apply replaces the ordinary temporary word. It opens the existing
+Edit Local Bit page with an exact **Undo Extract** / **Redo Extract**
+recovery of that whole word, retaining the original inspected bit position.
+Later accepted edits replace or invalidate the same single recovery slot.
+The signed Calculator History review never offers Extract or Apply, and
+no path changes a history record, process memory, file or device.
+
 In TIME mode, **Days** opens a read-only breakdown of the entered literal
 into total seconds and exact whole days, remaining hours, minutes, and seconds.
 For the maximum unsigned 32-bit value, the breakdown is 49,710 days,

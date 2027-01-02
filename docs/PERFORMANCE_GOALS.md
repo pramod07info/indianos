@@ -166,9 +166,11 @@ and the strict verifier for four named frame directories:
 python3 tools/verify_native_shell_frame_profiles.py \
   --profile rust196-s=frames-196-s --profile rust196-z=frames-196-z \
   --profile rust101-s=frames-101-s --profile rust101-z=frames-101-z \
-  --expected-per-view 250 --output native-shell-four-profiles.json
+  --expected-per-view 258 --output native-shell-four-profiles.json
 ```
 
+The measured checkpoint contained 250 scenarios per viewport; the later
+field-extraction journey adds eight, so current CI requires 258 each.
 The exact production-size host profile now runs before the expensive
 guest journey and must agree with the existing baseline frame receipt.
 A missing, extra, truncated or changed frame fails early. This is
