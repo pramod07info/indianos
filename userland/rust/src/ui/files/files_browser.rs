@@ -552,27 +552,31 @@ impl Browser {
     /// in the same validated snapshot. Reordering changes neither membership count.
     pub fn view_impact(&self) -> Option<[usize; 4]> {
         let view = self.views[self.view_cursor]?;
-        let (active, n) = self.ordered_matches();
-        let (saved, m) = self.rank_view(&view, true);
-        let shared = active[..n].iter().filter(|entry| saved[..m].contains(entry)).count();
-        Some([n, m, m - shared, n - shared])
+        let active=self.current_view();let mut counts=[0;4];
+        for entry in self.entries.iter().flatten(){
+            let a=!view_blocks(&active,entry,true).any();
+            let b=!view_blocks(&view,entry,true).any();
+            counts[0]+=usize::from(a);counts[1]+=usize::from(b);
+            counts[2]+=usize::from(b&&!a);counts[3]+=usize::from(a&&!b);
+        }
+        Some(counts)
     }
 
     /// Enumerate the change in display order using directory entries only.
     /// A cursor beyond the new end after refresh displays the last entry.
     pub fn view_impact_entry(&self, shown: bool, cursor: usize) -> Option<(usize, Option<Entry>)> {
         let view = self.views[self.view_cursor]?;
-        let (active, n) = self.ordered_matches();
-        let (saved, m) = self.rank_view(&view, true);
-        let (source, other) = if shown { (&saved[..m], &active[..n]) } else { (&active[..n], &saved[..m]) };
-        let mut count = 0;
-        let mut entry = None;
-        for &item in source {
-            if other.contains(&item) { continue; }
-            if count <= cursor { entry = item; }
-            count += 1;
+        let active=self.current_view();
+        let (source,other)=if shown{(&view,&active)}else{(&active,&view)};
+        let (ranked,total)=self.rank_ids(source,true);
+        let mut count=0;let mut entry=None;
+        for &id in &ranked[..total]{
+            let item=self.entries[usize::from(id)].as_ref().expect("ranked entry");
+            if !view_blocks(other,item,true).any(){continue;}
+            if count<=cursor{entry=Some(*item);}
+            count+=1;
         }
-        Some((count, entry))
+        Some((count,entry))
     }
 
     pub fn clear_view(&mut self) -> &'static [u8] {
