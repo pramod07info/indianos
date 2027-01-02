@@ -8941,6 +8941,27 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((84,height-57))
     acknowledged_key(session,"a","R031.1 application launcher CLOSED")
     verify_crystal_light(shot("contrast-large-unchanged"))
+    # Style Studio keeps every enlarged control independently clickable.
+    acknowledged_key(session,"a","R031.1 application launcher OPEN")
+    for _ in range(3):
+        acknowledged_key(session,"up","desktop Apps keyboard focus advanced")
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    acknowledged_key(session,"up","desktop Apps keyboard focus advanced")
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    click((245,height-102))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("style-large-baseline"),((42,254,145,"FOCUS ACCENT"),
+        (205,254,145,"WALLPAPER"),(65,231,120,"AMBER"),(205,231,100,"GRADIENT"),(310,231,42,"1/5")))
+    click((245,height-168))
+    for _ in range(3):click((100,height-142))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("style-large-horizon"),((65,231,120,"MINT"),(205,231,100,"HORIZON"),(310,231,42,"4/5")))
+    click((245,height-194));click((100,height-90))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("style-large-return"),((65,231,120,"MINT"),(205,231,100,"HORIZON"),(310,231,42,"4/5")))
+    click((100,height-90))
+    acknowledged_key(session,"a","R031.1 application launcher CLOSED")
+    verify_crystal_light(shot("style-large-canceled"))
     # Long indexed keywords must stay readable without executing the route.
     acknowledged_key(session,"a","R031.1 application launcher OPEN")
     acknowledged_key(session,"s","desktop Apps search opened")
