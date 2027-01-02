@@ -2,7 +2,7 @@
 use super::{LauncherAction as L, LauncherChoice, SceneRow, SettingsPage, WindowFrame, resolution_label, bare_decimal};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Page { Home, Grid, Spotlight, WorkArea, Overlap, #[cfg(not(feature="slint-about"))] OverlapDetails, #[cfg(not(feature="slint-about"))] Presets, #[cfg(not(feature="slint-about"))] Review(Preset), #[cfg(not(feature="slint-about"))] RedoReview, #[cfg(not(feature="slint-about"))] UndoReview }
+pub(super) enum Page { Home, Grid, Spotlight, WorkArea, Overlap, #[cfg(not(feature="slint-about"))] OverlapDetails, #[cfg(not(feature="slint-about"))] WorkspaceUsage, #[cfg(not(feature="slint-about"))] Presets, #[cfg(not(feature="slint-about"))] Review(Preset), #[cfg(not(feature="slint-about"))] RedoReview, #[cfg(not(feature="slint-about"))] UndoReview }
 #[derive(Clone, Copy)]
 pub(super) enum Action { GridOff, Grid32, Grid64, #[cfg(not(feature="slint-about"))] Grid16, SpotlightOff, SpotlightOn, WorkAreaOff, WorkAreaOn,
     #[cfg(not(feature="slint-about"))] ResetAll,
@@ -71,8 +71,13 @@ const AREA:&[LauncherChoice]=&[
 const OVERLAP:&[LauncherChoice]=&[BACK];
 #[cfg(not(feature="slint-about"))]
 const OVERLAP:&[LauncherChoice]=&[
-    link(32,108,153,Page::Home,b"BACK"),
-    link(195,108,153,Page::OverlapDetails,b"DETAILS"),
+    link(32,108,128,Page::Home,b"BACK"),
+    link(250,108,98,Page::OverlapDetails,b"DETAILS"),
+    link(166,108,78,Page::WorkspaceUsage,b"USAGE"),
+];
+#[cfg(not(feature="slint-about"))]
+const WORKSPACE_USAGE:&[LauncherChoice]=&[
+    link(32,108,316,Page::Overlap,b"BACK TO OVERLAP"),
 ];
 #[cfg(not(feature="slint-about"))]
 const OVERLAP_DETAILS:&[LauncherChoice]=&[
@@ -121,7 +126,8 @@ const UNDO_REVIEW:[LauncherChoice;2]=[
 #[cfg(not(feature="slint-about"))]
 pub(super) fn preset_focus(from:Option<SettingsPage>,to:SettingsPage)->Option<usize>{
     match (from,to){
-        (_,SettingsPage::DisplayTools(Page::Review(_)|Page::RedoReview|Page::UndoReview))=>Some(0),
+        (_,SettingsPage::DisplayTools(Page::Review(_)|Page::RedoReview|Page::UndoReview|Page::WorkspaceUsage))=>Some(0),
+        (Some(SettingsPage::DisplayTools(Page::WorkspaceUsage)),SettingsPage::DisplayTools(Page::Overlap))=>Some(2),
         (Some(SettingsPage::DisplayTools(Page::RedoReview)),SettingsPage::DisplayTools(Page::Presets))=>Some(4),
         (Some(SettingsPage::DisplayTools(Page::UndoReview)),SettingsPage::DisplayTools(Page::Presets))=>Some(5),
         (Some(SettingsPage::DisplayTools(Page::Review(p))),SettingsPage::DisplayTools(Page::Presets))=>Some(p.index()),
@@ -135,12 +141,14 @@ pub(super) fn applied_focus(preset:Preset)->(SettingsPage,usize){
 }
 impl Page {
     pub(super) fn choices(self)->&'static [LauncherChoice]{match self{Self::Home=>HOME,Self::Grid=>GRID,Self::Spotlight=>SPOT,Self::WorkArea=>AREA,Self::Overlap=>OVERLAP,#[cfg(not(feature="slint-about"))] Self::OverlapDetails=>OVERLAP_DETAILS,
+        #[cfg(not(feature="slint-about"))] Self::WorkspaceUsage=>WORKSPACE_USAGE,
         #[cfg(not(feature="slint-about"))] Self::Presets=>PRESETS,
         #[cfg(not(feature="slint-about"))] Self::Review(p)=>match p{Preset::Focus=>&FOCUS_REVIEW,Preset::Grid=>&GRID_REVIEW,Preset::Quiet=>&QUIET_REVIEW,Preset::Fine=>&FINE_REVIEW},
         #[cfg(not(feature="slint-about"))] Self::RedoReview=>&REDO_REVIEW,
         #[cfg(not(feature="slint-about"))] Self::UndoReview=>&UNDO_REVIEW,
     }}
     pub(super) fn title(self)->&'static [u8]{match self{Self::Home=>b"DISPLAY TOOLS",Self::Grid=>b"WORKSPACE GRID",Self::Spotlight=>b"WINDOW SPOTLIGHT",Self::WorkArea=>b"WORK AREA GUIDE",Self::Overlap=>b"WINDOW OVERLAP",#[cfg(not(feature="slint-about"))] Self::OverlapDetails=>b"OVERLAP DETAILS",
+        #[cfg(not(feature="slint-about"))] Self::WorkspaceUsage=>b"WORK AREA USAGE",
         #[cfg(not(feature="slint-about"))] Self::Presets=>b"DISPLAY PRESETS",
         #[cfg(not(feature="slint-about"))] Self::Review(_)|Self::RedoReview|Self::UndoReview=>b"DISPLAY REVIEW",
     }}
@@ -280,6 +288,18 @@ impl State {
                 show(42,192,42,209,304,b"FRONT SOLID REAR DASH");
                 draw_window_map(r,h,ink,front,windows,_screen_width);
             }
+        },
+        #[cfg(not(feature="slint-about"))]
+        Page::WorkspaceUsage=>{
+            if let Some((total,used,free,percent))=workspace_usage(_screen_width,h as u16,windows){
+                for (i,(label,value)) in [(b"AREA PX".as_slice(),total),(b"USED PX",used),(b"FREE PX",free),(b"USED PCT",percent)].into_iter().enumerate(){
+                    let off=248-25*i as i32;let enlarged=260-23*i as i32;
+                    show(42,off,42,enlarged,144,label);
+                    let (digits,n)=super::desktop_capacity::decimal(u64::from(value));
+                    show(186,off,190,enlarged,156,&digits[..n]);
+                }
+                show(42,150,42,155,304,b"WINDOW BOUNDS ONLY");
+            }else{show(42,244,42,255,304,b"AREA UNAVAILABLE");}
         },
         #[cfg(not(feature="slint-about"))]
         Page::OverlapDetails=>{

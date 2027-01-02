@@ -49,6 +49,8 @@ pub(super) fn settings(page: SettingsPage) -> Icon {
         #[cfg(not(feature="slint-about"))]
         SettingsPage::DisplayTools(D::OverlapDetails) => Icon::Overlap,
         #[cfg(not(feature="slint-about"))]
+        SettingsPage::DisplayTools(D::WorkspaceUsage) => Icon::Bounds,
+        #[cfg(not(feature="slint-about"))]
         SettingsPage::DisplayTools(D::Presets|D::Review(_)) => Icon::Tools,
         #[cfg(not(feature="slint-about"))]
         SettingsPage::DisplayTools(D::RedoReview) => Icon::Redo,
