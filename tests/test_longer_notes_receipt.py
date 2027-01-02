@@ -24,8 +24,9 @@ class LongerNotesReceiptTests(unittest.TestCase):
             pixels=bytearray(bytes((20,30,52))*(size[0]*size[1]))
             frame=(*size,bytes(pixels))
             x,y,span=harness.text_field_bounds(frame,"terminal")
-            if name in ("larger-document-cold-1-selected-tail.ppm","larger-document-cold-2-find-selected.ppm"):
-                columns=range(11,16) if "selected-tail" in name else range(1,15)
+            if name in ("larger-document-cold-1-selected-tail.ppm","larger-document-cold-2-find-selected.ppm",
+                        "larger-document-cold-1-select-all-keyboard.ppm","larger-document-cold-2-select-all-pointer.ppm"):
+                columns=(range(11,16) if "selected-tail" in name else range(1,16) if "select-all" in name else range(1,15))
                 for col in columns:
                     for dy in range(14):
                         at=((y-38+dy)*size[0]+x+col*12)*3

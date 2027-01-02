@@ -71,6 +71,8 @@ LARGE_PIXELS={
     "larger-document-cold-1-full-draft.ppm": (("EDIT longdoc C16",-58,True),
         (">"+LARGER_NOTE_BODY[-15:].decode(),-38,True)),
     "larger-document-cold-1-limit.ppm": (("256 BYTE LIMIT",0,False),),
+    "larger-document-cold-1-select-all-keyboard.ppm": (("SEL 000-256 C COPY ALL",-58,False),
+        (">"+LARGER_NOTE_BODY[-15:].decode(),-38,True)),
     "larger-document-cold-1-selected-tail.ppm": (("SEL 251-256 C COPY ALL",-58,False),
         (">"+LARGER_NOTE_BODY[-15:].decode(),-38,True)),
     "larger-document-cold-1-cut-local.ppm": (("RANGE CUT LOCAL",0,False),),
@@ -99,6 +101,8 @@ LARGE_PIXELS={
     "larger-document-cold-2-find-overflow-cancelled.ppm": (("TOOLS R013 C01 C COPY",-58,False),),
     "larger-document-cold-2-find-review.ppm": (("FIND 001/001",-58,False),
         ("fifteenletters",-38,True),("AT 241 C OFF W OFF",-19,False)),
+    "larger-document-cold-2-select-all-pointer.ppm": (("SEL 000-256 C COPY ALL",-58,False),
+        (">"+LARGER_NOTE_BODY[-15:].decode(),-38,True)),
     "larger-document-cold-2-find-selected.ppm": (("SEL 241-255 C COPY ALL",-58,False),
         (">"+LARGER_NOTE_BODY[-15:].decode(),-38,True)),
     "larger-document-cold-2-find-cancelled.ppm": ((">"+LARGER_NOTE_BODY[-15:].decode(),-38,True),),
@@ -194,8 +198,10 @@ def verify_larger(manifest:Path,revision:str,viewport:str,iso_sha256:str)->None:
             or result.get("iso_sha256")!=iso_sha256 or not HEX_SHA256.fullmatch(iso_sha256)):
         raise ValueError("incorrect larger revision, viewport, ISO or boot count")
     indexed=verify_index(manifest,result,geometry,"larger-document-cold-",LARGE_PIXELS)
-    for boot,label,mask in ((1,"selected-tail",31<<11),(1,"clipboard-restored",0),
-                            (2,"find-selected",(1<<15)-2),(2,"find-cancelled",0)):
+    for boot,label,mask in ((1,"select-all-keyboard",(1<<16)-2),
+                            (1,"selected-tail",31<<11),(1,"clipboard-restored",0),
+                            (2,"find-selected",(1<<15)-2),(2,"select-all-pointer",(1<<16)-2),
+                            (2,"find-cancelled",0)):
         frame=parse_ppm(indexed[f"larger-document-cold-{boot}-{label}.ppm"])
         verify_document_selection(frame,">"+LARGER_NOTE_BODY[-15:].decode(),(0,-38),mask)
 
