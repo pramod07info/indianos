@@ -748,6 +748,34 @@ mod tests{
         assert_eq!(e.key(b'u'),Action::Paint);assert_eq!(e.bytes(),b"first\nsecond  ");
     }
     #[test]
+    fn select_all_is_exact_at_every_document_length_and_never_emits_storage(){
+        let mut body=[b'X';256];for i in (7..body.len()).step_by(11){body[i]=b'\n';}
+        for len in 0..=256{
+            let expected=&body[..len];let mut e=LargeEditor::open_large(name(),true,expected).unwrap();
+            assert_eq!(e.key(UP),Action::Paint);assert_eq!(e.key(b's'),Action::Paint);
+            assert_eq!(e.key(b'A'),Action::Paint);assert_eq!(e.bytes(),expected);
+            assert_eq!(e.flow.draft().cursor(),len);
+            assert_eq!(e.selection.unwrap().range(len),if len==0{None}else{Some((0,len))});
+            let mut title=*b"SEL 000-000 C COPY ALL";title[8..11].copy_from_slice(&three(len));
+            assert_eq!(e.fields()[0],&title);assert_eq!(e.phase(),Phase::Editing);
+            assert_eq!(e.key(b'\t'),Action::Paint);assert_eq!(e.selection_masks(),[0;3]);
+            assert_eq!(e.bytes(),expected);
+        }
+    }
+    #[test]
+    fn select_all_pointer_copy_cut_paste_and_undo_preserve_full_body_and_local_only(){
+        let mut body=[b'Q';256];body[19]=b'\n';body[255]=b' ';
+        let mut e=LargeEditor::open_large(name(),false,&body).unwrap();
+        e.key(UP);e.key(b's');assert!(!e.pointer_cell(0,18));
+        assert!(e.pointer_cell(0,19));assert_eq!(e.fields()[0],b"SEL 000-256 C COPY ALL");
+        assert!(e.pointer_cell(0,12));assert_eq!(e.clipboard.bytes(),&body);assert_eq!(e.bytes(),&body);
+        assert_eq!(e.key(b's'),Action::Paint);assert!(e.pointer_cell(0,21));
+        assert_eq!(e.key(b'x'),Action::Paint);assert!(e.bytes().is_empty());
+        assert_eq!(e.clipboard.bytes(),&body);assert_eq!(e.key(b'p'),Action::Paint);
+        assert_eq!(e.bytes(),&body);assert_eq!(e.key(b'u'),Action::Paint);assert!(e.bytes().is_empty());
+        assert_eq!(e.key(b'y'),Action::Paint);assert_eq!(e.bytes(),&body);assert_eq!(e.phase(),Phase::Editing);
+    }
+    #[test]
     fn full_large_editor_page_count_and_pointer_navigation_remain_exact(){
         use super::super::{fragmented_receipt::Outcome,large_request::{Request as LargeRequest,Reply}};
         let mut e=LargeEditor::open_large(name(),true,b"").unwrap();
