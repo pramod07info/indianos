@@ -79,3 +79,21 @@ mod tests{
         assert!(target.set(256));assert_eq!(target.target(40),None);assert_eq!(target.target(256),Some(256));
     }
 }
+
+#[cfg(test)]
+#[test]
+fn word_preview_steps_match_independent_token_starts_at_every_offset(){
+    let mut body=[b'a';256];
+    for i in 0..256{if i%17==0{body[i]=b'\n';}else if i%7==0{body[i]=b' ';}}
+    for len in [0,1,2,40,256]{
+        let text=&body[..len];
+        let starts:Vec<_>=(0..len).filter(|&i|!matches!(text[i],b' '|b'\n')&&(i==0||matches!(text[i-1],b' '|b'\n'))).collect();
+        for at in 0..=len{
+            let prev=starts.iter().copied().filter(|&i|i<at).last().unwrap_or(0);
+            let next=starts.iter().copied().find(|&i|i>at).unwrap_or(len);
+            assert_eq!(word_target(text,at,true),Some(prev));
+            assert_eq!(word_target(text,at,false),Some(next));
+        }
+        assert_eq!(word_target(text,len+1,false),None);
+    }
+}
