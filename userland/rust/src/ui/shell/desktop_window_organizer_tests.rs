@@ -1705,3 +1705,33 @@ fn native_released_hover_matches_full_transaction_for_edges_tiling_minimize_and_
   }
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn hover_optimization_never_reinterprets_held_drag_or_quarantine_release(){
+ let mut a=Manager::new(&fixture(1280,800).wire()).unwrap();let mut b=a.clone();
+ let mut step=|a:&mut Manager,b:&mut Manager,x:u16,y:u16,mask:u8|{
+  let [xl,xh]=x.to_le_bytes();let [yl,yh]=y.to_le_bytes();let packet=[b'M',xl,xh,yl,yh,mask];
+  assert_eq!(a.control(&packet),b.control_transaction(&packet));
+  assert_eq!(a.wire(),b.wire());assert_eq!(a.drag,b.drag);assert_eq!(a.drag_origin,b.drag_origin);
+  assert_eq!(a.down,b.down);assert_eq!(a.recovery_release,b.recovery_release);
+  assert_eq!(a.drag_snap_axes,b.drag_snap_axes);
+ };
+ // Explicit tile button and release, then free hover across the tile.
+ step(&mut a,&mut b,320,90,1);step(&mut a,&mut b,320,90,0);
+ assert!(a.floating.is_some());assert!(b.floating.is_some());
+ step(&mut a,&mut b,700,150,0);step(&mut a,&mut b,100,50,0);
+ // Restore using the same current tile button, then drag an actual title.
+ let win=a.frame.windows[0];let x=win.x+win.width-20;let y=win.y+15;
+ step(&mut a,&mut b,x,y,1);step(&mut a,&mut b,x,y,0);
+ assert!(a.floating.is_none());let win=a.frame.windows[0];
+ step(&mut a,&mut b,win.x+20,win.y+10,1);
+ assert!(a.drag.is_some());
+ step(&mut a,&mut b,win.x+50,win.y+30,1);
+ a.quarantine_pointer();b.quarantine_pointer();
+ let before=a.frame.windows;
+ step(&mut a,&mut b,800,400,1);assert_eq!(a.frame.windows,before);
+ step(&mut a,&mut b,900,500,0);assert_eq!(a.frame.windows,before);
+ step(&mut a,&mut b,950,550,0);assert_eq!(a.frame.windows,before);
+ assert!(!a.recovery_release&&!a.down);
+}
