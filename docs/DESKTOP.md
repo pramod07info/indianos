@@ -216,7 +216,15 @@ retained prefix, Up cancels to the exact preceding query and selection,
 and the user must explicitly confirm. The numeric result jump likewise
 rejects a third digit even when its first two are a valid rank.
 Backspace restores the retained two digits for a new confirmation.
+During a valid filename search, Down clears only the local draft and the
+live result count is displayed; Up restores the original filter and
+selection. In Jump to Result, H and E preview the first and last result,
+and the live filename/type is shown for every valid numeric target.
+Only Enter selects that current result; neither preview opens a file.
 Both remain session-only and cannot open a file via a stale row.
+The separate native Files host receipt now covers 51,148 exact seven-field
+sets including the new filter recovery and numeric previews, with identical
+bytes across both Rust versions and both optimization profiles.
 
 The new native host Notes receipts cover 968 exact page/selection records
 (61,020 bytes, SHA-256
