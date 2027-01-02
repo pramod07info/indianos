@@ -1075,6 +1075,53 @@ mod routing_tests{
    assert_eq!(m.converter.value,4093);assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),1);
   }
  }
+ #[test]fn native_duration_math_focus_and_exact_error_and_result_pixels_at_both_sizes(){
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   for large in [false,true]{
+    let mut m=fixture(w,h);route_for(&mut m,b"duration");let windows=m.frame.windows;
+    m.converter=Converter::seeded(u32::MAX);m.converter.apply(Key::Mode(Mode::Time));m.converter.apply(Key::TimeReview);
+    if large{m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    let footer=h-if large{56}else{62};let field=h-if large{92}else{93};
+    let verify=|m:&mut super::super::Manager,fields:&[(usize,u16,usize,&[u8])]|{
+     pointer(m,w-8,h/2,false);
+     for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+      m.access=access;
+      for &(x,off,width,label) in fields{
+       let sx=if large&&label.len()*18<=width{3}else{2};let sy=if large{3}else{2};
+       let pitch=if label.len()*6*sx<=width{6*sx}else{5*sx+1};
+       for dy in 0..7*sy{
+        let mut pixels=vec![0;usize::from(w)];m.render_row(h-off+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+        for dx in 0..width{let i=dx/pitch;let bit=dx%pitch;
+         let expected=i<label.len()&&bit<5*sx&&font::glyph(label[i])[dy/sy]&(1<<(4-bit/sx))!=0;
+         assert_eq!(pixels[x+dx]==ink,expected,"duration math {label:?} {w} {dy} {dx}");
+        }
+       }
+      }
+     }
+    };
+    click(&mut m,227,footer);assert_eq!(m.launcher_focus,Some(0));
+    click(&mut m,88,footer);click(&mut m,310,field);
+    m.control(b"U1").unwrap();click(&mut m,270,footer);
+    assert_eq!(m.launcher_focus,Some(0));assert!(!m.converter.enabled(Key::MathApply));
+    verify(&mut m,&[(42,254,300,b"REVIEW ADD"),(174,231,168,b"4294967295"),(174,208,168,b"1"),(174,185,168,b"NONE"),(42,162,300,b"TOTAL OUT OF RANGE")]);
+    m.control(b"K\n").unwrap();assert_eq!(m.launcher_focus,Some(17));
+    click(&mut m,230,field);click(&mut m,270,footer);
+    verify(&mut m,&[(42,254,300,b"REVIEW SUB"),(174,185,168,b"4294967294"),(42,162,300,b"READY TO APPLY")]);
+    click(&mut m,100,footer);assert_eq!(m.converter.value,u32::MAX-1);assert_eq!(m.launcher_focus,Some(DURATION_UNDO_ENTRY));
+    let undo=h-if large{103}else{93};
+    click(&mut m,230,undo);assert_eq!(m.converter.value,u32::MAX);
+    click(&mut m,230,undo);assert_eq!(m.converter.value,u32::MAX-1);
+    click(&mut m,230,undo);assert_eq!(m.converter.value,u32::MAX);
+    assert_eq!(m.frame.windows,windows);assert!(!m.open_notes);
+    m.converter=Converter::seeded(0);m.converter.apply(Key::Mode(Mode::Time));m.converter.apply(Key::TimeReview);let prior=m.converter;
+    click(&mut m,227,footer);click(&mut m,207,footer);click(&mut m,310,field);
+    m.control(b"U1").unwrap();click(&mut m,270,footer);
+    assert!(!m.converter.enabled(Key::MathApply));
+    verify(&mut m,&[(42,254,300,b"REVIEW SUB"),(174,231,168,b"0"),(174,208,168,b"1"),(174,185,168,b"NONE"),(42,162,300,b"NEGATIVE RESULT")]);
+    m.control(b"K\n").unwrap();click(&mut m,100,footer);assert_eq!(m.converter,prior);assert_eq!(m.launcher_focus,Some(2));
+   }
+  }
+ }
  #[test]fn reverse_duration_pointer_keyboard_preserves_desktop_and_exact_total(){
   for (w,h) in [(640,480),(1280,800)]{
    let mut m=fixture(w,h);let windows=m.frame.windows;route(&mut m);
