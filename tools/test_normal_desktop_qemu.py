@@ -1619,6 +1619,7 @@ def pointer_window_acceptance(session: QemuSession, folder: Path, index: int,
     if color_at(hovered,minimize_files[0]-7,97)!=bytes((247,159,60)):
         raise AssertionError("Released pointer did not show the native Files title-control cue")
     verify_text_pixels(hovered,"desktop-active-app","FILES ACTIVE")
+    verify_action_tooltip(hovered,max(8,min(minimize_files[0]-120,width-248)),110,"MINIMIZE FILES")
     move_pointer(session,minimize_files,center)
     if session.shot(folder / f"desktop-{index}-files-title-hover-cleared.ppm")!=restored:
         raise AssertionError("Leaving the title control changed the actual Files desktop")
@@ -3113,9 +3114,30 @@ def exercise_launcher_app_rows(session: QemuSession, folder: Path, size: tuple[i
     move_pointer(session,target,center)
     dock=(320,height-25)
     move_pointer(session,center,dock)
-    verify_dock_hover(session.shot(folder/"desktop-0-dock-hover-terminal.ppm"),True)
+    dock_hover=session.shot(folder/"desktop-0-dock-hover-terminal.ppm")
+    verify_dock_hover(dock_hover,True)
+    verify_dock_tooltip(dock_hover,(252,150),"SWITCH TO TERMINAL")
     move_pointer(session,dock,center)
     verify_dock_hover(session.shot(folder/"desktop-0-dock-hover-cleared.ppm"),False)
+
+
+def verify_action_tooltip(frame,left:int,top:int,expected:str,large:bool=False,contrast:bool=False) -> None:
+    ink=bytes((255,255,255) if contrast else (38,53,80))
+    if large:
+        verify_large_native_fields(frame,((left+10,frame[1]-top-3,220,expected),),ink)
+    else:
+        for dy in range(14):
+            for dx in range(220):
+                cell,bit=divmod(dx,12)
+                lit=cell<len(expected) and bit<10 and GLYPHS[expected[cell]][dy//2]&(1<<(4-bit//2))
+                if (color_at(frame,left+10+dx,top+6+dy)==ink)!=bool(lit):
+                    raise AssertionError("Action tooltip did not show the complete exact label")
+
+
+def verify_dock_tooltip(frame,tile:tuple[int,int],expected:str,large:bool=False,contrast:bool=False) -> None:
+    width,height=frame[:2]
+    left=max(8,min(tile[0]+tile[1]//2-120,width-248))
+    verify_action_tooltip(frame,left,height-73,expected,large,contrast)
 
 
 def verify_dock_hover(frame,hovered:bool) -> None:
@@ -10233,6 +10255,13 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     acknowledged_key(session,"2","R031.1 user switched to Terminal app")
     acknowledged_key(session,"1","R031.1 user switched to Files app")
     baseline = shot("baseline")
+    move(status)
+    status_hover=shot("hover-tooltip")
+    verify_action_tooltip(status_hover,width-248,49,"DESKTOP STATUS")
+    verify_text_pixels(status_hover,"desktop-active-app","FILES ACTIVE")
+    move(center)
+    if shot("hover-cleared")!=baseline:
+        raise AssertionError("Released status hover changed desktop state")
     click(status)
     overview = shot("overview")
     line(overview, panel + 16, 73, "DESKTOP STATUS")
