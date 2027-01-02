@@ -640,17 +640,14 @@ impl Browser {
 
     // Both counts describe the validated listing snapshot.
     pub fn overview_counts(&self) -> [usize; 4] {
-        let (ordered, _) = self.ordered_matches();
-        let counts = |entries: &[Option<Entry>]| -> [usize; 2] {
-            let mut by_type = [0; 2];
-            for entry in entries.iter().flatten() {
-                by_type[usize::from(entry.directory)] += 1;
-            }
-            by_type
-        };
-        let all = counts(&self.entries);
-        let matched = counts(&ordered);
-        [all[0], all[1], matched[0], matched[1]]
+        let view=self.current_view();
+        let mut counts=[0usize;4];
+        for entry in self.entries.iter().flatten(){
+            let kind=usize::from(entry.directory);
+            counts[kind]+=1;
+            if !view_blocks(&view,entry,true).any(){counts[kind+2]+=1;}
+        }
+        counts
     }
 
     pub fn clear_result_jump(&mut self) { self.jump_len = 0; }
