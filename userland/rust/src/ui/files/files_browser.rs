@@ -905,19 +905,34 @@ impl Browser {
     }
 
     fn rank_view(&self, view: &SavedView, filter_extension: bool) -> ([Option<Entry>; CAPACITY], usize) {
-        let mut ranked = [None; CAPACITY];
-        let mut count = 0;
-        for entry in self.entries.iter().flatten().copied() {
-            if !view_blocks(view, &entry, filter_extension).any() {
-                ranked[count] = Some(entry);
-                count += 1;
+        let (ranked,count)=self.rank_ids(view,filter_extension);
+        (ranked.map(|id|self.entry_for_id(id)),count)
+    }
+
+    // IDs are local to this exact snapshot. Never retain them across refresh
+    // or expose them as file handles; selected entries keep their full identity.
+    fn entry_for_id(&self,id:u8)->Option<Entry>{
+        self.entries.get(usize::from(id)).copied().flatten()
+    }
+
+    fn rank_ids(&self,view:&SavedView,filter_extension:bool)->([u8;CAPACITY],usize){
+        const _:()=assert!(CAPACITY<u8::MAX as usize);
+        let mut ranked=[u8::MAX;CAPACITY];
+        let mut count=0;
+        for (id,entry) in self.entries.iter().enumerate() {
+            if let Some(entry)=entry{
+                if !view_blocks(view,entry,filter_extension).any(){
+                    ranked[count]=id as u8;count+=1;
+                }
             }
         }
         if view.order != Order::Source {
             // At most 18 entries can fit the authenticated 72-byte
             // directory snapshot. Insertion into this fixed array avoids
             // pulling a generic large-slice sorting implementation into PID2.
-            let compare = |a: Entry, b: Entry| {
+            let compare = |a:u8,b:u8| {
+                let a=self.entries[usize::from(a)].as_ref().expect("ranked entry");
+                let b=self.entries[usize::from(b)].as_ref().expect("ranked entry");
                 let names = a.name.as_bytes().cmp(b.name.as_bytes());
                 match view.order {
                     Order::NaturalAscending => natural_name_cmp(a.name.as_bytes(),b.name.as_bytes()),
@@ -937,13 +952,11 @@ impl Browser {
                 }
             };
             for i in 1..count {
-                let current = ranked[i].unwrap();
-                let mut j = i;
-                while j > 0 && compare(ranked[j-1].unwrap(), current).is_gt() {
-                    ranked[j] = ranked[j-1];
-                    j -= 1;
+                let current=ranked[i];let mut j=i;
+                while j>0&&compare(ranked[j-1],current).is_gt(){
+                    ranked[j]=ranked[j-1];j-=1;
                 }
-                ranked[j] = Some(current);
+                ranked[j]=current;
             }
         }
         (ranked, count)
