@@ -77,7 +77,8 @@ const OVERLAP:&[LauncherChoice]=&[
 ];
 #[cfg(not(feature="slint-about"))]
 const WORKSPACE_USAGE:&[LauncherChoice]=&[
-    link(32,108,316,Page::Overlap,b"BACK TO OVERLAP"),
+    link(32,108,153,Page::Overlap,b"BACK"),
+    ((195,108,153,28),L::OpenOrganizer,b"ARRANGE",b""),
 ];
 #[cfg(not(feature="slint-about"))]
 const OVERLAP_DETAILS:&[LauncherChoice]=&[

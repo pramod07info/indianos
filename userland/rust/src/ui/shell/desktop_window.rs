@@ -1597,7 +1597,7 @@ impl Manager{
  fn open_organizer(&mut self,from_settings:bool){
   #[cfg(not(feature="slint-about"))]
   let diagnostic_origin=if from_settings{self.settings.filter(|p|matches!(p,
-   SettingsPage::LayoutDetails|SettingsPage::LayoutGaps|SettingsPage::DisplayTools(display_tools::Page::OverlapDetails)))}else{None};
+   SettingsPage::LayoutDetails|SettingsPage::LayoutGaps|SettingsPage::DisplayTools(display_tools::Page::OverlapDetails|display_tools::Page::WorkspaceUsage)))}else{None};
   self.set_launcher(true);
   #[cfg(not(feature="slint-about"))]
   {self.organizer.diagnostic_origin=diagnostic_origin;}
@@ -4795,6 +4795,7 @@ impl Manager{
      OrganizerAction(Organize::Return) if self.organizer.page==Some(OrganizerPage::Home)&&self.organizer.diagnostic_origin.is_some()=>match self.organizer.diagnostic_origin{
       Some(SettingsPage::LayoutGaps)=>b"BACK GAPS".as_slice(),
       Some(SettingsPage::DisplayTools(display_tools::Page::OverlapDetails))=>b"BACK OVERLAP".as_slice(),
+      Some(SettingsPage::DisplayTools(display_tools::Page::WorkspaceUsage))=>b"BACK USAGE".as_slice(),
       _=>b"BACK DETAILS".as_slice(),
      },
      LauncherAction::FavoriteToggle if self.command_preview().is_some_and(|c|self.favorite_commands.contains(&Some(c)))=>b"UNFAVORITE".as_slice(),
