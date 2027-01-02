@@ -3166,3 +3166,21 @@ fn clearing_files_search_draft_is_reversible_and_never_accepts_a_truncated_filte
  assert!(d.edit(&mut b,b'\t')==FilterEdit::Accepted);
  assert_eq!(b.query(),b"");assert_eq!(b.stats().1,3);
 }
+
+#[test]
+fn first_last_result_preview_uses_current_scope_and_never_moves_selection_before_enter(){
+ use files_browser_view::jump_result_fields;
+ let mut b=Browser::new();b.refresh(b"f:c\nd:docs\nf:b\nf:a\n").unwrap();b.set_scope(Scope::Files);
+ b.cycle_order();let original=b.selected();
+ assert!(b.preview_result_edge(true));assert_eq!(b.result_jump_input(),b"3");
+ assert_eq!(b.result_jump_target().unwrap().name.as_bytes(),b"c");assert_eq!(b.selected(),original);
+ let rows=jump_result_fields(&b,ListingStatus::Ready,b" ");
+ assert_eq!(rows[4].bytes(),b"FILE c");assert_eq!(rows[5].bytes(),b"H FIRST E LAST");
+ b.clear_result_jump();for key in b"029"{b.edit_result_jump(*key);}
+ assert!(b.result_jump_rejected());assert!(b.preview_result_edge(false));
+ assert!(!b.result_jump_rejected());assert_eq!(b.result_jump_input(),b"1");
+ assert_eq!(b.result_jump_target().unwrap().name.as_bytes(),b"a");assert_eq!(b.selected(),original);
+ assert_eq!(b.select_result_jump(),Ok(()));assert_eq!(b.selected().unwrap().name.as_bytes(),b"a");
+ b.set_scope(Scope::Folders);b.filter_key(b'z');
+ assert!(!b.preview_result_edge(true));assert!(b.result_jump_target().is_err());assert!(b.selected().is_none());
+}
