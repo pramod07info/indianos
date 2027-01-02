@@ -110,8 +110,10 @@ class QemuSession:
         self.recv_monitor()
     def drain_serial(self,duration:float=0.1)->None:
         end=time.monotonic()+duration
-        while time.monotonic()<end:
-            for key,_ in self.selector.select(0.08):
+        while (remaining:=end-time.monotonic())>0:
+            # Retain the full requested drain interval, but do not add an
+            # extra 80 ms selector wait after most of it has already elapsed.
+            for key,_ in self.selector.select(min(0.08,remaining)):
                 data=os.read(key.fileobj.fileno(),8192)
                 if data:self.output.extend(data)
             # The transcript is append-only until the session closes. Scan
