@@ -128,3 +128,49 @@ Keep the headroom to permit useful Files improvements and independently
 measure future rendering optimizations. Full guest QEMU file/recovery
 checks remain mandatory on the exact future PR, without relaxing
 read-only Files permissions or admission limits.
+
+### Native compositor size-first follow-on (post-alpha, host evidence)
+
+The native PID4 build now tests `opt-level=z` together with its existing
+fat LTO and single code-generation unit. The fixed 128-page admission
+limit, checked integer behavior, kernel and other service profiles are
+unchanged. The native optional Slint input/timer fixtures remain in the
+same guarded branch; the separate opt-in Slint About compositor retains
+its own Cargo profile.
+
+On the same verified source tree, the ordinary and blocking-lock PID4
+builds with Rust 1.96.0 admitted 120 pages each; Rust 1.101.0 admitted
+119 each, with no unresolved imports. The comparable `opt-level=s`
+builds used 127/128 and 126/127 pages respectively (ordinary/lock).
+The new footprint therefore recovers seven to eight 4 KiB pages in
+these native configurations without relaxing the guard.
+
+At both 640×480 and 1280×800, both compilers rendered the same 250
+scenarios per viewport under `s` and `z`: 500 byte-identical complete
+host frames per profile. The native host pixel/glyph oracle passed in
+all four profiles. Independently, the existing CI `-O` fixture and
+the production size-first host fixture produced identical frame hash
+receipts. Exact P6 dimensions and byte counts are verified before
+retaining each frame hash.
+
+A paired host-only Rust 1.96.0 comparison, seven alternating pairs with
+120 frames per sample across the same 14 viewport/scenario combinations,
+measured the aggregate of case medians 12.30% lower with `z`. Individual
+case median changes ranged from -20.78% to -0.44%. Timings are noisy and
+do not include guest IPC, physical input or hardware; they do not establish
+a QEMU or production OS speedup. Retain the raw paired JSON, exact
+binary identities and 500 frame hashes. Use the existing paired runner,
+and the strict verifier for four named frame directories:
+
+```sh
+python3 tools/verify_native_shell_frame_profiles.py \
+  --profile rust196-s=frames-196-s --profile rust196-z=frames-196-z \
+  --profile rust101-s=frames-101-s --profile rust101-z=frames-101-z \
+  --expected-per-view 250 --output native-shell-four-profiles.json
+```
+
+The exact production-size host profile now runs before the expensive
+guest journey and must agree with the existing baseline frame receipt.
+A missing, extra, truncated or changed frame fails early. This is
+additional host verification, never a replacement for the existing
+physical-input QEMU, recovery and selected-volume checks.
