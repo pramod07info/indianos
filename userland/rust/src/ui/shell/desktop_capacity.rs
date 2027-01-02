@@ -12,11 +12,34 @@ impl Unit{
 /// Hypothetical allocation sizes only. They do not describe any detected
 /// disk, partition, filesystem or device.
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum BlockSize{B512,K4,K8,K64}
+pub(super) enum BlockSize{B512,K4,K8,K64,Custom(core::num::NonZeroU32)}
 impl BlockSize{
  const ALL:[Self;4]=[Self::B512,Self::K4,Self::K8,Self::K64];
- const fn bytes(self)->u64{match self{Self::B512=>512,Self::K4=>4096,Self::K8=>8192,Self::K64=>65536}}
- const fn label(self)->&'static [u8]{match self{Self::B512=>b"512",Self::K4=>b"4K",Self::K8=>b"8K",Self::K64=>b"64K"}}
+ const fn bytes(self)->u64{match self{Self::B512=>512,Self::K4=>4096,Self::K8=>8192,Self::K64=>65536,Self::Custom(value)=>value.get() as u64}}
+ const fn label(self)->&'static [u8]{match self{Self::B512=>b"512",Self::K4=>b"4K",Self::K8=>b"8K",Self::K64=>b"64K",Self::Custom(_)=>b"CUSTOM"}}
+ fn from_bytes(value:u32)->Option<Self>{
+  if value>BlockDraft::MAX{return None;}
+  Some(match value{512=>Self::B512,4096=>Self::K4,8192=>Self::K8,65536=>Self::K64,_=>Self::Custom(core::num::NonZeroU32::new(value)?)})
+ }
+}
+/// A separate temporary decimal size entry. Rejected digits leave the
+/// last valid prefix visible but unusable until explicit Delete/Clear.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+struct BlockDraft{value:u32,entered:bool,rejected:bool}
+impl BlockDraft{
+ const MAX:u32=1_048_576;
+ fn seeded(size:BlockSize)->Self{Self{value:size.bytes() as u32,entered:true,rejected:false}}
+ fn digit(&mut self,digit:u8){
+  if self.rejected||digit>9{return;}
+  if let Some(value)=self.value.checked_mul(10).and_then(|value|value.checked_add(u32::from(digit))).filter(|&value|value<=Self::MAX){
+   self.value=value;self.entered=true;
+  }else{self.rejected=true;}
+ }
+ fn delete(&mut self){if self.rejected{self.rejected=false;}else{self.value/=10;}}
+ fn clear(&mut self){*self=Self{value:0,entered:false,rejected:false};}
+ fn selected(self)->Option<BlockSize>{
+  if self.rejected||!self.entered{return None;}BlockSize::from_bytes(self.value)
+ }
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 struct BlockAllocation{size:BlockSize,input:u64,count:u64,padding:u64,total:Option<u64>}
@@ -691,6 +714,34 @@ mod tests{
    c.apply(key);assert_eq!(c,review);
   }
   c.apply(Key::BlockFitBack);assert_eq!(c,prior);
+ }
+ #[test]fn custom_block_draft_keeps_prefix_recovery_and_rejects_zero_or_out_of_range(){
+  for preset in BlockSize::ALL{
+   assert_eq!(BlockSize::from_bytes(preset.bytes() as u32),Some(preset));
+   let mut draft=BlockDraft::seeded(preset);assert_eq!(draft.selected(),Some(preset));
+   draft.clear();assert_eq!(draft.selected(),None);
+   draft.digit(0);assert!(draft.entered);assert_eq!(draft.selected(),None);
+  }
+  for size in [1u32,3,1000,8193,BlockDraft::MAX]{
+   let mut draft=BlockDraft::seeded(BlockSize::B512);draft.clear();
+   for &digit in size.to_string().as_bytes(){draft.digit(digit-b'0');}
+   let selected=draft.selected().unwrap();assert_eq!(selected.bytes(),u64::from(size));
+   for payload in [0u64,1,u64::from(size)-1,u64::from(size),u64::from(size)+1,u64::MAX]{
+    let allocation=BlockAllocation::new(payload,selected);let scale=u128::from(size);
+    let padded=u128::from(payload).div_ceil(scale)*scale;
+    assert_eq!(allocation.total,u64::try_from(padded).ok());
+    assert_eq!(allocation.padding,u64::try_from(padded-u128::from(payload)).unwrap());
+   }
+  }
+  assert_eq!(BlockSize::from_bytes(0),None);assert_eq!(BlockSize::from_bytes(BlockDraft::MAX+1),None);
+  let mut draft=BlockDraft::seeded(BlockSize::K4);draft.clear();
+  for &digit in b"1048577"{draft.digit(digit-b'0');}
+  assert!(draft.rejected);assert_eq!(draft.value,104857);assert_eq!(draft.selected(),None);
+  let rejected=draft;draft.digit(6);assert_eq!(draft,rejected);
+  draft.delete();assert_eq!(draft.value,104857);assert!(!draft.rejected);
+  draft.digit(6);assert_eq!(draft.selected().unwrap().bytes(),1048576);
+  draft.digit(0);assert!(draft.rejected);assert_eq!(draft.selected(),None);
+  draft.clear();assert_eq!(draft.selected(),None);
  }
  #[test]fn padded_fit_distinguishes_payload_fit_from_allocated_capacity_without_overflow(){
   let mut c=Capacity::seeded(2_000_000_000);
