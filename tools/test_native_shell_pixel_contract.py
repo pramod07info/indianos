@@ -567,14 +567,39 @@ def verify(output: Path, width: int, height: int) -> None:
     print(f"Native shell host render and shared glyph/pixel oracles: {width}x{height} PASS")
 
 
+def frame_receipt(directory, expected_per_view, destination):
+    # Retain exact host evidence, not megabytes of PPM files and not a
+    # claim that the guest rendered these frames.
+    import json
+    from verify_native_shell_frame_profiles import frame_manifest
+    frames = frame_manifest(directory, expected_per_view)
+    destination.write_text(json.dumps({
+        "measurement": "native host framebuffer oracle, not QEMU",
+        "expected_per_view": expected_per_view,
+        "frame_count": len(frames),
+        "frames_sha256": frames,
+    }, sort_keys=True, indent=2) + "\n")
+    print(f"Retained {len(frames)} exact host frame hashes")
+
+
 def main():
-    if len(sys.argv)!=2:
-        raise SystemExit("usage: test_native_shell_pixel_contract.py <compiled-host-fixture>")
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("fixture")
+    parser.add_argument("--receipt", type=Path)
+    parser.add_argument("--expected-per-view", type=int)
+    args = parser.parse_args()
+    if bool(args.receipt) != (args.expected_per_view is not None):
+        parser.error("--receipt and --expected-per-view must be supplied together")
+    if args.expected_per_view is not None and args.expected_per_view <= 0:
+        parser.error("expected frame count must be positive")
     with tempfile.TemporaryDirectory(prefix="native-shell-pixel-contract-") as tmp:
         output=Path(tmp)
-        subprocess.run([sys.argv[1], str(output)], check=True, timeout=30)
+        subprocess.run([args.fixture, str(output)], check=True, timeout=30)
         for width,height in ((640,480),(1280,800)):
             verify(output,width,height)
+        if args.receipt:
+            frame_receipt(output, args.expected_per_view, args.receipt)
 
 
 if __name__=="__main__":
