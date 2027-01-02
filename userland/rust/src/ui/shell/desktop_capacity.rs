@@ -49,6 +49,18 @@ impl BlockAllocation{
   Self{size,input,count,padding,total}
  }
 }
+/// Exact required blocks and independently usable limit blocks. Limit
+/// remainder is deliberately reported separately, never assumed usable
+/// as a complete block. Counts remain available if a padded total overflows.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+struct BlockLimit{required:Option<u64>,available:Option<u64>,remainder:Option<u64>}
+impl BlockLimit{
+ fn new(size:BlockSize,required:Option<u64>,limit:Option<u64>)->Self{
+  let usable=limit.map(|value|Capacity::parts_at(value,size.bytes()));
+  Self{required:required.map(|bytes|BlockAllocation::new(bytes,size).count),
+       available:usable.map(|(whole,_)|whole),remainder:usable.map(|(_,rem)|rem)}
+ }
+}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum BlockMetric{Count,Padding,Total}
 impl BlockMetric{
@@ -306,6 +318,10 @@ impl Capacity{
  }
  /// The block calculation uses the independent forward byte payload and
  /// reverse capacity registers, not the currently displayed direction.
+ fn block_limit(self)->Option<BlockLimit>{
+  let size=self.block?;let (required,limit)=self.fit_inputs();
+  Some(BlockLimit::new(size,required,limit))
+ }
  fn block_fit(self)->(&'static [u8],Option<u64>,Option<u64>){
   let Some(size)=self.block else{return (b"CHECK BYTE INPUT",None,None);};
   let (required,limit)=self.fit_inputs();
@@ -807,6 +823,25 @@ mod tests{
   c.apply(Key::BlockCustomOpen);assert!(!c.enabled(Key::BlockCustomApply));c.apply(Key::BlockCustomCancel);assert_eq!(c,custom);
   c.apply(Key::BlockCustomOpen);c.apply(Key::Clear);digits(&mut c,b"4096");c.apply(Key::BlockCustomApply);
   assert_eq!(c,original);
+ }
+ #[test]fn block_limit_counts_keep_partial_limit_separate_and_remain_exact_on_padded_overflow(){
+  for size in BlockSize::ALL.into_iter().chain([BlockSize::from_bytes(3).unwrap(),BlockSize::from_bytes(1000).unwrap(),BlockSize::from_bytes(1).unwrap()]){
+   let scale=u128::from(size.bytes());
+   for required in [None,Some(0),Some(1025),Some(u64::MAX)]{
+    for limit in [None,Some(0),Some(2000),Some(u64::MAX)]{
+     let report=BlockLimit::new(size,required,limit);
+     assert_eq!(report.required,required.map(|value|u64::try_from(u128::from(value).div_ceil(scale)).unwrap()));
+     assert_eq!(report.available,limit.map(|value|value/size.bytes()));
+     assert_eq!(report.remainder,limit.map(|value|value%size.bytes()));
+    }
+   }
+  }
+  let mut c=Capacity::seeded(1025);c.apply(Key::Swap);digits(&mut c,b"2");c.apply(Key::Unit(Unit::Kib));c.apply(Key::Family);c.apply(Key::Swap);
+  c.apply(Key::Overview);c.apply(Key::PlanOpen);c.apply(Key::BlockOpen);c.apply(Key::BlockPick(BlockSize::K4));
+  assert_eq!(c.block_limit(),Some(BlockLimit{required:Some(1),available:Some(0),remainder:Some(2000)}));
+  let mut full=Capacity::seeded(u64::MAX);full.apply(Key::Overview);full.apply(Key::PlanOpen);full.apply(Key::BlockOpen);
+  assert_eq!(full.block_fit(),(b"TOTAL OUT OF RANGE".as_slice(),None,None));
+  assert_eq!(full.block_limit(),Some(BlockLimit{required:Some(36028797018963968),available:None,remainder:None}));
  }
  #[test]fn padded_fit_distinguishes_payload_fit_from_allocated_capacity_without_overflow(){
   let mut c=Capacity::seeded(2_000_000_000);
