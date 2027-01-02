@@ -3991,14 +3991,26 @@ impl Manager{
      icons::draw(&mut r,ix,h-28,if minimized{Icon::Restore}else{icons::app(slot)},cue_ink);
     }
    }
-   if aid(aids::DOCK_KEYS){
-    for (x,w) in [(apps_x,apps_width),(sx,sw),(ox,ow),(more_x,more_w), (DOCK_APPS[0].0,DOCK_APPS[0].1),(DOCK_APPS[1].0,DOCK_APPS[1].1)]{
+   for (x,w) in [(apps_x,apps_width),(sx,sw),(ox,ow),(more_x,more_w), (DOCK_APPS[0].0,DOCK_APPS[0].1),(DOCK_APPS[1].0,DOCK_APPS[1].1)]{
+    if aid(aids::DOCK_KEYS){
      r.fill(x,h-DOCK_TOP,w,1,white);r.fill(x,h-DOCK_TOP+DOCK_HEIGHT-1,w,1,color(16,19,28));
+    }
+    #[cfg(not(feature="slint-about"))]
+    if !self.down&&!self.recovery_release&&self.switcher.is_none()&&self.dock_quick.is_none()
+        &&launcher_hit((x,DOCK_TOP,w,DOCK_HEIGHT),self.frame.pointer_x,self.frame.pointer_y,height){
+     // Keep hover in the spare interior gutter, separate from active
+     // underline, icon, focus and accessible outline.
+     let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
+     r.fill(x+8,h-14,w-16,2,cue);
     }
    }
    }
   }
   let front=usize::from(self.frame.front-1);
+  #[cfg(not(feature="slint-about"))]
+  let hover_window=if self.frame.launcher||self.down||self.recovery_release||self.switcher.is_some()
+     ||self.dock_quick.is_some()||self.status_tray.is_open(){None}
+    else{self.window_at(self.frame.pointer_x,self.frame.pointer_y)};
   for slot in [1-front,front]{
    let w=self.frame.windows[slot];if w.minimized{continue;}
    let (x,wy,ww,wh)=(i32::from(w.x),i32::from(w.y),i32::from(w.width),i32::from(w.height));
@@ -4007,10 +4019,6 @@ impl Manager{
    // The client callback below remains unconditional for every visible
    // window and scanline, preserving the existing stacking/read contract.
    if !cull||(wy..wy+wh.max(164)).contains(&i32::from(y)){
-  #[cfg(not(feature="slint-about"))]
-  let hover_window=if self.frame.launcher||self.down||self.recovery_release||self.switcher.is_some()
-     ||self.dock_quick.is_some()||self.status_tray.is_open(){None}
-    else{self.window_at(self.frame.pointer_x,self.frame.pointer_y)};
     let mut r=SceneRow{y:i32::from(y),pixels};
     r.fill(x,wy,ww,wh,light);
     // All title fills, focus bars, action hit glyphs and labels are
@@ -4056,6 +4064,11 @@ impl Manager{
       r.fill(left,top,1,TITLE_ACTION_SIZE,white);
       r.fill(left+TITLE_ACTION_SIZE-1,top,1,TITLE_ACTION_SIZE,white);
      }
+     #[cfg(not(feature="slint-about"))]
+     if hover_window==Some(slot)&&title_action_hit(w,right,self.frame.pointer_x,self.frame.pointer_y){
+      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
+      r.fill(left+2,top+2,2,TITLE_ACTION_SIZE-4,cue);
+     }
      r.fill(left+5,top+8,8,2,action_ink);
     }
     if self.tile_action_available(w){
@@ -4064,13 +4077,13 @@ impl Manager{
      if control_edge{
       r.fill(left,top,TITLE_ACTION_SIZE,1,white);
       r.fill(left,top+TITLE_ACTION_SIZE-1,TITLE_ACTION_SIZE,1,white);
-     #[cfg(not(feature="slint-about"))]
-     if hover_window==Some(slot)&&title_action_hit(w,right,self.frame.pointer_x,self.frame.pointer_y){
-      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
-      r.fill(left+2,top+2,2,TITLE_ACTION_SIZE-4,cue);
-     }
       r.fill(left,top,1,TITLE_ACTION_SIZE,white);
       r.fill(left+TITLE_ACTION_SIZE-1,top,1,TITLE_ACTION_SIZE,white);
+     }
+     #[cfg(not(feature="slint-about"))]
+     if hover_window==Some(slot)&&title_action_hit(w,tile_action_right(slot),self.frame.pointer_x,self.frame.pointer_y){
+      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
+      r.fill(left+2,top+2,2,TITLE_ACTION_SIZE-4,cue);
      }
      if self.floating.is_some(){
       // Overlapping window glyph restores the previous floating layout.
@@ -4080,11 +4093,6 @@ impl Manager{
       r.fill(left+4,top+9,2,4,action_ink);
       r.fill(left+10,top+9,2,4,action_ink);
       r.fill(left+4,top+13,8,2,action_ink);
-     #[cfg(not(feature="slint-about"))]
-     if hover_window==Some(slot)&&title_action_hit(w,tile_action_right(slot),self.frame.pointer_x,self.frame.pointer_y){
-      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
-      r.fill(left+2,top+2,2,TITLE_ACTION_SIZE-4,cue);
-     }
      }else{
       // The divided rectangle indicates a reversible side-by-side layout.
       r.fill(left+3,top+5,12,2,action_ink);

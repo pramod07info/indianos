@@ -2654,3 +2654,24 @@ fn title_control_hover_respects_topmost_window_and_never_changes_focus_until_cli
  click(&mut m,(left+9)as u16,(top+9)as u16);
  assert!(m.floating.is_some());assert_ne!(m.frame.windows,windows);
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn dock_hover_keeps_active_marker_and_minimized_window_unchanged_until_click(){
+ let mut m=manager();let (w,h)=m.dimensions();
+ let motion=|m:&mut Manager,x:u16,y:u16,buttons:u8|{let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();m.control(&[b'M',a,b,c,d,buttons]).unwrap();};
+ let pixel=|m:&Manager,x:usize,y:u16|{let mut row=vec![0;usize::from(w)];m.render_row(y,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();row[x]};
+ m.control(b"K2").unwrap();m.control(b"Km").unwrap();assert!(m.frame.windows[1].minimized);
+ motion(&mut m,w-8,100,0);
+ let before=pixel(&m,270,h-14);let active=pixel(&m,140,h-11);let windows=m.frame.windows;
+ for (x,width) in [(20,90),(120,122),(252,150),(412,110),(528,50),(582,50)]{
+  motion(&mut m,(x+width/2)as u16,h-25,0);
+  assert_eq!(pixel(&m,(x+10)as usize,h-14),0xf79f3c);
+  assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),1);assert_eq!(pixel(&m,140,h-11),active);
+ }
+ motion(&mut m,w-8,100,0);assert_eq!(pixel(&m,270,h-14),before);
+ motion(&mut m,300,h-25,0);assert_eq!(pixel(&m,270,h-14),0xf79f3c);
+ m.quarantine_pointer();assert_eq!(pixel(&m,270,h-14),before);motion(&mut m,300,h-25,0);
+ assert!(m.frame.windows[1].minimized);click(&mut m,300,h-25);
+ assert_eq!(m.front(),2);assert!(!m.frame.windows[1].minimized);
+}
