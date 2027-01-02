@@ -198,3 +198,37 @@ guest journey and must agree with the existing baseline frame receipt.
 A missing, extra, truncated or changed frame fails early. This is
 additional host verification, never a replacement for the existing
 physical-input QEMU, recovery and selected-volume checks.
+
+### Native Notes: exact streamed document pages
+
+The private 40/256-byte multiline editor previously materialized up to
+257 row records for common caret, pointer and selection operations. The
+native path now scans bounded rows and retains only the visible two rows
+and exact page total. Navigation preserves the original cursor semantics:
+a hard LF at cell 20 is distinct from a soft wrap, the final empty row is
+retained, and a selected real LF highlights its blank cell. Invalid rows
+and columns fail before offset arithmetic. Existing Save/Verify/Copy
+confirmation and text/storage authority are unchanged.
+
+The isolated host benchmark runs real selection, pointer placement,
+vertical movement, preview, page navigation and cancel on dense LF,
+wide text and mixed 256-byte drafts, with identical complete-field and
+selection-mask checksums. Seven alternating pairs using the same source
+and `-C opt-level=z -C lto=fat -C codegen-units=1` measured:
+
+| Input | Rust 1.96 median before / after | Rust 1.101 median before / after |
+| --- | ---: | ---: |
+| Dense LF | 64,178 / 27,988 µs | 64,461 / 24,273 µs |
+| Wide text | 51,655 / 12,207 µs | 52,086 / 10,313 µs |
+| Mixed line breaks | 30,541 / 12,037 µs | 31,156 / 10,495 µs |
+
+These are 2.29–5.05× scoped host interaction speedups, not physical
+device, QEMU or OS-wide timing. The native PID3 image must still obey its
+unchanged 128-page image-and-stack limit. No page allowance is increased.
+The previous 2,728-field-set navigation receipt is retained byte-for-byte.
+The additional 954 exact page/selection records (55,518 bytes, SHA-256
+`d97b3a440a4b8cd7227d2c7cafcf33572b39211b6ce6383bb4e3afe8be1f8389`)
+retain legitimate empty rows, the document-face flags and every
+selection mask in both host profiles. CI verifies complete records and
+exact equality before the pre-existing physical-input QEMU journey.
+These host receipts are not a replacement for guest acceptance.
