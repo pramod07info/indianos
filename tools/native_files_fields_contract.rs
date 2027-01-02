@@ -232,6 +232,26 @@ fn main()->io::Result<()> {
       }
     }
  }
+ // Retain exact new input-recovery and nonmutating result-preview
+ // fields, including a real matching 15-byte prefix and refreshed type.
+ {
+  use files_browser::FilterDraft;
+  let mut b=Browser::new();let st=ListingStatus::refresh(&mut b,b"f:abcdefghijklmno\nd:docs\nf:readme\n");
+  assert!(st==ListingStatus::Ready);let mut draft=FilterDraft::begin(&b);
+  for &key in b"abcdefghijklmnop"{draft.edit(&mut b,key);}
+  assert!(draft.rejected());emit(&mut out,files_browser_view::rejected_filter_fields(&b))?;count+=1;
+  draft.edit(&mut b,8);assert!(!draft.rejected());emit(&mut out,files_browser_view::fields(&b,st,true,b" "))?;count+=1;
+  draft.edit(&mut b,0x0e);emit(&mut out,files_browser_view::fields(&b,st,true,b" "))?;count+=1;
+  draft.edit(&mut b,0x10);
+  emit(&mut out,files_browser_view::jump_result_fields(&b,st,b" "))?;count+=1;
+  assert!(b.preview_result_edge(true));emit(&mut out,files_browser_view::jump_result_fields(&b,st,b" "))?;count+=1;
+  assert!(b.preview_result_edge(false));emit(&mut out,files_browser_view::jump_result_fields(&b,st,b" "))?;count+=1;
+  b.clear_result_jump();for &key in b"029"{b.edit_result_jump(key);}
+  assert!(b.result_jump_rejected());emit(&mut out,files_browser_view::jump_result_fields(&b,st,b" "))?;count+=1;
+  b.edit_result_jump(8);emit(&mut out,files_browser_view::jump_result_fields(&b,st,b" "))?;count+=1;
+  b.refresh(b"f:abcdefghijklmno\nf:docs\nf:readme\n").unwrap();
+  emit(&mut out,files_browser_view::jump_result_fields(&b,st,b" "))?;count+=1;
+ }
  out.flush()?;
  eprintln!("{count} native Files field sets");
  Ok(())
