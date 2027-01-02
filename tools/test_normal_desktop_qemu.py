@@ -701,6 +701,8 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                             "review-signed": (150, 198, 144), "review-hex": (150, 170, 144),
                             "review-ones": (150, 142, 144), "review-zeros": (150, 114, 144),
                             "compose-total": (138, 218, 192),
+                            "math-heading": (42, 254, 300), "math-value": (174, 231, 168), "math-status": (42, 162, 300),
+                            "math-policy": (42, 139, 300), "math-operand-total": (138, 218, 204),
                             "duration-total": (150, 226, 144), "duration-days": (150, 198, 144),
                             "duration-hours": (150, 170, 144), "duration-minutes": (150, 142, 144),
                             "duration-seconds": (150, 114, 144)}[suffix]
@@ -6793,6 +6795,35 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     verify_converter_duration_review(shot("converter-duration-review"), 4294967295)
     enter_utility("1", "x", "n")
     verify_converter_duration_review(shot("converter-duration-inert"), 4294967295)
+    click(utility_park,(227,height-62));click(utility_park,(88,height-62))
+    click(utility_park,(310,height-93));enter_utility("1")
+    click(utility_park,(270,height-62))
+    add=shot("converter-duration-math-overflow")
+    verify_text_pixels(add,"converter-math-heading","REVIEW ADD")
+    for i,value in enumerate(("4294967295","1","NONE")):
+        verify_text_pixels(add,"converter-math-value",value,(0,23*i))
+    verify_text_pixels(add,"converter-math-status","TOTAL OUT OF RANGE")
+    verify_text_pixels(add,"converter-math-policy","NO CLOCK READ")
+    press("ret",selected)
+    verify_text_pixels(shot("converter-duration-math-edit-back"),"converter-math-operand-total","1")
+    click(utility_park,(230,height-93));click(utility_park,(270,height-62))
+    sub=shot("converter-duration-math-subtract")
+    verify_text_pixels(sub,"converter-math-heading","REVIEW SUB")
+    for i,value in enumerate(("4294967295","1","4294967294")):
+        verify_text_pixels(sub,"converter-math-value",value,(0,23*i))
+    verify_text_pixels(sub,"converter-math-status","READY TO APPLY")
+    verify_text_pixels(sub,"converter-math-policy","NO CLOCK READ")
+    click(utility_park,(100,height-62))
+    applied=shot("converter-duration-math-applied")
+    verify_text_pixels(applied,"converter-input","4294967294")
+    verify_text_pixels(applied,"converter-status","UNDO TO 4294967295")
+    click(utility_park,(230,height-93))
+    verify_text_pixels(shot("converter-duration-math-undone"),"converter-input","4294967295")
+    click(utility_park,(230,height-93))
+    verify_text_pixels(shot("converter-duration-math-redone"),"converter-input","4294967294")
+    click(utility_park,(230,height-93))
+    verify_text_pixels(shot("converter-duration-math-restored"),"converter-input","4294967295")
+    click(utility_park,(310,height-186))
     click(utility_park, (310, height - 62))
     duration_return = shot("converter-duration-return")
     verify_text_pixels(duration_return, "converter-input", "4294967295")

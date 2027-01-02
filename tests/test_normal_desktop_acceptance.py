@@ -2113,7 +2113,7 @@ class NormalDesktopControls(unittest.TestCase):
             # checks and require this new ordered sequence independently.
             # Division/remainder adds 33 actual quotient/rational/decimal and return checks.
             # Percentage tools add fourteen review/cancellation/use, fourteen compare-all and eleven value recovery assertions.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 1000)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 1018)
             # Bit edits add 19 exact preview/cancel/apply/undo/redo fields.
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
@@ -2222,6 +2222,13 @@ class NormalDesktopControls(unittest.TestCase):
                 ["80000000","1","-1","FFFFFFFF","2147483649","-2147483647","7FFFFFFF","1","1","7FFFFFFF","7FFFFFFF"])
 
 
+            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-math-heading"],["REVIEW ADD","REVIEW SUB"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-math-value"],
+                             ["4294967295","1","NONE","4294967295","1","4294967294"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-math-status"],["TOTAL OUT OF RANGE","READY TO APPLY"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-math-operand-total"],["1"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-math-policy"],["NO CLOCK READ"]*2)
+            self.assertIn(("converter-status","UNDO TO 4294967295",(0,0),{}),new_checks)
             self.assertIn(("converter-status", "UNDO TO 4095", (0, 0), {}), new_checks)
             self.assertIn(("converter-status", "REDO TO 4815", (0, 0), {}), new_checks)
             redo_duration=[("converter-input","4095"),("converter-output","1H 8M 15S"),("converter-status","REDO TO 4815"),
