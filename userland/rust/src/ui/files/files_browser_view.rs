@@ -293,6 +293,10 @@ pub fn jump_result_fields(browser: &Browser, status: ListingStatus, feedback: &[
         rows[2].push(b"ROW ");
         rows[2].push(browser.result_jump_input());
         rows[3].push(if browser.result_jump_rejected(){b"MAX 2 USE BACKSPACE"}else{b"ACTIVE SORT AND FILTER"});
+        if let Ok(entry)=browser.result_jump_target(){
+            rows[4].push(if entry.directory{b"DIR "}else{b"FILE "});
+            rows[4].push(entry.name.as_bytes());
+        }else{rows[4].push(b"NO TARGET");}
     }
     rows[5].push(feedback);
     rows[6].push(if browser.result_jump_rejected(){b"BS RECOVER TAB BACK"}else{b"ENTER JUMP TAB BACK"});

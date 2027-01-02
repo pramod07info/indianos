@@ -708,14 +708,19 @@ impl Browser {
         true
     }
 
-    pub fn select_result_jump(&mut self) -> Result<(), &'static [u8]> {
+    /// The preview and eventual selection use exactly the same current
+    /// snapshot rank. This returns a name/type only, never a file handle.
+    pub fn result_jump_target(&self)->Result<Entry,&'static [u8]>{
         if self.jump_rejected{return Err(b"MAX TWO DIGITS");}
-        let digits = self.result_jump_input();
-        if digits.is_empty() { return Err(b"TYPE A ROW NUMBER"); }
-        let rank = digits.iter().fold(0, |rank, &digit| rank * 10 + usize::from(digit - b'0'));
+        let digits=self.result_jump_input();
+        if digits.is_empty(){return Err(b"TYPE A ROW NUMBER");}
+        let rank=digits.iter().fold(0,|rank,&digit|rank*10+usize::from(digit-b'0'));
         let (ranked,count)=self.rank_ids(&self.current_view(),true);
         if rank==0||rank>count{return Err(b"ROW OUT OF RANGE");}
-        self.selected=self.entry_for_id(ranked[rank-1]);
+        self.entry_for_id(ranked[rank-1]).ok_or(b"ROW OUT OF RANGE")
+    }
+    pub fn select_result_jump(&mut self)->Result<(),&'static [u8]>{
+        self.selected=Some(self.result_jump_target()?);
         Ok(())
     }
 
