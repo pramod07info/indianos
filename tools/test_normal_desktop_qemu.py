@@ -4369,6 +4369,7 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     no_match = shot("no-match")
     expect(no_match, 1, "FIND Q")
     expect(no_match, 2, "NO MATCH")
+    expect(no_match, 5, "MATCHES 0 UP CANCEL")
     expect(no_match, 3, " ")
     expect(no_match, 4, " ")
     acknowledged_key(session, "backspace", action)
@@ -4405,6 +4406,7 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     filtered = shot("filtered")
     expect(filtered, 1, "FIND READ")
     expect(filtered, 2, "> FILE README")
+    expect(filtered, 5, "MATCHES 1 UP CANCEL")
     expect(filtered, 3, " ")
     expect(filtered, 4, " ")
 

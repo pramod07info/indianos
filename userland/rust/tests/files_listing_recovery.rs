@@ -44,6 +44,7 @@ fn filtered_empty_list_suggests_reset_only_after_find_edit() {
     assert_eq!(filtered[6].bytes(), b"X RESET FILTERS");
 
     let editing = fields(&browser, status, true, b" ");
+    assert_eq!(editing[5].bytes(),b"MATCHES 0 UP CANCEL");
     assert_eq!(editing[6].bytes(), b"TAB DONE  BS DELETE");
 
     browser.reset_filter();
@@ -3109,4 +3110,20 @@ fn numeric_jump_overflow_rejects_even_valid_two_digit_prefix_and_keeps_exact_sel
  assert_eq!(b.select_result_jump(),Ok(()));assert_eq!(b.selected().unwrap().name.as_bytes(),b"b");
  b.edit_result_jump(b'3');assert!(b.result_jump_rejected());b.clear_result_jump();
  assert!(!b.result_jump_rejected());assert!(b.result_jump_input().is_empty());
+}
+
+#[test]
+fn valid_filename_search_discloses_exact_live_count_and_cancel_without_changing_selection(){
+ let mut b=Browser::new();b.refresh(b"f:alpha\nf:alpine\nf:beta\nd:also\n").unwrap();
+ b.set_scope(Scope::Files);let mut d=files_browser::FilterDraft::begin(&b);
+ assert_eq!(fields(&b,ListingStatus::Ready,true,b"")[5].bytes(),b"MATCHES 3 UP CANCEL");
+ d.edit(&mut b,b'a');d.edit(&mut b,b'l');
+ assert_eq!(fields(&b,ListingStatus::Ready,true,b"")[5].bytes(),b"MATCHES 2 UP CANCEL");
+ assert_eq!(b.selected().unwrap().name.as_bytes(),b"alpha");
+ d.edit(&mut b,b'z');
+ assert_eq!(fields(&b,ListingStatus::Ready,true,b"")[5].bytes(),b"MATCHES 0 UP CANCEL");
+ assert!(d.edit(&mut b,0x10)==files_browser::FilterEdit::Canceled);
+ assert_eq!(b.query(),b"");assert_eq!(b.stats().1,3);
+ let unavailable=fields(&b,ListingStatus::Unavailable,true,b"LIST UNAVAILABLE");
+ assert_eq!(unavailable[5].bytes(),b"LIST UNAVAILABLE");
 }
