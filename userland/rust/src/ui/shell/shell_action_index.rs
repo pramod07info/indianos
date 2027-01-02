@@ -80,6 +80,7 @@ impl Command {
  pub(crate) fn effect(self)->&'static [u8]{if self.target==Target::Notes{b"OPENS NOTES IF IDLE"}else if self.target==Target::Capacity{b"BYTE CONVERSION ONLY"}else if self.category==b"APP"{b"FOCUSES EXISTING APP"}else{b"OPENS VIEW ONLY"}}
 }
 const INDEX_SIZE:usize=if cfg!(feature="slint-about"){8}else{31};
+#[cfg(not(feature="slint-about"))] const _:()=assert!(INDEX_SIZE<=u8::MAX as usize);
 const INDEX:[Command;INDEX_SIZE]=[
  Command{target:Target::Files,label:b"OPEN FILES",category:b"APP",keywords:b"FILE MANAGER BROWSE FOLDER DOCUMENTS"},
  Command{target:Target::Terminal,label:b"OPEN TERMINAL",category:b"APP",keywords:b"CONSOLE SHELL COMMAND LINE PROMPT"},
@@ -513,6 +514,60 @@ impl Palette{
    display[13]+=self.count.div_ceil(PAGE_SIZE) as u8;
   }
   display
+ }
+}
+
+#[cfg(all(test,not(feature="slint-about")))]
+mod packed_rank_contract {
+ use super::*;
+ fn reference(query:&[u8],scope:u8,matching:u8,sort:u8,aliases:bool)->Vec<Command>{
+  let mut expected=Vec::new();
+  for weight in (1..=4).rev(){for entry in INDEX{
+   if scope_allows(entry,scope)&&score(entry,query,matching,aliases)==weight{expected.push(entry);}
+  }}
+  if sort!=0{expected.sort_by(|a,b|if sort==1{a.label.cmp(b.label)}else{b.label.cmp(a.label)});}
+  expected
+ }
+ #[test]
+ fn packed_ranking_matches_original_complete_stable_catalog_model(){
+  let mut queries=vec![Vec::new(),b" ".to_vec(),b"NO SUCH VIEW".to_vec(),b"VIEW CONTRAST".to_vec(),b"TERMINAL SHELL".to_vec()];
+  for command in INDEX{
+   for text in [command.label,command.keywords]{
+    queries.push(text[..text.len().min(QUERY_LIMIT)].to_vec());
+    for word in text.split(|&b|b==b' '){
+     let n=word.len().min(QUERY_LIMIT);
+     for i in 1..=n{queries.push(word[..i].to_vec());}
+    }
+   }
+  }
+  queries.sort();queries.dedup();
+  let mut p=Palette::new();
+  for query in &queries{
+   p.bytes.fill(0);p.bytes[..query.len()].copy_from_slice(query);p.len=query.len();p.cursor=p.len;
+   for scope in 0..3{for matching in 0..3{for sort in 0..3{for aliases in [true,false]{
+    p.scope=scope;p.matching=matching;p.sort=sort;p.aliases=aliases;p.page=0;p.refresh();
+    let expected=reference(query,scope,matching,sort,aliases);
+    assert_eq!(p.count,expected.len(),"query={query:?} scope={scope} matching={matching} sort={sort} aliases={aliases}");
+    assert_eq!((0..p.count).map(|i|p.ranked_at(i).unwrap()).collect::<Vec<_>>(),expected);
+    for i in 0..INDEX.len(){assert_eq!(p.has_ranked(INDEX[i]),expected.contains(&INDEX[i]));}
+    for page in 0..expected.len().div_ceil(PAGE_SIZE).max(1){
+     p.page=page;for slot in 0..PAGE_SIZE{assert_eq!(p.item(slot),expected.get(page*PAGE_SIZE+slot).copied());}
+    }
+    assert_eq!(p.ranked_at(p.count),None);
+   }}}}
+  }
+  p.rejected=true;p.refresh();assert_eq!(p.count(),0);assert!(p.ranked_at(0).is_none());assert!(!p.has_ranked(INDEX[0]));
+ }
+ #[test]
+ fn rejected_and_replaced_query_cannot_reuse_stale_catalog_ids(){
+  let mut p=Palette::new();assert!(p.has_ranked(INDEX[0]));
+  for &b in b"WORK AREA USAGE"{p.key(b);}
+  let row=p.single().unwrap();assert_eq!(row.target,Target::WindowOverlap);
+  p.key(b'X');p.key(b'Y');assert!(p.rejected());assert_eq!(p.count(),0);
+  assert_eq!(p.select(row),None);assert!(p.preview().is_none());
+  p.key(8);p.key(8);assert_eq!(p.single(),Some(row));
+  p.key(0);for &b in b"CONSOLE"{p.key(b);}
+  assert_eq!(p.single().unwrap().target,Target::Terminal);assert_eq!(p.select(row),None);
  }
 }
 
