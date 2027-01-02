@@ -195,6 +195,38 @@ pub(crate) enum Refine { Scope, Match, Sort, Alias, Word, Reset, First, Last, Un
  #[cfg(not(feature="slint-about"))] RecoverRules,
  #[cfg(not(feature="slint-about"))] Relax,
 }
+// Session-only explicit query recall. Static result IDs are never stored in
+// the history; replay always runs the same current index and filter policy.
+#[cfg(not(feature="slint-about"))]
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+pub(crate) struct QuerySnapshot{
+ bytes:[u8;QUERY_LIMIT],len:u8,cursor:u8,scope:u8,matching:u8,sort:u8,aliases:bool,rejected:bool,
+}
+#[cfg(not(feature="slint-about"))]
+impl QuerySnapshot{
+ pub(crate) fn query(&self)->&[u8]{&self.bytes[..usize::from(self.len)]}
+ pub(crate) fn summary(self)->[u8;13]{
+  let mut out=*b"A S B ALIASES";
+  out[0]=b"APV"[self.scope as usize];
+  out[2]=b"SPE"[self.matching as usize];
+  out[4]=b"BAZ"[self.sort as usize];
+  if !self.aliases{out[6..].copy_from_slice(b"NO ALIA");}
+  out
+ }
+}
+#[cfg(not(feature="slint-about"))]
+#[derive(Clone,Default)]
+pub(crate) struct QueryHistory{items:[Option<QuerySnapshot>;4]}
+#[cfg(not(feature="slint-about"))]
+impl QueryHistory{
+ pub(crate) fn item(&self,slot:usize)->Option<QuerySnapshot>{self.items.get(slot).copied().flatten()}
+ pub(crate) fn remember(&mut self,entry:QuerySnapshot){
+  if entry.rejected||trim_spaces(entry.query()).is_empty(){return;}
+  let last=self.items.iter().position(|&value|value==Some(entry)).unwrap_or(3);
+  self.items.copy_within(..last,1);self.items[0]=Some(entry);
+ }
+ pub(crate) fn clear(&mut self){self.items.fill(None);}
+}
 #[derive(Clone)]
 pub(crate) struct Palette{
  bytes:[u8;QUERY_LIMIT],len:usize,count:usize,page:usize,
@@ -273,6 +305,24 @@ impl Palette{
  pub(crate) fn cancel_preview(&mut self){self.preview=None;}
  pub(crate) fn query(&self)->&[u8]{&self.bytes[..self.len]}
  pub(crate) fn count(&self)->usize{self.count}
+ #[cfg(not(feature="slint-about"))]
+ pub(crate) fn snapshot(&self)->QuerySnapshot{
+  QuerySnapshot{bytes:self.bytes,len:self.len as u8,cursor:self.cursor as u8,scope:self.scope,matching:self.matching,sort:self.sort,aliases:self.aliases,rejected:self.rejected}
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(crate) fn successful_query(&self,command:Command)->Option<QuerySnapshot>{
+  if self.rejected||trim_spaces(self.query()).is_empty()||!self.has_ranked(command){return None;}
+  let mut saved=self.snapshot();saved.cursor=saved.len;Some(saved)
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(crate) fn recall_query(&mut self,saved:QuerySnapshot){
+  self.bytes=saved.bytes;self.len=usize::from(saved.len);self.cursor=usize::from(saved.cursor);
+  self.scope=saved.scope;self.matching=saved.matching;self.sort=saved.sort;
+  self.aliases=saved.aliases;self.rejected=saved.rejected;
+  self.preview=None;self.page=0;self.before_clear=None;self.previous_edit=None;
+  self.edit_undone=false;self.previous_rules=None;self.rules_undone=false;self.refresh();
+ }
+
  #[cfg(not(feature="slint-about"))]
  pub(crate) fn next_rule_preview(&self,action:Refine)->Option<[u8;15]>{
   if self.preview.is_some()||self.rejected{return None;}
