@@ -233,3 +233,21 @@ retain legitimate empty rows, the document-face flags and every
 selection mask in both host profiles. CI verifies complete records and
 exact equality before the pre-existing physical-input QEMU journey.
 These host receipts are not a replacement for guest acceptance.
+
+### QEMU harness: fresh captures and bounded idle polling
+
+A screendump now has to create a fresh sibling file. The harness validates
+the complete P6 payload and only then replaces the scenario capture, so a
+missing or malformed dump cannot be satisfied by an earlier screenshot.
+The prior frame and malformed pending sample remain available on failure.
+
+The serial drain preserves the full requested settle interval, the
+append-only serial transcript, split fatal-marker checks and output cap.
+Each selector timeout is bounded by the remaining time instead of
+overshooting by an additional full poll. An idle-pipe host benchmark
+(`tools/benchmark_serial_drain.py --duration 0.1 --repeats 5`, seven
+alternating baseline/candidate pairs) measured median 160.39 ms before
+and 100.39 ms after, with every sample at least the requested 100 ms.
+This is a host-idle polling result, not a measured QEMU runtime reduction.
+The physical guest path retains fresh per-event acknowledgments, explicit
+settle times and the complete screenshot and storage checks.
