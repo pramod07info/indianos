@@ -1,6 +1,6 @@
 //! PID2's authenticated, read-only browser for its existing client surface.
 use crate::{app_pixel_call, desktop_pixels::{Dirty, State}, file_handle_call, files_shared_listing,
-    files_browser::{Browser, ChangeKind, Entry, ListingChange, Scope, NO_CHANGE_SELECTION, ViewLabel, reader::{collect_snapshot, lines::LineFilter, JumpUnit, MatchRule, RangeEncoding, RangeSource, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, shortlist_batch_fields, shortlist_order_fields, shortlist_help_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_rule_detail_fields, saved_view_entry_fields, overview_fields, view_choice, sort_mode_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
+    files_browser::{Browser, FilterDraft, FilterEdit, ChangeKind, Entry, ListingChange, Scope, NO_CHANGE_SELECTION, ViewLabel, reader::{collect_snapshot, lines::LineFilter, JumpUnit, MatchRule, RangeEncoding, RangeSource, Reader, LIMIT, PAGE_ROWS, compare::Filter, inspect::{Class, Scope as InspectScope}}}, terminal_fs::MAX_NAME, files_browser_view::{fields, extra_fields, reader_fields, bookmark_fields, shortlist_fields, shortlist_batch_fields, shortlist_order_fields, shortlist_help_fields, entry_rule_fields, saved_view_fields, saved_view_options_fields, saved_view_recovery_fields, saved_view_update_rules_fields, saved_view_current_fields, saved_view_preview_fields, saved_view_name_fields, saved_view_change_fields, saved_view_impact_fields, saved_view_criteria_fields, saved_view_rule_detail_fields, saved_view_entry_fields, overview_fields, view_choice, sort_mode_fields, jump_result_fields, extension_group_fields, listing_change_fields, listing_change_summary_fields, ListingStatus, Page, FIELD_HEIGHT, FIELD_ROWS, FIELD_WIDTH, FIELD_X, OVERLAY_HEIGHT},
     gui_protocol::{Command, COMMAND_LIMIT}, pixel_protocol::{Request, NATIVE_CANVAS_WIDTH, PUBLISH_CANVAS},
     r029_command, APP_CANVAS, APP_PIXELS_REGISTERED, FILES_INK, call};
 
@@ -14,7 +14,7 @@ pub struct Pane {
     model: Browser,
     listing_status: ListingStatus,
     pub active: bool,
-    filter_draft: Option<([u8; MAX_NAME], usize, Option<Entry>)>,
+    filter_draft: Option<FilterDraft>,
     page: Page,
     listing_tool_index: usize,
     view_name: ViewLabel,
@@ -467,15 +467,11 @@ impl Pane {
         }
         if key == 0 {
             *self = Self::new();
-        } else if let Some(before) = self.filter_draft {
-            match key {
-                b'\t' | b'\n' => self.filter_draft = None,
-                0x10 => {
-                    self.model.restore(before);
-                    self.filter_draft = None;
-                    self.set_preview(b"FILTER EDIT CANCELED");
-                }
-                k => { self.model.filter_key(k); self.preview_len = 0; }
+        } else if let Some(mut draft)=self.filter_draft {
+            match draft.edit(&mut self.model,key){
+                FilterEdit::Accepted=>self.filter_draft=None,
+                FilterEdit::Canceled=>{self.filter_draft=None;self.set_preview(b"FILTER EDIT CANCELED");},
+                FilterEdit::Continue=>{self.filter_draft=Some(draft);self.preview_len=0;}
             }
         } else if matches!(self.page, Page::BookmarkRules | Page::ShortlistRules) {
             self.entry_rule_key(key);
@@ -681,7 +677,7 @@ impl Pane {
         } else {
             match key {
                 b'v' => *self = Self::new(),
-                b'f' => { self.filter_draft = Some(self.model.snapshot()); self.preview_len = 0; },
+                b'f' => { self.filter_draft = Some(FilterDraft::begin(&self.model)); self.preview_len = 0; },
                 b'1' | b'2' | b'3' => {
                     let (scope, label): (Scope, &[u8]) = match key {
                         b'1' => (Scope::All, b"ALL ENTRIES"),
@@ -1452,6 +1448,7 @@ impl Pane {
             commands[0] = base;
             let preview = if self.preview_len == 0 { SPACE } else { &self.preview[..self.preview_len] };
             for (i, (y, field)) in FIELD_ROWS.iter().copied().zip(match self.page {
+                Page::Listing if self.filter_draft.is_some_and(FilterDraft::rejected)=>crate::files_browser_view::rejected_filter_fields(&self.model),
                 Page::Listing => fields(&self.model, self.listing_status, self.filter_draft.is_some(), preview),
                 Page::Bookmark => bookmark_fields(&self.model, self.listing_status, preview),
                 Page::Shortlist => shortlist_fields(&self.model, self.listing_status, preview),

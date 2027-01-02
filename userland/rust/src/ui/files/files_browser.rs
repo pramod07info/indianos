@@ -8,6 +8,36 @@ pub use crate::terminal_fs::shared_listing::{Entry, Error as ListingError, BYTE_
 use crate::terminal_fs::shared_listing::{self, ROW_LIMIT as CAPACITY};
 
 const PAGE_SIZE: usize = 3;
+
+fn filter_byte(key:u8)->bool{
+    key.is_ascii_alphanumeric()||matches!(key,b'.'|b'-'|b'_')
+}
+
+#[derive(Clone,Copy)]
+pub struct FilterDraft{
+    before:([u8;MAX_NAME],usize,Option<Entry>),
+    rejected:bool,
+}
+#[derive(Clone,Copy,PartialEq,Eq)]
+pub enum FilterEdit{Continue,Accepted,Canceled}
+impl FilterDraft{
+    pub fn begin(browser:&Browser)->Self{Self{before:browser.snapshot(),rejected:false}}
+    pub fn rejected(self)->bool{self.rejected}
+    pub fn edit(&mut self,browser:&mut Browser,key:u8)->FilterEdit{
+        match key{
+            0x10=>{browser.restore(self.before);FilterEdit::Canceled},
+            b'\t'|b'\n' if !self.rejected=>FilterEdit::Accepted,
+            8|127 if self.rejected=>{self.rejected=false;FilterEdit::Continue},
+            _=>{
+                if !self.rejected{
+                    if filter_byte(key)&&browser.query().len()==MAX_NAME{self.rejected=true;}
+                    else{browser.filter_key(key);}
+                }
+                FilterEdit::Continue
+            }
+        }
+    }
+}
 pub const SHORTLIST_LIMIT: usize = 3;
 pub const VIEW_SLOTS: usize = 2;
 pub const VIEW_LABEL_LIMIT: usize = 12;
@@ -896,7 +926,7 @@ impl Browser {
         match key {
             0 => self.query_len = 0,
             8 | 127 => self.query_len = self.query_len.saturating_sub(1),
-            k if self.query_len < MAX_NAME && (k.is_ascii_alphanumeric() || matches!(k, b'.' | b'-' | b'_')) => {
+            k if self.query_len < MAX_NAME && filter_byte(k) => {
                 self.query[self.query_len] = k.to_ascii_lowercase();
                 self.query_len += 1;
             }

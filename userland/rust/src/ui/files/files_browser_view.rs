@@ -102,6 +102,18 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
     lines
 }
 
+/// Overlong input is not an accepted shorter search. Suppress all
+/// selectable rows and the Done control until explicit recovery/cancel.
+pub fn rejected_filter_fields(browser:&Browser)->[Field;FIELD_ROWS.len()]{
+    let mut rows=[Field::new();FIELD_ROWS.len()];
+    rows[0].push(b"FIND REJECTED");
+    rows[1].push(b"FIND ");rows[1].push(browser.query());
+    rows[2].push(b"MAX 15 CHARACTERS");
+    rows[3].push(b"NO RESULTS ACCEPTED");
+    rows[6].push(b"BS RECOVER UP CANCEL");
+    rows
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Page { Listing, Bookmark, Shortlist, ShortlistBatch(ShortlistPlan), ShortlistOrder(ShortlistOrderPlan), ShortlistHelp, BookmarkRules, ShortlistRules, SavedViews, SavedViewPreview, SavedViewOptions, SavedViewRecovery, SavedViewUpdateRules, SavedViewCurrent, SavedViewName, SavedViewChange { clear: bool, done: bool }, SavedViewImpact, SavedViewCriteria, SavedViewRuleDetail(bool,bool), SavedViewShown, SavedViewHidden, Overview, ViewChoices(u8), JumpResult, ExtensionGroups, ListingChanges, ListingChangeSummary, Details, Help, HelpKeys, HelpTools, Reader, ReaderInfo, ReaderLines, ReaderLineFilter(u8,Option<(usize,LineFilter)>), ReaderLineList(usize,LineFilter), ReaderLineRange(usize,LineFilter), ReaderHelp, ReaderMore, ReaderJump, ReaderTrail(usize), ReaderSearch, ReaderSearchRules(u8), ReaderMatches, ReaderMatchRange, ReaderRange, ReaderRangePreview(RangeEncoding,usize,RangeSource), ReaderChecksum{range:bool,from_range:bool}, ReaderPreviewChecksum(RangeEncoding,usize,RangeSource), ReaderCompare, ReaderCompareInfo, ReaderCompareChecksum, ReaderCompareReplace, ReaderCompareClear, ReaderCompareRun, ReaderCompareHelp, ReaderCompareMore, ReaderInspect, ReaderInspectDetail, ReaderInspectOccurrences, ReaderInspectMark, ReaderInspectRun, ReaderInspectFilter, ReaderInspectFilterMore, ReaderInspectTotals, ReaderInspectPercent, ReaderInspectHelp }
 impl Page {
