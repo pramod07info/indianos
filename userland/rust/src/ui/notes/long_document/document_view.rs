@@ -69,7 +69,8 @@ pub(super) fn stream_page(bytes:&[u8],start:usize)->StreamPage{
 }
 pub(super) fn stream_offset(bytes:&[u8],row:usize,column:usize)->Option<usize>{
     let span=RowStream::new(bytes).nth(row)?;
-    (column<=usize::from(span.end-span.start)).then_some(usize::from(span.start)+column)
+    if column>usize::from(span.end-span.start){return None;}
+    Some(usize::from(span.start)+column)
 }
 #[derive(Clone,Copy)]
 pub struct BoundedLayout<const ROWS:usize>{rows:[Row;ROWS],count:usize,length:usize}
@@ -149,6 +150,10 @@ mod tests{
             for row in 0..=complete.rows().len(){for col in 0..=21{
                 assert_eq!(stream_offset(text,row,col),complete.offset(row,col));
             }}
+            assert_eq!(stream_offset(text,0,usize::MAX),None);
+            assert_eq!(stream_offset(text,usize::MAX,0),None);
+            let last=stream_page(text,usize::MAX);
+            assert_eq!(last.rows,[complete.rows().last().copied(),None]);
         }
     }
     #[test]
