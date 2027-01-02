@@ -955,6 +955,66 @@ mod tests{
    }
   }
  }
+ #[test]fn native_custom_block_editor_and_fit_preserve_registers_focus_and_exact_pixels(){
+  use super::super::{Manager,HIGH_CONTRAST,desktop_accessibility_extra,font};
+  for (width,height) in [(640u16,480u16),(1280,800)]{
+   for large in [false,true]{
+    let mut wire=[0u8;64];wire[..4].copy_from_slice(b"IWM1");wire[4..8].copy_from_slice(&1u32.to_le_bytes());
+    wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());wire[12]=1;
+    for (at,x,y) in [(16,45u16,75u16),(32,290,170)]{
+     for (off,v) in [(0,x),(2,y),(4,320),(6,240)]{wire[at+off..at+off+2].copy_from_slice(&v.to_le_bytes());}wire[at+8]=1;
+    }
+    wire[48..50].copy_from_slice(&(width-8).to_le_bytes());wire[50..52].copy_from_slice(&100u16.to_le_bytes());
+    let mut m=Manager::new(&wire).unwrap();let windows=m.frame.windows;m.control(b"Ka").unwrap();m.settings=Some(SettingsPage::Capacity);
+    if large{m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    let click=|m:&mut Manager,x:u16,y:u16|{let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();for buttons in [1,0]{m.control(&[b'M',a,b,c,d,buttons]).unwrap();}};
+    let verify=|m:&mut Manager,fields:&[(usize,u16,usize,&[u8])]|{
+     let [a,b]=(width-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+     for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+      m.access=access;
+      for &(x,off,span,label) in fields{
+       let scale=if large&&label.len()*18<=span{3}else{2};let pitch=if label.len()*6*scale<=span{scale*6}else{5*scale+1};
+       for dy in 0..if large{21}else{14}{
+        let mut row=vec![0;usize::from(width)];m.render_row(height-off+dy as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+        for dx in 0..span{let i=dx/pitch;let bit=dx%pitch;let lit=i<label.len()&&bit<5*scale&&font::glyph(label[i])[dy/if large{3}else{2}]&(1<<(4-bit/scale))!=0;
+         assert_eq!(row[x+dx]==ink,lit,"custom block {width} {label:?} {dx},{dy}");}
+       }
+      }
+     }
+    };
+    m.capacity=Capacity::seeded(1025);m.capacity.apply(Key::Swap);digits(&mut m.capacity,b"2");m.capacity.apply(Key::Unit(Unit::Kib));m.capacity.apply(Key::Family);m.capacity.apply(Key::Swap);
+    m.capacity.apply(Key::Overview);m.capacity.apply(Key::PlanOpen);m.capacity.apply(Key::BlockOpen);
+    let before=m.capacity;
+    click(&mut m,200,height-62);assert_eq!(m.launcher_focus,Some(0));assert!(m.capacity.block_custom.is_some());
+    verify(&mut m,&[(174,254,168,b"512"),(186,230,156,b"UNCHANGED")]);
+    m.control(b"K\n").unwrap();assert_eq!(m.capacity,before);assert_eq!(m.launcher_focus,Some(7));
+    click(&mut m,200,height-62);click(&mut m,310,height-155);
+    for &d in b"1048577"{m.control(&[b'U',d]).unwrap();}
+    verify(&mut m,&[(174,254,168,b"104857"),(186,230,156,b"DEL OR CLR")]);
+    m.control(b"U6").unwrap();assert!(m.capacity.block_custom.unwrap().rejected);
+    m.control(b"U\x08").unwrap();m.control(b"U6").unwrap();
+    verify(&mut m,&[(174,254,168,b"1048576"),(186,230,156,b"READY")]);
+    click(&mut m,270,height-62);assert_eq!(m.capacity.block_size().unwrap().bytes(),1048576);
+    assert!(m.capacity.block_custom.is_none());assert_eq!(m.launcher_focus,Some(7));
+    verify(&mut m,&[(42,231,300,b"1025"),(138,208,204,b"1048576"),(138,185,204,b"1"),(42,139,300,b"TOT 1048576")]);
+    click(&mut m,317,height-278);assert_eq!(m.launcher_focus,Some(0));assert!(m.capacity.block_fit_review);
+    verify(&mut m,&[(42,254,300,b"REVERSE LIMIT"),(42,231,300,b"2000"),(42,208,300,b"FORWARD PADDED"),(42,185,300,b"1048576"),(42,162,300,b"PADDED SHORTFALL"),(42,139,300,b"1046576")]);
+    click(&mut m,100,height-62);assert_eq!(m.launcher_focus,Some(6));
+    let custom=m.capacity;click(&mut m,100,height-62);
+    verify(&mut m,&[(42,254,300,b"PRESET BLOCK BYTES"),(42,208,96,b"512"),(138,208,204,b"3")]);
+    click(&mut m,310,height-62);assert_eq!(m.capacity,custom);
+    click(&mut m,200,height-62);click(&mut m,310,height-155);m.control(b"U0").unwrap();
+    verify(&mut m,&[(174,254,168,b"0"),(186,230,156,b"ZERO INVALID")]);
+    assert!(!m.capacity.enabled(Key::BlockCustomApply));click(&mut m,100,height-62);assert_eq!(m.capacity,custom);
+    click(&mut m,200,height-62);click(&mut m,310,height-155);for &d in b"1000"{m.control(&[b'U',d]).unwrap();}
+    click(&mut m,270,height-62);assert_eq!(m.capacity.block_size().unwrap().bytes(),1000);
+    click(&mut m,317,height-278);verify(&mut m,&[(42,185,300,b"2000"),(42,162,300,b"PADDED SPARE"),(42,139,300,b"0")]);
+    click(&mut m,100,height-62);click(&mut m,310,height-62);
+    assert_eq!(m.capacity.plan,before.plan);assert_eq!(m.capacity.value,before.value);assert_eq!(m.capacity.other,before.other);
+    assert_eq!(m.frame.windows,windows);
+   }
+  }
+ }
  #[test]fn planning_uses_existing_overview_and_keeps_both_registers_and_family(){
   use super::super::{Manager,HIGH_CONTRAST,desktop_accessibility_extra,font};
   for (width,height) in [(640u16,480u16),(1280,800)]{
