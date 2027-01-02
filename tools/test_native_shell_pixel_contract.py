@@ -397,6 +397,18 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(returned,"converter-binary-dec","2147483649")
     for name in ("converter-duration-review","converter-duration-inert"):
         verify_converter_duration_review(frame(name),4294967295)
+    for name,heading,result,status in (("overflow","REVIEW ADD","NONE","TOTAL OUT OF RANGE"),
+                                       ("subtract","REVIEW SUB","4294967294","READY TO APPLY")):
+        review=frame("converter-duration-math-"+name)
+        verify_text_pixels(review,"converter-math-heading",heading)
+        for i,value in enumerate(("4294967295","1",result)):
+            verify_text_pixels(review,"converter-math-value",value,(0,23*i))
+        verify_text_pixels(review,"converter-math-status",status)
+        verify_text_pixels(review,"converter-math-policy","NO CLOCK READ")
+    verify_text_pixels(frame("converter-duration-math-edit-back"),"converter-math-operand-total","1")
+    for name,value in (("applied","4294967294"),("undone","4294967295"),("redone","4294967294"),("restored","4294967295")):
+        verify_text_pixels(frame("converter-duration-math-"+name),"converter-input",value)
+    verify_text_pixels(frame("converter-duration-math-applied"),"converter-status","UNDO TO 4294967295")
     returned=frame("converter-duration-return")
     verify_text_pixels(returned,"converter-input","4294967295")
     verify_text_pixels(returned,"converter-output","1193046H 28M 15S")

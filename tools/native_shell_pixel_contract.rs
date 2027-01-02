@@ -383,6 +383,15 @@ fn main(){
         click(&mut m,310,h-186);capture(&mut m,out,"converter-duration-review");
         for &byte in b"1xn"{m.control(&[b'U',byte]).expect("inert duration input");}
         capture(&mut m,out,"converter-duration-inert");
+        click(&mut m,227,h-62);click(&mut m,88,h-62);click(&mut m,310,h-93);m.control(b"U1").expect("duration offset");
+        click(&mut m,270,h-62);capture(&mut m,out,"converter-duration-math-overflow");
+        key(&mut m,b'\n');capture(&mut m,out,"converter-duration-math-edit-back");
+        click(&mut m,230,h-93);click(&mut m,270,h-62);capture(&mut m,out,"converter-duration-math-subtract");
+        click(&mut m,100,h-62);capture(&mut m,out,"converter-duration-math-applied");
+        click(&mut m,230,h-93);capture(&mut m,out,"converter-duration-math-undone");
+        click(&mut m,230,h-93);capture(&mut m,out,"converter-duration-math-redone");
+        click(&mut m,230,h-93);capture(&mut m,out,"converter-duration-math-restored");
+        click(&mut m,310,h-186);
         click(&mut m,310,h-62);capture(&mut m,out,"converter-duration-return");
         click(&mut m,310,h-124);click(&mut m,150,h-93);click(&mut m,270,h-62);
         capture(&mut m,out,"duration-zero-applied");
