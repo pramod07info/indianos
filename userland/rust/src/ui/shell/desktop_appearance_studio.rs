@@ -867,6 +867,37 @@ const GALLERY_DARK:[LauncherChoice;7]=[
 #[cfg(test)]
 mod tests{
  use super::*;
+ #[cfg(not(feature="slint-about"))]
+ #[test]
+ fn five_wallpaper_modes_cycle_with_exact_symmetric_endpoints(){
+  let mut draft=StyleSpec::default();
+  for mode in 0..5{
+   assert_eq!(draft.wallpaper,mode);
+   for height in [480u32,800,1080,1600,801]{
+    let span=height-1;
+    for y in 0..height{
+     let actual=draft.wallpaper_position(y,span);
+     let expected=match mode{
+      3|4=>{
+       let distance=u64::from(if y<=span/2{y}else{span-y});
+       let weighted=(distance*u64::from(span)/u64::from(span/2)) as u32;
+       if mode==4{span-weighted}else{weighted}
+      },
+      _=>y,
+     };
+     assert_eq!(actual,expected);assert!(actual<=span);
+     if mode>=3{assert_eq!(actual,draft.wallpaper_position(span-y,span));}
+    }
+    if mode>=3{
+     assert_eq!(draft.wallpaper_position(0,span),if mode==3{0}else{span});
+     assert_eq!(draft.wallpaper_position(span/2,span),if mode==3{span}else{0});
+    }
+   }
+   draft.cycle_wallpaper();
+  }
+  assert_eq!(draft.wallpaper,0);
+ }
+
  #[test]
  fn preview_pin_swap_and_apply_are_independent(){
   let mut theme=CrystalLight;
