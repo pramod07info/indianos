@@ -723,7 +723,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                                 "block-count": (138, 185, 204), "block-padding": (138, 162, 204),
                                 "block-total": (42, 139, 300), "block-compare-heading": (42, 254, 300),
                                 "block-compare-mode": (42, 231, 300), "block-compare-size": (42, 208, 96),
-                                "block-compare-value": (138, 208, 204), "block-fit-fields": (42, 254, 300),
+                                "block-compare-value": (138, 208, 204), "block-fit-fields": (42, 254, 300), "block-limit-fields": (42, 254, 300),
                                 "custom-title": (162, 281, 144), "custom-value": (174, 254, 168),
                                 "custom-range": (42, 230, 144), "custom-status": (186, 230, 156),
                                 "unit-counts": (42, 254, 300), "fit-title": (222, 281, 108), "fit-required": (42, 231, 300), "fit-limit": (42, 185, 300),
@@ -7169,6 +7169,14 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
         verify_text_pixels(missing_block,"capacity-block-fit-fields",label,(0,23*i))
     press("ret",selected)
     verify_text_pixels(shot("capacity-block-fit-missing-back"),"capacity-block-scale","65536")
+    click(utility_park,(317,height-278));click(utility_park,(270,height-62))
+    missing_counts=shot("capacity-block-limit-missing")
+    verify_text_pixels(missing_counts,"capacity-block-title","BLOCK LIMIT")
+    for i,label in enumerate(("REQUIRED BLOCKS",str((planned_bytes+65535)//65536),"LIMIT WHOLE BLOCKS","NOT AVAILABLE","LIMIT REM BYTES","NOT AVAILABLE")):
+        verify_text_pixels(missing_counts,"capacity-block-limit-fields",label,(0,23*i))
+    press("ret",selected)
+    verify_text_pixels(shot("capacity-block-limit-missing-back"),"capacity-block-fit-fields","CHECK COUNT INPUT",(0,92))
+    click(utility_park,(100,height-62))
     click(utility_park,(200,height-62))
     draft=shot("capacity-custom-block-seeded")
     verify_text_pixels(draft,"capacity-custom-title","CUSTOM BLOCK")
@@ -7334,6 +7342,14 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
         verify_text_pixels(fitted,"capacity-block-fit-fields",label,(0,23*i))
     enter_utility("9","s")
     verify_text_pixels(shot("capacity-block-fit-inert"),"capacity-block-fit-fields",str(padded_block-2000000000),(0,115))
+    click(utility_park,(270,height-62))
+    counts=shot("capacity-block-limit-entered")
+    verify_text_pixels(counts,"capacity-block-title","BLOCK LIMIT")
+    whole,rem=divmod(2000000000,65536)
+    for i,label in enumerate(("REQUIRED BLOCKS",str((planned_bytes+65535)//65536),"LIMIT WHOLE BLOCKS",str(whole),"LIMIT REM BYTES",str(rem))):
+        verify_text_pixels(counts,"capacity-block-limit-fields",label,(0,23*i))
+    click(utility_park,(100,height-62))
+    verify_text_pixels(shot("capacity-block-limit-entered-back"),"capacity-block-fit-fields","PADDED SHORTFALL",(0,92))
     click(utility_park,(100,height-62))
     verify_text_pixels(shot("capacity-block-fit-shortfall-back"),"capacity-block-scale","65536")
     click(utility_park,(270,height-62))
