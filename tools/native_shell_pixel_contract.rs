@@ -270,6 +270,13 @@ fn main(){
 
         let mut m=manager(w,h);
         key(&mut m,b'a');click(&mut m,84,h-90);click(&mut m,84,h-57);
+        click(&mut m,245,h-102);capture(&mut m,out,"wallpaper-baseline");
+        for _ in 0..3{click(&mut m,100,h-157);}
+        capture(&mut m,out,"wallpaper-horizon");
+        click(&mut m,100,h-157);capture(&mut m,out,"wallpaper-glow");
+        click(&mut m,100,h-102);capture(&mut m,out,"wallpaper-canceled");
+        let mut m=manager(w,h);
+        key(&mut m,b'a');click(&mut m,84,h-90);click(&mut m,84,h-57);
         click(&mut m,245,h-102);click(&mut m,86,h-76);
         click(&mut m,86,h-157);click(&mut m,245,h-184);click(&mut m,245,h-157);
         click(&mut m,245,h-210);click(&mut m,90,h-102);
