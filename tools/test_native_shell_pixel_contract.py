@@ -216,7 +216,7 @@ def verify(output: Path, width: int, height: int) -> None:
         verify_text_pixels(integer,"calculator-"+field,value)
 
     verify_action_tooltip(frame("status-tooltip-hover"),width-248,49,"DESKTOP STATUS")
-    verify_text_pixels(frame("status-tooltip-hover"),"desktop-active-app","FILES ACTIVE")
+    verify_text_pixels(frame("status-tooltip-cleared"),"desktop-active-app","FILES ACTIVE")
     if frame("status-tooltip-cleared")!=frame("status-tooltip-before"):
         raise AssertionError("Status tooltip changed persistent desktop state")
     verify_text_pixels(frame("status-tooltip-open"),"status-tray-title","DESKTOP STATUS")
@@ -447,6 +447,13 @@ def verify(output: Path, width: int, height: int) -> None:
     for i,value in enumerate(("7","0","2","7","0","2")):
         verify_text_pixels(stats,f"calculator-stats-{i}",value)
     verify_text_pixels(frame("calculator-statistics-back"),"settings-title","CALC SUMMARY")
+    verify_text_pixels(frame("unit-conversions-search"),"search-files","UNIT CONVERSIONS",(0,-85))
+    verify_text_pixels(frame("unit-conversions-opened"),"settings-title","UNIT CONVERTER")
+    verify_text_pixels(frame("unit-conversions-edit"),"settings-title","DECIMAL CALC")
+    verify_text_pixels(frame("unit-conversions-direct"),"settings-title","UNIT CONVERTER")
+    verify_text_pixels(frame("unit-conversions-value"),"unit-review-result","212")
+    verify_text_pixels(frame("unit-conversions-return"),"settings-title","DECIMAL CALC")
+    verify_text_pixels(frame("unit-conversions-return"),"decimal-calc-value","100")
     verify_text_pixels(frame("unit-extra-menu"),"settings-title","ADDITIONAL UNITS")
     for name,forward,reverse in (("grams","3.527","2834.952"),("millilitres","3.381","2957.352"),
                                  ("pressure","1","10000"),("energy","360","27.777")):

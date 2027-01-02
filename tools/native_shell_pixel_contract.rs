@@ -211,6 +211,17 @@ fn main(){
         status.control(&[b'P',1]).expect("real focus invalidation");
         capture(&mut status,out,"focus-layout-pin-stale");
 
+        let mut units=manager(w,h);
+        key(&mut units,b'a');key(&mut units,b's');click(&mut units,260,h-240);
+        query(&mut units,b"unit conversions");capture(&mut units,out,"unit-conversions-search");
+        key(&mut units,b'\n');capture(&mut units,out,"unit-conversions-opened");
+        click(&mut units,100,h-58);capture(&mut units,out,"unit-conversions-edit");
+        for &k in b"100"{units.control(&[b'U',k]).expect("unit conversion entry");}
+        click(&mut units,230,h-278);capture(&mut units,out,"unit-conversions-direct");
+        click(&mut units,100,h-236);capture(&mut units,out,"unit-conversions-value");
+        click(&mut units,100,h-90);click(&mut units,100,h-58);
+        capture(&mut units,out,"unit-conversions-return");
+
         let mut decimal=manager(w,h);
         key(&mut decimal,b'a');key(&mut decimal,b's');click(&mut decimal,260,h-240);
         query(&mut decimal,b"math");key(&mut decimal,b'\n');
