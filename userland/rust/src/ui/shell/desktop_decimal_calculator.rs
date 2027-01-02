@@ -1437,6 +1437,32 @@ mod tests{
    assert_eq!(m.decimal_calculator,before);
   }
  }
+ #[test]fn third_unit_page_keyboard_and_pointer_preserve_value_and_exact_return_focus(){
+  use super::super::SettingsPage;
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=native_fixture(w,h);click_native(&mut m,205,h-274);
+   m.control(b"U1").unwrap();let before=m.decimal_calculator;
+   click_native(&mut m,310,h-274);click_native(&mut m,250,h-58);click_native(&mut m,250,h-90);
+   click_native(&mut m,250,h-90);
+   assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitExtra)));
+   for (slot,pair) in UnitPair::ALL[8..].iter().copied().enumerate(){
+    click_native(&mut m,100,h-236+34*slot as u16);
+    assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitDetail(pair,false))));
+    click_native(&mut m,250,h-58);assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitFormula(pair,false))));
+    click_native(&mut m,100,h-90);click_native(&mut m,250,h-90);
+    assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitDetail(pair,true))));
+    click_native(&mut m,100,h-90);assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitExtra)));
+    assert_eq!(m.launcher_focus,Some(slot));assert_eq!(m.decimal_calculator,before);
+   }
+   click_native(&mut m,100,h-90);assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitMore)));
+   assert_eq!(m.launcher_focus,Some(5));
+   m.control(b"K\n").unwrap();assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitExtra)));
+   click_native(&mut m,100,h-134);assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitDetail(UnitPair::WattHoursKilojoules,false))));
+   click_native(&mut m,100,h-58);assert!(m.settings==Some(SettingsPage::DecimalCalculator));
+   assert_eq!(m.decimal_calculator.memory_input(),Some(3600));
+   assert!(m.decimal_calculator.recover_transform());assert_eq!(m.decimal_calculator.entry_state(),before.entry_state());
+  }
+ }
  #[test]fn unit_formula_is_read_only_reversible_and_draws_exact_factor_at_both_sizes(){
   use super::super::{SettingsPage,font,HIGH_CONTRAST,STRONG_FOCUS};
   for (w,h) in [(640u16,480u16),(1280,800)]{
