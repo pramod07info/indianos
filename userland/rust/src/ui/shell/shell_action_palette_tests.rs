@@ -2625,3 +2625,32 @@ fn pointer_cue_is_absent_on_disabled_recipe_and_confirmation_controls(){
  point(&mut m,(x+wc/2)as u16,y as u16);assert_eq!(pixel(&m,(x+2)as usize,y as u16),baseline);
  assert!(m.session.is_some());
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn title_control_hover_respects_topmost_window_and_never_changes_focus_until_click(){
+ let mut m=manager();let mut frame=m.frame;frame.width=1280;frame.height=800;
+ frame.windows[0]=WindowFrame{x:45,y:75,width:320,height:240,minimized:false};
+ frame.windows[1]=WindowFrame{x:320,y:70,width:320,height:240,minimized:false};frame.front=2;
+ frame.pointer_x=1272;frame.pointer_y=100;m=Manager::new(&frame.wire()).unwrap();
+ let motion=|m:&mut Manager,x:u16,y:u16,buttons:u8|{let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();m.control(&[b'M',a,b,c,d,buttons]).unwrap();};
+ let pixel=|m:&Manager,x:i32,y:i32|{let mut row=vec![0;1280];m.render_row(y as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();row[x as usize]};
+ let (left,top)=title_action(frame.windows[0],FILES_MINIMIZE_RIGHT);
+ let before=pixel(&m,left+2,top+14);let windows=m.frame.windows;
+ motion(&mut m,(left+12)as u16,(top+5)as u16,0);
+ assert_eq!(m.window_at((left+12)as u16,(top+5)as u16),Some(1));
+ assert_eq!(pixel(&m,left+2,top+14),before);
+ motion(&mut m,(left+6)as u16,(top+5)as u16,0);
+ assert_eq!(m.window_at((left+6)as u16,(top+5)as u16),Some(0));
+ assert_eq!(pixel(&m,left+2,top+14),0xf79f3c);assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),2);
+ m.control(b"Ka").unwrap();assert_eq!(pixel(&m,left+2,top+14),before);
+ m.control(b"Ka").unwrap();
+ click(&mut m,(left+6)as u16,(top+5)as u16);
+ assert!(m.frame.windows[0].minimized);assert_eq!(m.front(),2);
+ m.control(b"K1").unwrap();
+ let (left,top)=title_action(m.frame.windows[0],tile_action_right(0));
+ let windows=m.frame.windows;motion(&mut m,(left+9)as u16,(top+9)as u16,0);
+ assert_eq!(pixel(&m,left+2,top+14),0xf79f3c);assert_eq!(m.frame.windows,windows);
+ click(&mut m,(left+9)as u16,(top+9)as u16);
+ assert!(m.floating.is_some());assert_ne!(m.frame.windows,windows);
+}

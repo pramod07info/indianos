@@ -1596,6 +1596,14 @@ impl Manager{
   #[cfg(feature="slint-about")]
   {let _=slot;true}
  }
+ fn window_at(&self,x:u16,y:u16)->Option<usize>{
+  let front=usize::from(self.frame.front-1);
+  [front,1-front].into_iter().find(|&index|{
+   let w=self.frame.windows[index];
+   !w.minimized&&x>=w.x&&y>=w.y&&u32::from(x)<u32::from(w.x)+u32::from(w.width)
+      &&u32::from(y)<u32::from(w.y)+u32::from(w.height)
+  })
+ }
  fn tile_action_available(&self, window:WindowFrame)->bool{
   window.width>=160&&(self.floating.is_some()||tile_layout(&self.frame).is_some())
  }
@@ -3740,10 +3748,8 @@ impl Manager{
       None if next.frame.launcher=>next.set_launcher(false),
       None=>{
        let front=next.frame.front as usize-1;
-       for index in [front,1-front]{
+       if let Some(index)=next.window_at(x,y){
         let w=next.frame.windows[index];
-        if !w.minimized&&x>=w.x&&y>=w.y&&(x as u32)<w.x as u32+w.width as u32&&
-           (y as u32)<w.y as u32+w.height as u32{
          if Self::minimize_action_right(index,w).is_some_and(|right|title_action_hit(w,right,x,y)){
           next.minimize_window(index);
          }else if next.tile_action_available(w)&&title_action_hit(w,tile_action_right(index),x,y){
@@ -3761,8 +3767,6 @@ impl Manager{
            next.drag=Some((index,x as i32-w.x as i32,y as i32-w.y as i32));
           }
          }
-         break;
-        }
        }
       }
      }
@@ -4003,6 +4007,10 @@ impl Manager{
    // The client callback below remains unconditional for every visible
    // window and scanline, preserving the existing stacking/read contract.
    if !cull||(wy..wy+wh.max(164)).contains(&i32::from(y)){
+  #[cfg(not(feature="slint-about"))]
+  let hover_window=if self.frame.launcher||self.down||self.recovery_release||self.switcher.is_some()
+     ||self.dock_quick.is_some()||self.status_tray.is_open(){None}
+    else{self.window_at(self.frame.pointer_x,self.frame.pointer_y)};
     let mut r=SceneRow{y:i32::from(y),pixels};
     r.fill(x,wy,ww,wh,light);
     // All title fills, focus bars, action hit glyphs and labels are
@@ -4056,6 +4064,11 @@ impl Manager{
      if control_edge{
       r.fill(left,top,TITLE_ACTION_SIZE,1,white);
       r.fill(left,top+TITLE_ACTION_SIZE-1,TITLE_ACTION_SIZE,1,white);
+     #[cfg(not(feature="slint-about"))]
+     if hover_window==Some(slot)&&title_action_hit(w,right,self.frame.pointer_x,self.frame.pointer_y){
+      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
+      r.fill(left+2,top+2,2,TITLE_ACTION_SIZE-4,cue);
+     }
       r.fill(left,top,1,TITLE_ACTION_SIZE,white);
       r.fill(left+TITLE_ACTION_SIZE-1,top,1,TITLE_ACTION_SIZE,white);
      }
@@ -4067,6 +4080,11 @@ impl Manager{
       r.fill(left+4,top+9,2,4,action_ink);
       r.fill(left+10,top+9,2,4,action_ink);
       r.fill(left+4,top+13,8,2,action_ink);
+     #[cfg(not(feature="slint-about"))]
+     if hover_window==Some(slot)&&title_action_hit(w,tile_action_right(slot),self.frame.pointer_x,self.frame.pointer_y){
+      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
+      r.fill(left+2,top+2,2,TITLE_ACTION_SIZE-4,cue);
+     }
      }else{
       // The divided rectangle indicates a reversible side-by-side layout.
       r.fill(left+3,top+5,12,2,action_ink);
