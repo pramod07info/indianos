@@ -868,6 +868,19 @@ mod tests{
   let mut locked=Converter::seeded_bit_review(u32::MAX);let before=locked;
   locked.apply(Key::MathOpen);assert_eq!(locked,before);
  }
+ #[test]fn successful_duration_add_applies_both_parts_once_and_invalidates_old_recovery_only_on_edit(){
+  let mut c=Converter::seeded(3661);c.apply(Key::Mode(Mode::Time));c.apply(Key::TimeReview);
+  c.apply(Key::MathOpen);c.apply(Key::MathChoose(DurationOperation::Add));
+  c.apply(Key::DurationPart(2));c.apply(Key::Digit(1));c.apply(Key::DurationPart(3));c.apply(Key::Digit(5));
+  assert_eq!(c.draft.unwrap().total(),Some(65));assert_eq!(c.value,3661);
+  c.apply(Key::MathReview);assert_eq!(c.math_result(DurationOperation::Add),Some(Ok(3726)));
+  c.apply(Key::MathApply);assert_eq!(c.value,3726);assert_eq!(c.duration_undo,Some((3661,true)));
+  c.apply(Key::MathApply);assert_eq!(c.value,3726);
+  c.apply(Key::DurationUndo);assert_eq!(c.value,3661);assert_eq!(c.duration_redo,Some((3726,true)));
+  c.apply(Key::TimeReview);c.apply(Key::MathOpen);c.apply(Key::MathChoose(DurationOperation::Subtract));c.apply(Key::MathEditCancel);
+  c.apply(Key::BackReview);assert!(c.enabled(Key::DurationRedo));c.apply(Key::DurationRedo);assert_eq!(c.value,3726);
+  c.apply(Key::Digit(0));assert_eq!(c.value,37260);assert!(c.duration_undo.is_none()&&c.duration_redo.is_none());
+ }
  #[test]fn reverse_duration_candidate_is_checked_and_only_apply_replaces_value(){
   let mut c=Converter::seeded(4095);c.apply(Key::Mode(Mode::Time));let original=c;
   c.apply(Key::ComposeDuration);assert_eq!(c.draft.unwrap().parts,[0,1,8,15]);
