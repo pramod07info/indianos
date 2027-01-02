@@ -3,7 +3,7 @@
 //! the added lowercase and punctuation are original 5x7 bitmap shapes.
 //! Legacy shell fields still use font5x7 unchanged.
 
-pub fn glyph(ch:u8)->[u8;7]{
+pub const fn glyph(ch:u8)->[u8;7]{
     match ch{
         b'a'=>[0,0,14,1,15,17,15],
         b'b'=>[16,16,30,17,17,17,30],

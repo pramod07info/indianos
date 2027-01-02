@@ -8,6 +8,37 @@ pub use crate::terminal_fs::shared_listing::{Entry, Error as ListingError, BYTE_
 use crate::terminal_fs::shared_listing::{self, ROW_LIMIT as CAPACITY};
 
 const PAGE_SIZE: usize = 3;
+
+fn filter_byte(key:u8)->bool{
+    key.is_ascii_alphanumeric()||matches!(key,b'.'|b'-'|b'_')
+}
+
+#[derive(Clone,Copy)]
+pub struct FilterDraft{
+    before:([u8;MAX_NAME],usize,Option<Entry>),
+    rejected:bool,
+}
+#[derive(Clone,Copy,PartialEq,Eq)]
+pub enum FilterEdit{Continue,Accepted,Canceled}
+impl FilterDraft{
+    pub fn begin(browser:&Browser)->Self{Self{before:browser.snapshot(),rejected:false}}
+    pub fn rejected(self)->bool{self.rejected}
+    pub fn edit(&mut self,browser:&mut Browser,key:u8)->FilterEdit{
+        match key{
+            0x10=>{browser.restore(self.before);FilterEdit::Canceled},
+            0x0e=>{browser.filter_key(0);self.rejected=false;FilterEdit::Continue},
+            b'\t'|b'\n' if !self.rejected=>FilterEdit::Accepted,
+            8|127 if self.rejected=>{self.rejected=false;FilterEdit::Continue},
+            _=>{
+                if !self.rejected{
+                    if filter_byte(key)&&browser.query().len()==MAX_NAME{self.rejected=true;}
+                    else{browser.filter_key(key);}
+                }
+                FilterEdit::Continue
+            }
+        }
+    }
+}
 pub const SHORTLIST_LIMIT: usize = 3;
 pub const VIEW_SLOTS: usize = 2;
 pub const VIEW_LABEL_LIMIT: usize = 12;
@@ -178,6 +209,7 @@ pub struct Browser {
     view_swap_undo: Option<u8>,
     jump_input: [u8; 2],
     jump_len: usize,
+    jump_rejected: bool,
     listing_baseline: Option<[Option<Entry>; CAPACITY]>,
 }
 
@@ -190,7 +222,7 @@ impl Browser {
             shortlist: [None; SHORTLIST_LIMIT], shortlist_cursor: 0, removed_shortlist: None, priority_undo: None, shortlist_snapshot_undo: None,
             views: [None; VIEW_SLOTS], view_cursor: 0, view_labels: [ViewLabel::empty(); VIEW_SLOTS],
             previous_listing: None, previous_preset: None, view_swap_undo: None,
-            jump_input: [0; 2], jump_len: 0, listing_baseline: None,
+            jump_input: [0; 2], jump_len: 0, jump_rejected:false, listing_baseline: None,
         }
     }
 
@@ -240,7 +272,7 @@ impl Browser {
         if !self.entries.contains(&Some(mark)) {
             return b"BOOKMARK NOT PRESENT";
         }
-        if !self.ordered_matches().0.contains(&Some(mark)) {
+        if !self.entry_visible(mark) {
             return b"BOOKMARK FILTERED";
         }
         self.selected = Some(mark);
@@ -251,7 +283,7 @@ impl Browser {
         self.mark.is_some_and(|entry| self.entries.contains(&Some(entry)))
     }
     pub fn mark_visible(&self) -> bool {
-        self.mark.is_some_and(|entry| self.ordered_matches().0.contains(&Some(entry)))
+        self.mark.is_some_and(|entry| self.entry_visible(entry))
     }
     /// Explicit reveal is distinct from J, which never changes filters.
     pub fn reveal_mark(&mut self) -> Result<bool, &'static [u8]> {
@@ -260,7 +292,7 @@ impl Browser {
         Ok(self.reveal_entry(entry))
     }
     fn reveal_entry(&mut self, entry: Entry) -> bool {
-        let hidden=!self.ordered_matches().0.contains(&Some(entry));
+        let hidden=!self.entry_visible(entry);
         if hidden {
             self.previous_listing=Some(self.current_view());
             self.reset_filter();
@@ -272,6 +304,11 @@ impl Browser {
     pub fn entry_blocks(&self, entry: Entry) -> Option<ViewBlocks> {
         self.entries.contains(&Some(entry))
             .then(|| view_blocks(&self.current_view(), &entry, true))
+    }
+    // Membership is not order-dependent; keep exact entry identity and use
+    // the same filter predicates, without sorting the entire listing.
+    fn entry_visible(&self,entry:Entry)->bool{
+        self.entry_blocks(entry).is_some_and(|blocks|!blocks.any())
     }
     pub fn focused_shortlist_entry(&self) -> Option<Entry> {
         self.shortlist[self.shortlist_cursor]
@@ -375,9 +412,11 @@ impl Browser {
     pub fn shortlist_plan(&self) -> ShortlistPlan {
         let mut result=ShortlistPlan{additions:[None;SHORTLIST_LIMIT],missing:0,
             free:SHORTLIST_LIMIT-self.shortlist().2,before:self.shortlist};
-        for entry in self.ordered_matches().0.into_iter().flatten(){
-            if self.shortlist.contains(&Some(entry)){continue;}
-            if result.missing<SHORTLIST_LIMIT{result.additions[result.missing]=Some(entry);}
+        let (ranked,total)=self.rank_ids(&self.current_view(),true);
+        for &id in &ranked[..total]{
+            let entry=self.entries[usize::from(id)];
+            if self.shortlist.contains(&entry){continue;}
+            if result.missing<SHORTLIST_LIMIT{result.additions[result.missing]=entry;}
             result.missing+=1;
         }
         result
@@ -424,14 +463,14 @@ impl Browser {
         let Some(entry) = self.shortlist[self.shortlist_cursor] else {
             return Err(b"SHORTLIST EMPTY");
         };
-        if !self.ordered_matches().0.contains(&Some(entry)) { return Err(b"SHORTLIST FILTERED"); }
+        if !self.entry_visible(entry) { return Err(b"SHORTLIST FILTERED"); }
         self.selected = Some(entry);
         Ok(())
     }
     /// Show whether the focused shortlist entry is already in this view.
     pub fn shortlist_visible(&self) -> bool {
         self.shortlist[self.shortlist_cursor].is_some_and(|entry|
-            self.ordered_matches().0.contains(&Some(entry)))
+            self.entry_visible(entry))
     }
 
     /// Explicitly reveal a hidden entry using the same one-shot listing recovery
@@ -521,9 +560,9 @@ impl Browser {
     /// Forecast matches and focus from the current validated snapshot only.
     pub fn preview_view(&self) -> Option<(usize, Option<Entry>, bool)> {
         let view = self.views[self.view_cursor]?;
-        let (ordered, count) = self.rank_view(&view, true);
-        let retained = view.selected.is_some() && ordered[..count].contains(&view.selected);
-        Some((count, if retained { view.selected } else { ordered[0] }, retained))
+        let (ranked,count)=self.rank_ids(&view,true);
+        let retained=view.selected.is_some_and(|selected|self.entries.contains(&Some(selected))&&!view_blocks(&view,&selected,true).any());
+        Some((count,if retained{view.selected}else{self.entry_for_id(ranked[0])},retained))
     }
 
     pub fn view_label(&self, slot: usize) -> ViewLabel { self.view_labels[slot] }
@@ -547,27 +586,31 @@ impl Browser {
     /// in the same validated snapshot. Reordering changes neither membership count.
     pub fn view_impact(&self) -> Option<[usize; 4]> {
         let view = self.views[self.view_cursor]?;
-        let (active, n) = self.ordered_matches();
-        let (saved, m) = self.rank_view(&view, true);
-        let shared = active[..n].iter().filter(|entry| saved[..m].contains(entry)).count();
-        Some([n, m, m - shared, n - shared])
+        let active=self.current_view();let mut counts=[0;4];
+        for entry in self.entries.iter().flatten(){
+            let a=!view_blocks(&active,entry,true).any();
+            let b=!view_blocks(&view,entry,true).any();
+            counts[0]+=usize::from(a);counts[1]+=usize::from(b);
+            counts[2]+=usize::from(b&&!a);counts[3]+=usize::from(a&&!b);
+        }
+        Some(counts)
     }
 
     /// Enumerate the change in display order using directory entries only.
     /// A cursor beyond the new end after refresh displays the last entry.
     pub fn view_impact_entry(&self, shown: bool, cursor: usize) -> Option<(usize, Option<Entry>)> {
         let view = self.views[self.view_cursor]?;
-        let (active, n) = self.ordered_matches();
-        let (saved, m) = self.rank_view(&view, true);
-        let (source, other) = if shown { (&saved[..m], &active[..n]) } else { (&active[..n], &saved[..m]) };
-        let mut count = 0;
-        let mut entry = None;
-        for &item in source {
-            if other.contains(&item) { continue; }
-            if count <= cursor { entry = item; }
-            count += 1;
+        let active=self.current_view();
+        let (source,other)=if shown{(&view,&active)}else{(&active,&view)};
+        let (ranked,total)=self.rank_ids(source,true);
+        let mut count=0;let mut entry=None;
+        for &id in &ranked[..total]{
+            let item=self.entries[usize::from(id)].as_ref().expect("ranked entry");
+            if !view_blocks(other,item,true).any(){continue;}
+            if count<=cursor{entry=Some(*item);}
+            count+=1;
         }
-        Some((count, entry))
+        Some((count,entry))
     }
 
     pub fn clear_view(&mut self) -> &'static [u8] {
@@ -635,42 +678,63 @@ impl Browser {
 
     // Both counts describe the validated listing snapshot.
     pub fn overview_counts(&self) -> [usize; 4] {
-        let (ordered, _) = self.ordered_matches();
-        let counts = |entries: &[Option<Entry>]| -> [usize; 2] {
-            let mut by_type = [0; 2];
-            for entry in entries.iter().flatten() {
-                by_type[usize::from(entry.directory)] += 1;
-            }
-            by_type
-        };
-        let all = counts(&self.entries);
-        let matched = counts(&ordered);
-        [all[0], all[1], matched[0], matched[1]]
+        let view=self.current_view();
+        let mut counts=[0usize;4];
+        for entry in self.entries.iter().flatten(){
+            let kind=usize::from(entry.directory);
+            counts[kind]+=1;
+            if !view_blocks(&view,entry,true).any(){counts[kind+2]+=1;}
+        }
+        counts
     }
 
-    pub fn clear_result_jump(&mut self) { self.jump_len = 0; }
+    pub fn clear_result_jump(&mut self){self.jump_len=0;self.jump_rejected=false;}
+
+    pub fn result_jump_rejected(&self)->bool{self.jump_rejected}
+
+    /// Preview either end of the current result set without moving focus.
+    /// This explicit choice may recover a rejected numeric input.
+    pub fn preview_result_edge(&mut self,last:bool)->bool{
+        let count=self.matched_count();
+        if count==0{return false;}
+        let rank=if last{count}else{1};
+        self.jump_rejected=false;
+        self.jump_len=if rank>=10{2}else{1};
+        if rank>=10{self.jump_input[0]=b'0'+(rank/10) as u8;self.jump_input[1]=b'0'+(rank%10) as u8;}
+        else{self.jump_input[0]=b'0'+rank as u8;self.jump_input[1]=0;}
+        true
+    }
 
     pub fn result_jump_input(&self) -> &[u8] { &self.jump_input[..self.jump_len] }
 
     pub fn edit_result_jump(&mut self, key: u8) -> bool {
         match key {
-            8 | 127 => self.jump_len = self.jump_len.saturating_sub(1),
-            b'0'..=b'9' if self.jump_len < self.jump_input.len() => {
-                self.jump_input[self.jump_len] = key;
-                self.jump_len += 1;
+            8|127=>{
+                if self.jump_rejected{self.jump_rejected=false;}
+                else{self.jump_len=self.jump_len.saturating_sub(1);}
+            }
+            b'0'..=b'9' if !self.jump_rejected=>{
+                if self.jump_len==self.jump_input.len(){self.jump_rejected=true;}
+                else{self.jump_input[self.jump_len]=key;self.jump_len+=1;}
             }
             _ => return false,
         }
         true
     }
 
-    pub fn select_result_jump(&mut self) -> Result<(), &'static [u8]> {
-        let digits = self.result_jump_input();
-        if digits.is_empty() { return Err(b"TYPE A ROW NUMBER"); }
-        let rank = digits.iter().fold(0, |rank, &digit| rank * 10 + usize::from(digit - b'0'));
-        let (ordered, count) = self.ordered_matches();
-        if rank == 0 || rank > count { return Err(b"ROW OUT OF RANGE"); }
-        self.selected = ordered[rank - 1];
+    /// The preview and eventual selection use exactly the same current
+    /// snapshot rank. This returns a name/type only, never a file handle.
+    pub fn result_jump_target(&self)->Result<Entry,&'static [u8]>{
+        if self.jump_rejected{return Err(b"MAX TWO DIGITS");}
+        let digits=self.result_jump_input();
+        if digits.is_empty(){return Err(b"TYPE A ROW NUMBER");}
+        let rank=digits.iter().fold(0,|rank,&digit|rank*10+usize::from(digit-b'0'));
+        let (ranked,count)=self.rank_ids(&self.current_view(),true);
+        if rank==0||rank>count{return Err(b"ROW OUT OF RANGE");}
+        self.entry_for_id(ranked[rank-1]).ok_or(b"ROW OUT OF RANGE")
+    }
+    pub fn select_result_jump(&mut self)->Result<(),&'static [u8]>{
+        self.selected=Some(self.result_jump_target()?);
         Ok(())
     }
 
@@ -751,11 +815,12 @@ impl Browser {
     /// Offer alternative suffixes while retaining the name query and scope.
     /// The listing itself still honors the currently applied suffix.
     fn extension_groups(&self) -> ([Option<ExtensionGroup>; CAPACITY], usize) {
-        let (entries, _) = self.rank_matches(false);
-        let mut groups = [None::<ExtensionGroup>; CAPACITY];
-        let mut len = 0;
-        for &entry in entries.iter().flatten().filter(|entry| !entry.directory) {
-            let extension = filename_extension(&entry);
+        let (ranked,total)=self.rank_ids(&self.current_view(),false);
+        let mut groups=[None::<ExtensionGroup>;CAPACITY];let mut len=0;
+        for &id in &ranked[..total]{
+            let entry=self.entries[usize::from(id)].expect("ranked entry");
+            if entry.directory{continue;}
+            let extension=filename_extension(&entry);
             if let Some(group) = groups[..len].iter_mut().flatten()
                 .find(|group| filename_extension(&group.first).eq_ignore_ascii_case(extension)) {
                 group.count += 1;
@@ -842,8 +907,8 @@ impl Browser {
     /// result count under an alternate rule without applying the rule.
     pub fn preview_view_choice(&self,choice:ViewChoice)->(usize,usize){
         let view=self.proposed_view(choice);
-        let (ranked,count)=self.rank_view(&view,true);
-        (self.index(&ranked).map_or(0,|i|i+1),count)
+        let (ranked,count)=self.rank_ids(&view,true);
+        (self.ranked_index(&ranked[..count]).map_or(0,|i|i+1),count)
     }
 
     pub fn order_preview(&self,order:Order)->(usize,usize){
@@ -856,12 +921,12 @@ impl Browser {
     }
 
     pub fn at_edge(&mut self, last: bool) {
-        let (ordered, count) = self.ordered_matches();
-        self.selected = if last && count > 0 { ordered[count - 1] } else { ordered[0] };
+        let (ranked,count)=self.rank_ids(&self.current_view(),true);
+        self.selected=self.entry_for_id(ranked[if last&&count>0{count-1}else{0}]);
     }
     pub fn stats(&self) -> (usize, usize, usize) {
-        let (ordered, count) = self.ordered_matches();
-        (self.index(&ordered).map_or(0, |i| i + 1), count, self.entries.iter().flatten().count())
+        let (ranked,count)=self.rank_ids(&self.current_view(),true);
+        (self.ranked_index(&ranked[..count]).map_or(0,|i|i+1),count,self.entries.iter().flatten().count())
     }
     pub fn snapshot(&self) -> ([u8; MAX_NAME], usize, Option<Entry>) {
         (self.query, self.query_len, self.selected)
@@ -887,7 +952,7 @@ impl Browser {
         match key {
             0 => self.query_len = 0,
             8 | 127 => self.query_len = self.query_len.saturating_sub(1),
-            k if self.query_len < MAX_NAME && (k.is_ascii_alphanumeric() || matches!(k, b'.' | b'-' | b'_')) => {
+            k if self.query_len < MAX_NAME && filter_byte(k) => {
                 self.query[self.query_len] = k.to_ascii_lowercase();
                 self.query_len += 1;
             }
@@ -896,28 +961,51 @@ impl Browser {
         self.revalidate_selection();
     }
 
+    pub fn matched_count(&self)->usize{
+        let view=self.current_view();
+        self.entries.iter().flatten().filter(|entry|!view_blocks(&view,entry,true).any()).count()
+    }
+
+    #[cfg(test)]
     pub fn ordered_matches(&self) -> ([Option<Entry>; CAPACITY], usize) {
         self.rank_matches(true)
     }
 
+    #[cfg(test)]
     fn rank_matches(&self, filter_extension: bool) -> ([Option<Entry>; CAPACITY], usize) {
         self.rank_view(&self.current_view(), filter_extension)
     }
 
+    #[cfg(test)]
     fn rank_view(&self, view: &SavedView, filter_extension: bool) -> ([Option<Entry>; CAPACITY], usize) {
-        let mut ranked = [None; CAPACITY];
-        let mut count = 0;
-        for entry in self.entries.iter().flatten().copied() {
-            if !view_blocks(view, &entry, filter_extension).any() {
-                ranked[count] = Some(entry);
-                count += 1;
+        let (ranked,count)=self.rank_ids(view,filter_extension);
+        (ranked.map(|id|self.entry_for_id(id)),count)
+    }
+
+    // IDs are local to this exact snapshot. Never retain them across refresh
+    // or expose them as file handles; selected entries keep their full identity.
+    fn entry_for_id(&self,id:u8)->Option<Entry>{
+        self.entries.get(usize::from(id)).copied().flatten()
+    }
+
+    fn rank_ids(&self,view:&SavedView,filter_extension:bool)->([u8;CAPACITY],usize){
+        const _:()=assert!(CAPACITY<u8::MAX as usize);
+        let mut ranked=[u8::MAX;CAPACITY];
+        let mut count=0;
+        for (id,entry) in self.entries.iter().enumerate() {
+            if let Some(entry)=entry{
+                if !view_blocks(view,entry,filter_extension).any(){
+                    ranked[count]=id as u8;count+=1;
+                }
             }
         }
         if view.order != Order::Source {
             // At most 18 entries can fit the authenticated 72-byte
             // directory snapshot. Insertion into this fixed array avoids
             // pulling a generic large-slice sorting implementation into PID2.
-            let compare = |a: Entry, b: Entry| {
+            let compare = |a:u8,b:u8| {
+                let a=self.entries[usize::from(a)].as_ref().expect("ranked entry");
+                let b=self.entries[usize::from(b)].as_ref().expect("ranked entry");
                 let names = a.name.as_bytes().cmp(b.name.as_bytes());
                 match view.order {
                     Order::NaturalAscending => natural_name_cmp(a.name.as_bytes(),b.name.as_bytes()),
@@ -937,32 +1025,29 @@ impl Browser {
                 }
             };
             for i in 1..count {
-                let current = ranked[i].unwrap();
-                let mut j = i;
-                while j > 0 && compare(ranked[j-1].unwrap(), current).is_gt() {
-                    ranked[j] = ranked[j-1];
-                    j -= 1;
+                let current=ranked[i];let mut j=i;
+                while j>0&&compare(ranked[j-1],current).is_gt(){
+                    ranked[j]=ranked[j-1];j-=1;
                 }
-                ranked[j] = Some(current);
+                ranked[j]=current;
             }
         }
         (ranked, count)
     }
 
     pub fn move_by(&mut self, rows: i32) {
-        let (ordered, count) = self.ordered_matches();
-        if count == 0 { self.selected = None; return; }
-        let active = self.index(&ordered).unwrap_or(0) as i32;
-        self.selected = ordered[active.saturating_add(rows).clamp(0, count as i32 - 1) as usize];
+        let (ranked,count)=self.rank_ids(&self.current_view(),true);
+        if count==0{self.selected=None;return;}
+        let active=self.ranked_index(&ranked[..count]).unwrap_or(0) as i32;
+        self.selected=self.entry_for_id(ranked[active.saturating_add(rows).clamp(0,count as i32-1) as usize]);
     }
 
     pub fn page(&self) -> ([Option<Entry>; PAGE_SIZE], usize, usize) {
-        let (ordered, count) = self.ordered_matches();
-        let mut rows = [None; PAGE_SIZE];
-        let start = self.index(&ordered).unwrap_or(0) / PAGE_SIZE * PAGE_SIZE;
-        let len = (count - start).min(PAGE_SIZE);
-        rows[..len].copy_from_slice(&ordered[start..start + len]);
-        (rows, start, count)
+        let (ranked,count)=self.rank_ids(&self.current_view(),true);
+        let mut rows=[None;PAGE_SIZE];
+        let start=self.ranked_index(&ranked[..count]).unwrap_or(0)/PAGE_SIZE*PAGE_SIZE;
+        for (slot,&id) in rows.iter_mut().zip(&ranked[start..count]){*slot=self.entry_for_id(id);}
+        (rows,start,count)
     }
 
     /// Select only a row in the currently displayed filtered/sorted page.
@@ -974,14 +1059,14 @@ impl Browser {
         self.selected=Some(*entry);true
     }
 
-    fn index(&self, ordered: &[Option<Entry>]) -> Option<usize> {
-        let selected = self.selected?;
-        ordered.iter().position(|e| *e == Some(selected))
+    fn ranked_index(&self,ranked:&[u8])->Option<usize>{
+        let selected=self.selected?;
+        ranked.iter().position(|&id|self.entries[usize::from(id)]==Some(selected))
     }
 
-    fn revalidate_selection(&mut self) {
-        let (ordered, _) = self.ordered_matches();
-        if self.index(&ordered).is_none() { self.selected = ordered[0]; }
+    fn revalidate_selection(&mut self){
+        let (ranked,count)=self.rank_ids(&self.current_view(),true);
+        if self.ranked_index(&ranked[..count]).is_none(){self.selected=self.entry_for_id(ranked[0]);}
     }
 }
 
@@ -1015,4 +1100,106 @@ pub fn filename_extension(entry: &Entry) -> &[u8] {
     name.iter().rposition(|b| *b == b'.')
         .filter(|&i| i > 0 && i + 1 < name.len())
         .map_or(b"", |i| &name[i + 1..])
+}
+
+#[cfg(test)]
+mod compact_rank_tests{
+ use super::*;
+
+ #[test]
+ fn direct_membership_counts_and_ordered_impact_match_materialized_snapshot_reference(){
+  let mut b=Browser::new();
+  b.refresh(b"f:r02\nf:R2\nd:doc\nf:r10\nf:a.txt\nf:b.TXT\nf:r1\nd:Z\n").unwrap();
+  let base=b.current_view();
+  let mut views=Vec::new();
+  for scope in [Scope::All,Scope::Files,Scope::Folders]{
+   for order in [Order::Source,Order::NamesDescending,Order::NaturalAscending,Order::ExtensionAscending]{
+    for ext in [None,Some(b"txt".as_slice()),Some(b"".as_slice())]{
+     let mut v=base;v.scope=scope;v.order=order;v.extension=ext.map(ExtensionFilter::from_slice);
+     views.push(v);
+    }
+   }
+  }
+  for active in &views{
+   b.use_view(*active);
+   let (a,n)=b.ordered_matches();
+   let all=b.entries.iter().flatten().collect::<Vec<_>>();
+   assert_eq!(b.overview_counts(),[all.iter().filter(|e|!e.directory).count(),all.iter().filter(|e|e.directory).count(),
+      a[..n].iter().flatten().filter(|e|!e.directory).count(),a[..n].iter().flatten().filter(|e|e.directory).count()]);
+   for entry in all{assert_eq!(b.entry_visible(*entry),a[..n].contains(&Some(*entry)));}
+   for saved in &views{
+    b.views[0]=Some(*saved);b.view_cursor=0;
+    let (s,m)=b.rank_view(saved,true);
+    let shown=s[..m].iter().copied().filter(|e|!a[..n].contains(e)).collect::<Vec<_>>();
+    let hidden=a[..n].iter().copied().filter(|e|!s[..m].contains(e)).collect::<Vec<_>>();
+    assert_eq!(b.view_impact(),Some([n,m,shown.len(),hidden.len()]));
+    for (is_shown,list) in [(true,shown),(false,hidden)]{
+     for cursor in 0..=list.len()+1{
+      let expected=if list.is_empty(){None}else{list[cursor.min(list.len()-1)]};
+      assert_eq!(b.view_impact_entry(is_shown,cursor),Some((list.len(),expected)));
+     }
+    }
+   }
+  }
+ }
+ #[test]
+ fn compact_listing_rank_and_page_match_full_record_reference_across_all_rules(){
+  let listings=[b"f:r02\nf:R2\nd:doc\nf:r10\nf:a.txt\nf:b.TXT\nf:r1\nd:Z\n".as_slice(),
+                b"d:Z\nf:r1\nf:b.TXT\nf:a.txt\nf:r10\nd:doc\nf:R2\nf:r02\n",b""];
+  let orders=[Order::Source,Order::NamesAscending,Order::NamesDescending,Order::DirectoriesFirst,Order::ExtensionAscending,
+              Order::NaturalAscending,Order::NaturalDescending,Order::FoldedAscending,Order::FoldedDescending];
+  for listing in listings{
+   for order in orders{
+    for scope in [Scope::All,Scope::Files,Scope::Folders]{
+     for rule in [Match::Contains,Match::Prefix,Match::Suffix,Match::Exact]{
+      for query in [b"".as_slice(),b"r",b"txt",b"doc",b"missing"]{
+       for extension in [None,Some(b"txt".as_slice()),Some(b"".as_slice())]{
+        let mut browser=Browser::new();browser.refresh(listing).unwrap();
+        browser.order=order;browser.scope=scope;browser.matching=rule;
+        for &key in query{browser.filter_key(key);}
+        browser.extension=extension.map(ExtensionFilter::from_slice);browser.revalidate_selection();
+        let view=browser.current_view();
+        let mut expected:Vec<Entry>=browser.entries.iter().flatten().copied().filter(|e|!view_blocks(&view,e,true).any()).collect();
+        if order!=Order::Source{
+         expected.sort_by(|a,b|{
+          let names=a.name.as_bytes().cmp(b.name.as_bytes());
+          match order{
+           Order::NaturalAscending=>natural_name_cmp(a.name.as_bytes(),b.name.as_bytes()),
+           Order::NaturalDescending=>natural_name_cmp(b.name.as_bytes(),a.name.as_bytes()),
+           Order::FoldedAscending|Order::FoldedDescending=>{
+            let l:Vec<_>=a.name.as_bytes().iter().map(u8::to_ascii_lowercase).collect();
+            let r:Vec<_>=b.name.as_bytes().iter().map(u8::to_ascii_lowercase).collect();
+            let cmp=l.cmp(&r).then(names);if order==Order::FoldedAscending{cmp}else{cmp.reverse()}
+           },
+           Order::NamesDescending=>names.reverse(),
+           Order::DirectoriesFirst=>b.directory.cmp(&a.directory).then(names),
+           Order::ExtensionAscending=>{
+            let l:Vec<_>=filename_extension(a).iter().map(u8::to_ascii_lowercase).collect();
+            let r:Vec<_>=filename_extension(b).iter().map(u8::to_ascii_lowercase).collect();
+            a.directory.cmp(&b.directory).then(l.cmp(&r)).then(names)
+           },
+           _=>names,
+          }
+         });
+        }
+        let (ids,count)=browser.rank_ids(&view,true);assert_eq!(count,expected.len());
+        assert!(ids[count..].iter().all(|&id|id==u8::MAX));
+        assert_eq!(ids[..count].iter().map(|&id|browser.entry_for_id(id).unwrap()).collect::<Vec<_>>(),expected);
+        let (entries,count2)=browser.ordered_matches();assert_eq!(count2,count);
+        assert_eq!(entries.into_iter().flatten().collect::<Vec<_>>(),expected);
+        browser.at_edge(false);
+        for pos in 0..count.max(1){
+         assert_eq!(browser.selected(),expected.get(pos).copied());let (rows,start,total)=browser.page();
+         assert_eq!(total,count);assert_eq!(start,pos/PAGE_SIZE*PAGE_SIZE);
+         assert_eq!(rows.into_iter().flatten().collect::<Vec<_>>(),expected[start..(start+PAGE_SIZE).min(count)]);
+         assert_eq!(browser.stats().0,if count==0{0}else{pos+1});
+         browser.move_by(1);
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ }
 }

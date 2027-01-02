@@ -21,6 +21,33 @@ finally:
     sys.path.pop(0)
 
 
+class RejectedFilesFilterPhysicalPointerEvidence(unittest.TestCase):
+    def test_click_uses_last_released_park_and_restores_it(self):
+        for size,previous in (((1280,800),(1180,650)),((640,480),(540,330))):
+            with self.subTest(size=size):
+                def receipt(x,y,b=0):
+                    return (f"IndianOS user: desktop physical pointer x=0x{x:08x} "
+                            f"y=0x{y:08x} buttons=0x{b:08x}\n").encode()
+                session=SimpleNamespace(output=receipt(size[0]//2,size[1]//2)+receipt(*previous))
+                frame=(*size,bytes(size[0]*size[1]*3))
+                x,y,_=harness.text_field_bounds(frame,"files-browser-0")
+                target=(x+17*12+4,y+7)
+                with patch.object(harness,"move_pointer") as move, patch.object(harness,"pointer_button") as button:
+                    harness.click_rejected_files_filter(session,frame)
+                self.assertEqual([c.args for c in move.call_args_list],[(session,previous,target),(session,target,previous)])
+                self.assertEqual([c.args for c in button.call_args_list],[(session,target,1),(session,target,0)])
+
+    def test_missing_partial_held_or_out_of_bounds_pointer_fails_closed(self):
+        good=b"IndianOS user: desktop physical pointer x=0x0000049c y=0x0000028a buttons=0x00000000\n"
+        for trace in (b"",good[:-1],good.replace(b"buttons=0x00000000",b"buttons=0x00000001"),
+                      good.replace(b"x=0x0000049c",b"x=0x00000500"),good+b"prefix "+good):
+            with self.subTest(trace=trace), patch.object(harness,"move_pointer") as move, patch.object(harness,"pointer_button") as button:
+                with self.assertRaises(AssertionError):
+                    harness.click_rejected_files_filter(SimpleNamespace(output=trace),(1280,800,b""))
+                move.assert_not_called()
+                button.assert_not_called()
+
+
 class DockPinCaptureLabelEvidence(unittest.TestCase):
     def test_multiword_pin_names_are_single_hmp_filename_tokens(self):
         labels=("FOCUS LAYOUT","FAVORITES","STATUS","RECENT")
@@ -265,6 +292,19 @@ class PhysicalKeyPreflight(unittest.TestCase):
         for script in ("test_normal_desktop_qemu.py", "test_window_switcher_qemu.py"):
             with self.subTest(script=script):
                 self.assertEqual(literal_physical_key_errors((ROOT / "tools" / script).read_text()), [])
+
+    def test_files_digit_helper_requires_exact_single_digit_and_fresh_files_ack(self):
+        for digit in "0123456789":
+            session=Mock();session.output=b"prior bytes"
+            with self.assertRaisesRegex(AssertionError,"invalid frame publication boundary"):
+                harness.files_digit_key(session,digit)
+            session.hmp.assert_called_once_with(f"sendkey {digit} 80")
+            session.until.assert_called_once_with("desktop Files browser action acknowledged",20,since=len(session.output))
+        for invalid in ("","02","q","9;quit","٠"):
+            session=Mock();session.output=b""
+            with self.assertRaises(AssertionError):
+                harness.files_digit_key(session,invalid)
+            session.hmp.assert_not_called();session.until.assert_not_called()
 
     def test_rejects_the_previous_notes_help_failure_and_unapproved_tokens(self):
         source = """

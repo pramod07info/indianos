@@ -80,6 +80,17 @@ impl Fields{
 }
 fn two(n:usize)->[u8;2]{[b'0'+(n/10%10) as u8,b'0'+(n%10) as u8]}
 fn three(n:usize)->[u8;3]{[b'0'+(n/100%10) as u8,b'0'+(n/10%10) as u8,b'0'+(n%10) as u8]}
+// Tools and Selection use the same bounded caret movement policy. Keeping
+// a single native function avoids duplicating the large generic editor
+// branch in the fixed-page terminal image.
+#[inline(never)]
+fn move_cursor<D:DraftAccess>(draft:&mut D,key:u8){
+    match key{
+        b'l'|b'L'=>{let n=draft.cursor().saturating_sub(1);draft.place(n);},
+        b'r'|b'R'=>{let n=(draft.cursor()+1).min(draft.bytes().len());draft.place(n);},
+        UP=>{draft.vertical(-1);},DOWN=>{draft.vertical(1);},_=>{},
+    }
+}
 
 pub struct Editor<F:Flow=SaveFlow>{
     flow:F,copy:Option<F>,ids:Ids,display_large:bool,selection:Option<Selection>,clipboard:Clipboard,find:Find,goto:GoTo,copy_name:[u8;NAME_LIMIT],copy_len:usize,
@@ -151,11 +162,11 @@ impl<F:Flow> Editor<F>{
             self.fields.set(1,&input);
             if let Some(target)=self.goto.target(length){
                 if let Some((row,col))=super::document_view::locate_direct(draft.bytes(),target){
-                    let mut preview=*b"ROW 000 COL 00";
+                    let mut preview=*b"ROW 000 COL 00 B/W";
                     preview[4..7].copy_from_slice(&three(row+1));preview[12..14].copy_from_slice(&two(col+1));
-                    self.fields.set(2,&preview);
+                    self.fields.set(2,if self.display_large{&preview}else{&preview[..14]});
                 }else{self.fields.set(2,b"OFFSET OUT OF RANGE");}
-            }else{self.fields.set(2,if self.goto.overflow(){b"MAX THREE DIGITS"}else if digits.is_empty(){b"TYPE BYTE OFFSET"}else{b"OFFSET OUT OF RANGE"});}
+            }else{self.fields.set(2,if self.goto.overflow(){b"MAX THREE DIGITS"}else if digits.is_empty(){if self.display_large{b"TYPE BYTE B/W WORD"}else{b"TYPE BYTE OFFSET"}}else{b"OFFSET OUT OF RANGE"});}
             self.fields.set(3,self.message.unwrap_or(b"ENT GO TAB BACK UP DN"));return;
         }
         if matches!(self.screen,Screen::FindQuery|Screen::FindReview){
@@ -219,7 +230,7 @@ impl<F:Flow> Editor<F>{
         if self.screen==Screen::Select{
             let selected=self.selection.expect("selection invariant");
             let (start,end)=selected.range(draft.bytes().len()).unwrap_or((selected.anchor(),selected.anchor()));
-            let mut label=*b"SEL 000-000 C COPY";
+            let mut label=*b"SEL 000-000 C COPY ALL";
             label[4..7].copy_from_slice(&three(start));label[8..11].copy_from_slice(&three(end));
             self.fields.set(0,&label);
         }else{self.fields.prefixed(0,title,name.as_bytes());}
@@ -243,7 +254,7 @@ impl<F:Flow> Editor<F>{
         if let Some(message)=self.message{self.fields.set(3,message);return;}
         match self.screen{
             Screen::Edit=>self.fields.set(3,b"ENT SAVE DN LF UP TOOL"),
-            Screen::Select=>self.fields.set(3,b"L R UP DN X CUT TAB"),
+            Screen::Select=>self.fields.set(3,b"L R UP DN XCUT PST TAB"),
             Screen::Preview=>{
                 if self.display_large{
                     let mut footer=*b"ENT SAVE TAB L000/000R";
@@ -302,6 +313,10 @@ impl<F:Flow> Editor<F>{
             // Local Go To: preview endpoints and confirm cursor only.
             (Screen::GoTo,1,9..=14)=>b'h',
             (Screen::GoTo,1,16..=20)=>b'e',
+            (Screen::GoTo,2,10) if self.display_large&&self.goto.digits().is_empty()&&!self.goto.overflow()=>b'b',
+            (Screen::GoTo,2,12) if self.display_large&&self.goto.digits().is_empty()&&!self.goto.overflow()=>b'w',
+            (Screen::GoTo,2,15) if self.display_large&&self.goto.target(self.bytes().len()).is_some()=>b'b',
+            (Screen::GoTo,2,17) if self.display_large&&self.goto.target(self.bytes().len()).is_some()=>b'w',
             (Screen::GoTo,3,0..=5)=>b'\n',
             (Screen::GoTo,3,7..=14)=>b'\t',
             (Screen::GoTo,3,16..=17)=>UP,
@@ -328,12 +343,14 @@ impl<F:Flow> Editor<F>{
             // Selection actions are local and never send a read, write or
             // draft discard. Copy lives in the title; cut is an undoable edit.
             (Screen::Select,0,12..=17)=>b'c',
+            (Screen::Select,0,19..=21)=>b'a',
             (Screen::Select,3,0)=>b'l',
             (Screen::Select,3,2)=>b'r',
             (Screen::Select,3,4..=5)=>UP,
             (Screen::Select,3,7..=8)=>DOWN,
-            (Screen::Select,3,10..=14)=>b'x',
-            (Screen::Select,3,16..=18)=>b'\t',
+            (Screen::Select,3,10..=13)=>b'x',
+            (Screen::Select,3,15..=17)=>b'p',
+            (Screen::Select,3,19..=21)=>b'\t',
             // Copy name may review only; no pointer will issue the create.
             (Screen::CopyName,3,0..=11)=>b'\n',
             (Screen::CopyName,3,13..=20)=>b'\t',
@@ -403,11 +420,9 @@ impl<F:Flow> Editor<F>{
                 }
                 else if let Some(d)=self.flow.edit(){
                     match key{
-                        b'l'|b'L'=>{let n=d.cursor().saturating_sub(1);d.place(n);},
-                        b'r'|b'R'=>{let n=(d.cursor()+1).min(d.bytes().len());d.place(n);},
                         b'u'|b'U'=>{if !d.undo(){self.message=Some(b"NO EDIT TO UNDO");}},
                         b'y'|b'Y'=>{if !d.redo(){self.message=Some(b"NO EDIT TO REDO");}},
-                        UP=>{d.vertical(-1);},DOWN=>{d.vertical(1);},_=>{},
+                        _=>move_cursor(d,key),
                     }
                 }
             },
@@ -421,11 +436,15 @@ impl<F:Flow> Editor<F>{
                     }
                 }else if matches!(key,b'h'|b'H'){self.goto.set(0);}
                 else if matches!(key,b'e'|b'E'){self.goto.set(self.flow.draft().bytes().len());}
+                else if self.display_large&&matches!(key,b'b'|b'B'|b'w'|b'W'){
+                    let draft=self.flow.draft();
+                    if let Some(at)=self.goto.origin(draft.cursor(),draft.bytes().len()).and_then(|at|super::navigation::word_target(draft.bytes(),at,matches!(key,b'b'|b'B'))){
+                        self.goto.set(at);
+                    }
+                }
                 else if matches!(key,UP|DOWN){
                     let draft=self.flow.draft();
-                    // Empty input starts at the actual caret. A mistyped
-                    // target is never silently replaced by an arrow.
-                    let selected=if self.goto.digits().is_empty()&&!self.goto.overflow(){Some(draft.cursor())}else{self.goto.target(draft.bytes().len())};
+                    let selected=self.goto.origin(draft.cursor(),draft.bytes().len());
                     if let Some((row,col))=selected.and_then(|n|locate_direct(draft.bytes(),n)){
                         let next=if key==UP{row.checked_sub(1)}else{row.checked_add(1)};
                         if let Some(span)=next.and_then(|i|RowStream::new(draft.bytes()).nth(i)){
@@ -461,7 +480,11 @@ impl<F:Flow> Editor<F>{
             Screen::Select=>{
                 if key==b'\t'{self.selection=None;self.screen=Screen::Tools;}
                 else if let Some(selected)=self.selection{
-                    if matches!(key,b'c'|b'C'|b'x'|b'X'){
+                    if matches!(key,b'p'|b'P'){
+                        if self.flow.edit().is_some_and(|d|self.clipboard.paste(d,Some(selected))){
+                            self.selection=None;self.screen=Screen::Tools;self.message=Some(b"RANGE PASTED LOCAL");
+                        }else{self.message=Some(b"PASTE UNAVAILABLE");}
+                    }else if matches!(key,b'c'|b'C'|b'x'|b'X'){
                         let copied=if matches!(key,b'x'|b'X'){
                             self.flow.edit().is_some_and(|d|self.clipboard.cut(d,selected))
                         }else{self.clipboard.copy(self.flow.draft().bytes(),selected)};
@@ -470,12 +493,12 @@ impl<F:Flow> Editor<F>{
                             self.selection=None;self.screen=Screen::Tools;
                         }else{self.message=Some(b"SELECT NONEMPTY RANGE");}
                     }else if let Some(d)=self.flow.edit(){
-                        match key{
-                            b'l'|b'L'=>{let n=d.cursor().saturating_sub(1);d.place(n);},
-                            b'r'|b'R'=>{let n=(d.cursor()+1).min(d.bytes().len());d.place(n);},
-                            UP=>{d.vertical(-1);},DOWN=>{d.vertical(1);},_=>{},
+                        if matches!(key,b'a'|b'A'){
+                            let length=d.bytes().len();self.selection=Some(Selection::all(length));d.place(length);
+                        }else{
+                            move_cursor(d,key);
+                            if let Some(s)=self.selection.as_mut(){s.extend(d.cursor(),d.bytes().len());}
                         }
-                        if let Some(s)=self.selection.as_mut(){s.extend(d.cursor(),d.bytes().len());}
                     }
                 }
             },
@@ -573,10 +596,10 @@ mod tests{
         let mut e=LargeEditor::open_large(name(),true,text).unwrap();
         e.key(UP);assert_eq!(e.fields()[1],b"L LEFT R RIGHT G GO");
         assert!(e.pointer_cell(1,15));assert_eq!(e.fields()[0],b"GO BYTE 000/027");
-        assert_eq!(e.fields()[2],b"TYPE BYTE OFFSET");
+        assert_eq!(e.fields()[2],b"TYPE BYTE B/W WORD");
         assert_eq!(e.document_rows(),[false;3]);assert_eq!(e.selection_masks(),[0;3]);
         for &b in b"20"{assert_eq!(e.key(b),Action::Paint);}
-        assert_eq!(e.fields()[2],b"ROW 002 COL 01");
+        assert_eq!(e.fields()[2],b"ROW 002 COL 01 B/W");
         assert_eq!(e.flow.draft().cursor(),0);
         e.key(b'\t');assert_eq!(e.flow.draft().cursor(),0);assert_eq!(e.bytes(),text);
         e.key(b'g');for &b in b"999"{e.key(b);}
@@ -584,7 +607,7 @@ mod tests{
         assert_eq!(e.key(b'\n'),Action::Paint);assert_eq!(e.flow.draft().cursor(),0);
         e.key(b'4');assert_eq!(e.fields()[2],b"MAX THREE DIGITS");
         e.key(b'\n');assert_eq!(e.flow.draft().cursor(),0);
-        assert!(e.pointer_cell(1,16));assert_eq!(e.fields()[2],b"ROW 003 COL 06");
+        assert!(e.pointer_cell(1,16));assert_eq!(e.fields()[2],b"ROW 003 COL 06 B/W");
         assert!(e.pointer_cell(3,1));assert_eq!(e.flow.draft().cursor(),text.len());
         assert_eq!(e.bytes(),text);
         assert_eq!(e.phase(),Phase::Editing);
@@ -598,10 +621,10 @@ mod tests{
         // Next visual row contains only Z followed by a hard LF.
         assert!(e.pointer_cell(3,19));
         assert_eq!(e.fields()[1],b"BYTE 021 H HOME E END");
-        assert_eq!(e.fields()[2],b"ROW 002 COL 02");
+        assert_eq!(e.fields()[2],b"ROW 002 COL 02 B/W");
         assert_eq!(e.flow.draft().cursor(),18);
         e.key(DOWN);assert_eq!(e.fields()[1],b"BYTE 023 H HOME E END");
-        assert_eq!(e.fields()[2],b"ROW 003 COL 02");
+        assert_eq!(e.fields()[2],b"ROW 003 COL 02 B/W");
         e.key(b'\t');assert_eq!(e.flow.draft().cursor(),18);assert_eq!(e.bytes(),original);
         e.key(b'g');for &b in b"999"{e.key(b);}
         e.key(UP);assert_eq!(e.fields()[1],b"BYTE 999 H HOME E END");assert_eq!(e.fields()[2],b"OFFSET OUT OF RANGE");
@@ -642,7 +665,8 @@ mod tests{
                 assert_eq!(e.key(b'g'),Action::Paint);
                 for &b in format!("{target:03}").as_bytes(){assert_eq!(e.key(b),Action::Paint);}
                 let (row,col)=expected(text,target);
-                assert_eq!(e.fields()[2],format!("ROW {row:03} COL {col:02}").as_bytes());
+                let suffix=if e.display_large{" B/W"}else{""};
+                assert_eq!(e.fields()[2],format!("ROW {row:03} COL {col:02}{suffix}").as_bytes());
                 assert_eq!(e.flow.draft().cursor(),previous);
                 assert_eq!(e.bytes(),text);
                 assert_eq!(e.key(b'\n'),Action::Paint);
@@ -659,6 +683,27 @@ mod tests{
         verify(LargeEditor::open_large(name(),true,b"").unwrap(),b"");
     }
     #[test]
+    fn native_word_preview_keyboard_and_pointer_keep_exact_cursor_until_enter(){
+        let text=b"alpha  beta\n gamma  ";
+        let mut e=LargeEditor::open_large(name(),false,text).unwrap();
+        e.key(UP);e.key(b'g');assert_eq!(e.fields()[2],b"TYPE BYTE B/W WORD");
+        assert!(!e.pointer_cell(2,11));assert!(e.pointer_cell(2,12)); // next word
+        assert_eq!(e.fields()[1],b"BYTE 007 H HOME E END");
+        assert_eq!(e.flow.draft().cursor(),0);assert_eq!(e.bytes(),text);
+        assert!(e.pointer_cell(2,17));assert_eq!(e.fields()[1],b"BYTE 013 H HOME E END");
+        assert!(e.pointer_cell(2,15));assert_eq!(e.fields()[1],b"BYTE 007 H HOME E END");
+        e.key(b'W');assert_eq!(e.fields()[1],b"BYTE 013 H HOME E END");
+        e.key(b'\t');assert_eq!(e.flow.draft().cursor(),0);assert_eq!(e.bytes(),text);
+        e.key(b'g');for b in b"999"{e.key(*b);}
+        assert!(!e.pointer_cell(2,17));e.key(b'b');assert_eq!(e.fields()[1],b"BYTE 999 H HOME E END");
+        e.key(b'h');e.key(b'w');e.key(b'\n');assert_eq!(e.flow.draft().cursor(),7);
+        assert_eq!(e.bytes(),text);assert_eq!(e.phase(),Phase::Editing);
+        let mut compact=LargeEditor::open_compatible(name(),false,text).unwrap();
+        compact.key(UP);compact.key(b'g');assert_eq!(compact.fields()[2],b"TYPE BYTE OFFSET");
+        compact.key(b'w');assert_eq!(compact.fields()[1],b"BYTE --- H HOME E END");
+        assert!(!compact.pointer_cell(2,12));
+    }
+    #[test]
     fn native_larger_find_is_readonly_until_explicit_match_selection(){
         let text=b"Cat CAT cats cat";
         let mut e=LargeEditor::open_large(name(),true,text).unwrap();
@@ -669,7 +714,7 @@ mod tests{
         assert!(e.pointer_cell(3,1));assert_eq!(e.fields()[0],b"FIND 001/004");
         e.key(b'w');assert_eq!(e.fields()[0],b"FIND 001/003");
         e.key(b'c');assert_eq!(e.fields()[2],b"AT 013 C ON  W ON ");
-        assert!(e.pointer_cell(3,7));assert_eq!(e.fields()[0],b"SEL 013-016 C COPY");
+        assert!(e.pointer_cell(3,7));assert_eq!(e.fields()[0],b"SEL 013-016 C COPY ALL");
         assert_eq!(e.bytes(),text);
         assert_eq!(e.selection_masks(),[0,7<<14,0]);
         e.key(b'\t');assert_eq!(e.selection_masks(),[0;3]);
@@ -691,7 +736,7 @@ mod tests{
             e.key(b'f');for _ in 0..20{e.key(b'a');}e.key(b'b');e.key(8);
             assert_eq!(e.fields()[1],&[b'a';20]);assert_eq!(e.fields()[3],b"ENT REVIEW TAB BACK");
             assert!(e.pointer_cell(3,1));assert_eq!(&e.fields()[0][..8],b"FIND 001");
-            assert!(e.pointer_cell(3,7));assert_eq!(e.fields()[0],b"SEL 000-020 C COPY");
+            assert!(e.pointer_cell(3,7));assert_eq!(e.fields()[0],b"SEL 000-020 C COPY ALL");
             assert_eq!(e.bytes(),content);e.key(b'\t');assert_eq!(e.selection_masks(),[0;3]);
         }
     }
@@ -710,16 +755,16 @@ mod tests{
     fn native_selection_pointer_uses_exact_cells_and_never_saves_or_changes_on_cancel(){
         let mut e=LargeEditor::open_large(name(),true,b"hello world").unwrap();
         e.key(UP);assert!(e.pointer_cell(3,6));
-        assert!(e.pointer_cell(1,6));assert_eq!(e.fields()[0],b"SEL 000-005 C COPY");
+        assert!(e.pointer_cell(1,6));assert_eq!(e.fields()[0],b"SEL 000-005 C COPY ALL");
         assert!(!e.pointer_cell(2,6));assert_eq!(e.bytes(),b"hello world");
         assert!(e.pointer_cell(0,12));assert_eq!(e.bytes(),b"hello world");
         // Transient local confirmation replaces the footer and its input.
         assert!(!e.pointer_cell(3,12));
         e.key(b'p');assert_eq!(e.bytes(),b"hellohello world");e.key(b'u');
         assert!(e.pointer_cell(3,6));assert!(e.pointer_cell(1,1));
-        assert!(e.pointer_cell(3,16));assert_eq!(e.bytes(),b"hello world");
+        assert!(e.pointer_cell(3,19));assert_eq!(e.bytes(),b"hello world");
         assert!(e.pointer_cell(3,6));assert!(e.pointer_cell(1,6));
-        assert_eq!(e.fields()[0],b"SEL 000-005 C COPY");
+        assert_eq!(e.fields()[0],b"SEL 000-005 C COPY ALL");
         assert!(e.pointer_cell(3,10));assert_eq!(e.bytes(),b" world");
         e.key(b'u');assert_eq!(e.bytes(),b"hello world");
     }
@@ -727,15 +772,73 @@ mod tests{
     fn larger_local_selection_cut_copy_and_paste_never_emits_storage(){
         let mut e=LargeEditor::open_large(name(),true,b"first\nsecond  ").unwrap();
         e.key(UP);assert_eq!(e.fields()[3],b"UP/DN S SEL P PST TAB");
-        e.key(b's');assert_eq!(e.fields()[0],b"SEL 000-000 C COPY");
+        e.key(b's');assert_eq!(e.fields()[0],b"SEL 000-000 C COPY ALL");
         for _ in 0..5 {assert_eq!(e.key(b'r'),Action::Paint);}
-        assert_eq!(e.fields()[0],b"SEL 000-005 C COPY");
+        assert_eq!(e.fields()[0],b"SEL 000-005 C COPY ALL");
         assert_eq!(e.key(b'c'),Action::Paint);assert_eq!(e.bytes(),b"first\nsecond  ");
         assert_eq!(e.key(b'p'),Action::Paint);assert_eq!(e.bytes(),b"firstfirst\nsecond  ");
         e.key(b'u');assert_eq!(e.bytes(),b"first\nsecond  ");
         e.key(b's');for _ in 0..5{e.key(b'l');}
         assert_eq!(e.key(b'x'),Action::Paint);assert_eq!(e.bytes(),b"\nsecond  ");
         assert_eq!(e.key(b'u'),Action::Paint);assert_eq!(e.bytes(),b"first\nsecond  ");
+    }
+    #[test]
+    fn select_all_is_exact_at_every_document_length_and_never_emits_storage(){
+        let mut body=[b'X';256];for i in (7..body.len()).step_by(11){body[i]=b'\n';}
+        for len in 0..=256{
+            let expected=&body[..len];let mut e=LargeEditor::open_large(name(),true,expected).unwrap();
+            assert_eq!(e.key(UP),Action::Paint);assert_eq!(e.key(b's'),Action::Paint);
+            assert_eq!(e.key(b'A'),Action::Paint);assert_eq!(e.bytes(),expected);
+            assert_eq!(e.flow.draft().cursor(),len);
+            assert_eq!(e.selection.unwrap().range(len),if len==0{None}else{Some((0,len))});
+            let mut title=*b"SEL 000-000 C COPY ALL";title[8..11].copy_from_slice(&three(len));
+            assert_eq!(e.fields()[0],&title);assert_eq!(e.phase(),Phase::Editing);
+            assert_eq!(e.key(b'\t'),Action::Paint);assert_eq!(e.selection_masks(),[0;3]);
+            assert_eq!(e.bytes(),expected);
+        }
+    }
+    #[test]
+    fn select_all_pointer_copy_cut_paste_and_undo_preserve_full_body_and_local_only(){
+        let mut body=[b'Q';256];body[19]=b'\n';body[255]=b' ';
+        let mut e=LargeEditor::open_large(name(),false,&body).unwrap();
+        e.key(UP);e.key(b's');assert!(!e.pointer_cell(0,18));
+        assert!(e.pointer_cell(0,19));assert_eq!(e.fields()[0],b"SEL 000-256 C COPY ALL");
+        assert!(e.pointer_cell(0,12));assert_eq!(e.clipboard.bytes(),&body);assert_eq!(e.bytes(),&body);
+        assert_eq!(e.key(b's'),Action::Paint);assert!(e.pointer_cell(0,21));
+        assert_eq!(e.key(b'x'),Action::Paint);assert!(e.bytes().is_empty());
+        assert_eq!(e.clipboard.bytes(),&body);assert_eq!(e.key(b'p'),Action::Paint);
+        assert_eq!(e.bytes(),&body);assert_eq!(e.key(b'u'),Action::Paint);assert!(e.bytes().is_empty());
+        assert_eq!(e.key(b'y'),Action::Paint);assert_eq!(e.bytes(),&body);assert_eq!(e.phase(),Phase::Editing);
+    }
+    #[test]
+    fn selected_range_paste_replaces_exact_bytes_and_undo_preserves_original(){
+        let mut e=LargeEditor::open_large(name(),false,b"alpha\nbeta  ").unwrap();
+        e.key(UP);e.key(b's');for _ in 0..5{e.key(b'r');}e.key(b'c');
+        assert_eq!(e.clipboard.bytes(),b"alpha");
+        e.key(b's');for _ in 0..7{e.key(b'r');}
+        assert_eq!(e.fields()[0],b"SEL 005-012 C COPY ALL");
+        assert_eq!(e.fields()[3],b"L R UP DN XCUT PST TAB");
+        assert!(!e.pointer_cell(3,14));assert!(!e.pointer_cell(3,18));
+        assert!(e.pointer_cell(3,16));assert_eq!(e.bytes(),b"alphaalpha");
+        assert_eq!(e.clipboard.bytes(),b"alpha");assert_eq!(e.fields()[3],b"RANGE PASTED LOCAL");
+        assert_eq!(e.selection_masks(),[0;3]);assert_eq!(e.key(b'u'),Action::Paint);
+        assert_eq!(e.bytes(),b"alpha\nbeta  ");assert_eq!(e.key(b'y'),Action::Paint);
+        assert_eq!(e.bytes(),b"alphaalpha");assert_eq!(e.phase(),Phase::Editing);
+    }
+    #[test]
+    fn selected_range_paste_rejects_missing_empty_and_overflow_without_any_mutation(){
+        let body=[b'Q';256];let mut e=LargeEditor::open_large(name(),false,&body).unwrap();
+        e.key(UP);e.key(b's');e.key(b'r');assert_eq!(e.key(b'p'),Action::Paint);
+        assert_eq!(e.fields()[3],b"PASTE UNAVAILABLE");assert_eq!(e.bytes(),&body);
+        assert_eq!(e.selection.unwrap().range(256),Some((0,1)));
+        e.key(b'a');e.key(b'c');assert_eq!(e.clipboard.bytes(),&body);
+        e.key(b's');assert_eq!(e.key(b'p'),Action::Paint);
+        assert_eq!(e.fields()[3],b"PASTE UNAVAILABLE");assert_eq!(e.bytes(),&body);
+        e.key(b'l');assert_eq!(e.key(b'p'),Action::Paint);
+        assert_eq!(e.fields()[3],b"PASTE UNAVAILABLE");assert_eq!(e.bytes(),&body);
+        assert_eq!(e.selection.unwrap().range(256),Some((255,256)));
+        assert_eq!(e.clipboard.bytes(),&body);assert_eq!(e.phase(),Phase::Editing);
+        e.key(b'\t');e.key(b'u');assert_eq!(e.fields()[3],b"NO EDIT TO UNDO");
     }
     #[test]
     fn full_large_editor_page_count_and_pointer_navigation_remain_exact(){

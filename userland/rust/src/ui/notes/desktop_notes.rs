@@ -1093,6 +1093,13 @@ impl Notes {
     pub fn menu_pointer(&mut self,key:u8)->bool{
         if self.blocked{return false;}
         if key==b'\t'{
+            // The existing authenticated title lane covers columns 18..21.
+            // In the longer editor its rightmost visible action is INFO or
+            // ALL, not keyboard Tab. The editor independently validates
+            // the current page and returns only a local Paint action.
+            if matches!(self.page,Page::LongActive|Page::LargeActive){
+                return self.large.as_mut().is_some_and(|editor|editor.pointer_cell(0,19));
+            }
             // Only these titles actually paint BACK. Their Tab handlers
             // are local navigation, never the dirty-draft close path.
             if !matches!(self.page,Page::Help(_)|Page::Recent|Page::Favorites|Page::Shelf|Page::Catalog){return false;}

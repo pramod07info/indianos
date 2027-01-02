@@ -3511,7 +3511,34 @@ impl Manager{
    },
   }
  }
+ #[cfg(not(feature="slint-about"))]
+ fn observe_accepted_geometry(&mut self){
+  self.organizer.invalidate_placement(&self.frame);
+  self.organizer.focus_layout.observe(&self.frame,self.floating.is_some());
+  self.organizer.visibility_history.observe(&self.frame,self.floating.is_some());
+ }
  pub fn control(&mut self,request:&[u8])->Option<u8>{
+  // Unpressed motion changes only the small validated frame and
+  // the existing guided-help movement flag. Button edges, drag,
+  // quarantine and the hover-aware Switcher keep the full transaction.
+  #[cfg(not(feature="slint-about"))]
+  if let [b'M',xl,xh,yl,yh,0]=request{
+   if !self.down&&!self.recovery_release&&self.drag.is_none()&&self.drag_origin.is_none()
+      &&self.switcher.is_none(){
+    let x=u16::from_le_bytes([*xl,*xh]);let y=u16::from_le_bytes([*yl,*yh]);
+    let mut proposed=self.frame;proposed.pointer_x=x;proposed.pointer_y=y;
+    DesktopFrame::parse(&proposed.wire())?;
+    if (x,y)!=(self.frame.pointer_x,self.frame.pointer_y)&&launcher_hit(SETTINGS_PANEL,x,y,self.frame.height){
+     self.note_help_input(help::MOVE);
+    }
+    self.frame=proposed;self.open_notes=false;self.client_action=None;
+    self.drag_snap_axes=0;self.observe_accepted_geometry();
+    return Some(self.front());
+   }
+  }
+  self.control_transaction(request)
+ }
+ fn control_transaction(&mut self,request:&[u8])->Option<u8>{
   let mut next=self.clone();
   #[cfg(not(feature="slint-about"))]
   {next.open_notes=false;next.client_action=None;}
@@ -3768,7 +3795,7 @@ impl Manager{
   #[cfg(not(feature="slint-about"))]
   if next.open_notes&&!desktop_launch::notes_activation(self.launcher_mode(),request){return None;}
   #[cfg(not(feature="slint-about"))]
-  {next.organizer.invalidate_placement(&next.frame);next.organizer.focus_layout.observe(&next.frame,next.floating.is_some());next.organizer.visibility_history.observe(&next.frame,next.floating.is_some());}
+  next.observe_accepted_geometry();
   #[cfg(not(feature="slint-about"))]
   {
    // Compare only successfully accepted states. Pointer movement, focus

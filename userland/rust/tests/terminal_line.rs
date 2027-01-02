@@ -2646,3 +2646,26 @@ fn native_larger_note_selection_marks_only_actual_visible_document_cells(){
     assert_eq!(f.key(b'\t'),N::Paint);assert_eq!(f.selection_masks(),[0;3]);
     f.key(b'\t');assert_eq!(f.selection_masks(),[0;3]);
 }
+
+#[test]
+fn native_notes_title_selection_uses_authenticated_menu_lane_without_draft_io(){
+    use desktop_notes::{Notes,Action as N,menu_layout};
+    let origin=(50u16,50u16);
+    let cell=|column:u16|menu_layout::hit(origin,(origin.0+menu_layout::FIELD_X+12*column+5,origin.1+menu_layout::FIELD_ROWS[0]+7));
+    let slot=cell(20).unwrap() as usize;
+    assert_eq!(menu_layout::ACTIONS[slot].0,b'\t');
+    assert!(cell(17).is_none());assert!(cell(22).is_none());
+    let mut n=Notes::new();
+    for &key in b"ndraft"{assert_eq!(n.key(key),N::Paint);}
+    assert_eq!(n.key(0x10),N::Paint);
+    for &key in b"cat Cat CAT"{assert_eq!(n.key(key),N::Paint);}
+    let original=n.fields().map(|f|f.to_vec());
+    assert!(!n.menu_pointer(b'\t'));assert_eq!(n.fields().map(|f|f.to_vec()),original);
+    assert_eq!(n.key(0x10),N::Paint);assert!(!n.menu_pointer(b'\t'));
+    assert_eq!(n.key(b'f'),N::Paint);for &key in b"cat"{assert_eq!(n.key(key),N::Paint);}
+    assert_eq!(n.key(b'\n'),N::Paint);assert_eq!(n.key(b'\n'),N::Paint);
+    assert_eq!(n.fields()[0],b"SEL 000-003 C COPY ALL");
+    assert!(n.menu_pointer(b'\t'));assert_eq!(n.fields()[0],b"SEL 000-011 C COPY ALL");
+    assert_eq!(n.key(b'\t'),N::Paint);assert_eq!(n.key(b'\t'),N::Paint);
+    assert!(!n.menu_pointer(b'\t'));assert_eq!(n.fields()[1],b">cat Cat CAT");
+}

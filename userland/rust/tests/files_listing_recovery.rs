@@ -44,7 +44,8 @@ fn filtered_empty_list_suggests_reset_only_after_find_edit() {
     assert_eq!(filtered[6].bytes(), b"X RESET FILTERS");
 
     let editing = fields(&browser, status, true, b" ");
-    assert_eq!(editing[6].bytes(), b"TAB DONE  BS DELETE");
+    assert_eq!(editing[5].bytes(),b"MATCHES 0 UP CANCEL");
+    assert_eq!(editing[6].bytes(), b"TAB OK BS DEL DN CLEAR");
 
     browser.reset_filter();
     let recovered = fields(&browser, status, false, b" ");
@@ -158,9 +159,12 @@ fn jump_to_result_uses_current_rank_and_invalid_input_does_not_move_selection() 
     assert_eq!(b.select_result_jump(), Err(b"TYPE A ROW NUMBER".as_slice()));
     assert!(b.edit_result_jump(b'9'));
     assert!(b.edit_result_jump(b'9'));
-    assert!(!b.edit_result_jump(b'2'));
-    assert_eq!(b.select_result_jump(), Err(b"ROW OUT OF RANGE".as_slice()));
+    assert!(b.edit_result_jump(b'2'));assert!(b.result_jump_rejected());
+    assert_eq!(b.select_result_jump(), Err(b"MAX TWO DIGITS".as_slice()));
     assert_eq!(b.selected().unwrap().name.as_bytes(), b"alpha");
+    assert!(b.edit_result_jump(8));assert!(!b.result_jump_rejected());
+    assert_eq!(b.result_jump_input(),b"99");
+    assert_eq!(b.select_result_jump(), Err(b"ROW OUT OF RANGE".as_slice()));
     assert!(b.edit_result_jump(8));
     assert_eq!(b.result_jump_input(), b"9");
     b.clear_result_jump();
@@ -3057,4 +3061,126 @@ fn exact_review_crc_has_own_scope_title_and_one_page_pointer_action(){
     assert_eq!(multi[6].bytes(),b"X MODE N NEXT   BACK");assert_eq!(multi[5].bytes(),b"P PREV G/E I CRC");
     let crc=reader_fields(&r,Page::ReaderPreviewChecksum(RangeEncoding::Hex,4,tail),None,b" ");
     assert_eq!(crc[1].bytes(),b"LINE 128 BYTES");assert_eq!(crc[4].bytes(),b"CAPTURE CLIPPED");
+}
+
+#[test]
+fn native_files_filter_overflow_never_accepts_valid_prefix_or_opens_a_row(){
+ use files_browser::{FilterDraft,FilterEdit};
+ use files_browser_view::rejected_filter_fields;
+ let mut browser=Browser::new();
+ browser.refresh(b"f:abcdefghijklmno\nf:other\n").unwrap();browser.at_edge(true);
+ let original=browser.selected();
+ let mut draft=FilterDraft::begin(&browser);
+ for &key in b"abcdefghijklmno"{assert!(draft.edit(&mut browser,key)==FilterEdit::Continue);}
+ assert_eq!(browser.query(),b"abcdefghijklmno");assert!(!draft.rejected());
+ assert!(draft.edit(&mut browser,b'p')==FilterEdit::Continue);assert!(draft.rejected());
+ for key in [b'Q',b'\n',b'\t',b'Z']{assert!(draft.edit(&mut browser,key)==FilterEdit::Continue);}
+ let rows=rejected_filter_fields(&browser);
+ assert_eq!(rows[0].bytes(),b"FIND REJECTED");
+ assert_eq!(rows[1].bytes(),b"FIND abcdefghijklmno");
+ assert_eq!(rows[2].bytes(),b"MAX 15 CHARACTERS");assert_eq!(rows[3].bytes(),b"NO RESULTS ACCEPTED");
+ assert_eq!(rows[4].bytes(),b" ");assert_eq!(rows[5].bytes(),b"DN CLEAR DRAFT");
+ assert_eq!(rows[6].bytes(),b"BS RECOVER UP CANCEL");
+ assert!(draft.edit(&mut browser,8)==FilterEdit::Continue);assert!(!draft.rejected());
+ assert_eq!(browser.query(),b"abcdefghijklmno");
+ assert!(draft.edit(&mut browser,b'\n')==FilterEdit::Accepted);
+ assert_eq!(browser.selected().unwrap().name.as_bytes(),b"abcdefghijklmno");
+ let mut cancel=FilterDraft::begin(&browser);cancel.edit(&mut browser,b'z');
+ assert!(cancel.rejected());assert!(cancel.edit(&mut browser,0x10)==FilterEdit::Canceled);
+ assert_eq!(browser.query(),b"abcdefghijklmno");
+ browser.reset_filter();browser.at_edge(true);assert_eq!(browser.selected(),original);
+ let mut second=FilterDraft::begin(&browser);for &key in b"abcdefghijklmnop"{second.edit(&mut browser,key);}
+ assert!(second.edit(&mut browser,0x10)==FilterEdit::Canceled);
+ assert_eq!(browser.query(),b"");assert_eq!(browser.selected(),original);
+}
+
+#[test]
+fn numeric_jump_overflow_rejects_even_valid_two_digit_prefix_and_keeps_exact_selection(){
+ use files_browser_view::jump_result_fields;
+ let mut b=Browser::new();b.refresh(b"f:a\nf:b\nf:c\n").unwrap();
+ let original=b.selected();for key in b"029"{assert!(b.edit_result_jump(*key));}
+ assert!(b.result_jump_rejected());assert!(!b.edit_result_jump(b'7'));
+ let fields=jump_result_fields(&b,ListingStatus::Ready,b"");
+ assert_eq!(fields[2].bytes(),b"ROW 02");
+ assert_eq!(fields[3].bytes(),b"MAX 2 USE BACKSPACE");
+ assert_eq!(fields[6].bytes(),b"BS RECOVER TAB BACK");
+ assert_eq!(b.select_result_jump(),Err(b"MAX TWO DIGITS".as_slice()));
+ assert_eq!(b.selected(),original);assert!(b.edit_result_jump(127));
+ assert!(!b.result_jump_rejected());assert_eq!(b.result_jump_input(),b"02");
+ assert_eq!(b.select_result_jump(),Ok(()));assert_eq!(b.selected().unwrap().name.as_bytes(),b"b");
+ b.edit_result_jump(b'3');assert!(b.result_jump_rejected());b.clear_result_jump();
+ assert!(!b.result_jump_rejected());assert!(b.result_jump_input().is_empty());
+}
+
+#[test]
+fn valid_filename_search_discloses_exact_live_count_and_cancel_without_changing_selection(){
+ let mut b=Browser::new();b.refresh(b"f:alpha\nf:alpine\nf:beta\nd:also\n").unwrap();
+ b.set_scope(Scope::Files);let mut d=files_browser::FilterDraft::begin(&b);
+ assert_eq!(fields(&b,ListingStatus::Ready,true,b"")[5].bytes(),b"MATCHES 3 UP CANCEL");
+ d.edit(&mut b,b'a');d.edit(&mut b,b'l');
+ assert_eq!(fields(&b,ListingStatus::Ready,true,b"")[5].bytes(),b"MATCHES 2 UP CANCEL");
+ assert_eq!(b.selected().unwrap().name.as_bytes(),b"alpha");
+ d.edit(&mut b,b'z');
+ assert_eq!(fields(&b,ListingStatus::Ready,true,b"")[5].bytes(),b"MATCHES 0 UP CANCEL");
+ assert!(d.edit(&mut b,0x10)==files_browser::FilterEdit::Canceled);
+ assert_eq!(b.query(),b"");assert_eq!(b.stats().1,3);
+ let unavailable=fields(&b,ListingStatus::Unavailable,true,b"LIST UNAVAILABLE");
+ assert_eq!(unavailable[5].bytes(),b"LIST UNAVAILABLE");
+}
+
+#[test]
+fn result_jump_preview_and_selection_share_fresh_entry_identity_after_refresh(){
+ use files_browser_view::jump_result_fields;
+ let mut b=Browser::new();b.refresh(b"f:alpha\nd:docs\nf:readme\n").unwrap();b.at_edge(false);
+ let prior=b.selected();
+ assert_eq!(jump_result_fields(&b,ListingStatus::Ready,b"")[4].bytes(),b"NO TARGET");
+ b.edit_result_jump(b'2');
+ assert_eq!(jump_result_fields(&b,ListingStatus::Ready,b"")[4].bytes(),b"DIR docs");
+ assert_eq!(b.selected(),prior);
+ b.refresh(b"f:alpha\nf:replacement\nf:readme\n").unwrap();
+ assert_eq!(jump_result_fields(&b,ListingStatus::Ready,b"")[4].bytes(),b"FILE replacement");
+ assert_eq!(b.selected(),prior);
+ let proposed=b.result_jump_target().unwrap();assert_eq!(b.select_result_jump(),Ok(()));assert_eq!(b.selected(),Some(proposed));
+ b.clear_result_jump();for key in b"029"{b.edit_result_jump(*key);}
+ assert_eq!(jump_result_fields(&b,ListingStatus::Ready,b"")[4].bytes(),b"NO TARGET");
+ assert_eq!(b.selected(),Some(proposed));assert!(b.result_jump_target().is_err());
+ assert_eq!(jump_result_fields(&b,ListingStatus::Unavailable,b"")[4].bytes(),b" ");
+}
+
+#[test]
+fn clearing_files_search_draft_is_reversible_and_never_accepts_a_truncated_filter(){
+ use files_browser::{FilterDraft,FilterEdit};
+ let mut b=Browser::new();b.refresh(b"f:readme\nf:report\nf:alpha\n").unwrap();
+ for ch in b"re"{b.filter_key(*ch);}
+ b.at_edge(true);let original=b.selected();
+ let mut d=FilterDraft::begin(&b);
+ assert!(d.edit(&mut b,0x0e)==FilterEdit::Continue);
+ assert_eq!(b.query(),b"");assert_eq!(b.stats().1,3);
+ assert!(d.edit(&mut b,0x10)==FilterEdit::Canceled);
+ assert_eq!(b.query(),b"re");assert_eq!(b.selected(),original);
+ let mut d=FilterDraft::begin(&b);
+ for ch in b"abcdefghijklmnop"{d.edit(&mut b,*ch);}
+ assert!(d.rejected());
+ assert!(d.edit(&mut b,0x0e)==FilterEdit::Continue);assert!(!d.rejected());
+ assert_eq!(b.query(),b"");assert_eq!(b.stats().1,3);
+ assert!(d.edit(&mut b,b'\t')==FilterEdit::Accepted);
+ assert_eq!(b.query(),b"");assert_eq!(b.stats().1,3);
+}
+
+#[test]
+fn first_last_result_preview_uses_current_scope_and_never_moves_selection_before_enter(){
+ use files_browser_view::jump_result_fields;
+ let mut b=Browser::new();b.refresh(b"f:c\nd:docs\nf:b\nf:a\n").unwrap();b.set_scope(Scope::Files);
+ b.cycle_order();let original=b.selected();
+ assert!(b.preview_result_edge(true));assert_eq!(b.result_jump_input(),b"3");
+ assert_eq!(b.result_jump_target().unwrap().name.as_bytes(),b"c");assert_eq!(b.selected(),original);
+ let rows=jump_result_fields(&b,ListingStatus::Ready,b" ");
+ assert_eq!(rows[4].bytes(),b"FILE c");assert_eq!(rows[5].bytes(),b"H FIRST E LAST");
+ b.clear_result_jump();for key in b"029"{b.edit_result_jump(*key);}
+ assert!(b.result_jump_rejected());assert!(b.preview_result_edge(false));
+ assert!(!b.result_jump_rejected());assert_eq!(b.result_jump_input(),b"1");
+ assert_eq!(b.result_jump_target().unwrap().name.as_bytes(),b"a");assert_eq!(b.selected(),original);
+ assert_eq!(b.select_result_jump(),Ok(()));assert_eq!(b.selected().unwrap().name.as_bytes(),b"a");
+ b.set_scope(Scope::Folders);b.filter_key(b'z');
+ assert!(!b.preview_result_edge(true));assert!(b.result_jump_target().is_err());assert!(b.selected().is_none());
 }

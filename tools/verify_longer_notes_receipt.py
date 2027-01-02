@@ -71,10 +71,15 @@ LARGE_PIXELS={
     "larger-document-cold-1-full-draft.ppm": (("EDIT longdoc C16",-58,True),
         (">"+LARGER_NOTE_BODY[-15:].decode(),-38,True)),
     "larger-document-cold-1-limit.ppm": (("256 BYTE LIMIT",0,False),),
-    "larger-document-cold-1-selected-tail.ppm": (("SEL 251-256 C COPY",-58,False),
+    "larger-document-cold-1-select-all-keyboard.ppm": (("SEL 000-256 C COPY ALL",-58,False),
+        (">"+LARGER_NOTE_BODY[-15:].decode(),-38,True)),
+    "larger-document-cold-1-selected-tail.ppm": (("SEL 251-256 C COPY ALL",-58,False),
         (">"+LARGER_NOTE_BODY[-15:].decode(),-38,True)),
     "larger-document-cold-1-cut-local.ppm": (("RANGE CUT LOCAL",0,False),),
     "larger-document-cold-1-pasted-local.ppm": (("PASTED LOCAL TEXT",0,False),),
+    "larger-document-cold-1-selected-paste-range.ppm": (("SEL 246-256 C COPY ALL",-58,False),
+        (">"+LARGER_NOTE_BODY[-15:].decode(),-38,True)),
+    "larger-document-cold-1-selected-paste-local.ppm": (("RANGE PASTED LOCAL",0,False),),
     "larger-document-cold-1-clipboard-restored.ppm": (("EDIT longdoc C16",-58,True),
         (">"+LARGER_NOTE_BODY[-15:].decode(),-38,True)),
     "larger-document-cold-1-preview.ppm": (("SAVE longdoc",-58,True),
@@ -87,6 +92,12 @@ LARGE_PIXELS={
     "larger-document-cold-2-opened.ppm": (("EDIT longdoc C01",-58,True),
         (">"+LARGER_NOTE_BODY[:20].decode(),-38,True)),
     "larger-document-cold-2-last-row-tools.ppm": (("TOOLS R013 C01 C COPY",-58,False),),
+    "larger-document-cold-2-goto-word-controls.ppm": (("TYPE BYTE B/W WORD",-19,False),),
+    "larger-document-cold-2-goto-previous-word-preview.ppm": (("BYTE 021 H HOME E END",-38,False),
+        ("ROW 002 COL 01 B/W",-19,False),("GO BYTE 256/256",-58,False)),
+    "larger-document-cold-2-goto-next-word-preview.ppm": (("BYTE 256 H HOME E END",-38,False),
+        ("GO BYTE 256/256",-58,False)),
+    "larger-document-cold-2-goto-word-cancel.ppm": (("TOOLS R013 C16 C COPY",-58,False),),
     "larger-document-cold-2-last-row.ppm": ((">"+LARGER_NOTE_BODY[-15:].decode(),-38,True),),
     "larger-document-cold-2-find-full-query.ppm": ((LARGER_NOTE_BODY[:20].decode(),-38,True),
         ("MATCHES 001",-19,False)),
@@ -99,7 +110,9 @@ LARGE_PIXELS={
     "larger-document-cold-2-find-overflow-cancelled.ppm": (("TOOLS R013 C01 C COPY",-58,False),),
     "larger-document-cold-2-find-review.ppm": (("FIND 001/001",-58,False),
         ("fifteenletters",-38,True),("AT 241 C OFF W OFF",-19,False)),
-    "larger-document-cold-2-find-selected.ppm": (("SEL 241-255 C COPY",-58,False),
+    "larger-document-cold-2-select-all-pointer.ppm": (("SEL 000-256 C COPY ALL",-58,False),
+        (">"+LARGER_NOTE_BODY[-15:].decode(),-38,True)),
+    "larger-document-cold-2-find-selected.ppm": (("SEL 241-255 C COPY ALL",-58,False),
         (">"+LARGER_NOTE_BODY[-15:].decode(),-38,True)),
     "larger-document-cold-2-find-cancelled.ppm": ((">"+LARGER_NOTE_BODY[-15:].decode(),-38,True),),
     "larger-document-cold-2-unchanged.ppm": (("NO CHANGES TO SAVE",0,False),),
@@ -194,8 +207,11 @@ def verify_larger(manifest:Path,revision:str,viewport:str,iso_sha256:str)->None:
             or result.get("iso_sha256")!=iso_sha256 or not HEX_SHA256.fullmatch(iso_sha256)):
         raise ValueError("incorrect larger revision, viewport, ISO or boot count")
     indexed=verify_index(manifest,result,geometry,"larger-document-cold-",LARGE_PIXELS)
-    for boot,label,mask in ((1,"selected-tail",31<<11),(1,"clipboard-restored",0),
-                            (2,"find-selected",(1<<15)-2),(2,"find-cancelled",0)):
+    for boot,label,mask in ((1,"select-all-keyboard",(1<<16)-2),
+                            (1,"selected-tail",31<<11),(1,"selected-paste-range",((1<<16)-2)^((1<<6)-2)),
+                            (1,"clipboard-restored",0),
+                            (2,"find-selected",(1<<15)-2),(2,"select-all-pointer",(1<<16)-2),
+                            (2,"find-cancelled",0)):
         frame=parse_ppm(indexed[f"larger-document-cold-{boot}-{label}.ppm"])
         verify_document_selection(frame,">"+LARGER_NOTE_BODY[-15:].decode(),(0,-38),mask)
 

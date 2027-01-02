@@ -92,14 +92,29 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
             line.push(entry.name.as_bytes());
         }
     }
-    lines[5].push(preview);
-    lines[6].push(if filtering { b"TAB DONE  BS DELETE" }
+    if filtering&&status==ListingStatus::Ready{
+        lines[5].push(b"MATCHES ");lines[5].number(total);lines[5].push(b" UP CANCEL");
+    }else{lines[5].push(preview);}
+    lines[6].push(if filtering { b"TAB OK BS DEL DN CLEAR" }
         else if status == ListingStatus::Unavailable { b"R RETRY V CLOSE" }
         else if !has_entries { b"R REFRESH V CLOSE" }
         else if preview==b"BOOKMARK FILTERED" { b"Q BOOKMARK REVIEW" }
         else if total == 0 { b"X RESET FILTERS" }
         else { layout::LISTING_ACTIONS });
     lines
+}
+
+/// Overlong input is not an accepted shorter search. Suppress all
+/// selectable rows and the Done control until explicit recovery/cancel.
+pub fn rejected_filter_fields(browser:&Browser)->[Field;FIELD_ROWS.len()]{
+    let mut rows=[Field::new();FIELD_ROWS.len()];
+    rows[0].push(b"FIND REJECTED");
+    rows[1].push(b"FIND ");rows[1].push(browser.query());
+    rows[2].push(b"MAX 15 CHARACTERS");
+    rows[3].push(b"NO RESULTS ACCEPTED");
+    rows[5].push(b"DN CLEAR DRAFT");
+    rows[6].push(b"BS RECOVER UP CANCEL");
+    rows
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -278,10 +293,14 @@ pub fn jump_result_fields(browser: &Browser, status: ListingStatus, feedback: &[
         rows[1].number(browser.stats().1);
         rows[2].push(b"ROW ");
         rows[2].push(browser.result_jump_input());
-        rows[3].push(b"ACTIVE SORT AND FILTER");
+        rows[3].push(if browser.result_jump_rejected(){b"MAX 2 USE BACKSPACE"}else{b"ACTIVE SORT AND FILTER"});
+        if let Ok(entry)=browser.result_jump_target(){
+            rows[4].push(if entry.directory{b"DIR "}else{b"FILE "});
+            rows[4].push(entry.name.as_bytes());
+        }else{rows[4].push(b"NO TARGET");}
     }
-    rows[5].push(feedback);
-    rows[6].push(b"ENTER JUMP TAB BACK");
+    rows[5].push(if status==ListingStatus::Ready&&feedback.iter().all(|&b|b==b' '){b"H FIRST E LAST"}else{feedback});
+    rows[6].push(if browser.result_jump_rejected(){b"BS RECOVER TAB BACK"}else{b"ENTER JUMP TAB BACK"});
     rows
 }
 
@@ -583,7 +602,7 @@ pub fn saved_view_current_fields(browser: &Browser, status: ListingStatus) -> [F
     let view = browser.current_view();
     rows[0].push(b"CURRENT FILES VIEW");
     rows[1].push(if status == ListingStatus::Ready { b"MATCHES " } else { b"LIST UNAVAILABLE" });
-    if status == ListingStatus::Ready { rows[1].number(browser.ordered_matches().1); }
+    if status == ListingStatus::Ready { rows[1].number(browser.matched_count()); }
     rows[2].push(match view.scope { Scope::All => b"ALL ", Scope::Files => b"FILES ", Scope::Folders => b"DIRS " });
     rows[2].push(match view.order {
         Order::Source => b"DISK", Order::NamesAscending => b"A-Z", Order::NamesDescending => b"Z-A",

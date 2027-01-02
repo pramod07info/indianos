@@ -1680,3 +1680,87 @@ fn consolidated_drag_page_enlarged_labels_are_complete_and_disjoint_at_both_size
   }
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn native_released_hover_matches_full_transaction_for_edges_tiling_minimize_and_focus(){
+ for (w,h) in [(640,480),(1280,800)]{
+  let mut a=Manager::new(&fixture(w,h).wire()).unwrap();let mut b=a.clone();
+  let requests:[&[u8];8]=[b"K2",b"Km",b"Kr",b"K1",b"Ka",b"Kg",b"Ka",b"K2"];
+  for preceding in requests{
+   assert_eq!(a.control(preceding),b.control_transaction(preceding));
+   for (x,y,mask) in [(0,0,0),(w-1,h-1,0),(45,75,0),(45,75,0),(w,h-1,0),(w-1,h,0),(w/2,h/2,4),(w/2,h/2,2)]{
+    let [xl,xh]=x.to_le_bytes();let [yl,yh]=y.to_le_bytes();let packet=[b'M',xl,xh,yl,yh,mask];
+    assert_eq!(a.control(&packet),b.control_transaction(&packet));
+    assert_eq!(a.wire(),b.wire());assert_eq!(a.acknowledgement_mode(),b.acknowledgement_mode());
+    assert_eq!(a.drag,b.drag);assert_eq!(a.down,b.down);assert_eq!(a.recovery_release,b.recovery_release);
+    assert_eq!(a.client_action,b.client_action);assert_eq!(a.open_notes,b.open_notes);
+    for row in [0,48,75,y.min(h-1),h-34,h-1]{
+     let mut actual=vec![0;w as usize];let mut reference=actual.clone();
+     a.render_row(row,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     b.render_row(row,&mut reference,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     assert_eq!(actual,reference,"{w}x{h} row {row}: {packet:?}");
+    }
+   }
+  }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn hover_optimization_never_reinterprets_held_drag_or_quarantine_release(){
+ let mut a=Manager::new(&fixture(1280,800).wire()).unwrap();let mut b=a.clone();
+ let mut step=|a:&mut Manager,b:&mut Manager,x:u16,y:u16,mask:u8|{
+  let [xl,xh]=x.to_le_bytes();let [yl,yh]=y.to_le_bytes();let packet=[b'M',xl,xh,yl,yh,mask];
+  assert_eq!(a.control(&packet),b.control_transaction(&packet));
+  assert_eq!(a.wire(),b.wire());assert_eq!(a.drag,b.drag);assert_eq!(a.drag_origin,b.drag_origin);
+  assert_eq!(a.down,b.down);assert_eq!(a.recovery_release,b.recovery_release);
+  assert_eq!(a.drag_snap_axes,b.drag_snap_axes);
+ };
+ // Explicit tile button and release, then free hover across the tile.
+ step(&mut a,&mut b,320,90,1);step(&mut a,&mut b,320,90,0);
+ assert!(a.floating.is_some());assert!(b.floating.is_some());
+ step(&mut a,&mut b,700,150,0);step(&mut a,&mut b,100,50,0);
+ // Restore using the same current tile button, then drag an actual title.
+ let win=a.frame.windows[0];let x=win.x+win.width-20;let y=win.y+15;
+ step(&mut a,&mut b,x,y,1);step(&mut a,&mut b,x,y,0);
+ assert!(a.floating.is_none());let win=a.frame.windows[0];
+ step(&mut a,&mut b,win.x+20,win.y+10,1);
+ assert!(a.drag.is_some());
+ step(&mut a,&mut b,win.x+50,win.y+30,1);
+ a.quarantine_pointer();b.quarantine_pointer();
+ let before=a.frame.windows;
+ step(&mut a,&mut b,800,400,1);assert_eq!(a.frame.windows,before);
+ step(&mut a,&mut b,900,500,0);assert_eq!(a.frame.windows,before);
+ step(&mut a,&mut b,950,550,0);assert_eq!(a.frame.windows,before);
+ assert!(!a.recovery_release&&!a.down);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn released_modal_motion_preserves_guided_move_evidence_and_switcher_hover(){
+ use super::{SettingsPage,help};
+ for (w,h) in [(640,480),(1280,800)]{
+  let mut a=Manager::new(&fixture(w,h).wire()).unwrap();
+  a.set_launcher(true);a.settings=Some(SettingsPage::Guide(help::Page::Practice(0)));
+  let mut b=a.clone();
+  for (x,y) in [(w-1,0),(100,h-160),(100,h-160),(w/2,h/2)]{
+   let [xl,xh]=x.to_le_bytes();let [yl,yh]=y.to_le_bytes();let req=[b'M',xl,xh,yl,yh,0];
+   assert_eq!(a.control(&req),b.control_transaction(&req));assert_eq!(a.wire(),b.wire());
+   assert!(a.settings==b.settings);
+  }
+  assert!(matches!(a.settings,Some(SettingsPage::Guide(help::Page::Practice(bits))) if bits&help::MOVE!=0));
+  a.set_launcher(false);b.set_launcher(false);
+  assert_eq!(a.control(b"WO"),b.control_transaction(b"WO"));
+  for (x,y) in [(w/2-85,h/2),(w/2+85,h/2),(2,2)]{
+   let [xl,xh]=x.to_le_bytes();let [yl,yh]=y.to_le_bytes();let req=[b'M',xl,xh,yl,yh,0];
+   assert_eq!(a.control(&req),b.control_transaction(&req));
+   for row in [h/2-70,h/2,h/2+70]{
+    let mut left=vec![0;w as usize];let mut right=left.clone();
+    a.render_row(row,&mut left,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+    b.render_row(row,&mut right,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+    assert_eq!(left,right);
+   }
+  }
+ }
+}

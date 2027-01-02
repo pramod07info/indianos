@@ -27,7 +27,25 @@ fn journey(out:&mut impl Write,mut e:LargeEditor,body:&[u8],rows:usize)->io::Res
     for _ in 0..rows+1{paint(&mut e,0x0e);frame(&e)?;}
     for _ in 0..rows+1{paint(&mut e,0x10);frame(&e)?;}
     assert!(e.pointer_cell(1,1));frame(&e)?;
+    // Whole-document selection on every dense, wide and mixed fixture.
+    paint(&mut e,b'a');frame(&e)?;
     paint(&mut e,b'\t');frame(&e)?;paint(&mut e,b'\t');frame(&e)?;
+    Ok(count)
+}
+fn word_and_replace(out:&mut impl Write,name:Name)->io::Result<usize>{
+    let body=b"alpha beta\n gamma";
+    let mut e=LargeEditor::open_large(name,false,body).unwrap();
+    let mut count=0;
+    let mut frame=|e:&LargeEditor|{count+=1;emit(out,e)};
+    paint(&mut e,0x10);paint(&mut e,b'g');frame(&e)?;
+    paint(&mut e,b'w');frame(&e)?;paint(&mut e,b'w');frame(&e)?;
+    paint(&mut e,b'b');frame(&e)?;paint(&mut e,b'\t');frame(&e)?;
+    assert_eq!(e.bytes(),body);
+    paint(&mut e,b's');for _ in 0..5{paint(&mut e,b'r');}frame(&e)?;
+    paint(&mut e,b'c');frame(&e)?;
+    paint(&mut e,b's');for _ in 0..6{paint(&mut e,b'r');}frame(&e)?;
+    paint(&mut e,b'p');assert_eq!(e.bytes(),b"alphaalpha gamma");frame(&e)?;
+    paint(&mut e,b'u');assert_eq!(e.bytes(),body);frame(&e)?;
     Ok(count)
 }
 fn main()->io::Result<()>{
@@ -38,5 +56,6 @@ fn main()->io::Result<()>{
     for (body,rows) in [(&dense[..],257),(&wide[..],13),(&mixed[..],33),(b"abcdefghijklmnopqrst\nsecond  \n".as_slice(),3)]{
         count+=journey(&mut out,LargeEditor::open_large(name,true,body).unwrap(),body,rows)?;
     }
+    count+=word_and_replace(&mut out,name)?;
     out.flush()?;eprintln!("{count} exact native Notes page/selection records");Ok(())
 }
