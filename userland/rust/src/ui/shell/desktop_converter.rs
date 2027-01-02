@@ -223,7 +223,7 @@ impl Converter{
    Key::RangeExtract=>self.range_review=true,
    Key::RangeCancel=>self.range_review=false,
    Key::RangeApply=>if let Some(range)=self.range{
-    let (index,_)=range.endpoints();let value=range.inspect(self.value).unsigned;
+    let index=self.bit.unwrap_or(range.endpoints().0);let value=range.inspect(self.value).unsigned;
     self.bit_change=Some(BitChange{before:self.value,after:value,index,undone:false,extracted:true});
     self.value=value;self.bit=Some(index);self.range=None;self.range_review=false;self.bit_edit=Some(BitEdit::Choose);
     self.duration_undo=None;self.duration_redo=None;
@@ -1255,6 +1255,48 @@ mod routing_tests{
   let before=locked;assert!(!locked.enabled(Key::RangeExtract));assert_eq!(locked.choices(false).len(),7);
   for key in [Key::RangeExtract,Key::RangeApply,Key::BitRecover]{locked.apply(key);}
   assert_eq!(locked,before);
+ }
+ #[test]fn native_field_extraction_keeps_original_bit_focus_and_exact_cancel_and_recovery_pixels(){
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   for large in [false,true]{
+    let mut m=fixture(w,h);route_for(&mut m,b"binary");let windows=m.frame.windows;
+    m.converter=Converter::seeded(0x80000001);m.converter.apply(Key::RadixReview);
+    for key in [Key::ByteReview,Key::BitInspect,Key::BitEdge(true),Key::BitOps]{m.converter.apply(key);}
+    if large{m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    let footer=h-if large{56}else{62};
+    click(&mut m,227,footer);
+    click(&mut m,100,h-124);click(&mut m,100,h-96);
+    click(&mut m,270,h-124);click(&mut m,100,footer);
+    assert_eq!(m.converter.range.unwrap().endpoints(),(0,30));
+    let exact=m.converter;
+    click(&mut m,298,h-96);
+    assert!(m.converter.range_review);assert_eq!(m.launcher_focus,Some(0));
+    pointer(&mut m,w-8,h/2,false);
+    for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+     m.access=access;
+     for (off,label) in [(254,b"REVIEW EXTRACT".as_slice()),(231,b"CURRENT HEX"),(208,b"80000001"),(185,b"PROPOSED HEX"),(162,b"1")]{
+      let width=306;let x=42;let sx=if large&&label.len()*18<=width{3}else{2};let sy=if large{3}else{2};
+      for dy in 0..7*sy{
+       let mut pixels=vec![0;usize::from(w)];m.render_row(h-off+dy as u16,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+       for dx in 0..width{let i=dx/(6*sx);let bit=dx%(6*sx);
+        let expected=i<label.len()&&bit<5*sx&&font::glyph(label[i])[dy/sy]&(1<<(4-bit/sx))!=0;
+        assert_eq!(pixels[x+dx]==ink,expected,"extract {label:?} {w} {dy} {dx}");
+       }
+      }
+     }
+    }
+    m.control(b"K\n").unwrap();assert_eq!(m.converter,exact);assert_eq!(m.launcher_focus,Some(7));
+    click(&mut m,298,h-96);click(&mut m,100,footer);
+    assert_eq!(m.converter.value,1);assert_eq!(m.converter.bit,Some(31));
+    assert!(m.converter.range.is_none());
+    for desired in [0x80000001,1,0x80000001]{
+     click(&mut m,100,h-104);assert_eq!(m.converter.bit_edit,Some(BitEdit::Recover));
+     click(&mut m,100,footer);assert_eq!(m.converter.value,desired);assert_eq!(m.converter.bit,Some(31));
+    }
+    click(&mut m,310,footer);assert!(m.converter.bit_ops);assert_eq!(m.converter.bit,Some(31));
+    assert_eq!(m.frame.windows,windows);assert!(!m.open_notes);
+   }
+  }
  }
  #[test]fn bit_range_review_supports_real_keyboard_pointer_and_preserves_full_word(){
   for (w,h) in [(640u16,480u16),(1280,800)]{
