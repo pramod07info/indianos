@@ -4587,14 +4587,15 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     first=shot("jump-first-preview")
     expect(first,2,"ROW 1")
     expect(first,4,"FILE A")
-    for key in ("backspace","0","2"):
-        acknowledged_key(session,key,action)
+    acknowledged_key(session,"backspace",action)
+    files_digit_key(session,"0")
+    files_digit_key(session,"2")
     jump=shot("jump-to-result")
     expect(jump,0,"JUMP TO FILES RESULT")
     expect(jump,1,"RESULTS 3")
     expect(jump,2,"ROW 02")
     expect(jump,4,"DIR DOCS")
-    acknowledged_key(session,"9",action)
+    files_digit_key(session,"9")
     rejected=shot("jump-result-overflow")
     expect(rejected,2,"ROW 02")
     expect(rejected,3,"MAX 2 USE BACKSPACE")
@@ -4819,9 +4820,7 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     # acknowledged_key intentionally retains its narrower Terminal-key
     # contract. Require the same real PID2 acknowledgement for each digit.
     for digit in ("0","0","1","0"):
-        boundary=len(session.output)
-        session.hmp(f"sendkey {digit} 80")
-        session.until(action,20,since=boundary)
+        files_digit_key(session,digit)
     rejected=shot("reader-go-to-digit-rejected")
     expect(rejected,1,"BYTE > 001")
     expect(rejected,5,"3 DIGITS MAX BS FIX")
