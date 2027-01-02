@@ -207,6 +207,17 @@ def verify_large_native_fields(image, fields, ink: bytes = bytes((38, 53, 80))) 
                     raise AssertionError(f"Enlarged native utility field clipped or obscured: {text!r} at {dx},{dy}")
 
 
+def verify_large_theme_gallery(image, live: bool) -> None:
+    ink=bytes((242,249,248)) if live else bytes((38,53,80))
+    verify_large_native_fields(image,((42,254,306,"DARK FAMILY"),(42,231,105,"FOCUS"),
+        (42,82,306,"GALLERY PREVIEW" if live else "APPLIED THEME SHOWN")),ink)
+    for i,color in enumerate(((38,49,54),(53,66,70),(25,34,38),(32,101,104),(242,249,248))):
+        if color_at(image,154+i*39,image[1]-220)!=bytes(color):
+            raise AssertionError("Enlarged theme swatch does not match candidate token")
+    if color_at(image,image[0]-6,4)!=bytes((25,34,38) if live else (247,249,255)):
+        raise AssertionError("Gallery preview changed applied state or failed to show actual candidate")
+
+
 def verify_large_layout_fields(image, page: str) -> None:
     """Read exact geometry and edge gaps with the enlarged native labels."""
     width,height=image[:2]
@@ -8959,6 +8970,16 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((245,height-194));click((100,height-90))
     move_pointer(session,pointer,park);pointer=park
     verify_large_native_fields(shot("style-large-return"),((65,231,120,"MINT"),(205,231,100,"HORIZON"),(310,231,42,"4/5")))
+    click((245,height-64))
+    click((245,height-157));click((100,height-157))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_theme_gallery(shot("gallery-large-focus"),False)
+    click((100,height-130))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_theme_gallery(shot("gallery-large-live"),True)
+    click((100,height-130));click((100,height-102))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("gallery-large-return"),((65,231,120,"MINT"),(205,231,100,"HORIZON"),(310,231,42,"4/5")))
     click((100,height-90))
     acknowledged_key(session,"a","R031.1 application launcher CLOSED")
     verify_crystal_light(shot("style-large-canceled"))
