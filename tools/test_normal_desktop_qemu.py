@@ -3704,6 +3704,9 @@ def exercise_wallpaper_profiles(session: QemuSession, folder: Path, size: tuple[
     click((100,height-102))
     verify_wallpaper_profile(shot("canceled"),"GRADIENT",style_ui=False)
     acknowledged_key(session,"a","R031.1 application launcher CLOSED")
+    # The following Theme Workshop starts at center; do not leave the
+    # physical pointer parked over the dock after the canceled preview.
+    move_pointer(session, pointer, (width//2, height//2))
 
 
 def exercise_minimal_pearl(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
