@@ -723,7 +723,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                                 "block-count": (138, 185, 204), "block-padding": (138, 162, 204),
                                 "block-total": (42, 139, 300), "block-compare-heading": (42, 254, 300),
                                 "block-compare-mode": (42, 231, 300), "block-compare-size": (42, 208, 96),
-                                "block-compare-value": (138, 208, 204),
+                                "block-compare-value": (138, 208, 204), "block-fit-fields": (42, 254, 300),
                                 "unit-counts": (42, 254, 300), "fit-title": (222, 281, 108), "fit-required": (42, 231, 300), "fit-limit": (42, 185, 300),
                                 "fit-status": (42, 162, 300), "fit-amount": (42, 139, 300),
                                 "calculator-value": (42, 226, 300), "calculator-status": (42, 170, 300), "unit": (42, 236, 60), "whole": (102, 236, 240),
@@ -7159,6 +7159,14 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     returned_block=shot("capacity-block-compare-back")
     verify_text_pixels(returned_block,"capacity-block-scale","65536")
     verify_text_pixels(returned_block,"capacity-block-total",f"TOT {((planned_bytes+65535)//65536)*65536}")
+    padded_block=((planned_bytes+65535)//65536)*65536
+    click(utility_park,(317,height-278))
+    missing_block=shot("capacity-block-fit-missing")
+    verify_text_pixels(missing_block,"capacity-block-title","BLOCK FIT")
+    for i,label in enumerate(("REVERSE LIMIT","NOT AVAILABLE","FORWARD PADDED",str(padded_block),"CHECK COUNT INPUT","NO DEVICE READ")):
+        verify_text_pixels(missing_block,"capacity-block-fit-fields",label,(0,23*i))
+    press("ret",selected)
+    verify_text_pixels(shot("capacity-block-fit-missing-back"),"capacity-block-scale","65536")
     click(utility_park,(270,height-62))
     returned_plan=shot("capacity-block-plan-back")
     verify_text_pixels(returned_plan,"capacity-plan-unit","GB")
@@ -7274,6 +7282,19 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     click(utility_park,(100,height-62))
     verify_text_pixels(shot("capacity-fit-limit-units-return"),"capacity-fit-status","SHORTFALL B")
     click(utility_park,(250,height-62))
+    click(utility_park,(305,height-278));click(utility_park,(310,height-98))
+    verify_text_pixels(shot("capacity-block-fit-reverse-input"),"capacity-block-input","2000000000")
+    click(utility_park,(317,height-278))
+    fitted=shot("capacity-block-fit-shortfall")
+    verify_text_pixels(fitted,"capacity-block-title","BLOCK FIT")
+    for i,label in enumerate(("REVERSE LIMIT","2000000000","FORWARD PADDED",str(padded_block),
+                              "PADDED SHORTFALL",str(padded_block-2000000000))):
+        verify_text_pixels(fitted,"capacity-block-fit-fields",label,(0,23*i))
+    enter_utility("9","s")
+    verify_text_pixels(shot("capacity-block-fit-inert"),"capacity-block-fit-fields",str(padded_block-2000000000),(0,115))
+    click(utility_park,(100,height-62))
+    verify_text_pixels(shot("capacity-block-fit-shortfall-back"),"capacity-block-scale","65536")
+    click(utility_park,(270,height-62))
     click(utility_park,(260,height-62))
     click(utility_park, (310, height - 62))
     click(utility_park, (280, height - 213))
