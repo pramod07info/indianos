@@ -2113,7 +2113,7 @@ class NormalDesktopControls(unittest.TestCase):
             # checks and require this new ordered sequence independently.
             # Division/remainder adds 33 actual quotient/rational/decimal and return checks.
             # Percentage tools add fourteen review/cancellation/use, fourteen compare-all and eleven value recovery assertions.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 877)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 944)
             # Bit edits add 19 exact preview/cancel/apply/undo/redo fields.
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
@@ -2270,8 +2270,27 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertIn(("converter-binary-hi", "1000000000000000", (0, 0), {}), new_checks)
             self.assertEqual([check[1] for check in new_checks if check[0] == "capacity-all-label-0"], ["KB"] * 3)
             self.assertIn(("capacity-all-title", "SI UNITS", (0, 0), {}), new_checks)
-            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-plan-unit"], ["TIB","GIB","GB"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-plan-unit"], ["TIB","GIB","GB","GB"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-plan-count"], ["2","1025","1100"])
+            payload=1099511627899
+            block_sizes=(512,4096,8192,65536)
+            block_counts=[(payload+size-1)//size for size in block_sizes]
+            block_pads=[count*size-payload for count,size in zip(block_counts,block_sizes)]
+            block_totals=[count*size for count,size in zip(block_counts,block_sizes)]
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-title"],
+                             ["BLOCK PLAN"]*4+["BLOCK COMPARE"]*3)
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-input"],[str(payload)]*5)
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-scale"],
+                             [str(size) for size in block_sizes]+["65536","65536"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-count"],list(map(str,block_counts)))
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-padding"],list(map(str,block_pads)))
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-total"],
+                             [f"TOT {value}" for value in block_totals]+[f"TOT {block_totals[-1]}"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-compare-mode"],
+                             ["NEEDED BLOCKS","PADDING BYTES","TOTAL BYTES"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-compare-size"],list(map(str,block_sizes))*3)
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-compare-value"],
+                             list(map(str,block_counts+block_pads+block_totals)))
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-fit-status"],["CHECK COUNT INPUT","CHECK COUNT INPUT","SHORTFALL B","SHORTFALL B","SHORTFALL B"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-fit-limit"],["NOT AVAILABLE","2000000000","2000000000"])
             usage=[("capacity-unit-counts",v) for v in ["USED FLOOR PERCENT","OVER CAPACITY","SHORTFALL B",str(1099511627899-2000000000),"COVERAGE FLOOR PERCENT","0"]]

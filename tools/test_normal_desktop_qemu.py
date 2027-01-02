@@ -718,6 +718,12 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
                                 "plan-title": (162, 281, 96), "plan-input": (42, 231, 300), "plan-fit-button": (150, 71, 45),
                                 "plan-unit": (138, 208, 204), "plan-count": (138, 185, 204),
                                 "plan-padding": (138, 162, 204), "plan-total": (42, 139, 300),
+                                "block-title": (162, 281, 156), "block-input": (42, 231, 300),
+                                "block-scale-label": (42, 208, 96), "block-scale": (138, 208, 204),
+                                "block-count": (138, 185, 204), "block-padding": (138, 162, 204),
+                                "block-total": (42, 139, 300), "block-compare-heading": (42, 254, 300),
+                                "block-compare-mode": (42, 231, 300), "block-compare-size": (42, 208, 96),
+                                "block-compare-value": (138, 208, 204),
                                 "unit-counts": (42, 254, 300), "fit-title": (222, 281, 108), "fit-required": (42, 231, 300), "fit-limit": (42, 185, 300),
                                 "fit-status": (42, 162, 300), "fit-amount": (42, 139, 300),
                                 "calculator-value": (42, 226, 300), "calculator-status": (42, 170, 300), "unit": (42, 236, 60), "whole": (102, 236, 240),
@@ -7115,6 +7121,48 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     check_plan(shot("capacity-plan-gib"),"GIB",1<<30)
     click(utility_park,(100,height-62))
     check_plan(shot("capacity-plan-gb"),"GB",10**9)
+    click(utility_park,(305,height-278))
+    blocks=(512,4096,8192,65536)
+    def check_block(frame, size):
+        count=(planned_bytes+size-1)//size
+        verify_text_pixels(frame,"capacity-block-title","BLOCK PLAN")
+        verify_text_pixels(frame,"capacity-block-input",str(planned_bytes))
+        verify_text_pixels(frame,"capacity-block-scale-label","BLOCK B")
+        verify_text_pixels(frame,"capacity-block-scale",str(size))
+        verify_text_pixels(frame,"capacity-block-count",str(count))
+        verify_text_pixels(frame,"capacity-block-padding",str(count*size-planned_bytes))
+        verify_text_pixels(frame,"capacity-block-total",f"TOT {count*size}")
+    check_block(shot("capacity-block-512"),512)
+    for x,size in zip((150,230,310),blocks[1:]):
+        click(utility_park,(x,height-98))
+        check_block(shot("capacity-block-"+str(size)),size)
+    enter_utility("9","x","s")
+    parked=shot("capacity-block-inert")
+    verify_text_pixels(parked,"capacity-block-input",str(planned_bytes))
+    verify_text_pixels(parked,"capacity-block-scale","65536")
+    click(utility_park,(100,height-62))
+    def check_blocks(frame, mode):
+        verify_text_pixels(frame,"capacity-block-title","BLOCK COMPARE")
+        verify_text_pixels(frame,"capacity-block-compare-heading","BLOCK SIZE / BYTES")
+        verify_text_pixels(frame,"capacity-block-compare-mode",mode)
+        for index,size in enumerate(blocks):
+            count=(planned_bytes+size-1)//size
+            value=count if mode=="NEEDED BLOCKS" else count*size-planned_bytes if mode=="PADDING BYTES" else count*size
+            verify_text_pixels(frame,"capacity-block-compare-size",str(size),(0,23*index))
+            verify_text_pixels(frame,"capacity-block-compare-value",str(value),(0,23*index))
+    check_blocks(shot("capacity-block-compare-count"),"NEEDED BLOCKS")
+    click(utility_park,(150,height-62))
+    check_blocks(shot("capacity-block-compare-padding"),"PADDING BYTES")
+    click(utility_park,(230,height-62))
+    check_blocks(shot("capacity-block-compare-total"),"TOTAL BYTES")
+    click(utility_park,(310,height-62))
+    returned_block=shot("capacity-block-compare-back")
+    verify_text_pixels(returned_block,"capacity-block-scale","65536")
+    verify_text_pixels(returned_block,"capacity-block-total",f"TOT {((planned_bytes+65535)//65536)*65536}")
+    click(utility_park,(270,height-62))
+    returned_plan=shot("capacity-block-plan-back")
+    verify_text_pixels(returned_plan,"capacity-plan-unit","GB")
+    verify_text_pixels(returned_plan,"capacity-plan-total","TOT 1100000000000")
     click(utility_park,(166,height-62))
     missing=shot("capacity-fit-missing")
     verify_text_pixels(missing,"capacity-fit-title","FIT CHECK")
