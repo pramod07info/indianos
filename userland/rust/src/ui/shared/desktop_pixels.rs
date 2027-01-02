@@ -9,6 +9,33 @@ mod document_font;
 #[cfg(any(test,feature="desktop-terminal"))]
 #[path="notes_menu_layout.rs"]
 mod notes_menu_layout;
+// Native app commands admit printable ASCII only. Build rows from the
+// original faces at compile time, avoiding an entire-glyph switch and
+// temporary seven-byte array in every client scanline.
+const fn shell_rows()->[[u8;7];64]{
+ let mut out=[[0;7];64];let mut i=0;
+ while i<64{out[i]=font5x7::glyph(32+i as u8);i+=1;}
+ out
+}
+static SHELL_ROWS:[[u8;7];64]=shell_rows();
+#[cfg(any(test,feature="desktop-terminal"))]
+const fn document_rows()->[[u8;7];95]{
+ let mut out=[[0;7];95];let mut i=0;
+ while i<95{out[i]=document_font::glyph(32+i as u8);i+=1;}
+ out
+}
+#[cfg(any(test,feature="desktop-terminal"))]
+static DOCUMENT_ROWS:[[u8;7];95]=document_rows();
+fn shell_row(byte:u8,row:usize)->u8{
+ let upper=byte.to_ascii_uppercase();
+ let index=if (32..96).contains(&upper){usize::from(upper-32)}else{usize::from(b'?'-32)};
+ SHELL_ROWS[index][row]
+}
+#[cfg(any(test,feature="desktop-terminal"))]
+fn document_row(byte:u8,row:usize)->u8{
+ let index=if (32..=126).contains(&byte){usize::from(byte-32)}else{usize::from(b'?'-32)};
+ DOCUMENT_ROWS[index][row]
+}
 pub const MAX_EXTENT:u16=crate::pixel_protocol::MAX_WIDTH as u16;
 pub const ROW_PIXELS:usize=crate::pixel_protocol::TILE_PIXELS as usize;
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
@@ -145,10 +172,10 @@ impl State{
    let last=((to-left-1)/12+1).min(command.text_len as usize);
    for character in first..last {
     #[cfg(any(test,feature="desktop-terminal"))]
-    let bits=if self.document_mask&(1<<_index)!=0{document_font::glyph(command.text[character])[ty/2]}
-        else{font5x7::glyph(command.text[character])[ty/2]};
+    let bits=if self.document_mask&(1<<_index)!=0{document_row(command.text[character],ty/2)}
+        else{shell_row(command.text[character],ty/2)};
     #[cfg(not(any(test,feature="desktop-terminal")))]
-    let bits=font5x7::glyph(command.text[character])[ty/2];
+    let bits=shell_row(command.text[character],ty/2);
     let glyph_x=left+character*12;
     for column in 0..5 {
      if bits&(1<<(4-column))==0{continue;}
