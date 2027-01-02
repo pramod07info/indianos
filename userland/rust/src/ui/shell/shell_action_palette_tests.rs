@@ -2722,3 +2722,21 @@ fn dock_tooltips_are_stable_exact_action_descriptions_with_no_new_input_authorit
   click(&mut m,320,h-25);assert_eq!(m.front(),2);assert!(!m.frame.windows[1].minimized);
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn status_tooltip_uses_existing_bar_hit_and_never_opens_tray_until_pressed(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut m=manager();let mut raw=m.frame;
+  raw.width=width;raw.height=height;
+  for (i,window) in raw.windows.iter_mut().enumerate(){window.x=40+220*i as u16;window.y=75+100*i as u16;window.width=320;window.height=240;}
+  raw.pointer_x=width/2;raw.pointer_y=height/2;m=Manager::new(&raw.wire()).unwrap();
+  let motion=|m:&mut Manager,x:u16,y:u16|{let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();};
+  let wins=m.frame.windows;
+  motion(&mut m,width-90,47);assert!(m.status_tooltip().is_none());
+  motion(&mut m,width-90,22);
+  assert_eq!(m.status_tooltip(),Some((i32::from(width)-248,49,b"DESKTOP STATUS".as_slice())));
+  assert!(!m.status_tray.is_open());assert_eq!(m.frame.windows,wins);
+  click(&mut m,width-90,22);assert!(m.status_tray.is_open());assert!(m.status_tooltip().is_none());assert_eq!(m.frame.windows,wins);
+ }
+}

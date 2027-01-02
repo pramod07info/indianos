@@ -1602,6 +1602,12 @@ impl Manager{
      &&self.dock_quick.is_none()&&!self.status_tray.is_open()
  }
  #[cfg(not(feature="slint-about"))]
+ fn status_tooltip(&self)->Option<(i32,i32,&'static [u8])>{
+  if self.tooltip_allowed()&&StatusTray::bar_hit(self.frame.width,self.frame.pointer_x,self.frame.pointer_y){
+   Some((i32::from(self.frame.width)-248,49,b"DESKTOP STATUS"))
+  }else{None}
+ }
+ #[cfg(not(feature="slint-about"))]
  fn dock_tooltip(&self)->Option<(i32,&'static [u8])>{
   if !self.tooltip_allowed(){return None;}
   let (x,y,h)=(self.frame.pointer_x,self.frame.pointer_y,self.frame.height);
@@ -4198,7 +4204,8 @@ impl Manager{
   {
    let py=i32::from(self.frame.pointer_y);
    let tip=if (h-73..h-47).contains(&r.y){self.dock_tooltip().map(|(x,label)|(x,h-73,label))}
-    else{None}.or_else(||if (py+8..py+60).contains(&r.y){self.title_tooltip()}else{None});
+    else{None}.or_else(||if (49..75).contains(&r.y){self.status_tooltip()}else{None})
+    .or_else(||if (py+8..py+60).contains(&r.y){self.title_tooltip()}else{None});
    if let Some((left,top,label))=tip{
     if (top..top+26).contains(&r.y){
      r.fill(left,top,240,26,line);r.fill(left+1,top+1,238,24,shell);
