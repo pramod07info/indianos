@@ -80,6 +80,17 @@ impl Fields{
 }
 fn two(n:usize)->[u8;2]{[b'0'+(n/10%10) as u8,b'0'+(n%10) as u8]}
 fn three(n:usize)->[u8;3]{[b'0'+(n/100%10) as u8,b'0'+(n/10%10) as u8,b'0'+(n%10) as u8]}
+// Tools and Selection use the same bounded caret movement policy. Keeping
+// a single native function avoids duplicating the large generic editor
+// branch in the fixed-page terminal image.
+#[inline(never)]
+fn move_cursor<D:DraftAccess>(draft:&mut D,key:u8){
+    match key{
+        b'l'|b'L'=>{let n=draft.cursor().saturating_sub(1);draft.place(n);},
+        b'r'|b'R'=>{let n=(draft.cursor()+1).min(draft.bytes().len());draft.place(n);},
+        UP=>{draft.vertical(-1);},DOWN=>{draft.vertical(1);},_=>{},
+    }
+}
 
 pub struct Editor<F:Flow=SaveFlow>{
     flow:F,copy:Option<F>,ids:Ids,display_large:bool,selection:Option<Selection>,clipboard:Clipboard,find:Find,goto:GoTo,copy_name:[u8;NAME_LIMIT],copy_len:usize,
@@ -219,7 +230,7 @@ impl<F:Flow> Editor<F>{
         if self.screen==Screen::Select{
             let selected=self.selection.expect("selection invariant");
             let (start,end)=selected.range(draft.bytes().len()).unwrap_or((selected.anchor(),selected.anchor()));
-            let mut label=*b"SEL 000-000 C COPY";
+            let mut label=*b"SEL 000-000 C COPY ALL";
             label[4..7].copy_from_slice(&three(start));label[8..11].copy_from_slice(&three(end));
             self.fields.set(0,&label);
         }else{self.fields.prefixed(0,title,name.as_bytes());}
@@ -328,6 +339,7 @@ impl<F:Flow> Editor<F>{
             // Selection actions are local and never send a read, write or
             // draft discard. Copy lives in the title; cut is an undoable edit.
             (Screen::Select,0,12..=17)=>b'c',
+            (Screen::Select,0,19..=21)=>b'a',
             (Screen::Select,3,0)=>b'l',
             (Screen::Select,3,2)=>b'r',
             (Screen::Select,3,4..=5)=>UP,
@@ -403,11 +415,9 @@ impl<F:Flow> Editor<F>{
                 }
                 else if let Some(d)=self.flow.edit(){
                     match key{
-                        b'l'|b'L'=>{let n=d.cursor().saturating_sub(1);d.place(n);},
-                        b'r'|b'R'=>{let n=(d.cursor()+1).min(d.bytes().len());d.place(n);},
                         b'u'|b'U'=>{if !d.undo(){self.message=Some(b"NO EDIT TO UNDO");}},
                         b'y'|b'Y'=>{if !d.redo(){self.message=Some(b"NO EDIT TO REDO");}},
-                        UP=>{d.vertical(-1);},DOWN=>{d.vertical(1);},_=>{},
+                        _=>move_cursor(d,key),
                     }
                 }
             },
@@ -470,12 +480,12 @@ impl<F:Flow> Editor<F>{
                             self.selection=None;self.screen=Screen::Tools;
                         }else{self.message=Some(b"SELECT NONEMPTY RANGE");}
                     }else if let Some(d)=self.flow.edit(){
-                        match key{
-                            b'l'|b'L'=>{let n=d.cursor().saturating_sub(1);d.place(n);},
-                            b'r'|b'R'=>{let n=(d.cursor()+1).min(d.bytes().len());d.place(n);},
-                            UP=>{d.vertical(-1);},DOWN=>{d.vertical(1);},_=>{},
+                        if matches!(key,b'a'|b'A'){
+                            let length=d.bytes().len();self.selection=Some(Selection::all(length));d.place(length);
+                        }else{
+                            move_cursor(d,key);
+                            if let Some(s)=self.selection.as_mut(){s.extend(d.cursor(),d.bytes().len());}
                         }
-                        if let Some(s)=self.selection.as_mut(){s.extend(d.cursor(),d.bytes().len());}
                     }
                 }
             },
@@ -669,7 +679,7 @@ mod tests{
         assert!(e.pointer_cell(3,1));assert_eq!(e.fields()[0],b"FIND 001/004");
         e.key(b'w');assert_eq!(e.fields()[0],b"FIND 001/003");
         e.key(b'c');assert_eq!(e.fields()[2],b"AT 013 C ON  W ON ");
-        assert!(e.pointer_cell(3,7));assert_eq!(e.fields()[0],b"SEL 013-016 C COPY");
+        assert!(e.pointer_cell(3,7));assert_eq!(e.fields()[0],b"SEL 013-016 C COPY ALL");
         assert_eq!(e.bytes(),text);
         assert_eq!(e.selection_masks(),[0,7<<14,0]);
         e.key(b'\t');assert_eq!(e.selection_masks(),[0;3]);
@@ -691,7 +701,7 @@ mod tests{
             e.key(b'f');for _ in 0..20{e.key(b'a');}e.key(b'b');e.key(8);
             assert_eq!(e.fields()[1],&[b'a';20]);assert_eq!(e.fields()[3],b"ENT REVIEW TAB BACK");
             assert!(e.pointer_cell(3,1));assert_eq!(&e.fields()[0][..8],b"FIND 001");
-            assert!(e.pointer_cell(3,7));assert_eq!(e.fields()[0],b"SEL 000-020 C COPY");
+            assert!(e.pointer_cell(3,7));assert_eq!(e.fields()[0],b"SEL 000-020 C COPY ALL");
             assert_eq!(e.bytes(),content);e.key(b'\t');assert_eq!(e.selection_masks(),[0;3]);
         }
     }
@@ -710,7 +720,7 @@ mod tests{
     fn native_selection_pointer_uses_exact_cells_and_never_saves_or_changes_on_cancel(){
         let mut e=LargeEditor::open_large(name(),true,b"hello world").unwrap();
         e.key(UP);assert!(e.pointer_cell(3,6));
-        assert!(e.pointer_cell(1,6));assert_eq!(e.fields()[0],b"SEL 000-005 C COPY");
+        assert!(e.pointer_cell(1,6));assert_eq!(e.fields()[0],b"SEL 000-005 C COPY ALL");
         assert!(!e.pointer_cell(2,6));assert_eq!(e.bytes(),b"hello world");
         assert!(e.pointer_cell(0,12));assert_eq!(e.bytes(),b"hello world");
         // Transient local confirmation replaces the footer and its input.
@@ -719,7 +729,7 @@ mod tests{
         assert!(e.pointer_cell(3,6));assert!(e.pointer_cell(1,1));
         assert!(e.pointer_cell(3,16));assert_eq!(e.bytes(),b"hello world");
         assert!(e.pointer_cell(3,6));assert!(e.pointer_cell(1,6));
-        assert_eq!(e.fields()[0],b"SEL 000-005 C COPY");
+        assert_eq!(e.fields()[0],b"SEL 000-005 C COPY ALL");
         assert!(e.pointer_cell(3,10));assert_eq!(e.bytes(),b" world");
         e.key(b'u');assert_eq!(e.bytes(),b"hello world");
     }
@@ -727,9 +737,9 @@ mod tests{
     fn larger_local_selection_cut_copy_and_paste_never_emits_storage(){
         let mut e=LargeEditor::open_large(name(),true,b"first\nsecond  ").unwrap();
         e.key(UP);assert_eq!(e.fields()[3],b"UP/DN S SEL P PST TAB");
-        e.key(b's');assert_eq!(e.fields()[0],b"SEL 000-000 C COPY");
+        e.key(b's');assert_eq!(e.fields()[0],b"SEL 000-000 C COPY ALL");
         for _ in 0..5 {assert_eq!(e.key(b'r'),Action::Paint);}
-        assert_eq!(e.fields()[0],b"SEL 000-005 C COPY");
+        assert_eq!(e.fields()[0],b"SEL 000-005 C COPY ALL");
         assert_eq!(e.key(b'c'),Action::Paint);assert_eq!(e.bytes(),b"first\nsecond  ");
         assert_eq!(e.key(b'p'),Action::Paint);assert_eq!(e.bytes(),b"firstfirst\nsecond  ");
         e.key(b'u');assert_eq!(e.bytes(),b"first\nsecond  ");

@@ -8,6 +8,7 @@ impl Selection{
     pub fn new(anchor:usize,length:usize)->Option<Self>{
         (anchor<=length).then_some(Self{anchor,focus:anchor})
     }
+    pub(super) fn all(length:usize)->Self{Self{anchor:0,focus:length}}
     pub fn extend(&mut self,focus:usize,length:usize)->bool{
         if self.anchor>length||focus>length{return false;}
         self.focus=focus;true
